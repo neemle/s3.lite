@@ -72,6 +72,16 @@ pub fn isValidVolname(volname: &str) -> bool {
     true
 }
 
+// xlStorageFormatState is the state of xlStorage guarded by its embedded sync.RWMutex.
+pub struct xlStorageFormatState {
+    pub diskID: String,
+
+    pub formatFileInfo: Option<os::FileInfo>,
+    pub formatLegacy: bool,
+    pub formatLastCheck: time::Time,
+    pub formatData: Vec<u8>,
+}
+
 // xlStorage - implements StorageAPI interface.
 pub struct xlStorage {
     // Indicate of NSScanner is in progress in this disk
@@ -83,18 +93,12 @@ pub struct xlStorage {
     pub globalSync: bool,
     pub oDirect: bool, // indicates if this disk supports ODirect
 
-    pub diskID: String,
-
-    pub formatFileInfo: Option<os::FileInfo>,
     pub formatFile: String,
-    pub formatLegacy: bool,
-    pub formatLastCheck: time::Time,
 
     pub diskInfoCache: Arc<cachevalue::Cache<DiskInfo>>,
-    // embedded sync.RWMutex
-    // TODO(port): fields guarded by this lock are mutated through `m()` (interior mutability shortcut).
-    pub RWMutex: parking_lot::RwLock<()>,
-    pub formatData: Vec<u8>,
+    // embedded sync.RWMutex; Go keeps the fields it guards (diskID, formatFileInfo, formatLegacy,
+    // formatLastCheck, formatData) next to it, they are folded into the lock here.
+    pub RWMutex: parking_lot::RwLock<xlStorageFormatState>,
 
     pub nrRequests: u64,
     pub major: u32,
@@ -114,18 +118,12 @@ pub struct xlStorage {
 
 impl xlStorage {
     // embedded sync.RWMutex methods
-    pub fn RLock(&self) -> parking_lot::RwLockReadGuard<'_, ()> {
+    pub fn RLock(&self) -> parking_lot::RwLockReadGuard<'_, xlStorageFormatState> {
         self.RWMutex.read()
     }
 
-    pub fn Lock(&self) -> parking_lot::RwLockWriteGuard<'_, ()> {
+    pub fn Lock(&self) -> parking_lot::RwLockWriteGuard<'_, xlStorageFormatState> {
         self.RWMutex.write()
-    }
-
-    // m returns a mutable view of s (Go pointer semantics; callers hold the RWMutex where Go does).
-    #[allow(invalid_reference_casting)]
-    pub fn m(&self) -> &mut xlStorage {
-        unsafe { &mut *(self as *const xlStorage as *mut xlStorage) }
     }
 }
 
@@ -228,20 +226,21 @@ pub fn newXLStorage(ep: Endpoint, cleanUp: bool) -> Result<Arc<xlStorage>> {
     let (ctx, cancel) = context::WithCancel(&GlobalContext);
 
     let (purgeTx, purgeRx) = mpsc::channel::<String>(immediatePurgeQueue);
-    let s = Arc::new(xlStorage {
+    let mut s = xlStorage {
         scanning: AtomicI32::new(0),
         drivePath: ep.Path.clone(),
         endpoint: ep.clone(),
         globalSync: globalFSOSync.load(Ordering::SeqCst),
         oDirect: false,
-        diskID: String::new(),
-        formatFileInfo: None,
         formatFile: String::new(),
-        formatLegacy: false,
-        formatLastCheck: time::Time::default(),
         diskInfoCache: cachevalue::New::<DiskInfo>(),
-        RWMutex: parking_lot::RwLock::new(()),
-        formatData: Vec::new(),
+        RWMutex: parking_lot::RwLock::new(xlStorageFormatState {
+            diskID: String::new(),
+            formatFileInfo: None,
+            formatLegacy: false,
+            formatLastCheck: time::Time::default(),
+            formatData: Vec::new(),
+        }),
         nrRequests: 0,
         major: 0,
         minor: 0,
@@ -252,10 +251,15 @@ pub fn newXLStorage(ep: Endpoint, cleanUp: bool) -> Result<Arc<xlStorage>> {
         rotational: false,
         walkMu: None,
         walkReadMu: None,
-    });
+    };
 
     // defer func() { if cleanUp && err == nil { go s.cleanupTrashImmediateCallers(ctx) } }()
-    let r = newXLStorageInner(&s, &ep, cleanUp);
+    // The struct is set up while it is still exclusively owned, the DiskInfo cache needs the shared pointer.
+    let mut r = newXLStorageInner(&mut s, &ep, cleanUp);
+    let s = Arc::new(s);
+    if r.is_ok() {
+        r = newXLStorageDiskInfoCache(&s);
+    }
     if cleanUp && r.is_ok() {
         let s2 = s.clone();
         tokio::spawn(async move { s2.cleanupTrashImmediateCallers(&ctx).await });

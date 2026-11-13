@@ -145,7 +145,7 @@ pub async fn replicateObject(ctx: &Context, mut ri: ReplicateObjectInfo, objectA
             let popts = ObjectOptions {
                 MTime: ri.ModTime,
                 VersionID: ri.VersionID.clone(),
-                EvalMetadataFn: Some(Arc::new(move |oi: &mut ObjectInfo, gerr: Option<Error>| -> (ReplicateDecision, Option<Error>) {
+                EvalMetadataFn: Some(evalMetadataFnSync(move |oi: &mut ObjectInfo, gerr: Option<Error>| -> (ReplicateDecision, Option<Error>) {
                     let dsc = ReplicateDecision::default();
                     oi.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationStatus), newReplStatusInternal_c.clone());
                     oi.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp), rfc3339Nano(&UTCNow()));

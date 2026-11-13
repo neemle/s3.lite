@@ -247,4 +247,5 @@ pub async fn veeamSOSAPIGetObject(ctx: &Context, bucket: &str, object: &str, rs:
         &opts,
         Vec::new(),
     )
+    .await
 }

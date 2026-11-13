@@ -94,7 +94,7 @@ impl objectAPIHandlers {
         // x-amz-* request headers, and this synthesized header is never signed.
         r.Header.Set(xhttp::AmzObjectTagging, &tagsStr);
 
-        let opts = match getOpts(&ctx, r, &bucket, &object) {
+        let opts = match getOpts(&ctx, r, &bucket, &object).await {
             Ok(o) => o,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
@@ -116,16 +116,8 @@ impl objectAPIHandlers {
                             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
                             return;
                         }
-                        // TODO(port): authorize callback is sync while the authz helpers are async; bridged with block_in_place.
                         let rr: &Request = &*r;
-                        let (perr, s3Error) = proxyTaggingToRepTarget(&ctx, &bucket, &object, Some(&tags), &opts, &proxytgts, &|existingTags: &str, readErr: Option<&Error>| -> APIErrorCode {
-                            if let Some(readErr) = readErr {
-                                if !isRemoteTaggingNotFound(Some(readErr)) {
-                                    return tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(authorizeVersionedRequestWithUnreadTags(&ctx, rr, policy::PutObjectTaggingAction, &opts.VersionID, errors::IntoOwnedErr::into_owned_err(readErr))));
-                                }
-                            }
-                            tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(authorizeVersionedRequestWithExistingTags(&ctx, rr, policy::PutObjectTaggingAction, &opts.VersionID, existingTags)))
-                        }).await;
+                        let (perr, s3Error) = proxyTaggingToRepTarget(&ctx, &bucket, &object, Some(&tags), &opts, &proxytgts, rr, policy::PutObjectTaggingAction).await;
                         if s3Error != ErrNone {
                             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
                             return;
@@ -143,7 +135,7 @@ impl objectAPIHandlers {
                         sendEvent(eventArgs {
                             EventName: event::ObjectCreatedPutTagging,
                             BucketName: bucket.clone(),
-                            ReqParams: extractReqParams(r),
+                            ReqParams: extractReqParams(r).await,
                             RespElements: extractRespElements(w),
                             UserAgent: r.UserAgent(),
                             Host: handlers::GetSourceIP(r),
@@ -208,7 +200,7 @@ impl objectAPIHandlers {
             EventName: event::ObjectCreatedPutTagging,
             BucketName: bucket.clone(),
             Object: objInfo.clone(),
-            ReqParams: extractReqParams(r),
+            ReqParams: extractReqParams(r).await,
             RespElements: extractRespElements(w),
             UserAgent: r.UserAgent(),
             Host: handlers::GetSourceIP(r),
@@ -246,7 +238,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let mut opts = match getOpts(&ctx, r, &bucket, &object) {
+        let mut opts = match getOpts(&ctx, r, &bucket, &object).await {
             Ok(o) => o,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
@@ -271,16 +263,8 @@ impl objectAPIHandlers {
                         writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
                         return;
                     }
-                    // TODO(port): authorize callback is sync while the authz helpers are async; bridged with block_in_place.
                     let rr: &Request = &*r;
-                    let (perr, s3Error) = proxyTaggingToRepTarget(&ctx, &bucket, &object, None, &opts, &proxytgts, &|existingTags: &str, readErr: Option<&Error>| -> APIErrorCode {
-                        if let Some(readErr) = readErr {
-                            if !isRemoteTaggingNotFound(Some(readErr)) {
-                                return tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(authorizeVersionedRequestWithUnreadTags(&ctx, rr, policy::DeleteObjectTaggingAction, &opts.VersionID, errors::IntoOwnedErr::into_owned_err(readErr))));
-                            }
-                        }
-                        tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(authorizeVersionedRequestWithExistingTags(&ctx, rr, policy::DeleteObjectTaggingAction, &opts.VersionID, existingTags)))
-                    }).await;
+                    let (perr, s3Error) = proxyTaggingToRepTarget(&ctx, &bucket, &object, None, &opts, &proxytgts, rr, policy::DeleteObjectTaggingAction).await;
                     if s3Error != ErrNone {
                         writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
                         return;
@@ -299,7 +283,7 @@ impl objectAPIHandlers {
                         EventName: event::ObjectCreatedDeleteTagging,
                         BucketName: bucket.clone(),
                         Object: oi.clone(),
-                        ReqParams: extractReqParams(r),
+                        ReqParams: extractReqParams(r).await,
                         RespElements: extractRespElements(w),
                         UserAgent: r.UserAgent(),
                         Host: handlers::GetSourceIP(r),
@@ -359,7 +343,7 @@ impl objectAPIHandlers {
             EventName: event::ObjectCreatedDeleteTagging,
             BucketName: bucket.clone(),
             Object: oi.clone(),
-            ReqParams: extractReqParams(r),
+            ReqParams: extractReqParams(r).await,
             RespElements: extractRespElements(w),
             UserAgent: r.UserAgent(),
             Host: handlers::GetSourceIP(r),

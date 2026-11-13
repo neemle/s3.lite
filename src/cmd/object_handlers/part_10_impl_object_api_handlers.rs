@@ -104,7 +104,7 @@ impl objectAPIHandlers {
             }
         };
 
-        let opts = match getOpts(&ctx, r, &bucket, &object) {
+        let opts = match getOpts(&ctx, r, &bucket, &object).await {
             Ok(o) => o,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
@@ -121,18 +121,20 @@ impl objectAPIHandlers {
             ObjectOptions {
                 MTime: opts.MTime.clone(),
                 VersionID: opts.VersionID.clone(),
-                EvalMetadataFn: Some(Arc::new(move |oi: &mut ObjectInfo, gerr: Option<Error>| -> (ReplicateDecision, Option<Error>) {
-                    oi.UserDefined.insert(xhttp::AmzObjectLockLegalHold.to_lowercase(), legalHoldC.Status.to_string().to_uppercase());
-                    let prev = oi.UserDefined.get(&format!("{}{}", ReservedMetadataPrefixLower, ObjectLockLegalHoldTimestamp)).cloned().unwrap_or_default();
-                    oi.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, ObjectLockLegalHoldTimestamp), monotonicMetadataTimestamp(&UTCNow().Format(time::RFC3339Nano), &prev));
+                EvalMetadataFn: Some(Arc::new(move |mut oi: ObjectInfo, gerr: Option<Error>| -> futures::future::BoxFuture<'static, (ObjectInfo, ReplicateDecision, Option<Error>)> {
+                    let (ctxC, bucketC, objectC, optsC, legalHoldC) = (ctxC.clone(), bucketC.clone(), objectC.clone(), optsC.clone(), legalHoldC.clone());
+                    Box::pin(async move {
+                        oi.UserDefined.insert(xhttp::AmzObjectLockLegalHold.to_lowercase(), legalHoldC.Status.to_string().to_uppercase());
+                        let prev = oi.UserDefined.get(&format!("{}{}", ReservedMetadataPrefixLower, ObjectLockLegalHoldTimestamp)).cloned().unwrap_or_default();
+                        oi.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, ObjectLockLegalHoldTimestamp), monotonicMetadataTimestamp(&UTCNow().Format(time::RFC3339Nano), &prev));
 
-                    // TODO(port): EvalMetadataFn is sync while mustReplicate is async; bridged with block_in_place.
-                    let dsc = tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(mustReplicate(&ctxC, &bucketC, &objectC, oi.getMustReplicateOptions(replication::MetadataReplicationType, &optsC))));
-                    if dsc.ReplicateAny() {
-                        oi.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp), UTCNow().Format(time::RFC3339Nano));
-                        oi.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationStatus), dsc.PendingStatus());
-                    }
-                    (dsc, None)
+                        let dsc = mustReplicate(&ctxC, &bucketC, &objectC, oi.getMustReplicateOptions(replication::MetadataReplicationType, &optsC)).await;
+                        if dsc.ReplicateAny() {
+                            oi.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp), UTCNow().Format(time::RFC3339Nano));
+                            oi.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationStatus), dsc.PendingStatus());
+                        }
+                        (oi, dsc, None)
+                    })
                 })),
                 ..Default::default()
             }
@@ -158,7 +160,7 @@ impl objectAPIHandlers {
             EventName: event::ObjectCreatedPutLegalHold,
             BucketName: bucket.clone(),
             Object: objInfo.clone(),
-            ReqParams: extractReqParams(r),
+            ReqParams: extractReqParams(r).await,
             RespElements: extractRespElements(w),
             UserAgent: r.UserAgent(),
             Host: handlers::GetSourceIP(r),
@@ -202,7 +204,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let opts = match getOpts(&ctx, r, &bucket, &object) {
+        let opts = match getOpts(&ctx, r, &bucket, &object).await {
             Ok(o) => o,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
@@ -230,7 +232,7 @@ impl objectAPIHandlers {
             EventName: event::ObjectAccessedGetLegalHold,
             BucketName: bucket.clone(),
             Object: objInfo.clone(),
-            ReqParams: extractReqParams(r),
+            ReqParams: extractReqParams(r).await,
             RespElements: extractRespElements(w),
             UserAgent: r.UserAgent(),
             Host: handlers::GetSourceIP(r),
@@ -288,7 +290,7 @@ impl objectAPIHandlers {
         // Check permissions to perform this object retention operation. The
         // object-lock condition keys come from the request body, so this is
         // decided before any bucket or object state is read.
-        if !isRetentionActionAllowed(policy::PutObjectRetentionAction, &bucket, &object, &objRetention, r, &reqInfo.Cred, reqInfo.Owner).await {
+        if !isRetentionActionAllowed(policy::PutObjectRetentionAction, &bucket, &object, &objRetention, r, &reqInfo.Cred.get(), reqInfo.Owner.get()).await {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrAccessDenied), &r.URL);
             return;
         }
@@ -304,7 +306,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let opts = match getOpts(&ctx, r, &bucket, &object) {
+        let opts = match getOpts(&ctx, r, &bucket, &object).await {
             Ok(o) => o,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
@@ -318,34 +320,36 @@ impl objectAPIHandlers {
             let objectC = object.clone();
             let optsC = opts.clone();
             let objRetentionC = objRetention.clone();
-            let reqCred = reqInfo.Cred.clone();
-            let reqOwner = reqInfo.Owner;
+            let reqCred = reqInfo.Cred.get();
+            let reqOwner = reqInfo.Owner.get();
             // TODO(port): closure captures r (Go closure captures by reference)
             let rC = r.clone();
             ObjectOptions {
                 MTime: opts.MTime.clone(),
                 VersionID: opts.VersionID.clone(),
-                EvalMetadataFn: Some(Arc::new(move |oi: &mut ObjectInfo, gerr: Option<Error>| -> (ReplicateDecision, Option<Error>) {
-                    let mut dsc = ReplicateDecision::default();
-                    // TODO(port): EvalMetadataFn is sync while enforceRetentionBypassForPut is async; bridged with block_in_place.
-                    if let Err(e) = tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(enforceRetentionBypassForPut(&ctxC, &rC, &*oi, &objRetentionC, &reqCred, reqOwner))) {
-                        return (dsc, Some(e));
-                    }
-                    if objRetentionC.Mode.Valid() {
-                        oi.UserDefined.insert(xhttp::AmzObjectLockMode.to_lowercase(), objRetentionC.Mode.to_string());
-                        oi.UserDefined.insert(xhttp::AmzObjectLockRetainUntilDate.to_lowercase(), amztime::ISO8601Format(objRetentionC.RetainUntilDate.Time.unwrap_or_default()));
-                    } else {
-                        oi.UserDefined.insert(xhttp::AmzObjectLockMode.to_lowercase(), String::new());
-                        oi.UserDefined.insert(xhttp::AmzObjectLockRetainUntilDate.to_lowercase(), String::new());
-                    }
-                    let prev = oi.UserDefined.get(&format!("{}{}", ReservedMetadataPrefixLower, ObjectLockRetentionTimestamp)).cloned().unwrap_or_default();
-                    oi.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, ObjectLockRetentionTimestamp), monotonicMetadataTimestamp(&UTCNow().Format(time::RFC3339Nano), &prev));
-                    dsc = tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(mustReplicate(&ctxC, &bucketC, &objectC, oi.getMustReplicateOptions(replication::MetadataReplicationType, &optsC))));
-                    if dsc.ReplicateAny() {
-                        oi.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp), UTCNow().Format(time::RFC3339Nano));
-                        oi.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationStatus), dsc.PendingStatus());
-                    }
-                    (dsc, None)
+                EvalMetadataFn: Some(Arc::new(move |mut oi: ObjectInfo, gerr: Option<Error>| -> futures::future::BoxFuture<'static, (ObjectInfo, ReplicateDecision, Option<Error>)> {
+                    let (ctxC, bucketC, objectC, optsC, objRetentionC, reqCred, rC) = (ctxC.clone(), bucketC.clone(), objectC.clone(), optsC.clone(), objRetentionC.clone(), reqCred.clone(), rC.clone());
+                    Box::pin(async move {
+                        let mut dsc = ReplicateDecision::default();
+                        if let Err(e) = enforceRetentionBypassForPut(&ctxC, &rC, &oi, &objRetentionC, &reqCred, reqOwner).await {
+                            return (oi, dsc, Some(e));
+                        }
+                        if objRetentionC.Mode.Valid() {
+                            oi.UserDefined.insert(xhttp::AmzObjectLockMode.to_lowercase(), objRetentionC.Mode.to_string());
+                            oi.UserDefined.insert(xhttp::AmzObjectLockRetainUntilDate.to_lowercase(), amztime::ISO8601Format(objRetentionC.RetainUntilDate.Time.unwrap_or_default()));
+                        } else {
+                            oi.UserDefined.insert(xhttp::AmzObjectLockMode.to_lowercase(), String::new());
+                            oi.UserDefined.insert(xhttp::AmzObjectLockRetainUntilDate.to_lowercase(), String::new());
+                        }
+                        let prev = oi.UserDefined.get(&format!("{}{}", ReservedMetadataPrefixLower, ObjectLockRetentionTimestamp)).cloned().unwrap_or_default();
+                        oi.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, ObjectLockRetentionTimestamp), monotonicMetadataTimestamp(&UTCNow().Format(time::RFC3339Nano), &prev));
+                        dsc = mustReplicate(&ctxC, &bucketC, &objectC, oi.getMustReplicateOptions(replication::MetadataReplicationType, &optsC)).await;
+                        if dsc.ReplicateAny() {
+                            oi.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp), UTCNow().Format(time::RFC3339Nano));
+                            oi.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationStatus), dsc.PendingStatus());
+                        }
+                        (oi, dsc, None)
+                    })
                 })),
                 ..Default::default()
             }
@@ -371,7 +375,7 @@ impl objectAPIHandlers {
             EventName: event::ObjectCreatedPutRetention,
             BucketName: bucket.clone(),
             Object: objInfo.clone(),
-            ReqParams: extractReqParams(r),
+            ReqParams: extractReqParams(r).await,
             RespElements: extractRespElements(w),
             UserAgent: r.UserAgent(),
             Host: handlers::GetSourceIP(r),

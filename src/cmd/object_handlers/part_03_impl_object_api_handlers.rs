@@ -51,7 +51,7 @@ impl objectAPIHandlers {
     // GetObjectAttributes ...
     pub async fn getObjectAttributesHandler(&self, ctx: &Context, objectAPI: Arc<dyn ObjectLayer>, bucket: &str, object: &str, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let mut ctx = ctx.clone();
-        let (mut opts, valid) = getAndValidateAttributesOpts(&ctx, w, r, bucket, object);
+        let (mut opts, valid) = getAndValidateAttributesOpts(&ctx, w, r, bucket, object).await;
         if !valid {
             return;
         }
@@ -258,7 +258,7 @@ impl objectAPIHandlers {
             EventName: event::ObjectAccessedAttributes,
             BucketName: bucket.to_string(),
             Object: objInfo.clone(),
-            ReqParams: extractReqParams(r),
+            ReqParams: extractReqParams(r).await,
             RespElements: extractRespElements(w),
             UserAgent: r.UserAgent(),
             Host: handlers::GetSourceIP(r),

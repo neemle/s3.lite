@@ -18,7 +18,7 @@ pub type AmqpChannel = lapin::Channel;
 
 // lapin is async; Go code is blocking. Bridge with block_on.
 fn amqpBlock<F: std::future::Future>(f: F) -> F::Output {
-    tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(f))
+    crate::vendor::util::block_on(f)
 }
 
 // AMQPArgs - AMQP target arguments.

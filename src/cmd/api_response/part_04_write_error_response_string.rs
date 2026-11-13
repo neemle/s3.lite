@@ -47,8 +47,8 @@ pub fn writeCustomErrorResponseJSON(ctx: &Context, w: &mut dyn http::ResponseWri
         Code: err.Code.clone(),
         Message: errBody.to_string(),
         Resource: reqURL.Path.clone(),
-        BucketName: reqInfo.BucketName.clone(),
-        Key: reqInfo.ObjectName.clone(),
+        BucketName: reqInfo.BucketName.get(),
+        Key: reqInfo.ObjectName.get(),
         RequestID: w.Header().Get(xhttp::AmzRequestID),
         HostID: globalDeploymentID(),
         ..Default::default()
@@ -141,6 +141,9 @@ impl<'a> http::ResponseWriter for trackingResponseWriter<'a> {
     }
     fn trackedHeaderWritten(&self) -> Option<bool> {
         Some(self.headerWritten)
+    }
+    fn HeaderSnapshot(&self) -> Option<http::Header> {
+        self.ResponseWriter.HeaderSnapshot()
     }
 }
 

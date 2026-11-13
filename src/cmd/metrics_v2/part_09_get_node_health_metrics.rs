@@ -67,7 +67,7 @@ pub fn getMinioHealingMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
             }
         };
 
-        let lastHealActivity = match bgSeq.lastHealActivity {
+        let lastHealActivity = match bgSeq.lastHealActivity() {
             Some(t) => t,
             None => return metrics,
         };

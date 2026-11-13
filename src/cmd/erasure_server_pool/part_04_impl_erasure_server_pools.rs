@@ -314,7 +314,7 @@ impl erasureServerPools {
 
         // check preconditions before reading the stream.
         if let Some(checkPrecondFn) = &checkPrecondFn {
-            if checkPrecondFn(objInfo.clone()) {
+            if checkPrecondFn(objInfo.clone()).await {
                 if unlockOnDefer {
                     nsUnlocker();
                 }

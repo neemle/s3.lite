@@ -54,8 +54,8 @@ pub async fn enqueueTransitionImmediate(obj: ObjectInfo, src: lcEventSrc) {
 pub async fn expireTransitionedObject(ctx: &context::Context, objectAPI: Arc<dyn ObjectLayer>, oi: &ObjectInfo, lcEvent: lifecycle::Event, src: lcEventSrc) -> Result<()> {
     let traceFn = globalLifecycleSys.trace(oi.clone());
     let mut opts = ObjectOptions {
-        Versioned: globalBucketVersioningSys.PrefixEnabled(&oi.Bucket, &oi.Name),
-        VersionSuspended: globalBucketVersioningSys.PrefixSuspended(&oi.Bucket, &oi.Name),
+        Versioned: globalBucketVersioningSys.PrefixEnabled(&oi.Bucket, &oi.Name).await,
+        VersionSuspended: globalBucketVersioningSys.PrefixSuspended(&oi.Bucket, &oi.Name).await,
         Expiration: ExpirationOptions { Expire: true, ..Default::default() },
         ..Default::default()
     };
@@ -174,8 +174,8 @@ pub async fn transitionObject(ctx: &context::Context, objectAPI: Arc<dyn ObjectL
         },
         LifecycleAuditEvent: lae,
         VersionID: oi.VersionID.clone(),
-        Versioned: globalBucketVersioningSys.PrefixEnabled(&oi.Bucket, &oi.Name),
-        VersionSuspended: globalBucketVersioningSys.PrefixSuspended(&oi.Bucket, &oi.Name),
+        Versioned: globalBucketVersioningSys.PrefixEnabled(&oi.Bucket, &oi.Name).await,
+        VersionSuspended: globalBucketVersioningSys.PrefixSuspended(&oi.Bucket, &oi.Name).await,
         MTime: oi.ModTime,
         ..Default::default()
     };
@@ -245,7 +245,7 @@ pub async fn getTransitionedObjectReader(ctx: &context::Context, bucket: &str, o
         Err(err) => return Err(anyhow!("transition storage class not configured: {}", err)),
     };
 
-    let (mut fn_, off, length) = match NewGetObjectReader(rs.cloned(), oi.clone(), &opts, h) {
+    let (mut fn_, off, length) = match NewGetObjectReader(rs.cloned(), oi.clone(), &opts, h).await {
         Ok(v) => v,
         Err(err) => return Err(ErrorRespToObjectError(err, &[bucket, object])),
     };

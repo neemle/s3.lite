@@ -68,7 +68,7 @@ pub fn generateListObjectsV1Response(ctx: &Context, bucket: &str, prefix: &str, 
 }
 
 // generates an ListObjectsV2 response for the said bucket with other enumerated options.
-pub fn generateListObjectsV2Response(ctx: &Context, bucket: &str, prefix: &str, token: &str, nextToken: &str, startAfter: &str, delimiter: &str, encodingType: &str, fetchOwner: bool, isTruncated: bool, maxKeys: i64, objects: &[ObjectInfo], prefixes: &[String], metadata: Option<&metaCheckFn>) -> ListObjectsV2Response {
+pub async fn generateListObjectsV2Response(ctx: &Context, bucket: &str, prefix: &str, token: &str, nextToken: &str, startAfter: &str, delimiter: &str, encodingType: &str, fetchOwner: bool, isTruncated: bool, maxKeys: i64, objects: &[ObjectInfo], prefixes: &[String], metadata: Option<&metaCheckFn>) -> ListObjectsV2Response {
     let mut contents: Vec<Object> = Vec::with_capacity(objects.len());
     let mut owner: Option<Owner> = None;
     if fetchOwner {
@@ -98,10 +98,10 @@ pub fn generateListObjectsV2Response(ctx: &Context, bucket: &str, prefix: &str, 
         }
         content.Owner = owner.clone();
         if let Some(metadata) = metadata {
-            if metadata(object, policy::GetObjectTaggingAction) == ErrNone {
+            if metadata(object, policy::GetObjectTaggingAction).await == ErrNone {
                 content.UserTags = object.UserTags.clone();
             }
-            if metadata(object, policy::GetObjectAction) == ErrNone {
+            if metadata(object, policy::GetObjectAction).await == ErrNone {
                 content.UserMetadata = Some(Metadata::default());
                 let um = content.UserMetadata.as_mut().unwrap();
                 let (kind, _) = crypto::IsEncrypted(&object.UserDefined);
@@ -146,7 +146,16 @@ pub fn generateListObjectsV2Response(ctx: &Context, bucket: &str, prefix: &str, 
     data
 }
 
-pub type metaCheckFn = dyn Fn(&ObjectInfo, policy::Action) -> APIErrorCode + Send + Sync;
+pub type metaCheckFn = dyn for<'a> Fn(&'a ObjectInfo, policy::Action) -> futures::future::BoxFuture<'a, APIErrorCode> + Send + Sync;
+
+// mkMetaCheckFn boxes an async per-object metadata authorization check (the closure signature is inferred from the
+// higher-ranked bound, which lets the returned future borrow the ObjectInfo argument).
+pub fn mkMetaCheckFn<F>(f: F) -> Box<metaCheckFn>
+where
+    F: for<'a> Fn(&'a ObjectInfo, policy::Action) -> futures::future::BoxFuture<'a, APIErrorCode> + Send + Sync + 'static,
+{
+    Box::new(f)
+}
 
 // generates CopyObjectResponse from the committed object information.
 pub fn generateCopyObjectResponse(oi: &ObjectInfo, cs: &HashMap<String, String>) -> CopyObjectResponse {

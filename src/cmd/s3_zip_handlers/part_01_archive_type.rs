@@ -35,17 +35,13 @@ pub const archiveInfoMetadataKey: &str = const_format::concatcp!(ReservedMetadat
 pub const xMinIOExtract: &str = "x-minio-extract";
 
 // logger.GetReqInfo(ctx).BucketName = ...; ObjectName = ...
-// TODO(port): ReqInfo is shared through Arc (Go *ReqInfo); fields are mutated in place.
 pub(super) fn setReqInfoBucketObject(ctx: &Context, bucket: Option<&str>, object: Option<&str>) {
     if let Some(ri) = logger::GetReqInfo(ctx) {
-        unsafe {
-            let p = Arc::as_ptr(&ri) as *mut logger::ReqInfo;
-            if let Some(b) = bucket {
-                (*p).BucketName = b.to_string();
-            }
-            if let Some(o) = object {
-                (*p).ObjectName = o.to_string();
-            }
+        if let Some(b) = bucket {
+            ri.set_bucket_name(b.to_string());
+        }
+        if let Some(o) = object {
+            ri.set_object_name(o.to_string());
         }
     }
 }
@@ -95,7 +91,7 @@ impl objectAPIHandlers {
             Ok(v) => v,
         };
 
-        let mut opts = match getOpts(ctx, r, bucket, &zipPath) {
+        let mut opts = match getOpts(ctx, r, bucket, &zipPath).await {
             Err(err) => {
                 writeErrorResponse(ctx, w, toAPIError(ctx, &err), &r.URL);
                 return;
@@ -130,20 +126,23 @@ impl objectAPIHandlers {
             // Go closure captures w, r, ctx by reference; the callback only runs while this handler frame is alive.
             let hp = HandlerPtrs::new(&mut *w, &mut *r);
             let ctx = ctx.clone();
-            opts.CheckPrecondFn = Some(Arc::new(move |mut oi: ObjectInfo| -> bool {
-                let (w, r) = (hp.w(), hp.r());
-                let s3Error = crate::vendor::util::block_on(authorizeVersionedRequestWithExistingTags(&ctx, r, policy::GetObjectAction, &versionID, &oi.UserTags));
-                if s3Error != ErrNone {
-                    writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
-                    return true;
-                }
-                let (_, derr) = crate::vendor::util::block_on(DecryptObjectInfo(&mut oi, Some(r)));
-                if let Some(err) = derr {
-                    writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
-                    return true;
-                }
+            opts.CheckPrecondFn = Some(Arc::new(move |mut oi: ObjectInfo| -> futures::future::BoxFuture<'static, bool> {
+                let (ctx, versionID, optsClone) = (ctx.clone(), versionID.clone(), optsClone.clone());
+                Box::pin(async move {
+                    let (w, r) = (hp.w(), hp.r());
+                    let s3Error = authorizeVersionedRequestWithExistingTags(&ctx, r, policy::GetObjectAction, &versionID, &oi.UserTags).await;
+                    if s3Error != ErrNone {
+                        writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
+                        return true;
+                    }
+                    let (_, derr) = DecryptObjectInfo(&mut oi, Some(r)).await;
+                    if let Some(err) = derr {
+                        writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
+                        return true;
+                    }
 
-                checkPreconditions(w, r, &oi, &optsClone)
+                    checkPreconditions(w, r, &oi, &optsClone)
+                })
             }));
         }
 
@@ -155,11 +154,11 @@ impl objectAPIHandlers {
             }
             Ok(oi) => oi,
         };
-        if (opts.CheckPrecondFn.as_ref().unwrap())(zipObjInfo.clone()) {
+        if (opts.CheckPrecondFn.as_ref().unwrap())(zipObjInfo.clone()).await {
             return;
         }
 
-        let mut zipInfo = zipObjInfo.ArchiveInfo(&r.Header).unwrap_or_default();
+        let mut zipInfo = zipObjInfo.ArchiveInfo(&r.Header).await.unwrap_or_default();
         let mut err: Option<Error> = None;
         if zipInfo.len() == 0 {
             match readObjectZIPInfo(ctx, objectAPI.clone(), bucket, &zipPath, opts.clone()).await {
@@ -333,13 +332,16 @@ pub async fn listObjectsV2InArchive(ctx: &Context, objectAPI: Arc<dyn ObjectLaye
         let ctx = ctx.clone();
         // the closure must be 'static: it owns a (cheap, body-sharing) clone of the request
         let r = r.clone();
-        opts.CheckPrecondFn = Some(Arc::new(move |oi: ObjectInfo| -> bool {
-            let d = crate::vendor::util::block_on(authorizeVersionedRequestWithExistingTags(&ctx, &r, policy::GetObjectAction, "", &oi.UserTags)) != ErrNone;
-            denied.store(d, std::sync::atomic::Ordering::SeqCst);
-            d
+        opts.CheckPrecondFn = Some(Arc::new(move |oi: ObjectInfo| -> futures::future::BoxFuture<'static, bool> {
+            let (denied, ctx, r) = (denied.clone(), ctx.clone(), r.clone());
+            Box::pin(async move {
+                let d = authorizeVersionedRequestWithExistingTags(&ctx, &r, policy::GetObjectAction, "", &oi.UserTags).await != ErrNone;
+                denied.store(d, std::sync::atomic::Ordering::SeqCst);
+                d
+            })
         }));
     }
-    let mut zipInfo = zipObjInfo.ArchiveInfo(&r.Header).unwrap_or_default();
+    let mut zipInfo = zipObjInfo.ArchiveInfo(&r.Header).await.unwrap_or_default();
     let mut err: Option<Error> = None;
     if zipInfo.len() == 0 {
         match readObjectZIPInfo(ctx, objectAPI.clone(), bucket, &zipPath, opts.clone()).await {

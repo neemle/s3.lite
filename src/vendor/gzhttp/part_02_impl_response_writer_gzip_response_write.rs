@@ -60,6 +60,10 @@ impl<'a> ResponseWriter for GzipResponseWriter<'a> {
     fn trackedHeaderWritten(&self) -> Option<bool> {
         self.w.trackedHeaderWritten()
     }
+
+    fn HeaderSnapshot(&self) -> Option<Header> {
+        self.w.HeaderSnapshot()
+    }
 }
 
 impl<'a> Flusher for GzipResponseWriter<'a> {

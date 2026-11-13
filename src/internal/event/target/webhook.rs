@@ -186,10 +186,10 @@ impl WebhookTarget {
 
         req = req.header("Content-Type", "application/json");
 
-        let resp = tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(req.send()))?;
+        let resp = crate::vendor::util::block_on(req.send())?;
         let status = resp.status();
         let statusStr = status.to_string();
-        let _ = tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(resp.bytes()));
+        let _ = crate::vendor::util::block_on(resp.bytes());
 
         if status.as_u16() >= 200 && status.as_u16() <= 299 {
             // accepted HTTP status codes.

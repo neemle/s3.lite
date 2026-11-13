@@ -45,17 +45,18 @@ pub static bucketStorageCache: Lazy<Arc<cachevalue::Cache<DataUsageInfo>>> = Laz
 impl BucketQuotaSys {
     // Init initialize bucket quota.
     pub fn Init(&self, objAPI: Option<Arc<dyn ObjectLayer>>) {
-        // TODO(port): the cachevalue update fn is sync and ctx-less in this port; the async load is driven with block_on
-        bucketStorageCache.InitOnce(Duration::from_secs(10),
+        // The cachevalue update fn is ctx-less in this port; the async load is awaited by GetAsync.
+        bucketStorageCache.InitOnceAsync(Duration::from_secs(10),
             cachevalue::Opts { ReturnLastGood: true, NoWait: true },
-            Arc::new(move || -> Result<DataUsageInfo> {
-                if objAPI.is_none() {
-                    return Err(errServerNotInitialized.clone().into());
-                }
-                let objAPI = objAPI.clone().unwrap();
-                let ctx = context::Background();
-                // ctx with 2s timeout
-                crate::vendor::util::block_on(async {
+            Arc::new(move || -> futures::future::BoxFuture<'static, Result<DataUsageInfo>> {
+                let objAPI = objAPI.clone();
+                Box::pin(async move {
+                    if objAPI.is_none() {
+                        return Err(errServerNotInitialized.clone().into());
+                    }
+                    let objAPI = objAPI.unwrap();
+                    let ctx = context::Background();
+                    // ctx with 2s timeout
                     match tokio::time::timeout(Duration::from_secs(2), loadDataUsageFromBackend(&ctx, objAPI)).await {
                         Ok(r) => r,
                         Err(_) => Err(context::DeadlineExceeded.clone().into()),
@@ -70,7 +71,7 @@ impl BucketQuotaSys {
         self.Init(newObjectLayerFn());
 
         // TODO(port): Go returns (dui, err) with both populated (ReturnLastGood)
-        let (dui, err) = match bucketStorageCache.GetWithCtx() {
+        let (dui, err) = match bucketStorageCache.GetAsync().await {
             Ok(d) => (d, None),
             Err(e) => (DataUsageInfo::default(), Some(e)),
         };

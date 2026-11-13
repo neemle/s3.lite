@@ -118,7 +118,7 @@ impl erasureServerPools {
         };
         let primary = copies[0].clone();
         if let Some(f) = &opts.CheckPrecondFn {
-            if (f)(primary.ObjInfo.clone()) {
+            if (f)(primary.ObjInfo.clone()).await {
                 return Err(Error::new(PreConditionFailed {}));
             }
         }
@@ -178,7 +178,8 @@ impl erasureServerPools {
                 opts.RefuseLockedOverwrite = false;
             }
             if let Some(f) = &opts.EvalMetadataFn {
-                let (decision, err) = (f)(&mut logical, gerr.as_ref().map(|e| e.clone_err()));
+                let (newLogical, decision, err) = (f)(std::mem::take(&mut logical), gerr.as_ref().map(|e| e.clone_err())).await;
+                logical = newLogical;
                 if let Some(err) = err {
                     return Err(err);
                 }

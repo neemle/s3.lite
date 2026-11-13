@@ -52,7 +52,7 @@ pub async fn withScopedReqObject<Fut: std::future::Future<Output = APIErrorCode>
         return ErrAccessDenied;
     }
     let reqInfo = reqInfo.unwrap();
-    let (prevBucket, prevObject, prevVID) = (reqInfo.BucketName.clone(), reqInfo.ObjectName.clone(), reqInfo.VersionID.clone());
+    let (prevBucket, prevObject, prevVID) = (reqInfo.BucketName.get(), reqInfo.ObjectName.get(), reqInfo.VersionID.get());
     reqInfo.set_bucket_name(bucket.to_string());
     reqInfo.set_object_name(object.to_string());
     reqInfo.set_version_id(versionID.to_string());
@@ -85,7 +85,7 @@ impl IAMSys {
             name = cred.ParentUser.clone();
         }
         let store = self.store();
-        let cache = store.rlock_mut_unchecked();
+        let cache = store.rlock();
         let mut names: Vec<String> = Vec::new();
         let roleARN = (policy::Args { Claims: cred.Claims.clone(), ..Default::default() }).GetRoleArn();
         if name == globalActiveCred.read().AccessKey {
@@ -154,13 +154,13 @@ pub async fn isActionExplicitlyDenied(ctx: &Context, r: &Request, action: policy
         return true;
     }
     let reqInfo = reqInfo.unwrap();
-    if reqInfo.Owner {
+    if reqInfo.Owner.get() {
         return false;
     }
-    let cred = reqInfo.Cred.clone();
-    let bucket = reqInfo.BucketName.clone();
-    let object = reqInfo.ObjectName.clone();
-    let versionID = reqInfo.VersionID.clone();
+    let cred = reqInfo.Cred.get();
+    let bucket = reqInfo.BucketName.get();
+    let object = reqInfo.ObjectName.get();
+    let versionID = reqInfo.VersionID.get();
     let buildValues = |loc: &str, c: &auth::Credentials| -> HashMap<String, Vec<String>> {
         let mut values = getConditionValuesWithTags(r, loc, c, existingTags, requestTags);
         if actionUsesObjectVersion(action) {
@@ -182,7 +182,7 @@ pub async fn isActionExplicitlyDenied(ctx: &Context, r: &Request, action: policy
             Action: action,
             BucketName: bucket.clone(),
             ObjectName: object.clone(),
-            ConditionValues: buildValues(&reqInfo.Region, &auth::AnonymousCredentials()),
+            ConditionValues: buildValues(&reqInfo.Region.get(), &auth::AnonymousCredentials()),
             IsOwner: false,
             ..Default::default()
         };
@@ -247,7 +247,7 @@ pub async fn authorizeVersionedRequestWithTags(ctx: &Context, r: &Request, baseA
         return ErrAccessDenied;
     }
     let reqInfo = reqInfo.unwrap();
-    let prevVID = reqInfo.VersionID.clone();
+    let prevVID = reqInfo.VersionID.get();
     reqInfo.set_version_id(versionID.to_string());
     scopeguard::defer! { reqInfo.set_version_id(prevVID); }
 
@@ -289,7 +289,7 @@ pub async fn authorizeVersionedRequestWithTagCandidates(ctx: &Context, r: &Reque
         return ErrAccessDenied;
     }
     let reqInfo = reqInfo.unwrap();
-    let prevVID = reqInfo.VersionID.clone();
+    let prevVID = reqInfo.VersionID.get();
     reqInfo.set_version_id(versionID.to_string());
     scopeguard::defer! { reqInfo.set_version_id(prevVID); }
 
@@ -319,7 +319,7 @@ pub async fn canPotentiallyAllowAction(ctx: &Context, r: &Request, action: polic
     let emptyTags = String::new();
     // TODO(port): withScopedReqObject takes a sync closure; the async authorizeRequestWithTags is inlined here
     let scoped = {
-        let prev = (reqInfo.BucketName.clone(), reqInfo.ObjectName.clone(), reqInfo.VersionID.clone());
+        let prev = (reqInfo.BucketName.get(), reqInfo.ObjectName.get(), reqInfo.VersionID.get());
         reqInfo.set_bucket_name(bucket.to_string());
         reqInfo.set_object_name(object.to_string());
         reqInfo.set_version_id(String::new());
@@ -332,16 +332,16 @@ pub async fn canPotentiallyAllowAction(ctx: &Context, r: &Request, action: polic
     if scoped == ErrNone {
         return true;
     }
-    if reqInfo.Owner {
+    if reqInfo.Owner.get() {
         return true;
     }
-    let cred = reqInfo.Cred.clone();
+    let cred = reqInfo.Cred.get();
     if cred.AccessKey == "" {
         let p = match globalPolicySys.Get(bucket).await {
             Ok(p) => p,
             Err(err) => return false,
         };
-        let values = getConditionValues(r, &reqInfo.Region, &auth::AnonymousCredentials());
+        let values = getConditionValues(r, &reqInfo.Region.get(), &auth::AnonymousCredentials());
         for st in p.Statements.iter() {
             if st.Effect != policy::Allow {
                 continue;

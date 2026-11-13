@@ -143,7 +143,7 @@ pub fn isValidRegion(reqRegion: &str, confRegion: &str) -> bool {
 
 // check if the access key is valid and recognized, additionally
 // also returns if the access key is owner/admin.
-pub fn checkKeyValid(r: &http::Request, accessKey: &str) -> (auth::Credentials, bool, APIErrorCode) {
+pub async fn checkKeyValid(r: &http::Request, accessKey: &str) -> (auth::Credentials, bool, APIErrorCode) {
     let mut cred = globalActiveCred.read().clone();
     if cred.AccessKey != accessKey {
         let iamSys = globalIAMSys.read().clone().unwrap();
@@ -155,8 +155,7 @@ pub fn checkKeyValid(r: &http::Request, accessKey: &str) -> (auth::Credentials, 
         }
 
         // Check if the access key is part of users credentials.
-        // TODO(port): CheckKey is async in Rust; blocking here to keep the Go call shape
-        let res = tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(iamSys.CheckKey(&r.Context(), accessKey)));
+        let res = iamSys.CheckKey(&r.Context(), accessKey).await;
         let (u, ok) = match res {
             Ok(v) => v,
             Err(_) => return (auth::Credentials::default(), false, ErrIAMNotInitialized),

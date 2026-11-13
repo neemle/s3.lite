@@ -187,7 +187,8 @@ impl erasureObjects {
         }
 
         if let Some(evalFn) = opts.EvalMetadataFn.clone() {
-            let (dsc, evalErr) = evalFn(&mut goi, gerr.as_ref().map(|e| OwnedErr(&e)));
+            let (updated, dsc, evalErr) = evalFn(std::mem::take(&mut goi), gerr.as_ref().map(|e| OwnedErr(&e))).await;
+            goi = updated;
             if let Some(e) = evalErr {
                 return Err(e);
             }

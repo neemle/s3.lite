@@ -112,13 +112,13 @@ pub async fn isPutActionAllowedWithRequestTags(ctx: &Context, atype: authType, b
             return ErrSignatureVersionNotSupported;
         }
         authTypeSignedV2 | authTypePresignedV2 => {
-            (cred, owner, s3Err) = getReqAccessKeyV2(r);
+            (cred, owner, s3Err) = getReqAccessKeyV2(r).await;
         }
         authTypeStreamingSigned | authTypePresigned | authTypeSigned | authTypeStreamingSignedTrailer => {
-            (cred, owner, s3Err) = getReqAccessKeyV4(r, &region, serviceS3);
+            (cred, owner, s3Err) = getReqAccessKeyV4(r, &region, serviceS3).await;
         }
         authTypeStreamingUnsignedTrailer => {
-            (cred, owner, s3Err) = getReqAccessKeyV4(r, &region, serviceS3);
+            (cred, owner, s3Err) = getReqAccessKeyV4(r, &region, serviceS3).await;
             if s3Err == ErrMissingFields {
                 // Could be anonymous. cred + owner is zero value.
                 s3Err = ErrNone;

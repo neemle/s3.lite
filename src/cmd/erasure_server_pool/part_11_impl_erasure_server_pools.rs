@@ -150,15 +150,13 @@ impl erasureServerPools {
         if opts.Cached {
             let z = self.arc();
             let opts2 = opts.clone();
-            // The cachevalue update function is sync (Go passes a context); bridge to async
-            // through the runtime handle captured here.
-            let handle = tokio::runtime::Handle::current();
-            listBucketsCache.InitOnce(Duration::from_secs(1),
+            // The cachevalue update function is async (Go passes a context); it is awaited by GetAsync.
+            listBucketsCache.InitOnceAsync(Duration::from_secs(1),
                 cachevalue::Opts { ReturnLastGood: true, NoWait: true, ..Default::default() },
-                Arc::new(move || {
+                Arc::new(move || -> futures::future::BoxFuture<'static, Result<Vec<BucketInfo>>> {
                     let z = z.clone();
                     let opts = opts2.clone();
-                    let fut = async move {
+                    Box::pin(async move {
                         let ctx = context::Background();
                         // context.WithTimeout(ctx, 5*time.Second)
                         let r = tokio::time::timeout(Duration::from_secs(5), z.s3Peer.ListBuckets(&ctx, opts.clone())).await;
@@ -175,16 +173,11 @@ impl erasureServerPools {
                             }
                         }
                         Ok(buckets)
-                    };
-                    if tokio::runtime::Handle::try_current().is_ok() {
-                        tokio::task::block_in_place(|| handle.block_on(fut))
-                    } else {
-                        handle.block_on(fut)
-                    }
+                    })
                 }),
             );
 
-            return tokio::task::block_in_place(|| listBucketsCache.GetWithCtx());
+            return listBucketsCache.GetAsync().await;
         }
 
         let mut buckets = self.s3Peer.ListBuckets(ctx, opts.clone()).await?;

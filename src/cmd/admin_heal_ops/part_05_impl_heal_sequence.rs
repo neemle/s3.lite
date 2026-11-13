@@ -27,9 +27,9 @@ impl healSequence {
                 // NOTE: Healing on meta is run regardless
                 // of any bucket being selected, this is to ensure that
                 // meta are always upto date and correct.
-                h.mut_().settings.Recursive = true;
+                h.mutex.write().settings.Recursive = true;
                 let h2 = h.clone();
-                objAPI.HealObjects(&h.ctx, minioMetaBucket, &metaPrefix, h.settings.clone(), Arc::new(move |bucket: String, object: String, versionID: String, scanMode: madmin::HealScanMode| {
+                objAPI.HealObjects(&h.ctx, minioMetaBucket, &metaPrefix, h.settings(), Arc::new(move |bucket: String, object: String, versionID: String, scanMode: madmin::HealScanMode| {
                     let h = h2.clone();
                     Box::pin(async move {
                         if h.isQuitting() {
@@ -88,7 +88,7 @@ impl healSequence {
         }
 
         let h = self.clone();
-        if let Err(err) = objAPI.HealObjects(&self.ctx, bucket, &self.object, self.settings.clone(), Arc::new(move |bucket: String, object: String, versionID: String, scanMode: madmin::HealScanMode| {
+        if let Err(err) = objAPI.HealObjects(&self.ctx, bucket, &self.object, self.settings(), Arc::new(move |bucket: String, object: String, versionID: String, scanMode: madmin::HealScanMode| {
             let h = h.clone();
             Box::pin(async move { h.healObject(&bucket, &object, &versionID, scanMode).await })
         })).await {
@@ -107,7 +107,7 @@ impl healSequence {
             bucket: bucket.to_string(),
             object: object.to_string(),
             versionID: versionID.to_string(),
-            opts: Some(self.settings.clone()),
+            opts: Some(self.settings()),
             ..Default::default()
         }, madmin::HealItemObject).await;
 

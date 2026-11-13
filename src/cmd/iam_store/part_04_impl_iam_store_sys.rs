@@ -132,7 +132,7 @@ impl IAMStoreSys {
 
     // GetGroupDescription - builds up group description
     pub async fn GetGroupDescription(&self, group: &str) -> Result<madmin::GroupDesc> {
-        let cache = self.rlock_mut_unchecked();
+        let cache = self.rlock();
         let _runlock = scopeguard::guard((), |_| self.runlock());
 
         let (ps, updatedAt) = cache.policyDBGet(self, group, true, false).await?;
@@ -149,8 +149,16 @@ impl IAMStoreSys {
         }
 
         let gi = match cache.iamGroupsMap.get(group) {
-            None => return Err(errNoSuchGroup.clone_err()),
             Some(gi) => gi.clone(),
+            None => {
+                // policyDBGet found the group in the store but could not memoize it into the (shared) cache.
+                let mut loaded: HashMap<String, GroupInfo> = HashMap::new();
+                self.loadGroup(&context::Background(), group, &mut loaded).await?;
+                match loaded.get(group) {
+                    None => return Err(errNoSuchGroup.clone_err()),
+                    Some(gi) => gi.clone(),
+                }
+            }
         };
 
         Ok(madmin::GroupDesc {

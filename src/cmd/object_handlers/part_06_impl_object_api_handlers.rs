@@ -58,10 +58,7 @@ use super::*;
 
 /// Run a future to completion from sync code (works inside and outside a tokio runtime).
 pub fn g23_block_on<F: std::future::Future>(f: F) -> F::Output {
-    match tokio::runtime::Handle::try_current() {
-        Ok(h) if h.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread => tokio::task::block_in_place(|| h.block_on(f)),
-        _ => crate::vendor::util::block_on(f),
-    }
+    crate::vendor::util::block_on(f)
 }
 
 /// Raw handles on the handler's `w` / `r`, for Go-style closures that capture them by reference.
@@ -447,7 +444,7 @@ impl objectAPIHandlers {
             getOpts.ServerSideEncryption = getSSE;
         }
 
-        dstOpts = match copyDstOpts(&ctx, r, &dstBucket, &dstObject, None) {
+        dstOpts = match copyDstOpts(&ctx, r, &dstBucket, &dstObject, None).await {
             Ok(o) => o,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
@@ -466,21 +463,24 @@ impl objectAPIHandlers {
             let srcObject = srcObject.clone();
             let vid = vid.clone();
             // Go closure captures w, r by reference: raw handles, the closure only runs inside GetObjectNInfo.
-            move |mut o: ObjectInfo| -> bool {
-                let (w, r) = (hp.w(), hp.r());
-                *storedSrcTags.lock().unwrap() = Some(o.UserTags.clone());
-                let s3Error = g23_block_on(withScopedReqObject(&ctx, &srcBucket, &srcObject, &vid, || Box::pin(async {
-                    authorizeVersionedRequestWithExistingTags(&ctx, &*r, policy::GetObjectAction, &vid, &o.UserTags).await
-                })));
-                if s3Error != ErrNone {
-                    writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
-                    return true;
-                }
-                if let (_, Some(err)) = g23_block_on(DecryptObjectInfo(&mut o, Some(&*r))) {
-                    writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
-                    return true;
-                }
-                checkCopyObjectPreconditions(w, &*r, &o)
+            move |mut o: ObjectInfo| -> futures::future::BoxFuture<'static, bool> {
+                let (storedSrcTags, ctx, srcBucket, srcObject, vid) = (storedSrcTags.clone(), ctx.clone(), srcBucket.clone(), srcObject.clone(), vid.clone());
+                Box::pin(async move {
+                    let (w, r) = (hp.w(), hp.r());
+                    *storedSrcTags.lock().unwrap() = Some(o.UserTags.clone());
+                    let s3Error = withScopedReqObject(&ctx, &srcBucket, &srcObject, &vid, || Box::pin(async {
+                        authorizeVersionedRequestWithExistingTags(&ctx, &*r, policy::GetObjectAction, &vid, &o.UserTags).await
+                    })).await;
+                    if s3Error != ErrNone {
+                        writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
+                        return true;
+                    }
+                    if let (_, Some(err)) = DecryptObjectInfo(&mut o, Some(&*r)).await {
+                        writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
+                        return true;
+                    }
+                    checkCopyObjectPreconditions(w, &*r, &o)
+                })
             }
         };
         getOpts.CheckPrecondFn = Some(Arc::new(checkCopyPrecondFn));
@@ -1132,7 +1132,7 @@ impl objectAPIHandlers {
             };
 
             // Send PutObject request to appropriate instance (in federated deployment)
-            let core = match getRemoteInstanceClient(r, &getHostFromSrv(&dstRecords).await) {
+            let core = match getRemoteInstanceClient(r, &getHostFromSrv(&dstRecords).await).await {
                 Ok(c) => c,
                 Err(rerr) => {
                     writeErrorResponse(&ctx, w, toAPIError(&ctx, &rerr), &r.URL);
@@ -1297,7 +1297,7 @@ impl objectAPIHandlers {
             scheduleReplication(&ctx, objInfo.clone(), objectAPI.clone(), dsc, replication::ObjectReplicationType);
         }
 
-        setPutObjHeadersWithChecksum(w, &objInfo, false, &checksums);
+        setPutObjHeadersWithChecksum(w, &objInfo, false, &checksums).await;
         // We must not use the http.Header().Set method here because some (broken)
         // clients expect the x-amz-copy-source-version-id header key to be literally
         // "x-amz-copy-source-version-id"- not in canonicalized form, preserve it.
@@ -1313,7 +1313,7 @@ impl objectAPIHandlers {
             EventName: event::ObjectCreatedCopy,
             BucketName: dstBucket.clone(),
             Object: objInfo.clone(),
-            ReqParams: extractReqParams(r),
+            ReqParams: extractReqParams(r).await,
             RespElements: extractRespElements(w),
             UserAgent: r.UserAgent(),
             Host: handlers::GetSourceIP(r),

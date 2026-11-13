@@ -58,16 +58,14 @@ impl batchPolicySnapshot {
     }
 
     // The cache the snapshot holds the read lock of. policyDBGet stores lazily loaded
-    // mappings into it under that read lock, as in Go.
-    // TODO(port): replace with proper interior mutability in iamCache
-    pub fn cache_mut<'a>(&self) -> &'a mut iamCache {
-        // SAFETY: mirrors Go's unsynchronised map writes under the read lock (see IAMStoreSys::rlock_mut_unchecked)
-        unsafe { &mut *(self.cache as *const iamCache as *mut iamCache) }
+    // mappings into it under that read lock, as in Go (the mapping maps are concurrent maps).
+    pub fn cache(&self) -> &'static iamCache {
+        self.cache
     }
 
     // mappedPolicies returns the policies mapped to name and to the groups.
     pub async fn mappedPolicies(&self, name: &str, groups: &[String]) -> Result<Vec<String>> {
-        let cache = self.cache_mut();
+        let cache = self.cache();
         let (mut names, _) = cache.policyDBGet(self, name, false, false).await?;
         let g = cache.policyDBGetGroups(self, names.len() > 0, groups).await?;
         names.extend(g);
@@ -114,7 +112,7 @@ impl IAMSys {
             // The caller holds snap through evaluation. Lazy mapping loads and
             // selected documents therefore belong to one cache revision.
             let snap = snap.unwrap();
-            let cache = snap.cache_mut();
+            let cache = snap.cache();
             let mut names: Vec<String> = Vec::new();
             let ownerDerived = (p.temp || p.service) && p.parentUser == globalActiveCred.read().AccessKey;
             if p.typ == batchSubmitterRoot || ownerDerived {

@@ -66,7 +66,7 @@ pub fn getDefaultOpts(header: &http::Header, copySource: bool, metadata: Option<
 }
 
 // get ObjectOptions for GET calls from encryption headers
-pub fn getOpts(ctx: &Context, r: &http::Request, bucket: &str, object: &str) -> Result<ObjectOptions> {
+pub async fn getOpts(ctx: &Context, r: &http::Request, bucket: &str, object: &str) -> Result<ObjectOptions> {
     let mut opts = ObjectOptions::default();
 
     let mut partNumber: i32 = 0;
@@ -112,12 +112,12 @@ pub fn getOpts(ctx: &Context, r: &http::Request, bucket: &str, object: &str) -> 
     opts.CheckDMReplicationReady = replReadyCheck;
 
     opts.Tagging = r.Header.Get(xhttp::AmzTagDirective) == accessDirective;
-    opts.Versioned = globalBucketVersioningSys.PrefixEnabled(bucket, object);
-    opts.VersionSuspended = globalBucketVersioningSys.PrefixSuspended(bucket, object);
+    opts.Versioned = globalBucketVersioningSys.PrefixEnabled(bucket, object).await;
+    opts.VersionSuspended = globalBucketVersioningSys.PrefixSuspended(bucket, object).await;
     Ok(opts)
 }
 
-pub fn getAndValidateAttributesOpts(ctx: &Context, w: &mut dyn xhttp::ResponseWriter, r: &http::Request, bucket: &str, object: &str) -> (ObjectOptions, bool) {
+pub async fn getAndValidateAttributesOpts(ctx: &Context, w: &mut dyn xhttp::ResponseWriter, r: &http::Request, bucket: &str, object: &str) -> (ObjectOptions, bool) {
     let mut argumentName = String::new();
     let mut argumentValue = String::new();
     let mut apiErr = APIError::default();
@@ -127,7 +127,7 @@ pub fn getAndValidateAttributesOpts(ctx: &Context, w: &mut dyn xhttp::ResponseWr
     // The Go code uses a deferred closure that writes the error response when
     // !valid; here the body runs in a labeled block and the closure runs after.
     'body: {
-        match getOpts(ctx, r, bucket, object) {
+        match getOpts(ctx, r, bucket, object).await {
             Ok(o) => opts = o,
             Err(err) => {
                 if let Some(vErr) = err.downcast_ref::<InvalidVersionID>() {
@@ -279,7 +279,7 @@ pub fn parseBoolHeader(bucket: &str, object: &str, h: &http::Header, headerName:
 }
 
 pub async fn delOpts(ctx: &Context, r: &http::Request, bucket: &str, object: &str) -> Result<ObjectOptions> {
-    let mut opts = getOpts(ctx, r, bucket, object)?;
+    let mut opts = getOpts(ctx, r, bucket, object).await?;
 
     let mut deletePrefix = false;
     let d = r.Header.Get(xhttp::MinIOForceDelete);
@@ -328,13 +328,13 @@ pub async fn delOpts(ctx: &Context, r: &http::Request, bucket: &str, object: &st
 }
 
 // get ObjectOptions for PUT calls from encryption headers and metadata
-pub fn putOptsFromReq(ctx: &Context, r: &http::Request, bucket: &str, object: &str, metadata: Option<HashMap<String, String>>) -> Result<ObjectOptions> {
-    putOpts(ctx, bucket, object, &r.Form.Get(xhttp::VersionID), &r.Header, metadata, isTrustedReplication(ctx))
+pub async fn putOptsFromReq(ctx: &Context, r: &http::Request, bucket: &str, object: &str, metadata: Option<HashMap<String, String>>) -> Result<ObjectOptions> {
+    putOpts(ctx, bucket, object, &r.Form.Get(xhttp::VersionID), &r.Header, metadata, isTrustedReplication(ctx)).await
 }
 
-pub fn putOpts(ctx: &Context, bucket: &str, object: &str, vid: &str, hdrs: &http::Header, metadata: Option<HashMap<String, String>>, trustedReplication: bool) -> Result<ObjectOptions> {
-    let versioned = globalBucketVersioningSys.PrefixEnabled(bucket, object);
-    let versionSuspended = globalBucketVersioningSys.PrefixSuspended(bucket, object);
+pub async fn putOpts(ctx: &Context, bucket: &str, object: &str, vid: &str, hdrs: &http::Header, metadata: Option<HashMap<String, String>>, trustedReplication: bool) -> Result<ObjectOptions> {
+    let versioned = globalBucketVersioningSys.PrefixEnabled(bucket, object).await;
+    let versionSuspended = globalBucketVersioningSys.PrefixSuspended(bucket, object).await;
 
     let vid = vid.trim().to_string();
     // A caller-chosen version ID writes that version in place. Only trusted

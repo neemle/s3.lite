@@ -195,7 +195,7 @@ impl erasureServerPools {
             }
         }
 
-        let vc = globalBucketVersioningSys.Get(bucket).ok();
+        let vc = globalBucketVersioningSys.Get(bucket).await.ok();
         let versioned = vc.as_ref().map_or(false, |vc| vc.Versioned(&decodeDirObject(object)));
         let mut all: Vec<PoolObjInfo> = Vec::new();
         for (pool, versions) in poolVersions.iter().enumerate() {

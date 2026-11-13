@@ -393,7 +393,7 @@ pub async fn saveFormatErasure(disk: Option<&Arc<dyn StorageAPI>>, format: Optio
     disk.SetDiskID(&format.Erasure.This);
     if healID != "" {
         let ctx = context::Background();
-        let ht = initHealingTracker(disk.clone(), healID);
+        let mut ht = initHealingTracker(disk.clone(), healID);
         return ht.save(&ctx).await;
     }
     Ok(())

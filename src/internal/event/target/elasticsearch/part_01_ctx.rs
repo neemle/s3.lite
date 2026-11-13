@@ -23,7 +23,7 @@ pub type Ctx = Duration;
 
 // Go blocking calls -> async reqwest; bridge with block_on.
 pub(super) fn esBlock<F: std::future::Future>(f: F) -> F::Output {
-    tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(f))
+    crate::vendor::util::block_on(f)
 }
 
 // Elastic constants

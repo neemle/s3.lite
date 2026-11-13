@@ -99,7 +99,7 @@ impl erasureServerPools {
             if opts.Expiration.Expire {
                 r.Latest = approved[0].clone();
             } else {
-                let vc = globalBucketVersioningSys.Get(bucket).ok();
+                let vc = globalBucketVersioningSys.Get(bucket).await.ok();
                 r.Latest = history[0].copies[0].fi.ToObjectInfo(bucket, object, vc.as_ref().map_or(false, |vc| vc.Versioned(&name)));
             }
             r.Latest.Bucket = bucket.to_string();

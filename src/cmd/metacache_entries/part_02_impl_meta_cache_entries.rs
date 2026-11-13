@@ -168,11 +168,11 @@ impl metaCacheEntriesSorted {
 
     // fileInfoVersions converts the metadata to FileInfoVersions where possible.
     // Metadata that cannot be decoded is skipped.
-    pub fn fileInfoVersions(&mut self, bucket: &str, prefix: &str, delimiter: &str, afterV: &str) -> Vec<ObjectInfo> {
+    pub async fn fileInfoVersions(&mut self, bucket: &str, prefix: &str, delimiter: &str, afterV: &str) -> Vec<ObjectInfo> {
         let mut afterV = afterV.to_string();
         let mut versions: Vec<ObjectInfo> = Vec::with_capacity(self.len());
         let mut prevPrefix = String::new();
-        let vcfg = globalBucketVersioningSys.Get(bucket).ok();
+        let vcfg = globalBucketVersioningSys.Get(bucket).await.ok();
 
         for entry in self.o.0.iter_mut() {
             if entry.isObject() {
@@ -249,11 +249,11 @@ impl metaCacheEntriesSorted {
 
     // fileInfos converts the metadata to ObjectInfo where possible.
     // Metadata that cannot be decoded is skipped.
-    pub fn fileInfos(&mut self, bucket: &str, prefix: &str, delimiter: &str) -> Vec<ObjectInfo> {
+    pub async fn fileInfos(&mut self, bucket: &str, prefix: &str, delimiter: &str) -> Vec<ObjectInfo> {
         let mut objects: Vec<ObjectInfo> = Vec::with_capacity(self.len());
         let mut prevPrefix = String::new();
 
-        let vcfg = globalBucketVersioningSys.Get(bucket).ok();
+        let vcfg = globalBucketVersioningSys.Get(bucket).await.ok();
 
         for entry in self.o.0.iter_mut() {
             if entry.isObject() {

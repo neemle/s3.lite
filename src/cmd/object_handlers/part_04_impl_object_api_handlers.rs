@@ -58,7 +58,7 @@ impl objectAPIHandlers {
 
         // getObjectInfo := objectAPI.GetObjectInfo
 
-        let mut opts = match getOpts(&ctx, r, bucket, object) {
+        let mut opts = match getOpts(&ctx, r, bucket, object).await {
             Ok(o) => o,
             Err(err) => {
                 writeErrorResponseHeadersOnly(w, toAPIError(&ctx, &err));
@@ -112,7 +112,7 @@ impl objectAPIHandlers {
             ctx = nctx;
             *r = nr;
             if trusted {
-                opts = match getOpts(&ctx, r, bucket, object) {
+                opts = match getOpts(&ctx, r, bucket, object).await {
                     Ok(o) => o,
                     Err(err) => {
                         writeErrorResponseHeadersOnly(w, toAPIError(&ctx, &err));
@@ -339,7 +339,7 @@ impl objectAPIHandlers {
             EventName: event::ObjectAccessedHead,
             BucketName: bucket.to_string(),
             Object: objInfo.clone(),
-            ReqParams: extractReqParams(r),
+            ReqParams: extractReqParams(r).await,
             RespElements: extractRespElements(w),
             UserAgent: r.UserAgent(),
             Host: handlers::GetSourceIP(r),

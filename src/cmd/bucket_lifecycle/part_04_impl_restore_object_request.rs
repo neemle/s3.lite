@@ -67,10 +67,10 @@ impl RestoreObjectRequest {
 }
 
 // postRestoreOpts returns ObjectOptions with version-id from the POST restore object request for a given bucket and object.
-pub fn postRestoreOpts(ctx: &context::Context, r: &http::Request, bucket: &str, object: &str) -> Result<ObjectOptions> {
+pub async fn postRestoreOpts(ctx: &context::Context, r: &http::Request, bucket: &str, object: &str) -> Result<ObjectOptions> {
     let mut opts = ObjectOptions::default();
-    let versioned = globalBucketVersioningSys.PrefixEnabled(bucket, object);
-    let versionSuspended = globalBucketVersioningSys.PrefixSuspended(bucket, object);
+    let versioned = globalBucketVersioningSys.PrefixEnabled(bucket, object).await;
+    let versionSuspended = globalBucketVersioningSys.PrefixSuspended(bucket, object).await;
     let vid = strings::TrimSpace(&r.Form.Get(xhttp::VersionID)).to_string();
     if vid != "" && vid != nullVersionID {
         if let Err(err) = uuid::Uuid::parse_str(&vid) {

@@ -151,12 +151,11 @@ pub struct FileReader {
 }
 
 /// NewFileReader creates a new FileReader from a seekable reader (the whole content is loaded into memory).
-// TODO(port): takes `&R` like Go's shared io.ReadSeeker; reads through an interior &mut cast.
-pub fn NewFileReader<R: Read + Seek + ?Sized>(r: &R) -> Result<FileReader> {
-    let rm: &mut R = unsafe { &mut *(r as *const R as *mut R) };
-    rm.seek(SeekFrom::Start(0))?;
+// Takes `&mut R`: reading and seeking an io.ReadSeeker needs exclusive access.
+pub fn NewFileReader<R: Read + Seek + ?Sized>(r: &mut R) -> Result<FileReader> {
+    r.seek(SeekFrom::Start(0))?;
     let mut buf = Vec::new();
-    rm.read_to_end(&mut buf)?;
+    r.read_to_end(&mut buf)?;
     NewFileReaderFromBytes(buf)
 }
 

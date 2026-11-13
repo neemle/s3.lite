@@ -52,7 +52,7 @@ pub(super) fn formatRFC3339Nano(t: &DateTime<Utc>) -> String {
 // fail-closed so delete handlers never fall back to unversioned/unlocked
 // defaults when bucket metadata cannot be read.
 pub async fn checkBucketDeleteMetadata(bucketName: &str) -> Result<(Option<Arc<versioning::Versioning>>, objectlock::Retention)> {
-    let vc = Some(Arc::new(globalBucketVersioningSys.Get(bucketName)?));
+    let vc = Some(Arc::new(globalBucketVersioningSys.Get(bucketName).await?));
     let rcfg = globalBucketObjectLockSys.Get(bucketName).await?;
     Ok((vc, rcfg))
 }

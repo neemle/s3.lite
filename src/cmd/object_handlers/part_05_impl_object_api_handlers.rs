@@ -183,8 +183,8 @@ pub const federatedInternalAppName: &str = "minio-federated";
 // Returns a minio-go Client configured to access remote host described by destDNSRecord
 // Applicable only in a federated deployment
 // var getRemoteInstanceClient = func(...)
-pub fn getRemoteInstanceClient(r: &Request, host: &str) -> Result<miniogo::Core> {
-    let cred = getReqAccessCred(r, &globalSite.read().Region());
+pub async fn getRemoteInstanceClient(r: &Request, host: &str) -> Result<miniogo::Core> {
+    let cred = getReqAccessCred(r, &globalSite.read().Region()).await;
     let mut transport = getRemoteInstanceTransport();
     if transport.is_none() {
         transport = Some(http::DefaultTransport.clone() as Arc<dyn http::RoundTripper>);

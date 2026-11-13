@@ -21,7 +21,7 @@ pub async fn canReturnObjectTagsHeader(ctx: &Context, r: &Request, versionID: &s
         return false;
     }
     let reqInfo = reqInfo.unwrap();
-    let prevVID = reqInfo.VersionID.clone();
+    let prevVID = reqInfo.VersionID.get();
     reqInfo.set_version_id(versionID.to_string());
     scopeguard::defer! { reqInfo.set_version_id(prevVID); }
 
@@ -37,7 +37,7 @@ pub async fn canReturnObjectTagsHeader(ctx: &Context, r: &Request, versionID: &s
     if authorizeVersionedRequestWithExistingTags(ctx, r, policy::GetObjectTaggingAction, versionID, existingTags).await == ErrNone {
         return true;
     }
-    reqInfo.Cred.AccessKey != "" &&
+    reqInfo.Cred.read().AccessKey != "" &&
         isRequestSignatureV4(r) &&
         !isRequestPresignedSignatureV4(r) &&
         authorizeRequestWithExistingTags(ctx, r, policy::ReplicateTagsAction, existingTags).await == ErrNone
@@ -89,7 +89,7 @@ pub async fn policyExistingObjectTags(ctx: &Context, r: &Request, action: policy
         return Vec::new();
     }
     let reqInfo = reqInfo.unwrap();
-    let (bucket, object) = (reqInfo.BucketName.clone(), reqInfo.ObjectName.clone());
+    let (bucket, object) = (reqInfo.BucketName.get(), reqInfo.ObjectName.get());
     let mut allows: Vec<Vec<HashMap<String, String>>> = Vec::new(); // per policy set, the tags its Allow statements ask for
     let mut denies: Vec<Vec<HashMap<String, String>>> = Vec::new(); // per Deny statement, alternative tags that keep it from matching
     // add collects the tags of a statement that applies to action on the
@@ -102,12 +102,12 @@ pub async fn policyExistingObjectTags(ctx: &Context, r: &Request, action: policy
             denies.push(candidates);
         }
     };
-    if reqInfo.Cred.AccessKey == "" {
+    if reqInfo.Cred.read().AccessKey == "" {
         let p = match globalPolicySys.Get(&bucket).await {
             Ok(p) => p,
             Err(err) => return Vec::new(),
         };
-        let values = getConditionValues(r, &reqInfo.Region, &auth::AnonymousCredentials());
+        let values = getConditionValues(r, &reqInfo.Region.get(), &auth::AnonymousCredentials());
         let mut fromSet: Vec<HashMap<String, String>> = Vec::new();
         for st in p.Statements.iter() {
             let mut matchSt = st.clone();
@@ -119,8 +119,8 @@ pub async fn policyExistingObjectTags(ctx: &Context, r: &Request, action: policy
         }
         allows.push(fromSet);
     } else if newGlobalAuthZPluginFn().is_none() && globalIAMSys.Initialized() {
-        let values = getConditionValues(r, "", &reqInfo.Cred);
-        let policySets = globalIAMSys.unreadTagPolicySets(&reqInfo.Cred).await;
+        let values = getConditionValues(r, "", &reqInfo.Cred.get());
+        let policySets = globalIAMSys.unreadTagPolicySets(&reqInfo.Cred.get()).await;
         for policies in policySets.iter() {
             let mut fromSet: Vec<HashMap<String, String>> = Vec::new();
             for p in policies.iter() {
@@ -181,7 +181,7 @@ impl IAMSys {
             name = cred.ParentUser.clone();
         }
         let store = self.store();
-        let cache = store.rlock_mut_unchecked();
+        let cache = store.rlock();
         scopeguard::defer! { store.runlock(); }
         let mut names: Vec<String> = Vec::new();
         let roleARN = (policy::Args { Claims: cred.Claims.clone(), ..Default::default() }).GetRoleArn();

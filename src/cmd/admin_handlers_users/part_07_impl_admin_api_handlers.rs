@@ -237,8 +237,8 @@ impl adminAPIHandlers {
                     ObjectVersionsHistogram: versionsHist,
                     PrefixUsage: prefixUsage,
                     Details: Some(madmin::BucketDetails {
-                        Versioning: globalBucketVersioningSys.Enabled(&bucket.Name),
-                        VersioningSuspended: globalBucketVersioningSys.Suspended(&bucket.Name),
+                        Versioning: globalBucketVersioningSys.Enabled(&bucket.Name).await,
+                        VersioningSuspended: globalBucketVersioningSys.Suspended(&bucket.Name).await,
                         Replication: rcfg.is_some(),
                         Locking: lcfg.map(|l| l.LockEnabled).unwrap_or_default(),
                         Quota: quota,

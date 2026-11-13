@@ -73,8 +73,12 @@ pub struct healSequenceStatus {
 
 // structure to hold state of all heal sequences in server memory
 pub struct allHealState {
-    pub RWMutex: RWMutex<()>,
+    // Go embeds a sync.RWMutex next to the fields; the guarded fields are folded into the lock here.
+    pub RWMutex: RWMutex<allHealStateData>,
+}
 
+// state guarded by the embedded sync.RWMutex of allHealState
+pub struct allHealStateData {
     // map of heal path to heal sequence
     pub healSeqMap: HashMap<String, Arc<healSequence>>, // Indexed by endpoint
     // keep track of the healing status of disks in the memory
@@ -84,21 +88,14 @@ pub struct allHealState {
     pub healStatus: HashMap<String, healingTracker>, // Indexed by disk ID
 }
 
-impl allHealState {
-    // TODO(port): Go mutates fields under the embedded sync.RWMutex through a shared pointer;
-    // this helper hands out a &mut from &self, protected only by `RWMutex` discipline.
-    pub(super) fn mut_(&self) -> &mut allHealState {
-        unsafe { &mut *(self as *const allHealState as *mut allHealState) }
-    }
-}
-
 // newHealState - initialize global heal state management
 pub fn newHealState(ctx: Context, cleanup: bool) -> Arc<allHealState> {
     let hstate = Arc::new(allHealState {
-        RWMutex: RWMutex::new(()),
-        healSeqMap: HashMap::new(),
-        healLocalDisks: HashMap::new(),
-        healStatus: HashMap::new(),
+        RWMutex: RWMutex::new(allHealStateData {
+            healSeqMap: HashMap::new(),
+            healLocalDisks: HashMap::new(),
+            healStatus: HashMap::new(),
+        }),
     });
     if cleanup {
         let hs = hstate.clone();
@@ -109,8 +106,7 @@ pub fn newHealState(ctx: Context, cleanup: bool) -> Arc<allHealState> {
 
 impl allHealState {
     pub fn popHealLocalDisks(&self, healLocalDisks: &[Endpoint]) {
-        let _g = self.RWMutex.write();
-        let ahs = self.mut_();
+        let mut ahs = self.RWMutex.write();
 
         for ep in healLocalDisks {
             ahs.healLocalDisks.remove(ep);
@@ -129,8 +125,7 @@ impl allHealState {
 
     // updateHealStatus will update the heal status.
     pub fn updateHealStatus(&self, tracker: &healingTracker) {
-        let _g = self.RWMutex.write();
-        let ahs = self.mut_();
+        let mut ahs = self.RWMutex.write();
 
         let _rg = tracker.mu.read();
         let mut t = tracker.clone();

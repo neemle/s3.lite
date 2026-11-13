@@ -270,7 +270,7 @@ impl erasureObjects {
                         }
                     }
                     let readOpts = ObjectOptions { NoDecryption: crypto::SSEC.IsEncrypted(&incoming.UserDefined), ..Default::default() };
-                    let (mut f, off, length) = NewGetObjectReader(None, incoming.clone(), &readOpts, &http::HeaderMap::default())?;
+                    let (mut f, off, length) = NewGetObjectReader(None, incoming.clone(), &readOpts, &http::HeaderMap::default()).await?;
                     // The ordinary reader expects original drive order, not shard order.
                     let mut readDisks: Vec<Option<Arc<dyn StorageAPI>>> = vec![None; disks.len()];
                     let mut readMeta: Vec<FileInfo> = vec![FileInfo::default(); metadata.len()];

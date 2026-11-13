@@ -23,7 +23,7 @@ use crate::vendor::http as nethttp;
 //
 // The s3ChunkedReader returns io.EOF when the final 0-length chunk is read.
 // TODO(port): io.ReadCloser -> s3UnsignedChunkedReader needs an AsyncRead adapter around its async Read().
-pub fn newUnsignedV4ChunkedReader(req: &mut nethttp::Request, trailer: bool) -> (Option<Box<s3UnsignedChunkedReader>>, APIErrorCode) {
+pub async fn newUnsignedV4ChunkedReader(req: &mut nethttp::Request, trailer: bool) -> (Option<Box<s3UnsignedChunkedReader>>, APIErrorCode) {
     // Reject any request that claims presigned auth parameters are in use, even if
     // the query is incomplete, to avoid silently downgrading it into the anonymous path.
     if isRequestPresignedSignatureV4(req) {
@@ -32,7 +32,7 @@ pub fn newUnsignedV4ChunkedReader(req: &mut nethttp::Request, trailer: bool) -> 
     // Any claimed header credential must pass the complete SigV4 parser. The
     // streaming auth classification does not require the algorithm prefix.
     if req.Header.Get(xhttp::Authorization) != "" {
-        let errCode = doesSignatureMatch(unsignedPayloadTrailer, req, &globalSite.read().Region(), serviceS3);
+        let errCode = doesSignatureMatch(unsignedPayloadTrailer, req, &globalSite.read().Region(), serviceS3).await;
         if errCode != ErrNone {
             return (None, errCode);
         }

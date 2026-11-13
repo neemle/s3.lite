@@ -64,7 +64,7 @@ impl xlStorage {
     // move up the tree, deleting empty parent directories until it finds one
     // with files in it. Returns nil for a non-empty directory even when
     // recursive is set to false.
-    pub fn deleteFile(&self, basePath: &str, deletePath: &str, recursive: bool, immediate: bool) -> Result<()> {
+    pub async fn deleteFile(&self, basePath: &str, deletePath: &str, recursive: bool, immediate: bool) -> Result<()> {
         let s = self;
         if basePath == "" || deletePath == "" {
             return Ok(());
@@ -78,8 +78,7 @@ impl xlStorage {
 
         let r: Result<()>;
         if recursive {
-            // TODO(port): moveToTrash is async in this port (DeadlineWorker); driven with block_on from the sync deleteFile.
-            r = tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(s.moveToTrash(deletePath, true, immediate))); // BRIDGE: futures block_on on a tokio worker deadlocked the DeadlineWorker hand-off
+            r = s.moveToTrash(deletePath, true, immediate).await;
         } else {
             r = Remove(deletePath);
         }
@@ -124,7 +123,7 @@ impl xlStorage {
         // removes only an empty directory: a concurrent writer can have
         // replaced the parent with a file, for example the xl.meta of an
         // object whose name is that parent path, and it must stay.
-        let _ = s.deleteFile(basePath, &(pathutil::Dir(&pathutil::Clean(deletePath)) + SlashSeparator), false, false);
+        let _ = Box::pin(s.deleteFile(basePath, &(pathutil::Dir(&pathutil::Clean(deletePath)) + SlashSeparator), false, false)).await;
 
         Ok(())
     }
@@ -175,7 +174,7 @@ impl xlStorage {
         checkPathLength(&filePath)?;
 
         // Delete file and delete parent directory as well if it's empty.
-        s.deleteFile(&volumeDir, &filePath, deleteOpts.Recursive, deleteOpts.Immediate)
+        s.deleteFile(&volumeDir, &filePath, deleteOpts.Recursive, deleteOpts.Immediate).await
     }
 }
 

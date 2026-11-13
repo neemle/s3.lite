@@ -34,11 +34,11 @@ pub async fn authenticateRequest(ctx: &Context, r: &mut http::Request, action: p
             return ErrSignatureVersionNotSupported;
         }
         authTypePresignedV2 | authTypeSignedV2 => {
-            s3Err = isReqAuthenticatedV2(r);
+            s3Err = isReqAuthenticatedV2(r).await;
             if s3Err != ErrNone {
                 return s3Err;
             }
-            (cred, owner, s3Err) = getReqAccessKeyV2(r);
+            (cred, owner, s3Err) = getReqAccessKeyV2(r).await;
         }
         authTypeSigned | authTypePresigned => {
             let mut region = globalSite.read().Region();
@@ -52,7 +52,7 @@ pub async fn authenticateRequest(ctx: &Context, r: &mut http::Request, action: p
             if s3Err != ErrNone {
                 return s3Err;
             }
-            (cred, owner, s3Err) = getReqAccessKeyV4(r, &region, serviceS3);
+            (cred, owner, s3Err) = getReqAccessKeyV4(r, &region, serviceS3).await;
         }
         _ => {}
     }
@@ -104,7 +104,7 @@ pub async fn authorizeBucketRequest(ctx: &Context, r: &http::Request, action: po
         return ErrAccessDenied;
     }
     let reqInfo = reqInfo.unwrap();
-    let objectName = reqInfo.ObjectName.clone();
+    let objectName = reqInfo.ObjectName.get();
     reqInfo.set_object_name(String::new());
     scopeguard::defer! { reqInfo.set_object_name(objectName); }
     authorizeRequest(ctx, r, action).await
@@ -141,12 +141,12 @@ pub async fn authorizeRequestWithTags(ctx: &Context, r: &http::Request, action: 
     }
     let reqInfo = reqInfo.unwrap();
 
-    let cred = reqInfo.Cred.clone();
-    let owner = reqInfo.Owner;
-    let region = reqInfo.Region.clone();
-    let bucket = reqInfo.BucketName.clone();
-    let object = reqInfo.ObjectName.clone();
-    let versionID = reqInfo.VersionID.clone();
+    let cred = reqInfo.Cred.get();
+    let owner = reqInfo.Owner.get();
+    let region = reqInfo.Region.get();
+    let bucket = reqInfo.BucketName.get();
+    let object = reqInfo.ObjectName.get();
+    let versionID = reqInfo.VersionID.get();
     let conditionValuesForAuth = |locationConstraint: &str, credentials: &auth::Credentials| -> HashMap<String, Vec<String>> {
         let mut values = getConditionValuesWithTags(r, locationConstraint, credentials, existingTags, requestTags);
         if actionUsesObjectVersion(action) {
@@ -248,20 +248,20 @@ pub async fn authorizeReplicationDelete(ctx: &Context, r: &http::Request) -> API
         return ErrAccessDenied;
     }
     let reqInfo = reqInfo.unwrap();
-    if reqInfo.VersionID == "" {
+    if reqInfo.VersionID.get() == "" {
         return ErrNone;
     }
-    let cred = reqInfo.Cred.clone();
+    let cred = reqInfo.Cred.get();
     let mut values = getConditionValuesWithTags(r, "", &cred, "", None);
-    values.insert("versionid".to_string(), vec![reqInfo.VersionID.clone()]);
+    values.insert("versionid".to_string(), vec![reqInfo.VersionID.get()]);
     if !globalIAMSys.IsAllowed(policy::Args {
         AccountName: cred.AccessKey.clone(),
         Groups: cred.Groups.clone(),
         Action: policy::DeleteObjectVersionAction,
-        BucketName: reqInfo.BucketName.clone(),
+        BucketName: reqInfo.BucketName.get(),
         ConditionValues: values,
-        ObjectName: reqInfo.ObjectName.clone(),
-        IsOwner: reqInfo.Owner,
+        ObjectName: reqInfo.ObjectName.get(),
+        IsOwner: reqInfo.Owner.get(),
         Claims: cred.Claims.clone(),
         DenyOnly: true,
         ..Default::default()
@@ -286,8 +286,8 @@ pub async fn checkRequestAuthTypeCredential(ctx: &Context, r: &mut http::Request
     }
     let reqInfo = reqInfo.unwrap();
 
-    let cred = reqInfo.Cred.clone();
-    let owner = reqInfo.Owner;
+    let cred = reqInfo.Cred.get();
+    let owner = reqInfo.Owner.get();
     if s3Err != ErrNone {
         return (cred, owner, s3Err);
     }
@@ -297,19 +297,19 @@ pub async fn checkRequestAuthTypeCredential(ctx: &Context, r: &mut http::Request
 }
 
 // Verify if request has valid AWS Signature Version '2'.
-pub fn isReqAuthenticatedV2(r: &http::Request) -> APIErrorCode {
+pub async fn isReqAuthenticatedV2(r: &http::Request) -> APIErrorCode {
     if isRequestSignatureV2(r) {
-        return doesSignV2Match(r);
+        return doesSignV2Match(r).await;
     }
-    doesPresignV2SignatureMatch(r)
+    doesPresignV2SignatureMatch(r).await
 }
 
-pub fn reqSignatureV4Verify(r: &http::Request, region: &str, stype: serviceType) -> APIErrorCode {
+pub async fn reqSignatureV4Verify(r: &http::Request, region: &str, stype: serviceType) -> APIErrorCode {
     let sha256sum = getContentSha256Cksum(r, stype);
     if isRequestSignatureV4(r) {
-        doesSignatureMatch(&sha256sum, r, region, stype)
+        doesSignatureMatch(&sha256sum, r, region, stype).await
     } else if isRequestPresignedSignatureV4(r) {
-        doesPresignedSignatureMatch(&sha256sum, r, region, stype)
+        doesPresignedSignatureMatch(&sha256sum, r, region, stype).await
     } else {
         ErrAccessDenied
     }
@@ -317,7 +317,7 @@ pub fn reqSignatureV4Verify(r: &http::Request, region: &str, stype: serviceType)
 
 // Verify if request has valid AWS Signature Version '4'.
 pub async fn isReqAuthenticated(ctx: &Context, r: &mut http::Request, region: &str, stype: serviceType) -> APIErrorCode {
-    let errCode = reqSignatureV4Verify(r, region, stype);
+    let errCode = reqSignatureV4Verify(r, region, stype).await;
     if errCode != ErrNone {
         return errCode;
     }

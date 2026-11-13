@@ -57,7 +57,7 @@ impl credentialHeader {
     }
 }
 
-pub fn getReqAccessKeyV4(r: &http::Request, region: &str, stype: serviceType) -> (auth::Credentials, bool, APIErrorCode) {
+pub async fn getReqAccessKeyV4(r: &http::Request, region: &str, stype: serviceType) -> (auth::Credentials, bool, APIErrorCode) {
     let (mut ch, mut s3Err) = parseCredentialHeader(&("Credential=".to_string() + &r.Form.Get(xhttp::AmzCredential)), region, stype);
     if s3Err != ErrNone {
         // Strip off the Algorithm prefix.
@@ -74,7 +74,7 @@ pub fn getReqAccessKeyV4(r: &http::Request, region: &str, stype: serviceType) ->
             return (auth::Credentials::default(), false, s3Err);
         }
     }
-    checkKeyValid(r, &ch.accessKey)
+    checkKeyValid(r, &ch.accessKey).await
 }
 
 // parse credentialHeader string into its structured form.

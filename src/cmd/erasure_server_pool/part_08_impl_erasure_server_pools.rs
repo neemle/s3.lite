@@ -222,7 +222,7 @@ impl erasureServerPools {
             }
         }
         // defer merged.truncate(0) // Release when returning
-        let res: Result<ListObjectVersionsInfo> = (|| {
+        let res: Result<ListObjectVersionsInfo> = async {
             if contextCanceled(ctx) {
                 return Err(context::Canceled.clone_err());
             }
@@ -234,7 +234,7 @@ impl erasureServerPools {
                 o.parseMarker();
                 merged.forwardPast(&o.Marker);
             }
-            let mut objects = merged.fileInfoVersions(bucket, prefix, delimiter, versionMarker);
+            let mut objects = merged.fileInfoVersions(bucket, prefix, delimiter, versionMarker).await;
             loi.IsTruncated = err.is_none() && objects.len() > 0;
             if maxKeys > 0 && objects.len() > maxKeys as usize {
                 objects.truncate(maxKeys as usize);
@@ -266,7 +266,7 @@ impl erasureServerPools {
                 loi.NextVersionIDMarker = last.VersionID.clone();
             }
             Ok(std::mem::take(&mut loi))
-        })();
+        }.await;
         merged.truncate(0);
         res
     }

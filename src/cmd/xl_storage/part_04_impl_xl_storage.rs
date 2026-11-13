@@ -66,10 +66,10 @@ impl xlStorage {
         let s = self;
         let (mut diskID, fileInfo, lastCheck);
         {
-            let _g = s.RLock();
-            diskID = s.diskID.clone();
-            fileInfo = s.formatFileInfo.clone();
-            lastCheck = s.formatLastCheck.clone();
+            let g = s.RLock();
+            diskID = g.diskID.clone();
+            fileInfo = g.formatFileInfo.clone();
+            lastCheck = g.formatLastCheck.clone();
 
             // check if we have a valid disk ID that is less than 1 seconds old.
             if fileInfo.is_some() && diskID != "" && time::Since(&lastCheck) <= Duration::from_secs(1) {
@@ -80,9 +80,9 @@ impl xlStorage {
         let fi = s.checkFormatJSON()?;
 
         if fileInfo.as_ref().map_or(false, |f| match (&fi.md, &f.md) { (Some(a), Some(b)) => xioutil::SameFile(a, b), _ => false }) && diskID != "" {
-            let _g = s.Lock();
+            let mut g = s.Lock();
             // If the file has not changed, just return the cached diskID information.
-            s.m().formatLastCheck = time::Now();
+            g.formatLastCheck = time::Now();
             return Ok(diskID);
         }
 
@@ -125,17 +125,17 @@ impl xlStorage {
         let (m, n) = findDiskIndexByDiskID(&format, &format.Erasure.This)?;
 
         diskID = format.Erasure.This.clone();
+        let cachedDiskID = s.RLock().diskID.clone();
         let ep = &s.endpoint;
         if (m as i64) != ep.SetIdx || (n as i64) != ep.DiskIdx {
             storageLogOnceIf(&GlobalContext,
                 Some(&anyhow!("unexpected drive ordering on pool: {}: found drive at (set={}, drive={}), expected at (set={}, drive={}): {}({}): {}",
                     humanize::Ordinal(ep.PoolIdx + 1), humanize::Ordinal(m + 1), humanize::Ordinal(n + 1), humanize::Ordinal(ep.SetIdx + 1), humanize::Ordinal(ep.DiskIdx + 1),
-                    s.String(), s.diskID, errInconsistentDisk)), "drive-order-format-json", &[]);
+                    s.String(), cachedDiskID, errInconsistentDisk)), "drive-order-format-json", &[]);
             return Err(errInconsistentDisk.into());
         }
         {
-            let _g = s.Lock();
-            let sm = s.m();
+            let mut sm = s.Lock();
             sm.diskID = diskID.clone();
             sm.formatLegacy = format.Erasure.DistributionAlgo == formatErasureVersionV2DistributionAlgoV1;
             sm.formatFileInfo = Some(fi);

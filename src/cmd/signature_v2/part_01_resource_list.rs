@@ -80,11 +80,11 @@ pub(super) fn subtle_ConstantTimeCompare(x: &[u8], y: &[u8]) -> i32 {
 
 // AWS S3 Signature V2 calculation rule is give here:
 // http://docs.aws.amazon.com/AmazonS3/latest/dev/RESTAuthentication.html#RESTAuthenticationStringToSign
-pub fn doesPolicySignatureV2Match(formValues: &http::Header) -> (auth::Credentials, APIErrorCode) {
+pub async fn doesPolicySignatureV2Match(formValues: &http::Header) -> (auth::Credentials, APIErrorCode) {
     let accessKey = formValues.Get(xhttp::AmzAccessKeyID);
 
     let r = http::Request { Header: formValues.clone(), ..Default::default() };
-    let (cred, _, s3Err) = checkKeyValid(&r, &accessKey);
+    let (cred, _, s3Err) = checkKeyValid(&r, &accessKey).await;
     if s3Err != ErrNone {
         return (cred, s3Err);
     }
@@ -111,7 +111,7 @@ pub fn unescapeQueries(encodedQuery: &str) -> Result<Vec<String>> {
 //   - http://docs.aws.amazon.com/AmazonS3/latest/dev/RESTAuthentication.html#RESTAuthenticationQueryStringAuth
 //
 // returns ErrNone if matches. S3 errors otherwise.
-pub fn doesPresignV2SignatureMatch(r: &http::Request) -> APIErrorCode {
+pub async fn doesPresignV2SignatureMatch(r: &http::Request) -> APIErrorCode {
     // r.RequestURI will have raw encoded URI as sent by the client.
     let tokens: Vec<&str> = r.RequestURI.splitn(2, "?").collect();
     let mut encodedResource = tokens[0].to_string();
@@ -157,7 +157,7 @@ pub fn doesPresignV2SignatureMatch(r: &http::Request) -> APIErrorCode {
         return ErrInvalidQueryParams;
     }
 
-    let (cred, _, s3Err) = checkKeyValid(r, &accessKey);
+    let (cred, _, s3Err) = checkKeyValid(r, &accessKey).await;
     if s3Err != ErrNone {
         return s3Err;
     }
@@ -188,10 +188,10 @@ pub fn doesPresignV2SignatureMatch(r: &http::Request) -> APIErrorCode {
     ErrNone
 }
 
-pub fn getReqAccessKeyV2(r: &http::Request) -> (auth::Credentials, bool, APIErrorCode) {
+pub async fn getReqAccessKeyV2(r: &http::Request) -> (auth::Credentials, bool, APIErrorCode) {
     let accessKey = r.Form.Get(xhttp::AmzAccessKeyID);
     if accessKey != "" {
-        return checkKeyValid(r, &accessKey);
+        return checkKeyValid(r, &accessKey).await;
     }
 
     // below is V2 Signed Auth header format, splitting on `space` (after the `AWS` string).
@@ -208,7 +208,7 @@ pub fn getReqAccessKeyV2(r: &http::Request) -> (auth::Credentials, bool, APIErro
         return (auth::Credentials::default(), false, ErrMissingFields);
     }
 
-    checkKeyValid(r, keySignFields[0])
+    checkKeyValid(r, keySignFields[0]).await
 }
 
 // Authorization = "AWS" + " " + AWSAccessKeyId + ":" + Signature;
@@ -231,7 +231,7 @@ pub fn getReqAccessKeyV2(r: &http::Request) -> (auth::Credentials, bool, APIErro
 //     - http://docs.aws.amazon.com/AmazonS3/latest/dev/auth-request-sig-v2.html
 // returns true if matches, false otherwise. if error is not nil then it is always false
 
-pub fn validateV2AuthHeader(r: &http::Request) -> (auth::Credentials, APIErrorCode) {
+pub async fn validateV2AuthHeader(r: &http::Request) -> (auth::Credentials, APIErrorCode) {
     let mut cred = auth::Credentials::default();
     let v2Auth = r.Header.Get(xhttp::Authorization);
     if v2Auth == "" {
@@ -243,7 +243,7 @@ pub fn validateV2AuthHeader(r: &http::Request) -> (auth::Credentials, APIErrorCo
         return (cred, ErrSignatureVersionNotSupported);
     }
 
-    let (cred, _, apiErr) = getReqAccessKeyV2(r);
+    let (cred, _, apiErr) = getReqAccessKeyV2(r).await;
     if apiErr != ErrNone {
         return (cred, apiErr);
     }
@@ -251,9 +251,9 @@ pub fn validateV2AuthHeader(r: &http::Request) -> (auth::Credentials, APIErrorCo
     (cred, ErrNone)
 }
 
-pub fn doesSignV2Match(r: &http::Request) -> APIErrorCode {
+pub async fn doesSignV2Match(r: &http::Request) -> APIErrorCode {
     let mut v2Auth = r.Header.Get(xhttp::Authorization);
-    let (cred, apiError) = validateV2AuthHeader(r);
+    let (cred, apiError) = validateV2AuthHeader(r).await;
     if apiError != ErrNone {
         return apiError;
     }

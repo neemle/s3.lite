@@ -44,14 +44,7 @@ where
 }
 
 fn block_on<F: std::future::Future>(f: F) -> F::Output {
-    match tokio::runtime::Handle::try_current() {
-        Ok(h) => tokio::task::block_in_place(|| h.block_on(f)),
-        Err(_) => tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .expect("tokio runtime")
-            .block_on(f),
-    }
+    crate::vendor::util::block_on(f)
 }
 
 // ------------------------------------------------------------------------------------------------

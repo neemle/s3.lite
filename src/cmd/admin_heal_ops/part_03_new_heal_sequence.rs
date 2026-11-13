@@ -17,7 +17,7 @@ use super::*;
 pub fn newHealSequence(ctx: Context, bucket: &str, objPrefix: &str, clientAddr: &str,
     hs: madmin::HealOpts, forceStart: bool,
 ) -> Arc<healSequence> {
-    let mut reqInfo = logger::ReqInfo { RemoteHost: clientAddr.to_string(), API: "Heal".to_string(), BucketName: bucket.to_string(), ..Default::default() };
+    let mut reqInfo = logger::ReqInfo { RemoteHost: clientAddr.to_string(), API: "Heal".to_string(), BucketName: bucket.to_string().into(), ..Default::default() };
     reqInfo.AppendTags("prefix", objPrefix);
     let (ctx, cancel) = context::WithCancel(logger::SetReqInfo(ctx, reqInfo));
 
@@ -30,24 +30,25 @@ pub fn newHealSequence(ctx: Context, bucket: &str, objPrefix: &str, clientAddr: 
         object: objPrefix.to_string(),
         reportProgress: true,
         startTime: UTCNow(),
-        endTime: None,
         clientToken: clientToken,
         clientAddress: clientAddr.to_string(),
         forceStarted: forceStart,
-        settings: hs.clone(),
-        currentStatus: healSequenceStatus {
-            Summary: healNotStartedStatus.to_string(),
-            HealSettings: hs,
-            ..Default::default()
-        },
         traverseAndHealDoneCh: healDoneCh { tx: parking_lot::Mutex::new(Some(tx)), rx: tokio::sync::Mutex::new(rx) },
         cancelCtx: cancel,
-        lastSentResultIndex: 0,
         ctx: ctx,
-        scannedItemsMap: HashMap::new(),
-        healedItemsMap: HashMap::new(),
-        healFailedItemsMap: HashMap::new(),
-        lastHealActivity: None,
-        mutex: RWMutex::new(()),
+        mutex: RWMutex::new(healSequenceState {
+            endTime: None,
+            settings: hs.clone(),
+            currentStatus: healSequenceStatus {
+                Summary: healNotStartedStatus.to_string(),
+                HealSettings: hs,
+                ..Default::default()
+            },
+            lastSentResultIndex: 0,
+            scannedItemsMap: HashMap::new(),
+            healedItemsMap: HashMap::new(),
+            healFailedItemsMap: HashMap::new(),
+            lastHealActivity: None,
+        }),
     })
 }

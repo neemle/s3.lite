@@ -143,7 +143,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let config = match globalBucketVersioningSys.Get(&bucket) {
+        let config = match globalBucketVersioningSys.Get(&bucket).await {
             Ok(c) => c,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);

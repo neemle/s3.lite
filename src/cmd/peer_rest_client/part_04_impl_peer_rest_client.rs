@@ -223,7 +223,7 @@ impl peerRESTClient {
 // returns the payload bytes that follow the filler bytes.
 pub async fn peerWaitForHTTPResponse(respBody: &mut Box<dyn xioutil::IoReadCloser + Send>) -> Result<Vec<u8>> {
     let mut buf: Vec<u8> = Vec::new();
-    tokio::task::block_in_place(|| std::io::Read::read_to_end(&mut **respBody, &mut buf))?;
+    crate::vendor::util::blocking(|| std::io::Read::read_to_end(&mut **respBody, &mut buf))?;
     let mut r = waitForHTTPResponse(Box::new(std::io::Cursor::new(buf))).await?;
     let mut out: Vec<u8> = Vec::new();
     tokio::io::AsyncReadExt::read_to_end(&mut r, &mut out).await?;

@@ -60,19 +60,18 @@ pub async fn loadPrefixUsageFromBackend(ctx: &CancellationToken, objAPI: Arc<dyn
 
     let bucket_owned = bucket.to_string();
     let serverPools = z.serverPools.clone();
-    let handle = tokio::runtime::Handle::current();
     let ctxc = ctx.clone();
-    prefixUsageCache.InitOnce(
+    prefixUsageCache.InitOnceAsync(
         Duration::from_secs(30),
         // No need to fail upon Update() error, fallback to old value.
         cachevalue::Opts { ReturnLastGood: true, NoWait: true, ..Default::default() },
-        Arc::new(move || -> Result<HashMap<String, u64>> {
+        Arc::new(move || -> futures::future::BoxFuture<'static, Result<HashMap<String, u64>>> {
             let cache = cache.clone();
             let bucket = bucket_owned.clone();
             let serverPools = serverPools.clone();
             let ctx = ctxc.clone();
-            // cachevalue's update function is synchronous: drive the async scan on the runtime handle.
-            handle.block_on(async move {
+            // cachevalue's async update function: the scan is awaited by GetAsync.
+            Box::pin(async move {
                 let mut m: HashMap<String, u64> = HashMap::new();
                 for pool in serverPools.iter() {
                     for er in pool.sets.iter() {
@@ -108,7 +107,7 @@ pub async fn loadPrefixUsageFromBackend(ctx: &CancellationToken, objAPI: Arc<dyn
         }),
     );
 
-    tokio::task::block_in_place(|| prefixUsageCache.GetWithCtx())
+    prefixUsageCache.GetAsync().await
 }
 
 pub async fn loadDataUsageFromBackend(ctx: &CancellationToken, objAPI: Arc<dyn ObjectLayer>) -> Result<DataUsageInfo> {

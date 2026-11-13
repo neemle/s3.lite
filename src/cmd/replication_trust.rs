@@ -59,15 +59,11 @@ pub async fn replicationPermissionAllowed(ctx: &Context, r: &http::Request, buck
         None => return false,
         Some(ri) => ri,
     };
-    if reqInfo.Cred.AccessKey == "" || !replicationHeadersSigned(r) {
+    if reqInfo.Cred.read().AccessKey == "" || !replicationHeadersSigned(r) {
         return false;
     }
-    // TODO(port): ReqInfo is shared through Arc (Go *ReqInfo); fields are mutated in place.
-    unsafe {
-        let p = Arc::as_ptr(&reqInfo) as *mut logger::ReqInfo;
-        (*p).BucketName = bucket.to_string();
-        (*p).ObjectName = object.to_string();
-    }
+    reqInfo.set_bucket_name(bucket.to_string());
+    reqInfo.set_object_name(object.to_string());
     authorizeRequest(ctx, r, action).await == ErrNone
 }
 

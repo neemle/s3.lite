@@ -45,7 +45,7 @@ pub fn setGlobalInternodeInterface(interfaceName: &str) {
                 let _cancel = scopeguard::guard((), |_| { cancel(); });
 
                 // TODO(port): globalDNSCache.LookupHost is async in Rust
-                let haddrs = tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(globalDNSCache.LookupHost(&ctx, &host)));
+                let haddrs = crate::vendor::util::block_on(globalDNSCache.LookupHost(&ctx, &host));
                 if let Ok(haddrs) = haddrs {
                     ip = haddrs[0].clone();
                 }
@@ -78,7 +78,7 @@ pub fn getServerListenAddrs() -> Vec<String> {
         let _cancel = scopeguard::guard((), |_| { cancel(); });
 
         // TODO(port): globalDNSCache.LookupHost is async in Rust
-        let haddrs = tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(globalDNSCache.LookupHost(&ctx, &host)));
+        let haddrs = crate::vendor::util::block_on(globalDNSCache.LookupHost(&ctx, &host));
         match haddrs {
             Ok(haddrs) => {
                 for addr in haddrs.iter() {

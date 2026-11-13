@@ -218,6 +218,9 @@ impl ResponseWriter for ResponseRecorder {
     fn trackedHeaderWritten(&self) -> Option<bool> {
         None
     }
+    fn HeaderSnapshot(&self) -> Option<NetHeader> {
+        self.ResponseWriter.HeaderSnapshot()
+    }
 }
 
 impl Flusher for ResponseRecorder {

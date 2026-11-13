@@ -140,7 +140,7 @@ impl s3ChunkedReader {
 //
 // returns signature, error otherwise if the signature mismatches or any other
 // error while parsing and validating.
-pub fn calculateSeedSignature(r: &mut nethttp::Request, trailers: bool) -> (auth::Credentials, String, String, DateTime<Utc>, APIErrorCode) {
+pub async fn calculateSeedSignature(r: &mut nethttp::Request, trailers: bool) -> (auth::Credentials, String, String, DateTime<Utc>, APIErrorCode) {
     let epoch = DateTime::<Utc>::default();
     let mut cred = auth::Credentials::default();
 
@@ -178,7 +178,7 @@ pub fn calculateSeedSignature(r: &mut nethttp::Request, trailers: bool) -> (auth
         return (cred, String::new(), String::new(), epoch, errCode);
     }
 
-    let (c, _, errCode) = checkKeyValid(r, &signV4Values.Credential.accessKey);
+    let (c, _, errCode) = checkKeyValid(r, &signV4Values.Credential.accessKey).await;
     cred = c;
     if errCode != ErrNone {
         return (cred, String::new(), String::new(), epoch, errCode);
@@ -248,8 +248,8 @@ pub const errChunkTooBig: StorageErr = StorageErr("chunk too big: choose chunk s
 // NewChunkedReader is not needed by normal applications. The http package
 // automatically decodes chunking when reading response bodies.
 // TODO(port): io.ReadCloser -> s3ChunkedReader needs an AsyncRead adapter around its async Read().
-pub fn newSignV4ChunkedReader(req: &mut nethttp::Request, trailer: bool) -> (Option<Box<s3ChunkedReader>>, APIErrorCode) {
-    let (cred, seedSignature, region, seedDate, errCode) = calculateSeedSignature(req, trailer);
+pub async fn newSignV4ChunkedReader(req: &mut nethttp::Request, trailer: bool) -> (Option<Box<s3ChunkedReader>>, APIErrorCode) {
+    let (cred, seedSignature, region, seedDate, errCode) = calculateSeedSignature(req, trailer).await;
     if errCode != ErrNone {
         return (None, errCode);
     }

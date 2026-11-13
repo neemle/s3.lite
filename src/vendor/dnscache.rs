@@ -95,26 +95,18 @@ impl Resolver {
     }
 
     /// Refresh refreshes IP addresses in the cache; entries that fail to resolve keep their old value.
-    pub fn Refresh(&self) {
+    pub async fn Refresh(&self) {
         let hosts: Vec<String> = self.cache.read().keys().cloned().collect();
         let addrs: Vec<String> = self.cacheAddr.read().keys().cloned().collect();
         let timeout = if self.Timeout.is_zero() { Duration::from_secs(5) } else { self.Timeout };
-        let handle = match tokio::runtime::Handle::try_current() {
-            Ok(h) => h,
-            Err(_) => return,
-        };
         for host in hosts {
-            let res = tokio::task::block_in_place(|| {
-                handle.block_on(async { tokio::time::timeout(timeout, doLookupHost(&host)).await })
-            });
+            let res = tokio::time::timeout(timeout, doLookupHost(&host)).await;
             if let Ok(Ok(r)) = res {
                 self.cache.write().insert(host, r);
             }
         }
         for addr in addrs {
-            let res = tokio::task::block_in_place(|| {
-                handle.block_on(async { tokio::time::timeout(timeout, doLookupAddr(&addr)).await })
-            });
+            let res = tokio::time::timeout(timeout, doLookupAddr(&addr)).await;
             if let Ok(Ok(r)) = res {
                 self.cacheAddr.write().insert(addr, r);
             }
@@ -122,7 +114,7 @@ impl Resolver {
     }
 
     /// RefreshWithOptions refreshes the cache; with clearUnused the cache is simply dropped when empty lookups occur.
-    pub fn RefreshWithOptions(&self, clearUnused: bool) {
-        self.Refresh();
+    pub async fn RefreshWithOptions(&self, clearUnused: bool) {
+        self.Refresh().await;
     }
 }

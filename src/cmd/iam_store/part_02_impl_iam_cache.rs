@@ -85,7 +85,7 @@ pub trait iamMappingLoader: Send + Sync {
 }
 
 impl iamCache {
-    pub async fn policyDBGetGroups(&mut self, store: &dyn iamMappingLoader, userPolicyPresent: bool, groups: &[String]) -> Result<Vec<String>> {
+    pub async fn policyDBGetGroups(&self, store: &dyn iamMappingLoader, userPolicyPresent: bool, groups: &[String]) -> Result<Vec<String>> {
         let mut policies: Vec<String> = Vec::new();
         for group in groups {
             if store.getUsersSysType() == MinIOUsersSysType {
@@ -123,7 +123,7 @@ impl iamCache {
         // no mappings found, fallback for all groups.
         // load like 10 groups at a time.
         use futures::StreamExt;
-        let this = &*self;
+        let this = self;
         let results: Vec<Result<Vec<String>>> = futures::stream::iter(0..groups.len()).map(move |index| async move {
             let err = store.loadMappedPolicy(&context::TODO(), &groups[index], regUser, true, &this.iamGroupPolicyMap).await;
             if let Err(e) = &err {
@@ -164,13 +164,17 @@ impl iamCache {
     // information in IAM (i.e sys.iam*Map) - this info is stored only in the STS
     // generated credentials. Thus we skip looking up group memberships, user map,
     // and group map and check the appropriate policy maps directly.
-    pub async fn policyDBGet(&mut self, store: &dyn iamMappingLoader, name: &str, isGroup: bool, policyPresent: bool) -> Result<(Vec<String>, time::Time)> {
+    pub async fn policyDBGet(&self, store: &dyn iamMappingLoader, name: &str, isGroup: bool, policyPresent: bool) -> Result<(Vec<String>, time::Time)> {
         if isGroup {
             if store.getUsersSysType() == MinIOUsersSysType {
                 let mut g = self.iamGroupsMap.get(name).cloned();
                 if g.is_none() {
-                    store.loadGroup(&context::Background(), name, &mut self.iamGroupsMap).await?;
-                    g = self.iamGroupsMap.get(name).cloned();
+                    // Go loads straight into c.iamGroupsMap here, while only holding the read lock. The cache is
+                    // shared (immutable) under the read lock, so the group is loaded into a scratch map instead and
+                    // is not memoized; the next cache reload picks it up.
+                    let mut loaded: HashMap<String, GroupInfo> = HashMap::new();
+                    store.loadGroup(&context::Background(), name, &mut loaded).await?;
+                    g = loaded.get(name).cloned();
                     if g.is_none() {
                         return Err(errNoSuchGroup.clone_err());
                     }

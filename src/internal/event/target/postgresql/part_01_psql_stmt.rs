@@ -21,7 +21,7 @@ pub type PsqlStmt = String;
 
 // Go blocking calls -> async tokio-postgres; bridge with block_on.
 pub(super) fn psqlBlock<F: std::future::Future>(f: F) -> F::Output {
-    tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(f))
+    crate::vendor::util::block_on(f)
 }
 
 // "%s" replaced with the table name.

@@ -147,15 +147,14 @@ pub fn canonicalizeETag(etag: &str) -> String {
 //     SSE-C/SSE-KMS objects the public ETag is derived from the stored suffix
 //     without the customer key (getDecryptedETag), so a satisfiable condition is
 //     never rejected merely because the caller did not supply the key.
-pub fn deleteIfMatchPreconditionFailed(h: &HeaderMap, ifMatch: &str, oi: &ObjectInfo) -> bool {
+pub async fn deleteIfMatchPreconditionFailed(h: &HeaderMap, ifMatch: &str, oi: &ObjectInfo) -> bool {
     if oi.DeleteMarker {
         return true;
     }
     if ifMatch.trim() == "*" {
         return false;
     }
-    // TODO(port): getDecryptedETag is async while this precondition is sync (CheckPrecondFn); bridged with block_on_sync.
-    !isETagEqual(&block_on_sync(getDecryptedETag(h, oi, false)), ifMatch)
+    !isETagEqual(&getDecryptedETag(h, oi, false).await, ifMatch)
 }
 
 // isETagEqual return true if the canonical representations of two ETag strings
@@ -170,14 +169,13 @@ pub fn isETagEqual(left: &str, right: &str) -> bool {
 // setPutObjHeaders sets all the necessary headers returned back
 // upon a success Put/Copy/CompleteMultipart/Delete requests
 // to activate delete only headers set delete as true
-pub fn setPutObjHeaders(w: &mut dyn net_http::ResponseWriter, objInfo: &ObjectInfo, del: bool, h: &HeaderMap) {
-    // TODO(port): decryptChecksums is async while setPutObjHeaders is sync (many sync callers); bridged with block_on_sync.
-    let (cs, _) = block_on_sync(objInfo.decryptChecksums(0, h));
+pub async fn setPutObjHeaders(w: &mut dyn net_http::ResponseWriter, objInfo: &ObjectInfo, del: bool, h: &HeaderMap) {
+    let (cs, _) = objInfo.decryptChecksums(0, h).await;
     let cs = cs.unwrap_or_default();
-    setPutObjHeadersWithChecksum(w, objInfo, del, &cs);
+    setPutObjHeadersWithChecksum(w, objInfo, del, &cs).await;
 }
 
-pub fn setPutObjHeadersWithChecksum(
+pub async fn setPutObjHeadersWithChecksum(
     w: &mut dyn net_http::ResponseWriter,
     objInfo: &ObjectInfo,
     del: bool,
@@ -202,7 +200,7 @@ pub fn setPutObjHeadersWithChecksum(
     }
 
     if objInfo.Bucket != "" && objInfo.Name != "" {
-        if let Ok(lc) = block_on_sync(globalLifecycleSys.Get(&objInfo.Bucket)) {
+        if let Ok(lc) = globalLifecycleSys.Get(&objInfo.Bucket).await {
             if !del {
                 lc.SetPredictionHeaders(w, &objInfo.ToLifecycleOpts());
             }
@@ -226,7 +224,7 @@ pub async fn deleteObjectVersions(
         } else {
             remaining = Vec::new();
         }
-        let vc = globalBucketVersioningSys.Get(bucket).unwrap_or_default();
+        let vc = globalBucketVersioningSys.Get(bucket).await.unwrap_or_default();
         let (deletedObjs, errs) = o
             .DeleteObjects(
                 &GlobalContext, bucket,

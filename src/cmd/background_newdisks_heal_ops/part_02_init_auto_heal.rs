@@ -151,9 +151,12 @@ pub async fn healFreshDisk(ctx: &Context, z: &erasureServerPools, endpoint: Endp
     // Start or resume healing of this erasure set
     let queued = tracker.QueuedBuckets.clone();
     // the heal loop shares the tracker (Go passes *healingTracker); take it back once the heal has returned
-    let sharedTracker = Arc::new(tracker);
+    let sharedTracker = Arc::new(sharedHealingTracker::new(tracker));
     let healRes = z.serverPools[poolIdx as usize].sets[setIdx as usize].healErasureSet(ctx, &queued, sharedTracker.clone()).await;
-    let mut tracker = Arc::try_unwrap(sharedTracker).unwrap_or_else(|shared| (*shared).clone());
+    let mut tracker = match Arc::try_unwrap(sharedTracker) {
+        Ok(shared) => shared.into_inner(),
+        Err(shared) => shared.snapshot(),
+    };
     healRes?;
 
     // if objects have failed healing, we attempt a retry to heal the drive upto 3 times before giving up.

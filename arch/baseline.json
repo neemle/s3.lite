@@ -6,8 +6,8 @@
   "modules_with_files": 586,
   "modules_in_graph": 608,
   "files_scanned": 1774,
-  "edges": 3100,
-  "references": 12392,
+  "edges": 3120,
+  "references": 12421,
   "violating_pairs": 225,
   "violating_refs": 1011,
   "by_kind": {
@@ -114,18 +114,18 @@
    }
   },
   "shim_use": {
-   "edges": 1673,
-   "refs": 6326,
-   "keys": 1251
+   "edges": 1672,
+   "refs": 6325,
+   "keys": 1250
   },
   "shim_out": {
    "edges": 79,
-   "refs": 290
+   "refs": 289
   },
   "blind_spot": {
    "seam_globs": 732,
    "files_with_seam_glob": 730,
-   "unattributed_refs": 51
+   "unattributed_refs": 52
   }
  },
  "violations": {
@@ -965,7 +965,6 @@
   "cmd::object_api_common->shim-prelude": 1,
   "cmd::object_api_datatypes->shim-kernel-helper": 2,
   "cmd::object_api_datatypes->shim-prelude": 2,
-  "cmd::object_api_datatypes->shim-sdk-metrics-prom": 1,
   "cmd::object_api_datatypes->shim-web": 2,
   "cmd::object_api_datatypes_gen->shim-prelude": 1,
   "cmd::object_api_errors->shim-kernel-helper": 15,

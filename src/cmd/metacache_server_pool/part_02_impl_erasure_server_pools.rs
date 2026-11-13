@@ -276,7 +276,7 @@ impl erasureServerPools {
 
 // triggerBlockOn drives an async call from the sync listing filter (the caller is a sync closure).
 fn triggerBlockOn<F: std::future::Future>(f: F) -> F::Output {
-    tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(f))
+    crate::vendor::util::block_on(f)
 }
 
 // triggerExpiryAndRepl applies lifecycle and replication actions on the listing

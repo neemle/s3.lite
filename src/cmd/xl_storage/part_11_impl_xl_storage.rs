@@ -94,7 +94,7 @@ impl xlStorage {
 
         // Remove parent dir of the source file if empty
         let parentDir = pathutil::Dir(&srcFilePath);
-        let _ = s.deleteFile(&srcVolumeDir, &parentDir, false, false);
+        let _ = s.deleteFile(&srcVolumeDir, &parentDir, false, false).await;
 
         Ok(())
     }
@@ -173,7 +173,7 @@ impl xlStorage {
 
         // Remove parent dir of the source file if empty
         let parentDir = pathutil::Dir(&srcFilePath);
-        let _ = s.deleteFile(&srcVolumeDir, &parentDir, false, false);
+        let _ = s.deleteFile(&srcVolumeDir, &parentDir, false, false).await;
 
         Ok(())
     }

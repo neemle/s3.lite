@@ -139,8 +139,8 @@ impl xlStorage {
         let volumeDir = s.getVolDir(volume)?;
 
         let legacy = {
-            let _g = s.RLock();
-            s.formatLegacy
+            let g = s.RLock();
+            g.formatLegacy
         };
 
         let legacyJSON = Arc::new(AtomicBool::new(false));
@@ -185,7 +185,7 @@ impl xlStorage {
         if legacyJSON.load(Ordering::SeqCst) {
             // Delete the meta file, if there are no more versions the
             // top level parent is automatically removed.
-            return s.deleteFile(&volumeDir, &pathJoin(&[&volumeDir, path]), true, false);
+            return s.deleteFile(&volumeDir, &pathJoin(&[&volumeDir, path]), true, false).await;
         }
 
         let mut xlMeta = xlMetaV2::default();
@@ -236,7 +236,7 @@ impl xlStorage {
             return r;
         }
 
-        s.deleteFile(&volumeDir, &pathJoin(&[&volumeDir, path, xlStorageFormatFile]), true, false)
+        s.deleteFile(&volumeDir, &pathJoin(&[&volumeDir, path, xlStorageFormatFile]), true, false).await
     }
 
     // DeleteVersions deletes slice of versions, it can be same object

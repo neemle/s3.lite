@@ -357,7 +357,7 @@ impl TargetList {
                     };
                     match av {
                         Some(av) => {
-                            tokio::task::block_in_place(|| list.sendSync(av.ev, av.targetSet));
+                            crate::vendor::util::blocking(|| list.sendSync(av.ev, av.targetSet));
                         }
                         None => break,
                     }

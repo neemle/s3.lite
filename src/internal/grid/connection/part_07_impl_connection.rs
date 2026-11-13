@@ -318,7 +318,7 @@ impl Connection {
             }
             debugWaitForExit => {
                 std::mem::forget(self.reconnectMu.lock());
-                tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(self.handleMsgWg.Wait()));
+                crate::vendor::util::block_on(self.handleMsgWg.Wait());
                 unsafe {
                     self.reconnectMu.force_unlock();
                 }

@@ -17,7 +17,7 @@ use super::*;
 //   - http://docs.aws.amazon.com/AmazonS3/latest/API/sig-v4-authenticating-requests.html
 //
 // returns ErrNone if signature matches.
-pub fn doesSignatureMatch(hashedPayload: &str, r: &http::Request, region: &str, stype: serviceType) -> APIErrorCode {
+pub async fn doesSignatureMatch(hashedPayload: &str, r: &http::Request, region: &str, stype: serviceType) -> APIErrorCode {
     // Copy request.
     let req = r;
 
@@ -46,7 +46,7 @@ pub fn doesSignatureMatch(hashedPayload: &str, r: &http::Request, region: &str, 
         return errUnsigned;
     }
 
-    let (cred, _, s3Err) = checkKeyValid(r, &signV4Values.Credential.accessKey);
+    let (cred, _, s3Err) = checkKeyValid(r, &signV4Values.Credential.accessKey).await;
     if s3Err != ErrNone {
         return s3Err;
     }

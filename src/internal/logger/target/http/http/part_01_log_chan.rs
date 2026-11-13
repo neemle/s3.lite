@@ -27,7 +27,7 @@ pub type LogOnceFn = Arc<dyn Fn(CancellationToken, Error, &str) + Send + Sync>;
 
 // run a future to completion from a blocking (processor) thread.
 pub(super) fn block_on<F: std::future::Future>(f: F) -> F::Output {
-    tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(f))
+    crate::vendor::util::block_on(f)
 }
 
 // os.IsNotExist

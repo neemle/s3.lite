@@ -173,7 +173,7 @@ impl objectAPIHandlers {
 
         if rAuthType == authTypeStreamingSigned || rAuthType == authTypeStreamingSignedTrailer {
             // Initialize stream signature verifier.
-            let (chunked, e) = newSignV4ChunkedReader(r, rAuthType == authTypeStreamingSignedTrailer);
+            let (chunked, e) = newSignV4ChunkedReader(r, rAuthType == authTypeStreamingSignedTrailer).await;
             s3Err = e;
             if s3Err != ErrNone {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Err), &r.URL);
@@ -182,7 +182,7 @@ impl objectAPIHandlers {
             rd = RdChain::fromIo(chunked.unwrap());
         } else if rAuthType == authTypeStreamingUnsignedTrailer {
             // Initialize stream chunked reader with optional trailers.
-            let (chunked, e) = newUnsignedV4ChunkedReader(r, true);
+            let (chunked, e) = newUnsignedV4ChunkedReader(r, true).await;
             s3Err = e;
             if s3Err != ErrNone {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Err), &r.URL);
@@ -190,13 +190,13 @@ impl objectAPIHandlers {
             }
             rd = RdChain::fromIo(chunked.unwrap());
         } else if rAuthType == authTypeSignedV2 || rAuthType == authTypePresignedV2 {
-            s3Err = isReqAuthenticatedV2(r);
+            s3Err = isReqAuthenticatedV2(r).await;
             if s3Err != ErrNone {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Err), &r.URL);
                 return;
             }
         } else if rAuthType == authTypePresigned || rAuthType == authTypeSigned {
-            s3Err = reqSignatureV4Verify(r, &globalSite.read().Region(), serviceS3);
+            s3Err = reqSignatureV4Verify(r, &globalSite.read().Region(), serviceS3).await;
             if s3Err != ErrNone {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Err), &r.URL);
                 return;
@@ -258,7 +258,7 @@ impl objectAPIHandlers {
         reader = rd;
 
         let mut opts: ObjectOptions;
-        opts = match putOptsFromReq(&ctx, r, &bucket, &object, Some(metadata.clone())) {
+        opts = match putOptsFromReq(&ctx, r, &bucket, &object, Some(metadata.clone())).await {
             Ok(o) => o,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
@@ -350,25 +350,28 @@ impl objectAPIHandlers {
             let ctxC = ctx.clone();
             let optsC = opts.clone();
             // Go closure captures w, r by reference: raw handles, the closure only runs inside the object layer.
-            opts.CheckPrecondFn = Some(Arc::new(move |mut oi: ObjectInfo| -> bool {
-                let (w, r) = (hp.w(), hp.r());
-                // A pure raw SSE-C replica overwrite (no public precondition) fully
-                // replaces the stored object, so the destination must not first
-                // require the stored object to decrypt: a replica an older destination
-                // bug left as compress(ciphertext) or double-encrypted has an invalid
-                // decrypted length, and requiring it here blocks the retransmission
-                // that repairs it. The predicate is the incoming request's restored
-                // SSE-C metadata, the same one checkPreconditionsPUT uses to exempt the
-                // version/ETag duplicate. A conditional request (If-Match/If-None-Match)
-                // still needs the decrypted, client-visible ETag, so it keeps the check.
-                let ssecReplica = isReplicaTrusted(&ctxC) && crypto::SSEC.IsEncrypted(&optsC.UserDefined);
-                if !ssecReplica || r.Header.Get(xhttp::IfMatch) != "" || r.Header.Get(xhttp::IfNoneMatch) != "" {
-                    if let (_, Some(err)) = g23_block_on(DecryptObjectInfo(&mut oi, Some(&*r))) {
-                        writeErrorResponse(&ctxC, w, toAPIError(&ctxC, &err), &r.URL);
-                        return true;
+            opts.CheckPrecondFn = Some(Arc::new(move |mut oi: ObjectInfo| -> futures::future::BoxFuture<'static, bool> {
+                let (ctxC, optsC) = (ctxC.clone(), optsC.clone());
+                Box::pin(async move {
+                    let (w, r) = (hp.w(), hp.r());
+                    // A pure raw SSE-C replica overwrite (no public precondition) fully
+                    // replaces the stored object, so the destination must not first
+                    // require the stored object to decrypt: a replica an older destination
+                    // bug left as compress(ciphertext) or double-encrypted has an invalid
+                    // decrypted length, and requiring it here blocks the retransmission
+                    // that repairs it. The predicate is the incoming request's restored
+                    // SSE-C metadata, the same one checkPreconditionsPUT uses to exempt the
+                    // version/ETag duplicate. A conditional request (If-Match/If-None-Match)
+                    // still needs the decrypted, client-visible ETag, so it keeps the check.
+                    let ssecReplica = isReplicaTrusted(&ctxC) && crypto::SSEC.IsEncrypted(&optsC.UserDefined);
+                    if !ssecReplica || r.Header.Get(xhttp::IfMatch) != "" || r.Header.Get(xhttp::IfNoneMatch) != "" {
+                        if let (_, Some(err)) = DecryptObjectInfo(&mut oi, Some(&*r)).await {
+                            writeErrorResponse(&ctxC, w, toAPIError(&ctxC, &err), &r.URL);
+                            return true;
+                        }
                     }
-                }
-                checkPreconditionsPUT(w, &*r, &oi, &optsC)
+                    checkPreconditionsPUT(w, &*r, &oi, &optsC)
+                })
             }));
         }
 
@@ -533,7 +536,7 @@ impl objectAPIHandlers {
             scheduleReplication(&ctx, objInfo.clone(), objectAPI.clone(), dsc, replication::ObjectReplicationType);
         }
 
-        setPutObjHeaders(w, &objInfo, false, &r.Header);
+        setPutObjHeaders(w, &objInfo, false, &r.Header).await;
         setFederatedWriteTime(w, r, objInfo.ModTime.clone());
 
         // Notify object created event.
@@ -541,7 +544,7 @@ impl objectAPIHandlers {
             EventName: event::ObjectCreatedPut,
             BucketName: bucket.clone(),
             Object: objInfo.clone(),
-            ReqParams: extractReqParams(r),
+            ReqParams: extractReqParams(r).await,
             RespElements: extractRespElements(w),
             UserAgent: r.UserAgent(),
             Host: handlers::GetSourceIP(r),

@@ -237,7 +237,7 @@ impl objectAPIHandlers {
             let isBucketNotEmpty = err.downcast_ref::<BucketNotEmpty>().is_some();
             let mut apiErr = toAPIError(&ctx, err);
             if isBucketNotEmpty {
-                if globalBucketVersioningSys.Enabled(&bucket) || globalBucketVersioningSys.Suspended(&bucket) {
+                if globalBucketVersioningSys.Enabled(&bucket).await || globalBucketVersioningSys.Suspended(&bucket).await {
                     apiErr.Description = "The bucket you tried to delete is not empty. You must delete all versions in the bucket.".to_string();
                 }
             }
@@ -265,7 +265,7 @@ impl objectAPIHandlers {
         sendEvent(eventArgs {
             EventName: event::BucketRemoved,
             BucketName: bucket.clone(),
-            ReqParams: extractReqParams(r),
+            ReqParams: extractReqParams(r).await,
             RespElements: extractRespElements(w),
             UserAgent: r.UserAgent(),
             Host: handlers::GetSourceIP(r),

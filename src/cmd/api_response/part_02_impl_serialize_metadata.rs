@@ -294,7 +294,7 @@ pub fn cleanReservedKeys(metadata: &HashMap<String, String>) -> HashMap<String, 
 }
 
 // generates an ListBucketVersions response for the said bucket with other enumerated options.
-pub fn generateListVersionsResponse(ctx: &Context, bucket: &str, prefix: &str, marker: &str, versionIDMarker: &str, delimiter: &str, encodingType: &str, maxKeys: i64, resp: ListObjectVersionsInfo, metadata: Option<&metaCheckFn>) -> ListVersionsResponse {
+pub async fn generateListVersionsResponse(ctx: &Context, bucket: &str, prefix: &str, marker: &str, versionIDMarker: &str, delimiter: &str, encodingType: &str, maxKeys: i64, resp: ListObjectVersionsInfo, metadata: Option<&metaCheckFn>) -> ListVersionsResponse {
     let mut versions: Vec<ObjectVersion> = Vec::with_capacity(resp.Objects.len());
 
     let owner = Owner {
@@ -309,8 +309,8 @@ pub fn generateListVersionsResponse(ctx: &Context, bucket: &str, prefix: &str, m
             continue;
         }
         if let Some(metadata) = metadata {
-            tagErr = metadata(object, policy::GetObjectTaggingAction);
-            metaErr = metadata(object, policy::GetObjectAction);
+            tagErr = metadata(object, policy::GetObjectTaggingAction).await;
+            metaErr = metadata(object, policy::GetObjectAction).await;
         }
         let mut content = ObjectVersion::default();
         content.Object.Key = s3EncodeName(&object.Name, encodingType);

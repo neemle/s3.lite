@@ -239,7 +239,7 @@ pub async fn proxyGetToReplicationTarget(ctx: &Context, bucket: &str, object: &s
         return (None, proxy, None);
     }
     let tgt = tgt.unwrap();
-    let (mut fn_, _, _) = match NewGetObjectReader(None, oi.clone(), &opts, &h) {
+    let (mut fn_, _, _) = match NewGetObjectReader(None, oi.clone(), &opts, &h).await {
         Ok(v) => v,
         Err(err) => return (None, proxy, Some(err)),
     };

@@ -34,10 +34,78 @@ pub struct ObjectVersion {
     pub VersionID: String,
 }
 
+// ReqField is a ReqInfo field that Go assigns in place through the shared *ReqInfo
+// (`logger.GetReqInfo(ctx).BucketName = ...`). The value sits behind a lock: read it with
+// get() (a copy) or read() (a guard), assign it with set().
+pub struct ReqField<T>(parking_lot::RwLock<T>);
+
+impl<T> ReqField<T> {
+    pub fn new(v: T) -> Self {
+        ReqField(parking_lot::RwLock::new(v))
+    }
+
+    // set assigns the field.
+    pub fn set(&self, v: T) {
+        *self.0.write() = v;
+    }
+
+    // read returns a read guard of the field.
+    pub fn read(&self) -> parking_lot::RwLockReadGuard<'_, T> {
+        self.0.read()
+    }
+}
+
+impl<T: Clone> ReqField<T> {
+    // get returns a copy of the field.
+    pub fn get(&self) -> T {
+        self.0.read().clone()
+    }
+}
+
+impl<T: Default> Default for ReqField<T> {
+    fn default() -> Self {
+        ReqField::new(T::default())
+    }
+}
+
+impl<T: Clone> Clone for ReqField<T> {
+    fn clone(&self) -> Self {
+        ReqField::new(self.get())
+    }
+}
+
+impl<T: std::fmt::Debug> std::fmt::Debug for ReqField<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.read().fmt(f)
+    }
+}
+
+impl<T> From<T> for ReqField<T> {
+    fn from(v: T) -> Self {
+        ReqField::new(v)
+    }
+}
+
+impl<T: serde::Serialize> serde::Serialize for ReqField<T> {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+        self.0.read().serialize(s)
+    }
+}
+
+impl<'de, T: serde::Deserialize<'de>> serde::Deserialize<'de> for ReqField<T> {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        T::deserialize(d).map(ReqField::new)
+    }
+}
+
+fn reqFieldIsEmpty(f: &ReqField<String>) -> bool {
+    f.0.read().is_empty()
+}
+
 // ReqInfo stores the request info.
 // Reading/writing directly to struct requires appropriate R/W lock.
-// NOTE(port): the embedded sync.RWMutex guards `tags` here (see RLock/Lock below); the other
-// fields are plain and must be filled in before the ReqInfo is wrapped in an Arc by SetReqInfo.
+// NOTE(port): the embedded sync.RWMutex guards `tags` here (see RLock/Lock below); the fields that Go assigns in
+// place after the ReqInfo is shared (Cred, Owner, Region, BucketName, ObjectName, VersionID) are ReqFields.
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct ReqInfo {
     pub RemoteHost: String,   // Client Host/IP
@@ -46,20 +114,20 @@ pub struct ReqInfo {
     pub DeploymentID: String, // x-minio-deployment-id
     pub RequestID: String,    // x-amz-request-id
     pub API: String,          // API name - GetObject PutObject NewMultipartUpload etc.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub BucketName: String, // Bucket name
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub ObjectName: String, // Object name
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub VersionID: String, // corresponding versionID for the object
+    #[serde(default, skip_serializing_if = "reqFieldIsEmpty")]
+    pub BucketName: ReqField<String>, // Bucket name
+    #[serde(default, skip_serializing_if = "reqFieldIsEmpty")]
+    pub ObjectName: ReqField<String>, // Object name
+    #[serde(default, skip_serializing_if = "reqFieldIsEmpty")]
+    pub VersionID: ReqField<String>, // corresponding versionID for the object
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub Objects: Vec<ObjectVersion>, // Only set during MultiObject delete handler.
     #[serde(skip)]
-    pub Cred: auth::Credentials,
+    pub Cred: ReqField<auth::Credentials>,
     #[serde(skip)]
-    pub Region: String,
+    pub Region: ReqField<String>,
     #[serde(skip)]
-    pub Owner: bool,
+    pub Owner: ReqField<bool>,
     #[serde(skip)]
     pub AuthType: String,
     #[serde(skip)]
@@ -82,7 +150,7 @@ impl Clone for ReqInfo {
             Objects: self.Objects.clone(),
             Cred: self.Cred.clone(),
             Region: self.Region.clone(),
-            Owner: self.Owner,
+            Owner: self.Owner.clone(),
             AuthType: self.AuthType.clone(),
             tags: parking_lot::RwLock::new(self.tags.read().clone()),
         }
@@ -97,8 +165,8 @@ pub fn NewReqInfo(remoteHost: &str, userAgent: &str, deploymentID: &str, request
         API: api.to_string(),
         DeploymentID: deploymentID.to_string(),
         RequestID: requestID.to_string(),
-        BucketName: bucket.to_string(),
-        ObjectName: object.to_string(),
+        BucketName: bucket.to_string().into(),
+        ObjectName: object.to_string().into(),
         ..Default::default()
     }
 }
@@ -223,32 +291,26 @@ impl ReqInfoPtr for Option<Arc<ReqInfo>> {
     }
 }
 
-// NOTE(port, g05): Go mutates `logger.GetReqInfo(ctx).BucketName = ...` in place through the shared pointer. The
-// ReqInfo here lives behind an `Arc` in the context, so plain field assignment does not compile. These setters
-// reproduce the Go semantics (unsynchronized in-place write, exactly like Go's data-racy field store). Callers must
-// not hold a reference into the field being replaced across the call. TODO(compile): replace by interior mutability
-// (e.g. Mutex-wrapped fields) once the readers are migrated.
+// Go mutates `logger.GetReqInfo(ctx).BucketName = ...` in place through the shared pointer; these setters are the
+// Rust spelling of those assignments (see ReqField).
 impl ReqInfo {
-    #[allow(invalid_reference_casting)]
-    fn field_mut<T>(field: &T) -> &mut T {
-        unsafe { &mut *(field as *const T as *mut T) }
-    }
     pub fn set_cred(&self, v: auth::Credentials) {
-        *Self::field_mut(&self.Cred) = v;
+        self.Cred.set(v);
     }
     pub fn set_owner(&self, v: bool) {
-        *Self::field_mut(&self.Owner) = v;
+        self.Owner.set(v);
     }
     pub fn set_region(&self, v: String) {
-        *Self::field_mut(&self.Region) = v;
+        self.Region.set(v);
     }
     pub fn set_bucket_name(&self, v: String) {
-        *Self::field_mut(&self.BucketName) = v;
+        self.BucketName.set(v);
     }
     pub fn set_object_name(&self, v: String) {
-        *Self::field_mut(&self.ObjectName) = v;
+        self.ObjectName.set(v);
     }
     pub fn set_version_id(&self, v: String) {
-        *Self::field_mut(&self.VersionID) = v;
+        self.VersionID.set(v);
     }
 }
+

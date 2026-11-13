@@ -260,7 +260,7 @@ pub async fn mustReplicate(ctx: &Context, bucket: &str, object: &str, mopts: mus
 
     // Disable server-side replication on object prefixes which are excluded
     // from versioning via the MinIO bucket versioning extension.
-    if !globalBucketVersioningSys.PrefixEnabled(bucket, object) {
+    if !globalBucketVersioningSys.PrefixEnabled(bucket, object).await {
         return dsc;
     }
 

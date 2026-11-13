@@ -131,25 +131,23 @@ impl storageRESTClient {
         let ctx2 = ctx.clone();
         let updates2 = updates.clone();
         let r = st
-            .Results(move |resp: nsScannerResp| -> Result<()> {
-                if let Some(upd) = resp.Update {
-                    if let Some(u) = &updates2 {
-                        // TODO(compile): blocking send inside the sync Results callback (needs multi-thread runtime)
-                        tokio::task::block_in_place(|| {
-                            tokio::runtime::Handle::current().block_on(async {
-                                tokio::select! {
-                                    _ = ctx2.cancelled() => {}
-                                    _ = u.send(*upd) => {}
-                                }
-                            })
-                        });
+            .ResultsAsync(move |resp: nsScannerResp| {
+                let (updates2, ctx2, fin2) = (updates2.clone(), ctx2.clone(), fin2.clone());
+                async move {
+                    if let Some(upd) = resp.Update {
+                        if let Some(u) = &updates2 {
+                            tokio::select! {
+                                _ = ctx2.cancelled() => {}
+                                _ = u.send(*upd) => {}
+                            }
+                        }
                     }
+                    if let Some(f) = resp.Final {
+                        *fin2.lock() = Some(f);
+                    }
+                    // The response cannot be reused since it is sent upstream.
+                    Ok(())
                 }
-                if let Some(f) = resp.Final {
-                    *fin2.lock() = Some(f);
-                }
-                // The response cannot be reused since it is sent upstream.
-                Ok(())
             })
             .await;
         if let Err(err) = r {
@@ -213,32 +211,30 @@ impl storageRESTClient {
 
         let gridConn = self.gridConn.clone();
         let diskID = self.diskID.clone();
-        self.diskInfoCache.InitOnce(
+        self.diskInfoCache.InitOnceAsync(
             Duration::from_secs(1),
             cachevalue::Opts::default(),
-            Arc::new(move || -> Result<DiskInfo> {
+            Arc::new(move || -> futures::future::BoxFuture<'static, Result<DiskInfo>> {
                 let gridConn = gridConn.clone();
                 let diskID = diskID.clone();
-                // TODO(compile): cachevalue update fn is sync; bridge to the async grid call (needs multi-thread runtime)
-                tokio::task::block_in_place(|| {
-                    tokio::runtime::Handle::current().block_on(async move {
-                        let (ctx, cancel) = context_WithTimeout(&crate::vendor::context::Background(), Duration::from_secs(5));
+                // the cachevalue update fn is async: the grid call is awaited by GetAsync.
+                Box::pin(async move {
+                    let (ctx, cancel) = context_WithTimeout(&crate::vendor::context::Background(), Duration::from_secs(5));
 
-                        let nopts = DiskInfoOptions { DiskID: diskID.read().clone(), Metrics: true, ..Default::default() };
-                        let info = match storageDiskInfoRPC.Call(ctx, Some(&*gridConn), nopts).await {
-                            Err(err) => return Err(toStorageErr(err)),
-                            Ok(i) => i,
-                        };
-                        if info.Error != "" {
-                            return Err(toStorageErr(anyhow::anyhow!("{}", info.Error)));
-                        }
-                        Ok(info)
-                    })
+                    let nopts = DiskInfoOptions { DiskID: diskID.read().clone(), Metrics: true, ..Default::default() };
+                    let info = match storageDiskInfoRPC.Call(ctx, Some(&*gridConn), nopts).await {
+                        Err(err) => return Err(toStorageErr(err)),
+                        Ok(i) => i,
+                    };
+                    if info.Error != "" {
+                        return Err(toStorageErr(anyhow::anyhow!("{}", info.Error)));
+                    }
+                    Ok(info)
                 })
             }),
         );
 
-        self.diskInfoCache.GetWithCtx()
+        self.diskInfoCache.GetAsync().await
     }
 
     // MakeVolBulk - create multiple volumes in a bulk operation.

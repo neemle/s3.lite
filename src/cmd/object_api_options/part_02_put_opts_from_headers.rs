@@ -99,9 +99,9 @@ pub fn putOptsFromHeaders(ctx: &Context, hdr: &http::Header, metadata: Option<Ha
 }
 
 // get ObjectOptions for Copy calls with encryption headers provided on the target side and source side metadata
-pub fn copyDstOpts(ctx: &Context, r: &http::Request, bucket: &str, object: &str, metadata: Option<HashMap<String, String>>) -> Result<ObjectOptions> {
+pub async fn copyDstOpts(ctx: &Context, r: &http::Request, bucket: &str, object: &str, metadata: Option<HashMap<String, String>>) -> Result<ObjectOptions> {
     hash::GetContentChecksum(&r.Header)?;
-    putOptsFromReq(ctx, r, bucket, object, metadata)
+    putOptsFromReq(ctx, r, bucket, object, metadata).await
 }
 
 // get ObjectOptions for Copy calls with encryption headers provided on the source side

@@ -129,7 +129,7 @@ pub fn registerLockRESTHandlers(gm: &grid::Manager) {
             let ls = lockServer.clone();
             logger::FatalIf(
                 $h.Register(gm, Arc::new(move |args: &mut dsync::LockArgs| {
-                    tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(ls.$m(args)))
+                    crate::vendor::util::block_on(ls.$m(args))
                 }), &[]).err().as_ref(),
                 "unable to register handler",
                 &[],

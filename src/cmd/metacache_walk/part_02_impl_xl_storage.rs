@@ -21,8 +21,8 @@ impl xlStorage {
         let legacyFS = s.fsType != xfs && s.fsType != ext4;
 
         let legacy = {
-            let _g = s.RLock();
-            s.formatLegacy
+            let g = s.RLock();
+            g.formatLegacy
         };
 
         // Verify if volume is valid and it exists.

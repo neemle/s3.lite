@@ -175,7 +175,7 @@ impl objectAPIHandlers {
             }
         };
 
-        let mut opts = match getOpts(&ctx, r, &bucket, &object) {
+        let mut opts = match getOpts(&ctx, r, &bucket, &object).await {
             Ok(o) => o,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
@@ -413,7 +413,7 @@ impl objectAPIHandlers {
             EventName: event::ObjectAccessedGet,
             BucketName: bucket.clone(),
             Object: objInfo.clone(),
-            ReqParams: extractReqParams(r),
+            ReqParams: extractReqParams(r).await,
             RespElements: extractRespElements(w),
             UserAgent: r.UserAgent(),
             Host: handlers::GetSourceIP(r),

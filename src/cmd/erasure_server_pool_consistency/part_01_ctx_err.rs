@@ -119,7 +119,7 @@ impl erasureServerPools {
         }
         match err {
             None => {
-                if (opts.CheckPrecondFn.as_ref().unwrap())(copies[0].ObjInfo.clone()) {
+                if (opts.CheckPrecondFn.as_ref().unwrap())(copies[0].ObjInfo.clone()).await {
                     return Err(Error::new(PreConditionFailed {}));
                 }
                 Ok(())

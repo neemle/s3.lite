@@ -125,7 +125,7 @@ impl std::fmt::Display for listPathOptions {
 impl listPathOptions {
     pub async fn setBucketMeta(&mut self, ctx: &Context) {
         let lc = globalLifecycleSys.Get(&self.Bucket).await.ok().map(Arc::new);
-        let vc = globalBucketVersioningSys.Get(&self.Bucket).ok();
+        let vc = globalBucketVersioningSys.Get(&self.Bucket).await.ok();
 
         // Check if bucket is object locked.
         let rcfg = globalBucketObjectLockSys.Get(&self.Bucket).await.ok();

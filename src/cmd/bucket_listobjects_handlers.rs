@@ -76,17 +76,20 @@ impl objectAPIHandlers {
         }
         let mut checkObjMeta: Option<Box<metaCheckFn>> = None;
         if metadata {
-            let ctx = ctx.clone();
-            let bucket = bucket.clone();
-            let r_ref = r.clone();
-            checkObjMeta = Some(Box::new(move |obj: &ObjectInfo, action: policy::Action| -> APIErrorCode {
-                let mut vid = obj.VersionID.clone();
-                if vid == "" {
-                    vid = nullVersionID.to_string();
-                }
-                return crate::vendor::util::block_on(withScopedReqObject(&ctx, &bucket, &obj.Name, &vid, || async {
-                    authorizeVersionedRequestWithExistingTags(&ctx, &r_ref, action, &vid, &obj.UserTags).await
-                }));
+            // shared by every per-object check (the future owns its Arc, it cannot borrow the closure)
+            let shared = Arc::new((ctx.clone(), bucket.clone(), r.clone()));
+            checkObjMeta = Some(mkMetaCheckFn(move |obj: &ObjectInfo, action: policy::Action| {
+                let shared = shared.clone();
+                Box::pin(async move {
+                    let (ctx, bucket, r_ref) = (&shared.0, &shared.1, &shared.2);
+                    let mut vid = obj.VersionID.clone();
+                    if vid == "" {
+                        vid = nullVersionID.to_string();
+                    }
+                    withScopedReqObject(ctx, bucket, &obj.Name, &vid, || async {
+                        authorizeVersionedRequestWithExistingTags(ctx, r_ref, action, &vid, &obj.UserTags).await
+                    }).await
+                })
             }));
         }
         let urlValues = r.Form.clone();
@@ -122,7 +125,7 @@ impl objectAPIHandlers {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }
-        let response = generateListVersionsResponse(&ctx, &bucket, &prefix, &marker, &versionIDMarker, &delimiter, &encodingType, maxkeys, listObjectVersionsInfo, checkObjMeta.as_deref());
+        let response = generateListVersionsResponse(&ctx, &bucket, &prefix, &marker, &versionIDMarker, &delimiter, &encodingType, maxkeys, listObjectVersionsInfo, checkObjMeta.as_deref()).await;
 
         // Write success response.
         writeSuccessResponseXML(w, encodeResponseList(&response));
@@ -176,13 +179,15 @@ impl objectAPIHandlers {
 
         let mut checkObjMeta: Option<Box<metaCheckFn>> = None;
         if metadata {
-            let ctx = ctx.clone();
-            let bucket = bucket.clone();
-            let r_ref = r.clone();
-            checkObjMeta = Some(Box::new(move |obj: &ObjectInfo, action: policy::Action| -> APIErrorCode {
-                return crate::vendor::util::block_on(withScopedReqObject(&ctx, &bucket, &obj.Name, "", || async {
-                    authorizeVersionedRequestWithExistingTags(&ctx, &r_ref, action, "", &obj.UserTags).await
-                }));
+            let shared = Arc::new((ctx.clone(), bucket.clone(), r.clone()));
+            checkObjMeta = Some(mkMetaCheckFn(move |obj: &ObjectInfo, action: policy::Action| {
+                let shared = shared.clone();
+                Box::pin(async move {
+                    let (ctx, bucket, r_ref) = (&shared.0, &shared.1, &shared.2);
+                    withScopedReqObject(ctx, bucket, &obj.Name, "", || async {
+                        authorizeVersionedRequestWithExistingTags(ctx, r_ref, action, "", &obj.UserTags).await
+                    }).await
+                })
             }));
         }
         let urlValues = r.Form.clone();
@@ -227,7 +232,7 @@ impl objectAPIHandlers {
 
         let response = generateListObjectsV2Response(&ctx, &bucket, &prefix, &token, &listObjectsV2Info.NextContinuationToken, &startAfter,
             &delimiter, &encodingType, fetchOwner, listObjectsV2Info.IsTruncated,
-            maxKeys, &listObjectsV2Info.Objects, &listObjectsV2Info.Prefixes, checkObjMeta.as_deref());
+            maxKeys, &listObjectsV2Info.Objects, &listObjectsV2Info.Prefixes, checkObjMeta.as_deref()).await;
 
         // Write success response.
         writeSuccessResponseXML(w, encodeResponseList(&response));

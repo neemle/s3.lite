@@ -225,7 +225,7 @@ impl adminAPIHandlers {
         let healPath = pathJoin(&[&hip.bucket, &hip.objPrefix]);
         if hip.clientToken == "" && !hip.forceStart && !hip.forceStop {
             let (nh, exists) = globalAllHealState.getHealSequence(&healPath);
-            if exists && !nh.as_ref().unwrap().hasEnded() && nh.as_ref().unwrap().currentStatus.Items.len() > 0 {
+            if exists && !nh.as_ref().unwrap().hasEnded() && nh.as_ref().unwrap().mutex.read().currentStatus.Items.len() > 0 {
                 let nh = nh.unwrap();
                 let mut clientToken = nh.clientToken.clone();
                 if globalIsDistErasure.load(std::sync::atomic::Ordering::SeqCst) {

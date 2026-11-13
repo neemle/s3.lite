@@ -169,6 +169,9 @@ impl ResponseWriter for ResponseRecorder {
     fn Header(&mut self) -> &mut Header {
         &mut self.HeaderMap
     }
+    fn HeaderSnapshot(&self) -> Option<Header> {
+        Some(self.HeaderMap.clone())
+    }
     fn Write(&mut self, b: &[u8]) -> Result<usize> {
         ResponseRecorder::Write(self, b)
     }

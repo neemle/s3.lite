@@ -308,6 +308,9 @@ impl nh::ResponseWriter for chanResponseWriter {
     fn Header(&mut self) -> &mut nh::Header {
         &mut self.header
     }
+    fn HeaderSnapshot(&self) -> Option<nh::Header> {
+        Some(self.header.clone())
+    }
     fn Write(&mut self, b: &[u8]) -> Result<usize> {
         if !self.wroteHeader {
             self.WriteHeader(200);

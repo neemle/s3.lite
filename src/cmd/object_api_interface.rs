@@ -17,11 +17,28 @@ use crate::vendor::net_http as http;
 
 // msgp:ignore ObjectOptions TransitionOptions DeleteBucketOptions
 
-// CheckPreconditionFn returns true if precondition check failed.
-pub type CheckPreconditionFn = Arc<dyn Fn(ObjectInfo) -> bool + Send + Sync>;
+// CheckPreconditionFn resolves to true if precondition check failed. It is async because evaluating a
+// precondition may need to await IAM/KMS lookups (authorization, ETag decryption).
+pub type CheckPreconditionFn = Arc<dyn Fn(ObjectInfo) -> BoxFuture<'static, bool> + Send + Sync>;
 
-// EvalMetadataFn validates input objInfo and GetObjectInfo error and returns an updated metadata and replication decision if any
-pub type EvalMetadataFn = Arc<dyn Fn(&mut ObjectInfo, Option<Error>) -> (ReplicateDecision, Option<Error>) + Send + Sync>;
+// EvalMetadataFn validates input objInfo and GetObjectInfo error and returns an updated metadata and replication decision if any.
+// It is async (replication / retention evaluation awaits); the ObjectInfo is passed by value and handed back updated.
+pub type EvalMetadataFn = Arc<dyn Fn(ObjectInfo, Option<Error>) -> BoxFuture<'static, (ObjectInfo, ReplicateDecision, Option<Error>)> + Send + Sync>;
+
+// evalMetadataFnSync adapts a purely synchronous metadata evaluation (no awaits needed) to an EvalMetadataFn.
+pub fn evalMetadataFnSync<F>(f: F) -> EvalMetadataFn
+where
+    F: Fn(&mut ObjectInfo, Option<Error>) -> (ReplicateDecision, Option<Error>) + Send + Sync + 'static,
+{
+    let f = Arc::new(f);
+    Arc::new(move |mut oi: ObjectInfo, err: Option<Error>| -> BoxFuture<'static, (ObjectInfo, ReplicateDecision, Option<Error>)> {
+        let f = f.clone();
+        Box::pin(async move {
+            let (dsc, e) = f(&mut oi, err);
+            (oi, dsc, e)
+        })
+    })
+}
 
 // EvalRetentionBypassFn validates input objInfo and GetObjectInfo error and returns an error if retention bypass is not allowed.
 pub type EvalRetentionBypassFn = Arc<dyn Fn(ObjectInfo, Option<Error>) -> BoxFuture<'static, Result<()>> + Send + Sync>;

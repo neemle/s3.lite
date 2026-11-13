@@ -31,22 +31,20 @@ use crate::internal::logger;
 use super::*;
 
 // newXLStorageInner holds the body of newXLStorage after the struct was set up.
-pub(super) fn newXLStorageInner(s: &Arc<xlStorage>, ep: &Endpoint, cleanUp: bool) -> Result<()> {
-    let sm = s.m();
-
+pub(super) fn newXLStorageInner(s: &mut xlStorage, ep: &Endpoint, cleanUp: bool) -> Result<()> {
     match getValidPath(&ep.Path) {
-        Ok(p) => sm.drivePath = p,
+        Ok(p) => s.drivePath = p,
         Err(err) => {
-            sm.drivePath = ep.Path.clone();
+            s.drivePath = ep.Path.clone();
             return Err(err);
         }
     }
 
     let (info, rootDrive) = getDiskInfo(&s.drivePath)?;
 
-    sm.major = info.Major;
-    sm.minor = info.Minor;
-    sm.fsType = info.FSType.clone();
+    s.major = info.Major;
+    s.minor = info.Minor;
+    s.fsType = info.FSType.clone();
 
     if rootDrive {
         return Err(errDriveIsRoot.into());
@@ -54,14 +52,14 @@ pub(super) fn newXLStorageInner(s: &Arc<xlStorage>, ep: &Endpoint, cleanUp: bool
 
     // Sanitize before setting it
     if info.NRRequests > 0 {
-        sm.nrRequests = info.NRRequests;
+        s.nrRequests = info.NRRequests;
     }
 
     // We stagger listings only on HDDs.
     if info.Rotational.is_none() || info.Rotational == Some(true) {
-        sm.rotational = true;
-        sm.walkMu = Some(Arc::new(tokio::sync::Mutex::new(())));
-        sm.walkReadMu = Some(Arc::new(tokio::sync::Mutex::new(())));
+        s.rotational = true;
+        s.walkMu = Some(Arc::new(tokio::sync::Mutex::new(())));
+        s.walkReadMu = Some(Arc::new(tokio::sync::Mutex::new(())));
     }
 
     if cleanUp {
@@ -70,10 +68,10 @@ pub(super) fn newXLStorageInner(s: &Arc<xlStorage>, ep: &Endpoint, cleanUp: bool
 
     match formatErasureMigrate(&s.drivePath) {
         Ok((formatData, formatFi)) => {
-            sm.formatData = formatData;
+            s.RWMutex.get_mut().formatData = formatData;
             // formatFi is a std::fs::Metadata; the field holds an os::FileInfo, so re-Lstat the format file.
             drop(formatFi);
-            sm.formatFileInfo = os::Lstat(&pathJoin(&[&s.drivePath, minioMetaBucket, formatConfigFile])).ok();
+            s.RWMutex.get_mut().formatFileInfo = os::Lstat(&pathJoin(&[&s.drivePath, minioMetaBucket, formatConfigFile])).ok();
         }
         Err(err) => {
             if !errors::Is(&err, &os::ErrNotExist) {
@@ -84,17 +82,17 @@ pub(super) fn newXLStorageInner(s: &Arc<xlStorage>, ep: &Endpoint, cleanUp: bool
                 }
                 return Err(err);
             }
-            sm.formatData = Vec::new();
-            sm.formatFileInfo = None;
+            s.RWMutex.get_mut().formatData = Vec::new();
+            s.RWMutex.get_mut().formatFileInfo = None;
         }
     }
-    sm.formatFile = pathJoin(&[&s.drivePath, minioMetaBucket, formatConfigFile]);
+    s.formatFile = pathJoin(&[&s.drivePath, minioMetaBucket, formatConfigFile]);
 
     // Create all necessary bucket folders if possible.
-    crate::vendor::util::block_on(makeFormatErasureMetaVolumes(Some(&**s)))?;
+    crate::vendor::util::block_on(makeFormatErasureMetaVolumes(Some(&*s)))?;
 
-    if s.formatData.len() > 0 {
-        let mut format: formatErasureV3 = match jsoniter::ConfigCompatibleWithStandardLibrary.Unmarshal(&s.formatData) {
+    if s.RWMutex.get_mut().formatData.len() > 0 {
+        let mut format: formatErasureV3 = match jsoniter::ConfigCompatibleWithStandardLibrary.Unmarshal(&s.RWMutex.get_mut().formatData) {
             Ok(f) => f,
             Err(_) => return Err(errCorruptedFormat.into()),
         };
@@ -104,25 +102,30 @@ pub(super) fn newXLStorageInner(s: &Arc<xlStorage>, ep: &Endpoint, cleanUp: bool
             storageLogOnceIf(&context::Background(),
                 Some(&anyhow!("unexpected drive ordering on pool: {}: found drive at (set={}, drive={}), expected at (set={}, drive={}): {}({}): {}",
                     humanize::Ordinal(ep.PoolIdx + 1), humanize::Ordinal(m + 1), humanize::Ordinal(n + 1), humanize::Ordinal(ep.SetIdx + 1), humanize::Ordinal(ep.DiskIdx + 1),
-                    s.String(), s.diskID, errInconsistentDisk)), "drive-order-format-json", &[]);
+                    s.String(), s.RWMutex.get_mut().diskID, errInconsistentDisk)), "drive-order-format-json", &[]);
             return Err(errInconsistentDisk.into());
         }
-        sm.diskID = diskID;
-        sm.formatLastCheck = time::Now();
-        sm.formatLegacy = format.Erasure.DistributionAlgo == formatErasureVersionV2DistributionAlgoV1;
+        s.RWMutex.get_mut().diskID = diskID;
+        s.RWMutex.get_mut().formatLastCheck = time::Now();
+        s.RWMutex.get_mut().formatLegacy = format.Erasure.DistributionAlgo == formatErasureVersionV2DistributionAlgoV1;
     }
 
     // Return an error if ODirect is not supported. Single disk will have
     // oDirect off.
     if globalIsErasureSD.load(Ordering::SeqCst) || !disk::ODirectPlatform {
-        sm.oDirect = false;
+        s.oDirect = false;
     } else {
         match s.checkODirectDiskSupport(&info.FSType) {
-            Ok(()) => sm.oDirect = true,
+            Ok(()) => s.oDirect = true,
             Err(err) => return Err(err),
         }
     }
 
+    Ok(())
+}
+
+// newXLStorageDiskInfoCache initializes the DiskInfo cache of a set up xlStorage.
+pub(super) fn newXLStorageDiskInfoCache(s: &Arc<xlStorage>) -> Result<()> {
     // Initialize DiskInfo cache
     let ws = Arc::downgrade(s);
     s.diskInfoCache.InitOnce(Duration::from_secs(1), cachevalue::Opts::default(),

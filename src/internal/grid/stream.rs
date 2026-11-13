@@ -61,6 +61,12 @@ impl Stream {
     // If any error is returned by the callback, the stream will be canceled.
     // If the context is canceled, the stream will be canceled.
     pub async fn Results(&mut self, mut next: impl FnMut(Vec<u8>) -> Result<()>) -> Result<()> {
+        self.ResultsAsync(move |b: Vec<u8>| std::future::ready(next(b))).await
+    }
+
+    // ResultsAsync is Results with an async per-response callback (awaited between responses, so the callback can
+    // apply backpressure or await channel sends without blocking a runtime thread).
+    pub async fn ResultsAsync<Fut: std::future::Future<Output = Result<()>>>(&mut self, mut next: impl FnMut(Vec<u8>) -> Fut) -> Result<()> {
         let mut done = false;
         let mut err: Option<Error> = None;
         let res: Result<()> = async {
@@ -87,7 +93,7 @@ impl Stream {
                             if let Some(cancel) = &self.cancel { cancel(Some(crate::internal::ioutil::OwnedError(&rerr))); }
                             return Err(rerr);
                         }
-                        let e = next(resp.Msg.unwrap_or_default());
+                        let e = next(resp.Msg.unwrap_or_default()).await;
                         if let Err(e) = e {
                             if let Some(cancel) = &self.cancel { cancel(Some(crate::internal::ioutil::OwnedError(&e))); }
                             return Err(e);

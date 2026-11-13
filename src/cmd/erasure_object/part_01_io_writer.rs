@@ -381,7 +381,7 @@ impl erasureObjects {
                     return Err(err);
                 }
                 // Zero byte objects don't even need to further initialize pipes etc.
-                let mut gr = NewGetObjectReaderFromReader(Box::new(StdIoReader(Box::new(std::io::Cursor::new(Vec::<u8>::new())))), objInfo.clone(), &opts, Vec::new())?;
+                let mut gr = NewGetObjectReaderFromReader(Box::new(StdIoReader(Box::new(std::io::Cursor::new(Vec::<u8>::new())))), objInfo.clone(), &opts, Vec::new()).await?;
                 // With no data, the reader above cannot authenticate an SSE-C key the
                 // way NewGetObjectReader does. Check it after the preconditions so zero
                 // and non-zero reads preserve the same error ordering.
@@ -400,7 +400,7 @@ impl erasureObjects {
                 return Ok(gr);
             }
 
-            let (mut fn_, off, length) = NewGetObjectReader(rsOwned, objInfo.clone(), &opts, h)?;
+            let (mut fn_, off, length) = NewGetObjectReader(rsOwned, objInfo.clone(), &opts, h).await?;
 
             if unlockFlag.load(std::sync::atomic::Ordering::SeqCst) {
                 unlockFlag.store(fi.InlineData() || fi.Data.as_ref().map(|d| d.len()).unwrap_or(0) > 0, std::sync::atomic::Ordering::SeqCst);

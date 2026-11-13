@@ -297,7 +297,7 @@ pub async fn checkAssumeRoleAuth(ctx: &Context, r: &mut Request) -> (auth::Crede
         return (auth::Credentials::default(), s3Err);
     }
 
-    let (user, _, s3Err) = getReqAccessKeyV4(r, &globalSite.read().Region(), serviceSTS);
+    let (user, _, s3Err) = getReqAccessKeyV4(r, &globalSite.read().Region(), serviceSTS).await;
     if s3Err != ErrNone {
         return (auth::Credentials::default(), s3Err);
     }
@@ -330,8 +330,9 @@ pub fn parseForm(r: &mut Request) -> Result<()> {
 pub fn getTokenSigningKey() -> Result<String> {
     let secret = globalActiveCred.read().SecretKey.clone();
     if globalSiteReplicationSys.isEnabled() {
-        // TODO(port): globalSiteReplicatorCred.Get is async; blocking bridge keeps this fn sync like the Go one
-        let secretKey = tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(globalSiteReplicatorCred.Get()))?;
+        // globalSiteReplicatorCred.Get is async while getTokenSigningKey has ~12 sync callers (IAM store, JWT
+        // claim extraction, a batch_authz trait impl): bridged with the shared helper.
+        let secretKey = crate::vendor::util::block_on(globalSiteReplicatorCred.Get())?;
         return Ok(secretKey);
     }
     Ok(secret)

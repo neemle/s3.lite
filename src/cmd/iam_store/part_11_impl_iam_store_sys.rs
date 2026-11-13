@@ -196,15 +196,6 @@ impl IAMStoreSys {
         }
         err
     }
-
-    // Helper (no Go counterpart): Go's rlock() returns a *iamCache that policyDBGet
-    // may mutate (lazy loads under the read lock); Rust's rlock() returns &iamCache.
-    // TODO(port): replace with proper interior mutability in iamCache
-    pub fn rlock_mut_unchecked(&self) -> &mut iamCache {
-        let c = self.IAMStorageAPI.rlock();
-        // SAFETY: mirrors Go's unsynchronised map writes under the read lock
-        unsafe { &mut *(c as *const iamCache as *mut iamCache) }
-    }
 }
 
 pub static errTokenSigningKeyUnavailable: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("token signing key unavailable");

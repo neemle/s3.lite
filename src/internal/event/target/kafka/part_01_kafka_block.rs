@@ -19,7 +19,7 @@ use super::*;
 
 // Go blocking calls -> async rdkafka; bridge with block_on.
 pub(super) fn kafkaBlock<F: std::future::Future>(f: F) -> F::Output {
-    tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(f))
+    crate::vendor::util::block_on(f)
 }
 
 // Kafka input constants

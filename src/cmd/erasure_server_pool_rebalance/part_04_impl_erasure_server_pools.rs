@@ -357,7 +357,7 @@ impl std::io::Read for rebalanceSrcReader {
             n = n.min(self.left as usize);
         }
         let gr = unsafe { &mut *self.gr };
-        let res = tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(gr.Read(&mut buf[..n])));
+        let res = crate::vendor::util::block_on(gr.Read(&mut buf[..n]));
         match res {
             Ok(k) => {
                 if self.left >= 0 {

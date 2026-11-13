@@ -37,6 +37,11 @@ pub trait ResponseWriter: Send {
     fn trackedHeaderWritten(&self) -> Option<bool> {
         None
     }
+    /// Read-only copy of the response header: Go's `w.Header()` needs no exclusive access, a `&self` holder (the
+    /// audit log) gets it through this. None when the writer cannot provide a copy.
+    fn HeaderSnapshot(&self) -> Option<Header> {
+        None
+    }
 }
 
 impl<'a, W: ResponseWriter + ?Sized> ResponseWriter for &'a mut W {
@@ -61,6 +66,9 @@ impl<'a, W: ResponseWriter + ?Sized> ResponseWriter for &'a mut W {
     fn trackedHeaderWritten(&self) -> Option<bool> {
         (**self).trackedHeaderWritten()
     }
+    fn HeaderSnapshot(&self) -> Option<Header> {
+        (**self).HeaderSnapshot()
+    }
 }
 
 impl<W: ResponseWriter + ?Sized> ResponseWriter for Box<W> {
@@ -84,6 +92,9 @@ impl<W: ResponseWriter + ?Sized> ResponseWriter for Box<W> {
     }
     fn trackedHeaderWritten(&self) -> Option<bool> {
         (**self).trackedHeaderWritten()
+    }
+    fn HeaderSnapshot(&self) -> Option<Header> {
+        (**self).HeaderSnapshot()
     }
 }
 
@@ -115,6 +126,9 @@ pub struct BufferedResponseWriter {
 impl ResponseWriter for BufferedResponseWriter {
     fn Header(&mut self) -> &mut Header {
         &mut self.HeaderMap
+    }
+    fn HeaderSnapshot(&self) -> Option<Header> {
+        Some(self.HeaderMap.clone())
     }
     fn Write(&mut self, b: &[u8]) -> Result<usize> {
         if !self.wroteHeader {
@@ -222,6 +236,9 @@ impl ResponseWriter for ResponseWriterHandle {
     }
     fn trackedHeaderWritten(&self) -> Option<bool> {
         self.raw().trackedHeaderWritten()
+    }
+    fn HeaderSnapshot(&self) -> Option<Header> {
+        self.raw().HeaderSnapshot()
     }
 }
 

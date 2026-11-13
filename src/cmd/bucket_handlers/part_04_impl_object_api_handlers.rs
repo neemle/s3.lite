@@ -175,7 +175,7 @@ impl objectAPIHandlers {
                         sendEvent(eventArgs {
                             EventName: event::BucketCreated,
                             BucketName: bucket.clone(),
-                            ReqParams: extractReqParams(r),
+                            ReqParams: extractReqParams(r).await,
                             RespElements: extractRespElements(w),
                             UserAgent: r.UserAgent(),
                             Host: handlers::GetSourceIP(r),
@@ -229,7 +229,7 @@ impl objectAPIHandlers {
         sendEvent(eventArgs {
             EventName: event::BucketCreated,
             BucketName: bucket.clone(),
-            ReqParams: extractReqParams(r),
+            ReqParams: extractReqParams(r).await,
             RespElements: extractRespElements(w),
             UserAgent: r.UserAgent(),
             Host: handlers::GetSourceIP(r),

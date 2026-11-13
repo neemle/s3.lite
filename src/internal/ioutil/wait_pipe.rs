@@ -11,10 +11,7 @@ use std::sync::{Condvar, Mutex as StdMutex};
 // the worker's queue (including the LIFO slot, where `tokio::spawn` puts the task this wait may depend on) to
 // another thread; a plain Condvar wait would deadlock when the awaited task sits behind the blocked worker.
 fn blocking<R>(f: impl FnOnce() -> R) -> R {
-    match tokio::runtime::Handle::try_current() {
-        Ok(h) if h.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread => tokio::task::block_in_place(f),
-        _ => f(),
-    }
+    crate::vendor::util::blocking(f)
 }
 
 // sync_WaitGroup - stand-in for sync.WaitGroup

@@ -323,12 +323,12 @@ pub async fn replicateDelete(ctx: &Context, mut dobj: DeletedObjectReplicationIn
             VersionID: versionID.clone(),
             MTime: dobj.DeletedObject.DeleteMarkerMTime.Time.unwrap_or_default(),
             DeleteReplication: drs,
-            Versioned: globalBucketVersioningSys.PrefixEnabled(&bucket, &dobj.DeletedObject.ObjectName),
+            Versioned: globalBucketVersioningSys.PrefixEnabled(&bucket, &dobj.DeletedObject.ObjectName).await,
             // Objects matching prefixes should not leave delete markers,
             // dramatically reduces namespace pollution while keeping the
             // benefits of replication, make sure to apply version suspension
             // only at bucket level instead.
-            VersionSuspended: globalBucketVersioningSys.Suspended(&bucket),
+            VersionSuspended: globalBucketVersioningSys.Suspended(&bucket).await,
             ..Default::default()
         }).await;
         match res {

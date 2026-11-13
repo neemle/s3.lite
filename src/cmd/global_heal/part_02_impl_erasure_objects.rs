@@ -23,7 +23,7 @@ use super::*;
 
 impl erasureObjects {
     // healErasureSet lists and heals all objects in a specific erasure set
-    pub async fn healErasureSet(&self, ctx: &Context, buckets: &[String], tracker: Arc<healingTracker>) -> Result<()> {
+    pub async fn healErasureSet(&self, ctx: &Context, buckets: &[String], tracker: Arc<sharedHealingTracker>) -> Result<()> {
         let er = self;
         let bgSeq = match globalBackgroundHealState.getHealSequenceByToken(bgHealingUUID).0 {
             Some(s) => s,
@@ -72,7 +72,7 @@ impl erasureObjects {
             }
         }
 
-        let mut started = tracker.Started;
+        let mut started = tracker.Started();
         if started.IsZero() || started == *timeSentinel {
             healingLogIf(ctx, &anyhow!("unexpected tracker healing start time found: {:?}", started), &[]);
             started = DateTime::<Utc>::default();
@@ -91,7 +91,7 @@ impl erasureObjects {
                 }
             }
 
-            let info = match tracker.disk.as_ref().unwrap().DiskInfo(ctx, DiskInfoOptions::default()).await {
+            let info = match tracker.disk().unwrap().DiskInfo(ctx, DiskInfoOptions::default()).await {
                 Ok(info) => info,
                 Err(err) => return Err(anyhow!("unable to get disk information before healing it: {}", err)),
             };
@@ -113,7 +113,7 @@ impl erasureObjects {
                 numHealers = v as u64;
             }
 
-            healingLogEvent(ctx, &format!("Healing drive '{}' - use {} parallel workers.", tracker.disk.as_ref().unwrap().String(), numHealers), &[]);
+            healingLogEvent(ctx, &format!("Healing drive '{}' - use {} parallel workers.", tracker.disk().unwrap().String(), numHealers), &[]);
 
             let jt = Arc::new(workers::New(numHealers as usize)?);
 
@@ -206,7 +206,7 @@ impl erasureObjects {
                 let mut rcfg: Option<Arc<replication::Config>> = None;
 
                 if !isMinioMetaBucketName(bucket) {
-                    match globalBucketVersioningSys.Get(bucket) {
+                    match globalBucketVersioningSys.Get(bucket).await {
                         Ok(v) => { vc = Some(Arc::new(v)); }
                         Err(err) => {
                             healingLogIf(ctx, &err, &[]);
@@ -260,7 +260,7 @@ impl erasureObjects {
                 disks.truncate(disks.len() - healing); // healing drives are always at the end of the list
 
                 if disks.len() < er.setDriveCount / 2 {
-                    return Err(anyhow!("not enough drives (found={}, healing={}, total={}) are available to heal `{}`", disks.len(), healing, er.setDriveCount, tracker.disk.as_ref().unwrap().String()));
+                    return Err(anyhow!("not enough drives (found={}, healing={}, total={}) are available to heal `{}`", disks.len(), healing, er.setDriveCount, tracker.disk().unwrap().String()));
                 }
 
                 disks.shuffle(&mut rand::thread_rng());
@@ -446,8 +446,8 @@ impl erasureObjects {
                                     }
                                     Ok(res) => {
                                         // Look for the healing results
-                                        if res.After.Drives[tracker.DiskIndex as usize].State != madmin::DriveStateOk {
-                                            err = Some(anyhow!("unexpected after heal state: {}", res.After.Drives[tracker.DiskIndex as usize].State));
+                                        if res.After.Drives[tracker.DiskIndex() as usize].State != madmin::DriveStateOk {
+                                            err = Some(anyhow!("unexpected after heal state: {}", res.After.Drives[tracker.DiskIndex() as usize].State));
                                         }
                                     }
                                 }
@@ -583,8 +583,9 @@ impl erasureObjects {
             }
 
             // Last sanity check
-            if tracker.QueuedBuckets.len() > 0 {
-                return Err(anyhow!("not all buckets were healed: {:?}", tracker.QueuedBuckets));
+            let queuedBuckets = tracker.QueuedBuckets();
+            if queuedBuckets.len() > 0 {
+                return Err(anyhow!("not all buckets were healed: {:?}", queuedBuckets));
             }
 
             Ok(())

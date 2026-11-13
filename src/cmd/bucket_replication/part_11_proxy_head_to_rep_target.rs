@@ -188,10 +188,21 @@ pub struct taggingProxyTarget {
     pub tags: Option<tags::Tags>,
 }
 
+/// authorizeTaggingProxy authorizes one proxied tagging read result (the tags read from a replica, or the
+/// read error) against the requesting principal for `action`.
+async fn authorizeTaggingProxy(ctx: &Context, r: &http::Request, action: crate::pkg::policy::Action, versionID: &str, existingTags: &str, readErr: Option<&Error>) -> APIErrorCode {
+    if let Some(readErr) = readErr {
+        if !isRemoteTaggingNotFound(Some(readErr)) {
+            return authorizeVersionedRequestWithUnreadTags(ctx, r, action, versionID, errors::IntoOwnedErr::into_owned_err(readErr)).await;
+        }
+    }
+    authorizeVersionedRequestWithExistingTags(ctx, r, action, versionID, existingTags).await
+}
+
 /// readTaggingProxyTargets authorizes all present replicas before returning any
 /// tags or allowing any mutation. Missing replicas may simply lag replication;
 /// unreadable replicas must still fail closed.
-pub async fn readTaggingProxyTargets(ctx: &Context, bucket: &str, object: &str, opts: &ObjectOptions, proxyTargets: &madmin::BucketTargets, authorize: &(dyn Fn(&str, Option<&Error>) -> APIErrorCode + Send + Sync)) -> (Vec<taggingProxyTarget>, proxyResult, APIErrorCode) {
+pub async fn readTaggingProxyTargets(ctx: &Context, bucket: &str, object: &str, opts: &ObjectOptions, proxyTargets: &madmin::BucketTargets, r: &http::Request, action: crate::pkg::policy::Action) -> (Vec<taggingProxyTarget>, proxyResult, APIErrorCode) {
     let mut targets: Vec<taggingProxyTarget> = Vec::new();
     for target in proxyTargets.Targets.iter() {
         let tgt = globalBucketTargetSys.GetRemoteTargetClient(bucket, &target.Arn);
@@ -203,7 +214,7 @@ pub async fn readTaggingProxyTargets(ctx: &Context, bucket: &str, object: &str, 
     }
     if targets.len() == 0 {
         let err = anyhow::Error::new(RemoteTargetConnectionErr { Bucket: bucket.to_string(), Err: Some(anyhow!("no available remote replication target")), ..Default::default() });
-        let code = authorize("", Some(&err));
+        let code = authorizeTaggingProxy(ctx, r, action, &opts.VersionID, "", Some(&err)).await;
         return (Vec::new(), proxyResult { Err: Some(Arc::new(err)), ..Default::default() }, code);
     }
 
@@ -241,7 +252,7 @@ pub async fn readTaggingProxyTargets(ctx: &Context, bucket: &str, object: &str, 
                 }
             }
             Some(err) => {
-                let code = authorize("", Some(err));
+                let code = authorizeTaggingProxy(ctx, r, action, &opts.VersionID, "", Some(err)).await;
                 if code != ErrNone {
                     return (Vec::new(), proxyResult::default(), code);
                 }
@@ -259,7 +270,7 @@ pub async fn readTaggingProxyTargets(ctx: &Context, bucket: &str, object: &str, 
         if tgt.tags.is_none() {
             tgt.tags = tags::MapToObjectTags(&HashMap::new()).ok();
         }
-        let code = authorize(&tgt.tags.as_ref().map(|t| t.String()).unwrap_or_default(), None);
+        let code = authorizeTaggingProxy(ctx, r, action, &opts.VersionID, &tgt.tags.as_ref().map(|t| t.String()).unwrap_or_default(), None).await;
         if code != ErrNone {
             return (Vec::new(), proxyResult::default(), code);
         }
@@ -271,7 +282,7 @@ pub async fn readTaggingProxyTargets(ctx: &Context, bucket: &str, object: &str, 
     if present.len() == 0 {
         // With no object anywhere, authorize the empty tag set once before
         // disclosing its absence. No write RPC can help a missing replica.
-        let code = authorize("", firstNotFound.as_deref());
+        let code = authorizeTaggingProxy(ctx, r, action, &opts.VersionID, "", firstNotFound.as_deref()).await;
         return (Vec::new(), proxyResult { Err: firstNotFound, ..Default::default() }, code);
     }
     (present, proxyResult::default(), ErrNone)
@@ -279,11 +290,11 @@ pub async fn readTaggingProxyTargets(ctx: &Context, bucket: &str, object: &str, 
 
 /// proxyTaggingToRepTarget proxies tagging requests to remote targets for
 /// active-active replicated setups.
-pub async fn proxyTaggingToRepTarget(ctx: &Context, bucket: &str, object: &str, tags_: Option<&tags::Tags>, opts: &ObjectOptions, proxyTargets: &madmin::BucketTargets, authorize: &(dyn Fn(&str, Option<&Error>) -> APIErrorCode + Send + Sync)) -> (proxyResult, APIErrorCode) {
+pub async fn proxyTaggingToRepTarget(ctx: &Context, bucket: &str, object: &str, tags_: Option<&tags::Tags>, opts: &ObjectOptions, proxyTargets: &madmin::BucketTargets, r: &http::Request, action: crate::pkg::policy::Action) -> (proxyResult, APIErrorCode) {
     if opts.ProxyRequest || (opts.ProxyHeaderSet && !opts.ProxyRequest) {
         return (proxyResult::default(), ErrNone);
     }
-    let (targets, proxy, authErr) = readTaggingProxyTargets(ctx, bucket, object, opts, proxyTargets, authorize).await;
+    let (targets, proxy, authErr) = readTaggingProxyTargets(ctx, bucket, object, opts, proxyTargets, r, action).await;
     if authErr != ErrNone || proxy.Err.is_some() {
         return (proxy, authErr);
     }
@@ -319,11 +330,11 @@ pub async fn proxyTaggingToRepTarget(ctx: &Context, bucket: &str, object: &str, 
 
 /// proxyGetTaggingToRepTarget proxies get tagging requests to remote targets for
 /// active-active replicated setups.
-pub async fn proxyGetTaggingToRepTarget(ctx: &Context, bucket: &str, object: &str, opts: &ObjectOptions, proxyTargets: &madmin::BucketTargets, authorize: &(dyn Fn(&str, Option<&Error>) -> APIErrorCode + Send + Sync)) -> (Option<tags::Tags>, proxyResult, APIErrorCode) {
+pub async fn proxyGetTaggingToRepTarget(ctx: &Context, bucket: &str, object: &str, opts: &ObjectOptions, proxyTargets: &madmin::BucketTargets, r: &http::Request, action: crate::pkg::policy::Action) -> (Option<tags::Tags>, proxyResult, APIErrorCode) {
     if opts.ProxyRequest || (opts.ProxyHeaderSet && !opts.ProxyRequest) {
         return (None, proxyResult::default(), ErrNone);
     }
-    let (targets, proxy, authErr) = readTaggingProxyTargets(ctx, bucket, object, opts, proxyTargets, authorize).await;
+    let (targets, proxy, authErr) = readTaggingProxyTargets(ctx, bucket, object, opts, proxyTargets, r, action).await;
     if authErr != ErrNone || proxy.Err.is_some() {
         return (None, proxy, authErr);
     }

@@ -233,7 +233,7 @@ impl ObjectInfo {
 
     // ArchiveInfo returns any saved zip archive meta information.
     // It will be decrypted if needed.
-    pub fn ArchiveInfo(&self, h: &http::Header) -> Option<Vec<u8>> {
+    pub async fn ArchiveInfo(&self, h: &http::Header) -> Option<Vec<u8>> {
         let o = self;
         if o.UserDefined.len() == 0 {
             return None;
@@ -245,7 +245,7 @@ impl ObjectInfo {
         let mut data = z.as_bytes().to_vec();
         if let Some(v) = o.UserDefined.get(archiveTypeMetadataKey) {
             if v == archiveTypeEnc {
-                match crate::vendor::prometheus::block_on_any((o.metadataDecrypter(h))(archiveTypeEnc.to_string(), data.clone())) {
+                match (o.metadataDecrypter(h))(archiveTypeEnc.to_string(), data.clone()).await {
                     Ok(decrypted) => {
                         data = decrypted;
                     }

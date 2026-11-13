@@ -62,7 +62,7 @@ use super::*;
 // bridge with block_in_place + block_on (same approach as lock-rest-server).
 // TODO(port): revisit once grid handlers can be async.
 pub(super) fn peerBlockOn<F: std::future::Future>(f: F) -> F::Output {
-    tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(f))
+    crate::vendor::util::block_on(f)
 }
 
 // To abstract a node over network.

@@ -76,8 +76,8 @@ impl xlStorage {
             checkPathLength(&dstFilePath)?;
 
             let formatLegacy = {
-                let _g = s.RLock();
-                s.formatLegacy
+                let g = s.RLock();
+                g.formatLegacy
             };
 
             let mut dstBuf: Vec<u8> = Vec::new();
@@ -191,7 +191,7 @@ impl xlStorage {
                         // legacy data dir means its old content, honor system umask.
                         if let Err(err) = mkdirAll(&legacyDataPath, os::FileMode(0o777), &dstVolumeDir) {
                             // any failed mkdir-calls delete them.
-                            let _ = s.deleteFile(&dstVolumeDir, &legacyDataPath, true, false);
+                            let _ = s.deleteFile(&dstVolumeDir, &legacyDataPath, true, false).await;
                             return Err(osErrToFileErr(Some(err)).unwrap());
                         }
                         for entry in legacyEntries.iter() {
@@ -202,7 +202,7 @@ impl xlStorage {
 
                             if let Err(err) = Rename(&pathJoin(&[&currentDataPath, entry]), &pathJoin(&[&legacyDataPath, entry])) {
                                 // Any failed rename calls un-roll previous transaction.
-                                let _ = s.deleteFile(&dstVolumeDir, &legacyDataPath, true, false);
+                                let _ = s.deleteFile(&dstVolumeDir, &legacyDataPath, true, false).await;
 
                                 return Err(osErrToFileErr(Some(err)).unwrap());
                             }
@@ -269,7 +269,7 @@ impl xlStorage {
             if let Err(err) = xlMeta.AddVersion(fi.clone()) {
                 if legacyPreserved {
                     // Any failed rename calls un-roll previous transaction.
-                    let _ = s.deleteFile(&dstVolumeDir, &legacyDataPath, true, false);
+                    let _ = s.deleteFile(&dstVolumeDir, &legacyDataPath, true, false).await;
                 }
                 return Err(err);
             }
@@ -290,7 +290,7 @@ impl xlStorage {
                 Ok(b) => b,
                 Err(_) => {
                     if legacyPreserved {
-                        let _ = s.deleteFile(&dstVolumeDir, &legacyDataPath, true, false);
+                        let _ = s.deleteFile(&dstVolumeDir, &legacyDataPath, true, false).await;
                     }
                     return Err(errFileCorrupt.into());
                 }
@@ -303,7 +303,7 @@ impl xlStorage {
 
                 if let Err(err) = s.WriteAll(ctx, srcVolume, &pathJoin(&[srcPath, xlStorageFormatFile]), newDstBuf.clone()).await {
                     if legacyPreserved {
-                        let _ = s.deleteFile(&dstVolumeDir, &legacyDataPath, true, false);
+                        let _ = s.deleteFile(&dstVolumeDir, &legacyDataPath, true, false).await;
                     }
                     return Err(osErrToFileErr(Some(err)).unwrap());
                 }
@@ -330,15 +330,15 @@ impl xlStorage {
                     if let Err(err) = renameAll(&srcDataPath, &dstDataPath, &skipParent) {
                         if legacyPreserved {
                             // Any failed rename calls un-roll previous transaction.
-                            let _ = s.deleteFile(&dstVolumeDir, &legacyDataPath, true, false);
+                            let _ = s.deleteFile(&dstVolumeDir, &legacyDataPath, true, false).await;
                         }
                         // if its a partial rename() do not attempt to delete recursively.
-                        let _ = s.deleteFile(&dstVolumeDir, &dstDataPath, false, false);
+                        let _ = s.deleteFile(&dstVolumeDir, &dstDataPath, false, false).await;
                         // renameAll() creates the object directory before the rename; if the
                         // staged data was already gone, drop it and its parents while empty,
                         // otherwise they outlive the other objects there and are listed as an
                         // empty prefix. The trailing slash removes only an empty directory.
-                        let _ = s.deleteFile(&dstVolumeDir, &(pathutil::Dir(&dstFilePath) + SlashSeparator), false, false);
+                        let _ = s.deleteFile(&dstVolumeDir, &(pathutil::Dir(&dstFilePath) + SlashSeparator), false, false).await;
                         return Err(osErrToFileErr(Some(err)).unwrap());
                     }
                     diskHealthCheckOK(ctx, None);
@@ -354,7 +354,7 @@ impl xlStorage {
                     // preserve current xl.meta inside the oldDataDir.
                     if let Err(err) = s.writeAll(ctx, dstVolume, &pathJoin(&[dstPath, &res.OldDataDir, xlStorageFormatFileBackup]), &dstBuf, true, &skipParent).await {
                         if legacyPreserved {
-                            let _ = s.deleteFile(&dstVolumeDir, &legacyDataPath, true, false);
+                            let _ = s.deleteFile(&dstVolumeDir, &legacyDataPath, true, false).await;
                         }
                         return Err(osErrToFileErr(Some(err)).unwrap());
                     }
@@ -369,16 +369,16 @@ impl xlStorage {
                 if let Err(err) = renameAll(&srcFilePath, &dstFilePath, &skipParent) {
                     if legacyPreserved {
                         // Any failed rename calls un-roll previous transaction.
-                        let _ = s.deleteFile(&dstVolumeDir, &legacyDataPath, true, false);
+                        let _ = s.deleteFile(&dstVolumeDir, &legacyDataPath, true, false).await;
                     }
                     // if its a partial rename() do not attempt to delete recursively.
                     // this can be healed since all parts are available.
-                    let _ = s.deleteFile(&dstVolumeDir, &dstDataPath, false, false);
+                    let _ = s.deleteFile(&dstVolumeDir, &dstDataPath, false, false).await;
                     // As with the data rename above, renameAll() may have created the
                     // object directory; drop it and its parents while empty. A moved
                     // data directory keeps it, since the trailing slash removes only an
                     // empty directory.
-                    let _ = s.deleteFile(&dstVolumeDir, &(pathutil::Dir(&dstFilePath) + SlashSeparator), false, false);
+                    let _ = s.deleteFile(&dstVolumeDir, &(pathutil::Dir(&dstFilePath) + SlashSeparator), false, false).await;
                     let mut err = osErrToFileErr(Some(err)).unwrap();
                     if errors::Is(&err, &errFileNotFound) {
                         // The staged xl.meta disappeared between staging and commit.
@@ -396,7 +396,7 @@ impl xlStorage {
                     // ideally all transaction should be complete.
                     let _ = Remove(&pathutil::Dir(&srcFilePath));
                 } else {
-                    let _ = s.deleteFile(&srcVolumeDir, &pathutil::Dir(&srcFilePath), true, false);
+                    let _ = s.deleteFile(&srcVolumeDir, &pathutil::Dir(&srcFilePath), true, false).await;
                 }
                 Ok(())
             }.await;

@@ -75,7 +75,7 @@ impl xlStorage {
         // Do not abort on context errors.
         for dir in foundDirs.iter() {
             let toRemove = pathJoin(&[&volumeDir, path, &(dir.clone() + SlashSeparator)]);
-            let err = s.deleteFile(&volumeDir, &toRemove, true, true);
+            let err = s.deleteFile(&volumeDir, &toRemove, true, true).await;
             diskHealthCheckOK(ctx, err.as_ref().err());
             err?;
         }

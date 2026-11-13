@@ -89,7 +89,7 @@ impl erasureObjects {
                 if opts.CheckPrecondFn.is_some() {
                     match &objres {
                         Ok(obj) => {
-                            if (opts.CheckPrecondFn.as_ref().unwrap())(obj.clone()) {
+                            if (opts.CheckPrecondFn.as_ref().unwrap())(obj.clone()).await {
                                 return Err(PreConditionFailed {}.into());
                             }
                         }

@@ -247,6 +247,25 @@ impl<Req: RoundTripper, Resp: RoundTripper> TypedStream<Req, Resp> {
             })
             .await
     }
+
+    // ResultsAsync is Results with an async per-response callback.
+    pub async fn ResultsAsync<Fut: std::future::Future<Output = Result<()>> + Send>(&mut self, mut next: impl FnMut(Resp) -> Fut + Send) -> Result<()> {
+        let newResp = self.newResp.clone();
+        self.responses
+            .ResultsAsync(move |b: Vec<u8>| {
+                let mut resp = newResp();
+                let un = resp.UnmarshalMsg(&b).map(|_| ());
+                let fut = if un.is_ok() { Some(next(resp)) } else { None };
+                async move {
+                    un?;
+                    match fut {
+                        Some(f) => f.await,
+                        None => Ok(()),
+                    }
+                }
+            })
+            .await
+    }
 }
 
 // Streamer creates a stream.

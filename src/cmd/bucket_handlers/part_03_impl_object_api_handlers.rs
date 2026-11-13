@@ -325,18 +325,20 @@ impl objectAPIHandlers {
                 let opts2 = opts.clone();
                 let ossIndex = index;
                 let oss_ref = oss.clone();
-                opts.SetEvalMetadataFn(Arc::new(move |oi: &mut ObjectInfo, err: Option<Error>| -> (ReplicateDecision, Option<Error>) {
-                    if err.is_none() {
-                        if let Some(sw) = oss_ref.lock()[ossIndex].as_mut() {
-                            sw.SetTransitionState(oi.TransitionedObject.clone());
+                opts.SetEvalMetadataFn(Arc::new(move |oi: ObjectInfo, err: Option<Error>| -> futures::future::BoxFuture<'static, (ObjectInfo, ReplicateDecision, Option<Error>)> {
+                    let (ctx, bucket, object, opts2, oss_ref) = (ctx.clone(), bucket.clone(), object.clone(), opts2.clone(), oss_ref.clone());
+                    Box::pin(async move {
+                        if err.is_none() {
+                            if let Some(sw) = oss_ref.lock()[ossIndex].as_mut() {
+                                sw.SetTransitionState(oi.TransitionedObject.clone());
+                            }
                         }
-                    }
-                    if replicateDeletes {
-                        // TODO(port): EvalMetadataFn is sync while checkReplicateDelete is async.
-                        let dsc = tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(checkReplicateDelete(&ctx, &bucket, &object, &*oi, &opts2, err.as_ref())));
-                        return (dsc, None);
-                    }
-                    return (ReplicateDecision::default(), None);
+                        if replicateDeletes {
+                            let dsc = checkReplicateDelete(&ctx, &bucket, &object, &oi, &opts2, err.as_ref()).await;
+                            return (oi, dsc, None);
+                        }
+                        (oi, ReplicateDecision::default(), None)
+                    })
                 }));
             }
             // DeleteObject merges protection across pools before evaluating these
@@ -469,7 +471,7 @@ impl objectAPIHandlers {
                 EventName: eventName,
                 BucketName: bucket.clone(),
                 Object: objInfo,
-                ReqParams: extractReqParams(r),
+                ReqParams: extractReqParams(r).await,
                 RespElements: extractRespElements(w),
                 UserAgent: r.UserAgent(),
                 Host: handlers::GetSourceIP(r),

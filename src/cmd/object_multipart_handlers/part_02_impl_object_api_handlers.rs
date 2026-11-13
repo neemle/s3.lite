@@ -229,7 +229,7 @@ impl objectAPIHandlers {
 
         // NOTE: Go's metadata map is shared with opts.UserDefined; in Rust opts gets its own copy,
         // so later writes to metadata below are mirrored into opts.UserDefined explicitly.
-        let mut opts = match putOptsFromReq(&ctx, r, &bucket, &object, Some(metadata.clone())) {
+        let mut opts = match putOptsFromReq(&ctx, r, &bucket, &object, Some(metadata.clone())).await {
             Ok(o) => o,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
@@ -257,15 +257,18 @@ impl objectAPIHandlers {
             let ctxC = ctx.clone();
             let wh = whOuter.clone();
             let rp = ReqPtr::new(&mut *r);
-            opts.CheckPrecondFn = Some(Arc::new(move |mut oi: ObjectInfo| -> bool {
-                let mut w = wh.clone();
-                let r: &mut Request = rp.get();
-                let (_, derr) = block_on_sync(DecryptObjectInfo(&mut oi, Some(&*r)));
-                if let Some(err) = derr {
-                    writeErrorResponse(&ctxC, &mut w, toAPIError(&ctxC, &err), &r.URL);
-                    return true;
-                }
-                checkPreconditionsPUT(&mut w, &*r, &oi, &optsC)
+            opts.CheckPrecondFn = Some(Arc::new(move |mut oi: ObjectInfo| -> futures::future::BoxFuture<'static, bool> {
+                let (wh, rp, ctxC, optsC) = (wh.clone(), rp.clone(), ctxC.clone(), optsC.clone());
+                Box::pin(async move {
+                    let mut w = wh;
+                    let r: &mut Request = rp.get();
+                    let (_, derr) = DecryptObjectInfo(&mut oi, Some(&*r)).await;
+                    if let Some(err) = derr {
+                        writeErrorResponse(&ctxC, &mut w, toAPIError(&ctxC, &err), &r.URL);
+                        return true;
+                    }
+                    checkPreconditionsPUT(&mut w, &*r, &oi, &optsC)
+                })
             }));
         }
 

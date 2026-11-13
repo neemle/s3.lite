@@ -173,7 +173,7 @@ pub fn initHealingTracker(disk: Arc<dyn StorageAPI>, healID: &str) -> healingTra
 }
 
 impl healingTracker {
-    fn resetHealing_locked(&mut self) {
+    pub fn resetHealing(&mut self) {
         let mu = self.mu.clone();
         let _g = mu.write();
 
@@ -205,7 +205,7 @@ impl healingTracker {
         self.Bucket.clone()
     }
 
-    fn setBucket_locked(&mut self, bucket: &str) {
+    pub fn setBucket(&mut self, bucket: &str) {
         let mu = self.mu.clone();
         let _g = mu.write();
 
@@ -218,14 +218,14 @@ impl healingTracker {
         self.Object.clone()
     }
 
-    fn setObject_locked(&mut self, object: &str) {
+    pub fn setObject(&mut self, object: &str) {
         let mu = self.mu.clone();
         let _g = mu.write();
 
         self.Object = object.to_string();
     }
 
-    fn updateProgress_locked(&mut self, success: bool, skipped: bool, bytes: u64) {
+    pub fn updateProgress(&mut self, success: bool, skipped: bool, bytes: u64) {
         let mu = self.mu.clone();
         let _g = mu.write();
 
@@ -243,21 +243,31 @@ impl healingTracker {
 
     // update will update the tracker on the disk.
     // If the tracker has been deleted an error is returned.
-    async fn update_locked(&mut self, ctx: &Context) -> Result<()> {
-        {
-            let mu = self.mu.clone();
-            let _g = mu.write();
-            if self.ID == "" || self.PoolIndex < 0 || self.SetIndex < 0 || self.DiskIndex < 0 {
-                self.ID = self.disk.as_ref().unwrap().GetDiskID().unwrap_or_default();
-                let (poolIdx, setIdx, diskIdx) = self.disk.as_ref().unwrap().GetDiskLoc();
-                (self.PoolIndex, self.SetIndex, self.DiskIndex) = (poolIdx as i64, setIdx as i64, diskIdx as i64);
-            }
+    pub async fn update(&mut self, ctx: &Context) -> Result<()> {
+        self.update_prepare();
+        self.save(ctx).await
+    }
+
+    // first (synchronous) half of update: fills in the tracker identity/location when missing.
+    fn update_prepare(&mut self) {
+        let mu = self.mu.clone();
+        let _g = mu.write();
+        if self.ID == "" || self.PoolIndex < 0 || self.SetIndex < 0 || self.DiskIndex < 0 {
+            self.ID = self.disk.as_ref().unwrap().GetDiskID().unwrap_or_default();
+            let (poolIdx, setIdx, diskIdx) = self.disk.as_ref().unwrap().GetDiskLoc();
+            (self.PoolIndex, self.SetIndex, self.DiskIndex) = (poolIdx as i64, setIdx as i64, diskIdx as i64);
         }
-        self.save_locked(ctx).await
     }
 
     // save will unconditionally save the tracker and will be created if not existing.
-    async fn save_locked(&mut self, ctx: &Context) -> Result<()> {
+    pub async fn save(&mut self, ctx: &Context) -> Result<()> {
+        let (htrackerBytes, snapshot) = self.save_prepare()?;
+        healingTracker::save_write(ctx, htrackerBytes, &snapshot).await
+    }
+
+    // first (synchronous) half of save: updates the location/LastUpdate and marshals the tracker. Returns the
+    // marshalled bytes and a snapshot of the tracker, so that no lock has to be held across the disk write.
+    fn save_prepare(&mut self) -> Result<(Vec<u8>, healingTracker)> {
         let htrackerBytes;
         {
             let mu = self.mu.clone();
@@ -275,8 +285,13 @@ impl healingTracker {
             htrackerBytes = self.MarshalMsg(None);
         }
         let htrackerBytes = htrackerBytes?;
-        globalBackgroundHealState.updateHealStatus(self);
-        self.disk.as_ref().unwrap().WriteAll(ctx, minioMetaBucket.to_string(),
+        Ok((htrackerBytes, self.clone()))
+    }
+
+    // second (asynchronous) half of save: publishes the status and writes the marshalled tracker to the disk.
+    async fn save_write(ctx: &Context, htrackerBytes: Vec<u8>, snapshot: &healingTracker) -> Result<()> {
+        globalBackgroundHealState.updateHealStatus(snapshot);
+        snapshot.disk.as_ref().unwrap().WriteAll(ctx, minioMetaBucket.to_string(),
             pathJoin(&[bucketMetaPrefix, healingTrackerFilename]),
             htrackerBytes).await
     }
@@ -299,7 +314,7 @@ impl healingTracker {
     }
 
     // resume will reset progress to the numbers at the start of the bucket.
-    fn resume_locked(&mut self) {
+    pub fn resume(&mut self) {
         let mu = self.mu.clone();
         let _g = mu.write();
 
@@ -313,7 +328,7 @@ impl healingTracker {
 
     // bucketDone should be called when a bucket is done healing.
     // Adds the bucket to the list of healed buckets and updates resume numbers.
-    fn bucketDone_locked(&mut self, bucket: &str) {
+    pub fn bucketDone(&mut self, bucket: &str) {
         let mu = self.mu.clone();
         let _g = mu.write();
 
@@ -330,7 +345,7 @@ impl healingTracker {
 
     // setQueuedBuckets will add buckets, but exclude any that is already in h.HealedBuckets.
     // Order is preserved.
-    fn setQueuedBuckets_locked(&mut self, buckets: &[BucketInfo]) {
+    pub fn setQueuedBuckets(&mut self, buckets: &[BucketInfo]) {
         let mu = self.mu.clone();
         let _g = mu.write();
 
@@ -392,53 +407,104 @@ impl healingTracker {
     }
 }
 
-// Go shares one *healingTracker between the heal loop and its workers; the mutators below lock `mu` themselves and
-// take `&self` here, so the tracker can sit behind an `Arc` (`healErasureSet`).
-// TODO(compile): the in-place write mirrors Go's pointer sharing (same approach as ReqInfo setters).
-impl healingTracker {
-    #[allow(invalid_reference_casting)]
-    fn shared_mut(&self) -> &mut healingTracker {
-        unsafe { &mut *(self as *const healingTracker as *mut healingTracker) }
+// Go shares one *healingTracker between the heal loop and its workers (`healErasureSet`) and mutates it under `mu`.
+// sharedHealingTracker is that shared pointer: the tracker sits behind a lock, every method takes `&self`, and no
+// lock is ever held across an await point (update/save marshal under the lock and write to the disk afterwards).
+pub struct sharedHealingTracker {
+    inner: parking_lot::RwLock<healingTracker>,
+}
+
+impl sharedHealingTracker {
+    pub fn new(tracker: healingTracker) -> Self {
+        sharedHealingTracker { inner: parking_lot::RwLock::new(tracker) }
+    }
+
+    // into_inner takes the tracker back once the sharing is over.
+    pub fn into_inner(self) -> healingTracker {
+        self.inner.into_inner()
+    }
+
+    // snapshot returns a copy of the current tracker.
+    pub fn snapshot(&self) -> healingTracker {
+        self.inner.read().clone()
+    }
+
+    // Read accessors for the fields that the heal loop only reads.
+    pub fn Started(&self) -> DateTime<Utc> {
+        self.inner.read().Started
+    }
+
+    pub fn DiskIndex(&self) -> i64 {
+        self.inner.read().DiskIndex
+    }
+
+    pub fn disk(&self) -> Option<Arc<dyn StorageAPI>> {
+        self.inner.read().disk.clone()
+    }
+
+    pub fn QueuedBuckets(&self) -> Vec<String> {
+        self.inner.read().QueuedBuckets.clone()
     }
 
     pub fn resetHealing(&self) {
-        self.shared_mut().resetHealing_locked()
+        self.inner.write().resetHealing()
+    }
+
+    pub fn getLastUpdate(&self) -> DateTime<Utc> {
+        self.inner.read().getLastUpdate()
+    }
+
+    pub fn getBucket(&self) -> String {
+        self.inner.read().getBucket()
     }
 
     pub fn setBucket(&self, bucket: &str) {
-        self.shared_mut().setBucket_locked(bucket)
+        self.inner.write().setBucket(bucket)
+    }
+
+    pub fn getObject(&self) -> String {
+        self.inner.read().getObject()
     }
 
     pub fn setObject(&self, object: &str) {
-        self.shared_mut().setObject_locked(object)
+        self.inner.write().setObject(object)
     }
 
     pub fn updateProgress(&self, success: bool, skipped: bool, bytes: u64) {
-        self.shared_mut().updateProgress_locked(success, skipped, bytes)
+        self.inner.write().updateProgress(success, skipped, bytes)
+    }
+
+    pub fn isHealed(&self, bucket: &str) -> bool {
+        self.inner.read().isHealed(bucket)
+    }
+
+    // resume will reset progress to the numbers at the start of the bucket.
+    pub fn resume(&self) {
+        self.inner.write().resume()
+    }
+
+    // bucketDone should be called when a bucket is done healing.
+    pub fn bucketDone(&self, bucket: &str) {
+        self.inner.write().bucketDone(bucket)
+    }
+
+    pub fn setQueuedBuckets(&self, buckets: &[BucketInfo]) {
+        self.inner.write().setQueuedBuckets(buckets)
     }
 
     // update will update the tracker on the disk.
     // If the tracker has been deleted an error is returned.
     pub async fn update(&self, ctx: &Context) -> Result<()> {
-        self.shared_mut().update_locked(ctx).await
+        self.inner.write().update_prepare();
+        self.save(ctx).await
     }
 
     // save will unconditionally save the tracker and will be created if not existing.
     pub async fn save(&self, ctx: &Context) -> Result<()> {
-        self.shared_mut().save_locked(ctx).await
-    }
-
-    // resume will reset progress to the numbers at the start of the bucket.
-    pub fn resume(&self) {
-        self.shared_mut().resume_locked()
-    }
-
-    // bucketDone should be called when a bucket is done healing.
-    pub fn bucketDone(&self, bucket: &str) {
-        self.shared_mut().bucketDone_locked(bucket)
-    }
-
-    pub fn setQueuedBuckets(&self, buckets: &[BucketInfo]) {
-        self.shared_mut().setQueuedBuckets_locked(buckets)
+        let (htrackerBytes, snapshot) = {
+            let mut t = self.inner.write();
+            t.save_prepare()?
+        };
+        healingTracker::save_write(ctx, htrackerBytes, &snapshot).await
     }
 }

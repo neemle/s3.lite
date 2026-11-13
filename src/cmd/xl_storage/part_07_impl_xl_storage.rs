@@ -224,8 +224,8 @@ impl xlStorage {
         // in-case the caller is a network operation.
         if volume == minioMetaBucket && path == formatConfigFile {
             let formatData = {
-                let _g = s.RLock();
-                s.formatData.clone()
+                let g = s.RLock();
+                g.formatData.clone()
             };
             if formatData.len() > 0 {
                 return Ok(formatData);

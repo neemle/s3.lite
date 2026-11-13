@@ -198,9 +198,9 @@ pub fn newContext(r: &mut http::Request, w: &mut dyn xhttp::ResponseWriter, api:
         Host: getHostName(r),
         UserAgent: r.UserAgent(),
         API: api.to_string(),
-        BucketName: bucket,
-        ObjectName: object,
-        VersionID: r.Form.Get(xhttp::VersionID).trim().to_string(),
+        BucketName: bucket.into(),
+        ObjectName: object.into(),
+        VersionID: r.Form.Get(xhttp::VersionID).trim().to_string().into(),
         ..Default::default()
     };
 

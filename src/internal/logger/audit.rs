@@ -75,12 +75,12 @@ pub fn AuditLog(ctx: &Context, w: Option<&dyn http::ResponseWriter>, r: Option<&
             }
         }
 
-        entry.AccessKey = reqInfo.Cred.AccessKey.clone();
-        entry.ParentUser = reqInfo.Cred.ParentUser.clone();
+        entry.AccessKey = reqInfo.Cred.read().AccessKey.clone();
+        entry.ParentUser = reqInfo.Cred.read().ParentUser.clone();
 
         entry.API.Name = reqInfo.API.clone();
-        entry.API.Bucket = reqInfo.BucketName.clone();
-        entry.API.Object = reqInfo.ObjectName.clone();
+        entry.API.Bucket = reqInfo.BucketName.get();
+        entry.API.Object = reqInfo.ObjectName.get();
         entry.API.Objects = Vec::with_capacity(reqInfo.Objects.len());
         for ov in reqInfo.Objects.iter() {
             entry.API.Objects.push(audit::ObjectVersion {

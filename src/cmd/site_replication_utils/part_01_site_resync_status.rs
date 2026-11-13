@@ -274,7 +274,7 @@ impl siteResyncMetrics {
                     None => return Err(OwnedErr(&errServerNotInitialized)),
                 };
                 let s2 = s.clone();
-                return tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(saveSiteResyncMetadata(&s2, &objAPI)));
+                return crate::vendor::util::block_on(saveSiteResyncMetadata(&s2, &objAPI));
             }
             _ => {}
         }

@@ -16,9 +16,9 @@ impl healSequence {
     // getScannedItemsCount - returns a count of all scanned items
     pub fn getScannedItemsCount(&self) -> i64 {
         let mut count: i64 = 0;
-        let _g = self.mutex.read();
+        let h = self.mutex.read();
 
-        for (_, v) in self.scannedItemsMap.iter() {
+        for (_, v) in h.scannedItemsMap.iter() {
             count += *v;
         }
         count
@@ -26,22 +26,22 @@ impl healSequence {
 
     // getScannedItemsMap - returns map of all scanned items against type
     pub fn getScannedItemsMap(&self) -> HashMap<madmin::HealItemType, i64> {
-        let _g = self.mutex.read();
+        let h = self.mutex.read();
 
         // Make a copy before returning the value
-        let mut retMap: HashMap<madmin::HealItemType, i64> = HashMap::with_capacity(self.scannedItemsMap.len());
-        retMap.extend(self.scannedItemsMap.iter().map(|(k, v)| (k.clone(), *v)));
+        let mut retMap: HashMap<madmin::HealItemType, i64> = HashMap::with_capacity(h.scannedItemsMap.len());
+        retMap.extend(h.scannedItemsMap.iter().map(|(k, v)| (k.clone(), *v)));
 
         retMap
     }
 
     // getHealedItemsMap - returns the map of all healed items against type
     pub fn getHealedItemsMap(&self) -> HashMap<madmin::HealItemType, i64> {
-        let _g = self.mutex.read();
+        let h = self.mutex.read();
 
         // Make a copy before returning the value
-        let mut retMap: HashMap<madmin::HealItemType, i64> = HashMap::with_capacity(self.healedItemsMap.len());
-        retMap.extend(self.healedItemsMap.iter().map(|(k, v)| (k.clone(), *v)));
+        let mut retMap: HashMap<madmin::HealItemType, i64> = HashMap::with_capacity(h.healedItemsMap.len());
+        retMap.extend(h.healedItemsMap.iter().map(|(k, v)| (k.clone(), *v)));
 
         retMap
     }
@@ -49,34 +49,31 @@ impl healSequence {
     // getHealFailedItemsMap - returns map of all items where heal failed against
     // drive endpoint and status
     pub fn getHealFailedItemsMap(&self) -> HashMap<madmin::HealItemType, i64> {
-        let _g = self.mutex.read();
+        let h = self.mutex.read();
 
         // Make a copy before returning the value
-        let mut retMap: HashMap<madmin::HealItemType, i64> = HashMap::with_capacity(self.healFailedItemsMap.len());
-        retMap.extend(self.healFailedItemsMap.iter().map(|(k, v)| (k.clone(), *v)));
+        let mut retMap: HashMap<madmin::HealItemType, i64> = HashMap::with_capacity(h.healFailedItemsMap.len());
+        retMap.extend(h.healFailedItemsMap.iter().map(|(k, v)| (k.clone(), *v)));
 
         retMap
     }
 
     pub fn countFailed(&self, healType: madmin::HealItemType) {
-        let _g = self.mutex.write();
-        let h = self.mut_();
+        let mut h = self.mutex.write();
 
         *h.healFailedItemsMap.entry(healType).or_insert(0) += 1;
         h.lastHealActivity = Some(UTCNow());
     }
 
     pub fn countScanned(&self, healType: madmin::HealItemType) {
-        let _g = self.mutex.write();
-        let h = self.mut_();
+        let mut h = self.mutex.write();
 
         *h.scannedItemsMap.entry(healType).or_insert(0) += 1;
         h.lastHealActivity = Some(UTCNow());
     }
 
     pub fn countHealed(&self, healType: madmin::HealItemType) {
-        let _g = self.mutex.write();
-        let h = self.mut_();
+        let mut h = self.mutex.write();
 
         *h.healedItemsMap.entry(healType).or_insert(0) += 1;
         h.lastHealActivity = Some(UTCNow());
@@ -91,12 +88,12 @@ impl healSequence {
 
     // check if the heal sequence has ended
     pub fn hasEnded(&self) -> bool {
-        let _g = self.mutex.read();
+        let h = self.mutex.read();
         // background heal never ends
         if self.clientToken == bgHealingUUID {
             return false;
         }
-        self.endTime.is_some()
+        h.endTime.is_some()
     }
 
     // stops the heal sequence - safe to call multiple times.
@@ -124,8 +121,7 @@ impl healSequence {
         loop {
             // The lock guard is scoped so that it is never held across an await point.
             {
-                let _guard = self.mutex.write();
-                let h = self.mut_();
+                let mut h = self.mutex.write();
                 let itemsLen = h.currentStatus.Items.len();
                 if itemsLen != maxUnconsumedHealResultItems {
                     // Set the correct result index for the new result item
@@ -175,8 +171,7 @@ impl healSequence {
     pub async fn healSequenceStart(self: Arc<Self>, objAPI: Arc<dyn ObjectLayer>) {
         // Set status as running
         {
-            let _g = self.mutex.write();
-            let h = self.mut_();
+            let mut h = self.mutex.write();
             h.currentStatus.Summary = healRunningStatus.to_string();
             h.currentStatus.StartTime = UTCNow();
         }
@@ -194,8 +189,7 @@ impl healSequence {
                     None => return, // !ok
                     Some(err) => err,
                 };
-                let _g = self.mutex.write();
-                let h = self.mut_();
+                let mut h = self.mutex.write();
                 h.endTime = Some(UTCNow());
                 // Heal traversal is complete.
                 match err {
@@ -212,8 +206,7 @@ impl healSequence {
             }
             _ = self.ctx.cancelled() => {
                 {
-                    let _g = self.mutex.write();
-                    let h = self.mut_();
+                    let mut h = self.mutex.write();
                     h.endTime = Some(UTCNow());
                     h.currentStatus.Summary = healFinishedStatus.to_string();
                 }
@@ -238,7 +231,7 @@ impl healSequence {
             bucket: source.bucket.clone(),
             object: source.object.clone(),
             versionID: source.versionID.clone(),
-            opts: self.settings.clone(),
+            opts: self.settings(),
             ..Default::default()
         };
         if let Some(opts) = &source.opts {

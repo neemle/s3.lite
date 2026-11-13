@@ -155,7 +155,7 @@ impl objectAPIHandlers {
             getOpts.ServerSideEncryption = encrypt::SSE(srcOpts.ServerSideEncryption.clone());
         }
 
-        dstOpts = match copyDstOpts(&ctx, r, &dstBucket, &dstObject, None) {
+        dstOpts = match copyDstOpts(&ctx, r, &dstBucket, &dstObject, None).await {
             Ok(o) => o,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
@@ -196,30 +196,34 @@ impl objectAPIHandlers {
             let srcBucket = srcBucket.clone();
             let srcObject = srcObject.clone();
             let vid = vid.clone();
-            move |mut o: ObjectInfo| -> bool {
-                let (w, r) = (hp.w(), hp.r());
-                *storedSrcTags.lock().unwrap() = Some(o.UserTags.clone());
-                let s3Error = g23_block_on(withScopedReqObject(&ctx, &srcBucket, &srcObject, &vid, || Box::pin(async {
-                    authorizeVersionedRequestWithExistingTags(&ctx, &*r, policy::GetObjectAction, &vid, &o.UserTags).await
-                })));
-                if s3Error != ErrNone {
-                    writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
-                    return true;
-                }
-                if let (_, Some(err)) = g23_block_on(DecryptObjectInfo(&mut o, Some(&*r))) {
-                    writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
-                    return true;
-                }
-                if checkCopyObjectPartPreconditions(w, &*r, &o) {
-                    return true;
-                }
-                if let Some(parseRangeErr) = &parseRangeErr {
-                    writeCopyPartErr(&ctx, w, parseRangeErr, &r.URL);
-                    // Range header mismatch is pre-condition like failure
-                    // so return true to indicate Range precondition failed.
-                    return true;
-                }
-                false
+            move |mut o: ObjectInfo| -> futures::future::BoxFuture<'static, bool> {
+                let (storedSrcTags, ctx, srcBucket, srcObject, vid) = (storedSrcTags.clone(), ctx.clone(), srcBucket.clone(), srcObject.clone(), vid.clone());
+                let parseRangeErr = parseRangeErr.as_ref().map(|e| e.clone_err());
+                Box::pin(async move {
+                    let (w, r) = (hp.w(), hp.r());
+                    *storedSrcTags.lock().unwrap() = Some(o.UserTags.clone());
+                    let s3Error = withScopedReqObject(&ctx, &srcBucket, &srcObject, &vid, || Box::pin(async {
+                        authorizeVersionedRequestWithExistingTags(&ctx, &*r, policy::GetObjectAction, &vid, &o.UserTags).await
+                    })).await;
+                    if s3Error != ErrNone {
+                        writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
+                        return true;
+                    }
+                    if let (_, Some(err)) = DecryptObjectInfo(&mut o, Some(&*r)).await {
+                        writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
+                        return true;
+                    }
+                    if checkCopyObjectPartPreconditions(w, &*r, &o) {
+                        return true;
+                    }
+                    if let Some(parseRangeErr) = &parseRangeErr {
+                        writeCopyPartErr(&ctx, w, parseRangeErr, &r.URL);
+                        // Range header mismatch is pre-condition like failure
+                        // so return true to indicate Range precondition failed.
+                        return true;
+                    }
+                    false
+                })
             }
         };
         getOpts.CheckPrecondFn = Some(Arc::new(checkCopyPartPrecondFn));
@@ -246,7 +250,7 @@ impl objectAPIHandlers {
                 }
                 // TODO(port): Go may return a non-nil gr alongside err (delete marker); not representable with Result
                 let gr: Option<GetObjectReader> = None;
-                if globalBucketVersioningSys.PrefixEnabled(&srcBucket, &srcObject) && gr.is_some() {
+                if globalBucketVersioningSys.PrefixEnabled(&srcBucket, &srcObject).await && gr.is_some() {
                     let gr = gr.as_ref().unwrap();
                     // Versioning enabled quite possibly object is deleted might be delete-marker
                     // if present set the headers, no idea why AWS S3 sets these headers.
@@ -323,7 +327,7 @@ impl objectAPIHandlers {
             };
 
             // Send PutObject request to appropriate instance (in federated deployment)
-            let core = match getRemoteInstanceClient(r, &getHostFromSrv(&dstRecords).await) {
+            let core = match getRemoteInstanceClient(r, &getHostFromSrv(&dstRecords).await).await {
                 Ok(c) => c,
                 Err(rerr) => {
                     writeErrorResponse(&ctx, w, toAPIError(&ctx, &rerr), &r.URL);
@@ -422,7 +426,7 @@ impl objectAPIHandlers {
             }
         };
 
-        dstOpts = match copyDstOpts(&ctx, r, &dstBucket, &dstObject, Some(mi.UserDefined.clone())) {
+        dstOpts = match copyDstOpts(&ctx, r, &dstBucket, &dstObject, Some(mi.UserDefined.clone())).await {
             Ok(o) => o,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);

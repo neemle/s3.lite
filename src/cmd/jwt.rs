@@ -39,7 +39,7 @@ pub fn authenticateNode(accessKey: &str, secretKey: &str) -> Result<String> {
 // Check if the request is authenticated.
 // Returns nil if the request is authenticated. errNoAuthToken if token missing.
 // Returns errAuthentication for all other errors.
-pub fn metricsRequestAuthenticate(req: &http::Request) -> Result<(Option<xjwt::MapClaims>, Vec<String>, bool)> {
+pub async fn metricsRequestAuthenticate(req: &http::Request) -> Result<(Option<xjwt::MapClaims>, Vec<String>, bool)> {
     let token = match jwtreq::AuthorizationHeaderExtractor.ExtractToken(req) {
         Ok(token) => token,
         Err(err) => {
@@ -52,7 +52,7 @@ pub fn metricsRequestAuthenticate(req: &http::Request) -> Result<(Option<xjwt::M
     let mut claims = xjwt::NewMapClaims();
     if let Err(err) = xjwt::ParseWithClaims(&token, &mut claims, Some(&|claims: &xjwt::MapClaims| -> Result<Vec<u8>> {
         if claims.AccessKey != globalActiveCred.read().AccessKey {
-            let (u, ok) = tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(globalIAMSys.GetUser(&req.Context(), &claims.AccessKey)));
+            let (u, ok) = crate::vendor::util::block_on(globalIAMSys.GetUser(&req.Context(), &claims.AccessKey));
             if !ok {
                 // Credentials will be invalid but for disabled
                 // return a different error in such a scenario.
@@ -80,7 +80,7 @@ pub fn metricsRequestAuthenticate(req: &http::Request) -> Result<(Option<xjwt::M
     let mut groups: Vec<String> = Vec::new();
     if globalActiveCred.read().AccessKey != claims.AccessKey {
         // Check if the access key is part of users credentials.
-        let (u, ok) = tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(globalIAMSys.GetUser(&req.Context(), &claims.AccessKey)));
+        let (u, ok) = globalIAMSys.GetUser(&req.Context(), &claims.AccessKey).await;
         if !ok {
             return Err(errInvalidAccessKeyID.into());
         }

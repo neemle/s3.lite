@@ -161,7 +161,7 @@ impl objectAPIHandlers {
 
         if rAuthType == authTypeStreamingSigned || rAuthType == authTypeStreamingSignedTrailer {
             // Initialize stream signature verifier.
-            let (chunked, e) = newSignV4ChunkedReader(r, rAuthType == authTypeStreamingSignedTrailer);
+            let (chunked, e) = newSignV4ChunkedReader(r, rAuthType == authTypeStreamingSignedTrailer).await;
             s3Err = e;
             if s3Err != ErrNone {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Err), &r.URL);
@@ -170,7 +170,7 @@ impl objectAPIHandlers {
             reader = RdChain::fromIo(chunked.unwrap());
         } else if rAuthType == authTypeStreamingUnsignedTrailer {
             // Initialize stream chunked reader with optional trailers.
-            let (chunked, e) = newUnsignedV4ChunkedReader(r, true);
+            let (chunked, e) = newUnsignedV4ChunkedReader(r, true).await;
             s3Err = e;
             if s3Err != ErrNone {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Err), &r.URL);
@@ -178,13 +178,13 @@ impl objectAPIHandlers {
             }
             reader = RdChain::fromIo(chunked.unwrap());
         } else if rAuthType == authTypeSignedV2 || rAuthType == authTypePresignedV2 {
-            s3Err = isReqAuthenticatedV2(r);
+            s3Err = isReqAuthenticatedV2(r).await;
             if s3Err != ErrNone {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Err), &r.URL);
                 return;
             }
         } else if rAuthType == authTypePresigned || rAuthType == authTypeSigned {
-            s3Err = reqSignatureV4Verify(r, &globalSite.read().Region(), serviceS3);
+            s3Err = reqSignatureV4Verify(r, &globalSite.read().Region(), serviceS3).await;
             if s3Err != ErrNone {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Err), &r.URL);
                 return;
@@ -229,8 +229,8 @@ impl objectAPIHandlers {
         let trustedRequest = entryRequestBase.WithContext(trustedRequestCtx.clone());
         let cleanRequestCtx = withReplicationTrust(&ctx, false, false);
         let cleanRequest = cloneRequestWithoutReplicationHeaders(&cleanRequestCtx, &entryRequestBase);
-        let trustedReqParams = extractReqParams(&trustedRequest);
-        let cleanReqParams = extractReqParams(&cleanRequest);
+        let trustedReqParams = extractReqParams(&trustedRequest).await;
+        let cleanReqParams = extractReqParams(&cleanRequest).await;
 
         let retPerms = isPutActionAllowed(&ctx, getRequestAuthType(r), &bucket, &object, r, policy::PutObjectRetentionAction).await;
         let holdPerms = isPutActionAllowed(&ctx, getRequestAuthType(r), &bucket, &object, r, policy::PutObjectLegalHoldAction).await;
@@ -250,8 +250,8 @@ impl objectAPIHandlers {
             return;
         }
         let reqInfo = reqInfo.unwrap();
-        let tarCred = reqInfo.Cred.clone();
-        let tarOwner = reqInfo.Owner;
+        let tarCred = reqInfo.Cred.get();
+        let tarOwner = reqInfo.Owner.get();
         let tarS3Err = Arc::new(AtomicI32::new(0));
         let setTarS3Err = {
             let tarS3Err = tarS3Err.clone();
@@ -392,7 +392,7 @@ impl objectAPIHandlers {
                         hdrs = entryReq.Header.clone();
                     }
 
-                    let mut opts = putOpts(&entryCtx, &bucket, &object, &versionID, &hdrs, Some(metadata.clone()), entryTrusted)?;
+                    let mut opts = putOpts(&entryCtx, &bucket, &object, &versionID, &hdrs, Some(metadata.clone()), entryTrusted).await?;
 
                     opts.MTime = info.ModTime();
                     if opts.MTime.Unix() <= 0 {

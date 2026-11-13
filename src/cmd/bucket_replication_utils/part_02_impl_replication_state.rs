@@ -197,8 +197,8 @@ pub async fn getHealReplicateObjectInfo(mut oi: ObjectInfo, rcfg: &replicationCo
             },
             ..Default::default()
         }, &oi, &ObjectOptions {
-            Versioned: globalBucketVersioningSys.PrefixEnabled(&oi.Bucket, &oi.Name),
-            VersionSuspended: globalBucketVersioningSys.PrefixSuspended(&oi.Bucket, &oi.Name),
+            Versioned: globalBucketVersioningSys.PrefixEnabled(&oi.Bucket, &oi.Name).await,
+            VersionSuspended: globalBucketVersioningSys.PrefixSuspended(&oi.Bucket, &oi.Name).await,
             ..Default::default()
         }, None).await;
     } else {

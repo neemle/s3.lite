@@ -56,7 +56,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let mut opts = match getOpts(&ctx, r, bucket, object) {
+        let mut opts = match getOpts(&ctx, r, bucket, object).await {
             Ok(o) => o,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
@@ -110,7 +110,7 @@ impl objectAPIHandlers {
             ctx = nctx;
             *r = nr;
             if trusted {
-                opts = match getOpts(&ctx, r, bucket, object) {
+                opts = match getOpts(&ctx, r, bucket, object).await {
                     Ok(o) => o,
                     Err(err) => {
                         writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
@@ -161,23 +161,26 @@ impl objectAPIHandlers {
             let optsClone = opts.clone();
             let wh = whOuter.clone();
             let rp = ReqPtr::new(&mut *r);
-            opts.CheckPrecondFn = Some(Arc::new(move |mut oi: ObjectInfo| -> bool {
-                let mut w = wh.clone();
-                let r: &mut Request = rp.get();
-                *storedTags.lock().unwrap() = Some(oi.UserTags.clone());
-                let s3Error = block_on_sync(authorizeVersionedRequestWithExistingTags(&ctx, r, policy::GetObjectAction, &versionID, &oi.UserTags));
-                if s3Error != ErrNone {
-                    writeErrorResponse(&ctx, &mut w, errorCodes.ToAPIErr(s3Error), &r.URL);
-                    return true;
-                }
+            opts.CheckPrecondFn = Some(Arc::new(move |mut oi: ObjectInfo| -> futures::future::BoxFuture<'static, bool> {
+                let (wh, rp, storedTags, ctx, versionID, optsClone) = (wh.clone(), rp.clone(), storedTags.clone(), ctx.clone(), versionID.clone(), optsClone.clone());
+                Box::pin(async move {
+                    let mut w = wh;
+                    let r: &mut Request = rp.get();
+                    *storedTags.lock().unwrap() = Some(oi.UserTags.clone());
+                    let s3Error = authorizeVersionedRequestWithExistingTags(&ctx, r, policy::GetObjectAction, &versionID, &oi.UserTags).await;
+                    if s3Error != ErrNone {
+                        writeErrorResponse(&ctx, &mut w, errorCodes.ToAPIErr(s3Error), &r.URL);
+                        return true;
+                    }
 
-                let (_, derr) = block_on_sync(DecryptObjectInfo(&mut oi, Some(&*r)));
-                if let Some(err) = derr {
-                    writeErrorResponse(&ctx, &mut w, toAPIError(&ctx, &err), &r.URL);
-                    return true;
-                }
+                    let (_, derr) = DecryptObjectInfo(&mut oi, Some(&*r)).await;
+                    if let Some(err) = derr {
+                        writeErrorResponse(&ctx, &mut w, toAPIError(&ctx, &err), &r.URL);
+                        return true;
+                    }
 
-                checkPreconditions(&mut w, r, &oi, &optsClone)
+                    checkPreconditions(&mut w, r, &oi, &optsClone)
+                })
             }));
         }
 
@@ -411,7 +414,7 @@ impl objectAPIHandlers {
             EventName: event::ObjectAccessedGet,
             BucketName: bucket.to_string(),
             Object: objInfo.clone(),
-            ReqParams: extractReqParams(r),
+            ReqParams: extractReqParams(r).await,
             RespElements: extractRespElements(w),
             UserAgent: r.UserAgent(),
             Host: handlers::GetSourceIP(r),

@@ -48,7 +48,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let versioned = globalBucketVersioningSys.Enabled(&bucket);
+        let versioned = globalBucketVersioningSys.Enabled(&bucket).await;
         if !versioned {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrReplicationNeedsVersioningError), &r.URL);
             return;

@@ -53,7 +53,7 @@ pub async fn checkPutObjectLockAllowed(ctx: &Context, rq: &Request, bucket: &str
         return (mode, retainDate, legalHold, ErrNone);
     }
 
-    let mut opts = match getOpts(ctx, rq, bucket, object) {
+    let mut opts = match getOpts(ctx, rq, bucket, object).await {
         Ok(o) => o,
         Err(err) => {
             return (mode, retainDate, legalHold, toAPIErrorCode(ctx, err));

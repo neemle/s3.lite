@@ -54,12 +54,7 @@ pub(super) fn crc(b: &[u8]) -> u32 {
 
 // sync-over-async helper for the (sync in Go) Close/CloseIndex methods.
 pub(super) fn block_on<F: std::future::Future>(f: F) -> F::Output {
-    match tokio::runtime::Handle::try_current() {
-        Ok(h) if h.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread => {
-            tokio::task::block_in_place(|| crate::vendor::util::block_on(f))
-        }
-        _ => crate::vendor::util::block_on(f),
-    }
+    crate::vendor::util::block_on(f)
 }
 
 // ---------------------------------------------------------------------------------------------

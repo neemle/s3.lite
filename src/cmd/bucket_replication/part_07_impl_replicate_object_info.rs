@@ -73,8 +73,8 @@ impl ReplicateObjectInfo {
             return rinfo;
         }
 
-        let versioned = globalBucketVersioningSys.PrefixEnabled(&bucket, &object);
-        let versionSuspended = globalBucketVersioningSys.PrefixSuspended(&bucket, &object);
+        let versioned = globalBucketVersioningSys.PrefixEnabled(&bucket, &object).await;
+        let versionSuspended = globalBucketVersioningSys.PrefixSuspended(&bucket, &object).await;
 
         let mut gr = match ObjectLayer::GetObjectNInfo(&objectAPI, ctx, &bucket, &object, None, http::Header::default(),
             ObjectOptions {

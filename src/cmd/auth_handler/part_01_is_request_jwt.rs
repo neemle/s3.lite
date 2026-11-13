@@ -177,7 +177,7 @@ pub async fn validateAdminSignature(ctx: &Context, r: &mut http::Request, region
     if r.Header.contains_key(xhttp::AmzContentSha256) &&
         getRequestAuthType(r) == authTypeSigned {
         // Get credential information from the request.
-        (cred, owner, s3Err) = getReqAccessKeyV4(r, region, serviceS3);
+        (cred, owner, s3Err) = getReqAccessKeyV4(r, region, serviceS3).await;
         if s3Err != ErrNone {
             return (cred, owner, s3Err);
         }

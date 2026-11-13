@@ -104,7 +104,8 @@ impl erasureObjects {
 
             let mut objInfo = fi.ToObjectInfo(bucket, object, opts.Versioned || opts.VersionSuspended);
             if let Some(f) = &opts.EvalMetadataFn {
-                let (_, evalErr) = f(&mut objInfo, None);
+                let (updated, _, evalErr) = f(std::mem::take(&mut objInfo), None).await;
+                objInfo = updated;
                 if let Some(e) = evalErr {
                     return Err(e);
                 }

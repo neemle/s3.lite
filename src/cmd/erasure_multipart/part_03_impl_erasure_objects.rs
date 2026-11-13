@@ -157,7 +157,7 @@ impl erasureObjects {
                 let obj = self.getObjectInfo(bucket, object, &opts).await;
                 match &obj {
                     Ok(obj) => {
-                        if (opts.CheckPrecondFn.as_ref().unwrap())(obj.clone()) {
+                        if (opts.CheckPrecondFn.as_ref().unwrap())(obj.clone()).await {
                             return Err(PreConditionFailed {}.into());
                         }
                     }

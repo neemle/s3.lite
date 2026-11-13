@@ -44,8 +44,8 @@ pub fn ToEntry(w: &dyn http::ResponseWriter, r: &http::Request, reqClaims: HashM
     }
     entry.ReqHeader = reqHeader;
 
-    // TODO(port): Go's w.Header() needs no exclusive access; the Rust trait takes &mut self but this only reads.
-    let wh = unsafe { &mut *(w as *const dyn http::ResponseWriter as *mut dyn http::ResponseWriter) }.Header();
+    // Go's w.Header() needs no exclusive access; the Rust trait takes &mut self for Header(), so read a copy.
+    let wh = w.HeaderSnapshot().unwrap_or_default();
     entry.RequestID = wh.Get(xhttp::AmzRequestID);
     let mut respHeader: HashMap<String, String> = HashMap::with_capacity(wh.len());
     for (k, v) in wh.iter() {

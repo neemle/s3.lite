@@ -132,8 +132,8 @@ impl objectAPIHandlers {
 
         // completeMultiPartUpload := objectAPI.CompleteMultipartUpload
 
-        let versioned = globalBucketVersioningSys.PrefixEnabled(&bucket, &object);
-        let suspended = globalBucketVersioningSys.PrefixSuspended(&bucket, &object);
+        let versioned = globalBucketVersioningSys.PrefixEnabled(&bucket, &object).await;
+        let suspended = globalBucketVersioningSys.PrefixSuspended(&bucket, &object).await;
         let mut os = newObjSweeper(&bucket, &object);
         os.WithVersioning(versioned, suspended);
         if !globalTierConfigMgr.Empty() {
@@ -191,13 +191,16 @@ impl objectAPIHandlers {
             let optsC = opts.clone();
             let hpC = hp;
             let ctxC = ctx.clone();
-            opts.CheckPrecondFn = Some(Arc::new(move |mut oi: ObjectInfo| -> bool {
-                let (w, r) = (hpC.w(), hpC.r());
-                if let (_, Some(err)) = g23_block_on(DecryptObjectInfo(&mut oi, Some(&*r))) {
-                    writeErrorResponse(&ctxC, w, toAPIError(&ctxC, &err), &r.URL);
-                    return true;
-                }
-                checkPreconditionsPUT(w, &*r, &oi, &optsC)
+            opts.CheckPrecondFn = Some(Arc::new(move |mut oi: ObjectInfo| -> futures::future::BoxFuture<'static, bool> {
+                let (ctxC, optsC) = (ctxC.clone(), optsC.clone());
+                Box::pin(async move {
+                    let (w, r) = (hpC.w(), hpC.r());
+                    if let (_, Some(err)) = DecryptObjectInfo(&mut oi, Some(&*r)).await {
+                        writeErrorResponse(&ctxC, w, toAPIError(&ctxC, &err), &r.URL);
+                        return true;
+                    }
+                    checkPreconditionsPUT(w, &*r, &oi, &optsC)
+                })
             }));
         }
 
@@ -224,7 +227,7 @@ impl objectAPIHandlers {
             }
         }
 
-        setPutObjHeaders(w, &objInfo, false, &r.Header);
+        setPutObjHeaders(w, &objInfo, false, &r.Header).await;
         let dsc = mustReplicate(&ctx, &bucket, &object, objInfo.getMustReplicateOptions(replication::ObjectReplicationType, &opts)).await;
         if dsc.ReplicateAny() {
             scheduleReplication(&ctx, objInfo.clone(), objectAPI.clone(), dsc, replication::ObjectReplicationType);
@@ -252,7 +255,7 @@ impl objectAPIHandlers {
             EventName: event::ObjectCreatedCompleteMultipartUpload,
             BucketName: bucket.clone(),
             Object: objInfo.clone(),
-            ReqParams: extractReqParams(r),
+            ReqParams: extractReqParams(r).await,
             RespElements: extractRespElements(w),
             UserAgent: r.UserAgent(),
             Host: handlers::GetSourceIP(r),

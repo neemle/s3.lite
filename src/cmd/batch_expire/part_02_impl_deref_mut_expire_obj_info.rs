@@ -289,7 +289,7 @@ impl batchCounts {
 // expireCh is closed, whether the walk reached its end: only then is its last
 // key known to be complete.
 pub async fn batchObjsForDelete(ctx: Context, refuse: Arc<dyn Fn(Error) + Send + Sync>, walkDone: Arc<dyn Fn() -> bool + Send + Sync>, r: Arc<BatchJobExpire>, ri: batchJobInfoRef, job: Arc<BatchJobRequest>, api: Arc<dyn ObjectLayer>, wk: Arc<workers::Workers>, mut expireCh: mpsc::Receiver<Vec<expireObjInfo>>) {
-    let vc: Arc<versioning::Versioning> = Arc::new(globalBucketVersioningSys.Get(&r.Bucket).unwrap_or_default());
+    let vc: Arc<versioning::Versioning> = Arc::new(globalBucketVersioningSys.Get(&r.Bucket).await.unwrap_or_default());
     let mut retryAttempts = job.Expire.as_ref().unwrap().Retry.Attempts;
     if retryAttempts <= 0 {
         retryAttempts = batchExpireJobDefaultRetries;

@@ -185,7 +185,7 @@ pub struct drlocker(Arc<LRWMutex>);
 impl Locker for drlocker {
     fn Lock(&self) {
         // TODO(port): sync bridge over async RLock
-        tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(self.0.RLock()))
+        crate::vendor::util::block_on(self.0.RLock())
     }
     fn Unlock(&self) {
         self.0.RUnlock()

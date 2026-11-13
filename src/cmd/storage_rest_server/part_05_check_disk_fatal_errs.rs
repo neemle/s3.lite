@@ -227,7 +227,7 @@ where
 {
     Arc::new(move |p: &mut Req| {
         let req = Box::new(std::mem::take(p));
-        let (resp, err) = tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(f(req)));
+        let (resp, err) = crate::vendor::util::block_on(f(req));
         (resp.into_grid_resp(), err)
     })
 }
@@ -390,7 +390,7 @@ pub fn registerStorageRESTHandlers(router: &mut mux::Router, endpointServerPools
                 }
                 let xl = xl.unwrap();
                 let storage = newXLStorageDiskIDCheck(xl.clone(), true);
-                storage.SetDiskID(xl.diskID.clone());
+                storage.SetDiskID(xl.RLock().diskID.clone());
                 // We do not have to do SetFormatData() since 'xl'
                 // already captures formatData cached.
 
@@ -403,7 +403,7 @@ pub fn registerStorageRESTHandlers(router: &mut mux::Router, endpointServerPools
             }
 
             // NOTE(port): createStorage is async (storage layer is async); first attempt is blocking-run.
-            if tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(createStorage(endpoint.clone()))) {
+            if crate::vendor::util::block_on(createStorage(endpoint.clone())) {
                 continue;
             }
 

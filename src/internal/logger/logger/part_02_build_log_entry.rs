@@ -66,9 +66,9 @@ pub fn buildLogEntry(ctx: &Context, subsystem: &str, message: &str, trace: Optio
         API: Some(log::API {
             Name: API,
             Args: Some(log::Args {
-                Bucket: req.BucketName.clone(),
-                Object: req.ObjectName.clone(),
-                VersionID: req.VersionID.clone(),
+                Bucket: req.BucketName.get(),
+                Object: req.ObjectName.get(),
+                VersionID: req.VersionID.get(),
                 Objects: objects,
             }),
         }),

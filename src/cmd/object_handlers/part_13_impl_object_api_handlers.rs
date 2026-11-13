@@ -106,7 +106,7 @@ impl objectAPIHandlers {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrEmptyRequestBody), &r.URL);
             return;
         }
-        let mut opts = match postRestoreOpts(&ctx, r, &bucket, &object) {
+        let mut opts = match postRestoreOpts(&ctx, r, &bucket, &object).await {
             Ok(o) => o,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
@@ -215,7 +215,7 @@ impl objectAPIHandlers {
             EventName: event::ObjectRestorePost,
             BucketName: bucket.clone(),
             Object: objInfo.clone(),
-            ReqParams: extractReqParams(r),
+            ReqParams: extractReqParams(r).await,
             UserAgent: r.UserAgent(),
             Host: handlers::GetSourceIP(r),
             ..Default::default()
@@ -331,7 +331,7 @@ impl objectAPIHandlers {
                 EventName: event::ObjectRestoreCompleted,
                 BucketName: bucket.clone(),
                 Object: objInfo.clone(),
-                ReqParams: extractReqParams(r),
+                ReqParams: extractReqParams(r).await,
                 UserAgent: r.UserAgent(),
                 Host: handlers::GetSourceIP(r),
                 ..Default::default()

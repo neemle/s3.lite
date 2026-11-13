@@ -66,8 +66,8 @@ impl xlStorage {
                 }
 
                 let legacy = {
-                    let _g = s.RLock();
-                    s.formatLegacy
+                    let g = s.RLock();
+                    g.formatLegacy
                 };
                 if legacy {
                     match s.ReadAll(ctx, volume, &pathJoin(&[path, xlStorageFormatFileV1])).await {
@@ -97,7 +97,7 @@ impl xlStorage {
             }
             // Delete the meta file, if there are no more versions the
             // top level parent is automatically removed.
-            return s.deleteFile(&volumeDir, &pathJoin(&[&volumeDir, path]), true, false);
+            return s.deleteFile(&volumeDir, &pathJoin(&[&volumeDir, path]), true, false).await;
         }
 
         let mut xlMeta = xlMetaV2::default();
@@ -140,7 +140,7 @@ impl xlStorage {
             return renameAll(&pathJoin(&[&filePath, &opts.OldDataDir, xlStorageFormatFileBackup]), &pathJoin(&[&filePath, xlStorageFormatFile]), &filePath);
         }
 
-        s.deleteFile(&volumeDir, &pathJoin(&[&volumeDir, path, xlStorageFormatFile]), true, false)
+        s.deleteFile(&volumeDir, &pathJoin(&[&volumeDir, path, xlStorageFormatFile]), true, false).await
     }
 
     // Updates only metadata for a given version.
@@ -253,8 +253,8 @@ impl xlStorage {
     pub fn renameLegacyMetadata(&self, volumeDir: &str, path: &str) -> Result<()> {
         let s = self;
         let legacy = {
-            let _g = s.RLock();
-            s.formatLegacy
+            let g = s.RLock();
+            g.formatLegacy
         };
         if !legacy {
             // if its not a legacy backend then this function is
@@ -326,8 +326,8 @@ impl xlStorage {
         }
 
         let legacy = {
-            let _g = s.RLock();
-            s.formatLegacy
+            let g = s.RLock();
+            g.formatLegacy
         };
 
         if let Err(err) = &r {

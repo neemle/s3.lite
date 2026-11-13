@@ -33,7 +33,7 @@ pub static globalSiteReplicationMetadataTombstones: AtomicBool = AtomicBool::new
 pub fn logBucketConfigReplication(ctx: &Context, bucket: &str, file: &str, reason: &str, at: time::Time, created: time::Time, detail: &str) {
     // LogOnceIf compares error text as well as its key. Keep both stable; changing
     // times and peer errors belong in ReqInfo, not in the error's message.
-    let req = logger::ReqInfo { API: "SiteReplicationMetadata".to_string(), BucketName: bucket.to_string(), ..Default::default() };
+    let req = logger::ReqInfo { API: "SiteReplicationMetadata".to_string(), BucketName: bucket.to_string().into(), ..Default::default() };
     req.AppendTags("field", file);
     req.AppendTags("sourceTime", &at.UTC().Format(time::RFC3339Nano));
     req.AppendTags("created", &created.UTC().Format(time::RFC3339Nano));

@@ -315,8 +315,8 @@ impl xlStorage {
         // Specific optimization to avoid re-read from the drives for `format.json`
         // in-case the caller is a network operation.
         if volume == minioMetaBucket && path == formatConfigFile {
-            let _g = s.Lock();
-            s.m().formatData = b.clone();
+            let mut g = s.Lock();
+            g.formatData = b.clone();
         }
 
         let volumeDir = s.getVolDir(volume)?;

@@ -66,8 +66,8 @@ impl BatchJobKeyRotateV1 {
             // previously encrypted with sse-kms, now sse-s3 disallowed
             return Err(errInvalidEncryptionParameters.clone().into());
         }
-        let versioned = globalBucketVersioningSys.PrefixEnabled(&srcBucket, &srcObject);
-        let versionSuspended = globalBucketVersioningSys.PrefixSuspended(&srcBucket, &srcObject);
+        let versioned = globalBucketVersioningSys.PrefixEnabled(&srcBucket, &srcObject).await;
+        let versionSuspended = globalBucketVersioningSys.PrefixSuspended(&srcBucket, &srcObject).await;
 
         // Lock the name writers lock: the stored name of a directory object.
         let lock = api.NewObjectNSLock(&r.Bucket, &encodeDirObject(&objInfo.Name));
@@ -278,7 +278,7 @@ impl std::io::Read for batchRotateSrcReader {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         use crate::vendor::io::Reader as _;
         let inner = &mut self.0.Reader;
-        let res = tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(inner.Read(buf)));
+        let res = crate::vendor::util::block_on(inner.Read(buf));
         match res {
             Ok(n) => Ok(n),
             Err(e) if crate::vendor::io::IsEOF(&e) => Ok(0),

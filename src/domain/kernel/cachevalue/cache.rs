@@ -24,6 +24,10 @@ pub struct Opts {
 /// (context.Context argument dropped)
 pub type UpdateFn<T> = Arc<dyn Fn() -> Result<T> + Send + Sync>;
 
+/// AsyncUpdateFn is the async flavour of updateFn: used by caches that are read from async code, so that the
+/// refresh is awaited instead of being driven through a blocking bridge.
+pub type AsyncUpdateFn<T> = Arc<dyn Fn() -> futures::future::BoxFuture<'static, Result<T>> + Send + Sync>;
+
 struct CacheCfg<T> {
     /// updateFn must return an updated value.
     /// If an error is returned the cached value is not set.
@@ -31,6 +35,9 @@ struct CacheCfg<T> {
     /// The returned value can no longer be modified once returned.
     /// Should be set before calling Get().
     updateFn: Option<UpdateFn<T>>,
+
+    /// asyncUpdateFn, when set (InitOnceAsync), is used by GetAsync; the sync Get falls back to blocking on it.
+    asyncUpdateFn: Option<AsyncUpdateFn<T>>,
 
     /// ttl for a cached value.
     ttl: Duration,
@@ -52,6 +59,8 @@ pub struct Cache<T> {
     val: ArcSwapOption<T>,
     lastUpdateMs: AtomicI64,
     updating: parking_lot::Mutex<()>,
+    // Async counterpart of `updating`, held across awaits by GetAsync.
+    updatingAsync: tokio::sync::Mutex<()>,
     // Rust helper for the Go `updating.TryLock()` + goroutine-held-lock trick.
     bgUpdating: AtomicBool,
 }
@@ -67,11 +76,12 @@ fn nowMs() -> i64 {
 /// `.TnitOnce`.
 pub fn New<T: Clone + Send + Sync + 'static>() -> Arc<Cache<T>> {
     Arc::new(Cache {
-        cfg: parking_lot::RwLock::new(CacheCfg { updateFn: None, ttl: Duration::ZERO, opts: Opts::default() }),
+        cfg: parking_lot::RwLock::new(CacheCfg { updateFn: None, asyncUpdateFn: None, ttl: Duration::ZERO, opts: Opts::default() }),
         Once: std::sync::Once::new(),
         val: ArcSwapOption::empty(),
         lastUpdateMs: AtomicI64::new(0),
         updating: parking_lot::Mutex::new(()),
+        updatingAsync: tokio::sync::Mutex::new(()),
         bgUpdating: AtomicBool::new(false),
     })
 }
@@ -80,11 +90,12 @@ pub fn New<T: Clone + Send + Sync + 'static>() -> Arc<Cache<T>> {
 /// update function, making it ready for use.
 pub fn NewFromFunc<T: Clone + Send + Sync + 'static>(ttl: Duration, opts: Opts, update: UpdateFn<T>) -> Arc<Cache<T>> {
     Arc::new(Cache {
-        cfg: parking_lot::RwLock::new(CacheCfg { updateFn: Some(update), ttl, opts }),
+        cfg: parking_lot::RwLock::new(CacheCfg { updateFn: Some(update), asyncUpdateFn: None, ttl, opts }),
         Once: std::sync::Once::new(),
         val: ArcSwapOption::empty(),
         lastUpdateMs: AtomicI64::new(0),
         updating: parking_lot::Mutex::new(()),
+        updatingAsync: tokio::sync::Mutex::new(()),
         bgUpdating: AtomicBool::new(false),
     })
 }
@@ -99,6 +110,80 @@ impl<T: Clone + Send + Sync + 'static> Cache<T> {
             cfg.updateFn = Some(update);
             cfg.opts = opts;
         });
+    }
+
+    /// InitOnceAsync is InitOnce with an async update function; read the cache with GetAsync.
+    pub fn InitOnceAsync(&self, ttl: Duration, opts: Opts, update: AsyncUpdateFn<T>) {
+        self.Once.call_once(|| {
+            let mut cfg = self.cfg.write();
+            cfg.ttl = ttl;
+            cfg.asyncUpdateFn = Some(update);
+            cfg.opts = opts;
+        });
+    }
+
+    /// GetAsync is GetWithCtx for caches initialised with InitOnceAsync: the refresh is awaited (and the
+    /// NoWait background refresh runs as a tokio task) instead of blocking the calling thread.
+    pub async fn GetAsync(self: &Arc<Self>) -> Result<T> {
+        let t = self;
+        let mut v = t.val.load_full();
+        let (ttl, opts) = {
+            let cfg = t.cfg.read();
+            (cfg.ttl, cfg.opts)
+        };
+        let vTime = t.lastUpdateMs.load(Ordering::SeqCst);
+        let tNow = nowMs();
+        if let Some(v) = &v {
+            if tNow - vTime < ttl.as_millis() as i64 {
+                return Ok((**v).clone());
+            }
+        }
+
+        if opts.NoWait && v.is_some() && tNow - vTime < (ttl.as_millis() as i64) * 2 {
+            if t.bgUpdating.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
+                let t2 = Arc::clone(t);
+                tokio::spawn(async move {
+                    let _g = t2.updatingAsync.lock().await;
+                    let _ = t2.updateAsync().await;
+                    t2.bgUpdating.store(false, Ordering::SeqCst);
+                });
+            }
+            return Ok((**v.as_ref().unwrap()).clone());
+        }
+
+        let _guard = t.updatingAsync.lock().await;
+
+        let since = nowMs() - t.lastUpdateMs.load(Ordering::SeqCst);
+        if since < ttl.as_millis() as i64 {
+            v = t.val.load_full();
+            if let Some(v) = v {
+                return Ok((*v).clone());
+            }
+        }
+
+        t.updateAsync().await?;
+
+        Ok((*t.val.load_full().unwrap()).clone())
+    }
+
+    async fn updateAsync(&self) -> Result<()> {
+        let (updateFn, opts) = {
+            let cfg = self.cfg.read();
+            (cfg.asyncUpdateFn.clone(), cfg.opts)
+        };
+        let updateFn = updateFn.expect("cachevalue: asyncUpdateFn not set");
+        let val = match updateFn().await {
+            Ok(v) => v,
+            Err(err) => {
+                if opts.ReturnLastGood && self.val.load().is_some() {
+                    return Ok(());
+                }
+                return Err(err);
+            }
+        };
+        self.val.store(Some(Arc::new(val)));
+        self.lastUpdateMs.store(nowMs(), Ordering::SeqCst);
+        Ok(())
     }
 
     /// GetWithCtx will return a cached value or fetch a new one.
@@ -161,12 +246,17 @@ impl<T: Clone + Send + Sync + 'static> Cache<T> {
 
     pub fn update(&self) -> Result<()> {
         let t = self;
-        let (updateFn, opts) = {
+        let (updateFn, asyncUpdateFn, opts) = {
             let cfg = t.cfg.read();
-            (cfg.updateFn.clone(), cfg.opts)
+            (cfg.updateFn.clone(), cfg.asyncUpdateFn.clone(), cfg.opts)
         };
-        let updateFn = updateFn.expect("cachevalue: updateFn not set");
-        let val = match updateFn() {
+        // A cache initialised with InitOnceAsync read through the sync API: drive the async update to completion.
+        let updated = match (updateFn, asyncUpdateFn) {
+            (Some(f), _) => f(),
+            (None, Some(af)) => crate::vendor::util::block_on(af()),
+            (None, None) => panic!("cachevalue: updateFn not set"),
+        };
+        let val = match updated {
             Ok(v) => v,
             Err(err) => {
                 if opts.ReturnLastGood && t.val.load().is_some() {

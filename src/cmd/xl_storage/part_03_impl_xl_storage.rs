@@ -106,7 +106,7 @@ impl xlStorage {
             }
         };
 
-        let vcfg = globalBucketVersioningSys.Get(&cache.Info.Name).ok();
+        let vcfg = globalBucketVersioningSys.Get(&cache.Info.Name).await.ok();
 
         // return initialized object layer
         let objAPI = newObjectLayerFn();

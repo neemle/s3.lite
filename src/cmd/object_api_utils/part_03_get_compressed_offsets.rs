@@ -30,10 +30,12 @@ use super::*;
 // Returns the compressed offset which should be skipped.
 // If encrypted offsets are adjusted for encrypted block headers/trailers.
 // Since de-compression is after decryption encryption overhead is only added to compressedOffset.
-pub fn getCompressedOffsets(
+// `decryptHeaders` is Some(request headers) when the stored part index is encrypted and must be decrypted
+// (awaited) before use, None when the index is stored in the clear.
+pub async fn getCompressedOffsets(
     oi: &ObjectInfo,
     offset: i64,
-    decrypt: &dyn Fn(&[u8]) -> Result<Vec<u8>>,
+    decryptHeaders: Option<&HeaderMap>,
 ) -> (i64, i64, usize, i64, u32) {
     let mut compressedOffset: i64 = 0;
     let mut partSkip: i64;
@@ -58,7 +60,10 @@ pub fn getCompressedOffsets(
     if partSkip > 0 && oi.Parts.len() > firstPartIdx && oi.Parts[firstPartIdx].Index.len() > 0 {
         let (_, isEncrypted) = crypto::IsEncrypted(&oi.UserDefined);
         if isEncrypted {
-            let dec = decrypt(&oi.Parts[firstPartIdx].Index);
+            let dec = match decryptHeaders {
+                Some(h) => oi.compressionIndexDecrypt(&oi.Parts[firstPartIdx].Index, h).await,
+                None => Ok(oi.Parts[firstPartIdx].Index.to_vec()),
+            };
             if let Ok(dec) = dec {
                 // Load Index
                 let mut idx = s2::Index::default();
@@ -127,14 +132,14 @@ impl GetObjectReader {
 
 // NewGetObjectReaderFromReader sets up a GetObjectReader with a given
 // reader. This ignores any object properties.
-pub fn NewGetObjectReaderFromReader(
+pub async fn NewGetObjectReaderFromReader(
     r: Box<dyn io::Reader>,
     oi: ObjectInfo,
     opts: &ObjectOptions,
     cleanupFns: Vec<Box<dyn FnOnce() + Send>>,
 ) -> Result<GetObjectReader> {
     if let Some(f) = opts.CheckPrecondFn.as_ref() {
-        if f(oi.clone()) {
+        if f(oi.clone()).await {
             // Call the cleanup funcs
             for f in cleanupFns.into_iter().rev() {
                 f();
@@ -216,14 +221,14 @@ impl std::io::Read for SharedReadAhead {
 // Go returns (fn, off, length, err).
 // NOTE: `rs` is Option<HTTPRangeSpec>; the HTTPRangeSpec methods are assumed
 // callable on the Option (nil-receiver semantics of Go).
-pub fn NewGetObjectReader(
+pub async fn NewGetObjectReader(
     mut rs: Option<HTTPRangeSpec>,
     oi: ObjectInfo,
     opts: &ObjectOptions,
     h: &HeaderMap,
 ) -> Result<(ObjReaderFn, i64, i64)> {
     if let Some(f) = opts.CheckPrecondFn.as_ref() {
-        if f(oi.clone()) {
+        if f(oi.clone()).await {
             return Err(PreConditionFailed {}.into());
         }
     }
@@ -270,13 +275,8 @@ pub fn NewGetObjectReader(
             let (o, l) = rs.GetOffsetLength(actualSize)?;
             off = o;
             length = l;
-            let decrypt: Box<dyn Fn(&[u8]) -> Result<Vec<u8>> + '_> = if isEncrypted {
-                Box::new(|b: &[u8]| block_on_sync(oi.compressionIndexDecrypt(b, h)))
-            } else {
-                Box::new(|b: &[u8]| Ok(b.to_vec()))
-            };
             // In case of range based queries on multiparts, the offset and length are reduced.
-            let (a, b, c, d, e) = getCompressedOffsets(&oi, off, &*decrypt);
+            let (a, b, c, d, e) = getCompressedOffsets(&oi, off, if isEncrypted { Some(h) } else { None }).await;
             off = a;
             decOff = b;
             firstPart = c;

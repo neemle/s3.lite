@@ -39,29 +39,30 @@ pub fn newBgHealSequence() -> Arc<healSequence> {
 
     Arc::new(healSequence {
         object: String::new(),
-        endTime: None,
         clientAddress: String::new(),
         forceStarted: false,
         traverseAndHealDoneCh: healDoneCh { tx: parking_lot::Mutex::new(Some(tx)), rx: tokio::sync::Mutex::new(rx) },
-        lastSentResultIndex: 0,
-        lastHealActivity: None,
-        mutex: parking_lot::RwLock::new(()),
+        mutex: parking_lot::RwLock::new(healSequenceState {
+            endTime: None,
+            settings: hs.clone(),
+            currentStatus: healSequenceStatus {
+                Summary: healNotStartedStatus.to_string(),
+                HealSettings: hs,
+                ..Default::default()
+            },
+            lastSentResultIndex: 0,
+            scannedItemsMap: HashMap::<madmin::HealItemType, i64>::new(),
+            healedItemsMap: HashMap::<madmin::HealItemType, i64>::new(),
+            healFailedItemsMap: HashMap::<madmin::HealItemType, i64>::new(),
+            lastHealActivity: None,
+        }),
         startTime: UTCNow(),
         clientToken: bgHealingUUID.to_string(),
         // run-background heal with reserved bucket
         bucket: minioReservedBucket.to_string(),
-        settings: hs.clone(),
-        currentStatus: healSequenceStatus {
-            Summary: healNotStartedStatus.to_string(),
-            HealSettings: hs,
-            ..Default::default()
-        },
         cancelCtx: cancelCtx,
         ctx: ctx,
         reportProgress: false,
-        scannedItemsMap: HashMap::<madmin::HealItemType, i64>::new(),
-        healedItemsMap: HashMap::<madmin::HealItemType, i64>::new(),
-        healFailedItemsMap: HashMap::<madmin::HealItemType, i64>::new(),
     })
 }
 

@@ -167,7 +167,7 @@ pub fn healingMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
     let bgSeq = bgSeq.unwrap();
 
     let mut dur = Duration::ZERO;
-    if let Some(lastHealActivity) = bgSeq.lastHealActivity {
+    if let Some(lastHealActivity) = bgSeq.lastHealActivity() {
         dur = (chrono::Utc::now() - lastHealActivity).to_std().unwrap_or_default();
     }
 

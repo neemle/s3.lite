@@ -314,7 +314,7 @@ impl objectAPIHandlers {
         }
 
         // Verify policy signature.
-        let (cred, errCode) = doesPolicySignatureMatch(&formValues);
+        let (cred, errCode) = doesPolicySignatureMatch(&formValues).await;
         if errCode != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(errCode), &r.URL);
             return;
@@ -453,7 +453,7 @@ impl objectAPIHandlers {
         });
 
         let mut opts: ObjectOptions;
-        opts = match putOptsFromReq(&ctx, r, &bucket, &object, Some(metadata.clone())) {
+        opts = match putOptsFromReq(&ctx, r, &bucket, &object, Some(metadata.clone())).await {
             Ok(o) => o,
             Err(err) => {
                 writeErrorResponseHeadersOnly(w, toAPIError(&ctx, err));
@@ -625,7 +625,7 @@ impl objectAPIHandlers {
                             EventName: event::ObjectCreatedPost,
                             BucketName: objInfo.Bucket.clone(),
                             Object: ObjectInfo { Name: objInfo.Name.clone(), ..Default::default() },
-                            ReqParams: extractReqParams(r),
+                            ReqParams: extractReqParams(r).await,
                             RespElements: extractRespElements(w),
                             UserAgent: format!("{} Silo-Fan-Out (failed: {})", r.UserAgent(), errs[i].as_ref().unwrap()),
                             Host: handlers::GetSourceIP(r),
@@ -646,7 +646,7 @@ impl objectAPIHandlers {
                         EventName: event::ObjectCreatedPost,
                         BucketName: objInfo.Bucket.clone(),
                         Object: objInfo.clone(),
-                        ReqParams: extractReqParams(r),
+                        ReqParams: extractReqParams(r).await,
                         RespElements: extractRespElements(w),
                         UserAgent: r.UserAgent() + " " + "Silo-Fan-Out",
                         Host: handlers::GetSourceIP(r),
@@ -676,7 +676,7 @@ impl objectAPIHandlers {
                         EventName: event::ObjectManyVersions,
                         BucketName: eventArgsList[i].Object.Bucket.clone(),
                         Object: eventArgsList[i].Object.clone(),
-                        ReqParams: extractReqParams(r),
+                        ReqParams: extractReqParams(r).await,
                         RespElements: respElements.clone(),
                         UserAgent: r.UserAgent() + " " + "Silo-Fan-Out",
                         Host: handlers::GetSourceIP(r),
@@ -749,7 +749,7 @@ impl objectAPIHandlers {
             EventName: event::ObjectCreatedPost,
             BucketName: objInfo.Bucket.clone(),
             Object: objInfo.clone(),
-            ReqParams: extractReqParams(r),
+            ReqParams: extractReqParams(r).await,
             RespElements: extractRespElements(w),
             UserAgent: r.UserAgent(),
             Host: handlers::GetSourceIP(r),
@@ -764,7 +764,7 @@ impl objectAPIHandlers {
                 EventName: event::ObjectManyVersions,
                 BucketName: objInfo.Bucket.clone(),
                 Object: objInfo.clone(),
-                ReqParams: extractReqParams(r),
+                ReqParams: extractReqParams(r).await,
                 RespElements: extractRespElements(w),
                 UserAgent: r.UserAgent(),
                 Host: handlers::GetSourceIP(r),
@@ -831,7 +831,7 @@ pub struct g07PostSrcReader(pub Box<dyn io::Reader>);
 impl std::io::Read for g07PostSrcReader {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         let inner = &mut self.0;
-        let res = tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(inner.Read(buf)));
+        let res = crate::vendor::util::block_on(inner.Read(buf));
         match res {
             Ok(n) => Ok(n),
             Err(e) if io::IsEOF(&e) => Ok(0),

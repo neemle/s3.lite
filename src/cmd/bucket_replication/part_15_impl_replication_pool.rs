@@ -236,7 +236,7 @@ pub async fn getReplicationDiff(ctx: &Context, objAPI: Arc<dyn ObjectLayer>, buc
 
             // Ignore object prefixes which are excluded
             // from versioning via the MinIO bucket versioning extension.
-            if globalBucketVersioningSys.PrefixSuspended(&bucket, &obj.Name) {
+            if globalBucketVersioningSys.PrefixSuspended(&bucket, &obj.Name).await {
                 continue;
             }
             let roi = getHealReplicateObjectInfo(obj.clone(), &rcfg).await;

@@ -214,8 +214,8 @@ pub const creationUnverified: creationState = creationState(2);
 pub async fn deleteMarkerCreationState(ctx: &Context, objectAPI: Arc<dyn ObjectLayer>, dobj: &DeletedObjectReplicationInfo) -> creationState {
     let res = objectAPI.GetObjectInfo(ctx, &dobj.Bucket, &dobj.DeletedObject.ObjectName, ObjectOptions {
         VersionID: dobj.DeletedObject.DeleteMarkerVersionID.clone(),
-        Versioned: globalBucketVersioningSys.PrefixEnabled(&dobj.Bucket, &dobj.DeletedObject.ObjectName),
-        VersionSuspended: globalBucketVersioningSys.Suspended(&dobj.Bucket),
+        Versioned: globalBucketVersioningSys.PrefixEnabled(&dobj.Bucket, &dobj.DeletedObject.ObjectName).await,
+        VersionSuspended: globalBucketVersioningSys.Suspended(&dobj.Bucket).await,
         ..Default::default()
     }).await;
     let (oi, err) = match res {

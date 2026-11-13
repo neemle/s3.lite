@@ -312,7 +312,7 @@ impl tokio::io::AsyncRead for bitrotRingReader {
         let this = self.get_mut();
         let rb = this.0.clone();
         let dst = buf.initialize_unfilled();
-        let (n, err) = tokio::task::block_in_place(|| rb.Read(dst));
+        let (n, err) = crate::vendor::util::blocking(|| rb.Read(dst));
         if n > 0 {
             buf.advance(n);
             return std::task::Poll::Ready(Ok(()));

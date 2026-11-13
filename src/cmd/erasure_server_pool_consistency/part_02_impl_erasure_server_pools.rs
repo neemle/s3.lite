@@ -349,7 +349,8 @@ impl erasureServerPools {
         let mut updated = mergedPoolObjectInfo(&copies);
         let before = updated.UserDefined.clone();
         if let Some(f) = &opts.EvalMetadataFn {
-            let (_, err) = (f)(&mut updated, None);
+            let (newUpdated, _, err) = (f)(std::mem::take(&mut updated), None).await;
+            updated = newUpdated;
             if let Some(err) = err {
                 return Err(err);
             }
@@ -379,7 +380,7 @@ impl erasureServerPools {
         }
         opts.NoLock = true;
         let updatedUserDefined = updated.UserDefined.clone();
-        opts.SetEvalMetadataFn(Arc::new(move |oi: &mut ObjectInfo, _err: Option<Error>| -> (ReplicateDecision, Option<Error>) {
+        opts.SetEvalMetadataFn(evalMetadataFnSync(move |oi: &mut ObjectInfo, _err: Option<Error>| -> (ReplicateDecision, Option<Error>) {
             for (k, v) in &changes {
                 oi.UserDefined.insert(k.clone(), v.clone());
             }

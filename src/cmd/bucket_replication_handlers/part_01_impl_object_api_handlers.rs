@@ -65,11 +65,11 @@ impl objectAPIHandlers {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }
-        if globalSiteReplicationSys.isEnabled() && logger::GetReqInfo(&ctx).unwrap().Cred.AccessKey != globalActiveCred.read().AccessKey {
+        if globalSiteReplicationSys.isEnabled() && logger::GetReqInfo(&ctx).unwrap().Cred.read().AccessKey != globalActiveCred.read().AccessKey {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrReplicationDenyEditError), &r.URL);
             return;
         }
-        let versioned = globalBucketVersioningSys.Enabled(&bucket);
+        let versioned = globalBucketVersioningSys.Enabled(&bucket).await;
         if !versioned {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrReplicationNeedsVersioningError), &r.URL);
             return;

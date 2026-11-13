@@ -179,7 +179,7 @@ pub fn AuthMiddleware(h: http::Handler) -> http::Handler {
         async move {
         let tcOpt = traceCtxtOf(&r);
 
-        let (claims, groups, owner, authErr) = match metricsRequestAuthenticate(&r) {
+        let (claims, groups, owner, authErr) = match metricsRequestAuthenticate(&r).await {
             Ok((c, g, o)) => (c, g, o, None),
             Err(e) => (None, Vec::new(), false, Some(e)),
         };

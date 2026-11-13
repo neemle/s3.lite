@@ -162,12 +162,12 @@ pub fn getSignature(signingKey: &[u8], stringToSign: &str) -> String {
 }
 
 // Check to see if Policy is signed correctly.
-pub fn doesPolicySignatureMatch(formValues: &http::Header) -> (auth::Credentials, APIErrorCode) {
+pub async fn doesPolicySignatureMatch(formValues: &http::Header) -> (auth::Credentials, APIErrorCode) {
     // For SignV2 - Signature field will be valid
     if formValues.contains_key(xhttp::AmzSignatureV2) {
-        return doesPolicySignatureV2Match(formValues);
+        return doesPolicySignatureV2Match(formValues).await;
     }
-    doesPolicySignatureV4Match(formValues)
+    doesPolicySignatureV4Match(formValues).await
 }
 
 // compareSignatureV4 returns true if and only if both signatures
@@ -183,7 +183,7 @@ pub fn compareSignatureV4(sig1: &str, sig2: &str) -> bool {
 //   - http://docs.aws.amazon.com/AmazonS3/latest/API/sigv4-HTTPPOSTConstructPolicy.html
 //
 // returns ErrNone if the signature matches.
-pub fn doesPolicySignatureV4Match(formValues: &http::Header) -> (auth::Credentials, APIErrorCode) {
+pub async fn doesPolicySignatureV4Match(formValues: &http::Header) -> (auth::Credentials, APIErrorCode) {
     // Server region.
     let region = globalSite.read().Region();
 
@@ -194,7 +194,7 @@ pub fn doesPolicySignatureV4Match(formValues: &http::Header) -> (auth::Credentia
     }
 
     let r = http::Request { Header: formValues.clone(), ..Default::default() };
-    let (cred, _, s3Err) = checkKeyValid(&r, &credHeader.accessKey);
+    let (cred, _, s3Err) = checkKeyValid(&r, &credHeader.accessKey).await;
     if s3Err != ErrNone {
         return (cred, s3Err);
     }
@@ -229,7 +229,7 @@ pub fn doesPolicySignatureV4Match(formValues: &http::Header) -> (auth::Credentia
 //   - http://docs.aws.amazon.com/AmazonS3/latest/API/sigv4-query-string-auth.html
 //
 // returns ErrNone if the signature matches.
-pub fn doesPresignedSignatureMatch(hashedPayload: &str, r: &http::Request, region: &str, stype: serviceType) -> APIErrorCode {
+pub async fn doesPresignedSignatureMatch(hashedPayload: &str, r: &http::Request, region: &str, stype: serviceType) -> APIErrorCode {
     // Copy request
     let req = r;
 
@@ -239,7 +239,7 @@ pub fn doesPresignedSignatureMatch(hashedPayload: &str, r: &http::Request, regio
         return err;
     }
 
-    let (cred, _, s3Err) = checkKeyValid(r, &pSignValues.Credential.accessKey);
+    let (cred, _, s3Err) = checkKeyValid(r, &pSignValues.Credential.accessKey).await;
     if s3Err != ErrNone {
         return s3Err;
     }

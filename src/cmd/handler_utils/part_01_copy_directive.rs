@@ -295,20 +295,20 @@ pub fn extractReplicationMetadataFromMime(ctx: &Context, v: Option<&textproto::M
 }
 
 // Returns access credentials in the request Authorization header.
-pub fn getReqAccessCred(r: &http::Request, region: &str) -> auth::Credentials {
-    let (mut cred, _, _) = getReqAccessKeyV4(r, region, serviceS3);
+pub async fn getReqAccessCred(r: &http::Request, region: &str) -> auth::Credentials {
+    let (mut cred, _, _) = getReqAccessKeyV4(r, region, serviceS3).await;
     if cred.AccessKey == "" {
-        let (c, _, _) = getReqAccessKeyV2(r);
+        let (c, _, _) = getReqAccessKeyV2(r).await;
         cred = c;
     }
     return cred;
 }
 
 // Extract request params to be sent with event notification.
-pub fn extractReqParams(r: &http::Request) -> HashMap<String, String> {
+pub async fn extractReqParams(r: &http::Request) -> HashMap<String, String> {
 
     let region = globalSite.read().Region();
-    let cred = getReqAccessCred(r, &region);
+    let cred = getReqAccessCred(r, &region).await;
 
     let mut principalID = cred.AccessKey.clone();
     if cred.ParentUser != "" {

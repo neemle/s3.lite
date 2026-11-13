@@ -11,9 +11,9 @@ pub struct BucketVersioningSys {}
 
 impl BucketVersioningSys {
     /// Enabled enabled versioning?
-    pub fn Enabled(&self, bucket: &str) -> bool {
+    pub async fn Enabled(&self, bucket: &str) -> bool {
         let sys = self;
-        let vc = match sys.Get(bucket) {
+        let vc = match sys.Get(bucket).await {
             Ok(vc) => vc,
             Err(err) => {
                 logger::CriticalIf(&GlobalContext, Some(&err), &[]);
@@ -27,9 +27,9 @@ impl BucketVersioningSys {
     /// PrefixEnabled returns true is versioning is enabled at bucket level and if
     /// the given prefix doesn't match any excluded prefixes pattern. This is
     /// part of a MinIO versioning configuration extension.
-    pub fn PrefixEnabled(&self, bucket: &str, prefix: &str) -> bool {
+    pub async fn PrefixEnabled(&self, bucket: &str, prefix: &str) -> bool {
         let sys = self;
-        let vc = match sys.Get(bucket) {
+        let vc = match sys.Get(bucket).await {
             Ok(vc) => vc,
             Err(err) => {
                 logger::CriticalIf(&GlobalContext, Some(&err), &[]);
@@ -40,9 +40,9 @@ impl BucketVersioningSys {
     }
 
     /// Suspended suspended versioning?
-    pub fn Suspended(&self, bucket: &str) -> bool {
+    pub async fn Suspended(&self, bucket: &str) -> bool {
         let sys = self;
-        let vc = match sys.Get(bucket) {
+        let vc = match sys.Get(bucket).await {
             Ok(vc) => vc,
             Err(err) => {
                 logger::CriticalIf(&GlobalContext, Some(&err), &[]);
@@ -54,9 +54,9 @@ impl BucketVersioningSys {
 
     /// PrefixSuspended returns true if the given prefix matches an excluded prefix
     /// pattern. This is part of a MinIO versioning configuration extension.
-    pub fn PrefixSuspended(&self, bucket: &str, prefix: &str) -> bool {
+    pub async fn PrefixSuspended(&self, bucket: &str, prefix: &str) -> bool {
         let sys = self;
-        let vc = match sys.Get(bucket) {
+        let vc = match sys.Get(bucket).await {
             Ok(vc) => vc,
             Err(err) => {
                 logger::CriticalIf(&GlobalContext, Some(&err), &[]);
@@ -68,7 +68,7 @@ impl BucketVersioningSys {
     }
 
     /// Get returns stored bucket policy
-    pub fn Get(&self, bucket: &str) -> Result<versioning::Versioning> {
+    pub async fn Get(&self, bucket: &str) -> Result<versioning::Versioning> {
         let sys = self;
         if bucket == minioMetaBucket || bucket.starts_with(minioMetaBucket) {
             return Ok(versioning::Versioning {
@@ -77,8 +77,7 @@ impl BucketVersioningSys {
             });
         }
 
-        // GetVersioningConfig is async while Get (and its ~60 callers) is sync: bridge with block_in_place + block_on.
-        let (vcfg, _) = tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(globalBucketMetadataSys.GetVersioningConfig(bucket)))?;
+        let (vcfg, _) = globalBucketMetadataSys.GetVersioningConfig(bucket).await?;
         Ok(vcfg.map(|v| (*v).clone()).unwrap_or_default())
     }
 }

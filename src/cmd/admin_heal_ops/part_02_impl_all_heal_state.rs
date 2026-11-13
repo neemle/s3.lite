@@ -15,9 +15,9 @@ use super::*;
 impl allHealState {
     // getLocalHealingDisks returns local healing disks indexed by endpoint.
     pub fn getLocalHealingDisks(&self) -> HashMap<String, madmin::HealingDisk> {
-        let _g = self.RWMutex.read();
-        let mut dst: HashMap<String, madmin::HealingDisk> = HashMap::with_capacity(self.healStatus.len());
-        for (_, v) in self.healStatus.iter() {
+        let ahs = self.RWMutex.read();
+        let mut dst: HashMap<String, madmin::HealingDisk> = HashMap::with_capacity(ahs.healStatus.len());
+        for (_, v) in ahs.healStatus.iter() {
             dst.insert(v.Endpoint.clone(), v.toHealingDisk());
         }
 
@@ -27,10 +27,10 @@ impl allHealState {
     // getHealLocalDiskEndpoints() returns the list of disks that need
     // to be healed but there is no healing routine in progress on them.
     pub fn getHealLocalDiskEndpoints(&self) -> Endpoints {
-        let _g = self.RWMutex.read();
+        let ahs = self.RWMutex.read();
 
         let mut endpoints: Endpoints = Default::default();
-        for (ep, healing) in self.healLocalDisks.iter() {
+        for (ep, healing) in ahs.healLocalDisks.iter() {
             if !*healing {
                 endpoints.push(ep.clone());
             }
@@ -40,15 +40,13 @@ impl allHealState {
 
     // Set, in the memory, the state of the disk as currently healing or not
     pub fn setDiskHealingStatus(&self, ep: Endpoint, healing: bool) {
-        let _g = self.RWMutex.write();
-        let ahs = self.mut_();
+        let mut ahs = self.RWMutex.write();
 
         ahs.healLocalDisks.insert(ep, healing);
     }
 
     pub fn pushHealLocalDisks(&self, healLocalDisks: &[Endpoint]) {
-        let _g = self.RWMutex.write();
-        let ahs = self.mut_();
+        let mut ahs = self.RWMutex.write();
 
         for ep in healLocalDisks {
             ahs.healLocalDisks.insert(ep.clone(), false);
@@ -66,12 +64,11 @@ impl allHealState {
                 _ = &mut periodicTimer => {
                     let now = UTCNow();
                     {
-                        let _g = self.RWMutex.write();
-                        let ahs = self.mut_();
+                        let mut ahs = self.RWMutex.write();
                         let paths: Vec<String> = ahs.healSeqMap.keys().cloned().collect();
                         for path in paths {
                             let h = &ahs.healSeqMap[&path];
-                            if h.hasEnded() && h.endTime.unwrap() + chrono::Duration::from_std(keepHealSeqStateDuration).unwrap() < now {
+                            if h.hasEnded() && h.endTime().unwrap() + chrono::Duration::from_std(keepHealSeqStateDuration).unwrap() < now {
                                 ahs.healSeqMap.remove(&path);
                             }
                         }
@@ -91,8 +88,8 @@ impl allHealState {
     // getHealSequenceByToken - Retrieve a heal sequence by token. The second
     // argument returns if a heal sequence actually exists.
     pub fn getHealSequenceByToken(&self, token: &str) -> (Option<Arc<healSequence>>, bool) {
-        let _g = self.RWMutex.read();
-        for (_, healSeq) in self.healSeqMap.iter() {
+        let ahs = self.RWMutex.read();
+        for (_, healSeq) in ahs.healSeqMap.iter() {
             if healSeq.clientToken == token {
                 return (Some(healSeq.clone()), true);
             }
@@ -103,8 +100,8 @@ impl allHealState {
     // getHealSequence - Retrieve a heal sequence by path. The second
     // argument returns if a heal sequence actually exists.
     pub fn getHealSequence(&self, path: &str) -> (Option<Arc<healSequence>>, bool) {
-        let _g = self.RWMutex.read();
-        let h = self.healSeqMap.get(path).cloned();
+        let ahs = self.RWMutex.read();
+        let h = ahs.healSeqMap.get(path).cloned();
         let exists = h.is_some();
         (h, exists)
     }
@@ -138,9 +135,9 @@ impl allHealState {
             }
             // defer ahs.Unlock(): the (non-Send) guard is scoped so it is never held across an await point.
             {
-                let _guard = self.RWMutex.write();
+                let mut ahs = self.RWMutex.write();
                 // Heal sequence explicitly stopped, remove it.
-                self.mut_().healSeqMap.remove(path);
+                ahs.healSeqMap.remove(path);
             }
         }
 
@@ -183,8 +180,7 @@ impl allHealState {
             }
         }
 
-        let _g = self.RWMutex.write();
-        let ahs = self.mut_();
+        let mut ahs = self.RWMutex.write();
 
         // Check if new heal sequence to be started overlaps with any
         // existing, running sequence
@@ -255,8 +251,7 @@ impl allHealState {
         }
 
         // Take lock to access and update the heal-sequence
-        let _g = h.mutex.write();
-        let hm = h.mut_();
+        let mut hm = h.mutex.write();
 
         let numItems = hm.currentStatus.Items.len();
 
@@ -274,7 +269,7 @@ impl allHealState {
             Err(err) => {
                 hm.currentStatus.Items = Vec::new();
 
-                bugLogIf(&hm.ctx, anyhow::Error::from(err), &[]);
+                bugLogIf(&h.ctx, anyhow::Error::from(err), &[]);
                 return (Vec::new(), ErrInternalError);
             }
         };
@@ -314,9 +309,6 @@ pub struct healSequence {
     // time at which heal sequence was started
     pub startTime: DateTime<Utc>,
 
-    // time at which heal sequence has ended
-    pub endTime: Option<DateTime<Utc>>, // None == zero time
-
     // Heal client info
     pub clientToken: String,
     pub clientAddress: String,
@@ -324,18 +316,31 @@ pub struct healSequence {
     // was this heal sequence force started?
     pub forceStarted: bool,
 
-    // heal settings applied to this heal sequence
-    pub settings: madmin::HealOpts,
-
-    // current accumulated status of the heal sequence
-    pub currentStatus: healSequenceStatus,
-
     // channel signaled by background routine when traversal has
     // completed
     pub traverseAndHealDoneCh: healDoneCh,
 
     // canceler to cancel heal sequence.
     pub cancelCtx: crate::vendor::context::CancelFunc,
+
+    // Holds the request-info for logging
+    pub ctx: Context,
+
+    // used to lock this structure as it is concurrently accessed; the fields
+    // that Go mutates under it (see healSequenceState) are folded into the lock here.
+    pub mutex: RWMutex<healSequenceState>,
+}
+
+// Fields of healSequence that are guarded by `healSequence.mutex`.
+pub struct healSequenceState {
+    // time at which heal sequence has ended
+    pub endTime: Option<DateTime<Utc>>, // None == zero time
+
+    // heal settings applied to this heal sequence
+    pub settings: madmin::HealOpts,
+
+    // current accumulated status of the heal sequence
+    pub currentStatus: healSequenceStatus,
 
     // the last result index sent to client
     pub lastSentResultIndex: i64,
@@ -351,18 +356,21 @@ pub struct healSequence {
 
     // The time of the last scan/heal activity
     pub lastHealActivity: Option<DateTime<Utc>>, // None == zero time
-
-    // Holds the request-info for logging
-    pub ctx: Context,
-
-    // used to lock this structure as it is concurrently accessed
-    pub mutex: RWMutex<()>,
 }
 
 impl healSequence {
-    // TODO(port): Go mutates fields under `mutex` through a shared pointer;
-    // this helper hands out a &mut from &self, protected only by `mutex` discipline.
-    pub fn mut_(&self) -> &mut healSequence {
-        unsafe { &mut *(self as *const healSequence as *mut healSequence) }
+    // settings - snapshot of the heal settings applied to this heal sequence.
+    pub fn settings(&self) -> madmin::HealOpts {
+        self.mutex.read().settings.clone()
+    }
+
+    // endTime - time at which the heal sequence has ended (None == zero time).
+    pub fn endTime(&self) -> Option<DateTime<Utc>> {
+        self.mutex.read().endTime
+    }
+
+    // lastHealActivity - time of the last scan/heal activity (None == zero time).
+    pub fn lastHealActivity(&self) -> Option<DateTime<Utc>> {
+        self.mutex.read().lastHealActivity
     }
 }

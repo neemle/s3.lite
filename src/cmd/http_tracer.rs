@@ -97,6 +97,9 @@ impl http::ResponseWriter for sharedResponseRecorder {
     fn trackedHeaderWritten(&self) -> Option<bool> {
         http::ResponseWriter::trackedHeaderWritten(&*self.0)
     }
+    fn HeaderSnapshot(&self) -> Option<http::Header> {
+        http::ResponseWriter::HeaderSnapshot(&*self.0)
+    }
 }
 
 // If trace is enabled, execute the request if it is traced by other handlers

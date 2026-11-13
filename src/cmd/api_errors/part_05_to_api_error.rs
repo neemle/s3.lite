@@ -236,8 +236,8 @@ pub fn getAPIErrorResponse(ctx: &Context, err: APIError, resource: &str, request
     APIErrorResponse {
         Code: err.Code.clone(),
         Message: err.Description.clone(),
-        BucketName: reqInfo.BucketName.clone(),
-        Key: reqInfo.ObjectName.clone(),
+        BucketName: reqInfo.BucketName.get(),
+        Key: reqInfo.ObjectName.get(),
         Resource: resource.to_string(),
         Region: globalSite.read().Region(),
         RequestID: requestID.to_string(),

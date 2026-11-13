@@ -272,11 +272,8 @@ impl IAMStoreSys {
         let _runlock = scopeguard::guard((), |_| self.runlock());
 
         let getPolicies = || async {
-            // TODO(port): rlock() hands out &iamCache but policyDBGet takes &mut (cache lookups may load).
-            // The read lock taken above is the one that covers this access: taking another one here (and never
-            // releasing it) leaked a shared lock per call, which blocked every later writer.
-            // SAFETY: mirrors Go's unsynchronised map writes under the read lock.
-            let cache = unsafe { &mut *(cache as *const iamCache as *mut iamCache) };
+            // The read lock taken above is the one that covers this access (taking another one here, and never
+            // releasing it, leaked a shared lock per call, which blocked every later writer).
             let (mut policies, _) = cache.policyDBGet(self, name, false, false).await?;
 
             let userPolicyPresent = policies.len() > 0;

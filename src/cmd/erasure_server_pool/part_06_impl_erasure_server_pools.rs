@@ -182,7 +182,7 @@ impl erasureServerPools {
                 // the conditional delete rather than act on an unverified precondition.
                 return Err(InsufficientReadQuorum::default().into());
             }
-            if (opts.CheckPrecondFn.as_ref().unwrap())(checkInfo) {
+            if (opts.CheckPrecondFn.as_ref().unwrap())(checkInfo).await {
                 return Err(PreConditionFailed::default().into());
             }
             // Precondition satisfied; lower layers must not re-evaluate it.

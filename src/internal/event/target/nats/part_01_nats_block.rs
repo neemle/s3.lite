@@ -17,7 +17,7 @@ use super::*;
 
 // Go blocking calls -> async async-nats; bridge with block_on.
 pub(super) fn natsBlock<F: std::future::IntoFuture>(f: F) -> F::Output {
-    tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(f.into_future()))
+    crate::vendor::util::block_on(f.into_future())
 }
 
 pub type NatsConn = async_nats::Client; // *nats.Conn

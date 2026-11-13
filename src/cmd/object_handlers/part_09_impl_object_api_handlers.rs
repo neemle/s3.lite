@@ -96,7 +96,7 @@ impl objectAPIHandlers {
         if trustedReplication {
             s3Error = authorizeReplicationDelete(&ctx, r).await;
         } else {
-            s3Error = authorizeRequest(&ctx, r, deleteObjectAction(&reqInfo.VersionID)).await;
+            s3Error = authorizeRequest(&ctx, r, deleteObjectAction(&reqInfo.VersionID.get())).await;
         }
         if s3Error != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
@@ -161,8 +161,9 @@ impl objectAPIHandlers {
             opts.HasIfMatch = true;
             let hdr = r.Header.clone();
             let ifMatchC = ifMatch.clone();
-            opts.CheckPrecondFn = Some(Arc::new(move |oi: ObjectInfo| -> bool {
-                deleteIfMatchPreconditionFailed(&hdr, &ifMatchC, &oi)
+            opts.CheckPrecondFn = Some(Arc::new(move |oi: ObjectInfo| -> futures::future::BoxFuture<'static, bool> {
+                let (hdr, ifMatchC) = (hdr.clone(), ifMatchC.clone());
+                Box::pin(async move { deleteIfMatchPreconditionFailed(&hdr, &ifMatchC, &oi).await })
             }));
         }
 
@@ -178,27 +179,28 @@ impl objectAPIHandlers {
             let bucketC = bucket.clone();
             let objectC = object.clone();
             let optsC = opts.clone();
-            opts.SetEvalMetadataFn(Arc::new(move |oi: &mut ObjectInfo, gerr: Option<Error>| -> (ReplicateDecision, Option<Error>) {
-                let mut dsc = ReplicateDecision::default();
-                if replica { // no need to check replication on receiver
-                    return (dsc, None);
-                }
-                // TODO(port): EvalMetadataFn is sync while checkReplicateDelete is async; bridged with block_in_place.
-                dsc = tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(checkReplicateDelete(&ctxC, &bucketC, &ObjectToDelete {
-                    ObjectV: ObjectV {
-                        ObjectName: objectC.clone(),
-                        VersionID: optsC.VersionID.clone(),
-                    },
-                    ..Default::default()
-                }, &*oi, &optsC, gerr.as_ref())));
-                // Mutations of objects on versioning suspended buckets
-                // affect its null version. Through opts below we select
-                // the null version's remote object to delete if
-                // transitioned.
-                if gerr.is_none() {
-                    os.lock().unwrap().SetTransitionState(oi.TransitionedObject.clone());
-                }
-                (dsc, None)
+            opts.SetEvalMetadataFn(Arc::new(move |oi: ObjectInfo, gerr: Option<Error>| -> futures::future::BoxFuture<'static, (ObjectInfo, ReplicateDecision, Option<Error>)> {
+                let (os, ctxC, bucketC, objectC, optsC) = (os.clone(), ctxC.clone(), bucketC.clone(), objectC.clone(), optsC.clone());
+                Box::pin(async move {
+                    if replica { // no need to check replication on receiver
+                        return (oi, ReplicateDecision::default(), None);
+                    }
+                    let dsc = checkReplicateDelete(&ctxC, &bucketC, &ObjectToDelete {
+                        ObjectV: ObjectV {
+                            ObjectName: objectC.clone(),
+                            VersionID: optsC.VersionID.clone(),
+                        },
+                        ..Default::default()
+                    }, &oi, &optsC, gerr.as_ref()).await;
+                    // Mutations of objects on versioning suspended buckets
+                    // affect its null version. Through opts below we select
+                    // the null version's remote object to delete if
+                    // transitioned.
+                    if gerr.is_none() {
+                        os.lock().unwrap().SetTransitionState(oi.TransitionedObject.clone());
+                    }
+                    (oi, dsc, None)
+                })
             }));
         }
 
@@ -288,7 +290,7 @@ impl objectAPIHandlers {
                         EventName: event::ObjectRemovedNoOP,
                         BucketName: bucket.clone(),
                         Object: objInfo.clone(),
-                        ReqParams: extractReqParams(r),
+                        ReqParams: extractReqParams(r).await,
                         RespElements: extractRespElements(w),
                         UserAgent: r.UserAgent(),
                         Host: handlers::GetSourceIP(r),
@@ -307,7 +309,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        setPutObjHeaders(w, &objInfo, true, &r.Header);
+        setPutObjHeaders(w, &objInfo, true, &r.Header).await;
         writeSuccessNoContent(w);
 
         let mut eventName = event::ObjectRemovedDelete;
@@ -320,7 +322,7 @@ impl objectAPIHandlers {
             EventName: eventName,
             BucketName: bucket.clone(),
             Object: objInfo.clone(),
-            ReqParams: extractReqParams(r),
+            ReqParams: extractReqParams(r).await,
             RespElements: extractRespElements(w),
             UserAgent: r.UserAgent(),
             Host: handlers::GetSourceIP(r),

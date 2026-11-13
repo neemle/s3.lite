@@ -146,7 +146,7 @@ impl objectAPIHandlers {
 
         if rAuthType == authTypeStreamingSigned || rAuthType == authTypeStreamingSignedTrailer {
             // Initialize stream signature verifier.
-            let (rd, e) = newSignV4ChunkedReader(r, rAuthType == authTypeStreamingSignedTrailer);
+            let (rd, e) = newSignV4ChunkedReader(r, rAuthType == authTypeStreamingSignedTrailer).await;
             s3Error = e;
             if s3Error != ErrNone {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
@@ -155,7 +155,7 @@ impl objectAPIHandlers {
             reader = rd.unwrap();
         } else if rAuthType == authTypeStreamingUnsignedTrailer {
             // Initialize stream chunked reader with optional trailers.
-            let (rd, e) = newUnsignedV4ChunkedReader(r, true);
+            let (rd, e) = newUnsignedV4ChunkedReader(r, true).await;
             s3Error = e;
             if s3Error != ErrNone {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
@@ -163,13 +163,13 @@ impl objectAPIHandlers {
             }
             reader = rd.unwrap();
         } else if rAuthType == authTypeSignedV2 || rAuthType == authTypePresignedV2 {
-            s3Error = isReqAuthenticatedV2(r);
+            s3Error = isReqAuthenticatedV2(r).await;
             if s3Error != ErrNone {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
                 return;
             }
         } else if rAuthType == authTypePresigned || rAuthType == authTypeSigned {
-            s3Error = reqSignatureV4Verify(r, &globalSite.read().Region(), serviceS3);
+            s3Error = reqSignatureV4Verify(r, &globalSite.read().Region(), serviceS3).await;
             if s3Error != ErrNone {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
                 return;
@@ -190,7 +190,7 @@ impl objectAPIHandlers {
         // get encryption options
         let mut opts = ObjectOptions::default();
         if crypto::SSEC.IsRequested(&r.Header) {
-            opts = match getOpts(&ctx, r, &bucket, &object) {
+            opts = match getOpts(&ctx, r, &bucket, &object).await {
                 Ok(o) => o,
                 Err(err) => {
                     writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
@@ -308,7 +308,7 @@ impl objectAPIHandlers {
                 return;
             }
 
-            opts = match putOptsFromReq(&ctx, r, &bucket, &object, Some(mi.UserDefined.clone())) {
+            opts = match putOptsFromReq(&ctx, r, &bucket, &object, Some(mi.UserDefined.clone())).await {
                 Ok(o) => o,
                 Err(err) => {
                     writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
