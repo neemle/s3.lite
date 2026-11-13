@@ -7,6 +7,10 @@
 
 use std::sync::Once;
 
+pub mod env_apply;
+pub mod env_server;
+pub mod env_spec;
+
 static INIT_ALL: Once = Once::new();
 
 /// Runs every Go `init()` equivalent exactly once.

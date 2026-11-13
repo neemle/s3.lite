@@ -143,6 +143,13 @@ pub async fn serverMain(ctx: &cli::Context) {
         *globalActiveCred.write() = cred;
     }).await;
 
+    // First-start bootstrap (DOS-81): validate MINIO_DEFAULT_BUCKETS / MINIO_DEFAULT_ACCESS_KEY / _SECRET_KEY now so
+    // a bad value fails the startup, and hold S3 requests until the buckets and the key exist (see below).
+    let envBootstrap = crate::bootstrap::env_server::spec_from_process_env(&globalActiveCred.read().AccessKey);
+    if envBootstrap.is_some() {
+        freezeServices();
+    }
+
     // Initialize all help
     bootstrapTrace("initHelp", async { initHelp(); }).await;
 
@@ -335,6 +342,15 @@ pub async fn serverMain(ctx: &cli::Context) {
                 let etcdCli = globalEtcdClient.read().clone();
                 iamSys.Init(&GlobalContext, newObject.clone(), etcdCli, globalRefreshIAMInterval).await;
             }).await;
+
+            // Apply the first-start bootstrap (DOS-81) once IAM is initialised, then release the held S3 requests.
+            if let Some(spec) = envBootstrap {
+                bootstrapTrace("envBootstrap", async {
+                    let iamSys = globalIAMSys.read().clone().unwrap();
+                    crate::bootstrap::env_server::run_server_bootstrap(&spec, newObject.clone(), iamSys).await;
+                }).await;
+                unfreezeServices();
+            }
 
             // Initialize Console UI
             if globalBrowserEnabled.load(Ordering::SeqCst) {
