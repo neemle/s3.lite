@@ -72,17 +72,14 @@ pub trait sender: Send + Sync {
     fn Op(&self) -> Op;
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug)]
 pub struct connectReq {
-    #[serde(with = "bytes16_serde")]
     pub ID: [u8; 16],
     pub Host: String,
-    // TODO(port): msgp time.Time is ext type 5; serde SystemTime is a struct
     pub Time: SystemTime,
     pub Token: String,
 }
 
-impl MsgpCodec for connectReq {}
 
 impl connectReq {
     // addToken will add the token to the connect request.
@@ -95,15 +92,13 @@ impl connectReq {
     }
 }
 
-#[derive(Clone, Default, Debug, Serialize, Deserialize)]
+#[derive(Clone, Default, Debug)]
 pub struct connectResp {
-    #[serde(with = "bytes16_serde")]
     pub ID: [u8; 16],
     pub Accepted: bool,
     pub RejectedReason: String,
 }
 
-impl MsgpCodec for connectResp {}
 
 impl connectResp {
     pub fn Op(&self) -> Op {
@@ -111,12 +106,11 @@ impl connectResp {
     }
 }
 
-#[derive(Clone, Default, Debug, Serialize, Deserialize)]
+#[derive(Clone, Default, Debug)]
 pub struct muxConnectError {
     pub Error: String,
 }
 
-impl MsgpCodec for muxConnectError {}
 
 impl muxConnectError {
     pub fn Op(&self) -> Op {
@@ -124,18 +118,13 @@ impl muxConnectError {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug)]
 pub struct pongMsg {
-    #[serde(rename = "nf")]
     pub NotFound: bool,
-    #[serde(rename = "e")]
     pub Err: Option<String>,
-    // TODO(port): msgp time.Time is ext type 5; serde SystemTime is a struct
-    #[serde(rename = "t")]
     pub T: SystemTime,
 }
 
-impl MsgpCodec for pongMsg {}
 
 impl pongMsg {
     pub fn Op(&self) -> Op {
@@ -143,14 +132,11 @@ impl pongMsg {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug)]
 pub struct pingMsg {
-    // TODO(port): msgp time.Time is ext type 5; serde SystemTime is a struct
-    #[serde(rename = "t")]
     pub T: SystemTime,
 }
 
-impl MsgpCodec for pingMsg {}
 
 impl pingMsg {
     pub fn Op(&self) -> Op {

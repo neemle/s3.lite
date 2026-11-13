@@ -46,12 +46,26 @@ pub struct HttpRequest {
     pub RemoteAddr: String,
     pub Header: HashMap<String, String>,
     pub ctx: Context,
-    // Resolves to the hijacked/upgraded connection (ws.UpgradeHTTP(req, w)).
-    pub upgrade: parking_lot::Mutex<Option<BoxFuture<'static, Result<NetConn>>>>,
+    pub ProtoMajor: i32,
+    pub ProtoMinor: i32,
+    pub Host: String,
+    // Switches the connection to the websocket protocol (ws.UpgradeHTTP(req, w)): writes the 101 reply with the
+    // given headers and resolves to the raw connection once the reply was sent. None when the server cannot hand
+    // the connection over.
+    pub upgrade: parking_lot::Mutex<Option<UpgradeFn>>,
 }
+
+pub type UpgradeFn = Box<dyn FnOnce(Vec<(String, String)>) -> BoxFuture<'static, Result<NetConn>> + Send>;
 
 pub struct HttpResponse {
     pub status: u16,
+    pub header: Vec<(String, String)>,
+}
+
+impl HttpResponse {
+    pub fn status(status: u16) -> HttpResponse {
+        HttpResponse { status, header: vec![] }
+    }
 }
 
 // http.HandlerFunc
@@ -59,12 +73,14 @@ pub type HttpHandlerFunc = Arc<dyn Fn(HttpRequest) -> BoxFuture<'static, HttpRes
 
 pub type AuthReqFn = Arc<dyn Fn(&HttpRequest) -> Result<()> + Send + Sync>;
 
-// ws.UpgradeHTTP(req, w)
+// ws.UpgradeHTTP(req, w): validates the opening handshake like gobwas does, answers 101 and returns the connection.
+// On a rejected handshake the error is a wsHandshakeError carrying the status (and headers) gobwas replies with.
 pub async fn UpgradeHTTP(req: &HttpRequest) -> Result<NetConn> {
-    let fut = req.upgrade.lock().take();
-    match fut {
-        Some(f) => f.await,
-        None => Err(anyhow!("TODO(port): ws.UpgradeHTTP not wired")),
+    let accept = wsServerHandshake(&req.Method, req.ProtoMajor, req.ProtoMinor, &req.Host, &req.Header).map_err(Error::new)?;
+    let up = req.upgrade.lock().take();
+    match up {
+        Some(f) => f(wsServerResponseHeaders(&accept)).await,
+        None => Err(anyhow!("grid: the server cannot upgrade this connection")),
     }
 }
 
@@ -194,7 +210,7 @@ impl Manager {
                         // debug.PrintStack()
                         let err = anyhow!("grid: panic: {:?}\n", rec.downcast_ref::<String>());
                         gridLogIf(&Context::Background(), err);
-                        HttpResponse { status: 500 }
+                        HttpResponse::status(500)
                     }
                 }
             }) as BoxFuture<'static, HttpResponse>
@@ -209,7 +225,7 @@ impl Manager {
         let ctx = req.ctx.clone();
         if let Err(err) = authReq(&req) {
             gridLogOnceIf(&ctx, anyhow!("auth {}: {}", req.RemoteAddr, err), &req.RemoteAddr);
-            return HttpResponse { status: 403 };
+            return HttpResponse::status(403);
         }
         let conn = match UpgradeHTTP(&req).await {
             Ok(c) => c,
@@ -217,11 +233,16 @@ impl Manager {
                 if debugPrint {
                     println!("grid: Unable to upgrade: {}. http.ResponseWriter is type {}", err, "ResponseWriter");
                 }
-                return HttpResponse { status: 426 }; // http.StatusUpgradeRequired
+                // gobwas answers a rejected handshake itself (405, 400 or 426 with Sec-WebSocket-Version); anything
+                // else (the connection could not be taken over) is the handler's http.StatusUpgradeRequired.
+                return match err.downcast_ref::<wsHandshakeError>() {
+                    Some(e) => HttpResponse { status: e.status, header: e.header.clone() },
+                    None => HttpResponse::status(426), // http.StatusUpgradeRequired
+                };
             }
         };
         self.IncomingConn(ctx, conn, req.RemoteAddr.clone()).await;
-        HttpResponse { status: 101 }
+        HttpResponse::status(101)
     }
 
     // will write an OpConnectResponse message to the remote and log it once locally.

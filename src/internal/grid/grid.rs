@@ -25,8 +25,8 @@ use std::sync::LazyLock;
 // Package grid provides single-connection two-way grid communication.
 
 // net.Conn equivalent used throughout the grid package.
-pub trait NetConnTrait: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + Sync {}
-impl<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + Sync> NetConnTrait for T {}
+pub trait NetConnTrait: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send {}
+impl<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send> NetConnTrait for T {}
 pub type NetConn = Box<dyn NetConnTrait>;
 
 // ErrDisconnected is returned when the connection to the remote has been lost during the call.
@@ -269,28 +269,16 @@ pub fn ConnectWSWithRoutePath(dial: Option<ContextDialer>, auth: AuthFn, tls: Op
             toDial = toDial.replacen("https://", "wss://", 1);
             toDial += &routePath;
 
-            // TODO(port): gobwas/ws Dialer (ReadBufferSize/WriteBufferSize/Timeout/NetDial/Header/TLSConfig) -> tokio-tungstenite
+            // dialer := ws.DefaultDialer; ReadBufferSize / WriteBufferSize are the sizes of Go's bufio buffers (the
+            // frame reader / writer here are unbuffered), Timeout = defaultDialTimeout, NetDial = dial, TLSConfig = tls.
             let _readBufferSize = readBufferSize;
             let _writeBufferSize = writeBufferSize;
-            let _timeout = defaultDialTimeout;
-            let mut header: HashMap<String, String> = HashMap::with_capacity(2);
-            header.insert("Authorization".to_string(), format!("{}{}", "Bearer ", auth()));
-            header.insert(
-                "X-Minio-Time".to_string(),
-                SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_nanos().to_string(),
-            );
-
-            if header.len() > 0 {
-                // dialer.Header = ws.HandshakeHeaderHTTP(header)
-            }
-            // dialer.TLSConfig = tls
-
-            // conn, br, _, err := dialer.Dial(ctx, toDial)
-            // if br != nil { ws.PutReader(br) }
-            // return conn, err
-            // TODO(port): the websocket client handshake (RFC 6455) is not implemented: report it as a dial error.
-            let conn: Result<NetConn> = Err(anyhow!("grid: websocket dial to {} is not implemented", toDial));
-            conn
+            let header: Vec<(String, String)> = vec![
+                ("Authorization".to_string(), format!("{}{}", "Bearer ", auth())),
+                ("X-Minio-Time".to_string(), SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_nanos().to_string()),
+            ];
+            let target = wsParseURL(&toDial)?;
+            wsDial(ctx, dial, tls, &target, header, defaultDialTimeout).await
         }) as std::pin::Pin<Box<dyn std::future::Future<Output = Result<NetConn>> + Send>>
     })
 }
@@ -301,5 +289,48 @@ pub fn ConnectWS(dial: Option<ContextDialer>, auth: AuthFn, tls: Option<Arc<rust
     ConnectWSWithRoutePath(dial, auth, tls, RoutePath)
 }
 
+// wsDialTLS wraps a dialed stream in TLS for wss:// targets.
+async fn wsDialTLS(conn: NetConn, host: &str, cfg: Option<Arc<rustls::ClientConfig>>) -> Result<NetConn> {
+    let cfg = match cfg {
+        Some(c) => c,
+        None => {
+            let mut roots = rustls::RootCertStore::empty();
+            for c in rustls_native_certs::load_native_certs().certs {
+                let _ = roots.add(c);
+            }
+            Arc::new(rustls::ClientConfig::builder().with_root_certificates(roots).with_no_client_auth())
+        }
+    };
+    let name = rustls::pki_types::ServerName::try_from(host.to_string()).map_err(|e| anyhow!("tls: invalid server name {:?}: {}", host, e))?;
+    let tls = tokio_rustls::TlsConnector::from(cfg).connect(name, conn).await?;
+    Ok(Box::new(tls))
+}
+
+// wsDial is gobwas `Dialer.Dial` as the grid configures it: Timeout (dial and handshake together), NetDial, TLSConfig
+// and the extra handshake headers. The ctx cancels a dial in flight.
+pub async fn wsDial(ctx: Context, dial: Option<ContextDialer>, tls: Option<Arc<rustls::ClientConfig>>, target: &wsTarget, header: Vec<(String, String)>, timeout: Duration) -> Result<NetConn> {
+    let fut = async {
+        let conn: NetConn = match &dial {
+            Some(d) => d.DialContext(ctx.clone(), "tcp".to_string(), target.address.clone()).await?,
+            None => {
+                let s = tokio::net::TcpStream::connect(target.address.clone()).await?;
+                let _ = s.set_nodelay(true);
+                Box::new(s)
+            }
+        };
+        let mut conn = if target.secure { wsDialTLS(conn, &target.host, tls.clone()).await? } else { conn };
+        wsClientHandshake(&mut conn, target, &header).await?;
+        Ok::<NetConn, Error>(conn)
+    };
+    tokio::select! {
+        r = tokio::time::timeout(timeout, fut) => match r {
+            Ok(r) => r,
+            Err(_) => Err(anyhow!("i/o timeout")),
+        },
+        _ = ctx.cancelled() => Err(ctx.Cause().unwrap_or_else(|| anyhow!("context canceled"))),
+    }
+}
+
 // ValidateTokenFn must validate the token and return an error if it is invalid.
+
 pub type ValidateTokenFn = Arc<dyn Fn(&str) -> Result<()> + Send + Sync>;

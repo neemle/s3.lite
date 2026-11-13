@@ -19,10 +19,7 @@ mod manager;
 pub use manager::*;
 mod msg;
 pub use msg::*;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 mod msg_gen;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
-pub use msg_gen::*;
 mod msg_string;
 pub use msg_string::*;
 mod muxclient;
@@ -35,3 +32,5 @@ mod trace;
 pub use trace::*;
 mod types;
 pub use types::*;
+mod wshandshake;
+pub use wshandshake::*;

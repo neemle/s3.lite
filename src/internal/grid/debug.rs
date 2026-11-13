@@ -204,33 +204,65 @@ pub fn startHTTPServer(listener: std::net::TcpListener, handler: &MuxRouter) -> 
             };
             let routes = routes.clone();
             tokio::spawn(async move {
-                let svc = service_fn(move |req: hyper::Request<hyper::body::Incoming>| {
+                let svc = service_fn(move |mut req: hyper::Request<hyper::body::Incoming>| {
                     let routes = routes.clone();
                     async move {
                         let h = routes.lock().get(req.uri().path()).cloned();
-                        let status = match h {
-                            Some(h) => {
-                                let header: HashMap<String, String> =
-                                    req.headers().iter().map(|(k, v)| (k.as_str().to_string(), String::from_utf8_lossy(v.as_bytes()).into_owned())).collect();
-                                let r = HttpRequest {
-                                    Method: req.method().to_string(),
-                                    URL: req.uri().to_string(),
-                                    RemoteAddr: remote.to_string(),
-                                    Header: header,
-                                    ctx: Context::Background(),
-                                    // TODO(port): websocket upgrade (hijack) is not wired, see UpgradeHTTP
-                                    upgrade: parking_lot::Mutex::new(None),
-                                };
-                                h(r).await.status
+                        let h = match h {
+                            Some(h) => h,
+                            None => {
+                                let mut resp = hyper::Response::new(Full::new(bytes::Bytes::new()));
+                                *resp.status_mut() = hyper::StatusCode::NOT_FOUND;
+                                return Ok::<_, std::convert::Infallible>(resp);
                             }
-                            None => 404,
                         };
+                        let header: HashMap<String, String> =
+                            req.headers().iter().map(|(k, v)| (k.as_str().to_string(), String::from_utf8_lossy(v.as_bytes()).into_owned())).collect();
+                        // The handler runs for as long as an upgraded connection lives (like a Go handler that
+                        // hijacked it): it signals the 101 reply through `headTx`, the connection arrives through
+                        // hyper's upgrade future once the reply has been written.
+                        let onUpgrade = hyper::upgrade::on(&mut req);
+                        let (headTx, headRx) = tokio::sync::oneshot::channel::<Vec<(String, String)>>();
+                        let upgrade: UpgradeFn = Box::new(move |hdrs: Vec<(String, String)>| {
+                            let _ = headTx.send(hdrs);
+                            Box::pin(async move {
+                                let up = onUpgrade.await?;
+                                let c: NetConn = Box::new(TokioIo::new(up));
+                                Ok(c)
+                            })
+                        });
+                        let r = HttpRequest {
+                            Method: req.method().to_string(),
+                            URL: req.uri().to_string(),
+                            RemoteAddr: remote.to_string(),
+                            Header: header,
+                            ctx: Context::Background(),
+                            ProtoMajor: 1,
+                            ProtoMinor: 1,
+                            Host: req.headers().get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string(),
+                            upgrade: parking_lot::Mutex::new(Some(upgrade)),
+                        };
+                        let handler = tokio::spawn(async move { h(r).await });
                         let mut resp = hyper::Response::new(Full::new(bytes::Bytes::new()));
+                        // 101 when the handler asked for the upgrade, otherwise the handler's own answer (the upgrade
+                        // closure, and with it headTx, is dropped when the handler finishes without using it)
+                        let (status, hdrs) = match headRx.await {
+                            Ok(hdrs) => (101u16, hdrs),
+                            Err(_) => {
+                                let out = handler.await.unwrap_or_else(|_| HttpResponse::status(500));
+                                (out.status, out.header)
+                            }
+                        };
                         *resp.status_mut() = hyper::StatusCode::from_u16(status).unwrap_or(hyper::StatusCode::INTERNAL_SERVER_ERROR);
+                        for (k, v) in hdrs {
+                            if let (Ok(n), Ok(v)) = (hyper::header::HeaderName::from_bytes(k.as_bytes()), hyper::header::HeaderValue::from_str(&v)) {
+                                resp.headers_mut().append(n, v);
+                            }
+                        }
                         Ok::<_, std::convert::Infallible>(resp)
                     }
                 });
-                let _ = hyper::server::conn::http1::Builder::new().serve_connection(TokioIo::new(stream), svc).await;
+                let _ = hyper::server::conn::http1::Builder::new().serve_connection(TokioIo::new(stream), svc).with_upgrades().await;
             });
         }
     });

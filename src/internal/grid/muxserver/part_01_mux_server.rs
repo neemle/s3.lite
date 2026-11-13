@@ -163,11 +163,13 @@ pub fn newMuxStream(ctx: impl crate::vendor::context::AsCtx, msg: message, c: Ar
         let wg_done = wg_done.clone();
         tokio::spawn(async move {
             wg_wait(&wg, &wg_done).await;
-            // defer xioutil.SafeClose(send) -> send_tx dropped at end of handleRequests
-            let err = m.handleRequests(ctx, msg, send_tx, handler, handlerIn).await;
+            // defer xioutil.SafeClose(send): the handler gets a clone and this task keeps the original until the
+            // handler's error is stored, so the response sender (which wakes up when `send` closes) sees it.
+            let err = m.handleRequests(ctx, msg, send_tx.clone(), handler, handlerIn).await;
             if let Some(err) = err {
                 *handlerErr.lock() = Some(err);
             }
+            drop(send_tx);
         });
     }
 

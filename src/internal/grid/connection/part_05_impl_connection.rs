@@ -221,7 +221,10 @@ impl Connection {
             msg = match r {
                 Ok(m) => m,
                 Err(err) => {
-                    if !xnet::IsNetworkOrHostDown(&err, true) {
+                    // The peer went away between two frames (Go: io.EOF, ignored by gridLogIfNot); tokio's read_exact
+                    // reports it as UnexpectedEof ("early eof").
+                    let closed = err.chain().any(|e| e.downcast_ref::<std::io::Error>().map_or(false, |io| wsutil::IsEOF(io) || io.kind() == std::io::ErrorKind::UnexpectedEof));
+                    if !closed && !xnet::IsNetworkOrHostDown(&err, true) {
                         gridLogIfNot(&ctx, anyhow!("ws read: {}", err), &["use of closed network connection", "EOF"]);
                     }
                     return;

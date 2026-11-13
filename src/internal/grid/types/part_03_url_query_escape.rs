@@ -144,16 +144,25 @@ where
     }
 }
 
-impl_RoundTripper_serde!(
+// Payload types with a faithful msgp codec (the ports of the *_gen.go bodies, see msgp_gen.py): the inherent
+// MarshalMsg / UnmarshalMsg are used, so the bytes are what Go writes for these types. Msgsize is only a capacity
+// hint (the codecs do not port it).
+macro_rules! impl_RoundTripper_msgp {
+    ($($t:ty),* $(,)?) => {$(
+        impl $crate::internal::grid::RoundTripper for $t {
+            fn UnmarshalMsg<'a>(&mut self, b: &'a [u8]) -> Result<&'a [u8]> { <$t>::UnmarshalMsg(self, b) }
+            fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> { <$t>::MarshalMsg(self, b) }
+            fn Msgsize(&self) -> usize { 0 }
+        }
+    )*};
+}
+
+impl_RoundTripper_msgp!(
     crate::cmd::lockRequesterInfo,
-    crate::internal::dsync::LockArgs,
-    crate::internal::dsync::LockResp,
-    crate::cmd::realtimeMetrics,
     crate::cmd::ServerSystemConfig,
     crate::cmd::BucketStats,
     crate::cmd::BucketStatsMap,
     crate::cmd::MetricV2,
-    crate::internal::bucket::bandwidth::BucketBandwidthReport,
     crate::cmd::BucketInfo,
     crate::cmd::BucketOptions,
     crate::cmd::SRMetricsSummary,
@@ -179,4 +188,15 @@ impl_RoundTripper_serde!(
     crate::cmd::nsScannerResp,
     crate::cmd::DailyAllTierStats,
     crate::cmd::listPathOptions,
+);
+
+// Types whose msgp codec is not ported yet: rmp-serde named maps. LockArgs / LockResp are plain map(5) / map(2)
+// structs of primitives, which rmp-serde writes and reads under the same keys as the Go codec (readable by Go: the
+// decoder ignores order and missing keys); realtimeMetrics and BucketBandwidthReport embed madmin / bandwidth types
+// that still use serde and are not Go compatible (fine between Rust nodes).
+impl_RoundTripper_serde!(
+    crate::internal::dsync::LockArgs,
+    crate::internal::dsync::LockResp,
+    crate::cmd::realtimeMetrics,
+    crate::internal::bucket::bandwidth::BucketBandwidthReport,
 );

@@ -6,12 +6,12 @@ use super::*;
 macro_rules! impl_receiver_sender {
     ($($t:ty),*) => {$(
         impl receiver for $t {
-            fn UnmarshalMsg<'a>(&mut self, b: &'a [u8]) -> Result<&'a [u8]> { MsgpCodec::msgp_unmarshal(self, b) }
+            fn UnmarshalMsg<'a>(&mut self, b: &'a [u8]) -> Result<&'a [u8]> { <$t>::UnmarshalMsg(self, b) }
             fn Op(&self) -> Op { <$t>::Op(self) }
         }
         impl sender for $t {
-            fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> { MsgpCodec::msgp_marshal(self, b) }
-            fn Msgsize(&self) -> usize { MsgpCodec::msgp_size(self) }
+            fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> { <$t>::MarshalMsg(self, b) }
+            fn Msgsize(&self) -> usize { <$t>::Msgsize(self) }
             fn Op(&self) -> Op { <$t>::Op(self) }
         }
     )*};
@@ -38,104 +38,6 @@ macro_rules! impl_receiver_sender {
 //
 //go:generate msgp -unexported -file=$GOFILE
 //go:generate stringer -type=Op -output=msg_string.go -trimprefix=Op $GOFILE
-
-// msgp replacement: msg_gen.go is skipped, serde + rmp-serde are used instead.
-// (tuple-encoded via rmp_serde::to_vec, i.e. `//msgp:tuple`).
-pub trait MsgpCodec: Serialize + serde::de::DeserializeOwned {
-    // MarshalMsg appends the msgpack encoding of self to b.
-    fn msgp_marshal(&self, mut b: Vec<u8>) -> Result<Vec<u8>> {
-        let v = rmp_serde::to_vec(self)?;
-        b.extend_from_slice(&v);
-        Ok(b)
-    }
-
-    // UnmarshalMsg decodes self from b and returns the remaining bytes.
-    fn msgp_unmarshal<'a>(&mut self, b: &'a [u8]) -> Result<&'a [u8]> {
-        let mut de = rmp_serde::Deserializer::new(std::io::Cursor::new(b));
-        let v = Self::deserialize(&mut de)?;
-        let pos = de.get_ref().position() as usize;
-        *self = v;
-        Ok(&b[pos..])
-    }
-
-    fn msgp_size(&self) -> usize {
-        rmp_serde::to_vec(self).map(|v| v.len()).unwrap_or(0)
-    }
-}
-
-// serde helper: Go []byte (nil vs empty) <-> Option<Vec<u8>> as msgpack bin
-pub mod payload_serde {
-    use serde::{Deserializer, Serializer};
-
-    pub fn serialize<S: Serializer>(v: &Option<Vec<u8>>, s: S) -> Result<S::Ok, S::Error> {
-        match v {
-            Some(v) => s.serialize_bytes(v),
-            None => s.serialize_bytes(&[]),
-        }
-    }
-
-    struct V;
-    impl<'de> serde::de::Visitor<'de> for V {
-        type Value = Option<Vec<u8>>;
-        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-            f.write_str("bytes")
-        }
-        fn visit_bytes<E: serde::de::Error>(self, v: &[u8]) -> Result<Self::Value, E> {
-            Ok(Some(v.to_vec()))
-        }
-        fn visit_byte_buf<E: serde::de::Error>(self, v: Vec<u8>) -> Result<Self::Value, E> {
-            Ok(Some(v))
-        }
-        fn visit_unit<E: serde::de::Error>(self) -> Result<Self::Value, E> {
-            Ok(None)
-        }
-        fn visit_none<E: serde::de::Error>(self) -> Result<Self::Value, E> {
-            Ok(None)
-        }
-        fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut a: A) -> Result<Self::Value, A::Error> {
-            let mut out = vec![];
-            while let Some(b) = a.next_element::<u8>()? {
-                out.push(b);
-            }
-            Ok(Some(out))
-        }
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Vec<u8>>, D::Error> {
-        d.deserialize_any(V)
-    }
-}
-
-// serde helper: Go [16]byte <-> msgpack bin(16)
-pub mod bytes16_serde {
-    use serde::{Deserializer, Serializer};
-
-    pub fn serialize<S: Serializer>(v: &[u8; 16], s: S) -> Result<S::Ok, S::Error> {
-        s.serialize_bytes(v)
-    }
-
-    struct V;
-    impl<'de> serde::de::Visitor<'de> for V {
-        type Value = [u8; 16];
-        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-            f.write_str("16 bytes")
-        }
-        fn visit_bytes<E: serde::de::Error>(self, v: &[u8]) -> Result<Self::Value, E> {
-            v.try_into().map_err(|_| E::custom("want 16 bytes"))
-        }
-        fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut a: A) -> Result<Self::Value, A::Error> {
-            let mut out = [0u8; 16];
-            for i in 0..16 {
-                out[i] = a.next_element::<u8>()?.ok_or_else(|| serde::de::Error::custom("want 16 bytes"))?;
-            }
-            Ok(out)
-        }
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<[u8; 16], D::Error> {
-        d.deserialize_any(V)
-    }
-}
 
 // Op is operation type messages.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash, Serialize, Deserialize)]
@@ -230,7 +132,7 @@ pub const FlagSubroute: Flags = Flags(1 << 5);
 // If changed, endpoint version must be bumped.
 //
 //msgp:tuple message
-#[derive(Clone, Default, Debug, Serialize, Deserialize)]
+#[derive(Clone, Default, Debug)]
 pub struct message {
     pub MuxID: u64,      // Mux to receive message if any.
     pub Seq: u32,        // Sequence number.
@@ -239,23 +141,7 @@ pub struct message {
     pub Op: Op,          // Operation. Other fields change based on this value.
     pub Flags: Flags,    // Optional flags.
     // Optional payload. None == Go nil slice.
-    #[serde(with = "payload_serde")]
     pub Payload: Option<Vec<u8>>,
-}
-
-impl MsgpCodec for message {}
-
-// msgp generated methods (msg_gen.go) for message
-impl message {
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        self.msgp_marshal(b)
-    }
-    pub fn UnmarshalMsg<'a>(&mut self, b: &'a [u8]) -> Result<&'a [u8]> {
-        self.msgp_unmarshal(b)
-    }
-    pub fn Msgsize(&self) -> usize {
-        self.msgp_size()
-    }
 }
 
 // Flags is a set of flags set on a message.
