@@ -1,0 +1,99 @@
+ok client
+{
+ "config_api": "api requests_max=0 cluster_deadline=10s cors_allow_origin=* remote_transport_deadline=2h list_quorum=strict replication_priority=auto replication_max_workers=500 replication_max_lrg_workers=10 transition_workers=100 stale_uploads_cleanup_interval=6h stale_uploads_expiry=48h delete_cleanup_interval=5m odirect=on gzip_objects=off root_access=on sync_events=off object_max_versions=9223372036854775807 \n",
+ "config_api_err": "\u003cnil\u003e",
+ "group_desc": {
+  "name": "oraclegrp",
+  "status": "enabled",
+  "members": [
+   "oracleuser2"
+  ],
+  "policy": "readonly",
+  "updatedAt": "2026-11-13T21:18:38.157049249Z"
+ },
+ "group_desc_err": "\u003cnil\u003e",
+ "groups": [
+  "oraclegrp"
+ ],
+ "groups_err": "\u003cnil\u003e",
+ "oracle_rw": {
+  "Version": "2012-10-17",
+  "Statement": [
+   {
+    "Effect": "Allow",
+    "Action": [
+     "s3:*"
+    ],
+    "Resource": [
+     "arn:aws:s3:::plain/*",
+     "arn:aws:s3:::plain"
+    ]
+   }
+  ]
+ },
+ "policies_err": "\u003cnil\u003e",
+ "policy_names": [
+  "diagnostics",
+  "oracle-rw",
+  "readonly",
+  "tablesAdmin",
+  "tablesReadOnly",
+  "tablesReadWrite",
+  "writeonly",
+  "consoleAdmin",
+  "consolereadonly",
+  "iamAdmin",
+  "infraAdmin",
+  "readwrite"
+ ],
+ "quota": {
+  "quota": 1073741824,
+  "size": 0,
+  "rate": 0,
+  "requests": 0,
+  "quotatype": "hard"
+ },
+ "quota_err": "\u003cnil\u003e",
+ "svc_err": "\u003cnil\u003e",
+ "svc_info": {
+  "impliedPolicy": false,
+  "name": "oracle-svc",
+  "parent": "oracleuser",
+  "policy": "{\n \"Version\": \"2012-10-17\",\n \"Statement\": [\n  {\n   \"Effect\": \"Allow\",\n   \"Action\": [\n    \"s3:GetObject\",\n    \"s3:ListBucket\"\n   ],\n   \"Resource\": [\n    \"arn:aws:s3:::plain\",\n    \"arn:aws:s3:::plain/*\"\n   ]\n  }\n ]\n}",
+  "state": "on"
+ },
+ "svc_info_err": "\u003cnil\u003e",
+ "svc_oracleuser": {
+  "accounts": [
+   {
+    "parentUser": "oracleuser",
+    "accountStatus": "on",
+    "impliedPolicy": false,
+    "accessKey": "ORACLESVCACCT0001",
+    "name": "oracle-svc",
+    "description": "oracle",
+    "expiration": "1970-01-01T00:00:00Z"
+   }
+  ]
+ },
+ "users": {
+  "oracledisabled": {
+   "groups": null,
+   "policy": "",
+   "status": "disabled"
+  },
+  "oracleuser": {
+   "groups": null,
+   "policy": "oracle-rw",
+   "status": "enabled"
+  },
+  "oracleuser2": {
+   "groups": [
+    "oraclegrp"
+   ],
+   "policy": "",
+   "status": "enabled"
+  }
+ },
+ "users_err": "\u003cnil\u003e"
+}
