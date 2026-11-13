@@ -1,0 +1,16 @@
+/target*/
+.check/
+node_modules/
+web/ng/.angular/
+*.tmp
+*.log
+*.pem
+*.key
+.env
+/chunks.json
+/tasks.json
+/port-manifest.json
+/shim-*.json
+/vendor-owners.json
+/go-src/
+/web/app/build/

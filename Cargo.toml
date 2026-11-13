@@ -1,0 +1,131 @@
+[package]
+name = "silo"
+version = "0.0.1"
+edition = "2021"
+rust-version = "1.87"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "silo"
+path = "src/main.rs"
+
+[dependencies]
+tokio = { version = "1", features = ["full"] }
+tokio-util = { version = "0.7", features = ["io", "codec"] }
+futures = "0.3"
+async-trait = "0.1"
+bytes = "1"
+anyhow = "1"
+thiserror = "1"
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = { version = "1", features = ["preserve_order", "raw_value"] }
+serde_yaml = "0.9"
+rmp-serde = "1"
+rmpv = "1"
+quick-xml = { version = "0.36", features = ["serialize"] }
+http = "1"
+hyper = { version = "1", features = ["full"] }
+hyper-util = { version = "0.1", features = ["full"] }
+http-body-util = "0.1"
+axum = "0.7"
+tower = "0.5"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "json"] }
+tokio-rustls = "0.26"
+socket2 = { version = "0.5", features = ["all"] }
+rustls = "0.23"
+url = "2"
+percent-encoding = "2"
+mime = "0.3"
+sha1 = "0.10"
+sha2 = { version = "0.10", features = ["oid"] }
+md-5 = "0.10"
+hmac = "0.12"
+crc32fast = "1"
+crc32c = "0.6"
+crc64fast-nvme = "1"
+xxhash-rust = { version = "0.8", features = ["xxh64", "xxh3"] }
+highway = "1"
+aes-gcm = "0.10"
+chacha20poly1305 = "0.10"
+argon2 = "0.5"
+rand = "0.8"
+base64 = "0.22"
+hex = "0.4"
+uuid = { version = "1", features = ["v4", "v7", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+regex = "1"
+once_cell = "1"
+parking_lot = { version = "0.12", features = ["send_guard"] }
+dashmap = "6"
+arc-swap = "1"
+tracing = "0.1"
+clap = { version = "4", features = ["derive", "env"] }
+reed-solomon-erasure = "6"
+zstd = "0.13"
+flate2 = "1"
+lz4_flex = "0.11"
+snap = "1"
+bitflags = "2"
+bitvec = "1"
+libc = "0.2"
+itertools = "0.13"
+indexmap = { version = "2", features = ["serde"] }
+glob = "0.3"
+ipnet = "2"
+sqlparser = "0.52"
+csv = "1"
+parquet = { version = "53", default-features = false, features = ["snap", "zstd", "flate2"] }
+dyn-clone = "1"
+lru = "0.12"
+scopeguard = "1"
+const_format = "0.2"
+rmp = "0.8"
+siphasher = "1"
+serde-big-array = "0.5"
+dirs = "5"
+bzip2 = "0.4"
+bytesize = "1"
+humantime = "2"
+num-traits = "0.2"
+num-bigint = "0.4"
+num_cpus = "1"
+which = "6"
+if-addrs = "0.13"
+crossbeam-channel = "0.5"
+subtle = "2"
+digest = "0.10"
+chacha20 = "0.9"
+rsa = "0.9"
+pem = "3"
+rustls-pemfile = "2"
+x509-parser = { version = "0.16", features = ["verify"] }
+lapin = "2"
+rumqttc = "0.24"
+async-nats = "0.37"
+mysql = "25"
+tokio-postgres = { version = "0.7", features = ["with-chrono-0_4", "with-serde_json-1"] }
+redis = { version = "0.27", features = ["tokio-comp"] }
+ed25519-dalek = "2"
+stringprep = "0.1"
+aes = "0.8"
+cbc = { version = "0.1", features = ["alloc"] }
+des = "0.8"
+jsonwebtoken = "9"
+blake2 = "0.10"
+rustls-native-certs = "0.8"
+
+[features]
+default = []
+kafka = []
+
+[target.'cfg(unix)'.dependencies]
+nix = { version = "0.29", features = ["fs", "user", "signal", "mount"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Threading"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+procfs = "0.17"
+sd-notify = "0.4"

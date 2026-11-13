@@ -1,0 +1,1359 @@
+# arch/modules.toml - FROZEN module identities, zone/layer map, closed allowed-edge list and
+# declared-interface registry for the `silo` crate (DOS-78, step M0.1; rulebook 201.2).
+#
+# Source of truth: spec "Target architecture: Ports & Adapters + layers", sections 0-6.
+# Consumed by scripts/archlint.py.  This is the interim form of the workspace crate graph
+# (spec 1.1, "Interim form"): the same graph at module granularity inside the one `silo` crate.
+#
+# Format: the TOML subset parsed by archlint (tables, strings, ints, bools, string arrays).
+#
+# Module identity = Rust module path (from the crate root) of a top-level file/dir stem:
+#   src/cmd/<stem>[.rs|/]       -> cmd::<stem>        (part_NN_*.rs files belong to their dir)
+#   src/internal/<pkg>/...      -> internal::<pkg> (or the declared deeper sub-package)
+#   src/vendor/<x>, src/pkg/<x> -> vendor::<x>, pkg::<x>;  src/madmin, minio_go, sio, kms_go as is
+# A file maps to the LONGEST declared identity that is a prefix of its module path.  A file
+# that matches nothing, or that reaches only a glob seam listed in meta.exact, is an `unmapped`
+# error: every new file/stem must be added here (that is the "frozen" part).
+#
+# Edge semantics (see [zones.*]): a module may depend only on the zones listed in
+# may_depend_on.  `same_crate_only` zones are allowed only inside one crate (application
+# contexts never import each other; adapters never import sibling adapters).
+# Zone `shim` is waived in both directions during migration but every use is FLAGGED and
+# ratcheted (archlint reports and baselines shim usage separately).
+
+[meta]
+version = 1
+schema = "archlint-modules/1"
+spec_root = "c470274d-9395-4512-a050-a7f592b1bf60"
+exact = [
+  "cmd", "internal", "vendor", "pkg", "internal::bucket", "lib", "main", "domain",
+]
+
+[zones.kernel]
+rank = 0
+may_depend_on = [
+  "kernel", "horizontal",
+]
+same_crate_only = []
+waived = false
+description = "Z0 pure helpers, no network I/O"
+
+[zones.domain]
+rank = 1
+may_depend_on = [
+  "kernel", "domain", "horizontal",
+]
+same_crate_only = []
+waived = false
+description = "Z0 domain vocabulary and rule engines; cross-crate order enforced by [crate_edges]"
+
+[zones.ports]
+rank = 2
+may_depend_on = [
+  "kernel", "domain", "ports", "horizontal",
+]
+same_crate_only = []
+waived = false
+description = "Z1 traits the core owns"
+
+[zones.application]
+rank = 3
+may_depend_on = [
+  "kernel", "domain", "ports", "application", "horizontal",
+]
+same_crate_only = [
+  "application",
+]
+waived = false
+description = "Z2 bounded contexts; no edges to each other"
+
+[zones.inbound]
+rank = 4
+may_depend_on = [
+  "kernel", "domain", "ports", "application", "inbound", "infra", "horizontal",
+]
+same_crate_only = [
+  "inbound",
+]
+waived = false
+description = "Z3 inbound adapters (drive the core)"
+
+[zones.outbound]
+rank = 4
+may_depend_on = [
+  "kernel", "domain", "ports", "outbound", "infra", "horizontal",
+]
+same_crate_only = [
+  "outbound",
+]
+waived = false
+description = "Z3 outbound adapters (implement ports); never application, never inbound"
+
+[zones.infra]
+rank = 3
+may_depend_on = [
+  "kernel", "domain", "ports", "infra", "horizontal",
+]
+same_crate_only = []
+waived = false
+description = "infra libs shared by inbound and outbound (http, web, grid, rpc-proto, sysio)"
+
+[zones.horizontal]
+rank = 1
+may_depend_on = [
+  "kernel", "domain", "horizontal",
+]
+same_crate_only = []
+waived = false
+description = "logging/observability facade, allow-listed by 201.1; everyone may depend on it"
+
+[zones.root]
+rank = 5
+may_depend_on = [
+  "kernel", "domain", "ports", "application", "inbound", "outbound", "infra", "horizontal", "root", "shim",
+]
+same_crate_only = []
+waived = false
+description = "composition root: only zone allowed to depend on everything"
+
+[zones.shim]
+rank = 9
+may_depend_on = [
+  "kernel", "domain", "ports", "application", "inbound", "outbound", "infra", "horizontal", "root", "shim",
+]
+same_crate_only = []
+waived = true
+description = "migration shims; usable by anyone, always flagged; own outgoing edges waived"
+
+# Everyone may use shims (flagged); that rule is implicit and handled by archlint, not listed per zone.
+
+# Cross-crate order inside Z0 (spec 1.1): policy < types < bucket-rules/auth/config; madmin and kernel at the bottom.
+# Crates not listed here are governed by the zone rule only.
+[crate_edges]
+silo-madmin = [
+  "silo-kernel",
+]
+silo-policy = [
+  "silo-kernel", "silo-madmin",
+]
+silo-types = [
+  "silo-kernel", "silo-madmin", "silo-policy",
+]
+silo-bucket-rules = [
+  "silo-kernel", "silo-madmin", "silo-policy", "silo-types",
+]
+silo-auth = [
+  "silo-kernel", "silo-madmin", "silo-policy", "silo-types",
+]
+silo-config = [
+  "silo-kernel", "silo-madmin", "silo-policy", "silo-types",
+]
+silo-s3select = [
+  "silo-kernel", "silo-madmin", "silo-policy", "silo-types",
+]
+silo-dare = [
+  "silo-kernel",
+]
+
+# Layer order inside a context (201.1): Presentation -> Validation -> Business Logic -> Persistence.
+# Presentation must not reach Persistence directly; edges against the direction are `layer` violations.
+[layer_edges]
+presentation = ["presentation", "validation"]
+validation = ["validation", "logic"]
+logic = ["logic", "persistence"]
+persistence = ["persistence"]
+
+# ------------------------------------------------------------------ crates (target crate = group of modules)
+[crates.silo-kernel]
+zone = "kernel"
+description = "prelude helpers, small utils, ids, pubsub, bpool, ring buffers; process env/os/time helpers"
+modules = [
+  "cmd::dynamic_timeouts", "cmd::net", "cmd::utils", "internal::amztime", "internal::arn", "internal::bpool",
+  "internal::cachevalue", "internal::color", "internal::init", "internal::ioutil", "internal::lsync",
+  "internal::mcontext", "internal::net", "internal::once", "internal::pubsub", "internal::ringbuffer",
+  "minio_go::pkg::set", "pkg::ellipses", "pkg::env", "pkg::mimedb", "pkg::net", "pkg::quick",
+  "pkg::randreader", "pkg::set", "pkg::sync", "pkg::time", "pkg::trie", "pkg::url", "pkg::wildcard",
+  "pkg::words", "pkg::workers", "pkg::xtime", "vendor::util",
+  # M1.4(a): physically moved to src/domain/kernel (old paths stay valid through re-export seams)
+  "domain", "domain::kernel", "domain::kernel::amztime", "domain::kernel::arn", "domain::kernel::bpool", "domain::kernel::cachevalue", "domain::kernel::color", "domain::kernel::dynamic_timeouts", "domain::kernel::ellipses", "domain::kernel::lsync", "domain::kernel::mimedb", "domain::kernel::net", "domain::kernel::once", "domain::kernel::pubsub", "domain::kernel::randreader", "domain::kernel::ringbuffer", "domain::kernel::set", "domain::kernel::time", "domain::kernel::trie", "domain::kernel::url", "domain::kernel::wildcard", "domain::kernel::words", "domain::kernel::workers", "domain::kernel::xtime",
+]
+
+[crates.silo-madmin]
+zone = "domain"
+description = "admin wire DTOs only (JSON tags are a contract with mc admin); madmin/client.rs is split out to silo-adapter-admin-client"
+modules = [
+  "madmin",
+]
+
+[crates.silo-policy]
+zone = "domain"
+description = "IAM/bucket policy engine"
+modules = [
+  "minio_go::pkg::policy", "pkg::policy",
+  # M1.4(b): physically moved to src/domain/policy (pkg::policy stays a re-export seam)
+  "domain::policy",
+]
+
+[crates.silo-types]
+zone = "domain"
+description = "object/storage/topology vocabulary, xl.meta format types, errors, hash/etag"
+modules = [
+  "cmd::batch_job_common_types", "cmd::batch_job_common_types_gen", "cmd::bucket_stats",
+  "cmd::bucket_stats_gen", "cmd::data_usage_utils", "cmd::endpoint", "cmd::endpoint_ellipses",
+  "cmd::erasure_errors", "cmd::format_meta", "cmd::format_string", "cmd::hasher", "cmd::httprange",
+  "cmd::last_minute", "cmd::last_minute_gen", "cmd::object_api_datatypes", "cmd::object_api_datatypes_gen",
+  "cmd::object_api_errors", "cmd::object_api_input_checks", "cmd::object_api_options", "cmd::setup_type",
+  "cmd::storage_datatypes", "cmd::storage_datatypes_gen", "cmd::storage_errors", "cmd::typed_errors",
+  "cmd::xl_storage_delete_marker", "cmd::xl_storage_errors", "cmd::xl_storage_format_utils",
+  "cmd::xl_storage_format_v1", "cmd::xl_storage_format_v1_gen", "cmd::xl_storage_format_v2",
+  "cmd::xl_storage_format_v2_gen", "cmd::xl_storage_format_v2_legacy", "cmd::xl_storage_format_v2_string",
+  "cmd::xl_storage_free_version", "cmd::xl_storage_meta_inline", "internal::etag", "internal::hash",
+  "minio_go::pkg::tags",
+  # M1.4(c): physically moved to src/domain/types (cmd::* stay re-export seams)
+  "domain::types", "domain::types::batch_job_common_types", "domain::types::batch_job_common_types_gen", "domain::types::erasure_errors", "domain::types::format_meta", "domain::types::hasher", "domain::types::last_minute", "domain::types::last_minute_gen", "domain::types::typed_errors",
+]
+
+[crates.silo-bucket-rules]
+zone = "domain"
+description = "lifecycle/replication/versioning/object-lock/cors/encryption rule engines + event names/rules"
+modules = [
+  "internal::bucket", "internal::bucket::cors", "internal::bucket::encryption",
+  "internal::bucket::lifecycle", "internal::bucket::object", "internal::bucket::replication",
+  "internal::bucket::versioning", "internal::event",
+  # M1.4(d): physically moved to src/domain/bucket_rules (internal::bucket::* stay re-export seams)
+  "domain::bucket_rules", "domain::bucket_rules::replication", "domain::bucket_rules::versioning", "domain::bucket_rules::cors",
+]
+
+[crates.silo-auth]
+zone = "domain"
+description = "credentials, JWT, SigV2/SigV4 verification primitives"
+modules = [
+  "cmd::jwt", "cmd::signature_v2", "cmd::signature_v4", "cmd::signature_v4_parser",
+  "cmd::signature_v4_utils", "cmd::streaming_signature_v4", "cmd::streaming_v4_unsigned", "internal::auth",
+  "internal::jwt", "internal::jwt_v4",
+  # M1.4(e): physically moved to src/domain/auth (internal::{auth,jwt,jwt_v4} stay re-export seams)
+  "domain::auth", "domain::auth::auth", "domain::auth::jwt", "domain::auth::jwt_v4",
+]
+
+[crates.silo-config]
+zone = "domain"
+description = "server-config model, KV parsing, migrations, dynamic ConfigHandle<T>"
+modules = [
+  "cmd::config", "cmd::config_common", "cmd::config_current", "cmd::config_migrate", "cmd::config_versions",
+  "cmd::handler_api", "internal::config",
+]
+
+[crates.silo-s3select]
+zone = "domain"
+description = "S3 Select engine (library)"
+modules = [
+  "internal::s3select",
+]
+
+[crates.silo-dare]
+zone = "domain"
+description = "DARE (sio) encryption library, used by silo-crypto"
+modules = [
+  "sio",
+]
+
+[crates.silo-ports]
+zone = "ports"
+description = "traits the core owns; today: the files that define them (trait parts to be moved by M1.3)"
+modules = [
+  "cmd::object_api_interface", "cmd::object_api_interface_gen", "cmd::storage_interface",
+  "cmd::warm_backend", "internal::dsync::locker", "internal::kms", "internal::kms::conn",
+  "internal::kms::kms", "internal::logger::targets", "internal::store", "ports",
+]
+
+[crates.silo-objsvc]
+zone = "application"
+description = "S3 object/bucket/multipart use cases"
+modules = [
+  "cmd::object_api_common", "cmd::object_api_utils", "cmd::post_policy_fan_out", "cmd::untar",
+]
+
+[crates.silo-crypto]
+zone = "application"
+description = "SSE-S3/KMS/C sealing, auto-encryption"
+modules = [
+  "cmd::encryption_v1", "internal::crypto",
+]
+
+[crates.silo-iam]
+zone = "application"
+description = "IAMSys + IAMStoreSys + cache + STS/identity orchestration"
+modules = [
+  "cmd::iam", "cmd::iam_group_revision", "cmd::iam_replication_protocol", "cmd::iam_revision",
+  "cmd::iam_revision_index", "cmd::iam_store", "cmd::user_provider_utils",
+]
+
+[crates.silo-bucket-meta]
+zone = "application"
+description = "BucketMetadataSys and the per-bucket config subsystems"
+modules = [
+  "cmd::bucket_encryption", "cmd::bucket_metadata", "cmd::bucket_metadata_gen",
+  "cmd::bucket_metadata_replication", "cmd::bucket_metadata_sys", "cmd::bucket_object_lock",
+  "cmd::bucket_policy", "cmd::bucket_quota", "cmd::bucket_versioning", "cmd::policy_strict",
+  "internal::bucket::bandwidth",
+]
+
+[crates.silo-notify]
+zone = "application"
+description = "EventNotifier, TargetList, listen"
+modules = [
+  "cmd::event_notification", "cmd::notification_summary", "internal::event::targetlist",
+]
+
+[crates.silo-replication]
+zone = "application"
+description = "bucket replication pool/stats/targets/resync"
+modules = [
+  "cmd::bucket_replication", "cmd::bucket_replication_metrics", "cmd::bucket_replication_metrics_gen",
+  "cmd::bucket_replication_stats", "cmd::bucket_replication_utils", "cmd::bucket_replication_utils_gen",
+  "cmd::bucket_targets", "cmd::replica_content", "cmd::replication_trust",
+]
+
+[crates.silo-site-repl]
+zone = "application"
+description = "site replication"
+modules = [
+  "cmd::site_replication", "cmd::site_replication_metadata", "cmd::site_replication_metrics",
+  "cmd::site_replication_metrics_gen", "cmd::site_replication_utils", "cmd::site_replication_utils_gen",
+]
+
+[crates.silo-ilm]
+zone = "application"
+description = "lifecycle, expiry/transition state, restore"
+modules = [
+  "cmd::bucket_lifecycle", "cmd::bucket_lifecycle_audit", "cmd::bucket_lifecycle_incomplete",
+  "cmd::ilm_config", "cmd::lceventsrc_string", "cmd::restore_attempt", "cmd::restore_capability",
+  "cmd::restore_stage",
+]
+
+[crates.silo-tier]
+zone = "application"
+description = "TierConfigMgr, tier sweeper"
+modules = [
+  "cmd::tier", "cmd::tier_gen", "cmd::tier_last_day_stats", "cmd::tier_last_day_stats_gen",
+  "cmd::tier_sweeper",
+]
+
+[crates.silo-scanner]
+zone = "application"
+description = "data scanner + data usage"
+modules = [
+  "cmd::data_scanner", "cmd::data_scanner_metric", "cmd::data_usage", "cmd::data_usage_cache",
+  "cmd::data_usage_cache_gen", "cmd::scannermetric_string",
+]
+
+[crates.silo-heal]
+zone = "application"
+description = "heal sequences, background heal, MRF"
+modules = [
+  "cmd::admin_heal_ops", "cmd::background_heal_ops", "cmd::background_newdisks_heal_ops",
+  "cmd::background_newdisks_heal_ops_gen", "cmd::global_heal", "cmd::healingmetric_string", "cmd::mrf",
+  "cmd::mrf_gen",
+]
+
+[crates.silo-batch]
+zone = "application"
+description = "batch jobs (expire/replicate/rotate)"
+modules = [
+  "cmd::batch_authz", "cmd::batch_authz_gen", "cmd::batch_expire", "cmd::batch_expire_gen",
+  "cmd::batch_progress", "cmd::batch_replicate", "cmd::batch_replicate_gen", "cmd::batch_retry",
+  "cmd::batch_rotate", "cmd::batch_rotate_gen", "cmd::batchjobmetric_string",
+]
+
+[crates.silo-cluster]
+zone = "application"
+description = "NotificationSys (peer fan-out), S3PeerSys, bootstrap verification, service control"
+modules = [
+  "cmd::bootstrap_messages", "cmd::notification", "cmd::service",
+]
+
+[crates.silo-dsync]
+zone = "application"
+description = "DRWMutex algorithm, LocalLocker, NamespaceLocker impls"
+modules = [
+  "cmd::local_locker", "cmd::local_locker_gen", "cmd::namespace_lock", "cmd::shared_lock", "internal::dsync",
+]
+
+[crates.silo-s3-api]
+zone = "inbound"
+description = "S3 REST handlers, router, response/error mapping, auth handler"
+modules = [
+  "cmd::acl_handlers", "cmd::api_datatypes", "cmd::api_errors", "cmd::api_headers", "cmd::api_resources",
+  "cmd::api_response", "cmd::api_router", "cmd::api_utils", "cmd::apierrorcode_string", "cmd::auth_handler",
+  "cmd::auth_handler_unread_tags", "cmd::authtype_string", "cmd::bucket_cors_handlers",
+  "cmd::bucket_encryption_handlers", "cmd::bucket_handlers", "cmd::bucket_lifecycle_handlers",
+  "cmd::bucket_listobjects_handlers", "cmd::bucket_notification_handlers", "cmd::bucket_policy_handlers",
+  "cmd::bucket_replication_handlers", "cmd::bucket_versioning_handler", "cmd::copy_part_range",
+  "cmd::crossdomain_xml_handler", "cmd::dummy_handlers", "cmd::listen_notification_handlers",
+  "cmd::object_handlers", "cmd::object_handlers_common", "cmd::object_lambda_handlers",
+  "cmd::object_multipart_handlers", "cmd::postpolicyform", "cmd::s3_zip_handlers", "cmd::veeam_sos_api",
+]
+
+[crates.silo-admin-api]
+zone = "inbound"
+description = "admin REST handlers and router"
+modules = [
+  "cmd::admin_bucket_handlers", "cmd::admin_handler_utils", "cmd::admin_handlers",
+  "cmd::admin_handlers_config_kv", "cmd::admin_handlers_idp_config", "cmd::admin_handlers_idp_ldap",
+  "cmd::admin_handlers_idp_openid", "cmd::admin_handlers_pools", "cmd::admin_handlers_site_replication",
+  "cmd::admin_handlers_users", "cmd::admin_router", "cmd::admin_server_info", "cmd::batch_handlers",
+  "cmd::batch_handlers_gen", "cmd::consolelogger", "cmd::kms_handlers", "cmd::kms_router", "cmd::perf_tests",
+  "cmd::rebalance_admin", "cmd::speedtest", "cmd::tier_handlers",
+]
+
+[crates.silo-sts-api]
+zone = "inbound"
+description = "STS handlers"
+modules = [
+  "cmd::sts_datatypes", "cmd::sts_errors", "cmd::sts_handlers", "cmd::stserrorcode_string",
+]
+
+[crates.silo-internode-api]
+zone = "inbound"
+description = "storage/lock/peer/bootstrap REST + grid handler registration"
+modules = [
+  "cmd::bootstrap_peer_server", "cmd::bootstrap_peer_server_gen", "cmd::grid", "cmd::lock_rest_server",
+  "cmd::peer_rest_server", "cmd::peer_s3_server", "cmd::storage_rest_server",
+  "cmd::storage_rest_server_guard",
+]
+
+[crates.silo-metrics-api]
+zone = "inbound"
+description = "metrics endpoints"
+modules = [
+  "cmd::metrics_realtime", "cmd::metrics_resource", "cmd::metrics_router", "cmd::metrics_v3_handler",
+]
+
+[crates.silo-health-api]
+zone = "inbound"
+description = "health endpoints"
+modules = [
+  "cmd::healthcheck_handler", "cmd::healthcheck_router",
+]
+
+[crates.silo-console-api]
+zone = "inbound"
+description = "console inbound adapter: Angular static files, /api/v1 REST, object-manager websocket; drives ConsoleBackend, implemented over ports::object::ObjectLayer"
+modules = [
+  "console",
+]
+
+[crates.silo-telemetry]
+zone = "application"
+description = "metrics collection model (v2/v3 descriptors), http stats, scanner/decom/rebalance metrics"
+modules = [
+  "cmd::metrics", "cmd::metrics_batch", "cmd::metrics_v2", "cmd::metrics_v2_gen", "cmd::metrics_v3",
+  "cmd::metrics_v3_api", "cmd::metrics_v3_audit", "cmd::metrics_v3_bucket_replication",
+  "cmd::metrics_v3_cache", "cmd::metrics_v3_cluster_config", "cmd::metrics_v3_cluster_erasure_set",
+  "cmd::metrics_v3_cluster_health", "cmd::metrics_v3_cluster_iam", "cmd::metrics_v3_cluster_notification",
+  "cmd::metrics_v3_cluster_usage", "cmd::metrics_v3_ilm", "cmd::metrics_v3_logger_webhook",
+  "cmd::metrics_v3_replication", "cmd::metrics_v3_scanner", "cmd::metrics_v3_system_cpu",
+  "cmd::metrics_v3_system_drive", "cmd::metrics_v3_system_memory", "cmd::metrics_v3_system_network",
+  "cmd::metrics_v3_system_process", "cmd::metrics_v3_types",
+]
+
+[crates.silo-gateway-ftp]
+zone = "inbound"
+description = "FTP/SFTP gateways"
+modules = [
+  "cmd::ftp_server", "cmd::ftp_server_driver", "cmd::sftp_server", "cmd::sftp_server_driver",
+]
+
+[crates.silo-web]
+zone = "infra"
+description = "router (mux), generic middlewares, tracer, throttling, forwarder/proxy"
+modules = [
+  "cmd::generic_handlers", "cmd::generic_handlers_contrib", "cmd::handler_utils", "cmd::http_stats",
+  "cmd::http_tracer", "internal::handlers",
+]
+
+[crates.silo-http]
+zone = "infra"
+description = "server, listener, transports, deadline conn"
+modules = [
+  "internal::deadlineconn", "internal::http",
+]
+
+[crates.silo-grid]
+zone = "infra"
+description = "RPC transport lib (no business types)"
+modules = [
+  "internal::grid",
+]
+
+[crates.silo-rpc-proto]
+zone = "infra"
+description = "shared request/response messages of storage/peer/lock REST"
+modules = [
+  "cmd::lock_rest_server_common", "cmd::peer_rest_common", "cmd::storage_rest_common",
+  "cmd::storage_rest_common_gen",
+]
+
+[crates.silo-sysio]
+zone = "infra"
+description = "OS file primitives (directio, fdatasync, noatime, file lock, rename, readdir)"
+modules = [
+  "internal::disk", "internal::ioutil::append_file_nix", "internal::ioutil::append_file_windows",
+  "internal::ioutil::read_file_noatime_notsupported", "internal::ioutil::read_file_noatime_supported",
+  "internal::lock", "pkg::os",
+]
+
+[crates.silo-xl-storage]
+zone = "outbound"
+description = "local disk StorageAPI"
+modules = [
+  "cmd::is_dir_empty_linux", "cmd::is_dir_empty_other", "cmd::os_dirent_fileino", "cmd::os_dirent_ino",
+  "cmd::os_dirent_namelen_bsd", "cmd::os_dirent_namelen_linux", "cmd::os_instrumented", "cmd::os_other",
+  "cmd::os_readdir_common", "cmd::os_reliable", "cmd::os_rename_linux", "cmd::os_rename_nolinux",
+  "cmd::os_unix", "cmd::os_windows", "cmd::osmetric_string", "cmd::storagemetric_string", "cmd::xl_storage",
+  "cmd::xl_storage_disk_id_check", "cmd::xl_storage_noatime_notsupported",
+  "cmd::xl_storage_noatime_supported",
+]
+
+[crates.silo-erasure]
+zone = "outbound"
+description = "ObjectLayer over sets/pools"
+modules = [
+  "cmd::bitrot", "cmd::bitrot_streaming", "cmd::bitrot_whole", "cmd::decommetric_string", "cmd::erasure",
+  "cmd::erasure_coding", "cmd::erasure_common", "cmd::erasure_decode", "cmd::erasure_encode",
+  "cmd::erasure_healing", "cmd::erasure_healing_common", "cmd::erasure_metadata",
+  "cmd::erasure_metadata_utils", "cmd::erasure_multipart", "cmd::erasure_multipart_listing",
+  "cmd::erasure_object", "cmd::erasure_server_pool", "cmd::erasure_server_pool_consistency",
+  "cmd::erasure_server_pool_decom", "cmd::erasure_server_pool_decom_gen",
+  "cmd::erasure_server_pool_delete_all", "cmd::erasure_server_pool_lifecycle",
+  "cmd::erasure_server_pool_locks", "cmd::erasure_server_pool_migration",
+  "cmd::erasure_server_pool_rebalance", "cmd::erasure_server_pool_rebalance_gen",
+  "cmd::erasure_server_pool_tier_ownership", "cmd::erasure_sets", "cmd::erasure_utils",
+  "cmd::erasure_version_purge", "cmd::format_erasure", "cmd::metacache", "cmd::metacache_bucket",
+  "cmd::metacache_entries", "cmd::metacache_gen", "cmd::metacache_manager", "cmd::metacache_marker",
+  "cmd::metacache_server_pool", "cmd::metacache_set", "cmd::metacache_set_gen", "cmd::metacache_stream",
+  "cmd::metacache_walk", "cmd::metacache_walk_gen", "cmd::prepare_storage", "cmd::rebalancemetric_string",
+  "cmd::rebalstatus_string",
+]
+
+[crates.silo-rpc-client]
+zone = "outbound"
+description = "remote StorageAPI/NetLocker, PeerClient, PeerS3Client, bootstrap client"
+modules = [
+  "cmd::lock_rest_client", "cmd::peer_rest_client", "cmd::peer_s3_client", "cmd::storage_rest_client",
+  "internal::rest",
+]
+
+[crates.silo-adapter-iam-store]
+zone = "outbound"
+description = "IamStore over ObjectStore / etcd"
+modules = [
+  "cmd::iam_etcd_store", "cmd::iam_object_store",
+]
+
+[crates.silo-adapter-etcd]
+zone = "outbound"
+description = "etcd client, ConfigStore(etcd), DnsStore"
+modules = [
+  "cmd::etcd", "internal::config::dns", "internal::config::etcd", "pkg::etcd",
+]
+
+[crates.silo-adapter-kms]
+zone = "outbound"
+description = "MinKMS, KES, static key, stub"
+modules = [
+  "internal::kms::config", "internal::kms::kes", "internal::kms::secret_key", "internal::kms::stub",
+  "kms_go",
+]
+
+[crates.silo-adapter-tier]
+zone = "outbound"
+description = "S3 / Azure / GCS / MinIO warm backends"
+modules = [
+  "cmd::warm_backend_azure", "cmd::warm_backend_gcs", "cmd::warm_backend_minio", "cmd::warm_backend_s3",
+]
+
+[crates.silo-adapter-notify]
+zone = "outbound"
+description = "webhook amqp kafka mqtt ... targets, lambda webhook, FS queue store"
+modules = [
+  "internal::config::lambda", "internal::config::notify", "internal::event::target",
+  "internal::store::batch", "internal::store::queuestore",
+]
+
+[crates.silo-adapter-logsink]
+zone = "outbound"
+description = "http / kafka / console log targets"
+modules = [
+  "internal::logger::target",
+]
+
+[crates.silo-adapter-idp]
+zone = "outbound"
+description = "LDAP, OpenID, AuthN/AuthZ plugins"
+modules = [
+  "internal::config::identity::ldap", "internal::config::identity::openid",
+  "internal::config::identity::plugin", "internal::config::identity::tls", "internal::config::policy::opa",
+  "internal::config::policy::plugin", "pkg::go_ldap", "pkg::ldap",
+]
+
+[crates.silo-adapter-s3client]
+zone = "outbound"
+description = "SigV4 S3 client, RemoteTarget impl, internal client"
+modules = [
+  "minio_go",
+]
+
+[crates.silo-adapter-admin-client]
+zone = "outbound"
+description = "madmin AdminClient (site replication peers)"
+modules = [
+  "madmin::client",
+]
+
+[crates.silo-adapter-sysinfo]
+zone = "outbound"
+description = "cpu/mem/net/drive/cgroup, mountinfo, perf probes"
+modules = [
+  "internal::mountinfo", "pkg::sys",
+]
+
+[crates.silo-adapter-tls]
+zone = "outbound"
+description = "cert manager / hot reload, root CAs"
+modules = [
+  "internal::config::certs", "internal::config::certsinfo", "pkg::certs",
+]
+
+[crates.silo-adapter-metrics-prom]
+zone = "outbound"
+description = "Prometheus rendering (no first-party module yet; vendor/prometheus shim)"
+modules = []
+
+[crates.silo-logger]
+zone = "horizontal"
+description = "logger facade, reqinfo, audit message, logonce, logrotate"
+modules = [
+  "cmd::logging", "internal::logger",
+]
+
+[crates.silo-app]
+zone = "root"
+description = "composition root: AppState, build_app(), stages, routers assembly, globals"
+modules = [
+  "cmd::build_constants", "cmd::common_main", "cmd::config_dir", "cmd::globals", "cmd::healthcheck_main",
+  "cmd::main", "cmd::routers", "cmd::server_main", "cmd::server_rlimit", "cmd::server_startup_msg",
+  "cmd::signals", "lib", "main", "bootstrap",
+]
+
+[crates.shim-deleted]
+zone = "shim"
+description = "deleted outright (spec 5): in-place update is permanently disabled, profilers behind a feature"
+modules = [
+  "cmd::fmt_gen", "cmd::update", "cmd::update_notifier", "pkg::console", "pkg::sftp", "vendor::debug",
+  "vendor::fgprof", "vendor::loads", "vendor::mousetrap", "vendor::pb", "vendor::pprof",
+  "vendor::selfupdate", "vendor::sio_go", "vendor::trace",
+]
+
+[crates.shim-prelude]
+zone = "shim"
+description = "crate::prelude: glob seam re-exporting vendor/crypto/store/logger/hash items into every ported file"
+modules = [
+  "prelude",
+]
+
+[crates.shim-stdlib]
+zone = "shim"
+description = "Go stdlib mimics: delete by rewriting call sites to Rust idioms"
+modules = [
+  "vendor::base64", "vendor::bufio", "vendor::bytes", "vendor::bytes_pkg", "vendor::crc32",
+  "vendor::crypto_sha512", "vendor::crypto_tls", "vendor::crypto_x509", "vendor::encoding_xml",
+  "vendor::filepath", "vendor::filepathx", "vendor::fmt", "vendor::gob", "vendor::hash", "vendor::hex",
+  "vendor::httptest", "vendor::io", "vendor::iterator", "vendor::json", "vendor::log", "vendor::maps",
+  "vendor::md5", "vendor::mime", "vendor::multipart", "vendor::net", "vendor::option", "vendor::os",
+  "vendor::path", "vendor::runtime", "vendor::set", "vendor::sort", "vendor::subtle", "vendor::sync",
+  "vendor::sync_atomic", "vendor::syscall", "vendor::testing", "vendor::textproto", "vendor::time",
+  "vendor::tls", "vendor::x509", "vendor::xml", "vendor::xxml",
+]
+
+[crates.shim-kernel-helper]
+zone = "shim"
+description = "Go stdlib/utility mimics that become silo-kernel helpers first, then removed (context -> kernel::Context)"
+modules = [
+  "vendor::context", "vendor::errors", "vendor::fcolor", "vendor::humanize", "vendor::strconv",
+  "vendor::strings", "vendor::tags",
+]
+
+[crates.shim-web]
+zone = "shim"
+description = "net/http, mux, url, gzip, dns mimics -> http+url crates behind silo-web / silo-http"
+modules = [
+  "vendor::dns2", "vendor::dnscache", "vendor::gzhttp", "vendor::gzip", "vendor::http", "vendor::mux",
+  "vendor::net_http", "vendor::net_textproto", "vendor::net_url", "vendor::url",
+]
+
+[crates.shim-real-crate]
+zone = "shim"
+description = "equivalents of real crates already in Cargo.toml: delete, use the crate"
+modules = [
+  "vendor::blake2b", "vendor::bytebufferpool", "vendor::cors", "vendor::highwayhash",
+  "vendor::klauspost_zip", "vendor::msgp", "vendor::pbzip2", "vendor::readahead", "vendor::reedsolomon",
+  "vendor::s2", "vendor::shortuuid", "vendor::singleflight", "vendor::tar", "vendor::uuid", "vendor::xsync",
+  "vendor::xxh3", "vendor::yaml", "vendor::zip", "vendor::zipindex", "vendor::zstd",
+]
+
+[crates.shim-sdk-tier]
+zone = "shim"
+description = "third-party SDK shims that move into the tier adapter/crate"
+modules = [
+  "vendor::azblob", "vendor::azcore", "vendor::azidentity", "vendor::googleapi", "vendor::storage",
+]
+
+[crates.shim-sdk-notify]
+zone = "shim"
+description = "third-party SDK shims that move into the notify adapter/crate"
+modules = [
+  "vendor::go_metrics", "vendor::sarama", "vendor::sarama_tls", "vendor::scram",
+]
+
+[crates.shim-sdk-etcd]
+zone = "shim"
+description = "third-party SDK shims that move into the etcd adapter/crate"
+modules = [
+  "vendor::etcd",
+]
+
+[crates.shim-sdk-kms]
+zone = "shim"
+description = "third-party SDK shims that move into the kms adapter/crate"
+modules = [
+  "vendor::kes",
+]
+
+[crates.shim-sdk-idp]
+zone = "shim"
+description = "third-party SDK shims that move into the idp adapter/crate"
+modules = [
+  "vendor::jwtgo", "vendor::jwtreq", "vendor::oauth2", "vendor::oidc",
+]
+
+[crates.shim-sdk-sysinfo]
+zone = "shim"
+description = "third-party SDK shims that move into the sysinfo adapter/crate"
+modules = [
+  "vendor::dperf", "vendor::gopsutil", "vendor::procfs",
+]
+
+[crates.shim-sdk-metrics-prom]
+zone = "shim"
+description = "third-party SDK shims that move into the metrics-prom adapter/crate"
+modules = [
+  "vendor::client_model", "vendor::expfmt", "vendor::prometheus",
+]
+
+[crates.shim-sdk-gateway-ftp]
+zone = "shim"
+description = "third-party SDK shims that move into the gateway-ftp adapter/crate"
+modules = [
+  "vendor::ftp", "vendor::sftp", "vendor::ssh",
+]
+
+[crates.shim-sdk-console]
+zone = "shim"
+description = "third-party SDK shims that move into the console adapter/crate"
+modules = [
+  "vendor::console", "vendor::console_api", "vendor::console_objects", "vendor::console_operations", "vendor::consoleapi",
+  "vendor::consolecerts", "vendor::consoleoauth2",
+]
+
+[crates.shim-sdk-s3select]
+zone = "shim"
+description = "third-party SDK shims that move into the s3select adapter/crate"
+modules = [
+  "vendor::csvparser", "vendor::jsoniter", "vendor::parquetgo", "vendor::participle", "vendor::simdjson",
+]
+
+[crates.shim-sdk-app]
+zone = "shim"
+description = "third-party SDK shims that move into the app adapter/crate"
+modules = [
+  "vendor::cli",
+]
+
+[crates.shim-sdk-s3client]
+zone = "shim"
+description = "third-party SDK shims that move into the s3client adapter/crate"
+modules = [
+  "vendor::s3utils",
+]
+
+[crates.shim-sdk-sysio]
+zone = "shim"
+description = "third-party SDK shims that move into the sysio adapter/crate"
+modules = [
+  "vendor::xattr",
+]
+
+[crates.shim-glob-seams]
+zone = "shim"
+description = "namespace roots (mod.rs) that glob re-export every file of a Go package; not real modules"
+modules = [
+  "cmd", "internal", "pkg", "vendor",
+]
+
+# ------------------------------------------------------------------ contexts and layer maps (spec 1.4)
+# Contexts with requests and/or durable state.  Layers apply to edges between modules of the same context.
+# `_gen` generated companions inherit the layer of their parent stem.
+[contexts.s3]
+description = "S3 data plane: silo-s3-api (Presentation+Validation) + silo-objsvc (Business Logic)"
+crates = [
+  "silo-s3-api", "silo-objsvc",
+]
+presentation = [
+  "cmd::api_router", "cmd::api_headers", "cmd::api_resources", "cmd::api_response", "cmd::api_errors",
+  "cmd::apierrorcode_string", "cmd::api_datatypes", "cmd::acl_handlers", "cmd::bucket_cors_handlers",
+  "cmd::bucket_encryption_handlers", "cmd::bucket_handlers", "cmd::bucket_lifecycle_handlers",
+  "cmd::bucket_listobjects_handlers", "cmd::bucket_notification_handlers", "cmd::bucket_policy_handlers",
+  "cmd::bucket_replication_handlers", "cmd::bucket_versioning_handler", "cmd::object_handlers",
+  "cmd::object_handlers_common", "cmd::object_multipart_handlers", "cmd::object_lambda_handlers",
+  "cmd::s3_zip_handlers", "cmd::listen_notification_handlers", "cmd::dummy_handlers",
+  "cmd::crossdomain_xml_handler", "cmd::veeam_sos_api",
+]
+validation = [
+  "cmd::auth_handler", "cmd::auth_handler_unread_tags", "cmd::authtype_string", "cmd::postpolicyform",
+  "cmd::copy_part_range", "cmd::api_utils",
+]
+logic = [
+  "cmd::object_api_common", "cmd::object_api_utils", "cmd::untar", "cmd::post_policy_fan_out",
+]
+persistence = []
+
+[contexts.admin]
+description = "admin API"
+crates = [
+  "silo-admin-api",
+]
+presentation = [
+  "cmd::admin_router", "cmd::admin_handlers", "cmd::admin_handlers_config_kv",
+  "cmd::admin_handlers_idp_config", "cmd::admin_handlers_idp_ldap", "cmd::admin_handlers_idp_openid",
+  "cmd::admin_handlers_pools", "cmd::admin_handlers_site_replication", "cmd::admin_handlers_users",
+  "cmd::admin_bucket_handlers", "cmd::admin_server_info", "cmd::batch_handlers", "cmd::tier_handlers",
+  "cmd::kms_handlers", "cmd::kms_router", "cmd::rebalance_admin", "cmd::perf_tests", "cmd::speedtest",
+  "cmd::consolelogger",
+]
+validation = [
+  "cmd::admin_handler_utils",
+]
+logic = []
+persistence = []
+
+[contexts.sts]
+description = "STS API"
+crates = [
+  "silo-sts-api",
+]
+presentation = [
+  "cmd::sts_handlers", "cmd::sts_errors", "cmd::stserrorcode_string",
+]
+validation = [
+  "cmd::sts_datatypes",
+]
+logic = []
+persistence = []
+
+[contexts.internode]
+description = "internode REST/grid server side"
+crates = [
+  "silo-internode-api",
+]
+presentation = [
+  "cmd::storage_rest_server", "cmd::lock_rest_server", "cmd::peer_rest_server", "cmd::peer_s3_server",
+  "cmd::bootstrap_peer_server", "cmd::grid",
+]
+validation = [
+  "cmd::storage_rest_server_guard",
+]
+logic = []
+persistence = []
+
+[contexts.iam]
+description = "IAM"
+crates = [
+  "silo-iam", "silo-adapter-iam-store",
+]
+presentation = []
+validation = [
+  "cmd::user_provider_utils",
+]
+logic = [
+  "cmd::iam", "cmd::iam_store", "cmd::iam_group_revision", "cmd::iam_revision", "cmd::iam_revision_index",
+  "cmd::iam_replication_protocol",
+]
+persistence = [
+  "cmd::iam_object_store", "cmd::iam_etcd_store",
+]
+
+[contexts.bucket-meta]
+description = "bucket metadata"
+crates = [
+  "silo-bucket-meta",
+]
+presentation = []
+validation = [
+  "cmd::policy_strict",
+]
+logic = [
+  "cmd::bucket_metadata", "cmd::bucket_metadata_replication", "cmd::bucket_metadata_sys",
+  "cmd::bucket_policy", "cmd::bucket_quota", "cmd::bucket_versioning", "cmd::bucket_object_lock",
+  "cmd::bucket_encryption", "internal::bucket::bandwidth",
+]
+persistence = []
+
+[contexts.replication]
+description = "bucket replication"
+crates = [
+  "silo-replication",
+]
+presentation = []
+validation = [
+  "cmd::replication_trust",
+]
+logic = [
+  "cmd::bucket_replication", "cmd::bucket_replication_metrics", "cmd::bucket_replication_stats",
+  "cmd::bucket_replication_utils", "cmd::bucket_targets", "cmd::replica_content",
+]
+persistence = []
+
+[contexts.site-repl]
+description = "site replication"
+crates = [
+  "silo-site-repl",
+]
+presentation = []
+validation = []
+logic = [
+  "cmd::site_replication", "cmd::site_replication_metadata", "cmd::site_replication_metrics",
+  "cmd::site_replication_utils",
+]
+persistence = []
+
+[contexts.ilm]
+description = "lifecycle"
+crates = [
+  "silo-ilm",
+]
+presentation = []
+validation = [
+  "cmd::ilm_config",
+]
+logic = [
+  "cmd::bucket_lifecycle", "cmd::bucket_lifecycle_audit", "cmd::bucket_lifecycle_incomplete",
+  "cmd::lceventsrc_string", "cmd::restore_attempt", "cmd::restore_capability", "cmd::restore_stage",
+]
+persistence = []
+
+[contexts.tier]
+description = "tiering"
+crates = [
+  "silo-tier", "silo-adapter-tier",
+]
+presentation = []
+validation = []
+logic = [
+  "cmd::tier", "cmd::tier_sweeper", "cmd::tier_last_day_stats",
+]
+persistence = [
+  "cmd::warm_backend_s3", "cmd::warm_backend_azure", "cmd::warm_backend_gcs", "cmd::warm_backend_minio",
+]
+
+[contexts.scanner]
+description = "data scanner"
+crates = [
+  "silo-scanner",
+]
+presentation = []
+validation = []
+logic = [
+  "cmd::data_scanner", "cmd::data_scanner_metric", "cmd::data_usage", "cmd::data_usage_cache",
+  "cmd::scannermetric_string",
+]
+persistence = []
+
+[contexts.notify]
+description = "event notification"
+crates = [
+  "silo-notify", "silo-adapter-notify",
+]
+presentation = []
+validation = []
+logic = [
+  "cmd::event_notification", "cmd::notification_summary", "internal::event::targetlist",
+]
+persistence = [
+  "internal::event::target", "internal::store::queuestore", "internal::store::batch",
+]
+
+[contexts.batch]
+description = "batch jobs"
+crates = [
+  "silo-batch",
+]
+presentation = []
+validation = [
+  "cmd::batch_authz",
+]
+logic = [
+  "cmd::batch_expire", "cmd::batch_progress", "cmd::batch_replicate", "cmd::batch_retry",
+  "cmd::batch_rotate", "cmd::batchjobmetric_string",
+]
+persistence = []
+
+[contexts.erasure]
+description = "erasure ObjectLayer engine"
+crates = [
+  "silo-erasure",
+]
+presentation = [
+  "cmd::erasure_server_pool",
+]
+validation = []
+logic = [
+  "cmd::bitrot", "cmd::bitrot_streaming", "cmd::bitrot_whole", "cmd::decommetric_string", "cmd::erasure",
+  "cmd::erasure_coding", "cmd::erasure_common", "cmd::erasure_decode", "cmd::erasure_encode",
+  "cmd::erasure_healing", "cmd::erasure_healing_common", "cmd::erasure_metadata",
+  "cmd::erasure_metadata_utils", "cmd::erasure_multipart", "cmd::erasure_multipart_listing",
+  "cmd::erasure_object", "cmd::erasure_server_pool_consistency", "cmd::erasure_server_pool_decom",
+  "cmd::erasure_server_pool_delete_all", "cmd::erasure_server_pool_lifecycle",
+  "cmd::erasure_server_pool_locks", "cmd::erasure_server_pool_migration",
+  "cmd::erasure_server_pool_rebalance", "cmd::erasure_server_pool_tier_ownership", "cmd::erasure_utils",
+  "cmd::erasure_version_purge", "cmd::metacache", "cmd::metacache_bucket", "cmd::metacache_entries",
+  "cmd::metacache_manager", "cmd::metacache_marker", "cmd::metacache_server_pool", "cmd::metacache_set",
+  "cmd::metacache_stream", "cmd::metacache_walk", "cmd::rebalancemetric_string", "cmd::rebalstatus_string",
+]
+persistence = [
+  "cmd::erasure_sets", "cmd::format_erasure", "cmd::prepare_storage",
+]
+
+[contexts.xl-storage]
+description = "local disk StorageAPI"
+crates = [
+  "silo-xl-storage",
+]
+presentation = [
+  "cmd::xl_storage",
+]
+validation = [
+  "cmd::xl_storage_disk_id_check",
+]
+logic = [
+  "cmd::osmetric_string", "cmd::storagemetric_string",
+]
+persistence = [
+  "cmd::is_dir_empty_linux", "cmd::is_dir_empty_other", "cmd::os_dirent_fileino", "cmd::os_dirent_ino",
+  "cmd::os_dirent_namelen_bsd", "cmd::os_dirent_namelen_linux", "cmd::os_instrumented", "cmd::os_other",
+  "cmd::os_readdir_common", "cmd::os_reliable", "cmd::os_rename_linux", "cmd::os_rename_nolinux",
+  "cmd::os_unix", "cmd::os_windows", "cmd::xl_storage_noatime_notsupported",
+  "cmd::xl_storage_noatime_supported",
+]
+
+[contexts.rpc-client]
+description = "internode REST client side"
+crates = [
+  "silo-rpc-client",
+]
+presentation = [
+  "cmd::storage_rest_client", "cmd::lock_rest_client", "cmd::peer_rest_client", "cmd::peer_s3_client",
+]
+validation = []
+logic = []
+persistence = [
+  "internal::rest",
+]
+
+# ------------------------------------------------------------------ single-module / N/A contexts (spec 1.4)
+[single_module]
+silo-kernel = "single module; no cross-module edges"
+silo-policy = "single module; no cross-module edges"
+silo-madmin = "single module; DTOs only"
+silo-types = "single module; vocabulary"
+silo-bucket-rules = "single module; rule engines"
+silo-auth = "single module; no cross-module edges"
+silo-s3select = "single module; Data Model N/A"
+silo-dsync = "single module (algorithm)"
+silo-grid = "single module; transport lib"
+silo-telemetry = "single module"
+silo-logger = "single module (horizontal, allow-listed)"
+silo-sysio = "single module"
+silo-dare = "single module"
+silo-config = "single module; model + parsing"
+silo-crypto = "single module"
+silo-cluster = "single module"
+silo-heal = "single module"
+silo-web = "single module; infra"
+silo-http = "single module; infra"
+silo-rpc-proto = "single module; messages only"
+silo-metrics-api = "single module"
+silo-health-api = "single module"
+silo-gateway-ftp = "single module"
+
+# ------------------------------------------------------------------ declared-interface registry (201.2)
+# What a context exports across its boundary and which ports it consumes; `internal` names must not appear outside.
+# Names are the TARGET names from the spec; archlint v1 only validates that registry contexts exist (not enforced by name).
+[interfaces.s3]
+exports = [
+  "objsvc::{ObjectService, BucketService, MultipartService} (facade for ftp/sftp and admin)",
+  "command structs constructed by s3-api::validation (ValidatedPutObject-style; owned by objsvc)",
+  "ObjectInfo / ObjectError (owned by silo-types)",
+]
+consumes_ports = [
+  "ObjectLayer",
+  "EventPublisher",
+  "ReplicationScheduler",
+  "BucketConfigView",
+  "Kms",
+  "Authorizer",
+]
+internal = [
+  "ObjectOptions",
+  "FileInfo",
+  "StorageAPI (must not appear in handler signatures)",
+  "objectAPIHandlers.ObjectAPI closure (removed by M3.2)",
+]
+note = "Presentation -> Validation -> objsvc service -> objsvc gateway -> ports; presentation -> silo-web; validation -> silo-auth"
+
+[interfaces.admin]
+exports = [
+  "registerAdminRouter",
+  "registerKMSRouter",
+]
+consumes_ports = [
+  "Authorizer(AdminAction)",
+  "PoolAdmin",
+  "Kms",
+  "ClusterBroadcast",
+]
+internal = [
+  "admin handler structs",
+]
+note = "calls facades of iam, bucket-meta, heal, batch, site-repl, tier, cluster; holds no port handles"
+
+[interfaces.sts]
+exports = [
+  "registerSTSRouter",
+]
+consumes_ports = [
+  "IamService facade",
+]
+internal = [
+  "sts handler structs",
+]
+note = ""
+
+[interfaces.internode]
+exports = [
+  "registerStorageRESTHandlers",
+  "registerPeerRESTHandlers",
+  "registerBootstrapRESTHandlers",
+  "registerLockRESTHandlers",
+  "registerDistErasureRouters",
+]
+consumes_ports = [
+  "StorageAPI",
+  "NetLocker",
+  "PeerClient",
+]
+internal = [
+  "LocalDrives handle map",
+]
+note = "persistence = local StorageAPI handle map"
+
+[interfaces.iam]
+exports = [
+  "IamService",
+  "IAMSys facade",
+  "Authorizer impl",
+  "AssumeRole/NewServiceAccount",
+]
+consumes_ports = [
+  "IamStore",
+  "ClusterBroadcast",
+  "ConfigView",
+  "OpenIdProvider",
+  "LdapDirectory",
+]
+internal = [
+  "IAMStoreSys",
+  "iamCache",
+  "revision machinery",
+]
+note = "gateway holds Arc<dyn IamStore>; lock/unlock/iamCache leave the IamStore port (M1.7)"
+
+[interfaces.bucket-meta]
+exports = [
+  "BucketMetadataSys facade",
+  "BucketConfigView impl",
+]
+consumes_ports = [
+  "SystemObjectStore",
+  "ClusterBroadcast",
+]
+internal = [
+  "per-bucket subsystem caches",
+]
+note = "gateway holds SystemObjectStore"
+
+[interfaces.replication]
+exports = [
+  "ReplicationScheduler impl",
+  "replication pool/stats facade",
+]
+consumes_ports = [
+  "RemoteTarget",
+  "ObjectLayer(narrow)",
+  "BucketConfigView",
+  "EventPublisher",
+]
+internal = [
+  "worker pools",
+  "resync state",
+]
+note = ""
+
+[interfaces.site-repl]
+exports = [
+  "SiteReplicationSys facade",
+]
+consumes_ports = [
+  "RemoteAdmin",
+  "Authorizer",
+  "BucketConfigView",
+  "SystemObjectStore",
+]
+internal = [
+  "peer state",
+]
+note = ""
+
+[interfaces.ilm]
+exports = [
+  "LifecycleHooks impl",
+  "restore facade",
+]
+consumes_ports = [
+  "ObjectLayer(narrow)",
+  "TierGateway",
+  "EventPublisher",
+  "BucketConfigView",
+]
+internal = [
+  "expiry/transition state",
+]
+note = ""
+
+[interfaces.tier]
+exports = [
+  "TierGateway impl",
+  "TierConfigMgr facade",
+]
+consumes_ports = [
+  "WarmBackendFactory",
+  "SystemObjectStore",
+]
+internal = [
+  "tier sweeper state",
+]
+note = "adapter-tier implements WarmBackend; newWarmBackend factory moves to silo-app"
+
+[interfaces.scanner]
+exports = [
+  "scanner start facade",
+  "data usage facade",
+]
+consumes_ports = [
+  "ObjectLayer(ScanOps)",
+  "LifecycleHooks",
+  "ReplicationScheduler",
+  "HealQueue",
+]
+internal = [
+  "cycle state",
+  "data usage cache",
+]
+note = ""
+
+[interfaces.notify]
+exports = [
+  "EventPublisher impl",
+  "EventNotifier facade",
+  "TargetList",
+]
+consumes_ports = [
+  "EventTarget",
+  "TargetStore",
+]
+internal = [
+  "listen pubsub wiring",
+]
+note = "adapter-notify implements EventTarget/TargetStore"
+
+[interfaces.batch]
+exports = [
+  "batch job pool facade",
+]
+consumes_ports = [
+  "ObjectLayer(narrow)",
+  "RemoteTarget",
+  "BucketConfigView",
+]
+internal = [
+  "job state machines",
+]
+note = ""
+
+[interfaces.erasure]
+exports = [
+  "ObjectLayer impl (erasureServerPools)",
+  "PoolAdmin",
+  "TopologyInfo",
+  "DiskAdmin",
+]
+consumes_ports = [
+  "StorageFactory",
+  "StorageAPI",
+  "NetLocker",
+  "EngineEnv (ConfigView, BucketConfigView, HealQueue, TracePublisher, LifecycleHooks, ClusterBroadcast)",
+]
+internal = [
+  "erasureObjects",
+  "erasureSets",
+  "metacache*",
+  "bitrot*",
+]
+note = "disks module holds Arc<dyn StorageAPI>/NetLocker; must not import any application context (back-edge removed by EngineEnv, M1.10)"
+
+[interfaces.xl-storage]
+exports = [
+  "StorageAPI impl (xlStorage + xlStorageDiskIDCheck)",
+]
+consumes_ports = []
+internal = [
+  "xl.meta merge logic",
+  "fs calls via silo-sysio",
+]
+note = ""
+
+[interfaces.rpc-client]
+exports = [
+  "StorageAPI (remote)",
+  "NetLocker (remote)",
+  "PeerClient",
+  "PeerS3Client",
+  "BootstrapClient",
+]
+consumes_ports = []
+internal = [
+  "retry/health/backoff",
+  "grid/REST transport",
+]
+note = ""
+
