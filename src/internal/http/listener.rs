@@ -30,17 +30,35 @@ pub fn raw_conn_of(s: &tokio::net::TcpSocket) -> RawConn {
 
 // net_ListenConfig_Listen - stand-in for (&net.ListenConfig{Control: control}).Listen(ctx, "tcp", address)
 pub async fn net_ListenConfig_Listen(control: Option<&ControlFn>, network: &str, address: &str) -> Result<tokio::net::TcpListener> {
-    let addr = tokio::net::lookup_host(address.to_string())
-        .await?
-        .next()
-        .ok_or_else(|| anyhow!("listen {} {}: no suitable address found", network, address))?;
-    let sock = if addr.is_ipv4() { tokio::net::TcpSocket::new_v4()? } else { tokio::net::TcpSocket::new_v6()? };
-    sock.set_reuseaddr(true)?;
-    if let Some(c) = control {
-        let _ = c(network, address, raw_conn_of(&sock));
+    // Go's net.Listen treats an empty host (":9000") as the wildcard address (dual-stack when IPv6 is
+    // available); the system resolver rejects an empty host, so spell the wildcards out.
+    let addrs: Vec<std::net::SocketAddr> = match address.strip_prefix(':').map(|p| p.parse::<u16>()) {
+        Some(Ok(port)) => vec![
+            std::net::SocketAddr::from((std::net::Ipv6Addr::UNSPECIFIED, port)),
+            std::net::SocketAddr::from((std::net::Ipv4Addr::UNSPECIFIED, port)),
+        ],
+        _ => tokio::net::lookup_host(address.to_string()).await?.collect(),
+    };
+    if addrs.is_empty() {
+        return Err(anyhow!("listen {} {}: no suitable address found", network, address));
     }
-    sock.bind(addr)?;
-    Ok(sock.listen(1024)?)
+    let mut last: Option<Error> = None;
+    for addr in addrs {
+        let r: Result<tokio::net::TcpListener> = (|| {
+            let sock = if addr.is_ipv4() { tokio::net::TcpSocket::new_v4()? } else { tokio::net::TcpSocket::new_v6()? };
+            sock.set_reuseaddr(true)?;
+            if let Some(c) = control {
+                let _ = c(network, address, raw_conn_of(&sock));
+            }
+            sock.bind(addr)?;
+            Ok(sock.listen(1024)?)
+        })();
+        match r {
+            Ok(l) => return Ok(l),
+            Err(e) => last = Some(e),
+        }
+    }
+    Err(last.unwrap())
 }
 
 // IdleState - the deadline settings of one accepted connection, shared between the connection itself (which is

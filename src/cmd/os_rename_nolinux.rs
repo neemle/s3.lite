@@ -10,3 +10,8 @@ use crate::vendor::os;
 pub fn RenameSys(src: &str, dst: &str) -> Result<()> {
     os::Rename(src, dst)
 }
+
+// isLinkError reports whether err is (or wraps) an *os.LinkError, the error of os.Rename / os.Link / os.Symlink.
+pub fn isLinkError(err: &anyhow::Error) -> bool {
+    err.chain().any(|e| e.is::<os::LinkError>())
+}

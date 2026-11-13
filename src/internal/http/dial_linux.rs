@@ -154,8 +154,8 @@ pub fn NewInternodeDialContext(dialTimeout: Duration, opts: TCPOptions) -> DialC
             if let Some(DriveOPTimeout) = &opts.DriveOPTimeout {
                 // Read deadlines are sufficient for now as per various
                 // scenarios of hung node detection, we may add Write deadlines
-                // if needed later on.
-                return Ok(Box::new(deadlineconn::New(conn).WithReadDeadline(DriveOPTimeout())) as Conn);
+                // if needed later on. (IdleConn is the async stand-in for deadlineconn.DeadlineConn.)
+                return Ok(Box::new(IdleConn::new(conn, DriveOPTimeout(), Duration::ZERO)) as Conn);
             }
             Ok(conn)
         }

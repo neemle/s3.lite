@@ -72,7 +72,7 @@ pub const LargeBlock: usize = 1 * 1024 * 1024; // Default r/w block size for nor
 // AlignedBytePool is a pool of fixed size aligned blocks
 pub struct AlignedBytePool {
     pub size: usize,
-    pub p: bpool::Pool<Box<Vec<u8>>>,
+    pub p: bpool::Pool<Box<disk::AlignedBuf>>,
 }
 
 // NewAlignedBytePool creates a new pool with the specified size.
@@ -97,12 +97,12 @@ pub static ODirectPoolSmall: Lazy<AlignedBytePool> = Lazy::new(|| NewAlignedByte
 
 impl AlignedBytePool {
     // Get a block.
-    pub fn Get(&self) -> Box<Vec<u8>> {
+    pub fn Get(&self) -> Box<disk::AlignedBuf> {
         self.p.Get()
     }
 
     // Put a block.
-    pub fn Put(&self, pb: Box<Vec<u8>>) {
+    pub fn Put(&self, pb: Box<disk::AlignedBuf>) {
         if pb.len() == self.size {
             self.p.Put(pb);
         }

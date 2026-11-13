@@ -12,6 +12,11 @@ fn errnoIs(err: &anyhow::Error, errno: i32) -> bool {
 }
 
 fn asPathErr(err: &anyhow::Error) -> Option<&std::io::Error> {
+    // errors.As(err, &pathErr) with a *os.PathError: an os.LinkError (rename/link/symlink) is a distinct type
+    // and never matches, even though it wraps an errno.
+    if isLinkError(err) {
+        return None;
+    }
     err.chain().find_map(|e| e.downcast_ref::<std::io::Error>())
 }
 

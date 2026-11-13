@@ -173,7 +173,7 @@ impl xlStorage {
             Err(err) => return Err(osErrToFileErr(Some(err)).unwrap()),
         };
 
-        let mut bufp: Box<Vec<u8>>;
+        let mut bufp: Box<disk::AlignedBuf>;
         let small = fileSize <= xioutil::SmallBlock as i64;
         if small {
             bufp = xioutil::ODirectPoolSmall.Get();

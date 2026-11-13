@@ -27,15 +27,8 @@ pub fn access(name: &str) -> Result<()> {
 // openFileWithFD return 'fd' based file descriptor
 pub fn openFileWithFD(name: &str, flag: i32, perm: os::FileMode) -> Result<i32> {
     // NOTE: Go's `defer updateOSMetrics(..)(err)` evaluates err at the defer statement (nil).
-    let _defer;
-    match flag & writeMode {
-        x if x == writeMode => {
-            _defer = scopeguard::guard(updateOSMetrics(osMetricOpenFileWFd, &[name]), |f| f(None));
-        }
-        _ => {
-            _defer = scopeguard::guard(updateOSMetrics(osMetricOpenFileRFd, &[name]), |f| f(None));
-        }
-    }
+    let metric = if flag & writeMode == writeMode { osMetricOpenFileWFd } else { osMetricOpenFileRFd };
+    let _defer = scopeguard::guard(updateOSMetrics(metric, &[name]), |f: Box<dyn FnOnce(Option<&Error>) + Send>| f(None));
     let cname = std::ffi::CString::new(name).map_err(|e| anyhow!("{}", e))?;
     let fd = unsafe { libc::open(cname.as_ptr(), flag | libc::O_CLOEXEC, perm.0 as libc::c_uint) };
     if fd < 0 {
@@ -93,21 +86,21 @@ pub fn osMkdirAll(dirPath: &str, perm: os::FileMode, baseDir: &str) -> Result<()
 
 // The buffer must be at least a block long.
 // refer https://github.com/golang/go/issues/24015
-pub const blockSize: usize = 8 << 10; // 8192
+const blockSize: usize = 8 << 10; // 8192
 
 // By default at least 128 entries in single getdents call (1MiB buffer)
 pub static direntPool: LazyLock<bpool::Pool<Vec<u8>>> = LazyLock::new(|| {
-    bpool::Pool::new(|| {
-        let buf = vec![0u8; blockSize * 128];
-        buf
-    })
+    bpool::Pool {
+        New: Some(Box::new(|| vec![0u8; blockSize * 128])),
+        p: Default::default(),
+    }
 });
 
 pub static direntNamePool: LazyLock<bpool::Pool<Vec<u8>>> = LazyLock::new(|| {
-    bpool::Pool::new(|| {
-        let buf = vec![0u8; blockSize];
-        buf
-    })
+    bpool::Pool {
+        New: Some(Box::new(|| vec![0u8; blockSize])),
+        p: Default::default(),
+    }
 });
 
 // unexpectedFileMode is a sentinel (and bogus) os.FileMode
@@ -169,7 +162,7 @@ pub fn readDirFn(dirPath: &str, mut f: impl FnMut(String, os::FileMode) -> Resul
                 return Ok(());
             }
             if !osIsPermission(&err) {
-                return Err(osErrToFileErr(err));
+                return Err(osErrToFileErr(err).unwrap());
             }
             // There may be permission error when dirPath
             // is at the root of the disk mount that may
@@ -180,7 +173,7 @@ pub fn readDirFn(dirPath: &str, mut f: impl FnMut(String, os::FileMode) -> Resul
                     if errors::Is(&osErrToFileErr(err.clone_err()), &errFileNotFound) {
                         return Ok(());
                     }
-                    return Err(osErrToFileErr(err));
+                    return Err(osErrToFileErr(err).unwrap());
                 }
             }
         }
@@ -209,7 +202,7 @@ pub fn readDirFn(dirPath: &str, mut f: impl FnMut(String, os::FileMode) -> Resul
                     if isSysErrNotDir(&err) {
                         return Ok(());
                     }
-                    let err = osErrToFileErr(err);
+                    let err = osErrToFileErr(err).unwrap();
                     if errors::Is(&err, &errFileNotFound) {
                         return Ok(());
                     }
@@ -269,7 +262,7 @@ pub fn readDirWithOpts(dirPath: &str, opts: readDirOpts) -> Result<Vec<String>> 
         Ok(fd) => fd,
         Err(err) => {
             if !osIsPermission(&err) {
-                return Err(osErrToFileErr(err));
+                return Err(osErrToFileErr(err).unwrap());
             }
             // There may be permission error when dirPath
             // is at the root of the disk mount that may
@@ -277,7 +270,7 @@ pub fn readDirWithOpts(dirPath: &str, opts: readDirOpts) -> Result<Vec<String>> 
             match openFileWithFD(dirPath, os::O_RDONLY as i32, os::FileMode(0o666)) {
                 Ok(fd) => fd,
                 Err(err) => {
-                    return Err(osErrToFileErr(err));
+                    return Err(osErrToFileErr(err).unwrap());
                 }
             }
         }
@@ -311,7 +304,7 @@ pub fn readDirWithOpts(dirPath: &str, opts: readDirOpts) -> Result<Vec<String>> 
                     if isSysErrNotDir(&err) {
                         return Err(errFileNotFound.clone_err());
                     }
-                    return Err(osErrToFileErr(err));
+                    return Err(osErrToFileErr(err).unwrap());
                 }
             }
             if nbuf <= 0 {

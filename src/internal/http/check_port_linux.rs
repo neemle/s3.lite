@@ -25,7 +25,8 @@ pub fn CheckPortAvailability(host: &str, port: &str, opts: TCPOptions) -> Result
     // TODO(port): 1 second listen timeout (only matters for name resolution)
 
     // l, err := lc.Listen(ctx, "tcp", net.JoinHostPort(host, port))
-    let address = net_JoinHostPort(host, port);
+    // Go's net.Listen treats an empty host as the wildcard address; std's resolver rejects it.
+    let address = net_JoinHostPort(if host.is_empty() { "0.0.0.0" } else { host }, port);
     let addr = address
         .to_socket_addrs()?
         .next()

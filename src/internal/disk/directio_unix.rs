@@ -40,7 +40,6 @@ pub fn DisableDirectIO(f: &std::fs::File) -> Result<()> {
 }
 
 // AlignedBlock - pass through to directio implementation.
-pub fn AlignedBlock(blockSize: usize) -> Vec<u8> {
-    // TODO(port): directio.AlignedBlock (4096-aligned buffer); Vec<u8> is not aligned.
-    vec![0u8; blockSize]
+pub fn AlignedBlock(blockSize: usize) -> AlignedBuf {
+    AlignedBuf::new(blockSize)
 }

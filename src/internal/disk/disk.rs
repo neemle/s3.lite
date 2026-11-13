@@ -48,3 +48,73 @@ pub struct IOStats {
     pub FlushIOs: u64,
     pub FlushTicks: u64,
 }
+
+// AlignedBuf - a heap block whose start address is aligned to the O_DIRECT block size (4096, directio.AlignSize),
+// the result of Go's directio.AlignedBlock. A Vec<u8> cannot carry an allocation alignment, so the O_DIRECT
+// buffers (pools, the write-check block) are this type; it derefs to the byte slice.
+pub struct AlignedBuf {
+    ptr: std::ptr::NonNull<u8>,
+    len: usize,
+}
+
+const alignedBufAlign: usize = 4096;
+
+unsafe impl Send for AlignedBuf {}
+unsafe impl Sync for AlignedBuf {}
+
+impl AlignedBuf {
+    // new returns a zeroed block of len bytes.
+    pub fn new(len: usize) -> AlignedBuf {
+        if len == 0 {
+            // Dangling but aligned, nothing is allocated.
+            return AlignedBuf { ptr: std::ptr::NonNull::new(alignedBufAlign as *mut u8).unwrap(), len: 0 };
+        }
+        let layout = std::alloc::Layout::from_size_align(len, alignedBufAlign).expect("aligned block layout");
+        let p = unsafe { std::alloc::alloc_zeroed(layout) };
+        match std::ptr::NonNull::new(p) {
+            Some(ptr) => AlignedBuf { ptr, len },
+            None => std::alloc::handle_alloc_error(layout),
+        }
+    }
+}
+
+impl Default for AlignedBuf {
+    fn default() -> Self {
+        AlignedBuf::new(0)
+    }
+}
+
+impl Clone for AlignedBuf {
+    fn clone(&self) -> Self {
+        let mut b = AlignedBuf::new(self.len);
+        b.copy_from_slice(self);
+        b
+    }
+}
+
+impl Drop for AlignedBuf {
+    fn drop(&mut self) {
+        if self.len > 0 {
+            unsafe { std::alloc::dealloc(self.ptr.as_ptr(), std::alloc::Layout::from_size_align_unchecked(self.len, alignedBufAlign)) };
+        }
+    }
+}
+
+impl std::ops::Deref for AlignedBuf {
+    type Target = [u8];
+    fn deref(&self) -> &[u8] {
+        unsafe { std::slice::from_raw_parts(self.ptr.as_ptr(), self.len) }
+    }
+}
+
+impl std::ops::DerefMut for AlignedBuf {
+    fn deref_mut(&mut self) -> &mut [u8] {
+        unsafe { std::slice::from_raw_parts_mut(self.ptr.as_ptr(), self.len) }
+    }
+}
+
+impl std::fmt::Debug for AlignedBuf {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "AlignedBuf({} bytes)", self.len)
+    }
+}

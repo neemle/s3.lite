@@ -38,7 +38,7 @@ impl SkipReader {
             return Ok(0);
         }
         if self.skipCount > 0 {
-            let mut tmp: Option<Box<Vec<u8>>> = None;
+            let mut tmp: Option<Box<disk::AlignedBuf>> = None;
             if self.skipCount > l && l < SmallBlock as i64 {
                 // We may get a very small buffer, so we grab a temporary buffer.
                 let bufp = ODirectPoolSmall.Get();

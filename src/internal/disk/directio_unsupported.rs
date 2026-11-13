@@ -45,6 +45,6 @@ pub fn DisableDirectIO(f: &std::fs::File) -> Result<()> {
 
 // AlignedBlock simply returns an unaligned buffer
 // for systems that do not support DirectIO.
-pub fn AlignedBlock(blockSize: usize) -> Vec<u8> {
-    vec![0u8; blockSize]
+pub fn AlignedBlock(blockSize: usize) -> AlignedBuf {
+    AlignedBuf::new(blockSize)
 }

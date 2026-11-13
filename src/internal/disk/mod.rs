@@ -1,15 +1,17 @@
 //! Go package `internal/disk`. Files are glob re-exported to mimic Go's package-wide namespace.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
 
-#[cfg(unix)]
+#[cfg(target_os = "macos")]
 mod directio_darwin;
-#[cfg(unix)]
+#[cfg(target_os = "macos")]
 pub use directio_darwin::*;
-#[cfg(unix)]
+#[cfg(not(any(windows, target_os = "macos", target_os = "openbsd")))]
 mod directio_unix;
-#[cfg(unix)]
+#[cfg(not(any(windows, target_os = "macos", target_os = "openbsd")))]
 pub use directio_unix::*;
+#[cfg(any(windows, target_os = "openbsd"))]
 mod directio_unsupported;
+#[cfg(any(windows, target_os = "openbsd"))]
 pub use directio_unsupported::*;
 mod disk;
 pub use disk::*;
@@ -21,33 +23,39 @@ pub use disk_unix::*;
 mod disk_windows;
 #[cfg(windows)]
 pub use disk_windows::*;
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 mod fdatasync_linux;
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 pub use fdatasync_linux::*;
-#[cfg(unix)]
+#[cfg(any(target_os = "freebsd", target_os = "netbsd", target_os = "openbsd", target_os = "macos"))]
 mod fdatasync_unix;
-#[cfg(unix)]
+#[cfg(any(target_os = "freebsd", target_os = "netbsd", target_os = "openbsd", target_os = "macos"))]
 pub use fdatasync_unix::*;
+#[cfg(not(any(target_os = "linux", target_os = "netbsd", target_os = "freebsd", target_os = "macos", target_os = "openbsd")))]
 mod fdatasync_unsupported;
+#[cfg(not(any(target_os = "linux", target_os = "netbsd", target_os = "freebsd", target_os = "macos", target_os = "openbsd")))]
 pub use fdatasync_unsupported::*;
 mod root_disk;
 pub use root_disk::*;
-#[cfg(unix)]
+#[cfg(any(target_os = "macos", target_os = "dragonfly"))]
 mod stat_bsd;
-#[cfg(unix)]
+#[cfg(any(target_os = "macos", target_os = "dragonfly"))]
 pub use stat_bsd::*;
 #[cfg(any())] // platform-specific (freebsd); not compiled
 mod stat_freebsd;
 #[cfg(any())] // platform-specific (freebsd); not compiled
 pub use stat_freebsd::*;
-#[cfg(unix)]
+#[cfg(all(target_os = "linux", not(any(target_arch = "s390x", target_arch = "arm", target_arch = "x86"))))]
 mod stat_linux;
-#[cfg(unix)]
+#[cfg(all(target_os = "linux", not(any(target_arch = "s390x", target_arch = "arm", target_arch = "x86"))))]
 pub use stat_linux::*;
+#[cfg(all(target_os = "linux", any(target_arch = "arm", target_arch = "x86")))]
 mod stat_linux_32bit;
+#[cfg(all(target_os = "linux", any(target_arch = "arm", target_arch = "x86")))]
 pub use stat_linux_32bit::*;
+#[cfg(all(target_os = "linux", target_arch = "s390x"))]
 mod stat_linux_s390x;
+#[cfg(all(target_os = "linux", target_arch = "s390x"))]
 pub use stat_linux_s390x::*;
 #[cfg(any())] // platform-specific (netbsd); not compiled
 mod stat_netbsd;
@@ -65,13 +73,13 @@ pub use stat_solaris::*;
 mod stat_windows;
 #[cfg(windows)]
 pub use stat_windows::*;
-#[cfg(unix)]
+#[cfg(any(target_os = "macos", target_os = "freebsd", target_os = "dragonfly", target_os = "openbsd", target_os = "solaris"))]
 mod type_bsd;
-#[cfg(unix)]
+#[cfg(any(target_os = "macos", target_os = "freebsd", target_os = "dragonfly", target_os = "openbsd", target_os = "solaris"))]
 pub use type_bsd::*;
-#[cfg(unix)]
+#[cfg(all(target_os = "linux", not(any(target_arch = "s390x", target_arch = "arm", target_arch = "x86"))))]
 mod type_linux;
-#[cfg(unix)]
+#[cfg(all(target_os = "linux", not(any(target_arch = "s390x", target_arch = "arm", target_arch = "x86"))))]
 pub use type_linux::*;
 #[cfg(windows)]
 mod type_windows;
