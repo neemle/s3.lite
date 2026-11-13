@@ -3,13 +3,14 @@ use super::super::*;
 use crate::prelude::*;
 use std::sync::atomic::Ordering;
 use once_cell::sync::Lazy;
-use crate::vendor::msgp;
+pub use crate::vendor::msgp;
 use crate::internal::bpool;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::replication;
 use crate::internal::config::storageclass;
 use crate::internal::http as xhttp;
 use super::*;
+use indexmap::IndexMap;
 
 // XL header specifies the format
 pub static xlHeader: [u8; 4] = [b'X', b'L', b'2', b' '];
@@ -57,7 +58,7 @@ pub(super) fn uuidString(b: [u8; 16]) -> String {
 }
 
 // string(m[k])
-pub(super) fn bstr(m: &HashMap<String, Vec<u8>>, k: &str) -> String {
+pub(super) fn bstr(m: &IndexMap<String, Vec<u8>>, k: &str) -> String {
     match m.get(k) {
         Some(v) => String::from_utf8_lossy(v).to_string(),
         None => String::new(),
@@ -68,28 +69,6 @@ pub(super) fn bstr(m: &HashMap<String, Vec<u8>>, k: &str) -> String {
 pub(super) fn hasReservedPrefixLongerEqualFold(k: &str) -> bool {
     let plen = ReservedMetadataPrefixLower.len();
     k.len() > plen && k.is_char_boundary(plen) && k[..plen].eq_ignore_ascii_case(ReservedMetadataPrefixLower)
-}
-
-// TODO(port): msgp-generated MarshalMsg/UnmarshalMsg (v2_gen is skipped): serde+rmp replacement; wire-format
-// fidelity ([16]byte as bin, omitempty/allownil handling) must be verified in the compile/test pass.
-pub(super) fn msgpMarshalNamed<T: Serialize>(v: &T, mut dst: Vec<u8>) -> Result<Vec<u8>> {
-    dst.extend_from_slice(&rmp_serde::to_vec_named(v)?);
-    Ok(dst)
-}
-
-pub(super) fn msgpMarshalTuple<T: Serialize>(v: &T, mut dst: Vec<u8>) -> Result<Vec<u8>> {
-    dst.extend_from_slice(&rmp_serde::to_vec(v)?);
-    Ok(dst)
-}
-
-pub(super) fn msgpUnmarshal<'a, T: serde::de::DeserializeOwned>(bts: &'a [u8]) -> Result<(T, &'a [u8])> {
-    let mut cur = std::io::Cursor::new(bts);
-    let v: T = {
-        let mut de = rmp_serde::Deserializer::new(&mut cur);
-        T::deserialize(&mut de)?
-    };
-    let pos = cur.position() as usize;
-    Ok((v, &bts[pos..]))
 }
 
 // The []journal contains all the different versions of the object.
@@ -173,101 +152,52 @@ impl ChecksumAlgo {
     }
 }
 
-/// xlMetaV2DeleteMarker defines the data struct for the delete marker journal type
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+/// xlMetaV2DeleteMarker defines the data struct for the delete marker journal type.
+/// The msgp codec lives in xl_storage_format_v2_gen.rs (serde is intentionally not used: the wire
+/// format needs bin ids, nil-aware maps and signed int markers).
+#[derive(Clone, Debug, Default)]
 pub struct xlMetaV2DeleteMarker {
-    #[serde(rename = "ID")]
-    pub VersionID: [u8; 16], // Version ID for delete marker
-    #[serde(rename = "MTime")]
-    pub ModTime: i64, // Object delete marker modified time
-    #[serde(rename = "MetaSys", default, skip_serializing_if = "HashMap::is_empty")]
-    pub MetaSys: HashMap<String, Vec<u8>>, // Delete marker internal metadata
+    pub VersionID: [u8; 16], // Version ID for delete marker (msg "ID")
+    pub ModTime: i64, // Object delete marker modified time (msg "MTime")
+    // Delete marker internal metadata (msg "MetaSys", omitted when nil). Insertion ordered so a
+    // decoded map re-encodes byte-identically.
+    pub MetaSys: msgp::Nilable<IndexMap<String, Vec<u8>>>,
 }
 
 /// xlMetaV2Object defines the data struct for object journal type
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default)]
 pub struct xlMetaV2Object {
-    #[serde(rename = "ID")]
-    pub VersionID: [u8; 16], // Version ID
-    #[serde(rename = "DDir")]
-    pub DataDir: [u8; 16], // Data dir ID
-    #[serde(rename = "EcAlgo")]
-    pub ErasureAlgorithm: ErasureAlgo, // Erasure coding algorithm
-    #[serde(rename = "EcM")]
-    pub ErasureM: usize, // Erasure data blocks
-    #[serde(rename = "EcN")]
-    pub ErasureN: usize, // Erasure parity blocks
-    #[serde(rename = "EcBSize")]
-    pub ErasureBlockSize: i64, // Erasure block size
-    #[serde(rename = "EcIndex")]
-    pub ErasureIndex: usize, // Erasure disk index
-    #[serde(rename = "EcDist")]
-    pub ErasureDist: Vec<u8>, // Erasure distribution
-    #[serde(rename = "CSumAlgo")]
-    pub BitrotChecksumAlgo: ChecksumAlgo, // Bitrot checksum algo
-    #[serde(rename = "PartNums")]
-    pub PartNumbers: Vec<usize>, // Part Numbers
-    #[serde(rename = "PartETags", default)]
-    pub PartETags: Vec<String>, // Part ETags (allownil)
-    #[serde(rename = "PartSizes")]
+    pub VersionID: [u8; 16], // Version ID (msg "ID")
+    pub DataDir: [u8; 16], // Data dir ID (msg "DDir")
+    pub ErasureAlgorithm: ErasureAlgo, // Erasure coding algorithm (msg "EcAlgo")
+    pub ErasureM: usize, // Erasure data blocks (msg "EcM")
+    pub ErasureN: usize, // Erasure parity blocks (msg "EcN")
+    pub ErasureBlockSize: i64, // Erasure block size (msg "EcBSize")
+    pub ErasureIndex: usize, // Erasure disk index (msg "EcIndex")
+    pub ErasureDist: Vec<u8>, // Erasure distribution (msg "EcDist"; array of uint8, not bin)
+    pub BitrotChecksumAlgo: ChecksumAlgo, // Bitrot checksum algo (msg "CSumAlgo")
+    pub PartNumbers: Vec<usize>, // Part Numbers (msg "PartNums")
+    pub PartETags: msgp::Nilable<Vec<String>>, // Part ETags (allownil)
     pub PartSizes: Vec<i64>, // Part Sizes
-    #[serde(rename = "PartASizes", default)]
-    pub PartActualSizes: Vec<i64>, // Part ActualSizes (compression) (allownil)
-    #[serde(rename = "PartIdx", default, skip_serializing_if = "Vec::is_empty")]
-    pub PartIndices: Vec<Vec<u8>>, // Part Indexes (compression)
-    #[serde(rename = "Size")]
+    pub PartActualSizes: msgp::Nilable<Vec<i64>>, // Part ActualSizes (compression) (allownil, msg "PartASizes")
+    pub PartIndices: msgp::Nilable<Vec<Vec<u8>>>, // Part Indexes (compression) (omitted when nil, msg "PartIdx")
     pub Size: i64, // Object version size
-    #[serde(rename = "MTime")]
-    pub ModTime: i64, // Object version modified time
-    #[serde(rename = "MetaSys", default)]
-    pub MetaSys: HashMap<String, Vec<u8>>, // Object version internal metadata (allownil)
-    #[serde(rename = "MetaUsr", default)]
-    pub MetaUser: HashMap<String, String>, // Object version metadata set by user (allownil)
+    pub ModTime: i64, // Object version modified time (msg "MTime")
+    pub MetaSys: msgp::Nilable<IndexMap<String, Vec<u8>>>, // Object version internal metadata (allownil)
+    pub MetaUser: msgp::Nilable<IndexMap<String, String>>, // Object version metadata set by user (allownil, msg "MetaUsr")
 }
 
 /// xlMetaV2Version describes the journal entry, Type defines
 /// the current journal entry type other types might be nil based
 /// on what Type field carries, it is imperative for the caller
 /// to verify which journal type first before accessing rest of the fields.
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default)]
 pub struct xlMetaV2Version {
-    #[serde(rename = "Type")]
     pub Type: VersionType,
-    #[serde(rename = "V1Obj", default, skip_serializing_if = "Option::is_none")]
-    pub ObjectV1: Option<Box<xlMetaV1Object>>,
-    #[serde(rename = "V2Obj", default, skip_serializing_if = "Option::is_none")]
-    pub ObjectV2: Option<Box<xlMetaV2Object>>,
-    #[serde(rename = "DelObj", default, skip_serializing_if = "Option::is_none")]
-    pub DeleteMarker: Option<Box<xlMetaV2DeleteMarker>>,
-    #[serde(rename = "v", default)]
-    pub WrittenByVersion: u64, // Tracks written by MinIO version
-}
-
-impl xlMetaV2Version {
-    // msgp codegen replacement
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        msgpMarshalNamed(self, b)
-    }
-
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        let (v, rest) = msgpUnmarshal::<xlMetaV2Version>(bts)?;
-        *self = v;
-        Ok(rest)
-    }
-}
-
-impl xlMetaV2Object {
-    // msgp codegen replacement
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        msgpMarshalNamed(self, b)
-    }
-}
-
-impl xlMetaV2DeleteMarker {
-    // msgp codegen replacement
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        msgpMarshalNamed(self, b)
-    }
+    pub ObjectV1: Option<Box<xlMetaV1Object>>, // msg "V1Obj"
+    pub ObjectV2: Option<Box<xlMetaV2Object>>, // msg "V2Obj"
+    pub DeleteMarker: Option<Box<xlMetaV2DeleteMarker>>, // msg "DelObj"
+    pub WrittenByVersion: u64, // Tracks written by MinIO version (msg "v")
 }
 
 /// xlFlags contains flags on the object.
@@ -360,7 +290,7 @@ pub fn isXL2V1Format(buf: &[u8]) -> bool {
 }
 
 //msgp:tuple xlMetaV2VersionHeader
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct xlMetaV2VersionHeader {
     pub VersionID: [u8; 16],
     pub ModTime: i64,
@@ -369,11 +299,4 @@ pub struct xlMetaV2VersionHeader {
     pub Flags: xlFlags,
     pub EcN: u8,
     pub EcM: u8, // Note that these will be 0/0 for non-v2 objects and older xl.meta
-}
-
-impl xlMetaV1Object {
-    // msgp codegen replacement
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        msgpMarshalNamed(self, b)
-    }
 }

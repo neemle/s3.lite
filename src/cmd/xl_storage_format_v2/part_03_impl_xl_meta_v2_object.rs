@@ -44,19 +44,19 @@ impl xlMetaV2Object {
             }
         }
         if allEmpty {
-            c.PartETags = Vec::new();
+            c.PartETags = msgp::Nilable::nil();
         }
         if c.PartActualSizes.len() == 0 {
-            c.PartActualSizes = Vec::new();
+            c.PartActualSizes = msgp::Nilable::nil();
         }
 
         // Get a 64 bit CRC
-        let mut crc = hashDeterministicString(&c.MetaUser);
-        crc ^= hashDeterministicBytes(&c.MetaSys);
+        let mut crc = hashDeterministicString(c.MetaUser.iter());
+        crc ^= hashDeterministicBytes(c.MetaSys.iter());
 
         // Nil fields.
-        c.MetaSys = HashMap::new();
-        c.MetaUser = HashMap::new();
+        c.MetaSys = msgp::Nilable::nil();
+        c.MetaUser = msgp::Nilable::nil();
 
         if let Ok(bts) = c.MarshalMsg(metaDataPoolGet()) {
             crc ^= xxhash_rust::xxh64::xxh64(&bts, 0);

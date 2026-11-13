@@ -90,7 +90,7 @@ impl xlMetaV2 {
                         if changed {
                             // All empty, clear.
                             if clearField {
-                                o2.PartIndices = Vec::new();
+                                o2.PartIndices = msgp::Nilable::nil();
                             }
 
                             // Reindex since it was changed.

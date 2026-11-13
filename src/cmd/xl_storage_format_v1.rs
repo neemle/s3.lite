@@ -307,11 +307,10 @@ impl xlMetaV1Object {
         // Zero unimportant fields
         c.Erasure.Index = 0;
         c.Minio.Release = String::new();
-        let mut crc = hashDeterministicString(&c.Meta.clone().unwrap_or_default());
+        let mut crc = hashDeterministicString(c.Meta.iter().flatten());
         c.Meta = None;
 
-        // c.MarshalMsg(metaDataPoolGet())
-        if let Ok(bts) = rmp_serde::to_vec_named(&c) {
+        if let Ok(bts) = c.MarshalMsg(metaDataPoolGet()) {
             crc ^= xxhash_rust::xxh64::xxh64(&bts, 0);
             metaDataPoolPut(bts);
         }

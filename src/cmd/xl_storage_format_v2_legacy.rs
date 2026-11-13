@@ -128,7 +128,7 @@ impl xlMetaV2Version {
                 }
             }
             if allEmpty {
-                o2.PartETags = Vec::new();
+                o2.PartETags = msgp::Nilable::nil();
             }
         }
         r

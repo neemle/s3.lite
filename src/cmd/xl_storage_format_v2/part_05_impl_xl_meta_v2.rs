@@ -185,7 +185,7 @@ impl xlMetaV2 {
                 DeleteMarker: Some(Box::new(xlMetaV2DeleteMarker {
                     VersionID: uv,
                     ModTime: fi.ModTime.UnixNano(),
-                    MetaSys: HashMap::new(),
+                    MetaSys: msgp::Nilable::make(),
                 })),
                 WrittenByVersion: globalVersionUnix.load(Ordering::SeqCst),
                 ..Default::default()
@@ -250,7 +250,7 @@ impl xlMetaV2 {
                     {
                         let dm = ver.DeleteMarker.as_mut().unwrap();
                         if dm.MetaSys.len() == 0 {
-                            dm.MetaSys = HashMap::new();
+                            dm.MetaSys = msgp::Nilable::make();
                         }
                         if !fi.DeleteMarkerReplicationStatus().Empty() {
                             if fi.DeleteMarkerReplicationStatus() == *replication::Replica {
@@ -340,23 +340,12 @@ impl xlMetaV2 {
 }
 
 /// xlMetaDataDirDecoder is a shallow decoder for decoding object datadir only.
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default)]
 pub struct xlMetaDataDirDecoder {
-    #[serde(rename = "V2Obj", default, skip_serializing_if = "Option::is_none")]
     pub ObjectV2: Option<xlMetaDataDirDecoderObjectV2>,
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default)]
 pub struct xlMetaDataDirDecoderObjectV2 {
-    #[serde(rename = "DDir")]
     pub DataDir: [u8; 16], // Data dir ID
-}
-
-impl xlMetaDataDirDecoder {
-    // msgp codegen replacement
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        let (v, rest) = msgpUnmarshal::<xlMetaDataDirDecoder>(bts)?;
-        *self = v;
-        Ok(rest)
-    }
 }

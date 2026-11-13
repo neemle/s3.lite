@@ -25,7 +25,7 @@ impl xlMetaV2Object {
                 freeEntry.DeleteMarker = Some(Box::new(xlMetaV2DeleteMarker {
                     VersionID: *vID.as_bytes(),
                     ModTime: j.ModTime, // fi.ModTime may be empty
-                    MetaSys: HashMap::new(),
+                    MetaSys: msgp::Nilable::make(),
                     ..Default::default()
                 }));
 

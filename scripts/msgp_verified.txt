@@ -1,0 +1,15 @@
+# type note   (types proven against bytes Go wrote; input of `msgp_gen.py --status`)
+xlMetaV2Version tests/golden_xlmeta.rs: all xl.meta fixtures (cicd-corpus, testdata zips/zst, undeleteable-object.tgz): decode + byte-identical re-encode (older data lacks the `v` key: only that difference allowed)
+xlMetaV2Object tests/golden_xlmeta.rs: byte-identical re-encode and Signature (xxh64 of the msgp bytes) recomputed equal to the stored one
+xlMetaV2VersionHeader tests/golden_xlmeta.rs: header format 2 (5 fields) decoded from Go bytes and Signature verified; header format 3 (7 fields) only ported from the Go gen body, no Go bytes in the fixtures
+poolMeta tests/golden_minio_sys.rs: pool.bin read through xl.meta + bitrot + RS, byte-identical re-encode
+PoolStatus tests/golden_minio_sys.rs: inside pool.bin, byte-identical
+BucketMetadata tests/golden_minio_sys.rs: .metadata.bin; fixture was written by an older Go build (22 of 27 keys): every Go key preserved
+dataUsageCache tests/golden_usage_cache.rs + golden_minio_sys.rs: Go usage caches v8 and v9 decode (incl. retired `hts` key)
+dataUsageCacheInfo tests/golden_usage_cache.rs: decoded from Go v9/v8 caches
+dataUsageEntry tests/golden_usage_cache.rs: decoded from Go v9/v8 caches (children are an array of strings: custom Go codec)
+allTierStats tests/golden_usage_cache.rs: v9 fixture tier stats
+tierStats tests/golden_usage_cache.rs: v9 fixture tier stats
+sizeHistogram tests/golden_usage_cache.rs: v9/v8 fixtures
+versionsHistogram tests/golden_usage_cache.rs: v9/v8 fixtures
+currentScannerCycle tests/golden_minio_sys.rs: .bloomcycle.bin, byte-identical

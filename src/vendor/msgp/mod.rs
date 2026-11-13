@@ -10,10 +10,12 @@ mod part_01_macro_wr;
 mod part_02_read_bin_header;
 mod part_03_append_array_header;
 mod part_04_impl_reader;
+mod part_05_go_semantics;
 pub use part_01_macro_wr::*;
 pub use part_02_read_bin_header::*;
 pub use part_03_append_array_header::*;
 pub use part_04_impl_reader::*;
+pub use part_05_go_semantics::*;
 
 
 pub use Type::*;

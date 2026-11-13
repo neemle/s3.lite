@@ -10,6 +10,7 @@ use crate::internal::bucket::replication;
 use crate::internal::config::storageclass;
 use crate::internal::http as xhttp;
 use super::*;
+use indexmap::IndexMap;
 
 impl xlMetaV2 {
     /// UpdateObjectVersion updates metadata and modTime for a given
@@ -108,7 +109,7 @@ impl xlMetaV2 {
             ventry.DeleteMarker = Some(Box::new(xlMetaV2DeleteMarker {
                 VersionID: uv,
                 ModTime: fi.ModTime.UnixNano(),
-                MetaSys: deleteMarkerMetadata(fi.clone()),
+                MetaSys: msgp::Nilable::new(deleteMarkerMetadata(fi.clone()).into_iter().collect()),
             }));
         } else {
             ventry.Type = ObjectType;
@@ -125,25 +126,25 @@ impl xlMetaV2 {
                 BitrotChecksumAlgo: HighwayHash,
                 ErasureDist: vec![0u8; fi.Erasure.Distribution.len()],
                 PartNumbers: vec![0usize; fi.Parts.len()],
-                PartETags: Vec::new(),
+                PartETags: msgp::Nilable::nil(),
                 PartSizes: vec![0i64; fi.Parts.len()],
-                PartActualSizes: vec![0i64; fi.Parts.len()],
-                MetaSys: HashMap::new(),
-                MetaUser: HashMap::with_capacity(fi.Metadata.len()),
+                PartActualSizes: msgp::Nilable::new(vec![0i64; fi.Parts.len()]),
+                MetaSys: msgp::Nilable::make(),
+                MetaUser: msgp::Nilable::new(IndexMap::with_capacity(fi.Metadata.len())),
                 ..Default::default()
             }));
             let o2 = ventry.ObjectV2.as_mut().unwrap();
             for i in 0..fi.Parts.len() {
                 // Only add etags if any.
                 if fi.Parts[i].ETag != "" {
-                    o2.PartETags = vec![String::new(); fi.Parts.len()];
+                    o2.PartETags = msgp::Nilable::new(vec![String::new(); fi.Parts.len()]);
                     break;
                 }
             }
             for i in 0..fi.Parts.len() {
                 // Only add indices if any.
                 if fi.Parts[i].Index.len() > 0 {
-                    o2.PartIndices = vec![Vec::new(); fi.Parts.len()];
+                    o2.PartIndices = msgp::Nilable::new(vec![Vec::new(); fi.Parts.len()]);
                     break;
                 }
             }

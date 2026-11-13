@@ -167,11 +167,11 @@ pub fn getFileInfo(xlMetaBuf_: &[u8], volume: &str, path_: &str, versionID: &str
 
 /// hashDeterministicString will return a deterministic hash for the map values.
 /// Trivial collisions are avoided, but this is by no means a strong hash.
-pub fn hashDeterministicString(m: &HashMap<String, String>) -> u64 {
+pub fn hashDeterministicString<'a>(m: impl IntoIterator<Item = (&'a String, &'a String)>) -> u64 {
     // Seed (random)
     let mut crc: u64 = 0xc2b40bbac11a7295;
     // Xor each value to make order independent
-    for (k, v) in m.iter() {
+    for (k, v) in m {
         // Separate key and value with an individual xor with a random number.
         // Add values of each, so they cannot be trivially collided.
         crc ^= (xxh3::xxh3_64(k.as_bytes()) ^ 0x4ee3bbaf7ab2506b).wrapping_add(xxh3::xxh3_64(v.as_bytes()) ^ 0x8da4c8da66194257);
@@ -181,9 +181,9 @@ pub fn hashDeterministicString(m: &HashMap<String, String>) -> u64 {
 
 /// hashDeterministicBytes will return a deterministic (weak) hash for the map values.
 /// Trivial collisions are avoided, but this is by no means a strong hash.
-pub fn hashDeterministicBytes(m: &HashMap<String, Vec<u8>>) -> u64 {
+pub fn hashDeterministicBytes<'a>(m: impl IntoIterator<Item = (&'a String, &'a Vec<u8>)>) -> u64 {
     let mut crc: u64 = 0x1bbc7e1dde654743;
-    for (k, v) in m.iter() {
+    for (k, v) in m {
         crc ^= (xxh3::xxh3_64(k.as_bytes()) ^ 0x4ee3bbaf7ab2506b).wrapping_add(xxh3::xxh3_64(v) ^ 0x8da4c8da66194257);
     }
     crc

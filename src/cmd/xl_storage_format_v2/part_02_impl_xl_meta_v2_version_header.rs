@@ -12,17 +12,6 @@ use crate::internal::http as xhttp;
 use super::*;
 
 impl xlMetaV2VersionHeader {
-    // msgp codegen replacement (tuple encoding)
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        msgpMarshalTuple(self, b)
-    }
-
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        let (v, rest) = msgpUnmarshal::<xlMetaV2VersionHeader>(bts)?;
-        *self = v;
-        Ok(rest)
-    }
-
     pub fn String(&self) -> String {
         let x = self;
         format!("Type: {}, VersionID: {}, Signature: {}, ModTime: {}, Flags: {}, N: {}, M: {}",
@@ -297,7 +286,7 @@ impl xlMetaV2DeleteMarker {
             fi.Metadata.insert(k.clone(), String::from_utf8_lossy(v).to_string());
         }
 
-        fi.ReplicationState = GetInternalReplicationState(&j.MetaSys);
+        fi.ReplicationState = GetInternalReplicationState(&j.MetaSys.iter().map(|(k, v)| (k.clone(), v.clone())).collect());
         if j.FreeVersion() {
             fi.SetTierFreeVersion();
             fi.TransitionTier = bstr(&j.MetaSys, metaTierName.as_str());
@@ -315,8 +304,8 @@ impl xlMetaV2DeleteMarker {
         let mut c = j.clone();
 
         // Marshal metadata
-        let mut crc = hashDeterministicBytes(&c.MetaSys);
-        c.MetaSys = HashMap::new();
+        let mut crc = hashDeterministicBytes(c.MetaSys.iter());
+        c.MetaSys = msgp::Nilable::nil();
         if let Ok(bts) = c.MarshalMsg(metaDataPoolGet()) {
             crc ^= xxhash_rust::xxh64::xxh64(&bts, 0);
             metaDataPoolPut(bts);
@@ -339,7 +328,7 @@ impl xlMetaV2Object {
         }
 
         // Check if this transitioned object has been restored on disk.
-        isRestoredObjectOnDisk(&j.MetaUser)
+        isRestoredObjectOnDisk(&j.MetaUser.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
     }
 
     /// InlineData returns whether inline data has been set.
