@@ -7,7 +7,8 @@ use once_cell::sync::Lazy;
 // TODO(port): github.com/minio/minio-go/v7/pkg/tags location in the crate
 use crate::minio_go::pkg::tags;
 
-pub static errInvalidFilter: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("Filter must have exactly one of Prefix, Tag, or And specified");
+pub static errInvalidFilter: crate::vendor::errors::SentinelErr =
+    crate::vendor::errors::SentinelErr::new("Filter must have exactly one of Prefix, Tag, or And specified");
 
 /// Filter - a filter for a replication configuration Rule.
 // XMLName `xml:"Filter" json:"Filter"` is expressed with serde rename.
@@ -60,18 +61,7 @@ impl Filter {
     /// it returns true if there is no tags in the underlying Filter.
     pub fn TestTags(&mut self, userTags: &str) -> bool {
         let f = self;
-        if f.cachedTags.is_none() {
-            let mut cached: HashMap<String, String> = HashMap::new();
-            let mut all = f.And.Tags.clone();
-            all.push(f.Tag.clone());
-            for t in all.iter() {
-                if !t.IsEmpty() {
-                    cached.insert(t.Key.clone(), t.Value.clone());
-                }
-            }
-            f.cachedTags = Some(cached);
-        }
-        let cachedTags = f.cachedTags.as_ref().unwrap();
+        let cachedTags = f.cachedTags.get_or_insert_with(|| tag_map(&f.And.Tags, &f.Tag));
 
         // This filter does not have any tags, always return true
         if cachedTags.len() == 0 {
@@ -93,16 +83,18 @@ impl Filter {
 
         // Both filter and object have tags, find a match,
         // skip this object otherwise
-        for (k, cv) in cachedTags.iter() {
-            if let Some(v) = tagsMap.get(k) {
-                if v == cv {
-                    return true;
-                }
-            }
-        }
-
-        false
+        cachedTags.iter().any(|(k, cv)| tagsMap.get(k) == Some(cv))
     }
+}
+
+/// tag_map - key/value map of the non-empty tags of the filter (`And` tags plus the single `Tag`).
+fn tag_map(andTags: &[Tag], tag: &Tag) -> HashMap<String, String> {
+    andTags
+        .iter()
+        .chain(std::iter::once(tag))
+        .filter(|t| !t.IsEmpty())
+        .map(|t| (t.Key.clone(), t.Value.clone()))
+        .collect()
 }
 
 /// MarshalXML - produces the xml representation of the Filter struct

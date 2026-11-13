@@ -79,7 +79,12 @@ impl AccElem {
 
     // asTimedAction returns the element as a madmin.TimedAction.
     pub fn asTimedAction(&self) -> madmin::TimedAction {
-        madmin::TimedAction { AccTime: self.Total as u64, Count: self.N as u64, Bytes: self.Size as u64, ..Default::default() }
+        madmin::TimedAction {
+            AccTime: self.Total as u64,
+            Count: self.N as u64,
+            Bytes: self.Size as u64,
+            ..Default::default()
+        }
     }
 }
 
@@ -94,7 +99,8 @@ mod accElem60 {
 
     pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<[AccElem; 60], D::Error> {
         let v: Vec<AccElem> = Vec::deserialize(d)?;
-        v.try_into().map_err(|_| serde::de::Error::custom("expected 60 elements"))
+        v.try_into()
+            .map_err(|_| serde::de::Error::custom("expected 60 elements"))
     }
 }
 
@@ -108,7 +114,10 @@ pub struct lastMinuteLatency {
 
 impl Default for lastMinuteLatency {
     fn default() -> Self {
-        lastMinuteLatency { Totals: [AccElem::default(); 60], LastSec: 0 }
+        lastMinuteLatency {
+            Totals: [AccElem::default(); 60],
+            LastSec: 0,
+        }
     }
 }
 
@@ -137,7 +146,10 @@ impl lastMinuteLatency {
 
     // Add  a new duration data
     pub fn add(&mut self, t: Duration) {
-        let sec = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
+        let sec = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs() as i64;
         self.forwardTo(sec);
         let winIdx = sec % 60;
         self.Totals[winIdx as usize].add(t);
@@ -155,7 +167,10 @@ impl lastMinuteLatency {
     // Merge all recorded latencies of last minute into one
     pub fn getTotal(&mut self) -> AccElem {
         let mut res = AccElem::default();
-        let sec = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
+        let sec = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs() as i64;
         self.forwardTo(sec);
         for elem in self.Totals.iter() {
             res.merge(*elem);

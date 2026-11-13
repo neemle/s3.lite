@@ -3,8 +3,8 @@
 use super::*;
 use crate::prelude::*;
 
-use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use arc_swap::ArcSwapOption;
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 
 /// Opts contains options for the cache.
 #[derive(Debug, Clone, Copy, Default)]
@@ -65,6 +65,16 @@ pub struct Cache<T> {
     bgUpdating: AtomicBool,
 }
 
+/// FastRead - how the cached value can be served without taking the update lock.
+enum FastRead<T> {
+    /// Within ttl.
+    Fresh(T),
+    /// Past ttl but within 2x ttl and NoWait is set: serve it and refresh in the background.
+    Stale(T),
+    /// Nothing usable cached.
+    Miss,
+}
+
 fn nowMs() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -76,7 +86,12 @@ fn nowMs() -> i64 {
 /// `.TnitOnce`.
 pub fn New<T: Clone + Send + Sync + 'static>() -> Arc<Cache<T>> {
     Arc::new(Cache {
-        cfg: parking_lot::RwLock::new(CacheCfg { updateFn: None, asyncUpdateFn: None, ttl: Duration::ZERO, opts: Opts::default() }),
+        cfg: parking_lot::RwLock::new(CacheCfg {
+            updateFn: None,
+            asyncUpdateFn: None,
+            ttl: Duration::ZERO,
+            opts: Opts::default(),
+        }),
         Once: std::sync::Once::new(),
         val: ArcSwapOption::empty(),
         lastUpdateMs: AtomicI64::new(0),
@@ -90,7 +105,12 @@ pub fn New<T: Clone + Send + Sync + 'static>() -> Arc<Cache<T>> {
 /// update function, making it ready for use.
 pub fn NewFromFunc<T: Clone + Send + Sync + 'static>(ttl: Duration, opts: Opts, update: UpdateFn<T>) -> Arc<Cache<T>> {
     Arc::new(Cache {
-        cfg: parking_lot::RwLock::new(CacheCfg { updateFn: Some(update), asyncUpdateFn: None, ttl, opts }),
+        cfg: parking_lot::RwLock::new(CacheCfg {
+            updateFn: Some(update),
+            asyncUpdateFn: None,
+            ttl,
+            opts,
+        }),
         Once: std::sync::Once::new(),
         val: ArcSwapOption::empty(),
         lastUpdateMs: AtomicI64::new(0),
@@ -126,44 +146,87 @@ impl<T: Clone + Send + Sync + 'static> Cache<T> {
     /// NoWait background refresh runs as a tokio task) instead of blocking the calling thread.
     pub async fn GetAsync(self: &Arc<Self>) -> Result<T> {
         let t = self;
-        let mut v = t.val.load_full();
-        let (ttl, opts) = {
-            let cfg = t.cfg.read();
-            (cfg.ttl, cfg.opts)
-        };
-        let vTime = t.lastUpdateMs.load(Ordering::SeqCst);
-        let tNow = nowMs();
-        if let Some(v) = &v {
-            if tNow - vTime < ttl.as_millis() as i64 {
-                return Ok((**v).clone());
+        let (fast, ttlMs) = t.fast_read();
+        match fast {
+            FastRead::Fresh(v) => return Ok(v),
+            FastRead::Stale(v) => {
+                t.refresh_in_background_async();
+                return Ok(v);
             }
-        }
-
-        if opts.NoWait && v.is_some() && tNow - vTime < (ttl.as_millis() as i64) * 2 {
-            if t.bgUpdating.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
-                let t2 = Arc::clone(t);
-                tokio::spawn(async move {
-                    let _g = t2.updatingAsync.lock().await;
-                    let _ = t2.updateAsync().await;
-                    t2.bgUpdating.store(false, Ordering::SeqCst);
-                });
-            }
-            return Ok((**v.as_ref().unwrap()).clone());
+            FastRead::Miss => {}
         }
 
         let _guard = t.updatingAsync.lock().await;
-
-        let since = nowMs() - t.lastUpdateMs.load(Ordering::SeqCst);
-        if since < ttl.as_millis() as i64 {
-            v = t.val.load_full();
-            if let Some(v) = v {
-                return Ok((*v).clone());
-            }
+        if let Some(v) = t.value_within(ttlMs) {
+            return Ok(v);
         }
 
         t.updateAsync().await?;
 
         Ok((*t.val.load_full().unwrap()).clone())
+    }
+
+    /// fast_read - classifies the cached value: fresh (within ttl), stale but servable while a background
+    /// refresh runs (NoWait, within 2x ttl) or a miss. Also returns the ttl in milliseconds.
+    fn fast_read(&self) -> (FastRead<T>, i64) {
+        let v = self.val.load_full();
+        let (ttl, opts) = {
+            let cfg = self.cfg.read();
+            (cfg.ttl, cfg.opts)
+        };
+        let ttlMs = ttl.as_millis() as i64;
+        let age = nowMs() - self.lastUpdateMs.load(Ordering::SeqCst);
+        let fast = match v {
+            Some(v) if age < ttlMs => FastRead::Fresh((*v).clone()),
+            Some(v) if opts.NoWait && age < ttlMs * 2 => FastRead::Stale((*v).clone()),
+            _ => FastRead::Miss,
+        };
+        (fast, ttlMs)
+    }
+
+    /// value_within - the cached value when it was refreshed less than `ttlMs` ago (e.g. by another caller
+    /// while we waited for the update lock).
+    fn value_within(&self, ttlMs: i64) -> Option<T> {
+        let since = nowMs() - self.lastUpdateMs.load(Ordering::SeqCst);
+        if since >= ttlMs {
+            return None;
+        }
+        self.val.load_full().map(|v| (*v).clone())
+    }
+
+    /// refresh_in_background_async - starts one background refresh task unless one is already running.
+    fn refresh_in_background_async(self: &Arc<Self>) {
+        if self
+            .bgUpdating
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .is_err()
+        {
+            return;
+        }
+        let t2 = Arc::clone(self);
+        tokio::spawn(async move {
+            let _g = t2.updatingAsync.lock().await;
+            let _ = t2.updateAsync().await;
+            t2.bgUpdating.store(false, Ordering::SeqCst);
+        });
+    }
+
+    /// refresh_in_background - starts one background refresh thread unless one is already running.
+    fn refresh_in_background(self: &Arc<Self>) {
+        // TryLock + goroutine: approximated with an atomic flag + thread that takes the lock.
+        if self
+            .bgUpdating
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .is_err()
+        {
+            return;
+        }
+        let t2 = Arc::clone(self);
+        std::thread::spawn(move || {
+            let _g = t2.updating.lock();
+            let _ = t2.update();
+            t2.bgUpdating.store(false, Ordering::SeqCst);
+        });
     }
 
     async fn updateAsync(&self) -> Result<()> {
@@ -193,44 +256,24 @@ impl<T: Clone + Send + Sync + 'static> Cache<T> {
     // TODO(port): ctx dropped (use CancellationToken if cancellation matters)
     pub fn GetWithCtx(self: &Arc<Self>) -> Result<T> {
         let t = self;
-        let mut v = t.val.load_full();
-        let (ttl, opts) = {
-            let cfg = t.cfg.read();
-            (cfg.ttl, cfg.opts)
-        };
-        let vTime = t.lastUpdateMs.load(Ordering::SeqCst);
-        let tNow = nowMs();
-        if let Some(v) = &v {
-            if tNow - vTime < ttl.as_millis() as i64 {
-                return Ok((**v).clone());
-            }
-        }
-
         // Fetch new value asynchronously, while we do not return an error
         // if v != nil value or
-        if opts.NoWait && v.is_some() && tNow - vTime < (ttl.as_millis() as i64) * 2 {
-            // TryLock + goroutine: approximated with an atomic flag + thread that takes the lock.
-            if t.bgUpdating.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
-                let t2 = Arc::clone(t);
-                std::thread::spawn(move || {
-                    let _g = t2.updating.lock();
-                    let _ = t2.update();
-                    t2.bgUpdating.store(false, Ordering::SeqCst);
-                });
+        let (fast, ttlMs) = t.fast_read();
+        match fast {
+            FastRead::Fresh(v) => return Ok(v),
+            FastRead::Stale(v) => {
+                t.refresh_in_background();
+                return Ok(v);
             }
-            return Ok((**v.as_ref().unwrap()).clone());
+            FastRead::Miss => {}
         }
 
         // Get lock. Either we get it or we wait for it.
         let _guard = t.updating.lock();
 
-        let since = nowMs() - t.lastUpdateMs.load(Ordering::SeqCst);
-        if since < ttl.as_millis() as i64 {
-            // There is a new value, release lock and return it.
-            v = t.val.load_full();
-            if let Some(v) = v {
-                return Ok((*v).clone());
-            }
+        // There may be a new value, release lock and return it.
+        if let Some(v) = t.value_within(ttlMs) {
+            return Ok(v);
         }
 
         t.update()?;

@@ -12,7 +12,8 @@ pub type Status = String;
 pub const Enabled: &str = "Enabled";
 pub const Disabled: &str = "Disabled";
 
-/// DeleteMarkerReplication - whether delete markers are replicated - https://docs.aws.amazon.com/AmazonS3/latest/dev/replication-add-config.html
+/// DeleteMarkerReplication - whether delete markers are replicated:
+/// https://docs.aws.amazon.com/AmazonS3/latest/dev/replication-add-config.html
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct DeleteMarkerReplication {
     #[serde(rename = "Status", default)]
@@ -173,17 +174,30 @@ pub struct Rule {
     pub ExistingObjectReplication: ExistingObjectReplication,
 }
 
-pub static errInvalidRuleID: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("ID must be less than 255 characters");
-pub static errEmptyRuleStatus: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("Status should not be empty");
-pub static errInvalidRuleStatus: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("Status must be set to either Enabled or Disabled");
-pub static errDeleteMarkerReplicationMissing: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("DeleteMarkerReplication must be specified");
-pub static errPriorityMissing: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("Priority must be specified");
-pub static errInvalidDeleteMarkerReplicationStatus: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("Delete marker replication status is invalid");
-pub static errDestinationSourceIdentical: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("Destination bucket cannot be the same as the source bucket.");
-pub static errDeleteReplicationMissing: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("Delete replication must be specified");
-pub static errInvalidDeleteReplicationStatus: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("Delete replication is either enable|disable");
-pub static errInvalidExistingObjectReplicationStatus: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("Existing object replication status is invalid");
-pub static errTagsDeleteMarkerReplicationDisallowed: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("Delete marker replication is not supported if any Tag filter is specified");
+pub static errInvalidRuleID: crate::vendor::errors::SentinelErr =
+    crate::vendor::errors::SentinelErr::new("ID must be less than 255 characters");
+pub static errEmptyRuleStatus: crate::vendor::errors::SentinelErr =
+    crate::vendor::errors::SentinelErr::new("Status should not be empty");
+pub static errInvalidRuleStatus: crate::vendor::errors::SentinelErr =
+    crate::vendor::errors::SentinelErr::new("Status must be set to either Enabled or Disabled");
+pub static errDeleteMarkerReplicationMissing: crate::vendor::errors::SentinelErr =
+    crate::vendor::errors::SentinelErr::new("DeleteMarkerReplication must be specified");
+pub static errPriorityMissing: crate::vendor::errors::SentinelErr =
+    crate::vendor::errors::SentinelErr::new("Priority must be specified");
+pub static errInvalidDeleteMarkerReplicationStatus: crate::vendor::errors::SentinelErr =
+    crate::vendor::errors::SentinelErr::new("Delete marker replication status is invalid");
+pub static errDestinationSourceIdentical: crate::vendor::errors::SentinelErr =
+    crate::vendor::errors::SentinelErr::new("Destination bucket cannot be the same as the source bucket.");
+pub static errDeleteReplicationMissing: crate::vendor::errors::SentinelErr =
+    crate::vendor::errors::SentinelErr::new("Delete replication must be specified");
+pub static errInvalidDeleteReplicationStatus: crate::vendor::errors::SentinelErr =
+    crate::vendor::errors::SentinelErr::new("Delete replication is either enable|disable");
+pub static errInvalidExistingObjectReplicationStatus: crate::vendor::errors::SentinelErr =
+    crate::vendor::errors::SentinelErr::new("Existing object replication status is invalid");
+pub static errTagsDeleteMarkerReplicationDisallowed: crate::vendor::errors::SentinelErr =
+    crate::vendor::errors::SentinelErr::new(
+        "Delete marker replication is not supported if any Tag filter is specified",
+    );
 
 impl Rule {
     /// validateID - checks if ID is valid or not.
@@ -234,14 +248,8 @@ impl Rule {
             return r.Filter.Tag.to_string();
         }
         if r.Filter.And.Tags.len() != 0 {
-            let mut buf = String::new();
-            for t in r.Filter.And.Tags.iter() {
-                if buf.len() > 0 {
-                    buf.push_str("&");
-                }
-                buf.push_str(&t.to_string());
-            }
-            return buf;
+            let tags: Vec<String> = r.Filter.And.Tags.iter().map(|t| t.to_string()).collect();
+            return tags.join("&");
         }
         String::new()
     }

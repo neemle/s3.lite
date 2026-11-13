@@ -16,8 +16,10 @@ pub struct Tag {
     pub Value: String,
 }
 
-pub static errInvalidTagKey: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("The TagKey you have provided is invalid");
-pub static errInvalidTagValue: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("The TagValue you have provided is invalid");
+pub static errInvalidTagKey: crate::vendor::errors::SentinelErr =
+    crate::vendor::errors::SentinelErr::new("The TagKey you have provided is invalid");
+pub static errInvalidTagValue: crate::vendor::errors::SentinelErr =
+    crate::vendor::errors::SentinelErr::new("The TagValue you have provided is invalid");
 
 impl std::fmt::Display for Tag {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

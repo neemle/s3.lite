@@ -18,14 +18,18 @@ static regexpList: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?s)(.*)(\{[^,{}]*(?:
 /// ErrInvalidEllipsesFormatFn - invalid ellipsis format.
 pub fn ErrInvalidEllipsesFormatFn(arg: &str) -> Error {
     anyhow!(
-        "Invalid ellipsis format in ({}), Ellipsis range must be provided in format {{N...M}} where N and M are positive integers, M must be greater than N,  with an allowed minimum range of 4",
+        "Invalid ellipsis format in ({}), Ellipsis range must be provided in format {{N...M}} where N and M are \
+         positive integers, M must be greater than N,  with an allowed minimum range of 4",
         arg
     )
 }
 
 /// ErrInvalidListFormatFn - invalid list format.
 pub fn ErrInvalidListFormatFn(arg: &str) -> Error {
-    anyhow!("Invalid list format in ({}), List must be provided in format {{a,b,c}}", arg)
+    anyhow!(
+        "Invalid list format in ({}), List must be provided in format {{a,b,c}}",
+        arg
+    )
 }
 
 /// Pattern - holds a prefix, a suffix and a sequence of values in between.
@@ -133,10 +137,7 @@ pub fn HasList(arg: &str) -> bool {
 // `{1...64}`
 // `{33...64}`
 fn parseEllipsesRange(pattern: &str) -> Result<Vec<String>> {
-    if !pattern.contains(openBraces) {
-        return Err(anyhow!("Invalid argument"));
-    }
-    if !pattern.contains(closeBraces) {
+    if !pattern.contains(openBraces) || !pattern.contains(closeBraces) {
         return Err(anyhow!("Invalid argument"));
     }
     let pattern = pattern.strip_prefix(openBraces).unwrap_or(pattern);
@@ -150,41 +151,50 @@ fn parseEllipsesRange(pattern: &str) -> Result<Vec<String>> {
     let startN = s0.parse::<u64>();
     let endN = s1.parse::<u64>();
     if let (Ok(start), Ok(end)) = (&startN, &endN) {
-        let (start, end) = (*start, *end);
-        if start > end {
-            return Err(anyhow!("Invalid argument:range start cannot be bigger than end"));
-        }
-        let padded = (s0.starts_with('0') && s0.len() > 1) || s1.starts_with('0');
-        let mut seq: Vec<String> = Vec::with_capacity((end - start + 1) as usize);
-        let mut i = start;
-        loop {
-            if padded {
-                seq.push(format!("{:0width$}", i, width = s1.len()));
-            } else {
-                seq.push(format!("{}", i));
-            }
-            if i == end {
-                break;
-            }
-            i += 1;
-        }
-        return Ok(seq);
+        return numericRange(s0, s1, *start, *end);
     }
     // Single lower case alpha ranges, e.g. {a...z}
-    if s0.chars().count() == 1 && s1.chars().count() == 1 {
-        let a = s0.chars().next().unwrap();
-        let b = s1.chars().next().unwrap();
-        if a.is_ascii_lowercase() && b.is_ascii_lowercase() {
-            if a > b {
-                return Err(anyhow!("Invalid argument:range start cannot be bigger than end"));
-            }
-            return Ok((a as u8..=b as u8).map(|c| (c as char).to_string()).collect());
-        }
+    if let Some(r) = alphaRange(s0, s1) {
+        return r;
     }
     match startN {
         Err(e) => Err(anyhow!("strconv.ParseUint: parsing {:?}: {}", s0, e)),
         Ok(_) => Err(anyhow!("strconv.ParseUint: parsing {:?}: {}", s1, endN.unwrap_err())),
     }
+}
+
+/// numericRange - `{start...end}`; the numbers are zero padded to the width of `s1` when either bound has a leading 0.
+fn numericRange(s0: &str, s1: &str, start: u64, end: u64) -> Result<Vec<String>> {
+    if start > end {
+        return Err(anyhow!("Invalid argument:range start cannot be bigger than end"));
+    }
+    let padded = (s0.starts_with('0') && s0.len() > 1) || s1.starts_with('0');
+    let seq = (start..=end)
+        .map(|i| {
+            if padded {
+                format!("{:0width$}", i, width = s1.len())
+            } else {
+                format!("{}", i)
+            }
+        })
+        .collect();
+    Ok(seq)
+}
+
+/// alphaRange - `{a...z}` with single lower case letters; None when the bounds are not such letters.
+fn alphaRange(s0: &str, s1: &str) -> Option<Result<Vec<String>>> {
+    if s0.chars().count() != 1 || s1.chars().count() != 1 {
+        return None;
+    }
+    let a = s0.chars().next().unwrap();
+    let b = s1.chars().next().unwrap();
+    if !a.is_ascii_lowercase() || !b.is_ascii_lowercase() {
+        return None;
+    }
+    if a > b {
+        return Some(Err(anyhow!("Invalid argument:range start cannot be bigger than end")));
+    }
+    Some(Ok((a as u8..=b as u8).map(|c| (c as char).to_string()).collect()))
 }
 
 /// FindEllipsesPatterns finds all ellipses patterns, recursively and parses the ranges numerates them.
@@ -200,47 +210,46 @@ fn findPatterns(
     invalid: fn(&str) -> Error,
 ) -> Result<ArgPattern> {
     let mut patterns: Vec<Pattern> = Vec::new();
-    let caps = match re.captures(arg) {
-        None => {
-            // We throw an error if arg doesn't have any recognizable ellipses pattern.
-            return Err(invalid(arg));
-        }
-        Some(c) => c,
+    let Some(caps) = re.captures(arg) else {
+        // We throw an error if arg doesn't have any recognizable ellipses pattern.
+        return Err(invalid(arg));
     };
-    let mut prefix = caps.get(1).map(|m| m.as_str()).unwrap_or("").to_string();
-    let mut mid = caps.get(2).map(|m| m.as_str()).unwrap_or("").to_string();
-    let mut suffix = caps.get(3).map(|m| m.as_str()).unwrap_or("").to_string();
+    let (mut prefix, mut mid, mut suffix) = captureParts(&caps);
     // The greedy prefix group may still contain further patterns; walk from the
     // right-most pattern towards the left-most and prepend.
     loop {
         let seq = parse(&mid)?;
-        if re.is_match(&prefix) {
-            patterns.push(Pattern { Prefix: String::new(), Suffix: suffix.clone(), Seq: seq });
-            let c2 = re.captures(&prefix).unwrap();
-            let np = c2.get(1).map(|m| m.as_str()).unwrap_or("").to_string();
-            let nm = c2.get(2).map(|m| m.as_str()).unwrap_or("").to_string();
-            let ns = c2.get(3).map(|m| m.as_str()).unwrap_or("").to_string();
-            prefix = np;
-            mid = nm;
-            suffix = ns;
-        } else {
-            patterns.push(Pattern { Prefix: prefix.clone(), Suffix: suffix.clone(), Seq: seq });
+        if !re.is_match(&prefix) {
+            patterns.push(Pattern {
+                Prefix: prefix.clone(),
+                Suffix: suffix.clone(),
+                Seq: seq,
+            });
             break;
         }
+        patterns.push(Pattern {
+            Prefix: String::new(),
+            Suffix: suffix.clone(),
+            Seq: seq,
+        });
+        let next = captureParts(&re.captures(&prefix).unwrap());
+        (prefix, mid, suffix) = next;
     }
     // Check if any stray ellipses are present.
     let first = patterns.last().map(|p| p.Prefix.clone()).unwrap_or_default();
-    if first.contains(ellipses) || first.contains(openBraces) || first.contains(closeBraces) {
+    let strayPrefix = first.contains(ellipses) || first.contains(openBraces) || first.contains(closeBraces);
+    if strayPrefix || patterns.iter().any(|p| p.Suffix.contains(ellipses)) {
         return Err(invalid(arg));
-    }
-    for p in patterns.iter() {
-        if p.Suffix.contains(ellipses) {
-            return Err(invalid(arg));
-        }
     }
     // Reverse so the result is ordered left to right.
     patterns.reverse();
     Ok(ArgPattern(patterns))
+}
+
+/// captureParts - the (prefix, mid, suffix) capture groups of a pattern match.
+fn captureParts(c: &regex::Captures) -> (String, String, String) {
+    let group = |i: usize| c.get(i).map(|m| m.as_str()).unwrap_or("").to_string();
+    (group(1), group(2), group(3))
 }
 
 fn parseListRange(pattern: &str) -> Result<Vec<String>> {

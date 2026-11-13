@@ -8,15 +8,7 @@ use crate::prelude::*;
 pub fn ParseDurationNanos(s: &str) -> Result<i128> {
     // [-+]?([0-9]*(\.[0-9]*)?[a-z]+)+
     let orig = s;
-    let mut s = s;
-    let mut neg = false;
-    if !s.is_empty() {
-        let c = s.as_bytes()[0];
-        if c == b'-' || c == b'+' {
-            neg = c == b'-';
-            s = &s[1..];
-        }
-    }
+    let (neg, s) = splitDurationSign(s);
     // Special case: if all that is left is "0", this is zero.
     if s == "0" {
         return Ok(0);
@@ -26,55 +18,12 @@ pub fn ParseDurationNanos(s: &str) -> Result<i128> {
     }
     let mut total: i128 = 0;
     let mut frac_total_ns: f64 = 0.0;
-    let b = s.as_bytes();
     let mut i = 0usize;
-    while i < b.len() {
-        // The next character must be [0-9.]
-        if !(b[i] == b'.' || b[i].is_ascii_digit()) {
-            return Err(anyhow!("time: invalid duration {:?}", orig));
-        }
-        // Consume [0-9]*
-        let pl = i;
-        while i < b.len() && b[i].is_ascii_digit() {
-            i += 1;
-        }
-        let pre = &s[pl..i];
-        let mut post = "";
-        if i < b.len() && b[i] == b'.' {
-            i += 1;
-            let ps = i;
-            while i < b.len() && b[i].is_ascii_digit() {
-                i += 1;
-            }
-            post = &s[ps..i];
-        }
-        if pre.is_empty() && post.is_empty() {
-            return Err(anyhow!("time: invalid duration {:?}", orig));
-        }
-        // Consume unit.
-        let us = i;
-        while i < b.len() && b[i] != b'.' && !b[i].is_ascii_digit() {
-            i += 1;
-        }
-        if us == i {
-            return Err(anyhow!("time: missing unit in duration {:?}", orig));
-        }
-        let u = &s[us..i];
-        let unit: i128 = match u {
-            "ns" => 1,
-            "us" | "\u{00b5}s" | "\u{03bc}s" => 1_000,
-            "ms" => 1_000_000,
-            "s" => 1_000_000_000,
-            "m" => 60 * 1_000_000_000,
-            "h" => 3600 * 1_000_000_000,
-            _ => return Err(anyhow!("time: unknown unit {:?} in duration {:?}", u, orig)),
-        };
-        let v: i128 = if pre.is_empty() {
-            0
-        } else {
-            pre.parse::<i128>().map_err(|_| anyhow!("time: invalid duration {:?}", orig))?
-        };
-        total += v * unit;
+    while i < s.len() {
+        let (pre, post, u, next) = nextDurationComponent(s, i, orig)?;
+        i = next;
+        let unit = durationUnitNanos(u).ok_or_else(|| anyhow!("time: unknown unit {:?} in duration {:?}", u, orig))?;
+        total += durationInt(pre, orig)? * unit;
         if !post.is_empty() {
             let f: f64 = post.parse::<u128>().map(|x| x as f64).unwrap_or(0.0) / 10f64.powi(post.len() as i32);
             frac_total_ns += f * unit as f64;
@@ -85,6 +34,78 @@ pub fn ParseDurationNanos(s: &str) -> Result<i128> {
         return Err(anyhow!("time: invalid duration {:?}", orig));
     }
     Ok(if neg { -total } else { total })
+}
+
+/// durationInt - the integer part of a duration component (empty means 0).
+fn durationInt(pre: &str, orig: &str) -> Result<i128> {
+    if pre.is_empty() {
+        return Ok(0);
+    }
+    pre.parse::<i128>()
+        .map_err(|_| anyhow!("time: invalid duration {:?}", orig))
+}
+
+/// splitDurationSign - strips an optional leading '+' / '-'; returns (is negative, rest).
+fn splitDurationSign(s: &str) -> (bool, &str) {
+    match s.as_bytes().first() {
+        Some(b'-') => (true, &s[1..]),
+        Some(b'+') => (false, &s[1..]),
+        _ => (false, s),
+    }
+}
+
+/// skipDigits - index of the first non-digit of `b` at or after `i`.
+fn skipDigits(b: &[u8], mut i: usize) -> usize {
+    while i < b.len() && b[i].is_ascii_digit() {
+        i += 1;
+    }
+    i
+}
+
+/// nextDurationComponent - scans `[0-9]*(\.[0-9]*)?unit` at `i`; returns (integer digits, fraction digits, unit,
+/// next index).
+fn nextDurationComponent<'a>(s: &'a str, i: usize, orig: &str) -> Result<(&'a str, &'a str, &'a str, usize)> {
+    let b = s.as_bytes();
+    // The next character must be [0-9.]
+    if !(b[i] == b'.' || b[i].is_ascii_digit()) {
+        return Err(anyhow!("time: invalid duration {:?}", orig));
+    }
+    // Consume [0-9]*
+    let mut i = i;
+    let pl = i;
+    i = skipDigits(b, i);
+    let pre = &s[pl..i];
+    let mut post = "";
+    if i < b.len() && b[i] == b'.' {
+        let ps = i + 1;
+        i = skipDigits(b, ps);
+        post = &s[ps..i];
+    }
+    if pre.is_empty() && post.is_empty() {
+        return Err(anyhow!("time: invalid duration {:?}", orig));
+    }
+    // Consume unit.
+    let us = i;
+    while i < b.len() && b[i] != b'.' && !b[i].is_ascii_digit() {
+        i += 1;
+    }
+    if us == i {
+        return Err(anyhow!("time: missing unit in duration {:?}", orig));
+    }
+    Ok((pre, post, &s[us..i], i))
+}
+
+/// durationUnitNanos - nanoseconds in one `u` ("ns", "us", "ms", "s", "m", "h").
+fn durationUnitNanos(u: &str) -> Option<i128> {
+    match u {
+        "ns" => Some(1),
+        "us" | "\u{00b5}s" | "\u{03bc}s" => Some(1_000),
+        "ms" => Some(1_000_000),
+        "s" => Some(1_000_000_000),
+        "m" => Some(60 * 1_000_000_000),
+        "h" => Some(3600 * 1_000_000_000),
+        _ => None,
+    }
 }
 
 /// ParseDuration parses a duration string (Go syntax). Negative durations are an error here

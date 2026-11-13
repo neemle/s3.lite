@@ -2,6 +2,7 @@
 use crate::console::backend::{BackendResult, DeleteReq, ListReq, ObjectData, ObjectEntry, ObjectMeta, PutReq};
 use super::layer::{object_entry, prefix_entry, Layer};
 use crate::cmd::{GetObjectReader, NewPutObjReader, ObjectInfo, ObjectOptions};
+use crate::ports::object::{ListObjectsArgs, ListVersionsArgs, ObjectRef, ReadRequest};
 use crate::vendor::*;
 use crate::internal::hash;
 use ::bytes::Bytes;
@@ -24,13 +25,13 @@ impl Layer {
         while out.len() < req.limit {
             let want = (req.limit - out.len()).min(PAGE_KEYS) as i32;
             let truncated = if req.versions {
-                let p = self.obj.ListObjectVersions(&self.ctx, &req.bucket, &req.prefix, &marker, &version_marker, delimiter, want).await;
+                let p = self.obj.ListObjectVersions(&self.ctx, ListVersionsArgs { bucket: &req.bucket, prefix: &req.prefix, marker: &marker, versionMarker: &version_marker, delimiter, maxKeys: want }).await;
                 let p = p.map_err(|e| self.err(&e))?;
                 push_page(&mut out, &p.Prefixes, &p.Objects);
                 (marker, version_marker) = (p.NextMarker, p.NextVersionIDMarker);
                 p.IsTruncated
             } else {
-                let p = self.obj.ListObjects(&self.ctx, &req.bucket, &req.prefix, &marker, delimiter, want).await;
+                let p = self.obj.ListObjects(&self.ctx, ListObjectsArgs { bucket: &req.bucket, prefix: &req.prefix, marker: &marker, delimiter, maxKeys: want }).await;
                 let p = p.map_err(|e| self.err(&e))?;
                 push_page(&mut out, &p.Prefixes, &p.Objects);
                 marker = p.NextMarker;
@@ -54,7 +55,7 @@ impl Layer {
     /// get opens the object and streams it through a bounded channel.
     pub async fn get(&self, bucket: &str, key: &str, version_id: &str) -> BackendResult<ObjectData> {
         let (b, k, o) = (bucket, key, opts_for(version_id));
-        let reader = self.obj.GetObjectNInfo(&self.ctx, b, k, None, net_http::Header::default(), o).await.map_err(|e| self.err(&e))?;
+        let reader = self.obj.GetObjectNInfo(&self.ctx, ObjectRef::new(b, k), ReadRequest { rs: None, h: net_http::Header::default() }, o).await.map_err(|e| self.err(&e))?;
         let entry = object_entry(&reader.ObjInfo);
         let (tx, rx) = tokio::sync::mpsc::channel(BODY_QUEUE);
         tokio::spawn(pump(reader, tx));
@@ -70,7 +71,7 @@ impl Layer {
             opts.UserDefined.insert("content-type".to_string(), req.content_type);
         }
         let put = NewPutObjReader(std::sync::Arc::new(reader));
-        self.obj.PutObject(&self.ctx, &req.bucket, &req.key, put, opts).await.map_err(|e| self.err(&e))?;
+        self.obj.PutObject(&self.ctx, ObjectRef::new(&req.bucket, &req.key), put, opts).await.map_err(|e| self.err(&e))?;
         Ok(())
     }
 

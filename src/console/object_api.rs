@@ -1,6 +1,6 @@
 //! Object endpoints: list, download, upload, metadata, delete (single and multiple).
-use super::backend::{BackendError, DeleteReq, ListReq, ObjectEntry, ObjectMeta, PutReq, MAX_UPLOAD_BYTES};
 use super::authz;
+use super::backend::{BackendError, DeleteReq, ListReq, ObjectEntry, ObjectMeta, PutReq, MAX_UPLOAD_BYTES};
 use super::http::{self, Resp};
 use super::iam_port::{Access, Identity};
 use super::multipart;
@@ -10,7 +10,10 @@ use serde_json::{json, Value};
 const DEFAULT_LIST_LIMIT: usize = 1000;
 const MAX_LIST_LIMIT: usize = 100_000;
 const DELETE_MANY_LIMIT: usize = 4 << 20;
-const FILENAME_SET: &percent_encoding::AsciiSet = &percent_encoding::NON_ALPHANUMERIC.remove(b'.').remove(b'-').remove(b'_');
+const FILENAME_SET: &percent_encoding::AsciiSet = &percent_encoding::NON_ALPHANUMERIC
+    .remove(b'.')
+    .remove(b'-')
+    .remove(b'_');
 
 pub fn object_json(e: &ObjectEntry) -> Value {
     json!({
@@ -53,7 +56,16 @@ pub async fn list(app: &ConsoleApp, bucket: &str, call: &Call) -> Resp {
 
 fn disposition(name: &str, inline: bool) -> String {
     let base = name.rsplit('/').next().unwrap_or(name);
-    let ascii: String = base.chars().map(|c| if c.is_ascii_graphic() && c != '"' && c != '\\' { c } else { '_' }).collect();
+    let ascii: String = base
+        .chars()
+        .map(|c| {
+            if c.is_ascii_graphic() && c != '"' && c != '\\' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
     let encoded = percent_encoding::utf8_percent_encode(base, FILENAME_SET);
     let kind = if inline { "inline" } else { "attachment" };
     format!("{}; filename=\"{}\"; filename*=UTF-8''{}", kind, ascii, encoded)
@@ -70,7 +82,9 @@ fn stream_body(rx: super::backend::BodyStream) -> http::Body {
 pub async fn download(app: &ConsoleApp, bucket: &str, call: &Call) -> Resp {
     let key = call.q("prefix");
     if key.is_empty() || key.ends_with('/') {
-        return failed(BackendError::bad_request("an object key is required, folders cannot be downloaded"));
+        return failed(BackendError::bad_request(
+            "an object key is required, folders cannot be downloaded",
+        ));
     }
     let data = match app.backend.get_object(bucket, &key, &call.q("version_id")).await {
         Ok(d) => d,
@@ -81,7 +95,11 @@ pub async fn download(app: &ConsoleApp, bucket: &str, call: &Call) -> Resp {
         n if !n.is_empty() => n,
         _ => key.clone(),
     };
-    let ctype = if preview && !data.entry.content_type.is_empty() { data.entry.content_type.clone() } else { "application/octet-stream".to_string() };
+    let ctype = if preview && !data.entry.content_type.is_empty() {
+        data.entry.content_type.clone()
+    } else {
+        "application/octet-stream".to_string()
+    };
     let mut resp = http::with_body(200, &ctype, stream_body(data.body));
     http::set_header(&mut resp, "Content-Disposition", &disposition(&name, preview));
     http::set_header(&mut resp, "Content-Length", &data.entry.size.to_string());
@@ -113,7 +131,11 @@ pub async fn metadata(app: &ConsoleApp, bucket: &str, call: &Call) -> Resp {
 }
 
 fn upload_key(prefix: &str, filename: &str) -> Result<String, BackendError> {
-    let key = if prefix.is_empty() || prefix.ends_with('/') { format!("{}{}", prefix, filename) } else { prefix.to_string() };
+    let key = if prefix.is_empty() || prefix.ends_with('/') {
+        format!("{}{}", prefix, filename)
+    } else {
+        prefix.to_string()
+    };
     if key.is_empty() || key.ends_with('/') {
         return Err(BackendError::bad_request("an object key is required"));
     }
@@ -121,8 +143,14 @@ fn upload_key(prefix: &str, filename: &str) -> Result<String, BackendError> {
 }
 
 async fn put_request(bucket: &str, call: &mut Call) -> Result<PutReq, BackendError> {
-    let ctype = call.headers.get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let boundary = multipart::boundary(&ctype).ok_or_else(|| BackendError::bad_request("expected a multipart/form-data body"))?;
+    let ctype = call
+        .headers
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_string();
+    let boundary =
+        multipart::boundary(&ctype).ok_or_else(|| BackendError::bad_request("expected a multipart/form-data body"))?;
     let body = call.read_body(MAX_UPLOAD_BYTES).await?;
     let part = multipart::first_part(&body, &boundary)?;
     Ok(PutReq {
@@ -163,7 +191,8 @@ pub async fn delete(app: &ConsoleApp, bucket: &str, call: &Call) -> Resp {
 }
 
 fn delete_requests(bucket: &str, body: &[u8]) -> Result<Vec<DeleteReq>, BackendError> {
-    let files: Vec<Value> = serde_json::from_slice(body).map_err(|_| BackendError::bad_request("invalid delete request"))?;
+    let files: Vec<Value> =
+        serde_json::from_slice(body).map_err(|_| BackendError::bad_request("invalid delete request"))?;
     let text = |f: &Value, k: &str| f.get(k).and_then(Value::as_str).unwrap_or("").to_string();
     Ok(files
         .iter()

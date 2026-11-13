@@ -14,7 +14,11 @@ async fn authorize(app: &ConsoleApp, who: &Identity, parent: &str, action: &str)
     if parent == app.iam.root_access_key() && !who.owner {
         return Err(BackendError::new(403, "Access Denied."));
     }
-    let access = if parent == who.access_key { Access::own(action) } else { Access::admin(action) };
+    let access = if parent == who.access_key {
+        Access::own(action)
+    } else {
+        Access::admin(action)
+    };
     require(app, who, &access).await
 }
 
@@ -22,7 +26,13 @@ async fn authorize(app: &ConsoleApp, who: &Identity, parent: &str, action: &str)
 pub async fn list(app: &ConsoleApp, who: &Identity, parent: Option<&str>) -> ApiResult {
     let parent = parent.unwrap_or(who.access_key.as_str());
     authorize(app, who, parent, "admin:ListServiceAccounts").await?;
-    let rows: Vec<Value> = app.iam.list_service_accounts(parent).await?.iter().map(svc_row).collect();
+    let rows: Vec<Value> = app
+        .iam
+        .list_service_accounts(parent)
+        .await?
+        .iter()
+        .map(svc_row)
+        .collect();
     Ok(http::json(200, &Value::Array(rows)))
 }
 
@@ -31,7 +41,11 @@ fn creation_request(parent: &str, v: &Value, with_keys: bool) -> NewSvcAccount {
         d if d.is_empty() => text(v, "comment"),
         d => d,
     };
-    let (access_key, secret_key) = if with_keys { (text(v, "accessKey"), text(v, "secretKey")) } else { Default::default() };
+    let (access_key, secret_key) = if with_keys {
+        (text(v, "accessKey"), text(v, "secretKey"))
+    } else {
+        Default::default()
+    };
     NewSvcAccount {
         parent: parent.to_string(),
         access_key,
@@ -44,19 +58,31 @@ fn creation_request(parent: &str, v: &Value, with_keys: bool) -> NewSvcAccount {
 }
 
 /// create answers the four create endpoints (201): for oneself or for `parent`, with generated or given keys.
-pub async fn create(app: &ConsoleApp, who: &Identity, call: &mut Call, parent: Option<&str>, with_keys: bool) -> ApiResult {
+pub async fn create(
+    app: &ConsoleApp,
+    who: &Identity,
+    call: &mut Call,
+    parent: Option<&str>,
+    with_keys: bool,
+) -> ApiResult {
     let parent = parent.unwrap_or(who.access_key.as_str()).to_string();
     let req = creation_request(&parent, &call.json_body(BODY_LIMIT).await?, with_keys);
     authorize(app, who, &parent, "admin:CreateServiceAccount").await?;
     let creds = app.iam.create_service_account(&req).await?;
-    Ok(http::json(201, &json!({ "accessKey": creds.access_key, "secretKey": creds.secret_key, "url": "" })))
+    Ok(http::json(
+        201,
+        &json!({ "accessKey": creds.access_key, "secretKey": creds.secret_key, "url": "" }),
+    ))
 }
 
 /// get answers `GET /service-accounts/{access_key}`.
 pub async fn get(app: &ConsoleApp, who: &Identity, access_key: &str) -> ApiResult {
     let parent = app.iam.service_account_parent(access_key).await?;
     authorize(app, who, &parent, "admin:ListServiceAccounts").await?;
-    Ok(http::json(200, &svc_json(&app.iam.get_service_account(access_key).await?)))
+    Ok(http::json(
+        200,
+        &svc_json(&app.iam.get_service_account(access_key).await?),
+    ))
 }
 
 fn update_request(v: &Value) -> SvcAccountUpdate {

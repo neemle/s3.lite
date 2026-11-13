@@ -31,7 +31,11 @@ pub fn list_of(v: &Value, what: &str) -> Result<Vec<String>, BackendError> {
         Value::Null => Ok(Vec::new()),
         Value::Array(items) => items
             .iter()
-            .map(|i| i.as_str().map(String::from).ok_or_else(|| BackendError::bad_request(format!("{} must be a list of strings", what))))
+            .map(|i| {
+                i.as_str()
+                    .map(String::from)
+                    .ok_or_else(|| BackendError::bad_request(format!("{} must be a list of strings", what)))
+            })
             .collect(),
         _ => Err(BackendError::bad_request(format!("{} must be a list of strings", what))),
     }

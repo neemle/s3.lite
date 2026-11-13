@@ -1,13 +1,69 @@
 //! Storage port. Replaces Go `StorageAPI` (cmd/storage-interface.go).
 use crate::cmd::*;
+use crate::madmin;
 use crate::prelude::*;
+use crate::vendor::context::Context;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
-use crate::vendor::context::Context;
-use crate::madmin;
+
+// StoragePath addresses a file of a volume.
+#[derive(Clone, Debug, Default)]
+pub struct StoragePath {
+    pub volume: String,
+    pub path: String,
+}
+
+impl StoragePath {
+    pub fn new(volume: impl Into<String>, path: impl Into<String>) -> Self {
+        StoragePath {
+            volume: volume.into(),
+            path: path.into(),
+        }
+    }
+}
+
+// RenameMove names the source and the destination of a rename.
+#[derive(Clone, Debug, Default)]
+pub struct RenameMove {
+    pub src: StoragePath,
+    pub dst: StoragePath,
+}
+
+// VersionLoc addresses one version of an object's xl.meta (origvolume: optional volume to check for existence).
+#[derive(Clone, Debug, Default)]
+pub struct VersionLoc {
+    pub origvolume: String,
+    pub path: StoragePath,
+    pub versionID: String,
+}
+
+// DeleteVersionOpts - the delete options of DeleteVersion.
+pub struct DeleteVersionOpts {
+    pub forceDelMarker: bool,
+    pub opts: DeleteOptions,
+}
+
+// FileSlice is the destination of ReadFile: `buf` is filled with the file's bytes from `offset`.
+pub struct FileSlice<'a> {
+    pub offset: i64,
+    pub buf: &'a mut [u8],
+}
+
+// FileSource is the content of CreateFile: `size` bytes read from `reader`.
+pub struct FileSource<'a> {
+    pub size: i64,
+    pub reader: &'a mut (dyn AsyncRead + Unpin + Send),
+}
+
+// NSScannerOpts - the progress channel, scan mode and pacing function of a namespace scan.
+pub struct NSScannerOpts {
+    pub updates: Option<mpsc::Sender<dataUsageEntry>>,
+    pub scanMode: madmin::HealScanMode,
+    pub shouldSleep: Box<dyn Fn() -> bool + Send + Sync>,
+}
 
 // StorageAPI interface.
 #[async_trait]
@@ -51,14 +107,7 @@ pub trait StorageAPI: Send + Sync {
     // has never been replaced.
     fn Healing(&self) -> Option<healingTracker>;
     async fn DiskInfo(&self, ctx: &Context, opts: DiskInfoOptions) -> Result<DiskInfo>;
-    async fn NSScanner(
-        &self,
-        ctx: &Context,
-        cache: dataUsageCache,
-        updates: Option<mpsc::Sender<dataUsageEntry>>,
-        scanMode: madmin::HealScanMode,
-        shouldSleep: Box<dyn Fn() -> bool + Send + Sync>,
-    ) -> Result<dataUsageCache>;
+    async fn NSScanner(&self, ctx: &Context, cache: dataUsageCache, opts: NSScannerOpts) -> Result<dataUsageCache>;
 
     // Volume operations.
     async fn MakeVol(&self, ctx: &Context, volume: String) -> Result<()>;
@@ -68,31 +117,78 @@ pub trait StorageAPI: Send + Sync {
     async fn DeleteVol(&self, ctx: &Context, volume: String, forceDelete: bool) -> Result<()>;
 
     // WalkDir will walk a directory on disk and return a metacache stream on wr.
-    async fn WalkDir(&self, ctx: &Context, opts: WalkDirOptions, wr: &mut (dyn AsyncWrite + Unpin + Send)) -> Result<()>;
+    async fn WalkDir(
+        &self,
+        ctx: &Context,
+        opts: WalkDirOptions,
+        wr: &mut (dyn AsyncWrite + Unpin + Send),
+    ) -> Result<()>;
 
     // Metadata operations
-    async fn DeleteVersion(&self, ctx: &Context, volume: String, path: String, fi: FileInfo, forceDelMarker: bool, opts: DeleteOptions) -> Result<()>;
-    async fn DeleteVersions(&self, ctx: &Context, volume: String, versions: Vec<FileInfoVersions>, opts: DeleteOptions) -> Vec<Option<anyhow::Error>>;
+    async fn DeleteVersion(&self, ctx: &Context, p: StoragePath, fi: FileInfo, del: DeleteVersionOpts) -> Result<()>;
+    async fn DeleteVersions(
+        &self,
+        ctx: &Context,
+        volume: String,
+        versions: Vec<FileInfoVersions>,
+        opts: DeleteOptions,
+    ) -> Vec<Option<anyhow::Error>>;
     async fn DeleteBulk(&self, ctx: &Context, volume: String, paths: Vec<String>) -> Result<()>;
-    async fn WriteMetadata(&self, ctx: &Context, origvolume: String, volume: String, path: String, fi: FileInfo) -> Result<()>;
-    async fn UpdateMetadata(&self, ctx: &Context, volume: String, path: String, fi: FileInfo, opts: UpdateMetadataOpts) -> Result<()>;
-    async fn ReadVersion(&self, ctx: &Context, origvolume: String, volume: String, path: String, versionID: String, opts: ReadOptions) -> Result<FileInfo>;
+    async fn WriteMetadata(&self, ctx: &Context, origvolume: String, p: StoragePath, fi: FileInfo) -> Result<()>;
+    async fn UpdateMetadata(&self, ctx: &Context, p: StoragePath, fi: FileInfo, opts: UpdateMetadataOpts)
+        -> Result<()>;
+    async fn ReadVersion(&self, ctx: &Context, loc: VersionLoc, opts: ReadOptions) -> Result<FileInfo>;
     async fn ReadXL(&self, ctx: &Context, volume: String, path: String, readData: bool) -> Result<RawFileInfo>;
-    async fn RenameData(&self, ctx: &Context, srcVolume: String, srcPath: String, fi: FileInfo, dstVolume: String, dstPath: String, opts: RenameOptions) -> Result<RenameDataResp>;
+    async fn RenameData(
+        &self,
+        ctx: &Context,
+        mv: RenameMove,
+        fi: FileInfo,
+        opts: RenameOptions,
+    ) -> Result<RenameDataResp>;
 
     // File operations.
-    async fn ListDir(&self, ctx: &Context, origvolume: String, volume: String, dirPath: String, count: isize) -> Result<Vec<String>>;
-    async fn ReadFile(&self, ctx: &Context, volume: String, path: String, offset: i64, buf: &mut [u8], verifier: Option<&mut BitrotVerifier>) -> Result<i64>;
+    async fn ListDir(&self, ctx: &Context, origvolume: String, dir: StoragePath, count: isize) -> Result<Vec<String>>;
+    async fn ReadFile(
+        &self,
+        ctx: &Context,
+        p: StoragePath,
+        dst: FileSlice<'_>,
+        verifier: Option<&mut BitrotVerifier>,
+    ) -> Result<i64>;
     async fn AppendFile(&self, ctx: &Context, volume: String, path: String, buf: Vec<u8>) -> Result<()>;
-    async fn CreateFile(&self, ctx: &Context, origvolume: String, olume: String, path: String, size: i64, reader: &mut (dyn AsyncRead + Unpin + Send)) -> Result<()>;
-    async fn ReadFileStream(&self, ctx: &Context, volume: String, path: String, offset: i64, length: i64) -> Result<Box<dyn AsyncRead + Unpin + Send>>;
-    async fn RenameFile(&self, ctx: &Context, srcVolume: String, srcPath: String, dstVolume: String, dstPath: String) -> Result<()>;
-    async fn RenamePart(&self, ctx: &Context, srcVolume: String, srcPath: String, dstVolume: String, dstPath: String, meta: Vec<u8>, skipParent: String) -> Result<()>;
-    async fn CheckParts(&self, ctx: &Context, volume: String, path: String, fi: FileInfo) -> Result<Box<CheckPartsResp>>;
+    async fn CreateFile(&self, ctx: &Context, origvolume: String, p: StoragePath, src: FileSource<'_>) -> Result<()>;
+    async fn ReadFileStream(
+        &self,
+        ctx: &Context,
+        p: StoragePath,
+        offset: i64,
+        length: i64,
+    ) -> Result<Box<dyn AsyncRead + Unpin + Send>>;
+    async fn RenameFile(&self, ctx: &Context, mv: RenameMove) -> Result<()>;
+    async fn RenamePart(&self, ctx: &Context, mv: RenameMove, meta: Vec<u8>, skipParent: String) -> Result<()>;
+    async fn CheckParts(
+        &self,
+        ctx: &Context,
+        volume: String,
+        path: String,
+        fi: FileInfo,
+    ) -> Result<Box<CheckPartsResp>>;
     async fn Delete(&self, ctx: &Context, volume: String, path: String, opts: DeleteOptions) -> Result<()>;
-    async fn VerifyFile(&self, ctx: &Context, volume: String, path: String, fi: FileInfo) -> Result<Box<CheckPartsResp>>;
+    async fn VerifyFile(
+        &self,
+        ctx: &Context,
+        volume: String,
+        path: String,
+        fi: FileInfo,
+    ) -> Result<Box<CheckPartsResp>>;
     async fn StatInfoFile(&self, ctx: &Context, volume: String, path: String, glob: bool) -> Result<Vec<StatInfo>>;
-    async fn ReadParts(&self, ctx: &Context, bucket: String, partMetaPaths: Vec<String>) -> Result<Vec<Option<Box<ObjectPartInfo>>>>;
+    async fn ReadParts(
+        &self,
+        ctx: &Context,
+        bucket: String,
+        partMetaPaths: Vec<String>,
+    ) -> Result<Vec<Option<Box<ObjectPartInfo>>>>;
     async fn CleanAbandonedData(&self, ctx: &Context, volume: String, path: String) -> Result<()>;
 
     // Write all data, syncs the data to disk.

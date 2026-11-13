@@ -1,6 +1,7 @@
 //! Console inbound adapter: serves the built Angular console and the `/api/v1` REST API (web/swagger.yml)
 //! over hyper. It drives the `ConsoleBackend` and `IamBackend` ports only; `vendor::console_objects` implements them
-//! over `ports::object::ObjectLayer` and the IAM system; the composition root wires them (`cmd::common_main::initConsoleServer`).
+//! over `ports::object::ObjectLayer` and the IAM system; the composition root wires them
+//! (`cmd::common_main::initConsoleServer`).
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
 
 pub mod account_api;

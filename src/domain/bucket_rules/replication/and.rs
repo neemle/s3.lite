@@ -16,7 +16,8 @@ pub struct And {
     pub Tags: Vec<Tag>,
 }
 
-pub static errDuplicateTagKey: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("Duplicate Tag Keys are not allowed");
+pub static errDuplicateTagKey: crate::vendor::errors::SentinelErr =
+    crate::vendor::errors::SentinelErr::new("Duplicate Tag Keys are not allowed");
 
 impl And {
     /// isEmpty returns true if Tags field is null

@@ -1,11 +1,12 @@
-//! Locking ports. Replace Go `dsync.NetLocker` (internal/dsync/rpc-client-interface.go) and `RWLocker` (cmd/namespace-lock.go).
+//! Locking ports. Replace Go `dsync.NetLocker` (internal/dsync/rpc-client-interface.go) and `RWLocker`
+//! (cmd/namespace-lock.go).
+pub use crate::cmd::NsObjects;
 use crate::cmd::*;
-use crate::vendor::context::Context;
 use crate::internal::dsync::*;
 use crate::prelude::*;
+use crate::vendor::context::Context;
 use async_trait::async_trait;
 use tokio_util::sync::CancellationToken;
-pub use crate::cmd::NsObjects;
 
 // NetLocker is dsync compatible locker interface.
 // (context.Context -> CancellationToken)

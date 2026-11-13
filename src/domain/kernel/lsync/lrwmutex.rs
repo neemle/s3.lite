@@ -17,6 +17,14 @@ pub struct lrwState {
     r#ref: i32,
 }
 
+// LockAttempt - who asks for the lock (id / source, recorded in the state) and in which mode.
+#[derive(Clone, Copy)]
+struct LockAttempt<'a> {
+    id: &'a str,
+    source: &'a str,
+    isWriteLock: bool,
+}
+
 // A LRWMutex is a mutual exclusion lock with timeouts.
 #[derive(Default)]
 pub struct LRWMutex {
@@ -35,14 +43,32 @@ impl LRWMutex {
     // blocks until the mutex is available.
     pub async fn Lock(&self) {
         const isWriteLock: bool = true;
-        let (id, source) = { let g = self.st.lock(); (g.id.clone(), g.source.clone()) };
-        self.lockLoop(CancellationToken::new(), &id, &source, Duration::from_nanos(i64::MAX as u64), isWriteLock).await;
+        let (id, source) = {
+            let g = self.st.lock();
+            (g.id.clone(), g.source.clone())
+        };
+        let attempt = LockAttempt {
+            id: &id,
+            source: &source,
+            isWriteLock,
+        };
+        self.lockLoop(CancellationToken::new(), attempt, Duration::from_nanos(i64::MAX as u64))
+            .await;
     }
 
     // GetLock tries to get a write lock on lm before the timeout occurs.
     pub async fn GetLock(&self, ctx: CancellationToken, id: &str, source: &str, timeout: Duration) -> bool {
         const isWriteLock: bool = true;
-        self.lockLoop(ctx, id, source, timeout, isWriteLock).await
+        self.lockLoop(
+            ctx,
+            LockAttempt {
+                id,
+                source,
+                isWriteLock,
+            },
+            timeout,
+        )
+        .await
     }
 
     // RLock holds a read lock on lm.
@@ -51,33 +77,49 @@ impl LRWMutex {
     // Otherwise the calling go routine blocks until the mutex is available.
     pub async fn RLock(&self) {
         const isWriteLock: bool = false;
-        let (id, source) = { let g = self.st.lock(); (g.id.clone(), g.source.clone()) };
-        self.lockLoop(CancellationToken::new(), &id, &source, Duration::from_nanos(i64::MAX as u64), isWriteLock).await;
+        let (id, source) = {
+            let g = self.st.lock();
+            (g.id.clone(), g.source.clone())
+        };
+        let attempt = LockAttempt {
+            id: &id,
+            source: &source,
+            isWriteLock,
+        };
+        self.lockLoop(CancellationToken::new(), attempt, Duration::from_nanos(i64::MAX as u64))
+            .await;
     }
 
     // GetRLock tries to get a read lock on lm before the timeout occurs.
     pub async fn GetRLock(&self, ctx: CancellationToken, id: &str, source: &str, timeout: Duration) -> bool {
         const isWriteLock: bool = false;
-        self.lockLoop(ctx, id, source, timeout, isWriteLock).await
+        self.lockLoop(
+            ctx,
+            LockAttempt {
+                id,
+                source,
+                isWriteLock,
+            },
+            timeout,
+        )
+        .await
     }
 
-    fn lock(&self, id: &str, source: &str, isWriteLock: bool) -> bool {
+    fn lock(&self, attempt: &LockAttempt) -> bool {
         let mut locked = false;
         let mut lm = self.st.lock();
 
-        lm.id = id.to_string();
-        lm.source = source.to_string();
-        if isWriteLock {
+        lm.id = attempt.id.to_string();
+        lm.source = attempt.source.to_string();
+        if attempt.isWriteLock {
             if lm.r#ref == 0 && !lm.isWriteLock {
                 lm.r#ref = 1;
                 lm.isWriteLock = true;
                 locked = true;
             }
-        } else {
-            if !lm.isWriteLock {
-                lm.r#ref += 1;
-                locked = true;
-            }
+        } else if !lm.isWriteLock {
+            lm.r#ref += 1;
+            locked = true;
         }
 
         locked
@@ -91,7 +133,7 @@ impl LRWMutex {
     //
     // The call will block until the lock is granted using a built-in
     // timing randomized back-off algorithm to try again until successful
-    async fn lockLoop(&self, ctx: CancellationToken, id: &str, source: &str, timeout: Duration, isWriteLock: bool) -> bool {
+    async fn lockLoop(&self, ctx: CancellationToken, attempt: LockAttempt<'_>, timeout: Duration) -> bool {
         let retryCtx = ctx.child_token();
         let deadline = tokio::time::Instant::now()
             .checked_add(timeout)
@@ -103,7 +145,7 @@ impl LRWMutex {
                 // return false anyways for both situations.
                 return false;
             }
-            if self.lock(id, source, isWriteLock) {
+            if self.lock(&attempt) {
                 return true;
             }
             let d = Duration::from_secs_f64(rand::thread_rng().gen::<f64>() * lockRetryInterval.as_secs_f64());
@@ -152,13 +194,9 @@ impl LRWMutex {
                 lm.isWriteLock = false;
                 unlocked = true;
             }
-        } else {
-            if !lm.isWriteLock {
-                if lm.r#ref > 0 {
-                    lm.r#ref -= 1;
-                    unlocked = true;
-                }
-            }
+        } else if !lm.isWriteLock && lm.r#ref > 0 {
+            lm.r#ref -= 1;
+            unlocked = true;
         }
 
         unlocked

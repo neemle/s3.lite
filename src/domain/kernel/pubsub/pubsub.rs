@@ -16,7 +16,72 @@ pub static GetByteBuffer: parking_lot::RwLock<fn() -> Vec<u8>> = parking_lot::Rw
 pub struct Sub<T: Maskable> {
     ch: mpsc::Sender<T>,
     types: Mask,
-    filter: Option<Arc<dyn Fn(&T) -> bool + Send + Sync>>,
+    filter: SubFilter<T>,
+}
+
+// SubFilter - optional per-subscriber filter applied before an item is delivered.
+pub type SubFilter<T> = Option<Arc<dyn Fn(&T) -> bool + Send + Sync>>;
+
+// SubscribeJSONOpts - the optional parts of a SubscribeJSON subscription: an item filter and a wait group
+// that is released once the subscriber has been de-registered.
+pub struct SubscribeJSONOpts<T> {
+    pub filter: SubFilter<T>,
+    pub wg: Option<Arc<WaitGroup>>,
+}
+
+// JSONPump - the task state of one SubscribeJSON subscriber: reads items, writes them JSON encoded.
+struct JSONPump<T: Maskable, M: Maskable> {
+    ps: Arc<PubSub<T, M>>,
+    sub: Arc<Sub<T>>,
+    rx: mpsc::Receiver<T>,
+    out: mpsc::Sender<Vec<u8>>,
+    done: CancellationToken,
+    wg: Option<Arc<WaitGroup>>,
+}
+
+impl<T: Maskable + Clone + Send + Sync + Serialize + 'static, M: Maskable + 'static> JSONPump<T, M> {
+    // Read from the subscriber channel and write to the output channel until cancelled or closed.
+    async fn run(mut self) {
+        let mut buf: Vec<u8> = Vec::new();
+        loop {
+            let next = tokio::select! {
+                _ = self.done.cancelled() => None,
+                v = self.rx.recv() => v,
+            };
+            let Some(v) = next else {
+                return self.cleanup();
+            };
+            if !self.forward(&mut buf, &v).await {
+                return self.cleanup();
+            }
+        }
+    }
+
+    // forward - encodes one item and sends it; false when the pump has to stop.
+    async fn forward(&self, buf: &mut Vec<u8>, v: &T) -> bool {
+        buf.clear();
+        // enc.Encode(v) writes the JSON followed by a newline
+        if serde_json::to_writer(&mut *buf, v).is_err() {
+            return false;
+        }
+        buf.push(b'\n');
+
+        let mut out = (GetByteBuffer.read())();
+        out.clear();
+        out.extend_from_slice(buf);
+        tokio::select! {
+            _ = self.out.send(out) => true,
+            _ = self.done.cancelled() => false,
+        }
+    }
+
+    // defer func() { ... }(): clean up and de-register the subscriber
+    fn cleanup(&self) {
+        if let Some(wg) = &self.wg {
+            wg.Done();
+        }
+        self.ps.removeSub(&self.sub);
+    }
 }
 
 // PubSub holds publishers and subscribers
@@ -39,140 +104,95 @@ impl<T: Maskable + Clone + Send + Sync + 'static, M: Maskable + 'static> PubSub<
     pub fn Publish(&self, item: T) {
         let subs = self.subs.read();
         for sub in subs.iter() {
-            if sub.types.Contains(Mask(item.Mask())) && (sub.filter.is_none() || (sub.filter.as_ref().unwrap())(&item)) {
+            if sub.types.Contains(Mask(item.Mask())) && (sub.filter.is_none() || (sub.filter.as_ref().unwrap())(&item))
+            {
                 let _ = sub.ch.try_send(item.clone());
             }
         }
     }
 
     // Subscribe - Adds a subscriber to pubsub system
-    pub fn Subscribe(self: &Arc<Self>, mask: M, subCh: mpsc::Sender<T>, doneCh: CancellationToken, filter: Option<Arc<dyn Fn(&T) -> bool + Send + Sync>>) -> Result<()> {
-        let totalSubs = self.numSubscribers.fetch_add(1, Ordering::SeqCst) + 1;
-        if self.maxSubscribers > 0 && totalSubs > self.maxSubscribers {
-            self.numSubscribers.fetch_add(-1, Ordering::SeqCst);
-            return Err(anyhow!("the limit of `{}` subscribers is reached", self.maxSubscribers));
-        }
-        let mut subs = self.subs.write();
-
-        let sub = Arc::new(Sub { ch: subCh, types: Mask(mask.Mask()), filter });
-        subs.push(sub.clone());
-
-        // We hold a lock, so we are safe to update
-        let mut combined = Mask(self.types.load(Ordering::SeqCst));
-        combined.Merge(Mask(mask.Mask()));
-        self.types.store(combined.0, Ordering::SeqCst);
-
+    pub fn Subscribe(
+        self: &Arc<Self>,
+        mask: M,
+        subCh: mpsc::Sender<T>,
+        doneCh: CancellationToken,
+        filter: SubFilter<T>,
+    ) -> Result<()> {
+        let sub = self.addSub(&mask, subCh, filter)?;
         let ps = self.clone();
         tokio::spawn(async move {
             doneCh.cancelled().await;
-
-            let mut subs = ps.subs.write();
-            let mut remainTypes = Mask::default();
-            let mut kept: Vec<Arc<Sub<T>>> = Vec::with_capacity(subs.len());
-            for s in subs.iter() {
-                if Arc::ptr_eq(s, &sub) {
-                    // removed
-                } else {
-                    remainTypes.Merge(s.types);
-                    kept.push(s.clone());
-                }
-            }
-            *subs = kept;
-            ps.types.store(remainTypes.0, Ordering::SeqCst);
-            ps.numSubscribers.fetch_add(-1, Ordering::SeqCst);
+            ps.removeSub(&sub);
         });
 
         Ok(())
     }
 
     // SubscribeJSON - Adds a subscriber to pubsub system and returns results with JSON encoding.
-    pub fn SubscribeJSON(self: &Arc<Self>, mask: M, subCh: mpsc::Sender<Vec<u8>>, doneCh: CancellationToken, filter: Option<Arc<dyn Fn(&T) -> bool + Send + Sync>>, wg: Option<Arc<WaitGroup>>) -> Result<()>
+    pub fn SubscribeJSON(
+        self: &Arc<Self>,
+        mask: M,
+        subCh: mpsc::Sender<Vec<u8>>,
+        doneCh: CancellationToken,
+        opts: SubscribeJSONOpts<T>,
+    ) -> Result<()>
     where
         T: Serialize,
     {
+        let (subChTx, subChT) = mpsc::channel::<T>(10000);
+        let sub = self.addSub(&mask, subChTx, opts.filter)?;
+        if let Some(wg) = &opts.wg {
+            wg.Add(1);
+        }
+        let pump = JSONPump {
+            ps: self.clone(),
+            sub,
+            rx: subChT,
+            out: subCh,
+            done: doneCh,
+            wg: opts.wg,
+        };
+        tokio::spawn(pump.run());
+
+        Ok(())
+    }
+
+    // addSub - registers a subscriber (checking the subscriber limit) and extends the subscribed types.
+    fn addSub(&self, mask: &M, ch: mpsc::Sender<T>, filter: SubFilter<T>) -> Result<Arc<Sub<T>>> {
         let totalSubs = self.numSubscribers.fetch_add(1, Ordering::SeqCst) + 1;
         if self.maxSubscribers > 0 && totalSubs > self.maxSubscribers {
             self.numSubscribers.fetch_add(-1, Ordering::SeqCst);
             return Err(anyhow!("the limit of `{}` subscribers is reached", self.maxSubscribers));
         }
         let mut subs = self.subs.write();
-        let (subChTx, mut subChT) = mpsc::channel::<T>(10000);
-        let sub = Arc::new(Sub { ch: subChTx, types: Mask(mask.Mask()), filter });
+
+        let sub = Arc::new(Sub {
+            ch,
+            types: Mask(mask.Mask()),
+            filter,
+        });
         subs.push(sub.clone());
 
         // We hold a lock, so we are safe to update
         let mut combined = Mask(self.types.load(Ordering::SeqCst));
         combined.Merge(Mask(mask.Mask()));
         self.types.store(combined.0, Ordering::SeqCst);
-        if let Some(wg) = &wg {
-            wg.Add(1);
+        Ok(sub)
+    }
+
+    // removeSub - de-registers a subscriber and recomputes the subscribed types.
+    fn removeSub(&self, sub: &Arc<Sub<T>>) {
+        let mut subs = self.subs.write();
+        let mut remainTypes = Mask::default();
+        let mut kept: Vec<Arc<Sub<T>>> = Vec::with_capacity(subs.len());
+        for s in subs.iter().filter(|s| !Arc::ptr_eq(s, sub)) {
+            remainTypes.Merge(s.types);
+            kept.push(s.clone());
         }
-        let ps = self.clone();
-        tokio::spawn(async move {
-            // defer func() { ... }()
-            let cleanup = || {
-                if let Some(wg) = &wg {
-                    wg.Done();
-                }
-                // Clean up and de-register the subscriber
-                let mut subs = ps.subs.write();
-                let mut remainTypes = Mask::default();
-                let mut kept: Vec<Arc<Sub<T>>> = Vec::with_capacity(subs.len());
-                for s in subs.iter() {
-                    if Arc::ptr_eq(s, &sub) {
-                        // removed
-                    } else {
-                        remainTypes.Merge(s.types);
-                        kept.push(s.clone());
-                    }
-                }
-                *subs = kept;
-                ps.types.store(remainTypes.0, Ordering::SeqCst);
-                ps.numSubscribers.fetch_add(-1, Ordering::SeqCst);
-            };
-
-            // Read from subChT and write to subCh
-            let mut buf: Vec<u8> = Vec::new();
-            loop {
-                tokio::select! {
-                    _ = doneCh.cancelled() => {
-                        cleanup();
-                        return;
-                    }
-                    v = subChT.recv() => {
-                        let v = match v {
-                            Some(v) => v,
-                            None => {
-                                cleanup();
-                                return;
-                            }
-                        };
-                        buf.clear();
-                        // enc.Encode(v) writes the JSON followed by a newline
-                        if let Err(_) = serde_json::to_writer(&mut buf, &v) {
-                            cleanup();
-                            return;
-                        }
-                        buf.push(b'\n');
-
-                        let mut out = (GetByteBuffer.read())();
-                        out.clear();
-                        out.extend_from_slice(&buf);
-                        tokio::select! {
-                            r = subCh.send(out) => {
-                                continue;
-                            }
-                            _ = doneCh.cancelled() => {
-                                cleanup();
-                                return;
-                            }
-                        }
-                    }
-                }
-            }
-        });
-
-        Ok(())
+        *subs = kept;
+        self.types.store(remainTypes.0, Ordering::SeqCst);
+        self.numSubscribers.fetch_add(-1, Ordering::SeqCst);
     }
 
     // NumSubscribers returns the number of current subscribers,

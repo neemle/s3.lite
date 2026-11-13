@@ -2,7 +2,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
 use super::*;
 use crate::prelude::*;
-use chrono::{DateTime, Utc, NaiveDateTime, TimeZone};
+use chrono::{DateTime, NaiveDateTime, TimeZone, Utc};
 
 // Copyright (c) 2015-2022 MinIO, Inc.
 //
@@ -20,11 +20,12 @@ pub const amzDateFormats: &[&str] = &[
     "%Y%m%dT%H%M%SZ",
     "%a, %d %b %Y %H:%M:%S %Z", // time.RFC1123
     "%a, %d %b %Y %H:%M:%S %z", // time.RFC1123Z
-    // Add new AMZ date formats here.
+                                // Add new AMZ date formats here.
 ];
 
 /// ErrMalformedDate always returned for dates that cannot be parsed.
-pub static ErrMalformedDate: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("malformed date");
+pub static ErrMalformedDate: crate::vendor::errors::SentinelErr =
+    crate::vendor::errors::SentinelErr::new("malformed date");
 
 fn parse_layout(layout: &str, s: &str) -> Option<DateTime<Utc>> {
     if let Ok(t) = NaiveDateTime::parse_from_str(s, layout) {

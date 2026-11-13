@@ -1,10 +1,11 @@
 //! Event-target ports. Replace Go `event.Target`/`event.TargetStore` (internal/event/targetlist.go),
-//! `store.Target`/`store.Store` (internal/store/store.go) and lambda `event.Target` (internal/config/lambda/event/targetlist.go).
-use crate::internal::store::Key;
+//! `store.Target`/`store.Store` (internal/store/store.go) and lambda `event.Target`
+//! (internal/config/lambda/event/targetlist.go).
+pub use crate::internal::config::lambda::event::Target as LambdaTarget;
 use crate::internal::event::*;
 use crate::internal::store;
+use crate::internal::store::Key;
 use crate::prelude::*;
-pub use crate::internal::config::lambda::event::Target as LambdaTarget;
 
 // Target - event target interface
 pub trait EventTarget: Send + Sync {

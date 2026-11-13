@@ -11,12 +11,16 @@ const FAILED_LOGIN_DELAY: Duration = Duration::from_millis(300);
 
 /// login_detail answers `GET /login`: the form strategy, no SSO redirect rules.
 pub fn login_detail() -> Resp {
-    http::json(200, &json!({ "loginStrategy": "form", "redirectRules": [], "isK8S": false, "animatedLogin": false }))
+    http::json(
+        200,
+        &json!({ "loginStrategy": "form", "redirectRules": [], "isK8S": false, "animatedLogin": false }),
+    )
 }
 
 async fn credentials(call: &mut Call) -> Result<(String, String), BackendError> {
     let raw = call.read_body(LOGIN_BODY_LIMIT).await?;
-    let v: serde_json::Value = serde_json::from_slice(&raw).map_err(|_| BackendError::bad_request("invalid login request"))?;
+    let v: serde_json::Value =
+        serde_json::from_slice(&raw).map_err(|_| BackendError::bad_request("invalid login request"))?;
     let field = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
     Ok((field("accessKey"), field("secretKey")))
 }
@@ -24,7 +28,10 @@ async fn credentials(call: &mut Call) -> Result<(String, String), BackendError> 
 /// authenticate resolves login credentials: the root credentials first, then the built-in IAM users.
 async fn authenticate(app: &ConsoleApp, access: &str, secret: &str) -> Result<Identity, BackendError> {
     if app.backend.authenticate(access, secret).is_ok() {
-        return Ok(Identity { access_key: access.to_string(), owner: true });
+        return Ok(Identity {
+            access_key: access.to_string(),
+            owner: true,
+        });
     }
     app.iam.login(access, secret).await
 }

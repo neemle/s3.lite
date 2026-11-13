@@ -8,27 +8,13 @@ use crate::prelude::*;
 pub fn DamerauLevenshteinDistance(a: &str, b: &str) -> usize {
     let a: Vec<char> = a.chars().collect();
     let b: Vec<char> = b.chars().collect();
-    if a.is_empty() {
-        return b.len();
-    }
-    if b.is_empty() {
-        return a.len();
+    if a.is_empty() || b.is_empty() {
+        return a.len().max(b.len());
     }
     let (la, lb) = (a.len(), b.len());
-    let maxdist = la + lb;
     // da: last row where each char was seen in a
     let mut da: HashMap<char, usize> = HashMap::new();
-    // d is (la+2) x (lb+2)
-    let mut d = vec![vec![0usize; lb + 2]; la + 2];
-    d[0][0] = maxdist;
-    for i in 0..=la {
-        d[i + 1][0] = maxdist;
-        d[i + 1][1] = i;
-    }
-    for j in 0..=lb {
-        d[0][j + 1] = maxdist;
-        d[1][j + 1] = j;
-    }
+    let mut d = dlMatrix(la, lb);
     for i in 1..=la {
         let mut db = 0usize;
         for j in 1..=lb {
@@ -49,4 +35,20 @@ pub fn DamerauLevenshteinDistance(a: &str, b: &str) -> usize {
         da.insert(a[i - 1], i);
     }
     d[la + 1][lb + 1]
+}
+
+/// dlMatrix - the (la+2) x (lb+2) distance matrix with its borders initialised.
+fn dlMatrix(la: usize, lb: usize) -> Vec<Vec<usize>> {
+    let maxdist = la + lb;
+    let mut d = vec![vec![0usize; lb + 2]; la + 2];
+    d[0][0] = maxdist;
+    for i in 0..=la {
+        d[i + 1][0] = maxdist;
+        d[i + 1][1] = i;
+    }
+    for j in 0..=lb {
+        d[0][j + 1] = maxdist;
+        d[1][j + 1] = j;
+    }
+    d
 }

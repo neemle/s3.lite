@@ -3,8 +3,8 @@
 use super::*;
 use crate::prelude::*;
 
-use once_cell::sync::Lazy;
 use crate::pkg::wildcard;
+use once_cell::sync::Lazy;
 
 /// State - enabled/disabled/suspended states
 /// for multifactor and status of versioning.
@@ -15,8 +15,10 @@ pub const Enabled: &str = "Enabled";
 // Disabled  State = "Disabled" only used by MFA Delete not supported yet.
 pub const Suspended: &str = "Suspended";
 
-pub static errExcludedPrefixNotSupported: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("excluded prefixes extension supported only when versioning is enabled");
-pub static errTooManyExcludedPrefixes: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("too many excluded prefixes");
+pub static errExcludedPrefixNotSupported: crate::vendor::errors::SentinelErr =
+    crate::vendor::errors::SentinelErr::new("excluded prefixes extension supported only when versioning is enabled");
+pub static errTooManyExcludedPrefixes: crate::vendor::errors::SentinelErr =
+    crate::vendor::errors::SentinelErr::new("too many excluded prefixes");
 
 /// ExcludedPrefix - holds individual prefixes excluded from being versioned.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -122,25 +124,17 @@ impl Versioning {
         if v.Status == Suspended {
             return true;
         }
-        if v.Status == Enabled {
-            if prefix == "" {
-                return false;
-            }
-            if v.ExcludeFolders && prefix.ends_with("/") {
-                return true;
-            }
-
-            for sprefix in v.ExcludedPrefixes.iter() {
-                // Note: all excluded prefix patterns end with `/` (See Validate)
-                let mut sp = sprefix.Prefix.clone();
-                sp.push_str("*");
-                let matched = wildcard::MatchSimple(&sp, prefix);
-                if matched {
-                    return true;
-                }
-            }
+        if v.Status != Enabled || prefix == "" {
+            return false;
         }
-        false
+        if v.ExcludeFolders && prefix.ends_with("/") {
+            return true;
+        }
+
+        // Note: all excluded prefix patterns end with `/` (See Validate)
+        v.ExcludedPrefixes
+            .iter()
+            .any(|sprefix| wildcard::MatchSimple(&format!("{}*", sprefix.Prefix), prefix))
     }
 
     /// PrefixesExcluded returns true if v contains one or more excluded object

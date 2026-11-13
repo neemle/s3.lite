@@ -1,13 +1,141 @@
 //! Object-layer port. Replaces Go `ObjectLayer` (cmd/object-api-interface.go).
 use crate::cmd::*;
+use crate::madmin;
+use crate::minio_go::pkg::tags;
 use crate::prelude::*;
+use crate::vendor::context::{self, Context};
+use crate::vendor::net_http as http;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use futures::future::BoxFuture;
-use crate::madmin;
-use crate::minio_go::pkg::tags;
-use crate::vendor::context::{self, Context};
-use crate::vendor::net_http as http;
+
+// ObjectRef addresses an object by bucket and key.
+#[derive(Clone, Copy, Debug)]
+pub struct ObjectRef<'a> {
+    pub bucket: &'a str,
+    pub object: &'a str,
+}
+
+impl<'a> ObjectRef<'a> {
+    pub fn new(bucket: &'a str, object: &'a str) -> Self {
+        ObjectRef { bucket, object }
+    }
+}
+
+// BucketPrefix addresses the objects of a bucket under a key prefix.
+#[derive(Clone, Copy, Debug)]
+pub struct BucketPrefix<'a> {
+    pub bucket: &'a str,
+    pub prefix: &'a str,
+}
+
+impl<'a> BucketPrefix<'a> {
+    pub fn new(bucket: &'a str, prefix: &'a str) -> Self {
+        BucketPrefix { bucket, prefix }
+    }
+}
+
+// UploadRef addresses a multipart upload of an object.
+#[derive(Clone, Copy, Debug)]
+pub struct UploadRef<'a> {
+    pub bucket: &'a str,
+    pub object: &'a str,
+    pub uploadID: &'a str,
+}
+
+impl<'a> UploadRef<'a> {
+    pub fn new(bucket: &'a str, object: &'a str, uploadID: &'a str) -> Self {
+        UploadRef {
+            bucket,
+            object,
+            uploadID,
+        }
+    }
+}
+
+// PartRef addresses one part of a multipart upload.
+#[derive(Clone, Copy, Debug)]
+pub struct PartRef<'a> {
+    pub upload: UploadRef<'a>,
+    pub partID: i32,
+}
+
+// PartsPage selects a page of the parts listing of an upload.
+#[derive(Clone, Copy, Debug)]
+pub struct PartsPage {
+    pub partNumberMarker: i32,
+    pub maxParts: i32,
+}
+
+// CopySpec describes a server side copy: source and destination object with their options.
+pub struct CopySpec<'a> {
+    pub srcBucket: &'a str,
+    pub srcObject: &'a str,
+    pub dstBucket: &'a str,
+    pub dstObject: &'a str,
+    pub srcInfo: ObjectInfo,
+    pub srcOpts: ObjectOptions,
+    pub dstOpts: ObjectOptions,
+}
+
+// CopyPartSpec describes a server side copy of a byte range into a part of a multipart upload.
+pub struct CopyPartSpec<'a> {
+    pub copy: CopySpec<'a>,
+    pub uploadID: &'a str,
+    pub partID: i32,
+    pub startOffset: i64,
+    pub length: i64,
+}
+
+// ReadRequest carries the range and the request headers of an object read.
+pub struct ReadRequest {
+    pub rs: Option<HTTPRangeSpec>,
+    pub h: http::Header,
+}
+
+// ListObjectsArgs - arguments of the V1 listing.
+#[derive(Clone, Copy, Debug)]
+pub struct ListObjectsArgs<'a> {
+    pub bucket: &'a str,
+    pub prefix: &'a str,
+    pub marker: &'a str,
+    pub delimiter: &'a str,
+    pub maxKeys: i32,
+}
+
+// ListObjectsV2Args - arguments of the V2 listing.
+#[derive(Clone, Copy, Debug)]
+pub struct ListObjectsV2Args<'a> {
+    pub bucket: &'a str,
+    pub prefix: &'a str,
+    pub continuationToken: &'a str,
+    pub delimiter: &'a str,
+    pub maxKeys: i32,
+    pub fetchOwner: bool,
+    pub startAfter: &'a str,
+}
+
+// ListVersionsArgs - arguments of the versions listing.
+#[derive(Clone, Copy, Debug)]
+pub struct ListVersionsArgs<'a> {
+    pub bucket: &'a str,
+    pub prefix: &'a str,
+    pub marker: &'a str,
+    pub versionMarker: &'a str,
+    pub delimiter: &'a str,
+    pub maxKeys: i32,
+}
+
+// ListUploadsArgs - arguments of the multipart uploads listing.
+#[derive(Clone, Copy, Debug)]
+pub struct ListUploadsArgs<'a> {
+    pub bucket: &'a str,
+    pub prefix: &'a str,
+    pub keyMarker: &'a str,
+    pub uploadIDMarker: &'a str,
+    pub delimiter: &'a str,
+    pub maxUploads: i32,
+}
 
 // ObjectLayer implements primitives for object API layer.
 #[async_trait]
@@ -22,14 +150,25 @@ pub trait ObjectLayer: Send + Sync {
     // NewObjectNSLock locks one object in the lock domain of its writes.
     fn NewObjectNSLock(&self, bucket: &str, object: &str) -> Arc<dyn RWLocker>;
     // lockObjects locks several objects together, see erasureServerPools.
-    async fn lockObjects(&self, ctx: &Context, reqs: &[objectLockRequest]) -> Result<(LockContext, Box<dyn FnOnce() + Send>)>;
-    async fn prepareCopyObject(&self, ctx: &Context, srcBucket: &str, srcObject: &str, dstBucket: &str, dstObject: &str, srcInfo: ObjectInfo, srcOpts: ObjectOptions, dstOpts: ObjectOptions) -> Result<copyObjectPlan>;
+    async fn lockObjects(
+        &self,
+        ctx: &Context,
+        reqs: &[objectLockRequest],
+    ) -> Result<(LockContext, Box<dyn FnOnce() + Send>)>;
+    async fn prepareCopyObject(&self, ctx: &Context, spec: CopySpec<'_>) -> Result<copyObjectPlan>;
 
     // Storage operations.
     async fn Shutdown(&self, ctx: &Context) -> Result<()>;
-    async fn NSScanner(&self, ctx: &Context, updates: tokio::sync::mpsc::Sender<DataUsageInfo>, wantCycle: u32, scanMode: madmin::HealScanMode) -> Result<()>;
+    async fn NSScanner(
+        &self,
+        ctx: &Context,
+        updates: tokio::sync::mpsc::Sender<DataUsageInfo>,
+        wantCycle: u32,
+        scanMode: madmin::HealScanMode,
+    ) -> Result<()>;
     fn BackendInfo(&self) -> madmin::BackendInfo;
-    fn Legacy(&self) -> bool; // Only returns true for deployments which use CRCMOD as its object distribution algorithm.
+    // Only returns true for deployments which use CRCMOD as its object distribution algorithm.
+    fn Legacy(&self) -> bool;
     async fn StorageInfo(&self, ctx: &Context, metrics: bool) -> StorageInfo;
     async fn LocalStorageInfo(&self, ctx: &Context, metrics: bool) -> StorageInfo;
 
@@ -38,11 +177,17 @@ pub trait ObjectLayer: Send + Sync {
     async fn GetBucketInfo(&self, ctx: &Context, bucket: &str, opts: BucketOptions) -> Result<BucketInfo>;
     async fn ListBuckets(&self, ctx: &Context, opts: BucketOptions) -> Result<Vec<BucketInfo>>;
     async fn DeleteBucket(&self, ctx: &Context, bucket: &str, opts: DeleteBucketOptions) -> Result<()>;
-    async fn ListObjects(&self, ctx: &Context, bucket: &str, prefix: &str, marker: &str, delimiter: &str, maxKeys: i32) -> Result<ListObjectsInfo>;
-    async fn ListObjectsV2(&self, ctx: &Context, bucket: &str, prefix: &str, continuationToken: &str, delimiter: &str, maxKeys: i32, fetchOwner: bool, startAfter: &str) -> Result<ListObjectsV2Info>;
-    async fn ListObjectVersions(&self, ctx: &Context, bucket: &str, prefix: &str, marker: &str, versionMarker: &str, delimiter: &str, maxKeys: i32) -> Result<ListObjectVersionsInfo>;
+    async fn ListObjects(&self, ctx: &Context, args: ListObjectsArgs<'_>) -> Result<ListObjectsInfo>;
+    async fn ListObjectsV2(&self, ctx: &Context, args: ListObjectsV2Args<'_>) -> Result<ListObjectsV2Info>;
+    async fn ListObjectVersions(&self, ctx: &Context, args: ListVersionsArgs<'_>) -> Result<ListObjectVersionsInfo>;
     // Walk lists all objects including versions, delete markers.
-    async fn Walk(&self, ctx: &Context, bucket: &str, prefix: &str, results: tokio::sync::mpsc::Sender<itemOrErr<ObjectInfo>>, opts: WalkOptions) -> Result<()>;
+    async fn Walk(
+        &self,
+        ctx: &Context,
+        scope: BucketPrefix<'_>,
+        results: tokio::sync::mpsc::Sender<itemOrErr<ObjectInfo>>,
+        opts: WalkOptions,
+    ) -> Result<()>;
 
     // Object operations.
 
@@ -52,47 +197,155 @@ pub trait ObjectLayer: Send + Sync {
     //
     // IMPORTANTLY, when implementations return err != nil, this
     // function MUST NOT return a non-nil ReadCloser.
-    async fn GetObjectNInfo(&self, ctx: &Context, bucket: &str, object: &str, rs: Option<HTTPRangeSpec>, h: http::Header, opts: ObjectOptions) -> Result<GetObjectReader>;
-    async fn GetObjectInfo(&self, ctx: &Context, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo>;
-    async fn PutObject(&self, ctx: &Context, bucket: &str, object: &str, data: PutObjReader, opts: ObjectOptions) -> Result<ObjectInfo>;
-    async fn CopyObject(&self, ctx: &Context, srcBucket: &str, srcObject: &str, destBucket: &str, destObject: &str, srcInfo: ObjectInfo, srcOpts: ObjectOptions, dstOpts: ObjectOptions) -> Result<ObjectInfo>;
+    async fn GetObjectNInfo(
+        &self,
+        ctx: &Context,
+        obj: ObjectRef<'_>,
+        req: ReadRequest,
+        opts: ObjectOptions,
+    ) -> Result<GetObjectReader>;
+    async fn GetObjectInfo(&self, ctx: &Context, bucket: &str, object: &str, opts: ObjectOptions)
+        -> Result<ObjectInfo>;
+    async fn PutObject(
+        &self,
+        ctx: &Context,
+        obj: ObjectRef<'_>,
+        data: PutObjReader,
+        opts: ObjectOptions,
+    ) -> Result<ObjectInfo>;
+    async fn CopyObject(&self, ctx: &Context, spec: CopySpec<'_>) -> Result<ObjectInfo>;
     async fn DeleteObject(&self, ctx: &Context, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo>;
-    async fn DeleteObjects(&self, ctx: &Context, bucket: &str, objects: Vec<ObjectToDelete>, opts: ObjectOptions) -> (Vec<DeletedObject>, Vec<Option<Error>>);
+    async fn DeleteObjects(
+        &self,
+        ctx: &Context,
+        bucket: &str,
+        objects: Vec<ObjectToDelete>,
+        opts: ObjectOptions,
+    ) -> (Vec<DeletedObject>, Vec<Option<Error>>);
     async fn TransitionObject(&self, ctx: &Context, bucket: &str, object: &str, opts: ObjectOptions) -> Result<()>;
-    async fn RestoreTransitionedObject(&self, ctx: &Context, bucket: &str, object: &str, opts: ObjectOptions) -> Result<()>;
+    async fn RestoreTransitionedObject(
+        &self,
+        ctx: &Context,
+        bucket: &str,
+        object: &str,
+        opts: ObjectOptions,
+    ) -> Result<()>;
     // restoreRequest records a POST restore on a version, see erasureServerPools.
-    async fn restoreRequest(&self, ctx: &Context, bucket: &str, object: &str, opts: ObjectOptions, target: ObjectInfo) -> Result<restoreRequestStatus>;
+    async fn restoreRequest(
+        &self,
+        ctx: &Context,
+        obj: ObjectRef<'_>,
+        opts: ObjectOptions,
+        target: ObjectInfo,
+    ) -> Result<restoreRequestStatus>;
 
     // Multipart operations.
-    async fn ListMultipartUploads(&self, ctx: &Context, bucket: &str, prefix: &str, keyMarker: &str, uploadIDMarker: &str, delimiter: &str, maxUploads: i32) -> Result<ListMultipartsInfo>;
-    async fn NewMultipartUpload(&self, ctx: &Context, bucket: &str, object: &str, opts: ObjectOptions) -> Result<NewMultipartUploadResult>;
-    async fn CopyObjectPart(&self, ctx: &Context, srcBucket: &str, srcObject: &str, destBucket: &str, destObject: &str, uploadID: &str, partID: i32,
-        startOffset: i64, length: i64, srcInfo: ObjectInfo, srcOpts: ObjectOptions, dstOpts: ObjectOptions) -> Result<PartInfo>;
-    async fn PutObjectPart(&self, ctx: &Context, bucket: &str, object: &str, uploadID: &str, partID: i32, data: PutObjReader, opts: ObjectOptions) -> Result<PartInfo>;
-    async fn GetMultipartInfo(&self, ctx: &Context, bucket: &str, object: &str, uploadID: &str, opts: ObjectOptions) -> Result<MultipartInfo>;
-    async fn ListObjectParts(&self, ctx: &Context, bucket: &str, object: &str, uploadID: &str, partNumberMarker: i32, maxParts: i32, opts: ObjectOptions) -> Result<ListPartsInfo>;
-    async fn AbortMultipartUpload(&self, ctx: &Context, bucket: &str, object: &str, uploadID: &str, opts: ObjectOptions) -> Result<()>;
-    async fn CompleteMultipartUpload(&self, ctx: &Context, bucket: &str, object: &str, uploadID: &str, uploadedParts: Vec<CompletePart>, opts: ObjectOptions) -> Result<ObjectInfo>;
+    async fn ListMultipartUploads(&self, ctx: &Context, args: ListUploadsArgs<'_>) -> Result<ListMultipartsInfo>;
+    async fn NewMultipartUpload(
+        &self,
+        ctx: &Context,
+        bucket: &str,
+        object: &str,
+        opts: ObjectOptions,
+    ) -> Result<NewMultipartUploadResult>;
+    async fn CopyObjectPart(&self, ctx: &Context, spec: CopyPartSpec<'_>) -> Result<PartInfo>;
+    async fn PutObjectPart(
+        &self,
+        ctx: &Context,
+        part: PartRef<'_>,
+        data: PutObjReader,
+        opts: ObjectOptions,
+    ) -> Result<PartInfo>;
+    async fn GetMultipartInfo(
+        &self,
+        ctx: &Context,
+        upload: UploadRef<'_>,
+        opts: ObjectOptions,
+    ) -> Result<MultipartInfo>;
+    async fn ListObjectParts(
+        &self,
+        ctx: &Context,
+        upload: UploadRef<'_>,
+        page: PartsPage,
+        opts: ObjectOptions,
+    ) -> Result<ListPartsInfo>;
+    async fn AbortMultipartUpload(&self, ctx: &Context, upload: UploadRef<'_>, opts: ObjectOptions) -> Result<()>;
+    async fn CompleteMultipartUpload(
+        &self,
+        ctx: &Context,
+        upload: UploadRef<'_>,
+        uploadedParts: Vec<CompletePart>,
+        opts: ObjectOptions,
+    ) -> Result<ObjectInfo>;
 
-    fn GetDisks(&self, poolIdx: i32, setIdx: i32) -> Result<Vec<Arc<dyn StorageAPI>>>; // return the disks belonging to pool and set.
+    // return the disks belonging to pool and set.
+    fn GetDisks(&self, poolIdx: i32, setIdx: i32) -> Result<Vec<Arc<dyn StorageAPI>>>;
     fn SetDriveCounts(&self) -> Vec<i32>; // list of erasure stripe size for each pool in order.
 
     // Healing operations.
     async fn HealFormat(&self, ctx: &Context, dryRun: bool) -> Result<madmin::HealResultItem>;
     async fn HealBucket(&self, ctx: &Context, bucket: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem>;
-    async fn HealObject(&self, ctx: &Context, bucket: &str, object: &str, versionID: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem>;
-    async fn HealObjects(&self, ctx: &Context, bucket: &str, prefix: &str, opts: madmin::HealOpts, f: HealObjectFn) -> Result<()>;
-    async fn CheckAbandonedParts(&self, ctx: &Context, bucket: &str, object: &str, opts: madmin::HealOpts) -> Result<()>;
+    async fn HealObject(
+        &self,
+        ctx: &Context,
+        obj: ObjectRef<'_>,
+        versionID: &str,
+        opts: madmin::HealOpts,
+    ) -> Result<madmin::HealResultItem>;
+    async fn HealObjects(
+        &self,
+        ctx: &Context,
+        scope: BucketPrefix<'_>,
+        opts: madmin::HealOpts,
+        f: HealObjectFn,
+    ) -> Result<()>;
+    async fn CheckAbandonedParts(
+        &self,
+        ctx: &Context,
+        bucket: &str,
+        object: &str,
+        opts: madmin::HealOpts,
+    ) -> Result<()>;
 
     // Returns health of the backend
     async fn Health(&self, ctx: &Context, opts: HealthOptions) -> HealthResult;
 
     // Metadata operations
-    async fn PutObjectMetadata(&self, ctx: &Context, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo>;
-    async fn DecomTieredObject(&self, ctx: &Context, bucket: &str, object: &str, fi: FileInfo, opts: ObjectOptions) -> Result<()>;
+    async fn PutObjectMetadata(
+        &self,
+        ctx: &Context,
+        bucket: &str,
+        object: &str,
+        opts: ObjectOptions,
+    ) -> Result<ObjectInfo>;
+    async fn DecomTieredObject(
+        &self,
+        ctx: &Context,
+        obj: ObjectRef<'_>,
+        fi: FileInfo,
+        opts: ObjectOptions,
+    ) -> Result<()>;
 
     // ObjectTagging operations
-    async fn PutObjectTags(&self, ctx: &Context, bucket: &str, object: &str, tags: &str, opts: ObjectOptions) -> Result<ObjectInfo>;
-    async fn GetObjectTags(&self, ctx: &Context, bucket: &str, object: &str, opts: ObjectOptions) -> Result<Option<tags::Tags>>;
-    async fn DeleteObjectTags(&self, ctx: &Context, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo>;
+    async fn PutObjectTags(
+        &self,
+        ctx: &Context,
+        obj: ObjectRef<'_>,
+        tags: &str,
+        opts: ObjectOptions,
+    ) -> Result<ObjectInfo>;
+    async fn GetObjectTags(
+        &self,
+        ctx: &Context,
+        bucket: &str,
+        object: &str,
+        opts: ObjectOptions,
+    ) -> Result<Option<tags::Tags>>;
+    async fn DeleteObjectTags(
+        &self,
+        ctx: &Context,
+        bucket: &str,
+        object: &str,
+        opts: ObjectOptions,
+    ) -> Result<ObjectInfo>;
 }

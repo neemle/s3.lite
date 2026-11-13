@@ -57,13 +57,16 @@ impl std::fmt::Display for StatusType {
 pub struct VersionPurgeStatusType(pub String);
 
 /// VersionPurgePending - versioned delete replication is pending.
-pub static VersionPurgePending: Lazy<VersionPurgeStatusType> = Lazy::new(|| VersionPurgeStatusType("PENDING".to_string()));
+pub static VersionPurgePending: Lazy<VersionPurgeStatusType> =
+    Lazy::new(|| VersionPurgeStatusType("PENDING".to_string()));
 
 /// VersionPurgeComplete - versioned delete replication is now complete, erase version on disk.
-pub static VersionPurgeComplete: Lazy<VersionPurgeStatusType> = Lazy::new(|| VersionPurgeStatusType("COMPLETE".to_string()));
+pub static VersionPurgeComplete: Lazy<VersionPurgeStatusType> =
+    Lazy::new(|| VersionPurgeStatusType("COMPLETE".to_string()));
 
 /// VersionPurgeFailed - versioned delete replication failed.
-pub static VersionPurgeFailed: Lazy<VersionPurgeStatusType> = Lazy::new(|| VersionPurgeStatusType("FAILED".to_string()));
+pub static VersionPurgeFailed: Lazy<VersionPurgeStatusType> =
+    Lazy::new(|| VersionPurgeStatusType("FAILED".to_string()));
 
 impl VersionPurgeStatusType {
     /// Empty returns true if purge status was not set.

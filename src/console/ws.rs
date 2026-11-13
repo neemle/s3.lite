@@ -1,7 +1,7 @@
 //! `/ws/objectManager`: RFC 6455 server side (text frames only) streaming object listings to the Angular app.
 use super::backend::{BackendError, ListReq, ObjectEntry};
-use super::iam_port::{Access, Identity};
 use super::http::{self, Req, Resp};
+use super::iam_port::{Access, Identity};
 use super::router::ConsoleApp;
 use base64::Engine;
 use hyper_util::rt::TokioIo;
@@ -34,7 +34,11 @@ fn handshake_key(req: &Req) -> Option<String> {
     let upgrade = header(req, "upgrade").eq_ignore_ascii_case("websocket");
     let conn = header(req, "connection").to_ascii_lowercase().contains("upgrade");
     let key = header(req, "sec-websocket-key");
-    if upgrade && conn && !key.is_empty() { Some(key.to_string()) } else { None }
+    if upgrade && conn && !key.is_empty() {
+        Some(key.to_string())
+    } else {
+        None
+    }
 }
 
 /// same_origin refuses cross-site socket requests (no Origin header means a non-browser client).
@@ -156,24 +160,48 @@ fn item_json(e: &ObjectEntry) -> Value {
 }
 
 fn error_json(rid: i64, e: &BackendError) -> Value {
-    json!({ "request_id": rid, "error": { "Code": e.status, "APIError": { "message": e.message, "detailedMessage": e.detail } } })
+    json!({
+        "request_id": rid,
+        "error": { "Code": e.status, "APIError": { "message": e.message, "detailedMessage": e.detail } }
+    })
 }
 
-async fn send_listing<W: AsyncWrite + Unpin>(app: &ConsoleApp, w: &mut W, rid: i64, bucket: &str, prefix: &str) -> std::io::Result<()> {
-    let req = ListReq { bucket: bucket.to_string(), prefix: prefix.to_string(), recursive: false, versions: false, limit: WS_LIST_LIMIT };
+async fn send_listing<W: AsyncWrite + Unpin>(
+    app: &ConsoleApp,
+    w: &mut W,
+    rid: i64,
+    bucket: &str,
+    prefix: &str,
+) -> std::io::Result<()> {
+    let req = ListReq {
+        bucket: bucket.to_string(),
+        prefix: prefix.to_string(),
+        recursive: false,
+        versions: false,
+        limit: WS_LIST_LIMIT,
+    };
     let items = match app.backend.list_objects(&req).await {
         Ok(i) => i,
         Err(e) => return send_json(w, &error_json(rid, &e)).await,
     };
     for chunk in items.chunks(CHUNK) {
         let data: Vec<Value> = chunk.iter().map(item_json).collect();
-        send_json(w, &json!({ "request_id": rid, "data": data, "prefix": prefix, "bucketName": bucket })).await?;
+        send_json(
+            w,
+            &json!({ "request_id": rid, "data": data, "prefix": prefix, "bucketName": bucket }),
+        )
+        .await?;
     }
     send_json(w, &json!({ "request_id": rid, "request_end": true })).await
 }
 
 /// objects_mode answers a `mode: objects` request: authorizes the listing, then streams it.
-async fn objects_mode<W: AsyncWrite + Unpin>(app: &ConsoleApp, who: &Identity, w: &mut W, v: &Value) -> std::io::Result<()> {
+async fn objects_mode<W: AsyncWrite + Unpin>(
+    app: &ConsoleApp,
+    who: &Identity,
+    w: &mut W,
+    v: &Value,
+) -> std::io::Result<()> {
     let rid = v.get("request_id").and_then(Value::as_i64).unwrap_or(0);
     let field = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_string();
     let (bucket, prefix) = (field("bucket_name"), field("prefix"));
@@ -183,7 +211,12 @@ async fn objects_mode<W: AsyncWrite + Unpin>(app: &ConsoleApp, who: &Identity, w
     send_listing(app, w, rid, &bucket, &prefix).await
 }
 
-async fn handle_text<W: AsyncWrite + Unpin>(app: &ConsoleApp, token: &str, w: &mut W, text: &str) -> std::io::Result<()> {
+async fn handle_text<W: AsyncWrite + Unpin>(
+    app: &ConsoleApp,
+    token: &str,
+    w: &mut W,
+    text: &str,
+) -> std::io::Result<()> {
     let v: Value = match serde_json::from_str(text) {
         Ok(v) => v,
         Err(_) => return Ok(()),
@@ -199,7 +232,11 @@ async fn handle_text<W: AsyncWrite + Unpin>(app: &ConsoleApp, token: &str, w: &m
     }
 }
 
-async fn serve_socket<S: AsyncRead + AsyncWrite + Unpin>(app: &ConsoleApp, token: &str, mut io: S) -> std::io::Result<()> {
+async fn serve_socket<S: AsyncRead + AsyncWrite + Unpin>(
+    app: &ConsoleApp,
+    token: &str,
+    mut io: S,
+) -> std::io::Result<()> {
     loop {
         match read_message(&mut io).await? {
             Msg::Text(t) => handle_text(app, token, &mut io, &t).await?,

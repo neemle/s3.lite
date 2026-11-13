@@ -85,38 +85,51 @@ pub fn ParseDuration(s: &str) -> Result<Duration> {
     if let Ok(d) = super::time::ParseDuration(s) {
         return Ok(Duration(d));
     }
-    let b = s.as_bytes();
     let mut i = 0usize;
     let mut total: u128 = 0;
-    while i < b.len() {
-        let ns = i;
-        while i < b.len() && (b[i].is_ascii_digit() || b[i] == b'.') {
-            i += 1;
-        }
-        if ns == i {
-            return Err(anyhow!("invalid duration {:?}", orig));
-        }
-        let num: f64 = s[ns..i].parse().map_err(|_| anyhow!("invalid duration {:?}", orig))?;
-        let us = i;
-        while i < b.len() && !(b[i].is_ascii_digit() || b[i] == b'.') {
-            i += 1;
-        }
-        let unit: u128 = match &s[us..i] {
-            "ns" => 1,
-            "us" | "\u{00b5}s" | "\u{03bc}s" => 1_000,
-            "ms" => 1_000_000,
-            "s" => 1_000_000_000,
-            "m" => 60 * 1_000_000_000,
-            "h" => 3600 * 1_000_000_000,
-            "d" => DAY,
-            "w" => WEEK,
-            "y" => YEAR,
-            "" => return Err(anyhow!("missing unit in duration {:?}", orig)),
-            u => return Err(anyhow!("unknown unit {:?} in duration {:?}", u, orig)),
-        };
+    while i < s.len() {
+        let (num, unit, next) = nextDurationComponent(s, i, orig)?;
+        i = next;
         total += (num * unit as f64) as u128;
     }
     Ok(Duration(std::time::Duration::from_nanos(total as u64)))
+}
+
+/// nextDurationComponent - scans `<number><unit>` at `i`; returns (number, nanoseconds per unit, next index).
+fn nextDurationComponent(s: &str, i: usize, orig: &str) -> Result<(f64, u128, usize)> {
+    let b = s.as_bytes();
+    let isNum = |c: u8| c.is_ascii_digit() || c == b'.';
+    let mut i = i;
+    let ns = i;
+    while i < b.len() && isNum(b[i]) {
+        i += 1;
+    }
+    if ns == i {
+        return Err(anyhow!("invalid duration {:?}", orig));
+    }
+    let num: f64 = s[ns..i].parse().map_err(|_| anyhow!("invalid duration {:?}", orig))?;
+    let us = i;
+    while i < b.len() && !isNum(b[i]) {
+        i += 1;
+    }
+    Ok((num, durationUnitNanos(&s[us..i], orig)?, i))
+}
+
+/// durationUnitNanos - nanoseconds in one `u`; besides Go's units "d" (24h), "w" (7d) and "y" (365d).
+fn durationUnitNanos(u: &str, orig: &str) -> Result<u128> {
+    Ok(match u {
+        "ns" => 1,
+        "us" | "\u{00b5}s" | "\u{03bc}s" => 1_000,
+        "ms" => 1_000_000,
+        "s" => 1_000_000_000,
+        "m" => 60 * 1_000_000_000,
+        "h" => 3600 * 1_000_000_000,
+        "d" => DAY,
+        "w" => WEEK,
+        "y" => YEAR,
+        "" => return Err(anyhow!("missing unit in duration {:?}", orig)),
+        u => return Err(anyhow!("unknown unit {:?} in duration {:?}", u, orig)),
+    })
 }
 
 impl serde::Serialize for Duration {

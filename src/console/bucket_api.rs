@@ -1,6 +1,6 @@
 //! Bucket endpoints: list/make/info/delete plus the read-only settings the Angular app asks for.
-use super::backend::{BackendError, BucketEntry, MakeBucketReq};
 use super::authz;
+use super::backend::{BackendError, BucketEntry, MakeBucketReq};
 use super::http::{self, Resp};
 use super::iam_port::{Access, Identity};
 use super::router::{Call, ConsoleApp};
@@ -16,7 +16,12 @@ pub fn bucket_json(b: &BucketEntry) -> Value {
         "access": "PRIVATE",
         "creation_date": b.created,
         "rw_access": { "read": true, "write": true },
-        "details": { "versioning": b.versioning, "versioningSuspended": false, "locking": b.locking, "replication": false },
+        "details": {
+            "versioning": b.versioning,
+            "versioningSuspended": false,
+            "locking": b.locking,
+            "replication": false
+        },
     })
 }
 
@@ -49,7 +54,8 @@ pub async fn list(app: &ConsoleApp, who: &Identity) -> Resp {
 
 async fn make_request(call: &mut Call) -> Result<MakeBucketReq, BackendError> {
     let raw = call.read_body(MAKE_BUCKET_LIMIT).await?;
-    let v: Value = serde_json::from_slice(&raw).map_err(|_| BackendError::bad_request("invalid make bucket request"))?;
+    let v: Value =
+        serde_json::from_slice(&raw).map_err(|_| BackendError::bad_request("invalid make bucket request"))?;
     let name = v.get("name").and_then(Value::as_str).unwrap_or("").to_string();
     if name.is_empty() {
         return Err(BackendError::bad_request("bucket name is required"));
@@ -57,7 +63,10 @@ async fn make_request(call: &mut Call) -> Result<MakeBucketReq, BackendError> {
     Ok(MakeBucketReq {
         name,
         locking: v.get("locking").and_then(Value::as_bool).unwrap_or(false),
-        versioning: v.pointer("/versioning/enabled").and_then(Value::as_bool).unwrap_or(false),
+        versioning: v
+            .pointer("/versioning/enabled")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
     })
 }
 
@@ -95,7 +104,10 @@ pub async fn delete(app: &ConsoleApp, name: &str) -> Resp {
 /// versioning answers `GET /buckets/{bucket_name}/versioning`.
 pub async fn versioning(app: &ConsoleApp, name: &str) -> Resp {
     match app.backend.bucket_info(name).await {
-        Ok(b) => http::json(200, &json!({ "status": if b.versioning { "Enabled" } else { "" }, "MFADelete": "" })),
+        Ok(b) => http::json(
+            200,
+            &json!({ "status": if b.versioning { "Enabled" } else { "" }, "MFADelete": "" }),
+        ),
         Err(e) => failed(e),
     }
 }

@@ -15,13 +15,12 @@
 #[macro_use]
 mod part_01_macro_perr;
 mod part_02_decommission_admin_action;
-mod part_03_condition;
+pub mod condition;
 mod part_04_resource_arn_prefix;
 mod part_05_build_resource;
 mod part_06_default_statement;
 pub use part_01_macro_perr::*;
 pub use part_02_decommission_admin_action::*;
-pub use part_03_condition::*;
 pub use part_04_resource_arn_prefix::*;
 pub use part_05_build_resource::*;
 pub use part_06_default_statement::*;

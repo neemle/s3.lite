@@ -73,7 +73,9 @@ async fn svc_route(app: &ConsoleApp, call: &mut Call, s: &[&str], who: &Identity
         ("DELETE", ["service-accounts", key]) => svcacct_api::delete(app, who, key).await,
         ("GET", ["user", name, "service-accounts"]) => svcacct_api::list(app, who, Some(name)).await,
         ("POST", ["user", name, "service-accounts"]) => svcacct_api::create(app, who, call, Some(name), false).await,
-        ("POST", ["user", name, "service-account-credentials"]) => svcacct_api::create(app, who, call, Some(name), true).await,
+        ("POST", ["user", name, "service-account-credentials"]) => {
+            svcacct_api::create(app, who, call, Some(name), true).await
+        }
         _ => return None,
     })
 }

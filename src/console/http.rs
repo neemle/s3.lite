@@ -29,7 +29,10 @@ fn builder(status: u16) -> hyper::http::response::Builder {
 }
 
 pub fn with_body(status: u16, content_type: &str, body: Body) -> Resp {
-    builder(status).header(CONTENT_TYPE, content_type).body(body).unwrap_or_default_resp()
+    builder(status)
+        .header(CONTENT_TYPE, content_type)
+        .body(body)
+        .unwrap_or_default_resp()
 }
 
 pub fn json(status: u16, value: &serde_json::Value) -> Resp {
@@ -47,7 +50,10 @@ pub fn text(status: u16, msg: &str) -> Resp {
 
 /// api_error renders the swagger `ApiError` body.
 pub fn api_error(err: &BackendError) -> Resp {
-    json(err.status, &serde_json::json!({ "message": err.message, "detailedMessage": err.detail }))
+    json(
+        err.status,
+        &serde_json::json!({ "message": err.message, "detailedMessage": err.detail }),
+    )
 }
 
 /// done renders a handler result.
@@ -68,7 +74,10 @@ pub fn set_header(resp: &mut Resp, name: &'static str, value: &str) {
 
 /// with_cookie sets the session cookie (empty token with max_age 0 clears it).
 pub fn with_cookie(mut resp: Resp, token: &str, max_age_secs: u64) -> Resp {
-    let cookie = format!("{}={}; Path=/; Max-Age={}; HttpOnly; SameSite=Lax", SESSION_COOKIE, token, max_age_secs);
+    let cookie = format!(
+        "{}={}; Path=/; Max-Age={}; HttpOnly; SameSite=Lax",
+        SESSION_COOKIE, token, max_age_secs
+    );
     set_header(&mut resp, "Set-Cookie", &cookie);
     resp
 }
@@ -101,22 +110,23 @@ pub fn query_bool(q: &HashMap<String, String>, name: &str) -> bool {
 }
 
 fn cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
-    for h in headers.get_all("cookie") {
-        for part in h.to_str().unwrap_or("").split(';') {
-            if let Some((k, v)) = part.trim().split_once('=') {
-                if k == name && !v.is_empty() {
-                    return Some(v.to_string());
-                }
-            }
-        }
-    }
-    None
+    headers
+        .get_all("cookie")
+        .iter()
+        .flat_map(|h| h.to_str().unwrap_or("").split(';'))
+        .filter_map(|part| part.trim().split_once('='))
+        .find(|(k, v)| *k == name && !v.is_empty())
+        .map(|(_, v)| v.to_string())
 }
 
 fn bearer_value(headers: &HeaderMap) -> Option<String> {
     let v = headers.get("authorization")?.to_str().ok()?;
     let token = v.strip_prefix("Bearer ")?.trim();
-    if token.is_empty() { None } else { Some(token.to_string()) }
+    if token.is_empty() {
+        None
+    } else {
+        Some(token.to_string())
+    }
 }
 
 /// session_token reads the session token from the cookie or the `Authorization: Bearer` header.
