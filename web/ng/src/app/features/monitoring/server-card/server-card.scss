@@ -1,0 +1,73 @@
+.card {
+  padding: 16px;
+  border: 1px solid var(--silo-border);
+  border-radius: 8px;
+  background: var(--silo-surface);
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+h3 {
+  margin: 0;
+  font: var(--mat-sys-title-small);
+  overflow-wrap: anywhere;
+}
+
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--silo-danger);
+
+  &.on {
+    background: var(--silo-success);
+  }
+}
+
+.state,
+.muted {
+  color: var(--silo-muted);
+  font-size: 12px;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+
+  dt {
+    color: var(--silo-muted);
+    font-size: 12px;
+  }
+
+  dd {
+    margin: 0;
+    font-weight: 500;
+  }
+}
+
+.drives {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.line {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 4px;
+  font-size: 13px;
+}
+
+.path {
+  overflow-wrap: anywhere;
+}

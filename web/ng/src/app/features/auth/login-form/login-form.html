@@ -1,0 +1,72 @@
+@if (rules().length > 0) {
+  <app-sso-selector [rules]="rules()" />
+}
+
+@if (showCredentials()) {
+  <form class="form" (ngSubmit)="submit()" novalidate>
+    <mat-form-field appearance="outline">
+      <mat-label>{{ useSts() ? "STS Username" : "Username" }}</mat-label>
+      <mat-icon matPrefix>person</mat-icon>
+      <input
+        matInput
+        id="accessKey"
+        name="accessKey"
+        autocomplete="username"
+        [disabled]="sending()"
+        [ngModel]="accessKey()"
+        (ngModelChange)="accessKey.set($event)"
+      />
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>{{ useSts() ? "STS Secret" : "Password" }}</mat-label>
+      <mat-icon matPrefix>lock</mat-icon>
+      <input
+        matInput
+        id="secretKey"
+        name="secretKey"
+        type="password"
+        autocomplete="current-password"
+        [disabled]="sending()"
+        [ngModel]="secretKey()"
+        (ngModelChange)="secretKey.set($event)"
+      />
+    </mat-form-field>
+    @if (useSts()) {
+      <mat-form-field appearance="outline">
+        <mat-label>STS Token</mat-label>
+        <mat-icon matPrefix>vpn_key</mat-icon>
+        <input
+          matInput
+          id="sts"
+          name="sts"
+          autocomplete="off"
+          [disabled]="sending()"
+          [ngModel]="sts()"
+          (ngModelChange)="sts.set($event)"
+        />
+      </mat-form-field>
+    }
+    <button
+      matButton="filled"
+      type="submit"
+      id="do-login"
+      [disabled]="!canSubmit()"
+    >
+      Login
+    </button>
+    <div class="progress">
+      @if (sending()) {
+        <mat-progress-bar mode="indeterminate" />
+      }
+    </div>
+  </form>
+}
+
+<button matButton class="other" [matMenuTriggerFor]="methods">
+  Other Authentication Methods
+</button>
+<mat-menu #methods="matMenu">
+  @for (method of otherMethods(); track method.label) {
+    <button mat-menu-item (click)="choose(method)">{{ method.label }}</button>
+  }
+</mat-menu>

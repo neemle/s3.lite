@@ -1,0 +1,58 @@
+:host {
+  display: block;
+}
+
+h2 {
+  margin: 24px 0 12px;
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+.pairs {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 8px 24px;
+  margin: 0;
+
+  dt {
+    color: var(--silo-muted);
+  }
+
+  dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+.endpoint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--silo-danger);
+
+  &.online {
+    color: var(--silo-success);
+  }
+}
+
+.apis {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  mat-icon {
+    color: var(--silo-success);
+  }
+}
+
+.note {
+  color: var(--silo-muted);
+}

@@ -1,0 +1,127 @@
+<h2 mat-dialog-title>Add Replication Rule</h2>
+<mat-dialog-content>
+  <p class="help">
+    This bucket is the source; the remote deployment configured below is the
+    target. For each write MinIO applies the matching rule with the highest
+    priority.
+  </p>
+  <form
+    class="form"
+    id="add-replication-form"
+    [formGroup]="form"
+    (ngSubmit)="save()"
+  >
+    <mat-form-field appearance="outline">
+      <mat-label>Priority</mat-label>
+      <input matInput type="number" min="1" formControlName="priority" />
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Target URL</mat-label>
+      <input matInput formControlName="targetUrl" placeholder="play.min.io" />
+    </mat-form-field>
+    <mat-slide-toggle formControlName="useTls">Use TLS</mat-slide-toggle>
+    <mat-form-field appearance="outline">
+      <mat-label>Access Key</mat-label>
+      <input matInput formControlName="accessKey" autocomplete="off" />
+      <mat-hint>At least 3 characters</mat-hint>
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Secret Key</mat-label>
+      <input
+        matInput
+        type="password"
+        formControlName="secretKey"
+        autocomplete="new-password"
+      />
+      <mat-hint>At least 8 characters</mat-hint>
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Target Bucket</mat-label>
+      <input matInput formControlName="targetBucket" />
+      <mat-hint>At least 3 characters</mat-hint>
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Region</mat-label>
+      <input matInput formControlName="region" />
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Replication Mode</mat-label>
+      <mat-select formControlName="syncMode">
+        <mat-option value="async">Asynchronous</mat-option>
+        <mat-option value="sync">Synchronous</mat-option>
+      </mat-select>
+    </mat-form-field>
+    @if (isAsync()) {
+      <div class="row">
+        <mat-form-field appearance="outline">
+          <mat-label>Bandwidth</mat-label>
+          <input matInput type="number" min="0" formControlName="bandwidth" />
+        </mat-form-field>
+        <mat-form-field appearance="outline" class="unit">
+          <mat-label>Unit</mat-label>
+          <mat-select formControlName="bandwidthUnit">
+            @for (unit of units; track unit) {
+              <mat-option [value]="unit">{{ unit }}B/s</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+      </div>
+    }
+    <mat-form-field appearance="outline">
+      <mat-label>Health Check Duration</mat-label>
+      <input
+        matInput
+        type="number"
+        min="0"
+        formControlName="healthCheckPeriod"
+      />
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Storage Class</mat-label>
+      <input
+        matInput
+        formControlName="storageClass"
+        placeholder="STANDARD_IA, REDUCED_REDUNDANCY"
+      />
+    </mat-form-field>
+    <fieldset class="group">
+      <legend>Object Filters</legend>
+      <mat-form-field appearance="outline">
+        <mat-label>Prefix</mat-label>
+        <input matInput formControlName="prefix" />
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Tags</mat-label>
+        <input
+          matInput
+          formControlName="tags"
+          placeholder="key1=value1&key2=value2"
+        />
+      </mat-form-field>
+    </fieldset>
+    <fieldset class="group">
+      <legend>Replication options</legend>
+      <mat-checkbox formControlName="replicateExistingObjects"
+        >Existing objects</mat-checkbox
+      >
+      <mat-checkbox formControlName="replicateMetadata">Metadata</mat-checkbox>
+      <mat-checkbox formControlName="replicateDeletes">Deletes</mat-checkbox>
+      <mat-checkbox formControlName="replicateDeleteMarkers"
+        >Delete markers</mat-checkbox
+      >
+    </fieldset>
+  </form>
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button mat-button type="button" mat-dialog-close [disabled]="saving()">
+    Cancel
+  </button>
+  <button
+    mat-flat-button
+    type="submit"
+    form="add-replication-form"
+    [disabled]="!valid() || saving()"
+  >
+    Save
+  </button>
+</mat-dialog-actions>

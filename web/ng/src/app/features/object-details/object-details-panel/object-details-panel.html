@@ -1,0 +1,76 @@
+<section class="panel" aria-label="Object details">
+  @if (!ref().key) {
+    <p class="note">Select an object to see its details.</p>
+  } @else {
+    @switch (store.status()) {
+      @case ("error") {
+        <app-error-banner
+          message="Could not load the object."
+          [detail]="store.error()"
+        />
+      }
+      @case ("loading") {
+        <app-loading-state />
+      }
+      @case ("ready") {
+        @if (store.selected(); as object) {
+          <header class="head">
+            <mat-icon class="file-icon" aria-hidden="true"
+              >description</mat-icon
+            >
+            <h2 class="title" [attr.title]="ref().key">
+              {{ store.displayName() }}
+            </h2>
+            <button
+              mat-icon-button
+              type="button"
+              aria-label="Close details"
+              (click)="close()"
+            >
+              <mat-icon>close</mat-icon>
+            </button>
+          </header>
+          <div class="toolbar">
+            <app-object-actions-menu
+              [actions]="actions()"
+              (chosen)="choose($event)"
+            />
+          </div>
+          @if (versionSpecific()) {
+            <div class="pinned" role="status">
+              <span>Showing an older version</span>
+              <button mat-button type="button" (click)="selectVersion('')">
+                Back to latest
+              </button>
+            </div>
+          }
+          <app-object-summary
+            [object]="object"
+            [caps]="caps()"
+            [versionCount]="store.versions().length"
+            [totalSize]="store.totalSize()"
+            [versionSpecific]="versionSpecific()"
+          />
+          @if (!object.is_delete_marker) {
+            <h3 class="section">Metadata</h3>
+            <app-object-metadata
+              [metadata]="store.metadata()"
+              [loading]="store.metadataLoading()"
+            />
+          }
+          @if (showVersions()) {
+            <h3 class="section">Versions</h3>
+            <app-object-versions
+              [versions]="store.versions()"
+              [caps]="caps()"
+              [selectedId]="ref().versionId"
+              (acted)="onVersion($event)"
+            />
+          }
+        } @else {
+          <p class="note">This object no longer exists.</p>
+        }
+      }
+    }
+  }
+</section>

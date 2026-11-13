@@ -1,0 +1,90 @@
+<app-page-header [title]="title">
+  <a mat-button [routerLink]="listUrl">
+    <mat-icon>arrow_back</mat-icon>
+    Configurations
+  </a>
+  @if (canManage() && !editForm()) {
+    <button mat-button (click)="store.load(name)" [disabled]="store.loading()">
+      <mat-icon>refresh</mat-icon>
+      Refresh
+    </button>
+    @if (store.config()) {
+      <span [matTooltip]="store.envOverride() ? lockedHint : ''">
+        <button
+          mat-button
+          (click)="toggleEnabled()"
+          [disabled]="busy() || store.envOverride()"
+        >
+          {{ store.parsed().enabled ? "Disable" : "Enable" }}
+        </button>
+      </span>
+      <span [matTooltip]="store.envOverride() ? lockedHint : ''">
+        <button
+          mat-button
+          (click)="startEdit()"
+          [disabled]="store.envOverride()"
+        >
+          <mat-icon>edit</mat-icon>
+          Edit
+        </button>
+      </span>
+      @if (deletable) {
+        <span [matTooltip]="store.envOverride() ? lockedHint : ''">
+          <button
+            mat-button
+            (click)="remove()"
+            [disabled]="store.envOverride()"
+          >
+            <mat-icon>delete</mat-icon>
+            Delete
+          </button>
+        </span>
+      }
+    }
+  }
+</app-page-header>
+
+@if (!canManage()) {
+  <app-error-banner
+    message="You are not allowed to manage identity providers"
+    detail="Ask an administrator for the admin:ConfigUpdate permission."
+  />
+} @else {
+  @if (store.loading()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+  @if (store.error(); as failure) {
+    <app-error-banner [message]="failure.message" [detail]="failure.detail" />
+  }
+
+  @if (!store.config()) {
+    @if (store.loading()) {
+      <app-loading-state />
+    }
+  } @else if (editForm(); as form) {
+    <div class="layout">
+      <form [formGroup]="form" (ngSubmit)="save(form)" class="form">
+        <p class="note">
+          <mat-icon>warning</mat-icon>
+          Client Secret must be re-entered to change OpenID configurations
+        </p>
+        <app-idp-fields-form [fields]="fields" [form]="form" />
+        <div class="buttons">
+          <button mat-button type="button" (click)="cancelEdit()">
+            Cancel
+          </button>
+          <button mat-flat-button type="submit" [disabled]="busy()">
+            Save
+          </button>
+        </div>
+      </form>
+      <app-idp-help-box [help]="help" />
+    </div>
+  } @else {
+    <app-idp-value-list
+      [fields]="fields"
+      [values]="store.parsed().values"
+      [overrides]="store.parsed().overrides"
+    />
+  }
+}

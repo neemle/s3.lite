@@ -1,0 +1,18 @@
+.pane {
+  padding-top: 16px;
+}
+
+.table {
+  width: 100%;
+  background: transparent;
+}
+
+a {
+  color: var(--silo-link);
+}
+
+.empty {
+  padding: 24px;
+  text-align: center;
+  color: var(--silo-muted);
+}

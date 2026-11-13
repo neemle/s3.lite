@@ -1,0 +1,21 @@
+:host {
+  display: block;
+}
+
+.description {
+  margin: 0 0 16px;
+  color: var(--silo-muted);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  max-width: 720px;
+}
+
+.buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 8px;
+}

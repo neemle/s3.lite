@@ -1,0 +1,39 @@
+<h2 mat-dialog-title class="title">{{ name }}</h2>
+<mat-dialog-content class="content">
+  @switch (state()) {
+    @case ("loading") {
+      <mat-progress-bar mode="indeterminate" />
+    }
+    @case ("unavailable") {
+      <p class="message">
+        This file cannot be previewed from its extension or content type.
+        Download it instead.
+      </p>
+    }
+    @case ("failed") {
+      <p class="message">The preview could not be loaded.</p>
+    }
+    @case ("ready") {
+      @switch (kind) {
+        @case ("image") {
+          <img class="media" [src]="url()" [alt]="name" />
+        }
+        @case ("video") {
+          <video class="media" [src]="url()" controls playsinline></video>
+        }
+        @case ("audio") {
+          <audio class="audio" [src]="url()" controls></audio>
+        }
+        @case ("pdf") {
+          <iframe class="frame" title="PDF preview" [src]="frameUrl()"></iframe>
+        }
+        @case ("text") {
+          <pre class="text">{{ text() }}</pre>
+        }
+      }
+    }
+  }
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button mat-button type="button" mat-dialog-close>Close</button>
+</mat-dialog-actions>

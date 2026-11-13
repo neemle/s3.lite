@@ -1,0 +1,11 @@
+<app-auth-wrapper>
+  @if (failure(); as error) {
+    <h2>Error from IDP</h2>
+    <app-error-banner [message]="error.message" [detail]="error.detail" />
+    <a matButton="filled" id="back-to-login" routerLink="/login"
+      >Back to Login</a
+    >
+  } @else {
+    <app-loading-state />
+  }
+</app-auth-wrapper>

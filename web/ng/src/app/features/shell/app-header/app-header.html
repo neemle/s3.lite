@@ -1,0 +1,21 @@
+<mat-toolbar class="header">
+  @if (!features().hideMenu && !features().objectBrowserOnly) {
+    <button
+      matIconButton
+      type="button"
+      aria-label="Toggle navigation"
+      (click)="layout.toggleSidebar()"
+    >
+      <mat-icon>menu</mat-icon>
+    </button>
+  }
+  <a class="brand" routerLink="/">
+    <mat-icon>dns</mat-icon>
+    <span>Silo Console</span>
+  </a>
+  <span class="spacer"></span>
+  <app-theme-toggle />
+  <a matIconButton routerLink="/logout" aria-label="Log out">
+    <mat-icon>logout</mat-icon>
+  </a>
+</mat-toolbar>

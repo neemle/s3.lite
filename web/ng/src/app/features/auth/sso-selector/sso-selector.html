@@ -1,0 +1,17 @@
+@if (rules().length === 1) {
+  <button matButton="outlined" class="sso" (click)="go(rules()[0])">
+    {{ label(rules()[0]) }}
+  </button>
+} @else {
+  <button matButton="outlined" class="sso" [matMenuTriggerFor]="menu">
+    Login with SSO
+  </button>
+  <mat-menu #menu="matMenu" class="sso-menu">
+    @for (rule of rules(); track rule.redirect) {
+      <button mat-menu-item (click)="go(rule)">
+        <mat-icon>login</mat-icon>
+        <span>{{ label(rule) }}</span>
+      </button>
+    }
+  </mat-menu>
+}

@@ -1,0 +1,28 @@
+<h2 mat-dialog-title>{{ data.title }}</h2>
+<mat-dialog-content>
+  <p class="subject">
+    {{ data.subjectLabel }}: <b>{{ data.subject }}</b>
+  </p>
+  <app-identity-picker
+    [label]="data.itemsLabel"
+    [emptyText]="data.emptyText"
+    [load]="data.load"
+    [(selected)]="selected"
+  />
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button mat-button type="button" [disabled]="saving()" (click)="reset()">
+    Reset
+  </button>
+  <button mat-button type="button" mat-dialog-close [disabled]="saving()">
+    Cancel
+  </button>
+  <button
+    mat-flat-button
+    type="button"
+    [disabled]="!valid() || saving()"
+    (click)="save()"
+  >
+    Save
+  </button>
+</mat-dialog-actions>

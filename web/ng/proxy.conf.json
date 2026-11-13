@@ -1,0 +1,4 @@
+{
+  "/api": { "target": "http://localhost:9090", "secure": false, "ws": true },
+  "/ws": { "target": "http://localhost:9090", "secure": false, "ws": true }
+}

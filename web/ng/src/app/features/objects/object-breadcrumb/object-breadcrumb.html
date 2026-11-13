@@ -1,0 +1,27 @@
+<nav class="crumbs" aria-label="Current location">
+  @if (atRoot()) {
+    <span class="current">{{ bucket() }}</span>
+  } @else {
+    <a
+      [routerLink]="[]"
+      [queryParams]="{ prefix: null, key: null, versionId: null }"
+      queryParamsHandling="merge"
+    >
+      {{ bucket() }}
+    </a>
+  }
+  @for (crumb of crumbs(); track crumb.prefix; let last = $last) {
+    <mat-icon class="sep" aria-hidden="true">chevron_right</mat-icon>
+    @if (last) {
+      <span class="current">{{ crumb.label }}</span>
+    } @else {
+      <a
+        [routerLink]="[]"
+        [queryParams]="{ prefix: crumb.prefix, key: null, versionId: null }"
+        queryParamsHandling="merge"
+      >
+        {{ crumb.label }}
+      </a>
+    }
+  }
+</nav>

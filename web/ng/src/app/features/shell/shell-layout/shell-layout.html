@@ -1,0 +1,16 @@
+<div class="shell">
+  <app-header />
+  <app-restart-banner />
+  <mat-sidenav-container class="body">
+    <mat-sidenav
+      mode="side"
+      [opened]="showMenu() && layout.sidebarOpen()"
+      class="sidebar"
+    >
+      <app-nav-menu />
+    </mat-sidenav>
+    <mat-sidenav-content class="content">
+      <router-outlet />
+    </mat-sidenav-content>
+  </mat-sidenav-container>
+</div>

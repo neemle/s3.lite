@@ -1,0 +1,127 @@
+<app-page-header title="Access Keys">
+  <button
+    mat-button
+    type="button"
+    (click)="removeSelected()"
+    [disabled]="selected().size === 0 || !access.canDeleteAccessKey()"
+  >
+    <mat-icon>delete</mat-icon>
+    Delete selected
+  </button>
+  @if (access.canChangePassword()) {
+    <a mat-button routerLink="/account">
+      <mat-icon>password</mat-icon>
+      Change password
+    </a>
+  }
+  @if (access.canCreateAccessKey()) {
+    <button mat-flat-button type="button" (click)="create()">
+      <mat-icon>add</mat-icon>
+      Create access key
+    </button>
+  }
+</app-page-header>
+
+@if (store.error(); as failure) {
+  <app-error-banner [message]="failure.message" [detail]="failure.detail" />
+}
+
+<app-access-search-field
+  class="search"
+  label="Search access keys"
+  [term]="term()"
+  (termChange)="search($event)"
+/>
+
+@if (store.loading() && store.keys().length === 0) {
+  <app-loading-state />
+} @else {
+  <table mat-table [dataSource]="pager.rows()">
+    <ng-container matColumnDef="select">
+      <th mat-header-cell *matHeaderCellDef class="select">
+        <mat-checkbox
+          aria-label="Select all access keys"
+          [checked]="allSelected()"
+          [indeterminate]="selected().size > 0 && !allSelected()"
+          (change)="toggleAll($event.checked)"
+        />
+      </th>
+      <td mat-cell *matCellDef="let key" class="select">
+        <mat-checkbox
+          [attr.aria-label]="'Select ' + key.accessKey"
+          [checked]="selected().has(key.accessKey)"
+          (change)="toggle(key.accessKey, $event.checked)"
+        />
+      </td>
+    </ng-container>
+
+    <ng-container matColumnDef="accessKey">
+      <th mat-header-cell *matHeaderCellDef>Access Key</th>
+      <td mat-cell *matCellDef="let key">
+        <a class="name" [routerLink]="['/access-keys', key.accessKey]">{{
+          key.accessKey
+        }}</a>
+      </td>
+    </ng-container>
+
+    <ng-container matColumnDef="expiration">
+      <th mat-header-cell *matHeaderCellDef>Expiry</th>
+      <td mat-cell *matCellDef="let key">{{ expiry(key) }}</td>
+    </ng-container>
+
+    <ng-container matColumnDef="status">
+      <th mat-header-cell *matHeaderCellDef>Status</th>
+      <td mat-cell *matCellDef="let key">
+        {{ key.accountStatus === "off" ? "Disabled" : "Enabled" }}
+      </td>
+    </ng-container>
+
+    <ng-container matColumnDef="name">
+      <th mat-header-cell *matHeaderCellDef>Name</th>
+      <td mat-cell *matCellDef="let key">{{ key.name }}</td>
+    </ng-container>
+
+    <ng-container matColumnDef="description">
+      <th mat-header-cell *matHeaderCellDef>Description</th>
+      <td mat-cell *matCellDef="let key">{{ key.description }}</td>
+    </ng-container>
+
+    <ng-container matColumnDef="actions">
+      <th mat-header-cell *matHeaderCellDef></th>
+      <td mat-cell *matCellDef="let key" class="actions">
+        <a
+          mat-icon-button
+          matTooltip="Details"
+          aria-label="Access key details"
+          [routerLink]="['/access-keys', key.accessKey]"
+        >
+          <mat-icon>chevron_right</mat-icon>
+        </a>
+        <button
+          mat-icon-button
+          type="button"
+          matTooltip="Delete"
+          aria-label="Delete access key"
+          [disabled]="!access.canDeleteAccessKey()"
+          (click)="remove(key)"
+        >
+          <mat-icon>delete</mat-icon>
+        </button>
+      </td>
+    </ng-container>
+
+    <tr mat-header-row *matHeaderRowDef="columns"></tr>
+    <tr mat-row *matRowDef="let row; columns: columns"></tr>
+  </table>
+
+  @if (matches().length === 0) {
+    <p class="empty">{{ emptyText() }}</p>
+  }
+  <mat-paginator
+    [length]="matches().length"
+    [pageIndex]="pager.index()"
+    [pageSize]="pager.size()"
+    [pageSizeOptions]="pageSizes"
+    (page)="pager.change($event)"
+  />
+}

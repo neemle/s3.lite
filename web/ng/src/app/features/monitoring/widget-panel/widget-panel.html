@@ -1,0 +1,35 @@
+<section class="card">
+  <h3>{{ def().title }}</h3>
+  @if (loading()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+  @if (error(); as message) {
+    <p class="error">{{ message }}</p>
+  }
+  @let m = model();
+  @if (m.kind === "value") {
+    <p class="big">{{ m.text }}</p>
+  } @else if (m.kind === "spark") {
+    <p class="big">{{ m.text }}</p>
+    <app-sparkline [values]="m.trend" />
+  } @else if (m.kind === "group") {
+    <dl class="group">
+      @for (item of m.items; track item.label) {
+        <div>
+          <dt>{{ item.label }}</dt>
+          <dd>{{ item.text }}</dd>
+        </div>
+      }
+    </dl>
+  } @else if (m.kind === "series") {
+    <app-line-chart [series]="m.series" [area]="m.area" [formatY]="format()" />
+  } @else if (m.kind === "bars") {
+    <app-bar-chart [bars]="m.bars" [format]="format()" />
+  } @else if (m.kind === "pie") {
+    <app-donut-chart
+      [slices]="m.slices"
+      [centre]="m.centre"
+      [format]="format()"
+    />
+  }
+</section>

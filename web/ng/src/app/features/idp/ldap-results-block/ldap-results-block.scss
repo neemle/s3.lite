@@ -1,0 +1,25 @@
+header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--silo-border);
+}
+
+h3 {
+  margin: 0;
+  font: var(--mat-sys-title-small);
+}
+
+h4 {
+  margin: 16px 0 4px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--silo-border);
+  overflow-wrap: anywhere;
+}
+
+ul {
+  margin: 4px 0 8px;
+  padding-left: 24px;
+}

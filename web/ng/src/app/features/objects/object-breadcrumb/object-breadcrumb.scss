@@ -1,0 +1,25 @@
+.crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  font: var(--mat-sys-title-medium);
+}
+
+a {
+  color: var(--silo-link);
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.current {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.sep {
+  color: var(--silo-muted);
+}

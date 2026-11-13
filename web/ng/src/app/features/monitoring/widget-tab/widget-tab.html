@@ -1,0 +1,12 @@
+@for (section of sections(); track $index) {
+  @if (section.heading) {
+    <h2>{{ section.heading }}</h2>
+  }
+  @for (row of section.rows; track $index) {
+    <div class="row" [style.--cols]="row.panels.length">
+      @for (panel of row.panels; track panel.id) {
+        <app-widget-panel [def]="panel" [span]="span()" [reload]="reload()" />
+      }
+    </div>
+  }
+}

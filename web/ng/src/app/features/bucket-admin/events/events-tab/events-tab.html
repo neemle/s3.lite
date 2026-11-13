@@ -1,0 +1,63 @@
+<app-bucket-admin-section
+  title="Events"
+  subtitle="Send notifications to external services on object or bucket events."
+>
+  <button
+    actions
+    mat-flat-button
+    type="button"
+    [disabled]="!canWrite()"
+    (click)="subscribe()"
+  >
+    <mat-icon>add</mat-icon>
+    Subscribe to Event
+  </button>
+
+  @if (!canRead()) {
+    <app-error-banner
+      message="You are not allowed to view the bucket events."
+    />
+  } @else if (store.error(); as failure) {
+    <app-error-banner [message]="failure.message" [detail]="failure.detail" />
+  } @else if (store.loading()) {
+    <app-loading-state />
+  } @else {
+    <table mat-table [dataSource]="store.events()" class="table">
+      <ng-container matColumnDef="arn">
+        <th mat-header-cell *matHeaderCellDef>SQS</th>
+        <td mat-cell *matCellDef="let event">{{ event.arn }}</td>
+      </ng-container>
+      <ng-container matColumnDef="events">
+        <th mat-header-cell *matHeaderCellDef>Events</th>
+        <td mat-cell *matCellDef="let event">{{ eventNames(event) }}</td>
+      </ng-container>
+      <ng-container matColumnDef="prefix">
+        <th mat-header-cell *matHeaderCellDef>Prefix</th>
+        <td mat-cell *matCellDef="let event">{{ event.prefix }}</td>
+      </ng-container>
+      <ng-container matColumnDef="suffix">
+        <th mat-header-cell *matHeaderCellDef>Suffix</th>
+        <td mat-cell *matCellDef="let event">{{ event.suffix }}</td>
+      </ng-container>
+      <ng-container matColumnDef="actions">
+        <th mat-header-cell *matHeaderCellDef></th>
+        <td mat-cell *matCellDef="let event">
+          <button
+            mat-icon-button
+            type="button"
+            matTooltip="Delete"
+            aria-label="Delete event subscription"
+            (click)="remove(event)"
+          >
+            <mat-icon>delete</mat-icon>
+          </button>
+        </td>
+      </ng-container>
+      <tr mat-header-row *matHeaderRowDef="columns"></tr>
+      <tr mat-row *matRowDef="let row; columns: columns"></tr>
+    </table>
+    @if (store.events().length === 0) {
+      <p class="empty">No event subscriptions yet.</p>
+    }
+  }
+</app-bucket-admin-section>

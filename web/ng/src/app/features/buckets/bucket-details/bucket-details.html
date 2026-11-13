@@ -1,0 +1,47 @@
+<a mat-button class="back" routerLink="/buckets">
+  <mat-icon>arrow_back</mat-icon>
+  Buckets
+</a>
+
+<app-page-header [title]="bucket()">
+  @if (canReadPolicy() && store.info()?.access; as access) {
+    <span class="access">Access: {{ access }}</span>
+  }
+  @if (canDelete()) {
+    <button mat-button (click)="remove()">
+      <mat-icon>delete</mat-icon>
+      Delete bucket
+    </button>
+  }
+  <button mat-flat-button (click)="store.reload()" [disabled]="store.loading()">
+    <mat-icon>refresh</mat-icon>
+    Refresh
+  </button>
+</app-page-header>
+
+@if (store.error(); as message) {
+  <app-error-banner [message]="message" />
+}
+
+<nav
+  mat-tab-nav-bar
+  [tabPanel]="panel"
+  mat-stretch-tabs="false"
+  aria-label="Bucket sections"
+>
+  @for (tab of tabs(); track tab.path) {
+    <a
+      mat-tab-link
+      routerLinkActive
+      #link="routerLinkActive"
+      [routerLink]="tab.path"
+      [active]="link.isActive"
+      [disabled]="tab.disabled"
+    >
+      {{ tab.label }}
+    </a>
+  }
+</nav>
+<mat-tab-nav-panel #panel class="panel">
+  <router-outlet />
+</mat-tab-nav-panel>

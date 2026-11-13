@@ -1,0 +1,20 @@
+.banner {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 12px 16px;
+  border: 1px solid var(--silo-danger);
+  border-radius: 4px;
+  color: var(--silo-danger);
+  background: color-mix(in srgb, var(--silo-danger) 10%, transparent);
+}
+
+.message {
+  font-weight: 500;
+}
+
+.detail {
+  margin-top: 4px;
+  font-style: italic;
+  overflow-wrap: anywhere;
+}

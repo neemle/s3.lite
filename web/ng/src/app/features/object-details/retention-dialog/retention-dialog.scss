@@ -1,0 +1,14 @@
+.object {
+  margin: 0 0 12px;
+  overflow-wrap: anywhere;
+}
+
+.modes {
+  display: flex;
+  gap: 16px;
+  margin: 8px 0 16px;
+}
+
+mat-form-field {
+  display: block;
+}

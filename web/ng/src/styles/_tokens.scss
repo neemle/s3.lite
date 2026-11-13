@@ -1,0 +1,48 @@
+// Design tokens. Values come from the React console (mds theme): navy brand #07193e, action blue
+// #2781b0, signal colours #c83b51 / #ffab0f / #18bf42, border #eaeaea, box background #fbfafa.
+// Light/dark pairs use light-dark(); ThemeService sets data-theme on <html> to pick the scheme.
+// The server may override any token at runtime through the session "customStyles" payload.
+:root {
+  color-scheme: light dark;
+
+  --silo-bg: light-dark(#ffffff, #081c42);
+  --silo-surface: light-dark(#fbfafa, #0c2252);
+  --silo-text: light-dark(#07193e, #e8ebf1);
+  --silo-muted: light-dark(#5e6b82, #9aa7c0);
+  --silo-border: light-dark(#eaeaea, #1f3568);
+  --silo-brand: light-dark(#07193e, #040f27);
+  --silo-on-brand: #ffffff;
+  --silo-primary: light-dark(#2781b0, #4ba3d3);
+  --silo-on-primary: light-dark(#ffffff, #04223a);
+  --silo-link: light-dark(#2781b0, #6bb7e0);
+  --silo-success: light-dark(#18bf42, #4cd36d);
+  --silo-warning: light-dark(#ffab0f, #ffb938);
+  --silo-on-warning: #1b1200;
+  --silo-danger: light-dark(#c83b51, #ff7a8c);
+  --silo-loader: var(--silo-primary);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+// Map the tokens onto Angular Material's system tokens so every Material component follows them.
+:root {
+  --mat-sys-primary: var(--silo-primary);
+  --mat-sys-on-primary: var(--silo-on-primary);
+  --mat-sys-background: var(--silo-bg);
+  --mat-sys-on-background: var(--silo-text);
+  --mat-sys-surface: var(--silo-bg);
+  --mat-sys-surface-container: var(--silo-surface);
+  --mat-sys-surface-container-low: var(--silo-surface);
+  --mat-sys-surface-container-lowest: var(--silo-bg);
+  --mat-sys-on-surface: var(--silo-text);
+  --mat-sys-on-surface-variant: var(--silo-muted);
+  --mat-sys-outline: var(--silo-border);
+  --mat-sys-outline-variant: var(--silo-border);
+  --mat-sys-error: var(--silo-danger);
+}

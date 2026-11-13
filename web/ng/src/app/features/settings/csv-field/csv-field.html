@@ -1,0 +1,27 @@
+<mat-form-field appearance="outline" class="field">
+  <mat-label>{{ label() }}</mat-label>
+  <mat-chip-grid #grid [attr.aria-label]="label()" [disabled]="disabled()">
+    @for (item of items(); track item) {
+      <mat-chip-row (removed)="remove(item)">
+        {{ item }}
+        <button
+          matChipRemove
+          type="button"
+          [attr.aria-label]="'Remove ' + item"
+        >
+          <mat-icon>cancel</mat-icon>
+        </button>
+      </mat-chip-row>
+    }
+    <input
+      [placeholder]="placeholder()"
+      [matChipInputFor]="grid"
+      [matChipInputSeparatorKeyCodes]="separators"
+      [matChipInputAddOnBlur]="true"
+      (matChipInputTokenEnd)="add($event)"
+    />
+  </mat-chip-grid>
+  @if (hint()) {
+    <mat-hint>{{ hint() }}</mat-hint>
+  }
+</mat-form-field>

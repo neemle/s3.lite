@@ -1,0 +1,32 @@
+<input
+  #picker
+  type="file"
+  class="picker"
+  tabindex="-1"
+  aria-hidden="true"
+  (change)="import(picker)"
+/>
+<span matTooltip="The file must be valid and should have valid config values">
+  <button
+    mat-stroked-button
+    type="button"
+    [disabled]="busy() || !canConfigure()"
+    (click)="picker.click()"
+  >
+    <mat-icon>download</mat-icon>
+    Import
+  </button>
+</span>
+<span
+  matTooltip="Warning! The resulting file will contain server configuration information in plain text"
+>
+  <button
+    mat-stroked-button
+    type="button"
+    [disabled]="busy() || !canConfigure()"
+    (click)="export()"
+  >
+    <mat-icon>upload</mat-icon>
+    Export
+  </button>
+</span>

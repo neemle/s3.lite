@@ -1,0 +1,12 @@
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  color: var(--silo-on-warning);
+  background: var(--silo-warning);
+
+  span {
+    flex: 1;
+  }
+}

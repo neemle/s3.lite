@@ -1,0 +1,27 @@
+.card {
+  max-width: 520px;
+}
+
+h2 {
+  margin: 0 0 16px;
+  font-size: 1.1rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.problem {
+  margin: 0;
+  color: var(--silo-danger);
+  font-size: 0.875rem;
+}
+
+.buttons {
+  display: flex;
+  justify-content: flex-end;
+}

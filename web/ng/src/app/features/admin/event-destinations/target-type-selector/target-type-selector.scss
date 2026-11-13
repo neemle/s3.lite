@@ -1,0 +1,35 @@
+:host {
+  display: block;
+}
+
+.hint {
+  color: var(--silo-muted);
+}
+
+h2 {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 12px;
+}
+
+.card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--silo-border);
+  border-radius: 8px;
+  color: var(--silo-text);
+  text-decoration: none;
+  background: var(--silo-surface);
+
+  &:hover,
+  &:focus-visible {
+    border-color: var(--silo-primary);
+  }
+}

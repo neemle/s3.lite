@@ -1,0 +1,16 @@
+mat-slide-toggle {
+  display: block;
+  margin-bottom: 8px;
+}
+
+.warning {
+  padding: 8px 12px;
+  border: 1px solid var(--silo-danger);
+  border-radius: 4px;
+  color: var(--silo-danger);
+}
+
+.confirm {
+  --mat-button-filled-container-color: var(--silo-danger);
+  --mat-button-filled-label-text-color: var(--silo-on-primary);
+}

@@ -1,0 +1,73 @@
+:host {
+  display: block;
+  overflow: auto;
+}
+
+table {
+  width: 100%;
+  background: transparent;
+}
+
+.select {
+  width: 48px;
+}
+
+.size {
+  width: 110px;
+  text-align: right;
+}
+
+.version {
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--silo-text);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+
+  &:hover span:first-of-type {
+    text-decoration: underline;
+    color: var(--silo-link);
+  }
+
+  &.deleted {
+    text-decoration: line-through;
+    color: var(--silo-muted);
+  }
+}
+
+.pill {
+  padding: 0 6px;
+  border-radius: 8px;
+  font-size: 11px;
+  background: var(--silo-danger);
+  color: var(--silo-on-primary);
+
+  &.latest {
+    background: var(--silo-success);
+  }
+}
+
+tr.selected td {
+  background: color-mix(in srgb, var(--silo-primary) 10%, transparent);
+}
+
+tr.active td {
+  background: color-mix(in srgb, var(--silo-primary) 18%, transparent);
+}
+
+.empty {
+  padding: 32px 16px;
+  text-align: center;
+  color: var(--silo-muted);
+}

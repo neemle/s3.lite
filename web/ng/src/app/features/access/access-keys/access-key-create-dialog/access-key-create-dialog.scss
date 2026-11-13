@@ -1,0 +1,12 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: 8px;
+}
+
+.hint {
+  margin: 0;
+  color: var(--silo-muted);
+  font-size: 0.875rem;
+}

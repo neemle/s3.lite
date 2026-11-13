@@ -1,0 +1,45 @@
+<section class="card">
+  <header>
+    <span
+      class="dot"
+      [class.on]="online()"
+      [attr.title]="server().state"
+    ></span>
+    <h3>{{ server().endpoint }}</h3>
+    <span class="state">{{ server().state }}</span>
+  </header>
+  <dl class="facts">
+    <div>
+      <dt>Uptime</dt>
+      <dd>{{ uptime() }}</dd>
+    </div>
+    <div>
+      <dt>Version</dt>
+      <dd>{{ server().version || "-" }}</dd>
+    </div>
+    <div>
+      <dt>Pool</dt>
+      <dd>{{ server().poolNumber ?? "-" }}</dd>
+    </div>
+    <div>
+      <dt>Drives</dt>
+      <dd>{{ drives().length }}</dd>
+    </div>
+  </dl>
+  @if (drives().length > 0) {
+    <ul class="drives">
+      @for (drive of drives(); track drive.key) {
+        <li>
+          <div class="line">
+            <span class="path">{{ drive.path }}</span>
+            <span class="muted">
+              {{ drive.state }}{{ drive.healing ? " (healing)" : "" }}
+            </span>
+          </div>
+          <mat-progress-bar mode="determinate" [value]="drive.percent" />
+          <span class="muted">{{ drive.used }} of {{ drive.total }}</span>
+        </li>
+      }
+    </ul>
+  }
+</section>

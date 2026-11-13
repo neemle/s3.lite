@@ -1,0 +1,22 @@
+.target {
+  overflow-wrap: anywhere;
+}
+
+mat-slide-toggle {
+  display: block;
+  margin-top: 8px;
+}
+
+.warning {
+  margin-top: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--silo-danger);
+  border-radius: 4px;
+  color: var(--silo-danger);
+  background: color-mix(in srgb, var(--silo-danger) 10%, transparent);
+}
+
+.danger {
+  --mat-button-filled-container-color: var(--silo-danger);
+  --mat-button-filled-label-text-color: #ffffff;
+}

@@ -1,0 +1,18 @@
+<h2 mat-dialog-title>Legal hold</h2>
+<mat-dialog-content>
+  <p>
+    Selected object: <strong>{{ name }}</strong>
+  </p>
+  <mat-slide-toggle
+    [checked]="enabled()"
+    (change)="enabled.set($event.checked)"
+  >
+    Legal hold {{ enabled() ? "on" : "off" }}
+  </mat-slide-toggle>
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button mat-button type="button" mat-dialog-close>Cancel</button>
+  <button mat-flat-button type="button" [disabled]="saving()" (click)="save()">
+    Save
+  </button>
+</mat-dialog-actions>

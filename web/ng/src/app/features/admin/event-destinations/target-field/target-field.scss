@@ -1,0 +1,19 @@
+:host {
+  display: block;
+}
+
+mat-form-field {
+  width: 100%;
+}
+
+.switch {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 0 12px;
+}
+
+.tip {
+  color: var(--silo-muted);
+  font-size: 0.75rem;
+}

@@ -1,0 +1,24 @@
+<h2 mat-dialog-title>{{ data.title }}</h2>
+<mat-dialog-content>
+  <p class="message">{{ data.message }}</p>
+  @if (data.phrase) {
+    <p>
+      To continue please type <b>{{ data.phrase }}</b> in the box.
+    </p>
+    <mat-form-field class="phrase" appearance="outline">
+      <mat-label>Confirmation</mat-label>
+      <input matInput [ngModel]="typed()" (ngModelChange)="typed.set($event)" />
+    </mat-form-field>
+  }
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button mat-button type="button" [mat-dialog-close]="false">Cancel</button>
+  <button
+    mat-flat-button
+    type="button"
+    [disabled]="!allowed()"
+    [mat-dialog-close]="true"
+  >
+    {{ data.confirmText ?? "Delete" }}
+  </button>
+</mat-dialog-actions>
