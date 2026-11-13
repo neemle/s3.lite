@@ -1,0 +1,117 @@
+//! PORT OF go-src/cmd/fmt-gen.go (119 lines)
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+use super::*;
+use crate::prelude::*;
+use crate::vendor::cli; // github.com/minio/cli
+use crate::vendor::klauspost_zip as zip; // github.com/klauspost/compress/zip
+use crate::vendor::json; // encoding/json
+use crate::vendor::log; // stdlib log
+use once_cell::sync::Lazy;
+use std::path::PathBuf;
+
+pub static fmtGenFlags: Lazy<Vec<cli::Flag>> = Lazy::new(|| vec![
+    cli::Flag::IntFlag(cli::IntFlag {
+        Name: "parity".to_string(),
+        Usage: "specify erasure code parity".to_string(),
+        ..Default::default()
+    }),
+    cli::Flag::StringFlag(cli::StringFlag {
+        Name: "deployment-id".to_string(),
+        Usage: "deployment-id of the Silo cluster for which format.json is needed".to_string(),
+        ..Default::default()
+    }),
+    cli::Flag::StringFlag(cli::StringFlag {
+        Name: "address".to_string(),
+        Value: ":".to_string() + GlobalMinioDefaultPort,
+        Usage: "bind to a specific ADDRESS:PORT, ADDRESS can be an IP or hostname".to_string(),
+        EnvVar: "MINIO_ADDRESS".to_string(),
+        ..Default::default()
+    }),
+]);
+
+pub static fmtGenCmd: Lazy<cli::Command> = Lazy::new(|| cli::Command {
+    Name: "fmt-gen".to_string(),
+    Usage: "Generate format.json files for an erasure server pool".to_string(),
+    Flags: { let mut f = fmtGenFlags.clone(); f.extend(GlobalFlags.iter().cloned()); f },
+    Action: Some(Box::new(|ctxt: &cli::Context| fmtGenMain(ctxt))),
+    Hidden: true,
+    CustomHelpTemplate: r#"NAME:
+  {{.HelpName}} - {{.Usage}}
+
+USAGE:
+  {{.HelpName}} {{if .VisibleFlags}}[FLAGS] {{end}}DIR1 [DIR2..]
+  {{.HelpName}} {{if .VisibleFlags}}[FLAGS] {{end}}DIR{1...64}
+  {{.HelpName}} {{if .VisibleFlags}}[FLAGS] {{end}}DIR{1...64} DIR{65...128}
+
+DIR:
+  DIR points to a directory on a filesystem. When you want to combine
+  multiple drives into a single large system, pass one directory per
+  filesystem separated by space. You may also use a '...' convention
+  to abbreviate the directory arguments. Remote directories in a
+  distributed setup are encoded as HTTP(s) URIs.
+{{if .VisibleFlags}}
+FLAGS:
+  {{range .VisibleFlags}}{{.}}
+  {{end}}{{end}}
+EXAMPLES:
+  1. Generate format.json.zip containing format.json files for all drives in a distributed Silo server pool of 32 nodes with 32 drives each.
+     {{.Prompt}} {{.HelpName}} http://node{1...32}.example.com/mnt/export{1...32}
+
+"#.to_string(),
+    ..Default::default()
+});
+
+pub fn fmtGenMain(ctxt: &cli::Context) {
+    let deploymentID = ctxt.String("deployment-id");
+    // TODO(port): globalServerCtxt is a mutable global (Go passes &globalServerCtxt)
+    let err = buildServerCtxt(ctxt, &mut globalServerCtxt.write());
+    if let Err(err) = err {
+        log::Fatalln(err);
+    }
+    handleCommonArgs(globalServerCtxt.read().clone());
+    let (pools, _) = match createServerEndpoints(&globalMinioAddr.read(), &globalServerCtxt.read().Layout.pools, globalServerCtxt.read().Layout.legacy) {
+        Ok(v) => v,
+        Err(err) => {
+            log::Fatalln(err);
+            return;
+        }
+    };
+
+    let zipFile = match std::fs::File::create("format.json.zip") {
+        Ok(f) => f,
+        Err(err) => {
+            log::Fatalf(&format!("failed to create format.json.zip: {}", err));
+            return;
+        }
+    };
+    // defer zipFile.Close()  -- dropped at end of scope
+    let mut fmtZipW = zip::NewWriter(zipFile);
+    // defer fmtZipW.Close()
+    let _closeZip = scopeguard::guard((), |_| {});
+    for pool in pools.iter() { // for each pool
+        let (setCount, setDriveCount) = (pool.SetCount, pool.DrivesPerSet);
+        let mut format = newFormatErasureV3(setCount, setDriveCount);
+        format.ID = deploymentID.clone();
+        for i in 0..setCount { // for each erasure set
+            for j in 0..setDriveCount {
+                let mut newFormat = format.Clone();
+                newFormat.Erasure.This = format.Erasure.Sets[i][j].clone();
+                if deploymentID != "" {
+                    newFormat.ID = deploymentID.clone();
+                }
+                let drive = &pool.Endpoints[i * setDriveCount + j];
+                let fmtBytes = match json::Marshal(&newFormat) {
+                    Ok(b) => b,
+                    Err(err) => {
+                        //nolint:gocritic
+                        log::Fatalf(&format!("failed to marshal format.json for {}: {}", drive.String(), err));
+                        return;
+                    }
+                };
+                let fmtJSON = PathBuf::from(&drive.Host).join(&drive.Path).join(minioMetaBucket).join("format.json");
+                embedFileInZip(&mut fmtZipW, &fmtJSON.to_string_lossy(), &fmtBytes, crate::vendor::os::FileMode(0o600));
+            }
+        }
+    }
+    fmtZipW.Close();
+}

@@ -1,0 +1,54 @@
+//! PORT OF go-src/cmd/object-api-common.go (71 lines)
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+use super::*;
+use crate::prelude::*;
+
+use crate::vendor::humanize;
+
+// Copyright (c) 2015-2021 MinIO, Inc.
+
+// Block size used for all internal operations version 1.
+
+// TLDR..
+// Not used anymore xl.meta captures the right blockSize
+// so blockSizeV2 should be used for all future purposes.
+// this value is kept here to calculate the max API
+// requests based on RAM size for existing content.
+pub const blockSizeV1: i64 = 10 * humanize::MiByte;
+
+// Block size used in erasure coding version 2.
+pub const blockSizeV2: i64 = 1 * humanize::MiByte;
+
+// Buckets meta prefix.
+pub const bucketMetaPrefix: &str = "buckets";
+
+// Deleted Buckets prefix.
+pub const deletedBucketsPrefix: &str = ".deleted";
+
+// ETag (hex encoded md5sum) of empty string.
+pub const emptyETag: &str = "d41d8cd98f00b204e9800998ecf8427e";
+
+// Global object layer mutex, used for safely updating object layer.
+pub static globalObjLayerMutex: parking_lot::RwLock<()> = parking_lot::RwLock::new(());
+
+// Global object layer, only accessed by globalObjectAPI.
+pub static globalObjectAPI: once_cell::sync::Lazy<parking_lot::RwLock<Option<Arc<dyn ObjectLayer>>>> =
+    once_cell::sync::Lazy::new(|| parking_lot::RwLock::new(None));
+
+#[derive(Clone, Debug, Default)]
+pub struct storageOpts {
+    pub cleanUp: bool,
+    pub healthCheck: bool,
+}
+
+// Depending on the disk type network or local, initialize storage API.
+pub fn newStorageAPI(endpoint: Endpoint, opts: storageOpts) -> Result<Arc<dyn StorageAPI>> {
+    if endpoint.IsLocal {
+        let storage = newXLStorage(endpoint, opts.cleanUp)?;
+        return Ok(newXLStorageDiskIDCheck(storage, opts.healthCheck));
+    }
+
+    let gm = globalGrid.load();
+    newStorageRESTClient(endpoint, opts.healthCheck, gm.as_deref().expect("grid manager not initialized"))
+        .map(|c| Arc::new(c) as Arc<dyn StorageAPI>)
+}

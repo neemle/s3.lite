@@ -1,0 +1,307 @@
+//! PORT OF go-src/cmd/bootstrap-peer-server.go (288 lines)
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+use super::*;
+use crate::prelude::*;
+use once_cell::sync::Lazy;
+use rand::Rng;
+use md5::Digest;
+use crate::vendor::context;
+use crate::vendor::context::Context;
+use crate::vendor::set; // github.com/minio/minio-go/v7/pkg/set
+use crate::internal::grid;
+use crate::internal::logger;
+use crate::pkg::env;
+
+// To abstract a node over network.
+pub struct bootstrapRESTServer {}
+
+//go:generate msgp -file=$GOFILE
+
+// ServerSystemConfig - captures information about server configuration.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ServerSystemConfig {
+    pub NEndpoints: i64,
+    pub CmdLines: Vec<String>,
+    pub MinioEnv: HashMap<String, String>,
+    pub Checksum: String,
+}
+
+// helper for Go's %v formatting of a string slice
+fn fmtSlice(v: &[String]) -> String {
+    format!("[{}]", v.join(" "))
+}
+
+// helper for Go's %s formatting of an error slice
+fn fmtErrSlice(v: &[Error]) -> String {
+    format!("[{}]", v.iter().map(|e| e.to_string()).collect::<Vec<_>>().join(" "))
+}
+
+impl ServerSystemConfig {
+    // Diff - returns error on first difference found in two configs.
+    pub fn Diff(&self, s2: &ServerSystemConfig) -> Result<()> {
+        let s1 = self;
+        if s1.Checksum != s2.Checksum {
+            return Err(anyhow!("Expected Silo binary checksum: {}, seen: {}", s1.Checksum, s2.Checksum));
+        }
+
+        let ns1 = s1.NEndpoints;
+        let ns2 = s2.NEndpoints;
+        if ns1 != ns2 {
+            return Err(anyhow!("Expected number of endpoints {}, seen {}", ns1, ns2));
+        }
+
+        for (i, cmdLine) in s1.CmdLines.iter().enumerate() {
+            if *cmdLine != s2.CmdLines[i] {
+                return Err(anyhow!("Expected command line argument {}, seen {}", cmdLine, s2.CmdLines[i]));
+            }
+        }
+
+        if s1.MinioEnv == s2.MinioEnv {
+            return Ok(());
+        }
+
+        // Report differences in environment variables.
+        let mut missing: Vec<String> = Vec::new();
+        let mut mismatching: Vec<String> = Vec::new();
+        for (k, v) in s1.MinioEnv.iter() {
+            match s2.MinioEnv.get(k) {
+                None => missing.push(k.clone()),
+                Some(ev) => {
+                    if v != ev {
+                        mismatching.push(k.clone());
+                    }
+                }
+            }
+        }
+        let mut extra: Vec<String> = Vec::new();
+        for k in s2.MinioEnv.keys() {
+            if !s1.MinioEnv.contains_key(k) {
+                extra.push(k.clone());
+            }
+        }
+        let mut msg = String::from("Expected MINIO_* environment name and values across all servers to be same: ");
+        if missing.len() > 0 {
+            msg += &format!("Missing environment values: {}. ", fmtSlice(&missing));
+        }
+        if mismatching.len() > 0 {
+            msg += &format!("Mismatching environment values: {}. ", fmtSlice(&mismatching));
+        }
+        if extra.len() > 0 {
+            msg += &format!("Extra environment values: {}. ", fmtSlice(&extra));
+        }
+
+        Err(anyhow!("{}", msg.trim()))
+    }
+}
+
+pub static skipEnvs: Lazy<HashSet<&'static str>> = Lazy::new(|| {
+    let mut m = HashSet::new();
+    m.insert("MINIO_OPTS");
+    m.insert("MINIO_CERT_PASSWD");
+    m.insert("MINIO_SERVER_DEBUG");
+    m.insert("MINIO_DSYNC_TRACE");
+    m.insert("MINIO_ROOT_USER");
+    m.insert("MINIO_ROOT_PASSWORD");
+    m.insert("MINIO_ACCESS_KEY");
+    m.insert("MINIO_SECRET_KEY");
+    m.insert("MINIO_OPERATOR_VERSION");
+    m.insert("MINIO_VSPHERE_PLUGIN_VERSION");
+    m.insert("MINIO_CI_CD");
+    m
+});
+
+pub fn getServerSystemCfg() -> ServerSystemConfig {
+    let envs = env::List("MINIO_");
+    let mut envValues: HashMap<String, String> = HashMap::with_capacity(envs.len());
+    for envK in envs.iter() {
+        // skip certain environment variables as part
+        // of the whitelist and could be configured
+        // differently on each nodes, update skipEnvs()
+        // map if there are such environment values
+        if skipEnvs.contains(envK.as_str()) {
+            continue;
+        }
+        envValues.insert(envK.clone(), logger::HashString(&env::Get(envK, "")));
+    }
+    let mut scfg = ServerSystemConfig { NEndpoints: globalEndpoints.read().NEndpoints() as i64, MinioEnv: envValues, Checksum: binaryChecksum.clone(), ..Default::default() };
+    let mut cmdLines: Vec<String> = Vec::new();
+    for ep in globalEndpoints.read().iter() {
+        cmdLines.push(ep.CmdLine.clone());
+    }
+    scfg.CmdLines = cmdLines;
+    scfg
+}
+
+impl bootstrapRESTServer {
+    pub fn VerifyHandler(&self, params: &mut grid::MSS) -> (ServerSystemConfig, Option<grid::RemoteErr>) {
+        (getServerSystemCfg(), None)
+    }
+}
+
+pub static serverVerifyHandler: Lazy<grid::SingleHandler<grid::MSS, ServerSystemConfig>> = Lazy::new(|| {
+    grid::NewSingleHandler::<grid::MSS, ServerSystemConfig>(
+        grid::HandlerServerVerify,
+        Arc::new(grid::NewMSS),
+        Arc::new(|| ServerSystemConfig::default()),
+    )
+});
+
+// registerBootstrapRESTHandlers - register bootstrap rest router.
+pub fn registerBootstrapRESTHandlers(gm: &grid::Manager) {
+    let server = Arc::new(bootstrapRESTServer {});
+    logger::FatalIf(
+        serverVerifyHandler.Register(gm, Arc::new(move |params: &mut grid::MSS| server.VerifyHandler(params)), &[]),
+        "unable to register handler", &[],
+    );
+}
+
+// client to talk to bootstrap NEndpoints.
+pub struct bootstrapRESTClient {
+    pub gridConn: Option<Arc<grid::Connection>>,
+}
+
+impl bootstrapRESTClient {
+    // Verify function verifies the server config.
+    pub async fn Verify(&self, ctx: &Context, srcCfg: &ServerSystemConfig) -> Result<()> {
+        if newObjectLayerFn().is_some() {
+            return Ok(());
+        }
+
+        let recvCfg = serverVerifyHandler
+            .Call(ctx.clone(), self.gridConn.as_ref().map(|c| &**c as &dyn grid::Requester), grid::NewMSS())
+            .await?;
+        // We do not need the response after returning.
+        let res = srcCfg.Diff(&recvCfg);
+        serverVerifyHandler.PutResponse(recvCfg);
+        res
+    }
+
+    // Stringer provides a canonicalized representation of node.
+    pub fn String(&self) -> String {
+        self.gridConn.as_ref().unwrap().String()
+    }
+}
+
+impl std::fmt::Display for bootstrapRESTClient {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.String())
+    }
+}
+
+pub static binaryChecksum: Lazy<String> = Lazy::new(|| getBinaryChecksum());
+
+pub fn getBinaryChecksum() -> String {
+    let mut mw = md5::Md5::new();
+    let binPath = match std::env::current_exe() {
+        Ok(p) => p,
+        Err(err) => {
+            logger::Error(&format!("Calculating checksum failed: {}", err), &[]);
+            return "00000000000000000000000000000000".to_string();
+        }
+    };
+    let mut b = match std::fs::File::open(&binPath) {
+        Ok(f) => f,
+        Err(err) => {
+            logger::Error(&format!("Calculating checksum failed: {}", err), &[]);
+            return "00000000000000000000000000000000".to_string();
+        }
+    };
+
+    // defer b.Close()
+    let _ = std::io::copy(&mut b, &mut mw);
+    hex::encode(mw.finalize())
+}
+
+pub async fn verifyServerSystemConfig(ctx: &Context, endpointServerPools: &EndpointServerPools, gm: &grid::Manager) -> Result<()> {
+    let srcCfg = getServerSystemCfg();
+    let clnts = newBootstrapRESTClients(endpointServerPools, gm);
+    struct state {
+        onlineServers: usize,
+        offlineEndpoints: Vec<Error>,
+        incorrectConfigs: Vec<Error>,
+    }
+    let mut retries: i32 = 0;
+    // mu protects the shared state below
+    let mu = parking_lot::Mutex::new(state { onlineServers: 0, offlineEndpoints: Vec::new(), incorrectConfigs: Vec::new() });
+    while mu.lock().onlineServers < clnts.len() / 2 {
+        mu.lock().onlineServers = 0;
+        let mut futs = Vec::new();
+        for clnt in clnts.iter() {
+            let srcCfg = &srcCfg;
+            let mu = &mu;
+            futs.push(async move {
+                // defer wg.Done()
+
+                if clnt.gridConn.as_ref().unwrap().State() != grid::StateConnected {
+                    mu.lock().offlineEndpoints.push(anyhow!("{} is unreachable: {}", clnt, *grid::ErrDisconnected));
+                    return;
+                }
+
+                let (ctx, cancel) = context::WithTimeout(ctx, Duration::from_secs(2));
+
+                let err = clnt.Verify(&ctx, srcCfg).await;
+                cancel();
+                let mut st = mu.lock();
+                match err {
+                    Err(err) => {
+                        bootstrapTraceMsg(&format!("bootstrapVerify: {}, endpoint: {}", err, clnt));
+                        if !isNetworkError(Some(&err)) {
+                            bootLogOnceIf(&Context::Background(), &anyhow!("{} has incorrect configuration: {}", clnt, err), &format!("incorrect_{}", clnt.String()), &[]);
+                            st.incorrectConfigs.push(anyhow!("{} has incorrect configuration: {}", clnt, err));
+                        } else {
+                            st.offlineEndpoints.push(anyhow!("{} is unreachable: {}", clnt, err));
+                        }
+                    }
+                    Ok(()) => {
+                        st.onlineServers += 1;
+                    }
+                }
+            });
+        }
+        futures::future::join_all(futs).await;
+
+        // select { case <-ctx.Done(): return ctx.Err() default: ... }
+        if let Some(err) = ctx.Err() {
+            return Err(err);
+        } else {
+            // Sleep and stagger to avoid blocked CPU and thundering
+            // herd upon start up sequence.
+            let jitter = Duration::from_nanos(rand::thread_rng().gen_range(0..Duration::from_millis(100).as_nanos() as u64));
+            tokio::time::sleep(Duration::from_millis(25) + jitter).await;
+            retries += 1;
+            let mut st = mu.lock();
+            // after 20 retries start logging that servers are not reachable yet
+            if retries >= 20 {
+                logger::Info(&format!("Waiting for at least {} remote servers with valid configuration to be online", clnts.len() / 2), &[]);
+                if st.offlineEndpoints.len() > 0 {
+                    logger::Info(&format!("Following servers are currently offline or unreachable {}", fmtErrSlice(&st.offlineEndpoints)), &[]);
+                }
+                if st.incorrectConfigs.len() > 0 {
+                    logger::Info(&format!("Following servers have mismatching configuration {}", fmtErrSlice(&st.incorrectConfigs)), &[]);
+                }
+                retries = 0; // reset to log again after 20 retries.
+            }
+            st.offlineEndpoints = Vec::new();
+            st.incorrectConfigs = Vec::new();
+        }
+    }
+    Ok(())
+}
+
+pub fn newBootstrapRESTClients(endpointServerPools: &EndpointServerPools, gm: &grid::Manager) -> Vec<bootstrapRESTClient> {
+    let mut seenClient = set::NewStringSet();
+    let mut clnts: Vec<bootstrapRESTClient> = Vec::new();
+    for ep in endpointServerPools.iter() {
+        for endpoint in ep.Endpoints.iter() {
+            if endpoint.IsLocal {
+                continue;
+            }
+            if seenClient.Contains(&endpoint.Host) {
+                continue;
+            }
+            seenClient.Add(endpoint.Host.clone());
+            clnts.push(bootstrapRESTClient { gridConn: gm.Connection(&endpoint.GridHost()) });
+        }
+    }
+    clnts
+}
