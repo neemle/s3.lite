@@ -1,0 +1,379 @@
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+//! madmin-go v3 `logger` package: `logger/log` (console/server log entries) and `logger/audit`
+//! (audit log entries), plus the `LogKind` / `LogMask` helpers from the madmin root package
+//! (re-exported from `info.rs` so `madmin::LogMask` resolves through the glob re-exports).
+use crate::prelude::*;
+use chrono::{DateTime, Utc};
+
+// ---------------------------------------------------------------------------
+// LogKind / LogMask (madmin root package)
+// ---------------------------------------------------------------------------
+
+/// LogMask is a bit mask of log kinds, used to filter console log subscriptions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct LogMask(pub u64);
+
+pub const LogMaskMinIO: LogMask = LogMask(1 << 0);
+pub const LogMaskApplication: LogMask = LogMask(1 << 1);
+pub const LogMaskAll: LogMask = LogMask(LogMaskMinIO.0 | LogMaskApplication.0);
+
+impl LogMask {
+    /// Contains returns whether all bits in `other` are present in m.
+    pub fn Contains(&self, other: LogMask) -> bool {
+        self.0 & other.0 == other.0
+    }
+
+    /// Mask returns the mask as uint64.
+    pub fn Mask(&self) -> u64 {
+        self.0
+    }
+
+    pub fn String(&self) -> String {
+        let mut v: Vec<&str> = Vec::new();
+        if self.0 & LogMaskMinIO.0 != 0 {
+            v.push("minio");
+        }
+        if self.0 & LogMaskApplication.0 != 0 {
+            v.push("application");
+        }
+        v.join(",")
+    }
+}
+
+impl std::fmt::Display for LogMask {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.String())
+    }
+}
+
+// Go compares `logKind == 0` against an untyped constant.
+impl PartialEq<i32> for LogMask {
+    fn eq(&self, other: &i32) -> bool {
+        self.0 == *other as u64
+    }
+}
+impl PartialEq<i64> for LogMask {
+    fn eq(&self, other: &i64) -> bool {
+        self.0 == *other as u64
+    }
+}
+impl PartialEq<u64> for LogMask {
+    fn eq(&self, other: &u64) -> bool {
+        self.0 == *other
+    }
+}
+
+impl crate::internal::pubsub::Maskable for LogMask {
+    fn Mask(&self) -> u64 {
+        self.0
+    }
+}
+
+/// LogKind specifies the kind of log (server or application) used by the log subscription API.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct LogKind(pub String);
+
+pub const LogKindMinio: &str = "MINIO";
+pub const LogKindApplication: &str = "APPLICATION";
+pub const LogKindAll: &str = "ALL";
+
+// Log levels (kinds of individual log entries).
+pub const LogKindFatal: &str = "FATAL";
+pub const LogKindWarning: &str = "WARNING";
+pub const LogKindError: &str = "ERROR";
+pub const LogKindEvent: &str = "EVENT";
+pub const LogKindInfo: &str = "INFO";
+
+impl LogKind {
+    /// LogMask returns the mask based on the kind; unknown kinds return the zero mask.
+    pub fn LogMask(&self) -> LogMask {
+        match self.0.as_str() {
+            LogKindMinio => LogMaskMinIO,
+            LogKindApplication => LogMaskApplication,
+            LogKindAll => LogMaskAll,
+            _ => LogMask(0),
+        }
+    }
+
+    pub fn String(&self) -> String {
+        self.0.clone()
+    }
+}
+
+impl From<String> for LogKind {
+    fn from(s: String) -> Self {
+        LogKind(s)
+    }
+}
+impl From<&str> for LogKind {
+    fn from(s: &str) -> Self {
+        LogKind(s.to_string())
+    }
+}
+
+// ---------------------------------------------------------------------------
+// logger/log
+// ---------------------------------------------------------------------------
+
+pub mod log {
+    use super::*;
+    use crate::prelude::*;
+    use chrono::{DateTime, Utc};
+
+    /// ObjectVersion object version key/versionId
+    #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+    #[serde(default)]
+    pub struct ObjectVersion {
+        #[serde(rename = "objectName")]
+        pub ObjectName: String,
+        #[serde(rename = "versionId", skip_serializing_if = "String::is_empty")]
+        pub VersionID: String,
+    }
+
+    /// Args - defines the arguments for the API.
+    #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+    #[serde(default)]
+    pub struct Args {
+        #[serde(rename = "bucket", skip_serializing_if = "String::is_empty")]
+        pub Bucket: String,
+        #[serde(rename = "object", skip_serializing_if = "String::is_empty")]
+        pub Object: String,
+        #[serde(rename = "versionId", skip_serializing_if = "String::is_empty")]
+        pub VersionID: String,
+        #[serde(rename = "objects", skip_serializing_if = "Vec::is_empty")]
+        pub Objects: Vec<ObjectVersion>,
+    }
+
+    /// Trace - defines the trace.
+    #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+    #[serde(default)]
+    pub struct Trace {
+        #[serde(rename = "message", skip_serializing_if = "String::is_empty")]
+        pub Message: String,
+        #[serde(rename = "source", skip_serializing_if = "Vec::is_empty")]
+        pub Source: Vec<String>,
+        #[serde(rename = "variables", skip_serializing_if = "HashMap::is_empty")]
+        pub Variables: HashMap<String, serde_json::Value>,
+    }
+
+    /// API - defines the api type and its args.
+    #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+    #[serde(default)]
+    pub struct API {
+        #[serde(rename = "name", skip_serializing_if = "String::is_empty")]
+        pub Name: String,
+        #[serde(rename = "args", skip_serializing_if = "Option::is_none")]
+        pub Args: Option<Args>,
+    }
+
+    /// Entry - defines fields and values of each log entry.
+    #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+    #[serde(default)]
+    pub struct Entry {
+        #[serde(rename = "deploymentid", skip_serializing_if = "String::is_empty")]
+        pub DeploymentID: String,
+        #[serde(rename = "level")]
+        pub Level: String,
+        #[serde(rename = "errKind", skip_serializing_if = "String::is_empty")]
+        pub LogKind: String,
+        #[serde(rename = "time")]
+        pub Time: DateTime<Utc>,
+        #[serde(rename = "api", skip_serializing_if = "Option::is_none")]
+        pub API: Option<API>,
+        #[serde(rename = "remotehost", skip_serializing_if = "String::is_empty")]
+        pub RemoteHost: String,
+        #[serde(rename = "host", skip_serializing_if = "String::is_empty")]
+        pub Host: String,
+        #[serde(rename = "requestID", skip_serializing_if = "String::is_empty")]
+        pub RequestID: String,
+        #[serde(rename = "userAgent", skip_serializing_if = "String::is_empty")]
+        pub UserAgent: String,
+        #[serde(rename = "message", skip_serializing_if = "String::is_empty")]
+        pub Message: String,
+        #[serde(rename = "error", skip_serializing_if = "Option::is_none")]
+        pub Trace: Option<Trace>,
+    }
+
+    impl Default for Entry {
+        fn default() -> Self {
+            Entry {
+                DeploymentID: String::new(),
+                Level: String::new(),
+                LogKind: String::new(),
+                Time: DateTime::<Utc>::default(),
+                API: None,
+                RemoteHost: String::new(),
+                Host: String::new(),
+                RequestID: String::new(),
+                UserAgent: String::new(),
+                Message: String::new(),
+                Trace: None,
+            }
+        }
+    }
+
+    /// Info holds console log messages
+    #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+    #[serde(default)]
+    pub struct Info {
+        #[serde(flatten)]
+        pub Entry: Entry,
+        #[serde(rename = "ConsoleMsg")]
+        pub ConsoleMsg: String,
+        #[serde(rename = "node", skip_serializing_if = "String::is_empty")]
+        pub NodeName: String,
+    }
+
+    impl Info {
+        /// SendLog returns true if log pertains to node specified in args.
+        pub fn SendLog(&self, node: &str, logKind: LogMask) -> bool {
+            let nodeFltr = node.is_empty() || self.NodeName.eq_ignore_ascii_case(node);
+            nodeFltr && logKind.Contains(LogMaskMinIO)
+        }
+    }
+
+    impl crate::internal::pubsub::Maskable for Info {
+        fn Mask(&self) -> u64 {
+            LogMaskAll.0
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// logger/audit
+// ---------------------------------------------------------------------------
+
+pub mod audit {
+    use super::*;
+    use crate::prelude::*;
+    use chrono::{DateTime, Utc};
+
+    /// ObjectVersion object version key/versionId
+    #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+    #[serde(default)]
+    pub struct ObjectVersion {
+        #[serde(rename = "objectName")]
+        pub ObjectName: String,
+        #[serde(rename = "versionId", skip_serializing_if = "String::is_empty")]
+        pub VersionID: String,
+    }
+
+    /// EntryAPI is the anonymous `API` struct of Entry.
+    #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+    #[serde(default)]
+    pub struct EntryAPI {
+        #[serde(rename = "name", skip_serializing_if = "String::is_empty")]
+        pub Name: String,
+        #[serde(rename = "bucket", skip_serializing_if = "String::is_empty")]
+        pub Bucket: String,
+        #[serde(rename = "object", skip_serializing_if = "String::is_empty")]
+        pub Object: String,
+        #[serde(rename = "objects", skip_serializing_if = "Vec::is_empty")]
+        pub Objects: Vec<ObjectVersion>,
+        #[serde(rename = "status", skip_serializing_if = "String::is_empty")]
+        pub Status: String,
+        #[serde(rename = "statusCode", skip_serializing_if = "is_zero_i32")]
+        pub StatusCode: i32,
+        #[serde(rename = "rx")]
+        pub InputBytes: i64,
+        #[serde(rename = "tx")]
+        pub OutputBytes: i64,
+        #[serde(rename = "txHeaders", skip_serializing_if = "is_zero_i64")]
+        pub HeaderBytes: i64,
+        #[serde(rename = "timeToFirstByte", skip_serializing_if = "String::is_empty")]
+        pub TimeToFirstByte: String,
+        #[serde(rename = "timeToFirstByteInNS", skip_serializing_if = "String::is_empty")]
+        pub TimeToFirstByteInNS: String,
+        #[serde(rename = "timeToResponse", skip_serializing_if = "String::is_empty")]
+        pub TimeToResponse: String,
+        #[serde(rename = "timeToResponseInNS", skip_serializing_if = "String::is_empty")]
+        pub TimeToResponseInNS: String,
+    }
+
+    fn is_zero_i32(v: &i32) -> bool {
+        *v == 0
+    }
+    fn is_zero_i64(v: &i64) -> bool {
+        *v == 0
+    }
+
+    /// Entry - audit entry logs.
+    #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+    #[serde(default)]
+    pub struct Entry {
+        #[serde(rename = "version")]
+        pub Version: String,
+        #[serde(rename = "deploymentid", skip_serializing_if = "String::is_empty")]
+        pub DeploymentID: String,
+        #[serde(rename = "siteName", skip_serializing_if = "String::is_empty")]
+        pub SiteName: String,
+        #[serde(rename = "time")]
+        pub Time: DateTime<Utc>,
+        #[serde(rename = "event")]
+        pub Event: String,
+        // Class of audit message - S3, admin ops, bucket management
+        #[serde(rename = "type", skip_serializing_if = "String::is_empty")]
+        pub Type: String,
+        // Trigger: "incoming" / "internal" / ...
+        #[serde(rename = "trigger")]
+        pub Trigger: String,
+        #[serde(rename = "api")]
+        pub API: EntryAPI,
+        #[serde(rename = "remotehost", skip_serializing_if = "String::is_empty")]
+        pub RemoteHost: String,
+        #[serde(rename = "requestID", skip_serializing_if = "String::is_empty")]
+        pub RequestID: String,
+        #[serde(rename = "userAgent", skip_serializing_if = "String::is_empty")]
+        pub UserAgent: String,
+        #[serde(rename = "requestPath", skip_serializing_if = "String::is_empty")]
+        pub ReqPath: String,
+        #[serde(rename = "requestHost", skip_serializing_if = "String::is_empty")]
+        pub ReqHost: String,
+        #[serde(rename = "requestClaims", skip_serializing_if = "HashMap::is_empty")]
+        pub ReqClaims: HashMap<String, serde_json::Value>,
+        #[serde(rename = "requestQuery", skip_serializing_if = "HashMap::is_empty")]
+        pub ReqQuery: HashMap<String, String>,
+        #[serde(rename = "requestHeader", skip_serializing_if = "HashMap::is_empty")]
+        pub ReqHeader: HashMap<String, String>,
+        #[serde(rename = "responseHeader", skip_serializing_if = "HashMap::is_empty")]
+        pub RespHeader: HashMap<String, String>,
+        #[serde(rename = "tags", skip_serializing_if = "HashMap::is_empty")]
+        pub Tags: HashMap<String, serde_json::Value>,
+        #[serde(rename = "accessKey", skip_serializing_if = "String::is_empty")]
+        pub AccessKey: String,
+        #[serde(rename = "parentUser", skip_serializing_if = "String::is_empty")]
+        pub ParentUser: String,
+        #[serde(rename = "error", skip_serializing_if = "String::is_empty")]
+        pub Error: String,
+    }
+
+    impl Default for Entry {
+        fn default() -> Self {
+            Entry {
+                Version: String::new(),
+                DeploymentID: String::new(),
+                SiteName: String::new(),
+                Time: DateTime::<Utc>::default(),
+                Event: String::new(),
+                Type: String::new(),
+                Trigger: String::new(),
+                API: EntryAPI::default(),
+                RemoteHost: String::new(),
+                RequestID: String::new(),
+                UserAgent: String::new(),
+                ReqPath: String::new(),
+                ReqHost: String::new(),
+                ReqClaims: HashMap::new(),
+                ReqQuery: HashMap::new(),
+                ReqHeader: HashMap::new(),
+                RespHeader: HashMap::new(),
+                Tags: HashMap::new(),
+                AccessKey: String::new(),
+                ParentUser: String::new(),
+                Error: String::new(),
+            }
+        }
+    }
+}

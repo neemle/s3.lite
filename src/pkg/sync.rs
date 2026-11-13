@@ -1,0 +1,138 @@
+//! silo-pkg shim `sync` (owner: G5) -- github.com/pgsty/silo-pkg/v3/sync
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+use crate::prelude::*;
+
+/// errgroup - github.com/pgsty/silo-pkg/v3/sync/errgroup
+///
+/// A Group collects the errors of N concurrently running tasks, one slot per task
+/// index. `Go` accepts a future (`async move { .. }`), a plain closure returning
+/// `Result<()>` or a closure returning such a future. Must be used inside a tokio runtime.
+pub mod errgroup {
+    use crate::prelude::*;
+    use std::future::Future;
+    use std::pin::Pin;
+
+    pub struct FutureMarker;
+    pub struct ClosureMarker;
+    pub struct AsyncClosureMarker;
+
+    /// Anything that can be run by Group::Go.
+    pub trait GroupTask<M>: Send + 'static {
+        fn run(self) -> Pin<Box<dyn Future<Output = Result<()>> + Send + 'static>>;
+    }
+
+    impl<F> GroupTask<FutureMarker> for F
+    where
+        F: Future<Output = Result<()>> + Send + 'static,
+    {
+        fn run(self) -> Pin<Box<dyn Future<Output = Result<()>> + Send + 'static>> {
+            Box::pin(self)
+        }
+    }
+
+    impl<F> GroupTask<ClosureMarker> for F
+    where
+        F: FnOnce() -> Result<()> + Send + 'static,
+    {
+        fn run(self) -> Pin<Box<dyn Future<Output = Result<()>> + Send + 'static>> {
+            Box::pin(async move {
+                match tokio::task::spawn_blocking(self).await {
+                    Ok(r) => r,
+                    Err(e) => Err(anyhow!("errgroup: task panicked: {}", e)),
+                }
+            })
+        }
+    }
+
+    impl<F, Fut> GroupTask<AsyncClosureMarker> for F
+    where
+        F: FnOnce() -> Fut + Send + 'static,
+        Fut: Future<Output = Result<()>> + Send + 'static,
+    {
+        fn run(self) -> Pin<Box<dyn Future<Output = Result<()>> + Send + 'static>> {
+            Box::pin(async move { self().await })
+        }
+    }
+
+    /// A Group is a collection of goroutines (tokio tasks) working on subtasks that are
+    /// part of the same overall task. A zero Group is valid and does not cancel on error.
+    pub struct Group {
+        errs: std::sync::Arc<parking_lot::Mutex<Vec<Option<Error>>>>,
+        tasks: parking_lot::Mutex<Vec<tokio::task::JoinHandle<()>>>,
+        limiter: Option<std::sync::Arc<tokio::sync::Semaphore>>,
+    }
+
+    impl Default for Group {
+        fn default() -> Self {
+            WithNErrs(0)
+        }
+    }
+
+    /// WithNErrs returns a new Group with length of errs slice upto nerrs,
+    /// upon Wait() errors are returned collected from all tasks.
+    pub fn WithNErrs(nerrs: usize) -> Group {
+        let mut v: Vec<Option<Error>> = Vec::with_capacity(nerrs);
+        for _ in 0..nerrs {
+            v.push(None);
+        }
+        Group {
+            errs: std::sync::Arc::new(parking_lot::Mutex::new(v)),
+            tasks: parking_lot::Mutex::new(Vec::new()),
+            limiter: None,
+        }
+    }
+
+    impl Group {
+        /// WithConcurrency allows to limit the number of concurrent tasks.
+        pub fn WithConcurrency(mut self, n: usize) -> Group {
+            if n > 0 {
+                self.limiter = Some(std::sync::Arc::new(tokio::sync::Semaphore::new(n)));
+            }
+            self
+        }
+
+        /// Wait blocks until all function calls from the Go method have returned, then
+        /// returns the errors collected, one slot per index.
+        pub async fn Wait(&self) -> Vec<Option<Error>> {
+            let handles: Vec<tokio::task::JoinHandle<()>> = std::mem::take(&mut *self.tasks.lock());
+            for h in handles {
+                let _ = h.await;
+            }
+            let mut g = self.errs.lock();
+            let n = g.len();
+            let mut fresh: Vec<Option<Error>> = Vec::with_capacity(n);
+            for _ in 0..n {
+                fresh.push(None);
+            }
+            std::mem::replace(&mut *g, fresh)
+        }
+
+        /// Go calls the given function in a new tokio task. The error (if any) is stored
+        /// at errs[index].
+        pub fn Go<M, T: GroupTask<M>>(&self, f: T, index: usize) {
+            let errs = self.errs.clone();
+            let limiter = self.limiter.clone();
+            let fut = f.run();
+            let h = tokio::spawn(async move {
+                let _permit = match &limiter {
+                    Some(l) => Some(l.clone().acquire_owned().await),
+                    None => None,
+                };
+                let res = {
+                    use futures::FutureExt;
+                    match std::panic::AssertUnwindSafe(fut).catch_unwind().await {
+                        Ok(r) => r,
+                        Err(_) => Err(anyhow!("errgroup: task panicked")),
+                    }
+                };
+                if let Err(e) = res {
+                    let mut g = errs.lock();
+                    if index < g.len() {
+                        g[index] = Some(e);
+                    }
+                }
+            });
+            self.tasks.lock().push(h);
+        }
+    }
+}

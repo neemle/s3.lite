@@ -1,0 +1,264 @@
+//! vendor shim `reedsolomon` (owner: G3) -- github.com/klauspost/reedsolomon over the `reed-solomon-erasure`
+//! crate (galois_8; same Vandermonde construction / 0x11d polynomial as klauspost's default matrix).
+//! Go semantics kept: a zero-length shard means "missing"; `Split` pads all shards to equal size.
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+use crate::prelude::*;
+use super::errors::SentinelErr;
+use reed_solomon_erasure::galois_8::ReedSolomon as Rs;
+
+// ErrInvShardNum will be returned by New, if you attempt to create an Encoder where either data or parity shards is zero or less.
+pub static ErrInvShardNum: SentinelErr = SentinelErr::new("cannot create Encoder with less than one data shard or less than zero parity shards");
+// ErrMaxShardNum will be returned by New, if you attempt to create an Encoder where data and parity shards are bigger than the order of GF(2^8).
+pub static ErrMaxShardNum: SentinelErr = SentinelErr::new("cannot create Encoder with more than 256 data+parity shards");
+// ErrNotSupported is returned when an operation is not supported.
+pub static ErrNotSupported: SentinelErr = SentinelErr::new("operation not supported");
+// ErrShortData will be returned by Split(), if there isn't enough data to fill the number of shards.
+pub static ErrShortData: SentinelErr = SentinelErr::new("not enough data to fill the number of requested shards");
+// ErrTooFewShards is returned if too few shards were given to Encode/Verify/Reconstruct/Update.
+pub static ErrTooFewShards: SentinelErr = SentinelErr::new("too few shards given");
+// ErrShardNoData will be returned if there are no shards, or if the length of all shards is zero.
+pub static ErrShardNoData: SentinelErr = SentinelErr::new("no shard data");
+// ErrShardSize is returned if shard length isn't the same for all shards.
+pub static ErrShardSize: SentinelErr = SentinelErr::new("shard sizes do not match");
+// ErrInvalidInput is returned if invalid input parameter of Update.
+pub static ErrInvalidInput: SentinelErr = SentinelErr::new("invalid input");
+// ErrReconstructRequired is returned if too few data shards are intact and a reconstruction is required before an operation can complete.
+pub static ErrReconstructRequired: SentinelErr = SentinelErr::new("reconstruction required as one or more required data shards are nil");
+// ErrShortBuffer is returned when a buffer is too small.
+pub static ErrShortBuffer: SentinelErr = SentinelErr::new("short buffer");
+
+/// Option allows to override processing parameters (all ignored by this stand-in).
+#[derive(Debug, Clone)]
+pub struct Opt(pub &'static str);
+
+pub fn WithMaxGoroutines(n: usize) -> Opt { Opt("maxGoroutines") }
+pub fn WithAutoGoroutines(shardSize: usize) -> Opt { Opt("autoGoroutines") }
+pub fn WithMinSplitSize(n: usize) -> Opt { Opt("minSplitSize") }
+pub fn WithConcurrentStreams(enabled: bool) -> Opt { Opt("concurrentStreams") }
+pub fn WithInversionCache(enabled: bool) -> Opt { Opt("inversionCache") }
+pub fn WithStreamBlockSize(n: usize) -> Opt { Opt("streamBlockSize") }
+pub fn WithFastOneParityMatrix() -> Opt { Opt("fastOneParity") }
+pub fn WithCauchyMatrix() -> Opt { Opt("cauchy") }
+pub fn WithPAR1Matrix() -> Opt { Opt("par1") }
+pub fn WithJerasureMatrix() -> Opt { Opt("jerasure") }
+pub fn WithLeopardGF16(enabled: bool) -> Opt { Opt("leopardGF16") }
+pub fn WithLeopardGF(enabled: bool) -> Opt { Opt("leopardGF") }
+pub fn WithAVX512(enabled: bool) -> Opt { Opt("avx512") }
+pub fn WithAVX2(enabled: bool) -> Opt { Opt("avx2") }
+pub fn WithSSSE3(enabled: bool) -> Opt { Opt("ssse3") }
+pub fn WithGFNI(enabled: bool) -> Opt { Opt("gfni") }
+pub fn WithPool(enabled: bool) -> Opt { Opt("pool") }
+
+/// Encoder is an interface to encode Reed-Solomon parity sets for your data.
+pub trait Encoder: Send + Sync {
+    fn Encode(&self, shards: &mut [Vec<u8>]) -> Result<()>;
+    fn Verify(&self, shards: &[Vec<u8>]) -> Result<bool>;
+    fn Reconstruct(&self, shards: &mut [Vec<u8>]) -> Result<()>;
+    fn ReconstructData(&self, shards: &mut [Vec<u8>]) -> Result<()>;
+    fn ReconstructSome(&self, shards: &mut [Vec<u8>], required: &[bool]) -> Result<()>;
+    fn Update(&self, shards: &mut [Vec<u8>], newDatashards: &[Vec<u8>]) -> Result<()>;
+    fn Split(&self, data: &[u8]) -> Result<Vec<Vec<u8>>>;
+    fn Join(&self, dst: &mut dyn std::io::Write, shards: &[Vec<u8>], outSize: usize) -> Result<()>;
+}
+
+pub struct reedSolomon {
+    dataShards: usize,
+    parityShards: usize,
+    totalShards: usize,
+    rs: Option<Rs>,
+}
+
+/// New creates a new encoder and initializes it to the number of data shards and parity shards that you want to use.
+pub fn New(dataShards: usize, parityShards: usize, opts: &[Opt]) -> Result<Arc<dyn Encoder>> {
+    if dataShards == 0 {
+        return Err(ErrInvShardNum.clone());
+    }
+    if dataShards + parityShards > 256 {
+        return Err(ErrMaxShardNum.clone());
+    }
+    let rs = if parityShards > 0 {
+        Some(Rs::new(dataShards, parityShards).map_err(|e| anyhow!("{:?}", e))?)
+    } else {
+        None
+    };
+    Ok(Arc::new(reedSolomon { dataShards, parityShards, totalShards: dataShards + parityShards, rs }))
+}
+
+/// AllocAligned allocates 'shards' slices, with 'each' bytes.
+pub fn AllocAligned(shards: usize, each: usize) -> Vec<Vec<u8>> {
+    vec![vec![0u8; each]; shards]
+}
+
+fn mapErr(e: reed_solomon_erasure::Error) -> Error {
+    use reed_solomon_erasure::Error as E;
+    match e {
+        E::IncorrectShardSize => ErrShardSize.clone(),
+        E::EmptyShard => ErrShardNoData.clone(),
+        E::TooFewShards | E::TooFewShardsPresent => ErrTooFewShards.clone(),
+        other => anyhow!("{:?}", other),
+    }
+}
+
+impl reedSolomon {
+    // checkShards: all non-empty shards must be same size. If nilok, empty shards are allowed.
+    fn checkShards(&self, shards: &[Vec<u8>], nilok: bool) -> Result<()> {
+        let mut size = 0usize;
+        for s in shards {
+            if s.len() != 0 {
+                if size == 0 {
+                    size = s.len();
+                } else if size != s.len() {
+                    return Err(ErrShardSize.clone());
+                }
+            } else if !nilok {
+                return Err(ErrShardNoData.clone());
+            }
+        }
+        if size == 0 {
+            return Err(ErrShardNoData.clone());
+        }
+        Ok(())
+    }
+
+    fn reconstructImpl(&self, shards: &mut [Vec<u8>], dataOnly: bool) -> Result<()> {
+        if shards.len() != self.totalShards {
+            return Err(ErrTooFewShards.clone());
+        }
+        self.checkShards(shards, true)?;
+        let limit = if dataOnly { self.dataShards } else { self.totalShards };
+        let missing = shards[..limit].iter().any(|s| s.len() == 0);
+        if !missing {
+            return Ok(());
+        }
+        let present = shards.iter().filter(|s| s.len() != 0).count();
+        if present < self.dataShards {
+            return Err(ErrTooFewShards.clone());
+        }
+        let rs = match &self.rs {
+            Some(rs) => rs,
+            None => return Err(ErrTooFewShards.clone()),
+        };
+        let mut opt: Vec<Option<Vec<u8>>> = shards.iter_mut().map(|s| if s.len() == 0 { None } else { Some(std::mem::take(s)) }).collect();
+        let r = if dataOnly { rs.reconstruct_data(&mut opt) } else { rs.reconstruct(&mut opt) };
+        for (i, o) in opt.into_iter().enumerate() {
+            if let Some(v) = o {
+                shards[i] = v;
+            }
+        }
+        r.map_err(mapErr)
+    }
+}
+
+impl Encoder for reedSolomon {
+    fn Encode(&self, shards: &mut [Vec<u8>]) -> Result<()> {
+        if shards.len() != self.totalShards {
+            return Err(ErrTooFewShards.clone());
+        }
+        // Parity shards may be empty: allocate them.
+        let size = shards[..self.dataShards].iter().map(|s| s.len()).max().unwrap_or(0);
+        if size == 0 {
+            return Err(ErrShardNoData.clone());
+        }
+        for s in shards[self.dataShards..].iter_mut() {
+            if s.len() == 0 {
+                *s = vec![0u8; size];
+            }
+        }
+        self.checkShards(shards, false)?;
+        match &self.rs {
+            Some(rs) => rs.encode(shards).map_err(mapErr),
+            None => Ok(()),
+        }
+    }
+
+    fn Verify(&self, shards: &[Vec<u8>]) -> Result<bool> {
+        if shards.len() != self.totalShards {
+            return Err(ErrTooFewShards.clone());
+        }
+        self.checkShards(shards, false)?;
+        match &self.rs {
+            Some(rs) => rs.verify(shards).map_err(mapErr),
+            None => Ok(true),
+        }
+    }
+
+    fn Reconstruct(&self, shards: &mut [Vec<u8>]) -> Result<()> {
+        self.reconstructImpl(shards, false)
+    }
+
+    fn ReconstructData(&self, shards: &mut [Vec<u8>]) -> Result<()> {
+        self.reconstructImpl(shards, true)
+    }
+
+    // TODO(port): only the required shards are reconstructed in Go; here all data shards are.
+    fn ReconstructSome(&self, shards: &mut [Vec<u8>], required: &[bool]) -> Result<()> {
+        if required.len() == self.totalShards && required[self.dataShards..].iter().any(|b| *b) {
+            return self.reconstructImpl(shards, false);
+        }
+        self.reconstructImpl(shards, true)
+    }
+
+    // TODO(port): Update only touches changed shards in Go; here the parity is recomputed.
+    fn Update(&self, shards: &mut [Vec<u8>], newDatashards: &[Vec<u8>]) -> Result<()> {
+        if newDatashards.len() != self.dataShards {
+            return Err(ErrInvalidInput.clone());
+        }
+        if shards.len() != self.totalShards {
+            return Err(ErrInvalidInput.clone());
+        }
+        for (i, n) in newDatashards.iter().enumerate() {
+            if n.len() != 0 {
+                shards[i] = n.clone();
+            }
+        }
+        for s in shards[self.dataShards..].iter_mut() {
+            s.clear();
+        }
+        self.Encode(shards)
+    }
+
+    fn Split(&self, data: &[u8]) -> Result<Vec<Vec<u8>>> {
+        if data.len() == 0 {
+            return Err(ErrShortData.clone());
+        }
+        let perShard = (data.len() + self.dataShards - 1) / self.dataShards;
+        let mut out: Vec<Vec<u8>> = Vec::with_capacity(self.totalShards);
+        for i in 0..self.totalShards {
+            let mut s = vec![0u8; perShard];
+            let start = i * perShard;
+            if i < self.dataShards && start < data.len() {
+                let end = std::cmp::min(start + perShard, data.len());
+                s[..end - start].copy_from_slice(&data[start..end]);
+            }
+            out.push(s);
+        }
+        Ok(out)
+    }
+
+    fn Join(&self, dst: &mut dyn std::io::Write, shards: &[Vec<u8>], outSize: usize) -> Result<()> {
+        if shards.len() < self.dataShards {
+            return Err(ErrTooFewShards.clone());
+        }
+        let shards = &shards[..self.dataShards];
+        let mut size = 0usize;
+        for s in shards {
+            if s.len() == 0 {
+                return Err(ErrReconstructRequired.clone());
+            }
+            size += s.len();
+        }
+        if size < outSize {
+            return Err(ErrShortData.clone());
+        }
+        let mut write = outSize;
+        for s in shards {
+            if write < s.len() {
+                dst.write_all(&s[..write])?;
+                break;
+            }
+            dst.write_all(s)?;
+            write -= s.len();
+        }
+        Ok(())
+    }
+}
