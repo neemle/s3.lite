@@ -1,0 +1,77 @@
+//! Auth endpoints: `GET/POST /login`, `POST /logout`, `GET /session`.
+use super::backend::BackendError;
+use super::http::{self, Resp};
+use super::iam_port::{Identity, Permissions};
+use super::router::{Call, ConsoleApp};
+use serde_json::json;
+use std::time::Duration;
+
+const LOGIN_BODY_LIMIT: usize = 64 * 1024;
+const FAILED_LOGIN_DELAY: Duration = Duration::from_millis(300);
+
+/// login_detail answers `GET /login`: the form strategy, no SSO redirect rules.
+pub fn login_detail() -> Resp {
+    http::json(200, &json!({ "loginStrategy": "form", "redirectRules": [], "isK8S": false, "animatedLogin": false }))
+}
+
+async fn credentials(call: &mut Call) -> Result<(String, String), BackendError> {
+    let raw = call.read_body(LOGIN_BODY_LIMIT).await?;
+    let v: serde_json::Value = serde_json::from_slice(&raw).map_err(|_| BackendError::bad_request("invalid login request"))?;
+    let field = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+    Ok((field("accessKey"), field("secretKey")))
+}
+
+/// authenticate resolves login credentials: the root credentials first, then the built-in IAM users.
+async fn authenticate(app: &ConsoleApp, access: &str, secret: &str) -> Result<Identity, BackendError> {
+    if app.backend.authenticate(access, secret).is_ok() {
+        return Ok(Identity { access_key: access.to_string(), owner: true });
+    }
+    app.iam.login(access, secret).await
+}
+
+/// login answers `POST /login`: validates the credentials and sets the session cookie (204).
+pub async fn login(app: &ConsoleApp, call: &mut Call) -> Resp {
+    let (access, secret) = match credentials(call).await {
+        Ok(c) => c,
+        Err(e) => return http::api_error(&e),
+    };
+    let who = match authenticate(app, &access, &secret).await {
+        Ok(who) => who,
+        Err(e) => {
+            tokio::time::sleep(FAILED_LOGIN_DELAY).await;
+            return http::api_error(&e);
+        }
+    };
+    let token = app.sessions.create(&who);
+    http::with_cookie(http::empty(204), &token, app.sessions.ttl().as_secs())
+}
+
+/// logout answers `POST /logout`: drops the session and clears the cookie.
+pub fn logout(app: &ConsoleApp, call: &Call) -> Resp {
+    if let Some(token) = http::session_token(&call.headers) {
+        app.sessions.remove(&token);
+    }
+    http::with_cookie(http::empty(200), "", 0)
+}
+
+/// session answers `GET /session`: the permissions come from the policies of the logged-in identity.
+pub async fn session(app: &ConsoleApp, who: &Identity) -> Resp {
+    let permissions: Permissions = match app.iam.permissions(who).await {
+        Ok(p) => p,
+        Err(e) => return http::api_error(&e),
+    };
+    http::json(
+        200,
+        &json!({
+            "status": "ok",
+            "features": [],
+            "operator": false,
+            "distributedMode": false,
+            "serverEndPoint": app.backend.endpoint(),
+            "permissions": permissions,
+            "customStyles": "",
+            "allowResources": [],
+            "envConstants": { "maxConcurrentDownloads": 20, "maxConcurrentUploads": 10 },
+        }),
+    )
+}
