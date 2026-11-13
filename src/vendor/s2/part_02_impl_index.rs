@@ -25,6 +25,10 @@ impl Index {
             if latest.compressedOffset > compressedOffset || latest.uncompressedOffset > uncompressedOffset {
                 return;
             }
+            if latest.uncompressedOffset + minIndexDist > uncompressedOffset {
+                // Only add entry if distance is large enough.
+                return;
+            }
         }
         self.info.push(indexInfo { compressedOffset, uncompressedOffset });
     }
@@ -66,8 +70,32 @@ impl Index {
         Ok((compressedOff, uncompressedOff))
     }
 
+    // reduce to stay below maxIndexEntries
+    pub(super) fn reduce(&mut self) {
+        if (self.info.len() as i64) < maxIndexEntries && self.estBlockUncomp >= minIndexDist {
+            return;
+        }
+        // Algorithm, keep 1, remove removeN entries...
+        let mut removeN = (self.info.len() as i64 + 1) / maxIndexEntries;
+        // Each block should be at least 1MB, but don't reduce below 1000 entries.
+        while self.estBlockUncomp * (removeN + 1) < minIndexDist && (self.info.len() as i64) / (removeN + 1) > 1000 {
+            removeN += 1;
+        }
+        let src = std::mem::take(&mut self.info);
+        let mut j: Vec<indexInfo> = Vec::with_capacity(src.len() / (removeN as usize + 1) + 1);
+        let mut idx = 0usize;
+        while idx < src.len() {
+            j.push(src[idx].clone());
+            idx += 1 + removeN as usize;
+        }
+        self.info = j;
+        // Update maxblock estimate.
+        self.estBlockUncomp += self.estBlockUncomp * removeN;
+    }
+
     // appendTo serializes the index (with chunk headers) onto b.
-    pub(super) fn appendTo(&self, mut b: Vec<u8>, uncompTotal: i64, compTotal: i64) -> Vec<u8> {
+    pub(super) fn appendTo(&mut self, mut b: Vec<u8>, uncompTotal: i64, compTotal: i64) -> Vec<u8> {
+        self.reduce();
         let initial = b.len();
         b.extend_from_slice(&[ChunkTypeIndex, 0, 0, 0]);
         b.extend_from_slice(s2IndexHeader);
@@ -78,11 +106,17 @@ impl Index {
         append_varint(&mut b, self.info.len() as i64);
         let mut hasUncompressed = 0u8;
         for (idx, info) in self.info.iter().enumerate() {
-            if info.uncompressedOffset == idx as i64 * self.estBlockUncomp {
+            if idx == 0 {
+                if info.uncompressedOffset != 0 {
+                    hasUncompressed = 1;
+                    break;
+                }
                 continue;
             }
-            hasUncompressed = 1;
-            break;
+            if info.uncompressedOffset != self.info[idx - 1].uncompressedOffset + self.estBlockUncomp {
+                hasUncompressed = 1;
+                break;
+            }
         }
         b.push(hasUncompressed);
 
@@ -153,11 +187,8 @@ impl Index {
             return Err(ErrCorrupt());
         }
         self.TotalUncompressed = v;
-        let v = rv(&mut b)?;
-        if v < 0 {
-            return Err(ErrCorrupt());
-        }
-        self.TotalCompressed = v;
+        // Total compressed size is -1 when unknown (e.g. padded streams).
+        self.TotalCompressed = rv(&mut b)?;
         self.estBlockUncomp = rv(&mut b)?;
         if self.estBlockUncomp < 0 {
             return Err(ErrCorrupt());
@@ -270,15 +301,18 @@ impl Index {
 // RemoveIndexHeaders will trim all headers and trailers from a given index.
 // This is expected to save 20 bytes. Returns an empty vector (nil in Go) if the index is not valid.
 pub fn RemoveIndexHeaders(b: &[u8]) -> Vec<u8> {
-    const save: usize = 4 + 6 + 6 + 4;
-    if b.len() <= save {
+    const minChunkLen: usize = 6 + 6 + 4;
+    const save: usize = skippableFrameHeader + minChunkLen;
+    if b.len() <= save || b[0] != ChunkTypeIndex {
         return Vec::new();
     }
-    if b[0] != ChunkTypeIndex || (b[1] as usize | (b[2] as usize) << 8 | (b[3] as usize) << 16) != b.len() - 4 {
-        return Vec::new();
-    }
+    let chunkLen = b[1] as usize | (b[2] as usize) << 8 | (b[3] as usize) << 16;
     let b = &b[4..];
-    // Validate we have the index header and trailer.
+    // Validate we have enough, and that the chunk itself is long enough to hold what is trimmed off below.
+    if b.len() < chunkLen || chunkLen < minChunkLen {
+        return Vec::new();
+    }
+    let b = &b[..chunkLen];
     if &b[..s2IndexHeader.len()] != s2IndexHeader {
         return Vec::new();
     }
@@ -286,7 +320,11 @@ pub fn RemoveIndexHeaders(b: &[u8]) -> Vec<u8> {
     if !b.ends_with(s2IndexTrailer) {
         return Vec::new();
     }
-    b[..b.len() - s2IndexTrailer.len() - 4].to_vec()
+    let b = &b[..b.len() - s2IndexTrailer.len()];
+    if b.len() < 4 {
+        return Vec::new();
+    }
+    b[..b.len() - 4].to_vec()
 }
 
 // RestoreIndexHeaders will index restore headers removed by RemoveIndexHeaders.
@@ -327,6 +365,7 @@ pub enum WriterOption {
     Uncompressed,
     Snappy,
     FlushOnWrite,
+    AddIndex,
 }
 
 pub fn WriterBlockSize(n: usize) -> WriterOption {
@@ -356,6 +395,10 @@ pub fn WriterSnappyCompat() -> WriterOption {
 pub fn WriterFlushOnWrite() -> WriterOption {
     WriterOption::FlushOnWrite
 }
+// WriterAddIndex will append an index to the end of a stream when it is closed.
+pub fn WriterAddIndex() -> WriterOption {
+    WriterOption::AddIndex
+}
 
 // Writer is an io.Writer that can write Snappy-compressed bytes.
 pub struct Writer {
@@ -372,4 +415,7 @@ pub struct Writer {
     pub(super) uncompWritten: i64,
     pub(super) index: Index,
     pub(super) closed: bool,
+    pub(super) level: u8,
+    pub(super) appendIndex: bool,
+    pub(super) errState: Option<String>,
 }

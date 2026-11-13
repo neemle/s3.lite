@@ -21,6 +21,11 @@ pub const MaxUserSkippableChunk: u8 = 0xbf;
 pub(super) const skippableFrameHeader: usize = 4;
 pub(super) const defaultBlockSize: usize = 1 << 20;
 pub(super) const maxIndexEntries: i64 = 1 << 16;
+// If distance is less than this, we do not add the index entry.
+pub(super) const minIndexDist: i64 = 1 << 20;
+pub(super) const minBlockSize: usize = 4 << 10;
+pub(super) const maxSnappyBlockSize: usize = 1 << 16;
+pub(super) const maxChunkSize: usize = (1 << 24) - 1;
 
 pub(super) const magicChunk: &[u8] = b"\xff\x06\x00\x00S2sTwO";
 pub(super) const magicBody: &[u8] = b"S2sTwO";
@@ -107,10 +112,24 @@ pub(super) fn read_varint(b: &[u8]) -> Option<(i64, usize)> {
 
 // Encode returns the encoded form of src (a single S2 block).
 pub fn Encode(src: &[u8]) -> Vec<u8> {
-    snap::raw::Encoder::new().compress_vec(src).unwrap_or_default()
+    let mut dst: Vec<u8> = Vec::with_capacity(src.len() / 2 + 16);
+    append_uvarint(&mut dst, src.len() as u64);
+    if src.is_empty() {
+        return dst;
+    }
+    if src.len() >= minNonLiteralBlockSize && src.len() <= u32::MAX as usize {
+        let mark = dst.len();
+        if encodeBlock(&mut dst, src, false) {
+            return dst;
+        }
+        dst.truncate(mark);
+    }
+    // Not compressible (or too small): a single literal run.
+    emitLiteral(&mut dst, src);
+    dst
 }
 
-// EncodeBetter / EncodeBest are aliases of Encode in this shim.
+// EncodeBetter / EncodeBest use the same encoder in this implementation.
 pub fn EncodeBetter(src: &[u8]) -> Vec<u8> {
     Encode(src)
 }
@@ -118,9 +137,45 @@ pub fn EncodeBest(src: &[u8]) -> Vec<u8> {
     Encode(src)
 }
 
+// EncodeSnappy returns the encoded form of src as a Snappy compatible block.
+pub fn EncodeSnappy(src: &[u8]) -> Vec<u8> {
+    let mut dst: Vec<u8> = Vec::with_capacity(src.len() / 2 + 16);
+    append_uvarint(&mut dst, src.len() as u64);
+    if src.is_empty() {
+        return dst;
+    }
+    // Snappy copies cannot reach back further than 64KiB: compress 64KiB windows independently
+    // is not possible inside one block, so only compress when the block fits one window.
+    if src.len() >= minNonLiteralBlockSize && src.len() <= 1 << 16 {
+        let mark = dst.len();
+        if encodeBlock(&mut dst, src, true) {
+            return dst;
+        }
+        dst.truncate(mark);
+    }
+    emitLiteral(&mut dst, src);
+    dst
+}
+
 // MaxEncodedLen returns the maximum length of a block-encoded form of srcLen bytes, or -1 if too large.
 pub fn MaxEncodedLen(srcLen: usize) -> i64 {
-    snap::raw::max_compress_len(srcLen) as i64
+    let n = srcLen as u64;
+    if n > 0xffff_ffff {
+        return -1;
+    }
+    let mut n = n + ((64 - n.leading_zeros() as u64 + 7) / 7);
+    n += match srcLen {
+        0 => 0,
+        1..=59 => 1,
+        60..=255 => 2,
+        256..=65535 => 3,
+        65536..=16777215 => 4,
+        _ => 5,
+    };
+    if n > 0xffff_ffff {
+        return -1;
+    }
+    n as i64
 }
 
 // DecodedLen returns the length of the decoded block.
@@ -234,9 +289,13 @@ pub fn Decode(src: &[u8]) -> Result<Vec<u8>> {
         }
         lastOffset = offset;
         let start = dst.len() - offset;
-        for i in 0..length {
-            let b = dst[start + i];
-            dst.push(b);
+        if offset >= length {
+            dst.extend_from_within(start..start + length);
+        } else {
+            for i in 0..length {
+                let b = dst[start + i];
+                dst.push(b);
+            }
         }
     }
     if dst.len() != dlen {

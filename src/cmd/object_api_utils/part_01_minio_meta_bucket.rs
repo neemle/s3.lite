@@ -24,7 +24,6 @@ use crate::vendor::io;
 use crate::vendor::net;
 use crate::vendor::path;
 use crate::vendor::readahead;
-use crate::vendor::s2;
 use super::*;
 
 // MinIO meta bucket.

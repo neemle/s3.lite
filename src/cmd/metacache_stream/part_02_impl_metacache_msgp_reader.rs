@@ -3,7 +3,6 @@ use super::super::*;
 use crate::prelude::*;
 use crate::vendor::errors;
 use crate::vendor::io;
-use crate::vendor::s2;
 use crate::vendor::context::{self, Context};
 use crate::internal::bpool;
 use crate::internal::ioutil as xioutil;
@@ -92,7 +91,7 @@ pub struct metacacheReader {
 // Nothing will be read from the stream yet.
 // TODO(port): Go takes io.Reader; a blocking std::io::Read is used here (wrap async readers in SyncIoBridge).
 pub fn newMetacacheReader(r: Box<dyn Read + Send>) -> metacacheReader {
-    let dec = s2::NewReaderSync(r);
+    let dec = newS2StreamReader(r);
     let mr = metacacheMsgpReader { R: dec };
     metacacheReader {
         mr: mr,

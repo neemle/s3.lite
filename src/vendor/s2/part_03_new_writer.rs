@@ -6,6 +6,8 @@ use rand::{RngCore, SeedableRng};
 use super::*;
 
 // NewWriter returns a new Writer that compresses data to w using the S2 framing format.
+// Options are applied in order, exactly like the Go implementation (an invalid option puts the
+// writer in an error state that is reported by the first Write/Flush/Close).
 pub fn NewWriter<W: io::Writer + 'static>(w: W, opts: Vec<WriterOption>) -> Writer {
     let mut wr = Writer {
         w: Box::new(w),
@@ -21,27 +23,69 @@ pub fn NewWriter<W: io::Writer + 'static>(w: W, opts: Vec<WriterOption>) -> Writ
         uncompWritten: 0,
         index: Index::default(),
         closed: false,
+        level: levelFast,
+        appendIndex: false,
+        errState: None,
     };
     for o in opts {
         match o {
             WriterOption::BlockSize(n) => {
-                if n >= 1024 && n <= MaxBlockSize {
-                    wr.blockSize = n;
+                if (wr.snappy && n > maxSnappyBlockSize) || n < minBlockSize || n > MaxBlockSize {
+                    wr.errState = Some("s2: block size too large. Must be <= 4MB and >=4KB".to_string());
+                    return wr;
+                }
+                wr.blockSize = n;
+            }
+            WriterOption::Concurrency(n) => {
+                if n == 0 {
+                    wr.errState = Some("concurrency must be at least 1".to_string());
+                    return wr;
                 }
             }
-            WriterOption::Padding(n) => wr.pad = n,
+            WriterOption::Padding(n) => {
+                if n == 0 {
+                    wr.errState = Some("s2: padding must be at least 1".to_string());
+                    return wr;
+                }
+                if n > MaxBlockSize {
+                    wr.errState = Some("s2: padding must less than 4MB".to_string());
+                    return wr;
+                }
+                wr.pad = n;
+            }
             WriterOption::PaddingSrc(r) => wr.randSrc = r,
-            WriterOption::Uncompressed => wr.uncompressed = true,
-            WriterOption::Snappy => wr.snappy = true,
+            WriterOption::BetterCompression => wr.level = levelBetter,
+            WriterOption::BestCompression => wr.level = levelBest,
+            WriterOption::Uncompressed => wr.level = levelUncompressed,
+            WriterOption::Snappy => {
+                wr.snappy = true;
+                if wr.blockSize > maxSnappyBlockSize {
+                    // 8 bytes less than 64K, as the Go implementation does.
+                    wr.blockSize = maxSnappyBlockSize - 8;
+                }
+            }
             WriterOption::FlushOnWrite => wr.flushOnWrite = true,
-            _ => {}
+            WriterOption::AddIndex => wr.appendIndex = true,
         }
     }
+    wr.uncompressed = wr.level == levelUncompressed;
     wr.index.Reset(wr.blockSize);
     wr
 }
 
+pub(super) const levelUncompressed: u8 = 1;
+pub(super) const levelFast: u8 = 2;
+pub(super) const levelBetter: u8 = 3;
+pub(super) const levelBest: u8 = 4;
+
 impl Writer {
+    pub(super) fn check_err(&self) -> Result<()> {
+        match &self.errState {
+            Some(e) => Err(anyhow!("{}", e)),
+            None => Ok(()),
+        }
+    }
+
     pub(super) async fn write_full(&mut self, b: &[u8]) -> Result<()> {
         let mut off = 0;
         while off < b.len() {
@@ -76,61 +120,118 @@ impl Writer {
         if data.is_empty() {
             return Ok(());
         }
-        self.index.add(self.written, self.uncompWritten);
         let c = crc(data);
-        let comp = if self.uncompressed { None } else { Some(Encode(data)) };
-        let mut out: Vec<u8> = Vec::new();
-        match comp {
-            Some(ref cb) if cb.len() + 4 < data.len() + 4 => {
-                let n = cb.len() + 4;
-                out.extend_from_slice(&[ChunkTypeCompressedData, n as u8, (n >> 8) as u8, (n >> 16) as u8]);
-                out.extend_from_slice(&c.to_le_bytes());
-                out.extend_from_slice(cb);
-            }
-            _ => {
-                let n = data.len() + 4;
-                out.extend_from_slice(&[ChunkTypeUncompressedData, n as u8, (n >> 8) as u8, (n >> 16) as u8]);
-                out.extend_from_slice(&c.to_le_bytes());
-                out.extend_from_slice(data);
+        let mut body: Vec<u8> = Vec::new();
+        let mut compressed = false;
+        if !self.uncompressed {
+            append_uvarint(&mut body, data.len() as u64);
+            let mark = body.len();
+            if encodeBlock(&mut body, data, self.snappy) {
+                compressed = true;
+            } else {
+                body.truncate(mark);
             }
         }
+        let payload: &[u8] = if compressed { &body } else { data };
+        let n = payload.len() + 4;
+        let mut out: Vec<u8> = Vec::with_capacity(n + 4);
+        out.extend_from_slice(&[if compressed { ChunkTypeCompressedData } else { ChunkTypeUncompressedData }, n as u8, (n >> 8) as u8, (n >> 16) as u8]);
+        out.extend_from_slice(&c.to_le_bytes());
+        out.extend_from_slice(payload);
+        // The index entry points at the start of this chunk.
+        self.index.add(self.written, self.uncompWritten);
         self.write_full(&out).await?;
         self.uncompWritten += data.len() as i64;
         Ok(())
     }
 
-    pub(super) async fn flush_buf(&mut self, all: bool) -> Result<()> {
-        while self.buf.len() >= self.blockSize || (all && !self.buf.is_empty()) {
-            let n = std::cmp::min(self.blockSize, self.buf.len());
-            let blk: Vec<u8> = self.buf.drain(..n).collect();
-            self.write_block(&blk).await?;
+    // write compresses p as blocks of at most blockSize bytes (the last one may be shorter).
+    pub(super) async fn write_blocks(&mut self, p: &[u8]) -> Result<()> {
+        let mut p = p;
+        while !p.is_empty() {
+            let n = std::cmp::min(self.blockSize, p.len());
+            self.write_block(&p[..n]).await?;
+            p = &p[n..];
         }
         Ok(())
     }
 
-    // Flush flushes buffered data as a block.
-    pub async fn Flush(&mut self) -> Result<()> {
-        if self.closed {
-            return Err(anyhow!("s2: writer closed"));
+    // AsyncFlush writes any buffered bytes as a block.
+    pub(super) async fn flush_buf(&mut self) -> Result<()> {
+        if !self.buf.is_empty() {
+            let b = std::mem::take(&mut self.buf);
+            self.write_blocks(&b).await?;
         }
-        self.flush_buf(true).await
+        Ok(())
+    }
+
+    // Flush flushes buffered data as a block. This does not apply padding.
+    pub async fn Flush(&mut self) -> Result<()> {
+        self.check_err()?;
+        if self.closed {
+            return Err(anyhow!("s2: Writer is closed"));
+        }
+        self.flush_buf().await
+    }
+
+    // EncodeBuffer adds a buffer to the stream as discrete blocks (input is not buffered).
+    pub async fn EncodeBuffer(&mut self, buf: &[u8]) -> Result<()> {
+        self.check_err()?;
+        if self.closed {
+            return Err(anyhow!("s2: Writer is closed"));
+        }
+        if !self.flushOnWrite {
+            self.flush_buf().await?;
+        }
+        self.write_header().await?;
+        self.write_blocks(buf).await
+    }
+
+    // AddSkippableBlock will add a skippable block to the stream.
+    // The ID must be 0x80-0xfe (inclusive). Length of the skippable block must be <= 16777215 bytes.
+    pub async fn AddSkippableBlock(&mut self, id: u8, data: &[u8]) -> Result<()> {
+        self.check_err()?;
+        if data.is_empty() {
+            return Ok(());
+        }
+        if id < 0x80 || id > ChunkTypePadding {
+            return Err(anyhow!("invalid skippable block id {:x}", id));
+        }
+        if data.len() > maxChunkSize {
+            return Err(anyhow!("skippable block excessed maximum size"));
+        }
+        self.write_header().await?;
+        let l = data.len();
+        let hdr = [id, l as u8, (l >> 8) as u8, (l >> 16) as u8];
+        self.write_full(&hdr).await?;
+        self.write_full(data).await
     }
 
     pub(super) async fn close_inner(&mut self, withIndex: bool) -> (Vec<u8>, Result<()>) {
         if self.closed {
             return (Vec::new(), Ok(()));
         }
-        self.closed = true;
+        if let Err(e) = self.check_err() {
+            self.closed = true;
+            return (Vec::new(), Err(e));
+        }
         let mut idx: Vec<u8> = Vec::new();
         let r: Result<()> = async {
-            self.flush_buf(true).await?;
-            self.write_header().await?;
+            self.flush_buf().await?;
+            // Create index.
             if withIndex {
-                idx = self.index.appendTo(Vec::new(), self.uncompWritten, self.written);
-                let b = idx.clone();
-                self.write_full(&b).await?;
+                let mut compSize = -1i64;
+                if self.pad <= 1 {
+                    compSize = self.written;
+                }
+                let total = self.uncompWritten;
+                idx = self.index.appendTo(Vec::new(), total, compSize);
+                // Count as written for padding.
+                if self.appendIndex {
+                    self.written += idx.len() as i64;
+                }
             }
-            if self.pad > 0 {
+            if self.pad > 1 {
                 let pad = self.pad as i64;
                 let leftOver = self.written % pad;
                 if leftOver != 0 {
@@ -149,24 +250,40 @@ impl Writer {
                     self.write_full(&frame).await?;
                 }
             }
+            if !idx.is_empty() && self.appendIndex {
+                let b = idx.clone();
+                self.write_full(&b).await?;
+            }
             Ok(())
         }
         .await;
+        self.closed = true;
         (idx, r)
     }
 
     // Close calls Flush and then closes the Writer (the underlying writer is not closed).
     pub fn Close(&mut self) -> Result<()> {
-        block_on(self.close_inner(false)).1
+        let ai = self.appendIndex;
+        block_on(self.close_inner(ai)).1
     }
 
-    // CloseIndex calls Close and returns an index on success (also appended to the stream).
+    // CloseAsync is the async form of Close.
+    pub async fn CloseAsync(&mut self) -> Result<()> {
+        let ai = self.appendIndex;
+        self.close_inner(ai).await.1
+    }
+
+    // CloseIndex calls Close and returns an index on success (only appended to the stream
+    // when the WriterAddIndex option is set).
     pub fn CloseIndex(&mut self) -> (Vec<u8>, Result<()>) {
         block_on(self.close_inner(true))
     }
 
     // Reset discards the writer's state and switches the Snappy writer to write to w.
     pub fn Reset<W: io::Writer + 'static>(&mut self, w: W) {
+        if self.errState.is_some() {
+            return;
+        }
         self.w = Box::new(w);
         self.buf.clear();
         self.wroteHeader = false;
@@ -179,14 +296,38 @@ impl Writer {
 
 #[async_trait::async_trait]
 impl io::Writer for Writer {
+    // Write buffers up to blockSize bytes; the block boundaries follow the Go implementation.
     async fn Write(&mut self, p: &[u8]) -> Result<usize> {
+        self.check_err()?;
         if self.closed {
-            return Err(anyhow!("s2: writer closed"));
+            return Err(anyhow!("s2: Writer is closed"));
         }
-        self.write_header().await?;
+        if self.flushOnWrite {
+            self.write_blocks(p).await?;
+            return Ok(p.len());
+        }
+        let mut p = p;
+        let mut nRet = 0usize;
+        // If we exceed the input buffer size, start writing
+        while p.len() > self.blockSize - self.buf.len() {
+            let n;
+            if self.buf.is_empty() {
+                // Large write, empty buffer: compress directly from p (incl. a short last block).
+                self.write_blocks(p).await?;
+                n = p.len();
+            } else {
+                n = self.blockSize - self.buf.len();
+                self.buf.extend_from_slice(&p[..n]);
+                let b = std::mem::take(&mut self.buf);
+                self.write_blocks(&b).await?;
+            }
+            nRet += n;
+            p = &p[n..];
+        }
+        // p fits into the input buffer now.
         self.buf.extend_from_slice(p);
-        self.flush_buf(self.flushOnWrite).await?;
-        Ok(p.len())
+        nRet += p.len();
+        Ok(nRet)
     }
     fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
         self
@@ -201,12 +342,17 @@ impl io::Writer for Writer {
 #[derive(Debug, Clone)]
 pub enum ReaderOption {
     MaxBlockSize(usize),
+    AllocBlock(usize),
     IgnoreStreamIdentifier,
     IgnoreCRC,
 }
 
 pub fn ReaderMaxBlockSize(n: usize) -> ReaderOption {
     ReaderOption::MaxBlockSize(n)
+}
+// ReaderAllocBlock controls upfront stream allocations (a hint only in this implementation).
+pub fn ReaderAllocBlock(n: usize) -> ReaderOption {
+    ReaderOption::AllocBlock(n)
 }
 pub fn ReaderIgnoreStreamIdentifier() -> ReaderOption {
     ReaderOption::IgnoreStreamIdentifier
@@ -229,14 +375,41 @@ pub(super) struct Decoder {
     pub(super) ignoreIdent: bool,
     pub(super) ignoreCRC: bool,
     pub(super) maxBlock: usize,
+    // uncompressed bytes still to be skipped; whole blocks are skipped without decoding.
+    pub(super) skip: i64,
+    // the stream identifier announced the Snappy variant (64KiB blocks, no S2 extensions).
+    pub(super) snappyFrame: bool,
+    pub(super) optErr: Option<String>,
 }
 
 impl Decoder {
     pub(super) fn new(opts: &[ReaderOption]) -> Decoder {
-        let mut d = Decoder { buf: Vec::new(), pos: 0, seenIdent: false, ignoreIdent: false, ignoreCRC: false, maxBlock: MaxBlockSize };
+        let mut d = Decoder {
+            buf: Vec::new(),
+            pos: 0,
+            seenIdent: false,
+            ignoreIdent: false,
+            ignoreCRC: false,
+            maxBlock: MaxBlockSize,
+            skip: 0,
+            snappyFrame: false,
+            optErr: None,
+        };
         for o in opts {
             match o {
-                ReaderOption::MaxBlockSize(n) => d.maxBlock = *n,
+                ReaderOption::MaxBlockSize(n) => {
+                    if *n > MaxBlockSize || *n == 0 {
+                        d.optErr = Some("s2: block size too large. Must be <= 4MB and > 0".to_string());
+                        return d;
+                    }
+                    d.maxBlock = *n;
+                }
+                ReaderOption::AllocBlock(n) => {
+                    if *n > MaxBlockSize || *n < 1024 {
+                        d.optErr = Some("s2: invalid ReaderAllocBlock. Must be <= 4MB and >= 1024".to_string());
+                        return d;
+                    }
+                }
                 ReaderOption::IgnoreStreamIdentifier => d.ignoreIdent = true,
                 ReaderOption::IgnoreCRC => d.ignoreCRC = true,
             }
@@ -256,6 +429,9 @@ impl Decoder {
     }
 
     pub(super) fn next(&mut self, eof: bool) -> Result<Step> {
+        if let Some(e) = &self.optErr {
+            return Err(anyhow!("{}", e));
+        }
         loop {
             let avail = self.buf.len() - self.pos;
             if avail < 4 {
@@ -289,18 +465,17 @@ impl Decoder {
                     }
                     let want = u32::from_le_bytes(self.buf[body_start..body_start + 4].try_into().unwrap());
                     let payload = &self.buf[body_start + 4..body_end];
-                    let data: Vec<u8> = if ctype == ChunkTypeCompressedData {
-                        let n = DecodedLen(payload)?;
-                        if n > self.maxBlock {
-                            return Err(ErrTooLarge());
-                        }
-                        Decode(payload)?
-                    } else {
-                        if payload.len() > self.maxBlock {
-                            return Err(ErrTooLarge());
-                        }
-                        payload.to_vec()
-                    };
+                    let dlen = if ctype == ChunkTypeCompressedData { DecodedLen(payload)? } else { payload.len() };
+                    if dlen > self.maxBlock || (self.snappyFrame && dlen > maxSnappyBlockSize) {
+                        return Err(ErrCorrupt());
+                    }
+                    if self.skip > 0 && dlen as i64 <= self.skip {
+                        // Skip the whole block without decoding it.
+                        self.skip -= dlen as i64;
+                        self.seenIdent = true;
+                        continue;
+                    }
+                    let data: Vec<u8> = if ctype == ChunkTypeCompressedData { Decode(payload)? } else { payload.to_vec() };
                     if !self.ignoreCRC && crc(&data) != want {
                         return Err(ErrCRC());
                     }
@@ -312,9 +487,10 @@ impl Decoder {
                 }
                 ChunkTypeStreamIdentifier => {
                     let body = &self.buf[body_start..body_end];
-                    if body != magicBody && body != magicBodySnappy {
+                    if clen != magicBody.len() || (body != magicBody && body != magicBodySnappy) {
                         return Err(ErrCorrupt());
                     }
+                    self.snappyFrame = body == magicBodySnappy;
                     self.seenIdent = true;
                 }
                 _ => {
@@ -323,6 +499,9 @@ impl Decoder {
                         return Err(ErrUnsupported());
                     }
                     // skippable (padding, index, user chunks)
+                    if clen > maxChunkSize {
+                        return Err(ErrUnsupported());
+                    }
                 }
             }
         }
@@ -357,7 +536,10 @@ impl Reader {
     pub(super) async fn fill(&mut self) -> Result<bool> {
         let mut tmp = vec![0u8; 64 << 10];
         loop {
-            match self.dec.next(self.eof)? {
+            self.dec.skip = self.skip;
+            let step = self.dec.next(self.eof);
+            self.skip = self.dec.skip;
+            match step? {
                 Step::Data(d) => {
                     self.out = d;
                     self.outPos = 0;

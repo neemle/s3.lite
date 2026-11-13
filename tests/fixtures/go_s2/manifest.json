@@ -1,0 +1,1054 @@
+{
+ "generator": "scripts/go_s2/main.go (klauspost/compress v1.20.4, golang/snappy v1.0.0)",
+ "cases": [
+  {
+   "name": "empty_minio",
+   "kind": "s2stream",
+   "file": "empty_minio.s2",
+   "plain": {
+    "gen": "text",
+    "size": 0,
+    "seed": 1
+   },
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "opts": "MinIO opts, empty input"
+  },
+  {
+   "name": "tiny1_minio",
+   "kind": "s2stream",
+   "file": "tiny1_minio.s2",
+   "plain": {
+    "gen": "random",
+    "size": 1,
+    "seed": 2
+   },
+   "sha256": "c337ded6f56c07205fb7b391654d7d463c9e0c726869523ae6024c9bec878878",
+   "opts": "MinIO opts"
+  },
+  {
+   "name": "tiny17_minio",
+   "kind": "s2stream",
+   "file": "tiny17_minio.s2",
+   "plain": {
+    "gen": "text",
+    "size": 17,
+    "seed": 3
+   },
+   "sha256": "53cba97e67912faa842ed93f0839627852e2a86301597c26dfe30325559e2209",
+   "opts": "MinIO opts"
+  },
+  {
+   "name": "tiny100_minio",
+   "kind": "s2stream",
+   "file": "tiny100_minio.s2",
+   "plain": {
+    "gen": "text",
+    "size": 100,
+    "seed": 4
+   },
+   "sha256": "6519c13d2795674d330abd5936db65c6f52759c08658be5e0b55435211928979",
+   "opts": "MinIO opts"
+  },
+  {
+   "name": "text100k_fast",
+   "kind": "s2stream",
+   "file": "text100k_fast.s2",
+   "plain": {
+    "gen": "text",
+    "size": 100000,
+    "seed": 5
+   },
+   "sha256": "fde8e490ce31654f8618f44fa39889bee89d250faaf1a02a92f87090538e8d95",
+   "opts": "default (fast) level"
+  },
+  {
+   "name": "text100k_minio",
+   "kind": "s2stream",
+   "file": "text100k_minio.s2",
+   "plain": {
+    "gen": "text",
+    "size": 100000,
+    "seed": 5
+   },
+   "sha256": "fde8e490ce31654f8618f44fa39889bee89d250faaf1a02a92f87090538e8d95",
+   "opts": "MinIO opts (WriterBetterCompression)"
+  },
+  {
+   "name": "text100k_best",
+   "kind": "s2stream",
+   "file": "text100k_best.s2",
+   "plain": {
+    "gen": "text",
+    "size": 100000,
+    "seed": 5
+   },
+   "sha256": "fde8e490ce31654f8618f44fa39889bee89d250faaf1a02a92f87090538e8d95",
+   "opts": "WriterBestCompression"
+  },
+  {
+   "name": "text100k_snappycompat",
+   "kind": "s2stream",
+   "file": "text100k_snappycompat.s2",
+   "plain": {
+    "gen": "text",
+    "size": 100000,
+    "seed": 5
+   },
+   "sha256": "fde8e490ce31654f8618f44fa39889bee89d250faaf1a02a92f87090538e8d95",
+   "opts": "WriterSnappyCompat"
+  },
+  {
+   "name": "random66k_minio",
+   "kind": "s2stream",
+   "file": "random66k_minio.s2",
+   "plain": {
+    "gen": "random",
+    "size": 66000,
+    "seed": 6
+   },
+   "sha256": "7fb07c4d8114515c5c664da62658eab000895d6429e8ff412cc5666359b3618b",
+   "opts": "incompressible: uncompressed chunks"
+  },
+  {
+   "name": "mixed2200k_minio",
+   "kind": "s2stream",
+   "file": "mixed2200k_minio.s2",
+   "plain": {
+    "gen": "mixed",
+    "size": 2200000,
+    "seed": 7
+   },
+   "sha256": "bb8e20e5f9e4cf1062a84bb9b15ce538b6d4ed25d5a39dcba862060f21d98f30",
+   "opts": "MinIO opts, \u003e2 blocks, index",
+   "index_file": "mixed2200k_minio.idx",
+   "index_stripped_file": "mixed2200k_minio.idx.stripped",
+   "index_total_uncompressed": 2200000,
+   "index_total_compressed": 216394,
+   "finds": [
+    {
+     "offset": 0,
+     "compressed": 10,
+     "uncompressed": 0
+    },
+    {
+     "offset": 1,
+     "compressed": 10,
+     "uncompressed": 0
+    },
+    {
+     "offset": 1048576,
+     "compressed": 102266,
+     "uncompressed": 1048576
+    },
+    {
+     "offset": 1048581,
+     "compressed": 102266,
+     "uncompressed": 1048576
+    },
+    {
+     "offset": 2097663,
+     "compressed": 205313,
+     "uncompressed": 2097152
+    },
+    {
+     "offset": 1100000,
+     "compressed": 102266,
+     "uncompressed": 1048576
+    },
+    {
+     "offset": 2199999,
+     "compressed": 205313,
+     "uncompressed": 2097152
+    },
+    {
+     "offset": 1466666,
+     "compressed": 102266,
+     "uncompressed": 1048576
+    }
+   ]
+  },
+  {
+   "name": "mixed900k_fast",
+   "kind": "s2stream",
+   "file": "mixed900k_fast.s2",
+   "plain": {
+    "gen": "mixed",
+    "size": 900000,
+    "seed": 7
+   },
+   "sha256": "c1574498bca885cb22a088d5ec98171a01448f2dda71df38863158ca9df6fafa",
+   "opts": "fast level, index",
+   "index_file": "mixed900k_fast.idx",
+   "index_stripped_file": "mixed900k_fast.idx.stripped",
+   "index_total_uncompressed": 900000,
+   "index_total_compressed": 93739,
+   "finds": [
+    {
+     "offset": 0,
+     "compressed": 10,
+     "uncompressed": 0
+    },
+    {
+     "offset": 1,
+     "compressed": 10,
+     "uncompressed": 0
+    },
+    {
+     "offset": 450000,
+     "compressed": 10,
+     "uncompressed": 0
+    },
+    {
+     "offset": 899999,
+     "compressed": 10,
+     "uncompressed": 0
+    },
+    {
+     "offset": 600000,
+     "compressed": 10,
+     "uncompressed": 0
+    }
+   ]
+  },
+  {
+   "name": "mixed900k_best",
+   "kind": "s2stream",
+   "file": "mixed900k_best.s2",
+   "plain": {
+    "gen": "mixed",
+    "size": 900000,
+    "seed": 7
+   },
+   "sha256": "c1574498bca885cb22a088d5ec98171a01448f2dda71df38863158ca9df6fafa",
+   "opts": "best level, index",
+   "index_file": "mixed900k_best.idx",
+   "index_stripped_file": "mixed900k_best.idx.stripped",
+   "index_total_uncompressed": 900000,
+   "index_total_compressed": 82284,
+   "finds": [
+    {
+     "offset": 0,
+     "compressed": 10,
+     "uncompressed": 0
+    },
+    {
+     "offset": 1,
+     "compressed": 10,
+     "uncompressed": 0
+    },
+    {
+     "offset": 450000,
+     "compressed": 10,
+     "uncompressed": 0
+    },
+    {
+     "offset": 899999,
+     "compressed": 10,
+     "uncompressed": 0
+    },
+    {
+     "offset": 600000,
+     "compressed": 10,
+     "uncompressed": 0
+    }
+   ]
+  },
+  {
+   "name": "mixed900k_snappycompat",
+   "kind": "s2stream",
+   "file": "mixed900k_snappycompat.s2",
+   "plain": {
+    "gen": "mixed",
+    "size": 900000,
+    "seed": 7
+   },
+   "sha256": "c1574498bca885cb22a088d5ec98171a01448f2dda71df38863158ca9df6fafa",
+   "opts": "snappy compat (sNaPpY id)",
+   "index_file": "mixed900k_snappycompat.idx",
+   "index_stripped_file": "mixed900k_snappycompat.idx.stripped",
+   "index_total_uncompressed": 900000,
+   "index_total_compressed": 136448,
+   "finds": [
+    {
+     "offset": 0,
+     "compressed": 10,
+     "uncompressed": 0
+    },
+    {
+     "offset": 1,
+     "compressed": 10,
+     "uncompressed": 0
+    },
+    {
+     "offset": 450000,
+     "compressed": 10,
+     "uncompressed": 0
+    },
+    {
+     "offset": 899999,
+     "compressed": 10,
+     "uncompressed": 0
+    },
+    {
+     "offset": 600000,
+     "compressed": 10,
+     "uncompressed": 0
+    }
+   ]
+  },
+  {
+   "name": "mixed1100k_pad256",
+   "kind": "s2stream",
+   "file": "mixed1100k_pad256.s2",
+   "plain": {
+    "gen": "mixed",
+    "size": 1100000,
+    "seed": 7
+   },
+   "sha256": "1ebe2e641c0b60c1e916f796f6f53a2e1da9bf6003522e18866f7004cb714409",
+   "opts": "MinIO encrypted opts: padding 256, index has TotalCompressed=-1",
+   "index_file": "mixed1100k_pad256.idx",
+   "index_stripped_file": "mixed1100k_pad256.idx.stripped",
+   "index_total_uncompressed": 1100000,
+   "index_total_compressed": -1,
+   "finds": [
+    {
+     "offset": 0,
+     "compressed": 10,
+     "uncompressed": 0
+    },
+    {
+     "offset": 1,
+     "compressed": 10,
+     "uncompressed": 0
+    },
+    {
+     "offset": 1048576,
+     "compressed": 102266,
+     "uncompressed": 1048576
+    },
+    {
+     "offset": 1048581,
+     "compressed": 102266,
+     "uncompressed": 1048576
+    },
+    {
+     "offset": 550000,
+     "compressed": 10,
+     "uncompressed": 0
+    },
+    {
+     "offset": 1099999,
+     "compressed": 102266,
+     "uncompressed": 1048576
+    },
+    {
+     "offset": 733332,
+     "compressed": 10,
+     "uncompressed": 0
+    }
+   ]
+  },
+  {
+   "name": "tiny100_pad256",
+   "kind": "s2stream",
+   "file": "tiny100_pad256.s2",
+   "plain": {
+    "gen": "text",
+    "size": 100,
+    "seed": 4
+   },
+   "sha256": "6519c13d2795674d330abd5936db65c6f52759c08658be5e0b55435211928979",
+   "opts": "MinIO encrypted opts, tiny"
+  },
+  {
+   "name": "mixed900k_conc1",
+   "kind": "s2stream",
+   "file": "mixed900k_conc1.s2",
+   "plain": {
+    "gen": "mixed",
+    "size": 900000,
+    "seed": 7
+   },
+   "sha256": "c1574498bca885cb22a088d5ec98171a01448f2dda71df38863158ca9df6fafa",
+   "opts": "concurrency 1",
+   "index_file": "mixed900k_conc1.idx",
+   "index_stripped_file": "mixed900k_conc1.idx.stripped",
+   "index_total_uncompressed": 900000,
+   "index_total_compressed": 88564,
+   "finds": [
+    {
+     "offset": 0,
+     "compressed": 10,
+     "uncompressed": 0
+    },
+    {
+     "offset": 1,
+     "compressed": 10,
+     "uncompressed": 0
+    },
+    {
+     "offset": 450000,
+     "compressed": 10,
+     "uncompressed": 0
+    },
+    {
+     "offset": 899999,
+     "compressed": 10,
+     "uncompressed": 0
+    },
+    {
+     "offset": 600000,
+     "compressed": 10,
+     "uncompressed": 0
+    }
+   ]
+  },
+  {
+   "name": "mixed40k_uncompressed",
+   "kind": "s2stream",
+   "file": "mixed40k_uncompressed.s2",
+   "plain": {
+    "gen": "mixed",
+    "size": 40000,
+    "seed": 7
+   },
+   "sha256": "cfa6538d6ab405c2405d640fa866967541239620786411b4245b8cdd48f6232e",
+   "opts": "WriterUncompressed",
+   "index_file": "mixed40k_uncompressed.idx",
+   "index_stripped_file": "mixed40k_uncompressed.idx.stripped",
+   "index_total_uncompressed": 40000,
+   "index_total_compressed": 40018,
+   "finds": [
+    {
+     "offset": 0,
+     "compressed": 10,
+     "uncompressed": 0
+    },
+    {
+     "offset": 1,
+     "compressed": 10,
+     "uncompressed": 0
+    },
+    {
+     "offset": 20000,
+     "compressed": 10,
+     "uncompressed": 0
+    },
+    {
+     "offset": 39999,
+     "compressed": 10,
+     "uncompressed": 0
+    },
+    {
+     "offset": 26666,
+     "compressed": 10,
+     "uncompressed": 0
+    }
+   ]
+  },
+  {
+   "name": "repeat1m_minio",
+   "kind": "s2stream",
+   "file": "repeat1m_minio.s2",
+   "plain": {
+    "gen": "repeat",
+    "size": 1000000,
+    "seed": 8,
+    "seg": 70000
+   },
+   "sha256": "253cc0605d7370343aec0a981257676b52948f0ba2c21272422f6b2f78694244",
+   "opts": "70000 byte period x14: long copy offsets (copy4)",
+   "index_file": "repeat1m_minio.idx",
+   "index_stripped_file": "repeat1m_minio.idx.stripped",
+   "index_total_uncompressed": 1000000,
+   "index_total_compressed": 70035,
+   "finds": [
+    {
+     "offset": 0,
+     "compressed": 10,
+     "uncompressed": 0
+    },
+    {
+     "offset": 1,
+     "compressed": 10,
+     "uncompressed": 0
+    },
+    {
+     "offset": 500000,
+     "compressed": 10,
+     "uncompressed": 0
+    },
+    {
+     "offset": 999999,
+     "compressed": 10,
+     "uncompressed": 0
+    },
+    {
+     "offset": 666666,
+     "compressed": 10,
+     "uncompressed": 0
+    }
+   ]
+  },
+  {
+   "name": "repeat3m_block4m",
+   "kind": "s2stream",
+   "file": "repeat3m_block4m.s2",
+   "plain": {
+    "gen": "repeat",
+    "size": 3000000,
+    "seed": 9,
+    "seg": 1000
+   },
+   "sha256": "b0e9050c05d4d86686dcdf5c4bc4a2d566968a2d8b2549b2047e9477d1ce714e",
+   "opts": "4MiB block, 1000 byte period (long repeats)"
+  },
+  {
+   "name": "mixed600k_meta128k",
+   "kind": "s2stream",
+   "file": "mixed600k_meta128k.s2",
+   "plain": {
+    "gen": "mixed",
+    "size": 600000,
+    "seed": 10
+   },
+   "sha256": "2cc38eafbfa845bd8dfc4b706190c966cc0efb345fed4d32868b6eacd68349c1",
+   "opts": "metacache writer options"
+  },
+  {
+   "name": "mixed1100k_addindex",
+   "kind": "s2stream",
+   "file": "mixed1100k_addindex.s2",
+   "plain": {
+    "gen": "mixed",
+    "size": 1100000,
+    "seed": 7
+   },
+   "sha256": "1ebe2e641c0b60c1e916f796f6f53a2e1da9bf6003522e18866f7004cb714409",
+   "opts": "WriterAddIndex: trailing index chunk",
+   "index_file": "mixed1100k_addindex.idx",
+   "index_stripped_file": "mixed1100k_addindex.idx.stripped",
+   "index_total_uncompressed": 1100000,
+   "index_total_compressed": 108215,
+   "finds": [
+    {
+     "offset": 0,
+     "compressed": 10,
+     "uncompressed": 0
+    },
+    {
+     "offset": 1,
+     "compressed": 10,
+     "uncompressed": 0
+    },
+    {
+     "offset": 1048576,
+     "compressed": 102266,
+     "uncompressed": 1048576
+    },
+    {
+     "offset": 1048581,
+     "compressed": 102266,
+     "uncompressed": 1048576
+    },
+    {
+     "offset": 550000,
+     "compressed": 10,
+     "uncompressed": 0
+    },
+    {
+     "offset": 1099999,
+     "compressed": 102266,
+     "uncompressed": 1048576
+    },
+    {
+     "offset": 733332,
+     "compressed": 10,
+     "uncompressed": 0
+    }
+   ],
+   "trailing_index": true
+  },
+  {
+   "name": "mixed200k_blk4k",
+   "kind": "s2stream",
+   "file": "mixed200k_blk4k.s2",
+   "plain": {
+    "gen": "mixed",
+    "size": 200000,
+    "seed": 11
+   },
+   "sha256": "bde05f435fcf60a7476cd01625496ad746d9d20aecf4c971af17bea59095bc46",
+   "opts": "4KiB blocks (index reduce)",
+   "index_file": "mixed200k_blk4k.idx",
+   "index_stripped_file": "mixed200k_blk4k.idx.stripped",
+   "index_total_uncompressed": 200000,
+   "index_total_compressed": 51253,
+   "finds": [
+    {
+     "offset": 0,
+     "compressed": 10,
+     "uncompressed": 0
+    },
+    {
+     "offset": 1,
+     "compressed": 10,
+     "uncompressed": 0
+    },
+    {
+     "offset": 100000,
+     "compressed": 10,
+     "uncompressed": 0
+    },
+    {
+     "offset": 199999,
+     "compressed": 10,
+     "uncompressed": 0
+    },
+    {
+     "offset": 133332,
+     "compressed": 10,
+     "uncompressed": 0
+    }
+   ]
+  },
+  {
+   "name": "mixed400k_skippable",
+   "kind": "s2stream",
+   "file": "mixed400k_skippable.s2",
+   "plain": {
+    "gen": "mixed",
+    "size": 400000,
+    "seed": 12
+   },
+   "sha256": "91c3efa2dcb48d498d5f1ef056823dd8148234d677ccdd24b6f407ad65d38fe1",
+   "opts": "user skippable (0x80) + padding (0xfe) chunks between blocks"
+  },
+  {
+   "name": "snappy_text100",
+   "kind": "snappystream",
+   "file": "snappy_text100.sz",
+   "plain": {
+    "gen": "text",
+    "size": 100000,
+    "seed": 13
+   },
+   "sha256": "559e26ab0bdf73b1b965cdaa929c11fd4ff5a2c3dc808a2d84ba9e7e5073eec0",
+   "opts": "golang/snappy NewBufferedWriter"
+  },
+  {
+   "name": "snappy_random30",
+   "kind": "snappystream",
+   "file": "snappy_random30.sz",
+   "plain": {
+    "gen": "random",
+    "size": 30000,
+    "seed": 14
+   },
+   "sha256": "82632079249efa53ef520e2271a27d827df2c847d9cb1089017f548444f48141",
+   "opts": "golang/snappy NewBufferedWriter"
+  },
+  {
+   "name": "snappy_mixed300",
+   "kind": "snappystream",
+   "file": "snappy_mixed300.sz",
+   "plain": {
+    "gen": "mixed",
+    "size": 300000,
+    "seed": 15
+   },
+   "sha256": "40db9c4a149650e8fab24618609b4672b09e63bbd0af559d386efb9ebd8feeb6",
+   "opts": "golang/snappy NewBufferedWriter"
+  },
+  {
+   "name": "block_encode_text0",
+   "kind": "s2block",
+   "file": "block_encode_text0.s2b",
+   "plain": {
+    "gen": "text",
+    "size": 0,
+    "seed": 1
+   },
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "opts": "s2.Encode"
+  },
+  {
+   "name": "block_better_text0",
+   "kind": "s2block",
+   "file": "block_better_text0.s2b",
+   "plain": {
+    "gen": "text",
+    "size": 0,
+    "seed": 1
+   },
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "opts": "s2.EncodeBetter"
+  },
+  {
+   "name": "block_best_text0",
+   "kind": "s2block",
+   "file": "block_best_text0.s2b",
+   "plain": {
+    "gen": "text",
+    "size": 0,
+    "seed": 1
+   },
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "opts": "s2.EncodeBest"
+  },
+  {
+   "name": "block_snappylib_text0",
+   "kind": "snappyblock",
+   "file": "block_snappylib_text0.szb",
+   "plain": {
+    "gen": "text",
+    "size": 0,
+    "seed": 1
+   },
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "opts": "golang/snappy Encode"
+  },
+  {
+   "name": "block_s2snappy_text0",
+   "kind": "snappyblock",
+   "file": "block_s2snappy_text0.szb",
+   "plain": {
+    "gen": "text",
+    "size": 0,
+    "seed": 1
+   },
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "opts": "s2.EncodeSnappy"
+  },
+  {
+   "name": "block_encode_text100",
+   "kind": "s2block",
+   "file": "block_encode_text100.s2b",
+   "plain": {
+    "gen": "text",
+    "size": 100,
+    "seed": 16
+   },
+   "sha256": "c31082ead5dfb8ff2df11c8c691c9805da3ac044e85f018a8243c95a3dc9734a",
+   "opts": "s2.Encode"
+  },
+  {
+   "name": "block_better_text100",
+   "kind": "s2block",
+   "file": "block_better_text100.s2b",
+   "plain": {
+    "gen": "text",
+    "size": 100,
+    "seed": 16
+   },
+   "sha256": "c31082ead5dfb8ff2df11c8c691c9805da3ac044e85f018a8243c95a3dc9734a",
+   "opts": "s2.EncodeBetter"
+  },
+  {
+   "name": "block_best_text100",
+   "kind": "s2block",
+   "file": "block_best_text100.s2b",
+   "plain": {
+    "gen": "text",
+    "size": 100,
+    "seed": 16
+   },
+   "sha256": "c31082ead5dfb8ff2df11c8c691c9805da3ac044e85f018a8243c95a3dc9734a",
+   "opts": "s2.EncodeBest"
+  },
+  {
+   "name": "block_snappylib_text100",
+   "kind": "snappyblock",
+   "file": "block_snappylib_text100.szb",
+   "plain": {
+    "gen": "text",
+    "size": 100,
+    "seed": 16
+   },
+   "sha256": "c31082ead5dfb8ff2df11c8c691c9805da3ac044e85f018a8243c95a3dc9734a",
+   "opts": "golang/snappy Encode"
+  },
+  {
+   "name": "block_s2snappy_text100",
+   "kind": "snappyblock",
+   "file": "block_s2snappy_text100.szb",
+   "plain": {
+    "gen": "text",
+    "size": 100,
+    "seed": 16
+   },
+   "sha256": "c31082ead5dfb8ff2df11c8c691c9805da3ac044e85f018a8243c95a3dc9734a",
+   "opts": "s2.EncodeSnappy"
+  },
+  {
+   "name": "block_encode_random5000",
+   "kind": "s2block",
+   "file": "block_encode_random5000.s2b",
+   "plain": {
+    "gen": "random",
+    "size": 5000,
+    "seed": 17
+   },
+   "sha256": "91c8d3f8917a7df4cc47fda7789bd01e4ac53174f69abfdfa827e68e58d6da2f",
+   "opts": "s2.Encode"
+  },
+  {
+   "name": "block_better_random5000",
+   "kind": "s2block",
+   "file": "block_better_random5000.s2b",
+   "plain": {
+    "gen": "random",
+    "size": 5000,
+    "seed": 17
+   },
+   "sha256": "91c8d3f8917a7df4cc47fda7789bd01e4ac53174f69abfdfa827e68e58d6da2f",
+   "opts": "s2.EncodeBetter"
+  },
+  {
+   "name": "block_best_random5000",
+   "kind": "s2block",
+   "file": "block_best_random5000.s2b",
+   "plain": {
+    "gen": "random",
+    "size": 5000,
+    "seed": 17
+   },
+   "sha256": "91c8d3f8917a7df4cc47fda7789bd01e4ac53174f69abfdfa827e68e58d6da2f",
+   "opts": "s2.EncodeBest"
+  },
+  {
+   "name": "block_snappylib_random5000",
+   "kind": "snappyblock",
+   "file": "block_snappylib_random5000.szb",
+   "plain": {
+    "gen": "random",
+    "size": 5000,
+    "seed": 17
+   },
+   "sha256": "91c8d3f8917a7df4cc47fda7789bd01e4ac53174f69abfdfa827e68e58d6da2f",
+   "opts": "golang/snappy Encode"
+  },
+  {
+   "name": "block_s2snappy_random5000",
+   "kind": "snappyblock",
+   "file": "block_s2snappy_random5000.szb",
+   "plain": {
+    "gen": "random",
+    "size": 5000,
+    "seed": 17
+   },
+   "sha256": "91c8d3f8917a7df4cc47fda7789bd01e4ac53174f69abfdfa827e68e58d6da2f",
+   "opts": "s2.EncodeSnappy"
+  },
+  {
+   "name": "block_encode_text100000",
+   "kind": "s2block",
+   "file": "block_encode_text100000.s2b",
+   "plain": {
+    "gen": "text",
+    "size": 100000,
+    "seed": 18
+   },
+   "sha256": "9ba4d597297667c6ac610a45edae7a1578981fc774009f1ea3e4f63505992bc6",
+   "opts": "s2.Encode"
+  },
+  {
+   "name": "block_better_text100000",
+   "kind": "s2block",
+   "file": "block_better_text100000.s2b",
+   "plain": {
+    "gen": "text",
+    "size": 100000,
+    "seed": 18
+   },
+   "sha256": "9ba4d597297667c6ac610a45edae7a1578981fc774009f1ea3e4f63505992bc6",
+   "opts": "s2.EncodeBetter"
+  },
+  {
+   "name": "block_best_text100000",
+   "kind": "s2block",
+   "file": "block_best_text100000.s2b",
+   "plain": {
+    "gen": "text",
+    "size": 100000,
+    "seed": 18
+   },
+   "sha256": "9ba4d597297667c6ac610a45edae7a1578981fc774009f1ea3e4f63505992bc6",
+   "opts": "s2.EncodeBest"
+  },
+  {
+   "name": "block_better_repeat1000000",
+   "kind": "s2block",
+   "file": "block_better_repeat1000000.s2b",
+   "plain": {
+    "gen": "repeat",
+    "size": 1000000,
+    "seed": 19,
+    "seg": 70000
+   },
+   "sha256": "1a520a61717c6fd44125291f5f3437f00a1c8d37b1a1440faa11db324b11faf5",
+   "opts": "s2.EncodeBetter"
+  },
+  {
+   "name": "block_best_repeat1000000",
+   "kind": "s2block",
+   "file": "block_best_repeat1000000.s2b",
+   "plain": {
+    "gen": "repeat",
+    "size": 1000000,
+    "seed": 19,
+    "seg": 70000
+   },
+   "sha256": "1a520a61717c6fd44125291f5f3437f00a1c8d37b1a1440faa11db324b11faf5",
+   "opts": "s2.EncodeBest"
+  },
+  {
+   "name": "block_encode_repeat3000000",
+   "kind": "s2block",
+   "file": "block_encode_repeat3000000.s2b",
+   "plain": {
+    "gen": "repeat",
+    "size": 3000000,
+    "seed": 19,
+    "seg": 1000
+   },
+   "sha256": "b97a733d2db149227d800402ce5bf993a367add6e93639c0d53a39879a15cfd6",
+   "opts": "s2.Encode"
+  },
+  {
+   "name": "block_better_repeat3000000",
+   "kind": "s2block",
+   "file": "block_better_repeat3000000.s2b",
+   "plain": {
+    "gen": "repeat",
+    "size": 3000000,
+    "seed": 19,
+    "seg": 1000
+   },
+   "sha256": "b97a733d2db149227d800402ce5bf993a367add6e93639c0d53a39879a15cfd6",
+   "opts": "s2.EncodeBetter"
+  },
+  {
+   "name": "block_best_repeat3000000",
+   "kind": "s2block",
+   "file": "block_best_repeat3000000.s2b",
+   "plain": {
+    "gen": "repeat",
+    "size": 3000000,
+    "seed": 19,
+    "seg": 1000
+   },
+   "sha256": "b97a733d2db149227d800402ce5bf993a367add6e93639c0d53a39879a15cfd6",
+   "opts": "s2.EncodeBest"
+  },
+  {
+   "name": "block_encode_mixed200000",
+   "kind": "s2block",
+   "file": "block_encode_mixed200000.s2b",
+   "plain": {
+    "gen": "mixed",
+    "size": 200000,
+    "seed": 20
+   },
+   "sha256": "10380cc83291f03fe09082354c016fb67357e7e01b2a3af4f459168c929e1ad0",
+   "opts": "s2.Encode"
+  },
+  {
+   "name": "block_better_mixed200000",
+   "kind": "s2block",
+   "file": "block_better_mixed200000.s2b",
+   "plain": {
+    "gen": "mixed",
+    "size": 200000,
+    "seed": 20
+   },
+   "sha256": "10380cc83291f03fe09082354c016fb67357e7e01b2a3af4f459168c929e1ad0",
+   "opts": "s2.EncodeBetter"
+  },
+  {
+   "name": "block_best_mixed200000",
+   "kind": "s2block",
+   "file": "block_best_mixed200000.s2b",
+   "plain": {
+    "gen": "mixed",
+    "size": 200000,
+    "seed": 20
+   },
+   "sha256": "10380cc83291f03fe09082354c016fb67357e7e01b2a3af4f459168c929e1ad0",
+   "opts": "s2.EncodeBest"
+  },
+  {
+   "name": "zstd_usagecache",
+   "kind": "zstd",
+   "file": "zstd_usagecache.zst",
+   "plain": {
+    "gen": "mixed",
+    "size": 200000,
+    "seed": 21
+   },
+   "sha256": "d65afe4a4382320ee842dc84b88be7805e42f5f1765ce4770ac28bf736676cbd",
+   "opts": "data-usage-cache options"
+  },
+  {
+   "name": "zstd_default",
+   "kind": "zstd",
+   "file": "zstd_default.zst",
+   "plain": {
+    "gen": "text",
+    "size": 100000,
+    "seed": 22
+   },
+   "sha256": "fe46f165f12479095a426050718a56a5e59eb927428e5f606a1a051f2c856ad6",
+   "opts": "defaults (peer-rest / update / untar)"
+  },
+  {
+   "name": "zstd_best",
+   "kind": "zstd",
+   "file": "zstd_best.zst",
+   "plain": {
+    "gen": "mixed",
+    "size": 150000,
+    "seed": 23
+   },
+   "sha256": "650462f396054d953b3cd5394a2a83524be95dcd2b04f3bdff026897b989e0dd",
+   "opts": "best level"
+  },
+  {
+   "name": "zstd_empty",
+   "kind": "zstd",
+   "file": "zstd_empty.zst",
+   "plain": {
+    "gen": "text",
+    "size": 0,
+    "seed": 24
+   },
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "opts": "empty frame"
+  },
+  {
+   "name": "gzip_default",
+   "kind": "gzip",
+   "file": "gzip_default.gz",
+   "plain": {
+    "gen": "text",
+    "size": 100000,
+    "seed": 25
+   },
+   "sha256": "1653a964c9d2def8922ae4aa621f635d4d061a7a01245db19eafc127068155f5",
+   "opts": "klauspost gzip default"
+  },
+  {
+   "name": "gzip_multimember",
+   "kind": "gzip",
+   "file": "gzip_multimember.gz",
+   "plain": {
+    "gen": "text",
+    "size": 100000,
+    "seed": 25
+   },
+   "sha256": "1653a964c9d2def8922ae4aa621f635d4d061a7a01245db19eafc127068155f5",
+   "opts": "two members (best + default)"
+  }
+ ]
+}

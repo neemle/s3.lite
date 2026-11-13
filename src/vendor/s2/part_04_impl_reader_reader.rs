@@ -42,11 +42,17 @@ pub struct ReaderSync<R: std::io::Read> {
     pub(super) outPos: usize,
     pub(super) skip: i64,
     pub(super) eof: bool,
+    pub(super) tmp: Vec<u8>,
 }
 
 // NewReaderSync returns a std::io::Read that decompresses from r, using the framing format.
 pub fn NewReaderSync<R: std::io::Read>(r: R) -> ReaderSync<R> {
-    ReaderSync { r, dec: Decoder::new(&[]), out: Vec::new(), outPos: 0, skip: 0, eof: false }
+    NewReaderSyncOpts(r, Vec::new())
+}
+
+// NewReaderSyncOpts is NewReaderSync with reader options.
+pub fn NewReaderSyncOpts<R: std::io::Read>(r: R, opts: Vec<ReaderOption>) -> ReaderSync<R> {
+    ReaderSync { r, dec: Decoder::new(&opts), out: Vec::new(), outPos: 0, skip: 0, eof: false, tmp: vec![0u8; 64 << 10] }
 }
 
 impl<R: std::io::Read> ReaderSync<R> {
@@ -65,7 +71,6 @@ impl<R: std::io::Read> std::io::Read for ReaderSync<R> {
             return Ok(0);
         }
         let mk = |e: Error| std::io::Error::new(std::io::ErrorKind::InvalidData, e.to_string());
-        let mut tmp = vec![0u8; 64 << 10];
         loop {
             if self.outPos < self.out.len() {
                 if self.skip > 0 {
@@ -79,18 +84,21 @@ impl<R: std::io::Read> std::io::Read for ReaderSync<R> {
                 self.outPos += n;
                 return Ok(n);
             }
-            match self.dec.next(self.eof).map_err(mk)? {
+            self.dec.skip = self.skip;
+            let step = self.dec.next(self.eof);
+            self.skip = self.dec.skip;
+            match step.map_err(mk)? {
                 Step::Data(d) => {
                     self.out = d;
                     self.outPos = 0;
                 }
                 Step::Done => return Ok(0),
                 Step::NeedMore => {
-                    let n = self.r.read(&mut tmp)?;
+                    let n = self.r.read(&mut self.tmp)?;
                     if n == 0 {
                         self.eof = true;
                     } else {
-                        self.dec.push(&tmp[..n]);
+                        self.dec.push(&self.tmp[..n]);
                     }
                 }
             }

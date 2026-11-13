@@ -3,7 +3,6 @@ use super::super::*;
 use crate::prelude::*;
 use crate::vendor::errors;
 use crate::vendor::io;
-use crate::vendor::s2;
 use crate::vendor::context::{self, Context};
 use crate::internal::bpool;
 use crate::internal::ioutil as xioutil;
@@ -101,7 +100,7 @@ impl io::Writer for MemSink {
 
 // metacacheWriterInner is the s2 writer + msgp writer pair (w.mw) together with the output.
 pub struct metacacheWriterInner {
-    pub enc: Option<s2::Writer>,
+    pub enc: Option<S2StreamWriter>,
     pub sink: MemSink,
     pub out: WalkDirWriter,
 }
@@ -196,7 +195,7 @@ impl metacacheWriter {
         };
         let sink = MemSink::default();
         let inner = metacacheWriterInner {
-            enc: Some(s2::NewWriter(sink.clone(), vec![s2::WriterBlockSize(self.blockSize), s2::WriterConcurrency(2)])),
+            enc: Some(newS2StreamWriter(sink.clone(), self.blockSize)),
             sink: sink,
             out: out,
         };
@@ -368,5 +367,5 @@ pub static s2DecPool: Lazy<bpool::Pool<Option<()>>> = Lazy::new(|| bpool::Pool::
 
 // metacacheMsgpReader is the msgp.Reader (over an s2 reader) stand-in.
 pub struct metacacheMsgpReader {
-    pub R: s2::ReaderSync<Box<dyn Read + Send>>,
+    pub R: S2StreamReader<Box<dyn Read + Send>>,
 }
