@@ -199,7 +199,7 @@ impl objectAPIHandlers {
             };
         }
 
-        let mi = match objectAPI.GetMultipartInfo(&ctx, &bucket, &object, &uploadID, opts.clone()).await {
+        let mi = match objectAPI.GetMultipartInfo(&ctx, UploadRef::new(&bucket, &object, &uploadID), opts.clone()).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
@@ -397,7 +397,7 @@ impl objectAPIHandlers {
         opts.ReplicationRequest = trustedReplication;
         // putObjectPart := objectAPI.PutObjectPart
 
-        let partInfo = match objectAPI.PutObjectPart(&ctx, &bucket, &object, &uploadID, partID as i32, pReader, opts).await {
+        let partInfo = match objectAPI.PutObjectPart(&ctx, PartRef { upload: UploadRef::new(&bucket, &object, &uploadID), partID: partID as i32 }, pReader, opts).await {
             Ok(v) => v,
             Err(err) => {
                 // Verify if the underlying error is signature mismatch.

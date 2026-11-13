@@ -54,14 +54,14 @@ impl HTTPStats {
     }
 
     // Update statistics from http request and response data
-    pub fn updateStats(&self, api: &str, w: &xhttp::ResponseRecorder) {
+    pub fn updateStats(&self, api: &str, w: &xhttp::ResponseStats) {
         let st = self;
         st.totalS3Requests.Inc(api);
 
         // Increment the prometheus http request response histogram with appropriate label
         httpRequestsDuration.With(&prometheus::Labels::from([("api".to_string(), api.to_string())])).Observe(w.TTFB().as_secs_f64());
 
-        let code = w.StatusCode as i32;
+        let code = w.StatusCode() as i32;
 
         if code == 0 {
         } else if code == 499 {

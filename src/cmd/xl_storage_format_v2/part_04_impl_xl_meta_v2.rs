@@ -15,6 +15,11 @@ impl xlMetaV2 {
     /// LoadOrConvert will load the metadata in the buffer.
     /// If this is a legacy format, it will automatically be converted to XLV2.
     pub fn LoadOrConvert(&mut self, buf: &[u8]) -> Result<()> {
+        // a damaged xl.meta is a corrupt file for this drive, never a panic (see corruptGuard)
+        corruptGuard(|| self.LoadOrConvertUnguarded(buf))
+    }
+
+    fn LoadOrConvertUnguarded(&mut self, buf: &[u8]) -> Result<()> {
         let x = self;
         if isXL2V1Format(buf) {
             return x.Load(buf);
@@ -35,6 +40,10 @@ impl xlMetaV2 {
     /// Load all versions of the stored data.
     /// Note that references to the incoming buffer will be kept.
     pub fn Load(&mut self, buf: &[u8]) -> Result<()> {
+        corruptGuard(|| self.LoadUnguarded(buf))
+    }
+
+    fn LoadUnguarded(&mut self, buf: &[u8]) -> Result<()> {
         let x = self;
         let (meta, data) = isIndexedMetaV2(buf)?;
         if let Some(meta) = meta {
@@ -213,6 +222,10 @@ impl xlMetaV2 {
                             bts = rest;
                         }
                         Err(err) => return Err(msgp::WrapError(err, &["Versions"])),
+                    }
+                    // every version is a msgp map of at least one byte
+                    if zb0002 as usize > bts.len() {
+                        return Err(errFileCorrupt.clone().into());
                     }
                     if x.versions.capacity() >= zb0002 as usize {
                         x.versions.resize(zb0002 as usize, xlMetaV2ShallowVersion::default());

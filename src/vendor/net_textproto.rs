@@ -278,3 +278,104 @@ pub fn ReadMIMEHeader(r: &mut dyn BufRead) -> Result<MIMEHeader> {
         lastKey = Some(key);
     }
 }
+
+// Header values are arbitrary bytes in Go (user metadata may be any bytes) while the port keeps `Header` values as
+// String. The escape below keeps every byte: it is the same algorithm as vendor::msgp::GoStringFromBytes /
+// GoStringToBytes (copied so the shims stay independent; tests/golden_manual.rs checks the two agree), so a value
+// that comes in on an HTTP header goes out through msgp (xl.meta) and back on the wire byte for byte.
+/// GoByteEscape marks an escaped byte in a Rust String that carries Go string bytes. Go strings hold any
+/// bytes (a msgp 'str' is not validated), a Rust String only UTF-8. GoStringFromBytes keeps every byte of an
+/// invalid sequence by writing GoByteEscape followed by U+F700+byte (U+F780..U+F7FF), and doubles a genuine
+/// GoByteEscape; GoStringToBytes reverses it. The marker is a Unicode noncharacter (U+FDD0), which does not
+/// occur in interchanged text, so ordinary strings (valid UTF-8) pass through untouched and the round trip
+/// is exact for every byte sequence.
+const GoByteEscape: char = '\u{FDD0}';
+
+fn headerPushEscaped(out: &mut String, s: &str) {
+    if !s.contains(GoByteEscape) {
+        out.push_str(s);
+        return;
+    }
+    for c in s.chars() {
+        out.push(c);
+        if c == GoByteEscape {
+            out.push(c);
+        }
+    }
+}
+
+/// GoStringFromBytes converts the bytes of a Go string to a Rust String without losing a byte
+/// (see the note on GoByteEscape).
+pub fn HeaderValueString(v: &[u8]) -> String {
+    if let Ok(s) = std::str::from_utf8(v) {
+        if !s.contains(GoByteEscape) {
+            return s.to_owned();
+        }
+    }
+    let mut out = String::with_capacity(v.len() + 8);
+    let mut rest = v;
+    while !rest.is_empty() {
+        match std::str::from_utf8(rest) {
+            Ok(s) => {
+                headerPushEscaped(&mut out, s);
+                break;
+            }
+            Err(e) => {
+                let (valid, after) = rest.split_at(e.valid_up_to());
+                if let Ok(s) = std::str::from_utf8(valid) {
+                    headerPushEscaped(&mut out, s);
+                }
+                // error_len() is None for a sequence cut off by the end of the input: all of it is invalid.
+                let n = e.error_len().unwrap_or(after.len()).max(1);
+                for &b in &after[..n] {
+                    out.push(GoByteEscape);
+                    out.push(char::from_u32(0xF700 + b as u32).unwrap_or('\u{FFFD}'));
+                }
+                rest = &after[n..];
+            }
+        }
+    }
+    out
+}
+
+/// GoStringToBytes returns the bytes a Go string holds for a Rust String made by GoStringFromBytes
+/// (the identity for every string that has no GoByteEscape).
+pub fn HeaderValueBytes(s: &str) -> std::borrow::Cow<'_, [u8]> {
+    if !s.contains(GoByteEscape) {
+        return std::borrow::Cow::Borrowed(s.as_bytes());
+    }
+    let mut out: Vec<u8> = Vec::with_capacity(s.len());
+    let mut it = s.chars().peekable();
+    let mut buf = [0u8; 4];
+    while let Some(c) = it.next() {
+        if c != GoByteEscape {
+            out.extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
+            continue;
+        }
+        match it.peek().copied() {
+            Some(n) if n == GoByteEscape => {
+                it.next();
+                out.extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
+            }
+            Some(n) if (0xF780..=0xF7FF).contains(&(n as u32)) => {
+                it.next();
+                out.push((n as u32 - 0xF700) as u8);
+            }
+            _ => out.extend_from_slice(c.encode_utf8(&mut buf).as_bytes()),
+        }
+    }
+    std::borrow::Cow::Owned(out)
+}
+
+impl MIMEHeader {
+    /// AddBytes is Add for a value read off the wire: the bytes of a header value are arbitrary in Go, none is lost.
+    pub fn AddBytes<K: AsRef<str>>(&mut self, key: K, value: &[u8]) {
+        self.Add(key, HeaderValueString(value));
+    }
+
+    /// WireBytes returns the bytes to send for a value stored by AddBytes (or by Add / Set with a plain string).
+    pub fn WireBytes<'a>(&self, value: &'a str) -> std::borrow::Cow<'a, [u8]> {
+        HeaderValueBytes(value)
+    }
+}
+

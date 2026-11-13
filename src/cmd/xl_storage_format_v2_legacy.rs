@@ -4,6 +4,18 @@ use super::*;
 use crate::prelude::*;
 use crate::vendor::msgp;
 
+/// t.UTC().Format(time.RFC3339Nano): the fraction has no trailing zeros (chrono's AutoSi writes 0, 3, 6 or 9 digits)
+fn goRFC3339Nano(t: &chrono::DateTime<chrono::Utc>) -> String {
+    let s = t.to_rfc3339_opts(chrono::SecondsFormat::Nanos, true);
+    match s.find('.') {
+        Some(dot) => {
+            let frac = s[dot + 1..s.len() - 1].trim_end_matches('0');
+            if frac.is_empty() { format!("{}Z", &s[..dot]) } else { format!("{}.{}Z", &s[..dot], frac) }
+        }
+        None => s,
+    }
+}
+
 impl xlMetaV2VersionHeader {
     /// unmarshalV unmarshals with a specific header version.
     pub fn unmarshalV<'a>(&mut self, v: u8, bts: &'a [u8]) -> Result<&'a [u8]> {
@@ -106,13 +118,13 @@ impl xlMetaV2Version {
                 let key = format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp);
                 if let Some(val) = dm.MetaSys.get(&key).cloned() {
                     if let Ok(tm) = chrono::DateTime::parse_from_rfc3339(&String::from_utf8_lossy(&val)) {
-                        dm.MetaSys.insert(key, tm.with_timezone(&chrono::Utc).to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true).into_bytes());
+                        dm.MetaSys.insert(key, goRFC3339Nano(&tm.with_timezone(&chrono::Utc)).into_bytes());
                     }
                 }
                 let key = format!("{}{}", ReservedMetadataPrefixLower, ReplicaTimestamp);
                 if let Some(val) = dm.MetaSys.get(&key).cloned() {
                     if let Ok(tm) = chrono::DateTime::parse_from_rfc3339(&String::from_utf8_lossy(&val)) {
-                        dm.MetaSys.insert(key, tm.with_timezone(&chrono::Utc).to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true).into_bytes());
+                        dm.MetaSys.insert(key, goRFC3339Nano(&tm.with_timezone(&chrono::Utc)).into_bytes());
                     }
                 }
             }

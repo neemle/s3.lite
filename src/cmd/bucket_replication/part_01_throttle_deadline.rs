@@ -56,7 +56,7 @@ pub const ReplicationSsecChecksumHeader: &str = "X-Minio-Replication-Ssec-Crc";
 
 // time.Time zero value is represented by DateTime::<Utc>::default() (unix epoch) in this port.
 pub(super) fn tIsZero(t: &DateTime<Utc>) -> bool {
-    *t == DateTime::<Utc>::default()
+    msgp::timeIsGoZero(t)
 }
 
 /// gets replication config associated to a given bucket name.

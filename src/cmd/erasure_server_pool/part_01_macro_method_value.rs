@@ -323,7 +323,7 @@ impl erasureServerPools {
                         let mut r: Box<dyn std::io::Read + Send>;
                         if !si.Dir {
                             // The storage stream is async; the callback API is sync, so buffer the stream.
-                            let mut stream = match disk.ReadFileStream(ctx, volume.to_string(), si.Name.clone(), 0, si.Size).await {
+                            let mut stream = match disk.ReadFileStream(ctx, StoragePath::new(volume.to_string(), si.Name.clone()), 0, si.Size).await {
                                 Ok(r) => r,
                                 Err(_) => continue,
                             };

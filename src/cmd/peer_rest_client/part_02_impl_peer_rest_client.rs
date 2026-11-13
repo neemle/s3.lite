@@ -380,7 +380,7 @@ impl peerRESTClient {
     pub async fn GetMetacacheListing(client: Option<&peerRESTClient>, ctx: &grid::Context, o: listPathOptions) -> Result<metacache> {
         let client = match client {
             None => {
-                let resp = arcMut(&localMetacacheMgr.getBucket(ctx, &o.Bucket).await).findCache(o);
+                let resp = (&localMetacacheMgr.getBucket(ctx, &o.Bucket).await).findCache(o);
                 return Ok(resp);
             }
             Some(c) => c,

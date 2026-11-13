@@ -265,20 +265,20 @@ pub fn versionRevision(ver: &xlMetaV2ShallowVersion, metaV: u8) -> revisionKey {
             let mut c = v.ObjectV2.as_ref().unwrap().clone();
             c.ErasureIndex = 0;
             if !c.PartETags.iter().any(|tag| tag != "") {
-                c.PartETags = Vec::new();
+                c.PartETags = Default::default();
             }
             if c.PartActualSizes.len() == 0 {
-                c.PartActualSizes = Vec::new();
+                c.PartActualSizes = Default::default();
             }
-            versionRevision_writeStrings(&mut h, "user", &c.MetaUser);
-            versionRevision_writeBytes(&mut h, "sys", &c.MetaSys);
-            c.MetaUser = HashMap::new();
-            c.MetaSys = HashMap::new();
+            versionRevision_writeStrings(&mut h, "user", &c.MetaUser.iter().map(|(k, v)| (k.clone(), v.clone())).collect());
+            versionRevision_writeBytes(&mut h, "sys", &c.MetaSys.iter().map(|(k, v)| (k.clone(), v.clone())).collect());
+            c.MetaUser = Default::default();
+            c.MetaSys = Default::default();
             bts = c.MarshalMsg(Vec::new());
         } else if v.Type == DeleteType && v.DeleteMarker.is_some() {
             let mut c = v.DeleteMarker.as_ref().unwrap().clone();
-            versionRevision_writeBytes(&mut h, "sys", &c.MetaSys);
-            c.MetaSys = HashMap::new();
+            versionRevision_writeBytes(&mut h, "sys", &c.MetaSys.iter().map(|(k, v)| (k.clone(), v.clone())).collect());
+            c.MetaSys = Default::default();
             bts = c.MarshalMsg(Vec::new());
         } else if v.Type == LegacyType && v.ObjectV1.is_some() {
             let mut c = v.ObjectV1.as_ref().unwrap().clone();

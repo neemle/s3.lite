@@ -127,7 +127,7 @@ impl BatchJobReplicateV1 {
         let res: Result<()> = async {
             let hr = hash::NewReader(ctx, Box::new(hash::PlainReader(Box::new(rd.clone()))), objInfo.Size, "", "", objInfo.Size)?;
             let pReader = NewPutObjReader(Arc::new(hr));
-            api.PutObject(ctx, &tgtBucket, &tgtObject, pReader, opts).await?;
+            api.PutObject(ctx, ObjectRef::new(&tgtBucket, &tgtObject), pReader, opts).await?;
             Ok(())
         }
         .await;
@@ -169,14 +169,14 @@ impl BatchJobReplicateV1 {
                 let hr = hash::NewReader(ctx, Box::new(hash::PlainReader(Box::new(limited))), objInfo.Size, "", "", objInfo.Size)?;
                 let pReader = NewPutObjReader(Arc::new(hr));
                 opts.PreserveETag = String::new();
-                pInfo = api.PutObjectPart(ctx, &tgtBucket, &tgtObject, &res.UploadID, (i + 1) as i32, pReader, opts.clone()).await?;
+                pInfo = api.PutObjectPart(ctx, PartRef { upload: UploadRef::new(&tgtBucket, &tgtObject, &res.UploadID), partID: (i + 1) as i32 }, pReader, opts.clone()).await?;
                 if pInfo.Size != objInfo.Size {
                     return Err(anyhow!("Part size mismatch: got {}, want {}", pInfo.Size, objInfo.Size));
                 }
                 uploadedParts.push(CompletePart { PartNumber: pInfo.PartNumber, ETag: pInfo.ETag.clone(), ..Default::default() });
                 rds.push(Box::new(rd));
             }
-            api.CompleteMultipartUpload(ctx, &tgtBucket, &tgtObject, &res.UploadID, uploadedParts.clone(), opts.clone()).await?;
+            api.CompleteMultipartUpload(ctx, UploadRef::new(&tgtBucket, &tgtObject, &res.UploadID), uploadedParts.clone(), opts.clone()).await?;
             Ok(())
         }
         .await;
@@ -189,7 +189,7 @@ impl BatchJobReplicateV1 {
             // block and abort remote upload upon failure.
             let mut attempts = 1;
             while attempts <= 3 {
-                let aerr = api.AbortMultipartUpload(ctx, &tgtBucket, &tgtObject, &res.UploadID, ObjectOptions::default()).await;
+                let aerr = api.AbortMultipartUpload(ctx, UploadRef::new(&tgtBucket, &tgtObject, &res.UploadID), ObjectOptions::default()).await;
                 let aerr = match aerr {
                     Ok(()) => break,
                     Err(aerr) => aerr,

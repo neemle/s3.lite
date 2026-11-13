@@ -225,7 +225,7 @@ impl ObjectInfo {
         let o = self;
         let mut expires = String::new();
         // !o.Expires.IsZero()
-        if o.Expires != DateTime::<Utc>::default() {
+        if !msgp::timeIsGoZero(&o.Expires) {
             expires = o.Expires.with_timezone(&Utc).format("%a, %d %b %Y %H:%M:%S GMT").to_string();
         }
         expires

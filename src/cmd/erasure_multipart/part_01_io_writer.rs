@@ -24,7 +24,7 @@ use super::*;
 pub(super) type ioWriter = Box<dyn tokio::io::AsyncWrite + Send + Unpin>;
 
 pub(super) fn time_IsZero(t: &DateTime<Utc>) -> bool {
-    *t == DateTime::<Utc>::default()
+    msgp::timeIsGoZero(t)
 }
 
 pub(super) fn time_Since(t: &DateTime<Utc>) -> Duration {
@@ -189,7 +189,7 @@ impl erasureObjects {
                 // Fallback for older uploads without time in the ID.
                 if time_IsZero(&modTime) {
                     let wait = deleteMultipartCleanupSleeper.Timer(&GlobalContext);
-                    let fi = match disk.ReadVersion(&GlobalContext, String::new(), minioMetaMultipartBucket.to_string(), uploadIDPath.clone(), String::new(), ReadOptions::default()).await {
+                    let fi = match disk.ReadVersion(&GlobalContext, VersionLoc { origvolume: String::new(), path: StoragePath::new(minioMetaMultipartBucket.to_string(), uploadIDPath.clone()), versionID: String::new() }, ReadOptions::default()).await {
                         Ok(fi) => fi,
                         Err(err) => {
                             hasSkippedUploads = true;

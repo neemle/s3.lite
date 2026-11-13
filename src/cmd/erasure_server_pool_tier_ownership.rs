@@ -197,7 +197,7 @@ impl erasureServerPools {
                 ..Default::default()
             };
             fi.SetTierFreeVersion();
-            let err = record.disk.DeleteVersion(ctx, bucket.to_string(), object.to_string(), fi, false, DeleteOptions::default()).await;
+            let err = record.disk.DeleteVersion(ctx, StoragePath::new(bucket.to_string(), object.to_string()), fi, DeleteVersionOpts { forceDelMarker: false, opts: DeleteOptions::default() }).await;
             if let Err(err) = err {
                 if !crate::vendor::errors::Is(&err, &errFileNotFound) && !crate::vendor::errors::Is(&err, &errFileVersionNotFound) {
                     return Err(err);

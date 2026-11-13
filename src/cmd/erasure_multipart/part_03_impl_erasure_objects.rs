@@ -49,7 +49,7 @@ impl erasureObjects {
             if !dk.IsOnline() {
                 continue;
             }
-            match dk.ListDir(&GlobalContext, bucket.to_string(), minioMetaMultipartBucket.to_string(), self.getMultipartSHADir(bucket, object), -1).await {
+            match dk.ListDir(&GlobalContext, bucket.to_string(), StoragePath::new(minioMetaMultipartBucket.to_string(), self.getMultipartSHADir(bucket, object)), -1).await {
                 Ok(v) => {
                     uploadIDs = v;
                 }
@@ -82,8 +82,7 @@ impl erasureObjects {
             }
             let mut fallback = DateTime::<Utc>::default();
             if multipartUploadTime(uploadID).is_none() {
-                let fi = match disk.as_ref().unwrap().ReadVersion(&GlobalContext, bucket.to_string(), minioMetaMultipartBucket.to_string(),
-                    pathJoin(&[&self.getMultipartSHADir(bucket, object), uploadID]), String::new(), ReadOptions::default()).await {
+                let fi = match disk.as_ref().unwrap().ReadVersion(&GlobalContext, VersionLoc { origvolume: bucket.to_string(), path: StoragePath::new(minioMetaMultipartBucket.to_string(), pathJoin(&[&self.getMultipartSHADir(bucket, object), uploadID])), versionID: String::new() }, ReadOptions::default()).await {
                     Ok(fi) => fi,
                     Err(err) => return Err(toObjectErr(err, &[bucket, object])),
                 };
@@ -339,7 +338,7 @@ impl erasureObjects {
                 let Some(disk) = disk else {
                     return Err(errDiskNotFound.clone_err());
                 };
-                disk.RenamePart(&GlobalContext, srcBucket, srcEntry, dstBucket, dstEntry, optsMeta, skipParent).await
+                disk.RenamePart(&GlobalContext, RenameMove { src: StoragePath::new(srcBucket, srcEntry), dst: StoragePath::new(dstBucket, dstEntry) }, optsMeta, skipParent).await
             }, index);
         }
 

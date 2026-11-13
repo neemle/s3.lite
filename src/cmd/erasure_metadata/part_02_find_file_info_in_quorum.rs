@@ -147,7 +147,7 @@ pub async fn writeAllMetadataWithRevert(ctx: &Context, disks: &[Option<Arc<dyn S
             let mut fi = files[index].clone();
             fi.Erasure.Index = index + 1;
             if fi.IsValid() {
-                return disks[index].as_ref().unwrap().WriteMetadata(ctx, origbucket.to_string(), bucket.to_string(), prefix.to_string(), fi).await.err();
+                return disks[index].as_ref().unwrap().WriteMetadata(ctx, origbucket.to_string(), StoragePath::new(bucket.to_string(), prefix.to_string()), fi).await.err();
             }
             Some(errFileCorrupt.clone().into())
         });

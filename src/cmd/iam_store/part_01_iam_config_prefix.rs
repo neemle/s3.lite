@@ -139,20 +139,52 @@ pub fn getMappedPolicyPath(name: &str, userType: IAMUserType, isGroup: bool) -> 
     }
 }
 
+// Go time.Time / nil slice spellings for the persisted IAM documents: an unset time is written as
+// 0001-01-01T00:00:00Z (the port keeps the Unix epoch internally, see vendor::time::go_json) and a nil
+// slice is read from `null`.
+mod go_time_map {
+    use super::*;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    #[derive(Serialize, Deserialize)]
+    struct W(#[serde(with = "crate::vendor::time::go_json")] time::Time);
+
+    pub fn serialize<S: Serializer>(m: &HashMap<String, time::Time>, s: S) -> std::result::Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut sorted: Vec<(&String, &time::Time)> = m.iter().collect();
+        sorted.sort_by(|a, b| a.0.cmp(b.0)); // encoding/json sorts map keys
+        let mut out = s.serialize_map(Some(sorted.len()))?;
+        for (k, v) in sorted {
+            out.serialize_entry(k, &W(*v))?;
+        }
+        out.end()
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<HashMap<String, time::Time>, D::Error> {
+        let m: Option<HashMap<String, W>> = Option::deserialize(d)?;
+        Ok(m.unwrap_or_default().into_iter().map(|(k, v)| (k, v.0)).collect())
+    }
+}
+
+fn go_null_vec<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Vec<String>, D::Error> {
+    use serde::Deserialize;
+    Ok(Option::<Vec<String>>::deserialize(d)?.unwrap_or_default())
+}
+
 // UserIdentity represents a user's secret key and their status
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub struct UserIdentity {
     #[serde(rename = "deleted", default, skip_serializing_if = "std::ops::Not::not")]
     pub Deleted: bool,
-    #[serde(rename = "revokedBefore", default)]
+    #[serde(rename = "revokedBefore", default, with = "crate::vendor::time::go_json")]
     pub RevokedBefore: time::Time,
-    #[serde(rename = "expiresAt", default)]
+    #[serde(rename = "expiresAt", default, with = "crate::vendor::time::go_json")]
     pub ExpiresAt: time::Time,
     #[serde(rename = "version", default)]
     pub Version: i64,
     #[serde(rename = "credentials", default)]
     pub Credentials: auth::Credentials,
-    #[serde(rename = "updatedAt", default)]
+    #[serde(rename = "updatedAt", default, with = "crate::vendor::time::go_json")]
     pub UpdatedAt: time::Time,
 }
 
@@ -163,9 +195,9 @@ pub fn newUserIdentity(cred: auth::Credentials) -> UserIdentity {
 // GroupInfo contains info about a group
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub struct GroupInfo {
-    #[serde(rename = "revokedBefore", default)]
+    #[serde(rename = "revokedBefore", default, with = "crate::vendor::time::go_json")]
     pub RevokedBefore: time::Time,
-    #[serde(rename = "memberGrants", default, skip_serializing_if = "HashMap::is_empty")]
+    #[serde(rename = "memberGrants", default, skip_serializing_if = "HashMap::is_empty", with = "go_time_map")]
     pub MemberGrants: HashMap<String, time::Time>,
     #[serde(rename = "deleted", default, skip_serializing_if = "std::ops::Not::not")]
     pub Deleted: bool,
@@ -173,9 +205,9 @@ pub struct GroupInfo {
     pub Version: i64,
     #[serde(rename = "status", default)]
     pub Status: String,
-    #[serde(rename = "members", default)]
+    #[serde(rename = "members", default, deserialize_with = "go_null_vec")]
     pub Members: Vec<String>,
-    #[serde(rename = "updatedAt", default)]
+    #[serde(rename = "updatedAt", default, with = "crate::vendor::time::go_json")]
     pub UpdatedAt: time::Time,
 }
 
@@ -192,7 +224,7 @@ pub struct MappedPolicy {
     pub Version: i64,
     #[serde(rename = "policy", default)]
     pub Policies: String,
-    #[serde(rename = "updatedAt", default)]
+    #[serde(rename = "updatedAt", default, with = "crate::vendor::time::go_json")]
     pub UpdatedAt: time::Time,
 }
 
@@ -237,9 +269,9 @@ pub struct PolicyDoc {
     pub Version: i64,
     #[serde(rename = "Policy", default)]
     pub Policy: policy::Policy,
-    #[serde(rename = "CreateDate", default)]
+    #[serde(rename = "CreateDate", default, with = "crate::vendor::time::go_json")]
     pub CreateDate: time::Time,
-    #[serde(rename = "UpdateDate", default)]
+    #[serde(rename = "UpdateDate", default, with = "crate::vendor::time::go_json")]
     pub UpdateDate: time::Time,
 }
 

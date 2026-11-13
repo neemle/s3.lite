@@ -114,7 +114,7 @@ impl multipartScan {
             return Err(SlowDown {}.into());
         }
         // Request one extra entry to detect overflow, never a silently partial page.
-        let entries = disk.ListDir(&self.ctx, bucket.to_string(), minioMetaMultipartBucket.to_string(), dir.to_string(), remaining as isize + 1).await;
+        let entries = disk.ListDir(&self.ctx, bucket.to_string(), StoragePath::new(minioMetaMultipartBucket.to_string(), dir.to_string()), remaining as isize + 1).await;
         let entries = match entries {
             Err(err) => {
                 if errors::Is(&err, &errFileNotFound) {

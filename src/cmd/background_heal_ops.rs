@@ -142,7 +142,7 @@ impl healRoutine {
                 let r = if task.object == "" {
                     objAPI.HealBucket(ctx, &task.bucket, task.opts.clone()).await
                 } else {
-                    objAPI.HealObject(ctx, &task.bucket, &task.object, &task.versionID, task.opts.clone()).await
+                    objAPI.HealObject(ctx, ObjectRef::new(&task.bucket, &task.object), &task.versionID, task.opts.clone()).await
                 };
                 match r {
                     Ok(r) => res = r,

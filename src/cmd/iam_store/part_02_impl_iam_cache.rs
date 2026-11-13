@@ -336,7 +336,7 @@ impl iamCache {
     }
 }
 
-pub use crate::ports::iam::IAMStorageAPI;
+pub use crate::ports::iam::{IAMStorageAPI, MappedPolicyKey};
 
 // iamStorageWatcher is implemented by `IAMStorageAPI` implementers that
 // additionally support watching storage for changes.

@@ -89,7 +89,7 @@ impl TransitionOptions {
             && self.Tier.is_empty()
             && self.ETag.is_empty()
             && self.RestoreRequest.is_none()
-            && self.RestoreExpiry == chrono::DateTime::<chrono::Utc>::default()
+            && msgp::timeIsGoZero(&self.RestoreExpiry)
             && !self.ExpireRestored
             && self.attempt.is_none()
             && self.owner.is_none()

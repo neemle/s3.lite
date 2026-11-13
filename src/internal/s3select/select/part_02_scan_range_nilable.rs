@@ -192,6 +192,25 @@ impl S3Select {
         Ok(())
     }
 
+    /// newRun returns a fresh S3Select for one evaluation of this (parsed) request: same query and serialization
+    /// settings, with its own runtime state (progress/record reader), so Open/Evaluate/Close need no access to the
+    /// shared, immutable request.
+    pub fn newRun(&self) -> Result<S3Select> {
+        let statement = sql::ParseSelectStatement(&self.Expression)?;
+        Ok(S3Select {
+            XMLName: self.XMLName.clone(),
+            Expression: self.Expression.clone(),
+            ExpressionType: self.ExpressionType.clone(),
+            Input: self.Input.clone(),
+            Output: self.Output.clone(),
+            Progress: self.Progress.clone(),
+            ScanRange: self.ScanRange.clone(),
+            statement: Some(statement),
+            progressReader: None,
+            recordReader: None,
+        })
+    }
+
     pub fn outputRecord(&self) -> Box<dyn sql::Record> {
         match self.Output.format.as_str() {
             csvFormat => return Box::new(csv::NewRecord()),

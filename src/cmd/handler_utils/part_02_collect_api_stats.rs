@@ -143,9 +143,8 @@ pub async fn errorResponseHandler(w: &mut dyn xhttp::ResponseWriter, r: &mut htt
         // for x-amz-write-offset HEADER specified.
         if r.Header.contains_key(xhttp::AmzWriteOffsetBytes) {
             if let Some(tc) = getTraceCtxt(&r.Context()) {
-                let tc = traceCtxtMut(&tc);
-                tc.FuncName = "s3.AppendObject".to_string();
-                traceRecorderMut(&tc.ResponseRecorder).LogErrBody = true;
+                tc.SetFuncName("s3.AppendObject");
+                tc.SetLogErrBody();
             }
 
             writeErrorResponse(&r.Context(), w, getAPIError(ErrNotImplemented), &r.URL);
@@ -154,9 +153,8 @@ pub async fn errorResponseHandler(w: &mut dyn xhttp::ResponseWriter, r: &mut htt
         }
 
         if let Some(tc) = getTraceCtxt(&r.Context()) {
-            let tc = traceCtxtMut(&tc);
-            tc.FuncName = "s3.ValidRequest".to_string();
-            traceRecorderMut(&tc.ResponseRecorder).LogErrBody = true;
+            tc.SetFuncName("s3.ValidRequest");
+            tc.SetLogErrBody();
         }
 
         writeErrorResponse(&r.Context(), w, APIError {

@@ -155,7 +155,11 @@ async fn serveConn(cfg: Arc<serveCfg>, accepted: AcceptedConn) {
     let (connCtx, cancelConn) = cfg.baseCtx.WithCancel();
     let remoteAddr = remote.map(|a| a.to_string()).unwrap_or_default();
 
-    let r: Result<()> = async {
+    // set by a handler that switched protocols (nh::ConnUpgrader): receives the connection once hyper let go of it
+    let upgradeSlot: Arc<parking_lot::Mutex<Option<tokio::sync::oneshot::Sender<nh::UpgradedConn>>>> = Arc::new(parking_lot::Mutex::new(None));
+    let upgradeSlotConn = upgradeSlot.clone();
+    let cancelOnDrop = cancelConn.clone();
+    let r: Result<bool> = async {
         let (io, tlsState): (Conn, Option<tls::ConnectionState>) = match &cfg.tls {
             None => (conn, None),
             Some(t) => {
@@ -174,7 +178,7 @@ async fn serveConn(cfg: Arc<serveCfg>, accepted: AcceptedConn) {
         }
 
         let tracker = Arc::new(activeTracker { n: std::sync::atomic::AtomicUsize::new(0), cfg: cfg.clone(), idle: idle.clone(), h2, tls: tlsState.clone() });
-        let ci = Arc::new(connInfo { cfg: cfg.clone(), remote: remoteAddr.clone(), tls: tlsState, ctx: connCtx.clone(), tracker });
+        let ci = Arc::new(connInfo { cfg: cfg.clone(), remote: remoteAddr.clone(), tls: tlsState, ctx: connCtx.clone(), tracker, upgrade: upgradeSlotConn, h2 });
         let svc = hyper::service::service_fn(move |req: hyper::Request<hyper::body::Incoming>| {
             let ci = ci.clone();
             async move { Ok::<_, std::convert::Infallible>(serve_one(ci, req).await) }
@@ -195,14 +199,33 @@ async fn serveConn(cfg: Arc<serveCfg>, accepted: AcceptedConn) {
             // read, Connection: close) it half-closes and keeps discarding what the client still sends, so the reply is
             // not destroyed by a TCP reset. hyper would drop the transport right away.
             let parts = b.serve_connection(io, svc).without_shutdown().await?;
+            // A handler that answered 101 Switching Protocols takes the connection over (the grid websocket): no
+            // deadlines apply to it any more (the new protocol manages its own), and it is not ours to close.
+            let taken = upgradeSlot.lock().take();
+            if let Some(tx) = taken {
+                idle.ClearTimeouts();
+                cfg.state(&idle, StateHijacked);
+                let inner: Conn = parts.io.into_inner();
+                let up = nh::UpgradedConn { io: Box::new(upgradedIo { inner, cancel: Some(cancelOnDrop) }), buffered: parts.read_buf.to_vec() };
+                if tx.send(up).is_err() {
+                    // the handler is gone: nobody will close the connection
+                    return Ok(false);
+                }
+                return Ok(true);
+            }
             lingerClose(parts.io.into_inner()).await;
         }
-        Ok(())
+        Ok(false)
     }
     .await;
 
-    // the client connection is gone (or done): cancel everything still running on it
-    cancelConn();
+    // the client connection is gone (or done): cancel everything still running on it. A connection that was taken
+    // over lives on, its context ends with the connection (upgradedIo).
+    let upgraded = matches!(r, Ok(true));
+    if !upgraded {
+        cancelConn();
+    }
+    let r = r.map(|_| ());
     if let Err(e) = r {
         if let Some(log) = &cfg.errorLog {
             log(&format!("http: serve error from {}: {}", remoteAddr, e));
@@ -271,6 +294,41 @@ struct connInfo {
     tls: Option<tls::ConnectionState>,
     ctx: context::Context,
     tracker: Arc<activeTracker>,
+    // receives the connection when a handler switched protocols, see nh::ConnUpgrader
+    upgrade: Arc<parking_lot::Mutex<Option<tokio::sync::oneshot::Sender<nh::UpgradedConn>>>>,
+    h2: bool,
+}
+
+// upgradedIo - a connection a handler took over (websocket upgrade): dropping it ends the connection's context.
+struct upgradedIo {
+    inner: Conn,
+    cancel: Option<context::CancelFunc>,
+}
+
+impl Drop for upgradedIo {
+    fn drop(&mut self) {
+        if let Some(c) = self.cancel.take() {
+            c();
+        }
+    }
+}
+
+impl tokio::io::AsyncRead for upgradedIo {
+    fn poll_read(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut self.inner).poll_read(cx, buf)
+    }
+}
+
+impl tokio::io::AsyncWrite for upgradedIo {
+    fn poll_write(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: &[u8]) -> std::task::Poll<std::io::Result<usize>> {
+        std::pin::Pin::new(&mut self.inner).poll_write(cx, buf)
+    }
+    fn poll_flush(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut self.inner).poll_flush(cx)
+    }
+    fn poll_shutdown(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut self.inner).poll_shutdown(cx)
+    }
 }
 
 type respBody = http_body_util::combinators::UnsyncBoxBody<bytes::Bytes, std::convert::Infallible>;
@@ -302,6 +360,8 @@ struct chanResponseWriter {
     wroteHeader: bool,
     head_tx: Option<tokio::sync::oneshot::Sender<(i32, nh::Header)>>,
     body_tx: tokio::sync::mpsc::Sender<bytes::Bytes>,
+    upgrade: Arc<parking_lot::Mutex<Option<tokio::sync::oneshot::Sender<nh::UpgradedConn>>>>,
+    h2: bool,
 }
 
 impl nh::ResponseWriter for chanResponseWriter {
@@ -340,6 +400,26 @@ impl nh::ResponseWriter for chanResponseWriter {
     }
     fn as_flusher(&mut self) -> Option<&mut dyn nh::Flusher> {
         Some(self)
+    }
+    fn as_upgrader(&mut self) -> Option<&mut dyn nh::ConnUpgrader> {
+        Some(self)
+    }
+}
+
+impl nh::ConnUpgrader for chanResponseWriter {
+    // Answers 101 (hyper switches the connection to "upgraded" once the reply is written, and serveConn then hands
+    // the transport to the waiting future).
+    fn Upgrade(&mut self) -> Result<BoxFuture<'static, Result<nh::UpgradedConn>>> {
+        if self.h2 {
+            return Err(anyhow!("http: HTTP/2 connections cannot be upgraded"));
+        }
+        if self.wroteHeader {
+            return Err(anyhow!("http: reply already started"));
+        }
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        *self.upgrade.lock() = Some(tx);
+        self.WriteHeader(101);
+        Ok(Box::pin(async move { rx.await.map_err(|_| anyhow!("http: connection closed before the upgrade completed")) }))
     }
 }
 
@@ -395,7 +475,8 @@ async fn serve_one(ci: Arc<connInfo>, req: hyper::Request<hyper::body::Incoming>
     let mut u = nu::ParseRequestURI(&rawURI).unwrap_or_default();
     let mut header = nh::Header::new();
     for (k, v) in parts.headers.iter() {
-        header.Add(k.as_str(), String::from_utf8_lossy(v.as_bytes()).to_string());
+        // header values are arbitrary bytes (Go keeps them as is): keep every byte (see msgp::GoStringFromBytes)
+        header.AddBytes(k.as_str(), v.as_bytes());
     }
     // HTTP/2 carries the host in :authority, HTTP/1 in the Host header
     let host = match header.Get("Host") {
@@ -442,8 +523,10 @@ async fn serve_one(ci: Arc<connInfo>, req: hyper::Request<hyper::body::Incoming>
     let (head_tx, head_rx) = tokio::sync::oneshot::channel();
     let (body_tx, mut body_rx) = tokio::sync::mpsc::channel::<bytes::Bytes>(16);
     let handler = ci.cfg.handler.clone();
+    let upgradeSlot = ci.upgrade.clone();
+    let upgradeH2 = ci.h2;
     tokio::spawn(async move {
-        let mut w = chanResponseWriter { header: nh::Header::new(), wroteHeader: false, head_tx: Some(head_tx), body_tx };
+        let mut w = chanResponseWriter { header: nh::Header::new(), wroteHeader: false, head_tx: Some(head_tx), body_tx, upgrade: upgradeSlot, h2: upgradeH2 };
         handler.ServeHTTP(&mut w, &mut r).await;
         if !w.wroteHeader {
             nh::ResponseWriter::WriteHeader(&mut w, 200);
@@ -464,13 +547,18 @@ async fn serve_one(ci: Arc<connInfo>, req: hyper::Request<hyper::body::Incoming>
     let mut resp = hyper::Response::builder().status(hyper::StatusCode::from_u16(status as u16).unwrap_or(hyper::StatusCode::OK));
     for (k, vs) in hdr.iter() {
         for v in vs {
-            if let (Ok(n), Ok(v)) = (hyper::header::HeaderName::from_bytes(k.as_bytes()), hyper::header::HeaderValue::from_str(v)) {
+            if let (Ok(n), Ok(v)) = (hyper::header::HeaderName::from_bytes(k.as_bytes()), hyper::header::HeaderValue::from_bytes(&hdr.WireBytes(v))) {
                 resp = resp.header(n, v);
             }
         }
     }
-    let stream = futures::stream::unfold(body_rx, |mut rx| async move { rx.recv().await.map(|b| (Ok::<_, std::convert::Infallible>(hyper::body::Frame::data(b)), rx)) });
-    let inner: respBody = http_body_util::StreamBody::new(stream).boxed_unsync();
+    // a protocol switch has no body (and the handler stays busy for as long as the new protocol runs)
+    let inner: respBody = if status == 101 {
+        http_body_util::Empty::<bytes::Bytes>::new().map_err(|never| match never {}).boxed_unsync()
+    } else {
+        let stream = futures::stream::unfold(body_rx, |mut rx| async move { rx.recv().await.map(|b| (Ok::<_, std::convert::Infallible>(hyper::body::Frame::data(b)), rx)) });
+        http_body_util::StreamBody::new(stream).boxed_unsync()
+    };
     resp.body(guardedBody { inner, _guard: guard }).unwrap()
 }
 

@@ -718,7 +718,7 @@ impl objectAPIHandlers {
             opts.UserDefined.remove(xhttp::AmzObjectTagging);
         }
 
-        let objInfo = match ObjectLayer::PutObject(&objectAPI, &ctx, &bucket, &object, pReader, opts).await {
+        let objInfo = match ObjectLayer::PutObject(&objectAPI, &ctx, ObjectRef::new(&bucket, &object), pReader, opts).await {
             Ok(o) => o,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -847,8 +847,7 @@ pub struct g07PostSharedHash(pub Arc<hash::Reader>);
 
 impl std::io::Read for g07PostSharedHash {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        // SAFETY: mirrors Go pointer sharing; reads are serialized by the single consumer.
-        let r = unsafe { &mut *(Arc::as_ptr(&self.0) as *mut hash::Reader) };
-        std::io::Read::read(r, buf)
+        // hash::Reader serializes reads on its own mutex (Go aliases the *hash.Reader pointer).
+        self.0.read_shared(buf)
     }
 }

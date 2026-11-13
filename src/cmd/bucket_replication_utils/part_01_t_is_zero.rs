@@ -16,7 +16,7 @@ use super::*;
 
 // time.Time zero value is represented by DateTime::<Utc>::default() (unix epoch) in this port.
 pub(super) fn tIsZero(t: &DateTime<Utc>) -> bool {
-    *t == DateTime::<Utc>::default()
+    msgp::timeIsGoZero(t)
 }
 
 //go:generate msgp -file=$GOFILE

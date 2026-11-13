@@ -1898,3 +1898,45 @@ impl WriteAllHandlerParams {
 }
 
 // MANUAL(msgp_gen): VolsInfo: named slice type []VolInfo (needs a manual codec)
+
+// ===== HAND-PORTED (kept by scripts/msgp_gen.py when it regenerates this file; bodies are 1:1 from the Go *_gen.go) =====
+
+// PORTED(msgp): VolsInfo is a Go slice type ([]VolInfo); the Rust alias of Vec<VolInfo> cannot carry methods, so
+// the codec is a pair of free functions. Every element is a tuple (array of 3): Name, Created, Deleted.
+pub fn VolsInfo_MarshalMsg(z: &VolsInfo, b: Vec<u8>) -> Result<Vec<u8>> {
+    let mut o = b;
+    o = msgp::AppendArrayHeader(o, z.len() as u32);
+    for v in z.iter() {
+        // array header, size 3
+        o.push(0x93);
+        o = msgp::AppendString(o, &v.Name);
+        o = msgp::AppendGoTime(o, v.Created);
+        o = msgp::AppendGoTime(o, v.Deleted);
+    }
+    Ok(o)
+}
+
+pub fn VolsInfo_UnmarshalMsg<'a>(z: &mut VolsInfo, bts: &'a [u8]) -> Result<&'a [u8]> {
+    let (n, mut bts) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &[])?;
+    // every element takes at least one byte: a length larger than the input is a truncated message
+    if n as usize > bts.len() {
+        return Err(msgp::ErrShortBytes());
+    }
+    z.clear();
+    for i in 0..n {
+        let (sz, r) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &[&i.to_string()])?;
+        if sz != 3 {
+            return Err(Error::new(msgp::ArrayError { Wanted: 3, Got: sz }));
+        }
+        let mut v = VolInfo::default();
+        let (name, r) = msgp::Wrap(msgp::ReadStringBytes(r), &[&i.to_string(), "Name"])?;
+        v.Name = name;
+        let (c, r) = msgp::Wrap(msgp::ReadGoTimeBytes(r), &[&i.to_string(), "Created"])?;
+        v.Created = c;
+        let (d, r) = msgp::Wrap(msgp::ReadGoTimeBytes(r), &[&i.to_string(), "Deleted"])?;
+        v.Deleted = d;
+        bts = r;
+        z.push(v);
+    }
+    Ok(bts)
+}

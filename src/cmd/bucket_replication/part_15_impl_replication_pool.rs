@@ -165,7 +165,7 @@ pub async fn loadBucketResyncMetadata(ctx: &Context, bucket: &str, objAPI: Arc<d
         return Err(anyhow!("resyncMeta: unknown version: {}", version));
     }
     // OK, parse data.
-    brs = rmp_serde::from_slice::<BucketReplicationResyncStatus>(&data[4..])?; // brs.UnmarshalMsg(data[4:])
+    brs.UnmarshalMsg(&data[4..])?;
 
     if brs.Version == resyncMetaVersionV1 {
     } else {
@@ -182,9 +182,7 @@ pub async fn saveResyncStatus(ctx: &Context, bucket: &str, brs: &BucketReplicati
     data[0..2].copy_from_slice(&(resyncMetaFormat as u16).to_le_bytes());
     data[2..4].copy_from_slice(&(resyncMetaVersion as u16).to_le_bytes());
 
-    let body = rmp_serde::to_vec_named(brs)?; // brs.MarshalMsg(data)
-    data.extend_from_slice(&body);
-    let buf = data;
+    let buf = brs.MarshalMsg(data)?;
 
     let configFile = path::Join(&[bucketMetaPrefix, bucket, replicationDir, resyncFileName]);
     saveConfig(ctx, &objectAPI, &configFile, &buf).await
@@ -210,7 +208,7 @@ pub async fn getReplicationDiff(ctx: &Context, objAPI: Arc<dyn ObjectLayer>, buc
     };
 
     let (objInfoCh_tx, mut objInfoCh) = tokio::sync::mpsc::channel::<itemOrErr<ObjectInfo>>(10);
-    if let Err(err) = objAPI.Walk(ctx, bucket, &opts.Prefix, objInfoCh_tx, WalkOptions::default()).await {
+    if let Err(err) = objAPI.Walk(ctx, BucketPrefix::new(bucket, &opts.Prefix), objInfoCh_tx, WalkOptions::default()).await {
         replLogIf(ctx, OwnedErr(&err), &[]);
         return Err(err);
     }

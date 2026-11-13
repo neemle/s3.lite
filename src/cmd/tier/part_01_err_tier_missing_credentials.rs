@@ -87,13 +87,6 @@ pub struct TierConfigMgr {
     pub lastRefreshedAt: PLRwLock<DateTime<Utc>>, // `msg:"-"`
 }
 
-// stand-in for the msgp generated (tier_gen.go) wire form of TierConfigMgr
-#[derive(Serialize, Deserialize, Default)]
-pub(super) struct TierConfigMgrMsg {
-    #[serde(rename = "tiers", default)]
-    pub(super) Tiers: HashMap<String, madmin::TierConfig>,
-}
-
 // struct { success, failure int64 }
 #[derive(Debug, Clone, Copy, Default)]
 pub struct tierRequestsStat {

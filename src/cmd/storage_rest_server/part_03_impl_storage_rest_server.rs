@@ -117,7 +117,7 @@ impl storageRESTServer {
             self.writeErrorResponse(&w, err.into());
             return;
         }
-        let preq: ReadPartsReq = match rmp_serde::from_slice(&raw) {
+        let preq: ReadPartsReq = match msgpDecodeBytes(&raw) {
             Err(err) => {
                 self.writeErrorResponse(&w, err.into());
                 return;
@@ -330,7 +330,7 @@ impl storageRESTServer {
             Ok(d) => d,
         };
         for _ in 0..totalVersions {
-            let dst: FileInfoVersions = match rmp_serde::from_read(&mut decoder) {
+            let dst: FileInfoVersions = match msgpDecode(&mut decoder) {
                 // dst.DecodeMsg(decoder)
                 Err(err) => {
                     self.writeErrorResponse(&w, err.into());
@@ -355,7 +355,7 @@ impl storageRESTServer {
             }
         }
 
-        let buf = rmp_serde::to_vec_named(&dErrsResp).unwrap_or_default(); // dErrsResp.MarshalMsg(nil)
+        let buf = dErrsResp.MarshalMsg(Vec::new()).unwrap_or_default(); // dErrsResp.MarshalMsg(nil)
         w.Write(&buf);
     }
 

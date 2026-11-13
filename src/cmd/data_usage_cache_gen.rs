@@ -504,3 +504,173 @@ impl versionsHistogram {
     }
 }
 
+
+// ===== HAND-PORTED (kept by scripts/msgp_gen.py when it regenerates this file; bodies are 1:1 from the Go *_gen.go) =====
+
+// PORTED(msgp): dataUsageEntryV2 .. dataUsageEntryV7 and dataUsageCacheV2 .. dataUsageCacheV7. Go generates only the
+// decoders for these legacy types (`msgp:encode ignore`, `msgp:marshal ignore`), used by dataUsageCache.deserialize
+// to migrate caches written by older servers. V2..V6 entries are tuples (arrays), V7 is a map with short keys.
+
+/// dataUsageHashMap.UnmarshalMsg: a map[string]struct{} that Go writes as an array of its keys.
+fn usageReadChildren<'a>(bts: &'a [u8]) -> Result<(dataUsageHashMap, &'a [u8])> {
+    let (n, mut bts) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &["Children"])?;
+    let mut m = dataUsageHashMap::new();
+    for _ in 0..n {
+        let (k, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["Children"])?;
+        m.insert(k);
+        bts = r;
+    }
+    Ok((m, bts))
+}
+
+fn usageTupleHeader<'a>(bts: &'a [u8], want: u32) -> Result<&'a [u8]> {
+    let (n, bts) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &[])?;
+    if n != want {
+        return Err(Error::new(msgp::ArrayError { Wanted: want, Got: n }));
+    }
+    Ok(bts)
+}
+
+impl dataUsageEntryV2 {
+    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+        let z = self;
+        let mut bts = usageTupleHeader(bts, 4)?;
+        (z.Size, bts) = msgp::Wrap(msgp::ReadInt64Bytes(bts), &["Size"])?;
+        (z.Objects, bts) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["Objects"])?;
+        bts = msgp::Wrap(z.ObjSizes.UnmarshalMsg(bts), &["ObjSizes"])?;
+        (z.Children, bts) = usageReadChildren(bts)?;
+        Ok(bts)
+    }
+}
+
+impl dataUsageEntryV3 {
+    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+        let z = self;
+        let mut bts = usageTupleHeader(bts, 4)?;
+        (z.Size, bts) = msgp::Wrap(msgp::ReadInt64Bytes(bts), &["Size"])?;
+        (z.Objects, bts) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["Objects"])?;
+        bts = msgp::Wrap(z.ObjSizes.UnmarshalMsg(bts), &["ObjSizes"])?;
+        (z.Children, bts) = usageReadChildren(bts)?;
+        Ok(bts)
+    }
+}
+
+impl dataUsageEntryV4 {
+    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+        let z = self;
+        let mut bts = usageTupleHeader(bts, 4)?;
+        (z.Children, bts) = usageReadChildren(bts)?;
+        (z.Size, bts) = msgp::Wrap(msgp::ReadInt64Bytes(bts), &["Size"])?;
+        (z.Objects, bts) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["Objects"])?;
+        bts = msgp::Wrap(z.ObjSizes.UnmarshalMsg(bts), &["ObjSizes"])?;
+        Ok(bts)
+    }
+}
+
+impl dataUsageEntryV5 {
+    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+        let z = self;
+        let mut bts = usageTupleHeader(bts, 6)?;
+        (z.Children, bts) = usageReadChildren(bts)?;
+        (z.Size, bts) = msgp::Wrap(msgp::ReadInt64Bytes(bts), &["Size"])?;
+        (z.Objects, bts) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["Objects"])?;
+        (z.Versions, bts) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["Versions"])?;
+        bts = msgp::Wrap(z.ObjSizes.UnmarshalMsg(bts), &["ObjSizes"])?;
+        (z.Compacted, bts) = msgp::Wrap(msgp::ReadBoolBytes(bts), &["Compacted"])?;
+        Ok(bts)
+    }
+}
+
+impl dataUsageEntryV6 {
+    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+        let z = self;
+        let mut bts = usageTupleHeader(bts, 6)?;
+        (z.Children, bts) = usageReadChildren(bts)?;
+        (z.Size, bts) = msgp::Wrap(msgp::ReadInt64Bytes(bts), &["Size"])?;
+        (z.Objects, bts) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["Objects"])?;
+        (z.Versions, bts) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["Versions"])?;
+        bts = msgp::Wrap(z.ObjSizes.UnmarshalMsg(bts), &["ObjSizes"])?;
+        (z.Compacted, bts) = msgp::Wrap(msgp::ReadBoolBytes(bts), &["Compacted"])?;
+        Ok(bts)
+    }
+}
+
+impl dataUsageEntryV7 {
+    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+        let z = self;
+        let (mut n, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+        // clearomitted: a key that is absent decodes as the zero value (the allTierStats pointer is `omitempty`)
+        z.AllTierStats = None;
+        while n > 0 {
+            n -= 1;
+            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            bts = rest;
+            match msgp::UnsafeString(field) {
+                "ch" => (z.Children, bts) = usageReadChildren(bts)?,
+                "sz" => (z.Size, bts) = msgp::Wrap(msgp::ReadInt64Bytes(bts), &["Size"])?,
+                "os" => (z.Objects, bts) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["Objects"])?,
+                "vs" => (z.Versions, bts) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["Versions"])?,
+                "dms" => (z.DeleteMarkers, bts) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["DeleteMarkers"])?,
+                "szs" => bts = msgp::Wrap(z.ObjSizes.UnmarshalMsg(bts), &["ObjSizes"])?,
+                "vh" => bts = msgp::Wrap(z.ObjVersions.UnmarshalMsg(bts), &["ObjVersions"])?,
+                "ats" => {
+                    if msgp::IsNil(bts) {
+                        bts = msgp::Wrap(msgp::ReadNilBytes(bts), &["AllTierStats"])?;
+                        z.AllTierStats = None;
+                    } else {
+                        let mut a = allTierStats::default();
+                        bts = msgp::Wrap(a.UnmarshalMsg(bts), &["AllTierStats"])?;
+                        z.AllTierStats = Some(Box::new(a));
+                    }
+                }
+                "c" => (z.Compacted, bts) = msgp::Wrap(msgp::ReadBoolBytes(bts), &["Compacted"])?,
+                _ => bts = msgp::Wrap(msgp::Skip(bts), &[])?,
+            }
+        }
+        Ok(bts)
+    }
+}
+
+macro_rules! usage_cache_legacy {
+    ($($cache:ident => $entry:ident),* $(,)?) => {
+        $(
+            impl $cache {
+                pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+                    let z = self;
+                    let (mut n, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+                    while n > 0 {
+                        n -= 1;
+                        let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+                        bts = rest;
+                        match msgp::UnsafeString(field) {
+                            "Info" => bts = msgp::Wrap(z.Info.UnmarshalMsg(bts), &["Info"])?,
+                            "Cache" => {
+                                let (mut m, mut r) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &["Cache"])?;
+                                z.Cache.clear();
+                                while m > 0 {
+                                    m -= 1;
+                                    let (k, r2) = msgp::Wrap(msgp::ReadStringBytes(r), &["Cache"])?;
+                                    let mut e = $entry::default();
+                                    r = msgp::Wrap(e.UnmarshalMsg(r2), &["Cache", &k])?;
+                                    z.Cache.insert(k, e);
+                                }
+                                bts = r;
+                            }
+                            _ => bts = msgp::Wrap(msgp::Skip(bts), &[])?,
+                        }
+                    }
+                    Ok(bts)
+                }
+            }
+        )*
+    };
+}
+
+usage_cache_legacy!(
+    dataUsageCacheV2 => dataUsageEntryV2,
+    dataUsageCacheV3 => dataUsageEntryV3,
+    dataUsageCacheV4 => dataUsageEntryV4,
+    dataUsageCacheV5 => dataUsageEntryV5,
+    dataUsageCacheV6 => dataUsageEntryV6,
+    dataUsageCacheV7 => dataUsageEntryV7,
+);

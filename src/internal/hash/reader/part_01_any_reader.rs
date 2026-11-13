@@ -137,14 +137,21 @@ pub struct RequestTrailer(pub crate::vendor::net_http::Header);
 // If the reference values for the ETag and content SHA26
 // are not empty then it will check whether the computed
 // match the reference values.
+//
+// Go shares the `*Reader` between goroutines and mutates it through the pointer. Here the mutable state lives in
+// `ReaderState` behind a mutex, so a shared `Arc<Reader>` is read and configured through `&self` methods; the lock is
+// only ever held across plain synchronous reads (never across an `.await`).
 pub struct Reader {
+    pub(super) size: i64,
+    pub(super) actualSize: i64,
+    pub(super) state: PMutex<ReaderState>,
+}
+
+pub struct ReaderState {
     pub src: Box<dyn AnyReader>,
     pub bytesRead: i64,
     pub expectedMin: i64,
     pub expectedMax: i64,
-
-    pub size: i64,
-    pub actualSize: i64,
 
     pub checksum: etag::ETag,
     pub contentSHA256: Vec<u8>,
@@ -237,7 +244,11 @@ pub fn newReader(ctx: CancellationToken, src: Box<dyn AnyReader>, size: i64, md5
     // Merge the size, MD5 and SHA256 values if src is a Reader.
     // The size may be set to -1 by callers if unknown.
     match src.takeHashReader() {
-        Some(mut r) => {
+        Some(mut taken) => {
+            // `taken` is owned here (not yet shared), so its state is reached without locking.
+            let rsize = taken.size;
+            let ractual = taken.actualSize;
+            let r = taken.state.get_mut();
             if r.bytesRead > 0 {
                 return Err(anyhow!("hash: already read from hash reader"));
             }
@@ -253,25 +264,25 @@ pub fn newReader(ctx: CancellationToken, src: Box<dyn AnyReader>, size: i64, md5
                     CalculatedSHA256: sha256Hex.to_string(),
                 }));
             }
-            if r.size >= 0 && size >= 0 && r.size != size {
-                return Err(Error::from(SizeMismatch { Want: r.size, Got: size }));
+            if rsize >= 0 && size >= 0 && rsize != size {
+                return Err(Error::from(SizeMismatch { Want: rsize, Got: size }));
             }
 
             r.checksum = etag::ETag(MD5.clone());
             r.contentSHA256 = SHA256.clone();
-            if r.size < 0 && size >= 0 {
+            if rsize < 0 && size >= 0 {
                 let old = std::mem::replace(&mut r.src, Box::new(PlainReader(Box::new(std::io::empty()))));
                 let shared = Arc::new(PMutex::new(old));
                 r.src = Box::new(EtagWrapReader(etag::Wrap(
                     Box::new(AsyncAdapter(ioutil::HardLimitReader(Box::new(SharedAny(shared.clone())), size))),
                     Some(Arc::new(SharedAny(shared))),
                 )));
-                r.size = size;
+                taken.size = size;
             }
-            if r.actualSize <= 0 && actualSize >= 0 {
-                r.actualSize = actualSize;
+            if ractual <= 0 && actualSize >= 0 {
+                taken.actualSize = actualSize;
             }
-            return Ok(r);
+            return Ok(taken);
         }
         None => {}
     }
@@ -299,9 +310,10 @@ pub fn newReader(ctx: CancellationToken, src: Box<dyn AnyReader>, size: i64, md5
         h = Some(Box::new(sha256::New()));
     }
     Ok(Reader {
-        src: src,
         size: size,
         actualSize: actualSize,
+        state: PMutex::new(ReaderState {
+        src: src,
         checksum: etag::ETag(MD5),
         contentSHA256: SHA256,
         sha256: h,
@@ -315,6 +327,7 @@ pub fn newReader(ctx: CancellationToken, src: Box<dyn AnyReader>, size: i64, md5
         ServerSideHasher: None,
         ServerSideChecksumResult: None,
         trailer: None,
+        }),
     })
 }
 

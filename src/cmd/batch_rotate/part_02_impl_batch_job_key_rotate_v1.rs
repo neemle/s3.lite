@@ -141,7 +141,7 @@ impl BatchJobKeyRotateV1 {
                     Some(z) if pool >= 0 => {
                         z.serverPools[pool as usize].GetObjectNInfo(ctx, &r.Bucket, &encodeDirObject(&oi.Name), None, &http::Header::default(), readOpts).await?
                     }
-                    _ => api.GetObjectNInfo(ctx, &r.Bucket, &oi.Name, None, http::Header::default(), readOpts).await?,
+                    _ => api.GetObjectNInfo(ctx, ObjectRef::new(&r.Bucket, &oi.Name), ReadRequest { rs: None, h: http::Header::default() }, readOpts).await?,
                 };
                 // gr is closed when the reader that owns it is dropped (defer gr.Close()).
                 let actualSize = gr.ObjInfo.GetActualSize()?;
@@ -215,7 +215,7 @@ impl BatchJobKeyRotateV1 {
                 }
                 _ => {
                     let oiName = oi.Name.clone();
-                    api.CopyObject(ctx, &r.Bucket, &oiName, &r.Bucket, &oiName, oi, srcOpts, dstOpts).await?;
+                    api.CopyObject(ctx, CopySpec { srcBucket: &r.Bucket, srcObject: &oiName, dstBucket: &r.Bucket, dstObject: &oiName, srcInfo: oi, srcOpts, dstOpts }).await?;
                 }
             }
             Ok(())
@@ -300,9 +300,8 @@ pub struct batchRotateSharedHash(pub Arc<hash::Reader>);
 
 impl std::io::Read for batchRotateSharedHash {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        // SAFETY: mirrors Go pointer sharing; reads are serialized by the single consumer.
-        let r = unsafe { &mut *(Arc::as_ptr(&self.0) as *mut hash::Reader) };
-        std::io::Read::read(r, buf)
+        // hash::Reader serializes reads on its own mutex (Go aliases the *hash.Reader pointer).
+        self.0.read_shared(buf)
     }
 }
 

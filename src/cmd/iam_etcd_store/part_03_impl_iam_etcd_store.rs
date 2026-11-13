@@ -101,8 +101,14 @@ impl IAMStorageAPI for IAMEtcdStore {
     async fn loadUsers(&self, ctx: &Context, userType: IAMUserType, m: &mut HashMap<String, UserIdentity>) -> Result<()> { IAMEtcdStore::loadUsers(self, ctx, userType, m).await }
     async fn loadGroup(&self, ctx: &Context, group: &str, m: &mut HashMap<String, GroupInfo>) -> Result<()> { IAMEtcdStore::loadGroup(self, ctx, group, m).await }
     async fn loadGroups(&self, ctx: &Context, m: &mut HashMap<String, GroupInfo>) -> Result<()> { IAMEtcdStore::loadGroups(self, ctx, m).await }
-    async fn loadMappedPolicy(&self, ctx: &Context, name: &str, userType: IAMUserType, isGroup: bool, m: &xsync::MapOf<String, MappedPolicy>) -> Result<()> { IAMEtcdStore::loadMappedPolicy(self, ctx, name, userType, isGroup, m).await }
-    async fn loadMappedPolicyWithRetry(&self, ctx: &Context, name: &str, userType: IAMUserType, isGroup: bool, m: &xsync::MapOf<String, MappedPolicy>, retries: i64) -> Result<()> { IAMEtcdStore::loadMappedPolicyWithRetry(self, ctx, name, userType, isGroup, m, retries).await }
+    async fn loadMappedPolicy(&self, ctx: &Context, key: MappedPolicyKey<'_>, m: &xsync::MapOf<String, MappedPolicy>) -> Result<()> {
+        let name = key.name;
+        let userType = key.userType;
+        let isGroup = key.isGroup; IAMEtcdStore::loadMappedPolicy(self, ctx, name, userType, isGroup, m).await }
+    async fn loadMappedPolicyWithRetry(&self, ctx: &Context, key: MappedPolicyKey<'_>, m: &xsync::MapOf<String, MappedPolicy>, retries: i64) -> Result<()> {
+        let name = key.name;
+        let userType = key.userType;
+        let isGroup = key.isGroup; IAMEtcdStore::loadMappedPolicyWithRetry(self, ctx, name, userType, isGroup, m, retries).await }
     async fn loadMappedPolicies(&self, ctx: &Context, userType: IAMUserType, isGroup: bool, m: &xsync::MapOf<String, MappedPolicy>) -> Result<()> { IAMEtcdStore::loadMappedPolicies(self, ctx, userType, isGroup, m).await }
     async fn saveIAMConfig(&self, ctx: &Context, item: &(dyn Any + Send + Sync), path: &str, opts: Vec<options>) -> Result<()> { IAMEtcdStore::saveIAMConfig(self, ctx, item, path, opts).await }
     async fn loadIAMConfig(&self, ctx: &Context, item: &mut (dyn Any + Send + Sync), path: &str) -> Result<()> { IAMEtcdStore::loadIAMConfig(self, ctx, item, path).await }

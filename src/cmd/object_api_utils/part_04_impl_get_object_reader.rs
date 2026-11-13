@@ -164,7 +164,7 @@ impl PutObjReader {
         if t.IsSet() {
             return t;
         }
-        checksumReader.ServerSideChecksumType.clone()
+        checksumReader.ServerSideChecksumType()
     }
 
     // contentChecksum returns the effective checksum for part metadata. A
@@ -178,7 +178,7 @@ impl PutObjReader {
         if let Some(checksum) = checksumReader.ContentCRC() {
             return Some(checksum);
         }
-        if let Some(checksum) = checksumReader.ServerSideChecksumResult.as_ref() {
+        if let Some(checksum) = checksumReader.ServerSideChecksumResult() {
             if checksum.Valid() {
                 let mut m = HashMap::new();
                 m.insert(checksum.Type.String(), checksum.Encoded.clone());
@@ -193,7 +193,7 @@ impl PutObjReader {
     // compressed or encrypted data and thus any checksum from that would be incorrect.
     pub fn RawServerSideChecksumResult(&self) -> Option<hash::Checksum> {
         if let Some(checksumReader) = self.checksumReader.as_ref() {
-            return checksumReader.ServerSideChecksumResult.clone();
+            return checksumReader.ServerSideChecksumResult();
         }
         None
     }

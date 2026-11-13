@@ -47,10 +47,103 @@ pub fn IsNil(b: &[u8]) -> bool {
     !b.is_empty() && b[0] == 0xc0
 }
 
+/// GoByteEscape marks an escaped byte in a Rust String that carries Go string bytes. Go strings hold any
+/// bytes (a msgp 'str' is not validated), a Rust String only UTF-8. GoStringFromBytes keeps every byte of an
+/// invalid sequence by writing GoByteEscape followed by U+F700+byte (U+F780..U+F7FF), and doubles a genuine
+/// GoByteEscape; GoStringToBytes reverses it. The marker is a Unicode noncharacter (U+FDD0), which does not
+/// occur in interchanged text, so ordinary strings (valid UTF-8) pass through untouched and the round trip
+/// is exact for every byte sequence.
+pub const GoByteEscape: char = '\u{FDD0}';
+
+fn goPushEscaped(out: &mut String, s: &str) {
+    if !s.contains(GoByteEscape) {
+        out.push_str(s);
+        return;
+    }
+    for c in s.chars() {
+        out.push(c);
+        if c == GoByteEscape {
+            out.push(c);
+        }
+    }
+}
+
+/// GoStringFromBytes converts the bytes of a Go string to a Rust String without losing a byte
+/// (see GoByteEscape).
+pub fn GoStringFromBytes(v: &[u8]) -> String {
+    if let Ok(s) = std::str::from_utf8(v) {
+        if !s.contains(GoByteEscape) {
+            return s.to_owned();
+        }
+    }
+    let mut out = String::with_capacity(v.len() + 8);
+    let mut rest = v;
+    while !rest.is_empty() {
+        match std::str::from_utf8(rest) {
+            Ok(s) => {
+                goPushEscaped(&mut out, s);
+                break;
+            }
+            Err(e) => {
+                let (valid, after) = rest.split_at(e.valid_up_to());
+                if let Ok(s) = std::str::from_utf8(valid) {
+                    goPushEscaped(&mut out, s);
+                }
+                // error_len() is None for a sequence cut off by the end of the input: all of it is invalid.
+                let n = e.error_len().unwrap_or(after.len()).max(1);
+                for &b in &after[..n] {
+                    out.push(GoByteEscape);
+                    out.push(char::from_u32(0xF700 + b as u32).unwrap_or('\u{FFFD}'));
+                }
+                rest = &after[n..];
+            }
+        }
+    }
+    out
+}
+
+/// GoStringToBytes returns the bytes a Go string holds for a Rust String made by GoStringFromBytes
+/// (the identity for every string that has no GoByteEscape).
+pub fn GoStringToBytes(s: &str) -> std::borrow::Cow<'_, [u8]> {
+    if !s.contains(GoByteEscape) {
+        return std::borrow::Cow::Borrowed(s.as_bytes());
+    }
+    let mut out: Vec<u8> = Vec::with_capacity(s.len());
+    let mut it = s.chars().peekable();
+    let mut buf = [0u8; 4];
+    while let Some(c) = it.next() {
+        if c != GoByteEscape {
+            out.extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
+            continue;
+        }
+        match it.peek().copied() {
+            Some(n) if n == GoByteEscape => {
+                it.next();
+                out.extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
+            }
+            Some(n) if (0xF780..=0xF7FF).contains(&(n as u32)) => {
+                it.next();
+                out.push((n as u32 - 0xF700) as u8);
+            }
+            _ => out.extend_from_slice(c.encode_utf8(&mut buf).as_bytes()),
+        }
+    }
+    std::borrow::Cow::Owned(out)
+}
+
 /// ReadStringBytesRaw reads a 'str' object without a UTF-8 check (Go strings are arbitrary bytes).
 pub fn ReadStringBytesRaw(b: &[u8]) -> Result<(Vec<u8>, &[u8])> {
     let (v, rest) = ReadStringZC(b)?;
     Ok((v.to_vec(), rest))
+}
+
+/// DecodeGuard runs the decode of untrusted bytes (a file read from a drive, a message of a peer) and turns a
+/// panic inside it into an error: a damaged input must degrade to a failed load, never take the process down.
+pub fn DecodeGuard<T>(what: &str, f: impl FnOnce() -> Result<T>) -> Result<T> {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+        Ok(r) => r,
+        Err(_) => Err(anyhow::anyhow!("{}: decoder failed on malformed input", what)),
+    }
 }
 
 /// Wrap adds msgp error context (the Go `msgp.WrapError(err, ctx...)` idiom) to a result.

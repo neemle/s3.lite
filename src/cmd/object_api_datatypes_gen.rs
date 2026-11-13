@@ -1643,3 +1643,16 @@ impl TransitionedObject {
 }
 
 // MANUAL(msgp_gen): BackendType: Rust alias: fields are encoded inline
+
+// ===== HAND-PORTED (kept by scripts/msgp_gen.py when it regenerates this file; bodies are 1:1 from the Go *_gen.go) =====
+
+// PORTED(msgp): BackendType is a Go int type, an alias of i32 here: free functions (Go: AppendInt / ReadIntBytes).
+pub fn BackendType_MarshalMsg(z: &BackendType, b: Vec<u8>) -> Result<Vec<u8>> {
+    Ok(msgp::AppendInt(b, *z as i64))
+}
+
+pub fn BackendType_UnmarshalMsg<'a>(z: &mut BackendType, bts: &'a [u8]) -> Result<&'a [u8]> {
+    let (v, r) = msgp::Wrap(msgp::ReadIntBytes(bts), &[])?;
+    *z = v as BackendType;
+    Ok(r)
+}

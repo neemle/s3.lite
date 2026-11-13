@@ -291,7 +291,7 @@ impl objectAPIHandlers {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrInvalidChecksum), &r.URL);
                 return;
             }
-            opts.WantChecksum = actualReader.Checksum().cloned();
+            opts.WantChecksum = actualReader.Checksum();
             let actualReader = Arc::new(actualReader);
 
             // Set compression metrics.
@@ -333,7 +333,7 @@ impl objectAPIHandlers {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrInvalidChecksum), &r.URL);
                 return;
             }
-            opts.WantChecksum = hashReader.Checksum().cloned();
+            opts.WantChecksum = hashReader.Checksum();
         }
 
         let mut hashReader = Arc::new(hashReader);
@@ -491,7 +491,7 @@ impl objectAPIHandlers {
             opts.UserDefined.insert(k.clone(), v.clone());
         }
         crypto::RemoveSensitiveEntries(&mut opts.UserDefined);
-        let mut objInfo = match ObjectLayer::PutObject(&objectAPI, &ctx, &bucket, &object, pReader, opts.clone()).await {
+        let mut objInfo = match ObjectLayer::PutObject(&objectAPI, &ctx, ObjectRef::new(&bucket, &object), pReader, opts.clone()).await {
             Ok(oi) => oi,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);

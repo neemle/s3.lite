@@ -38,14 +38,18 @@ pub fn isXLMetaErasureInfoValid(data: usize, parity: usize) -> bool {
 //go:generate msgp -file=$GOFILE -unexported
 
 /// MinIO release tag for current object `xl.meta` (anonymous struct in Go).
+// Go's json.Unmarshal leaves a missing key at its zero value (older xl.json files lack some keys)
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct xlMetaV1ObjectMinio {
     #[serde(rename = "release")]
     pub Release: String,
 }
 
 /// A xlMetaV1Object represents `xl.meta` metadata header.
+// Go's json.Unmarshal leaves a missing key at its zero value (older xl.json files lack some keys)
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct xlMetaV1Object {
     #[serde(rename = "version")]
     pub Version: String, // Version of the current `xl.meta`.
@@ -74,7 +78,9 @@ pub struct xlMetaV1Object {
 }
 
 /// StatInfo - carries stat information of the object.
+// Go's json.Unmarshal leaves a missing key at its zero value (older xl.json files lack some keys)
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct StatInfo {
     #[serde(rename = "size")]
     pub Size: i64, // Size of the object `xl.meta`.
@@ -89,7 +95,9 @@ pub struct StatInfo {
 }
 
 /// ErasureInfo holds erasure coding and bitrot related information.
+// Go's json.Unmarshal leaves a missing key at its zero value (older xl.json files lack some keys)
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct ErasureInfo {
     // Algorithm is the string representation of erasure-coding-algorithm
     #[serde(rename = "algorithm")]
@@ -167,7 +175,9 @@ pub const DefaultBitrotAlgorithm: BitrotAlgorithm = HighwayHash256S;
 
 /// ObjectPartInfo Info of each part kept in the multipart metadata
 /// file after CompleteMultipartUpload() is called.
+// Go's json.Unmarshal leaves a missing key at its zero value (older xl.json files lack some keys)
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct ObjectPartInfo {
     // msg:"e"
     #[serde(rename = "etag", alias = "e", default, skip_serializing_if = "String::is_empty")]

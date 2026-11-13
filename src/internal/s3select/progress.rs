@@ -209,11 +209,11 @@ pub fn newProgressReader(rc: Option<Box<dyn IoReadCloser + Send>>, compType: Com
     } else if compType == lz4Type {
         r = Box::new(lz4_flex::frame::FrameDecoder::new(countUpReaderHandle(scannedReader.clone())));
     } else if compType == s2Type {
-        // TODO(port): s2.NewReader - snap's frame decoder handles the snappy stream format only (no s2 extensions)
-        r = Box::new(snap::read::FrameDecoder::new(countUpReaderHandle(scannedReader.clone())));
+        // s2.NewReader: decodes S2 and Snappy streams.
+        r = Box::new(crate::vendor::s2::NewReaderSync(countUpReaderHandle(scannedReader.clone())));
     } else if compType == snappyType {
-        // TODO(port): s2.ReaderMaxBlockSize(64<<10)
-        r = Box::new(snap::read::FrameDecoder::new(countUpReaderHandle(scannedReader.clone())));
+        // s2.NewReader(scannedReader, s2.ReaderMaxBlockSize(64<<10))
+        r = Box::new(crate::vendor::s2::NewReaderSyncOpts(countUpReaderHandle(scannedReader.clone()), vec![crate::vendor::s2::ReaderMaxBlockSize(64 << 10)]));
     } else {
         return Err(errInvalidCompressionFormat(Some(anyhow!("unknown compression type '{}'", compType.0))).into());
     }

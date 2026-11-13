@@ -160,7 +160,8 @@ pub struct UserInfo {
 }
 
 pub(crate) fn is_epoch(t: &DateTime<Utc>) -> bool {
-    *t == DateTime::<Utc>::default()
+    // Go's zero time is year 1; the port also keeps the unix epoch (Default) for an unset time
+    (t.timestamp() == 0 || t.timestamp() == -62135596800) && t.timestamp_subsec_nanos() == 0
 }
 
 /// AddOrUpdateUserReq allows to update user details such as secret key and

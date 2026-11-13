@@ -283,7 +283,7 @@ impl xlMetaV2DeleteMarker {
         };
         fi.Metadata = HashMap::with_capacity(j.MetaSys.len());
         for (k, v) in j.MetaSys.iter() {
-            fi.Metadata.insert(k.clone(), String::from_utf8_lossy(v).to_string());
+            fi.Metadata.insert(k.clone(), msgp::GoStringFromBytes(v));
         }
 
         fi.ReplicationState = GetInternalReplicationState(&j.MetaSys.iter().map(|(k, v)| (k.clone(), v.clone())).collect());

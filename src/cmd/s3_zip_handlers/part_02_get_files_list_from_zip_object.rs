@@ -20,7 +20,7 @@ pub async fn getFilesListFromZIPObject(ctx: &Context, objectAPI: Arc<dyn ObjectL
     let mut objSize: i64;
     loop {
         let rs = HTTPRangeSpec { IsSuffixLength: true, Start: -(size as i64), ..Default::default() };
-        let mut gr = ObjectLayer::GetObjectNInfo(&*objectAPI, ctx, bucket, object, Some(rs), http::Header::default(), opts.clone()).await?;
+        let mut gr = ObjectLayer::GetObjectNInfo(&*objectAPI, ctx, ObjectRef::new(bucket, object), ReadRequest { rs: Some(rs), h: http::Header::default() }, opts.clone()).await?;
         let mut b: Vec<u8> = Vec::new();
         let rerr = crate::vendor::io::ReadAll(&mut gr.Reader).await;
         let _ = gr.Close();

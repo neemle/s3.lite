@@ -54,7 +54,7 @@ impl xlMetaV2 {
                         let o2 = ver.ObjectV2.as_mut().unwrap();
                         for (k, v) in fi.Metadata.iter() {
                             if hasReservedPrefixLongerEqualFold(k) {
-                                o2.MetaSys.insert(k.clone(), v.clone().into_bytes());
+                                o2.MetaSys.insert(k.clone(), msgp::GoStringToBytes(v).into_owned());
                             } else {
                                 o2.MetaUser.insert(k.clone(), v.clone());
                             }
@@ -175,7 +175,7 @@ impl xlMetaV2 {
                         continue;
                     }
 
-                    o2.MetaSys.insert(k.clone(), v.clone().into_bytes());
+                    o2.MetaSys.insert(k.clone(), msgp::GoStringToBytes(v).into_owned());
                 } else {
                     o2.MetaUser.insert(k.clone(), v.clone());
                 }

@@ -12,73 +12,72 @@ use super::*;
 
 impl Reader {
     // SetExpectedMin set expected minimum data expected from reader
-    pub fn SetExpectedMin(&mut self, expectedMin: i64) {
-        self.expectedMin = expectedMin;
+    pub fn SetExpectedMin(&self, expectedMin: i64) {
+        self.state.lock().expectedMin = expectedMin;
     }
 
     // SetExpectedMax set expected max data expected from reader
-    pub fn SetExpectedMax(&mut self, expectedMax: i64) {
-        self.expectedMax = expectedMax;
+    pub fn SetExpectedMax(&self, expectedMax: i64) {
+        self.state.lock().expectedMax = expectedMax;
     }
 
     // AddChecksum will add checksum checks as specified in
     // https://docs.aws.amazon.com/AmazonS3/latest/userguide/checking-object-integrity.html
     // Returns ErrInvalidChecksum if a problem with the checksum is found.
-    pub fn AddChecksum(&mut self, req: &crate::vendor::net_http::Request, ignoreValue: bool) -> Result<()> {
+    pub fn AddChecksum(&self, req: &crate::vendor::net_http::Request, ignoreValue: bool) -> Result<()> {
         let cs = match GetContentChecksum(&req.Header) {
             Err(_) => return Err(Error::from(ErrInvalidChecksum.clone())),
             Ok(None) => return Ok(()),
             Ok(Some(cs)) => cs,
         };
-        self.contentHash = cs.clone();
+        let mut st = self.state.lock();
+        st.contentHash = cs.clone();
         if cs.Type.Trailing() {
             // r.trailer = req.Trailer
-            self.trailer = req.Trailer.clone();
+            st.trailer = req.Trailer.clone();
         }
-        self.AddNonTrailingChecksum(Some(&cs), ignoreValue)
+        st.addNonTrailingChecksum(Some(&cs), ignoreValue)
     }
 
     // AddChecksumNoTrailer will add checksum checks as specified in
     // https://docs.aws.amazon.com/AmazonS3/latest/userguide/checking-object-integrity.html
     // Returns ErrInvalidChecksum if a problem with the checksum is found.
-    pub fn AddChecksumNoTrailer(&mut self, headers: &crate::vendor::net_http::Header, ignoreValue: bool) -> Result<()> {
+    pub fn AddChecksumNoTrailer(&self, headers: &crate::vendor::net_http::Header, ignoreValue: bool) -> Result<()> {
         let cs = match GetContentChecksum(headers) {
             Err(_) => return Err(Error::from(ErrInvalidChecksum.clone())),
             Ok(None) => return Ok(()),
             Ok(Some(cs)) => cs,
         };
-        self.contentHash = cs.clone();
-        self.AddNonTrailingChecksum(Some(&cs), ignoreValue)
+        let mut st = self.state.lock();
+        st.contentHash = cs.clone();
+        st.addNonTrailingChecksum(Some(&cs), ignoreValue)
     }
 
     // AddNonTrailingChecksum will add a checksum to the reader.
     // The checksum cannot be trailing.
-    pub fn AddNonTrailingChecksum(&mut self, cs: Option<&Checksum>, ignoreValue: bool) -> Result<()> {
-        let cs = match cs {
-            None => return Ok(()),
-            Some(cs) => cs,
-        };
-        self.contentHash = cs.clone();
-        if ignoreValue {
-            // Do not validate, but allow for transfer
-            return Ok(());
-        }
-
-        self.contentHasher = cs.Type.Hasher();
-        if self.contentHasher.is_none() {
-            return Err(Error::from(ErrInvalidChecksum.clone()));
-        }
-        Ok(())
+    pub fn AddNonTrailingChecksum(&self, cs: Option<&Checksum>, ignoreValue: bool) -> Result<()> {
+        self.state.lock().addNonTrailingChecksum(cs, ignoreValue)
     }
 
     // AddServerSideChecksumHasher adds a new hasher for computing the server-side checksum.
-    pub fn AddServerSideChecksumHasher(&mut self, t: ChecksumType) {
+    pub fn AddServerSideChecksumHasher(&self, t: ChecksumType) {
         let h = match t.Hasher() {
             None => return,
             Some(h) => h,
         };
-        self.ServerSideHasher = Some(h);
-        self.ServerSideChecksumType = t;
+        let mut st = self.state.lock();
+        st.ServerSideHasher = Some(h);
+        st.ServerSideChecksumType = t;
+    }
+
+    // ServerSideChecksumType is the type of the server side computed checksum (ChecksumNone when there is none).
+    pub fn ServerSideChecksumType(&self) -> ChecksumType {
+        self.state.lock().ServerSideChecksumType
+    }
+
+    // ServerSideChecksumResult is the server side computed checksum, available once the stream was read to EOF.
+    pub fn ServerSideChecksumResult(&self) -> Option<Checksum> {
+        self.state.lock().ServerSideChecksumResult.clone()
     }
 
     // Size returns the absolute number of bytes the Reader
@@ -98,10 +97,7 @@ impl Reader {
     // If the underlying io.Reader does not implement etag.Tagger
     // it returns nil.
     pub fn ETag(&self) -> etag::ETag {
-        if let Some(t) = self.src.taggerETag() {
-            return t;
-        }
-        etag::ETag::default()
+        self.state.lock().eTag()
     }
 
     // MD5Current returns the MD5 checksum of the content
@@ -110,10 +106,11 @@ impl Reader {
     // Calling MD5Current again after reading more data may
     // result in a different checksum.
     pub fn MD5Current(&self) -> Vec<u8> {
-        if self.disableMD5 {
-            return self.checksum.0.clone();
+        let st = self.state.lock();
+        if st.disableMD5 {
+            return st.checksum.0.clone();
         }
-        self.ETag().0.clone()
+        st.eTag().0.clone()
     }
 
     // SHA256 returns the SHA256 checksum set as reference value.
@@ -121,46 +118,95 @@ impl Reader {
     // It corresponds to the checksum that is expected and
     // not the actual SHA256 checksum of the content.
     pub fn SHA256(&self) -> Vec<u8> {
-        self.contentSHA256.clone()
+        self.state.lock().contentSHA256.clone()
     }
 
     // SHA256HexString returns a hex representation of the SHA256.
     pub fn SHA256HexString(&self) -> String {
-        hex::encode(&self.contentSHA256)
+        hex::encode(&self.state.lock().contentSHA256)
     }
 
     // ContentCRCType returns the content checksum type.
     pub fn ContentCRCType(&self) -> ChecksumType {
-        self.contentHash.Type
+        self.state.lock().contentHash.Type
     }
 
     // ContentCRC returns the content crc if set.
     pub fn ContentCRC(&self) -> Option<HashMap<String, String>> {
-        if self.contentHash.Type == ChecksumNone || !self.contentHash.Valid() {
+        let st = self.state.lock();
+        if st.contentHash.Type == ChecksumNone || !st.contentHash.Valid() {
             return None;
         }
-        if self.contentHash.Type.Trailing() {
-            let v = self.trailer.as_ref().map(|t| t.lock().unwrap_or_else(|e| e.into_inner()).Get(self.contentHash.Type.Key().as_str())).unwrap_or_default();
-            return Some(HashMap::from([(self.contentHash.Type.String(), v)]));
+        if st.contentHash.Type.Trailing() {
+            let v = st.trailer.as_ref().map(|t| t.lock().unwrap_or_else(|e| e.into_inner()).Get(st.contentHash.Type.Key().as_str())).unwrap_or_default();
+            return Some(HashMap::from([(st.contentHash.Type.String(), v)]));
         }
-        Some(HashMap::from([(self.contentHash.Type.String(), self.contentHash.Encoded.clone())]))
+        Some(HashMap::from([(st.contentHash.Type.String(), st.contentHash.Encoded.clone())]))
     }
 
     // Checksum returns the content checksum if set.
-    pub fn Checksum(&self) -> Option<&Checksum> {
-        if !self.contentHash.Type.IsSet() || !self.contentHash.Valid() {
+    pub fn Checksum(&self) -> Option<Checksum> {
+        let st = self.state.lock();
+        if !st.contentHash.Type.IsSet() || !st.contentHash.Valid() {
             return None;
         }
-        Some(&self.contentHash)
+        Some(st.contentHash.clone())
     }
 
     // Close and release resources.
-    pub fn Close(&mut self) -> Result<()> {
+    pub fn Close(&self) -> Result<()> {
+        Ok(())
+    }
+
+    // io.Reader.Read through the shared pointer: the reader state is locked for the duration of the (plain,
+    // synchronous) read, which serializes concurrent users the way callers of Go's *Reader are expected to.
+    pub fn read_shared(&self, p: &mut [u8]) -> std::io::Result<usize> {
+        let mut guard = self.state.lock();
+        guard.read(p)
+    }
+}
+
+impl ReaderState {
+    fn eTag(&self) -> etag::ETag {
+        if let Some(t) = self.src.taggerETag() {
+            return t;
+        }
+        etag::ETag::default()
+    }
+
+    fn addNonTrailingChecksum(&mut self, cs: Option<&Checksum>, ignoreValue: bool) -> Result<()> {
+        let cs = match cs {
+            None => return Ok(()),
+            Some(cs) => cs,
+        };
+        self.contentHash = cs.clone();
+        if ignoreValue {
+            // Do not validate, but allow for transfer
+            return Ok(());
+        }
+
+        self.contentHasher = cs.Type.Hasher();
+        if self.contentHasher.is_none() {
+            return Err(Error::from(ErrInvalidChecksum.clone()));
+        }
         Ok(())
     }
 }
 
 impl Read for Reader {
+    fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
+        self.state.get_mut().read(p)
+    }
+}
+
+// Reads through a shared reference (like `&File`), see `Reader::read_shared`.
+impl Read for &Reader {
+    fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
+        self.read_shared(p)
+    }
+}
+
+impl ReaderState {
     fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
         let res = self.src.read(p);
         // Rust signals EOF with Ok(0); Go returns n (maybe > 0) together with io.EOF.
@@ -257,37 +303,40 @@ impl Read for Reader {
 
 impl AnyReader for Reader {
     fn isTagger(&self) -> bool {
-        self.src.isTagger()
+        self.state.lock().src.isTagger()
     }
     fn taggerETag(&self) -> Option<etag::ETag> {
-        self.src.taggerETag()
+        self.state.lock().src.taggerETag()
     }
     fn takeHashReader(&mut self) -> Option<Reader> {
         let empty: Box<dyn AnyReader> = Box::new(PlainReader(Box::new(std::io::empty())));
+        let st = self.state.get_mut();
         Some(Reader {
-            src: std::mem::replace(&mut self.src, empty),
-            bytesRead: self.bytesRead,
-            expectedMin: self.expectedMin,
-            expectedMax: self.expectedMax,
             size: self.size,
             actualSize: self.actualSize,
-            checksum: std::mem::replace(&mut self.checksum, etag::ETag(Vec::new())),
-            contentSHA256: std::mem::take(&mut self.contentSHA256),
-            contentHash: std::mem::take(&mut self.contentHash),
-            contentHasher: self.contentHasher.take(),
-            disableMD5: self.disableMD5,
-            ServerSideChecksumType: self.ServerSideChecksumType,
-            ServerSideHasher: self.ServerSideHasher.take(),
-            ServerSideChecksumResult: self.ServerSideChecksumResult.take(),
-            trailer: self.trailer.take(),
-            sha256: self.sha256.take(),
+            state: PMutex::new(ReaderState {
+                src: std::mem::replace(&mut st.src, empty),
+                bytesRead: st.bytesRead,
+                expectedMin: st.expectedMin,
+                expectedMax: st.expectedMax,
+                checksum: std::mem::replace(&mut st.checksum, etag::ETag(Vec::new())),
+                contentSHA256: std::mem::take(&mut st.contentSHA256),
+                contentHash: std::mem::take(&mut st.contentHash),
+                contentHasher: st.contentHasher.take(),
+                disableMD5: st.disableMD5,
+                ServerSideChecksumType: st.ServerSideChecksumType,
+                ServerSideHasher: st.ServerSideHasher.take(),
+                ServerSideChecksumResult: st.ServerSideChecksumResult.take(),
+                trailer: st.trailer.take(),
+                sha256: st.sha256.take(),
+            }),
         })
     }
 }
 
 impl Closer for Reader {
     fn Close(&mut self) -> Result<()> {
-        Reader::Close(self)
+        Reader::Close(&*self)
     }
 }
 
@@ -314,23 +363,16 @@ impl ReaderPtr for Option<Arc<Reader>> {
 /// Shared handle on a `hash.Reader` (Go passes the `*hash.Reader` pointer around and reads through it).
 pub struct ArcReaderIo(pub Arc<Reader>);
 
-impl ArcReaderIo {
-    fn inner(&mut self) -> &mut Reader {
-        // SAFETY: mirrors Go pointer sharing; callers serialize reads (see `unsafe impl Sync for Reader`).
-        unsafe { &mut *(Arc::as_ptr(&self.0) as *mut Reader) }
-    }
-}
-
 impl std::io::Read for ArcReaderIo {
     fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        std::io::Read::read(self.inner(), p)
+        self.0.read_shared(p)
     }
 }
 
 #[async_trait::async_trait]
 impl crate::vendor::io::Reader for ArcReaderIo {
     async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        match std::io::Read::read(self.inner(), p) {
+        match self.0.read_shared(p) {
             Ok(0) if !p.is_empty() => Err(crate::vendor::io::EOF.clone()),
             Ok(n) => Ok(n),
             Err(e) => Err(e.into()),
@@ -341,7 +383,7 @@ impl crate::vendor::io::Reader for ArcReaderIo {
 impl tokio::io::AsyncRead for ArcReaderIo {
     fn poll_read(self: std::pin::Pin<&mut Self>, _cx: &mut std::task::Context<'_>, buf: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
         let this = self.get_mut();
-        let n = match std::io::Read::read(this.inner(), buf.initialize_unfilled()) {
+        let n = match this.0.read_shared(buf.initialize_unfilled()) {
             Ok(n) => n,
             Err(e) => return std::task::Poll::Ready(Err(e)),
         };
@@ -349,7 +391,3 @@ impl tokio::io::AsyncRead for ArcReaderIo {
         std::task::Poll::Ready(Ok(()))
     }
 }
-
-// SAFETY: Go shares these values across goroutines by pointer; every mutating method takes `&mut self`
-// (callers serialize access), and no `&self` method touches the boxed non-`Sync` trait objects.
-unsafe impl Sync for Reader {}

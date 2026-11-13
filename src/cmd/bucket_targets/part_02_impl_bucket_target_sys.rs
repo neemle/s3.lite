@@ -56,7 +56,7 @@ impl BucketTargetSys {
                             let prev = prev_opt.unwrap_or_default();
                             if ok {
                                 if prev.Online != result.Online || !result.Online {
-                                    if prev.lastHCAt != chrono::DateTime::<chrono::Utc>::default() {
+                                    if !msgp::timeIsGoZero(&prev.lastHCAt) {
                                         offline = (chrono::Utc::now() - prev.lastHCAt).to_std().unwrap_or_default() + prev.offlineDuration;
                                     } else {
                                         offline = prev.offlineDuration;

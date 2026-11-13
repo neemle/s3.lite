@@ -42,7 +42,7 @@ pub async fn readConfigWithMetadata(ctx: &Context, store: &dyn objectIO, configF
 impl<T: ObjectLayer + ?Sized> objectIO for T {
     async fn GetObjectNInfo(&self, ctx: &tokio_util::sync::CancellationToken, bucket: &str, object: &str, rs: Option<HTTPRangeSpec>, h: http::Header, opts: ObjectOptions) -> Result<GetObjectReader> {
         let ctx = Context::from(ctx);
-        ObjectLayer::GetObjectNInfo(self, &ctx, bucket, object, rs, h, opts).await
+        ObjectLayer::GetObjectNInfo(self, &ctx, ObjectRef::new(bucket, object), ReadRequest { rs, h }, opts).await
     }
     async fn PutObject(&self, ctx: &tokio_util::sync::CancellationToken, bucket: &str, object: &str, data: &mut PutObjReader, opts: ObjectOptions) -> Result<ObjectInfo> {
         let ctx = Context::from(ctx);
@@ -52,7 +52,7 @@ impl<T: ObjectLayer + ?Sized> objectIO for T {
             checksumReader: data.checksumReader.take(),
             sealMD5Fn: data.sealMD5Fn.take(),
         };
-        ObjectLayer::PutObject(self, &ctx, bucket, object, owned, opts).await
+        ObjectLayer::PutObject(self, &ctx, ObjectRef::new(bucket, object), owned, opts).await
     }
 }
 

@@ -225,7 +225,7 @@ impl xlMetaV2 {
                 dm.MetaSys.insert(VersionPurgeStatusKey.to_string(), fi.ReplicationState.VersionPurgeStatusInternal.clone().into_bytes());
             }
             for (k, v) in fi.ReplicationState.ResetStatusesMap.iter() {
-                dm.MetaSys.insert(k.clone(), v.clone().into_bytes());
+                dm.MetaSys.insert(k.clone(), msgp::GoStringToBytes(v).into_owned());
             }
         }
 
@@ -265,7 +265,7 @@ impl xlMetaV2 {
                             dm.MetaSys.insert(VersionPurgeStatusKey.to_string(), fi.ReplicationState.VersionPurgeStatusInternal.clone().into_bytes());
                         }
                         for (k, v) in fi.ReplicationState.ResetStatusesMap.iter() {
-                            dm.MetaSys.insert(k.clone(), v.clone().into_bytes());
+                            dm.MetaSys.insert(k.clone(), msgp::GoStringToBytes(v).into_owned());
                         }
                     }
                     x.setIdx(i as isize, ver)?;
@@ -288,7 +288,7 @@ impl xlMetaV2 {
                         let o2 = ver.ObjectV2.as_mut().unwrap();
                         o2.MetaSys.insert(VersionPurgeStatusKey.to_string(), fi.ReplicationState.VersionPurgeStatusInternal.clone().into_bytes());
                         for (k, v) in fi.ReplicationState.ResetStatusesMap.iter() {
-                            o2.MetaSys.insert(k.clone(), v.clone().into_bytes());
+                            o2.MetaSys.insert(k.clone(), msgp::GoStringToBytes(v).into_owned());
                         }
                     }
                     let dd = uuidString(ver.ObjectV2.as_ref().unwrap().DataDir);

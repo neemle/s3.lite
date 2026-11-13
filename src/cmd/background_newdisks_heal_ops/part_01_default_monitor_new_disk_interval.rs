@@ -111,24 +111,6 @@ pub struct healingTracker {
     // Be sure that they are included in toHealingDisk
 }
 
-impl healingTracker {
-    // stand-ins for the msgp generated MarshalMsg/UnmarshalMsg (background-newdisks-heal-ops_gen.go is skipped)
-    pub fn MarshalMsg(&self, b: Option<Vec<u8>>) -> Result<Vec<u8>> {
-        let mut out = b.unwrap_or_default();
-        out.extend(rmp_serde::to_vec_named(self)?);
-        Ok(out)
-    }
-
-    pub fn UnmarshalMsg(&mut self, b: &[u8]) -> Result<Vec<u8>> {
-        let disk = self.disk.take();
-        let mu = self.mu.clone();
-        *self = rmp_serde::from_slice(b)?;
-        self.disk = disk;
-        self.mu = mu;
-        Ok(Vec::new())
-    }
-}
-
 // loadHealingTracker will load the healing tracker from the supplied disk.
 // The disk ID will be validated against the loaded one.
 pub async fn loadHealingTracker(ctx: &Context, disk: Option<Arc<dyn StorageAPI>>) -> Result<healingTracker> {
@@ -282,7 +264,7 @@ impl healingTracker {
                 }
             }
             self.LastUpdate = Utc::now();
-            htrackerBytes = self.MarshalMsg(None);
+            htrackerBytes = self.MarshalMsg(Vec::new());
         }
         let htrackerBytes = htrackerBytes?;
         Ok((htrackerBytes, self.clone()))

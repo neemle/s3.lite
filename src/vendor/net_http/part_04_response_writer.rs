@@ -29,6 +29,10 @@ pub trait ResponseWriter: Send {
     fn as_hijacker(&mut self) -> Option<&mut dyn Hijacker> {
         None
     }
+    /// Rust-only: `w.(http.Hijacker)` for protocol switches, see `ConnUpgrader`.
+    fn as_upgrader(&mut self) -> Option<&mut dyn ConnUpgrader> {
+        None
+    }
     /// `w.Unwrap()` (http.ResponseController convention)
     fn Unwrap(&mut self) -> Option<&mut dyn ResponseWriter> {
         None
@@ -60,6 +64,9 @@ impl<'a, W: ResponseWriter + ?Sized> ResponseWriter for &'a mut W {
     fn as_hijacker(&mut self) -> Option<&mut dyn Hijacker> {
         (**self).as_hijacker()
     }
+    fn as_upgrader(&mut self) -> Option<&mut dyn ConnUpgrader> {
+        (**self).as_upgrader()
+    }
     fn Unwrap(&mut self) -> Option<&mut dyn ResponseWriter> {
         (**self).Unwrap()
     }
@@ -87,6 +94,9 @@ impl<W: ResponseWriter + ?Sized> ResponseWriter for Box<W> {
     fn as_hijacker(&mut self) -> Option<&mut dyn Hijacker> {
         (**self).as_hijacker()
     }
+    fn as_upgrader(&mut self) -> Option<&mut dyn ConnUpgrader> {
+        (**self).as_upgrader()
+    }
     fn Unwrap(&mut self) -> Option<&mut dyn ResponseWriter> {
         (**self).Unwrap()
     }
@@ -109,6 +119,21 @@ pub fn Flush(w: &mut dyn ResponseWriter) -> Result<()> {
         match cur.Unwrap() {
             Some(inner) => cur = inner,
             None => return Err(anyhow::Error::new(ErrNotSupported)),
+        }
+    }
+}
+
+/// Upgrade asks the writer (or the writers it wraps) to switch the connection to another protocol: the reply head is
+/// written and the returned future resolves to the connection (see `ConnUpgrader`).
+pub fn Upgrade(w: &mut dyn ResponseWriter) -> Result<BoxFut<'static, Result<UpgradedConn>>> {
+    let mut cur: &mut dyn ResponseWriter = w;
+    loop {
+        if cur.as_upgrader().is_some() {
+            return cur.as_upgrader().unwrap().Upgrade();
+        }
+        match cur.Unwrap() {
+            Some(inner) => cur = inner,
+            None => return Err(anyhow!("http: the connection cannot be upgraded")),
         }
     }
 }
@@ -230,6 +255,9 @@ impl ResponseWriter for ResponseWriterHandle {
     }
     fn as_hijacker(&mut self) -> Option<&mut dyn Hijacker> {
         self.raw().as_hijacker()
+    }
+    fn as_upgrader(&mut self) -> Option<&mut dyn ConnUpgrader> {
+        self.raw().as_upgrader()
     }
     fn Unwrap(&mut self) -> Option<&mut dyn ResponseWriter> {
         Some(self.raw())

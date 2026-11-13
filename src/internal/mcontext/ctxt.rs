@@ -16,11 +16,44 @@ pub struct ContextTraceType(pub &'static str);
 pub const ContextTraceKey: ContextTraceType = ContextTraceType("ctx-trace-info");
 
 // TraceCtxt holds related tracing data of a http request.
-#[derive(Default, Clone)]
+//
+// Go hands the *TraceCtxt around by pointer and the handler chain sets FuncName and the recorders' logging flags in
+// place, so FuncName sits behind a lock here and the recorders are the shared (internally synchronized) halves.
+#[derive(Default)]
 pub struct TraceCtxt {
-    pub RequestRecorder: Option<Arc<xhttp::RequestRecorder>>,
-    pub ResponseRecorder: Option<Arc<xhttp::ResponseRecorder>>,
+    pub RequestRecorder: Option<Arc<xhttp::RequestStats>>,
+    pub ResponseRecorder: Option<Arc<xhttp::ResponseStats>>,
 
-    pub FuncName: String,
+    pub FuncName: parking_lot::Mutex<String>,
     pub AmzReqID: String,
+}
+
+impl TraceCtxt {
+    // tc.FuncName = name
+    pub fn SetFuncName(&self, name: impl Into<String>) {
+        *self.FuncName.lock() = name.into();
+    }
+
+    // tc.FuncName
+    pub fn GetFuncName(&self) -> String {
+        self.FuncName.lock().clone()
+    }
+
+    // tc.ResponseRecorder.LogErrBody = true
+    pub fn SetLogErrBody(&self) {
+        if let Some(rr) = &self.ResponseRecorder {
+            rr.SetLogErrBody(true);
+        }
+    }
+}
+
+impl Clone for TraceCtxt {
+    fn clone(&self) -> Self {
+        TraceCtxt {
+            RequestRecorder: self.RequestRecorder.clone(),
+            ResponseRecorder: self.ResponseRecorder.clone(),
+            FuncName: parking_lot::Mutex::new(self.GetFuncName()),
+            AmzReqID: self.AmzReqID.clone(),
+        }
+    }
 }

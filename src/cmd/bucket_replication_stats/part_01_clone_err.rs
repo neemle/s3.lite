@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use parking_lot::{Mutex, RwLock as RWMutex};
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use crate::vendor::context;
 use crate::vendor::context::Context;
 use crate::vendor::sync;
@@ -31,6 +31,25 @@ impl BucketReplicationStats {
     }
 }
 
+// replicationMRFCounters are the live (atomically updated, Go: atomic.AddUint64) counters behind
+// ReplicationMRFStats; Snapshot() returns the plain-value view.
+#[derive(Default)]
+pub struct replicationMRFCounters {
+    pub LastFailedCount: AtomicU64,
+    pub TotalDroppedCount: AtomicU64,
+    pub TotalDroppedBytes: AtomicU64,
+}
+
+impl replicationMRFCounters {
+    pub fn Snapshot(&self) -> ReplicationMRFStats {
+        ReplicationMRFStats {
+            LastFailedCount: self.LastFailedCount.load(Ordering::SeqCst),
+            TotalDroppedCount: self.TotalDroppedCount.load(Ordering::SeqCst),
+            TotalDroppedBytes: self.TotalDroppedBytes.load(Ordering::SeqCst),
+        }
+    }
+}
+
 // ReplicationStats holds the global in-memory replication stats
 // NOTE: Go's *ReplicationStats may be nil (every method begins with `if r == nil`); receivers are &self here
 // and the nil checks are kept as comments.
@@ -47,7 +66,7 @@ pub struct ReplicationStats {
 
     pub pCache: proxyStatsCache,
     // mrf backlog stats
-    pub mrfStats: ReplicationMRFStats,
+    pub mrfStats: replicationMRFCounters,
     // for bucket replication, continue to use existing cache
     pub Cache: (), // see RWMutex
     pub mostRecentStats: (), // see mostRecentStatsMu
@@ -353,7 +372,7 @@ pub fn NewReplicationStats(ctx: &Context, objectAPI: Arc<dyn ObjectLayer>) -> Ar
         qCache: newQueueCache(&r),
         pCache: newProxyStatsCache(),
         srStats: Arc::new(newSRStats()),
-        mrfStats: ReplicationMRFStats::default(),
+        mrfStats: replicationMRFCounters::default(),
         movingAvgTicker: tokio::sync::Mutex::new(tokio::time::interval(Duration::from_secs(2))),
         wTimer: tokio::sync::Mutex::new(tokio::time::interval(Duration::from_secs(2))),
         qTimer: tokio::sync::Mutex::new(tokio::time::interval(Duration::from_secs(2))),

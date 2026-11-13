@@ -388,7 +388,7 @@ pub async fn saveFormatErasure(disk: Option<&Arc<dyn StorageAPI>>, format: Optio
     disk.WriteAll(&context::TODO(), minioMetaBucket.to_string(), tmpFormat.to_string(), formatData.clone()).await?;
 
     // Rename file `uuid.json` --> `format.json`.
-    disk.RenameFile(&context::TODO(), minioMetaBucket.to_string(), tmpFormat.to_string(), minioMetaBucket.to_string(), formatConfigFile.to_string()).await?;
+    disk.RenameFile(&context::TODO(), RenameMove { src: StoragePath::new(minioMetaBucket.to_string(), tmpFormat.to_string()), dst: StoragePath::new(minioMetaBucket.to_string(), formatConfigFile.to_string()) }).await?;
 
     disk.SetDiskID(&format.Erasure.This);
     if healID != "" {

@@ -49,7 +49,15 @@ pub(super) fn timeUnixNano(ns: i64) -> chrono::DateTime<chrono::Utc> {
 
 // t.UTC().Format(time.RFC3339Nano)
 pub(super) fn rfc3339Nano(t: &chrono::DateTime<chrono::Utc>) -> String {
-    t.with_timezone(&chrono::Utc).to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true)
+    // Go's time.RFC3339Nano: the fraction has no trailing zeros (chrono's AutoSi writes 0, 3, 6 or 9 digits)
+    let s = t.with_timezone(&chrono::Utc).to_rfc3339_opts(chrono::SecondsFormat::Nanos, true);
+    match s.find('.') {
+        Some(dot) => {
+            let frac = s[dot + 1..s.len() - 1].trim_end_matches('0');
+            if frac.is_empty() { format!("{}Z", &s[..dot]) } else { format!("{}.{}Z", &s[..dot], frac) }
+        }
+        None => s,
+    }
 }
 
 // uuid.UUID(b).String()

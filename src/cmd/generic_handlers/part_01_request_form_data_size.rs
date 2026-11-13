@@ -62,17 +62,12 @@ pub fn traceCtxtOf(r: &http::Request) -> Option<Arc<mcontext::TraceCtxt>> {
     r.Context().Value::<Arc<mcontext::TraceCtxt>>(&mcontext::ContextTraceKey)
 }
 
-// Go mutates the shared *TraceCtxt in place (tc.FuncName = ..; tc.ResponseRecorder.LogErrBody = true).
-// TODO(port): TraceCtxt/ResponseRecorder have no interior mutability; in-place write (same approach as ReqInfo setters).
+// Go mutates the shared *TraceCtxt in place (tc.FuncName = ..; tc.ResponseRecorder.LogErrBody = true); TraceCtxt
+// and the response recorder stats are internally synchronized for that.
 pub fn setTraceFuncName(tc: &Arc<mcontext::TraceCtxt>, funcName: &str, logErrBody: bool) {
-    unsafe {
-        let p = Arc::as_ptr(tc) as *mut mcontext::TraceCtxt;
-        (*p).FuncName = funcName.to_string();
-        if logErrBody {
-            if let Some(rr) = &(*p).ResponseRecorder {
-                (*(Arc::as_ptr(rr) as *mut xhttp::ResponseRecorder)).LogErrBody = true;
-            }
-        }
+    tc.SetFuncName(funcName);
+    if logErrBody {
+        tc.SetLogErrBody();
     }
 }
 

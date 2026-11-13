@@ -421,7 +421,10 @@ impl crate::cmd::storage_interface::StorageAPI for xlStorageDiskIDCheck {
     async fn DiskInfo(&self, ctx: &Context, opts: DiskInfoOptions) -> Result<DiskInfo> {
         self.DiskInfo(ctx, opts).await
     }
-    async fn NSScanner(&self, ctx: &Context, cache: dataUsageCache, updates: Option<tokio::sync::mpsc::Sender<dataUsageEntry>>, scanMode: madmin::HealScanMode, shouldSleep: Box<dyn Fn() -> bool + Send + Sync>) -> Result<dataUsageCache> {
+    async fn NSScanner(&self, ctx: &Context, cache: dataUsageCache, opts: NSScannerOpts) -> Result<dataUsageCache> {
+        let updates = opts.updates;
+        let scanMode = opts.scanMode;
+        let shouldSleep = opts.shouldSleep;
         self.NSScanner(ctx, cache, updates, scanMode, shouldSleep).await
     }
     async fn MakeVol(&self, ctx: &Context, volume: String) -> Result<()> {
@@ -439,7 +442,11 @@ impl crate::cmd::storage_interface::StorageAPI for xlStorageDiskIDCheck {
     async fn DeleteVol(&self, ctx: &Context, volume: String, forceDelete: bool) -> Result<()> {
         self.DeleteVol(ctx, &volume, forceDelete).await
     }
-    async fn DeleteVersion(&self, ctx: &Context, volume: String, path: String, fi: FileInfo, forceDelMarker: bool, opts: DeleteOptions) -> Result<()> {
+    async fn DeleteVersion(&self, ctx: &Context, p: StoragePath, fi: FileInfo, del: DeleteVersionOpts) -> Result<()> {
+        let volume = p.volume;
+        let path = p.path;
+        let forceDelMarker = del.forceDelMarker;
+        let opts = del.opts;
         self.DeleteVersion(ctx, &volume, &path, fi, forceDelMarker, opts).await
     }
     async fn DeleteVersions(&self, ctx: &Context, volume: String, versions: Vec<FileInfoVersions>, opts: DeleteOptions) -> Vec<Option<anyhow::Error>> {
@@ -448,40 +455,72 @@ impl crate::cmd::storage_interface::StorageAPI for xlStorageDiskIDCheck {
     async fn DeleteBulk(&self, ctx: &Context, volume: String, paths: Vec<String>) -> Result<()> {
         self.DeleteBulk(ctx, &volume, &paths).await
     }
-    async fn WriteMetadata(&self, ctx: &Context, origvolume: String, volume: String, path: String, fi: FileInfo) -> Result<()> {
+    async fn WriteMetadata(&self, ctx: &Context, origvolume: String, p: StoragePath, fi: FileInfo) -> Result<()> {
+        let volume = p.volume;
+        let path = p.path;
         self.WriteMetadata(ctx, &origvolume, &volume, &path, fi).await
     }
-    async fn UpdateMetadata(&self, ctx: &Context, volume: String, path: String, fi: FileInfo, opts: UpdateMetadataOpts) -> Result<()> {
+    async fn UpdateMetadata(&self, ctx: &Context, p: StoragePath, fi: FileInfo, opts: UpdateMetadataOpts) -> Result<()> {
+        let volume = p.volume;
+        let path = p.path;
         self.UpdateMetadata(ctx, &volume, &path, fi, opts).await
     }
-    async fn ReadVersion(&self, ctx: &Context, origvolume: String, volume: String, path: String, versionID: String, opts: ReadOptions) -> Result<FileInfo> {
+    async fn ReadVersion(&self, ctx: &Context, loc: VersionLoc, opts: ReadOptions) -> Result<FileInfo> {
+        let origvolume = loc.origvolume;
+        let volume = loc.path.volume;
+        let path = loc.path.path;
+        let versionID = loc.versionID;
         self.ReadVersion(ctx, &origvolume, &volume, &path, &versionID, opts).await
     }
     async fn ReadXL(&self, ctx: &Context, volume: String, path: String, readData: bool) -> Result<RawFileInfo> {
         self.ReadXL(ctx, &volume, &path, readData).await
     }
-    async fn RenameData(&self, ctx: &Context, srcVolume: String, srcPath: String, fi: FileInfo, dstVolume: String, dstPath: String, opts: RenameOptions) -> Result<RenameDataResp> {
+    async fn RenameData(&self, ctx: &Context, mv: RenameMove, fi: FileInfo, opts: RenameOptions) -> Result<RenameDataResp> {
+        let srcVolume = mv.src.volume;
+        let srcPath = mv.src.path;
+        let dstVolume = mv.dst.volume;
+        let dstPath = mv.dst.path;
         self.RenameData(ctx, &srcVolume, &srcPath, fi, &dstVolume, &dstPath, opts).await
     }
-    async fn ListDir(&self, ctx: &Context, origvolume: String, volume: String, dirPath: String, count: isize) -> Result<Vec<String>> {
+    async fn ListDir(&self, ctx: &Context, origvolume: String, dir: StoragePath, count: isize) -> Result<Vec<String>> {
+        let volume = dir.volume;
+        let dirPath = dir.path;
         self.ListDir(ctx, &origvolume, &volume, &dirPath, count).await
     }
-    async fn ReadFile(&self, ctx: &Context, volume: String, path: String, offset: i64, buf: &mut [u8], verifier: Option<&mut BitrotVerifier>) -> Result<i64> {
+    async fn ReadFile(&self, ctx: &Context, p: StoragePath, dst: FileSlice<'_>, verifier: Option<&mut BitrotVerifier>) -> Result<i64> {
+        let volume = p.volume;
+        let path = p.path;
+        let offset = dst.offset;
+        let buf = dst.buf;
         self.ReadFile(ctx, &volume, &path, offset, buf, verifier).await
     }
     async fn AppendFile(&self, ctx: &Context, volume: String, path: String, buf: Vec<u8>) -> Result<()> {
         self.AppendFile(ctx, &volume, &path, &buf).await
     }
-    async fn CreateFile(&self, ctx: &Context, origvolume: String, olume: String, path: String, size: i64, reader: &mut (dyn tokio::io::AsyncRead + Unpin + Send)) -> Result<()> {
+    async fn CreateFile(&self, ctx: &Context, origvolume: String, p: StoragePath, src: FileSource<'_>) -> Result<()> {
+        let olume = p.volume;
+        let path = p.path;
+        let size = src.size;
+        let reader = src.reader;
         self.CreateFile(ctx, &origvolume, &olume, &path, size, reader).await
     }
-    async fn ReadFileStream(&self, ctx: &Context, volume: String, path: String, offset: i64, length: i64) -> Result<Box<dyn tokio::io::AsyncRead + Unpin + Send>> {
+    async fn ReadFileStream(&self, ctx: &Context, p: StoragePath, offset: i64, length: i64) -> Result<Box<dyn tokio::io::AsyncRead + Unpin + Send>> {
+        let volume = p.volume;
+        let path = p.path;
         self.ReadFileStream(ctx, &volume, &path, offset, length).await
     }
-    async fn RenameFile(&self, ctx: &Context, srcVolume: String, srcPath: String, dstVolume: String, dstPath: String) -> Result<()> {
+    async fn RenameFile(&self, ctx: &Context, mv: RenameMove) -> Result<()> {
+        let srcVolume = mv.src.volume;
+        let srcPath = mv.src.path;
+        let dstVolume = mv.dst.volume;
+        let dstPath = mv.dst.path;
         self.RenameFile(ctx, &srcVolume, &srcPath, &dstVolume, &dstPath).await
     }
-    async fn RenamePart(&self, ctx: &Context, srcVolume: String, srcPath: String, dstVolume: String, dstPath: String, meta: Vec<u8>, skipParent: String) -> Result<()> {
+    async fn RenamePart(&self, ctx: &Context, mv: RenameMove, meta: Vec<u8>, skipParent: String) -> Result<()> {
+        let srcVolume = mv.src.volume;
+        let srcPath = mv.src.path;
+        let dstVolume = mv.dst.volume;
+        let dstPath = mv.dst.path;
         self.RenamePart(ctx, &srcVolume, &srcPath, &dstVolume, &dstPath, &meta, &skipParent).await
     }
     async fn CheckParts(&self, ctx: &Context, volume: String, path: String, fi: FileInfo) -> Result<Box<CheckPartsResp>> {

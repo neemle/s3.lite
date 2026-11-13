@@ -118,8 +118,59 @@ impl storageRESTClient {
 }
 
 // where we keep old *Readers
-// TODO(port): bpool::Pool<*msgp.Reader>; msgp.Reader is replaced by an in-memory cursor (rmp_serde decodes from it).
+// TODO(port): bpool::Pool<*msgp.Reader>; msgp.Reader is replaced by an in-memory cursor (the msgp codecs of the
+// *_gen.rs files decode from the buffered bytes).
 pub type MsgpReader = std::io::Cursor<Vec<u8>>;
+
+/// MsgpType is implemented by the types that have a Go msgp codec (the inherent MarshalMsg/UnmarshalMsg of the
+/// *_gen.rs files) so that the REST call sites can encode and decode them generically.
+pub trait MsgpType: Default {
+    fn msgp_marshal(&self, b: Vec<u8>) -> Result<Vec<u8>>;
+    fn msgp_unmarshal<'a>(&mut self, b: &'a [u8]) -> Result<&'a [u8]>;
+}
+
+macro_rules! msgp_type {
+    ($($t:ty),* $(,)?) => {
+        $(
+            impl MsgpType for $t {
+                fn msgp_marshal(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+                    self.MarshalMsg(b)
+                }
+                fn msgp_unmarshal<'a>(&mut self, b: &'a [u8]) -> Result<&'a [u8]> {
+                    self.UnmarshalMsg(b)
+                }
+            }
+        )*
+    };
+}
+
+msgp_type!(FileInfo, RawFileInfo, FileInfoVersions, DeleteVersionsErrsResp, ReadPartsReq, ReadPartsResp, CheckPartsResp, StatInfo, DeleteBulkReq);
+
+/// msgpMarshal is `v.MarshalMsg(nil)`.
+pub fn msgpMarshal<T: MsgpType>(v: &T) -> Result<Vec<u8>> {
+    v.msgp_marshal(Vec::new())
+}
+
+/// msgpDecode is `v.DecodeMsg(dec)`: decodes one msgp object at the reader position and advances past it.
+pub fn msgpDecode<T: MsgpType>(dec: &mut MsgpReader) -> Result<T> {
+    let pos = (dec.position() as usize).min(dec.get_ref().len());
+    let mut v = T::default();
+    let rest_len = {
+        let data = &dec.get_ref()[pos..];
+        v.msgp_unmarshal(data)?.len()
+    };
+    let used = dec.get_ref().len() - pos - rest_len;
+    dec.set_position((pos + used) as u64);
+    Ok(v)
+}
+
+/// msgpDecodeBytes is `msgp.Decode(r.Body, &v)` over a buffered body: the first object is decoded, anything
+/// after it is ignored (the Go reader stops after one object as well).
+pub fn msgpDecodeBytes<T: MsgpType>(raw: &[u8]) -> Result<T> {
+    let mut v = T::default();
+    v.msgp_unmarshal(raw)?;
+    Ok(v)
+}
 
 // mspNewReader returns a *Reader that reads from the provided reader.
 // The reader will be buffered.

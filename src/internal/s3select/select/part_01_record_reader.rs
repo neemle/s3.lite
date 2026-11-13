@@ -208,7 +208,7 @@ impl<'de> Deserialize<'de> for CompressionType {
 }
 
 /// InputSerialization - represents elements inside <InputSerialization/> in request XML.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct InputSerialization {
     pub CompressionType: CompressionType,
     pub CSVArgs: csv::ReaderArgs,
@@ -303,7 +303,7 @@ impl<'de> Deserialize<'de> for InputSerialization {
 }
 
 /// OutputSerialization - represents elements inside <OutputSerialization/> in request XML.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct OutputSerialization {
     pub CSVArgs: csv::WriterArgs,
     pub JSONArgs: json::WriterArgs,
@@ -376,14 +376,14 @@ impl<'de> Deserialize<'de> for OutputSerialization {
 }
 
 /// RequestProgress - represents elements inside <RequestProgress/> in request XML.
-#[derive(Default, Deserialize)]
+#[derive(Default, Clone, Deserialize)]
 pub struct RequestProgress {
     #[serde(rename = "Enabled", default)]
     pub Enabled: bool,
 }
 
 /// ScanRange represents the ScanRange parameter.
-#[derive(Default, Deserialize)]
+#[derive(Default, Clone, Deserialize)]
 pub struct ScanRange {
     /// Start is the byte offset to read from (from the start of the file).
     #[serde(rename = "Start", default)]

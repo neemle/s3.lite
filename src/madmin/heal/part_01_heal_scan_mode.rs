@@ -254,9 +254,9 @@ pub struct HealingDisk {
     pub Endpoint: String,
     #[serde(rename = "path", default)]
     pub Path: String,
-    #[serde(rename = "started", default)]
+    #[serde(rename = "started", default, with = "crate::vendor::time::go_json")]
     pub Started: DateTime<Utc>,
-    #[serde(rename = "last_update", default)]
+    #[serde(rename = "last_update", default, with = "crate::vendor::time::go_json")]
     pub LastUpdate: DateTime<Utc>,
     #[serde(rename = "retry_attempts", default)]
     pub RetryAttempts: u64,

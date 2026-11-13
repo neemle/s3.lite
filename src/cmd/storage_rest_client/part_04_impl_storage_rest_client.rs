@@ -63,7 +63,7 @@ impl storageRESTClient {
         let res: Result<FileInfo> = async {
             let mut dec = msgpNewReader(&mut respBody).await?;
 
-            let fi: FileInfo = rmp_serde::from_read(&mut dec)?; // fi.DecodeMsg(dec)
+            let fi: FileInfo = msgpDecode(&mut dec)?; // fi.DecodeMsg(dec)
             readMsgpReaderPoolPut(Some(dec));
             Ok(fi)
         }
@@ -109,7 +109,7 @@ impl storageRESTClient {
         let res: Result<RawFileInfo> = async {
             let mut dec = msgpNewReader(&mut respBody).await?;
 
-            let rf: RawFileInfo = rmp_serde::from_read(&mut dec)?; // rf.DecodeMsg(dec)
+            let rf: RawFileInfo = msgpDecode(&mut dec)?; // rf.DecodeMsg(dec)
             readMsgpReaderPoolPut(Some(dec));
             Ok(rf)
         }
@@ -262,7 +262,13 @@ impl storageRESTClient {
         let mut buffer: Vec<u8> = Vec::new();
         for version in versions.iter() {
             // version.EncodeMsg(encoder)
-            let _ = rmp_serde::encode::write_named(&mut buffer, version);
+            match version.MarshalMsg(std::mem::take(&mut buffer)) {
+                Ok(b) => buffer = b,
+                Err(err) => {
+                    errs = (0..versions.len()).map(|_| Some(OwnedErr(&err))).collect();
+                    return errs;
+                }
+            }
         }
         // storageLogIf(ctx, encoder.Flush()) -- Vec<u8> writer cannot fail to flush
 
@@ -305,7 +311,7 @@ impl storageRESTClient {
                 return errs;
             }
         };
-        let dErrResp: DeleteVersionsErrsResp = match rmp_serde::from_read(&mut decoder) {
+        let dErrResp: DeleteVersionsErrsResp = match msgpDecode(&mut decoder) {
             // dErrResp.DecodeMsg(decoder)
             Ok(d) => d,
             Err(err) => {
@@ -359,7 +365,7 @@ impl storageRESTClient {
         values.Set(storageRESTVolume, &volume);
 
         let rp = ReadPartsReq { Paths: partMetaPaths };
-        let buf = rmp_serde::to_vec_named(&rp)?; // rp.MarshalMsg(nil)
+        let buf = rp.MarshalMsg(Vec::new())?; // rp.MarshalMsg(nil)
 
         let respBody = self.call(&ctx, storageRESTMethodReadParts, Some(values), Some(rest::RequestBody::Buffer(::bytes::Bytes::from(buf))), -1).await?;
 
@@ -370,7 +376,7 @@ impl storageRESTClient {
 
         let mut rd = msgpNewReader(&mut respReader).await?;
 
-        let readPartsResp: ReadPartsResp = match rmp_serde::from_read(&mut rd) {
+        let readPartsResp: ReadPartsResp = match msgpDecode(&mut rd) {
             // readPartsResp.DecodeMsg(rd)
             Err(err) => return Err(toStorageErr(err.into())),
             Ok(r) => r,

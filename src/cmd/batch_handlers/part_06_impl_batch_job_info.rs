@@ -128,7 +128,8 @@ impl batchJobInfo {
         let _g = mu.write();
 
         // OK, parse data.
-        let loaded: batchJobInfo = rmp_serde::from_slice(&data[4..])?; // ri.UnmarshalMsg(data[4:])
+        let mut loaded = batchJobInfo::default();
+        loaded.UnmarshalMsg(&data[4..])?;
         *ri = loaded;
         ri.mu = mu.clone();
 
@@ -232,7 +233,7 @@ impl batchJobInfo {
             data[0..2].copy_from_slice(&format.to_le_bytes());
             data[2..4].copy_from_slice(&version.to_le_bytes());
 
-            let body = rmp_serde::to_vec(&*ri); // ri.MarshalMsg(data)
+            let body = ri.MarshalMsg(Vec::new());
             drop(g);
             let body = body?;
             data.extend_from_slice(&body);

@@ -153,7 +153,7 @@ impl BatchJobKeyRotateV1 {
 
         let (resultsTx, mut results) = tokio::sync::mpsc::channel::<itemOrErr<ObjectInfo>>(100);
         if let Err(err) = api
-            .Walk(&ctx, &r.Bucket, &r.Prefix, resultsTx, WalkOptions { Marker: lastObject.clone(), Filter: Some(Arc::new(selectObj)), ..Default::default() })
+            .Walk(&ctx, BucketPrefix::new(&r.Bucket, &r.Prefix), resultsTx, WalkOptions { Marker: lastObject.clone(), Filter: Some(Arc::new(selectObj)), ..Default::default() })
             .await
         {
             let cause = batchListingError(err).unwrap();

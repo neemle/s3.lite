@@ -227,7 +227,7 @@ impl objectAPIHandlers {
             }
         };
         getOpts.CheckPrecondFn = Some(Arc::new(checkCopyPartPrecondFn));
-        let mut gr = match ObjectLayer::GetObjectNInfo(&objectAPI, &ctx, &srcBucket, &srcObject, rs.clone(), r.Header.clone(), getOpts).await {
+        let mut gr = match ObjectLayer::GetObjectNInfo(&objectAPI, &ctx, ObjectRef::new(&srcBucket, &srcObject), ReadRequest { rs: rs.clone(), h: r.Header.clone() }, getOpts).await {
             Ok(gr) => gr,
             Err(err) => {
                 if isErrPreconditionFailed(&err) {
@@ -371,7 +371,7 @@ impl objectAPIHandlers {
         let mut reader: RdChain = g23_etag_new_reader(&ctx, mkGr());
         let mut checksumReader: Option<Arc<hash::Reader>> = None;
 
-        let mi = match objectAPI.GetMultipartInfo(&ctx, &dstBucket, &dstObject, &uploadID, dstOpts.clone()).await {
+        let mi = match objectAPI.GetMultipartInfo(&ctx, UploadRef::new(&dstBucket, &dstObject, &uploadID), dstOpts.clone()).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
@@ -515,8 +515,7 @@ impl objectAPIHandlers {
 
         // Copy source object to destination, if source and destination
         // object is same then only metadata is updated.
-        let mut partInfo = match objectAPI.CopyObjectPart(&ctx, &srcBucket, &srcObject, &dstBucket, &dstObject, &uploadID, partID as i32,
-            startOffset, length, srcInfo, srcOpts, dstOpts).await {
+        let mut partInfo = match objectAPI.CopyObjectPart(&ctx, CopyPartSpec { copy: CopySpec { srcBucket: &srcBucket, srcObject: &srcObject, dstBucket: &dstBucket, dstObject: &dstObject, srcInfo, srcOpts, dstOpts }, uploadID: &uploadID, partID: partID as i32, startOffset: startOffset, length: length }).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);

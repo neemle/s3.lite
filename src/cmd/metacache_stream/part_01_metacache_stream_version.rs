@@ -3,6 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use crate::vendor::errors;
 use crate::vendor::io;
+use crate::vendor::s2;
 use crate::vendor::context::{self, Context};
 use crate::internal::bpool;
 use crate::internal::ioutil as xioutil;
@@ -35,8 +36,8 @@ use super::*;
 
 pub const metacacheStreamVersion: u8 = 2;
 
-// TODO(port): s2 (klauspost) is replaced with snap framing (s2 is a superset of snappy; snap output is readable
-// by s2 readers, but snap cannot read s2-only blocks). msgp is replaced by rmp. Both are stand-ins.
+// The stream is an S2 stream (vendor::s2, byte-compatible with klauspost/compress/s2: Go readers accept it
+// and this reader accepts Go output incl. S2-only blocks). msgp is replaced by rmp (a stand-in).
 
 pub(super) fn mcs_eof() -> Error {
     io::EOF.clone_err()
@@ -86,48 +87,69 @@ impl tokio::io::AsyncWrite for bytesBufferWriter {
     }
 }
 
+// MemSink is the in-memory sink the s2 writer compresses into; drain() forwards it to the output.
+#[derive(Clone, Default)]
+pub struct MemSink(pub Arc<std::sync::Mutex<Vec<u8>>>);
+
+#[async_trait::async_trait]
+impl io::Writer for MemSink {
+    async fn Write(&mut self, p: &[u8]) -> Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(p);
+        Ok(p.len())
+    }
+}
+
 // metacacheWriterInner is the s2 writer + msgp writer pair (w.mw) together with the output.
 pub struct metacacheWriterInner {
-    pub enc: Option<snap::write::FrameEncoder<Vec<u8>>>,
+    pub enc: Option<s2::Writer>,
+    pub sink: MemSink,
     pub out: WalkDirWriter,
 }
 
 impl metacacheWriterInner {
     // drain moves compressed data produced so far to the output.
     pub(super) async fn drain(&mut self) -> Result<()> {
-        if let Some(enc) = self.enc.as_mut() {
-            let b = std::mem::take(enc.get_mut());
-            if !b.is_empty() {
-                self.out.write_all(&b).await?;
-            }
+        let b = std::mem::take(&mut *self.sink.0.lock().unwrap());
+        if !b.is_empty() {
+            self.out.write_all(&b).await?;
         }
         Ok(())
     }
 
-    pub async fn WriteByte(&mut self, v: u8) -> Result<()> {
-        rmp::encode::write_uint(self.enc.as_mut().unwrap(), v as u64).map_err(mcs_vwe)?;
+    // put encodes one msgp element and feeds it to the s2 writer.
+    pub(super) async fn put(&mut self, b: &[u8]) -> Result<()> {
+        use io::Writer as _;
+        self.enc.as_mut().ok_or_else(|| anyhow!("metacacheWriter: closed"))?.Write(b).await?;
         self.drain().await
+    }
+
+    pub async fn WriteByte(&mut self, v: u8) -> Result<()> {
+        let mut b = Vec::new();
+        rmp::encode::write_uint(&mut b, v as u64).map_err(mcs_vwe)?;
+        self.put(&b).await
     }
 
     pub async fn WriteBool(&mut self, v: bool) -> Result<()> {
-        rmp::encode::write_bool(self.enc.as_mut().unwrap(), v).map_err(|e| anyhow!(e.to_string()))?;
-        self.drain().await
+        let mut b = Vec::new();
+        rmp::encode::write_bool(&mut b, v).map_err(|e| anyhow!(e.to_string()))?;
+        self.put(&b).await
     }
 
     pub async fn WriteString(&mut self, v: &str) -> Result<()> {
-        rmp::encode::write_str(self.enc.as_mut().unwrap(), v).map_err(mcs_vwe)?;
-        self.drain().await
+        let mut b = Vec::with_capacity(v.len() + 5);
+        rmp::encode::write_str(&mut b, v).map_err(mcs_vwe)?;
+        self.put(&b).await
     }
 
     pub async fn WriteBytes(&mut self, v: &[u8]) -> Result<()> {
-        rmp::encode::write_bin(self.enc.as_mut().unwrap(), v).map_err(mcs_vwe)?;
-        self.drain().await
+        let mut b = Vec::with_capacity(v.len() + 5);
+        rmp::encode::write_bin(&mut b, v).map_err(mcs_vwe)?;
+        self.put(&b).await
     }
 
+    // Flush (msgp.Writer.Flush) hands buffered msgp data to the s2 writer; blocks are only cut when full
+    // or on close, exactly like the Go s2 writer.
     pub async fn Flush(&mut self) -> Result<()> {
-        if let Some(enc) = self.enc.as_mut() {
-            enc.flush()?;
-        }
         self.drain().await
     }
 }
@@ -172,9 +194,10 @@ impl metacacheWriter {
             Some(out) => out,
             None => return Ok(()),
         };
-        // TODO(port): s2.WriterBlockSize(blockSize), s2.WriterConcurrency(2)
+        let sink = MemSink::default();
         let inner = metacacheWriterInner {
-            enc: Some(snap::write::FrameEncoder::new(Vec::new())),
+            enc: Some(s2::NewWriter(sink.clone(), vec![s2::WriterBlockSize(self.blockSize), s2::WriterConcurrency(2)])),
+            sink: sink,
             out: out,
         };
         let mw = Arc::new(tokio::sync::Mutex::new(inner));
@@ -205,22 +228,18 @@ impl metacacheWriter {
         }
         // defer: cerr := s2w.Close()
         let mut cerr: Option<Error> = None;
-        if let Some(enc) = g.enc.take() {
-            match enc.into_inner() {
-                Ok(rest) => {
-                    if !rest.is_empty() {
-                        if let Err(e) = g.out.write_all(&rest).await {
-                            cerr = Some(e.into());
-                        }
-                    }
-                    if let Err(e) = g.out.flush().await {
-                        if cerr.is_none() {
-                            cerr = Some(e.into());
-                        }
-                    }
+        if let Some(mut enc) = g.enc.take() {
+            if let Err(e) = enc.CloseAsync().await {
+                cerr = Some(e);
+            }
+            if let Err(e) = g.drain().await {
+                if cerr.is_none() {
+                    cerr = Some(e);
                 }
-                Err(e) => {
-                    cerr = Some(anyhow!(e.to_string()));
+            }
+            if let Err(e) = g.out.flush().await {
+                if cerr.is_none() {
+                    cerr = Some(e.into());
                 }
             }
         }
@@ -344,10 +363,10 @@ impl metacacheWriter {
     }
 }
 
-// TODO(port): bpool.Pool[*s2.Reader]; the snap decoder is allocated per reader instead.
+// TODO(port): bpool.Pool[*s2.Reader]; the s2 decoder is allocated per reader instead.
 pub static s2DecPool: Lazy<bpool::Pool<Option<()>>> = Lazy::new(|| bpool::Pool::default());
 
 // metacacheMsgpReader is the msgp.Reader (over an s2 reader) stand-in.
 pub struct metacacheMsgpReader {
-    pub R: snap::read::FrameDecoder<Box<dyn Read + Send>>,
+    pub R: s2::ReaderSync<Box<dyn Read + Send>>,
 }

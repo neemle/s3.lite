@@ -237,7 +237,7 @@ impl erasureServerPools {
                                 // gr.Close() is ensured by decommissionObject().
                                 for _ in 0..3 {
                                     if version.IsRemote() {
-                                        let res = z.DecomTieredObject(&ctx, &bi.Name, &version.Name, version.clone(), ObjectOptions {
+                                        let res = z.DecomTieredObject(&ctx, ObjectRef::new(&bi.Name, &version.Name), version.clone(), ObjectOptions {
                                             VersionID: versionID.clone(),
                                             MTime: version.ModTime,
                                             UserDefined: version.Metadata.clone(),

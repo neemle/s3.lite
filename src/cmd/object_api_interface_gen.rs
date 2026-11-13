@@ -157,3 +157,59 @@ impl MakeBucketOptions {
 
 // MANUAL(msgp_gen): WalkOptions: cannot encode Go type func(info FileInfo) bool
 // MANUAL(msgp_gen): WalkVersionsSortOrder: Rust alias: fields are encoded inline
+
+// ===== HAND-PORTED (kept by scripts/msgp_gen.py when it regenerates this file; bodies are 1:1 from the Go *_gen.go) =====
+
+// PORTED(msgp): WalkVersionsSortOrder is a Go uint8 type, an alias of u8 here: free functions.
+pub fn WalkVersionsSortOrder_MarshalMsg(z: &WalkVersionsSortOrder, b: Vec<u8>) -> Result<Vec<u8>> {
+    Ok(msgp::AppendUint8(b, *z))
+}
+
+pub fn WalkVersionsSortOrder_UnmarshalMsg<'a>(z: &mut WalkVersionsSortOrder, bts: &'a [u8]) -> Result<&'a [u8]> {
+    let (v, r) = msgp::Wrap(msgp::ReadUint8Bytes(bts), &[])?;
+    *z = v;
+    Ok(r)
+}
+
+// PORTED(msgp): WalkOptions (Go: map of 5; the Filter func is `msg:"-"` and is not written; Limit is an `int`).
+impl WalkOptions {
+    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+        let z = self;
+        let mut o = b;
+        o = msgp::AppendMapHeader(o, 5);
+        o = msgp::AppendString(o, "Marker");
+        o = msgp::AppendString(o, &z.Marker);
+        o = msgp::AppendString(o, "LatestOnly");
+        o = msgp::AppendBool(o, z.LatestOnly);
+        o = msgp::AppendString(o, "AskDisks");
+        o = msgp::AppendString(o, &z.AskDisks);
+        o = msgp::AppendString(o, "VersionsSort");
+        o = msgp::AppendUint8(o, z.VersionsSort);
+        o = msgp::AppendString(o, "Limit");
+        o = msgp::AppendInt(o, z.Limit as i64);
+        Ok(o)
+    }
+
+    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+        let z = self;
+        let (mut n, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+        while n > 0 {
+            n -= 1;
+            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            bts = rest;
+            match msgp::UnsafeString(field) {
+                "Marker" => (z.Marker, bts) = msgp::Wrap(msgp::ReadStringBytes(bts), &["Marker"])?,
+                "LatestOnly" => (z.LatestOnly, bts) = msgp::Wrap(msgp::ReadBoolBytes(bts), &["LatestOnly"])?,
+                "AskDisks" => (z.AskDisks, bts) = msgp::Wrap(msgp::ReadStringBytes(bts), &["AskDisks"])?,
+                "VersionsSort" => (z.VersionsSort, bts) = msgp::Wrap(msgp::ReadUint8Bytes(bts), &["VersionsSort"])?,
+                "Limit" => {
+                    let (v, r) = msgp::Wrap(msgp::ReadIntBytes(bts), &["Limit"])?;
+                    z.Limit = v as i32;
+                    bts = r;
+                }
+                _ => bts = msgp::Wrap(msgp::Skip(bts), &[])?,
+            }
+        }
+        Ok(bts)
+    }
+}

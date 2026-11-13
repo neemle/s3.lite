@@ -29,7 +29,7 @@ impl healSequence {
                 // meta are always upto date and correct.
                 h.mutex.write().settings.Recursive = true;
                 let h2 = h.clone();
-                objAPI.HealObjects(&h.ctx, minioMetaBucket, &metaPrefix, h.settings(), Arc::new(move |bucket: String, object: String, versionID: String, scanMode: madmin::HealScanMode| {
+                objAPI.HealObjects(&h.ctx, BucketPrefix::new(minioMetaBucket, &metaPrefix), h.settings(), Arc::new(move |bucket: String, object: String, versionID: String, scanMode: madmin::HealScanMode| {
                     let h = h2.clone();
                     Box::pin(async move {
                         if h.isQuitting() {
@@ -88,7 +88,7 @@ impl healSequence {
         }
 
         let h = self.clone();
-        if let Err(err) = objAPI.HealObjects(&self.ctx, bucket, &self.object, self.settings(), Arc::new(move |bucket: String, object: String, versionID: String, scanMode: madmin::HealScanMode| {
+        if let Err(err) = objAPI.HealObjects(&self.ctx, BucketPrefix::new(bucket, &self.object), self.settings(), Arc::new(move |bucket: String, object: String, versionID: String, scanMode: madmin::HealScanMode| {
             let h = h.clone();
             Box::pin(async move { h.healObject(&bucket, &object, &versionID, scanMode).await })
         })).await {

@@ -340,7 +340,7 @@ impl erasureObjects {
                     if disks[index].is_none() {
                         return Some(errDiskNotFound.clone_err());
                     }
-                    match disks[index].as_ref().unwrap().DeleteVersion(ctx, bucket.to_string(), object.to_string(), fi.clone(), false, DeleteOptions::default()).await {
+                    match disks[index].as_ref().unwrap().DeleteVersion(ctx, StoragePath::new(bucket.to_string(), object.to_string()), fi.clone(), DeleteVersionOpts { forceDelMarker: false, opts: DeleteOptions::default() }).await {
                         Ok(_) => None,
                         Err(err) => {
                             if errors::Is(&err, &errFileNotFound) || errors::Is(&err, &errFileVersionNotFound) {

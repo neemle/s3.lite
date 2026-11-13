@@ -50,11 +50,11 @@ impl IAMStoreSys {
                 if store.getUsersSysType() == MinIOUsersSysType {
                     err = store.loadUser(ctx, &svc.Credentials.ParentUser, regUser, &mut newCache.iamUsersMap).await.err();
                     // NOTE: we are not worried about loading errors from policies.
-                    let _ = store.loadMappedPolicyWithRetry(ctx, &svc.Credentials.ParentUser, regUser, false, &newCache.iamUserPolicyMap, 3).await;
+                    let _ = store.loadMappedPolicyWithRetry(ctx, MappedPolicyKey { name: &svc.Credentials.ParentUser, userType: regUser, isGroup: false }, &newCache.iamUserPolicyMap, 3).await;
                 } else {
                     // In case of LDAP the parent user's policy mapping needs to be loaded into sts map
                     // NOTE: we are not worried about loading errors from policies.
-                    let _ = store.loadMappedPolicyWithRetry(ctx, &svc.Credentials.ParentUser, stsUser, false, &newCache.iamSTSPolicyMap, 3).await;
+                    let _ = store.loadMappedPolicyWithRetry(ctx, MappedPolicyKey { name: &svc.Credentials.ParentUser, userType: stsUser, isGroup: false }, &newCache.iamSTSPolicyMap, 3).await;
                 }
             }
 
@@ -68,7 +68,7 @@ impl IAMStoreSys {
                 found = newCache.iamUsersMap.contains_key(accessKey);
                 if found {
                     // NOTE: we are not worried about loading errors from policies.
-                    let _ = store.loadMappedPolicyWithRetry(ctx, accessKey, regUser, false, &newCache.iamUserPolicyMap, 3).await;
+                    let _ = store.loadMappedPolicyWithRetry(ctx, MappedPolicyKey { name: accessKey, userType: regUser, isGroup: false }, &newCache.iamUserPolicyMap, 3).await;
                 }
             }
 
@@ -81,7 +81,7 @@ impl IAMStoreSys {
                     found = true;
                     // Load mapped policy
                     // NOTE: we are not worried about loading errors from policies.
-                    let _ = store.loadMappedPolicyWithRetry(ctx, &stsUserCred.Credentials.ParentUser, stsUser, false, &newCache.iamSTSPolicyMap, 3).await;
+                    let _ = store.loadMappedPolicyWithRetry(ctx, MappedPolicyKey { name: &stsUserCred.Credentials.ParentUser, userType: stsUser, isGroup: false }, &newCache.iamSTSPolicyMap, 3).await;
                 } else {
                     found = false;
                 }

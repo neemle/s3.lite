@@ -243,9 +243,9 @@ impl metricsV3Server {
         // Add tracing to the prom. handler
         let tracedHandler: http::Handler = http::HandlerFunc::new(move |w: http::ResponseWriterHandle, r: http::Request| {
             if let Some(tc) = getTraceCtxt(&r.Context()) {
-                traceCtxtMut(&tc).FuncName = "handler.MetricsV3".to_string();
+                tc.SetFuncName("handler.MetricsV3");
                 if tc.ResponseRecorder.is_some() {
-                    traceRecorderMut(&tc.ResponseRecorder).LogErrBody = true;
+                    tc.SetLogErrBody();
                 }
             }
 

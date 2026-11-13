@@ -216,8 +216,7 @@ impl erasureObjects {
                 ..Default::default()
             };
 
-            // TODO(port): partInfo.MarshalMsg(nil) (msgp codegen skipped) -> rmp_serde
-            let partFI = match rmp_serde::to_vec_named(&partInfo) {
+            let partFI = match partInfo.MarshalMsg(Vec::new()) {
                 Ok(v) => v,
                 Err(err) => {
                     return Err(toObjectErr(anyhow!("{}", err), &[minioMetaMultipartBucket, &partPath]));
@@ -333,7 +332,7 @@ impl erasureObjects {
                 let Some(disk) = disk else {
                     return Err(errDiskNotFound.clone_err());
                 };
-                let v = disk.ListDir(&GlobalContext, minioMetaMultipartBucket.to_string(), minioMetaMultipartBucket.to_string(), partPath.clone(), -1).await?;
+                let v = disk.ListDir(&GlobalContext, minioMetaMultipartBucket.to_string(), StoragePath::new(minioMetaMultipartBucket.to_string(), partPath.clone()), -1).await?;
                 objectParts.lock().unwrap()[index] = v;
                 Ok(())
             }, index);

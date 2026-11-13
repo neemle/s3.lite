@@ -94,8 +94,8 @@ impl ReplicationPool {
         }
         if entry.RetryCount > mrfRetryLimit {
             // let scanner catch up if retry count exceeded
-            asAtomicU64(&p.stats.mrfStats.TotalDroppedCount).fetch_add(1, Ordering::SeqCst);
-            asAtomicU64(&p.stats.mrfStats.TotalDroppedBytes).fetch_add(entry.sz as u64, Ordering::SeqCst);
+            p.stats.mrfStats.TotalDroppedCount.fetch_add(1, Ordering::SeqCst);
+            p.stats.mrfStats.TotalDroppedBytes.fetch_add(entry.sz as u64, Ordering::SeqCst);
             replLogOnceIf(&GlobalContext, anyhow!("Replication MRF retry limit reached; further repair is deferred to the scanner"), "replication-mrf-retry-limit", &[logger::WarningKind]);
             return;
         }
@@ -110,8 +110,8 @@ impl ReplicationPool {
             }
         }
         if p.mrfSaveCh.try_send(entry.clone()).is_err() {
-            asAtomicU64(&p.stats.mrfStats.TotalDroppedCount).fetch_add(1, Ordering::SeqCst);
-            asAtomicU64(&p.stats.mrfStats.TotalDroppedBytes).fetch_add(entry.sz as u64, Ordering::SeqCst);
+            p.stats.mrfStats.TotalDroppedCount.fetch_add(1, Ordering::SeqCst);
+            p.stats.mrfStats.TotalDroppedBytes.fetch_add(entry.sz as u64, Ordering::SeqCst);
             replLogOnceIf(&GlobalContext, anyhow!("Replication MRF queue is full; dropped entries will need scanner repair"), "replication-mrf-queue-full", &[logger::WarningKind]);
         }
     }
@@ -123,7 +123,7 @@ impl ReplicationPool {
             let mut data: Vec<u8> = vec![0u8; 4];
             data[0..2].copy_from_slice(&(mrfMetaFormat as u16).to_le_bytes());
             data[2..4].copy_from_slice(&(mrfMetaVersion as u16).to_le_bytes());
-            let body = rmp_serde::to_vec_named(&v).unwrap_or_default(); // v.EncodeMsg(mw)
+            let body = v.MarshalMsg(Vec::new()).unwrap_or_default(); // v.EncodeMsg(mw)
             data.extend_from_slice(&body);
             std::io::Cursor::new(data)
         };
@@ -135,7 +135,7 @@ impl ReplicationPool {
 
         for localDrive in localDrives.iter().flatten() {
             let mut r = newReader();
-            let err = localDrive.CreateFile(ctx, String::new(), minioMetaBucket.to_string(), pathJoin(&[&replicationMRFDir, &format!("{}.bin", globalLocalNodeNameHex.read())]), -1, &mut r).await;
+            let err = localDrive.CreateFile(ctx, String::new(), StoragePath::new(minioMetaBucket.to_string(), pathJoin(&[&replicationMRFDir, &format!("{}.bin", globalLocalNodeNameHex.read())])), FileSource { size: -1, reader: &mut r }).await;
             if err.is_ok() {
                 break;
             }
@@ -148,7 +148,7 @@ impl ReplicationPool {
         if !p.initialized() {
             return;
         }
-        asAtomicU64(&p.stats.mrfStats.LastFailedCount).store(entries.len() as u64, Ordering::SeqCst);
+        p.stats.mrfStats.LastFailedCount.store(entries.len() as u64, Ordering::SeqCst);
         if entries.len() == 0 {
             return;
         }
@@ -192,7 +192,8 @@ impl ReplicationPool {
             // ignore any parsing errors, we do not care this file is generated again anyways.
             let mut rest: Vec<u8> = Vec::new();
             let _ = tokio::io::AsyncReadExt::read_to_end(&mut rc, &mut rest).await;
-            if let Ok(parsed) = rmp_serde::from_slice::<MRFReplicateEntries>(&rest) {
+            let mut parsed = MRFReplicateEntries::default();
+            if parsed.UnmarshalMsg(&rest).is_ok() {
                 re = parsed; // re.DecodeMsg(msgp.NewReader(rc))
             }
 
@@ -205,7 +206,7 @@ impl ReplicationPool {
         };
 
         for localDrive in localDrives.iter().flatten() {
-            let rc = match localDrive.ReadFileStream(&p.ctx, minioMetaBucket.to_string(), pathJoin(&[&replicationMRFDir, &format!("{}.bin", globalLocalNodeNameHex.read())]), 0, -1).await {
+            let rc = match localDrive.ReadFileStream(&p.ctx, StoragePath::new(minioMetaBucket.to_string(), pathJoin(&[&replicationMRFDir, &format!("{}.bin", globalLocalNodeNameHex.read())])), 0, -1).await {
                 Err(_) => continue,
                 Ok(rc) => rc,
             };
@@ -372,11 +373,4 @@ pub async fn getCRCMeta(oi: &ObjectInfo, partNum: i32, h: Option<&http::Header>)
         }
     }
     (meta, isMP)
-}
-
-// The MRF counters are plain u64 fields of the shared (Arc) ReplicationStats; Go uses atomic.AddUint64 on them.
-// TODO(port): make ReplicationMRFStats' fields AtomicU64 (see .check/r5/requests.txt).
-fn asAtomicU64(v: &u64) -> &AtomicU64 {
-    // AtomicU64 has the same size and alignment as u64 on every supported 64-bit target.
-    unsafe { &*(v as *const u64 as *const AtomicU64) }
 }

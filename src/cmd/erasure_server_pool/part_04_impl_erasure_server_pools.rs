@@ -104,7 +104,7 @@ impl erasureServerPools {
                             allMerged = dataUsageCache { Info: dataUsageCacheInfo { Name: dataUsageRoot.to_string(), ..Default::default() }, ..Default::default() };
                             let mut incomplete = false;
                             for info in snapshot.iter() {
-                                if info.Info.LastUpdate.timestamp() == 0 {
+                                if msgp::timeIsGoZero(&info.Info.LastUpdate) {
                                     // Not filled yet.
                                     incomplete = true;
                                     break;
@@ -235,7 +235,7 @@ impl erasureServerPools {
                     }
                 }
             }
-            if meta.Created.timestamp() == 0 {
+            if msgp::timeIsGoZero(&meta.Created) {
                 meta.SetCreatedAt(opts.CreatedAt);
             }
             if opts.LockEnabled {

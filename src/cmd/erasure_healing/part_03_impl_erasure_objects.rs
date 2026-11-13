@@ -210,7 +210,7 @@ pub async fn statAllDirs(ctx: &Context, storageDisks: &[Option<Arc<dyn StorageAP
             if disk.is_none() {
                 return None;
             }
-            let entries = match storageDisks[index].as_ref().unwrap().ListDir(ctx, "".to_string(), bucket.to_string(), prefix.to_string(), 1).await {
+            let entries = match storageDisks[index].as_ref().unwrap().ListDir(ctx, "".to_string(), StoragePath::new(bucket.to_string(), prefix.to_string()), 1).await {
                 Ok(entries) => entries,
                 Err(err) => return Some(err),
             };

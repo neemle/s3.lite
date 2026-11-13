@@ -21,11 +21,7 @@ impl ReplicationStats {
         qs.XferStats = HashMap::new();
         qs.QStats = r.qCache.getBucketStats(bucket);
         qs.TgtXferStats = HashMap::new();
-        qs.MRFStats = ReplicationMRFStats {
-            LastFailedCount: r.mrfStats.LastFailedCount,
-            TotalDroppedCount: r.mrfStats.TotalDroppedCount,
-            TotalDroppedBytes: r.mrfStats.TotalDroppedBytes,
-        };
+        qs.MRFStats = r.mrfStats.Snapshot();
 
         let cache = r.RWMutex.read();
 
@@ -130,11 +126,7 @@ impl ReplicationStats {
         qs.ActiveWorkers = globalReplicationStats.Load().unwrap().ActiveWorkers();
         qs.XferStats = HashMap::new();
         qs.QStats = r.qCache.getSiteStats();
-        qs.MRFStats = ReplicationMRFStats {
-            LastFailedCount: r.mrfStats.LastFailedCount,
-            TotalDroppedCount: r.mrfStats.TotalDroppedCount,
-            TotalDroppedBytes: r.mrfStats.TotalDroppedBytes,
-        };
+        qs.MRFStats = r.mrfStats.Snapshot();
         let cache = r.RWMutex.read();
         let tx = newXferStats();
         for (_, brs) in cache.iter() {

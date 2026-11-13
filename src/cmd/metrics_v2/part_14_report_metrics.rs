@@ -182,8 +182,8 @@ pub fn metricsHTTPHandler(c: Arc<dyn prometheus::Collector>, funcName: &'static 
         let gatherers = gatherers.clone();
         Box::pin(async move {
             if let Some(tc) = getTraceCtxt(&r.Context()) {
-                traceCtxtMut(&tc).FuncName = funcName.to_string();
-                traceRecorderMut(&tc.ResponseRecorder).LogErrBody = true;
+                tc.SetFuncName(funcName);
+                tc.SetLogErrBody();
             }
 
             let (mfs, err) = gatherers.Gather();
@@ -229,8 +229,8 @@ pub fn metricsServerHandler() -> http::Handler {
         let gatherers = gatherers.clone();
         Box::pin(async move {
             if let Some(tc) = getTraceCtxt(&r.Context()) {
-                traceCtxtMut(&tc).FuncName = "handler.MetricsCluster".to_string();
-                traceRecorderMut(&tc.ResponseRecorder).LogErrBody = true;
+                tc.SetFuncName("handler.MetricsCluster");
+                tc.SetLogErrBody();
             }
 
             let (mfs, err) = gatherers.Gather();
@@ -278,8 +278,8 @@ pub fn metricsNodeHandler() -> http::Handler {
         let gatherers = gatherers.clone();
         Box::pin(async move {
             if let Some(tc) = getTraceCtxt(&r.Context()) {
-                traceCtxtMut(&tc).FuncName = "handler.MetricsNode".to_string();
-                traceRecorderMut(&tc.ResponseRecorder).LogErrBody = true;
+                tc.SetFuncName("handler.MetricsNode");
+                tc.SetLogErrBody();
             }
 
             let (mfs, err) = gatherers.Gather();

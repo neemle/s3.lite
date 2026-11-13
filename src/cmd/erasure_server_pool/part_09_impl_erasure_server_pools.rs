@@ -66,7 +66,7 @@ impl erasureServerPools {
                 loi.IsTruncated = true;
             }
             for obj in objects.iter() {
-                if obj.IsDir && obj.ModTime.timestamp() == 0 && delimiter != "" {
+                if obj.IsDir && msgp::timeIsGoZero(&obj.ModTime) && delimiter != "" {
                     // Only add each once.
                     // With slash delimiter we only get the directory once.
                     let mut found = false;

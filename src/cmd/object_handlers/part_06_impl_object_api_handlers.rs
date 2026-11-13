@@ -106,9 +106,8 @@ crate::impl_io_Reader_async!(dyn tokio::io::AsyncRead + Send + Unpin);
 pub struct ArcHashRead(pub Arc<hash::Reader>);
 impl std::io::Read for ArcHashRead {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        // SAFETY: Go shares the *hash.Reader pointer; callers serialize reads (see `unsafe impl Sync for hash::Reader`).
-        let r: &mut hash::Reader = unsafe { &mut *(Arc::as_ptr(&self.0) as *mut hash::Reader) };
-        std::io::Read::read(r, buf)
+        // hash::Reader serializes reads on its own mutex (Go aliases the *hash.Reader pointer).
+        self.0.read_shared(buf)
     }
 }
 
@@ -530,7 +529,7 @@ impl objectAPIHandlers {
 
         let rs: Option<HTTPRangeSpec> = None;
         // TODO(port): Go returns (gr, err) where gr may be non-nil together with err
-        let (gr, err): (Option<GetObjectReader>, Option<Error>) = match ObjectLayer::GetObjectNInfo(&objectAPI, &lockCtx, &srcBucket, &srcObject, rs, r.Header.clone(), getOpts.clone()).await {
+        let (gr, err): (Option<GetObjectReader>, Option<Error>) = match ObjectLayer::GetObjectNInfo(&objectAPI, &lockCtx, ObjectRef::new(&srcBucket, &srcObject), ReadRequest { rs, h: r.Header.clone() }, getOpts.clone()).await {
             Ok(g) => (Some(g), None),
             Err(e) => (None, Some(e)),
         };
@@ -755,7 +754,7 @@ impl objectAPIHandlers {
         if canRotateKeyInPlace {
             // A new version may need another pool. Resolve that before rewrapping
             // the key, since a cross-pool copy must re-encrypt the source stream.
-            let plan = match objectAPI.prepareCopyObject(&lockCtx, &srcBucket, &srcObject, &dstBucket, &dstObject, srcInfo.clone(), copySrcOpts.clone(), dstOpts.clone()).await {
+            let plan = match objectAPI.prepareCopyObject(&lockCtx, CopySpec { srcBucket: &srcBucket, srcObject: &srcObject, dstBucket: &dstBucket, dstObject: &dstObject, srcInfo: srcInfo.clone(), srcOpts: copySrcOpts.clone(), dstOpts: dstOpts.clone() }).await {
                 Ok(p) => p,
                 Err(err) => {
                     writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
@@ -823,7 +822,7 @@ impl objectAPIHandlers {
             let headerChecksumType = hash::NewChecksumHeader(&r.Header);
             if headerChecksumType.IsSet() {
                 dstOpts.WantServerSideChecksumType = headerChecksumType.Base();
-                arcMut(srcInfo.Reader.as_ref().unwrap()).AddServerSideChecksumHasher(headerChecksumType.clone());
+                srcInfo.Reader.as_ref().unwrap().AddServerSideChecksumHasher(headerChecksumType.clone());
                 dstOpts.WantChecksum = None;
             } else {
                 // Check the source object for checksum.
@@ -849,14 +848,14 @@ impl objectAPIHandlers {
                     // to compute it server-side, with the same type as the source object.
                     if dstOpts.WantChecksum.is_some() && dstOpts.WantChecksum.as_ref().unwrap().Type.IsMultipartComposite() {
                         dstOpts.WantServerSideChecksumType = dstOpts.WantChecksum.as_ref().unwrap().Type.Base();
-                        arcMut(srcInfo.Reader.as_ref().unwrap()).AddServerSideChecksumHasher(dstOpts.WantServerSideChecksumType.clone());
+                        srcInfo.Reader.as_ref().unwrap().AddServerSideChecksumHasher(dstOpts.WantServerSideChecksumType.clone());
                         dstOpts.WantChecksum = None;
                     }
                 } else {
                     // S3: All copied objects without checksums and specified destination checksum algorithms
                     // automatically gain a CRC-64NVME checksum algorithm.
                     dstOpts.WantServerSideChecksumType = hash::ChecksumCRC64NVME;
-                    arcMut(srcInfo.Reader.as_ref().unwrap()).AddServerSideChecksumHasher(dstOpts.WantServerSideChecksumType.clone());
+                    srcInfo.Reader.as_ref().unwrap().AddServerSideChecksumHasher(dstOpts.WantServerSideChecksumType.clone());
                     dstOpts.WantChecksum = None;
                 }
             }
@@ -867,7 +866,7 @@ impl objectAPIHandlers {
                 // retain metadataOnly for the invalid self-copy check below.
                 let mut planInfo = srcInfo.clone();
                 planInfo.metadataOnly = srcInfo.metadataOnly && !dstOpts.WantServerSideChecksumType.IsSet();
-                let plan = match objectAPI.prepareCopyObject(&lockCtx, &srcBucket, &srcObject, &dstBucket, &dstObject, planInfo.clone(), copySrcOpts.clone(), dstOpts.clone()).await {
+                let plan = match objectAPI.prepareCopyObject(&lockCtx, CopySpec { srcBucket: &srcBucket, srcObject: &srcObject, dstBucket: &dstBucket, dstObject: &dstObject, srcInfo: planInfo.clone(), srcOpts: copySrcOpts.clone(), dstOpts: dstOpts.clone() }).await {
                     Ok(p) => p,
                     Err(err) => {
                         writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
@@ -1273,7 +1272,7 @@ impl objectAPIHandlers {
 
             // Copy source object to destination, if source and destination
             // object is same then only metadata is updated.
-            let res = objectAPI.CopyObject(&lockCtx, &srcBucket, &srcObject, &dstBucket, &dstObject, srcInfo.clone(), copySrcOpts.clone(), dstOpts.clone()).await;
+            let res = objectAPI.CopyObject(&lockCtx, CopySpec { srcBucket: &srcBucket, srcObject: &srcObject, dstBucket: &dstBucket, dstObject: &dstObject, srcInfo: srcInfo.clone(), srcOpts: copySrcOpts.clone(), dstOpts: dstOpts.clone() }).await;
             gr.Close();
             unlockCopy();
             match res {

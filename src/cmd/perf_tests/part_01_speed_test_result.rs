@@ -306,7 +306,7 @@ impl netPerfRX {
         let _g = n.RWMutex.write();
         n.activeConnections.fetch_sub(1, Ordering::SeqCst);
         // time.Time.IsZero
-        if *n.firstToDisconnect.lock() == DateTime::<Utc>::default() {
+        if msgp::timeIsGoZero(&*n.firstToDisconnect.lock()) {
             n.RXSample.store(n.RX.load(Ordering::SeqCst), Ordering::SeqCst);
             *n.firstToDisconnect.lock() = Utc::now();
         }

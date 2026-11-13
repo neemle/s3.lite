@@ -69,7 +69,7 @@ pub async fn renameData(disks: &Vec<Option<Arc<dyn StorageAPI>>>, srcBucket: &st
             if !fi.IsValid() {
                 return Err(errFileCorrupt.clone_err());
             }
-            let resp = disk.RenameData(&GlobalContext, srcBucket.clone(), srcEntry.clone(), fi.clone(), dstBucket.clone(), dstEntry.clone(), RenameOptions::default()).await?;
+            let resp = disk.RenameData(&GlobalContext, RenameMove { src: StoragePath::new(srcBucket.clone(), srcEntry.clone()), dst: StoragePath::new(dstBucket.clone(), dstEntry.clone()) }, fi.clone(), RenameOptions::default()).await?;
             diskVersions.lock().unwrap()[index] = resp.Sign;
             dataDirs.lock().unwrap()[index] = resp.OldDataDir;
             Ok(())
@@ -103,11 +103,11 @@ pub async fn renameData(disks: &Vec<Option<Arc<dyn StorageAPI>>>, srcBucket: &st
             // caller this dangling object will be now scheduled to be removed
             // via active healing.
             dg.Go(async move {
-                disk.unwrap().DeleteVersion(&GlobalContext, dstBucket.clone(), dstEntry.clone(), fi.clone(), false, DeleteOptions {
+                disk.unwrap().DeleteVersion(&GlobalContext, StoragePath::new(dstBucket.clone(), dstEntry.clone()), fi.clone(), DeleteVersionOpts { forceDelMarker: false, opts: DeleteOptions {
                     UndoWrite: true,
                     OldDataDir: oldDataDir,
                     ..Default::default()
-                }).await
+                } }).await
             }, index);
         }
         dg.Wait().await;

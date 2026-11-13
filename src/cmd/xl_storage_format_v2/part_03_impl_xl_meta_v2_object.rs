@@ -130,7 +130,7 @@ impl xlMetaV2Object {
                 continue;
             }
             if k.to_lowercase().starts_with(ReservedMetadataPrefixLower) || equals(k, &[VersionPurgeStatusKey]) {
-                fi.Metadata.insert(k.clone(), String::from_utf8_lossy(v).to_string());
+                fi.Metadata.insert(k.clone(), msgp::GoStringFromBytes(v));
             }
         }
         fi.ReplicationState = getInternalReplicationState(&fi.Metadata);
@@ -311,6 +311,12 @@ pub fn decodeXLHeaders(buf: &[u8]) -> Result<(usize, u8, u8, &[u8])> {
     let (versions, buf) = msgp::ReadIntBytes(buf)?;
     if versions < 0 {
         return Err(anyhow!("decodeXLHeaders: Negative version count {}", versions));
+    }
+    // Every version is a header and a metadata 'bin' object of at least two bytes each: a larger count cannot be
+    // satisfied by the bytes that follow. Go would try to allocate it; here it is a damaged xl.meta (the drive
+    // is reported as corrupt for this object, never a panic or an allocation abort).
+    if (versions as u64) > (buf.len() as u64) / 4 {
+        return Err(errFileCorrupt.clone().into());
     }
     Ok((versions as usize, hdrVer, metaVer, buf))
 }

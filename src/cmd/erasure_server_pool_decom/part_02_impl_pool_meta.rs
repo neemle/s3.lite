@@ -129,26 +129,27 @@ impl poolMeta {
             return Ok(());
         }
         if data.len() <= 4 {
-            return Err(anyhow!("poolMeta: no data"));
+            return Err(poolMetaCorrupt("poolMeta: no data".to_string()).into());
         }
         // Read header
         let format = u16::from_le_bytes([data[0], data[1]]);
         match format {
             poolMetaFormat => {}
-            _ => return Err(anyhow!("poolMeta: unknown format: {}", format)),
+            _ => return Err(poolMetaCorrupt(format!("poolMeta: unknown format: {}", format)).into()),
         }
         let version = u16::from_le_bytes([data[2], data[3]]);
         if version as i32 != poolMetaVersion {
-            return Err(anyhow!("poolMeta: unknown version: {}", version));
+            return Err(poolMetaCorrupt(format!("poolMeta: unknown version: {}", version)).into());
         }
 
         // OK, parse data.
-        // TODO(port): msgp UnmarshalMsg -> rmp_serde
-        *self = rmp_serde::from_slice::<poolMeta>(&data[4..])?;
+        if let Err(err) = msgp::DecodeGuard("poolMeta", || self.UnmarshalMsg(&data[4..]).map(|_| ())) {
+            return Err(poolMetaCorrupt(err.to_string()).into());
+        }
 
         match self.Version {
             poolMetaVersionV1 => {}
-            _ => return Err(anyhow!("unexpected pool meta version: {}", self.Version)),
+            _ => return Err(poolMetaCorrupt(format!("unexpected pool meta version: {}", self.Version)).into()),
         }
 
         Ok(())
@@ -195,10 +196,7 @@ impl poolMeta {
         data[0..2].copy_from_slice(&(poolMetaFormat as u16).to_le_bytes());
         data[2..4].copy_from_slice(&(poolMetaVersion as u16).to_le_bytes());
 
-        // TODO(port): msgp MarshalMsg(data) -> rmp_serde
-        let body = rmp_serde::to_vec_named(self)?;
-        data.extend_from_slice(&body);
-        let buf = data;
+        let buf = self.MarshalMsg(data)?;
 
         // Saves on all pools to make sure decommissioning of first pool is allowed.
         for (i, eset) in pools.iter().enumerate() {
@@ -214,6 +212,20 @@ impl poolMeta {
 }
 
 pub const poolMetaName: &str = "pool.bin";
+/// poolMetaCorrupt marks a pool.bin that is present but cannot be used (no data, unknown format or version, not
+/// decodable). A read failure of the drives is a different error and is not this one: Init degrades on this one
+/// only.
+#[derive(Debug)]
+pub struct poolMetaCorrupt(pub String);
+
+impl std::fmt::Display for poolMetaCorrupt {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for poolMetaCorrupt {}
+
 pub const poolMetaFormat: u16 = 1;
 pub const poolMetaVersionV1: i32 = 1;
 pub const poolMetaVersion: i32 = poolMetaVersionV1;
@@ -230,7 +242,18 @@ impl erasureServerPools {
         }
 
         let mut meta = poolMeta::default();
-        meta.load(ctx, &self.serverPools[0], &self.serverPools).await?;
+        // A pool.bin that is there but unusable (damaged, written by a newer version) must not keep the server
+        // from starting: continue as if there were no decommission state, log it, and leave the file as it is
+        // (nothing is saved over it until an admin action writes pool state again), so it can be inspected.
+        let mut degraded = false;
+        if let Err(err) = meta.load(ctx, &self.serverPools[0], &self.serverPools).await {
+            if err.downcast_ref::<poolMetaCorrupt>().is_none() {
+                return Err(err);
+            }
+            decomLogIf(ctx, Some(&anyhow!("pool.bin is not usable, continuing without decommission state (the file is left untouched): {}", err)), &[]);
+            meta = poolMeta::default();
+            degraded = true;
+        }
 
         let update = meta.validate(&self.serverPools)?;
 
@@ -240,7 +263,9 @@ impl erasureServerPools {
             *self.poolMeta.write() = meta.clone();
         } else {
             let newMeta = newPoolMeta(self, &meta);
-            newMeta.save(ctx, &self.serverPools).await?;
+            if !degraded {
+                newMeta.save(ctx, &self.serverPools).await?;
+            }
             let _g = self.poolMetaMutex.write().await;
             *self.poolMeta.write() = newMeta;
         }

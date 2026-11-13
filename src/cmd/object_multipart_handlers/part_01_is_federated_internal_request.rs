@@ -126,15 +126,15 @@ pub fn multipartChecksumType(metadata: &HashMap<String, String>) -> (hash::Check
 // prepareMultipartChecksumReader validates a supplied part checksum algorithm,
 // or installs a server-side hasher when the client omitted the optional
 // checksum. It must run before compression or encryption can consume reader.
-pub fn prepareMultipartChecksumReader(reader: &mut hash::Reader, metadata: &HashMap<String, String>, bucket: &str, object: &str) -> Result<()> {
+pub fn prepareMultipartChecksumReader(reader: &hash::Reader, metadata: &HashMap<String, String>, bucket: &str, object: &str) -> Result<()> {
     let (want, ok) = multipartChecksumType(metadata);
     if !ok {
         return Ok(());
     }
 
     let mut got = reader.ContentCRCType();
-    if !got.IsSet() && reader.ServerSideChecksumType.IsSet() {
-        got = reader.ServerSideChecksumType;
+    if !got.IsSet() && reader.ServerSideChecksumType().IsSet() {
+        got = reader.ServerSideChecksumType();
     }
     if !want.IsSet() || (got.IsSet() && got.Base() != want) {
         return Err(anyhow::Error::new(InvalidArgument {

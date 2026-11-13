@@ -223,7 +223,7 @@ impl erasureObjects {
                 let Some(disk) = disk else {
                     return Err(errDiskNotFound.clone_err());
                 };
-                disk.UpdateMetadata(&GlobalContext, bucket, object, fi, opts).await
+                disk.UpdateMetadata(&GlobalContext, StoragePath::new(bucket, object), fi, opts).await
             }, index);
         }
 

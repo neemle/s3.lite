@@ -121,10 +121,9 @@ impl storageRESTClient {
         let mut opts = opts;
         // Ensure remote has the same disk ID.
         opts.DiskID = client.diskID.read().clone();
-        // TODO(port): Go: opts.MarshalMsg(grid.GetByteBuffer()[:0]) (msgp generated, skipped)
-        let b = match rmp_serde::to_vec_named(&opts) {
+        let b = match opts.MarshalMsg(Vec::new()) {
             Ok(b) => b,
-            Err(err) => return Err(toStorageErr(err.into())),
+            Err(err) => return Err(toStorageErr(err)),
         };
 
         let mut st = match client.gridConn.NewStream(ctx.clone(), grid::HandlerWalkDir, &b).await {
@@ -161,12 +160,10 @@ impl storageRESTServer {
     // WalkDirHandler - remote caller to list files and folders in a requested directory path.
     pub async fn WalkDirHandler(&self, ctx: Context, payload: Vec<u8>, _: Option<Receiver<Vec<u8>>>, out: Sender<Vec<u8>>) -> Option<grid::RemoteErr> {
         let s = self;
-        let opts: WalkDirOptions = match rmp_serde::from_slice(&payload) {
-            Ok(o) => o,
-            Err(err) => {
-                return grid::NewRemoteErr(Some(&err.into()));
-            }
-        };
+        let mut opts = WalkDirOptions::default();
+        if let Err(err) = opts.UnmarshalMsg(&payload) {
+            return grid::NewRemoteErr(Some(&err));
+        }
 
         if !s.checkID(&opts.DiskID) {
             return grid::NewRemoteErr(Some(&errDiskNotFound.clone_err()));

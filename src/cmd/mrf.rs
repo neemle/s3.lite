@@ -117,8 +117,9 @@ impl mrfState {
             buf.extend_from_slice(&data);
             let mut rx = self.opChRx.lock().await;
             while let Ok(item) = rx.try_recv() {
-                if let Err(err) = rmp_serde::encode::write_named(&mut buf, &item) {
-                    break;
+                match item.MarshalMsg(std::mem::take(&mut buf)) {
+                    Ok(b) => buf = b,
+                    Err(_) => break,
                 }
             }
             std::io::Cursor::new(buf)
@@ -136,7 +137,7 @@ impl mrfState {
             };
             let mut r = newReader().await;
             let err = localDrive
-                .CreateFile(&crate::vendor::context::Background(), "".to_string(), minioMetaBucket.to_string(), pathJoin(&[&healMRFDir, "list.bin"]).to_string(), -1, &mut r)
+                .CreateFile(&crate::vendor::context::Background(), "".to_string(), StoragePath::new(minioMetaBucket.to_string(), pathJoin(&[&healMRFDir, "list.bin"]).to_string()), FileSource { size: -1, reader: &mut r })
                 .await;
             if err.is_ok() {
                 break;
@@ -161,11 +162,15 @@ impl mrfState {
                 v => return Err(anyhow!("heal mrf: unknown version: {}", v)),
             }
 
-            loop {
-                let op: PartialOperation = match rmp_serde::decode::from_read(&mut rc) {
-                    Ok(op) => op,
+            let mut rest = Vec::new();
+            rc.read_to_end(&mut rest)?;
+            let mut bts: &[u8] = &rest;
+            while !bts.is_empty() {
+                let mut op = PartialOperation::default();
+                match op.UnmarshalMsg(bts) {
+                    Ok(r) => bts = r,
                     Err(_) => break,
-                };
+                }
                 let _ = opCh.send(op).await;
             }
 
@@ -182,7 +187,7 @@ impl mrfState {
                 None => continue,
                 Some(d) => d,
             };
-            let rc = match localDrive.ReadFileStream(&crate::vendor::context::Background(), minioMetaBucket.to_string(), (pathJoin(&[&healMRFDir, "list.bin"])).to_string(), 0, -1).await {
+            let rc = match localDrive.ReadFileStream(&crate::vendor::context::Background(), StoragePath::new(minioMetaBucket.to_string(), (pathJoin(&[&healMRFDir, "list.bin"])).to_string()), 0, -1).await {
                 Err(_) => continue,
                 Ok(rc) => rc,
             };

@@ -223,7 +223,7 @@ impl erasureServerPools {
                         return Err(err);
                     }
                     let dir = pending.pop().unwrap();
-                    let r = disk.ListDir(ctx, String::new(), bi.Name.clone(), dir.clone(), -1).await;
+                    let r = disk.ListDir(ctx, String::new(), StoragePath::new(bi.Name.clone(), dir.clone()), -1).await;
                     if let Some(err) = ctx_Err(ctx) {
                         return Err(err);
                     }

@@ -167,7 +167,7 @@ impl batchJobMetrics {
         let (ctx, cancel) = context::WithCancel(ctx);
         // defer cancel()
 
-        if let Err(err) = objectAPI.Walk(&ctx, minioMetaBucket, batchJobReportsPrefix, resultTx, WalkOptions::default()).await {
+        if let Err(err) = objectAPI.Walk(&ctx, BucketPrefix::new(minioMetaBucket, batchJobReportsPrefix), resultTx, WalkOptions::default()).await {
             cancel();
             return Err(err);
         }

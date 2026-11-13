@@ -175,7 +175,7 @@ impl objectAPIHandlers {
             // Only the version resolved above, with its identity, is restored.
             let mut statusOpts = opts.clone();
             statusOpts.Transition.RestoreExpiry = restoreExpiry.clone();
-            let status = match objectAPI.restoreRequest(&GlobalContext, &bucket, &object, statusOpts, objInfo.clone()).await {
+            let status = match objectAPI.restoreRequest(&GlobalContext, ObjectRef::new(&bucket, &object), statusOpts, objInfo.clone()).await {
                 Ok(s) => s,
                 Err(err) => {
                     if errors::Is(&err, &errRestoreInProgress) {
@@ -274,10 +274,14 @@ impl objectAPIHandlers {
                     )
                 };
                 // The reader is handed to Open (closed by S3Select.Close below, as Go's deferred objectRSC.Close()).
-                // TODO(port): SelectParameters shares its S3Select through an Arc, but Open/Evaluate/Close need &mut;
-                // this background task is the only user, so mutate in place.
-                let sel: &mut s3select::S3Select = unsafe {
-                    &mut *(Arc::as_ptr(&rreq.SelectParameters.as_ref().unwrap().S3Select) as *mut s3select::S3Select)
+                // SelectParameters shares its (immutable, parsed) S3Select through an Arc, but Open/Evaluate/Close change
+                // the runtime state; this task evaluates on its own instance of the request.
+                let mut sel: s3select::S3Select = match rreq.SelectParameters.as_ref().unwrap().S3Select.newRun() {
+                    Ok(sel) => sel,
+                    Err(err) => {
+                        writeErrorResponse(ctx, w, toAPIError(ctx, &err), &r.URL);
+                        return;
+                    }
                 };
                 if let Err(err) = sel.Open(Box::new(objectRSC)) {
                     if let Some(serr) = err.downcast_ref::<s3select::s3Error>() {
@@ -299,8 +303,8 @@ impl objectAPIHandlers {
                 }
                 let nr = httptest::NewRecorder();
                 let mut rw = xhttp::NewResponseRecorder(nr);
-                rw.LogErrBody = true;
-                rw.LogAllBody = true;
+                rw.SetLogErrBody(true);
+                rw.SetLogAllBody(true);
                 let rw: Arc<parking_lot::Mutex<Box<dyn xhttp::ResponseWriter>>> = Arc::new(parking_lot::Mutex::new(Box::new(rw)));
                 sel.Evaluate(rw).await;
                 let _ = sel.Close();

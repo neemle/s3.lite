@@ -330,7 +330,7 @@ impl objectAPIHandlers {
                     let mut opts = opts.clone();
                     opts.NoLock = true;
                     // The segment reader is sync (io.ReadCloser); bridge the async object layer call.
-                    let gr = block_on_sync(ObjectLayer::GetObjectNInfo(&objectAPI, &ctx, &bucket, &object, Some(rs), header.clone(), opts))?;
+                    let gr = block_on_sync(ObjectLayer::GetObjectNInfo(&objectAPI, &ctx, ObjectRef::new(&bucket, &object), ReadRequest { rs: Some(rs), h: header.clone() }, opts))?;
                     let rc: Box<dyn xioutil::IoReadCloser + Send> = Box::new(SyncGetObjectReader(gr));
                     Ok(rc)
                 }),

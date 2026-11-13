@@ -396,3 +396,23 @@ pub trait Flusher {
 pub trait Hijacker {
     fn Hijack(&mut self) -> Result<(Box<dyn super::super::net::Conn>, Vec<u8>)>;
 }
+
+/// Async byte stream of a connection that was taken over from the HTTP server (Go: the net.Conn of Hijack).
+pub trait UpgradedIo: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Unpin {}
+impl<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Unpin> UpgradedIo for T {}
+
+/// A connection handed over after a protocol switch: the stream, and bytes the server had already read from it past
+/// the request head (Go: the bufio.ReadWriter of Hijack).
+pub struct UpgradedConn {
+    pub io: Box<dyn UpgradedIo>,
+    pub buffered: Vec<u8>,
+}
+
+/// Rust-only. `http.Hijacker` for protocol switches. hyper only gives the connection up once the `101 Switching
+/// Protocols` reply has been written, so the hand-over is a future (and `vendor::net::Conn` is a blocking interface,
+/// which a tokio connection cannot honour).
+pub trait ConnUpgrader {
+    /// Writes the reply head (status 101 and the headers set so far) and returns the future that resolves to the
+    /// connection once the reply is on the wire. Fails when the writer cannot hand the connection over (HTTP/2).
+    fn Upgrade(&mut self) -> Result<BoxFut<'static, Result<UpgradedConn>>>;
+}

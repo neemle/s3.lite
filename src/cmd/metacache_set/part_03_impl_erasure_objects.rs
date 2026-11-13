@@ -74,7 +74,7 @@ impl erasureObjects {
                     Some(d) if d.IsOnline() => d,
                     _ => continue,
                 };
-                let r = disk.ReadVersion(ctx, String::new(), minioMetaBucket.to_string(), o.objectPath(part), String::new(), ReadOptions::default()).await;
+                let r = disk.ReadVersion(ctx, VersionLoc { origvolume: String::new(), path: StoragePath::new(minioMetaBucket.to_string(), o.objectPath(part)), versionID: String::new() }, ReadOptions::default()).await;
                 return r.is_ok();
             }
             false

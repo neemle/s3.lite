@@ -221,7 +221,7 @@ pub async fn readAllFileInfo(ctx: &Context, disks: &[Option<Arc<dyn StorageAPI>>
             if disks[index].is_none() {
                 return (FileInfo::default(), Some(errDiskNotFound.clone().into()));
             }
-            match disks[index].as_ref().unwrap().ReadVersion(ctx, origbucket.to_string(), bucket.to_string(), object.to_string(), versionID.to_string(), opts).await {
+            match disks[index].as_ref().unwrap().ReadVersion(ctx, VersionLoc { origvolume: origbucket.to_string(), path: StoragePath::new(bucket.to_string(), object.to_string()), versionID: versionID.to_string() }, opts).await {
                 Ok(fi) => (fi, None),
                 Err(err) => (FileInfo::default(), Some(err)),
             }

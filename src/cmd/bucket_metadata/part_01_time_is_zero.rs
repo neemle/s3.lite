@@ -132,33 +132,6 @@ pub fn newBucketMetadata(name: &str) -> BucketMetadata {
 }
 
 impl BucketMetadata {
-    // stand-ins for the msgp generated MarshalMsg/UnmarshalMsg/Msgsize (bucket-metadata_gen.go is skipped)
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        let mut out = b;
-        out.extend(rmp_serde::to_vec_named(self)?);
-        Ok(out)
-    }
-
-    pub fn UnmarshalMsg(&mut self, b: &[u8]) -> Result<Vec<u8>> {
-        let mut n: BucketMetadata = rmp_serde::from_slice(b)?;
-        // unexported fields are not part of the encoding, keep them
-        n.policyConfig = self.policyConfig.take();
-        n.notificationConfig = self.notificationConfig.take();
-        n.lifecycleConfig = self.lifecycleConfig.take();
-        n.objectLockConfig = self.objectLockConfig.take();
-        n.versioningConfig = self.versioningConfig.take();
-        n.sseConfig = self.sseConfig.take();
-        n.taggingConfig = self.taggingConfig.take();
-        n.quotaConfig = self.quotaConfig.take();
-        n.replicationConfig = self.replicationConfig.take();
-        n.bucketTargetConfig = self.bucketTargetConfig.take();
-        n.bucketTargetConfigMeta = std::mem::take(&mut self.bucketTargetConfigMeta);
-        n.corsConfig = self.corsConfig.take();
-        n.corsConfigErr = self.corsConfigErr.take();
-        *self = n;
-        Ok(Vec::new())
-    }
-
     pub fn Msgsize(&self) -> usize {
         // TODO(port): msgp computes an upper bound; this is a rough estimate
         512 + self.Name.len() + self.PolicyConfigJSON.len() + self.NotificationConfigXML.len() + self.LifecycleConfigXML.len()
@@ -267,7 +240,7 @@ pub async fn readBucketMetadata(ctx: &Context, api: &Arc<dyn ObjectLayer>, name:
             return (b, Some(anyhow!("loadBucketMetadata: unknown version: {}", u16::from_le_bytes([data[2], data[3]]))));
         }
     }
-    let r = b.UnmarshalMsg(&data[4..]);
+    let r = msgp::DecodeGuard("BucketMetadata", || b.UnmarshalMsg(&data[4..]).map(|_| ()));
     match r {
         Ok(_) => (b, None),
         Err(e) => (b, Some(e)),

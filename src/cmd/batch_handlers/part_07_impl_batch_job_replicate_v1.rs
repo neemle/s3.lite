@@ -296,7 +296,7 @@ impl BatchJobReplicateV1 {
                     for prefix in prefixes {
                         let (prefixWalkTx, mut prefixWalkCh) = tokio::sync::mpsc::channel::<itemOrErr<ObjectInfo>>(100);
                         if let Err(err) = api
-                            .Walk(&ctx, &r.Source.Bucket, &prefix, prefixWalkTx, WalkOptions { Filter: Some(selectObj.clone()), AskDisks: walkQuorum.clone(), ..Default::default() })
+                            .Walk(&ctx, BucketPrefix::new(&r.Source.Bucket, &prefix), prefixWalkTx, WalkOptions { Filter: Some(selectObj.clone()), AskDisks: walkQuorum.clone(), ..Default::default() })
                             .await
                         {
                             cancelCause(batchListingError(err));

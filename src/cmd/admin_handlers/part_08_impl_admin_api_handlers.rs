@@ -68,9 +68,10 @@ impl adminAPIHandlers {
         let (traceTx, mut traceCh) = mpsc::channel::<Vec<u8>>(100000);
         let (peers, _) = newPeerRestClients(&globalEndpoints.read());
         let traceOpts2 = traceOpts.clone();
-        if let Err(err) = globalTrace.SubscribeJSON(traceOpts.TraceTypes(), traceTx.clone(), ctx.token.clone(), Some(Arc::new(move |entry: &madmin::TraceInfo| -> bool {
-            shouldTrace(entry, &traceOpts2)
-        })), None) {
+        if let Err(err) = globalTrace.SubscribeJSON(traceOpts.TraceTypes(), traceTx.clone(), ctx.token.clone(), crate::internal::pubsub::SubscribeJSONOpts {
+            filter: Some(Arc::new(move |entry: &madmin::TraceInfo| -> bool { shouldTrace(entry, &traceOpts2) })),
+            wg: None,
+        }) {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
             return;
         }

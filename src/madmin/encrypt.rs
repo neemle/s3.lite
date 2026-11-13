@@ -3,8 +3,58 @@
 use crate::prelude::*;
 use std::io::Read;
 
-const aesGcm: u8 = 0x00;
-const c20p1305: u8 = 0x01;
+const aesGcm: u8 = 0x00; // argon2idAESGCM
+const c20p1305: u8 = 0x01; // argon2idChaCHa20Poly1305
+const pbkdf2AESGCM: u8 = 0x02; // FIPS: pbkdf2 (HMAC-SHA256, 8192 rounds) + AES-256-GCM
+const pbkdf2Cost: u32 = 8192;
+
+/// Algorithm selects the AEAD and key derivation of EncryptDataWith. EncryptData picks AES-GCM when the
+/// CPU has AES instructions and ChaCha20-Poly1305 otherwise, exactly like madmin-go.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EncryptAlgorithm {
+    Argon2idAESGCM,
+    Argon2idChaCha20Poly1305,
+    Pbkdf2AESGCM,
+}
+pub const AlgorithmAES256GCM: EncryptAlgorithm = EncryptAlgorithm::Argon2idAESGCM;
+pub const AlgorithmChaCha20Poly1305: EncryptAlgorithm = EncryptAlgorithm::Argon2idChaCha20Poly1305;
+pub const AlgorithmPBKDF2AESGCM: EncryptAlgorithm = EncryptAlgorithm::Pbkdf2AESGCM;
+
+/// IsEncrypted reports whether data is encrypted (madmin-go encrypt.go): more than 32 bytes and a known
+/// AEAD id right behind the 32 byte salt.
+pub fn IsEncrypted(data: &[u8]) -> bool {
+    if data.len() <= 32 {
+        return false;
+    }
+    let b = data[32];
+    b == pbkdf2AESGCM || b == aesGcm || b == c20p1305
+}
+
+/// pbkdf2.Key(password, salt, 8192, 32, sha256.New)
+fn pbkdf2IDKey(password: &[u8], salt: &[u8]) -> [u8; 32] {
+    use hmac::{Hmac, Mac};
+    type HmacSha256 = Hmac<sha2::Sha256>;
+    // one output block (32 bytes == hash size): U1 = PRF(P, S || INT(1)), Ui = PRF(P, Ui-1), T = U1 ^ ... ^ Uc
+    let prf = HmacSha256::new_from_slice(password).expect("hmac accepts any key length");
+    let mut u = {
+        let mut m = prf.clone();
+        m.update(salt);
+        m.update(&1u32.to_be_bytes());
+        m.finalize().into_bytes()
+    };
+    let mut t = u;
+    for _ in 1..pbkdf2Cost {
+        let mut m = prf.clone();
+        m.update(&u);
+        u = m.finalize().into_bytes();
+        for (a, b) in t.iter_mut().zip(u.iter()) {
+            *a ^= *b;
+        }
+    }
+    let mut out = [0u8; 32];
+    out.copy_from_slice(&t);
+    out
+}
 
 /// Derives a 32 byte key from the password and salt: argon2.IDKey(password, salt, 1, 64*1024, 4, 32).
 fn argon2IDKey(password: &[u8], salt: &[u8]) -> Result<[u8; 32]> {
@@ -20,18 +70,32 @@ fn argon2IDKey(password: &[u8], salt: &[u8]) -> Result<[u8; 32]> {
 ///
 /// It is safe to use the same password for multiple encryption operations.
 pub fn EncryptData(password: &str, data: &[u8]) -> Result<Vec<u8>> {
+    let alg = if crate::sio::sioutil::NativeAES() { AlgorithmAES256GCM } else { AlgorithmChaCha20Poly1305 };
+    EncryptDataWith(alg, password, data)
+}
+
+/// EncryptDataWith is EncryptData with an explicit algorithm (Go picks it from the CPU / FIPS build).
+pub fn EncryptDataWith(alg: EncryptAlgorithm, password: &str, data: &[u8]) -> Result<Vec<u8>> {
     use rand::RngCore;
     let mut salt = [0u8; 32];
     rand::thread_rng().fill_bytes(&mut salt);
 
     // derive an encryption key from the master key and the nonce
-    let key = argon2IDKey(password.as_bytes(), &salt)?;
-
-    let (id, stream) = if crate::sio::sioutil::NativeAES() {
-        (aesGcm, crate::sio::AES_256_GCM.Stream(&key)?)
-    } else {
-        (c20p1305, crate::sio::ChaCha20Poly1305.Stream(&key)?)
+    let (id, key, stream) = match alg {
+        EncryptAlgorithm::Argon2idAESGCM => {
+            let key = argon2IDKey(password.as_bytes(), &salt)?;
+            (aesGcm, key, crate::sio::AES_256_GCM.Stream(&key)?)
+        }
+        EncryptAlgorithm::Argon2idChaCha20Poly1305 => {
+            let key = argon2IDKey(password.as_bytes(), &salt)?;
+            (c20p1305, key, crate::sio::ChaCha20Poly1305.Stream(&key)?)
+        }
+        EncryptAlgorithm::Pbkdf2AESGCM => {
+            let key = pbkdf2IDKey(password.as_bytes(), &salt);
+            (pbkdf2AESGCM, key, crate::sio::AES_256_GCM.Stream(&key)?)
+        }
     };
+    let _ = key;
 
     let mut nonce = vec![0u8; stream.NonceSize()];
     rand::thread_rng().fill_bytes(&mut nonce);
@@ -73,13 +137,18 @@ pub fn DecryptData(password: &str, mut data: impl Read) -> Result<Vec<u8>> {
     // Parse the stream label
     let (salt, id, nonce) = parseStreamLabel(&mut data)?;
 
+    if id != aesGcm && id != c20p1305 && id != pbkdf2AESGCM {
+        return Err(anyhow!("madmin: invalid encryption algorithm ID"));
+    }
+
     // Derive the encryption key
-    let key = argon2IDKey(password.as_bytes(), &salt)?;
+    let key = if id == pbkdf2AESGCM { pbkdf2IDKey(password.as_bytes(), &salt) } else { argon2IDKey(password.as_bytes(), &salt)? };
 
     // Initialize the decryption stream
     let stream = match id {
         aesGcm => crate::sio::AES_256_GCM.Stream(&key)?,
         c20p1305 => crate::sio::ChaCha20Poly1305.Stream(&key)?,
+        pbkdf2AESGCM => crate::sio::AES_256_GCM.Stream(&key)?,
         _ => return Err(anyhow!("madmin: invalid encryption algorithm ID")),
     };
 

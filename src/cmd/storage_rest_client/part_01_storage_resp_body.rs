@@ -120,6 +120,9 @@ pub fn isNetworkError(err: Option<&anyhow::Error>) -> bool {
 // written so that the storageAPI errors are consistent
 // across network disks.
 pub fn toStorageErr(err: anyhow::Error) -> anyhow::Error {
+    if std::env::var_os("SILO_DEBUG_STORAGE_ERR").is_some() {
+        eprintln!("DEBUG toStorageErr: {:#}", err);
+    }
     if isNetworkError(Some(&err)) {
         return errDiskNotFound.into();
     }

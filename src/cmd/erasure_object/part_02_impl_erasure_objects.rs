@@ -304,7 +304,7 @@ impl erasureObjects {
                 let Some(disk) = disk else {
                     return Err(errDiskNotFound.clone_err());
                 };
-                disk.DeleteVersion(&GlobalContext, bucket, object, fi, false, DeleteOptions::default()).await
+                disk.DeleteVersion(&GlobalContext, StoragePath::new(bucket, object), fi, DeleteVersionOpts { forceDelMarker: false, opts: DeleteOptions::default() }).await
             }, index);
         }
 

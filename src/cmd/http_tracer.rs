@@ -44,62 +44,9 @@ pub fn getOpName(name: &str) -> String {
     return op;
 }
 
-// arcMut gives in-place mutable access to the value behind a shared Arc. The tracing data (TraceCtxt, the request and
-// response recorders) is created per request, handed out as Arc<..> through the request context and mutated by the
-// handler chain of that request only.
-// TODO(compile): proper fix = interior-mutable fields (see .check/r5/requests.txt).
-pub fn arcMut<T>(a: &Arc<T>) -> &mut T {
-    // SAFETY: see above; the pointee outlives the borrow because the Arc does.
-    unsafe { &mut *(Arc::as_ptr(a) as *mut T) }
-}
-
 // getTraceCtxt - ctx.Value(mcontext.ContextTraceKey).(*mcontext.TraceCtxt)
 pub fn getTraceCtxt(ctx: &context::Context) -> Option<Arc<mcontext::TraceCtxt>> {
     ctx.Value::<Arc<mcontext::TraceCtxt>>(&mcontext::ContextTraceKey)
-}
-
-pub fn traceCtxtMut(tc: &Arc<mcontext::TraceCtxt>) -> &mut mcontext::TraceCtxt {
-    arcMut(tc)
-}
-
-pub fn traceRecorderMut(rr: &Option<Arc<xhttp::ResponseRecorder>>) -> &mut xhttp::ResponseRecorder {
-    arcMut(rr.as_ref().unwrap())
-}
-
-// Reader over a shared RequestRecorder (the request body replacement installed by httpTracerMiddleware).
-struct sharedRequestRecorder(Arc<xhttp::RequestRecorder>);
-// SAFETY: the recorder is only read by the single handler task serving the request.
-unsafe impl Send for sharedRequestRecorder {}
-impl std::io::Read for sharedRequestRecorder {
-    fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        arcMut(&self.0).Read(p)
-    }
-}
-
-// http.ResponseWriter over a shared ResponseRecorder.
-struct sharedResponseRecorder(Arc<xhttp::ResponseRecorder>);
-impl http::ResponseWriter for sharedResponseRecorder {
-    fn Header(&mut self) -> &mut http::Header {
-        http::ResponseWriter::Header(arcMut(&self.0))
-    }
-    fn Write(&mut self, b: &[u8]) -> Result<usize> {
-        http::ResponseWriter::Write(arcMut(&self.0), b)
-    }
-    fn WriteHeader(&mut self, statusCode: i32) {
-        http::ResponseWriter::WriteHeader(arcMut(&self.0), statusCode)
-    }
-    fn as_flusher(&mut self) -> Option<&mut dyn http::Flusher> {
-        http::ResponseWriter::as_flusher(arcMut(&self.0))
-    }
-    fn as_hijacker(&mut self) -> Option<&mut dyn http::Hijacker> {
-        http::ResponseWriter::as_hijacker(arcMut(&self.0))
-    }
-    fn trackedHeaderWritten(&self) -> Option<bool> {
-        http::ResponseWriter::trackedHeaderWritten(&*self.0)
-    }
-    fn HeaderSnapshot(&self) -> Option<http::Header> {
-        http::ResponseWriter::HeaderSnapshot(&*self.0)
-    }
 }
 
 // If trace is enabled, execute the request if it is traced by other handlers
@@ -110,17 +57,21 @@ pub fn httpTracerMiddleware(h: http::Handler) -> http::Handler {
         async move {
             // Setup a http request response recorder - this is needed for
             // http stats requests and audit if enabled.
-            let respRecorder = Arc::new(xhttp::NewResponseRecorder(Box::new(w.clone())));
+            // The recorders are split in the writer / reader half that sits in the request chain and the shared
+            // stats half that the trace context keeps (Go shares one *ResponseRecorder / *RequestRecorder).
+            let respRecorder = xhttp::NewResponseRecorder(Box::new(w.clone()));
+            let respStats = respRecorder.Stats();
 
             // Setup a http request body recorder
-            let reqRecorder = Arc::new(xhttp::RequestRecorder { Reader: Box::new(r.Body.clone()), LogBody: false, buf: Vec::new(), bytesRead: 0 });
-            r.Body = http::Body::from_reader(sharedRequestRecorder(reqRecorder.clone()));
+            let reqRecorder = xhttp::NewRequestRecorder(Box::new(r.Body.clone()));
+            let reqStats = reqRecorder.Stats();
+            r.Body = http::Body::from_reader(reqRecorder);
 
             // Create tracing data structure and associate it to the request context
             let tc = mcontext::TraceCtxt {
                 AmzReqID: w.Header().Get(xhttp::AmzRequestID),
-                RequestRecorder: Some(reqRecorder.clone()),
-                ResponseRecorder: Some(respRecorder.clone()),
+                RequestRecorder: Some(reqStats.clone()),
+                ResponseRecorder: Some(respStats.clone()),
                 ..Default::default()
             };
             let tc = Arc::new(tc);
@@ -128,7 +79,7 @@ pub fn httpTracerMiddleware(h: http::Handler) -> http::Handler {
             r = r.WithContext(context::WithValue(r.Context(), mcontext::ContextTraceKey, tc.clone()));
 
             let reqStartTime = chrono::Utc::now();
-            let mut sw = sharedResponseRecorder(respRecorder.clone());
+            let mut sw = respRecorder;
             h.ServeHTTP(&mut sw, r.clone()).await;
             let reqEndTime = chrono::Utc::now();
 
@@ -138,7 +89,7 @@ pub fn httpTracerMiddleware(h: http::Handler) -> http::Handler {
             }
 
             let mut tt = madmin::TraceInternal;
-            if tc.FuncName.starts_with("s3.") {
+            if tc.GetFuncName().starts_with("s3.") {
                 tt = madmin::TraceS3;
             }
 
@@ -150,7 +101,7 @@ pub fn httpTracerMiddleware(h: http::Handler) -> http::Handler {
             } else {
                 reqHeaders.Set("Transfer-Encoding", &r.TransferEncoding.join(","));
             }
-            let mut inputBytes = reqRecorder.Size() as isize;
+            let mut inputBytes = reqStats.Size() as isize;
             for (k, v) in reqHeaders.iter() {
                 inputBytes += (k.len() + v.len()) as isize; // NOTE: Go adds len(v) of the []string slice (element count)
             }
@@ -176,19 +127,22 @@ pub fn httpTracerMiddleware(h: http::Handler) -> http::Handler {
             }
 
             // Calculate function name
-            let mut funcName = tc.FuncName.clone();
+            let mut funcName = tc.GetFuncName();
             if funcName == "" {
                 funcName = "<unknown>".to_string();
             }
+
+            // The header of the response as written (the recorder wraps this very writer).
+            let respHeaders = w.Header().Clone();
 
             let t = madmin::TraceInfo {
                 TraceType: tt,
                 FuncName: funcName,
                 NodeName: nodeName,
                 Time: reqStartTime,
-                Duration: (reqEndTime - respRecorder.StartTime).to_std().unwrap_or_default(),
+                Duration: (reqEndTime - respStats.StartTime).to_std().unwrap_or_default(),
                 Path: reqPath.clone(),
-                Bytes: (inputBytes + respRecorder.Size() as isize) as i64,
+                Bytes: (inputBytes + respStats.Size() as isize) as i64,
                 HTTP: Some(madmin::TraceHTTPStats {
                     ReqInfo: madmin::TraceRequestInfo {
                         Time: reqStartTime,
@@ -198,19 +152,19 @@ pub fn httpTracerMiddleware(h: http::Handler) -> http::Handler {
                         Client: handlers::GetSourceIP(&r),
                         Headers: reqHeaders,
                         Path: reqPath,
-                        Body: reqRecorder.Data().to_vec(),
+                        Body: reqStats.Data(),
                     },
                     RespInfo: madmin::TraceResponseInfo {
                         Time: reqEndTime,
-                        Headers: http::ResponseWriter::Header(arcMut(&respRecorder)).Clone(),
-                        StatusCode: respRecorder.StatusCode as i32,
-                        Body: arcMut(&respRecorder).Body(),
+                        Headers: respHeaders.clone(),
+                        StatusCode: respStats.StatusCode() as i32,
+                        Body: respStats.Body(&respHeaders),
                     },
                     CallStats: madmin::TraceCallStats {
-                        Latency: (reqEndTime - respRecorder.StartTime).to_std().unwrap_or_default(),
+                        Latency: (reqEndTime - respStats.StartTime).to_std().unwrap_or_default(),
                         InputBytes: inputBytes,
-                        OutputBytes: respRecorder.Size() as isize,
-                        TimeToFirstByte: respRecorder.TTFB(),
+                        OutputBytes: respStats.Size() as isize,
+                        TimeToFirstByte: respStats.TTFB(),
                         ..Default::default()
                     },
                     ..Default::default()
@@ -238,11 +192,11 @@ pub fn httpTrace(f: http::HandlerFunc, logBody: bool) -> http::HandlerFunc {
             };
 
             // TODO(port): runtime.FuncForPC(reflect.ValueOf(f).Pointer()).Name() -> HandlerFunc carries its name
-            let tcm = traceCtxtMut(&tc);
-            tcm.FuncName = getOpName(&f.Name());
-            arcMut(tcm.RequestRecorder.as_ref().unwrap()).LogBody = logBody;
-            traceRecorderMut(&tcm.ResponseRecorder).LogAllBody = logBody;
-            traceRecorderMut(&tcm.ResponseRecorder).LogErrBody = true;
+            tc.SetFuncName(getOpName(&f.Name()));
+            tc.RequestRecorder.as_ref().unwrap().SetLogBody(logBody);
+            let rr = tc.ResponseRecorder.as_ref().unwrap();
+            rr.SetLogAllBody(logBody);
+            rr.SetLogErrBody(true);
 
             f.ServeHTTP(w, r).await;
         })

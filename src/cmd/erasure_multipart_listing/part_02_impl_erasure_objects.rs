@@ -26,7 +26,7 @@ impl erasureObjects {
             return Err(errMultipartListingIdentity.into());
         }
         if !s.preflight && bucket != "" && source.is_some() {
-            let fi = source.unwrap().ReadVersion(&s.ctx, bucket.to_string(), minioMetaMultipartBucket.to_string(), candidate.to_string(), "".to_string(), ReadOptions::default()).await;
+            let fi = source.unwrap().ReadVersion(&s.ctx, VersionLoc { origvolume: bucket.to_string(), path: StoragePath::new(minioMetaMultipartBucket.to_string(), candidate.to_string()), versionID: "".to_string() }, ReadOptions::default()).await;
             if let Ok(fi) = fi {
                 let (storedBucket, _, valid) = self.multipartIdentity(&fi, shaDir);
                 if valid && storedBucket != bucket {

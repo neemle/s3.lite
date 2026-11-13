@@ -178,7 +178,7 @@ impl objectAPIHandlers {
         }
 
         // Put object tags
-        let objInfo = match objAPI.PutObjectTags(&ctx, &bucket, &object, &tagsStr, opts.clone()).await {
+        let objInfo = match objAPI.PutObjectTags(&ctx, ObjectRef::new(&bucket, &object), &tagsStr, opts.clone()).await {
             Ok(oi) => oi,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);

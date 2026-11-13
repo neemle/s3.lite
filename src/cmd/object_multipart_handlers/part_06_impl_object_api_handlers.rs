@@ -87,7 +87,7 @@ impl objectAPIHandlers {
         }
 
         let opts = ObjectOptions::default();
-        let mut listPartsInfo = match objectAPI.ListObjectParts(&ctx, &bucket, &object, &uploadID, partNumberMarker as i32, maxParts as i32, opts).await {
+        let mut listPartsInfo = match objectAPI.ListObjectParts(&ctx, UploadRef::new(&bucket, &object, &uploadID), PartsPage { partNumberMarker: partNumberMarker as i32, maxParts: maxParts as i32 }, opts).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);

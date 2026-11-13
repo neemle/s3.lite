@@ -327,8 +327,7 @@ pub async fn loadSiteResyncMetadata(objAPI: &Arc<dyn ObjectLayer>, dID: &str) ->
         return Err(anyhow!("resyncMeta: unknown version: {}", version));
     }
     // OK, parse data.
-    // TODO(port): msgp UnmarshalMsg replaced by rmp-serde
-    rs = rmp_serde::from_slice(&data[4..])?;
+    rs.UnmarshalMsg(&data[4..])?;
 
     if rs.Version as u16 == siteResyncMetaVersionV1 {
     } else {
@@ -346,8 +345,7 @@ pub async fn saveSiteResyncMetadata(ss: &SiteResyncStatus, objectAPI: &Arc<dyn O
     data[0..2].copy_from_slice(&siteResyncMetaFormat.to_le_bytes());
     data[2..4].copy_from_slice(&siteResyncMetaVersion.to_le_bytes());
 
-    // TODO(port): msgp MarshalMsg replaced by rmp-serde
-    data.extend_from_slice(&rmp_serde::to_vec_named(ss)?);
+    data = ss.MarshalMsg(data)?;
     saveConfig(&GlobalContext, objectAPI, &getSRResyncFilePath(&ss.DeplID), &data).await
 }
 

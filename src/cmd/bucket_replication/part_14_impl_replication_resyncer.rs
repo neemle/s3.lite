@@ -109,7 +109,7 @@ impl replicationResyncer {
 
                 // Walk through all object versions - Walk() is always in ascending order needed to ensure
                 // delete marker replicated to target after object version is first created.
-                if let Err(err) = objectAPI.Walk(&ctx, &opts.bucket, "", objInfoCh_tx, WalkOptions::default()).await {
+                if let Err(err) = objectAPI.Walk(&ctx, BucketPrefix::new(&opts.bucket, ""), objInfoCh_tx, WalkOptions::default()).await {
                     replLogIf(&ctx, err, &[]);
                     return;
                 }

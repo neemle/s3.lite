@@ -339,7 +339,7 @@ pub fn maxClients(f: http::HandlerFunc) -> http::HandlerFunc {
             };
 
             if let Some(tc) = getTraceCtxt(&r.Context()) {
-                traceCtxtMut(&tc).FuncName = "s3.MaxClients".to_string();
+                tc.SetFuncName("s3.MaxClients");
             }
 
             w.Header().Set("X-RateLimit-Limit", &pool.cap().to_string());

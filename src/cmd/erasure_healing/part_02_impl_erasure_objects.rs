@@ -437,7 +437,7 @@ impl erasureObjects {
                     // Attempt a rename now from healed data to final location.
                     partsMetadata[i].SetHealing();
 
-                    if let Err(err) = disk.RenameData(ctx, minioMetaTmpBucket.to_string(), tmpID.to_string(), partsMetadata[i].clone(), bucket.to_string(), object.to_string(), RenameOptions::default()).await {
+                    if let Err(err) = disk.RenameData(ctx, RenameMove { src: StoragePath::new(minioMetaTmpBucket.to_string(), tmpID.to_string()), dst: StoragePath::new(bucket.to_string(), object.to_string()) }, partsMetadata[i].clone(), RenameOptions::default()).await {
                         return (result, Some(err));
                     }
 

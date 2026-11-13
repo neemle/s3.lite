@@ -66,7 +66,7 @@ impl wholeBitrotReader {
     pub async fn ReadAt(&mut self, buf: &mut [u8], offset: i64) -> Result<usize> {
         if self.buf.is_none() {
             let mut b = vec![0u8; (self.tillOffset - offset) as usize];
-            self.disk.ReadFile(&context::TODO(), self.volume.to_string(), self.filePath.to_string(), offset, &mut b, self.verifier.as_mut()).await?;
+            self.disk.ReadFile(&context::TODO(), StoragePath::new(self.volume.to_string(), self.filePath.to_string()), FileSlice { offset, buf: &mut b }, self.verifier.as_mut()).await?;
             self.buf = Some(b);
         }
         let held = self.buf.as_mut().unwrap();

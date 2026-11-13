@@ -42,13 +42,13 @@ pub struct rebalanceAdminStatus {
     pub ID: String, // identifies the ongoing rebalance operation by a uuid
     #[serde(rename = "pools")]
     pub Pools: Vec<rebalancePoolStatus>, // contains all pools, including inactive
-    #[serde(rename = "stoppedAt")]
+    #[serde(rename = "stoppedAt", default, with = "crate::vendor::time::go_json")]
     pub StoppedAt: DateTime<Utc>,
 }
 
 // time.Time.IsZero (chrono's Default epoch stands in for the Go zero value)
 fn timeIsZero(t: &DateTime<Utc>) -> bool {
-    t.timestamp() == 0 && t.timestamp_subsec_nanos() == 0
+    msgp::timeIsGoZero(t)
 }
 
 pub async fn rebalanceStatus(ctx: &Context, z: &erasureServerPools) -> Result<rebalanceAdminStatus> {

@@ -123,7 +123,7 @@ impl BatchJobExpire {
                         break;
                     }
                     let (prefixResultTx, mut prefixResultCh) = mpsc::channel::<itemOrErr<ObjectInfo>>(workerSize);
-                    let err = api.Walk(&walkCtx, &r.Bucket, &prefix, prefixResultTx, WalkOptions {
+                    let err = api.Walk(&walkCtx, BucketPrefix::new(&r.Bucket, &prefix), prefixResultTx, WalkOptions {
                         Marker: lastObject.clone(),
                         LatestOnly: false, // we need to visit all versions of the object to implement purge: retainVersions
                         VersionsSort: WalkVersionsSortDesc,

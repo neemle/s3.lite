@@ -164,7 +164,7 @@ impl iamMappingLoader for IAMStoreSys {
         self.IAMStorageAPI.loadGroup(ctx, group, m).await
     }
     async fn loadMappedPolicy(&self, ctx: &Context, name: &str, userType: IAMUserType, isGroup: bool, m: &xsync::MapOf<String, MappedPolicy>) -> Result<()> {
-        self.IAMStorageAPI.loadMappedPolicy(ctx, name, userType, isGroup, m).await
+        self.IAMStorageAPI.loadMappedPolicy(ctx, MappedPolicyKey { name, userType, isGroup }, m).await
     }
 }
 

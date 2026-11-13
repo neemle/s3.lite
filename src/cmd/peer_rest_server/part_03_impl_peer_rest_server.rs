@@ -169,7 +169,7 @@ impl peerRESTServer {
     }
 
     pub async fn GetMetacacheListingHandler(&self, opts: &mut listPathOptions) -> (metacache, Option<grid::RemoteErr>) {
-        let resp = arcMut(&localMetacacheMgr.getBucket(&context::Background(), &opts.Bucket).await).findCache(opts.clone());
+        let resp = (&localMetacacheMgr.getBucket(&context::Background(), &opts.Bucket).await).findCache(opts.clone());
         (resp, None)
     }
 

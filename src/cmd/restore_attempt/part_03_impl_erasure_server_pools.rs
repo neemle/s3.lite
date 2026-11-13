@@ -95,7 +95,7 @@ impl erasureServerPools {
                 attempt = None;
                 meta.insert(xhttp::AmzRestoreExpiryDays.to_string(), rreqDays.clone());
                 meta.insert(xhttp::AmzRestoreRequestDate.to_string(), date.clone());
-                if !oi.RestoreOngoing && !(oi.RestoreExpires == DateTime::<Utc>::default()) {
+                if !oi.RestoreOngoing && !msgp::timeIsGoZero(&oi.RestoreExpires) {
                     // Cleanup removes a restored copy together with its header.
                     meta.insert(xhttp::AmzRestore.to_string(), completedRestoreObj(opts.Transition.RestoreExpiry).String());
                     meta.remove(restoreAttemptKey);

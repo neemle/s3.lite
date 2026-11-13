@@ -52,7 +52,8 @@ fn append_map_str_str(mut o: Vec<u8>, m: &IndexMap<String, String>) -> Vec<u8> {
 
 fn read_map_str_bytes<'a>(bts: &'a [u8], field: &str) -> Result<(IndexMap<String, Vec<u8>>, &'a [u8])> {
     let (sz, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[field])?;
-    let mut m = IndexMap::with_capacity(sz as usize);
+    // an entry takes at least two bytes: the declared size alone never decides an allocation
+    let mut m = IndexMap::with_capacity((sz as usize).min(bts.len() / 2));
     for _ in 0..sz {
         let (k, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &[field])?;
         let (v, r) = msgp::Wrap(msgp::ReadBytesBytes(r), &[field, &k])?;
@@ -64,7 +65,7 @@ fn read_map_str_bytes<'a>(bts: &'a [u8], field: &str) -> Result<(IndexMap<String
 
 fn read_map_str_str<'a>(bts: &'a [u8], field: &str) -> Result<(IndexMap<String, String>, &'a [u8])> {
     let (sz, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[field])?;
-    let mut m = IndexMap::with_capacity(sz as usize);
+    let mut m = IndexMap::with_capacity((sz as usize).min(bts.len() / 2));
     for _ in 0..sz {
         let (k, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &[field])?;
         let (v, r) = msgp::Wrap(msgp::ReadStringBytes(r), &[field, &k])?;

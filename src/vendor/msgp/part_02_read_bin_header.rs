@@ -50,7 +50,8 @@ pub fn ReadStringZC(b: &[u8]) -> Result<(&[u8], &[u8])> {
 /// ReadStringBytes reads a 'str' object from 'b' and returns its value and the remaining bytes.
 pub fn ReadStringBytes(b: &[u8]) -> Result<(String, &[u8])> {
     let (v, rest) = ReadStringZC(b)?;
-    Ok((String::from_utf8_lossy(v).into_owned(), rest))
+    // Go strings are arbitrary bytes: keep them all (see GoStringFromBytes)
+    Ok((GoStringFromBytes(v), rest))
 }
 
 /// ReadStringAsBytes reads a 'str' object into a slice of bytes.

@@ -74,14 +74,14 @@ pub fn strconvParseBool(s: &str) -> Result<bool> {
 }
 
 // msgp.Encode(w, &v) followed by storageLogIf(ctx, err, &[])
-pub fn msgpEncodeToWriter<T: serde::Serialize>(w: &mut dyn nethttp::ResponseWriter, v: &T, ctx: &Context) {
-    match rmp_serde::to_vec_named(v) {
+pub fn msgpEncodeToWriter<T: MsgpType>(w: &mut dyn nethttp::ResponseWriter, v: &T, ctx: &Context) {
+    match msgpMarshal(v) {
         Ok(buf) => {
             if let Err(err) = w.Write(&buf) {
                 storageLogIf(ctx, &anyhow::Error::from(err), &[]);
             }
         }
-        Err(err) => storageLogIf(ctx, &anyhow::Error::from(err), &[]),
+        Err(err) => storageLogIf(ctx, &err, &[]),
     }
 }
 
@@ -363,7 +363,7 @@ impl storageRESTServer {
             self.writeErrorResponse(&w, err.into());
             return;
         }
-        let fi: FileInfo = match rmp_serde::from_slice(&raw) {
+        let fi: FileInfo = match msgpDecodeBytes(&raw) {
             Err(err) => {
                 self.writeErrorResponse(&w, err.into());
                 return;
@@ -380,7 +380,7 @@ impl storageRESTServer {
             }
             Ok(resp) => {
                 done.call(None).await;
-                let buf = rmp_serde::to_vec_named(&*resp).unwrap_or_default(); // resp.MarshalMsg(nil)
+                let buf = resp.MarshalMsg(Vec::new()).unwrap_or_default(); // resp.MarshalMsg(nil)
                 w.Write(&buf);
             }
         }

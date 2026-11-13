@@ -176,3 +176,42 @@ impl lockStats {
 }
 
 // MANUAL(msgp_gen): localLockMap: named map type map[string][]lockRequesterInfo (needs a manual codec)
+
+// ===== HAND-PORTED (kept by scripts/msgp_gen.py when it regenerates this file; bodies are 1:1 from the Go *_gen.go) =====
+
+// PORTED(msgp): localLockMap is a Go map type (map[string][]lockRequesterInfo); the Rust alias of HashMap cannot
+// carry methods, so the codec is a pair of free functions.
+pub fn localLockMap_MarshalMsg(z: &localLockMap, b: Vec<u8>) -> Result<Vec<u8>> {
+    let mut o = b;
+    o = msgp::AppendMapHeader(o, z.len() as u32);
+    for (k, v) in z.iter() {
+        o = msgp::AppendString(o, k);
+        o = msgp::AppendArrayHeader(o, v.len() as u32);
+        for (i, e) in v.iter().enumerate() {
+            o = msgp::Wrap(e.MarshalMsg(o), &[k, &i.to_string()])?;
+        }
+    }
+    Ok(o)
+}
+
+pub fn localLockMap_UnmarshalMsg<'a>(z: &mut localLockMap, bts: &'a [u8]) -> Result<&'a [u8]> {
+    let (mut n, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+    z.clear();
+    while n > 0 {
+        n -= 1;
+        let (k, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &[])?;
+        let (cnt, mut r) = msgp::Wrap(msgp::ReadArrayHeaderBytes(r), &[&k])?;
+        if cnt as usize > r.len() {
+            return Err(msgp::ErrShortBytes());
+        }
+        let mut v: Vec<lockRequesterInfo> = Vec::with_capacity(cnt as usize);
+        for i in 0..cnt {
+            let mut e = lockRequesterInfo::default();
+            r = msgp::Wrap(e.UnmarshalMsg(r), &[&k, &i.to_string()])?;
+            v.push(e);
+        }
+        z.insert(k, v);
+        bts = r;
+    }
+    Ok(bts)
+}

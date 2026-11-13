@@ -336,7 +336,7 @@ impl erasureObjects {
                     };
                     // Calc usage
                     let before = cache.Info.LastUpdate;
-                    let (newCache, err) = match disk.NSScanner(&ctx, cache.clone(), Some(updates_tx), healScanMode, Box::new(|| false)).await {
+                    let (newCache, err) = match disk.NSScanner(&ctx, cache.clone(), NSScannerOpts { updates: Some(updates_tx), scanMode: healScanMode, shouldSleep: Box::new(|| false) }).await {
                         Ok(c) => (c, None),
                         Err(e) => (cache, Some(e)),
                     };

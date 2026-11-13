@@ -15,33 +15,130 @@ pub trait ReaderFrom {
 
 // ResponseRecorder - is a wrapper to trap the http response
 // status code and to record the response body
+//
+// Go shares the *ResponseRecorder between the writer chain and the trace context (which sets the body logging flags
+// and later reads status, sizes and body). The writer half (this type) owns the wrapped ResponseWriter and is the
+// one placed in the writer chain; everything the trace context touches lives in `ResponseStats`, shared through
+// `Stats()` and guarded by its own lock (never held across a call into the wrapped writer).
 pub struct ResponseRecorder {
     pub ResponseWriter: Box<dyn ResponseWriter>,
     // io.ReaderFrom: true when the wrapped ResponseWriter implements io.ReaderFrom
     // (Go stores the asserted interface value; here it is re-asserted on use).
     pub ReaderFrom: bool,
-    pub StatusCode: u16,
-    // Log body of 4xx or 5xx responses
-    pub LogErrBody: bool,
-    // Log body of all responses
-    pub LogAllBody: bool,
 
-    pub ttfbHeader: Duration,
-    pub ttfbBody: Duration,
+    stats: Arc<ResponseStats>,
+}
 
+// ResponseStats is the part of a ResponseRecorder that is shared with the trace context.
+pub struct ResponseStats {
     pub StartTime: chrono::DateTime<chrono::Utc>,
+    st: parking_lot::Mutex<ResponseState>,
+}
+
+struct ResponseState {
+    StatusCode: u16,
+    // Log body of 4xx or 5xx responses
+    LogErrBody: bool,
+    // Log body of all responses
+    LogAllBody: bool,
+
+    ttfbHeader: Duration,
+    ttfbBody: Duration,
+
     // number of bytes written
-    pub bytesWritten: usize,
+    bytesWritten: usize,
     // number of bytes of response headers written
-    pub headerBytesWritten: usize,
+    headerBytesWritten: usize,
     // Internal recording buffer
-    pub headers: Vec<u8>,
-    pub body: Vec<u8>,
+    headers: Vec<u8>,
+    body: Vec<u8>,
     // Indicate if headers are written in the log
-    pub headersLogged: bool,
+    headersLogged: bool,
+}
+
+impl ResponseStats {
+    // StatusCode is the status code written so far (200 until WriteHeader).
+    pub fn StatusCode(&self) -> u16 {
+        self.st.lock().StatusCode
+    }
+
+    // SetLogErrBody turns body logging of 4xx or 5xx responses on or off.
+    pub fn SetLogErrBody(&self, v: bool) {
+        self.st.lock().LogErrBody = v;
+    }
+
+    // SetLogAllBody turns body logging of all responses on or off.
+    pub fn SetLogAllBody(&self, v: bool) {
+        self.st.lock().LogAllBody = v;
+    }
+
+    // TTFB of the request - this function needs to be called
+    // when the request is finished to provide accurate data
+    pub fn TTFB(&self) -> Duration {
+        let st = self.st.lock();
+        if st.ttfbBody != Duration::ZERO {
+            return st.ttfbBody;
+        }
+        st.ttfbHeader
+    }
+
+    // Size - returns  the number of bytes written
+    pub fn Size(&self) -> usize {
+        self.st.lock().bytesWritten
+    }
+
+    // HeaderSize - returns the number of bytes of response headers written
+    pub fn HeaderSize(&self) -> usize {
+        self.st.lock().headerBytesWritten
+    }
+
+    // Body - Return response body. `respHeader` is the header of the response that was written (Go reads it from the
+    // wrapped ResponseWriter).
+    pub fn Body(&self, respHeader: &NetHeader) -> Vec<u8> {
+        let mut st = self.st.lock();
+        let isGzip = respHeader.Get("Content-Encoding") == "gzip";
+        if isGzip {
+            if st.body.len() > 1 << 20 {
+                return gzippedBody.to_vec();
+            }
+            // gzip.NewReader(&lrw.body) consumes the buffer.
+            let data = std::mem::take(&mut st.body);
+            let mut r = flate2::read::GzDecoder::new(&data[..]);
+            let mut b = Vec::new();
+            let _ = (&mut r).take(10 << 20).read_to_end(&mut b);
+            return b;
+        }
+        // If there was an error response or body logging is enabled
+        // then we return the body contents
+        if (st.LogErrBody && st.StatusCode >= http::StatusCode::BAD_REQUEST.as_u16()) || st.LogAllBody {
+            return st.body.clone();
+        }
+        // ... otherwise we return the <BLOB> place holder
+        blobBody.to_vec()
+    }
 }
 
 impl ResponseRecorder {
+    // Stats returns the shared half (what the trace context holds).
+    pub fn Stats(&self) -> Arc<ResponseStats> {
+        self.stats.clone()
+    }
+
+    // StatusCode is the status code written so far (200 until WriteHeader).
+    pub fn StatusCode(&self) -> u16 {
+        self.stats.StatusCode()
+    }
+
+    // SetLogErrBody turns body logging of 4xx or 5xx responses on or off.
+    pub fn SetLogErrBody(&self, v: bool) {
+        self.stats.SetLogErrBody(v)
+    }
+
+    // SetLogAllBody turns body logging of all responses on or off.
+    pub fn SetLogAllBody(&self, v: bool) {
+        self.stats.SetLogAllBody(v)
+    }
+
     // Hijack - hijacks the underlying connection
     pub fn Hijack(&mut self) -> Result<(Box<dyn crate::vendor::net::Conn>, Vec<u8>)> {
         match self.ResponseWriter.as_hijacker() {
@@ -53,10 +150,7 @@ impl ResponseRecorder {
     // TTFB of the request - this function needs to be called
     // when the request is finished to provide accurate data
     pub fn TTFB(&self) -> Duration {
-        if self.ttfbBody != Duration::ZERO {
-            return self.ttfbBody;
-        }
-        self.ttfbHeader
+        self.stats.TTFB()
     }
 
     // ReadFrom implements support for calling internal io.ReaderFrom implementations
@@ -67,7 +161,7 @@ impl ResponseRecorder {
     }
 
     pub fn Write(&mut self, p: &[u8]) -> Result<usize> {
-        if !self.headersLogged {
+        if !self.stats.st.lock().headersLogged {
             // We assume the response code to be '200 OK' when WriteHeader() is not called,
             // that way following Golang HTTP response behavior.
             self.WriteHeader(http::StatusCode::OK.as_u16() as i32);
@@ -77,73 +171,45 @@ impl ResponseRecorder {
             Ok(n) => *n,
             Err(_) => 0,
         };
-        self.bytesWritten += n;
-        if self.ttfbBody == Duration::ZERO {
-            self.ttfbBody = (chrono::Utc::now() - self.StartTime).to_std().unwrap_or_default();
+        let mut st = self.stats.st.lock();
+        st.bytesWritten += n;
+        if st.ttfbBody == Duration::ZERO {
+            st.ttfbBody = (chrono::Utc::now() - self.stats.StartTime).to_std().unwrap_or_default();
         }
 
-        if (self.LogErrBody && self.StatusCode >= http::StatusCode::BAD_REQUEST.as_u16()) || self.LogAllBody {
+        if (st.LogErrBody && st.StatusCode >= http::StatusCode::BAD_REQUEST.as_u16()) || st.LogAllBody {
             // If body is > 10MB, drop it.
-            if self.bytesWritten + p.len() > 10 << 20 {
-                self.LogAllBody = false;
-                self.body = Vec::new();
+            if st.bytesWritten + p.len() > 10 << 20 {
+                st.LogAllBody = false;
+                st.body = Vec::new();
             } else {
                 // Always logging error responses.
-                self.body.extend_from_slice(p);
+                st.body.extend_from_slice(p);
             }
         }
         res
     }
 
-    // Write the headers into the given buffer
-    pub fn writeHeaders(&mut self, w: &mut dyn Write, statusCode: u16, headers: &NetHeader) {
-        let line = format!(
-            "{} {}\n",
-            statusCode,
-            http::StatusCode::from_u16(statusCode).ok().and_then(|s| s.canonical_reason()).unwrap_or("")
-        );
-        let _ = w.write_all(line.as_bytes());
-        self.headerBytesWritten += line.len();
-        for (k, v) in headers.0.iter() {
-            let line = format!("{}: {}\n", k, v.join(","));
-            let _ = w.write_all(line.as_bytes());
-            self.headerBytesWritten += line.len();
-        }
-    }
-
     // Body - Return response body.
     pub fn Body(&mut self) -> Vec<u8> {
-        let isGzip = self.ResponseWriter.Header().Get("Content-Encoding") == "gzip";
-        if isGzip {
-            if self.body.len() > 1 << 20 {
-                return gzippedBody.to_vec();
-            }
-            // gzip.NewReader(&lrw.body) consumes the buffer.
-            let data = std::mem::take(&mut self.body);
-            let mut r = flate2::read::GzDecoder::new(&data[..]);
-            let mut b = Vec::new();
-            let _ = (&mut r).take(10 << 20).read_to_end(&mut b);
-            return b;
-        }
-        // If there was an error response or body logging is enabled
-        // then we return the body contents
-        if (self.LogErrBody && self.StatusCode >= http::StatusCode::BAD_REQUEST.as_u16()) || self.LogAllBody {
-            return self.body.clone();
-        }
-        // ... otherwise we return the <BLOB> place holder
-        blobBody.to_vec()
+        let hdr = self.ResponseWriter.Header().clone();
+        self.stats.Body(&hdr)
     }
 
     // WriteHeader - writes http status code
     pub fn WriteHeader(&mut self, code: i32) {
-        if !self.headersLogged {
-            self.ttfbHeader = (chrono::Utc::now() - self.StartTime).to_std().unwrap_or_default();
-            self.StatusCode = code as u16;
-            let mut headers = std::mem::take(&mut self.headers);
+        if !self.stats.st.lock().headersLogged {
             let hdr = self.ResponseWriter.Header().clone();
-            self.writeHeaders(&mut headers, code as u16, &hdr);
-            self.headers = headers;
-            self.headersLogged = true;
+            {
+                let mut st = self.stats.st.lock();
+                st.ttfbHeader = (chrono::Utc::now() - self.stats.StartTime).to_std().unwrap_or_default();
+                st.StatusCode = code as u16;
+                let mut headers = std::mem::take(&mut st.headers);
+                let hdrBytes = writeHeaders(&mut headers, code as u16, &hdr);
+                st.headers = headers;
+                st.headerBytesWritten += hdrBytes;
+                st.headersLogged = true;
+            }
             self.ResponseWriter.WriteHeader(code);
         }
     }
@@ -157,13 +223,31 @@ impl ResponseRecorder {
 
     // Size - returns  the number of bytes written
     pub fn Size(&self) -> usize {
-        self.bytesWritten
+        self.stats.Size()
     }
 
     // HeaderSize - returns the number of bytes of response headers written
     pub fn HeaderSize(&self) -> usize {
-        self.headerBytesWritten
+        self.stats.HeaderSize()
     }
+}
+
+// Write the headers into the given buffer, returns the number of bytes written.
+fn writeHeaders(w: &mut dyn Write, statusCode: u16, headers: &NetHeader) -> usize {
+    let mut n = 0;
+    let line = format!(
+        "{} {}\n",
+        statusCode,
+        http::StatusCode::from_u16(statusCode).ok().and_then(|s| s.canonical_reason()).unwrap_or("")
+    );
+    let _ = w.write_all(line.as_bytes());
+    n += line.len();
+    for (k, v) in headers.0.iter() {
+        let line = format!("{}: {}\n", k, v.join(","));
+        let _ = w.write_all(line.as_bytes());
+        n += line.len();
+    }
+    n
 }
 
 // NewResponseRecorder - returns a wrapped response writer to trap
@@ -173,17 +257,21 @@ pub fn NewResponseRecorder(mut w: Box<dyn ResponseWriter>) -> ResponseRecorder {
     ResponseRecorder {
         ResponseWriter: w,
         ReaderFrom: rf,
-        StatusCode: http::StatusCode::OK.as_u16(),
-        LogErrBody: false,
-        LogAllBody: false,
-        ttfbHeader: Duration::ZERO,
-        ttfbBody: Duration::ZERO,
-        StartTime: chrono::Utc::now(),
-        bytesWritten: 0,
-        headerBytesWritten: 0,
-        headers: Vec::new(),
-        body: Vec::new(),
-        headersLogged: false,
+        stats: Arc::new(ResponseStats {
+            StartTime: chrono::Utc::now(),
+            st: parking_lot::Mutex::new(ResponseState {
+                StatusCode: http::StatusCode::OK.as_u16(),
+                LogErrBody: false,
+                LogAllBody: false,
+                ttfbHeader: Duration::ZERO,
+                ttfbBody: Duration::ZERO,
+                bytesWritten: 0,
+                headerBytesWritten: 0,
+                headers: Vec::new(),
+                body: Vec::new(),
+                headersLogged: false,
+            }),
+        }),
     }
 }
 
@@ -212,6 +300,7 @@ impl ResponseWriter for ResponseRecorder {
     fn as_hijacker(&mut self) -> Option<&mut dyn Hijacker> {
         Some(self)
     }
+    // The recorder wraps the writer of the server: protocol switches (net_http::Upgrade) reach it through here.
     fn Unwrap(&mut self) -> Option<&mut dyn ResponseWriter> {
         Some(&mut *self.ResponseWriter)
     }
@@ -240,7 +329,3 @@ impl ReaderFrom for ResponseRecorder {
         ResponseRecorder::ReadFrom(self, r)
     }
 }
-
-// SAFETY: Go shares these values across goroutines by pointer; every mutating method takes `&mut self`
-// (callers serialize access), and no `&self` method touches the boxed non-`Sync` trait objects.
-unsafe impl Sync for ResponseRecorder {}

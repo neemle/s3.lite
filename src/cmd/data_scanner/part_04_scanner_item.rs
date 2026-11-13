@@ -107,7 +107,7 @@ impl scannerItem {
             ScanMode: scanMode,
             ..Default::default()
         };
-        let res = o.HealObject(ctx, &i.bucket, &i.objectPath(), &oi.VersionID, healOpts).await;
+        let res = o.HealObject(ctx, ObjectRef::new(&i.bucket, &i.objectPath()), &oi.VersionID, healOpts).await;
         let res = res.unwrap_or_default(); // res, _ := ...
         if res.ObjectSize > 0 {
             return res.ObjectSize as i64;

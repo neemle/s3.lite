@@ -133,7 +133,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let listMultipartsInfo = match objectAPI.ListMultipartUploads(&ctx, &bucket, &prefix, &keyMarker, &uploadIDMarker, &delimiter, maxUploads as i32).await {
+        let listMultipartsInfo = match objectAPI.ListMultipartUploads(&ctx, ListUploadsArgs { bucket: &bucket, prefix: &prefix, keyMarker: &keyMarker, uploadIDMarker: &uploadIDMarker, delimiter: &delimiter, maxUploads: maxUploads as i32 }).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);

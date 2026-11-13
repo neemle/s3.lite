@@ -32,7 +32,7 @@ pub async fn listDeletedBuckets(ctx: &Context, storageDisks: &[Option<Arc<dyn St
             }
             Some(d) => d,
         };
-        let volsInfo = match disk.ListDir(ctx, "".to_string(), minioMetaBucket.to_string(), (pathJoin(&[bucketMetaPrefix, deletedBucketsPrefix])).to_string(), -1).await {
+        let volsInfo = match disk.ListDir(ctx, "".to_string(), StoragePath::new(minioMetaBucket.to_string(), (pathJoin(&[bucketMetaPrefix, deletedBucketsPrefix])).to_string()), -1).await {
             Ok(v) => v,
             Err(err) => {
                 if errors::Is(&err, &errFileNotFound) {

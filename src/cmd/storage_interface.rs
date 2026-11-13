@@ -12,7 +12,9 @@ use crate::vendor::context::Context;
 
 use crate::madmin;
 
-pub use crate::ports::storage::StorageAPI;
+pub use crate::ports::storage::{
+    DeleteVersionOpts, FileSlice, FileSource, NSScannerOpts, RenameMove, StorageAPI, StoragePath, VersionLoc,
+};
 
 // Go: StorageAPI embeds fmt.Stringer, so interface values format with %s/%v.
 impl std::fmt::Display for dyn StorageAPI {

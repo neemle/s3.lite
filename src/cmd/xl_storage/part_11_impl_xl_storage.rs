@@ -293,12 +293,8 @@ impl xlStorage {
                 }
             };
 
-            // TODO(port): pinfo.UnmarshalMsg(data) (msgp codegen skipped) -> rmp_serde
             let mut pinfo = ObjectPartInfo::default();
-            let decoded: Result<ObjectPartInfo> = rmp_serde::from_slice::<ObjectPartInfo>(&data).map_err(|e| anyhow::Error::new(e));
-            if let Ok(d) = &decoded {
-                pinfo = d.clone();
-            }
+            let decoded: Result<()> = pinfo.UnmarshalMsg(&data).map(|_| ());
             if let Err(err) = decoded {
                 parts[idx] = Some(Box::new(ObjectPartInfo {
                     Error: err.to_string(),

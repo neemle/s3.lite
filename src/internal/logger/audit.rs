@@ -67,7 +67,7 @@ pub fn AuditLog(ctx: &Context, w: Option<&dyn http::ResponseWriter>, r: Option<&
 
         if let Some(tc) = r.Context().Value::<Arc<mcontext::TraceCtxt>>(&mcontext::ContextTraceKey) {
             if let Some(rr) = &tc.ResponseRecorder {
-                statusCode = rr.StatusCode as i32;
+                statusCode = rr.StatusCode() as i32;
                 outputBytes = rr.Size() as i64;
                 headerBytes = rr.HeaderSize() as i64;
                 timeToResponse = (chrono::Utc::now() - rr.StartTime).num_nanoseconds().unwrap_or(0);

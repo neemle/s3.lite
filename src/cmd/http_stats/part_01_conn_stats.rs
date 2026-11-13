@@ -114,7 +114,7 @@ impl bucketHTTPStats {
         httpStats.remove(bucket);
     }
 
-    pub fn updateHTTPStats(&self, bucket: &str, api: &str, w: Option<&xhttp::ResponseRecorder>) {
+    pub fn updateHTTPStats(&self, bucket: &str, api: &str, w: Option<&xhttp::ResponseStats>) {
         // if bh == nil { return } -- receiver is never nil in Rust
 
         if let Some(w) = w {
@@ -149,7 +149,7 @@ impl bucketHTTPStats {
         hstats.currentS3Requests.Dec(api); // decrement this once we have the response recorder.
 
         hstats.totalS3Requests.Inc(api);
-        let code = w.StatusCode as i32;
+        let code = w.StatusCode() as i32;
 
         if code == 0 {
         } else if code == 499 {

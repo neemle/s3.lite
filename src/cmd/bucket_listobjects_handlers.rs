@@ -113,7 +113,7 @@ impl objectAPIHandlers {
         // Initiate a list object versions operation based on the input params.
         // On success would return back ListObjectsInfo object to be
         // marshaled into S3 compatible XML header.
-        let mut listObjectVersionsInfo = match objectAPI.ListObjectVersions(&ctx, &bucket, &prefix, &marker, &versionIDMarker, &delimiter, maxkeys as i32).await {
+        let mut listObjectVersionsInfo = match objectAPI.ListObjectVersions(&ctx, ListVersionsArgs { bucket: &bucket, prefix: &prefix, marker: &marker, versionMarker: &versionIDMarker, delimiter: &delimiter, maxKeys: maxkeys as i32 }).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -215,7 +215,7 @@ impl objectAPIHandlers {
             // Initiate a list objects operation based on the input params.
             // On success would return back ListObjectsInfo object to be
             // marshaled into S3 compatible XML header.
-            listObjectsV2Info = objectAPI.ListObjectsV2(&ctx, &bucket, &prefix, &token, &delimiter, maxKeys as i32, fetchOwner, &startAfter).await;
+            listObjectsV2Info = objectAPI.ListObjectsV2(&ctx, ListObjectsV2Args { bucket: &bucket, prefix: &prefix, continuationToken: &token, delimiter: &delimiter, maxKeys: maxKeys as i32, fetchOwner, startAfter: &startAfter }).await;
         }
         let mut listObjectsV2Info = match listObjectsV2Info {
             Ok(v) => v,
@@ -283,7 +283,7 @@ impl objectAPIHandlers {
         // Initiate a list objects operation based on the input params.
         // On success would return back ListObjectsInfo object to be
         // marshaled into S3 compatible XML header.
-        let mut listObjectsInfo = match objectAPI.ListObjects(&ctx, &bucket, &prefix, &marker, &delimiter, maxKeys as i32).await {
+        let mut listObjectsInfo = match objectAPI.ListObjects(&ctx, ListObjectsArgs { bucket: &bucket, prefix: &prefix, marker: &marker, delimiter: &delimiter, maxKeys: maxKeys as i32 }).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);

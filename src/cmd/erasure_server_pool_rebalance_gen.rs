@@ -335,3 +335,38 @@ impl rebalanceStats {
 }
 
 // MANUAL(msgp_gen): rstats: named slice type []*rebalanceStats (needs a manual codec)
+
+// ===== HAND-PORTED (kept by scripts/msgp_gen.py when it regenerates this file; bodies are 1:1 from the Go *_gen.go) =====
+
+// PORTED(msgp): rstats is a Go slice type ([]*rebalanceStats); the Rust alias of Vec<Option<rebalanceStats>>
+// cannot carry methods, so the codec is a pair of free functions. A nil element is a msgpack nil.
+pub fn rstats_MarshalMsg(z: &rstats, b: Vec<u8>) -> Result<Vec<u8>> {
+    let mut o = b;
+    o = msgp::AppendArrayHeader(o, z.len() as u32);
+    for (i, v) in z.iter().enumerate() {
+        match v {
+            None => o = msgp::AppendNil(o),
+            Some(s) => o = msgp::Wrap(s.MarshalMsg(o), &[&i.to_string()])?,
+        }
+    }
+    Ok(o)
+}
+
+pub fn rstats_UnmarshalMsg<'a>(z: &mut rstats, bts: &'a [u8]) -> Result<&'a [u8]> {
+    let (n, mut bts) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &[])?;
+    if n as usize > bts.len() {
+        return Err(msgp::ErrShortBytes());
+    }
+    z.clear();
+    for i in 0..n {
+        if msgp::IsNil(bts) {
+            bts = msgp::ReadNilBytes(bts)?;
+            z.push(None);
+        } else {
+            let mut s = rebalanceStats::default();
+            bts = msgp::Wrap(s.UnmarshalMsg(bts), &[&i.to_string()])?;
+            z.push(Some(s));
+        }
+    }
+    Ok(bts)
+}

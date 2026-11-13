@@ -45,7 +45,7 @@ impl erasureObjects {
                 let Some(disk) = disk else {
                     return Err(errDiskNotFound.clone_err());
                 };
-                let r = disk.DeleteVersion(&GlobalContext, bucket.clone(), object.clone(), fi.clone(), forceDelMarker, DeleteOptions::default()).await;
+                let r = disk.DeleteVersion(&GlobalContext, StoragePath::new(bucket.clone(), object.clone()), fi.clone(), DeleteVersionOpts { forceDelMarker, opts: DeleteOptions::default() }).await;
                 // Physical removal and reliable already-absent replies are the same
                 // outcome. Creation and metadata updates must not use this quorum.
                 if let Err(err) = &r {

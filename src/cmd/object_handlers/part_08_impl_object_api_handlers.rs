@@ -469,7 +469,7 @@ impl objectAPIHandlers {
                         opts.UserDefined.insert(k.clone(), v.clone());
                     }
                     crypto::RemoveSensitiveEntries(&mut opts.UserDefined);
-                    let mut objInfo = ObjectLayer::PutObject(&objectAPI, &ctx, &bucket, &object, pReader, opts.clone()).await?;
+                    let mut objInfo = ObjectLayer::PutObject(&objectAPI, &ctx, ObjectRef::new(&bucket, &object), pReader, opts.clone()).await?;
 
                     let origETag = objInfo.ETag.clone();
                     objInfo.ETag = getDecryptedETag(&entryReq.Header, &objInfo, false).await;

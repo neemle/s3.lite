@@ -1,0 +1,89 @@
+//! DOS-83 M2.4: decoders of untrusted input degrade to an error. Every msgp decoder of the port gets (a) its own
+//! valid encoding with single bytes replaced by the values that make a reader allocate or loop (huge counts,
+//! nil, bin/str/ext markers), (b) every truncation, (c) pseudo random bytes. A panic fails the test and names
+//! the type; an allocation abort would end the process (that is the failure mode the count checks prevent).
+use silo::cmd::*;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+
+fn lcg(seed: &mut u64) -> u64 {
+    *seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+    *seed >> 33
+}
+
+const MARKERS: [u8; 14] = [0x00, 0x7f, 0x80, 0x90, 0xc0, 0xc4, 0xc6, 0xd9, 0xdb, 0xdc, 0xdd, 0xde, 0xdf, 0xff];
+
+fn fuzz_one<F: Fn(&[u8]) -> bool>(name: &str, valid: &[u8], dec: F, failures: &mut Vec<String>) {
+    let mut run = |label: &str, buf: &[u8]| {
+        if catch_unwind(AssertUnwindSafe(|| dec(buf))).is_err() {
+            failures.push(format!("{}: panic on {} ({} bytes)", name, label, buf.len()));
+            return false;
+        }
+        true
+    };
+    for cut in 0..valid.len().min(512) {
+        if !run("truncation", &valid[..cut]) {
+            return;
+        }
+    }
+    for pos in 0..valid.len().min(96) {
+        for m in MARKERS {
+            let mut b = valid.to_vec();
+            b[pos] = m;
+            if !run("marker replacement", &b) {
+                return;
+            }
+        }
+    }
+    let mut seed = 0x1234_5678_9abc_def0u64 ^ name.len() as u64;
+    for _ in 0..150 {
+        let n = (lcg(&mut seed) % 40) as usize;
+        let b: Vec<u8> = (0..n).map(|_| (lcg(&mut seed) & 0xff) as u8).collect();
+        if !run("random bytes", &b) {
+            return;
+        }
+    }
+}
+
+macro_rules! fuzz_types {
+    ($failures:ident; $($t:ty),* $(,)?) => {{
+        let mut n = 0;
+        $(
+            {
+                let valid = <$t>::default().MarshalMsg(Vec::new()).unwrap();
+                fuzz_one(stringify!($t), &valid, |b| { let mut v = <$t>::default(); let _ = v.UnmarshalMsg(b); true }, &mut $failures);
+                n += 1;
+            }
+        )*
+        n
+    }};
+}
+
+#[test]
+fn decoders_do_not_panic_on_damaged_input() {
+    let mut failures: Vec<String> = Vec::new();
+    let n = fuzz_types!(failures;
+        BucketMetadata, BucketInfo, BucketOptions, DiskInfo, FileInfo, FileInfoVersions, RawFileInfo, VolInfo, ReadPartsReq,
+        ReadPartsResp, CheckPartsResp, DeleteBulkReq, DeleteVersionsErrsResp, StatInfo, RenameDataResp, UpdateMetadataOpts,
+        ObjectInfo, ListObjectsInfo, ListObjectsV2Info, ListMultipartsInfo, ListPartsInfo, MultipartInfo, PartInfo,
+        healingTracker, BatchJobRequest, batchJobInfo, MRFReplicateEntries, MRFReplicateEntry, ReplicationState,
+        ResyncTargetsInfo, TargetReplicationResyncStatus, SiteResyncStatus, poolMeta, PoolStatus, rebalanceMeta,
+        rebalanceStats, lockRequesterInfo, listPathOptions, WalkDirOptions, WalkOptions, dataUsageCache, dataUsageEntry,
+        dataUsageCacheInfo, allTierStats, ObjectPartInfo, ErasureInfo, ChecksumInfo, xlMetaV1Object, xlMetaV2Object,
+        xlMetaV2Version, xlMetaV2DeleteMarker, xlMetaV2VersionHeader, BucketReplicationStat, BucketReplicationStats,
+        BucketStats, BucketStatsMap, SRMetric, SRMetricsSummary, MetricDescription, MetricV2, MetricsGroupV2,
+        MetricsGroupOpts,
+    );
+    // legacy usage caches have a decoder only
+    for (name, dec) in [
+        ("dataUsageCacheV2", Box::new(|b: &[u8]| dataUsageCacheV2::default().UnmarshalMsg(b).is_ok()) as Box<dyn Fn(&[u8]) -> bool>),
+        ("dataUsageCacheV7", Box::new(|b: &[u8]| dataUsageCacheV7::default().UnmarshalMsg(b).is_ok())),
+    ] {
+        fuzz_one(name, &[0x82, 0xa4, b'I', b'n', b'f', b'o', 0x80, 0xa5, b'C', b'a', b'c', b'h', b'e', 0x80], &*dec, &mut failures);
+    }
+    let _ = n;
+    // the free-function codecs of the aliased types
+    fuzz_one("VolsInfo", &[0x91, 0x93, 0xa1, b'a', 0xc0, 0xc0], |b| { let mut v: VolsInfo = Vec::new(); let _ = VolsInfo_UnmarshalMsg(&mut v, b); true }, &mut failures);
+    fuzz_one("rstats", &[0x91, 0xc0], |b| { let mut v: rstats = Vec::new(); let _ = rstats_UnmarshalMsg(&mut v, b); true }, &mut failures);
+    fuzz_one("localLockMap", &[0x81, 0xa1, b'k', 0x90], |b| { let mut v: localLockMap = Default::default(); let _ = localLockMap_UnmarshalMsg(&mut v, b); true }, &mut failures);
+    assert!(failures.is_empty(), "decoders that panic on damaged input:\n{}", failures.join("\n"));
+}

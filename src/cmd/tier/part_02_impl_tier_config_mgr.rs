@@ -209,19 +209,7 @@ impl TierConfigMgr {
         self.MarshalMsg(data)
     }
 
-    // stand-ins for the msgp generated MarshalMsg/UnmarshalMsg/Msgsize (tier_gen.go is skipped)
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        let mut out = b;
-        let msg = TierConfigMgrMsg { Tiers: self.Tiers.read().clone() };
-        out.extend(rmp_serde::to_vec_named(&msg)?);
-        Ok(out)
-    }
-
-    pub fn UnmarshalMsg(&self, b: &[u8]) -> Result<Vec<u8>> {
-        let msg: TierConfigMgrMsg = rmp_serde::from_slice(b)?;
-        *self.Tiers.write() = msg.Tiers;
-        Ok(Vec::new())
-    }
+    // MarshalMsg / UnmarshalMsg: see tier_gen.rs (hand port of tier_gen.go)
 
     pub fn Msgsize(&self) -> usize {
         // TODO(port): msgp computes an upper bound; this is a rough estimate
@@ -328,7 +316,7 @@ impl TierConfigMgr {
 
         let (pr, opts) = globalTierConfigMgr.configReader(ctx).await?;
 
-        objAPI.PutObject(ctx, minioMetaBucket, &tierConfigPath, pr, opts).await?;
+        objAPI.PutObject(ctx, ObjectRef::new(minioMetaBucket, &tierConfigPath), pr, opts).await?;
         Ok(())
     }
 

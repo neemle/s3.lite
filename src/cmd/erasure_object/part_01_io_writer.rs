@@ -34,7 +34,7 @@ pub(super) type ioWriter = Box<dyn tokio::io::AsyncWrite + Send + Unpin>;
 pub type getObjectInfoFn = GetObjectInfoFn;
 
 pub(super) fn time_IsZero(t: &DateTime<Utc>) -> bool {
-    *t == DateTime::<Utc>::default()
+    msgp::timeIsGoZero(t)
 }
 
 pub(super) fn time_Since(t: &DateTime<Utc>) -> Duration {
@@ -56,10 +56,8 @@ pub struct HashReaderSrc(pub Arc<crate::internal::hash::Reader>);
 
 impl std::io::Read for HashReaderSrc {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        // SAFETY: Go semantics: the pointer is shared and only one reader goroutine drives it (callers serialize),
-        // see the `unsafe impl Sync for hash::Reader` note.
-        let r: &mut crate::internal::hash::Reader = unsafe { &mut *(Arc::as_ptr(&self.0) as *mut crate::internal::hash::Reader) };
-        std::io::Read::read(r, buf)
+        // hash::Reader serializes reads on its own mutex (Go aliases the *hash.Reader pointer).
+        self.0.read_shared(buf)
     }
 }
 

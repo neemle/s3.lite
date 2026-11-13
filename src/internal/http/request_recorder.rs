@@ -7,19 +7,67 @@ use crate::internal::ioutil::IoCloser;
 
 // RequestRecorder - records the
 // of a given io.Reader
+//
+// Go shares the *RequestRecorder between the reader chain and the trace context. The reader half (this type,
+// owned by the request body replacement) does the reading and records into `RequestStats`, the shared half that
+// the trace context keeps; all state changed or read through the shared half is behind its own lock.
 pub struct RequestRecorder {
     // Data source to record
     pub Reader: Box<dyn Read + Send>,
-    // Response body should be logged
-    pub LogBody: bool,
+    stats: Arc<RequestStats>,
+}
 
+// RequestStats is the part of a RequestRecorder that is shared with the trace context.
+#[derive(Default)]
+pub struct RequestStats {
+    // Response body should be logged
+    LogBody: std::sync::atomic::AtomicBool,
     // internal recording buffer
-    pub buf: Vec<u8>,
+    buf: parking_lot::Mutex<Vec<u8>>,
     // total bytes read including header size
-    pub bytesRead: usize,
+    bytesRead: std::sync::atomic::AtomicUsize,
+}
+
+impl RequestStats {
+    // SetLogBody turns recording of the request body on or off.
+    pub fn SetLogBody(&self, logBody: bool) {
+        self.LogBody.store(logBody, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    // Size returns the body size if the currently read object
+    pub fn Size(&self) -> usize {
+        self.bytesRead.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    // Data returns the bytes that were recorded.
+    pub fn Data(&self) -> Vec<u8> {
+        // If body logging is enabled then we return the actual body
+        if self.LogBody.load(std::sync::atomic::Ordering::SeqCst) {
+            return self.buf.lock().clone();
+        }
+        // ... otherwise we return <BLOB> placeholder
+        blobBody.to_vec()
+    }
+
+    fn record(&self, p: &[u8]) {
+        self.bytesRead.fetch_add(p.len(), std::sync::atomic::Ordering::SeqCst);
+        if self.LogBody.load(std::sync::atomic::Ordering::SeqCst) {
+            self.buf.lock().extend_from_slice(p);
+        }
+    }
+}
+
+// NewRequestRecorder - wraps r, recording what is read from it.
+pub fn NewRequestRecorder(r: Box<dyn Read + Send>) -> RequestRecorder {
+    RequestRecorder { Reader: r, stats: Arc::new(RequestStats::default()) }
 }
 
 impl RequestRecorder {
+    // Stats returns the shared half (what the trace context holds).
+    pub fn Stats(&self) -> Arc<RequestStats> {
+        self.stats.clone()
+    }
+
     // Close is a no operation closer
     pub fn Close(&mut self) -> Result<()> {
         // no-op
@@ -29,27 +77,18 @@ impl RequestRecorder {
     // Read reads from the internal reader and counts/save the body in the memory
     pub fn Read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
         let n = self.Reader.read(p)?;
-        self.bytesRead += n;
-
-        if self.LogBody {
-            self.buf.extend_from_slice(&p[..n]);
-        }
+        self.stats.record(&p[..n]);
         Ok(n)
     }
 
     // Size returns the body size if the currently read object
     pub fn Size(&self) -> usize {
-        self.bytesRead
+        self.stats.Size()
     }
 
     // Data returns the bytes that were recorded.
-    pub fn Data(&self) -> &[u8] {
-        // If body logging is enabled then we return the actual body
-        if self.LogBody {
-            return &self.buf;
-        }
-        // ... otherwise we return <BLOB> placeholder
-        blobBody
+    pub fn Data(&self) -> Vec<u8> {
+        self.stats.Data()
     }
 }
 
@@ -64,7 +103,3 @@ impl IoCloser for RequestRecorder {
         RequestRecorder::Close(self)
     }
 }
-
-// SAFETY: Go shares these values across goroutines by pointer; every mutating method takes `&mut self`
-// (callers serialize access), and no `&self` method touches the boxed non-`Sync` trait objects.
-unsafe impl Sync for RequestRecorder {}

@@ -183,6 +183,10 @@ pub(super) fn pad(n: i64, width: usize) -> String {
 }
 
 pub(super) fn format_time(t: &Time, layout: &str) -> String {
+    // The port keeps the unix epoch (chrono's Default) for an unset time, Go's zero Time is year 1: a formatted
+    // unset time must read like Go's (0001-01-01T00:00:00Z), not as 1970.
+    let zero = chrono::TimeZone::timestamp_opt(&chrono::Utc, -62135596800, 0).single().unwrap_or_default();
+    let t = if t.timestamp() == 0 && t.timestamp_subsec_nanos() == 0 { &zero } else { t };
     let year = Datelike::year(t);
     let month = Datelike::month(t);
     let day = Datelike::day(t);

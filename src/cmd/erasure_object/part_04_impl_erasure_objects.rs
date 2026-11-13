@@ -83,7 +83,7 @@ impl erasureObjects {
 
                         if versionID != "" {
                             // Read a specific version ID
-                            match disk.ReadVersion(&GlobalContext, String::new(), bucket.clone(), object.clone(), versionID.clone(), ropts.clone()).await {
+                            match disk.ReadVersion(&GlobalContext, VersionLoc { origvolume: String::new(), path: StoragePath::new(bucket.clone(), object.clone()), versionID: versionID.clone() }, ropts.clone()).await {
                                 Ok(f) => fi = f,
                                 Err(e) => err = Some(e),
                             }

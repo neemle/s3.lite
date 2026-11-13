@@ -187,7 +187,7 @@ impl erasureObjects {
             let bucket = bucket.to_string();
             let object = object.to_string();
             wg.push(async move {
-                let resp = disk.RenameData(&ctx, minioMetaTmpBucket.to_string(), tmpID, file, bucket, object, RenameOptions::default()).await;
+                let resp = disk.RenameData(&ctx, RenameMove { src: StoragePath::new(minioMetaTmpBucket.to_string(), tmpID), dst: StoragePath::new(bucket, object) }, file, RenameOptions::default()).await;
                 (s, resp)
             });
         }

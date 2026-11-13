@@ -55,44 +55,32 @@ mod background_heal_ops;
 pub use background_heal_ops::*;
 mod background_newdisks_heal_ops;
 pub use background_newdisks_heal_ops::*;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 mod background_newdisks_heal_ops_gen;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 pub use background_newdisks_heal_ops_gen::*;
 mod batch_authz;
 pub use batch_authz::*;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 mod batch_authz_gen;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 pub use batch_authz_gen::*;
 mod batch_expire;
 pub use batch_expire::*;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 mod batch_expire_gen;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 pub use batch_expire_gen::*;
 mod batch_handlers;
 pub use batch_handlers::*;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 mod batch_handlers_gen;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 pub use batch_handlers_gen::*;
 pub use crate::domain::types::batch_job_common_types::*;
 mod batch_progress;
 pub use batch_progress::*;
 mod batch_replicate;
 pub use batch_replicate::*;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 mod batch_replicate_gen;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 pub use batch_replicate_gen::*;
 mod batch_retry;
 pub use batch_retry::*;
 mod batch_rotate;
 pub use batch_rotate::*;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 mod batch_rotate_gen;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 pub use batch_rotate_gen::*;
 mod batchjobmetric_string;
 pub use batchjobmetric_string::*;
@@ -106,9 +94,7 @@ mod bootstrap_messages;
 pub use bootstrap_messages::*;
 mod bootstrap_peer_server;
 pub use bootstrap_peer_server::*;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 mod bootstrap_peer_server_gen;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 pub use bootstrap_peer_server_gen::*;
 mod bucket_cors_handlers;
 pub use bucket_cors_handlers::*;
@@ -134,9 +120,7 @@ mod bucket_metadata_sys;
 pub use bucket_metadata_sys::*;
 mod bucket_metadata;
 pub use bucket_metadata::*;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 mod bucket_metadata_gen;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 pub use bucket_metadata_gen::*;
 mod bucket_notification_handlers;
 pub use bucket_notification_handlers::*;
@@ -152,25 +136,19 @@ mod bucket_replication_handlers;
 pub use bucket_replication_handlers::*;
 mod bucket_replication_metrics;
 pub use bucket_replication_metrics::*;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 mod bucket_replication_metrics_gen;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 pub use bucket_replication_metrics_gen::*;
 mod bucket_replication_stats;
 pub use bucket_replication_stats::*;
 mod bucket_replication_utils;
 pub use bucket_replication_utils::*;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 mod bucket_replication_utils_gen;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 pub use bucket_replication_utils_gen::*;
 mod bucket_replication;
 pub use bucket_replication::*;
 mod bucket_stats;
 pub use bucket_stats::*;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 mod bucket_stats_gen;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 pub use bucket_stats_gen::*;
 mod bucket_targets;
 pub use bucket_targets::*;
@@ -206,9 +184,7 @@ mod data_scanner;
 pub use data_scanner::*;
 mod data_usage_cache;
 pub use data_usage_cache::*;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 mod data_usage_cache_gen;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 pub use data_usage_cache_gen::*;
 mod data_usage_utils;
 pub use data_usage_utils::*;
@@ -253,9 +229,7 @@ mod erasure_server_pool_consistency;
 pub use erasure_server_pool_consistency::*;
 mod erasure_server_pool_decom;
 pub use erasure_server_pool_decom::*;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 mod erasure_server_pool_decom_gen;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 pub use erasure_server_pool_decom_gen::*;
 mod erasure_server_pool_delete_all;
 pub use erasure_server_pool_delete_all::*;
@@ -267,9 +241,7 @@ mod erasure_server_pool_migration;
 pub use erasure_server_pool_migration::*;
 mod erasure_server_pool_rebalance;
 pub use erasure_server_pool_rebalance::*;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 mod erasure_server_pool_rebalance_gen;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 pub use erasure_server_pool_rebalance_gen::*;
 mod erasure_server_pool_tier_ownership;
 pub use erasure_server_pool_tier_ownership::*;
@@ -366,9 +338,7 @@ mod listen_notification_handlers;
 pub use listen_notification_handlers::*;
 mod local_locker;
 pub use local_locker::*;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 mod local_locker_gen;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 pub use local_locker_gen::*;
 mod lock_rest_client;
 pub use lock_rest_client::*;
@@ -392,23 +362,17 @@ mod metacache_server_pool;
 pub use metacache_server_pool::*;
 mod metacache_set;
 pub use metacache_set::*;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 mod metacache_set_gen;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 pub use metacache_set_gen::*;
 mod metacache_stream;
 pub use metacache_stream::*;
 mod metacache_walk;
 pub use metacache_walk::*;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 mod metacache_walk_gen;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 pub use metacache_walk_gen::*;
 mod metacache;
 pub use metacache::*;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 mod metacache_gen;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 pub use metacache_gen::*;
 mod metrics_batch;
 pub use metrics_batch::*;
@@ -420,9 +384,7 @@ mod metrics_router;
 pub use metrics_router::*;
 pub mod metrics_v2;
 pub use metrics_v2::*;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 mod metrics_v2_gen;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 pub use metrics_v2_gen::*;
 mod metrics_v3_api;
 pub use metrics_v3_api::*;
@@ -472,9 +434,7 @@ pub mod metrics;
 pub use metrics::*;
 mod mrf;
 pub use mrf::*;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 mod mrf_gen;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 pub use mrf_gen::*;
 mod namespace_lock;
 pub use namespace_lock::*;
@@ -488,9 +448,7 @@ mod object_api_common;
 pub use object_api_common::*;
 mod object_api_datatypes;
 pub use object_api_datatypes::*;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 mod object_api_datatypes_gen;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 pub use object_api_datatypes_gen::*;
 mod object_api_errors;
 pub use object_api_errors::*;
@@ -498,9 +456,7 @@ mod object_api_input_checks;
 pub use object_api_input_checks::*;
 mod object_api_interface;
 pub use object_api_interface::*;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 mod object_api_interface_gen;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 pub use object_api_interface_gen::*;
 mod object_api_options;
 pub use object_api_options::*;
@@ -624,15 +580,11 @@ mod site_replication_metadata;
 pub use site_replication_metadata::*;
 mod site_replication_metrics;
 pub use site_replication_metrics::*;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 mod site_replication_metrics_gen;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 pub use site_replication_metrics_gen::*;
 mod site_replication_utils;
 pub use site_replication_utils::*;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 mod site_replication_utils_gen;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 pub use site_replication_utils_gen::*;
 mod site_replication;
 pub use site_replication::*;
@@ -640,9 +592,7 @@ mod speedtest;
 pub use speedtest::*;
 mod storage_datatypes;
 pub use storage_datatypes::*;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 mod storage_datatypes_gen;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 pub use storage_datatypes_gen::*;
 mod storage_errors;
 pub use storage_errors::*;
@@ -652,9 +602,7 @@ mod storage_rest_client;
 pub use storage_rest_client::*;
 mod storage_rest_common;
 pub use storage_rest_common::*;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 mod storage_rest_common_gen;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 pub use storage_rest_common_gen::*;
 mod storage_rest_server_guard;
 pub use storage_rest_server_guard::*;
@@ -678,17 +626,13 @@ mod tier_handlers;
 pub use tier_handlers::*;
 mod tier_last_day_stats;
 pub use tier_last_day_stats::*;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 mod tier_last_day_stats_gen;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 pub use tier_last_day_stats_gen::*;
 mod tier_sweeper;
 pub use tier_sweeper::*;
 mod tier;
 pub use tier::*;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 mod tier_gen;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 pub use tier_gen::*;
 pub use crate::domain::types::typed_errors::*;
 mod untar;
@@ -723,17 +667,13 @@ mod xl_storage_format_utils;
 pub use xl_storage_format_utils::*;
 mod xl_storage_format_v1;
 pub use xl_storage_format_v1::*;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 mod xl_storage_format_v1_gen;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 pub use xl_storage_format_v1_gen::*;
 mod xl_storage_format_v2_legacy;
 pub use xl_storage_format_v2_legacy::*;
 mod xl_storage_format_v2;
 pub use xl_storage_format_v2::*;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 mod xl_storage_format_v2_gen;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 pub use xl_storage_format_v2_gen::*;
 mod xl_storage_format_v2_string;
 pub use xl_storage_format_v2_string::*;

@@ -44,27 +44,47 @@ fn gridAuthReq() -> grid::AuthReqFn {
     })
 }
 
-// gridHandlerFunc adapts the grid manager's stand-in http handler to an http.HandlerFunc.
-// TODO(port): the websocket upgrade (hijack) is not wired through the net_http ResponseWriter yet.
+// gridHandlerFunc adapts the grid manager's stand-in http handler to an http.HandlerFunc. The websocket upgrade
+// (ws.UpgradeHTTP(req, w) in Go, which hijacks the connection) goes through the net_http ConnUpgrader of the writer:
+// the 101 reply is written, the server hands the raw connection over and the handler then runs the grid on it for as
+// long as the connection lives.
 fn gridHandlerFunc(h: grid::HttpHandlerFunc) -> http::HandlerFunc {
     http::HandlerFunc::new(move |w: http::ResponseWriterHandle, r: http::Request| {
         let h = h.clone();
         async move {
             let mut header: HashMap<String, String> = HashMap::new();
             for (k, v) in r.Header.0.iter() {
-                if let Some(v) = v.first() {
-                    header.insert(k.clone(), v.clone());
+                if !v.is_empty() {
+                    header.insert(k.clone(), v.join(", "));
                 }
             }
+            let upgradeW = w.clone();
+            let upgrade: grid::UpgradeFn = Box::new(move |hdrs: Vec<(String, String)>| {
+                let mut w = upgradeW;
+                for (k, v) in hdrs {
+                    w.Header().Set(&k, v);
+                }
+                let up = http::Upgrade(&mut w);
+                Box::pin(async move {
+                    let up = up?.await?;
+                    Ok(Box::new(grid::PrefixedConn::new(up.buffered, up.io)) as grid::NetConn)
+                })
+            });
             let greq = grid::HttpRequest {
                 Method: r.Method.clone(),
                 URL: r.URL.String(),
                 RemoteAddr: r.RemoteAddr.clone(),
                 Header: header,
                 ctx: r.Context(),
-                upgrade: parking_lot::Mutex::new(None),
+                ProtoMajor: r.ProtoMajor,
+                ProtoMinor: r.ProtoMinor,
+                Host: r.Host.clone(),
+                upgrade: parking_lot::Mutex::new(Some(upgrade)),
             };
             let resp = h(greq).await;
+            for (k, v) in resp.header {
+                w.Header().Set(&k, v);
+            }
             w.WriteHeader(resp.status as i32);
         }
     })

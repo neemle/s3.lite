@@ -61,7 +61,23 @@ pub fn getFileInfoVersions(xlMetaBuf_: &[u8], volume: &str, path_: &str, inclFre
     Ok(fivs)
 }
 
+/// corruptGuard runs the decode of an xl.meta and turns a panic in it into errFileCorrupt. Metadata read from a
+/// drive is untrusted: a damaged file must make that one drive a faulty candidate for the object (quorum and
+/// healing take it from there), it must not take the process down. Allocation sizes are bounded where the
+/// decoders read a count; this is the net for anything else (an unwrap on a missing variant, an index out of
+/// range).
+pub fn corruptGuard<T>(f: impl FnOnce() -> Result<T>) -> Result<T> {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+        Ok(r) => r,
+        Err(_) => Err(errFileCorrupt.clone().into()),
+    }
+}
+
 pub fn getAllFileInfoVersions(xlMetaBuf_: &[u8], volume: &str, path_: &str, allParts: bool) -> Result<FileInfoVersions> {
+    corruptGuard(|| getAllFileInfoVersionsUnguarded(xlMetaBuf_, volume, path_, allParts))
+}
+
+fn getAllFileInfoVersionsUnguarded(xlMetaBuf_: &[u8], volume: &str, path_: &str, allParts: bool) -> Result<FileInfoVersions> {
     let r: Result<Vec<FileInfo>>;
 
     let (buf, _) = isIndexedMetaV2(xlMetaBuf_)?;
@@ -103,6 +119,10 @@ pub struct fileInfoOpts {
 }
 
 pub fn getFileInfo(xlMetaBuf_: &[u8], volume: &str, path_: &str, versionID: &str, opts: fileInfoOpts) -> Result<FileInfo> {
+    corruptGuard(|| getFileInfoUnguarded(xlMetaBuf_, volume, path_, versionID, opts))
+}
+
+fn getFileInfoUnguarded(xlMetaBuf_: &[u8], volume: &str, path_: &str, versionID: &str, opts: fileInfoOpts) -> Result<FileInfo> {
     let mut versionID = versionID.to_string();
     let mut fi: FileInfo;
     let inData: xlMetaInlineData;
@@ -174,7 +194,7 @@ pub fn hashDeterministicString<'a>(m: impl IntoIterator<Item = (&'a String, &'a 
     for (k, v) in m {
         // Separate key and value with an individual xor with a random number.
         // Add values of each, so they cannot be trivially collided.
-        crc ^= (xxh3::xxh3_64(k.as_bytes()) ^ 0x4ee3bbaf7ab2506b).wrapping_add(xxh3::xxh3_64(v.as_bytes()) ^ 0x8da4c8da66194257);
+        crc ^= (xxh3::xxh3_64(&msgp::GoStringToBytes(k)) ^ 0x4ee3bbaf7ab2506b).wrapping_add(xxh3::xxh3_64(&msgp::GoStringToBytes(v)) ^ 0x8da4c8da66194257);
     }
     crc
 }
@@ -184,7 +204,7 @@ pub fn hashDeterministicString<'a>(m: impl IntoIterator<Item = (&'a String, &'a 
 pub fn hashDeterministicBytes<'a>(m: impl IntoIterator<Item = (&'a String, &'a Vec<u8>)>) -> u64 {
     let mut crc: u64 = 0x1bbc7e1dde654743;
     for (k, v) in m {
-        crc ^= (xxh3::xxh3_64(k.as_bytes()) ^ 0x4ee3bbaf7ab2506b).wrapping_add(xxh3::xxh3_64(v) ^ 0x8da4c8da66194257);
+        crc ^= (xxh3::xxh3_64(&msgp::GoStringToBytes(k)) ^ 0x4ee3bbaf7ab2506b).wrapping_add(xxh3::xxh3_64(v) ^ 0x8da4c8da66194257);
     }
     crc
 }

@@ -189,7 +189,7 @@ impl objectAPIHandlers {
         let mut proxy = proxyResult::default();
         // Go returns (gr, err) where gr may be non-nil together with err (delete markers): errInfo is that gr.ObjInfo,
         // carried by the error.
-        let (mut gr, err): (Option<GetObjectReader>, Option<Error>) = match ObjectLayer::GetObjectNInfo(&objectAPI, &ctx, bucket, object, rs.clone(), r.Header.clone(), opts.clone()).await {
+        let (mut gr, err): (Option<GetObjectReader>, Option<Error>) = match ObjectLayer::GetObjectNInfo(&objectAPI, &ctx, ObjectRef::new(bucket, object), ReadRequest { rs: rs.clone(), h: r.Header.clone() }, opts.clone()).await {
             Ok(g) => (Some(g), None),
             Err(e) => (None, Some(e)),
         };

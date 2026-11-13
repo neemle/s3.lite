@@ -84,7 +84,7 @@ impl erasureObjects {
                             // ignore legacy metadata. Confirm physical absence before using
                             // that result as progress. This does not descend into child keys.
                             // Both reads run in parallel across drives, once per object.
-                            let (entries, err) = match disks[i].as_ref().unwrap().ListDir(ctx, String::new(), bucket.to_string(), object.to_string(), -1).await {
+                            let (entries, err) = match disks[i].as_ref().unwrap().ListDir(ctx, String::new(), StoragePath::new(bucket.to_string(), object.to_string()), -1).await {
                                 Ok(entries) => (entries, None),
                                 Err(e) => (Vec::new(), Some(e)),
                             };

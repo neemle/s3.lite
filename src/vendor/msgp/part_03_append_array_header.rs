@@ -131,7 +131,8 @@ pub fn AppendBytes(mut b: Vec<u8>, data: &[u8]) -> Vec<u8> {
 }
 
 pub fn AppendString(mut b: Vec<u8>, s: &str) -> Vec<u8> {
-    AppendStringFromBytes(b, s.as_bytes())
+    // a String made from Go string bytes (GoStringFromBytes) goes back out as the same bytes
+    AppendStringFromBytes(b, &GoStringToBytes(s))
 }
 
 pub fn AppendStringFromBytes(mut b: Vec<u8>, s: &[u8]) -> Vec<u8> {
@@ -170,7 +171,8 @@ pub fn AppendMapStrStr(mut b: Vec<u8>, m: &HashMap<String, String>) -> Vec<u8> {
 
 pub fn ReadMapStrStrBytes(b: &[u8]) -> Result<(HashMap<String, String>, &[u8])> {
     let (sz, mut rest) = ReadMapHeaderBytes(b)?;
-    let mut m = HashMap::with_capacity(sz as usize);
+    // every entry takes at least two bytes: never allocate from the declared size alone
+    let mut m = HashMap::with_capacity((sz as usize).min(rest.len() / 2));
     for _ in 0..sz {
         let (k, r) = ReadStringBytes(rest)?;
         let (v, r) = ReadStringBytes(r)?;

@@ -237,9 +237,10 @@ impl peerRESTServer {
         // Trace Publisher uses nonblocking publish and hence does not wait for slow subscribers.
         // Use buffered channel to take care of burst sends or slow w.Write()
         let opts2 = traceOpts.clone();
-        let err = globalTrace.SubscribeJSON(traceOpts.TraceTypes(), out, ctx.token.clone(), Some(Arc::new(move |entry: &madmin::TraceInfo| -> bool {
-            shouldTrace(entry, &opts2)
-        })), Some(wg.clone()));
+        let err = globalTrace.SubscribeJSON(traceOpts.TraceTypes(), out, ctx.token.clone(), crate::internal::pubsub::SubscribeJSONOpts {
+            filter: Some(Arc::new(move |entry: &madmin::TraceInfo| -> bool { shouldTrace(entry, &opts2) })),
+            wg: Some(wg.clone()),
+        });
         if let Err(err) = err {
             return grid::NewRemoteErr(Some(&err));
         }

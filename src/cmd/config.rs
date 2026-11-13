@@ -26,7 +26,7 @@ pub async fn listServerConfigHistory(ctx: &Context, objAPI: &dyn ObjectLayer, wi
     // List all kvs
     let mut marker = String::new();
     loop {
-        let res = objAPI.ListObjects(ctx, minioMetaBucket, minioConfigHistoryPrefix, &marker, "", maxObjectList as i32).await?;
+        let res = objAPI.ListObjects(ctx, ListObjectsArgs { bucket: minioMetaBucket, prefix: minioConfigHistoryPrefix, marker: &marker, delimiter: "", maxKeys: maxObjectList as i32 }).await?;
         for obj in res.Objects.iter() {
             let mut cfgEntry = madmin::ConfigHistoryEntry {
                 RestoreID: path::Base(&obj.Name).trim_end_matches(kvPrefix).to_string(),

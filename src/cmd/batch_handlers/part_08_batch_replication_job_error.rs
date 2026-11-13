@@ -264,7 +264,7 @@ impl BatchJobRequest {
         if j.Submitter.is_some() {
             job.extend_from_slice(batchJobEnvelope.as_bytes());
         }
-        job.extend_from_slice(&rmp_serde::to_vec_named(&*j)?); // j.MarshalMsg(prefix)
+        job.extend_from_slice(&j.MarshalMsg(Vec::new())?);
 
         saveConfig(ctx, &api, &getJobPath(j), &job).await
     }
@@ -288,9 +288,9 @@ impl BatchJobRequest {
             }
             job = job[batchJobEnvelope.len()..].to_vec();
         }
-        match rmp_serde::from_slice::<BatchJobRequest>(&job) {
-            // j.UnmarshalMsg(job)
-            Ok(loaded) => {
+        let mut loaded = BatchJobRequest::default();
+        match loaded.UnmarshalMsg(&job) {
+            Ok(_) => {
                 let ctx0 = std::mem::take(&mut j.ctx);
                 *j = loaded;
                 j.ctx = ctx0;

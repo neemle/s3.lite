@@ -204,7 +204,7 @@ impl objectAPIHandlers {
             }));
         }
 
-        let objInfo = match objectAPI.CompleteMultipartUpload(&ctx, &bucket, &object, &uploadID, complMultipartUpload.Parts.clone(), opts.clone()).await {
+        let objInfo = match objectAPI.CompleteMultipartUpload(&ctx, UploadRef::new(&bucket, &object, &uploadID), complMultipartUpload.Parts.clone(), opts.clone()).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
@@ -326,7 +326,7 @@ impl objectAPIHandlers {
             return;
         }
         let opts = ObjectOptions::default();
-        if let Err(err) = objectAPI.AbortMultipartUpload(&ctx, &bucket, &object, &uploadID, opts).await {
+        if let Err(err) = objectAPI.AbortMultipartUpload(&ctx, UploadRef::new(&bucket, &object, &uploadID), opts).await {
             match err.downcast_ref::<InvalidUploadID>() {
                 Some(_) => {
                     // Do not have return an error for non-existent upload-id

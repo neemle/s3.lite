@@ -104,7 +104,7 @@ impl BatchJobReplicateV1 {
                 // defer xioutil.SafeClose(input) -- input is dropped when this future ends
 
                 for mut entry in entries.iter().cloned() {
-                    let gr = match objAPI.GetObjectNInfo(uploadCtx, &r.Source.Bucket, &entry.Name, None, http::Header::default(), ObjectOptions { VersionID: entry.VersionID.clone(), ..Default::default() }).await {
+                    let gr = match objAPI.GetObjectNInfo(uploadCtx, ObjectRef::new(&r.Source.Bucket, &entry.Name), ReadRequest { rs: None, h: http::Header::default() }, ObjectOptions { VersionID: entry.VersionID.clone(), ..Default::default() }).await {
                         // the reader handle is shared between this producer and the snowball upload (Content / Close)
                         Ok(gr) => Arc::new(parking_lot::Mutex::new(gr)),
                         Err(err) => {
@@ -310,7 +310,7 @@ impl BatchJobReplicateV1 {
             VersionSuspended: versionSuspended,
             ..Default::default()
         };
-        let mut rd = api.GetObjectNInfo(ctx, &srcBucket, &srcObject, None, http::Header::default(), opts).await?;
+        let mut rd = api.GetObjectNInfo(ctx, ObjectRef::new(&srcBucket, &srcObject), ReadRequest { rs: None, h: http::Header::default() }, opts).await?;
         // defer rd.Close()
         let res: Result<()> = async {
             let objInfo = rd.ObjInfo.clone();

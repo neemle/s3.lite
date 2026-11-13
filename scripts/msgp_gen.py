@@ -256,6 +256,11 @@ FOREIGN_INNER = {
 }
 
 
+# Hand-ported codecs (the `manual` types) live in the tail of the Rust gen file after this marker line; a
+# regeneration keeps everything from the marker on.
+HAND_MARK = '// ===== HAND-PORTED'
+
+
 class Manual(Exception):
     pass
 
@@ -699,6 +704,8 @@ def status(gens, verified):
         for n in names:
             if n in verified:
                 st, note = 'done', verified[n]
+            elif re.search(r'^// PORTED\(msgp\): (?:\w+, )*%s(?!\w)' % re.escape(n), body, re.M):
+                st, note = 'ported', 'hand-ported 1:1 from the Go *_gen.go body (tail of the Rust gen file, kept across regeneration); Go bytes not yet checked'
             elif re.search(r'^impl %s \{' % re.escape(n), body, re.M) or re.search(r'msgp_u8_newtype!\(%s\)' % re.escape(n), body):
                 st, note = 'installed', 'codec generated from Go struct decl; compiled; Go bytes not yet checked'
             else:
@@ -831,6 +838,12 @@ def main():
                 print('  cannot install %s: %d candidate stubs' % (rsname, len(hits)), file=sys.stderr)
                 continue
             dest = hits[0]
+        tail = ''
+        if os.path.exists(dest):
+            prev = open(dest, encoding='utf8', newline='').read()
+            k = prev.find(HAND_MARK)
+            if k >= 0:
+                tail = chr(10) + prev[k:]
         with open(dest, 'w', newline=chr(10)) as fh:
             fh.write('//! PORT OF %s: MarshalMsg / UnmarshalMsg for the msgp types of the Go file(s), emitted by\n'
                      '//! scripts/msgp_gen.py. Generated-port code mirrors the Go generator output (long bodies by design).\n'
@@ -841,6 +854,7 @@ def main():
                     fh.write(c + '\n')
                 for n, why in manual:
                     fh.write('// MANUAL(msgp_gen): %s: %s\n' % (n, why))
+            fh.write(tail)
 
 
 if __name__ == '__main__':

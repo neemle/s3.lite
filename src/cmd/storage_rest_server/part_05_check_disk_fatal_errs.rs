@@ -157,7 +157,7 @@ impl storageRESTServer {
                 done.call(None).await;
                 for si in stats.iter() {
                     // msgp.Encode(w, &si)
-                    if let Ok(buf) = rmp_serde::to_vec_named(si) {
+                    if let Ok(buf) = si.MarshalMsg(Vec::new()) {
                         w.Write(&buf);
                     }
                 }
@@ -179,7 +179,7 @@ impl storageRESTServer {
         };
         let mut mr = mr;
 
-        let req: DeleteBulkReq = match rmp_serde::from_read(&mut mr) {
+        let req: DeleteBulkReq = match msgpDecode(&mut mr) {
             // req.DecodeMsg(mr)
             Err(err) => {
                 self.writeErrorResponse(&w, err.into());

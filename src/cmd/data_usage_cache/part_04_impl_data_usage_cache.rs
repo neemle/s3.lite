@@ -21,8 +21,8 @@ impl dataUsageCache {
         dst.write_all(&[dataUsageCacheVerCurrent])?;
         // TODO(port): zstd.WithEncoderLevel(SpeedFastest), WithWindowSize(1<<20), WithEncoderConcurrency(2)
         let mut enc = zstd::stream::write::Encoder::new(dst, 1)?;
-        // d.EncodeMsg(mEnc) -- msgp generated encoder replaced by rmp-serde (named fields)
-        rmp_serde::encode::write_named(&mut enc, self)?;
+        // d.EncodeMsg(mEnc): same bytes as MarshalMsg
+        enc.write_all(&self.MarshalMsg(Vec::new())?)?;
         enc.flush()?;
         enc.finish()?;
         Ok(())
@@ -30,6 +30,12 @@ impl dataUsageCache {
 
     // deserialize the supplied byte slice into the cache.
     pub fn deserialize(&mut self, r: &mut dyn Read) -> Result<()> {
+        // a damaged cache is a failed load (the loader retries, falls back to the backup and finally starts
+        // empty), never a panic
+        msgp::DecodeGuard("dataUsageCache", || self.deserializeUnguarded(r))
+    }
+
+    fn deserializeUnguarded(&mut self, r: &mut dyn Read) -> Result<()> {
         let d = self;
         let mut b = [0u8; 1];
         let n = r.read(&mut b[..]).unwrap_or(0);
@@ -45,7 +51,10 @@ impl dataUsageCache {
                 // Zstd compressed.
                 let mut dec = zstd::stream::read::Decoder::new(r)?;
 
-                let dold: dataUsageCacheV2 = rmp_serde::from_read(&mut dec)?;
+                let mut raw = Vec::new();
+                dec.read_to_end(&mut raw)?;
+                let mut dold = dataUsageCacheV2::default();
+                dold.UnmarshalMsg(&raw)?; // dold.DecodeMsg(msgp.NewReader(dec))
                 d.Info = dold.Info.clone();
                 d.Cache = HashMap::with_capacity(dold.Cache.len());
                 for (k, v) in dold.Cache.iter() {
@@ -66,7 +75,10 @@ impl dataUsageCache {
             dataUsageCacheVerV3 => {
                 // Zstd compressed.
                 let mut dec = zstd::stream::read::Decoder::new(r)?;
-                let dold: dataUsageCacheV3 = rmp_serde::from_read(&mut dec)?;
+                let mut raw = Vec::new();
+                dec.read_to_end(&mut raw)?;
+                let mut dold = dataUsageCacheV3::default();
+                dold.UnmarshalMsg(&raw)?; // dold.DecodeMsg(msgp.NewReader(dec))
                 d.Info = dold.Info.clone();
                 d.Cache = HashMap::with_capacity(dold.Cache.len());
                 for (k, v) in dold.Cache.iter() {
@@ -86,7 +98,10 @@ impl dataUsageCache {
             dataUsageCacheVerV4 => {
                 // Zstd compressed.
                 let mut dec = zstd::stream::read::Decoder::new(r)?;
-                let dold: dataUsageCacheV4 = rmp_serde::from_read(&mut dec)?;
+                let mut raw = Vec::new();
+                dec.read_to_end(&mut raw)?;
+                let mut dold = dataUsageCacheV4::default();
+                dold.UnmarshalMsg(&raw)?; // dold.DecodeMsg(msgp.NewReader(dec))
                 d.Info = dold.Info.clone();
                 d.Cache = HashMap::with_capacity(dold.Cache.len());
                 for (k, v) in dold.Cache.iter() {
@@ -106,7 +121,10 @@ impl dataUsageCache {
             dataUsageCacheVerV5 => {
                 // Zstd compressed.
                 let mut dec = zstd::stream::read::Decoder::new(r)?;
-                let dold: dataUsageCacheV5 = rmp_serde::from_read(&mut dec)?;
+                let mut raw = Vec::new();
+                dec.read_to_end(&mut raw)?;
+                let mut dold = dataUsageCacheV5::default();
+                dold.UnmarshalMsg(&raw)?; // dold.DecodeMsg(msgp.NewReader(dec))
                 d.Info = dold.Info.clone();
                 d.Cache = HashMap::with_capacity(dold.Cache.len());
                 for (k, v) in dold.Cache.iter() {
@@ -126,7 +144,10 @@ impl dataUsageCache {
             dataUsageCacheVerV6 => {
                 // Zstd compressed.
                 let mut dec = zstd::stream::read::Decoder::new(r)?;
-                let dold: dataUsageCacheV6 = rmp_serde::from_read(&mut dec)?;
+                let mut raw = Vec::new();
+                dec.read_to_end(&mut raw)?;
+                let mut dold = dataUsageCacheV6::default();
+                dold.UnmarshalMsg(&raw)?; // dold.DecodeMsg(msgp.NewReader(dec))
                 d.Info = dold.Info.clone();
                 d.Cache = HashMap::with_capacity(dold.Cache.len());
                 for (k, v) in dold.Cache.iter() {
@@ -146,7 +167,10 @@ impl dataUsageCache {
             dataUsageCacheVerV7 => {
                 // Zstd compressed.
                 let mut dec = zstd::stream::read::Decoder::new(r)?;
-                let dold: dataUsageCacheV7 = rmp_serde::from_read(&mut dec)?;
+                let mut raw = Vec::new();
+                dec.read_to_end(&mut raw)?;
+                let mut dold = dataUsageCacheV7::default();
+                dold.UnmarshalMsg(&raw)?; // dold.DecodeMsg(msgp.NewReader(dec))
                 d.Info = dold.Info.clone();
                 d.Cache = HashMap::with_capacity(dold.Cache.len());
                 for (k, v) in dold.Cache.iter() {
@@ -172,8 +196,9 @@ impl dataUsageCache {
                 // Zstd compressed.
                 let mut dec = zstd::stream::read::Decoder::new(r)?;
                 // d.DecodeMsg(msgp.NewReader(dec))
-                let dnew: dataUsageCache = rmp_serde::from_read(&mut dec)?;
-                *d = dnew;
+                let mut raw = Vec::new();
+                dec.read_to_end(&mut raw)?;
+                d.UnmarshalMsg(&raw)?;
                 return Ok(());
             }
             _ => {
@@ -225,19 +250,6 @@ impl currentScannerCycle {
         z.cycleCompleted = Vec::with_capacity(self.cycleCompleted.len());
         z.cycleCompleted.extend(self.cycleCompleted.iter().cloned());
         z
-    }
-
-    // From the msgp generated file (data-usage-cache_gen.go), implemented via rmp-serde.
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        let mut o = b;
-        rmp_serde::encode::write(&mut o, self)?;
-        Ok(o)
-    }
-
-    pub fn UnmarshalMsg(&mut self, bts: &[u8]) -> Result<Vec<u8>> {
-        let mut cur = std::io::Cursor::new(bts);
-        *self = rmp_serde::from_read(&mut cur)?;
-        Ok(bts[cur.position() as usize..].to_vec())
     }
 
     pub fn Msgsize(&self) -> usize {

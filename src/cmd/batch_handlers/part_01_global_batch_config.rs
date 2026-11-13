@@ -79,8 +79,9 @@ impl BatchJobRequest {
     // which a run needs as it is, is not changed.
     pub fn redacted(&self) -> Result<BatchJobRequest> {
         let j = self;
-        let buf = rmp_serde::to_vec_named(j)?; // j.MarshalMsg(nil)
-        let mut c: BatchJobRequest = rmp_serde::from_slice(&buf)?; // c.UnmarshalMsg(buf)
+        let buf = j.MarshalMsg(Vec::new())?;
+        let mut c = BatchJobRequest::default();
+        c.UnmarshalMsg(&buf)?;
         let redact = |s: &mut String| {
             if *s != "" {
                 *s = redactedText.to_string();

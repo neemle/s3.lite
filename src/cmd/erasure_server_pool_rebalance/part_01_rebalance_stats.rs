@@ -112,7 +112,8 @@ pub struct rebalanceMeta {
 
 // Go time.Time zero value: chrono's Default (epoch) stands in for it here.
 pub(super) fn rebal_time_is_zero(t: &DateTime<Utc>) -> bool {
-    t.timestamp() == 0 && t.timestamp_subsec_nanos() == 0
+    // the wire form of an unset time is Go's zero time (year 1), the Rust side keeps the epoch
+    msgp::timeIsGoZero(t)
 }
 
 pub static errRebalanceNotStarted: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("rebalance not started");
@@ -335,8 +336,7 @@ impl rebalanceMeta {
         }
 
         // OK, parse data.
-        // r.UnmarshalMsg(data[4:])
-        *self = rmp_serde::from_slice(&data[4..])?;
+        msgp::DecodeGuard("rebalanceMeta", || self.UnmarshalMsg(&data[4..]).map(|_| ()))?;
 
         Ok(())
     }
@@ -349,9 +349,7 @@ impl rebalanceMeta {
         data[0..2].copy_from_slice(&rebalMetaFmt.to_le_bytes());
         data[2..4].copy_from_slice(&rebalMetaVer.to_le_bytes());
 
-        // r.MarshalMsg(data)
-        let mut buf = data;
-        buf.extend(rmp_serde::to_vec_named(self)?);
+        let buf = self.MarshalMsg(data)?;
 
         saveConfigWithOpts(ctx, store, rebalMetaName, &buf, opts).await
     }

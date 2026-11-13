@@ -84,6 +84,16 @@ impl IdleHandle {
         self.0.resetRead.store(true, std::sync::atomic::Ordering::SeqCst);
     }
 
+    // ClearTimeouts removes every deadline of the connection (it was taken over by another protocol).
+    pub fn ClearTimeouts(&self) {
+        use std::sync::atomic::Ordering::SeqCst;
+        self.0.strictReadNs.store(0, SeqCst);
+        self.0.readNs.store(0, SeqCst);
+        self.0.writeNs.store(0, SeqCst);
+        self.0.readDeadlineStrict.store(false, SeqCst);
+        self.0.resetRead.store(true, SeqCst);
+    }
+
     // SetTimeouts - http.Server IdleTimeout / ReadTimeout / WriteTimeout (zero keeps the listener's setting).
     pub fn SetTimeouts(&self, idle: Duration, read: Duration, write: Duration) {
         use std::sync::atomic::Ordering::SeqCst;

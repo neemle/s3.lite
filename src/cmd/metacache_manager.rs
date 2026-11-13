@@ -63,7 +63,7 @@ impl metacacheManager {
                     let g = m.mu.read().await;
                     for (_, v) in g.buckets.iter() {
                         if !exit {
-                            arcMut(v).cleanup().await;
+                            v.cleanup().await;
                         }
                     }
                 }
@@ -92,7 +92,7 @@ impl metacacheManager {
         let b = g.buckets.get(&update.bucket).cloned();
         drop(g);
         if let Some(b) = b {
-            return arcMut(&b).updateCacheEntry(update);
+            return b.updateCacheEntry(update);
         }
 
         // We should have either a trashed bucket or this
@@ -148,9 +148,10 @@ impl metacacheManager {
         // Since deletes may take some time we try to do it without
         // holding lock to m all the time.
         // TODO(port): Go holds b.mu across this loop; the guard cannot be held across await here.
-        let keys: Vec<String> = b.caches.keys().cloned().collect();
+        let (caches, _) = b.cloneCaches();
+        let keys: Vec<String> = caches.keys().cloned().collect();
         for k in keys {
-            let mut v = b.caches.get(&k).unwrap().clone();
+            let mut v = caches.get(&k).unwrap().clone();
             if time::Since(v.lastUpdate) > metacacheMaxRunningAge {
                 v.delete(&context::Background()).await;
                 continue;
@@ -169,7 +170,7 @@ impl metacacheManager {
         let buckets: Vec<String> = g.buckets.keys().cloned().collect();
         for bucket in buckets {
             let b = g.buckets.get(&bucket).unwrap().clone();
-            arcMut(&b).deleteAll().await;
+            b.deleteAll().await;
             g.buckets.remove(&bucket);
         }
     }
@@ -185,7 +186,7 @@ impl listPathOptions {
         o.Create = false;
         let c = match rpc {
             Some(rpc) => peerRESTClient::GetMetacacheListing(Some(rpc.as_ref()), ctx, o).await?,
-            None => arcMut(&localMetacacheMgr.getBucket(ctx, &o.Bucket).await).findCache(o),
+            None => (&localMetacacheMgr.getBucket(ctx, &o.Bucket).await).findCache(o),
         };
         let mut cache = c.clone();
 

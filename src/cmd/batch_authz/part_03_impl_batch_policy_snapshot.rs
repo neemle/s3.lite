@@ -85,7 +85,7 @@ impl iamMappingLoader for batchPolicySnapshot {
 
     async fn loadMappedPolicy(&self, _ctx: &Context, name: &str, userType: IAMUserType, isGroup: bool, m: &xsync::MapOf<String, MappedPolicy>) -> Result<()> {
         self.read(|ctx| async move {
-            self.IAMStoreSys.IAMStorageAPI.loadMappedPolicy(&ctx, name, userType, isGroup, m).await
+            self.IAMStoreSys.IAMStorageAPI.loadMappedPolicy(&ctx, MappedPolicyKey { name, userType, isGroup }, m).await
         }).await
     }
 
