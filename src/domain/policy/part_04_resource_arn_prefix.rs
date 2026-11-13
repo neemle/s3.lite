@@ -19,6 +19,8 @@ use std::ops::{Deref, DerefMut};
 pub const ResourceARNPrefix: &str = "arn:aws:s3:::";
 /// ResourceARNKMSPrefix - resource ARN KMS prefix as per AWS S3 specification.
 pub const ResourceARNKMSPrefix: &str = "arn:minio:kms:::";
+/// ResourceARNS3TablesPrefix - resource prefix for Amazon S3 Tables resources.
+pub const ResourceARNS3TablesPrefix: &str = "arn:aws:s3tables:::";
 
 /// ResourceARNType - resource ARN type.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug, Default)]
@@ -32,6 +34,8 @@ pub const ResourceARNS3: ResourceARNType = ResourceARNType(1);
 pub const ResourceARNKMS: ResourceARNType = ResourceARNType(2);
 /// ResourceARNAll - the "*" resource.
 pub const ResourceARNAll: ResourceARNType = ResourceARNType(3);
+/// ResourceARNS3Tables - Amazon S3 Tables resource ARN.
+pub const ResourceARNS3Tables: ResourceARNType = ResourceARNType(4);
 
 /// Resource - resource in policy statement.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -56,6 +60,14 @@ pub fn NewKMSResource(pattern: &str) -> Resource {
     }
 }
 
+/// NewS3TablesResource - creates new resource with type S3 Tables.
+pub fn NewS3TablesResource(pattern: &str) -> Resource {
+    Resource {
+        Pattern: pattern.to_string(),
+        Type: ResourceARNS3Tables,
+    }
+}
+
 pub(super) fn parseResource(s: &str) -> Result<Resource> {
     if s == "*" {
         return Ok(Resource {
@@ -67,6 +79,14 @@ pub(super) fn parseResource(s: &str) -> Result<Resource> {
         let r = Resource {
             Pattern: p.to_string(),
             Type: ResourceARNS3,
+        };
+        r.Validate()?;
+        return Ok(r);
+    }
+    if let Some(p) = s.strip_prefix(ResourceARNS3TablesPrefix) {
+        let r = Resource {
+            Pattern: p.to_string(),
+            Type: ResourceARNS3Tables,
         };
         r.Validate()?;
         return Ok(r);
@@ -140,6 +160,7 @@ impl Resource {
         match self.Type {
             ResourceARNS3 => format!("{}{}", ResourceARNPrefix, self.Pattern),
             ResourceARNKMS => format!("{}{}", ResourceARNKMSPrefix, self.Pattern),
+            ResourceARNS3Tables => format!("{}{}", ResourceARNS3TablesPrefix, self.Pattern),
             _ => self.Pattern.clone(),
         }
     }

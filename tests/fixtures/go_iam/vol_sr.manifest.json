@@ -1,0 +1,33 @@
+{
+  "endpoint": "https://127.0.0.1:9000",
+  "rootUser": "rootuser",
+  "rootPass": "rootsecret123",
+  "kms": false,
+  "users": {
+    "sralice": {
+      "secret": "sralicesecret1",
+      "status": "enabled",
+      "policies": [
+        "readwrite"
+      ],
+      "groups": null
+    }
+  },
+  "groups": {},
+  "policies": {},
+  "serviceAccounts": null,
+  "sts": null,
+  "buckets": [
+    "srbkt"
+  ],
+  "objects": null,
+  "configKV": {},
+  "siteReplication": {
+    "name": "siteA",
+    "peers": [
+      "siteA",
+      "siteB"
+    ],
+    "serviceAccountAccessKey": "site-replicator-0"
+  }
+}

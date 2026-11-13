@@ -31,6 +31,7 @@ pub struct ConsoleLogger {
 
 // anonymous struct in serverConfigV33.Policy
 #[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct serverConfigV33_Policy {
     // OPA configuration.
     #[serde(rename = "opa")]
@@ -41,6 +42,7 @@ pub struct serverConfigV33_Policy {
 
 /// serverConfigV33 is just like version '32', removes clientID from NATS and MQTT, and adds queueDir, queueLimit in all notification targets.
 #[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct serverConfigV33 {
     #[serde(skip)]
     pub Config: quick::Config, // ignore interfaces

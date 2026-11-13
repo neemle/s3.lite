@@ -1,0 +1,43 @@
+{
+  "endpoint": "https://127.0.0.1:9000",
+  "rootUser": "rootuser",
+  "rootPass": "rootsecret123",
+  "kms": false,
+  "users": {
+    "olduser": {
+      "secret": "oldsecret123",
+      "status": "enabled",
+      "policies": [
+        "oldpolicy"
+      ],
+      "groups": []
+    },
+    "encuser": {
+      "secret": "encsecret123",
+      "status": "enabled",
+      "policies": [
+        "readonly"
+      ],
+      "groups": []
+    }
+  },
+  "groups": {},
+  "policies": {
+    "oldpolicy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":[\"s3:GetObject\",\"s3:ListBucket\"],\"Resource\":[\"arn:aws:s3:::legacy1\",\"arn:aws:s3:::legacy1/*\"]}]}"
+  },
+  "serviceAccounts": [],
+  "sts": [],
+  "buckets": [
+    "legacy1",
+    "locked-legacy"
+  ],
+  "objects": [
+    {
+      "bucket": "legacy1",
+      "key": "hello.txt",
+      "size": 19,
+      "sha256": "a36cd28e06e2c87210124def7034254032d0fdb70b095b93847b406781ab4efb"
+    }
+  ],
+  "configKV": {}
+}

@@ -93,7 +93,13 @@ pub async fn readConfigWithoutMigrate(ctx: &Context, objAPI: &dyn ObjectLayer) -
 
         // Read older `.minio.sys/config/config.json`, if not
         // possible just fail.
-        match serde_json::from_slice::<serverConfigV33>(&data) {
+        // Go's encoding/json reads `null` into a map/slice/pointer as its zero value (old releases wrote nil
+        // maps as null); serde would reject it, so drop the nulls before decoding.
+        let parsed = serde_json::from_slice::<serde_json::Value>(&data).and_then(|mut v| {
+            strip_json_nulls(&mut v);
+            serde_json::from_value::<serverConfigV33>(v)
+        });
+        match parsed {
             Ok(c) => cfg = c,
             Err(_) => {
                 // Unable to parse old JSON simply re-initialize a new one.
@@ -184,4 +190,22 @@ pub async fn readConfigWithoutMigrate(ctx: &Context, objAPI: &dyn ObjectLayer) -
     }
 
     Ok(newCfg)
+}
+
+/// strip_json_nulls removes every `null` object member (recursively): encoding/json treats them as no-ops.
+pub fn strip_json_nulls(v: &mut serde_json::Value) {
+    match v {
+        serde_json::Value::Object(m) => {
+            m.retain(|_, x| !x.is_null());
+            for x in m.values_mut() {
+                strip_json_nulls(x);
+            }
+        }
+        serde_json::Value::Array(a) => {
+            for x in a.iter_mut() {
+                strip_json_nulls(x);
+            }
+        }
+        _ => {}
+    }
 }

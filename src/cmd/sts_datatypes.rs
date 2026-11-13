@@ -237,6 +237,7 @@ pub struct ClientGrantsResult {
 // AssumeRoleWithLDAPIdentity request
 // xml namespace: https://sts.amazonaws.com/doc/2011-06-15/ AssumeRoleWithLDAPIdentityResponse
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
+#[serde(rename = "AssumeRoleWithLDAPIdentityResponse")]
 pub struct AssumeRoleWithLDAPResponse {
     #[serde(skip)]
     pub XMLName: xml::Name,

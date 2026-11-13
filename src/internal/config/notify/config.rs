@@ -8,6 +8,7 @@ use crate::internal::event::target;
 // Config - notification target configuration structure, holds
 // information about various notification targets.
 #[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Config {
     #[serde(rename = "amqp")]
     pub AMQP: HashMap<String, target::AMQPArgs>,

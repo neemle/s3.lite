@@ -7,6 +7,7 @@ use crate::internal::config;
 /// LegacyConfig contains AD/LDAP server connectivity information from old config
 /// V33.
 #[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct LegacyConfig {
     #[serde(rename = "enabled")]
     pub Enabled: bool,

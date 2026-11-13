@@ -1,0 +1,204 @@
+{
+  "endpoint": "https://127.0.0.1:9000",
+  "rootUser": "rootuser",
+  "rootPass": "rootsecret123",
+  "kms": true,
+  "kmsKey": "iam-test-key",
+  "users": {
+    "alice": {
+      "secret": "alicesecret123",
+      "status": "enabled",
+      "policies": [
+        "readdata1"
+      ],
+      "groups": [
+        "devs"
+      ]
+    },
+    "bob": {
+      "secret": "bobsecret12345",
+      "status": "disabled",
+      "policies": [
+        "readwrite"
+      ],
+      "groups": null
+    },
+    "carol": {
+      "secret": "carolsecret123",
+      "status": "enabled",
+      "policies": [
+        "readonly",
+        "notres"
+      ],
+      "groups": [
+        "devs"
+      ]
+    }
+  },
+  "groups": {
+    "devs": [
+      "alice",
+      "carol"
+    ],
+    "ops": []
+  },
+  "policies": {
+    "notres": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"NotAction\":[\"s3:DeleteObject\"],\"Resource\":[\"arn:aws:s3:::plain/*\"]}]}",
+    "readdata1": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":[\"s3:GetObject\",\"s3:ListBucket\",\"s3:GetBucketLocation\"],\"Resource\":[\"arn:aws:s3:::data1\",\"arn:aws:s3:::data1/*\"]}]}",
+    "writedata1": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"w\",\"Effect\":\"Allow\",\"Action\":[\"s3:PutObject\"],\"Resource\":\"arn:aws:s3:::data1/upload/*\",\"Condition\":{\"StringEquals\":{\"s3:x-amz-server-side-encryption\":[\"AES256\"]},\"IpAddress\":{\"aws:SourceIp\":\"10.0.0.0/8\"}}},{\"Effect\":\"Allow\",\"Action\":[\"s3:DeleteObject\"],\"Resource\":\"arn:aws:s3:::data1/upload/*\"},{\"Effect\":\"Deny\",\"Action\":\"s3:DeleteBucket\",\"Resource\":\"arn:aws:s3:::*\"}]}"
+  },
+  "serviceAccounts": [
+    {
+      "access": "alicesvc01",
+      "secret": "alicesvcsecret01",
+      "parent": "alice",
+      "name": "svc-one",
+      "description": "inline policy",
+      "inlinePolicy": true
+    },
+    {
+      "access": "rootsvc0001",
+      "secret": "rootsvcsecret0001",
+      "parent": "rootuser",
+      "description": "inherits root",
+      "inlinePolicy": false,
+      "expiry": "2027-09-09T21:10:53Z"
+    },
+    {
+      "access": "HSQE7J011LBHWZ0QABBB",
+      "secret": "YAEBz+P2+f+QtCVOXXWKiYVQKtjaDmMr36I8oCWI",
+      "parent": "carol",
+      "inlinePolicy": false
+    }
+  ],
+  "sts": [
+    {
+      "access": "RG790UYLCXBL7PDZ2W73",
+      "secret": "xgCvxuZeqfillp7qqFJhm18EGT05MF+G+rEqMcxx",
+      "token": "eyJhbGciOiJIUzUxMiIsInR5cCI6IkpXVCJ9.eyJhY2Nlc3NLZXkiOiJSRzc5MFVZTENYQkw3UERaMlc3MyIsImV4cCI6MTc5NDYwNzg1MywicGFyZW50IjoiYWxpY2UiLCJzZXNzaW9uUG9saWN5IjoiZXlKV1pYSnphVzl1SWpvaU1qQXhNaTB4TUMweE55SXNJbE4wWVhSbGJXVnVkQ0k2VzNzaVJXWm1aV04wSWpvaVFXeHNiM2NpTENKQlkzUnBiMjRpT2xzaWN6TTZUR2x6ZEVKMVkydGxkQ0pkTENKU1pYTnZkWEpqWlNJNld5SmhjbTQ2WVhkek9uTXpPam82WkdGMFlURWlYWDFkZlE9PSJ9.l4RjHDKd6fIFq-7EcMHF-cqt110o4GA4w7q_WplPKCSoXJX5hFgJG36xgxuTqeAVCM0RsjQvFNK0K49UhqVJrg",
+      "parent": "alice",
+      "expires": "2026-11-13T22:10:53Z"
+    }
+  ],
+  "buckets": [
+    "data1",
+    "plain",
+    "repl-dst",
+    "tierbkt",
+    "locked"
+  ],
+  "objects": [
+    {
+      "bucket": "data1",
+      "key": "a/one.txt",
+      "versionId": "bc464bd5-c7e1-4d63-853a-5c86d242a02f",
+      "size": 1000,
+      "sha256": "1226673a96bdaffc294c81686d4270065ddea98eebd6fd7b40b4c3d1e53a7b93",
+      "etag": "7949adeea21ace430c8d150fd562bcf3",
+      "userMeta": {
+        "color": "red"
+      },
+      "tags": {
+        "k": "v"
+      }
+    },
+    {
+      "bucket": "data1",
+      "key": "big/multi.bin",
+      "versionId": "ee97a6d9-7883-48bd-85d6-34478e4fd43c",
+      "size": 11534336,
+      "sha256": "6ab12f72bce23cb7c4edfbe3b219e58280a8cb20a262cf6fdab40c268ff39705",
+      "etag": "5c516d3d16b4314f27341107721fd69b-3"
+    },
+    {
+      "bucket": "data1",
+      "key": "enc/c.bin",
+      "versionId": "9f3bb36d-5a2f-416b-b781-034014ba1a4a",
+      "size": 70002,
+      "sha256": "00564d181d6cf96e2bf4e9c0e5a5e84825dea62470f2e129c7a433a8ce848160",
+      "etag": "212f9ec6d8835a5b340ff5dd07d7c0e9",
+      "sse": "c",
+      "ssecKey": "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+    },
+    {
+      "bucket": "data1",
+      "key": "enc/kms.bin",
+      "versionId": "dc05c232-4076-497e-876c-94d73018746b",
+      "size": 70001,
+      "sha256": "e38f818dc21259ba847797c3c33bfbde0b2964ab644377248de1bdd68938d0cb",
+      "etag": "065decaa87f95026e0792e7deea18fb1",
+      "sse": "kms"
+    },
+    {
+      "bucket": "data1",
+      "key": "enc/s3.bin",
+      "versionId": "2760d919-a475-47f3-9748-287faa3033c5",
+      "size": 70000,
+      "sha256": "3d05c7ebbb1d19728df5bd2c3af0f900e90f1c320256417c6905d51ce4f24ec7",
+      "etag": "84cf6b6db906b4ceacbd69a70f437363",
+      "sse": "s3"
+    },
+    {
+      "bucket": "data1",
+      "key": "gone.txt",
+      "versionId": "37f1253c-9059-4d29-8acd-795cb8e0c8e3",
+      "size": 50,
+      "sha256": "14fcc5cb5d9c29ea4dce87469d4c4656bbe1e33dc38ea9b3c4d280a0a5b97668",
+      "etag": "5c80c8799a74f1659925eed0cbebcc01"
+    },
+    {
+      "bucket": "data1",
+      "key": "public/hello.txt",
+      "versionId": "d0f79e15-87cb-441a-8bd4-3a23094409a2",
+      "size": 12,
+      "sha256": "b0da249bad508c2cea407287b351ba33fb99f027a478e1ee74a100865486332c",
+      "etag": "92ca037b319195f6c8f3821ab0aa25b8"
+    },
+    {
+      "bucket": "data1",
+      "key": "upload/seed.txt",
+      "versionId": "015a26ee-19f4-43e2-852f-e108f6a1ebf1",
+      "size": 10,
+      "sha256": "a271a4893581e14ed362dd454f08108a28770eadbb0aa7d84e1ab1fda0dd1840",
+      "etag": "f97d3671754b30f01c62f99375fa8c04"
+    },
+    {
+      "bucket": "data1",
+      "key": "ver.txt",
+      "versionId": "8958c505-f17a-4e4b-9b94-7bbbbe35a6d5",
+      "size": 300,
+      "sha256": "18c0570c83b25d3da532842bb223e58ad3c8748cf6a0d71128dea0cc8b798c8e",
+      "etag": "fefd113df4222680707e8ef48f631ece"
+    },
+    {
+      "bucket": "data1",
+      "key": "ver.txt",
+      "versionId": "77df8395-bb16-427a-9ab3-a5c8f5dcc342",
+      "size": 400,
+      "sha256": "702491abf89ad215f2e8dea081ed7f817ca5fe007692a3d6a06c757b0e677a08",
+      "etag": "befff2f4ad95470d75f0fe234c5c055f"
+    },
+    {
+      "bucket": "locked",
+      "key": "lock.txt",
+      "versionId": "e17bf49a-a811-46c4-b67a-760a13268bcf",
+      "size": 64,
+      "sha256": "ee03f3bb9218e7de507b413b7ef7965e7dcc9f669f1e344c6618b11a811bb81c",
+      "etag": "419375a99af38d73e2711e7a895a974a"
+    },
+    {
+      "bucket": "plain",
+      "key": "p.txt",
+      "size": 20,
+      "sha256": "1bdc4f11b236baf76575e722edb57305c81d7311502fc232a7c399e3ecb56cd7",
+      "etag": "d613b507a65edeb401fac123e625080d"
+    }
+  ],
+  "configKV": {
+    "api requests_max": "1000",
+    "compression extensions": ".txt,.xyz",
+    "scanner speed": "slow",
+    "storage_class standard": "EC:2"
+  },
+  "tier": "WARMTIER"
+}

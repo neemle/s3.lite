@@ -1,0 +1,175 @@
+{
+  "endpoint": "https://127.0.0.1:9000",
+  "rootUser": "rootuser",
+  "rootPass": "rootsecret123",
+  "kms": false,
+  "users": {
+    "alice": {
+      "secret": "alicesecret123",
+      "status": "enabled",
+      "policies": [
+        "readdata1"
+      ],
+      "groups": [
+        "devs"
+      ]
+    },
+    "bob": {
+      "secret": "bobsecret12345",
+      "status": "disabled",
+      "policies": [
+        "readwrite"
+      ],
+      "groups": null
+    },
+    "carol": {
+      "secret": "carolsecret123",
+      "status": "enabled",
+      "policies": [
+        "readonly",
+        "notres"
+      ],
+      "groups": [
+        "devs"
+      ]
+    }
+  },
+  "groups": {
+    "devs": [
+      "alice",
+      "carol"
+    ],
+    "ops": []
+  },
+  "policies": {
+    "notres": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"NotAction\":[\"s3:DeleteObject\"],\"Resource\":[\"arn:aws:s3:::plain/*\"]}]}",
+    "readdata1": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":[\"s3:GetObject\",\"s3:ListBucket\",\"s3:GetBucketLocation\"],\"Resource\":[\"arn:aws:s3:::data1\",\"arn:aws:s3:::data1/*\"]}]}",
+    "writedata1": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"w\",\"Effect\":\"Allow\",\"Action\":[\"s3:PutObject\"],\"Resource\":\"arn:aws:s3:::data1/upload/*\",\"Condition\":{\"StringEquals\":{\"s3:x-amz-server-side-encryption\":[\"AES256\"]},\"IpAddress\":{\"aws:SourceIp\":\"10.0.0.0/8\"}}},{\"Effect\":\"Allow\",\"Action\":[\"s3:DeleteObject\"],\"Resource\":\"arn:aws:s3:::data1/upload/*\"},{\"Effect\":\"Deny\",\"Action\":\"s3:DeleteBucket\",\"Resource\":\"arn:aws:s3:::*\"}]}"
+  },
+  "serviceAccounts": [
+    {
+      "access": "alicesvc01",
+      "secret": "alicesvcsecret01",
+      "parent": "alice",
+      "name": "svc-one",
+      "description": "inline policy",
+      "inlinePolicy": true
+    },
+    {
+      "access": "rootsvc0001",
+      "secret": "rootsvcsecret0001",
+      "parent": "rootuser",
+      "description": "inherits root",
+      "inlinePolicy": false,
+      "expiry": "2027-09-09T21:10:37Z"
+    },
+    {
+      "access": "XCW6ZMZ0JBQ5P3X2BU7B",
+      "secret": "czT+bvi2r+PMBm7hupB0fx9IqninwZF9rIHM5BCF",
+      "parent": "carol",
+      "inlinePolicy": false
+    }
+  ],
+  "sts": [
+    {
+      "access": "X2IM78DL9R4CCV0M6M1R",
+      "secret": "gbuhiH5dky+5+OVRF+6Wu8cQ54shvz2O9+ueEvu+",
+      "token": "eyJhbGciOiJIUzUxMiIsInR5cCI6IkpXVCJ9.eyJhY2Nlc3NLZXkiOiJYMklNNzhETDlSNENDVjBNNk0xUiIsImV4cCI6MTc5NDYwNzgzNywicGFyZW50IjoiYWxpY2UiLCJzZXNzaW9uUG9saWN5IjoiZXlKV1pYSnphVzl1SWpvaU1qQXhNaTB4TUMweE55SXNJbE4wWVhSbGJXVnVkQ0k2VzNzaVJXWm1aV04wSWpvaVFXeHNiM2NpTENKQlkzUnBiMjRpT2xzaWN6TTZUR2x6ZEVKMVkydGxkQ0pkTENKU1pYTnZkWEpqWlNJNld5SmhjbTQ2WVhkek9uTXpPam82WkdGMFlURWlYWDFkZlE9PSJ9.wnhIk30AF5BJyqaVFYe-re1hFl5fEzCD00irWuLBA_oErPHGZQTtpF1Pd_pRaZMGbvd07-glY-Wivk2gb7J5FQ",
+      "parent": "alice",
+      "expires": "2026-11-13T22:10:37Z"
+    }
+  ],
+  "buckets": [
+    "data1",
+    "plain",
+    "repl-dst",
+    "tierbkt",
+    "locked"
+  ],
+  "objects": [
+    {
+      "bucket": "data1",
+      "key": "a/one.txt",
+      "versionId": "7fd11df6-8a4f-43ae-9177-a559cd8e9d0c",
+      "size": 1000,
+      "sha256": "1226673a96bdaffc294c81686d4270065ddea98eebd6fd7b40b4c3d1e53a7b93",
+      "etag": "7949adeea21ace430c8d150fd562bcf3",
+      "userMeta": {
+        "color": "red"
+      },
+      "tags": {
+        "k": "v"
+      }
+    },
+    {
+      "bucket": "data1",
+      "key": "big/multi.bin",
+      "versionId": "0baee802-4233-4025-8570-7f4008e8a1b6",
+      "size": 11534336,
+      "sha256": "6ab12f72bce23cb7c4edfbe3b219e58280a8cb20a262cf6fdab40c268ff39705",
+      "etag": "5c516d3d16b4314f27341107721fd69b-3"
+    },
+    {
+      "bucket": "data1",
+      "key": "gone.txt",
+      "versionId": "1b2aac3f-5dcb-47d0-93e5-bce8376ffae3",
+      "size": 50,
+      "sha256": "14fcc5cb5d9c29ea4dce87469d4c4656bbe1e33dc38ea9b3c4d280a0a5b97668",
+      "etag": "5c80c8799a74f1659925eed0cbebcc01"
+    },
+    {
+      "bucket": "data1",
+      "key": "public/hello.txt",
+      "versionId": "5c2a8720-f086-47e7-82db-089d793fb093",
+      "size": 12,
+      "sha256": "b0da249bad508c2cea407287b351ba33fb99f027a478e1ee74a100865486332c",
+      "etag": "92ca037b319195f6c8f3821ab0aa25b8"
+    },
+    {
+      "bucket": "data1",
+      "key": "upload/seed.txt",
+      "versionId": "bce88e27-e974-48d2-8962-a6dfedfdeb18",
+      "size": 10,
+      "sha256": "a271a4893581e14ed362dd454f08108a28770eadbb0aa7d84e1ab1fda0dd1840",
+      "etag": "f97d3671754b30f01c62f99375fa8c04"
+    },
+    {
+      "bucket": "data1",
+      "key": "ver.txt",
+      "versionId": "99bb3030-1d9a-4e75-bbc9-d25ad68a694a",
+      "size": 300,
+      "sha256": "18c0570c83b25d3da532842bb223e58ad3c8748cf6a0d71128dea0cc8b798c8e",
+      "etag": "fefd113df4222680707e8ef48f631ece"
+    },
+    {
+      "bucket": "data1",
+      "key": "ver.txt",
+      "versionId": "9aefc8ca-3304-45f6-b5d0-11628f3b8693",
+      "size": 400,
+      "sha256": "702491abf89ad215f2e8dea081ed7f817ca5fe007692a3d6a06c757b0e677a08",
+      "etag": "befff2f4ad95470d75f0fe234c5c055f"
+    },
+    {
+      "bucket": "locked",
+      "key": "lock.txt",
+      "versionId": "a61c9eaa-6d13-4c70-bedd-355ac81bf1ce",
+      "size": 64,
+      "sha256": "ee03f3bb9218e7de507b413b7ef7965e7dcc9f669f1e344c6618b11a811bb81c",
+      "etag": "419375a99af38d73e2711e7a895a974a"
+    },
+    {
+      "bucket": "plain",
+      "key": "p.txt",
+      "size": 20,
+      "sha256": "1bdc4f11b236baf76575e722edb57305c81d7311502fc232a7c399e3ecb56cd7",
+      "etag": "d613b507a65edeb401fac123e625080d"
+    }
+  ],
+  "configKV": {
+    "api requests_max": "1000",
+    "compression extensions": ".txt,.xyz",
+    "scanner speed": "slow",
+    "storage_class standard": "EC:2"
+  },
+  "tier": "WARMTIER"
+}

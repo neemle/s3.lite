@@ -79,6 +79,32 @@ pub const DescribeBatchJobAction: AdminAction = AdminAction("admin:DescribeBatch
 pub const StartBatchJobAction: AdminAction = AdminAction("admin:StartBatchJob");
 pub const CancelBatchJobAction: AdminAction = AdminAction("admin:CancelBatchJob");
 pub const GenerateBatchJobAction: AdminAction = AdminAction("admin:GenerateBatchJob");
+pub const ServiceCordonAdminAction: AdminAction = AdminAction("admin:ServiceCordon");
+pub const TablesReplicationAddAction: AdminAction = AdminAction("admin:TablesReplicationAdd");
+pub const TablesReplicationRemoveAction: AdminAction = AdminAction("admin:TablesReplicationRemove");
+pub const TablesReplicationInfoAction: AdminAction = AdminAction("admin:TablesReplicationInfo");
+pub const InventoryControlAction: AdminAction = AdminAction("admin:InventoryControl");
+pub const ClusterInfoAction: AdminAction = AdminAction("admin:ClusterInfo");
+pub const PoolListAction: AdminAction = AdminAction("admin:PoolList");
+pub const PoolInfoAction: AdminAction = AdminAction("admin:PoolInfo");
+pub const NodeListAction: AdminAction = AdminAction("admin:NodeList");
+pub const NodeInfoAction: AdminAction = AdminAction("admin:NodeInfo");
+pub const SetInfoAction: AdminAction = AdminAction("admin:SetInfo");
+pub const DriveListAction: AdminAction = AdminAction("admin:DriveList");
+pub const DriveInfoAction: AdminAction = AdminAction("admin:DriveInfo");
+pub const DeltaSharingAdminAction: AdminAction = AdminAction("admin:DeltaSharing");
+pub const DeltaSharingCreateShareAction: AdminAction = AdminAction("admin:DeltaSharingCreateShare");
+pub const DeltaSharingDeleteShareAction: AdminAction = AdminAction("admin:DeltaSharingDeleteShare");
+pub const DeltaSharingListSharesAction: AdminAction = AdminAction("admin:DeltaSharingListShares");
+pub const DeltaSharingGetShareAction: AdminAction = AdminAction("admin:DeltaSharingGetShare");
+pub const DeltaSharingUpdateShareAction: AdminAction = AdminAction("admin:DeltaSharingUpdateShare");
+pub const DeltaSharingCreateTokenAction: AdminAction = AdminAction("admin:DeltaSharingCreateToken");
+pub const DeltaSharingDeleteTokenAction: AdminAction = AdminAction("admin:DeltaSharingDeleteToken");
+pub const DeltaSharingListTokensAction: AdminAction = AdminAction("admin:DeltaSharingListTokens");
+pub const ReadAlertsAction: AdminAction = AdminAction("admin:ReadAlerts");
+pub const ReadAPILogsAction: AdminAction = AdminAction("admin:ReadAPILogs");
+pub const ReadErrorLogsAction: AdminAction = AdminAction("admin:ReadErrorLogs");
+pub const ReadAuditLogsAction: AdminAction = AdminAction("admin:ReadAuditLogs");
 /// AllAdminActions - provides all admin permissions
 pub const AllAdminActions: AdminAction = AdminAction("admin:*");
 
@@ -239,6 +265,32 @@ pub(super) static SUPPORTED_ADMIN_ACTIONS: Lazy<Vec<AdminAction>> = Lazy::new(||
         StartBatchJobAction,
         CancelBatchJobAction,
         GenerateBatchJobAction,
+        ServiceCordonAdminAction,
+        TablesReplicationAddAction,
+        TablesReplicationRemoveAction,
+        TablesReplicationInfoAction,
+        InventoryControlAction,
+        ClusterInfoAction,
+        PoolListAction,
+        PoolInfoAction,
+        NodeListAction,
+        NodeInfoAction,
+        SetInfoAction,
+        DriveListAction,
+        DriveInfoAction,
+        DeltaSharingAdminAction,
+        DeltaSharingCreateShareAction,
+        DeltaSharingDeleteShareAction,
+        DeltaSharingListSharesAction,
+        DeltaSharingGetShareAction,
+        DeltaSharingUpdateShareAction,
+        DeltaSharingCreateTokenAction,
+        DeltaSharingDeleteTokenAction,
+        DeltaSharingListTokensAction,
+        ReadAlertsAction,
+        ReadAPILogsAction,
+        ReadErrorLogsAction,
+        ReadAuditLogsAction,
         AllAdminActions,
     ]
 });

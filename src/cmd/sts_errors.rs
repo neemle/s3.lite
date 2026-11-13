@@ -57,6 +57,7 @@ pub struct STSErrorResponseError {
 // STSErrorResponse - error response format
 // xml namespace: https://sts.amazonaws.com/doc/2011-06-15/ ErrorResponse
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
+#[serde(rename = "ErrorResponse")]
 pub struct STSErrorResponse {
     #[serde(skip)]
     pub XMLName: xml::Name,

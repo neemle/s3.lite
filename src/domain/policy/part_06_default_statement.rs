@@ -23,48 +23,280 @@ pub(super) fn defaultStatement<A: IntoActionList>(actions: A) -> Statement {
     }
 }
 
-/// DefaultPolicies - list of canned policies available in MinIO.
+/// DefaultPolicies - list of canned policies available in MinIO/Silo (same names, order and content as
+/// github.com/pgsty/silo-pkg/v3 policy.DefaultPolicies).
 pub static DefaultPolicies: Lazy<Vec<DefaultPolicy>> = Lazy::new(|| {
-    let pol = |name: &str, st: Statement| DefaultPolicy {
+    let stmt = |actions: Vec<Action>, resources: ResourceSet| Statement {
+        SID: ID::default(),
+        Effect: Allow,
+        Actions: NewActionSet(actions),
+        NotActions: ActionSet::default(),
+        Resources: resources,
+        NotResources: ResourceSet::default(),
+        Conditions: condition::Functions::default(),
+    };
+    let pol = |name: &str, statements: Vec<Statement>| DefaultPolicy {
         Name: name.to_string(),
         Definition: Policy {
             ID: ID::default(),
             Version: DefaultVersion.to_string(),
-            Statements: vec![st],
+            Statements: statements,
         },
     };
     vec![
-        // ReadOnly - readonly policy
+        pol(
+            "readwrite",
+            vec![
+                stmt(
+                    vec![
+                        AllActions,
+                    ],
+                    NewResourceSet(NewResource("*")),
+                ),
+            ],
+        ),
         pol(
             "readonly",
-            defaultStatement(vec![GetBucketLocationAction, GetObjectAction]),
+            vec![
+                stmt(
+                    vec![
+                        GetBucketLocationAction,
+                        GetObjectAction,
+                    ],
+                    NewResourceSet(NewResource("*")),
+                ),
+            ],
         ),
-        // ReadWrite - readwrite policy
-        pol("readwrite", defaultStatement(vec![AllActions])),
-        // WriteOnly - writeonly policy
-        pol("writeonly", defaultStatement(vec![PutObjectAction])),
-        // AdminDiagnostics - admin diagnostics policy
+        pol(
+            "consolereadonly",
+            vec![
+                stmt(
+                    vec![
+                        GetBucketLocationAction,
+                        GetObjectAction,
+                        ListBucketAction,
+                    ],
+                    NewResourceSet(NewResource("*")),
+                ),
+            ],
+        ),
+        pol(
+            "writeonly",
+            vec![
+                stmt(
+                    vec![
+                        PutObjectAction,
+                    ],
+                    NewResourceSet(NewResource("*")),
+                ),
+            ],
+        ),
         pol(
             "diagnostics",
-            defaultStatement(vec![
-                Action::from(PrometheusAdminAction),
-                Action::from(ProfilingAdminAction),
-                Action::from(TraceAdminAction),
-                Action::from(ConsoleLogAdminAction),
-                Action::from(ServerInfoAdminAction),
-                Action::from(TopLocksAdminAction),
-                Action::from(HealthInfoAdminAction),
-                Action::from(BandwidthMonitorAction),
-            ]),
+            vec![
+                stmt(
+                    vec![
+                        Action::from(ProfilingAdminAction),
+                        Action::from(TraceAdminAction),
+                        Action::from(ConsoleLogAdminAction),
+                        Action::from(ServerInfoAdminAction),
+                        Action::from(TopLocksAdminAction),
+                        Action::from(HealthInfoAdminAction),
+                        Action::from(BandwidthMonitorAction),
+                        Action::from(PrometheusAdminAction),
+                    ],
+                    NewResourceSet(NewResource("*")),
+                ),
+            ],
         ),
-        // Admin - provides admin all-access canned policy
+        pol(
+            "tablesAdmin",
+            vec![
+                stmt(
+                    vec![
+                        Action("s3tables:*"),
+                    ],
+                    NewResourceSet(NewS3TablesResource("*")),
+                ),
+            ],
+        ),
+        pol(
+            "iamAdmin",
+            vec![
+                stmt(
+                    vec![
+                        Action::from(CreateUserAdminAction),
+                        Action::from(DeleteUserAdminAction),
+                        Action::from(ListUsersAdminAction),
+                        Action::from(EnableUserAdminAction),
+                        Action::from(DisableUserAdminAction),
+                        Action::from(GetUserAdminAction),
+                        Action::from(AddUserToGroupAdminAction),
+                        Action::from(RemoveUserFromGroupAdminAction),
+                        Action::from(GetGroupAdminAction),
+                        Action::from(ListGroupsAdminAction),
+                        Action::from(EnableGroupAdminAction),
+                        Action::from(DisableGroupAdminAction),
+                        Action::from(CreatePolicyAdminAction),
+                        Action::from(DeletePolicyAdminAction),
+                        Action::from(GetPolicyAdminAction),
+                        Action::from(AttachPolicyAdminAction),
+                        Action::from(UpdatePolicyAssociationAction),
+                        Action::from(ListUserPoliciesAdminAction),
+                        Action::from(CreateServiceAccountAdminAction),
+                        Action::from(UpdateServiceAccountAdminAction),
+                        Action::from(RemoveServiceAccountAdminAction),
+                        Action::from(ListServiceAccountsAdminAction),
+                        Action::from(ListTemporaryAccountsAdminAction),
+                        Action::from(ExportIAMAction),
+                        Action::from(ImportIAMAction),
+                    ],
+                    ResourceSet::default(),
+                ),
+            ],
+        ),
+        pol(
+            "infraAdmin",
+            vec![
+                stmt(
+                    vec![
+                        Action::from(ServerUpdateAdminAction),
+                        Action::from(ServiceRestartAdminAction),
+                        Action::from(ServiceStopAdminAction),
+                        Action::from(ServiceFreezeAdminAction),
+                        Action::from(ServiceCordonAdminAction),
+                        Action::from(ServerInfoAdminAction),
+                        Action::from(StorageInfoAdminAction),
+                        Action::from(ConfigUpdateAdminAction),
+                        Action::from(HealAdminAction),
+                        Action::from(ForceUnlockAdminAction),
+                        Action::from(DecommissionAdminAction),
+                        Action::from(RebalanceAdminAction),
+                        Action::from(SetBucketQuotaAdminAction),
+                        Action::from(GetBucketQuotaAdminAction),
+                        Action::from(SetTierAction),
+                        Action::from(ListTierAction),
+                        Action::from(LicenseInfoAdminAction),
+                        Action::from(DataUsageInfoAdminAction),
+                        Action::from(ImportBucketMetadataAction),
+                        Action::from(ExportBucketMetadataAction),
+                        Action::from(StartBatchJobAction),
+                        Action::from(ListBatchJobsAction),
+                        Action::from(DescribeBatchJobAction),
+                        Action::from(CancelBatchJobAction),
+                        Action::from(GenerateBatchJobAction),
+                        Action::from(InventoryControlAction),
+                        Action::from(ClusterInfoAction),
+                        Action::from(PoolListAction),
+                        Action::from(PoolInfoAction),
+                        Action::from(NodeListAction),
+                        Action::from(NodeInfoAction),
+                        Action::from(SetInfoAction),
+                        Action::from(DriveListAction),
+                        Action::from(DriveInfoAction),
+                    ],
+                    ResourceSet::default(),
+                ),
+            ],
+        ),
+        pol(
+            "tablesReadWrite",
+            vec![
+                stmt(
+                    vec![
+                        Action("s3tables:GetWarehouse"),
+                        Action("s3tables:GetWarehouseEncryption"),
+                        Action("s3tables:GetWarehouseMaintenanceConfiguration"),
+                        Action("s3tables:GetWarehousePolicy"),
+                        Action("s3tables:ListWarehouses"),
+                        Action("s3tables:GetNamespace"),
+                        Action("s3tables:ListNamespaces"),
+                        Action("s3tables:UpdateNamespaceProperties"),
+                        Action("s3tables:GetTable"),
+                        Action("s3tables:ListTables"),
+                        Action("s3tables:GetTableData"),
+                        Action("s3tables:PutTableData"),
+                        Action("s3tables:GetTableEncryption"),
+                        Action("s3tables:GetTableMaintenanceConfiguration"),
+                        Action("s3tables:GetTableMaintenanceJobStatus"),
+                        Action("s3tables:GetTableMetadataLocation"),
+                        Action("s3tables:GetTablePolicy"),
+                        Action("s3tables:CreateTable"),
+                        Action("s3tables:UpdateTable"),
+                        Action("s3tables:UpdateTableMetadataLocation"),
+                        Action("s3tables:RenameTable"),
+                        Action("s3tables:RegisterTable"),
+                        Action("s3tables:GetView"),
+                        Action("s3tables:ListViews"),
+                        Action("s3tables:CreateView"),
+                        Action("s3tables:UpdateView"),
+                        Action("s3tables:RenameView"),
+                        Action("s3tables:DeleteView"),
+                        Action("s3tables:RegisterView"),
+                        Action("s3tables:GetConfig"),
+                        Action("s3tables:TableMetrics"),
+                    ],
+                    NewResourceSet(NewS3TablesResource("*")),
+                ),
+            ],
+        ),
+        pol(
+            "tablesReadOnly",
+            vec![
+                stmt(
+                    vec![
+                        Action("s3tables:GetWarehouse"),
+                        Action("s3tables:GetWarehouseEncryption"),
+                        Action("s3tables:GetWarehouseMaintenanceConfiguration"),
+                        Action("s3tables:GetWarehousePolicy"),
+                        Action("s3tables:ListWarehouses"),
+                        Action("s3tables:GetNamespace"),
+                        Action("s3tables:ListNamespaces"),
+                        Action("s3tables:GetTable"),
+                        Action("s3tables:ListTables"),
+                        Action("s3tables:GetTableData"),
+                        Action("s3tables:GetTableEncryption"),
+                        Action("s3tables:GetTableMaintenanceConfiguration"),
+                        Action("s3tables:GetTableMaintenanceJobStatus"),
+                        Action("s3tables:GetTableMetadataLocation"),
+                        Action("s3tables:GetTablePolicy"),
+                        Action("s3tables:GetView"),
+                        Action("s3tables:ListViews"),
+                        Action("s3tables:GetConfig"),
+                        Action("s3tables:TableMetrics"),
+                    ],
+                    NewResourceSet(NewS3TablesResource("*")),
+                ),
+            ],
+        ),
         pol(
             "consoleAdmin",
-            defaultStatement(vec![
-                Action::from(AllAdminActions),
-                Action::from(KMSAllActions),
-                AllActions,
-            ]),
+            vec![
+                stmt(
+                    vec![
+                        Action::from(AllAdminActions),
+                    ],
+                    ResourceSet::default(),
+                ),
+                stmt(
+                    vec![
+                        Action::from(KMSAllActions),
+                    ],
+                    ResourceSet::default(),
+                ),
+                stmt(
+                    vec![
+                        AllActions,
+                    ],
+                    NewResourceSet(NewResource("*")),
+                ),
+                stmt(
+                    vec![
+                        Action("s3tables:*"),
+                    ],
+                    NewResourceSet(NewS3TablesResource("*")),
+                ),
+            ],
         ),
     ]
 });

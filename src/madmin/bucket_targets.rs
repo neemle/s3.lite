@@ -232,8 +232,14 @@ impl std::fmt::Display for BucketTarget {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct BucketTargets {
-    #[serde(rename = "Targets")]
+    // madmin-go: `json:"targets"` (the port used "Targets", which dropped every remote target stored by Go)
+    #[serde(rename = "targets", alias = "Targets", deserialize_with = "targets_from_json")]
     pub Targets: Vec<BucketTarget>,
+}
+
+fn targets_from_json<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Vec<BucketTarget>, D::Error> {
+    use serde::Deserialize;
+    Ok(Option::<Vec<BucketTarget>>::deserialize(d)?.unwrap_or_default())
 }
 
 impl BucketTargets {

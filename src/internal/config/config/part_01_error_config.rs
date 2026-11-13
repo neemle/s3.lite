@@ -319,7 +319,14 @@ impl std::fmt::Display for KV {
 /// to operate on list of key values.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(transparent)]
-pub struct KVS(pub Vec<KV>);
+pub struct KVS(#[serde(deserialize_with = "kvs_from_json")] pub Vec<KV>);
+
+/// Go marshals a nil KVS as `null` (config.json written by Go has `"_": null` for subsystems without
+/// defaults); read it as an empty list.
+fn kvs_from_json<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Vec<KV>, D::Error> {
+    use serde::Deserialize;
+    Ok(Option::<Vec<KV>>::deserialize(d)?.unwrap_or_default())
+}
 
 impl std::ops::Deref for KVS {
     type Target = Vec<KV>;

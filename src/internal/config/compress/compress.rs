@@ -7,6 +7,7 @@ use crate::pkg::env;
 
 // Config represents the compression settings.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Config {
     #[serde(rename = "enabled")]
     pub Enabled: bool,

@@ -100,6 +100,7 @@ pub static ConfigLock: parking_lot::RwLock<()> = parking_lot::RwLock::new(());
 
 // Config storage class configuration
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Config {
     #[serde(rename = "standard")]
     pub Standard: StorageClass,
