@@ -281,6 +281,11 @@ impl xlStorage {
         let (mut dataUsageInfo, derr) = scanDataFolder(ctx, disks, s.clone(), cache, getSize, scanMode, weSleep).await;
         // defer xioutil.SafeClose(updates)
         xioutil::SafeClose(updates);
+        // Go closes the channel for every holder at once. A Rust channel closes when the last Sender is dropped, and
+        // cache.Info.updates (set above, kept by the cache that scanDataFolder returns) is a clone: left in place it
+        // keeps the channel open, the caller's updates collector (erasureObjects.nsScanner) never sees the end of the
+        // stream and the scanner stalls for good after its first bucket.
+        dataUsageInfo.Info.updates = None;
         if let Err(e) = derr {
             finish(&Some(OwnedErr(&e)));
             return Err(e);

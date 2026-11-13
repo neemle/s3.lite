@@ -310,6 +310,12 @@ impl ObjectInfo {
     // ToLifecycleOpts returns lifecycle.ObjectOpts value for oi.
     pub fn ToLifecycleOpts(&self) -> lifecycle::ObjectOpts {
         let oi = self;
+        // A time that was never set reaches here as the chrono default (unix epoch), the Rust spelling of Go's
+        // zero time.Time, which is what the lifecycle package tests with IsZero. ObjectInfo.RestoreExpires is
+        // unset for every object that was not restored from a tier and the latest version has no
+        // SuccessorModTime. Read as real times, an unset RestoreExpires made Lifecycle.eval emit
+        // DeleteRestored(Version)Action for every version, whatever the rules said (DOS-83: the scanner emptied
+        // buckets that had a lifecycle configuration).
         return lifecycle::ObjectOpts {
             Name: oi.Name.clone(),
             UserTags: oi.UserTags.clone(),
@@ -319,9 +325,9 @@ impl ObjectInfo {
             IsLatest: oi.IsLatest,
             NumVersions: oi.NumVersions as isize,
             DeleteMarker: oi.DeleteMarker,
-            SuccessorModTime: oi.SuccessorModTime,
+            SuccessorModTime: lifecycle::GoTimeOrZero(&oi.SuccessorModTime),
             RestoreOngoing: oi.RestoreOngoing,
-            RestoreExpires: oi.RestoreExpires,
+            RestoreExpires: lifecycle::GoTimeOrZero(&oi.RestoreExpires),
             TransitionStatus: oi.TransitionedObject.Status.clone(),
             UserDefined: oi.UserDefined.clone(),
             VersionPurgeStatus: oi.VersionPurgeStatus.clone(),

@@ -43,6 +43,17 @@ pub fn zeroTime() -> DateTime<Utc> {
     Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 0).unwrap()
 }
 
+/// GoTimeOrZero maps a time that was never set to Go's zero time.Time. The chrono default (unix epoch) is the Rust
+/// spelling of "unset" for structs built with Default::default(), but isZeroTime, like Go's IsZero, only knows year 1.
+/// Callers that fill an ObjectOpts from a struct that can be default-built (ObjectInfo.RestoreExpires,
+/// ObjectInfo.SuccessorModTime) pass the times through here.
+pub fn GoTimeOrZero(t: &DateTime<Utc>) -> DateTime<Utc> {
+    if t.timestamp() == 0 && t.timestamp_subsec_nanos() == 0 {
+        return zeroTime();
+    }
+    *t
+}
+
 /// time.Time.IsZero
 pub fn isZeroTime(t: &DateTime<Utc>) -> bool {
     *t == zeroTime()
