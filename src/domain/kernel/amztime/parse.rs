@@ -1,0 +1,89 @@
+//! PORT OF go-src/internal/amztime/parse.go (82 lines)
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+use super::*;
+use crate::prelude::*;
+use chrono::{DateTime, Utc, NaiveDateTime, TimeZone};
+
+// Copyright (c) 2015-2022 MinIO, Inc.
+//
+// This file is part of MinIO Object Storage stack
+// (GNU AGPLv3, see original source header)
+
+// Package amztime implements AWS specific time parsing and deviations
+
+/// Supported amz date formats.
+// Do not change this order, x-amz-date format is usually in
+// iso8601Format rest are meant for relaxed handling of other
+// odd SDKs that might be out there.
+// TODO(port): time.RFC1123 / time.RFC1123Z handled loosely via chrono rfc2822 parser
+pub const amzDateFormats: &[&str] = &[
+    "%Y%m%dT%H%M%SZ",
+    "%a, %d %b %Y %H:%M:%S %Z", // time.RFC1123
+    "%a, %d %b %Y %H:%M:%S %z", // time.RFC1123Z
+    // Add new AMZ date formats here.
+];
+
+/// ErrMalformedDate always returned for dates that cannot be parsed.
+pub static ErrMalformedDate: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("malformed date");
+
+fn parse_layout(layout: &str, s: &str) -> Option<DateTime<Utc>> {
+    if let Ok(t) = NaiveDateTime::parse_from_str(s, layout) {
+        return Some(Utc.from_utc_datetime(&t));
+    }
+    if let Ok(t) = DateTime::parse_from_str(s, layout) {
+        return Some(t.with_timezone(&Utc));
+    }
+    // chrono does not parse "%Z" names; fall back to RFC2822 for textual zones
+    if layout.contains("%Z") {
+        if let Ok(t) = DateTime::parse_from_rfc2822(s) {
+            return Some(t.with_timezone(&Utc));
+        }
+    }
+    None
+}
+
+/// Parse parses date string via supported amz date formats.
+pub fn Parse(amzDateStr: &str) -> Result<DateTime<Utc>> {
+    for dateFormat in amzDateFormats {
+        if let Some(amzDate) = parse_layout(dateFormat, amzDateStr) {
+            return Ok(amzDate);
+        }
+    }
+    Err(anyhow!("malformed date"))
+}
+
+/// http.TimeFormat is "Mon, 02 Jan 2006 15:04:05 GMT"
+pub const http_TimeFormat: &str = "%a, %d %b %Y %H:%M:%S GMT";
+
+pub const httpTimeFormats: &[&str] = &[
+    // Do not change this order, http time format dates
+    // are usually in http.TimeFormat however there are
+    // situations where for example aws-sdk-java doesn't
+    // send the correct format.
+    http_TimeFormat,
+    "%a, %e %b %Y %H:%M:%S GMT", // "Mon, 2 Jan 2006 15:04:05 GMT"
+];
+
+/// ParseHeader parses http.TimeFormat with an acceptable
+/// extension for http.TimeFormat - return time might be zero
+/// if the timeStr is invalid.
+pub fn ParseHeader(timeStr: &str) -> Result<DateTime<Utc>> {
+    for dateFormat in httpTimeFormats {
+        if let Ok(t) = NaiveDateTime::parse_from_str(timeStr, dateFormat) {
+            return Ok(Utc.from_utc_datetime(&t));
+        }
+    }
+    Err(anyhow!("malformed date"))
+}
+
+/// ParseReplicationTS parse http.TimeFormat first
+/// will try time.RFC3339Nano when parse http.TimeFormat failed
+pub fn ParseReplicationTS(str: &str) -> Result<DateTime<Utc>> {
+    match NaiveDateTime::parse_from_str(str, http_TimeFormat) {
+        Ok(tm) => Ok(Utc.from_utc_datetime(&tm)),
+        Err(_) => {
+            let tm = DateTime::parse_from_rfc3339(str)?;
+            Ok(tm.with_timezone(&Utc))
+        }
+    }
+}
