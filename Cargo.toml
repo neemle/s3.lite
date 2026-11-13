@@ -129,3 +129,10 @@ windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Securit
 [target.'cfg(target_os = "linux")'.dependencies]
 procfs = "0.17"
 sd-notify = "0.4"
+
+# Rulebook chapter 301 limits (warn until the violation baseline is ratcheted down).
+[lints.clippy]
+too_many_arguments = "warn"
+too_many_lines = "warn"
+cognitive_complexity = "warn"
+excessive_nesting = "warn"
