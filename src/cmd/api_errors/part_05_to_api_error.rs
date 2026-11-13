@@ -105,6 +105,15 @@ pub fn toAPIError(ctx: &Context, err: impl std::borrow::Borrow<Error>) -> APIErr
                     HTTPStatusCode: errorCodes[&ErrMalformedXML].HTTPStatusCode,
                     ..Default::default()
                 };
+            } else if let Some(e) = err.downcast_ref::<quick_xml::DeError>() {
+                // documents parsed straight through the serde layer (quick-xml) carry no xml::SyntaxError; they are what
+                // Go reports as *xml.SyntaxError / unmarshal errors: MalformedXML (400), not InternalError.
+                apiErr = APIError {
+                    Code: "MalformedXML".to_string(),
+                    Description: format!("{} ({})", errorCodes[&ErrMalformedXML].Description, e),
+                    HTTPStatusCode: errorCodes[&ErrMalformedXML].HTTPStatusCode,
+                    ..Default::default()
+                };
             } else if let Some(e) = err.downcast_ref::<url::EscapeError>() {
                 apiErr = APIError {
                     Code: "XMinioInvalidObjectName".to_string(),

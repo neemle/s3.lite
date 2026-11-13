@@ -47,11 +47,11 @@ pub fn setCommonHeaders(w: &mut dyn xhttp::ResponseWriter) {
 pub fn encodeResponse<T: Serialize>(response: &T) -> Vec<u8> {
     let mut buf: Vec<u8> = Vec::new();
     buf.extend_from_slice(xml::Header.as_bytes());
-    // TODO(port): xml.NewEncoder(&buf).Encode(response) -> quick_xml::se
-    match quick_xml::se::to_string(response) {
-        Ok(s) => buf.extend_from_slice(addS3XMLNS(&s).as_bytes()),
+    // xml.NewEncoder(&buf).Encode(response); xml::Marshal writes Go's byte form (vendor/xml/part_03_go_style.rs)
+    match xml::Marshal(response) {
+        Ok(b) => buf.extend_from_slice(addS3XMLNS(&String::from_utf8_lossy(&b)).as_bytes()),
         Err(err) => {
-            bugLogIf(&GlobalContext, anyhow::Error::from(err), &[]);
+            bugLogIf(&GlobalContext, err, &[]);
             return Vec::new();
         }
     }
@@ -73,6 +73,15 @@ pub(crate) fn addS3XMLNS(s: &str) -> std::borrow::Cow<'_, str> {
         let name = &rest[..end];
         if ROOTS.contains(&name) && !rest[end..].starts_with(" xmlns") {
             return std::borrow::Cow::Owned(format!("<{} xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"{}", name, &rest[end..]));
+        }
+        // sts-datatypes.go: `xml:"https://sts.amazonaws.com/doc/2011-06-15/ AssumeRole...Response"`; clients such as
+        // minio-go refuse an STS response without the namespace.
+        const STS_ROOTS: &[&str] = &[
+            "AssumeRoleResponse", "AssumeRoleWithWebIdentityResponse", "AssumeRoleWithClientGrantsResponse",
+            "AssumeRoleWithLDAPIdentityResponse", "AssumeRoleWithCertificateResponse", "AssumeRoleWithCustomTokenResponse", "ErrorResponse",
+        ];
+        if STS_ROOTS.contains(&name) && !rest[end..].starts_with(" xmlns") {
+            return std::borrow::Cow::Owned(format!("<{} xmlns=\"https://sts.amazonaws.com/doc/2011-06-15/\"{}", name, &rest[end..]));
         }
     }
     std::borrow::Cow::Borrowed(s)
@@ -203,12 +212,14 @@ pub async fn setObjectHeaders(ctx: &Context, w: &mut dyn xhttp::ResponseWriter, 
             // For MinIO developers, decode S3 metadata with mime.WordDecoder, validate outputs,
             // report encoding bugs to AWS, and use ASCII-only metadata to ensure reliable S3 API
             // compatibility.
+            // `v` holds Go string bytes: bytes that are not UTF-8 are escaped in the String (msgp::GoStringFromBytes), so the
+            // encoder is given the String and works on the original bytes (EncodeGoStr), not on the escape characters.
             if needsMimeEncoding(&v) {
                 // see https://github.com/golang/go/blob/release-branch.go1.24/src/net/mail/message.go#L325
                 if v.contains(|c: char| "\"#$%&'(),.:;<>@[]^`{|}~".contains(c)) {
-                    v = mime::BEncoding.Encode("UTF-8", &v);
+                    v = mime::BEncoding.EncodeGoStr("UTF-8", &v);
                 } else {
-                    v = mime::QEncoding.Encode("UTF-8", &v);
+                    v = mime::QEncoding.EncodeGoStr("UTF-8", &v);
                 }
             }
             w.Header().insert(k.to_lowercase(), vec![v.clone()]);

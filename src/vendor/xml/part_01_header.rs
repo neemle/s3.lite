@@ -117,7 +117,7 @@ pub(super) fn sanitize(s: String) -> String {
 /// Marshal returns the XML encoding of v.
 pub fn Marshal<T: serde::Serialize + ?Sized>(v: &T) -> Result<Vec<u8>> {
     let s = quick_xml::se::to_string(v).map_err(|e| anyhow!("xml: {}", e))?;
-    Ok(sanitize(s).into_bytes())
+    Ok(sanitize(GoStyle(&s)).into_bytes())
 }
 
 /// MarshalIndent works like Marshal; indentation is not supported and ignored.

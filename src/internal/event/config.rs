@@ -147,19 +147,45 @@ impl S3Key {
 pub struct common {
     #[serde(rename = "Id", default)]
     pub ID: String,
-    #[serde(rename = "Filter", default)]
+    #[serde(rename = "Filter", default, skip_serializing_if = "S3Key_isEmpty")]
     pub Filter: S3Key,
     #[serde(rename = "Event", default)]
     pub Events: Vec<Name>,
 }
 
+// S3Key.MarshalXML writes nothing for an empty rule list, so the <Filter> element is omitted.
+fn S3Key_isEmpty(k: &S3Key) -> bool {
+    k.RuleList.isEmpty()
+}
+
 // Queue - represents elements inside <QueueConfiguration>
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Queue {
     #[serde(flatten)]
     pub common: common,
     #[serde(rename = "Queue", default)]
     pub ARN: ARN,
+}
+
+// quick-xml cannot deserialize through `#[serde(flatten)]` (lists and nested elements fail), so the embedded
+// `common` struct of Go is read through this flat mirror.
+#[derive(Deserialize)]
+struct queueXML {
+    #[serde(rename = "Id", default)]
+    ID: String,
+    #[serde(rename = "Filter", default)]
+    Filter: S3Key,
+    #[serde(rename = "Event", default)]
+    Events: Vec<Name>,
+    #[serde(rename = "Queue", default)]
+    ARN: ARN,
+}
+
+impl<'de> Deserialize<'de> for Queue {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        let q = queueXML::deserialize(d)?;
+        Ok(Queue { common: common { ID: q.ID, Filter: q.Filter, Events: q.Events }, ARN: q.ARN })
+    }
 }
 
 impl Queue {
@@ -237,10 +263,11 @@ pub struct topic {
 // Config - notification configuration described in
 // http://docs.aws.amazon.com/AmazonS3/latest/dev/NotificationHowTo.html
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename = "NotificationConfiguration")]
 pub struct Config {
     #[serde(rename = "@xmlns", default, skip_serializing_if = "String::is_empty")]
     pub XMLNS: String,
-    // XMLName xml.Name `xml:"NotificationConfiguration"` -- root element name, handled by the root passed to quick_xml
+    // XMLName xml.Name `xml:"NotificationConfiguration"` -- the serde rename above
     #[serde(skip)]
     pub XMLName: String,
     #[serde(rename = "QueueConfiguration", default, skip_serializing_if = "Vec::is_empty")]
@@ -258,6 +285,33 @@ impl Config {
         // Make subtype to avoid recursive UnmarshalXML().
         // type config Config
         let mut parsedConfig: Config = quick_xml::de::from_str(xml)?;
+
+        // Go validates nested elements while decoding (FilterRule, FilterRuleList and Queue UnmarshalXML), in document order.
+        for q in parsedConfig.QueueList.iter() {
+            for rule in q.common.Filter.RuleList.Rules.iter() {
+                if rule.Name != "prefix" && rule.Name != "suffix" {
+                    return Err(ErrInvalidFilterName { FilterName: rule.Name.clone() }.into());
+                }
+            }
+            let mut nameSet: StringSet<String> = StringSet::new();
+            for rule in q.common.Filter.RuleList.Rules.iter() {
+                if !nameSet.insert(rule.Name.clone()) {
+                    if rule.Name == "prefix" {
+                        return Err(ErrFilterNamePrefix {}.into());
+                    }
+                    return Err(ErrFilterNameSuffix {}.into());
+                }
+            }
+            if q.common.Events.len() == 0 {
+                return Err(anyhow!("missing event name(s)"));
+            }
+            let mut eventStringSet: StringSet<String> = StringSet::new();
+            for eventName in q.common.Events.iter() {
+                if !eventStringSet.insert(eventName.String()) {
+                    return Err(ErrDuplicateEventName { EventName: eventName.clone() }.into());
+                }
+            }
+        }
 
         // Empty queue list means user wants to delete the notification configuration.
         if parsedConfig.QueueList.len() > 0 {

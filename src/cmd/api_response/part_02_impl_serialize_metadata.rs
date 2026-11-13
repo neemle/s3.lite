@@ -30,6 +30,11 @@ impl Serialize for Metadata {
     }
 }
 
+// Go: *Metadata with `omitempty` is skipped when nil, and Metadata.MarshalXML writes nothing when it has no items.
+fn metadata_absent(m: &Option<Metadata>) -> bool {
+    m.as_ref().map(|m| m.Items.is_empty()).unwrap_or(true)
+}
+
 // ObjectInternalInfo contains some internal information about a given
 // object, it will printed in listing calls with enabled metadata.
 #[derive(Debug, Clone, Default, Serialize)]
@@ -54,7 +59,7 @@ pub struct Object {
     pub StorageClass: String,
 
     // UserMetadata user-defined metadata
-    #[serde(rename = "UserMetadata", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "UserMetadata", skip_serializing_if = "metadata_absent")]
     pub UserMetadata: Option<Metadata>,
     #[serde(rename = "UserTags", skip_serializing_if = "String::is_empty")]
     pub UserTags: String,

@@ -54,6 +54,14 @@ gorun -e ORACLE_VECTORS_OUT=/out/vectors.json "$GOIMG" go test -overlay /oracle/
 cp .check/go_bin/vectors.json "$FIX/go_vectors.json"
 fi
 
+# XML / JSON byte vectors for tests/golden_xml.rs (bucket configs stored in .minio.sys, S3 responses; DOS-83)
+if [ "${SKIP_XML_VECTORS:-0}" != 1 ]; then
+echo "== dumping Go XML vectors"
+gorun -e ORACLE_XML_OUT=/out/go_xml.json "$GOIMG" go test -overlay /oracle/go/overlay.json -count=1 -run TestOracleDumpXML ./cmd/
+mkdir -p tests/fixtures/go_xml
+cp .check/go_bin/go_xml.json tests/fixtures/go_xml/go_xml.json
+fi
+
 # ---- 3. python client image + TLS certificate -------------------------------------------------------------------------
 docker image inspect silo-oracle-py >/dev/null 2>&1 || docker build -q -t silo-oracle-py -f - . < scripts/go_oracle/Dockerfile
 docker volume inspect silo-oracle-certs >/dev/null 2>&1 || {

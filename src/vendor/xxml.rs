@@ -3,12 +3,12 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
 use crate::prelude::*;
 
-pub use super::xml::{Attr, ByteSink, CharData, Comment, Directive, EndElement, Header, Name, ProcInst, StartElement, SyntaxError, Token, UnmarshalError};
+pub use super::xml::{ByteSink, GoStyleX, Header, Name};
 
 /// Marshal returns the XML encoding of v; control characters are passed through untouched.
 pub fn Marshal<T: serde::Serialize + ?Sized>(v: &T) -> Result<Vec<u8>> {
     let s = quick_xml::se::to_string(v).map_err(|e| anyhow!("xml: {}", e))?;
-    Ok(s.into_bytes())
+    Ok(GoStyleX(&s).into_bytes())
 }
 
 /// Unmarshal parses the XML-encoded data and stores the result in the value pointed to by v.

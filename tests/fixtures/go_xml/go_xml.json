@@ -1,0 +1,326 @@
+{
+ "acl": {
+  "in": "",
+  "out": "\u003cAccessControlPolicy\u003e\u003cOwner\u003e\u003cID\u003e02d6176db174dc93cb1b899f7c6078f08654445fe8cf1b6ce98d8855f66bdbf4\u003c/ID\u003e\u003cDisplayName\u003eminio\u003c/DisplayName\u003e\u003c/Owner\u003e\u003cAccessControlList\u003e\u003cGrant\u003e\u003cGrantee xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:type=\"CanonicalUser\"\u003e\u003cType\u003eCanonicalUser\u003c/Type\u003e\u003cID\u003e02d6176db174dc93cb1b899f7c6078f08654445fe8cf1b6ce98d8855f66bdbf4\u003c/ID\u003e\u003cDisplayName\u003eminio\u003c/DisplayName\u003e\u003c/Grantee\u003e\u003cPermission\u003eFULL_CONTROL\u003c/Permission\u003e\u003c/Grant\u003e\u003c/AccessControlList\u003e\u003c/AccessControlPolicy\u003e"
+ },
+ "complete_mpu": {
+  "in": "",
+  "out": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\n\u003cCompleteMultipartUploadResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003cLocation\u003ehttp://localhost:9000/bkt/obj\u003c/Location\u003e\u003cBucket\u003ebkt\u003c/Bucket\u003e\u003cKey\u003eobj\u003c/Key\u003e\u003cETag\u003e\u0026#34;etag-3\u0026#34;\u003c/ETag\u003e\u003cChecksumType\u003eCOMPOSITE\u003c/ChecksumType\u003e\u003cChecksumCRC32\u003ec\u003c/ChecksumCRC32\u003e\u003c/CompleteMultipartUploadResult\u003e"
+ },
+ "complete_mpu_plain": {
+  "in": "",
+  "out": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\n\u003cCompleteMultipartUploadResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003cLocation\u003el\u003c/Location\u003e\u003cBucket\u003ebkt\u003c/Bucket\u003e\u003cKey\u003eobj\u003c/Key\u003e\u003cETag\u003e\u0026#34;etag-3\u0026#34;\u003c/ETag\u003e\u003c/CompleteMultipartUploadResult\u003e"
+ },
+ "copy_object": {
+  "in": "",
+  "out": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\n\u003cCopyObjectResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003cLastModified\u003e2020-01-02T03:04:05.000Z\u003c/LastModified\u003e\u003cETag\u003e\u0026#34;etag\u0026#34;\u003c/ETag\u003e\u003cChecksumSHA256\u003esha\u003c/ChecksumSHA256\u003e\u003cChecksumType\u003eFULL_OBJECT\u003c/ChecksumType\u003e\u003c/CopyObjectResult\u003e"
+ },
+ "copy_object_plain": {
+  "in": "",
+  "out": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\n\u003cCopyObjectResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003cLastModified\u003e2020-01-02T03:04:05.000Z\u003c/LastModified\u003e\u003cETag\u003e\u0026#34;etag\u0026#34;\u003c/ETag\u003e\u003c/CopyObjectResult\u003e"
+ },
+ "copy_part": {
+  "in": "",
+  "out": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\n\u003cCopyPartResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003cLastModified\u003e2020-01-02T03:04:05.000Z\u003c/LastModified\u003e\u003cETag\u003e\u0026#34;etag\u0026#34;\u003c/ETag\u003e\u003cChecksumCRC32\u003ecrc\u003c/ChecksumCRC32\u003e\u003c/CopyPartResult\u003e"
+ },
+ "delete_result": {
+  "in": "",
+  "out": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\n\u003cDeleteResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003cDeleted\u003e\u003cKey\u003ea\u003c/Key\u003e\u003cVersionId\u003ev1\u003c/VersionId\u003e\u003c/Deleted\u003e\u003cDeleted\u003e\u003cDeleteMarker\u003etrue\u003c/DeleteMarker\u003e\u003cDeleteMarkerVersionId\u003edmv\u003c/DeleteMarkerVersionId\u003e\u003cKey\u003eb\u003c/Key\u003e\u003c/Deleted\u003e\u003cDeleted\u003e\u003cKey\u003ec\u003c/Key\u003e\u003c/Deleted\u003e\u003cError\u003e\u003cCode\u003eAccessDenied\u003c/Code\u003e\u003cMessage\u003eAccess Denied.\u003c/Message\u003e\u003cKey\u003ed\u003c/Key\u003e\u003cVersionId\u003ev2\u003c/VersionId\u003e\u003c/Error\u003e\u003c/DeleteResult\u003e"
+ },
+ "delete_result_empty": {
+  "in": "",
+  "out": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\n\u003cDeleteResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003c/DeleteResult\u003e"
+ },
+ "delete_result_errors_only": {
+  "in": "",
+  "out": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\n\u003cDeleteResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003cError\u003e\u003cCode\u003eInternalError\u003c/Code\u003e\u003cMessage\u003em\u003c/Message\u003e\u003cKey\u003ek\u003c/Key\u003e\u003cVersionId\u003e\u003c/VersionId\u003e\u003c/Error\u003e\u003c/DeleteResult\u003e"
+ },
+ "error_response": {
+  "in": "",
+  "out": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\n\u003cError\u003e\u003cCode\u003eNoSuchKey\u003c/Code\u003e\u003cMessage\u003eThe specified key does not exist.\u003c/Message\u003e\u003cKey\u003ek\u0026amp;1\u003c/Key\u003e\u003cBucketName\u003ebkt\u003c/BucketName\u003e\u003cResource\u003e/bkt/k\u003c/Resource\u003e\u003cRegion\u003eus-east-1\u003c/Region\u003e\u003cRequestId\u003eREQ\u003c/RequestId\u003e\u003cHostId\u003eHOST\u003c/HostId\u003e\u003cActualObjectSize\u003e5\u003c/ActualObjectSize\u003e\u003cRangeRequested\u003ebytes=0-1\u003c/RangeRequested\u003e\u003c/Error\u003e"
+ },
+ "error_response_min": {
+  "in": "",
+  "out": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\n\u003cError\u003e\u003cCode\u003eAccessDenied\u003c/Code\u003e\u003cMessage\u003eAccess Denied.\u003c/Message\u003e\u003cResource\u003e/\u003c/Resource\u003e\u003cRequestId\u003eREQ\u003c/RequestId\u003e\u003cHostId\u003eHOST\u003c/HostId\u003e\u003c/Error\u003e"
+ },
+ "initiate_mpu": {
+  "in": "",
+  "out": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\n\u003cInitiateMultipartUploadResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003cBucket\u003ebkt\u003c/Bucket\u003e\u003cKey\u003ea\u0026amp;b\u003c/Key\u003e\u003cUploadId\u003euid\u003c/UploadId\u003e\u003c/InitiateMultipartUploadResult\u003e"
+ },
+ "lc_and_date": {
+  "in": "\u003cLifecycleConfiguration\u003e\u003cRule\u003e\u003cID\u003eand-rule\u003c/ID\u003e\u003cStatus\u003eEnabled\u003c/Status\u003e\u003cFilter\u003e\u003cAnd\u003e\u003cPrefix\u003ep/\u003c/Prefix\u003e\u003cTag\u003e\u003cKey\u003ek1\u003c/Key\u003e\u003cValue\u003ev1\u003c/Value\u003e\u003c/Tag\u003e\u003cTag\u003e\u003cKey\u003ek2\u003c/Key\u003e\u003cValue\u003ev\u0026amp;2\u003c/Value\u003e\u003c/Tag\u003e\u003cObjectSizeGreaterThan\u003e10\u003c/ObjectSizeGreaterThan\u003e\u003cObjectSizeLessThan\u003e100\u003c/ObjectSizeLessThan\u003e\u003c/And\u003e\u003c/Filter\u003e\u003cExpiration\u003e\u003cDate\u003e2030-01-01T00:00:00.000Z\u003c/Date\u003e\u003c/Expiration\u003e\u003cNoncurrentVersionExpiration\u003e\u003cNoncurrentDays\u003e5\u003c/NoncurrentDays\u003e\u003cNewerNoncurrentVersions\u003e3\u003c/NewerNoncurrentVersions\u003e\u003c/NoncurrentVersionExpiration\u003e\u003c/Rule\u003e\u003c/LifecycleConfiguration\u003e",
+  "out": "\u003cLifecycleConfiguration\u003e\u003cRule\u003e\u003cID\u003eand-rule\u003c/ID\u003e\u003cStatus\u003eEnabled\u003c/Status\u003e\u003cFilter\u003e\u003cAnd\u003e\u003cObjectSizeGreaterThan\u003e10\u003c/ObjectSizeGreaterThan\u003e\u003cObjectSizeLessThan\u003e100\u003c/ObjectSizeLessThan\u003e\u003cPrefix\u003ep/\u003c/Prefix\u003e\u003cTag\u003e\u003cKey\u003ek1\u003c/Key\u003e\u003cValue\u003ev1\u003c/Value\u003e\u003c/Tag\u003e\u003cTag\u003e\u003cKey\u003ek2\u003c/Key\u003e\u003cValue\u003ev\u0026amp;2\u003c/Value\u003e\u003c/Tag\u003e\u003c/And\u003e\u003c/Filter\u003e\u003cExpiration\u003e\u003cDate\u003e2030-01-01T00:00:00Z\u003c/Date\u003e\u003c/Expiration\u003e\u003cNoncurrentVersionExpiration\u003e\u003cNoncurrentDays\u003e5\u003c/NoncurrentDays\u003e\u003cNewerNoncurrentVersions\u003e3\u003c/NewerNoncurrentVersions\u003e\u003c/NoncurrentVersionExpiration\u003e\u003c/Rule\u003e\u003c/LifecycleConfiguration\u003e"
+ },
+ "lc_delmarker_all": {
+  "in": "\u003cLifecycleConfiguration\u003e\u003cRule\u003e\u003cID\u003edme\u003c/ID\u003e\u003cStatus\u003eEnabled\u003c/Status\u003e\u003cFilter\u003e\u003cPrefix\u003e\u003c/Prefix\u003e\u003c/Filter\u003e\u003cDelMarkerExpiration\u003e\u003cDays\u003e2\u003c/Days\u003e\u003c/DelMarkerExpiration\u003e\u003c/Rule\u003e\u003cRule\u003e\u003cID\u003esecond\u003c/ID\u003e\u003cStatus\u003eEnabled\u003c/Status\u003e\u003cFilter\u003e\u003cPrefix\u003ex\u003c/Prefix\u003e\u003c/Filter\u003e\u003cExpiration\u003e\u003cDays\u003e1\u003c/Days\u003e\u003cExpiredObjectAllVersions\u003etrue\u003c/ExpiredObjectAllVersions\u003e\u003c/Expiration\u003e\u003c/Rule\u003e\u003c/LifecycleConfiguration\u003e",
+  "out": "\u003cLifecycleConfiguration\u003e\u003cRule\u003e\u003cID\u003edme\u003c/ID\u003e\u003cStatus\u003eEnabled\u003c/Status\u003e\u003cFilter\u003e\u003cPrefix\u003e\u003c/Prefix\u003e\u003c/Filter\u003e\u003cDelMarkerExpiration\u003e\u003cDays\u003e2\u003c/Days\u003e\u003c/DelMarkerExpiration\u003e\u003c/Rule\u003e\u003cRule\u003e\u003cID\u003esecond\u003c/ID\u003e\u003cStatus\u003eEnabled\u003c/Status\u003e\u003cFilter\u003e\u003cPrefix\u003ex\u003c/Prefix\u003e\u003c/Filter\u003e\u003cExpiration\u003e\u003cDays\u003e1\u003c/Days\u003e\u003cExpiredObjectAllVersions\u003etrue\u003c/ExpiredObjectAllVersions\u003e\u003c/Expiration\u003e\u003c/Rule\u003e\u003c/LifecycleConfiguration\u003e"
+ },
+ "lc_empty_filter": {
+  "in": "\u003cLifecycleConfiguration\u003e\u003cRule\u003e\u003cID\u003eef\u003c/ID\u003e\u003cStatus\u003eEnabled\u003c/Status\u003e\u003cFilter\u003e\u003c/Filter\u003e\u003cExpiration\u003e\u003cDays\u003e3\u003c/Days\u003e\u003c/Expiration\u003e\u003c/Rule\u003e\u003c/LifecycleConfiguration\u003e",
+  "out": "\u003cLifecycleConfiguration\u003e\u003cRule\u003e\u003cID\u003eef\u003c/ID\u003e\u003cStatus\u003eEnabled\u003c/Status\u003e\u003cFilter\u003e\u003c/Filter\u003e\u003cExpiration\u003e\u003cDays\u003e3\u003c/Days\u003e\u003c/Expiration\u003e\u003c/Rule\u003e\u003c/LifecycleConfiguration\u003e"
+ },
+ "lc_legacy_prefix_dm": {
+  "in": "\u003cLifecycleConfiguration\u003e\u003cRule\u003e\u003cID\u003edm\u003c/ID\u003e\u003cStatus\u003eEnabled\u003c/Status\u003e\u003cPrefix\u003eold/\u003c/Prefix\u003e\u003cExpiration\u003e\u003cExpiredObjectDeleteMarker\u003etrue\u003c/ExpiredObjectDeleteMarker\u003e\u003c/Expiration\u003e\u003c/Rule\u003e\u003c/LifecycleConfiguration\u003e",
+  "out": "\u003cLifecycleConfiguration\u003e\u003cRule\u003e\u003cID\u003edm\u003c/ID\u003e\u003cStatus\u003eEnabled\u003c/Status\u003e\u003cPrefix\u003eold/\u003c/Prefix\u003e\u003cExpiration\u003e\u003cExpiredObjectDeleteMarker\u003etrue\u003c/ExpiredObjectDeleteMarker\u003e\u003c/Expiration\u003e\u003c/Rule\u003e\u003c/LifecycleConfiguration\u003e"
+ },
+ "lc_prefix_days": {
+  "in": "\u003cLifecycleConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003cRule\u003e\u003cID\u003eexpire-logs\u003c/ID\u003e\u003cStatus\u003eEnabled\u003c/Status\u003e\u003cFilter\u003e\u003cPrefix\u003elogs/\u003c/Prefix\u003e\u003c/Filter\u003e\u003cExpiration\u003e\u003cDays\u003e365\u003c/Days\u003e\u003c/Expiration\u003e\u003cNoncurrentVersionExpiration\u003e\u003cNoncurrentDays\u003e30\u003c/NoncurrentDays\u003e\u003c/NoncurrentVersionExpiration\u003e\u003c/Rule\u003e\u003c/LifecycleConfiguration\u003e",
+  "out": "\u003cLifecycleConfiguration\u003e\u003cRule\u003e\u003cID\u003eexpire-logs\u003c/ID\u003e\u003cStatus\u003eEnabled\u003c/Status\u003e\u003cFilter\u003e\u003cPrefix\u003elogs/\u003c/Prefix\u003e\u003c/Filter\u003e\u003cExpiration\u003e\u003cDays\u003e365\u003c/Days\u003e\u003c/Expiration\u003e\u003cNoncurrentVersionExpiration\u003e\u003cNoncurrentDays\u003e30\u003c/NoncurrentDays\u003e\u003c/NoncurrentVersionExpiration\u003e\u003c/Rule\u003e\u003c/LifecycleConfiguration\u003e"
+ },
+ "lc_size_only": {
+  "in": "\u003cLifecycleConfiguration\u003e\u003cRule\u003e\u003cID\u003esz\u003c/ID\u003e\u003cStatus\u003eEnabled\u003c/Status\u003e\u003cFilter\u003e\u003cObjectSizeGreaterThan\u003e1024\u003c/ObjectSizeGreaterThan\u003e\u003c/Filter\u003e\u003cExpiration\u003e\u003cDays\u003e3\u003c/Days\u003e\u003c/Expiration\u003e\u003c/Rule\u003e\u003c/LifecycleConfiguration\u003e",
+  "out": "\u003cLifecycleConfiguration\u003e\u003cRule\u003e\u003cID\u003esz\u003c/ID\u003e\u003cStatus\u003eEnabled\u003c/Status\u003e\u003cFilter\u003e\u003cObjectSizeGreaterThan\u003e1024\u003c/ObjectSizeGreaterThan\u003e\u003c/Filter\u003e\u003cExpiration\u003e\u003cDays\u003e3\u003c/Days\u003e\u003c/Expiration\u003e\u003c/Rule\u003e\u003c/LifecycleConfiguration\u003e"
+ },
+ "lc_special_chars": {
+  "in": "\u003cLifecycleConfiguration\u003e\u003cRule\u003e\u003cID\u003esp\u0026amp;ec\"ial'\u0026lt;\u0026gt;\u003c/ID\u003e\u003cStatus\u003eEnabled\u003c/Status\u003e\u003cFilter\u003e\u003cPrefix\u003ea\u0026amp;b\"c'd\u0026lt;e\u0026gt;f\u0026#x9;g\u003c/Prefix\u003e\u003c/Filter\u003e\u003cExpiration\u003e\u003cDays\u003e1\u003c/Days\u003e\u003c/Expiration\u003e\u003c/Rule\u003e\u003c/LifecycleConfiguration\u003e",
+  "out": "\u003cLifecycleConfiguration\u003e\u003cRule\u003e\u003cID\u003esp\u0026amp;ec\u0026#34;ial\u0026#39;\u0026lt;\u0026gt;\u003c/ID\u003e\u003cStatus\u003eEnabled\u003c/Status\u003e\u003cFilter\u003e\u003cPrefix\u003ea\u0026amp;b\u0026#34;c\u0026#39;d\u0026lt;e\u0026gt;f\u0026#x9;g\u003c/Prefix\u003e\u003c/Filter\u003e\u003cExpiration\u003e\u003cDays\u003e1\u003c/Days\u003e\u003c/Expiration\u003e\u003c/Rule\u003e\u003c/LifecycleConfiguration\u003e"
+ },
+ "lc_tag_transition": {
+  "in": "\u003cLifecycleConfiguration\u003e\u003cRule\u003e\u003cID\u003et\u003c/ID\u003e\u003cStatus\u003eDisabled\u003c/Status\u003e\u003cFilter\u003e\u003cTag\u003e\u003cKey\u003etier\u003c/Key\u003e\u003cValue\u003ecold\u003c/Value\u003e\u003c/Tag\u003e\u003c/Filter\u003e\u003cTransition\u003e\u003cDays\u003e30\u003c/Days\u003e\u003cStorageClass\u003eWARM\u003c/StorageClass\u003e\u003c/Transition\u003e\u003cNoncurrentVersionTransition\u003e\u003cNoncurrentDays\u003e7\u003c/NoncurrentDays\u003e\u003cStorageClass\u003eWARM\u003c/StorageClass\u003e\u003c/NoncurrentVersionTransition\u003e\u003c/Rule\u003e\u003c/LifecycleConfiguration\u003e",
+  "out": "\u003cLifecycleConfiguration\u003e\u003cRule\u003e\u003cID\u003et\u003c/ID\u003e\u003cStatus\u003eDisabled\u003c/Status\u003e\u003cFilter\u003e\u003cTag\u003e\u003cKey\u003etier\u003c/Key\u003e\u003cValue\u003ecold\u003c/Value\u003e\u003c/Tag\u003e\u003c/Filter\u003e\u003cTransition\u003e\u003cDays\u003e30\u003c/Days\u003e\u003cStorageClass\u003eWARM\u003c/StorageClass\u003e\u003c/Transition\u003e\u003cNoncurrentVersionTransition\u003e\u003cNoncurrentDays\u003e7\u003c/NoncurrentDays\u003e\u003cStorageClass\u003eWARM\u003c/StorageClass\u003e\u003c/NoncurrentVersionTransition\u003e\u003c/Rule\u003e\u003c/LifecycleConfiguration\u003e"
+ },
+ "legalhold": {
+  "in": "\u003cLegalHold xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003cStatus\u003eON\u003c/Status\u003e\u003c/LegalHold\u003e",
+  "out": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\n\u003cLegalHold\u003e\u003cStatus\u003eON\u003c/Status\u003e\u003c/LegalHold\u003e"
+ },
+ "legalhold_off_nons": {
+  "in": "\u003cLegalHold\u003e\u003cStatus\u003eOFF\u003c/Status\u003e\u003c/LegalHold\u003e",
+  "out": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\n\u003cLegalHold\u003e\u003cStatus\u003eOFF\u003c/Status\u003e\u003c/LegalHold\u003e"
+ },
+ "list_buckets": {
+  "in": "",
+  "out": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\n\u003cListAllMyBucketsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003cOwner\u003e\u003cID\u003e02d6176db174dc93cb1b899f7c6078f08654445fe8cf1b6ce98d8855f66bdbf4\u003c/ID\u003e\u003cDisplayName\u003eminio\u003c/DisplayName\u003e\u003c/Owner\u003e\u003cBuckets\u003e\u003cBucket\u003e\u003cName\u003ea\u003c/Name\u003e\u003cCreationDate\u003e2020-01-02T03:04:05.000Z\u003c/CreationDate\u003e\u003c/Bucket\u003e\u003cBucket\u003e\u003cName\u003eb\u0026amp;c\u003c/Name\u003e\u003cCreationDate\u003e2021-01-02T03:04:05.000Z\u003c/CreationDate\u003e\u003c/Bucket\u003e\u003c/Buckets\u003e\u003c/ListAllMyBucketsResult\u003e"
+ },
+ "list_buckets_empty": {
+  "in": "",
+  "out": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\n\u003cListAllMyBucketsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003cOwner\u003e\u003cID\u003eid\u003c/ID\u003e\u003cDisplayName\u003eminio\u003c/DisplayName\u003e\u003c/Owner\u003e\u003cBuckets\u003e\u003c/Buckets\u003e\u003c/ListAllMyBucketsResult\u003e"
+ },
+ "list_objects_v1": {
+  "in": "",
+  "out": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\n\u003cListBucketResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003cName\u003ebkt\u003c/Name\u003e\u003cPrefix\u003ep\u0026amp;q\u003c/Prefix\u003e\u003cMarker\u003em\u003c/Marker\u003e\u003cNextMarker\u003enm\u003c/NextMarker\u003e\u003cMaxKeys\u003e1000\u003c/MaxKeys\u003e\u003cDelimiter\u003e/\u003c/Delimiter\u003e\u003cIsTruncated\u003etrue\u003c/IsTruncated\u003e\u003cContents\u003e\u003cKey\u003ea\u0026#34;b\u0026#39;c\u003c/Key\u003e\u003cLastModified\u003e2020-01-02T03:04:05.000Z\u003c/LastModified\u003e\u003cETag\u003e\u0026#34;d41d8cd98f00b204e9800998ecf8427e\u0026#34;\u003c/ETag\u003e\u003cSize\u003e12\u003c/Size\u003e\u003cStorageClass\u003eSTANDARD\u003c/StorageClass\u003e\u003c/Contents\u003e\u003cContents\u003e\u003cKey\u003eowned\u003c/Key\u003e\u003cLastModified\u003e2020-01-02T03:04:05.000Z\u003c/LastModified\u003e\u003cETag\u003e\u0026#34;d41d8cd98f00b204e9800998ecf8427e\u0026#34;\u003c/ETag\u003e\u003cSize\u003e12\u003c/Size\u003e\u003cOwner\u003e\u003cID\u003eoid\u003c/ID\u003e\u003cDisplayName\u003eodn\u003c/DisplayName\u003e\u003c/Owner\u003e\u003cStorageClass\u003eSTANDARD\u003c/StorageClass\u003e\u003cUserMetadata\u003e\u003cX-Amz-Meta-Foo\u003ebar\u0026lt;baz\u003c/X-Amz-Meta-Foo\u003e\u003ccontent-type\u003etext/plain\u003c/content-type\u003e\u003c/UserMetadata\u003e\u003cUserTags\u003ea=b\u0026amp;c=d\u003c/UserTags\u003e\u003cInternal\u003e\u003cK\u003e2\u003c/K\u003e\u003cM\u003e2\u003c/M\u003e\u003c/Internal\u003e\u003c/Contents\u003e\u003cContents\u003e\u003cKey\u003etab\u0026#x9;here\u0026#xA;nl\u003c/Key\u003e\u003cLastModified\u003e2020-01-02T03:04:05.000Z\u003c/LastModified\u003e\u003cETag\u003e\u0026#34;d41d8cd98f00b204e9800998ecf8427e\u0026#34;\u003c/ETag\u003e\u003cSize\u003e12\u003c/Size\u003e\u003cStorageClass\u003eSTANDARD\u003c/StorageClass\u003e\u003c/Contents\u003e\u003cCommonPrefixes\u003e\u003cPrefix\u003edir/\u003c/Prefix\u003e\u003c/CommonPrefixes\u003e\u003cEncodingType\u003eurl\u003c/EncodingType\u003e\u003c/ListBucketResult\u003e"
+ },
+ "list_objects_v1_empty": {
+  "in": "",
+  "out": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\n\u003cListBucketResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003cName\u003ebkt\u003c/Name\u003e\u003cPrefix\u003e\u003c/Prefix\u003e\u003cMarker\u003e\u003c/Marker\u003e\u003cMaxKeys\u003e1000\u003c/MaxKeys\u003e\u003cIsTruncated\u003efalse\u003c/IsTruncated\u003e\u003c/ListBucketResult\u003e"
+ },
+ "list_objects_v1_xxml": {
+  "in": "",
+  "out": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\n\u003cListBucketResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003cName\u003ebkt\u003c/Name\u003e\u003cPrefix\u003e\u003c/Prefix\u003e\u003cMarker\u003e\u003c/Marker\u003e\u003cMaxKeys\u003e1000\u003c/MaxKeys\u003e\u003cIsTruncated\u003efalse\u003c/IsTruncated\u003e\u003cContents\u003e\u003cKey\u003eowned\u003c/Key\u003e\u003cLastModified\u003e2020-01-02T03:04:05.000Z\u003c/LastModified\u003e\u003cETag\u003e\u0026#34;d41d8cd98f00b204e9800998ecf8427e\u0026#34;\u003c/ETag\u003e\u003cSize\u003e12\u003c/Size\u003e\u003cOwner\u003e\u003cID\u003eoid\u003c/ID\u003e\u003cDisplayName\u003eodn\u003c/DisplayName\u003e\u003c/Owner\u003e\u003cStorageClass\u003eSTANDARD\u003c/StorageClass\u003e\u003cUserMetadata\u003e\u003cX-Amz-Meta-Foo\u003ebar\u0026lt;baz\u003c/X-Amz-Meta-Foo\u003e\u003ccontent-type\u003etext/plain\u003c/content-type\u003e\u003c/UserMetadata\u003e\u003cUserTags\u003ea=b\u0026amp;c=d\u003c/UserTags\u003e\u003cInternal\u003e\u003cK\u003e2\u003c/K\u003e\u003cM\u003e2\u003c/M\u003e\u003c/Internal\u003e\u003c/Contents\u003e\u003c/ListBucketResult\u003e"
+ },
+ "list_objects_v2": {
+  "in": "",
+  "out": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\n\u003cListBucketResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003cName\u003ebkt\u003c/Name\u003e\u003cPrefix\u003e\u003c/Prefix\u003e\u003cStartAfter\u003esa\u003c/StartAfter\u003e\u003cContinuationToken\u003ect\u003c/ContinuationToken\u003e\u003cNextContinuationToken\u003enct\u003c/NextContinuationToken\u003e\u003cKeyCount\u003e3\u003c/KeyCount\u003e\u003cMaxKeys\u003e1000\u003c/MaxKeys\u003e\u003cDelimiter\u003e/\u003c/Delimiter\u003e\u003cIsTruncated\u003etrue\u003c/IsTruncated\u003e\u003cContents\u003e\u003cKey\u003ea\u003c/Key\u003e\u003cLastModified\u003e2020-01-02T03:04:05.000Z\u003c/LastModified\u003e\u003cETag\u003e\u0026#34;d41d8cd98f00b204e9800998ecf8427e\u0026#34;\u003c/ETag\u003e\u003cSize\u003e12\u003c/Size\u003e\u003cStorageClass\u003eSTANDARD\u003c/StorageClass\u003e\u003c/Contents\u003e\u003cContents\u003e\u003cKey\u003eowned\u003c/Key\u003e\u003cLastModified\u003e2020-01-02T03:04:05.000Z\u003c/LastModified\u003e\u003cETag\u003e\u0026#34;d41d8cd98f00b204e9800998ecf8427e\u0026#34;\u003c/ETag\u003e\u003cSize\u003e12\u003c/Size\u003e\u003cOwner\u003e\u003cID\u003eoid\u003c/ID\u003e\u003cDisplayName\u003eodn\u003c/DisplayName\u003e\u003c/Owner\u003e\u003cStorageClass\u003eSTANDARD\u003c/StorageClass\u003e\u003cUserMetadata\u003e\u003cX-Amz-Meta-Foo\u003ebar\u0026lt;baz\u003c/X-Amz-Meta-Foo\u003e\u003ccontent-type\u003etext/plain\u003c/content-type\u003e\u003c/UserMetadata\u003e\u003cUserTags\u003ea=b\u0026amp;c=d\u003c/UserTags\u003e\u003cInternal\u003e\u003cK\u003e2\u003c/K\u003e\u003cM\u003e2\u003c/M\u003e\u003c/Internal\u003e\u003c/Contents\u003e\u003cCommonPrefixes\u003e\u003cPrefix\u003ed1/\u003c/Prefix\u003e\u003c/CommonPrefixes\u003e\u003cCommonPrefixes\u003e\u003cPrefix\u003ed2/\u003c/Prefix\u003e\u003c/CommonPrefixes\u003e\u003c/ListBucketResult\u003e"
+ },
+ "list_objects_v2_ctrl": {
+  "in": "",
+  "out": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\n\u003cListBucketResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003cName\u003ebkt\u003c/Name\u003e\u003cPrefix\u003e\u003c/Prefix\u003e\u003cKeyCount\u003e1\u003c/KeyCount\u003e\u003cMaxKeys\u003e1000\u003c/MaxKeys\u003e\u003cIsTruncated\u003efalse\u003c/IsTruncated\u003e\u003cContents\u003e\u003cKey\u003ectl\u0026#x1;\u0026#x2;\u0026#x3;\u0026#x4;\u0026#x5;\u0026#x6;\u0026#x7;����� end\u003c/Key\u003e\u003cLastModified\u003e2020-01-02T03:04:05.000Z\u003c/LastModified\u003e\u003cETag\u003e\u0026#34;d41d8cd98f00b204e9800998ecf8427e\u0026#34;\u003c/ETag\u003e\u003cSize\u003e12\u003c/Size\u003e\u003cStorageClass\u003eSTANDARD\u003c/StorageClass\u003e\u003c/Contents\u003e\u003cContents\u003e\u003cKey\u003eq\u0026#34;\u0026#39;\u0026amp;\u0026lt;\u0026gt;\u0026#x9;\u0026#xA;\u0026#xD;\u003c/Key\u003e\u003cLastModified\u003e2020-01-02T03:04:05.000Z\u003c/LastModified\u003e\u003cETag\u003e\u0026#34;d41d8cd98f00b204e9800998ecf8427e\u0026#34;\u003c/ETag\u003e\u003cSize\u003e12\u003c/Size\u003e\u003cStorageClass\u003eSTANDARD\u003c/StorageClass\u003e\u003c/Contents\u003e\u003c/ListBucketResult\u003e"
+ },
+ "list_objects_v2_empty": {
+  "in": "",
+  "out": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\n\u003cListBucketResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003cName\u003ebkt\u003c/Name\u003e\u003cPrefix\u003e\u003c/Prefix\u003e\u003cKeyCount\u003e0\u003c/KeyCount\u003e\u003cMaxKeys\u003e1000\u003c/MaxKeys\u003e\u003cIsTruncated\u003efalse\u003c/IsTruncated\u003e\u003c/ListBucketResult\u003e"
+ },
+ "list_parts": {
+  "in": "",
+  "out": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\n\u003cListPartsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003cBucket\u003ebkt\u003c/Bucket\u003e\u003cKey\u003eobj\u003c/Key\u003e\u003cUploadId\u003euid\u003c/UploadId\u003e\u003cInitiator\u003e\u003cID\u003ei\u003c/ID\u003e\u003cDisplayName\u003ed\u003c/DisplayName\u003e\u003c/Initiator\u003e\u003cOwner\u003e\u003cID\u003eo\u003c/ID\u003e\u003cDisplayName\u003ed\u003c/DisplayName\u003e\u003c/Owner\u003e\u003cStorageClass\u003eSTANDARD\u003c/StorageClass\u003e\u003cPartNumberMarker\u003e1\u003c/PartNumberMarker\u003e\u003cNextPartNumberMarker\u003e3\u003c/NextPartNumberMarker\u003e\u003cMaxParts\u003e1000\u003c/MaxParts\u003e\u003cIsTruncated\u003etrue\u003c/IsTruncated\u003e\u003cChecksumAlgorithm\u003eCRC32C\u003c/ChecksumAlgorithm\u003e\u003cChecksumType\u003eCOMPOSITE\u003c/ChecksumType\u003e\u003cPart\u003e\u003cPartNumber\u003e1\u003c/PartNumber\u003e\u003cLastModified\u003e2020-01-02T03:04:05.000Z\u003c/LastModified\u003e\u003cETag\u003e\u0026#34;e1\u0026#34;\u003c/ETag\u003e\u003cSize\u003e5242880\u003c/Size\u003e\u003cChecksumCRC32C\u003eabcd\u003c/ChecksumCRC32C\u003e\u003c/Part\u003e\u003cPart\u003e\u003cPartNumber\u003e2\u003c/PartNumber\u003e\u003cLastModified\u003e2020-01-02T03:04:05.000Z\u003c/LastModified\u003e\u003cETag\u003e\u0026#34;e2\u0026#34;\u003c/ETag\u003e\u003cSize\u003e1\u003c/Size\u003e\u003c/Part\u003e\u003c/ListPartsResult\u003e"
+ },
+ "list_parts_empty": {
+  "in": "",
+  "out": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\n\u003cListPartsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003cBucket\u003ebkt\u003c/Bucket\u003e\u003cKey\u003eobj\u003c/Key\u003e\u003cUploadId\u003euid\u003c/UploadId\u003e\u003cInitiator\u003e\u003cID\u003e\u003c/ID\u003e\u003cDisplayName\u003e\u003c/DisplayName\u003e\u003c/Initiator\u003e\u003cOwner\u003e\u003cID\u003e\u003c/ID\u003e\u003cDisplayName\u003e\u003c/DisplayName\u003e\u003c/Owner\u003e\u003cStorageClass\u003e\u003c/StorageClass\u003e\u003cPartNumberMarker\u003e0\u003c/PartNumberMarker\u003e\u003cNextPartNumberMarker\u003e0\u003c/NextPartNumberMarker\u003e\u003cMaxParts\u003e1000\u003c/MaxParts\u003e\u003cIsTruncated\u003efalse\u003c/IsTruncated\u003e\u003cChecksumAlgorithm\u003e\u003c/ChecksumAlgorithm\u003e\u003cChecksumType\u003e\u003c/ChecksumType\u003e\u003c/ListPartsResult\u003e"
+ },
+ "list_uploads": {
+  "in": "",
+  "out": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\n\u003cListMultipartUploadsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003cBucket\u003ebkt\u003c/Bucket\u003e\u003cKeyMarker\u003ekm\u003c/KeyMarker\u003e\u003cUploadIdMarker\u003eum\u003c/UploadIdMarker\u003e\u003cNextKeyMarker\u003enk\u003c/NextKeyMarker\u003e\u003cNextUploadIdMarker\u003enu\u003c/NextUploadIdMarker\u003e\u003cDelimiter\u003e/\u003c/Delimiter\u003e\u003cPrefix\u003epre\u003c/Prefix\u003e\u003cEncodingType\u003eurl\u003c/EncodingType\u003e\u003cMaxUploads\u003e1000\u003c/MaxUploads\u003e\u003cIsTruncated\u003etrue\u003c/IsTruncated\u003e\u003cUpload\u003e\u003cKey\u003ek\u003c/Key\u003e\u003cUploadId\u003eu\u003c/UploadId\u003e\u003cInitiator\u003e\u003cID\u003ei\u003c/ID\u003e\u003cDisplayName\u003ed\u003c/DisplayName\u003e\u003c/Initiator\u003e\u003cOwner\u003e\u003cID\u003eo\u003c/ID\u003e\u003cDisplayName\u003ed\u003c/DisplayName\u003e\u003c/Owner\u003e\u003cStorageClass\u003eSTANDARD\u003c/StorageClass\u003e\u003cInitiated\u003e2020-01-02T03:04:05.000Z\u003c/Initiated\u003e\u003c/Upload\u003e\u003cCommonPrefixes\u003e\u003cPrefix\u003ecp/\u003c/Prefix\u003e\u003c/CommonPrefixes\u003e\u003c/ListMultipartUploadsResult\u003e"
+ },
+ "list_uploads_empty": {
+  "in": "",
+  "out": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\n\u003cListMultipartUploadsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003cBucket\u003ebkt\u003c/Bucket\u003e\u003cKeyMarker\u003e\u003c/KeyMarker\u003e\u003cUploadIdMarker\u003e\u003c/UploadIdMarker\u003e\u003cNextKeyMarker\u003e\u003c/NextKeyMarker\u003e\u003cNextUploadIdMarker\u003e\u003c/NextUploadIdMarker\u003e\u003cPrefix\u003e\u003c/Prefix\u003e\u003cMaxUploads\u003e1000\u003c/MaxUploads\u003e\u003cIsTruncated\u003efalse\u003c/IsTruncated\u003e\u003c/ListMultipartUploadsResult\u003e"
+ },
+ "list_versions": {
+  "in": "",
+  "out": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\n\u003cListVersionsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003cName\u003ebkt\u003c/Name\u003e\u003cPrefix\u003ep\u003c/Prefix\u003e\u003cKeyMarker\u003ekm\u003c/KeyMarker\u003e\u003cNextKeyMarker\u003enkm\u003c/NextKeyMarker\u003e\u003cNextVersionIdMarker\u003env\u003c/NextVersionIdMarker\u003e\u003cVersionIdMarker\u003evm\u003c/VersionIdMarker\u003e\u003cMaxKeys\u003e1000\u003c/MaxKeys\u003e\u003cDelimiter\u003e/\u003c/Delimiter\u003e\u003cIsTruncated\u003etrue\u003c/IsTruncated\u003e\u003cCommonPrefixes\u003e\u003cPrefix\u003ec/\u003c/Prefix\u003e\u003c/CommonPrefixes\u003e\u003cVersion\u003e\u003cKey\u003ever\u003c/Key\u003e\u003cLastModified\u003e2020-01-02T03:04:05.000Z\u003c/LastModified\u003e\u003cETag\u003e\u0026#34;d41d8cd98f00b204e9800998ecf8427e\u0026#34;\u003c/ETag\u003e\u003cSize\u003e12\u003c/Size\u003e\u003cStorageClass\u003eSTANDARD\u003c/StorageClass\u003e\u003cIsLatest\u003etrue\u003c/IsLatest\u003e\u003cVersionId\u003e11111111-2222-3333-4444-555555555555\u003c/VersionId\u003e\u003c/Version\u003e\u003cDeleteMarker\u003e\u003cKey\u003egone\u003c/Key\u003e\u003cLastModified\u003e2020-01-02T03:04:05.000Z\u003c/LastModified\u003e\u003cETag\u003e\u003c/ETag\u003e\u003cSize\u003e0\u003c/Size\u003e\u003cOwner\u003e\u003cID\u003eoid\u003c/ID\u003e\u003cDisplayName\u003eodn\u003c/DisplayName\u003e\u003c/Owner\u003e\u003cStorageClass\u003e\u003c/StorageClass\u003e\u003cIsLatest\u003efalse\u003c/IsLatest\u003e\u003cVersionId\u003enull\u003c/VersionId\u003e\u003c/DeleteMarker\u003e\u003cEncodingType\u003eurl\u003c/EncodingType\u003e\u003c/ListVersionsResult\u003e"
+ },
+ "list_versions_empty": {
+  "in": "",
+  "out": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\n\u003cListVersionsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003cName\u003ebkt\u003c/Name\u003e\u003cPrefix\u003e\u003c/Prefix\u003e\u003cKeyMarker\u003e\u003c/KeyMarker\u003e\u003cNextVersionIdMarker\u003e\u003c/NextVersionIdMarker\u003e\u003cVersionIdMarker\u003e\u003c/VersionIdMarker\u003e\u003cMaxKeys\u003e1000\u003c/MaxKeys\u003e\u003cIsTruncated\u003efalse\u003c/IsTruncated\u003e\u003c/ListVersionsResult\u003e"
+ },
+ "location_empty": {
+  "in": "",
+  "out": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\n\u003cLocationConstraint xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003c/LocationConstraint\u003e"
+ },
+ "location_region": {
+  "in": "",
+  "out": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\n\u003cLocationConstraint xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003eeu-west-1\u003c/LocationConstraint\u003e"
+ },
+ "lock_days": {
+  "in": "\u003cObjectLockConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003cObjectLockEnabled\u003eEnabled\u003c/ObjectLockEnabled\u003e\u003cRule\u003e\u003cDefaultRetention\u003e\u003cMode\u003eGOVERNANCE\u003c/Mode\u003e\u003cDays\u003e30\u003c/Days\u003e\u003c/DefaultRetention\u003e\u003c/Rule\u003e\u003c/ObjectLockConfiguration\u003e",
+  "out": "\u003cObjectLockConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003cObjectLockEnabled\u003eEnabled\u003c/ObjectLockEnabled\u003e\u003cRule\u003e\u003cDefaultRetention\u003e\u003cMode\u003eGOVERNANCE\u003c/Mode\u003e\u003cDays\u003e30\u003c/Days\u003e\u003c/DefaultRetention\u003e\u003c/Rule\u003e\u003c/ObjectLockConfiguration\u003e"
+ },
+ "lock_norule": {
+  "in": "\u003cObjectLockConfiguration\u003e\u003cObjectLockEnabled\u003eEnabled\u003c/ObjectLockEnabled\u003e\u003c/ObjectLockConfiguration\u003e",
+  "out": "\u003cObjectLockConfiguration\u003e\u003cObjectLockEnabled\u003eEnabled\u003c/ObjectLockEnabled\u003e\u003c/ObjectLockConfiguration\u003e"
+ },
+ "lock_years": {
+  "in": "\u003cObjectLockConfiguration\u003e\u003cObjectLockEnabled\u003eEnabled\u003c/ObjectLockEnabled\u003e\u003cRule\u003e\u003cDefaultRetention\u003e\u003cMode\u003eCOMPLIANCE\u003c/Mode\u003e\u003cYears\u003e2\u003c/Years\u003e\u003c/DefaultRetention\u003e\u003c/Rule\u003e\u003c/ObjectLockConfiguration\u003e",
+  "out": "\u003cObjectLockConfiguration\u003e\u003cObjectLockEnabled\u003eEnabled\u003c/ObjectLockEnabled\u003e\u003cRule\u003e\u003cDefaultRetention\u003e\u003cMode\u003eCOMPLIANCE\u003c/Mode\u003e\u003cYears\u003e2\u003c/Years\u003e\u003c/DefaultRetention\u003e\u003c/Rule\u003e\u003c/ObjectLockConfiguration\u003e"
+ },
+ "mime_b_a": {
+  "in": "fffee9806162",
+  "out": "=?UTF-8?b?//7pgGFi?="
+ },
+ "mime_b_b": {
+  "in": "68c3a96c6c6f2077c3b6726c64",
+  "out": "=?UTF-8?b?aMOpbGxvIHfDtnJsZA==?="
+ },
+ "mime_b_c": {
+  "in": "c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4617363696920617363696920617363696920617363696920617363696920617363696920617363696920617363696920617363696920617363696920617363696920617363696920617363696920617363696920617363696920617363696920617363696920617363696920617363696920617363696920",
+  "out": "=?UTF-8?b?w6TDpMOkw6TDpMOkw6TDpMOkw6TDpMOkw6TDpMOkw6TDpMOkw6TDpMOkw6Q=?= =?UTF-8?b?w6TDpMOkw6TDpMOkw6TDpMOkw6TDpMOkw6TDpMOkw6TDpMOkw6TDpMOkw6Q=?= =?UTF-8?b?w6TDpMOkw6TDpMOkw6TDpMOkw6TDpMOkw6TDpMOkw6TDpMOkw6TDpMOkw6Q=?= =?UTF-8?b?w6TDpMOkw6TDpMOkw6TDpMOkw6TDpMOkw6TDpGFzY2lpIGFzY2lpIGFzY2lp?= =?UTF-8?b?IGFzY2lpIGFzY2lpIGFzY2lpIGFzY2lpIGFzY2lpIGFzY2lpIGFzY2lpIGFz?= =?UTF-8?b?Y2lpIGFzY2lpIGFzY2lpIGFzY2lpIGFzY2lpIGFzY2lpIGFzY2lpIGFzY2lp?= =?UTF-8?b?IGFzY2lpIGFzY2lpIA==?="
+ },
+ "mime_b_d": {
+  "in": "6162632e646566206162632e646566206162632e646566206162632e646566206162632e646566206162632e646566206162632e646566206162632e646566206162632e646566206162632e646566206162632e646566206162632e64656620c3a9207461696c",
+  "out": "=?UTF-8?b?YWJjLmRlZiBhYmMuZGVmIGFiYy5kZWYgYWJjLmRlZiBhYmMuZGVmIGFiYy5k?= =?UTF-8?b?ZWYgYWJjLmRlZiBhYmMuZGVmIGFiYy5kZWYgYWJjLmRlZiBhYmMuZGVmIGFi?= =?UTF-8?b?Yy5kZWYgw6kgdGFpbA==?="
+ },
+ "mime_b_e": {
+  "in": "78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ace28279797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979",
+  "out": "=?UTF-8?b?eOKCrHjigqx44oKseOKCrHjigqx44oKseOKCrHjigqx44oKseOKCrHjigqx4?= =?UTF-8?b?4oKseOKCrHjigqx44oKseOKCrHjigqx44oKseOKCrHjigqx44oKseOKCrHg=?= =?UTF-8?b?4oKseOKCrHjigqx44oKseOKCrHjigqx44oKseOKCrOKCeXl5eXl5eXl5eXl5?= =?UTF-8?b?eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5?= =?UTF-8?b?eXl5eXl5eXl5eXl5eQ==?="
+ },
+ "mime_b_f": {
+  "in": "706c61696e206173636969207374617973",
+  "out": "plain ascii stays"
+ },
+ "mime_b_g": {
+  "in": "746162096865726520c3a9",
+  "out": "=?UTF-8?b?dGFiCWhlcmUgw6k=?="
+ },
+ "mime_b_h": {
+  "in": "c328a0a1f0288cbc",
+  "out": "=?UTF-8?b?wyigofAojLw=?="
+ },
+ "mime_q_a": {
+  "in": "fffee9806162",
+  "out": "=?UTF-8?q?=FF=FE=E9=80ab?="
+ },
+ "mime_q_b": {
+  "in": "68c3a96c6c6f2077c3b6726c64",
+  "out": "=?UTF-8?q?h=C3=A9llo_w=C3=B6rld?="
+ },
+ "mime_q_c": {
+  "in": "c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4c3a4617363696920617363696920617363696920617363696920617363696920617363696920617363696920617363696920617363696920617363696920617363696920617363696920617363696920617363696920617363696920617363696920617363696920617363696920617363696920617363696920",
+  "out": "=?UTF-8?q?=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4?= =?UTF-8?q?=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4?= =?UTF-8?q?=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4?= =?UTF-8?q?=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4?= =?UTF-8?q?=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4?= =?UTF-8?q?=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4?= =?UTF-8?q?=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4?= =?UTF-8?q?=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4asc?= =?UTF-8?q?ii_ascii_ascii_ascii_ascii_ascii_ascii_ascii_ascii_ascii_ascii_?= =?UTF-8?q?ascii_ascii_ascii_ascii_ascii_ascii_ascii_ascii_ascii_?="
+ },
+ "mime_q_d": {
+  "in": "6162632e646566206162632e646566206162632e646566206162632e646566206162632e646566206162632e646566206162632e646566206162632e646566206162632e646566206162632e646566206162632e646566206162632e64656620c3a9207461696c",
+  "out": "=?UTF-8?q?abc.def_abc.def_abc.def_abc.def_abc.def_abc.def_abc.def_abc.def?= =?UTF-8?q?_abc.def_abc.def_abc.def_abc.def_=C3=A9_tail?="
+ },
+ "mime_q_e": {
+  "in": "78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ac78e282ace28279797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979",
+  "out": "=?UTF-8?q?x=E2=82=ACx=E2=82=ACx=E2=82=ACx=E2=82=ACx=E2=82=ACx=E2=82=ACx?= =?UTF-8?q?=E2=82=ACx=E2=82=ACx=E2=82=ACx=E2=82=ACx=E2=82=ACx=E2=82=ACx?= =?UTF-8?q?=E2=82=ACx=E2=82=ACx=E2=82=ACx=E2=82=ACx=E2=82=ACx=E2=82=ACx?= =?UTF-8?q?=E2=82=ACx=E2=82=ACx=E2=82=ACx=E2=82=ACx=E2=82=ACx=E2=82=ACx?= =?UTF-8?q?=E2=82=ACx=E2=82=ACx=E2=82=ACx=E2=82=ACx=E2=82=ACx=E2=82=AC=E2?= =?UTF-8?q?=82yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy?= =?UTF-8?q?yyyyyyyyyy?="
+ },
+ "mime_q_f": {
+  "in": "706c61696e206173636969207374617973",
+  "out": "plain ascii stays"
+ },
+ "mime_q_g": {
+  "in": "746162096865726520c3a9",
+  "out": "=?UTF-8?q?tab=09here_=C3=A9?="
+ },
+ "mime_q_h": {
+  "in": "c328a0a1f0288cbc",
+  "out": "=?UTF-8?q?=C3(=A0=A1=F0(=8C=BC?="
+ },
+ "notification_empty": {
+  "in": "",
+  "out": "\u003cNotificationConfiguration\u003e\u003c/NotificationConfiguration\u003e"
+ },
+ "notification_empty_ns": {
+  "in": "",
+  "out": "\u003cNotificationConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003c/NotificationConfiguration\u003e"
+ },
+ "notification_nofilter": {
+  "in": "\u003cNotificationConfiguration\u003e\u003cQueueConfiguration\u003e\u003cId\u003eq2\u003c/Id\u003e\u003cQueue\u003earn:minio:sqs:us-east-1:2:amqp\u003c/Queue\u003e\u003cEvent\u003es3:ObjectAccessed:Get\u003c/Event\u003e\u003c/QueueConfiguration\u003e\u003c/NotificationConfiguration\u003e",
+  "out": "\u003cNotificationConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003cQueueConfiguration\u003e\u003cId\u003eq2\u003c/Id\u003e\u003cEvent\u003es3:ObjectAccessed:Get\u003c/Event\u003e\u003cQueue\u003earn:minio:sqs:us-east-1:2:amqp\u003c/Queue\u003e\u003c/QueueConfiguration\u003e\u003c/NotificationConfiguration\u003e"
+ },
+ "notification_queue": {
+  "in": "\u003cNotificationConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003cQueueConfiguration\u003e\u003cId\u003eq1\u003c/Id\u003e\u003cQueue\u003earn:minio:sqs::1:webhook\u003c/Queue\u003e\u003cEvent\u003es3:ObjectCreated:*\u003c/Event\u003e\u003cEvent\u003es3:ObjectRemoved:Delete\u003c/Event\u003e\u003cFilter\u003e\u003cS3Key\u003e\u003cFilterRule\u003e\u003cName\u003eprefix\u003c/Name\u003e\u003cValue\u003eimages/\u003c/Value\u003e\u003c/FilterRule\u003e\u003cFilterRule\u003e\u003cName\u003esuffix\u003c/Name\u003e\u003cValue\u003e.jpg\u003c/Value\u003e\u003c/FilterRule\u003e\u003c/S3Key\u003e\u003c/Filter\u003e\u003c/QueueConfiguration\u003e\u003c/NotificationConfiguration\u003e",
+  "out": "\u003cNotificationConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003cQueueConfiguration\u003e\u003cId\u003eq1\u003c/Id\u003e\u003cFilter\u003e\u003cS3Key\u003e\u003cFilterRule\u003e\u003cName\u003eprefix\u003c/Name\u003e\u003cValue\u003eimages/\u003c/Value\u003e\u003c/FilterRule\u003e\u003cFilterRule\u003e\u003cName\u003esuffix\u003c/Name\u003e\u003cValue\u003e.jpg\u003c/Value\u003e\u003c/FilterRule\u003e\u003c/S3Key\u003e\u003c/Filter\u003e\u003cEvent\u003es3:ObjectCreated:*\u003c/Event\u003e\u003cEvent\u003es3:ObjectRemoved:Delete\u003c/Event\u003e\u003cQueue\u003earn:minio:sqs::1:webhook\u003c/Queue\u003e\u003c/QueueConfiguration\u003e\u003c/NotificationConfiguration\u003e"
+ },
+ "object_attributes": {
+  "in": "",
+  "out": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\n\u003cgetObjectAttributesResponse\u003e\u003cETag\u003eetag\u003c/ETag\u003e\u003cChecksum\u003e\u003cChecksumCRC32\u003ec\u003c/ChecksumCRC32\u003e\u003c/Checksum\u003e\u003cObjectParts\u003e\u003cIsTruncated\u003efalse\u003c/IsTruncated\u003e\u003cMaxParts\u003e1000\u003c/MaxParts\u003e\u003cNextPartNumberMarker\u003e0\u003c/NextPartNumberMarker\u003e\u003cPartNumberMarker\u003e0\u003c/PartNumberMarker\u003e\u003cPartsCount\u003e1\u003c/PartsCount\u003e\u003cPart\u003e\u003cPartNumber\u003e1\u003c/PartNumber\u003e\u003cSize\u003e5\u003c/Size\u003e\u003cChecksumCRC32\u003ec\u003c/ChecksumCRC32\u003e\u003c/Part\u003e\u003c/ObjectParts\u003e\u003cStorageClass\u003eSTANDARD\u003c/StorageClass\u003e\u003cObjectSize\u003e5\u003c/ObjectSize\u003e\u003c/getObjectAttributesResponse\u003e"
+ },
+ "object_tagging_resp": {
+  "in": "",
+  "out": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\n\u003cTagging\u003e\u003cTagSet\u003e\u003cTag\u003e\u003cKey\u003ea\u003c/Key\u003e\u003cValue\u003eb\u003c/Value\u003e\u003c/Tag\u003e\u003c/TagSet\u003e\u003c/Tagging\u003e"
+ },
+ "policy_bucket": {
+  "in": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"s1\",\"Effect\":\"Allow\",\"Principal\":{\"AWS\":[\"*\"]},\"Action\":[\"s3:ListBucket\"],\"Resource\":[\"arn:aws:s3:::bkt\"],\"Condition\":{\"StringEquals\":{\"s3:prefix\":[\"a\"]}}},{\"Effect\":\"Allow\",\"Principal\":{\"AWS\":[\"*\"]},\"Action\":[\"s3:GetObject\"],\"Resource\":[\"arn:aws:s3:::bkt/*\"]},{\"Effect\":\"Deny\",\"Principal\":\"*\",\"Action\":\"s3:DeleteObject\",\"Resource\":\"arn:aws:s3:::bkt/*\"}]}",
+  "out": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"s1\",\"Effect\":\"Allow\",\"Principal\":{\"AWS\":[\"*\"]},\"Action\":[\"s3:ListBucket\"],\"Resource\":[\"arn:aws:s3:::bkt\"],\"Condition\":{\"StringEquals\":{\"s3:prefix\":[\"a\"]}}},{\"Effect\":\"Allow\",\"Principal\":{\"AWS\":[\"*\"]},\"Action\":[\"s3:GetObject\"],\"Resource\":[\"arn:aws:s3:::bkt/*\"]},{\"Effect\":\"Deny\",\"Principal\":{\"AWS\":[\"*\"]},\"Action\":[\"s3:DeleteObject\"],\"Resource\":[\"arn:aws:s3:::bkt/*\"]}]}"
+ },
+ "policy_status": {
+  "in": "",
+  "out": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\n\u003cPolicyStatus xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003cIsPublic\u003eFALSE\u003c/IsPublic\u003e\u003c/PolicyStatus\u003e"
+ },
+ "post_response": {
+  "in": "",
+  "out": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\n\u003cPostResponse\u003e\u003cBucket\u003ebkt\u003c/Bucket\u003e\u003cKey\u003ek\u003c/Key\u003e\u003cETag\u003e\u0026#34;e\u0026#34;\u003c/ETag\u003e\u003cLocation\u003ehttp://h/bkt/k\u003c/Location\u003e\u003c/PostResponse\u003e"
+ },
+ "repl_and_tags": {
+  "in": "\u003cReplicationConfiguration\u003e\u003cRole\u003earn:aws:iam::123456789012:role/test\u003c/Role\u003e\u003cRule\u003e\u003cStatus\u003eEnabled\u003c/Status\u003e\u003cPriority\u003e2\u003c/Priority\u003e\u003cDeleteMarkerReplication\u003e\u003cStatus\u003eDisabled\u003c/Status\u003e\u003c/DeleteMarkerReplication\u003e\u003cFilter\u003e\u003cAnd\u003e\u003cPrefix\u003ex/\u003c/Prefix\u003e\u003cTag\u003e\u003cKey\u003ea\u003c/Key\u003e\u003cValue\u003eb\u0026amp;c\u003c/Value\u003e\u003c/Tag\u003e\u003c/And\u003e\u003c/Filter\u003e\u003cDestination\u003e\u003cBucket\u003earn:aws:s3:::dest-bucket\u003c/Bucket\u003e\u003c/Destination\u003e\u003c/Rule\u003e\u003c/ReplicationConfiguration\u003e",
+  "out": "\u003cReplicationConfiguration\u003e\u003cRule\u003e\u003cStatus\u003eEnabled\u003c/Status\u003e\u003cPriority\u003e2\u003c/Priority\u003e\u003cDeleteMarkerReplication\u003e\u003cStatus\u003eDisabled\u003c/Status\u003e\u003c/DeleteMarkerReplication\u003e\u003cDeleteReplication\u003e\u003cStatus\u003eDisabled\u003c/Status\u003e\u003c/DeleteReplication\u003e\u003cDestination\u003e\u003cBucket\u003earn:aws:s3:::dest-bucket\u003c/Bucket\u003e\u003c/Destination\u003e\u003cSourceSelectionCriteria\u003e\u003cReplicaModifications\u003e\u003cStatus\u003eEnabled\u003c/Status\u003e\u003c/ReplicaModifications\u003e\u003c/SourceSelectionCriteria\u003e\u003cFilter\u003e\u003cAnd\u003e\u003cPrefix\u003ex/\u003c/Prefix\u003e\u003cTag\u003e\u003cKey\u003ea\u003c/Key\u003e\u003cValue\u003eb\u0026amp;c\u003c/Value\u003e\u003c/Tag\u003e\u003c/And\u003e\u003c/Filter\u003e\u003cExistingObjectReplication\u003e\u003cStatus\u003e\u003c/Status\u003e\u003c/ExistingObjectReplication\u003e\u003c/Rule\u003e\u003cRole\u003earn:aws:iam::123456789012:role/test\u003c/Role\u003e\u003c/ReplicationConfiguration\u003e"
+ },
+ "repl_basic": {
+  "in": "\u003cReplicationConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003cRole\u003earn:aws:iam::123456789012:role/test\u003c/Role\u003e\u003cRule\u003e\u003cID\u003er1\u003c/ID\u003e\u003cStatus\u003eEnabled\u003c/Status\u003e\u003cPriority\u003e1\u003c/Priority\u003e\u003cDeleteMarkerReplication\u003e\u003cStatus\u003eEnabled\u003c/Status\u003e\u003c/DeleteMarkerReplication\u003e\u003cDeleteReplication\u003e\u003cStatus\u003eDisabled\u003c/Status\u003e\u003c/DeleteReplication\u003e\u003cFilter\u003e\u003cPrefix\u003epre/\u003c/Prefix\u003e\u003c/Filter\u003e\u003cDestination\u003e\u003cBucket\u003earn:aws:s3:::dest-bucket\u003c/Bucket\u003e\u003cStorageClass\u003eSTANDARD\u003c/StorageClass\u003e\u003c/Destination\u003e\u003cSourceSelectionCriteria\u003e\u003cReplicaModifications\u003e\u003cStatus\u003eEnabled\u003c/Status\u003e\u003c/ReplicaModifications\u003e\u003c/SourceSelectionCriteria\u003e\u003cExistingObjectReplication\u003e\u003cStatus\u003eEnabled\u003c/Status\u003e\u003c/ExistingObjectReplication\u003e\u003c/Rule\u003e\u003c/ReplicationConfiguration\u003e",
+  "out": "\u003cReplicationConfiguration\u003e\u003cRule\u003e\u003cID\u003er1\u003c/ID\u003e\u003cStatus\u003eEnabled\u003c/Status\u003e\u003cPriority\u003e1\u003c/Priority\u003e\u003cDeleteMarkerReplication\u003e\u003cStatus\u003eEnabled\u003c/Status\u003e\u003c/DeleteMarkerReplication\u003e\u003cDeleteReplication\u003e\u003cStatus\u003eDisabled\u003c/Status\u003e\u003c/DeleteReplication\u003e\u003cDestination\u003e\u003cBucket\u003earn:aws:s3:::dest-bucket\u003c/Bucket\u003e\u003cStorageClass\u003eSTANDARD\u003c/StorageClass\u003e\u003c/Destination\u003e\u003cSourceSelectionCriteria\u003e\u003cReplicaModifications\u003e\u003cStatus\u003eEnabled\u003c/Status\u003e\u003c/ReplicaModifications\u003e\u003c/SourceSelectionCriteria\u003e\u003cFilter\u003e\u003cPrefix\u003epre/\u003c/Prefix\u003e\u003c/Filter\u003e\u003cExistingObjectReplication\u003e\u003cStatus\u003eEnabled\u003c/Status\u003e\u003c/ExistingObjectReplication\u003e\u003c/Rule\u003e\u003cRole\u003earn:aws:iam::123456789012:role/test\u003c/Role\u003e\u003c/ReplicationConfiguration\u003e"
+ },
+ "retention": {
+  "in": "\u003cRetention xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003cMode\u003eGOVERNANCE\u003c/Mode\u003e\u003cRetainUntilDate\u003e2099-01-02T03:04:05.000Z\u003c/RetainUntilDate\u003e\u003c/Retention\u003e",
+  "out": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\n\u003cRetention xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003cMode\u003eGOVERNANCE\u003c/Mode\u003e\u003cRetainUntilDate\u003e2099-01-02T03:04:05.000Z\u003c/RetainUntilDate\u003e\u003c/Retention\u003e"
+ },
+ "sse_aes256": {
+  "in": "\u003cServerSideEncryptionConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003cRule\u003e\u003cApplyServerSideEncryptionByDefault\u003e\u003cSSEAlgorithm\u003eAES256\u003c/SSEAlgorithm\u003e\u003c/ApplyServerSideEncryptionByDefault\u003e\u003c/Rule\u003e\u003c/ServerSideEncryptionConfiguration\u003e",
+  "out": "\u003cServerSideEncryptionConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003cRule\u003e\u003cApplyServerSideEncryptionByDefault\u003e\u003cSSEAlgorithm\u003eAES256\u003c/SSEAlgorithm\u003e\u003c/ApplyServerSideEncryptionByDefault\u003e\u003c/Rule\u003e\u003c/ServerSideEncryptionConfiguration\u003e"
+ },
+ "sse_kms": {
+  "in": "\u003cServerSideEncryptionConfiguration\u003e\u003cRule\u003e\u003cApplyServerSideEncryptionByDefault\u003e\u003cSSEAlgorithm\u003eaws:kms\u003c/SSEAlgorithm\u003e\u003cKMSMasterKeyID\u003emy-key\u0026amp;1\u003c/KMSMasterKeyID\u003e\u003c/ApplyServerSideEncryptionByDefault\u003e\u003c/Rule\u003e\u003c/ServerSideEncryptionConfiguration\u003e",
+  "out": "\u003cServerSideEncryptionConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003cRule\u003e\u003cApplyServerSideEncryptionByDefault\u003e\u003cSSEAlgorithm\u003eaws:kms\u003c/SSEAlgorithm\u003e\u003cKMSMasterKeyID\u003emy-key\u0026amp;1\u003c/KMSMasterKeyID\u003e\u003c/ApplyServerSideEncryptionByDefault\u003e\u003c/Rule\u003e\u003c/ServerSideEncryptionConfiguration\u003e"
+ },
+ "sts_assume_role": {
+  "in": "",
+  "out": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\n\u003cAssumeRoleResponse xmlns=\"https://sts.amazonaws.com/doc/2011-06-15/\"\u003e\u003cAssumeRoleResult\u003e\u003cAssumedRoleUser\u003e\u003cArn\u003earn\u003c/Arn\u003e\u003cAssumeRoleId\u003earid\u003c/AssumeRoleId\u003e\u003c/AssumedRoleUser\u003e\u003cCredentials\u003e\u003cAccessKeyId\u003eAK\u003c/AccessKeyId\u003e\u003cSecretAccessKey\u003eSK\u003c/SecretAccessKey\u003e\u003cSessionToken\u003eST\u003c/SessionToken\u003e\u003cExpiration\u003e2030-01-02T03:04:05Z\u003c/Expiration\u003e\u003c/Credentials\u003e\u003c/AssumeRoleResult\u003e\u003cResponseMetadata\u003e\u003cRequestId\u003eRID\u003c/RequestId\u003e\u003c/ResponseMetadata\u003e\u003c/AssumeRoleResponse\u003e"
+ },
+ "sts_error": {
+  "in": "",
+  "out": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\n\u003cErrorResponse xmlns=\"https://sts.amazonaws.com/doc/2011-06-15/\"\u003e\u003cError\u003e\u003cType\u003eSender\u003c/Type\u003e\u003cCode\u003eInvalidParameterValue\u003c/Code\u003e\u003cMessage\u003ebad\u003c/Message\u003e\u003c/Error\u003e\u003cRequestId\u003eRID\u003c/RequestId\u003e\u003c/ErrorResponse\u003e"
+ },
+ "tagging_bucket": {
+  "in": "\u003cTagging\u003e\u003cTagSet\u003e\u003cTag\u003e\u003cKey\u003ek e/y:1\u003c/Key\u003e\u003cValue\u003ev+a=l@u.e\u003c/Value\u003e\u003c/Tag\u003e\u003c/TagSet\u003e\u003c/Tagging\u003e",
+  "out": "\u003cTagging\u003e\u003cTagSet\u003e\u003cTag\u003e\u003cKey\u003ek e/y:1\u003c/Key\u003e\u003cValue\u003ev+a=l@u.e\u003c/Value\u003e\u003c/Tag\u003e\u003c/TagSet\u003e\u003c/Tagging\u003e"
+ },
+ "tagging_empty": {
+  "in": "\u003cTagging\u003e\u003cTagSet\u003e\u003c/TagSet\u003e\u003c/Tagging\u003e",
+  "out": "\u003cTagging\u003e\u003cTagSet\u003e\u003c/TagSet\u003e\u003c/Tagging\u003e"
+ },
+ "tagging_object": {
+  "in": "\u003cTagging\u003e\u003cTagSet\u003e\u003cTag\u003e\u003cKey\u003ek e/y:1\u003c/Key\u003e\u003cValue\u003ev+a=l@u.e\u003c/Value\u003e\u003c/Tag\u003e\u003c/TagSet\u003e\u003c/Tagging\u003e",
+  "out": "\u003cTagging\u003e\u003cTagSet\u003e\u003cTag\u003e\u003cKey\u003ek e/y:1\u003c/Key\u003e\u003cValue\u003ev+a=l@u.e\u003c/Value\u003e\u003c/Tag\u003e\u003c/TagSet\u003e\u003c/Tagging\u003e"
+ },
+ "versioning_enabled": {
+  "in": "\u003cVersioningConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003cStatus\u003eEnabled\u003c/Status\u003e\u003c/VersioningConfiguration\u003e",
+  "out": "\u003cVersioningConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003cStatus\u003eEnabled\u003c/Status\u003e\u003c/VersioningConfiguration\u003e"
+ },
+ "versioning_excluded": {
+  "in": "\u003cVersioningConfiguration\u003e\u003cStatus\u003eEnabled\u003c/Status\u003e\u003cExcludedPrefixes\u003e\u003cPrefix\u003etmp/\u003c/Prefix\u003e\u003c/ExcludedPrefixes\u003e\u003cExcludedPrefixes\u003e\u003cPrefix\u003ea\u0026amp;b/\u003c/Prefix\u003e\u003c/ExcludedPrefixes\u003e\u003cExcludeFolders\u003etrue\u003c/ExcludeFolders\u003e\u003c/VersioningConfiguration\u003e",
+  "out": "\u003cVersioningConfiguration\u003e\u003cStatus\u003eEnabled\u003c/Status\u003e\u003cExcludedPrefixes\u003e\u003cPrefix\u003etmp/\u003c/Prefix\u003e\u003c/ExcludedPrefixes\u003e\u003cExcludedPrefixes\u003e\u003cPrefix\u003ea\u0026amp;b/\u003c/Prefix\u003e\u003c/ExcludedPrefixes\u003e\u003cExcludeFolders\u003etrue\u003c/ExcludeFolders\u003e\u003c/VersioningConfiguration\u003e"
+ },
+ "versioning_none": {
+  "in": "",
+  "out": "\u003cVersioningConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"\u003e\u003c/VersioningConfiguration\u003e"
+ },
+ "versioning_suspended": {
+  "in": "\u003cVersioningConfiguration\u003e\u003cStatus\u003eSuspended\u003c/Status\u003e\u003c/VersioningConfiguration\u003e",
+  "out": "\u003cVersioningConfiguration\u003e\u003cStatus\u003eSuspended\u003c/Status\u003e\u003c/VersioningConfiguration\u003e"
+ },
+ "versioning_zero": {
+  "in": "",
+  "out": "\u003cVersioningConfiguration\u003e\u003c/VersioningConfiguration\u003e"
+ }
+}

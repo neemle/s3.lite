@@ -76,8 +76,9 @@ pub struct Rule {
 pub const xmlNS: &str = "http://s3.amazonaws.com/doc/2006-03-01/";
 
 /// BucketSSEConfig - represents default bucket encryption configuration
-// TODO(port): XMLName `ServerSideEncryptionConfiguration` root; serialize via quick_xml::se::to_string_with_root
+// XMLName `ServerSideEncryptionConfiguration`: the root element name written to .minio.sys (Go cannot load any other)
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename = "ServerSideEncryptionConfiguration")]
 pub struct BucketSSEConfig {
     #[serde(rename = "@xmlns", default, skip_serializing_if = "String::is_empty")]
     pub XMLNS: String,

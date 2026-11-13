@@ -167,10 +167,17 @@ impl objectAPIHandlers {
             Permission: "FULL_CONTROL".to_string(),
         });
 
-        let encRes = xml::NewEncoder(&mut *w).Encode(&acl);
-        if let Err(err) = encRes {
-            writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
-            return;
+        match xml::Marshal(&acl) {
+            Ok(b) => {
+                // Go's net/http adds these two for a handler that writes a small body without setting them
+                w.Header().Set("Content-Type", "text/plain; charset=utf-8");
+                w.Header().Set("Content-Length", &b.len().to_string());
+                let _ = w.Write(&b);
+            }
+            Err(err) => {
+                writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
+                return;
+            }
         }
     }
 
@@ -292,10 +299,16 @@ impl objectAPIHandlers {
             },
             Permission: "FULL_CONTROL".to_string(),
         });
-        let encRes = xml::NewEncoder(&mut *w).Encode(&acl);
-        if let Err(err) = encRes {
-            writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
-            return;
+        match xml::Marshal(&acl) {
+            Ok(b) => {
+                w.Header().Set("Content-Type", "text/plain; charset=utf-8");
+                w.Header().Set("Content-Length", &b.len().to_string());
+                let _ = w.Write(&b);
+            }
+            Err(err) => {
+                writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
+                return;
+            }
         }
     }
 }

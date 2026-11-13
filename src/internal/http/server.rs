@@ -546,6 +546,11 @@ async fn serve_one(ci: Arc<connInfo>, req: hyper::Request<hyper::body::Incoming>
     };
     let mut resp = hyper::Response::builder().status(hyper::StatusCode::from_u16(status as u16).unwrap_or(hyper::StatusCode::OK));
     for (k, vs) in hdr.iter() {
+        // net/http drops a handler's Content-Length for a status that has no body (the handlers write `Content-Length: 0`
+        // with their 204 responses; Go sends none)
+        if (status == 204 || (100..200).contains(&status)) && k.eq_ignore_ascii_case("content-length") {
+            continue;
+        }
         for v in vs {
             if let (Ok(n), Ok(v)) = (hyper::header::HeaderName::from_bytes(k.as_bytes()), hyper::header::HeaderValue::from_bytes(&hdr.WireBytes(v))) {
                 resp = resp.header(n, v);

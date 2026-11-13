@@ -138,11 +138,39 @@ pub fn getScope(t: DateTime<Utc>, region: &str) -> String {
     scope
 }
 
+// goStringBytes returns the bytes of a Go string held in a Rust String: bytes that are not UTF-8 (header values) are escaped as
+// U+FDD0 followed by U+F700+byte and a genuine U+FDD0 is doubled (msgp::GoStringFromBytes); the client signed the raw bytes.
+fn goStringBytes(s: &str) -> Vec<u8> {
+    let mut out: Vec<u8> = Vec::with_capacity(s.len());
+    let mut it = s.chars().peekable();
+    let mut buf = [0u8; 4];
+    while let Some(c) = it.next() {
+        if c != '\u{FDD0}' {
+            out.extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
+            continue;
+        }
+        match it.peek().copied() {
+            Some(n) if n == '\u{FDD0}' => {
+                it.next();
+                out.extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
+            }
+            Some(n) if (0xF780..=0xF7FF).contains(&(n as u32)) => {
+                it.next();
+                out.push((n as u32 - 0xF700) as u8);
+            }
+            _ => out.extend_from_slice(c.encode_utf8(&mut buf).as_bytes()),
+        }
+    }
+    out
+}
+
 // getStringToSign a string based on selected query values.
 pub fn getStringToSign(canonicalRequest: &str, t: DateTime<Utc>, scope: &str) -> String {
     let mut stringToSign = signV4Algorithm.to_string() + "\n" + &t.Format(iso8601Format) + "\n";
     stringToSign += &(scope.to_string() + "\n");
-    let canonicalRequestBytes = sha256::Sum256(canonicalRequest.as_bytes());
+    // the canonical request is a Go string: header bytes that are not UTF-8 are escaped in the String (msgp::GoStringFromBytes),
+    // the client signed the original bytes
+    let canonicalRequestBytes = sha256::Sum256(&goStringBytes(canonicalRequest));
     stringToSign += &hex::encode(canonicalRequestBytes);
     stringToSign
 }

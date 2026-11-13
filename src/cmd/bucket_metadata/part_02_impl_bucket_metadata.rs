@@ -52,7 +52,15 @@ impl BucketMetadata {
         }
 
         if b.EncryptionConfigXML.len() != 0 {
-            b.sseConfig = Some(Arc::new(bucketsse::ParseBucketSSEConfig(&mut std::io::Cursor::new(&b.EncryptionConfigXML))?));
+            let sseConfig = bucketsse::ParseBucketSSEConfig(&mut std::io::Cursor::new(&b.EncryptionConfigXML))?;
+            // Rust builds before DOS-83 wrote the root element as <BucketSSEConfig>, which Go cannot load (rollback):
+            // normalise the in-memory bytes so that the next metadata save writes <ServerSideEncryptionConfiguration>.
+            if b.EncryptionConfigXML.starts_with(b"<BucketSSEConfig") {
+                if let Ok(fixed) = xml::Marshal(&sseConfig) {
+                    b.EncryptionConfigXML = fixed;
+                }
+            }
+            b.sseConfig = Some(Arc::new(sseConfig));
         } else {
             b.sseConfig = None;
         }

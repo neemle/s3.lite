@@ -25,7 +25,8 @@ pub mod xmlcreds {
         secret_access_key: String,
         #[serde(rename = "SessionToken", default)]
         session_token: String,
-        #[serde(rename = "Expiration", default = "now")]
+        // Go time.Time marshals as RFC3339Nano (fraction without trailing zeros), the zero time as year 1
+        #[serde(rename = "Expiration", default = "now", with = "crate::vendor::time::go_json")]
         expiration: chrono::DateTime<chrono::Utc>,
     }
 
