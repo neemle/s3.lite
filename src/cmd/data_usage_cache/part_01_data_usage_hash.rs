@@ -84,7 +84,7 @@ pub struct dataUsageEntry {
 // tiers.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct allTierStats {
-    #[serde(rename = "ts", default)]
+    #[serde(rename = "ts", alias = "Tiers", default)]
     pub Tiers: HashMap<String, tierStats>,
 }
 
@@ -138,11 +138,11 @@ impl allTierStats {
 // tierStats holds per-tier stats of a remote tier.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct tierStats {
-    #[serde(rename = "ts", default)]
+    #[serde(rename = "ts", alias = "TotalSize", default)]
     pub TotalSize: u64,
-    #[serde(rename = "nv", default)]
+    #[serde(rename = "nv", alias = "NumVersions", default)]
     pub NumVersions: i64,
-    #[serde(rename = "no", default)]
+    #[serde(rename = "no", alias = "NumObjects", default)]
     pub NumObjects: i64,
 }
 

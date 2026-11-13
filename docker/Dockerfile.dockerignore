@@ -1,0 +1,12 @@
+# Used by `docker build -f docker/Dockerfile .` (BuildKit picks <Dockerfile>.dockerignore).
+**
+!Cargo.toml
+!Cargo.lock
+!.cargo/
+!src/
+!LICENSE
+!NOTICE
+!web/ng/
+web/ng/node_modules
+web/ng/dist
+web/ng/.angular

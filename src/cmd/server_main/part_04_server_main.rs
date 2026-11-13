@@ -41,6 +41,16 @@ pub async fn serverMain(ctx: &cli::Context) {
             let mut sigint = signal(SignalKind::interrupt()).unwrap();
             let mut sigterm = signal(SignalKind::terminate()).unwrap();
             let mut sigquit = signal(SignalKind::quit()).unwrap();
+            // Go leaves SIGHUP at its default action (the process dies, exit status 129). As PID 1 of a container the
+            // kernel drops signals that have no handler, so there SIGHUP must be turned into the same exit. Elsewhere
+            // the default action (or a `nohup` SIG_IGN) stays untouched.
+            if std::process::id() == 1 {
+                let mut sighup = signal(SignalKind::hangup()).unwrap();
+                tokio::spawn(async move {
+                    sighup.recv().await;
+                    std::process::exit(128 + 1);
+                });
+            }
             loop {
                 let s = tokio::select! {
                     _ = sigint.recv() => 2,

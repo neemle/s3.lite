@@ -56,9 +56,9 @@ pub struct BucketUsageInfo {
 
     #[serde(rename = "objectsCount", default)]
     pub ObjectsCount: u64,
-    #[serde(rename = "objectsSizesHistogram", default)]
+    #[serde(rename = "objectsSizesHistogram", default, deserialize_with = "null_default")]
     pub ObjectSizesHistogram: HashMap<String, u64>,
-    #[serde(rename = "objectsVersionsHistogram", default)]
+    #[serde(rename = "objectsVersionsHistogram", default, deserialize_with = "null_default")]
     pub ObjectVersionsHistogram: HashMap<String, u64>,
     #[serde(rename = "versionsCount", default)]
     pub VersionsCount: u64,
@@ -68,7 +68,7 @@ pub struct BucketUsageInfo {
     pub ReplicaSize: u64,
     #[serde(rename = "objectReplicaCount", default)]
     pub ReplicaCount: u64,
-    #[serde(rename = "objectsReplicationInfo", default)]
+    #[serde(rename = "objectsReplicationInfo", default, deserialize_with = "null_default")]
     pub ReplicationInfo: HashMap<String, BucketTargetUsageInfo>,
 }
 
@@ -102,7 +102,7 @@ pub struct DataUsageInfo {
     // Objects total size across all buckets
     #[serde(rename = "objectsTotalSize", default)]
     pub ObjectsTotalSize: u64,
-    #[serde(rename = "objectsReplicationInfo", default)]
+    #[serde(rename = "objectsReplicationInfo", default, deserialize_with = "null_default")]
     pub ReplicationInfo: HashMap<String, BucketTargetUsageInfo>,
 
     // Total number of buckets in this cluster
@@ -113,15 +113,25 @@ pub struct DataUsageInfo {
     // - total size of the bucket
     // - total objects in a bucket
     // - object size histogram per bucket
-    #[serde(rename = "bucketsUsageInfo", default)]
+    #[serde(rename = "bucketsUsageInfo", default, deserialize_with = "null_default")]
     pub BucketsUsage: HashMap<String, BucketUsageInfo>,
     // Deprecated kept here for backward compatibility reasons.
-    #[serde(rename = "bucketsSizes", default)]
+    #[serde(rename = "bucketsSizes", default, deserialize_with = "null_default")]
     pub BucketSizes: HashMap<String, u64>,
 
     // TierStats contains per-tier stats of all configured remote tiers
     #[serde(rename = "tierStats", default, skip_serializing_if = "Option::is_none")]
     pub TierStats: Option<Box<allTierStats>>,
+}
+
+// Go encodes nil maps as JSON `null` (e.g. "objectsReplicationInfo": null for a bucket without replication), which
+// serde's `default` alone rejects: read such values as the empty/default value, like encoding/json does.
+fn null_default<'de, D, T>(d: D) -> std::result::Result<T, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de> + Default,
+{
+    Ok(Option::<T>::deserialize(d)?.unwrap_or_default())
 }
 
 fn is_zero_u64(v: &u64) -> bool {

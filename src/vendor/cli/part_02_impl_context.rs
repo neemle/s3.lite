@@ -241,72 +241,72 @@ pub(super) fn with_help_flag(flags: &[Flag]) -> Vec<Flag> {
     v
 }
 
-pub(super) fn render_flags(flags: &[Flag]) -> String {
-    let mut out = String::new();
-    for f in flags {
-        if f.Hidden() {
-            continue;
-        }
-        let names: Vec<String> = f.Names().iter().map(|n| if n.len() == 1 { format!("-{}", n) } else { format!("--{}", n) }).collect();
-        let mut s = names.join(", ");
-        if !f.is_bool() {
-            s.push_str(" value");
-        }
-        let envs = f.EnvVar();
-        let extra = if envs.is_empty() { String::new() } else { format!(" [${}]", envs.replace(',', ", $")) };
-        out.push_str(&format!("   {}\t{}{}\n", s, f.Usage(), extra));
-    }
-    out
+/// helpPrompt is the `{{.Prompt}}` of the example lines (constants_unix.go: "$").
+pub(super) const helpPrompt: &str = "$";
+
+pub(super) fn visibleFlags(flags: &[Flag]) -> Vec<String> {
+    flags.iter().filter(|f| !f.Hidden()).map(stringifyFlag).collect()
 }
 
-pub(super) fn render_template(tmpl: &str, subs: &[(&str, String)], flags: &str) -> String {
-    let mut s = tmpl.to_string();
-    for (k, v) in subs {
-        s = s.replace(&format!("{{{{.{}}}}}", k), v);
-    }
-    // flag listing blocks
-    let re_range = regex::Regex::new(r"\{\{range \.VisibleFlags\}\}\{\{\.\}\}\s*\{\{end\}\}").unwrap();
-    s = re_range.replace_all(&s, flags.trim_end().to_string().as_str()).to_string();
-    let re_any = regex::Regex::new(r"\{\{[^}]*\}\}").unwrap();
-    re_any.replace_all(&s, "").to_string()
+pub(super) fn visibleCommands(cmds: &[Command]) -> Vec<(Vec<String>, String)> {
+    cmds.iter()
+        .filter(|c| !c.Hidden)
+        .map(|c| {
+            let mut names = vec![c.Name.clone()];
+            if !c.ShortName.is_empty() {
+                names.push(c.ShortName.clone());
+            }
+            names.extend(c.Aliases.iter().cloned());
+            (names, c.Usage.clone())
+        })
+        .collect()
 }
+
+/// The default app help template (help.go AppHelpTemplate, reduced to what this app uses).
+const defaultAppHelpTemplate: &str = "NAME:
+   {{.Name}}{{if .Usage}} - {{.Usage}}{{end}}
+
+USAGE:
+   {{.HelpName}} {{if .VisibleFlags}}[global options]{{end}}{{if .VisibleCommands}} command [command options]{{end}} {{if .ArgsUsage}}{{.ArgsUsage}}{{else}}[arguments...]{{end}}
+{{if .Version}}
+VERSION:
+   {{.Version}}
+{{end}}{{if .VisibleCommands}}
+COMMANDS:
+   {{range .VisibleCommands}}{{join .Names \", \"}}{{ \"\t\" }}{{.Usage}}
+   {{end}}{{end}}{{if .VisibleFlags}}
+GLOBAL OPTIONS:
+   {{range .VisibleFlags}}{{.}}
+   {{end}}{{end}}
+";
 
 /// ShowAppHelp prints the application help.
 pub fn ShowAppHelp(ctx: &Context) {
     let app = &ctx.App;
     let mut flags = with_help_flag(&app.Flags);
-    let flagTxt = render_flags(&flags);
-    if !app.CustomAppHelpTemplate.is_empty() {
-        let s = render_template(
-            &app.CustomAppHelpTemplate,
-            &[
-                ("Name", app.Name.clone()),
-                ("HelpName", app.Name.clone()),
-                ("Usage", app.Usage.clone()),
-                ("Description", app.Description.clone()),
-                ("Version", app.Version.clone()),
-                ("Author", app.Author.clone()),
-                ("Prompt", ">".to_string()),
-            ],
-            &flagTxt,
-        );
-        let mut out = std::io::stdout();
-        let _ = out.write_all(s.as_bytes());
-        return;
+    if !app.HideVersion {
+        let vf = VersionFlag.read().clone();
+        let names: Vec<String> = vf.Name.split(',').map(|s| s.trim().to_string()).collect();
+        if !flags.iter().any(|f| f.Names().iter().any(|n| names.contains(n))) {
+            flags.push(Flag::BoolFlag(vf));
+        }
     }
-    let mut out = String::new();
-    out.push_str(&format!("NAME:\n   {} - {}\n\n", app.Name, app.Usage));
-    out.push_str(&format!("USAGE:\n   {} [global options] command [command options] [arguments...]\n\n", app.Name));
-    if !app.Version.is_empty() {
-        out.push_str(&format!("VERSION:\n   {}\n\n", app.Version));
-    }
-    out.push_str("COMMANDS:\n");
-    for c in app.Commands.iter().filter(|c| !c.Hidden) {
-        out.push_str(&format!("   {}\t{}\n", c.Name, c.Usage));
-    }
-    out.push_str("\nGLOBAL OPTIONS:\n");
-    out.push_str(&flagTxt);
-    let _ = std::io::stdout().write_all(out.as_bytes());
+    let data = HelpData {
+        fields: vec![
+            ("Name", app.Name.clone()),
+            ("HelpName", if app.HelpName.is_empty() { app.Name.clone() } else { app.HelpName.clone() }),
+            ("Usage", app.Usage.clone()),
+            ("ArgsUsage", app.ArgsUsage.clone()),
+            ("Description", app.Description.clone()),
+            ("Version", app.Version.clone()),
+            ("Author", app.Author.clone()),
+            ("Prompt", helpPrompt.to_string()),
+        ],
+        flags: visibleFlags(&flags),
+        commands: visibleCommands(&app.Commands),
+    };
+    let tmpl = if app.CustomAppHelpTemplate.is_empty() { defaultAppHelpTemplate } else { app.CustomAppHelpTemplate.as_str() };
+    let _ = std::io::stdout().write_all(renderHelp(tmpl, &data).as_bytes());
 }
 
 /// ShowCommandHelp prints the help of the named command.
@@ -319,29 +319,38 @@ pub fn ShowCommandHelp(ctx: &Context, command: &str) {
             return;
         }
     };
-    let flagTxt = render_flags(&with_help_flag(&cmd.Flags));
     let helpName = format!("{} {}", app.Name, cmd.Name);
-    if !cmd.CustomHelpTemplate.is_empty() {
-        let s = render_template(
-            &cmd.CustomHelpTemplate,
-            &[
-                ("Name", cmd.Name.clone()),
-                ("HelpName", helpName.clone()),
-                ("Usage", cmd.Usage.clone()),
-                ("Description", cmd.Description.clone()),
-                ("Prompt", ">".to_string()),
-            ],
-            &flagTxt,
-        );
-        let _ = std::io::stdout().write_all(s.as_bytes());
-        return;
-    }
-    let mut out = String::new();
-    out.push_str(&format!("NAME:\n   {} - {}\n\n", helpName, cmd.Usage));
-    out.push_str(&format!("USAGE:\n   {} [command options] [arguments...]\n\n", helpName));
-    out.push_str("OPTIONS:\n");
-    out.push_str(&flagTxt);
-    let _ = std::io::stdout().write_all(out.as_bytes());
+    let data = HelpData {
+        fields: vec![
+            ("Name", cmd.Name.clone()),
+            ("HelpName", helpName.clone()),
+            ("Usage", cmd.Usage.clone()),
+            ("UsageText", cmd.UsageText.clone()),
+            ("ArgsUsage", cmd.ArgsUsage.clone()),
+            ("Description", cmd.Description.clone()),
+            ("Prompt", helpPrompt.to_string()),
+        ],
+        flags: visibleFlags(&with_help_flag(&cmd.Flags)),
+        commands: Vec::new(),
+    };
+    let tmpl = if cmd.CustomHelpTemplate.is_empty() {
+        "NAME:
+   {{.HelpName}} - {{.Usage}}
+
+USAGE:
+   {{.HelpName}} {{if .VisibleFlags}}[command options]{{end}} {{if .ArgsUsage}}{{.ArgsUsage}}{{else}}[arguments...]{{end}}
+{{if .Description}}
+DESCRIPTION:
+   {{.Description}}
+{{end}}{{if .VisibleFlags}}
+OPTIONS:
+   {{range .VisibleFlags}}{{.}}
+   {{end}}{{end}}
+"
+    } else {
+        cmd.CustomHelpTemplate.as_str()
+    };
+    let _ = std::io::stdout().write_all(renderHelp(tmpl, &data).as_bytes());
 }
 
 /// ShowCommandHelpAndExit prints the help of the command and exits the process with `code`.

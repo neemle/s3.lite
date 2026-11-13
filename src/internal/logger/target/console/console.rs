@@ -67,7 +67,11 @@ impl Target {
                 if tagString != "" {
                     tagString += ", ";
                 }
-                tagString += &format!("{}={:?}", key, value);
+                // Go: fmt.Sprintf("%s=%#v", key, value) -- a string is quoted, other JSON scalars print bare
+                match value {
+                    serde_json::Value::String(sv) => tagString += &format!("{}={:?}", key, sv),
+                    other => tagString += &format!("{}={}", key, other),
+                }
             }
         }
 

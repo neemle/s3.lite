@@ -209,17 +209,24 @@ impl Server {
         format!("{}:{}", host, self.Port)
     }
 
+    /// tls_config builds the TLS server configuration of the https listener: the S3 listener's settings (min TLS 1.2,
+    /// cipher policy, client identity) with the certificates of the server's certs.Manager (SNI + local address).
+    fn tls_config(&self) -> Result<Arc<crate::internal::http::serverTls>> {
+        let mgr = GlobalTLSCertsManager.read().clone().ok_or_else(|| anyhow!("console: TLS is enabled but no certificate manager is available"))?;
+        let mut cfg = newTLSConfig(Some(mgr.GetCertificate())).ok_or_else(|| anyhow!("console: TLS configuration is not available"))?;
+        // the console listener speaks HTTP/1.1 only
+        cfg.NextProtos = vec!["http/1.1".to_string()];
+        Ok(Arc::new(crate::internal::http::serverTls::new(&cfg)?))
+    }
+
     /// Serve binds the console address and serves in the background (returns once listening).
+    /// With the "https" listener enabled (`--certs-dir`) the console is served over TLS only, never plain HTTP.
     pub fn Serve(&self) -> Result<()> {
         let app = self.app.clone().ok_or_else(|| anyhow!("console server is not configured"))?;
-        if self.EnabledListeners.iter().any(|l| l == "https") {
-            // TODO(port): console TLS listener; refusing to serve the login over plain HTTP.
-            crate::internal::logger::Info("Console TLS listener is not implemented yet; the console is not started", &[]);
-            return Ok(());
-        }
+        let tls = if self.EnabledListeners.iter().any(|l| l == "https") { Some(self.tls_config()?) } else { None };
         let addr = self.listen_addr();
         let listener = console_server::bind(&addr).map_err(|e| anyhow!("unable to listen on console address {}: {}", addr, e))?;
-        console_server::start(listener, app, self.stop.clone())?;
+        console_server::start_tls(listener, app, self.stop.clone(), tls)?;
         Ok(())
     }
 

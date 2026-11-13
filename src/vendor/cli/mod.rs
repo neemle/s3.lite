@@ -7,6 +7,8 @@
 mod part_01_string_flag;
 mod part_02_impl_context;
 mod part_03_impl_app;
+mod part_04_help_template;
 pub use part_01_string_flag::*;
 pub use part_02_impl_context::*;
 pub use part_03_impl_app::*;
+use part_04_help_template::*;

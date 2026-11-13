@@ -180,6 +180,11 @@ impl serverTls {
         Ok(serverTls { base: Arc::new(base), provider: p, getCert: cfg.GetCertificate.clone(), static_, keys })
     }
 
+    // configForHello - configFor for a ClientHello that asked for `serverName` on local address `localAddr` (host part).
+    pub fn configForHello(&self, serverName: &str, localAddr: &str) -> Result<Arc<rustls::ServerConfig>> {
+        self.configFor(&ClientHelloInfo { ServerName: serverName.to_string(), LocalAddr: localAddr.to_string() })
+    }
+
     // configFor - the config of a connection whose ClientHello asked for `info.ServerName` on `info.LocalAddr`.
     pub fn configFor(&self, info: &ClientHelloInfo) -> Result<Arc<rustls::ServerConfig>> {
         let getCert = match &self.getCert {

@@ -7,9 +7,25 @@ use crate::internal::logger;
 use crate::vendor::context::{self, Context};
 use crate::vendor::net_http as http;
 
-// TODO(compile): sd_notify crate is not a dependency (and is unix-only); local no-op stand-in.
+// systemd readiness protocol (Go: github.com/coreos/go-systemd/v22/daemon SdNotify). The messages are the same
+// plain "READY=1" / "RELOADING=1" / "STOPPING=1" datagrams to $NOTIFY_SOCKET; without the variable it is a no-op.
 pub mod sd_notify {
     pub enum NotifyState { Ready, Reloading, Stopping }
+
+    #[cfg(target_os = "linux")]
+    pub fn notify(unset_env: bool, state: &[NotifyState]) -> std::io::Result<()> {
+        let st: Vec<::sd_notify::NotifyState> = state
+            .iter()
+            .map(|s| match s {
+                NotifyState::Ready => ::sd_notify::NotifyState::Ready,
+                NotifyState::Reloading => ::sd_notify::NotifyState::Reloading,
+                NotifyState::Stopping => ::sd_notify::NotifyState::Stopping,
+            })
+            .collect();
+        ::sd_notify::notify(unset_env, &st)
+    }
+
+    #[cfg(not(target_os = "linux"))]
     pub fn notify(_unset_env: bool, _state: &[NotifyState]) -> std::io::Result<()> { Ok(()) }
 }
 

@@ -25,7 +25,9 @@ fn builder(status: u16) -> hyper::http::response::Builder {
         .status(code)
         .header("X-Content-Type-Options", "nosniff")
         .header("X-Frame-Options", "DENY")
-        .header("Referrer-Policy", "same-origin")
+        .header("Referrer-Policy", "strict-origin-when-cross-origin")
+        .header("X-XSS-Protection", "1; mode=block")
+        .header("Server", "MinIO Console")
 }
 
 pub fn with_body(status: u16, content_type: &str, body: Body) -> Resp {

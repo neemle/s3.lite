@@ -342,7 +342,7 @@ impl TargetList {
             Err(err) => panic!("{}", err),
         };
         for _ in 0..workerCount {
-            wk.Take();
+            wk.Take().await;
             let list = self.clone();
             let wk = wk.clone();
             tokio::spawn(async move {
@@ -365,7 +365,7 @@ impl TargetList {
                 wk.Give();
             });
         }
-        wk.Wait();
+        wk.Wait().await;
     }
 }
 
