@@ -1,0 +1,8 @@
+This project (s3.lite, crate "silo") is a Rust translation of Silo (github.com/pgsty/silo), itself a
+fork of MinIO Object Storage (github.com/minio/minio, Copyright (c) 2015-2025 MinIO, Inc.).
+It is a derivative work of that code and is therefore licensed under the GNU Affero General
+Public License, version 3 or (at your option) any later version. See LICENSE.
+
+The Angular web console in web/ is derived from MinIO Console (Copyright (c) 2023 MinIO, Inc.,
+AGPL-3.0-or-later); see web/NOTICE, web/LICENSE and web/CREDITS. Third-party Rust crates keep
+their own licenses (see Cargo.lock).
