@@ -172,11 +172,11 @@ impl Fake {
         Fake { addr, log, task }
     }
 
-    /// An https endpoint with the test certificate (`tests/fixtures/leaf.pem`, signed by `ca.pem`).
+    /// An https endpoint with the test certificate (`tests/fixtures/leaf.crt` and `leaf.p8` (a throw-away test key), signed by `ca.crt`).
     pub async fn start_tls(handler: impl Fn(&Req) -> Resp + Send + Sync + 'static) -> Fake {
         let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
-        let certs: Vec<_> = rustls_pemfile::certs(&mut std::io::BufReader::new(std::fs::File::open(fixtures.join("leaf.pem")).unwrap())).collect::<Result<_, _>>().unwrap();
-        let key = rustls_pemfile::private_key(&mut std::io::BufReader::new(std::fs::File::open(fixtures.join("leaf.key")).unwrap())).unwrap().unwrap();
+        let certs: Vec<_> = rustls_pemfile::certs(&mut std::io::BufReader::new(std::fs::File::open(fixtures.join("leaf.crt")).unwrap())).collect::<Result<_, _>>().unwrap();
+        let key = rustls_pemfile::private_key(&mut std::io::BufReader::new(std::fs::File::open(fixtures.join("leaf.p8")).unwrap())).unwrap().unwrap();
         // rustls cannot choose a process level provider when both backends are linked (the server installs aws-lc-rs at startup)
         let _ = tokio_rustls::rustls::crypto::aws_lc_rs::default_provider().install_default();
         let cfg = tokio_rustls::rustls::ServerConfig::builder().with_no_client_auth().with_single_cert(certs, key).unwrap();

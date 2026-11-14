@@ -6,7 +6,7 @@ use s3lite_s3client::{credentials, GetObjectOptions, Options, PutObjectOptions};
 use tokio::io::AsyncReadExt;
 
 fn ca_der() -> Vec<u8> {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ca.pem");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ca.crt");
     let certs: Vec<_> = rustls_pemfile::certs(&mut std::io::BufReader::new(std::fs::File::open(path).unwrap())).collect::<Result<_, _>>().unwrap();
     certs[0].as_ref().to_vec()
 }
