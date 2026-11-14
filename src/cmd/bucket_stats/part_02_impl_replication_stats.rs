@@ -74,7 +74,7 @@ impl ReplicationStats {
                 );
             }
         }
-        // calculate large, small and total transfer rates for a minio node
+        // calculate large, small and total transfer rates for a s3.lite node
         let (mut lavg, mut lcurr, mut lpeak, mut savg, mut scurr, mut speak, mut totpeak) =
             (0f64, 0f64, 0f64, 0f64, 0f64, 0f64, 0f64);
         for (_, v) in qs.TgtXferStats.iter() {

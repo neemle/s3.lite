@@ -8,7 +8,7 @@ use crate::internal::once;
 use crate::internal::store;
 use std::path::Path;
 use std::str::FromStr;
-use crate::pkg::net as xnet; // xnet "github.com/pgsty/silo-pkg/v3/net"
+use crate::pkg::net as xnet; // xnet "pkg/net"
 
 // github.com/rabbitmq/amqp091-go -> `lapin` crate
 // TODO(port): amqp091.URI -> kept as its string form (URI.String())

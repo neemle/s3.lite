@@ -67,7 +67,7 @@ impl CoreDNS {
             srvRecord.Key = srvRecord.Key.strip_suffix(srvRecord.Host.as_str()).unwrap_or(&srvRecord.Key).to_string();
 
             // Skip non-bucket entry like for a key
-            // /skydns/net/miniocloud/10.0.0.1 that may exist as
+            // /skydns/net/s3litecloud/10.0.0.1 that may exist as
             // dns entry for the server (rather than the bucket
             // itself).
             if srvRecord.Key == "" {

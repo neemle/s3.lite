@@ -45,8 +45,8 @@ impl prometheus::Collector for minioResourceCollector {
     }
 }
 
-// newMinioResourceCollector describes the collector
-// and returns reference of minio resource Collector
+// newSrvResourceCollector describes the collector
+// and returns reference of s3.lite resource Collector
 // It creates the Prometheus Description which is used
 // to define Metric and  help string
 pub fn newMinioResourceCollector(metricsGroups: Vec<Arc<MetricsGroupV2>>) -> Arc<minioResourceCollector> {

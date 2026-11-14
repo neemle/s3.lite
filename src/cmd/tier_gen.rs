@@ -208,7 +208,7 @@ impl crate::madmin::TierS3 {
 }
 
 impl crate::madmin::TierConfig {
-    /// Go: map of 7, Version, Type (int), Name, then S3, Azure, GCS, MinIO each a nested map or nil.
+    /// Go: map of 7, Version, Type (int), Name, then S3, Azure, GCS, s3.lite each a nested map or nil.
     pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 7);

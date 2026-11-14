@@ -205,7 +205,7 @@ fn append_err(cur: &mut String, msg: String) {
     }
 }
 
-/// GetSysConfig returns config values from the system (only those affecting minio performance)
+/// GetSysConfig returns config values from the system (only those affecting s3.lite performance)
 pub async fn GetSysConfig<C: ?Sized>(ctx: &C, addr: &str) -> SysConfig {
     let mut sc = SysConfig::default();
     sc.NodeCommon.Addr = addr.to_string();
@@ -244,7 +244,7 @@ fn selinux_service() -> Res<SysService> {
     Ok(ss)
 }
 
-/// GetSysServices returns info of sys services that affect minio
+/// GetSysServices returns info of sys services that affect s3.lite
 pub async fn GetSysServices<C: ?Sized>(ctx: &C, addr: &str) -> SysServices {
     let mut ss = SysServices::default();
     ss.NodeCommon.Addr = addr.to_string();

@@ -378,7 +378,7 @@ fn decode_quantum(src: &[u8], si: usize, out: &mut Vec<u8>) -> std::result::Resu
     }
 }
 
-/// check_valid_bucket_name - s3utils.CheckValidBucketName of minio-go (the error is its message).
+/// check_valid_bucket_name - s3utils.CheckValidBucketName of S3 client (the error is its message).
 pub fn check_valid_bucket_name(bucketName: &str) -> std::result::Result<(), String> {
     static VALID: Lazy<regex::Regex> =
         Lazy::new(|| regex::Regex::new(r"^[A-Za-z0-9][A-Za-z0-9.\-_:]{1,61}[A-Za-z0-9]$").unwrap());

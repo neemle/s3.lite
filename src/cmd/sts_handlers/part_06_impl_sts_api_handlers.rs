@@ -104,10 +104,10 @@ impl stsAPIHandlers {
             // gets rejected even when we skip certificate verification. This helps
             // clients detect malformed certificates during testing instead of e.g.
             // a self-signed certificate that works while a comparable certificate
-            // issued by a trusted CA fails due to the MinIO server being less strict
+            // issued by a trusted CA fails due to the s3.lite server being less strict
             // w.r.t. key usage verification.
             //
-            // Basically, MinIO is more consistent (from a client perspective) when
+            // Basically, s3.lite is more consistent (from a client perspective) when
             // we verify the key usage all the time.
             let mut validKeyUsage = false;
             for usage in certificate.ExtKeyUsage.iter() {
@@ -220,7 +220,7 @@ impl stsAPIHandlers {
     }
 
     // AssumeRoleWithCustomToken implements user authentication with custom tokens.
-    // These tokens are opaque to MinIO and are verified by a configured (external)
+    // These tokens are opaque to s3.lite and are verified by a configured (external)
     // Identity Management Plugin.
     //
     // API endpoint: https://minio:9000?Action=AssumeRoleWithCustomToken&Token=xxx

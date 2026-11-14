@@ -933,7 +933,7 @@ fn parseBasicPrivateKey(pemBytes: &[u8]) -> Result<Signer> {
 pub type SessionHandler = Arc<dyn Fn(Channel, Arc<ServerConn>) + Send + Sync>;
 
 /// serve_connection - the SSH server side of one accepted connection (ssh.NewServerConn plus the channel loop of
-/// silo-pkg/sftp.handleConnection). The key exchange and authentication have to finish within `deadline`, `handler`
+/// pkg/sftp.handleConnection). The key exchange and authentication have to finish within `deadline`, `handler`
 /// receives every channel that requested the "sftp" subsystem. An error means the handshake failed.
 pub async fn serve_connection(
     stream: tokio::net::TcpStream,

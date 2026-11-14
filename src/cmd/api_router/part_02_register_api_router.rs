@@ -34,11 +34,11 @@ pub fn registerAPIRouter(router: &mux::Router) {
                     Ok((host, _)) => host,
                     Err(_) => r.Host.clone(),
                 };
-                // Make sure to skip matching minio.<domain>` this is
+                // Make sure to skip matching s3.lite.<domain>` this is
                 // specifically meant for operator/k8s deployment
                 // The reason we need to skip this is for a special
                 // usecase where we need to make sure that
-                // minio.<namespace>.svc.<cluster_domain> is ignored
+                // s3.lite.<namespace>.svc.<cluster_domain> is ignored
                 // by the bucketDNS style to ensure that path style
                 // is available and honored at this domain.
                 //
@@ -210,7 +210,7 @@ pub fn registerAPIRouter(router: &mux::Router) {
         router.Methods(&[http::MethodGet]).
             HandlerFunc(s3APIMiddleware(mv!(api, ListenNotificationHandler), &[noThrottleS3HFlag, traceHdrsS3HFlag])).
             Queries(&["events", "{events:.*}"]);
-        // ResetBucketReplicationStatus - MinIO extension API
+        // ResetBucketReplicationStatus - s3.lite extension API
         router.Methods(&[http::MethodGet]).
             HandlerFunc(s3APIMiddleware(mv!(api, ResetBucketReplicationStatusHandler), &[])).
             Queries(&["replication-reset-status", ""]);
@@ -324,7 +324,7 @@ pub fn registerAPIRouter(router: &mux::Router) {
         router.Methods(&[http::MethodPut]).
             HandlerFunc(s3APIMiddleware(mv!(api, PutBucketNotificationHandler), &[])).
             Queries(&["notification", ""]);
-        // ResetBucketReplicationStart - MinIO extension API
+        // ResetBucketReplicationStart - s3.lite extension API
         router.Methods(&[http::MethodPut]).
             HandlerFunc(s3APIMiddleware(mv!(api, ResetBucketReplicationStartHandler), &[])).
             Queries(&["replication-reset", ""]);
@@ -365,7 +365,7 @@ pub fn registerAPIRouter(router: &mux::Router) {
         router.Methods(&[http::MethodDelete]).
             HandlerFunc(s3APIMiddleware(mv!(api, DeleteBucketHandler), &[]));
 
-        // MinIO extension API for replication.
+        // s3.lite extension API for replication.
         //
         router.Methods(&[http::MethodGet]).
             HandlerFunc(s3APIMiddleware(mv!(api, GetBucketReplicationMetricsV2Handler), &[])).

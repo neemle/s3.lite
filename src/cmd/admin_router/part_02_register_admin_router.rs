@@ -21,16 +21,16 @@ pub fn registerAdminRouter(router: &mut mux::Router, enableConfigOps: bool) {
     ];
 
 	for adminVersion in adminVersions.iter() {
-		// Restart and stop MinIO service type=2
+		// Restart and stop s3.lite service type=2
 		adminRouter.Methods(&[http::MethodPost]).Path(&format!("{}{}", adminVersion, "/service")).HandlerFunc(adminMiddleware(h!(adminAPI, ServiceV2Handler), &[traceAllFlag])).Queries(&["action", "{action:.*}", "type", "2"]);
 
-		// Deprecated: Restart and stop MinIO service.
+		// Deprecated: Restart and stop s3.lite service.
 		adminRouter.Methods(&[http::MethodPost]).Path(&format!("{}{}", adminVersion, "/service")).HandlerFunc(adminMiddleware(h!(adminAPI, ServiceHandler), &[traceAllFlag])).Queries(&["action", "{action:.*}"]);
 
-		// Update all MinIO servers type=2
+		// Update all s3.lite servers type=2
 		adminRouter.Methods(&[http::MethodPost]).Path(&format!("{}{}", adminVersion, "/update")).HandlerFunc(adminMiddleware(h!(adminAPI, ServerUpdateV2Handler), &[traceAllFlag])).Queries(&["updateURL", "{updateURL:.*}", "type", "2"]);
 
-		// Deprecated: Update MinIO servers.
+		// Deprecated: Update s3.lite servers.
 		adminRouter.Methods(&[http::MethodPost]).Path(&format!("{}{}", adminVersion, "/update")).HandlerFunc(adminMiddleware(h!(adminAPI, ServerUpdateHandler), &[traceAllFlag])).Queries(&["updateURL", "{updateURL:.*}"]);
 
 		// Info operations
@@ -214,10 +214,10 @@ pub fn registerAdminRouter(router: &mut mux::Router, enableConfigOps: bool) {
 		// RemoveRemoteTargetHandler
 		adminRouter.Methods(&[http::MethodDelete]).Path(&format!("{}{}", adminVersion, "/remove-remote-target")).HandlerFunc(
 			adminMiddleware(h!(adminAPI, RemoveRemoteTargetHandler), &[])).Queries(&["bucket", "{bucket:.*}", "arn", "{arn:.*}"]);
-		// ReplicationDiff - MinIO extension API
+		// ReplicationDiff - s3.lite extension API
 		adminRouter.Methods(&[http::MethodPost]).Path(&format!("{}{}", adminVersion, "/replication/diff")).HandlerFunc(
 			adminMiddleware(h!(adminAPI, ReplicationDiffHandler), &[])).Queries(&["bucket", "{bucket:.*}"]);
-		// ReplicationMRFHandler - MinIO extension API
+		// ReplicationMRFHandler - s3.lite extension API
 		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/replication/mrf")).HandlerFunc(
 			adminMiddleware(h!(adminAPI, ReplicationMRFHandler), &[])).Queries(&["bucket", "{bucket:.*}"]);
 

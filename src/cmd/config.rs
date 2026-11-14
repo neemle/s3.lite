@@ -16,7 +16,7 @@ pub const kvPrefix: &str = ".kv";
 // Captures all the previous SetKV operations and allows rollback.
 pub const minioConfigHistoryPrefix: &str = const_format::concatcp!(minioConfigPrefix, "/history");
 
-// MinIO configuration file.
+// s3.lite configuration file.
 pub const minioConfigFile: &str = "config.json";
 
 pub async fn listServerConfigHistory(ctx: &Context, objAPI: &dyn ObjectLayer, withData: bool, count: i32) -> Result<Vec<madmin::ConfigHistoryEntry>> {

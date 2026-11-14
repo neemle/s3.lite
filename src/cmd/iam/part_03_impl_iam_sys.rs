@@ -254,7 +254,7 @@ impl IAMSys {
             return Ok(());
         }
 
-        // Notify all other MinIO peers to delete policy
+        // Notify all other s3.lite peers to delete policy
         for nerr in globalNotificationSys.DeletePolicy(ctx, policyName).await.iter() {
             if let Some(e) = &nerr.Err {
                 logger::GetReqInfo(ctx).SetTags("peerAddress", &nerr.Host.String());
@@ -310,7 +310,7 @@ impl IAMSys {
         let updatedAt = self.store().SetPolicy(ctx, policyName, p).await?;
 
         if !self.HasWatcher() {
-            // Notify all other MinIO peers to reload policy
+            // Notify all other s3.lite peers to reload policy
             for nerr in globalNotificationSys.LoadPolicy(ctx, policyName).await.iter() {
                 if let Some(e) = &nerr.Err {
                     logger::GetReqInfo(ctx).SetTags("peerAddress", &nerr.Host.String());
@@ -387,7 +387,7 @@ impl IAMSys {
 
     // CurrentPolicies - returns comma separated policy string, from
     // an input policy after validating if there are any current
-    // policies which exist on MinIO corresponding to the input.
+    // policies which exist on s3.lite corresponding to the input.
     pub async fn CurrentPolicies(&self, policyName: &str) -> Result<String> {
         if !self.Initialized() {
             return Err(errServerNotInitialized.clone().into());
@@ -398,7 +398,7 @@ impl IAMSys {
     }
 
     pub async fn notifyForUser(&self, ctx: &Context, accessKey: &str, isTemp: bool) {
-        // Notify all other MinIO peers to reload user.
+        // Notify all other s3.lite peers to reload user.
         if !self.HasWatcher() {
             for nerr in globalNotificationSys.LoadUser(ctx, accessKey, isTemp).await.iter() {
                 if let Some(e) = &nerr.Err {

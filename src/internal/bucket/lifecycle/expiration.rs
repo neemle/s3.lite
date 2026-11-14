@@ -160,7 +160,7 @@ pub struct Expiration {
     pub Days: ExpirationDays,             // `xml:"Days,omitempty"`
     pub Date: ExpirationDate,             // `xml:"Date,omitempty"`
     pub DeleteMarker: ExpireDeleteMarker, // `xml:"ExpiredObjectDeleteMarker"`
-    // Indicates whether MinIO will remove all versions. If set to true, all versions will be deleted;
+    // Indicates whether s3.lite will remove all versions. If set to true, all versions will be deleted;
     // if set to false the policy takes no action. This action uses the Days/Date to expire objects.
     // This check is verified for latest version of the object.
     pub DeleteAll: Boolean, // `xml:"ExpiredObjectAllVersions"`

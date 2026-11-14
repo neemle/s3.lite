@@ -1,4 +1,4 @@
-//! silo-pkg shim `quick` -- github.com/pgsty/silo-pkg/v3/quick (v3.16.1: quick.go, encoding.go, errorutil.go)
+//! pkg shim `quick` -- pkg/quick (v3.16.1: quick.go, encoding.go, errorutil.go)
 //! Versioned JSON config file helper: load/save a config struct from a local file or from etcd.
 //! Go's `Config` interface is modelled as a concrete struct (it must be `Default` + embeddable).
 //!

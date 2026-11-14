@@ -135,6 +135,6 @@ pub fn adminMiddleware(f: http::HandlerFunc, flags: &[hFlag]) -> http::HandlerFu
     handler
 }
 
-// adminAPIHandlers provides HTTP handlers for MinIO admin API.
+// adminAPIHandlers provides HTTP handlers for s3.lite admin API.
 #[derive(Clone, Copy, Default)]
 pub struct adminAPIHandlers {}

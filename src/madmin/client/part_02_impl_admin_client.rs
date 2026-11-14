@@ -125,7 +125,7 @@ impl AdminClient {
     // Info
     // -----------------------------------------------------------------------
 
-    /// ServerInfo - Connect to a minio server and call Server Admin Info Management API
+    /// ServerInfo - Connect to a s3lite server and call Server Admin Info Management API
     /// to fetch server's information represented by infoMessage structure
     pub async fn ServerInfo(&self) -> Result<super::super::InfoMessage> {
         let body = self
@@ -150,7 +150,7 @@ impl AdminClient {
         v
     }
 
-    /// SRPeerJoin - used only by minio server to send SR join requests to peer servers.
+    /// SRPeerJoin - used only by s3lite server to send SR join requests to peer servers.
     pub async fn SRPeerJoin(&self, r: super::super::SRPeerJoinReq) -> Result<()> {
         let b = serde_json::to_vec(&r)?;
         self.executeBody(
@@ -237,7 +237,7 @@ impl AdminClient {
         Ok(serde_json::from_slice(&body)?)
     }
 
-    /// SRPeerEdit - used only by minio server to update peer endpoint
+    /// SRPeerEdit - used only by s3lite server to update peer endpoint
     /// for a server already in the site replication setup
     pub async fn SRPeerEdit(&self, pi: super::super::PeerInfo) -> Result<()> {
         let b = serde_json::to_vec(&pi)?;
@@ -254,7 +254,7 @@ impl AdminClient {
         Ok(())
     }
 
-    /// SRStateEdit - used only by minio server to update peer state
+    /// SRStateEdit - used only by s3lite server to update peer state
     /// for a server already in the site replication setup
     pub async fn SRStateEdit(&self, state: super::super::SRStateEditReq) -> Result<()> {
         let b = serde_json::to_vec(&state)?;
@@ -271,7 +271,7 @@ impl AdminClient {
         Ok(())
     }
 
-    /// SRPeerRemove - used only by minio server to remove a peer from the site replication setup
+    /// SRPeerRemove - used only by s3lite server to remove a peer from the site replication setup
     pub async fn SRPeerRemove(&self, req: super::super::SRRemoveReq) -> Result<()> {
         let b = serde_json::to_vec(&req)?;
         self.executeBody(

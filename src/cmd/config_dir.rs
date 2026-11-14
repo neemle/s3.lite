@@ -7,7 +7,7 @@ use parking_lot::RwLock as PLRwLock;
 use std::path::Path;
 use std::path::PathBuf;
 
-// New installations use the Silo-branded directory. The legacy directory is
+// New installations use the s3.lite-branded directory. The legacy directory is
 // still selected when it is the only existing choice.
 pub const defaultSiloConfigDir: &str = ".silo";
 pub const legacyMinioConfigDir: &str = ".minio";

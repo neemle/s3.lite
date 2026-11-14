@@ -21,7 +21,7 @@ impl BucketSSEConfigSys {
     }
 }
 
-// validateBucketSSEConfig parses bucket encryption configuration and validates if it is supported by MinIO.
+// validateBucketSSEConfig parses bucket encryption configuration and validates if it is supported by s3.lite.
 pub fn validateBucketSSEConfig(r: &mut dyn std::io::Read) -> Result<sse::BucketSSEConfig> {
     let encConfig = sse::ParseBucketSSEConfig(r)?;
 

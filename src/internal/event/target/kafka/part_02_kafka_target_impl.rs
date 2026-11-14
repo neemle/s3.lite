@@ -199,7 +199,7 @@ impl KafkaTarget {
         let args = &self.args;
 
         let mut config = SaramaConfig::default(); // sarama.NewConfig()
-        // Preserve SILO's default broker protocol when no version is configured.
+        // Preserve s3.lite's default broker protocol when no version is configured.
         config.Version = KafkaVersionT(V2_1_0_0_STR.to_string());
         if args.Version != "" {
             let kafkaVersion = match ParseKafkaVersion(&args.Version) {

@@ -20,8 +20,8 @@ use std::sync::atomic::Ordering;
 use chrono::{DateTime, Utc};
 use super::*;
 
- // github.com/minio/minio-go/v7/pkg/s3utils
- // github.com/minio/minio-go/v7/pkg/set
+ // s3client/pkg/s3utils
+ // s3client/pkg/set
  // runtime/debug
 
 
@@ -49,7 +49,7 @@ pub const maxHeaderSize: usize = 8 * 1024;
 // Maximum size for user-defined metadata - See: https://docs.aws.amazon.com/AmazonS3/latest/dev/UsingMetadata.html
 pub const maxUserDataSize: usize = 2 * 1024;
 
-// maxBuckets upto 500000 for any MinIO deployment.
+// maxBuckets upto 500000 for any s3.lite deployment.
 pub const maxBuckets: usize = 500 * 1000;
 
 // ReservedMetadataPrefix is the prefix of a metadata key which
@@ -108,7 +108,7 @@ pub fn isHTTPHeaderSizeTooLarge(header: &http::Header) -> bool {
     false
 }
 
-// Limits body and header to specific allowed maximum limits as per S3/MinIO API requirements.
+// Limits body and header to specific allowed maximum limits as per S3/s3.lite API requirements.
 pub fn setRequestLimitMiddleware(h: http::Handler) -> http::Handler {
     http::HandlerFunc::new(move |mut w: http::ResponseWriterHandle, mut r: http::Request| {
         let tc = traceCtxtOf(&r);
@@ -145,7 +145,7 @@ pub fn setRequestLimitMiddleware(h: http::Handler) -> http::Handler {
 
 // Reserved bucket.
 pub const minioReservedBucket: &str = "minio";
-pub const minioReservedBucketPath: &str = "/minio"; // SlashSeparator + minioReservedBucket
+pub const minioReservedBucketPath: &str = "/minio"; // SlashSeparator + sysReservedBucket
 
 pub const loginPathPrefix: &str = "/login"; // SlashSeparator + "login"
 

@@ -12,7 +12,7 @@ pub type Req = hyper::Request<hyper::body::Incoming>;
 /// ApiResult is what an endpoint handler returns: the response or the error to render as `ApiError`.
 pub type ApiResult = Result<Resp, BackendError>;
 
-/// SESSION_COOKIE is the cookie that carries the console session token (same name as MinIO Console).
+/// SESSION_COOKIE is the cookie that carries the console session token (same name as s3.lite Console).
 pub const SESSION_COOKIE: &str = "token";
 
 pub fn full_body(data: impl Into<Bytes>) -> Body {

@@ -32,7 +32,7 @@ pub fn setCommonHeaders(w: &mut dyn xhttp::ResponseWriter) {
     w.Header().Set(xhttp::ServerInfo, MinioStoreName);
 
     // Set `x-amz-bucket-region` only if region is set on the server
-    // by default minio uses an empty region.
+    // by default s3.lite uses an empty region.
     let region = globalSite.read().Region();
     if region != "" {
         w.Header().Set(xhttp::AmzBucketRegion, &region);
@@ -75,7 +75,7 @@ pub(crate) fn addS3XMLNS(s: &str) -> std::borrow::Cow<'_, str> {
             return std::borrow::Cow::Owned(format!("<{} xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"{}", name, &rest[end..]));
         }
         // sts-datatypes.go: `xml:"https://sts.amazonaws.com/doc/2011-06-15/ AssumeRole...Response"`; clients such as
-        // minio-go refuse an STS response without the namespace.
+        // S3 client refuse an STS response without the namespace.
         const STS_ROOTS: &[&str] = &[
             "AssumeRoleResponse", "AssumeRoleWithWebIdentityResponse", "AssumeRoleWithClientGrantsResponse",
             "AssumeRoleWithLDAPIdentityResponse", "AssumeRoleWithCertificateResponse", "AssumeRoleWithCustomTokenResponse", "ErrorResponse",
@@ -158,7 +158,7 @@ pub async fn setObjectHeaders(ctx: &Context, w: &mut dyn xhttp::ResponseWriter, 
             if tags.Count() > 0 {
                 w.Header().insert(xhttp::AmzTagCount.to_string(), vec![tags.Count().to_string()]);
                 if opts.Tagging {
-                    // This is MinIO only extension to return back tags along with the count.
+                    // This is s3.lite only extension to return back tags along with the count.
                     w.Header().insert(xhttp::AmzObjectTagging.to_string(), vec![objInfo.UserTags.clone()]);
                 }
             }
@@ -206,10 +206,10 @@ pub async fn setObjectHeaders(ctx: &Context, w: &mut dyn xhttp::ResponseWriter, 
             // compatibility.
             //
             // However, this splitting increases header size and can introduce errors, unlike Go's
-            // mime package in MinIO, which correctly encodes strings with fixed B/Q encodings,
+            // mime package in s3.lite, which correctly encodes strings with fixed B/Q encodings,
             // avoiding S3's heuristic-driven issues.
             //
-            // For MinIO developers, decode S3 metadata with mime.WordDecoder, validate outputs,
+            // For s3.lite developers, decode S3 metadata with mime.WordDecoder, validate outputs,
             // report encoding bugs to AWS, and use ASCII-only metadata to ensure reliable S3 API
             // compatibility.
             // `v` holds Go string bytes: bytes that are not UTF-8 are escaped in the String (msgp::GoStringFromBytes), so the

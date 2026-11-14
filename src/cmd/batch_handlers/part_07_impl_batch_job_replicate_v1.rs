@@ -133,7 +133,7 @@ impl BatchJobReplicateV1 {
                     return false;
                 }
 
-                // if one of source or target is non MinIO, just replicate the top most version like `mc mirror`
+                // if one of source or target is non s3.lite, just replicate the top most version like `mc mirror`
                 let isSourceOrTargetS3 = r.Target.Type == BatchJobReplicateResourceS3 || r.Source.Type == BatchJobReplicateResourceS3;
                 !isSourceOrTargetS3 || info.IsLatest
             })
@@ -184,7 +184,7 @@ impl BatchJobReplicateV1 {
                 let cred = cred.clone();
                 let mut walkCh = walkRx;
                 tokio::spawn(async move {
-                    // Snowball currently needs the high level minio-go Client, not the Core one
+                    // Snowball currently needs the high level S3 client Client, not the Core one
                     let cl = match minio::New(
                         &host,
                         &minio::Options {

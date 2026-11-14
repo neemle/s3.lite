@@ -50,7 +50,7 @@ use super::*;
 impl objectAPIHandlers {
 
     // GetBucketPolicyStatusHandler -  Retrieves the policy status
-    // for an MinIO bucket, indicating whether the bucket is public.
+    // for an s3.lite bucket, indicating whether the bucket is public.
     pub async fn GetBucketPolicyStatusHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "GetBucketPolicyStatus");
 

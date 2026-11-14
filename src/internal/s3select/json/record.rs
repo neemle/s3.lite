@@ -8,7 +8,7 @@ use std::io::Write;
 
 use crate::internal::s3select::jstream;
 use crate::internal::s3select::sql;
-use crate::vendor::csvparser as csv; // github.com/minio/csvparser
+use crate::vendor::csvparser as csv; // csvparser
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //

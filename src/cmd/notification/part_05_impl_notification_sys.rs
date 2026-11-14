@@ -157,7 +157,7 @@ impl NotificationSys {
     }
 
     // GetSysConfig - Get information about system config
-    // (only the config that are of concern to minio)
+    // (only the config that are of concern to s3.lite)
     pub async fn GetSysConfig(&self, ctx: &Context) -> Vec<madmin::SysConfig> {
         let sys = self;
         let reply: Arc<Mutex<Vec<madmin::SysConfig>>> = Arc::new(Mutex::new((0..sys.peerClients.len()).map(|_| madmin::SysConfig::default()).collect()));
@@ -185,7 +185,7 @@ impl NotificationSys {
     }
 
     // GetSysServices - Get information about system services
-    // (only the services that are of concern to minio)
+    // (only the services that are of concern to s3.lite)
     pub async fn GetSysServices(&self, ctx: &Context) -> Vec<madmin::SysServices> {
         let sys = self;
         let reply: Arc<Mutex<Vec<madmin::SysServices>>> = Arc::new(Mutex::new((0..sys.peerClients.len()).map(|_| madmin::SysServices::default()).collect()));

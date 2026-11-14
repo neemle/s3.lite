@@ -1,4 +1,4 @@
-//! condition - IAM policy condition keys, values and functions (github.com/pgsty/silo-pkg/v3/policy/condition).
+//! condition - IAM policy condition keys, values and functions (pkg/policy/condition).
 //!
 //! A port of the Go package: the key names, the condition operators with their value validation and evaluation,
 //! the JSON (un)marshalling of `Condition` blocks and the policy variable substitution.

@@ -10,7 +10,7 @@ use super::*;
 /// Escape character data or an attribute value like Go's `xml.EscapeText`.
 pub(super) fn go_escape_into(out: &mut String, c: char, xxml: bool) {
     match c {
-        // github.com/minio/xxml: control characters 0x00..0x07 are written as numeric references, other characters outside the XML
+        // xxml: control characters 0x00..0x07 are written as numeric references, other characters outside the XML
         // character range become U+FFFD (the standard encoder does the latter for all of them, see `sanitize`).
         '\u{0}'..='\u{7}' if xxml => out.push_str(&format!("&#x{:X};", c as u32)),
         '"' => out.push_str("&#34;"),
@@ -138,7 +138,7 @@ pub fn GoStyle(s: &str) -> String {
     go_style(s, false)
 }
 
-/// GoStyleX is GoStyle for the minio xxml encoder (ListObjects responses): control characters are escaped differently.
+/// GoStyleX is GoStyle for the s3.lite xxml encoder (ListObjects responses): control characters are escaped differently.
 pub fn GoStyleX(s: &str) -> String {
     go_style(s, true)
 }

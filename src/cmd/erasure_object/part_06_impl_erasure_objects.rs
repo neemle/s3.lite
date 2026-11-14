@@ -60,7 +60,7 @@ impl erasureObjects {
 
         // `defer ns.Unlock(lkctx)` is emulated by the explicit unlock after the body block.
         let mut held1: Option<(Arc<dyn RWLocker>, LockContext)> = None;
-        // `defer er.deleteAll(context.Background(), minioMetaTmpBucket, tempObj)`
+        // `defer er.deleteAll(context.Background(), sysMetaTmpBucket, tempObj)`
         let mut deferDeleteTmp: Option<String> = None;
 
         let res: Result<ObjectInfo> = async {

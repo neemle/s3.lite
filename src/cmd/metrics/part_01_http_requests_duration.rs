@@ -66,8 +66,8 @@ pub fn init_metrics() {
     prometheus::MustRegister(Arc::new(minioVersionInfo.clone()));
 }
 
-// newMinioCollector describes the collector
-// and returns reference of minioCollector
+// newSrvCollector describes the collector
+// and returns reference of srvCollector
 // It creates the Prometheus Description which is used
 // to define metric and  help string
 pub fn newMinioCollector() -> minioCollector {
@@ -76,7 +76,7 @@ pub fn newMinioCollector() -> minioCollector {
     }
 }
 
-// minioCollector is the Custom Collector
+// srvCollector is the Custom Collector
 pub struct minioCollector {
     pub desc: Arc<prometheus::Desc>,
 }
@@ -89,7 +89,7 @@ impl minioCollector {
 
     // Collect is called by the Prometheus registry when collecting metrics.
     pub fn Collect(&self, ch: &Sender<prometheus::Metric>) {
-        // Expose MinIO's version information
+        // Expose s3.lite's version information
         minioVersionInfo.WithLabelValues(&[Version, CommitID]).Set(1.0);
 
         storageMetricsPrometheus(ch);
@@ -157,7 +157,7 @@ pub fn nodeHealthMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
     ));
 }
 
-// collects healing specific metrics for MinIO instance in Prometheus specific format
+// collects healing specific metrics for s3.lite instance in Prometheus specific format
 // and sends to given channel
 pub fn healingMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
     let (bgSeq, exists) = globalBackgroundHealState.getHealSequenceByToken(bgHealingUUID);
@@ -211,7 +211,7 @@ pub fn healingMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
     }
 }
 
-// collects http metrics for MinIO server in Prometheus specific format
+// collects http metrics for s3.lite server in Prometheus specific format
 // and sends to given channel
 pub fn httpMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
     let httpStats = globalHTTPStats.toServerHTTPStats(true);
@@ -261,7 +261,7 @@ pub fn httpMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
     }
 }
 
-// collects network metrics for MinIO server in Prometheus specific format
+// collects network metrics for s3.lite server in Prometheus specific format
 // and sends to given channel
 pub fn networkMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
     let connStats = globalConnStats.toServerConnStats();

@@ -25,7 +25,7 @@ pub struct KubernetesInfo {
     pub Error: String,
 }
 
-/// SysHealthInfo - Includes hardware and system information of the MinIO cluster
+/// SysHealthInfo - Includes hardware and system information of the s3.lite cluster
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SysHealthInfo {
@@ -51,7 +51,7 @@ pub struct SysHealthInfo {
     pub KubernetesInfo: KubernetesInfo,
 }
 
-/// MinioConfig contains minio configuration of a node.
+/// SrvConfig contains s3.lite configuration of a node.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct MinioConfig {
@@ -131,7 +131,7 @@ fn sorted_string_map<S: serde::Serializer>(m: &HashMap<String, String>, s: S) ->
     s.collect_map(m.iter().collect::<std::collections::BTreeMap<_, _>>())
 }
 
-/// MinioInfo contains MinIO server and object storage information.
+/// SrvInfo contains s3.lite server and object storage information.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct MinioInfo {
@@ -167,7 +167,7 @@ pub struct MinioInfo {
     pub Metrics: Option<super::super::RealtimeMetrics>,
 }
 
-/// MinioHealthInfo - Includes MinIO confifuration information
+/// SrvHealthInfo - Includes s3.lite confifuration information
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct MinioHealthInfo {
@@ -179,7 +179,7 @@ pub struct MinioHealthInfo {
     pub Info: MinioInfo,
 }
 
-/// HealthInfo - MinIO cluster's health Info
+/// HealthInfo - s3.lite cluster's health Info
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct HealthInfo {

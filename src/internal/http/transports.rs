@@ -184,7 +184,7 @@ impl ConnSettings {
             WriteBufferSize: WriteBufferSize,
             ReadBufferSize: ReadBufferSize,
             IdleConnTimeout: Duration::from_secs(15),
-            ResponseHeaderTimeout: Duration::from_secs(15 * 60), // Conservative timeout is the default (for MinIO internode)
+            ResponseHeaderTimeout: Duration::from_secs(15 * 60), // Conservative timeout is the default (for s3.lite internode)
             TLSHandshakeTimeout: Duration::from_secs(10),
             TLSClientConfig: Some(Box::new(tlsClientConfig)),
             ForceAttemptHTTP2: self.EnableHTTP2,
@@ -219,7 +219,7 @@ impl ConnSettings {
         tr
     }
 
-    // NewInternodeHTTPTransport returns transport for internode MinIO connections.
+    // NewInternodeHTTPTransport returns transport for internode s3.lite connections.
     pub fn NewInternodeHTTPTransport(&self, maxIdleConnsPerHost: i32) -> Box<dyn Fn() -> Arc<dyn RoundTripper> + Send + Sync> {
         let mut tr = self.getDefaultTransport(maxIdleConnsPerHost);
 

@@ -14,7 +14,7 @@ use chrono::{DateTime, Utc};
 #[serde(transparent)]
 pub struct LogMask(pub u64);
 
-// madmin-go api-log.go: LogMaskMinIO = 1 << iota, then one bit per level, LogMaskAll = (1 << iota) - 1 (iota = 7
+// madmin-go api-log.go: LogMaskSrv = 1 << iota, then one bit per level, LogMaskAll = (1 << iota) - 1 (iota = 7
 // there).
 pub const LogMaskMinIO: LogMask = LogMask(1 << 0); // Deprecated Jan 2024
 pub const LogMaskApplication: LogMask = LogMask(1 << 1); // Deprecated Jan 2024

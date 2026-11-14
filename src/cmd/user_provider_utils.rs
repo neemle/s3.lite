@@ -10,8 +10,8 @@ use crate::vendor::context::Context;
 // (GNU AGPLv3, see original source header)
 
 // "context", "strings"
-// "github.com/minio/madmin-go/v3"
-// "github.com/minio/minio/internal/auth"
+// "madmin-go/v3"
+// "internal/auth"
 use crate::internal::auth;
 use crate::madmin;
 

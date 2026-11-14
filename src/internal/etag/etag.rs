@@ -274,7 +274,7 @@ pub fn Decrypt(key: &[u8], etag: ETag) -> Result<ETag> {
 //   header  = version | cipher | payload size - 1 (u16 LE) | 12 bytes: 1.0 = seq (u32 LE) + nonce (8);
 //             2.0 = random value, top bit of its first byte marks the final package
 //   AEAD nonce = header[4..16] (2.0: with the sequence number XOR-ed into its last four bytes, LE),
-//   additional data = header[0..4]  (minio/sio dare.go authEncV10 / authEncV20)
+//   additional data = header[0..4]  (sio dare.go authEncV10 / authEncV20)
 fn dareDecryptBuffer(key: &[u8], data: &[u8]) -> Result<Vec<u8>> {
     use aes_gcm::aead::{generic_array::GenericArray, Aead, KeyInit, Payload};
     const headerSize: usize = 16;

@@ -1,4 +1,4 @@
-//! silo-pkg shim `mimedb` (owner: G5) -- github.com/pgsty/silo-pkg/v3/mimedb (db.go + resolve-db.go, v3.16.1)
+//! pkg shim `mimedb` (owner: G5) -- pkg/mimedb (db.go + resolve-db.go, v3.16.1)
 //! Extension -> MIME type database: the real 1203 entry table (generated from db.go).
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;

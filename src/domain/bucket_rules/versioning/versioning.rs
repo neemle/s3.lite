@@ -37,7 +37,7 @@ pub struct Versioning {
     // MFADelete State    `xml:"MFADelete,omitempty"` // not supported yet.
     #[serde(rename = "Status", default, skip_serializing_if = "String::is_empty")]
     pub Status: State,
-    // MinIO extension - allows selective, prefix-level versioning exclusion.
+    // s3.lite extension - allows selective, prefix-level versioning exclusion.
     // Requires versioning to be enabled
     #[serde(rename = "ExcludedPrefixes", default, skip_serializing_if = "Vec::is_empty")]
     pub ExcludedPrefixes: Vec<ExcludedPrefix>,

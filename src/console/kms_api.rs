@@ -163,7 +163,7 @@ pub async fn logs(call: &Call) -> ApiResult {
     Err(BackendError { status: 500, message: super::server_port::DEFAULT_MESSAGE.into(), detail })
 }
 
-/// releases answers `GET /releases`: Silo does not query upstream release feeds.
+/// releases answers `GET /releases`: s3.lite does not query upstream release feeds.
 pub fn releases(call: &Call) -> ApiResult {
     if call.q("repo").is_empty() {
         return Ok(super::go_api::missing("repo", "query"));

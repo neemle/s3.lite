@@ -13,7 +13,7 @@ use super::*;
 
 // Originally from https://github.com/gorilla/handlers with following license
 // https://raw.githubusercontent.com/gorilla/handlers/master/LICENSE, forked
-// and heavily modified for MinIO's internal needs.
+// and heavily modified for s3.lite's internal needs.
 
 
 
@@ -23,7 +23,7 @@ use super::*;
 
 
 
- // TODO(port): github.com/pgsty/silo-pkg/v3/env
+ // TODO(port): pkg/env
 
 // De-facto standard header keys.
 pub const xForwardedFor: &str = "X-Forwarded-For";
@@ -115,7 +115,7 @@ pub(super) fn ensure_init() {
 // ConfigureSourceIPTrust reads the trust policy out of the environment and
 // installs it. The server calls this after loading MINIO_CONFIG_ENV_FILE, which
 // happens long after package initialisation: a policy read only at init would
-// miss every deployment that configures MinIO through an environment file and
+// miss every deployment that configures s3.lite through an environment file and
 // would silently leave the historical trust-any-peer mode in place.
 //
 // Not safe to call once requests are being served.
@@ -344,7 +344,7 @@ pub fn GetSourceIPFromHeaders(r: &crate::vendor::net_http::Request) -> String {
     }
 }
 
-// unverifiedSourceIP reads the headers the way MinIO always has, taking the
+// unverifiedSourceIP reads the headers the way s3.lite always has, taking the
 // left-most X-Forwarded-For entry and falling back through X-Real-IP to RFC 7239
 // Forwarded. Every value here is a claim by whoever sent it.
 pub fn unverifiedSourceIP(r: &crate::vendor::net_http::Request) -> String {

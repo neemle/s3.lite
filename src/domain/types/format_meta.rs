@@ -32,7 +32,7 @@ pub struct formatMetaV1 {
     // Format indicates the backend format type, supports two values 'xl' and 'fs'.
     #[serde(rename = "format", default)]
     pub Format: String,
-    // ID is the identifier for the minio deployment
+    // ID is the identifier for the s3.lite deployment
     #[serde(rename = "id", default)]
     pub ID: String,
 }

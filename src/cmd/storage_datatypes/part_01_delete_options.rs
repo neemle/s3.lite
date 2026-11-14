@@ -280,7 +280,7 @@ pub struct FileInfo {
     #[serde(rename = "m")]
     pub Mode: u32,
 
-    // WrittenByVersion is the unix time stamp of the MinIO
+    // WrittenByVersion is the unix time stamp of the s3.lite
     // version that created this version of the object.
     #[serde(rename = "wv")]
     pub WrittenByVersion: u64,

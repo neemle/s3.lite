@@ -240,12 +240,12 @@ impl adminAPIHandlers {
         }
     }
 
-    // ImportIAM - imports all IAM info into MinIO
+    // ImportIAM - imports all IAM info into s3.lite
     pub async fn ImportIAM(&self, w: &mut dyn ResponseWriter, r: &mut Request) {
         self.importIAM(w, r, "").await;
     }
 
-    // ImportIAMV2 - imports all IAM info into MinIO
+    // ImportIAMV2 - imports all IAM info into s3.lite
     pub async fn ImportIAMV2(&self, w: &mut dyn ResponseWriter, r: &mut Request) {
         self.importIAM(w, r, "v2").await;
     }

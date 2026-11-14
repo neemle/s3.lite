@@ -1,6 +1,6 @@
 //! A panicking request handler must not take the server down (DOS-79).
 //!
-//! Go recovers a handler panic per request: net/http logs it and drops the connection, MinIO's criticalErrorHandler
+//! Go recovers a handler panic per request: net/http logs it and drops the connection, s3.lite's criticalErrorHandler
 //! (the outermost handler) logs it and answers 500 InternalError; the process keeps serving. These tests run the real
 //! `internal::http::Server` (hyper, the production accept loop) over TCP with handlers that panic, several times in a
 //! row, in every shape the port uses (async handler, sync handler, a panic inside a sync-over-async bridge, the

@@ -83,7 +83,7 @@ impl stsAPIHandlers {
                     // at all.  This is to support clients like the AWS SDKs
                     // or CLI that will not allow an AssumeRoleWithWebIdentity
                     // call without a RoleARN parameter - for these cases the
-                    // user can supply a dummy ARN, which Minio will ignore.
+                    // user can supply a dummy ARN, which s3.lite will ignore.
                     roleArn = openid::DummyRoleARN.clone();
                     isRolePolicyProvider = false;
                 }
@@ -129,7 +129,7 @@ impl stsAPIHandlers {
             claims.insert(roleArnClaim.to_string(), serde_json::json!(roleArn.String()));
         } else {
             // If no role policy is configured, then we use claims from the
-            // JWT. This is a MinIO STS API specific value, this value
+            // JWT. This is a s3.lite STS API specific value, this value
             // should be set and configured on your identity provider as
             // part of JWT custom claims.
             let (policySet, ok) = policy::GetPoliciesFromClaims(&claims.0, &iamPolicyClaimNameOpenID());

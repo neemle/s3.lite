@@ -6,7 +6,7 @@ use crate::prelude::*;
 // Go: func init() -- build tag darwin && amd64; runs automatically at program start.
 #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
 pub fn init() {
-    // All MinIO operations must be under UTC.
+    // All s3.lite operations must be under UTC.
     unsafe { std::env::set_var("TZ", "UTC") };
 
     // Temporary workaround for

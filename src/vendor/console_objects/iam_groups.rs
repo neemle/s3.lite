@@ -64,7 +64,7 @@ impl IamSysBackend {
         globalIAMSys.SetGroupStatus(&self.ctx, name, enabled).await.map(|_| ()).map_err(|e| self.err(&e))
     }
 
-    /// group_remove deletes an empty group (a group with members must be emptied first, as in MinIO).
+    /// group_remove deletes an empty group (a group with members must be emptied first, as in s3.lite).
     pub(super) async fn group_remove(&self, name: &str) -> BackendResult<()> {
         self.group_get(name).await?;
         let (_, res) = globalIAMSys.RemoveUsersFromGroup(&self.ctx, name, Vec::new()).await;

@@ -353,7 +353,7 @@ impl peerRESTServer {
         (madminOSInfo.NewJSONWith(Box::new(info)), None)
     }
 
-    // GetProcInfoHandler - returns this MinIO process information.
+    // GetProcInfoHandler - returns this s3.lite process information.
     pub async fn GetProcInfoHandler(&self, _: &mut grid::MSS) -> (grid::JSON<madmin::ProcInfo>, Option<grid::RemoteErr>) {
         let info = madmin::GetProcInfo(&context::Background(), &globalLocalNodeName.read()).await;
         (madminProcInfo.NewJSONWith(Box::new(info)), None)

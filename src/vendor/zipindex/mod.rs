@@ -1,4 +1,4 @@
-//! vendor shim `zipindex` (owner: G3) -- stand-in for github.com/minio/zipindex.
+//! vendor shim `zipindex` (owner: G3) -- stand-in for zipindex.
 //!
 //! * `ReadDir(tail, zipSize, filter)` parses the zip central directory from the tail of an archive
 //!   (supports zip64) and returns `Files`; if more of the tail is needed it fails with `ErrNeedMoreData`.

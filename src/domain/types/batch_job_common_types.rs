@@ -213,7 +213,7 @@ impl BatchJobRetry {
 }
 
 //   # snowball based archive transfer is by default enabled when source
-//   # is local and target is remote which is also minio.
+//   # is local and target is remote which is also s3.lite.
 //   snowball:
 //     disable: false # optionally turn-off snowball archive transfer
 //     batch: 100 # upto this many objects per archive

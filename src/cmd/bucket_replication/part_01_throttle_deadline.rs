@@ -173,7 +173,7 @@ pub async fn validateReplicationDestination(ctx: &Context, bucket: &str, rCfg: &
 
 /// performs a http request to remote endpoint to check if deployment id of remote endpoint is same as
 /// local cluster deployment id. This is to prevent replication to self, especially in case of a loadbalancer
-/// in front of MinIO.
+/// in front of s3.lite.
 pub async fn checkRemoteEndpoint(ctx: &Context, epURL: &url::URL) -> Result<()> {
     let reqURL = url::URL {
         Scheme: epURL.Scheme.clone(),
@@ -259,7 +259,7 @@ pub async fn mustReplicate(ctx: &Context, bucket: &str, object: &str, mopts: mus
     }
 
     // Disable server-side replication on object prefixes which are excluded
-    // from versioning via the MinIO bucket versioning extension.
+    // from versioning via the s3.lite bucket versioning extension.
     if !globalBucketVersioningSys.PrefixEnabled(bucket, object).await {
         return dsc;
     }

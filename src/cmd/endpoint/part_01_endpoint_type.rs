@@ -234,7 +234,7 @@ pub fn NewEndpoint(arg: &str) -> Result<Endpoint> {
         // On windows having a preceding SlashSeparator will cause problems, if the
         // command line already has C:/<export-folder/ in it. Final resulting
         // path on windows might become C:/C:/ this will cause problems
-        // of starting Silo properly in distributed mode on Windows.
+        // of starting s3.lite properly in distributed mode on Windows.
         // As a special case make sure to trim the separator.
 
         // NOTE: It is also perfectly fine for windows users to have a path
@@ -253,7 +253,7 @@ pub fn NewEndpoint(arg: &str) -> Result<Endpoint> {
     } else {
         // Only check if the arg is an ip address and ask for scheme since its absent.
         // localhost, example.com, any FQDN cannot be disambiguated from a regular file path such as
-        // /mnt/export1. So we go ahead and start Silo in FS mode in these cases.
+        // /mnt/export1. So we go ahead and start s3.lite in FS mode in these cases.
         if isHostIP(arg) {
             return Err(anyhow!("invalid URL endpoint format: missing scheme http or https"));
         }

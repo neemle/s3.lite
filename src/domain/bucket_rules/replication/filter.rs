@@ -4,7 +4,7 @@ use super::*;
 use crate::prelude::*;
 
 use once_cell::sync::Lazy;
-// TODO(port): github.com/minio/minio-go/v7/pkg/tags location in the crate
+// TODO(port): s3client/pkg/tags location in the crate
 use crate::minio_go::pkg::tags;
 
 pub static errInvalidFilter: crate::vendor::errors::SentinelErr =

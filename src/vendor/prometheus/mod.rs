@@ -5,7 +5,7 @@
 //! (+ Vec variants) and text exposition via `expfmt`.
 //!
 //! Collector shape: async (tokio mpsc senders by value), matching `#[async_trait] impl prometheus::Collector`
-//! in metrics_v2.rs / metrics_resource.rs. Sync (std mpsc) collectors such as metrics.rs `minioCollector` and
+//! in metrics_v2.rs / metrics_resource.rs. Sync (std mpsc) collectors such as metrics.rs `srvCollector` and
 //! metrics_v3_types.rs `MetricsGroup` should `impl prometheus::SyncCollector` (same method shapes as their
 //! current placeholder) which is bridged to `Collector` by a blanket impl.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]

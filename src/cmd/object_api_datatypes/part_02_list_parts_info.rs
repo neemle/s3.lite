@@ -155,7 +155,7 @@ pub struct ListObjectVersionsInfo {
     // request to get next set of objects.
     //
     // NOTE: AWS S3 returns NextMarker only if you have delimiter request parameter specified,
-    //       MinIO always returns NextMarker.
+    //       s3.lite always returns NextMarker.
     pub NextMarker: String,
 
     // NextVersionIDMarker may be set of IsTruncated is true
@@ -182,7 +182,7 @@ pub struct ListObjectsInfo {
     // request to get next set of objects.
     //
     // NOTE: AWS S3 returns NextMarker only if you have delimiter request parameter specified,
-    //       MinIO always returns NextMarker.
+    //       s3.lite always returns NextMarker.
     pub NextMarker: String,
 
     // List of objects info for this request.

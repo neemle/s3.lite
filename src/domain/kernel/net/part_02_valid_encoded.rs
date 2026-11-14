@@ -213,7 +213,7 @@ impl URL {
         if !isDefaultPort {
             return None;
         }
-        // Like silo-pkg, the bare name is used (an IPv6 literal loses its brackets).
+        // Like pkg, the bare name is used (an IPv6 literal loses its brackets).
         Some(host.Name.clone())
     }
 

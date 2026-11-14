@@ -1,4 +1,4 @@
-//! DOS-83: volumes written by old MinIO releases. The expected values in tests/fixtures/go_legacy/vectors.json come from the
+//! DOS-83: volumes written by old s3.lite releases. The expected values in tests/fixtures/go_legacy/vectors.json come from the
 //! real Go code (scripts/go_oracle/legacy_vectors.sh, scratch test zz_oracle_legacyvec_test.go compiled into package cmd of
 //! go-src with `go test -overlay`):
 //!   * xl.json (pre-2020 object metadata): how getFileInfo / getAllFileInfoVersions decode the document written by the

@@ -59,7 +59,7 @@ impl TierConfigMgr {
         let d: Arc<dyn WarmBackend> = Arc::from(newWarmBackend(tier.clone(), true).await?);
 
         if !ignoreInUse {
-            // Check if warmbackend is in use by other MinIO tenants
+            // Check if warmbackend is in use by other s3.lite tenants
             let inUse = d.InUse().await?;
             if inUse {
                 return Err(Error::new(errTierBackendInUse.clone()));
@@ -254,7 +254,7 @@ impl TierConfigMgr {
 
         // Note: Local variables with names ek, oek, etc are named inline with
         // acronyms defined here -
-        // https://github.com/minio/minio/blob/master/docs/security/README.md#acronyms
+        // https://blob/master/docs/security/README.md#acronyms
 
         // Encrypt json encoded tier configurations
         let mut metadata: HashMap<String, String> = HashMap::new();
@@ -327,7 +327,7 @@ impl TierConfigMgr {
             Duration::from_secs_f64(rand::random::<f64>() * 5.0)
         };
 
-        // To avoid all MinIO nodes reading the tier config object at the same
+        // To avoid all s3.lite nodes reading the tier config object at the same
         // time.
         let mut t = Box::pin(tokio::time::sleep(tierCfgRefresh + randInterval()));
         loop {

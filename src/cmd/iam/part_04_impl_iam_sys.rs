@@ -336,7 +336,7 @@ impl IAMSys {
     }
 
     pub async fn notifyForServiceAccount(&self, ctx: &Context, accessKey: &str) {
-        // Notify all other Minio peers to reload the service account
+        // Notify all other s3.lite peers to reload the service account
         if !self.HasWatcher() {
             for nerr in globalNotificationSys.LoadServiceAccount(ctx, accessKey).await.iter() {
                 if let Some(e) = &nerr.Err {

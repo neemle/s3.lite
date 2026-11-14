@@ -186,7 +186,7 @@ impl peerRESTClient {
         Ok(v.ValueOrZero())
     }
 
-    // GetProcInfo - fetch MinIO process information for a remote node.
+    // GetProcInfo - fetch s3.lite process information for a remote node.
     pub async fn GetProcInfo(&self, ctx: &grid::Context) -> Result<madmin::ProcInfo> {
         let conn = (self.gridConn)();
         let resp = getProcInfoRPC.Call(ctx.clone(), asRequester(&conn), grid::NewMSS()).await?;

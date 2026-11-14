@@ -21,7 +21,7 @@ pub struct OptsSFTP {
     pub SSHPrivateKey: String,
 }
 
-/// Opts holds MinIO configuration options
+/// Opts holds s3.lite configuration options
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Opts {
     #[serde(rename = "ftp", default)]
@@ -54,7 +54,7 @@ pub struct ServerConfigCommon {
     pub Options: Opts,
 }
 
-/// ServerConfigV1 represents a MinIO configuration file v1
+/// ServerConfigV1 represents a s3.lite configuration file v1
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ServerConfigV1 {
     #[serde(flatten)]
@@ -74,7 +74,7 @@ pub struct ServerConfigPool {
     pub SetDriveCount: u64,
 }
 
-/// ServerConfig represents a MinIO configuration file
+/// ServerConfig represents a s3.lite configuration file
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ServerConfig {
     #[serde(flatten)]

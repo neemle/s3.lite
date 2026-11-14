@@ -65,7 +65,7 @@ impl HttpTestServer {
     }
 }
 
-// github.com/minio/mux Router: exact-path routes only (all the test grid needs).
+// mux Router: exact-path routes only (all the test grid needs).
 #[derive(Clone, Default)]
 pub struct MuxRouter {
     routes: Arc<parking_lot::Mutex<HashMap<String, HttpHandlerFunc>>>,

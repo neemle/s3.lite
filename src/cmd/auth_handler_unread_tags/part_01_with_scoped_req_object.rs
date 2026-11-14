@@ -17,7 +17,7 @@ use super::*;
 
 // Copyright (c) 2026 Denis Babchuk
 //
-// This file is part of Silo Object Storage stack
+// This file is part of the s3.lite object storage server
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published by

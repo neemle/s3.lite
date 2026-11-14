@@ -56,7 +56,7 @@ pub struct Config {
 static configLock: parking_lot::RwLock<()> = parking_lot::RwLock::new(());
 
 impl Config {
-    // Registered reports false because Silo does not use MinIO SUBNET. The
+    // Registered reports false because s3.lite does not use s3.lite SUBNET. The
     // inherited credentials remain parseable for configuration compatibility.
     pub fn Registered(&self) -> bool {
         false

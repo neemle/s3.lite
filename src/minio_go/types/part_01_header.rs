@@ -237,7 +237,7 @@ impl ErrorResponse {
 ///
 /// For example:
 ///
-///   import s3 "github.com/minio/minio-go/v7"
+///   import s3 "s3client"
 ///   ...
 ///   ...
 ///   reader, stat, err := s3.GetObject(...)
@@ -365,7 +365,7 @@ impl From<&URL> for crate::vendor::url::URL {
 // ---------------------------------------------------------------------------------------------
 // Options
 
-/// Options for New method (Go: minio.Options). `T` is the HTTP transport type (Go: http.RoundTripper);
+/// Options for New method (Go: s3c.Options). `T` is the HTTP transport type (Go: http.RoundTripper);
 /// it is generic so call sites can hand over whatever the vendor `net/http` shim defines.
 #[derive(Debug, Clone)]
 pub struct Options<T = ()> {

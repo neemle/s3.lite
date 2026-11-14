@@ -320,7 +320,7 @@ pub async fn getProxyTargets(ctx: &Context, bucket: &str, object: &str, opts: &O
     tgts
 }
 
-// Go: *minio.Object is an io.Reader.
+// Go: *s3c.Object is an io.Reader.
 #[async_trait::async_trait]
 impl crate::vendor::io::Reader for minio::Object {
     async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {

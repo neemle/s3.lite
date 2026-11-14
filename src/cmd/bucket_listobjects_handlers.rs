@@ -14,7 +14,7 @@ use crate::pkg::policy;
 
 // Validate all the ListObjects query arguments, returns an APIErrorCode
 // if one of the args do not meet the required conditions.
-// Special conditions required by MinIO server are as below
+// Special conditions required by s3.lite server are as below
 //   - delimiter if set should be equal to '/', otherwise the request is rejected.
 //   - marker if set should have a common prefix with 'prefix' param, otherwise
 //     the request is rejected.
@@ -138,7 +138,7 @@ impl objectAPIHandlers {
     // criteria to return a subset of the objects in a bucket.
     //
     // NOTE: It is recommended that this API to be used for application development.
-    // MinIO continues to support ListObjectsV1 and V2 for supporting legacy tools.
+    // s3.lite continues to support ListObjectsV1 and V2 for supporting legacy tools.
     pub async fn ListObjectsV2MHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "ListObjectsV2M");
         self.listObjectsV2Handler(ctx, w, r, true).await;
@@ -151,7 +151,7 @@ impl objectAPIHandlers {
     // criteria to return a subset of the objects in a bucket.
     //
     // NOTE: It is recommended that this API to be used for application development.
-    // MinIO continues to support ListObjectsV1 for supporting legacy tools.
+    // s3.lite continues to support ListObjectsV1 for supporting legacy tools.
     pub async fn ListObjectsV2Handler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "ListObjectsV2");
         self.listObjectsV2Handler(ctx, w, r, false).await;

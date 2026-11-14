@@ -11,10 +11,10 @@ use std::sync::LazyLock;
 
 // "encoding/json", "io", "net/http", "strconv"
 // jsoniter "github.com/json-iterator/go"
-// "github.com/minio/madmin-go/v3"
-// "github.com/minio/minio/internal/config/storageclass"
-// "github.com/minio/mux"
-// "github.com/pgsty/silo-pkg/v3/policy"
+// "madmin-go/v3"
+// "internal/config/storageclass"
+// "mux"
+// "pkg/policy"
 use crate::internal::config::storageclass;
 use crate::internal::http as xhttp;
 use crate::madmin;

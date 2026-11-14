@@ -22,7 +22,7 @@ pub fn getDefaultOpts(header: &http::Header, copySource: bool, metadata: Option<
     let mut err: Option<Error> = None;
 
     let mut opts = ObjectOptions { UserDefined: metadata.clone().unwrap_or_default(), ..Default::default() };
-    // TODO(port): header[xhttp.MinIOSourceProxyRequest] key-presence check
+    // TODO(port): header[xhttp.SrvSourceProxyRequest] key-presence check
     let v = header.Values(xhttp::MinIOSourceProxyRequest);
     if !v.is_empty() {
         opts.ProxyHeaderSet = true;

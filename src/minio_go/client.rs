@@ -1,4 +1,4 @@
-//! minio-go v7 Client.
+//! S3 client v7 Client.
 //!
 //! Signatures follow the Go API with `context.Context` kept as a leading, *generic* argument
 //! (`ctx: &C`, any type, ignored) because call sites pass `&Context`, `&CancellationToken`,
@@ -44,7 +44,7 @@ impl std::fmt::Debug for Client {
     }
 }
 
-/// New - instantiate minio client Client, adds automatic verification of signature.
+/// New - instantiate s3.lite client Client, adds automatic verification of signature.
 pub fn New<O: IntoOptions>(endpoint: &str, opts: O) -> Result<Client> {
     let opts = opts.into_options();
     if endpoint.trim() == "" {
@@ -227,7 +227,7 @@ impl Client {
 
     /// MakeBucket creates a new bucket with bucketName with a context to control cancellations and timeouts.
     pub async fn MakeBucket<C: ?Sized>(&self, ctx: &C, bucketName: &str, opts: MakeBucketOptions) -> Result<()> {
-        // minio-go makeBucket: s3utils.CheckValidBucketNameStrict (a plain error, not an ErrorResponse)
+        // S3 client makeBucket: s3utils.CheckValidBucketNameStrict (a plain error, not an ErrorResponse)
         super::pkg::s3utils::CheckValidBucketNameStrict(bucketName)?;
         let c = &*self.inner;
         let mut location = if opts.Region != "" {
@@ -593,12 +593,12 @@ impl Client {
         rx
     }
 
-    /// PutObjectsSnowball - put a stream of objects as a single tar archive (MinIO extension).
+    /// PutObjectsSnowball - put a stream of objects as a single tar archive (s3.lite extension).
     pub async fn PutObjectsSnowball<C: ?Sized>(&self, ctx: &C, bucketName: &str, opts: SnowballOptions, mut objs: mpsc::Receiver<SnowballObject>) -> Result<()> {
         super::snowball::putObjectsSnowball(self, bucketName, opts, objs).await
     }
 
-    /// PutObjectFanOut - MinIO extension fan-out PUT.
+    /// PutObjectFanOut - s3.lite extension fan-out PUT.
     pub async fn PutObjectFanOut<C: ?Sized, R: IoReader>(&self, ctx: &C, bucketName: &str, fanOutData: R, fanOutReq: Vec<PutObjectFanOutEntry>) -> Result<Vec<PutObjectFanOutResponse>> {
         super::snowball::putObjectFanOut(self, bucketName, fanOutData, fanOutReq).await
     }
@@ -1227,7 +1227,7 @@ impl ClientInner {
         Ok(self.uploadInfo(bucket, object, sz, resp.headers()))
     }
 
-    // minio-go putObjectMultipartStreamNoLength: an upload of unknown size is always a multipart upload (even for an
+    // S3 client putObjectMultipartStreamNoLength: an upload of unknown size is always a multipart upload (even for an
     // empty or a one part object), in parts of optimalPartInfo(-1) = ceil(5TiB / 10000 / 16MiB) * 16MiB bytes.
     pub(super) async fn putObjectUnknownSize<R: IoReader>(&self, bucket: &str, object: &str, reader: &mut R, opts: &PutObjectOptions) -> Result<UploadInfo> {
         const UNKNOWN_SIZE_PART: usize = 33 * 16 * 1024 * 1024;
@@ -1324,7 +1324,7 @@ impl ClientInner {
 
     pub(super) async fn newMultipartUpload(&self, bucket: &str, object: &str, opts: &PutObjectOptions) -> Result<String> {
         let mut meta = self.putMeta(bucket, object, opts).q("uploads", "");
-        // minio-go initiateMultipartUpload: a replicated multipart upload keeps the version id of the source
+        // S3 client initiateMultipartUpload: a replicated multipart upload keeps the version id of the source
         if opts.Internal.SourceVersionID != "" {
             if opts.Internal.SourceVersionID != "null" && uuid::Uuid::parse_str(&opts.Internal.SourceVersionID).is_err() {
                 return Err(errInvalidArgument(&format!("invalid versionId {:?}", opts.Internal.SourceVersionID)));
@@ -1365,7 +1365,7 @@ impl ClientInner {
         body.push_str("</CompleteMultipartUpload>");
         let mut hdrs = opts.Header();
         // Content-Type of the complete request is the XML; object metadata travels in the same headers
-        // as minio-go (customHeader: opts.Header()) except the ones that would collide.
+        // as S3 client (customHeader: opts.Header()) except the ones that would collide.
         hdrs.remove("Content-Type");
         let mut meta = ReqMeta::new(bucket, object).q("uploadId", uploadID).headerMap(&hdrs).xmlBody(body.into_bytes());
         if super::pkg::s3utils::IsAmazonEndpoint(&self.endpointURL.Host) {

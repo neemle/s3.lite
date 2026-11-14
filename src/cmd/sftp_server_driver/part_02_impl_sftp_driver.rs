@@ -193,13 +193,13 @@ impl sftpDriver {
     }
 }
 
-// toOsFileInfo converts a minioFileInfo into the concrete os::FileInfo.
+// toOsFileInfo converts a srvFileInfo into the concrete os::FileInfo.
 fn toOsFileInfo(m: minioFileInfo) -> Arc<os::FileInfo> {
     Arc::new(os::FileInfo::new(&m.Name(), m.Size(), m.Mode(), m.ModTime(), m.isDir))
 }
 
 // listerAt []os.FileInfo
-// TODO(compile): minioFileInfo (ftp_server_driver) must convert into os::FileInfo (concrete struct) at push sites
+// TODO(compile): srvFileInfo (ftp_server_driver) must convert into os::FileInfo (concrete struct) at push sites
 #[derive(Clone, Default)]
 pub struct listerAt(pub Vec<Arc<os::FileInfo>>);
 

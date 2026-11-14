@@ -1,4 +1,4 @@
-//! `*minio.Object`: a lazily fetched, seekable handle to a remote object (api-get-object.go).
+//! `*s3c.Object`: a lazily fetched, seekable handle to a remote object (api-get-object.go).
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::base::*;
 use futures::{Stream, StreamExt};
@@ -358,7 +358,7 @@ pub(super) fn getMeta(bucket: &str, object: &str, opts: &GetObjectOptions) -> Re
     meta.headerMap(&getObjectHeader(opts))
 }
 
-/// GetObjectOptions.Header with the MinIO internal (replication) headers.
+/// GetObjectOptions.Header with the s3.lite internal (replication) headers.
 pub(super) fn getObjectHeader(o: &GetObjectOptions) -> HashMap<String, Vec<String>> {
     let mut headers = o.Header();
     if o.Checksum {

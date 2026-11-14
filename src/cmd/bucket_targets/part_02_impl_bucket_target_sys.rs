@@ -219,7 +219,7 @@ impl BucketTargetSys {
         targetsMap.remove(bucket);
     }
 
-    /// SetTarget - sets a new minio-go client target for this bucket.
+    /// SetTarget - sets a new S3 client target for this bucket.
     pub async fn SetTarget(&self, ctx: &Context, bucket: &str, tgt: &madmin::BucketTarget, update: bool) -> Result<()> {
         let sys = self;
         if !tgt.Type.IsValid() && !update {
@@ -265,7 +265,7 @@ impl BucketTargetSys {
             }
         }
 
-        // Check if target is a MinIO server and alive
+        // Check if target is a s3.lite server and alive
         // context.WithTimeout(ctx, 3*time.Second)
         let hcCtx = ctx.child_token();
         let hcc = hcCtx.clone();

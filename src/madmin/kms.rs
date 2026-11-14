@@ -4,7 +4,7 @@ use crate::prelude::*;
 use chrono::{DateTime, Utc};
 
 /// KMSStatus contains various informations about
-/// the KMS connected to a MinIO server - like
+/// the KMS connected to a s3.lite server - like
 /// the endpoint, the latency and the default key.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -48,8 +48,8 @@ pub struct KMSState {
 }
 
 /// KMSKeyStatus contains some status information about a KMS master key.
-/// The MinIO server tries to access the KMS and perform encryption and
-/// decryption operations. If the MinIO server can access the KMS and
+/// The s3.lite server tries to access the KMS and perform encryption and
+/// decryption operations. If the s3.lite server can access the KMS and
 /// all master key operations succeed it returns a status containing only
 /// the master key ID but no error.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

@@ -113,7 +113,7 @@ pub async fn newWarmBackendGCS(conf: madmin::TierGCS, tier: &str) -> Result<warm
     Ok(warmBackendGCS { client: client, Bucket: conf.Bucket.clone(), Prefix: conf.Prefix.clone(), StorageClass: conf.StorageClass.clone() })
 }
 
-/// Convert GCS errors to minio object layer errors.
+/// Convert GCS errors to s3.lite object layer errors.
 pub fn gcsToObjectError(err: Option<anyhow::Error>, params: &[&str]) -> Option<anyhow::Error> {
     let mut err = match err {
         None => return None,
@@ -163,7 +163,7 @@ pub fn gcsToObjectError(err: Option<anyhow::Error>, params: &[&str]) -> Option<a
     let googleAPIErr = match err.downcast_ref::<googleapi::Error>() {
         Some(e) => e,
         None => {
-            // We don't interpret non MinIO errors. As minio errors will
+            // We don't interpret non s3.lite errors. As s3.lite errors will
             // have StatusCode to help to convert to object errors.
             return Some(err);
         }

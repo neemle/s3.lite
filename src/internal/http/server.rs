@@ -13,7 +13,7 @@ use crate::vendor::crypto_tls as tls;
 use crate::vendor::net_http as nh;
 use crate::vendor::net_url as nu;
 
-// GlobalMinIOVersion - is sent in the header to all http targets
+// GlobalSrvVersion - is sent in the header to all http targets
 pub static GlobalMinIOVersion: parking_lot::RwLock<String> = parking_lot::RwLock::new(String::new());
 
 // GlobalDeploymentID - is sent in the header to all http targets
@@ -620,7 +620,7 @@ fn panicMessage(rec: &(dyn std::any::Any + Send)) -> String {
 }
 
 // recoverHandlerPanic - what net/http does when a handler panics: the panic is logged and only this request ends. The
-// reply is a bare 500 when the head has not gone out yet (MinIO's criticalErrorHandler, further out, answers InternalError
+// reply is a bare 500 when the head has not gone out yet (s3.lite's criticalErrorHandler, further out, answers InternalError
 // before this is reached); once the head is out the connection is cut, as net/http does, so the client sees the failure.
 fn recoverHandlerPanic(w: &mut chanResponseWriter, r: &nh::Request, rec: &(dyn std::any::Any + Send), errorLog: &Option<Arc<dyn Fn(&str) + Send + Sync>>, aborted: &std::sync::atomic::AtomicBool) {
     let line = format!("http: panic serving {}: {} {}: {}", r.RemoteAddr, r.Method, r.RequestURI, panicMessage(rec));
@@ -1008,7 +1008,7 @@ pub fn NewServer(addrs: Vec<String>) -> Server {
     httpServer
 }
 
-// SetMinIOVersion -- MinIO version from the main package is set here
+// SetSrvVersion -- s3.lite version from the main package is set here
 pub fn SetMinIOVersion(version: &str) {
     *GlobalMinIOVersion.write() = version.to_string();
 }

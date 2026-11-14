@@ -1,5 +1,5 @@
-//! vendor shim `consoleapi` (owner: G4) -- stand-in for github.com/minio/console/api.
-//! The embedded MinIO Console web UI/API has no Rust counterpart: typed globals/config + a Server
+//! vendor shim `consoleapi` (owner: G4) -- stand-in for console/api.
+//! The embedded s3.lite Console web UI/API has no Rust counterpart: typed globals/config + a Server
 //! that starts the Rust console adapter (`crate::console`): Angular static files, `/api/v1` REST and
 //! the object-manager websocket. `console_api` and `console::api` re-export this module.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
@@ -63,13 +63,13 @@ pub static GlobalPublicCerts: RwLock<Vec<Vec<u8>>> = RwLock::new(Vec::new());
 /// GlobalTLSCertsManager is the server's TLS certificates manager.
 pub static GlobalTLSCertsManager: RwLock<Option<Arc<crate::pkg::certs::Manager>>> = RwLock::new(None);
 
-/// MinIOConfig is the configuration the server passes to the embedded console.
+/// SrvConfig is the configuration the server passes to the embedded console.
 #[derive(Clone, Default)]
 pub struct MinIOConfig {
     pub OpenIDProviders: super::consoleoauth2::OpenIDPCfg,
 }
 
-/// GlobalMinIOConfig is the console application config passed in by the server.
+/// GlobalSrvConfig is the console application config passed in by the server.
 pub static GlobalMinIOConfig: once_cell::sync::Lazy<RwLock<MinIOConfig>> = once_cell::sync::Lazy::new(|| RwLock::new(MinIOConfig::default()));
 
 /// Port / Hostname / TLSPort are the console listener settings read by the secure middleware.

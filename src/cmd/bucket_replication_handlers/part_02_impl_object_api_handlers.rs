@@ -25,7 +25,7 @@ impl objectAPIHandlers {
 
     // ResetBucketReplicationStartHandler - starts a replication reset for all objects in a bucket which
     // qualify for replication and re-sync the object(s) to target, provided ExistingObjectReplication is
-    // enabled for the qualifying rule. This API is a MinIO only extension provided for situations where
+    // enabled for the qualifying rule. This API is a s3.lite only extension provided for situations where
     // remote target is entirely lost,and previously replicated objects need to be re-synced. If resync is
     // already in progress it returns an error
     pub async fn ResetBucketReplicationStartHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
@@ -177,7 +177,7 @@ impl objectAPIHandlers {
     }
 
     // ResetBucketReplicationStatusHandler - returns the status of replication reset.
-    // This API is a MinIO only extension
+    // This API is a s3.lite only extension
     pub async fn ResetBucketReplicationStatusHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "ResetBucketReplicationStatus");
         let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);

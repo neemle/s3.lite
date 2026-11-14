@@ -11,7 +11,7 @@ use crate::prelude::*;
 // "fmt", "runtime", "strings", "time"
 // "github.com/cheggaaa/pb"
 // humanize "github.com/dustin/go-humanize"
-// "github.com/minio/minio/internal/color"
+// "internal/color"
 use crate::internal::color;
 use crate::vendor::humanize;
 use crate::vendor::pb;

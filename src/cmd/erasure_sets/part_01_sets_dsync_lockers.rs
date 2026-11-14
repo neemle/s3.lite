@@ -21,8 +21,8 @@ use siphasher::sip::SipHasher24;
 use std::hash::Hasher;
 use super::*;
 
- // github.com/minio/minio-go/v7/pkg/set
- // github.com/minio/minio-go/v7/pkg/tags
+ // s3client/pkg/set
+ // s3client/pkg/tags
  // github.com/puzpuzpuz/xsync/v3
 
 

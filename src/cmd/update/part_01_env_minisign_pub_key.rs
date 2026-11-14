@@ -26,11 +26,11 @@ use super::*;
 // "bufio", "bytes", "crypto", "crypto/tls", "encoding/hex", "errors", "fmt", "io", "net/http",
 // "net/url", "os", "path", "path/filepath", "runtime", "strings", "sync/atomic", "time"
 // "github.com/klauspost/compress/zstd"
-// xhttp "github.com/minio/minio/internal/http"
-// "github.com/minio/minio/internal/logger"
-// "github.com/minio/selfupdate"
-// "github.com/pgsty/silo-pkg/v3/env"
-// xnet "github.com/pgsty/silo-pkg/v3/net"
+// xhttp "internal/http"
+// "internal/logger"
+// "selfupdate"
+// "pkg/env"
+// xnet "pkg/net"
 // gopsutilcpu "github.com/shirou/gopsutil/v3/cpu"
 
 
@@ -71,8 +71,8 @@ pub(super) fn time_Zero() -> crate::domain::kernel::gotime::Time {
     crate::domain::kernel::gotime::Time(Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 0).unwrap())
 }
 
-// minioVersionToReleaseTime - parses a standard official release
-// MinIO version string.
+// srvVersionToReleaseTime - parses a standard official release
+// s3.lite version string.
 //
 // An official binary's version string is the release time formatted
 // with RFC3339 (in UTC) - e.g. `2017-09-29T19:16:56Z`
@@ -81,9 +81,9 @@ pub fn minioVersionToReleaseTime(version: &str) -> Result<crate::domain::kernel:
 }
 
 // releaseTimeToReleaseTag - converts a time to a string formatted as
-// an official MinIO release tag.
+// an official s3.lite release tag.
 //
-// An official minio release tag looks like:
+// An official s3.lite release tag looks like:
 // `RELEASE.2017-09-29T19-16-56Z`
 pub fn releaseTimeToReleaseTag(releaseTime: crate::domain::kernel::gotime::Time) -> String {
     "RELEASE.".to_string() + &releaseTime.format(&goLayoutToChrono(MinioReleaseTagTimeLayout)).to_string()
@@ -98,7 +98,7 @@ pub fn releaseTagToReleaseTime(releaseTag: &str) -> Result<crate::domain::kernel
     if fields[0] != "RELEASE" {
         return Err(anyhow!("{} is not a valid release tag", releaseTag));
     }
-    // time.Parse(MinioReleaseTagTimeLayout, fields[1])
+    // time.Parse(SrvReleaseTagTimeLayout, fields[1])
     Ok(crate::domain::kernel::gotime::Time(NaiveDateTime::parse_from_str(fields[1], &goLayoutToChrono(MinioReleaseTagTimeLayout))?.and_utc()))
 }
 
@@ -110,7 +110,7 @@ pub fn getModTime(path: &str) -> Result<crate::domain::kernel::gotime::Time> {
         Err(err) => return Err(anyhow!("Unable to get absolute path of {}. {}", path, err)),
     };
 
-    // Version is minio non-standard, we will use minio binary's
+    // Version is s3.lite non-standard, we will use s3.lite binary's
     // ModTime as release time.
     let fi = match Stat(&absPath) {
         Ok(fi) => fi,
@@ -122,19 +122,19 @@ pub fn getModTime(path: &str) -> Result<crate::domain::kernel::gotime::Time> {
 }
 
 // GetCurrentReleaseTime - returns this process's release time.  If it
-// is official minio version, parsed version is returned else minio
+// is official s3.lite version, parsed version is returned else s3.lite
 // binary's mod time is returned.
 pub fn GetCurrentReleaseTime() -> Result<crate::domain::kernel::gotime::Time> {
     if let Ok(releaseTime) = minioVersionToReleaseTime(&Version) {
         return Ok(releaseTime);
     }
 
-    // Looks like version is minio non-standard, we use minio
+    // Looks like version is s3.lite non-standard, we use s3.lite
     // binary's ModTime as release time:
     getModTime(&std::env::args().next().unwrap_or_default())
 }
 
-// IsDocker - returns if the environment minio is running in docker or
+// IsDocker - returns if the environment s3.lite is running in docker or
 // not. The check is a simple file existence check.
 //
 // https://github.com/moby/moby/blob/master/daemon/initlayer/setup_unix.go
@@ -167,14 +167,14 @@ pub fn IsDocker() -> bool {
     err.is_none()
 }
 
-// IsDCOS returns true if minio is running in DCOS.
+// IsDCOS returns true if s3.lite is running in DCOS.
 pub fn IsDCOS() -> bool {
     // http://mesos.apache.org/documentation/latest/docker-containerizer/
     // Mesos docker containerizer sets this value
     env::Get("MESOS_CONTAINER_NAME", "") != ""
 }
 
-// IsKubernetes returns true if minio is running in kubernetes.
+// IsKubernetes returns true if s3.lite is running in kubernetes.
 pub fn IsKubernetes() -> bool {
     // Kubernetes env used to validate if we are
     // indeed running inside a kubernetes pod
@@ -183,7 +183,7 @@ pub fn IsKubernetes() -> bool {
     env::Get("KUBERNETES_SERVICE_HOST", "") != ""
 }
 
-// IsBOSH returns true if minio is deployed from a bosh package
+// IsBOSH returns true if s3.lite is deployed from a bosh package
 pub fn IsBOSH() -> bool {
     // "/var/vcap/bosh" exists in BOSH deployed instance.
     let res = std::fs::metadata("/var/vcap/bosh");
@@ -198,7 +198,7 @@ pub fn IsBOSH() -> bool {
     err.is_none()
 }
 
-// MinIO Helm chart uses DownwardAPIFile to write pod label info to /podinfo/labels
+// s3.lite Helm chart uses DownwardAPIFile to write pod label info to /podinfo/labels
 // More info: https://kubernetes.io/docs/tasks/inject-data-application/downward-api-volume-expose-pod-information/#store-pod-fields
 // Check if this is Helm package installation and report helm chart version
 pub fn getHelmVersion(helmInfoFilePath: &str) -> String {
@@ -206,7 +206,7 @@ pub fn getHelmVersion(helmInfoFilePath: &str) -> String {
     let helmInfoFile = match Open(helmInfoFilePath) {
         Ok(f) => f,
         Err(err) => {
-            // Log errors and return "" as MinIO can be deployed
+            // Log errors and return "" as s3.lite can be deployed
             // without Helm charts as well.
             if !osIsNotExist(&err) {
                 let reqInfo = Arc::new(logger::ReqInfo::default());
@@ -246,10 +246,10 @@ pub fn IsPCFTile() -> bool {
     env::Get("MINIO_PCF_TILE_VERSION", "") != ""
 }
 
-// Keep the inherited user agent field order stable while identifying Silo as
+// Keep the inherited user agent field order stable while identifying s3.lite as
 // the maintained product. The style is:
 //
-//	Silo (<OS>; <ARCH>[; <MODE>][; dcos][; kubernetes][; docker][; source]) <VERSION> <RELEASE-TAG> <COMMIT-ID> [universe-<PACKAGE-NAME>] [helm-<HELM-VERSION>]
+//	s3.lite (<OS>; <ARCH>[; <MODE>][; dcos][; kubernetes][; docker][; source]) <VERSION> <RELEASE-TAG> <COMMIT-ID> [universe-<PACKAGE-NAME>] [helm-<HELM-VERSION>]
 pub fn getUserAgent(mode: impl AsRef<str>) -> String {
     let mode: &str = mode.as_ref();
     let mut userAgentParts: Vec<String> = vec![];

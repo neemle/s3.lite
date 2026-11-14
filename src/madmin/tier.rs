@@ -40,7 +40,7 @@ pub const S3: TierType = TierType(1);
 pub const Azure: TierType = TierType(2);
 /// GCS refers to Google Cloud Storage
 pub const GCS: TierType = TierType(3);
-/// MinIO refers to MinIO object storage backend
+/// s3.lite refers to s3.lite object storage backend
 pub const MinIO: TierType = TierType(4);
 
 impl TierType {
@@ -202,7 +202,7 @@ impl TierGCS {
     }
 }
 
-/// TierMinIO represents the remote tier configuration for MinIO object storage backend.
+/// TierMinIO represents the remote tier configuration for s3.lite object storage backend.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TierMinIO {

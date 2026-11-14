@@ -70,7 +70,7 @@ impl xlMetaV2 {
             x.versions[i].header.unmarshalV(headerV, hdr)?;
             x.versions[i].meta = meta.to_vec();
 
-            // Fix inconsistent compression index due to https://github.com/minio/minio/pull/20575
+            // Fix inconsistent compression index due to upstream issue 20575
             // First search marshaled content for encoded values.
             // We have bumped metaV to make this check cheaper.
             if metaV < 3 && x.versions[i].header.Type == ObjectType && bytesContains(meta, b"\xa7PartIdx") &&

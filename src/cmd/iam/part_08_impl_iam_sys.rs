@@ -62,7 +62,7 @@ impl IAMSys {
 
         let updatedAt = self.store().PolicyDBSet(ctx, name, policy, userType, isGroup).await?;
 
-        // Notify all other MinIO peers to reload policy
+        // Notify all other s3.lite peers to reload policy
         if !self.HasWatcher() {
             for nerr in globalNotificationSys.LoadPolicyMapping(ctx, name, userType, isGroup).await.iter() {
                 if let Some(e) = &nerr.Err {
@@ -123,7 +123,7 @@ impl IAMSys {
         let (updatedAt, addedOrRemoved, effectivePolicies) = self.store().PolicyDBUpdate(ctx, &userOrGroup, isGroup,
             regUser, r.Policies.clone(), isAttach).await?;
 
-        // Notify all other MinIO peers to reload policy
+        // Notify all other s3.lite peers to reload policy
         if !self.HasWatcher() {
             for nerr in globalNotificationSys.LoadPolicyMapping(ctx, &userOrGroup, regUser, isGroup).await.iter() {
                 if let Some(e) = &nerr.Err {
@@ -220,7 +220,7 @@ impl IAMSys {
         let (updatedAt, addedOrRemoved, effectivePolicies) = self.store().PolicyDBUpdate(
             ctx, &dn, isGroup, userType, r.Policies.clone(), isAttach).await?;
 
-        // Notify all other MinIO peers to reload policy
+        // Notify all other s3.lite peers to reload policy
         if !self.HasWatcher() {
             for nerr in globalNotificationSys.LoadPolicyMapping(ctx, &dn, userType, isGroup).await.iter() {
                 if let Some(e) = &nerr.Err {

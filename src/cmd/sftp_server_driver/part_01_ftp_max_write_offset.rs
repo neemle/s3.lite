@@ -197,7 +197,7 @@ impl sftpDriver {
     }
 }
 
-// minioObjectReaderAt adapts *minio.Object to io.ReaderAt (sftp::ReaderAt). SFTP clients read 32 KiB at a time, many
+// srvObjectReaderAt adapts *s3c.Object to io.ReaderAt (sftp::ReaderAt). SFTP clients read 32 KiB at a time, many
 // requests in flight, so the reader fetches aligned READ_BLOCK byte blocks and keeps the last READ_BLOCKS of them: the
 // following requests are answered from memory instead of asking the server for every request.
 pub struct minioObjectReaderAt {

@@ -1,4 +1,4 @@
-//! github.com/minio/minio-go/v7/pkg/policy -- legacy bucket access policy data structures.
+//! s3client/pkg/policy -- legacy bucket access policy data structures.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 use super::set::{self, StringSet};
@@ -107,7 +107,7 @@ pub type ConditionKeyMap = HashMap<String, StringSet>;
 // ConditionMap - map of condition and its key map.
 pub type ConditionMap = HashMap<String, ConditionKeyMap>;
 
-// Statement - minio policy statement
+// Statement - s3.lite policy statement
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Statement {
     #[serde(rename = "Action", default)]
@@ -144,5 +144,5 @@ impl std::fmt::Display for Error {
 }
 impl std::error::Error for Error {}
 
-// TODO(port): GetPolicy / SetPolicy / GetPolicies / ListPolicies helpers of minio-go/pkg/policy are not
+// TODO(port): GetPolicy / SetPolicy / GetPolicies / ListPolicies helpers of S3 client/pkg/policy are not
 // ported; only the data model is used by call sites.

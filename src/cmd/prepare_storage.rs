@@ -53,16 +53,16 @@ pub fn printEndpointError(endpoint: &Endpoint, err: &Error, once: bool) {
 
 // Cleans up tmp directory of the local disk.
 pub fn bgFormatErasureCleanupTmp(diskPath: &str) {
-    // Need to move temporary objects left behind from previous run of minio
-    // server to a unique directory under `minioMetaTmpBucket-old` to clean
-    // up `minioMetaTmpBucket` for the current run.
+    // Need to move temporary objects left behind from previous run of s3.lite
+    // server to a unique directory under `sysMetaTmpBucket-old` to clean
+    // up `sysMetaTmpBucket` for the current run.
     //
     // /disk1/.minio.sys/tmp-old/
     //  |__ 33a58b40-aecc-4c9f-a22f-ff17bfa33b62
     //  |__ e870a2c1-d09c-450c-a69c-6eaa54a89b3e
     //
     // In this example, `33a58b40-aecc-4c9f-a22f-ff17bfa33b62` directory contains
-    // temporary objects from one of the previous runs of Silo.
+    // temporary objects from one of the previous runs of s3.lite.
     let tmpID = mustGetUUID();
     let tmpOld = pathJoin(&[diskPath, &(minioMetaTmpBucket.to_string() + "-old"), &tmpID]);
     if let Err(err) = renameAll(&pathJoin(&[diskPath, minioMetaTmpBucket]), &tmpOld, diskPath) {
@@ -115,7 +115,7 @@ pub fn bgFormatErasureCleanupTmp(diskPath: &str) {
 // migration failed to capture '.This' field properly which indicates
 // the disk UUID association. Below error message is returned when
 // we see this situation in format.json, for more info refer
-// https://github.com/minio/minio/issues/5667
+// upstream issue 5667
 pub static errErasureV3ThisEmpty: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("Erasure format version 3 has This field empty");
 
 // isServerResolvable - checks if the endpoint is resolvable
@@ -320,7 +320,7 @@ pub async fn waitForFormatErasure(firstDisk: bool, endpoints: &Endpoints, poolCo
     match res {
         Ok(format) => {
             // Assign globalDeploymentID() on first run for the
-            // Silo server managing the first disk
+            // s3.lite server managing the first disk
             globalDeploymentIDPtr.store(Some(Arc::new(format.ID.clone())));
 
             // Set the deployment ID here to avoid races.

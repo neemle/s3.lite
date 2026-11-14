@@ -89,7 +89,7 @@ impl EndpointServerPools {
         -1
     }
 
-    // Legacy returns 'true' if the MinIO server commandline was
+    // Legacy returns 'true' if the s3.lite server commandline was
     // provided with no ellipses pattern, those are considered
     // legacy deployments.
     pub fn Legacy(&self) -> bool {

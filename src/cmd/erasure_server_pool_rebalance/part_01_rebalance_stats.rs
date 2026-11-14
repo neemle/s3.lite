@@ -200,7 +200,7 @@ impl erasureServerPools {
         for disk in &si.Disks {
             // Ignore invalid.
             if disk.PoolIndex < 0 || diskStats.len() <= disk.PoolIndex as usize {
-                // https://github.com/minio/minio/issues/16500
+                // upstream issue 16500
                 continue;
             }
             totalCap += disk.TotalSpace;

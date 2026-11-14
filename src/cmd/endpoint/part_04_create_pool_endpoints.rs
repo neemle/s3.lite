@@ -237,7 +237,7 @@ pub fn CreatePoolEndpoints(serverAddr: &str, poolsLayout: &[poolDisksLayout]) ->
     Ok((poolEndpoints.0, setupType))
 }
 
-// GetLocalPeer - returns local peer value, returns globalMinioAddr
+// GetLocalPeer - returns local peer value, returns globalSrvAddr
 // for FS and Erasure mode. In case of distributed server return
 // the first element from the set of peers which indicate that
 // they are local. There is always one entry that is local
@@ -256,7 +256,7 @@ pub fn GetLocalPeer(endpointServerPools: &EndpointServerPools, host: &str, port:
     }
     if peerSet.IsEmpty() {
         // Local peer can be empty in FS or Erasure coded mode.
-        // If so, return globalMinioHost + globalMinioPort value.
+        // If so, return globalSrvHost + globalSrvPort value.
         if host != "" {
             return net::JoinHostPort(host, port);
         }

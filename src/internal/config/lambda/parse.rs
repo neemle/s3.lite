@@ -12,7 +12,7 @@ use crate::internal::config::lambda::event;
 use crate::internal::config::lambda::target;
 use crate::internal::config::{KV, KVS};
 use crate::internal::logger;
-// TODO(port): silo-pkg crate mapping (env / net) assumed at crate::pkg
+// TODO(port): pkg crate mapping (env / net) assumed at crate::pkg
 use crate::pkg::env;
 use crate::pkg::net as xnet;
 

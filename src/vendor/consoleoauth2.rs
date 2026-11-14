@@ -1,4 +1,4 @@
-//! vendor shim `consoleoauth2` (owner: G4) -- stand-in for github.com/minio/console/pkg/auth/idp/oauth2.
+//! vendor shim `consoleoauth2` (owner: G4) -- stand-in for console/pkg/auth/idp/oauth2.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 

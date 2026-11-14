@@ -14,17 +14,17 @@ use crate::vendor::prometheus;
 use base64::Engine;
 use super::*;
 
-// Copyright (c) 2015-2024 MinIO, Inc
+// Copyright (c) 2015-2024 s3.lite, Inc
 //
 // This file is part of MinIO Object Storage stack
 // (GNU AGPLv3, see original source header)
 
 // "bytes", "context", "encoding/base64", "encoding/binary", "errors", "fmt", "maps",
 // "math/rand", "net/http", "path", "strings", "sync", "time"
-// "github.com/minio/madmin-go/v3"
-// "github.com/minio/minio/internal/crypto"
-// "github.com/minio/minio/internal/hash"
-// "github.com/minio/minio/internal/kms"
+// "madmin-go/v3"
+// "internal/crypto"
+// "internal/hash"
+// "internal/kms"
 // "github.com/prometheus/client_golang/prometheus"
 
 
@@ -140,7 +140,7 @@ impl tierMetrics {
     }
 }
 
-// {minio_node}_{tier}_{ttlb_seconds_distribution}
+// {srv_node}_{tier}_{ttlb_seconds_distribution}
 pub static tierTTLBMD: LazyLock<MetricDescription> = LazyLock::new(|| MetricDescription {
     Namespace: nodeMetricNamespace,
     Subsystem: tierSubsystem,
@@ -149,7 +149,7 @@ pub static tierTTLBMD: LazyLock<MetricDescription> = LazyLock::new(|| MetricDesc
     Type: gaugeMetric,
 });
 
-// {minio_node}_{tier}_{requests_success}
+// {srv_node}_{tier}_{requests_success}
 pub static tierRequestsSuccessMD: LazyLock<MetricDescription> = LazyLock::new(|| MetricDescription {
     Namespace: nodeMetricNamespace,
     Subsystem: tierSubsystem,
@@ -157,7 +157,7 @@ pub static tierRequestsSuccessMD: LazyLock<MetricDescription> = LazyLock::new(||
     Help: "Number of requests to download object from warm tier that were successful".to_string(),
     Type: counterMetric,
 });
-// {minio_node}_{tier}_{requests_failure}
+// {srv_node}_{tier}_{requests_failure}
 pub static tierRequestsFailureMD: LazyLock<MetricDescription> = LazyLock::new(|| MetricDescription {
     Namespace: nodeMetricNamespace,
     Subsystem: tierSubsystem,

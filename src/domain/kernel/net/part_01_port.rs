@@ -211,7 +211,7 @@ impl<'de> serde::Deserialize<'de> for Host {
 pub(super) static hostLabelRegexp: Lazy<regex::Regex> =
     Lazy::new(|| regex::Regex::new(r"^[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?$").unwrap());
 
-// isValidHost: the closure of ParseHost in silo-pkg. `host` has the %zone suffix already removed.
+// isValidHost: the closure of ParseHost in pkg. `host` has the %zone suffix already removed.
 pub(super) fn isValidHost(host: &str) -> bool {
     if host.is_empty() {
         return true;

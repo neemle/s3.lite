@@ -54,7 +54,7 @@ impl Lifecycle {
         for rule in self.FilterRules(obj) {
             if obj.ExpiredObjectDeleteMarker() {
                 if rule.Expiration.DeleteMarker.val {
-                    // Indicates whether MinIO will remove a delete marker with no noncurrent versions.
+                    // Indicates whether s3.lite will remove a delete marker with no noncurrent versions.
                     // Only latest marker is removed. If set to true, the delete marker will be expired;
                     // if set to false the policy takes no action. This cannot be specified with Days or
                     // Date in a Lifecycle Expiration Policy.
@@ -167,7 +167,7 @@ impl Lifecycle {
                         };
                         if rule.Expiration.DeleteAll.val {
                             // Expires all versions of this object once the latest object is old enough.
-                            // This is a MinIO only extension.
+                            // This is a s3.lite only extension.
                             event.Action = DeleteAllVersionsAction;
                         }
                         events.push(event);

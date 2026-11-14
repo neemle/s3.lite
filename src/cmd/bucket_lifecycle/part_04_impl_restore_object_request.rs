@@ -237,11 +237,11 @@ impl restoreObjStatus {
         return self.ongoing;
     }
 
-    // OnDisk returns true if restored object contents exist in MinIO. Otherwise returns false.
+    // OnDisk returns true if restored object contents exist in s3.lite. Otherwise returns false.
     // The restore operation could be in one of the following states,
-    // - in progress (no content on MinIO's disks yet)
+    // - in progress (no content on s3.lite's disks yet)
     // - completed
-    // - completed but expired (again, no content on MinIO's disks)
+    // - completed but expired (again, no content on s3.lite's disks)
     pub fn OnDisk(&self) -> bool {
         let (expiry, ok) = self.Expiry();
         if ok && time::Now().UTC().Before(expiry) {

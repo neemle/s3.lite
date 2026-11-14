@@ -1,4 +1,4 @@
-//! `pkg::quick` against the real silo-pkg/quick (DOS-83). tests/fixtures/go_quick/cases.json is produced by
+//! `pkg::quick` against the real pkg/quick (DOS-83). tests/fixtures/go_quick/cases.json is produced by
 //! scripts/gen_go_quick.sh (tests/fixtures/go_quick/gen/main.go): LoadConfig / GetVersion on valid, malformed and mistyped
 //! JSON (the error texts, including the highlighted line of FormatJSONSyntaxError), SaveConfig on structs (tab indented
 //! bytes, HTML escaping, the `.old` backup, 0600 files in 0700 directories) and the values CheckData rejects.

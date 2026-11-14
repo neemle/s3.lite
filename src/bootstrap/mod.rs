@@ -40,7 +40,7 @@ pub fn init_all() {
         // Typed errors that must survive &Error -> Error re-wrapping (anyhow::Error is not Clone).
         crate::cmd::registerErrorCloners();
         register_typed_error_cloners();
-        // batch replicate: lets the minio-go snowball writer read the object readers of the job (was never registered, small objects were dropped).
+        // batch replicate: lets the S3 client snowball writer read the object readers of the job (was never registered, small objects were dropped).
         crate::cmd::registerSnowballContentResolver();
 
         // main.go: `_ "internal/init"` -- MUST be first (TZ=UTC).

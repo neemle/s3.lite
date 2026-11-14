@@ -1,4 +1,4 @@
-//! vendor shim `dperf` (owner: G4) -- stand-in for github.com/minio/dperf/pkg/dperf.
+//! vendor shim `dperf` (owner: G4) -- stand-in for dperf/pkg/dperf.
 //! Simplified drive throughput benchmark: sequential write (+fsync) then sequential read of a
 //! temporary file in each path. TODO(port): O_DIRECT / aligned buffers like the real dperf.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]

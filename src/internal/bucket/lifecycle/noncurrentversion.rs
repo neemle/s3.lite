@@ -39,7 +39,7 @@ impl xml_Marshaler for NoncurrentVersionExpiration {
 impl xml_Unmarshaler for NoncurrentVersionExpiration {
     /// UnmarshalXML decodes NoncurrentVersionExpiration
     fn UnmarshalXML(&mut self, d: &mut xml_Decoder, startElement: &xml_StartElement) -> Result<()> {
-        // To handle xml with MaxNoncurrentVersions from older MinIO releases.
+        // To handle xml with MaxNoncurrentVersions from older s3.lite releases.
         // note: only one of MaxNoncurrentVersions or NewerNoncurrentVersions would be present.
         struct noncurrentExpiration {
             XMLName: xml_Name,                // `xml:"NoncurrentVersionExpiration"`

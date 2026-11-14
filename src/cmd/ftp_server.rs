@@ -8,7 +8,7 @@ use once_cell::sync::Lazy;
 
 pub static globalRemoteFTPClientTransport: Lazy<Arc<dyn crate::vendor::net_http::RoundTripper>> = Lazy::new(|| NewRemoteTargetHTTPTransport(true)() as Arc<dyn crate::vendor::net_http::RoundTripper>);
 
-// minioLogger use an instance of this to log in a standard format
+// srvLogger use an instance of this to log in a standard format
 #[derive(Debug, Clone, Default)]
 pub struct minioLogger {}
 

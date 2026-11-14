@@ -1,4 +1,4 @@
-//! silo-pkg shim `ldap` (owner: G5) -- github.com/pgsty/silo-pkg/v3/ldap
+//! pkg shim `ldap` (owner: G5) -- pkg/ldap
 //!
 //! AD/LDAP server connectivity configuration, user/group DN lookups and DN normalization on top of the
 //! go-ldap stand-in (`crate::pkg::go_ldap`).  All logic is real; the network client underneath

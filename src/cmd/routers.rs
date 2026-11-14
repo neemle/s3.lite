@@ -5,7 +5,7 @@ use crate::prelude::*;
 use once_cell::sync::Lazy;
 use std::sync::atomic::Ordering;
 use crate::vendor::net_http as http;
-use crate::vendor::mux; // github.com/minio/mux
+use crate::vendor::mux; // mux
 use crate::internal::grid;
 
 // Composed function registering routers for only distributed Erasure setup.
@@ -124,8 +124,8 @@ pub static globalMiddlewares: Lazy<Vec<mux::MiddlewareFunc>> = Lazy::new(|| {
 
 // configureServer handler returns final handler for the http server.
 pub fn configureServerHandler(endpointServerPools: EndpointServerPools) -> Result<http::Handler> {
-    // Initialize router. `SkipClean(true)` stops minio/mux from
-    // normalizing URL path minio/minio#3256
+    // Initialize router. `SkipClean(true)` stops mux from
+    // normalizing URL path s3.lite#3256
     let mut router = mux::NewRouter().SkipClean(true).UseEncodedPath();
 
     // Initialize distributed NS lock.

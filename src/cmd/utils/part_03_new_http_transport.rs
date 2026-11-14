@@ -101,7 +101,7 @@ pub fn ceilFrac(mut numerator: i64, mut denominator: i64) -> i64 {
     ceil
 }
 
-// cleanMinioInternalMetadataKeys removes X-Amz-Meta- prefix from minio internal
+// cleanSrvInternalMetadataKeys removes X-Amz-Meta- prefix from s3.lite internal
 // encryption metadata.
 pub fn cleanMinioInternalMetadataKeys(metadata: &HashMap<String, String>) -> HashMap<String, String> {
     let mut newMeta: HashMap<String, String> = HashMap::with_capacity(metadata.len());
@@ -278,7 +278,7 @@ pub fn lcp(strs: &[String], pre: bool) -> String {
     String::from_utf8_lossy(&xfix).to_string()
 }
 
-// Returns the mode in which MinIO is running
+// Returns the mode in which s3.lite is running
 pub fn getMinioMode() -> String {
     use std::sync::atomic::Ordering::SeqCst;
     if globalIsDistErasure.load(SeqCst) {
@@ -300,7 +300,7 @@ pub fn iamPolicyClaimNameSA() -> String {
     "sa-policy".to_string()
 }
 
-// On MinIO a directory object is stored as a regular object with "__XLDIR__" suffix.
+// On s3.lite a directory object is stored as a regular object with "__XLDIR__" suffix.
 // For ex. "prefix/" is stored as "prefix__XLDIR__"
 pub fn encodeDirObject(object: &str) -> String {
     if HasSuffix(object, slashSeparator) {

@@ -9,7 +9,7 @@ use chrono::Datelike;
 /// extend the upstream copyright term.
 pub const upstreamCopyrightEndYear: &str = "2025";
 
-/// forkCopyrightStartYear is the year the Silo fork began.
+/// forkCopyrightStartYear is the year the s3.lite fork began.
 pub const forkCopyrightStartYear: &str = "2025";
 
 /// copyrightEndYear returns the end year shown in copyright notices for the
@@ -48,30 +48,30 @@ pub const ShortCommitID: &str = "DEVELOPMENT.GOGET";
 /// CopyrightYear - dynamic value of the copyright end year
 pub const CopyrightYear: &str = "0000";
 
-/// MinioReleaseTagTimeLayout - release tag time layout.
+/// SrvReleaseTagTimeLayout - release tag time layout.
 pub const MinioReleaseTagTimeLayout: &str = "2006-01-02T15-04-05Z";
 
-/// MinioOSARCH - OS and ARCH.
+/// SrvOSARCH - OS and ARCH.
 pub static minioOSARCH: std::sync::LazyLock<String> =
     std::sync::LazyLock::new(|| format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH));
 
-/// MinioReleaseBaseURL is retained for source compatibility. Silo does not
+/// SrvReleaseBaseURL is retained for source compatibility. s3.lite does not
 /// provide an in-place update endpoint.
 pub const MinioReleaseBaseURL: &str = "";
 
-/// MinioReleaseURL - release URL.
+/// SrvReleaseURL - release URL.
 pub static MinioReleaseURL: std::sync::LazyLock<String> =
     std::sync::LazyLock::new(|| format!("{}{}{}", MinioReleaseBaseURL, *minioOSARCH, SlashSeparator));
 
-/// MinioStoreName - Silo product name. The identifier is retained to avoid a
+/// SrvStoreName - s3.lite product name. The identifier is retained to avoid a
 /// source-only rename across compatibility-sensitive code.
 pub const MinioStoreName: &str = "Silo";
 
-/// MinioUAName - Silo user agent name.
+/// SrvUAName - s3.lite user agent name.
 pub const MinioUAName: &str = "Silo";
 
-/// MinioBannerName - Silo banner name for startup message.
+/// SrvBannerName - s3.lite banner name for startup message.
 pub const MinioBannerName: &str = "Silo Object Storage Server";
 
-/// MinioLicense - MinIO server license.
+/// SrvLicense - s3.lite server license.
 pub const MinioLicense: &str = "GNU AGPLv3 - https://www.gnu.org/licenses/agpl-3.0.html";

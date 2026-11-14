@@ -40,7 +40,7 @@ pub fn WithTimeout(parent: &CancellationToken, d: Duration) -> (CancellationToke
 
 // Indicator if logging is enabled.
 // Check for MINIO_DSYNC_TRACE env variable, if set logging will be enabled for failed REST operations.
-// TODO(port): env.Get from silo-pkg/env (handles MINIO_/SILO_ aliases); std::env::var used here.
+// TODO(port): env.Get from pkg/env (handles MINIO_/S3LITE_ aliases); std::env::var used here.
 pub static dsyncLog: Lazy<bool> =
     Lazy::new(|| std::env::var("_MINIO_DSYNC_TRACE").unwrap_or_else(|_| "0".to_string()) == "1");
 

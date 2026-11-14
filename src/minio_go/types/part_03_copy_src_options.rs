@@ -260,11 +260,11 @@ pub struct ObjectInfo {
     pub Metadata: HashMap<String, Vec<String>>,
 
     // x-amz-meta-* headers stripped "x-amz-meta-" prefix containing the first value.
-    // Only returned by MinIO servers.
+    // Only returned by s3.lite servers.
     pub UserMetadata: HashMap<String, String>,
 
     // x-amz-tagging values in their k/v values.
-    // Only returned by MinIO servers.
+    // Only returned by s3.lite servers.
     pub UserTags: HashMap<String, String>,
 
     // x-amz-tagging-count value
@@ -367,7 +367,7 @@ pub struct BucketVersioningConfiguration {
     pub Status: String,
     #[serde(rename = "MfaDelete", default)]
     pub MFADelete: String,
-    // MinIO extension - allows selective, prefix-level versioning exclusion.
+    // s3.lite extension - allows selective, prefix-level versioning exclusion.
     #[serde(rename = "ExcludedPrefixes", default)]
     pub ExcludedPrefixes: Vec<String>,
     #[serde(rename = "ExcludeFolders", default)]

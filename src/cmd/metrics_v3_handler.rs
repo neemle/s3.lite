@@ -91,7 +91,7 @@ impl metricsV3Server {
     /// listMetrics - returns a handler that lists all the metrics that could be
     /// returned for the requested path.
     ///
-    /// FIXME: It currently only lists `minio_` prefixed metrics.
+    /// FIXME: It currently only lists `srv_` prefixed metrics.
     pub fn listMetrics(&self, path: &str) -> Option<http::Handler> {
         // First collect all matching MetricsGroup's
         let mut matchingMG: HashMap<collectorPath, Arc<MetricsGroup>> = HashMap::new();

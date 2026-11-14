@@ -113,7 +113,7 @@ impl erasureObjects {
             // VersionID is not set means delete is not specific about
             // any version, look for if the bucket is versioned or not.
             if objects[i].VersionID == "" {
-                // MinIO extension to bucket version configuration
+                // s3.lite extension to bucket version configuration
                 let suspended = opts.VersionSuspended;
                 let mut versioned = opts.Versioned;
                 if let Some(f) = &opts.PrefixEnabledFn {

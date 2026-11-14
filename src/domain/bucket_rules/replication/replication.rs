@@ -29,7 +29,7 @@ pub static errRoleArnPresentForMultipleTargets: crate::vendor::errors::SentinelE
 pub struct Config {
     #[serde(rename = "Rule", alias = "Rules", default)]
     pub Rules: Vec<Rule>,
-    /// RoleArn is being reused for MinIO replication ARN
+    /// RoleArn is being reused for s3.lite replication ARN
     #[serde(rename = "Role", default)]
     pub RoleArn: String,
 }
@@ -237,7 +237,7 @@ impl Config {
         }
         if obj.OpType == DeleteReplicationType {
             if obj.VersionID != "" {
-                // check MinIO extension for versioned deletes
+                // check s3.lite extension for versioned deletes
                 return rule.DeleteReplication.Status == Enabled;
             }
             return rule.DeleteMarkerReplication.Status == Enabled;

@@ -1,4 +1,4 @@
-//! Implementation of the KES client wire protocol (github.com/minio/kms-go/kes): mTLS HTTP client,
+//! Implementation of the KES client wire protocol (kms-go/kes): mTLS HTTP client,
 //! API key certificate generation (self-signed Ed25519) and the JSON request / response helpers.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use anyhow::{anyhow, Result};

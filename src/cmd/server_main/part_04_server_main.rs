@@ -30,7 +30,7 @@ use crate::pkg::certs;
 use crate::pkg::env;
 use super::*;
 
-// serverMain handles the 'silo server' command.
+// serverMain handles the 's3lite server' command.
 pub async fn serverMain(ctx: &cli::Context) {
     let warnings: Arc<PLMutex<Vec<String>>> = Arc::new(PLMutex::new(Vec::new()));
 

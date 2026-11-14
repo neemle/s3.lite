@@ -1,4 +1,4 @@
-//! github.com/minio/minio-go/v7/pkg/replication -- bucket replication configuration (client side model).
+//! s3client/pkg/replication -- bucket replication configuration (client side model).
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 
@@ -226,7 +226,7 @@ pub fn NewConfig() -> Config {
     Config::default()
 }
 
-// ruleStatusOf maps Options.RuleStatus (minio-go: "enable" | "disable") to the status of the rule; an already spelled out
+// ruleStatusOf maps Options.RuleStatus (S3 client: "enable" | "disable") to the status of the rule; an already spelled out
 // Enabled / Disabled is kept, an empty value means Enabled.
 fn ruleStatusOf(s: &str) -> Result<String> {
     match s {
@@ -381,5 +381,5 @@ fn applyToggles(rule: &mut Rule, opts: &Options) -> Result<()> {
     Ok(())
 }
 
-// TODO(port): replication metrics / resync structures of minio-go pkg/replication (Metrics, Stats, ...)
+// TODO(port): replication metrics / resync structures of S3 client pkg/replication (Metrics, Stats, ...)
 // are not ported; add when call sites need them.

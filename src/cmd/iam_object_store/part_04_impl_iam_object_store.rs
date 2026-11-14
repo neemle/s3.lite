@@ -350,7 +350,7 @@ impl IAMObjectStore {
     }
 }
 
-// Lists objects in the minioMetaBucket at the given path prefix. All returned
+// Lists objects in the sysMetaBucket at the given path prefix. All returned
 // items have the pathPrefix removed from their names.
 pub fn listIAMConfigItems(ctx: &Context, objAPI: Arc<dyn ObjectLayer>, pathPrefix: &str) -> tokio::sync::mpsc::Receiver<itemOrErr<String>> {
     let (ch, rx) = tokio::sync::mpsc::channel::<itemOrErr<String>>(1);

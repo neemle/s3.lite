@@ -47,16 +47,16 @@ macro_rules! h {
 
 // "context", "crypto/x509", "encoding/base64", "encoding/json", "errors", "fmt", "net",
 // "net/http", "net/url", "strconv", "strings", "sync", "time"
-// "github.com/minio/madmin-go/v3"
-// "github.com/minio/minio/internal/auth"
-// idldap "github.com/minio/minio/internal/config/identity/ldap"
-// "github.com/minio/minio/internal/config/identity/openid"
-// "github.com/minio/minio/internal/hash/sha256"
-// xhttp "github.com/minio/minio/internal/http"
-// "github.com/minio/minio/internal/logger"
-// "github.com/minio/mux"
-// "github.com/pgsty/silo-pkg/v3/policy"
-// "github.com/pgsty/silo-pkg/v3/wildcard"
+// "madmin-go/v3"
+// "internal/auth"
+// idldap "internal/config/identity/ldap"
+// "internal/config/identity/openid"
+// "internal/hash/sha256"
+// xhttp "internal/http"
+// "internal/logger"
+// "mux"
+// "pkg/policy"
+// "pkg/wildcard"
 
 
 

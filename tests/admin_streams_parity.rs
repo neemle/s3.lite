@@ -238,7 +238,7 @@ fn healthinfo_first_message_fills_a_decoder_buffer_size() {
 }
 
 /// Go appends to a nil slice: an object speedtest result without server results carries `"servers":null`, and a nil
-/// `config.KVS` is written as `null` (cache, credentials, heal ... in healthinfo's minio.config).
+/// `config.KVS` is written as `null` (cache, credentials, heal ... in healthinfo's s3.lite.config).
 #[test]
 fn go_nil_slices_are_written_as_null() {
     let stats = madmin::SpeedTestStats::default();

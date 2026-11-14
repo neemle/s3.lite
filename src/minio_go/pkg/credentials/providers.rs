@@ -1,4 +1,4 @@
-//! Network credential providers of minio-go: IAM (EC2 / ECS / EKS), STS AssumeRole,
+//! Network credential providers of S3 client: IAM (EC2 / ECS / EKS), STS AssumeRole,
 //! AssumeRoleWithWebIdentity, AssumeRoleWithClientGrants and AssumeRoleWithLDAPIdentity.
 //!
 //! `Provider::Retrieve` is synchronous, so HTTP is executed on a short lived helper thread with

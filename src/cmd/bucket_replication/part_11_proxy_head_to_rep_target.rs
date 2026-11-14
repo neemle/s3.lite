@@ -38,7 +38,7 @@ pub async fn proxyHeadToRepTarget(ctx: &Context, bucket: &str, object: &str, rs:
     // this option is set when active-active replication is in place between site A -> B,
     // and site B does not have the object yet.
     if opts.ProxyRequest || (opts.ProxyHeaderSet && !opts.ProxyRequest) {
-        // true only when site B sets MinIOSourceProxyRequest header
+        // true only when site B sets SrvSourceProxyRequest header
         return (None, oi, proxy);
     }
     let mut perr: Option<Arc<Error>> = None;

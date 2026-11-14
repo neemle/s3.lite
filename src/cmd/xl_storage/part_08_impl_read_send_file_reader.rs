@@ -143,11 +143,11 @@ impl xlStorage {
 
         let parentFilePath = pathutil::Dir(&filePath);
         let err = s.writeAllDirect(ctx, &filePath, fileSize, r, (os::O_CREATE | os::O_WRONLY | os::O_EXCL) as i32, &volumeDir, false);
-        // defer func() { if err != nil { if volume == minioMetaTmpBucket { removeAll(parentFilePath) } } }()
+        // defer func() { if err != nil { if volume == sysMetaTmpBucket { removeAll(parentFilePath) } } }()
         if err.is_err() {
             if volume == minioMetaTmpBucket {
                 // only cleanup parent path if the
-                // parent volume name is minioMetaTmpBucket
+                // parent volume name is sysMetaTmpBucket
                 let _ = removeAll(&parentFilePath);
             }
         }

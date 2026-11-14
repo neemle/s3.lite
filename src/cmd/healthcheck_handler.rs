@@ -114,7 +114,7 @@ pub async fn ClusterReadCheckHandler(w: &mut dyn xhttp::ResponseWriter, r: &mut 
     writeResponse(w, http::StatusOK, &[], mimeNone);
 }
 
-// ReadinessCheckHandler checks whether MinIO is up and ready to serve requests.
+// ReadinessCheckHandler checks whether s3.lite is up and ready to serve requests.
 // It also checks whether the KMS is available and whether etcd is reachable,
 // if configured.
 pub async fn ReadinessCheckHandler(w: &mut dyn xhttp::ResponseWriter, r: &mut http::Request) {
@@ -173,7 +173,7 @@ pub async fn ReadinessCheckHandler(w: &mut dyn xhttp::ResponseWriter, r: &mut ht
     writeResponse(w, http::StatusOK, &[], mimeNone);
 }
 
-// LivenessCheckHandler checks whether MinIO is up. It differs from the
+// LivenessCheckHandler checks whether s3.lite is up. It differs from the
 // readiness handler since a failing liveness check causes pod restarts
 // in K8S environments. Therefore, it does not contact external systems.
 pub async fn LivenessCheckHandler(w: &mut dyn xhttp::ResponseWriter, r: &mut http::Request) {

@@ -70,7 +70,7 @@ pub fn skipContentSha256Cksum(r: &http::Request) -> bool {
         // S3 strict compatibility is disabled.
 
         // We return true only in situations when
-        // deployment has asked MinIO to allow for
+        // deployment has asked s3.lite to allow for
         // such broken clients and content-length > 0.
         return r.ContentLength > 0 && !globalServerCtxt.read().StrictS3Compat;
     }
@@ -134,7 +134,7 @@ pub fn isValidRegion(reqRegion: &str, confRegion: &str) -> bool {
         confRegion = globalMinioDefaultRegion;
     }
     // Some older s3 clients set region as "US" instead of
-    // globalMinioDefaultRegion, handle it.
+    // globalSrvDefaultRegion, handle it.
     if reqRegion == "US" {
         reqRegion = globalMinioDefaultRegion;
     }

@@ -83,7 +83,7 @@ pub async fn replicateDeleteToTarget(ctx: &Context, dobj: &DeletedObjectReplicat
         // early return if already replicated delete marker for existing object replication/ healing delete markers
         if !isPurge && dobj.DeletedObject.DeleteMarkerVersionID != "" {
             // StatObjectPartial hands back the partial object info (ReplicationReady, version id, ...)
-            // of a failed HEAD together with the error, like minio-go's StatObject.
+            // of a failed HEAD together with the error, like S3 client's StatObject.
             let (toi, err) = tgt.StatObjectPartial(ctx, &tgt.Bucket, &dobj.DeletedObject.ObjectName, minio::StatObjectOptions {
                 VersionID: versionID.clone(),
                 Internal: minio::AdvancedGetOptions {
@@ -387,7 +387,7 @@ pub async fn putReplicationOpts(ctx: &Context, sc: &str, objInfo: &ObjectInfo) -
         // If KMS key ID replication is enabled (as by default)
         // we include the object's KMS key ID. In any case, we
         // always set the SSE-KMS header. If no KMS key ID is
-        // specified, MinIO is supposed to use whatever default
+        // specified, s3.lite is supposed to use whatever default
         // config applies on the site or bucket.
         let mut keyID = String::new();
         if kms::ReplicateKeyID() {

@@ -380,7 +380,7 @@ pub async fn startResourceMetricsCollection() {
     }
 }
 
-// minioResourceCollector is the Collector for resource metrics
+// srvResourceCollector is the Collector for resource metrics
 pub struct minioResourceCollector {
     pub metricsGroups: Vec<Arc<MetricsGroupV2>>,
     pub desc: Arc<prometheus::Desc>,

@@ -10,7 +10,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use super::*;
 
- // xnet "github.com/pgsty/silo-pkg/v3/net"
+ // xnet "pkg/net"
 
 
 
@@ -75,7 +75,7 @@ pub struct PostgreSQLArgs {
     #[serde(rename = "port")]
     pub Port: String, // default: 5432
     #[serde(rename = "username")]
-    pub Username: String, // default: user running minio
+    pub Username: String, // default: user running s3.lite
     #[serde(rename = "password")]
     pub Password: String, // default: no password
     #[serde(rename = "database")]

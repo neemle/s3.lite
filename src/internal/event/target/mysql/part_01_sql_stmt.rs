@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use ::mysql::prelude::Queryable;
 use super::*;
 
- // xnet "github.com/pgsty/silo-pkg/v3/net"
+ // xnet "pkg/net"
 
 
 

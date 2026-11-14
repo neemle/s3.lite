@@ -1,5 +1,5 @@
-//! Help rendering of the cli shim, faithful to urfave/cli v1 as used by github.com/minio/cli (help.go, flag.go):
-//! the text/template subset the Silo help templates use ({{.Field}}, {{if .X}}, {{range .VisibleFlags}},
+//! Help rendering of the cli shim, faithful to urfave/cli v1 as used by cli (help.go, flag.go):
+//! the text/template subset the s3.lite help templates use ({{.Field}}, {{if .X}}, {{range .VisibleFlags}},
 //! {{range .VisibleCommands}}, {{join .Names ", "}}, {{ "\t" }}), the per-flag `names\tusage (default: ...) [$ENV]`
 //! line and the text/tabwriter column alignment (minwidth 1, padding 2, ' ').
 use super::*;
@@ -108,7 +108,7 @@ pub(super) fn stringifyFlag(f: &Flag) -> String {
     format!("{}\t{}{}", prefixedNames(f.GetName(), &placeholder), usageWithDefault, envText)
 }
 
-/// Data of a help template execution (the fields the Silo templates reference).
+/// Data of a help template execution (the fields the s3.lite templates reference).
 pub(super) struct HelpData {
     pub fields: Vec<(&'static str, String)>,
     pub flags: Vec<String>,

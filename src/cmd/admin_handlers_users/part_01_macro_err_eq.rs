@@ -24,13 +24,13 @@ use super::*;
 // "bytes", "context", "encoding/json", "errors", "fmt", "io", "maps", "net/http", "os", "slices",
 // "sort", "strconv", "strings", "time", "unicode/utf8"
 // "github.com/klauspost/compress/zip"
-// "github.com/minio/madmin-go/v3"
-// "github.com/minio/minio/internal/auth"
-// "github.com/minio/minio/internal/config/dns"
-// "github.com/minio/minio/internal/logger"
-// "github.com/minio/mux"
-// xldap "github.com/pgsty/silo-pkg/v3/ldap"
-// "github.com/pgsty/silo-pkg/v3/policy"
+// "madmin-go/v3"
+// "internal/auth"
+// "internal/config/dns"
+// "internal/logger"
+// "mux"
+// xldap "pkg/ldap"
+// "pkg/policy"
 // "github.com/puzpuzpuz/xsync/v3"
 
 

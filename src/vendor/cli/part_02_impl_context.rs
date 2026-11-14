@@ -234,7 +234,7 @@ pub(super) fn parse_flags(flags: &[Flag], args: &[String], stopAtFirstArg: bool)
         }
         i += 1;
     }
-    // normalizeFlags (minio/cli context.go): a flag with several names (`--certs-dir, -S`) must not be given in two forms.
+    // normalizeFlags (cli context.go): a flag with several names (`--certs-dir, -S`) must not be given in two forms.
     for f in flags {
         let names = f.Names();
         if names.len() < 2 {
@@ -253,7 +253,7 @@ pub(super) fn parse_flags(flags: &[Flag], args: &[String], stopAtFirstArg: bool)
     Ok((values, set, rest))
 }
 
-/// NormalizeErr is the "Cannot use two forms of the same flag" error of minio/cli's normalizeFlags; it is printed
+/// NormalizeErr is the "Cannot use two forms of the same flag" error of cli's normalizeFlags; it is printed
 /// without the "Incorrect Usage" prefix.
 #[derive(Debug)]
 pub(super) struct NormalizeErr(pub(super) String);

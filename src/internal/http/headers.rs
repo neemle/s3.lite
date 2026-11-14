@@ -79,12 +79,12 @@ pub const AmzBucketReplicationStatus: &str = "X-Amz-Replication-Status";
 
 // AmzSnowballExtract will trigger unpacking of an archive content
 pub const AmzSnowballExtract: &str = "X-Amz-Meta-Snowball-Auto-Extract";
-// MinIOSnowballIgnoreDirs will skip creating empty directory objects.
+// SrvSnowballIgnoreDirs will skip creating empty directory objects.
 pub const MinIOSnowballIgnoreDirs: &str = "X-Amz-Meta-Minio-Snowball-Ignore-Dirs";
-// MinIOSnowballIgnoreErrors will ignore recoverable errors, typically single files failing to upload.
+// SrvSnowballIgnoreErrors will ignore recoverable errors, typically single files failing to upload.
 // An error will be printed to console instead.
 pub const MinIOSnowballIgnoreErrors: &str = "X-Amz-Meta-Minio-Snowball-Ignore-Errors";
-// MinIOSnowballPrefix will apply this prefix (plus / at end) to all extracted objects
+// SrvSnowballPrefix will apply this prefix (plus / at end) to all extracted objects
 pub const MinIOSnowballPrefix: &str = "X-Amz-Meta-Minio-Snowball-Prefix";
 
 // Object lock enabled
@@ -232,7 +232,7 @@ pub const MinIOReplicationActualObjectSize: &str = "X-Minio-Replication-Actual-O
 // predicted date/time of transition
 pub const MinIOTransition: &str = "X-Minio-Transition";
 pub const MinIOLifecycleCfgUpdatedAt: &str = "X-Minio-LifecycleConfig-UpdatedAt";
-// MinIOCompressed is returned when object is compressed
+// SrvCompressed is returned when object is compressed
 pub const MinIOCompressed: &str = "X-Minio-Compressed";
 
 // SUBNET related
@@ -246,6 +246,6 @@ pub const PartNumber: &str = "partNumber";
 pub const UploadID: &str = "uploadId";
 
 // http headers sent to webhook targets
-// Reports the version of MinIO server
+// Reports the version of s3.lite server
 pub const MinIOVersion: &str = "x-minio-version";
 pub const WebhookEventPayloadCount: &str = "x-minio-webhook-payload-count";

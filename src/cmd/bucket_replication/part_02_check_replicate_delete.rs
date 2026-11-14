@@ -106,7 +106,7 @@ pub async fn checkReplicateDelete(ctx: &Context, bucket: &str, dobj: &ObjectToDe
 }
 
 /// replicate deletes to the designated replication target if replication configuration
-/// has delete marker replication or delete replication (MinIO extension to allow deletes where version id
+/// has delete marker replication or delete replication (s3.lite extension to allow deletes where version id
 /// is specified) enabled.
 /// Similar to bucket replication for PUT operation, soft delete (a.k.a setting delete marker) and
 /// permanent deletes (by specifying a version ID in the delete operation) have three states "Pending", "Complete"

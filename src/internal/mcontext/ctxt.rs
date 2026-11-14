@@ -4,7 +4,7 @@ use super::*;
 use crate::prelude::*;
 
 // Share a common context information between different
-// packages in github.com/minio/minio
+// packages in the upstream repository
 
 use crate::internal::http as xhttp;
 

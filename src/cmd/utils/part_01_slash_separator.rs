@@ -54,26 +54,26 @@ use super::*;
 // "github.com/coreos/go-oidc/v3/oidc"
 // "github.com/dustin/go-humanize"
 // "github.com/felixge/fgprof"
-// "github.com/minio/madmin-go/v3"
-// xaudit "github.com/minio/madmin-go/v3/logger/audit"
-// "github.com/minio/minio-go/v7"
-// miniogopolicy "github.com/minio/minio-go/v7/pkg/policy"
-// "github.com/minio/minio/internal/config"
-// "github.com/minio/minio/internal/config/api"
-// xtls "github.com/minio/minio/internal/config/identity/tls"
-// "github.com/minio/minio/internal/config/storageclass"
-// "github.com/minio/minio/internal/crypto"
-// "github.com/minio/minio/internal/handlers"
-// "github.com/minio/minio/internal/hash"
-// xhttp "github.com/minio/minio/internal/http"
-// ioutilx "github.com/minio/minio/internal/ioutil"
-// "github.com/minio/minio/internal/logger"
-// "github.com/minio/minio/internal/logger/message/audit"
-// "github.com/minio/minio/internal/rest"
-// "github.com/minio/mux"
-// "github.com/pgsty/silo-pkg/v3/certs"
-// "github.com/pgsty/silo-pkg/v3/env"
-// xnet "github.com/pgsty/silo-pkg/v3/net"
+// "madmin-go/v3"
+// xaudit "madmin-go/v3/logger/audit"
+// "s3client"
+// s3clientpolicy "s3client/pkg/policy"
+// "internal/config"
+// "internal/config/api"
+// xtls "internal/config/identity/tls"
+// "internal/config/storageclass"
+// "internal/crypto"
+// "internal/handlers"
+// "internal/hash"
+// xhttp "internal/http"
+// ioutilx "internal/ioutil"
+// "internal/logger"
+// "internal/logger/message/audit"
+// "internal/rest"
+// "mux"
+// "pkg/certs"
+// "pkg/env"
+// xnet "pkg/net"
 // "golang.org/x/oauth2"
 
 
@@ -139,7 +139,7 @@ pub fn IsErr(err: &Error, errs: &[&dyn crate::vendor::errors::ErrTarget]) -> boo
     false
 }
 
-// ErrorRespToObjectError converts MinIO errors to minio object layer errors.
+// ErrorRespToObjectError converts s3.lite errors to s3.lite object layer errors.
 pub fn ErrorRespToObjectError(err: impl crate::vendor::errors::IntoOwnedErr, params: &[&str]) -> Error {
     let err = crate::vendor::errors::IntoOwnedErr::into_owned_err(err);
     // if err == nil { return nil } -- unrepresentable (callers hold an Error)
@@ -164,7 +164,7 @@ pub fn ErrorRespToObjectError(err: impl crate::vendor::errors::IntoOwnedErr, par
     let minioErr = match err.downcast_ref::<minio::ErrorResponse>() {
         Some(e) => e.clone(),
         None => {
-            // We don't interpret non MinIO errors. As minio errors will
+            // We don't interpret non s3.lite errors. As s3.lite errors will
             // have StatusCode to help to convert to object errors.
             return err;
         }

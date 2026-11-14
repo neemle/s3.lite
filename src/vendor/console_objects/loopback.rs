@@ -1,5 +1,5 @@
 //! ServerApi implemented as signed HTTP requests to the server's own listener: the same path the Go console takes
-//! through its madmin / minio-go clients, so the server authorizes and executes every console operation.
+//! through its madmin / S3 clients, so the server authorizes and executes every console operation.
 //! The composition root injects the listener address (this adapter reads no globals).
 use crate::console::backend::{BackendError, BackendResult};
 use crate::console::iam_port::Identity;

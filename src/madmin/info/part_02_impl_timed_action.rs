@@ -138,7 +138,7 @@ pub struct ErasureSetInfo {
 // Server properties
 // ---------------------------------------------------------------------------
 
-/// MemStats is strip down version of runtime.MemStats containing memory stats of MinIO server.
+/// MemStats is strip down version of runtime.MemStats containing memory stats of s3.lite server.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct MemStats {
@@ -374,7 +374,7 @@ pub struct SysService {
     pub Status: String,
 }
 
-/// SysServices - info about services that affect minio
+/// SysServices - info about services that affect s3.lite
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SysServices {

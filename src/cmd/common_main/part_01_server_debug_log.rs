@@ -41,16 +41,16 @@ use super::*;
  // github.com/go-openapi/loads
  // github.com/inconshreveable/mousetrap
  // github.com/miekg/dns
- // github.com/minio/cli
- // github.com/minio/console/api
- // github.com/minio/console/api/operations
- // github.com/minio/console/pkg/auth/idp/oauth2
- // github.com/minio/console/pkg/certs
- // github.com/minio/kms-go/kes
+ // cli
+ // console/api
+ // console/api/operations
+ // console/pkg/auth/idp/oauth2
+ // console/pkg/certs
+ // kms-go/kes
  // Go stdlib errors: Is / New
  // path
  // net
- // github.com/minio/minio-go/v7/pkg/set
+ // s3client/pkg/set
 
 
 
@@ -95,7 +95,7 @@ pub fn init() {
     logger::Init(GOPATH, GOROOT);
     logger::RegisterError(Arc::new(|introMsg: &str, err: &Error, jsonFlag: bool| config::FmtError(introMsg, Some(err), jsonFlag)));
 
-    // t, _ := minioVersionToReleaseTime(Version); if !t.IsZero()
+    // t, _ := srvVersionToReleaseTime(Version); if !t.IsZero()
     if let Ok(t) = minioVersionToReleaseTime(Version) {
         globalVersionUnix.store(t.timestamp() as u64, Ordering::SeqCst);
     }
@@ -110,7 +110,7 @@ pub fn init() {
     // TODO(port): gob.Register(map[string]string{})
     // TODO(port): gob.Register(map[string]any{})
 
-    // All minio-go and madmin-go API operations shall be performed only once,
+    // All S3 client and madmin-go API operations shall be performed only once,
     // another way to look at this is we are turning off retries.
     minio::MaxRetry.store(1, Ordering::SeqCst);
     madmin::MaxRetry.store(1, Ordering::SeqCst);
@@ -120,7 +120,7 @@ pub fn init() {
 
 pub const consolePrefix: &str = "CONSOLE_";
 
-/// consoleMinIOServerEnv derives the CONSOLE_MINIO_SERVER value the embedded
+/// consoleSrvServerEnv derives the CONSOLE_MINIO_SERVER value the embedded
 /// Console uses to reach the S3/STS API, and whether TLS verification of that
 /// endpoint must be skipped. With no explicit endpoint configured the Console
 /// reaches the API over the loopback address, whose TLS certificate is not
@@ -144,7 +144,7 @@ pub fn minioConfigToConsoleFeatures() {
     if skipVerify {
         // The embedded Console reaches the loopback S3/STS endpoint above, whose
         // certificate is not expected to carry a 127.0.0.1 SAN. Console verifies
-        // outbound TLS by default (silo-console v2.3.x), so opt into the
+        // outbound TLS by default (s3.lite-console v2.3.x), so opt into the
         // endpoint-scoped compatibility switch to preserve the documented loopback
         // bypass; every other HTTPS peer (IdP, Prometheus, webhooks, ...) stays
         // verified. initConsoleServer unsets CONSOLE_* before calling this, so the
@@ -291,7 +291,7 @@ pub fn resetConsoleEnvironment() {
     }
 }
 
-// TODO(port): third-party github.com/minio/console SDK (consoleapi/operations/loads) is mapped to crate::vendor placeholders
+// TODO(port): third-party console SDK (consoleapi/operations/loads) is mapped to crate::vendor placeholders
 pub fn initConsoleServer() -> Result<consoleapi::Server> {
     resetConsoleEnvironment();
     // Validate explicitly: ConfigureAPI logs errors, but embedded Console logs
@@ -302,7 +302,7 @@ pub fn initConsoleServer() -> Result<consoleapi::Server> {
     // enable all console environment variables
     minioConfigToConsoleFeatures();
 
-    // set certs dir to minio directory
+    // set certs dir to s3.lite directory
     *consolecerts::GlobalCertsDir.write() = Some(consolecerts::ConfigDir {
         Path: globalCertsDir.read().Get(),
     });

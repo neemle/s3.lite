@@ -1,4 +1,4 @@
-//! silo-pkg shim `sys` -- github.com/pgsty/silo-pkg/v3/sys (v3.16.1: rlimit-file_*.go, rlimit-memory_*.go, threads*.go)
+//! pkg shim `sys` -- pkg/sys (v3.16.1: rlimit-file_*.go, rlimit-memory_*.go, threads*.go)
 //! (process resource limits: open files, memory, threads)
 //!
 //! Per platform like the Go build tags: Linux / macOS / Solaris use RLIMIT_NOFILE and RLIMIT_AS directly (macOS caps the

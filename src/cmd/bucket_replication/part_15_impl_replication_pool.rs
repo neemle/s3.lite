@@ -234,7 +234,7 @@ pub async fn getReplicationDiff(ctx: &Context, objAPI: Arc<dyn ObjectLayer>, buc
             let obj = res.Item;
 
             // Ignore object prefixes which are excluded
-            // from versioning via the MinIO bucket versioning extension.
+            // from versioning via the s3.lite bucket versioning extension.
             if globalBucketVersioningSys.PrefixSuspended(&bucket, &obj.Name).await {
                 continue;
             }

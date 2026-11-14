@@ -124,7 +124,7 @@ impl BucketTargetSys {
         }
     }
 
-    /// GetRemoteTargetClient returns minio-go client for replication target instance
+    /// GetRemoteTargetClient returns S3 client for replication target instance
     pub fn GetRemoteTargetClient(&self, bucket: &str, arn: &str) -> Option<Arc<TargetClient>> {
         let sys = self;
         let tgt: arnTarget;
@@ -259,7 +259,7 @@ impl BucketTargetSys {
         }
     }
 
-    /// create minio-go clients for buckets having remote targets
+    /// create S3 clients for buckets having remote targets
     pub fn set(&self, bucket: &str, meta: &BucketMetadata) {
         let sys = self;
         let cfg = match &meta.bucketTargetConfig {
@@ -282,7 +282,7 @@ impl BucketTargetSys {
         sys.targetsMap.lock().insert(bucket.to_string(), cfg.Targets.clone());
     }
 
-    /// Returns a minio-go Client configured to access remote host described in replication target config.
+    /// Returns a S3 client Client configured to access remote host described in replication target config.
     pub fn getRemoteTargetClient(&self, tcfg: &madmin::BucketTarget) -> Result<TargetClient> {
         let config = tcfg.Credentials.clone();
         let creds = credentials::NewStaticV4(&config.AccessKey, &config.SecretKey, "");

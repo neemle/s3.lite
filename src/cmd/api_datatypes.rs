@@ -18,7 +18,7 @@ pub struct DeletedObject {
     // MTime of DeleteMarker on source that needs to be propagated to replica
     #[serde(skip)]
     pub DeleteMarkerMTime: DeleteMarkerMTime,
-    // MinIO extensions to support delete marker replication
+    // s3.lite extensions to support delete marker replication
     #[serde(skip)]
     pub ReplicationState: ReplicationState,
 

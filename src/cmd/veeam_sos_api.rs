@@ -11,7 +11,7 @@ use std::sync::LazyLock;
 // (GNU AGPLv3, see original source header)
 
 // "bytes", "context", "encoding/xml", "io", "os", "strings"
-// "github.com/minio/minio/internal/logger"
+// "internal/logger"
 use crate::internal::logger;
 use crate::vendor::io;
 
@@ -180,7 +180,7 @@ pub async fn veeamSOSAPIGetObject(ctx: &Context, bucket: &str, object: &str, rs:
             };
             si.ProtocolCapabilities.CapacityInfo = true;
 
-            // Default recommended block size with Silo.
+            // Default recommended block size with s3.lite.
             si.SystemRecommendations.KBBlockSize = 4096;
 
             buf = encodeResponse(&si);

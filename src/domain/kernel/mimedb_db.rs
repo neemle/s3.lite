@@ -1,4 +1,4 @@
-//! DB of silo-pkg/mimedb (generated from github.com/pgsty/silo-pkg/v3 v3.16.1 mimedb/db.go, 1203 entries, imported from
+//! DB of pkg/mimedb (generated from pkg/ v3.16.1 mimedb/db.go, 1203 entries, imported from
 //! the NodeJS mime-db project under MIT license).
 
 /// (extension, content type, compressible)

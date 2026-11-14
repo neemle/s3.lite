@@ -40,7 +40,7 @@ pub static errInvalidSSEParameters: crate::vendor::errors::SentinelErr = crate::
 pub static errKMSNotConfigured: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("KMS not configured for a server side encrypted objects");
 pub static errKMSKeyNotFound: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("Unknown KMS key ID");
 pub static errKMSDefaultKeyAlreadyConfigured: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("A default encryption already exists on KMS");
-// Additional MinIO errors for SSE-C requests.
+// Additional s3.lite errors for SSE-C requests.
 pub static errObjectTampered: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("The requested object was modified and may be compromised");
 // error returned when invalid encryption parameters are specified
 pub static errInvalidEncryptionParameters: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("The encryption parameters are not applicable to this object");

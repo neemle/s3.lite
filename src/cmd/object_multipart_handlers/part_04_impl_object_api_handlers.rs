@@ -437,7 +437,7 @@ impl objectAPIHandlers {
         w.Header().insert(xhttp::ETag.to_string(), vec![format!("\"{}\"", etag)]);
         hash::TransferChecksumHeader(w, r);
         if isFederatedInternalRequest(&r.UserAgent()) {
-            // Legacy federation proxies UploadPartCopy through minio-go
+            // Legacy federation proxies UploadPartCopy through S3 client
             // Core.PutObjectPart, which can only recover checksums from response
             // headers. Use the PartInfo returned by this exact write so the ETag and
             // checksum cannot be mixed with a concurrent overwrite.

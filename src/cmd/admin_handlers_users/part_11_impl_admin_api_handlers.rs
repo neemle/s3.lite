@@ -18,7 +18,7 @@ use super::*;
 
 impl adminAPIHandlers {
 
-    // ImportIAM - imports all IAM info into MinIO
+    // ImportIAM - imports all IAM info into s3.lite
     pub async fn importIAM(&self, w: &mut dyn ResponseWriter, r: &mut Request, apiVer: &str) {
         let ctx = r.Context();
 

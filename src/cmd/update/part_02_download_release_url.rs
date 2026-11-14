@@ -75,7 +75,7 @@ pub async fn downloadReleaseURL(u: &url::URL, timeout: Duration, mode: &str) -> 
 }
 
 pub fn releaseInfoToReleaseTime(releaseInfo: &str) -> Result<crate::domain::kernel::gotime::Time> {
-    // Split release of style minio.RELEASE.2019-08-21T19-40-07Z.<hotfix>
+    // Split release of style s3c.RELEASE.2019-08-21T19-40-07Z.<hotfix>
     let nfields: Vec<&str> = releaseInfo.splitn(2, ".").collect();
     if nfields.len() != 2 {
         return Err(anyhow!("Unknown release information `{}`", releaseInfo));
@@ -91,13 +91,13 @@ pub fn releaseInfoToReleaseTime(releaseInfo: &str) -> Result<crate::domain::kern
 }
 
 // parseReleaseData - parses release info file content fetched from
-// official minio download server.
+// official s3.lite download server.
 //
 // The expected format is a single line with two words like:
 //
-// fbe246edbd382902db9a4035df7dce8cb441357d minio.RELEASE.2016-10-07T01-16-39Z.<hotfix_optional>
+// fbe246edbd382902db9a4035df7dce8cb441357d s3c.RELEASE.2016-10-07T01-16-39Z.<hotfix_optional>
 //
-// The second word must be `minio.` appended to a standard release tag.
+// The second word must be `s3.lite.` appended to a standard release tag.
 pub fn parseReleaseData(data: &str) -> Result<(Vec<u8>, crate::domain::kernel::gotime::Time, String)> {
     // defer: wrap any error in an AdminError
     let inner = || -> Result<(Vec<u8>, crate::domain::kernel::gotime::Time, String)> {
@@ -229,7 +229,7 @@ pub async fn downloadBinary(u: &url::URL, mode: &str) -> Result<(Vec<u8>, Vec<u8
     Ok((bc, b))
 }
 
-// Silo has no in-place update trust root. The environment key remains
+// s3.lite has no in-place update trust root. The environment key remains
 // recognized by inherited code but cannot re-enable the disabled updater.
 pub const defaultMinisignPubkey: &str = "";
 
@@ -246,7 +246,7 @@ pub async fn verifyBinary(u: &url::URL, sha256Sum: &[u8], releaseInfo: &str, mod
 
     let mut u = u.clone();
     let transport = getUpdateTransport(Duration::from_secs(30));
-    // TODO(port): selfupdate (github.com/minio/selfupdate) has no crate mapping; vendor placeholder
+    // TODO(port): selfupdate (selfupdate) has no crate mapping; vendor placeholder
     let mut opts = selfupdate::Options {
         Hash: selfupdate::SHA256,
         Checksum: sha256Sum.to_vec(),

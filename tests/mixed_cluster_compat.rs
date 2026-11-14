@@ -7,7 +7,7 @@ fn expand(arg: &str) -> Vec<String> {
     ellipses::FindEllipsesPatterns(arg).unwrap().Expand().into_iter().map(|l| l.join("")).collect()
 }
 
-/// `http://node{1...2}/data{1...2}`: the LEFT-most pattern varies fastest (silo-pkg ellipses.argExpander appends the
+/// `http://node{1...2}/data{1...2}`: the LEFT-most pattern varies fastest (pkg ellipses.argExpander appends the
 /// outer label last). The order is the drive order of the erasure set, i.e. the `sets` / `this` indexes of
 /// format.json: observed in a format.json written by the Go binary on a 2 node x 2 drive cluster (node1/data1, node2/data1,
 /// node1/data2, node2/data2). With the opposite order a Rust node refuses its drives ("unexpected drive ordering").
@@ -41,7 +41,7 @@ fn bootstrap_declared_checksum_env() {
     assert_eq!(declaredBinaryChecksum(), None);
     std::env::remove_var(bootstrapGoChecksumEnv);
     assert_eq!(declaredBinaryChecksum(), None);
-    // the variable must not be part of the compared MINIO_* environment (SILO_X is an alias of MINIO_X)
+    // the variable must not be part of the compared MINIO_* environment (S3LITE_X is an alias of MINIO_X)
     assert!(!bootstrapGoChecksumEnv.starts_with("MINIO_") && !bootstrapGoChecksumEnv.starts_with("SILO_"));
     std::env::set_var(bootstrapGoChecksumEnv, md5);
     assert!(silo::pkg::env::List("MINIO_").iter().all(|k| !k.contains("BOOTSTRAP_GO_CHECKSUM")), "{:?}", silo::pkg::env::List("MINIO_"));

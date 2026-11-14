@@ -39,7 +39,7 @@ use super::*;
 
  // net/http (http.Request); w is `&mut dyn xhttp::ResponseWriter`
 
- // github.com/minio/mux
+ // mux
 
 
 
@@ -67,7 +67,7 @@ use super::*;
 
 // Multipart objectAPIHandlers
 
-// isFederatedInternalRequest reports whether User-Agent carries the minio-go
+// isFederatedInternalRequest reports whether User-Agent carries the S3 client
 // application token attached by getRemoteInstanceClient.
 //
 // This is only a response-shape hint. User-Agent is not authenticated and must
@@ -87,7 +87,7 @@ pub fn isFederatedInternalRequest(userAgent: &str) -> bool {
 
 // partChecksumMap returns the non-empty part checksums in the form expected by
 // hash.AddChecksumHeader. x-amz-checksum-type is deliberately excluded because
-// UploadPart does not return it and minio-go cannot carry it in ObjectPart.
+// UploadPart does not return it and S3 client cannot carry it in ObjectPart.
 pub fn partChecksumMap(partInfo: &PartInfo) -> HashMap<String, String> {
     let mut checksums: HashMap<String, String> = HashMap::with_capacity(1);
     if partInfo.ChecksumCRC32 != "" {

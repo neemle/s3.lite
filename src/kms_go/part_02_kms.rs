@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use super::*;
 
 // =============================================================================================
-// github.com/minio/kms-go/kms
+// kms-go/kms
 
 pub mod kms {
     use super::*;

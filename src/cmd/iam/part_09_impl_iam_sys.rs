@@ -269,7 +269,7 @@ pub fn isAllowedBySessionPolicyForServiceAccount(args: &policy::Args) -> (bool, 
 
     // SPECIAL CASE: For service accounts, any valid JSON is allowed as a
     // policy, regardless of whether the number of statements is 0, this
-    // includes `null`, `{}` and `{"Statement": null}`. In fact, MinIO Console
+    // includes `null`, `{}` and `{"Statement": null}`. In fact, s3.lite Console
     // sends `null` when no policy is set and the intended behavior is that the
     // service account should inherit parent policy. So when policy is empty in
     // all fields we return hasSessionPolicy=false.

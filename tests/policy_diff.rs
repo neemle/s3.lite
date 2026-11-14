@@ -1,7 +1,7 @@
 //! Differential test of the IAM / bucket policy engine against the real Go code (DOS-83).
 //!
 //! tests/fixtures/go_policy/cases.jsonl(.zst) is a stream of test cases (policies, requests, patterns, ...), and
-//! expected.jsonl(.zst) the result the Go engine (github.com/pgsty/silo-pkg/v3/policy, built by
+//! expected.jsonl(.zst) the result the Go engine (pkg/policy, built by
 //! scripts/go_policy/regen.sh) produced for the same line. This test feeds every case to the Rust engine and requires
 //! identical results: validation / parse error texts, evaluation decisions, JSON encoding, constant tables.
 //!

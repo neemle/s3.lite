@@ -1,4 +1,4 @@
-//! silo-pkg shim `ellipses` (owner: G5) -- github.com/pgsty/silo-pkg/v3/ellipses
+//! pkg shim `ellipses` (owner: G5) -- pkg/ellipses
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 use once_cell::sync::Lazy;
@@ -12,7 +12,7 @@ pub const ellipses: &str = "...";
 
 // Ellipses regex - (.*)({[0-9a-z]*\.\.\.[0-9a-z]*})(.*)
 static regexpEllipses: Lazy<Regex> = Lazy::new(|| Regex::new(r"(.*)(\{[0-9a-z]*\.\.\.[0-9a-z]*\})(.*)").unwrap());
-// List regex - (.*)({[0-9a-z]+[,[0-9a-z]+]?})(.*), verbatim from silo-pkg (note: `[,[0-9a-z]` is ONE character class
+// List regex - (.*)({[0-9a-z]+[,[0-9a-z]+]?})(.*), verbatim from pkg (note: `[,[0-9a-z]` is ONE character class
 // containing ',', '[' and the alphanumerics; `]?` is an optional literal).
 static regexpList: Lazy<Regex> = Lazy::new(|| Regex::new(r"(.*)(\{[0-9a-z]+[,\[0-9a-z]+\]?\})(.*)").unwrap());
 
@@ -76,7 +76,7 @@ impl From<Vec<Pattern>> for ArgPattern {
 }
 
 impl ArgPattern {
-    /// Expand - expands all the ellipses patterns in the given argument. The patterns are kept in the order silo-pkg
+    /// Expand - expands all the ellipses patterns in the given argument. The patterns are kept in the order pkg
     /// discovers them (right to left), the first pattern's labels are the outermost loop.
     pub fn Expand(&self) -> Vec<Vec<String>> {
         let labels: Vec<Vec<String>> = self.0.iter().map(|p| p.Expand()).collect();
@@ -187,7 +187,7 @@ fn parseEllipsesRange(pattern: &str) -> Result<Vec<String>> {
 }
 
 /// FindEllipsesPatterns finds all ellipses patterns, recursively and parses the ranges numerically.
-/// Like silo-pkg the result is ordered right to left (the right-most pattern is discovered first).
+/// Like pkg the result is ordered right to left (the right-most pattern is discovered first).
 pub fn FindEllipsesPatterns(arg: &str) -> Result<ArgPattern> {
     findPatterns(arg, &regexpEllipses, parseEllipsesRange, ErrInvalidEllipsesFormatFn)
 }

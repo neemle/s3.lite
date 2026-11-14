@@ -295,7 +295,7 @@ impl Target {
         req.Header.Set(xhttp::MinIOVersion, &xhttp::GlobalMinIOVersion.read().clone());
         req.Header.Set(xhttp::MinioDeploymentID, &xhttp::GlobalDeploymentID.read().clone());
 
-        // Set user-agent to indicate MinIO release
+        // Set user-agent to indicate s3.lite release
         // version to the configured log endpoint
         req.Header.Set("User-Agent", &self.config.UserAgent);
 

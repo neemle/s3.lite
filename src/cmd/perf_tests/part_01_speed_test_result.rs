@@ -70,7 +70,7 @@ impl Read for firstByteRecorder {
     }
 }
 
-// Runs the speedtest on local MinIO process.
+// Runs the speedtest on local s3.lite process.
 pub async fn selfSpeedTest(ctx: &Context, opts: speedTestOpts) -> Result<SpeedTestResult> {
     let mut res = SpeedTestResult::default();
     let objAPI = newObjectLayerFn();

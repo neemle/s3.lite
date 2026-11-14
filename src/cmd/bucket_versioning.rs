@@ -26,7 +26,7 @@ impl BucketVersioningSys {
 
     /// PrefixEnabled returns true is versioning is enabled at bucket level and if
     /// the given prefix doesn't match any excluded prefixes pattern. This is
-    /// part of a MinIO versioning configuration extension.
+    /// part of a s3.lite versioning configuration extension.
     pub async fn PrefixEnabled(&self, bucket: &str, prefix: &str) -> bool {
         let sys = self;
         let vc = match sys.Get(bucket).await {
@@ -53,7 +53,7 @@ impl BucketVersioningSys {
     }
 
     /// PrefixSuspended returns true if the given prefix matches an excluded prefix
-    /// pattern. This is part of a MinIO versioning configuration extension.
+    /// pattern. This is part of a s3.lite versioning configuration extension.
     pub async fn PrefixSuspended(&self, bucket: &str, prefix: &str) -> bool {
         let sys = self;
         let vc = match sys.Get(bucket).await {

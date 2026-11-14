@@ -9,7 +9,7 @@ use crate::pkg::net as xnet;
 use std::path::Path;
 use super::*;
 
- // xnet "github.com/pgsty/silo-pkg/v3/net"
+ // xnet "pkg/net"
 
 
 // github.com/IBM/sarama is replaced by the pure Rust producer of part_03_wire.rs (Metadata v1 + Produce v3, TLS, SASL PLAIN/SCRAM);

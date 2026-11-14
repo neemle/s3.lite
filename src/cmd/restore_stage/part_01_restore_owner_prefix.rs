@@ -33,7 +33,7 @@ use super::*;
 // for R. R is a liveness hint, not an exclusion: a lost refresh can let two
 // workers overlap. Only the checks under O decide what is written.
 
-// restoreOwnerPrefix names the restore locks under minioMetaBucket.
+// restoreOwnerPrefix names the restore locks under sysMetaBucket.
 pub const restoreOwnerPrefix: &str = "restore";
 
 // restorePublicationDelays are the in-memory retries of a convergence after
@@ -218,7 +218,7 @@ impl erasureObjects {
             st.date = opts.Transition.restoreDate.clone();
         }
         let mut staged = false;
-        // defer func() { if !staged { er.deleteAll(context.Background(), minioMetaTmpBucket, st.tmpID) } }()
+        // defer func() { if !staged { er.deleteAll(context.Background(), sysMetaTmpBucket, st.tmpID) } }()
         let res: Result<()> = async {
             // The tier copy is the encoded stream of the parts, encrypted or
             // compressed as stored: the parts get exactly these bytes back.

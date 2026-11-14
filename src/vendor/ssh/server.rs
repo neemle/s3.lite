@@ -1,6 +1,6 @@
 //! The SSH server transport behind `ssh::serve_connection`: russh runs the protocol (key exchange, ciphers, user
 //! authentication, channels) while the callbacks, algorithm lists and host keys of `ssh::ServerConfig` decide what it
-//! accepts, mirroring golang.org/x/crypto/ssh's NewServerConn plus the channel loop of silo-pkg/sftp.
+//! accepts, mirroring golang.org/x/crypto/ssh's NewServerConn plus the channel loop of pkg/sftp.
 //!
 //! Differences from the Go server, all invisible to a client that ends up authenticated or rejected: the public key
 //! callback runs once the signature was verified (russh asks `auth_publickey_offered` for the probe), and the

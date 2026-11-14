@@ -73,7 +73,7 @@ pub fn existingObjectTagValues(key: &str, tagKey: &str, tests: &condition::Funct
 
 // substituteConditionVariables resolves the policy variables in v from the
 // condition values as the policy engine does for the values of a condition;
-// silo-pkg keeps its own function for this unexported.
+// pkg keeps its own function for this unexported.
 pub fn substituteConditionVariables(v: &str, values: &HashMap<String, Vec<String>>) -> String {
     let mut v = v.to_string();
     for key in condition::CommonKeys.iter() {

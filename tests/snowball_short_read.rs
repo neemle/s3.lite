@@ -1,4 +1,4 @@
-//! Regression (DOS-83 batch replicate): minio-go's PutObjectsSnowball with SkipErrs. An entry whose content is
+//! Regression (DOS-83 batch replicate): S3 client's PutObjectsSnowball with SkipErrs. An entry whose content is
 //! shorter than its Size (the SSE-S3 case: the listing size is the encrypted size, the reader yields the decrypted
 //! bytes) is skipped in the loop, but Go's archive/tar writer then fails at the next header / the final Flush with
 //! `archive/tar: missed writing N bytes`, so the WHOLE archive fails and batch replicate falls back to sending the

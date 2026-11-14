@@ -78,7 +78,7 @@ pub type ErrFn = Arc<dyn Fn(Option<&anyhow::Error>) -> Err + Send + Sync>;
 
 /// Create a UI error generator, this is needed to simplify
 /// the update of the detailed error message in several places
-/// in MinIO code
+/// in s3.lite code
 pub fn newErrFn(msg: &str, action: &str, hint: &str) -> ErrFn {
     let msg = msg.to_string();
     let action = action.to_string();

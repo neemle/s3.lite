@@ -12,19 +12,19 @@ use std::io::Read;
 // (GNU AGPLv3, see original source header)
 
 // jwtgo "github.com/golang-jwt/jwt/v4"
-// "github.com/minio/minio/internal/jwt"
+// "internal/jwt"
 
-/// Minimum length for MinIO access key.
+/// Minimum length for s3.lite access key.
 pub const accessKeyMinLen: usize = 3;
 
-/// Maximum length for MinIO access key.
+/// Maximum length for s3.lite access key.
 /// There is no max length enforcement for access keys
 pub const accessKeyMaxLen: usize = 20;
 
-/// Minimum length for MinIO secret key for both server
+/// Minimum length for s3.lite secret key for both server
 pub const secretKeyMinLen: usize = 8;
 
-/// Maximum secret key length for MinIO, this
+/// Maximum secret key length for s3.lite, this
 /// is used when autogenerating new credentials.
 /// There is no max length enforcement for secret keys
 pub const secretKeyMaxLen: usize = 40;

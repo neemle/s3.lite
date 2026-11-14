@@ -1,4 +1,4 @@
-//! github.com/minio/minio-go/v7/pkg/signer -- AWS Signature V4 / V2 request signing.
+//! s3client/pkg/signer -- AWS Signature V4 / V2 request signing.
 //!
 //! Hand written, operating on a small [`SignRequest`] description (method, url pieces and
 //! headers) instead of `*http.Request`.
@@ -87,7 +87,7 @@ pub fn canonicalQuery(query: &[(String, String)]) -> String {
     q.iter().map(|(k, v)| format!("{}={}", k, v)).collect::<Vec<_>>().join("&")
 }
 
-/// Headers that are never signed (minio-go: v4IgnoredHeaders).
+/// Headers that are never signed (S3 client: v4IgnoredHeaders).
 fn ignoredV4(lk: &str) -> bool {
     matches!(lk, "authorization" | "content-type" | "content-length" | "user-agent" | "expect" | "x-amzn-trace-id")
 }

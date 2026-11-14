@@ -92,12 +92,12 @@ impl<T> AtomicPointer<T> {
     }
 }
 
-// minio configuration related constants.
+// s3.lite configuration related constants.
 
 pub const GlobalMinioDefaultPort: &str = "9000";
 
 pub const globalMinioDefaultRegion: &str = "";
-// This is a sha256 output of ``arn:aws:iam::minio:user/admin``,
+// This is a sha256 output of ``arn:aws:iam::s3.lite:user/admin``,
 // this is kept in present form to be compatible with S3 owner ID
 // requirements -
 //
@@ -218,13 +218,13 @@ pub struct serverCtxt {
 // Global user opts context
 pub static globalServerCtxt: Lazy<PLRwLock<serverCtxt>> = Lazy::new(|| PLRwLock::new(serverCtxt::default()));
 
-// Indicates whether the running Silo server is a distributed setup.
+// Indicates whether the running s3.lite server is a distributed setup.
 pub static globalIsDistErasure: AtomicBool = AtomicBool::new(false);
 
-// Indicates whether the running Silo server is an erasure-code backend.
+// Indicates whether the running s3.lite server is an erasure-code backend.
 pub static globalIsErasure: AtomicBool = AtomicBool::new(false);
 
-// Indicates whether the running Silo server is in single-drive XL mode.
+// Indicates whether the running s3.lite server is in single-drive XL mode.
 pub static globalIsErasureSD: AtomicBool = AtomicBool::new(false);
 
 // Indicates if server code should go through testing path.
@@ -243,16 +243,16 @@ pub static globalBrowserRedirect: AtomicBool = AtomicBool::new(false);
 // globalBrowserConfig Browser user configurable settings
 pub static globalBrowserConfig: Lazy<PLRwLock<browser::Config>> = Lazy::new(|| PLRwLock::new(Default::default()));
 
-// Silo permanently disables inherited in-place updates.
+// s3.lite permanently disables inherited in-place updates.
 pub static globalInplaceUpdateDisabled: AtomicBool = AtomicBool::new(true);
 
 // Captures site name and region
 pub static globalSite: Lazy<PLRwLock<config::Site>> = Lazy::new(|| PLRwLock::new(Default::default()));
 
-// MinIO local server address (in `host:port` format)
+// s3.lite local server address (in `host:port` format)
 pub static globalMinioAddr: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new(String::new()));
 
-// MinIO default port, can be changed through command line.
+// s3.lite default port, can be changed through command line.
 pub static globalMinioPort: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new(GlobalMinioDefaultPort.to_string()));
 pub static globalMinioConsolePort: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new("13333".to_string()));
 
@@ -372,7 +372,7 @@ pub static globalCredViaEnv: AtomicBool = AtomicBool::new(false);
 pub static globalPublicCerts: Lazy<PLRwLock<Vec<Vec<u8>>>> = Lazy::new(|| PLRwLock::new(Vec::new())); // []*x509.Certificate
 
 pub static globalDomainNames: Lazy<PLRwLock<Vec<String>>> = Lazy::new(|| PLRwLock::new(Vec::new())); // Root domains for virtual host style requests
-pub static globalDomainIPs: Lazy<PLRwLock<set::StringSet>> = Lazy::new(|| PLRwLock::new(Default::default())); // Root domain IP address(s) for a distributed MinIO deployment
+pub static globalDomainIPs: Lazy<PLRwLock<set::StringSet>> = Lazy::new(|| PLRwLock::new(Default::default())); // Root domain IP address(s) for a distributed s3.lite deployment
 
 pub static globalOperationTimeout: Lazy<Arc<dynamicTimeout>> = Lazy::new(|| newDynamicTimeout(Duration::from_secs(10 * 60), Duration::from_secs(5 * 60))); // default timeout for general ops
 pub static globalDeleteOperationTimeout: Lazy<Arc<dynamicTimeout>> = Lazy::new(|| newDynamicTimeout(Duration::from_secs(5 * 60), Duration::from_secs(1 * 60))); // default time for delete ops

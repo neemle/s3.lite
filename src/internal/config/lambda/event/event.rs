@@ -47,7 +47,7 @@ pub struct GetObjectContext {
 //	    "outputToken": "...",
 //	    "inputS3Url": "<presignedURL>"
 //	  },
-//	  "configuration": { // not useful in MinIO
+//	  "configuration": { // not useful in s3.lite
 //	    "accessPointArn": "...",
 //	    "supportingAccessPointArn": "...",
 //	    "payload": ""

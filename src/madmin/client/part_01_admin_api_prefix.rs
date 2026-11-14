@@ -217,7 +217,7 @@ pub struct AdminClient {
     pub(super) httpClient: Arc<reqwest::Client>,
 }
 
-/// NewWithOptions - instantiate minio admin client with options.
+/// NewWithOptions - instantiate s3.lite admin client with options.
 pub fn NewWithOptions(endpoint: &str, opts: Options) -> Result<AdminClient> {
     let secure = opts.Secure;
     let u = clientEndpoint(endpoint, secure)?;
@@ -235,7 +235,7 @@ pub fn NewWithOptions(endpoint: &str, opts: Options) -> Result<AdminClient> {
     })
 }
 
-/// New - instantiate minio admin client
+/// New - instantiate s3.lite admin client
 pub fn New(endpoint: &str, accessKeyID: &str, secretAccessKey: &str, secure: bool) -> Result<AdminClient> {
     NewWithOptions(
         endpoint,

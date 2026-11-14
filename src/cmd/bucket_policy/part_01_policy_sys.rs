@@ -97,7 +97,7 @@ pub static clientSuppliedConditionKeys: Lazy<HashMap<&'static str, conditionValu
     m.insert("delimiter", conditionValueFromQuery);
     m.insert("max-keys", conditionValueFromQuery);
     // AWS explicitly excludes the query-string form from this policy key,
-    // even though MinIO may consume it separately while verifying a presign.
+    // even though s3.lite may consume it separately while verifying a presign.
     m.insert("x-amz-content-sha256", conditionValueFromHeader);
     m.insert("x-amz-copy-source", conditionValueFromHeader);
     m.insert("x-amz-metadata-directive", conditionValueFromHeader);
@@ -121,7 +121,7 @@ pub fn acceptsConditionValueSource(key: &str, source: conditionValueSource) -> b
 }
 
 // internalConditionKeys holds every other name a condition key can resolve to.
-// Those name values MinIO derives for itself - identity from the credential,
+// Those name values s3.lite derives for itself - identity from the credential,
 // time from the clock, transport from the connection - and a request must never
 // write one, whether or not the server populated it this time round: a name the
 // server left empty is as forgeable as one it filled in, and the condition

@@ -1,4 +1,4 @@
-//! vendor shim `cli` (owner: G4) -- stand-in for github.com/minio/cli (urfave/cli v1 fork).
+//! vendor shim `cli` (owner: G4) -- stand-in for cli (urfave/cli v1 fork).
 //!
 //! A small but working command-line framework: App / Command / Flag / Context, env-var fallbacks,
 //! `name, alias` flag names, global vs command flags, help rendering (simplified templates).

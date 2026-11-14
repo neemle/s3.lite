@@ -2,7 +2,7 @@
 //!
 //! The real gob wire format is implemented for the types of `gobwire` only: the peer REST results that Go nodes
 //! read and write (speedtest, netperf, replication MRF, profiling data). Every other value is exchanged between
-//! Silo peers only, with a self-consistent framing: a 4 byte big endian length followed by the named-field
+//! s3.lite peers only, with a self-consistent framing: a 4 byte big endian length followed by the named-field
 //! MessagePack encoding (rmp-serde). That framing is NOT wire compatible with Go's encoding/gob.
 //!
 //! Call-site conflict: Go's `dec.Decode(&v)` appears both as `Decode::<T>()` and

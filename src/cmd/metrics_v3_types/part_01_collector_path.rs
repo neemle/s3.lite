@@ -13,7 +13,7 @@ pub struct collectorPath(pub &'static str);
 impl collectorPath {
     // metricPrefix converts a collector path to a metric name prefix. The path is
     // converted to snake-case (by replaced '/' and '-' with '_') and prefixed with
-    // `minio_`.
+    // `srv_`.
     pub fn metricPrefix(&self) -> String {
         let s = self.0.strip_prefix(SlashSeparator).unwrap_or(self.0);
         let s = s.replace(SlashSeparator, "_");

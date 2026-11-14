@@ -252,7 +252,7 @@ pub const ErrContentChecksumMismatch: APIErrorCode = APIErrorCode(165);
 
     // Add new extended error codes here.
 
-    // MinIO extended errors.
+    // s3.lite extended errors.
 pub const ErrStorageFull: APIErrorCode = APIErrorCode(166);
 pub const ErrRequestBodyParse: APIErrorCode = APIErrorCode(167);
 pub const ErrObjectExistsAsDirectory: APIErrorCode = APIErrorCode(168);
@@ -267,11 +267,11 @@ pub const ErrClientDisconnected: APIErrorCode = APIErrorCode(176);
 pub const ErrTooManyRequests: APIErrorCode = APIErrorCode(177);
 pub const ErrInvalidRequest: APIErrorCode = APIErrorCode(178);
 pub const ErrTransitionStorageClassNotFoundError: APIErrorCode = APIErrorCode(179);
-    // MinIO storage class error codes
+    // s3.lite storage class error codes
 pub const ErrInvalidStorageClass: APIErrorCode = APIErrorCode(180);
 pub const ErrBackendDown: APIErrorCode = APIErrorCode(181);
     // Add new extended error codes here.
-    // Please open a https://github.com/minio/minio/issues before adding
+    // Please open a https://issues before adding
     // new error codes here.
 
 pub const ErrMalformedJSON: APIErrorCode = APIErrorCode(182);

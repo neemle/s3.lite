@@ -6,7 +6,7 @@ use crate::internal::event;
 use crate::internal::logger;
 use crate::internal::once;
 use crate::internal::store;
-use crate::pkg::net as xnet; // xnet "github.com/pgsty/silo-pkg/v3/net"
+use crate::pkg::net as xnet; // xnet "pkg/net"
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 

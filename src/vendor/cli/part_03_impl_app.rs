@@ -23,7 +23,7 @@ impl App {
         let (values, set, rest) = match parse_flags(&appFlags, &tail, true) {
             Ok(x) => x,
             Err(e) => {
-                // minio/cli: fmt.Fprintf(a.Writer, "%s %s\n\n", "Incorrect Usage.", err.Error()); no help is shown.
+                // cli: fmt.Fprintf(a.Writer, "%s %s\n\n", "Incorrect Usage.", err.Error()); no help is shown.
                 if let Some(n) = e.downcast_ref::<NormalizeErr>() {
                     // fmt.Fprintln(a.Writer, nerr)
                     println!("{}", n.0);
@@ -54,7 +54,7 @@ impl App {
         }
 
         let name = rest[0].clone();
-        // The `help, h` command exists unless HideHelpCommand is set (silo sets it).
+        // The `help, h` command exists unless HideHelpCommand is set (s3.lite sets it).
         if !self.HideHelpCommand && (name == "help" || name == "h") {
             if rest.len() > 1 {
                 ShowCommandHelp(&appCtx, &rest[1]);
@@ -79,7 +79,7 @@ impl App {
         let (cvalues, cset, crest) = match parse_flags(&cmdFlags, &rest[1..], false) {
             Ok(x) => x,
             Err(e) => {
-                // minio/cli command.go: fmt.Fprintln(App.Writer, "Incorrect Usage:", err); fmt.Fprintln(App.Writer); no help.
+                // cli command.go: fmt.Fprintln(App.Writer, "Incorrect Usage:", err); fmt.Fprintln(App.Writer); no help.
                 if let Some(n) = e.downcast_ref::<NormalizeErr>() {
                     // fmt.Fprintln(ctx.App.Writer, nerr); fmt.Fprintln(ctx.App.Writer)
                     println!("{}\n", n.0);

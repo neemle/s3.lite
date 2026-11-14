@@ -37,7 +37,7 @@ pub fn isXLMetaErasureInfoValid(data: usize, parity: usize) -> bool {
 
 //go:generate msgp -file=$GOFILE -unexported
 
-/// MinIO release tag for current object `xl.meta` (anonymous struct in Go).
+/// s3.lite release tag for current object `xl.meta` (anonymous struct in Go).
 // Go's json.Unmarshal leaves a missing key at its zero value (older xl.json files lack some keys)
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -60,7 +60,7 @@ pub struct xlMetaV1Object {
     // Erasure coded info for the current object `xl.meta`.
     #[serde(rename = "erasure")]
     pub Erasure: ErasureInfo,
-    // MinIO release tag for current object `xl.meta`.
+    // s3.lite release tag for current object `xl.meta`.
     #[serde(rename = "minio")]
     pub Minio: xlMetaV1ObjectMinio,
     // Metadata map for current object `xl.meta`.

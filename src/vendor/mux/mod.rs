@@ -1,4 +1,4 @@
-//! vendor shim `mux` (owner: G2) -- port of github.com/minio/mux (fork of gorilla/mux v1.8): Router / Route / Vars with
+//! vendor shim `mux` (owner: G2) -- port of mux (fork of gorilla/mux v1.8): Router / Route / Vars with
 //! Methods / Queries / Path / PathPrefix / Host / Headers / HeadersRegexp / MatcherFunc / HandlerFunc / Subrouter / Use /
 //! NotFoundHandler / MethodNotAllowedHandler.
 //!

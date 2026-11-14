@@ -5,6 +5,6 @@ use crate::prelude::*;
 
 // Go: func init() -- runs automatically at program start; call this from main.
 pub fn init() {
-    // All MinIO operations must be under UTC.
+    // All s3.lite operations must be under UTC.
     unsafe { std::env::set_var("TZ", "UTC") };
 }

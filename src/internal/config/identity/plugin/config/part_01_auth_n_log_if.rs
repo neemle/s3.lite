@@ -16,7 +16,7 @@ use crate::pkg::env;
 use crate::pkg::net as xnet;
 use super::*;
 
-// TODO(port): silo-pkg crate mapping (env / net) assumed at crate::pkg
+// TODO(port): pkg crate mapping (env / net) assumed at crate::pkg
 
 
 

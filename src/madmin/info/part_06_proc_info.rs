@@ -380,7 +380,7 @@ fn fill_proc_owner(pid: i32, p: &mut ProcInfo) -> Res<()> {
     Ok(())
 }
 
-/// GetProcInfo returns current MinIO process information.
+/// GetProcInfo returns current s3.lite process information.
 pub async fn GetProcInfo<C: ?Sized>(ctx: &C, addr: &str) -> ProcInfo {
     let pid = std::process::id() as i32;
     let mut p = ProcInfo::default();

@@ -6,7 +6,7 @@ use crate::prelude::*;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
-// xioutil "github.com/minio/minio/internal/ioutil"
+// xioutil "internal/ioutil"
 use crate::internal::ioutil as xioutil;
 
 pub const retryInterval: Duration = Duration::from_secs(3);

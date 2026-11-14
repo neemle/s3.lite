@@ -340,7 +340,7 @@ impl erasureServerPools {
                             r = Box::new(std::io::Cursor::new(Vec::<u8>::new())); // io.NopCloser(bytes.NewBuffer([]byte{}))
                         }
                         // Keep disk path instead of ID, to ensure that the downloaded zip file can be
-                        // easily automated with `silo server hostname{1...n}/disk{1...m}`.
+                        // easily automated with `s3lite server hostname{1...n}/disk{1...m}`.
                         let err = fn_(&mut *r, &disk.Hostname(), &disk.Endpoint().Path, &pathJoin(&[volume, &si.Name]), si.clone());
                         // r.Close() -- dropped
                         drop(r);

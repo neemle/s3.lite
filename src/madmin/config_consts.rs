@@ -22,7 +22,7 @@ pub const CommentKey: &str = "comment";
 pub const EnableOn: &str = "on";
 pub const EnableOff: &str = "off";
 
-// Env prefix used for all envs in MinIO
+// Env prefix used for all envs in s3.lite
 pub const EnvPrefix: &str = "MINIO_";
 pub const EnvWordDelimiter: &str = "_";
 

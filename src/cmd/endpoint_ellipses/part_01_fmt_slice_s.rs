@@ -9,7 +9,7 @@ use crate::pkg::env;
 use super::*;
 
 // This file implements and supports ellipses pattern for
-// `silo server` command line arguments.
+// `s3lite server` command line arguments.
 
 // helpers for Go's fmt %s / %d on slices ("[a b c]")
 pub(super) fn fmtSliceS(v: &[String]) -> String {

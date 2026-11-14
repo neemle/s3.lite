@@ -11,7 +11,7 @@ use crate::internal::s3select::sql;
 use crate::vendor::csvparser as csv;
 use super::*;
 
- // github.com/minio/csvparser
+ // csvparser
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //

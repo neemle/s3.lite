@@ -8,8 +8,8 @@ use crate::minio_go::pkg::set;
 use super::*;
 
  // github.com/go-ldap/ldap/v3
- // github.com/pgsty/silo-pkg/v3/ldap
- // github.com/minio/minio-go/v7/pkg/set
+ // pkg/ldap
+ // s3client/pkg/set
 
 #[derive(Debug)]
 pub struct errAuthenticationT;

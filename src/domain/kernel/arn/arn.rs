@@ -34,7 +34,7 @@ pub struct ARN {
 pub static validResourceIDRegex: once_cell::sync::Lazy<regex::Regex> =
     once_cell::sync::Lazy::new(|| regex::Regex::new(r"[A-Za-z0-9_/\.-]+$").unwrap());
 
-/// NewIAMRoleARN - returns an ARN for a role in MinIO.
+/// NewIAMRoleARN - returns an ARN for a role in s3.lite.
 pub fn NewIAMRoleARN(resourceID: &str, serverRegion: &str) -> Result<ARN> {
     if !validResourceIDRegex.is_match(resourceID) {
         return Err(anyhow!("invalid resource ID: {}", resourceID));

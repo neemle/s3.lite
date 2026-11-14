@@ -16,7 +16,7 @@ use std::sync::LazyLock;
 // "github.com/klauspost/compress/s2"
 // "github.com/klauspost/compress/zstd"
 // gzip "github.com/klauspost/pgzip"
-// xioutil "github.com/minio/minio/internal/ioutil"
+// xioutil "internal/ioutil"
 // "github.com/pierrec/lz4/v4"
 use crate::internal::ioutil as xioutil;
 use crate::vendor::bufio;

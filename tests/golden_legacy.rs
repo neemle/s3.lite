@@ -7,7 +7,7 @@
 //! xxh64 crate, not from the code under test.
 use silo::cmd::*;
 
-// ---- a minimal msgpack writer (independent of silo::vendor::msgp) ----
+// ---- a minimal msgpack writer (independent of s3.lite::vendor::msgp) ----
 
 fn str_(v: &str) -> Vec<u8> {
     let mut o = Vec::new();

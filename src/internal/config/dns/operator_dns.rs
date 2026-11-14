@@ -9,7 +9,7 @@ pub const defaultOperatorContextTimeout: Duration = Duration::from_secs(10);
 // ErrNotImplemented - Indicates the functionality which is not implemented
 pub const ErrNotImplemented: &str = "The method is not implemented";
 
-// OperatorDNS - represents dns config for MinIO k8s operator.
+// OperatorDNS - represents dns config for s3.lite k8s operator.
 pub struct OperatorDNS {
     pub httpClient: reqwest::Client,
     pub Endpoint: String,
@@ -129,7 +129,7 @@ impl Store for OperatorDNS {
 
     // List - Retrieves list of DNS entries for the domain.
     // This is a No Op for Operator because, there is no intent to enforce global
-    // namespace at MinIO level with this DNS entry. The global namespace in
+    // namespace at s3.lite level with this DNS entry. The global namespace in
     // enforced by the Kubernetes Operator
     async fn List(&self) -> Result<HashMap<String, Vec<SrvRecord>>> {
         Err(anyhow!(ErrNotImplemented))
@@ -137,7 +137,7 @@ impl Store for OperatorDNS {
 
     // Get - Retrieves DNS records for a bucket.
     // This is a No Op for Operator because, there is no intent to enforce global
-    // namespace at MinIO level with this DNS entry. The global namespace in
+    // namespace at s3.lite level with this DNS entry. The global namespace in
     // enforced by the Kubernetes Operator
     async fn Get(&self, bucket: &str) -> Result<Vec<SrvRecord>> {
         Err(anyhow!(ErrNotImplemented))

@@ -29,7 +29,7 @@ use hmac::{Hmac, Mac};
 use rand::RngCore;
 use sha2::Sha256; // TODO(port): Go uses internal/hash/sha256 (SIMD wrapper); plain sha2 here
 use super::conn::conn;
-use crate::kms_go::kms as kmsgo; // TODO(port): github.com/minio/kms-go/kms
+use crate::kms_go::kms as kmsgo; // TODO(port): kms-go/kms
 use crate::internal::madmin;
 
 // sioutil.Random(n)

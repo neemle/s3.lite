@@ -1,4 +1,4 @@
-//! vendor shim `simdjson` (owner: G3) -- stand-in for github.com/minio/simdjson-go.
+//! vendor shim `simdjson` (owner: G3) -- stand-in for simdjson-go.
 //!
 //! The SIMD tape is replaced by an immutable shared tree (`Arc<Node>`); the cursor style API
 //! (`Iter`, `Object`, `Array`, `Element`, `Stream`, `ParseNDStream`) used by s3select is kept.

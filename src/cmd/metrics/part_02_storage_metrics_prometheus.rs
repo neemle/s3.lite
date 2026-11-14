@@ -13,7 +13,7 @@ use std::sync::mpsc::Sender;
 use std::sync::LazyLock;
 use super::*;
 
-// collects storage metrics for MinIO server in Prometheus specific format
+// collects storage metrics for s3.lite server in Prometheus specific format
 // and sends to given channel
 pub fn storageMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
     let objLayer = newObjectLayerFn();
@@ -74,7 +74,7 @@ pub fn storageMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
         &[],
     ));
 
-    // MinIO Offline Disks per node
+    // s3.lite Offline Disks per node
     let _ = ch.send(constMetric(
         minioNamespace, "disks", "offline",
         "Total number of offline drives in current MinIO server instance",
@@ -84,7 +84,7 @@ pub fn storageMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
         &[],
     ));
 
-    // MinIO Total Disks per node
+    // s3.lite Total Disks per node
     let _ = ch.send(constMetric(
         minioNamespace, "drives", "total",
         "Total number of drives for current MinIO server instance",

@@ -105,7 +105,7 @@ impl FileInfo {
     // InlineData returns true if object contents are inlined alongside its metadata.
     pub fn InlineData(&self) -> bool {
         let ok = self.Metadata.contains_key(&format!("{}{}", ReservedMetadataPrefixLower, "inline-data"));
-        // Earlier MinIO versions didn't reset "x-minio-internal-inline-data"
+        // Earlier s3.lite versions didn't reset "x-minio-internal-inline-data"
         // from fi.Metadata when the object was tiered. So, tiered objects
         // would return true for InlineData() in these versions even though the
         // object isn't inlined in xl.meta

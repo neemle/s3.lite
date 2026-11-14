@@ -29,7 +29,7 @@ use crate::pkg::certs;
 use crate::pkg::env;
 use super::*;
 
- // github.com/minio/cli
+ // cli
 
  // github.com/dustin/go-humanize
  // gopkg.in/yaml.v2

@@ -240,7 +240,7 @@ fn title_case(name: &str) -> String {
     parts.join("-")
 }
 
-/// is_object_header tells whether a response header belongs to the object metadata minio-go reports.
+/// is_object_header tells whether a response header belongs to the object metadata S3 client reports.
 fn is_object_header(name: &str) -> bool {
     let skip = ["x-amz-request-id", "x-amz-id-2", "x-amz-version-id", "x-amz-delete-marker", "x-amz-bucket-region"];
     if skip.contains(&name) {

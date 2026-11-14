@@ -165,7 +165,7 @@ pub fn newWarmBackendAzure(conf: madmin::TierAzure, _: &str) -> Result<warmBacke
     })
 }
 
-/// Convert azure errors to minio object layer errors.
+/// Convert azure errors to s3.lite object layer errors.
 pub fn azureToObjectError(err: Option<anyhow::Error>, params: &[&str]) -> Option<anyhow::Error> {
     let err = match err {
         None => return None,

@@ -1,4 +1,4 @@
-//! github.com/minio/sio (DARE 1.0 / 2.0) -- plus the small subset of secure-io/sio-go (`Algorithm`, `Stream`)
+//! sio (DARE 1.0 / 2.0) -- plus the small subset of secure-io/sio-go (`Algorithm`, `Stream`)
 //! that `internal/config/crypto.rs` uses through `crate::sio`.
 //!
 //! DARE 2.0 package layout (all integers little endian):
@@ -53,7 +53,7 @@ mod stream_vectors {
         out
     }
 
-    // DARE 2.0 packages (minio/sio dare.go authEncV20): header = 0x20 | cipher | len-1 (LE16) | 12 byte random value with
+    // DARE 2.0 packages (sio dare.go authEncV20): header = 0x20 | cipher | len-1 (LE16) | 12 byte random value with
     // the final flag in the top bit of its first byte; nonce = random value with the sequence number XOR-ed (LE) into
     // its last four bytes; additional data = header[0..4].
     #[test]

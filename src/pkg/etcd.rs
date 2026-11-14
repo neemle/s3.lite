@@ -1,4 +1,4 @@
-//! silo-pkg shim `etcd` (owner: G5)
+//! pkg shim `etcd` (owner: G5)
 //!
 //! `crate::pkg::etcd::clientv3` is the module assumed by `internal::config::{etcd, dns}` for
 //! go.etcd.io/etcd/client/v3: a thin, context-less adapter over the typed stand-in in `crate::vendor::etcd`

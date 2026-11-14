@@ -10,7 +10,7 @@ use tokio_util::sync::CancellationToken;
 use crate::internal::auth;
 use crate::internal::ioutil as xioutil;
 use crate::madmin;
-// TODO(port): github.com/minio/dperf/pkg/dperf -> crate::vendor::dperf
+// TODO(port): dperf/pkg/dperf -> crate::vendor::dperf
 use crate::vendor::dperf;
 
 pub const speedTest: &str = "speedtest";

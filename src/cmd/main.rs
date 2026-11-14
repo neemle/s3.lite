@@ -13,9 +13,9 @@ use crate::pkg::console;
 use crate::pkg::env;
 use crate::pkg::trie;
 use crate::pkg::words;
-use crate::vendor::cli; // github.com/minio/cli
+use crate::vendor::cli; // cli
 
-// GlobalFlags - global flags for minio.
+// GlobalFlags - global flags for s3.lite.
 pub static GlobalFlags: Lazy<Vec<cli::Flag>> = Lazy::new(|| vec![
     // Deprecated flag, so its hidden now - existing deployments will keep working.
     cli::Flag::String(cli::StringFlag {
@@ -62,7 +62,7 @@ pub static GlobalFlags: Lazy<Vec<cli::Flag>> = Lazy::new(|| vec![
     }),
 ]);
 
-// Help template for minio.
+// Help template for s3.lite.
 pub const minioHelpTemplate: &str = r#"NAME:
   {{.Name}} - {{.Usage}}
 
@@ -83,10 +83,10 @@ VERSION:
 "#;
 
 pub fn newApp(name: &str) -> cli::App {
-    // Collection of minio commands currently supported are.
+    // Collection of s3.lite commands currently supported are.
     let commands: Arc<Mutex<Vec<cli::Command>>> = Arc::new(Mutex::new(Vec::new()));
 
-    // Collection of minio commands currently supported in a trie tree.
+    // Collection of s3.lite commands currently supported in a trie tree.
     let commandsTree: Arc<Mutex<trie::Trie>> = Arc::new(Mutex::new(trie::NewTrie()));
 
     // registerCommand registers a cli command.
@@ -150,7 +150,7 @@ pub fn newApp(name: &str) -> cli::App {
     app.Usage = "S3-compatible object storage".to_string();
     app.Description = "Run independently maintained, S3-compatible object storage with Silo".to_string();
     app.Flags = GlobalFlags.clone();
-    app.HideHelpCommand = true; // Hide `help, h`; the top-level `silo --help` already covers it.
+    app.HideHelpCommand = true; // Hide `help, h`; the top-level `s3.lite --help` already covers it.
     app.Commands = commands.lock().unwrap().clone();
     app.CustomAppHelpTemplate = minioHelpTemplate.to_string();
     app.CommandNotFound = Some(Arc::new(move |ctx: &cli::Context, command: &str| {
@@ -195,9 +195,9 @@ pub fn printMinIOVersion(c: &cli::Context) {
 
 pub static debugNoExit: Lazy<bool> = Lazy::new(|| env::Get("_MINIO_DEBUG_NO_EXIT", "") != "");
 
-// Main is the Silo server entry point.
+// Main is the s3.lite server entry point.
 pub fn Main(args: Vec<String>) {
-    // Set the minio app name.
+    // Set the s3.lite app name.
     let appName = std::path::Path::new(&args[0]).file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
 
     if *debugNoExit {

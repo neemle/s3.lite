@@ -41,7 +41,7 @@ impl erasureObjects {
             Err(err) => return restoreAbandon(err, &h),
             Ok(st) => st,
         };
-        // defer er.deleteAll(context.Background(), minioMetaTmpBucket, st.tmpID)
+        // defer er.deleteAll(context.Background(), sysMetaTmpBucket, st.tmpID)
         let res: Result<()> = async {
             let (lkctx, unlock) = match (h.lock)(ctx.clone()).await {
                 Err(err) => return restoreAbandon(err, &h),

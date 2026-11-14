@@ -10,7 +10,7 @@ use chrono::{DateTime, Duration as ChronoDuration, TimeZone, Timelike, Utc};
 // (GNU AGPLv3, see original source header)
 
 // "time"
-// "github.com/minio/madmin-go/v3"
+// "madmin-go/v3"
 use crate::madmin;
 
 // time.Time.IsZero(): year 1, Jan 1 00:00:00 UTC
@@ -106,7 +106,7 @@ impl lastDayTierStats {
     }
 }
 
-// DailyAllTierStats is used to aggregate last day tier stats across MinIO servers
+// DailyAllTierStats is used to aggregate last day tier stats across s3.lite servers
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DailyAllTierStats(pub HashMap<String, lastDayTierStats>);
 

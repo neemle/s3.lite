@@ -32,7 +32,7 @@ use super::*;
 
 // var _ ftp.Driver = &ftpDriver{}
 
-// ftpDriver implements ftpDriver to store files in minio
+// ftpDriver implements ftpDriver to store files in s3.lite
 #[derive(Debug, Clone, Default)]
 pub struct ftpDriver {
     pub endpoint: String,

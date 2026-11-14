@@ -44,7 +44,7 @@ pub fn IsPresent() -> Result<bool> {
     // We have to handle a special case for MINIO_KMS_SECRET_KEY and
     // MINIO_KMS_SECRET_KEY_FILE. The docker image always sets the
     // MINIO_KMS_SECRET_KEY_FILE - either to the argument passed to
-    // the container or to a default string (e.g. "minio_master_key").
+    // the container or to a default string (e.g. "srv_master_key").
     //
     // We have to distinguish a explicit config from an implicit. Hence,
     // we unset the env. vars if they are set but empty or contain a path
@@ -80,7 +80,7 @@ pub fn IsPresent() -> Result<bool> {
 
     // Next, we check that all required configuration for the concrete
     // KMS is present.
-    // For example, the MinIO KMS requires an endpoint or a list of
+    // For example, the s3.lite KMS requires an endpoint or a list of
     // endpoints and authentication credentials. However, a path to
     // CA certificates is optional.
     if kmsPresent {

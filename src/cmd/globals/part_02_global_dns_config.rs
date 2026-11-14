@@ -125,10 +125,10 @@ pub static globalSiteNetPerfRX: Lazy<netPerfRX> = Lazy::new(|| Default::default(
 pub static globalObjectPerfBucket: &str = "minio-perf-test-tmp-bucket";
 pub static globalObjectPerfUserMetadata: &str = "X-Amz-Meta-Minio-Object-Perf"; // Clients can set this to bypass S3 API service freeze. Used by object pref tests.
 
-// MinIO version unix timestamp
+// s3.lite version unix timestamp
 pub static globalVersionUnix: AtomicU64 = AtomicU64::new(0);
 
-// MinIO client
+// s3.lite client
 pub static globalMinioClient: Svc<minio::Client> = Svc::new();
 
 // dynamic sleeper to avoid thundering herd for trash folder expunge routine

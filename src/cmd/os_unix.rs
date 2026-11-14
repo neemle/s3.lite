@@ -137,7 +137,7 @@ pub fn parseDirEnt(buf: &[u8]) -> Result<(usize, Vec<u8>, os::FileMode)> {
         }
         _ => {
             // Skip all other file types. Revisit if/when this code needs
-            // to handle such files, MinIO is only interested in
+            // to handle such files, s3.lite is only interested in
             // files and directories.
             typ = unexpectedFileMode;
         }

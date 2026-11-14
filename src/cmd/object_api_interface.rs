@@ -94,9 +94,9 @@ pub struct ObjectOptions {
     pub ProxyRequest: bool,                                 // only set for GET/HEAD in active-active replication scenario
     pub ProxyHeaderSet: bool,                               // only set for GET/HEAD in active-active replication scenario
     pub ReplicationRequest: bool,                           // true only if replication request
-    pub ReplicationSourceTaggingTimestamp: crate::domain::kernel::gotime::Time,   // set if MinIOSourceTaggingTimestamp received
-    pub ReplicationSourceLegalholdTimestamp: crate::domain::kernel::gotime::Time, // set if MinIOSourceObjectLegalholdTimestamp received
-    pub ReplicationSourceRetentionTimestamp: crate::domain::kernel::gotime::Time, // set if MinIOSourceObjectRetentionTimestamp received
+    pub ReplicationSourceTaggingTimestamp: crate::domain::kernel::gotime::Time,   // set if SrvSourceTaggingTimestamp received
+    pub ReplicationSourceLegalholdTimestamp: crate::domain::kernel::gotime::Time, // set if SrvSourceObjectLegalholdTimestamp received
+    pub ReplicationSourceRetentionTimestamp: crate::domain::kernel::gotime::Time, // set if SrvSourceObjectRetentionTimestamp received
     pub ReplicaLockReconcile: bool,                         // re-order a trusted replica write against the destination version under the object write lock
     pub DeletePrefix: bool,                                 // set true to enforce a prefix deletion, only application for DeleteObject API,
     pub DeletePrefixObject: bool,                           // set true when object's erasure set is resolvable by object name (using getHashedSetIndex)

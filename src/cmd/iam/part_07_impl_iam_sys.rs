@@ -322,7 +322,7 @@ impl IAMSys {
         }
     }
 
-    // Notify all other MinIO peers to load group.
+    // Notify all other s3.lite peers to load group.
     pub async fn notifyForGroup(&self, ctx: &Context, group: &str) {
         if !self.HasWatcher() {
             for nerr in globalNotificationSys.LoadGroup(ctx, group).await.iter() {

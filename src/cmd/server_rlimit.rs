@@ -47,7 +47,7 @@ pub fn setMaxResources(ctx: &serverCtxt) -> Result<()> {
         let minioMaxThreads = (sysMaxThreads * 90) / 100;
         // Only set max threads if it is greater than the default one
         if minioMaxThreads > 10000 {
-            // TODO(port): debug.SetMaxThreads(minioMaxThreads) has no Rust equivalent
+            // TODO(port): debug.SetMaxThreads(srvMaxThreads) has no Rust equivalent
         }
     }
 

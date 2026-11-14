@@ -9,7 +9,7 @@ pub const CONSOLE_DIR_ENV: &str = "SILO_CONSOLE_DIR";
 /// DEFAULT_DIST is the Angular build output below the repository root.
 pub const DEFAULT_DIST: &str = "web/ng/dist/silo-console/browser";
 
-/// resolve_console_dir picks SILO_CONSOLE_DIR, then ./<DEFAULT_DIST>, then <source tree>/<DEFAULT_DIST>.
+/// resolve_console_dir picks S3LITE_CONSOLE_DIR, then ./<DEFAULT_DIST>, then <source tree>/<DEFAULT_DIST>.
 pub fn resolve_console_dir() -> PathBuf {
     if let Ok(d) = std::env::var(CONSOLE_DIR_ENV) {
         if !d.is_empty() {

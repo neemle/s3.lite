@@ -5,8 +5,8 @@ use crate::prelude::*;
 use crate::internal::arn;
 use crate::internal::auth;
 use crate::internal::jwt_v4 as jwtgo; // github.com/golang-jwt/jwt/v4
-use crate::internal::pkg::net as xnet; // github.com/pgsty/silo-pkg/v3/net
-use crate::internal::pkg::policy; // github.com/pgsty/silo-pkg/v3/policy
+use crate::internal::pkg::net as xnet; // pkg/net
+use crate::internal::pkg::policy; // pkg/policy
 
 pub struct publicKeys {
     // *sync.RWMutex + map of kid to public key; shared between clones (Go map semantics)

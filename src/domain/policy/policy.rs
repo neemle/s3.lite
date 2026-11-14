@@ -395,5 +395,5 @@ pub struct DefaultPolicy {
     pub Definition: Policy,
 }
 
-/// DefaultPolicies - list of canned policies available in MinIO/Silo.
+/// DefaultPolicies - list of canned policies available in s3.lite/s3.lite.
 pub static DefaultPolicies: once_cell::sync::Lazy<Vec<DefaultPolicy>> = once_cell::sync::Lazy::new(defaultPolicies);

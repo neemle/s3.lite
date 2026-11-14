@@ -166,7 +166,7 @@ impl http::RoundTripper for ArcRoundTripper {
     }
 }
 
-// federatedWriteTransport (object_handlers_common) is used as the minio-go client transport.
+// federatedWriteTransport (object_handlers_common) is used as the S3 client transport.
 #[async_trait::async_trait]
 impl http::RoundTripper for federatedWriteTransport {
     async fn RoundTrip(&self, req: http::Request) -> Result<http::Response> {
@@ -174,13 +174,13 @@ impl http::RoundTripper for federatedWriteTransport {
     }
 }
 
-// federatedInternalAppName is the minio-go application token that
+// federatedInternalAppName is the S3 client application token that
 // getRemoteInstanceClient attaches to every legacy federation proxy request. It
 // is declared next to its only producer so that the literal keeps its historical
 // file attribution in the rebrand compatibility baseline.
 pub const federatedInternalAppName: &str = "minio-federated";
 
-// Returns a minio-go Client configured to access remote host described by destDNSRecord
+// Returns a S3 client Client configured to access remote host described by destDNSRecord
 // Applicable only in a federated deployment
 // var getRemoteInstanceClient = func(...)
 pub async fn getRemoteInstanceClient(r: &Request, host: &str) -> Result<miniogo::Core> {
@@ -203,7 +203,7 @@ pub async fn getRemoteInstanceClient(r: &Request, host: &str) -> Result<miniogo:
 }
 
 // federatedChecksumType maps a requested server-side checksum type to the
-// minio-go checksum the federation proxy asks the remote deployment to compute
+// S3 client checksum the federation proxy asks the remote deployment to compute
 // on the forwarded PutObject. Returns ChecksumNone for an unset/unknown type.
 pub fn federatedChecksumType(t: hash::ChecksumType) -> miniogo::ChecksumType {
     let b = t.Base();

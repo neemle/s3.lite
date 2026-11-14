@@ -16,7 +16,7 @@ use super::*;
 
  // mime.TypeByExtension
 
- // github.com/minio/zipindex
+ // zipindex
 
 
 

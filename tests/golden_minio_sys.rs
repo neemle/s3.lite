@@ -1,4 +1,4 @@
-//! Golden tests over the `.minio.sys` tree of a real Go Silo/MinIO deployment (DOS-83 M2.1):
+//! Golden tests over the `.minio.sys` tree of a real Go s3.lite/s3.lite deployment (DOS-83 M2.1):
 //! cmd/testdata/undeleteable-object.tgz holds a 12-drive erasure set. Config objects (pool.bin,
 //! .metadata.bin, usage caches, ...) are erasure-coded objects with inline data: this test reads them
 //! back through xl.meta + bitrot + Reed-Solomon and decodes/re-encodes their msgp payloads.

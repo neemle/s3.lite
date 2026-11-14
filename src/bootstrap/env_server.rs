@@ -20,7 +20,7 @@ const KEY_NAME: &str = "env-bootstrap";
 const KEY_DESCRIPTION: &str = "created at first start from MINIO_DEFAULT_ACCESS_KEY / MINIO_DEFAULT_SECRET_KEY";
 
 // Every bootstrap variable also accepts the `SILO_` spelling of its `MINIO_` name (a feature of this server; the env
-// package itself, like silo-pkg/env, only looks up the exact key). The exact `MINIO_` key wins.
+// package itself, like pkg/env, only looks up the exact key). The exact `MINIO_` key wins.
 fn process_env(key: &str) -> Option<String> {
     let v = env::Get(key, "");
     if !v.trim().is_empty() {

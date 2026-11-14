@@ -9,7 +9,7 @@ use std::ops::{Deref, DerefMut};
 pub const ResourceARNPrefix: &str = "arn:aws:s3:::";
 /// ResourceARNS3TablesPrefix - resource prefix for Amazon S3 Tables resources.
 pub const ResourceARNS3TablesPrefix: &str = "arn:aws:s3tables:::";
-/// ResourceARNKMSPrefix is for KMS key resources. MinIO specific API.
+/// ResourceARNKMSPrefix is for KMS key resources. s3.lite specific API.
 pub const ResourceARNKMSPrefix: &str = "arn:minio:kms:::";
 
 /// ResourceARNType - ARN prefix type.
@@ -22,7 +22,7 @@ pub const unknownARN: ResourceARNType = ResourceARNType(0);
 pub const ResourceARNS3: ResourceARNType = ResourceARNType(1);
 /// ResourceARNS3Tables is the ARN prefix type for Amazon S3 Tables resources.
 pub const ResourceARNS3Tables: ResourceARNType = ResourceARNType(2);
-/// ResourceARNKMS is the ARN prefix type for MinIO KMS resources.
+/// ResourceARNKMS is the ARN prefix type for s3.lite KMS resources.
 pub const ResourceARNKMS: ResourceARNType = ResourceARNType(3);
 /// ResourceARNAll is the ARN '*'
 pub const ResourceARNAll: ResourceARNType = ResourceARNType(4);

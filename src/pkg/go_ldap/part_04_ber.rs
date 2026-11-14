@@ -365,7 +365,7 @@ fn compileFilter(filter: &str, pos: usize) -> Result<(Vec<u8>, usize)> {
     }
 }
 
-// decodeEscapedSymbols: "\xx" hex escapes (silo/go-ldap: exact error texts).
+// decodeEscapedSymbols: "\xx" hex escapes (s3.lite/go-ldap: exact error texts).
 fn decodeEscapedSymbols(src: &[u8]) -> Result<Vec<u8>> {
     let mut buffer: Vec<u8> = Vec::new();
     let s = match std::str::from_utf8(src) {

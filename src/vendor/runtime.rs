@@ -1,4 +1,4 @@
-//! vendor shim `runtime` (owner: G1) -- Go's `runtime` package (what Silo actually calls).
+//! vendor shim `runtime` (owner: G1) -- Go's `runtime` package (what s3.lite actually calls).
 //!
 //! `runtime.Handle` / `runtime.Builder` seen in grep are `tokio::runtime`, not this module.
 //! The profiling knobs (`SetMemProfileRate`, `SetMutexProfileFraction`, `SetBlockProfileRate`) and `GC`

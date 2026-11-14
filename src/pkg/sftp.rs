@@ -1,4 +1,4 @@
-//! silo-pkg shim `sftp` -- github.com/pgsty/silo-pkg/v3/sftp (v3.16.1, sftp.go)
+//! pkg shim `sftp` -- pkg/sftp (v3.16.1, sftp.go)
 //!
 //! SFTP server front end: `NewServer` validates the options and binds the listener (a port in use fails here, as in Go),
 //! `Listen` logs `SFTP Server listening on <host:port>` and accepts connections until `ShutDown`; every accepted connection

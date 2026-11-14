@@ -11,7 +11,7 @@ use tokio_util::sync::CancellationToken;
 use crate::internal::config::lambda::event;
 use crate::internal::http as xhttp;
 use crate::internal::logger;
-// TODO(port): silo-pkg crate mapping (certs / net) assumed at crate::pkg
+// TODO(port): pkg crate mapping (certs / net) assumed at crate::pkg
 use crate::pkg::certs;
 use crate::pkg::net as xnet;
 

@@ -21,7 +21,7 @@ use crate::prelude::*;
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 use super::Error; // kms::Error (shadows prelude::Error)
-use crate::kms_go::kes; // github.com/minio/kms-go/kes
+use crate::kms_go::kes; // kms-go/kes
 use super::conn::conn;
 use crate::vendor::net_http::{StatusInternalServerError, StatusNotImplemented};
 use crate::internal::madmin;

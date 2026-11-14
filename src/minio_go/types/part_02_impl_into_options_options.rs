@@ -36,7 +36,7 @@ impl<'a, T> IntoOptions for &'a Options<T> {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Advanced (MinIO internal) options
+// Advanced (s3.lite internal) options
 
 #[derive(Debug, Clone, Default)]
 pub struct AdvancedGetOptions {
@@ -286,7 +286,7 @@ impl PutObjectOptions {
                 set(&format!("X-Amz-Meta-{}", k), v);
             }
         }
-        // MinIO internal (replication) headers, as minio-go PutObjectOptions.Header().
+        // s3.lite internal (replication) headers, as S3 client PutObjectOptions.Header().
         let rfc3339Nano = |t: &crate::domain::kernel::gotime::Time| t.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true);
         if self.Internal.ReplicationStatus.0 != "" {
             set("X-Amz-Replication-Status", &self.Internal.ReplicationStatus.0);

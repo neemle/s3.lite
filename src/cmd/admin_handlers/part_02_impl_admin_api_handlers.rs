@@ -45,7 +45,7 @@ impl adminAPIHandlers {
 
     // ServerUpdateHandler - POST /minio/admin/v3/update?updateURL={updateURL}
     // ----------
-    // Retained for Admin API compatibility. Silo always returns MethodNotAllowed.
+    // Retained for Admin API compatibility. s3.lite always returns MethodNotAllowed.
     pub async fn ServerUpdateHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = r.Context();
 
@@ -56,7 +56,7 @@ impl adminAPIHandlers {
 
         let curReleaseTime = *currentReleaseTime.read();
         if globalInplaceUpdateDisabled.load(std::sync::atomic::Ordering::SeqCst) || curReleaseTime.IsZero() {
-            // MINIO_UPDATE is retained, but Silo permanently disables in-place updates.
+            // MINIO_UPDATE is retained, but s3.lite permanently disables in-place updates.
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrMethodNotAllowed), &r.URL);
             return;
         }
@@ -185,7 +185,7 @@ impl adminAPIHandlers {
 
         writeSuccessResponseJSON(w, &jsonBytes);
 
-        // Notify all other MinIO peers signal service.
+        // Notify all other s3.lite peers signal service.
         for nerr in globalNotificationSys.SignalService(serviceRestart).await {
             if let Some(nerrErr) = &nerr.Err {
                 logger::GetReqInfo(&ctx).SetTags("peerAddress", &nerr.Host.String());
@@ -199,8 +199,8 @@ impl adminAPIHandlers {
     // ServiceHandler - POST /minio/admin/v3/service?action={action}
     // ----------
     // Supports following actions:
-    // - restart (restarts all the MinIO instances in a setup)
-    // - stop (stops all the MinIO instances in a setup)
+    // - restart (restarts all the s3.lite instances in a setup)
+    // - stop (stops all the s3.lite instances in a setup)
     // - freeze (freezes all incoming S3 API calls)
     // - unfreeze (unfreezes previously frozen S3 API calls)
     pub async fn ServiceHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
@@ -237,7 +237,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        // Notify all other MinIO peers signal service.
+        // Notify all other s3.lite peers signal service.
         for nerr in globalNotificationSys.SignalService(serviceSig).await {
             if let Some(nerrErr) = &nerr.Err {
                 logger::GetReqInfo(&ctx).SetTags("peerAddress", &nerr.Host.String());
@@ -245,7 +245,7 @@ impl adminAPIHandlers {
             }
         }
 
-        // Reply to the client before restarting, stopping MinIO server.
+        // Reply to the client before restarting, stopping s3.lite server.
         writeSuccessResponseHeadersOnly(w);
 
         if serviceSig == serviceFreeze {
@@ -282,8 +282,8 @@ impl adminAPIHandlers {
     // ServiceV2Handler - POST /minio/admin/v3/service?action={action}&type=2
     // ----------
     // Supports following actions:
-    // - restart (restarts all the MinIO instances in a setup)
-    // - stop (stops all the MinIO instances in a setup)
+    // - restart (restarts all the s3.lite instances in a setup)
+    // - stop (stops all the s3.lite instances in a setup)
     // - freeze (freezes all incoming S3 API calls)
     // - unfreeze (unfreezes previously frozen S3 API calls)
     //
@@ -330,7 +330,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        // Notify all other MinIO peers signal service.
+        // Notify all other s3.lite peers signal service.
         let mut srvResult = serviceResult { Action: act.clone(), Results: Vec::new(), ..Default::default() };
 
         let process = act == madmin::ServiceActionRestart || act == madmin::ServiceActionStop;
@@ -382,7 +382,7 @@ impl adminAPIHandlers {
             }
         };
 
-        // Reply to the client before restarting, stopping MinIO server.
+        // Reply to the client before restarting, stopping s3.lite server.
         writeSuccessResponseJSON(w, &buf);
 
         if serviceSig == serviceFreeze {

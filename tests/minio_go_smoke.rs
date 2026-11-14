@@ -1,9 +1,9 @@
-//! Smoke test of the `minio_go` client against a running silo / MinIO server.
+//! Smoke test of the `s3_client` client against a running s3.lite / s3.lite server.
 //!
-//!   silo server <dir> --address 127.0.0.1:39000 --console-address 127.0.0.1:39001   (minioadmin/minioadmin)
-//!   CARGO_TARGET_DIR=target_s3client cargo test --test minio_go_smoke -- --nocapture
+//!   s3lite server <dir> --address 127.0.0.1:39000 --console-address 127.0.0.1:39001   (minioadmin/minioadmin)
+//!   CARGO_TARGET_DIR=target_s3client cargo test --test s3_client_smoke -- --nocapture
 //!
-//! `SILO_SMOKE_ENDPOINT` (default `127.0.0.1:39000`), `SILO_SMOKE_ACCESS` / `SILO_SMOKE_SECRET`
+//! `S3LITE_SMOKE_ENDPOINT` (default `127.0.0.1:39000`), `S3LITE_SMOKE_ACCESS` / `S3LITE_SMOKE_SECRET`
 //! (default minioadmin) select the server. Without a reachable server the test is skipped.
 use silo::minio_go::{self, credentials};
 use std::io::Cursor;
@@ -22,8 +22,8 @@ fn client() -> minio_go::Client {
     .expect("client")
 }
 
-/// Put options: the aws-chunked streaming signature path (the default of minio-go on plain http);
-/// SILO_SMOKE_UNSIGNED=1 switches to UNSIGNED-PAYLOAD (`DisableContentSha256`).
+/// Put options: the aws-chunked streaming signature path (the default of S3 client on plain http);
+/// S3LITE_SMOKE_UNSIGNED=1 switches to UNSIGNED-PAYLOAD (`DisableContentSha256`).
 fn po() -> minio_go::PutObjectOptions {
     minio_go::PutObjectOptions { DisableContentSha256: std::env::var_os("SILO_SMOKE_UNSIGNED").is_some(), ..Default::default() }
 }
@@ -61,7 +61,7 @@ async fn s3_client_smoke() {
     println!("buckets ok ({} total)", buckets.len());
 
     // ---- STS AssumeRole credentials provider (temporary credentials, then used by a second client);
-    // (SILO_SMOKE_NO_STS=1 skips it)
+    // (S3LITE_SMOKE_NO_STS=1 skips it)
     if std::env::var_os("SILO_SMOKE_NO_STS").is_none() {
     let sts = credentials::NewSTSAssumeRole(
         &format!("http://{}", endpoint()),

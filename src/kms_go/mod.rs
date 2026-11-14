@@ -1,4 +1,4 @@
-//! kms-go shim: `github.com/minio/kms-go/kes` (`kms_go::kes`) and `github.com/minio/kms-go/kms` (`kms_go::kms`).
+//! kms-go shim: `kms-go/kes` (`kms_go::kes`) and `kms-go/kms` (`kms_go::kms`).
 //!
 //! The KES client (`kes::Client`) is a real REST client over mTLS (see `kes_impl.rs`); the MinKMS client
 //! (`kms::Client`) is not implemented (its calls return an error).

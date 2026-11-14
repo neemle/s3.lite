@@ -39,7 +39,7 @@ impl DeleteMarkerReplication {
     }
 }
 
-/// DeleteReplication - whether versioned deletes are replicated - this is a MinIO only
+/// DeleteReplication - whether versioned deletes are replicated - this is a s3.lite only
 /// extension.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct DeleteReplication {
@@ -161,7 +161,7 @@ pub struct Rule {
     pub Priority: i32,
     #[serde(rename = "DeleteMarkerReplication", default)]
     pub DeleteMarkerReplication: DeleteMarkerReplication,
-    // MinIO extension to replicate versioned deletes
+    // s3.lite extension to replicate versioned deletes
     #[serde(rename = "DeleteReplication", default)]
     pub DeleteReplication: DeleteReplication,
     #[serde(rename = "Destination", default)]

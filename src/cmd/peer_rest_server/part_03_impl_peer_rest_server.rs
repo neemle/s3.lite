@@ -36,14 +36,14 @@ use super::*;
 impl peerRESTServer {
 
     // GetSysConfigHandler - returns system config information.
-    // (only the config that are of concern to minio)
+    // (only the config that are of concern to s3.lite)
     pub async fn GetSysConfigHandler(&self, _: &mut grid::MSS) -> (grid::JSON<madmin::SysConfig>, Option<grid::RemoteErr>) {
         let info = madmin::GetSysConfig(&context::Background(), &globalLocalNodeName.read()).await;
         (madminSysConfig.NewJSONWith(Box::new(info)), None)
     }
 
     // GetSysServicesHandler - returns system services information.
-    // (only the services that are of concern to minio)
+    // (only the services that are of concern to s3.lite)
     pub async fn GetSysServicesHandler(&self, _: &mut grid::MSS) -> (grid::JSON<madmin::SysServices>, Option<grid::RemoteErr>) {
         let info = madmin::GetSysServices(&context::Background(), &globalLocalNodeName.read()).await;
         (madminSysServices.NewJSONWith(Box::new(info)), None)

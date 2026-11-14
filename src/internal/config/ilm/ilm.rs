@@ -7,7 +7,7 @@ use once_cell::sync::Lazy;
 
 use crate::internal::config;
 use crate::internal::config::{KV, KVS};
-// TODO(port): silo-pkg env crate mapping assumed at crate::pkg::env
+// TODO(port): pkg env crate mapping assumed at crate::pkg::env
 use crate::pkg::env;
 
 // DefaultKVS default configuration values for ILM subsystem

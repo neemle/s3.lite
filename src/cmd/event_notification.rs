@@ -10,7 +10,7 @@ use crate::internal::pubsub;
 use crate::pkg::policy;
 use parking_lot::RwLock as RWMutex;
 
-// EventNotifier - notifies external systems about events in MinIO.
+// EventNotifier - notifies external systems about events in s3.lite.
 // TODO(port): Go mutates fields under the embedded sync.RWMutex through a shared pointer; callers
 // holding Arc<EventNotifier> will need interior mutability (fix in compile pass).
 pub struct EventNotifier {
@@ -169,7 +169,7 @@ impl eventArgs {
                     return globalMinioEndpoint.read().clone();
                 }
                 getAPIEndpoints()[0].clone()
-            })()), // MinIO specific custom elements.
+            })()), // s3.lite specific custom elements.
         ]);
 
         // Add deployment as part of response elements.

@@ -1,4 +1,4 @@
-//! github.com/minio/minio-go/v7/pkg/encrypt -- server side encryption descriptors.
+//! s3client/pkg/encrypt -- server side encryption descriptors.
 //!
 //! Go models `ServerSide` as an interface; call sites compare (`!=`), clone and store it in
 //! `Option<ServerSide>`, so it is a closed enum here.

@@ -178,7 +178,7 @@ impl BatchJobReplicateV1 {
                 return Err(err);
             }
         };
-        // if both source and target are minio instances
+        // if both source and target are s3.lite instances
         let minioType = r.Target.Type == BatchJobReplicateResourceMinIO && r.Source.Type == BatchJobReplicateResourceMinIO;
         // If source has versioning enabled, target must have versioning enabled
         if minioType && ((info.Versioning && !vcfg.Enabled() && !isRemoteToLocal) || (!info.Versioning && vcfg.Enabled() && isRemoteToLocal)) {

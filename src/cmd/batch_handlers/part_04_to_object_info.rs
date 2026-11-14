@@ -32,7 +32,7 @@ use crate::pkg::policy;
 use crate::pkg::workers;
 use super::*;
 
-// toObjectInfo converts minio.ObjectInfo to ObjectInfo
+// toObjectInfo converts s3c.ObjectInfo to ObjectInfo
 pub fn toObjectInfo(bucket: &str, object: &str, objInfo: minio::ObjectInfo) -> ObjectInfo {
     let tags = tags::MapToObjectTags(&objInfo.UserTags).unwrap_or_default();
     let mut oi = ObjectInfo {
@@ -345,7 +345,7 @@ impl BatchJobReplicateV1 {
 }
 
 
-// snowballGR exposes the shared GetObjectReader handle of a minio.SnowballObject.Content as an io.Reader.
+// snowballGR exposes the shared GetObjectReader handle of a s3c.SnowballObject.Content as an io.Reader.
 pub struct snowballGR(pub Arc<parking_lot::Mutex<GetObjectReader>>);
 
 #[async_trait::async_trait]
@@ -356,7 +356,7 @@ impl io::Reader for snowballGR {
     }
 }
 
-// registerSnowballContentResolver teaches the minio-go client how to read the `Content` values the batch
+// registerSnowballContentResolver teaches the S3 client how to read the `Content` values the batch
 // replication job hands to PutObjectsSnowball (Go: any io.Reader). Called once at startup (bootstrap).
 pub fn registerSnowballContentResolver() {
     minio::SetSnowballContentResolver(|c| c.downcast_ref::<Arc<parking_lot::Mutex<GetObjectReader>>>().map(|a| Box::new(snowballGR(a.clone())) as Box<dyn io::Reader>));

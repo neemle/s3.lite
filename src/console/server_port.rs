@@ -1,5 +1,5 @@
 //! Server API port: the console reaches the server's own admin and S3 APIs the way the Go console does (through
-//! signed `madmin` / `minio-go` requests made with the credentials of the logged-in user), so every console
+//! signed `madmin` / `S3 client` requests made with the credentials of the logged-in user), so every console
 //! operation is authorized and executed by the server itself. `vendor::console_objects::loopback` implements it.
 use super::backend::{BackendError, BackendResult, BodyStream};
 use super::iam_port::Identity;

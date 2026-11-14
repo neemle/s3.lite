@@ -228,7 +228,7 @@ pub trait objectIO: Send + Sync {
 }
 
 impl dataUsageCache {
-    // load the cache content with name from minioMetaBackgroundOpsBucket.
+    // load the cache content with name from sysMetaBackgroundOpsBucket.
     // Only backend errors are returned as errors.
     // The loader is optimistic and has no locking, but tries 5 times before giving up.
     // If the object is not found, a nil error with empty data usage cache is returned.
@@ -323,7 +323,7 @@ pub static maxConcurrentScannerSaves: once_cell::sync::Lazy<tokio::sync::Semapho
     once_cell::sync::Lazy::new(|| tokio::sync::Semaphore::new(4));
 
 impl dataUsageCache {
-    // save the content of the cache to minioMetaBackgroundOpsBucket with the provided name.
+    // save the content of the cache to sysMetaBackgroundOpsBucket with the provided name.
     // Note that no locking is done when saving.
     pub async fn save(&self, ctx: &CancellationToken, store: Arc<dyn objectIO>, name: &str) -> Result<()> {
         let d = self;

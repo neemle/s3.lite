@@ -1,4 +1,4 @@
-//! vendor shim `csvparser` (owner: G3) -- stand-in for github.com/minio/csvparser
+//! vendor shim `csvparser` (owner: G3) -- stand-in for csvparser
 //! (fork of encoding/csv with configurable Quote runes, QuoteEscape and Comment).
 //!
 //! Reader: `NewReader(r)`, then set Comma/Comment/Quote/QuoteEscape/FieldsPerRecord/LazyQuotes/

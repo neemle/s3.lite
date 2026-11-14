@@ -99,12 +99,12 @@ pub fn isReservedOrInvalidBucket(bucketEntry: &str, strict: bool) -> bool {
     isMinioMetaBucket(bucketEntry) || isMinioReservedBucket(bucketEntry)
 }
 
-// Returns true if input bucket is a reserved minio meta bucket '.minio.sys'.
+// Returns true if input bucket is a reserved s3.lite meta bucket '.minio.sys'.
 pub fn isMinioMetaBucket(bucketName: &str) -> bool {
     bucketName == minioMetaBucket
 }
 
-// Returns true if input bucket is a reserved minio bucket 'minio'.
+// Returns true if input bucket is a reserved s3.lite bucket 's3.lite'.
 pub fn isMinioReservedBucket(bucketName: &str) -> bool {
     bucketName == minioReservedBucket
 }

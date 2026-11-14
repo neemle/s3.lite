@@ -61,7 +61,7 @@ pub fn setGlobalInternodeInterface(interfaceName: &str) {
     });
 }
 
-// Return the list of address that MinIO server needs to listen on:
+// Return the list of address that s3.lite server needs to listen on:
 //   - Returning 127.0.0.1 is necessary so Console will be able to send
 //     requests to the local S3 API.
 //   - The returned List needs to be deduplicated as well.

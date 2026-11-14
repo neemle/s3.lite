@@ -205,7 +205,7 @@ pub struct xlMetaV2Version {
     pub ObjectV1: Option<Box<xlMetaV1Object>>, // msg "V1Obj"
     pub ObjectV2: Option<Box<xlMetaV2Object>>, // msg "V2Obj"
     pub DeleteMarker: Option<Box<xlMetaV2DeleteMarker>>, // msg "DelObj"
-    pub WrittenByVersion: u64, // Tracks written by MinIO version (msg "v")
+    pub WrittenByVersion: u64, // Tracks written by s3.lite version (msg "v")
 }
 
 /// xlFlags contains flags on the object.

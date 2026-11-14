@@ -55,7 +55,7 @@ pub struct TargetClient {
     pub Secure: bool,
 }
 
-// embedded *minio.Client
+// embedded *s3c.Client
 impl std::ops::Deref for TargetClient {
     type Target = minio_go::Client;
     fn deref(&self) -> &Self::Target {

@@ -13,10 +13,10 @@ pub fn hashLogIf(ctx: CancellationToken, err: Error) {
     logger::LogIf(&crate::vendor::context::Context::from(ctx), "hash", err, &[]);
 }
 
-// MinIOMultipartChecksum is as metadata on multipart uploads to indicate checksum type.
+// SrvMultipartChecksum is as metadata on multipart uploads to indicate checksum type.
 pub const MinIOMultipartChecksum: &str = "x-minio-multipart-checksum";
 
-// MinIOMultipartChecksumType is as metadata on multipart uploads to indicate checksum type.
+// SrvMultipartChecksumType is as metadata on multipart uploads to indicate checksum type.
 pub const MinIOMultipartChecksumType: &str = "x-minio-multipart-checksum-type";
 
 // ChecksumType contains information about the checksum type.

@@ -115,7 +115,7 @@ pub(super) fn loadSystemRoots() -> Option<CertPool> {
 }
 
 /// GetRootCAs - returns all the root CAs into certPool: `path` is a PEM file or a directory of PEM files
-/// (silo-pkg certs.GetRootCAs).
+/// (pkg certs.GetRootCAs).
 pub fn GetRootCAs(certsCAsDir: &str) -> Result<CertPool> {
     let mut rootCAs = loadSystemRoots().unwrap_or_default();
 

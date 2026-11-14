@@ -170,7 +170,7 @@ impl xlMetaV2 {
                 if hasReservedPrefixLongerEqualFold(k) {
                     // Skip tierFVID, tierFVMarker keys; it's used
                     // only for creating free-version.
-                    // Also skip xMinIOHealing, xMinIODataMov as used only in RenameData
+                    // Also skip xSrvHealing, xSrvDataMov as used only in RenameData
                     if *k == tierFVIDKey || *k == tierFVMarkerKey || k.as_str() == xMinIOHealing.as_str() || k.as_str() == xMinIODataMov.as_str() {
                         continue;
                     }

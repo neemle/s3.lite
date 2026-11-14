@@ -92,7 +92,7 @@ pub struct AssumeRoleResponse {
 
 // AssumeRoleResult - Contains the response to a successful AssumeRole
 // request, including temporary credentials that can be used to make
-// MinIO API requests.
+// s3.lite API requests.
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 pub struct AssumeRoleResult {
     // The identifiers for the temporary security credentials that the operation
@@ -129,7 +129,7 @@ pub struct AssumeRoleWithWebIdentityResponse {
 }
 
 // WebIdentityResult - Contains the response to a successful AssumeRoleWithWebIdentity
-// request, including temporary credentials that can be used to make MinIO API requests.
+// request, including temporary credentials that can be used to make s3.lite API requests.
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 pub struct WebIdentityResult {
     // The identifiers for the temporary security credentials that the operation
@@ -188,7 +188,7 @@ pub struct AssumeRoleWithClientGrantsResponse {
 }
 
 // ClientGrantsResult - Contains the response to a successful AssumeRoleWithClientGrants
-// request, including temporary credentials that can be used to make MinIO API requests.
+// request, including temporary credentials that can be used to make s3.lite API requests.
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 pub struct ClientGrantsResult {
     // The identifiers for the temporary security credentials that the operation

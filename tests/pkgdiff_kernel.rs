@@ -1,7 +1,7 @@
-//! Differential tests of the silo-pkg shims in src/domain/kernel (DOS-83 shim fidelity audit).
+//! Differential tests of the pkg shims in src/domain/kernel (DOS-83 shim fidelity audit).
 //!
 //! The fixtures under tests/fixtures/go_pkgdiff/ are produced by small Go programs that import the REAL module
-//! (github.com/pgsty/silo-pkg/v3 v3.16.1, the version pinned by go-src/go.mod) and print the results for a fixed
+//! (pkg/ v3.16.1, the version pinned by go-src/go.mod) and print the results for a fixed
 //! (seeded) set of inputs; the Rust shims must give the same answers.
 use serde_json::Value;
 use silo::pkg::{ellipses, net, wildcard};
@@ -32,7 +32,7 @@ fn wildcard_matches_go() {
 
 #[test]
 fn wildcard_go_table_cases() {
-    // From match_test.go of silo-pkg (a selection that exercises '?' and the trailing '*?' forms).
+    // From match_test.go of pkg (a selection that exercises '?' and the trailing '*?' forms).
     let t = |p: &str, s: &str, want: bool| assert_eq!(wildcard::Match(p, s), want, "Match({:?},{:?})", p, s);
     t("a?", "a", false);
     t("my-bucket/mnop*?", "my-bucket/mnop", false);
@@ -131,7 +131,7 @@ fn ellipses_match_go() {
 #[test]
 fn mimedb_table_is_the_real_one() {
     use silo::pkg::mimedb;
-    // Values read from silo-pkg v3.16.1 mimedb/db.go.
+    // Values read from pkg v3.16.1 mimedb/db.go.
     for (ext, ct) in [
         ("json", "application/json"),
         ("js", "text/javascript"),
@@ -380,9 +380,9 @@ fn reedsolomon_parity_matches_klauspost() {
     report("reedsolomon", bad);
 }
 
-// minio/mux routing, driven by the REAL S3 route table of go-src/cmd/api-router.go (extracted into the fixture, see
+// mux routing, driven by the REAL S3 route table of go-src/cmd/api-router.go (extracted into the fixture, see
 // .check/mux_extract.py) and by 1343 requests whose results (status, Location, handler name + route variables) were
-// recorded from the real minio/mux v1.10.1.
+// recorded from the real mux v1.10.1.
 #[tokio::test]
 async fn mux_routing_matches_go() {
     use silo::vendor::httptest;
@@ -509,7 +509,7 @@ fn time_format_and_parse_match_go() {
 fn env_semantics_match_silo_pkg_env() {
     use silo::pkg::env;
     use std::io::{Read, Write};
-    // empty = unset; Get trims; no MINIO_/SILO_ alias handling in silo-pkg/env.
+    // empty = unset; Get trims; no MINIO_/S3LITE_ alias handling in pkg/env.
     std::env::set_var("PKGDIFF_ENV_A", "");
     assert!(!env::IsSet("PKGDIFF_ENV_A"));
     std::env::set_var("PKGDIFF_ENV_A", "  v 1 \t");

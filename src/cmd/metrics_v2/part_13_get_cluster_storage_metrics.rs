@@ -317,7 +317,7 @@ pub async fn collectMetric(metric: MetricV2, labels: Vec<String>, values: Vec<St
     }
 }
 
-//msgp:ignore minioBucketCollector
+//msgp:ignore srvBucketCollector
 pub struct minioBucketCollector {
     pub metricsGroups: Vec<Arc<MetricsGroupV2>>,
     pub desc: Arc<prometheus::Desc>,
@@ -359,7 +359,7 @@ impl prometheus::Collector for minioBucketCollector {
     }
 }
 
-//msgp:ignore minioClusterCollector
+//msgp:ignore srvClusterCollector
 pub struct minioClusterCollector {
     pub metricsGroups: Vec<Arc<MetricsGroupV2>>,
     pub desc: Arc<prometheus::Desc>,

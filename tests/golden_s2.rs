@@ -1,9 +1,9 @@
 //! Golden tests for the compression codecs that reach disk or the wire (DOS-83): S2/Snappy streams and
 //! blocks, the S2 index, zstd and gzip, against vectors written by the real Go libraries
-//! (klauspost/compress v1.20.4, golang/snappy v1.0.0) with the options Silo/MinIO uses.
+//! (klauspost/compress v1.20.4, golang/snappy v1.0.0) with the options s3.lite/s3.lite uses.
 //!
 //! * `tests/fixtures/go_s2/` is produced by `scripts/gen_go_s2.sh gen` (Go program `scripts/go_s2/main.go`).
-//! * The reverse direction: with `SILO_S2_RUST_OUT=<dir>` this test also writes what Rust encoders produce into
+//! * The reverse direction: with `S3LITE_S2_RUST_OUT=<dir>` this test also writes what Rust encoders produce into
 //!   `<dir>` (+ `rust_manifest.json`); `scripts/gen_go_s2.sh verify <dir>` then has Go decode all of it.
 //!
 //! The plain inputs are deterministic (splitmix64 + word list) and mirrored from the Go generator; the
@@ -169,7 +169,7 @@ impl io::Writer for Sink {
     }
 }
 
-/// Compress like MinIO's newS2CompressReader: io.Copy in 32KiB writes, then CloseIndex.
+/// Compress like s3.lite's newS2CompressReader: io.Copy in 32KiB writes, then CloseIndex.
 fn rust_compress(plain: &[u8], opts: Vec<s2::WriterOption>, chunk: usize) -> (Vec<u8>, Vec<u8>) {
     use io::Writer as _;
     let sink = Sink::default();
@@ -190,7 +190,7 @@ fn decode_all(stream: &[u8]) -> Vec<u8> {
     out
 }
 
-/// The MinIO GET path for a range: index -> (compressedOffset, partSkip) -> reader on the tail of the
+/// The s3.lite GET path for a range: index -> (compressedOffset, partSkip) -> reader on the tail of the
 /// stream with ReaderIgnoreStreamIdentifier + Skip -> LimitReader.
 fn range_read(stream: &[u8], stripped_index: &[u8], off: i64, n: usize) -> Vec<u8> {
     let mut idx = s2::Index::default();
@@ -280,7 +280,7 @@ fn go_indexes_load_find_and_range_read() {
         assert_eq!(idx.TotalUncompressed, c.index_total_uncompressed, "{}", c.name);
         assert_eq!(idx.TotalCompressed, c.index_total_compressed, "{}: TotalCompressed (-1 when padded)", c.name);
 
-        // what MinIO stores in Parts[].Index and restores on read
+        // what s3.lite stores in Parts[].Index and restores on read
         assert_eq!(s2::RemoveIndexHeaders(&full), stripped, "{}: RemoveIndexHeaders", c.name);
         assert_eq!(s2::RestoreIndexHeaders(&stripped), full, "{}: RestoreIndexHeaders", c.name);
 
@@ -406,7 +406,7 @@ fn rust_writer_matches_go_semantics() {
     let mut ix = s2::Index::default();
     ix.Load(&idx).unwrap();
     assert_eq!((ix.TotalUncompressed, ix.TotalCompressed), (plain.len() as i64, -1));
-    // CloseIndex without WriterAddIndex does not put the index into the stream (MinIO stores it in xl.meta)
+    // CloseIndex without WriterAddIndex does not put the index into the stream (s3.lite stores it in xl.meta)
     let (out, idx) = rust_compress(&plain, vec![s2::WriterBetterCompression()], 32 << 10);
     let mut ix = s2::Index::default();
     ix.Load(&idx).unwrap();
@@ -463,7 +463,7 @@ fn queue_store_block_roundtrip_with_go_block() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Rust -> Go (written to SILO_S2_RUST_OUT, verified by `scripts/gen_go_s2.sh verify`)
+// Rust -> Go (written to S3LITE_S2_RUST_OUT, verified by `scripts/gen_go_s2.sh verify`)
 // ---------------------------------------------------------------------------------------------
 
 type OptsFn = Box<dyn Fn() -> Vec<s2::WriterOption>>;

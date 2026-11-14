@@ -26,15 +26,15 @@ use crate::vendor::path;
 use crate::vendor::readahead;
 use super::*;
 
-// MinIO meta bucket.
+// s3.lite meta bucket.
 pub const minioMetaBucket: &str = ".minio.sys";
 // Multipart meta prefix.
 pub const mpartMetaPrefix: &str = "multipart";
-// MinIO Multipart meta prefix.
+// s3.lite Multipart meta prefix.
 pub const minioMetaMultipartBucket: &str = concatcp!(minioMetaBucket, SlashSeparator, mpartMetaPrefix);
-// MinIO tmp meta prefix.
+// s3.lite tmp meta prefix.
 pub const minioMetaTmpBucket: &str = concatcp!(minioMetaBucket, "/tmp");
-// MinIO tmp meta prefix for deleted objects.
+// s3.lite tmp meta prefix for deleted objects.
 pub const minioMetaTmpDeletedBucket: &str = concatcp!(minioMetaTmpBucket, "/.trash");
 
 // DNS separator (period), used for bucket name validation.
@@ -62,7 +62,7 @@ pub fn getKeySeparator() -> String {
     ":".to_string()
 }
 
-// isMinioBucket returns true if given bucket is a MinIO internal
+// isSrvBucket returns true if given bucket is a s3.lite internal
 // bucket and false otherwise.
 pub fn isMinioMetaBucketName(bucket: &str) -> bool {
     bucket.starts_with(minioMetaBucket)
@@ -131,7 +131,7 @@ pub fn IsValidBucketName(bucket: &str) -> bool {
 //
 // - Backslash ("\")
 //
-// additionally minio does not support object names with trailing SlashSeparator.
+// additionally s3.lite does not support object names with trailing SlashSeparator.
 pub fn IsValidObjectName(object: &str) -> bool {
     if object.len() == 0 {
         return false;

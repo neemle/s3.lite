@@ -1,4 +1,4 @@
-//! silo-kernel (Z0): small pure helpers, ids, pubsub, buffers. Moved from internal/* and pkg/*.
+//! s3.lite-kernel (Z0): small pure helpers, ids, pubsub, buffers. Moved from internal/* and pkg/*.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 
 pub mod once;

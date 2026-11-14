@@ -1,8 +1,8 @@
-//! Request machinery of the minio-go client: URL building, signing, sending, retry timer,
+//! Request machinery of the S3 client: URL building, signing, sending, retry timer,
 //! error response decoding and bucket location (region) discovery.
 //!
 //! Mirrors `api.go` (`newRequest`, `executeMethod`, `makeTargetURL`), `retry.go`,
-//! `api-error-response.go` and `bucket-cache.go` of minio-go v7.
+//! `api-error-response.go` and `bucket-cache.go` of S3 client v7.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::base::*;
 use chrono::{DateTime, Utc};
@@ -25,7 +25,7 @@ pub(super) const healthOffline: i32 = 0;
 pub(super) const healthOnline: i32 = 1;
 
 // ---------------------------------------------------------------------------------------------
-// Process wide TLS knobs (Go: the `Transport` of `minio.Options`).
+// Process wide TLS knobs (Go: the `Transport` of `s3c.Options`).
 
 static TLS_ROOTS: once_cell::sync::Lazy<parking_lot::RwLock<Vec<Vec<u8>>>> = once_cell::sync::Lazy::new(|| parking_lot::RwLock::new(Vec::new()));
 static TLS_INSECURE: AtomicBool = AtomicBool::new(false);
@@ -239,7 +239,7 @@ impl ClientInner {
 
     // ---- region -----------------------------------------------------------------------------
 
-    /// Region used for signing a bucket level request (cached lookup, like minio-go getBucketLocation).
+    /// Region used for signing a bucket level request (cached lookup, like S3 client getBucketLocation).
     pub async fn bucketRegion(&self, bucket: &str) -> Result<String> {
         if self.opts.Region != "" {
             return Ok(self.opts.Region.clone());
@@ -806,7 +806,7 @@ pub(super) fn formatRFC3339Nano(t: &crate::domain::kernel::gotime::Time) -> Stri
     t.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true)
 }
 
-/// Builds the ObjectInfo of a HEAD / GET response (minio-go ToObjectInfo).
+/// Builds the ObjectInfo of a HEAD / GET response (S3 client ToObjectInfo).
 pub(super) fn toObjectInfo(bucketName: &str, objectName: &str, h: &reqwest::header::HeaderMap) -> Result<ObjectInfo> {
     let hv = |k: &str| h.get(k).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     let mkErr = |msg: String| {
@@ -837,7 +837,7 @@ pub(super) fn toObjectInfo(bucketName: &str, objectName: &str, h: &reqwest::head
     let contentType = hv("content-type").trim().to_string();
     let expires = parseHTTPTime(&hv("expires")).unwrap_or_else(goTime0);
 
-    // metadata: standard + amz + minio headers (canonical keys).
+    // metadata: standard + amz + s3.lite headers (canonical keys).
     let mut metadata: HashMap<String, Vec<String>> = HashMap::new();
     let mut userMetadata: HashMap<String, String> = HashMap::new();
     for (k, v) in h.iter() {

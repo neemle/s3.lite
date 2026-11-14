@@ -148,7 +148,7 @@ pub fn filepath_Join(a: &str, b: &str) -> String {
 }
 
 // Init sets the trimStrings to possible GOPATHs
-// and GOROOT directories. Also append github.com/minio/minio
+// and GOROOT directories. Also append the upstream repository
 // This is done to clean up the filename, when stack trace is
 // displayed when an error happens.
 pub fn Init(goPath: &str, goRoot: &str) {
@@ -195,9 +195,9 @@ pub fn Init(goPath: &str, goRoot: &str) {
     // Remove duplicate entries.
     ts = uniqueEntries(ts);
 
-    // Add "github.com/minio/minio" as the last to cover
-    // paths like "{GOROOT}/src/github.com/minio/minio"
-    // and "{GOPATH}/src/github.com/minio/minio"
+    // Add "the upstream repository" as the last to cover
+    // paths like "{GOROOT}/src/the upstream repository"
+    // and "{GOPATH}/src/the upstream repository"
     ts.push(filepath_Join(&filepath_Join("github.com", "minio"), "minio") + &filepathSeparator);
 
     *trimStrings.write() = ts;

@@ -305,7 +305,7 @@ pub fn writeResponse(w: &mut dyn http::ResponseWriter, statusCode: i32, response
     let response: &[u8] = response.as_ref();
     let mut statusCode = statusCode;
     // Don't write a response if one has already been written.
-    // Fixes https://github.com/minio/minio/issues/21633
+    // Fixes upstream issue 21633
     if headersAlreadyWritten(w) {
         return;
     }

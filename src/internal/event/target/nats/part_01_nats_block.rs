@@ -9,7 +9,7 @@ use crate::pkg::net as xnet;
 use std::path::Path;
 use super::*;
 
- // xnet "github.com/pgsty/silo-pkg/v3/net"
+ // xnet "pkg/net"
 
 
 // github.com/nats-io/nats.go -> `async-nats` crate; github.com/nats-io/stan.go (deprecated NATS Streaming) is

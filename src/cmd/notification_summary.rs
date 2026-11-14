@@ -20,7 +20,7 @@ pub fn GetTotalUsableCapacity(diskInfo: &[madmin::Disk], s: &StorageInfo) -> u64
     for disk in diskInfo {
         // Ignore invalid.
         if disk.PoolIndex < 0 || s.Backend.StandardSCData.len() <= disk.PoolIndex as usize {
-            // https://github.com/minio/minio/issues/16500
+            // upstream issue 16500
             continue;
         }
         // Ignore parity disks
@@ -46,7 +46,7 @@ pub fn GetTotalUsableCapacityFree(diskInfo: &[madmin::Disk], s: &StorageInfo) ->
     for disk in diskInfo {
         // Ignore invalid.
         if disk.PoolIndex < 0 || s.Backend.StandardSCData.len() <= disk.PoolIndex as usize {
-            // https://github.com/minio/minio/issues/16500
+            // upstream issue 16500
             continue;
         }
         // Ignore parity disks

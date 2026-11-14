@@ -391,7 +391,7 @@ impl xlStorage {
                 }
 
                 if srcVolume != minioMetaMultipartBucket {
-                    // srcFilePath is some-times minioMetaTmpBucket, an attempt to
+                    // srcFilePath is some-times sysMetaTmpBucket, an attempt to
                     // remove the temporary folder is enough since at this point
                     // ideally all transaction should be complete.
                     let _ = Remove(&pathutil::Dir(&srcFilePath));

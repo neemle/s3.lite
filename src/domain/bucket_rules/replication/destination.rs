@@ -8,7 +8,7 @@ use crate::pkg::wildcard;
 /// DestinationARNPrefix - destination ARN prefix as per AWS S3 specification.
 pub const DestinationARNPrefix: &str = "arn:aws:s3:::";
 
-/// DestinationARNMinIOPrefix - destination ARN prefix for MinIO.
+/// DestinationARNSrvPrefix - destination ARN prefix for s3.lite.
 pub const DestinationARNMinIOPrefix: &str = "arn:minio:replication:";
 
 /// Destination - destination in ReplicationConfiguration.
@@ -18,7 +18,7 @@ pub struct Destination {
     pub Bucket: String,
     pub StorageClass: String,
     pub ARN: String,
-    // EncryptionConfiguration TODO: not needed for MinIO
+    // EncryptionConfiguration TODO: not needed for s3.lite
 }
 
 /// type destination Destination (sub-type without the custom (de)serializers)

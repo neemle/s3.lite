@@ -244,7 +244,7 @@ impl NotificationSys {
         }
     }
 
-    // DeleteUploadID notifies all the MinIO nodes to remove the
+    // DeleteUploadID notifies all the s3.lite nodes to remove the
     // given uploadID from cache
     pub async fn DeleteUploadID(&self, ctx: &Context, uploadID: &str) {
         let sys = self;
@@ -268,7 +268,7 @@ impl NotificationSys {
         }
     }
 
-    // StopRebalance notifies all MinIO nodes to signal any ongoing rebalance
+    // StopRebalance notifies all s3.lite nodes to signal any ongoing rebalance
     // goroutine to stop.
     pub async fn StopRebalance(&self, ctx: &Context) {
         let sys = self;

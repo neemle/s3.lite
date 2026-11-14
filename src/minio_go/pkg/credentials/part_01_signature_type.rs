@@ -209,7 +209,7 @@ impl std::error::Error for ErrorResponse {}
 
 // IAM / STS providers live in providers.rs.
 
-// EnvAWS / EnvMinio / FileAWSCredentials / FileMinioClient / Chain: environment based providers.
+// EnvAWS / EnvServer / FileAWSCredentials / FileSrvClient / Chain: environment based providers.
 #[derive(Debug, Clone, Default)]
 pub struct EnvAWS;
 

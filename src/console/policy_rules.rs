@@ -1,4 +1,4 @@
-//! Prefix access rules of a bucket policy (minio-go `policy.GetPolicies` / `SetPolicy`): `readonly`, `writeonly`
+//! Prefix access rules of a bucket policy (S3 client `policy.GetPolicies` / `SetPolicy`): `readonly`, `writeonly`
 //! and `readwrite` access of anonymous users to the objects below a prefix.
 use serde_json::{json, Map, Value};
 

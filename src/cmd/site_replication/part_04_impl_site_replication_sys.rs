@@ -88,9 +88,9 @@ impl SiteReplicationSys {
             // Create bucket replication rule to this peer.
 
             // To add the bucket replication rule, we fetch the current
-            // server configuration, and convert it to minio-go's
+            // server configuration, and convert it to S3 client's
             // replication configuration type (by converting to xml and
-            // parsing it back), use minio-go's add rule function, and
+            // parsing it back), use S3 client's add rule function, and
             // finally convert it back to the server type (again via xml).
             // This is needed as there is no add-rule function in the server
             // yet.

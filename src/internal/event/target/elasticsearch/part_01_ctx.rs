@@ -12,7 +12,7 @@ use base64::Engine;
 use highway::HighwayHash;
 use super::*;
 
- // xnet "github.com/pgsty/silo-pkg/v3/net"
+ // xnet "pkg/net"
 
 
 

@@ -8,8 +8,8 @@ use crate::prelude::*;
 // This file is part of MinIO Object Storage stack
 // (GNU AGPLv3, see original source header)
 
-// "github.com/minio/minio-go/v7/pkg/tags"
-// TODO(port): minio-go tags.ParseObjectTags - approximated with url form decoding below.
+// "s3client/pkg/tags"
+// TODO(port): S3 client tags.ParseObjectTags - approximated with url form decoding below.
 fn tags_ParseObjectTags(s: &str) -> Result<HashMap<String, String>> {
     let mut m = HashMap::new();
     if s == "" {

@@ -86,8 +86,8 @@ const _: () = {
 };
 
 // Supported KMS types
-pub const MinKMS: Type = Type(1); // MinIO KMS
-pub const MinKES: Type = Type(2); // MinIO MinKES
+pub const MinKMS: Type = Type(1); // s3.lite KMS
+pub const MinKES: Type = Type(2); // s3.lite MinKES
 pub const Builtin: Type = Type(3); // Builtin single key KMS implementation
 
 // Type identifies the KMS type.

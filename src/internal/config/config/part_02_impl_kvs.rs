@@ -140,7 +140,7 @@ pub fn Merge(cfgKVS: &HashMap<String, KVS>, envname: &str, defaultKVS: &KVS) -> 
     newCfgKVS
 }
 
-/// Config - MinIO server config structure.
+/// Config - s3.lite server config structure.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Config(pub HashMap<String, HashMap<String, KVS>>);

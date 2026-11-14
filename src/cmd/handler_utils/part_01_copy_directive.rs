@@ -48,7 +48,7 @@ pub fn parseLocationConstraint(r: &mut http::Request) -> (String, APIErrorCode) 
 }
 
 // Validates input location is same as configured region
-// of MinIO server.
+// of s3.lite server.
 pub fn isValidLocation(location: &str) -> bool {
     let region = globalSite.read().Region();
     return region == "" || region == location;

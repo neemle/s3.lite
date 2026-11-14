@@ -212,7 +212,7 @@ pub async fn makeFormatErasureMetaVolumes(disk: Option<&xlStorage>) -> Result<()
         dataUsageBucket.to_string(),           // creates .minio.sys/buckets
         minioConfigBucket.to_string(),         // creates .minio.sys/config
     ];
-    // Attempt to create MinIO internal buckets.
+    // Attempt to create s3.lite internal buckets.
     disk.MakeVolBulk(&context::TODO(), volumes).await
 }
 

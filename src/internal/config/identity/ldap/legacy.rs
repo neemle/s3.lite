@@ -12,7 +12,7 @@ pub struct LegacyConfig {
     #[serde(rename = "enabled")]
     pub Enabled: bool,
 
-    // E.g. "ldap.minio.io:636"
+    // E.g. "ldap.s3.lite.io:636"
     #[serde(rename = "serverAddr")]
     pub ServerAddr: String,
 

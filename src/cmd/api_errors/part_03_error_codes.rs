@@ -1010,7 +1010,7 @@ pub static errorCodes: Lazy<errorCodeMap> = Lazy::new(|| {
         ..Default::default()
     });
 
-    // MinIO extensions.
+    // s3.lite extensions.
     m.insert(ErrStorageFull, APIError {
         Code: "XMinioStorageFull".to_string(),
         Description: "Storage backend has reached its minimum free drive threshold. Please delete a few objects to proceed.".to_string(),
@@ -1303,7 +1303,7 @@ pub static errorCodes: Lazy<errorCodeMap> = Lazy::new(|| {
     // The stored object cannot be served: a server-side data condition, not a
     // successful partial read. Upstream maps it to http.StatusPartialContent
     // (since ca6b4773e, 2017), which lets SDKs accept the XML error document
-    // as object content; SILO deliberately diverges and returns 500.
+    // as object content; s3.lite deliberately diverges and returns 500.
     m.insert(ErrObjectTampered, APIError {
         Code: "XMinioObjectTampered".to_string(),
         Description: errObjectTampered.to_string(),

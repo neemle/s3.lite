@@ -98,7 +98,7 @@ impl VerifyKey for crate::internal::config::identity::openid::crypto_PublicKey {
                     "PS256" => pk.verify(rsa::Pss::new::<Sha256>(), &Sha256::digest(msg), &sig),
                     "PS384" => pk.verify(rsa::Pss::new::<Sha384>(), &Sha384::digest(msg), &sig),
                     "PS512" => pk.verify(rsa::Pss::new::<Sha512>(), &Sha512::digest(msg), &sig),
-                    // TODO(port): minio's SHA3 variants (RS3256, RS3384, RS3512)
+                    // TODO(port): s3.lite's SHA3 variants (RS3256, RS3384, RS3512)
                     other => bail!("signing method {} is unavailable", other),
                 };
                 res.map_err(|_| ErrSignatureInvalid())

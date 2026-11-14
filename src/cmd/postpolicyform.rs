@@ -288,7 +288,7 @@ pub static keyInPolicyExceptions: Lazy<HashMap<&'static str, bool>> = Lazy::new(
         (xhttp::AmzSignature, true),
         ("File", true),
         ("Policy", true),
-        // MinIO specific exceptions to the general S3 rule above.
+        // s3.lite specific exceptions to the general S3 rule above.
         (encrypt::SseKmsKeyID, true),
         (encrypt::SseEncryptionContext, true),
         (encrypt::SseCustomerAlgorithm, true),

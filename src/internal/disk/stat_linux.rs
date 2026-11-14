@@ -33,7 +33,7 @@ pub fn GetInfo(path: &str, firstTime: bool) -> Result<Info> {
     info.Minor = unsafe { libc::minor(devID) };
 
     // Check for overflows.
-    // https://github.com/minio/minio/issues/8035
+    // upstream issue 8035
     // XFS can show wrong values at times error out
     // in such scenarios.
     if info.Free > info.Total {

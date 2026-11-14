@@ -285,7 +285,7 @@ impl adminAPIHandlers {
                 scheme = "http";
             }
 
-            // Save a Silo start script to inspect command.
+            // Save a s3.lite start script to inspect command.
             let scrb = format!(r#"#!/usr/bin/env bash
 
 function main() {{
@@ -332,7 +332,7 @@ main "$@""#, scheme);
 }
 
 // addInspectDataKey makes the requester the only recipient of encrypted
-// diagnostic data. Silo has no built-in vendor or support-service recipient.
+// diagnostic data. s3.lite has no built-in vendor or support-service recipient.
 pub fn addInspectDataKey(stream: &mut estream::Writer, publicKey: &rsa::RsaPublicKey, clusterInfo: &[u8]) -> Result<()> {
     stream.AddKeyEncrypted(publicKey)?;
     if clusterInfo.len() == 0 {

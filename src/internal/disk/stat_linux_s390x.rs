@@ -58,7 +58,7 @@ pub fn GetInfo(path: &str, _: bool) -> Result<Info> {
         ..Default::default()
     };
     // Check for overflows.
-    // https://github.com/minio/minio/issues/8035
+    // upstream issue 8035
     // XFS can show wrong values at times error out
     // in such scenarios.
     if info.Free > info.Total {

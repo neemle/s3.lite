@@ -1,11 +1,11 @@
-//! minio-go v7 shim (owner: G6)
+//! S3 client v7 shim (owner: G6)
 //!
-//! `crate::minio_go::{New, NewCore, Client, Core, Options, ...}` == `github.com/minio/minio-go/v7`;
-//! `crate::minio_go::pkg::{set,tags,credentials,encrypt,s3utils,policy,replication}` == `.../v7/pkg/*`.
-//! Both `crate::minio_go::pkg::credentials` and `crate::minio_go::credentials` resolve.
+//! `crate::s3_client::{New, NewCore, Client, Core, Options, ...}` == `s3client`;
+//! `crate::s3_client::pkg::{set,tags,credentials,encrypt,s3utils,policy,replication}` == `.../v7/pkg/*`.
+//! Both `crate::s3_client::pkg::credentials` and `crate::s3_client::credentials` resolve.
 //!
 //! The client is a real S3 client: Signature V4/V2 (`signer`), request building / retry / error
-//! decoding (`request`), XML (`xml`), objects (`object`) and the MinIO extensions (`snowball`).
+//! decoding (`request`), XML (`xml`), objects (`object`) and the s3.lite extensions (`snowball`).
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 
 pub mod pkg;

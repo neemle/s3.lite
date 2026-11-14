@@ -373,7 +373,7 @@ impl erasureObjects {
                         }
 
                         // Heal each part. erasure.Heal() will write the healed
-                        // part to .minio/tmp/uuid/ which needs to be renamed
+                        // part to .minio.sys/tmp/uuid/ which needs to be renamed
                         // later to the final location.
                         let herr = erasure.Heal(ctx, &mut writers, readers.clone(), partSize, &prefer).await;
                         let mut rs: Vec<Option<Box<dyn io::ReaderAt>>> = readers.into_iter().map(|r| r.and_then(|a| Arc::try_unwrap(a).ok()).map(|m| m.into_inner())).collect();
@@ -422,7 +422,7 @@ impl erasureObjects {
                     }
                 }
 
-                deferTmpID = Some(tmpID.clone()); // defer er.deleteAll(context.Background(), minioMetaTmpBucket, tmpID)
+                deferTmpID = Some(tmpID.clone()); // defer er.deleteAll(context.Background(), sysMetaTmpBucket, tmpID)
 
                 // Rename from tmp location to the actual location.
                 for i in 0..outDatedDisks.len() {

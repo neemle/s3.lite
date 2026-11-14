@@ -37,7 +37,7 @@ impl adminAPIHandlers {
         }
 
         // Call cluster-replication policy creation hook to replicate policy deletion to
-        // other minio clusters.
+        // other s3.lite clusters.
         replLogIf(
             &ctx,
             globalSiteReplicationSys.IAMChangeHook(
@@ -119,7 +119,7 @@ impl adminAPIHandlers {
         };
 
         // Call cluster-replication policy creation hook to replicate policy to
-        // other minio clusters.
+        // other s3.lite clusters.
         replLogIf(
             &ctx,
             globalSiteReplicationSys.IAMChangeHook(

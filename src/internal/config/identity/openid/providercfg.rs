@@ -6,7 +6,7 @@ use crate::internal::arn;
 use crate::internal::config;
 use crate::internal::config::identity::openid::provider;
 use crate::internal::http as xhttp;
-use crate::internal::pkg::net as xnet; // github.com/pgsty/silo-pkg/v3/net
+use crate::internal::pkg::net as xnet; // pkg/net
 
 #[derive(Clone, Default)]
 pub struct providerCfg_JWKS {

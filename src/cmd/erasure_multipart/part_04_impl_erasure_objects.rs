@@ -65,7 +65,7 @@ impl erasureObjects {
         }
         onlineDisks = shuffleDisks(&onlineDisks, &fi.Erasure.Distribution);
 
-        // Need a unique name for the part being written in minioMetaBucket to
+        // Need a unique name for the part being written in sysMetaBucket to
         // accommodate concurrent PutObjectPart requests
 
         let partSuffix = format!("part.{}", partID);

@@ -98,7 +98,7 @@ impl std::io::Read for IoToStd {
     }
 }
 
-// io::Reader adapters for the reader types handed to minio_go PutObject / PutObjectPart.
+// io::Reader adapters for the reader types handed to s3_client PutObject / PutObjectPart.
 crate::impl_io_Reader_std!(crate::internal::hash::Reader, ArcHashRead);
 crate::impl_io_Reader_async!(dyn tokio::io::AsyncRead + Send + Unpin);
 
@@ -1161,7 +1161,7 @@ impl objectAPIHandlers {
             // Forward a clone: request-only keys are removed or added below and
             // srcInfo.UserDefined stays the resolved record for the response.
             let mut forwardedMeta = cloneMSS(&srcInfo.UserDefined);
-            // minio-go prefixes any UserMetadata key it does not recognize with
+            // S3 client prefixes any UserMetadata key it does not recognize with
             // x-amz-meta-, and it recognizes the retention headers but not
             // x-amz-object-lock-legal-hold, so a hold left in the map reaches the
             // remote as user metadata and is silently dropped (#166). Carry it on
@@ -1185,7 +1185,7 @@ impl objectAPIHandlers {
             let mut checksumHeaderValue = String::new();
             if wantChecksumType.IsSet() {
                 if actualSize == 0 {
-                    // minio-go streams no trailing checksum for an empty body, so the
+                    // S3 client streams no trailing checksum for an empty body, so the
                     // remote would compute none, the bind below would fail, and every
                     // empty-object federated copy would 500. Forward the empty-content
                     // digest as an ordinary checksum header instead, so the remote

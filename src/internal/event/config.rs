@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 
-use std::collections::HashSet as StringSet; // stands in for minio-go set.StringSet
+use std::collections::HashSet as StringSet; // stands in for S3 client set.StringSet
 
 // ValidateFilterRuleValue - checks if given value is filter rule value or not.
 pub fn ValidateFilterRuleValue(value: &str) -> Result<()> {

@@ -1,4 +1,4 @@
-//! Signature checks of the `minio_go` signer against the examples of the AWS documentation.
+//! Signature checks of the `s3_client` signer against the examples of the AWS documentation.
 use chrono::{DateTime, Utc};
 use silo::minio_go::signer::*;
 

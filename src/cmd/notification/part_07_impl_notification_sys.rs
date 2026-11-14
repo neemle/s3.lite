@@ -370,7 +370,7 @@ impl NotificationSys {
         chRx
     }
 
-    // ReloadSiteReplicationConfig - tells all peer minio nodes to reload the
+    // ReloadSiteReplicationConfig - tells all peer s3.lite nodes to reload the
     // site-replication configuration.
     pub async fn ReloadSiteReplicationConfig(&self, ctx: &Context) -> Vec<Option<Error>> {
         let sys = self;

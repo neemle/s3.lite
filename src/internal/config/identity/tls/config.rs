@@ -8,7 +8,7 @@ use once_cell::sync::Lazy;
 use crate::internal::auth;
 use crate::internal::config;
 use crate::internal::config::{HelpKV, HelpKVS, KV, KVS};
-// TODO(port): silo-pkg env crate mapping assumed at crate::pkg::env
+// TODO(port): pkg env crate mapping assumed at crate::pkg::env
 use crate::pkg::env;
 
 // EnvIdentityTLSEnabled is an environment variable that controls whether the X.509
@@ -16,9 +16,9 @@ use crate::pkg::env;
 pub const EnvIdentityTLSEnabled: &str = "MINIO_IDENTITY_TLS_ENABLE";
 
 // EnvIdentityTLSSkipVerify is an environment variable that controls whether
-// MinIO verifies the client certificate present by the client
+// s3.lite verifies the client certificate present by the client
 // when requesting temp. credentials.
-// By default, MinIO always verify the client certificate.
+// By default, s3.lite always verify the client certificate.
 //
 // The client certificate verification should only be skipped
 // when debugging or testing a setup since it allows arbitrary

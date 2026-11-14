@@ -27,7 +27,7 @@ use super::*;
 // `<Name>_body` method and the public method runs it and then performs the deferred AuditLog.
 impl stsAPIHandlers {
     // AssumeRole - implementation of AWS STS API AssumeRole to get temporary
-    // credentials for regular users on Minio.
+    // credentials for regular users on s3.lite.
     // https://docs.aws.amazon.com/STS/latest/APIReference/API_AssumeRole.html
     pub async fn AssumeRole(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "AssumeRole");

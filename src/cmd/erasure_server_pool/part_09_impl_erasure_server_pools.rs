@@ -135,7 +135,7 @@ impl erasureServerPools {
             //
             // GET /testbucket/?list-type=2&delimiter=%2F&max-keys=2&prefix=parquet%2F_SUCCESS%2F&fetch-owner=false
             //
-            // Here spark is expecting that the List() return empty instead, so from MinIO's point
+            // Here spark is expecting that the List() return empty instead, so from s3.lite's point
             // of view if we simply do a GetObjectInfo() on this prefix by treating it as an object
             // We save a lot of calls over the network.
             //
@@ -145,7 +145,7 @@ impl erasureServerPools {
             // Spark based s3a committers are a  big enough use-case to have this optimization.
             //
             // A sample code to see the improvements is as follows, this sample code is
-            // simply a read on JSON from MinIO and write it back as "parquet".
+            // simply a read on JSON from s3.lite and write it back as "parquet".
             //
             // import org.apache.spark.sql.SparkSession
             // import org.apache.spark.sql.types.{IntegerType, StringType, StructField, StructType}
@@ -156,7 +156,7 @@ impl erasureServerPools {
             //       .master("local[1]").getOrCreate()
             //
             //     spark.sparkContext.setLogLevel("ERROR")
-            //     spark.sparkContext.hadoopConfiguration.set("fs.s3a.endpoint", "http://minio-lb:9000")
+            //     spark.sparkContext.hadoopConfiguration.set("fs.s3a.endpoint", "http://s3.lite-lb:9000")
             //     spark.sparkContext.hadoopConfiguration.set("fs.s3a.path.style.access", "true")
             //     spark.sparkContext.hadoopConfiguration.set("fs.s3a.access.key", "minioadmin")
             //     spark.sparkContext.hadoopConfiguration.set("fs.s3a.secret.key", "minioadmin")
@@ -195,7 +195,7 @@ impl erasureServerPools {
                 }
             }
             // Hadoop makes the max-keys=2 listing call just to find if the directory is empty or not, or in the case
-            // of an object to check for object existence. For versioned buckets, MinIO's non-recursive
+            // of an object to check for object existence. For versioned buckets, s3.lite's non-recursive
             // call will report top level prefixes in deleted state, whereas spark/hadoop interpret this as non-empty
             // and throw a 404 exception. This is especially a problem for spark jobs overwriting the same partition
             // repeatedly. This workaround recursively lists the top 3 entries including delete markers to reflect the

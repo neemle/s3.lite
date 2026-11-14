@@ -84,7 +84,7 @@ pub fn getTLSConfig() -> Result<(Vec<Vec<u8>>, Option<certs::Manager>, bool)> {
 
     let manager = certs::NewManager(&GlobalContext, &getPublicCertFile(), &getPrivateKeyFile(), config::LoadX509KeyPair)?;
 
-    // MinIO has support for multiple certificates. It expects the following structure:
+    // s3.lite has support for multiple certificates. It expects the following structure:
     //  certs/
     //   │
     //   ├─ public.crt

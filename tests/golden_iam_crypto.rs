@@ -272,7 +272,7 @@ fn write_rust_ciphertexts_for_go() {
     std::fs::write(dir.join("rust_out.json"), serde_json::to_vec_pretty(&out).unwrap()).unwrap();
 }
 
-/// The built-in canned policies must be exactly Go's (silo-pkg policy.DefaultPolicies): same names, same
+/// The built-in canned policies must be exactly Go's (pkg policy.DefaultPolicies): same names, same
 /// order, same statements. A user or group mapped to a name Rust lacks silently loses its permissions.
 #[test]
 fn default_canned_policies_match_go() {

@@ -127,7 +127,7 @@ impl erasureServerPools {
     }
 
     // deleteAll will rename bucket+prefix unconditionally across all disks to
-    // minioMetaTmpDeletedBucket + unique uuid,
+    // sysMetaTmpDeletedBucket + unique uuid,
     // Note that set distribution is ignored so it should only be used in cases where
     // data is not distributed across sets. Errors are logged but individual
     // disk failures are not returned.

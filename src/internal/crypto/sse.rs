@@ -15,7 +15,7 @@ pub const SealAlgorithm: &str = "DAREv2-HMAC-SHA256";
 // InsecureSealAlgorithm is the legacy encryption/sealing algorithm used
 // to derive & seal the key-encryption-key and to en/decrypt the object data.
 // This algorithm should not be used for new objects because its key derivation
-// is not optimal. See: https://github.com/minio/minio/pull/6121
+// is not optimal. See: upstream issue 6121
 pub const InsecureSealAlgorithm: &str = "DARE-SHA256";
 
 // Type represents an AWS SSE type:

@@ -57,9 +57,9 @@ pub fn ReportMetrics(ctx: impl crate::vendor::context::AsCtx, metricsGroups: Vec
     rx
 }
 
-// minioNodeCollector is the Custom Collector
+// srvNodeCollector is the Custom Collector
 //
-//msgp:ignore minioNodeCollector
+//msgp:ignore srvNodeCollector
 pub struct minioNodeCollector {
     pub metricsGroups: Vec<Arc<MetricsGroupV2>>,
     pub desc: Arc<prometheus::Desc>,
@@ -90,7 +90,7 @@ impl prometheus::Collector for minioNodeCollector {
 
     // Collect is called by the Prometheus registry when collecting metrics.
     async fn Collect(&self, ch: mpsc::Sender<prometheus::Metric>) {
-        // Expose MinIO's version information
+        // Expose s3.lite's version information
         minioVersionInfo.WithLabelValues(&[Version, CommitID]).Set(1.0);
 
         populateAndPublish(&self.metricsGroups, |metric: MetricV2| {
@@ -156,8 +156,8 @@ pub fn getOrderedLabelValueArrays(labelsWithValue: &HashMap<String, String>) -> 
     (labels, values)
 }
 
-// newMinioCollectorNode describes the collector
-// and returns reference of minioCollector for version 2
+// newSrvCollectorNode describes the collector
+// and returns reference of srvCollector for version 2
 // It creates the Prometheus Description which is used
 // to define Metric and  help string
 pub fn newMinioCollectorNode(metricsGroups: Vec<Arc<MetricsGroupV2>>) -> Arc<minioNodeCollector> {

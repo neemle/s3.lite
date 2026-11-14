@@ -251,7 +251,7 @@ pub fn getConditionValuesWithTags(r: &Request, lc: &str, cred: &auth::Credential
     args
 }
 
-// PolicyToBucketAccessPolicy converts a MinIO policy into a minio-go policy data structure.
+// PolicyToBucketAccessPolicy converts a s3.lite policy into a S3 client policy data structure.
 pub fn PolicyToBucketAccessPolicy(bucketPolicy: Option<&policy::BucketPolicy>) -> Result<miniogopolicy::BucketAccessPolicy> {
     // Return empty BucketAccessPolicy for empty bucket policy.
     if bucketPolicy.is_none() {
@@ -269,7 +269,7 @@ pub fn PolicyToBucketAccessPolicy(bucketPolicy: Option<&policy::BucketPolicy>) -
     Ok(policyInfo)
 }
 
-// BucketAccessPolicyToPolicy - converts minio-go/policy.BucketAccessPolicy to policy.BucketPolicy.
+// BucketAccessPolicyToPolicy - converts S3 client/policy.BucketAccessPolicy to policy.BucketPolicy.
 pub fn BucketAccessPolicyToPolicy(policyInfo: &miniogopolicy::BucketAccessPolicy) -> Result<policy::BucketPolicy> {
     // This should not happen because policyInfo is valid to convert to JSON data.
     let data = json::Marshal(policyInfo)?;

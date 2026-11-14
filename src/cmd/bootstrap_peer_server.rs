@@ -7,7 +7,7 @@ use rand::Rng;
 use md5::Digest;
 use crate::vendor::context;
 use crate::vendor::context::Context;
-use crate::vendor::set; // github.com/minio/minio-go/v7/pkg/set
+use crate::vendor::set; // s3client/pkg/set
 use crate::internal::grid;
 use crate::internal::logger;
 use crate::pkg::env;
@@ -188,11 +188,11 @@ impl std::fmt::Display for bootstrapRESTClient {
     }
 }
 
-// bootstrapGoChecksumEnv declares a MIXED Go/Rust deployment. Silo compares the MD5 of the executable between all
+// bootstrapGoChecksumEnv declares a MIXED Go/Rust deployment. s3.lite compares the MD5 of the executable between all
 // nodes (ServerSystemConfig.Checksum, see Diff) and a Rust binary can never have the MD5 of the Go binary, so without
 // a policy no Go node would accept a Rust node and the other way round (as soon as a node has no peer of its own
 // implementation: Go needs len(peers)/2 verified peers). The operator declares the MD5 of the Go binary the deployment
-// is rolled over from (`md5sum $(which silo)`): a Rust node then reports and expects exactly that checksum, i.e. it
+// is rolled over from (`md5sum $(which s3.lite)`): a Rust node then reports and expects exactly that checksum, i.e. it
 // is treated as "the same build" by the Go nodes (which compare against their own MD5) and by the other Rust nodes.
 // Everything else Diff compares (number of endpoints, endpoint command lines, MINIO_* environment) stays enforced.
 // Not set: the real MD5 of this executable is used, as in Go. The name deliberately does not start with MINIO_, those

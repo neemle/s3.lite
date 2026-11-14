@@ -67,7 +67,7 @@ impl profilerWrapper {
     }
 }
 
-// minioProfiler - minio profiler interface.
+// srvProfiler - s3.lite profiler interface.
 pub trait minioProfiler: Send + Sync {
     // Return recorded profiles, each profile associated with a distinct generic name.
     fn Records(&self) -> HashMap<String, Vec<u8>>;
@@ -340,7 +340,7 @@ pub fn GetDefaultConnSettings() -> xhttp::ConnSettings {
     }
 }
 
-// NewInternodeHTTPTransport returns a transport for internode MinIO
+// NewInternodeHTTPTransport returns a transport for internode s3.lite
 // connections.
 pub fn NewInternodeHTTPTransport(maxIdleConnsPerHost: i32) -> Box<dyn Fn() -> Arc<dyn xhttp::RoundTripper> + Send + Sync> {
     xhttp::ConnSettings {

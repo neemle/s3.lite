@@ -1,7 +1,7 @@
-//! silo-pkg shim `env` (owner: G5) -- github.com/pgsty/silo-pkg/v3/env (env.go + web_env.go, v3.16.1)
+//! pkg shim `env` (owner: G5) -- pkg/env (env.go + web_env.go, v3.16.1)
 //!
-//! Environment lookup helpers, a 1:1 port. The real package has NO `MINIO_*`/`SILO_*` alias handling: only the exact
-//! key is looked up (the first-start bootstrap variables resolve their `SILO_` alias themselves, see
+//! Environment lookup helpers, a 1:1 port. The real package has NO `MINIO_*`/`S3LITE_*` alias handling: only the exact
+//! key is looked up (the first-start bootstrap variables resolve their `S3LITE_` alias themselves, see
 //! bootstrap/env_server.rs). Values returned by `Get` are whitespace trimmed, an empty value counts as unset
 //! (`IsSet`), `LookupEnv` follows `env://` / `env+tls://` values to a remote server.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]

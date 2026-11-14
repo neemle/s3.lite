@@ -1,4 +1,4 @@
-//! github.com/minio/minio-go/v7/pkg/set -- StringSet.
+//! s3client/pkg/set -- StringSet.
 //!
 //! Go's `StringSet` is `map[string]struct{}`; here it is a newtype over `BTreeSet<String>` (so `ToSlice()`
 //! is naturally sorted, like the Go implementation). `Deref`s to the BTreeSet so `len()`, `iter()`, ... work.

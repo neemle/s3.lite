@@ -145,7 +145,7 @@ pub async fn set_tags(app: &ConsoleApp, who: &Identity, bucket: &str, call: &mut
 
 // ---- access policy ---------------------------------------------------------------------------------------
 
-/// read_write_policy is the canned public read/write policy (minio-go `policy.BucketPolicyReadWrite`).
+/// read_write_policy is the canned public read/write policy (S3 client `policy.BucketPolicyReadWrite`).
 pub fn read_write_policy(bucket: &str) -> String {
     let acts = r#"["s3:AbortMultipartUpload","s3:DeleteObject","s3:GetObject","s3:ListMultipartUploadParts","s3:PutObject"]"#;
     let bucket_acts = r#"["s3:GetBucketLocation","s3:ListBucket","s3:ListBucketMultipartUploads"]"#;

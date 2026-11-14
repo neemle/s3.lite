@@ -165,7 +165,7 @@ impl Target {
         }
 
         let mut sconfig = sarama::NewConfig();
-        // Preserve SILO's default broker protocol when no version is configured.
+        // Preserve s3.lite's default broker protocol when no version is configured.
         sconfig.Version = sarama::V2_1_0_0;
         if self.kconfig.Version != "" {
             let kafkaVersion = sarama::ParseKafkaVersion(&self.kconfig.Version)?;

@@ -78,7 +78,7 @@ pub async fn rebalanceStatus(ctx: &Context, z: &erasureServerPools) -> Result<re
     for disk in si.Disks.iter() {
         // Ignore invalid.
         if disk.PoolIndex < 0 || diskStats.len() <= disk.PoolIndex as usize {
-            // https://github.com/minio/minio/issues/16500
+            // upstream issue 16500
             continue;
         }
         diskStats[disk.PoolIndex as usize].AvailableSpace += disk.AvailableSpace;

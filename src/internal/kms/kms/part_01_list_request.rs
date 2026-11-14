@@ -34,7 +34,7 @@ use super::*;
 
 
 
- // TODO(port): github.com/minio/kms-go/kms
+ // TODO(port): kms-go/kms
 
 
 // NOTE: context.Context parameters are dropped (see PORTING.md).

@@ -261,7 +261,7 @@ pub async fn serverHandleEnvVars() {
         updateDomainIPs(domainIPs);
     }
 
-    // MINIO_UPDATE remains accepted for configuration compatibility, but Silo is
+    // MINIO_UPDATE remains accepted for configuration compatibility, but s3.lite is
     // upgraded only through packages, images, or an orchestrator. It cannot
     // re-enable the inherited in-place updater.
     let updateSetting = env::Get(config::EnvUpdate, config::EnableOff);

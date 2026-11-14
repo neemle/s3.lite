@@ -1,8 +1,8 @@
-//! silo-pkg shim `sync` (owner: G5) -- github.com/pgsty/silo-pkg/v3/sync
+//! pkg shim `sync` (owner: G5) -- pkg/sync
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 
-/// errgroup - github.com/pgsty/silo-pkg/v3/sync/errgroup
+/// errgroup - pkg/sync/errgroup
 ///
 /// A Group collects the errors of N concurrently running tasks, one slot per task
 /// index. `Go` accepts a future (`async move { .. }`), a plain closure returning

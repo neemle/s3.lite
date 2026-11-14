@@ -1,4 +1,4 @@
-// Line by line port of Reader.readRecord / readLine of github.com/minio/csvparser v1.0.0 (reader.go): the parser works on
+// Line by line port of Reader.readRecord / readLine of csvparser v1.0.0 (reader.go): the parser works on
 // bytes and runes the way the Go one does, so the quote / escape / comment / line ending rules, the errors (text, line and
 // column) and the empty-input behaviour are the same as the real library's. DOS-83.
 use anyhow::{anyhow, Error, Result};

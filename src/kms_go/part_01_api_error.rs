@@ -38,7 +38,7 @@ impl std::fmt::Display for ApiError {
 impl std::error::Error for ApiError {}
 
 // =============================================================================================
-// github.com/minio/kms-go/kes
+// kms-go/kes
 
 pub mod kes {
     use super::*;

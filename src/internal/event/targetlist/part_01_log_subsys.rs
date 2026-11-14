@@ -10,7 +10,7 @@ use crate::internal::store;
 use crate::pkg::workers;
 use super::*;
 
- // github.com/pgsty/silo-pkg/v3/workers
+ // pkg/workers
 
 pub const logSubsys: &str = "notify";
 

@@ -242,7 +242,7 @@ pub const KvNewline: &str = madmin::KvNewline;
 pub const KvDoubleQuote: &str = madmin::KvDoubleQuote;
 pub const KvSingleQuote: &str = madmin::KvSingleQuote;
 
-// Env prefix used for all envs in MinIO
+// Env prefix used for all envs in s3.lite
 pub const EnvPrefix: &str = madmin::EnvPrefix;
 pub const EnvWordDelimiter: &str = madmin::EnvWordDelimiter;
 

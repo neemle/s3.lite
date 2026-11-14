@@ -26,7 +26,7 @@ use crate::vendor::jwtreq;
 use crate::vendor::mux;
 use super::*;
 
-// TODO(port): net/http, github.com/minio/mux, golang-jwt request extractor -> placeholders
+// TODO(port): net/http, mux, golang-jwt request extractor -> placeholders
 
 
 
@@ -179,7 +179,7 @@ impl storageRESTServer {
     }
 }
 
-// DefaultSkewTime - skew time is 15 minutes between minio peers.
+// DefaultSkewTime - skew time is 15 minutes between s3.lite peers.
 pub const DefaultSkewTime: Duration = Duration::from_secs(15 * 60);
 
 // validateStorageRequestToken will validate the token against the provided audience.

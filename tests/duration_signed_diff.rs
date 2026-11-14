@@ -1,4 +1,4 @@
-//! The signed `time.Duration` of the port (silo::pkg::time::SignedDuration) against the real Go `time` package (DOS-83).
+//! The signed `time.Duration` of the port (s3.lite::pkg::time::SignedDuration) against the real Go `time` package (DOS-83).
 //! tests/fixtures/go_duration/cases.json is produced by scripts/gen_go_duration.sh (tests/fixtures/go_duration/gen/main.go): what
 //! time.ParseDuration makes of ~470 strings (negative values, signs, fractions, every unit, the int64 overflow edges and the
 //! error texts) and what String / Seconds / Minutes / Hours / Milliseconds / Microseconds / Abs / Truncate / Round give for a

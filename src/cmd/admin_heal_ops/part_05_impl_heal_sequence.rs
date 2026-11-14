@@ -14,7 +14,7 @@ use super::*;
 
 impl healSequence {
 
-    // healMinioSysMeta - heals all files under a given meta prefix, returns a function
+    // healSrvSysMeta - heals all files under a given meta prefix, returns a function
     // which in-turn heals the respective meta directory path and any files in int.
     pub fn healMinioSysMeta(self: &Arc<Self>, objAPI: Arc<dyn ObjectLayer>, metaPrefix: &str) -> Box<dyn Fn() -> futures::future::BoxFuture<'static, Result<()>> + Send + Sync> {
         let h = self.clone();

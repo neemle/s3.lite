@@ -88,7 +88,7 @@ pub const mgmtForceStop: &str = "forceStop";
 impl adminAPIHandlers {
     // ServerUpdateV2Handler - POST /minio/admin/v3/update?updateURL={updateURL}&type=2
     // ----------
-    // Retained for Admin API compatibility. Silo always returns MethodNotAllowed.
+    // Retained for Admin API compatibility. s3.lite always returns MethodNotAllowed.
     pub async fn ServerUpdateV2Handler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = r.Context();
 
@@ -291,7 +291,7 @@ impl adminAPIHandlers {
         }
 
         if globalIsDistErasure.load(std::sync::atomic::Ordering::SeqCst) {
-            // Notify all other MinIO peers signal service.
+            // Notify all other s3.lite peers signal service.
             let startTime = crate::domain::kernel::gotime::Now() + chrono::Duration::from_std(restartUpdateDelay).unwrap();
             let mut ng = WithNPeers(globalNotificationSys.peerClients.len());
             for (idx, client) in globalNotificationSys.peerClients.iter().enumerate() {

@@ -10,7 +10,7 @@ use crate::vendor::context::Context;
 // (GNU AGPLv3, see original source header)
 
 // "context"
-// "github.com/minio/minio/internal/bucket/lifecycle"
+// "internal/bucket/lifecycle"
 use crate::internal::bucket::lifecycle;
 
 // objSweeper determines if a transitioned object needs to be removed from the remote tier.
