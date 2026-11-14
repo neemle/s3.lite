@@ -1,0 +1,18 @@
+//! Integration tests of s3lite-kernel: public contract only (`s3lite_kernel::{domain::kernel, internal, pkg}`).
+mod amztime;
+mod arn_wildcard;
+mod bpool;
+mod cachevalue;
+mod ellipses;
+mod go_diff;
+mod env;
+mod ioutil;
+mod lsync;
+mod net;
+mod once;
+mod panics;
+mod pkg_misc;
+mod pubsub;
+mod ringbuffer;
+mod set;
+mod small_algos;

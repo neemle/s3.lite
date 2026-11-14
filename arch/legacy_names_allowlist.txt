@@ -34,13 +34,13 @@ K14d ## ^tests/ ## Namespace: (?:Cow::Borrowed\()?"minio" ## Prometheus namespac
 K15 ## ^src/(?:madmin/(?:tier|logger)|cmd/tier_gen)\.rs$|^src/madmin/info/|^tests/golden_iam_volume\.rs$ ## "(?:Minio|MinIO|minio|MINIO)" ## tier type "minio", madmin LogKind, msgp/JSON field "MinIO"; go-src madmin-go, cmd/tier*.go
 K16 ## ^src/cmd/xl_storage_format_v1(?:_gen)?\.rs$ ## "(?:Minio|minio)" ## xl.json (v1) field "minio"; go-src cmd/xl-storage-format-v1.go json:"minio" and its msgp codec
 K16b ## ^tests/(?:admin_streams_parity|golden_legacy)\.rs$ ## \\?"minio\\?" ## JSON key of the xl.json v1 section / madmin health section in wire samples
-K17 ## ^src/domain/kernel/arn/arn\.rs$ ## "minio" ## ARN partition; go-src internal/arn/arn.go
+K17 ## ^crates/s3lite-kernel/(?:src/domain/kernel/arn/arn|tests/it/arn_wildcard)\.rs$ ## "minio" ## ARN partition; go-src internal/arn/arn.go
 K18 ## ^src/internal/event/target/mqtt\.rs$ ## "minio" ## on-disk queue-store prefix; go-src internal/event/target/mqtt.go
 K19 ## ^src/cmd/generic_handlers/ ## = "minio" ## value of the reserved root bucket (identifier is renamed)
-K20 ## ^src/pkg/env\.rs$ ## "kid": "minio" ## JWT header of the remote-config token (silo-pkg/env, not vendored in go-src) - verify before the rename step
-K21 ## ^src/domain/kernel/mimedb_db\.rs$ ## \("silo", "model/mesh", false\) ## IANA/apache mime table row for the .silo extension (data, not branding)
+K20 ## ^crates/s3lite-kernel/(?:src/pkg/env|tests/it/env)\.rs$ ## "kid": ?"minio" ## JWT header of the remote-config token (silo-pkg/env, not vendored in go-src) - verify before the rename step
+K21 ## ^crates/s3lite-kernel/src/domain/kernel/mimedb_db\.rs$ ## \("silo", "model/mesh", false\) ## IANA/apache mime table row for the .silo extension (data, not branding)
 K22 ## ^src/cmd/(?:config_dir|common_main/) ## "\.(?:minio|silo)" ## legacy and current default config directories (go-src cmd/config-dir.go: .minio legacy, .silo current); a new .s3lite default may be added, these two stay for existing installs
-K23 ## ^(?:src/bootstrap/env_[a-z_]+|src/cmd/bootstrap_peer_server|tests/(?:env|bootstrap|mixed_cluster|pkgdiff)[a-z_]*)\.rs$ ## \bSILO_[A-Z0-9_]* ## SILO_* aliases of MINIO_* variables (DOS-81, src/bootstrap/env_server.rs); also compared in the bootstrap peer check
+K23 ## ^(?:src/bootstrap/env_[a-z_]+|src/cmd/bootstrap_peer_server|tests/(?:env|bootstrap|mixed_cluster|pkgdiff)[a-z_]*|crates/s3lite-kernel/tests/it/go_diff)\.rs$ ## \bSILO_[A-Z0-9_]* ## SILO_* aliases of MINIO_* variables (DOS-81, src/bootstrap/env_server.rs); also compared in the bootstrap peer check
 K24 ## ^src/cmd/iam/ ## "MinIOUsersSys" ## IAM users-sys-type value surfaced in admin API (go-src cmd/iam.go MinIOUsersSysType)
 K26 ## ^src/cmd/admin_handlers/part_10_fetch_health_info\.rs$ ## (?:silo|minio)\\s\+server ## regex that recognises the server command line in health info / anonymisation; must keep matching legacy `minio server` and `silo server` process names next to the new `s3lite server` (go-src cmd/admin-handlers.go brand_allowlist)
 K27 ## ^(?:src/cmd/bootstrap_peer_server(?:_gen)?\.rs|tests/serde_wire_names\.rs)$ ## "MinioEnv" ## bootstrap peer ServerSystemConfig field name (msgp and JSON); go-src cmd/bootstrap-peer-server.go
@@ -60,7 +60,7 @@ L01 ## .* ## MinIO, Inc\. ## "Copyright (c) 2015-20xx MinIO, Inc." notices and t
 L02 ## ^(?:NOTICE|LICENSE|web/(?:NOTICE|LICENSE|CREDITS|SOURCE\.txt))$ ## (?i:minio|silo) ## attribution files, whole file allowed
 
 # ---------------------------------------------------------------- EXEMPT: not scanned
-EXEMPT ## ^tests/fixtures/go_(?:oracle|legacy|xml|pkgdiff|iam|jwtclaims)/[^/]+\.json$ ## - ## recorded output of the Go reference build (golden vectors and manifests), bit-identical by design
+EXEMPT ## ^(?:crates/s3lite-kernel/)?tests/fixtures/go_(?:oracle|legacy|xml|pkgdiff|iam|jwtclaims)/[^/]+\.json$ ## - ## recorded output of the Go reference build (golden vectors and manifests), bit-identical by design
 EXEMPT ## ^go-src/ ## - ## git-ignored Go reference tree
 EXEMPT ## ^scripts/(?:go_oracle/go|go_policy|sftp_diff/admtool)/.*\.go$ ## - ## Go programs compiled against go-src: they name its identifiers, packages and json tags
 EXEMPT ## ^(?:\.git|\.check|target[A-Za-z0-9_]*|node_modules|web/ng/\.angular)/ ## - ## build output and tool state

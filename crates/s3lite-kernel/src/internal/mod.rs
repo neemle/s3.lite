@@ -1,0 +1,4 @@
+//! Go package `internal` (the kernel subset).
+pub mod init;
+pub mod ioutil;
+pub mod net;

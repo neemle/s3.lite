@@ -1,11 +1,11 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 pub use crate::domain::policy;
-pub mod env;
+pub use s3lite_kernel::pkg::env;
 pub use crate::domain::kernel::net;
-pub mod sync;
+pub use s3lite_kernel::pkg::sync;
 pub use crate::domain::kernel::time;
 pub use crate::domain::kernel::wildcard;
-pub mod os;
+pub use s3lite_kernel::pkg::os;
 pub mod console;
 pub use crate::domain::kernel::url;
 pub use crate::domain::kernel::workers;

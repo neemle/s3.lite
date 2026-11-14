@@ -50,8 +50,6 @@ impl crate::vendor::io::Reader for sharedPipeReader {
     }
 }
 
-crate::impl_io_Writer_std!(xioutil::PipeWriter);
-
 // verifyLockedReplica compares the actual data, never a sender's ETag or
 // checksum assertion. A peer may retransmit a protected version to update its
 // metadata, but may not replace its content. Call under the object write lock.

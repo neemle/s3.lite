@@ -1,0 +1,43 @@
+[package]
+name = "s3lite-kernel"
+description = "Small pure helpers: context-free utilities, pubsub, buffers, net/url parsing, env, io helpers; rank R1 (depends on R0 crates only)"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+s3lite-sysio = { path = "../s3lite-sysio" }
+s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
+
+anyhow = { workspace = true }
+arc-swap = { workspace = true }
+async-trait = { workspace = true }
+base64 = { workspace = true }
+bytes = { workspace = true }
+chrono = { workspace = true, features = ["serde"] }
+futures = { workspace = true }
+hmac = { workspace = true }
+libc = { workspace = true }
+once_cell = { workspace = true }
+parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
+rand = { workspace = true }
+regex = { workspace = true }
+reqwest = { workspace = true, features = ["rustls-tls"] }
+serde = { workspace = true, features = ["derive", "rc"] }
+serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
+sha2 = { workspace = true, features = ["oid"] }
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "sync", "time", "macros", "io-util", "fs"] }
+tokio-util = { workspace = true, features = ["io", "codec"] }
+url = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+procfs = { workspace = true }
+
+[dev-dependencies]
+s3lite-testkit = { path = "../s3lite-testkit" }
+tokio = { workspace = true, features = ["full", "test-util"] }
+
+[lints]
+workspace = true

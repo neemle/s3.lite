@@ -140,6 +140,7 @@ path = "src/main.rs"
 s3lite-sysio = { path = "crates/s3lite-sysio" }
 s3lite-sio = { path = "crates/s3lite-sio" }
 s3lite-gostd = { path = "crates/s3lite-gostd" }
+s3lite-kernel = { path = "crates/s3lite-kernel" }
 s3lite-s3client = { path = "crates/s3lite-s3client" }
 
 tokio = { workspace = true, features = ["full"] }
