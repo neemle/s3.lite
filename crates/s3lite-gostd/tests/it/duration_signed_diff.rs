@@ -1,12 +1,12 @@
 //! The signed `time.Duration` of the port (s3.lite::pkg::time::SignedDuration) against the real Go `time` package (DOS-83).
-//! tests/fixtures/go_duration/cases.json is produced by scripts/gen_go_duration.sh (tests/fixtures/go_duration/gen/main.go): what
+//! crates/s3lite-gostd/tests/fixtures/go_duration/cases.json is produced by scripts/gen_go_duration.sh (tests/fixtures/go_duration/gen/main.go): what
 //! time.ParseDuration makes of ~470 strings (negative values, signs, fractions, every unit, the int64 overflow edges and the
 //! error texts) and what String / Seconds / Minutes / Hours / Milliseconds / Microseconds / Abs / Truncate / Round give for a
 //! table of int64 nanosecond counts. Every line must be identical.
 use serde_json::Value;
-use s3lite::pkg::time::{ParseSignedDuration, SignedDuration};
+use s3lite_gostd::domain::kernel::time::{ParseSignedDuration, SignedDuration};
 
-const FIXTURE: &str = include_str!("fixtures/go_duration/cases.json");
+const FIXTURE: &str = include_str!("../fixtures/go_duration/cases.json");
 
 fn fixture() -> Value {
     serde_json::from_str(FIXTURE).unwrap()
