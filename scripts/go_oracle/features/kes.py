@@ -1,4 +1,4 @@
-"""KES (SSE-KMS through a KES server) scenario (DOS-83), run inside the silo-oracle-py container.
+"""KES (SSE-KMS through a KES server) scenario (DOS-83), run inside the s3lite-oracle-py container.
   kes.py gen   <ep>                 bucket kb with default SSE-KMS (feat-key2) and objects (explicit key, SSE-S3, default, multipart)
   kes.py check <ep> <out.json> [--mutate]
 """

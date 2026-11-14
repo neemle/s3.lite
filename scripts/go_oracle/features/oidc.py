@@ -1,4 +1,4 @@
-"""OpenID identity scenario (DOS-83), run inside the silo-oracle-py container (talks to the mock issuer silo-feat-oidc).
+"""OpenID identity scenario (DOS-83), run inside the s3lite-oracle-py container (talks to the mock issuer s3lite-feat-oidc).
   oidc.py setup <ep>                  bucket oidcb with an object
   oidc.py sts   <ep> <out.json>       AssumeRoleWithWebIdentity with several tokens (policy claim variants, bad aud, expired, bad signature)
   oidc.py use   <ep> <creds.json> <out>
@@ -14,7 +14,7 @@ from fx import cl, dump
 from ldap import cl_tok, jwt_claims
 
 NS = "{https://sts.amazonaws.com/doc/2011-06-15/}"
-ISSUER = "http://silo-feat-oidc:8080"
+ISSUER = "http://s3lite-feat-oidc:8080"
 
 
 def issue(**q):

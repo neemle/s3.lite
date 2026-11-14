@@ -5,8 +5,8 @@
 #   features_suite.sh build-admin          build .check/go_bin/feat-admin (madmin client) from go-src through the overlay
 #   features_suite.sh <feature> [phase...] feature = tier | repl | site | events | batch | ldap | oidc | kes ; phases: gen go rust gorust
 # Results: .check/feat_out/<feature>/<phase>.json  (+ <feature>.diff.txt)
-# Needs: Go binary .check/go_bin/silo-go, images silo-dev / silo-oracle-py, the Rust binary in volume silo-target-feat
-# (CARGO_BUILD_JOBS=3 SILO_TARGET_VOL=silo-target-feat scripts/dk.sh cargo build --bin silo).
+# Needs: Go binary .check/go_bin/silo-go, images silo-dev / s3lite-oracle-py, the Rust binary in volume silo-target-feat
+# (CARGO_BUILD_JOBS=3 SILO_TARGET_VOL=silo-target-feat scripts/dk.sh cargo build --bin s3lite).
 set -uo pipefail
 . "$(dirname "$0")/features_lib.sh"
 if [ "${1:-}" = build-admin ]; then

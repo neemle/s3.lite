@@ -2,24 +2,24 @@
 # Hard-quota parity on a Go-created volume (DOS-83): scripts/ops_quota.sh <go|rust>   (needs .check/golden_go/single.tar)
 cd "$(dirname "$0")/.."; export MSYS_NO_PATHCONV=1
 SRC="$PWD"; command -v cygpath >/dev/null 2>&1 && SRC="$(cygpath -w "$PWD")"
-KIND=$1; NET=silo-ops-net; VOL=silo-ops-q-$KIND; N=silo-ops-q$KIND
+KIND=$1; NET=s3lite-ops-net; VOL=s3lite-ops-q-$KIND; N=s3lite-ops-q$KIND
 docker network inspect $NET >/dev/null 2>&1 || docker network create $NET >/dev/null
 docker volume rm -f $VOL >/dev/null 2>&1; docker volume create $VOL >/dev/null
 docker run --rm -i -v $VOL:/data alpine tar -xf - -C /data < .check/golden_go/single.tar
 docker rm -f $N >/dev/null 2>&1
 E=(-e MINIO_ROOT_USER=oracleroot -e MINIO_ROOT_PASSWORD=oraclerootsecret -e MINIO_KMS_SECRET_KEY=oracle-key:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY= -e MINIO_CI_CD=1)
 if [ $KIND = go ]; then
-  docker run -d --name $N --network $NET -v $VOL:/data -v silo-oracle-certs:/certs:ro -v "$SRC/.check/go_bin:/bin/gobin:ro" "${E[@]}" alpine /bin/gobin/silo-go server /data --address :9000 --certs-dir /certs >/dev/null
+  docker run -d --name $N --network $NET -v $VOL:/data -v s3lite-oracle-certs:/certs:ro -v "$SRC/.check/go_bin:/bin/gobin:ro" "${E[@]}" alpine /bin/gobin/silo-go server /data --address :9000 --certs-dir /certs >/dev/null
 else
-  docker run -d --name $N --network $NET -v $VOL:/data -v silo-oracle-certs:/certs:ro -v ${SILO_TARGET_VOL:-silo-target-ops}:/cargo-target:ro -e RUST_BACKTRACE=1 "${E[@]}" silo-dev "${RUST_BIN:-/cargo-target/debug/silo}" server /data --address :9000 --certs-dir /certs >/dev/null
+  docker run -d --name $N --network $NET -v $VOL:/data -v s3lite-oracle-certs:/certs:ro -v ${SILO_TARGET_VOL:-silo-target-ops}:/cargo-target:ro -e RUST_BACKTRACE=1 "${E[@]}" silo-dev "${RUST_BIN:-/cargo-target/debug/s3lite}" server /data --address :9000 --certs-dir /certs >/dev/null
 fi
-docker run --rm --network $NET -v "$SRC/scripts/ops:/py:ro" silo-oracle-py python -c "
+docker run --rm --network $NET -v "$SRC/scripts/ops:/py:ro" s3lite-oracle-py python -c "
 import time,requests,urllib3;urllib3.disable_warnings()
 for _ in range(120):
     try:
         if requests.get('https://$N:9000/minio/health/ready',verify=False,timeout=2).status_code==200: break
     except Exception: pass
     time.sleep(1)"
-docker run --rm --network $NET -v "$SRC/scripts/ops:/py:ro" silo-oracle-py python /py/quota_probe.py https://$N:9000 oracleroot oraclerootsecret plain
+docker run --rm --network $NET -v "$SRC/scripts/ops:/py:ro" s3lite-oracle-py python /py/quota_probe.py https://$N:9000 oracleroot oraclerootsecret plain
 echo "-- server log lines about usage/quota:"; docker logs $N 2>&1 | grep -i "unable to retrieve usage\|quota will not\|panicked" | head -3
 docker stop -t 60 $N >/dev/null; echo "exit code $(docker inspect -f '{{.State.ExitCode}}' $N)"; docker rm $N >/dev/null

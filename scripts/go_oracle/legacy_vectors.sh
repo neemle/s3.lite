@@ -7,7 +7,7 @@ cd "$(dirname "$0")/../.."
 export MSYS_NO_PATHCONV=1
 SRC="$PWD"; SEP='/'; if command -v cygpath >/dev/null 2>&1; then SRC="$(cygpath -w "$PWD")"; SEP='\'; fi
 p() { echo "${SRC}${SEP}${1//\//$SEP}"; }
-vol=silo-oracle-x-legacyvec
+vol=s3lite-oracle-x-legacyvec
 docker volume rm -f $vol >/dev/null 2>&1 || true
 docker volume create $vol >/dev/null
 trap 'docker volume rm -f $vol >/dev/null 2>&1' EXIT

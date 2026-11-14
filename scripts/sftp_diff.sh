@@ -12,10 +12,10 @@
 #     large_ossh (timing only, not in the default list)
 # Needs the images silo-dev (OpenSSH client, python3), alpine, osixia/openldap:1.5.0, .check/go_bin/silo-go, the Rust
 # binary and the probe example in the cargo target volume
-#   (SILO_TARGET_VOL=silo-target-sftp scripts/dk.sh cargo build --bin silo --example sftp_probe)
+#   (SILO_TARGET_VOL=silo-target-sftp scripts/dk.sh cargo build --bin s3lite --example sftp_probe)
 # and the madmin helper: ADMTOOL=$PWD/.check/admtool/admtool (scripts/sftp_diff/admtool/build.sh builds it).
 # KINDS=go (or rust) runs one server only. Results: .check/sftp_out/<scenario>.{go,rust}.txt, <scenario>.diff.
-# Everything created here (network silo-sftp-net, volume silo-sftp-keys, containers silo-sftp-*) is removed at the end;
+# Everything created here (network s3lite-sftp-net, volume s3lite-sftp-keys, containers s3lite-sftp-*) is removed at the end;
 # no host ports are published.
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -23,13 +23,13 @@ export MSYS_NO_PATHCONV=1
 SRC="$PWD"; SEP=/
 if command -v cygpath >/dev/null 2>&1; then SRC="$(cygpath -w "$PWD")"; SEP='\'; fi
 p() { echo "${SRC}${SEP}${1//\//$SEP}"; }
-NET=silo-sftp-net KEYS=silo-sftp-keys TARGET_VOL="${SILO_TARGET_VOL:-silo-target-sftp}"
+NET=s3lite-sftp-net KEYS=s3lite-sftp-keys TARGET_VOL="${SILO_TARGET_VOL:-silo-target-sftp}"
 OUT=.check/sftp_out; mkdir -p "$OUT"
 ADMTOOL="${ADMTOOL:?set ADMTOOL to the madmin helper binary (build it with scripts/sftp_diff/admtool/build.sh)}"
-RK=silo RS=silosecret123
+RK=s3lite RS=s3litesecret123
 CLIENT=(docker run --rm --network $NET -v "$KEYS:/keys" -v "$(p scripts/sftp_diff):/sd:ro" -v "$ADMTOOL:/usr/local/bin/admtool:ro" -v "$TARGET_VOL:/cargo-target:ro" silo-dev)
 
-cleanup() { docker rm -f silo-sftp-go silo-sftp-rust silo-sftp-ldap >/dev/null 2>&1; }
+cleanup() { docker rm -f s3lite-sftp-go s3lite-sftp-rust s3lite-sftp-ldap >/dev/null 2>&1; }
 setup() {
   docker network inspect $NET >/dev/null 2>&1 || docker network create $NET >/dev/null
   docker volume inspect $KEYS >/dev/null 2>&1 || docker volume create $KEYS >/dev/null
@@ -37,29 +37,29 @@ setup() {
 }
 teardown() { cleanup; docker network rm $NET >/dev/null 2>&1; docker volume rm -f $KEYS >/dev/null 2>&1; }
 
-# start_server <go|rust> [server flags...]  -> container silo-sftp-<kind>, waits until the S3 port answers
+# start_server <go|rust> [server flags...]  -> container s3lite-sftp-<kind>, waits until the S3 port answers
 start_server() {
   local kind=$1; shift
-  docker rm -f silo-sftp-$kind >/dev/null 2>&1
-  local common=(-d --name silo-sftp-$kind --network $NET -e MINIO_ROOT_USER=$RK -e MINIO_ROOT_PASSWORD=$RS -v "$KEYS:/keys:ro" "${SRV_ENV[@]}")
+  docker rm -f s3lite-sftp-$kind >/dev/null 2>&1
+  local common=(-d --name s3lite-sftp-$kind --network $NET -e MINIO_ROOT_USER=$RK -e MINIO_ROOT_PASSWORD=$RS -v "$KEYS:/keys:ro" "${SRV_ENV[@]}")
   if [ "$kind" = go ]; then
     docker run "${common[@]}" -v "$(p .check/go_bin):/bin/gobin:ro" alpine /bin/gobin/silo-go server /data --address :9000 "$@" >/dev/null
   else
-    docker run "${common[@]}" -e RUST_BACKTRACE=1 -v "$TARGET_VOL:/cargo-target:ro" silo-dev /cargo-target/debug/silo server /data --address :9000 "$@" >/dev/null
+    docker run "${common[@]}" -e RUST_BACKTRACE=1 -v "$TARGET_VOL:/cargo-target:ro" silo-dev /cargo-target/debug/s3lite server /data --address :9000 "$@" >/dev/null
   fi
   for _ in $(seq 1 60); do
-    "${CLIENT[@]}" bash -c "exec 3<>/dev/tcp/silo-sftp-$kind/9000" >/dev/null 2>&1 && return 0
+    "${CLIENT[@]}" bash -c "exec 3<>/dev/tcp/s3lite-sftp-$kind/9000" >/dev/null 2>&1 && return 0
     sleep 1
   done
-  echo "server $kind did not start"; docker logs silo-sftp-$kind 2>&1 | tail -20; return 1
+  echo "server $kind did not start"; docker logs s3lite-sftp-$kind 2>&1 | tail -20; return 1
 }
 SRV_ENV=()
 # client <kind> <label> <user> <auth> <batch> [ssh opts]
-client() { local kind=$1; shift; "${CLIENT[@]}" bash /sd/client.sh "$1" silo-sftp-$kind 8022 9000 "${@:2}"; }
+client() { local kind=$1; shift; "${CLIENT[@]}" bash /sd/client.sh "$1" s3lite-sftp-$kind 8022 9000 "${@:2}"; }
 # dump <kind> -> objects as the root user sees them
-dump() { "${CLIENT[@]}" admtool silo-sftp-$1:9000 $RK $RS dump; }
-adm() { local kind=$1; shift; "${CLIENT[@]}" admtool silo-sftp-$kind:9000 $RK $RS "$@"; }
-logs_of() { docker logs silo-sftp-$1 2>&1 | grep -iE "sftp|ssh|panic" | sed -E 's/^[0-9T:.Z-]+ //' | head -${2:-20}; }
+dump() { "${CLIENT[@]}" admtool s3lite-sftp-$1:9000 $RK $RS dump; }
+adm() { local kind=$1; shift; "${CLIENT[@]}" admtool s3lite-sftp-$kind:9000 $RK $RS "$@"; }
+logs_of() { docker logs s3lite-sftp-$1 2>&1 | grep -iE "sftp|ssh|panic" | sed -E 's/^[0-9T:.Z-]+ //' | head -${2:-20}; }
 
 # scenario <name> <kind> : defined below as scenario_<name>; transcripts go to $OUT/<name>.<kind>.txt
 run_scenario() {
@@ -67,7 +67,7 @@ run_scenario() {
   for kind in ${KINDS:-go rust}; do
     cleanup
     "scenario_$name" $kind > "$OUT/$name.$kind.txt" 2>&1
-    docker logs silo-sftp-$kind > "$OUT/$name.$kind.server.log" 2>&1
+    docker logs s3lite-sftp-$kind > "$OUT/$name.$kind.server.log" 2>&1
     cleanup
   done
   [ -z "${KINDS:-}" ] || return 0

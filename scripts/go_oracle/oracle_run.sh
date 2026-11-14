@@ -13,13 +13,13 @@ SRC="$PWD"
 if command -v cygpath >/dev/null 2>&1; then SRC="$(cygpath -w "$PWD")"; SEP='\'; else SEP='/'; fi
 p() { echo "${SRC}${SEP}${1//\//$SEP}"; }
 MODE="$1"; SCN="$2"
-NET=silo-oracle-net
+NET=s3lite-oracle-net
 OUT=.check/oracle_out; mkdir -p "$OUT" .check/rust_gen
 KMSKEY="oracle-key:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
-RUST_BIN="${RUST_BIN:-/cargo-target/silo-oracle-snapshot}"
+RUST_BIN="${RUST_BIN:-/cargo-target/s3lite-oracle-snapshot}"
 BOOT_TIMEOUT="${BOOT_TIMEOUT:-120}"
 
-py() { docker run --rm -i --network $NET -v "$(p scripts/go_oracle):/py:ro" -v "$(p .check):/chk" -w /py silo-oracle-py python "$@"; }
+py() { docker run --rm -i --network $NET -v "$(p scripts/go_oracle):/py:ro" -v "$(p .check):/chk" -w /py s3lite-oracle-py python "$@"; }
 
 wait_ready() { # wait_ready <name> <timeout>: stops early when the server container has exited (fatal start error)
   local i
@@ -44,11 +44,11 @@ start() { # start <go|rust> <name> <vol>
   if [[ "$SCN" == single* ]]; then drives='/data'; else drives='/data/d{1...4}'; fi
   docker rm -f "$name" >/dev/null 2>&1
   if [ "$kind" = go ]; then
-    docker run -d --name "$name" --network $NET -v "$vol:/data" -v silo-oracle-certs:/certs:ro -v "$(p .check/go_bin):/bin/gobin:ro" \
+    docker run -d --name "$name" --network $NET -v "$vol:/data" -v s3lite-oracle-certs:/certs:ro -v "$(p .check/go_bin):/bin/gobin:ro" \
       -e MINIO_ROOT_USER=oracleroot -e MINIO_ROOT_PASSWORD=oraclerootsecret -e MINIO_KMS_SECRET_KEY="$KMSKEY" -e MINIO_CI_CD=1 \
       alpine /bin/gobin/silo-go server "$drives" --address :9000 --console-address :9001 --certs-dir /certs >/dev/null
   else
-    docker run -d --name "$name" --network $NET -v "$vol:/data" -v silo-oracle-certs:/certs:ro -v "${TARGET_VOL:-silo-target-oracle}:/cargo-target:ro" \
+    docker run -d --name "$name" --network $NET -v "$vol:/data" -v s3lite-oracle-certs:/certs:ro -v "${TARGET_VOL:-silo-target-oracle}:/cargo-target:ro" \
       -e MINIO_ROOT_USER=oracleroot -e MINIO_ROOT_PASSWORD=oraclerootsecret -e MINIO_KMS_SECRET_KEY="$KMSKEY" -e MINIO_CI_CD=1 \
       -e RUST_BACKTRACE=1 silo-dev "$RUST_BIN" server "$drives" --address :9000 --console-address :9001 --certs-dir /certs >/dev/null
   fi
@@ -73,7 +73,7 @@ admin() { docker run --rm --network $NET -v "$(p .check/go_bin):/b:ro" alpine /b
 
 case "$MODE" in
 go-on-go)
-  vol=silo-oracle-x-goongo-$SCN; load_tar ".check/golden_go/$SCN.tar" $vol
+  vol=s3lite-oracle-x-goongo-$SCN; load_tar ".check/golden_go/$SCN.tar" $vol
   start go silo-go-$SCN $vol || exit 1
   py manifest.py https://silo-go-$SCN:9000 /chk/oracle_out/goongo_$SCN.manifest.json
   stop silo-go-$SCN goongo_$SCN
@@ -82,12 +82,12 @@ legacy-prep)  # builds .check/golden_go/<scn>.tar (4 drives, objects of "plain" 
   # scn: legacy (format V3 + CRCMOD), legacyv2 (format.json V2), legacyv1 (format.json V1, jbod). V1/V2 lose the deployment id on
   # migration (see report), so the Go reference run on them is expected to refuse to start; only legacy has a Go manifest.
   if [ "$SCN" = singlefs ]; then  # pre-xl "fs" backend volume (single drive, format.json {"format":"fs"}): both servers must refuse it
-    vol=silo-oracle-x-legacyprep; load_tar ".check/golden_go/single.tar" $vol
+    vol=s3lite-oracle-x-legacyprep; load_tar ".check/golden_go/single.tar" $vol
     docker run --rm -v "$vol:/data" alpine sh -c 'echo "{\"version\":\"1\",\"format\":\"fs\",\"id\":\"6f1c5d1e-8c1b-4d3a-9a55-0d4f3a0b6a11\",\"fs\":{\"version\":\"2\"}}" > /data/.minio.sys/format.json; mkdir -p /data/.minio.sys/multipart /data/.minio.sys/buckets/plain; cat /data/.minio.sys/format.json'
     export_vol $vol ".check/golden_go/singlefs.tar"; exit 0
   fi
   case "$SCN" in legacy|legacycfg|legacyiam|legacyconfig) fv=3;; legacyv2) fv=2;; legacyv1) fv=1;; *) echo "legacy-prep needs scenario legacy|legacycfg|legacyv2|legacyv1"; exit 2;; esac
-  vol=silo-oracle-x-legacyprep; load_tar ".check/golden_go/four.tar" $vol
+  vol=s3lite-oracle-x-legacyprep; load_tar ".check/golden_go/four.tar" $vol
   gotest() { # gotest <TestName> <ENV=val>...
     local t="$1"; shift; local envs=()
     for e in "$@"; do envs+=(-e "$e"); done
@@ -104,31 +104,31 @@ legacy-prep)  # builds .check/golden_go/<scn>.tar (4 drives, objects of "plain" 
     gotest TestOracleLegacySys ORACLE_SYS_SET=${SCN#legacy} ORACLE_CFG_VERSION=${CFG_VERSION:-33}
     gotest TestOracleMakeLegacy ORACLE_LEGACY_BUCKETS=.minio.sys/config
   fi
-  docker run --rm -v "$vol:/data" -v "$(p scripts/go_oracle):/py:ro" -w /py silo-oracle-py python make_legacy.py /data $fv
+  docker run --rm -v "$vol:/data" -v "$(p scripts/go_oracle):/py:ro" -w /py s3lite-oracle-py python make_legacy.py /data $fv
   export_vol $vol ".check/golden_go/$SCN.tar"
   if [ "$fv" = 3 ]; then
-    load_tar ".check/golden_go/$SCN.tar" silo-oracle-x-legacygo
-    start go silo-go-$SCN silo-oracle-x-legacygo || exit 1
+    load_tar ".check/golden_go/$SCN.tar" s3lite-oracle-x-legacygo
+    start go silo-go-$SCN s3lite-oracle-x-legacygo || exit 1
     py manifest.py https://silo-go-$SCN:9000 /chk/golden_go/$SCN.manifest.json
     admin silo-go-$SCN dump > ".check/golden_go/$SCN.admin.json" 2>&1
     admin silo-go-$SCN heal > ".check/golden_go/$SCN.heal.txt" 2>&1
     ADMIN_BIN=oracle-admin-lg admin silo-go-$SCN cfg > ".check/golden_go/$SCN.cfg.json" 2>&1
     py legacy_iam_check.py https://silo-go-$SCN:9000 /chk/golden_go/$SCN.iam.json 2>&1 | tail -1
     stop silo-go-$SCN golden_$SCN
-    export_vol silo-oracle-x-legacygo ".check/golden_go/$SCN.after_go.tar"  # what the Go server leaves behind (migrated configs, ...)
+    export_vol s3lite-oracle-x-legacygo ".check/golden_go/$SCN.after_go.tar"  # what the Go server leaves behind (migrated configs, ...)
     cmp_manifests golden_go/four.manifest.json golden_go/$SCN.manifest.json golden_four_vs_$SCN
   fi ;;
 legacy-ops)  # legacy-ops <go|rust>: mutate the xl.json volume ($TAR, default legacy) through the S3 API with one of the servers, heal, export
   # TAMPER="sh command run on /data before the start" (e.g. remove one drive's copy of an object).
-  kind="$SCN"; tar_="${TAR:-legacy}"; vol=silo-oracle-x-lops-$kind; load_tar ".check/golden_go/$tar_.tar" $vol
+  kind="$SCN"; tar_="${TAR:-legacy}"; vol=s3lite-oracle-x-lops-$kind; load_tar ".check/golden_go/$tar_.tar" $vol
   [ -n "${TAMPER:-}" ] && docker run --rm -v "$vol:/data" alpine sh -c "$TAMPER"
-  start "$kind" silo-$kind-lops $vol || exit 1
-  py ${OPS_SCRIPT:-legacy_ops.py} https://silo-$kind-lops:9000 /chk/oracle_out/lops_$kind.ops.json 2>&1 | tail -3
-  if [ -n "${OPS_ONLY:-}" ]; then stop silo-$kind-lops lops_$kind; export_vol $vol ".check/rust_gen/lops_$kind.tar"; exit 0; fi   # quick probe: no manifest / heal / export
-  py manifest.py https://silo-$kind-lops:9000 /chk/oracle_out/lops_$kind.manifest.json
-  admin silo-$kind-lops heal > "$OUT/lops_$kind.heal.txt" 2>&1
-  py manifest.py https://silo-$kind-lops:9000 /chk/oracle_out/lops_$kind.afterheal.manifest.json
-  stop silo-$kind-lops lops_$kind
+  start "$kind" s3lite-$kind-lops $vol || exit 1
+  py ${OPS_SCRIPT:-legacy_ops.py} https://s3lite-$kind-lops:9000 /chk/oracle_out/lops_$kind.ops.json 2>&1 | tail -3
+  if [ -n "${OPS_ONLY:-}" ]; then stop s3lite-$kind-lops lops_$kind; export_vol $vol ".check/rust_gen/lops_$kind.tar"; exit 0; fi   # quick probe: no manifest / heal / export
+  py manifest.py https://s3lite-$kind-lops:9000 /chk/oracle_out/lops_$kind.manifest.json
+  admin s3lite-$kind-lops heal > "$OUT/lops_$kind.heal.txt" 2>&1
+  py manifest.py https://s3lite-$kind-lops:9000 /chk/oracle_out/lops_$kind.afterheal.manifest.json
+  stop s3lite-$kind-lops lops_$kind
   echo "panics in $kind server log: $(grep -c "panicked" "$OUT/lops_$kind.server.log")"
   export_vol $vol ".check/rust_gen/lops_$kind.tar"
   for d in d1 d2 d3 d4; do
@@ -137,53 +137,53 @@ legacy-ops)  # legacy-ops <go|rust>: mutate the xl.json volume ($TAR, default le
   grep -h "heal item detail\|summary\|items" "$OUT/lops_$kind.heal.txt" | head -12 ;;
 legacy-cross)  # legacy-cross <go|rust>: that server on the export of the OTHER server's legacy-ops run (rollback / cross-read check)
   kind="$SCN"; other=rust; [ "$kind" = rust ] && other=go
-  vol=silo-oracle-x-lcross-$kind; load_tar ".check/rust_gen/lops_$other.tar" $vol
-  start "$kind" silo-$kind-lcross $vol || exit 1
-  py manifest.py https://silo-$kind-lcross:9000 /chk/oracle_out/lcross_${kind}_on_$other.manifest.json
-  stop silo-$kind-lcross lcross_${kind}_on_$other
+  vol=s3lite-oracle-x-lcross-$kind; load_tar ".check/rust_gen/lops_$other.tar" $vol
+  start "$kind" s3lite-$kind-lcross $vol || exit 1
+  py manifest.py https://s3lite-$kind-lcross:9000 /chk/oracle_out/lcross_${kind}_on_$other.manifest.json
+  stop s3lite-$kind-lcross lcross_${kind}_on_$other
   echo "--- $kind reading the volume written by $other: vs the manifest $other took after its own ops"
   cmp_manifests oracle_out/lops_$other.afterheal.manifest.json oracle_out/lcross_${kind}_on_$other.manifest.json lcross_${kind}_on_$other ;;
 fmt-probe)  # fmt-probe <scn>: does Go / Rust start on .check/golden_go/<scn>.tar? what is format.json afterwards? (V1/V2 migration, deployment id)
   for kind in go rust; do
-    vol=silo-oracle-x-fmt-$kind; load_tar ".check/golden_go/$SCN.tar" $vol
+    vol=s3lite-oracle-x-fmt-$kind; load_tar ".check/golden_go/$SCN.tar" $vol
     echo "=== $kind: format.json before"; docker run --rm -v "$vol:/data:ro" alpine cat /data/d1/.minio.sys/format.json; echo
-    if BOOT_TIMEOUT="${BOOT_TIMEOUT:-40}" start "$kind" silo-$kind-fmt $vol; then
+    if BOOT_TIMEOUT="${BOOT_TIMEOUT:-40}" start "$kind" s3lite-$kind-fmt $vol; then
       echo "=== $kind: READY"
-      py manifest.py https://silo-$kind-fmt:9000 /chk/oracle_out/fmt_${SCN}_$kind.manifest.json 2>&1 | tail -1
+      py manifest.py https://s3lite-$kind-fmt:9000 /chk/oracle_out/fmt_${SCN}_$kind.manifest.json 2>&1 | tail -1
     fi
-    docker logs silo-$kind-fmt 2>&1 | tail -${LOG_LINES:-12} | cut -c1-300
-    docker stop -t 60 silo-$kind-fmt >/dev/null 2>&1; docker rm -f silo-$kind-fmt >/dev/null 2>&1
+    docker logs s3lite-$kind-fmt 2>&1 | tail -${LOG_LINES:-12} | cut -c1-300
+    docker stop -t 60 s3lite-$kind-fmt >/dev/null 2>&1; docker rm -f s3lite-$kind-fmt >/dev/null 2>&1
     echo "=== $kind: format.json after (d1, d4)"
     docker run --rm -v "$vol:/data:ro" alpine sh -c "cat /data/d1/.minio.sys/format.json; echo; cat /data/d4/.minio.sys/format.json; echo; ls /data/d1/.minio.sys /data/d1/.minio.sys/tmp/.trash 2>&1 | head -20"
   done ;;
 rust-on-go)
-  vol=silo-oracle-x-rustongo-$SCN; load_tar ".check/golden_go/$SCN.tar" $vol
-  start rust silo-rust-$SCN $vol || exit 1
-  py manifest.py https://silo-rust-$SCN:9000 /chk/oracle_out/rustongo_$SCN.manifest.json
-  admin silo-rust-$SCN dump > "$OUT/rustongo_$SCN.admin.json" 2> "$OUT/rustongo_$SCN.admin.err"
-  admin silo-rust-$SCN heal > "$OUT/rustongo_$SCN.heal.txt" 2>&1
+  vol=s3lite-oracle-x-rustongo-$SCN; load_tar ".check/golden_go/$SCN.tar" $vol
+  start rust s3lite-rust-$SCN $vol || exit 1
+  py manifest.py https://s3lite-rust-$SCN:9000 /chk/oracle_out/rustongo_$SCN.manifest.json
+  admin s3lite-rust-$SCN dump > "$OUT/rustongo_$SCN.admin.json" 2> "$OUT/rustongo_$SCN.admin.err"
+  admin s3lite-rust-$SCN heal > "$OUT/rustongo_$SCN.heal.txt" 2>&1
   if [ -f ".check/golden_go/$SCN.cfg.json" ]; then
-    ADMIN_BIN=oracle-admin-lg admin silo-rust-$SCN cfg > "$OUT/rustongo_$SCN.cfg.json" 2>&1
-    py legacy_iam_check.py https://silo-rust-$SCN:9000 /chk/oracle_out/rustongo_$SCN.iam.json 2>&1 | tail -1
+    ADMIN_BIN=oracle-admin-lg admin s3lite-rust-$SCN cfg > "$OUT/rustongo_$SCN.cfg.json" 2>&1
+    py legacy_iam_check.py https://s3lite-rust-$SCN:9000 /chk/oracle_out/rustongo_$SCN.iam.json 2>&1 | tail -1
   fi
-  stop silo-rust-$SCN rustongo_$SCN
+  stop s3lite-rust-$SCN rustongo_$SCN
   echo "panics in Rust server log: $(grep -c "panicked" "$OUT/rustongo_$SCN.server.log")"
   export_vol $vol ".check/rust_gen/rustongo_$SCN.tar"
   echo "--- manifest diff (Go-side vs Rust-on-Go-data)"; cmp_manifests golden_go/$SCN.manifest.json oracle_out/rustongo_$SCN.manifest.json rustongo_$SCN
   echo "--- admin diff (Go-side vs Rust)"; py compare_admin.py /chk/golden_go/$SCN.admin.json /chk/oracle_out/rustongo_$SCN.admin.json | head -30
   echo "--- heal output"; head -20 "$OUT/rustongo_$SCN.heal.txt" ;;
 rust-gen)
-  vol=silo-oracle-x-rustgen-$SCN; docker volume rm -f $vol >/dev/null; docker volume create $vol >/dev/null
-  start rust silo-rust-$SCN $vol || exit 1
-  EP=https://silo-rust-$SCN:9000; extra=""; [ "$SCN" = fourbig ] && extra="--big"
+  vol=s3lite-oracle-x-rustgen-$SCN; docker volume rm -f $vol >/dev/null; docker volume create $vol >/dev/null
+  start rust s3lite-rust-$SCN $vol || exit 1
+  EP=https://s3lite-rust-$SCN:9000; extra=""; [ "$SCN" = fourbig ] && extra="--big"
   py gen_data.py $EP $extra 2>&1 | tail -15
-  admin silo-rust-$SCN 2>&1 | tail -20
+  admin s3lite-rust-$SCN 2>&1 | tail -20
   py manifest.py $EP /chk/oracle_out/rustgen_$SCN.manifest.json
-  admin silo-rust-$SCN dump > "$OUT/rustgen_$SCN.admin.json" 2> "$OUT/rustgen_$SCN.admin.err"
-  stop silo-rust-$SCN rustgen_$SCN
+  admin s3lite-rust-$SCN dump > "$OUT/rustgen_$SCN.admin.json" 2> "$OUT/rustgen_$SCN.admin.err"
+  stop s3lite-rust-$SCN rustgen_$SCN
   export_vol $vol ".check/rust_gen/$SCN.tar" ;;
 go-on-rust)
-  vol=silo-oracle-x-goonrust-$SCN; load_tar ".check/rust_gen/$SCN.tar" $vol
+  vol=s3lite-oracle-x-goonrust-$SCN; load_tar ".check/rust_gen/$SCN.tar" $vol
   start go silo-go-$SCN $vol || exit 1
   py manifest.py https://silo-go-$SCN:9000 /chk/oracle_out/goonrust_$SCN.manifest.json
   admin silo-go-$SCN dump > "$OUT/goonrust_$SCN.admin.json" 2> "$OUT/goonrust_$SCN.admin.err"

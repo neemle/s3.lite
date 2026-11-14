@@ -1,6 +1,6 @@
 # Tiering (sourced by features_suite.sh). Go server G with an S3 tier WARM -> second Go server T (bucket tierb).
-G=silo-feat-g T=silo-feat-tier
-GV=silo-feat-tier-gv TV=silo-feat-tier-tv
+G=s3lite-feat-g T=s3lite-feat-tier
+GV=s3lite-feat-tier-gv TV=s3lite-feat-tier-tv
 GEN_G=$F/gen_g.tar GEN_T=$F/gen_t.tar
 
 tier_run() { # tier_run <label> <go|rust> <g-tar> <t-tar> <mutate>
@@ -25,7 +25,7 @@ for ph in $PHASES; do
     srv go $T $TV || exit 1
     py - <<'PYEOF'
 from common import client
-client("http://silo-feat-tier:9000", "featroot", "featrootsecret").create_bucket(Bucket="tierb")
+client("http://s3lite-feat-tier:9000", "featroot", "featrootsecret").create_bucket(Bucket="tierb")
 PYEOF
     srv go $G $GV || exit 1
     fadm $G tier-add-s3 WARM http://$T:9000 tierb pfx/ $AK $SK us-east-1 | tee $F/gen.tieradd.json

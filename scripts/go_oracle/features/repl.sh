@@ -1,5 +1,5 @@
-# Bucket replication (sourced by features_suite.sh): servers A (silo-feat-ra) -> B (silo-feat-rb), rule on A.
-A=silo-feat-ra B=silo-feat-rb AV=silo-feat-repl-av BV=silo-feat-repl-bv
+# Bucket replication (sourced by features_suite.sh): servers A (s3lite-feat-ra) -> B (s3lite-feat-rb), rule on A.
+A=s3lite-feat-ra B=s3lite-feat-rb AV=s3lite-feat-repl-av BV=s3lite-feat-repl-bv
 GEN_A=$F/gen_a.tar GEN_B=$F/gen_b.tar
 
 repl_run() { # repl_run <label> <kindA> <kindB> <a-tar> <b-tar>

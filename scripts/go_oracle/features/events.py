@@ -1,4 +1,4 @@
-"""Event notification scenario (DOS-83), run inside the silo-oracle-py container.
+"""Event notification scenario (DOS-83), run inside the s3lite-oracle-py container.
   events.py conf    <ep>                       buckets evb (versioned, all events) and evf (unversioned, prefix/suffix filter) -> queue arn
   events.py spool   <ep>                       a few PUTs/DELETEs while the sink is down (events are spooled in the queue dir)
   events.py ops     <ep>                       the operation set whose events are compared

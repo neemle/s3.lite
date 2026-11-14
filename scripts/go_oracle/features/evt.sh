@@ -1,16 +1,16 @@
 # Event targets against real brokers (sourced by features_suite.sh):  features_suite.sh evt <kind>... | diff
 #   kinds: redis nats mqtt nsq amqp postgres mysql kafka elasticsearch
-# For every kind a broker container (silo-feat-brk) is started, the same target (id `feat`, configured through MINIO_NOTIFY_* env)
+# For every kind a broker container (s3lite-feat-brk) is started, the same target (id `feat`, configured through MINIO_NOTIFY_* env)
 # is run on Go and on Rust with the event operation set of events.py and what the broker received / stored is compared
 # (.check/feat_out/evt/<kind>.go.json vs <kind>.rust.json).
-BRK=silo-feat-brk SNK=silo-feat-brk-sink EV=silo-feat-evt-v
+BRK=s3lite-feat-brk SNK=s3lite-feat-brk-sink EV=s3lite-feat-evt-v
 mkdir -p $F
 
-pyb() { docker run --rm -i -e PYTHONPATH=/py --network $NET -v "$(p scripts/go_oracle):/py:ro" -v "$(p .check):/chk" -w /py silo-feat-brk python -X utf8 "$@"; }
+pyb() { docker run --rm -i -e PYTHONPATH=/py --network $NET -v "$(p scripts/go_oracle):/py:ro" -v "$(p .check):/chk" -w /py s3lite-feat-brk python -X utf8 "$@"; }
 brk_image() {
-  docker image inspect silo-feat-brk >/dev/null 2>&1 && return 0
-  docker build -q -t silo-feat-brk - >/dev/null <<DF
-FROM silo-oracle-py
+  docker image inspect s3lite-feat-brk >/dev/null 2>&1 && return 0
+  docker build -q -t s3lite-feat-brk - >/dev/null <<DF
+FROM s3lite-oracle-py
 RUN pip install --no-cache-dir redis paho-mqtt nats-py pika psycopg2-binary pymysql cryptography kafka-python
 DF
 }
@@ -72,12 +72,12 @@ evt_run() { # evt_run <kind> <go|rust>
   broker_up $kind || { rmvols $EV; return 1; }
   docker rm -f $SNK >/dev/null 2>&1; rm -f $F/raw.$lab.jsonl
   case $kind in nats|mqtt|amqp)
-    docker run -d --name $SNK --network $NET -e PYTHONPATH=/py -v "$(p scripts/go_oracle):/py:ro" -v "$(p .check):/chk" silo-feat-brk python -u /py/features/evt.py sink $kind $BRK /chk/feat_out/evt/raw.$lab.jsonl >/dev/null
+    docker run -d --name $SNK --network $NET -e PYTHONPATH=/py -v "$(p scripts/go_oracle):/py:ro" -v "$(p .check):/chk" s3lite-feat-brk python -u /py/features/evt.py sink $kind $BRK /chk/feat_out/evt/raw.$lab.jsonl >/dev/null
     sleep 4 ;;
   esac
-  srv $runner silo-feat-evt $EV "${TENV[@]}" || { docker logs --tail 30 $BRK; rmvols $EV; return 1; }
-  pyb features/evt.py conf http://silo-feat-evt:9000 $kind > $F/$lab.conf.txt 2>&1; tail -3 $F/$lab.conf.txt
-  pyb features/evt.py ops http://silo-feat-evt:9000 > $F/$lab.ops.txt 2>&1
+  srv $runner s3lite-feat-evt $EV "${TENV[@]}" || { docker logs --tail 30 $BRK; rmvols $EV; return 1; }
+  pyb features/evt.py conf http://s3lite-feat-evt:9000 $kind > $F/$lab.conf.txt 2>&1; tail -3 $F/$lab.conf.txt
+  pyb features/evt.py ops http://s3lite-feat-evt:9000 > $F/$lab.ops.txt 2>&1
   sleep 8
   case $kind in
   nsq) docker run --rm --network $NET nsqio/nsq:v1.3.0 sh -c "timeout 25 /nsq_tail --nsqd-tcp-address=$BRK:4150 --topic=evtopic --channel=c$$ --n=100000 || true" 2>/dev/null \
@@ -88,7 +88,7 @@ for l in sys.stdin:
   redis|postgres|mysql|kafka|elasticsearch) pyb features/evt.py read $kind $BRK /chk/feat_out/evt/raw.$lab.jsonl > $F/$lab.read.txt 2>&1; tail -3 $F/$lab.read.txt ;;
   esac
   docker rm -f $SNK >/dev/null 2>&1
-  stop silo-feat-evt evt_$lab
+  stop s3lite-feat-evt evt_$lab
   grep -i "error\|fail\|panic" $OUT/logs/evt_$lab.log | sort | uniq -c | sort -rn | head -5
   [ -f $F/raw.$lab.jsonl ] || : > $F/raw.$lab.jsonl
   pyb features/evt.py norm $kind /chk/feat_out/evt/raw.$lab.jsonl /chk/feat_out/evt/$lab.json

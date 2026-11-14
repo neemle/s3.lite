@@ -2,7 +2,7 @@
 when one answers 501 (not implemented) or a router 404/405 (the route table says the operation exists).
 
 usage: console_coverage.py <rust-console-url> [swagger.yml]
-Needs a server with the root credentials minioadmin / minioadmin123."""
+Needs a server with the root credentials minioadmin / s3liteadmin123."""
 import re, sys
 import requests
 
@@ -24,7 +24,7 @@ for line in open(swagger, encoding="utf8"):
         ops.append((m.group(1).upper(), path))
 
 s = requests.Session()
-r = s.post(base + "/api/v1/login", json={"accessKey": "minioadmin", "secretKey": "minioadmin123"})
+r = s.post(base + "/api/v1/login", json={"accessKey": "minioadmin", "secretKey": "s3liteadmin123"})
 assert r.status_code == 204, r.text
 missing = []
 for method, p in ops:

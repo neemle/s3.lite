@@ -1,4 +1,4 @@
-"""Black-box probe of a running Silo/MinIO-compatible server (DOS-83 operational parity).
+"""Black-box probe of a running s3.lite-compatible server (DOS-83 operational parity).
 usage: probe.py <base-url> [--console <url>]   prints a normalised, diff-able report (no timestamps/ids)."""
 import re, sys, time, urllib3, requests
 urllib3.disable_warnings()

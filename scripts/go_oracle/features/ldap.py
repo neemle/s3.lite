@@ -1,4 +1,4 @@
-"""LDAP identity scenario (DOS-83), run inside the silo-oracle-py container.
+"""LDAP identity scenario (DOS-83), run inside the s3lite-oracle-py container.
   ldap.py sts   <ep> <out.json>        AssumeRoleWithLDAPIdentity for alice/bob/carol/dave and wrong passwords; STS creds saved to out.json
   ldap.py use   <ep> <sts.json> <out>  what the credentials from sts.json (this run or an earlier server) may do
   ldap.py setup <ep>                   bucket ldapb with an object (root)

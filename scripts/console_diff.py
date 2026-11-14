@@ -2,14 +2,14 @@
 and compares status code, content type and the normalised JSON body of every call.
 
 usage: console_diff.py <go-console-url> <rust-console-url> [--only substr] [--show-all] [--tgt host:port]
-The two servers must be fresh, started with the same root credentials (minioadmin / minioadmin123) and the S3 API on
+The two servers must be fresh, started with the same root credentials (minioadmin / s3liteadmin123) and the S3 API on
 port 9000 of the same host as the console URL's host. --tgt is a third S3 server used as a replication target.
 Exit code 1 when a case differs and is not listed in KNOWN."""
 import base64, json, re, sys, time
 import boto3, requests, urllib3
 
 urllib3.disable_warnings()
-ROOT = ("minioadmin", "minioadmin123")
+ROOT = ("minioadmin", "s3liteadmin123")
 TGT = ("tgtadmin", "tgtadmin123")
 TIME = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)$")
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
@@ -19,7 +19,7 @@ VOLATILE = {"uptime", "usedSpace", "availableSpace", "totalSpace", "uuid", "acco
 # cases whose difference is understood and accepted: name -> reason
 KNOWN = {
     "access-rules-list": "Go builds the rule list from a Go map (unspecified order); Rust lists in statement order",
-    "x-session": "Go also grants the s3tables resource permissions (no s3tables API in Silo yet)",
+    "x-session": "Go also grants the s3tables resource permissions (no s3tables API in s3.lite yet)",
     "x-admin-info": "Rust admin info keeps the pre-existing summary shape (usage/buckets/objects counters, parity)",
     "notif-endpoint-add-bad": "server-side webhook probe error text (DNS vs connect) is produced by the server, not the console",
     "bucket-policies": "policy rows reuse the existing /policies shape (no builtin/userCount/groupCount yet)",
@@ -244,7 +244,7 @@ def cases():
     add("widget", "GET", "/admin/info/widgets/66")
     add("logs-search", "GET", "/logs/search?pageSize=5&pageNo=2&order=timeAsc&timeStart=2020&fp=bucket:x")
     add("releases-no-repo", "GET", "/releases")
-    add("releases", "GET", "/releases?repo=silo&current=x")
+    add("releases", "GET", "/releases?repo=s3.lite&current=x")
     for k in ("status", "metrics", "apis", "version"):
         add("kms-" + k, "GET", "/kms/" + k)
     add("kms-list-keys", "GET", "/kms/keys")

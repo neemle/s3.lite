@@ -26,10 +26,10 @@ GODOCK=(docker run --rm -i -v silo-gomod:/go/pkg/mod -v silo-gocache:/root/.cach
 build_driver() {
   # zz_dump.go exports the unexported tables; it needs a writable copy of the module (GOMODCACHE cannot be overlaid).
   "${GODOCK[@]}" "$GOIMG" sh -c 'set -e
-    cp -r /go/pkg/mod/github.com/pgsty/silo-pkg/v3@v3.16.1 /tmp/silopkg && chmod -R u+w /tmp/silopkg
-    cp /gen/zz_dump.go /tmp/silopkg/policy/
+    cp -r /go/pkg/mod/github.com/pgsty/silo-pkg/v3@v3.16.1 /tmp/s3litepkg && chmod -R u+w /tmp/s3litepkg
+    cp /gen/zz_dump.go /tmp/s3litepkg/policy/
     cp /src/go.mod /tmp/go.mod && cp /src/go.sum /tmp/go.sum
-    echo "replace github.com/pgsty/silo-pkg/v3 => /tmp/silopkg" >> /tmp/go.mod
+    echo "replace github.com/pgsty/silo-pkg/v3 => /tmp/s3litepkg" >> /tmp/go.mod
     cd /src && go build -modfile=/tmp/go.mod -overlay /ov.json -o /out/policydiff ./zz/policydiff'
 }
 
@@ -55,7 +55,7 @@ case "${1:-all}" in
     build_driver
     echo '{"op":"static"}' > "$SCR/static_in.jsonl"
     run_cases "$SCR/static_in.jsonl" "$SCR/static.json"
-    docker run --rm -v silo-gomod:/go/pkg/mod:ro -v "$(W "$SCR"):/out" busybox sh -c 'rm -rf /out/silo_pkg_policy && mkdir -p /out/silo_pkg_policy && cp -r /go/pkg/mod/github.com/pgsty/silo-pkg/v3@v3.16.1/policy/. /out/silo_pkg_policy/'
-    python "$(W "$ROOT/scripts/go_policy/gen_rust_tables.py")" "$(W "$SCR/silo_pkg_policy")" "$(W "$SCR/static.json")" "$(W "$ROOT/src/domain/policy")"
+    docker run --rm -v silo-gomod:/go/pkg/mod:ro -v "$(W "$SCR"):/out" busybox sh -c 'rm -rf /out/s3lite_pkg_policy && mkdir -p /out/s3lite_pkg_policy && cp -r /go/pkg/mod/github.com/pgsty/silo-pkg/v3@v3.16.1/policy/. /out/s3lite_pkg_policy/'
+    python "$(W "$ROOT/scripts/go_policy/gen_rust_tables.py")" "$(W "$SCR/s3lite_pkg_policy")" "$(W "$SCR/static.json")" "$(W "$ROOT/src/domain/policy")"
     ;;
 esac

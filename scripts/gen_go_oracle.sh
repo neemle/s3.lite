@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Regenerate the Go oracle end to end in Docker (DOS-83): build the Go Silo reference from go-src, run it (single drive and
+# Regenerate the Go oracle end to end in Docker (DOS-83): build the Go s3.lite reference from go-src, run it (single drive and
 # 4 drives), populate it with boto3 + madmin, capture a Go-side manifest, stop it cleanly and export the data directories.
 #
 #   scripts/gen_go_oracle.sh            # everything (scenarios: single four fourbig)
@@ -21,7 +21,7 @@ p() { echo "${SRC}${SEP}${1//\//$SEP}"; }
 
 GOVER="$(awk '/^go /{print $2}' go-src/go.mod)"
 GOIMG="golang:${GOVER}"
-NET=silo-oracle-net
+NET=s3lite-oracle-net
 SCENARIOS="${SCENARIOS:-single four fourbig}"
 PORT_BASE="${PORT_BASE:-49400}"
 KMSKEY="oracle-key:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="   # base64 of 0123456789abcdef0123456789abcdef
@@ -63,14 +63,14 @@ cp .check/go_bin/go_xml.json tests/fixtures/go_xml/go_xml.json
 fi
 
 # ---- 3. python client image + TLS certificate -------------------------------------------------------------------------
-docker image inspect silo-oracle-py >/dev/null 2>&1 || docker build -q -t silo-oracle-py -f - . < scripts/go_oracle/Dockerfile
-docker volume inspect silo-oracle-certs >/dev/null 2>&1 || {
-  docker volume create silo-oracle-certs >/dev/null
-  docker run --rm -v silo-oracle-certs:/certs alpine sh -c 'apk add -q openssl >/dev/null && cd /certs &&
-    printf "[req]\ndistinguished_name=dn\nx509_extensions=v3\nprompt=no\n[dn]\nCN=localhost\n[v3]\nsubjectAltName=DNS:localhost,DNS:host.docker.internal,DNS:silo-go-single,DNS:silo-go-four,DNS:silo-go-fourbig,DNS:silo-rust-single,DNS:silo-rust-four,DNS:silo-rust-fourbig,DNS:silo-rust,IP:127.0.0.1\n" > c.cnf &&
+docker image inspect s3lite-oracle-py >/dev/null 2>&1 || docker build -q -t s3lite-oracle-py -f - . < scripts/go_oracle/Dockerfile
+docker volume inspect s3lite-oracle-certs >/dev/null 2>&1 || {
+  docker volume create s3lite-oracle-certs >/dev/null
+  docker run --rm -v s3lite-oracle-certs:/certs alpine sh -c 'apk add -q openssl >/dev/null && cd /certs &&
+    printf "[req]\ndistinguished_name=dn\nx509_extensions=v3\nprompt=no\n[dn]\nCN=localhost\n[v3]\nsubjectAltName=DNS:localhost,DNS:host.docker.internal,DNS:silo-go-single,DNS:silo-go-four,DNS:silo-go-fourbig,DNS:s3lite-rust-single,DNS:s3lite-rust-four,DNS:s3lite-rust-fourbig,DNS:s3lite-rust,IP:127.0.0.1\n" > c.cnf &&
     openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -keyout private.key -out public.crt -config c.cnf 2>/dev/null && chmod 644 private.key public.crt'
 }
-py() { docker run --rm -i --network $NET -v "$(p scripts/go_oracle):/py:ro" -v "$(p .check/golden_go):/out" -w /py silo-oracle-py python "$@"; }
+py() { docker run --rm -i --network $NET -v "$(p scripts/go_oracle):/py:ro" -v "$(p .check/golden_go):/out" -w /py s3lite-oracle-py python "$@"; }
 
 wait_ready() { # wait_ready <name>
   py - <<PYEOF
@@ -90,13 +90,13 @@ PYEOF
 # ---- 4. scenarios --------------------------------------------------------------------------------------------------------
 i=0
 for scn in $SCENARIOS; do
-  i=$((i+1)); port=$((PORT_BASE+i)); name="silo-go-$scn"; vol="silo-oracle-go-$scn"
+  i=$((i+1)); port=$((PORT_BASE+i)); name="silo-go-$scn"; vol="s3lite-oracle-go-$scn"
   echo "== scenario $scn (container $name, host port $port)"
   docker rm -f "$name" >/dev/null 2>&1 || true
   docker volume rm -f "$vol" >/dev/null
   docker volume create "$vol" >/dev/null
   if [ "$scn" = single ]; then drives='/data'; else drives='/data/d{1...4}'; fi
-  docker run -d --name "$name" --network $NET -p "$port:9000" -v "$vol:/data" -v silo-oracle-certs:/certs:ro \
+  docker run -d --name "$name" --network $NET -p "$port:9000" -v "$vol:/data" -v s3lite-oracle-certs:/certs:ro \
     -v "$(p .check/go_bin):/bin/gobin:ro" -e MINIO_ROOT_USER=oracleroot -e MINIO_ROOT_PASSWORD=oraclerootsecret \
     -e MINIO_KMS_SECRET_KEY="$KMSKEY" -e MINIO_CI_CD=1 alpine /bin/gobin/silo-go server "$drives" --address :9000 \
     --console-address :9001 --certs-dir /certs >/dev/null

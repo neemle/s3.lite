@@ -1,4 +1,4 @@
-"""Batch jobs scenario (DOS-83), run inside the silo-oracle-py container.
+"""Batch jobs scenario (DOS-83), run inside the s3lite-oracle-py container.
   batch.py mkq   <Q-ep>                  target bucket bdst (versioned) on the replicate target server
   batch.py gen   <P-ep>                  buckets bsrc / bexp / bkr with objects (P = server under test)
   batch.py state <P-ep> <Q-ep> <out>     what the jobs left behind (versions per bucket, sha of every readable version, SSE headers)

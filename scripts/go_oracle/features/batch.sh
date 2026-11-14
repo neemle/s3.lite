@@ -1,5 +1,5 @@
 # Batch jobs (sourced by features_suite.sh): replicate / expire / keyrotate jobs run on server P (Go or Rust); replicate target Q is Go.
-P=silo-feat-bp Q=silo-feat-bq PV=silo-feat-batch-pv QV=silo-feat-batch-qv
+P=s3lite-feat-bp Q=s3lite-feat-bq PV=s3lite-feat-batch-pv QV=s3lite-feat-batch-qv
 GEN_P=$F/gen_p.tar GEN_Q=$F/gen_q.tar
 
 batch_run() { # batch_run <label> <go|rust> <p-tar> <q-tar>

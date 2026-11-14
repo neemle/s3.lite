@@ -1,4 +1,4 @@
-"""Populate a Silo/MinIO server (Go reference) with the oracle data set. Usage: gen_data.py <endpoint>"""
+"""Populate a s3.lite server (Go reference) with the oracle data set. Usage: gen_data.py <endpoint>"""
 import datetime
 import sys
 

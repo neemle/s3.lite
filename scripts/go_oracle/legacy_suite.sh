@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# DOS-83: can the Rust binary take over a volume written by old MinIO releases? Builds the legacy fixtures with the real Go
+# DOS-83: can the Rust binary take over a volume written by old s3.lite releases? Builds the legacy fixtures with the real Go
 # code (if missing), starts Go and Rust on them and prints the differences. Needs Docker, .check/go_bin/silo-go, the Go golden
 # tar .check/golden_go/four.tar (scripts/gen_go_oracle.sh) and the Rust binary in the target volume:
 #   SILO_TARGET_VOL=silo-target-oracle scripts/dk.sh cargo build
-#   TARGET_VOL=silo-target-oracle RUST_BIN=/cargo-target/debug/silo scripts/go_oracle/legacy_suite.sh [quick]
+#   TARGET_VOL=silo-target-oracle RUST_BIN=/cargo-target/debug/s3lite scripts/go_oracle/legacy_suite.sh [quick]
 # Scenarios (oracle_run.sh legacy-prep): legacy (xl.json objects, CRCMOD format), legacycfg (+ bucket level policy.json, ...
 # instead of .metadata.bin), legacyiam (plain / madmin encrypted IAM files), legacyconfig (pre-KV config.json),
 # legacyv1 / legacyv2 (format.json V1 / V2), singlefs (fs backend). Unit level checks run without Docker:
@@ -16,10 +16,10 @@ RUN="scripts/go_oracle/oracle_run.sh"
 export MSYS_NO_PATHCONV=1
 SRC="$PWD"; if command -v cygpath >/dev/null 2>&1; then SRC="$(cygpath -w "$PWD")"; fi
 cmp_json() { # cmp_json <a> <b> (paths below .check)
-  docker run --rm -v "$SRC/scripts/go_oracle:/py:ro" -v "$SRC/.check:/chk" -w /py silo-oracle-py python -X utf8 compare_manifests.py "/chk/$1" "/chk/$2"
+  docker run --rm -v "$SRC/scripts/go_oracle:/py:ro" -v "$SRC/.check:/chk" -w /py s3lite-oracle-py python -X utf8 compare_manifests.py "/chk/$1" "/chk/$2"
 }
 NOISE='lifecycle/|/notification/|/encryption/|content-length|meta-raw|folder__XLDIR__|folder/@null|list_v2_delim/prefixes|list_v1\[0\]\[0\]|/uploads|x-amz-bucket-region'
-export RUST_BIN="${RUST_BIN:-/cargo-target/debug/silo}" TARGET_VOL="${TARGET_VOL:-silo-target-legacy}"
+export RUST_BIN="${RUST_BIN:-/cargo-target/debug/s3lite}" TARGET_VOL="${TARGET_VOL:-silo-target-legacy}"
 for scn in legacy legacycfg legacyiam legacyconfig legacyv1 legacyv2 singlefs; do
   [ -f ".check/golden_go/$scn.tar" ] || $RUN legacy-prep $scn > ".check/prep_$scn.log" 2>&1
 done

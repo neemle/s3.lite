@@ -1,16 +1,16 @@
-# OpenID identity (sourced by features_suite.sh): mock issuer (python, container silo-feat-oidc), identity_openid on the server,
+# OpenID identity (sourced by features_suite.sh): mock issuer (python, container s3lite-feat-oidc), identity_openid on the server,
 # STS AssumeRoleWithWebIdentity with policy claim.
-G=silo-feat-oidcsrv M=silo-feat-oidc GV=silo-feat-oidc-gv
+G=s3lite-feat-oidcsrv M=s3lite-feat-oidc GV=s3lite-feat-oidc-gv
 OIDCCFG="identity_openid config_url=http://$M:8080/.well-known/openid-configuration client_id=feat-client client_secret=feat-secret claim_name=policy claim_prefix= display_name=FeatIdP scopes=openid"
 
 oidc_up() {
   docker container inspect $M >/dev/null 2>&1 && return 0
-  docker image inspect silo-feat-oidc >/dev/null 2>&1 || docker build -q -t silo-feat-oidc - >/dev/null <<DF
-FROM silo-oracle-py
+  docker image inspect s3lite-feat-oidc >/dev/null 2>&1 || docker build -q -t s3lite-feat-oidc - >/dev/null <<DF
+FROM s3lite-oracle-py
 RUN pip install --no-cache-dir pyjwt cryptography
 DF
   mkdir -p $F
-  docker run -d --name $M --network $NET -e OIDC_ALG=${OIDC_ALG:-RS256} -v "$(p scripts/go_oracle):/py:ro" -v "$(p .check):/chk" silo-feat-oidc python -u /py/features/oidc_mock.py /chk/feat_out/oidc/key${OIDC_ALG:+.$OIDC_ALG}.pem 8080 >/dev/null
+  docker run -d --name $M --network $NET -e OIDC_ALG=${OIDC_ALG:-RS256} -v "$(p scripts/go_oracle):/py:ro" -v "$(p .check):/chk" s3lite-feat-oidc python -u /py/features/oidc_mock.py /chk/feat_out/oidc/key${OIDC_ALG:+.$OIDC_ALG}.pem 8080 >/dev/null
   sleep 3
 }
 oidc_down() { docker rm -f $M >/dev/null 2>&1; }

@@ -1,7 +1,7 @@
-# Silo (Rust port) container image.
-#   docker build -f docker/Dockerfile -t silo .
-#   docker run -p 9000:9000 -p 9001:9001 -v silo-data:/data -e MINIO_ROOT_USER=admin -e MINIO_ROOT_PASSWORD=change-me-please silo
-# Drop-in for the MinIO / Silo (Go) image: same port, same /data volume, same MINIO_* environment, same
+# s3.lite (Rust port) container image.
+#   docker build -f docker/Dockerfile -t s3.lite .
+#   docker run -p 9000:9000 -p 9001:9001 -v s3lite-data:/data -e MINIO_ROOT_USER=admin -e MINIO_ROOT_PASSWORD=change-me-please s3.lite
+# Drop-in for the s3.lite / s3.lite (Go) image: same port, same /data volume, same MINIO_* environment, same
 # `server /data` arguments. Build context: the repository root (docker/Dockerfile.dockerignore trims it).
 
 # ---- Angular console (served by the embedded console listener on :9001) ----
@@ -23,18 +23,18 @@ COPY .cargo .cargo
 COPY src src
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
-    cargo build --release --locked --bin silo \
- && install -D -m 0755 target/release/silo /out/silo
+    cargo build --release --locked --bin s3lite \
+ && install -D -m 0755 target/release/s3lite /out/s3lite
 
 # ---- runtime ----
 FROM debian:bookworm-slim
 
-LABEL org.opencontainers.image.title="Silo" \
+LABEL org.opencontainers.image.title="s3.lite" \
       org.opencontainers.image.description="S3-Interface Libre Object Storage (Rust port)" \
       org.opencontainers.image.licenses="AGPL-3.0-or-later"
 
 # CA roots for outbound TLS (KMS, OIDC, replication targets, tiers). Nothing else is needed: the health check is the
-# binary itself (`silo healthcheck`), so there is no curl/shell dependency.
+# binary itself (`s3lite healthcheck`), so there is no curl/shell dependency.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates \
  && rm -rf /var/lib/apt/lists/* \
@@ -49,11 +49,11 @@ ENV MINIO_ACCESS_KEY_FILE=access_key \
     MINIO_ROOT_PASSWORD_FILE=secret_key \
     MINIO_KMS_SECRET_KEY_FILE=kms_master_key \
     MINIO_CONFIG_ENV_FILE=config.env \
-    SILO_CONSOLE_DIR=/usr/share/silo/console \
+    S3LITE_CONSOLE_DIR=/usr/share/s3lite/console \
     HOME=/tmp
 
-COPY --from=build /out/silo /usr/bin/silo
-COPY --from=console /ng/dist/silo-console/browser /usr/share/silo/console
+COPY --from=build /out/s3lite /usr/bin/s3lite
+COPY --from=console /ng/dist/s3lite-console/browser /usr/share/s3lite/console
 COPY LICENSE NOTICE /licenses/
 
 EXPOSE 9000 9001
@@ -61,9 +61,9 @@ VOLUME ["/data"]
 
 # `ready` (not `live`) so Docker health feeds start-order gating; identical unless KMS/etcd are configured.
 HEALTHCHECK --interval=30s --timeout=10s --start-period=2m --start-interval=2s --retries=3 \
-  CMD ["/usr/bin/silo", "healthcheck", "ready"]
+  CMD ["/usr/bin/s3lite", "healthcheck", "ready"]
 
-# Run as root by default (the volume of the MinIO container being replaced is usually root-owned);
+# Run as root by default (the volume of the s3.lite container being replaced is usually root-owned);
 # `docker run --user 1000:1000` works for volumes owned by that user.
-ENTRYPOINT ["/usr/bin/silo"]
+ENTRYPOINT ["/usr/bin/s3lite"]
 CMD ["server", "/data"]

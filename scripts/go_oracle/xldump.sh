@@ -7,7 +7,7 @@ export MSYS_NO_PATHCONV=1
 SRC="$PWD"; if command -v cygpath >/dev/null 2>&1; then SRC="$(cygpath -w "$PWD")"; SEP='\'; else SEP='/'; fi
 p() { echo "${SRC}${SEP}${1//\//$SEP}"; }
 TAR="$1"; OUTJ="$2"; SUB="${3:-}"
-vol=silo-oracle-xldump-$$
+vol=s3lite-oracle-xldump-$$
 docker volume create $vol >/dev/null
 trap 'docker volume rm -f $vol >/dev/null 2>&1' EXIT
 docker run --rm -i -v $vol:/data alpine tar -xf - -C /data < "$TAR"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Regenerates tests/fixtures/go_quick/cases.json: the REAL silo-pkg/quick LoadConfig / GetVersion / SaveConfig on a table of config
+# Regenerates tests/fixtures/go_quick/cases.json: the REAL pkg/quick LoadConfig / GetVersion / SaveConfig on a table of config
 # files (error texts, written bytes, .old backup, file modes) (DOS-83). Needs Docker and the silo-gomod volume. The driver
 # tests/fixtures/go_quick/gen/main.go is built inside the go-src module through an overlay (nothing is written into go-src).
 set -euo pipefail

@@ -1,10 +1,10 @@
 # Event notifications (sourced by features_suite.sh): webhook target (python receiver in a container) with a persistent queue dir.
-G=silo-feat-ev SINK=silo-feat-sink GV=silo-feat-ev-gv QV=silo-feat-ev-qv
+G=s3lite-feat-ev SINK=s3lite-feat-sink GV=s3lite-feat-ev-gv QV=s3lite-feat-ev-qv
 EVARGS=(-v $QV:/evq)
 
 sink_start() { # sink_start <file>
   docker rm -f $SINK >/dev/null 2>&1; rm -f "$1"
-  docker run -d --name $SINK --network $NET -v "$(p scripts/go_oracle):/py:ro" -v "$(p .check):/chk" silo-oracle-py python -u /py/features/webhook_sink.py "/chk/${1#.check/}" >/dev/null
+  docker run -d --name $SINK --network $NET -v "$(p scripts/go_oracle):/py:ro" -v "$(p .check):/chk" s3lite-oracle-py python -u /py/features/webhook_sink.py "/chk/${1#.check/}" >/dev/null
   sleep 2
 }
 sink_stop() { docker rm -f $SINK >/dev/null 2>&1; }

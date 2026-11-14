@@ -6,7 +6,7 @@ OUT=.check/ops_out
 U=(-e MINIO_ROOT_USER=opsroot -e MINIO_ROOT_PASSWORD=opsrootsecret)
 norm() { # strip what legitimately differs between two runs / runtimes
   sed -E -e 's#https?://[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+#http://<ip>#g' -e 's#^Time: .*#Time: <t>#' -e 's#^DeploymentID: .*#DeploymentID: <id>#' \
-    -e 's#^Version: .*#Version: <v>#' -e 's#\(\*errors.errorString\)|\(anyhow::Error\)#(<errtype>)#' -e 's#silo-ops-(go|rust)-#silo-ops-X-#g' \
+    -e 's#^Version: .*#Version: <v>#' -e 's#\(\*errors.errorString\)|\(anyhow::Error\)#(<errtype>)#' -e 's#s3lite-ops-(go|rust)-#s3lite-ops-X-#g' \
     -e 's#[0-9A-F]{16}#<id>#g' -e 's#"(time|deploymentid)":"[^"]*"#"\1":"<x>"#g' "$1" | grep -v '^ *[0-9]*: ' 
 }
 declare -A CASES

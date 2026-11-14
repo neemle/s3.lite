@@ -5,7 +5,7 @@
 # --tls-ca     like --tls, but the node certificate is issued by a CA (a separate self-signed certificate that is the
 #               only entry of certs/CAs), the way an operator with a private CA runs it
 # --tls        https between all nodes and for every client: a self-signed cert (SAN node1..node8) in the volume
-#               silo-mixed-tls-certs, also installed as CA, so the grid websocket (wss), peer REST, storage REST and lock REST all run over TLS
+#               s3lite-mixed-tls-certs, also installed as CA, so the grid websocket (wss), peer REST, storage REST and lock REST all run over TLS
 # STAGGER=<s>   start the nodes in reverse order, <s> seconds apart (peers boot late)
 # phases  default: up,cross,heal,kill-rust,restart-rust,rollback,reverse  (see run_phase below)
 #           up            start all nodes, wait for the S3 API of each
@@ -26,8 +26,8 @@
 #                         fixed and the cluster must recover. Run each phase with go,go,go,go / rust,rust,rust,rust / go,rust,go,rust and
 #                         diff the tlsneg.sig files (kind names removed): the three clusters must fail the same way.
 # Needs: docker; the Go oracle binary .check/go_bin/silo-go (scripts/go_oracle); the Rust debug binary in the build volume
-# (SILO_TARGET_VOL, default silo-target-mixed: scripts/dk.sh cargo build); image silo-grid-boto3 (built here if missing).
-# Containers, network and volumes are named silo-mixed-* (MIXED_PREFIX=<name> replaces the prefix) and are removed at the end (unless --keep).
+# (SILO_TARGET_VOL, default silo-target-mixed: scripts/dk.sh cargo build); image s3lite-grid-boto3 (built here if missing).
+# Containers, network and volumes are named s3lite-mixed-* (MIXED_PREFIX=<name> replaces the prefix) and are removed at the end (unless --keep).
 set -u
 cd "$(dirname "$0")/.."
 export MSYS_NO_PATHCONV=1
@@ -41,13 +41,13 @@ while [ $# -gt 0 ]; do
 done
 IFS=, read -r -a KIND <<< "$KINDS"      # KIND[0] = node1
 N=${#KIND[@]}
-PFX="${MIXED_PREFIX:-silo-mixed}"   # MIXED_PREFIX=<name>: own container/network/volume names (parallel runs)
+PFX="${MIXED_PREFIX:-s3lite-mixed}"   # MIXED_PREFIX=<name>: own container/network/volume names (parallel runs)
 NET=$PFX-net
 BIN_VOL="${SILO_TARGET_VOL:-silo-target-mixed}"
-RUST_BIN=/cargo-target/debug/silo
+RUST_BIN=/cargo-target/debug/s3lite
 W="$PWD"; if command -v cygpath >/dev/null 2>&1; then W="$(cygpath -w "$PWD")"; fi
 GOBIN_DIR="${GOBIN_DIR:-$W/.check/go_bin}"   # GOBIN_DIR=<docker volume> (with silo-go, oracle-admin) avoids reading the binary through a bind mount
-PYIMG=silo-grid-boto3
+PYIMG=s3lite-grid-boto3
 ROOT_USER=minioadmin; ROOT_PASS=minioadmin
 SCHEME=http; TLS_ARGS=""; TLS_MOUNT=""; TLS_VOL=$PFX-tls-certs
 if [ "$TLS" = 1 ]; then SCHEME=https; TLS_ARGS="--certs-dir /certs"; TLS_MOUNT="-v $TLS_VOL:/certs:ro"; fi
@@ -282,11 +282,11 @@ phase_bootstrap_reject() {
   sleep 60
   snap_logs bootstrap-reject
   local g; g=$(first_of go)
-  if grep -q "Expected Silo binary checksum" "$LOGDIR/node$g.go.bootstrap-reject.log"; then ok "Go node$g rejects its Rust peers: $(grep -m1 -o 'Expected Silo binary checksum[^]]*' "$LOGDIR/node$g.go.bootstrap-reject.log" | cut -c1-110)"; else bad "Go node$g did not report a checksum mismatch"; fi
+  if grep -qE "Expected [^ ]+ binary checksum" "$LOGDIR/node$g.go.bootstrap-reject.log"; then ok "Go node$g rejects its Rust peers: $(grep -m1 -oE 'Expected [^ ]+ binary checksum[^]]*' "$LOGDIR/node$g.go.bootstrap-reject.log" | cut -c1-110)"; else bad "Go node$g did not report a checksum mismatch"; fi
   if grep -q "Waiting for at least" "$LOGDIR/node$g.go.bootstrap-reject.log"; then ok "Go node$g keeps waiting for a valid peer (does not serve)"; else bad "Go node$g does not wait for peers"; fi
   if py ready "$(ep "$g")" 3 >/dev/null 2>&1; then bad "Go node$g serves S3 although all its peers have another binary"; else ok "Go node$g does not serve S3"; fi
   local r; r=$(first_of rust)
-  if grep -q "Expected Silo binary checksum" "$LOGDIR/node$r.rust.bootstrap-reject.log"; then ok "Rust node$r rejects the Go peer: $(grep -m1 -o 'Expected Silo binary checksum[^)]*' "$LOGDIR/node$r.rust.bootstrap-reject.log" | cut -c1-110)"; else bad "Rust node$r did not report a checksum mismatch"; fi
+  if grep -qE "Expected [^ ]+ binary checksum" "$LOGDIR/node$r.rust.bootstrap-reject.log"; then ok "Rust node$r rejects the Go peer: $(grep -m1 -oE 'Expected [^ ]+ binary checksum[^)]*' "$LOGDIR/node$r.rust.bootstrap-reject.log" | cut -c1-110)"; else bad "Rust node$r did not report a checksum mismatch"; fi
 }
 
 # ---- TLS negative cases (needs --tls): one node of the cluster has a broken TLS setup ----
@@ -299,7 +299,7 @@ phase_bootstrap_reject() {
 # NEG_NODE=<i> picks the broken node (default: the last one). Each phase builds its own cluster (own per-node cert volumes
 # $PFX-tls-nN, one CA volume $PFX-tls-ca) and writes one signature line per node and step to $LOGDIR/tlsneg.sig: the Go-only,
 # Rust-only and mixed runs must produce the same signatures. The signature of a node is what a client sees through it.
-NEG_NODE="${NEG_NODE:-$N}"; CA_VOL=$PFX-tls-ca; OSSL=silo-openssl; PERNODE=0; PLAIN_NODE=0
+NEG_NODE="${NEG_NODE:-$N}"; CA_VOL=$PFX-tls-ca; OSSL=s3lite-openssl; PERNODE=0; PLAIN_NODE=0
 SAN_ALL="DNS:localhost,DNS:node1,DNS:node2,DNS:node3,DNS:node4,DNS:node5,DNS:node6,DNS:node7,DNS:node8,IP:127.0.0.1"
 VALID="-days 3650"; EXPIRED="-not_before 20200101000000Z -not_after 20200102000000Z"
 tls_mount() { if [ "$PERNODE" = 1 ]; then echo "-v $PFX-tls-n$1:/certs:ro"; else echo "$TLS_MOUNT"; fi; }
@@ -319,7 +319,7 @@ node_certs() { # node_certs <idx> <issuer ca> <SAN list> <validity args> <truste
 neg_setup() { # two CAs (ca1 is the trusted one), healthy certificates for every node, per-node cert volumes
   docker image inspect $OSSL >/dev/null 2>&1 || printf 'FROM alpine\nRUN apk add --no-cache openssl\n' | docker build -q -t $OSSL - >/dev/null
   docker volume rm "$CA_VOL" >/dev/null 2>&1; docker volume create "$CA_VOL" >/dev/null
-  docker run --rm -v "$CA_VOL:/ca" $OSSL sh -c 'cd /ca && for c in ca1 ca2; do openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -keyout $c.key -out $c.crt -subj "/CN=silo-test-$c" 2>/dev/null; done; chmod a+r *'
+  docker run --rm -v "$CA_VOL:/ca" $OSSL sh -c 'cd /ca && for c in ca1 ca2; do openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -keyout $c.key -out $c.crt -subj "/CN=s3lite-test-$c" 2>/dev/null; done; chmod a+r *'
   PERNODE=1; local i
   for i in $(seq 1 "$N"); do node_certs "$i" ca1 "$SAN_ALL" "$VALID" ca1; done
 }
@@ -418,9 +418,9 @@ run_phase() { case "$1" in
   up) phase_up;; cross) phase_cross;; admin) phase_admin;; heal) phase_heal;; kill-rust) phase_kill_rust;; restart-rust) phase_restart_rust;;
   rollback) phase_rollback;; reverse) phase_reverse;; *) echo "unknown phase $1"; return 2;; esac; }
 
-make_ca_certs() { # CA (CN=silo-test-ca) -> leaf for node1..node8 + localhost; only the CA is installed in certs/CAs
+make_ca_certs() { # CA (CN=s3lite-test-ca) -> leaf for node1..node8 + localhost; only the CA is installed in certs/CAs
   docker run --rm -v "$TLS_VOL:/certs" alpine sh -c 'apk add -q openssl >/dev/null && cd /certs && mkdir CAs &&
-    openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -keyout ca.key -out CAs/ca.crt -subj "/CN=silo-test-ca" 2>/dev/null &&
+    openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -keyout ca.key -out CAs/ca.crt -subj "/CN=s3lite-test-ca" 2>/dev/null &&
     printf "[req]\ndistinguished_name=dn\nprompt=no\n[dn]\nCN=node1\n" > leaf.cnf &&
     printf "subjectAltName=DNS:localhost,DNS:node1,DNS:node2,DNS:node3,DNS:node4,DNS:node5,DNS:node6,DNS:node7,DNS:node8,IP:127.0.0.1\nextendedKeyUsage=serverAuth,clientAuth\n" > leaf.ext &&
     openssl req -new -newkey rsa:2048 -nodes -keyout private.key -out leaf.csr -config leaf.cnf 2>/dev/null &&

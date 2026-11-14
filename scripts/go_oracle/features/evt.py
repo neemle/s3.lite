@@ -1,4 +1,4 @@
-"""Event targets against real brokers (DOS-83), run inside the silo-feat-brk image (silo-oracle-py + broker client libs).
+"""Event targets against real brokers (DOS-83), run inside the s3lite-feat-brk image (s3lite-oracle-py + broker client libs).
   evt.py conf    <ep> <kind>              buckets evb (versioned, all events) and evf (prefix/suffix filter) -> arn:minio:sqs::FEAT:<kind>
   evt.py ops     <ep>                     the operation set of events.py (put/copy/multipart/tagging/delete/...)
   evt.py sink    <kind> <host> <out.jsonl>  subscribe (nats/mqtt/amqp) and append every message as one JSON line until killed

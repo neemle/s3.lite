@@ -4,7 +4,7 @@ SFTP_BASE=(--sftp=address=:8022 --sftp=ssh-private-key=/keys/host_ed25519)
 # probe <kind> <user> <auth> <script>: the raw SFTP client (examples/sftp_probe.rs) runs a script from /sd
 probe() {
   local kind=$1 user=$2 auth=$3 script=$4
-  "${CLIENT[@]}" bash -c "python3 /sd/genfiles.py; /cargo-target/debug/examples/sftp_probe silo-sftp-$kind:8022 '$user' '$auth' /sd/$script"
+  "${CLIENT[@]}" bash -c "python3 /sd/genfiles.py; /cargo-target/debug/examples/sftp_probe s3lite-sftp-$kind:8022 '$user' '$auth' /sd/$script"
 }
 
 scenario_probe() {
@@ -45,7 +45,7 @@ scenario_cert() {
       echo "=== alice $a"; probe $kind alice "$a" cert.probe
     done
     echo "=== bob (no such user)"; probe $kind bob key:/keys/user_ed25519,cert:/keys/user_ed25519-cert.pub cert.probe
-    docker rm -f silo-sftp-$kind >/dev/null 2>&1
+    docker rm -f s3lite-sftp-$kind >/dev/null 2>&1
   done
   echo "##### no CA, password auth enabled, key auth"
   start_server $kind "${SFTP_BASE[@]}" || return
@@ -65,12 +65,12 @@ scenario_algos() {
     local args=(); for kv in $o; do args+=(-o "$kv"); done
     client $kind algos $RK pass:$RS /sd/algos.batch "${args[@]}"
   done
-  docker rm -f silo-sftp-$kind >/dev/null 2>&1
+  docker rm -f s3lite-sftp-$kind >/dev/null 2>&1
   for h in host_rsa host_ecdsa; do
     echo "##### host key $h"
     start_server $kind --sftp=address=:8022 --sftp=ssh-private-key=/keys/$h || return
     client $kind hostkey $RK pass:$RS /sd/algos.batch
-    docker rm -f silo-sftp-$kind >/dev/null 2>&1
+    docker rm -f s3lite-sftp-$kind >/dev/null 2>&1
   done
 }
 
@@ -86,13 +86,13 @@ scenario_startup() {
       "--sftp=address=:9000 --sftp=ssh-private-key=/keys/host_ed25519" \
       "--sftp=address=:8022 --sftp=ssh-private-key=/keys/host_ed25519 --sftp=mystery=1"; do
     echo "=== $args"
-    docker rm -f silo-sftp-$kind >/dev/null 2>&1
+    docker rm -f s3lite-sftp-$kind >/dev/null 2>&1
     if [ "$kind" = go ]; then
-      docker run --name silo-sftp-$kind --network $NET -e MINIO_ROOT_USER=$RK -e MINIO_ROOT_PASSWORD=$RS -v "$KEYS:/keys:ro" -v "$(p .check/go_bin):/bin/gobin:ro" \
+      docker run --name s3lite-sftp-$kind --network $NET -e MINIO_ROOT_USER=$RK -e MINIO_ROOT_PASSWORD=$RS -v "$KEYS:/keys:ro" -v "$(p .check/go_bin):/bin/gobin:ro" \
         alpine timeout 12 /bin/gobin/silo-go server /data --address :9000 $args > "$OUT/startup.$kind.tmp" 2>&1
     else
-      docker run --name silo-sftp-$kind --network $NET -e MINIO_ROOT_USER=$RK -e MINIO_ROOT_PASSWORD=$RS -v "$KEYS:/keys:ro" -v "$TARGET_VOL:/cargo-target:ro" \
-        silo-dev timeout 12 /cargo-target/debug/silo server /data --address :9000 $args > "$OUT/startup.$kind.tmp" 2>&1
+      docker run --name s3lite-sftp-$kind --network $NET -e MINIO_ROOT_USER=$RK -e MINIO_ROOT_PASSWORD=$RS -v "$KEYS:/keys:ro" -v "$TARGET_VOL:/cargo-target:ro" \
+        silo-dev timeout 12 /cargo-target/debug/s3lite server /data --address :9000 $args > "$OUT/startup.$kind.tmp" 2>&1
     fi
     rc=$?; case $rc in 0|124|143) echo "exit=running (stopped by timeout)";; *) echo "exit=$rc";; esac; grep -E "FATAL|ERROR|SFTP Server listening" "$OUT/startup.$kind.tmp" | sed -E 's/^[0-9T:.Z-]+ //' | head -6
   done
@@ -101,15 +101,15 @@ scenario_startup() {
 # LDAP: an openldap container (osixia/openldap, already present) with two users; sftp logins `user`, `user=ldap`
 LDAPDN="dc=example,dc=org"
 start_ldap() {
-  docker rm -f silo-sftp-ldap >/dev/null 2>&1
-  docker run -d --name silo-sftp-ldap --network $NET -e LDAP_ORGANISATION=Example -e LDAP_DOMAIN=example.org -e LDAP_ADMIN_PASSWORD=admin \
+  docker rm -f s3lite-sftp-ldap >/dev/null 2>&1
+  docker run -d --name s3lite-sftp-ldap --network $NET -e LDAP_ORGANISATION=Example -e LDAP_DOMAIN=example.org -e LDAP_ADMIN_PASSWORD=admin \
     -e LDAP_TLS=false osixia/openldap:1.5.0 --loglevel info >/dev/null
   local i
   for i in $(seq 1 60); do
-    docker exec silo-sftp-ldap ldapsearch -x -H ldap://localhost -b $LDAPDN -D cn=admin,$LDAPDN -w admin >/dev/null 2>&1 && break
+    docker exec s3lite-sftp-ldap ldapsearch -x -H ldap://localhost -b $LDAPDN -D cn=admin,$LDAPDN -w admin >/dev/null 2>&1 && break
     sleep 1
   done
-  docker exec -i silo-sftp-ldap ldapadd -x -H ldap://localhost -D cn=admin,$LDAPDN -w admin >/dev/null <<LDIF
+  docker exec -i s3lite-sftp-ldap ldapadd -x -H ldap://localhost -D cn=admin,$LDAPDN -w admin >/dev/null <<LDIF
 dn: ou=people,$LDAPDN
 objectClass: organizationalUnit
 ou: people
@@ -137,7 +137,7 @@ LDIF
 scenario_ldap() {
   local kind=$1 who
   start_ldap
-  SRV_ENV=(-e MINIO_IDENTITY_LDAP_SERVER_ADDR=silo-sftp-ldap:389 -e MINIO_IDENTITY_LDAP_SERVER_INSECURE=on
+  SRV_ENV=(-e MINIO_IDENTITY_LDAP_SERVER_ADDR=s3lite-sftp-ldap:389 -e MINIO_IDENTITY_LDAP_SERVER_INSECURE=on
     -e MINIO_IDENTITY_LDAP_LOOKUP_BIND_DN=cn=admin,$LDAPDN -e MINIO_IDENTITY_LDAP_LOOKUP_BIND_PASSWORD=admin
     -e MINIO_IDENTITY_LDAP_USER_DN_SEARCH_BASE_DN=ou=people,$LDAPDN "-e" "MINIO_IDENTITY_LDAP_USER_DN_SEARCH_FILTER=(uid=%s)"
     -e MINIO_IDENTITY_LDAP_GROUP_SEARCH_BASE_DN=ou=groups,$LDAPDN "-e" "MINIO_IDENTITY_LDAP_GROUP_SEARCH_FILTER=(&(objectClass=groupOfNames)(member=%d))")
@@ -149,7 +149,7 @@ scenario_ldap() {
   done
   echo "--- objects"; dump $kind
   SRV_ENV=()
-  docker rm -f silo-sftp-ldap >/dev/null 2>&1
+  docker rm -f s3lite-sftp-ldap >/dev/null 2>&1
 }
 
 # a 100 MiB upload and download through one session (timing goes to $OUT/large.<kind>.time, not into the transcript)
@@ -157,7 +157,7 @@ scenario_large() {
   local kind=$1 t0
   start_server $kind "${SFTP_BASE[@]}" || return
   t0=$(date +%s)
-  "${CLIENT[@]}" bash -c "HUGE=1 python3 /sd/genfiles.py; PROBE_TIMES=1 /cargo-target/debug/examples/sftp_probe silo-sftp-$kind:8022 $RK pass:$RS /sd/large.probe" 2> "$OUT/large.$kind.time"
+  "${CLIENT[@]}" bash -c "HUGE=1 python3 /sd/genfiles.py; PROBE_TIMES=1 /cargo-target/debug/examples/sftp_probe s3lite-sftp-$kind:8022 $RK pass:$RS /sd/large.probe" 2> "$OUT/large.$kind.time"
   echo "elapsed $(( $(date +%s) - t0 ))s" >> "$OUT/large.$kind.time"
 }
 
@@ -165,7 +165,7 @@ scenario_large() {
 scenario_many() {
   local kind=$1 i
   start_server $kind "${SFTP_BASE[@]}" || return
-  "${CLIENT[@]}" bash -c "{ echo 'mkdir /many'; for i in \$(seq -w 1 250); do echo \"put /work/small.txt /many/f\$i.txt\"; done;     echo 'ls /many'; echo 'ls /many/'; } > /tmp/many.probe; python3 /sd/genfiles.py;     /cargo-target/debug/examples/sftp_probe silo-sftp-$kind:8022 $RK pass:$RS /tmp/many.probe"
+  "${CLIENT[@]}" bash -c "{ echo 'mkdir /many'; for i in \$(seq -w 1 250); do echo \"put /work/small.txt /many/f\$i.txt\"; done;     echo 'ls /many'; echo 'ls /many/'; } > /tmp/many.probe; python3 /sd/genfiles.py;     /cargo-target/debug/examples/sftp_probe s3lite-sftp-$kind:8022 $RK pass:$RS /tmp/many.probe"
   probe $kind $RK pass:$RS partial.probe
   sleep 2
   echo "--- objects"; dump $kind
@@ -178,9 +178,9 @@ scenario_large_ossh() {
   printf -- '-mkdir /bigo\n-mkdir /bigo/d\n' > "$OUT/bigo.batch1"
   t0=$(date +%s)
   "${CLIENT[@]}" bash -c "export HUGE=1; printf -- '-mkdir /bigo\n-mkdir /bigo/d\n-put huge.bin /bigo/d/\n' > /tmp/b1; \
-    bash /sd/client.sh lo silo-sftp-$kind 8022 9000 $RK pass:$RS /tmp/b1" 2>&1 | tail -3
+    bash /sd/client.sh lo s3lite-sftp-$kind 8022 9000 $RK pass:$RS /tmp/b1" 2>&1 | tail -3
   t1=$(date +%s); echo "put elapsed $((t1 - t0))s" > "$OUT/large_ossh.$kind.time"
   "${CLIENT[@]}" bash -c "export HUGE=1; printf -- '-get /bigo/d/huge.bin/huge.bin dl/huge.bin\n' > /tmp/b2; \
-    bash /sd/client.sh lo2 silo-sftp-$kind 8022 9000 $RK pass:$RS /tmp/b2" 2>&1 | tail -3
+    bash /sd/client.sh lo2 s3lite-sftp-$kind 8022 9000 $RK pass:$RS /tmp/b2" 2>&1 | tail -3
   echo "get elapsed $(( $(date +%s) - t1 ))s" >> "$OUT/large_ossh.$kind.time"
 }

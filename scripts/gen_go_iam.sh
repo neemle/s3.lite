@@ -59,7 +59,7 @@ create_volume() {
 
 # serve_rust NAME: mounts a copy of the Go-created volume NAME under the Rust binary (no conversion step),
 # drives it with the Go client in verify mode and then lets the Go server open the (Rust-touched) volume
-# again (rollback). Needs the Rust binary: SILO_TARGET_VOL=silo-target-iam scripts/dk.sh cargo build --bin silo
+# again (rollback). Needs the Rust binary: SILO_TARGET_VOL=silo-target-iam scripts/dk.sh cargo build --bin s3lite
 serve_rust() {
   local name="$1" kms="$2"
   local kmsenv=""
@@ -71,7 +71,7 @@ serve_rust() {
     export MINIO_ROOT_USER=rootuser MINIO_ROOT_PASSWORD=rootsecret123 MINIO_CI_CD=1
     rm -rf /vol && mkdir -p /vol /certs/CAs && tar xzf /fx/$name.tgz -C /vol
     cp /out/certs/* /certs/ && cp /out/certs/public.crt /certs/CAs/public.crt
-    /cargo-target/debug/silo server /vol/d{1...4} --certs-dir /certs --address 127.0.0.1:9000 --console-address 127.0.0.1:9001 >/res/rust_server.log 2>&1 &
+    /cargo-target/debug/s3lite server /vol/d{1...4} --certs-dir /certs --address 127.0.0.1:9000 --console-address 127.0.0.1:9001 >/res/rust_server.log 2>&1 &
     pid=\$!
     for i in \$(seq 1 120); do curl -sk https://127.0.0.1:9000/minio/health/ready >/dev/null && break; sleep 1; done
     /out/iamgen verify https://127.0.0.1:9000 /fx/$name.manifest.json 2>&1 | tee /res/verify_rust.txt || true
@@ -102,7 +102,7 @@ export MINIO_ROOT_USER=rootuser MINIO_ROOT_PASSWORD=rootsecret123 MINIO_CI_CD=1
 mkdir -p /vol /certs/CAs && tar xzf /fx/$NAME.tgz -C /vol
 cp /out/certs/* /certs/ && cp /out/certs/public.crt /certs/CAs/public.crt
 EP=https://127.0.0.1:9000
-G=/gobin/silo-go; R=/cargo-target/debug/silo; I=/out/iamgen
+G=/gobin/silo-go; R=/cargo-target/debug/s3lite; I=/out/iamgen
 run() { # run BIN TAG CMD...: start the server, run the command, stop the server
   local bin=$1 tag=$2; shift 2
   $bin server /vol/d{1...4} --certs-dir /certs --address 127.0.0.1:9000 --console-address 127.0.0.1:9001 >/res/$tag.log 2>&1 &

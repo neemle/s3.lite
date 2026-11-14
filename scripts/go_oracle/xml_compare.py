@@ -29,7 +29,7 @@ def sort_um(m):
 def mask(s):
     for rx, rep in MASKS:
         s = rx.sub(rep, s)
-    s = re.sub(r"https://silo-(go|rust)-\w+:9000", "https://HOST:9000", s)
+    s = re.sub(r"https://s3lite-(go|rust)-\w+:9000", "https://HOST:9000", s)
     return UM.sub(sort_um, s)
 
 

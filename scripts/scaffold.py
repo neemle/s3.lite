@@ -88,7 +88,7 @@ if not os.path.exists(os.path.join(OUT, "prelude.rs")):
 if not os.path.exists(os.path.join(OUT, "main.rs")):
     open(os.path.join(OUT, "main.rs"), "w").write(
         "//! PORT OF go-src/main.go\n"
-        "#[tokio::main]\nasync fn main() {\n    // TODO(port): silo::cmd::main().await\n    todo!()\n}\n")
+        "#[tokio::main]\nasync fn main() {\n    // TODO(port): s3lite::cmd::main().await\n    todo!()\n}\n")
 json.dump(manifest, open(os.path.join(ROOT, "port-manifest.json"), "w"), indent=1)
 tot = sum(v["lines"] for v in manifest.values()); sk = sum(v["lines"] for v in manifest.values() if v["skip"])
 print(f"{len(manifest)} files, {tot} go lines ({sk} skipped), {len(pkgs)} packages")

@@ -1,4 +1,4 @@
-module silo.local/go_s2
+module s3lite.local/go_s2
 
 go 1.24
 

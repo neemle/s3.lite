@@ -150,7 +150,7 @@ def gen_constants():
         fn = "canned_" + re.sub(r"[^A-Za-z0-9]", "_", name)
         fns.append(fn)
         o.append("fn %s() -> DefaultPolicy {\n    canned(%s, vec![%s])\n}\n\n" % (fn, rs_str(name), ", ".join(stmt_exprs)))
-    o.append("/// DefaultPolicies - list of canned policies available in MinIO.\n")
+    o.append("/// DefaultPolicies - list of canned policies available in s3.lite.\n")
     o.append("pub fn defaultPolicies() -> Vec<DefaultPolicy> {\n    vec![%s]\n}\n" % ", ".join(f + "()" for f in fns))
     (OUT / "constants_gen.rs").write_bytes("".join(o).encode("utf-8"))
     print("canned:", [e[0] for e in entries], file=sys.stderr)

@@ -1,4 +1,4 @@
-"""Tiering scenario (DOS-83), run inside the silo-oracle-py container.
+"""Tiering scenario (DOS-83), run inside the s3lite-oracle-py container.
   tier.py gen   <endpoint>                     buckets/objects + lifecycle Transition rule, waits until the scanner transitioned them
   tier.py check <endpoint> <tier-ep> <out.json> [--mutate]   reads everything back, restore / delete / new object / free-version cleanup
 """

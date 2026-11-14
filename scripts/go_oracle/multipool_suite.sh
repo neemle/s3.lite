@@ -11,7 +11,7 @@
 #   d                    drive replaced mid-run (wipe d3 of pool 1): heal tracker and MRF, Go vs Rust
 #   fn <function> ...    call one helper function (start, stop, load_tar, adm, ...)
 #   e                    expansion: single pool Go volume + second pool, Go and Rust start on both
-# Env: RUST_BIN (default /cargo-target/debug/silo), TARGET_VOL (default silo-target-pools).  Docker only; ports are not published.
+# Env: RUST_BIN (default /cargo-target/debug/s3lite), TARGET_VOL (default silo-target-pools).  Docker only; ports are not published.
 set -uo pipefail
 cd "${MP_ROOT:-$(dirname "$0")/../..}"
 export MSYS_NO_PATHCONV=1
@@ -19,15 +19,15 @@ SRC="$PWD"
 if command -v cygpath >/dev/null 2>&1; then SRC="$(cygpath -w "$PWD")"; SEP='\'; else SEP='/'; fi
 p() { echo "${SRC}${SEP}${1//\//$SEP}"; }
 MODE="${1:-}"; shift || true
-NET=silo-oracle-net
+NET=s3lite-oracle-net
 OUT="${OUT:-.check/pools}"; mkdir -p "$OUT"; CHK=/chk/${OUT#.check/}
 KMSKEY="oracle-key:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
-RUST_BIN="${RUST_BIN:-/cargo-target/debug/silo}"
+RUST_BIN="${RUST_BIN:-/cargo-target/debug/s3lite}"
 TARGET_VOL="${TARGET_VOL:-silo-target-pools}"
 BOOT_TIMEOUT="${BOOT_TIMEOUT:-180}"
 D4='/data/p1/d{1...4}'; D4B='/data/p2/d{1...4}'
 POOL1="${POOL1:-$D4}"; POOL2="${POOL2:-$D4B}"
-PYIMG=silo-mp-py
+PYIMG=s3lite-mp-py
 
 py() { docker run --rm -i --network $NET -e MP_SCALE="${MP_SCALE:-1}" -v "$(p scripts/go_oracle):/py:ro" -v "$(p .check):/chk" -w /py $PYIMG python -X utf8 "$@"; }
 pyvol() { local vol="$1"; shift; docker run --rm -i -v "$vol:/data:ro" ${MPX:-} -v "$(p scripts/go_oracle):/py:ro" -v "$(p .check):/chk" -w /py $PYIMG python -X utf8 "$@"; }
@@ -65,9 +65,9 @@ start() {
     wrap=(-c 'mkdir -p /data/p1 && mount -o loop /data/p1.img /data/p1 && exec "$@"' sh)
   fi
   if [ "$kind" = go ]; then
-    docker run -d --name "$name" --network $NET -v "$vol:/data" -v silo-oracle-certs:/certs:ro -v "$(p .check/go_bin):/bin/gobin:ro"       "${envs[@]}" "${pre[@]}" alpine "${wrap[@]}" /bin/gobin/silo-go server "${args[@]}" --address :9000 --console-address :9001 --certs-dir /certs >/dev/null
+    docker run -d --name "$name" --network $NET -v "$vol:/data" -v s3lite-oracle-certs:/certs:ro -v "$(p .check/go_bin):/bin/gobin:ro"       "${envs[@]}" "${pre[@]}" alpine "${wrap[@]}" /bin/gobin/silo-go server "${args[@]}" --address :9000 --console-address :9001 --certs-dir /certs >/dev/null
   else
-    docker run -d --name "$name" --network $NET -v "$vol:/data" -v silo-oracle-certs:/certs:ro -v "$TARGET_VOL:/cargo-target:ro"       "${envs[@]}" -e RUST_BACKTRACE=1 "${pre[@]}" silo-dev "${wrap[@]}" "$RUST_BIN" server "${args[@]}" --address :9000 --console-address :9001 --certs-dir /certs >/dev/null
+    docker run -d --name "$name" --network $NET -v "$vol:/data" -v s3lite-oracle-certs:/certs:ro -v "$TARGET_VOL:/cargo-target:ro"       "${envs[@]}" -e RUST_BACKTRACE=1 "${pre[@]}" silo-dev "${wrap[@]}" "$RUST_BIN" server "${args[@]}" --address :9000 --console-address :9001 --certs-dir /certs >/dev/null
   fi
   if ! wait_ready "$name" "$BOOT_TIMEOUT"; then
     echo "!! $name did not become ready; last log lines:"; docker logs --tail 40 "$name" 2>&1 | cut -c1-300; return 1
@@ -78,7 +78,7 @@ stop() { # stop <name> <label>: clean stop, keep the log
   docker logs "$1" > "$OUT/$2.server.log" 2>&1; docker rm "$1" >/dev/null
 }
 kill9() { docker kill -s KILL "$1" >/dev/null; docker logs "$1" > "$OUT/$2.server.log" 2>&1; docker rm "$1" >/dev/null; echo "$2 killed (SIGKILL)"; }
-LOOPIMG=silo-mp-loop
+LOOPIMG=s3lite-mp-loop
 LOOP_SIZE="${LOOP_SIZE:-300}"
 loop_sh() { # loop_sh <vol> <ro|rw> <command>: run a command in a container where pool 1 (the loop image of the volume) is mounted
   docker run --rm -i --privileged -v "$1:/data" $LOOPIMG sh -c "mkdir -p /data/p1 && mount -o loop$([ $2 = ro ] && echo ,ro) /data/p1.img /data/p1 && $3"
@@ -100,7 +100,7 @@ adm() { local ep="$1"; shift; py mp_admin.py "https://$ep:9000" "$@"; }
 manifest() { py mp_manifest.py "https://$1:9000" "$CHK/$2.manifest.json" 2>&1 | tail -1; }
 state() {
   if [ "${LOOP:-}" = 1 ]; then  # decode from a plain copy of the data (the loop image is only the container's pool 1 file system)
-    export_vol "$1" "$OUT/_state_$2.tar"; (unset LOOP; load_tar "$OUT/_state_$2.tar" "silo-mp-state-$2"; pyvol "silo-mp-state-$2" mp_state.py /data "$CHK/$2.state.json" | tail -1; rmvols "silo-mp-state-$2"; rm -f "$OUT/_state_$2.tar")
+    export_vol "$1" "$OUT/_state_$2.tar"; (unset LOOP; load_tar "$OUT/_state_$2.tar" "s3lite-mp-state-$2"; pyvol "s3lite-mp-state-$2" mp_state.py /data "$CHK/$2.state.json" | tail -1; rmvols "s3lite-mp-state-$2"; rm -f "$OUT/_state_$2.tar")
   else pyvol "$1" mp_state.py /data "$CHK/$2.state.json" | tail -1; fi
 }
 cmp_json() { py compare_manifests.py "$CHK/$1" "$CHK/$2" | tee "$OUT/$3.diff.txt" | tail -${4:-40}; echo "(full diff: $OUT/$3.diff.txt)"; }
@@ -178,10 +178,10 @@ snap_tracker() { # snap_tracker <container> <label> <timeout s>: copy the healin
 case "$MODE" in
 lib) return 0 ;;   # source this file for the helper functions: MP_LIB=1 . multipool_suite.sh lib
 prep)
-  printf 'FROM silo-oracle-py\nRUN pip install --no-cache-dir msgpack\n' | docker build -q -t $PYIMG -
+  printf 'FROM s3lite-oracle-py\nRUN pip install --no-cache-dir msgpack\n' | docker build -q -t $PYIMG -
   printf 'FROM alpine\nRUN apk add --no-cache e2fsprogs\n' | docker build -q -t $LOOPIMG - ;;
 gen)
-  vol=silo-mp-gen; docker volume rm -f $vol >/dev/null 2>&1; docker volume create $vol >/dev/null
+  vol=s3lite-mp-gen; docker volume rm -f $vol >/dev/null 2>&1; docker volume create $vol >/dev/null
   start go mpgo-gen $vol || exit 1
   py mp_gen.py https://mpgo-gen:9000 2>&1 | tail -3
   manifest mpgo-gen gen_go
@@ -191,7 +191,7 @@ gen)
 a)
   # clean stop copy: Go and Rust on identical drives, then Go on what Rust left behind
   for kind in go rust; do
-    vol=silo-mp-a-$kind; load_tar "$OUT/gen.tar" $vol
+    vol=s3lite-mp-a-$kind; load_tar "$OUT/gen.tar" $vol
     start $kind mp$kind-a $vol || exit 1
     manifest mp$kind-a a_$kind
     usage_wait mp$kind-a a_$kind.usage || echo "!! $kind: no usage snapshot"
@@ -209,15 +209,15 @@ a)
   echo "--- heal output"; diff "$OUT/a_go.heal.txt" "$OUT/a_rust.heal.txt" | head -20; head -8 "$OUT/a_go.heal.txt"
   echo "--- state (pool.bin, tree, format): Go-written vs Rust-written"; cmp_json a_go.state.json a_rust.state.json a_state 30
   # Go on the Rust-touched drives
-  export_vol silo-mp-a-rust "$OUT/a_rust.tar"
-  vol=silo-mp-a-gor; load_tar "$OUT/a_rust.tar" $vol
+  export_vol s3lite-mp-a-rust "$OUT/a_rust.tar"
+  vol=s3lite-mp-a-gor; load_tar "$OUT/a_rust.tar" $vol
   start go mpgo-a2 $vol || exit 1
   manifest mpgo-a2 a_gor; stop mpgo-a2 a_gor
   echo "--- Go on Rust-touched vs Go"; cmp_json a_go_afterheal.manifest.json a_gor.manifest.json a_gor 20
-  rmvols silo-mp-a-go silo-mp-a-rust silo-mp-a-gor ;;
+  rmvols s3lite-mp-a-go s3lite-mp-a-rust s3lite-mp-a-gor ;;
 b-clean)
   # decommission pool 1 on Go to completion, then Rust on the finished state, then Go on the Rust-touched drives
-  vol=silo-mp-b; load_tar "$OUT/gen.tar" $vol
+  vol=s3lite-mp-b; load_tar "$OUT/gen.tar" $vol
   start go mpgo-b $vol || exit 1
   adm mpgo-b decom "$POOL1"
   status_wait mpgo-b "$POOL1" 900 "$OUT/b_go.status_final.json" || echo "!! decommission did not finish"
@@ -228,30 +228,30 @@ b-clean)
   stop mpgo-b b_go; export_vol $vol "$OUT/b_go.tar"; state $vol b_go
   echo "objects left in pool 1: $(count_objs $vol p1) / pool 2: $(count_objs $vol p2)"
   echo "--- Go after decommission vs Go before (data must be unchanged)"; cmp_json gen_go.manifest.json b_go.manifest.json b_go_vs_gen 15
-  load_tar "$OUT/b_go.tar" silo-mp-b-rust
-  start rust mprust-b silo-mp-b-rust || exit 1
+  load_tar "$OUT/b_go.tar" s3lite-mp-b-rust
+  start rust mprust-b s3lite-mp-b-rust || exit 1
   status_json mprust-b "$POOL1" > "$OUT/b_rust.status_final.json"; adm mprust-b pools | sed '1s/^HTTP [0-9]* //' > "$OUT/b_rust.pools.json"
   manifest mprust-b b_rust
   usage_wait mprust-b b_rust.usage; sed '1s/^HTTP [0-9]* //' "$OUT/b_rust.usage.raw" > "$OUT/b_rust.usage.json"
-  stop mprust-b b_rust; state silo-mp-b-rust b_rust; export_vol silo-mp-b-rust "$OUT/b_rust.tar"
+  stop mprust-b b_rust; state s3lite-mp-b-rust b_rust; export_vol s3lite-mp-b-rust "$OUT/b_rust.tar"
   echo "--- status/pools: Go vs Rust"; cmp_json b_go.status_final.json b_rust.status_final.json b_status 10; cmp_json b_go.pools.json b_rust.pools.json b_pools 10
   echo "--- manifest: Go vs Rust"; cmp_json b_go.manifest.json b_rust.manifest.json b_manifest 20
   echo "--- usage"; cmp_json b_go.usage.json b_rust.usage.json b_usage 20
   echo "--- state"; cmp_json b_go.state.json b_rust.state.json b_state 30
-  load_tar "$OUT/b_rust.tar" silo-mp-b-gor
-  start go mpgo-b2 silo-mp-b-gor || exit 1
+  load_tar "$OUT/b_rust.tar" s3lite-mp-b-gor
+  start go mpgo-b2 s3lite-mp-b-gor || exit 1
   status_json mpgo-b2 "$POOL1" > "$OUT/b_gor.status_final.json"; manifest mpgo-b2 b_gor; stop mpgo-b2 b_gor
   echo "--- Go on Rust-touched"; cmp_json b_go.status_final.json b_gor.status_final.json b_gor_status 10; cmp_json b_go.manifest.json b_gor.manifest.json b_gor 15
-  rmvols silo-mp-b silo-mp-b-rust silo-mp-b-gor ;;
+  rmvols s3lite-mp-b s3lite-mp-b-rust s3lite-mp-b-gor ;;
 b-kill)
   # decommission pool 1 on Go, SIGKILL half way; Rust takes over (state, status, resume after 3 min), Go continues on the Rust-touched drives
-  vol=silo-mp-bk; load_tar "$OUT/gen.tar" $vol
+  vol=s3lite-mp-bk; load_tar "$OUT/gen.tar" $vol
   decom_kill go $vol bk_go || exit 1
   export_vol $vol "$OUT/bk_go.tar"; state $vol bk_go
   echo "objects left in pool 1 after the kill: $(count_objs $vol p1)"
   echo "== Rust on the killed state"
-  load_tar "$OUT/bk_go.tar" silo-mp-bk-rust
-  start rust mprust-bk silo-mp-bk-rust || exit 1
+  load_tar "$OUT/bk_go.tar" s3lite-mp-bk-rust
+  start rust mprust-bk s3lite-mp-bk-rust || exit 1
   status_json mprust-bk "$POOL1" > "$OUT/bk_rust.status_start.json"; adm mprust-bk pools | sed '1s/^HTTP [0-9]* //' > "$OUT/bk_rust.pools_start.json"
   echo "--- status right after start: Go at kill vs Rust"; cmp_json bk_go.status_at_kill.json bk_rust.status_start.json bk_status_start 10
   manifest mprust-bk bk_rust_mid
@@ -259,18 +259,18 @@ b-kill)
   status_wait mprust-bk "$POOL1" 1500 "$OUT/bk_rust.status_final.json" || echo "!! Rust decommission did not finish"
   tr -d '[:space:]' < "$OUT/bk_rust.status_final.json" | cut -c1-400; echo
   manifest mprust-bk bk_rust
-  stop mprust-bk bk_rust; state silo-mp-bk-rust bk_rust; export_vol silo-mp-bk-rust "$OUT/bk_rust.tar"
-  echo "objects left in pool 1: $(count_objs silo-mp-bk-rust p1)"
+  stop mprust-bk bk_rust; state s3lite-mp-bk-rust bk_rust; export_vol s3lite-mp-bk-rust "$OUT/bk_rust.tar"
+  echo "objects left in pool 1: $(count_objs s3lite-mp-bk-rust p1)"
   echo "--- data after Rust finished vs original"; cmp_json gen_go.manifest.json bk_rust.manifest.json bk_rust_vs_gen 20
   echo "== Go on the Rust-touched state"
-  load_tar "$OUT/bk_rust.tar" silo-mp-bk-gor
-  start go mpgo-bk2 silo-mp-bk-gor || exit 1
+  load_tar "$OUT/bk_rust.tar" s3lite-mp-bk-gor
+  start go mpgo-bk2 s3lite-mp-bk-gor || exit 1
   status_json mpgo-bk2 "$POOL1" > "$OUT/bk_gor.status.json"; manifest mpgo-bk2 bk_gor; stop mpgo-bk2 bk_gor
   cmp_json bk_rust.status_final.json bk_gor.status.json bk_gor_status 10; cmp_json gen_go.manifest.json bk_gor.manifest.json bk_gor 15
-  rmvols silo-mp-bk silo-mp-bk-rust silo-mp-bk-gor ;;
+  rmvols s3lite-mp-bk s3lite-mp-bk-rust s3lite-mp-bk-gor ;;
 b-kill-go)
   # the killed state resumed by Go (reference for b-kill) and, separately, Rust stopped before the resume and Go continuing after it
-  vol=silo-mp-bkg; load_tar "$OUT/gen.tar" $vol
+  vol=s3lite-mp-bkg; load_tar "$OUT/gen.tar" $vol
   decom_kill go $vol bkg_go || exit 1
   export_vol $vol "$OUT/bkg_go.tar"; state $vol bkg_go
   echo "== Go resumes its own killed state (reference)"
@@ -279,29 +279,29 @@ b-kill-go)
   tr -d '[:space:]' < "$OUT/bkg_goresume.status_final.json" | cut -c1-400; echo
   manifest mpgo-bkg2 bkg_goresume; stop mpgo-bkg2 bkg_goresume; state $vol bkg_goresume
   echo "== Rust started on the killed state and stopped before the 3 minute resume; Go continues"
-  load_tar "$OUT/bkg_go.tar" silo-mp-bkg-r
-  start rust mprust-bkg silo-mp-bkg-r || exit 1
+  load_tar "$OUT/bkg_go.tar" s3lite-mp-bkg-r
+  start rust mprust-bkg s3lite-mp-bkg-r || exit 1
   status_json mprust-bkg "$POOL1" > "$OUT/bkg_rust.status_start.json"
-  stop mprust-bkg bkg_rust; state silo-mp-bkg-r bkg_rust_stop; export_vol silo-mp-bkg-r "$OUT/bkg_rust_stop.tar"
+  stop mprust-bkg bkg_rust; state s3lite-mp-bkg-r bkg_rust_stop; export_vol s3lite-mp-bkg-r "$OUT/bkg_rust_stop.tar"
   echo "--- state Go-killed vs after Rust start/stop"; cmp_json bkg_go.state.json bkg_rust_stop.state.json bkg_state_rust_touch 30
-  load_tar "$OUT/bkg_rust_stop.tar" silo-mp-bkg-gor
-  start go mpgo-bkg3 silo-mp-bkg-gor || exit 1
+  load_tar "$OUT/bkg_rust_stop.tar" s3lite-mp-bkg-gor
+  start go mpgo-bkg3 s3lite-mp-bkg-gor || exit 1
   status_wait mpgo-bkg3 "$POOL1" 1500 "$OUT/bkg_gor.status_final.json" || echo "!! Go decommission did not finish"
-  manifest mpgo-bkg3 bkg_gor; stop mpgo-bkg3 bkg_gor; state silo-mp-bkg-gor bkg_gor
+  manifest mpgo-bkg3 bkg_gor; stop mpgo-bkg3 bkg_gor; state s3lite-mp-bkg-gor bkg_gor
   echo "--- Go resume on own state vs Go resume after Rust touched"; cmp_json bkg_goresume.manifest.json bkg_gor.manifest.json bkg_gor_manifest 15
   cmp_json gen_go.manifest.json bkg_gor.manifest.json bkg_gor_vs_gen 15
-  rmvols silo-mp-bkg silo-mp-bkg-r silo-mp-bkg-gor ;;
+  rmvols s3lite-mp-bkg s3lite-mp-bkg-r s3lite-mp-bkg-gor ;;
 c-kill)
   # rebalance start on Go (pool 1 on a size limited tmpfs volume is fuller than pool 2), SIGKILL after 20 s; Go and Rust resume from rebalance.bin
   export LOOP=1
-  vol=silo-mp-c; load_tar "$OUT/gen.tar" $vol
+  vol=s3lite-mp-c; load_tar "$OUT/gen.tar" $vol
   start go mpgo-c $vol || exit 1
   adm mpgo-c rebal-start | tee "$OUT/c_go.rebal_start.txt"
   sleep ${REBAL_RUN:-20}; adm mpgo-c rebal-status | sed '1s/^HTTP [0-9]* //' > "$OUT/c_go.status_at_kill.json"; tr -d '[:space:]' < "$OUT/c_go.status_at_kill.json" | cut -c1-500; echo
   kill9 mpgo-c c_go; export_vol $vol "$OUT/c_go.tar"; state $vol c_go
   echo "objects: p1 $(count_objs $vol p1) p2 $(count_objs $vol p2)"
   for kind in go rust; do
-    vol=silo-mp-c-$kind; load_tar "$OUT/c_go.tar" $vol
+    vol=s3lite-mp-c-$kind; load_tar "$OUT/c_go.tar" $vol
     start $kind mp$kind-c2 $vol || exit 1
     adm mp$kind-c2 rebal-status | sed '1s/^HTTP [0-9]* //' > "$OUT/c_$kind.status_start.json"
     rebal_wait mp$kind-c2 900 "$OUT/c_$kind.status_final.json" || echo "!! $kind rebalance did not finish"
@@ -313,43 +313,43 @@ c-kill)
   echo "--- final status"; cmp_json c_go.status_final.json c_rust.status_final.json c_status_final 15
   echo "--- manifest Go vs Rust; vs original"; cmp_json c_go.manifest.json c_rust.manifest.json c_manifest 15; cmp_json gen_go.manifest.json c_rust.manifest.json c_rust_vs_gen 10
   echo "--- state"; cmp_json c_go.state.json c_rust.state.json c_state 30
-  export_vol silo-mp-c-rust "$OUT/c_rust.tar"; load_tar "$OUT/c_rust.tar" silo-mp-c-gor
-  start go mpgo-c3 silo-mp-c-gor || exit 1
+  export_vol s3lite-mp-c-rust "$OUT/c_rust.tar"; load_tar "$OUT/c_rust.tar" s3lite-mp-c-gor
+  start go mpgo-c3 s3lite-mp-c-gor || exit 1
   adm mpgo-c3 rebal-status | sed '1s/^HTTP [0-9]* //' > "$OUT/c_gor.status.json"; manifest mpgo-c3 c_gor; stop mpgo-c3 c_gor
   echo "--- Go on Rust-touched"; cmp_json c_rust.status_final.json c_gor.status.json c_gor_status 10; cmp_json gen_go.manifest.json c_gor.manifest.json c_gor 10
-  unset LOOP; rmvols silo-mp-c silo-mp-c-go silo-mp-c-rust silo-mp-c-gor ;;
+  unset LOOP; rmvols s3lite-mp-c s3lite-mp-c-go s3lite-mp-c-rust s3lite-mp-c-gor ;;
 c-stop)
   # rebalance stopped through the admin API on Go; Rust then restarts and stops it, Go continues
   export LOOP=1
-  vol=silo-mp-cs; load_tar "$OUT/gen.tar" $vol
+  vol=s3lite-mp-cs; load_tar "$OUT/gen.tar" $vol
   start go mpgo-cs $vol || exit 1
   adm mpgo-cs rebal-start | tee "$OUT/cs_go.rebal_start.txt"; sleep ${REBAL_RUN:-15}
   adm mpgo-cs rebal-stop | tee "$OUT/cs_go.rebal_stop.txt"; sleep 5
   adm mpgo-cs rebal-status | sed '1s/^HTTP [0-9]* //' > "$OUT/cs_go.status_stopped.json"; tr -d '[:space:]' < "$OUT/cs_go.status_stopped.json" | cut -c1-500; echo
   stop mpgo-cs cs_go; state $vol cs_go; export_vol $vol "$OUT/cs_go.tar"
   echo "objects: p1 $(count_objs $vol p1) p2 $(count_objs $vol p2)"
-  load_tar "$OUT/cs_go.tar" silo-mp-cs-r
-  start rust mprust-cs silo-mp-cs-r || exit 1
+  load_tar "$OUT/cs_go.tar" s3lite-mp-cs-r
+  start rust mprust-cs s3lite-mp-cs-r || exit 1
   adm mprust-cs rebal-status | sed '1s/^HTTP [0-9]* //' > "$OUT/cs_rust.status_loaded.json"
   echo "--- loaded status: Go (stopped) vs Rust"; cmp_json cs_go.status_stopped.json cs_rust.status_loaded.json cs_status_loaded 15
-  sleep 20; echo "objects after 20 s (must not move, it is stopped): p1 $(count_objs silo-mp-cs-r p1)"
+  sleep 20; echo "objects after 20 s (must not move, it is stopped): p1 $(count_objs s3lite-mp-cs-r p1)"
   adm mprust-cs rebal-start | tee "$OUT/cs_rust.rebal_start.txt"; sleep ${REBAL_RUN:-15}
   adm mprust-cs rebal-status | sed '1s/^HTTP [0-9]* //' > "$OUT/cs_rust.status_running.json"
   adm mprust-cs rebal-stop | tee "$OUT/cs_rust.rebal_stop.txt"; sleep 5
   adm mprust-cs rebal-status | sed '1s/^HTTP [0-9]* //' > "$OUT/cs_rust.status_stopped.json"; tr -d '[:space:]' < "$OUT/cs_rust.status_stopped.json" | cut -c1-500; echo
-  manifest mprust-cs cs_rust; stop mprust-cs cs_rust; state silo-mp-cs-r cs_rust; export_vol silo-mp-cs-r "$OUT/cs_rust.tar"
-  echo "objects: p1 $(count_objs silo-mp-cs-r p1) p2 $(count_objs silo-mp-cs-r p2)"
-  load_tar "$OUT/cs_rust.tar" silo-mp-cs-gor
-  start go mpgo-cs3 silo-mp-cs-gor || exit 1
+  manifest mprust-cs cs_rust; stop mprust-cs cs_rust; state s3lite-mp-cs-r cs_rust; export_vol s3lite-mp-cs-r "$OUT/cs_rust.tar"
+  echo "objects: p1 $(count_objs s3lite-mp-cs-r p1) p2 $(count_objs s3lite-mp-cs-r p2)"
+  load_tar "$OUT/cs_rust.tar" s3lite-mp-cs-gor
+  start go mpgo-cs3 s3lite-mp-cs-gor || exit 1
   adm mpgo-cs3 rebal-status | sed '1s/^HTTP [0-9]* //' > "$OUT/cs_gor.status.json"
   adm mpgo-cs3 rebal-start | tee "$OUT/cs_gor.rebal_start.txt"; sleep 10; adm mpgo-cs3 rebal-stop; sleep 3
   manifest mpgo-cs3 cs_gor; stop mpgo-cs3 cs_gor
   echo "--- Go on Rust-touched: status vs Rust's; data vs original"; cmp_json cs_rust.status_stopped.json cs_gor.status.json cs_gor_status 10; cmp_json gen_go.manifest.json cs_gor.manifest.json cs_gor 10
-  unset LOOP; rmvols silo-mp-cs silo-mp-cs-r silo-mp-cs-gor ;;
+  unset LOOP; rmvols s3lite-mp-cs s3lite-mp-cs-r s3lite-mp-cs-gor ;;
 d)
   # drive replaced while the server is stopped (d3 of pool 1 empty): new-drive heal with .healing.bin, Go vs Rust
   for kind in ${KINDS:-go rust}; do
-    vol=silo-mp-d-$kind; load_tar "$OUT/gen.tar" $vol
+    vol=s3lite-mp-d-$kind; load_tar "$OUT/gen.tar" $vol
     docker run --rm -v $vol:/data alpine sh -c 'rm -rf /data/p1/d3/* /data/p1/d3/.[!.]*; ls -la /data/p1/d3 | head -3'
     start $kind mp$kind-d $vol || exit 1
     snap_tracker mp$kind-d d_$kind 300
@@ -368,15 +368,15 @@ d)
   echo "--- manifest Go vs Rust"; cmp_json d_go.manifest.json d_rust.manifest.json d_manifest 15; cmp_json gen_go.manifest.json d_rust.manifest.json d_rust_vs_gen 10
   echo "--- state (tree incl. d3, format.json)"; cmp_json d_go.state.json d_rust.state.json d_state 30
   echo "--- heal output"; diff "$OUT/d_go.heal.txt" "$OUT/d_rust.heal.txt" | head
-  export_vol silo-mp-d-rust "$OUT/d_rust.tar"; load_tar "$OUT/d_rust.tar" silo-mp-d-gor
-  start go mpgo-d2 silo-mp-d-gor || exit 1; manifest mpgo-d2 d_gor; heal mpgo-d2 > "$OUT/d_gor.heal.txt" 2>&1; stop mpgo-d2 d_gor
+  export_vol s3lite-mp-d-rust "$OUT/d_rust.tar"; load_tar "$OUT/d_rust.tar" s3lite-mp-d-gor
+  start go mpgo-d2 s3lite-mp-d-gor || exit 1; manifest mpgo-d2 d_gor; heal mpgo-d2 > "$OUT/d_gor.heal.txt" 2>&1; stop mpgo-d2 d_gor
   echo "--- Go on the Rust-healed drives"; cmp_json gen_go.manifest.json d_gor.manifest.json d_gor 10; head -5 "$OUT/d_gor.heal.txt"
-  rmvols silo-mp-d-go silo-mp-d-rust silo-mp-d-gor ;;
+  rmvols s3lite-mp-d-go s3lite-mp-d-rust s3lite-mp-d-gor ;;
 d-kill)
   # killed mid new-drive heal (tracker left behind); the OTHER implementation resumes
   for kind in go rust; do
     other=rust; [ $kind = rust ] && other=go
-    vol=silo-mp-dk-$kind; load_tar "$OUT/gen.tar" $vol
+    vol=s3lite-mp-dk-$kind; load_tar "$OUT/gen.tar" $vol
     docker run --rm -v $vol:/data alpine sh -c 'rm -rf /data/p1/d3/* /data/p1/d3/.[!.]*'
     start $kind mp$kind-dk $vol || exit 1
     for ((i = 0; i < 600; i++)); do
@@ -386,21 +386,21 @@ d-kill)
     docker exec mp$kind-dk cat /data/p1/d3/.minio.sys/buckets/.healing.bin > "$OUT/dk_$kind.tracker_at_kill.bin" 2>/dev/null
     kill9 mp$kind-dk dk_$kind; state $vol dk_$kind; export_vol $vol "$OUT/dk_$kind.tar"
     echo "$kind killed mid-heal: d3 objects $(count_objs $vol p1/d3) d2 objects $(count_objs $vol p1/d2)"
-    load_tar "$OUT/dk_$kind.tar" silo-mp-dk-$other
-    start $other mp$other-dk2 silo-mp-dk-$other || exit 1
+    load_tar "$OUT/dk_$kind.tar" s3lite-mp-dk-$other
+    start $other mp$other-dk2 s3lite-mp-dk-$other || exit 1
     snap_tracker mp$other-dk2 dk_${kind}_resumed_by_$other 300
-    manifest mp$other-dk2 dk_${kind}_resumed_by_$other; stop mp$other-dk2 dk_${kind}_resumed_by_$other; state silo-mp-dk-$other dk_${kind}_resumed_by_$other
-    echo "after resume by $other: d3 objects $(count_objs silo-mp-dk-$other p1/d3) d2 objects $(count_objs silo-mp-dk-$other p1/d2)"
+    manifest mp$other-dk2 dk_${kind}_resumed_by_$other; stop mp$other-dk2 dk_${kind}_resumed_by_$other; state s3lite-mp-dk-$other dk_${kind}_resumed_by_$other
+    echo "after resume by $other: d3 objects $(count_objs s3lite-mp-dk-$other p1/d3) d2 objects $(count_objs s3lite-mp-dk-$other p1/d2)"
   done
   echo "--- killed trackers (Go-written vs Rust-written)"
   for kind in go rust; do py mp_unpack.py tracker "$CHK/dk_$kind.tracker_at_kill.bin" "$CHK/dk_$kind.tracker_at_kill.json" 2>&1 | tail -1; done
   cmp_json dk_go.tracker_at_kill.json dk_rust.tracker_at_kill.json dk_tracker 40
   echo "--- Rust resumes Go's kill / Go resumes Rust's kill: data vs original"
   cmp_json gen_go.manifest.json dk_go_resumed_by_rust.manifest.json dk_rust_resumes 10; cmp_json gen_go.manifest.json dk_rust_resumed_by_go.manifest.json dk_go_resumes 10
-  rmvols silo-mp-dk-go silo-mp-dk-rust ;;
+  rmvols s3lite-mp-dk-go s3lite-mp-dk-rust ;;
 e-gen)
   # single pool Go volume (smaller data set) for the expansion scenario
-  vol=silo-mp-egen; docker volume rm -f $vol >/dev/null 2>&1; docker volume create $vol >/dev/null
+  vol=s3lite-mp-egen; docker volume rm -f $vol >/dev/null 2>&1; docker volume create $vol >/dev/null
   start go mpgo-egen $vol "$POOL1" || exit 1
   MP_SCALE=${MP_SCALE:-4} py mp_gen.py https://mpgo-egen:9000 2>&1 | tail -2
   manifest mpgo-egen e_single; stop mpgo-egen e_single
@@ -408,7 +408,7 @@ e-gen)
 e)
   # add a second pool to an existing single pool Go volume: Go and Rust on /data/p1 + (new, empty) /data/p2, then cross start
   for kind in go rust; do
-    vol=silo-mp-e-$kind; load_tar "$OUT/e_single.tar" $vol
+    vol=s3lite-mp-e-$kind; load_tar "$OUT/e_single.tar" $vol
     start $kind mp$kind-e $vol || exit 1
     manifest mp$kind-e e_$kind
     adm mp$kind-e pools | sed '1s/^HTTP [0-9]* //' > "$OUT/e_$kind.pools.json"
@@ -422,17 +422,17 @@ e)
   echo "--- pools list"; cmp_json e_go.pools.json e_rust.pools.json e_pools 10
   echo "--- state: Go-expanded vs Rust-expanded (pool.bin 2 pools, format.json of the new pool, tree)"; cmp_json e_go.state.json e_rust.state.json e_state 40
   echo "== cross: Go on the Rust-expanded drives, Rust on the Go-expanded drives"
-  export_vol silo-mp-e-rust "$OUT/e_rust.tar"; export_vol silo-mp-e-go "$OUT/e_go.tar"
-  load_tar "$OUT/e_rust.tar" silo-mp-e-gor; start go mpgo-e2 silo-mp-e-gor || exit 1
+  export_vol s3lite-mp-e-rust "$OUT/e_rust.tar"; export_vol s3lite-mp-e-go "$OUT/e_go.tar"
+  load_tar "$OUT/e_rust.tar" s3lite-mp-e-gor; start go mpgo-e2 s3lite-mp-e-gor || exit 1
   manifest mpgo-e2 e_gor; py mp_put.py https://mpgo-e2:9000 exp-gor 10 | tail -1; stop mpgo-e2 e_gor
-  load_tar "$OUT/e_go.tar" silo-mp-e-rog; start rust mprust-e2 silo-mp-e-rog || exit 1
+  load_tar "$OUT/e_go.tar" s3lite-mp-e-rog; start rust mprust-e2 s3lite-mp-e-rog || exit 1
   manifest mprust-e2 e_rog; py mp_put.py https://mprust-e2:9000 exp-rog 10 | tail -1; stop mprust-e2 e_rog
   cmp_json e_rust_after.manifest.json e_gor.manifest.json e_gor 10; cmp_json e_go_after.manifest.json e_rog.manifest.json e_rog 10
-  rmvols silo-mp-e-go silo-mp-e-rust silo-mp-e-gor silo-mp-e-rog ;;
+  rmvols s3lite-mp-e-go s3lite-mp-e-rust s3lite-mp-e-gor s3lite-mp-e-rog ;;
 heal)
   # deep recursive heal (dry run, then real) over both pools: items and drive states, Go vs Rust
   for kind in go rust; do
-    vol=silo-mp-h-$kind; load_tar "$OUT/gen.tar" $vol
+    vol=s3lite-mp-h-$kind; load_tar "$OUT/gen.tar" $vol
     start $kind mp$kind-h $vol || exit 1
     py mp_heal.py https://mp$kind-h:9000 $CHK/h_$kind.heal.json ${HEAL_TIMEOUT:-900}
     manifest mp$kind-h h_$kind; stop mp$kind-h h_$kind; rmvols $vol
@@ -442,7 +442,7 @@ heal)
 fn) "$@" ;;   # debugging: call one of the functions above, e.g. fn start rust name vol
 b-rust)
   # decommission pool 1 performed by Rust from a clean state, then Go on the result
-  vol=silo-mp-br; load_tar "$OUT/gen.tar" $vol
+  vol=s3lite-mp-br; load_tar "$OUT/gen.tar" $vol
   start rust mprust-br $vol || exit 1
   adm mprust-br decom "$POOL1"
   status_wait mprust-br "$POOL1" ${DECOM_WAIT:-900} "$OUT/br_rust.status_final.json" || echo "!! decommission did not finish"
@@ -450,10 +450,10 @@ b-rust)
   manifest mprust-br br_rust; stop mprust-br br_rust; state $vol br_rust; export_vol $vol "$OUT/br_rust.tar"
   echo "objects left in pool 1: $(count_objs $vol p1) / pool 2: $(count_objs $vol p2)"
   echo "--- Rust after decommission vs original"; cmp_json gen_go.manifest.json br_rust.manifest.json br_rust_vs_gen 15
-  load_tar "$OUT/br_rust.tar" silo-mp-br-gor
-  start go mpgo-br2 silo-mp-br-gor || exit 1
+  load_tar "$OUT/br_rust.tar" s3lite-mp-br-gor
+  start go mpgo-br2 s3lite-mp-br-gor || exit 1
   status_json mpgo-br2 "$POOL1" > "$OUT/br_gor.status.json"; manifest mpgo-br2 br_gor; stop mpgo-br2 br_gor
   echo "--- Go on Rust-decommissioned"; cmp_json br_rust.status_final.json br_gor.status.json br_gor_status 10; cmp_json gen_go.manifest.json br_gor.manifest.json br_gor 15
-  rmvols silo-mp-br silo-mp-br-gor ;;
+  rmvols s3lite-mp-br s3lite-mp-br-gor ;;
 *) sed -n 2,16p "$0"; exit 2 ;;
 esac

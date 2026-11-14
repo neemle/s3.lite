@@ -1,4 +1,4 @@
-"""Site replication scenario (DOS-83), run inside the silo-oracle-py container.
+"""Site replication scenario (DOS-83), run inside the s3lite-oracle-py container.
   site.py seed   <S1-ep>                    pre-existing bucket/objects on S1 (before sr-add)
   site.py ops    <A-ep> <B-ep> <tag>        changes made on A (buckets, objects, bucket config); waits until B has them
   site.py record <S1-ep> <S2-ep> <out.json> state of both sites (buckets, versions, policies, tags, lifecycle)

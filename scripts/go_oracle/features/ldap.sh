@@ -1,5 +1,5 @@
 # LDAP identity (sourced by features_suite.sh): OpenLDAP container + ldap_identity on the server, STS AssumeRoleWithLDAPIdentity.
-G=silo-feat-ldapsrv LD=silo-feat-ldap GV=silo-feat-ldap-gv
+G=s3lite-feat-ldapsrv LD=s3lite-feat-ldap GV=s3lite-feat-ldap-gv
 BASE=dc=example,dc=org
 LDAPCFG="identity_ldap server_addr=$LD:389 server_insecure=on lookup_bind_dn=cn=admin,$BASE lookup_bind_password=adminpw user_dn_search_base_dn=ou=people,$BASE user_dn_search_filter=\"(uid=%s)\" group_search_base_dn=ou=groups,$BASE group_search_filter=\"(&(objectclass=groupOfNames)(member=%d))\""
 

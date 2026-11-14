@@ -1,4 +1,4 @@
-"""Bucket replication scenario (DOS-83), run inside the silo-oracle-py container.
+"""Bucket replication scenario (DOS-83), run inside the s3lite-oracle-py container.
   repl.py mkbuckets <A-ep> <B-ep>                  buckets on both sides (target-set needs the remote bucket)
   repl.py gen     <A-ep> <B-ep> <arn1> <arn2>        data on A, rule A->B, waits for COMPLETED
   repl.py check   <A-ep> <B-ep> <out.json>           records + mutations (new PUTs, deletes, tagging, copy, reset/resync)
@@ -17,7 +17,7 @@ PAIRS = [("rsrc", "rdst", ""), ("rsrc2", "rdst2", "rep/")]
 
 
 def rule_xml(arn, prefix):
-    # raw XML: DeleteReplication is a MinIO extension botocore does not know
+    # raw XML: DeleteReplication is a s3.lite extension botocore does not know
     return ("<ReplicationConfiguration><Role>%s</Role><Rule><ID>r-%s</ID><Priority>1</Priority><Status>Enabled</Status>"
             "<DeleteMarkerReplication><Status>Enabled</Status></DeleteMarkerReplication>"
             "<DeleteReplication><Status>Enabled</Status></DeleteReplication>"

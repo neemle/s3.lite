@@ -5,16 +5,16 @@ export MSYS_NO_PATHCONV=1
 SRC="$PWD"
 if command -v cygpath >/dev/null 2>&1; then SRC="$(cygpath -w "$PWD")"; SEP='\'; else SEP='/'; fi
 p() { echo "${SRC}${SEP}${1//\//$SEP}"; }
-NET=${NET:-silo-feat-net}
+NET=${NET:-s3lite-feat-net}
 OUT=.check/feat_out; mkdir -p "$OUT"
 TARGET_VOL="${SILO_TARGET_VOL:-silo-target-feat}"
-RUST_BIN="${RUST_BIN:-/cargo-target/debug/silo}"
+RUST_BIN="${RUST_BIN:-/cargo-target/debug/s3lite}"
 KMSKEY="feat-key:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
 AK=featroot SK=featrootsecret
 SRV_ENV=()   # extra docker -e args for every server started by srv (set by a scenario)
 docker network inspect $NET >/dev/null 2>&1 || docker network create $NET >/dev/null
 
-py() { docker run --rm -i -e PYTHONPATH=/py --network $NET -v "$(p scripts/go_oracle):/py:ro" -v "$(p .check):/chk" -w /py silo-oracle-py python -X utf8 "$@"; }
+py() { docker run --rm -i -e PYTHONPATH=/py --network $NET -v "$(p scripts/go_oracle):/py:ro" -v "$(p .check):/chk" -w /py s3lite-oracle-py python -X utf8 "$@"; }
 fadm() { # fadm <server> <cmd> [args]   (feat-admin, madmin client)
   local s="$1"; shift
   docker run --rm --network $NET -e FEAT_TOKEN="${FEAT_TOKEN:-}" -v "$(p .check/go_bin):/b:ro" -v "$(p .check):/chk" -v "$(p scripts/go_oracle):/py:ro" alpine /b/feat-admin "http://$s:9000" "${FEAT_AK:-$AK}" "${FEAT_SK:-$SK}" "$@"; }

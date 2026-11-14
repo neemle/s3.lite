@@ -8,21 +8,21 @@
 #   xml_oracle.sh rust-on-go     Rust on go.tar: probe read -> rustongo.json
 #   xml_oracle.sh compare        xml_compare.py over the files above
 # Needs: .check/go_bin/silo-go, the Rust binary at $RUST_BIN inside volume silo-target-xml (SILO_TARGET_VOL=silo-target-xml
-# scripts/dk.sh cargo build), image silo-oracle-py, volume silo-oracle-certs, network silo-oracle-net (see gen_go_oracle.sh).
+# scripts/dk.sh cargo build), image s3lite-oracle-py, volume s3lite-oracle-certs, network s3lite-oracle-net (see gen_go_oracle.sh).
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 export MSYS_NO_PATHCONV=1
 SRC="$PWD"
 if command -v cygpath >/dev/null 2>&1; then SRC="$(cygpath -w "$PWD")"; SEP='\'; else SEP='/'; fi
 p() { echo "${SRC}${SEP}${1//\//$SEP}"; }
-NET=silo-oracle-net
+NET=s3lite-oracle-net
 OUT=.check/xml_out; mkdir -p "$OUT"
 KMSKEY="oracle-key:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
 TARGET_VOL="${SILO_TARGET_VOL:-silo-target-xml}"
-RUST_BIN="${RUST_BIN:-/cargo-target/debug/silo}"
+RUST_BIN="${RUST_BIN:-/cargo-target/debug/s3lite}"
 BOOT_TIMEOUT="${BOOT_TIMEOUT:-120}"
 
-py() { docker run --rm -i --network $NET -v "$(p scripts/go_oracle):/py:ro" -v "$(p .check):/chk" -w /py silo-oracle-py python "$@"; }
+py() { docker run --rm -i --network $NET -v "$(p scripts/go_oracle):/py:ro" -v "$(p .check):/chk" -w /py s3lite-oracle-py python "$@"; }
 
 wait_ready() {
   py - <<PYEOF
@@ -43,11 +43,11 @@ start() { # start <go|rust> <name> <vol>
   local kind="$1" name="$2" vol="$3"
   docker rm -f "$name" >/dev/null 2>&1
   if [ "$kind" = go ]; then
-    docker run -d --name "$name" --network $NET -v "$vol:/data" -v silo-oracle-certs:/certs:ro -v "$(p .check/go_bin):/bin/gobin:ro" \
+    docker run -d --name "$name" --network $NET -v "$vol:/data" -v s3lite-oracle-certs:/certs:ro -v "$(p .check/go_bin):/bin/gobin:ro" \
       -e MINIO_ROOT_USER=oracleroot -e MINIO_ROOT_PASSWORD=oraclerootsecret -e MINIO_KMS_SECRET_KEY="$KMSKEY" -e MINIO_CI_CD=1 \
       alpine /bin/gobin/silo-go server /data --address :9000 --console-address :9001 --certs-dir /certs >/dev/null
   else
-    docker run -d --name "$name" --network $NET -v "$vol:/data" -v silo-oracle-certs:/certs:ro -v "$TARGET_VOL:/cargo-target:ro" \
+    docker run -d --name "$name" --network $NET -v "$vol:/data" -v s3lite-oracle-certs:/certs:ro -v "$TARGET_VOL:/cargo-target:ro" \
       -e MINIO_ROOT_USER=oracleroot -e MINIO_ROOT_PASSWORD=oraclerootsecret -e MINIO_KMS_SECRET_KEY="$KMSKEY" -e MINIO_CI_CD=1 \
       -e RUST_BACKTRACE=1 silo-dev "$RUST_BIN" server /data --address :9000 --console-address :9001 --certs-dir /certs >/dev/null
   fi
@@ -61,7 +61,7 @@ load_tar() { docker volume rm -f "$2" >/dev/null; docker volume create "$2" >/de
 export_vol() { docker run --rm -v "$1:/data:ro" alpine tar -C /data -cf - . > "$2"; }
 
 fresh() { # fresh <go|rust>
-  local kind="$1" name="silo-$1-xml" vol="silo-xml-fresh-$1"
+  local kind="$1" name="s3lite-$1-xml" vol="s3lite-xml-fresh-$1"
   docker volume rm -f "$vol" >/dev/null; docker volume create "$vol" >/dev/null
   start "$kind" "$name" "$vol" || return 1
   py xml_probe.py "https://$name:9000" "/chk/xml_out/$kind.json" setup
@@ -70,7 +70,7 @@ fresh() { # fresh <go|rust>
 }
 
 cross() { # cross <go|rust> <tar> <label>
-  local kind="$1" name="silo-$1-xml" vol="silo-xml-cross-$3"
+  local kind="$1" name="s3lite-$1-xml" vol="s3lite-xml-cross-$3"
   load_tar "$2" "$vol"
   start "$kind" "$name" "$vol" || return 1
   py xml_probe.py "https://$name:9000" "/chk/xml_out/$3.json" read

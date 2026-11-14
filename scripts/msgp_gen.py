@@ -2,7 +2,7 @@
 """msgp_gen - emits Rust MarshalMsg/UnmarshalMsg bodies for the Go types that have a generated msgp codec
 (DOS-83 M2.2).
 
-It re-implements the *semantics* of the tinylib/msgp generator (as used by Silo/MinIO: map mode and
+It re-implements the *semantics* of the tinylib/msgp generator (as used by s3.lite: map mode and
 `msgp:tuple` array mode, `msg:"name,omitempty,allownil"` tags, `msgp:clearomitted`, signed vs unsigned
 integer markers, bin vs array-of-uint8, time ext 5) from the Go struct declarations, and binds the
 fields to the Rust structs of the port by name (the port keeps Go field names). Every emitted body is

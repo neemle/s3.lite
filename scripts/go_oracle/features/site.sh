@@ -1,5 +1,5 @@
 # Site replication (sourced by features_suite.sh): two sites S1 / S2 (sr-add), IAM + bucket metadata + data sync in both directions.
-S1=silo-feat-s1 S2=silo-feat-s2 V1=silo-feat-site-v1 V2=silo-feat-site-v2
+S1=s3lite-feat-s1 S2=s3lite-feat-s2 V1=s3lite-feat-site-v1 V2=s3lite-feat-site-v2
 POL='{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::siteb/*"]}]}'
 
 site_iam() { # site_iam <server> <tag>: users, groups, policies created on that site

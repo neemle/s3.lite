@@ -1,5 +1,5 @@
 # KES (sourced by features_suite.sh): quay.io/minio/kes server (fs keystore, TLS, client identity) + SSE-KMS through it.
-G=silo-feat-kessrv K=silo-feat-kes GV=silo-feat-kes-gv CV=silo-feat-kes-certs KV=silo-feat-kes-keys
+G=s3lite-feat-kessrv K=s3lite-feat-kes GV=s3lite-feat-kes-gv CV=s3lite-feat-kes-certs KV=s3lite-feat-kes-keys
 KESIMG=quay.io/minio/kes:latest
 KESENV=(-e MINIO_KMS_KES_ENDPOINT=https://$K:7373 -e MINIO_KMS_KES_CERT_FILE=/kc/client.crt -e MINIO_KMS_KES_KEY_FILE=/kc/client.key
         -e MINIO_KMS_KES_KEY_NAME=feat-default -e MINIO_KMS_KES_CAPATH=/kc/server.crt -v $CV:/kc:ro)
@@ -19,7 +19,7 @@ tls:
   key: /c/server.key
   cert: /c/server.crt
 policy:
-  minio:
+  s3lite:
     allow:
       - /v1/key/create/*
       - /v1/key/generate/*

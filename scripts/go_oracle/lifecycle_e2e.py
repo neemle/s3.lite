@@ -1,4 +1,4 @@
-"""Lifecycle scanner end-to-end check (DOS-83 blocker 1), run inside the silo-oracle-py container.
+"""Lifecycle scanner end-to-end check (DOS-83 blocker 1), run inside the s3lite-oracle-py container.
   lifecycle_e2e.py setup <endpoint>             buckets, objects, lifecycle rules (nothing expires before the scanner runs)
   lifecycle_e2e.py wait  <endpoint> <cycles>    wait until the scanner finished that many scan cycles (counted by bucket scans)
   lifecycle_e2e.py dump  <endpoint> <out.json>  every version and delete marker of every bucket
@@ -82,7 +82,7 @@ def cycles():
     r = requests.get(ENDPOINT + "/minio/v2/metrics/cluster", verify=False, timeout=10)
     n = 0.0
     for line in r.text.splitlines():
-        if line.startswith("minio_") and "bucket_scans_finished" in line and not line.startswith("#"):
+        if line.startswith("srv_") and "bucket_scans_finished" in line and not line.startswith("#"):
             n = max(n, float(line.split()[-1]))
     return n
 

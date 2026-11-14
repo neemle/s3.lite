@@ -1,4 +1,4 @@
-"""Mock OpenID issuer for the features suite (needs pyjwt + cryptography: image silo-feat-oidc).
+"""Mock OpenID issuer for the features suite (needs pyjwt + cryptography: image s3lite-feat-oidc).
   oidc_mock.py <key.pem> [port]   serves /.well-known/openid-configuration, /jwks.json and GET /issue?sub=..&policy=..&groups=..&aud=..&ttl=..
 The key is created on first start and reused afterwards so tokens/JWKS stay valid across runs.
 OIDC_ALG (env, default RS256) selects the signing algorithm: RS256 | ES256 | ES384 | ES512 (EC key, JWKS kty EC)."""
@@ -15,7 +15,7 @@ from cryptography.hazmat.primitives.asymmetric import ec, rsa
 
 keyf = sys.argv[1]
 port = int(sys.argv[2]) if len(sys.argv) > 2 else 8080
-ISS = "http://silo-feat-oidc:%d" % port
+ISS = "http://s3lite-feat-oidc:%d" % port
 ALG = os.environ.get("OIDC_ALG", "RS256")
 CURVES = {"ES256": (ec.SECP256R1(), "P-256", 32), "ES384": (ec.SECP384R1(), "P-384", 48), "ES512": (ec.SECP521R1(), "P-521", 66)}
 if os.path.exists(keyf):

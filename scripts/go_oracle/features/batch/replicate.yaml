@@ -7,7 +7,7 @@ replicate:
   target:
     type: minio
     bucket: bdst
-    endpoint: http://silo-feat-bq:9000
+    endpoint: http://s3lite-feat-bq:9000
     credentials:
       accessKey: featroot
       secretKey: featrootsecret
