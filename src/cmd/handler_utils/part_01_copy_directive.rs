@@ -27,7 +27,8 @@ pub fn parseLocationConstraint(r: &mut http::Request) -> (String, APIErrorCode) 
     // we do not have to validate location constraint. Bucket will
     // be created at default region.
     let mut locationConstraint = createBucketLocationConfiguration::default();
-    let err = xmlDecoder(&mut r.Body, &mut locationConstraint, r.ContentLength);
+    // XMLName xml.Name `xml:"CreateBucketConfiguration"`
+    let err = xmlDecoderRoot(&mut r.Body, &mut locationConstraint, r.ContentLength, "CreateBucketConfiguration");
     if let Err(err) = err {
         if r.ContentLength != 0 {
             internalLogOnceIf(&GlobalContext, err, "location-constraint-xml-parsing", &[]);

@@ -244,36 +244,37 @@ pub fn NewKey(name: KeyName, variable: &str) -> Key {
     }
 }
 
-/// ParseKey - parses a key string such as `s3:prefix` or `s3:ExistingObjectTag/foo`.
+/// ParseKey - parses a key string such as `s3:prefix` or `s3:ExistingObjectTag/foo` (silo-pkg condition.parseKey:
+/// the part before the first '/' has to be exactly one of the supported key names, the variable is not checked).
 pub fn ParseKey(s: &str) -> Result<Key> {
     let (name, variable) = match s.find('/') {
         Some(i) => (&s[..i], &s[i + 1..]),
         None => (s, ""),
     };
-    let canon: KeyName = match CANONICAL_KEYS.get(&name.to_ascii_lowercase()) {
-        Some(k) => k.clone(),
-        None => {
-            // be lenient with provider specific keys (jwt:<claim>, ldap:<attr>, ...)
-            let prefix = name.split(':').next().unwrap_or("");
-            if name.contains(':')
-                && matches!(
-                    prefix.to_ascii_lowercase().as_str(),
-                    "s3" | "aws" | "jwt" | "ldap" | "sts" | "svc"
-                )
-            {
-                KeyName(Cow::Owned(name.to_string()))
-            } else {
-                return Err(perr!("invalid condition key '{}'", s));
-            }
-        }
-    };
-    if variable != "" && canon != ExistingObjectTag && canon != RequestObjectTag {
-        return Err(perr!("invalid condition key '{}'", s));
+    match AllSupportedKeys.iter().find(|k| k.0 == name) {
+        Some(k) => Ok(Key {
+            name: k.clone(),
+            variable: variable.to_string(),
+        }),
+        None => Err(perr!("invalid condition key '{}'", s)),
     }
-    Ok(Key {
-        name: canon,
-        variable: variable.to_string(),
-    })
+}
+
+/// keySetDifference - KeySet.Difference: keys of `a` that `b` neither contains verbatim nor by their bare key name.
+pub fn keySetDifference(a: &KeySet, b: &KeySet) -> KeySet {
+    let mut out = KeySet::default();
+    for k in a.0.iter() {
+        if !b.0.contains(k) && !b.0.contains(&k.name.ToKey()) {
+            out.Add(k.clone());
+        }
+    }
+    out
+}
+
+/// keySetGoFmt - Go's `%v` of a KeySet (slice form, sorted here since Go's map order is random).
+pub fn keySetGoFmt(s: &KeySet) -> String {
+    let v: Vec<String> = s.0.iter().map(|k| k.String()).collect();
+    format!("[{}]", v.join(" "))
 }
 
 impl Key {
@@ -1191,14 +1192,15 @@ fn split_function_name<E: de::Error>(name: &str) -> std::result::Result<(Qualifi
         qualifier = Qualifier::ForAllValues;
         n = rest;
     }
+    // silo-pkg condition.Names: the only "IfExists" operator is NumericGreaterThanIfExists and there are no Arn* operators
     let mut ifExists = false;
-    if let Some(rest) = n.strip_suffix("IfExists") {
+    if n == "NumericGreaterThanIfExists" {
         ifExists = true;
-        n = rest;
+        n = "NumericGreaterThan";
     }
     match Op::parse(n) {
-        Some(op) => Ok((qualifier, ifExists, op)),
-        None => Err(E::custom(format!("unknown condition operator '{}'", name))),
+        Some(op) if !matches!(op, Op::ArnEquals | Op::ArnNotEquals | Op::ArnLike | Op::ArnNotLike) => Ok((qualifier, ifExists, op)),
+        _ => Err(E::custom(format!("invalid condition name '{}'", name))),
     }
 }
 

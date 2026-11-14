@@ -140,7 +140,7 @@ pub fn checkCopyObjectPreconditions(
             if !ifModifiedSince(objInfo.ModTime.clone(), givenTime) {
                 // If the object is not modified since the specified time.
                 writeHeaders(w);
-                writeErrorResponse(&GlobalContext, w, errorCodes.ToAPIErr(ErrPreconditionFailed), &r.URL);
+                writeErrorResponse(&requestErrCtx(r), w, errorCodes.ToAPIErr(ErrPreconditionFailed), &r.URL);
                 return true;
             }
         }
@@ -154,7 +154,7 @@ pub fn checkCopyObjectPreconditions(
             if ifModifiedSince(objInfo.ModTime.clone(), givenTime) {
                 // If the object is modified since the specified time.
                 writeHeaders(w);
-                writeErrorResponse(&GlobalContext, w, errorCodes.ToAPIErr(ErrPreconditionFailed), &r.URL);
+                writeErrorResponse(&requestErrCtx(r), w, errorCodes.ToAPIErr(ErrPreconditionFailed), &r.URL);
                 return true;
             }
         }
@@ -167,7 +167,7 @@ pub fn checkCopyObjectPreconditions(
         if !isETagEqual(&objInfo.ETag, ifMatchETagHeader) {
             // If the object ETag does not match with the specified ETag.
             writeHeaders(w);
-            writeErrorResponse(&GlobalContext, w, errorCodes.ToAPIErr(ErrPreconditionFailed), &r.URL);
+            writeErrorResponse(&requestErrCtx(r), w, errorCodes.ToAPIErr(ErrPreconditionFailed), &r.URL);
             return true;
         }
     }
@@ -179,7 +179,7 @@ pub fn checkCopyObjectPreconditions(
         if isETagEqual(&objInfo.ETag, ifNoneMatchETagHeader) {
             // If the object ETag matches with the specified ETag.
             writeHeaders(w);
-            writeErrorResponse(&GlobalContext, w, errorCodes.ToAPIErr(ErrPreconditionFailed), &r.URL);
+            writeErrorResponse(&requestErrCtx(r), w, errorCodes.ToAPIErr(ErrPreconditionFailed), &r.URL);
             return true;
         }
     }
@@ -234,7 +234,7 @@ pub fn checkPreconditionsPUT(
         if !isETagEqual(&objInfo.ETag, ifMatchETagHeader) {
             // If the object ETag does not match with the specified ETag.
             writeHeaders(w);
-            writeErrorResponse(&GlobalContext, w, errorCodes.ToAPIErr(ErrPreconditionFailed), &r.URL);
+            writeErrorResponse(&requestErrCtx(r), w, errorCodes.ToAPIErr(ErrPreconditionFailed), &r.URL);
             return true;
         }
     }
@@ -246,7 +246,7 @@ pub fn checkPreconditionsPUT(
         if isETagEqual(&objInfo.ETag, ifNoneMatchETagHeader) {
             // If the object ETag matches with the specified ETag.
             writeHeaders(w);
-            writeErrorResponse(&GlobalContext, w, errorCodes.ToAPIErr(ErrPreconditionFailed), &r.URL);
+            writeErrorResponse(&requestErrCtx(r), w, errorCodes.ToAPIErr(ErrPreconditionFailed), &r.URL);
             return true;
         }
     }
@@ -274,7 +274,7 @@ pub fn checkPreconditionsPUT(
         );
     if etagMatch && vidMatch && !ssecReplica && !newerTags {
         writeHeaders(w);
-        writeErrorResponse(&GlobalContext, w, errorCodes.ToAPIErr(ErrPreconditionFailed), &r.URL);
+        writeErrorResponse(&requestErrCtx(r), w, errorCodes.ToAPIErr(ErrPreconditionFailed), &r.URL);
         return true;
     }
 

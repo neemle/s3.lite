@@ -327,7 +327,8 @@ impl adminAPIHandlers {
             }
         }
         let targets = globalBucketTargetSys.ListTargets(&ctx, &bucket, &arnType);
-        let data = match serde_json::to_vec(&targets) {
+        // Go: a nil slice (no targets) marshals as `null`
+        let data = match if targets.is_empty() { Ok(b"null".to_vec()) } else { serde_json::to_vec(&targets) } {
             Ok(d) => d,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, Error::from(err)), &r.URL);

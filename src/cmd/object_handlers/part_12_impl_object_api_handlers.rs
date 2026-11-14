@@ -187,7 +187,7 @@ impl objectAPIHandlers {
         };
 
         if dsc.ReplicateAny() {
-            scheduleReplication(&ctx, objInfo.clone(), objAPI.clone(), dsc, replication::MetadataReplicationType);
+            scheduleReplication(&ctx, objInfo.clone(), objAPI.clone(), dsc, replication::MetadataReplicationType).await;
         }
 
         if objInfo.VersionID != "" && objInfo.VersionID != nullVersionID {
@@ -331,7 +331,7 @@ impl objectAPIHandlers {
         };
 
         if dsc.ReplicateAny() {
-            scheduleReplication(&ctx, oi.clone(), objAPI.clone(), dsc, replication::MetadataReplicationType);
+            scheduleReplication(&ctx, oi.clone(), objAPI.clone(), dsc, replication::MetadataReplicationType).await;
         }
 
         if oi.VersionID != "" && oi.VersionID != nullVersionID {

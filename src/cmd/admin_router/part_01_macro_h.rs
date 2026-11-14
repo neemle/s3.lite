@@ -15,7 +15,7 @@ macro_rules! h {
     ($api:expr, $name:ident) => {{
         let api = $api;
         http::HandlerFunc::named(
-            concat!("adminAPIHandlers.", stringify!($name)),
+            concat!("github.com/minio/minio/cmd.adminAPIHandlers.", stringify!($name), "-fm"),
             move |w, r| Box::pin(async move { api.$name(w, r).await }),
         )
     }};

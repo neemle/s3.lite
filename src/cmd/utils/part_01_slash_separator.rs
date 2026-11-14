@@ -330,6 +330,43 @@ pub fn xmlDecoder<R: Read, T: serde::de::DeserializeOwned>(body: &mut R, v: &mut
     }
 }
 
+// xmlDecoderRoot is xmlDecoder for a type carrying `XMLName xml.Name `xml:"<root>"``: encoding/xml rejects a document whose
+// root element is not <root> ("expected element type <root> but have <x>"), the serde decoder does not check it.
+pub fn xmlDecoderRoot<R: Read, T: serde::de::DeserializeOwned>(body: &mut R, v: &mut T, size: i64, root: &str) -> Result<()> {
+    let mut raw = Vec::new();
+    if size > 0 {
+        body.take(size as u64).read_to_end(&mut raw)?;
+    } else {
+        body.read_to_end(&mut raw)?;
+    }
+    let mut d = xml::NewDecoder(std::io::Cursor::new(raw.clone()));
+    loop {
+        match d.Token() {
+            Ok(xml::Token::StartElement(se)) => {
+                if se.Name.Local != root {
+                    return Err(anyhow!("expected element type <{}> but have <{}>", root, se.Name.Local));
+                }
+                break;
+            }
+            Ok(_) => {}
+            Err(_) => break, // EOF or a syntax error: reported by the decoder below
+        }
+    }
+    xmlDecoder(&mut std::io::Cursor::new(raw), v, 0)
+}
+
+// goUUIDParseErr - the text google/uuid's Parse gives for a string that failed to parse.
+pub fn goUUIDParseErr(s: &str) -> String {
+    match s.len() {
+        36 | 38 | 32 => "invalid UUID format".to_string(),
+        45 => match s.get(..9) {
+            Some(p) if p.eq_ignore_ascii_case("urn:uuid:") => "invalid UUID format".to_string(),
+            p => format!("invalid urn prefix: {:?}", p.unwrap_or(s)),
+        },
+        n => format!("invalid UUID length: {}", n),
+    }
+}
+
 // Adapter so an http Body can be wrapped by hash::Checker (io.ReadCloser).
 pub struct BodyReadCloser(pub http::Body);
 

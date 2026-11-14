@@ -150,7 +150,7 @@ impl objectAPIHandlers {
 
         let dsc = mustReplicate(&ctx, &bucket, &object, objInfo.getMustReplicateOptions(replication::MetadataReplicationType, &opts)).await;
         if dsc.ReplicateAny() {
-            scheduleReplication(&ctx, objInfo.clone(), objectAPI.clone(), dsc, replication::MetadataReplicationType);
+            scheduleReplication(&ctx, objInfo.clone(), objectAPI.clone(), dsc, replication::MetadataReplicationType).await;
         }
 
         writeSuccessResponseHeadersOnly(w);
@@ -365,7 +365,7 @@ impl objectAPIHandlers {
 
         let dsc = mustReplicate(&ctx, &bucket, &object, objInfo.getMustReplicateOptions(replication::MetadataReplicationType, &opts)).await;
         if dsc.ReplicateAny() {
-            scheduleReplication(&ctx, objInfo.clone(), objectAPI.clone(), dsc, replication::MetadataReplicationType);
+            scheduleReplication(&ctx, objInfo.clone(), objectAPI.clone(), dsc, replication::MetadataReplicationType).await;
         }
 
         writeSuccessResponseHeadersOnly(w);

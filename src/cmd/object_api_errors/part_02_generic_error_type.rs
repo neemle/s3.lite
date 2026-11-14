@@ -304,7 +304,28 @@ pub fn completeMultipartChecksumMismatch(algorithm: &str) -> Error {
 // differs from the type selected when the multipart upload was initiated.
 pub fn completeMultipartChecksumTypeMismatch(providedType: &str, expectedType: &str) -> Error {
     let description = format!("The checksum type {} does not match the multipart upload checksum type {}.", providedType, expectedType);
-    anyhow!("{}: {}", *errCompleteMultipartChecksumTypeMismatch, description)
+    // fmt.Errorf("%w: %s", errCompleteMultipartChecksumTypeMismatch, description): the sentinel stays reachable (errors.Is)
+    anyhow::Error::new(sentinelWrap { msg: format!("{}: {}", *errCompleteMultipartChecksumTypeMismatch, description), err: errCompleteMultipartChecksumTypeMismatch.clone() })
+}
+
+// sentinelWrap is the error `fmt.Errorf("%w: %s", sentinel, description)` returns: shows `msg`, errors.Is finds the sentinel.
+#[derive(Debug)]
+pub struct sentinelWrap {
+    pub msg: String,
+    pub err: Error,
+}
+
+impl std::fmt::Display for sentinelWrap {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.msg)
+    }
+}
+
+impl std::error::Error for sentinelWrap {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        let r: &(dyn std::error::Error + Send + Sync + 'static) = self.err.as_ref();
+        Some(r)
+    }
 }
 
 // missingPartChecksum reports a part whose checksum is absent from a
@@ -315,7 +336,8 @@ pub fn missingPartChecksum(algorithm: &str, partNumber: i32) -> Error {
         algorithm.to_lowercase(),
         partNumber
     );
-    anyhow!("{}: {}", *errMissingPartChecksum, description)
+    // fmt.Errorf("%w: %s", errMissingPartChecksum, description): the sentinel stays reachable (errors.Is)
+    anyhow::Error::new(sentinelWrap { msg: format!("{}: {}", *errMissingPartChecksum, description), err: errMissingPartChecksum.clone() })
 }
 
 // PartTooSmall - error if part size is less than 5MB.

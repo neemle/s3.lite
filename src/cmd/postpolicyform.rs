@@ -195,6 +195,10 @@ pub fn parsePostPolicyForm(r: &mut dyn Read) -> Result<PostPolicyForm> {
     let mut parsedPolicy = PostPolicyForm::default();
 
     // Parse expiry time.
+    // Go's RFC3339 layout has a literal 'T' (chrono also accepts a space or 't' there)
+    if rawPolicy.Expiration.as_bytes().get(10) != Some(&b'T') {
+        return Err(anyhow!("parsing time {:?} as \"2006-01-02T15:04:05.999999999Z07:00\": cannot parse as \"T\"", rawPolicy.Expiration));
+    }
     parsedPolicy.Expiration = DateTime::parse_from_rfc3339(&rawPolicy.Expiration)?.with_timezone(&Utc);
 
     // Parse conditions.

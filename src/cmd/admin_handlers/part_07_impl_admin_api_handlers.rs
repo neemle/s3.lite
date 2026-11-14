@@ -101,9 +101,9 @@ impl adminAPIHandlers {
             autotune = false;
         }
 
-        // deferred cleanups (run on function exit)
-        let mut _deferBucket = None;
-        let mut _deferClear = None;
+        // deferred cleanups (run on function exit): Go runs the prefix clear first and the bucket delete after it (LIFO
+        // defers), so both happen in one task, in that order.
+        let mut dropPerfBucket = false;
         if customBucket == "" {
             customBucket = globalObjectPerfBucket.to_string();
 
@@ -116,24 +116,27 @@ impl adminAPIHandlers {
             };
 
             if !noClear && !bucketExists {
-                let objectAPI2 = objectAPI.clone();
-                _deferBucket = Some(scopeguard::guard((), move |_| { tokio::spawn(async move { deleteObjectPerfBucket(&*objectAPI2).await }); }));
+                dropPerfBucket = true;
             }
         }
 
-        if !noClear {
+        let _deferCleanup = {
             let objectAPI2 = objectAPI.clone();
-            let ctx2 = ctx.clone();
             let customBucket2 = customBucket.clone();
-            _deferClear = Some(scopeguard::guard((), move |_| {
+            scopeguard::guard((), move |_| {
                 tokio::spawn(async move {
-                    ObjectLayer::DeleteObject(&*objectAPI2, &ctx2, &customBucket2, &(speedTest.to_string() + SlashSeparator), ObjectOptions {
-                        DeletePrefix: true,
-                        ..Default::default()
-                    }).await;
+                    if !noClear {
+                        ObjectLayer::DeleteObject(&*objectAPI2, &context::Background(), &customBucket2, &(speedTest.to_string() + SlashSeparator), ObjectOptions {
+                            DeletePrefix: true,
+                            ..Default::default()
+                        }).await;
+                    }
+                    if dropPerfBucket {
+                        deleteObjectPerfBucket(&*objectAPI2).await;
+                    }
                 });
-            }));
-        }
+            })
+        };
 
         // Freeze all incoming S3 API calls before running speedtest.
         globalNotificationSys.ServiceFreeze(&ctx, true).await;

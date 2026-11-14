@@ -27,7 +27,22 @@ pub const amzDateFormats: &[&str] = &[
 pub static ErrMalformedDate: crate::vendor::errors::SentinelErr =
     crate::vendor::errors::SentinelErr::new("malformed date");
 
+/// strip_weekday drops a leading "Mon, " the way Go's time.Parse treats the "Mon" layout element:
+/// the name must be a valid abbreviated weekday but is never checked against the date.
+fn strip_weekday(s: &str) -> Option<&str> {
+    const DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    let (day, rest) = (s.get(..3)?, s.get(3..)?);
+    if !DAYS.contains(&day) {
+        return None;
+    }
+    rest.strip_prefix(", ")
+}
+
 fn parse_layout(layout: &str, s: &str) -> Option<DateTime<Utc>> {
+    let (layout, s) = match layout.strip_prefix("%a, ") {
+        Some(l) => (l, strip_weekday(s)?),
+        None => (layout, s),
+    };
     if let Ok(t) = NaiveDateTime::parse_from_str(s, layout) {
         return Some(Utc.from_utc_datetime(&t));
     }
@@ -70,7 +85,14 @@ pub const httpTimeFormats: &[&str] = &[
 /// if the timeStr is invalid.
 pub fn ParseHeader(timeStr: &str) -> Result<DateTime<Utc>> {
     for dateFormat in httpTimeFormats {
-        if let Ok(t) = NaiveDateTime::parse_from_str(timeStr, dateFormat) {
+        let (layout, s) = match dateFormat.strip_prefix("%a, ") {
+            Some(l) => match strip_weekday(timeStr) {
+                Some(rest) => (l, rest),
+                None => continue,
+            },
+            None => (*dateFormat, timeStr),
+        };
+        if let Ok(t) = NaiveDateTime::parse_from_str(s, layout) {
             return Ok(Utc.from_utc_datetime(&t));
         }
     }
@@ -80,9 +102,11 @@ pub fn ParseHeader(timeStr: &str) -> Result<DateTime<Utc>> {
 /// ParseReplicationTS parse http.TimeFormat first
 /// will try time.RFC3339Nano when parse http.TimeFormat failed
 pub fn ParseReplicationTS(str: &str) -> Result<DateTime<Utc>> {
-    match NaiveDateTime::parse_from_str(str, http_TimeFormat) {
-        Ok(tm) => Ok(Utc.from_utc_datetime(&tm)),
-        Err(_) => {
+    let http = strip_weekday(str)
+        .and_then(|rest| NaiveDateTime::parse_from_str(rest, &http_TimeFormat["%a, ".len()..]).ok());
+    match http {
+        Some(tm) => Ok(Utc.from_utc_datetime(&tm)),
+        None => {
             let tm = DateTime::parse_from_rfc3339(str)?;
             Ok(tm.with_timezone(&Utc))
         }

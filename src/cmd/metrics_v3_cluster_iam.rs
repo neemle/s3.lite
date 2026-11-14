@@ -49,7 +49,8 @@ pub fn loadClusterIAMMetrics(_: &Context, m: &mut MetricValues, _c: &metricsCach
     m.Set(revocationHealDurationMillis, globalSiteReplicationSys.iamRevisionMetrics.healDurationMillis.load(Ordering::SeqCst) as f64, &[]);
     m.Set(revocationHealLastSuccess, globalSiteReplicationSys.iamRevisionMetrics.healLastSuccess.load(Ordering::SeqCst) as f64, &[]);
     m.Set(lastSyncDurationMillis, globalIAMSys.LastRefreshDurationMilliseconds.load(Ordering::SeqCst) as f64, &[]);
-    let pluginAuthNMetrics = globalAuthNPlugin.Metrics();
+    // Go: (*AuthNPlugin)(nil).Metrics() returns empty metrics when no plugin is configured
+    let pluginAuthNMetrics = match globalAuthNPlugin.as_ref() { Some(p) => p.Metrics(), None => Default::default() };
     m.Set(pluginAuthnServiceFailedRequestsMinute, pluginAuthNMetrics.FailedRequests as f64, &[]);
     m.Set(pluginAuthnServiceLastFailSeconds, pluginAuthNMetrics.LastUnreachableSecs, &[]);
     m.Set(pluginAuthnServiceLastSuccSeconds, pluginAuthNMetrics.LastReachableSecs, &[]);

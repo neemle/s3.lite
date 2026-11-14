@@ -183,7 +183,7 @@ impl IAMSys {
         let mut authNInit = false;
         let mut authZInit = false;
 
-        match xtls::Lookup(&s[config::IdentityTLSSubSys][config::Default]) {
+        match xtls::Lookup(s.kv(config::IdentityTLSSubSys, config::Default)) {
             Err(err) => {
                 iamLogIf(ctx, Some(&anyhow!("Unable to initialize X.509/TLS STS API: {}", err)), &[logger::WarningKind]);
             }
@@ -228,7 +228,7 @@ impl IAMSys {
 
             if !authNInit {
                 let siteRegion = globalSite.read().Region(); // do not hold the lock guard across the await
-                let (authNPluginCfg, perr) = idplugin::LookupConfig(&s[config::IdentityPluginSubSys][config::Default],
+                let (authNPluginCfg, perr) = idplugin::LookupConfig(s.kv(config::IdentityPluginSubSys, config::Default),
                     cfgHTTPClient(), drainRespFn(), &siteRegion).await;
                 match perr {
                     Err(err) => {
@@ -252,7 +252,7 @@ impl IAMSys {
                     authZInit = true;
                 }
                 if authZPluginCfg.URL.is_none() {
-                    match opa::LookupConfig(&s[config::PolicyOPASubSys][config::Default],
+                    match opa::LookupConfig(s.kv(config::PolicyOPASubSys, config::Default),
                         cfgHTTPClient(), drainRespFn()).await {
                         Err(err) => {
                             iamLogIf(ctx, Some(&anyhow!("Unable to initialize AuthZPlugin from legacy OPA config: {}", err)), &[]);

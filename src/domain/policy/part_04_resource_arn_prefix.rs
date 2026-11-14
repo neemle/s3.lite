@@ -286,6 +286,20 @@ impl ResourceSet {
     pub fn ToSlice(&self) -> Vec<Resource> {
         self.0.iter().cloned().collect()
     }
+    /// BucketResourceExists - checks if at least one bucket resource exists in the set.
+    pub fn BucketResourceExists(&self) -> bool {
+        self.0.iter().any(|r| !r.Pattern.contains('/') || r.Pattern == "*")
+    }
+    /// ObjectResourceExists - checks if at least one object resource exists in the set.
+    pub fn ObjectResourceExists(&self) -> bool {
+        self.0.iter().any(|r| r.Pattern.contains('/') || r.Pattern.contains('*'))
+    }
+    /// goFmt - ResourceSet.String(): the sorted ARNs in Go's `%v` slice form.
+    pub(super) fn goFmt(&self) -> String {
+        let mut v: Vec<String> = self.0.iter().map(|r| r.String()).collect();
+        v.sort();
+        format!("[{}]", v.join(" "))
+    }
     /// Validate - checks if all resources are valid or not.
     pub fn Validate(&self) -> Result<()> {
         for r in self.0.iter() {

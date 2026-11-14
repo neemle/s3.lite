@@ -45,7 +45,7 @@ impl Default for Config {
             contentTypes: Vec::new(),
             exceptContentTypes: Vec::new(),
             keepAcceptRanges: false,
-            setContentType: false,
+            setContentType: true, // klauspost gzhttp sets the Content-Type from the uncompressed bytes (net/http would sniff the gzip stream)
         }
     }
 }
@@ -122,6 +122,8 @@ pub fn NewWrapper(opts: &[GzOption]) -> Result<impl Fn(Handler) -> HandlerFunc +
             let h = h.clone();
             let cfg = cfg.clone();
             Box::pin(async move {
+                // gzhttp adds "Vary: Accept-Encoding" to every response it wraps, compressed or not.
+                w.Header().Add(vary, acceptEncoding);
                 // Compression is only done when the client asks for it.
                 let accepts = acceptsGzip(&r.Header.Get(acceptEncoding));
                 let isHead = r.Method == http::MethodHead;

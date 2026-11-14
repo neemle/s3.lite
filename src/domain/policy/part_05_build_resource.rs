@@ -33,7 +33,7 @@ pub(super) fn buildResource(bucketName: &str, objectName: &str) -> String {
 pub struct Statement {
     #[serde(rename = "Sid", default, skip_serializing_if = "ID::is_empty")]
     pub SID: ID,
-    #[serde(rename = "Effect")]
+    #[serde(rename = "Effect", default)]
     pub Effect: Effect,
     #[serde(rename = "Action", default, skip_serializing_if = "ActionSet::is_empty")]
     pub Actions: ActionSet,
@@ -184,8 +184,18 @@ pub struct Policy {
     pub ID: ID,
     #[serde(rename = "Version", default)]
     pub Version: String,
-    #[serde(rename = "Statement", default)]
+    #[serde(rename = "Statement", default, serialize_with = "statements_null_when_empty", deserialize_with = "statements_null_as_empty")]
     pub Statements: Vec<Statement>,
+}
+
+// Go: `Statements []Statement json:"Statement"` -- the zero Policy (nil slice) marshals as `"Statement":null`, and
+// null unmarshals to an empty slice. A policy with statements is always non-empty, so empty <=> nil.
+fn statements_null_when_empty<S: serde::Serializer>(v: &Vec<Statement>, s: S) -> std::result::Result<S::Ok, S::Error> {
+    if v.is_empty() { s.serialize_none() } else { serde::Serialize::serialize(v, s) }
+}
+
+fn statements_null_as_empty<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Vec<Statement>, D::Error> {
+    Ok(<Option<Vec<Statement>> as serde::Deserialize>::deserialize(d)?.unwrap_or_default())
 }
 
 impl Policy {

@@ -14,7 +14,7 @@ pub type RawMessage = Option<Box<RawValue>>;
 pub struct strictIAMStatementWire {
     #[serde(rename = "Sid", default, skip_serializing_if = "policy::ID::is_empty")]
     pub SID: policy::ID,
-    #[serde(rename = "Effect")]
+    #[serde(rename = "Effect", default)]
     pub Effect: policy::Effect,
     #[serde(rename = "Action", default, skip_serializing_if = "Option::is_none")]
     pub Actions: RawMessage,
@@ -33,9 +33,9 @@ pub struct strictIAMStatementWire {
 pub struct strictIAMPolicyWire {
     #[serde(rename = "ID", default, skip_serializing_if = "policy::ID::is_empty")]
     pub ID: policy::ID,
-    #[serde(rename = "Version")]
+    #[serde(rename = "Version", default)]
     pub Version: String,
-    #[serde(rename = "Statement")]
+    #[serde(rename = "Statement", default)]
     pub Statements: Vec<strictIAMStatementWire>,
 }
 
@@ -51,7 +51,7 @@ pub struct strictPrincipalWire {
 pub struct strictBucketStatementWire {
     #[serde(rename = "Sid", default, skip_serializing_if = "policy::ID::is_empty")]
     pub SID: policy::ID,
-    #[serde(rename = "Effect")]
+    #[serde(rename = "Effect", default)]
     pub Effect: policy::Effect,
     #[serde(rename = "Principal", default, skip_serializing_if = "Option::is_none")]
     pub Principal: RawMessage,
@@ -72,9 +72,9 @@ pub struct strictBucketStatementWire {
 pub struct strictBucketPolicyWire {
     #[serde(rename = "ID", default, skip_serializing_if = "policy::ID::is_empty")]
     pub ID: policy::ID,
-    #[serde(rename = "Version")]
+    #[serde(rename = "Version", default)]
     pub Version: String,
-    #[serde(rename = "Statement")]
+    #[serde(rename = "Statement", default)]
     pub Statements: Vec<strictBucketStatementWire>,
 }
 

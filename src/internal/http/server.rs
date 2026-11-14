@@ -153,7 +153,16 @@ async fn serveConn(cfg: Arc<serveCfg>, accepted: AcceptedConn) {
     idle.SetTimeouts(cfg.idleTimeout, cfg.readTimeout, cfg.writeTimeout);
     cfg.state(&idle, StateNew);
     let (connCtx, cancelConn) = cfg.baseCtx.WithCancel();
-    let remoteAddr = remote.map(|a| a.to_string()).unwrap_or_default();
+    // Go prints an IPv4-mapped peer address of a dual-stack listener as plain IPv4 (net.IP.String), not `[::ffff:a.b.c.d]`.
+    let remoteAddr = remote
+        .map(|a| match a {
+            std::net::SocketAddr::V6(v6) => match v6.ip().to_ipv4_mapped() {
+                Some(v4) => std::net::SocketAddr::new(std::net::IpAddr::V4(v4), v6.port()).to_string(),
+                None => a.to_string(),
+            },
+            _ => a.to_string(),
+        })
+        .unwrap_or_default();
 
     // set by a handler that switched protocols (nh::ConnUpgrader): receives the connection once hyper let go of it
     let upgradeSlot: Arc<parking_lot::Mutex<Option<tokio::sync::oneshot::Sender<nh::UpgradedConn>>>> = Arc::new(parking_lot::Mutex::new(None));
@@ -189,6 +198,9 @@ async fn serveConn(cfg: Arc<serveCfg>, accepted: AcceptedConn) {
         } else {
             let mut b = hyper::server::conn::http1::Builder::new();
             b.timer(hyper_util::rt::TokioTimer::new());
+            // net/http writes the canonical MIME header keys for the standard headers (Content-Type, X-Amz-Request-Id) but the
+            // user metadata keys as stored (lower case); hyper lower-cases all of them. Title-casing them all would make
+            // clients (botocore keeps the wire case in Metadata) return x-amz-meta-foo as 'Foo', so the lower-case form stays.
             if !cfg.readHeaderTimeout.is_zero() {
                 b.header_read_timeout(cfg.readHeaderTimeout);
             }
@@ -362,6 +374,23 @@ struct chanResponseWriter {
     body_tx: tokio::sync::mpsc::Sender<bytes::Bytes>,
     upgrade: Arc<parking_lot::Mutex<Option<tokio::sync::oneshot::Sender<nh::UpgradedConn>>>>,
     h2: bool,
+    // net/http sniffs the Content-Type from the first body bytes when the handler set none: the reply head waits for
+    // the first Write (or Flush / handler return) in that case.
+    pending: Option<(i32, nh::Header)>,
+}
+
+impl chanResponseWriter {
+    // sendPending - sends the reply head that WriteHeader held back for content sniffing.
+    fn sendPending(&mut self, firstBody: &[u8]) {
+        if let Some((code, mut hdr)) = self.pending.take() {
+            if !firstBody.is_empty() {
+                hdr.Set("Content-Type", &nh::DetectContentType(firstBody));
+            }
+            if let Some(tx) = self.head_tx.take() {
+                let _ = tx.send((code, hdr));
+            }
+        }
+    }
 }
 
 impl nh::ResponseWriter for chanResponseWriter {
@@ -375,6 +404,7 @@ impl nh::ResponseWriter for chanResponseWriter {
         if !self.wroteHeader {
             self.WriteHeader(200);
         }
+        self.sendPending(b);
         if !b.is_empty() {
             let chunk = bytes::Bytes::copy_from_slice(b);
             match self.body_tx.try_send(chunk) {
@@ -394,8 +424,15 @@ impl nh::ResponseWriter for chanResponseWriter {
             return;
         }
         self.wroteHeader = true;
+        let hdr = self.header.Clone();
+        // net/http: bodyAllowedForStatus && no Content-Type && no Content-Encoding && no Transfer-Encoding -> sniff
+        let bodyAllowed = !((100..200).contains(&statusCode) || statusCode == 204 || statusCode == 304);
+        if bodyAllowed && !hdr.Has("Content-Type") && hdr.Get("Content-Encoding").is_empty() && !hdr.Has("Transfer-Encoding") {
+            self.pending = Some((statusCode, hdr));
+            return;
+        }
         if let Some(tx) = self.head_tx.take() {
-            let _ = tx.send((statusCode, self.header.Clone()));
+            let _ = tx.send((statusCode, hdr));
         }
     }
     fn as_flusher(&mut self) -> Option<&mut dyn nh::Flusher> {
@@ -428,6 +465,7 @@ impl nh::Flusher for chanResponseWriter {
         if !self.wroteHeader {
             self.WriteHeader(200);
         }
+        self.sendPending(&[]);
     }
 }
 
@@ -504,6 +542,18 @@ async fn serve_one(ci: Arc<connInfo>, req: hyper::Request<hyper::body::Incoming>
         Err(_) => if header.Has("Transfer-Encoding") || (maj == 2 && !emptyBody) { -1 } else { 0 },
     };
     r.Header = header;
+    // net/http (HTTP/1): an Expect header without the 100-continue token is answered with 417 before any handler runs
+    let expectHdr = r.Header.Get("Expect");
+    if maj == 1 && !expectHdr.is_empty() && !expectHdr.split(',').any(|t| t.trim().eq_ignore_ascii_case("100-continue")) {
+        let inner: respBody = http_body_util::Empty::<bytes::Bytes>::new().map_err(|never| match never {}).boxed_unsync();
+        return hyper::Response::builder()
+            .status(hyper::StatusCode::EXPECTATION_FAILED)
+            .header(hyper::header::CONNECTION, "close")
+            .header(hyper::header::CONTENT_LENGTH, "0")
+            .body(guardedBody { inner, _guard: guard })
+            .unwrap();
+    }
+    let r_content_length = r.ContentLength;
     let stream = body.into_data_stream().map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e));
     // The request body is shared with the drain below: the handler may move or drop its handle (error replies,
     // streaming readers that take the body), and dropping hyper's Incoming with unread data makes hyper close the
@@ -515,6 +565,8 @@ async fn serve_one(ci: Arc<connInfo>, req: hyper::Request<hyper::body::Incoming>
     let expect100 = r.Header.Get("Expect").eq_ignore_ascii_case("100-continue");
     let drainHandle = sharedIncoming(shared.clone(), polled.clone());
     let drainPolled = polled.clone();
+    let headPolled = polled.clone();
+    let closeAfterExpect = maj == 1 && expect100;
     r.Body = nh::Body::from_async_reader(sharedIncoming(shared, polled));
     // the request context ends when the handler returns or the client connection goes away
     let (reqCtx, cancelReq) = ci.ctx.WithCancel();
@@ -526,11 +578,18 @@ async fn serve_one(ci: Arc<connInfo>, req: hyper::Request<hyper::body::Incoming>
     let upgradeSlot = ci.upgrade.clone();
     let upgradeH2 = ci.h2;
     tokio::spawn(async move {
-        let mut w = chanResponseWriter { header: nh::Header::new(), wroteHeader: false, head_tx: Some(head_tx), body_tx, upgrade: upgradeSlot, h2: upgradeH2 };
+        let mut w = chanResponseWriter { header: nh::Header::new(), wroteHeader: false, head_tx: Some(head_tx), body_tx, upgrade: upgradeSlot, h2: upgradeH2, pending: None };
         handler.ServeHTTP(&mut w, &mut r).await;
         if !w.wroteHeader {
             nh::ResponseWriter::WriteHeader(&mut w, 200);
         }
+        // net/http sets "Content-Length: 0" for a reply the handler finished without writing a body
+        if let Some((_, hdr)) = w.pending.as_mut() {
+            if !hdr.Has("Content-Length") && !hdr.Has("Transfer-Encoding") {
+                hdr.Set("Content-Length", "0");
+            }
+        }
+        w.sendPending(&[]);
         drop(w); // completes the response
         cancelReq();
         // net/http discards what is left of the request body so the reply reaches a client that is still sending
@@ -545,7 +604,16 @@ async fn serve_one(ci: Arc<connInfo>, req: hyper::Request<hyper::body::Incoming>
         Err(_) => (500, nh::Header::new()), // handler panicked / dropped the writer
     };
     let mut resp = hyper::Response::builder().status(hyper::StatusCode::from_u16(status as u16).unwrap_or(hyper::StatusCode::OK));
-    for (k, vs) in hdr.iter() {
+    // net/http: an "Expect: 100-continue" request whose body was never read (no 100 Continue was sent, so the client
+    // may or may not send the body) is answered with "Connection: close"; otherwise the body bytes the client sends
+    // anyway would be parsed as the next request on the connection.
+    if closeAfterExpect && status != 101 && !headPolled.load(std::sync::atomic::Ordering::SeqCst) && r_content_length != 0 {
+        resp = resp.header(hyper::header::CONNECTION, "close");
+    }
+    // net/http writes the response header sorted by key (Header.Write -> sortedKeyValues)
+    let mut sortedHdr: Vec<(&String, &Vec<String>)> = hdr.iter().collect();
+    sortedHdr.sort_by(|a, b| a.0.cmp(b.0));
+    for (k, vs) in sortedHdr {
         // net/http drops a handler's Content-Length for a status that has no body (the handlers write `Content-Length: 0`
         // with their 204 responses; Go sends none)
         if (status == 204 || (100..200).contains(&status)) && k.eq_ignore_ascii_case("content-length") {

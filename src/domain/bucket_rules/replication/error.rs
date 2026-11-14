@@ -23,6 +23,13 @@ pub fn errClone(e: &anyhow::Error) -> anyhow::Error {
     anyhow::Error::new(Error { err: Some(anyhow::anyhow!("{}", e)) })
 }
 
+// Typed errors travel through `&Error` -> `Error` copies (toAPIErrorCode): copy by message.
+impl Clone for Error {
+    fn clone(&self) -> Self {
+        Error { err: self.err.as_ref().map(|e| anyhow::anyhow!("{}", e)) }
+    }
+}
+
 impl Error {
     /// Unwrap the internal error.
     pub fn Unwrap(&self) -> Option<&anyhow::Error> {

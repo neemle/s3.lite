@@ -135,7 +135,7 @@ pub mod crypto {
     impl Hash {
         /// Available reports whether the given hash function is linked into the binary.
         pub fn Available(&self) -> bool {
-            matches!(self.0, 1..=4)
+            matches!(self.0, 1..=7)
         }
 
         /// Size returns the length, in bytes, of a digest resulting from the given hash function.
@@ -160,7 +160,18 @@ pub mod crypto {
                 2 => Some(sha2::Sha256::digest(data).to_vec()),
                 3 => Some(sha2::Sha384::digest(data).to_vec()),
                 4 => Some(sha2::Sha512::digest(data).to_vec()),
-                // TODO(port): SHA3 needs the `sha3` crate
+                5 => {
+                    use sha3::Digest as _;
+                    Some(sha3::Sha3_256::digest(data).to_vec())
+                }
+                6 => {
+                    use sha3::Digest as _;
+                    Some(sha3::Sha3_384::digest(data).to_vec())
+                }
+                7 => {
+                    use sha3::Digest as _;
+                    Some(sha3::Sha3_512::digest(data).to_vec())
+                }
                 _ => None,
             }
         }
@@ -307,6 +318,7 @@ pub(super) static signingMethods: Lazy<parking_lot::RwLock<HashMap<String, Signi
             }),
         );
     }
+    m.insert("EdDSA".to_string(), Box::new(|| Arc::new(SigningMethodEd25519) as Arc<dyn SigningMethod>));
     parking_lot::RwLock::new(m)
 });
 
@@ -450,6 +462,15 @@ pub(super) const digestInfoSHA256: [u8; 19] = [
 ];
 pub(super) const digestInfoSHA384: [u8; 19] = [
     0x30, 0x41, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x02, 0x05, 0x00, 0x04, 0x30,
+];
+pub(super) const digestInfoSHA3_256: [u8; 19] = [
+    0x30, 0x31, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x08, 0x05, 0x00, 0x04, 0x20,
+];
+pub(super) const digestInfoSHA3_384: [u8; 19] = [
+    0x30, 0x41, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x09, 0x05, 0x00, 0x04, 0x30,
+];
+pub(super) const digestInfoSHA3_512: [u8; 19] = [
+    0x30, 0x51, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x0a, 0x05, 0x00, 0x04, 0x40,
 ];
 pub(super) const digestInfoSHA512: [u8; 19] = [
     0x30, 0x51, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x03, 0x05, 0x00, 0x04, 0x40,

@@ -315,7 +315,9 @@ impl adminAPIHandlers {
         }
 
         // Return the older API response value of just the policy json.
-        let buf = match json_MarshalIndent(&policyDoc.Policy, "", " ") {
+        // json.RawMessage is re-indented (not marshalled as a byte array)
+        let rawPolicy: serde_json::Value = serde_json::from_slice(&policyDoc.Policy).unwrap_or(serde_json::Value::Null);
+        let buf = match json_MarshalIndent(&rawPolicy, "", " ") {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());

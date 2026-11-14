@@ -578,3 +578,193 @@ impl<'de> serde::Deserialize<'de> for ActionSet {
         Ok(ActionSet(set))
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Bucket policy statement validation helpers (silo-pkg policy: Action.IsObjectAction / IAMActionConditionKeyMap)
+// ---------------------------------------------------------------------------------------------
+
+/// SupportedObjectActions - list of all supported object actions (silo-pkg policy.SupportedObjectActions).
+static GO_SUPPORTED_OBJECT_ACTIONS: &[&str] = &[
+    "s3:*",
+    "s3:AbortMultipartUpload",
+    "s3:DeleteObject",
+    "s3:GetObject",
+    "s3:ListMultipartUploadParts",
+    "s3:PutObject",
+    "s3:BypassGovernanceRetention",
+    "s3:PutObjectRetention",
+    "s3:GetObjectRetention",
+    "s3:PutObjectLegalHold",
+    "s3:GetObjectLegalHold",
+    "s3:GetObjectTagging",
+    "s3:PutObjectTagging",
+    "s3:DeleteObjectTagging",
+    "s3:UpdateObjectEncryption",
+    "s3:GetObjectVersion",
+    "s3:GetObjectVersionTagging",
+    "s3:DeleteObjectVersion",
+    "s3:DeleteObjectVersionTagging",
+    "s3:PutObjectVersionTagging",
+    "s3:ReplicateObject",
+    "s3:ReplicateDelete",
+    "s3:ReplicateTags",
+    "s3:GetObjectVersionForReplication",
+    "s3:RestoreObject",
+    "s3:ResetBucketReplicationState",
+    "s3:PutObjectFanOut",
+    "s3:GetObjectAttributes",
+    "s3:GetObjectVersionAttributes",
+];
+
+/// IAMActionConditionKeyMap - the condition keys (besides the common ones) every S3 action supports.
+static IAM_ACTION_CONDITION_KEYS: Lazy<Vec<(&'static str, Vec<condition::KeyName>)>> = Lazy::new(|| {
+    use condition::*;
+    let sse = || vec![S3XAmzServerSideEncryption, S3XAmzServerSideEncryptionCustomerAlgorithm, S3XAmzServerSideEncryptionAwsKmsKeyID];
+    let listing = || vec![S3Prefix, S3Delimiter, S3MaxKeys];
+    let tags = || vec![RequestObjectTagKeys, RequestObjectTag];
+    let verTag = || vec![S3VersionID, ExistingObjectTag];
+    let mut m: Vec<(&'static str, Vec<KeyName>)> = Vec::new();
+    m.push(("s3:*", AllSupportedKeys.iter().cloned().collect()));
+    m.push(("s3:AbortMultipartUpload", vec![]));
+    m.push(("s3:CreateBucket", vec![]));
+    m.push(("s3:DeleteObject", vec![S3VersionID]));
+    m.push(("s3:GetBucketLocation", vec![]));
+    m.push(("s3:GetBucketPolicyStatus", vec![]));
+    m.push((
+        "s3:GetObject",
+        {
+            let mut v = sse();
+            v.extend([S3VersionID, ExistingObjectTag]);
+            v
+        },
+    ));
+    m.push(("s3:HeadBucket", vec![]));
+    m.push(("s3:GetObjectAttributes", vec![ExistingObjectTag]));
+    m.push(("s3:GetObjectVersionAttributes", verTag()));
+    m.push(("s3:ListAllMyBuckets", vec![]));
+    m.push(("s3:ListBucket", listing()));
+    m.push(("s3:ListBucketVersions", listing()));
+    m.push(("s3:ListBucketMultipartUploads", vec![]));
+    m.push(("s3:ListenNotification", vec![]));
+    m.push(("s3:ListenBucketNotification", vec![]));
+    m.push(("s3:ListMultipartUploadParts", vec![]));
+    m.push((
+        "s3:PutObject",
+        {
+            let mut v = vec![
+                S3XAmzCopySource,
+                S3XAmzServerSideEncryption,
+                S3XAmzServerSideEncryptionCustomerAlgorithm,
+                S3XAmzServerSideEncryptionAwsKmsKeyID,
+                S3XAmzMetadataDirective,
+                S3XAmzStorageClass,
+                S3VersionID,
+                S3ObjectLockRetainUntilDate,
+                S3ObjectLockMode,
+                S3ObjectLockLegalHold,
+            ];
+            v.extend(tags());
+            v
+        },
+    ));
+    m.push((
+        "s3:PutObjectRetention",
+        {
+            let mut v = sse();
+            v.extend([S3ObjectLockRemainingRetentionDays, S3ObjectLockRetainUntilDate, S3ObjectLockMode, S3VersionID]);
+            v
+        },
+    ));
+    m.push((
+        "s3:GetObjectRetention",
+        {
+            let mut v = sse();
+            v.push(S3VersionID);
+            v
+        },
+    ));
+    m.push((
+        "s3:PutObjectLegalHold",
+        {
+            let mut v = sse();
+            v.extend([S3ObjectLockLegalHold, S3VersionID]);
+            v
+        },
+    ));
+    m.push(("s3:GetObjectLegalHold", vec![]));
+    m.push((
+        "s3:BypassGovernanceRetention",
+        {
+            let mut v = vec![S3VersionID, S3ObjectLockRemainingRetentionDays, S3ObjectLockRetainUntilDate, S3ObjectLockMode, S3ObjectLockLegalHold];
+            v.extend(tags());
+            v
+        },
+    ));
+    m.push(("s3:GetBucketObjectLockConfiguration", vec![]));
+    m.push(("s3:PutBucketObjectLockConfiguration", vec![]));
+    m.push(("s3:GetBucketTagging", vec![]));
+    m.push(("s3:PutBucketTagging", tags()));
+    m.push((
+        "s3:PutObjectTagging",
+        {
+            let mut v = verTag();
+            v.extend(tags());
+            v
+        },
+    ));
+    m.push(("s3:GetObjectTagging", verTag()));
+    m.push(("s3:DeleteObjectTagging", verTag()));
+    m.push((
+        "s3:UpdateObjectEncryption",
+        {
+            let mut v = sse();
+            v.push(S3VersionID);
+            v
+        },
+    ));
+    m.push((
+        "s3:PutObjectVersionTagging",
+        {
+            let mut v = verTag();
+            v.extend(tags());
+            v
+        },
+    ));
+    m.push(("s3:GetObjectVersion", verTag()));
+    m.push(("s3:GetObjectVersionTagging", verTag()));
+    m.push(("s3:DeleteObjectVersion", vec![S3VersionID]));
+    m.push(("s3:DeleteObjectVersionTagging", verTag()));
+    m.push(("s3:GetReplicationConfiguration", vec![]));
+    m.push(("s3:PutReplicationConfiguration", vec![]));
+    m.push(("s3:ReplicateObject", verTag()));
+    m.push(("s3:ReplicateDelete", verTag()));
+    m.push(("s3:ReplicateTags", verTag()));
+    m.push(("s3:GetObjectVersionForReplication", verTag()));
+    m.push(("s3:RestoreObject", vec![]));
+    m.push(("s3:ResetBucketReplicationState", vec![]));
+    m.push(("s3:PutObjectFanOut", vec![]));
+    m
+});
+
+impl Action {
+    /// goIsObjectAction - Action.IsObjectAction: the action, taken as a pattern, matches a supported object action.
+    pub(super) fn goIsObjectAction(&self) -> bool {
+        GO_SUPPORTED_OBJECT_ACTIONS.iter().any(|sup| wildcard::Match(self.0, sup))
+    }
+
+    /// s3ConditionKeys - IAMActionConditionKeyMap.Lookup: the common keys plus the keys of every entry the action matches.
+    pub(super) fn s3ConditionKeys(&self) -> condition::KeySet {
+        let mut set = condition::KeySet::default();
+        for k in condition::CommonKeys.iter() {
+            set.Add(k.ToKey());
+        }
+        for (act, keys) in IAM_ACTION_CONDITION_KEYS.iter() {
+            if wildcard::Match(self.0, act) {
+                for k in keys {
+                    set.Add(k.ToKey());
+                }
+            }
+        }
+        set
+    }
+}

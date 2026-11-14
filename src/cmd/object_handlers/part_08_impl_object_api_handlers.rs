@@ -476,7 +476,7 @@ impl objectAPIHandlers {
 
                     let dsc = mustReplicate(&ctx, &bucket, &object, getMustReplicateOptions(&metadata, "", replication::StatusType(String::new()), replication::ObjectReplicationType, &opts)).await;
                     if dsc.ReplicateAny() {
-                        scheduleReplication(&ctx, objInfo.clone(), objectAPI.clone(), dsc, replication::ObjectReplicationType);
+                        scheduleReplication(&ctx, objInfo.clone(), objectAPI.clone(), dsc, replication::ObjectReplicationType).await;
                     }
 
                     // Notify object created event.
@@ -496,7 +496,7 @@ impl objectAPIHandlers {
                     if !globalTierConfigMgr.Empty() {
                         objInfo.ETag = origETag;
                         // Schedule object for immediate transition if eligible.
-                        enqueueTransitionImmediate(objInfo.clone(), lcEventSrc_s3PutObject);
+                        enqueueTransitionImmediate(objInfo.clone(), lcEventSrc_s3PutObject).await;
                         os.Sweep();
                     }
 

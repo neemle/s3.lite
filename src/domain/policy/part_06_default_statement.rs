@@ -435,9 +435,9 @@ pub struct BucketPolicyArgs {
 pub struct BPStatement {
     #[serde(rename = "Sid", default, skip_serializing_if = "ID::is_empty")]
     pub SID: ID,
-    #[serde(rename = "Effect")]
+    #[serde(rename = "Effect", default)]
     pub Effect: Effect,
-    #[serde(rename = "Principal")]
+    #[serde(rename = "Principal", default)]
     pub Principal: Principal,
     #[serde(rename = "Action", default, skip_serializing_if = "ActionSet::is_empty")]
     pub Actions: ActionSet,
@@ -469,7 +469,14 @@ impl BPStatement {
         if (!self.Actions.Match(args.Action) && !self.Actions.IsEmpty()) || self.NotActions.Match(args.Action) {
             return false;
         }
-        let resource = buildResource(&args.BucketName, &args.ObjectName);
+        // BPStatement.IsAllowed: a bucket level request is the bare bucket name (the IAM Statement appends "/" there).
+        let mut resource = args.BucketName.clone();
+        if args.ObjectName != "" {
+            if !args.ObjectName.starts_with('/') {
+                resource.push('/');
+            }
+            resource.push_str(&args.ObjectName);
+        }
         if self.Resources.len() > 0 && !self.Resources.Match(&resource, &args.ConditionValues) {
             return false;
         }
@@ -486,7 +493,7 @@ impl BPStatement {
         }
 
         if !self.Principal.IsValid() {
-            return Err(perr!("invalid Principal"));
+            return Err(perr!("invalid Principal {{[]}}"));
         }
 
         if self.Actions.IsEmpty() && self.NotActions.IsEmpty() {
@@ -501,8 +508,6 @@ impl BPStatement {
             return Err(perr!("invalid SID {}", self.SID));
         }
 
-        self.validate_actions()?;
-
         if self.Resources.IsEmpty() && self.NotResources.IsEmpty() {
             return Err(perr!("Resource must not be empty"));
         }
@@ -513,18 +518,33 @@ impl BPStatement {
             ));
         }
 
-        self.Resources.ValidateBucket(bucketName)?;
-        self.NotResources.ValidateBucket(bucketName)?;
-        Ok(())
-    }
+        // BPStatement.isValid: the resource shape has to fit the kind of every action and the condition keys have to be
+        // supported by every action (Go does not check the action names themselves).
+        for action in self.Actions.iter() {
+            if action.goIsObjectAction() {
+                if !self.Resources.IsEmpty() && !self.Resources.ObjectResourceExists() {
+                    return Err(perr!("unsupported Resource found {} for action {}", self.Resources.goFmt(), action));
+                }
+                if !self.NotResources.IsEmpty() && !self.NotResources.ObjectResourceExists() {
+                    return Err(perr!("unsupported Resource found {} for action {}", self.NotResources.goFmt(), action));
+                }
+            } else {
+                if !self.Resources.IsEmpty() && !self.Resources.BucketResourceExists() {
+                    return Err(perr!("unsupported Resource found {} for action {}", self.Resources.goFmt(), action));
+                }
+                if !self.NotResources.IsEmpty() && !self.NotResources.BucketResourceExists() {
+                    return Err(perr!("unsupported Resource found {} for action {}", self.NotResources.goFmt(), action));
+                }
+            }
 
-    /// validate_actions - bucket policies accept neither admin nor KMS actions.
-    fn validate_actions(&self) -> Result<()> {
-        for action in self.Actions.iter().chain(self.NotActions.iter()) {
-            if action.0.starts_with("admin:") || action.0.starts_with("kms:") || !action.IsValid() {
-                return Err(perr!("unsupported action '{}'", action));
+            let keyDiff = condition::keySetDifference(&self.Conditions.Keys(), &action.s3ConditionKeys());
+            if !keyDiff.IsEmpty() {
+                return Err(perr!("unsupported condition keys '{}' used for action '{}'", condition::keySetGoFmt(&keyDiff), action));
             }
         }
+
+        self.Resources.ValidateBucket(bucketName)?;
+        self.NotResources.ValidateBucket(bucketName)?;
         Ok(())
     }
 

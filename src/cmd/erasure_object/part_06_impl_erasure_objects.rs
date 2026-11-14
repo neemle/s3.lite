@@ -336,8 +336,15 @@ impl erasureObjects {
                     fi.Checksum = Some(encryptFn("object-checksum", fi.Checksum.as_deref().unwrap_or(&[])));
                 }
             } else if fi.Checksum.as_ref().map_or(true, |c| c.is_empty()) && opts.WantChecksum.is_some() {
-                // Trailing headers checksums should now be filled.
-                fi.Checksum = Some(opts.WantChecksum.clone().unwrap().AppendTo(Vec::new(), None));
+                // Trailing headers checksums should now be filled. Go shares the *Checksum with the reader, which
+                // fills the value from the trailer at EOF; here the reader's current value is read back.
+                let mut want = opts.WantChecksum.clone().unwrap();
+                if want.Type.Trailing() {
+                    if let Some(c) = r.checksumReader.as_ref().and_then(|c| c.Checksum()) {
+                        want = c;
+                    }
+                }
+                fi.Checksum = Some(want.AppendTo(Vec::new(), None));
                 if let Some(encryptFn) = &opts.EncryptFn {
                     fi.Checksum = Some(encryptFn("object-checksum", fi.Checksum.as_deref().unwrap_or(&[])));
                 }

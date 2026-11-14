@@ -119,6 +119,7 @@ pub type Initiator = Owner;
 
 // Owner - bucket owner/principal
 #[derive(Debug, Clone, Default, Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Owner {
     pub ID: String,
     pub DisplayName: String,

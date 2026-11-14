@@ -230,7 +230,7 @@ impl objectAPIHandlers {
         setPutObjHeaders(w, &objInfo, false, &r.Header).await;
         let dsc = mustReplicate(&ctx, &bucket, &object, objInfo.getMustReplicateOptions(replication::ObjectReplicationType, &opts)).await;
         if dsc.ReplicateAny() {
-            scheduleReplication(&ctx, objInfo.clone(), objectAPI.clone(), dsc, replication::ObjectReplicationType);
+            scheduleReplication(&ctx, objInfo.clone(), objectAPI.clone(), dsc, replication::ObjectReplicationType).await;
         }
         if isTrustedReplication(&ctx) {
             let (actualSize, _) = match objInfo.GetActualSize() {
@@ -281,7 +281,7 @@ impl objectAPIHandlers {
         // Remove the transitioned object whose object version is being overwritten.
         if !globalTierConfigMgr.Empty() {
             // Schedule object for immediate transition if eligible.
-            enqueueTransitionImmediate(objInfo.clone(), lcEventSrc_s3CompleteMultipartUpload);
+            enqueueTransitionImmediate(objInfo.clone(), lcEventSrc_s3CompleteMultipartUpload).await;
             os.Sweep();
         }
     }

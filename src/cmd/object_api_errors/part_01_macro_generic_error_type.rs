@@ -44,8 +44,14 @@ macro_rules! genericErrorType {
             }
         }
         impl std::error::Error for $name {
+            // Go: only GenericError and InsufficientRead/WriteQuorum have an Unwrap method; the other types are
+            // defined as `type X GenericError` and do not inherit it, so errors.Unwrap / unwrapAll stop at them.
             fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-                self.Err.as_ref().map(|e| anyhowSource(e))
+                if stringify!($name) == "InsufficientWriteQuorum" {
+                    self.Err.as_ref().map(|e| anyhowSource(e))
+                } else {
+                    None
+                }
             }
         }
     };
@@ -443,6 +449,12 @@ genericErrorType!(VersionNotFound, |e| "Version not found: ".to_string() + &e.Bu
 // ObjectNotFound object does not exist.
 genericErrorType!(ObjectNotFound, |e| "Object not found: ".to_string() + &e.Bucket + "/" + &e.Object);
 
+// registerCloneableTyped - Rust-only: registers one more typed error for `&Error` -> `Error` copies (bootstrap registers the
+// error types of the other modules through this, so those modules need no dependency on the errors shim).
+pub fn registerCloneableTyped<T: std::error::Error + Clone + Send + Sync + 'static>() {
+    errors::RegisterCloneable::<T>();
+}
+
 // registerErrorCloners - Rust-only: lets typed API errors survive `&Error` -> `Error` re-wrapping (anyhow::Error is
 // not Clone); called once from bootstrap::init_all.
 pub fn registerErrorCloners() {
@@ -509,6 +521,9 @@ pub fn registerErrorCloners() {
     errors::RegisterCloneable::<UnsupportedMetadata>();
     errors::RegisterCloneable::<PreConditionFailed>();
     errors::RegisterCloneable::<ReplicationPermissionCheck>();
+    // minio-go typed error: borrowed copies (`&Error` -> `Error`, e.g. ErrorRespToObjectError(&cerr, ..)) must keep it,
+    // otherwise `minio.ToErrorResponse` / the NoSuchKey / NoSuchVersion mapping of replication, tiering and batch stop matching.
+    errors::RegisterCloneable::<crate::minio_go::ErrorResponse>();
     // storage-layer sentinels (`errors.Is(err, errFileNotFound)` compares the Debug repr of the typed value).
     errors::RegisterCloneable::<StorageErr>();
     errors::RegisterCloneable::<SRError>();

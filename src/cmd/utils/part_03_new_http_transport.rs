@@ -207,6 +207,16 @@ pub fn newContext(r: &mut http::Request, w: &mut dyn xhttp::ResponseWriter, api:
     logger::SetReqInfo(&r.Context(), Arc::new(reqInfo))
 }
 
+// requestErrCtx - the ctx newContext builds (ReqInfo with the bucket and object of the request, which the error response
+// shows as <BucketName>/<Key>) for code that only gets the request, e.g. the precondition checks.
+pub fn requestErrCtx(r: &http::Request) -> Context {
+    let vars = mux::Vars(r);
+    let bucket = vars.get("bucket").cloned().unwrap_or_default();
+    let object = likelyUnescapeGeneric(&vars.get("object").cloned().unwrap_or_default(), url::PathUnescape);
+    let reqInfo = logger::ReqInfo { BucketName: bucket.into(), ObjectName: object.into(), ..Default::default() };
+    logger::SetReqInfo(&r.Context(), reqInfo)
+}
+
 // Used for registering with rest handlers (have a look at registerStorageRESTHandlers for usage example)
 // If it is passed ["aaaa", "bbbb"], it returns ["aaaa", "{aaaa:.*}", "bbbb", "{bbbb:.*}"]
 pub fn restQueries(keys: &[&str]) -> Vec<String> {

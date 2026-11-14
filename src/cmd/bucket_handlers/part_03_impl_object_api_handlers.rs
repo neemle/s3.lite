@@ -171,11 +171,11 @@ impl objectAPIHandlers {
                 continue;
             }
             if object.VersionID != "" && object.VersionID != nullVersionID {
-                if let Err(err) = uuid::Uuid::parse_str(&object.VersionID) {
+                if let Err(_) = uuid::Uuid::parse_str(&object.VersionID) {
                     let apiErr = errorCodes.ToAPIErr(ErrNoSuchVersion);
                     deleteResults[index].errInfo = DeleteError {
                         Code: apiErr.Code,
-                        Message: format!("{} ({})", apiErr.Description, err),
+                        Message: format!("{} ({})", apiErr.Description, goUUIDParseErr(&object.VersionID)),
                         Key: object.ObjectName.clone(),
                         VersionID: object.VersionID.clone(),
                         ..Default::default()

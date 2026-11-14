@@ -134,6 +134,11 @@ pub async fn selfSpeedTest(ctx: &Context, opts: speedTestOpts) -> Result<SpeedTe
         let retError = retError.clone();
         wg.push(tokio::spawn(async move {
             loop {
+                // Go's PutObject fails as soon as uploadsCtx's deadline passes; the Rust client does not abort a
+                // request on its context, so the loop observes the deadline itself.
+                if contextCanceled(&uploadsCtx) {
+                    return;
+                }
                 let t = Instant::now();
                 let reader = newRandomReader(opts.objectSize as usize);
                 let tmpObjName = pathJoin(&[&objNamePrefix, &format!("{}/{}", i, objCountPerThread[i].load(Ordering::SeqCst))]);
@@ -202,6 +207,10 @@ pub async fn selfSpeedTest(ctx: &Context, opts: speedTestOpts) -> Result<SpeedTe
                 return;
             }
             loop {
+                // see the uploads loop: the Rust client does not abort GetObject on the context deadline
+                if contextCanceled(&downloadsCtx) {
+                    return;
+                }
                 if objCountPerThread[i].load(Ordering::SeqCst) == j {
                     j = 0;
                 }
@@ -235,7 +244,7 @@ pub async fn selfSpeedTest(ctx: &Context, opts: speedTestOpts) -> Result<SpeedTe
                 // r.Close() -- dropped with fbr
                 if let Ok(n) = &n {
                     let response = t.elapsed();
-                    let ttfb = fbr.t.unwrap().elapsed();
+                    let ttfb = fbr.t.map(|ft| ft.duration_since(t)).unwrap_or_default(); // Go: fbr.t.Sub(t)
                     // Only capture success criteria - do not
                     // have to capture failed reads, truncated
                     // reads etc.

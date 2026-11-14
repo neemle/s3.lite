@@ -15,9 +15,19 @@ pub type UUID = [u8; 16];
 /// uuid.Parse - accepts the 36 char form, `urn:uuid:` prefix, `{...}` and the 32 hex digit form.
 /// Returns the raw 16 bytes (Go's `uuid.UUID` is `[16]byte`).
 pub fn Parse(s: &str) -> Result<[u8; 16]> {
+    // google/uuid error texts: a length outside the four accepted forms, a wrong "urn:uuid:" prefix, anything else
+    match s.len() {
+        36 | 38 | 32 => {}
+        45 => {
+            if !s.get(..9).map_or(false, |p| p.eq_ignore_ascii_case("urn:uuid:")) {
+                return Err(anyhow!("invalid urn prefix: {:?}", s.get(..9).unwrap_or(s)));
+            }
+        }
+        n => return Err(anyhow!("invalid UUID length: {}", n)),
+    }
     match Uuid::parse_str(s) {
         Ok(u) => Ok(*u.as_bytes()),
-        Err(e) => Err(anyhow!("invalid UUID {:?}: {}", s, e)),
+        Err(_) => Err(anyhow!("invalid UUID format")),
     }
 }
 

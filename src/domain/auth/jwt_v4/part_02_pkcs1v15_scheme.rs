@@ -15,6 +15,12 @@ pub(super) fn pkcs1v15Scheme(hash: crypto::Hash) -> Option<rsa::Pkcs1v15Sign> {
         (digestInfoSHA384.to_vec(), 48)
     } else if hash == crypto::SHA512 {
         (digestInfoSHA512.to_vec(), 64)
+    } else if hash == crypto::SHA3_256 {
+        (digestInfoSHA3_256.to_vec(), 32)
+    } else if hash == crypto::SHA3_384 {
+        (digestInfoSHA3_384.to_vec(), 48)
+    } else if hash == crypto::SHA3_512 {
+        (digestInfoSHA3_512.to_vec(), 64)
     } else {
         return None;
     };
@@ -35,6 +41,8 @@ impl SigningMethod for SigningMethodRSA {
         let sig = DecodeSegment(signature)?;
         let pubkey: rsa::RsaPublicKey = if let Some(k) = key.downcast_ref::<rsa::RsaPublicKey>() {
             k.clone()
+        } else if let Some(PublicKey::Rsa(k)) = key.downcast_ref::<PublicKey>() {
+            k.clone()
         } else if let Some(k) = key.downcast_ref::<rsa::RsaPrivateKey>() {
             rsa::RsaPublicKey::from(k)
         } else {
@@ -43,7 +51,6 @@ impl SigningMethod for SigningMethodRSA {
         // Create hasher
         let scheme = match pkcs1v15Scheme(self.Hash) {
             Some(s) => s,
-            // TODO(port): SHA3 (RS3256...) needs the sha3 crate
             None => return Err(anyhow::Error::new(ErrHashUnavailable)),
         };
         let hashed = self
@@ -51,9 +58,10 @@ impl SigningMethod for SigningMethodRSA {
             .Sum(signingString.as_bytes())
             .ok_or_else(|| anyhow::Error::new(ErrHashUnavailable))?;
         // Verify the signature
+        // golang-jwt v4 returns rsa.VerifyPKCS1v15's error as is
         pubkey
             .verify(scheme, &hashed, &sig)
-            .map_err(|_| anyhow::Error::new(ErrSignatureInvalid))
+            .map_err(|_| anyhow!("crypto/rsa: verification error"))
     }
 
     fn Sign(&self, signingString: &str, key: &dyn Any) -> Result<String> {
@@ -79,6 +87,110 @@ impl SigningMethod for SigningMethodRSA {
 
     fn clone_arc(&self) -> Arc<dyn SigningMethod> {
         Arc::new(self.clone())
+    }
+}
+
+// ---- Public key container -------------------------------------------------------------------
+
+/// ECDSA public key (Go: *ecdsa.PublicKey) on one of the curves golang-jwt can verify.
+#[derive(Clone)]
+pub enum EcdsaPublicKey {
+    P256(p256::ecdsa::VerifyingKey),
+    P384(p384::ecdsa::VerifyingKey),
+    P521(p521::ecdsa::VerifyingKey),
+    /// A key whose point is not on the curve or whose curve is not supported (P-224): every
+    /// verification fails like Go's ecdsa.Verify returning false.
+    Invalid,
+}
+
+impl std::fmt::Debug for EcdsaPublicKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let c = match self {
+            EcdsaPublicKey::P256(_) => "P-256",
+            EcdsaPublicKey::P384(_) => "P-384",
+            EcdsaPublicKey::P521(_) => "P-521",
+            EcdsaPublicKey::Invalid => "invalid",
+        };
+        write!(f, "EcdsaPublicKey({})", c)
+    }
+}
+
+/// ECDSA private key (Go: *ecdsa.PrivateKey).
+#[derive(Clone)]
+pub enum EcdsaPrivateKey {
+    P256(p256::ecdsa::SigningKey),
+    P384(p384::ecdsa::SigningKey),
+    P521(p521::ecdsa::SigningKey),
+}
+
+/// A verification key as handed to the parser by a key function (Go: `any` holding *rsa.PublicKey,
+/// *ecdsa.PublicKey or ed25519.PublicKey).
+#[derive(Clone, Debug)]
+pub enum PublicKey {
+    Rsa(rsa::RsaPublicKey),
+    Ecdsa(EcdsaPublicKey),
+    Ed25519(Vec<u8>),
+}
+
+fn strip_leading_zeros(v: &[u8]) -> &[u8] {
+    let i = v.iter().position(|b| *b != 0).unwrap_or(v.len());
+    &v[i..]
+}
+
+impl EcdsaPublicKey {
+    /// FromXY builds the key of the named curve (JWK `crv`) from affine X/Y (big-endian, any length).
+    pub fn FromXY(curve: &str, x: &[u8], y: &[u8]) -> EcdsaPublicKey {
+        let fs = match curve {
+            "P-256" => 32,
+            "P-384" => 48,
+            "P-521" => 66,
+            _ => return EcdsaPublicKey::Invalid,
+        };
+        let (x, y) = (strip_leading_zeros(x), strip_leading_zeros(y));
+        if x.len() > fs || y.len() > fs {
+            return EcdsaPublicKey::Invalid;
+        }
+        let mut pt = vec![0u8; 1 + 2 * fs];
+        pt[0] = 4;
+        pt[1 + fs - x.len()..1 + fs].copy_from_slice(x);
+        pt[1 + 2 * fs - y.len()..].copy_from_slice(y);
+        let r = match curve {
+            "P-256" => p256::ecdsa::VerifyingKey::from_sec1_bytes(&pt).map(EcdsaPublicKey::P256).ok(),
+            "P-384" => p384::ecdsa::VerifyingKey::from_sec1_bytes(&pt).map(EcdsaPublicKey::P384).ok(),
+            _ => p521::ecdsa::VerifyingKey::from_sec1_bytes(&pt).map(EcdsaPublicKey::P521).ok(),
+        };
+        r.unwrap_or(EcdsaPublicKey::Invalid)
+    }
+
+    fn field_size(&self) -> usize {
+        match self {
+            EcdsaPublicKey::P256(_) => 32,
+            EcdsaPublicKey::P384(_) => 48,
+            EcdsaPublicKey::P521(_) => 66,
+            EcdsaPublicKey::Invalid => 0,
+        }
+    }
+
+    /// verify_prehash checks (r, s) over an already hashed message like Go's ecdsa.Verify; false on any failure.
+    fn verify_prehash(&self, hashed: &[u8], r: &[u8], s: &[u8]) -> bool {
+        use p256::ecdsa::signature::hazmat::PrehashVerifier;
+        let fs = self.field_size();
+        if fs == 0 {
+            return false;
+        }
+        let (r, s) = (strip_leading_zeros(r), strip_leading_zeros(s));
+        if r.len() > fs || s.len() > fs {
+            return false; // r or s >= N
+        }
+        let mut raw = vec![0u8; 2 * fs];
+        raw[fs - r.len()..fs].copy_from_slice(r);
+        raw[2 * fs - s.len()..].copy_from_slice(s);
+        match self {
+            EcdsaPublicKey::P256(k) => p256::ecdsa::Signature::from_slice(&raw).map_or(false, |sig| k.verify_prehash(hashed, &sig).is_ok()),
+            EcdsaPublicKey::P384(k) => p384::ecdsa::Signature::from_slice(&raw).map_or(false, |sig| k.verify_prehash(hashed, &sig).is_ok()),
+            EcdsaPublicKey::P521(k) => p521::ecdsa::Signature::from_slice(&raw).map_or(false, |sig| k.verify_prehash(hashed, &sig).is_ok()),
+            EcdsaPublicKey::Invalid => false,
+        }
     }
 }
 
@@ -121,20 +233,126 @@ impl SigningMethodECDSA {
 
 impl SigningMethod for SigningMethodECDSA {
     fn Verify(&self, signingString: &str, signature: &str, key: &dyn Any) -> Result<()> {
-        // TODO(port): ECDSA verification (P-256/P-384/P-521) -- needs p256/p384/p521 crates.
-        Err(anyhow!(
-            "jwt: ECDSA ({}) signature verification is not implemented",
-            self.Name
-        ))
+        // Decode the signature
+        let sig = DecodeSegment(signature)?;
+        // Get the key
+        let ecdsaKey: &EcdsaPublicKey = if let Some(k) = key.downcast_ref::<EcdsaPublicKey>() {
+            k
+        } else if let Some(PublicKey::Ecdsa(k)) = key.downcast_ref::<PublicKey>() {
+            k
+        } else {
+            return Err(anyhow::Error::new(ErrInvalidKeyType));
+        };
+        if sig.len() != 2 * self.KeySize {
+            return Err(anyhow::Error::new(ErrECDSAVerification));
+        }
+        let (r, s) = sig.split_at(self.KeySize);
+        // Create hasher
+        if !self.Hash.Available() {
+            return Err(anyhow::Error::new(ErrHashUnavailable));
+        }
+        let hashed = self
+            .Hash
+            .Sum(signingString.as_bytes())
+            .ok_or_else(|| anyhow::Error::new(ErrHashUnavailable))?;
+        // Verify the signature
+        if ecdsaKey.verify_prehash(&hashed, r, s) {
+            Ok(())
+        } else {
+            Err(anyhow::Error::new(ErrECDSAVerification))
+        }
     }
 
     fn Sign(&self, signingString: &str, key: &dyn Any) -> Result<String> {
-        // TODO(port): ECDSA signing
-        Err(anyhow!("jwt: ECDSA ({}) signing is not implemented", self.Name))
+        use p256::ecdsa::signature::hazmat::PrehashSigner;
+        let ecdsaKey = match key.downcast_ref::<EcdsaPrivateKey>() {
+            Some(k) => k,
+            None => return Err(anyhow::Error::new(ErrInvalidKeyType)),
+        };
+        if !self.Hash.Available() {
+            return Err(anyhow::Error::new(ErrHashUnavailable));
+        }
+        let hashed = self
+            .Hash
+            .Sum(signingString.as_bytes())
+            .ok_or_else(|| anyhow::Error::new(ErrHashUnavailable))?;
+        // r || s, each left padded to the curve size (the curve must match the method, like Go's CurveBits check).
+        let raw: Vec<u8> = match ecdsaKey {
+            EcdsaPrivateKey::P256(k) => {
+                let sig: p256::ecdsa::Signature = k.sign_prehash(&hashed).map_err(|e| anyhow!("{}", e))?;
+                sig.to_bytes().to_vec()
+            }
+            EcdsaPrivateKey::P384(k) => {
+                let sig: p384::ecdsa::Signature = k.sign_prehash(&hashed).map_err(|e| anyhow!("{}", e))?;
+                sig.to_bytes().to_vec()
+            }
+            EcdsaPrivateKey::P521(k) => {
+                let sig: p521::ecdsa::Signature = k.sign_prehash(&hashed).map_err(|e| anyhow!("{}", e))?;
+                sig.to_bytes().to_vec()
+            }
+        };
+        if raw.len() != 2 * self.KeySize {
+            return Err(anyhow::Error::new(ErrInvalidKey));
+        }
+        Ok(EncodeSegment(&raw))
     }
 
     fn Alg(&self) -> String {
         self.Name.clone()
+    }
+
+    fn clone_arc(&self) -> Arc<dyn SigningMethod> {
+        Arc::new(self.clone())
+    }
+}
+
+// ---- EdDSA ----------------------------------------------------------------------------------
+
+/// ErrEd25519Verification (Go: ed25519: verification error)
+pub const ErrEd25519Verification: JwtError = JwtError("ed25519: verification error");
+
+/// SigningMethodEd25519 implements the EdDSA signing method.
+/// Expects ed25519.PrivateKey for signing and ed25519.PublicKey for verification
+#[derive(Debug, Clone)]
+pub struct SigningMethodEd25519;
+
+pub static SigningMethodEdDSA: SigningMethodEd25519 = SigningMethodEd25519;
+
+impl SigningMethod for SigningMethodEd25519 {
+    fn Verify(&self, signingString: &str, signature: &str, key: &dyn Any) -> Result<()> {
+        let pk: Vec<u8> = if let Some(k) = key.downcast_ref::<ed25519_dalek::VerifyingKey>() {
+            k.to_bytes().to_vec()
+        } else if let Some(PublicKey::Ed25519(k)) = key.downcast_ref::<PublicKey>() {
+            k.clone()
+        } else {
+            return Err(anyhow::Error::new(ErrInvalidKeyType));
+        };
+        // Decode the signature
+        let sig = DecodeSegment(signature)?;
+        // Verify the signature
+        let ok = (|| -> Option<()> {
+            let pk: [u8; 32] = pk.as_slice().try_into().ok()?;
+            let vk = ed25519_dalek::VerifyingKey::from_bytes(&pk).ok()?;
+            let sig: [u8; 64] = sig.as_slice().try_into().ok()?;
+            vk.verify_strict(signingString.as_bytes(), &ed25519_dalek::Signature::from_bytes(&sig)).ok()
+        })();
+        match ok {
+            Some(()) => Ok(()),
+            None => Err(anyhow::Error::new(ErrEd25519Verification)),
+        }
+    }
+
+    fn Sign(&self, signingString: &str, key: &dyn Any) -> Result<String> {
+        use ed25519_dalek::Signer;
+        let sk = match key.downcast_ref::<ed25519_dalek::SigningKey>() {
+            Some(k) => k,
+            None => return Err(anyhow::Error::new(ErrInvalidKeyType)),
+        };
+        Ok(EncodeSegment(&sk.sign(signingString.as_bytes()).to_bytes()))
+    }
+
+    fn Alg(&self) -> String {
+        "EdDSA".to_string()
     }
 
     fn clone_arc(&self) -> Arc<dyn SigningMethod> {

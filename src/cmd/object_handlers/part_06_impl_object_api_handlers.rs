@@ -1293,7 +1293,7 @@ impl objectAPIHandlers {
 
         let dsc = mustReplicate(&ctx, &dstBucket, &dstObject, objInfo.getMustReplicateOptions(replication::ObjectReplicationType, &dstOpts)).await;
         if dsc.ReplicateAny() {
-            scheduleReplication(&ctx, objInfo.clone(), objectAPI.clone(), dsc, replication::ObjectReplicationType);
+            scheduleReplication(&ctx, objInfo.clone(), objectAPI.clone(), dsc, replication::ObjectReplicationType).await;
         }
 
         setPutObjHeadersWithChecksum(w, &objInfo, false, &checksums).await;
@@ -1322,7 +1322,7 @@ impl objectAPIHandlers {
         if !remoteCallRequired && !globalTierConfigMgr.Empty() {
             // Schedule object for immediate transition if eligible.
             objInfo.ETag = origETag;
-            enqueueTransitionImmediate(objInfo.clone(), lcEventSrc_s3CopyObject);
+            enqueueTransitionImmediate(objInfo.clone(), lcEventSrc_s3CopyObject).await;
             // Remove the transitioned object whose object version is being overwritten.
             os.as_mut().unwrap().Sweep();
         }

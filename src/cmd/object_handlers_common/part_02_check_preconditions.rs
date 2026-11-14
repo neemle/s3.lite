@@ -53,7 +53,7 @@ pub fn checkPreconditions(
         }
         if !partFound {
             // According to S3 we don't need to set any object information here.
-            writeErrorResponse(&GlobalContext, w, errorCodes.ToAPIErr(ErrInvalidPartNumber), &r.URL);
+            writeErrorResponse(&requestErrCtx(r), w, errorCodes.ToAPIErr(ErrInvalidPartNumber), &r.URL);
             return true;
         }
     }
@@ -99,7 +99,7 @@ pub fn checkPreconditions(
         if !isETagEqual(&objInfo.ETag, ifMatchETagHeader) {
             // If the object ETag does not match with the specified ETag.
             writeHeadersPrecondition(w, objInfo);
-            writeErrorResponse(&GlobalContext, w, errorCodes.ToAPIErr(ErrPreconditionFailed), &r.URL);
+            writeErrorResponse(&requestErrCtx(r), w, errorCodes.ToAPIErr(ErrPreconditionFailed), &r.URL);
             return true;
         }
     }
@@ -112,7 +112,7 @@ pub fn checkPreconditions(
             if ifModifiedSince(objInfo.ModTime.clone(), givenTime) {
                 // If the object is modified since the specified time.
                 writeHeadersPrecondition(w, objInfo);
-                writeErrorResponse(&GlobalContext, w, errorCodes.ToAPIErr(ErrPreconditionFailed), &r.URL);
+                writeErrorResponse(&requestErrCtx(r), w, errorCodes.ToAPIErr(ErrPreconditionFailed), &r.URL);
                 return true;
             }
         }
