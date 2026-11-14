@@ -1,0 +1,898 @@
+{
+ "hosts": [
+  "node1:9000",
+  "node2:9000"
+ ],
+ "by_disk": {
+  "http://node1:9000/data1": {
+   "collected": "0001-01-01T00:00:00Z",
+   "n_disks": 1,
+   "life_time_ops": {
+    "Delete": 4,
+    "DiskInfo": 10,
+    "ListVols": 4,
+    "ReadAll": 1,
+    "ReadXL": 24,
+    "RenameData": 3,
+    "WalkDir": 4
+   },
+   "last_minute": {
+    "operations": {
+     "Delete": {
+      "count": 1,
+      "acc_time_ns": 155541
+     },
+     "DiskInfo": {
+      "count": 9,
+      "acc_time_ns": 255762
+     },
+     "ListVols": {
+      "count": 3,
+      "acc_time_ns": 193021
+     },
+     "ReadXL": {
+      "count": 21,
+      "acc_time_ns": 1223480
+     },
+     "WalkDir": {
+      "count": 2,
+      "acc_time_ns": 527117
+     }
+    }
+   },
+   "iostats": {
+    "read_ios": 1948381,
+    "read_merges": 124750,
+    "read_sectors": 159275202,
+    "read_ticks": 1348866,
+    "write_ios": 10892309,
+    "write_merges": 34102385,
+    "wrte_sectors": 1296768616,
+    "write_ticks": 699013614,
+    "current_ios": 0,
+    "total_ticks": 8524270,
+    "req_ticks": 708055135,
+    "discard_ios": 1926625,
+    "discard_merges": 1685077,
+    "discard_secotrs": 213094003664,
+    "discard_ticks": 863682,
+    "flush_ios": 0,
+    "flush_ticks": 0
+   }
+  },
+  "http://node1:9000/data2": {
+   "collected": "0001-01-01T00:00:00Z",
+   "n_disks": 1,
+   "life_time_ops": {
+    "Delete": 4,
+    "DiskInfo": 10,
+    "ListVols": 4,
+    "ReadAll": 1,
+    "ReadXL": 24,
+    "RenameData": 3,
+    "WalkDir": 4
+   },
+   "last_minute": {
+    "operations": {
+     "Delete": {
+      "count": 1,
+      "acc_time_ns": 79391
+     },
+     "DiskInfo": {
+      "count": 9,
+      "acc_time_ns": 233026
+     },
+     "ListVols": {
+      "count": 3,
+      "acc_time_ns": 220936
+     },
+     "ReadXL": {
+      "count": 21,
+      "acc_time_ns": 1749342
+     },
+     "WalkDir": {
+      "count": 2,
+      "acc_time_ns": 553125
+     }
+    }
+   },
+   "iostats": {
+    "read_ios": 1948381,
+    "read_merges": 124750,
+    "read_sectors": 159275202,
+    "read_ticks": 1348866,
+    "write_ios": 10892309,
+    "write_merges": 34102385,
+    "wrte_sectors": 1296768616,
+    "write_ticks": 699013614,
+    "current_ios": 0,
+    "total_ticks": 8524270,
+    "req_ticks": 708055135,
+    "discard_ios": 1926625,
+    "discard_merges": 1685077,
+    "discard_secotrs": 213094003664,
+    "discard_ticks": 863682,
+    "flush_ios": 0,
+    "flush_ticks": 0
+   }
+  },
+  "http://node2:9000/data1": {
+   "collected": "0001-01-01T00:00:00Z",
+   "n_disks": 1,
+   "life_time_ops": {
+    "Delete": 3,
+    "DiskInfo": 13,
+    "ListVols": 4,
+    "ReadXL": 22,
+    "RenameData": 3,
+    "WalkDir": 4
+   },
+   "last_minute": {
+    "operations": {
+     "DiskInfo": {
+      "count": 12,
+      "acc_time_ns": 184330
+     },
+     "ListVols": {
+      "count": 3,
+      "acc_time_ns": 500315
+     },
+     "ReadXL": {
+      "count": 19,
+      "acc_time_ns": 810031
+     },
+     "WalkDir": {
+      "count": 2,
+      "acc_time_ns": 1529892
+     }
+    }
+   },
+   "iostats": {
+    "read_ios": 1948381,
+    "read_merges": 124750,
+    "read_sectors": 159275202,
+    "read_ticks": 1348866,
+    "write_ios": 10892309,
+    "write_merges": 34102385,
+    "wrte_sectors": 1296768616,
+    "write_ticks": 699013614,
+    "current_ios": 0,
+    "total_ticks": 8524270,
+    "req_ticks": 708055135,
+    "discard_ios": 1926625,
+    "discard_merges": 1685077,
+    "discard_secotrs": 213094003664,
+    "discard_ticks": 863682,
+    "flush_ios": 0,
+    "flush_ticks": 0
+   }
+  },
+  "http://node2:9000/data2": {
+   "collected": "0001-01-01T00:00:00Z",
+   "n_disks": 1,
+   "life_time_ops": {
+    "Delete": 3,
+    "DiskInfo": 13,
+    "ListVols": 4,
+    "ReadXL": 22,
+    "RenameData": 3,
+    "WalkDir": 4
+   },
+   "last_minute": {
+    "operations": {
+     "DiskInfo": {
+      "count": 12,
+      "acc_time_ns": 259292
+     },
+     "ListVols": {
+      "count": 3,
+      "acc_time_ns": 103395
+     },
+     "ReadXL": {
+      "count": 19,
+      "acc_time_ns": 793125
+     },
+     "WalkDir": {
+      "count": 2,
+      "acc_time_ns": 1687255
+     }
+    }
+   },
+   "iostats": {
+    "read_ios": 1948381,
+    "read_merges": 124750,
+    "read_sectors": 159275202,
+    "read_ticks": 1348866,
+    "write_ios": 10892309,
+    "write_merges": 34102385,
+    "wrte_sectors": 1296768616,
+    "write_ticks": 699013614,
+    "current_ios": 0,
+    "total_ticks": 8524270,
+    "req_ticks": 708055135,
+    "discard_ios": 1926625,
+    "discard_merges": 1685077,
+    "discard_secotrs": 213094003664,
+    "discard_ticks": 863682,
+    "flush_ios": 0,
+    "flush_ticks": 0
+   }
+  }
+ },
+ "final": true,
+ "aggregated": {
+  "scanner": {
+   "collected": "2026-11-14T08:05:08.122223946Z",
+   "current_cycle": 0,
+   "current_started": "0001-01-01T00:00:00Z",
+   "cycle_complete_times": null,
+   "ongoing_buckets": 0,
+   "last_minute": {}
+  },
+  "disk": {
+   "collected": "2026-11-14T08:05:08.121323832Z",
+   "n_disks": 4,
+   "life_time_ops": {
+    "Delete": 14,
+    "DiskInfo": 46,
+    "ListVols": 16,
+    "ReadAll": 2,
+    "ReadXL": 92,
+    "RenameData": 12,
+    "WalkDir": 16
+   },
+   "last_minute": {
+    "operations": {
+     "Delete": {
+      "count": 2,
+      "acc_time_ns": 234932
+     },
+     "DiskInfo": {
+      "count": 42,
+      "acc_time_ns": 932410
+     },
+     "ListVols": {
+      "count": 12,
+      "acc_time_ns": 1017667
+     },
+     "ReadXL": {
+      "count": 80,
+      "acc_time_ns": 4575978
+     },
+     "WalkDir": {
+      "count": 8,
+      "acc_time_ns": 4297389
+     }
+    }
+   },
+   "iostats": {
+    "read_ios": 0,
+    "read_merges": 0,
+    "read_sectors": 0,
+    "read_ticks": 0,
+    "write_ios": 0,
+    "write_merges": 0,
+    "wrte_sectors": 0,
+    "write_ticks": 0,
+    "current_ios": 0,
+    "total_ticks": 0,
+    "req_ticks": 0,
+    "discard_ios": 0,
+    "discard_merges": 0,
+    "discard_secotrs": 0,
+    "discard_ticks": 0,
+    "flush_ios": 0,
+    "flush_ticks": 0
+   }
+  },
+  "os": {
+   "collected": "2026-11-14T08:05:08.122242872Z",
+   "life_time_ops": {
+    "Access": 64,
+    "Fdatasync": 4,
+    "Lstat": 98,
+    "Mkdir": 200,
+    "OpenFileDirectIO": 16,
+    "OpenFileR": 182,
+    "OpenFileRFd": 40,
+    "OpenFileW": 16,
+    "ReadDirent": 64,
+    "Remove": 16,
+    "RemoveAll": 8,
+    "Rename": 44,
+    "Stat": 2
+   },
+   "last_minute": {
+    "operations": {
+     "Access": {
+      "count": 32,
+      "acc_time_ns": 102207
+     },
+     "Lstat": {
+      "count": 94,
+      "acc_time_ns": 944452
+     },
+     "Mkdir": {
+      "count": 140,
+      "acc_time_ns": 5030534
+     },
+     "OpenFileDirectIO": {
+      "count": 8,
+      "acc_time_ns": 127439
+     },
+     "OpenFileR": {
+      "count": 175,
+      "acc_time_ns": 3484335
+     },
+     "OpenFileRFd": {
+      "count": 36,
+      "acc_time_ns": 318812
+     },
+     "OpenFileW": {
+      "count": 12,
+      "acc_time_ns": 559932
+     },
+     "ReadDirent": {
+      "count": 56,
+      "acc_time_ns": 580506
+     },
+     "Remove": {
+      "count": 4,
+      "acc_time_ns": 39056
+     },
+     "RemoveAll": {
+      "count": 4,
+      "acc_time_ns": 625731
+     },
+     "Rename": {
+      "count": 20,
+      "acc_time_ns": 437773
+     }
+    }
+   }
+  },
+  "net": {
+   "collected": "2026-11-14T08:05:08.122257304Z",
+   "interfaceName": "",
+   "netstats": {
+    "name": "",
+    "rx_bytes": 3449307,
+    "rx_packets": 3076,
+    "rx_errors": 0,
+    "rx_dropped": 0,
+    "rx_fifo": 0,
+    "rx_frame": 0,
+    "rx_compressed": 0,
+    "rx_multicast": 0,
+    "tx_bytes": 260244,
+    "tx_packets": 1191,
+    "tx_errors": 0,
+    "tx_dropped": 0,
+    "tx_fifo": 0,
+    "tx_collisions": 0,
+    "tx_carrier": 0,
+    "tx_compressed": 0
+   }
+  },
+  "rpc": {
+   "collectedAt": "2026-11-14T08:05:08.123865252Z",
+   "connected": 2,
+   "reconnectCount": 0,
+   "disconnected": 0,
+   "outgoingStreams": 0,
+   "incomingStreams": 0,
+   "outgoingBytes": 64692,
+   "incomingBytes": 64943,
+   "outgoingMessages": 226,
+   "incomingMessages": 227,
+   "outQueue": 0,
+   "lastPongTime": "2026-11-14T08:05:02.404993397Z",
+   "lastPingMS": 0.190681,
+   "maxPingDurMS": 0.359679,
+   "lastConnectTime": "2026-11-14T08:04:32.405123399Z",
+   "byDestination": {
+    "http://node1:9000": {
+     "collectedAt": "2026-11-14T08:05:08.123865252Z",
+     "connected": 1,
+     "reconnectCount": 0,
+     "disconnected": 0,
+     "outgoingStreams": 0,
+     "incomingStreams": 0,
+     "outgoingBytes": 55191,
+     "incomingBytes": 9822,
+     "outgoingMessages": 114,
+     "incomingMessages": 113,
+     "outQueue": 0,
+     "lastPongTime": "2026-11-14T08:05:02.404846302Z",
+     "lastPingMS": 0.359679,
+     "maxPingDurMS": 0.359679,
+     "lastConnectTime": "2026-11-14T08:04:32.405123399Z"
+    },
+    "http://node2:9000": {
+     "collectedAt": "2026-11-14T08:05:08.120836488Z",
+     "connected": 1,
+     "reconnectCount": 0,
+     "disconnected": 0,
+     "outgoingStreams": 0,
+     "incomingStreams": 0,
+     "outgoingBytes": 9501,
+     "incomingBytes": 55121,
+     "outgoingMessages": 112,
+     "incomingMessages": 114,
+     "outQueue": 0,
+     "lastPongTime": "2026-11-14T08:05:02.404993397Z",
+     "lastPingMS": 0.190681,
+     "maxPingDurMS": 0.190681,
+     "lastConnectTime": "2026-11-14T08:04:32.405019663Z"
+    }
+   }
+  },
+  "batchJobs": {
+   "collected": "2026-11-14T08:05:08.122254267Z",
+   "Jobs": {}
+  }
+ },
+ "by_host": {
+  "node1:9000": {
+   "scanner": {
+    "collected": "2026-11-14T08:05:08.119121561Z",
+    "current_cycle": 0,
+    "current_started": "0001-01-01T00:00:00Z",
+    "cycle_complete_times": null,
+    "ongoing_buckets": 0,
+    "last_minute": {}
+   },
+   "disk": {
+    "collected": "2026-11-14T08:05:08.118243587Z",
+    "n_disks": 2,
+    "life_time_ops": {
+     "Delete": 8,
+     "DiskInfo": 20,
+     "ListVols": 8,
+     "ReadAll": 2,
+     "ReadXL": 48,
+     "RenameData": 6,
+     "WalkDir": 8
+    },
+    "last_minute": {
+     "operations": {
+      "Delete": {
+       "count": 2,
+       "acc_time_ns": 234932
+      },
+      "DiskInfo": {
+       "count": 18,
+       "acc_time_ns": 488788
+      },
+      "ListVols": {
+       "count": 6,
+       "acc_time_ns": 413957
+      },
+      "ReadXL": {
+       "count": 42,
+       "acc_time_ns": 2972822
+      },
+      "WalkDir": {
+       "count": 4,
+       "acc_time_ns": 1080242
+      }
+     }
+    },
+    "iostats": {
+     "read_ios": 0,
+     "read_merges": 0,
+     "read_sectors": 0,
+     "read_ticks": 0,
+     "write_ios": 0,
+     "write_merges": 0,
+     "wrte_sectors": 0,
+     "write_ticks": 0,
+     "current_ios": 0,
+     "total_ticks": 0,
+     "req_ticks": 0,
+     "discard_ios": 0,
+     "discard_merges": 0,
+     "discard_secotrs": 0,
+     "discard_ticks": 0,
+     "flush_ios": 0,
+     "flush_ticks": 0
+    }
+   },
+   "os": {
+    "collected": "2026-11-14T08:05:08.119135178Z",
+    "life_time_ops": {
+     "Access": 32,
+     "Fdatasync": 2,
+     "Lstat": 50,
+     "Mkdir": 100,
+     "OpenFileDirectIO": 8,
+     "OpenFileR": 90,
+     "OpenFileRFd": 20,
+     "OpenFileW": 8,
+     "ReadDirent": 32,
+     "Remove": 8,
+     "RemoveAll": 4,
+     "Rename": 22,
+     "Stat": 1
+    },
+    "last_minute": {
+     "operations": {
+      "Access": {
+       "count": 16,
+       "acc_time_ns": 47850
+      },
+      "Lstat": {
+       "count": 48,
+       "acc_time_ns": 470079
+      },
+      "Mkdir": {
+       "count": 70,
+       "acc_time_ns": 2247162
+      },
+      "OpenFileDirectIO": {
+       "count": 4,
+       "acc_time_ns": 62564
+      },
+      "OpenFileR": {
+       "count": 87,
+       "acc_time_ns": 2000249
+      },
+      "OpenFileRFd": {
+       "count": 18,
+       "acc_time_ns": 149501
+      },
+      "OpenFileW": {
+       "count": 6,
+       "acc_time_ns": 211879
+      },
+      "ReadDirent": {
+       "count": 28,
+       "acc_time_ns": 423726
+      },
+      "Remove": {
+       "count": 2,
+       "acc_time_ns": 15540
+      },
+      "RemoveAll": {
+       "count": 2,
+       "acc_time_ns": 301139
+      },
+      "Rename": {
+       "count": 10,
+       "acc_time_ns": 255173
+      }
+     }
+    }
+   },
+   "net": {
+    "collected": "2026-11-14T08:05:08.119150364Z",
+    "interfaceName": "eth0",
+    "netstats": {
+     "name": "eth0",
+     "rx_bytes": 3384904,
+     "rx_packets": 2688,
+     "rx_errors": 0,
+     "rx_dropped": 0,
+     "rx_fifo": 0,
+     "rx_frame": 0,
+     "rx_compressed": 0,
+     "rx_multicast": 0,
+     "tx_bytes": 131454,
+     "tx_packets": 873,
+     "tx_errors": 0,
+     "tx_dropped": 0,
+     "tx_fifo": 0,
+     "tx_collisions": 0,
+     "tx_carrier": 0,
+     "tx_compressed": 0
+    }
+   },
+   "mem": {
+    "collected": "2026-11-14T08:05:08.119271261Z",
+    "memInfo": {
+     "addr": "node1:9000",
+     "total": 42062893056,
+     "used": 8953143296,
+     "free": 2531074048,
+     "available": 32568406016,
+     "shared": 737280,
+     "cache": 29871460352,
+     "buffer": 707215360,
+     "swap_space_total": 8589934592,
+     "swap_space_free": 8458113024,
+     "limit": 42062893056
+    }
+   },
+   "cpu": {
+    "collected": "2026-11-14T08:05:08.119948424Z",
+    "timesStat": {
+     "cpu": "cpu-total",
+     "user": 53843.3,
+     "system": 21226.62,
+     "idle": 204540.08,
+     "nice": 0,
+     "iowait": 9797.78,
+     "irq": 0,
+     "softirq": 3241.37,
+     "steal": 0,
+     "guest": 0,
+     "guestNice": 0
+    },
+    "loadStat": {
+     "load1": 6.4,
+     "load5": 9.16,
+     "load15": 6.89
+    },
+    "cpuCount": 16
+   },
+   "rpc": {
+    "collectedAt": "2026-11-14T08:05:08.120836488Z",
+    "connected": 1,
+    "reconnectCount": 0,
+    "disconnected": 0,
+    "outgoingStreams": 0,
+    "incomingStreams": 0,
+    "outgoingBytes": 9501,
+    "incomingBytes": 55121,
+    "outgoingMessages": 112,
+    "incomingMessages": 114,
+    "outQueue": 0,
+    "lastPongTime": "2026-11-14T08:05:02.404993397Z",
+    "lastPingMS": 0.190681,
+    "maxPingDurMS": 0.190681,
+    "lastConnectTime": "2026-11-14T08:04:32.405019663Z",
+    "byDestination": {
+     "http://node2:9000": {
+      "collectedAt": "2026-11-14T08:05:08.120836488Z",
+      "connected": 1,
+      "reconnectCount": 0,
+      "disconnected": 0,
+      "outgoingStreams": 0,
+      "incomingStreams": 0,
+      "outgoingBytes": 9501,
+      "incomingBytes": 55121,
+      "outgoingMessages": 112,
+      "incomingMessages": 114,
+      "outQueue": 0,
+      "lastPongTime": "2026-11-14T08:05:02.404993397Z",
+      "lastPingMS": 0.190681,
+      "maxPingDurMS": 0.190681,
+      "lastConnectTime": "2026-11-14T08:04:32.405019663Z"
+     }
+    }
+   },
+   "batchJobs": {
+    "collected": "2026-11-14T08:05:08.119147695Z",
+    "Jobs": {}
+   }
+  },
+  "node2:9000": {
+   "scanner": {
+    "collected": "2026-11-14T08:05:08.122223946Z",
+    "current_cycle": 0,
+    "current_started": "0001-01-01T00:00:00Z",
+    "cycle_complete_times": null,
+    "ongoing_buckets": 0,
+    "last_minute": {}
+   },
+   "disk": {
+    "collected": "2026-11-14T08:05:08.121323832Z",
+    "n_disks": 2,
+    "life_time_ops": {
+     "Delete": 6,
+     "DiskInfo": 26,
+     "ListVols": 8,
+     "ReadXL": 44,
+     "RenameData": 6,
+     "WalkDir": 8
+    },
+    "last_minute": {
+     "operations": {
+      "DiskInfo": {
+       "count": 24,
+       "acc_time_ns": 443622
+      },
+      "ListVols": {
+       "count": 6,
+       "acc_time_ns": 603710
+      },
+      "ReadXL": {
+       "count": 38,
+       "acc_time_ns": 1603156
+      },
+      "WalkDir": {
+       "count": 4,
+       "acc_time_ns": 3217147
+      }
+     }
+    },
+    "iostats": {
+     "read_ios": 0,
+     "read_merges": 0,
+     "read_sectors": 0,
+     "read_ticks": 0,
+     "write_ios": 0,
+     "write_merges": 0,
+     "wrte_sectors": 0,
+     "write_ticks": 0,
+     "current_ios": 0,
+     "total_ticks": 0,
+     "req_ticks": 0,
+     "discard_ios": 0,
+     "discard_merges": 0,
+     "discard_secotrs": 0,
+     "discard_ticks": 0,
+     "flush_ios": 0,
+     "flush_ticks": 0
+    }
+   },
+   "os": {
+    "collected": "2026-11-14T08:05:08.122242872Z",
+    "life_time_ops": {
+     "Access": 32,
+     "Fdatasync": 2,
+     "Lstat": 48,
+     "Mkdir": 100,
+     "OpenFileDirectIO": 8,
+     "OpenFileR": 92,
+     "OpenFileRFd": 20,
+     "OpenFileW": 8,
+     "ReadDirent": 32,
+     "Remove": 8,
+     "RemoveAll": 4,
+     "Rename": 22,
+     "Stat": 1
+    },
+    "last_minute": {
+     "operations": {
+      "Access": {
+       "count": 16,
+       "acc_time_ns": 54357
+      },
+      "Lstat": {
+       "count": 46,
+       "acc_time_ns": 474373
+      },
+      "Mkdir": {
+       "count": 70,
+       "acc_time_ns": 2783372
+      },
+      "OpenFileDirectIO": {
+       "count": 4,
+       "acc_time_ns": 64875
+      },
+      "OpenFileR": {
+       "count": 88,
+       "acc_time_ns": 1484086
+      },
+      "OpenFileRFd": {
+       "count": 18,
+       "acc_time_ns": 169311
+      },
+      "OpenFileW": {
+       "count": 6,
+       "acc_time_ns": 348053
+      },
+      "ReadDirent": {
+       "count": 28,
+       "acc_time_ns": 156780
+      },
+      "Remove": {
+       "count": 2,
+       "acc_time_ns": 23516
+      },
+      "RemoveAll": {
+       "count": 2,
+       "acc_time_ns": 324592
+      },
+      "Rename": {
+       "count": 10,
+       "acc_time_ns": 182600
+      }
+     }
+    }
+   },
+   "net": {
+    "collected": "2026-11-14T08:05:08.122257304Z",
+    "interfaceName": "eth0",
+    "netstats": {
+     "name": "eth0",
+     "rx_bytes": 64403,
+     "rx_packets": 388,
+     "rx_errors": 0,
+     "rx_dropped": 0,
+     "rx_fifo": 0,
+     "rx_frame": 0,
+     "rx_compressed": 0,
+     "rx_multicast": 0,
+     "tx_bytes": 128790,
+     "tx_packets": 318,
+     "tx_errors": 0,
+     "tx_dropped": 0,
+     "tx_fifo": 0,
+     "tx_collisions": 0,
+     "tx_carrier": 0,
+     "tx_compressed": 0
+    }
+   },
+   "mem": {
+    "collected": "2026-11-14T08:05:08.122518133Z",
+    "memInfo": {
+     "addr": "node2:9000",
+     "total": 42062893056,
+     "used": 8953143296,
+     "free": 2531074048,
+     "available": 32568406016,
+     "shared": 737280,
+     "cache": 29871460352,
+     "buffer": 707215360,
+     "swap_space_total": 8589934592,
+     "swap_space_free": 8458113024,
+     "limit": 42062893056
+    }
+   },
+   "cpu": {
+    "collected": "2026-11-14T08:05:08.123142179Z",
+    "timesStat": {
+     "cpu": "cpu-total",
+     "user": 53843.32,
+     "system": 21226.7,
+     "idle": 204540.1,
+     "nice": 0,
+     "iowait": 9797.78,
+     "irq": 0,
+     "softirq": 3241.37,
+     "steal": 0,
+     "guest": 0,
+     "guestNice": 0
+    },
+    "loadStat": {
+     "load1": 6.4,
+     "load5": 9.16,
+     "load15": 6.89
+    },
+    "cpuCount": 16
+   },
+   "rpc": {
+    "collectedAt": "2026-11-14T08:05:08.123865252Z",
+    "connected": 1,
+    "reconnectCount": 0,
+    "disconnected": 0,
+    "outgoingStreams": 0,
+    "incomingStreams": 0,
+    "outgoingBytes": 55191,
+    "incomingBytes": 9822,
+    "outgoingMessages": 114,
+    "incomingMessages": 113,
+    "outQueue": 0,
+    "lastPongTime": "2026-11-14T08:05:02.404846302Z",
+    "lastPingMS": 0.359679,
+    "maxPingDurMS": 0.359679,
+    "lastConnectTime": "2026-11-14T08:04:32.405123399Z",
+    "byDestination": {
+     "http://node1:9000": {
+      "collectedAt": "2026-11-14T08:05:08.123865252Z",
+      "connected": 1,
+      "reconnectCount": 0,
+      "disconnected": 0,
+      "outgoingStreams": 0,
+      "incomingStreams": 0,
+      "outgoingBytes": 55191,
+      "incomingBytes": 9822,
+      "outgoingMessages": 114,
+      "incomingMessages": 113,
+      "outQueue": 0,
+      "lastPongTime": "2026-11-14T08:05:02.404846302Z",
+      "lastPingMS": 0.359679,
+      "maxPingDurMS": 0.359679,
+      "lastConnectTime": "2026-11-14T08:04:32.405123399Z"
+     }
+    }
+   },
+   "batchJobs": {
+    "collected": "2026-11-14T08:05:08.122254267Z",
+    "Jobs": {}
+   }
+  }
+ }
+}

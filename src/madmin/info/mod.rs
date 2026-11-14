@@ -9,13 +9,18 @@ mod part_01_macro_static_str_newtype;
 mod part_02_impl_timed_action;
 mod part_03_sys_config;
 mod part_04_kubernetes_info;
+mod part_05_collectors;
+mod part_06_proc_info;
+mod part_07_fs_types;
 pub use part_01_macro_static_str_newtype::*;
 pub use part_02_impl_timed_action::*;
 pub use part_03_sys_config::*;
 pub use part_04_kubernetes_info::*;
+pub use part_05_collectors::*;
+pub use part_06_proc_info::*;
 
 pub use super::client::*;
 pub use super::logger::{
     LogKind, LogKindAll, LogKindApplication, LogKindError, LogKindEvent, LogKindFatal, LogKindInfo, LogKindMinio, LogKindWarning, LogMask, LogMaskAll,
-    LogMaskApplication, LogMaskMinIO,
+    LogMaskApplication, LogMaskError, LogMaskEvent, LogMaskFatal, LogMaskInfo, LogMaskMinIO, LogMaskWarning,
 };

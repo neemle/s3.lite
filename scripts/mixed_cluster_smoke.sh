@@ -2,6 +2,10 @@
 # Mixed Go/Rust cluster smoke test (DOS-83): Go nodes (the oracle binary) and Rust nodes serve ONE distributed erasure set.
 #   scripts/mixed_cluster_smoke.sh [--kinds go,rust] [--drives 2] [--capture] [--keep] [--log-dir DIR] [--phases a,b,...]
 # kinds   one entry per node, in node order: go|rust (node1 = first entry). Default go,rust (2 nodes); 4 nodes: go,rust,go,rust
+# --tls-ca     like --tls, but the node certificate is issued by a CA (a separate self-signed certificate that is the
+#               only entry of certs/CAs), the way an operator with a private CA runs it
+# --tls        https between all nodes and for every client: a self-signed cert (SAN node1..node8) in the volume
+#               silo-mixed-tls-certs, also installed as CA, so the grid websocket (wss), peer REST, storage REST and lock REST all run over TLS
 # STAGGER=<s>   start the nodes in reverse order, <s> seconds apart (peers boot late)
 # phases  default: up,cross,heal,kill-rust,restart-rust,rollback,reverse  (see run_phase below)
 #           up            start all nodes, wait for the S3 API of each
@@ -18,28 +22,31 @@
 #           reverse       replace the Go nodes by Rust nodes one by one (rolling migration to Rust): reads/writes after each step
 # Needs: docker; the Go oracle binary .check/go_bin/silo-go (scripts/go_oracle); the Rust debug binary in the build volume
 # (SILO_TARGET_VOL, default silo-target-mixed: scripts/dk.sh cargo build); image silo-grid-boto3 (built here if missing).
-# Containers, network and volumes are named silo-mixed-* and are removed at the end (unless --keep).
+# Containers, network and volumes are named silo-mixed-* (MIXED_PREFIX=<name> replaces the prefix) and are removed at the end (unless --keep).
 set -u
 cd "$(dirname "$0")/.."
 export MSYS_NO_PATHCONV=1
-KINDS="go,rust"; DRIVES=2; CAPTURE=0; KEEP=0; PHASES="up,cross,admin,heal,kill-rust,restart-rust,rollback,reverse"
+KINDS="go,rust"; DRIVES=2; CAPTURE=0; KEEP=0; TLS=0; TLS_CA=0; PHASES="up,cross,admin,heal,kill-rust,restart-rust,rollback,reverse"
 LOGDIR=".check/mixed_docker/logs/run-$(date +%Y%m%d-%H%M%S)"
 while [ $# -gt 0 ]; do
   case "$1" in
-    --kinds) KINDS="$2"; shift 2;; --drives) DRIVES="$2"; shift 2;; --capture) CAPTURE=1; shift;; --keep) KEEP=1; shift;;
+    --kinds) KINDS="$2"; shift 2;; --drives) DRIVES="$2"; shift 2;; --capture) CAPTURE=1; shift;; --keep) KEEP=1; shift;; --tls) TLS=1; shift;; --tls-ca) TLS=1; TLS_CA=1; shift;;
     --log-dir) LOGDIR="$2"; shift 2;; --phases) PHASES="$2"; shift 2;; *) echo "unknown option $1"; exit 2;;
   esac
 done
 IFS=, read -r -a KIND <<< "$KINDS"      # KIND[0] = node1
 N=${#KIND[@]}
-NET=silo-mixed-net
+PFX="${MIXED_PREFIX:-silo-mixed}"   # MIXED_PREFIX=<name>: own container/network/volume names (parallel runs)
+NET=$PFX-net
 BIN_VOL="${SILO_TARGET_VOL:-silo-target-mixed}"
 RUST_BIN=/cargo-target/debug/silo
 W="$PWD"; if command -v cygpath >/dev/null 2>&1; then W="$(cygpath -w "$PWD")"; fi
 GOBIN_DIR="$W/.check/go_bin"
 PYIMG=silo-grid-boto3
 ROOT_USER=minioadmin; ROOT_PASS=minioadmin
-ENDPOINTS="http://node{1...$N}/data{1...$DRIVES}"
+SCHEME=http; TLS_ARGS=""; TLS_MOUNT=""; TLS_VOL=$PFX-tls-certs
+if [ "$TLS" = 1 ]; then SCHEME=https; TLS_ARGS="--certs-dir /certs"; TLS_MOUNT="-v $TLS_VOL:/certs:ro"; fi
+ENDPOINTS="$SCHEME://node{1...$N}/data{1...$DRIVES}"
 # Rust bootstrap policy for mixed clusters: the operator declares the MD5 of the Go binary (see src/cmd/bootstrap_peer_server.rs)
 GO_MD5="$(md5sum .check/go_bin/silo-go | cut -d' ' -f1)"
 RUST_EXTRA_ENV="${RUST_EXTRA_ENV--e S3LITE_BOOTSTRAP_GO_CHECKSUM=$GO_MD5}"
@@ -50,12 +57,13 @@ PASS=0; FAIL=0
 say() { echo "=== $(date +%H:%M:%S) $*" | tee -a "$LOGFILE"; }
 ok() { PASS=$((PASS+1)); echo "  ok   $*" | tee -a "$LOGFILE"; }
 bad() { FAIL=$((FAIL+1)); echo "  FAIL $*" | tee -a "$LOGFILE"; }
-node_name() { echo "silo-mixed-node$1"; }
-vol_name() { echo "silo-mixed-vol-n$1-d$2"; }
+node_name() { echo "$PFX-node$1"; }
+vol_name() { echo "$PFX-vol-n$1-d$2"; }
 
 cleanup() {
   for i in $(seq 1 "$N"); do docker rm -f "$(node_name "$i")" >/dev/null 2>&1; done
-  docker rm -f silo-mixed-tcpdump >/dev/null 2>&1
+  docker rm -f $PFX-tcpdump >/dev/null 2>&1
+  [ "$TLS" = 1 ] && docker volume rm "$TLS_VOL" >/dev/null 2>&1
   docker network rm "$NET" >/dev/null 2>&1
   for i in $(seq 1 "$N"); do for d in $(seq 1 "$DRIVES"); do docker volume rm "$(vol_name "$i" "$d")" >/dev/null 2>&1; done; done
 }
@@ -66,21 +74,21 @@ start_node() { # start_node <idx> <kind>
   docker rm -f "$(node_name "$i")" >/dev/null 2>&1
   if [ "$kind" = go ]; then
     docker run -d --name "$(node_name "$i")" --hostname "node$i" --network "$NET" --network-alias "node$i" \
-      -v "$GOBIN_DIR:/bin/gobin:ro" $mounts -e MINIO_ROOT_USER=$ROOT_USER -e MINIO_ROOT_PASSWORD=$ROOT_PASS $GO_EXTRA_ENV \
-      alpine /bin/gobin/silo-go server "$ENDPOINTS" --address :9000 --console-address :9001 >/dev/null
+      -v "$GOBIN_DIR:/bin/gobin:ro" $TLS_MOUNT $mounts -e MINIO_ROOT_USER=$ROOT_USER -e MINIO_ROOT_PASSWORD=$ROOT_PASS $GO_EXTRA_ENV \
+      alpine /bin/gobin/silo-go server "$ENDPOINTS" --address :9000 --console-address :9001 $TLS_ARGS >/dev/null
   else
     docker run -d --name "$(node_name "$i")" --hostname "node$i" --network "$NET" --network-alias "node$i" \
-      -v "$BIN_VOL:/cargo-target:ro" $mounts -e MINIO_ROOT_USER=$ROOT_USER -e MINIO_ROOT_PASSWORD=$ROOT_PASS \
+      -v "$BIN_VOL:/cargo-target:ro" $TLS_MOUNT $mounts -e MINIO_ROOT_USER=$ROOT_USER -e MINIO_ROOT_PASSWORD=$ROOT_PASS \
       -e RUST_BACKTRACE=1 $RUST_EXTRA_ENV ${RUST_NODE_ENV:-} \
-      silo-dev "$RUST_BIN" server "$ENDPOINTS" --address :9000 --console-address :9001 >/dev/null
+      silo-dev "$RUST_BIN" server "$ENDPOINTS" --address :9000 --console-address :9001 $TLS_ARGS >/dev/null
   fi
   KIND[$((i-1))]="$kind"
 }
 
-py() { docker run --rm --network "$NET" -v "$W\\scripts:/s:ro" $PYIMG python /s/mixed_cluster_smoke.py "$@" 2>&1 | tee -a "$LOGFILE"; return "${PIPESTATUS[0]}"; }
+py() { docker run --rm --network "$NET" -e SMOKE_INSECURE="$TLS" -v "$W\\scripts:/s:ro" $PYIMG python /s/mixed_cluster_smoke.py "$@" 2>&1 | tee -a "$LOGFILE"; return "${PIPESTATUS[0]}"; }
 # check <description> <client args...>: runs the python client, counts ok / fail
 chk() { local what="$1"; shift; if py "$@" >/dev/null; then ok "$what"; else bad "$what"; py "$@" | tail -5; fi; }
-ep() { echo "http://node$1:9000"; }
+ep() { echo "$SCHEME://node$1:9000"; }
 snap_logs() { local i; for i in $(seq 1 "$N"); do docker logs "$(node_name "$i")" > "$LOGDIR/node$i.${KIND[$((i-1))]}.$1.log" 2>&1; done; }
 indices_of() { local i; for i in $(seq 1 "$N"); do [ "${KIND[$((i-1))]}" = "$1" ] && echo "$i"; done; }
 first_of() { indices_of "$1" | head -1; }
@@ -118,7 +126,7 @@ phase_up() {
   for i in $(seq 1 "$N"); do
     start_node "$i" "${KIND[$((i-1))]}"
     if [ "$i" = 1 ] && [ "$CAPTURE" = 1 ]; then
-      docker run -d --name silo-mixed-tcpdump --network "container:$(node_name 1)" --cap-add NET_ADMIN --cap-add NET_RAW \
+      docker run -d --name $PFX-tcpdump --network "container:$(node_name 1)" --cap-add NET_ADMIN --cap-add NET_RAW \
         -v "$W\\.check\\mixed_docker\\pcap:/pcap" alpine sh -c \
         "apk add --no-cache tcpdump >/dev/null 2>&1 && tcpdump -i any -s 0 -U -w /pcap/${PCAP_NAME:-capture}.pcap tcp port 9000" >/dev/null
       sleep 6
@@ -148,7 +156,7 @@ phase_cross() {
 
 admin_cli() { # admin_cli <idx> [args...]  (madmin client built from go-src: .check/go_bin/oracle-admin)
   local i="$1"; shift
-  docker run --rm --network "$NET" -v "$GOBIN_DIR:/b:ro" alpine /b/oracle-admin "http://node$i:9000" $ROOT_USER $ROOT_PASS "$@"
+  docker run --rm --network "$NET" -v "$GOBIN_DIR:/b:ro" alpine /b/oracle-admin "$SCHEME://node$i:9000" $ROOT_USER $ROOT_PASS "$@"
 }
 
 phase_admin() {
@@ -194,7 +202,7 @@ phase_heal() {
   local k i
   for k in go rust; do
     i=$(first_of "$k"); [ -z "$i" ] && continue
-    if docker run --rm --network "$NET" -v "$GOBIN_DIR:/b:ro" alpine /b/oracle-admin "http://node$i:9000" $ROOT_USER $ROOT_PASS heal > "$LOGDIR/heal.node$i.$k.txt" 2>&1; then
+    if docker run --rm --network "$NET" -v "$GOBIN_DIR:/b:ro" alpine /b/oracle-admin "$SCHEME://node$i:9000" $ROOT_USER $ROOT_PASS heal > "$LOGDIR/heal.node$i.$k.txt" 2>&1; then
       ok "admin heal via node$i ($k): $(tail -1 "$LOGDIR/heal.node$i.$k.txt" | tr -d '\r' | cut -c1-120)"
     else
       bad "admin heal via node$i ($k): $(tail -2 "$LOGDIR/heal.node$i.$k.txt" | tr -d '\r' | tr '\n' ' ' | cut -c1-200)"
@@ -277,12 +285,30 @@ run_phase() { case "$1" in
   up) phase_up;; cross) phase_cross;; admin) phase_admin;; heal) phase_heal;; kill-rust) phase_kill_rust;; restart-rust) phase_restart_rust;;
   rollback) phase_rollback;; reverse) phase_reverse;; *) echo "unknown phase $1"; return 2;; esac; }
 
+make_ca_certs() { # CA (CN=silo-test-ca) -> leaf for node1..node8 + localhost; only the CA is installed in certs/CAs
+  docker run --rm -v "$TLS_VOL:/certs" alpine sh -c 'apk add -q openssl >/dev/null && cd /certs && mkdir CAs &&
+    openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -keyout ca.key -out CAs/ca.crt -subj "/CN=silo-test-ca" 2>/dev/null &&
+    printf "[req]\ndistinguished_name=dn\nprompt=no\n[dn]\nCN=node1\n" > leaf.cnf &&
+    printf "subjectAltName=DNS:localhost,DNS:node1,DNS:node2,DNS:node3,DNS:node4,DNS:node5,DNS:node6,DNS:node7,DNS:node8,IP:127.0.0.1\nextendedKeyUsage=serverAuth,clientAuth\n" > leaf.ext &&
+    openssl req -new -newkey rsa:2048 -nodes -keyout private.key -out leaf.csr -config leaf.cnf 2>/dev/null &&
+    openssl x509 -req -in leaf.csr -CA CAs/ca.crt -CAkey ca.key -CAcreateserial -out public.crt -days 3650 -extfile leaf.ext 2>/dev/null &&
+    rm -f ca.key leaf.csr leaf.cnf leaf.ext CAs/ca.srl ca.srl && chmod -R a+rX /certs && chmod 644 private.key'
+}
+make_certs() { # self-signed cert for node1..node8 (+ localhost), also installed as the only CA (certs/CAs) like an operator would
+  docker volume rm "$TLS_VOL" >/dev/null 2>&1; docker volume create "$TLS_VOL" >/dev/null
+  if [ "$TLS_CA" = 1 ]; then make_ca_certs; return; fi
+  docker run --rm -v "$TLS_VOL:/certs" alpine sh -c 'apk add -q openssl >/dev/null && cd /certs && mkdir CAs &&
+    printf "[req]\ndistinguished_name=dn\nx509_extensions=v3\nprompt=no\n[dn]\nCN=node1\n[v3]\nsubjectAltName=DNS:localhost,DNS:node1,DNS:node2,DNS:node3,DNS:node4,DNS:node5,DNS:node6,DNS:node7,DNS:node8,IP:127.0.0.1\n" > c.cnf &&
+    openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -keyout private.key -out public.crt -config c.cnf 2>/dev/null &&
+    cp public.crt CAs/ca.crt && rm c.cnf && chmod -R a+rX /certs && chmod 644 private.key'
+}
 docker image inspect $PYIMG >/dev/null 2>&1 || docker build -q -t $PYIMG -f .check/grid_docker/Dockerfile.boto3 .check/grid_docker >/dev/null
 cleanup
+[ "$TLS" = 1 ] && make_certs
 IFS=, read -r -a PH <<< "$PHASES"
 for p in "${PH[@]}"; do run_phase "$p" || { bad "phase $p aborted"; break; }; done
 snap_logs final
-[ "$CAPTURE" = 1 ] && docker stop silo-mixed-tcpdump >/dev/null 2>&1
+[ "$CAPTURE" = 1 ] && docker stop $PFX-tcpdump >/dev/null 2>&1
 say "result: $PASS ok, $FAIL FAIL (kinds $KINDS, logs in $LOGDIR)"
 [ "$KEEP" = 1 ] || cleanup
 [ "$FAIL" = 0 ]

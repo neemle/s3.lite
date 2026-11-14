@@ -126,7 +126,8 @@ fn is_zero_duration(d: &std::time::Duration) -> bool {
 // ListBatchJobsResult returned by ListBatchJobs
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ListBatchJobsResult {
-    #[serde(rename = "jobs", default)]
+    // Go appends to a nil slice: no jobs is `"jobs": null`
+    #[serde(rename = "jobs", default, serialize_with = "crate::madmin::gomap::null_if_empty_vec", deserialize_with = "crate::madmin::gomap::vec_null_ok")]
     pub Jobs: Vec<BatchJobResult>,
 }
 

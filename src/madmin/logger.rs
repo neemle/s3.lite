@@ -14,9 +14,16 @@ use chrono::{DateTime, Utc};
 #[serde(transparent)]
 pub struct LogMask(pub u64);
 
-pub const LogMaskMinIO: LogMask = LogMask(1 << 0);
-pub const LogMaskApplication: LogMask = LogMask(1 << 1);
-pub const LogMaskAll: LogMask = LogMask(LogMaskMinIO.0 | LogMaskApplication.0);
+// madmin-go api-log.go: LogMaskMinIO = 1 << iota, then one bit per level, LogMaskAll = (1 << iota) - 1 (iota = 7
+// there).
+pub const LogMaskMinIO: LogMask = LogMask(1 << 0); // Deprecated Jan 2024
+pub const LogMaskApplication: LogMask = LogMask(1 << 1); // Deprecated Jan 2024
+pub const LogMaskFatal: LogMask = LogMask(1 << 2);
+pub const LogMaskWarning: LogMask = LogMask(1 << 3);
+pub const LogMaskError: LogMask = LogMask(1 << 4);
+pub const LogMaskEvent: LogMask = LogMask(1 << 5);
+pub const LogMaskInfo: LogMask = LogMask(1 << 6);
+pub const LogMaskAll: LogMask = LogMask((1 << 7) - 1);
 
 impl LogMask {
     /// Contains returns whether all bits in `other` are present in m.
@@ -36,6 +43,12 @@ impl LogMask {
         }
         if self.0 & LogMaskApplication.0 != 0 {
             v.push("application");
+        }
+        let levels = [(LogMaskFatal, "fatal"), (LogMaskWarning, "warning"), (LogMaskError, "error")];
+        for (m, n) in levels.into_iter().chain([(LogMaskEvent, "event"), (LogMaskInfo, "info")]) {
+            if self.0 & m.0 != 0 {
+                v.push(n);
+            }
         }
         v.join(",")
     }
@@ -87,13 +100,17 @@ pub const LogKindEvent: &str = "EVENT";
 pub const LogKindInfo: &str = "INFO";
 
 impl LogKind {
-    /// LogMask returns the mask based on the kind; unknown kinds return the zero mask.
+    /// LogMask returns the mask based on the kind; any other kind (also LogKindAll) is LogMaskAll.
     pub fn LogMask(&self) -> LogMask {
         match self.0.as_str() {
             LogKindMinio => LogMaskMinIO,
             LogKindApplication => LogMaskApplication,
-            LogKindAll => LogMaskAll,
-            _ => LogMask(0),
+            LogKindFatal => LogMaskFatal,
+            LogKindWarning => LogMaskWarning,
+            LogKindError => LogMaskError,
+            LogKindEvent => LogMaskEvent,
+            LogKindInfo => LogMaskInfo,
+            _ => LogMaskAll,
         }
     }
 
@@ -172,6 +189,8 @@ pub mod log {
     #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
     #[serde(default)]
     pub struct Entry {
+        #[serde(rename = "site", skip_serializing_if = "String::is_empty")]
+        pub Site: String,
         #[serde(rename = "deploymentid", skip_serializing_if = "String::is_empty")]
         pub DeploymentID: String,
         #[serde(rename = "level")]
@@ -186,6 +205,10 @@ pub mod log {
         pub RemoteHost: String,
         #[serde(rename = "host", skip_serializing_if = "String::is_empty")]
         pub Host: String,
+        #[serde(rename = "requestHost", skip_serializing_if = "String::is_empty")]
+        pub RequestHost: String,
+        #[serde(rename = "requestNode", skip_serializing_if = "String::is_empty")]
+        pub RequestNode: String,
         #[serde(rename = "requestID", skip_serializing_if = "String::is_empty")]
         pub RequestID: String,
         #[serde(rename = "userAgent", skip_serializing_if = "String::is_empty")]
@@ -199,6 +222,9 @@ pub mod log {
     impl Default for Entry {
         fn default() -> Self {
             Entry {
+                Site: String::new(),
+                RequestHost: String::new(),
+                RequestNode: String::new(),
                 DeploymentID: String::new(),
                 Level: String::new(),
                 LogKind: String::new(),
@@ -222,21 +248,29 @@ pub mod log {
         pub Entry: Entry,
         #[serde(rename = "ConsoleMsg")]
         pub ConsoleMsg: String,
-        #[serde(rename = "node", skip_serializing_if = "String::is_empty")]
+        // no omitempty: `"node":""` is written for a single node deployment
+        #[serde(rename = "node")]
         pub NodeName: String,
     }
 
     impl Info {
+        /// Mask returns the mask based on the error level.
+        pub fn Mask(&self) -> u64 {
+            LogKind(self.Entry.Level.clone()).LogMask().Mask()
+        }
+
         /// SendLog returns true if log pertains to node specified in args.
         pub fn SendLog(&self, node: &str, logKind: LogMask) -> bool {
-            let nodeFltr = node.is_empty() || self.NodeName.eq_ignore_ascii_case(node);
-            nodeFltr && logKind.Contains(LogMaskMinIO)
+            if logKind.Contains(LogKind(self.Entry.Level.clone()).LogMask()) {
+                return node.is_empty() || (self.NodeName.eq_ignore_ascii_case(node) && !self.Entry.Time.IsZero());
+            }
+            false
         }
     }
 
     impl crate::internal::pubsub::Maskable for Info {
         fn Mask(&self) -> u64 {
-            LogMaskAll.0
+            Info::Mask(self)
         }
     }
 }

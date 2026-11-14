@@ -11,6 +11,7 @@ usage: mixed_cluster_smoke.py <command> <endpoint> [args]
 Content is generated from the key, so any node can verify what any other node wrote. Exit code 0 = all checks passed.
 """
 import hashlib
+import os
 import sys
 import time
 
@@ -28,6 +29,7 @@ VBUCKET = "mixverbkt"
 def client(endpoint):
     return boto3.client(
         "s3", endpoint_url=endpoint, aws_access_key_id=AK, aws_secret_access_key=SK, region_name="us-east-1",
+        verify=os.environ.get("SMOKE_INSECURE") != "1",
         config=Config(signature_version="s3v4", s3={"addressing_style": "path"},
                       retries={"max_attempts": 1}, connect_timeout=20, read_timeout=120))
 
@@ -205,7 +207,13 @@ def admin_get(ep, path):
     from botocore.credentials import Credentials
     req = AWSRequest(method="GET", url=ep + path)
     S3SigV4Auth(Credentials(AK, SK), "s3", "us-east-1").add_auth(req)
-    r = urllib.request.urlopen(urllib.request.Request(ep + path, headers=dict(req.headers.items())), timeout=60)
+    ctx = None
+    if os.environ.get("SMOKE_INSECURE") == "1":
+        import ssl
+        ctx = ssl.create_default_context()
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+    r = urllib.request.urlopen(urllib.request.Request(ep + path, headers=dict(req.headers.items())), timeout=60, context=ctx)
     return json.loads(r.read())
 
 

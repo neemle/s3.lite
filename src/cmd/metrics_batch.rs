@@ -4,16 +4,88 @@ use super::*;
 use crate::prelude::*;
 use crate::madmin;
 
-// TODO(port): Go embeds madmin.RealtimeMetrics (JSON-inlined); `aggregated`/`by_host` of the embedded struct are
-// shadowed by the outer fields in Go. Embedded fields are kept as flattened members and accessed explicitly.
-#[derive(Clone, Default, Serialize, Deserialize)]
+// Go embeds madmin.RealtimeMetrics; the outer `aggregated` / `by_host` shadow the embedded ones (encoding/json keeps
+// only the outermost field of a name), so the wire object is errors, hosts, by_disk, final (embedded, field order of
+// the struct), then the outer aggregated and by_host. serde `flatten` would write `aggregated` twice and refuse to
+// read it back.
+#[derive(Clone, Default)]
 pub struct realtimeMetrics {
-    #[serde(flatten)]
     pub RealtimeMetrics: madmin::RealtimeMetrics,
-    #[serde(rename = "aggregated")]
     pub Aggregated: realtimeMetricGroups,
-    #[serde(rename = "by_host", default, skip_serializing_if = "HashMap::is_empty")]
     pub ByHost: HashMap<String, realtimeMetricGroups>,
+}
+
+#[derive(Serialize)]
+struct realtimeMetricsOut<'a> {
+    #[serde(rename = "errors", skip_serializing_if = "Vec::is_empty")]
+    errors: &'a Vec<String>,
+    hosts: &'a Vec<String>,
+    #[serde(rename = "by_disk", skip_serializing_if = "HashMap::is_empty", serialize_with = "sorted_ref")]
+    by_disk: &'a HashMap<String, madmin::DiskMetric>,
+    #[serde(rename = "final")]
+    final_: bool,
+    aggregated: &'a realtimeMetricGroups,
+    #[serde(rename = "by_host", skip_serializing_if = "HashMap::is_empty", serialize_with = "sorted_ref")]
+    by_host: &'a HashMap<String, realtimeMetricGroups>,
+}
+
+// encoding/json writes map keys sorted.
+type SerResult<S> = std::result::Result<<S as serde::Serializer>::Ok, <S as serde::Serializer>::Error>;
+
+fn sorted_ref<S: serde::Serializer, V: Serialize>(m: &&HashMap<String, V>, s: S) -> SerResult<S> {
+    s.collect_map(m.iter().collect::<std::collections::BTreeMap<_, _>>())
+}
+
+fn sorted_jobs<S: serde::Serializer, V: Serialize>(m: &HashMap<String, V>, s: S) -> SerResult<S> {
+    s.collect_map(m.iter().collect::<std::collections::BTreeMap<_, _>>())
+}
+
+// Go decodes `null` into a nil slice / map, so every member is optional here.
+#[derive(Deserialize, Default)]
+struct realtimeMetricsIn {
+    #[serde(default)]
+    errors: Option<Vec<String>>,
+    #[serde(default)]
+    hosts: Option<Vec<String>>,
+    #[serde(default)]
+    by_disk: Option<HashMap<String, madmin::DiskMetric>>,
+    #[serde(default, rename = "final")]
+    final_: Option<bool>,
+    #[serde(default)]
+    aggregated: Option<realtimeMetricGroups>,
+    #[serde(default)]
+    by_host: Option<HashMap<String, realtimeMetricGroups>>,
+}
+
+impl Serialize for realtimeMetrics {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+        realtimeMetricsOut {
+            errors: &self.RealtimeMetrics.Errors,
+            hosts: &self.RealtimeMetrics.Hosts,
+            by_disk: &self.RealtimeMetrics.ByDisk,
+            final_: self.RealtimeMetrics.Final,
+            aggregated: &self.Aggregated,
+            by_host: &self.ByHost,
+        }
+        .serialize(s)
+    }
+}
+
+impl<'de> Deserialize<'de> for realtimeMetrics {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        let w = realtimeMetricsIn::deserialize(d)?;
+        Ok(realtimeMetrics {
+            RealtimeMetrics: madmin::RealtimeMetrics {
+                Errors: w.errors.unwrap_or_default(),
+                Hosts: w.hosts.unwrap_or_default(),
+                ByDisk: w.by_disk.unwrap_or_default(),
+                Final: w.final_.unwrap_or_default(),
+                ..Default::default()
+            },
+            Aggregated: w.aggregated.unwrap_or_default(),
+            ByHost: w.by_host.unwrap_or_default(),
+        })
+    }
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -28,6 +100,7 @@ pub struct realtimeMetricGroups {
 pub struct batchJobMetricsReport {
     #[serde(rename = "collected")]
     pub CollectedAt: crate::domain::kernel::gotime::Time,
+    #[serde(serialize_with = "sorted_jobs")]
     pub Jobs: HashMap<String, batchJobStatusMetric>,
 }
 

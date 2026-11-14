@@ -41,6 +41,9 @@ use crate::pkg::net as xnet;
 use crate::pkg::policy;
 use super::*;
 
+// Minimum gap between the first healthinfo message (version, deployment id) and the next one, see HealthInfoHandler.
+pub const healthInfoFirstGapMs: u64 = 100;
+
 impl adminAPIHandlers {
     // HealthInfoHandler - GET /minio/admin/v3/healthinfo
     // ----------
@@ -118,6 +121,7 @@ impl adminAPIHandlers {
 
         let mut ticker = tokio::time::interval(Duration::from_secs(5));
         ticker.tick().await;
+        let mut firstSent = false;
 
         loop {
             tokio::select! {
@@ -131,9 +135,17 @@ impl adminAPIHandlers {
                     if let Err(err) = w.Write(&b) {
                         return;
                     }
-                    if healthInfoCh.len() == 0 {
-                        // Flush if nothing is queued
-                        xhttp::Flush(w);
+                    // Go's healthInfoCh is unbuffered, so len(healthInfoCh) is always 0 and every message is flushed on
+                    // its own. This channel has one slot, hence the flush is unconditional.
+                    xhttp::Flush(w);
+                    if !firstSent {
+                        firstSent = true;
+                        // madmin.ServerHealthInfo decodes the first message (version) with a json.Decoder whose read
+                        // buffer is thrown away afterwards: every later message that is already buffered on the
+                        // client when it reads the first one is lost, and `mc support diag` then waits forever for
+                        // the last message. Go's collectors take long enough to keep the messages apart; these are
+                        // fast, so keep them apart.
+                        tokio::time::sleep(Duration::from_millis(healthInfoFirstGapMs)).await;
                     }
                 }
                 _ = ticker.tick() => {

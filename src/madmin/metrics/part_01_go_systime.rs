@@ -30,17 +30,20 @@ pub struct MetricType(pub u64);
 // MetricsNone indicates no metrics.
 pub const MetricsNone: MetricType = MetricType(0);
 
-pub const MetricsScanner: MetricType = MetricType(1 << 1);
-pub const MetricsDisk: MetricType = MetricType(1 << 2);
-pub const MetricsOS: MetricType = MetricType(1 << 3);
-pub const MetricsBatchJobs: MetricType = MetricType(1 << 4);
-pub const MetricsSiteResync: MetricType = MetricType(1 << 5);
-pub const MetricNet: MetricType = MetricType(1 << 6);
-pub const MetricsMem: MetricType = MetricType(1 << 7);
-pub const MetricsCPU: MetricType = MetricType(1 << 8);
-pub const MetricsRPC: MetricType = MetricType(1 << 9);
+// Go: one const block with `MetricsScanner MetricType = 1 << iota` (iota = 0 here: MetricsNone is declared in
+// another block),
+// so MetricsScanner is bit 0. mc sends these bit values in `types=`.
+pub const MetricsScanner: MetricType = MetricType(1 << 0);
+pub const MetricsDisk: MetricType = MetricType(1 << 1);
+pub const MetricsOS: MetricType = MetricType(1 << 2);
+pub const MetricsBatchJobs: MetricType = MetricType(1 << 3);
+pub const MetricsSiteResync: MetricType = MetricType(1 << 4);
+pub const MetricNet: MetricType = MetricType(1 << 5);
+pub const MetricsMem: MetricType = MetricType(1 << 6);
+pub const MetricsCPU: MetricType = MetricType(1 << 7);
+pub const MetricsRPC: MetricType = MetricType(1 << 8);
+pub const MetricsRuntime: MetricType = MetricType(1 << 9);
 
-// MetricsAll must be last.
 pub const MetricsAll: MetricType = MetricType((1 << 10) - 1);
 
 impl std::ops::BitOr for MetricType {
@@ -111,6 +114,112 @@ pub struct Metrics {
     pub CPU: Option<CPUMetrics>,
     #[serde(rename = "rpc", default, skip_serializing_if = "Option::is_none")]
     pub RPC: Option<RPCMetrics>,
+    #[serde(rename = "go", default, skip_serializing_if = "Option::is_none")]
+    pub Go: Option<RuntimeMetrics>,
+}
+
+pub(super) fn is_zero_i32(v: &i32) -> bool {
+    *v == 0
+}
+
+// encoding/json writes map keys sorted: every map of the metrics types goes through this.
+pub(super) fn sorted<S, K, V>(m: &HashMap<K, V>, s: S) -> std::result::Result<S::Ok, S::Error>
+where
+    S: serde::Serializer,
+    K: Serialize + Ord,
+    V: Serialize,
+{
+    s.collect_map(m.iter().collect::<std::collections::BTreeMap<_, _>>())
+}
+
+// Option<map>: nil is written as null (callers skip it), a present map is written sorted.
+pub(super) fn sorted_opt<S, K, V>(m: &Option<HashMap<K, V>>, s: S) -> std::result::Result<S::Ok, S::Error>
+where
+    S: serde::Serializer,
+    K: Serialize + Ord,
+    V: Serialize,
+{
+    match m {
+        Some(m) => sorted(m, s),
+        None => s.serialize_none(),
+    }
+}
+
+// Go writes a nil slice / map as `null` and reads `null` as nil: such a member decodes to the empty value.
+pub(super) fn null_default<'de, D, T>(d: D) -> std::result::Result<T, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Default + serde::Deserialize<'de>,
+{
+    Ok(Option::<T>::deserialize(d)?.unwrap_or_default())
+}
+
+// A Go slice that was never filled is nil, which encoding/json writes as `null` (not `[]`).
+pub(super) fn nil_if_empty<S, T>(v: &Vec<T>, s: S) -> std::result::Result<S::Ok, S::Error>
+where
+    S: serde::Serializer,
+    T: Serialize,
+{
+    if v.is_empty() {
+        s.serialize_none()
+    } else {
+        v.serialize(s)
+    }
+}
+
+// RuntimeMetrics contains metrics for the go runtime (runtime/metrics); histograms are {counts, buckets} objects.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct RuntimeMetrics {
+    // UintMetrics contains KindUint64 values
+    #[serde(rename = "uintMetrics", default, skip_serializing_if = "HashMap::is_empty", serialize_with = "sorted")]
+    pub UintMetrics: HashMap<String, u64>,
+    // FloatMetrics contains KindFloat64 values
+    #[serde(rename = "floatMetrics", default, skip_serializing_if = "HashMap::is_empty", serialize_with = "sorted")]
+    pub FloatMetrics: HashMap<String, f64>,
+    // HistMetrics contains KindFloat64Histogram values
+    #[serde(rename = "histMetrics", default, skip_serializing_if = "HashMap::is_empty", serialize_with = "sorted")]
+    pub HistMetrics: HashMap<String, Float64Histogram>,
+    // N tracks the number of merged entries.
+    #[serde(rename = "n", default)]
+    pub N: i32,
+}
+
+// Float64Histogram is the local copy of runtime/metrics.Float64Histogram (localF64H).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Float64Histogram {
+    #[serde(rename = "counts", default, skip_serializing_if = "Vec::is_empty")]
+    pub Counts: Vec<u64>,
+    #[serde(rename = "buckets", default, skip_serializing_if = "Vec::is_empty")]
+    pub Buckets: Vec<f64>,
+}
+
+impl Float64Histogram {
+    // Merge other into the histogram: the first one is taken as is, later ones are added when the buckets agree.
+    fn merge(&mut self, other: &Float64Histogram) {
+        if self.Buckets.is_empty() {
+            *self = other.clone();
+        } else if self.Buckets.len() == other.Buckets.len() {
+            for (e, count) in self.Counts.iter_mut().zip(&other.Counts) {
+                *e += *count;
+            }
+        }
+    }
+}
+
+impl RuntimeMetrics {
+    // Merge other into 'm'.
+    pub fn Merge(&mut self, other: &RuntimeMetrics) {
+        for (k, v) in &other.UintMetrics {
+            *self.UintMetrics.entry(k.clone()).or_insert(0) += *v;
+        }
+        for (k, v) in &other.FloatMetrics {
+            *self.FloatMetrics.entry(k.clone()).or_insert(0.0) += *v;
+        }
+        for (k, v) in &other.HistMetrics {
+            self.HistMetrics.entry(k.clone()).or_default().merge(v);
+        }
+        self.N += other.N;
+    }
 }
 
 // merge_opt merges `other` into `dst`, cloning when dst is empty.
@@ -134,6 +243,7 @@ impl Metrics {
         merge_opt(&mut self.Mem, &other.Mem, |a, b| a.Merge(b));
         merge_opt(&mut self.CPU, &other.CPU, |a, b| a.Merge(b));
         merge_opt(&mut self.RPC, &other.RPC, |a, b| a.Merge(b));
+        merge_opt(&mut self.Go, &other.Go, |a, b| a.Merge(b));
     }
 }
 
@@ -151,10 +261,10 @@ pub struct RealtimeMetrics {
     #[serde(rename = "aggregated", default)]
     pub Aggregated: Metrics,
     // ByHost contains metrics for each host if requested.
-    #[serde(rename = "by_host", default, skip_serializing_if = "HashMap::is_empty")]
+    #[serde(rename = "by_host", default, skip_serializing_if = "HashMap::is_empty", serialize_with = "sorted")]
     pub ByHost: HashMap<String, Metrics>,
     // ByDisk contains metrics for each disk if requested.
-    #[serde(rename = "by_disk", default, skip_serializing_if = "HashMap::is_empty")]
+    #[serde(rename = "by_disk", default, skip_serializing_if = "HashMap::is_empty", serialize_with = "sorted")]
     pub ByDisk: HashMap<String, DiskMetric>,
     // Final indicates whether this is the final packet and the receiver can exit.
     #[serde(rename = "final", default)]
@@ -212,9 +322,9 @@ pub(super) fn merge_timed_map(dst: &mut HashMap<String, TimedAction>, other: &Ha
 // ScannerMetricsLastMinute holds last minute scanner stats.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ScannerMetricsLastMinute {
-    #[serde(rename = "actions", default, skip_serializing_if = "HashMap::is_empty")]
+    #[serde(rename = "actions", default, skip_serializing_if = "HashMap::is_empty", serialize_with = "sorted")]
     pub Actions: HashMap<String, TimedAction>,
-    #[serde(rename = "ilm", default, skip_serializing_if = "HashMap::is_empty")]
+    #[serde(rename = "ilm", default, skip_serializing_if = "HashMap::is_empty", serialize_with = "sorted")]
     pub ILM: HashMap<String, TimedAction>,
 }
 
@@ -235,22 +345,27 @@ pub struct ScannerMetrics {
 
     // History of when last cycles completed
     #[serde(rename = "cycle_complete_times", default)]
+    #[serde(deserialize_with = "null_default", serialize_with = "nil_if_empty")]
     pub CyclesCompletedAt: Vec<crate::domain::kernel::gotime::Time>,
 
     // Number of accumulated operations by type since server restart.
     #[serde(rename = "ongoing_buckets", default)]
     pub OngoingBuckets: i32,
 
+    // Stats per bucket, a map between bucket name and scan stats in all erasure sets (BucketScanInfo has no json tags).
+    #[serde(rename = "per_bucket_stats", default, skip_serializing_if = "HashMap::is_empty", serialize_with = "sorted")]
+    pub PerBucketStats: HashMap<String, Vec<serde_json::Value>>,
+
     // Number of accumulated operations by type since server restart.
-    #[serde(rename = "life_time_ops", default, skip_serializing_if = "HashMap::is_empty")]
+    #[serde(rename = "life_time_ops", default, skip_serializing_if = "HashMap::is_empty", serialize_with = "sorted")]
     pub LifeTimeOps: HashMap<String, u64>,
 
     // Number of accumulated ILM operations by type since server restart.
-    #[serde(rename = "ilm_ops", default, skip_serializing_if = "HashMap::is_empty")]
+    #[serde(rename = "ilm_ops", default, skip_serializing_if = "HashMap::is_empty", serialize_with = "sorted")]
     pub LifeTimeILM: HashMap<String, u64>,
 
     // Last minute operation statistics.
-    #[serde(rename = "LastMinute", default)]
+    #[serde(rename = "last_minute", default)]
     pub LastMinute: ScannerMetricsLastMinute,
 
     // Currently active path(s) being scanned.
@@ -348,7 +463,7 @@ impl DiskIOStats {
 // DiskMetricLastMinute holds last minute disk operation stats.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct DiskMetricLastMinute {
-    #[serde(rename = "operations", default, skip_serializing_if = "HashMap::is_empty")]
+    #[serde(rename = "operations", default, skip_serializing_if = "HashMap::is_empty", serialize_with = "sorted")]
     pub Operations: HashMap<String, TimedAction>,
 }
 
@@ -364,19 +479,19 @@ pub struct DiskMetric {
     pub NDisks: i32,
 
     // Offline disks
-    #[serde(rename = "offline", default)]
+    #[serde(rename = "offline", default, skip_serializing_if = "is_zero_i32")]
     pub Offline: i32,
 
     // Healing disks
-    #[serde(rename = "healing", default)]
+    #[serde(rename = "healing", default, skip_serializing_if = "is_zero_i32")]
     pub Healing: i32,
 
     // Number of accumulated operations by type since server restart.
-    #[serde(rename = "life_time_ops", default, skip_serializing_if = "HashMap::is_empty")]
+    #[serde(rename = "life_time_ops", default, skip_serializing_if = "HashMap::is_empty", serialize_with = "sorted")]
     pub LifeTimeOps: HashMap<String, u64>,
 
     // Last minute statistics.
-    #[serde(rename = "LastMinute", default)]
+    #[serde(rename = "last_minute", default)]
     pub LastMinute: DiskMetricLastMinute,
 
     // IOStats contains IO stats of all disks

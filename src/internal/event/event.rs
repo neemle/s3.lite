@@ -52,7 +52,7 @@ pub struct Object {
     pub ETag: String,
     #[serde(rename = "contentType", default, skip_serializing_if = "String::is_empty")]
     pub ContentType: String,
-    #[serde(rename = "userMetadata", default, skip_serializing_if = "HashMap::is_empty")]
+    #[serde(rename = "userMetadata", default, skip_serializing_if = "HashMap::is_empty", serialize_with = "sorted_map")]
     pub UserMetadata: HashMap<String, String>,
     #[serde(rename = "versionId", default, skip_serializing_if = "String::is_empty")]
     pub VersionID: String,
@@ -84,6 +84,11 @@ pub struct Source {
     pub UserAgent: String,
 }
 
+// encoding/json writes map keys sorted.
+fn sorted_map<S: serde::Serializer>(m: &HashMap<String, String>, s: S) -> std::result::Result<S::Ok, S::Error> {
+    s.collect_map(m.iter().collect::<std::collections::BTreeMap<_, _>>())
+}
+
 // Event represents event notification information defined in
 // http://docs.aws.amazon.com/AmazonS3/latest/dev/notification-content-structure.html.
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -100,9 +105,9 @@ pub struct Event {
     pub EventName: Name,
     #[serde(rename = "userIdentity")]
     pub UserIdentity: Identity,
-    #[serde(rename = "requestParameters")]
+    #[serde(rename = "requestParameters", serialize_with = "sorted_map")]
     pub RequestParameters: HashMap<String, String>,
-    #[serde(rename = "responseElements")]
+    #[serde(rename = "responseElements", serialize_with = "sorted_map")]
     pub ResponseElements: HashMap<String, String>,
     #[serde(rename = "s3")]
     pub S3: Metadata,

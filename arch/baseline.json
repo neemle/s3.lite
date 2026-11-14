@@ -5,9 +5,9 @@
   "modules_declared": 623,
   "modules_with_files": 586,
   "modules_in_graph": 608,
-  "files_scanned": 1810,
-  "edges": 3274,
-  "references": 13384,
+  "files_scanned": 1822,
+  "edges": 3275,
+  "references": 13385,
   "violating_pairs": 226,
   "violating_refs": 1011,
   "by_kind": {
@@ -114,8 +114,8 @@
    }
   },
   "shim_use": {
-   "edges": 1672,
-   "refs": 6309,
+   "edges": 1673,
+   "refs": 6305,
    "keys": 1250
   },
   "shim_out": {
@@ -1370,8 +1370,8 @@
   "internal::rest->shim-prelude": 4,
   "internal::s3select->shim-prelude": 54,
   "internal::s3select->shim-real-crate": 1,
-  "internal::s3select->shim-sdk-s3select": 18,
-  "internal::s3select->shim-stdlib": 33,
+  "internal::s3select->shim-sdk-s3select": 17,
+  "internal::s3select->shim-stdlib": 30,
   "internal::store->shim-kernel-helper": 3,
   "internal::store->shim-prelude": 1,
   "internal::store::batch->shim-kernel-helper": 1,

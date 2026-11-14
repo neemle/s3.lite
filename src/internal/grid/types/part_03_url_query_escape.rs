@@ -198,5 +198,35 @@ impl_RoundTripper_serde!(
     crate::internal::dsync::LockArgs,
     crate::internal::dsync::LockResp,
     crate::cmd::realtimeMetrics,
-    crate::internal::bucket::bandwidth::BucketBandwidthReport,
 );
+
+// bandwidth.BucketBandwidthReport: the msgp code generator cannot write a map keyed by a struct, so the generated Go
+// MarshalMsg is `append(o, 0x80)` - an EMPTY map whatever the report holds - and UnmarshalMsg skips every key it reads
+// (monitor_gen.go). This is the wire format of getBandwidthRPC, byte for byte (tests/golden_peer_vectors.rs); the
+// report of a peer therefore never carries data, in Go and here alike.
+// msgp.Skip: one value of any type, whatever it holds.
+fn msgp_skip_value(b: &[u8]) -> Result<&[u8]> {
+    use serde::Deserialize;
+    let mut rest = b;
+    let mut de = rmp_serde::Deserializer::new(&mut rest);
+    serde::de::IgnoredAny::deserialize(&mut de).map_err(|e| anyhow!("msgp: {}", e))?;
+    drop(de);
+    Ok(rest)
+}
+
+impl RoundTripper for crate::internal::bucket::bandwidth::BucketBandwidthReport {
+    fn UnmarshalMsg<'a>(&mut self, b: &'a [u8]) -> Result<&'a [u8]> {
+        let (n, mut rest) = msgp_ReadMapHeaderBytes(b)?;
+        for _ in 0..n * 2 {
+            rest = msgp_skip_value(rest)?;
+        }
+        Ok(rest)
+    }
+    fn MarshalMsg(&self, mut b: Vec<u8>) -> Result<Vec<u8>> {
+        b.push(0x80);
+        Ok(b)
+    }
+    fn Msgsize(&self) -> usize {
+        1
+    }
+}

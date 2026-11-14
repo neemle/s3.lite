@@ -20,10 +20,15 @@ impl DiskMetric {
     }
 }
 
+// Go omitempty on a map: nil and empty are both left out.
+fn opt_map_is_empty<V>(m: &Option<HashMap<String, V>>) -> bool {
+    m.as_ref().map_or(true, |m| m.is_empty())
+}
+
 // OSMetricsLastMinute holds last minute OS operation stats.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct OSMetricsLastMinute {
-    #[serde(rename = "operations", default, skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "operations", default, skip_serializing_if = "opt_map_is_empty", serialize_with = "sorted_opt")]
     pub Operations: Option<HashMap<String, TimedAction>>,
 }
 
@@ -35,11 +40,11 @@ pub struct OSMetrics {
     pub CollectedAt: crate::domain::kernel::gotime::Time,
 
     // Number of accumulated operations by type since server restart.
-    #[serde(rename = "life_time_ops", default, skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "life_time_ops", default, skip_serializing_if = "opt_map_is_empty", serialize_with = "sorted_opt")]
     pub LifeTimeOps: Option<HashMap<String, u64>>,
 
     // Last minute statistics.
-    #[serde(rename = "LastMinute", default)]
+    #[serde(rename = "last_minute", default)]
     pub LastMinute: OSMetricsLastMinute,
 }
 
@@ -63,7 +68,7 @@ impl OSMetrics {
 pub struct BatchJobMetrics {
     #[serde(rename = "collected", default)]
     pub CollectedAt: crate::domain::kernel::gotime::Time,
-    #[serde(rename = "Jobs")]
+    #[serde(rename = "Jobs", default, deserialize_with = "null_default")]
     pub Jobs: HashMap<String, JobMetric>,
 }
 
@@ -153,14 +158,28 @@ pub struct ExpirationInfo {
 // CatalogInfo - batch catalog progress info
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct CatalogInfo {
-    #[serde(rename = "bucket", default)]
-    pub Bucket: String,
-    #[serde(rename = "object", default)]
-    pub Object: String,
-    #[serde(rename = "objects", default)]
-    pub Objects: i64,
-    #[serde(rename = "objectsFailed", default)]
-    pub ObjectsFailed: i64,
+    #[serde(rename = "lastBucketScanned", default)]
+    pub LastBucketScanned: String,
+    #[serde(rename = "lastObjectScanned", default)]
+    pub LastObjectScanned: String,
+    #[serde(rename = "lastBucketMatched", default)]
+    pub LastBucketMatched: String,
+    #[serde(rename = "lastObjectMatched", default)]
+    pub LastObjectMatched: String,
+    #[serde(rename = "objectsScannedCount", default)]
+    pub ObjectsScannedCount: u64,
+    #[serde(rename = "objectsMatchedCount", default)]
+    pub ObjectsMatchedCount: u64,
+    #[serde(rename = "recordsWrittenCount", default)]
+    pub RecordsWrittenCount: u64,
+    #[serde(rename = "outputObjectsCount", default)]
+    pub OutputObjectsCount: u64,
+    #[serde(rename = "manifestPathBucket", default)]
+    pub ManifestPathBucket: String,
+    #[serde(rename = "manifestPathObject", default)]
+    pub ManifestPathObject: String,
+    #[serde(rename = "errorMsg", default)]
+    pub ErrorMsg: String,
 }
 
 // SiteResyncMetrics contains metrics for site resync operation
@@ -195,7 +214,7 @@ pub struct SiteResyncMetrics {
     #[serde(rename = "failedReplicationCount", default)]
     pub FailedCount: i64,
     // Buckets that could not be synced
-    #[serde(rename = "failedBuckets", default)]
+    #[serde(rename = "failedBuckets", default, deserialize_with = "null_default")]
     pub FailedBuckets: Vec<String>,
     // Last bucket/object replicated.
     #[serde(rename = "bucket", default, skip_serializing_if = "String::is_empty")]
@@ -216,22 +235,39 @@ impl SiteResyncMetrics {
 // NetDevLine mirrors procfs.NetDevLine (per-interface network counters).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct NetDevLine {
+    #[serde(rename = "name", default)]
     pub Name: String,
+    #[serde(rename = "rx_bytes", default)]
     pub RxBytes: u64,
+    #[serde(rename = "rx_packets", default)]
     pub RxPackets: u64,
+    #[serde(rename = "rx_errors", default)]
     pub RxErrors: u64,
+    #[serde(rename = "rx_dropped", default)]
     pub RxDropped: u64,
+    #[serde(rename = "rx_fifo", default)]
     pub RxFIFO: u64,
+    #[serde(rename = "rx_frame", default)]
     pub RxFrame: u64,
+    #[serde(rename = "rx_compressed", default)]
     pub RxCompressed: u64,
+    #[serde(rename = "rx_multicast", default)]
     pub RxMulticast: u64,
+    #[serde(rename = "tx_bytes", default)]
     pub TxBytes: u64,
+    #[serde(rename = "tx_packets", default)]
     pub TxPackets: u64,
+    #[serde(rename = "tx_errors", default)]
     pub TxErrors: u64,
+    #[serde(rename = "tx_dropped", default)]
     pub TxDropped: u64,
+    #[serde(rename = "tx_fifo", default)]
     pub TxFIFO: u64,
+    #[serde(rename = "tx_collisions", default)]
     pub TxCollisions: u64,
+    #[serde(rename = "tx_carrier", default)]
     pub TxCarrier: u64,
+    #[serde(rename = "tx_compressed", default)]
     pub TxCompressed: u64,
 }
 

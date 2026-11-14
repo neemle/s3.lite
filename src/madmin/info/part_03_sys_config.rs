@@ -11,10 +11,15 @@ use super::*;
 pub struct SysConfig {
     #[serde(flatten)]
     pub NodeCommon: NodeCommon,
-    #[serde(rename = "config", skip_serializing_if = "HashMap::is_empty")]
+    #[serde(rename = "config", skip_serializing_if = "HashMap::is_empty", serialize_with = "sorted_json_map")]
     pub Config: HashMap<String, serde_json::Value>,
 }
 impl_node_info!(SysConfig);
+
+// encoding/json writes map keys sorted.
+fn sorted_json_map<S: serde::Serializer>(m: &HashMap<String, serde_json::Value>, s: S) -> std::result::Result<S::Ok, S::Error> {
+    s.collect_map(m.iter().collect::<std::collections::BTreeMap<_, _>>())
+}
 
 /// CPU contains system's CPU information.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -111,12 +116,12 @@ pub struct Partition {
     pub Revision: String,
     #[serde(rename = "mountpoint", skip_serializing_if = "String::is_empty")]
     pub Mountpoint: String,
-    #[serde(rename = "mount_options", skip_serializing_if = "String::is_empty")]
-    pub MountOptions: String,
-    #[serde(rename = "name", skip_serializing_if = "String::is_empty")]
-    pub Name: String,
     #[serde(rename = "fs_type", skip_serializing_if = "String::is_empty")]
     pub FSType: String,
+    #[serde(rename = "mount_options", skip_serializing_if = "String::is_empty")]
+    pub MountOptions: String,
+    #[serde(rename = "mount_fs_type", skip_serializing_if = "String::is_empty")]
+    pub MountFSType: String,
     #[serde(rename = "space_total", skip_serializing_if = "is_zero_u64")]
     pub SpaceTotal: u64,
     #[serde(rename = "space_free", skip_serializing_if = "is_zero_u64")]
@@ -254,30 +259,67 @@ pub struct ProcInfo {
     pub ExecPath: String,
     #[serde(rename = "gids", skip_serializing_if = "Vec::is_empty")]
     pub GIDs: Vec<i32>,
+    // omitempty has no effect on a struct: always written
+    #[serde(rename = "iocounters")]
+    pub IOCounters: IOCountersStat,
     #[serde(rename = "is_running", skip_serializing_if = "is_false")]
     pub IsRunning: bool,
-    #[serde(rename = "mem_percent", skip_serializing_if = "is_zero_f64")]
-    pub MemPercent: f64,
+    #[serde(rename = "mem_info")]
+    pub MemInfo: MemoryInfoStat,
+    #[serde(rename = "mem_maps", skip_serializing_if = "Vec::is_empty")]
+    pub MemMaps: Vec<MemoryMapsStat>,
+    #[serde(rename = "mem_percent", skip_serializing_if = "is_zero_f32")]
+    pub MemPercent: f32,
     #[serde(rename = "name", skip_serializing_if = "String::is_empty")]
     pub Name: String,
     #[serde(rename = "nice", skip_serializing_if = "is_zero_i32")]
     pub Nice: i32,
+    #[serde(rename = "num_ctx_switches")]
+    pub NumCtxSwitches: NumCtxSwitchesStat,
     #[serde(rename = "num_fds", skip_serializing_if = "is_zero_i32")]
     pub NumFDs: i32,
     #[serde(rename = "num_threads", skip_serializing_if = "is_zero_i32")]
     pub NumThreads: i32,
+    #[serde(rename = "page_faults")]
+    pub PageFaults: PageFaultsStat,
     #[serde(rename = "ppid", skip_serializing_if = "is_zero_i32")]
     pub PPID: i32,
-    #[serde(rename = "status", skip_serializing_if = "Vec::is_empty")]
-    pub Status: Vec<String>,
+    #[serde(rename = "status", skip_serializing_if = "String::is_empty")]
+    pub Status: String,
     #[serde(rename = "tgid", skip_serializing_if = "is_zero_i32")]
     pub TGID: i32,
+    #[serde(rename = "times")]
+    pub Times: ProcTimesStat,
     #[serde(rename = "uids", skip_serializing_if = "Vec::is_empty")]
     pub UIDs: Vec<i32>,
     #[serde(rename = "username", skip_serializing_if = "String::is_empty")]
     pub Username: String,
 }
 impl_node_info!(ProcInfo);
+
+fn is_zero_f32(v: &f32) -> bool {
+    *v == 0.0
+}
+
+/// NetSettings - rx/tx settings of an interface
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NetSettings {
+    // hardware capacity
+    #[serde(rename = "rx_max_pending")]
+    pub RxMaxPending: u32,
+    #[serde(rename = "tx_max_pending")]
+    pub TxMaxPending: u32,
+    #[serde(rename = "max_combined")]
+    pub MaxCombined: u32,
+    // configured limits
+    #[serde(rename = "rx_pending")]
+    pub RxPending: u32,
+    #[serde(rename = "tx_pending")]
+    pub TxPending: u32,
+    #[serde(rename = "combined_count")]
+    pub CombinedCount: u32,
+}
 
 /// NetInfo contains information about a network inerface
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -291,14 +333,8 @@ pub struct NetInfo {
     pub Driver: String,
     #[serde(rename = "firmware_version", skip_serializing_if = "String::is_empty")]
     pub FirmwareVersion: String,
-    #[serde(rename = "mtu", skip_serializing_if = "is_zero_i32")]
-    pub MTU: i32,
-    #[serde(rename = "hardware_addr", skip_serializing_if = "String::is_empty")]
-    pub HardwareAddr: String,
-    #[serde(rename = "addrs", skip_serializing_if = "Vec::is_empty")]
-    pub Addrs: Vec<String>,
-    #[serde(rename = "flags", skip_serializing_if = "Vec::is_empty")]
-    pub Flags: Vec<String>,
+    #[serde(rename = "settings", skip_serializing_if = "Option::is_none")]
+    pub Settings: Option<NetSettings>,
 }
 impl_node_info!(NetInfo);
 
@@ -352,77 +388,11 @@ pub async fn GetCPUs<C: ?Sized>(ctx: &C, addr: &str) -> CPUs {
         ));
     }
     c.CPUs = cpus.into_iter().map(|(_, v)| v).collect();
-    c
-}
-
-/// GetPartitions returns all disk partitions information of a node running linux only operating system
-/// (gopsutil disk.Partitions(false) + disk.Usage + the drive model lookup of madmin-go).
-pub async fn GetPartitions<C: ?Sized>(ctx: &C, addr: &str) -> Partitions {
-    let mut p = Partitions::default();
-    p.NodeCommon.Addr = addr.to_string();
-    let mounts = match std::fs::read_to_string("/proc/mounts") {
-        Ok(t) => t,
-        Err(e) => {
-            p.NodeCommon.Error = e.to_string();
-            return p;
-        }
-    };
-    // physical file systems: the entries of /proc/filesystems that are not marked `nodev`
-    let physical: Vec<String> = std::fs::read_to_string("/proc/filesystems")
-        .unwrap_or_default()
-        .lines()
-        .filter(|l| !l.starts_with("nodev"))
-        .map(|l| l.trim().to_string())
-        .collect();
-    for line in mounts.lines() {
-        let f: Vec<&str> = line.split_whitespace().collect();
-        if f.len() < 4 {
-            continue;
-        }
-        let (device, mountpoint, fstype, opts) = (f[0], f[1].replace("\\040", " "), f[2], f[3]);
-        if device == "none" || !physical.iter().any(|x| x == fstype) {
-            continue;
-        }
-        let cmp = match std::ffi::CString::new(mountpoint.clone()) {
-            Ok(c) => c,
-            Err(_) => continue,
-        };
-        let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
-        if unsafe { libc::statvfs(cmp.as_ptr(), &mut st) } != 0 {
-            p.Partitions.push(Partition { Device: device.to_string(), Error: std::io::Error::last_os_error().to_string(), ..Default::default() });
-            continue;
-        }
-        let mut part = Partition {
-            Device: device.to_string(),
-            Mountpoint: mountpoint,
-            FSType: fstype.to_string(),
-            MountOptions: opts.to_string(),
-            SpaceTotal: (st.f_blocks as u64) * (st.f_frsize as u64),
-            SpaceFree: (st.f_bavail as u64) * (st.f_frsize as u64),
-            InodeTotal: st.f_files as u64,
-            InodeFree: st.f_ffree as u64,
-            ..Default::default()
-        };
-        if device.starts_with("/dev/") && !device.starts_with("/dev/loop") {
-            // device model / revision (ignore any error) and device numbers
-            let name = device.trim_start_matches("/dev/").replace('/', "!");
-            let base = {
-                let t = name.trim_end_matches(|c: char| c.is_ascii_digit());
-                if (name.starts_with("nvme") || name.starts_with("mmcblk")) && t.ends_with('p') { t.trim_end_matches('p').to_string() } else { t.to_string() }
-            };
-            let rd = |f: &str| std::fs::read_to_string(format!("/sys/block/{}/device/{}", base, f)).map(|x| x.trim().to_string()).unwrap_or_default();
-            part.Model = rd("model");
-            part.Revision = rd("rev");
-            if let Ok(dev) = std::fs::read_to_string(format!("/sys/class/block/{}/dev", name)) {
-                if let Some((maj, min)) = dev.trim().split_once(':') {
-                    part.Major = maj.parse().unwrap_or(0);
-                    part.Minor = min.parse().unwrap_or(0);
-                }
-            }
-        }
-        p.Partitions.push(part);
+    match getCPUFreqStats() {
+        Ok(f) => c.CPUFreqStats = f,
+        Err(e) => c.NodeCommon.Error = e,
     }
-    p
+    c
 }
 
 /// GetOSInfo returns linux only operating system's information (gopsutil host.Info).
@@ -523,53 +493,4 @@ pub async fn GetMemInfo<C: ?Sized>(ctx: &C, addr: &str) -> MemInfo {
         }
     }
     m
-}
-
-/// GetProcInfo returns current MinIO process information.
-pub async fn GetProcInfo<C: ?Sized>(ctx: &C, addr: &str) -> ProcInfo {
-    let mut p = ProcInfo::default();
-    p.NodeCommon.Addr = addr.to_string();
-    p.PID = std::process::id() as i32;
-    p.IsRunning = true;
-    p.CmdLine = std::env::args().collect::<Vec<_>>().join(" ");
-    if let Ok(exe) = std::env::current_exe() {
-        p.ExecPath = exe.to_string_lossy().to_string();
-    }
-    if let Ok(cwd) = std::env::current_dir() {
-        p.Cwd = cwd.to_string_lossy().to_string();
-    }
-    // TODO(port): remaining fields via gopsutil process.Process
-    p
-}
-
-/// GetNetInfo returns information of the given network interface (or all, if empty).
-pub fn GetNetInfo(addr: &str, iface: &str) -> NetInfo {
-    let mut n = NetInfo::default();
-    n.NodeCommon.Addr = addr.to_string();
-    n.Interface = iface.to_string();
-    // TODO(port): interface addrs / mtu / driver via if-addrs / ethtool.
-    n
-}
-
-/// GetSysConfig returns config values from the system
-/// (only those affecting minio performance)
-pub async fn GetSysConfig<C: ?Sized>(ctx: &C, addr: &str) -> SysConfig {
-    let mut s = SysConfig::default();
-    s.NodeCommon.Addr = addr.to_string();
-    // TODO(port): sysctl values (/proc/sys/...), time-info.
-    s
-}
-
-/// GetSysErrors returns issues in system setup/config
-pub async fn GetSysErrors<C: ?Sized>(ctx: &C, addr: &str) -> SysErrors {
-    let mut s = SysErrors::default();
-    s.NodeCommon.Addr = addr.to_string();
-    s
-}
-
-/// GetSysServices returns info of sys services that affect minio
-pub async fn GetSysServices<C: ?Sized>(ctx: &C, addr: &str) -> SysServices {
-    let mut s = SysServices::default();
-    s.NodeCommon.Addr = addr.to_string();
-    s
 }

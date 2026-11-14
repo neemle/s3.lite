@@ -21,6 +21,37 @@ pub mod go_duration {
     }
 }
 
+// serde helper: Go []byte <-> standard base64 string (`null` is the nil slice).
+pub mod go_bytes {
+    use base64::Engine as _;
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(v: &Vec<u8>, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&base64::engine::general_purpose::STANDARD.encode(v))
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<u8>, D::Error> {
+        match Option::<String>::deserialize(d)? {
+            None => Ok(Vec::new()),
+            Some(s) => base64::engine::general_purpose::STANDARD.decode(s.as_bytes()).map_err(serde::de::Error::custom),
+        }
+    }
+}
+
+// serde helper: encoding/json writes map keys sorted.
+pub mod sorted_map {
+    use serde::{Deserialize, Deserializer, Serializer};
+    use std::collections::HashMap;
+
+    pub fn serialize<S: Serializer>(m: &HashMap<String, String>, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_map(m.iter().collect::<std::collections::BTreeMap<_, _>>())
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<HashMap<String, String>, D::Error> {
+        Ok(Option::<HashMap<String, String>>::deserialize(d)?.unwrap_or_default())
+    }
+}
+
 // TraceType indicates the type of the tracing Info
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -195,7 +226,7 @@ pub struct TraceInfo {
     pub Message: String,
     #[serde(rename = "error", default, skip_serializing_if = "String::is_empty")]
     pub Error: String,
-    #[serde(rename = "custom", default, skip_serializing_if = "HashMap::is_empty")]
+    #[serde(rename = "custom", default, skip_serializing_if = "HashMap::is_empty", with = "sorted_map")]
     pub Custom: HashMap<String, String>,
 
     #[serde(rename = "http", default, skip_serializing_if = "Option::is_none")]
@@ -261,7 +292,7 @@ pub struct TraceRequestInfo {
     pub RawQuery: String,
     #[serde(rename = "headers", default, skip_serializing_if = "header_is_empty")]
     pub Headers: http::Header,
-    #[serde(rename = "body", default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(rename = "body", default, skip_serializing_if = "Vec::is_empty", with = "go_bytes")]
     pub Body: Vec<u8>,
     #[serde(rename = "client", default)]
     pub Client: String,
@@ -274,7 +305,7 @@ pub struct TraceResponseInfo {
     pub Time: crate::domain::kernel::gotime::Time,
     #[serde(rename = "headers", default, skip_serializing_if = "header_is_empty")]
     pub Headers: http::Header,
-    #[serde(rename = "body", default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(rename = "body", default, skip_serializing_if = "Vec::is_empty", with = "go_bytes")]
     pub Body: Vec<u8>,
     #[serde(rename = "statuscode", default, skip_serializing_if = "is_zero_i32")]
     pub StatusCode: i32,

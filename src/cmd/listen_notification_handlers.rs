@@ -212,11 +212,8 @@ impl objectAPIHandlers {
                     grid::PutByteBuffer(ev);
                 }
                 _ = async { match emptyEventTicker.as_mut() { Some(t) => { t.tick().await; } None => std::future::pending::<()>().await } } => {
-                    let mut b = match serde_json::to_vec(&listenRecords { Records: vec![] }) {
-                        Ok(b) => b,
-                        Err(_) => return,
-                    };
-                    b.push(b'\n');
+                    // Go encodes struct{ Records []event.Event }{} with a nil slice: `null`, not `[]`
+                    let b = b"{\"Records\":null}\n".to_vec();
                     if let Err(_) = w.Write(&b) {
                         return;
                     }

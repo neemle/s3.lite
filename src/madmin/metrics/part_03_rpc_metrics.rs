@@ -12,39 +12,36 @@ pub struct RPCMetrics {
     pub CollectedAt: SystemTime,
     #[serde(rename = "connected", default)]
     pub Connected: i32,
-    #[serde(rename = "disconnected", default)]
-    pub Disconnected: i32,
     #[serde(rename = "reconnectCount", default)]
     pub ReconnectCount: i64,
-    #[serde(rename = "incoming", default)]
-    pub Incoming: i32,
-    #[serde(rename = "outgoing", default)]
-    pub Outgoing: i32,
-    #[serde(rename = "incomingBytes", default)]
-    pub IncomingBytes: i64,
+    #[serde(rename = "disconnected", default)]
+    pub Disconnected: i32,
+    #[serde(rename = "outgoingStreams", default)]
+    pub OutgoingStreams: i64,
+    #[serde(rename = "incomingStreams", default)]
+    pub IncomingStreams: i64,
     #[serde(rename = "outgoingBytes", default)]
     pub OutgoingBytes: i64,
-    #[serde(rename = "incomingMessages", default)]
-    pub IncomingMessages: i64,
+    #[serde(rename = "incomingBytes", default)]
+    pub IncomingBytes: i64,
     #[serde(rename = "outgoingMessages", default)]
     pub OutgoingMessages: i64,
+    #[serde(rename = "incomingMessages", default)]
+    pub IncomingMessages: i64,
     #[serde(rename = "outQueue", default)]
     pub OutQueue: i64,
     #[serde(rename = "lastPongTime", with = "go_systime")]
     pub LastPongTime: SystemTime,
-    #[serde(rename = "lastConnectTime", with = "go_systime")]
-    pub LastConnectTime: SystemTime,
     #[serde(rename = "lastPingMS", default)]
     pub LastPingMS: f64,
+    // Maximum across all merged entries.
     #[serde(rename = "maxPingDurMS", default)]
     pub MaxPingDurMS: f64,
-    #[serde(rename = "incomingStreams", default)]
-    pub IncomingStreams: i64,
-    #[serde(rename = "outgoingStreams", default)]
-    pub OutgoingStreams: i64,
-    #[serde(rename = "byDestination", default, skip_serializing_if = "HashMap::is_empty")]
+    #[serde(rename = "lastConnectTime", with = "go_systime")]
+    pub LastConnectTime: SystemTime,
+    #[serde(rename = "byDestination", default, skip_serializing_if = "HashMap::is_empty", serialize_with = "sorted")]
     pub ByDestination: HashMap<String, RPCMetrics>,
-    #[serde(rename = "byCaller", default, skip_serializing_if = "HashMap::is_empty")]
+    #[serde(rename = "byCaller", default, skip_serializing_if = "HashMap::is_empty", serialize_with = "sorted")]
     pub ByCaller: HashMap<String, RPCMetrics>,
 }
 
@@ -53,21 +50,19 @@ impl Default for RPCMetrics {
         RPCMetrics {
             CollectedAt: SystemTime::UNIX_EPOCH,
             Connected: 0,
-            Disconnected: 0,
             ReconnectCount: 0,
-            Incoming: 0,
-            Outgoing: 0,
-            IncomingBytes: 0,
+            Disconnected: 0,
+            OutgoingStreams: 0,
+            IncomingStreams: 0,
             OutgoingBytes: 0,
-            IncomingMessages: 0,
+            IncomingBytes: 0,
             OutgoingMessages: 0,
+            IncomingMessages: 0,
             OutQueue: 0,
             LastPongTime: SystemTime::UNIX_EPOCH,
-            LastConnectTime: SystemTime::UNIX_EPOCH,
             LastPingMS: 0.0,
             MaxPingDurMS: 0.0,
-            IncomingStreams: 0,
-            OutgoingStreams: 0,
+            LastConnectTime: SystemTime::UNIX_EPOCH,
             ByDestination: HashMap::new(),
             ByCaller: HashMap::new(),
         }
@@ -84,42 +79,28 @@ impl RPCMetrics {
         if self.LastConnectTime < other.LastConnectTime {
             self.LastConnectTime = other.LastConnectTime;
         }
-        if self.LastPongTime < other.LastPongTime {
-            self.LastPongTime = other.LastPongTime;
-        }
         self.Connected += other.Connected;
         self.Disconnected += other.Disconnected;
         self.ReconnectCount += other.ReconnectCount;
-        self.Incoming += other.Incoming;
-        self.Outgoing += other.Outgoing;
-        self.IncomingBytes += other.IncomingBytes;
-        self.OutgoingBytes += other.OutgoingBytes;
-        self.IncomingMessages += other.IncomingMessages;
-        self.OutgoingMessages += other.OutgoingMessages;
-        self.OutQueue += other.OutQueue;
-        self.IncomingStreams += other.IncomingStreams;
         self.OutgoingStreams += other.OutgoingStreams;
-        if self.LastPingMS < other.LastPingMS {
+        self.IncomingStreams += other.IncomingStreams;
+        self.OutgoingBytes += other.OutgoingBytes;
+        self.IncomingBytes += other.IncomingBytes;
+        self.OutgoingMessages += other.OutgoingMessages;
+        self.IncomingMessages += other.IncomingMessages;
+        self.OutQueue += other.OutQueue;
+        if self.LastPongTime < other.LastPongTime {
+            self.LastPongTime = other.LastPongTime;
             self.LastPingMS = other.LastPingMS;
         }
         if self.MaxPingDurMS < other.MaxPingDurMS {
             self.MaxPingDurMS = other.MaxPingDurMS;
         }
         for (k, v) in &other.ByDestination {
-            match self.ByDestination.get_mut(k) {
-                Some(existing) => existing.Merge(v),
-                None => {
-                    self.ByDestination.insert(k.clone(), v.clone());
-                }
-            }
+            self.ByDestination.entry(k.clone()).or_default().Merge(v);
         }
         for (k, v) in &other.ByCaller {
-            match self.ByCaller.get_mut(k) {
-                Some(existing) => existing.Merge(v),
-                None => {
-                    self.ByCaller.insert(k.clone(), v.clone());
-                }
-            }
+            self.ByCaller.entry(k.clone()).or_default().Merge(v);
         }
     }
 }

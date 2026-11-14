@@ -119,8 +119,16 @@ pub struct ServerInfo {
     pub RuntimeVersion: String,
     #[serde(rename = "gc_stats", skip_serializing_if = "Option::is_none")]
     pub GCStats: Option<GCStats>,
-    #[serde(rename = "minio_env_vars", skip_serializing_if = "HashMap::is_empty")]
+    #[serde(rename = "minio_env_vars", skip_serializing_if = "HashMap::is_empty", serialize_with = "sorted_string_map")]
     pub MinioEnvVars: HashMap<String, String>,
+    // no omitempty: `"edition":""` is part of every healthinfo server entry
+    #[serde(rename = "edition")]
+    pub Edition: String,
+}
+
+// encoding/json writes map keys sorted.
+fn sorted_string_map<S: serde::Serializer>(m: &HashMap<String, String>, s: S) -> std::result::Result<S::Ok, S::Error> {
+    s.collect_map(m.iter().collect::<std::collections::BTreeMap<_, _>>())
 }
 
 /// MinioInfo contains MinIO server and object storage information.

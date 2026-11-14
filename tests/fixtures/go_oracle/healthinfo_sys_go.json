@@ -1,0 +1,238 @@
+{
+ "procinfo": [
+  {
+   "addr": "node1:9000",
+   "pid": 1,
+   "is_background": true,
+   "cpu_percent": 2.725578043319968,
+   "cmd_line": "/bin/gobin/silo-go server http://node{1...2}/data{1...2} --address :9000 --console-address :9001",
+   "num_connections": 11,
+   "create_time": 1794643461000,
+   "cwd": "/",
+   "exec_path": "/bin/gobin/silo-go",
+   "gids": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "iocounters": {
+    "readCount": 5748,
+    "writeCount": 272,
+    "readBytes": 335872,
+    "writeBytes": 73728
+   },
+   "is_running": true,
+   "mem_info": {
+    "rss": 142585856,
+    "vms": 1676906496,
+    "hwm": 0,
+    "data": 0,
+    "stack": 0,
+    "locked": 0,
+    "swap": 0
+   },
+   "mem_maps": [
+    {
+     "path": "",
+     "rss": 144052,
+     "size": 0,
+     "pss": 100747,
+     "sharedClean": 66316,
+     "sharedDirty": 0,
+     "privateClean": 508,
+     "privateDirty": 77228,
+     "referenced": 144052,
+     "anonymous": 77228,
+     "swap": 0
+    }
+   ],
+   "mem_percent": 0.33898252,
+   "name": "silo-go",
+   "nice": 20,
+   "num_ctx_switches": {
+    "voluntary": 4992,
+    "involuntary": 14
+   },
+   "num_fds": 21,
+   "num_threads": 20,
+   "page_faults": {
+    "minorFaults": 9962,
+    "majorFaults": 3,
+    "childMinorFaults": 35,
+    "childMajorFaults": 0
+   },
+   "status": "sleep",
+   "tgid": 1,
+   "times": {
+    "cpu": "cpu",
+    "user": 0.57,
+    "system": 0.14,
+    "idle": 0,
+    "nice": 0,
+    "iowait": 0,
+    "irq": 0,
+    "softirq": 0,
+    "steal": 0,
+    "guest": 0,
+    "guestNice": 0
+   },
+   "uids": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "username": "root"
+  }
+ ],
+ "config": [
+  {
+   "addr": "node1:9000",
+   "config": {
+    "proc-cmdline": [
+     "initrd=\\initrd.img",
+     "WSL_ROOT_INIT=1",
+     "panic=-1",
+     "nr_cpus=16",
+     "hv_utils.timesync_implicit=1",
+     "console=hvc0",
+     "debug",
+     "pty.legacy_count=0",
+     "WSL_ENABLE_CRASH_DUMP=1"
+    ],
+    "rlimit-max": 1048576,
+    "thp-config": {
+     "defrag": "always defer defer+madvise [madvise] never",
+     "enabled": "[always] madvise never",
+     "max_ptes_none": "511"
+    },
+    "time-info": {
+     "current_time": "2026-11-14T08:04:46.337297814Z",
+     "roundtrip_duration": 0,
+     "time_zone": "UTC"
+    }
+   }
+  }
+ ],
+ "services": [
+  {
+   "addr": "node1:9000",
+   "services": [
+    {
+     "name": "selinux",
+     "status": "not-installed"
+    }
+   ]
+  }
+ ],
+ "errors": [
+  {
+   "addr": "node1:9000"
+  }
+ ],
+ "netinfo": [
+  {
+   "addr": "node1:9000",
+   "error": "Error getting ring parameters for eth0: operation not supported",
+   "interface": "eth0",
+   "driver": "veth"
+  }
+ ],
+ "osinfo": [
+  {
+   "addr": "node1:9000",
+   "info": {
+    "hostname": "node1",
+    "uptime": 18261,
+    "bootTime": 1794625225,
+    "procs": 1,
+    "os": "linux",
+    "platform": "alpine",
+    "platformFamily": "alpine",
+    "platformVersion": "3.22.0",
+    "kernelVersion": "5.15.167.4-microsoft-standard-WSL2",
+    "kernelArch": "x86_64",
+    "virtualizationSystem": "docker",
+    "virtualizationRole": "guest",
+    "hostId": "05dcf3a5-84fe-452d-8f6e-0860eb7c59c5"
+   }
+  }
+ ],
+ "meminfo": [
+  {
+   "addr": "node1:9000",
+   "total": 42062893056,
+   "used": 8038948864,
+   "free": 3750170624,
+   "available": 33484447744,
+   "shared": 606208,
+   "cache": 29569822720,
+   "buffer": 703950848,
+   "swap_space_total": 8589934592,
+   "swap_space_free": 8457850880,
+   "limit": 42062893056
+  }
+ ],
+ "partitions": [
+  {
+   "addr": "node1:9000",
+   "partitions": [
+    {
+     "device": "/dev/sdd",
+     "major": 8,
+     "minor": 48,
+     "mountpoint": "/data1",
+     "fs_type": "ext4",
+     "mount_options": "rw,relatime,bind",
+     "mount_fs_type": "ext2/ext3",
+     "space_total": 1081101176832,
+     "space_free": 915073511424,
+     "inode_total": 67108864,
+     "inode_free": 66469289
+    }
+   ]
+  }
+ ],
+ "cpus": [
+  {
+   "addr": "node1:9000",
+   "cpus": [
+    {
+     "vendor_id": "GenuineIntel",
+     "family": "6",
+     "model": "141",
+     "stepping": 1,
+     "physical_id": "0",
+     "model_name": "11th Gen Intel(R) Core(TM) i9-11900H @ 2.50GHz",
+     "mhz": 2495.999,
+     "cache_size": 24576,
+     "flags": [
+      "fpu",
+      "vme",
+      "de"
+     ],
+     "microcode": "0xffffffff",
+     "cores": 16
+    }
+   ],
+   "freq_stats": [
+    {
+     "Name": "",
+     "CpuinfoCurrentFrequency": null,
+     "CpuinfoMinimumFrequency": null,
+     "CpuinfoMaximumFrequency": null,
+     "CpuinfoTransitionLatency": null,
+     "ScalingCurrentFrequency": null,
+     "ScalingMinimumFrequency": null,
+     "ScalingMaximumFrequency": null,
+     "AvailableGovernors": "",
+     "Driver": "",
+     "Governor": "",
+     "RelatedCpus": "",
+     "SetSpeed": ""
+    }
+   ]
+  }
+ ]
+}

@@ -1,5 +1,6 @@
 {"Replace": {
  "/src/cmd/zz_oracle_vectors_test.go": "/oracle/go/zz_oracle_vectors_test.go",
+ "/src/cmd/zz_oracle_peer_test.go": "/oracle/go/zz_oracle_peer_test.go",
  "/src/cmd/zz_oracle_xml_test.go": "/oracle/go/zz_oracle_xml_test.go",
  "/src/cmd/zz_oracle_xldump_test.go": "/oracle/go/zz_oracle_xldump_test.go",
  "/src/cmd/zz_oracle_legacy_test.go": "/oracle/go/zz_oracle_legacy_test.go",
