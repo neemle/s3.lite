@@ -1,0 +1,269 @@
+//! time.Parse(time.RFC3339, s) and Time.Format(time.RFC3339) as the date conditions use them, with Go's error texts.
+
+const LAYOUT: &str = "2006-01-02T15:04:05Z07:00";
+
+/// Rfc3339Time - an instant with the UTC offset it was written in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Rfc3339Time {
+    pub secs: i64,
+    pub nanos: u32,
+    pub offset: i32,
+}
+
+impl Rfc3339Time {
+    fn key(&self) -> (i64, u32) {
+        (self.secs, self.nanos)
+    }
+    pub fn Equal(&self, o: &Rfc3339Time) -> bool {
+        self.key() == o.key()
+    }
+    pub fn Before(&self, o: &Rfc3339Time) -> bool {
+        self.key() < o.key()
+    }
+    pub fn After(&self, o: &Rfc3339Time) -> bool {
+        self.key() > o.key()
+    }
+}
+
+fn is_leap(y: i64) -> bool {
+    y % 4 == 0 && (y % 100 != 0 || y % 400 == 0)
+}
+
+fn days_in(month: i64, year: i64) -> i64 {
+    match month {
+        2 => {
+            if is_leap(year) {
+                29
+            } else {
+                28
+            }
+        }
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    }
+}
+
+/// days_from_civil - days since 1970-01-01 of a proleptic Gregorian date.
+fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = (m + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146097 + doe - 719468
+}
+
+/// civil_from_days - the inverse of days_from_civil.
+fn civil_from_days(z: i64) -> (i64, i64, i64) {
+    let z = z + 719468;
+    let era = z.div_euclid(146097);
+    let doe = z - era * 146097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    (if m <= 2 { y + 1 } else { y }, m, d)
+}
+
+/// quote - time.quote: ASCII printable bytes as is, everything else as \xNN.
+fn quote(s: &str) -> String {
+    let mut out = String::from("\"");
+    for b in s.bytes() {
+        if b >= 0x80 || b < b' ' {
+            out.push_str(&format!("\\x{:02x}", b));
+        } else {
+            if b == b'"' || b == b'\\' {
+                out.push('\\');
+            }
+            out.push(b as char);
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// Parser - the state of the one layout walk.
+struct P<'a> {
+    avalue: &'a str,
+    value: &'a str,
+}
+
+fn cannot_parse(avalue: &str, elem_value: &str, layout_elem: &str) -> String {
+    format!("parsing time {} as {}: cannot parse {} as {}", quote(avalue), quote(LAYOUT), quote(elem_value), quote(layout_elem))
+}
+
+fn out_of_range(avalue: &str, what: &str) -> String {
+    format!("parsing time {}: {} out of range", quote(avalue), what)
+}
+
+/// getnum - time.getnum: one or two digits (two when fixed); the value and the rest.
+fn getnum(s: &str, fixed: bool) -> Option<(i64, &str)> {
+    let b = s.as_bytes();
+    if b.is_empty() || !b[0].is_ascii_digit() {
+        return None;
+    }
+    if b.len() < 2 || !b[1].is_ascii_digit() {
+        if fixed {
+            return None;
+        }
+        return Some(((b[0] - b'0') as i64, &s[1..]));
+    }
+    Some((((b[0] - b'0') as i64) * 10 + (b[1] - b'0') as i64, &s[2..]))
+}
+
+impl<'a> P<'a> {
+    fn bad(&self, hold: &str, elem: &str) -> String {
+        cannot_parse(self.avalue, hold, elem)
+    }
+
+    /// literal - skip(value, prefix).
+    fn literal(&mut self, prefix: &str) -> std::result::Result<(), String> {
+        if !self.value.starts_with(prefix) {
+            return Err(self.bad(self.value, prefix));
+        }
+        self.value = &self.value[prefix.len()..];
+        Ok(())
+    }
+
+    fn num(&mut self, fixed: bool, elem: &str) -> std::result::Result<i64, String> {
+        let hold = self.value;
+        match getnum(self.value, fixed) {
+            Some((n, rest)) => {
+                self.value = rest;
+                Ok(n)
+            }
+            None => Err(self.bad(hold, elem)),
+        }
+    }
+
+    fn year(&mut self) -> std::result::Result<i64, String> {
+        let b = self.value.as_bytes();
+        if b.len() < 4 || !b[0].is_ascii_digit() || !b[..4].iter().all(|c| c.is_ascii_digit()) {
+            return Err(self.bad(self.value, "2006"));
+        }
+        let y = self.value[..4].parse::<i64>().unwrap_or(0);
+        self.value = &self.value[4..];
+        Ok(y)
+    }
+
+    /// fraction - the fractional second the layout does not mention: ".ddd" or ",ddd" after the seconds.
+    fn fraction(&mut self) -> std::result::Result<u32, String> {
+        let b = self.value.as_bytes();
+        if !(b.len() >= 2 && (b[0] == b'.' || b[0] == b',') && b[1].is_ascii_digit()) {
+            return Ok(0);
+        }
+        let mut n = 2;
+        while n < b.len() && b[n].is_ascii_digit() {
+            n += 1;
+        }
+        let nbytes = n.min(10);
+        let digits = &self.value[1..nbytes];
+        let mut ns: u64 = digits.parse().unwrap_or(0);
+        for _ in 0..(10 - nbytes) {
+            ns *= 10;
+        }
+        self.value = &self.value[n..];
+        Ok(ns as u32)
+    }
+
+    /// zone - the Z07:00 element; the offset in seconds.
+    fn zone(&mut self) -> std::result::Result<i32, String> {
+        if self.value.starts_with('Z') {
+            self.value = &self.value[1..];
+            return Ok(0);
+        }
+        let hold = self.value;
+        let b = hold.as_bytes();
+        if b.len() < 6 || b[3] != b':' {
+            return Err(self.bad(hold, "Z07:00"));
+        }
+        let (sign, hour, min) = (b[0], &hold[1..3], &hold[4..6]);
+        self.value = &hold[6..];
+        let hr = getnum(hour, true);
+        let mm = hr.and_then(|_| getnum(min, true));
+        let (hr, mm) = (hr.map(|v| v.0).unwrap_or(0), mm.map(|v| v.0).unwrap_or(0));
+        if hr > 24 {
+            return Err(out_of_range(self.avalue, "time zone offset hour"));
+        }
+        if mm > 60 {
+            return Err(out_of_range(self.avalue, "time zone offset minute"));
+        }
+        let ok = getnum(hour, true).is_some() && getnum(min, true).is_some();
+        let off = ((hr * 60 + mm) * 60) as i32;
+        match (ok, sign) {
+            (true, b'+') => Ok(off),
+            (true, b'-') => Ok(-off),
+            _ => Err(self.bad(hold, "Z07:00")),
+        }
+    }
+}
+
+impl<'a> P<'a> {
+    /// ranged - a two digit element that has to be within `lo..=hi` (reported as "<what> out of range").
+    fn ranged(&mut self, elem: &str, what: &str, fixed: bool, hi: i64) -> std::result::Result<i64, String> {
+        let n = self.num(fixed, elem)?;
+        if n < 0 || n > hi {
+            return Err(out_of_range(self.avalue, what));
+        }
+        Ok(n)
+    }
+
+    /// date - "2006-01-02": year, month and day (the day is validated once the whole value is read).
+    fn date(&mut self) -> std::result::Result<(i64, i64, i64), String> {
+        let year = self.year()?;
+        self.literal("-")?;
+        let month = self.num(true, "01")?;
+        if !(1..=12).contains(&month) {
+            return Err(out_of_range(self.avalue, "month"));
+        }
+        self.literal("-")?;
+        let day = self.num(true, "02")?;
+        Ok((year, month, day))
+    }
+
+    /// clock - "T15:04:05" with an optional fractional second: seconds since midnight and nanoseconds.
+    fn clock(&mut self) -> std::result::Result<(i64, u32), String> {
+        self.literal("T")?;
+        let hour = self.ranged("15", "hour", false, 23)?;
+        self.literal(":")?;
+        let min = self.ranged("04", "minute", true, 59)?;
+        self.literal(":")?;
+        let sec = self.ranged("05", "second", true, 59)?;
+        let nanos = self.fraction()?;
+        Ok((hour * 3600 + min * 60 + sec, nanos))
+    }
+}
+
+/// parse_rfc3339 - time.Parse(time.RFC3339, s) or the Go error message.
+pub fn parse_rfc3339(s: &str) -> std::result::Result<Rfc3339Time, String> {
+    let mut p = P { avalue: s, value: s };
+    let (year, month, day) = p.date()?;
+    let (secs_of_day, nanos) = p.clock()?;
+    let offset = p.zone()?;
+    if !p.value.is_empty() {
+        return Err(format!("parsing time {}: extra text: {}", quote(s), quote(p.value)));
+    }
+    if day < 1 || day > days_in(month, year) {
+        return Err(format!("parsing time {}: day out of range", quote(s)));
+    }
+    let local = days_from_civil(year, month, day) * 86400 + secs_of_day;
+    Ok(Rfc3339Time { secs: local - offset as i64, nanos, offset })
+}
+
+/// format_rfc3339 - Time.Format(time.RFC3339): the zone offset it was written in, no fractional seconds.
+pub fn format_rfc3339(t: &Rfc3339Time) -> String {
+    let local = t.secs + t.offset as i64;
+    let (days, rem) = (local.div_euclid(86400), local.rem_euclid(86400));
+    let (y, m, d) = civil_from_days(days);
+    let mut out = format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}", y, m, d, rem / 3600, rem % 3600 / 60, rem % 60);
+    if t.offset == 0 {
+        out.push('Z');
+    } else {
+        let mins = t.offset.abs() / 60;
+        out.push_str(&format!("{}{:02}:{:02}", if t.offset < 0 { '-' } else { '+' }, mins / 60, mins % 60));
+    }
+    out
+}
