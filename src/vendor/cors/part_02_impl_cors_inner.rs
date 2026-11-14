@@ -7,6 +7,7 @@ use super::*;
 impl CorsInner {
     /// handlePreflight handles pre-flight CORS requests
     pub(super) fn handlePreflight(&self, w: &mut dyn ResponseWriter, r: &Request) {
+        let headers = w.Header();
         let origin = r.Header.Get("Origin");
 
         if r.Method != http::MethodOptions {
@@ -15,17 +16,21 @@ impl CorsInner {
         // Always set Vary headers
         // see https://github.com/rs/cors/issues/10,
         //     https://github.com/rs/cors/commit/dbdca4d95feaa7511a46e6f1efb3b3aa505bc43f#commitcomment-12352001
-        {
-            let headers = w.Header();
-            headers.Add("Vary", "Origin");
-            headers.Add("Vary", "Access-Control-Request-Method");
-            headers.Add("Vary", "Access-Control-Request-Headers");
+        match headers.0.get_mut("Vary") {
+            Some(vary) => vary.push(self.preflightVary[0].clone()),
+            None => {
+                headers.0.insert("Vary".to_string(), self.preflightVary.clone());
+            }
+        }
+        let (allowed, additionalVaryHeaders) = self.isOriginAllowed(r, &origin);
+        if additionalVaryHeaders.len() > 0 {
+            headers.Add("Vary", convert(&additionalVaryHeaders, |s| http::CanonicalHeaderKey(s)).join(", "));
         }
 
         if origin == "" {
             return;
         }
-        if !self.isOriginAllowed(r, &origin) {
+        if !allowed {
             return;
         }
 
@@ -34,44 +39,54 @@ impl CorsInner {
         if !self.isMethodAllowed(&reqMethod) {
             return;
         }
-        let reqHeaders = parseHeaderList(&r.Header.Get("Access-Control-Request-Headers"));
-        if !self.areHeadersAllowed(&reqHeaders) {
+        // Go reads r.Header["Access-Control-Request-Headers"] (all values, `found` = key present).
+        let reqHeaders = r.Header.get("Access-Control-Request-Headers").cloned();
+        let found = reqHeaders.is_some();
+        let reqHeadersV = reqHeaders.unwrap_or_default();
+        if found && !self.allowedHeadersAll && !self.allowedHeaders.Accepts(&reqHeadersV) {
             return;
         }
-        let headers = w.Header();
         if self.allowedOriginsAll {
-            headers.Set("Access-Control-Allow-Origin", "*");
+            headers.0.insert("Access-Control-Allow-Origin".to_string(), vec!["*".to_string()]);
         } else {
-            headers.Set("Access-Control-Allow-Origin", &origin);
+            headers.0.insert("Access-Control-Allow-Origin".to_string(), r.Header.Values("Origin"));
         }
-        // Spec says: Since the list of methods can be unbounded, simply returning the method indicated
-        // by Access-Control-Request-Method (if supported) can be enough
-        headers.Set("Access-Control-Allow-Methods", &reqMethod.to_uppercase());
-        if reqHeaders.len() > 0 {
-            // Spec says: Since the list of headers can be unbounded, simply returning supported headers
-            // from Access-Control-Request-Headers can be enough
-            headers.Set("Access-Control-Allow-Headers", &reqHeaders.join(", "));
+        headers.0.insert("Access-Control-Allow-Methods".to_string(), r.Header.Values("Access-Control-Request-Method"));
+        if found && reqHeadersV.first().map(|s| s.len() > 0).unwrap_or(false) {
+            headers.0.insert("Access-Control-Allow-Headers".to_string(), reqHeadersV.clone());
         }
         if self.allowCredentials {
-            headers.Set("Access-Control-Allow-Credentials", "true");
+            headers.0.insert("Access-Control-Allow-Credentials".to_string(), vec!["true".to_string()]);
         }
         if self.allowPrivateNetwork && r.Header.Get("Access-Control-Request-Private-Network") == "true" {
-            headers.Set("Access-Control-Allow-Private-Network", "true");
+            headers.0.insert("Access-Control-Allow-Private-Network".to_string(), vec!["true".to_string()]);
         }
-        if self.maxAge > 0 {
-            headers.Set("Access-Control-Max-Age", &self.maxAge.to_string());
+        if self.maxAge.len() > 0 {
+            headers.0.insert("Access-Control-Max-Age".to_string(), self.maxAge.clone());
         }
     }
 
     /// handleActualRequest handles simple cross-origin requests, actual request or redirects
     pub(super) fn handleActualRequest(&self, w: &mut dyn ResponseWriter, r: &Request) {
+        let headers = w.Header();
         let origin = r.Header.Get("Origin");
+
+        let (allowed, additionalVaryHeaders) = self.isOriginAllowed(r, &origin);
+
         // Always set Vary, see https://github.com/rs/cors/issues/10
-        w.Header().Add("Vary", "Origin");
+        match headers.0.get_mut("Vary") {
+            None => {
+                headers.0.insert("Vary".to_string(), vec!["Origin".to_string()]);
+            }
+            Some(vary) => vary.push("Origin".to_string()),
+        }
+        if additionalVaryHeaders.len() > 0 {
+            headers.Add("Vary", convert(&additionalVaryHeaders, |s| http::CanonicalHeaderKey(s)).join(", "));
+        }
         if origin == "" {
             return;
         }
-        if !self.isOriginAllowed(r, &origin) {
+        if !allowed {
             return;
         }
 
@@ -82,43 +97,39 @@ impl CorsInner {
         if !self.isMethodAllowed(&r.Method) {
             return;
         }
-        let headers = w.Header();
         if self.allowedOriginsAll {
-            headers.Set("Access-Control-Allow-Origin", "*");
+            headers.0.insert("Access-Control-Allow-Origin".to_string(), vec!["*".to_string()]);
         } else {
-            headers.Set("Access-Control-Allow-Origin", &origin);
+            headers.0.insert("Access-Control-Allow-Origin".to_string(), r.Header.Values("Origin"));
         }
         if self.exposedHeaders.len() > 0 {
-            headers.Set("Access-Control-Expose-Headers", &self.exposedHeaders.join(", "));
+            headers.0.insert("Access-Control-Expose-Headers".to_string(), self.exposedHeaders.clone());
         }
         if self.allowCredentials {
-            headers.Set("Access-Control-Allow-Credentials", "true");
+            headers.0.insert("Access-Control-Allow-Credentials".to_string(), vec!["true".to_string()]);
         }
     }
 
     /// isOriginAllowed checks if a given origin is allowed to perform cross-domain requests on the endpoint
-    pub(super) fn isOriginAllowed(&self, r: &Request, origin: &str) -> bool {
-        if let Some(f) = &self.allowOriginRequestFunc {
+    pub(super) fn isOriginAllowed(&self, r: &Request, origin: &str) -> (bool, Vec<String>) {
+        if let Some(f) = &self.allowOriginFunc {
             return f(r, origin);
         }
-        if let Some(f) = &self.allowOriginFunc {
-            return f(origin);
-        }
         if self.allowedOriginsAll {
-            return true;
+            return (true, vec![]);
         }
         let origin = origin.to_lowercase();
         for o in self.allowedOrigins.iter() {
             if *o == origin {
-                return true;
+                return (true, vec![]);
             }
         }
         for w in self.allowedWOrigins.iter() {
             if w.matches(&origin) {
-                return true;
+                return (true, vec![]);
             }
         }
-        false
+        (false, vec![])
     }
 
     /// isMethodAllowed checks if a given method can be used as part of a cross-domain request on the endpoint
@@ -127,70 +138,15 @@ impl CorsInner {
             // If no method allowed, always return false, even for preflight request
             return false;
         }
-        let method = method.to_uppercase();
         if method == http::MethodOptions {
             // Always allow preflight requests
             return true;
         }
         for m in self.allowedMethods.iter() {
-            if *m == method {
+            if m == method {
                 return true;
             }
         }
         false
     }
-
-    /// areHeadersAllowed checks if a given list of headers are allowed to used within a cross-domain request.
-    pub(super) fn areHeadersAllowed(&self, requestedHeaders: &[String]) -> bool {
-        if self.allowedHeadersAll || requestedHeaders.len() == 0 {
-            return true;
-        }
-        for header in requestedHeaders.iter() {
-            let header = http::CanonicalHeaderKey(header);
-            let mut found = false;
-            for h in self.allowedHeaders.iter() {
-                if *h == header {
-                    found = true;
-                }
-            }
-            if !found {
-                return false;
-            }
-        }
-        true
-    }
-}
-
-/// parseHeaderList tokenize + normalize a string containing a list of headers
-pub(super) fn parseHeaderList(headerList: &str) -> Vec<String> {
-    let l = headerList.len();
-    let b = headerList.as_bytes();
-    let mut headers: Vec<String> = Vec::new();
-    let mut h: Vec<u8> = Vec::with_capacity(l);
-    let mut upper = true;
-    // Estimate the number headers in order to allocate the right splice size
-    for i in 0..l {
-        let c = b[i];
-        if c == b',' || c == b' ' {
-            if !h.is_empty() {
-                headers.push(String::from_utf8_lossy(&h).to_string());
-                h.clear();
-            }
-            upper = true;
-            continue;
-        }
-        let c = if upper && c.is_ascii_lowercase() {
-            c.to_ascii_uppercase()
-        } else if !upper && c.is_ascii_uppercase() {
-            c.to_ascii_lowercase()
-        } else {
-            c
-        };
-        h.push(c);
-        upper = c == b'-';
-    }
-    if !h.is_empty() {
-        headers.push(String::from_utf8_lossy(&h).to_string());
-    }
-    headers
 }

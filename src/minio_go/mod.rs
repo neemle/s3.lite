@@ -6,7 +6,7 @@
 //!
 //! The client is a real S3 client: Signature V4/V2 (`signer`), request building / retry / error
 //! decoding (`request`), XML (`xml`), objects (`object`) and the MinIO extensions (`snowball`).
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 
 pub mod pkg;
 mod base;

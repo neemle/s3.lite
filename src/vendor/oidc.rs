@@ -1,7 +1,7 @@
 //! vendor shim `oidc` (owner: G2) -- stand-in for `github.com/coreos/go-oidc/v3/oidc`.
 //! Discovery (NewProvider) and ID token verification (JWKS fetch + JWS check via `jsonwebtoken`, claim checks, at_hash) are real.
 //! ES512 is not verifiable (jsonwebtoken has no P-521 support); such tokens fail with an unsupported-algorithm error.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 use std::collections::HashMap as StdHashMap;
 use std::sync::Arc;

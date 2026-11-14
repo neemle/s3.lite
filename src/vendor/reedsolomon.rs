@@ -1,7 +1,7 @@
 //! vendor shim `reedsolomon` (owner: G3) -- github.com/klauspost/reedsolomon over the `reed-solomon-erasure`
 //! crate (galois_8; same Vandermonde construction / 0x11d polynomial as klauspost's default matrix).
 //! Go semantics kept: a zero-length shard means "missing"; `Split` pads all shards to equal size.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 use super::errors::SentinelErr;
 use reed_solomon_erasure::galois_8::ReedSolomon as Rs;

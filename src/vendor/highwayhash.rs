@@ -1,6 +1,6 @@
 //! vendor shim `highwayhash` (owner: G3) -- stand-in for github.com/minio/highwayhash.
 //! Backed by the `highway` crate (HighwayHash 256 bit; output = 4 little endian u64 words, as in Go).
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 use highway::{HighwayHash as _, HighwayHasher, Key};
 

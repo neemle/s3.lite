@@ -203,7 +203,7 @@ impl storageRESTServer {
             return;
         }
         w.Header().Set(xhttp::ContentLength, &buf.len().to_string());
-        w.Write(&buf);
+        let _ = w.Write(&buf); // Go ignores the returned error
         metaDataPoolPut(buf);
     }
 
@@ -356,7 +356,7 @@ impl storageRESTServer {
         }
 
         let buf = dErrsResp.MarshalMsg(Vec::new()).unwrap_or_default(); // dErrsResp.MarshalMsg(nil)
-        w.Write(&buf);
+        let _ = w.Write(&buf); // Go ignores the returned error
     }
 
     // RenameDataHandler - renames a meta object and data dir to destination.

@@ -76,7 +76,7 @@ impl adminAPIHandlers {
         }
 
         for locker in lockers.iter() {
-            locker.ForceUnlock(ctx.token.clone(), args.clone()).await;
+            let _ = locker.ForceUnlock(ctx.token.clone(), args.clone()).await; // Go ignores the returned error
         }
     }
 
@@ -178,7 +178,7 @@ impl adminAPIHandlers {
             for p in profiles.iter() {
                 if *p == k {
                     if let Some(v) = globalProfiler.lock().remove(&k) {
-                        v.Stop();
+                        let _ = v.Stop(); // Go ignores the returned error
                     }
                 }
             }
@@ -272,7 +272,7 @@ impl adminAPIHandlers {
             let keys: Vec<String> = globalProfiler.lock().keys().cloned().collect();
             for k in keys {
                 if let Some(v) = globalProfiler.lock().remove(&k) {
-                    v.Stop();
+                    let _ = v.Stop(); // Go ignores the returned error
                 }
             }
 
@@ -304,7 +304,7 @@ impl adminAPIHandlers {
                     let keys: Vec<String> = globalProfiler.lock().keys().cloned().collect();
                     for k in keys {
                         if let Some(v) = globalProfiler.lock().remove(&k) {
-                            v.Stop();
+                            let _ = v.Stop(); // Go ignores the returned error
                         }
                     }
                     return;

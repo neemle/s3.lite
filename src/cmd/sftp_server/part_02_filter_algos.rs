@@ -176,8 +176,8 @@ pub async fn startSFTPServer(args: Vec<String>) {
         }
         let server = sftp::NewRequestServer(channel, NewSFTPDriver(sconn.Permissions.clone(), &remoteIP), sftp::WithRSAllocator());
         // defer server.Close()
-        let _close = scopeguard::guard(&server, |s| { s.Close(); });
-        server.Serve();
+        let _close = scopeguard::guard(&server, |s| { let _ = s.Close(); }); // Go ignores the returned error
+        let _ = server.Serve(); // Go ignores the returned error
     };
 
     let sftpServer = match xsftp::NewServer(xsftp::Options {

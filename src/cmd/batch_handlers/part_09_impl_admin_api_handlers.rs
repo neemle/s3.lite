@@ -154,7 +154,7 @@ impl adminAPIHandlers {
             }
         };
 
-        w.Write(&buf);
+        let _ = w.Write(&buf); // Go ignores the returned error
     }
 }
 
@@ -210,7 +210,7 @@ impl adminAPIHandlers {
             }
         };
 
-        w.Write(buf.as_bytes());
+        let _ = w.Write(buf.as_bytes()); // Go ignores the returned error
     }
 
     // StartBatchJob queue a new job for execution

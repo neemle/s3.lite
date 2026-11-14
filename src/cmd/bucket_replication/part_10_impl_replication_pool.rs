@@ -271,7 +271,7 @@ pub async fn proxyGetToReplicationTarget(ctx: &Context, bucket: &str, object: &s
         Err(err) => return (None, proxy, Some(err)),
     };
     let obj_for_close = obj.clone();
-    let closeReader: Box<dyn FnOnce() + Send> = Box::new(move || { obj_for_close.Close(); });
+    let closeReader: Box<dyn FnOnce() + Send> = Box::new(move || { let _ = obj_for_close.Close(); }); // Go ignores the returned error
     let mut reader = match fn_(Box::new(obj), &h, vec![closeReader]).await {
         Ok(r) => r,
         Err(err) => return (None, proxy, Some(err)),

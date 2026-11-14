@@ -320,7 +320,7 @@ impl peerRESTServer {
         // No need to return errors, this is not a highly strict operation.
         let uploadID = mss.Get(peerRESTUploadID);
         if uploadID != "" {
-            pools.ClearUploadID(&uploadID);
+            let _ = pools.ClearUploadID(&uploadID); // Go ignores the returned error
         }
 
         (np, nerr)
@@ -341,7 +341,7 @@ impl peerRESTServer {
         }
         let pools = pools.unwrap();
 
-        pools.StopRebalance();
+        let _ = pools.StopRebalance(); // Go ignores the returned error
         (np, nerr)
     }
 

@@ -1,5 +1,5 @@
 //! vendor shim `s3utils` (owner: G4) -- stand-in for github.com/minio/minio-go/v7/pkg/s3utils (real logic).
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 use once_cell::sync::Lazy;
 use regex::Regex;

@@ -180,7 +180,7 @@ impl erasureObjects {
                     let mut tmp = newMetacacheReader(Box::new(pr2.clone()));
                     let (e, err) = tmp.filter(o2);
                     pr2.CloseWithError(err.as_ref());
-                    tmp.Close();
+                    let _ = tmp.Close(); // Go ignores the returned error
                     (e, err)
                 });
                 let mut pwb = pw.clone();

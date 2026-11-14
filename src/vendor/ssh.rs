@@ -1,5 +1,5 @@
 //! vendor shim `ssh` (owner: G4) -- stand-in for golang.org/x/crypto/ssh.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 use std::future::Future;
 use std::pin::Pin;

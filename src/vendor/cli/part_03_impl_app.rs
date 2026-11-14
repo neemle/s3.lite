@@ -23,17 +23,13 @@ impl App {
         let (values, set, rest) = match parse_flags(&appFlags, &tail, true) {
             Ok(x) => x,
             Err(e) => {
-                eprintln!("Incorrect Usage: {}\n", e);
-                let ctx = Context {
-                    App: app.clone(),
-                    Command: Command::default(),
-                    parent: None,
-                    flags: appFlags.clone(),
-                    values: HashMap::new(),
-                    set: HashSet::new(),
-                    args: Args(tail.clone()),
-                };
-                ShowAppHelp(&ctx);
+                // minio/cli: fmt.Fprintf(a.Writer, "%s %s\n\n", "Incorrect Usage.", err.Error()); no help is shown.
+                if let Some(n) = e.downcast_ref::<NormalizeErr>() {
+                    // fmt.Fprintln(a.Writer, nerr)
+                    println!("{}", n.0);
+                } else {
+                    println!("Incorrect Usage. {}\n", e);
+                }
                 return Err(e);
             }
         };
@@ -58,7 +54,8 @@ impl App {
         }
 
         let name = rest[0].clone();
-        if name == "help" || name == "h" {
+        // The `help, h` command exists unless HideHelpCommand is set (silo sets it).
+        if !self.HideHelpCommand && (name == "help" || name == "h") {
             if rest.len() > 1 {
                 ShowCommandHelp(&appCtx, &rest[1]);
             } else {
@@ -82,8 +79,13 @@ impl App {
         let (cvalues, cset, crest) = match parse_flags(&cmdFlags, &rest[1..], false) {
             Ok(x) => x,
             Err(e) => {
-                eprintln!("Incorrect Usage: {}\n", e);
-                ShowCommandHelp(&appCtx, &cmd.Name);
+                // minio/cli command.go: fmt.Fprintln(App.Writer, "Incorrect Usage:", err); fmt.Fprintln(App.Writer); no help.
+                if let Some(n) = e.downcast_ref::<NormalizeErr>() {
+                    // fmt.Fprintln(ctx.App.Writer, nerr); fmt.Fprintln(ctx.App.Writer)
+                    println!("{}\n", n.0);
+                } else {
+                    println!("Incorrect Usage: {}\n", e);
+                }
                 return Err(e);
             }
         };

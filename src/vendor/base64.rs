@@ -2,7 +2,7 @@
 //!
 //! The crate's own API is re-exported as well (`engine`, `Engine`, `prelude`) because some ported
 //! files import this module under the name `base64` and use `base64::engine::general_purpose::STANDARD`.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 
 pub use ::base64::alphabet;

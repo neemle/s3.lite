@@ -1,5 +1,5 @@
 //! PORT OF go-src/cmd/bitrot-streaming.go (215 lines)
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use crate::vendor::context;
@@ -36,7 +36,7 @@ impl streamingBitrotWriter {
             self.finished = true;
         }
         self.h.Reset();
-        self.h.Write(p);
+        let _ = self.h.Write(p); // Go ignores the returned error
         let hashBytes = self.h.Sum(&[]);
         if let Err(err) = self.iow.Write(&hashBytes).await {
             (self.closeWithErr)(OwnedErr(&err));
@@ -213,7 +213,7 @@ impl streamingBitrotReader {
         let rc = self.rc.as_mut().unwrap();
         io::ReadFull(&mut **rc, &mut self.hashBytes).await?;
         io::ReadFull(&mut **rc, buf).await?;
-        self.h.Write(buf);
+        let _ = self.h.Write(buf); // Go ignores the returned error
         if self.h.Sum(&[]) != self.hashBytes {
             return Err(errFileCorrupt.clone().into());
         }

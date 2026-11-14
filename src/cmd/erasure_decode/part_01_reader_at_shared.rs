@@ -165,7 +165,7 @@ impl parallelReader {
                         if let Some(br) = self.readers[i].as_ref() {
                             let mut g = br.lock().await;
                             if let Some(c) = g.as_closer() {
-                                c.Close().await;
+                                let _ = c.Close().await; // Go ignores the returned error
                             }
                         }
                         self.readers[i] = None;

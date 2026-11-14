@@ -131,7 +131,7 @@ impl BatchJobReplicateV1 {
             Ok(())
         }
         .await;
-        rd.Close(); // defer rd.Close()
+        let _ = rd.Close(); // defer rd.Close()
         res
     }
 
@@ -181,7 +181,7 @@ impl BatchJobReplicateV1 {
         }
         .await;
         for rd in rds.iter_mut() {
-            rd.Close();
+            let _ = rd.Close(); // Go ignores the returned error
         }
 
         // defer func() { if err != nil { ... } }()

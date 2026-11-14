@@ -194,6 +194,18 @@ pub fn Parse(layout: &str, value: &str) -> Result<Time> {
                 v = &v[n..];
             }
             Tok::ISO8601TZ | Tok::ISO8601ColonTZ | Tok::ISO8601SecondsTZ | Tok::ISO8601ShortTZ | Tok::ISO8601ColonSecondsTZ | Tok::NumTZ | Tok::NumShortTZ | Tok::NumColonTZ | Tok::NumSecondsTz | Tok::NumColonSecondsTZ => {
+                let elem: &str = match tok {
+                    Tok::ISO8601TZ => "Z0700",
+                    Tok::ISO8601ColonTZ => "Z07:00",
+                    Tok::ISO8601SecondsTZ => "Z070000",
+                    Tok::ISO8601ShortTZ => "Z07",
+                    Tok::ISO8601ColonSecondsTZ => "Z07:00:00",
+                    Tok::NumTZ => "-0700",
+                    Tok::NumShortTZ => "-07",
+                    Tok::NumColonTZ => "-07:00",
+                    Tok::NumSecondsTz => "-070000",
+                    _ => "-07:00:00",
+                };
                 let is_z = matches!(tok, Tok::ISO8601TZ | Tok::ISO8601ColonTZ | Tok::ISO8601SecondsTZ | Tok::ISO8601ShortTZ | Tok::ISO8601ColonSecondsTZ);
                 if is_z && v.starts_with('Z') {
                     v = &v[1..];
@@ -211,12 +223,12 @@ pub fn Parse(layout: &str, value: &str) -> Result<Time> {
                 let sign = match v.as_bytes().first() {
                     Some(b'+') => 1i64,
                     Some(b'-') => -1i64,
-                    _ => bad!("-07:00"),
+                    _ => bad!(elem),
                 };
                 let mut r = &v[1..];
                 let (hh, r1) = match take_digits(r, 2, 2) {
                     Some(x) => x,
-                    None => bad!("-07:00"),
+                    None => bad!(elem),
                 };
                 r = r1;
                 let mut mm = 0;
@@ -224,26 +236,26 @@ pub fn Parse(layout: &str, value: &str) -> Result<Time> {
                 if !short {
                     if colon {
                         if !r.starts_with(':') {
-                            bad!("-07:00");
+                            bad!(elem);
                         }
                         r = &r[1..];
                     }
                     let (m, r2) = match take_digits(r, 2, 2) {
                         Some(x) => x,
-                        None => bad!("-07:00"),
+                        None => bad!(elem),
                     };
                     mm = m;
                     r = r2;
                     if seconds {
                         if colon {
                             if !r.starts_with(':') {
-                                bad!("-07:00");
+                                bad!(elem);
                             }
                             r = &r[1..];
                         }
                         let (s2, r3) = match take_digits(r, 2, 2) {
                             Some(x) => x,
-                            None => bad!("-07:00"),
+                            None => bad!(elem),
                         };
                         ss = s2;
                         r = r3;

@@ -2,7 +2,7 @@
 //! Only the server-side request API used by cmd/sftp-server*.go is modelled.
 //! The SFTP wire protocol itself is not implemented (TODO(port)): a real implementation needs an
 //! SFTP packet codec over the ssh channel (e.g. russh-sftp).
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 use crate::vendor::context::Context;
 use once_cell::sync::Lazy;

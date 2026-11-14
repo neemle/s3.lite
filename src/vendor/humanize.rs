@@ -1,5 +1,5 @@
 //! vendor shim `humanize` (owner: G4) -- stand-in for github.com/dustin/go-humanize.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 
 // IEC Sizes. Typed i64 because the Go call sites mostly use them as untyped constants in int64 context
@@ -34,36 +34,59 @@ fn logn(n: f64, b: f64) -> f64 {
     n.ln() / b.ln()
 }
 
-fn humanateBytes(s: u64, base: f64, sizes: &[&str]) -> String {
-    if (s as f64) < 10.0 {
+fn countDigits(mut n: i64) -> i32 {
+    let mut digits = 0;
+    while n != 0 {
+        n /= 10;
+        digits += 1;
+    }
+    digits
+}
+
+// humanateBytes of go-humanize v1.1.0: `minDigits` significant digits are shown.
+fn humanateBytes(s: u64, base: f64, minDigits: i32, sizes: &[&str]) -> String {
+    if s < 10 {
         return format!("{} B", s);
     }
     let e = logn(s as f64, base).floor();
-    let mut idx = e as usize;
-    if idx >= sizes.len() {
-        idx = sizes.len() - 1;
+    let suffix = sizes[e as usize];
+    let mut val = s as f64 / base.powf(e);
+
+    let intDigits = countDigits(val as i64);
+    let mut digits = (minDigits - intDigits).max(0);
+    let rounding = 10f64.powi(digits);
+    val = (val * rounding + 0.5).floor() / rounding;
+
+    let newIntDigits = countDigits(val as i64);
+    if newIntDigits > intDigits {
+        digits = (digits - (newIntDigits - intDigits)).max(0);
     }
-    let suffix = sizes[idx];
-    let val = ((s as f64) / base.powf(idx as f64) * 10.0 + 0.5).floor() / 10.0;
-    if val < 10.0 {
-        format!("{:.1} {}", val, suffix)
-    } else {
-        format!("{:.0} {}", val, suffix)
-    }
+    format!("{:.*} {}", digits as usize, val, suffix)
 }
+
+const siSizes: [&str; 7] = ["B", "kB", "MB", "GB", "TB", "PB", "EB"];
+const iecSizes: [&str; 7] = ["B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB"];
 
 /// Bytes produces a human readable representation of an SI size.
 /// Bytes(82854982) -> 83 MB
 pub fn Bytes<T: IntLike>(s: T) -> String {
-    let sizes = ["B", "kB", "MB", "GB", "TB", "PB", "EB"];
-    humanateBytes(s.to_i128().max(0) as u64, 1000.0, &sizes)
+    humanateBytes(s.to_i128().max(0) as u64, 1000.0, 2, &siSizes)
+}
+
+/// BytesN is like Bytes but shows at least n significant digits.
+pub fn BytesN<T: IntLike>(s: T, n: i32) -> String {
+    humanateBytes(s.to_i128().max(0) as u64, 1000.0, n, &siSizes)
 }
 
 /// IBytes produces a human readable representation of an IEC size.
 /// IBytes(82854982) -> 79 MiB
 pub fn IBytes<T: IntLike>(s: T) -> String {
-    let sizes = ["B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB"];
-    humanateBytes(s.to_i128().max(0) as u64, 1024.0, &sizes)
+    humanateBytes(s.to_i128().max(0) as u64, 1024.0, 2, &iecSizes)
+}
+
+/// IBytesN is like IBytes but shows at least n significant digits.
+pub fn IBytesN<T: IntLike>(s: T, n: i32) -> String {
+    humanateBytes(s.to_i128().max(0) as u64, 1024.0, n, &iecSizes)
 }
 
 fn bytesSizeTable(name: &str) -> Option<u64> {
@@ -109,6 +132,15 @@ pub fn ParseBytes(s: &str) -> Result<u64> {
         .map_err(|_| anyhow!("strconv.ParseFloat: parsing {:?}: invalid syntax", num))?;
     let extra = s[lastDigit..].trim().to_lowercase();
     if let Some(m) = bytesSizeTable(&extra) {
+        // v1.1.0: an integer without a fraction is multiplied exactly (bits.Mul64), not through float64.
+        if !num.contains('.') {
+            if let Ok(v) = num.parse::<u64>() {
+                return match v.checked_mul(m) {
+                    Some(r) => Ok(r),
+                    None => Err(anyhow!("too large: {}", s)),
+                };
+            }
+        }
         let f = f * (m as f64);
         if f >= u64::MAX as f64 {
             return Err(anyhow!("too large: {}", s));
@@ -165,18 +197,48 @@ pub fn Comma<T: IntLike>(v: T) -> String {
     }
 }
 
-/// Ftoa converts a float to a string with no trailing zeros.
-pub fn Ftoa(num: f64) -> String {
-    FtoaWithDigits(num, 2)
+fn stripTrailingZeros(s: &str) -> String {
+    if !s.contains('.') {
+        return s.to_string();
+    }
+    let b = s.as_bytes();
+    let mut offset = b.len() - 1;
+    while offset > 0 {
+        if b[offset] == b'.' {
+            offset -= 1;
+            break;
+        }
+        if b[offset] != b'0' {
+            break;
+        }
+        offset -= 1;
+    }
+    s[..offset + 1].to_string()
 }
 
-/// FtoaWithDigits converts a float to a string but limits the resulting string to the given number of decimal places.
-pub fn FtoaWithDigits(num: f64, digits: usize) -> String {
-    let mut s = format!("{:.*}", digits, num);
-    if s.contains('.') {
-        s = s.trim_end_matches('0').trim_end_matches('.').to_string();
+fn stripTrailingDigits(s: &str, digits: i32) -> String {
+    if let Some(i) = s.find('.') {
+        if digits <= 0 {
+            return s[..i].to_string();
+        }
+        let i = i + 1;
+        if digits as usize >= s.len() - i {
+            return s.to_string();
+        }
+        return s[..i + digits as usize].to_string();
     }
-    s
+    s.to_string()
+}
+
+/// Ftoa converts a float to a string with no trailing zeros (go-humanize v1.1.0: 6 decimals, trailing zeros stripped).
+pub fn Ftoa(num: f64) -> String {
+    stripTrailingZeros(&format!("{:.6}", num))
+}
+
+/// FtoaWithDigits converts a float to a string but limits (truncates) the resulting string to the given number of
+/// decimal places, and no trailing zeros.
+pub fn FtoaWithDigits(num: f64, digits: usize) -> String {
+    stripTrailingZeros(&stripTrailingDigits(&format!("{:.6}", num), digits as i32))
 }
 
 /// Commaf produces a string form of the given number in base 10 with commas after every three orders of magnitude.
@@ -200,19 +262,29 @@ pub fn Commaf(v: f64) -> String {
     }
 }
 
-// SI / ComputeSI
-const siPrefixes: [&str; 17] = ["y", "z", "a", "f", "p", "n", "u", "m", "", "k", "M", "G", "T", "P", "E", "Z", "Y"];
+// SI / ComputeSI (go-humanize v1.1.0: prefixes from quecto (1e-30) to quetta (1e30))
+const siPrefixes: [&str; 21] = ["q", "r", "y", "z", "a", "f", "p", "n", "\u{b5}", "m", "", "k", "M", "G", "T", "P", "E", "Z", "Y", "R", "Q"];
 
 /// ComputeSI finds the most appropriate SI prefix for the given number and returns the prefix along with the value adjusted to be within that prefix.
 pub fn ComputeSI(input: f64) -> (f64, String) {
     if input == 0.0 {
         return (0.0, String::new());
     }
-    let mag = input.abs().log10().floor() as i32;
-    let mut exponent = (mag as f64 / 3.0).floor() as i32;
-    exponent = exponent.clamp(-8, 8);
-    let value = input * 10f64.powi(-exponent * 3);
-    (value, siPrefixes[(exponent + 8) as usize].to_string())
+    let mag = input.abs();
+    let mut exponent = logn(mag, 10.0).floor();
+    exponent = (exponent / 3.0).floor() * 3.0;
+    if exponent < -30.0 {
+        exponent = -30.0;
+    } else if exponent > 30.0 {
+        exponent = 30.0;
+    }
+    let mut value = mag / 10f64.powf(exponent);
+    if value == 1000.0 && exponent + 3.0 <= 30.0 {
+        exponent += 3.0;
+        value = mag / 10f64.powf(exponent);
+    }
+    value = value.copysign(input);
+    (value, siPrefixes[(exponent / 3.0 + 10.0) as usize].to_string())
 }
 
 /// SI returns a string with default formatting.
@@ -220,6 +292,12 @@ pub fn ComputeSI(input: f64) -> (f64, String) {
 pub fn SI(input: f64, unit: &str) -> String {
     let (value, prefix) = ComputeSI(input);
     format!("{} {}{}", Ftoa(value), prefix, unit)
+}
+
+/// SIWithDigits works like SI but limits the resulting string to the given number of decimal places.
+pub fn SIWithDigits(input: f64, decimals: usize, unit: &str) -> String {
+    let (value, prefix) = ComputeSI(input);
+    format!("{} {}{}", FtoaWithDigits(value, decimals), prefix, unit)
 }
 
 // Times (nanoseconds)

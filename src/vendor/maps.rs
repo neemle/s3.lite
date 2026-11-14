@@ -1,7 +1,7 @@
 //! vendor shim `maps` (owner: G1) -- Go `maps` package (generic over HashMap / BTreeMap / IndexMap).
 //!
 //! Go's iterator-returning `Keys`/`Values` return `Vec`s here (iteration order is the map's own).
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 use std::hash::Hash;
 

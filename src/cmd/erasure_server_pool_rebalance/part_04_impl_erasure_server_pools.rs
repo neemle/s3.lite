@@ -211,7 +211,7 @@ impl erasureServerPools {
         }.await;
 
         // defer func() { gr.Close(); auditLogRebalance(...) }()
-        gr.Close();
+        let _ = gr.Close(); // Go ignores the returned error
         auditLogRebalance(ctx, "RebalanceCopyData", &oi.Bucket, &oi.Name, &oi.VersionID, err.as_ref().err()).await;
         err
     }

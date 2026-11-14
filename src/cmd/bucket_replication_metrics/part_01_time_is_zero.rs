@@ -109,7 +109,7 @@ pub struct ActiveWorkerStat {
 
 pub fn newActiveWorkerStat(r: &metrics::Registry) -> ActiveWorkerStat {
     let h = metrics::NewHistogram(metrics::NewUniformSample(100));
-    r.Register("replication.active_workers", h.clone());
+    let _ = r.Register("replication.active_workers", h.clone()); // Go ignores the returned error
     ActiveWorkerStat {
         hist: h,
         ..Default::default()
@@ -249,8 +249,8 @@ pub fn newInQueueStats(r: &metrics::Registry, lbl: &str) -> InQueueStats {
     let histCounts = metrics::NewHistogram(metrics::NewUniformSample(100));
     let histBytes = metrics::NewHistogram(metrics::NewUniformSample(100));
 
-    r.Register(&("replication.queue.counts.".to_string() + lbl), histCounts.clone());
-    r.Register(&("replication.queue.bytes.".to_string() + lbl), histBytes.clone());
+    let _ = r.Register(&("replication.queue.counts.".to_string() + lbl), histCounts.clone()); // Go ignores the returned error
+    let _ = r.Register(&("replication.queue.bytes.".to_string() + lbl), histBytes.clone()); // Go ignores the returned error
 
     InQueueStats {
         nowBytes: AtomicI64::new(0),

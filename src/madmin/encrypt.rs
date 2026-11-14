@@ -1,4 +1,4 @@
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 //! madmin-go v3 encrypt.go: EncryptData / DecryptData (argon2id key derivation + sio-go STREAM).
 use crate::prelude::*;
 use std::io::Read;

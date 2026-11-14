@@ -1,7 +1,7 @@
 //! vendor shim `hex` (owner: G1) -- Go's `encoding/hex` (self-contained, no `hex` crate needed).
 //! Callers use `hex::EncodeToString(&[u8]) -> String` and `hex::DecodeString(&str) -> Result<Vec<u8>>`;
 //! lowercase `encode` / `decode` aliases mirror the `hex` crate for call sites written against it.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 use crate::vendor::errors::SentinelErr;
 use std::fmt;

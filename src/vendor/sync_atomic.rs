@@ -1,6 +1,6 @@
 //! vendor shim `sync_atomic` (owner: G1) -- stand-in for Go's `sync/atomic` typed atomics
 //! (atomic.Int32/Int64/Uint32/Uint64/Bool/Pointer[T]/Value) with Go method names.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 use arc_swap::ArcSwapOption;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, AtomicUsize, Ordering};

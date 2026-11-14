@@ -226,7 +226,7 @@ impl objectAPIHandlers {
         let mut reader: RdChain = RdChain::fromIo(reader);
         let s2cHolder: Arc<Mutex<Option<Arc<dyn io::ReadCloser>>>> = Arc::new(Mutex::new(None));
         let s2cHolderGuard = s2cHolder.clone();
-        scopeguard::defer! { if let Some(s) = s2cHolderGuard.lock().unwrap().as_mut() { s.Close(); } }
+        scopeguard::defer! { if let Some(s) = s2cHolderGuard.lock().unwrap().as_mut() { let _ = s.Close(); } } // Go ignores the error
         if isCompressed {
             let mut actualReader = match hash::NewReader(&ctx, reader.boxed(), size, &md5hex, &sha256hex, actualSize) {
                 Ok(v) => v,

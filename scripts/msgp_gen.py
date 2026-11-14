@@ -847,7 +847,7 @@ def main():
         with open(dest, 'w', newline=chr(10)) as fh:
             fh.write('//! PORT OF %s: MarshalMsg / UnmarshalMsg for the msgp types of the Go file(s), emitted by\n'
                      '//! scripts/msgp_gen.py. Generated-port code mirrors the Go generator output (long bodies by design).\n'
-                     '#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]\n'
+                     '#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]\n'
                      'use super::*;\nuse crate::prelude::*;\n\n' % ', '.join('go-src/' + os.path.relpath(gp, GO).replace(chr(92), '/') for gp, _c, _m in parts))
             for gp, chunks, manual in parts:
                 for n, c in chunks:

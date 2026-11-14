@@ -217,7 +217,7 @@ impl In {
         // Compare two values in terms of in-ness.
         fn cmp(mut a: Value, mut b: Value) -> bool {
             // Convert if needed.
-            inferTypesForCmp(&mut a, &mut b);
+            let _ = inferTypesForCmp(&mut a, &mut b); // Go ignores the returned error
 
             if a.Equals(&b) {
                 return true;
@@ -317,7 +317,7 @@ impl UnaryTerm {
 
         let mut v = self.Negated.as_ref().unwrap().Term.as_ref().unwrap().evalNode(r, tableAlias)?;
 
-        inferTypeForArithOp(&mut v);
+        let _ = inferTypeForArithOp(&mut v); // Go ignores the returned error
         v.negate();
         if v.isNumeric() {
             return Ok(v);

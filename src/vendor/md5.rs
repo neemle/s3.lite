@@ -1,6 +1,6 @@
 //! vendor shim `md5` (owner: G1) -- stand-in for Go crypto/md5 (and the RustCrypto `md-5` crate, whose items are re-exported
 //! so callers doing `md5::Md5::new()` + `use md5::Digest` keep working).
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 
 pub use ::md5::{Digest, Md5};

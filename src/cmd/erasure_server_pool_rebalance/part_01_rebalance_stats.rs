@@ -125,7 +125,7 @@ impl erasureServerPools {
         if res.is_ok() {
             let _g = self.rebalMu.write().await;
             *self.rebalMeta.write() = Some(r);
-            self.updateRebalanceStats(ctx).await;
+            let _ = self.updateRebalanceStats(ctx).await; // Go ignores the returned error
         } else if let Err(err) = &res {
             if !errors::Is(err, &errConfigNotFound) {
                 rebalanceLogIf(ctx, Some(&anyhow!("failed to load rebalance metadata, continue to restart rebalance as needed: {}", err)), &[]);

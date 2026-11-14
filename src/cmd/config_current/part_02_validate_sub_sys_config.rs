@@ -118,7 +118,7 @@ pub async fn validateSubSysConfig(ctx: &Context, s: &config::Config, subSys: &st
             }
             if cfg.Enabled() {
                 let mut conn = cfg.LDAP.Connect()?;
-                conn.Close();
+                let _ = conn.Close(); // Go ignores the returned error
             }
         }
         config::IdentityTLSSubSys => {

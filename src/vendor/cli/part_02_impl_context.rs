@@ -178,14 +178,19 @@ pub(super) fn parse_flags(flags: &[Flag], args: &[String], stopAtFirstArg: bool)
     let mut rest: Vec<String> = Vec::new();
     let mut i = 0;
     let mut seen_cli: HashSet<usize> = HashSet::new();
+    let mut visited: HashSet<String> = HashSet::new();
     while i < args.len() {
         let a = &args[i];
         if a == "--" {
             rest.extend(args[i + 1..].iter().cloned());
             break;
         }
-        if a.len() > 1 && a.starts_with('-') && !a[1..].starts_with(|c: char| c.is_ascii_digit()) {
-            let body = a.trim_start_matches('-');
+        if a.len() > 1 && a.starts_with('-') {
+            // Go's flag package: one or two leading dashes, then the name; a name starting with '-' or '=' is bad syntax.
+            let body = a.strip_prefix("--").unwrap_or(&a[1..]);
+            if body.starts_with('-') || body.starts_with('=') {
+                return Err(anyhow!("bad flag syntax: {}", a));
+            }
             let (name, inline) = match body.split_once('=') {
                 Some((n, v)) => (n.to_string(), Some(v.to_string())),
                 None => (body.to_string(), None),
@@ -194,6 +199,7 @@ pub(super) fn parse_flags(flags: &[Flag], args: &[String], stopAtFirstArg: bool)
                 Some(i) => *i,
                 None => return Err(anyhow!("flag provided but not defined: -{}", name)),
             };
+            visited.insert(name.clone());
             let f = &flags[idx];
             let val_str: String;
             if f.is_bool() {
@@ -228,8 +234,37 @@ pub(super) fn parse_flags(flags: &[Flag], args: &[String], stopAtFirstArg: bool)
         }
         i += 1;
     }
+    // normalizeFlags (minio/cli context.go): a flag with several names (`--certs-dir, -S`) must not be given in two forms.
+    for f in flags {
+        let names = f.Names();
+        if names.len() < 2 {
+            continue;
+        }
+        let mut ff: Option<String> = None;
+        for name in names.iter() {
+            if visited.contains(name) {
+                if let Some(first) = &ff {
+                    return Err(anyhow::Error::new(NormalizeErr(format!("Cannot use two forms of the same flag: {} {}", name, first))));
+                }
+                ff = Some(name.clone());
+            }
+        }
+    }
     Ok((values, set, rest))
 }
+
+/// NormalizeErr is the "Cannot use two forms of the same flag" error of minio/cli's normalizeFlags; it is printed
+/// without the "Incorrect Usage" prefix.
+#[derive(Debug)]
+pub(super) struct NormalizeErr(pub(super) String);
+
+impl std::fmt::Display for NormalizeErr {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for NormalizeErr {}
 
 pub(super) fn with_help_flag(flags: &[Flag]) -> Vec<Flag> {
     let mut v = flags.to_vec();

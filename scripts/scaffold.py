@@ -43,7 +43,7 @@ for rel, files in sorted(pkgs.items()):
     # sub-packages
     subs = sorted(r for r in pkgs if os.path.dirname(r) == rel)
     lines = [f"//! Go package `{rel}`. Files are glob re-exported to mimic Go's package-wide namespace.",
-             "#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]", ""]
+             "#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]", ""]
     for s in subs:
         lines.append(f"pub mod {modname(os.path.basename(s))};")
     for mod, goname, n, cfg, skip in files:
@@ -57,7 +57,7 @@ for rel, files in sorted(pkgs.items()):
             with open(path, "w", encoding="utf8") as fh:
                 fh.write(f"//! PORT OF go-src/{rel}/{goname} ({n} lines)\n")
                 if skip: fh.write(f"//! SKIP: {skip}\n")
-                fh.write("#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]\n")
+                fh.write("#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]\n")
                 fh.write("use super::*;\nuse crate::prelude::*;\n\n// TODO(port)\n")
         manifest[f"{rel}/{goname}"] = {"rs": f"src/{rel}/{mod}.rs", "lines": n, "skip": skip, "cfg": cfg, "status": "todo" if not skip else "skip"}
     lines.append("")
@@ -72,7 +72,7 @@ if "internal" not in pkgs:
     open(os.path.join(OUT, "internal", "mod.rs"), "w").write(
         "#![allow(unused, dead_code)]\n" + "".join(f"pub mod {modname(s)};\n" for s in internal_subs))
 open(os.path.join(OUT, "lib.rs"), "w").write(
-    "#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]\n"
+    "#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]\n"
     "pub mod prelude;\npub mod cmd;\npub mod internal;\n")
 if not os.path.exists(os.path.join(OUT, "prelude.rs")):
     open(os.path.join(OUT, "prelude.rs"), "w").write(

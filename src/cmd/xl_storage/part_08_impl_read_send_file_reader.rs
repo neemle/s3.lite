@@ -94,7 +94,7 @@ impl xlStorage {
         let st = match file.Stat() {
             Ok(st) => st,
             Err(err) => {
-                file.Close();
+                let _ = file.Close(); // Go ignores the returned error
                 return Err(err);
             }
         };
@@ -102,20 +102,20 @@ impl xlStorage {
         // Verify it is a regular file, otherwise subsequent Seek is
         // undefined.
         if !st.Mode().IsRegular() {
-            file.Close();
+            let _ = file.Close(); // Go ignores the returned error
             return Err(errIsNotRegular.into());
         }
 
         if st.Size() < offset + length {
             // Expected size cannot be satisfied for
             // requested offset and length
-            file.Close();
+            let _ = file.Close(); // Go ignores the returned error
             return Err(errFileCorrupt.into());
         }
 
         if offset > 0 {
             if let Err(err) = file.Seek(offset, crate::vendor::io::SeekStart) {
-                file.Close();
+                let _ = file.Close(); // Go ignores the returned error
                 return Err(err);
             }
         }

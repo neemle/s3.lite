@@ -210,14 +210,14 @@ impl erasureObjects {
         for idx in &permutes {
             let b = &buckets[*idx];
             if oldCache.find(&b.Name).is_none() {
-                bucketCh_tx.send(b.clone()).await;
+                let _ = bucketCh_tx.send(b.clone()).await; // Go ignores the returned error
             }
         }
         for idx in &permutes {
             let b = &buckets[*idx];
             if let Some(e) = oldCache.find(&b.Name) {
                 cache.replace(&b.Name, dataUsageRoot, e.clone());
-                bucketCh_tx.send(b.clone()).await;
+                let _ = bucketCh_tx.send(b.clone()).await; // Go ignores the returned error
             }
         }
         drop(bucketCh_tx); // xioutil.SafeClose(bucketCh)
@@ -245,7 +245,7 @@ impl erasureObjects {
                                 continue;
                             }
                             scannerLogOnceIf(&ctx, cache.save(&ctx, er.clone(), dataUsageCacheName).await.err().as_ref(), "nsscanner-cache-update", &[]);
-                            updates.send(cache.clone()).await;
+                            let _ = updates.send(cache.clone()).await; // Go ignores the returned error
 
                             lastSave = Some(cache.Info.LastUpdate);
                         }
@@ -256,7 +256,7 @@ impl erasureObjects {
                                     cache.Info.NextCycle = wantCycle;
                                     cache.Info.LastUpdate = Utc::now();
                                     scannerLogOnceIf(&ctx, cache.save(&ctx, er.clone(), dataUsageCacheName).await.err().as_ref(), "nsscanner-channel-closed", &[]);
-                                    updates.send(cache.clone()).await;
+                                    let _ = updates.send(cache.clone()).await; // Go ignores the returned error
                                     return;
                                 }
                                 Some(v) => {

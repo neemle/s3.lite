@@ -7,7 +7,7 @@
 //! `tokio::io::AsyncRead + Send + Unpin + 'static` (driven with `Handle::block_on` from the reader thread).
 //! The resulting `Reader` implements `std::io::Read`, `&Reader: Read` and `tokio::io::AsyncRead`
 //! (the latter blocks the polling thread while waiting for a block -- TODO(port): proper async hand-off).
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 use std::io::Read;
 use std::pin::Pin;

@@ -68,8 +68,8 @@ impl SiteReplicationSys {
                     };
                     if enabled {
                         let refreshStart = std::time::Instant::now();
-                        self.healIAMSystem(&objAPI).await; // heal IAM system first
-                        self.healBuckets(&objAPI).await;   // heal buckets subsequently
+                        let _ = self.healIAMSystem(&objAPI).await; // heal IAM system first
+                        let _ = self.healBuckets(&objAPI).await;   // heal buckets subsequently
 
                         let took = refreshStart.elapsed().as_secs_f64();
                         if took > maxRefreshDurationSecondsForLog {
@@ -324,24 +324,24 @@ impl SiteReplicationSys {
                 )
                 .await?;
 
-            self.healBucket(objAPI, &bucket, &info).await;
+            let _ = self.healBucket(objAPI, &bucket, &info).await; // Go ignores the returned error
 
             if timeIsZero(&bi.Deleted) || (!timeIsZero(&bi.Created) && bi.Deleted < bi.Created) {
-                self.healVersioningMetadata(objAPI, &bucket, &info).await;
-                self.healOLockConfigMetadata(objAPI, &bucket, &info).await;
-                self.healSSEMetadata(objAPI, &bucket, &info).await;
-                self.healCORSMetadata(objAPI, &bucket, &info).await;
-                self.healBucketReplicationConfig(objAPI, &bucket, &info, &opts).await;
-                self.healBucketPolicies(objAPI, &bucket, &info).await;
-                self.healTagMetadata(objAPI, &bucket, &info).await;
-                self.healBucketQuotaConfig(objAPI, &bucket, &info).await;
+                let _ = self.healVersioningMetadata(objAPI, &bucket, &info).await; // Go ignores the returned error
+                let _ = self.healOLockConfigMetadata(objAPI, &bucket, &info).await; // Go ignores the returned error
+                let _ = self.healSSEMetadata(objAPI, &bucket, &info).await; // Go ignores the returned error
+                let _ = self.healCORSMetadata(objAPI, &bucket, &info).await; // Go ignores the returned error
+                let _ = self.healBucketReplicationConfig(objAPI, &bucket, &info, &opts).await; // Go ignores the returned error
+                let _ = self.healBucketPolicies(objAPI, &bucket, &info).await; // Go ignores the returned error
+                let _ = self.healTagMetadata(objAPI, &bucket, &info).await; // Go ignores the returned error
+                let _ = self.healBucketQuotaConfig(objAPI, &bucket, &info).await; // Go ignores the returned error
                 if !ilmExpiryCfgHealed {
-                    self.healILMExpiryConfig(objAPI, &info).await;
+                    let _ = self.healILMExpiryConfig(objAPI, &info).await; // Go ignores the returned error
                     ilmExpiryCfgHealed = true;
                 }
                 let (state, ok) = self.stateSnapshot();
                 if ok && ilmExpiryReplicationEnabled(&state.Peers) {
-                    self.healBucketILMExpiry(objAPI, &bucket, &info).await;
+                    let _ = self.healBucketILMExpiry(objAPI, &bucket, &info).await; // Go ignores the returned error
                 }
             }
             // Notification and ILM are site specific settings.

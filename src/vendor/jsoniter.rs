@@ -3,7 +3,7 @@
 //!
 //! Call-site conflict: `cfg.Unmarshal(data, &mut v)` and `let v: T = cfg.Unmarshal(data)?` both
 //! occur; `Unmarshal` is the returning form and `UnmarshalInto` the out-parameter form.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 use super::json;
 use super::xml::ByteSink;

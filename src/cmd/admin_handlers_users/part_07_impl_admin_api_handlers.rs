@@ -307,7 +307,7 @@ impl adminAPIHandlers {
                     return;
                 }
             };
-            w.Write(&buf);
+            let _ = w.Write(&buf); // Go ignores the returned error
             return;
         } else if infoPolicyAPIVersion != "" {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &anyhow!("invalid version parameter 'v' supplied")), r.URL());
@@ -324,7 +324,7 @@ impl adminAPIHandlers {
                 return;
             }
         };
-        w.Write(&buf);
+        let _ = w.Write(&buf); // Go ignores the returned error
     }
 
     // ListBucketPolicies - GET /minio/admin/v3/list-canned-policies?bucket={bucket}

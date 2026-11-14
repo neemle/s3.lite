@@ -3,7 +3,7 @@
 //! `internal/init` first of all, then the `cmd` package files in filename order).
 //! Go package-level variable initialisers are Rust `Lazy`/`LazyLock` statics; the ones whose Go
 //! `init()` body only fills a variable are forced here so a bad env value fails at boot, not later.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 
 use std::sync::Once;
 
@@ -22,6 +22,9 @@ pub fn init_all() {
 
         // Typed errors that must survive &Error -> Error re-wrapping (anyhow::Error is not Clone).
         crate::cmd::registerErrorCloners();
+        register_typed_error_cloners();
+        // batch replicate: lets the minio-go snowball writer read the object readers of the job (was never registered, small objects were dropped).
+        crate::cmd::registerSnowballContentResolver();
 
         // main.go: `_ "internal/init"` -- MUST be first (TZ=UTC).
         crate::internal::init::init();
@@ -49,4 +52,32 @@ pub fn init_all() {
         let _ = &*crate::cmd::xlVersionCurrent; // xl-storage-format-v2.go
         let _ = &*crate::cmd::alignedBuf; // xl-storage.go
     });
+}
+
+/// Typed errors that `toAPIErrorCode` / `errors.Is` match on and that cross `&Error` -> `Error` copies: an unregistered type is
+/// reduced to its message and falls through to InternalError (e.g. `mc event add` with an unknown ARN, an invalid IAM policy).
+/// Lives in the composition root because the types belong to many modules.
+fn register_typed_error_cloners() {
+    crate::cmd::registerCloneableTyped::<crate::internal::event::ErrInvalidFilterName>();
+    crate::cmd::registerCloneableTyped::<crate::internal::event::ErrFilterNamePrefix>();
+    crate::cmd::registerCloneableTyped::<crate::internal::event::ErrFilterNameSuffix>();
+    crate::cmd::registerCloneableTyped::<crate::internal::event::ErrInvalidFilterValue>();
+    crate::cmd::registerCloneableTyped::<crate::internal::event::ErrDuplicateEventName>();
+    crate::cmd::registerCloneableTyped::<crate::internal::event::ErrUnsupportedConfiguration>();
+    crate::cmd::registerCloneableTyped::<crate::internal::event::ErrDuplicateQueueConfiguration>();
+    crate::cmd::registerCloneableTyped::<crate::internal::event::ErrUnknownRegion>();
+    crate::cmd::registerCloneableTyped::<crate::internal::event::ErrARNNotFound>();
+    crate::cmd::registerCloneableTyped::<crate::internal::event::ErrInvalidARN>();
+    crate::cmd::registerCloneableTyped::<crate::internal::event::ErrInvalidEventName>();
+    crate::cmd::registerCloneableTyped::<crate::internal::config::lambda::event::ErrUnknownRegion>();
+    crate::cmd::registerCloneableTyped::<crate::internal::config::lambda::event::ErrARNNotFound>();
+    crate::cmd::registerCloneableTyped::<crate::internal::config::lambda::event::ErrInvalidARN>();
+    crate::cmd::registerCloneableTyped::<crate::minio_go::pkg::tags::Error>();
+    crate::cmd::registerCloneableTyped::<crate::internal::crypto::Error>();
+    crate::cmd::registerCloneableTyped::<crate::internal::kms::Error>();
+    crate::cmd::registerCloneableTyped::<crate::cmd::batchReplicationJobError>();
+    crate::cmd::registerCloneableTyped::<crate::pkg::policy::Error>();
+    crate::cmd::registerCloneableTyped::<crate::internal::bucket::versioning::Error>();
+    crate::cmd::registerCloneableTyped::<crate::internal::bucket::replication::Error>();
+    crate::cmd::registerCloneableTyped::<crate::internal::bucket::lifecycle::Error>();
 }

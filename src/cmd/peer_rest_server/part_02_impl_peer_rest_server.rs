@@ -263,7 +263,7 @@ impl peerRESTServer {
             for p in profiles.iter() {
                 if *p == k {
                     if let Some(v) = globalProfiler.lock().remove(&k) {
-                        v.Stop();
+                        let _ = v.Stop(); // Go ignores the returned error
                     }
                 }
             }

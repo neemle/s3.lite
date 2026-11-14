@@ -1,6 +1,6 @@
 //! vendor shim `shortuuid` (owner: G3) -- stand-in for github.com/lithammer/shortuuid/v4.
 //! Base57-encoded v4 UUIDs (22 chars).
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 
 pub const DefaultAlphabet: &str = "23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";

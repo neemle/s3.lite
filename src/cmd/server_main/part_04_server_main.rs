@@ -385,7 +385,7 @@ pub async fn serverMain(ctx: &cli::Context) {
             if globalServerCtxt.read().FTP.len() > 0 {
                 bootstrapTrace("go startFTPServer", async {
                     let ftp = globalServerCtxt.read().FTP.clone();
-                    tokio::spawn(async move { startFTPServer(ftp) });
+                    tokio::spawn(async move { startFTPServer(ftp).await });
                 }).await;
             }
 
@@ -481,7 +481,7 @@ pub async fn serverMain(ctx: &cli::Context) {
             // Initialize bucket metadata sub-system.
             bootstrapTrace("globalBucketMetadataSys.Init", async {
                 let bucketMetadataSys = globalBucketMetadataSys.read().clone().unwrap();
-                bucketMetadataSys.Init(&GlobalContext, buckets.clone(), Some(newObject.clone())).await;
+                let _ = bucketMetadataSys.Init(&GlobalContext, buckets.clone(), Some(newObject.clone())).await; // Go ignores the returned error
             }).await;
 
             // initialize replication resync state.

@@ -268,7 +268,7 @@ impl objectAPIHandlers {
         };
         // defer gr.Close(): `gr` stays owned here; readers built on it (GrPtr) are done before the handler returns.
         let grRaw: GrPtr = GrPtr(&mut gr as *mut GetObjectReader);
-        scopeguard::defer! { let g = &grRaw; unsafe { (*g.0).Close(); } }
+        scopeguard::defer! { let g = &grRaw; unsafe { let _ = (*g.0).Close(); } } // defer gr.Close(): Go ignores the error
         let mkGr = || { let g = &grRaw; RdChain::fromIo(Box::new(GrPtr(g.0))) };
         let mut srcInfo = gr.ObjInfo.clone();
         if storedSrcTags.lock().unwrap().is_none() {

@@ -6,7 +6,7 @@
 //!
 //! The network layer is real: hand written Signature V4/V2 (`signer.rs`), request building,
 //! retry and error decoding (`request.rs`), XML (de)serialisation (`xml.rs`) on top of reqwest.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use parking_lot::Mutex;

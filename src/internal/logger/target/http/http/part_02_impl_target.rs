@@ -318,7 +318,7 @@ impl Target {
         }
 
         // Wait for messages to be sent...
-        self.wg.Wait();
+        drop(self.wg.Wait()); // blocking wg.Wait(): the handle blocks until the counter reaches zero when dropped
 
         // Set logch to nil and close it.
         // This will block all Send operations,

@@ -1,6 +1,6 @@
 //! silo-types (Z0): object/storage/topology vocabulary, xl.meta format types, errors. Old paths
 //! (`cmd::*`) stay alive through re-export seams in `cmd/mod.rs`.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 
 pub mod erasure_errors;
 pub use erasure_errors::*;

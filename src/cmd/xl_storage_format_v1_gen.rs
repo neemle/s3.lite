@@ -2,7 +2,7 @@
 //! transliterated 1:1 onto vendor::msgp (streaming Encode/Decode and Msgsize are not ported).
 //!
 //! Generated-port code: it mirrors the Go generator output (long straight-line bodies by design).
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 

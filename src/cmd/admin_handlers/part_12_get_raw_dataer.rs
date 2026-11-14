@@ -127,14 +127,14 @@ impl adminAPIHandlers {
 
             if let Err(err) = addInspectDataKey(&mut stream_, publicKey, &getClusterMetaInfo(&ctx).await) {
                 bugLogIf(&ctx, stream_.AddError(&err.to_string()).err().unwrap_or_else(|| anyhow!("")), &[]);
-                stream_.Close(); // defer stream.Close()
+                let _ = stream_.Close(); // defer stream.Close()
                 return;
             }
             let encStream_ = match stream_.AddEncryptedStream("inspect.zip", None) {
                 Ok(e) => e,
                 Err(err) => {
                     bugLogIf(&ctx, stream_.AddError(&err.to_string()).err().unwrap_or_else(|| anyhow!("")), &[]);
-                    stream_.Close(); // defer stream.Close()
+                    let _ = stream_.Close(); // defer stream.Close()
                     return;
                 }
             };
@@ -319,15 +319,15 @@ main "$@""#, scheme);
         // addErr handling and deferred closes (reverse order of the Go defers)
         if let Some(msg) = addErrMsg {
             if publicKey.is_some() {
-                inspectZipW.Close();
-                if let Some(e) = encStream.as_mut() { e.Close(); }
-                if let Some(s) = stream.as_mut() { s.AddError(&msg); }
+                let _ = inspectZipW.Close(); // Go ignores the returned error
+                if let Some(e) = encStream.as_mut() { let _ = e.Close(); }
+                if let Some(s) = stream.as_mut() { let _ = s.AddError(&msg); }
             }
         }
-        inspectZipW.Close(); // defer inspectZipW.Close()
-        if let Some(e) = encStream.as_mut() { e.Close(); } // defer encStream.Close()
-        if let Some(s) = stream.as_mut() { s.Close(); } // defer stream.Close()
-        if let Some(e) = encw.as_mut() { e.Close(); } // defer encw.Close()
+        let _ = inspectZipW.Close(); // defer inspectZipW.Close()
+        if let Some(e) = encStream.as_mut() { let _ = e.Close(); } // defer encStream.Close()
+        if let Some(s) = stream.as_mut() { let _ = s.Close(); } // defer stream.Close()
+        if let Some(e) = encw.as_mut() { let _ = e.Close(); } // defer encw.Close()
     }
 }
 

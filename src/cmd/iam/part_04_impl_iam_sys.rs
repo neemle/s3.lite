@@ -281,14 +281,14 @@ impl IAMSys {
 
         let mut loadUserCalled = false;
         if !self.configLoaded.is_cancelled() {
-            self.store().LoadUser(ctx, name).await;
+            let _ = self.store().LoadUser(ctx, name).await; // Go ignores the returned error
             loadUserCalled = true;
         }
 
         let mut userInfo = self.store().GetUserInfo(name).await;
         if let Err(e) = &userInfo {
             if errors::Is(e, &errNoSuchUser) && !loadUserCalled {
-                self.store().LoadUser(ctx, name).await;
+                let _ = self.store().LoadUser(ctx, name).await; // Go ignores the returned error
                 userInfo = self.store().GetUserInfo(name).await;
             }
         }

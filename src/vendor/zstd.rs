@@ -1,5 +1,5 @@
 //! vendor shim `zstd` (owner: G3) -- github.com/klauspost/compress/zstd over the `zstd` crate (0.13).
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 use super::errors::SentinelErr;
 use std::io::{BufReader, Read, Write};

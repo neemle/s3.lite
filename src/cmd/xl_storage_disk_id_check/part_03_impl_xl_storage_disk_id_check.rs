@@ -94,10 +94,10 @@ impl xlStorageDiskIDCheck {
                 }
             }
             if deleteMarkers > 0 {
-                p.storage.setWriteAttribute(p.totalWrites.fetch_add(deleteMarkers, Ordering::SeqCst) + deleteMarkers);
+                let _ = p.storage.setWriteAttribute(p.totalWrites.fetch_add(deleteMarkers, Ordering::SeqCst) + deleteMarkers); // Go ignores the returned error
             }
             if permanentDeletes > 0 {
-                p.storage.setDeleteAttribute(p.totalDeletes.fetch_add(permanentDeletes, Ordering::SeqCst) + permanentDeletes);
+                let _ = p.storage.setDeleteAttribute(p.totalDeletes.fetch_add(permanentDeletes, Ordering::SeqCst) + permanentDeletes); // Go ignores the returned error
             }
         }
         done(0, &mut err);
@@ -142,12 +142,12 @@ impl xlStorageDiskIDCheck {
         // defer func() { ... }()
         if r.is_ok() && !skipAccessChecks(volume) {
             if undoWrite {
-                p.storage.setWriteAttribute(p.totalWrites.fetch_add(u64::MAX, Ordering::SeqCst).wrapping_add(u64::MAX));
+                let _ = p.storage.setWriteAttribute(p.totalWrites.fetch_add(u64::MAX, Ordering::SeqCst).wrapping_add(u64::MAX)); // Go ignores the returned error
             } else if fiDeleted {
                 // Delete markers are a write operation not a permanent delete.
-                p.storage.setWriteAttribute(p.totalWrites.fetch_add(1, Ordering::SeqCst) + 1);
+                let _ = p.storage.setWriteAttribute(p.totalWrites.fetch_add(1, Ordering::SeqCst) + 1); // Go ignores the returned error
             } else {
-                p.storage.setDeleteAttribute(p.totalDeletes.fetch_add(1, Ordering::SeqCst) + 1);
+                let _ = p.storage.setDeleteAttribute(p.totalDeletes.fetch_add(1, Ordering::SeqCst) + 1); // Go ignores the returned error
             }
         }
         let mut err = errOf(&r);

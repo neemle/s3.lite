@@ -1,5 +1,5 @@
 //! PORT OF go-src/cmd/metrics-v3-handler.go (251 lines)
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 
@@ -149,7 +149,7 @@ impl metricsV3Server {
             for metric in &metrics {
                 b.push_str(&metric.TableRow());
             }
-            w.Write(b.as_bytes());
+            let _ = w.Write(b.as_bytes()); // Go ignores the returned error
         }))
     }
 

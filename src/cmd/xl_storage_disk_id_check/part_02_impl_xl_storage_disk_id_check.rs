@@ -372,7 +372,7 @@ impl xlStorageDiskIDCheck {
         }).await;
         // defer func() { ... }()
         if r.is_ok() && !skipAccessChecks(dstVolume) {
-            p.storage.setWriteAttribute(p.totalWrites.fetch_add(1, Ordering::SeqCst) + 1);
+            let _ = p.storage.setWriteAttribute(p.totalWrites.fetch_add(1, Ordering::SeqCst) + 1); // Go ignores the returned error
         }
         let mut err = errOf(&r);
         done(0, &mut err);

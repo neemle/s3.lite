@@ -1,5 +1,5 @@
 //! PORT OF go-src/cmd/mrf.go (290 lines)
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 
@@ -44,6 +44,9 @@ pub struct mrfState {
     pub closing: AtomicI32,
     // sync.WaitGroup: outstanding addPartialOp calls
     pub wg: AtomicI64,
+    // Cancelled by shutdown(): wakes healRoutine, which would otherwise hold opChRx while waiting for the next
+    // item (Go: close(opCh) wakes the receiver) and block shutdown's own access to the queue.
+    pub quit: tokio_util::sync::CancellationToken,
 }
 
 pub fn newMRFState() -> mrfState {
@@ -54,6 +57,7 @@ pub fn newMRFState() -> mrfState {
         closed: AtomicI32::new(0),
         closing: AtomicI32::new(0),
         wg: AtomicI64::new(0),
+        quit: tokio_util::sync::CancellationToken::new(),
     }
 }
 
@@ -99,6 +103,7 @@ impl mrfState {
             tokio::time::sleep(Duration::from_millis(1)).await;
         }
         // close(m.opCh)
+        self.quit.cancel();
         self.opChRx.lock().await.close();
         self.closed.store(1, Ordering::SeqCst);
 
@@ -218,6 +223,9 @@ impl mrfState {
                 _ = GlobalContext.Done() => {
                     return;
                 }
+                _ = self.quit.cancelled() => {
+                    return;
+                }
                 u = async { self.opChRx.lock().await.recv().await } => {
                     match u {
                         None => return,
@@ -262,17 +270,17 @@ impl mrfState {
             }
 
             if u.Object == "" {
-                healBucket(&u.Bucket, scan).await;
+                let _ = healBucket(&u.Bucket, scan).await; // Go ignores the returned error
             } else {
                 if u.Versions.len() > 0 {
                     let vers = u.Versions.len() / 16;
                     if vers > 0 {
                         for i in 0..vers {
-                            healObject(&u.Bucket, &u.Object, &uuid::Uuid::from_slice(&u.Versions[16 * i..16 * i + 16]).unwrap().to_string(), scan).await;
+                            let _ = healObject(&u.Bucket, &u.Object, &uuid::Uuid::from_slice(&u.Versions[16 * i..16 * i + 16]).unwrap().to_string(), scan).await; // Go ignores the returned error
                         }
                     }
                 } else {
-                    healObject(&u.Bucket, &u.Object, &u.VersionID, scan).await;
+                    let _ = healObject(&u.Bucket, &u.Object, &u.VersionID, scan).await; // Go ignores the returned error
                 }
             }
 

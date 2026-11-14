@@ -5,7 +5,7 @@
 //!  * TLS 1.0 / 1.1 are not implemented by rustls; a MinVersion below TLS 1.2 is raised to TLS 1.2.
 //!  * `CipherSuites` only restricts TLS 1.2 suites (as in Go, TLS 1.3 suites are not configurable).
 //!  * `CurvePreferences`, `Renegotiation`, `PreferServerCipherSuites`, `SessionTicketKey` have no rustls equivalent.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::TlsConfig;
 use anyhow::{anyhow, bail, Error, Result};
 use std::sync::Arc;

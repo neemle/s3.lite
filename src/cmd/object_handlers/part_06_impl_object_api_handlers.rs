@@ -572,7 +572,7 @@ impl objectAPIHandlers {
         let mut gr = gr.unwrap();
         // GrPtr (Send + Sync) instead of a bare `*mut`, so the handler future stays `Send` across awaits.
         let grRaw = GrPtr(&mut gr as *mut GetObjectReader);
-        scopeguard::defer! { unsafe { (*grRaw.get()).Close(); } }
+        scopeguard::defer! { unsafe { let _ = (*grRaw.get()).Close(); } } // defer gr.Close(): Go ignores the error
         let mkGr = || RdChain::fromIo(Box::new(GrPtr(grRaw.get())));
         let mut srcInfo = gr.ObjInfo.clone();
         if storedSrcTags.lock().unwrap().is_none() {
@@ -1219,7 +1219,7 @@ impl objectAPIHandlers {
             let (writeCtx, modified) = withFederatedWriteTime(lockCtx.clone());
             let remoteObjInfo = core.PutObject(&writeCtx, &dstBucket, &dstObject, ArcHashRead(srcInfo.Reader.clone().unwrap()),
                 actualSize, "", "", opts).await;
-            gr.Close();
+            let _ = gr.Close(); // Go ignores the returned error
             unlockCopy();
             let remoteObjInfo = match remoteObjInfo {
                 Ok(oi) => oi,
@@ -1273,7 +1273,7 @@ impl objectAPIHandlers {
             // Copy source object to destination, if source and destination
             // object is same then only metadata is updated.
             let res = objectAPI.CopyObject(&lockCtx, CopySpec { srcBucket: &srcBucket, srcObject: &srcObject, dstBucket: &dstBucket, dstObject: &dstObject, srcInfo: srcInfo.clone(), srcOpts: copySrcOpts.clone(), dstOpts: dstOpts.clone() }).await;
-            gr.Close();
+            let _ = gr.Close(); // Go ignores the returned error
             unlockCopy();
             match res {
                 Ok(oi) => { objInfo = oi; }

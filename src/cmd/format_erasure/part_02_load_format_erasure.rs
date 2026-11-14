@@ -185,7 +185,7 @@ pub fn closeStorageDisks(storageDisks: &[Option<Arc<dyn StorageAPI>>]) {
             Some(d) => d.clone(),
         };
         handles.push(std::thread::spawn(move || {
-            disk.Close();
+            let _ = disk.Close(); // Go ignores the returned error
         }));
     }
     for h in handles {

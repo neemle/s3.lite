@@ -158,7 +158,7 @@ impl storageRESTServer {
                 for si in stats.iter() {
                     // msgp.Encode(w, &si)
                     if let Ok(buf) = si.MarshalMsg(Vec::new()) {
-                        w.Write(&buf);
+                        let _ = w.Write(&buf); // Go ignores the returned error
                     }
                 }
             }

@@ -22,6 +22,8 @@ LINTS = (
     "clippy::cognitive_complexity",
     "clippy::too_many_lines",
     "clippy::excessive_nesting",
+    # rustc lint (baseline 0): an un-awaited future or an ignored Result is never acceptable, see tests/lint_must_use.rs.
+    "unused_must_use",
 )
 BASELINE = pathlib.Path(__file__).resolve().parent.parent / "arch" / "clippy_baseline.json"
 
@@ -43,7 +45,8 @@ def count(json_path):
         body = msg["message"]
         code = (body.get("code") or {}).get("code")
         spans = [s for s in body.get("spans", []) if s.get("is_primary")]
-        if code in LINTS and spans:
+        if code in LINTS and spans and not spans[0]["file_name"].endswith("_gen.rs"):
+            # *_gen.rs mirror the Go msgp generator output (long straight-line bodies by design).
             counts[f"{module_of(spans[0]['file_name'])}|{code}"] += 1
     return counts
 

@@ -121,7 +121,8 @@ pub async fn applyDynamic(ctx: &Context, objectAPI: &dyn ObjectLayer, cfg: &conf
         writeErrorResponseJSON(ctx, w, toAdminAPIErr(ctx, err), &r.URL);
         return;
     }
-    globalNotificationSys.SignalConfigReload(subSys);
+    // Go ignores the per-peer errors.
+    let _ = globalNotificationSys.SignalConfigReload(subSys).await;
     // Tell the client that dynamic config was applied.
     w.Header().Set(madmin::ConfigAppliedHeader, madmin::ConfigAppliedTrue);
 }

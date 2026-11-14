@@ -163,7 +163,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        delServerConfigHistory(&ctx, &*objectAPI, &restoreID).await;
+        let _ = delServerConfigHistory(&ctx, &*objectAPI, &restoreID).await; // Go ignores the returned error
     }
 
     // ListConfigHistoryKVHandler - lists all the KV ids.
@@ -241,7 +241,7 @@ impl adminAPIHandlers {
         // json.NewEncoder(w).Encode(rd)
         if let Ok(mut line) = serde_json::to_vec(&rd) {
             line.push(b'\n');
-            w.Write(&line);
+            let _ = w.Write(&line); // Go ignores the returned error
         }
     }
 

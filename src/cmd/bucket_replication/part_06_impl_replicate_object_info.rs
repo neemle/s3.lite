@@ -224,7 +224,7 @@ impl ReplicateObjectInfo {
         if let Some(cancel) = cancel {
             cancel();
         }
-        gr.Close();
+        let _ = gr.Close(); // Go ignores the returned error
         rinfo
     }
 }

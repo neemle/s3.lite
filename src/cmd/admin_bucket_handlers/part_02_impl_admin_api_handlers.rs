@@ -57,7 +57,7 @@ impl adminAPIHandlers {
         // Initialize a zip writer which will provide a zipped content
         // of bucket metadata
         let zipWriter = parking_lot::Mutex::new(zip::NewWriter(ZipResponseWriter(crate::vendor::net_http::ResponseWriterHandle::wrap(&mut *w))));
-        scopeguard::defer! { zipWriter.lock().Close(); }
+        scopeguard::defer! { let _ = zipWriter.lock().Close(); } // defer zipWriter.Close(): Go ignores the error
 
         let rawDataFn = |r: &mut dyn Read, filename: &str, sz: usize| {
             let header = zip::FileInfoHeader(dummyFileInfo {
@@ -72,7 +72,7 @@ impl adminAPIHandlers {
                 header.Method = zip::Deflate;
                 let mut zw = zipWriter.lock();
                 if let Ok(zwriter) = zw.CreateHeader(header) {
-                    std::io::copy(r, zwriter);
+                    let _ = std::io::copy(r, zwriter); // Go ignores the returned error
                 }
             }
         };

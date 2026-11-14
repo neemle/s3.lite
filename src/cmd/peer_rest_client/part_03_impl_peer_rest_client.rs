@@ -92,7 +92,8 @@ impl peerRESTClient {
             Ok(s) => s,
             Err(err) => return,
         };
-        st.Results(|b: Vec<u8>| -> Result<()> {
+        // Go ignores the stream error (the stream ends when the connection closes).
+        let _ = st.Results(|b: Vec<u8>| -> Result<()> {
             match traceCh.try_send(b) {
                 Ok(()) => {}
                 Err(mpsc::error::TrySendError::Full(b)) | Err(mpsc::error::TrySendError::Closed(b)) => {
@@ -115,7 +116,8 @@ impl peerRESTClient {
             Ok(s) => s,
             Err(err) => return,
         };
-        st.Results(|mut b: grid::Bytes| -> Result<()> {
+        // Go ignores the stream error (the stream ends when the connection closes).
+        let _ = st.Results(|mut b: grid::Bytes| -> Result<()> {
             let data = b.0.take().unwrap_or_default();
             match listenCh.try_send(data) {
                 Ok(()) => {}
@@ -168,7 +170,8 @@ impl peerRESTClient {
             Ok(s) => s,
             Err(err) => return,
         };
-        st.Results(|mut b: grid::Bytes| -> Result<()> {
+        // Go ignores the stream error (the stream ends when the connection closes).
+        let _ = st.Results(|mut b: grid::Bytes| -> Result<()> {
             let data = b.0.take().unwrap_or_default();
             match logCh.try_send(data) {
                 Ok(()) => {}

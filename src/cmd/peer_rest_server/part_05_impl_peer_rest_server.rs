@@ -95,7 +95,7 @@ impl peerRESTServer {
 
     pub fn writeErrorResponse(&self, w: &mut dyn xhttp::ResponseWriter, err: &Error) {
         w.WriteHeader(http::StatusForbidden);
-        w.Write(err.to_string().as_bytes());
+        let _ = w.Write(err.to_string().as_bytes()); // Go ignores the returned error
     }
 
     // IsValid - To authenticate and verify the time difference.

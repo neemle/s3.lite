@@ -240,7 +240,7 @@ pub(super) fn json_MarshalIndent<T: Serialize>(v: &T, prefix: &str, indent: &str
 pub(super) fn json_NewEncoder_Encode<T: Serialize>(w: &mut dyn ResponseWriter, v: &T) -> Result<()> {
     let mut b = serde_json::to_vec(v)?;
     b.push(b'\n');
-    w.Write(&b);
+    let _ = w.Write(&b); // Go ignores the returned error
     Ok(())
 }
 

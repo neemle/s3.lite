@@ -1,5 +1,5 @@
 //! PORT OF go-src/cmd/config-migrate.go (193 lines)
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use crate::vendor::context::Context;
@@ -159,34 +159,34 @@ pub async fn readConfigWithoutMigrate(ctx: &Context, objAPI: &dyn ObjectLayer) -
     compress::SetCompressionConfig(&mut newCfg, cfg.Compression.clone());
 
     for (k, args) in cfg.Notify.AMQP.iter() {
-        notify::SetNotifyAMQP(&mut newCfg, k, args.clone());
+        let _ = notify::SetNotifyAMQP(&mut newCfg, k, args.clone()); // Go ignores the returned error
     }
     for (k, args) in cfg.Notify.Elasticsearch.iter() {
-        notify::SetNotifyES(&mut newCfg, k, args.clone());
+        let _ = notify::SetNotifyES(&mut newCfg, k, args.clone()); // Go ignores the returned error
     }
     for (k, args) in cfg.Notify.Kafka.iter() {
-        notify::SetNotifyKafka(&mut newCfg, k, args.clone());
+        let _ = notify::SetNotifyKafka(&mut newCfg, k, args.clone()); // Go ignores the returned error
     }
     for (k, args) in cfg.Notify.MQTT.iter() {
-        notify::SetNotifyMQTT(&mut newCfg, k, args.clone());
+        let _ = notify::SetNotifyMQTT(&mut newCfg, k, args.clone()); // Go ignores the returned error
     }
     for (k, args) in cfg.Notify.MySQL.iter() {
         notify::SetNotifyMySQL(&mut newCfg, k, args.clone())?;
     }
     for (k, args) in cfg.Notify.NATS.iter() {
-        notify::SetNotifyNATS(&mut newCfg, k, args.clone());
+        let _ = notify::SetNotifyNATS(&mut newCfg, k, args.clone()); // Go ignores the returned error
     }
     for (k, args) in cfg.Notify.NSQ.iter() {
-        notify::SetNotifyNSQ(&mut newCfg, k, args.clone());
+        let _ = notify::SetNotifyNSQ(&mut newCfg, k, args.clone()); // Go ignores the returned error
     }
     for (k, args) in cfg.Notify.PostgreSQL.iter() {
         notify::SetNotifyPostgres(&mut newCfg, k, args.clone())?;
     }
     for (k, args) in cfg.Notify.Redis.iter() {
-        notify::SetNotifyRedis(&mut newCfg, k, args.clone());
+        let _ = notify::SetNotifyRedis(&mut newCfg, k, args.clone()); // Go ignores the returned error
     }
     for (k, args) in cfg.Notify.Webhook.iter() {
-        notify::SetNotifyWebhook(&mut newCfg, k, args.clone());
+        let _ = notify::SetNotifyWebhook(&mut newCfg, k, args.clone()); // Go ignores the returned error
     }
 
     Ok(newCfg)

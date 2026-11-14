@@ -71,7 +71,7 @@ impl peerRESTServer {
         globalBucketConnStats.delete(&bucketName);
         globalBucketHTTPStats.delete(&bucketName);
         // if localMetacacheMgr != nil
-        localMetacacheMgr.deleteBucketCache(&bucketName);
+        localMetacacheMgr.deleteBucketCache(&bucketName).await;
         (np, nerr)
     }
 

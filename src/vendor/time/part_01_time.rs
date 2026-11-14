@@ -261,83 +261,13 @@ pub(super) fn fmt_frac(v: u128, div: u128) -> String {
     format!("{}.{}", whole, f.trim_end_matches('0'))
 }
 
-/// time.ParseDuration -- negative durations are rejected (std::time::Duration is unsigned).
+/// time.ParseDuration (exact port, see go_parse_duration). std::time::Duration is unsigned: a negative result is an error.
 pub fn ParseDuration(s: &str) -> Result<Duration> {
-    let orig = s;
-    let mut s = s;
-    let mut neg = false;
-    if !s.is_empty() && (s.starts_with('-') || s.starts_with('+')) {
-        neg = s.starts_with('-');
-        s = &s[1..];
+    let ns = crate::domain::kernel::goduration::parse_duration_go(s, crate::domain::kernel::goduration::LIMIT_STD, false, "time: ").map_err(|e| anyhow!("{}", e))?;
+    if ns < 0 {
+        return Err(anyhow!("time: negative duration {:?} is not representable", s));
     }
-    if s == "0" {
-        return Ok(Duration::ZERO);
-    }
-    if s.is_empty() {
-        return Err(anyhow!("time: invalid duration {:?}", orig));
-    }
-    let mut total: f64 = 0.0;
-    let mut total_int: u128 = 0;
-    let b = s.as_bytes();
-    let mut i = 0usize;
-    while i < b.len() {
-        // number: digits [. digits]
-        let start = i;
-        let mut seen_digit = false;
-        while i < b.len() && b[i].is_ascii_digit() {
-            i += 1;
-            seen_digit = true;
-        }
-        let int_part = &s[start..i];
-        let mut frac_part = "";
-        if i < b.len() && b[i] == b'.' {
-            i += 1;
-            let fs = i;
-            while i < b.len() && b[i].is_ascii_digit() {
-                i += 1;
-                seen_digit = true;
-            }
-            frac_part = &s[fs..i];
-        }
-        if !seen_digit {
-            return Err(anyhow!("time: invalid duration {:?}", orig));
-        }
-        // unit
-        let us = i;
-        while i < b.len() && b[i] != b'.' && !b[i].is_ascii_digit() {
-            i += 1;
-        }
-        if us == i {
-            return Err(anyhow!("time: missing unit in duration {:?}", orig));
-        }
-        let unit = &s[us..i];
-        let mult: u128 = match unit {
-            "ns" => 1,
-            "us" | "µs" | "μs" => 1_000,
-            "ms" => 1_000_000,
-            "s" => 1_000_000_000,
-            "m" => 60_000_000_000,
-            "h" => 3_600_000_000_000,
-            _ => return Err(anyhow!("time: unknown unit {:?} in duration {:?}", unit, orig)),
-        };
-        let ip: u128 = if int_part.is_empty() { 0 } else { int_part.parse::<u128>().map_err(|_| anyhow!("time: invalid duration {:?}", orig))? };
-        let mut v = ip.checked_mul(mult).ok_or_else(|| anyhow!("time: invalid duration {:?}", orig))?;
-        if !frac_part.is_empty() {
-            let fp: u128 = frac_part.parse::<u128>().unwrap_or(0);
-            let scale: u128 = 10u128.checked_pow(frac_part.len() as u32).unwrap_or(u128::MAX);
-            if scale != u128::MAX {
-                v += fp * mult / scale;
-            }
-        }
-        total_int = total_int.checked_add(v).ok_or_else(|| anyhow!("time: invalid duration {:?}", orig))?;
-    }
-    if total_int > (i64::MAX as u128) {
-        return Err(anyhow!("time: invalid duration {:?}", orig));
-    }
-    if neg && total_int != 0 {
-        return Err(anyhow!("time: negative duration {:?} is not representable", orig));
-    }
-    Ok(Duration::new((total_int / 1_000_000_000) as u64, (total_int % 1_000_000_000) as u32))
+    Ok(Duration::new((ns / 1_000_000_000) as u64, (ns % 1_000_000_000) as u32))
 }
 
 /// time.Duration.Round as a free function (`time::Round(d, m)`).

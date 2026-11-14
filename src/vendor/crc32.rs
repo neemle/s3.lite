@@ -1,6 +1,6 @@
 //! vendor shim `crc32` (owner: G1) -- Go's `hash/crc32` (table driven, reflected polynomials).
 //! (Fast paths elsewhere use the `crc32fast` / `crc32c` crates; this keeps the Go API for 1:1 ports.)
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 use std::sync::LazyLock;
 

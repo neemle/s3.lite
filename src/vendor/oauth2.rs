@@ -1,5 +1,5 @@
 //! vendor shim `oauth2` (owner: G2) -- stand-in for golang.org/x/oauth2 (Config, Endpoint, Token, AuthCodeURL, Exchange).
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 
 /// AuthStyle represents how requests for tokens are authenticated to the server.

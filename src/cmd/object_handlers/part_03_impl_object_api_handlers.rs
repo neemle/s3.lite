@@ -165,7 +165,7 @@ impl objectAPIHandlers {
             OA.StorageClass = filterStorageClass(&ctx, &objInfo.StorageClass);
         }
 
-        objInfo.decryptPartsChecksums(&r.Header);
+        objInfo.decryptPartsChecksums(&r.Header).await;
 
         if opts.ObjectAttributes.contains(xhttp::ObjectParts) {
             // Report each part's uploaded plaintext byte length. Parts are stored

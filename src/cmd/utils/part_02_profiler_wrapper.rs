@@ -149,7 +149,7 @@ pub fn startProfiler(profilerType: &str) -> Result<Box<dyn minioProfiler>> {
                 f.Close()?;
             }
             let _defer = scopeguard::guard((), |_| {
-                RemoveAll(&dirPath);
+                let _ = RemoveAll(&dirPath); // Go ignores the returned error
             });
             ioutilx::ReadFile(&fn_)
         }));
@@ -180,7 +180,7 @@ pub fn startProfiler(profilerType: &str) -> Result<Box<dyn minioProfiler>> {
                 f.Close()?;
             }
             let _defer = scopeguard::guard((), |_| {
-                RemoveAll(&dirPath);
+                let _ = RemoveAll(&dirPath); // Go ignores the returned error
             });
             ioutilx::ReadFile(&fn_)
         }));
@@ -242,7 +242,7 @@ pub fn startProfiler(profilerType: &str) -> Result<Box<dyn minioProfiler>> {
                 f.Close()?;
             }
             let _defer = scopeguard::guard((), |_| {
-                RemoveAll(&dirPath);
+                let _ = RemoveAll(&dirPath); // Go ignores the returned error
             });
             ioutilx::ReadFile(&fn_)
         }));

@@ -273,8 +273,8 @@ pub fn newS2CompressReader(
         let indexCh = indexCh_tx;
         let cn = match io::Copy(&mut comp, &mut r).await {
             Err(err) => {
-                comp.Close();
-                pw.CloseWithError(Some(err));
+                let _ = comp.Close(); // Go ignores the returned error
+                let _ = pw.CloseWithError(Some(err)); // Go ignores the returned error
                 return;
             }
             Ok(cn) => cn,
@@ -282,8 +282,8 @@ pub fn newS2CompressReader(
         if on > 0 && on != cn {
             // if client didn't sent all data
             // from the client verify here.
-            comp.Close();
-            pw.CloseWithError(Some(IncompleteBody { ..Default::default() }.into()));
+            let _ = comp.Close(); // Go ignores the returned error
+            let _ = pw.CloseWithError(Some(IncompleteBody { ..Default::default() }.into())); // Go ignores the returned error
             return;
         }
         // Close the stream.
@@ -292,10 +292,10 @@ pub fn newS2CompressReader(
             let (idx, err) = comp.CloseIndex();
             let idx = s2::RemoveIndexHeaders(&idx);
             let _ = indexCh.send(idx);
-            pw.CloseWithError(err.err());
+            let _ = pw.CloseWithError(err.err()); // Go ignores the returned error
             return;
         }
-        pw.CloseWithError(comp.Close().err());
+        let _ = pw.CloseWithError(comp.Close().err()); // Go ignores the returned error
     });
     let mut gotIdx: Option<Vec<u8>> = None;
     (

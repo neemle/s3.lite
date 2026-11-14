@@ -155,7 +155,8 @@ impl objectAPIHandlers {
                         }
 
                         if let Err(err) = globalDNSConfig.Put(&bucket).await {
-                            objectAPI.DeleteBucket(&context::Background(), &bucket, DeleteBucketOptions {
+                            // Go ignores the rollback result.
+                            let _ = objectAPI.DeleteBucket(&context::Background(), &bucket, DeleteBucketOptions {
                                 Force: true,
                                 SRDeleteOp: getSRBucketDeleteOp(globalSiteReplicationSys.isEnabled()),
                                 ..Default::default()
@@ -209,7 +210,7 @@ impl objectAPIHandlers {
                 // hook to ensure all sites have this bucket. If the hook
                 // succeeds, the client will still receive a bucket exists
                 // message.
-                globalSiteReplicationSys.MakeBucketHook(&bucket, opts.clone()).await;
+                let _ = globalSiteReplicationSys.MakeBucketHook(&bucket, opts.clone()).await; // Go ignores the returned error
             }
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;

@@ -126,7 +126,8 @@ impl adminAPIHandlers {
             scopeguard::guard((), move |_| {
                 tokio::spawn(async move {
                     if !noClear {
-                        ObjectLayer::DeleteObject(&*objectAPI2, &context::Background(), &customBucket2, &(speedTest.to_string() + SlashSeparator), ObjectOptions {
+                        // defer objectAPI.DeleteObject(...): Go ignores the result
+                        let _ = ObjectLayer::DeleteObject(&*objectAPI2, &context::Background(), &customBucket2, &(speedTest.to_string() + SlashSeparator), ObjectOptions {
                             DeletePrefix: true,
                             ..Default::default()
                         }).await;
@@ -230,7 +231,8 @@ pub async fn makeObjectPerfBucket(ctx: &Context, objectAPI: &dyn ObjectLayer, bu
 }
 
 pub async fn deleteObjectPerfBucket(objectAPI: &dyn ObjectLayer) {
-    objectAPI.DeleteBucket(&context::Background(), &globalObjectPerfBucket, DeleteBucketOptions {
+    // Go ignores the DeleteBucket result here.
+    let _ = objectAPI.DeleteBucket(&context::Background(), &globalObjectPerfBucket, DeleteBucketOptions {
         Force: true,
         SRDeleteOp: getSRBucketDeleteOp(globalSiteReplicationSys.isEnabled()),
         ..Default::default()

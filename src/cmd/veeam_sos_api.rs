@@ -1,5 +1,5 @@
 //! PORT OF go-src/cmd/veeam-sos-api.go (218 lines)
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use crate::vendor::context::Context;
@@ -162,7 +162,7 @@ pub fn isVeeamClient(ctx: &Context) -> bool {
 pub async fn veeamSOSAPIHeadObject(ctx: &Context, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
     match veeamSOSAPIGetObject(ctx, bucket, object, None, opts).await {
         Ok(mut gr) => {
-            gr.Close();
+            let _ = gr.Close(); // Go ignores the returned error
             Ok(gr.ObjInfo.clone())
         }
         Err(err) => Err(err),
@@ -229,7 +229,7 @@ pub async fn veeamSOSAPIGetObject(ctx: &Context, bucket: &str, object: &str, rs:
         off = o;
         length = l;
     }
-    std::io::Seek::seek(&mut r, std::io::SeekFrom::Start(off as u64)); // r.Seek(off, io.SeekStart)
+    let _ = std::io::Seek::seek(&mut r, std::io::SeekFrom::Start(off as u64)); // r.Seek(off, io.SeekStart)
 
     NewGetObjectReaderFromReader(
         Box::new(std::io::Read::take(r, length as u64)), // io.LimitReader(r, length)

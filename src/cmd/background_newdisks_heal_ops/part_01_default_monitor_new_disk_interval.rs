@@ -346,11 +346,11 @@ impl healingTracker {
         let b = match serde_json::to_vec_pretty(self) {
             Ok(b) => b,
             Err(err) => {
-                writer.write_all(err.to_string().as_bytes());
+                let _ = writer.write_all(err.to_string().as_bytes()); // Go ignores the returned error
                 return;
             }
         };
-        writer.write_all(&b);
+        let _ = writer.write_all(&b); // Go ignores the returned error
     }
 
     // toHealingDisk converts the information to madmin.HealingDisk

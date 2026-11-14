@@ -208,7 +208,7 @@ pub fn upperCase(v: &mut Value) -> Result<Box<Value>> {
 
 pub fn handleDateAdd(r: Option<&dyn Record>, d: &DateAddFunc, tableAlias: &str) -> Result<Box<Value>> {
     let mut q = d.Quantity.as_ref().unwrap().evalNode(r, tableAlias)?;
-    inferTypeForArithOp(&mut q);
+    let _ = inferTypeForArithOp(&mut q); // Go ignores the returned error
     let qty = match q.ToFloat() {
         Some(q) => q,
         None => return Err(anyhow!("QUANTITY must be a numeric argument to {}()", sqlFnDateAdd)),
@@ -270,7 +270,7 @@ pub fn handleSQLSubstring(r: Option<&dyn Record>, e: &SubstringFunc, tableAlias:
 
     // Evaluate the FROM argument
     let mut v2 = arg2.unwrap().evalNode(r, tableAlias)?;
-    inferTypeForArithOp(&mut v2);
+    let _ = inferTypeForArithOp(&mut v2); // Go ignores the returned error
     let startIdx = match v2.ToInt() {
         Some(i) => i,
         None => {
@@ -283,7 +283,7 @@ pub fn handleSQLSubstring(r: Option<&dyn Record>, e: &SubstringFunc, tableAlias:
     // Evaluate the optional FOR argument
     if arg3.is_some() {
         let mut v3 = arg3.unwrap().evalNode(r, tableAlias)?;
-        inferTypeForArithOp(&mut v3);
+        let _ = inferTypeForArithOp(&mut v3); // Go ignores the returned error
         let lenInt = match v3.ToInt() {
             Some(i) => i,
             None => {

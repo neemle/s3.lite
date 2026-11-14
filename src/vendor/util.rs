@@ -7,7 +7,7 @@
 //! Policy: this bridge is for code that is *forced* to be synchronous (std::io::Read/Write adapters, sync
 //! callback types, std::thread workers, Drop). Code that already runs inside an `async fn` must `.await`
 //! instead; the classification of the remaining call sites lives in the DOS-79 block_on audit.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 
 use std::future::Future;
 use std::sync::Arc;

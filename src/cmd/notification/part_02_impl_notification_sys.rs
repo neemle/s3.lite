@@ -309,7 +309,7 @@ impl NotificationSys {
 
             profilingDataFound.load(std::sync::atomic::Ordering::SeqCst)
         };
-        zipWriter.lock().unwrap().Close();
+        let _ = zipWriter.lock().unwrap().Close(); // Go ignores the returned error
         res
     }
 

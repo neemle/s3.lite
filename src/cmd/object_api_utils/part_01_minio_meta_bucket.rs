@@ -255,9 +255,9 @@ pub fn pathJoinBuf(dst: &mut bytebufferpool::ByteBuffer, elem: &[&str]) -> Strin
     for e in elem.iter() {
         if added > 0 || *e != "" {
             if added > 0 {
-                dst.WriteByte(SlashSeparatorChar);
+                let _ = dst.WriteByte(SlashSeparatorChar); // Go ignores the returned error
             }
-            dst.WriteString(e);
+            let _ = dst.WriteString(e); // Go ignores the returned error
             added += e.len();
         }
     }
@@ -270,7 +270,7 @@ pub fn pathJoinBuf(dst: &mut bytebufferpool::ByteBuffer, elem: &[&str]) -> Strin
         return s;
     }
     if trailingSlash {
-        dst.WriteByte(SlashSeparatorChar);
+        let _ = dst.WriteByte(SlashSeparatorChar); // Go ignores the returned error
     }
     dst.String()
 }

@@ -77,7 +77,7 @@ pub async fn newErasureSets(ctx: &Context, endpoints: PoolEndpoints, storageDisk
                 if ldisk.is_none() {
                     continue;
                 }
-                disk.as_ref().unwrap().Close();
+                let _ = disk.as_ref().unwrap().Close(); // Go ignores the returned error
                 disk = ldisk;
             }
 

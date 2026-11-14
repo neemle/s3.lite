@@ -381,7 +381,7 @@ impl storageRESTServer {
             Ok(resp) => {
                 done.call(None).await;
                 let buf = resp.MarshalMsg(Vec::new()).unwrap_or_default(); // resp.MarshalMsg(nil)
-                w.Write(&buf);
+                let _ = w.Write(&buf); // Go ignores the returned error
             }
         }
     }

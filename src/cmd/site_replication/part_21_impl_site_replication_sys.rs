@@ -181,8 +181,8 @@ impl SiteReplicationSys {
         // deferred: on error, mark the resync as failed
         if result.is_err() {
             rs.Status = ResyncFailed;
-            saveSiteResyncMetadata(&rs, objAPI).await;
-            globalSiteResyncMetrics.updateState(&rs);
+            let _ = saveSiteResyncMetadata(&rs, objAPI).await; // Go ignores the returned error
+            let _ = globalSiteResyncMetrics.updateState(&rs); // Go ignores the returned error
         }
         result
     }
@@ -264,7 +264,7 @@ impl SiteReplicationSys {
         }
 
         // Configuration errors must not leave active or queued buckets running.
-        globalReplicationPool.Get().await.unwrap().resyncer.cancelResyncID(&rs.ResyncID);
+        globalReplicationPool.Get().await.unwrap().resyncer.cancelResyncID(&rs.ResyncID).await;
         rs.Status = ResyncCanceled;
         rs.LastUpdate = UTCNow();
         for (_, status) in rs.BucketStatuses.iter_mut() {
@@ -272,7 +272,7 @@ impl SiteReplicationSys {
                 *status = ResyncCanceled;
             }
         }
-        globalSiteResyncMetrics.updateState(&rs);
+        let _ = globalSiteResyncMetrics.updateState(&rs); // Go ignores the returned error
         saveSiteResyncMetadata(&rs, objAPI).await?;
 
         res.Status = rs.Status.String();

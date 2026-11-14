@@ -110,7 +110,7 @@ impl erasureSets {
                 }
                 if let Err(err) = saveFormatErasure(storageDisks[index].as_ref(), tmpNewFormats[index].as_ref(), &formatOpID).await {
                     healingLogIf(ctx, &anyhow!("Drive {} failed to write updated 'format.json': {}", storageDisks[index].as_ref().unwrap().String(), err), &[]);
-                    storageDisks[index].as_ref().unwrap().Close();
+                    let _ = storageDisks[index].as_ref().unwrap().Close(); // Go ignores the returned error
                     tmpNewFormats[index] = None; // this disk failed to write new format
                 }
             }
@@ -136,7 +136,7 @@ impl erasureSets {
                 {
                     let erasureDisks = s.erasureDisks.read();
                     if let Some(d) = &erasureDisks[m][n] {
-                        d.Close();
+                        let _ = d.Close(); // Go ignores the returned error
                     }
                 }
 
@@ -147,7 +147,7 @@ impl erasureSets {
                         if let Some(xldisk) = disk.clone().as_any_arc().and_then(|a| a.downcast::<xlStorageDiskIDCheck>().ok()) {
                             let (_, commonDeletes) = calcCommonWritesDeletes(&currentDisksInfo[m], ((s.setDriveCount + 1) / 2) as i32);
                             xldisk.totalDeletes.store(commonDeletes, std::sync::atomic::Ordering::SeqCst);
-                            xldisk.storage.setDeleteAttribute(commonDeletes);
+                            let _ = xldisk.storage.setDeleteAttribute(commonDeletes); // Go ignores the returned error
 
                             if *globalDriveMonitoring {
                                 let xld = xldisk.clone();
@@ -158,7 +158,7 @@ impl erasureSets {
                             }
                         }
                     } else {
-                        disk.Close(); // Close the remote storage client, re-initialize with healthchecks.
+                        let _ = disk.Close(); // Close the remote storage client, re-initialize with healthchecks.
                         disk = match newStorageRESTClient(disk.Endpoint(), true, &globalGrid.load_full().expect("globalGrid not initialized")) {
                             Ok(d) => Arc::new(d),
                             Err(_) => continue,

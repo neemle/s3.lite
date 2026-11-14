@@ -1,5 +1,5 @@
 //! PORT OF go-src/cmd/bitrot.go (255 lines)
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use once_cell::sync::Lazy;
@@ -113,7 +113,7 @@ pub async fn closeBitrotReaders(rs: &mut [Option<Box<dyn io::ReaderAt>>]) {
     for r in rs.iter_mut() {
         if let Some(r) = r {
             if let Some(br) = r.as_closer() {
-                br.Close().await;
+                let _ = br.Close().await; // Go ignores the returned error
             }
         }
     }
@@ -254,7 +254,7 @@ pub fn bitrotSelfTest() {
         let mut sum: Vec<u8> = Vec::with_capacity(hash.Size());
         let mut i = 0;
         while i < hash.Size() * hash.BlockSize() {
-            hash.Write(&msg);
+            let _ = hash.Write(&msg); // Go ignores the returned error
             sum = hash.Sum(&sum[..0]);
             msg.extend_from_slice(&sum);
             hash.Reset();

@@ -1,6 +1,6 @@
 //! MinIO extensions of the client: PutObjectsSnowball (tar upload with auto extract) and
 //! PutObjectFanOut (post-policy multipart form, `x-minio-fanout-list`).
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::base::*;
 use base64::Engine as _;
 use chrono::{DateTime, Utc};
@@ -139,7 +139,18 @@ pub(super) async fn putObjectsSnowball(client: &Client, bucketName: &str, opts: 
     popts.DisableMultipart = true;
     let mut tar: Vec<u8> = Vec::new();
     let mut count = 0;
+    // Go's archive/tar writer keeps the bytes an entry did not receive as a pending error: with SkipErrs the entry
+    // is only "skipped" in the loop, but the next WriteHeader (or the final Flush) fails with
+    // `archive/tar: missed writing N bytes` and the whole archive upload fails (the caller falls back to
+    // uploading the objects one by one). `missed` is that pending state.
+    let mut missed: i64 = 0;
     while let Some(mut obj) = objs.recv().await {
+        if missed > 0 {
+            if let Some(mut f) = obj.Close.take() {
+                f();
+            }
+            return Err(anyhow!("archive/tar: missed writing {} bytes", missed));
+        }
         let key = obj.Key.clone();
         let size = obj.Size;
         let versionID = obj.VersionID.clone();
@@ -156,7 +167,13 @@ pub(super) async fn putObjectsSnowball(client: &Client, bucketName: &str, opts: 
             let mut data = vec![0u8; std::cmp::max(size, 0) as usize];
             let mut got = 0usize;
             while got < data.len() {
-                let n = readSome(&mut *reader, &mut data[got..]).await?;
+                let n = match readSome(&mut *reader, &mut data[got..]).await {
+                    Ok(n) => n,
+                    Err(e) => {
+                        missed = size - got as i64;
+                        return Err(e);
+                    }
+                };
                 if n == 0 {
                     break;
                 }
@@ -164,7 +181,9 @@ pub(super) async fn putObjectsSnowball(client: &Client, bucketName: &str, opts: 
             }
             data.truncate(got);
             if data.len() as i64 != size {
-                return Err(anyhow::Error::new(ErrUnexpectedEOF(data.len() as i64, size, bucketName, &key)));
+                missed = size - data.len() as i64;
+                // Go: io.ErrUnexpectedEOF
+                return Err(anyhow!("unexpected EOF"));
             }
             let mut records: Vec<(String, String)> = Vec::new();
             if versionID != "" {
@@ -191,6 +210,9 @@ pub(super) async fn putObjectsSnowball(client: &Client, bucketName: &str, opts: 
                 }
             }
         }
+    }
+    if missed > 0 {
+        return Err(anyhow!("archive/tar: missed writing {} bytes", missed));
     }
     if count == 0 {
         return Ok(());

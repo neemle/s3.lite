@@ -46,7 +46,7 @@ impl IAMSys {
                 let mut r = Err(err);
                 if let Err(e) = &r {
                     if e.to_string() == errNoSuchTempAccount.to_string() {
-                        self.store().LoadUser(ctx, accessKey).await;
+                        let _ = self.store().LoadUser(ctx, accessKey).await; // Go ignores the returned error
                         r = self.getTempAccount(ctx, accessKey).await;
                     }
                 }

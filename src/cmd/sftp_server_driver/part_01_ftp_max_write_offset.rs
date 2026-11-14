@@ -224,7 +224,7 @@ impl writerAt {
             err = w.w.Close().err();
         }
         w.buffer.lock().clear();
-        w.wg.Wait();
+        drop(w.wg.Wait()); // blocking wg.Wait(): the handle blocks until the counter reaches zero when dropped
         match err {
             Some(e) => Err(e),
             None => Ok(()),

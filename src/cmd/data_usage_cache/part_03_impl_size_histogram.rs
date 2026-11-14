@@ -266,7 +266,7 @@ impl dataUsageCache {
                             };
                             let data = crate::vendor::io::ReadAll(&mut r.Reader).await;
                             let err = match data { Ok(data) => d.deserialize(&mut &data[..]), Err(e) => Err(e) };
-                            r.Close();
+                            let _ = r.Close(); // Go ignores the returned error
                             return Ok(err.is_err());
                         }
                         if err.downcast_ref::<InsufficientReadQuorum>().is_some() || err.downcast_ref::<StorageErr>().is_some() {
@@ -277,7 +277,7 @@ impl dataUsageCache {
                 };
                 let data = crate::vendor::io::ReadAll(&mut r.Reader).await;
                             let err = match data { Ok(data) => d.deserialize(&mut &data[..]), Err(e) => Err(e) };
-                r.Close();
+                let _ = r.Close(); // Go ignores the returned error
                 Ok(err.is_err())
             };
             match tokio::time::timeout(timeout, body).await {

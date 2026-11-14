@@ -2,7 +2,7 @@
 //!
 //! Implementors (sha256, blake2b, highwayhash, md5, crc32 ... shims) implement `Hash` directly, or wrap a
 //! RustCrypto digest with `DigestHash`. `Box<dyn Hash>` is `Send` (the trait requires it).
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 
 /// hash.Hash: common interface implemented by all hash functions (also an io.Writer).

@@ -2,7 +2,7 @@
 //!
 //! NOTE: Go's `ConstantTimeCompare` returns an int (1/0); the ported call site uses it as a bool,
 //! so `ConstantTimeCompare` returns bool.  The int-returning forms are `ConstantTimeCompareInt` etc.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 
 /// ConstantTimeCompare reports whether the two slices x and y have equal contents.

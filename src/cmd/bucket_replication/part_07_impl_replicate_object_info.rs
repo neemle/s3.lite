@@ -374,7 +374,7 @@ impl ReplicateObjectInfo {
             }
             rinfo.Duration = startTime.elapsed();
         }
-        gr.Close();
+        let _ = gr.Close(); // Go ignores the returned error
         rinfo
     }
 }

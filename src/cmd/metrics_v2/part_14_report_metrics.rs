@@ -204,7 +204,7 @@ pub fn metricsHTTPHandler(c: Arc<dyn prometheus::Collector>, funcName: &'static 
                 }
             }
             if let Some(closer) = enc.AsCloser() {
-                closer.Close();
+                let _ = closer.Close(); // Go ignores the returned error
             }
         })
     });
@@ -251,7 +251,7 @@ pub fn metricsServerHandler() -> http::Handler {
                 }
             }
             if let Some(closer) = enc.AsCloser() {
-                closer.Close();
+                let _ = closer.Close(); // Go ignores the returned error
             }
         })
     });
@@ -301,7 +301,7 @@ pub fn metricsNodeHandler() -> http::Handler {
                 }
             }
             if let Some(closer) = enc.AsCloser() {
-                closer.Close();
+                let _ = closer.Close(); // Go ignores the returned error
             }
         })
     });

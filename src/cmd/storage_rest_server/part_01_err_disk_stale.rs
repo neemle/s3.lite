@@ -175,7 +175,7 @@ impl storageRESTServer {
         } else {
             w.WriteHeader(nethttp::StatusForbidden);
         }
-        w.Write(err.to_string().as_bytes());
+        let _ = w.Write(err.to_string().as_bytes()); // Go ignores the returned error
     }
 }
 

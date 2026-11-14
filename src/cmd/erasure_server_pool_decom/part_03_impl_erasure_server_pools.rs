@@ -147,7 +147,7 @@ impl erasureServerPools {
         }.await;
 
         // defer func() { gr.Close(); auditLogDecom(...) }()
-        gr.Close();
+        let _ = gr.Close(); // Go ignores the returned error
         auditLogDecom(ctx, "DecomCopyData", &objInfo.Bucket, &objInfo.Name, &objInfo.VersionID, err.as_ref().err()).await;
         err
     }

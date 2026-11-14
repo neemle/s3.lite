@@ -1,0 +1,39 @@
+//! DOS-83: every source file used to carry `#![allow(unused, ...)]`, and the `unused` group contains `unused_must_use`, the
+//! lint that flags an `async fn` call whose future is never awaited and an ignored `Result`. A dropped future silently
+//! skipped work (replication scheduling after PutObject, the FTP server start, ...). Each file that keeps the `unused`
+//! allow must re-enable that one lint on the same line (a later attribute wins), and nobody may allow it explicitly.
+use std::path::{Path, PathBuf};
+
+fn rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
+    for e in std::fs::read_dir(dir).unwrap() {
+        let p = e.unwrap().path();
+        if p.is_dir() {
+            rs_files(&p, out);
+        } else if p.extension().map(|x| x == "rs").unwrap_or(false) {
+            out.push(p);
+        }
+    }
+}
+
+#[test]
+fn unused_must_use_stays_enabled() {
+    let mut files = Vec::new();
+    rs_files(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut files);
+    assert!(files.len() > 1000, "src walk found only {} files", files.len());
+    let mut bad = Vec::new();
+    for f in files {
+        let text = std::fs::read_to_string(&f).unwrap();
+        for (i, line) in text.lines().enumerate() {
+            let t = line.trim_start();
+            if !t.starts_with("#![allow(") && !t.starts_with("#[allow(") {
+                continue;
+            }
+            let allows_group = t.contains("allow(unused,") || t.contains("allow(unused)");
+            let allows_lint = t.contains("unused_must_use") && !t.contains("warn(unused_must_use)");
+            if allows_lint || (allows_group && !t.contains("#![warn(unused_must_use)]")) {
+                bad.push(format!("{}:{}", f.display(), i + 1));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "unused_must_use is allowed (put `#![warn(unused_must_use)]` after the allow list): {:?}", bad);
+}

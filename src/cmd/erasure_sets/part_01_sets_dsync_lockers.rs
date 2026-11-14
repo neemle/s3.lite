@@ -128,7 +128,7 @@ pub async fn connectEndpoint(endpoint: Endpoint) -> Result<(Arc<dyn StorageAPI>,
     let format = match loadFormatErasure(&disk, false).await {
         Ok(f) => f,
         Err(err) => {
-            disk.Close();
+            let _ = disk.Close(); // Go ignores the returned error
             // make sure to '%w' to wrap the error: anyhow context keeps `err` in the chain so that
             // errors::Is(err, errUnformattedDisk) (heal trigger in connectDisks) still matches.
             let msg = format!("Drive: {} returned {}", disk.String(), err);
@@ -136,7 +136,7 @@ pub async fn connectEndpoint(endpoint: Endpoint) -> Result<(Arc<dyn StorageAPI>,
         }
     };
 
-    disk.Close();
+    let _ = disk.Close(); // Go ignores the returned error
     let disk = newStorageAPI(endpoint, storageOpts {
         cleanUp: true,
         healthCheck: true,
@@ -230,7 +230,7 @@ impl erasureSets {
             }
             if let Some(cdisk) = &cdisk {
                 // Close previous offline disk.
-                cdisk.Close();
+                let _ = cdisk.Close(); // Go ignores the returned error
             }
 
             let s = s.clone();
@@ -262,7 +262,7 @@ impl erasureSets {
                     Ok(v) => (v.0 as usize, v.1 as usize),
                     Err(err) => {
                         printEndpointError(&endpoint, &err, false);
-                        disk.Close();
+                        let _ = disk.Close(); // Go ignores the returned error
                         return;
                     }
                 };
@@ -273,10 +273,10 @@ impl erasureSets {
                         let err = anyhow!("Detected unexpected drive ordering refusing to use the drive: expecting {}, found {}, refusing to use the drive",
                             currentDisk.Endpoint(), disk.Endpoint());
                         printEndpointError(&endpoint, &err, false);
-                        disk.Close();
+                        let _ = disk.Close(); // Go ignores the returned error
                         return;
                     }
-                    erasureDisks[setIndex][diskIndex].as_ref().unwrap().Close();
+                    let _ = erasureDisks[setIndex][diskIndex].as_ref().unwrap().Close(); // Go ignores the returned error
                 }
 
                 disk.SetDiskID(&format.Erasure.This);

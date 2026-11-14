@@ -1,5 +1,5 @@
 //! PORT OF go-src/cmd/replica-content.go (205 lines)
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use futures::future::BoxFuture;
@@ -289,7 +289,7 @@ impl erasureObjects {
                         tokio::spawn(async move {
                             // pw.CloseWithError(er.getObjectWithFileInfo(ctx, stageBucket, stageObject, off, length, pw, fi, readMeta, readDisks))
                             let res = er.getObjectWithFileInfo(&stageBucket, &stageObject, off, length, &mut pw, &fi, readMeta, readDisks).await;
-                            pw.CloseWithError(res.err());
+                            let _ = pw.CloseWithError(res.err()); // Go ignores the returned error
                         });
                     }
                     let pr = Arc::new(pr);

@@ -1,7 +1,7 @@
 //! vendor shim `selfupdate` (owner: G4) -- stand-in for github.com/minio/selfupdate.
 //! File handling (prepare `.name.new`, commit with `.name.old` rollback) is real; minisign signature
 //! verification (Verifier: Ed25519 and BLAKE2b-prehashed Ed25519 signatures plus the global trusted-comment signature) is real.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};

@@ -367,7 +367,8 @@ impl folderScanner {
                         // Bucket might be missing as well with abandoned children.
                         // make sure it is created first otherwise healing won't proceed
                         // for objects.
-                        bgSeq.queueHealTask(healSource { bucket: bucket.clone(), ..Default::default() }, madmin::HealItemBucket);
+                        // Go ignores the returned error here.
+                        let _ = bgSeq.queueHealTask(healSource { bucket: bucket.clone(), ..Default::default() }, madmin::HealItemBucket).await;
                     }
 
                     resolver.lock().bucket = bucket.clone();

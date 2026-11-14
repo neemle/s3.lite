@@ -162,6 +162,7 @@ pub static DefaultAuditKafkaKVS: Lazy<KVS> = Lazy::new(|| {
 
 // Config console and http logger targets
 #[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Config {
     #[serde(rename = "console")]
     pub Console: Console,

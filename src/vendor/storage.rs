@@ -4,7 +4,7 @@
 //! (refresh token) authentication, object reads (`alt=media`, ranges), deletes, attributes,
 //! listing, and writes (multipart upload for small objects, resumable upload in 8MiB chunks for
 //! larger ones). `option::WithEndpoint` / `WithoutAuthentication` allow emulators.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 use std::collections::HashMap;
 use std::pin::Pin;

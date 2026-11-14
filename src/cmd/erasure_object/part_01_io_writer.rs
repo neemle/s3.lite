@@ -384,7 +384,7 @@ impl erasureObjects {
                 // way NewGetObjectReader does. Check it after the preconditions so zero
                 // and non-zero reads preserve the same error ordering.
                 if let Err(err) = checkSSECReadKey(h, &objInfo, &opts) {
-                    gr.Close();
+                    let _ = gr.Close(); // Go ignores the returned error
                     return Err(err);
                 }
                 return Ok(gr);
@@ -413,7 +413,7 @@ impl erasureObjects {
                 let mut pw = pw;
                 tokio::spawn(async move {
                     let e = er.getObjectWithFileInfo(&bucket, &object, off, length, &mut pw, &fi, metaArr, onlineDisks).await;
-                    pw.CloseWithError(e.err());
+                    let _ = pw.CloseWithError(e.err()); // Go ignores the returned error
                 });
             }
 

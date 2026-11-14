@@ -1,5 +1,5 @@
 //! PORT OF go-src/cmd/config-common.go (97 lines)
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use crate::internal::hash;
@@ -24,16 +24,16 @@ pub async fn readConfigWithMetadata(ctx: &Context, store: &dyn objectIO, configF
     let buf = match io::ReadAll(&mut r).await {
         Ok(b) => b,
         Err(err) => {
-            r.Close();
+            let _ = r.Close(); // Go ignores the returned error
             return Err(err);
         }
     };
     if buf.len() == 0 {
-        r.Close();
+        let _ = r.Close(); // Go ignores the returned error
         return Err(anyhow!("config file not found"));
     }
     let oi = r.ObjInfo.clone();
-    r.Close();
+    let _ = r.Close(); // Go ignores the returned error
     Ok((buf, oi))
 }
 

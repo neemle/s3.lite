@@ -163,7 +163,7 @@ pub fn metricsHandler() -> http::Handler {
                 return;
             }
         }
-        enc.Close();
+        let _ = enc.Close(); // Go ignores the returned error
     })
 }
 

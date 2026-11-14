@@ -173,7 +173,7 @@ impl objectAPIHandlers {
                             fanOutEntries.push(m);
                         }
                     }
-                    part.Close();
+                    let _ = part.Close(); // Go ignores the returned error
                     if let Some(err) = decodeErr {
                         let mut apiErr = errorCodes.ToAPIErr(ErrMalformedPOSTRequest);
                         apiErr.Description = format!("{} ({})", apiErr.Description, err);
@@ -189,7 +189,7 @@ impl objectAPIHandlers {
                 let value = buf.String();
                 buf.Reset();
                 bytebufferpool::Put(buf);
-                part.Close();
+                let _ = part.Close(); // Go ignores the returned error
 
                 if let Some(err) = &err {
                     if !crate::vendor::errors::Is(err, &io::EOF) {

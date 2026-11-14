@@ -93,7 +93,7 @@ impl SiteReplicationSys {
             Some(z) => z,
             None => return,
         };
-        z.s3Peer.DeleteBucket(&GlobalContext, &pathJoin(&[minioMetaBucket, bucketMetaPrefix, deletedBucketsPrefix, bucket]), DeleteBucketOptions::default()).await;
+        let _ = z.s3Peer.DeleteBucket(&GlobalContext, &pathJoin(&[minioMetaBucket, bucketMetaPrefix, deletedBucketsPrefix, bucket]), DeleteBucketOptions::default()).await; // Go ignores the returned error
     }
 
     /// healBucket creates/deletes the bucket according to latest state across clusters participating in site replication.
@@ -341,19 +341,19 @@ impl SiteReplicationSys {
             }
         };
         for policy in info.PolicyStats.keys() {
-            self.healPolicies(objAPI, policy, &info).await;
+            let _ = self.healPolicies(objAPI, policy, &info).await; // Go ignores the returned error
         }
         for user in info.UserStats.keys() {
-            self.healUsers(objAPI, user, &info).await;
+            let _ = self.healUsers(objAPI, user, &info).await; // Go ignores the returned error
         }
         for group in info.GroupStats.keys() {
-            self.healGroups(objAPI, group, &info).await;
+            let _ = self.healGroups(objAPI, group, &info).await; // Go ignores the returned error
         }
         for user in info.UserStats.keys() {
-            self.healUserPolicies(objAPI, user, &info).await;
+            let _ = self.healUserPolicies(objAPI, user, &info).await; // Go ignores the returned error
         }
         for group in info.GroupStats.keys() {
-            self.healGroupPolicies(objAPI, group, &info).await;
+            let _ = self.healGroupPolicies(objAPI, group, &info).await; // Go ignores the returned error
         }
 
         deletionErr

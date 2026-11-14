@@ -69,10 +69,20 @@ pub async fn saveIAMRevision(ctx: &Context, store: &dyn IAMStorageAPI, path: &st
             sessionDefer.Orphan();
             // A canceled operation must still release its lease when etcd is
             // reachable. If it is unavailable, stop waiting and let it expire.
-            let (cleanupCtx, cancel) = context::WithTimeout(&context::WithoutCancel(&ctxDefer), defaultContextTimeout);
-            // TODO(port): async Revoke inside Drop
-            let _ = s_client.Revoke(&cleanupCtx, sessionDefer.Lease());
-            cancel();
+            // Revoke is async: a bare `let _ = s_client.Revoke(..)` would drop the future unpolled and the
+            // lease (and with it the etcd lock) would only expire by TTL. Run it to completion off the drop.
+            let lease = sessionDefer.Lease();
+            let revoke = async move {
+                let (cleanupCtx, cancel) = context::WithTimeout(&context::WithoutCancel(&ctxDefer), defaultContextTimeout);
+                let _ = s_client.Revoke(&cleanupCtx, lease).await; // Go ignores the error
+                cancel();
+            };
+            match tokio::runtime::Handle::try_current() {
+                Ok(h) => {
+                    h.spawn(revoke);
+                }
+                Err(_) => crate::vendor::util::block_on(revoke),
+            }
         })));
         let sum = Sha256::digest(path.as_bytes());
         let lock = concurrency::NewMutex(&session, &format!("{}/iam-revision-locks/{}", minioConfigPrefix, hex::encode(sum)));

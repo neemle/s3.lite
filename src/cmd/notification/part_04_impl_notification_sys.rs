@@ -299,7 +299,7 @@ impl NotificationSys {
 
         // TODO(port): objAPI.(*erasureServerPools) type assertion; needs ObjectLayer::as_any
         if let Some(pools) = objAPI.as_any().downcast_ref::<erasureServerPools>() {
-            pools.StopRebalance();
+            let _ = pools.StopRebalance(); // Go ignores the returned error
         }
     }
 

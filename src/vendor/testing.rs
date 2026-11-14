@@ -1,7 +1,7 @@
 //! vendor shim `testing` (owner: G1) -- Go's `testing.TB` interface (only the logger test target uses it).
 //! Methods take `&self`; `Arc<dyn TB>` is what `testlogger` stores.  `StdTB` is a stderr/stdout backed
 //! implementation (panics on `Fatal*` / `FailNow`) so non-`cargo test` code can supply a TB.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 use std::sync::atomic::{AtomicBool, Ordering};
 

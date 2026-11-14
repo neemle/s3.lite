@@ -65,7 +65,7 @@ pub fn mergeServerCtxtFromConfigFile(configFile: &str, ctxt: &mut serverCtxt) ->
         }
         "v2" => {
             use std::io::Seek;
-            cfReader.seek(std::io::SeekFrom::Start(0));
+            let _ = cfReader.seek(std::io::SeekFrom::Start(0)); // Go ignores the returned error
             let cf: config::ServerConfig = yaml::Unmarshal(&rd)?;
 
             pools = Vec::with_capacity(cf.Pools.len());
@@ -119,7 +119,7 @@ pub fn serverHandleCmdArgs(ctxt: serverCtxt) {
     *globalRootCAs.write() = Some(Arc::new(rootCAs.0.clone()));
 
     // Register root CAs for remote ENVs
-    env::RegisterGlobalCAs(&rootCAs);
+    env::RegisterGlobalCAs(&rootCAs.0);
 
     let setupType: SetupType;
     match createServerEndpoints(&globalMinioAddr.read(), &ctxt.Layout.pools, ctxt.Layout.legacy) {

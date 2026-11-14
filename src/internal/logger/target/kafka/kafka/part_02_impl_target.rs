@@ -302,12 +302,12 @@ impl Target {
         }
 
         if let Some(producer) = self.producer.lock().clone() {
-            producer.Close();
-            self.client.lock().clone().unwrap().Close();
+            let _ = producer.Close(); // Go ignores the returned error
+            let _ = self.client.lock().clone().unwrap().Close(); // Go ignores the returned error
         }
 
         // Wait for messages to be sent...
-        self.wg.Wait();
+        drop(self.wg.Wait()); // blocking wg.Wait(): the handle blocks until the counter reaches zero when dropped
     }
 
     // Type - returns type of the target

@@ -1,7 +1,7 @@
 //! vendor shim `ftp` (owner: G4) -- stand-in for goftp.io/server/v2.
 //! The FTP server (RFC 959 subset with passive / active data connections, FEAT, SIZE, MDTM, REST, MLSD and
 //! explicit / implicit FTPS via rustls) is implemented on top of the Driver trait.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 use async_trait::async_trait;
 use super::*;

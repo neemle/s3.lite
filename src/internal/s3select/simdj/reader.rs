@@ -1,5 +1,5 @@
 //! PORT OF go-src/internal/s3select/simdj/reader.go (210 lines)
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 
@@ -57,7 +57,7 @@ impl Reader {
         // Close the input.
         // Potentially racy if the stream decoder is still reading.
         if let Some(rc) = &self.readCloser {
-            rc.Close();
+            let _ = rc.Close(); // Go ignores the returned error
         }
         if self.exitReader.is_some() {
             // close(r.exitReader)
@@ -200,7 +200,7 @@ pub fn NewReader(readCloser: Arc<dyn crate::vendor::io::ReadCloser>, args: Optio
         let decodedTx = decodedTx.clone();
         Box::new(move || {
             drop(decodedTx); // close(r.decoded)
-            rc.Close();
+            let _ = rc.Close(); // Go ignores the returned error
             for _ in inputRx.iter() {
                 // Read until EOF trickles through.
                 // Otherwise, we risk the decoder hanging.
