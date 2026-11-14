@@ -226,6 +226,16 @@ pub fn NewConfig() -> Config {
     Config::default()
 }
 
+// ruleStatusOf maps Options.RuleStatus (minio-go: "enable" | "disable") to the status of the rule; an already spelled out
+// Enabled / Disabled is kept, an empty value means Enabled.
+fn ruleStatusOf(s: &str) -> Result<String> {
+    match s {
+        "" | "enable" | "Enabled" => Ok(Enabled.to_string()),
+        "disable" | "Disabled" => Ok(Disabled.to_string()),
+        _ => Err(Error::new("rule state should be either [enable|disable]").into()),
+    }
+}
+
 fn priorityOf(s: &str) -> Result<i32> {
     Ok(s.trim().parse::<i32>().map_err(|_| Error::new("invalid priority"))?)
 }
@@ -237,12 +247,9 @@ impl Config {
         let mut newRule = Rule {
             ID: opts.ID.clone(),
             Priority: priority,
-            Status: opts.RuleStatus.clone(),
+            Status: ruleStatusOf(&opts.RuleStatus)?,
             ..Default::default()
         };
-        if newRule.Status == "" {
-            newRule.Status = Enabled.to_string();
-        }
         if self.Rules.len() == 0 && opts.RoleArn != "" {
             self.Role = opts.RoleArn.clone();
         }
@@ -317,7 +324,7 @@ impl Config {
         let mut rule = self.Rules[rIdx].clone();
         rule.Priority = newPriority;
         if opts.RuleStatus != "" {
-            rule.Status = opts.RuleStatus.clone();
+            rule.Status = ruleStatusOf(&opts.RuleStatus)?;
         }
         if opts.DestBucket != "" {
             rule.Destination.Bucket = opts.DestBucket.clone();

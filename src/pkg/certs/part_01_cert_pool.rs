@@ -114,27 +114,34 @@ pub(super) fn loadSystemRoots() -> Option<CertPool> {
     if loaded { Some(pool) } else { None }
 }
 
-/// GetRootCAs - returns all the root CAs into certPool
-/// at the input certsCADir
+/// GetRootCAs - returns all the root CAs into certPool: `path` is a PEM file or a directory of PEM files
+/// (silo-pkg certs.GetRootCAs).
 pub fn GetRootCAs(certsCAsDir: &str) -> Result<CertPool> {
     let mut rootCAs = loadSystemRoots().unwrap_or_default();
 
-    let fis = match readDir(certsCAsDir) {
-        Ok(f) => f,
-        Err(err) => {
-            if let Some(ioe) = err.downcast_ref::<std::io::Error>() {
-                match ioe.kind() {
-                    // Return success if CA's directory is missing.
-                    std::io::ErrorKind::NotFound => return Ok(rootCAs),
-                    // Return success if CA's directory is not accessible.
-                    std::io::ErrorKind::PermissionDenied => return Ok(rootCAs),
-                    _ => {}
-                }
-            }
-            return Err(err);
-        }
+    // Open the file path and check whether its a regular file or a directory.
+    let meta = match std::fs::metadata(certsCAsDir) {
+        Ok(m) => m,
+        Err(ioe) => match ioe.kind() {
+            // Return success if CA's directory is missing.
+            std::io::ErrorKind::NotFound => return Ok(rootCAs),
+            // Return success if CA's directory is not accessible.
+            std::io::ErrorKind::PermissionDenied => return Ok(rootCAs),
+            _ => return Err(anyhow::Error::new(ioe)),
+        },
     };
 
+    // In case of a file add it to the root CAs.
+    if !meta.is_dir() {
+        let bytes = std::fs::read(certsCAsDir)?;
+        if !rootCAs.AppendCertsFromPEM(&bytes) {
+            return Err(anyhow!("cert: {:?} does not contain a valid X.509 PEM-encoded certificate", certsCAsDir));
+        }
+        return Ok(rootCAs);
+    }
+
+    // Otherwise iterate over the files in the directory and add each on to the root CAs.
+    let fis = readDir(certsCAsDir)?;
     for fi in fis {
         let caCert = match std::fs::read(std::path::Path::new(certsCAsDir).join(&fi)) {
             Ok(b) => b,

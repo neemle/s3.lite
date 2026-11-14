@@ -19,7 +19,7 @@ pub fn FmtUnknown() -> Format {
     Format(String::new())
 }
 pub fn FmtText() -> Format {
-    Format(format!("text/plain; version={}; charset=utf-8", TextVersion))
+    Format(format!("text/plain; version={}; charset=utf-8; escaping=underscores", TextVersion))
 }
 pub fn FmtProtoDelim() -> Format {
     Format(format!("{}; proto={}; encoding=delimited", ProtoType, ProtoProtocol))

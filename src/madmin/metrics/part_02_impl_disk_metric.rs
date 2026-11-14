@@ -39,7 +39,7 @@ pub struct OSMetrics {
     pub LifeTimeOps: Option<HashMap<String, u64>>,
 
     // Last minute statistics.
-    #[serde(rename = "last_minute", default)]
+    #[serde(rename = "LastMinute", default)]
     pub LastMinute: OSMetricsLastMinute,
 }
 
@@ -63,7 +63,7 @@ impl OSMetrics {
 pub struct BatchJobMetrics {
     #[serde(rename = "collected", default)]
     pub CollectedAt: DateTime<Utc>,
-    #[serde(rename = "jobs", default, skip_serializing_if = "HashMap::is_empty")]
+    #[serde(rename = "Jobs")]
     pub Jobs: HashMap<String, JobMetric>,
 }
 
@@ -118,9 +118,9 @@ pub struct JobMetric {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct KeyRotationInfo {
     // Last bucket/object key rotated
-    #[serde(rename = "bucket", default)]
+    #[serde(rename = "lastBucket", default)]
     pub Bucket: String,
-    #[serde(rename = "object", default)]
+    #[serde(rename = "lastObject", default)]
     pub Object: String,
 
     // Verbose information
@@ -134,9 +134,9 @@ pub struct KeyRotationInfo {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ExpirationInfo {
     // Last bucket/object key rotated
-    #[serde(rename = "bucket", default)]
+    #[serde(rename = "lastBucket", default)]
     pub Bucket: String,
-    #[serde(rename = "object", default)]
+    #[serde(rename = "lastObject", default)]
     pub Object: String,
 
     // Verbose information

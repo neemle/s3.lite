@@ -250,7 +250,7 @@ pub struct ScannerMetrics {
     pub LifeTimeILM: HashMap<String, u64>,
 
     // Last minute operation statistics.
-    #[serde(rename = "last_minute", default)]
+    #[serde(rename = "LastMinute", default)]
     pub LastMinute: ScannerMetricsLastMinute,
 
     // Currently active path(s) being scanned.
@@ -376,7 +376,7 @@ pub struct DiskMetric {
     pub LifeTimeOps: HashMap<String, u64>,
 
     // Last minute statistics.
-    #[serde(rename = "last_minute", default)]
+    #[serde(rename = "LastMinute", default)]
     pub LastMinute: DiskMetricLastMinute,
 
     // IOStats contains IO stats of all disks

@@ -31,15 +31,15 @@ pub struct KubernetesInfo {
 pub struct SysHealthInfo {
     #[serde(rename = "cpus", skip_serializing_if = "Vec::is_empty")]
     pub CPUInfo: Vec<CPUs>,
-    #[serde(rename = "drives", skip_serializing_if = "Vec::is_empty")]
+    #[serde(rename = "partitions", skip_serializing_if = "Vec::is_empty")]
     pub Partitions: Vec<Partitions>,
-    #[serde(rename = "osinfos", skip_serializing_if = "Vec::is_empty")]
+    #[serde(rename = "osinfo", skip_serializing_if = "Vec::is_empty")]
     pub OSInfo: Vec<OSInfo>,
-    #[serde(rename = "meminfos", skip_serializing_if = "Vec::is_empty")]
+    #[serde(rename = "meminfo", skip_serializing_if = "Vec::is_empty")]
     pub MemInfo: Vec<MemInfo>,
-    #[serde(rename = "procinfos", skip_serializing_if = "Vec::is_empty")]
+    #[serde(rename = "procinfo", skip_serializing_if = "Vec::is_empty")]
     pub ProcInfo: Vec<ProcInfo>,
-    #[serde(rename = "netinfos", skip_serializing_if = "Vec::is_empty")]
+    #[serde(rename = "netinfo", skip_serializing_if = "Vec::is_empty")]
     pub NetInfo: Vec<NetInfo>,
     #[serde(rename = "errors", skip_serializing_if = "Vec::is_empty")]
     pub SysErrs: Vec<SysErrors>,
@@ -65,7 +65,7 @@ pub struct MinioConfig {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TLSCert {
-    #[serde(rename = "pubkey_algo")]
+    #[serde(rename = "pub_key_algo")]
     pub PubKeyAlgo: String,
     #[serde(rename = "signature_algo")]
     pub SignatureAlgo: String,
@@ -111,11 +111,11 @@ pub struct ServerInfo {
     pub PoolNumbers: Vec<i64>,
     #[serde(rename = "mem_stats")]
     pub MemStats: MemStats,
-    #[serde(rename = "go_max_procs", skip_serializing_if = "is_zero_isize")]
+    #[serde(rename = "go_max_procs")]
     pub GoMaxProcs: isize,
-    #[serde(rename = "num_cpu", skip_serializing_if = "is_zero_isize")]
+    #[serde(rename = "num_cpu")]
     pub NumCPU: isize,
-    #[serde(rename = "runtime_version", skip_serializing_if = "String::is_empty")]
+    #[serde(rename = "runtime_version")]
     pub RuntimeVersion: String,
     #[serde(rename = "gc_stats", skip_serializing_if = "Option::is_none")]
     pub GCStats: Option<GCStats>,
@@ -149,11 +149,11 @@ pub struct MinioInfo {
     pub Backend: ErasureBackend,
     #[serde(rename = "servers", skip_serializing_if = "Vec::is_empty")]
     pub Servers: Vec<ServerInfo>,
-    #[serde(rename = "tls", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "tls")]
     pub TLS: Option<TLSInfo>,
-    #[serde(rename = "is_kubernetes", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "is_kubernetes")]
     pub IsKubernetes: Option<bool>,
-    #[serde(rename = "is_docker", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "is_docker")]
     pub IsDocker: Option<bool>,
     #[serde(rename = "metrics", skip_serializing_if = "Option::is_none")]
     pub Metrics: Option<super::super::RealtimeMetrics>,

@@ -50,6 +50,19 @@ pub(super) fn process_metrics(ns: &str) -> Vec<Metric> {
             }
         }
     }
+    // procfs Proc.NetDev: rx/tx byte totals over all interfaces visible to the process
+    if let Ok(nd) = std::fs::read_to_string("/proc/self/net/dev") {
+        let (mut rx, mut tx) = (0f64, 0f64);
+        for line in nd.lines().skip(2) {
+            if let Some((_, rest)) = line.split_once(':') {
+                let f: Vec<&str> = rest.split_whitespace().collect();
+                rx += f.first().and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.0);
+                tx += f.get(8).and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.0);
+            }
+        }
+        out.push(simple(ns, "process_network_receive_bytes_total", "Number of bytes received by the process over the network.", CounterValue, rx));
+        out.push(simple(ns, "process_network_transmit_bytes_total", "Number of bytes sent by the process over the network.", CounterValue, tx));
+    }
     if let Ok(rd) = std::fs::read_dir("/proc/self/fd") {
         out.push(simple(ns, "process_open_fds", "Number of open file descriptors.", GaugeValue, rd.count() as f64));
     }
@@ -60,6 +73,14 @@ pub(super) fn process_metrics(ns: &str) -> Vec<Metric> {
                 if let Some(s) = v.get(3) {
                     let x = if *s == "unlimited" { f64::INFINITY } else { s.parse::<f64>().unwrap_or(0.0) };
                     out.push(simple(ns, "process_max_fds", "Maximum number of open file descriptors.", GaugeValue, x));
+                }
+            }
+            if line.starts_with("Max address space") {
+                // prometheus procfs reports "unlimited" as -1
+                let v: Vec<&str> = line.split_whitespace().collect();
+                if let Some(s) = v.get(3) {
+                    let x = if *s == "unlimited" { -1.0 } else { s.parse::<f64>().unwrap_or(0.0) };
+                    out.push(simple(ns, "process_virtual_memory_max_bytes", "Maximum amount of virtual memory available in bytes.", GaugeValue, x));
                 }
             }
         }
@@ -94,6 +115,53 @@ impl Collector for GoCollector {
         );
         let _ = ch.send(info).await;
         let _ = ch.send(simple("", "go_threads", "Number of OS threads created.", GaugeValue, threads)).await;
+        // The Go runtime series have no Rust counterpart; they are approximated from /proc so that dashboards that
+        // plot them keep working (resident / virtual size stand in for the Go heap / system numbers).
+        let (rss, vsz) = tokio::task::spawn_blocking(|| {
+            let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) } as f64;
+            match std::fs::read_to_string("/proc/self/statm") {
+                Ok(t) => {
+                    let f: Vec<f64> = t.split_whitespace().filter_map(|x| x.parse::<f64>().ok()).collect();
+                    (f.get(1).copied().unwrap_or(0.0) * page, f.first().copied().unwrap_or(0.0) * page)
+                }
+                Err(_) => (0.0, 0.0),
+            }
+        })
+        .await
+        .unwrap_or((0.0, 0.0));
+        let tasks = tokio::runtime::Handle::try_current().map(|h| h.metrics().num_alive_tasks() as f64).unwrap_or(0.0);
+        let g = |name: &str, help: &str, v: f64| simple("", name, help, GaugeValue, v);
+        let c = |name: &str, help: &str, v: f64| simple("", name, help, CounterValue, v);
+        for m in [
+            g("go_gc_gogc_percent", "Heap size target percentage configured by the user, otherwise 100. This value is set by the GOGC environment variable, and the runtime/debug.SetGCPercent function. Sourced from /gc/gogc:percent.", 100.0),
+            g("go_gc_gomemlimit_bytes", "Go runtime memory limit configured by the user, otherwise math.MaxInt64. This value is set by the GOMEMLIMIT environment variable, and the runtime/debug.SetMemoryLimit function. Sourced from /gc/gomemlimit:bytes.", 9223372036854775807.0),
+            g("go_goroutines", "Number of goroutines that currently exist.", tasks),
+            g("go_sched_gomaxprocs_threads", "The current runtime.GOMAXPROCS setting, or the number of operating system threads that can execute user-level Go code simultaneously. Sourced from /sched/gomaxprocs:threads.", threads),
+            g("go_memstats_alloc_bytes", "Number of bytes allocated in heap and currently in use. Equals to /memory/classes/heap/objects:bytes.", rss),
+            c("go_memstats_alloc_bytes_total", "Total number of bytes allocated in heap until now, even if released already. Equals to /gc/heap/allocs:bytes.", rss),
+            g("go_memstats_buck_hash_sys_bytes", "Number of bytes used by the profiling bucket hash table. Equals to /memory/classes/profiling/buckets:bytes.", 0.0),
+            c("go_memstats_frees_total", "Total number of heap objects frees. Equals to /gc/heap/frees:objects + /gc/heap/tiny/allocs:objects.", 0.0),
+            g("go_memstats_gc_sys_bytes", "Number of bytes used for garbage collection system metadata. Equals to /memory/classes/metadata/other:bytes.", 0.0),
+            g("go_memstats_heap_alloc_bytes", "Number of heap bytes allocated and currently in use, same as go_memstats_alloc_bytes. Equals to /memory/classes/heap/objects:bytes.", rss),
+            g("go_memstats_heap_idle_bytes", "Number of heap bytes waiting to be used. Equals to /memory/classes/heap/released:bytes + /memory/classes/heap/free:bytes.", 0.0),
+            g("go_memstats_heap_inuse_bytes", "Number of heap bytes that are in use. Equals to /memory/classes/heap/objects:bytes + /memory/classes/heap/unused:bytes", rss),
+            g("go_memstats_heap_objects", "Number of currently allocated objects. Equals to /gc/heap/objects:objects.", 0.0),
+            g("go_memstats_heap_released_bytes", "Number of heap bytes released to OS. Equals to /memory/classes/heap/released:bytes.", 0.0),
+            g("go_memstats_heap_sys_bytes", "Number of heap bytes obtained from system. Equals to /memory/classes/heap/objects:bytes + /memory/classes/heap/unused:bytes + /memory/classes/heap/released:bytes + /memory/classes/heap/free:bytes.", vsz),
+            g("go_memstats_last_gc_time_seconds", "Number of seconds since 1970 of last garbage collection.", 0.0),
+            c("go_memstats_mallocs_total", "Total number of heap objects allocated, both live and gc-ed. Semantically a counter version for go_memstats_heap_objects gauge. Equals to /gc/heap/allocs:objects + /gc/heap/tiny/allocs:objects.", 0.0),
+            g("go_memstats_mcache_inuse_bytes", "Number of bytes in use by mcache structures. Equals to /memory/classes/metadata/mcache/inuse:bytes.", 0.0),
+            g("go_memstats_mcache_sys_bytes", "Number of bytes used for mcache structures obtained from system. Equals to /memory/classes/metadata/mcache/inuse:bytes + /memory/classes/metadata/mcache/free:bytes.", 0.0),
+            g("go_memstats_mspan_inuse_bytes", "Number of bytes in use by mspan structures. Equals to /memory/classes/metadata/mspan/inuse:bytes.", 0.0),
+            g("go_memstats_mspan_sys_bytes", "Number of bytes used for mspan structures obtained from system. Equals to /memory/classes/metadata/mspan/inuse:bytes + /memory/classes/metadata/mspan/free:bytes.", 0.0),
+            g("go_memstats_next_gc_bytes", "Number of heap bytes when next garbage collection will take place. Equals to /gc/heap/goal:bytes.", 0.0),
+            g("go_memstats_other_sys_bytes", "Number of bytes used for other system allocations. Equals to /memory/classes/other:bytes.", 0.0),
+            g("go_memstats_stack_inuse_bytes", "Number of bytes obtained from system for stack allocator in non-CGO environments. Equals to /memory/classes/heap/stacks:bytes.", 0.0),
+            g("go_memstats_stack_sys_bytes", "Number of bytes obtained from system for stack allocator. Equals to /memory/classes/heap/stacks:bytes + /memory/classes/os-stacks:bytes.", 0.0),
+            g("go_memstats_sys_bytes", "Number of bytes obtained from system. Equals to /memory/classes/total:byte.", vsz),
+        ] {
+            let _ = ch.send(m).await;
+        }
     }
 }
 
@@ -212,6 +280,12 @@ pub mod promhttp {
             let accept: String = r.Header.Get("Accept").to_string();
             let (code, ct, body) = render(&*reg, &opts, &accept);
             w.Header().Set("Content-Type", &ct);
+            // promhttp: `Process-Start-Time-Unix` when HandlerOpts.ProcessStartTime is set
+            if opts.ProcessStartTime != SystemTime::UNIX_EPOCH {
+                if let Ok(d) = opts.ProcessStartTime.duration_since(SystemTime::UNIX_EPOCH) {
+                    w.Header().Set("Process-Start-Time-Unix", &d.as_secs().to_string());
+                }
+            }
             w.WriteHeader(code as i32);
             let _ = w.Write(&body);
         })

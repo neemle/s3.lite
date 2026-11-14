@@ -30,7 +30,7 @@ pub const MaxClientPerfTimeout: StdDuration = StdDuration::from_secs(5 * 60);
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ClientPerfExtraTime {
-    #[serde(rename = "timeSpent")]
+    #[serde(rename = "dur")]
     pub TimeSpent: i64,
 }
 
@@ -42,29 +42,29 @@ pub struct ClientPerfExtraTime {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Timings {
-    #[serde(rename = "avg_ms", skip_serializing_if = "is_zero_u64")]
+    #[serde(rename = "avg")]
     pub Avg: u64, // Average duration per sample
-    #[serde(rename = "p50_ms", skip_serializing_if = "is_zero_u64")]
+    #[serde(rename = "p50")]
     pub P50: u64, // 50th %ile
-    #[serde(rename = "p75_ms", skip_serializing_if = "is_zero_u64")]
+    #[serde(rename = "p75")]
     pub P75: u64, // 75th %ile
-    #[serde(rename = "p95_ms", skip_serializing_if = "is_zero_u64")]
+    #[serde(rename = "p95")]
     pub P95: u64, // 95th %ile
-    #[serde(rename = "p99_ms", skip_serializing_if = "is_zero_u64")]
+    #[serde(rename = "p99")]
     pub P99: u64, // 99th %ile
-    #[serde(rename = "p999_ms", skip_serializing_if = "is_zero_u64")]
+    #[serde(rename = "p999")]
     pub P999: u64, // 99.9th %ile
-    #[serde(rename = "l5p_ms", skip_serializing_if = "is_zero_u64")]
+    #[serde(rename = "l5p")]
     pub Long5p: u64, // Average duration of the longest 5%
-    #[serde(rename = "s5p_ms", skip_serializing_if = "is_zero_u64")]
+    #[serde(rename = "s5p")]
     pub Short5p: u64, // Average duration of the shortest 5%
-    #[serde(rename = "max_ms", skip_serializing_if = "is_zero_u64")]
+    #[serde(rename = "max")]
     pub Max: u64, // Highest duration
-    #[serde(rename = "min_ms", skip_serializing_if = "is_zero_u64")]
+    #[serde(rename = "min")]
     pub Min: u64, // Lowest duration
-    #[serde(rename = "stddev_ms", skip_serializing_if = "is_zero_u64")]
+    #[serde(rename = "sdev")]
     pub StdDev: u64, // Standard deviation among all samples
-    #[serde(rename = "range_ms", skip_serializing_if = "is_zero_u64")]
+    #[serde(rename = "range")]
     pub Range: u64, // The spread between the smallest and the largest duration
 }
 
@@ -120,7 +120,7 @@ impl TimeDurations {
         let mut d: Vec<StdDuration> = self.0.clone();
         d.sort();
         let n = d.len();
-        let ms = |x: StdDuration| -> u64 { x.as_millis() as u64 };
+        let ms = |x: StdDuration| -> u64 { x.as_nanos() as u64 }; // Go: uint64(time.Duration), i.e. nanoseconds
 
         let mut total = StdDuration::default();
         for v in d.iter() {
@@ -204,7 +204,7 @@ pub struct SpeedTestStats {
     pub ObjectsPerSec: u64,
     #[serde(rename = "responseTime")]
     pub Response: Timings,
-    #[serde(rename = "ttfb", skip_serializing_if = "is_default_timings")]
+    #[serde(rename = "ttfb")]
     pub TTFB: Timings,
     #[serde(rename = "servers")]
     pub Servers: Vec<SpeedTestStatServer>,
@@ -242,11 +242,11 @@ pub struct SpeedTestResult {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DriveSpeedTestOpts {
-    #[serde(rename = "serial")]
+    #[serde(rename = "Serial")]
     pub Serial: bool, // Run speed tests one drive at a time
-    #[serde(rename = "blocksize")]
+    #[serde(rename = "BlockSize")]
     pub BlockSize: u64, // BlockSize for read/write (default 4MiB)
-    #[serde(rename = "filesize")]
+    #[serde(rename = "FileSize")]
     pub FileSize: u64, // Total fileSize to write and read (default 1GiB)
 }
 
@@ -256,9 +256,9 @@ pub struct DriveSpeedTestOpts {
 pub struct DrivePerf {
     #[serde(rename = "path")]
     pub Path: String,
-    #[serde(rename = "readThroughput", skip_serializing_if = "is_zero_u64")]
+    #[serde(rename = "readThroughput")]
     pub ReadThroughput: u64,
-    #[serde(rename = "writeThroughput", skip_serializing_if = "is_zero_u64")]
+    #[serde(rename = "writeThroughput")]
     pub WriteThroughput: u64,
     #[serde(rename = "error", skip_serializing_if = "String::is_empty")]
     pub Error: String,
@@ -274,7 +274,7 @@ pub struct DriveSpeedTestResult {
     pub Endpoint: String,
     #[serde(rename = "drivePerf", skip_serializing_if = "Vec::is_empty")]
     pub DrivePerf: Vec<DrivePerf>,
-    #[serde(rename = "error", skip_serializing_if = "String::is_empty")]
+    #[serde(rename = "string", skip_serializing_if = "String::is_empty")]
     pub Error: String,
 }
 

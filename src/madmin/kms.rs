@@ -15,6 +15,36 @@ pub struct KMSStatus {
     pub DefaultKeyID: String, // The key ID used when no explicit key is specified
     #[serde(rename = "endpoints")]
     pub Endpoints: HashMap<String, super::ItemState>, // List of KMS endpoints and their status (online/offline)
+    #[serde(rename = "state")]
+    pub State: KMSState, // Current KMS server state
+}
+
+/// KMSState is a KES server status snapshot (Go: no json tags, so the keys are the field names; durations are ns).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct KMSState {
+    #[serde(rename = "Version")]
+    pub Version: String,
+    #[serde(rename = "KeyStoreLatency")]
+    pub KeyStoreLatency: i64,
+    #[serde(rename = "KeyStoreReachable")]
+    pub KeyStoreReachable: bool,
+    #[serde(rename = "KeystoreAvailable")]
+    pub KeystoreAvailable: bool,
+    #[serde(rename = "OS")]
+    pub OS: String,
+    #[serde(rename = "Arch")]
+    pub Arch: String,
+    #[serde(rename = "UpTime")]
+    pub UpTime: i64,
+    #[serde(rename = "CPUs")]
+    pub CPUs: i64,
+    #[serde(rename = "UsableCPUs")]
+    pub UsableCPUs: i64,
+    #[serde(rename = "HeapAlloc")]
+    pub HeapAlloc: u64,
+    #[serde(rename = "StackAlloc")]
+    pub StackAlloc: u64,
 }
 
 /// KMSKeyStatus contains some status information about a KMS master key.
@@ -43,17 +73,17 @@ pub struct KMSMetrics {
     pub ReqErr: i64,
     #[serde(rename = "kes_req_failure")]
     pub ReqFail: i64,
-    #[serde(rename = "kes_cpus")]
+    #[serde(rename = "kes_system_num_cpu")]
     pub CPUs: i32,
-    #[serde(rename = "kes_usable_cpus")]
+    #[serde(rename = "kes_system_num_cpu_used")]
     pub UsableCPUs: i32,
-    #[serde(rename = "kes_heap_alloc")]
+    #[serde(rename = "kes_system_mem_heap_used")]
     pub HeapAlloc: i64,
-    #[serde(rename = "kes_stack_alloc")]
+    #[serde(rename = "kes_system_mem_stack_used")]
     pub StackAlloc: i64,
-    #[serde(rename = "kes_uptime")]
+    #[serde(rename = "kes_system_up_time")]
     pub UpTime: i64,
-    #[serde(rename = "latency_histogram")]
+    #[serde(rename = "kes_http_response_time")]
     pub LatencyHistogram: Vec<KMSLatencyHistogram>,
 }
 
@@ -71,13 +101,13 @@ pub struct KMSLatencyHistogram {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct KMSAPI {
-    #[serde(rename = "method")]
+    #[serde(rename = "Method")]
     pub Method: String,
-    #[serde(rename = "path")]
+    #[serde(rename = "Path")]
     pub Path: String,
-    #[serde(rename = "max_body")]
+    #[serde(rename = "MaxBody")]
     pub MaxBody: i64,
-    #[serde(rename = "timeout")]
+    #[serde(rename = "Timeout")]
     pub Timeout: i64,
 }
 

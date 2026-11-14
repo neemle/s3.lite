@@ -15,7 +15,7 @@ pub struct LDAPSpecificAccessKeyInfo {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct InfoAccessKeyResp {
-    #[serde(rename = "accessKey")]
+    #[serde(rename = "AccessKey")]
     pub AccessKey: String,
 
     #[serde(flatten)]
@@ -26,9 +26,9 @@ pub struct InfoAccessKeyResp {
     #[serde(rename = "userProvider")]
     pub UserProvider: String,
 
-    #[serde(rename = "ldapSpecificInfo", skip_serializing_if = "is_default_ldap_info")]
+    #[serde(rename = "ldapSpecificInfo")]
     pub LDAPSpecificInfo: LDAPSpecificAccessKeyInfo,
-    #[serde(rename = "openIDSpecificInfo", skip_serializing_if = "is_default_openid_info")]
+    #[serde(rename = "openIDSpecificInfo")]
     pub OpenIDSpecificInfo: OpenIDSpecificAccessKeyInfo,
 }
 
@@ -43,9 +43,9 @@ pub(super) fn is_default_openid_info(v: &OpenIDSpecificAccessKeyInfo) -> bool {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ListAccessKeysResp {
-    #[serde(rename = "serviceAccounts", skip_serializing_if = "Vec::is_empty")]
+    #[serde(rename = "serviceAccounts", serialize_with = "ser_vec_nil", deserialize_with = "de_vec_nil")]
     pub ServiceAccounts: Vec<ServiceAccountInfo>,
-    #[serde(rename = "stsKeys", skip_serializing_if = "Vec::is_empty")]
+    #[serde(rename = "stsKeys", serialize_with = "ser_vec_nil", deserialize_with = "de_vec_nil")]
     pub STSKeys: Vec<ServiceAccountInfo>,
 }
 
@@ -65,13 +65,13 @@ pub struct ListAccessKeysLDAPResp {
 pub struct OpenIDUserAccessKeys {
     #[serde(rename = "minioAccessKey")]
     pub MinioAccessKey: String,
-    #[serde(rename = "id")]
+    #[serde(rename = "ID")]
     pub ID: String,
     #[serde(rename = "readableName")]
     pub ReadableName: String,
-    #[serde(rename = "serviceAccounts", skip_serializing_if = "Vec::is_empty")]
+    #[serde(rename = "serviceAccounts", serialize_with = "ser_vec_nil", deserialize_with = "de_vec_nil")]
     pub ServiceAccounts: Vec<ServiceAccountInfo>,
-    #[serde(rename = "stsKeys", skip_serializing_if = "Vec::is_empty")]
+    #[serde(rename = "stsKeys", serialize_with = "ser_vec_nil", deserialize_with = "de_vec_nil")]
     pub STSKeys: Vec<ServiceAccountInfo>,
 }
 
@@ -103,9 +103,9 @@ pub struct PolicyInfo {
     pub PolicyName: String,
     #[serde(rename = "Policy", with = "madmin_rawjson")]
     pub Policy: Vec<u8>, // json.RawMessage
-    #[serde(rename = "CreateDate", skip_serializing_if = "is_epoch")]
+    #[serde(rename = "CreateDate", serialize_with = "ser_go_time")]
     pub CreateDate: DateTime<Utc>,
-    #[serde(rename = "UpdateDate", skip_serializing_if = "is_epoch")]
+    #[serde(rename = "UpdateDate", serialize_with = "ser_go_time")]
     pub UpdateDate: DateTime<Utc>,
 }
 
@@ -173,7 +173,7 @@ pub struct PolicyEntitiesQuery {
 pub struct UserPolicyEntities {
     #[serde(rename = "user")]
     pub User: String,
-    #[serde(rename = "policies", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "policies")]
     pub Policies: Option<Vec<String>>,
     #[serde(rename = "memberOfMappings", skip_serializing_if = "Option::is_none")]
     pub MemberOfMappings: Option<Vec<GroupPolicyEntities>>,
@@ -195,9 +195,9 @@ pub struct GroupPolicyEntities {
 pub struct PolicyEntities {
     #[serde(rename = "policy")]
     pub Policy: String,
-    #[serde(rename = "users", skip_serializing_if = "Vec::is_empty")]
+    #[serde(rename = "users", serialize_with = "ser_vec_nil", deserialize_with = "de_vec_nil")]
     pub Users: Vec<String>,
-    #[serde(rename = "groups", skip_serializing_if = "Vec::is_empty")]
+    #[serde(rename = "groups", serialize_with = "ser_vec_nil", deserialize_with = "de_vec_nil")]
     pub Groups: Vec<String>,
 }
 
@@ -378,16 +378,16 @@ impl<'de> Deserialize<'de> for IAMErrPolicyEntity {
 pub struct ImportIAMResult {
     // Skipped entries while import
     // This could be due to groups, policies etc missing for the user
-    #[serde(rename = "skipped", skip_serializing_if = "is_default_iam_entities")]
+    #[serde(rename = "skipped")]
     pub Skipped: IAMEntities,
     // Removed entries - this could be due to groups, policies etc missing for the user
-    #[serde(rename = "removed", skip_serializing_if = "is_default_iam_entities")]
+    #[serde(rename = "removed")]
     pub Removed: IAMEntities,
     // Newly added entries
-    #[serde(rename = "added", skip_serializing_if = "is_default_iam_entities")]
+    #[serde(rename = "added")]
     pub Added: IAMEntities,
     // Failed entries while import. This would have details of the failed entities with respective errors
-    #[serde(rename = "failed", skip_serializing_if = "is_default_iam_err_entities")]
+    #[serde(rename = "failed")]
     pub Failed: IAMErrEntities,
 }
 

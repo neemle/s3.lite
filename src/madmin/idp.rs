@@ -62,9 +62,9 @@ pub struct IDPConfig {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct IDPSettings {
-    #[serde(rename = "ldap")]
+    #[serde(rename = "LDAP")]
     pub LDAP: LDAPSettings,
-    #[serde(rename = "openid")]
+    #[serde(rename = "OpenID")]
     pub OpenID: OpenIDSettings,
 }
 
@@ -72,7 +72,7 @@ pub struct IDPSettings {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LDAPSettings {
-    #[serde(rename = "isLDAPEnabled")]
+    #[serde(rename = "IsLDAPEnabled")]
     pub IsLDAPEnabled: bool,
     #[serde(rename = "LDAPUserDNSearchBase")]
     pub LDAPUserDNSearchBase: String,
@@ -89,16 +89,16 @@ pub struct LDAPSettings {
 #[serde(default)]
 pub struct OpenIDSettings {
     // Enabled is true iff there is at least one OpenID IDP configuration.
-    #[serde(rename = "enabled")]
+    #[serde(rename = "Enabled")]
     pub Enabled: bool,
     // Region is populated by the caller (the openid package does not know it).
-    #[serde(rename = "region")]
+    #[serde(rename = "Region")]
     pub Region: String,
     // Roles is a map of role ARN to its provider settings.
-    #[serde(rename = "roles", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "Roles")]
     pub Roles: Option<HashMap<String, OpenIDProviderSettings>>,
     // ClaimProvider is the settings of the claim based provider (no role ARN).
-    #[serde(rename = "claimProvider")]
+    #[serde(rename = "ClaimProvider")]
     pub ClaimProvider: OpenIDProviderSettings,
 }
 
@@ -106,14 +106,14 @@ pub struct OpenIDSettings {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct OpenIDProviderSettings {
-    #[serde(rename = "claimName")]
+    #[serde(rename = "ClaimName")]
     pub ClaimName: String,
-    #[serde(rename = "claimUserInfoEnabled")]
+    #[serde(rename = "ClaimUserinfoEnabled")]
     pub ClaimUserinfoEnabled: bool,
-    #[serde(rename = "rolePolicy")]
+    #[serde(rename = "RolePolicy")]
     pub RolePolicy: String,
-    #[serde(rename = "clientID")]
+    #[serde(rename = "ClientID")]
     pub ClientID: String,
-    #[serde(rename = "hashedClientSecret")]
+    #[serde(rename = "HashedClientSecret")]
     pub HashedClientSecret: String,
 }

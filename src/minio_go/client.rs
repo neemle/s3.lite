@@ -1337,6 +1337,13 @@ impl ClientInner {
 
     pub(super) async fn newMultipartUpload(&self, bucket: &str, object: &str, opts: &PutObjectOptions) -> Result<String> {
         let mut meta = self.putMeta(bucket, object, opts).q("uploads", "");
+        // minio-go initiateMultipartUpload: a replicated multipart upload keeps the version id of the source
+        if opts.Internal.SourceVersionID != "" {
+            if opts.Internal.SourceVersionID != "null" && uuid::Uuid::parse_str(&opts.Internal.SourceVersionID).is_err() {
+                return Err(errInvalidArgument(&format!("invalid versionId {:?}", opts.Internal.SourceVersionID)));
+            }
+            meta = meta.q("versionId", &opts.Internal.SourceVersionID);
+        }
         if opts.Checksum.IsSet() {
             meta = meta.h("X-Amz-Checksum-Algorithm", opts.Checksum.String());
             if opts.Checksum.FullObjectRequested() {

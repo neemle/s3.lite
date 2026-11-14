@@ -29,9 +29,9 @@ pub struct BucketDetails {
     pub Locking: bool,
     #[serde(rename = "replication")]
     pub Replication: bool,
-    #[serde(rename = "tagging", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "tags")]
     pub Tagging: Option<Arc<crate::minio_go::pkg::tags::Tags>>,
-    #[serde(rename = "quota", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "quota")]
     pub Quota: Option<Arc<super::BucketQuota>>,
 }
 
@@ -46,13 +46,13 @@ pub struct BucketAccessInfo {
     pub Size: u64,
     #[serde(rename = "objects")]
     pub Objects: u64,
-    #[serde(rename = "objectSizesHistogram", skip_serializing_if = "HashMap::is_empty")]
+    #[serde(rename = "objectHistogram")]
     pub ObjectSizesHistogram: HashMap<String, u64>,
-    #[serde(rename = "objectVersionsHistogram", skip_serializing_if = "HashMap::is_empty")]
+    #[serde(rename = "objectsVersionsHistogram")]
     pub ObjectVersionsHistogram: HashMap<String, u64>,
-    #[serde(rename = "details", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "details")]
     pub Details: Option<BucketDetails>,
-    #[serde(rename = "prefixUsage", skip_serializing_if = "HashMap::is_empty")]
+    #[serde(rename = "prefixUsage", serialize_with = "ser_map_nil", deserialize_with = "de_map_nil")]
     pub PrefixUsage: HashMap<String, u64>,
     #[serde(rename = "created")]
     pub Created: DateTime<Utc>,
@@ -161,4 +161,13 @@ pub struct BucketStatus {
 pub struct BucketMetaImportErrs {
     #[serde(rename = "buckets", skip_serializing_if = "HashMap::is_empty")]
     pub Buckets: HashMap<String, BucketStatus>,
+}
+
+// Go nil map marshals as `null`; the Rust map cannot tell nil from empty (prefix usage is only filled on request).
+fn ser_map_nil<S: serde::Serializer>(v: &HashMap<String, u64>, s: S) -> std::result::Result<S::Ok, S::Error> {
+    if v.is_empty() { s.serialize_none() } else { serde::Serialize::serialize(v, s) }
+}
+
+fn de_map_nil<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<HashMap<String, u64>, D::Error> {
+    Ok(<Option<HashMap<String, u64>> as serde::Deserialize>::deserialize(d)?.unwrap_or_default())
 }

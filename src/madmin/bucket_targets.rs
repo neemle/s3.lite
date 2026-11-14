@@ -2,7 +2,7 @@
 //! madmin-go v3 bucket-targets.go (remote replication targets, ARN) and bucket quota (quota-commands.go) types.
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
-use super::users::{is_epoch, str_newtype};
+use super::users::{is_epoch, ser_go_time, str_newtype};
 use super::{Credentials, LatencyStat};
 
 /// serde adapter for Go `time.Duration` (int64 nanoseconds) held as std `Duration`.
@@ -135,7 +135,7 @@ pub struct BucketTarget {
     pub HealthCheckDuration: Duration,
     #[serde(rename = "disableProxy")]
     pub DisableProxy: bool,
-    #[serde(rename = "resetBeforeDate", skip_serializing_if = "is_epoch")]
+    #[serde(rename = "resetBeforeDate", serialize_with = "ser_go_time")]
     pub ResetBeforeDate: DateTime<Utc>,
     #[serde(rename = "resetID", skip_serializing_if = "String::is_empty")]
     pub ResetID: String,
@@ -153,7 +153,7 @@ pub struct BucketTarget {
     pub Edge: bool, // target is recipient of edge traffic
     #[serde(rename = "edgeSyncBeforeExpiry")]
     pub EdgeSyncBeforeExpiry: bool, // must be synced to this target before ILM expiry
-    #[serde(rename = "offlineCount", skip_serializing_if = "is_zero_i64")]
+    #[serde(rename = "offlineCount")]
     pub OfflineCount: i64,
 }
 
@@ -327,7 +327,7 @@ impl QuotaType {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct BucketQuota {
-    #[serde(rename = "quota", skip_serializing_if = "is_zero_u64")]
+    #[serde(rename = "quota")]
     pub Quota: u64, // Deprecated Sep 2022
     #[serde(rename = "size")]
     pub Size: u64, // Indicates maximum size allowed per bucket

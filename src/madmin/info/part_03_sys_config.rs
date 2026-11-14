@@ -20,9 +20,9 @@ impl_node_info!(SysConfig);
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CPU {
-    #[serde(rename = "cpu")]
+    #[serde(skip)]
     pub CPU: i32,
-    #[serde(rename = "vendorId")]
+    #[serde(rename = "vendor_id")]
     pub VendorID: String,
     #[serde(rename = "family")]
     pub Family: String,
@@ -30,17 +30,17 @@ pub struct CPU {
     pub Model: String,
     #[serde(rename = "stepping")]
     pub Stepping: i32,
-    #[serde(rename = "physicalId")]
+    #[serde(rename = "physical_id")]
     pub PhysicalID: String,
-    #[serde(rename = "coreId")]
+    #[serde(skip)]
     pub CoreID: String,
     #[serde(rename = "cores")]
     pub Cores: i32,
-    #[serde(rename = "modelName")]
+    #[serde(rename = "model_name")]
     pub ModelName: String,
     #[serde(rename = "mhz")]
     pub Mhz: f64,
-    #[serde(rename = "cacheSize")]
+    #[serde(rename = "cache_size")]
     pub CacheSize: i32,
     #[serde(rename = "flags")]
     pub Flags: Vec<String>,
@@ -52,31 +52,31 @@ pub struct CPU {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CPUFreqStats {
-    #[serde(rename = "name")]
+    #[serde(rename = "Name")]
     pub Name: String,
-    #[serde(rename = "cpuinfo_current_frequency", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "CpuinfoCurrentFrequency")]
     pub CpuinfoCurrentFrequency: Option<u64>,
-    #[serde(rename = "cpuinfo_minimum_frequency", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "CpuinfoMinimumFrequency")]
     pub CpuinfoMinimumFrequency: Option<u64>,
-    #[serde(rename = "cpuinfo_maximum_frequency", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "CpuinfoMaximumFrequency")]
     pub CpuinfoMaximumFrequency: Option<u64>,
-    #[serde(rename = "cpuinfo_transition_latency", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "CpuinfoTransitionLatency")]
     pub CpuinfoTransitionLatency: Option<u64>,
-    #[serde(rename = "scaling_current_frequency", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "ScalingCurrentFrequency")]
     pub ScalingCurrentFrequency: Option<u64>,
-    #[serde(rename = "scaling_minimum_frequency", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "ScalingMinimumFrequency")]
     pub ScalingMinimumFrequency: Option<u64>,
-    #[serde(rename = "scaling_maximum_frequency", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "ScalingMaximumFrequency")]
     pub ScalingMaximumFrequency: Option<u64>,
-    #[serde(rename = "available_governors", skip_serializing_if = "String::is_empty")]
+    #[serde(rename = "AvailableGovernors")]
     pub AvailableGovernors: String,
-    #[serde(rename = "driver", skip_serializing_if = "String::is_empty")]
+    #[serde(rename = "Driver")]
     pub Driver: String,
-    #[serde(rename = "governor", skip_serializing_if = "String::is_empty")]
+    #[serde(rename = "Governor")]
     pub Governor: String,
-    #[serde(rename = "related_cpus", skip_serializing_if = "String::is_empty")]
+    #[serde(rename = "RelatedCpus")]
     pub RelatedCpus: String,
-    #[serde(rename = "set_speed", skip_serializing_if = "String::is_empty")]
+    #[serde(rename = "SetSpeed")]
     pub SetSpeed: String,
 }
 
@@ -88,7 +88,7 @@ pub struct CPUs {
     pub NodeCommon: NodeCommon,
     #[serde(rename = "cpus", skip_serializing_if = "Vec::is_empty")]
     pub CPUs: Vec<CPU>,
-    #[serde(rename = "cpu_freq_stats", skip_serializing_if = "Vec::is_empty")]
+    #[serde(rename = "freq_stats", skip_serializing_if = "Vec::is_empty")]
     pub CPUFreqStats: Vec<CPUFreqStats>,
 }
 impl_node_info!(CPUs);
@@ -101,9 +101,9 @@ pub struct Partition {
     pub Error: String,
     #[serde(rename = "device", skip_serializing_if = "String::is_empty")]
     pub Device: String,
-    #[serde(rename = "major", skip_serializing_if = "is_zero_u32")]
+    #[serde(rename = "major")]
     pub Major: u32,
-    #[serde(rename = "minor", skip_serializing_if = "is_zero_u32")]
+    #[serde(rename = "minor")]
     pub Minor: u32,
     #[serde(rename = "model", skip_serializing_if = "String::is_empty")]
     pub Model: String,
@@ -115,7 +115,7 @@ pub struct Partition {
     pub MountOptions: String,
     #[serde(rename = "name", skip_serializing_if = "String::is_empty")]
     pub Name: String,
-    #[serde(rename = "filesystem_type", skip_serializing_if = "String::is_empty")]
+    #[serde(rename = "fs_type", skip_serializing_if = "String::is_empty")]
     pub FSType: String,
     #[serde(rename = "space_total", skip_serializing_if = "is_zero_u64")]
     pub SpaceTotal: u64,
@@ -166,7 +166,7 @@ pub struct HostInfoStat {
     pub VirtualizationSystem: String,
     #[serde(rename = "virtualizationRole")]
     pub VirtualizationRole: String,
-    #[serde(rename = "hostid")]
+    #[serde(rename = "hostId")]
     pub HostID: String,
 }
 
@@ -304,33 +304,173 @@ impl_node_info!(NetInfo);
 
 // --- local collectors (madmin.Get*). TODO(port): fill from gopsutil equivalents; only the basics are populated.
 
-/// GetCPUs returns system's all CPU information.
+/// GetCPUs returns system's all CPU information (gopsutil cpu.Info on linux: /proc/cpuinfo, one entry per physical id).
 pub async fn GetCPUs<C: ?Sized>(ctx: &C, addr: &str) -> CPUs {
     let mut c = CPUs::default();
     c.NodeCommon.Addr = addr.to_string();
-    // TODO(port): parse /proc/cpuinfo / sysfs cpufreq.
-    for i in 0..num_cpus::get() {
-        c.CPUs.push(CPU { CPU: i as i32, Cores: 1, ..Default::default() });
+    let text = match std::fs::read_to_string("/proc/cpuinfo") {
+        Ok(t) => t,
+        Err(e) => {
+            c.NodeCommon.Error = e.to_string();
+            return c;
+        }
+    };
+    let mut cpus: Vec<(String, CPU)> = Vec::new();
+    for block in text.split("\n\n") {
+        let mut kv: HashMap<String, String> = HashMap::new();
+        for line in block.lines() {
+            if let Some((k, v)) = line.split_once(':') {
+                kv.insert(k.trim().to_string(), v.trim().to_string());
+            }
+        }
+        if !kv.contains_key("processor") {
+            continue;
+        }
+        let g = |k: &str| kv.get(k).cloned().unwrap_or_default();
+        let physicalID = g("physical id");
+        if let Some((_, cpu)) = cpus.iter_mut().find(|(k, _)| *k == physicalID) {
+            cpu.Cores += 1;
+            continue;
+        }
+        let cache = g("cache size").split_whitespace().next().and_then(|x| x.parse::<i32>().ok()).unwrap_or(0);
+        cpus.push((
+            physicalID.clone(),
+            CPU {
+                VendorID: g("vendor_id"),
+                Family: g("cpu family"),
+                Model: g("model"),
+                Stepping: g("stepping").parse().unwrap_or(0),
+                PhysicalID: physicalID,
+                ModelName: g("model name"),
+                Mhz: g("cpu MHz").parse().unwrap_or(0.0),
+                CacheSize: cache,
+                Flags: g("flags").split_whitespace().map(|x| x.to_string()).collect(),
+                Microcode: g("microcode"),
+                Cores: 1,
+                ..Default::default()
+            },
+        ));
     }
+    c.CPUs = cpus.into_iter().map(|(_, v)| v).collect();
     c
 }
 
-/// GetPartitions returns all disk partitions information of a node running linux only operating system.
+/// GetPartitions returns all disk partitions information of a node running linux only operating system
+/// (gopsutil disk.Partitions(false) + disk.Usage + the drive model lookup of madmin-go).
 pub async fn GetPartitions<C: ?Sized>(ctx: &C, addr: &str) -> Partitions {
     let mut p = Partitions::default();
     p.NodeCommon.Addr = addr.to_string();
-    // TODO(port): read /proc/mounts + statfs.
-    p.NodeCommon.Error = "partition information is not available on this platform".to_string();
+    let mounts = match std::fs::read_to_string("/proc/mounts") {
+        Ok(t) => t,
+        Err(e) => {
+            p.NodeCommon.Error = e.to_string();
+            return p;
+        }
+    };
+    // physical file systems: the entries of /proc/filesystems that are not marked `nodev`
+    let physical: Vec<String> = std::fs::read_to_string("/proc/filesystems")
+        .unwrap_or_default()
+        .lines()
+        .filter(|l| !l.starts_with("nodev"))
+        .map(|l| l.trim().to_string())
+        .collect();
+    for line in mounts.lines() {
+        let f: Vec<&str> = line.split_whitespace().collect();
+        if f.len() < 4 {
+            continue;
+        }
+        let (device, mountpoint, fstype, opts) = (f[0], f[1].replace("\\040", " "), f[2], f[3]);
+        if device == "none" || !physical.iter().any(|x| x == fstype) {
+            continue;
+        }
+        let cmp = match std::ffi::CString::new(mountpoint.clone()) {
+            Ok(c) => c,
+            Err(_) => continue,
+        };
+        let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
+        if unsafe { libc::statvfs(cmp.as_ptr(), &mut st) } != 0 {
+            p.Partitions.push(Partition { Device: device.to_string(), Error: std::io::Error::last_os_error().to_string(), ..Default::default() });
+            continue;
+        }
+        let mut part = Partition {
+            Device: device.to_string(),
+            Mountpoint: mountpoint,
+            FSType: fstype.to_string(),
+            MountOptions: opts.to_string(),
+            SpaceTotal: (st.f_blocks as u64) * (st.f_frsize as u64),
+            SpaceFree: (st.f_bavail as u64) * (st.f_frsize as u64),
+            InodeTotal: st.f_files as u64,
+            InodeFree: st.f_ffree as u64,
+            ..Default::default()
+        };
+        if device.starts_with("/dev/") && !device.starts_with("/dev/loop") {
+            // device model / revision (ignore any error) and device numbers
+            let name = device.trim_start_matches("/dev/").replace('/', "!");
+            let base = {
+                let t = name.trim_end_matches(|c: char| c.is_ascii_digit());
+                if (name.starts_with("nvme") || name.starts_with("mmcblk")) && t.ends_with('p') { t.trim_end_matches('p').to_string() } else { t.to_string() }
+            };
+            let rd = |f: &str| std::fs::read_to_string(format!("/sys/block/{}/device/{}", base, f)).map(|x| x.trim().to_string()).unwrap_or_default();
+            part.Model = rd("model");
+            part.Revision = rd("rev");
+            if let Ok(dev) = std::fs::read_to_string(format!("/sys/class/block/{}/dev", name)) {
+                if let Some((maj, min)) = dev.trim().split_once(':') {
+                    part.Major = maj.parse().unwrap_or(0);
+                    part.Minor = min.parse().unwrap_or(0);
+                }
+            }
+        }
+        p.Partitions.push(part);
+    }
     p
 }
 
-/// GetOSInfo returns linux only operating system's information.
+/// GetOSInfo returns linux only operating system's information (gopsutil host.Info).
 pub async fn GetOSInfo<C: ?Sized>(ctx: &C, addr: &str) -> OSInfo {
     let mut o = OSInfo::default();
     o.NodeCommon.Addr = addr.to_string();
-    o.Info.OS = std::env::consts::OS.to_string();
-    o.Info.KernelArch = std::env::consts::ARCH.to_string();
-    // TODO(port): gopsutil host.Info
+    let rd = |f: &str| std::fs::read_to_string(f).map(|x| x.trim().to_string()).unwrap_or_default();
+    let osr: HashMap<String, String> = std::fs::read_to_string("/etc/os-release")
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| l.split_once('='))
+        .map(|(k, v)| (k.trim().to_string(), v.trim().trim_matches('"').trim_matches('\'').to_string()))
+        .collect();
+    let id = osr.get("ID").cloned().unwrap_or_default();
+    let family = match id.as_str() {
+        "debian" | "ubuntu" | "linuxmint" | "raspbian" | "kali" => "debian",
+        "fedora" => "fedora",
+        "rhel" | "centos" | "rocky" | "almalinux" | "ol" | "amzn" => "rhel",
+        "opensuse" | "opensuse-leap" | "sles" => "suse",
+        "alpine" => "alpine",
+        "arch" | "manjaro" => "arch",
+        _ => "",
+    };
+    let uptime = rd("/proc/uptime").split_whitespace().next().and_then(|x| x.parse::<f64>().ok()).unwrap_or(0.0) as u64;
+    let boot = std::fs::read_to_string("/proc/stat").unwrap_or_default().lines().find(|l| l.starts_with("btime ")).and_then(|l| l[6..].trim().parse::<u64>().ok()).unwrap_or(0);
+    let procs = std::fs::read_dir("/proc").map(|d| d.filter_map(|e| e.ok()).filter(|e| e.file_name().to_string_lossy().bytes().all(|b| b.is_ascii_digit())).count() as u64).unwrap_or(0);
+    let mut uts: libc::utsname = unsafe { std::mem::zeroed() };
+    let arch = if unsafe { libc::uname(&mut uts) } == 0 { unsafe { std::ffi::CStr::from_ptr(uts.machine.as_ptr()) }.to_string_lossy().to_string() } else { String::new() };
+    let (vsys, vrole) = if std::path::Path::new("/.dockerenv").exists() { ("docker", "guest") } else { ("", "") };
+    let mut hostID = rd("/sys/class/dmi/id/product_uuid");
+    if hostID.is_empty() {
+        hostID = rd("/etc/machine-id");
+    }
+    o.Info = HostInfoStat {
+        Hostname: rd("/proc/sys/kernel/hostname"),
+        Uptime: uptime,
+        BootTime: boot,
+        Procs: procs,
+        OS: "linux".to_string(),
+        Platform: id,
+        PlatformFamily: family.to_string(),
+        PlatformVersion: osr.get("VERSION_ID").cloned().unwrap_or_default(),
+        KernelVersion: rd("/proc/sys/kernel/osrelease"),
+        KernelArch: arch,
+        VirtualizationSystem: vsys.to_string(),
+        VirtualizationRole: vrole.to_string(),
+        HostID: hostID,
+    };
     o
 }
 
@@ -338,7 +478,50 @@ pub async fn GetOSInfo<C: ?Sized>(ctx: &C, addr: &str) -> OSInfo {
 pub async fn GetMemInfo<C: ?Sized>(ctx: &C, addr: &str) -> MemInfo {
     let mut m = MemInfo::default();
     m.NodeCommon.Addr = addr.to_string();
-    // TODO(port): read /proc/meminfo + cgroup limits.
+    // gopsutil mem.VirtualMemory / mem.SwapMemory on linux: /proc/meminfo (values in kB)
+    let text = match std::fs::read_to_string("/proc/meminfo") {
+        Ok(t) => t,
+        Err(e) => {
+            m.NodeCommon.Error = e.to_string();
+            return m;
+        }
+    };
+    let mut kv: HashMap<&str, u64> = HashMap::new();
+    for line in text.lines() {
+        if let Some((k, rest)) = line.split_once(':') {
+            let v = rest.trim().trim_end_matches("kB").trim();
+            if let Ok(n) = v.parse::<u64>() {
+                kv.insert(k.trim(), n * 1024);
+            }
+        }
+    }
+    let g = |k: &str| kv.get(k).copied().unwrap_or(0);
+    let total = g("MemTotal");
+    let free = g("MemFree");
+    let buffers = g("Buffers");
+    let cached = g("Cached") + g("SReclaimable"); // gopsutil: Cached + SReclaimable
+    let cached = cached.saturating_sub(g("ShmemFreeable"));
+    m.Total = total;
+    m.Free = free;
+    m.Buffers = buffers;
+    m.Cache = g("Cached");
+    m.Shared = g("Shmem");
+    m.Available = if kv.contains_key("MemAvailable") { g("MemAvailable") } else { free + buffers + cached };
+    m.Used = total.saturating_sub(free).saturating_sub(buffers).saturating_sub(cached);
+    m.SwapSpaceTotal = g("SwapTotal");
+    m.SwapSpaceFree = g("SwapFree");
+    // Limit stores the cgroup limit when configured and smaller than Total, otherwise Total
+    m.Limit = total;
+    for f in ["/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"] {
+        if let Ok(t) = std::fs::read_to_string(f) {
+            if let Ok(lim) = t.trim().parse::<u64>() {
+                if lim < m.Limit {
+                    m.Limit = lim;
+                }
+            }
+            break;
+        }
+    }
     m
 }
 

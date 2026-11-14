@@ -206,8 +206,12 @@ pub struct ServerProperties {
     pub GCStats: Option<GCStats>,
     #[serde(rename = "minio_env_vars", skip_serializing_if = "HashMap::is_empty")]
     pub MinioEnvVars: HashMap<String, String>,
-    #[serde(rename = "edition", skip_serializing_if = "String::is_empty")]
+    #[serde(rename = "edition")]
     pub Edition: String,
+    #[serde(rename = "is_leader")]
+    pub IsLeader: bool,
+    #[serde(rename = "ilm_expiry_in_progress")]
+    pub ILMExpiryInProgress: bool,
 }
 
 pub(super) fn is_zero_isize(v: &isize) -> bool {
@@ -265,8 +269,10 @@ pub const HealthInfoVersion0: &str = "";
 pub const HealthInfoVersion1: &str = "1";
 /// HealthInfoVersion2 is version 2
 pub const HealthInfoVersion2: &str = "2";
+/// HealthInfoVersion3 is version 3
+pub const HealthInfoVersion3: &str = "3";
 /// HealthInfoVersion is current health info version.
-pub const HealthInfoVersion: &str = HealthInfoVersion2;
+pub const HealthInfoVersion: &str = HealthInfoVersion3;
 
 /// HealthDataType - Typed Health data types
 pub type HealthDataType = &'static str;

@@ -250,7 +250,7 @@ pub struct LDAP {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Services {
-    #[serde(rename = "kms", skip_serializing_if = "is_default_kms")]
+    #[serde(rename = "kms")]
     pub KMS: crate::madmin::kms::KMS, // deprecated july 2023
     #[serde(rename = "kmsStatus", skip_serializing_if = "Vec::is_empty")]
     pub KMSStatus: Vec<crate::madmin::kms::KMS>,
@@ -336,35 +336,63 @@ pub struct ErasureBackend {
     pub DrivesPerSet: Vec<i32>,
 }
 
-/// BackendInfo - contains info of the underlying backend
+/// BackendInfo - contains info of the underlying backend (Go: no json tags, so the keys are the field names)
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct BackendInfo {
     // Represents various backend types, currently on FS, Erasure and Gateway
-    #[serde(rename = "backendType")]
+    #[serde(rename = "Type")]
     pub Type: BackendType,
 
+    // Following fields are only meaningful if BackendType is Gateway.
+    #[serde(rename = "GatewayOnline")]
+    pub GatewayOnline: bool,
+
     // Following fields are only meaningful if BackendType is Erasure.
-    #[serde(rename = "onlineDisks")]
+    #[serde(rename = "OnlineDisks", serialize_with = "map_null_if_empty", deserialize_with = "map_null_ok")]
     pub OnlineDisks: BackendDisks, // Online disks during server startup.
-    #[serde(rename = "offlineDisks")]
+    #[serde(rename = "OfflineDisks", serialize_with = "map_null_if_empty", deserialize_with = "map_null_ok")]
     pub OfflineDisks: BackendDisks, // Offline disks during server startup.
 
-    // Data blocks and Parity blocks of the Standard storage class (per set, per pool)
-    #[serde(rename = "standardSCData")]
+    // Following fields are only meaningful if BackendType is Erasure.
+    #[serde(rename = "StandardSCData", serialize_with = "vec_null_if_empty", deserialize_with = "vec_null_ok")]
     pub StandardSCData: Vec<i32>, // Data disks for currently configured Standard storage class.
-    #[serde(rename = "standardSCParity")]
-    pub StandardSCParity: i32, // Parity disks for currently configured Standard storage class.
-    #[serde(rename = "rrSCData")]
+    #[serde(rename = "StandardSCParities", serialize_with = "vec_null_if_empty", deserialize_with = "vec_null_ok")]
+    pub StandardSCParities: Vec<i32>, // Parity disks per pool for currently configured Standard storage class
+    #[serde(rename = "RRSCData", serialize_with = "vec_null_if_empty", deserialize_with = "vec_null_ok")]
     pub RRSCData: Vec<i32>, // Data disks for currently configured Reduced Redundancy storage class.
-    #[serde(rename = "rrSCParity")]
-    pub RRSCParity: i32, // Parity disks for currently configured Reduced Redundancy storage class.
+    #[serde(rename = "RRSCParities", serialize_with = "vec_null_if_empty", deserialize_with = "vec_null_ok")]
+    pub RRSCParities: Vec<i32>, // Parity disks per pool for currently configured Reduced Redundancy storage class.
 
-    // Per pool total number of sets and disks per set
-    #[serde(rename = "totalSets")]
-    pub TotalSets: Vec<i32>,
-    #[serde(rename = "totalDrivesPerSet")]
-    pub DrivesPerSet: Vec<i32>,
+    // Adds number of erasure sets and drives per set.
+    #[serde(rename = "TotalSets", serialize_with = "vec_null_if_empty", deserialize_with = "vec_null_ok")]
+    pub TotalSets: Vec<i32>, // Each index value corresponds to per pool
+    #[serde(rename = "DrivesPerSet", serialize_with = "vec_null_if_empty", deserialize_with = "vec_null_ok")]
+    pub DrivesPerSet: Vec<i32>, // Each index value corresponds to per pool
+
+    // Deprecated Aug 2023
+    #[serde(rename = "StandardSCParity")]
+    pub StandardSCParity: i32, // Parity disks for currently configured Standard storage class.
+    #[serde(rename = "RRSCParity")]
+    pub RRSCParity: i32, // Parity disks for currently configured Reduced Redundancy storage class.
+}
+
+// Go nil slices / maps marshal as `null`, empty-but-allocated ones as `[]` / `{}`; the Rust values cannot tell them
+// apart, so these fields (nil in practice whenever they are empty) serialize as null.
+fn vec_null_if_empty<S: serde::Serializer>(v: &Vec<i32>, s: S) -> std::result::Result<S::Ok, S::Error> {
+    if v.is_empty() { s.serialize_none() } else { serde::Serialize::serialize(v, s) }
+}
+
+fn vec_null_ok<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Vec<i32>, D::Error> {
+    Ok(<Option<Vec<i32>> as serde::Deserialize>::deserialize(d)?.unwrap_or_default())
+}
+
+fn map_null_ok<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<BackendDisks, D::Error> {
+    Ok(<Option<BackendDisks> as serde::Deserialize>::deserialize(d)?.unwrap_or_default())
+}
+
+fn map_null_if_empty<S: serde::Serializer>(v: &BackendDisks, s: S) -> std::result::Result<S::Ok, S::Error> {
+    if v.0.is_empty() { s.serialize_none() } else { serde::Serialize::serialize(v, s) }
 }
 
 /// StorageInfo - represents total capacity of underlying storage.

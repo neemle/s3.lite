@@ -126,11 +126,11 @@ pub struct TierCreds {
     #[serde(rename = "secret", skip_serializing_if = "String::is_empty")]
     pub SecretKey: String,
 
-    #[serde(rename = "awsrole", skip_serializing_if = "std::ops::Not::not")]
+    #[serde(rename = "awsrole")]
     pub AWSRole: bool,
     #[serde(rename = "awsroleWebIdentity", skip_serializing_if = "String::is_empty")]
     pub AWSRoleWebIdentityTokenFile: String,
-    #[serde(rename = "awsroleArn", skip_serializing_if = "String::is_empty")]
+    #[serde(rename = "awsroleARN", skip_serializing_if = "String::is_empty")]
     pub AWSRoleARN: String,
 
     #[serde(rename = "azSP")]
@@ -269,7 +269,7 @@ fn is_zero_i64(v: &i64) -> bool {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TierConfig {
-    #[serde(rename = "Version", skip_serializing_if = "String::is_empty")]
+    #[serde(rename = "Version")]
     pub Version: String,
     #[serde(rename = "Type")]
     pub Type: TierType,
@@ -287,9 +287,33 @@ pub struct TierConfig {
 }
 
 impl TierConfig {
-    /// Clone returns a copy of the TierConfig with secrets and sensitive information intact.
+    /// Clone returns a copy of the TierConfig with secrets and sensitive information redacted. Like Go, all four
+    /// type specific sections are present in the copy (zero valued unless they are the one of cfg.Type).
     pub fn Clone(&self) -> TierConfig {
-        self.clone()
+        let mut s3 = TierS3::default();
+        let mut az = TierAzure::default();
+        let mut gcs = TierGCS::default();
+        let mut m = TierMinIO::default();
+        match self.Type {
+            S3 => {
+                s3 = self.S3.clone().unwrap_or_default();
+                s3.SecretKey = "REDACTED".to_string();
+            }
+            Azure => {
+                az = self.Azure.clone().unwrap_or_default();
+                az.AccountKey = "REDACTED".to_string();
+            }
+            GCS => {
+                gcs = self.GCS.clone().unwrap_or_default();
+                gcs.Creds = "REDACTED".to_string();
+            }
+            MinIO => {
+                m = self.MinIO.clone().unwrap_or_default();
+                m.SecretKey = "REDACTED".to_string();
+            }
+            _ => {}
+        }
+        TierConfig { Version: self.Version.clone(), Type: self.Type.clone(), Name: self.Name.clone(), S3: Some(s3), Azure: Some(az), GCS: Some(gcs), MinIO: Some(m) }
     }
 
     /// UnmarshalJSON validates the unmarshalled tier config (Go: custom UnmarshalJSON). Use after serde.
@@ -378,9 +402,9 @@ pub struct TierStats {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DailyTierStats {
-    #[serde(rename = "bins")]
+    #[serde(rename = "Bins")]
     pub Bins: [TierStats; 24],
-    #[serde(rename = "updatedAt")]
+    #[serde(rename = "UpdatedAt")]
     pub UpdatedAt: DateTime<Utc>,
 }
 
@@ -388,12 +412,12 @@ pub struct DailyTierStats {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TierInfo {
-    #[serde(rename = "name")]
+    #[serde(rename = "Name")]
     pub Name: String,
-    #[serde(rename = "type")]
+    #[serde(rename = "Type")]
     pub Type: String,
-    #[serde(rename = "stats")]
+    #[serde(rename = "Stats")]
     pub Stats: TierStats,
-    #[serde(rename = "daily-stats")]
+    #[serde(rename = "DailyStats")]
     pub DailyStats: DailyTierStats,
 }
