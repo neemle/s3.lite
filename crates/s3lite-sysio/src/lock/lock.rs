@@ -16,6 +16,7 @@ pub const ErrAlreadyLocked: ErrAlreadyLockedError = ErrAlreadyLockedError;
 // RLockedFile represents a read locked file, implements a special
 // closer which only closes the associated *os.File when the ref count.
 // has reached zero, i.e when all the readers have given up their locks.
+#[derive(Debug)]
 pub struct RLockedFile {
     pub LockedFile: LockedFile,
     pub mutex: PMutex<()>,
@@ -85,11 +86,13 @@ pub fn RLockedOpenFile(path: &str) -> Result<RLockedFile> {
 }
 
 // LockedFile represents a locked file
+#[derive(Debug)]
 pub struct LockedFile {
     pub File: OsFile,
 }
 
 // OsFile mimics *os.File: holds the file, `Close` drops it.
+#[derive(Debug)]
 pub struct OsFile(pub Option<std::fs::File>);
 
 impl OsFile {

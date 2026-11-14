@@ -5117,7 +5117,15 @@ dependencies = [
 name = "s3lite-sysio"
 version = "0.0.1"
 dependencies = [
+ "anyhow",
+ "libc",
+ "once_cell",
+ "parking_lot 0.12.5",
  "s3lite-testkit",
+ "serde",
+ "serde_json",
+ "thiserror 1.0.69",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]

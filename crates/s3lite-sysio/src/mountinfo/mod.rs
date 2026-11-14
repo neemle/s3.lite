@@ -13,3 +13,5 @@ pub use mountinfo_others::*;
 mod mountinfo_windows;
 #[cfg(windows)]
 pub use mountinfo_windows::*;
+#[cfg(test)]
+mod tests;

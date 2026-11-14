@@ -77,10 +77,16 @@ pub fn SetMaxMemoryLimit(curLimit: u64, maxLimit: u64) -> Result<()> {
 #[cfg(target_os = "linux")]
 pub fn GetMaxThreads() -> Result<i64> {
     let b = std::fs::read_to_string("/proc/sys/kernel/threads-max")?;
-    let t = b.trim();
-    // strconv.Atoi: an optional sign and decimal digits
+    parseAtoi(&b)
+}
+
+// strconv.Atoi on the trimmed text: an optional sign and decimal digits, with Go's error texts.
+#[cfg(target_os = "linux")]
+fn parseAtoi(text: &str) -> Result<i64> {
+    let t = text.trim();
     t.parse::<i64>().map_err(|_| {
-        let why = if t.trim_start_matches(|c| c == '+' || c == '-').chars().all(|c| c.is_ascii_digit()) && t.len() > 1 { "value out of range" } else { "invalid syntax" };
+        let digits = t.strip_prefix(['+', '-']).unwrap_or(t);
+        let why = if !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit()) { "value out of range" } else { "invalid syntax" };
         anyhow!("strconv.Atoi: parsing {:?}: {}", t, why)
     })
 }
@@ -118,3 +124,6 @@ pub fn GetMaxMemoryLimit() -> Result<(u64, u64)> {
 pub fn SetMaxMemoryLimit(curLimit: u64, maxLimit: u64) -> Result<()> {
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

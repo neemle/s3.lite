@@ -8,63 +8,69 @@ use std::os::unix::io::AsRawFd;
 // Internal function implements support for both
 // blocking and non blocking lock type.
 pub fn lockedOpenFile(path: &str, flag: i32, perm: u32, lockType: i32) -> Result<LockedFile> {
-    let mut lockType = lockType;
-    // switch flag
+    let lockType = match flockTypeFor(flag) {
+        Some(t) => lockType | t,
+        None => {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!("open {}: invalid argument", path),
+            )
+            .into()); // &os.PathError{Op: "open", Path: path, Err: syscall.EINVAL}
+        }
+    };
+
+    // os.OpenFile(path, flag|syscall.O_SYNC, perm)
+    let f = openRaw(path, flag | libc::O_SYNC, perm)?;
+    // f.Close() on every error path is the drop of `f`.
+    flockFd(f.as_raw_fd(), lockType)?;
+
+    if f.metadata()?.is_dir() {
+        // &os.PathError{Op: "open", Path: path, Err: syscall.EISDIR}
+        return Err(std::io::Error::other(format!("open {}: is a directory", path)).into());
+    }
+
+    Ok(LockedFile { File: OsFile(Some(f)) })
+}
+
+// flockTypeFor - the flock(2) operation a read or write open flag asks for, None for any other flag.
+pub(super) fn flockTypeFor(flag: i32) -> Option<i32> {
     if flag == libc::O_RDONLY {
-        lockType |= libc::LOCK_SH;
+        Some(libc::LOCK_SH)
     } else if flag == libc::O_WRONLY
         || flag == libc::O_RDWR
         || flag == (libc::O_WRONLY | libc::O_CREAT)
         || flag == (libc::O_RDWR | libc::O_CREAT)
     {
-        lockType |= libc::LOCK_EX;
+        Some(libc::LOCK_EX)
     } else {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidInput,
-            format!("open {}: invalid argument", path),
-        )
-        .into()); // &os.PathError{Op: "open", Path: path, Err: syscall.EINVAL}
+        None
     }
+}
 
+// flockFd - flock(2); a contended LOCK_NB request is reported as ErrAlreadyLocked.
+pub(super) fn flockFd(fd: i32, lockType: i32) -> Result<()> {
+    let rc = unsafe { libc::flock(fd, lockType) };
+    if rc == 0 {
+        return Ok(());
+    }
+    let e = std::io::Error::last_os_error();
+    if e.raw_os_error() == Some(libc::EWOULDBLOCK) {
+        return Err(ErrAlreadyLocked.into());
+    }
+    Err(e.into())
+}
+
+// openRaw - open with raw libc flags; the access mode comes from `flag` like os.OpenFile.
+pub(super) fn openRaw(path: &str, flag: i32, perm: u32) -> std::io::Result<std::fs::File> {
     let mut oo = std::fs::OpenOptions::new();
-    oo.custom_flags(flag | libc::O_SYNC).mode(perm);
-    // os.OpenFile(path, flag|syscall.O_SYNC, perm)
+    oo.custom_flags(flag).mode(perm);
     let acc = flag & libc::O_ACCMODE;
     oo.read(acc == libc::O_RDONLY || acc == libc::O_RDWR);
     oo.write(acc == libc::O_WRONLY || acc == libc::O_RDWR);
     if flag & libc::O_CREAT != 0 {
         oo.create(true);
     }
-    let f = oo.open(path)?;
-
-    let rc = unsafe { libc::flock(f.as_raw_fd(), lockType) };
-    if rc != 0 {
-        let e = std::io::Error::last_os_error();
-        drop(f); // f.Close()
-        if e.raw_os_error() == Some(libc::EWOULDBLOCK) {
-            return Err(ErrAlreadyLocked.into());
-        }
-        return Err(e.into());
-    }
-
-    let st = match std::fs::metadata(path) {
-        Ok(st) => st,
-        Err(e) => {
-            drop(f); // f.Close()
-            return Err(e.into());
-        }
-    };
-
-    if st.is_dir() {
-        drop(f); // f.Close()
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::Other,
-            format!("open {}: is a directory", path),
-        )
-        .into()); // &os.PathError{Op: "open", Path: path, Err: syscall.EISDIR}
-    }
-
-    Ok(LockedFile { File: OsFile(Some(f)) })
+    oo.open(path)
 }
 
 // TryLockedOpenFile - tries a new write lock, functionality
@@ -87,13 +93,5 @@ pub fn LockedOpenFile(path: &str, flag: i32, perm: u32) -> Result<LockedFile> {
 
 // Open - Call os.OpenFile
 pub fn Open(path: &str, flag: i32, perm: u32) -> Result<std::fs::File> {
-    let mut oo = std::fs::OpenOptions::new();
-    oo.custom_flags(flag).mode(perm);
-    let acc = flag & libc::O_ACCMODE;
-    oo.read(acc == libc::O_RDONLY || acc == libc::O_RDWR);
-    oo.write(acc == libc::O_WRONLY || acc == libc::O_RDWR);
-    if flag & libc::O_CREAT != 0 {
-        oo.create(true);
-    }
-    Ok(oo.open(path)?)
+    Ok(openRaw(path, flag, perm)?)
 }

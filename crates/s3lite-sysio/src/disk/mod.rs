@@ -85,3 +85,5 @@ pub use type_linux::*;
 mod type_windows;
 #[cfg(windows)]
 pub use type_windows::*;
+#[cfg(test)]
+mod tests;

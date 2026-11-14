@@ -5,9 +5,6 @@ use crate::prelude::*;
 
 // IsRootDisk returns if diskPath belongs to root-disk, i.e the disk mounted at "/"
 pub fn IsRootDisk(diskPath: &str, rootDisk: &str) -> Result<bool> {
-    if cfg!(windows) {
-        // On windows this function is not implemented.
-        return Ok(false);
-    }
+    // On windows this function is not implemented: SameDisk (disk_windows.rs) reports false there.
     SameDisk(diskPath, rootDisk)
 }

@@ -15,3 +15,5 @@ pub use lock_solaris::*;
 mod lock_windows;
 #[cfg(windows)]
 pub use lock_windows::*;
+#[cfg(test)]
+mod tests;

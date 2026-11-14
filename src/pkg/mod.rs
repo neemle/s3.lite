@@ -18,7 +18,7 @@ pub use crate::domain::kernel::xtime;
 pub use crate::domain::kernel::trie;
 pub mod quick;
 pub use crate::domain::kernel::words;
-pub mod sys;
+pub use s3lite_sysio::sys;
 pub mod sftp;
 pub use crate::domain::kernel::set;
 pub use crate::domain::kernel::randreader;

@@ -1,7 +1,7 @@
 //! `pkg::sys` against pkg/sys (DOS-83): the Linux functions are thin syscall wrappers; the tests pin the observable
 //! behaviour the Go package has (`GetMaxThreads` = /proc/sys/kernel/threads-max, `SetMaxOpenFileLimit(cur, max)` sets
 //! both soft and hard limit, the memory limit getter reports RLIMIT_AS) and the platform rules of the Go build tags.
-use s3lite::pkg::sys;
+use s3lite_sysio::sys;
 
 #[cfg(target_os = "linux")]
 #[test]
