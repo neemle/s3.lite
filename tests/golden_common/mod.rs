@@ -5,9 +5,9 @@
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-/// goSrc returns the go-src checkout that carries the Go-produced fixtures.
+/// go_src returns the directory that carries the Go-produced golden fixtures (copied from the reference source).
 pub fn go_src() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("go-src")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests").join("fixtures").join("go_golden")
 }
 
 pub fn testdata(name: &str) -> PathBuf {
