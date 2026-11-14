@@ -65,6 +65,29 @@ impl<R: std::io::Read> ReaderSync<R> {
     }
 }
 
+impl<R: std::io::Read> ReaderSync<R> {
+    // exactly what the next chunk header or body is missing is taken from the source (BytesScanned counts what the
+    // reader asked for, like Reader.readFull); the end of the input is noted
+    fn fill_next(&mut self) -> std::io::Result<()> {
+        let want = self.dec.need();
+        let mut buf = vec![0u8; want];
+        let mut got = 0;
+        while got < want {
+            match self.r.read(&mut buf[got..]) {
+                Ok(0) => {
+                    self.eof = true;
+                    break;
+                }
+                Ok(n) => got += n,
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(e) => return Err(e),
+            }
+        }
+        self.dec.push(&buf[..got]);
+        Ok(())
+    }
+}
+
 impl<R: std::io::Read> std::io::Read for ReaderSync<R> {
     fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
         if p.is_empty() {
@@ -93,14 +116,7 @@ impl<R: std::io::Read> std::io::Read for ReaderSync<R> {
                     self.outPos = 0;
                 }
                 Step::Done => return Ok(0),
-                Step::NeedMore => {
-                    let n = self.r.read(&mut self.tmp)?;
-                    if n == 0 {
-                        self.eof = true;
-                    } else {
-                        self.dec.push(&self.tmp[..n]);
-                    }
-                }
+                Step::NeedMore => self.fill_next()?,
             }
         }
     }

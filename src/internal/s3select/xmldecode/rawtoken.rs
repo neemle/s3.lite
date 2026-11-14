@@ -1,0 +1,290 @@
+//! `Decoder.rawToken` of encoding/xml: one token from the byte stream, without the element stack checks.
+use super::decoder::{Attr, Decoder, EndElement, Name, StartElement, Token, XmlErr};
+
+type Raw = Result<Token, XmlErr>;
+
+impl<'a> Decoder<'a> {
+    fn fail(&mut self, msg: &str) -> XmlErr {
+        let e = self.syntaxError(msg);
+        self.err = Some(e.clone());
+        e
+    }
+
+    fn pending(&self) -> XmlErr {
+        self.err.clone().unwrap_or(XmlErr::Eof)
+    }
+
+    pub(super) fn rawToken(&mut self) -> Raw {
+        if let Some(e) = &self.err {
+            return Err(e.clone());
+        }
+        if self.need_close {
+            // the last element read was self-closing and only its start was returned
+            self.need_close = false;
+            return Ok(Token::EndElement(EndElement { Name: self.to_close.clone() }));
+        }
+        let b = self.getc().ok_or_else(|| self.pending())?;
+        if b != b'<' {
+            self.ungetc(b);
+            return match self.text(-1, false) {
+                Some(data) => Ok(Token::CharData(data)),
+                None => Err(self.pending()),
+            };
+        }
+        let b = self.mustgetc().ok_or_else(|| self.pending())?;
+        match b {
+            b'/' => self.end_tag(),
+            b'?' => self.proc_inst(),
+            b'!' => self.bang(),
+            _ => {
+                self.ungetc(b);
+                self.start_tag()
+            }
+        }
+    }
+
+    // </name>
+    fn end_tag(&mut self) -> Raw {
+        let name = match self.nsname() {
+            Some(n) => n,
+            None if self.err.is_none() => return Err(self.fail("expected element name after </")),
+            None => return Err(self.pending()),
+        };
+        self.space();
+        let b = self.mustgetc().ok_or_else(|| self.pending())?;
+        if b != b'>' {
+            return Err(self.fail(&format!("invalid characters between </{} and >", name.Local)));
+        }
+        Ok(Token::EndElement(EndElement { Name: name }))
+    }
+
+    // <?target data?>
+    fn proc_inst(&mut self) -> Raw {
+        let target = match self.name() {
+            Some(t) => t,
+            None if self.err.is_none() => return Err(self.fail("expected target name after <?")),
+            None => return Err(self.pending()),
+        };
+        self.space();
+        self.buf.clear();
+        let mut b0 = 0u8;
+        loop {
+            let b = self.mustgetc().ok_or_else(|| self.pending())?;
+            self.buf.push(b);
+            if b0 == b'?' && b == b'>' {
+                break;
+            }
+            b0 = b;
+        }
+        let data = self.buf[..self.buf.len() - 2].to_vec();
+        if target == "xml" {
+            self.check_xml_decl(&String::from_utf8_lossy(&data))?;
+        }
+        Ok(Token::ProcInst(target, data))
+    }
+
+    // the version must be 1.0 and the encoding utf-8 (no CharsetReader)
+    fn check_xml_decl(&mut self, content: &str) -> Result<(), XmlErr> {
+        let ver = proc_inst_param("version", content);
+        if !ver.is_empty() && ver != "1.0" {
+            let e = XmlErr::Other(format!("xml: unsupported version {}; only version 1.0 is supported", super::numparse::quote(&ver)));
+            self.err = Some(e.clone());
+            return Err(e);
+        }
+        let enc = proc_inst_param("encoding", content);
+        if !enc.is_empty() && !enc.eq_ignore_ascii_case("utf-8") {
+            let e = XmlErr::Other(format!("xml: encoding {} declared but Decoder.CharsetReader is nil", super::numparse::quote(&enc)));
+            self.err = Some(e.clone());
+            return Err(e);
+        }
+        Ok(())
+    }
+
+    // <!-- comment -->, <![CDATA[ ... ]]> or a directive
+    fn bang(&mut self) -> Raw {
+        let b = self.mustgetc().ok_or_else(|| self.pending())?;
+        match b {
+            b'-' => self.comment(),
+            b'[' => self.cdata(),
+            _ => self.directive(b),
+        }
+    }
+
+    fn comment(&mut self) -> Raw {
+        let b = self.mustgetc().ok_or_else(|| self.pending())?;
+        if b != b'-' {
+            return Err(self.fail("invalid sequence <!- not part of <!--"));
+        }
+        self.buf.clear();
+        let (mut b0, mut b1) = (0u8, 0u8);
+        loop {
+            let b = self.mustgetc().ok_or_else(|| self.pending())?;
+            self.buf.push(b);
+            if b0 == b'-' && b1 == b'-' {
+                if b != b'>' {
+                    return Err(self.fail("invalid sequence \"--\" not allowed in comments"));
+                }
+                break;
+            }
+            (b0, b1) = (b1, b);
+        }
+        Ok(Token::Comment(self.buf[..self.buf.len() - 3].to_vec()))
+    }
+
+    fn cdata(&mut self) -> Raw {
+        for want in b"CDATA[" {
+            let b = self.mustgetc().ok_or_else(|| self.pending())?;
+            if b != *want {
+                return Err(self.fail("invalid <![ sequence"));
+            }
+        }
+        match self.text(-1, true) {
+            Some(data) => Ok(Token::CharData(data)),
+            None => Err(self.pending()),
+        }
+    }
+
+    // <!DOCTYPE ...>, <!ENTITY ...>: accumulated for the caller; quoted angle brackets do not count for nesting
+    fn directive(&mut self, first: u8) -> Raw {
+        self.buf.clear();
+        self.buf.push(first);
+        let (mut inquote, mut depth) = (0u8, 0i32);
+        loop {
+            let mut b = self.mustgetc().ok_or_else(|| self.pending())?;
+            if inquote == 0 && b == b'>' && depth == 0 {
+                break;
+            }
+            loop {
+                self.buf.push(b);
+                match self.directive_byte(b, &mut inquote, &mut depth)? {
+                    Some(next) => b = next,
+                    None => break,
+                }
+            }
+        }
+        Ok(Token::Directive(self.buf.clone()))
+    }
+
+    // one byte of a directive body; Some(b) asks for `b` to be handled again (the "<!--" lookahead failed)
+    fn directive_byte(&mut self, b: u8, inquote: &mut u8, depth: &mut i32) -> Result<Option<u8>, XmlErr> {
+        if b == *inquote {
+            *inquote = 0;
+        } else if *inquote != 0 {
+        } else if b == b'\'' || b == b'"' {
+            *inquote = b;
+        } else if b == b'>' {
+            *depth -= 1;
+        } else if b == b'<' {
+            return self.directive_lt(depth);
+        }
+        Ok(None)
+    }
+
+    fn directive_lt(&mut self, depth: &mut i32) -> Result<Option<u8>, XmlErr> {
+        for (i, want) in b"!--".iter().enumerate() {
+            let b = self.mustgetc().ok_or_else(|| self.pending())?;
+            if b != *want {
+                self.buf.extend_from_slice(&b"!--"[..i]);
+                *depth += 1;
+                return Ok(Some(b));
+            }
+        }
+        // remove the '<' that was written, skip to the end of the comment and leave a space in its place
+        self.buf.pop();
+        let (mut b0, mut b1) = (0u8, 0u8);
+        loop {
+            let b = self.mustgetc().ok_or_else(|| self.pending())?;
+            if b0 == b'-' && b1 == b'-' && b == b'>' {
+                break;
+            }
+            (b0, b1) = (b1, b);
+        }
+        self.buf.push(b' ');
+        Ok(None)
+    }
+
+    // <name attr="v" ...> or <name/>
+    fn start_tag(&mut self) -> Raw {
+        let name = match self.nsname() {
+            Some(n) => n,
+            None if self.err.is_none() => return Err(self.fail("expected element name after <")),
+            None => return Err(self.pending()),
+        };
+        let mut attr = Vec::new();
+        loop {
+            self.space();
+            let b = self.mustgetc().ok_or_else(|| self.pending())?;
+            if b == b'/' {
+                return self.empty_tag_end(name, attr);
+            }
+            if b == b'>' {
+                break;
+            }
+            self.ungetc(b);
+            attr.push(self.attribute()?);
+        }
+        Ok(Token::StartElement(StartElement { Name: name, Attr: attr }))
+    }
+
+    fn empty_tag_end(&mut self, name: Name, attr: Vec<Attr>) -> Raw {
+        let b = self.mustgetc().ok_or_else(|| self.pending())?;
+        if b != b'>' {
+            return Err(self.fail("expected /> in element"));
+        }
+        self.need_close = true;
+        self.to_close = name.clone();
+        Ok(Token::StartElement(StartElement { Name: name, Attr: attr }))
+    }
+
+    fn attribute(&mut self) -> Result<Attr, XmlErr> {
+        let name = match self.nsname() {
+            Some(n) => n,
+            None if self.err.is_none() => return Err(self.fail("expected attribute name in element")),
+            None => return Err(self.pending()),
+        };
+        self.space();
+        let b = self.mustgetc().ok_or_else(|| self.pending())?;
+        if b != b'=' {
+            return Err(self.fail("attribute name without = in element"));
+        }
+        self.space();
+        let value = self.attrval()?;
+        Ok(Attr { Name: name, Value: String::from_utf8_lossy(&value).into_owned() })
+    }
+
+    fn attrval(&mut self) -> Result<Vec<u8>, XmlErr> {
+        let b = self.mustgetc().ok_or_else(|| self.pending())?;
+        if b == b'"' || b == b'\'' {
+            return self.text(b as i32, false).ok_or_else(|| self.pending());
+        }
+        Err(self.fail("unquoted or missing attribute value in element"))
+    }
+}
+
+/// procInst parses the `param="..."` or `param='...'` value out of s, "" if not found.
+fn proc_inst_param(param: &str, s: &str) -> String {
+    let param = format!("{}=", param);
+    let lenp = param.len();
+    let mut i = 0usize;
+    let mut sep = 0u8;
+    while i < s.len() {
+        let sub = &s[i..];
+        let k = match sub.find(&param) {
+            Some(k) if lenp + k < sub.len() => k,
+            _ => return String::new(),
+        };
+        i += lenp + k + 1;
+        let c = sub.as_bytes()[lenp + k];
+        if c == b'\'' || c == b'"' {
+            sep = c;
+            break;
+        }
+    }
+    if sep == 0 {
+        return String::new();
+    }
+    match s[i..].find(sep as char) {
+        Some(j) => s[i..i + j].to_string(),
+        None => String::new(),
+    }
+}

@@ -23,7 +23,7 @@ use super::*;
 
 /// io.EOF
 pub fn io_EOF() -> Error {
-    Error::new(std::io::Error::from(std::io::ErrorKind::UnexpectedEof))
+    Error::new(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "EOF"))
 }
 
 /// err == io.EOF
@@ -43,6 +43,9 @@ pub fn cloneError(err: &Error) -> Error {
         return Error::new(e.clone());
     }
     if let Some(e) = err.downcast_ref::<std::io::Error>() {
+        if let Some(ce) = crate::internal::s3select::CompErr::from_io(e) {
+            return Error::new(ce.clone().into_io());
+        }
         return Error::new(std::io::Error::new(e.kind(), e.to_string()));
     }
     crate::internal::ioutil::OwnedError(&err)
@@ -96,7 +99,7 @@ impl bufio_Reader {
         while i > 0 {
             match self.rd.read(&mut self.buf[self.w..]) {
                 Ok(0) => {
-                    self.err = Some(std::io::Error::from(std::io::ErrorKind::UnexpectedEof));
+                    self.err = Some(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "EOF"));
                     return;
                 }
                 Ok(n) => {

@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 
-use crate::internal::bucket::lifecycle::{xml_Decoder, xml_IsEOF, xml_StartElement, xml_Token, xml_Unmarshaler};
+use crate::internal::s3select::xmldecode::{Decoder, StartElement};
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //
@@ -29,31 +29,19 @@ impl ReaderArgs {
     }
 }
 
-impl xml_Unmarshaler for ReaderArgs {
+impl ReaderArgs {
     /// UnmarshalXML - decodes XML data.
-    fn UnmarshalXML(&mut self, d: &mut xml_Decoder, start: &xml_StartElement) -> Result<()> {
-        let args = self;
+    pub fn UnmarshalXML(&mut self, d: &mut Decoder, start: &StartElement) -> Result<()> {
         // Make subtype to avoid recursive UnmarshalXML().
         // type subReaderArgs ReaderArgs
         let mut parsedArgs = ReaderArgs::default();
-        // d.DecodeElement(&parsedArgs, &start) - reflection based decoding: only <Type> is mapped.
-        loop {
-            let t = match d.Token() {
-                Ok(t) => t,
-                Err(err) => {
-                    if xml_IsEOF(&err) {
-                        break;
-                    }
-                    return Err(err);
-                }
-            };
-            if let xml_Token::StartElement(se) = t {
-                match se.Name.Local.as_str() {
-                    "Type" => d.DecodeElement(&mut parsedArgs.ContentType, &se)?,
-                    _ => d.Skip()?,
-                }
+        d.DecodeStruct(|d, se| {
+            if se.Name.Local != "Type" {
+                return Ok(false);
             }
-        }
+            parsedArgs.ContentType = d.DecodeString()?;
+            Ok(true)
+        })?;
 
         parsedArgs.ContentType = parsedArgs.ContentType.to_lowercase();
         match parsedArgs.ContentType.as_str() {
@@ -63,8 +51,8 @@ impl xml_Unmarshaler for ReaderArgs {
             }
         }
 
-        *args = parsedArgs;
-        args.unmarshaled = true;
+        *self = parsedArgs;
+        self.unmarshaled = true;
         Ok(())
     }
 }
@@ -83,31 +71,19 @@ impl WriterArgs {
     }
 }
 
-impl xml_Unmarshaler for WriterArgs {
+impl WriterArgs {
     /// UnmarshalXML - decodes XML data.
-    fn UnmarshalXML(&mut self, d: &mut xml_Decoder, start: &xml_StartElement) -> Result<()> {
-        let args = self;
+    pub fn UnmarshalXML(&mut self, d: &mut Decoder, start: &StartElement) -> Result<()> {
         // Make subtype to avoid recursive UnmarshalXML().
         // type subWriterArgs WriterArgs
         let mut parsedArgs = WriterArgs::default();
-        // d.DecodeElement(&parsedArgs, &start) - reflection based decoding: only <RecordDelimiter> is mapped.
-        loop {
-            let t = match d.Token() {
-                Ok(t) => t,
-                Err(err) => {
-                    if xml_IsEOF(&err) {
-                        break;
-                    }
-                    return Err(err);
-                }
-            };
-            if let xml_Token::StartElement(se) = t {
-                match se.Name.Local.as_str() {
-                    "RecordDelimiter" => d.DecodeElement(&mut parsedArgs.RecordDelimiter, &se)?,
-                    _ => d.Skip()?,
-                }
+        d.DecodeStruct(|d, se| {
+            if se.Name.Local != "RecordDelimiter" {
+                return Ok(false);
             }
-        }
+            parsedArgs.RecordDelimiter = d.DecodeString()?;
+            Ok(true)
+        })?;
 
         match parsedArgs.RecordDelimiter.len() {
             0 => {
@@ -119,8 +95,8 @@ impl xml_Unmarshaler for WriterArgs {
             }
         }
 
-        *args = parsedArgs;
-        args.unmarshaled = true;
+        *self = parsedArgs;
+        self.unmarshaled = true;
         Ok(())
     }
 }

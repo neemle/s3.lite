@@ -37,7 +37,7 @@ pub(super) fn ErrCorrupt() -> Error {
     anyhow!("s2: corrupt input")
 }
 pub(super) fn ErrCRC() -> Error {
-    anyhow!("s2: corrupt input, CRC mismatch")
+    anyhow!("s2: corrupt input, crc mismatch")
 }
 pub(super) fn ErrTooLarge() -> Error {
     anyhow!("s2: decoded block is too large")

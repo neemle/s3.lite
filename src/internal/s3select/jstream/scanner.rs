@@ -24,6 +24,11 @@ pub struct scanner {
     pub fillReq: Sender<()>,
     pub fillReady: Receiver<i64>,
     pub readerErr: Arc<PMutex<Option<std::sync::Arc<Error>>>>, // underlying reader error, if any
+    // reads the fill goroutine has completed, and how many fills were requested (see settleFill)
+    readsDone: Arc<AtomicI64>,
+    fillsRequested: i64,
+    /// wait for the fill thread after each fill request (see settleFill); set for decoders over in-memory input
+    pub settle: bool,
 }
 
 pub fn newScanner(r: Box<dyn Read + Send>) -> scanner {
@@ -32,6 +37,7 @@ pub fn newScanner(r: Box<dyn Read + Send>) -> scanner {
     let readerErr: Arc<PMutex<Option<std::sync::Arc<Error>>>> = Arc::new(PMutex::new(None));
     let (fillReqTx, fillReqRx) = bounded::<()>(0);
     let (fillReadyTx, fillReadyRx) = bounded::<i64>(0);
+    let readsDone = Arc::new(AtomicI64::new(0));
     let sr = scanner {
         pos: 0,
         ipos: 0,
@@ -42,6 +48,9 @@ pub fn newScanner(r: Box<dyn Read + Send>) -> scanner {
         fillReq: fillReqTx,
         fillReady: fillReadyRx,
         readerErr: readerErr.clone(),
+        readsDone: readsDone.clone(),
+        fillsRequested: 1,
+        settle: false,
     };
 
     std::thread::spawn(move || {
@@ -62,10 +71,12 @@ pub fn newScanner(r: Box<dyn Read + Send>) -> scanner {
                     Ok(0) => {
                         // reader is exhausted (io.EOF)
                         end.store(rpos, Ordering::SeqCst);
+                        readsDone.fetch_add(1, Ordering::SeqCst);
                         return;
                     }
                     Ok(n) => {
                         rpos += n as i64;
+                        readsDone.fetch_add(1, Ordering::SeqCst);
                         if fillReadyTx.send(n as i64).is_err() {
                             end.store(rpos, Ordering::SeqCst);
                             return;
@@ -80,6 +91,7 @@ pub fn newScanner(r: Box<dyn Read + Send>) -> scanner {
                         // unexpected reader error
                         *readerErr.lock() = Some(std::sync::Arc::new(Error::new(e)));
                         end.store(rpos, Ordering::SeqCst);
+                        readsDone.fetch_add(1, Ordering::SeqCst);
                         return;
                     }
                 }
@@ -130,11 +142,26 @@ impl scanner {
             // request next fill to be prepared
             if self.end.load(Ordering::SeqCst) == maxInt {
                 let _ = self.fillReq.send(());
+                self.fillsRequested += 1;
+                if self.settle {
+                    self.settleFill();
+                }
             }
         }
 
         self.pos += 1;
         self.buf[self.ipos as usize]
+    }
+
+    /// settleFill gives the fill thread the moment Go's scheduler gives its fill goroutine: the unbuffered `fillReq` send blocks the
+    /// decoder until the goroutine has taken the request and, on the same P, it runs on to the read and its EOF before the
+    /// decoder continues. So whether the end of a short input is known when `remaining()` is asked next is not left to a
+    /// thread race: wait until the requested read is done (an in-memory reader finishes at once; the bound only covers a descheduled fill thread).
+    fn settleFill(&self) {
+        let t0 = std::time::Instant::now();
+        while self.readsDone.load(Ordering::SeqCst) < self.fillsRequested && t0.elapsed() < std::time::Duration::from_millis(100) {
+            std::thread::yield_now();
+        }
     }
 
     /// back undoes a previous call to next(), moving backward one byte in the internal buffer.

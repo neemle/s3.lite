@@ -428,32 +428,46 @@ impl Decoder {
         self.buf.extend_from_slice(b);
     }
 
+    /// The bytes to read from the source for the next step: what is missing of the chunk header (4 bytes) or of the chunk
+    /// body, the way Reader.readFull asks the source for them (nothing is read ahead).
+    pub(super) fn need(&self) -> usize {
+        let avail = self.buf.len() - self.pos;
+        if avail < 4 {
+            return 4 - avail;
+        }
+        let p = self.pos;
+        let clen = self.buf[p + 1] as usize | (self.buf[p + 2] as usize) << 8 | (self.buf[p + 3] as usize) << 16;
+        (4 + clen).saturating_sub(avail).max(1)
+    }
+
     pub(super) fn next(&mut self, eof: bool) -> Result<Step> {
         if let Some(e) = &self.optErr {
             return Err(anyhow!("{}", e));
         }
         loop {
             let avail = self.buf.len() - self.pos;
+            // Reader.readFull: a cut header or body is ErrCorrupt (io.ErrUnexpectedEOF is turned into it), a clean end io.EOF
             if avail < 4 {
                 if eof {
                     if avail == 0 {
                         return Ok(Step::Done);
                     }
-                    return Err(errUnexpectedEOF());
+                    return Err(ErrCorrupt());
                 }
                 return Ok(Step::NeedMore);
             }
             let p = self.pos;
             let ctype = self.buf[p];
             let clen = self.buf[p + 1] as usize | (self.buf[p + 2] as usize) << 8 | (self.buf[p + 3] as usize) << 16;
-            if avail < 4 + clen {
-                if eof {
-                    return Err(errUnexpectedEOF());
-                }
-                return Ok(Step::NeedMore);
-            }
+            // the first chunk has to be the stream identifier: decided on the chunk type, before the body is read
             if !self.seenIdent && !self.ignoreIdent && ctype != ChunkTypeStreamIdentifier {
                 return Err(ErrCorrupt());
+            }
+            if avail < 4 + clen {
+                if eof {
+                    return Err(ErrCorrupt());
+                }
+                return Ok(Step::NeedMore);
             }
             let body_start = p + 4;
             let body_end = p + 4 + clen;

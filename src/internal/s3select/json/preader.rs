@@ -204,7 +204,7 @@ impl PReader {
 
                     // TODO(port): bytes.NewBuffer(in.input) shares the buffer with the pool; here the
                     // buffer is moved into the decoder and not returned to bufferPool.
-                    let mut d = jstream::NewDecoder(Box::new(std::io::Cursor::new(input)), 0).ObjectAsKVS().MaxDepth(100);
+                    let mut d = jstream::NewDecoder(Box::new(std::io::Cursor::new(input)), 0).SettleFills().ObjectAsKVS().MaxDepth(100);
                     let stream = d.Stream();
                     let mut all: Vec<jstream::KVS> = Vec::with_capacity(dst.capacity());
                     for mv in stream.iter() {

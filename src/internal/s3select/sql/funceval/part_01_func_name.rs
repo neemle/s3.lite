@@ -191,7 +191,7 @@ pub fn lowerCase(v: &mut Value) -> Result<Box<Value>> {
             return Err(errIncorrectSQLFunctionArgumentType(err).into());
         }
     };
-    Ok(FromString(&s.to_lowercase()))
+    Ok(FromString(&crate::internal::s3select::rawbytes::stand_ins_to_replacement(&s).to_lowercase()))
 }
 
 pub fn upperCase(v: &mut Value) -> Result<Box<Value>> {
@@ -203,7 +203,7 @@ pub fn upperCase(v: &mut Value) -> Result<Box<Value>> {
             return Err(errIncorrectSQLFunctionArgumentType(err).into());
         }
     };
-    Ok(FromString(&s.to_uppercase()))
+    Ok(FromString(&crate::internal::s3select::rawbytes::stand_ins_to_replacement(&s).to_uppercase()))
 }
 
 pub fn handleDateAdd(r: Option<&dyn Record>, d: &DateAddFunc, tableAlias: &str) -> Result<Box<Value>> {

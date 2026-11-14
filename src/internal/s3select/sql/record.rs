@@ -163,6 +163,10 @@ pub fn AnyToJSON(v: &any) -> serde_json::Value {
             }
         }
     }
+    // sql.Missing{} is an empty struct: json.Marshal writes {}
+    if a.downcast_ref::<Missing>().is_some() {
+        return serde_json::Value::Object(serde_json::Map::new());
+    }
     serde_json::Value::Null
 }
 

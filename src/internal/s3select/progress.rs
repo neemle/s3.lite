@@ -146,17 +146,6 @@ impl IoCloser for progressReaderHandle {
     }
 }
 
-/// errors.Is(err, gzip.ErrHeader) || errors.Is(err, gzip.ErrChecksum)
-fn gzipHeaderOrChecksumErr(err: &std::io::Error) -> bool {
-    err.kind() == std::io::ErrorKind::InvalidInput || err.kind() == std::io::ErrorKind::InvalidData
-}
-
-/// gzip.NewReader - klauspost/pgzip reads the header eagerly; flate2 does it lazily.
-fn gzip_NewReader(r: Box<dyn Read + Send>) -> std::io::Result<flate2::read::MultiGzDecoder<Box<dyn Read + Send>>> {
-    // TODO(port): eager header parsing (pgzip.NewReader) so ErrHeader/ErrChecksum surface here
-    Ok(flate2::read::MultiGzDecoder::new(r))
-}
-
 pub fn newProgressReader(rc: Option<Box<dyn IoReadCloser + Send>>, compType: CompressionType) -> Result<Arc<progressReader>> {
     let rc = match rc {
         None => return Err(anyhow!("newProgressReader: nil reader provided")),
@@ -175,10 +164,11 @@ pub fn newProgressReader(rc: Option<Box<dyn IoReadCloser + Send>>, compType: Com
     if compType == noneType {
         r = Box::new(countUpReaderHandle(scannedReader.clone()));
     } else if compType == gzipType {
-        let gzr = match gzip_NewReader(Box::new(countUpReaderHandle(scannedReader.clone()))) {
+        // gzip.NewReader (pgzip) reads the header eagerly
+        let gzr = match gzipNewReader(Box::new(countUpReaderHandle(scannedReader.clone()))) {
             Ok(gzr) => gzr,
             Err(err) => {
-                if gzipHeaderOrChecksumErr(&err) {
+                if err == CompErr::Header || err == CompErr::Checksum {
                     return Err(errInvalidCompression(Some(err.into()), compType).into());
                 }
                 return Err(errTruncatedInput(Some(err.into())).into());
@@ -190,16 +180,13 @@ pub fn newProgressReader(rc: Option<Box<dyn IoReadCloser + Send>>, compType: Com
     } else if compType == bzip2Type {
         let cancel = CancellationToken::new();
         // TODO(port): pbzip2.NewReader(ctx, scannedReader, DecompressionOptions(BZConcurrency, BZConcurrencyPool(bz2Limiter)))
-        r = Box::new(bzip2::read::MultiBzDecoder::new(countUpReaderHandle(scannedReader.clone())));
+        r = Box::new(Bzip2Reader::new(Box::new(countUpReaderHandle(scannedReader.clone()))));
         pr.closedMu.lock().closer = Some(Box::new(nopReadCloser { fn_: Some(Box::new(move || cancel.cancel())) }));
     } else if compType == zstdType {
         // Set a max window of 64MB. More than reasonable.
         // TODO(port): zstd.WithDecoderConcurrency(2)
-        let zr = match zstd::stream::read::Decoder::new(countUpReaderHandle(scannedReader.clone())) {
-            Ok(mut zr) => {
-                let _ = zr.window_log_max(26);
-                zr
-            }
+        let zr = match ZstdReader::new(countUpReaderHandle(scannedReader.clone())) {
+            Ok(zr) => zr,
             Err(err) => {
                 return Err(errInvalidCompression(Some(err.into()), compType).into());
             }
@@ -208,7 +195,7 @@ pub fn newProgressReader(rc: Option<Box<dyn IoReadCloser + Send>>, compType: Com
         // pr.closer = zr.IOReadCloser()
         pr.closedMu.lock().closer = Some(Box::new(nopReadCloser { fn_: None }));
     } else if compType == lz4Type {
-        r = Box::new(lz4_flex::frame::FrameDecoder::new(countUpReaderHandle(scannedReader.clone())));
+        r = Box::new(Lz4Reader::new(countUpReaderHandle(scannedReader.clone())));
     } else if compType == s2Type {
         // s2.NewReader(scannedReader): decodes both S2 and Snappy framed streams.
         r = Box::new(s2::NewReaderSync(countUpReaderHandle(scannedReader.clone())));

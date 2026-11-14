@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 
-use crate::internal::bucket::lifecycle::{xml_Decoder, xml_IsEOF, xml_StartElement, xml_Token, xml_Unmarshaler};
+use crate::internal::s3select::xmldecode::{Decoder, StartElement, Token, XmlErr};
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //
@@ -42,9 +42,9 @@ impl ReaderArgs {
     }
 }
 
-impl xml_Unmarshaler for ReaderArgs {
+impl ReaderArgs {
     /// UnmarshalXML - decodes XML data.
-    fn UnmarshalXML(&mut self, d: &mut xml_Decoder, start: &xml_StartElement) -> Result<()> {
+    pub fn UnmarshalXML(&mut self, d: &mut Decoder, start: &StartElement) -> Result<()> {
         let args = self;
         args.FileHeaderInfo = none.to_string();
         args.RecordDelimiter = defaultRecordDelimiter.to_string();
@@ -58,78 +58,75 @@ impl xml_Unmarshaler for ReaderArgs {
             // Read tokens from the XML document in a stream.
             let t = match d.Token() {
                 Ok(t) => t,
-                Err(err) => {
-                    if xml_IsEOF(&err) {
-                        break;
-                    }
-                    return Err(err);
-                }
+                Err(XmlErr::Eof) => break,
+                Err(err) => return Err(err.into()),
             };
 
-            if let xml_Token::StartElement(se) = t {
-                let tagName = se.Name.Local.clone();
-                match tagName.as_str() {
-                    "AllowQuotedRecordDelimiter" => {
-                        let mut b: bool = false;
-                        d.DecodeElement(&mut b, &se)?;
-                        args.AllowQuotedRecordDelimiter = b;
-                    }
-                    _ => {
-                        let mut s: String = String::new();
-                        d.DecodeElement(&mut s, &se)?;
-                        match tagName.as_str() {
-                            "FileHeaderInfo" => {
-                                s = s.to_lowercase();
-                                if s.len() != 0 {
-                                    if s != none && s != r#use && s != ignore {
-                                        return Err(anyhow!("unsupported FileHeaderInfo"));
-                                    }
-                                    args.FileHeaderInfo = s;
-                                }
-                            }
-
-                            "RecordDelimiter" => {
-                                if s.len() != 0 {
-                                    args.RecordDelimiter = s;
-                                }
-                            }
-                            "FieldDelimiter" => {
-                                if s.len() != 0 {
-                                    args.FieldDelimiter = s;
-                                }
-                            }
-                            "QuoteCharacter" => {
-                                if s.chars().count() > 1 {
-                                    return Err(anyhow!("unsupported QuoteCharacter '{}'", s));
-                                }
-                                args.QuoteCharacter = s;
-                            }
-                            "QuoteEscapeCharacter" => match s.chars().count() {
-                                0 => {
-                                    args.QuoteEscapeCharacter = defaultQuoteEscapeCharacter.to_string();
-                                }
-                                1 => {
-                                    args.QuoteEscapeCharacter = s;
-                                }
-                                _ => {
-                                    return Err(anyhow!("unsupported QuoteEscapeCharacter '{}'", s));
-                                }
-                            },
-                            "Comments" => {
-                                if s.len() != 0 {
-                                    args.CommentCharacter = s;
-                                }
-                            }
-                            _ => {
-                                return Err(anyhow!("unrecognized option"));
-                            }
-                        }
-                    }
-                }
+            if let Token::StartElement(se) = t {
+                args.element(d, &se)?;
             }
         }
 
         args.unmarshaled = true;
+        Ok(())
+    }
+
+    // one child element of <CSV>: the element is decoded first, then its name decides what the text means
+    fn element(&mut self, d: &mut Decoder, se: &StartElement) -> Result<()> {
+        if se.Name.Local == "AllowQuotedRecordDelimiter" {
+            self.AllowQuotedRecordDelimiter = d.DecodeBool()?;
+            return Ok(());
+        }
+        let s = d.DecodeString()?;
+        match se.Name.Local.as_str() {
+            "FileHeaderInfo" => self.setFileHeaderInfo(s),
+            "RecordDelimiter" => {
+                if s.len() != 0 {
+                    self.RecordDelimiter = s;
+                }
+                Ok(())
+            }
+            "FieldDelimiter" => {
+                if s.len() != 0 {
+                    self.FieldDelimiter = s;
+                }
+                Ok(())
+            }
+            "QuoteCharacter" => {
+                if s.chars().count() > 1 {
+                    return Err(anyhow!("unsupported QuoteCharacter '{}'", s));
+                }
+                self.QuoteCharacter = s;
+                Ok(())
+            }
+            "QuoteEscapeCharacter" => self.setQuoteEscapeCharacter(s),
+            "Comments" => {
+                if s.len() != 0 {
+                    self.CommentCharacter = s;
+                }
+                Ok(())
+            }
+            _ => Err(anyhow!("unrecognized option")),
+        }
+    }
+
+    fn setFileHeaderInfo(&mut self, s: String) -> Result<()> {
+        let s = s.to_lowercase();
+        if s.len() != 0 {
+            if s != none && s != r#use && s != ignore {
+                return Err(anyhow!("unsupported FileHeaderInfo"));
+            }
+            self.FileHeaderInfo = s;
+        }
+        Ok(())
+    }
+
+    fn setQuoteEscapeCharacter(&mut self, s: String) -> Result<()> {
+        match s.chars().count() {
+            0 => self.QuoteEscapeCharacter = defaultQuoteEscapeCharacter.to_string(),
+            1 => self.QuoteEscapeCharacter = s,
+            _ => return Err(anyhow!("unsupported QuoteEscapeCharacter '{}'", s)),
+        }
         Ok(())
     }
 }
@@ -152,9 +149,9 @@ impl WriterArgs {
     }
 }
 
-impl xml_Unmarshaler for WriterArgs {
+impl WriterArgs {
     /// UnmarshalXML - decodes XML data.
-    fn UnmarshalXML(&mut self, d: &mut xml_Decoder, start: &xml_StartElement) -> Result<()> {
+    pub fn UnmarshalXML(&mut self, d: &mut Decoder, start: &StartElement) -> Result<()> {
         let args = self;
         args.QuoteFields = asneeded.to_string();
         args.RecordDelimiter = defaultRecordDelimiter.to_string();
@@ -166,57 +163,37 @@ impl xml_Unmarshaler for WriterArgs {
             // Read tokens from the XML document in a stream.
             let t = match d.Token() {
                 Ok(t) => t,
-                Err(err) => {
-                    if xml_IsEOF(&err) {
-                        break;
-                    }
-                    return Err(err);
-                }
+                Err(XmlErr::Eof) => break,
+                Err(err) => return Err(err.into()),
             };
 
-            if let xml_Token::StartElement(se) = t {
-                let mut s: String = String::new();
-                d.DecodeElement(&mut s, &se)?;
-                match se.Name.Local.as_str() {
-                    "QuoteFields" => {
-                        args.QuoteFields = s.to_lowercase();
-                    }
-                    "RecordDelimiter" => {
-                        args.RecordDelimiter = s;
-                    }
-                    "FieldDelimiter" => {
-                        args.FieldDelimiter = s;
-                    }
-                    "QuoteCharacter" => match s.chars().count() {
-                        0 => {
-                            args.QuoteCharacter = "\x00".to_string();
-                        }
-                        1 => {
-                            args.QuoteCharacter = s;
-                        }
-                        _ => {
-                            return Err(anyhow!("unsupported QuoteCharacter '{}'", s));
-                        }
-                    },
-                    "QuoteEscapeCharacter" => match s.chars().count() {
-                        0 => {
-                            args.QuoteEscapeCharacter = defaultQuoteEscapeCharacter.to_string();
-                        }
-                        1 => {
-                            args.QuoteEscapeCharacter = s;
-                        }
-                        _ => {
-                            return Err(anyhow!("unsupported QuoteCharacter '{}'", s));
-                        }
-                    },
-                    _ => {
-                        return Err(anyhow!("unrecognized option"));
-                    }
-                }
+            if let Token::StartElement(se) = t {
+                let s = d.DecodeString()?;
+                args.element(&se.Name.Local, s)?;
             }
         }
 
         args.unmarshaled = true;
+        Ok(())
+    }
+
+    fn element(&mut self, tag: &str, s: String) -> Result<()> {
+        match tag {
+            "QuoteFields" => self.QuoteFields = s.to_lowercase(),
+            "RecordDelimiter" => self.RecordDelimiter = s,
+            "FieldDelimiter" => self.FieldDelimiter = s,
+            "QuoteCharacter" => match s.chars().count() {
+                0 => self.QuoteCharacter = "\x00".to_string(),
+                1 => self.QuoteCharacter = s,
+                _ => return Err(anyhow!("unsupported QuoteCharacter '{}'", s)),
+            },
+            "QuoteEscapeCharacter" => match s.chars().count() {
+                0 => self.QuoteEscapeCharacter = defaultQuoteEscapeCharacter.to_string(),
+                1 => self.QuoteEscapeCharacter = s,
+                _ => return Err(anyhow!("unsupported QuoteCharacter '{}'", s)),
+            },
+            _ => return Err(anyhow!("unrecognized option")),
+        }
         Ok(())
     }
 }

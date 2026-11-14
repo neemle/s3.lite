@@ -101,15 +101,13 @@ pub struct S3Select {
     pub Progress: RequestProgress,
     pub ScanRange: Option<ScanRange>,
 
-    pub statement: Option<sql::SelectStatement>,
+    // Go shares *S3Select across goroutines (e.g. inside a RestoreObjectRequest held by ObjectOptions). The parsed
+    // statement caches evaluation state in RefCells and the record reader is `Send` only: both sit behind a Mutex,
+    // which is `Sync` for any `Send` value. They are only used through `&mut S3Select` (`Mutex::get_mut`, no locking).
+    pub statement: Option<PMutex<sql::SelectStatement>>,
     pub progressReader: Option<Arc<progressReader>>,
-    pub recordReader: Option<Box<dyn recordReader>>,
+    pub recordReader: Option<PMutex<Box<dyn recordReader>>>,
 }
-
-// SAFETY (compile-fix): Go shares *S3Select across goroutines (e.g. inside a RestoreObjectRequest held by ObjectOptions);
-// the parsed statement caches evaluation state in RefCells that is only touched by the single evaluating request.
-unsafe impl Send for S3Select {}
-unsafe impl Sync for S3Select {}
 
 /// Make subtype to avoid recursive UnmarshalXML().
 #[derive(Default, Deserialize)]
@@ -185,7 +183,7 @@ impl S3Select {
             Output: parsedS3Select.Output,
             Progress: parsedS3Select.Progress,
             ScanRange: parsedS3Select.ScanRange,
-            statement: Some(statement),
+            statement: Some(PMutex::new(statement)),
             progressReader: None,
             recordReader: None,
         };
@@ -205,7 +203,7 @@ impl S3Select {
             Output: self.Output.clone(),
             Progress: self.Progress.clone(),
             ScanRange: self.ScanRange.clone(),
-            statement: Some(statement),
+            statement: Some(PMutex::new(statement)),
             progressReader: None,
             recordReader: None,
         })
@@ -256,7 +254,7 @@ impl S3Select {
                 }
 
                 match csv::NewReader(Box::new(progressReaderHandle(self.progressReader.clone().unwrap())), &self.Input.CSVArgs) {
-                    Ok(r) => self.recordReader = Some(Box::new(r)),
+                    Ok(r) => self.recordReader = Some(PMutex::new(Box::new(r))),
                     Err(err) => {
                         self.recordReader = None;
                         // Close all reader resources opened so far.
@@ -265,7 +263,7 @@ impl S3Select {
                         // var stErr bzip2.StructuralError
                         // if errors.As(err, &stErr) {
                         // the compressor sentinels can only come from a compressor: never for CompressionType NONE
-                        if self.Input.CompressionType != noneType && errors_Is_compressorErr(&err) {
+                        if self.Input.CompressionType != noneType && errors_Is_compressorErr(&err, self.Input.CompressionType) {
                             return Err(errInvalidCompression(Some(err), self.Input.CompressionType).into());
                         }
                         // Test these compressor errors
@@ -298,10 +296,10 @@ impl S3Select {
 
                 if self.Input.JSONArgs.ContentType.eq_ignore_ascii_case("lines") {
                     // PReader enforces the S3 Select per-record size limit while splitting lines.
-                    self.recordReader = Some(Box::new(json::NewPReader(Box::new(progressReaderHandle(self.progressReader.clone().unwrap())), &self.Input.JSONArgs)));
+                    self.recordReader = Some(PMutex::new(Box::new(json::NewPReader(Box::new(progressReaderHandle(self.progressReader.clone().unwrap())), &self.Input.JSONArgs))));
                 } else {
                     // Document mode.
-                    self.recordReader = Some(Box::new(json::NewReader(Box::new(progressReaderHandle(self.progressReader.clone().unwrap())), &self.Input.JSONArgs)));
+                    self.recordReader = Some(PMutex::new(Box::new(json::NewReader(Box::new(progressReaderHandle(self.progressReader.clone().unwrap())), &self.Input.JSONArgs))));
                 }
 
                 Ok(())
@@ -316,7 +314,7 @@ impl S3Select {
                 }
                 match parquet::NewParquetReader(rsc, Some(&self.Input.ParquetArgs)) {
                     Ok(r) => {
-                        self.recordReader = Some(Box::new(r));
+                        self.recordReader = Some(PMutex::new(Box::new(r)));
                         Ok(())
                     }
                     Err(err) => {
@@ -330,6 +328,19 @@ impl S3Select {
     }
 
     pub fn marshal(&self, buf: &mut BytesBuffer, record: &dyn sql::Record) -> Result<()> {
+        let start = buf.Len();
+        let res = self.marshal_record(buf, record);
+        // a CSV field keeps the bytes of a string that is not UTF-8 (JSON output has written U+FFFD for them already)
+        if self.Output.format.as_str() == csvFormat {
+            if let Some(fixed) = rawbytes::restore(&buf.Bytes()[start..], true) {
+                buf.Truncate(start);
+                std::io::Write::write_all(buf, &fixed).ok();
+            }
+        }
+        res
+    }
+
+    fn marshal_record(&self, buf: &mut BytesBuffer, record: &dyn sql::Record) -> Result<()> {
         match self.Output.format.as_str() {
             csvFormat => {
                 // Use bufio Writer to prevent csv.Writer from allocating a new buffer.
@@ -338,7 +349,7 @@ impl S3Select {
                 let res = (|| -> Result<()> {
                     bufioWriter.Reset();
                     // Go indexes []rune(arg)[0] here: an empty delimiter is a runtime panic (index out of range)
-                    let first = |s: &str| s.chars().next().ok_or_else(|| anyhow!("runtime error: index out of range [0] with length 0"));
+                    let first = |s: &str| s.chars().next().ok_or_else(|| Error::new(GoPanic("runtime error: index out of range [0] with length 0".to_string())));
                     let opts = sql::WriteCSVOpts {
                         FieldDelimiter: first(&self.Output.CSVArgs.FieldDelimiter)?,
                         Quote: first(&self.Output.CSVArgs.QuoteCharacter)?,

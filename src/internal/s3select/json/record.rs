@@ -128,39 +128,7 @@ impl sql::Record for Record {
         let r = self;
         let mut csvRecord: Vec<String> = Vec::new();
         for kv in r.KVS.0.iter() {
-            let columnValue: String;
-            match &kv.Value {
-                serde_json::Value::Number(val) => {
-                    // case float64 / int64
-                    if let Some(i) = val.as_i64() {
-                        columnValue = format!("{}", i);
-                    } else if let Some(u) = val.as_u64() {
-                        columnValue = format!("{}", u);
-                    } else {
-                        columnValue = jsonFloat(val.as_f64().unwrap_or(0.0));
-                    }
-                }
-                serde_json::Value::String(val) => {
-                    columnValue = val.clone();
-                }
-                serde_json::Value::Bool(val) => {
-                    columnValue = format!("{}", val);
-                }
-                serde_json::Value::Null => {
-                    columnValue = String::new();
-                }
-                serde_json::Value::Array(val) => {
-                    let b = serde_json::to_vec(val)?;
-                    columnValue = String::from_utf8_lossy(&b).into_owned();
-                }
-                serde_json::Value::Object(val) => {
-                    // case RawJSON: string([]byte(val))
-                    // TODO(port): RawJSON is re-serialized (key order / formatting may differ)
-                    let b = serde_json::to_vec(val)?;
-                    columnValue = String::from_utf8_lossy(&b).into_owned();
-                }
-            }
-            csvRecord.push(columnValue);
+            csvRecord.push(csvColumnValue(&kv.Value)?);
         }
 
         let mut w = csv::NewWriter(writer);
@@ -217,6 +185,27 @@ fn sqlValueToJSON(v: &sql::Value) -> serde_json::Value {
 /// NewRecord - creates new empty JSON record.
 pub fn NewRecord(f: sql::SelectObjectFormat) -> Record {
     Record { KVS: jstream::KVS(Vec::new()), SelectFormat: f }
+}
+
+/// csvColumnValue is the type switch of Record.WriteCSV: float64 / int64 / bool / string / nil / []any are written, a
+/// nested object (jstream.KVS) is "Cannot marshal unhandled type".
+fn csvColumnValue(v: &serde_json::Value) -> Result<String> {
+    Ok(match v {
+        serde_json::Value::Number(val) => match (val.as_i64(), val.as_u64()) {
+            (Some(i), _) => format!("{}", i),
+            (None, Some(u)) => format!("{}", u),
+            _ => jsonFloat(val.as_f64().unwrap_or(0.0)),
+        },
+        serde_json::Value::String(val) => val.clone(),
+        serde_json::Value::Bool(val) => format!("{}", val),
+        serde_json::Value::Null => String::new(),
+        serde_json::Value::Array(_) => {
+            let mut b = Vec::new();
+            jstream::goMarshalValue(v, &mut b)?;
+            String::from_utf8_lossy(&b).into_owned()
+        }
+        serde_json::Value::Object(_) => return Err(anyhow!("Cannot marshal unhandled type: jstream.KVS")),
+    })
 }
 
 /// jsonFloat converts a float to string similar to Go stdlib formats json floats.

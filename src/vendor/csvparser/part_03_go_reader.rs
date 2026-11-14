@@ -1,0 +1,322 @@
+// Line by line port of Reader.readRecord / readLine of github.com/minio/csvparser v1.0.0 (reader.go): the parser works on
+// bytes and runes the way the Go one does, so the quote / escape / comment / line ending rules, the errors (text, line and
+// column) and the empty-input behaviour are the same as the real library's. DOS-83.
+use anyhow::{anyhow, Error, Result};
+use std::io::BufRead;
+use super::*;
+
+/// utf8.DecodeRune of the first rune of `b`: (RuneError, 0) for an empty slice, (RuneError, 1) for an invalid sequence.
+fn decodeRune(b: &[u8]) -> (u32, usize) {
+    let Some(&first) = b.first() else { return (0xFFFD, 0) };
+    let n = match first {
+        0..=0x7F => return (first as u32, 1),
+        0xC2..=0xDF => 2,
+        0xE0..=0xEF => 3,
+        0xF0..=0xF4 => 4,
+        _ => return (0xFFFD, 1),
+    };
+    match b.get(..n).and_then(|s| std::str::from_utf8(s).ok()).and_then(|s| s.chars().next()) {
+        Some(c) => (c as u32, n),
+        None => (0xFFFD, 1),
+    }
+}
+
+fn nextRune(b: &[u8]) -> u32 {
+    decodeRune(b).0
+}
+
+fn lengthNL(b: &[u8]) -> usize {
+    (b.last() == Some(&b'\n')) as usize
+}
+
+fn runeCount(b: &[u8]) -> usize {
+    let (mut n, mut rest) = (0, b);
+    while !rest.is_empty() {
+        rest = &rest[decodeRune(rest).1.max(1)..];
+        n += 1;
+    }
+    n
+}
+
+fn runeLen(c: char) -> usize {
+    c.len_utf8()
+}
+
+// validDelim: not NUL, quote, CR, LF or an invalid rune
+fn validDelim(c: char) -> bool {
+    c != '\0' && c != '"' && c != '\r' && c != '\n' && c != '\u{FFFD}'
+}
+
+// bytes.IndexAny(line, chars)
+fn indexAny(line: &[u8], chars: &[char]) -> Option<usize> {
+    let mut i = 0;
+    while i < line.len() {
+        let (r, n) = decodeRune(&line[i..]);
+        if chars.iter().any(|c| *c as u32 == r) {
+            return Some(i);
+        }
+        i += n.max(1);
+    }
+    None
+}
+
+// bytes.IndexRune(line, c)
+fn indexRune(line: &[u8], c: char) -> Option<usize> {
+    indexAny(line, &[c])
+}
+
+// TrimLeftFunc(line, unicode.IsSpace)
+fn trimLeftSpace(line: &[u8]) -> usize {
+    let mut i = 0;
+    while i < line.len() {
+        let (r, n) = decodeRune(&line[i..]);
+        match char::from_u32(r) {
+            Some(c) if c.is_whitespace() && n > 0 => i += n,
+            _ => break,
+        }
+    }
+    i
+}
+
+// the state of one record while it is parsed: the current line (read position `pos`) and the record under construction
+struct RecParse {
+    line: Vec<u8>,
+    pos: usize,
+    recLine: i64,
+    errRead: Option<Error>,
+    buf: Vec<u8>,
+    idx: Vec<usize>,
+}
+
+// what to do after a field
+enum Field {
+    Next,
+    Done,
+    Fail(Error),
+}
+
+impl Reader {
+    /// readLine reads the next line; at the end of the input without data an io.EOF error, a partial last line is returned
+    /// with a trailing '\r' dropped. "\r\n" becomes "\n".
+    pub(super) fn readLine(&mut self) -> (Vec<u8>, Option<Error>) {
+        let mut line: Vec<u8> = Vec::new();
+        let err = match self.r.read_until(b'\n', &mut line) {
+            Ok(0) => Some(io_EOF()),
+            Ok(n) => {
+                self.offset += n as i64;
+                None
+            }
+            Err(e) => Some(Error::new(e)),
+        };
+        let mut err = err;
+        if !line.is_empty() && err.as_ref().map_or(false, is_eof) {
+            err = None;
+        }
+        // read_until returns a last line without '\n' with Ok(n): the case of Go's "len(line) > 0 && err == io.EOF"
+        if !line.is_empty() && err.is_none() && line.last() != Some(&b'\n') && line.last() == Some(&b'\r') {
+            line.pop();
+        }
+        self.numLine += 1;
+        let n = line.len();
+        if n >= 2 && line[n - 2] == b'\r' && line[n - 1] == b'\n' {
+            line[n - 2] = b'\n';
+            line.pop();
+        }
+        (line, err)
+    }
+
+    pub(super) fn readRecord(&mut self) -> Result<Vec<String>> {
+        if self.Comma == self.Comment || !validDelim(self.Comma) || (self.Comment != '\0' && !validDelim(self.Comment)) {
+            return Err(anyhow!("csv: invalid field or comment delimiter"));
+        }
+        let (line, errRead) = self.firstLine()?;
+        let mut st = RecParse { line, pos: 0, recLine: self.numLine, errRead, buf: Vec::new(), idx: Vec::new() };
+        let err = self.parseFields(&mut st);
+        let record = recordFields(&st);
+        let mut err = err.or_else(|| st.errRead.take());
+        let countErr = self.checkFieldCount(record.len(), st.recLine);
+        if err.is_none() {
+            err = countErr;
+        }
+        match err {
+            Some(e) => Err(e),
+            None => Ok(record),
+        }
+    }
+
+    // read line (automatically skipping past empty lines and any comments); io.EOF when there is no record left
+    fn firstLine(&mut self) -> Result<(Vec<u8>, Option<Error>)> {
+        loop {
+            let (line, errRead) = self.readLine();
+            if self.Comment != '\0' && nextRune(&line) == self.Comment as u32 {
+                continue; // Skip comment lines
+            }
+            if errRead.is_none() && line.len() == lengthNL(&line) {
+                continue; // Skip empty lines
+            }
+            if errRead.as_ref().map_or(false, is_eof) {
+                return Err(errRead.unwrap());
+            }
+            return Ok((line, errRead));
+        }
+    }
+
+    // check or update the expected fields per record
+    fn checkFieldCount(&mut self, n: usize, recLine: i64) -> Option<Error> {
+        if self.FieldsPerRecord > 0 {
+            if n as i32 != self.FieldsPerRecord {
+                return Some(perr(recLine, recLine, 0, ErrFieldCount));
+            }
+        } else if self.FieldsPerRecord == 0 {
+            self.FieldsPerRecord = n as i32;
+        }
+        None
+    }
+
+    fn parseFields(&mut self, st: &mut RecParse) -> Option<Error> {
+        loop {
+            if self.TrimLeadingSpace {
+                st.pos += trimLeftSpace(&st.line[st.pos..]);
+            }
+            let rest = &st.line[st.pos..];
+            let unquoted = rest.is_empty() || self.Quote.is_empty() || nextRune(rest) != self.Quote[0] as u32;
+            let step = if unquoted { self.unquotedField(st) } else { self.quotedField(st) };
+            match step {
+                Field::Next => continue,
+                Field::Done => return None,
+                Field::Fail(e) => return Some(e),
+            }
+        }
+    }
+
+    // a non-quoted string field
+    fn unquotedField(&mut self, st: &mut RecParse) -> Field {
+        let rest = &st.line[st.pos..];
+        let i = indexRune(rest, self.Comma);
+        let field = match i {
+            Some(i) => &rest[..i],
+            None => &rest[..rest.len() - lengthNL(rest)],
+        };
+        // check to make sure a quote does not appear in field
+        if !self.LazyQuotes {
+            if let Some(j) = self.Quote.first().and_then(|q| indexRune(field, *q)) {
+                let col = runeCount(&st.line[..st.pos + j]);
+                return Field::Fail(perr(st.recLine, self.numLine, col, ErrBareQuote));
+            }
+        }
+        st.buf.extend_from_slice(field);
+        st.idx.push(st.buf.len());
+        match i {
+            Some(i) => {
+                st.pos += i + runeLen(self.Comma);
+                Field::Next
+            }
+            None => Field::Done,
+        }
+    }
+
+    // a quoted string field: the text up to the next quote or escape, then what follows it decides
+    fn quotedField(&mut self, st: &mut RecParse) -> Field {
+        st.pos += runeLen(self.Quote[0]);
+        loop {
+            if let Some(f) = self.quotedStep(st) {
+                return f;
+            }
+        }
+    }
+
+    // one step inside a quoted field: None when the field goes on
+    fn quotedStep(&mut self, st: &mut RecParse) -> Option<Field> {
+        let quote = self.Quote[0];
+        let rest = &st.line[st.pos..];
+        if let Some(i) = indexAny(rest, &[quote, self.QuoteEscape]) {
+            // hit next quote or escape quote
+            st.buf.extend_from_slice(&rest[..i]);
+            let escape = nextRune(&rest[i..]) == self.QuoteEscape as u32;
+            st.pos += i + if escape { runeLen(self.QuoteEscape) } else { runeLen(quote) };
+            return self.afterQuote(st, escape);
+        }
+        if !rest.is_empty() {
+            // hit end of line (copy all data so far)
+            st.buf.extend_from_slice(rest);
+            if st.errRead.is_some() {
+                return Some(Field::Done);
+            }
+            self.nextLine(st);
+            return None;
+        }
+        // abrupt end of file (EOF or error)
+        if !self.LazyQuotes && st.errRead.is_none() {
+            let col = runeCount(&st.line);
+            return Some(Field::Fail(perr(st.recLine, self.numLine, col, ErrQuote)));
+        }
+        st.idx.push(st.buf.len());
+        Some(Field::Done)
+    }
+
+    // line, errRead = r.readLine(); if errRead == io.EOF { errRead = nil }
+    fn nextLine(&mut self, st: &mut RecParse) {
+        let (line, err) = self.readLine();
+        st.line = line;
+        st.pos = 0;
+        st.errRead = err.filter(|e| !is_eof(e));
+    }
+
+    // the rune after a quote (or an escape) inside a quoted field; None: the field goes on
+    fn afterQuote(&mut self, st: &mut RecParse, escape: bool) -> Option<Field> {
+        let quote = self.Quote[0];
+        let rn = nextRune(&st.line[st.pos..]);
+        if (escape && self.QuoteEscape != quote) || rn == quote as u32 {
+            self.literalAfterQuote(st, escape, rn);
+            return None;
+        }
+        let rest = &st.line[st.pos..];
+        if rn == self.Comma as u32 {
+            // `",` sequence (end of field)
+            st.pos += runeLen(self.Comma);
+            st.idx.push(st.buf.len());
+            return Some(Field::Next);
+        }
+        if lengthNL(rest) == rest.len() {
+            // `" + newline` sequence (end of line)
+            st.idx.push(st.buf.len());
+            return Some(Field::Done);
+        }
+        if self.LazyQuotes {
+            // `"` sequence (bare quote)
+            st.buf.extend_from_slice(quote.to_string().as_bytes());
+            return None;
+        }
+        // `"*` sequence (invalid non-escaped quote)
+        let col = runeCount(&st.line[..st.pos - runeLen(quote)]);
+        Some(Field::Fail(perr(st.recLine, self.numLine, col, ErrQuote)))
+    }
+
+    // an escaped rune (the escape differs from the quote) or a `""` sequence is data
+    fn literalAfterQuote(&mut self, st: &mut RecParse, escape: bool, rn: u32) {
+        let quote = self.Quote[0];
+        if escape && self.QuoteEscape != quote {
+            st.buf.extend_from_slice(&encodeRune(rn));
+            st.pos += decodeRune(&st.line[st.pos..]).1;
+        } else {
+            st.buf.extend_from_slice(quote.to_string().as_bytes());
+            st.pos += runeLen(quote);
+        }
+    }
+}
+
+// utf8.EncodeRune of a rune read by nextRune (RuneError for an invalid sequence)
+fn encodeRune(r: u32) -> Vec<u8> {
+    char::from_u32(r).unwrap_or('\u{FFFD}').to_string().into_bytes()
+}
+
+// the fields of the record: slices of the record buffer at the recorded end indexes
+fn recordFields(st: &RecParse) -> Vec<String> {
+    let mut out = Vec::with_capacity(st.idx.len());
+    let mut pre = 0;
+    for &i in &st.idx {
+        out.push(String::from_utf8_lossy(&st.buf[pre..i]).into_owned());
+        pre = i;
+    }
+    out
+}

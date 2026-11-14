@@ -56,7 +56,8 @@ impl KVS {
         let mut b: Vec<u8> = Vec::new();
         b.extend_from_slice(b"{");
         for (i, kv) in kvs.iter().enumerate() {
-            b.extend_from_slice(("\"".to_string() + &kv.Key + "\"" + ":").as_bytes());
+            goMarshalKey(&kv.Key, &mut b);
+            b.push(b':');
             goMarshalValue(&kv.Value, &mut b)?;
             if i < kvs.len() - 1 {
                 b.extend_from_slice(b",");
@@ -69,8 +70,9 @@ impl KVS {
 
 /// goMarshalValue appends the encoding/json encoding of v: float64 numbers are printed the way Go does
 /// (`1`, not serde_json's `1.0`), everything else is delegated to serde_json.
-pub(super) fn goMarshalValue(v: &serde_json::Value, out: &mut Vec<u8>) -> Result<()> {
+pub fn goMarshalValue(v: &serde_json::Value, out: &mut Vec<u8>) -> Result<()> {
     match v {
+        serde_json::Value::String(st) => goMarshalString(st, out),
         serde_json::Value::Number(n) if n.is_f64() => {
             out.extend_from_slice(crate::internal::s3select::json::jsonFloat(n.as_f64().unwrap_or(0.0)).as_bytes());
         }
@@ -90,7 +92,7 @@ pub(super) fn goMarshalValue(v: &serde_json::Value, out: &mut Vec<u8>) -> Result
                 if i > 0 {
                     out.push(b',');
                 }
-                out.extend_from_slice(&serde_json::to_vec(k)?);
+                goMarshalKey(k, out);
                 out.push(b':');
                 goMarshalValue(x, out)?;
             }
@@ -99,6 +101,40 @@ pub(super) fn goMarshalValue(v: &serde_json::Value, out: &mut Vec<u8>) -> Result
         other => out.extend_from_slice(&serde_json::to_vec(other)?),
     }
     Ok(())
+}
+
+/// goMarshalKey writes the key of an object the way KVS.MarshalJSON does: `"` + key + `"`. Nothing is escaped there, but
+/// json.Encoder compacts what a MarshalJSON returns with the HTML escaping on (`<`, `>`, `&`, U+2028, U+2029), and a key
+/// that is not UTF-8 keeps its bytes.
+pub fn goMarshalKey(key: &str, out: &mut Vec<u8>) {
+    let mut quoted = Vec::new();
+    goMarshalStringKeepBytes(key, &mut quoted);
+    match crate::internal::s3select::rawbytes::restore(&quoted, true) {
+        Some(raw) => out.extend_from_slice(&raw),
+        None => out.extend_from_slice(&quoted),
+    }
+}
+
+/// goMarshalString appends the encoding/json encoding of a string with the HTML escaping json.Marshal and json.Encoder
+/// apply by default: `<`, `>`, `&`, U+2028 and U+2029 become \u escapes (serde_json writes the other escapes alike).
+pub fn goMarshalString(st: &str, out: &mut Vec<u8>) {
+    // an invalid byte is written as U+FFFD
+    goMarshalStringKeepBytes(&crate::internal::s3select::rawbytes::stand_ins_to_replacement(st), out);
+}
+
+// goMarshalString where the stand-ins of invalid bytes stay what they are
+fn goMarshalStringKeepBytes(st: &str, out: &mut Vec<u8>) {
+    let plain = serde_json::to_string(st).unwrap_or_default();
+    for c in plain.chars() {
+        match c {
+            '<' => out.extend_from_slice(b"\\u003c"),
+            '>' => out.extend_from_slice(b"\\u003e"),
+            '&' => out.extend_from_slice(b"\\u0026"),
+            '\u{2028}' => out.extend_from_slice(b"\\u2028"),
+            '\u{2029}' => out.extend_from_slice(b"\\u2029"),
+            c => out.extend_from_slice(c.encode_utf8(&mut [0u8; 4]).as_bytes()),
+        }
+    }
 }
 
 impl serde::Serialize for KVS {
@@ -216,6 +252,14 @@ impl Decoder {
     /// is usually fine in most cases, but when you need to preserve the
     /// input order its not a right data structure. To preserve input
     /// order please use this option.
+    /// SettleFills makes the decoder wait for the read-ahead thread after every fill request, so that the end of a short in-memory
+    /// input is known when it is asked for, as in Go where the fill goroutine runs to its EOF before the decoder goroutine
+    /// continues. (Decoders over a progress reader keep the race: there Go's decoder usually wins it.)
+    pub fn SettleFills(mut self) -> Self {
+        self.core.as_mut().unwrap().scanner.settle = true;
+        self
+    }
+
     pub fn ObjectAsKVS(mut self) -> Self {
         self.core.as_mut().unwrap().objectAsKVS = true;
         self

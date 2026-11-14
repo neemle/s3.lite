@@ -150,7 +150,7 @@ impl decoderCore {
             match st {
                 St::Scan => {
                     if c == b'"' {
-                        return (std::string::String::from_utf8_lossy(self.scratch.bytes()).into_owned(), None);
+                        return (crate::internal::s3select::rawbytes::bytes_to_string(self.scratch.bytes()), None);
                     } else if c == b'\\' {
                         c = self.next();
                         st = St::ScanEsc;

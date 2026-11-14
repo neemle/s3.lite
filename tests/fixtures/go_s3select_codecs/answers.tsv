@@ -1,0 +1,1008 @@
+b_empty.csv.bz2	bz2	0	00000000	14	EOF
+b_lvl9.csv.bz2	bz2	2017	0967767d	486	EOF
+b_m.csv.bz2	bz2	90846	990d7615	3024	EOF
+b_m_cut1.csv.bz2	bz2	0	00000000	1	stream header is too small: 1
+b_m_cut10.csv.bz2	bz2	0	00000000	10	failed to find trailer
+b_m_cut14.csv.bz2	bz2	0	00000000	14	failed to find trailer
+b_m_cut1512.csv.bz2	bz2	0	00000000	1512	failed to find trailer
+b_m_cut20.csv.bz2	bz2	0	00000000	20	failed to find trailer
+b_m_cut2268.csv.bz2	bz2	0	00000000	2268	failed to find trailer
+b_m_cut3.csv.bz2	bz2	0	00000000	3	stream header is too small: 3
+b_m_cut3012.csv.bz2	bz2	0	00000000	3012	failed to find trailer
+b_m_cut3014.csv.bz2	bz2	0	00000000	3014	failed to find trailer
+b_m_cut3018.csv.bz2	bz2	0	00000000	3018	failed to find trailer
+b_m_cut3019.csv.bz2	bz2	0	00000000	3019	failed to find trailer
+b_m_cut3020.csv.bz2	bz2	0	00000000	3020	failed to find trailer
+b_m_cut3022.csv.bz2	bz2	0	00000000	3022	failed to find trailer
+b_m_cut3023.csv.bz2	bz2	0	00000000	3023	failed to find trailer
+b_m_cut4.csv.bz2	bz2	0	00000000	4	failed to find trailer
+b_m_cut40.csv.bz2	bz2	0	00000000	40	failed to find trailer
+b_m_cut5.csv.bz2	bz2	0	00000000	5	failed to find trailer
+b_m_cut756.csv.bz2	bz2	0	00000000	756	failed to find trailer
+b_m_cut8.csv.bz2	bz2	0	00000000	8	failed to find trailer
+b_m_flip10.csv.bz2	bz2	0	00000000	3024	block checksum mismatch
+b_m_flip12.csv.bz2	bz2	0	00000000	3024	block checksum mismatch
+b_m_flip1209.csv.bz2	bz2	0	00000000	3024	block checksum mismatch
+b_m_flip14.csv.bz2	bz2	0	00000000	3024	bzip2 data invalid: origPtr out of bounds
+b_m_flip1512.csv.bz2	bz2	0	00000000	3024	block checksum mismatch
+b_m_flip16.csv.bz2	bz2	0	00000000	3024	block checksum mismatch
+b_m_flip1814.csv.bz2	bz2	0	00000000	3024	block checksum mismatch
+b_m_flip20.csv.bz2	bz2	0	00000000	3024	bzip2 data invalid: equal symbols in Huffman tree
+b_m_flip2116.csv.bz2	bz2	0	00000000	3024	block checksum mismatch
+b_m_flip24.csv.bz2	bz2	0	00000000	3024	bzip2 data invalid: equal symbols in Huffman tree
+b_m_flip2419.csv.bz2	bz2	0	00000000	3024	block checksum mismatch
+b_m_flip2721.csv.bz2	bz2	0	00000000	3024	block checksum mismatch
+b_m_flip30.csv.bz2	bz2	0	00000000	3024	bzip2 data invalid: tree index too large
+b_m_flip3014.csv.bz2	bz2	0	00000000	3024	failed to find trailer
+b_m_flip3015.csv.bz2	bz2	0	00000000	3024	failed to find trailer
+b_m_flip3016.csv.bz2	bz2	0	00000000	3024	failed to find trailer
+b_m_flip3017.csv.bz2	bz2	0	00000000	3024	failed to find trailer
+b_m_flip3018.csv.bz2	bz2	0	00000000	3024	failed to find trailer
+b_m_flip3019.csv.bz2	bz2	0	00000000	3024	failed to find trailer
+b_m_flip302.csv.bz2	bz2	0	00000000	3024	block checksum mismatch
+b_m_flip3020.csv.bz2	bz2	90846	990d7615	3024	mismatched stream CRCs: calculated=0xf68f528b != stored=0xfdcf528b
+b_m_flip3021.csv.bz2	bz2	90846	990d7615	3024	mismatched stream CRCs: calculated=0xf68f528b != stored=0xf684128b
+b_m_flip3022.csv.bz2	bz2	90846	990d7615	3024	mismatched stream CRCs: calculated=0xf68f528b != stored=0xf68f59cb
+b_m_flip3023.csv.bz2	bz2	90846	990d7615	3024	mismatched stream CRCs: calculated=0xf68f528b != stored=0xf68f5280
+b_m_flip4.csv.bz2	bz2	0	00000000	3024	bzip2 data invalid: equal symbols in Huffman tree
+b_m_flip40.csv.bz2	bz2	0	00000000	3024	bzip2 data invalid: Huffman length out of range
+b_m_flip5.csv.bz2	bz2	0	00000000	3024	bzip2 data invalid: equal symbols in Huffman tree
+b_m_flip6.csv.bz2	bz2	0	00000000	3024	bzip2 data invalid: equal symbols in Huffman tree
+b_m_flip60.csv.bz2	bz2	0	00000000	3024	bzip2 data invalid: Huffman length out of range
+b_m_flip604.csv.bz2	bz2	0	00000000	3024	block checksum mismatch
+b_m_flip7.csv.bz2	bz2	0	00000000	3024	bzip2 data invalid: equal symbols in Huffman tree
+b_m_flip8.csv.bz2	bz2	0	00000000	3024	bzip2 data invalid: equal symbols in Huffman tree
+b_m_flip9.csv.bz2	bz2	0	00000000	3024	bzip2 data invalid: equal symbols in Huffman tree
+b_m_flip907.csv.bz2	bz2	0	00000000	3024	block checksum mismatch
+b_s.csv.bz2	bz2	403	c51d7c4d	191	EOF
+b_s_cut1.csv.bz2	bz2	0	00000000	1	stream header is too small: 1
+b_s_cut10.csv.bz2	bz2	0	00000000	10	failed to find trailer
+b_s_cut14.csv.bz2	bz2	0	00000000	14	failed to find trailer
+b_s_cut143.csv.bz2	bz2	0	00000000	143	failed to find trailer
+b_s_cut179.csv.bz2	bz2	0	00000000	179	failed to find trailer
+b_s_cut181.csv.bz2	bz2	0	00000000	181	failed to find trailer
+b_s_cut185.csv.bz2	bz2	0	00000000	185	failed to find trailer
+b_s_cut186.csv.bz2	bz2	0	00000000	186	failed to find trailer
+b_s_cut187.csv.bz2	bz2	0	00000000	187	failed to find trailer
+b_s_cut189.csv.bz2	bz2	0	00000000	189	failed to find trailer
+b_s_cut190.csv.bz2	bz2	0	00000000	190	failed to find trailer
+b_s_cut20.csv.bz2	bz2	0	00000000	20	failed to find trailer
+b_s_cut3.csv.bz2	bz2	0	00000000	3	stream header is too small: 3
+b_s_cut4.csv.bz2	bz2	0	00000000	4	failed to find trailer
+b_s_cut40.csv.bz2	bz2	0	00000000	40	failed to find trailer
+b_s_cut47.csv.bz2	bz2	0	00000000	47	failed to find trailer
+b_s_cut5.csv.bz2	bz2	0	00000000	5	failed to find trailer
+b_s_cut8.csv.bz2	bz2	0	00000000	8	failed to find trailer
+b_s_cut95.csv.bz2	bz2	0	00000000	95	failed to find trailer
+b_s_flip10.csv.bz2	bz2	0	00000000	191	block checksum mismatch
+b_s_flip114.csv.bz2	bz2	0	00000000	191	block checksum mismatch
+b_s_flip12.csv.bz2	bz2	0	00000000	191	block checksum mismatch
+b_s_flip133.csv.bz2	bz2	0	00000000	191	bzip2 data invalid: origPtr out of bounds
+b_s_flip14.csv.bz2	bz2	0	00000000	191	bzip2 data invalid: origPtr out of bounds
+b_s_flip152.csv.bz2	bz2	0	00000000	191	block checksum mismatch
+b_s_flip16.csv.bz2	bz2	0	00000000	191	bzip2 data invalid: origPtr out of bounds
+b_s_flip171.csv.bz2	bz2	0	00000000	191	block checksum mismatch
+b_s_flip181.csv.bz2	bz2	0	00000000	191	failed to find trailer
+b_s_flip182.csv.bz2	bz2	0	00000000	191	failed to find trailer
+b_s_flip183.csv.bz2	bz2	0	00000000	191	failed to find trailer
+b_s_flip184.csv.bz2	bz2	0	00000000	191	failed to find trailer
+b_s_flip185.csv.bz2	bz2	0	00000000	191	failed to find trailer
+b_s_flip186.csv.bz2	bz2	0	00000000	191	failed to find trailer
+b_s_flip187.csv.bz2	bz2	403	c51d7c4d	191	mismatched stream CRCs: calculated=0x570e9d4f != stored=0x5c4e9d4f
+b_s_flip188.csv.bz2	bz2	403	c51d7c4d	191	mismatched stream CRCs: calculated=0x570e9d4f != stored=0x5705dd4f
+b_s_flip189.csv.bz2	bz2	403	c51d7c4d	191	mismatched stream CRCs: calculated=0x570e9d4f != stored=0x570e960f
+b_s_flip19.csv.bz2	bz2	0	00000000	191	bzip2 data invalid: Huffman length out of range
+b_s_flip190.csv.bz2	bz2	403	c51d7c4d	191	mismatched stream CRCs: calculated=0x570e9d4f != stored=0x570e9d44
+b_s_flip20.csv.bz2	bz2	0	00000000	191	bzip2 data invalid: insufficient selector indices for number of symbols
+b_s_flip24.csv.bz2	bz2	0	00000000	191	bzip2 data invalid: insufficient selector indices for number of symbols
+b_s_flip30.csv.bz2	bz2	0	00000000	191	bzip2 data invalid: tree index too large
+b_s_flip38.csv.bz2	bz2	0	00000000	191	bzip2 data invalid: Huffman length out of range
+b_s_flip4.csv.bz2	bz2	0	00000000	191	bzip2 data invalid: Huffman length out of range
+b_s_flip40.csv.bz2	bz2	0	00000000	191	bzip2 data invalid: equal symbols in Huffman tree
+b_s_flip5.csv.bz2	bz2	0	00000000	191	bzip2 data invalid: Huffman length out of range
+b_s_flip57.csv.bz2	bz2	0	00000000	191	bzip2 data invalid: insufficient selector indices for number of symbols
+b_s_flip6.csv.bz2	bz2	0	00000000	191	bzip2 data invalid: Huffman length out of range
+b_s_flip60.csv.bz2	bz2	0	00000000	191	block checksum mismatch
+b_s_flip7.csv.bz2	bz2	0	00000000	191	bzip2 data invalid: Huffman length out of range
+b_s_flip76.csv.bz2	bz2	0	00000000	191	bzip2 data invalid: origPtr out of bounds
+b_s_flip8.csv.bz2	bz2	0	00000000	191	bzip2 data invalid: Huffman length out of range
+b_s_flip9.csv.bz2	bz2	0	00000000	191	bzip2 data invalid: Huffman length out of range
+b_s_flip95.csv.bz2	bz2	0	00000000	191	block checksum mismatch
+b_trail0.csv.bz2	bz2	0	00000000	138	failed to find trailer
+b_trail2.csv.bz2	bz2	0	00000000	136	failed to find trailer
+b_trailhdr.csv.bz2	bz2	200	b7cbae6d	148	EOF
+b_trailjunk.csv.bz2	bz2	0	00000000	142	failed to find trailer
+b_trailmagic.csv.bz2	bz2	0	00000000	138	failed to find trailer
+b_two.csv.bz2	bz2	400	e9dafa06	268	EOF
+fl_btype3.gz	gz	0	00000000	19	flate: corrupt input before offset 1
+fl_dyn_cut.gz	gz	0	00000000	20	flate: corrupt input before offset 7
+fl_dyn_hdist.gz	gz	0	00000000	29	flate: corrupt input before offset 3
+fl_dyn_hlit.gz	gz	0	00000000	29	flate: corrupt input before offset 3
+fl_dyn_incomplete.gz	gz	0	00000000	30	flate: corrupt input before offset 4
+fl_dyn_over.gz	gz	0	00000000	22	flate: corrupt input before offset 4
+fl_dyn_rep16.gz	gz	0	00000000	26	flate: corrupt input before offset 4
+fl_empty.gz	gz	0	00000000	18	flate: corrupt input before offset 4
+fl_fixed_cut.gz	gz	0	00000000	20	flate: corrupt input before offset 4
+fl_fixed_dist30.gz	gz	0	00000000	21	flate: corrupt input before offset 3
+fl_fixed_far.gz	gz	0	00000000	23	flate: corrupt input before offset 4
+fl_fixed_ok.gz	gz	3	2cd913df	23	gzip: invalid checksum
+fl_fixed_sym286.gz	gz	0	00000000	21	flate: corrupt input before offset 3
+fl_stored_hdr_cut.gz	gz	0	00000000	20	flate: corrupt input before offset 5
+fl_stored_nlen.gz	gz	0	00000000	28	flate: corrupt input before offset 5
+fl_stored_nofinal.gz	gz	0	00000000	26	flate: corrupt input before offset 12
+fl_stored_ok.gz	gz	4	249710c5	27	gzip: invalid checksum
+fl_stored_short.gz	gz	5	70facb7a	26	unexpected EOF
+g_big.csv.gz	gz	1009373	b731ad35	10446	EOF
+g_big_cut10434.csv.gz	gz	1009162	53f0058a	10434	unexpected EOF
+g_big_cut10437.csv.gz	gz	1009373	b731ad35	10437	unexpected EOF
+g_big_cut10438.csv.gz	gz	1009373	b731ad35	10438	unexpected EOF
+g_big_cut10441.csv.gz	gz	1009373	b731ad35	10441	unexpected EOF
+g_big_cut11.csv.gz	gz	0	00000000	11	unexpected EOF
+g_big_cut12.csv.gz	gz	0	00000000	12	unexpected EOF
+g_big_cut14.csv.gz	gz	0	00000000	14	unexpected EOF
+g_big_cut2617.csv.gz	gz	15931	f83532b1	2617	unexpected EOF
+g_big_cut5224.csv.gz	gz	347601	7f64b5a9	5224	unexpected EOF
+g_big_flip10.csv.gz	gz	0	00000000	4096	flate: corrupt input before offset 1
+g_big_flip10432.csv.gz	gz	1009468	b409cf18	10446	unexpected EOF
+g_big_flip10434.csv.gz	gz	1009420	b9a560a6	10446	unexpected EOF
+g_big_flip10435.csv.gz	gz	1009373	5c807c77	10446	gzip: invalid checksum
+g_big_flip10436.csv.gz	gz	1009908	be1a313e	10446	unexpected EOF
+g_big_flip10437.csv.gz	gz	1009648	44bf0b5a	10446	unexpected EOF
+g_big_flip11.csv.gz	gz	0	00000000	4096	flate: corrupt input before offset 9
+g_big_flip12.csv.gz	gz	0	00000000	4096	flate: corrupt input before offset 9
+g_big_flip13.csv.gz	gz	0	00000000	4096	flate: corrupt input before offset 9
+g_big_flip1313.csv.gz	gz	1009373	3a72ba3e	10446	gzip: invalid checksum
+g_big_flip14.csv.gz	gz	0	00000000	4096	flate: corrupt input before offset 9
+g_big_flip16.csv.gz	gz	0	00000000	4096	flate: corrupt input before offset 9
+g_big_flip19.csv.gz	gz	0	00000000	4096	flate: corrupt input before offset 29
+g_big_flip24.csv.gz	gz	0	00000000	4096	flate: corrupt input before offset 50
+g_big_flip2617.csv.gz	gz	1009375	ceef6061	10446	gzip: invalid checksum
+g_big_flip3920.csv.gz	gz	1009879	d8ca0bff	10446	gzip: invalid checksum
+g_big_flip5224.csv.gz	gz	1009373	1ea2b322	10446	gzip: invalid checksum
+g_big_flip6527.csv.gz	gz	1009124	a96a7dde	10446	gzip: invalid checksum
+g_big_flip7831.csv.gz	gz	1009373	644201bc	10446	gzip: invalid checksum
+g_big_flip9134.csv.gz	gz	1010125	c7e26199	10446	gzip: invalid checksum
+g_dyn.csv.gz	gz	3029	c3a64ed8	895	EOF
+g_dyn_cut11.csv.gz	gz	0	00000000	11	unexpected EOF
+g_dyn_cut12.csv.gz	gz	0	00000000	12	unexpected EOF
+g_dyn_cut14.csv.gz	gz	0	00000000	14	unexpected EOF
+g_dyn_cut229.csv.gz	gz	433	79698d26	229	unexpected EOF
+g_dyn_cut448.csv.gz	gz	1154	1bc1c5a7	448	unexpected EOF
+g_dyn_cut883.csv.gz	gz	3018	20d256bd	883	unexpected EOF
+g_dyn_cut886.csv.gz	gz	3029	c3a64ed8	886	unexpected EOF
+g_dyn_cut887.csv.gz	gz	3029	c3a64ed8	887	unexpected EOF
+g_dyn_cut890.csv.gz	gz	3029	c3a64ed8	890	unexpected EOF
+g_dyn_flip10.csv.gz	gz	0	00000000	895	flate: corrupt input before offset 1
+g_dyn_flip11.csv.gz	gz	0	00000000	895	flate: corrupt input before offset 9
+g_dyn_flip119.csv.gz	gz	0	00000000	895	flate: corrupt input before offset 112
+g_dyn_flip12.csv.gz	gz	0	00000000	895	flate: corrupt input before offset 9
+g_dyn_flip13.csv.gz	gz	0	00000000	895	flate: corrupt input before offset 9
+g_dyn_flip14.csv.gz	gz	0	00000000	895	flate: corrupt input before offset 9
+g_dyn_flip16.csv.gz	gz	0	00000000	895	flate: corrupt input before offset 9
+g_dyn_flip19.csv.gz	gz	0	00000000	895	flate: corrupt input before offset 43
+g_dyn_flip229.csv.gz	gz	0	00000000	895	flate: corrupt input before offset 222
+g_dyn_flip24.csv.gz	gz	0	00000000	895	flate: corrupt input before offset 32
+g_dyn_flip338.csv.gz	gz	3034	5b91c9fe	895	gzip: invalid checksum
+g_dyn_flip448.csv.gz	gz	0	00000000	895	flate: corrupt input before offset 442
+g_dyn_flip558.csv.gz	gz	3029	ce3b192d	895	gzip: invalid checksum
+g_dyn_flip667.csv.gz	gz	3023	b3b0fc43	895	gzip: invalid checksum
+g_dyn_flip777.csv.gz	gz	3030	c50b0db7	895	gzip: invalid checksum
+g_dyn_flip881.csv.gz	gz	3068	529ec940	895	unexpected EOF
+g_dyn_flip883.csv.gz	gz	3066	2c20da9d	895	unexpected EOF
+g_dyn_flip884.csv.gz	gz	3068	b5ed71ec	895	unexpected EOF
+g_dyn_flip885.csv.gz	gz	3061	7bb9c568	895	unexpected EOF
+g_dyn_flip886.csv.gz	gz	3056	a5cb3f38	895	unexpected EOF
+g_fix.csv.gz	gz	301	fa0fd22d	207	EOF
+g_fix_cut104.csv.gz	gz	121	caaae8ca	104	unexpected EOF
+g_fix_cut11.csv.gz	gz	0	00000000	11	unexpected EOF
+g_fix_cut12.csv.gz	gz	1	e8b7be43	12	unexpected EOF
+g_fix_cut14.csv.gz	gz	3	2cd913df	14	unexpected EOF
+g_fix_cut195.csv.gz	gz	293	e1fda573	195	unexpected EOF
+g_fix_cut198.csv.gz	gz	300	0f853e32	198	unexpected EOF
+g_fix_cut199.csv.gz	gz	301	fa0fd22d	199	unexpected EOF
+g_fix_cut202.csv.gz	gz	301	fa0fd22d	202	unexpected EOF
+g_fix_cut57.csv.gz	gz	46	b6ce7f49	57	unexpected EOF
+g_fix_flip10.csv.gz	gz	0	00000000	207	flate: corrupt input before offset 5
+g_fix_flip104.csv.gz	gz	0	00000000	207	flate: corrupt input before offset 97
+g_fix_flip11.csv.gz	gz	301	8573edac	207	gzip: invalid checksum
+g_fix_flip12.csv.gz	gz	301	ec3de861	207	gzip: invalid checksum
+g_fix_flip128.csv.gz	gz	301	14f27ab4	207	gzip: invalid checksum
+g_fix_flip13.csv.gz	gz	301	a4fadbf2	207	gzip: invalid checksum
+g_fix_flip14.csv.gz	gz	301	d1ff0355	207	gzip: invalid checksum
+g_fix_flip151.csv.gz	gz	0	00000000	207	flate: corrupt input before offset 147
+g_fix_flip16.csv.gz	gz	301	44c55fb9	207	gzip: invalid checksum
+g_fix_flip175.csv.gz	gz	0	00000000	207	flate: corrupt input before offset 168
+g_fix_flip19.csv.gz	gz	301	7f0f3ba9	207	gzip: invalid checksum
+g_fix_flip193.csv.gz	gz	301	89b1b7d9	207	gzip: invalid checksum
+g_fix_flip195.csv.gz	gz	301	9098a00e	207	gzip: invalid checksum
+g_fix_flip196.csv.gz	gz	308	47957ede	207	unexpected EOF
+g_fix_flip197.csv.gz	gz	301	960947c0	207	gzip: invalid checksum
+g_fix_flip198.csv.gz	gz	307	4f043db9	207	unexpected EOF
+g_fix_flip24.csv.gz	gz	301	cbeb13cd	207	gzip: invalid checksum
+g_fix_flip33.csv.gz	gz	301	5464b46d	207	gzip: invalid checksum
+g_fix_flip57.csv.gz	gz	0	00000000	207	flate: corrupt input before offset 55
+g_fix_flip80.csv.gz	gz	297	ebd57188	207	gzip: invalid checksum
+g_fls.csv.gz	gz	2017	0967767d	833	EOF
+g_fls_cut11.csv.gz	gz	0	00000000	11	unexpected EOF
+g_fls_cut12.csv.gz	gz	0	00000000	12	unexpected EOF
+g_fls_cut14.csv.gz	gz	0	00000000	14	unexpected EOF
+g_fls_cut213.csv.gz	gz	455	f89d77eb	213	unexpected EOF
+g_fls_cut417.csv.gz	gz	904	f51fbc31	417	unexpected EOF
+g_fls_cut821.csv.gz	gz	2017	0967767d	821	unexpected EOF
+g_fls_cut824.csv.gz	gz	2017	0967767d	824	unexpected EOF
+g_fls_cut825.csv.gz	gz	2017	0967767d	825	unexpected EOF
+g_fls_cut828.csv.gz	gz	2017	0967767d	828	unexpected EOF
+g_fls_flip10.csv.gz	gz	0	00000000	833	flate: corrupt input before offset 1
+g_fls_flip11.csv.gz	gz	0	00000000	833	flate: corrupt input before offset 9
+g_fls_flip111.csv.gz	gz	0	00000000	833	flate: corrupt input before offset 262
+g_fls_flip12.csv.gz	gz	0	00000000	833	flate: corrupt input before offset 9
+g_fls_flip13.csv.gz	gz	0	00000000	833	flate: corrupt input before offset 9
+g_fls_flip14.csv.gz	gz	0	00000000	833	flate: corrupt input before offset 9
+g_fls_flip16.csv.gz	gz	0	00000000	833	flate: corrupt input before offset 9
+g_fls_flip19.csv.gz	gz	0	00000000	833	flate: corrupt input before offset 27
+g_fls_flip213.csv.gz	gz	0	00000000	833	flate: corrupt input before offset 209
+g_fls_flip24.csv.gz	gz	0	00000000	833	flate: corrupt input before offset 46
+g_fls_flip315.csv.gz	gz	0	00000000	833	flate: corrupt input before offset 321
+g_fls_flip417.csv.gz	gz	2025	baf42f46	833	gzip: invalid checksum
+g_fls_flip519.csv.gz	gz	2018	277b348a	833	gzip: invalid checksum
+g_fls_flip621.csv.gz	gz	2025	0166d25a	833	gzip: invalid checksum
+g_fls_flip723.csv.gz	gz	2014	32a34a05	833	gzip: invalid checksum
+g_fls_flip819.csv.gz	gz	0	00000000	833	flate: corrupt input before offset 815
+g_fls_flip821.csv.gz	gz	0	00000000	833	flate: corrupt input before offset 815
+g_fls_flip822.csv.gz	gz	0	00000000	833	flate: corrupt input before offset 815
+g_fls_flip823.csv.gz	gz	0	00000000	833	flate: corrupt input before offset 820
+g_fls_flip824.csv.gz	gz	0	00000000	833	flate: corrupt input before offset 823
+g_sto.csv.gz	gz	1012	8e823a11	1035	EOF
+g_sto_cut1023.csv.gz	gz	1008	e8985697	1023	unexpected EOF
+g_sto_cut1026.csv.gz	gz	1011	33bf98b1	1026	unexpected EOF
+g_sto_cut1027.csv.gz	gz	1012	8e823a11	1027	unexpected EOF
+g_sto_cut1030.csv.gz	gz	1012	8e823a11	1030	unexpected EOF
+g_sto_cut11.csv.gz	gz	0	00000000	11	unexpected EOF
+g_sto_cut12.csv.gz	gz	0	00000000	12	unexpected EOF
+g_sto_cut14.csv.gz	gz	0	00000000	14	unexpected EOF
+g_sto_cut264.csv.gz	gz	249	670e2c98	264	unexpected EOF
+g_sto_cut518.csv.gz	gz	503	d1027262	518	unexpected EOF
+g_sto_flip10.csv.gz	gz	27	f093b484	1035	gzip: invalid checksum
+g_sto_flip1021.csv.gz	gz	1012	23971180	1035	gzip: invalid checksum
+g_sto_flip1023.csv.gz	gz	1012	2a32d5d7	1035	gzip: invalid checksum
+g_sto_flip1024.csv.gz	gz	1012	efa99177	1035	gzip: invalid checksum
+g_sto_flip1025.csv.gz	gz	1012	ced68fcf	1035	gzip: invalid checksum
+g_sto_flip1026.csv.gz	gz	1012	053c82fb	1035	gzip: invalid checksum
+g_sto_flip11.csv.gz	gz	0	00000000	1035	flate: corrupt input before offset 5
+g_sto_flip12.csv.gz	gz	0	00000000	1035	flate: corrupt input before offset 5
+g_sto_flip13.csv.gz	gz	0	00000000	1035	flate: corrupt input before offset 5
+g_sto_flip137.csv.gz	gz	1012	17cac377	1035	gzip: invalid checksum
+g_sto_flip14.csv.gz	gz	0	00000000	1035	flate: corrupt input before offset 5
+g_sto_flip16.csv.gz	gz	1012	e69d7cd6	1035	gzip: invalid checksum
+g_sto_flip19.csv.gz	gz	1012	4ce13fa7	1035	gzip: invalid checksum
+g_sto_flip24.csv.gz	gz	1012	16d62ab9	1035	gzip: invalid checksum
+g_sto_flip264.csv.gz	gz	1012	cd4f723d	1035	gzip: invalid checksum
+g_sto_flip391.csv.gz	gz	1012	0422ea73	1035	gzip: invalid checksum
+g_sto_flip518.csv.gz	gz	1012	49c86ca5	1035	gzip: invalid checksum
+g_sto_flip645.csv.gz	gz	1012	236a0eb2	1035	gzip: invalid checksum
+g_sto_flip772.csv.gz	gz	1012	5f9a3def	1035	gzip: invalid checksum
+g_sto_flip899.csv.gz	gz	1012	6d085417	1035	gzip: invalid checksum
+lbck	lz4	90846	990d7615	8967	EOF
+lbck.cut1	lz4	0	00000000	1	unexpected EOF
+lbck.cut1120	lz4	0	00000000	1120	unexpected EOF
+lbck.cut13	lz4	0	00000000	13	unexpected EOF
+lbck.cut2241	lz4	0	00000000	2241	unexpected EOF
+lbck.cut3	lz4	0	00000000	3	unexpected EOF
+lbck.cut4483	lz4	0	00000000	4483	unexpected EOF
+lbck.cut5	lz4	0	00000000	5	unexpected EOF
+lbck.cut6725	lz4	65536	1e10289b	6725	unexpected EOF
+lbck.cut8	lz4	0	00000000	8	unexpected EOF
+lbck.cut8959	lz4	90846	990d7615	8959	unexpected EOF
+lbck.cut8961	lz4	90846	990d7615	8961	unexpected EOF
+lbck.cut8962	lz4	90846	990d7615	8962	unexpected EOF
+lbck.cut8963	lz4	90846	990d7615	8963	unexpected EOF
+lbck.cut8964	lz4	90846	990d7615	8964	unexpected EOF
+lbck.cut8966	lz4	90846	990d7615	8966	unexpected EOF
+lbck.flip0	lz4	0	00000000	4	lz4: bad magic number
+lbck.flip10	lz4	0	00000000	11	lz4: invalid block size
+lbck.flip12	lz4	0	00000000	4563	lz4: invalid source or destination buffer too short
+lbck.flip2241	lz4	0	00000000	4563	lz4: invalid block checksum: got 95f70d1a; expected eae402f5
+lbck.flip4483	lz4	0	00000000	4563	lz4: invalid source or destination buffer too short
+lbck.flip5	lz4	0	00000000	7	lz4: invalid header checksum: got 24; expected bd
+lbck.flip6	lz4	0	00000000	7	lz4: invalid header checksum: got bd; expected e7
+lbck.flip6725	lz4	65536	1e10289b	8959	lz4: invalid source or destination buffer too short
+lbck.flip8	lz4	0	00000000	8967	unexpected EOF
+lbck.flip8959	lz4	90846	990d7615	8967	unexpected EOF
+lbck.flip8961	lz4	90846	990d7615	8963	lz4: invalid block size
+lbck.flip8962	lz4	90846	990d7615	8963	lz4: invalid block size
+lbck.flip8963	lz4	90846	990d7615	8967	lz4: invalid frame checksum: got 682fb291; expected 682fb2cb
+lbck.flip8964	lz4	90846	990d7615	8967	lz4: invalid frame checksum: got 682fb291; expected 682fe891
+lbck.flip8965	lz4	90846	990d7615	8967	lz4: invalid frame checksum: got 682fb291; expected 6875b291
+lbck.flip8966	lz4	90846	990d7615	8967	lz4: invalid frame checksum: got 682fb291; expected 322fb291
+lbig	lz4	141315	eedda6a6	13483	EOF
+lbig.cut1	lz4	0	00000000	1	unexpected EOF
+lbig.cut10112	lz4	131072	208dc140	10112	unexpected EOF
+lbig.cut13	lz4	0	00000000	13	unexpected EOF
+lbig.cut13475	lz4	141315	eedda6a6	13475	unexpected EOF
+lbig.cut13477	lz4	141315	eedda6a6	13477	unexpected EOF
+lbig.cut13478	lz4	141315	eedda6a6	13478	unexpected EOF
+lbig.cut13479	lz4	141315	eedda6a6	13479	unexpected EOF
+lbig.cut13480	lz4	141315	eedda6a6	13480	unexpected EOF
+lbig.cut13482	lz4	141315	eedda6a6	13482	unexpected EOF
+lbig.cut1685	lz4	0	00000000	1685	unexpected EOF
+lbig.cut3	lz4	0	00000000	3	unexpected EOF
+lbig.cut3370	lz4	0	00000000	3370	unexpected EOF
+lbig.cut5	lz4	0	00000000	5	unexpected EOF
+lbig.cut6741	lz4	65536	1e10289b	6741	unexpected EOF
+lbig.cut8	lz4	0	00000000	8	unexpected EOF
+lbig.flip0	lz4	0	00000000	4	lz4: bad magic number
+lbig.flip10	lz4	0	00000000	11	lz4: invalid block size
+lbig.flip10112	lz4	141315	096c9f08	13483	lz4: invalid frame checksum: got 711223c8; expected a4bb7abe
+lbig.flip12	lz4	0	00000000	4559	lz4: invalid source or destination buffer too short
+lbig.flip13475	lz4	141315	eedda6a6	13483	unexpected EOF
+lbig.flip13477	lz4	141315	eedda6a6	13479	lz4: invalid block size
+lbig.flip13478	lz4	141315	eedda6a6	13479	lz4: invalid block size
+lbig.flip13479	lz4	141315	eedda6a6	13483	lz4: invalid frame checksum: got a4bb7abe; expected a4bb7ae4
+lbig.flip13480	lz4	141315	eedda6a6	13483	lz4: invalid frame checksum: got a4bb7abe; expected a4bb20be
+lbig.flip13481	lz4	141315	eedda6a6	13483	lz4: invalid frame checksum: got a4bb7abe; expected a4e17abe
+lbig.flip13482	lz4	141315	eedda6a6	13483	lz4: invalid frame checksum: got a4bb7abe; expected febb7abe
+lbig.flip3370	lz4	0	00000000	4559	lz4: invalid source or destination buffer too short
+lbig.flip5	lz4	0	00000000	7	lz4: invalid header checksum: got 42; expected a7
+lbig.flip6	lz4	0	00000000	7	lz4: invalid header checksum: got a7; expected fd
+lbig.flip6741	lz4	141315	074346eb	13483	lz4: invalid frame checksum: got 3a713a8a; expected a4bb7abe
+lbig.flip8	lz4	0	00000000	13483	unexpected EOF
+lhc	lz4	20185	2b77afbb	3402	EOF
+lines.json	lz4	0	00000000	4	lz4: bad magic number
+llegacy	lz4	20185	2b77afbb	4379	EOF
+lncs	lz4	30286	893e6dbb	4424	EOF
+lncs.cut1	lz4	0	00000000	1	unexpected EOF
+lncs.cut1106	lz4	0	00000000	1106	unexpected EOF
+lncs.cut13	lz4	0	00000000	13	unexpected EOF
+lncs.cut2212	lz4	0	00000000	2212	unexpected EOF
+lncs.cut3	lz4	0	00000000	3	unexpected EOF
+lncs.cut3318	lz4	0	00000000	3318	unexpected EOF
+lncs.cut4416	lz4	0	00000000	4416	unexpected EOF
+lncs.cut4418	lz4	0	00000000	4418	unexpected EOF
+lncs.cut4419	lz4	0	00000000	4419	unexpected EOF
+lncs.cut4420	lz4	30286	893e6dbb	4420	unexpected EOF
+lncs.cut4421	lz4	30286	893e6dbb	4421	unexpected EOF
+lncs.cut4423	lz4	30286	893e6dbb	4423	unexpected EOF
+lncs.cut5	lz4	0	00000000	5	unexpected EOF
+lncs.cut553	lz4	0	00000000	553	unexpected EOF
+lncs.cut8	lz4	0	00000000	8	unexpected EOF
+lncs.flip0	lz4	0	00000000	4	lz4: bad magic number
+lncs.flip10	lz4	0	00000000	11	lz4: invalid block size
+lncs.flip1106	lz4	30286	0518545c	4424	EOF
+lncs.flip12	lz4	0	00000000	4420	lz4: invalid source or destination buffer too short
+lncs.flip2212	lz4	0	00000000	4420	lz4: invalid source or destination buffer too short
+lncs.flip3318	lz4	30286	f2b169b7	4424	EOF
+lncs.flip4416	lz4	30286	2d8e827d	4424	EOF
+lncs.flip4418	lz4	30286	c96ad865	4424	EOF
+lncs.flip4419	lz4	30286	0280d551	4424	EOF
+lncs.flip4420	lz4	30286	893e6dbb	4424	unexpected EOF
+lncs.flip4421	lz4	30286	893e6dbb	4424	unexpected EOF
+lncs.flip4422	lz4	30286	893e6dbb	4424	lz4: invalid block size
+lncs.flip4423	lz4	30286	893e6dbb	4424	lz4: invalid block size
+lncs.flip5	lz4	0	00000000	7	lz4: invalid header checksum: got 2f; expected 82
+lncs.flip6	lz4	0	00000000	7	lz4: invalid header checksum: got 82; expected d8
+lncs.flip8	lz4	0	00000000	4424	unexpected EOF
+lnoise	lz4	3000	cca51622	3019	EOF
+lnoise.cut1	lz4	0	00000000	1	unexpected EOF
+lnoise.cut13	lz4	0	00000000	13	unexpected EOF
+lnoise.cut1509	lz4	0	00000000	1509	unexpected EOF
+lnoise.cut2264	lz4	0	00000000	2264	unexpected EOF
+lnoise.cut3	lz4	0	00000000	3	unexpected EOF
+lnoise.cut3011	lz4	3000	cca51622	3011	unexpected EOF
+lnoise.cut3013	lz4	3000	cca51622	3013	unexpected EOF
+lnoise.cut3014	lz4	3000	cca51622	3014	unexpected EOF
+lnoise.cut3015	lz4	3000	cca51622	3015	unexpected EOF
+lnoise.cut3016	lz4	3000	cca51622	3016	unexpected EOF
+lnoise.cut3018	lz4	3000	cca51622	3018	unexpected EOF
+lnoise.cut377	lz4	0	00000000	377	unexpected EOF
+lnoise.cut5	lz4	0	00000000	5	unexpected EOF
+lnoise.cut754	lz4	0	00000000	754	unexpected EOF
+lnoise.cut8	lz4	0	00000000	8	unexpected EOF
+lnoise.flip0	lz4	0	00000000	4	lz4: bad magic number
+lnoise.flip10	lz4	0	00000000	11	lz4: invalid block size
+lnoise.flip12	lz4	3000	63381031	3019	lz4: invalid frame checksum: got 9adbc2fa; expected 1fc6cc4
+lnoise.flip1509	lz4	3000	8d92c2bd	3019	lz4: invalid frame checksum: got a81cfbc2; expected 1fc6cc4
+lnoise.flip2264	lz4	3000	031fddd9	3019	lz4: invalid frame checksum: got 2a1f775d; expected 1fc6cc4
+lnoise.flip3011	lz4	3000	cca51622	3019	unexpected EOF
+lnoise.flip3013	lz4	3000	cca51622	3015	lz4: invalid block size
+lnoise.flip3014	lz4	3000	cca51622	3015	lz4: invalid block size
+lnoise.flip3015	lz4	3000	cca51622	3019	lz4: invalid frame checksum: got 1fc6cc4; expected 1fc6c9e
+lnoise.flip3016	lz4	3000	cca51622	3019	lz4: invalid frame checksum: got 1fc6cc4; expected 1fc36c4
+lnoise.flip3017	lz4	3000	cca51622	3019	lz4: invalid frame checksum: got 1fc6cc4; expected 1a66cc4
+lnoise.flip3018	lz4	3000	cca51622	3019	lz4: invalid frame checksum: got 1fc6cc4; expected 5bfc6cc4
+lnoise.flip5	lz4	0	00000000	7	lz4: invalid header checksum: got 42; expected a7
+lnoise.flip6	lz4	0	00000000	7	lz4: invalid header checksum: got a7; expected fd
+lnoise.flip754	lz4	3000	f3591cbe	3019	lz4: invalid frame checksum: got fc4f46de; expected 1fc6cc4
+lnoise.flip8	lz4	0	00000000	3019	unexpected EOF
+lsize	lz4	5050	79cec544	2708	EOF
+lsize.cut1	lz4	0	00000000	1	unexpected EOF
+lsize.cut13	lz4	0	00000000	13	unexpected EOF
+lsize.cut1354	lz4	0	00000000	1354	unexpected EOF
+lsize.cut2031	lz4	0	00000000	2031	unexpected EOF
+lsize.cut2700	lz4	5050	79cec544	2700	unexpected EOF
+lsize.cut2702	lz4	5050	79cec544	2702	unexpected EOF
+lsize.cut2703	lz4	5050	79cec544	2703	unexpected EOF
+lsize.cut2704	lz4	5050	79cec544	2704	unexpected EOF
+lsize.cut2705	lz4	5050	79cec544	2705	unexpected EOF
+lsize.cut2707	lz4	5050	79cec544	2707	unexpected EOF
+lsize.cut3	lz4	0	00000000	3	unexpected EOF
+lsize.cut338	lz4	0	00000000	338	unexpected EOF
+lsize.cut5	lz4	0	00000000	5	unexpected EOF
+lsize.cut677	lz4	0	00000000	677	unexpected EOF
+lsize.cut8	lz4	0	00000000	8	unexpected EOF
+lsize.flip0	lz4	0	00000000	4	lz4: bad magic number
+lsize.flip10	lz4	0	00000000	15	lz4: invalid header checksum: got 2d; expected 8d
+lsize.flip12	lz4	0	00000000	15	lz4: invalid header checksum: got dd; expected 8d
+lsize.flip1354	lz4	5050	e06171a7	2708	lz4: invalid frame checksum: got 6d27df15; expected 67e11a36
+lsize.flip2031	lz4	5050	060164eb	2708	lz4: invalid frame checksum: got 93f3ed2f; expected 67e11a36
+lsize.flip2700	lz4	5050	79cec544	2708	unexpected EOF
+lsize.flip2702	lz4	5050	79cec544	2704	lz4: invalid block size
+lsize.flip2703	lz4	5050	79cec544	2704	lz4: invalid block size
+lsize.flip2704	lz4	5050	79cec544	2708	lz4: invalid frame checksum: got 67e11a36; expected 67e11a6c
+lsize.flip2705	lz4	5050	79cec544	2708	lz4: invalid frame checksum: got 67e11a36; expected 67e14036
+lsize.flip2706	lz4	5050	79cec544	2708	lz4: invalid frame checksum: got 67e11a36; expected 67bb1a36
+lsize.flip2707	lz4	5050	79cec544	2708	lz4: invalid frame checksum: got 67e11a36; expected 3de11a36
+lsize.flip5	lz4	0	00000000	15	lz4: invalid header checksum: got 34; expected 8d
+lsize.flip6	lz4	0	00000000	15	lz4: invalid header checksum: got 35; expected 8d
+lsize.flip677	lz4	0	00000000	2700	lz4: invalid source or destination buffer too short
+lsize.flip8	lz4	0	00000000	15	lz4: invalid header checksum: got d6; expected 8d
+lskip	lz4	301	fa0fd22d	280	EOF
+lsmall	lz4	403	c51d7c4d	342	EOF
+lsmall.cut1	lz4	0	00000000	1	unexpected EOF
+lsmall.cut13	lz4	0	00000000	13	unexpected EOF
+lsmall.cut171	lz4	0	00000000	171	unexpected EOF
+lsmall.cut256	lz4	0	00000000	256	unexpected EOF
+lsmall.cut3	lz4	0	00000000	3	unexpected EOF
+lsmall.cut334	lz4	403	c51d7c4d	334	unexpected EOF
+lsmall.cut336	lz4	403	c51d7c4d	336	unexpected EOF
+lsmall.cut337	lz4	403	c51d7c4d	337	unexpected EOF
+lsmall.cut338	lz4	403	c51d7c4d	338	unexpected EOF
+lsmall.cut339	lz4	403	c51d7c4d	339	unexpected EOF
+lsmall.cut341	lz4	403	c51d7c4d	341	unexpected EOF
+lsmall.cut42	lz4	0	00000000	42	unexpected EOF
+lsmall.cut5	lz4	0	00000000	5	unexpected EOF
+lsmall.cut8	lz4	0	00000000	8	unexpected EOF
+lsmall.cut85	lz4	0	00000000	85	unexpected EOF
+lsmall.flip0	lz4	0	00000000	4	lz4: bad magic number
+lsmall.flip10	lz4	0	00000000	11	lz4: invalid block size
+lsmall.flip12	lz4	0	00000000	334	lz4: invalid source or destination buffer too short
+lsmall.flip171	lz4	0	00000000	334	lz4: invalid source or destination buffer too short
+lsmall.flip256	lz4	403	44b69086	342	lz4: invalid frame checksum: got 9d13967a; expected c96e3b54
+lsmall.flip334	lz4	403	c51d7c4d	342	unexpected EOF
+lsmall.flip336	lz4	403	c51d7c4d	338	lz4: invalid block size
+lsmall.flip337	lz4	403	c51d7c4d	338	lz4: invalid block size
+lsmall.flip338	lz4	403	c51d7c4d	342	lz4: invalid frame checksum: got c96e3b54; expected c96e3b0e
+lsmall.flip339	lz4	403	c51d7c4d	342	lz4: invalid frame checksum: got c96e3b54; expected c96e6154
+lsmall.flip340	lz4	403	c51d7c4d	342	lz4: invalid frame checksum: got c96e3b54; expected c9343b54
+lsmall.flip341	lz4	403	c51d7c4d	342	lz4: invalid frame checksum: got c96e3b54; expected 936e3b54
+lsmall.flip5	lz4	0	00000000	7	lz4: invalid header checksum: got 58; expected b9
+lsmall.flip6	lz4	0	00000000	7	lz4: invalid header checksum: got b9; expected e3
+lsmall.flip8	lz4	0	00000000	342	unexpected EOF
+lsmall.flip85	lz4	403	4fcb2438	342	lz4: invalid frame checksum: got 9a521c96; expected c96e3b54
+ltrail_junk	lz4	301	fa0fd22d	271	lz4: bad magic number
+ltrail_magic	lz4	301	fa0fd22d	271	unexpected EOF
+ltrail_two	lz4	301	fa0fd22d	269	unexpected EOF
+ltrail_zero	lz4	301	fa0fd22d	271	lz4: bad magic number
+ltwo	lz4	602	e189e9bf	534	EOF
+ltwo.cut1	lz4	0	00000000	1	unexpected EOF
+ltwo.cut13	lz4	0	00000000	13	unexpected EOF
+ltwo.cut133	lz4	0	00000000	133	unexpected EOF
+ltwo.cut267	lz4	301	fa0fd22d	267	EOF
+ltwo.cut3	lz4	0	00000000	3	unexpected EOF
+ltwo.cut400	lz4	301	fa0fd22d	400	unexpected EOF
+ltwo.cut5	lz4	0	00000000	5	unexpected EOF
+ltwo.cut526	lz4	602	e189e9bf	526	unexpected EOF
+ltwo.cut528	lz4	602	e189e9bf	528	unexpected EOF
+ltwo.cut529	lz4	602	e189e9bf	529	unexpected EOF
+ltwo.cut530	lz4	602	e189e9bf	530	unexpected EOF
+ltwo.cut531	lz4	602	e189e9bf	531	unexpected EOF
+ltwo.cut533	lz4	602	e189e9bf	533	unexpected EOF
+ltwo.cut66	lz4	0	00000000	66	unexpected EOF
+ltwo.cut8	lz4	0	00000000	8	unexpected EOF
+ltwo.flip0	lz4	0	00000000	4	lz4: bad magic number
+ltwo.flip10	lz4	0	00000000	11	lz4: invalid block size
+ltwo.flip12	lz4	0	00000000	259	lz4: invalid source or destination buffer too short
+ltwo.flip133	lz4	301	7c237e6e	267	lz4: invalid frame checksum: got 34b9ac82; expected 20da68dd
+ltwo.flip267	lz4	301	fa0fd22d	271	lz4: bad magic number
+ltwo.flip400	lz4	602	67a545fc	534	lz4: invalid frame checksum: got 34b9ac82; expected 20da68dd
+ltwo.flip5	lz4	0	00000000	7	lz4: invalid header checksum: got 58; expected b9
+ltwo.flip526	lz4	602	e189e9bf	534	unexpected EOF
+ltwo.flip528	lz4	602	e189e9bf	530	lz4: invalid block size
+ltwo.flip529	lz4	602	e189e9bf	530	lz4: invalid block size
+ltwo.flip530	lz4	602	e189e9bf	534	lz4: invalid frame checksum: got 20da68dd; expected 20da6887
+ltwo.flip531	lz4	602	e189e9bf	534	lz4: invalid frame checksum: got 20da68dd; expected 20da32dd
+ltwo.flip532	lz4	602	e189e9bf	534	lz4: invalid frame checksum: got 20da68dd; expected 208068dd
+ltwo.flip533	lz4	602	e189e9bf	534	lz4: invalid frame checksum: got 20da68dd; expected 7ada68dd
+ltwo.flip6	lz4	0	00000000	7	lz4: invalid header checksum: got b9; expected e3
+ltwo.flip8	lz4	0	00000000	534	unexpected EOF
+zbest	zst	4033	6946e881	988	EOF
+zbig	zst	141315	eedda6a6	2092	EOF
+zbig.cut1	zst	0	00000000	1	unexpected EOF
+zbig.cut1046	zst	0	00000000	1046	unexpected EOF
+zbig.cut13	zst	0	00000000	13	unexpected EOF
+zbig.cut1569	zst	0	00000000	1569	unexpected EOF
+zbig.cut2084	zst	131072	208dc140	2084	unexpected EOF
+zbig.cut2086	zst	131072	208dc140	2086	unexpected EOF
+zbig.cut2087	zst	131072	208dc140	2087	unexpected EOF
+zbig.cut2088	zst	131072	208dc140	2088	unexpected EOF
+zbig.cut2089	zst	131072	208dc140	2089	unexpected EOF
+zbig.cut2091	zst	131072	208dc140	2091	unexpected EOF
+zbig.cut261	zst	0	00000000	261	unexpected EOF
+zbig.cut3	zst	0	00000000	3	unexpected EOF
+zbig.cut5	zst	0	00000000	5	unexpected EOF
+zbig.cut523	zst	0	00000000	523	unexpected EOF
+zbig.cut8	zst	0	00000000	8	unexpected EOF
+zbig.flip0	zst	0	00000000	4	invalid input: magic number mismatch
+zbig.flip10	zst	0	00000000	2092	maximum output size exceeded
+zbig.flip1046	zst	141315	dc9eef86	2092	CRC check failed
+zbig.flip12	zst	0	00000000	2092	fse decompress returned: output size (256) > DecompressLimit (255)
+zbig.flip1569	zst	0	00000000	2092	unexpected literal count, want 1 bytes, but only 0 is available
+zbig.flip2084	zst	131072	208dc140	2092	13 extra bits on block, should be 0
+zbig.flip2086	zst	131072	208dc140	2092	7 extra bits on block, should be 0
+zbig.flip2087	zst	131072	208dc140	2092	19 extra bits on block, should be 0
+zbig.flip2088	zst	141315	eedda6a6	2092	CRC check failed
+zbig.flip2089	zst	141315	eedda6a6	2092	CRC check failed
+zbig.flip2090	zst	141315	eedda6a6	2092	CRC check failed
+zbig.flip2091	zst	141315	eedda6a6	2092	CRC check failed
+zbig.flip5	zst	0	00000000	2092	output bigger than max block size (81920)
+zbig.flip523	zst	141315	1bcaca00	2092	CRC check failed
+zbig.flip6	zst	0	00000000	9	invalid input: reserved block type encountered
+zbig.flip8	zst	0	00000000	9	invalid input: compressed size too big
+zncrc	zst	30286	893e6dbb	2075	EOF
+zncrc.cut1	zst	0	00000000	1	unexpected EOF
+zncrc.cut1037	zst	0	00000000	1037	unexpected EOF
+zncrc.cut13	zst	0	00000000	13	unexpected EOF
+zncrc.cut1556	zst	0	00000000	1556	unexpected EOF
+zncrc.cut2067	zst	0	00000000	2067	unexpected EOF
+zncrc.cut2069	zst	0	00000000	2069	unexpected EOF
+zncrc.cut2070	zst	0	00000000	2070	unexpected EOF
+zncrc.cut2071	zst	0	00000000	2071	unexpected EOF
+zncrc.cut2072	zst	0	00000000	2072	unexpected EOF
+zncrc.cut2074	zst	0	00000000	2074	unexpected EOF
+zncrc.cut259	zst	0	00000000	259	unexpected EOF
+zncrc.cut3	zst	0	00000000	3	unexpected EOF
+zncrc.cut5	zst	0	00000000	5	unexpected EOF
+zncrc.cut518	zst	0	00000000	518	unexpected EOF
+zncrc.cut8	zst	0	00000000	8	unexpected EOF
+zncrc.flip0	zst	0	00000000	4	invalid input: magic number mismatch
+zncrc.flip10	zst	0	00000000	2075	tableLog too large
+zncrc.flip1037	zst	0	00000000	2075	unexpected literal count, want 5 bytes, but only 4 is available
+zncrc.flip12	zst	0	00000000	2075	literal output size mismatch want 882, got 448
+zncrc.flip1556	zst	0	00000000	2075	unexpected literal count, want 60 bytes, but only 34 is available
+zncrc.flip2067	zst	0	00000000	2075	unexpected literal count, want 59 bytes, but only 55 is available
+zncrc.flip2069	zst	0	00000000	2075	unexpected literal count, want 2 bytes, but only 1 is available
+zncrc.flip2070	zst	0	00000000	2075	unexpected literal count, want 3 bytes, but only 2 is available
+zncrc.flip2071	zst	0	00000000	2075	unexpected literal count, want 4 bytes, but only 3 is available
+zncrc.flip2072	zst	0	00000000	2075	unexpected literal count, want 2 bytes, but only 1 is available
+zncrc.flip2073	zst	0	00000000	2075	unexpected literal count, want 59 bytes, but only 0 is available
+zncrc.flip2074	zst	0	00000000	2075	unexpected literal count, want 2 bytes, but only 1 is available
+zncrc.flip5	zst	0	00000000	2075	output bigger than max block size (30228)
+zncrc.flip518	zst	0	00000000	2075	unexpected literal count, want 3 bytes, but only 2 is available
+zncrc.flip6	zst	0	00000000	2075	output bigger than max block size (12366)
+zncrc.flip8	zst	0	00000000	863	unexpected EOF
+znoise	zst	3000	0c312c03	3014	EOF
+znoise.cut1	zst	0	00000000	1	unexpected EOF
+znoise.cut13	zst	0	00000000	13	unexpected EOF
+znoise.cut1507	zst	0	00000000	1507	unexpected EOF
+znoise.cut2260	zst	0	00000000	2260	unexpected EOF
+znoise.cut3	zst	0	00000000	3	unexpected EOF
+znoise.cut3006	zst	0	00000000	3006	unexpected EOF
+znoise.cut3008	zst	0	00000000	3008	unexpected EOF
+znoise.cut3009	zst	0	00000000	3009	unexpected EOF
+znoise.cut3010	zst	0	00000000	3010	unexpected EOF
+znoise.cut3011	zst	0	00000000	3011	unexpected EOF
+znoise.cut3013	zst	0	00000000	3013	unexpected EOF
+znoise.cut376	zst	0	00000000	376	unexpected EOF
+znoise.cut5	zst	0	00000000	5	unexpected EOF
+znoise.cut753	zst	0	00000000	753	unexpected EOF
+znoise.cut8	zst	0	00000000	8	unexpected EOF
+znoise.flip0	zst	0	00000000	4	invalid input: magic number mismatch
+znoise.flip10	zst	3000	8820f0db	3014	CRC check failed
+znoise.flip12	zst	3000	9b2c73aa	3014	CRC check failed
+znoise.flip1507	zst	3000	6cc09502	3014	CRC check failed
+znoise.flip2260	zst	3000	b61ae4ea	3014	CRC check failed
+znoise.flip3006	zst	3000	a881c3c5	3014	CRC check failed
+znoise.flip3008	zst	3000	4c6599dd	3014	CRC check failed
+znoise.flip3009	zst	3000	878f94e9	3014	CRC check failed
+znoise.flip3010	zst	3000	0c312c03	3014	CRC check failed
+znoise.flip3011	zst	3000	0c312c03	3014	CRC check failed
+znoise.flip3012	zst	3000	0c312c03	3014	CRC check failed
+znoise.flip3013	zst	3000	0c312c03	3014	CRC check failed
+znoise.flip5	zst	3000	0c312c03	3014	frame size does not match size on stream
+znoise.flip6	zst	3000	0c312c03	3014	frame size does not match size on stream
+znoise.flip753	zst	3000	33cd269f	3014	CRC check failed
+znoise.flip8	zst	248	f334d7bc	266	frame size does not match size on stream
+zrle	zst	20000	cabd8731	15	EOF
+zrle.cut1	zst	0	00000000	1	unexpected EOF
+zrle.cut10	zst	0	00000000	10	unexpected EOF
+zrle.cut11	zst	0	00000000	11	unexpected EOF
+zrle.cut12	zst	0	00000000	12	unexpected EOF
+zrle.cut13	zst	0	00000000	13	unexpected EOF
+zrle.cut14	zst	0	00000000	14	unexpected EOF
+zrle.cut3	zst	0	00000000	3	unexpected EOF
+zrle.cut5	zst	0	00000000	5	unexpected EOF
+zrle.cut7	zst	0	00000000	7	unexpected EOF
+zrle.cut8	zst	0	00000000	8	unexpected EOF
+zrle.cut9	zst	0	00000000	9	unexpected EOF
+zrle.flip0	zst	0	00000000	4	invalid input: magic number mismatch
+zrle.flip10	zst	20000	d924de80	15	CRC check failed
+zrle.flip11	zst	20000	cabd8731	15	CRC check failed
+zrle.flip12	zst	20000	cabd8731	15	CRC check failed
+zrle.flip13	zst	20000	cabd8731	15	CRC check failed
+zrle.flip14	zst	20000	cabd8731	15	CRC check failed
+zrle.flip3	zst	0	00000000	4	invalid input: magic number mismatch
+zrle.flip5	zst	20000	cabd8731	15	frame size does not match size on stream
+zrle.flip6	zst	0	00000000	10	window size exceeded
+zrle.flip7	zst	0	00000000	10	window size exceeded
+zrle.flip8	zst	17760	a6fd7123	15	frame size does not match size on stream
+zrle.flip9	zst	0	00000000	10	window size exceeded
+zskip	zst	301	fa0fd22d	190	EOF
+zskip_cut	zst	301	fa0fd22d	183	unexpected EOF
+zskip_only	zst	0	00000000	13	EOF
+zsmall	zst	609	d7583107	283	EOF
+zsmall.cut1	zst	0	00000000	1	unexpected EOF
+zsmall.cut13	zst	0	00000000	13	unexpected EOF
+zsmall.cut141	zst	0	00000000	141	unexpected EOF
+zsmall.cut212	zst	0	00000000	212	unexpected EOF
+zsmall.cut275	zst	0	00000000	275	unexpected EOF
+zsmall.cut277	zst	0	00000000	277	unexpected EOF
+zsmall.cut278	zst	0	00000000	278	unexpected EOF
+zsmall.cut279	zst	0	00000000	279	unexpected EOF
+zsmall.cut280	zst	0	00000000	280	unexpected EOF
+zsmall.cut282	zst	0	00000000	282	unexpected EOF
+zsmall.cut3	zst	0	00000000	3	unexpected EOF
+zsmall.cut35	zst	0	00000000	35	unexpected EOF
+zsmall.cut5	zst	0	00000000	5	unexpected EOF
+zsmall.cut70	zst	0	00000000	70	unexpected EOF
+zsmall.cut8	zst	0	00000000	8	unexpected EOF
+zsmall.flip0	zst	0	00000000	4	invalid input: magic number mismatch
+zsmall.flip10	zst	0	00000000	11	invalid input: compressed size too big
+zsmall.flip12	zst	0	00000000	283	maximum output size exceeded
+zsmall.flip141	zst	609	342fceec	283	CRC check failed
+zsmall.flip212	zst	0	00000000	283	unexpected literal count, want 2338 bytes, but only 25 is available
+zsmall.flip275	zst	0	00000000	283	unexpected literal count, want 4 bytes, but only 1 is available
+zsmall.flip277	zst	0	00000000	283	unexpected literal count, want 18055 bytes, but only 180 is available
+zsmall.flip278	zst	0	00000000	283	unexpected literal count, want 37 bytes, but only 33 is available
+zsmall.flip279	zst	609	d7583107	283	CRC check failed
+zsmall.flip280	zst	609	d7583107	283	CRC check failed
+zsmall.flip281	zst	609	d7583107	283	CRC check failed
+zsmall.flip282	zst	609	d7583107	283	CRC check failed
+zsmall.flip5	zst	609	d7583107	283	EOF
+zsmall.flip6	zst	609	d7583107	283	frame size exceeded
+zsmall.flip70	zst	0	00000000	283	literal output size mismatch want 267, got 266
+zsmall.flip8	zst	0	00000000	11	invalid input: reserved block type encountered
+ztrail_junk	zst	301	fa0fd22d	181	invalid input: magic number mismatch
+ztrail_magic	zst	301	fa0fd22d	181	unexpected EOF
+ztrail_two	zst	301	fa0fd22d	179	unexpected EOF
+ztrail_zero	zst	301	fa0fd22d	181	invalid input: magic number mismatch
+ztwo	zst	602	e189e9bf	354	EOF
+ztwo.cut1	zst	0	00000000	1	unexpected EOF
+ztwo.cut13	zst	0	00000000	13	unexpected EOF
+ztwo.cut177	zst	301	fa0fd22d	177	EOF
+ztwo.cut265	zst	301	fa0fd22d	265	unexpected EOF
+ztwo.cut3	zst	0	00000000	3	unexpected EOF
+ztwo.cut346	zst	301	fa0fd22d	346	unexpected EOF
+ztwo.cut348	zst	301	fa0fd22d	348	unexpected EOF
+ztwo.cut349	zst	301	fa0fd22d	349	unexpected EOF
+ztwo.cut350	zst	301	fa0fd22d	350	unexpected EOF
+ztwo.cut351	zst	301	fa0fd22d	351	unexpected EOF
+ztwo.cut353	zst	301	fa0fd22d	353	unexpected EOF
+ztwo.cut44	zst	0	00000000	44	unexpected EOF
+ztwo.cut5	zst	0	00000000	5	unexpected EOF
+ztwo.cut8	zst	0	00000000	8	unexpected EOF
+ztwo.cut88	zst	0	00000000	88	unexpected EOF
+ztwo.flip0	zst	0	00000000	4	invalid input: magic number mismatch
+ztwo.flip10	zst	0	00000000	11	invalid input: compressed size too big
+ztwo.flip12	zst	0	00000000	354	literal output size mismatch want 258, got 164
+ztwo.flip177	zst	301	fa0fd22d	181	invalid input: magic number mismatch
+ztwo.flip265	zst	301	fa0fd22d	354	maximum output size exceeded
+ztwo.flip346	zst	301	fa0fd22d	354	unexpected literal count, want 23 bytes, but only 9 is available
+ztwo.flip348	zst	301	fa0fd22d	354	unexpected literal count, want 405 bytes, but only 79 is available
+ztwo.flip349	zst	301	fa0fd22d	354	unexpected literal count, want 240 bytes, but only 162 is available
+ztwo.flip350	zst	602	e189e9bf	354	CRC check failed
+ztwo.flip351	zst	602	e189e9bf	354	CRC check failed
+ztwo.flip352	zst	602	e189e9bf	354	CRC check failed
+ztwo.flip353	zst	602	e189e9bf	354	CRC check failed
+ztwo.flip5	zst	602	e189e9bf	354	EOF
+ztwo.flip6	zst	301	fa0fd22d	354	frame size does not match size on stream
+ztwo.flip8	zst	0	00000000	11	invalid input: reserved block type encountered
+ztwo.flip88	zst	0	00000000	354	maximum output size exceeded
+b_m.rf0.csv.bz2	bz2	0	00000000	3024	block checksum mismatch
+b_m.rf1.csv.bz2	bz2	0	00000000	3024	block checksum mismatch
+b_m.rf10.csv.bz2	bz2	0	00000000	3024	block checksum mismatch
+b_m.rf11.csv.bz2	bz2	0	00000000	3024	block checksum mismatch
+b_m.rf12.csv.bz2	bz2	0	00000000	1928	failed to find trailer
+b_m.rf13.csv.bz2	bz2	0	00000000	1297	failed to find trailer
+b_m.rf14.csv.bz2	bz2	0	00000000	3024	block checksum mismatch
+b_m.rf15.csv.bz2	bz2	0	00000000	3026	bzip2 data invalid: repeats past end of block
+b_m.rf16.csv.bz2	bz2	0	00000000	1829	failed to find trailer
+b_m.rf17.csv.bz2	bz2	0	00000000	2226	failed to find trailer
+b_m.rf18.csv.bz2	bz2	0	00000000	3024	block checksum mismatch
+b_m.rf19.csv.bz2	bz2	0	00000000	3024	block checksum mismatch
+b_m.rf2.csv.bz2	bz2	0	00000000	3028	block checksum mismatch
+b_m.rf3.csv.bz2	bz2	0	00000000	3024	block checksum mismatch
+b_m.rf4.csv.bz2	bz2	0	00000000	3028	block checksum mismatch
+b_m.rf5.csv.bz2	bz2	0	00000000	3024	block checksum mismatch
+b_m.rf6.csv.bz2	bz2	0	00000000	3024	block checksum mismatch
+b_m.rf7.csv.bz2	bz2	0	00000000	115	failed to find trailer
+b_m.rf8.csv.bz2	bz2	0	00000000	3026	block checksum mismatch
+b_m.rf9.csv.bz2	bz2	0	00000000	3026	bzip2 data invalid: repeats past end of block
+b_s.rf0.csv.bz2	bz2	0	00000000	191	bzip2 data invalid: insufficient selector indices for number of symbols
+b_s.rf1.csv.bz2	bz2	0	00000000	4	wrong file magic: caca
+b_s.rf10.csv.bz2	bz2	0	00000000	191	block checksum mismatch
+b_s.rf11.csv.bz2	bz2	0	00000000	191	block checksum mismatch
+b_s.rf12.csv.bz2	bz2	0	00000000	84	failed to find trailer
+b_s.rf13.csv.bz2	bz2	0	00000000	95	failed to find trailer
+b_s.rf14.csv.bz2	bz2	0	00000000	51	failed to find trailer
+b_s.rf15.csv.bz2	bz2	0	00000000	194	block checksum mismatch
+b_s.rf16.csv.bz2	bz2	0	00000000	192	block checksum mismatch
+b_s.rf17.csv.bz2	bz2	0	00000000	143	failed to find trailer
+b_s.rf18.csv.bz2	bz2	0	00000000	193	block checksum mismatch
+b_s.rf19.csv.bz2	bz2	0	00000000	191	failed to find trailer
+b_s.rf2.csv.bz2	bz2	0	00000000	193	bzip2 data invalid: invalid number of Huffman trees
+b_s.rf3.csv.bz2	bz2	0	00000000	191	bzip2 data invalid: tree index too large
+b_s.rf4.csv.bz2	bz2	0	00000000	126	failed to find trailer
+b_s.rf5.csv.bz2	bz2	0	00000000	68	failed to find trailer
+b_s.rf6.csv.bz2	bz2	0	00000000	23	failed to find trailer
+b_s.rf7.csv.bz2	bz2	0	00000000	191	block checksum mismatch
+b_s.rf8.csv.bz2	bz2	0	00000000	191	bzip2 data invalid: insufficient selector indices for number of symbols
+b_s.rf9.csv.bz2	bz2	0	00000000	185	failed to find trailer
+g_dyn.rf0.csv.gz	gz	0	00000000	895	flate: corrupt input before offset 42
+g_dyn.rf1.csv.gz	gz	324	3be5a817	194	unexpected EOF
+g_dyn.rf10.csv.gz	gz	0	00000000	895	flate: corrupt input before offset 137
+g_dyn.rf11.csv.gz	gz	0	00000000	897	flate: corrupt input before offset 410
+g_dyn.rf12.csv.gz	gz	3020	b1e8c60d	895	gzip: invalid checksum
+g_dyn.rf13.csv.gz	gz	1290	4389d250	484	unexpected EOF
+g_dyn.rf14.csv.gz	gz	1125	903e8f37	440	unexpected EOF
+g_dyn.rf15.csv.gz	gz	0	00000000	895	flate: corrupt input before offset 271
+g_dyn.rf16.csv.gz	gz	0	00000000	895	flate: corrupt input before offset 100
+g_dyn.rf17.csv.gz	gz	0	00000000	895	flate: corrupt input before offset 180
+g_dyn.rf18.csv.gz	gz	0	00000000	898	flate: corrupt input before offset 490
+g_dyn.rf19.csv.gz	gz	1074	51d82298	423	unexpected EOF
+g_dyn.rf2.csv.gz	gz	3028	da3143d2	895	gzip: invalid checksum
+g_dyn.rf3.csv.gz	gz	3029	14dc78b9	895	gzip: invalid checksum
+g_dyn.rf4.csv.gz	gz	373	902c7a3e	208	unexpected EOF
+g_dyn.rf5.csv.gz	gz	3030	a6e94308	895	gzip: invalid checksum
+g_dyn.rf6.csv.gz	gz	0	00000000	896	flate: corrupt input before offset 42
+g_dyn.rf7.csv.gz	gz	3041	06da2042	899	gzip: invalid checksum
+g_dyn.rf8.csv.gz	gz	314	111e58b4	191	unexpected EOF
+g_dyn.rf9.csv.gz	gz	733	8e675d3f	325	unexpected EOF
+g_fix.rf0.csv.gz	gz	304	c0d50841	210	gzip: invalid checksum
+g_fix.rf1.csv.gz	gz	301	fa0fd22d	203	unexpected EOF
+g_fix.rf10.csv.gz	gz	88	47208594	84	unexpected EOF
+g_fix.rf11.csv.gz	gz	330	2235cab5	207	gzip: invalid checksum
+g_fix.rf12.csv.gz	gz	0	00000000	6	NEW:unexpected EOF
+g_fix.rf13.csv.gz	gz	0	00000000	207	flate: corrupt input before offset 188
+g_fix.rf14.csv.gz	gz	0	00000000	207	flate: corrupt input before offset 49
+g_fix.rf15.csv.gz	gz	0	00000000	207	flate: corrupt input before offset 55
+g_fix.rf16.csv.gz	gz	301	4ee3f9e5	207	gzip: invalid checksum
+g_fix.rf17.csv.gz	gz	121	caaae8ca	104	unexpected EOF
+g_fix.rf18.csv.gz	gz	7	5f72c496	18	unexpected EOF
+g_fix.rf19.csv.gz	gz	0	00000000	207	flate: corrupt input before offset 50
+g_fix.rf2.csv.gz	gz	0	00000000	207	flate: corrupt input before offset 20
+g_fix.rf3.csv.gz	gz	0	00000000	208	flate: corrupt input before offset 108
+g_fix.rf4.csv.gz	gz	0	00000000	207	flate: corrupt input before offset 170
+g_fix.rf5.csv.gz	gz	0	00000000	207	flate: corrupt input before offset 132
+g_fix.rf6.csv.gz	gz	0	00000000	208	flate: corrupt input before offset 171
+g_fix.rf7.csv.gz	gz	295	d0daf919	207	gzip: invalid checksum
+g_fix.rf8.csv.gz	gz	0	00000000	211	flate: corrupt input before offset 134
+g_fix.rf9.csv.gz	gz	304	a54e0d37	210	gzip: invalid checksum
+g_fls.rf0.csv.gz	gz	2026	53125c95	833	gzip: invalid checksum
+g_fls.rf1.csv.gz	gz	700	31f239ef	305	unexpected EOF
+g_fls.rf10.csv.gz	gz	2018	afbb6996	833	gzip: invalid checksum
+g_fls.rf11.csv.gz	gz	2014	c6f32dc1	833	gzip: invalid checksum
+g_fls.rf12.csv.gz	gz	1728	47b74012	732	unexpected EOF
+g_fls.rf13.csv.gz	gz	2028	ea038981	837	gzip: invalid checksum
+g_fls.rf14.csv.gz	gz	0	00000000	833	flate: corrupt input before offset 599
+g_fls.rf15.csv.gz	gz	0	00000000	833	flate: corrupt input before offset 96
+g_fls.rf16.csv.gz	gz	2022	795142ba	833	gzip: invalid checksum
+g_fls.rf17.csv.gz	gz	0	00000000	833	flate: corrupt input before offset 103
+g_fls.rf18.csv.gz	gz	749	abd4c18d	363	unexpected EOF
+g_fls.rf19.csv.gz	gz	2028	38edfab2	836	gzip: invalid checksum
+g_fls.rf2.csv.gz	gz	0	00000000	23	unexpected EOF
+g_fls.rf3.csv.gz	gz	1040	84093358	459	unexpected EOF
+g_fls.rf4.csv.gz	gz	1801	359399fb	754	unexpected EOF
+g_fls.rf5.csv.gz	gz	7	5f72c496	53	unexpected EOF
+g_fls.rf6.csv.gz	gz	0	00000000	835	flate: corrupt input before offset 264
+g_fls.rf7.csv.gz	gz	2013	abaad528	833	gzip: invalid checksum
+g_fls.rf8.csv.gz	gz	2015	854a55ee	833	gzip: invalid checksum
+g_fls.rf9.csv.gz	gz	0	00000000	833	flate: corrupt input before offset 293
+g_sto.rf0.csv.gz	gz	1012	54782427	1038	gzip: invalid checksum
+g_sto.rf1.csv.gz	gz	1012	064f8339	1039	gzip: invalid checksum
+g_sto.rf10.csv.gz	gz	1012	d51e9dae	1035	gzip: invalid checksum
+g_sto.rf11.csv.gz	gz	652	3c2aea04	667	unexpected EOF
+g_sto.rf12.csv.gz	gz	1012	d15d0c43	1038	gzip: invalid checksum
+g_sto.rf13.csv.gz	gz	1012	7802f84a	1037	gzip: invalid checksum
+g_sto.rf14.csv.gz	gz	1012	db09428b	1035	gzip: invalid checksum
+g_sto.rf15.csv.gz	gz	1012	553a983d	1035	gzip: invalid checksum
+g_sto.rf16.csv.gz	gz	344	96165842	359	unexpected EOF
+g_sto.rf17.csv.gz	gz	1012	55fbd50c	1035	gzip: invalid checksum
+g_sto.rf18.csv.gz	gz	1012	3fa3040f	1035	gzip: invalid checksum
+g_sto.rf19.csv.gz	gz	1012	5b8757ed	1035	gzip: invalid checksum
+g_sto.rf2.csv.gz	gz	1012	9dd0f5f5	1035	gzip: invalid checksum
+g_sto.rf3.csv.gz	gz	1012	698f4740	1038	gzip: invalid checksum
+g_sto.rf4.csv.gz	gz	295	6a967ddc	310	unexpected EOF
+g_sto.rf5.csv.gz	gz	1012	cebcbb00	1039	gzip: invalid checksum
+g_sto.rf6.csv.gz	gz	1012	0e797acf	1035	gzip: invalid checksum
+g_sto.rf7.csv.gz	gz	1012	a06483b0	1035	gzip: invalid checksum
+g_sto.rf8.csv.gz	gz	385	db24a129	400	unexpected EOF
+g_sto.rf9.csv.gz	gz	1012	48eb2602	1035	gzip: invalid checksum
+lbck.rf0	lz4	65536	1e10289b	8959	lz4: invalid source or destination buffer too short
+lbck.rf1	lz4	65536	1e10289b	7644	unexpected EOF
+lbck.rf10	lz4	0	00000000	4563	lz4: invalid block checksum: got 3e8a653c; expected eae402f5
+lbck.rf11	lz4	65536	1e10289b	8959	lz4: invalid block checksum: got 370ca6de; expected 8e70a0fd
+lbck.rf12	lz4	65536	1e10289b	7610	unexpected EOF
+lbck.rf13	lz4	0	00000000	4563	lz4: invalid block checksum: got bbf5ab93; expected eae402f5
+lbck.rf14	lz4	65536	1e10289b	8959	lz4: invalid block checksum: got fb2566e1; expected 8e70a0fd
+lbck.rf15	lz4	0	00000000	3370	unexpected EOF
+lbck.rf16	lz4	65536	1e10289b	8959	lz4: invalid block checksum: got 74fe0a76; expected 8e70a0fd
+lbck.rf17	lz4	0	00000000	4563	lz4: invalid source or destination buffer too short
+lbck.rf18	lz4	0	00000000	4563	lz4: invalid source or destination buffer too short
+lbck.rf19	lz4	0	00000000	4563	lz4: invalid source or destination buffer too short
+lbck.rf2	lz4	65536	1e10289b	8959	lz4: invalid source or destination buffer too short
+lbck.rf3	lz4	65536	1e10289b	8959	lz4: invalid block checksum: got ea2a4eb9; expected 8e70a0fd
+lbck.rf4	lz4	0	00000000	617	unexpected EOF
+lbck.rf5	lz4	65536	1e10289b	8959	lz4: invalid source or destination buffer too short
+lbck.rf6	lz4	65536	1e10289b	8959	lz4: invalid source or destination buffer too short
+lbck.rf7	lz4	0	00000000	4563	lz4: invalid block checksum: got 8bc2c6f7; expected eae402f5
+lbck.rf8	lz4	0	00000000	4563	lz4: invalid source or destination buffer too short
+lbck.rf9	lz4	65536	1e10289b	8959	lz4: invalid source or destination buffer too short
+lnoise.rf0	lz4	3000	7d7b98dd	3015	lz4: invalid block size
+lnoise.rf1	lz4	3000	8feb853b	3015	lz4: invalid block size
+lnoise.rf10	lz4	3000	33545f96	3019	lz4: invalid frame checksum: got 33b96e89; expected 1fc6cc4
+lnoise.rf11	lz4	3000	c5aebf0f	3015	lz4: invalid block size
+lnoise.rf12	lz4	3000	17e6c29b	3019	lz4: invalid frame checksum: got a6e7543b; expected 1fc6cc4
+lnoise.rf13	lz4	3000	fbc9e943	3015	lz4: invalid block size
+lnoise.rf14	lz4	3000	e0789a11	3019	lz4: invalid frame checksum: got f0c0355c; expected 1fc6cc4
+lnoise.rf15	lz4	3000	82151317	3019	lz4: invalid frame checksum: got 39918298; expected 1fc6cc4
+lnoise.rf16	lz4	3000	f5f06c7b	3019	lz4: invalid frame checksum: got 1295dc23; expected 1fc6cc4
+lnoise.rf17	lz4	3000	6f783a21	3015	lz4: invalid block size
+lnoise.rf18	lz4	3000	1d28cc4d	3015	lz4: invalid block size
+lnoise.rf19	lz4	3000	537fe754	3015	lz4: invalid block size
+lnoise.rf2	lz4	3000	a11a7468	3019	lz4: invalid frame checksum: got 9b1b738c; expected 1fc6cc4
+lnoise.rf3	lz4	3000	d3c69dd4	3019	lz4: invalid frame checksum: got 4c45696f; expected 1fc6cc4
+lnoise.rf4	lz4	3000	c39ca30e	3019	lz4: invalid frame checksum: got 18ddb1f3; expected 1fc6cc4
+lnoise.rf5	lz4	3000	a838c2eb	3015	lz4: invalid block size
+lnoise.rf6	lz4	3000	a926ee3f	3021	unexpected EOF
+lnoise.rf7	lz4	3000	c68e3f3c	3015	lz4: invalid block size
+lnoise.rf8	lz4	3000	ad3d4a73	3015	lz4: invalid block size
+lnoise.rf9	lz4	3000	35a9d48e	3019	lz4: invalid frame checksum: got 7c4158aa; expected 1fc6cc4
+lsize.rf0	lz4	0	00000000	1775	unexpected EOF
+lsize.rf1	lz4	0	00000000	2700	lz4: invalid source or destination buffer too short
+lsize.rf10	lz4	0	00000000	2700	lz4: invalid source or destination buffer too short
+lsize.rf11	lz4	0	00000000	120	unexpected EOF
+lsize.rf12	lz4	0	00000000	1839	unexpected EOF
+lsize.rf13	lz4	0	00000000	2700	lz4: invalid source or destination buffer too short
+lsize.rf14	lz4	0	00000000	2700	lz4: invalid source or destination buffer too short
+lsize.rf15	lz4	0	00000000	496	unexpected EOF
+lsize.rf16	lz4	0	00000000	2700	lz4: invalid source or destination buffer too short
+lsize.rf17	lz4	0	00000000	2700	lz4: invalid source or destination buffer too short
+lsize.rf18	lz4	0	00000000	2700	lz4: invalid source or destination buffer too short
+lsize.rf19	lz4	0	00000000	2700	lz4: invalid source or destination buffer too short
+lsize.rf2	lz4	0	00000000	2700	lz4: invalid source or destination buffer too short
+lsize.rf3	lz4	0	00000000	2396	unexpected EOF
+lsize.rf4	lz4	0	00000000	2700	lz4: invalid source or destination buffer too short
+lsize.rf5	lz4	0	00000000	15	lz4: invalid header checksum: got 7e; expected 8d
+lsize.rf6	lz4	0	00000000	2700	lz4: invalid source or destination buffer too short
+lsize.rf7	lz4	0	00000000	240	unexpected EOF
+lsize.rf8	lz4	0	00000000	2700	lz4: invalid source or destination buffer too short
+lsize.rf9	lz4	0	00000000	2275	unexpected EOF
+lsmall.rf0	lz4	403	c6810677	342	lz4: invalid frame checksum: got eed5f0b; expected c96e3b54
+lsmall.rf1	lz4	0	00000000	334	lz4: invalid source or destination buffer too short
+lsmall.rf10	lz4	403	de832643	342	lz4: invalid frame checksum: got 1358a8bb; expected c96e0754
+lsmall.rf11	lz4	403	74b05819	342	lz4: invalid frame checksum: got c60e0fac; expected c96e3b54
+lsmall.rf12	lz4	0	00000000	334	lz4: invalid source or destination buffer too short
+lsmall.rf13	lz4	0	00000000	334	lz4: invalid source or destination buffer too short
+lsmall.rf14	lz4	0	00000000	334	lz4: invalid source or destination buffer too short
+lsmall.rf15	lz4	403	5fb935af	338	lz4: invalid block size
+lsmall.rf16	lz4	0	00000000	259	unexpected EOF
+lsmall.rf17	lz4	0	00000000	334	lz4: invalid source or destination buffer too short
+lsmall.rf18	lz4	403	54db8c41	342	lz4: invalid frame checksum: got f0133329; expected c96e3b54
+lsmall.rf19	lz4	0	00000000	4	lz4: bad magic number
+lsmall.rf2	lz4	403	b1b7b58b	342	lz4: invalid frame checksum: got 697f6f42; expected c96e3b54
+lsmall.rf3	lz4	403	a78ea9c9	342	lz4: invalid frame checksum: got 97199cf7; expected c96e3b54
+lsmall.rf4	lz4	0	00000000	263	unexpected EOF
+lsmall.rf5	lz4	0	00000000	334	lz4: invalid source or destination buffer too short
+lsmall.rf6	lz4	0	00000000	122	unexpected EOF
+lsmall.rf7	lz4	0	00000000	334	lz4: invalid source or destination buffer too short
+lsmall.rf8	lz4	408	584d46b1	342	lz4: invalid frame checksum: got 8584d8f5; expected c96e3b54
+lsmall.rf9	lz4	0	00000000	294	unexpected EOF
+ltwo.rf0	lz4	0	00000000	259	lz4: invalid source or destination buffer too short
+ltwo.rf1	lz4	301	fa0fd22d	281	unexpected EOF
+ltwo.rf10	lz4	301	fa0fd22d	472	unexpected EOF
+ltwo.rf11	lz4	0	00000000	259	lz4: invalid source or destination buffer too short
+ltwo.rf12	lz4	0	00000000	157	unexpected EOF
+ltwo.rf13	lz4	301	d74c75d7	267	lz4: invalid frame checksum: got 6576265; expected 20da68dd
+ltwo.rf14	lz4	301	4e29e667	267	lz4: invalid frame checksum: got 3b9bd37a; expected 20da68dd
+ltwo.rf15	lz4	0	00000000	228	unexpected EOF
+ltwo.rf16	lz4	0	00000000	259	lz4: invalid source or destination buffer too short
+ltwo.rf17	lz4	301	fa0fd22d	499	unexpected EOF
+ltwo.rf18	lz4	0	00000000	48	unexpected EOF
+ltwo.rf19	lz4	0	00000000	259	lz4: invalid source or destination buffer too short
+ltwo.rf2	lz4	301	b4e85a93	267	lz4: invalid frame checksum: got 4e20ff02; expected 20da68dd
+ltwo.rf3	lz4	602	9ee3e404	537	unexpected EOF
+ltwo.rf4	lz4	301	fa0fd22d	271	lz4: bad magic number
+ltwo.rf5	lz4	301	fa0fd22d	420	unexpected EOF
+ltwo.rf6	lz4	0	00000000	40	unexpected EOF
+ltwo.rf7	lz4	0	00000000	259	lz4: invalid source or destination buffer too short
+ltwo.rf8	lz4	602	e189e9bf	530	lz4: invalid block size
+ltwo.rf9	lz4	301	3a169038	267	lz4: invalid frame checksum: got a13e9c8a; expected 20da68dd
+zbig.rf0	zst	0	00000000	2033	unexpected EOF
+zbig.rf1	zst	0	00000000	2075	maximum output size exceeded
+zbig.rf10	zst	0	00000000	2075	unexpected literal count, want 2 bytes, but only 1 is available
+zbig.rf11	zst	0	00000000	2092	unexpected literal count, want 13 bytes, but only 3 is available
+zbig.rf12	zst	0	00000000	2092	unexpected literal count, want 57 bytes, but only 41 is available
+zbig.rf13	zst	0	00000000	2092	unexpected literal count, want 1 bytes, but only 0 is available
+zbig.rf14	zst	141315	7178accf	2092	CRC check failed
+zbig.rf15	zst	141315	319df722	2092	CRC check failed
+zbig.rf16	zst	0	00000000	2092	unexpected literal count, want 3 bytes, but only 0 is available
+zbig.rf17	zst	141315	2f7e0445	2092	CRC check failed
+zbig.rf18	zst	0	00000000	2093	maximum output size exceeded
+zbig.rf19	zst	0	00000000	2092	unexpected literal count, want 2 bytes, but only 0 is available
+zbig.rf2	zst	0	00000000	2092	unexpected literal count, want 13 bytes, but only 1 is available
+zbig.rf3	zst	0	00000000	2092	unexpected literal count, want 5 bytes, but only 0 is available
+zbig.rf4	zst	0	00000000	2092	unexpected literal count, want 4 bytes, but only 3 is available
+zbig.rf5	zst	0	00000000	2093	unexpected literal count, want 4 bytes, but only 3 is available
+zbig.rf6	zst	0	00000000	535	unexpected EOF
+zbig.rf7	zst	0	00000000	2046	unexpected EOF
+zbig.rf8	zst	141315	e3a08abb	2092	CRC check failed
+zbig.rf9	zst	0	00000000	2092	unexpected literal count, want 2 bytes, but only 1 is available
+zncrc.rf0	zst	0	00000000	484	unexpected EOF
+zncrc.rf1	zst	30286	de9ff764	2075	EOF
+zncrc.rf10	zst	0	00000000	2075	match offset (9898) bigger than current history (9759)
+zncrc.rf11	zst	0	00000000	2075	unexpected literal count, want 1 bytes, but only 0 is available
+zncrc.rf12	zst	30286	2405a4ac	2075	EOF
+zncrc.rf13	zst	0	00000000	438	unexpected EOF
+zncrc.rf14	zst	0	00000000	518	unexpected EOF
+zncrc.rf15	zst	0	00000000	1502	unexpected EOF
+zncrc.rf16	zst	0	00000000	2075	literal output size mismatch want 882, got 881
+zncrc.rf17	zst	0	00000000	2075	literal output size mismatch want 882, got 881
+zncrc.rf18	zst	0	00000000	2075	unexpected literal count, want 4 bytes, but only 2 is available
+zncrc.rf19	zst	0	00000000	2075	unexpected literal count, want 13 bytes, but only 2 is available
+zncrc.rf2	zst	0	00000000	2078	unexpected literal count, want 1 bytes, but only 0 is available
+zncrc.rf3	zst	0	00000000	343	unexpected EOF
+zncrc.rf4	zst	0	00000000	2075	unexpected literal count, want 13 bytes, but only 6 is available
+zncrc.rf5	zst	0	00000000	1064	unexpected EOF
+zncrc.rf6	zst	0	00000000	2075	unexpected literal count, want 2 bytes, but only 0 is available
+zncrc.rf7	zst	0	00000000	2075	unexpected literal count, want 1 bytes, but only 0 is available
+zncrc.rf8	zst	0	00000000	2075	unexpected literal count, want 57 bytes, but only 4 is available
+zncrc.rf9	zst	30286	4a331136	2075	EOF
+zsmall.rf0	zst	0	00000000	111	unexpected EOF
+zsmall.rf1	zst	0	00000000	283	corrupt input: weights tableLog too big
+zsmall.rf10	zst	0	00000000	283	rle symbol 160 >= max 31
+zsmall.rf11	zst	0	00000000	284	maximum output size exceeded
+zsmall.rf12	zst	0	00000000	82	unexpected EOF
+zsmall.rf13	zst	0	00000000	283	unexpected literal count, want 8 bytes, but only 5 is available
+zsmall.rf14	zst	0	00000000	283	literal output size mismatch want 267, got 266
+zsmall.rf15	zst	0	00000000	283	unexpected literal count, want 3206 bytes, but only 31 is available
+zsmall.rf16	zst	0	00000000	284	unexpected literal count, want 1432 bytes, but only 247 is available
+zsmall.rf17	zst	0	00000000	284	corrupt block: reserved bits not zero
+zsmall.rf18	zst	0	00000000	4	invalid input: magic number mismatch
+zsmall.rf19	zst	0	00000000	283	fse decompress returned: unexpected EOF
+zsmall.rf2	zst	0	00000000	141	unexpected EOF
+zsmall.rf3	zst	0	00000000	283	unexpected literal count, want 108 bytes, but only 33 is available
+zsmall.rf4	zst	0	00000000	283	unexpected literal count, want 144 bytes, but only 7 is available
+zsmall.rf5	zst	0	00000000	283	literal output size mismatch want 267, got 266
+zsmall.rf6	zst	0	00000000	285	unexpected literal count, want 28 bytes, but only 22 is available
+zsmall.rf7	zst	0	00000000	283	maximum output size exceeded
+zsmall.rf8	zst	0	00000000	158	unexpected EOF
+zsmall.rf9	zst	0	00000000	285	rle symbol 160 >= max 31
+ztwo.rf0	zst	301	fa0fd22d	190	unexpected EOF
+ztwo.rf1	zst	301	fa0fd22d	181	invalid input: magic number mismatch
+ztwo.rf10	zst	0	00000000	53	unexpected EOF
+ztwo.rf11	zst	0	00000000	119	unexpected EOF
+ztwo.rf12	zst	301	fa0fd22d	358	maximum output size exceeded
+ztwo.rf13	zst	301	fa0fd22d	339	unexpected EOF
+ztwo.rf14	zst	301	fa0fd22d	226	unexpected EOF
+ztwo.rf15	zst	301	e54d253a	354	CRC check failed
+ztwo.rf16	zst	0	00000000	181	rle symbol 162 >= max 36
+ztwo.rf17	zst	0	00000000	354	unexpected literal count, want 146 bytes, but only 38 is available
+ztwo.rf18	zst	0	00000000	134	unexpected EOF
+ztwo.rf19	zst	0	00000000	181	maximum output size exceeded
+ztwo.rf2	zst	0	00000000	354	fse decompress returned: output size (256) > DecompressLimit (255)
+ztwo.rf3	zst	0	00000000	181	maximum output size exceeded
+ztwo.rf4	zst	0	00000000	354	corrupt input: last value not power of two
+ztwo.rf5	zst	602	e189e9bf	354	CRC check failed
+ztwo.rf6	zst	0	00000000	354	unexpected literal count, want 194 bytes, but only 38 is available
+ztwo.rf7	zst	0	00000000	354	fse decompress returned: unexpected EOF
+ztwo.rf8	zst	301	fa0fd22d	354	unexpected literal count, want 256 bytes, but only 26 is available
+ztwo.rf9	zst	0	00000000	181	corrupt input: last value not power of two

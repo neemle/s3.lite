@@ -204,3 +204,16 @@ pub fn errTruncatedInput(err: Option<Error>) -> s3Error {
         cause: err,
     }
 }
+
+/// A Go runtime panic (index out of range, ...) raised while a select request runs. The Go server recovers it in its
+/// generic handler and answers 500 InternalError; a response stream that was not started yet is replaced by that error.
+#[derive(Debug)]
+pub struct GoPanic(pub String);
+
+impl std::fmt::Display for GoPanic {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+
+impl std::error::Error for GoPanic {}

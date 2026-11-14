@@ -40,7 +40,7 @@ impl fmt::Display for ParseError {
 impl std::error::Error for ParseError {}
 
 pub(super) fn io_EOF() -> Error {
-    Error::new(std::io::Error::from(std::io::ErrorKind::UnexpectedEof))
+    Error::new(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "EOF"))
 }
 
 pub(super) fn is_eof(e: &Error) -> bool {
@@ -129,156 +129,8 @@ impl Reader {
         self.offset
     }
 
-    /// readLine reads the next line (with the trailing \r\n normalized to \n).
-    /// Returns Ok(None) at EOF with no data.
-    pub(super) fn readLine(&mut self) -> Result<Option<Vec<char>>> {
-        if self.eof {
-            return Ok(None);
-        }
-        let mut raw: Vec<u8> = Vec::new();
-        let n = self.r.read_until(b'\n', &mut raw)?;
-        if n == 0 {
-            self.eof = true;
-            return Ok(None);
-        }
-        self.offset += n as i64;
-        self.numLine += 1;
-        // For backwards compatibility, drop trailing \r before EOF.
-        if raw.last() != Some(&b'\n') && raw.last() == Some(&b'\r') {
-            raw.pop();
-        }
-        // Normalize \r\n to \n on all input lines.
-        let l = raw.len();
-        if l >= 2 && raw[l - 1] == b'\n' && raw[l - 2] == b'\r' {
-            raw[l - 2] = b'\n';
-            raw.pop();
-        }
-        let s = String::from_utf8_lossy(&raw);
-        Ok(Some(s.chars().collect()))
-    }
-
     pub(super) fn isQuote(&self, c: char) -> bool {
         self.Quote.contains(&c)
-    }
-
-    pub(super) fn readRecord(&mut self) -> Result<Vec<String>> {
-        // Read line (automatically skipping past empty lines and any comments).
-        let mut line: Vec<char>;
-        loop {
-            line = match self.readLine()? {
-                Some(l) => l,
-                None => return Err(io_EOF()),
-            };
-            if self.Comment != '\0' && line.first() == Some(&self.Comment) {
-                continue; // Skip comment lines
-            }
-            if line.is_empty() || (line.len() == 1 && line[0] == '\n') {
-                continue; // Skip empty lines
-            }
-            break;
-        }
-
-        let startLine = self.numLine;
-        let mut record: Vec<String> = Vec::new();
-        let mut pos: usize = 0; // index into line
-
-        'fields: loop {
-            if self.TrimLeadingSpace {
-                while pos < line.len() && line[pos] != '\n' && line[pos].is_whitespace() {
-                    pos += 1;
-                }
-            }
-            if pos >= line.len() || !self.isQuote(line[pos]) {
-                // Non-quoted string field
-                let mut end = pos;
-                while end < line.len() && line[end] != self.Comma && line[end] != '\n' {
-                    end += 1;
-                }
-                let field = &line[pos..end];
-                if !self.LazyQuotes {
-                    if let Some(j) = field.iter().position(|&c| self.isQuote(c)) {
-                        return Err(perr(startLine, self.numLine, pos + j + 1, ErrBareQuote));
-                    }
-                }
-                record.push(field.iter().collect());
-                if end < line.len() && line[end] == self.Comma {
-                    pos = end + 1;
-                    continue 'fields;
-                }
-                break 'fields;
-            }
-
-            // Quoted string field
-            let q = line[pos];
-            let escSame = self.QuoteEscape == '\0' || self.QuoteEscape == q;
-            pos += 1;
-            let mut field = String::new();
-            loop {
-                if pos >= line.len() {
-                    // Hit end of line (copy all data so far); read the next line.
-                    match self.readLine()? {
-                        Some(next) => {
-                            line = next;
-                            pos = 0;
-                            continue;
-                        }
-                        None => {
-                            if !self.LazyQuotes {
-                                return Err(perr(startLine, self.numLine, line.len() + 1, ErrQuote));
-                            }
-                            record.push(field);
-                            break 'fields;
-                        }
-                    }
-                }
-                let c = line[pos];
-                if !escSame && c == self.QuoteEscape {
-                    // Escape character: escaped quote (or escaped escape) becomes literal.
-                    if pos + 1 < line.len() && (line[pos + 1] == q || line[pos + 1] == self.QuoteEscape) {
-                        field.push(line[pos + 1]);
-                        pos += 2;
-                    } else {
-                        field.push(c);
-                        pos += 1;
-                    }
-                } else if c == q {
-                    if escSame && pos + 1 < line.len() && line[pos + 1] == q {
-                        // `""` sequence (append quote).
-                        field.push(q);
-                        pos += 2;
-                    } else if pos + 1 < line.len() && line[pos + 1] == self.Comma {
-                        // `",` sequence (end of field).
-                        record.push(std::mem::take(&mut field));
-                        pos += 2;
-                        continue 'fields;
-                    } else if pos + 1 >= line.len() || line[pos + 1] == '\n' {
-                        // `"\n` sequence (end of line).
-                        record.push(std::mem::take(&mut field));
-                        break 'fields;
-                    } else if self.LazyQuotes {
-                        // `"` sequence (bare quote).
-                        field.push(q);
-                        pos += 1;
-                    } else {
-                        // `"*` sequence (invalid non-escaped quote).
-                        return Err(perr(startLine, self.numLine, pos + 1, ErrQuote));
-                    }
-                } else {
-                    field.push(c);
-                    pos += 1;
-                }
-            }
-        }
-
-        // Check or update the expected fields per record.
-        if self.FieldsPerRecord > 0 {
-            if record.len() as i32 != self.FieldsPerRecord {
-                return Err(perr(startLine, startLine, 1, ErrFieldCount));
-            }
-        } else if self.FieldsPerRecord == 0 {
-            self.FieldsPerRecord = record.len() as i32;
-        }
-        Ok(record)
     }
 }
 

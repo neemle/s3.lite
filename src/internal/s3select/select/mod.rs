@@ -5,6 +5,7 @@ mod part_01_record_reader;
 mod part_02_scan_range_nilable;
 mod part_03_impl_s3_select;
 mod part_04_impl_read_object_read_seek_closer;
+mod request_xml;
 pub use part_01_record_reader::*;
 pub use part_02_scan_range_nilable::*;
 pub use part_03_impl_s3_select::*;

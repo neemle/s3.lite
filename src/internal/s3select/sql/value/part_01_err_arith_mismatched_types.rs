@@ -109,9 +109,15 @@ impl Value {
         match &self.value {
             ValueData::Nil => Ok(b"null".to_vec()),
             ValueData::Bool(b) => Ok(serde_json::to_vec(b)?),
-            ValueData::String(s) => Ok(serde_json::to_vec(s)?),
+            ValueData::String(s) => {
+                let mut out = Vec::new();
+                crate::internal::s3select::jstream::goMarshalString(s, &mut out);
+                Ok(out)
+            }
             ValueData::Int64(i) => Ok(serde_json::to_vec(i)?),
-            ValueData::Float64(f) => Ok(serde_json::to_vec(f)?),
+            // json.Marshal refuses NaN and the infinities
+            ValueData::Float64(f) if !f.is_finite() => Err(anyhow!("json: unsupported value: {}", if f.is_nan() { "NaN" } else if *f > 0.0 { "+Inf" } else { "-Inf" })),
+            ValueData::Float64(f) => Ok(crate::internal::s3select::json::jsonFloat(*f).into_bytes()),
             ValueData::Time(t) => Ok(serde_json::to_vec(&t.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true))?),
             ValueData::Bytes(b) => Ok(b.clone()),
             ValueData::Array(a) => {

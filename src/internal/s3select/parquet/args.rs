@@ -26,15 +26,9 @@ impl ReaderArgs {
     }
 
     // UnmarshalXML - decodes XML data.
-    // TODO(port): xml.Decoder / xml.StartElement have no direct quick-xml equivalent.
-    pub fn UnmarshalXML(&mut self, d: &mut crate::vendor::xml::Decoder, start: &crate::vendor::xml::StartElement) -> Result<()> {
-        // Make subtype to avoid recursive UnmarshalXML().
-        #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-        struct subReaderArgs {
-            unmarshaled: bool,
-        }
-        let mut parsedArgs = subReaderArgs::default();
-        d.DecodeElement(&mut parsedArgs, start)?;
+    pub fn UnmarshalXML(&mut self, d: &mut crate::internal::s3select::xmldecode::Decoder, start: &crate::internal::s3select::xmldecode::StartElement) -> Result<()> {
+        // Make subtype to avoid recursive UnmarshalXML(): a struct without fields, every child element is skipped.
+        d.DecodeStruct(|_, _| Ok(false))?;
 
         self.unmarshaled = true;
         Ok(())
