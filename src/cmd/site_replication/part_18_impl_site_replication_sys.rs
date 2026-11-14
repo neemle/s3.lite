@@ -93,7 +93,7 @@ impl SiteReplicationSys {
             Some(z) => z,
             None => return,
         };
-        let _ = z.s3Peer.DeleteBucket(&GlobalContext, &pathJoin(&[minioMetaBucket, bucketMetaPrefix, deletedBucketsPrefix, bucket]), DeleteBucketOptions::default()).await; // Go ignores the returned error
+        let _ = z.s3Peer.DeleteBucket(&GlobalContext, &pathJoin(&[sysMetaBucket, bucketMetaPrefix, deletedBucketsPrefix, bucket]), DeleteBucketOptions::default()).await; // Go ignores the returned error
     }
 
     /// healBucket creates/deletes the bucket according to latest state across clusters participating in site replication.

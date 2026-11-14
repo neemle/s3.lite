@@ -63,11 +63,11 @@ impl adminAPIHandlers {
 
         let vars = mux::Vars(r);
         let mut updateURL = vars.get("updateURL").cloned().unwrap_or_default();
-        let mode = getMinioMode();
+        let mode = getSrvMode();
         if updateURL == "" {
-            updateURL = minioReleaseInfoURL.to_string();
+            updateURL = srvReleaseInfoURL.to_string();
             if runtime::GOOS == globalWindowsOSName {
-                updateURL = minioReleaseWindowsInfoURL.to_string();
+                updateURL = srvReleaseWindowsInfoURL.to_string();
             }
         }
 
@@ -170,7 +170,7 @@ impl adminAPIHandlers {
 
         let updateStatus = madmin::ServerUpdateStatus {
             CurrentVersion: Version.to_string(),
-            UpdatedVersion: lrTime.format(MinioReleaseTagTimeLayout).to_string(),
+            UpdatedVersion: lrTime.format(SrvReleaseTagTimeLayout).to_string(),
             ..Default::default()
         };
 

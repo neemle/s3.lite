@@ -157,7 +157,7 @@ impl erasureObjects {
                 }
 
                 if parityOrig != parityDrives {
-                    userDefined.insert(minIOErasureUpgraded.to_string(), parityOrig.to_string() + "->" + &parityDrives.to_string());
+                    userDefined.insert(s3liteErasureUpgraded.to_string(), parityOrig.to_string() + "->" + &parityDrives.to_string());
                 }
             }
             let dataDrives = storageDisks.len() as isize - parityDrives;
@@ -249,7 +249,7 @@ impl erasureObjects {
                     continue;
                 }
 
-                writers[i] = Some(newBitrotWriter(disk.clone(), bucket, minioMetaTmpBucket, &tempErasureObj, shardFileSize, DefaultBitrotAlgorithm, erasure.ShardSize()));
+                writers[i] = Some(newBitrotWriter(disk.clone(), bucket, sysMetaTmpBucket, &tempErasureObj, shardFileSize, DefaultBitrotAlgorithm, erasure.ShardSize()));
             }
 
             let mut toEncode: Box<dyn crate::vendor::io::Reader> = Box::new(data.clone_reader());
@@ -431,10 +431,10 @@ impl erasureObjects {
                 }
 
                 // Rename the successfully written temporary object to final location.
-                if let Err(err) = self.checkReplicaContent(bucket, object, minioMetaTmpBucket, &tempObj, &partsMetadata, &onlineDisks, &opts).await {
+                if let Err(err) = self.checkReplicaContent(bucket, object, sysMetaTmpBucket, &tempObj, &partsMetadata, &onlineDisks, &opts).await {
                     return Err(toObjectErr(err, &[bucket, object]));
                 }
-                let (od, versions, oldDataDir) = match renameData(&onlineDisks, minioMetaTmpBucket, &tempObj, &partsMetadata, bucket, object, writeQuorum).await {
+                let (od, versions, oldDataDir) = match renameData(&onlineDisks, sysMetaTmpBucket, &tempObj, &partsMetadata, bucket, object, writeQuorum).await {
                     Ok(v) => v,
                     Err(err) => {
                         if errors::Is(&err, &errFileNotFound) {
@@ -509,7 +509,7 @@ impl erasureObjects {
             res2
         }.await;
         if let Some(tempObj) = deferDeleteTmp {
-            self.deleteAll(minioMetaTmpBucket, &tempObj).await;
+            self.deleteAll(sysMetaTmpBucket, &tempObj).await;
         }
         if let Some((ns, lkctx)) = held1 {
             ns.Unlock(lkctx);

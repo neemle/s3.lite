@@ -28,7 +28,7 @@ use crate::vendor::expfmt;
 use crate::vendor::procfs;
 use super::*;
 
-pub fn getMinioProcMetrics() -> Arc<MetricsGroupV2> {
+pub fn getSrvProcMetrics() -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(10),
         ..Default::default()
@@ -58,7 +58,7 @@ pub fn getMinioProcMetrics() -> Arc<MetricsGroupV2> {
         if openFDs > 0 {
             metrics.push(
                 MetricV2 {
-                    Description: getMinioFDOpenMD(),
+                    Description: getSrvFDOpenMD(),
                     Value: openFDs as f64,
                     ..Default::default()
                 },
@@ -68,7 +68,7 @@ pub fn getMinioProcMetrics() -> Arc<MetricsGroupV2> {
         if l.OpenFiles > 0 {
             metrics.push(
                 MetricV2 {
-                    Description: getMinioFDLimitMD(),
+                    Description: getSrvFDLimitMD(),
                     Value: l.OpenFiles as f64,
                     ..Default::default()
                 });
@@ -77,7 +77,7 @@ pub fn getMinioProcMetrics() -> Arc<MetricsGroupV2> {
         if io.SyscR > 0 {
             metrics.push(
                 MetricV2 {
-                    Description: getMinIOProcessSysCallRMD(),
+                    Description: getSrvProcessSysCallRMD(),
                     Value: io.SyscR as f64,
                     ..Default::default()
                 });
@@ -86,7 +86,7 @@ pub fn getMinioProcMetrics() -> Arc<MetricsGroupV2> {
         if io.SyscW > 0 {
             metrics.push(
                 MetricV2 {
-                    Description: getMinIOProcessSysCallWMD(),
+                    Description: getSrvProcessSysCallWMD(),
                     Value: io.SyscW as f64,
                     ..Default::default()
                 });
@@ -95,7 +95,7 @@ pub fn getMinioProcMetrics() -> Arc<MetricsGroupV2> {
         if io.ReadBytes > 0 {
             metrics.push(
                 MetricV2 {
-                    Description: getMinioProcessIOReadBytesMD(),
+                    Description: getSrvProcessIOReadBytesMD(),
                     Value: io.ReadBytes as f64,
                     ..Default::default()
                 });
@@ -104,7 +104,7 @@ pub fn getMinioProcMetrics() -> Arc<MetricsGroupV2> {
         if io.WriteBytes > 0 {
             metrics.push(
                 MetricV2 {
-                    Description: getMinioProcessIOWriteBytesMD(),
+                    Description: getSrvProcessIOWriteBytesMD(),
                     Value: io.WriteBytes as f64,
                     ..Default::default()
                 });
@@ -113,7 +113,7 @@ pub fn getMinioProcMetrics() -> Arc<MetricsGroupV2> {
         if io.RChar > 0 {
             metrics.push(
                 MetricV2 {
-                    Description: getMinioProcessIOReadCachedBytesMD(),
+                    Description: getSrvProcessIOReadCachedBytesMD(),
                     Value: io.RChar as f64,
                     ..Default::default()
                 });
@@ -122,7 +122,7 @@ pub fn getMinioProcMetrics() -> Arc<MetricsGroupV2> {
         if io.WChar > 0 {
             metrics.push(
                 MetricV2 {
-                    Description: getMinioProcessIOWriteCachedBytesMD(),
+                    Description: getSrvProcessIOWriteCachedBytesMD(),
                     Value: io.WChar as f64,
                     ..Default::default()
                 });
@@ -131,7 +131,7 @@ pub fn getMinioProcMetrics() -> Arc<MetricsGroupV2> {
         if startTime > 0.0 {
             metrics.push(
                 MetricV2 {
-                    Description: getMinIOProcessStartTimeMD(),
+                    Description: getSrvProcessStartTimeMD(),
                     Value: startTime,
                     ..Default::default()
                 });
@@ -140,7 +140,7 @@ pub fn getMinioProcMetrics() -> Arc<MetricsGroupV2> {
         if *globalBootTime != SystemTime::UNIX_EPOCH {
             metrics.push(
                 MetricV2 {
-                    Description: getMinIOProcessUptimeMD(),
+                    Description: getSrvProcessUptimeMD(),
                     Value: globalBootTime.elapsed().unwrap_or_default().as_secs_f64(),
                     ..Default::default()
                 });
@@ -149,7 +149,7 @@ pub fn getMinioProcMetrics() -> Arc<MetricsGroupV2> {
         if stat.ResidentMemory() > 0 {
             metrics.push(
                 MetricV2 {
-                    Description: getMinIOProcessResidentMemory(),
+                    Description: getSrvProcessResidentMemory(),
                     Value: stat.ResidentMemory() as f64,
                     ..Default::default()
                 });
@@ -158,7 +158,7 @@ pub fn getMinioProcMetrics() -> Arc<MetricsGroupV2> {
         if stat.VirtualMemory() > 0 {
             metrics.push(
                 MetricV2 {
-                    Description: getMinIOProcessVirtualMemory(),
+                    Description: getSrvProcessVirtualMemory(),
                     Value: stat.VirtualMemory() as f64,
                     ..Default::default()
                 });
@@ -167,7 +167,7 @@ pub fn getMinioProcMetrics() -> Arc<MetricsGroupV2> {
         if stat.CPUTime() > 0.0 {
             metrics.push(
                 MetricV2 {
-                    Description: getMinIOProcessCPUTime(),
+                    Description: getSrvProcessCPUTime(),
                     Value: stat.CPUTime(),
                     ..Default::default()
                 });
@@ -185,7 +185,7 @@ pub fn getGoMetrics() -> Arc<MetricsGroupV2> {
     mg.RegisterRead(|ctx: crate::vendor::context::Context| async move {
         let mut metrics: Vec<MetricV2> = Vec::new();
         metrics.push(MetricV2 {
-            Description: getMinIOGORoutineCountMD(),
+            Description: getSrvGORoutineCountMD(),
             Value: runtime::NumGoroutine() as f64,
             ..Default::default()
         });

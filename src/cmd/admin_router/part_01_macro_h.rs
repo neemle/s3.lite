@@ -15,13 +15,13 @@ macro_rules! h {
     ($api:expr, $name:ident) => {{
         let api = $api;
         http::HandlerFunc::named(
-            concat!("github.com/minio/minio/cmd.adminAPIHandlers.", stringify!($name), "-fm"),
+            concat!("cmd.adminAPIHandlers.", stringify!($name), "-fm"),
             move |w, r| Box::pin(async move { api.$name(w, r).await }),
         )
     }};
 }
 
-pub static adminPathPrefix: Lazy<String> = Lazy::new(|| format!("{}{}", minioReservedBucketPath, "/admin"));
+pub static adminPathPrefix: Lazy<String> = Lazy::new(|| format!("{}{}", sysReservedBucketPath, "/admin"));
 pub const adminAPIVersion: &str = madmin::AdminAPIVersion;
 pub static adminAPIVersionPrefix: Lazy<String> = Lazy::new(|| format!("{}{}", SlashSeparator, adminAPIVersion));
 pub const adminAPISiteReplicationDevNull: &str = "/site-replication/devnull";

@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //
-// This file is part of MinIO Object Storage stack
+// This file is part of the s3.lite object storage server
 // (GNU AGPLv3, see original source header)
 
 // "archive/tar", "bufio", "bytes", "context", "errors", "fmt", "io", "io/fs", "os", "path",

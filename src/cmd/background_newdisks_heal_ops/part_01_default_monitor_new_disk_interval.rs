@@ -16,7 +16,7 @@ use super::*;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //
-// This file is part of MinIO Object Storage stack
+// This file is part of the s3.lite object storage server
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published by
@@ -119,7 +119,7 @@ pub async fn loadHealingTracker(ctx: &Context, disk: Option<Arc<dyn StorageAPI>>
     }
     let disk = disk.unwrap();
     let diskID = disk.GetDiskID()?;
-    let b = disk.ReadAll(ctx, minioMetaBucket.to_string(),
+    let b = disk.ReadAll(ctx, sysMetaBucket.to_string(),
         pathJoin(&[bucketMetaPrefix, healingTrackerFilename])).await?;
     let mut h = healingTracker::default();
     h.UnmarshalMsg(&b)?;
@@ -273,14 +273,14 @@ impl healingTracker {
     // second (asynchronous) half of save: publishes the status and writes the marshalled tracker to the disk.
     async fn save_write(ctx: &Context, htrackerBytes: Vec<u8>, snapshot: &healingTracker) -> Result<()> {
         globalBackgroundHealState.updateHealStatus(snapshot);
-        snapshot.disk.as_ref().unwrap().WriteAll(ctx, minioMetaBucket.to_string(),
+        snapshot.disk.as_ref().unwrap().WriteAll(ctx, sysMetaBucket.to_string(),
             pathJoin(&[bucketMetaPrefix, healingTrackerFilename]),
             htrackerBytes).await
     }
 
     // delete the tracker on disk.
     pub async fn delete(&self, ctx: &Context) -> Result<()> {
-        self.disk.as_ref().unwrap().Delete(ctx, minioMetaBucket.to_string(),
+        self.disk.as_ref().unwrap().Delete(ctx, sysMetaBucket.to_string(),
             pathJoin(&[bucketMetaPrefix, healingTrackerFilename]),
             DeleteOptions {
                 Recursive: false,

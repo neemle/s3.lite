@@ -94,9 +94,9 @@ impl<T> AtomicPointer<T> {
 
 // s3.lite configuration related constants.
 
-pub const GlobalMinioDefaultPort: &str = "9000";
+pub const GlobalSrvDefaultPort: &str = "9000";
 
-pub const globalMinioDefaultRegion: &str = "";
+pub const globalSrvDefaultRegion: &str = "";
 // This is a sha256 output of ``arn:aws:iam::s3.lite:user/admin``,
 // this is kept in present form to be compatible with S3 owner ID
 // requirements -
@@ -106,14 +106,14 @@ pub const globalMinioDefaultRegion: &str = "";
 //    It is 64-character obfuscated version of the account ID.
 // ```
 // http://docs.aws.amazon.com/AmazonS3/latest/dev/example-walkthroughs-managing-access-example4.html
-pub const globalMinioDefaultOwnerID: &str = "02d6176db174dc93cb1b899f7c6078f08654445fe8cf1b6ce98d8855f66bdbf4";
-pub const globalMinioDefaultStorageClass: &str = "STANDARD";
+pub const globalSrvDefaultOwnerID: &str = "02d6176db174dc93cb1b899f7c6078f08654445fe8cf1b6ce98d8855f66bdbf4";
+pub const globalSrvDefaultStorageClass: &str = "STANDARD";
 pub const globalWindowsOSName: &str = "windows";
 pub const globalMacOSName: &str = "darwin";
-pub const globalMinioModeFS: &str = "mode-server-fs";
-pub const globalMinioModeErasureSD: &str = "mode-server-xl-single";
-pub const globalMinioModeErasure: &str = "mode-server-xl";
-pub const globalMinioModeDistErasure: &str = "mode-server-distributed-xl";
+pub const globalSrvModeFS: &str = "mode-server-fs";
+pub const globalSrvModeErasureSD: &str = "mode-server-xl-single";
+pub const globalSrvModeErasure: &str = "mode-server-xl";
+pub const globalSrvModeDistErasure: &str = "mode-server-distributed-xl";
 pub const globalDirSuffix: &str = "__XLDIR__";
 pub const globalDirSuffixWithSlash: &str = "__XLDIR__/"; // globalDirSuffix + slashSeparator
 
@@ -250,20 +250,20 @@ pub static globalInplaceUpdateDisabled: AtomicBool = AtomicBool::new(true);
 pub static globalSite: Lazy<PLRwLock<config::Site>> = Lazy::new(|| PLRwLock::new(Default::default()));
 
 // s3.lite local server address (in `host:port` format)
-pub static globalMinioAddr: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new(String::new()));
+pub static globalSrvAddr: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new(String::new()));
 
 // s3.lite default port, can be changed through command line.
-pub static globalMinioPort: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new(GlobalMinioDefaultPort.to_string()));
-pub static globalMinioConsolePort: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new("13333".to_string()));
+pub static globalSrvPort: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new(GlobalSrvDefaultPort.to_string()));
+pub static globalSrvConsolePort: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new("13333".to_string()));
 
 // Holds the host that was passed using --address
-pub static globalMinioHost: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new(String::new()));
+pub static globalSrvHost: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new(String::new()));
 // Holds the host that was passed using --console-address
-pub static globalMinioConsoleHost: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new(String::new()));
+pub static globalSrvConsoleHost: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new(String::new()));
 
 // Holds the possible host endpoint.
-pub static globalMinioEndpoint: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new(String::new()));
-pub static globalMinioEndpointURL: Svc<xnet::URL> = Svc::new();
+pub static globalSrvEndpoint: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new(String::new()));
+pub static globalSrvEndpointURL: Svc<xnet::URL> = Svc::new();
 
 // globalConfigSys server config system.
 pub static globalConfigSys: Svc<ConfigSys> = Svc::new();

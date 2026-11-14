@@ -24,7 +24,7 @@ pub struct TempDir(pub PathBuf);
 
 impl TempDir {
     pub fn new(tag: &str) -> TempDir {
-        let base = std::env::temp_dir().join(format!("silo-golden-{}-{}", tag, std::process::id()));
+        let base = std::env::temp_dir().join(format!("s3lite-golden-{}-{}", tag, std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(&base).unwrap();
         TempDir(base)

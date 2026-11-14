@@ -152,7 +152,7 @@ pub async fn isPutActionAllowedWithCred(bucketName: &str, objectName: &str, r: &
     if action == policy::PutObjectRetentionAction &&
         r.Header.Get(xhttp::AmzObjectLockMode) == "" &&
         r.Header.Get(xhttp::AmzObjectLockRetainUntilDate) == "" &&
-        r.Header.Get(xhttp::MinIOSourceObjectRetentionTimestamp) == "" {
+        r.Header.Get(xhttp::SrvSourceObjectRetentionTimestamp) == "" {
         return ErrNone;
     }
 

@@ -284,7 +284,7 @@ pub fn versionRevision(ver: &xlMetaV2ShallowVersion, metaV: u8) -> revisionKey {
             let mut c = v.ObjectV1.as_ref().unwrap().clone();
             c.Erasure.Index = 0;
             c.Erasure.Checksums = Vec::new();
-            c.Minio.Release = "".to_string();
+            c.Srv.Release = "".to_string();
             versionRevision_writeStrings(&mut h, "meta", c.Meta.as_ref().unwrap_or(&HashMap::new()));
             c.Meta = None;
             // Part checksums are the only other map: one section per part.

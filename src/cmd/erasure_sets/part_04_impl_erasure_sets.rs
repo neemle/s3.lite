@@ -80,7 +80,7 @@ impl erasureSets {
         // !reflect.DeepEqual(s.format, refFormat)
         if serde_json::to_value(&s.format).ok() != serde_json::to_value(&refFormat).ok() {
             // Format is corrupted and unrecognized by the running instance.
-            healingLogIf(ctx, &anyhow!("Unable to heal the newly replaced drives due to format.json inconsistencies; please report this to Silo maintainers at https://github.com/pgsty/silo/issues: {}",
+            healingLogIf(ctx, &anyhow!("Unable to heal the newly replaced drives due to format.json inconsistencies; please report this to s3.lite maintainers at the s3.lite issue tracker: {}",
                 errCorruptedFormat), &[]);
             return (res, Some(errCorruptedFormat.clone().into()));
         }

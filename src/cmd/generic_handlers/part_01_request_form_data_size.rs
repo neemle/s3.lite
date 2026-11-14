@@ -144,8 +144,8 @@ pub fn setRequestLimitMiddleware(h: http::Handler) -> http::Handler {
 }
 
 // Reserved bucket.
-pub const minioReservedBucket: &str = "minio";
-pub const minioReservedBucketPath: &str = "/minio"; // SlashSeparator + sysReservedBucket
+pub const sysReservedBucket: &str = "minio";
+pub const sysReservedBucketPath: &str = "/minio"; // SlashSeparator + sysReservedBucket
 
 pub const loginPathPrefix: &str = "/login"; // SlashSeparator + "login"
 
@@ -176,7 +176,7 @@ pub static redirectPrefixes: Lazy<HashSet<&'static str>> = Lazy::new(|| HashSet:
     "favicon-32x32.png",
     "favicon-96x96.png",
     "index.html",
-    minioReservedBucket,
+    sysReservedBucket,
 ]));
 
 // Fetch redirect location if urlPath satisfies certain
@@ -200,7 +200,7 @@ pub fn getRedirectLocation(r: &http::Request) -> Option<xnet::URL> {
             Err(_) => return None,
         };
         return Some(xnet::URL {
-            Host: crate::vendor::net::JoinHostPort(&xhost.Name, &globalMinioConsolePort.read()),
+            Host: crate::vendor::net::JoinHostPort(&xhost.Name, &globalSrvConsolePort.read()),
             Scheme: (|| -> String {
                 let mut scheme = "http";
                 if r.TLS.is_some() {
@@ -238,12 +238,12 @@ pub fn guessIsMetricsReq(req: Option<&mut http::Request>) -> bool {
     };
     let aType = getRequestAuthType(req);
     ((aType == authTypeAnonymous || aType == authTypeJWT)
-        && req.URL.Path == format!("{}{}", minioReservedBucketPath, prometheusMetricsPathLegacy))
-        || req.URL.Path == format!("{}{}", minioReservedBucketPath, prometheusMetricsV2ClusterPath)
-        || req.URL.Path == format!("{}{}", minioReservedBucketPath, prometheusMetricsV2NodePath)
-        || req.URL.Path == format!("{}{}", minioReservedBucketPath, prometheusMetricsV2BucketPath)
-        || req.URL.Path == format!("{}{}", minioReservedBucketPath, prometheusMetricsV2ResourcePath)
-        || req.URL.Path.starts_with(&format!("{}{}", minioReservedBucketPath, metricsV3Path))
+        && req.URL.Path == format!("{}{}", sysReservedBucketPath, prometheusMetricsPathLegacy))
+        || req.URL.Path == format!("{}{}", sysReservedBucketPath, prometheusMetricsV2ClusterPath)
+        || req.URL.Path == format!("{}{}", sysReservedBucketPath, prometheusMetricsV2NodePath)
+        || req.URL.Path == format!("{}{}", sysReservedBucketPath, prometheusMetricsV2BucketPath)
+        || req.URL.Path == format!("{}{}", sysReservedBucketPath, prometheusMetricsV2ResourcePath)
+        || req.URL.Path.starts_with(&format!("{}{}", sysReservedBucketPath, metricsV3Path))
 }
 
 // guessIsRPCReq - returns true if the request is for an RPC endpoint.
@@ -261,7 +261,7 @@ pub fn guessIsRPCReq(req: Option<&http::Request>) -> bool {
     }
 
     (req.Method == http::MethodPost || req.Method == http::MethodGet)
-        && req.URL.Path.starts_with(&format!("{}{}", minioReservedBucketPath, SlashSeparator))
+        && req.URL.Path.starts_with(&format!("{}{}", sysReservedBucketPath, SlashSeparator))
 }
 
 // Check to allow access to the reserved "bucket" `/minio` for Admin

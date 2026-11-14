@@ -115,7 +115,7 @@ pub fn loadEnvVarsFromFiles() {
 
     if env::IsSet(config::EnvConfigEnvFile) {
         let envConfigFile = env::Get(config::EnvConfigEnvFile, "");
-        let ekvs = match minioEnvironFromFile(&envConfigFile) {
+        let ekvs = match srvEnvironFromFile(&envConfigFile) {
             Ok(e) => e,
             Err(err) => {
                 if !osIsNotExist(&err) {
@@ -162,7 +162,7 @@ pub async fn serverHandleEnvVars() {
             };
             // Look for if URL has invalid values and return error.
             if !isValidXnetURLEndpoint(&u) {
-                let err = anyhow!("URL contains unexpected resources, expected URL to be one of http(s)://console.example.com or a /minio subpath on an API endpoint such as http(s)://silo.example.com/minio: {}", u.String());
+                let err = anyhow!("URL contains unexpected resources, expected URL to be one of http(s)://console.example.com or a /minio subpath on an API endpoint such as http(s)://s3.lite.example.com/s3.lite: {}", u.String());
                 logger::Fatal(&err, "Invalid MINIO_BROWSER_REDIRECT_URL value is environment variable", &[]);
             }
             *globalBrowserRedirectURL.write() = Some(Arc::new(u));
@@ -170,7 +170,7 @@ pub async fn serverHandleEnvVars() {
         globalBrowserRedirect.store(env::Get(config::EnvBrowserRedirect, config::EnableOn) == config::EnableOn, Ordering::SeqCst);
     }
 
-    let serverURL = env::Get(config::EnvMinIOServerURL, "");
+    let serverURL = env::Get(config::EnvSrvServerURL, "");
     if serverURL != "" {
         let mut u = match xnet::ParseHTTPURL(&serverURL) {
             Ok(u) => u,
@@ -181,12 +181,12 @@ pub async fn serverHandleEnvVars() {
         };
         // Look for if URL has invalid values and return error.
         if !isValidXnetURLEndpoint(&u) {
-            let err = anyhow!("URL contains unexpected resources, expected a URL such as http(s)://silo.example.com: {}", u.String());
+            let err = anyhow!("URL contains unexpected resources, expected a URL such as http(s)://s3.lite.example.com: {}", u.String());
             logger::Fatal(&err, "Invalid MINIO_SERVER_URL value is environment variable", &[]);
         }
         u.Path = String::new(); // remove any path component such as `/`
-        *globalMinioEndpoint.write() = u.String();
-        *globalMinioEndpointURL.write() = Some(Arc::new(u));
+        *globalSrvEndpoint.write() = u.String();
+        *globalSrvEndpointURL.write() = Some(Arc::new(u));
     }
 
     match config::ParseBool(&env::Get(config::EnvFSOSync, config::EnableOff)) {
@@ -232,9 +232,9 @@ pub async fn serverHandleEnvVars() {
 
     let publicIPs = env::Get(config::EnvPublicIPs, "");
     if publicIPs.len() != 0 {
-        let minioEndpoints: Vec<&str> = publicIPs.split(config::ValueSeparator).collect();
+        let srvEndpoints: Vec<&str> = publicIPs.split(config::ValueSeparator).collect();
         let mut domainIPs = set::NewStringSet();
-        for endpoint in minioEndpoints.iter() {
+        for endpoint in srvEndpoints.iter() {
             if endpoint.parse::<std::net::IpAddr>().is_err() {
                 // Checking if the IP is a DNS entry.
                 match globalDNSCache.LookupHost(&GlobalContext, endpoint).await {
@@ -244,7 +244,7 @@ pub async fn serverHandleEnvVars() {
                         }
                     }
                     Err(err) => {
-                        logger::FatalIf(Some(&err), "Unable to initialize Silo server with [%s] invalid entry found in MINIO_PUBLIC_IPS", &[endpoint]);
+                        logger::FatalIf(Some(&err), "Unable to initialize s3.lite server with [%s] invalid entry found in MINIO_PUBLIC_IPS", &[endpoint]);
                     }
                 }
             }
@@ -266,7 +266,7 @@ pub async fn serverHandleEnvVars() {
     // re-enable the inherited in-place updater.
     let updateSetting = env::Get(config::EnvUpdate, config::EnableOff);
     if !updateSetting.eq_ignore_ascii_case(config::EnableOff) {
-        logger::Warning("%s=%s is ignored: Silo in-place updates are permanently disabled", &[&config::EnvUpdate, &updateSetting]);
+        logger::Warning("%s=%s is ignored: s3.lite in-place updates are permanently disabled", &[&config::EnvUpdate, &updateSetting]);
     }
     globalInplaceUpdateDisabled.store(true, Ordering::SeqCst);
     if env::IsSet(api::EnvAPIMultipartListing) {
@@ -280,14 +280,14 @@ pub async fn serverHandleEnvVars() {
     // Check all error conditions first
     //nolint:gocritic
     if !env::IsSet(config::EnvRootUser) && env::IsSet(config::EnvRootPassword) {
-        logger::Fatal(&Error::from(config::ErrMissingEnvCredentialRootUser(None)), "Unable to start Silo", &[]);
+        logger::Fatal(&Error::from(config::ErrMissingEnvCredentialRootUser(None)), "Unable to start s3.lite", &[]);
     } else if env::IsSet(config::EnvRootUser) && !env::IsSet(config::EnvRootPassword) {
-        logger::Fatal(&Error::from(config::ErrMissingEnvCredentialRootPassword(None)), "Unable to start Silo", &[]);
+        logger::Fatal(&Error::from(config::ErrMissingEnvCredentialRootPassword(None)), "Unable to start s3.lite", &[]);
     } else if !env::IsSet(config::EnvRootUser) && !env::IsSet(config::EnvRootPassword) {
         if !env::IsSet(config::EnvAccessKey) && env::IsSet(config::EnvSecretKey) {
-            logger::Fatal(&Error::from(config::ErrMissingEnvCredentialAccessKey(None)), "Unable to start Silo", &[]);
+            logger::Fatal(&Error::from(config::ErrMissingEnvCredentialAccessKey(None)), "Unable to start s3.lite", &[]);
         } else if env::IsSet(config::EnvAccessKey) && !env::IsSet(config::EnvSecretKey) {
-            logger::Fatal(&Error::from(config::ErrMissingEnvCredentialSecretKey(None)), "Unable to start Silo", &[]);
+            logger::Fatal(&Error::from(config::ErrMissingEnvCredentialSecretKey(None)), "Unable to start s3.lite", &[]);
         }
     }
 

@@ -32,7 +32,7 @@ use super::*;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //
-// This file is part of MinIO Object Storage stack
+// This file is part of the s3.lite object storage server
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published by
@@ -108,7 +108,7 @@ impl sftpMetrics {
 // - sftp.Filecmd
 pub fn NewSFTPDriver(perms: Arc<ssh::Permissions>, remoteIP: &str) -> sftp::Handlers {
     let handler = Arc::new(sftpDriver {
-        endpoint: format!("127.0.0.1:{}", globalMinioPort.read()),
+        endpoint: format!("127.0.0.1:{}", globalSrvPort.read()),
         permissions: perms,
         remoteIP: remoteIP.to_string(),
     });
@@ -135,7 +135,7 @@ impl http::RoundTripper for forwardForTransport {
 }
 
 impl sftpDriver {
-    pub fn getMinIOClient(&self) -> Result<Arc<minio::Client>> {
+    pub fn getSrvClient(&self) -> Result<Arc<minio::Client>> {
         let f = self;
         let mcreds = credentials::NewStaticV4(
             &f.permissions.CriticalOptions.get("AccessKey").cloned().unwrap_or_default(),
@@ -187,20 +187,20 @@ impl sftpDriver {
             return Err(anyhow!("bucket name cannot be empty"));
         }
 
-        let clnt = f.getMinIOClient()?;
+        let clnt = f.getSrvClient()?;
 
         let obj = clnt.GetObject(&context::Background(), &bucket, &object, minio::GetObjectOptions::default()).await?;
 
         obj.Stat().await?;
 
-        Ok(Arc::new(minioObjectReaderAt::new(obj)))
+        Ok(Arc::new(srvObjectReaderAt::new(obj)))
     }
 }
 
 // srvObjectReaderAt adapts *s3c.Object to io.ReaderAt (sftp::ReaderAt). SFTP clients read 32 KiB at a time, many
 // requests in flight, so the reader fetches aligned READ_BLOCK byte blocks and keeps the last READ_BLOCKS of them: the
 // following requests are answered from memory instead of asking the server for every request.
-pub struct minioObjectReaderAt {
+pub struct srvObjectReaderAt {
     obj: minio::Object,
     blocks: tokio::sync::Mutex<ReadBlocks>,
 }
@@ -215,9 +215,9 @@ struct ReadBlocks {
     order: std::collections::VecDeque<i64>,
 }
 
-impl minioObjectReaderAt {
-    pub fn new(obj: minio::Object) -> minioObjectReaderAt {
-        minioObjectReaderAt { obj, blocks: tokio::sync::Mutex::new(ReadBlocks::default()) }
+impl srvObjectReaderAt {
+    pub fn new(obj: minio::Object) -> srvObjectReaderAt {
+        srvObjectReaderAt { obj, blocks: tokio::sync::Mutex::new(ReadBlocks::default()) }
     }
 
     async fn block(&self, index: i64) -> Result<Arc<Vec<u8>>> {
@@ -241,7 +241,7 @@ impl minioObjectReaderAt {
 }
 
 #[async_trait]
-impl sftp::ReaderAt for minioObjectReaderAt {
+impl sftp::ReaderAt for srvObjectReaderAt {
     async fn ReadAt(&self, buf: &mut [u8], offset: i64) -> Result<usize> {
         let mut copied = 0;
         while copied < buf.len() {

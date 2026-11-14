@@ -8,7 +8,7 @@ use std::io::{BufReader, Read};
 
 // Copyright (c) 2015-2025 MinIO, Inc.
 //
-// This file is part of MinIO Object Storage stack
+// This file is part of the s3.lite object storage server
 // (GNU AGPLv3, see original source header)
 
 // Package cors implements the S3 per-bucket CORS configuration type,

@@ -29,7 +29,7 @@ impl std::error::Error for StorageErr {}
 pub const errMaxVersionsExceeded: StorageErr = StorageErr("maximum versions exceeded, please delete few versions to proceed");
 
 // errUnexpected - unexpected error, requires manual intervention.
-pub const errUnexpected: StorageErr = StorageErr("unexpected error, please report this issue at https://github.com/pgsty/silo/issues");
+pub const errUnexpected: StorageErr = StorageErr("unexpected error, please report this issue at the s3.lite issue tracker");
 
 // errCorruptedFormat - corrupted format.
 pub const errCorruptedFormat: StorageErr = StorageErr("corrupted format");

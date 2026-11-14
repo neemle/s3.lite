@@ -85,7 +85,7 @@ pub fn setRequestValidityMiddleware(h: http::Handler) -> http::Handler {
         }
         // For all other requests reject access to reserved buckets
         let (bucketName, _) = request2BucketObjectName(&r);
-        if isMinioReservedBucket(&bucketName) || isMinioMetaBucket(&bucketName) {
+        if isSysReservedBucket(&bucketName) || isSysMetaBucket(&bucketName) {
             if !guessIsRPCReq(Some(&r)) && !guessIsBrowserReq(&mut r) && !guessIsHealthCheckReq(Some(&mut r)) && !guessIsMetricsReq(Some(&mut r)) && !isAdminReq(&r) && !isKMSReq(&r) {
                 if ok {
                     setTraceFuncName(tc.as_ref().unwrap(), "handler.ValidRequest", true);

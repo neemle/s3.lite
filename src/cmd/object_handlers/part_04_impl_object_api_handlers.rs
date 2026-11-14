@@ -203,9 +203,9 @@ impl objectAPIHandlers {
         if err.is_some() && !proxy.Proxy {
             let err = err.as_ref().unwrap();
             if !objInfo.VersionPurgeStatus.Empty() {
-                w.Header().insert(xhttp::MinIODeleteReplicationStatus.to_string(), vec![objInfo.VersionPurgeStatus.to_string()]);
+                w.Header().insert(xhttp::SrvDeleteReplicationStatus.to_string(), vec![objInfo.VersionPurgeStatus.to_string()]);
             } else if !objInfo.ReplicationStatus.Empty() && objInfo.DeleteMarker {
-                w.Header().insert(xhttp::MinIODeleteMarkerReplicationStatus.to_string(), vec![objInfo.ReplicationStatus.to_string()]);
+                w.Header().insert(xhttp::SrvDeleteMarkerReplicationStatus.to_string(), vec![objInfo.ReplicationStatus.to_string()]);
             }
             // Versioning enabled quite possibly object is deleted might be delete-marker
             // if present set the headers, no idea why AWS S3 sets these headers.
@@ -225,7 +225,7 @@ impl objectAPIHandlers {
                     Err(e) => (objectInfoOfErr(&e).unwrap_or_default(), Some(e)),
                 };
                 if gerr.is_none() || goi.VersionID != "" { // object layer returned more info because object is deleted
-                    w.Header().Set(xhttp::MinIOTargetReplicationReady, "true");
+                    w.Header().Set(xhttp::SrvTargetReplicationReady, "true");
                 }
             }
 

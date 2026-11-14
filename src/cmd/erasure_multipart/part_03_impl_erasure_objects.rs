@@ -49,7 +49,7 @@ impl erasureObjects {
             if !dk.IsOnline() {
                 continue;
             }
-            match dk.ListDir(&GlobalContext, bucket.to_string(), StoragePath::new(minioMetaMultipartBucket.to_string(), self.getMultipartSHADir(bucket, object)), -1).await {
+            match dk.ListDir(&GlobalContext, bucket.to_string(), StoragePath::new(sysMetaMultipartBucket.to_string(), self.getMultipartSHADir(bucket, object)), -1).await {
                 Ok(v) => {
                     uploadIDs = v;
                 }
@@ -82,7 +82,7 @@ impl erasureObjects {
             }
             let mut fallback = crate::domain::kernel::gotime::Time::default();
             if multipartUploadTime(uploadID).is_none() {
-                let fi = match disk.as_ref().unwrap().ReadVersion(&GlobalContext, VersionLoc { origvolume: bucket.to_string(), path: StoragePath::new(minioMetaMultipartBucket.to_string(), pathJoin(&[&self.getMultipartSHADir(bucket, object), uploadID])), versionID: String::new() }, ReadOptions::default()).await {
+                let fi = match disk.as_ref().unwrap().ReadVersion(&GlobalContext, VersionLoc { origvolume: bucket.to_string(), path: StoragePath::new(sysMetaMultipartBucket.to_string(), pathJoin(&[&self.getMultipartSHADir(bucket, object), uploadID])), versionID: String::new() }, ReadOptions::default()).await {
                     Ok(fi) => fi,
                     Err(err) => return Err(toObjectErr(err, &[bucket, object])),
                 };
@@ -213,7 +213,7 @@ impl erasureObjects {
                 }
 
                 if parityOrig != parityDrives {
-                    userDefined.insert(minIOErasureUpgraded.to_string(), parityOrig.to_string() + "->" + &parityDrives.to_string());
+                    userDefined.insert(s3liteErasureUpgraded.to_string(), parityOrig.to_string() + "->" + &parityDrives.to_string());
                 }
             }
 
@@ -261,8 +261,8 @@ impl erasureObjects {
 
             if let Some(wc) = &opts.WantChecksum {
                 if wc.Type.IsSet() {
-                    userDefined.insert(hash::MinIOMultipartChecksum.to_string(), wc.Type.String());
-                    userDefined.insert(hash::MinIOMultipartChecksumType.to_string(), wc.Type.ObjType());
+                    userDefined.insert(hash::SrvMultipartChecksum.to_string(), wc.Type.String());
+                    userDefined.insert(hash::SrvMultipartChecksumType.to_string(), wc.Type.ObjType());
                 }
             }
 
@@ -287,14 +287,14 @@ impl erasureObjects {
             let uploadIDPath = self.getUploadIDDir(bucket, object, &uploadUUID);
 
             // Write updated `xl.meta` to all disks.
-            if let (_, Some(err)) = writeAllMetadata(&GlobalContext, &onlineDisks, bucket, minioMetaMultipartBucket, &uploadIDPath, &partsMetadata, writeQuorum as i64).await {
+            if let (_, Some(err)) = writeAllMetadata(&GlobalContext, &onlineDisks, bucket, sysMetaMultipartBucket, &uploadIDPath, &partsMetadata, writeQuorum as i64).await {
                 return Err(toObjectErr(err, &[bucket, object]));
             }
 
             Ok(NewMultipartUploadResult {
                 UploadID: uploadID,
-                ChecksumAlgo: userDefined.get(hash::MinIOMultipartChecksum).cloned().unwrap_or_default(),
-                ChecksumType: userDefined.get(hash::MinIOMultipartChecksumType).cloned().unwrap_or_default(),
+                ChecksumAlgo: userDefined.get(hash::SrvMultipartChecksum).cloned().unwrap_or_default(),
+                ChecksumType: userDefined.get(hash::SrvMultipartChecksumType).cloned().unwrap_or_default(),
                 ..Default::default()
             })
         }.await;

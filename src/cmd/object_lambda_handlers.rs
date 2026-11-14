@@ -20,7 +20,7 @@ use crate::vendor::net_url as url;
 pub fn getLambdaEventData(bucket: &str, object: &str, cred: auth::Credentials, r: &Request) -> Result<levent::Event> {
     let mut host = globalLocalNodeName.read().clone();
     let mut secure = globalIsTLS.load(std::sync::atomic::Ordering::SeqCst);
-    if let Some(u) = globalMinioEndpointURL.as_ref() {
+    if let Some(u) = globalSrvEndpointURL.as_ref() {
         host = u.Host.clone();
         secure = u.Scheme == "https";
     }

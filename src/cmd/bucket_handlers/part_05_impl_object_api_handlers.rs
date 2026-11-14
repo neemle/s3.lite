@@ -627,7 +627,7 @@ impl objectAPIHandlers {
                             Object: ObjectInfo { Name: objInfo.Name.clone(), ..Default::default() },
                             ReqParams: extractReqParams(r).await,
                             RespElements: extractRespElements(w),
-                            UserAgent: format!("{} Silo-Fan-Out (failed: {})", r.UserAgent(), errs[i].as_ref().unwrap()),
+                            UserAgent: format!("{} S3lite-Fan-Out (failed: {})", r.UserAgent(), errs[i].as_ref().unwrap()),
                             Host: handlers::GetSourceIP(r),
                             ..Default::default()
                         });
@@ -648,7 +648,7 @@ impl objectAPIHandlers {
                         Object: objInfo.clone(),
                         ReqParams: extractReqParams(r).await,
                         RespElements: extractRespElements(w),
-                        UserAgent: r.UserAgent() + " " + "Silo-Fan-Out",
+                        UserAgent: r.UserAgent() + " " + "S3lite-Fan-Out",
                         Host: handlers::GetSourceIP(r),
                         ..Default::default()
                     });
@@ -678,7 +678,7 @@ impl objectAPIHandlers {
                         Object: eventArgsList[i].Object.clone(),
                         ReqParams: extractReqParams(r).await,
                         RespElements: respElements.clone(),
-                        UserAgent: r.UserAgent() + " " + "Silo-Fan-Out",
+                        UserAgent: r.UserAgent() + " " + "S3lite-Fan-Out",
                         Host: handlers::GetSourceIP(r),
                         ..Default::default()
                     });

@@ -14,10 +14,10 @@ pub fn hashLogIf(ctx: CancellationToken, err: Error) {
 }
 
 // SrvMultipartChecksum is as metadata on multipart uploads to indicate checksum type.
-pub const MinIOMultipartChecksum: &str = "x-minio-multipart-checksum";
+pub const SrvMultipartChecksum: &str = "x-minio-multipart-checksum";
 
 // SrvMultipartChecksumType is as metadata on multipart uploads to indicate checksum type.
-pub const MinIOMultipartChecksumType: &str = "x-minio-multipart-checksum-type";
+pub const SrvMultipartChecksumType: &str = "x-minio-multipart-checksum-type";
 
 // ChecksumType contains information about the checksum type.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]

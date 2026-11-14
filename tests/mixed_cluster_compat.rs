@@ -51,11 +51,11 @@ fn bootstrap_declared_checksum_env() {
 /// Go compares the checksum first, then the endpoint count, the command lines and the MINIO_* environment.
 #[test]
 fn bootstrap_diff_order_and_messages() {
-    let a = ServerSystemConfig { NEndpoints: 4, CmdLines: vec!["http://node{1...2}/data{1...2}".into()], MinioEnv: Default::default(), Checksum: "aa".into() };
+    let a = ServerSystemConfig { NEndpoints: 4, CmdLines: vec!["http://node{1...2}/data{1...2}".into()], SrvEnv: Default::default(), Checksum: "aa".into() };
     let mut b = a.clone();
     assert!(a.Diff(&b).is_ok());
     b.Checksum = "bb".into();
-    assert_eq!(a.Diff(&b).unwrap_err().to_string(), "Expected Silo binary checksum: aa, seen: bb");
+    assert_eq!(a.Diff(&b).unwrap_err().to_string(), "Expected s3.lite binary checksum: aa, seen: bb");
     b.Checksum = "aa".into();
     b.NEndpoints = 3;
     assert_eq!(a.Diff(&b).unwrap_err().to_string(), "Expected number of endpoints 4, seen 3");

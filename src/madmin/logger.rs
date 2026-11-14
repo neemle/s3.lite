@@ -16,7 +16,7 @@ pub struct LogMask(pub u64);
 
 // madmin-go api-log.go: LogMaskSrv = 1 << iota, then one bit per level, LogMaskAll = (1 << iota) - 1 (iota = 7
 // there).
-pub const LogMaskMinIO: LogMask = LogMask(1 << 0); // Deprecated Jan 2024
+pub const LogMaskSrv: LogMask = LogMask(1 << 0); // Deprecated Jan 2024
 pub const LogMaskApplication: LogMask = LogMask(1 << 1); // Deprecated Jan 2024
 pub const LogMaskFatal: LogMask = LogMask(1 << 2);
 pub const LogMaskWarning: LogMask = LogMask(1 << 3);
@@ -38,7 +38,7 @@ impl LogMask {
 
     pub fn String(&self) -> String {
         let mut v: Vec<&str> = Vec::new();
-        if self.0 & LogMaskMinIO.0 != 0 {
+        if self.0 & LogMaskSrv.0 != 0 {
             v.push("minio");
         }
         if self.0 & LogMaskApplication.0 != 0 {
@@ -88,7 +88,7 @@ impl crate::internal::pubsub::Maskable for LogMask {
 #[serde(transparent)]
 pub struct LogKind(pub String);
 
-pub const LogKindMinio: &str = "MINIO";
+pub const LogKindSrv: &str = "MINIO";
 pub const LogKindApplication: &str = "APPLICATION";
 pub const LogKindAll: &str = "ALL";
 
@@ -103,7 +103,7 @@ impl LogKind {
     /// LogMask returns the mask based on the kind; any other kind (also LogKindAll) is LogMaskAll.
     pub fn LogMask(&self) -> LogMask {
         match self.0.as_str() {
-            LogKindMinio => LogMaskMinIO,
+            LogKindSrv => LogMaskSrv,
             LogKindApplication => LogMaskApplication,
             LogKindFatal => LogMaskFatal,
             LogKindWarning => LogMaskWarning,

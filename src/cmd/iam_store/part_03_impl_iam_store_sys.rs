@@ -52,7 +52,7 @@ impl IAMStoreSys {
             // Sets default canned policies, if none are set.
             setDefaultCannedPolicies(&mut newCache.iamPolicyDocsMap);
 
-            if self.getUsersSysType() == MinIOUsersSysType {
+            if self.getUsersSysType() == SrvUsersSysType {
                 bootstrapTraceMsgFirstTime("loading regular users");
                 self.loadUsers(&ctx, regUser, &mut newCache.iamUsersMap).await?;
                 bootstrapTraceMsgFirstTime("loading regular groups");

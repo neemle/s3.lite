@@ -99,7 +99,7 @@ pub async fn getLocalServerProperty(endpointServerPools: EndpointServerPools, r:
             Pause: gcStats.Pause.clone(),
             PauseEnd: gcStats.PauseEnd.clone(),
         }),
-        MinioEnvVars: HashMap::with_capacity(10),
+        SrvEnvVars: HashMap::with_capacity(10),
         ..Default::default()
     };
 
@@ -119,7 +119,7 @@ pub async fn getLocalServerProperty(endpointServerPools: EndpointServerPools, r:
         config::EnvSecretKey,
         config::EnvRootUser,
         config::EnvRootPassword,
-        config::EnvMinIOSubnetAPIKey,
+        config::EnvSrvSubnetAPIKey,
         kms::EnvKMSSecretKey,
     ].into_iter().collect();
     for (key, value) in std::env::vars() {
@@ -136,10 +136,10 @@ pub async fn getLocalServerProperty(endpointServerPools: EndpointServerPools, r:
 
         // Do not send sensitive creds.
         if sensitive.contains(key) || key.to_lowercase().contains("password") || key.to_lowercase().ends_with("key") {
-            props.MinioEnvVars.insert(key.to_string(), "*** EXISTS, REDACTED ***".to_string());
+            props.SrvEnvVars.insert(key.to_string(), "*** EXISTS, REDACTED ***".to_string());
             continue;
         }
-        props.MinioEnvVars.insert(key.to_string(), value.to_string());
+        props.SrvEnvVars.insert(key.to_string(), value.to_string());
     }
 
     let objLayer = newObjectLayerFn();

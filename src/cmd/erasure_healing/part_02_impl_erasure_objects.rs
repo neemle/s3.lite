@@ -367,7 +367,7 @@ impl erasureObjects {
 
                                 writers[i] = Some(newStreamingBitrotWriterBuffer(Box::new(inlineBuffers[i].clone().unwrap()), DefaultBitrotAlgorithm, erasure.ShardSize()));
                             } else {
-                                writers[i] = Some(newBitrotWriter(disk.clone(), bucket, minioMetaTmpBucket, &partPath,
+                                writers[i] = Some(newBitrotWriter(disk.clone(), bucket, sysMetaTmpBucket, &partPath,
                                     tillOffset, DefaultBitrotAlgorithm, erasure.ShardSize()));
                             }
                         }
@@ -437,7 +437,7 @@ impl erasureObjects {
                     // Attempt a rename now from healed data to final location.
                     partsMetadata[i].SetHealing();
 
-                    if let Err(err) = disk.RenameData(ctx, RenameMove { src: StoragePath::new(minioMetaTmpBucket.to_string(), tmpID.to_string()), dst: StoragePath::new(bucket.to_string(), object.to_string()) }, partsMetadata[i].clone(), RenameOptions::default()).await {
+                    if let Err(err) = disk.RenameData(ctx, RenameMove { src: StoragePath::new(sysMetaTmpBucket.to_string(), tmpID.to_string()), dst: StoragePath::new(bucket.to_string(), object.to_string()) }, partsMetadata[i].clone(), RenameOptions::default()).await {
                         return (result, Some(err));
                     }
 
@@ -464,7 +464,7 @@ impl erasureObjects {
 
         // Deferred calls, in LIFO order: deleteAll(tmpID), lk.Unlock, healTrace, auditHealObject.
         if let Some(tmpID) = &deferTmpID {
-            self.deleteAll(minioMetaTmpBucket, tmpID).await;
+            self.deleteAll(sysMetaTmpBucket, tmpID).await;
         }
         if let Some((lk, lkctx)) = lockHeld {
             lk.Unlock(lkctx);

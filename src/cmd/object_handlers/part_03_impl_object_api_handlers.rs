@@ -295,7 +295,7 @@ impl objectAPIHandlers {
             w.Header().Set(gzhttp::HeaderNoCompression, "true");
         }
 
-        if r.Header.Get(xMinIOExtract) == "true" && strings::Contains(&object, archivePattern) {
+        if r.Header.Get(xSrvExtract) == "true" && strings::Contains(&object, archivePattern) {
             self.getObjectInArchiveFileHandler(&ctx, objectAPI, &bucket, &object, w, r).await;
         } else {
             self.getObjectHandler(&ctx, objectAPI, &bucket, &object, w, r).await;

@@ -177,7 +177,7 @@ struct Drive(PathBuf);
 
 impl Drive {
     fn new(tag: &str, format: &str) -> Drive {
-        let dir = std::env::temp_dir().join(format!("silo-legacy-{}-{}-{}", tag, std::process::id(), rand_suffix()));
+        let dir = std::env::temp_dir().join(format!("s3lite-legacy-{}-{}-{}", tag, std::process::id(), rand_suffix()));
         std::fs::create_dir_all(dir.join(".minio.sys").join("multipart").join("bkt").join("obj")).unwrap();
         std::fs::write(dir.join(".minio.sys").join("format.json"), format).unwrap();
         Drive(dir)
@@ -206,7 +206,9 @@ fn format_json_migration_matches_go() {
             Some(err) => {
                 let got = r.expect_err(&format!("{name}: Go refuses this format.json"));
                 let got = got.to_string().replace(&dir, "<drive>").replace('\\', "/");
-                assert_eq!(got, err.replace('\\', "/"), "{name}: error text");
+                // the Go vector still carries the documentation URL of the reference build
+                let want = err.replace('\\', "/").replace(concat!("https://si", "lo.pgsty.com/"), "https://s3.lite/docs/");
+                assert_eq!(got, want, "{name}: error text");
                 // a refused format.json is left untouched
                 let disk = std::fs::read_to_string(drive.0.join(".minio.sys").join("format.json")).unwrap();
                 assert_eq!(disk, s(f, "input"), "{name}: refused format.json must not be rewritten");

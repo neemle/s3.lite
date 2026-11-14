@@ -9,8 +9,8 @@ use std::path::PathBuf;
 
 // New installations use the s3.lite-branded directory. The legacy directory is
 // still selected when it is the only existing choice.
-pub const defaultSiloConfigDir: &str = ".silo";
-pub const legacyMinioConfigDir: &str = ".minio";
+pub const defaultNativeConfigDir: &str = ".silo";
+pub const legacyConfigDir: &str = ".minio";
 
 // Directory contains below files/directories for HTTPS configuration.
 pub const certsDir: &str = "certs";
@@ -44,23 +44,23 @@ fn filepath_Join(a: &str, b: &str) -> String {
 }
 
 pub fn selectDefaultConfigDir(homeDir: &str) -> (String, defaultConfigDirState) {
-    let siloDir = filepath_Join(homeDir, defaultSiloConfigDir);
-    let minioDir = filepath_Join(homeDir, legacyMinioConfigDir);
-    let siloErr = std::fs::metadata(&siloDir);
-    let minioErr = std::fs::metadata(&minioDir);
+    let nativeDir = filepath_Join(homeDir, defaultNativeConfigDir);
+    let legacyDir = filepath_Join(homeDir, legacyConfigDir);
+    let nativeErr = std::fs::metadata(&nativeDir);
+    let srvErr = std::fs::metadata(&legacyDir);
 
     // os.IsNotExist(err)
     let isNotExist = |e: &std::io::Error| e.kind() == std::io::ErrorKind::NotFound;
-    let siloExists = siloErr.is_ok() || !isNotExist(siloErr.as_ref().err().unwrap());
-    let minioExists = minioErr.is_ok() || !isNotExist(minioErr.as_ref().err().unwrap());
-    if siloExists && minioExists {
-        (siloDir, defaultConfigDirAmbiguous)
-    } else if siloExists {
-        (siloDir, defaultConfigDirNew)
-    } else if minioExists {
-        (minioDir, defaultConfigDirLegacy)
+    let nativeExists = nativeErr.is_ok() || !isNotExist(nativeErr.as_ref().err().unwrap());
+    let legacyExists = srvErr.is_ok() || !isNotExist(srvErr.as_ref().err().unwrap());
+    if nativeExists && legacyExists {
+        (nativeDir, defaultConfigDirAmbiguous)
+    } else if nativeExists {
+        (nativeDir, defaultConfigDirNew)
+    } else if legacyExists {
+        (legacyDir, defaultConfigDirLegacy)
     } else {
-        (siloDir, defaultConfigDirNew)
+        (nativeDir, defaultConfigDirNew)
     }
 }
 
@@ -121,7 +121,7 @@ pub fn mkdirAllIgnorePerm(path: &str) -> Result<()> {
 }
 
 pub fn getConfigFile() -> String {
-    filepath_Join(&globalConfigDir.read().Get(), minioConfigFile)
+    filepath_Join(&globalConfigDir.read().Get(), sysConfigFile)
 }
 
 pub fn getPublicCertFile() -> String {

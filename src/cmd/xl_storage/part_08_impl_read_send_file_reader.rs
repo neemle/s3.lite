@@ -145,7 +145,7 @@ impl xlStorage {
         let err = s.writeAllDirect(ctx, &filePath, fileSize, r, (os::O_CREATE | os::O_WRONLY | os::O_EXCL) as i32, &volumeDir, false);
         // defer func() { if err != nil { if volume == sysMetaTmpBucket { removeAll(parentFilePath) } } }()
         if err.is_err() {
-            if volume == minioMetaTmpBucket {
+            if volume == sysMetaTmpBucket {
                 // only cleanup parent path if the
                 // parent volume name is sysMetaTmpBucket
                 let _ = removeAll(&parentFilePath);
@@ -243,7 +243,7 @@ impl xlStorage {
         let filePath = pathJoin(&[&volumeDir, path]);
         checkPathLength(&filePath)?;
 
-        let tmpVolumeDir = s.getVolDir(minioMetaTmpBucket)?;
+        let tmpVolumeDir = s.getVolDir(sysMetaTmpBucket)?;
 
         let tmpFilePath = pathJoin(&[&tmpVolumeDir, &mustGetUUID()]);
         let err: Result<()> = (|| {
@@ -314,7 +314,7 @@ impl xlStorage {
         let s = self;
         // Specific optimization to avoid re-read from the drives for `format.json`
         // in-case the caller is a network operation.
-        if volume == minioMetaBucket && path == formatConfigFile {
+        if volume == sysMetaBucket && path == formatConfigFile {
             let mut g = s.Lock();
             g.formatData = b.clone();
         }

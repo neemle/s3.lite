@@ -83,7 +83,7 @@ impl objectAPIHandlers {
         }
 
         let mut forceCreate = false;
-        let vs = r.Header.Get(xhttp::MinIOForceCreate);
+        let vs = r.Header.Get(xhttp::SrvForceCreate);
         if vs.len() > 0 {
             let v = strings::ToLower(&vs);
             match v.as_str() {

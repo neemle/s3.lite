@@ -32,7 +32,7 @@ pub async fn listDeletedBuckets(ctx: &Context, storageDisks: &[Option<Arc<dyn St
             }
             Some(d) => d,
         };
-        let volsInfo = match disk.ListDir(ctx, "".to_string(), StoragePath::new(minioMetaBucket.to_string(), (pathJoin(&[bucketMetaPrefix, deletedBucketsPrefix])).to_string()), -1).await {
+        let volsInfo = match disk.ListDir(ctx, "".to_string(), StoragePath::new(sysMetaBucket.to_string(), (pathJoin(&[bucketMetaPrefix, deletedBucketsPrefix])).to_string()), -1).await {
             Ok(v) => v,
             Err(err) => {
                 if errors::Is(&err, &errFileNotFound) {
@@ -42,7 +42,7 @@ pub async fn listDeletedBuckets(ctx: &Context, storageDisks: &[Option<Arc<dyn St
             }
         };
         for volName in &volsInfo {
-            if let Ok(mut vi) = disk.StatVol(ctx, (pathJoin(&[minioMetaBucket, bucketMetaPrefix, deletedBucketsPrefix, volName])).to_string()).await {
+            if let Ok(mut vi) = disk.StatVol(ctx, (pathJoin(&[sysMetaBucket, bucketMetaPrefix, deletedBucketsPrefix, volName])).to_string()).await {
                 vi.Name = volName.strip_suffix(SlashSeparator).unwrap_or(volName).to_string();
                 delBuckets.Store(volName.clone(), vi);
             }

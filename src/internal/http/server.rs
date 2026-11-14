@@ -14,7 +14,7 @@ use crate::vendor::net_http as nh;
 use crate::vendor::net_url as nu;
 
 // GlobalSrvVersion - is sent in the header to all http targets
-pub static GlobalMinIOVersion: parking_lot::RwLock<String> = parking_lot::RwLock::new(String::new());
+pub static GlobalSrvVersion: parking_lot::RwLock<String> = parking_lot::RwLock::new(String::new());
 
 // GlobalDeploymentID - is sent in the header to all http targets
 pub static GlobalDeploymentID: parking_lot::RwLock<String> = parking_lot::RwLock::new(String::new());
@@ -1009,8 +1009,8 @@ pub fn NewServer(addrs: Vec<String>) -> Server {
 }
 
 // SetSrvVersion -- s3.lite version from the main package is set here
-pub fn SetMinIOVersion(version: &str) {
-    *GlobalMinIOVersion.write() = version.to_string();
+pub fn SetSrvVersion(version: &str) {
+    *GlobalSrvVersion.write() = version.to_string();
 }
 
 // SetDeploymentID -- Deployment Id from the main package is set here

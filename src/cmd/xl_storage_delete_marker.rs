@@ -12,8 +12,8 @@ pub fn deleteMarkerMetadata(fi: FileInfo) -> HashMap<String, Vec<u8>> {
     let mut meta: HashMap<String, Vec<u8>> = HashMap::with_capacity(fi.Metadata.len());
     for (k, v) in fi.Metadata.iter() {
         let k_: &str = k.as_str();
-        if k_ == xMinIOHealing.as_str()
-            || k_ == xMinIODataMov.as_str()
+        if k_ == xSrvHealing.as_str()
+            || k_ == xSrvDataMov.as_str()
             || k_ == format!("{}{}", ReservedMetadataPrefixLower, tierFVID)
             || k_ == format!("{}{}", ReservedMetadataPrefixLower, tierFVMarker)
             || k_ == format!("{}{}", ReservedMetadataPrefixLower, tierSkipFVID)

@@ -49,29 +49,29 @@ pub const ShortCommitID: &str = "DEVELOPMENT.GOGET";
 pub const CopyrightYear: &str = "0000";
 
 /// SrvReleaseTagTimeLayout - release tag time layout.
-pub const MinioReleaseTagTimeLayout: &str = "2006-01-02T15-04-05Z";
+pub const SrvReleaseTagTimeLayout: &str = "2006-01-02T15-04-05Z";
 
 /// SrvOSARCH - OS and ARCH.
-pub static minioOSARCH: std::sync::LazyLock<String> =
+pub static srvOSARCH: std::sync::LazyLock<String> =
     std::sync::LazyLock::new(|| format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH));
 
 /// SrvReleaseBaseURL is retained for source compatibility. s3.lite does not
 /// provide an in-place update endpoint.
-pub const MinioReleaseBaseURL: &str = "";
+pub const SrvReleaseBaseURL: &str = "";
 
 /// SrvReleaseURL - release URL.
-pub static MinioReleaseURL: std::sync::LazyLock<String> =
-    std::sync::LazyLock::new(|| format!("{}{}{}", MinioReleaseBaseURL, *minioOSARCH, SlashSeparator));
+pub static SrvReleaseURL: std::sync::LazyLock<String> =
+    std::sync::LazyLock::new(|| format!("{}{}{}", SrvReleaseBaseURL, *srvOSARCH, SlashSeparator));
 
 /// SrvStoreName - s3.lite product name. The identifier is retained to avoid a
 /// source-only rename across compatibility-sensitive code.
-pub const MinioStoreName: &str = "Silo";
+pub const SrvStoreName: &str = "s3.lite";
 
 /// SrvUAName - s3.lite user agent name.
-pub const MinioUAName: &str = "Silo";
+pub const SrvUAName: &str = "s3.lite";
 
 /// SrvBannerName - s3.lite banner name for startup message.
-pub const MinioBannerName: &str = "Silo Object Storage Server";
+pub const SrvBannerName: &str = "s3.lite Object Storage Server";
 
 /// SrvLicense - s3.lite server license.
-pub const MinioLicense: &str = "GNU AGPLv3 - https://www.gnu.org/licenses/agpl-3.0.html";
+pub const SrvLicense: &str = "GNU AGPLv3 - https://www.gnu.org/licenses/agpl-3.0.html";

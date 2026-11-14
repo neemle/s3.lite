@@ -95,7 +95,7 @@ fn snappy_type_reads_s2_snappycompat_streams_within_64k_blocks() {
 #[test]
 fn s2_type_rejects_corrupt_stream() {
     // flipped payload byte: the chunk CRC must fail, as in Go (and the error surfaces from read, not a panic)
-    let c = manifest().into_iter().find(|c| c["name"] == "text100k_minio").expect("text100k_minio");
+    let c = manifest().into_iter().find(|c| c["name"] == "text100k_ref").expect("text100k_ref");
     let mut raw = std::fs::read(dir().join(c["file"].as_str().unwrap())).unwrap();
     let at = raw.len() / 2;
     raw[at] ^= 0xff;

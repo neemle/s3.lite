@@ -198,8 +198,8 @@ pub fn getCopyObjMetadata(oi: &ObjectInfo, sc: &str) -> HashMap<String, String> 
         meta.insert(xhttp::AmzStorageClass.to_string(), sc.clone());
     }
 
-    meta.insert(xhttp::MinIOSourceETag.to_string(), oi.ETag.clone());
-    meta.insert(xhttp::MinIOSourceMTime.to_string(), rfc3339Nano(&oi.ModTime));
+    meta.insert(xhttp::SrvSourceETag.to_string(), oi.ETag.clone());
+    meta.insert(xhttp::SrvSourceMTime.to_string(), rfc3339Nano(&oi.ModTime));
     meta.insert(xhttp::AmzBucketReplicationStatus.to_string(), replication::Replica.String());
     meta
 }

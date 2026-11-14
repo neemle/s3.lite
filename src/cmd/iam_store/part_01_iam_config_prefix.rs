@@ -26,7 +26,7 @@ use crate::vendor::jsoniter;
 use super::*;
 
 // IAM configuration directory.
-pub const iamConfigPrefix: &str = concatcp!(minioConfigPrefix, "/iam");
+pub const iamConfigPrefix: &str = concatcp!(sysConfigPrefix, "/iam");
 
 // IAM users directory.
 pub const iamConfigUsersPrefix: &str = concatcp!(iamConfigPrefix, "/users/");

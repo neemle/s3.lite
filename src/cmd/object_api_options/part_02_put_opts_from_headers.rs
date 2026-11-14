@@ -14,24 +14,24 @@ use super::*;
 pub fn putOptsFromHeaders(ctx: &Context, hdr: &http::Header, metadata: Option<HashMap<String, String>>, trustedReplication: bool) -> Result<ObjectOptions> {
     let (mut mtimeStr, mut retaintimeStr, mut lholdtimeStr, mut tagtimeStr, mut etag) = (String::new(), String::new(), String::new(), String::new(), String::new());
     if trustedReplication {
-        mtimeStr = hdr.Get(xhttp::MinIOSourceMTime).trim().to_string();
-        retaintimeStr = hdr.Get(xhttp::MinIOSourceObjectRetentionTimestamp).trim().to_string();
-        lholdtimeStr = hdr.Get(xhttp::MinIOSourceObjectLegalHoldTimestamp).trim().to_string();
-        tagtimeStr = hdr.Get(xhttp::MinIOSourceTaggingTimestamp).trim().to_string();
-        etag = hdr.Get(xhttp::MinIOSourceETag).trim().to_string();
+        mtimeStr = hdr.Get(xhttp::SrvSourceMTime).trim().to_string();
+        retaintimeStr = hdr.Get(xhttp::SrvSourceObjectRetentionTimestamp).trim().to_string();
+        lholdtimeStr = hdr.Get(xhttp::SrvSourceObjectLegalHoldTimestamp).trim().to_string();
+        tagtimeStr = hdr.Get(xhttp::SrvSourceTaggingTimestamp).trim().to_string();
+        etag = hdr.Get(xhttp::SrvSourceETag).trim().to_string();
     }
     let mut mtime = crate::domain::kernel::gotime::Time::default();
     if mtimeStr != "" {
         mtime = match parseRFC3339(&mtimeStr) {
             Ok(t) => t,
-            Err(err) => return Err(anyhow!("Unable to parse {}, failed with {}", xhttp::MinIOSourceMTime, err)),
+            Err(err) => return Err(anyhow!("Unable to parse {}, failed with {}", xhttp::SrvSourceMTime, err)),
         };
     }
     let mut retaintimestmp = crate::domain::kernel::gotime::Time::default();
     if retaintimeStr != "" {
         retaintimestmp = match parseRFC3339(&retaintimeStr) {
             Ok(t) => t,
-            Err(err) => return Err(anyhow!("Unable to parse {}, failed with {}", xhttp::MinIOSourceObjectRetentionTimestamp, err)),
+            Err(err) => return Err(anyhow!("Unable to parse {}, failed with {}", xhttp::SrvSourceObjectRetentionTimestamp, err)),
         };
     }
 
@@ -39,14 +39,14 @@ pub fn putOptsFromHeaders(ctx: &Context, hdr: &http::Header, metadata: Option<Ha
     if lholdtimeStr != "" {
         lholdtimestmp = match parseRFC3339(&lholdtimeStr) {
             Ok(t) => t,
-            Err(err) => return Err(anyhow!("Unable to parse {}, failed with {}", xhttp::MinIOSourceObjectLegalHoldTimestamp, err)),
+            Err(err) => return Err(anyhow!("Unable to parse {}, failed with {}", xhttp::SrvSourceObjectLegalHoldTimestamp, err)),
         };
     }
     let mut taggingtimestmp = crate::domain::kernel::gotime::Time::default();
     if tagtimeStr != "" {
         taggingtimestmp = match parseRFC3339(&tagtimeStr) {
             Ok(t) => t,
-            Err(err) => return Err(anyhow!("Unable to parse {}, failed with {}", xhttp::MinIOSourceTaggingTimestamp, err)),
+            Err(err) => return Err(anyhow!("Unable to parse {}, failed with {}", xhttp::SrvSourceTaggingTimestamp, err)),
         };
     }
 
@@ -121,7 +121,7 @@ pub fn completeMultipartOpts(ctx: &Context, r: &http::Request, bucket: &str, obj
     let trustedReplication = isTrustedReplication(ctx);
     let mut mtimeStr = String::new();
     if trustedReplication {
-        mtimeStr = r.Header.Get(xhttp::MinIOSourceMTime).trim().to_string();
+        mtimeStr = r.Header.Get(xhttp::SrvSourceMTime).trim().to_string();
     }
     let mut mtime = crate::domain::kernel::gotime::Time::default();
     if mtimeStr != "" {
@@ -131,7 +131,7 @@ pub fn completeMultipartOpts(ctx: &Context, r: &http::Request, bucket: &str, obj
                 return Err(InvalidArgument {
                     Bucket: bucket.to_string(),
                     Object: object.to_string(),
-                    Err: Some(anyhow!("Unable to parse {}, failed with {}", xhttp::MinIOSourceMTime, err)), ..Default::default()
+                    Err: Some(anyhow!("Unable to parse {}, failed with {}", xhttp::SrvSourceMTime, err)), ..Default::default()
                 }
                 .into());
             }
@@ -158,7 +158,7 @@ pub fn completeMultipartOpts(ctx: &Context, r: &http::Request, bucket: &str, obj
     }
     if trustedReplication {
         opts.ReplicationRequest = true;
-        opts.UserDefined.insert(format!("{}Actual-Object-Size", ReservedMetadataPrefix), r.Header.Get(xhttp::MinIOReplicationActualObjectSize));
+        opts.UserDefined.insert(format!("{}Actual-Object-Size", ReservedMetadataPrefix), r.Header.Get(xhttp::SrvReplicationActualObjectSize));
         if r.Header.Get(ReplicationSsecChecksumHeader) != "" {
             opts.UserDefined.insert(ReplicationSsecChecksumHeader.to_string(), r.Header.Get(ReplicationSsecChecksumHeader));
         }

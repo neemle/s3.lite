@@ -291,7 +291,7 @@ pub async fn enforceRetentionBypassForPut(ctx: &Context, r: &Request, oi: &Objec
 // in-place write to the null version (such as a directory object) would
 // overwrite a locked version in an Object Lock bucket.
 pub async fn checkObjectLockedForOverwrite(ctx: &Context, bucket: &str, object: &str, getObjectInfoFn: &GetObjectInfoFn) -> Result<()> {
-    if isMinioMetaBucketName(bucket) {
+    if isSysMetaBucketName(bucket) {
         return Ok(());
     }
     let retentionCfg = globalBucketObjectLockSys.Get(bucket).await?;
@@ -337,7 +337,7 @@ pub async fn checkObjectLockedForOverwrite(ctx: &Context, bucket: &str, object: 
 // metadata, whatever the bucket configuration, and a failed read is an error.
 pub async fn checkVersionLockedForOverwrite(ctx: &Context, bucket: &str, object: &str, versionID: &str, getObjectInfoFn: &GetObjectInfoFn, transition: TransitionOptions) -> Result<()> {
     let mut versionID = versionID.to_string();
-    if isMinioMetaBucketName(bucket) {
+    if isSysMetaBucketName(bucket) {
         return Ok(());
     }
     if versionID == "" {

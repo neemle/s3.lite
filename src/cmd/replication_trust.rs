@@ -19,7 +19,7 @@ pub struct replicaTrustKey {}
 // hasReplicationMarker reports whether the internal replication marker has
 // its one accepted wire value. Header presence alone is never a trust signal.
 pub fn hasReplicationMarker(h: &http::Header) -> bool {
-    let values = h.get(&http::CanonicalHeaderKey(xhttp::MinIOSourceReplicationRequest));
+    let values = h.get(&http::CanonicalHeaderKey(xhttp::SrvSourceReplicationRequest));
     match values {
         Some(values) => values.len() == 1 && values[0] == "true",
         None => false,
@@ -27,7 +27,7 @@ pub fn hasReplicationMarker(h: &http::Header) -> bool {
 }
 
 pub fn hasReplicationMarkerHeader(h: &http::Header) -> bool {
-    h.get(&http::CanonicalHeaderKey(xhttp::MinIOSourceReplicationRequest)).is_some()
+    h.get(&http::CanonicalHeaderKey(xhttp::SrvSourceReplicationRequest)).is_some()
 }
 
 pub fn hasReplicaStatus(h: &http::Header) -> bool {
@@ -112,19 +112,19 @@ pub async fn evaluateReplicationTrust(ctx: &Context, r: &http::Request, bucket: 
 // validity/readiness probes are intentionally not listed here.
 pub static replicationRequestHeaders: Lazy<Vec<&'static str>> = Lazy::new(|| {
     vec![
-        xhttp::MinIOSourceReplicationRequest,
-        xhttp::MinIOSourceETag,
-        xhttp::MinIOSourceMTime,
-        xhttp::MinIOSourceDeleteMarker,
-        xhttp::MinIOSourceDeleteMarkerDelete,
-        xhttp::MinIOSourceTaggingTimestamp,
-        xhttp::MinIOSourceObjectRetentionTimestamp,
-        xhttp::MinIOSourceObjectLegalHoldTimestamp,
+        xhttp::SrvSourceReplicationRequest,
+        xhttp::SrvSourceETag,
+        xhttp::SrvSourceMTime,
+        xhttp::SrvSourceDeleteMarker,
+        xhttp::SrvSourceDeleteMarkerDelete,
+        xhttp::SrvSourceTaggingTimestamp,
+        xhttp::SrvSourceObjectRetentionTimestamp,
+        xhttp::SrvSourceObjectLegalHoldTimestamp,
         "X-Minio-Replication-Server-Side-Encryption-Sealed-Key",
         "X-Minio-Replication-Server-Side-Encryption-Seal-Algorithm",
         "X-Minio-Replication-Server-Side-Encryption-Iv",
         "X-Minio-Replication-Encrypted-Multipart",
-        xhttp::MinIOReplicationActualObjectSize,
+        xhttp::SrvReplicationActualObjectSize,
         ReplicationSsecChecksumHeader,
         xhttp::AmzBucketReplicationStatus,
     ]

@@ -87,7 +87,7 @@ impl erasureServerPools {
         loop {
             // A new instance for each try: a distributed unlock retries in the
             // background and could release a later try of the same instance.
-            let lk = z.NewNSLock(minioMetaBucket, &[&restoreOwnerResource(bucket, object, versionID)]);
+            let lk = z.NewNSLock(sysMetaBucket, &[&restoreOwnerResource(bucket, object, versionID)]);
             let wait = match &timeout {
                 None => globalRestoreLockTimeout.clone(),
                 Some(t) => t.clone(),
@@ -249,7 +249,7 @@ impl erasureObjects {
                         let mut writers: Vec<Option<Box<dyn io::Writer>>> = (0..slots.len()).map(|_| None).collect();
                         for (s, disk) in slots.iter().enumerate() {
                             if let Some(disk) = disk {
-                                writers[s] = Some(newBitrotWriter(disk.clone(), bucket, minioMetaTmpBucket, &partPath,
+                                writers[s] = Some(newBitrotWriter(disk.clone(), bucket, sysMetaTmpBucket, &partPath,
                                     erasure.ShardFileSize(part.Size), DefaultBitrotAlgorithm, erasure.ShardSize()));
                             }
                         }
@@ -295,7 +295,7 @@ impl erasureObjects {
                         let tmpID = st.tmpID.clone();
                         let check = check.clone();
                         g.Go(async move {
-                            let resp = disk.CheckParts(&ctx, minioMetaTmpBucket.to_string(), tmpID, check).await?;
+                            let resp = disk.CheckParts(&ctx, sysMetaTmpBucket.to_string(), tmpID, check).await?;
                             for result in resp.Results.iter() {
                                 if *result != checkPartSuccess {
                                     return Err(errFileCorrupt.clone().into());
@@ -327,7 +327,7 @@ impl erasureObjects {
             res2
         }.await;
         if !staged {
-            er.deleteAll(minioMetaTmpBucket, &st.tmpID).await;
+            er.deleteAll(sysMetaTmpBucket, &st.tmpID).await;
         }
         res?;
         Ok(st)

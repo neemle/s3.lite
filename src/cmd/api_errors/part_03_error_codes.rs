@@ -841,7 +841,7 @@ pub static errorCodes: Lazy<errorCodeMap> = Lazy::new(|| {
     });
     m.insert(ErrUnsupportedNotification, APIError {
         Code: "UnsupportedNotification".to_string(),
-        Description: "Silo does not support Topic or Cloud Function based notifications.".to_string(),
+        Description: "s3.lite does not support Topic or Cloud Function based notifications.".to_string(),
         HTTPStatusCode: http::StatusBadRequest,
         ..Default::default()
     });

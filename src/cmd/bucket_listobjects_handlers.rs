@@ -208,7 +208,7 @@ impl objectAPIHandlers {
 
         let listObjectsV2Info: Result<ListObjectsV2Info>;
 
-        if r.Header.Get(xMinIOExtract) == "true" && strings::Contains(&prefix, archivePattern) {
+        if r.Header.Get(xSrvExtract) == "true" && strings::Contains(&prefix, archivePattern) {
             // Initiate a list objects operation inside a zip file based in the input params
             listObjectsV2Info = listObjectsV2InArchive(&ctx, objectAPI.clone(), &bucket, &prefix, &token, &delimiter, maxKeys as i32, &startAfter, r).await;
         } else {

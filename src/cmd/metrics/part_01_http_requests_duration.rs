@@ -16,7 +16,7 @@ pub static httpRequestsDuration: LazyLock<prometheus::HistogramVec> = LazyLock::
     prometheus::NewHistogramVec(
         prometheus::HistogramOpts {
             Name: "s3_ttfb_seconds".to_string(),
-            Help: "Time taken by requests served by current MinIO server instance".to_string(),
+            Help: "Time taken by requests served by current s3.lite server instance".to_string(),
             Buckets: vec![0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0],
             ..Default::default()
         },
@@ -27,19 +27,19 @@ pub static bucketHTTPRequestsDuration: LazyLock<prometheus::HistogramVec> = Lazy
     prometheus::NewHistogramVec(
         prometheus::HistogramOpts {
             Name: "s3_ttfb_seconds".to_string(),
-            Help: "Time taken by requests served by current MinIO server instance per bucket".to_string(),
+            Help: "Time taken by requests served by current s3.lite server instance per bucket".to_string(),
             Buckets: vec![0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0],
             ..Default::default()
         },
         &["api", "bucket"],
     )
 });
-pub static minioVersionInfo: LazyLock<prometheus::GaugeVec> = LazyLock::new(|| {
+pub static srvVersionInfo: LazyLock<prometheus::GaugeVec> = LazyLock::new(|| {
     prometheus::NewGaugeVec(
         prometheus::GaugeOpts {
             Namespace: "minio".to_string(),
             Name: "version_info".to_string(),
-            Help: "Version of current MinIO server instance".to_string(),
+            Help: "Version of current s3.lite server instance".to_string(),
             ..Default::default()
         },
         &[
@@ -55,33 +55,33 @@ pub const healMetricsNamespace: &str = "self_heal";
 pub const cacheNamespace: &str = "cache";
 pub const s3Namespace: &str = "s3";
 pub const bucketNamespace: &str = "bucket";
-pub const minioNamespace: &str = "minio";
+pub const srvNamespace: &str = "minio";
 pub const diskNamespace: &str = "disk";
 pub const interNodeNamespace: &str = "internode";
 
 // Go `func init()` of metrics.go. TODO(port): must be called once at startup.
 pub fn init_metrics() {
     prometheus::MustRegister(Arc::new(httpRequestsDuration.clone()));
-    prometheus::MustRegister(Arc::new(newMinioCollector()));
-    prometheus::MustRegister(Arc::new(minioVersionInfo.clone()));
+    prometheus::MustRegister(Arc::new(newSrvCollector()));
+    prometheus::MustRegister(Arc::new(srvVersionInfo.clone()));
 }
 
 // newSrvCollector describes the collector
 // and returns reference of srvCollector
 // It creates the Prometheus Description which is used
 // to define metric and  help string
-pub fn newMinioCollector() -> minioCollector {
-    minioCollector {
-        desc: prometheus::NewDesc("minio_stats".to_string(), "Statistics exposed by MinIO server".to_string(), vec![], HashMap::new()),
+pub fn newSrvCollector() -> srvCollector {
+    srvCollector {
+        desc: prometheus::NewDesc("minio_stats".to_string(), "Statistics exposed by s3.lite server".to_string(), vec![], HashMap::new()),
     }
 }
 
 // srvCollector is the Custom Collector
-pub struct minioCollector {
+pub struct srvCollector {
     pub desc: Arc<prometheus::Desc>,
 }
 
-impl minioCollector {
+impl srvCollector {
     // Describe sends the super-set of all possible descriptors of metrics
     pub fn Describe(&self, ch: &Sender<Arc<prometheus::Desc>>) {
         let _ = ch.send(self.desc.clone());
@@ -90,7 +90,7 @@ impl minioCollector {
     // Collect is called by the Prometheus registry when collecting metrics.
     pub fn Collect(&self, ch: &Sender<prometheus::Metric>) {
         // Expose s3.lite's version information
-        minioVersionInfo.WithLabelValues(&[Version, CommitID]).Set(1.0);
+        srvVersionInfo.WithLabelValues(&[Version, CommitID]).Set(1.0);
 
         storageMetricsPrometheus(ch);
         nodeHealthMetricsPrometheus(ch);
@@ -103,10 +103,10 @@ impl minioCollector {
 
 // TODO(port): vendor::prometheus::Collector trait shape is a placeholder.
 #[async_trait::async_trait]
-impl prometheus::Collector for minioCollector {
+impl prometheus::Collector for srvCollector {
     async fn Describe(&self, ch: tokio::sync::mpsc::Sender<Arc<prometheus::Desc>>) {
         let (tx, rx) = std::sync::mpsc::channel();
-        minioCollector::Describe(self, &tx);
+        srvCollector::Describe(self, &tx);
         drop(tx);
         for d in rx {
             let _ = ch.send(d).await;
@@ -114,7 +114,7 @@ impl prometheus::Collector for minioCollector {
     }
     async fn Collect(&self, ch: tokio::sync::mpsc::Sender<prometheus::Metric>) {
         let (tx, rx) = std::sync::mpsc::channel();
-        minioCollector::Collect(self, &tx);
+        srvCollector::Collect(self, &tx);
         drop(tx);
         for m in rx {
             let _ = ch.send(m).await;
@@ -140,16 +140,16 @@ pub(super) fn constMetric(ns: &str, sub: &str, name: &str, help: &str, labels: &
 pub fn nodeHealthMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
     let (nodesUp, nodesDown) = globalNotificationSys.GetPeerOnlineCount();
     let _ = ch.send(constMetric(
-        minioNamespace, "nodes", "online",
-        "Total number of MinIO nodes online",
+        srvNamespace, "nodes", "online",
+        "Total number of s3.lite nodes online",
         &[],
         prometheus::GaugeValue,
         nodesUp as f64,
         &[],
     ));
     let _ = ch.send(constMetric(
-        minioNamespace, "nodes", "offline",
-        "Total number of MinIO nodes offline",
+        srvNamespace, "nodes", "offline",
+        "Total number of s3.lite nodes offline",
         &[],
         prometheus::GaugeValue,
         nodesDown as f64,
@@ -219,7 +219,7 @@ pub fn httpMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
     for (api, value) in &httpStats.CurrentS3Requests.APIStats {
         let _ = ch.send(constMetric(
             s3Namespace, "requests", "current",
-            "Total number of running s3 requests in current MinIO server instance",
+            "Total number of running s3 requests in current s3.lite server instance",
             &["api"],
             prometheus::CounterValue,
             *value as f64,
@@ -230,7 +230,7 @@ pub fn httpMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
     for (api, value) in &httpStats.TotalS3Requests.APIStats {
         let _ = ch.send(constMetric(
             s3Namespace, "requests", "total",
-            "Total number of s3 requests in current MinIO server instance",
+            "Total number of s3 requests in current s3.lite server instance",
             &["api"],
             prometheus::CounterValue,
             *value as f64,
@@ -241,7 +241,7 @@ pub fn httpMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
     for (api, value) in &httpStats.TotalS3Errors.APIStats {
         let _ = ch.send(constMetric(
             s3Namespace, "errors", "total",
-            "Total number of s3 errors in current MinIO server instance",
+            "Total number of s3 errors in current s3.lite server instance",
             &["api"],
             prometheus::CounterValue,
             *value as f64,
@@ -252,7 +252,7 @@ pub fn httpMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
     for (api, value) in &httpStats.TotalS3Canceled.APIStats {
         let _ = ch.send(constMetric(
             s3Namespace, "canceled", "total",
-            "Total number of client canceled s3 request in current MinIO server instance",
+            "Total number of client canceled s3 request in current s3.lite server instance",
             &["api"],
             prometheus::CounterValue,
             *value as f64,
@@ -269,7 +269,7 @@ pub fn networkMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
     // Network Sent/Received Bytes (internode)
     let _ = ch.send(constMetric(
         interNodeNamespace, "tx", "bytes_total",
-        "Total number of bytes sent to the other peer nodes by current MinIO server instance",
+        "Total number of bytes sent to the other peer nodes by current s3.lite server instance",
         &[],
         prometheus::CounterValue,
         connStats.internodeOutputBytes as f64,
@@ -278,7 +278,7 @@ pub fn networkMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
 
     let _ = ch.send(constMetric(
         interNodeNamespace, "rx", "bytes_total",
-        "Total number of internode bytes received by current MinIO server instance",
+        "Total number of internode bytes received by current s3.lite server instance",
         &[],
         prometheus::CounterValue,
         connStats.internodeInputBytes as f64,
@@ -288,7 +288,7 @@ pub fn networkMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
     // Network Sent/Received Bytes (Outbound)
     let _ = ch.send(constMetric(
         s3Namespace, "tx", "bytes_total",
-        "Total number of s3 bytes sent by current MinIO server instance",
+        "Total number of s3 bytes sent by current s3.lite server instance",
         &[],
         prometheus::CounterValue,
         connStats.s3OutputBytes as f64,
@@ -297,7 +297,7 @@ pub fn networkMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
 
     let _ = ch.send(constMetric(
         s3Namespace, "rx", "bytes_total",
-        "Total number of s3 bytes received by current MinIO server instance",
+        "Total number of s3 bytes received by current s3.lite server instance",
         &[],
         prometheus::CounterValue,
         connStats.s3InputBytes as f64,

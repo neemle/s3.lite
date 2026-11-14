@@ -243,7 +243,7 @@ impl erasureServerPools {
                     };
                     for entry in &entries {
                         let name = pathJoin(&[&dir, entry]);
-                        if bi.Name == minioMetaBucket && name.contains(dataUsageCacheName) {
+                        if bi.Name == sysMetaBucket && name.contains(dataUsageCacheName) {
                             continue;
                         }
                         if entry == xlStorageFormatFile || entry == xlStorageFormatFileV1 {

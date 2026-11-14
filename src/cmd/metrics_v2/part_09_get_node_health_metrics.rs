@@ -52,7 +52,7 @@ pub fn getNodeHealthMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     Arc::new(mg)
 }
 
-pub fn getMinioHealingMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub fn getSrvHealingMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(10),
         metricsGroupOpts: opts,
@@ -144,7 +144,7 @@ pub fn getDistLockMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
         let mut metrics: Vec<MetricV2> = Vec::with_capacity(3);
         metrics.push(MetricV2 {
             Description: MetricDescription {
-                Namespace: minioNamespace.into(),
+                Namespace: srvNamespace.into(),
                 Subsystem: "locks".into(),
                 Name: "total".into(),
                 Help: "Number of current locks on this peer".to_string(),
@@ -155,7 +155,7 @@ pub fn getDistLockMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
         });
         metrics.push(MetricV2 {
             Description: MetricDescription {
-                Namespace: minioNamespace.into(),
+                Namespace: srvNamespace.into(),
                 Subsystem: "locks".into(),
                 Name: "write_total".into(),
                 Help: "Number of current WRITE locks on this peer".to_string(),
@@ -166,7 +166,7 @@ pub fn getDistLockMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
         });
         metrics.push(MetricV2 {
             Description: MetricDescription {
-                Namespace: minioNamespace.into(),
+                Namespace: srvNamespace.into(),
                 Subsystem: "locks".into(),
                 Name: "read_total".into(),
                 Help: "Number of current READ locks on this peer".to_string(),
@@ -193,7 +193,7 @@ pub fn getNotificationMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
             let nstats = eventNotifier.targetList.Stats();
             metrics.push(MetricV2 {
                 Description: MetricDescription {
-                    Namespace: minioNamespace.into(),
+                    Namespace: srvNamespace.into(),
                     Subsystem: notifySubsystem,
                     Name: "current_send_in_progress".into(),
                     Help: "Number of concurrent async Send calls active to all targets (deprecated, please use 'minio_notify_target_current_send_in_progress' instead)".to_string(),
@@ -204,7 +204,7 @@ pub fn getNotificationMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
             });
             metrics.push(MetricV2 {
                 Description: MetricDescription {
-                    Namespace: minioNamespace.into(),
+                    Namespace: srvNamespace.into(),
                     Subsystem: notifySubsystem,
                     Name: "events_skipped_total".into(),
                     Help: "Events that were skipped to be sent to the targets due to the in-memory queue being full".to_string(),
@@ -215,7 +215,7 @@ pub fn getNotificationMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
             });
             metrics.push(MetricV2 {
                 Description: MetricDescription {
-                    Namespace: minioNamespace.into(),
+                    Namespace: srvNamespace.into(),
                     Subsystem: notifySubsystem,
                     Name: "events_errors_total".into(),
                     Help: "Events that were failed to be sent to the targets (deprecated, please use 'minio_notify_target_failed_events' instead)".to_string(),
@@ -226,7 +226,7 @@ pub fn getNotificationMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
             });
             metrics.push(MetricV2 {
                 Description: MetricDescription {
-                    Namespace: minioNamespace.into(),
+                    Namespace: srvNamespace.into(),
                     Subsystem: notifySubsystem,
                     Name: "events_sent_total".into(),
                     Help: "Total number of events sent to the targets (deprecated, please use 'minio_notify_target_total_events' instead)".to_string(),
@@ -238,7 +238,7 @@ pub fn getNotificationMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
             for (id, st) in nstats.TargetStats.iter() {
                 metrics.push(MetricV2 {
                     Description: MetricDescription {
-                        Namespace: minioNamespace.into(),
+                        Namespace: srvNamespace.into(),
                         Subsystem: notifySubsystem,
                         Name: "target_total_events".into(),
                         Help: "Total number of events sent (or) queued to the target".to_string(),
@@ -250,7 +250,7 @@ pub fn getNotificationMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
                 });
                 metrics.push(MetricV2 {
                     Description: MetricDescription {
-                        Namespace: minioNamespace.into(),
+                        Namespace: srvNamespace.into(),
                         Subsystem: notifySubsystem,
                         Name: "target_failed_events".into(),
                         Help: "Number of events failed to be sent (or) queued to the target".to_string(),
@@ -262,7 +262,7 @@ pub fn getNotificationMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
                 });
                 metrics.push(MetricV2 {
                     Description: MetricDescription {
-                        Namespace: minioNamespace.into(),
+                        Namespace: srvNamespace.into(),
                         Subsystem: notifySubsystem,
                         Name: "target_current_send_in_progress".into(),
                         Help: "Number of concurrent async Send calls active to the target".to_string(),
@@ -274,7 +274,7 @@ pub fn getNotificationMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
                 });
                 metrics.push(MetricV2 {
                     Description: MetricDescription {
-                        Namespace: minioNamespace.into(),
+                        Namespace: srvNamespace.into(),
                         Subsystem: notifySubsystem,
                         Name: "target_queue_length".into(),
                         Help: "Number of events currently staged in the queue_dir configured for the target".to_string(),
@@ -291,7 +291,7 @@ pub fn getNotificationMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
         for (_, st) in lstats.TargetStats.iter() {
             metrics.push(MetricV2 {
                 Description: MetricDescription {
-                    Namespace: minioNamespace.into(),
+                    Namespace: srvNamespace.into(),
                     Subsystem: lambdaSubsystem,
                     Name: "active_requests".into(),
                     Help: "Number of in progress requests".to_string(),
@@ -303,7 +303,7 @@ pub fn getNotificationMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
             });
             metrics.push(MetricV2 {
                 Description: MetricDescription {
-                    Namespace: minioNamespace.into(),
+                    Namespace: srvNamespace.into(),
                     Subsystem: lambdaSubsystem,
                     Name: "total_requests".into(),
                     Help: "Total number of requests sent since start".to_string(),
@@ -315,7 +315,7 @@ pub fn getNotificationMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
             });
             metrics.push(MetricV2 {
                 Description: MetricDescription {
-                    Namespace: minioNamespace.into(),
+                    Namespace: srvNamespace.into(),
                     Subsystem: lambdaSubsystem,
                     Name: "failed_requests".into(),
                     Help: "Total number of requests that failed to send since start".to_string(),
@@ -332,7 +332,7 @@ pub fn getNotificationMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
         for (id, st) in audit.iter() {
             metrics.push(MetricV2 {
                 Description: MetricDescription {
-                    Namespace: minioNamespace.into(),
+                    Namespace: srvNamespace.into(),
                     Subsystem: auditSubsystem,
                     Name: "target_queue_length".into(),
                     Help: "Number of unsent messages in queue for target".to_string(),
@@ -344,7 +344,7 @@ pub fn getNotificationMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
             });
             metrics.push(MetricV2 {
                 Description: MetricDescription {
-                    Namespace: minioNamespace.into(),
+                    Namespace: srvNamespace.into(),
                     Subsystem: auditSubsystem,
                     Name: "total_messages".into(),
                     Help: "Total number of messages sent since start".to_string(),
@@ -356,7 +356,7 @@ pub fn getNotificationMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
             });
             metrics.push(MetricV2 {
                 Description: MetricDescription {
-                    Namespace: minioNamespace.into(),
+                    Namespace: srvNamespace.into(),
                     Subsystem: auditSubsystem,
                     Name: "failed_messages".into(),
                     Help: "Total number of messages that failed to send since start".to_string(),

@@ -21,6 +21,6 @@ pub use part_06_proc_info::*;
 
 pub use super::client::*;
 pub use super::logger::{
-    LogKind, LogKindAll, LogKindApplication, LogKindError, LogKindEvent, LogKindFatal, LogKindInfo, LogKindMinio, LogKindWarning, LogMask, LogMaskAll,
-    LogMaskApplication, LogMaskError, LogMaskEvent, LogMaskFatal, LogMaskInfo, LogMaskMinIO, LogMaskWarning,
+    LogKind, LogKindAll, LogKindApplication, LogKindError, LogKindEvent, LogKindFatal, LogKindInfo, LogKindSrv, LogKindWarning, LogMask, LogMaskAll,
+    LogMaskApplication, LogMaskError, LogMaskEvent, LogMaskFatal, LogMaskInfo, LogMaskSrv, LogMaskWarning,
 };

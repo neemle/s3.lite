@@ -10,7 +10,7 @@ use crate::internal::ioutil as xioutil;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //
-// This file is part of MinIO Object Storage stack
+// This file is part of the s3.lite object storage server
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published by

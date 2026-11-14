@@ -71,7 +71,7 @@ pub(super) fn newXLStorageInner(s: &mut xlStorage, ep: &Endpoint, cleanUp: bool)
             s.RWMutex.get_mut().formatData = formatData;
             // formatFi is a std::fs::Metadata; the field holds an os::FileInfo, so re-Lstat the format file.
             drop(formatFi);
-            s.RWMutex.get_mut().formatFileInfo = os::Lstat(&pathJoin(&[&s.drivePath, minioMetaBucket, formatConfigFile])).ok();
+            s.RWMutex.get_mut().formatFileInfo = os::Lstat(&pathJoin(&[&s.drivePath, sysMetaBucket, formatConfigFile])).ok();
         }
         Err(err) => {
             if !errors::Is(&err, &os::ErrNotExist) {
@@ -86,7 +86,7 @@ pub(super) fn newXLStorageInner(s: &mut xlStorage, ep: &Endpoint, cleanUp: bool)
             s.RWMutex.get_mut().formatFileInfo = None;
         }
     }
-    s.formatFile = pathJoin(&[&s.drivePath, minioMetaBucket, formatConfigFile]);
+    s.formatFile = pathJoin(&[&s.drivePath, sysMetaBucket, formatConfigFile]);
 
     // Create all necessary bucket folders if possible.
     crate::vendor::util::block_on(makeFormatErasureMetaVolumes(Some(&*s)))?;
@@ -263,7 +263,7 @@ impl xlStorage {
 
     pub fn Healing(&self) -> Option<healingTracker> {
         let s = self;
-        let healingFile = pathJoin(&[&s.drivePath, minioMetaBucket, bucketMetaPrefix, healingTrackerFilename]);
+        let healingFile = pathJoin(&[&s.drivePath, sysMetaBucket, bucketMetaPrefix, healingTrackerFilename]);
         let b = match std::fs::read(&healingFile) {
             Ok(b) => b,
             Err(err) => {
@@ -303,7 +303,7 @@ impl xlStorage {
 
         // Check if backend is writable and supports O_DIRECT
         let uuid = mustGetUUID();
-        let filePath = pathJoin(&[&s.drivePath, minioMetaTmpDeletedBucket, &(".writable-check-".to_string() + &uuid + ".tmp")]);
+        let filePath = pathJoin(&[&s.drivePath, sysMetaTmpDeletedBucket, &(".writable-check-".to_string() + &uuid + ".tmp")]);
 
         // Create top level directories if they don't exist.
         // with mode 0o777 mkdir honors system umask.

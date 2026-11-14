@@ -80,7 +80,7 @@ pub fn releaseInfoToReleaseTime(releaseInfo: &str) -> Result<crate::domain::kern
     if nfields.len() != 2 {
         return Err(anyhow!("Unknown release information `{}`", releaseInfo));
     }
-    if nfields[0] != "minio" {
+    if nfields[0] != "s3.lite" {
         return Err(anyhow!("Unknown release `{}`", releaseInfo));
     }
 
@@ -142,12 +142,12 @@ pub fn getUpdateTransport(timeout: Duration) -> reqwest::Client {
 }
 
 // Kubernetes deployment doc link.
-pub const kubernetesDeploymentDoc: &str = "https://silo.pgsty.com/operations/deployments/kubernetes/";
+pub const kubernetesDeploymentDoc: &str = "https://s3.lite/docs/operations/deployments/kubernetes/";
 
 // Mesos deployment doc link.
-pub const mesosDeploymentDoc: &str = "https://silo.pgsty.com/operations/deployments/kubernetes/";
+pub const mesosDeploymentDoc: &str = "https://s3.lite/docs/operations/deployments/kubernetes/";
 
-pub const siloDownloadPage: &str = "https://silo.pgsty.com/download/";
+pub const s3liteDownloadPage: &str = "https://s3.lite/docs/download/";
 
 pub fn getDownloadURL(releaseTag: &str) -> String {
     // Check if we are in DCOS environment, return
@@ -165,11 +165,11 @@ pub fn getDownloadURL(releaseTag: &str) -> String {
     // Check if we are docker environment, return docker update command
     if IsDocker() {
         // Construct release tag name.
-        return format!("podman pull docker.io/pgsty/silo:{}", releaseTag);
+        return format!("podman pull docker.io/pgsty/s3.lite:{}", releaseTag);
     }
 
     // Binary installations are upgraded from a verified release artifact.
-    siloDownloadPage.to_string()
+    s3liteDownloadPage.to_string()
 }
 
 // returns the response; its body is the Go io.ReadCloser

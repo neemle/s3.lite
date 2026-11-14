@@ -410,7 +410,7 @@ impl xlMetaV1Object {
         // map header, size 1
         o = msgp::AppendMapHeader(o, 1);
         o = msgp::AppendString(o, "Release");
-        o = msgp::AppendString(o, &z.Minio.Release);
+        o = msgp::AppendString(o, &z.Srv.Release);
         o = msgp::AppendString(o, "Meta");
         match z.Meta.as_ref() {
             Some(m) => {
@@ -470,7 +470,7 @@ impl xlMetaV1Object {
                         match msgp::UnsafeString(field) {
                             "Release" => {
                                 let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["Minio", "Release"])?;
-                                z.Minio.Release = v;
+                                z.Srv.Release = v;
                                 bts = r;
                             }
                             _ => {

@@ -63,7 +63,7 @@ pub async fn decryptData(ctx: &Context, data: &[u8], objPath: &str) -> Result<Ve
     let gkms = GlobalKMS.read().clone();
     if let Some(gkms) = gkms {
         match config::DecryptBytes(&gkms, data, &kms::Context::from([
-            (minioMetaBucket.to_string(), path::Join(&[minioMetaBucket, objPath])),
+            (sysMetaBucket.to_string(), path::Join(&[sysMetaBucket, objPath])),
         ])).await {
             Ok(pdata) => return Ok(pdata),
             Err(e) => err = e,
@@ -73,7 +73,7 @@ pub async fn decryptData(ctx: &Context, data: &[u8], objPath: &str) -> Result<Ve
             return Err(err);
         }
         match config::DecryptBytes(&gkms, data, &kms::Context::from([
-            (minioMetaBucket.to_string(), objPath.to_string()),
+            (sysMetaBucket.to_string(), objPath.to_string()),
         ])).await {
             Ok(pdata) => return Ok(pdata),
             Err(e) => err = e,
@@ -91,7 +91,7 @@ pub async fn decryptData(ctx: &Context, data: &[u8], objPath: &str) -> Result<Ve
 // fails with its own ENAMETOOLONG path error, the errors never agree, and the
 // object layer reports a read or write quorum failure instead of the length.
 pub fn iamConfigNameUnstorable(objPath: &str) -> bool {
-    if checkBucketAndObjectNames(&context::Background(), minioMetaBucket, objPath).is_err() {
+    if checkBucketAndObjectNames(&context::Background(), sysMetaBucket, objPath).is_err() {
         return false;
     }
     for component in objPath.split(SlashSeparator) { // strings.SplitSeq

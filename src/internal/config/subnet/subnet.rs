@@ -6,22 +6,22 @@ use crate::prelude::*;
 // LoggerWebhookName - subnet logger webhook target
 pub const LoggerWebhookName: &str = "subnet";
 
-pub fn errSiloSubnetDisabled() -> Error {
-    anyhow!("MinIO SUBNET integration is disabled in Silo")
+pub fn errSubnetDisabled() -> Error {
+    anyhow!("s3.lite SUBNET integration is disabled in s3.lite")
 }
 
 impl Config {
     // Upload given file content (payload) to specified URL
     pub fn Upload(&self, reqURL: &str, filename: &str, payload: &[u8]) -> Result<String> {
-        Err(errSiloSubnetDisabled())
+        Err(errSubnetDisabled())
     }
 
     pub fn submitPost(&self, _: &reqwest::Request) -> Result<String> {
-        Err(errSiloSubnetDisabled())
+        Err(errSubnetDisabled())
     }
 
     // Post submit 'payload' to specified URL
     pub fn Post(&self, reqURL: &str, payload: &serde_json::Value) -> Result<String> {
-        Err(errSiloSubnetDisabled())
+        Err(errSubnetDisabled())
     }
 }

@@ -120,7 +120,7 @@ pub fn resyncTarget(oi: &ObjectInfo, arn: &str, resetID: &str, resetBeforeDate: 
     };
     let rs = match oi.UserDefined.get(&targetResetHeader(arn)) {
         Some(rs) => Some(rs),
-        None => oi.UserDefined.get(xhttp::MinIOReplicationResetStatus), // for backward compatibility
+        None => oi.UserDefined.get(xhttp::SrvReplicationResetStatus), // for backward compatibility
     };
     let rs = match rs {
         Some(rs) => rs,

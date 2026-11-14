@@ -89,7 +89,7 @@ pub mod kms {
     }
 
     fn notSupported() -> anyhow::Error {
-        anyhow!("kms: MinIO KMS (MinKMS) is not supported by this build; use KES or a static secret key")
+        anyhow!("kms: s3.lite KMS (MinKMS) is not supported by this build; use KES or a static secret key")
     }
 
     /// NewClient returns a new KMS client.

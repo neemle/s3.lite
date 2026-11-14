@@ -209,7 +209,7 @@ impl erasureObjects {
                 let mut lr: objectlock::Retention = objectlock::Retention::default();
                 let mut rcfg: Option<Arc<replication::Config>> = None;
 
-                if !isMinioMetaBucketName(bucket) {
+                if !isSysMetaBucketName(bucket) {
                     match globalBucketVersioningSys.Get(bucket).await {
                         Ok(v) => { vc = Some(Arc::new(v)); }
                         Err(err) => {
@@ -370,7 +370,7 @@ impl erasureObjects {
                             // We might land at .metacache, .trash, .multipart
                             // no need to heal them skip, only when bucket
                             // is '.minio.sys'
-                            if bucket == minioMetaBucket {
+                            if bucket == sysMetaBucket {
                                 if wildcard::Match("buckets/*/.metacache/*", &entry.name) {
                                     return;
                                 }

@@ -10,7 +10,7 @@ use std::path::Path;
 
 // Copyright (c) 2015-2023 MinIO, Inc.
 //
-// This file is part of MinIO Object Storage stack
+// This file is part of the s3.lite object storage server
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published by
@@ -390,7 +390,7 @@ pub fn NewRedisTarget(id: &str, args: RedisArgs, loggerOnce: logger::LogOnce) ->
             }
 
             // Must be done after AUTH
-            if let Err(e) = ::redis::cmd("CLIENT").arg("SETNAME").arg("Silo").query::<()>(&mut conn) {
+            if let Err(e) = ::redis::cmd("CLIENT").arg("SETNAME").arg("s3.lite").query::<()>(&mut conn) {
                 // conn.Close()
                 return Err(e.into());
             }

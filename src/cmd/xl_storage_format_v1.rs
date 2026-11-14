@@ -41,7 +41,7 @@ pub fn isXLMetaErasureInfoValid(data: usize, parity: usize) -> bool {
 // Go's json.Unmarshal leaves a missing key at its zero value (older xl.json files lack some keys)
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
-pub struct xlMetaV1ObjectMinio {
+pub struct xlMetaV1ObjectSrv {
     #[serde(rename = "release")]
     pub Release: String,
 }
@@ -62,7 +62,7 @@ pub struct xlMetaV1Object {
     pub Erasure: ErasureInfo,
     // s3.lite release tag for current object `xl.meta`.
     #[serde(rename = "minio")]
-    pub Minio: xlMetaV1ObjectMinio,
+    pub Srv: xlMetaV1ObjectSrv,
     // Metadata map for current object `xl.meta`.
     #[serde(rename = "meta", default, skip_serializing_if = "Option::is_none")]
     pub Meta: Option<HashMap<String, String>>,
@@ -316,7 +316,7 @@ impl xlMetaV1Object {
         let mut c = m.clone();
         // Zero unimportant fields
         c.Erasure.Index = 0;
-        c.Minio.Release = String::new();
+        c.Srv.Release = String::new();
         let mut crc = hashDeterministicString(c.Meta.iter().flatten());
         c.Meta = None;
 

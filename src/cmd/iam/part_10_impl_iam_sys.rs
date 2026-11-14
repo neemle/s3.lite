@@ -142,7 +142,7 @@ pub fn NewIAMSys() -> IAMSys {
         LDAPConfig: PLRwLock::new(Default::default()),
         OpenIDConfig: PLRwLock::new(Default::default()),
         STSTLSConfig: PLRwLock::new(Default::default()),
-        usersSysType: PLRwLock::new(MinIOUsersSysType.to_string()),
+        usersSysType: PLRwLock::new(SrvUsersSysType.to_string()),
         rolesMap: PLRwLock::new(HashMap::new()),
         store: PLRwLock::new(None),
         configLoaded: CancellationToken::new(),

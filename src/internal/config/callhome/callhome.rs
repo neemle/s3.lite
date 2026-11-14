@@ -78,9 +78,9 @@ pub fn LookupConfig(kvs: &config::KVS) -> Result<Config> {
     let mut cfg = Config::default();
     config::CheckValidKeys(config::CallhomeSubSys, &kvs, &DefaultKVS, &[])?;
 
-    cfg.Enable = env::Get(config::EnvMinIOCallhomeEnable,
+    cfg.Enable = env::Get(config::EnvSrvCallhomeEnable,
         &kvs.GetWithDefault(Enable, &DefaultKVS)) == config::EnableOn;
-    cfg.Frequency = ParseSignedDuration(&env::Get(config::EnvMinIOCallhomeFrequency,
+    cfg.Frequency = ParseSignedDuration(&env::Get(config::EnvSrvCallhomeFrequency,
         &kvs.GetWithDefault(Frequency, &DefaultKVS)))?;
     Ok(cfg)
 }

@@ -193,7 +193,7 @@ impl folderScanner {
                             ..Default::default()
                         },
                         UserAgent: "Scanner".to_string(),
-                        Host: globalMinioHost.read().clone(),
+                        Host: globalSrvHost.read().clone(),
                         ..Default::default()
                     });
                     auditLogInternal(

@@ -1,4 +1,4 @@
-//! Golden-corpus tests for xl.meta (DOS-83 M2.1): every xl.meta that Go s3.lite/s3.lite produced and that
+//! Golden-corpus tests for xl.meta (DOS-83 M2.1): every xl.meta that Go s3.lite produced and that
 //! ships in go-src is decoded by the Rust implementation and re-encoded; the output must be
 //! byte-identical (the version signature is xxh64 of the msgp bytes, so exactness matters), and the
 //! corpus object is read back through Reed-Solomon + bitrot verification.

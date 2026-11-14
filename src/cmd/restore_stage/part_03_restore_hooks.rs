@@ -77,7 +77,7 @@ impl erasureObjects {
                 }
             }
         }.await;
-        er.deleteAll(minioMetaTmpBucket, &st.tmpID).await;
+        er.deleteAll(sysMetaTmpBucket, &st.tmpID).await;
         res
     }
 }

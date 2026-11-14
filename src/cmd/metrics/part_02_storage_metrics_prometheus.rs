@@ -34,8 +34,8 @@ pub fn storageMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
 
     // Report total capacity
     let _ = ch.send(constMetric(
-        minioNamespace, "capacity_raw", "total",
-        "Total capacity online in current MinIO server instance",
+        srvNamespace, "capacity_raw", "total",
+        "Total capacity online in current s3.lite server instance",
         &[],
         prometheus::GaugeValue,
         GetTotalCapacity(&server.Disks) as f64,
@@ -44,8 +44,8 @@ pub fn storageMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
 
     // Report total capacity free
     let _ = ch.send(constMetric(
-        minioNamespace, "capacity_raw_free", "total",
-        "Total free capacity online in current MinIO server instance",
+        srvNamespace, "capacity_raw_free", "total",
+        "Total free capacity online in current s3.lite server instance",
         &[],
         prometheus::GaugeValue,
         GetTotalCapacityFree(&server.Disks) as f64,
@@ -56,8 +56,8 @@ pub fn storageMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
 
     // Report total usable capacity
     let _ = ch.send(constMetric(
-        minioNamespace, "capacity_usable", "total",
-        "Total usable capacity online in current MinIO server instance",
+        srvNamespace, "capacity_usable", "total",
+        "Total usable capacity online in current s3.lite server instance",
         &[],
         prometheus::GaugeValue,
         GetTotalUsableCapacity(&server.Disks, &sinfo) as f64,
@@ -66,8 +66,8 @@ pub fn storageMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
 
     // Report total usable capacity free
     let _ = ch.send(constMetric(
-        minioNamespace, "capacity_usable_free", "total",
-        "Total free usable capacity online in current MinIO server instance",
+        srvNamespace, "capacity_usable_free", "total",
+        "Total free usable capacity online in current s3.lite server instance",
         &[],
         prometheus::GaugeValue,
         GetTotalUsableCapacityFree(&server.Disks, &sinfo) as f64,
@@ -76,8 +76,8 @@ pub fn storageMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
 
     // s3.lite Offline Disks per node
     let _ = ch.send(constMetric(
-        minioNamespace, "disks", "offline",
-        "Total number of offline drives in current MinIO server instance",
+        srvNamespace, "disks", "offline",
+        "Total number of offline drives in current s3.lite server instance",
         &[],
         prometheus::GaugeValue,
         offlineDisks.Sum() as f64,
@@ -86,8 +86,8 @@ pub fn storageMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
 
     // s3.lite Total Disks per node
     let _ = ch.send(constMetric(
-        minioNamespace, "drives", "total",
-        "Total number of drives for current MinIO server instance",
+        srvNamespace, "drives", "total",
+        "Total number of drives for current s3.lite server instance",
         &[],
         prometheus::GaugeValue,
         totalDisks.Sum() as f64,
@@ -130,9 +130,9 @@ pub fn storageMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
 pub fn metricsHandler() -> http::Handler {
     let registry = prometheus::NewRegistry();
 
-    logger::CriticalIf(&GlobalContext, registry.Register(Arc::new(minioVersionInfo.clone())).err().as_ref(), &[]);
+    logger::CriticalIf(&GlobalContext, registry.Register(Arc::new(srvVersionInfo.clone())).err().as_ref(), &[]);
 
-    logger::CriticalIf(&GlobalContext, registry.Register(Arc::new(newMinioCollector())).err().as_ref(), &[]);
+    logger::CriticalIf(&GlobalContext, registry.Register(Arc::new(newSrvCollector())).err().as_ref(), &[]);
 
     let gatherers = prometheus::Gatherers(vec![
         prometheus::DefaultGatherer(),

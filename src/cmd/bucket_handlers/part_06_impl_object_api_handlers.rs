@@ -176,7 +176,7 @@ impl objectAPIHandlers {
         }
 
         let mut forceDelete = false;
-        let value = r.Header.Get(xhttp::MinIOForceDelete);
+        let value = r.Header.Get(xhttp::SrvForceDelete);
         if value != "" {
             match strconv::ParseBool(&value) {
                 Ok(b) => { forceDelete = b; }
@@ -247,7 +247,7 @@ impl objectAPIHandlers {
 
         if globalDNSConfig.is_some() {
             if let Err(err) = globalDNSConfig.Delete(&bucket).await {
-                dnsLogIf(&ctx, anyhow!("Unable to delete bucket DNS entry {}; please delete it manually because the bucket no longer exists on Silo", err), &[]);
+                dnsLogIf(&ctx, anyhow!("Unable to delete bucket DNS entry {}; please delete it manually because the bucket no longer exists on s3.lite", err), &[]);
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
                 return;
             }

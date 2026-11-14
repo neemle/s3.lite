@@ -192,7 +192,7 @@ impl objectAPIHandlers {
         };
 
         if withUpdatedAt {
-            w.Header().Set(xhttp::MinIOLifecycleCfgUpdatedAt, &updatedAt.Format(iso8601Format));
+            w.Header().Set(xhttp::SrvLifecycleCfgUpdatedAt, &updatedAt.Format(iso8601Format));
         }
         // Write lifecycle configuration to client.
         writeSuccessResponseXML(w, configData);

@@ -159,7 +159,7 @@ pub async fn validateReplicationDestination(ctx: &Context, bucket: &str, rCfg: &
             }
         }
         // validate replication ARN against target endpoint
-        let selfTarget = isLocalHost(&clnt.EndpointURL().Hostname(), &clnt.EndpointURL().Port(), &globalMinioPort.read()).unwrap_or(false);
+        let selfTarget = isLocalHost(&clnt.EndpointURL().Hostname(), &clnt.EndpointURL().Port(), &globalSrvPort.read()).unwrap_or(false);
         if !sameTarget {
             sameTarget = selfTarget;
         }

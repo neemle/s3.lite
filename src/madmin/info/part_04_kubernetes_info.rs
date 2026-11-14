@@ -54,7 +54,7 @@ pub struct SysHealthInfo {
 /// SrvConfig contains s3.lite configuration of a node.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
-pub struct MinioConfig {
+pub struct SrvConfig {
     #[serde(rename = "error", skip_serializing_if = "String::is_empty")]
     pub Error: String,
     #[serde(rename = "config", skip_serializing_if = "serde_json::Value::is_null")]
@@ -120,7 +120,7 @@ pub struct ServerInfo {
     #[serde(rename = "gc_stats", skip_serializing_if = "Option::is_none")]
     pub GCStats: Option<GCStats>,
     #[serde(rename = "minio_env_vars", skip_serializing_if = "HashMap::is_empty", serialize_with = "sorted_string_map")]
-    pub MinioEnvVars: HashMap<String, String>,
+    pub SrvEnvVars: HashMap<String, String>,
     // no omitempty: `"edition":""` is part of every healthinfo server entry
     #[serde(rename = "edition")]
     pub Edition: String,
@@ -134,7 +134,7 @@ fn sorted_string_map<S: serde::Serializer>(m: &HashMap<String, String>, s: S) ->
 /// SrvInfo contains s3.lite server and object storage information.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
-pub struct MinioInfo {
+pub struct SrvInfo {
     #[serde(rename = "mode", skip_serializing_if = "String::is_empty")]
     pub Mode: String,
     #[serde(rename = "domain", skip_serializing_if = "Vec::is_empty")]
@@ -170,13 +170,13 @@ pub struct MinioInfo {
 /// SrvHealthInfo - Includes s3.lite confifuration information
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
-pub struct MinioHealthInfo {
+pub struct SrvHealthInfo {
     #[serde(rename = "error", skip_serializing_if = "String::is_empty")]
     pub Error: String,
     #[serde(rename = "config")]
-    pub Config: MinioConfig,
+    pub Config: SrvConfig,
     #[serde(rename = "info")]
-    pub Info: MinioInfo,
+    pub Info: SrvInfo,
 }
 
 /// HealthInfo - s3.lite cluster's health Info
@@ -192,7 +192,7 @@ pub struct HealthInfo {
     #[serde(rename = "sys")]
     pub Sys: SysHealthInfo,
     #[serde(rename = "minio")]
-    pub Minio: MinioHealthInfo,
+    pub Srv: SrvHealthInfo,
 }
 
 // ---------------------------------------------------------------------------
@@ -204,7 +204,7 @@ pub struct HealthInfo {
 #[serde(default)]
 pub struct ClusterInfo {
     #[serde(rename = "minio_version")]
-    pub MinioVersion: String,
+    pub SrvVersion: String,
     #[serde(rename = "no_of_server_pools")]
     pub NoOfServerPools: i64,
     #[serde(rename = "no_of_servers")]

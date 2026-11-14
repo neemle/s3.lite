@@ -31,11 +31,11 @@ fn wrapErr(msg: String, err: Error) -> Error {
 
 impl erasureServerPools {
     pub async fn saveRebalanceStats(&self, ctx: &Context, poolIdx: usize, opts: rebalSaveOpts) -> Result<()> {
-        let lock = self.serverPools[0].NewNSLock(minioMetaBucket, &[rebalMetaName]);
+        let lock = self.serverPools[0].NewNSLock(sysMetaBucket, &[rebalMetaName]);
         let lkCtx = match lock.GetLock(ctx, &globalOperationTimeout).await {
             Ok(l) => l,
             Err(err) => {
-                rebalanceLogIf(ctx, Some(&anyhow!("failed to acquire write lock on {}/{}: {}", minioMetaBucket, rebalMetaName, err)), &[]);
+                rebalanceLogIf(ctx, Some(&anyhow!("failed to acquire write lock on {}/{}: {}", sysMetaBucket, rebalMetaName, err)), &[]);
                 return Err(err);
             }
         };

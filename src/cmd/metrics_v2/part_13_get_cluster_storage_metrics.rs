@@ -318,20 +318,20 @@ pub async fn collectMetric(metric: MetricV2, labels: Vec<String>, values: Vec<St
 }
 
 //msgp:ignore srvBucketCollector
-pub struct minioBucketCollector {
+pub struct srvBucketCollector {
     pub metricsGroups: Vec<Arc<MetricsGroupV2>>,
     pub desc: Arc<prometheus::Desc>,
 }
 
-pub fn newMinioBucketCollector(metricsGroups: Vec<Arc<MetricsGroupV2>>) -> Arc<minioBucketCollector> {
-    Arc::new(minioBucketCollector {
+pub fn newSrvBucketCollector(metricsGroups: Vec<Arc<MetricsGroupV2>>) -> Arc<srvBucketCollector> {
+    Arc::new(srvBucketCollector {
         metricsGroups: metricsGroups,
-        desc: prometheus::NewDesc("minio_bucket_stats", "Statistics exposed by MinIO server cluster wide per bucket", vec![], HashMap::new()),
+        desc: prometheus::NewDesc("minio_bucket_stats", "Statistics exposed by s3.lite server cluster wide per bucket", vec![], HashMap::new()),
     })
 }
 
 #[async_trait]
-impl prometheus::Collector for minioBucketCollector {
+impl prometheus::Collector for srvBucketCollector {
     // Describe sends the super-set of all possible descriptors of metrics
     async fn Describe(&self, ch: mpsc::Sender<Arc<prometheus::Desc>>) {
         let _ = ch.send(self.desc.clone()).await;
@@ -360,20 +360,20 @@ impl prometheus::Collector for minioBucketCollector {
 }
 
 //msgp:ignore srvClusterCollector
-pub struct minioClusterCollector {
+pub struct srvClusterCollector {
     pub metricsGroups: Vec<Arc<MetricsGroupV2>>,
     pub desc: Arc<prometheus::Desc>,
 }
 
-pub fn newMinioClusterCollector(metricsGroups: Vec<Arc<MetricsGroupV2>>) -> Arc<minioClusterCollector> {
-    Arc::new(minioClusterCollector {
+pub fn newSrvClusterCollector(metricsGroups: Vec<Arc<MetricsGroupV2>>) -> Arc<srvClusterCollector> {
+    Arc::new(srvClusterCollector {
         metricsGroups: metricsGroups,
-        desc: prometheus::NewDesc("minio_stats", "Statistics exposed by MinIO server per cluster", vec![], HashMap::new()),
+        desc: prometheus::NewDesc("minio_stats", "Statistics exposed by s3.lite server per cluster", vec![], HashMap::new()),
     })
 }
 
 #[async_trait]
-impl prometheus::Collector for minioClusterCollector {
+impl prometheus::Collector for srvClusterCollector {
     // Describe sends the super-set of all possible descriptors of metrics
     async fn Describe(&self, ch: mpsc::Sender<Arc<prometheus::Desc>>) {
         let _ = ch.send(self.desc.clone()).await;

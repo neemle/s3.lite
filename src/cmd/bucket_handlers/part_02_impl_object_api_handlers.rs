@@ -83,7 +83,7 @@ impl objectAPIHandlers {
         let mut encodedSuccessResponse = encodeResponse(&LocationResponse::default());
         // Get current region.
         let region = globalSite.read().Region();
-        if region != globalMinioDefaultRegion {
+        if region != globalSrvDefaultRegion {
             encodedSuccessResponse = encodeResponse(&LocationResponse {
                 Location: region,
                 ..Default::default()

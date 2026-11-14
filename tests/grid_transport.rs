@@ -728,13 +728,13 @@ async fn rejected_connect_carries_a_reason() {
 #[test]
 fn bootstrap_diff_accepts_identical_and_rejects_mixed_binaries() {
     use silo::cmd::ServerSystemConfig;
-    let a = ServerSystemConfig { NEndpoints: 4, CmdLines: vec!["http://node{1...2}/data{1...2}".to_string()], MinioEnv: Default::default(), Checksum: "d41d8cd98f00b204e9800998ecf8427e".to_string() };
+    let a = ServerSystemConfig { NEndpoints: 4, CmdLines: vec!["http://node{1...2}/data{1...2}".to_string()], SrvEnv: Default::default(), Checksum: "d41d8cd98f00b204e9800998ecf8427e".to_string() };
     assert!(a.Diff(&a.clone()).is_ok());
 
     // another binary (another MD5): the message names both checksums
     let mut other = a.clone();
     other.Checksum = "0cc175b9c0f1b6a831c399e269772661".to_string();
-    assert_eq!(a.Diff(&other).unwrap_err().to_string(), "Expected Silo binary checksum: d41d8cd98f00b204e9800998ecf8427e, seen: 0cc175b9c0f1b6a831c399e269772661");
+    assert_eq!(a.Diff(&other).unwrap_err().to_string(), "Expected s3.lite binary checksum: d41d8cd98f00b204e9800998ecf8427e, seen: 0cc175b9c0f1b6a831c399e269772661");
 
     // other differences keep their own messages
     let mut other = a.clone();
@@ -744,6 +744,6 @@ fn bootstrap_diff_accepts_identical_and_rejects_mixed_binaries() {
     other.CmdLines = vec!["http://node{1...3}/data{1...2}".to_string()];
     assert!(a.Diff(&other).unwrap_err().to_string().starts_with("Expected command line argument"));
     let mut other = a.clone();
-    other.MinioEnv.insert("MINIO_STORAGE_CLASS_STANDARD".to_string(), "x".to_string());
+    other.SrvEnv.insert("MINIO_STORAGE_CLASS_STANDARD".to_string(), "x".to_string());
     assert!(a.Diff(&other).unwrap_err().to_string().contains("Extra environment values"));
 }

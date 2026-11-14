@@ -203,7 +203,7 @@ impl objectAPIHandlers {
                             writeErrorResponse(&ctx, w, toAPIError(&ctx, &**gerr.Err.as_ref().unwrap()), &r.URL);
                             return;
                         } // overlay tags from peer site.
-                        w.Header().insert(xhttp::MinIOTaggingProxied.to_string(), vec!["true".to_string()]); // indicate that the request was proxied.
+                        w.Header().insert(xhttp::SrvTaggingProxied.to_string(), vec!["true".to_string()]); // indicate that the request was proxied.
                         tags.unwrap()
                     } else {
                         let s3Error = authorizeVersionedRequestWithExistingTags(&ctx, r, policy::GetObjectTaggingAction, &opts.VersionID, "").await;

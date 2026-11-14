@@ -84,7 +84,7 @@ pub fn init() {
         if mousetrap::StartedByExplorer() {
             println!("Don't double-click {}", std::env::args().next().unwrap_or_default());
             println!("You need to open cmd.exe/PowerShell and run it from the command line");
-            println!("See Silo deployment documentation: https://silo.pgsty.com/operations/deployments/");
+            println!("See s3.lite deployment documentation: https://s3.lite/docs/operations/deployments/");
             println!("Press the Enter Key to Exit");
             let mut s = String::new();
             let _ = std::io::stdin().read_line(&mut s);
@@ -96,7 +96,7 @@ pub fn init() {
     logger::RegisterError(Arc::new(|introMsg: &str, err: &Error, jsonFlag: bool| config::FmtError(introMsg, Some(err), jsonFlag)));
 
     // t, _ := srvVersionToReleaseTime(Version); if !t.IsZero()
-    if let Ok(t) = minioVersionToReleaseTime(Version) {
+    if let Ok(t) = srvVersionToReleaseTime(Version) {
         globalVersionUnix.store(t.timestamp() as u64, Ordering::SeqCst);
     }
 
@@ -129,17 +129,17 @@ pub const consolePrefix: &str = "CONSOLE_";
 /// LDAP alike) fails at the STS handshake. The exemption is endpoint-scoped in
 /// Console, so every other HTTPS peer stays verified. An explicitly configured
 /// endpoint is always reached under its own verified name and is never exempted.
-pub fn consoleMinIOServerEnv(endpoint: &str, isTLS: bool, port: &str) -> (String, bool) {
+pub fn consoleSrvServerEnv(endpoint: &str, isTLS: bool, port: &str) -> (String, bool) {
     if endpoint != "" {
         return (endpoint.to_string(), false);
     }
     (format!("{}://127.0.0.1:{}", getURLScheme(isTLS), port), isTLS)
 }
 
-pub fn minioConfigToConsoleFeatures() {
+pub fn sysConfigToConsoleFeatures() {
     std::env::set_var("CONSOLE_PBKDF_SALT", globalDeploymentID());
     std::env::set_var("CONSOLE_PBKDF_PASSPHRASE", globalDeploymentID());
-    let (consoleServer, skipVerify) = consoleMinIOServerEnv(&globalMinioEndpoint.read(), globalIsTLS.load(Ordering::SeqCst), &globalMinioPort.read());
+    let (consoleServer, skipVerify) = consoleSrvServerEnv(&globalSrvEndpoint.read(), globalIsTLS.load(Ordering::SeqCst), &globalSrvPort.read());
     std::env::set_var("CONSOLE_MINIO_SERVER", consoleServer);
     if skipVerify {
         // The embedded Console reaches the loopback S3/STS endpoint above, whose
@@ -155,10 +155,10 @@ pub fn minioConfigToConsoleFeatures() {
         // never let a loopback exemption apply to it.
         std::env::remove_var("CONSOLE_MINIO_SERVER_TLS_SKIP_VERIFY");
     }
-    let value = env::Get(config::EnvMinIOLogQueryURL, "");
+    let value = env::Get(config::EnvSrvLogQueryURL, "");
     if value != "" {
         std::env::set_var("CONSOLE_LOG_QUERY_URL", &value);
-        let value = env::Get(config::EnvMinIOLogQueryAuthToken, "");
+        let value = env::Get(config::EnvSrvLogQueryAuthToken, "");
         if value != "" {
             std::env::set_var("CONSOLE_LOG_QUERY_AUTH_TOKEN", &value);
         }
@@ -179,20 +179,20 @@ pub fn minioConfigToConsoleFeatures() {
         }
     }
     // Enable if prometheus URL is set.
-    let value = env::Get(config::EnvMinIOPrometheusURL, "");
+    let value = env::Get(config::EnvSrvPrometheusURL, "");
     if value != "" {
         std::env::set_var("CONSOLE_PROMETHEUS_URL", &value);
-        let value = env::Get(config::EnvMinIOPrometheusJobID, "minio-job");
+        let value = env::Get(config::EnvSrvPrometheusJobID, "minio-job");
         if value != "" {
             std::env::set_var("CONSOLE_PROMETHEUS_JOB_ID", &value);
             // Support additional labels for more granular filtering.
-            let value = env::Get(config::EnvMinIOPrometheusExtraLabels, "");
+            let value = env::Get(config::EnvSrvPrometheusExtraLabels, "");
             if value != "" {
                 std::env::set_var("CONSOLE_PROMETHEUS_EXTRA_LABELS", &value);
             }
         }
         // Support Prometheus Auth Token
-        let value = env::Get(config::EnvMinIOPrometheusAuthToken, "");
+        let value = env::Get(config::EnvSrvPrometheusAuthToken, "");
         if value != "" {
             std::env::set_var("CONSOLE_PROMETHEUS_AUTH_TOKEN", &value);
         }
@@ -208,7 +208,7 @@ pub fn minioConfigToConsoleFeatures() {
     }
 
     // Pass on the session duration environment variable, else we will default to 12 hours
-    let valueSts = env::Get(config::EnvMinioStsDuration, "");
+    let valueSts = env::Get(config::EnvSrvStsDuration, "");
     if valueSts != "" {
         std::env::set_var("CONSOLE_STS_DURATION", &valueSts);
     } else {
@@ -300,7 +300,7 @@ pub fn initConsoleServer() -> Result<consoleapi::Server> {
     consoleapi::ConfigureWebSocketLimits()?;
 
     // enable all console environment variables
-    minioConfigToConsoleFeatures();
+    sysConfigToConsoleFeatures();
 
     // set certs dir to s3.lite directory
     *consolecerts::GlobalCertsDir.write() = Some(consolecerts::ConfigDir {
@@ -330,7 +330,7 @@ pub fn initConsoleServer() -> Result<consoleapi::Server> {
 
     // Pass in console application config. This needs to happen before the
     // ConfigureAPI() call.
-    *consoleapi::GlobalMinIOConfig.write() = consoleapi::MinIOConfig {
+    *consoleapi::GlobalSrvConfig.write() = consoleapi::SrvConfig {
         OpenIDProviders: buildOpenIDConsoleConfig(),
         ..Default::default()
     };
@@ -343,20 +343,20 @@ pub fn initConsoleServer() -> Result<consoleapi::Server> {
     // register all APIs
     server.ConfigureAPI();
 
-    let consolePort: i32 = globalMinioConsolePort.read().parse::<i32>().unwrap_or(0);
+    let consolePort: i32 = globalSrvConsolePort.read().parse::<i32>().unwrap_or(0);
 
-    server.Host = globalMinioConsoleHost.read().clone();
+    server.Host = globalSrvConsoleHost.read().clone();
     server.Port = consolePort;
-    *consoleapi::Port.write() = globalMinioConsolePort.read().clone();
-    *consoleapi::Hostname.write() = globalMinioConsoleHost.read().clone();
+    *consoleapi::Port.write() = globalSrvConsolePort.read().clone();
+    *consoleapi::Hostname.write() = globalSrvConsoleHost.read().clone();
 
     if globalIsTLS.load(Ordering::SeqCst) {
         // If TLS certificates are provided enforce the HTTPS.
         server.EnabledListeners = vec!["https".to_string()];
         server.TLSPort = consolePort;
         // Need to store tls-port, tls-host un config variables so secure.middleware can read from there
-        *consoleapi::TLSPort.write() = globalMinioConsolePort.read().clone();
-        *consoleapi::Hostname.write() = globalMinioConsoleHost.read().clone();
+        *consoleapi::TLSPort.write() = globalSrvConsolePort.read().clone();
+        *consoleapi::Hostname.write() = globalSrvConsoleHost.read().clone();
     }
 
     Ok(server)

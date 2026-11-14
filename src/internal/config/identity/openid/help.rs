@@ -61,7 +61,7 @@ pub static Help: once_cell::sync::Lazy<config::HelpKVS> = once_cell::sync::Lazy:
         },
         config::HelpKV {
             Key: Vendor.to_string(),
-            Description: format!("{}{}", "Specify vendor type for vendor-specific behavior when checking temporary credentials and service accounts on Silo", defaultHelpPostfix(Vendor)),
+            Description: format!("{}{}", "Specify vendor type for vendor-specific behavior when checking temporary credentials and service accounts on s3.lite", defaultHelpPostfix(Vendor)),
             Optional: true,
             Type: "string".to_string(),
             ..Default::default()

@@ -172,14 +172,14 @@ impl erasureServerPools {
         let mut ctx = ctx.clone();
         let mut lock: Option<(Arc<dyn RWLocker>, LockContext)> = None;
         // Verify if bucket is valid.
-        if !isMinioMetaBucketName(bucket) {
+        if !isSysMetaBucketName(bucket) {
             if let Err(_) = s3utils::CheckValidBucketNameStrict(bucket) {
                 return Err(BucketNameInvalid { Bucket: bucket.to_string(), ..Default::default() }.into());
             }
 
             if !opts.NoLock {
                 // Lock the bucket name before creating.
-                let lk = self.NewNSLock(minioMetaTmpBucket, &[&format!("{}.lck", bucket)]);
+                let lk = self.NewNSLock(sysMetaTmpBucket, &[&format!("{}.lck", bucket)]);
                 let lkctx = lk.GetLock(&ctx, &globalOperationTimeout).await?;
 
                 ctx = lkctx.Context();
@@ -208,7 +208,7 @@ impl erasureServerPools {
             return Err(err);
         }
 
-        if isMinioMetaBucketName(bucket) {
+        if isSysMetaBucketName(bucket) {
             let mut meta = newBucketMetadata(bucket);
             meta.SetCreatedAt(opts.CreatedAt);
             if let Err(err) = meta.Save(&context::Background(), &objAPI).await {

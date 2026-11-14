@@ -9,15 +9,15 @@ use crate::madmin;
 use crate::vendor::errors; // Go stdlib errors: Is / Join
 use crate::vendor::path; // path
 
-pub const minioConfigPrefix: &str = "config";
-pub const minioConfigBucket: &str = const_format::concatcp!(minioMetaBucket, SlashSeparator, minioConfigPrefix);
+pub const sysConfigPrefix: &str = "config";
+pub const sysConfigBucket: &str = const_format::concatcp!(sysMetaBucket, SlashSeparator, sysConfigPrefix);
 pub const kvPrefix: &str = ".kv";
 
 // Captures all the previous SetKV operations and allows rollback.
-pub const minioConfigHistoryPrefix: &str = const_format::concatcp!(minioConfigPrefix, "/history");
+pub const sysConfigHistoryPrefix: &str = const_format::concatcp!(sysConfigPrefix, "/history");
 
 // s3.lite configuration file.
-pub const minioConfigFile: &str = "config.json";
+pub const sysConfigFile: &str = "config.json";
 
 pub async fn listServerConfigHistory(ctx: &Context, objAPI: &dyn ObjectLayer, withData: bool, count: i32) -> Result<Vec<madmin::ConfigHistoryEntry>> {
     let mut count = count;
@@ -26,7 +26,7 @@ pub async fn listServerConfigHistory(ctx: &Context, objAPI: &dyn ObjectLayer, wi
     // List all kvs
     let mut marker = String::new();
     loop {
-        let res = objAPI.ListObjects(ctx, ListObjectsArgs { bucket: minioMetaBucket, prefix: minioConfigHistoryPrefix, marker: &marker, delimiter: "", maxKeys: maxObjectList as i32 }).await?;
+        let res = objAPI.ListObjects(ctx, ListObjectsArgs { bucket: sysMetaBucket, prefix: sysConfigHistoryPrefix, marker: &marker, delimiter: "", maxKeys: maxObjectList as i32 }).await?;
         for obj in res.Objects.iter() {
             let mut cfgEntry = madmin::ConfigHistoryEntry {
                 RestoreID: path::Base(&obj.Name).trim_end_matches(kvPrefix).to_string(),
@@ -69,8 +69,8 @@ pub async fn listServerConfigHistory(ctx: &Context, objAPI: &dyn ObjectLayer, wi
 }
 
 pub async fn delServerConfigHistory(ctx: &Context, objAPI: &dyn ObjectLayer, uuidKV: &str) -> Result<()> {
-    let historyFile = pathJoin(&[minioConfigHistoryPrefix, &format!("{}{}", uuidKV, kvPrefix)]);
-    objAPI.DeleteObject(ctx, minioMetaBucket, &historyFile, ObjectOptions {
+    let historyFile = pathJoin(&[sysConfigHistoryPrefix, &format!("{}{}", uuidKV, kvPrefix)]);
+    objAPI.DeleteObject(ctx, sysMetaBucket, &historyFile, ObjectOptions {
         DeletePrefix: true,
         DeletePrefixObject: true, // use prefix delete on exact object (this is an optimization to avoid fan-out calls)
         ..Default::default()
@@ -79,7 +79,7 @@ pub async fn delServerConfigHistory(ctx: &Context, objAPI: &dyn ObjectLayer, uui
 }
 
 pub async fn readServerConfigHistory(ctx: &Context, objAPI: &dyn ObjectLayer, uuidKV: &str) -> Result<Vec<u8>> {
-    let historyFile = pathJoin(&[minioConfigHistoryPrefix, &format!("{}{}", uuidKV, kvPrefix)]);
+    let historyFile = pathJoin(&[sysConfigHistoryPrefix, &format!("{}{}", uuidKV, kvPrefix)]);
     let data = readConfig(ctx, &objAPI, &historyFile).await?;
 
     decryptData(ctx, &data, &historyFile).await
@@ -88,11 +88,11 @@ pub async fn readServerConfigHistory(ctx: &Context, objAPI: &dyn ObjectLayer, uu
 pub async fn saveServerConfigHistory(ctx: &Context, objAPI: &dyn ObjectLayer, kv: Vec<u8>) -> Result<()> {
     let mut kv = kv;
     let uuidKV = format!("{}{}", mustGetUUID(), kvPrefix);
-    let historyFile = pathJoin(&[minioConfigHistoryPrefix, &uuidKV]);
+    let historyFile = pathJoin(&[sysConfigHistoryPrefix, &uuidKV]);
 
     if let Some(kmsInst) = GlobalKMS.read().clone() {
         kv = config::EncryptBytes(&kmsInst, &kv, &kms::Context::from([
-            (minioMetaBucket.to_string(), path::Join(&[minioMetaBucket, &historyFile])),
+            (sysMetaBucket.to_string(), path::Join(&[sysMetaBucket, &historyFile])),
         ])).await?;
     }
     saveConfig(ctx, &objAPI, &historyFile, &kv).await
@@ -101,10 +101,10 @@ pub async fn saveServerConfigHistory(ctx: &Context, objAPI: &dyn ObjectLayer, kv
 pub async fn saveServerConfig<T: Serialize + ?Sized>(ctx: &Context, objAPI: &dyn ObjectLayer, cfg: &T) -> Result<()> {
     let mut data = serde_json::to_vec(cfg)?;
 
-    let configFile = path::Join(&[minioConfigPrefix, minioConfigFile]);
+    let configFile = path::Join(&[sysConfigPrefix, sysConfigFile]);
     if let Some(kmsInst) = GlobalKMS.read().clone() {
         data = config::EncryptBytes(&kmsInst, &data, &kms::Context::from([
-            (minioMetaBucket.to_string(), path::Join(&[minioMetaBucket, &configFile])),
+            (sysMetaBucket.to_string(), path::Join(&[sysMetaBucket, &configFile])),
         ])).await?;
     }
     saveConfig(ctx, &objAPI, &configFile, &data).await
@@ -115,7 +115,7 @@ pub async fn readServerConfig(ctx: &Context, objAPI: &dyn ObjectLayer, data: &[u
     let mut srvCfg = config::New();
     let mut data: Vec<u8> = data.to_vec();
     if data.len() == 0 {
-        let configFile = path::Join(&[minioConfigPrefix, minioConfigFile]);
+        let configFile = path::Join(&[sysConfigPrefix, sysConfigFile]);
         data = match readConfig(ctx, &objAPI, &configFile).await {
             Ok(d) => d,
             Err(err) => {

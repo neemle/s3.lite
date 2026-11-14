@@ -45,7 +45,7 @@ async fn read_all(mut o: minio_go::Object) -> Vec<u8> {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn s3_client_smoke() {
     if tokio::net::TcpStream::connect(endpoint()).await.is_err() {
-        eprintln!("no server at {} -- skipping minio_go smoke test", endpoint());
+        eprintln!("no server at {} -- skipping s3_client smoke test", endpoint());
         return;
     }
     let c = client();

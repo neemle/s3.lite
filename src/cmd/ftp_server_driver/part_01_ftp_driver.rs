@@ -40,15 +40,15 @@ pub struct ftpDriver {
 
 // NewFTPDriver implements ftp.Driver interface
 pub fn NewFTPDriver() -> Box<dyn ftp::Driver> {
-    Box::new(ftpDriver { endpoint: format!("127.0.0.1:{}", globalMinioPort.read()) })
+    Box::new(ftpDriver { endpoint: format!("127.0.0.1:{}", globalSrvPort.read()) })
 }
 
-pub fn buildMinioPath(p: &str) -> String {
+pub fn buildSrvPath(p: &str) -> String {
     p.strip_prefix(SlashSeparator).unwrap_or(p).to_string()
 }
 
-pub fn buildMinioDir(p: &str) -> String {
-    let v = buildMinioPath(p);
+pub fn buildSrvDir(p: &str) -> String {
+    let v = buildSrvPath(p);
     if !v.ends_with(SlashSeparator) {
         return v + SlashSeparator;
     }
@@ -56,14 +56,14 @@ pub fn buildMinioDir(p: &str) -> String {
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct minioFileInfo {
+pub struct srvFileInfo {
     pub p: String,
     pub info: minio_go::ObjectInfo,
     pub isDir: bool,
 }
 
 // os.FileInfo
-impl minioFileInfo {
+impl srvFileInfo {
     pub fn Name(&self) -> String {
         let m = self;
         m.p.clone()
@@ -85,7 +85,7 @@ impl minioFileInfo {
 
 pub static minFileDate: Lazy<crate::domain::kernel::gotime::Time> = Lazy::new(|| crate::domain::kernel::gotime::Time(chrono::TimeZone::with_ymd_and_hms(&chrono::Utc, 1980, 1, 1, 0, 0, 0).unwrap())); // Workaround for Filezilla
 
-impl minioFileInfo {
+impl srvFileInfo {
     pub fn ModTime(&self) -> crate::domain::kernel::gotime::Time {
         let m = self;
         if !m.info.LastModified.IsZero() {

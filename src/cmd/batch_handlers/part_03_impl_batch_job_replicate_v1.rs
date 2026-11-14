@@ -152,7 +152,7 @@ impl BatchJobReplicateV1 {
             },
         )?;
 
-        c.SetAppInfo(&format!("silo-{}", batchJobPrefix), &format!("{} {}", r.APIVersion, job.ID));
+        c.SetAppInfo(&format!("s3lite-{}", batchJobPrefix), &format!("{} {}", r.APIVersion, job.ID));
         let core = Arc::new(minio::Core { Client: c.clone() });
 
         let workerSize: i64 = env::Get("_MINIO_BATCH_REPLICATION_WORKERS", &(std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1) / 2).to_string()).parse::<i64>()?;
@@ -165,7 +165,7 @@ impl BatchJobReplicateV1 {
         for attempts in 1..=retryAttempts {
             // one of source/target is s3, skip delete marker and all versions under the same object name.
             let s3Type = r.Target.Type == BatchJobReplicateResourceS3 || r.Source.Type == BatchJobReplicateResourceS3;
-            let minioSrc = r.Source.Type == BatchJobReplicateResourceMinIO;
+            let srvSrc = r.Source.Type == BatchJobReplicateResourceRemote;
             let (ctx, cancelCause) = context::WithCancelCause(ctx);
             let cancelCause: Arc<dyn Fn(Option<Error>) + Send + Sync> = Arc::new(cancelCause);
             let stop = {
@@ -199,7 +199,7 @@ impl BatchJobReplicateV1 {
                         let mut prefixObjInfoCh = c.ListObjects(
                             &ctx,
                             &r.Source.Bucket,
-                            minio::ListObjectsOptions { Prefix: prefix, WithVersions: minioSrc, Recursive: true, WithMetadata: true, ..Default::default() },
+                            minio::ListObjectsOptions { Prefix: prefix, WithVersions: srvSrc, Recursive: true, WithMetadata: true, ..Default::default() },
                         );
                         while let Some(obj) = prefixObjInfoCh.recv().await {
                             if objInfoTx.send(obj).await.is_err() {
@@ -229,7 +229,7 @@ impl BatchJobReplicateV1 {
                     continue;
                 }
                 let mut oi = toObjectInfo(&r.Source.Bucket, &obj.Key, obj.clone());
-                if !minioSrc {
+                if !srvSrc {
                     // Check if metadata filter was requested and it is expected to have
                     // all user metadata or just storageClass. If its only storageClass
                     // List() already returns relevant information for filter to be applied.

@@ -271,8 +271,8 @@ impl adminAPIHandlers {
             }
 
             // save the format.json as part of inspect by default
-            if volume != minioMetaBucket || file != formatConfigFile {
-                err = o.GetRawData(&ctx, minioMetaBucket, formatConfigFile, &mut rawDataFn).await;
+            if volume != sysMetaBucket || file != formatConfigFile {
+                err = o.GetRawData(&ctx, sysMetaBucket, formatConfigFile, &mut rawDataFn).await;
             }
             if let Err(e) = &err {
                 if !errors::Is(e, &errFileNotFound) {
@@ -297,21 +297,21 @@ function main() {{
 	# Read content of inspect-input.txt
 	SILO_OPTS=$(grep "Server command line args" <./inspect-input.txt | sed "s/Server command line args: //g" | sed -r "s#{}:\/\/#\.\/#g")
 
-	# Start Silo using the options
-	START_CMD="CI=on _MINIO_AUTO_DRIVE_HEALING=off silo server ${{SILO_OPTS}} &"
+	# Start s3.lite using the options
+	START_CMD="CI=on _MINIO_AUTO_DRIVE_HEALING=off s3lite server ${{SILO_OPTS}} &"
 	echo
-	echo "Starting Silo: ${{START_CMD}}"
+	echo "Starting s3.lite: ${{START_CMD}}"
 	echo
 	eval "$START_CMD"
 	SILO_SRVR_PID="$!"
-	echo "Silo Server PID: ${{SILO_SRVR_PID}}"
+	echo "s3.lite Server PID: ${{SILO_SRVR_PID}}"
 	echo
-	echo "Waiting for Silo to get ready!"
+	echo "Waiting for s3.lite to get ready!"
 	sleep 10
 }}
 
 main "$@""#, scheme);
-            if let Err(e) = embedFileInZip(&mut inspectZipW, "start-silo.sh", scrb.as_bytes(), crate::vendor::os::FileMode(0o755)) {
+            if let Err(e) = embedFileInZip(&mut inspectZipW, "start-s3lite.sh", scrb.as_bytes(), crate::vendor::os::FileMode(0o755)) {
                 adminLogIf(&ctx, &e, &[]);
             }
         }

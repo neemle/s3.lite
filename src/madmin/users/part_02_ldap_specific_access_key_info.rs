@@ -64,7 +64,7 @@ pub struct ListAccessKeysLDAPResp {
 #[serde(default)]
 pub struct OpenIDUserAccessKeys {
     #[serde(rename = "minioAccessKey")]
-    pub MinioAccessKey: String,
+    pub SrvAccessKey: String,
     #[serde(rename = "ID")]
     pub ID: String,
     #[serde(rename = "readableName")]

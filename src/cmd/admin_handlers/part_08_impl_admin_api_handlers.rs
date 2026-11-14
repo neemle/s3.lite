@@ -307,7 +307,7 @@ impl adminAPIHandlers {
             ..Default::default()
         };
 
-        let kmsContext = kms::Context::from([("MinIO admin API".to_string(), "KMSKeyStatusHandler".to_string())]); // Context for a test key operation
+        let kmsContext = kms::Context::from([("s3.lite admin API".to_string(), "KMSKeyStatusHandler".to_string())]); // Context for a test key operation
         // 1. Generate a new key using the KMS.
         let key = match kmsSys.GenerateKey(&mut kms::GenerateKeyRequest {
             Name: keyID.clone(),

@@ -331,7 +331,7 @@ impl IAMSys {
             if let Err(err) = saveIAMFormat(&retryCtx, &*iamStore.IAMStorageAPI).await {
                 if configRetriableErrors(Some(&err)) {
                     let retryInterval = Duration::from_secs_f64(r.gen::<f64>() * 1.0);
-                    logger::Info("Waiting for the Silo IAM sub-system to be initialized.. possible cause (%v) (retrying in %s)", &[&err, &format!("{:?}", retryInterval)]);
+                    logger::Info("Waiting for the s3.lite IAM sub-system to be initialized.. possible cause (%v) (retrying in %s)", &[&err, &format!("{:?}", retryInterval)]);
                     tokio::time::sleep(retryInterval).await;
                     continue;
                 }
@@ -353,7 +353,7 @@ impl IAMSys {
             if let Err(err) = self.Load(&retryCtx, true).await {
                 if configRetriableErrors(Some(&err)) {
                     let retryInterval = Duration::from_secs_f64(r.gen::<f64>() * 1.0);
-                    logger::Info("Waiting for the Silo IAM sub-system to be initialized.. possible cause (%v) (retrying in %s)", &[&err, &format!("{:?}", retryInterval)]);
+                    logger::Info("Waiting for the s3.lite IAM sub-system to be initialized.. possible cause (%v) (retrying in %s)", &[&err, &format!("{:?}", retryInterval)]);
                     tokio::time::sleep(retryInterval).await;
                     continue;
                 }

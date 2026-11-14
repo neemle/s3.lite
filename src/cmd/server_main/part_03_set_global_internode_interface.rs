@@ -70,9 +70,9 @@ pub fn getServerListenAddrs() -> Vec<String> {
     let mut addrs = set::NewStringSet();
     // Listen on local interface to receive requests from Console
     for ip in localLoopbacks.ToSlice() {
-        addrs.Add(&net_JoinHostPort(&ip, &globalMinioPort.read()));
+        addrs.Add(&net_JoinHostPort(&ip, &globalSrvPort.read()));
     }
-    let (host, _) = mustSplitHostPort(&globalMinioAddr.read());
+    let (host, _) = mustSplitHostPort(&globalSrvAddr.read());
     if host != "" {
         let (ctx, cancel) = context::WithTimeout(&context::Background(), Duration::from_secs(2));
         let _cancel = scopeguard::guard((), |_| { cancel(); });
@@ -82,16 +82,16 @@ pub fn getServerListenAddrs() -> Vec<String> {
         match haddrs {
             Ok(haddrs) => {
                 for addr in haddrs.iter() {
-                    addrs.Add(&net_JoinHostPort(addr, &globalMinioPort.read()));
+                    addrs.Add(&net_JoinHostPort(addr, &globalSrvPort.read()));
                 }
             }
             Err(_) => {
                 // Unable to lookup host in 2-secs, let it fail later anyways.
-                addrs.Add(globalMinioAddr.read().clone());
+                addrs.Add(globalSrvAddr.read().clone());
             }
         }
     } else {
-        addrs.Add(globalMinioAddr.read().clone());
+        addrs.Add(globalSrvAddr.read().clone());
     }
     addrs.ToSlice()
 }

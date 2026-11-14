@@ -10,7 +10,7 @@ use crate::vendor::context::{self, Context, CancelFunc};
 
 // Copyright (c) 2015-2022 MinIO, Inc.
 //
-// This file is part of MinIO Object Storage stack
+// This file is part of the s3.lite object storage server
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published by
@@ -40,7 +40,7 @@ pub struct sharedLock {
 impl sharedLock {
     pub async fn backgroundRoutine(&self, ctx: Context, objAPI: Arc<dyn ObjectLayer>, lockName: String) {
         loop {
-            let locker = objAPI.NewNSLock(minioMetaBucket, &[lockName.as_str()]);
+            let locker = objAPI.NewNSLock(sysMetaBucket, &[lockName.as_str()]);
             let lkctx = match locker.GetLock(&ctx, &sharedLockTimeout).await {
                 Ok(v) => v,
                 Err(_) => continue,

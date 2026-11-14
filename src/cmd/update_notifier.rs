@@ -5,7 +5,7 @@ use crate::prelude::*;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //
-// This file is part of MinIO Object Storage stack
+// This file is part of the s3.lite object storage server
 // (GNU AGPLv3, see original source header)
 
 // "fmt", "runtime", "strings", "time"
@@ -30,7 +30,7 @@ pub fn prepareUpdateMessage(downloadURL: &str, older: Duration) -> String {
     let newerThan = humanize::RelTime(*t, *(t + chrono::Duration::from_std(older).unwrap_or_default()), "before the latest release", "");
 
     if globalServerCtxt.read().JSON {
-        return format!("You are running an older version of Silo released {}, update: {}", newerThan, downloadURL);
+        return format!("You are running an older version of s3.lite released {}, update: {}", newerThan, downloadURL);
     }
 
     // Return the nicely colored and formatted update message.
@@ -39,7 +39,7 @@ pub fn prepareUpdateMessage(downloadURL: &str, older: Duration) -> String {
 
 // colorizeUpdateMessage - inspired from Yeoman project npm package https://github.com/yeoman/update-notifier
 pub fn colorizeUpdateMessage(updateString: &str, newerThan: &str) -> String {
-    let msgLine1Fmt = |a: &str| format!(" You are running an older version of Silo released {} ", a);
+    let msgLine1Fmt = |a: &str| format!(" You are running an older version of s3.lite released {} ", a);
     let msgLine2Fmt = |a: &str| format!(" Update: {} ", a);
 
     // Calculate length *without* color coding: with ANSI terminal

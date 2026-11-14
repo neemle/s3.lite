@@ -148,7 +148,7 @@ pub static stsErrCodes: LazyLock<stsErrorCodeMap> = LazyLock::new(|| {
         ErrSTSInvalidClientGrantsToken,
         STSError {
             Code: "InvalidClientGrantsToken".to_string(),
-            Description: "The client grants token that was passed could not be validated by Silo.".to_string(),
+            Description: "The client grants token that was passed could not be validated by s3.lite.".to_string(),
             HTTPStatusCode: nethttp::StatusBadRequest as isize,
         },
     );

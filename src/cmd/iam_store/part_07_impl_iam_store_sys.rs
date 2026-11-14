@@ -62,7 +62,7 @@ impl IAMStoreSys {
                 let mut cache = scopeguard::guard(&mut cache, |c| c.updatedAt = time::Now());
 
                 // 1. Start with updating user-group memberships
-                if self.getUsersSysType() == MinIOUsersSysType {
+                if self.getUsersSysType() == SrvUsersSysType {
                     let memberOf = cache.iamUserGroupMemberships.get(accessKey).cloned().unwrap_or_default().ToSlice();
                     for group in &memberOf {
                         let mut removeErr = removeMembersFromGroup(ctx, self, &mut cache, group, &[accessKey.to_string()], true).await.err();

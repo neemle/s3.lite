@@ -16,7 +16,7 @@ use super::*;
 
 // Copyright (c) 2015-2024 s3.lite, Inc
 //
-// This file is part of MinIO Object Storage stack
+// This file is part of the s3.lite object storage server
 // (GNU AGPLv3, see original source header)
 
 // "bytes", "context", "encoding/base64", "encoding/binary", "errors", "fmt", "maps",
@@ -73,7 +73,7 @@ pub const tierConfigV1: u16 = 1;
 pub const tierConfigVersion: u16 = 2;
 
 // tierConfigPath refers to remote tier config object name
-pub static tierConfigPath: LazyLock<String> = LazyLock::new(|| pathJoin(&[minioConfigPrefix, tierConfigFile])); // path.Join
+pub static tierConfigPath: LazyLock<String> = LazyLock::new(|| pathJoin(&[sysConfigPrefix, tierConfigFile])); // path.Join
 
 pub const tierCfgRefreshAtHdr: &str = "X-MinIO-TierCfg-RefreshedAt";
 

@@ -19,7 +19,7 @@ use std::time::Instant;
 use super::*;
 
 impl ftpDriver {
-    pub async fn getMinIOClient(&self, ctx: &ftp::Context) -> Result<Arc<minio_go::Client>> {
+    pub async fn getSrvClient(&self, ctx: &ftp::Context) -> Result<Arc<minio_go::Client>> {
         let driver = self;
         let mut tr: Arc<dyn http::RoundTripper> = http::RoundTripper_from(globalRemoteFTPClientTransport.clone());
         if let Ok((host, _)) = crate::vendor::net::SplitHostPort(&ctx.Sess.RemoteAddr().String()) {
@@ -133,23 +133,23 @@ impl ftpDriver {
     }
 }
 
-impl crate::vendor::ftp::FileInfo for minioFileInfo {
+impl crate::vendor::ftp::FileInfo for srvFileInfo {
     fn Name(&self) -> String {
-        minioFileInfo::Name(self)
+        srvFileInfo::Name(self)
     }
     fn Size(&self) -> i64 {
-        minioFileInfo::Size(self)
+        srvFileInfo::Size(self)
     }
     fn Mode(&self) -> crate::vendor::os::FileMode {
-        minioFileInfo::Mode(self)
+        srvFileInfo::Mode(self)
     }
     fn ModTime(&self) -> crate::domain::kernel::gotime::Time {
-        minioFileInfo::ModTime(self)
+        srvFileInfo::ModTime(self)
     }
     fn IsDir(&self) -> bool {
-        minioFileInfo::IsDir(self)
+        srvFileInfo::IsDir(self)
     }
     fn Sys(&self) -> Option<Box<dyn std::any::Any>> {
-        minioFileInfo::Sys(self)
+        srvFileInfo::Sys(self)
     }
 }

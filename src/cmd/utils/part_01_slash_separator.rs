@@ -45,7 +45,7 @@ use super::*;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //
-// This file is part of MinIO Object Storage stack
+// This file is part of the s3.lite object storage server
 // (GNU AGPLv3, see original source header)
 
 // "bytes", "context", "crypto/md5", "crypto/tls", "encoding/base64", "encoding/json", "encoding/xml",
@@ -161,7 +161,7 @@ pub fn ErrorRespToObjectError(err: impl crate::vendor::errors::IntoOwnedErr, par
         return Error::new(BackendDown { Err: err.to_string() });
     }
 
-    let minioErr = match err.downcast_ref::<minio::ErrorResponse>() {
+    let srvErr = match err.downcast_ref::<minio::ErrorResponse>() {
         Some(e) => e.clone(),
         None => {
             // We don't interpret non s3.lite errors. As s3.lite errors will
@@ -171,7 +171,7 @@ pub fn ErrorRespToObjectError(err: impl crate::vendor::errors::IntoOwnedErr, par
     };
 
     let mut err = err;
-    match minioErr.Code.as_str() {
+    match srvErr.Code.as_str() {
         "SlowDownWrite" => {
             err = Error::new(InsufficientWriteQuorum { Bucket: bucket.to_string(), Object: object.to_string(), ..Default::default() });
         }
@@ -244,7 +244,7 @@ pub fn ErrorRespToObjectError(err: impl crate::vendor::errors::IntoOwnedErr, par
         _ => {}
     }
 
-    if minioErr.StatusCode == 405 {
+    if srvErr.StatusCode == 405 {
         // http.StatusMethodNotAllowed
         err = toObjectErr(errMethodNotAllowed.clone_err(), &[bucket, object]);
     }

@@ -34,7 +34,7 @@ pub async fn checkPutObjectLockAllowed(ctx: &Context, rq: &Request, bucket: &str
 
     let mut retentionRequested = objectlock::IsObjectLockRetentionRequested(&rq.Header);
     // A timestamp without a value is a replicated retention removal.
-    retentionRequested = retentionRequested || replicaTrusted && rq.Header.Get(xhttp::MinIOSourceObjectRetentionTimestamp) != "";
+    retentionRequested = retentionRequested || replicaTrusted && rq.Header.Get(xhttp::SrvSourceObjectRetentionTimestamp) != "";
     let legalHoldRequested = objectlock::IsObjectLockLegalHoldRequested(&rq.Header);
 
     let retentionCfg = match globalBucketObjectLockSys.Get(bucket).await {

@@ -265,13 +265,13 @@ pub async fn lookupConfigs(s: &mut config::Config, objAPI: Option<&dyn ObjectLay
             } else {
                 let domainNames = globalDomainNames.read().clone();
                 let domainIPs: std::collections::HashSet<String> = globalDomainIPs.read().iter().cloned().collect();
-                let minioPort = globalMinioPort.read().clone();
+                let srvPort = globalSrvPort.read().clone();
                 match dns::NewCoreDNS(
                     etcdCfg.Config.clone(),
                     vec![
                         dns::DomainNames(domainNames.clone()),
                         dns::DomainIPs(domainIPs),
-                        dns::DomainPort(minioPort),
+                        dns::DomainPort(srvPort),
                         dns::CoreDNSPath(&etcdCfg.CoreDNSPath),
                     ],
                 ).await {

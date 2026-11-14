@@ -103,7 +103,7 @@ pub fn ceilFrac(mut numerator: i64, mut denominator: i64) -> i64 {
 
 // cleanSrvInternalMetadataKeys removes X-Amz-Meta- prefix from s3.lite internal
 // encryption metadata.
-pub fn cleanMinioInternalMetadataKeys(metadata: &HashMap<String, String>) -> HashMap<String, String> {
+pub fn cleanSrvInternalMetadataKeys(metadata: &HashMap<String, String>) -> HashMap<String, String> {
     let mut newMeta: HashMap<String, String> = HashMap::with_capacity(metadata.len());
     for (k, v) in metadata.iter() {
         if k.starts_with("X-Amz-Meta-X-Minio-Internal-") {
@@ -279,16 +279,16 @@ pub fn lcp(strs: &[String], pre: bool) -> String {
 }
 
 // Returns the mode in which s3.lite is running
-pub fn getMinioMode() -> String {
+pub fn getSrvMode() -> String {
     use std::sync::atomic::Ordering::SeqCst;
     if globalIsDistErasure.load(SeqCst) {
-        globalMinioModeDistErasure.to_string()
+        globalSrvModeDistErasure.to_string()
     } else if globalIsErasure.load(SeqCst) {
-        globalMinioModeErasure.to_string()
+        globalSrvModeErasure.to_string()
     } else if globalIsErasureSD.load(SeqCst) {
-        globalMinioModeErasureSD.to_string()
+        globalSrvModeErasureSD.to_string()
     } else {
-        globalMinioModeFS.to_string()
+        globalSrvModeFS.to_string()
     }
 }
 

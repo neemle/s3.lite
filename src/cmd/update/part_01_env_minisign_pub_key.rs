@@ -20,7 +20,7 @@ use super::*;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //
-// This file is part of MinIO Object Storage stack
+// This file is part of the s3.lite object storage server
 // (GNU AGPLv3, see original source header)
 
 // "bufio", "bytes", "crypto", "crypto/tls", "encoding/hex", "errors", "fmt", "io", "net/http",
@@ -47,13 +47,13 @@ use super::*;
 pub const envMinisignPubKey: &str = "MINIO_UPDATE_MINISIGN_PUBKEY";
 pub const updateTimeout: Duration = Duration::from_secs(10);
 
-pub static errInplaceUpdateDisabled: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("Silo in-place updates are disabled; use a package, image, or orchestrator upgrade");
+pub static errInplaceUpdateDisabled: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("s3.lite in-place updates are disabled; use a package, image, or orchestrator upgrade");
 
 // Newer official download info URLs appear earlier below.
-pub static minioReleaseInfoURL: LazyLock<String> = LazyLock::new(|| MinioReleaseURL.to_string() + "minio.sha256sum");
+pub static srvReleaseInfoURL: LazyLock<String> = LazyLock::new(|| SrvReleaseURL.to_string() + "s3.lite.sha256sum");
 
 // For windows our files have .exe additionally.
-pub static minioReleaseWindowsInfoURL: LazyLock<String> = LazyLock::new(|| MinioReleaseURL.to_string() + "minio.exe.sha256sum");
+pub static srvReleaseWindowsInfoURL: LazyLock<String> = LazyLock::new(|| SrvReleaseURL.to_string() + "s3.lite.exe.sha256sum");
 
 // Go reference-time layout -> chrono format string (only the elements used here)
 pub(super) fn goLayoutToChrono(layout: &str) -> String {
@@ -76,7 +76,7 @@ pub(super) fn time_Zero() -> crate::domain::kernel::gotime::Time {
 //
 // An official binary's version string is the release time formatted
 // with RFC3339 (in UTC) - e.g. `2017-09-29T19:16:56Z`
-pub fn minioVersionToReleaseTime(version: &str) -> Result<crate::domain::kernel::gotime::Time> {
+pub fn srvVersionToReleaseTime(version: &str) -> Result<crate::domain::kernel::gotime::Time> {
     Ok(crate::domain::kernel::gotime::Time(DateTime::parse_from_rfc3339(version)?.with_timezone(&Utc))) // time.Parse(time.RFC3339, version)
 }
 
@@ -86,7 +86,7 @@ pub fn minioVersionToReleaseTime(version: &str) -> Result<crate::domain::kernel:
 // An official s3.lite release tag looks like:
 // `RELEASE.2017-09-29T19-16-56Z`
 pub fn releaseTimeToReleaseTag(releaseTime: crate::domain::kernel::gotime::Time) -> String {
-    "RELEASE.".to_string() + &releaseTime.format(&goLayoutToChrono(MinioReleaseTagTimeLayout)).to_string()
+    "RELEASE.".to_string() + &releaseTime.format(&goLayoutToChrono(SrvReleaseTagTimeLayout)).to_string()
 }
 
 // releaseTagToReleaseTime - reverse of `releaseTimeToReleaseTag()`
@@ -99,7 +99,7 @@ pub fn releaseTagToReleaseTime(releaseTag: &str) -> Result<crate::domain::kernel
         return Err(anyhow!("{} is not a valid release tag", releaseTag));
     }
     // time.Parse(SrvReleaseTagTimeLayout, fields[1])
-    Ok(crate::domain::kernel::gotime::Time(NaiveDateTime::parse_from_str(fields[1], &goLayoutToChrono(MinioReleaseTagTimeLayout))?.and_utc()))
+    Ok(crate::domain::kernel::gotime::Time(NaiveDateTime::parse_from_str(fields[1], &goLayoutToChrono(SrvReleaseTagTimeLayout))?.and_utc()))
 }
 
 // getModTime - get the file modification time of `path`
@@ -125,7 +125,7 @@ pub fn getModTime(path: &str) -> Result<crate::domain::kernel::gotime::Time> {
 // is official s3.lite version, parsed version is returned else s3.lite
 // binary's mod time is returned.
 pub fn GetCurrentReleaseTime() -> Result<crate::domain::kernel::gotime::Time> {
-    if let Ok(releaseTime) = minioVersionToReleaseTime(&Version) {
+    if let Ok(releaseTime) = srvVersionToReleaseTime(&Version) {
         return Ok(releaseTime);
     }
 
@@ -237,7 +237,7 @@ pub fn getHelmVersion(helmInfoFilePath: &str) -> String {
 // IsSourceBuild - returns if this binary is a non-official build from
 // source code.
 pub fn IsSourceBuild() -> bool {
-    let err = minioVersionToReleaseTime(&Version).err();
+    let err = srvVersionToReleaseTime(&Version).err();
     err.is_some()
 }
 
@@ -259,7 +259,7 @@ pub fn getUserAgent(mode: impl AsRef<str>) -> String {
         userAgentParts.push(p.to_string());
         userAgentParts.push(q.to_string());
     };
-    uaAppend(MinioUAName, " (");
+    uaAppend(SrvUAName, " (");
     uaAppend("", std::env::consts::OS);
     uaAppend("; ", std::env::consts::ARCH);
     if mode != "" {

@@ -11,7 +11,7 @@ use crate::vendor::gzip; // github.com/klauspost/compress/gzip
 use crate::vendor::mux;
 use crate::vendor::net_http as http;
 
-pub static kmsPathPrefix: Lazy<String> = Lazy::new(|| format!("{}{}", minioReservedBucketPath, "/kms"));
+pub static kmsPathPrefix: Lazy<String> = Lazy::new(|| format!("{}{}", sysReservedBucketPath, "/kms"));
 pub const kmsAPIVersion: &str = "v1";
 pub static kmsAPIVersionPrefix: Lazy<String> = Lazy::new(|| format!("{}{}", SlashSeparator, kmsAPIVersion));
 

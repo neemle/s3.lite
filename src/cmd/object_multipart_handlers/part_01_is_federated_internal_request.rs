@@ -112,11 +112,11 @@ pub fn partChecksumMap(partInfo: &PartInfo) -> HashMap<String, String> {
 // multipart upload was created. The boolean reports whether an algorithm was
 // recorded at all.
 pub fn multipartChecksumType(metadata: &HashMap<String, String>) -> (hash::ChecksumType, bool) {
-    let algorithm = metadata.get(hash::MinIOMultipartChecksum).cloned().unwrap_or_default();
+    let algorithm = metadata.get(hash::SrvMultipartChecksum).cloned().unwrap_or_default();
     if algorithm == "" {
         return (hash::ChecksumNone, false);
     }
-    let t = hash::NewChecksumType(&algorithm, &metadata.get(hash::MinIOMultipartChecksumType).cloned().unwrap_or_default());
+    let t = hash::NewChecksumType(&algorithm, &metadata.get(hash::SrvMultipartChecksumType).cloned().unwrap_or_default());
     if !t.IsSet() {
         return (t, true);
     }
@@ -141,7 +141,7 @@ pub fn prepareMultipartChecksumReader(reader: &hash::Reader, metadata: &HashMap<
             Bucket: bucket.to_string(),
             Object: object.to_string(),
             Err: Some(anyhow!("checksum missing, want {:?}, got {:?}",
-                metadata.get(hash::MinIOMultipartChecksum).cloned().unwrap_or_default(), got.String())),
+                metadata.get(hash::SrvMultipartChecksum).cloned().unwrap_or_default(), got.String())),
             ..Default::default()
         }));
     }

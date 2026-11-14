@@ -61,19 +61,19 @@ pub fn logFatalErrs(err: &anyhow::Error, endpoint: &Endpoint, exit: bool) {
         let hint: String;
         if (!endpoint.URL.Path.is_empty() || !endpoint.URL.Host.is_empty()) {
             hint = format!(
-                "Drive '{}' does not support O_DIRECT flags, Silo erasure coding requires filesystems with O_DIRECT support",
+                "Drive '{}' does not support O_DIRECT flags, s3.lite erasure coding requires filesystems with O_DIRECT support",
                 endpoint.Path
             );
         } else {
-            hint = "Drives do not support O_DIRECT flags, Silo erasure coding requires filesystems with O_DIRECT support".to_string();
+            hint = "Drives do not support O_DIRECT flags, s3.lite erasure coding requires filesystems with O_DIRECT support".to_string();
         }
         logger::Fatal(&anyhow::Error::from(config::ErrUnsupportedBackend(Some(err)).Hint(hint.clone())), "Unable to initialize backend", &[]);
     } else if storageErrorsIs(err, &errDiskNotDir) {
         let hint: String;
         if (!endpoint.URL.Path.is_empty() || !endpoint.URL.Host.is_empty()) {
-            hint = format!("Drive '{}' is not a directory, Silo erasure coding needs a directory", endpoint.Path);
+            hint = format!("Drive '{}' is not a directory, s3.lite erasure coding needs a directory", endpoint.Path);
         } else {
-            hint = "Drives are not directories, Silo erasure coding needs directories".to_string();
+            hint = "Drives are not directories, s3.lite erasure coding needs directories".to_string();
         }
         logger::Fatal(&anyhow::Error::from(config::ErrUnableToWriteInBackend(Some(err)).Hint(hint.clone())), "Unable to initialize backend", &[]);
     } else if storageErrorsIs(err, &errDiskAccessDenied) {

@@ -95,13 +95,13 @@ pub fn LookupConfig(kvs: &config::KVS, transport: Option<reqwest::Client>) -> Re
     config::CheckValidKeys(config::SubnetSubSys, kvs, &DefaultKVS, &[])?;
 
     let mut proxyURL: Option<xnet::URL> = None;
-    let proxy = env::Get(config::EnvMinIOSubnetProxy, &kvs.Get(config::Proxy));
+    let proxy = env::Get(config::EnvSrvSubnetProxy, &kvs.Get(config::Proxy));
     if proxy.len() > 0 {
         proxyURL = Some(xnet::ParseHTTPURL(&proxy)?);
     }
 
-    cfg.License = env::Get(config::EnvMinIOSubnetLicense, &kvs.Get(config::License)).trim().to_string();
-    cfg.APIKey = env::Get(config::EnvMinIOSubnetAPIKey, &kvs.Get(config::APIKey)).trim().to_string();
+    cfg.License = env::Get(config::EnvSrvSubnetLicense, &kvs.Get(config::License)).trim().to_string();
+    cfg.APIKey = env::Get(config::EnvSrvSubnetAPIKey, &kvs.Get(config::APIKey)).trim().to_string();
     cfg.Proxy = proxy;
 
     if transport.is_none() {

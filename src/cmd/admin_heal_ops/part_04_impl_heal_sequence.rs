@@ -326,7 +326,7 @@ impl healSequence {
 
     pub async fn healDiskMeta(self: &Arc<Self>, objAPI: Arc<dyn ObjectLayer>) -> Result<()> {
         // Start healing the config prefix.
-        (self.healMinioSysMeta(objAPI, minioConfigPrefix))().await
+        (self.healSrvSysMeta(objAPI, sysConfigPrefix))().await
     }
 
     pub async fn healItems(self: &Arc<Self>, objAPI: Arc<dyn ObjectLayer>) -> Result<()> {

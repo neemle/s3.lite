@@ -173,38 +173,38 @@ pub fn getConsoleEndpoints() -> Vec<String> {
         return vec![u.String()];
     }
     let ipList: Vec<String>;
-    if globalMinioConsoleHost.read().as_str() == "" {
+    if globalSrvConsoleHost.read().as_str() == "" {
         let mut l = sortIPs(localIP4.ToSlice());
         l.extend(localIP6.ToSlice());
         ipList = l;
     } else {
-        ipList = vec![globalMinioConsoleHost.read().clone()];
+        ipList = vec![globalSrvConsoleHost.read().clone()];
     }
 
     let mut consoleEndpoints: Vec<String> = Vec::with_capacity(ipList.len());
     for ip in &ipList {
-        consoleEndpoints.push(getURLScheme(globalIsTLS.load(std::sync::atomic::Ordering::SeqCst)) + "://" + &net::JoinHostPort(ip, &globalMinioConsolePort.read()));
+        consoleEndpoints.push(getURLScheme(globalIsTLS.load(std::sync::atomic::Ordering::SeqCst)) + "://" + &net::JoinHostPort(ip, &globalSrvConsolePort.read()));
     }
 
     consoleEndpoints
 }
 
 pub fn getAPIEndpoints() -> Vec<String> {
-    if globalMinioEndpoint.read().as_str() != "" {
-        return vec![globalMinioEndpoint.read().clone()];
+    if globalSrvEndpoint.read().as_str() != "" {
+        return vec![globalSrvEndpoint.read().clone()];
     }
     let ipList: Vec<String>;
-    if globalMinioHost.read().as_str() == "" {
+    if globalSrvHost.read().as_str() == "" {
         let mut l = sortIPs(localIP4.ToSlice());
         l.extend(localIP6.ToSlice());
         ipList = l;
     } else {
-        ipList = vec![globalMinioHost.read().clone()];
+        ipList = vec![globalSrvHost.read().clone()];
     }
 
     let mut apiEndpoints: Vec<String> = Vec::with_capacity(ipList.len());
     for ip in &ipList {
-        apiEndpoints.push(getURLScheme(globalIsTLS.load(std::sync::atomic::Ordering::SeqCst)) + "://" + &net::JoinHostPort(ip, &globalMinioPort.read()));
+        apiEndpoints.push(getURLScheme(globalIsTLS.load(std::sync::atomic::Ordering::SeqCst)) + "://" + &net::JoinHostPort(ip, &globalSrvPort.read()));
     }
 
     apiEndpoints

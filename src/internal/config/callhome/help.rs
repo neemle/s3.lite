@@ -14,7 +14,7 @@ pub static HelpCallhome: once_cell::sync::Lazy<config::HelpKVS> = once_cell::syn
         config::HelpKV {
             Key: Enable.to_string(),
             Type: "on|off".to_string(),
-            Description: "legacy callhome setting; retained for compatibility but unsupported by Silo".to_string() + &defaultHelpPostfix(Enable),
+            Description: "legacy callhome setting; retained for compatibility but unsupported by s3.lite".to_string() + &defaultHelpPostfix(Enable),
             Optional: true,
             ..Default::default()
         },

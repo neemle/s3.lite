@@ -91,7 +91,7 @@ pub fn getHandlerName(f: crate::vendor::net_http::HandlerFunc, cmdType: &str) ->
 
     let mut name: String = f.Name(); // TODO(port): Go uses runtime.FuncForPC(reflect...).Name(); HandlerFunc carries its name here
 
-    let packageName = format!("github.com/minio/minio/cmd.{}.", cmdType);
+    let packageName = format!("cmd.{}.", cmdType);
     if let Some(n) = name.strip_prefix(packageName.as_str()) {
         name = n.to_string();
     }

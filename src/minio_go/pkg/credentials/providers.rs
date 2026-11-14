@@ -58,7 +58,7 @@ pub(crate) struct HttpResp {
 /// Performs one HTTP request from a helper thread (blocking).
 pub(crate) fn blockingHTTP(method: &str, url: &str, headers: Vec<(String, String)>, body: Vec<u8>, timeout: Duration) -> Result<HttpResp> {
     let (method, url) = (method.to_string(), url.to_string());
-    let handle = std::thread::Builder::new().name("minio-go-creds".to_string()).spawn(move || -> Result<HttpResp> {
+    let handle = std::thread::Builder::new().name("s3client-creds".to_string()).spawn(move || -> Result<HttpResp> {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
         rt.block_on(async move {
             let secure = url.starts_with("https://");

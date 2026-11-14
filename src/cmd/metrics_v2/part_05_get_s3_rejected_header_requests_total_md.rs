@@ -103,7 +103,7 @@ pub fn getNodeOnlineTotalMD() -> MetricDescription {
         Namespace: clusterMetricNamespace,
         Subsystem: nodesSubsystem,
         Name: onlineTotal,
-        Help: "Total number of MinIO nodes online".to_string(),
+        Help: "Total number of s3.lite nodes online".to_string(),
         Type: gaugeMetric,
     }
 }
@@ -113,27 +113,27 @@ pub fn getNodeOfflineTotalMD() -> MetricDescription {
         Namespace: clusterMetricNamespace,
         Subsystem: nodesSubsystem,
         Name: offlineTotal,
-        Help: "Total number of MinIO nodes offline".to_string(),
+        Help: "Total number of s3.lite nodes offline".to_string(),
         Type: gaugeMetric,
     }
 }
 
-pub fn getMinIOVersionMD() -> MetricDescription {
+pub fn getSrvVersionMD() -> MetricDescription {
     MetricDescription {
-        Namespace: minioMetricNamespace,
+        Namespace: srvMetricNamespace,
         Subsystem: softwareSubsystem,
         Name: versionInfo,
-        Help: "MinIO Release tag for the server".to_string(),
+        Help: "s3.lite Release tag for the server".to_string(),
         Type: gaugeMetric,
     }
 }
 
-pub fn getMinIOCommitMD() -> MetricDescription {
+pub fn getSrvCommitMD() -> MetricDescription {
     MetricDescription {
-        Namespace: minioMetricNamespace,
+        Namespace: srvMetricNamespace,
         Subsystem: softwareSubsystem,
         Name: commitInfo,
-        Help: "Git commit hash for the MinIO release".to_string(),
+        Help: "Git commit hash for the s3.lite release".to_string(),
         Type: gaugeMetric,
     }
 }
@@ -158,27 +158,27 @@ pub fn getBucketTTFBDistributionMD() -> MetricDescription {
     }
 }
 
-pub fn getMinioFDOpenMD() -> MetricDescription {
+pub fn getSrvFDOpenMD() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: fileDescriptorSubsystem,
         Name: openTotal,
-        Help: "Total number of open file descriptors by the MinIO Server process".to_string(),
+        Help: "Total number of open file descriptors by the s3.lite Server process".to_string(),
         Type: gaugeMetric,
     }
 }
 
-pub fn getMinioFDLimitMD() -> MetricDescription {
+pub fn getSrvFDLimitMD() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: fileDescriptorSubsystem,
         Name: limitTotal,
-        Help: "Limit on total number of open file descriptors for the MinIO Server process".to_string(),
+        Help: "Limit on total number of open file descriptors for the s3.lite Server process".to_string(),
         Type: gaugeMetric,
     }
 }
 
-pub fn getMinioProcessIOWriteBytesMD() -> MetricDescription {
+pub fn getSrvProcessIOWriteBytesMD() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: ioSubsystem,
@@ -188,7 +188,7 @@ pub fn getMinioProcessIOWriteBytesMD() -> MetricDescription {
     }
 }
 
-pub fn getMinioProcessIOReadBytesMD() -> MetricDescription {
+pub fn getSrvProcessIOReadBytesMD() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: ioSubsystem,
@@ -198,7 +198,7 @@ pub fn getMinioProcessIOReadBytesMD() -> MetricDescription {
     }
 }
 
-pub fn getMinioProcessIOWriteCachedBytesMD() -> MetricDescription {
+pub fn getSrvProcessIOWriteCachedBytesMD() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: ioSubsystem,
@@ -208,7 +208,7 @@ pub fn getMinioProcessIOWriteCachedBytesMD() -> MetricDescription {
     }
 }
 
-pub fn getMinioProcessIOReadCachedBytesMD() -> MetricDescription {
+pub fn getSrvProcessIOReadCachedBytesMD() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: ioSubsystem,
@@ -218,7 +218,7 @@ pub fn getMinioProcessIOReadCachedBytesMD() -> MetricDescription {
     }
 }
 
-pub fn getMinIOProcessSysCallRMD() -> MetricDescription {
+pub fn getSrvProcessSysCallRMD() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: sysCallSubsystem,
@@ -228,7 +228,7 @@ pub fn getMinIOProcessSysCallRMD() -> MetricDescription {
     }
 }
 
-pub fn getMinIOProcessSysCallWMD() -> MetricDescription {
+pub fn getSrvProcessSysCallWMD() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: sysCallSubsystem,
@@ -238,7 +238,7 @@ pub fn getMinIOProcessSysCallWMD() -> MetricDescription {
     }
 }
 
-pub fn getMinIOGORoutineCountMD() -> MetricDescription {
+pub fn getSrvGORoutineCountMD() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: goRoutines,
@@ -248,27 +248,27 @@ pub fn getMinIOGORoutineCountMD() -> MetricDescription {
     }
 }
 
-pub fn getMinIOProcessStartTimeMD() -> MetricDescription {
+pub fn getSrvProcessStartTimeMD() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: processSubsystem,
         Name: startTimeMetric,
-        Help: "Start time for MinIO process per node, time in seconds since Unix epoc".to_string(),
+        Help: "Start time for s3.lite process per node, time in seconds since Unix epoc".to_string(),
         Type: gaugeMetric,
     }
 }
 
-pub fn getMinIOProcessUptimeMD() -> MetricDescription {
+pub fn getSrvProcessUptimeMD() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: processSubsystem,
         Name: upTime,
-        Help: "Uptime for MinIO process per node in seconds".to_string(),
+        Help: "Uptime for s3.lite process per node in seconds".to_string(),
         Type: gaugeMetric,
     }
 }
 
-pub fn getMinIOProcessResidentMemory() -> MetricDescription {
+pub fn getSrvProcessResidentMemory() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: processSubsystem,
@@ -278,7 +278,7 @@ pub fn getMinIOProcessResidentMemory() -> MetricDescription {
     }
 }
 
-pub fn getMinIOProcessVirtualMemory() -> MetricDescription {
+pub fn getSrvProcessVirtualMemory() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: processSubsystem,
@@ -288,7 +288,7 @@ pub fn getMinIOProcessVirtualMemory() -> MetricDescription {
     }
 }
 
-pub fn getMinIOProcessCPUTime() -> MetricDescription {
+pub fn getSrvProcessCPUTime() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: processSubsystem,

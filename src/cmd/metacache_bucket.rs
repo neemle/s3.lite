@@ -50,7 +50,7 @@ pub async fn newBucketMetacache(bucket: &str, cleanup: bool) -> bucketMetacache 
             let ez = objAPI.as_any().downcast_ref::<erasureServerPools>();
             if let Some(ez) = ez {
                 let ctx = Context::Background();
-                ez.deleteAll(&ctx, minioMetaBucket, &metacachePrefixForID(bucket, slashSeparator)).await;
+                ez.deleteAll(&ctx, sysMetaBucket, &metacachePrefixForID(bucket, slashSeparator)).await;
             }
         }
     }
@@ -228,7 +228,7 @@ impl bucketMetacache {
             g.cachesRoot = HashMap::with_capacity(10);
         }
         // Delete all.
-        ez.deleteAll(&ctx, minioMetaBucket, &metacachePrefixForID(&self.bucket, slashSeparator)).await;
+        ez.deleteAll(&ctx, sysMetaBucket, &metacachePrefixForID(&self.bucket, slashSeparator)).await;
     }
 
     // deleteCache will delete a specific cache and all files related to it across the cluster.

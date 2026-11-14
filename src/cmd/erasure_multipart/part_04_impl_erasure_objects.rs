@@ -59,7 +59,7 @@ impl erasureObjects {
                     Bucket: bucket.to_string(),
                     Object: fi.Name.clone(),
                     Err: Some(anyhow!("checksum missing, want {:?}, got {:?}",
-                        fi.Metadata.get(hash::MinIOMultipartChecksum).cloned().unwrap_or_default(), got.String())), ..Default::default()
+                        fi.Metadata.get(hash::SrvMultipartChecksum).cloned().unwrap_or_default(), got.String())), ..Default::default()
                 }.into());
             }
         }
@@ -110,7 +110,7 @@ impl erasureObjects {
                         continue;
                     }
                     Some(disk) => {
-                        writers.push(Some(newBitrotWriter(disk.clone(), bucket, minioMetaTmpBucket, &tmpPartPath, erasure.ShardFileSize(data.Size()), DefaultBitrotAlgorithm, erasure.ShardSize())));
+                        writers.push(Some(newBitrotWriter(disk.clone(), bucket, sysMetaTmpBucket, &tmpPartPath, erasure.ShardFileSize(data.Size()), DefaultBitrotAlgorithm, erasure.ShardSize())));
                     }
                 }
             }
@@ -219,7 +219,7 @@ impl erasureObjects {
             let partFI = match partInfo.MarshalMsg(Vec::new()) {
                 Ok(v) => v,
                 Err(err) => {
-                    return Err(toObjectErr(anyhow!("{}", err), &[minioMetaMultipartBucket, &partPath]));
+                    return Err(toObjectErr(anyhow!("{}", err), &[sysMetaMultipartBucket, &partPath]));
                 }
             };
 
@@ -237,7 +237,7 @@ impl erasureObjects {
                 }
             };
 
-            let (od, renameErr) = self.renamePart(&onlineDisks, minioMetaTmpBucket, &tmpPartPath, minioMetaMultipartBucket, &partPath, &partFI, writeQuorum, &uploadIDPath).await;
+            let (od, renameErr) = self.renamePart(&onlineDisks, sysMetaTmpBucket, &tmpPartPath, sysMetaMultipartBucket, &partPath, &partFI, writeQuorum, &uploadIDPath).await;
             onlineDisks = od;
             uploadIDRLock.RUnlock(rlkctx);
             partIDLock.Unlock(plkctx);
@@ -254,7 +254,7 @@ impl erasureObjects {
                     return Err(IncompleteBody { Bucket: bucket.to_string(), Object: object.to_string(), ..Default::default() }.into());
                 }
 
-                return Err(toObjectErr(err, &[minioMetaMultipartBucket, &partPath]));
+                return Err(toObjectErr(err, &[sysMetaMultipartBucket, &partPath]));
             }
 
             // deferred pool puts
@@ -283,7 +283,7 @@ impl erasureObjects {
             })
         }.await;
         if countOnlineDisks(&onlineDisks) != onlineDisks.len() {
-            self.deleteAll(minioMetaTmpBucket, &tmpPart).await;
+            self.deleteAll(sysMetaTmpBucket, &tmpPart).await;
         }
         res
     }
@@ -332,7 +332,7 @@ impl erasureObjects {
                 let Some(disk) = disk else {
                     return Err(errDiskNotFound.clone_err());
                 };
-                let v = disk.ListDir(&GlobalContext, minioMetaMultipartBucket.to_string(), StoragePath::new(minioMetaMultipartBucket.to_string(), partPath.clone()), -1).await?;
+                let v = disk.ListDir(&GlobalContext, sysMetaMultipartBucket.to_string(), StoragePath::new(sysMetaMultipartBucket.to_string(), partPath.clone()), -1).await?;
                 objectParts.lock().unwrap()[index] = v;
                 Ok(())
             }, index);

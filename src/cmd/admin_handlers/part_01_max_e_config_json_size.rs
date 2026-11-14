@@ -114,11 +114,11 @@ impl adminAPIHandlers {
         let mut updateURL = vars.get("updateURL").cloned().unwrap_or_default();
         let dryRun = r.Form.Get("dry-run") == "true";
 
-        let mode = getMinioMode();
+        let mode = getSrvMode();
         if updateURL == "" {
-            updateURL = minioReleaseInfoURL.to_string();
+            updateURL = srvReleaseInfoURL.to_string();
             if runtime::GOOS == globalWindowsOSName {
-                updateURL = minioReleaseWindowsInfoURL.to_string();
+                updateURL = srvReleaseWindowsInfoURL.to_string();
             }
         }
 
@@ -215,7 +215,7 @@ impl adminAPIHandlers {
                     peerResults.insert(nerr.Host.String(), madmin::ServerPeerUpdateStatus {
                         Host: nerr.Host.String(),
                         CurrentVersion: Version.to_string(),
-                        UpdatedVersion: lrTime.format(MinioReleaseTagTimeLayout).to_string(),
+                        UpdatedVersion: lrTime.format(SrvReleaseTagTimeLayout).to_string(),
                         ..Default::default()
                     });
                 }
@@ -233,7 +233,7 @@ impl adminAPIHandlers {
             peerResults.insert(local.clone(), madmin::ServerPeerUpdateStatus {
                 Host: local.clone(),
                 CurrentVersion: Version.to_string(),
-                UpdatedVersion: lrTime.format(MinioReleaseTagTimeLayout).to_string(),
+                UpdatedVersion: lrTime.format(SrvReleaseTagTimeLayout).to_string(),
                 ..Default::default()
             });
         }
@@ -270,7 +270,7 @@ impl adminAPIHandlers {
                                 Host: nerr.Host.String(),
                                 Err: nerrErr.to_string(),
                                 CurrentVersion: Version.to_string(),
-                                UpdatedVersion: lrTime.format(MinioReleaseTagTimeLayout).to_string(),
+                                UpdatedVersion: lrTime.format(SrvReleaseTagTimeLayout).to_string(),
                                 ..Default::default()
                             });
                         }

@@ -44,7 +44,7 @@ pub(super) fn sr_cause(e: impl Into<anyhow::Error>) -> Option<Arc<anyhow::Error>
     Some(Arc::new(e.into()))
 }
 
-pub const srStatePrefix: &str = const_format::concatcp!(minioConfigPrefix, "/site-replication");
+pub const srStatePrefix: &str = const_format::concatcp!(sysConfigPrefix, "/site-replication");
 pub const srStateFile: &str = "state.json";
 
 pub const srStateFormatVersion1: i32 = 1;

@@ -38,7 +38,7 @@ pub fn collectAPIStats(api: &str, f: http::HandlerFunc) -> http::HandlerFunc {
             let (bucket, _) = path2BucketObject(&resource);
 
             let (meta, metaErr) = globalBucketMetadataSys.read().as_ref().unwrap().Get(&bucket); // check if this bucket exists.
-            let countBktStat = bucket != "" && bucket != minioReservedBucket && metaErr.is_ok() && meta.Created.timestamp() > -62135596800; // !Created.IsZero()
+            let countBktStat = bucket != "" && bucket != sysReservedBucket && metaErr.is_ok() && meta.Created.timestamp() > -62135596800; // !Created.IsZero()
             if countBktStat {
                 globalBucketHTTPStats.updateHTTPStats(&bucket, &api, None);
             }
@@ -73,7 +73,7 @@ pub fn getResource(path: &str, host: &str, domains: &[String]) -> Result<String>
     let xhost = xnet::ParseHost(host)?;
 
     for domain in domains {
-        if xhost.Name == minioReservedBucket.to_string() + "." + domain {
+        if xhost.Name == sysReservedBucket.to_string() + "." + domain {
             continue;
         }
         if !xhost.Name.ends_with(&(".".to_string() + domain)) {
@@ -105,7 +105,7 @@ pub async fn errorResponseHandler(w: &mut dyn xhttp::ResponseWriter, r: &mut htt
     if r.Method == http::MethodOptions {
         return;
     }
-    let desc = "Do not upgrade one server at a time; follow the Silo upgrade guide at https://silo.pgsty.com/operations/deployments/baremetal-upgrade-minio-deployment/";
+    let desc = "Do not upgrade one server at a time; follow the s3.lite upgrade guide at https://s3.lite/docs/operations/deployments/baremetal-upgrade-s3.lite-deployment/";
     if r.URL.Path.starts_with(peerRESTPrefix) {
         writeErrorResponseString(&r.Context(), w, APIError {
             Code: "XMinioPeerVersionMismatch".to_string(),
@@ -126,7 +126,7 @@ pub async fn errorResponseHandler(w: &mut dyn xhttp::ResponseWriter, r: &mut htt
         if version == "v1" || version == madmin::AdminAPIVersionV2 {
             desc = format!("Server expects client requests with 'admin' API version '{}', found '{}', please upgrade the client to latest releases", madmin::AdminAPIVersion, version);
         } else if version == madmin::AdminAPIVersion {
-            desc = format!("This 'admin' API is not supported by server in '{}'", getMinioMode());
+            desc = format!("This 'admin' API is not supported by server in '{}'", getSrvMode());
         } else {
             desc = format!("Unexpected client 'admin' API version found '{}', expected '{}', please downgrade the client to older releases", version, madmin::AdminAPIVersion);
         }

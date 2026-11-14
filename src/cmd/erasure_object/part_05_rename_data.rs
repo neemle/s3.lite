@@ -169,7 +169,7 @@ impl erasureObjects {
         // Initialize parts metadata
         let mut partsMetadata: Vec<FileInfo> = vec![FileInfo::default(); storageDisks.len()];
 
-        let mut fi = newFileInfo(&pathJoin(&[minioMetaBucket, key]), dataDrives, parityDrives);
+        let mut fi = newFileInfo(&pathJoin(&[sysMetaBucket, key]), dataDrives, parityDrives);
         fi.DataDir = mustGetUUID();
 
         // Initialize erasure metadata.
@@ -183,7 +183,7 @@ impl erasureObjects {
 
         let erasure = match NewErasure(&GlobalContext, fi.Erasure.DataBlocks, fi.Erasure.ParityBlocks, fi.Erasure.BlockSize) {
             Ok(e) => e,
-            Err(err) => return Err(toObjectErr(err, &[minioMetaBucket, key])),
+            Err(err) => return Err(toObjectErr(err, &[sysMetaBucket, key])),
         };
 
         // Fetch buffer for I/O, returns from the pool if not allocates a new one and returns.
@@ -222,17 +222,17 @@ impl erasureObjects {
         let closeErrs = closeBitrotWriters(&mut writers).await;
         let n = match enc {
             Ok(n) => n,
-            Err(erasureErr) => return Err(toObjectErr(erasureErr, &[minioMetaBucket, key])),
+            Err(erasureErr) => return Err(toObjectErr(erasureErr, &[sysMetaBucket, key])),
         };
 
         if let Some(closeErr) = reduceWriteQuorumErrs(&GlobalContext, &closeErrs, &g14_ignoredTargets(), writeQuorum as i64) {
-            return Err(toObjectErr(closeErr, &[minioMetaBucket, key]));
+            return Err(toObjectErr(closeErr, &[sysMetaBucket, key]));
         }
 
         // Should return IncompleteBody{} error when reader has fewer bytes
         // than specified in request header.
         if n < data.Size() {
-            return Err(IncompleteBody { Bucket: minioMetaBucket.to_string(), Object: key.to_string(), ..Default::default() }.into());
+            return Err(IncompleteBody { Bucket: sysMetaBucket.to_string(), Object: key.to_string(), ..Default::default() }.into());
         }
         let mut index: Vec<u8> = Vec::new();
         if let Some(cb) = &opts.IndexCB {
@@ -276,11 +276,11 @@ impl erasureObjects {
             }
         }
 
-        if let (_, Some(err)) = writeUniqueFileInfo(&GlobalContext, &onlineDisks, "", minioMetaBucket, key, &partsMetadata, writeQuorum as i64).await {
-            return Err(toObjectErr(err, &[minioMetaBucket, key]));
+        if let (_, Some(err)) = writeUniqueFileInfo(&GlobalContext, &onlineDisks, "", sysMetaBucket, key, &partsMetadata, writeQuorum as i64).await {
+            return Err(toObjectErr(err, &[sysMetaBucket, key]));
         }
 
-        Ok(fi.ToObjectInfo(minioMetaBucket, key, opts.Versioned || opts.VersionSuspended))
+        Ok(fi.ToObjectInfo(sysMetaBucket, key, opts.Versioned || opts.VersionSuspended))
     }
 
     // PutObject - creates an object upon reading from the input stream

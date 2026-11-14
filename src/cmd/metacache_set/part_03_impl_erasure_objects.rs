@@ -74,7 +74,7 @@ impl erasureObjects {
                     Some(d) if d.IsOnline() => d,
                     _ => continue,
                 };
-                let r = disk.ReadVersion(ctx, VersionLoc { origvolume: String::new(), path: StoragePath::new(minioMetaBucket.to_string(), o.objectPath(part)), versionID: String::new() }, ReadOptions::default()).await;
+                let r = disk.ReadVersion(ctx, VersionLoc { origvolume: String::new(), path: StoragePath::new(sysMetaBucket.to_string(), o.objectPath(part)), versionID: String::new() }, ReadOptions::default()).await;
                 return r.is_ok();
             }
             false
@@ -96,10 +96,10 @@ impl erasureObjects {
             // Load first part metadata...
             // Read metadata associated with the object from all disks.
             retryOtherError = false;
-            let (mut fi, mut metaArr, mut onlineDisks) = match er.getObjectFileInfo(minioMetaBucket, &o.objectPath(0), &ObjectOptions::default(), true).await {
+            let (mut fi, mut metaArr, mut onlineDisks) = match er.getObjectFileInfo(sysMetaBucket, &o.objectPath(0), &ObjectOptions::default(), true).await {
                 Ok(v) => v,
                 Err(err) => {
-                    let oerr = toObjectErr(err, &[minioMetaBucket, &o.objectPath(0)]);
+                    let oerr = toObjectErr(err, &[sysMetaBucket, &o.objectPath(0)]);
                     if oerr.downcast_ref::<ObjectNotFound>().is_some() || oerr.downcast_ref::<InsufficientReadQuorum>().is_some() {
                         if let Err(err) = retryWait(&mut st, ctx, &o, &rpc).await {
                             return (entries, Some(err));
@@ -149,7 +149,7 @@ impl erasureObjects {
                     }
 
                     // Load partN metadata...
-                    match er.getObjectFileInfo(minioMetaBucket, &o.objectPath(partN), &ObjectOptions::default(), true).await {
+                    match er.getObjectFileInfo(sysMetaBucket, &o.objectPath(partN), &ObjectOptions::default(), true).await {
                         Ok((f, m, d)) => {
                             fi = f;
                             metaArr = m;
@@ -184,7 +184,7 @@ impl erasureObjects {
                     (e, err)
                 });
                 let mut pwb = pw.clone();
-                let werr = er.getObjectWithFileInfo(minioMetaBucket, &o.objectPath(partN), 0, fi.Size, &mut pwb, &fi, metaArr.clone(), onlineDisks.clone()).await;
+                let werr = er.getObjectWithFileInfo(sysMetaBucket, &o.objectPath(partN), 0, fi.Size, &mut pwb, &fi, metaArr.clone(), onlineDisks.clone()).await;
                 pw.CloseWithError(werr.err());
 
                 let (e, err) = handle.await.unwrap();
@@ -199,7 +199,7 @@ impl erasureObjects {
                 }
                 if let Some(err) = err {
                     if !errors::Is(&err, &*io::EOF) {
-                        let oerr = toObjectErr(err, &[minioMetaBucket, &o.objectPath(partN)]);
+                        let oerr = toObjectErr(err, &[sysMetaBucket, &o.objectPath(partN)]);
                         if oerr.downcast_ref::<ObjectNotFound>().is_some() {
                             if let Err(err) = retryWait(&mut st, ctx, &o, &rpc).await {
                                 return (entries, Some(err));

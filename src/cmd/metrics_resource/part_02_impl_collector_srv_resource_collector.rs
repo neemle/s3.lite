@@ -15,7 +15,7 @@ use super::*;
 
 // Describe sends the super-set of all possible descriptors of metrics
 #[async_trait]
-impl prometheus::Collector for minioResourceCollector {
+impl prometheus::Collector for srvResourceCollector {
     async fn Describe(&self, ch: mpsc::Sender<Arc<prometheus::Desc>>) {
         let _ = ch.send(self.desc.clone()).await;
     }
@@ -49,10 +49,10 @@ impl prometheus::Collector for minioResourceCollector {
 // and returns reference of s3.lite resource Collector
 // It creates the Prometheus Description which is used
 // to define Metric and  help string
-pub fn newMinioResourceCollector(metricsGroups: Vec<Arc<MetricsGroupV2>>) -> Arc<minioResourceCollector> {
-    Arc::new(minioResourceCollector {
+pub fn newSrvResourceCollector(metricsGroups: Vec<Arc<MetricsGroupV2>>) -> Arc<srvResourceCollector> {
+    Arc::new(srvResourceCollector {
         metricsGroups: metricsGroups,
-        desc: prometheus::NewDesc("minio_resource_stats", "Resource statistics exposed by MinIO server", vec![], HashMap::new()),
+        desc: prometheus::NewDesc("minio_resource_stats", "Resource statistics exposed by s3.lite server", vec![], HashMap::new()),
     })
 }
 

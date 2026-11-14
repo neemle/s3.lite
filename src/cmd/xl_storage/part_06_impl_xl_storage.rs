@@ -207,7 +207,7 @@ impl xlStorage {
             // First writes for special situations do not write to stable storage.
             // this is currently used by
             // - emphemeral objects such as objects created during listObjects() calls
-            let ok = volume == minioMetaMultipartBucket; // - newMultipartUpload() call must be synced to drives.
+            let ok = volume == sysMetaMultipartBucket; // - newMultipartUpload() call must be synced to drives.
             let r = s.writeAll(ctx, volume, &pathJoin(&[path, xlStorageFormatFile]), &buf, ok, "").await;
             metaDataPoolPut(buf);
             return r;

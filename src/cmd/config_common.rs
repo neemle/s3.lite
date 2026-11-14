@@ -10,7 +10,7 @@ use crate::vendor::net_http as http;
 pub static errConfigNotFound: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("config file not found");
 
 pub async fn readConfigWithMetadata(ctx: &Context, store: &dyn objectIO, configFile: &str, opts: ObjectOptions) -> Result<(Vec<u8>, ObjectInfo)> {
-    let mut r = match store.GetObjectNInfo(ctx, minioMetaBucket, configFile, None, http::Header::default(), opts).await {
+    let mut r = match store.GetObjectNInfo(ctx, sysMetaBucket, configFile, None, http::Header::default(), opts).await {
         Ok(r) => r,
         Err(err) => {
             if isErrObjectNotFound(&err) {
@@ -74,7 +74,7 @@ impl<T: ObjectLayer + ?Sized> objectDeleter for T {
 }
 
 pub async fn deleteConfig(ctx: &Context, objAPI: &dyn objectDeleter, configFile: &str) -> Result<()> {
-    let r = objAPI.DeleteObject(ctx, minioMetaBucket, configFile, ObjectOptions {
+    let r = objAPI.DeleteObject(ctx, sysMetaBucket, configFile, ObjectOptions {
         DeletePrefix: true,
         DeletePrefixObject: true, // use prefix delete on exact object (this is an optimization to avoid fan-out calls)
         ..Default::default()
@@ -92,7 +92,7 @@ pub async fn saveConfigWithOpts(ctx: &Context, store: &dyn objectIO, configFile:
     let hashReader = hash::NewReader(ctx, Box::new(hash::PlainReader(Box::new(std::io::Cursor::new(data.to_vec())))), data.len() as i64, "", &getSHA256Hash(data), data.len() as i64)?;
 
     let mut putReader = NewPutObjReader(Arc::new(hashReader));
-    store.PutObject(ctx, minioMetaBucket, configFile, &mut putReader, opts).await?;
+    store.PutObject(ctx, sysMetaBucket, configFile, &mut putReader, opts).await?;
     Ok(())
 }
 
@@ -101,7 +101,7 @@ pub async fn saveConfig(ctx: &Context, store: &dyn objectIO, configFile: &str, d
 }
 
 pub async fn checkConfig(ctx: &Context, objAPI: &dyn ObjectLayer, configFile: &str) -> Result<()> {
-    if let Err(err) = objAPI.GetObjectInfo(ctx, minioMetaBucket, configFile, ObjectOptions::default()).await {
+    if let Err(err) = objAPI.GetObjectInfo(ctx, sysMetaBucket, configFile, ObjectOptions::default()).await {
         // Treat object not found as config not found.
         if isErrObjectNotFound(&err) {
             return Err(anyhow!("config file not found"));

@@ -329,7 +329,7 @@ pub async fn extractReqParams(r: &http::Request) -> HashMap<String, String> {
     }
 
     if isTrustedReplication(&r.Context()) {
-        m.insert(xhttp::MinIOSourceReplicationRequest.to_string(), String::new());
+        m.insert(xhttp::SrvSourceReplicationRequest.to_string(), String::new());
     }
     return m;
 }

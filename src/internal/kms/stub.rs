@@ -6,7 +6,7 @@ use super::conn::conn;
 
 // Copyright (c) 2015-2024 MinIO, Inc.
 //
-// This file is part of MinIO Object Storage stack
+// This file is part of the s3.lite object storage server
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published by
@@ -33,7 +33,7 @@ use crate::internal::pkg::wildcard;
 pub static StubCreatedAt: Lazy<crate::domain::kernel::gotime::Time> =
     Lazy::new(|| crate::domain::kernel::gotime::Time(chrono::Utc.with_ymd_and_hms(2024, 1, 1, 15, 0, 0).unwrap()));
 // StubCreatedBy is a constant created identity for testing
-pub static StubCreatedBy: &str = "Silo";
+pub static StubCreatedBy: &str = "s3.lite";
 
 // NewStub returns a stub of KMS for testing
 pub fn NewStub(defaultKeyName: &str) -> Box<KMS> {

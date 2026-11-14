@@ -60,7 +60,7 @@ pub fn ReportMetrics(ctx: impl crate::vendor::context::AsCtx, metricsGroups: Vec
 // srvNodeCollector is the Custom Collector
 //
 //msgp:ignore srvNodeCollector
-pub struct minioNodeCollector {
+pub struct srvNodeCollector {
     pub metricsGroups: Vec<Arc<MetricsGroupV2>>,
     pub desc: Arc<prometheus::Desc>,
 }
@@ -82,7 +82,7 @@ where
 }
 
 #[async_trait]
-impl prometheus::Collector for minioNodeCollector {
+impl prometheus::Collector for srvNodeCollector {
     // Describe sends the super-set of all possible descriptors of metrics
     async fn Describe(&self, ch: mpsc::Sender<Arc<prometheus::Desc>>) {
         let _ = ch.send(self.desc.clone()).await;
@@ -91,7 +91,7 @@ impl prometheus::Collector for minioNodeCollector {
     // Collect is called by the Prometheus registry when collecting metrics.
     async fn Collect(&self, ch: mpsc::Sender<prometheus::Metric>) {
         // Expose s3.lite's version information
-        minioVersionInfo.WithLabelValues(&[Version, CommitID]).Set(1.0);
+        srvVersionInfo.WithLabelValues(&[Version, CommitID]).Set(1.0);
 
         populateAndPublish(&self.metricsGroups, |metric: MetricV2| {
             let ch = ch.clone();
@@ -160,10 +160,10 @@ pub fn getOrderedLabelValueArrays(labelsWithValue: &HashMap<String, String>) -> 
 // and returns reference of srvCollector for version 2
 // It creates the Prometheus Description which is used
 // to define Metric and  help string
-pub fn newMinioCollectorNode(metricsGroups: Vec<Arc<MetricsGroupV2>>) -> Arc<minioNodeCollector> {
-    Arc::new(minioNodeCollector {
+pub fn newSrvCollectorNode(metricsGroups: Vec<Arc<MetricsGroupV2>>) -> Arc<srvNodeCollector> {
+    Arc::new(srvNodeCollector {
         metricsGroups: metricsGroups,
-        desc: prometheus::NewDesc("minio_stats", "Statistics exposed by MinIO server per node", vec![], HashMap::new()),
+        desc: prometheus::NewDesc("minio_stats", "Statistics exposed by s3.lite server per node", vec![], HashMap::new()),
     })
 }
 
@@ -262,7 +262,7 @@ pub fn metricsNodeHandler() -> http::Handler {
 
     logger::CriticalIf(&GlobalContext, registry.Register(nodeCollector.read().clone().unwrap()), &[]);
     if let Err(err) = registry.Register(prometheus::NewProcessCollector(prometheus::ProcessCollectorOpts {
-        Namespace: minioNamespace.to_string(),
+        Namespace: srvNamespace.to_string(),
         ReportErrors: true,
         ..Default::default()
     })) {

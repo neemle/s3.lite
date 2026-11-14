@@ -10,7 +10,7 @@ use crate::vendor::humanize;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //
-// This file is part of MinIO Object Storage stack
+// This file is part of the s3.lite object storage server
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published by
@@ -44,9 +44,9 @@ pub fn setMaxResources(ctx: &serverCtxt) -> Result<()> {
     let sysMaxThreads = sys::GetMaxThreads();
     //nolint:staticcheck // Keep the shared cross-platform error handling.
     if let Ok(sysMaxThreads) = sysMaxThreads {
-        let minioMaxThreads = (sysMaxThreads * 90) / 100;
+        let srvMaxThreads = (sysMaxThreads * 90) / 100;
         // Only set max threads if it is greater than the default one
-        if minioMaxThreads > 10000 {
+        if srvMaxThreads > 10000 {
             // TODO(port): debug.SetMaxThreads(srvMaxThreads) has no Rust equivalent
         }
     }

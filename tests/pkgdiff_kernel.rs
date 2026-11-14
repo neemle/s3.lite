@@ -506,7 +506,7 @@ fn time_format_and_parse_match_go() {
 }
 
 #[test]
-fn env_semantics_match_silo_pkg_env() {
+fn env_semantics_match_s3lite_pkg_env() {
     use silo::pkg::env;
     use std::io::{Read, Write};
     // empty = unset; Get trims; no MINIO_/S3LITE_ alias handling in pkg/env.
@@ -551,11 +551,11 @@ fn env_semantics_match_silo_pkg_env() {
         let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body);
         req
     });
-    std::env::set_var("PKGDIFF_ENV_WEB", format!("env://minio:minio123@127.0.0.1:{}/webhook/v1/getenv/default/minio", port));
+    std::env::set_var("PKGDIFF_ENV_WEB", format!("env://s3.lite:srv123@127.0.0.1:{}/webhook/v1/getenv/default/s3.lite", port));
     let (v, user, pwd) = env::LookupEnv("PKGDIFF_ENV_WEB").unwrap();
-    assert_eq!((v.as_str(), user.as_str(), pwd.as_str()), ("http://127.0.0.{1..4}:9000/data{1...4}", "minio", "minio123"));
+    assert_eq!((v.as_str(), user.as_str(), pwd.as_str()), ("http://127.0.0.{1..4}:9000/data{1...4}", "s3.lite", "srv123"));
     let req = srv.join().unwrap();
-    assert!(req.starts_with("GET /webhook/v1/getenv/default/minio?key=PKGDIFF_ENV_WEB HTTP/1.1"), "{}", req);
+    assert!(req.starts_with("GET /webhook/v1/getenv/default/s3.lite?key=PKGDIFF_ENV_WEB HTTP/1.1"), "{}", req);
     let tok = req.lines().find_map(|l| l.strip_prefix("authorization: Bearer ").or_else(|| l.strip_prefix("Authorization: Bearer "))).expect("bearer token").trim().to_string();
     let parts: Vec<&str> = tok.split('.').collect();
     use base64::Engine;
@@ -563,13 +563,13 @@ fn env_semantics_match_silo_pkg_env() {
     let hdr: Value = serde_json::from_slice(&dec(parts[0])).unwrap();
     let claims: Value = serde_json::from_slice(&dec(parts[1])).unwrap();
     assert_eq!(hdr["alg"], "HS512");
-    assert_eq!(claims["iss"], "minio");
+    assert_eq!(claims["iss"], "s3.lite");
     assert_eq!(claims["sub"], "PKGDIFF_ENV_WEB");
     // the value is cached in _KEY for when the server is down
     assert_eq!(std::env::var("_PKGDIFF_ENV_WEB").unwrap(), "http://127.0.0.{1..4}:9000/data{1...4}");
     let (v, user, pwd) = env::LookupEnv("PKGDIFF_ENV_WEB").unwrap(); // server is gone now
     assert_eq!((v.as_str(), user.as_str(), pwd.as_str()), ("http://127.0.0.{1..4}:9000/data{1...4}", "", ""));
     // no cache and no server: error
-    std::env::set_var("PKGDIFF_ENV_WEB2", format!("env://minio:minio123@127.0.0.1:{}/x", port));
+    std::env::set_var("PKGDIFF_ENV_WEB2", format!("env://s3.lite:srv123@127.0.0.1:{}/x", port));
     assert!(env::LookupEnv("PKGDIFF_ENV_WEB2").is_err());
 }

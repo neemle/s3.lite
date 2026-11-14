@@ -1,6 +1,6 @@
 //! Golden tests for the compression codecs that reach disk or the wire (DOS-83): S2/Snappy streams and
 //! blocks, the S2 index, zstd and gzip, against vectors written by the real Go libraries
-//! (klauspost/compress v1.20.4, golang/snappy v1.0.0) with the options s3.lite/s3.lite uses.
+//! (klauspost/compress v1.20.4, golang/snappy v1.0.0) with the options s3.lite uses.
 //!
 //! * `tests/fixtures/go_s2/` is produced by `scripts/gen_go_s2.sh gen` (Go program `scripts/go_s2/main.go`).
 //! * The reverse direction: with `S3LITE_S2_RUST_OUT=<dir>` this test also writes what Rust encoders produce into
@@ -244,7 +244,7 @@ fn go_streams_decode() {
 #[test]
 fn go_empty_stream_is_empty() {
     // Go writes nothing for an empty stream; the reader must accept the 0-byte object.
-    assert!(read("empty_minio.s2").is_empty());
+    assert!(read("empty_ref.s2").is_empty());
     assert!(decode_all(&[]).is_empty());
 }
 
@@ -343,7 +343,7 @@ fn go_zstd_and_gzip_decode() {
 
 #[test]
 fn s2_decoder_rejects_corruption() {
-    let c = manifest().cases.into_iter().find(|c| c.name == "text100k_minio").unwrap();
+    let c = manifest().cases.into_iter().find(|c| c.name == "text100k_ref").unwrap();
     let good = read(&c.file);
     let plain = c.plain.bytes();
     // flipped payload byte => CRC / decode error, never silently wrong data
@@ -472,8 +472,8 @@ fn variants() -> Vec<(String, Vec<u8>, OptsFn, bool)> {
     let mixed = |n| Plain { gen: "mixed".into(), size: n, seed: 7, seg: 0 }.bytes();
     let mut v: Vec<(String, Vec<u8>, OptsFn, bool)> = Vec::new();
     let minio: OptsFn = Box::new(|| vec![s2::WriterBetterCompression()]);
-    v.push(("minio_text100k".into(), gen_text_v(100_000, 5, 64), minio, false));
-    v.push(("minio_mixed2200k".into(), mixed(2_200_000), Box::new(|| vec![s2::WriterBetterCompression()]), false));
+    v.push(("srv_text100k".into(), gen_text_v(100_000, 5, 64), minio, false));
+    v.push(("srv_mixed2200k".into(), mixed(2_200_000), Box::new(|| vec![s2::WriterBetterCompression()]), false));
     v.push(("fast_mixed1200k".into(), mixed(1_200_000), Box::new(Vec::new), false));
     v.push(("best_mixed900k".into(), mixed(900_000), Box::new(|| vec![s2::WriterBestCompression()]), false));
     v.push(("snappycompat_mixed900k".into(), mixed(900_000), Box::new(|| vec![s2::WriterSnappyCompat()]), true));
@@ -517,8 +517,8 @@ fn rust_outputs_for_go_verification() {
     let spec = |name: &str| -> Plain {
         let m = |n: usize| Plain { gen: "mixed".into(), size: n, seed: 7, seg: 0 };
         match name {
-            "minio_text100k" | "flushonwrite_text100k" => Plain { gen: "text".into(), size: 100_000, seed: 5, seg: 0 },
-            "minio_mixed2200k" => m(2_200_000),
+            "srv_text100k" | "flushonwrite_text100k" => Plain { gen: "text".into(), size: 100_000, seed: 5, seg: 0 },
+            "srv_mixed2200k" => m(2_200_000),
             "fast_mixed1200k" => m(1_200_000),
             "best_mixed900k" | "snappycompat_mixed900k" => m(900_000),
             "pad256_mixed1100k" | "addindex_mixed1100k" => m(1_100_000),

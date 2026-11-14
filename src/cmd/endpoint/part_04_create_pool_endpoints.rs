@@ -312,7 +312,7 @@ pub fn updateDomainIPs(endPoints: set::StringSet) {
             Err(err) => {
                 if err.to_string().contains("missing port in address") {
                     host = e.clone();
-                    port = globalMinioPort.read().to_string();
+                    port = globalSrvPort.read().to_string();
                 } else {
                     continue;
                 }

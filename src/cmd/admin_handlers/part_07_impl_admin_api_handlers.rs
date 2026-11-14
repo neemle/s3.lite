@@ -362,7 +362,7 @@ pub fn shouldTrace(trcInfo: &madmin::TraceInfo, opts: &madmin::ServiceTraceOpts)
     }
 
     // Check internal path
-    let isInternal = isHTTP && HasPrefix(&trcInfo.HTTP.as_ref().unwrap().ReqInfo.Path, &(minioReservedBucketPath.to_string() + SlashSeparator));
+    let isInternal = isHTTP && HasPrefix(&trcInfo.HTTP.as_ref().unwrap().ReqInfo.Path, &(sysReservedBucketPath.to_string() + SlashSeparator));
     if isInternal && !opts.Internal {
         return false;
     }

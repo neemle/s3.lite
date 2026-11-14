@@ -89,7 +89,7 @@ pub fn mergeServerCtxtFromConfigFile(configFile: &str, ctxt: &mut serverCtxt) ->
 pub fn serverHandleCmdArgs(ctxt: serverCtxt) {
     handleCommonArgs(ctxt.clone());
 
-    logger::FatalIf(CheckLocalServerAddr(&globalMinioAddr.read()).err().as_ref(), "Unable to validate passed arguments", &[]);
+    logger::FatalIf(CheckLocalServerAddr(&globalSrvAddr.read()).err().as_ref(), "Unable to validate passed arguments", &[]);
 
     // Check and load TLS certificates.
     match getTLSConfig() {
@@ -122,7 +122,7 @@ pub fn serverHandleCmdArgs(ctxt: serverCtxt) {
     env::RegisterGlobalCAs(&rootCAs.0);
 
     let setupType: SetupType;
-    match createServerEndpoints(&globalMinioAddr.read(), &ctxt.Layout.pools, ctxt.Layout.legacy) {
+    match createServerEndpoints(&globalSrvAddr.read(), &ctxt.Layout.pools, ctxt.Layout.legacy) {
         Ok((endpoints, st)) => {
             *globalEndpoints.write() = endpoints;
             setupType = st;
@@ -144,7 +144,7 @@ pub fn serverHandleCmdArgs(ctxt: serverCtxt) {
         logger::FatalIf(Some(&errInvalidArgument.clone_err()), "Invalid --address=\"%s\", port '0' is not allowed in a distributed erasure coded setup", &[&ctxt.Addr]);
     }
 
-    *globalLocalNodeName.write() = GetLocalPeer(&globalEndpoints.read(), &globalMinioHost.read(), &globalMinioPort.read());
+    *globalLocalNodeName.write() = GetLocalPeer(&globalEndpoints.read(), &globalSrvHost.read(), &globalSrvPort.read());
     let nodeNameSum = Sha256::digest(globalLocalNodeName.read().as_bytes());
     *globalLocalNodeNameHex.write() = hex::encode(nodeNameSum);
 
@@ -182,7 +182,7 @@ pub fn serverHandleCmdArgs(ctxt: serverCtxt) {
     // to IPv6 address ie s3.lite will start listening on IPv6 address whereas another
     // (non-)s3.lite process is listening on IPv4 of given port.
     // To avoid this error situation we check for port availability.
-    logger::FatalIf(xhttp::CheckPortAvailability(&globalMinioHost.read(), &globalMinioPort.read(), globalTCPOptions.read().clone()).err().as_ref(), "Unable to start the server", &[]);
+    logger::FatalIf(xhttp::CheckPortAvailability(&globalSrvHost.read(), &globalSrvPort.read(), globalTCPOptions.read().clone()).err().as_ref(), "Unable to start the server", &[]);
 }
 
 pub fn initAllSubsystems(ctx: Context) {
@@ -341,7 +341,7 @@ pub async fn initServerConfig(ctx: Context, newObject: Arc<dyn ObjectLayer>) -> 
 
         // These messages only meant primarily for distributed setup, so only log during distributed setup.
         if globalIsDistErasure.load(Ordering::SeqCst) {
-            logger::Info("Waiting for all Silo subsystems to initialize...", &[]);
+            logger::Info("Waiting for all s3.lite subsystems to initialize...", &[]);
         }
 
         // Upon success migrating the config, initialize all sub-systems
@@ -352,7 +352,7 @@ pub async fn initServerConfig(ctx: Context, newObject: Arc<dyn ObjectLayer>) -> 
                 // All successful return.
                 if globalIsDistErasure.load(Ordering::SeqCst) {
                     // These messages only meant primarily for distributed setup, so only log during distributed setup.
-                    logger::Info("All Silo subsystems initialized successfully in %s", &[&format!("{:?}", t1.elapsed())]);
+                    logger::Info("All s3.lite subsystems initialized successfully in %s", &[&format!("{:?}", t1.elapsed())]);
                 }
                 return Ok(());
             }
@@ -360,7 +360,7 @@ pub async fn initServerConfig(ctx: Context, newObject: Arc<dyn ObjectLayer>) -> 
         };
 
         if configRetriableErrors(Some(&err)) {
-            logger::Info("Waiting for all Silo subsystems to initialize; possible cause: %v", &[&err]);
+            logger::Info("Waiting for all s3.lite subsystems to initialize; possible cause: %v", &[&err]);
             tokio::time::sleep(Duration::from_secs_f64(rand::random::<f64>() * 5.0)).await;
             continue;
         }

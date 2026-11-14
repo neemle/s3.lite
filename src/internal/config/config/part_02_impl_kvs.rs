@@ -362,7 +362,7 @@ pub fn LookupSite(siteKV: &KVS, regionKV: &KVS) -> Result<Site> {
             // Since the region sub-system cannot be (re)set as it
             // is legacy, we return an error to tell the user to
             // reset the region via the new command.
-            return Err(Errorf(format!("could not load region from legacy configuration as it was invalid - use 'mc admin config set myminio site region=myregion name=myname' to set a region and name ({})", err)).into());
+            return Err(Errorf(format!("could not load region from legacy configuration as it was invalid - use 'mc admin config set mys3lite site region=myregion name=myname' to set a region and name ({})", err)).into());
         }
 
         region = regionKV.Get(RegionName);

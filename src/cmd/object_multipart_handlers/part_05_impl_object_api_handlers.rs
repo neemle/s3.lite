@@ -219,7 +219,7 @@ impl objectAPIHandlers {
                 return;
             }
         };
-        if r.Header.Get(xMinIOExtract) == "true" && HasSuffix(&object, archiveExt) {
+        if r.Header.Get(xSrvExtract) == "true" && HasSuffix(&object, archiveExt) {
             let opts = ObjectOptions { VersionID: objInfo.VersionID.clone(), MTime: objInfo.ModTime.clone(), ..Default::default() };
             if let Err(err) = updateObjectMetadataWithZipInfo(&ctx, objectAPI.clone(), &bucket, &object, opts).await {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);

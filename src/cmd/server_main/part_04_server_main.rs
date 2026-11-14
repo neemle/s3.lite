@@ -195,14 +195,14 @@ pub async fn serverMain(ctx: &cli::Context) {
 
     // Verify kernel release and version.
     if oldLinux() {
-        warnings.lock().push(color::YellowBold("Detected a Linux kernel older than 4.0; Silo recommends kernel 4.x or newer to avoid known performance problems"));
+        warnings.lock().push(color::YellowBold("Detected a Linux kernel older than 4.0; s3.lite recommends kernel 4.x or newer to avoid known performance problems"));
     }
 
     // runtime.GOMAXPROCS(0) / runtime.NumCPU()
     let cpuProcs = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
     let maxProcs = cpuProcs;
     if maxProcs < cpuProcs {
-        warnings.lock().push(color::YellowBold(&format!("Detected GOMAXPROCS({}) < NumCPU({}); provide all processors to Silo for optimal performance",
+        warnings.lock().push(color::YellowBold(&format!("Detected GOMAXPROCS({}) < NumCPU({}); provide all processors to s3.lite for optimal performance",
             maxProcs, cpuProcs)));
     }
 
@@ -548,7 +548,7 @@ pub async fn serverMain(ctx: &cli::Context) {
     if region == "" {
         region = "us-east-1".to_string();
     }
-    bootstrapTrace("globalMinioClient", async {
+    bootstrapTrace("globalSrvClient", async {
         let r = minio::New(&globalLocalNodeName.read(), minio::Options {
             Creds: credentials::NewStaticV4(&globalActiveCred.read().AccessKey, &globalActiveCred.read().SecretKey, ""),
             Secure: globalIsTLS.load(Ordering::SeqCst),
@@ -557,7 +557,7 @@ pub async fn serverMain(ctx: &cli::Context) {
             ..Default::default()
         });
         logger::FatalIf(r.as_ref().err(), "Unable to initialize the internal S3 client", &[]);
-        *globalMinioClient.write() = r.ok().map(Arc::new);
+        *globalSrvClient.write() = r.ok().map(Arc::new);
     }).await;
 
     spawn_supervised("resource metrics collection", GlobalContext.token.clone(), || async {
@@ -567,7 +567,7 @@ pub async fn serverMain(ctx: &cli::Context) {
     });
 
     // Add User-Agent to differentiate the requests.
-    globalMinioClient.read().as_ref().unwrap().SetAppInfo("silo-perf-test", ReleaseTag);
+    globalSrvClient.read().as_ref().unwrap().SetAppInfo("s3lite-perf-test", ReleaseTag);
 
     if *serverDebugLog {
         println!("== DEBUG Mode enabled ==");

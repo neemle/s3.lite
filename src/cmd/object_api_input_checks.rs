@@ -26,7 +26,7 @@ pub fn checkDelObjArgs(ctx: &Context, bucket: &str, object: &str) -> Result<()> 
 // Checks bucket and object name validity, returns nil if both are valid.
 pub fn checkBucketAndObjectNames(ctx: &Context, bucket: &str, object: &str) -> Result<()> {
     // Verify if bucket is valid.
-    if !isMinioMetaBucketName(bucket) && s3utils::CheckValidBucketNameStrict(bucket).is_err() {
+    if !isSysMetaBucketName(bucket) && s3utils::CheckValidBucketNameStrict(bucket).is_err() {
         return Err(BucketNameInvalid { Bucket: bucket.to_string(), ..Default::default() }.into());
     }
     // Verify if object is valid.
@@ -46,7 +46,7 @@ pub fn checkBucketAndObjectNames(ctx: &Context, bucket: &str, object: &str) -> R
 // Checks for all ListObjects arguments validity.
 pub fn checkListObjsArgs(ctx: &Context, bucket: &str, prefix: &str, marker: &str) -> Result<()> {
     // Verify if bucket is valid.
-    if !isMinioMetaBucketName(bucket) && s3utils::CheckValidBucketNameStrict(bucket).is_err() {
+    if !isSysMetaBucketName(bucket) && s3utils::CheckValidBucketNameStrict(bucket).is_err() {
         return Err(BucketNameInvalid { Bucket: bucket.to_string(), ..Default::default() }.into());
     }
 
@@ -132,7 +132,7 @@ pub fn checkAbortMultipartArgs(ctx: &Context, bucket: &str, object: &str, upload
 // Checks Object arguments validity.
 pub fn checkObjectArgs(ctx: &Context, bucket: &str, object: &str) -> Result<()> {
     // Verify if bucket is valid.
-    if !isMinioMetaBucketName(bucket) && s3utils::CheckValidBucketNameStrict(bucket).is_err() {
+    if !isSysMetaBucketName(bucket) && s3utils::CheckValidBucketNameStrict(bucket).is_err() {
         return Err(BucketNameInvalid { Bucket: bucket.to_string(), ..Default::default() }.into());
     }
 
@@ -154,7 +154,7 @@ pub fn checkObjectArgs(ctx: &Context, bucket: &str, object: &str) -> Result<()> 
 // Checks for PutObject arguments validity.
 pub fn checkPutObjectArgs(ctx: &Context, bucket: &str, object: &str) -> Result<()> {
     // Verify if bucket is valid.
-    if !isMinioMetaBucketName(bucket) && s3utils::CheckValidBucketNameStrict(bucket).is_err() {
+    if !isSysMetaBucketName(bucket) && s3utils::CheckValidBucketNameStrict(bucket).is_err() {
         return Err(BucketNameInvalid { Bucket: bucket.to_string(), ..Default::default() }.into());
     }
 

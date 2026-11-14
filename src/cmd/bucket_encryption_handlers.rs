@@ -71,7 +71,7 @@ impl objectAPIHandlers {
         }
         let kmsKey = encConfig.KeyID();
         if kmsKey != "" {
-            let kmsContext = kms::Context::from([("MinIO admin API".to_string(), "ServerInfoHandler".to_string())]); // Context for a test key operation
+            let kmsContext = kms::Context::from([("s3.lite admin API".to_string(), "ServerInfoHandler".to_string())]); // Context for a test key operation
             let res = GlobalKMS.as_ref().unwrap().GenerateKey(&mut kms::GenerateKeyRequest { Name: kmsKey.clone(), AssociatedData: kmsContext, ..Default::default() }).await;
             if let Err(err) = res {
                 if errors::Is(&err, &kes::ErrKeyNotFound) {

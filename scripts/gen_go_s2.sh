@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Generate the Go-written compression fixtures in tests/fixtures/go_s2/ (klauspost/compress s2, zstd, gzip and
-# golang/snappy exactly as Silo/MinIO uses them) with scripts/go_s2/main.go inside the golang container.
+# golang/snappy exactly as s3.lite uses them) with scripts/go_s2/main.go inside the golang container.
 #   scripts/gen_go_s2.sh gen              write fixtures + manifest.json
 #   scripts/gen_go_s2.sh verify [dir]     let Go decode the files Rust wrote (tests/golden_s2.rs with
-#                                         SILO_S2_RUST_OUT=<dir>, default .check/go_s2/rust_out)
+#                                         S3LITE_S2_RUST_OUT=<dir>, default .check/go_s2/rust_out)
 # The shared module cache volume silo-gomod must contain klauspost/compress v1.20.4 and golang/snappy v1.0.0
 # (see go-src/go.mod); fetch once with:
 #   docker run --rm -v silo-gomod:/go/pkg/mod -v <go-src>:/src:ro golang:1.27.4 sh -c 'cd /src && GOFLAGS=-mod=mod go mod download github.com/klauspost/compress'

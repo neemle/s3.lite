@@ -35,9 +35,9 @@ use super::*;
 
 //go:generate msgp -file=$GOFILE -unexported -io=false
 
-pub static nodeCollector: Lazy<PLRwLock<Option<Arc<minioNodeCollector>>>> = Lazy::new(|| PLRwLock::new(None));
-pub static clusterCollector: Lazy<PLRwLock<Option<Arc<minioClusterCollector>>>> = Lazy::new(|| PLRwLock::new(None));
-pub static bucketCollector: Lazy<PLRwLock<Option<Arc<minioBucketCollector>>>> = Lazy::new(|| PLRwLock::new(None));
+pub static nodeCollector: Lazy<PLRwLock<Option<Arc<srvNodeCollector>>>> = Lazy::new(|| PLRwLock::new(None));
+pub static clusterCollector: Lazy<PLRwLock<Option<Arc<srvClusterCollector>>>> = Lazy::new(|| PLRwLock::new(None));
+pub static bucketCollector: Lazy<PLRwLock<Option<Arc<srvBucketCollector>>>> = Lazy::new(|| PLRwLock::new(None));
 pub static peerMetricsGroups: Lazy<PLRwLock<Vec<Arc<MetricsGroupV2>>>> = Lazy::new(|| PLRwLock::new(Vec::new()));
 pub static bucketPeerMetricsGroups: Lazy<PLRwLock<Vec<Arc<MetricsGroupV2>>>> = Lazy::new(|| PLRwLock::new(Vec::new()));
 
@@ -63,15 +63,15 @@ pub fn init_metrics_v2() {
         getGoMetrics(),
         getHTTPMetrics(MetricsGroupOpts::default()),
         getNotificationMetrics(MetricsGroupOpts { dependGlobalLambdaTargetList: true, ..Default::default() }),
-        getMinioProcMetrics(),
-        getMinioVersionMetrics(),
+        getSrvProcMetrics(),
+        getSrvVersionMetrics(),
         getNetworkMetrics(),
         getS3TTFBMetric(),
         getILMNodeMetrics(),
         getScannerNodeMetrics(),
         getIAMNodeMetrics(MetricsGroupOpts { dependGlobalAuthNPlugin: true, dependGlobalIAMSys: true, ..Default::default() }),
         getKMSNodeMetrics(MetricsGroupOpts { dependGlobalObjectAPI: true, dependGlobalKMS: true, ..Default::default() }),
-        getMinioHealingMetrics(MetricsGroupOpts { dependGlobalBackgroundHealState: true, ..Default::default() }),
+        getSrvHealingMetrics(MetricsGroupOpts { dependGlobalBackgroundHealState: true, ..Default::default() }),
         getWebhookMetrics(),
         getTierMetrics(),
     ];
@@ -87,7 +87,7 @@ pub fn init_metrics_v2() {
         getNodeHealthMetrics(MetricsGroupOpts { dependGlobalNotificationSys: true, ..Default::default() }),
         getHTTPMetrics(MetricsGroupOpts::default()),
         getNetworkMetrics(),
-        getMinioVersionMetrics(),
+        getSrvVersionMetrics(),
         getS3TTFBMetric(),
         getTierMetrics(),
         getNotificationMetrics(MetricsGroupOpts { dependGlobalLambdaTargetList: true, ..Default::default() }),
@@ -108,9 +108,9 @@ pub fn init_metrics_v2() {
         getBucketTTFBMetric(),
     ];
 
-    *nodeCollector.write() = Some(newMinioCollectorNode(nodeGroups));
-    *clusterCollector.write() = Some(newMinioClusterCollector(allMetricsGroups));
-    *bucketCollector.write() = Some(newMinioBucketCollector(bucketMetricsGroups));
+    *nodeCollector.write() = Some(newSrvCollectorNode(nodeGroups));
+    *clusterCollector.write() = Some(newSrvClusterCollector(allMetricsGroups));
+    *bucketCollector.write() = Some(newSrvBucketCollector(bucketMetricsGroups));
 }
 
 // MetricNamespace is top level grouping of metrics to create the metric name.
@@ -124,7 +124,7 @@ pub const clusterMetricNamespace: MetricNamespace = Cow::Borrowed("minio_cluster
 pub const healMetricNamespace: MetricNamespace = Cow::Borrowed("minio_heal");
 pub const interNodeMetricNamespace: MetricNamespace = Cow::Borrowed("minio_inter_node");
 pub const nodeMetricNamespace: MetricNamespace = Cow::Borrowed("minio_node");
-pub const minioMetricNamespace: MetricNamespace = Cow::Borrowed("minio");
+pub const srvMetricNamespace: MetricNamespace = Cow::Borrowed("minio");
 pub const s3MetricNamespace: MetricNamespace = Cow::Borrowed("minio_s3");
 
 pub const cacheSubsystem: MetricSubsystem = Cow::Borrowed("cache");

@@ -30,7 +30,7 @@ pub fn Load<T: Serialize + serde::de::DeserializeOwned>(configFile: &str, data: 
 
 pub async fn readConfigWithoutMigrate(ctx: &Context, objAPI: &dyn ObjectLayer) -> Result<config::Config> {
     // Construct path to config.json for the given bucket.
-    let configFile = path::Join(&[minioConfigPrefix, minioConfigFile]);
+    let configFile = path::Join(&[sysConfigPrefix, sysConfigFile]);
 
     let configFiles: Vec<String> = vec![
         getConfigFile(),

@@ -69,12 +69,12 @@ impl LegacyDatabaseTargetError {
     pub fn Error(&self) -> String {
         if self.invalid {
             return format!(
-                "{}:{} has invalid {} or target settings; fix the target before migrating to SILO",
+                "{}:{} has invalid {} or target settings; fix the target before migrating to s3.lite",
                 self.subsystem, self.target, self.connectionKey
             );
         }
         format!(
-            "{}:{} requires {}; discrete database connection fields are not migrated to SILO",
+            "{}:{} requires {}; discrete database connection fields are not migrated to s3.lite",
             self.subsystem, self.target, self.connectionKey
         )
     }

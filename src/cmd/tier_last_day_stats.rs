@@ -6,7 +6,7 @@ use chrono::{DateTime, Duration as ChronoDuration, TimeZone, Timelike, Utc};
 
 // Copyright (c) 2022 MinIO, Inc.
 //
-// This file is part of MinIO Object Storage stack
+// This file is part of the s3.lite object storage server
 // (GNU AGPLv3, see original source header)
 
 // "time"

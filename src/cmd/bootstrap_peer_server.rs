@@ -22,7 +22,8 @@ pub struct bootstrapRESTServer {}
 pub struct ServerSystemConfig {
     pub NEndpoints: i64,
     pub CmdLines: Vec<String>,
-    pub MinioEnv: HashMap<String, String>,
+    #[serde(rename = "MinioEnv")]
+    pub SrvEnv: HashMap<String, String>,
     pub Checksum: String,
 }
 
@@ -41,7 +42,7 @@ impl ServerSystemConfig {
     pub fn Diff(&self, s2: &ServerSystemConfig) -> Result<()> {
         let s1 = self;
         if s1.Checksum != s2.Checksum {
-            return Err(anyhow!("Expected Silo binary checksum: {}, seen: {}", s1.Checksum, s2.Checksum));
+            return Err(anyhow!("Expected s3.lite binary checksum: {}, seen: {}", s1.Checksum, s2.Checksum));
         }
 
         let ns1 = s1.NEndpoints;
@@ -56,15 +57,15 @@ impl ServerSystemConfig {
             }
         }
 
-        if s1.MinioEnv == s2.MinioEnv {
+        if s1.SrvEnv == s2.SrvEnv {
             return Ok(());
         }
 
         // Report differences in environment variables.
         let mut missing: Vec<String> = Vec::new();
         let mut mismatching: Vec<String> = Vec::new();
-        for (k, v) in s1.MinioEnv.iter() {
-            match s2.MinioEnv.get(k) {
+        for (k, v) in s1.SrvEnv.iter() {
+            match s2.SrvEnv.get(k) {
                 None => missing.push(k.clone()),
                 Some(ev) => {
                     if v != ev {
@@ -74,8 +75,8 @@ impl ServerSystemConfig {
             }
         }
         let mut extra: Vec<String> = Vec::new();
-        for k in s2.MinioEnv.keys() {
-            if !s1.MinioEnv.contains_key(k) {
+        for k in s2.SrvEnv.keys() {
+            if !s1.SrvEnv.contains_key(k) {
                 extra.push(k.clone());
             }
         }
@@ -123,7 +124,7 @@ pub fn getServerSystemCfg() -> ServerSystemConfig {
         }
         envValues.insert(envK.clone(), logger::HashString(&env::Get(envK, "")));
     }
-    let mut scfg = ServerSystemConfig { NEndpoints: globalEndpoints.read().NEndpoints() as i64, MinioEnv: envValues, Checksum: binaryChecksum.clone(), ..Default::default() };
+    let mut scfg = ServerSystemConfig { NEndpoints: globalEndpoints.read().NEndpoints() as i64, SrvEnv: envValues, Checksum: binaryChecksum.clone(), ..Default::default() };
     let mut cmdLines: Vec<String> = Vec::new();
     for ep in globalEndpoints.read().iter() {
         cmdLines.push(ep.CmdLine.clone());

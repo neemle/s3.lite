@@ -32,7 +32,7 @@ pub const archiveTypeMetadataKey: &str = const_format::concatcp!(ReservedMetadat
 pub const archiveInfoMetadataKey: &str = const_format::concatcp!(ReservedMetadataPrefixLower, "archive-info"); // "x-minio-internal-archive-info"
 
 // Peek into a zip archive
-pub const xMinIOExtract: &str = "x-minio-extract";
+pub const xSrvExtract: &str = "x-minio-extract";
 
 // logger.GetReqInfo(ctx).BucketName = ...; ObjectName = ...
 pub(super) fn setReqInfoBucketObject(ctx: &Context, bucket: Option<&str>, object: Option<&str>) {

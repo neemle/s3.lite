@@ -9,7 +9,7 @@ use crate::pkg::wildcard;
 pub const DestinationARNPrefix: &str = "arn:aws:s3:::";
 
 /// DestinationARNSrvPrefix - destination ARN prefix for s3.lite.
-pub const DestinationARNMinIOPrefix: &str = "arn:minio:replication:";
+pub const DestinationARNSrvPrefix: &str = "arn:minio:replication:";
 
 /// Destination - destination in ReplicationConfiguration.
 // XMLName `xml:"Destination" json:"Destination"` is expressed with serde rename.
@@ -59,7 +59,7 @@ impl Destination {
     /// TargetArn returns true if arn format has prefix  "arn:minio:replication:::"
     /// used for multi-destination targets
     pub fn TargetArn(&self) -> bool {
-        self.ARN.starts_with(DestinationARNMinIOPrefix)
+        self.ARN.starts_with(DestinationARNSrvPrefix)
     }
 
     /// UnmarshalXML - decodes XML data.
@@ -126,7 +126,7 @@ impl<'de> Deserialize<'de> for Destination {
 
 /// parseDestination - parses string to Destination.
 pub fn parseDestination(s: &str) -> Result<Destination> {
-    if !s.starts_with(DestinationARNPrefix) && !s.starts_with(DestinationARNMinIOPrefix) {
+    if !s.starts_with(DestinationARNPrefix) && !s.starts_with(DestinationARNSrvPrefix) {
         return Err(Errorf(format!("invalid destination '{}'", s)));
     }
 

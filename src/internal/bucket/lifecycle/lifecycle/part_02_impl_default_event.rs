@@ -261,7 +261,7 @@ impl Lifecycle {
             }
             TransitionAction | TransitionVersionAction => {
                 let v = format!(r#"transition-date="{}", rule-id="{}""#, event.Due.format(timeFormat), event.RuleID);
-                w.Set(xhttp::MinIOTransition, &v);
+                w.Set(xhttp::SrvTransition, &v);
             }
             _ => {}
         }

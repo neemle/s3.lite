@@ -35,7 +35,7 @@ impl erasureServerPools {
         let mut lifecycleUpdatedAt = crate::domain::kernel::gotime::Now(); // zero value
         let mut lr = objectlock::Retention::default();
         let mut rcfg: Option<replication::Config> = None;
-        if bucket != minioMetaBucket {
+        if bucket != sysMetaBucket {
             vc = Some(globalBucketVersioningSys.Get(bucket).await?);
 
             // Check if the current bucket has a configured lifecycle policy

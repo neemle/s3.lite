@@ -221,7 +221,7 @@ impl IAMStoreSys {
 
         let cache = self.rlock();
 
-        if self.getUsersSysType() != MinIOUsersSysType {
+        if self.getUsersSysType() != SrvUsersSysType {
             // If the user has a mapped policy or is a member of a group, we
             // return that info. Otherwise we return error.
             let mut groups: Vec<String> = Vec::new();

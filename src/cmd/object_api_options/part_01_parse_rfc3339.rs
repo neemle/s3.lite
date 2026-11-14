@@ -23,7 +23,7 @@ pub fn getDefaultOpts(header: &http::Header, copySource: bool, metadata: Option<
 
     let mut opts = ObjectOptions { UserDefined: metadata.clone().unwrap_or_default(), ..Default::default() };
     // TODO(port): header[xhttp.SrvSourceProxyRequest] key-presence check
-    let v = header.Values(xhttp::MinIOSourceProxyRequest);
+    let v = header.Values(xhttp::SrvSourceProxyRequest);
     if !v.is_empty() {
         opts.ProxyHeaderSet = true;
         opts.ProxyRequest = v.join("") == "true";
@@ -104,11 +104,11 @@ pub async fn getOpts(ctx: &Context, r: &http::Request, bucket: &str, object: &st
     opts.ReplicationRequest = isTrustedReplication(ctx);
 
     if opts.ReplicationRequest {
-        let delMarker = parseBoolHeader(bucket, object, &r.Header, xhttp::MinIOSourceDeleteMarker)?;
+        let delMarker = parseBoolHeader(bucket, object, &r.Header, xhttp::SrvSourceDeleteMarker)?;
         opts.DeleteMarker = delMarker;
     }
 
-    let replReadyCheck = parseBoolHeader(bucket, object, &r.Header, xhttp::MinIOCheckDMReplicationReady)?;
+    let replReadyCheck = parseBoolHeader(bucket, object, &r.Header, xhttp::SrvCheckDMReplicationReady)?;
     opts.CheckDMReplicationReady = replReadyCheck;
 
     opts.Tagging = r.Header.Get(xhttp::AmzTagDirective) == accessDirective;
@@ -282,7 +282,7 @@ pub async fn delOpts(ctx: &Context, r: &http::Request, bucket: &str, object: &st
     let mut opts = getOpts(ctx, r, bucket, object).await?;
 
     let mut deletePrefix = false;
-    let d = r.Header.Get(xhttp::MinIOForceDelete);
+    let d = r.Header.Get(xhttp::SrvForceDelete);
     if d != "" {
         match strconv::ParseBool(&d) {
             Ok(b) => deletePrefix = b,
@@ -306,10 +306,10 @@ pub async fn delOpts(ctx: &Context, r: &http::Request, bucket: &str, object: &st
     }
 
     if isTrustedReplication(ctx) {
-        let delMarker = parseBoolHeader(bucket, object, &r.Header, xhttp::MinIOSourceDeleteMarker)?;
+        let delMarker = parseBoolHeader(bucket, object, &r.Header, xhttp::SrvSourceDeleteMarker)?;
         opts.DeleteMarker = delMarker;
 
-        let mtime = r.Header.Get(xhttp::MinIOSourceMTime).trim().to_string();
+        let mtime = r.Header.Get(xhttp::SrvSourceMTime).trim().to_string();
         if mtime != "" {
             match parseRFC3339(&mtime) {
                 Ok(t) => opts.MTime = t,
@@ -317,7 +317,7 @@ pub async fn delOpts(ctx: &Context, r: &http::Request, bucket: &str, object: &st
                     return Err(InvalidArgument {
                         Bucket: bucket.to_string(),
                         Object: object.to_string(),
-                        Err: Some(anyhow!("Unable to parse {}, failed with {}", xhttp::MinIOSourceMTime, err)), ..Default::default()
+                        Err: Some(anyhow!("Unable to parse {}, failed with {}", xhttp::SrvSourceMTime, err)), ..Default::default()
                     }
                     .into());
                 }

@@ -27,15 +27,15 @@ use crate::vendor::readahead;
 use super::*;
 
 // s3.lite meta bucket.
-pub const minioMetaBucket: &str = ".minio.sys";
+pub const sysMetaBucket: &str = ".minio.sys";
 // Multipart meta prefix.
 pub const mpartMetaPrefix: &str = "multipart";
 // s3.lite Multipart meta prefix.
-pub const minioMetaMultipartBucket: &str = concatcp!(minioMetaBucket, SlashSeparator, mpartMetaPrefix);
+pub const sysMetaMultipartBucket: &str = concatcp!(sysMetaBucket, SlashSeparator, mpartMetaPrefix);
 // s3.lite tmp meta prefix.
-pub const minioMetaTmpBucket: &str = concatcp!(minioMetaBucket, "/tmp");
+pub const sysMetaTmpBucket: &str = concatcp!(sysMetaBucket, "/tmp");
 // s3.lite tmp meta prefix for deleted objects.
-pub const minioMetaTmpDeletedBucket: &str = concatcp!(minioMetaTmpBucket, "/.trash");
+pub const sysMetaTmpDeletedBucket: &str = concatcp!(sysMetaTmpBucket, "/.trash");
 
 // DNS separator (period), used for bucket name validation.
 pub const dnsDelimiter: &str = ".";
@@ -64,8 +64,8 @@ pub fn getKeySeparator() -> String {
 
 // isSrvBucket returns true if given bucket is a s3.lite internal
 // bucket and false otherwise.
-pub fn isMinioMetaBucketName(bucket: &str) -> bool {
-    bucket.starts_with(minioMetaBucket)
+pub fn isSysMetaBucketName(bucket: &str) -> bool {
+    bucket.starts_with(sysMetaBucket)
 }
 
 // IsValidBucketName verifies that a bucket name is in accordance with
@@ -77,7 +77,7 @@ pub fn isMinioMetaBucketName(bucket: &str) -> bool {
 // http://docs.aws.amazon.com/AmazonS3/latest/dev/BucketRestrictions.html
 pub fn IsValidBucketName(bucket: &str) -> bool {
     // Special case when bucket is equal to one of the meta buckets.
-    if isMinioMetaBucketName(bucket) {
+    if isSysMetaBucketName(bucket) {
         return true;
     }
     if bucket.len() < 3 || bucket.len() > 63 {

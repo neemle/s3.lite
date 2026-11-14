@@ -63,7 +63,7 @@ pub static GlobalFlags: Lazy<Vec<cli::Flag>> = Lazy::new(|| vec![
 ]);
 
 // Help template for s3.lite.
-pub const minioHelpTemplate: &str = r#"NAME:
+pub const srvHelpTemplate: &str = r#"NAME:
   {{.Name}} - {{.Usage}}
 
 DESCRIPTION:
@@ -141,18 +141,18 @@ pub fn newApp(name: &str) -> cli::App {
         Usage: "show help".to_string(),
         ..Default::default()
     });
-    cli::set_VersionPrinter(Arc::new(printMinIOVersion));
+    cli::set_VersionPrinter(Arc::new(printSrvVersion));
 
     let mut app = cli::NewApp();
     app.Name = name.to_string();
-    app.Author = "Silo contributors".to_string();
+    app.Author = "s3.lite contributors".to_string();
     app.Version = ReleaseTag.to_string();
     app.Usage = "S3-compatible object storage".to_string();
-    app.Description = "Run independently maintained, S3-compatible object storage with Silo".to_string();
+    app.Description = "Run independently maintained, S3-compatible object storage with s3.lite".to_string();
     app.Flags = GlobalFlags.clone();
     app.HideHelpCommand = true; // Hide `help, h`; the top-level `s3.lite --help` already covers it.
     app.Commands = commands.lock().unwrap().clone();
-    app.CustomAppHelpTemplate = minioHelpTemplate.to_string();
+    app.CustomAppHelpTemplate = srvHelpTemplate.to_string();
     app.CommandNotFound = Some(Arc::new(move |ctx: &cli::Context, command: &str| {
         console::Printf(&format!("‘{}’ is not a {} sub-command. See ‘{} --help’.\n", command, ctx.App.Name, ctx.App.Name));
         let closestCommands = findClosestCommands(command);
@@ -173,7 +173,7 @@ pub fn newApp(name: &str) -> cli::App {
 pub fn startupBanner(banner: &mut dyn std::io::Write) {
     let _ = writeln!(banner, "{}", color::Blue("Copyright:") + &color::Bold(&format!(" 2015-{} MinIO, Inc.", upstreamCopyrightEndYear)));
     let _ = writeln!(banner, "{}", color::Blue("Modifications:") + &color::Bold(&format!(" Copyright {}-{} PGSTY", forkCopyrightStartYear, copyrightEndYear())));
-    let _ = writeln!(banner, "{}", color::Blue("License:") + &color::Bold(&format!(" {}", MinioLicense)));
+    let _ = writeln!(banner, "{}", color::Blue("License:") + &color::Bold(&format!(" {}", SrvLicense)));
     let _ = writeln!(banner, "{}", color::Blue("Version:") + &color::Bold(&format!(" {} ({} {}/{})", ReleaseTag, "rustc", std::env::consts::OS, std::env::consts::ARCH))); // runtime.Version() -> no Rust counterpart
 }
 
@@ -184,11 +184,11 @@ pub fn versionBanner(c: &cli::Context) -> std::io::Cursor<Vec<u8>> {
     banner.push_str(&format!("{}\n", color::Blue("License:") + &color::Bold(" GNU AGPLv3 - https://www.gnu.org/licenses/agpl-3.0.html")));
     banner.push_str(&format!("{}\n", color::Blue("Copyright:") + &color::Bold(&format!(" 2015-{} MinIO, Inc.", upstreamCopyrightEndYear))));
     banner.push_str(&format!("{}\n", color::Blue("Modifications:") + &color::Bold(&format!(" Copyright {}-{} PGSTY", forkCopyrightStartYear, copyrightEndYear()))));
-    banner.push_str(&format!("{}\n", color::Blue("Source compatibility:") + &color::Bold(" based on MinIO technology")));
+    banner.push_str(&format!("{}\n", color::Blue("Source compatibility:") + &color::Bold(" based on s3.lite technology")));
     std::io::Cursor::new(banner.into_bytes())
 }
 
-pub fn printMinIOVersion(c: &cli::Context) {
+pub fn printSrvVersion(c: &cli::Context) {
     let mut r = versionBanner(c);
     let _ = std::io::copy(&mut r, &mut c.App.Writer());
 }

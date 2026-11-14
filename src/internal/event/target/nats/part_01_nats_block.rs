@@ -198,7 +198,7 @@ impl NATSArgs {
 
     // To obtain a nats connection from args.
     pub fn connectNats(&self) -> Result<NatsConn> {
-        let mut connOpts = async_nats::ConnectOptions::new().name("Silo Notification").max_reconnects(None);
+        let mut connOpts = async_nats::ConnectOptions::new().name("s3.lite Notification").max_reconnects(None);
         if self.Username != "" && self.Password != "" {
             connOpts = connOpts.user_and_password(self.Username.clone(), self.Password.clone());
         }

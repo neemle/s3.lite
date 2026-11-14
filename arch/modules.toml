@@ -570,7 +570,7 @@ modules = [
 zone = "outbound"
 description = "S3 / Azure / GCS / MinIO warm backends"
 modules = [
-  "cmd::warm_backend_azure", "cmd::warm_backend_gcs", "cmd::warm_backend_minio", "cmd::warm_backend_s3",
+  "cmd::warm_backend_azure", "cmd::warm_backend_gcs", "cmd::warm_backend_remote", "cmd::warm_backend_s3",
 ]
 
 [crates.silo-adapter-notify]
@@ -963,7 +963,7 @@ logic = [
   "cmd::tier", "cmd::tier_sweeper", "cmd::tier_last_day_stats",
 ]
 persistence = [
-  "cmd::warm_backend_s3", "cmd::warm_backend_azure", "cmd::warm_backend_gcs", "cmd::warm_backend_minio",
+  "cmd::warm_backend_s3", "cmd::warm_backend_azure", "cmd::warm_backend_gcs", "cmd::warm_backend_remote",
 ]
 
 [contexts.scanner]

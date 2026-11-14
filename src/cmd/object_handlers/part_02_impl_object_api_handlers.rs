@@ -254,10 +254,10 @@ impl objectAPIHandlers {
                 if let Some(grInfo) = gr.as_ref().map(|g| g.ObjInfo.clone()).or(errInfo.clone()) {
                     if !grInfo.VersionPurgeStatus.Empty() {
                         // Shows the replication status of a permanent delete of a version
-                        w.Header().insert(xhttp::MinIODeleteReplicationStatus.to_string(), vec![grInfo.VersionPurgeStatus.to_string()]);
+                        w.Header().insert(xhttp::SrvDeleteReplicationStatus.to_string(), vec![grInfo.VersionPurgeStatus.to_string()]);
                     }
                     if !grInfo.ReplicationStatus.Empty() && grInfo.DeleteMarker {
-                        w.Header().insert(xhttp::MinIODeleteMarkerReplicationStatus.to_string(), vec![grInfo.ReplicationStatus.to_string()]);
+                        w.Header().insert(xhttp::SrvDeleteMarkerReplicationStatus.to_string(), vec![grInfo.ReplicationStatus.to_string()]);
                     }
 
                     // Versioning enabled quite possibly object is deleted might be delete-marker

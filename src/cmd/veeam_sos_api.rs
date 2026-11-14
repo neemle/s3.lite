@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 
 // Copyright (c) 2015-2023 MinIO, Inc.
 //
-// This file is part of MinIO Object Storage stack
+// This file is part of the s3.lite object storage server
 // (GNU AGPLv3, see original source header)
 
 // "bytes", "context", "encoding/xml", "io", "os", "strings"
@@ -175,7 +175,7 @@ pub async fn veeamSOSAPIGetObject(ctx: &Context, bucket: &str, object: &str, rs:
         systemXMLObject => {
             let mut si = systemInfo {
                 ProtocolVersion: "\"1.0\"".to_string(),
-                ModelName: "\"Silo ".to_string() + ReleaseTag + "\"",
+                ModelName: "\"s3.lite ".to_string() + ReleaseTag + "\"",
                 ..Default::default()
             };
             si.ProtocolCapabilities.CapacityInfo = true;

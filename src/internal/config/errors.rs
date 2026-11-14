@@ -10,8 +10,8 @@ use crate::prelude::*;
 pub fn ErrInvalidXLValue(err: Option<&anyhow::Error>) -> Err {
     newErrFn(
         "Invalid drive path",
-        "Please provide a fresh drive for a single-drive Silo setup",
-        "Silo only supports fresh drive paths",
+        "Please provide a fresh drive for a single-drive s3.lite setup",
+        "s3.lite only supports fresh drive paths",
     )(err)
 }
 
@@ -66,8 +66,8 @@ pub fn ErrInvalidWormValue(err: Option<&anyhow::Error>) -> Err {
 pub fn ErrInvalidConfigDecryptionKey(err: Option<&anyhow::Error>) -> Err {
     newErrFn(
         "Incorrect encryption key to decrypt internal data",
-        "Please set the correct default KMS key value or the correct root credentials for older MinIO versions.",
-        r#"Revert MINIO_KMS_KES_KEY_NAME or MINIO_ROOT_USER/MINIO_ROOT_PASSWORD (for older MinIO versions) to be able to decrypt the internal data again."#,
+        "Please set the correct default KMS key value or the correct root credentials for older s3.lite versions.",
+        r#"Revert MINIO_KMS_KES_KEY_NAME or MINIO_ROOT_USER/MINIO_ROOT_PASSWORD (for older s3.lite versions) to be able to decrypt the internal data again."#,
     )(err)
 }
 
@@ -123,7 +123,7 @@ pub fn ErrInvalidErasureEndpoints(err: Option<&anyhow::Error>) -> Err {
     newErrFn(
         "Invalid endpoint(s) in erasure mode",
         "Please provide correct combination of local/remote paths",
-        "For more information, please refer to https://silo.pgsty.com/operations/concepts/erasure-coding/",
+        "For more information, please refer to https://s3.lite/docs/operations/concepts/erasure-coding/",
     )(err)
 }
 
@@ -131,7 +131,7 @@ pub fn ErrInvalidNumberOfErasureEndpoints(err: Option<&anyhow::Error>) -> Err {
     newErrFn(
         "Invalid total number of endpoints for erasure mode",
         "Please provide number of endpoints greater or equal to 2",
-        "For more information, please refer to https://silo.pgsty.com/operations/concepts/erasure-coding/",
+        "For more information, please refer to https://s3.lite/docs/operations/concepts/erasure-coding/",
     )(err)
 }
 
@@ -139,16 +139,16 @@ pub fn ErrStorageClassValue(err: Option<&anyhow::Error>) -> Err {
     newErrFn(
         "Invalid storage class value",
         "Please check the value",
-        r#"MINIO_STORAGE_CLASS_STANDARD: Format "EC:<Default_Parity_Standard_Class>" (e.g. "EC:3"). This sets the number of parity drives for Silo in Standard mode. Objects are stored in Standard mode if no storage class is defined in the Put request.
-MINIO_STORAGE_CLASS_RRS: Format "EC:<Default_Parity_Reduced_Redundancy_Class>" (e.g. "EC:3"). This sets the number of parity drives for Silo in Reduced Redundancy mode. Objects are stored in Reduced Redundancy mode if the Put request specifies the RRS storage class.
-See https://silo.pgsty.com/operations/concepts/erasure-coding/ for more information."#,
+        r#"MINIO_STORAGE_CLASS_STANDARD: Format "EC:<Default_Parity_Standard_Class>" (e.g. "EC:3"). This sets the number of parity drives for s3.lite in Standard mode. Objects are stored in Standard mode if no storage class is defined in the Put request.
+MINIO_STORAGE_CLASS_RRS: Format "EC:<Default_Parity_Reduced_Redundancy_Class>" (e.g. "EC:3"). This sets the number of parity drives for s3.lite in Reduced Redundancy mode. Objects are stored in Reduced Redundancy mode if the Put request specifies the RRS storage class.
+See https://s3.lite/docs/operations/concepts/erasure-coding/ for more information."#,
     )(err)
 }
 
 pub fn ErrUnexpectedBackendVersion(err: Option<&anyhow::Error>) -> Err {
     newErrFn(
         "Backend version seems to be too recent",
-        "Please update to the latest Silo version",
+        "Please update to the latest s3.lite version",
         "",
     )(err)
 }
@@ -165,7 +165,7 @@ pub fn ErrInvalidEndpoint(err: Option<&anyhow::Error>) -> Err {
     newErrFn(
         "Invalid endpoint for single drive mode",
         "Please check the endpoint",
-        "Single-Node modes requires absolute path without hostnames:\nExamples:\n   $ silo server /data/silo/ # Single Node Single Drive\n   $ silo server /data-{1...4}/silo # Single Node Multi Drive",
+        "Single-Node modes requires absolute path without hostnames:\nExamples:\n   $ s3lite server /data/s3.lite/ # Single Node Single Drive\n   $ s3lite server /data-{1...4}/s3.lite # Single Node Multi Drive",
     )(err)
 }
 
@@ -180,8 +180,8 @@ pub fn ErrUnsupportedBackend(err: Option<&anyhow::Error>) -> Err {
 pub fn ErrUnableToWriteInBackend(err: Option<&anyhow::Error>) -> Err {
     newErrFn(
         "Unable to write to the backend",
-        "Please ensure the Silo binary has write permissions for the backend",
-        r#"Verify that the Silo binary is running as the same user who has write permissions for the backend"#,
+        "Please ensure the s3.lite binary has write permissions for the backend",
+        r#"Verify that the s3.lite binary is running as the same user who has write permissions for the backend"#,
     )(err)
 }
 
@@ -196,8 +196,8 @@ pub fn ErrPortAlreadyInUse(err: Option<&anyhow::Error>) -> Err {
 pub fn ErrPortAccess(err: Option<&anyhow::Error>) -> Err {
     newErrFn(
         "Unable to use specified port",
-        "Please ensure the Silo binary has 'cap_net_bind_service=+ep' permissions",
-        r#"Use 'sudo setcap cap_net_bind_service=+ep /path/to/silo' to provide sufficient permissions"#,
+        "Please ensure the s3.lite binary has 'cap_net_bind_service=+ep' permissions",
+        r#"Use 'sudo setcap cap_net_bind_service=+ep /path/to/s3.lite' to provide sufficient permissions"#,
     )(err)
 }
 
@@ -229,7 +229,7 @@ pub fn ErrNoCertsAndHTTPSEndpoints(err: Option<&anyhow::Error>) -> Err {
     newErrFn(
         "HTTPS specified in endpoints, but no TLS certificate is found on the local machine",
         "Please add TLS certificate or use HTTP endpoints only",
-        "Refer to https://silo.pgsty.com/operations/network-encryption/ for information about how to load a TLS certificate in your server",
+        "Refer to https://s3.lite/docs/operations/network-encryption/ for information about how to load a TLS certificate in your server",
     )(err)
 }
 
@@ -252,7 +252,7 @@ pub fn ErrTLSWrongPassword(err: Option<&anyhow::Error>) -> Err {
 pub fn ErrUnexpectedError(err: Option<&anyhow::Error>) -> Err {
     newErrFn(
         "Unexpected error",
-        "Please report this Silo error at https://github.com/pgsty/silo/issues",
+        "Please report this s3.lite error at the s3.lite issue tracker",
         "",
     )(err)
 }

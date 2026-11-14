@@ -10,9 +10,9 @@ pub static globalRemoteFTPClientTransport: Lazy<Arc<dyn crate::vendor::net_http:
 
 // srvLogger use an instance of this to log in a standard format
 #[derive(Debug, Clone, Default)]
-pub struct minioLogger {}
+pub struct srvLogger {}
 
-impl ftp::Logger for minioLogger {
+impl ftp::Logger for srvLogger {
     // Print implement Logger
     fn Print(&self, sessionID: &str, message: &dyn std::fmt::Display) {
         let log = self;
@@ -138,14 +138,14 @@ pub async fn startFTPServer(args: Vec<String>) {
         logger::Fatal(anyhow!("invalid TLS arguments provided. force-tls, but missing private key --ftp=\"tls-private-key=path/to/private.key\""), "unable to start FTP server", &[]);
     }
 
-    let mut name = "Silo FTP Server";
+    let mut name = "s3.lite FTP Server";
     if tls {
-        name = "Silo FTP(Secure) Server";
+        name = "s3.lite FTP(Secure) Server";
     }
 
     let ftpServer = match ftp::NewServer(ftp::Options {
         Name: name.to_string(),
-        WelcomeMessage: format!("Welcome to '{}' FTP Server Version='{}' License='{}'", MinioStoreName, MinioLicense, Version),
+        WelcomeMessage: format!("Welcome to '{}' FTP Server Version='{}' License='{}'", SrvStoreName, SrvLicense, Version),
         Driver: NewFTPDriver(),
         Port: port,
         Perm: ftp::NewSimplePerm("nobody", "nobody"),
@@ -153,7 +153,7 @@ pub async fn startFTPServer(args: Vec<String>) {
         KeyFile: tlsPrivateKey,
         CertFile: tlsPublicCert,
         ExplicitFTPS: tls,
-        Logger: Box::new(minioLogger {}),
+        Logger: Box::new(srvLogger {}),
         PassivePorts: portRange,
         PublicIP: publicIP.clone(),
         ForceTLS: forceTLS,

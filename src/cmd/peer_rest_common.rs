@@ -6,7 +6,7 @@ use std::time::Duration;
 
 pub const peerRESTVersion: &str = "v39"; // add more flags to speedtest API
 pub const peerRESTVersionPrefix: &str = const_format::concatcp!(SlashSeparator, peerRESTVersion);
-pub const peerRESTPrefix: &str = const_format::concatcp!(minioReservedBucketPath, "/peer");
+pub const peerRESTPrefix: &str = const_format::concatcp!(sysReservedBucketPath, "/peer");
 pub const peerRESTPath: &str = const_format::concatcp!(peerRESTPrefix, peerRESTVersionPrefix);
 
 pub const peerRESTMethodHealth: &str = "/health";

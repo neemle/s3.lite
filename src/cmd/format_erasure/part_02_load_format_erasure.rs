@@ -16,7 +16,7 @@ use super::*;
 
 // loadFormatErasure - loads format.json from disk.
 pub async fn loadFormatErasure(disk: &Arc<dyn StorageAPI>, heal: bool) -> Result<formatErasureV3> {
-    let data = match disk.ReadAll(&context::TODO(), minioMetaBucket.to_string(), formatConfigFile.to_string()).await {
+    let data = match disk.ReadAll(&context::TODO(), sysMetaBucket.to_string(), formatConfigFile.to_string()).await {
         Ok(d) => d,
         Err(err) => {
             // 'file not found' and 'volume not found' as

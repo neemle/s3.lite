@@ -142,14 +142,14 @@ mod verifier_tests {
 
     #[test]
     fn minisignRoundTrip() {
-        let data = b"the new silo binary";
+        let data = b"the new s3.lite binary";
         for prehashed in [false, true] {
-            let (pk, file) = sign(data, prehashed, "timestamp:1 file:silo");
+            let (pk, file) = sign(data, prehashed, "timestamp:1 file:s3.lite");
             let v = Verifier { publicKey: pk.clone(), signature: file.clone().into_bytes() };
             v.Verify(data).unwrap();
             assert!(v.Verify(b"tampered binary").is_err());
             // tampered trusted comment is caught by the global signature
-            let forged = Verifier { publicKey: pk.clone(), signature: file.replace("file:silo", "file:evil").into_bytes() };
+            let forged = Verifier { publicKey: pk.clone(), signature: file.replace("file:s3.lite", "file:evil").into_bytes() };
             assert!(forged.Verify(data).is_err());
             // key id mismatch / garbage
             let (_, other) = sign(data, prehashed, "x");
@@ -163,7 +163,7 @@ mod verifier_tests {
     #[test]
     fn loadFromFile() {
         let (pk, file) = sign(b"abc", true, "t");
-        let p = std::env::temp_dir().join(format!("silo-selfupdate-{}.minisig", std::process::id()));
+        let p = std::env::temp_dir().join(format!("s3lite-selfupdate-{}.minisig", std::process::id()));
         std::fs::write(&p, file).unwrap();
         let mut v = NewVerifier();
         v.LoadFromFile(p.to_str().unwrap(), &pk).unwrap();

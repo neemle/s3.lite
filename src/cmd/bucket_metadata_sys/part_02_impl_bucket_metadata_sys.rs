@@ -49,7 +49,7 @@ impl BucketMetadataSys {
         }
         let objAPI = objAPI.unwrap();
 
-        if isMinioMetaBucketName(bucket) {
+        if isSysMetaBucketName(bucket) {
             return Err(errInvalidArgument.clone().into());
         }
 
@@ -91,7 +91,7 @@ impl BucketMetadataSys {
     // calls implemented specifically for each of those features.
     // TODO(port): Go returns (meta, err) with both set; Rust returns (meta, Result<()>).
     pub fn Get(&self, bucket: &str) -> (BucketMetadata, Result<()>) {
-        if isMinioMetaBucketName(bucket) {
+        if isSysMetaBucketName(bucket) {
             return (newBucketMetadata(bucket), Err(errConfigNotFound.clone().into()));
         }
 
@@ -344,7 +344,7 @@ impl BucketMetadataSys {
         }
         let objAPI = objAPI.unwrap();
 
-        if isMinioMetaBucketName(bucket) {
+        if isSysMetaBucketName(bucket) {
             // TODO(port): Go also returns newBucketMetadata(bucket) with the error
             return Err(errInvalidArgument.clone().into());
         }

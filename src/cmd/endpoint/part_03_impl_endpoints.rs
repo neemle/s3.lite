@@ -87,7 +87,7 @@ impl Endpoints {
                     // We use IsKubernetes() to check for Kubernetes environment
                     let isLocal = isLocalHost(&self[i].URL.Hostname(),
                         &self[i].URL.Port(),
-                        &globalMinioPort.read(),
+                        &globalSrvPort.read(),
                     );
                     if isLocal.is_err() && !*orchestrated {
                         return Err(isLocal.unwrap_err());
@@ -295,7 +295,7 @@ impl PoolEndpointList {
                         // We use IsKubernetes() to check for Kubernetes environment
                         let isLocal = isLocalHost(&endpoint.URL.Hostname(),
                             &endpoint.URL.Port(),
-                            &globalMinioPort.read(),
+                            &globalSrvPort.read(),
                         );
                         if isLocal.is_err() && !*orchestrated {
                             return Err(isLocal.unwrap_err());

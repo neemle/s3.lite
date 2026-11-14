@@ -135,7 +135,7 @@ impl ReplicationPool {
 
         for localDrive in localDrives.iter().flatten() {
             let mut r = newReader();
-            let err = localDrive.CreateFile(ctx, String::new(), StoragePath::new(minioMetaBucket.to_string(), pathJoin(&[&replicationMRFDir, &format!("{}.bin", globalLocalNodeNameHex.read())])), FileSource { size: -1, reader: &mut r }).await;
+            let err = localDrive.CreateFile(ctx, String::new(), StoragePath::new(sysMetaBucket.to_string(), pathJoin(&[&replicationMRFDir, &format!("{}.bin", globalLocalNodeNameHex.read())])), FileSource { size: -1, reader: &mut r }).await;
             if err.is_ok() {
                 break;
             }
@@ -206,7 +206,7 @@ impl ReplicationPool {
         };
 
         for localDrive in localDrives.iter().flatten() {
-            let rc = match localDrive.ReadFileStream(&p.ctx, StoragePath::new(minioMetaBucket.to_string(), pathJoin(&[&replicationMRFDir, &format!("{}.bin", globalLocalNodeNameHex.read())])), 0, -1).await {
+            let rc = match localDrive.ReadFileStream(&p.ctx, StoragePath::new(sysMetaBucket.to_string(), pathJoin(&[&replicationMRFDir, &format!("{}.bin", globalLocalNodeNameHex.read())])), 0, -1).await {
                 Err(_) => continue,
                 Ok(rc) => rc,
             };
@@ -217,7 +217,7 @@ impl ReplicationPool {
             };
 
             // finally delete the file after processing mrf entries
-            let _ = localDrive.Delete(&p.ctx, minioMetaBucket.to_string(), pathJoin(&[&replicationMRFDir, &format!("{}.bin", globalLocalNodeNameHex.read())]), DeleteOptions::default()).await;
+            let _ = localDrive.Delete(&p.ctx, sysMetaBucket.to_string(), pathJoin(&[&replicationMRFDir, &format!("{}.bin", globalLocalNodeNameHex.read())]), DeleteOptions::default()).await;
             break;
         }
 

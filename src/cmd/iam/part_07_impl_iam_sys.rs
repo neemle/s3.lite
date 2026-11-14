@@ -358,7 +358,7 @@ impl IAMSys {
             return (zeroTime(), Err(errServerNotInitialized.clone().into()));
         }
 
-        if *self.usersSysType.read() != MinIOUsersSysType {
+        if *self.usersSysType.read() != SrvUsersSysType {
             return (zeroTime(), Err(errIAMActionNotAllowed.clone().into()));
         }
 
@@ -380,7 +380,7 @@ impl IAMSys {
             return Err(errServerNotInitialized.clone().into());
         }
 
-        if *self.usersSysType.read() != MinIOUsersSysType {
+        if *self.usersSysType.read() != SrvUsersSysType {
             return Err(errIAMActionNotAllowed.clone().into());
         }
 

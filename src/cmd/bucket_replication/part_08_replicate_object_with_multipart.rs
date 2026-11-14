@@ -78,7 +78,7 @@ pub async fn replicateObjectWithMultipart(ctx: &Context, c: &minio::Core, bucket
             }
 
             let mut cHeader = http::Header::default();
-            cHeader.Add(xhttp::MinIOSourceReplicationRequest, "true");
+            cHeader.Add(xhttp::SrvSourceReplicationRequest, "true");
             if !isSSEC {
                 let (cs, _) = getCRCMeta(objInfo, partInfo.Number as i32, None).await;
                 for (k, v) in cs.iter() {
@@ -114,7 +114,7 @@ pub async fn replicateObjectWithMultipart(ctx: &Context, c: &minio::Core, bucket
             });
         }
         let mut userMeta: HashMap<String, String> = HashMap::from([
-            (xhttp::MinIOReplicationActualObjectSize.to_string(), objInfo.UserDefined.get(&format!("{}{}", ReservedMetadataPrefix, "actual-size")).cloned().unwrap_or_default()),
+            (xhttp::SrvReplicationActualObjectSize.to_string(), objInfo.UserDefined.get(&format!("{}{}", ReservedMetadataPrefix, "actual-size")).cloned().unwrap_or_default()),
         ]);
         if isSSEC && objInfo.UserDefined.get(ReplicationSsecChecksumHeader).map(|s| s.as_str()).unwrap_or("") != "" {
             userMeta.insert(ReplicationSsecChecksumHeader.to_string(), objInfo.UserDefined[ReplicationSsecChecksumHeader].clone());

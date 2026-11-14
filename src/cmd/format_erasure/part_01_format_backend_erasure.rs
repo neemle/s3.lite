@@ -189,7 +189,7 @@ pub fn formatGetBackendErasureVersion(b: &[u8]) -> Result<String> {
         return Err(anyhow!("format.Version expected: {}, got: {}", formatMetaVersionV1, meta.Version));
     }
     if meta.Format != formatBackendErasure && meta.Format != formatBackendErasureSingle {
-        return Err(anyhow!("found backend type {}, expected {} or {} - to migrate to a supported backend visit https://silo.pgsty.com/operations/deployments/baremetal-migrate-fs-gateway/", meta.Format, formatBackendErasure, formatBackendErasureSingle));
+        return Err(anyhow!("found backend type {}, expected {} or {} - to migrate to a supported backend visit https://s3.lite/docs/operations/deployments/baremetal-migrate-fs-gateway/", meta.Format, formatBackendErasure, formatBackendErasureSingle));
     }
     // Erasure backend found, proceed to detect version.
     let format: formatErasureVersionDetect = json::Unmarshal(b)?;
@@ -200,7 +200,7 @@ pub fn formatGetBackendErasureVersion(b: &[u8]) -> Result<String> {
 // this code calls migration in sequence, such as V1 is migrated to V2
 // first before it V2 migrates to V3.n
 pub fn formatErasureMigrate(export: &str) -> Result<(Vec<u8>, std::fs::Metadata)> {
-    let formatPath = pathJoin(&[export, minioMetaBucket, formatConfigFile]);
+    let formatPath = pathJoin(&[export, sysMetaBucket, formatConfigFile]);
     let (mut formatData, formatFi) = xioutil::ReadFileWithFileInfo(&formatPath)?;
 
     let mut version = match formatGetBackendErasureVersion(&formatData) {
@@ -269,13 +269,13 @@ pub fn formatErasureMigrateV2ToV3(data: &[u8], export: &str, version: &str) -> R
 
     let formatV2: formatErasureV2 = json::Unmarshal(data)?;
 
-    let tmpOld = pathJoin(&[export, minioMetaTmpDeletedBucket, &mustGetUUID()]);
-    if let Err(err) = renameAll(&pathJoin(&[export, minioMetaMultipartBucket]),
+    let tmpOld = pathJoin(&[export, sysMetaTmpDeletedBucket, &mustGetUUID()]);
+    if let Err(err) = renameAll(&pathJoin(&[export, sysMetaMultipartBucket]),
         &tmpOld, export)
     {
         if err.to_string() != errFileNotFound.to_string() {
             bootLogIf(&GlobalContext, &anyhow!("unable to rename ({} -> {}) {}, drive may be faulty please investigate",
-                pathJoin(&[export, minioMetaMultipartBucket]),
+                pathJoin(&[export, sysMetaMultipartBucket]),
                 tmpOld,
                 osErrToFileErr(err).map(|e| e.to_string()).unwrap_or_default()), &[]);
         }
@@ -375,7 +375,7 @@ pub async fn saveFormatErasure(disk: Option<&Arc<dyn StorageAPI>>, format: Optio
         scopeguard::guard((), move |_| {
             // TODO(port): defer disk.Delete(...) is async; spawned best-effort
             tokio::spawn(async move {
-                let _ = disk.Delete(&context::TODO(), minioMetaBucket.to_string(), tmpFormat.to_string(), DeleteOptions {
+                let _ = disk.Delete(&context::TODO(), sysMetaBucket.to_string(), tmpFormat.to_string(), DeleteOptions {
                     Recursive: false,
                     Immediate: false,
                     ..Default::default()
@@ -385,10 +385,10 @@ pub async fn saveFormatErasure(disk: Option<&Arc<dyn StorageAPI>>, format: Optio
     };
 
     // write to unique file.
-    disk.WriteAll(&context::TODO(), minioMetaBucket.to_string(), tmpFormat.to_string(), formatData.clone()).await?;
+    disk.WriteAll(&context::TODO(), sysMetaBucket.to_string(), tmpFormat.to_string(), formatData.clone()).await?;
 
     // Rename file `uuid.json` --> `format.json`.
-    disk.RenameFile(&context::TODO(), RenameMove { src: StoragePath::new(minioMetaBucket.to_string(), tmpFormat.to_string()), dst: StoragePath::new(minioMetaBucket.to_string(), formatConfigFile.to_string()) }).await?;
+    disk.RenameFile(&context::TODO(), RenameMove { src: StoragePath::new(sysMetaBucket.to_string(), tmpFormat.to_string()), dst: StoragePath::new(sysMetaBucket.to_string(), formatConfigFile.to_string()) }).await?;
 
     disk.SetDiskID(&format.Erasure.This);
     if healID != "" {

@@ -94,11 +94,11 @@ pub(super) fn generateCertificate(raw: &str) -> Result<(Vec<Vec<u8>>, Vec<u8>)> 
     let mut tbs = der(0xa0, &der(0x02, &[2]));
     tbs.extend(der(0x02, &serial));
     tbs.extend(der(0x30, OID_ED25519));
-    tbs.extend(name("MinIO KES API key"));
+    tbs.extend(name("s3.lite KES API key"));
     let mut validity = utcTime(now - chrono::Duration::minutes(5));
     validity.extend(utcTime(now + chrono::Duration::days(365 * 10)));
     tbs.extend(der(0x30, &validity));
-    tbs.extend(name("MinIO KES API key"));
+    tbs.extend(name("s3.lite KES API key"));
     tbs.extend(spki(&pubKey));
     // extensions: keyUsage (critical, digitalSignature), extKeyUsage (clientAuth)
     let mut ku = vec![0x06, 0x03, 0x55, 0x1d, 0x0f, 0x01, 0x01, 0xff];

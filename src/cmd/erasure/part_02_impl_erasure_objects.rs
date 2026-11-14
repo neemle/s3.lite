@@ -144,7 +144,7 @@ impl erasureObjects {
                 let drivePath = disk.Endpoint().Path.clone();
                 // readDirFn's filter is synchronous: collect the entries, then run the (async) deadline workers.
                 let mut ddirs: Vec<String> = Vec::new();
-                let _ = readDirFn(&pathJoin(&[&drivePath, minioMetaTmpDeletedBucket]), |ddir: String, typ: crate::vendor::os::FileMode| -> Result<()> {
+                let _ = readDirFn(&pathJoin(&[&drivePath, sysMetaTmpDeletedBucket]), |ddir: String, typ: crate::vendor::os::FileMode| -> Result<()> {
                     ddirs.push(ddir);
                     Ok(())
                 });
@@ -154,7 +154,7 @@ impl erasureObjects {
                     let drivePath = drivePath.clone();
                     let _ = w.Run(move || -> Result<()> {
                         let wait = deleteCleanupSleeper.Timer(&ctx);
-                        let _ = removeAll(&pathJoin(&[&drivePath, minioMetaTmpDeletedBucket, &ddir]));
+                        let _ = removeAll(&pathJoin(&[&drivePath, sysMetaTmpDeletedBucket, &ddir]));
                         crate::vendor::util::block_on(wait);
                         Ok(())
                     }).await;

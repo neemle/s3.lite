@@ -7,7 +7,7 @@ use crate::vendor::errors;
 use tokio_util::sync::CancellationToken;
 
 pub const dataUsageRoot: &str = SlashSeparator;
-pub const dataUsageBucket: &str = const_format::concatcp!(minioMetaBucket, SlashSeparator, bucketMetaPrefix);
+pub const dataUsageBucket: &str = const_format::concatcp!(sysMetaBucket, SlashSeparator, bucketMetaPrefix);
 
 pub const dataUsageObjName: &str = ".usage.json";
 pub const dataUsageObjNamePath: &str = const_format::concatcp!(bucketMetaPrefix, SlashSeparator, dataUsageObjName);
@@ -119,7 +119,7 @@ pub async fn loadDataUsageFromBackend(ctx: &CancellationToken, objAPI: Arc<dyn O
             if errors::Is(err, &errConfigNotFound) {
                 return Ok(DataUsageInfo::default());
             }
-            return Err(toObjectErr(buf.unwrap_err(), &[minioMetaBucket, dataUsageObjNamePath]));
+            return Err(toObjectErr(buf.unwrap_err(), &[sysMetaBucket, dataUsageObjNamePath]));
         }
     }
     let buf = buf.unwrap();

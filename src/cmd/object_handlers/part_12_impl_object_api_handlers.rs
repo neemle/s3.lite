@@ -128,7 +128,7 @@ impl objectAPIHandlers {
                             writeErrorResponse(&ctx, w, toAPIError(&ctx, &**perr), &r.URL);
                             return;
                         }
-                        w.Header().insert(xhttp::MinIOTaggingProxied.to_string(), vec!["true".to_string()]);
+                        w.Header().insert(xhttp::SrvTaggingProxied.to_string(), vec!["true".to_string()]);
                         writeSuccessResponseHeadersOnly(w);
                         // when tagging is proxied, the object version is not available to return
                         // as header in the response, or ObjectInfo in the notification event.
@@ -277,7 +277,7 @@ impl objectAPIHandlers {
                     }
                     // when delete tagging is proxied, the object version/tags are not available to return
                     // as header in the response, nor ObjectInfo in the notification event.
-                    w.Header().insert(xhttp::MinIOTaggingProxied.to_string(), vec!["true".to_string()]);
+                    w.Header().insert(xhttp::SrvTaggingProxied.to_string(), vec!["true".to_string()]);
                     writeSuccessNoContent(w);
                     sendEvent(eventArgs {
                         EventName: event::ObjectCreatedDeleteTagging,

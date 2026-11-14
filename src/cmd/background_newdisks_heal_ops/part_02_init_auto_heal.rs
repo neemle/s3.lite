@@ -90,7 +90,7 @@ pub async fn healFreshDisk(ctx: &Context, z: &erasureServerPools, endpoint: Endp
     }
 
     // Prevent parallel erasure set healing
-    let locker = z.NewNSLock(minioMetaBucket, &format!("new-drive-healing/{}/{}", poolIdx, setIdx));
+    let locker = z.NewNSLock(sysMetaBucket, &format!("new-drive-healing/{}/{}", poolIdx, setIdx));
     let lkctx = match locker.GetLock(ctx, &newDiskHealingTimeout).await {
         Ok(l) => l,
         Err(err) => {
@@ -122,17 +122,17 @@ pub async fn healFreshDisk(ctx: &Context, z: &erasureServerPools, endpoint: Endp
     // Buckets data are dispersed in multiple pools/sets, make
     // sure to heal all bucket metadata configuration.
     buckets.push(BucketInfo {
-        Name: pathJoin(&[minioMetaBucket, minioConfigPrefix]),
+        Name: pathJoin(&[sysMetaBucket, sysConfigPrefix]),
         ..Default::default()
     });
     buckets.push(BucketInfo {
-        Name: pathJoin(&[minioMetaBucket, bucketMetaPrefix]),
+        Name: pathJoin(&[sysMetaBucket, bucketMetaPrefix]),
         ..Default::default()
     });
 
     // Heal latest buckets first.
     buckets.sort_by(|bi, bj| {
-        let (a, b) = (bi.Name.starts_with(minioMetaBucket), bj.Name.starts_with(minioMetaBucket));
+        let (a, b) = (bi.Name.starts_with(sysMetaBucket), bj.Name.starts_with(sysMetaBucket));
         if a != b {
             // less(i, j) == a
             return if a { std::cmp::Ordering::Less } else { std::cmp::Ordering::Greater };

@@ -179,5 +179,5 @@ impl xlStorage {
 }
 
 pub fn skipAccessChecks(volume: &str) -> bool {
-    strings::HasPrefix(volume, minioMetaBucket)
+    strings::HasPrefix(volume, sysMetaBucket)
 }

@@ -22,7 +22,7 @@ pub const probeObject: &str = "probeobject";
 /// checkWarmBackend checks if tier config credentials have sufficient privileges
 /// to perform all operations defined in the WarmBackend interface.
 pub async fn checkWarmBackend(w: &dyn WarmBackend) -> Result<()> {
-    let remoteVersionIDv = match w.Put(probeObject, Box::new(std::io::Cursor::new(b"Silo!".to_vec())), 5).await {
+    let remoteVersionIDv = match w.Put(probeObject, Box::new(std::io::Cursor::new(b"s3.lite!".to_vec())), 5).await {
         Ok(v) => v,
         Err(err) => {
             if err.downcast_ref::<BackendDown>().is_some() {
@@ -139,8 +139,8 @@ pub async fn newWarmBackend(tier: madmin::TierConfig, probe: bool) -> Result<Box
         d = newWarmBackendAzure(tier.Azure.clone().unwrap(), &tier.Name).map(|b| Box::new(b) as Box<dyn WarmBackend>);
     } else if tier.Type == madmin::GCS {
         d = newWarmBackendGCS(tier.GCS.clone().unwrap(), &tier.Name).await.map(|b| Box::new(b) as Box<dyn WarmBackend>);
-    } else if tier.Type == madmin::MinIO {
-        d = newWarmBackendMinIO(tier.MinIO.clone().unwrap(), &tier.Name).map(|b| Box::new(b) as Box<dyn WarmBackend>);
+    } else if tier.Type == madmin::Srv {
+        d = newWarmBackendSrv(tier.Srv.clone().unwrap(), &tier.Name).map(|b| Box::new(b) as Box<dyn WarmBackend>);
     } else {
         return Err(anyhow::Error::new(errTierTypeUnsupported.clone()));
     }

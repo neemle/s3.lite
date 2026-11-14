@@ -132,7 +132,7 @@ pub async fn applyDynamicConfigForSubSys(ctx: &Context, objAPI: Option<&dyn Obje
                     Default::default()
                 }
             };
-            let userAgent = getUserAgent(getMinioMode());
+            let userAgent = getUserAgent(getSrvMode());
             for (n, l) in loggerCfg.HTTP.iter_mut() {
                 if l.Enabled {
                     l.LogOnceIf = Some(configLogOnceConsoleFn());
@@ -154,7 +154,7 @@ pub async fn applyDynamicConfigForSubSys(ctx: &Context, objAPI: Option<&dyn Obje
                     Default::default()
                 }
             };
-            let userAgent = getUserAgent(getMinioMode());
+            let userAgent = getUserAgent(getSrvMode());
             for (n, l) in loggerCfg.AuditWebhook.iter_mut() {
                 if l.Enabled {
                     l.LogOnceIf = Some(configLogOnceConsoleFn());
@@ -223,7 +223,7 @@ pub async fn applyDynamicConfigForSubSys(ctx: &Context, objAPI: Option<&dyn Obje
                 }
                 Ok(mut callhomeCfg) => {
                     if callhomeCfg.Enable {
-                        configLogIf(ctx, Some(&anyhow!("callhome is configured but ignored: Silo does not upload diagnostics to MinIO SUBNET")), &[]);
+                        configLogIf(ctx, Some(&anyhow!("callhome is configured but ignored: s3.lite does not upload diagnostics to s3.lite SUBNET")), &[]);
                     }
                     callhomeCfg.Enable = false;
                     globalCallhomeConfig.write().Update(callhomeCfg);

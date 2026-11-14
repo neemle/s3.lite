@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 pub const storageRESTVersion: &str = "v63"; // Introduce RenamePart and ReadParts API
 pub const storageRESTVersionPrefix: &str = concatcp!(SlashSeparator, storageRESTVersion);
-pub const storageRESTPrefix: &str = concatcp!(minioReservedBucketPath, "/storage");
+pub const storageRESTPrefix: &str = concatcp!(sysReservedBucketPath, "/storage");
 
 pub const storageRESTMethodHealth: &str = "/health";
 

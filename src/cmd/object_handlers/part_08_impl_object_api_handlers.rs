@@ -146,9 +146,9 @@ impl objectAPIHandlers {
         // putObject := objectAPI.PutObject
 
         let mut opts = untarOptions::default();
-        opts.ignoreDirs = strings::EqualFold(&r.Header.Get(xhttp::MinIOSnowballIgnoreDirs), "true");
-        opts.ignoreErrs = strings::EqualFold(&r.Header.Get(xhttp::MinIOSnowballIgnoreErrors), "true");
-        opts.prefixAll = r.Header.Get(xhttp::MinIOSnowballPrefix);
+        opts.ignoreDirs = strings::EqualFold(&r.Header.Get(xhttp::SrvSnowballIgnoreDirs), "true");
+        opts.ignoreErrs = strings::EqualFold(&r.Header.Get(xhttp::SrvSnowballIgnoreErrors), "true");
+        opts.prefixAll = r.Header.Get(xhttp::SrvSnowballPrefix);
         if opts.prefixAll != "" {
             opts.prefixAll = trimLeadingSlash(&pathJoin(&[&opts.prefixAll, slashSeparator]));
         }

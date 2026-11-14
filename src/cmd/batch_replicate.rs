@@ -83,7 +83,7 @@ pub struct BatchJobReplicateResourceType(pub Cow<'static, str>);
 impl BatchJobReplicateResourceType {
     // Validate validates if the replicate resource type is recognized and supported
     pub fn Validate(&self) -> Result<()> {
-        if *self == BatchJobReplicateResourceMinIO {
+        if *self == BatchJobReplicateResourceRemote {
         } else if *self == BatchJobReplicateResourceS3 {
         } else {
             return Err(errInvalidArgument.clone().into());
@@ -91,13 +91,13 @@ impl BatchJobReplicateResourceType {
         Ok(())
     }
 
-    pub fn isMinio(&self) -> bool {
-        *self == BatchJobReplicateResourceMinIO
+    pub fn isSrv(&self) -> bool {
+        *self == BatchJobReplicateResourceRemote
     }
 }
 
 // Different types of batch jobs..
-pub const BatchJobReplicateResourceMinIO: BatchJobReplicateResourceType =
+pub const BatchJobReplicateResourceRemote: BatchJobReplicateResourceType =
     BatchJobReplicateResourceType(Cow::Borrowed("minio"));
 pub const BatchJobReplicateResourceS3: BatchJobReplicateResourceType =
     BatchJobReplicateResourceType(Cow::Borrowed("s3"));

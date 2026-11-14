@@ -360,7 +360,7 @@ pub fn getReplicationSiteMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> 
     Arc::new(mg)
 }
 
-pub fn getMinioVersionMetrics() -> Arc<MetricsGroupV2> {
+pub fn getSrvVersionMetrics() -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(10),
         ..Default::default()
@@ -368,12 +368,12 @@ pub fn getMinioVersionMetrics() -> Arc<MetricsGroupV2> {
     mg.RegisterRead(|_ctx: crate::vendor::context::Context| async move {
         let mut metrics: Vec<MetricV2> = Vec::new();
         metrics.push(MetricV2 {
-            Description: getMinIOCommitMD(),
+            Description: getSrvCommitMD(),
             VariableLabels: HashMap::from([("commit".to_string(), CommitID.to_string())]),
             ..Default::default()
         });
         metrics.push(MetricV2 {
-            Description: getMinIOVersionMD(),
+            Description: getSrvVersionMD(),
             VariableLabels: HashMap::from([("version".to_string(), Version.to_string())]),
             ..Default::default()
         });

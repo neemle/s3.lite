@@ -234,31 +234,31 @@ pub fn shouldHealObjectOnDisk(erErr: Option<&Error>, partsErrs: &[i32], meta: &F
     (false, false, erErr.map(|e| OwnedErr(&e)))
 }
 
-pub static xMinIOHealing: Lazy<String> = Lazy::new(|| format!("{}{}", ReservedMetadataPrefix, "healing"));
-pub static xMinIODataMov: Lazy<String> = Lazy::new(|| format!("{}{}", ReservedMetadataPrefix, "data-mov"));
+pub static xSrvHealing: Lazy<String> = Lazy::new(|| format!("{}{}", ReservedMetadataPrefix, "healing"));
+pub static xSrvDataMov: Lazy<String> = Lazy::new(|| format!("{}{}", ReservedMetadataPrefix, "data-mov"));
 
 impl FileInfo {
     // SetHealing marks object (version) as being healed.
     // Note: this is to be used only from healObject
     pub fn SetHealing(&mut self) {
-        self.Metadata.insert(xMinIOHealing.clone(), "true".to_string());
+        self.Metadata.insert(xSrvHealing.clone(), "true".to_string());
     }
 
     // Healing returns true if object is being healed (i.e fi is being passed down
     // from healObject)
     pub fn Healing(&self) -> bool {
-        self.Metadata.contains_key(&*xMinIOHealing)
+        self.Metadata.contains_key(&*xSrvHealing)
     }
 
     // SetDataMov marks object (version) as being currently
     // in movement, such as decommissioning or rebalance.
     pub fn SetDataMov(&mut self) {
-        self.Metadata.insert(xMinIODataMov.clone(), "true".to_string());
+        self.Metadata.insert(xSrvDataMov.clone(), "true".to_string());
     }
 
     // DataMov returns true if object is being in movement
     pub fn DataMov(&self) -> bool {
-        self.Metadata.contains_key(&*xMinIODataMov)
+        self.Metadata.contains_key(&*xSrvDataMov)
     }
 }
 

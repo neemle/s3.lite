@@ -51,7 +51,7 @@ impl adminAPIHandlers {
         let (ctx, cancel) = context::WithCancel(&ctx);
         // defer cancel() -- called at each return below
 
-        if let Err(err) = objectAPI.Walk(&ctx, BucketPrefix::new(minioMetaBucket, batchJobPrefix), resultTx, WalkOptions::default()).await {
+        if let Err(err) = objectAPI.Walk(&ctx, BucketPrefix::new(sysMetaBucket, batchJobPrefix), resultTx, WalkOptions::default()).await {
             writeErrorResponseJSON(&ctx, w, toAPIError(&ctx, &err), &r.URL);
             cancel();
             return;

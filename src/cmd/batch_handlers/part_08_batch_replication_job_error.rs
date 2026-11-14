@@ -113,11 +113,11 @@ impl BatchJobReplicateV1 {
             return Err(errInvalidArgument.clone().into());
         }
 
-        if r.Source.Endpoint != "" && !r.Source.Type.isMinio() && !r.Source.ValidPath() {
+        if r.Source.Endpoint != "" && !r.Source.Type.isSrv() && !r.Source.ValidPath() {
             return Err(errInvalidArgument.clone().into());
         }
 
-        if r.Target.Endpoint != "" && !r.Target.Type.isMinio() && !r.Target.ValidPath() {
+        if r.Target.Endpoint != "" && !r.Target.Type.isSrv() && !r.Target.ValidPath() {
             return Err(errInvalidArgument.clone().into());
         }
 
@@ -161,7 +161,7 @@ impl BatchJobReplicateV1 {
                 ..Default::default()
             },
         )?;
-        c.SetAppInfo(&format!("silo-{}", batchJobPrefix), &format!("{} {}", r.APIVersion, job.ID));
+        c.SetAppInfo(&format!("s3lite-{}", batchJobPrefix), &format!("{} {}", r.APIVersion, job.ID));
 
         let vcfg = match c.GetBucketVersioning(ctx, &remoteBkt).await {
             Ok(v) => v,
@@ -179,9 +179,9 @@ impl BatchJobReplicateV1 {
             }
         };
         // if both source and target are s3.lite instances
-        let minioType = r.Target.Type == BatchJobReplicateResourceMinIO && r.Source.Type == BatchJobReplicateResourceMinIO;
+        let srvType = r.Target.Type == BatchJobReplicateResourceRemote && r.Source.Type == BatchJobReplicateResourceRemote;
         // If source has versioning enabled, target must have versioning enabled
-        if minioType && ((info.Versioning && !vcfg.Enabled() && !isRemoteToLocal) || (!info.Versioning && vcfg.Enabled() && isRemoteToLocal)) {
+        if srvType && ((info.Versioning && !vcfg.Enabled() && !isRemoteToLocal) || (!info.Versioning && vcfg.Enabled() && isRemoteToLocal)) {
             return Err(batchReplicationJobError {
                 Code: "InvalidBucketState".to_string(),
                 Description: format!("The source '{}' has versioning enabled, target '{}' must have versioning enabled", r.Source.Bucket, r.Target.Bucket),

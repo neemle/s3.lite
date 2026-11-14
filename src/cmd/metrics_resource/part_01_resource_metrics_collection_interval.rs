@@ -49,7 +49,7 @@ pub const cpuLoad1Perc: MetricName = Cow::Borrowed("load1_perc");
 pub const cpuLoad5Perc: MetricName = Cow::Borrowed("load5_perc");
 pub const cpuLoad15Perc: MetricName = Cow::Borrowed("load15_perc");
 
-pub static resourceCollector: Lazy<PLRwLock<Option<Arc<minioResourceCollector>>>> = Lazy::new(|| PLRwLock::new(None));
+pub static resourceCollector: Lazy<PLRwLock<Option<Arc<srvResourceCollector>>>> = Lazy::new(|| PLRwLock::new(None));
 // resourceMetricsMap is a map of subsystem to its metrics
 pub static resourceMetricsMap: Lazy<PLRwLock<HashMap<MetricSubsystem, ResourceMetrics>>> = Lazy::new(|| PLRwLock::new(HashMap::new()));
 pub static resourceMetricsMapMu: PLRwLock<()> = PLRwLock::new(());
@@ -144,7 +144,7 @@ pub fn init_metrics_resource() {
         getResourceMetrics(),
     ];
 
-    *resourceCollector.write() = Some(newMinioResourceCollector(resourceMetricsGroups.read().clone()));
+    *resourceCollector.write() = Some(newSrvResourceCollector(resourceMetricsGroups.read().clone()));
 }
 
 pub fn getResourceKey(name: &MetricName, labels: &HashMap<String, String>) -> String {
@@ -381,7 +381,7 @@ pub async fn startResourceMetricsCollection() {
 }
 
 // srvResourceCollector is the Collector for resource metrics
-pub struct minioResourceCollector {
+pub struct srvResourceCollector {
     pub metricsGroups: Vec<Arc<MetricsGroupV2>>,
     pub desc: Arc<prometheus::Desc>,
 }

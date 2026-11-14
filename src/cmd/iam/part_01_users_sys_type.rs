@@ -44,7 +44,7 @@ pub type UsersSysType = String;
 
 // Types of users configured in the server.
 // This mode uses the internal users system in s3.lite.
-pub const MinIOUsersSysType: &str = "MinIOUsersSys";
+pub const SrvUsersSysType: &str = "MinIOUsersSys";
 
 // This mode uses users and groups from a configured LDAP
 // server.

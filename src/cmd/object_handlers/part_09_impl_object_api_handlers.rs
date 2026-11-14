@@ -102,7 +102,7 @@ impl objectAPIHandlers {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
             return;
         }
-        if r.Header.contains_key(xhttp::MinIOSourceReplicationCheck) {
+        if r.Header.contains_key(xhttp::SrvSourceReplicationCheck) {
             // requests to just validate replication settings and permissions are not allowed to delete data
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrReplicationPermissionCheckError), &r.URL);
             return;
@@ -124,7 +124,7 @@ impl objectAPIHandlers {
 
         // Check before delOpts reads bucket versioning: unavailable bucket metadata
         // must fail the request before a force-delete can reach the object layer.
-        let forceDelete = strconv::ParseBool(&r.Header.Get(xhttp::MinIOForceDelete)).unwrap_or(false);
+        let forceDelete = strconv::ParseBool(&r.Header.Get(xhttp::SrvForceDelete)).unwrap_or(false);
         if forceDelete {
             let rcfg = match globalBucketObjectLockSys.Get(&bucket).await {
                 Ok(v) => v,

@@ -205,7 +205,7 @@ pub struct ServerProperties {
     #[serde(rename = "gc_stats", skip_serializing_if = "Option::is_none")]
     pub GCStats: Option<GCStats>,
     #[serde(rename = "minio_env_vars", skip_serializing_if = "HashMap::is_empty")]
-    pub MinioEnvVars: HashMap<String, String>,
+    pub SrvEnvVars: HashMap<String, String>,
     #[serde(rename = "edition")]
     pub Edition: String,
     #[serde(rename = "is_leader")]
@@ -278,8 +278,8 @@ pub const HealthInfoVersion: &str = HealthInfoVersion3;
 pub type HealthDataType = &'static str;
 
 // Health data types
-pub const HealthDataTypeMinioInfo: &str = "minioinfo";
-pub const HealthDataTypeMinioConfig: &str = "minioconfig";
+pub const HealthDataTypeSrvInfo: &str = "minioinfo";
+pub const HealthDataTypeSrvConfig: &str = "minioconfig";
 pub const HealthDataTypeSysCPU: &str = "syscpu";
 pub const HealthDataTypeSysDriveHw: &str = "sysdrivehw";
 pub const HealthDataTypeSysOsInfo: &str = "sysosinfo";
@@ -293,8 +293,8 @@ pub const HealthDataTypeSysConfig: &str = "sysconfig";
 /// HealthDataTypesMap - Map of Health datatypes
 pub static HealthDataTypesMap: once_cell::sync::Lazy<HashMap<&'static str, HealthDataType>> = once_cell::sync::Lazy::new(|| {
     HashMap::from([
-        ("minioinfo", HealthDataTypeMinioInfo),
-        ("minioconfig", HealthDataTypeMinioConfig),
+        ("minioinfo", HealthDataTypeSrvInfo),
+        ("minioconfig", HealthDataTypeSrvConfig),
         ("syscpu", HealthDataTypeSysCPU),
         ("sysdrivehw", HealthDataTypeSysDriveHw),
         ("sysosinfo", HealthDataTypeSysOsInfo),
@@ -310,8 +310,8 @@ pub static HealthDataTypesMap: once_cell::sync::Lazy<HashMap<&'static str, Healt
 /// HealthDataTypesList - List of Health datatypes
 pub static HealthDataTypesList: once_cell::sync::Lazy<Vec<HealthDataType>> = once_cell::sync::Lazy::new(|| {
     vec![
-        HealthDataTypeMinioInfo,
-        HealthDataTypeMinioConfig,
+        HealthDataTypeSrvInfo,
+        HealthDataTypeSrvConfig,
         HealthDataTypeSysCPU,
         HealthDataTypeSysDriveHw,
         HealthDataTypeSysOsInfo,

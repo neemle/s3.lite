@@ -29,7 +29,7 @@ impl IAMEtcdStore {
         let gkms = GlobalKMS.read().clone();
         if let Some(gkms) = gkms {
             data = config::EncryptBytes(&gkms, &data, &kms::Context::from([
-                (minioMetaBucket.to_string(), path::Join(&[minioMetaBucket, itemPath])),
+                (sysMetaBucket.to_string(), path::Join(&[sysMetaBucket, itemPath])),
             ])).await?;
         }
         saveKeyEtcd(ctx, &self.client, itemPath, &data, &opts).await?;

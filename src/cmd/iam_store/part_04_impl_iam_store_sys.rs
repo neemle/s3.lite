@@ -136,7 +136,7 @@ impl IAMStoreSys {
 
         let policy = ps.join(",");
 
-        if self.getUsersSysType() != MinIOUsersSysType {
+        if self.getUsersSysType() != SrvUsersSysType {
             return Ok(madmin::GroupDesc {
                 Name: group.to_string(),
                 Policy: policy,
@@ -172,7 +172,7 @@ impl IAMStoreSys {
         let mut groupSet = set::NewStringSet();
         if let Some(iamOS) = self.IAMStorageAPI.as_any().downcast_ref::<IAMObjectStore>() {
             let listedConfigItems = iamOS.listAllIAMConfigItems(ctx).await?;
-            if self.getUsersSysType() == MinIOUsersSysType {
+            if self.getUsersSysType() == SrvUsersSysType {
                 let groupsList = listedConfigItems.get(groupsListKey).cloned().unwrap_or_default();
                 for item in &groupsList {
                     let group = path::Dir(item);
@@ -239,7 +239,7 @@ impl IAMStoreSys {
         let cache = self.rlock();
 
         let mut res: Vec<String> = Vec::new();
-        if self.getUsersSysType() == MinIOUsersSysType {
+        if self.getUsersSysType() == SrvUsersSysType {
             for k in cache.iamGroupsMap.keys() {
                 res.push(k.clone());
             }
@@ -278,7 +278,7 @@ impl IAMStoreSys {
                 (mp, _) = cache.iamUserPolicyMap.Load(name);
             }
         } else {
-            if self.getUsersSysType() == MinIOUsersSysType {
+            if self.getUsersSysType() == SrvUsersSysType {
                 let g = match cache.iamGroupsMap.get(name) {
                     None => return Err(errNoSuchGroup.clone_err()),
                     Some(g) => g,

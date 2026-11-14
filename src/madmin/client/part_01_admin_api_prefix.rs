@@ -195,7 +195,7 @@ pub(super) fn signV4(method: &str, u: &url::Url, canonQuery: &str, region: &str,
 }
 
 pub(super) fn userAgent() -> String {
-    format!("MinIO ({}; {}) {}/{}", std::env::consts::OS, std::env::consts::ARCH, libraryName, libraryVersion)
+    format!("s3.lite ({}; {}) {}/{}", std::env::consts::OS, std::env::consts::ARCH, libraryName, libraryVersion)
 }
 
 // ---------------------------------------------------------------------------

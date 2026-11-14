@@ -14,15 +14,15 @@ use super::*;
 pub fn renameAllBucketMetacache(epPath: &str) -> Result<()> {
     // Rename all previous `.minio.sys/buckets/<bucketname>/.metacache` to
     // to `.minio.sys/tmp/` for deletion.
-    readDirFn(&pathJoin(&[epPath, minioMetaBucket, bucketMetaPrefix]), |name: String, typ: os::FileMode| -> Result<()> {
+    readDirFn(&pathJoin(&[epPath, sysMetaBucket, bucketMetaPrefix]), |name: String, typ: os::FileMode| -> Result<()> {
         let name = name.as_str();
         if typ == os::ModeDir {
-            let tmpMetacacheOld = path::Join(&[epPath, minioMetaTmpDeletedBucket, &mustGetUUID()]);
-            if let Err(err) = renameAll(&pathJoin(&[epPath, minioMetaBucket, &metacachePrefixForID(name, slashSeparator)]), &tmpMetacacheOld, epPath) {
+            let tmpMetacacheOld = path::Join(&[epPath, sysMetaTmpDeletedBucket, &mustGetUUID()]);
+            if let Err(err) = renameAll(&pathJoin(&[epPath, sysMetaBucket, &metacachePrefixForID(name, slashSeparator)]), &tmpMetacacheOld, epPath) {
                 if !errors::Is(&err, &errFileNotFound) {
                     return Err(anyhow!(
                         "unable to rename ({} -> {}) {}",
-                        pathJoin(&[epPath, &(minioMetaBucket.to_string() + &metacachePrefixForID(minioMetaBucket, slashSeparator))]),
+                        pathJoin(&[epPath, &(sysMetaBucket.to_string() + &metacachePrefixForID(sysMetaBucket, slashSeparator))]),
                         tmpMetacacheOld,
                         osErrToFileErr(err).map(|e| e.to_string()).unwrap_or_else(|| "<nil>".to_string())
                     ));

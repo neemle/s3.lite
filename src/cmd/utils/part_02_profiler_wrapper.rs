@@ -68,7 +68,7 @@ impl profilerWrapper {
 }
 
 // srvProfiler - s3.lite profiler interface.
-pub trait minioProfiler: Send + Sync {
+pub trait srvProfiler: Send + Sync {
     // Return recorded profiles, each profile associated with a distinct generic name.
     fn Records(&self) -> HashMap<String, Vec<u8>>;
     // Stop the profiler
@@ -77,7 +77,7 @@ pub trait minioProfiler: Send + Sync {
     fn Extension(&self) -> String;
 }
 
-impl minioProfiler for profilerWrapper {
+impl srvProfiler for profilerWrapper {
     // Records returns the recorded profiling if any.
     fn Records(&self) -> HashMap<String, Vec<u8>> {
         self.records.clone()
@@ -130,7 +130,7 @@ pub fn setDefaultProfilerRates() {
 
 // Starts a profiler returns nil if profiler is not enabled, caller needs to handle this.
 // TODO(port): runtime/pprof, runtime/trace and fgprof have no direct Rust equivalent (vendor placeholders)
-pub fn startProfiler(profilerType: &str) -> Result<Box<dyn minioProfiler>> {
+pub fn startProfiler(profilerType: &str) -> Result<Box<dyn srvProfiler>> {
     let mut prof = profilerWrapper::default();
     prof.ext = "pprof".to_string();
     // Enable profiler and set the name of the file that pkg/pprof
@@ -255,7 +255,7 @@ pub fn startProfiler(profilerType: &str) -> Result<Box<dyn minioProfiler>> {
 
 // Global profiler to be used by service go-routine.
 // TODO(port): Go has a bare map + sync.Mutex; here the map is itself behind a Mutex (callers adapt)
-pub static globalProfiler: Lazy<parking_lot::Mutex<HashMap<String, Box<dyn minioProfiler>>>> = Lazy::new(|| parking_lot::Mutex::new(HashMap::new()));
+pub static globalProfiler: Lazy<parking_lot::Mutex<HashMap<String, Box<dyn srvProfiler>>>> = Lazy::new(|| parking_lot::Mutex::new(HashMap::new()));
 pub static globalProfilerMu: parking_lot::Mutex<()> = parking_lot::const_mutex(());
 
 // dump the request into a string in JSON format.

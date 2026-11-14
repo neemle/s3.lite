@@ -475,7 +475,7 @@ fn tier_config_bin_from_go() {
         let t = tiers.get("WARMTIER").expect("WARMTIER");
         assert_eq!(t.Name, "WARMTIER");
         assert_eq!(t.Type.String(), "minio");
-        let m = t.MinIO.as_ref().expect("minio tier");
+        let m = t.Srv.as_ref().expect("s3.lite tier");
         assert_eq!(m.Bucket, "tierbkt");
         assert_eq!(m.Prefix, "tier/");
         assert_eq!(m.AccessKey, "rootuser");

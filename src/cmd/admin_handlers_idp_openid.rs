@@ -199,7 +199,7 @@ impl adminAPIHandlers {
                         readableClaim = accessKey.Claims.get(&rc).and_then(|v| v.as_str()).unwrap_or("").to_string();
                     }
                     madmin::OpenIDUserAccessKeys {
-                        MinioAccessKey: accessKey.ParentUser.clone(),
+                        SrvAccessKey: accessKey.ParentUser.clone(),
                         ID: id.clone(),
                         ReadableName: readableClaim,
                         ..Default::default()
@@ -226,7 +226,7 @@ impl adminAPIHandlers {
             for user in usersMap.values() {
                 users.push(user.clone());
             }
-            users.sort_by(|a, b| a.MinioAccessKey.cmp(&b.MinioAccessKey));
+            users.sort_by(|a, b| a.SrvAccessKey.cmp(&b.SrvAccessKey));
             resp.push(madmin::ListAccessKeysOpenIDResp {
                 ConfigName: cfgName.clone(),
                 Users: users,

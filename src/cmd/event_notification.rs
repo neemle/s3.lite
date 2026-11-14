@@ -165,8 +165,8 @@ impl eventArgs {
             ("x-amz-request-id".to_string(), get(&args.RespElements, "requestId")),
             ("x-amz-id-2".to_string(), get(&args.RespElements, "nodeId")),
             ("x-minio-origin-endpoint".to_string(), (|| -> String {
-                if *globalMinioEndpoint.read() != "" {
-                    return globalMinioEndpoint.read().clone();
+                if *globalSrvEndpoint.read() != "" {
+                    return globalSrvEndpoint.read().clone();
                 }
                 getAPIEndpoints()[0].clone()
             })()), // s3.lite specific custom elements.
@@ -237,7 +237,7 @@ impl eventArgs {
 
 pub fn sendEvent(mut args: eventArgs) {
     // avoid generating a notification for REPLICA creation event.
-    if args.ReqParams.contains_key(xhttp::MinIOSourceReplicationRequest) {
+    if args.ReqParams.contains_key(xhttp::SrvSourceReplicationRequest) {
         return;
     }
 

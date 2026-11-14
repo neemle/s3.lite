@@ -51,7 +51,7 @@ impl erasureObjects {
                 }
             }
         };
-        self.deleteAll(minioMetaMultipartBucket, &self.getUploadIDDir(bucket, object, uploadID)).await;
+        self.deleteAll(sysMetaMultipartBucket, &self.getUploadIDDir(bucket, object, uploadID)).await;
         out
     }
 

@@ -79,7 +79,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        let nsLock = objectAPI.NewNSLock(minioMetaBucket, &["site-net-perf"]);
+        let nsLock = objectAPI.NewNSLock(sysMetaBucket, &["site-net-perf"]);
         let lkctx = match nsLock.GetLock(&ctx, &globalOperationTimeout).await {
             Ok(l) => l,
             Err(err) => {
@@ -145,7 +145,7 @@ impl adminAPIHandlers {
         }
         let objectAPI = objectAPI.unwrap();
 
-        let nsLock = objectAPI.NewNSLock(minioMetaBucket, &["client-perf"]);
+        let nsLock = objectAPI.NewNSLock(sysMetaBucket, &["client-perf"]);
         let lkctx = match nsLock.GetLock(&ctx, &globalOperationTimeout).await {
             Ok(l) => l,
             Err(err) => {
@@ -198,7 +198,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        let nsLock = objectAPI.NewNSLock(minioMetaBucket, &["netperf"]);
+        let nsLock = objectAPI.NewNSLock(sysMetaBucket, &["netperf"]);
         let lkctx = match nsLock.GetLock(&ctx, &globalOperationTimeout).await {
             Ok(l) => l,
             Err(err) => {

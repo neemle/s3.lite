@@ -361,7 +361,7 @@ pub fn getNodeDriveTotalBytesMD() -> MetricDescription {
 
 pub fn getUsageLastScanActivityMD() -> MetricDescription {
     MetricDescription {
-        Namespace: minioMetricNamespace,
+        Namespace: srvMetricNamespace,
         Subsystem: usageSubsystem,
         Name: lastActivityTime,
         Help: "Time elapsed (in nano seconds) since last scan activity".to_string(),

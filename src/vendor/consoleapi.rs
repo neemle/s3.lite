@@ -65,12 +65,12 @@ pub static GlobalTLSCertsManager: RwLock<Option<Arc<crate::pkg::certs::Manager>>
 
 /// SrvConfig is the configuration the server passes to the embedded console.
 #[derive(Clone, Default)]
-pub struct MinIOConfig {
+pub struct SrvConfig {
     pub OpenIDProviders: super::consoleoauth2::OpenIDPCfg,
 }
 
 /// GlobalSrvConfig is the console application config passed in by the server.
-pub static GlobalMinIOConfig: once_cell::sync::Lazy<RwLock<MinIOConfig>> = once_cell::sync::Lazy::new(|| RwLock::new(MinIOConfig::default()));
+pub static GlobalSrvConfig: once_cell::sync::Lazy<RwLock<SrvConfig>> = once_cell::sync::Lazy::new(|| RwLock::new(SrvConfig::default()));
 
 /// Port / Hostname / TLSPort are the console listener settings read by the secure middleware.
 pub static Port: RwLock<String> = RwLock::new(String::new());
@@ -143,7 +143,7 @@ pub fn NewObjectLayerBackend() -> Arc<dyn ConsoleBackend> {
         let c = globalActiveCred.read();
         (c.AccessKey.clone(), c.SecretKey.clone())
     });
-    let endpoint = globalMinioEndpoint.read().clone();
+    let endpoint = globalSrvEndpoint.read().clone();
     Arc::new(console_objects::ObjectLayerBackend::new(objects, creds, endpoint, GlobalContext.clone()))
 }
 
@@ -156,11 +156,11 @@ pub fn NewIamBackend() -> Arc<dyn IamBackend> {
 /// and S3 APIs with the credentials of the logged-in user, like the Go console.
 pub fn NewServerApi() -> Arc<dyn ServerApi> {
     let listener: console_objects::ListenerFn = Arc::new(|| {
-        let host = globalMinioHost.read().clone();
+        let host = globalSrvHost.read().clone();
         let host = if host.is_empty() || host == "0.0.0.0" || host == "::" { "127.0.0.1".to_string() } else { host };
         let host = if host.contains(':') && !host.starts_with('[') { format!("[{}]", host) } else { host };
         console_objects::Listener {
-            host_port: format!("{}:{}", host, globalMinioPort.read().clone()),
+            host_port: format!("{}:{}", host, globalSrvPort.read().clone()),
             secure: globalIsTLS.load(std::sync::atomic::Ordering::SeqCst),
             region: globalSite.read().region.clone(),
         }

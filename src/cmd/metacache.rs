@@ -204,7 +204,7 @@ impl metacache {
                 return;
             }
         };
-        ez.deleteAll(ctx, minioMetaBucket, &metacachePrefixForID(&self.bucket, &self.id)).await;
+        ez.deleteAll(ctx, sysMetaBucket, &metacachePrefixForID(&self.bucket, &self.id)).await;
     }
 }
 

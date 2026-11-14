@@ -1,4 +1,4 @@
-//! Golden tests over the `.minio.sys` tree of a real Go s3.lite/s3.lite deployment (DOS-83 M2.1):
+//! Golden tests over the `.minio.sys` tree of a real Go s3.lite deployment (DOS-83 M2.1):
 //! cmd/testdata/undeleteable-object.tgz holds a 12-drive erasure set. Config objects (pool.bin,
 //! .metadata.bin, usage caches, ...) are erasure-coded objects with inline data: this test reads them
 //! back through xl.meta + bitrot + Reed-Solomon and decodes/re-encodes their msgp payloads.
@@ -10,7 +10,7 @@ use silo::vendor::context::Background;
 use std::path::{Path, PathBuf};
 
 fn extract() -> (TempDir, Vec<PathBuf>) {
-    let tmp = TempDir::new("minio-sys");
+    let tmp = TempDir::new("s3.lite-sys");
     untar(&gunzip(&read(&testdata("undeleteable-object.tgz"))), tmp.path());
     let base = tmp.path().join("multisitea").join("data").join("disterasure");
     let mut drives: Vec<PathBuf> = (1..=12).map(|i| base.join(format!("xl{}", i))).collect();

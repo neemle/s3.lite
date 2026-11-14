@@ -5,7 +5,7 @@ use crate::prelude::*;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //
-// This file is part of MinIO Object Storage stack
+// This file is part of the s3.lite object storage server
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published by
@@ -98,9 +98,9 @@ impl Type {
     // String returns the Type's string representation
     pub fn String(&self) -> String {
         match *self {
-            MinKMS => "MinIO KMS".to_string(),
-            MinKES => "MinIO KES".to_string(),
-            Builtin => "MinIO builtin".to_string(),
+            MinKMS => "s3.lite KMS".to_string(),
+            MinKES => "s3.lite KES".to_string(),
+            Builtin => "s3.lite builtin".to_string(),
             _ => format!("!INVALID:{}", self.0 as i64),
         }
     }

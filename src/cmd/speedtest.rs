@@ -245,8 +245,8 @@ pub async fn driveSpeedTest(ctx: impl crate::vendor::context::AsCtx, opts: madmi
     let paths = (|| -> Vec<String> {
         let mut tmpPaths: Vec<String> = Vec::new();
         for lp in localPaths.iter() {
-            if Lstat(&pathJoin(&[lp.as_str(), minioMetaBucket, formatConfigFile])).is_ok() {
-                tmpPaths.push(pathJoin(&[lp.as_str(), minioMetaTmpBucket]));
+            if Lstat(&pathJoin(&[lp.as_str(), sysMetaBucket, formatConfigFile])).is_ok() {
+                tmpPaths.push(pathJoin(&[lp.as_str(), sysMetaTmpBucket]));
             } else {
                 // Use dperf on only formatted drives.
                 ignoredPaths.push(lp.clone());

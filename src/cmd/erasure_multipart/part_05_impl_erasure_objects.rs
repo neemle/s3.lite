@@ -54,8 +54,8 @@ impl erasureObjects {
         result.MaxParts = maxParts;
         result.PartNumberMarker = partNumberMarker;
         result.UserDefined = cloneMSS(&fi.Metadata);
-        result.ChecksumAlgorithm = fi.Metadata.get(hash::MinIOMultipartChecksum).cloned().unwrap_or_default();
-        result.ChecksumType = fi.Metadata.get(hash::MinIOMultipartChecksumType).cloned().unwrap_or_default();
+        result.ChecksumAlgorithm = fi.Metadata.get(hash::SrvMultipartChecksum).cloned().unwrap_or_default();
+        result.ChecksumType = fi.Metadata.get(hash::SrvMultipartChecksumType).cloned().unwrap_or_default();
 
         if maxParts == 0 {
             return Ok(result);
@@ -108,7 +108,7 @@ impl erasureObjects {
         }
 
         // Read parts in quorum
-        let objParts = match readParts(&onlineDisks, minioMetaMultipartBucket, &partMetaPaths,
+        let objParts = match readParts(&onlineDisks, sysMetaMultipartBucket, &partMetaPaths,
             &partNums, readQuorum).await {
             Ok(v) => v,
             Err(err) => return Err(toObjectErr(err, &[bucket, object, uploadID])),

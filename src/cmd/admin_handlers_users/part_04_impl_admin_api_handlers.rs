@@ -44,7 +44,7 @@ impl adminAPIHandlers {
             requestorIsDerivedCredential = true;
         }
 
-        if globalIAMSys.GetUsersSysType() == MinIOUsersSysType && targetUser != cred.AccessKey {
+        if globalIAMSys.GetUsersSysType() == SrvUsersSysType && targetUser != cred.AccessKey {
             // For internal IDP, ensure that the targetUser's parent account exists.
             // It could be a regular user account or the root account.
             let (_, isRegularUser) = globalIAMSys.GetUser(&ctx, &targetUser).await;

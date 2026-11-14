@@ -96,17 +96,17 @@ pub fn isReservedOrInvalidBucket(bucketEntry: &str, strict: bool) -> bool {
             return true;
         }
     }
-    isMinioMetaBucket(bucketEntry) || isMinioReservedBucket(bucketEntry)
+    isSysMetaBucket(bucketEntry) || isSysReservedBucket(bucketEntry)
 }
 
 // Returns true if input bucket is a reserved s3.lite meta bucket '.minio.sys'.
-pub fn isMinioMetaBucket(bucketName: &str) -> bool {
-    bucketName == minioMetaBucket
+pub fn isSysMetaBucket(bucketName: &str) -> bool {
+    bucketName == sysMetaBucket
 }
 
 // Returns true if input bucket is a reserved s3.lite bucket 's3.lite'.
-pub fn isMinioReservedBucket(bucketName: &str) -> bool {
-    bucketName == minioReservedBucket
+pub fn isSysReservedBucket(bucketName: &str) -> bool {
+    bucketName == sysReservedBucket
 }
 
 // returns a slice of hosts by reading a slice of DNS records

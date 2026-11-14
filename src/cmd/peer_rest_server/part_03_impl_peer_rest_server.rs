@@ -272,7 +272,7 @@ impl peerRESTServer {
         };
         let mut zr = scopeguard::guard(zr, |mut zr| zr.Close()); // defer zr.Close()
 
-        if let Err(err) = verifyBinary(&u, &sha256Sum, &releaseInfo, getMinioMode(), &mut *zr).await {
+        if let Err(err) = verifyBinary(&u, &sha256Sum, &releaseInfo, getSrvMode(), &mut *zr).await {
             self.writeErrorResponse(w, &err);
             return;
         }

@@ -2,52 +2,52 @@
  "generator": "scripts/go_s2/main.go (klauspost/compress v1.20.4, golang/snappy v1.0.0)",
  "cases": [
   {
-   "name": "empty_minio",
+   "name": "empty_ref",
    "kind": "s2stream",
-   "file": "empty_minio.s2",
+   "file": "empty_ref.s2",
    "plain": {
     "gen": "text",
     "size": 0,
     "seed": 1
    },
    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "opts": "MinIO opts, empty input"
+   "opts": "s3.lite opts, empty input"
   },
   {
-   "name": "tiny1_minio",
+   "name": "tiny1_ref",
    "kind": "s2stream",
-   "file": "tiny1_minio.s2",
+   "file": "tiny1_ref.s2",
    "plain": {
     "gen": "random",
     "size": 1,
     "seed": 2
    },
    "sha256": "c337ded6f56c07205fb7b391654d7d463c9e0c726869523ae6024c9bec878878",
-   "opts": "MinIO opts"
+   "opts": "s3.lite opts"
   },
   {
-   "name": "tiny17_minio",
+   "name": "tiny17_ref",
    "kind": "s2stream",
-   "file": "tiny17_minio.s2",
+   "file": "tiny17_ref.s2",
    "plain": {
     "gen": "text",
     "size": 17,
     "seed": 3
    },
    "sha256": "53cba97e67912faa842ed93f0839627852e2a86301597c26dfe30325559e2209",
-   "opts": "MinIO opts"
+   "opts": "s3.lite opts"
   },
   {
-   "name": "tiny100_minio",
+   "name": "tiny100_ref",
    "kind": "s2stream",
-   "file": "tiny100_minio.s2",
+   "file": "tiny100_ref.s2",
    "plain": {
     "gen": "text",
     "size": 100,
     "seed": 4
    },
    "sha256": "6519c13d2795674d330abd5936db65c6f52759c08658be5e0b55435211928979",
-   "opts": "MinIO opts"
+   "opts": "s3.lite opts"
   },
   {
    "name": "text100k_fast",
@@ -62,16 +62,16 @@
    "opts": "default (fast) level"
   },
   {
-   "name": "text100k_minio",
+   "name": "text100k_ref",
    "kind": "s2stream",
-   "file": "text100k_minio.s2",
+   "file": "text100k_ref.s2",
    "plain": {
     "gen": "text",
     "size": 100000,
     "seed": 5
    },
    "sha256": "fde8e490ce31654f8618f44fa39889bee89d250faaf1a02a92f87090538e8d95",
-   "opts": "MinIO opts (WriterBetterCompression)"
+   "opts": "s3.lite opts (WriterBetterCompression)"
   },
   {
    "name": "text100k_best",
@@ -98,9 +98,9 @@
    "opts": "WriterSnappyCompat"
   },
   {
-   "name": "random66k_minio",
+   "name": "random66k_ref",
    "kind": "s2stream",
-   "file": "random66k_minio.s2",
+   "file": "random66k_ref.s2",
    "plain": {
     "gen": "random",
     "size": 66000,
@@ -110,18 +110,18 @@
    "opts": "incompressible: uncompressed chunks"
   },
   {
-   "name": "mixed2200k_minio",
+   "name": "mixed2200k_ref",
    "kind": "s2stream",
-   "file": "mixed2200k_minio.s2",
+   "file": "mixed2200k_ref.s2",
    "plain": {
     "gen": "mixed",
     "size": 2200000,
     "seed": 7
    },
    "sha256": "bb8e20e5f9e4cf1062a84bb9b15ce538b6d4ed25d5a39dcba862060f21d98f30",
-   "opts": "MinIO opts, \u003e2 blocks, index",
-   "index_file": "mixed2200k_minio.idx",
-   "index_stripped_file": "mixed2200k_minio.idx.stripped",
+   "opts": "s3.lite opts, \u003e2 blocks, index",
+   "index_file": "mixed2200k_ref.idx",
+   "index_stripped_file": "mixed2200k_ref.idx.stripped",
    "index_total_uncompressed": 2200000,
    "index_total_compressed": 216394,
    "finds": [
@@ -306,7 +306,7 @@
     "seed": 7
    },
    "sha256": "1ebe2e641c0b60c1e916f796f6f53a2e1da9bf6003522e18866f7004cb714409",
-   "opts": "MinIO encrypted opts: padding 256, index has TotalCompressed=-1",
+   "opts": "s3.lite encrypted opts: padding 256, index has TotalCompressed=-1",
    "index_file": "mixed1100k_pad256.idx",
    "index_stripped_file": "mixed1100k_pad256.idx.stripped",
    "index_total_uncompressed": 1100000,
@@ -359,7 +359,7 @@
     "seed": 4
    },
    "sha256": "6519c13d2795674d330abd5936db65c6f52759c08658be5e0b55435211928979",
-   "opts": "MinIO encrypted opts, tiny"
+   "opts": "s3.lite encrypted opts, tiny"
   },
   {
    "name": "mixed900k_conc1",
@@ -448,9 +448,9 @@
    ]
   },
   {
-   "name": "repeat1m_minio",
+   "name": "repeat1m_ref",
    "kind": "s2stream",
-   "file": "repeat1m_minio.s2",
+   "file": "repeat1m_ref.s2",
    "plain": {
     "gen": "repeat",
     "size": 1000000,
@@ -459,8 +459,8 @@
    },
    "sha256": "253cc0605d7370343aec0a981257676b52948f0ba2c21272422f6b2f78694244",
    "opts": "70000 byte period x14: long copy offsets (copy4)",
-   "index_file": "repeat1m_minio.idx",
-   "index_stripped_file": "repeat1m_minio.idx.stripped",
+   "index_file": "repeat1m_ref.idx",
+   "index_stripped_file": "repeat1m_ref.idx.stripped",
    "index_total_uncompressed": 1000000,
    "index_total_compressed": 70035,
    "finds": [

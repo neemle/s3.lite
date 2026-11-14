@@ -292,8 +292,8 @@ impl Target {
             req.Header.Set(xhttp::ContentType, payloadType);
         }
         req.Header.Set(xhttp::WebhookEventPayloadCount, &payloadCount.to_string());
-        req.Header.Set(xhttp::MinIOVersion, &xhttp::GlobalMinIOVersion.read().clone());
-        req.Header.Set(xhttp::MinioDeploymentID, &xhttp::GlobalDeploymentID.read().clone());
+        req.Header.Set(xhttp::SrvVersion, &xhttp::GlobalSrvVersion.read().clone());
+        req.Header.Set(xhttp::SrvDeploymentID, &xhttp::GlobalDeploymentID.read().clone());
 
         // Set user-agent to indicate s3.lite release
         // version to the configured log endpoint

@@ -1,6 +1,6 @@
 //! Deployment summary of the object-layer adapter (`GET /admin/info`).
 use super::layer::Layer;
-use crate::cmd::{globalBootTime, globalMinioEndpoint, loadDataUsageFromBackend, CommitID, ReleaseTag};
+use crate::cmd::{globalBootTime, globalSrvEndpoint, loadDataUsageFromBackend, CommitID, ReleaseTag};
 use crate::console::backend::{AdminInfo, BackendResult, DriveInfo, ServerInfo};
 use crate::madmin;
 
@@ -29,7 +29,7 @@ fn uptime_secs() -> u64 {
 }
 
 fn server_info(storage: &madmin::StorageInfo) -> ServerInfo {
-    let endpoint = globalMinioEndpoint.read().clone();
+    let endpoint = globalSrvEndpoint.read().clone();
     ServerInfo {
         endpoint: if endpoint.is_empty() { "localhost".to_string() } else { endpoint },
         version: ReleaseTag.to_string(),

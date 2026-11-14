@@ -10,7 +10,7 @@ use crate::internal::logger;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //
-// This file is part of MinIO Object Storage stack
+// This file is part of the s3.lite object storage server
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published by
@@ -63,11 +63,11 @@ pub fn getFormatStr(strLen: usize, padding: usize) -> String {
 
 // Prints the formatted startup message.
 pub fn printStartupMessage(apiEndpoints: Vec<String>, err: Option<Error>) {
-    let banner = "-".repeat(MinioBannerName.len());
+    let banner = "-".repeat(SrvBannerName.len());
     if globalIsDistErasure.load(Ordering::SeqCst) {
         logger::Startup(&color::Bold(&banner), &[]);
     }
-    logger::Startup(&color::Bold(MinioBannerName), &[]);
+    logger::Startup(&color::Bold(SrvBannerName), &[]);
     if let Some(err) = &err {
         if let Some(sys) = globalConsoleSys.read().clone() {
             let msg = format!("Server startup failed with '{}', some features may be missing", err);
@@ -82,14 +82,14 @@ pub fn printStartupMessage(apiEndpoints: Vec<String>, err: Option<Error>) {
         logger::Startup(&String::from_utf8_lossy(&builder), &[]);
     }
 
-    let strippedAPIEndpoints = stripStandardPorts(apiEndpoints, &globalMinioHost.read());
+    let strippedAPIEndpoints = stripStandardPorts(apiEndpoints, &globalSrvHost.read());
 
     // Prints credential, region and browser access.
     printServerCommonMsg(strippedAPIEndpoints.clone());
 
     // Prints `mc` cli configuration message chooses
     // first endpoint as default.
-    printCLIAccessMsg(&strippedAPIEndpoints[0], "mysilo");
+    printCLIAccessMsg(&strippedAPIEndpoints[0], "mys3lite");
 
     // Prints documentation message.
     printObjectAPIMsg();
@@ -166,7 +166,7 @@ pub fn printServerCommonMsg(apiEndpoints: Vec<String>) {
     }
 
     if globalBrowserEnabled.load(Ordering::SeqCst) {
-        let consoleEndpointStr = stripStandardPorts(getConsoleEndpoints(), &globalMinioConsoleHost.read()).join(" ");
+        let consoleEndpointStr = stripStandardPorts(getConsoleEndpoints(), &globalSrvConsoleHost.read()).join(" ");
         logger::Startup(&(color::Blue("WebUI: ") + &color::Bold(&format!("{} ", consoleEndpointStr))), &[]);
         if color::IsTerminal() && (!globalServerCtxt.read().Anonymous && !globalServerCtxt.read().JSON && globalAPIConfig.permitRootAccess()) {
             logger::Startup(&(color::Blue("   RootUser: ") + &color::Bold(&format!("{} ", cred.AccessKey))), &[]);
@@ -180,7 +180,7 @@ pub fn printServerCommonMsg(apiEndpoints: Vec<String>) {
 
 // Prints startup message for Object API access, prints link to our SDK documentation.
 pub fn printObjectAPIMsg() {
-    logger::Startup(&(color::Blue("\nDocs: ") + "https://silo.pgsty.com/docs/"), &[]);
+    logger::Startup(&(color::Blue("\nDocs: ") + "https://s3.lite/docs/docs/"), &[]);
 }
 
 pub fn printLambdaTargets() {
@@ -222,7 +222,7 @@ pub fn printCLIAccessMsg(endPoint: &str, alias: &str) {
     // Get saved credentials.
     let cred = globalActiveCred.read().clone();
 
-    const mcQuickStartGuide: &str = "https://silo.pgsty.com/reference/minio-mc/#quickstart";
+    const mcQuickStartGuide: &str = "https://s3.lite/docs/reference/s3.lite-mc/#quickstart";
 
     // Configure mc and print platform-specific connection information.
     if color::IsTerminal() && (!globalServerCtxt.read().Anonymous && globalAPIConfig.permitRootAccess()) {

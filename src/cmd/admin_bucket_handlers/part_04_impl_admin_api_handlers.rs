@@ -366,7 +366,7 @@ impl adminAPIHandlers {
                     let kmsKey = encConfig.KeyID();
                     if kmsKey != "" {
                         let mut actx = kms::Context::default();
-                        actx.0.insert("MinIO admin API".to_string(), "ServerInfoHandler".to_string()); // Context for a test key operation
+                        actx.0.insert("s3.lite admin API".to_string(), "ServerInfoHandler".to_string()); // Context for a test key operation
                         if let Err(err) = GlobalKMS.as_ref().unwrap().GenerateKey(&mut kms::GenerateKeyRequest {
                             Name: kmsKey.clone(),
                             AssociatedData: actx,

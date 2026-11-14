@@ -171,7 +171,7 @@ pub fn hasVersion(xl: Option<&xlMetaV2>, inclFreeVers: bool) -> bool {
 //	bucket: the object name in question
 pub fn shouldCheckForDangling(err: &Error, errs: &Vec<Option<Error>>, bucket: &str) -> bool {
     // Avoid data in .minio.sys for now
-    if bucket == minioMetaBucket {
+    if bucket == sysMetaBucket {
         return false;
     }
     // Check if we have a read quorum issue

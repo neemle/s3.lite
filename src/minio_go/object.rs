@@ -233,11 +233,11 @@ impl Object {
 
 impl std::io::Read for Object {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        let handle = tokio::runtime::Handle::try_current().map_err(|_| std::io::Error::new(std::io::ErrorKind::Other, "minio-go Object.Read needs a tokio runtime"))?;
+        let handle = tokio::runtime::Handle::try_current().map_err(|_| std::io::Error::new(std::io::ErrorKind::Other, "s3client Object.Read needs a tokio runtime"))?;
         let run = || handle.block_on(async { tokio::io::AsyncReadExt::read(self, buf).await });
         match handle.runtime_flavor() {
             tokio::runtime::RuntimeFlavor::MultiThread => tokio::task::block_in_place(run),
-            _ => Err(std::io::Error::new(std::io::ErrorKind::Other, "minio-go Object.Read: blocking read needs a multi-thread runtime")),
+            _ => Err(std::io::Error::new(std::io::ErrorKind::Other, "s3client Object.Read: blocking read needs a multi-thread runtime")),
         }
     }
 }

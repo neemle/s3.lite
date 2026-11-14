@@ -182,12 +182,12 @@ impl TierConfigMgr {
                 return Err(Error::new(errTierMissingCredentials.clone()));
             }
             cfg.GCS.as_mut().unwrap().Creds = base64::engine::general_purpose::URL_SAFE.encode(&creds.CredsJSON);
-        } else if tierType == madmin::MinIO {
+        } else if tierType == madmin::Srv {
             if creds.AccessKey == "" || creds.SecretKey == "" {
                 return Err(Error::new(errTierMissingCredentials.clone()));
             }
-            cfg.MinIO.as_mut().unwrap().AccessKey = creds.AccessKey.clone();
-            cfg.MinIO.as_mut().unwrap().SecretKey = creds.SecretKey.clone();
+            cfg.Srv.as_mut().unwrap().AccessKey = creds.AccessKey.clone();
+            cfg.Srv.as_mut().unwrap().SecretKey = creds.SecretKey.clone();
         }
 
         let d: Arc<dyn WarmBackend> = Arc::from(newWarmBackend(cfg.clone(), true).await?);
@@ -258,7 +258,7 @@ impl TierConfigMgr {
 
         // Encrypt json encoded tier configurations
         let mut metadata: HashMap<String, String> = HashMap::new();
-        let (encBr, oek) = newEncryptReader(&GlobalContext, Box::new(hash::ArcReaderIo(hr.clone())), Some(&crypto::S3 as &'static dyn crypto::Type), "", &[], minioMetaBucket, &tierConfigPath, &mut metadata, kms::Context::default()).await?;
+        let (encBr, oek) = newEncryptReader(&GlobalContext, Box::new(hash::ArcReaderIo(hr.clone())), Some(&crypto::S3 as &'static dyn crypto::Type), "", &[], sysMetaBucket, &tierConfigPath, &mut metadata, kms::Context::default()).await?;
 
         let info = ObjectInfo {
             Size: payloadSize,
@@ -317,7 +317,7 @@ impl TierConfigMgr {
 
         let (pr, opts) = globalTierConfigMgr.configReader(ctx).await?;
 
-        objAPI.PutObject(ctx, ObjectRef::new(minioMetaBucket, &tierConfigPath), pr, opts).await?;
+        objAPI.PutObject(ctx, ObjectRef::new(sysMetaBucket, &tierConfigPath), pr, opts).await?;
         Ok(())
     }
 

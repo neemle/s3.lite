@@ -80,12 +80,12 @@ pub const AmzBucketReplicationStatus: &str = "X-Amz-Replication-Status";
 // AmzSnowballExtract will trigger unpacking of an archive content
 pub const AmzSnowballExtract: &str = "X-Amz-Meta-Snowball-Auto-Extract";
 // SrvSnowballIgnoreDirs will skip creating empty directory objects.
-pub const MinIOSnowballIgnoreDirs: &str = "X-Amz-Meta-Minio-Snowball-Ignore-Dirs";
+pub const SrvSnowballIgnoreDirs: &str = "X-Amz-Meta-Minio-Snowball-Ignore-Dirs";
 // SrvSnowballIgnoreErrors will ignore recoverable errors, typically single files failing to upload.
 // An error will be printed to console instead.
-pub const MinIOSnowballIgnoreErrors: &str = "X-Amz-Meta-Minio-Snowball-Ignore-Errors";
+pub const SrvSnowballIgnoreErrors: &str = "X-Amz-Meta-Minio-Snowball-Ignore-Errors";
 // SrvSnowballPrefix will apply this prefix (plus / at end) to all extracted objects
-pub const MinIOSnowballPrefix: &str = "X-Amz-Meta-Minio-Snowball-Prefix";
+pub const SrvSnowballPrefix: &str = "X-Amz-Meta-Minio-Snowball-Prefix";
 
 // Object lock enabled
 pub const AmzObjectLockEnabled: &str = "x-amz-bucket-object-lock-enabled";
@@ -142,13 +142,13 @@ pub const AmzRequestID: &str = "x-amz-request-id";
 pub const AmzRequestHostID: &str = "x-amz-id-2";
 
 // Deployment id.
-pub const MinioDeploymentID: &str = "x-minio-deployment-id";
+pub const SrvDeploymentID: &str = "x-minio-deployment-id";
 
 // Peer call
-pub const MinIOPeerCall: &str = "x-minio-from-peer";
+pub const SrvPeerCall: &str = "x-minio-from-peer";
 
 // Server-Status
-pub const MinIOServerStatus: &str = "x-minio-server-status";
+pub const SrvServerStatus: &str = "x-minio-server-status";
 
 // Content Checksums
 pub const AmzChecksumAlgo: &str = "x-amz-checksum-algorithm";
@@ -170,70 +170,70 @@ pub const AmzMetaUUID: &str = "X-Amz-Meta-Uuid";
 pub const AmzMetaName: &str = "X-Amz-Meta-Name";
 
 // Delete special flag to force delete a bucket or a prefix
-pub const MinIOForceDelete: &str = "x-minio-force-delete";
+pub const SrvForceDelete: &str = "x-minio-force-delete";
 
 // Create special flag to force create a bucket
-pub const MinIOForceCreate: &str = "x-minio-force-create";
+pub const SrvForceCreate: &str = "x-minio-force-create";
 
 // Header indicates if the mtime should be preserved by client
-pub const MinIOSourceMTime: &str = "x-minio-source-mtime";
+pub const SrvSourceMTime: &str = "x-minio-source-mtime";
 
 // Header indicates if the etag should be preserved by client
-pub const MinIOSourceETag: &str = "x-minio-source-etag";
+pub const SrvSourceETag: &str = "x-minio-source-etag";
 
 // Writes expected write quorum
-pub const MinIOWriteQuorum: &str = "x-minio-write-quorum";
+pub const SrvWriteQuorum: &str = "x-minio-write-quorum";
 
 // Reads expected read quorum
-pub const MinIOReadQuorum: &str = "x-minio-read-quorum";
+pub const SrvReadQuorum: &str = "x-minio-read-quorum";
 
 // Indicates if we are using default storage class and there was problem loading config
 // if this header is set to "true"
-pub const MinIOStorageClassDefaults: &str = "x-minio-storage-class-defaults";
+pub const SrvStorageClassDefaults: &str = "x-minio-storage-class-defaults";
 
 // Reports number of drives currently healing
-pub const MinIOHealingDrives: &str = "x-minio-healing-drives";
+pub const SrvHealingDrives: &str = "x-minio-healing-drives";
 
 // Header indicates if the delete marker should be preserved by client
-pub const MinIOSourceDeleteMarker: &str = "x-minio-source-deletemarker";
+pub const SrvSourceDeleteMarker: &str = "x-minio-source-deletemarker";
 
 // Header indicates if the delete marker version needs to be purged.
-pub const MinIOSourceDeleteMarkerDelete: &str = "x-minio-source-deletemarker-delete";
+pub const SrvSourceDeleteMarkerDelete: &str = "x-minio-source-deletemarker-delete";
 
 // Header indicates permanent delete replication status.
-pub const MinIODeleteReplicationStatus: &str = "X-Minio-Replication-Delete-Status";
+pub const SrvDeleteReplicationStatus: &str = "X-Minio-Replication-Delete-Status";
 // Header indicates delete-marker replication status.
-pub const MinIODeleteMarkerReplicationStatus: &str = "X-Minio-Replication-DeleteMarker-Status";
+pub const SrvDeleteMarkerReplicationStatus: &str = "X-Minio-Replication-DeleteMarker-Status";
 // Header indicates if its a GET/HEAD proxy request for active-active replication
-pub const MinIOSourceProxyRequest: &str = "X-Minio-Source-Proxy-Request";
+pub const SrvSourceProxyRequest: &str = "X-Minio-Source-Proxy-Request";
 // Header indicates that this request is a replication request to create a REPLICA
-pub const MinIOSourceReplicationRequest: &str = "X-Minio-Source-Replication-Request";
+pub const SrvSourceReplicationRequest: &str = "X-Minio-Source-Replication-Request";
 // Header checks replication permissions without actually completing replication
-pub const MinIOSourceReplicationCheck: &str = "X-Minio-Source-Replication-Check";
+pub const SrvSourceReplicationCheck: &str = "X-Minio-Source-Replication-Check";
 // Header indicates replication reset status.
-pub const MinIOReplicationResetStatus: &str = "X-Minio-Replication-Reset-Status";
+pub const SrvReplicationResetStatus: &str = "X-Minio-Replication-Reset-Status";
 // Header indicating target cluster can receive delete marker replication requests because object has been replicated
-pub const MinIOTargetReplicationReady: &str = "X-Minio-Replication-Ready";
+pub const SrvTargetReplicationReady: &str = "X-Minio-Replication-Ready";
 // Header asking if cluster can receive delete marker replication request now.
-pub const MinIOCheckDMReplicationReady: &str = "X-Minio-Check-Replication-Ready";
+pub const SrvCheckDMReplicationReady: &str = "X-Minio-Check-Replication-Ready";
 // Header indiicates last tag update time on source
-pub const MinIOSourceTaggingTimestamp: &str = "X-Minio-Source-Replication-Tagging-Timestamp";
+pub const SrvSourceTaggingTimestamp: &str = "X-Minio-Source-Replication-Tagging-Timestamp";
 // Header indiicates last rtention update time on source
-pub const MinIOSourceObjectRetentionTimestamp: &str = "X-Minio-Source-Replication-Retention-Timestamp";
+pub const SrvSourceObjectRetentionTimestamp: &str = "X-Minio-Source-Replication-Retention-Timestamp";
 // Header indiicates last rtention update time on source
-pub const MinIOSourceObjectLegalHoldTimestamp: &str = "X-Minio-Source-Replication-LegalHold-Timestamp";
+pub const SrvSourceObjectLegalHoldTimestamp: &str = "X-Minio-Source-Replication-LegalHold-Timestamp";
 // Header indicates a Tag operation was performed on one/more peers successfully, though the
 // current cluster does not have the object yet. This is in a site/bucket replication scenario.
-pub const MinIOTaggingProxied: &str = "X-Minio-Tagging-Proxied";
+pub const SrvTaggingProxied: &str = "X-Minio-Tagging-Proxied";
 // Header indicates the actual replicated object size
 // In case of SSEC objects getting replicated (multipart) actual size would be needed at target
-pub const MinIOReplicationActualObjectSize: &str = "X-Minio-Replication-Actual-Object-Size";
+pub const SrvReplicationActualObjectSize: &str = "X-Minio-Replication-Actual-Object-Size";
 
 // predicted date/time of transition
-pub const MinIOTransition: &str = "X-Minio-Transition";
-pub const MinIOLifecycleCfgUpdatedAt: &str = "X-Minio-LifecycleConfig-UpdatedAt";
+pub const SrvTransition: &str = "X-Minio-Transition";
+pub const SrvLifecycleCfgUpdatedAt: &str = "X-Minio-LifecycleConfig-UpdatedAt";
 // SrvCompressed is returned when object is compressed
-pub const MinIOCompressed: &str = "X-Minio-Compressed";
+pub const SrvCompressed: &str = "X-Minio-Compressed";
 
 // SUBNET related
 pub const SubnetAPIKey: &str = "x-subnet-api-key";
@@ -247,5 +247,5 @@ pub const UploadID: &str = "uploadId";
 
 // http headers sent to webhook targets
 // Reports the version of s3.lite server
-pub const MinIOVersion: &str = "x-minio-version";
+pub const SrvVersion: &str = "x-minio-version";
 pub const WebhookEventPayloadCount: &str = "x-minio-webhook-payload-count";

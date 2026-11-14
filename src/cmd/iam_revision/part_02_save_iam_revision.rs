@@ -45,7 +45,7 @@ pub async fn saveIAMRevision(ctx: &Context, store: &dyn IAMStorageAPI, path: &st
     // TODO(port): Go type switch on store.(type); modelled with as_any downcasts
     let mut _lockGuard: Option<Box<dyn Any + Send>> = None;
     if let Some(s) = store.as_any().downcast_ref::<IAMObjectStore>() {
-        let lock = s.objAPI.as_ref().unwrap().NewNSLock(minioMetaBucket, &[&(path.to_string() + ".revision-lock")]);
+        let lock = s.objAPI.as_ref().unwrap().NewNSLock(sysMetaBucket, &[&(path.to_string() + ".revision-lock")]);
         let lc = lock.GetLock(&ctx, &globalOperationTimeout).await?;
         let lock2 = lock.clone();
         let lc2 = lc.clone();
@@ -85,7 +85,7 @@ pub async fn saveIAMRevision(ctx: &Context, store: &dyn IAMStorageAPI, path: &st
             }
         })));
         let sum = Sha256::digest(path.as_bytes());
-        let lock = concurrency::NewMutex(&session, &format!("{}/iam-revision-locks/{}", minioConfigPrefix, hex::encode(sum)));
+        let lock = concurrency::NewMutex(&session, &format!("{}/iam-revision-locks/{}", sysConfigPrefix, hex::encode(sum)));
         lock.Lock(&ctx).await?;
         // Revoking the session lease releases the lock, including on cancellation.
     }

@@ -81,8 +81,8 @@ impl adminAPIHandlers {
         let mut healthInfo = madmin::HealthInfo {
             TimeStamp: crate::domain::kernel::gotime::Now(),
             Version: madmin::HealthInfoVersion.to_string(),
-            Minio: madmin::MinioHealthInfo {
-                Info: madmin::MinioInfo {
+            Srv: madmin::SrvHealthInfo {
+                Info: madmin::SrvInfo {
                     DeploymentID: globalDeploymentID(),
                     ..Default::default()
                 },
@@ -118,7 +118,7 @@ impl adminAPIHandlers {
             }
         }
 
-        let nsLock = objectAPI.NewNSLock(minioMetaBucket, &["health-check-in-progress"]);
+        let nsLock = objectAPI.NewNSLock(sysMetaBucket, &["health-check-in-progress"]);
         let lkctx = match nsLock.GetLock(&ctx, &*newDynamicTimeout(deadline, deadline)).await {
             Ok(l) => l,
             Err(err) => { // returns a locked lock
@@ -367,7 +367,7 @@ pub async fn getClusterMetaInfo(ctx: &Context) -> Vec<u8> {
             let mut ci = madmin::ClusterRegistrationInfo::default();
             ci.Info.NoOfServerPools = globalEndpoints.read().len() as i64;
             ci.Info.NoOfServers = totalNodeCount();
-            ci.Info.MinioVersion = Version.to_string();
+            ci.Info.SrvVersion = Version.to_string();
 
             // `si` is scoped so it is not kept alive across the later await points.
             {
@@ -387,7 +387,7 @@ pub async fn getClusterMetaInfo(ctx: &Context) -> Vec<u8> {
             ci.Info.NoOfObjects = dataUsageInfo.ObjectsTotalCount;
 
             ci.DeploymentID = globalDeploymentID();
-            ci.ClusterName = format!("{}-servers-{}-disks-{}", ci.Info.NoOfServers, ci.Info.NoOfDrives, ci.Info.MinioVersion);
+            ci.ClusterName = format!("{}-servers-{}-disks-{}", ci.Info.NoOfServers, ci.Info.NoOfDrives, ci.Info.SrvVersion);
 
             tokio::select! {
                 _ = resultTx.send(ci) => {}

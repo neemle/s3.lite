@@ -26,7 +26,7 @@ pub async fn collectLocalMetrics(types: madmin::MetricType, opts: &collectMetric
         return m;
     }
 
-    let mut byHostName = globalMinioAddr.read().clone();
+    let mut byHostName = globalSrvAddr.read().clone();
     if opts.hosts.len() > 0 {
         let endpoints = globalEndpoints.read().clone();
         let localNodeName = globalLocalNodeName.read().clone();

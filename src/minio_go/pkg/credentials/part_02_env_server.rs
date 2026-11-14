@@ -4,9 +4,9 @@ use parking_lot::Mutex;
 use super::*;
 
 #[derive(Debug, Clone, Default)]
-pub struct EnvMinio;
+pub struct EnvServer;
 
-impl Provider for EnvMinio {
+impl Provider for EnvServer {
     fn Retrieve(&self) -> Result<Value> {
         let id = std::env::var("MINIO_ROOT_USER").or_else(|_| std::env::var("MINIO_ACCESS_KEY")).unwrap_or_default();
         let secret = std::env::var("MINIO_ROOT_PASSWORD").or_else(|_| std::env::var("MINIO_SECRET_KEY")).unwrap_or_default();
@@ -17,8 +17,8 @@ impl Provider for EnvMinio {
     }
 }
 
-pub fn NewEnvMinio() -> Credentials {
-    New(Box::new(EnvMinio))
+pub fn NewEnvSrv() -> Credentials {
+    New(Box::new(EnvServer))
 }
 
 // A Chain will search for a provider which returns credentials

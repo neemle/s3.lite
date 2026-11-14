@@ -185,8 +185,8 @@ impl objectAPIHandlers {
             let mut srcRetentionTS = time::Time::default();
             let mut srcLegalholdTS = time::Time::default();
             if replicaTrusted {
-                srcRetentionTS = time::Parse(time::RFC3339, r.Header.Get(xhttp::MinIOSourceObjectRetentionTimestamp).trim()).unwrap_or_default();
-                srcLegalholdTS = time::Parse(time::RFC3339, r.Header.Get(xhttp::MinIOSourceObjectLegalHoldTimestamp).trim()).unwrap_or_default();
+                srcRetentionTS = time::Parse(time::RFC3339, r.Header.Get(xhttp::SrvSourceObjectRetentionTimestamp).trim()).unwrap_or_default();
+                srcLegalholdTS = time::Parse(time::RFC3339, r.Header.Get(xhttp::SrvSourceObjectLegalHoldTimestamp).trim()).unwrap_or_default();
                 let versionID = r.Form.Get(xhttp::VersionID).trim().to_string();
                 if versionID != "" {
                     match replicaStoredLock(&ctx, &getObjectInfo, &bucket, &object, &versionID).await {

@@ -293,7 +293,7 @@ fn tier_config_mgr_uses_the_go_key() {
     let got = &tiers["WARM"];
     assert_eq!((got.Version.as_str(), got.Name.as_str(), got.Type.0), ("v1", "WARM", 1));
     assert_eq!(got.S3.as_ref().unwrap().Endpoint, "https://s3.example");
-    assert!(got.Azure.is_none() && got.GCS.is_none() && got.MinIO.is_none());
+    assert!(got.Azure.is_none() && got.GCS.is_none() && got.Srv.is_none());
     drop(tiers);
     // re-encoding the decoded manager is stable
     assert_eq!(other.MarshalMsg(Vec::new()).unwrap(), b);

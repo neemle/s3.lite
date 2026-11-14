@@ -242,7 +242,7 @@ pub fn generateListBucketsResponse(buckets: &[BucketInfo]) -> ListBucketsRespons
     let mut listbuckets: Vec<Bucket> = Vec::with_capacity(buckets.len());
     let mut data = ListBucketsResponse::default();
     let owner = Owner {
-        ID: globalMinioDefaultOwnerID.to_string(),
+        ID: globalSrvDefaultOwnerID.to_string(),
         DisplayName: "minio".to_string(),
     };
 
@@ -276,7 +276,7 @@ pub fn cleanReservedKeys(metadata: &HashMap<String, String>) -> HashMap<String, 
     }
 
     let mut toRemove: Vec<String> = Vec::new();
-    for k in cleanMinioInternalMetadataKeys(&m).keys() {
+    for k in cleanSrvInternalMetadataKeys(&m).keys() {
         if stringsHasPrefixFold(k, ReservedMetadataPrefixLower) {
             // Do not need to send any internal metadata
             // values to client.
@@ -304,7 +304,7 @@ pub async fn generateListVersionsResponse(ctx: &Context, bucket: &str, prefix: &
     let mut versions: Vec<ObjectVersion> = Vec::with_capacity(resp.Objects.len());
 
     let owner = Owner {
-        ID: globalMinioDefaultOwnerID.to_string(),
+        ID: globalSrvDefaultOwnerID.to_string(),
         DisplayName: "minio".to_string(),
     };
     let mut data = ListVersionsResponse::default();
@@ -328,7 +328,7 @@ pub async fn generateListVersionsResponse(ctx: &Context, bucket: &str, prefix: &
         if object.StorageClass != "" {
             content.Object.StorageClass = filterStorageClass(ctx, &object.StorageClass);
         } else {
-            content.Object.StorageClass = globalMinioDefaultStorageClass.to_string();
+            content.Object.StorageClass = globalSrvDefaultStorageClass.to_string();
         }
         if tagErr == ErrNone {
             content.Object.UserTags = object.UserTags.clone();

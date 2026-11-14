@@ -32,14 +32,14 @@ impl IAMObjectStore {
         let iamOS = self;
         if iamConfigNameUnstorable(objPath) {
             // What a single drive reports for the same key.
-            return Err(ObjectNameInvalid { Bucket: minioMetaBucket.to_string(), Object: objPath.to_string(), ..Default::default() }.into());
+            return Err(ObjectNameInvalid { Bucket: sysMetaBucket.to_string(), Object: objPath.to_string(), ..Default::default() }.into());
         }
         let mut data = jsoniter::MarshalAny(item)?; // jsoniter.ConfigCompatibleWithStandardLibrary
         let plain = data.clone();
         let gkms = GlobalKMS.read().clone();
         if let Some(gkms) = gkms {
             data = config::EncryptBytes(&gkms, &data, &kms::Context::from([
-                (minioMetaBucket.to_string(), path::Join(&[minioMetaBucket, objPath])),
+                (sysMetaBucket.to_string(), path::Join(&[sysMetaBucket, objPath])),
             ])).await?;
         }
         saveConfig(ctx, &iamOS.api(), objPath, &data).await?;

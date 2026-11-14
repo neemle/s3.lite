@@ -211,7 +211,7 @@ impl objectAPIHandlers {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(trustErr), &r.URL);
             return;
         }
-        if r.Header.contains_key(xhttp::MinIOSourceReplicationCheck) {
+        if r.Header.contains_key(xhttp::SrvSourceReplicationCheck) {
             // requests to just validate replication settings and permissions are not allowed to write data
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrReplicationPermissionCheckError), &r.URL);
             return;
@@ -499,7 +499,7 @@ impl objectAPIHandlers {
             }
         };
 
-        if r.Header.Get(xMinIOExtract) == "true" && HasSuffix(&object, archiveExt) {
+        if r.Header.Get(xSrvExtract) == "true" && HasSuffix(&object, archiveExt) {
             let opts = ObjectOptions { VersionID: objInfo.VersionID.clone(), MTime: objInfo.ModTime.clone(), ..Default::default() };
             if let Err(err) = updateObjectMetadataWithZipInfo(&ctx, objectAPI.clone(), &bucket, &object, opts).await {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);

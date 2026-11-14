@@ -138,7 +138,7 @@ impl IAMObjectStore {
             logger::Info(&format!("Policy docs load took {:.2}s (for {} items)", took.as_secs_f64(), policiesList.len()), &[]);
         }
 
-        if iamOS.usersSysType == MinIOUsersSysType {
+        if iamOS.usersSysType == SrvUsersSysType {
             bootstrapTraceMsgFirstTime("loading regular IAM users");
             let regUsersLoadStartTime = UTCNow();
             let mut regUsersList: Vec<String> = listedConfigItems.get(usersListKey).cloned().unwrap_or_default();
@@ -363,7 +363,7 @@ pub fn listIAMConfigItems(ctx: &Context, objAPI: Arc<dyn ObjectLayer>, pathPrefi
         // Allocate new results channel to receive ObjectInfo.
         let (objInfoTx, mut objInfoCh) = tokio::sync::mpsc::channel::<itemOrErr<ObjectInfo>>(1);
 
-        if let Err(err) = objAPI.Walk(&ctx, BucketPrefix::new(minioMetaBucket, &pathPrefix), objInfoTx, WalkOptions::default()).await {
+        if let Err(err) = objAPI.Walk(&ctx, BucketPrefix::new(sysMetaBucket, &pathPrefix), objInfoTx, WalkOptions::default()).await {
             tokio::select! {
                 _ = ch.send(itemOrErr { Err: Some(err), Item: String::new() }) => {}
                 _ = ctx.Done() => {}

@@ -27,7 +27,7 @@ pub const prometheusPublic: &str = "public";
 // registerMetricsRouter - add handler functions for metrics.
 pub fn registerMetricsRouter(router: &mut mux::Router) {
     // metrics router
-    let metricsRouter = router.NewRoute().PathPrefix(minioReservedBucketPath).Subrouter();
+    let metricsRouter = router.NewRoute().PathPrefix(sysReservedBucketPath).Subrouter();
     let authType: prometheusAuthType = env::Get(EnvPrometheusAuthType, prometheusJWT).to_lowercase();
 
     let mut auth: fn(http::Handler) -> http::Handler = AuthMiddleware;

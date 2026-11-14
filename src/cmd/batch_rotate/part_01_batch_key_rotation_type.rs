@@ -114,7 +114,7 @@ impl BatchJobKeyRotateEncryption {
         let ctx = batchKeyRotateContext(&e.Context)?;
         if GlobalKMS.is_some() {
             let mut probe = ctx.0.clone();
-            probe.insert("MinIO batch API".to_string(), "batchrotate".to_string()); // Context for a test key operation
+            probe.insert("s3.lite batch API".to_string(), "batchrotate".to_string()); // Context for a test key operation
             GlobalKMS
                 .as_ref()
                 .unwrap()

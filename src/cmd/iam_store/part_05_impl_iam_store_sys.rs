@@ -115,7 +115,7 @@ impl IAMStoreSys {
                     if !pset.Contains(policy) {
                         return true;
                     }
-                    if self.getUsersSysType() == MinIOUsersSysType {
+                    if self.getUsersSysType() == SrvUsersSysType {
                         if !cache.iamUsersMap.contains_key(&u) {
                             // happens when account is deleted or
                             // expired.
@@ -177,7 +177,7 @@ impl IAMStoreSys {
             let mut groups: Vec<String> = Vec::new();
             cache.iamUserPolicyMap.Range(|u: String, mp: MappedPolicy| -> bool {
                 let pset = mp.policySet();
-                if self.getUsersSysType() == MinIOUsersSysType {
+                if self.getUsersSysType() == SrvUsersSysType {
                     if !cache.iamUsersMap.contains_key(&u) {
                         // This case can happen when a temporary account is
                         // deleted or expired - remove it from userPolicyMap.

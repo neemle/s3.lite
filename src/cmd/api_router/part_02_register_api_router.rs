@@ -45,7 +45,7 @@ pub fn registerAPIRouter(router: &mux::Router) {
                 // All other `<bucket>.<namespace>.svc.<cluster_domain>`
                 // makes sure that buckets are routed through this matcher
                 // to match for `<bucket>`
-                host != format!("{}.{}", minioReservedBucket, domainNameC)
+                host != format!("{}.{}", sysReservedBucket, domainNameC)
             }).Host(&format!("{{bucket:.+}}.{}", domainName)).Subrouter());
         } else {
             routers.push(apiRouter.Host(&format!("{{bucket:.+}}.{}", domainName)).Subrouter());

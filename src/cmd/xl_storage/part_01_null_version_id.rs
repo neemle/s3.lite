@@ -207,10 +207,10 @@ pub async fn makeFormatErasureMetaVolumes(disk: Option<&xlStorage>) -> Result<()
         Some(d) => d,
     };
     let volumes: Vec<String> = vec![
-        minioMetaTmpDeletedBucket.to_string(), // creates .minio.sys/tmp as well as .minio.sys/tmp/.trash
-        minioMetaMultipartBucket.to_string(),  // creates .minio.sys/multipart
+        sysMetaTmpDeletedBucket.to_string(), // creates .minio.sys/tmp as well as .minio.sys/tmp/.trash
+        sysMetaMultipartBucket.to_string(),  // creates .minio.sys/multipart
         dataUsageBucket.to_string(),           // creates .minio.sys/buckets
-        minioConfigBucket.to_string(),         // creates .minio.sys/config
+        sysConfigBucket.to_string(),         // creates .minio.sys/config
     ];
     // Attempt to create s3.lite internal buckets.
     disk.MakeVolBulk(&context::TODO(), volumes).await

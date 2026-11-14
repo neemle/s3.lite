@@ -160,12 +160,12 @@ impl crate::madmin::TierGCS {
     }
 }
 
-impl crate::madmin::TierMinIO {
+impl crate::madmin::TierSrv {
     pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         Ok(tier_write(b, &[("Endpoint", TV::S(&self.Endpoint)), ("AccessKey", TV::S(&self.AccessKey)), ("SecretKey", TV::S(&self.SecretKey)), ("Bucket", TV::S(&self.Bucket)), ("Prefix", TV::S(&self.Prefix)), ("Region", TV::S(&self.Region))]))
     }
     pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        tier_read(bts, "TierMinIO", |k, r| match k {
+        tier_read(bts, "TierSrv", |k, r| match k {
             "Name" => tier_str(&mut self.Name, r, k),
             "Endpoint" => tier_str(&mut self.Endpoint, r, k),
             "AccessKey" => tier_str(&mut self.AccessKey, r, k),
@@ -234,7 +234,7 @@ impl crate::madmin::TierConfig {
             Some(t) => msgp::Wrap(t.MarshalMsg(o), &["GCS"])?,
         };
         o = msgp::AppendString(o, "MinIO");
-        o = match &self.MinIO {
+        o = match &self.Srv {
             None => msgp::AppendNil(o),
             Some(t) => msgp::Wrap(t.MarshalMsg(o), &["MinIO"])?,
         };
@@ -251,7 +251,7 @@ impl crate::madmin::TierConfig {
             "S3" => if msgp::IsNil(r) { Ok(Some(msgp::Wrap(msgp::ReadNilBytes(r), &[k])?)) } else { let mut t = crate::madmin::TierS3::default(); let n = msgp::Wrap(t.UnmarshalMsg(r), &[k])?; self.S3 = Some(t); Ok(Some(n)) },
             "Azure" => if msgp::IsNil(r) { Ok(Some(msgp::Wrap(msgp::ReadNilBytes(r), &[k])?)) } else { let mut t = crate::madmin::TierAzure::default(); let n = msgp::Wrap(t.UnmarshalMsg(r), &[k])?; self.Azure = Some(t); Ok(Some(n)) },
             "GCS" => if msgp::IsNil(r) { Ok(Some(msgp::Wrap(msgp::ReadNilBytes(r), &[k])?)) } else { let mut t = crate::madmin::TierGCS::default(); let n = msgp::Wrap(t.UnmarshalMsg(r), &[k])?; self.GCS = Some(t); Ok(Some(n)) },
-            "MinIO" => if msgp::IsNil(r) { Ok(Some(msgp::Wrap(msgp::ReadNilBytes(r), &[k])?)) } else { let mut t = crate::madmin::TierMinIO::default(); let n = msgp::Wrap(t.UnmarshalMsg(r), &[k])?; self.MinIO = Some(t); Ok(Some(n)) },
+            "MinIO" => if msgp::IsNil(r) { Ok(Some(msgp::Wrap(msgp::ReadNilBytes(r), &[k])?)) } else { let mut t = crate::madmin::TierSrv::default(); let n = msgp::Wrap(t.UnmarshalMsg(r), &[k])?; self.Srv = Some(t); Ok(Some(n)) },
             _ => Ok(None),
         })
     }

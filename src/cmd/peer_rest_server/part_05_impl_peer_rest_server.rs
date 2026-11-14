@@ -350,7 +350,7 @@ impl peerRESTServer {
     pub async fn HealBucketHandler(&self, mss: &mut grid::MSS) -> (grid::JSON<madmin::HealResultItem>, Option<grid::RemoteErr>) {
         let np = madminHealResultItem.NewJSON();
         let bucket = mss.Get(peerS3Bucket);
-        if isMinioMetaBucket(&bucket) {
+        if isSysMetaBucket(&bucket) {
             return (np, grid::NewRemoteErr(Some(&errInvalidArgument.clone_err())));
         }
 

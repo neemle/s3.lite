@@ -13,7 +13,7 @@ pub fn checkHealth(w: &mut dyn xhttp::ResponseWriter) -> Option<Arc<dyn ObjectLa
     let objLayer = newObjectLayerFn();
     let objLayer = match objLayer {
         None => {
-            w.Header().Set(xhttp::MinIOServerStatus, unavailable);
+            w.Header().Set(xhttp::SrvServerStatus, unavailable);
             writeResponse(w, http::StatusServiceUnavailable, &[], mimeNone);
             return None;
         }
@@ -22,13 +22,13 @@ pub fn checkHealth(w: &mut dyn xhttp::ResponseWriter) -> Option<Arc<dyn ObjectLa
 
     // a nil sys (Go: nil receiver) is not initialized
     if !globalBucketMetadataSys.read().as_ref().map_or(false, |sys| sys.Initialized()) {
-        w.Header().Set(xhttp::MinIOServerStatus, "bucket-metadata-offline");
+        w.Header().Set(xhttp::SrvServerStatus, "bucket-metadata-offline");
         writeResponse(w, http::StatusServiceUnavailable, &[], mimeNone);
         return None;
     }
 
     if !globalIAMSys.read().as_ref().map_or(false, |sys| sys.Initialized()) {
-        w.Header().Set(xhttp::MinIOServerStatus, "iam-offline");
+        w.Header().Set(xhttp::SrvServerStatus, "iam-offline");
         writeResponse(w, http::StatusServiceUnavailable, &[], mimeNone);
         return None;
     }
@@ -55,11 +55,11 @@ pub async fn ClusterCheckHandler(w: &mut dyn xhttp::ResponseWriter, r: &mut http
         ..Default::default()
     };
     let result = objLayer.Health(&ctx, opts.clone()).await;
-    w.Header().Set(xhttp::MinIOWriteQuorum, &result.WriteQuorum.to_string());
-    w.Header().Set(xhttp::MinIOStorageClassDefaults, &result.UsingDefaults.to_string());
+    w.Header().Set(xhttp::SrvWriteQuorum, &result.WriteQuorum.to_string());
+    w.Header().Set(xhttp::SrvStorageClassDefaults, &result.UsingDefaults.to_string());
     // return how many drives are being healed if any
     if result.HealingDrives > 0 {
-        w.Header().Set(xhttp::MinIOHealingDrives, &result.HealingDrives.to_string());
+        w.Header().Set(xhttp::SrvHealingDrives, &result.HealingDrives.to_string());
     }
     if !result.Healthy {
         // As a maintenance call we are purposefully asked to be taken
@@ -94,11 +94,11 @@ pub async fn ClusterReadCheckHandler(w: &mut dyn xhttp::ResponseWriter, r: &mut 
         ..Default::default()
     };
     let result = objLayer.Health(&ctx, opts.clone()).await;
-    w.Header().Set(xhttp::MinIOReadQuorum, &result.ReadQuorum.to_string());
-    w.Header().Set(xhttp::MinIOStorageClassDefaults, &result.UsingDefaults.to_string());
+    w.Header().Set(xhttp::SrvReadQuorum, &result.ReadQuorum.to_string());
+    w.Header().Set(xhttp::SrvStorageClassDefaults, &result.UsingDefaults.to_string());
     // return how many drives are being healed if any
     if result.HealingDrives > 0 {
-        w.Header().Set(xhttp::MinIOHealingDrives, &result.HealingDrives.to_string());
+        w.Header().Set(xhttp::SrvHealingDrives, &result.HealingDrives.to_string());
     }
     if !result.HealthyRead {
         // As a maintenance call we are purposefully asked to be taken
@@ -119,9 +119,9 @@ pub async fn ClusterReadCheckHandler(w: &mut dyn xhttp::ResponseWriter, r: &mut 
 // if configured.
 pub async fn ReadinessCheckHandler(w: &mut dyn xhttp::ResponseWriter, r: &mut http::Request) {
     if newObjectLayerFn().is_none() {
-        w.Header().Set(xhttp::MinIOServerStatus, unavailable); // Service not initialized yet
+        w.Header().Set(xhttp::SrvServerStatus, unavailable); // Service not initialized yet
     }
-    if r.Header.Get(xhttp::MinIOPeerCall) != "" {
+    if r.Header.Get(xhttp::SrvPeerCall) != "" {
         writeResponse(w, http::StatusOK, &[], mimeNone);
         return;
     }
@@ -178,9 +178,9 @@ pub async fn ReadinessCheckHandler(w: &mut dyn xhttp::ResponseWriter, r: &mut ht
 // in K8S environments. Therefore, it does not contact external systems.
 pub async fn LivenessCheckHandler(w: &mut dyn xhttp::ResponseWriter, r: &mut http::Request) {
     if newObjectLayerFn().is_none() {
-        w.Header().Set(xhttp::MinIOServerStatus, unavailable); // Service not initialized yet
+        w.Header().Set(xhttp::SrvServerStatus, unavailable); // Service not initialized yet
     }
-    if r.Header.Get(xhttp::MinIOPeerCall) != "" {
+    if r.Header.Get(xhttp::SrvPeerCall) != "" {
         writeResponse(w, http::StatusOK, &[], mimeNone);
         return;
     }

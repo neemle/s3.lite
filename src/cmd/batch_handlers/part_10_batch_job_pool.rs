@@ -123,7 +123,7 @@ impl BatchJobPool {
                 _ = tokio::time::sleep(wait) => {
                     let (resultsTx, mut results) = tokio::sync::mpsc::channel::<itemOrErr<ObjectInfo>>(100);
                     let (ctx, cancel) = context::WithCancel(&j.ctx);
-                    if let Err(err) = j.objLayer.Walk(&ctx, BucketPrefix::new(minioMetaBucket, batchJobReportsPrefix), resultsTx, WalkOptions::default()).await {
+                    if let Err(err) = j.objLayer.Walk(&ctx, BucketPrefix::new(sysMetaBucket, batchJobReportsPrefix), resultsTx, WalkOptions::default()).await {
                         batchLogIf(&j.ctx, Some(&err), &[]);
                         cancel();
                         wait = randomWait();
@@ -192,7 +192,7 @@ impl BatchJobPool {
         let (resultsTx, mut results) = tokio::sync::mpsc::channel::<itemOrErr<ObjectInfo>>(100);
         let (ctx, cancel) = context::WithCancel(&j.ctx);
         // defer cancel() -- called at each return below
-        if let Err(err) = j.objLayer.Walk(&ctx, BucketPrefix::new(minioMetaBucket, batchJobPrefix), resultsTx, WalkOptions::default()).await {
+        if let Err(err) = j.objLayer.Walk(&ctx, BucketPrefix::new(sysMetaBucket, batchJobPrefix), resultsTx, WalkOptions::default()).await {
             batchLogIf(&j.ctx, Some(&err), &[]);
             cancel();
             return true;

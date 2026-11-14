@@ -53,7 +53,7 @@ pub async fn healBucketLocal(ctx: &Context, bucket: &str, opts: madmin::HealOpts
             beforeState.lock()[index] = madmin::DriveStateOk.to_string();
             afterState.lock()[index] = madmin::DriveStateOk.to_string();
 
-            if bucket == minioReservedBucket {
+            if bucket == sysReservedBucket {
                 return Ok(());
             }
 
@@ -105,7 +105,7 @@ pub async fn healBucketLocal(ctx: &Context, bucket: &str, opts: madmin::HealOpts
     }
 
     // check dangling and delete bucket only if its not a meta bucket
-    if !isMinioMetaBucketName(bucket) && !isAllBucketsNotFound(&errs) && opts.Remove {
+    if !isSysMetaBucketName(bucket) && !isAllBucketsNotFound(&errs) && opts.Remove {
         let g = errgroup::WithNErrs(localDrives.len());
         for index in 0..localDrives.len() {
             let localDrive = localDrives[index].clone();
@@ -249,7 +249,7 @@ pub async fn getBucketInfoLocal(ctx: &Context, bucket: &str, opts: BucketOptions
             let volInfo = match localDrive.StatVol(&ctx, bucket.to_string()).await {
                 Err(err) => {
                     if opts.Deleted {
-                        let dvi = localDrive.StatVol(&ctx, (pathJoin(&[minioMetaBucket, bucketMetaPrefix, deletedBucketsPrefix, &bucket])).to_string()).await;
+                        let dvi = localDrive.StatVol(&ctx, (pathJoin(&[sysMetaBucket, bucketMetaPrefix, deletedBucketsPrefix, &bucket])).to_string()).await;
                         match dvi {
                             Err(derr) => return Err(err),
                             Ok(dvi) => {

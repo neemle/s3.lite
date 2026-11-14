@@ -123,8 +123,8 @@ pub fn fetchHealthInfo(healthCtx: Context, objectAPI: Arc<dyn ObjectLayer>, quer
             if !globalIsDistErasure.load(std::sync::atomic::Ordering::SeqCst) {
                 // FS mode - single server - hard code to `server1`
                 let mut anonCmdLine = cmdLine.replace(globalLocalNodeName.read().as_str(), "server1");
-                if globalMinioConsoleHost.read().len() > 0 {
-                    anonCmdLine = anonCmdLine.replace(globalMinioConsoleHost.read().as_str(), "server1");
+                if globalSrvConsoleHost.read().len() > 0 {
+                    anonCmdLine = anonCmdLine.replace(globalSrvConsoleHost.read().as_str(), "server1");
                 }
                 return anonCmdLine;
             }
@@ -323,13 +323,13 @@ pub fn fetchHealthInfo(healthCtx: Context, objectAPI: Arc<dyn ObjectLayer>, quer
         if query.Get("minioconfig") == "true" {
             match readServerConfig(&healthCtx, &*objectAPI, &[]).await {
                 Err(err) => {
-                    healthInfo.Minio.Config = madmin::MinioConfig {
+                    healthInfo.Srv.Config = madmin::SrvConfig {
                         Error: err.to_string(),
                         ..Default::default()
                     };
                 }
                 Ok(config) => {
-                    healthInfo.Minio.Config = madmin::MinioConfig {
+                    healthInfo.Srv.Config = madmin::SrvConfig {
                         Config: serde_json::to_value(config.RedactSensitiveInfo()).unwrap_or_default(),
                         ..Default::default()
                     };
@@ -414,7 +414,7 @@ pub fn fetchHealthInfo(healthCtx: Context, objectAPI: Arc<dyn ObjectLayer>, quer
                     NumCPU: server.NumCPU,
                     RuntimeVersion: server.RuntimeVersion.clone(),
                     GCStats: server.GCStats.clone(),
-                    MinioEnvVars: server.MinioEnvVars.clone(),
+                    SrvEnvVars: server.SrvEnvVars.clone(),
                     ..Default::default()
                 });
             }
@@ -422,7 +422,7 @@ pub fn fetchHealthInfo(healthCtx: Context, objectAPI: Arc<dyn ObjectLayer>, quer
             let tls = getTLSInfo();
             let isK8s = IsKubernetes();
             let isDocker = IsDocker();
-            healthInfo.Minio.Info = madmin::MinioInfo {
+            healthInfo.Srv.Info = madmin::SrvInfo {
                 Mode: infoMessage.Mode.clone(),
                 Domain: infoMessage.Domain.clone(),
                 Region: infoMessage.Region.clone(),

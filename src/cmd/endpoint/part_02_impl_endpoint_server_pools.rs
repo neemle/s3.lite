@@ -128,11 +128,11 @@ impl EndpointServerPools {
                 }
             }
         }
-        let mut host = globalMinioHost.read().clone();
+        let mut host = globalSrvHost.read().clone();
         if host == "" {
             host = sortIPs(localIP4.ToSlice())[0].clone();
         }
-        format!("{}://{}", getURLScheme(globalIsTLS.load(std::sync::atomic::Ordering::SeqCst)), net::JoinHostPort(&host, &globalMinioPort.read()))
+        format!("{}://{}", getURLScheme(globalIsTLS.load(std::sync::atomic::Ordering::SeqCst)), net::JoinHostPort(&host, &globalSrvPort.read()))
     }
 
     // LocalDisksPaths returns the disk paths of the local disks
@@ -324,7 +324,7 @@ impl EndpointServerPools {
                 let peer = endpoint.URL.Host.clone();
                 if endpoint.IsLocal {
                     let (_, port) = mustSplitHostPort(&peer);
-                    if port == *globalMinioPort.read() {
+                    if port == *globalSrvPort.read() {
                         if local == "" {
                             local = peer.clone();
                         }

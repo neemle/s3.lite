@@ -280,7 +280,7 @@ impl PutObjectOptions {
         }
         for (k, v) in self.UserMetadata.iter() {
             let lk = k.to_lowercase();
-            if isAmzHeader(&lk) || isStandardHeader(&lk) || isStorageClassHeader(&lk) || isMinioHeader(&lk) {
+            if isAmzHeader(&lk) || isStandardHeader(&lk) || isStorageClassHeader(&lk) || isSrvHeader(&lk) {
                 set(k, v);
             } else {
                 set(&format!("X-Amz-Meta-{}", k), v);
@@ -332,7 +332,7 @@ pub(super) fn isStorageClassHeader(lk: &str) -> bool {
     lk == "x-amz-storage-class"
 }
 
-pub(super) fn isMinioHeader(lk: &str) -> bool {
+pub(super) fn isSrvHeader(lk: &str) -> bool {
     lk.starts_with("x-minio-")
 }
 

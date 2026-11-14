@@ -64,19 +64,19 @@ pub fn bgFormatErasureCleanupTmp(diskPath: &str) {
     // In this example, `33a58b40-aecc-4c9f-a22f-ff17bfa33b62` directory contains
     // temporary objects from one of the previous runs of s3.lite.
     let tmpID = mustGetUUID();
-    let tmpOld = pathJoin(&[diskPath, &(minioMetaTmpBucket.to_string() + "-old"), &tmpID]);
-    if let Err(err) = renameAll(&pathJoin(&[diskPath, minioMetaTmpBucket]), &tmpOld, diskPath) {
+    let tmpOld = pathJoin(&[diskPath, &(sysMetaTmpBucket.to_string() + "-old"), &tmpID]);
+    if let Err(err) = renameAll(&pathJoin(&[diskPath, sysMetaTmpBucket]), &tmpOld, diskPath) {
         if !errors::Is(&err, &errFileNotFound) {
             storageLogIf(&GlobalContext, Some(&anyhow!("unable to rename ({} -> {}) {}, drive may be faulty, please investigate",
-                pathJoin(&[diskPath, minioMetaTmpBucket]),
+                pathJoin(&[diskPath, sysMetaTmpBucket]),
                 tmpOld,
                 osErrToFileErr(Some(err)).unwrap())), &[]);
         }
     }
 
-    if let Err(err) = mkdirAll(&pathJoin(&[diskPath, minioMetaTmpDeletedBucket]), crate::vendor::os::FileMode(0o777), diskPath) {
+    if let Err(err) = mkdirAll(&pathJoin(&[diskPath, sysMetaTmpDeletedBucket]), crate::vendor::os::FileMode(0o777), diskPath) {
         storageLogIf(&GlobalContext, Some(&anyhow!("unable to create ({}) {}, drive may be faulty, please investigate",
-            pathJoin(&[diskPath, minioMetaTmpBucket]),
+            pathJoin(&[diskPath, sysMetaTmpBucket]),
             err)), &[]);
     }
 
@@ -95,7 +95,7 @@ pub fn bgFormatErasureCleanupTmp(diskPath: &str) {
 
     // Remove the entire folder in case there are leftovers that didn't get cleaned up before restart.
     {
-        let p = pathJoin(&[diskPath, &(minioMetaTmpBucket.to_string() + "-old")]);
+        let p = pathJoin(&[diskPath, &(sysMetaTmpBucket.to_string() + "-old")]);
         tokio::task::spawn_blocking(move || {
             let _ = removeAll(&p);
         });
@@ -137,7 +137,7 @@ pub async fn isServerResolvable(endpoint: &Endpoint, timeout: Duration) -> Resul
 
     let mut req = http::NewRequestWithContext(&ctx, http::MethodGet, &serverURL.String(), None)?;
     // Indicate that the liveness check for a peer call
-    req.Header.Set(xhttp::MinIOPeerCall, "true");
+    req.Header.Set(xhttp::SrvPeerCall, "true");
 
     let resp = httpClient.Do(req).await?;
     xhttp::DrainBody(Some(Box::new(resp.Body)));
@@ -325,7 +325,7 @@ pub async fn waitForFormatErasure(firstDisk: bool, endpoints: &Endpoints, poolCo
 
             // Set the deployment ID here to avoid races.
             xhttp::SetDeploymentID(&format.ID);
-            xhttp::SetMinIOVersion(Version);
+            xhttp::SetSrvVersion(Version);
             Ok((storageDisks, format))
         }
         Err(err) => Err(err),

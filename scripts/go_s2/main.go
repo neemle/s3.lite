@@ -1,4 +1,4 @@
-// Command go_s2 produces and verifies compression test vectors with the exact Go libraries that Silo/MinIO
+// Command go_s2 produces and verifies compression test vectors with the exact Go libraries that s3.lite
 // uses (klauspost/compress s2, zstd, gzip; golang/snappy). It is run by scripts/gen_go_s2.sh inside the
 // golang container and never ships in the product.
 //
@@ -137,7 +137,7 @@ type Case struct {
 	Plain  Plain  `json:"plain"`
 	SHA256 string `json:"sha256"`
 	Opts   string `json:"opts"`
-	// Index (s2stream only): Go's CloseIndex output, full and as stored by MinIO (RemoveIndexHeaders).
+	// Index (s2stream only): Go's CloseIndex output, full and as stored by s3.lite (RemoveIndexHeaders).
 	IndexFile         string      `json:"index_file,omitempty"`
 	IndexStrippedFile string      `json:"index_stripped_file,omitempty"`
 	IndexTotalUncomp  int64       `json:"index_total_uncompressed,omitempty"`
@@ -162,13 +162,13 @@ func write(dir, name string, b []byte) {
 	must(os.WriteFile(filepath.Join(dir, name), b, 0o644))
 }
 
-// padRand is the deterministic padding source (MinIO uses math/rand seeded by time).
+// padRand is the deterministic padding source (s3.lite uses math/rand seeded by time).
 func padRand() io.Reader { return rand.New(rand.NewSource(1)) }
 
 func compress(plain []byte, opts ...s2.WriterOption) ([]byte, []byte) {
 	var out bytes.Buffer
 	w := s2.NewWriter(&out, opts...)
-	// io.Copy exactly like MinIO's newS2CompressReader.
+	// io.Copy exactly like s3.lite's newS2CompressReader.
 	_, err := io.Copy(w, io.LimitReader(bytes.NewReader(plain), int64(len(plain))))
 	must(err)
 	idx, err := w.CloseIndex()
@@ -204,7 +204,7 @@ func gen(dir string) {
 		m.Cases = append(m.Cases, c)
 	}
 
-	minio := []s2.WriterOption{s2.WriterBetterCompression()} // compressOpts on amd64
+	srvOpts := []s2.WriterOption{s2.WriterBetterCompression()} // compressOpts on amd64
 	type sc struct {
 		name  string
 		plain Plain
@@ -217,27 +217,27 @@ func gen(dir string) {
 		return append([]s2.WriterOption{s2.WriterPadding(256), s2.WriterPaddingSrc(padRand())}, o...)
 	}
 	cases := []sc{
-		{name: "empty_minio", plain: Plain{"text", 0, 1, 0}, opts: minio, desc: "MinIO opts, empty input"},
-		{name: "tiny1_minio", plain: Plain{"random", 1, 2, 0}, opts: minio, desc: "MinIO opts"},
-		{name: "tiny17_minio", plain: Plain{"text", 17, 3, 0}, opts: minio, desc: "MinIO opts"},
-		{name: "tiny100_minio", plain: Plain{"text", 100, 4, 0}, opts: minio, desc: "MinIO opts"},
+		{name: "empty_ref", plain: Plain{"text", 0, 1, 0}, opts: srvOpts, desc: "s3.lite opts, empty input"},
+		{name: "tiny1_ref", plain: Plain{"random", 1, 2, 0}, opts: srvOpts, desc: "s3.lite opts"},
+		{name: "tiny17_ref", plain: Plain{"text", 17, 3, 0}, opts: srvOpts, desc: "s3.lite opts"},
+		{name: "tiny100_ref", plain: Plain{"text", 100, 4, 0}, opts: srvOpts, desc: "s3.lite opts"},
 		{name: "text100k_fast", plain: Plain{"text", 100_000, 5, 0}, desc: "default (fast) level"},
-		{name: "text100k_minio", plain: Plain{"text", 100_000, 5, 0}, opts: minio, desc: "MinIO opts (WriterBetterCompression)"},
+		{name: "text100k_ref", plain: Plain{"text", 100_000, 5, 0}, opts: srvOpts, desc: "s3.lite opts (WriterBetterCompression)"},
 		{name: "text100k_best", plain: Plain{"text", 100_000, 5, 0}, opts: []s2.WriterOption{s2.WriterBestCompression()}, desc: "WriterBestCompression"},
 		{name: "text100k_snappycompat", plain: Plain{"text", 100_000, 5, 0}, opts: []s2.WriterOption{s2.WriterSnappyCompat()}, desc: "WriterSnappyCompat"},
-		{name: "random66k_minio", plain: Plain{"random", 66_000, 6, 0}, opts: minio, desc: "incompressible: uncompressed chunks"},
-		{name: "mixed2200k_minio", plain: Plain{"mixed", 2_200_000, 7, 0}, opts: minio, desc: "MinIO opts, >2 blocks, index", index: true},
+		{name: "random66k_ref", plain: Plain{"random", 66_000, 6, 0}, opts: srvOpts, desc: "incompressible: uncompressed chunks"},
+		{name: "mixed2200k_ref", plain: Plain{"mixed", 2_200_000, 7, 0}, opts: srvOpts, desc: "s3.lite opts, >2 blocks, index", index: true},
 		{name: "mixed900k_fast", plain: Plain{"mixed", 900_000, 7, 0}, desc: "fast level, index", index: true},
 		{name: "mixed900k_best", plain: Plain{"mixed", 900_000, 7, 0}, opts: []s2.WriterOption{s2.WriterBestCompression()}, desc: "best level, index", index: true},
 		{name: "mixed900k_snappycompat", plain: Plain{"mixed", 900_000, 7, 0}, opts: []s2.WriterOption{s2.WriterSnappyCompat()}, desc: "snappy compat (sNaPpY id)", index: true},
-		{name: "mixed1100k_pad256", plain: Plain{"mixed", 1_100_000, 7, 0}, opts: pad(minio...), desc: "MinIO encrypted opts: padding 256, index has TotalCompressed=-1", index: true},
-		{name: "tiny100_pad256", plain: Plain{"text", 100, 4, 0}, opts: pad(minio...), desc: "MinIO encrypted opts, tiny"},
-		{name: "mixed900k_conc1", plain: Plain{"mixed", 900_000, 7, 0}, opts: append([]s2.WriterOption{s2.WriterConcurrency(1)}, minio...), desc: "concurrency 1", index: true},
+		{name: "mixed1100k_pad256", plain: Plain{"mixed", 1_100_000, 7, 0}, opts: pad(srvOpts...), desc: "s3.lite encrypted opts: padding 256, index has TotalCompressed=-1", index: true},
+		{name: "tiny100_pad256", plain: Plain{"text", 100, 4, 0}, opts: pad(srvOpts...), desc: "s3.lite encrypted opts, tiny"},
+		{name: "mixed900k_conc1", plain: Plain{"mixed", 900_000, 7, 0}, opts: append([]s2.WriterOption{s2.WriterConcurrency(1)}, srvOpts...), desc: "concurrency 1", index: true},
 		{name: "mixed40k_uncompressed", plain: Plain{"mixed", 40_000, 7, 0}, opts: []s2.WriterOption{s2.WriterUncompressed()}, desc: "WriterUncompressed", index: true},
-		{name: "repeat1m_minio", plain: Plain{"repeat", 1_000_000, 8, 70_000}, opts: minio, desc: "70000 byte period x14: long copy offsets (copy4)", index: true},
+		{name: "repeat1m_ref", plain: Plain{"repeat", 1_000_000, 8, 70_000}, opts: srvOpts, desc: "70000 byte period x14: long copy offsets (copy4)", index: true},
 		{name: "repeat3m_block4m", plain: Plain{"repeat", 3_000_000, 9, 1000}, opts: []s2.WriterOption{s2.WriterBlockSize(4 << 20), s2.WriterBetterCompression()}, desc: "4MiB block, 1000 byte period (long repeats)"},
 		{name: "mixed600k_meta128k", plain: Plain{"mixed", 600_000, 10, 0}, opts: []s2.WriterOption{s2.WriterBlockSize(128 << 10), s2.WriterConcurrency(2)}, desc: "metacache writer options"},
-		{name: "mixed1100k_addindex", plain: Plain{"mixed", 1_100_000, 7, 0}, opts: append([]s2.WriterOption{s2.WriterAddIndex()}, minio...), desc: "WriterAddIndex: trailing index chunk", index: true, trail: true},
+		{name: "mixed1100k_addindex", plain: Plain{"mixed", 1_100_000, 7, 0}, opts: append([]s2.WriterOption{s2.WriterAddIndex()}, srvOpts...), desc: "WriterAddIndex: trailing index chunk", index: true, trail: true},
 		{name: "mixed200k_blk4k", plain: Plain{"mixed", 200_000, 11, 0}, opts: []s2.WriterOption{s2.WriterBlockSize(4 << 10)}, desc: "4KiB blocks (index reduce)", index: true},
 	}
 	for _, c := range cases {
@@ -405,7 +405,7 @@ func verifyOne(dir string, c Case, data, plain []byte) error {
 		if err := eq(got, plain); err != nil {
 			return err
 		}
-		// s2 reader with the default MinIO decode options for a stream that starts at 0
+		// s2 reader with the default s3.lite decode options for a stream that starts at 0
 		if c.Kind == "snappystream" || strings.Contains(c.Opts, "snappy") {
 			got, err := io.ReadAll(snappy.NewReader(bytes.NewReader(data)))
 			if err != nil {
@@ -433,7 +433,7 @@ func verifyOne(dir string, c Case, data, plain []byte) error {
 			if err != nil {
 				return err
 			}
-			// MinIO stores RemoveIndexHeaders(idx) and restores it on read.
+			// s3.lite stores RemoveIndexHeaders(idx) and restores it on read.
 			stripped := s2.RemoveIndexHeaders(idx)
 			if stripped == nil {
 				return fmt.Errorf("RemoveIndexHeaders rejected the index")

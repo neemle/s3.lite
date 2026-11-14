@@ -88,7 +88,7 @@ impl iamCache {
     pub async fn policyDBGetGroups(&self, store: &dyn iamMappingLoader, userPolicyPresent: bool, groups: &[String]) -> Result<Vec<String>> {
         let mut policies: Vec<String> = Vec::new();
         for group in groups {
-            if store.getUsersSysType() == MinIOUsersSysType {
+            if store.getUsersSysType() == SrvUsersSysType {
                 let g = match self.iamGroupsMap.get(group) {
                     None => continue,
                     Some(g) => g,
@@ -166,7 +166,7 @@ impl iamCache {
     // and group map and check the appropriate policy maps directly.
     pub async fn policyDBGet(&self, store: &dyn iamMappingLoader, name: &str, isGroup: bool, policyPresent: bool) -> Result<(Vec<String>, time::Time)> {
         if isGroup {
-            if store.getUsersSysType() == MinIOUsersSysType {
+            if store.getUsersSysType() == SrvUsersSysType {
                 let mut g = self.iamGroupsMap.get(name).cloned();
                 if g.is_none() {
                     // Go loads straight into c.iamGroupsMap here, while only holding the read lock. The cache is
@@ -292,7 +292,7 @@ impl iamCache {
         }
 
         for group in self.effectiveUserGroups(name) {
-            if store.getUsersSysType() == MinIOUsersSysType {
+            if store.getUsersSysType() == SrvUsersSysType {
                 if let Some(g) = self.iamGroupsMap.get(&group) {
                     // Group is disabled, so we return no policy - this
                     // ensures the request is denied.

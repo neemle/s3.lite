@@ -131,7 +131,7 @@ impl erasureObjects {
                 partNumbers[idx] = part.PartNumber;
             }
 
-            let partInfoFiles = readParts(&onlineDisks, minioMetaMultipartBucket, &partMetaPaths, &partNumbers, readQuorum).await?;
+            let partInfoFiles = readParts(&onlineDisks, sysMetaMultipartBucket, &partMetaPaths, &partNumbers, readQuorum).await?;
 
             if partInfoFiles.len() != parts.len() {
                 // Should only happen through internal error
@@ -142,9 +142,9 @@ impl erasureObjects {
 
             // Checksum type set when upload started.
             let mut checksumType = hash::ChecksumType::default();
-            let cs = fi.Metadata.get(hash::MinIOMultipartChecksum).cloned().unwrap_or_default();
+            let cs = fi.Metadata.get(hash::SrvMultipartChecksum).cloned().unwrap_or_default();
             if cs != "" {
-                checksumType = hash::NewChecksumType(&cs, &fi.Metadata.get(hash::MinIOMultipartChecksumType).cloned().unwrap_or_default());
+                checksumType = hash::NewChecksumType(&cs, &fi.Metadata.get(hash::SrvMultipartChecksumType).cloned().unwrap_or_default());
                 let expectedType = checksumType | hash::ChecksumMultipart | hash::ChecksumIncludesMultipart;
                 if let Some(wc) = &opts.WantChecksum {
                     let providedType = wc.Type | hash::ChecksumMultipart | hash::ChecksumIncludesMultipart;
@@ -389,8 +389,8 @@ impl erasureObjects {
                 }
             }
             // Remove superfluous internal headers.
-            fi.Metadata.remove(hash::MinIOMultipartChecksum);
-            fi.Metadata.remove(hash::MinIOMultipartChecksumType);
+            fi.Metadata.remove(hash::SrvMultipartChecksum);
+            fi.Metadata.remove(hash::SrvMultipartChecksumType);
             fi.Metadata.remove(multipartMetaBucket);
             fi.Metadata.remove(multipartMetaObject);
 
@@ -506,7 +506,7 @@ impl erasureObjects {
                     }
                 }
 
-                if let Err(err) = self.checkReplicaContent(bucket, object, minioMetaMultipartBucket, &uploadIDPath, &partsMetadata, &onlineDisks, &opts).await {
+                if let Err(err) = self.checkReplicaContent(bucket, object, sysMetaMultipartBucket, &uploadIDPath, &partsMetadata, &onlineDisks, &opts).await {
                     return Err(toObjectErr(err, &[bucket, object]));
                 }
                 self.cleanupMultipartPath(&paths).await; // cleanup all part.N.meta, and skipped part.N's before final rename().
@@ -515,7 +515,7 @@ impl erasureObjects {
                 deferDeleteAll = true;
 
                 // Rename the multipart object to final location.
-                let (od, versions, oldDataDir) = match renameData(&onlineDisks, minioMetaMultipartBucket, &uploadIDPath,
+                let (od, versions, oldDataDir) = match renameData(&onlineDisks, sysMetaMultipartBucket, &uploadIDPath,
                     &partsMetadata, bucket, object, writeQuorum).await {
                     Ok(v) => v,
                     Err(err) => return Err(toObjectErr(err, &[bucket, object, uploadID])),
@@ -569,7 +569,7 @@ impl erasureObjects {
                 Ok(fi.ToObjectInfo(bucket, object, opts.Versioned || opts.VersionSuspended))
             }.await;
             if deferDeleteAll && res2.is_ok() {
-                self.deleteAll(minioMetaMultipartBucket, &uploadIDPath).await;
+                self.deleteAll(sysMetaMultipartBucket, &uploadIDPath).await;
             }
             if let Some((lk, lkctx)) = held2 {
                 lk.Unlock(lkctx);

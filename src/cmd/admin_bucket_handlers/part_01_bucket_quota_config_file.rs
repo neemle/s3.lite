@@ -182,7 +182,7 @@ impl adminAPIHandlers {
                 return;
             }
         }
-        let sameTarget = isLocalHost(&target.URL().Hostname(), &target.URL().Port(), &globalMinioPort.read()).unwrap_or(false);
+        let sameTarget = isLocalHost(&target.URL().Hostname(), &target.URL().Port(), &globalSrvPort.read()).unwrap_or(false);
         if sameTarget && bucket == target.TargetBucket {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrBucketRemoteIdenticalToSource), &r.URL);
             return;

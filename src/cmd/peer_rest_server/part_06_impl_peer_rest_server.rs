@@ -39,7 +39,7 @@ impl peerRESTServer {
     pub async fn HeadBucketHandler(&self, mss: &mut grid::MSS) -> (VolInfo, Option<grid::RemoteErr>) {
         let info = VolInfo::default();
         let bucket = mss.Get(peerS3Bucket);
-        if isMinioMetaBucket(&bucket) {
+        if isSysMetaBucket(&bucket) {
             return (info, grid::NewRemoteErr(Some(&errInvalidArgument.clone_err())));
         }
 
@@ -67,7 +67,7 @@ impl peerRESTServer {
     pub async fn DeleteBucketHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let bucket = mss.Get(peerS3Bucket);
-        if isMinioMetaBucket(&bucket) {
+        if isSysMetaBucket(&bucket) {
             return (np, grid::NewRemoteErr(Some(&errInvalidArgument.clone_err())));
         }
 
@@ -87,7 +87,7 @@ impl peerRESTServer {
     pub async fn MakeBucketHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let bucket = mss.Get(peerS3Bucket);
-        if isMinioMetaBucket(&bucket) {
+        if isSysMetaBucket(&bucket) {
             return (np, grid::NewRemoteErr(Some(&errInvalidArgument.clone_err())));
         }
 

@@ -114,7 +114,7 @@ impl BucketMetadataSys {
     // so they should be replaced atomically and not appended to, etc.
     // Data is not persisted to disk.
     pub fn Set(&self, bucket: &str, meta: BucketMetadata) {
-        if !isMinioMetaBucketName(bucket) {
+        if !isSysMetaBucketName(bucket) {
             let mut sys = self.RWMutex.write();
             sys.metadataMap.insert(bucket.to_string(), meta);
             sys.clearLoadFailure(bucket);
@@ -152,7 +152,7 @@ impl BucketMetadataSys {
         }
         let objAPI = objAPI.unwrap();
 
-        if isMinioMetaBucketName(bucket) {
+        if isSysMetaBucketName(bucket) {
             return (result, Some(errInvalidArgument.clone().into()));
         }
         // Load deletions without parsed caches (notably quota), and compare the
@@ -260,7 +260,7 @@ impl BucketMetadataSys {
         }
         let objAPI = objAPI.unwrap();
 
-        if isMinioMetaBucketName(&meta.Name) {
+        if isSysMetaBucketName(&meta.Name) {
             return Err(errInvalidArgument.clone().into());
         }
 
@@ -295,7 +295,7 @@ pub async fn lockBucketMetadata(ctx: &Context, objectAPI: &Arc<dyn ObjectLayer>,
 pub static lockBucketMetadataAcquireHook: Lazy<arc_swap::ArcSwapOption<Box<dyn Fn(&str) + Send + Sync>>> = Lazy::new(|| arc_swap::ArcSwapOption::empty());
 
 pub async fn lockBucketMetadataWithTimeout(ctx: &Context, objectAPI: &Arc<dyn ObjectLayer>, bucket: &str, timeout: &dynamicTimeout) -> Result<(Context, Box<dyn FnOnce() + Send>)> {
-    let lock = objectAPI.NewNSLock(minioMetaBucket, &[&pathJoin(&[bucketMetaPrefix, bucket, "metadata.lock"])]);
+    let lock = objectAPI.NewNSLock(sysMetaBucket, &[&pathJoin(&[bucketMetaPrefix, bucket, "metadata.lock"])]);
     if let Some(hook) = lockBucketMetadataAcquireHook.load_full() {
         (*hook)(bucket);
     }

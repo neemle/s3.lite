@@ -70,7 +70,7 @@ impl BucketVersioningSys {
     /// Get returns stored bucket policy
     pub async fn Get(&self, bucket: &str) -> Result<versioning::Versioning> {
         let sys = self;
-        if bucket == minioMetaBucket || bucket.starts_with(minioMetaBucket) {
+        if bucket == sysMetaBucket || bucket.starts_with(sysMetaBucket) {
             return Ok(versioning::Versioning {
                 XMLNS: "http://s3.amazonaws.com/doc/2006-03-01/".to_string(),
                 ..Default::default()

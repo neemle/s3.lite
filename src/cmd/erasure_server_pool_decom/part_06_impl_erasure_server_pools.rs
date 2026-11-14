@@ -180,11 +180,11 @@ impl erasureServerPools {
         // sure to decommission the necessary metadata.
         let mut decomMetaBuckets: Vec<decomBucketInfo> = vec![
             decomBucketInfo {
-                Name: minioMetaBucket.to_string(),
-                Prefix: minioConfigPrefix.to_string(),
+                Name: sysMetaBucket.to_string(),
+                Prefix: sysConfigPrefix.to_string(),
             },
             decomBucketInfo {
-                Name: minioMetaBucket.to_string(),
+                Name: sysMetaBucket.to_string(),
                 Prefix: bucketMetaPrefix.to_string(),
             },
         ];
@@ -212,8 +212,8 @@ impl erasureServerPools {
         // this code is present to avoid any missing meta buckets on other
         // pools.
         for metaBucket in [
-            pathJoin(&[minioMetaBucket, minioConfigPrefix]),
-            pathJoin(&[minioMetaBucket, bucketMetaPrefix]),
+            pathJoin(&[sysMetaBucket, sysConfigPrefix]),
+            pathJoin(&[sysMetaBucket, bucketMetaPrefix]),
         ] {
             if let Err(err) = self.MakeBucket(ctx, &metaBucket, MakeBucketOptions::default()).await {
                 if err.downcast_ref::<BucketExists>().is_none() {

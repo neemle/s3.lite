@@ -28,7 +28,7 @@ pub static healthcheckChecks: Lazy<HashMap<String, String>> = Lazy::new(|| HashM
 pub static healthcheckFlags: Lazy<Vec<cli::Flag>> = Lazy::new(|| vec![
     cli::Flag::StringFlag(cli::StringFlag {
         Name: "address".to_string(),
-        Value: ":".to_string() + GlobalMinioDefaultPort,
+        Value: ":".to_string() + GlobalSrvDefaultPort,
         Usage: "probe the server bound to a specific ADDRESS:PORT, an empty ADDRESS is probed as 127.0.0.1".to_string(),
         EnvVar: "MINIO_ADDRESS".to_string(),
         ..Default::default()
@@ -53,7 +53,7 @@ pub static healthcheckFlags: Lazy<Vec<cli::Flag>> = Lazy::new(|| vec![
 
 pub static healthcheckCmd: Lazy<cli::Command> = Lazy::new(|| cli::Command {
     Name: "healthcheck".to_string(),
-    Usage: "Probe the health of a Silo server and report it as the exit code".to_string(),
+    Usage: "Probe the health of a s3.lite server and report it as the exit code".to_string(),
     Flags: { let mut f = healthcheckFlags.clone(); f.extend(GlobalFlags.iter().cloned()); f },
     Action: Some(Box::new(|ctxt: &cli::Context| healthcheckMain(ctxt))),
     CustomHelpTemplate: r#"NAME:
@@ -233,7 +233,7 @@ pub fn probeHealth(baseURL: &str, check: &str, maintenance: bool, timeout: Durat
     rt.block_on(async {
         let started = std::time::Instant::now();
         let resp = client.get(&probeURL)
-            .header("User-Agent", format!("silo-healthcheck/{}", ReleaseTag))
+            .header("User-Agent", format!("s3lite-healthcheck/{}", ReleaseTag))
             .send().await;
         res.DurationMS = started.elapsed().as_millis() as i64;
         let resp = match resp {
@@ -248,10 +248,10 @@ pub fn probeHealth(baseURL: &str, check: &str, maintenance: bool, timeout: Durat
         let hdr = |k: &str| resp.headers().get(k).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
         res.StatusCode = status;
         res.Healthy = status == http::StatusOK as i64;
-        res.ServerStatus = hdr(xhttp::MinIOServerStatus);
-        res.WriteQuorum = hdr(xhttp::MinIOWriteQuorum);
-        res.ReadQuorum = hdr(xhttp::MinIOReadQuorum);
-        res.HealingDrives = hdr(xhttp::MinIOHealingDrives);
+        res.ServerStatus = hdr(xhttp::SrvServerStatus);
+        res.WriteQuorum = hdr(xhttp::SrvWriteQuorum);
+        res.ReadQuorum = hdr(xhttp::SrvReadQuorum);
+        res.HealingDrives = hdr(xhttp::SrvHealingDrives);
         let _ = resp.bytes().await;
     });
     return res;

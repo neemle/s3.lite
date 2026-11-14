@@ -17,12 +17,12 @@ pub static fmtGenFlags: Lazy<Vec<cli::Flag>> = Lazy::new(|| vec![
     }),
     cli::Flag::StringFlag(cli::StringFlag {
         Name: "deployment-id".to_string(),
-        Usage: "deployment-id of the Silo cluster for which format.json is needed".to_string(),
+        Usage: "deployment-id of the s3.lite cluster for which format.json is needed".to_string(),
         ..Default::default()
     }),
     cli::Flag::StringFlag(cli::StringFlag {
         Name: "address".to_string(),
-        Value: ":".to_string() + GlobalMinioDefaultPort,
+        Value: ":".to_string() + GlobalSrvDefaultPort,
         Usage: "bind to a specific ADDRESS:PORT, ADDRESS can be an IP or hostname".to_string(),
         EnvVar: "MINIO_ADDRESS".to_string(),
         ..Default::default()
@@ -54,7 +54,7 @@ FLAGS:
   {{range .VisibleFlags}}{{.}}
   {{end}}{{end}}
 EXAMPLES:
-  1. Generate format.json.zip containing format.json files for all drives in a distributed Silo server pool of 32 nodes with 32 drives each.
+  1. Generate format.json.zip containing format.json files for all drives in a distributed s3.lite server pool of 32 nodes with 32 drives each.
      {{.Prompt}} {{.HelpName}} http://node{1...32}.example.com/mnt/export{1...32}
 
 "#.to_string(),
@@ -69,7 +69,7 @@ pub fn fmtGenMain(ctxt: &cli::Context) {
         log::Fatalln(err);
     }
     handleCommonArgs(globalServerCtxt.read().clone());
-    let (pools, _) = match createServerEndpoints(&globalMinioAddr.read(), &globalServerCtxt.read().Layout.pools, globalServerCtxt.read().Layout.legacy) {
+    let (pools, _) = match createServerEndpoints(&globalSrvAddr.read(), &globalServerCtxt.read().Layout.pools, globalServerCtxt.read().Layout.legacy) {
         Ok(v) => v,
         Err(err) => {
             log::Fatalln(err);
@@ -108,7 +108,7 @@ pub fn fmtGenMain(ctxt: &cli::Context) {
                         return;
                     }
                 };
-                let fmtJSON = PathBuf::from(&drive.Host).join(&drive.Path).join(minioMetaBucket).join("format.json");
+                let fmtJSON = PathBuf::from(&drive.Host).join(&drive.Path).join(sysMetaBucket).join("format.json");
                 let _ = embedFileInZip(&mut fmtZipW, &fmtJSON.to_string_lossy(), &fmtBytes, crate::vendor::os::FileMode(0o600)); // Go ignores the returned error
             }
         }

@@ -198,5 +198,5 @@ impl objectAPIHandlers {
 }
 
 pub fn replicationValidationObject(rule: &replication::Rule) -> String {
-    path::Join(&[rule.Prefix().as_str(), minioReservedBucket, globalLocalNodeNameHex.read().as_str(), "deleteme"])
+    path::Join(&[rule.Prefix().as_str(), sysReservedBucket, globalLocalNodeNameHex.read().as_str(), "deleteme"])
 }

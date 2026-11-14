@@ -198,7 +198,7 @@ pub fn Init(goPath: &str, goRoot: &str) {
     // Add "the upstream repository" as the last to cover
     // paths like "{GOROOT}/src/the upstream repository"
     // and "{GOPATH}/src/the upstream repository"
-    ts.push(filepath_Join(&filepath_Join("github.com", "minio"), "minio") + &filepathSeparator);
+    ts.push(filepath_Join(&filepath_Join("github.com", "s3.lite"), "s3.lite") + &filepathSeparator);
 
     *trimStrings.write() = ts;
 }

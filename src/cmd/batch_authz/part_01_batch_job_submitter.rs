@@ -152,7 +152,7 @@ pub fn batchSubmitterType(cred: &auth::Credentials) -> String {
 // changes, and a new credential that reuses the access key does not have it.
 pub fn batchSubmitterBinding(typ: &str, cred: &auth::Credentials) -> Vec<u8> {
     let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(cred.SecretKey.as_bytes()).unwrap();
-    for s in ["silo batch-job submitter v1", typ, &cred.AccessKey, &cred.ParentUser, &cred.SessionToken] {
+    for s in ["s3.lite batch-job submitter v1", typ, &cred.AccessKey, &cred.ParentUser, &cred.SessionToken] {
         let n: [u8; 8] = (s.len() as u64).to_be_bytes();
         mac.update(&n);
         mac.update(s.as_bytes());

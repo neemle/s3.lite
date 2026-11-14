@@ -65,7 +65,7 @@ impl erasureObjects {
             let storageDisks = self.getDisks();
 
             // Read metadata associated with the object from all disks.
-            let (partsMetadata, errs) = readAllFileInfo(&GlobalContext, &storageDisks, bucket, minioMetaMultipartBucket,
+            let (partsMetadata, errs) = readAllFileInfo(&GlobalContext, &storageDisks, bucket, sysMetaMultipartBucket,
                 &uploadIDPath, "", false, false).await;
 
             let (readQuorum, writeQuorum) = objectQuorumFromMeta(&GlobalContext, &partsMetadata, &errs, self.defaultParityCount as i64)?;
@@ -118,7 +118,7 @@ impl erasureObjects {
             let disk = disk.clone().unwrap();
             let paths = paths.to_vec();
             g.Go(async move {
-                let _ = disk.DeleteBulk(&GlobalContext, minioMetaMultipartBucket.to_string(), paths).await;
+                let _ = disk.DeleteBulk(&GlobalContext, sysMetaMultipartBucket.to_string(), paths).await;
                 Ok(())
             }, index);
         }
@@ -181,15 +181,15 @@ impl erasureObjects {
         let drivePath = disk.Endpoint().Path.clone();
 
         // readDirFn's filter is synchronous: list the entries first, then run the (async) deadline workers.
-        for shaDir in readDirNames(&pathJoin(&[&drivePath, minioMetaMultipartBucket])) {
+        for shaDir in readDirNames(&pathJoin(&[&drivePath, sysMetaMultipartBucket])) {
             let mut hasSkippedUploads = false;
-            for uploadIDDir in readDirNames(&pathJoin(&[&drivePath, minioMetaMultipartBucket, &shaDir])) {
+            for uploadIDDir in readDirNames(&pathJoin(&[&drivePath, sysMetaMultipartBucket, &shaDir])) {
                 let uploadIDPath = pathJoin(&[&shaDir, &uploadIDDir]);
                 let mut modTime = extractModTimeFromUploadIDDir(&uploadIDDir);
                 // Fallback for older uploads without time in the ID.
                 if time_IsZero(&modTime) {
                     let wait = deleteMultipartCleanupSleeper.Timer(&GlobalContext);
-                    let fi = match disk.ReadVersion(&GlobalContext, VersionLoc { origvolume: String::new(), path: StoragePath::new(minioMetaMultipartBucket.to_string(), uploadIDPath.clone()), versionID: String::new() }, ReadOptions::default()).await {
+                    let fi = match disk.ReadVersion(&GlobalContext, VersionLoc { origvolume: String::new(), path: StoragePath::new(sysMetaMultipartBucket.to_string(), uploadIDPath.clone()), versionID: String::new() }, ReadOptions::default()).await {
                         Ok(fi) => fi,
                         Err(err) => {
                             hasSkippedUploads = true;
@@ -208,8 +208,8 @@ impl erasureObjects {
                 let _ = w.Run(move || -> Result<()> {
                     let wait = deleteMultipartCleanupSleeper.Timer(&GlobalContext);
                     let pathUUID = mustGetUUID();
-                    let targetPath = pathJoin(&[&drivePath, minioMetaTmpDeletedBucket, &pathUUID]);
-                    let _ = renameAll(&pathJoin(&[&drivePath, minioMetaMultipartBucket, &uploadIDPath]), &targetPath, &pathJoin(&[&drivePath, minioMetaBucket]));
+                    let targetPath = pathJoin(&[&drivePath, sysMetaTmpDeletedBucket, &pathUUID]);
+                    let _ = renameAll(&pathJoin(&[&drivePath, sysMetaMultipartBucket, &uploadIDPath]), &targetPath, &pathJoin(&[&drivePath, sysMetaBucket]));
                     crate::vendor::util::block_on(wait);
                     Ok(())
                 }).await;
@@ -223,18 +223,18 @@ impl erasureObjects {
                 let wait = deleteMultipartCleanupSleeper.Timer(&GlobalContext);
                 // Removing an upload updates the parent's mtime. Remove the parent
                 // immediately if it is empty; other uploads keep it in place.
-                let _ = Remove(&pathJoin(&[&drivePath, minioMetaMultipartBucket, &shaDir]));
+                let _ = Remove(&pathJoin(&[&drivePath, sysMetaMultipartBucket, &shaDir]));
                 crate::vendor::util::block_on(wait);
                 Ok(())
             }).await;
         }
 
-        for tmpDir in readDirNames(&pathJoin(&[&drivePath, minioMetaTmpBucket])) {
+        for tmpDir in readDirNames(&pathJoin(&[&drivePath, sysMetaTmpBucket])) {
             if tmpDir.starts_with(".trash") {
                 // do not remove .trash/ here, it has its own routines
                 continue;
             }
-            let vi = match disk.StatVol(&GlobalContext, pathJoin(&[minioMetaTmpBucket, &tmpDir])).await {
+            let vi = match disk.StatVol(&GlobalContext, pathJoin(&[sysMetaTmpBucket, &tmpDir])).await {
                 Ok(vi) => vi,
                 Err(err) => continue,
             };
@@ -244,9 +244,9 @@ impl erasureObjects {
                 let wait = deleteMultipartCleanupSleeper.Timer(&GlobalContext);
                 if time_Since(&vi.Created) > globalAPIConfig.getStaleUploadsExpiry() {
                     let pathUUID = mustGetUUID();
-                    let targetPath = pathJoin(&[&drivePath, minioMetaTmpDeletedBucket, &pathUUID]);
+                    let targetPath = pathJoin(&[&drivePath, sysMetaTmpDeletedBucket, &pathUUID]);
 
-                    let _ = renameAll(&pathJoin(&[&drivePath, minioMetaTmpBucket, &tmpDir]), &targetPath, &pathJoin(&[&drivePath, minioMetaBucket]));
+                    let _ = renameAll(&pathJoin(&[&drivePath, sysMetaTmpBucket, &tmpDir]), &targetPath, &pathJoin(&[&drivePath, sysMetaBucket]));
                 }
                 crate::vendor::util::block_on(wait);
                 Ok(())

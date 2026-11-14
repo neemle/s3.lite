@@ -47,7 +47,7 @@ impl IAMStoreSys {
             let mut found = svc.is_some();
             if let Some(svc) = svc {
                 // Load parent user and mapped policies.
-                if store.getUsersSysType() == MinIOUsersSysType {
+                if store.getUsersSysType() == SrvUsersSysType {
                     err = store.loadUser(ctx, &svc.Credentials.ParentUser, regUser, &mut newCache.iamUsersMap).await.err();
                     // NOTE: we are not worried about loading errors from policies.
                     let _ = store.loadMappedPolicyWithRetry(ctx, MappedPolicyKey { name: &svc.Credentials.ParentUser, userType: regUser, isGroup: false }, &newCache.iamUserPolicyMap, 3).await;

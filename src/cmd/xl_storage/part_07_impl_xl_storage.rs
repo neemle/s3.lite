@@ -222,7 +222,7 @@ impl xlStorage {
         let s = self;
         // Specific optimization to avoid re-read from the drives for `format.json`
         // in-case the caller is a network operation.
-        if volume == minioMetaBucket && path == formatConfigFile {
+        if volume == sysMetaBucket && path == formatConfigFile {
             let formatData = {
                 let g = s.RLock();
                 g.formatData.clone()

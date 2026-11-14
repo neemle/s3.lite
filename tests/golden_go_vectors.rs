@@ -187,7 +187,7 @@ fn go_vectors_legacy_v1_types() {
             Format: "xl".into(),
             Stat: stat_info(),
             Erasure: erasure_info(),
-            Minio: xlMetaV1ObjectMinio { Release: "RELEASE.2020-01-01T00-00-00Z".into() },
+            Srv: xlMetaV1ObjectSrv { Release: "RELEASE.2020-01-01T00-00-00Z".into() },
             Meta: Some(HashMap::from([("etag".to_string(), "abc".to_string())])),
             Parts: vec![ObjectPartInfo { ETag: "e".into(), Number: 1, Size: 5, ActualSize: 5, ModTime: mt(), ..Default::default() }],
             VersionID: String::new(),

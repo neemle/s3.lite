@@ -22,7 +22,7 @@ use super::*;
 pub fn generateListObjectsV1Response(ctx: &Context, bucket: &str, prefix: &str, marker: &str, delimiter: &str, encodingType: &str, maxKeys: i64, resp: ListObjectsInfo) -> ListObjectsResponse {
     let mut contents: Vec<Object> = Vec::with_capacity(resp.Objects.len());
     let owner = Owner {
-        ID: globalMinioDefaultOwnerID.to_string(),
+        ID: globalSrvDefaultOwnerID.to_string(),
         DisplayName: "minio".to_string(),
     };
     let mut data = ListObjectsResponse::default();
@@ -41,7 +41,7 @@ pub fn generateListObjectsV1Response(ctx: &Context, bucket: &str, prefix: &str, 
         if object.StorageClass != "" {
             content.StorageClass = filterStorageClass(ctx, &object.StorageClass);
         } else {
-            content.StorageClass = globalMinioDefaultStorageClass.to_string();
+            content.StorageClass = globalSrvDefaultStorageClass.to_string();
         }
         content.Owner = Some(owner.clone());
         contents.push(content);
@@ -73,7 +73,7 @@ pub async fn generateListObjectsV2Response(ctx: &Context, bucket: &str, prefix: 
     let mut owner: Option<Owner> = None;
     if fetchOwner {
         owner = Some(Owner {
-            ID: globalMinioDefaultOwnerID.to_string(),
+            ID: globalSrvDefaultOwnerID.to_string(),
             DisplayName: "minio".to_string(),
         });
     }
@@ -94,7 +94,7 @@ pub async fn generateListObjectsV2Response(ctx: &Context, bucket: &str, prefix: 
         if object.StorageClass != "" {
             content.StorageClass = filterStorageClass(ctx, &object.StorageClass);
         } else {
-            content.StorageClass = globalMinioDefaultStorageClass.to_string();
+            content.StorageClass = globalSrvDefaultStorageClass.to_string();
         }
         content.Owner = owner.clone();
         if let Some(metadata) = metadata {
@@ -225,16 +225,16 @@ pub fn generateListPartsResponse(partsInfo: &ListPartsInfo, encodingType: &str) 
     listPartsResponse.Bucket = partsInfo.Bucket.clone();
     listPartsResponse.Key = s3EncodeName(&partsInfo.Object, encodingType);
     listPartsResponse.UploadID = partsInfo.UploadID.clone();
-    listPartsResponse.StorageClass = globalMinioDefaultStorageClass.to_string();
+    listPartsResponse.StorageClass = globalSrvDefaultStorageClass.to_string();
 
     // Dumb values not meaningful
     listPartsResponse.Initiator = Initiator {
-        ID: globalMinioDefaultOwnerID.to_string(),
-        DisplayName: globalMinioDefaultOwnerID.to_string(),
+        ID: globalSrvDefaultOwnerID.to_string(),
+        DisplayName: globalSrvDefaultOwnerID.to_string(),
     };
     listPartsResponse.Owner = Owner {
-        ID: globalMinioDefaultOwnerID.to_string(),
-        DisplayName: globalMinioDefaultOwnerID.to_string(),
+        ID: globalSrvDefaultOwnerID.to_string(),
+        DisplayName: globalSrvDefaultOwnerID.to_string(),
     };
 
     listPartsResponse.MaxParts = partsInfo.MaxParts as i64;
@@ -402,7 +402,7 @@ pub fn writeErrorResponse(ctx: &Context, w: &mut dyn http::ResponseWriter, err: 
 }
 
 pub fn writeErrorResponseHeadersOnly(w: &mut dyn http::ResponseWriter, err: APIError) {
-    w.Header().Set(xMinIOErrCodeHeader, &err.Code);
-    w.Header().Set(xMinIOErrDescHeader, &format!("\"{}\"", err.Description));
+    w.Header().Set(xSrvErrCodeHeader, &err.Code);
+    w.Header().Set(xSrvErrDescHeader, &format!("\"{}\"", err.Description));
     writeResponse(w, err.HTTPStatusCode, &[], mimeNone);
 }

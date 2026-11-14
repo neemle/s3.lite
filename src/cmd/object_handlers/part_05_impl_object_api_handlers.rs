@@ -73,7 +73,7 @@ impl objectAPIHandlers {
             }
         };
 
-        if r.Header.Get(xMinIOExtract) == "true" && strings::Contains(&object, archivePattern) {
+        if r.Header.Get(xSrvExtract) == "true" && strings::Contains(&object, archivePattern) {
             self.headObjectInArchiveFileHandler(&ctx, objectAPI, &bucket, &object, w, r).await;
         } else {
             self.headObjectHandler(&ctx, objectAPI, &bucket, &object, w, r).await;

@@ -179,7 +179,7 @@ impl adminAPIHandlers {
 
         // Validate that user or group exists.
         if !isGroup {
-            if globalIAMSys.GetUsersSysType() == MinIOUsersSysType {
+            if globalIAMSys.GetUsersSysType() == SrvUsersSysType {
                 let (_, ok) = globalIAMSys.GetUser(&ctx, &entityName).await;
                 if !ok {
                     writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &errNoSuchUser), r.URL());

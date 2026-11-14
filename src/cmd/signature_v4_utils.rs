@@ -13,7 +13,7 @@ use crate::pkg::policy;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //
-// This file is part of MinIO Object Storage stack
+// This file is part of the s3.lite object storage server
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published by
@@ -131,12 +131,12 @@ pub fn isValidRegion(reqRegion: &str, confRegion: &str) -> bool {
         return true;
     }
     if confRegion == "US" {
-        confRegion = globalMinioDefaultRegion;
+        confRegion = globalSrvDefaultRegion;
     }
     // Some older s3 clients set region as "US" instead of
     // globalSrvDefaultRegion, handle it.
     if reqRegion == "US" {
-        reqRegion = globalMinioDefaultRegion;
+        reqRegion = globalSrvDefaultRegion;
     }
     reqRegion == confRegion
 }

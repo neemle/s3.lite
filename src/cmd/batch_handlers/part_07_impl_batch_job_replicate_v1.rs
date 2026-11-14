@@ -154,7 +154,7 @@ impl BatchJobReplicateV1 {
             },
         )?);
 
-        c.SetAppInfo(&format!("silo-{}", batchJobPrefix), &format!("{} {}", r.APIVersion, job.ID));
+        c.SetAppInfo(&format!("s3lite-{}", batchJobPrefix), &format!("{} {}", r.APIVersion, job.ID));
 
         let job = Arc::new(job);
         let mut retry = false;
@@ -173,7 +173,7 @@ impl BatchJobReplicateV1 {
                 })
             };
 
-            let mut slowCh = if r.Source.Snowball.Disable.is_some() && !*r.Source.Snowball.Disable.as_ref().unwrap() && r.Source.Type.isMinio() && r.Target.Type.isMinio() {
+            let mut slowCh = if r.Source.Snowball.Disable.is_some() && !*r.Source.Snowball.Disable.as_ref().unwrap() && r.Source.Type.isSrv() && r.Target.Type.isSrv() {
                 let r = r.clone();
                 let ctx = ctx.clone();
                 let apiArc = apiArc.clone();
@@ -197,7 +197,7 @@ impl BatchJobReplicateV1 {
                     ) {
                         Ok(cl) => cl,
                         Err(err) => {
-                            batchLogOnceIf(&ctx, Some(&err), &format!("{}minio.New", job.ID), &[]);
+                            batchLogOnceIf(&ctx, Some(&err), &format!("{}s3c.New", job.ID), &[]);
                             return;
                         }
                     };

@@ -20,7 +20,7 @@ use super::*;
 macro_rules! mv {
     ($api:expr, $name:ident) => {{
         let api = $api.clone();
-        HandlerFunc::from_method(concat!("github.com/minio/minio/cmd.objectAPIHandlers.", stringify!($name), "-fm"), move |w, r| {
+        HandlerFunc::from_method(concat!("cmd.objectAPIHandlers.", stringify!($name), "-fm"), move |w, r| {
             let api = api.clone();
             Box::pin(async move { api.$name(w, r).await })
         })

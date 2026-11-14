@@ -303,11 +303,11 @@ impl xlStorage {
         let s = self;
         let mut immediatePurge = immediatePurge;
         let pathUUID = mustGetUUID();
-        let targetPath = pathutil::Join(&[s.drivePath.as_str(), minioMetaTmpDeletedBucket, &pathUUID]);
+        let targetPath = pathutil::Join(&[s.drivePath.as_str(), sysMetaTmpDeletedBucket, &pathUUID]);
 
         let mut err: Result<()>;
         if recursive {
-            err = renameAll(filePath, &targetPath, &pathutil::Join(&[s.drivePath.as_str(), minioMetaBucket]));
+            err = renameAll(filePath, &targetPath, &pathutil::Join(&[s.drivePath.as_str(), sysMetaBucket]));
         } else {
             err = Rename(filePath, &targetPath);
         }
@@ -315,8 +315,8 @@ impl xlStorage {
         let mut targetPath2 = String::new();
         if immediatePurge && HasSuffix(filePath, SlashSeparator) {
             // With immediate purge also attempt deleting for `__XL_DIR__` folder/directory objects.
-            targetPath2 = pathutil::Join(&[s.drivePath.as_str(), minioMetaTmpDeletedBucket, &mustGetUUID()]);
-            let _ = renameAll(&encodeDirObject(filePath), &targetPath2, &pathutil::Join(&[s.drivePath.as_str(), minioMetaBucket]));
+            targetPath2 = pathutil::Join(&[s.drivePath.as_str(), sysMetaTmpDeletedBucket, &mustGetUUID()]);
+            let _ = renameAll(&encodeDirObject(filePath), &targetPath2, &pathutil::Join(&[s.drivePath.as_str(), sysMetaBucket]));
         }
 
         // ENOSPC is a valid error from rename(); remove instead of rename in that case

@@ -27,7 +27,7 @@ pub fn redactLDAPPwd(s: &str) -> String {
 
 // getOpName sanitizes the operation name for mc
 pub fn getOpName(name: &str) -> String {
-    let mut op = name.strip_prefix("github.com/minio/minio/cmd.").unwrap_or(name).to_string();
+    let mut op = name.strip_prefix("cmd.").unwrap_or(name).to_string();
     op = op.strip_suffix("Handler-fm").unwrap_or(&op).to_string();
     op = op.replacen("objectAPIHandlers", "s3", 1);
     op = op.replacen("adminAPIHandlers", "admin", 1);

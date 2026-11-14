@@ -390,7 +390,7 @@ impl xlStorage {
                     return Err(err);
                 }
 
-                if srcVolume != minioMetaMultipartBucket {
+                if srcVolume != sysMetaMultipartBucket {
                     // srcFilePath is some-times sysMetaTmpBucket, an attempt to
                     // remove the temporary folder is enough since at this point
                     // ideally all transaction should be complete.

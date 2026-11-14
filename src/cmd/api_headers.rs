@@ -29,7 +29,7 @@ pub fn setEventStreamHeaders(w: &mut dyn xhttp::ResponseWriter) {
 // Write http common headers
 pub fn setCommonHeaders(w: &mut dyn xhttp::ResponseWriter) {
     // Set the "Server" http header.
-    w.Header().Set(xhttp::ServerInfo, MinioStoreName);
+    w.Header().Set(xhttp::ServerInfo, SrvStoreName);
 
     // Set `x-amz-bucket-region` only if region is set on the server
     // by default s3.lite uses an empty region.
@@ -274,7 +274,7 @@ pub async fn setObjectHeaders(ctx: &Context, w: &mut dyn xhttp::ResponseWriter, 
         if let Some(i) = v.rfind('/') {
             v = v[i + 1..].to_string();
         }
-        w.Header().insert(xhttp::MinIOCompressed.to_string(), vec![v]);
+        w.Header().insert(xhttp::SrvCompressed.to_string(), vec![v]);
     }
 
     Ok(())

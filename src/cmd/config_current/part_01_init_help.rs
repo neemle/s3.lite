@@ -80,14 +80,14 @@ pub fn initHelp() {
         config::HelpKV {
             Key: config::SubnetSubSys.to_string(),
             Type: "string".to_string(),
-            Description: "legacy MinIO SUBNET settings retained for compatibility; external integration is disabled in Silo".to_string(),
+            Description: "legacy s3.lite SUBNET settings retained for compatibility; external integration is disabled in s3.lite".to_string(),
             Optional: true,
             ..Default::default()
         },
         config::HelpKV {
             Key: config::CallhomeSubSys.to_string(),
             Type: "string".to_string(),
-            Description: "legacy callhome settings retained for compatibility; diagnostic uploads are disabled in Silo".to_string(),
+            Description: "legacy callhome settings retained for compatibility; diagnostic uploads are disabled in s3.lite".to_string(),
             Optional: true,
             ..Default::default()
         },

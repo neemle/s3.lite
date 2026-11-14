@@ -30,7 +30,7 @@ impl ftp::Driver for ftpDriver {
         let _stop = scopeguard::guard(stopFn, |f| f(0, None));
 
         if objPath == SlashSeparator {
-            return Ok(Box::new(minioFileInfo {
+            return Ok(Box::new(srvFileInfo {
                 p: SlashSeparator.to_string(),
                 isDir: true,
                 ..Default::default()
@@ -42,14 +42,14 @@ impl ftp::Driver for ftpDriver {
             return Err(anyhow!("bucket name cannot be empty"));
         }
 
-        let clnt = driver.getMinIOClient(ctx).await?;
+        let clnt = driver.getSrvClient(ctx).await?;
 
         if object == "" {
             let ok = clnt.BucketExists(&context::Background(), &bucket).await?;
             if !ok {
                 return Err(crate::vendor::os::ErrNotExist.clone().into());
             }
-            return Ok(Box::new(minioFileInfo {
+            return Ok(Box::new(srvFileInfo {
                 p: pathClean(&bucket),
                 info: minio_go::ObjectInfo { Key: bucket.clone(), ..Default::default() },
                 isDir: true,
@@ -61,7 +61,7 @@ impl ftp::Driver for ftpDriver {
             Err(err) => {
                 if minio_go::ToErrorResponse(&err).Code == "NoSuchKey" {
                     // dummy return to satisfy LIST (stat -> list) behavior.
-                    return Ok(Box::new(minioFileInfo {
+                    return Ok(Box::new(srvFileInfo {
                         p: pathClean(&object),
                         info: minio_go::ObjectInfo { Key: object.clone(), ..Default::default() },
                         isDir: true,
@@ -72,7 +72,7 @@ impl ftp::Driver for ftpDriver {
         };
 
         let isDir = objInfo.Key.ends_with(SlashSeparator);
-        Ok(Box::new(minioFileInfo {
+        Ok(Box::new(srvFileInfo {
             p: pathClean(&object),
             info: objInfo,
             isDir: isDir,
@@ -85,7 +85,7 @@ impl ftp::Driver for ftpDriver {
         let stopFn = globalFtpMetrics.log(ctx, &[objPath]);
         let _stop = scopeguard::guard(stopFn, |f| f(0, None));
 
-        let clnt = driver.getMinIOClient(ctx).await?;
+        let clnt = driver.getSrvClient(ctx).await?;
 
         let (cctx, cancel) = context::WithCancel(&context::Background());
         let _cancel = scopeguard::guard((), |_| cancel());
@@ -95,7 +95,7 @@ impl ftp::Driver for ftpDriver {
             let buckets = clnt.ListBuckets(&cctx).await?;
 
             for bucket in &buckets {
-                let info = minioFileInfo {
+                let info = srvFileInfo {
                     p: pathClean(&bucket.Name),
                     info: minio_go::ObjectInfo { Key: retainSlash(&bucket.Name), LastModified: bucket.CreationDate, ..Default::default() },
                     isDir: true,
@@ -123,7 +123,7 @@ impl ftp::Driver for ftpDriver {
             }
 
             let isDir = object.Key.ends_with(SlashSeparator);
-            let info = minioFileInfo {
+            let info = srvFileInfo {
                 p: pathClean(object.Key.strip_prefix(prefix.as_str()).unwrap_or(&object.Key)),
                 info: object,
                 isDir: isDir,
@@ -179,7 +179,7 @@ impl ftp::Driver for ftpDriver {
             return Err(anyhow!("deleting all buckets not allowed"));
         }
 
-        let clnt = driver.getMinIOClient(ctx).await?;
+        let clnt = driver.getSrvClient(ctx).await?;
 
         let (cctx, cancel) = context::WithCancel(&context::Background());
         let _cancel = scopeguard::guard((), |_| cancel());
@@ -238,7 +238,7 @@ impl ftp::Driver for ftpDriver {
             return Err(anyhow!("bucket name cannot be empty"));
         }
 
-        let clnt = driver.getMinIOClient(ctx).await?;
+        let clnt = driver.getSrvClient(ctx).await?;
 
         clnt.RemoveObject(&context::Background(), &bucket, &object, minio_go::RemoveObjectOptions::default()).await
     }
@@ -263,14 +263,14 @@ impl ftp::Driver for ftpDriver {
             return Err(anyhow!("bucket name cannot be empty"));
         }
 
-        let clnt = driver.getMinIOClient(ctx).await?;
+        let clnt = driver.getSrvClient(ctx).await?;
 
         if prefix == "" {
             let region = globalSite.read().Region();
             return clnt.MakeBucket(&context::Background(), &bucket, minio_go::MakeBucketOptions { Region: region, ..Default::default() }).await;
         }
 
-        let dirPath = buildMinioDir(&prefix);
+        let dirPath = buildSrvDir(&prefix);
 
         clnt.PutObject(&context::Background(), &bucket, &dirPath, Box::new(std::io::Cursor::new(Vec::<u8>::new())), 0, minio_go::PutObjectOptions {
             DisableContentSha256: true,
@@ -291,7 +291,7 @@ impl ftp::Driver for ftpDriver {
             return Err(anyhow!("bucket name cannot be empty"));
         }
 
-        let clnt = driver.getMinIOClient(ctx).await?;
+        let clnt = driver.getSrvClient(ctx).await?;
 
         let opts = minio_go::GetObjectOptions::default();
         let mut obj = clnt.GetObject(&context::Background(), &bucket, &object, opts).await?;
@@ -321,7 +321,7 @@ impl ftp::Driver for ftpDriver {
             return Err(NotImplemented::default().into());
         }
 
-        let clnt = driver.getMinIOClient(ctx).await?;
+        let clnt = driver.getSrvClient(ctx).await?;
 
         let info = clnt.PutObject(&context::Background(), &bucket, &object, data, -1, minio_go::PutObjectOptions {
             ContentType: mimedb::TypeByExtension(&path::Ext(&object)),

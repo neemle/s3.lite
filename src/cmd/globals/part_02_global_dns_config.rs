@@ -129,7 +129,7 @@ pub static globalObjectPerfUserMetadata: &str = "X-Amz-Meta-Minio-Object-Perf"; 
 pub static globalVersionUnix: AtomicU64 = AtomicU64::new(0);
 
 // s3.lite client
-pub static globalMinioClient: Svc<minio::Client> = Svc::new();
+pub static globalSrvClient: Svc<minio::Client> = Svc::new();
 
 // dynamic sleeper to avoid thundering herd for trash folder expunge routine
 pub static deleteCleanupSleeper: Lazy<Arc<dynamicSleeper>> = Lazy::new(|| newDynamicSleeper(5.0, Duration::from_millis(25), false));

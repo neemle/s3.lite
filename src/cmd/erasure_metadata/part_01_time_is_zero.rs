@@ -21,7 +21,7 @@ pub(super) fn time_IsZero(t: &crate::domain::kernel::gotime::Time) -> bool {
 }
 
 // Object was stored with additional erasure codes due to degraded system at upload time
-pub const minIOErasureUpgraded: &str = "x-minio-internal-erasure-upgraded";
+pub const s3liteErasureUpgraded: &str = "x-minio-internal-erasure-upgraded";
 
 pub const erasureAlgorithm: &str = "rs-vandermonde";
 
@@ -185,7 +185,7 @@ impl FileInfo {
         } else if let Some(sc) = fi.Metadata.get(xhttp::AmzStorageClass) {
             objInfo.StorageClass = sc.clone();
         } else {
-            objInfo.StorageClass = globalMinioDefaultStorageClass.to_string();
+            objInfo.StorageClass = globalSrvDefaultStorageClass.to_string();
         }
 
         // set restore status for transitioned object

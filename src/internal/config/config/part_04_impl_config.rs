@@ -184,7 +184,7 @@ impl Config {
                 }
                 if invalidKV.len() > 0 {
                     return Err(Errorf(format!(
-                        "found invalid keys ({}) for '{}:{}' sub-system, use 'mc admin config reset myminio {}:{}' to fix invalid keys",
+                        "found invalid keys ({}) for '{}:{}' sub-system, use 'mc admin config reset mys3lite {}:{}' to fix invalid keys",
                         invalidKeyNames(&invalidKV), subSys, tgt, subSys, tgt)).into());
                 }
             }

@@ -100,7 +100,7 @@ pub async fn selfSpeedTest(ctx: &Context, opts: speedTestOpts) -> Result<SpeedTe
         ..Default::default()
     };
 
-    let mut clnt = globalMinioClient.read().clone().unwrap();
+    let mut clnt = globalSrvClient.read().clone().unwrap();
     if !globalAPIConfig.permitRootAccess() {
         let mut region = globalSite.read().Region();
         if region == "" {

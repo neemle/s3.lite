@@ -449,7 +449,7 @@ async fn upload(inner: Arc<GcsInner>, bucket: String, meta: serde_json::Value, c
             continue;
         }
         // everything fits one request: multipart upload
-        let boundary = format!("silo{}", uuid::Uuid::new_v4().simple());
+        let boundary = format!("s3.lite{}", uuid::Uuid::new_v4().simple());
         let mut body: Vec<u8> = Vec::new();
         body.extend_from_slice(format!("--{}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{}\r\n--{}\r\nContent-Type: {}\r\n\r\n", boundary, meta, boundary, contentType).as_bytes());
         body.extend_from_slice(&buf);

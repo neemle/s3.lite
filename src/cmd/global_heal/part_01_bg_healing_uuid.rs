@@ -59,7 +59,7 @@ pub fn newBgHealSequence() -> Arc<healSequence> {
         startTime: UTCNow(),
         clientToken: bgHealingUUID.to_string(),
         // run-background heal with reserved bucket
-        bucket: minioReservedBucket.to_string(),
+        bucket: sysReservedBucket.to_string(),
         cancelCtx: cancelCtx,
         ctx: ctx,
         reportProgress: false,

@@ -41,7 +41,7 @@ pub const Azure: TierType = TierType(2);
 /// GCS refers to Google Cloud Storage
 pub const GCS: TierType = TierType(3);
 /// s3.lite refers to s3.lite object storage backend
-pub const MinIO: TierType = TierType(4);
+pub const Srv: TierType = TierType(4);
 
 impl TierType {
     /// String returns the name of tt's remote tier backend.
@@ -50,7 +50,7 @@ impl TierType {
             S3 => "s3".to_string(),
             Azure => "azure".to_string(),
             GCS => "gcs".to_string(),
-            MinIO => "minio".to_string(),
+            Srv => "minio".to_string(),
             _ => "unsupported".to_string(),
         }
     }
@@ -61,7 +61,7 @@ impl TierType {
             "s3" | "S3" => S3,
             "azure" | "Azure" => Azure,
             "gcs" | "GCS" => GCS,
-            "minio" | "MinIO" => MinIO,
+            "minio" | "MinIO" => Srv,
             _ => Unsupported,
         }
     }
@@ -202,10 +202,10 @@ impl TierGCS {
     }
 }
 
-/// TierMinIO represents the remote tier configuration for s3.lite object storage backend.
+/// TierSrv represents the remote tier configuration for s3.lite object storage backend.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
-pub struct TierMinIO {
+pub struct TierSrv {
     #[serde(rename = "Name", skip_serializing_if = "String::is_empty")]
     pub Name: String,
     #[serde(rename = "Endpoint", skip_serializing_if = "String::is_empty")]
@@ -283,7 +283,7 @@ pub struct TierConfig {
     #[serde(rename = "GCS", skip_serializing_if = "Option::is_none")]
     pub GCS: Option<TierGCS>,
     #[serde(rename = "MinIO", skip_serializing_if = "Option::is_none")]
-    pub MinIO: Option<TierMinIO>,
+    pub Srv: Option<TierSrv>,
 }
 
 impl TierConfig {
@@ -293,7 +293,7 @@ impl TierConfig {
         let mut s3 = TierS3::default();
         let mut az = TierAzure::default();
         let mut gcs = TierGCS::default();
-        let mut m = TierMinIO::default();
+        let mut m = TierSrv::default();
         match self.Type {
             S3 => {
                 s3 = self.S3.clone().unwrap_or_default();
@@ -307,13 +307,13 @@ impl TierConfig {
                 gcs = self.GCS.clone().unwrap_or_default();
                 gcs.Creds = "REDACTED".to_string();
             }
-            MinIO => {
-                m = self.MinIO.clone().unwrap_or_default();
+            Srv => {
+                m = self.Srv.clone().unwrap_or_default();
                 m.SecretKey = "REDACTED".to_string();
             }
             _ => {}
         }
-        TierConfig { Version: self.Version.clone(), Type: self.Type.clone(), Name: self.Name.clone(), S3: Some(s3), Azure: Some(az), GCS: Some(gcs), MinIO: Some(m) }
+        TierConfig { Version: self.Version.clone(), Type: self.Type.clone(), Name: self.Name.clone(), S3: Some(s3), Azure: Some(az), GCS: Some(gcs), Srv: Some(m) }
     }
 
     /// UnmarshalJSON validates the unmarshalled tier config (Go: custom UnmarshalJSON). Use after serde.
@@ -328,8 +328,8 @@ impl TierConfig {
             S3 if self.S3.is_some() => Ok(()),
             Azure if self.Azure.is_some() => Ok(()),
             GCS if self.GCS.is_some() => Ok(()),
-            MinIO if self.MinIO.is_some() => Ok(()),
-            S3 | Azure | GCS | MinIO => Err(crate::internal::ioutil::OwnedError(&ErrTierInvalidConfig)),
+            Srv if self.Srv.is_some() => Ok(()),
+            S3 | Azure | GCS | Srv => Err(crate::internal::ioutil::OwnedError(&ErrTierInvalidConfig)),
             _ => Err(crate::internal::ioutil::OwnedError(&ErrTierTypeUnsupported)),
         }
     }
@@ -340,7 +340,7 @@ impl TierConfig {
             S3 => self.S3.as_ref().map(|c| c.Endpoint.clone()).unwrap_or_default(),
             Azure => self.Azure.as_ref().map(|c| c.Endpoint.clone()).unwrap_or_default(),
             GCS => self.GCS.as_ref().map(|c| c.Endpoint.clone()).unwrap_or_default(),
-            MinIO => self.MinIO.as_ref().map(|c| c.Endpoint.clone()).unwrap_or_default(),
+            Srv => self.Srv.as_ref().map(|c| c.Endpoint.clone()).unwrap_or_default(),
             _ => {
                 // TODO(port): Go logs "Unexpected tier type" here
                 String::new()
@@ -354,7 +354,7 @@ impl TierConfig {
             S3 => self.S3.as_ref().map(|c| c.Bucket.clone()).unwrap_or_default(),
             Azure => self.Azure.as_ref().map(|c| c.Bucket.clone()).unwrap_or_default(),
             GCS => self.GCS.as_ref().map(|c| c.Bucket.clone()).unwrap_or_default(),
-            MinIO => self.MinIO.as_ref().map(|c| c.Bucket.clone()).unwrap_or_default(),
+            Srv => self.Srv.as_ref().map(|c| c.Bucket.clone()).unwrap_or_default(),
             _ => String::new(),
         }
     }
@@ -365,7 +365,7 @@ impl TierConfig {
             S3 => self.S3.as_ref().map(|c| c.Prefix.clone()).unwrap_or_default(),
             Azure => self.Azure.as_ref().map(|c| c.Prefix.clone()).unwrap_or_default(),
             GCS => self.GCS.as_ref().map(|c| c.Prefix.clone()).unwrap_or_default(),
-            MinIO => self.MinIO.as_ref().map(|c| c.Prefix.clone()).unwrap_or_default(),
+            Srv => self.Srv.as_ref().map(|c| c.Prefix.clone()).unwrap_or_default(),
             _ => String::new(),
         }
     }
@@ -376,7 +376,7 @@ impl TierConfig {
             S3 => self.S3.as_ref().map(|c| c.Region.clone()).unwrap_or_default(),
             Azure => self.Azure.as_ref().map(|c| c.Region.clone()).unwrap_or_default(),
             GCS => self.GCS.as_ref().map(|c| c.Region.clone()).unwrap_or_default(),
-            MinIO => self.MinIO.as_ref().map(|c| c.Region.clone()).unwrap_or_default(),
+            Srv => self.Srv.as_ref().map(|c| c.Region.clone()).unwrap_or_default(),
             _ => String::new(),
         }
     }

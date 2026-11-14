@@ -293,7 +293,7 @@ impl Config {
                         Result: ConnectivityError,
                         Detail: format!("Could not connect to LDAP server: {}", err),
                         ErrCause: Some(err.to_string()),
-                        Suggestion: "Check:\n    (1) server address\n    (2) TLS parameters,\n    (3) LDAP server's TLS certificate is trusted by MinIO (when using TLS - highly recommended)\n    (4) SRV Record lookup if given, and\n    (5) LDAP service is up and reachable".to_string(),
+                        Suggestion: "Check:\n    (1) server address\n    (2) TLS parameters,\n    (3) LDAP server's TLS certificate is trusted by s3.lite (when using TLS - highly recommended)\n    (4) SRV Record lookup if given, and\n    (5) LDAP service is up and reachable".to_string(),
                     };
                 }
             }
@@ -482,7 +482,7 @@ impl Config {
                         Result: ConnectivityError,
                         Detail: format!("Could not connect to LDAP server: {}", err),
                         ErrCause: Some(err.to_string()),
-                        Suggestion: "Check:\n    (1) server address\n    (2) TLS parameters, and\n    (3) LDAP server's TLS certificate is trusted by MinIO (when using TLS - highly recommended)".to_string(),
+                        Suggestion: "Check:\n    (1) server address\n    (2) TLS parameters, and\n    (3) LDAP server's TLS certificate is trusted by s3.lite (when using TLS - highly recommended)".to_string(),
                     },
                 );
             }

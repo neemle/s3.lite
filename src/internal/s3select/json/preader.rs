@@ -17,7 +17,7 @@ use crate::internal::s3select::sql;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //
-// This file is part of MinIO Object Storage stack
+// This file is part of the s3.lite object storage server
 // (GNU AGPLv3, see original source header)
 
 /// cloneError - Go errors are shared values, anyhow errors are not Clone.

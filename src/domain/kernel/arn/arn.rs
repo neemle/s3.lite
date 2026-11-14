@@ -15,7 +15,7 @@ use crate::prelude::*;
 // Reference: https://docs.aws.amazon.com/general/latest/gr/aws-arns-and-namespaces.html
 
 pub const arnPrefixArn: &str = "arn";
-pub const arnPartitionMinio: &str = "minio";
+pub const arnPartitionSrv: &str = "minio";
 pub const arnServiceIAM: &str = "iam";
 pub const arnResourceTypeRole: &str = "role";
 
@@ -40,7 +40,7 @@ pub fn NewIAMRoleARN(resourceID: &str, serverRegion: &str) -> Result<ARN> {
         return Err(anyhow!("invalid resource ID: {}", resourceID));
     }
     Ok(ARN {
-        Partition: arnPartitionMinio.to_string(),
+        Partition: arnPartitionSrv.to_string(),
         Service: arnServiceIAM.to_string(),
         Region: serverRegion.to_string(),
         ResourceType: arnResourceTypeRole.to_string(),
@@ -76,7 +76,7 @@ pub fn Parse(arnStr: &str) -> Result<ARN> {
         return Err(anyhow!("invalid ARN string format"));
     }
 
-    if ps[1] != arnPartitionMinio {
+    if ps[1] != arnPartitionSrv {
         return Err(anyhow!("invalid ARN - bad partition field"));
     }
 
@@ -104,7 +104,7 @@ pub fn Parse(arnStr: &str) -> Result<ARN> {
     }
 
     Ok(ARN {
-        Partition: arnPartitionMinio.to_string(),
+        Partition: arnPartitionSrv.to_string(),
         Service: arnServiceIAM.to_string(),
         Region: ps[3].to_string(),
         ResourceType: arnResourceTypeRole.to_string(),

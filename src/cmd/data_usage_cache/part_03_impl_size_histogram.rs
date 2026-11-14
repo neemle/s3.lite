@@ -246,7 +246,7 @@ impl dataUsageCache {
             let _cancel = scopeguard::guard((), move |_| ctx2.cancel());
             // TODO(port): context.WithTimeout -> wrap the whole body in tokio::time::timeout
             let body = async {
-                let r = store.GetObjectNInfo(&ctx, minioMetaBucket, &pathJoin(&[bucketMetaPrefix, name]), None, crate::vendor::net_http::Header::new(), ObjectOptions { NoLock: true, ..Default::default() }).await;
+                let r = store.GetObjectNInfo(&ctx, sysMetaBucket, &pathJoin(&[bucketMetaPrefix, name]), None, crate::vendor::net_http::Header::new(), ObjectOptions { NoLock: true, ..Default::default() }).await;
                 let mut r = match r {
                     Ok(r) => r,
                     Err(err) => {

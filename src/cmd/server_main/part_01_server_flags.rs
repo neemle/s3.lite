@@ -53,7 +53,7 @@ use super::*;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //
-// This file is part of MinIO Object Storage stack
+// This file is part of the s3.lite object storage server
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published by
@@ -78,7 +78,7 @@ pub static ServerFlags: Lazy<Vec<cli::Flag>> = Lazy::new(|| vec![
     }),
     cli::Flag::StringFlag(cli::StringFlag {
         Name: "address".to_string(),
-        Value: ":".to_string() + GlobalMinioDefaultPort,
+        Value: ":".to_string() + GlobalSrvDefaultPort,
         Usage: "bind to a specific ADDRESS:PORT, ADDRESS can be an IP or hostname".to_string(),
         EnvVar: "MINIO_ADDRESS".to_string(),
         ..Default::default()
@@ -132,7 +132,7 @@ pub static ServerFlags: Lazy<Vec<cli::Flag>> = Lazy::new(|| vec![
     }),
     cli::Flag::StringFlag(cli::StringFlag {
         Name: "interface".to_string(),
-        Usage: "bind to the VRF device used by Silo services".to_string(),
+        Usage: "bind to the VRF device used by s3.lite services".to_string(),
         Hidden: true,
         EnvVar: "MINIO_INTERFACE".to_string(),
         ..Default::default()
@@ -254,20 +254,20 @@ FLAGS:
   {{range .VisibleFlags}}{{.}}
   {{end}}{{end}}
 EXAMPLES:
-  1. Start Silo server on "/home/shared" directory.
+  1. Start s3.lite server on "/home/shared" directory.
      {{.Prompt}} {{.HelpName}} /home/shared
 
   2. Start single node server with 64 local drives "/mnt/data1" to "/mnt/data64".
      {{.Prompt}} {{.HelpName}} /mnt/data{1...64}
 
-  3. Start distributed Silo server on a 32-node setup with 32 drives each; run the following command on all nodes.
+  3. Start distributed s3.lite server on a 32-node setup with 32 drives each; run the following command on all nodes.
      {{.Prompt}} {{.HelpName}} http://node{1...32}.example.com/mnt/export{1...32}
 
-  4. Start distributed Silo server in an expanded setup; run the following command on all nodes.
+  4. Start distributed s3.lite server in an expanded setup; run the following command on all nodes.
      {{.Prompt}} {{.HelpName}} http://node{1...16}.example.com/mnt/export{1...32} \
             http://node{17...64}.example.com/mnt/export{1...64}
 
-  5. Start distributed Silo server with FTP and SFTP on ports 8021 and 8022.
+  5. Start distributed s3.lite server with FTP and SFTP on ports 8021 and 8022.
      {{.Prompt}} {{.HelpName}} http://node{1...4}.example.com/mnt/export{1...4} \
            --ftp="address=:8021" --ftp="passive-port-range=30000-40000" \
            --sftp="address=:8022" --sftp="ssh-private-key=${HOME}/.ssh/id_rsa"

@@ -5,7 +5,7 @@ use crate::prelude::*;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //
-// This file is part of MinIO Object Storage stack
+// This file is part of the s3.lite object storage server
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published by
@@ -45,10 +45,10 @@ pub use SetupType::*;
 impl SetupType {
     pub fn String(&self) -> String {
         match self {
-            SetupType::FSSetupType => return globalMinioModeFS.to_string(),
-            SetupType::ErasureSDSetupType => return globalMinioModeErasureSD.to_string(),
-            SetupType::ErasureSetupType => return globalMinioModeErasure.to_string(),
-            SetupType::DistErasureSetupType => return globalMinioModeDistErasure.to_string(),
+            SetupType::FSSetupType => return globalSrvModeFS.to_string(),
+            SetupType::ErasureSDSetupType => return globalSrvModeErasureSD.to_string(),
+            SetupType::ErasureSetupType => return globalSrvModeErasure.to_string(),
+            SetupType::DistErasureSetupType => return globalSrvModeDistErasure.to_string(),
             _ => {}
         }
 

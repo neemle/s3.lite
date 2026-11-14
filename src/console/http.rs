@@ -27,7 +27,7 @@ fn builder(status: u16) -> hyper::http::response::Builder {
         .header("X-Frame-Options", "DENY")
         .header("Referrer-Policy", "strict-origin-when-cross-origin")
         .header("X-XSS-Protection", "1; mode=block")
-        .header("Server", "MinIO Console")
+        .header("Server", "s3.lite Console")
 }
 
 pub fn with_body(status: u16, content_type: &str, body: Body) -> Resp {

@@ -11,7 +11,7 @@ use crate::madmin::logger::log;
 use crate::internal::ioutil as xioutil;
 
 pub fn defaultFilenameFunc() -> String {
-    format!("silo-{}.log", format!("{:X}", crate::domain::kernel::gotime::Now().timestamp_nanos_opt().unwrap_or(0)))
+    format!("s3lite-{}.log", format!("{:X}", crate::domain::kernel::gotime::Now().timestamp_nanos_opt().unwrap_or(0)))
 }
 
 // Options define configuration options for Writer

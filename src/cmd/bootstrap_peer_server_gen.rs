@@ -18,8 +18,8 @@ impl ServerSystemConfig {
             o = msgp::AppendString(o, zv1);
         }
         o = msgp::AppendString(o, "MinioEnv");
-        o = msgp::AppendMapHeader(o, (&z.MinioEnv).len() as u32);
-        for (zv2, zv3) in (&z.MinioEnv).iter() {
+        o = msgp::AppendMapHeader(o, (&z.SrvEnv).len() as u32);
+        for (zv2, zv3) in (&z.SrvEnv).iter() {
             o = msgp::AppendString(o, zv2);
             o = msgp::AppendString(o, zv3);
         }
@@ -62,7 +62,7 @@ impl ServerSystemConfig {
                     {
                         let (n, r) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &["MinioEnv"])?;
                         bts = r;
-                        let mut zv9 = std::mem::take(&mut z.MinioEnv);
+                        let mut zv9 = std::mem::take(&mut z.SrvEnv);
                         zv9.clear();
                         for _ in 0..n {
                             let mut zv7 = msgp::KeyDefault::key_default(&zv9);
@@ -75,7 +75,7 @@ impl ServerSystemConfig {
                             bts = r;
                             zv9.insert(zv7, zv8);
                         }
-                        z.MinioEnv = zv9;
+                        z.SrvEnv = zv9;
                     }
                 }
                 "Checksum" => {

@@ -132,7 +132,7 @@ impl erasureServerPools {
                 Some(z) => z,
             };
             let mut available = 0u64;
-            if !isMinioMetaBucketName(bucket) {
+            if !isSysMetaBucketName(bucket) {
                 match hasSpaceFor(zinfo, size) {
                     Ok(true) => {}
                     _ => {

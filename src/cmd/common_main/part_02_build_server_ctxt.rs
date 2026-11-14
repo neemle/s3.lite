@@ -46,7 +46,7 @@ pub fn buildServerCtxt(ctx: &cli::Context, ctxt: &mut serverCtxt) -> Result<()> 
     ctxt.Anonymous = ctx.IsSet("anonymous") || ctx.GlobalIsSet("anonymous");
     // Fetch address option
     ctxt.Addr = ctx.GlobalString("address");
-    if ctxt.Addr == "" || ctxt.Addr == format!(":{}", GlobalMinioDefaultPort) {
+    if ctxt.Addr == "" || ctxt.Addr == format!(":{}", GlobalSrvDefaultPort) {
         ctxt.Addr = ctx.String("address");
     }
 
@@ -170,10 +170,10 @@ pub fn handleCommonArgs(ctxt: serverCtxt) {
 
     {
         let (h, p) = mustSplitHostPort(&addr);
-        *globalMinioHost.write() = h;
-        *globalMinioPort.write() = p;
+        *globalSrvHost.write() = h;
+        *globalSrvPort.write() = p;
     }
-    if *globalMinioPort.read() == "0" {
+    if *globalSrvPort.read() == "0" {
         let p = match xnet::GetFreePort() {
             Ok(p) => p,
             Err(err) => {
@@ -181,21 +181,21 @@ pub fn handleCommonArgs(ctxt: serverCtxt) {
                 unreachable!()
             }
         };
-        *globalMinioPort.write() = p.String();
+        *globalSrvPort.write() = p.String();
         globalDynamicAPIPort.store(true, Ordering::SeqCst);
     }
 
     if globalBrowserEnabled.load(Ordering::SeqCst) {
         let (h, p) = mustSplitHostPort(&consoleAddr);
-        *globalMinioConsoleHost.write() = h;
-        *globalMinioConsolePort.write() = p;
+        *globalSrvConsoleHost.write() = h;
+        *globalSrvConsolePort.write() = p;
     }
 
-    if *globalMinioPort.read() == *globalMinioConsolePort.read() {
+    if *globalSrvPort.read() == *globalSrvConsolePort.read() {
         logger::Fatal(&errors::New("--console-address port cannot be same as --address port"), "Unable to start the server", &[]);
     }
 
-    *globalMinioAddr.write() = addr.clone();
+    *globalSrvAddr.write() = addr.clone();
 
     // Set all config, certs and CAs directories.
     let r = newConfigDir(&configDir, configSet, || defaultConfigDir.Get());
@@ -212,13 +212,13 @@ pub fn handleCommonArgs(ctxt: serverCtxt) {
             match *defaultConfigDirSelection {
                 defaultConfigDirLegacy => {
                     logger::Info(
-                        "Using legacy MinIO configuration directory %s because %s does not exist; no files were moved",
-                        &[&defaultConfigDir.Get(), &std::path::Path::new(&std::path::Path::new(&defaultConfigDir.Get()).parent().map(|p| p.to_string_lossy().to_string()).unwrap_or_default()).join(defaultSiloConfigDir).to_string_lossy().to_string()],
+                        "Using legacy s3.lite configuration directory %s because %s does not exist; no files were moved",
+                        &[&defaultConfigDir.Get(), &std::path::Path::new(&std::path::Path::new(&defaultConfigDir.Get()).parent().map(|p| p.to_string_lossy().to_string()).unwrap_or_default()).join(defaultNativeConfigDir).to_string_lossy().to_string()],
                     );
                 }
                 defaultConfigDirAmbiguous => {
                     logger::Warning(
-                        "Both Silo and legacy MinIO configuration directories exist; using %s. Set --config-dir explicitly before changing either directory",
+                        "Both s3.lite and legacy s3.lite configuration directories exist; using %s. Set --config-dir explicitly before changing either directory",
                         &[&defaultConfigDir.Get()],
                     );
                 }
@@ -367,7 +367,7 @@ pub fn parsEnvEntry(envEntry: &str) -> Result<envKV> {
 /// Similar to os.Environ returns a copy of strings representing
 /// the environment values from a file, in the form "key, value".
 /// in a structured form.
-pub fn minioEnvironFromFile(envConfigFile: &str) -> Result<Vec<envKV>> {
+pub fn srvEnvironFromFile(envConfigFile: &str) -> Result<Vec<envKV>> {
     let f = Open(envConfigFile)?;
     // defer f.Close()
     let mut ekvs: Vec<envKV> = Vec::new();

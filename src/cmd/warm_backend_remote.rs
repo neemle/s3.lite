@@ -8,7 +8,7 @@ use crate::madmin;
 use crate::minio_go as minio;
 use crate::minio_go::pkg::credentials;
 
-pub struct warmBackendMinIO {
+pub struct warmBackendRemote {
     pub warmBackendS3: warmBackendS3,
 }
 
@@ -53,7 +53,7 @@ pub fn optimalPartSize(objectSize: i64) -> Result<i64> {
     Ok(partSize)
 }
 
-impl warmBackendMinIO {
+impl warmBackendRemote {
     // embedded warmBackendS3 delegation
     pub fn ToObjectError(&self, err: Option<anyhow::Error>, params: &[&str]) -> Option<anyhow::Error> {
         self.warmBackendS3.ToObjectError(err, params)
@@ -65,7 +65,7 @@ impl warmBackendMinIO {
 }
 
 #[async_trait]
-impl WarmBackend for warmBackendMinIO {
+impl WarmBackend for warmBackendRemote {
     async fn PutWithMeta(&self, object: &str, r: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64, meta: HashMap<String, String>) -> Result<remoteVersionID> {
         let m = self;
         let partSize = optimalPartSize(length)?;
@@ -100,7 +100,7 @@ impl WarmBackend for warmBackendMinIO {
     }
 }
 
-pub fn newWarmBackendMinIO(conf: madmin::TierMinIO, tier: &str) -> Result<warmBackendMinIO> {
+pub fn newWarmBackendSrv(conf: madmin::TierSrv, tier: &str) -> Result<warmBackendRemote> {
     // Validation of credentials
     if conf.AccessKey == "" || conf.SecretKey == "" {
         return Err(anyhow::anyhow!("both access and secret keys are required"));
@@ -128,7 +128,7 @@ pub fn newWarmBackendMinIO(conf: madmin::TierMinIO, tier: &str) -> Result<warmBa
     client.SetAppInfo(&format!("minio-tier-{}", tier), &ReleaseTag.to_string());
 
     let core = minio::Core { Client: client.clone() };
-    Ok(warmBackendMinIO {
+    Ok(warmBackendRemote {
         warmBackendS3: warmBackendS3 {
             client: client,
             core: core,

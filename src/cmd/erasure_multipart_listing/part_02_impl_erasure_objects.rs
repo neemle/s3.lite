@@ -26,7 +26,7 @@ impl erasureObjects {
             return Err(errMultipartListingIdentity.into());
         }
         if !s.preflight && bucket != "" && source.is_some() {
-            let fi = source.unwrap().ReadVersion(&s.ctx, VersionLoc { origvolume: bucket.to_string(), path: StoragePath::new(minioMetaMultipartBucket.to_string(), candidate.to_string()), versionID: "".to_string() }, ReadOptions::default()).await;
+            let fi = source.unwrap().ReadVersion(&s.ctx, VersionLoc { origvolume: bucket.to_string(), path: StoragePath::new(sysMetaMultipartBucket.to_string(), candidate.to_string()), versionID: "".to_string() }, ReadOptions::default()).await;
             if let Ok(fi) = fi {
                 let (storedBucket, _, valid) = self.multipartIdentity(&fi, shaDir);
                 if valid && storedBucket != bucket {
@@ -45,7 +45,7 @@ impl erasureObjects {
             }
         };
         let disks = (self.getDisks)();
-        let (metadata, errs) = readAllFileInfo(&s.ctx, &disks, bucket, minioMetaMultipartBucket, candidate, "", false, false).await;
+        let (metadata, errs) = readAllFileInfo(&s.ctx, &disks, bucket, sysMetaMultipartBucket, candidate, "", false, false).await;
         if s.preflight {
             // The diagnostic counts even a single readable legacy copy. It does not
             // gate listing; unreadable copies still prevent a complete diagnosis.

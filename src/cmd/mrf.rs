@@ -142,7 +142,7 @@ impl mrfState {
             };
             let mut r = newReader().await;
             let err = localDrive
-                .CreateFile(&crate::vendor::context::Background(), "".to_string(), StoragePath::new(minioMetaBucket.to_string(), pathJoin(&[&healMRFDir, "list.bin"]).to_string()), FileSource { size: -1, reader: &mut r })
+                .CreateFile(&crate::vendor::context::Background(), "".to_string(), StoragePath::new(sysMetaBucket.to_string(), pathJoin(&[&healMRFDir, "list.bin"]).to_string()), FileSource { size: -1, reader: &mut r })
                 .await;
             if err.is_ok() {
                 break;
@@ -192,7 +192,7 @@ impl mrfState {
                 None => continue,
                 Some(d) => d,
             };
-            let rc = match localDrive.ReadFileStream(&crate::vendor::context::Background(), StoragePath::new(minioMetaBucket.to_string(), (pathJoin(&[&healMRFDir, "list.bin"])).to_string()), 0, -1).await {
+            let rc = match localDrive.ReadFileStream(&crate::vendor::context::Background(), StoragePath::new(sysMetaBucket.to_string(), (pathJoin(&[&healMRFDir, "list.bin"])).to_string()), 0, -1).await {
                 Err(_) => continue,
                 Ok(rc) => rc,
             };
@@ -205,7 +205,7 @@ impl mrfState {
                 continue;
             }
             // finally delete the file after processing mrf entries
-            let _ = localDrive.Delete(&GlobalContext, minioMetaBucket.to_string(), (pathJoin(&[&healMRFDir, "list.bin"])).to_string(), DeleteOptions::default()).await;
+            let _ = localDrive.Delete(&GlobalContext, sysMetaBucket.to_string(), (pathJoin(&[&healMRFDir, "list.bin"])).to_string(), DeleteOptions::default()).await;
             break;
         }
     }
@@ -237,7 +237,7 @@ impl mrfState {
             // We might land at .metacache, .trash, .multipart
             // no need to heal them skip, only when bucket
             // is '.minio.sys'
-            if u.Bucket == minioMetaBucket {
+            if u.Bucket == sysMetaBucket {
                 // No MRF needed for temporary objects
                 if wildcard::Match("buckets/*/.metacache/*", &u.Object) {
                     continue;

@@ -313,7 +313,7 @@ impl ElasticsearchTarget {
             }
 
             ESSDeprecated => {
-                return Err(anyhow!("there is no currently deprecated version of ES in Silo"));
+                return Err(anyhow!("there is no currently deprecated version of ES in s3.lite"));
             }
 
             ESSSupported => {

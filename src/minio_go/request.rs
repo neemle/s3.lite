@@ -110,7 +110,7 @@ impl ClientInner {
     }
 
     pub fn userAgent(&self) -> String {
-        let mut ua = format!("MinIO ({}; {}) minio-go/v{}", std::env::consts::OS, std::env::consts::ARCH, libraryVersion);
+        let mut ua = format!("s3.lite ({}; {}) s3client/v{}", std::env::consts::OS, std::env::consts::ARCH, libraryVersion);
         let (n, v) = (self.appName.lock().clone(), self.appVersion.lock().clone());
         if n != "" && v != "" {
             ua.push_str(&format!(" {}/{}", n, v));
@@ -318,9 +318,9 @@ impl ClientInner {
     pub fn requestBuilder(&self, method: &str, url: &str, headers: &[(String, String)]) -> Result<reqwest::RequestBuilder> {
         let m = reqwest::Method::from_bytes(method.as_bytes())?;
         if std::env::var_os("SILO_S3CLIENT_TRACE").is_some() {
-            eprintln!("minio-go> {} {}", method, url);
+            eprintln!("s3client> {} {}", method, url);
             for (k, v) in headers {
-                eprintln!("minio-go>   {}: {}", k, v);
+                eprintln!("s3client>   {}: {}", k, v);
             }
         }
         let client = self.http.lock().clone();
@@ -750,15 +750,15 @@ pub(super) fn ErrUnexpectedEOF(totalRead: i64, totalSize: i64, bucketName: &str,
 }
 
 pub(super) fn errInvalidArgument(msg: &str) -> anyhow::Error {
-    anyhow::Error::new(ErrorResponse { StatusCode: 400, Code: "InvalidArgument".to_string(), Message: msg.to_string(), RequestID: "minio".to_string(), ..Default::default() })
+    anyhow::Error::new(ErrorResponse { StatusCode: 400, Code: "InvalidArgument".to_string(), Message: msg.to_string(), RequestID: "s3.lite".to_string(), ..Default::default() })
 }
 
 pub(super) fn errInvalidBucketName(msg: &str) -> anyhow::Error {
-    anyhow::Error::new(ErrorResponse { StatusCode: 400, Code: "InvalidBucketName".to_string(), Message: msg.to_string(), RequestID: "minio".to_string(), ..Default::default() })
+    anyhow::Error::new(ErrorResponse { StatusCode: 400, Code: "InvalidBucketName".to_string(), Message: msg.to_string(), RequestID: "s3.lite".to_string(), ..Default::default() })
 }
 
 pub(super) fn errInvalidObjectName(msg: &str) -> anyhow::Error {
-    anyhow::Error::new(ErrorResponse { StatusCode: 404, Code: "NoSuchKey".to_string(), Message: msg.to_string(), RequestID: "minio".to_string(), ..Default::default() })
+    anyhow::Error::new(ErrorResponse { StatusCode: 404, Code: "NoSuchKey".to_string(), Message: msg.to_string(), RequestID: "s3.lite".to_string(), ..Default::default() })
 }
 
 pub(super) fn checkBucket(bucket: &str) -> Result<()> {

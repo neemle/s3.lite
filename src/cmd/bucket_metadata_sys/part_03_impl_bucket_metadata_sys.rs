@@ -39,7 +39,7 @@ impl BucketMetadataSys {
         }
         let objAPI = objAPI.unwrap();
 
-        if isMinioMetaBucketName(bucket) {
+        if isSysMetaBucketName(bucket) {
             return (newBucketMetadata(bucket), reloaded, Err(errInvalidArgument.clone().into()));
         }
 

@@ -38,7 +38,7 @@ impl sftp::FileWriter for sftpDriver {
                 return Err(anyhow!("bucket name cannot be empty"));
             }
 
-            let clnt = f.getMinIOClient()?;
+            let clnt = f.getSrvClient()?;
             let ok = clnt.BucketExists(&r.Context(), &bucket).await?;
             if !ok {
                 return Err(os::ErrNotExist.clone().into());
@@ -102,7 +102,7 @@ impl sftp::FileCmder for sftpDriver {
 impl sftpDriver {
     async fn filecmd(&self, r: &sftp::Request) -> Result<()> {
         let f = self;
-        let clnt = f.getMinIOClient()?;
+        let clnt = f.getSrvClient()?;
 
         match r.Method.as_str() {
             "Setstat" | "Rename" | "Link" | "Symlink" => {
@@ -179,7 +179,7 @@ impl sftpDriver {
                     return clnt.MakeBucket(&context::Background(), &bucket, minio::MakeBucketOptions { Region: globalSite.read().Region(), ..Default::default() }).await;
                 }
 
-                let dirPath = buildMinioDir(&prefix);
+                let dirPath = buildSrvDir(&prefix);
 
                 clnt.PutObject(&context::Background(), &bucket, &dirPath, Box::new(std::io::Cursor::new(Vec::<u8>::new())), 0,
                     minio::PutObjectOptions { DisableContentSha256: true, ..Default::default() },
@@ -194,7 +194,7 @@ impl sftpDriver {
 }
 
 // toOsFileInfo converts a srvFileInfo into the concrete os::FileInfo.
-fn toOsFileInfo(m: minioFileInfo) -> Arc<os::FileInfo> {
+fn toOsFileInfo(m: srvFileInfo) -> Arc<os::FileInfo> {
     Arc::new(os::FileInfo::new(&m.Name(), m.Size(), m.Mode(), m.ModTime(), m.isDir))
 }
 
@@ -242,7 +242,7 @@ impl sftp::FileLister for sftpDriver {
 impl sftpDriver {
     async fn filelist(&self, r: &sftp::Request) -> Result<Box<dyn sftp::ListerAt>> {
         let f = self;
-        let clnt = f.getMinIOClient()?;
+        let clnt = f.getSrvClient()?;
 
         match r.Method.as_str() {
             "List" => {
@@ -253,7 +253,7 @@ impl sftpDriver {
                     let buckets = clnt.ListBuckets(&r.Context()).await?;
 
                     for bucket in buckets.iter() {
-                        files.push(toOsFileInfo(minioFileInfo {
+                        files.push(toOsFileInfo(srvFileInfo {
                             p: bucket.Name.clone(),
                             info: minio::ObjectInfo { Key: bucket.Name.clone(), LastModified: bucket.CreationDate, ..Default::default() },
                             isDir: true,
@@ -280,7 +280,7 @@ impl sftpDriver {
                     }
 
                     let isDir = object.Key.ends_with(SlashSeparator);
-                    files.push(toOsFileInfo(minioFileInfo {
+                    files.push(toOsFileInfo(srvFileInfo {
                         p: pathClean(object.Key.strip_prefix(prefix.as_str()).unwrap_or(&object.Key)),
                         info: object,
                         isDir: isDir,
@@ -292,7 +292,7 @@ impl sftpDriver {
 
             "Stat" => {
                 if r.Filepath == SlashSeparator {
-                    return Ok(Box::new(listerAt(vec![toOsFileInfo(minioFileInfo {
+                    return Ok(Box::new(listerAt(vec![toOsFileInfo(srvFileInfo {
                         p: r.Filepath.clone(),
                         isDir: true,
                         ..Default::default()
@@ -309,7 +309,7 @@ impl sftpDriver {
                     if !ok {
                         return Err(os::ErrNotExist.clone().into());
                     }
-                    return Ok(Box::new(listerAt(vec![toOsFileInfo(minioFileInfo {
+                    return Ok(Box::new(listerAt(vec![toOsFileInfo(srvFileInfo {
                         p: pathClean(&bucket),
                         info: minio::ObjectInfo { Key: bucket.clone(), ..Default::default() },
                         isDir: true,
@@ -321,7 +321,7 @@ impl sftpDriver {
                     Err(err) => {
                         if minio::ToErrorResponse(&err).Code == "NoSuchKey" {
                             // dummy return to satisfy LIST (stat -> list) behavior.
-                            return Ok(Box::new(listerAt(vec![toOsFileInfo(minioFileInfo {
+                            return Ok(Box::new(listerAt(vec![toOsFileInfo(srvFileInfo {
                                 p: pathClean(&object),
                                 info: minio::ObjectInfo { Key: object.clone(), ..Default::default() },
                                 isDir: true,
@@ -332,7 +332,7 @@ impl sftpDriver {
                 };
 
                 let isDir = objInfo.Key.ends_with(SlashSeparator);
-                return Ok(Box::new(listerAt(vec![toOsFileInfo(minioFileInfo {
+                return Ok(Box::new(listerAt(vec![toOsFileInfo(srvFileInfo {
                     p: pathClean(&object),
                     info: objInfo,
                     isDir: isDir,
