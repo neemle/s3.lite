@@ -13,6 +13,64 @@ use crate::pkg::net as xnet; // xnet "github.com/pgsty/silo-pkg/v3/net"
 // github.com/rabbitmq/amqp091-go -> `lapin` crate
 // TODO(port): amqp091.URI -> kept as its string form (URI.String())
 pub type AmqpURI = String;
+
+/// de_amqp_uri reads the "url" field of a legacy config.json. Go marshals an amqp091.URI as an object (Scheme, Host, Port,
+/// Username, Password, Vhost, ...); the port keeps the URI in its string form (URI.String()), which is also accepted here.
+fn de_amqp_uri<'de, D: serde::Deserializer<'de>>(de: D) -> std::result::Result<AmqpURI, D::Error> {
+    #[derive(serde::Deserialize, Default)]
+    #[serde(default)]
+    struct Obj {
+        #[serde(rename = "Scheme")]
+        scheme: String,
+        #[serde(rename = "Host")]
+        host: String,
+        #[serde(rename = "Port")]
+        port: i64,
+        #[serde(rename = "Username")]
+        username: String,
+        #[serde(rename = "Password")]
+        password: String,
+        #[serde(rename = "Vhost")]
+        vhost: String,
+    }
+    #[derive(serde::Deserialize)]
+    #[serde(untagged)]
+    enum Repr {
+        Str(String),
+        Obj(Obj),
+    }
+    Ok(match Repr::deserialize(de)? {
+        Repr::Str(s) => s,
+        Repr::Obj(o) => amqpURIString(&o.scheme, &o.host, o.port, &o.username, &o.password, &o.vhost),
+    })
+}
+
+/// amqpURIString is amqp091.URI.String(): guest/guest and the default port of the scheme are left out, the default
+/// vhost "/" is the path "/".
+fn amqpURIString(scheme: &str, host: &str, port: i64, username: &str, password: &str, vhost: &str) -> String {
+    if scheme.is_empty() && host.is_empty() {
+        return String::new(); // the zero URI of a target that was never configured
+    }
+    let Ok(mut u) = url::Url::parse(&format!("{}://{}", scheme, host)) else {
+        return String::new();
+    };
+    if username != "guest" || password != "guest" {
+        let _ = u.set_username(username);
+        if password != "guest" {
+            let _ = u.set_password(Some(password));
+        }
+    }
+    let default_port = match scheme {
+        "amqp" => Some(5672),
+        "amqps" => Some(5671),
+        _ => None,
+    };
+    if default_port != Some(port) && port > 0 && port <= u16::MAX as i64 {
+        let _ = u.set_port(Some(port as u16));
+    }
+    u.set_path(if vhost == "/" || vhost.is_empty() { "/" } else { vhost });
+    u.to_string()
+}
 pub type AmqpConnection = lapin::Connection;
 pub type AmqpChannel = lapin::Channel;
 
@@ -26,7 +84,7 @@ fn amqpBlock<F: std::future::Future>(f: F) -> F::Output {
 pub struct AMQPArgs {
     #[serde(rename = "enable")]
     pub Enable: bool,
-    #[serde(rename = "url")]
+    #[serde(rename = "url", deserialize_with = "de_amqp_uri")]
     pub URL: AmqpURI,
     #[serde(rename = "exchange")]
     pub Exchange: String,

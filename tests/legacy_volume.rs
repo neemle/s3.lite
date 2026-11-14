@@ -1,0 +1,264 @@
+//! DOS-83: volumes written by old MinIO releases. The expected values in tests/fixtures/go_legacy/vectors.json come from the
+//! real Go code (scripts/go_oracle/legacy_vectors.sh, scratch test zz_oracle_legacyvec_test.go compiled into package cmd of
+//! go-src with `go test -overlay`):
+//!   * xl.json (pre-2020 object metadata): how getFileInfo / getAllFileInfoVersions decode the document written by the
+//!     legacy conversion of the oracle volume, what Go answers for invalid documents (errFileCorrupt), and the xl.meta bytes Go
+//!     persists for it;
+//!   * format.json V1 -> V2 -> V3 migration (formatErasureMigrate), including what it refuses (the "fs" backend);
+//! plus the Rust side of the legacy xl.json file layout (readers for a volume whose format.json has the CRCMOD algorithm are
+//! covered end to end by scripts/go_oracle/oracle_run.sh legacy-ops / rust-on-go, which need Docker).
+use chrono::DateTime;
+use serde_json::Value;
+use silo::cmd::*;
+use std::path::PathBuf;
+
+const VECTORS: &str = include_str!("fixtures/go_legacy/vectors.json");
+
+fn vectors() -> Value {
+    serde_json::from_str(VECTORS).unwrap()
+}
+
+fn s<'a>(v: &'a Value, k: &str) -> &'a str {
+    v[k].as_str().unwrap_or_else(|| panic!("{} is not a string in {}", k, v))
+}
+
+fn time_eq(rust: &chrono::DateTime<chrono::Utc>, go: &str) -> bool {
+    *rust == DateTime::parse_from_rfc3339(go).unwrap()
+}
+
+/// check_fi compares everything Go prints for a FileInfo with the Rust FileInfo.
+fn check_fi(what: &str, fi: &FileInfo, go: &Value) {
+    assert_eq!(fi.Volume, s(go, "volume"), "{what}: volume");
+    assert_eq!(fi.Name, s(go, "name"), "{what}: name");
+    assert_eq!(fi.VersionID, s(go, "versionId"), "{what}: versionId");
+    assert_eq!(fi.IsLatest, go["isLatest"].as_bool().unwrap(), "{what}: isLatest");
+    assert_eq!(fi.Deleted, go["deleted"].as_bool().unwrap(), "{what}: deleted");
+    assert_eq!(fi.DataDir, s(go, "dataDir"), "{what}: dataDir");
+    assert_eq!(fi.XLV1, go["xlv1"].as_bool().unwrap(), "{what}: xlv1");
+    assert!(time_eq(&fi.ModTime, s(go, "modTime")), "{what}: modTime {:?} vs {}", fi.ModTime, s(go, "modTime"));
+    assert_eq!(fi.Size, go["size"].as_i64().unwrap(), "{what}: size");
+    let want: std::collections::BTreeMap<String, String> = match go["metadata"].as_object() {
+        Some(m) => m.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap().to_string())).collect(),
+        None => Default::default(),
+    };
+    let got: std::collections::BTreeMap<String, String> = fi.Metadata.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+    assert_eq!(got, want, "{what}: metadata");
+    let parts = go["parts"].as_array().cloned().unwrap_or_default();
+    assert_eq!(fi.Parts.len(), parts.len(), "{what}: parts");
+    for (p, g) in fi.Parts.iter().zip(parts.iter()) {
+        assert_eq!(p.Number as i64, g["number"].as_i64().unwrap(), "{what}: part number");
+        assert_eq!(p.ETag, s(g, "etag"), "{what}: part etag");
+        assert_eq!(p.Size, g["size"].as_i64().unwrap(), "{what}: part size");
+        assert_eq!(p.ActualSize, g["actualSize"].as_i64().unwrap(), "{what}: part actualSize");
+    }
+    let e = &fi.Erasure;
+    assert_eq!(e.Algorithm, s(go, "algorithm"), "{what}: algorithm");
+    assert_eq!(e.DataBlocks as i64, go["data"].as_i64().unwrap(), "{what}: data");
+    assert_eq!(e.ParityBlocks as i64, go["parity"].as_i64().unwrap(), "{what}: parity");
+    assert_eq!(e.BlockSize, go["blockSize"].as_i64().unwrap(), "{what}: blockSize");
+    assert_eq!(e.Index as i64, go["index"].as_i64().unwrap(), "{what}: index");
+    let dist: Vec<i64> = go["distribution"].as_array().cloned().unwrap_or_default().iter().map(|v| v.as_i64().unwrap()).collect();
+    assert_eq!(e.Distribution.iter().map(|d| *d as i64).collect::<Vec<_>>(), dist, "{what}: distribution");
+    let sums = go["checksums"].as_array().cloned().unwrap_or_default();
+    assert_eq!(e.Checksums.len(), sums.len(), "{what}: checksums");
+    for (c, g) in e.Checksums.iter().zip(sums.iter()) {
+        assert_eq!(c.PartNumber as i64, g["part"].as_i64().unwrap(), "{what}: checksum part");
+        assert_eq!(c.Algorithm.String(), s(g, "algorithm"), "{what}: checksum algorithm");
+        assert_eq!(hex::encode(&c.Hash), s(g, "hash"), "{what}: checksum hash");
+    }
+    assert_eq!(fi.NumVersions as i64, go["numVersions"].as_i64().unwrap(), "{what}: numVersions");
+}
+
+#[test]
+fn legacy_xl_json_decodes_like_go() {
+    let v = vectors();
+    let docs = v["xlJson"].as_array().unwrap();
+    assert!(docs.len() >= 13);
+    for d in docs {
+        let what = format!("{}/{} on {}", s(d, "bucket"), s(d, "name"), s(d, "drive"));
+        let buf = s(d, "xlJson").as_bytes();
+        // the document is not the msgp container: the loader must convert it
+        assert!(!isXL2V1Format(buf), "{what}: xl.json taken for xl.meta");
+        let fi = getFileInfo(buf, s(d, "bucket"), s(d, "name"), "", fileInfoOpts::default()).unwrap_or_else(|e| panic!("{what}: {e}"));
+        check_fi(&what, &fi, &d["fileInfo"]);
+        let fivs = getAllFileInfoVersions(buf, s(d, "bucket"), s(d, "name"), true).unwrap_or_else(|e| panic!("{what}: {e}"));
+        let want = d["versions"].as_array().unwrap();
+        assert_eq!(fivs.Versions.len(), want.len(), "{what}: versions");
+        for (fi, g) in fivs.Versions.iter().zip(want.iter()) {
+            check_fi(&format!("{what} (versions)"), fi, g);
+        }
+        assert_eq!(fivs.Versions.len(), 1, "{what}: a legacy object has exactly one version");
+        // the xl.meta Go writes when the legacy object is converted: the legacy version in a v2 container
+        let mut xl = xlMetaV2::default();
+        xl.LoadOrConvert(buf).unwrap();
+        let rust = xl.AppendTo(Vec::new()).unwrap();
+        let go = hex::decode(s(d, "xlMetaHex")).unwrap();
+        assert!(xl_meta_same(&rust, &go), "{what}: xl.meta bytes after conversion: {}", first_diff(&rust, &go));
+    }
+}
+
+#[test]
+fn legacy_xl_json_variants_and_invalid_documents_behave_like_go() {
+    let v = vectors();
+    for d in v["documents"].as_array().unwrap() {
+        let name = s(d, "name");
+        let buf = s(d, "xlJson").as_bytes();
+        let r = getFileInfo(buf, "bkt", "obj", "", fileInfoOpts::default());
+        match d.get("error").and_then(|e| e.as_str()) {
+            Some(err) => {
+                let got = r.expect_err(&format!("{name}: Go rejects this document, Rust accepted it"));
+                assert_eq!(got.to_string(), err, "{name}: error text");
+            }
+            None => {
+                let fi = r.unwrap_or_else(|e| panic!("{name}: Go accepts this document, Rust says {e}"));
+                check_fi(name, &fi, &d["fileInfo"]);
+                let mut xl = xlMetaV2::default();
+                xl.LoadOrConvert(buf).unwrap();
+                let rust = xl.AppendTo(Vec::new()).unwrap();
+                let go = hex::decode(s(d, "xlMetaHex")).unwrap();
+                assert!(xl_meta_same(&rust, &go), "{name}: xl.meta bytes: {}", first_diff(&rust, &go));
+            }
+        }
+    }
+}
+
+/// canon decodes msgp and sorts map entries (Go map iteration order, and therefore the byte order of the metadata maps in
+/// xl.meta, is random); nested msgp documents carried as bin (the versions in the xl.meta container) are decoded too.
+fn canon(b: &[u8]) -> rmpv::Value {
+    fn norm(v: rmpv::Value) -> rmpv::Value {
+        match v {
+            rmpv::Value::Map(m) => {
+                let mut m: Vec<(rmpv::Value, rmpv::Value)> = m.into_iter().map(|(k, v)| (norm(k), norm(v))).collect();
+                m.sort_by(|a, b| format!("{:?}", a.0).cmp(&format!("{:?}", b.0)));
+                rmpv::Value::Map(m)
+            }
+            rmpv::Value::Array(a) => rmpv::Value::Array(a.into_iter().map(norm).collect()),
+            rmpv::Value::Binary(b) => {
+                // a bin may carry a whole msgp stream (the version list of the xl.meta container)
+                let mut cur = std::io::Cursor::new(&b[..]);
+                let mut seq = Vec::new();
+                while (cur.position() as usize) < b.len() {
+                    match rmpv::decode::read_value(&mut cur) {
+                        Ok(v) => seq.push(norm(v)),
+                        Err(_) => {
+                            seq.clear();
+                            break;
+                        }
+                    }
+                }
+                if seq.iter().any(|v| matches!(v, rmpv::Value::Map(_) | rmpv::Value::Array(_))) {
+                    rmpv::Value::Array(std::iter::once(rmpv::Value::String("bin".into())).chain(seq).collect())
+                } else {
+                    rmpv::Value::Binary(b)
+                }
+            }
+            o => o,
+        }
+    }
+    // the container: 4 byte magic + 4 byte format version, then the meta blob (bin) and its checksum, which covers the
+    // map order and is therefore left out
+    let mut cur = std::io::Cursor::new(&b[8..]);
+    norm(rmpv::decode::read_value(&mut cur).expect("xl.meta blob"))
+}
+
+/// xl_meta_same: byte-identical, or identical once map order is ignored (what a Go run against itself also gives).
+fn xl_meta_same(rust: &[u8], go: &[u8]) -> bool {
+    rust == go || (rust.len() == go.len() && rust[..8] == go[..8] && canon(rust) == canon(go))
+}
+
+/// first_diff names the first differing byte of two buffers and shows both sides around it.
+fn first_diff(rust: &[u8], go: &[u8]) -> String {
+    let n = rust.iter().zip(go.iter()).position(|(x, y)| x != y).unwrap_or(rust.len().min(go.len()));
+    let around = |b: &[u8]| hex::encode(&b[n.saturating_sub(24)..(n + 40).min(b.len())]);
+    format!("len {} vs {}, first difference at {}: rust ..{} | go ..{}", rust.len(), go.len(), n, around(rust), around(go))
+}
+
+struct Drive(PathBuf);
+
+impl Drive {
+    fn new(tag: &str, format: &str) -> Drive {
+        let dir = std::env::temp_dir().join(format!("silo-legacy-{}-{}-{}", tag, std::process::id(), rand_suffix()));
+        std::fs::create_dir_all(dir.join(".minio.sys").join("multipart").join("bkt").join("obj")).unwrap();
+        std::fs::write(dir.join(".minio.sys").join("format.json"), format).unwrap();
+        Drive(dir)
+    }
+}
+
+impl Drop for Drive {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn rand_suffix() -> u128 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+}
+
+#[test]
+fn format_json_migration_matches_go() {
+    let v = vectors();
+    for f in v["formatMigrate"].as_array().unwrap() {
+        let name = s(f, "name");
+        let drive = Drive::new(&name.replace(' ', "-"), s(f, "input"));
+        let dir = drive.0.to_string_lossy().to_string();
+        let r = formatErasureMigrate(&dir);
+        match f.get("error").and_then(|e| e.as_str()) {
+            Some(err) => {
+                let got = r.expect_err(&format!("{name}: Go refuses this format.json"));
+                let got = got.to_string().replace(&dir, "<drive>").replace('\\', "/");
+                assert_eq!(got, err.replace('\\', "/"), "{name}: error text");
+                // a refused format.json is left untouched
+                let disk = std::fs::read_to_string(drive.0.join(".minio.sys").join("format.json")).unwrap();
+                assert_eq!(disk, s(f, "input"), "{name}: refused format.json must not be rewritten");
+            }
+            None => {
+                let (data, _) = r.unwrap_or_else(|e| panic!("{name}: Go migrates this format.json, Rust says {e}"));
+                assert_eq!(String::from_utf8(data).unwrap(), s(f, "output"), "{name}: migrated format.json");
+                let disk = std::fs::read_to_string(drive.0.join(".minio.sys").join("format.json")).unwrap();
+                assert_eq!(disk, s(f, "output"), "{name}: format.json on disk");
+            }
+        }
+        // V2 -> V3 moves the nested multipart layout away (to tmp/.trash); nothing else touches it
+        let moved = !drive.0.join(".minio.sys").join("multipart").join("bkt").join("obj").exists();
+        assert_eq!(moved, f["multipartDirMovedAway"].as_bool().unwrap(), "{name}: multipart dir moved away");
+    }
+}
+
+/// The pre-KV server config (.minio.sys/config/config.json of releases before 2020) as the real Go struct serverConfigV33
+/// marshals it (scripts/go_oracle/go/zz_oracle_legacysys_test.go): readConfigWithoutMigrate must be able to decode it, or the
+/// whole persisted configuration is silently re-initialised.
+#[test]
+fn legacy_config_json_v33_written_by_go_decodes() {
+    let raw = include_str!("fixtures/go_legacy/config_v33.json");
+    let mut v: serde_json::Value = serde_json::from_str(raw).unwrap();
+    strip_json_nulls(&mut v);
+    // find the sections that do not decode (the whole document fails with one message)
+    let mut bad = Vec::new();
+    for (k, val) in v.as_object().unwrap() {
+        if k == "notify" {
+            for (nk, nv) in val.as_object().unwrap() {
+                let doc = serde_json::json!({"version": "33", "notify": {nk.clone(): nv.clone()}});
+                if let Err(e) = serde_json::from_value::<serverConfigV33>(doc) {
+                    bad.push(format!("notify.{nk}: {e}"));
+                }
+            }
+            continue;
+        }
+        let doc = serde_json::json!({"version": "33", k.clone(): val.clone()});
+        if let Err(e) = serde_json::from_value::<serverConfigV33>(doc) {
+            bad.push(format!("{k}: {e}"));
+        }
+    }
+    assert!(bad.is_empty(), "sections of the Go-written config.json that serverConfigV33 cannot decode: {bad:?}");
+    let cfg: serverConfigV33 = serde_json::from_value(v).unwrap_or_else(|e| panic!("serverConfigV33: {e}"));
+    assert_eq!(cfg.Version, "33");
+    assert_eq!(cfg.Region, "eu-west-1");
+    assert_eq!(cfg.StorageClass.Standard.Parity, 2);
+    assert_eq!(cfg.StorageClass.RRS.Parity, 1);
+    assert!(cfg.Compression.Enabled);
+    assert_eq!(cfg.Compression.Extensions, vec![".txt".to_string(), ".log".to_string()]);
+    assert_eq!(cfg.Compression.MimeTypes, vec!["text/*".to_string(), "application/json".to_string()]);
+    let hook = cfg.Notify.Webhook.get("legacy").expect("webhook target legacy");
+    assert!(hook.Enable);
+    assert_eq!(hook.AuthToken, "legacy-token");
+}

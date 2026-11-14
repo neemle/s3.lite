@@ -1,6 +1,11 @@
 {"Replace": {
  "/src/cmd/zz_oracle_vectors_test.go": "/oracle/go/zz_oracle_vectors_test.go",
+ "/src/cmd/zz_oracle_xml_test.go": "/oracle/go/zz_oracle_xml_test.go",
  "/src/cmd/zz_oracle_xldump_test.go": "/oracle/go/zz_oracle_xldump_test.go",
+ "/src/cmd/zz_oracle_legacy_test.go": "/oracle/go/zz_oracle_legacy_test.go",
+ "/src/cmd/zz_oracle_legacycfg_test.go": "/oracle/go/zz_oracle_legacycfg_test.go",
+ "/src/cmd/zz_oracle_legacysys_test.go": "/oracle/go/zz_oracle_legacysys_test.go",
+ "/src/cmd/zz_oracle_legacyvec_test.go": "/oracle/go/zz_oracle_legacyvec_test.go",
  "/src/cmd/oracleadmin/main.go": "/oracle/go/admin/main.go",
  "/src/cmd/oracleadmin/heal.go": "/oracle/go/admin/heal.go",
  "/src/cmd/oracleadmin/transport.go": "/oracle/go/admin/transport.go"

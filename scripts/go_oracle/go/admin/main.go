@@ -35,6 +35,10 @@ func main() {
 		dump(ctx, adm)
 		return
 	}
+	if len(os.Args) > 4 && os.Args[4] == "cfg" {
+		cfgDump(ctx, adm)
+		return
+	}
 	if len(os.Args) > 4 && os.Args[4] == "heal" {
 		heal(ctx, adm)
 		return
@@ -100,6 +104,23 @@ func dump(ctx context.Context, adm *madmin.AdminClient) {
 	q, err := adm.GetBucketQuota(ctx, "plain")
 	out["quota"] = q
 	out["quota_err"] = fmt.Sprint(err)
+	b, _ := json.MarshalIndent(out, "", " ")
+	fmt.Println(string(b))
+}
+
+// cfgDump prints the server config key/values of the subsystems a legacy config.json (V29..V33) can set, one JSON document.
+func cfgDump(ctx context.Context, adm *madmin.AdminClient) {
+	out := map[string]string{}
+	for _, sub := range []string{"region", "storage_class", "compression", "api", "scanner", "heal", "identity_openid", "identity_ldap", "policy_opa",
+		"notify_webhook", "notify_amqp", "notify_elasticsearch", "notify_kafka", "notify_mqtt", "notify_mysql", "notify_nats", "notify_nsq",
+		"notify_postgres", "notify_redis", "logger_webhook", "audit_webhook"} {
+		cfg, err := adm.GetConfigKV(ctx, sub)
+		if err != nil {
+			out[sub] = "ERROR: " + err.Error()
+			continue
+		}
+		out[sub] = string(cfg)
+	}
 	b, _ := json.MarshalIndent(out, "", " ")
 	fmt.Println(string(b))
 }

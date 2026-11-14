@@ -1,0 +1,1516 @@
+{
+ "documents": [
+  {
+   "name": "not json",
+   "xlJson": "{\"version\":",
+   "error": "file is corrupted"
+  },
+  {
+   "name": "wrong format",
+   "xlJson": "{\"version\":\"1.0.1\",\"format\":\"fs\",\"erasure\":{\"data\":2,\"parity\":2}}",
+   "error": "file is corrupted"
+  },
+  {
+   "name": "wrong version",
+   "xlJson": "{\"version\":\"2.0.0\",\"format\":\"xl\",\"erasure\":{\"data\":2,\"parity\":2}}",
+   "error": "file is corrupted"
+  },
+  {
+   "name": "data\u003cparity",
+   "xlJson": "{\"version\":\"1.0.1\",\"format\":\"xl\",\"erasure\":{\"data\":1,\"parity\":2}}",
+   "error": "file is corrupted"
+  },
+  {
+   "name": "bad checksum algorithm",
+   "xlJson": "{\"version\":\"1.0.1\",\"format\":\"xl\",\"erasure\":{\"data\":2,\"parity\":2,\"checksum\":[{\"name\":\"part.1\",\"algorithm\":\"md5\",\"hash\":\"\"}]}}",
+   "error": "file is corrupted"
+  },
+  {
+   "name": "bad checksum hex",
+   "xlJson": "{\"version\":\"1.0.1\",\"format\":\"xl\",\"erasure\":{\"data\":2,\"parity\":2,\"checksum\":[{\"name\":\"part.1\",\"algorithm\":\"highwayhash256S\",\"hash\":\"zz\"}]}}",
+   "error": "file is corrupted"
+  },
+  {
+   "name": "1.0.0 minimal",
+   "xlJson": "{\"version\":\"1.0.0\",\"format\":\"xl\",\"stat\":{\"size\":3,\"modTime\":\"2019-03-04T05:06:07.123456789Z\"},\"erasure\":{\"algorithm\":\"klauspost/reedsolomon/vandermonde\",\"data\":2,\"parity\":2,\"blockSize\":10485760,\"index\":1,\"distribution\":[1,2,3,4]},\"minio\":{\"release\":\"x\"},\"meta\":{\"etag\":\"d41d8cd98f00b204e9800998ecf8427e\"},\"parts\":[{\"number\":1,\"name\":\"part.1\",\"etag\":\"\",\"size\":3}]}",
+   "fileInfo": {
+    "volume": "bkt",
+    "name": "obj",
+    "versionId": "null",
+    "isLatest": true,
+    "deleted": false,
+    "dataDir": "",
+    "xlv1": true,
+    "modTime": "2019-03-04T05:06:07.123456789Z",
+    "size": 3,
+    "metadata": {
+     "etag": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "parts": [
+     {
+      "number": 1,
+      "etag": "",
+      "size": 3,
+      "actualSize": 0
+     }
+    ],
+    "algorithm": "klauspost/reedsolomon/vandermonde",
+    "data": 2,
+    "parity": 2,
+    "blockSize": 10485760,
+    "index": 1,
+    "distribution": [
+     1,
+     2,
+     3,
+     4
+    ],
+    "checksums": null,
+    "numVersions": 1
+   },
+   "xlMetaHex": "584c322001000300c60000018b030301c42697c41000000000000000000000000000000000d31588a9122ae78315c40426b09f6703000000c5015d83a45479706503a556314f626a89a756657273696f6ea5312e302e30a6466f726d6174a2786ca45374617485a453697a6503a74d6f6454696d65c70c05000000005c7cb23f075bcd15a44e616d65a0a3446972c2a44d6f646500a74572617375726587a9416c676f726974686dd9216b6c617573706f73742f72656564736f6c6f6d6f6e2f76616e6465726d6f6e6465aa44617461426c6f636b7302ac506172697479426c6f636b7302a9426c6f636b53697a65d200a00000a5496e64657801ac446973747269627574696f6e9401020304a9436865636b73756d7390a54d696e696f81a752656c65617365a178a44d65746181a465746167d9206434316438636439386630306232303465393830303939386563663834323765a550617274739185a165a0a16e01a17303a2617300a26d74c70c05fffffff1886e090000000000a956657273696f6e4944a46e756c6ca744617461446972a0a17600cedd57657a"
+  },
+  {
+   "name": "sha256 checksum and hash",
+   "xlJson": "{\"version\":\"1.0.1\",\"format\":\"xl\",\"stat\":{\"size\":3,\"modTime\":\"2018-11-01T00:00:00Z\"},\"erasure\":{\"algorithm\":\"klauspost/reedsolomon/vandermonde\",\"data\":2,\"parity\":2,\"blockSize\":10485760,\"index\":3,\"distribution\":[3,4,1,2],\"checksum\":[{\"name\":\"part.1\",\"algorithm\":\"blake2b\",\"hash\":\"00ff\"}]},\"minio\":{\"release\":\"x\"},\"meta\":{\"content-type\":\"text/plain\"},\"parts\":[{\"number\":1,\"name\":\"part.1\",\"etag\":\"\",\"size\":3,\"actualSize\":3}]}",
+   "fileInfo": {
+    "volume": "bkt",
+    "name": "obj",
+    "versionId": "null",
+    "isLatest": true,
+    "deleted": false,
+    "dataDir": "",
+    "xlv1": true,
+    "modTime": "2018-11-01T00:00:00Z",
+    "size": 3,
+    "metadata": {
+     "content-type": "text/plain"
+    },
+    "parts": [
+     {
+      "number": 1,
+      "etag": "",
+      "size": 3,
+      "actualSize": 3
+     }
+    ],
+    "algorithm": "klauspost/reedsolomon/vandermonde",
+    "data": 2,
+    "parity": 2,
+    "blockSize": 10485760,
+    "index": 3,
+    "distribution": [
+     3,
+     4,
+     1,
+     2
+    ],
+    "checksums": [
+     {
+      "part": 1,
+      "algorithm": "blake2b",
+      "hash": "00ff"
+     }
+    ],
+    "numVersions": 1
+   },
+   "xlMetaHex": "584c322001000300c60000019d030301c42697c41000000000000000000000000000000000d31562d6fbec140000c4046a9b506903000000c5016f83a45479706503a556314f626a89a756657273696f6ea5312e302e31a6466f726d6174a2786ca45374617485a453697a6503a74d6f6454696d65c70c05000000005bda420000000000a44e616d65a0a3446972c2a44d6f646500a74572617375726587a9416c676f726974686dd9216b6c617573706f73742f72656564736f6c6f6d6f6e2f76616e6465726d6f6e6465aa44617461426c6f636b7302ac506172697479426c6f636b7302a9426c6f636b53697a65d200a00000a5496e64657803ac446973747269627574696f6e9403040102a9436865636b73756d739183aa506172744e756d62657201a9416c676f726974686d04a448617368c40200ffa54d696e696f81a752656c65617365a178a44d65746181ac636f6e74656e742d74797065aa746578742f706c61696ea550617274739185a165a0a16e01a17303a2617303a26d74c70c05fffffff1886e090000000000a956657273696f6e4944a46e756c6ca744617461446972a0a17600cec033e825"
+  },
+  {
+   "name": "no meta no parts",
+   "xlJson": "{\"version\":\"1.0.1\",\"format\":\"xl\",\"stat\":{\"size\":0,\"modTime\":\"2019-03-04T05:06:07Z\"},\"erasure\":{\"algorithm\":\"klauspost/reedsolomon/vandermonde\",\"data\":1,\"parity\":1,\"blockSize\":10485760,\"index\":1,\"distribution\":[1,2]}}",
+   "fileInfo": {
+    "volume": "bkt",
+    "name": "obj",
+    "versionId": "null",
+    "isLatest": true,
+    "deleted": false,
+    "dataDir": "",
+    "xlv1": true,
+    "modTime": "2019-03-04T05:06:07Z",
+    "size": 0,
+    "metadata": {},
+    "parts": null,
+    "algorithm": "klauspost/reedsolomon/vandermonde",
+    "data": 1,
+    "parity": 1,
+    "blockSize": 10485760,
+    "index": 1,
+    "distribution": [
+     1,
+     2
+    ],
+    "checksums": null,
+    "numVersions": 1
+   },
+   "xlMetaHex": "584c322001000300c600000141030301c42697c41000000000000000000000000000000000d31588a912238bb600c4040b41240803000000c5011383a45479706503a556314f626a89a756657273696f6ea5312e302e31a6466f726d6174a2786ca45374617485a453697a6500a74d6f6454696d65c70c05000000005c7cb23f00000000a44e616d65a0a3446972c2a44d6f646500a74572617375726587a9416c676f726974686dd9216b6c617573706f73742f72656564736f6c6f6d6f6e2f76616e6465726d6f6e6465aa44617461426c6f636b7301ac506172697479426c6f636b7301a9426c6f636b53697a65d200a00000a5496e64657801ac446973747269627574696f6e920102a9436865636b73756d7390a54d696e696f81a752656c65617365a0a44d65746180a5506172747390a956657273696f6e4944a46e756c6ca744617461446972a0a17600ce4dbef2d7"
+  }
+ ],
+ "formatMigrate": [
+  {
+   "name": "v1",
+   "input": "{\"version\":\"1\",\"format\":\"xl\",\"xl\":{\"version\":\"1\",\"drive\":\"9fda9dc5-898a-4bc9-af3d-72f3128280b5\",\"jbod\":[\"9fda9dc5-898a-4bc9-af3d-72f3128280b5\",\"f182e48f-447a-42a0-b661-c6d579248e7c\",\"211e383e-c8df-49b5-9a25-415539c94ed7\",\"00e999b5-6a3c-4d21-84b0-28b79b638feb\"]}}",
+   "output": "{\"version\":\"1\",\"format\":\"xl\",\"id\":\"\",\"xl\":{\"version\":\"3\",\"this\":\"9fda9dc5-898a-4bc9-af3d-72f3128280b5\",\"sets\":[[\"9fda9dc5-898a-4bc9-af3d-72f3128280b5\",\"f182e48f-447a-42a0-b661-c6d579248e7c\",\"211e383e-c8df-49b5-9a25-415539c94ed7\",\"00e999b5-6a3c-4d21-84b0-28b79b638feb\"]],\"distributionAlgo\":\"CRCMOD\"}}",
+   "multipartDirMovedAway": true
+  },
+  {
+   "name": "v2",
+   "input": "{\"version\":\"1\",\"format\":\"xl\",\"id\":\"ec71db4e-b81d-4b28-b8b6-3882b0ba8a88\",\"xl\":{\"version\":\"2\",\"this\":\"9fda9dc5-898a-4bc9-af3d-72f3128280b5\",\"sets\":[[\"9fda9dc5-898a-4bc9-af3d-72f3128280b5\",\"f182e48f-447a-42a0-b661-c6d579248e7c\",\"211e383e-c8df-49b5-9a25-415539c94ed7\",\"00e999b5-6a3c-4d21-84b0-28b79b638feb\"]],\"distributionAlgo\":\"CRCMOD\"}}",
+   "output": "{\"version\":\"1\",\"format\":\"xl\",\"id\":\"\",\"xl\":{\"version\":\"3\",\"this\":\"9fda9dc5-898a-4bc9-af3d-72f3128280b5\",\"sets\":[[\"9fda9dc5-898a-4bc9-af3d-72f3128280b5\",\"f182e48f-447a-42a0-b661-c6d579248e7c\",\"211e383e-c8df-49b5-9a25-415539c94ed7\",\"00e999b5-6a3c-4d21-84b0-28b79b638feb\"]],\"distributionAlgo\":\"CRCMOD\"}}",
+   "multipartDirMovedAway": true
+  },
+  {
+   "name": "v3",
+   "input": "{\"version\":\"1\",\"format\":\"xl\",\"id\":\"ec71db4e-b81d-4b28-b8b6-3882b0ba8a88\",\"xl\":{\"version\":\"3\",\"this\":\"9fda9dc5-898a-4bc9-af3d-72f3128280b5\",\"sets\":[[\"9fda9dc5-898a-4bc9-af3d-72f3128280b5\",\"f182e48f-447a-42a0-b661-c6d579248e7c\",\"211e383e-c8df-49b5-9a25-415539c94ed7\",\"00e999b5-6a3c-4d21-84b0-28b79b638feb\"]],\"distributionAlgo\":\"SIPMOD+PARITY\"}}",
+   "output": "{\"version\":\"1\",\"format\":\"xl\",\"id\":\"ec71db4e-b81d-4b28-b8b6-3882b0ba8a88\",\"xl\":{\"version\":\"3\",\"this\":\"9fda9dc5-898a-4bc9-af3d-72f3128280b5\",\"sets\":[[\"9fda9dc5-898a-4bc9-af3d-72f3128280b5\",\"f182e48f-447a-42a0-b661-c6d579248e7c\",\"211e383e-c8df-49b5-9a25-415539c94ed7\",\"00e999b5-6a3c-4d21-84b0-28b79b638feb\"]],\"distributionAlgo\":\"SIPMOD+PARITY\"}}",
+   "multipartDirMovedAway": false
+  },
+  {
+   "name": "fs",
+   "input": "{\"version\":\"1\",\"format\":\"fs\",\"id\":\"6f1c5d1e-8c1b-4d3a-9a55-0d4f3a0b6a11\",\"fs\":{\"version\":\"2\"}}",
+   "error": "Drive \u003cdrive\u003e: found backend type fs, expected xl or xl-single - to migrate to a supported backend visit https://silo.pgsty.com/operations/deployments/baremetal-migrate-fs-gateway/",
+   "multipartDirMovedAway": false
+  },
+  {
+   "name": "unknown xl version",
+   "input": "{\"version\":\"1\",\"format\":\"xl\",\"xl\":{\"version\":\"9\"}}",
+   "error": "Disk \u003cdrive\u003e: unknown format version 9",
+   "multipartDirMovedAway": false
+  },
+  {
+   "name": "badjson",
+   "input": "{",
+   "error": "Drive \u003cdrive\u003e: unexpected end of JSON input",
+   "multipartDirMovedAway": false
+  },
+  {
+   "name": "meta version 2",
+   "input": "{\"version\":\"2\",\"format\":\"xl\",\"xl\":{\"version\":\"3\"}}",
+   "error": "Drive \u003cdrive\u003e: format.Version expected: 1, got: 2",
+   "multipartDirMovedAway": false
+  },
+  {
+   "name": "xl-single v2",
+   "input": "{\"version\":\"1\",\"format\":\"xl-single\",\"xl\":{\"version\":\"2\",\"this\":\"a\",\"sets\":[[\"a\"]],\"distributionAlgo\":\"CRCMOD\"}}",
+   "output": "{\"version\":\"1\",\"format\":\"xl-single\",\"id\":\"\",\"xl\":{\"version\":\"3\",\"this\":\"a\",\"sets\":[[\"a\"]],\"distributionAlgo\":\"CRCMOD\"}}",
+   "multipartDirMovedAway": true
+  }
+ ],
+ "xlJson": [
+  {
+   "drive": "d1",
+   "bucket": "plain",
+   "name": "large-300k",
+   "xlJson": "{\"version\":\"1.0.1\",\"format\":\"xl\",\"stat\":{\"size\":307200,\"modTime\":\"2026-11-13T21:41:09.012751585Z\"},\"erasure\":{\"algorithm\":\"klauspost/reedsolomon/vandermonde\",\"data\":2,\"parity\":2,\"blockSize\":10485760,\"index\":4,\"distribution\":[4,1,2,3],\"checksum\":[{\"name\":\"part.1\",\"algorithm\":\"highwayhash256S\"}]},\"minio\":{\"release\":\"RELEASE.2019-12-17T23-16-33Z\"},\"meta\":{\"content-type\":\"application/octet-stream\",\"etag\":\"95f858692fc38bbf5c58f0d7dba2a36e\"},\"parts\":[{\"number\":1,\"name\":\"part.1\",\"etag\":\"\",\"size\":307200,\"actualSize\":307200}]}",
+   "fileInfo": {
+    "volume": "plain",
+    "name": "large-300k",
+    "versionId": "null",
+    "isLatest": true,
+    "deleted": false,
+    "dataDir": "",
+    "xlv1": true,
+    "modTime": "2026-11-13T21:41:09.012751585Z",
+    "size": 307200,
+    "metadata": {
+     "content-type": "application/octet-stream",
+     "etag": "95f858692fc38bbf5c58f0d7dba2a36e"
+    },
+    "parts": [
+     {
+      "number": 1,
+      "etag": "",
+      "size": 307200,
+      "actualSize": 307200
+     }
+    ],
+    "algorithm": "klauspost/reedsolomon/vandermonde",
+    "data": 2,
+    "parity": 2,
+    "blockSize": 10485760,
+    "index": 4,
+    "distribution": [
+     4,
+     1,
+     2,
+     3
+    ],
+    "checksums": [
+     {
+      "part": 1,
+      "algorithm": "highwayhash256S",
+      "hash": ""
+     }
+    ],
+    "numVersions": 1
+   },
+   "versions": [
+    {
+     "volume": "plain",
+     "name": "large-300k",
+     "versionId": "null",
+     "isLatest": true,
+     "deleted": false,
+     "dataDir": "",
+     "xlv1": true,
+     "modTime": "2026-11-13T21:41:09.012751585Z",
+     "size": 307200,
+     "metadata": {
+      "content-type": "application/octet-stream",
+      "etag": "95f858692fc38bbf5c58f0d7dba2a36e"
+     },
+     "parts": [
+      {
+       "number": 1,
+       "etag": "",
+       "size": 307200,
+       "actualSize": 307200
+      }
+     ],
+     "algorithm": "klauspost/reedsolomon/vandermonde",
+     "data": 2,
+     "parity": 2,
+     "blockSize": 10485760,
+     "index": 4,
+     "distribution": [
+      4,
+      1,
+      2,
+      3
+     ],
+     "checksums": [
+      {
+       "part": 1,
+       "algorithm": "highwayhash256S",
+       "hash": ""
+      }
+     ],
+     "numVersions": 1
+    }
+   ],
+   "xlMetaHex": "584c322001000300c6000001f7030301c42697c41000000000000000000000000000000000d318e7b8b62743e4e1c40464570fe803000000c501c983a45479706503a556314f626a89a756657273696f6ea5312e302e31a6466f726d6174a2786ca45374617485a453697a65d20004b000a74d6f6454696d65c70c05000000006af783f500c292e1a44e616d65a0a3446972c2a44d6f646500a74572617375726587a9416c676f726974686dd9216b6c617573706f73742f72656564736f6c6f6d6f6e2f76616e6465726d6f6e6465aa44617461426c6f636b7302ac506172697479426c6f636b7302a9426c6f636b53697a65d200a00000a5496e64657804ac446973747269627574696f6e9404010203a9436865636b73756d739183aa506172744e756d62657201a9416c676f726974686d03a448617368c400a54d696e696f81a752656c65617365bc52454c454153452e323031392d31322d31375432332d31362d33335aa44d65746182ac636f6e74656e742d74797065b86170706c69636174696f6e2f6f637465742d73747265616da465746167d9203935663835383639326663333862626635633538663064376462613261333665a550617274739185a165a0a16e01a173d20004b000a26173d20004b000a26d74c70c05fffffff1886e090000000000a956657273696f6e4944a46e756c6ca744617461446972a0a17600ce6db44031"
+  },
+  {
+   "drive": "d3",
+   "bucket": "plain",
+   "name": "large-300k",
+   "xlJson": "{\"version\":\"1.0.1\",\"format\":\"xl\",\"stat\":{\"size\":307200,\"modTime\":\"2026-11-13T21:41:09.012751585Z\"},\"erasure\":{\"algorithm\":\"klauspost/reedsolomon/vandermonde\",\"data\":2,\"parity\":2,\"blockSize\":10485760,\"index\":2,\"distribution\":[4,1,2,3],\"checksum\":[{\"name\":\"part.1\",\"algorithm\":\"highwayhash256S\"}]},\"minio\":{\"release\":\"RELEASE.2019-12-17T23-16-33Z\"},\"meta\":{\"content-type\":\"application/octet-stream\",\"etag\":\"95f858692fc38bbf5c58f0d7dba2a36e\"},\"parts\":[{\"number\":1,\"name\":\"part.1\",\"etag\":\"\",\"size\":307200,\"actualSize\":307200}]}",
+   "fileInfo": {
+    "volume": "plain",
+    "name": "large-300k",
+    "versionId": "null",
+    "isLatest": true,
+    "deleted": false,
+    "dataDir": "",
+    "xlv1": true,
+    "modTime": "2026-11-13T21:41:09.012751585Z",
+    "size": 307200,
+    "metadata": {
+     "content-type": "application/octet-stream",
+     "etag": "95f858692fc38bbf5c58f0d7dba2a36e"
+    },
+    "parts": [
+     {
+      "number": 1,
+      "etag": "",
+      "size": 307200,
+      "actualSize": 307200
+     }
+    ],
+    "algorithm": "klauspost/reedsolomon/vandermonde",
+    "data": 2,
+    "parity": 2,
+    "blockSize": 10485760,
+    "index": 2,
+    "distribution": [
+     4,
+     1,
+     2,
+     3
+    ],
+    "checksums": [
+     {
+      "part": 1,
+      "algorithm": "highwayhash256S",
+      "hash": ""
+     }
+    ],
+    "numVersions": 1
+   },
+   "versions": [
+    {
+     "volume": "plain",
+     "name": "large-300k",
+     "versionId": "null",
+     "isLatest": true,
+     "deleted": false,
+     "dataDir": "",
+     "xlv1": true,
+     "modTime": "2026-11-13T21:41:09.012751585Z",
+     "size": 307200,
+     "metadata": {
+      "content-type": "application/octet-stream",
+      "etag": "95f858692fc38bbf5c58f0d7dba2a36e"
+     },
+     "parts": [
+      {
+       "number": 1,
+       "etag": "",
+       "size": 307200,
+       "actualSize": 307200
+      }
+     ],
+     "algorithm": "klauspost/reedsolomon/vandermonde",
+     "data": 2,
+     "parity": 2,
+     "blockSize": 10485760,
+     "index": 2,
+     "distribution": [
+      4,
+      1,
+      2,
+      3
+     ],
+     "checksums": [
+      {
+       "part": 1,
+       "algorithm": "highwayhash256S",
+       "hash": ""
+      }
+     ],
+     "numVersions": 1
+    }
+   ],
+   "xlMetaHex": "584c322001000300c6000001f7030301c42697c41000000000000000000000000000000000d318e7b8b62743e4e1c40464570fe803000000c501c983a45479706503a556314f626a89a756657273696f6ea5312e302e31a6466f726d6174a2786ca45374617485a453697a65d20004b000a74d6f6454696d65c70c05000000006af783f500c292e1a44e616d65a0a3446972c2a44d6f646500a74572617375726587a9416c676f726974686dd9216b6c617573706f73742f72656564736f6c6f6d6f6e2f76616e6465726d6f6e6465aa44617461426c6f636b7302ac506172697479426c6f636b7302a9426c6f636b53697a65d200a00000a5496e64657802ac446973747269627574696f6e9404010203a9436865636b73756d739183aa506172744e756d62657201a9416c676f726974686d03a448617368c400a54d696e696f81a752656c65617365bc52454c454153452e323031392d31322d31375432332d31362d33335aa44d65746182ac636f6e74656e742d74797065b86170706c69636174696f6e2f6f637465742d73747265616da465746167d9203935663835383639326663333862626635633538663064376462613261333665a550617274739185a165a0a16e01a173d20004b000a26173d20004b000a26d74c70c05fffffff1886e090000000000a956657273696f6e4944a46e756c6ca744617461446972a0a17600cea0d20679"
+  },
+  {
+   "drive": "d2",
+   "bucket": "plain",
+   "name": "mp-3parts",
+   "xlJson": "{\"version\":\"1.0.1\",\"format\":\"xl\",\"stat\":{\"size\":10486760,\"modTime\":\"2026-11-13T21:41:09.590634052Z\"},\"erasure\":{\"algorithm\":\"klauspost/reedsolomon/vandermonde\",\"data\":2,\"parity\":2,\"blockSize\":1048576,\"index\":4,\"distribution\":[3,4,1,2],\"checksum\":[{\"name\":\"part.1\",\"algorithm\":\"highwayhash256S\"},{\"name\":\"part.2\",\"algorithm\":\"highwayhash256S\"},{\"name\":\"part.3\",\"algorithm\":\"highwayhash256S\"}]},\"minio\":{\"release\":\"RELEASE.2019-12-17T23-16-33Z\"},\"meta\":{\"X-Amz-Meta-Kind\":\"mp\",\"X-Minio-Internal-actual-size\":\"10486760\",\"content-type\":\"application/x-mp\",\"etag\":\"7fe433d4ab65fe259419d1fafed9942d-3\"},\"parts\":[{\"number\":1,\"name\":\"part.1\",\"etag\":\"\",\"size\":5242880,\"actualSize\":5242880},{\"number\":2,\"name\":\"part.2\",\"etag\":\"\",\"size\":5242880,\"actualSize\":5242880},{\"number\":3,\"name\":\"part.3\",\"etag\":\"\",\"size\":1000,\"actualSize\":1000}]}",
+   "fileInfo": {
+    "volume": "plain",
+    "name": "mp-3parts",
+    "versionId": "null",
+    "isLatest": true,
+    "deleted": false,
+    "dataDir": "",
+    "xlv1": true,
+    "modTime": "2026-11-13T21:41:09.590634052Z",
+    "size": 10486760,
+    "metadata": {
+     "X-Amz-Meta-Kind": "mp",
+     "X-Minio-Internal-actual-size": "10486760",
+     "content-type": "application/x-mp",
+     "etag": "7fe433d4ab65fe259419d1fafed9942d-3"
+    },
+    "parts": [
+     {
+      "number": 1,
+      "etag": "",
+      "size": 5242880,
+      "actualSize": 5242880
+     },
+     {
+      "number": 2,
+      "etag": "",
+      "size": 5242880,
+      "actualSize": 5242880
+     },
+     {
+      "number": 3,
+      "etag": "",
+      "size": 1000,
+      "actualSize": 1000
+     }
+    ],
+    "algorithm": "klauspost/reedsolomon/vandermonde",
+    "data": 2,
+    "parity": 2,
+    "blockSize": 1048576,
+    "index": 4,
+    "distribution": [
+     3,
+     4,
+     1,
+     2
+    ],
+    "checksums": [
+     {
+      "part": 1,
+      "algorithm": "highwayhash256S",
+      "hash": ""
+     },
+     {
+      "part": 2,
+      "algorithm": "highwayhash256S",
+      "hash": ""
+     },
+     {
+      "part": 3,
+      "algorithm": "highwayhash256S",
+      "hash": ""
+     }
+    ],
+    "numVersions": 1
+   },
+   "versions": [
+    {
+     "volume": "plain",
+     "name": "mp-3parts",
+     "versionId": "null",
+     "isLatest": true,
+     "deleted": false,
+     "dataDir": "",
+     "xlv1": true,
+     "modTime": "2026-11-13T21:41:09.590634052Z",
+     "size": 10486760,
+     "metadata": {
+      "X-Amz-Meta-Kind": "mp",
+      "X-Minio-Internal-actual-size": "10486760",
+      "content-type": "application/x-mp",
+      "etag": "7fe433d4ab65fe259419d1fafed9942d-3"
+     },
+     "parts": [
+      {
+       "number": 1,
+       "etag": "",
+       "size": 5242880,
+       "actualSize": 5242880
+      },
+      {
+       "number": 2,
+       "etag": "",
+       "size": 5242880,
+       "actualSize": 5242880
+      },
+      {
+       "number": 3,
+       "etag": "",
+       "size": 1000,
+       "actualSize": 1000
+      }
+     ],
+     "algorithm": "klauspost/reedsolomon/vandermonde",
+     "data": 2,
+     "parity": 2,
+     "blockSize": 1048576,
+     "index": 4,
+     "distribution": [
+      3,
+      4,
+      1,
+      2
+     ],
+     "checksums": [
+      {
+       "part": 1,
+       "algorithm": "highwayhash256S",
+       "hash": ""
+      },
+      {
+       "part": 2,
+       "algorithm": "highwayhash256S",
+       "hash": ""
+      },
+      {
+       "part": 3,
+       "algorithm": "highwayhash256S",
+       "hash": ""
+      }
+     ],
+     "numVersions": 1
+    }
+   ],
+   "xlMetaHex": "584c322001000300c6000002b4030301c42697c41000000000000000000000000000000000d318e7b8b649b5ae44c4048a7ffc1f03000000c5028683a45479706503a556314f626a89a756657273696f6ea5312e302e31a6466f726d6174a2786ca45374617485a453697a65d200a003e8a74d6f6454696d65c70c05000000006af783f523345c44a44e616d65a0a3446972c2a44d6f646500a74572617375726587a9416c676f726974686dd9216b6c617573706f73742f72656564736f6c6f6d6f6e2f76616e6465726d6f6e6465aa44617461426c6f636b7302ac506172697479426c6f636b7302a9426c6f636b53697a65d200100000a5496e64657804ac446973747269627574696f6e9403040102a9436865636b73756d739383aa506172744e756d62657201a9416c676f726974686d03a448617368c40083aa506172744e756d62657202a9416c676f726974686d03a448617368c40083aa506172744e756d62657203a9416c676f726974686d03a448617368c400a54d696e696f81a752656c65617365bc52454c454153452e323031392d31322d31375432332d31362d33335aa44d65746184af582d416d7a2d4d6574612d4b696e64a26d70bc582d4d696e696f2d496e7465726e616c2d61637475616c2d73697a65a83130343836373630ac636f6e74656e742d74797065b06170706c69636174696f6e2f782d6d70a465746167d92237666534333364346162363566653235393431396431666166656439393432642d33a550617274739385a165a0a16e01a173d200500000a26173d200500000a26d74c70c05fffffff1886e09000000000085a165a0a16e02a173d200500000a26173d200500000a26d74c70c05fffffff1886e09000000000085a165a0a16e03a173d103e8a26173d103e8a26d74c70c05fffffff1886e090000000000a956657273696f6e4944a46e756c6ca744617461446972a0a17600ce35d222c2"
+  },
+  {
+   "drive": "d1",
+   "bucket": "plain",
+   "name": "small-100",
+   "xlJson": "{\"version\":\"1.0.1\",\"format\":\"xl\",\"stat\":{\"size\":100,\"modTime\":\"2026-11-13T21:41:08.847087893Z\"},\"erasure\":{\"algorithm\":\"klauspost/reedsolomon/vandermonde\",\"data\":2,\"parity\":2,\"blockSize\":1048576,\"index\":1,\"distribution\":[1,2,3,4],\"checksum\":[{\"name\":\"part.1\",\"algorithm\":\"highwayhash256S\"}]},\"minio\":{\"release\":\"RELEASE.2019-12-17T23-16-33Z\"},\"meta\":{\"content-type\":\"binary/octet-stream\",\"etag\":\"dc7c4408c448df478dcc4428388cc66c\",\"x-minio-internal-inline-data\":\"true\"},\"parts\":[{\"number\":1,\"name\":\"part.1\",\"etag\":\"\",\"size\":100,\"actualSize\":100}]}",
+   "fileInfo": {
+    "volume": "plain",
+    "name": "small-100",
+    "versionId": "null",
+    "isLatest": true,
+    "deleted": false,
+    "dataDir": "",
+    "xlv1": true,
+    "modTime": "2026-11-13T21:41:08.847087893Z",
+    "size": 100,
+    "metadata": {
+     "content-type": "binary/octet-stream",
+     "etag": "dc7c4408c448df478dcc4428388cc66c",
+     "x-minio-internal-inline-data": "true"
+    },
+    "parts": [
+     {
+      "number": 1,
+      "etag": "",
+      "size": 100,
+      "actualSize": 100
+     }
+    ],
+    "algorithm": "klauspost/reedsolomon/vandermonde",
+    "data": 2,
+    "parity": 2,
+    "blockSize": 1048576,
+    "index": 1,
+    "distribution": [
+     1,
+     2,
+     3,
+     4
+    ],
+    "checksums": [
+     {
+      "part": 1,
+      "algorithm": "highwayhash256S",
+      "hash": ""
+     }
+    ],
+    "numVersions": 1
+   },
+   "versions": [
+    {
+     "volume": "plain",
+     "name": "small-100",
+     "versionId": "null",
+     "isLatest": true,
+     "deleted": false,
+     "dataDir": "",
+     "xlv1": true,
+     "modTime": "2026-11-13T21:41:08.847087893Z",
+     "size": 100,
+     "metadata": {
+      "content-type": "binary/octet-stream",
+      "etag": "dc7c4408c448df478dcc4428388cc66c",
+      "x-minio-internal-inline-data": "true"
+     },
+     "parts": [
+      {
+       "number": 1,
+       "etag": "",
+       "size": 100,
+       "actualSize": 100
+      }
+     ],
+     "algorithm": "klauspost/reedsolomon/vandermonde",
+     "data": 2,
+     "parity": 2,
+     "blockSize": 1048576,
+     "index": 1,
+     "distribution": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "checksums": [
+      {
+       "part": 1,
+       "algorithm": "highwayhash256S",
+       "hash": ""
+      }
+     ],
+     "numVersions": 1
+    }
+   ],
+   "xlMetaHex": "584c322001000300c600000208030301c42697c41000000000000000000000000000000000d318e7b8b61d641115c40451e04e6003000000c501da83a45479706503a556314f626a89a756657273696f6ea5312e302e31a6466f726d6174a2786ca45374617485a453697a6564a74d6f6454696d65c70c05000000006af783f4327d8915a44e616d65a0a3446972c2a44d6f646500a74572617375726587a9416c676f726974686dd9216b6c617573706f73742f72656564736f6c6f6d6f6e2f76616e6465726d6f6e6465aa44617461426c6f636b7302ac506172697479426c6f636b7302a9426c6f636b53697a65d200100000a5496e64657801ac446973747269627574696f6e9401020304a9436865636b73756d739183aa506172744e756d62657201a9416c676f726974686d03a448617368c400a54d696e696f81a752656c65617365bc52454c454153452e323031392d31322d31375432332d31362d33335aa44d65746183ac636f6e74656e742d74797065b362696e6172792f6f637465742d73747265616da465746167d9206463376334343038633434386466343738646363343432383338386363363663bc782d6d696e696f2d696e7465726e616c2d696e6c696e652d64617461a474727565a550617274739185a165a0a16e01a17364a2617364a26d74c70c05fffffff1886e090000000000a956657273696f6e4944a46e756c6ca744617461446972a0a17600ce64d6fd1d"
+  },
+  {
+   "drive": "d4",
+   "bucket": "plain",
+   "name": "small-1k",
+   "xlJson": "{\"version\":\"1.0.1\",\"format\":\"xl\",\"stat\":{\"size\":1024,\"modTime\":\"2026-11-13T21:41:08.884779527Z\"},\"erasure\":{\"algorithm\":\"klauspost/reedsolomon/vandermonde\",\"data\":2,\"parity\":2,\"blockSize\":1048576,\"index\":4,\"distribution\":[1,2,3,4],\"checksum\":[{\"name\":\"part.1\",\"algorithm\":\"highwayhash256S\",\"hash\":\"\"}]},\"minio\":{\"release\":\"RELEASE.2019-12-17T23-16-33Z\"},\"meta\":{\"X-Amz-Tagging\":\"a.b%3Ac%2Fd%3De%2Bf-g%40h=v+1_2\\u0026env=prod\",\"content-type\":\"text/plain\",\"etag\":\"e4d8c751be4f7d62cebc6eb72f2517e0\",\"x-minio-internal-inline-data\":\"true\",\"x-minio-internal-tagging-timestamp\":\"2026-11-13T21:41:09.236556051Z\"},\"parts\":[{\"number\":1,\"name\":\"part.1\",\"etag\":\"\",\"size\":1024,\"actualSize\":1024}]}",
+   "fileInfo": {
+    "volume": "plain",
+    "name": "small-1k",
+    "versionId": "null",
+    "isLatest": true,
+    "deleted": false,
+    "dataDir": "",
+    "xlv1": true,
+    "modTime": "2026-11-13T21:41:08.884779527Z",
+    "size": 1024,
+    "metadata": {
+     "X-Amz-Tagging": "a.b%3Ac%2Fd%3De%2Bf-g%40h=v+1_2\u0026env=prod",
+     "content-type": "text/plain",
+     "etag": "e4d8c751be4f7d62cebc6eb72f2517e0",
+     "x-minio-internal-inline-data": "true",
+     "x-minio-internal-tagging-timestamp": "2026-11-13T21:41:09.236556051Z"
+    },
+    "parts": [
+     {
+      "number": 1,
+      "etag": "",
+      "size": 1024,
+      "actualSize": 1024
+     }
+    ],
+    "algorithm": "klauspost/reedsolomon/vandermonde",
+    "data": 2,
+    "parity": 2,
+    "blockSize": 1048576,
+    "index": 4,
+    "distribution": [
+     1,
+     2,
+     3,
+     4
+    ],
+    "checksums": [
+     {
+      "part": 1,
+      "algorithm": "highwayhash256S",
+      "hash": ""
+     }
+    ],
+    "numVersions": 1
+   },
+   "versions": [
+    {
+     "volume": "plain",
+     "name": "small-1k",
+     "versionId": "null",
+     "isLatest": true,
+     "deleted": false,
+     "dataDir": "",
+     "xlv1": true,
+     "modTime": "2026-11-13T21:41:08.884779527Z",
+     "size": 1024,
+     "metadata": {
+      "X-Amz-Tagging": "a.b%3Ac%2Fd%3De%2Bf-g%40h=v+1_2\u0026env=prod",
+      "content-type": "text/plain",
+      "etag": "e4d8c751be4f7d62cebc6eb72f2517e0",
+      "x-minio-internal-inline-data": "true",
+      "x-minio-internal-tagging-timestamp": "2026-11-13T21:41:09.236556051Z"
+     },
+     "parts": [
+      {
+       "number": 1,
+       "etag": "",
+       "size": 1024,
+       "actualSize": 1024
+      }
+     ],
+     "algorithm": "klauspost/reedsolomon/vandermonde",
+     "data": 2,
+     "parity": 2,
+     "blockSize": 1048576,
+     "index": 4,
+     "distribution": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "checksums": [
+      {
+       "part": 1,
+       "algorithm": "highwayhash256S",
+       "hash": ""
+      }
+     ],
+     "numVersions": 1
+    }
+   ],
+   "xlMetaHex": "584c322001000300c600000280030301c42697c41000000000000000000000000000000000d318e7b8b61fa33207c404c03cdaf103000000c5025283a45479706503a556314f626a89a756657273696f6ea5312e302e31a6466f726d6174a2786ca45374617485a453697a65d10400a74d6f6454696d65c70c05000000006af783f434bcaa07a44e616d65a0a3446972c2a44d6f646500a74572617375726587a9416c676f726974686dd9216b6c617573706f73742f72656564736f6c6f6d6f6e2f76616e6465726d6f6e6465aa44617461426c6f636b7302ac506172697479426c6f636b7302a9426c6f636b53697a65d200100000a5496e64657804ac446973747269627574696f6e9401020304a9436865636b73756d739183aa506172744e756d62657201a9416c676f726974686d03a448617368c400a54d696e696f81a752656c65617365bc52454c454153452e323031392d31322d31375432332d31362d33335aa44d65746185ad582d416d7a2d54616767696e67d928612e62253341632532466425334465253242662d67253430683d762b315f3226656e763d70726f64ac636f6e74656e742d74797065aa746578742f706c61696ea465746167d9206534643863373531626534663764363263656263366562373266323531376530bc782d6d696e696f2d696e7465726e616c2d696e6c696e652d64617461a474727565d922782d6d696e696f2d696e7465726e616c2d74616767696e672d74696d657374616d70be323032362d31312d31335432313a34313a30392e3233363535363035315aa550617274739185a165a0a16e01a173d10400a26173d10400a26d74c70c05fffffff1886e090000000000a956657273696f6e4944a46e756c6ca744617461446972a0a17600ce3f29ed92"
+  },
+  {
+   "drive": "d1",
+   "bucket": "plain",
+   "name": "zero",
+   "xlJson": "{\"version\":\"1.0.1\",\"format\":\"xl\",\"stat\":{\"size\":0,\"modTime\":\"2026-11-13T21:41:08.908416153Z\"},\"erasure\":{\"algorithm\":\"klauspost/reedsolomon/vandermonde\",\"data\":2,\"parity\":2,\"blockSize\":10485760,\"index\":2,\"distribution\":[2,3,4,1],\"checksum\":[{\"name\":\"part.1\",\"algorithm\":\"highwayhash256S\",\"hash\":\"\"}]},\"minio\":{\"release\":\"RELEASE.2019-12-17T23-16-33Z\"},\"meta\":{\"content-type\":\"binary/octet-stream\",\"etag\":\"d41d8cd98f00b204e9800998ecf8427e\",\"x-minio-internal-inline-data\":\"true\"},\"parts\":[{\"number\":1,\"name\":\"part.1\",\"etag\":\"\",\"size\":0,\"actualSize\":0}]}",
+   "fileInfo": {
+    "volume": "plain",
+    "name": "zero",
+    "versionId": "null",
+    "isLatest": true,
+    "deleted": false,
+    "dataDir": "",
+    "xlv1": true,
+    "modTime": "2026-11-13T21:41:08.908416153Z",
+    "size": 0,
+    "metadata": {
+     "content-type": "binary/octet-stream",
+     "etag": "d41d8cd98f00b204e9800998ecf8427e",
+     "x-minio-internal-inline-data": "true"
+    },
+    "parts": [
+     {
+      "number": 1,
+      "etag": "",
+      "size": 0,
+      "actualSize": 0
+     }
+    ],
+    "algorithm": "klauspost/reedsolomon/vandermonde",
+    "data": 2,
+    "parity": 2,
+    "blockSize": 10485760,
+    "index": 2,
+    "distribution": [
+     2,
+     3,
+     4,
+     1
+    ],
+    "checksums": [
+     {
+      "part": 1,
+      "algorithm": "highwayhash256S",
+      "hash": ""
+     }
+    ],
+    "numVersions": 1
+   },
+   "versions": [
+    {
+     "volume": "plain",
+     "name": "zero",
+     "versionId": "null",
+     "isLatest": true,
+     "deleted": false,
+     "dataDir": "",
+     "xlv1": true,
+     "modTime": "2026-11-13T21:41:08.908416153Z",
+     "size": 0,
+     "metadata": {
+      "content-type": "binary/octet-stream",
+      "etag": "d41d8cd98f00b204e9800998ecf8427e",
+      "x-minio-internal-inline-data": "true"
+     },
+     "parts": [
+      {
+       "number": 1,
+       "etag": "",
+       "size": 0,
+       "actualSize": 0
+      }
+     ],
+     "algorithm": "klauspost/reedsolomon/vandermonde",
+     "data": 2,
+     "parity": 2,
+     "blockSize": 10485760,
+     "index": 2,
+     "distribution": [
+      2,
+      3,
+      4,
+      1
+     ],
+     "checksums": [
+      {
+       "part": 1,
+       "algorithm": "highwayhash256S",
+       "hash": ""
+      }
+     ],
+     "numVersions": 1
+    }
+   ],
+   "xlMetaHex": "584c322001000300c600000208030301c42697c41000000000000000000000000000000000d318e7b8b6210bdc99c404e92dde8a03000000c501da83a45479706503a556314f626a89a756657273696f6ea5312e302e31a6466f726d6174a2786ca45374617485a453697a6500a74d6f6454696d65c70c05000000006af783f436255499a44e616d65a0a3446972c2a44d6f646500a74572617375726587a9416c676f726974686dd9216b6c617573706f73742f72656564736f6c6f6d6f6e2f76616e6465726d6f6e6465aa44617461426c6f636b7302ac506172697479426c6f636b7302a9426c6f636b53697a65d200a00000a5496e64657802ac446973747269627574696f6e9402030401a9436865636b73756d739183aa506172744e756d62657201a9416c676f726974686d03a448617368c400a54d696e696f81a752656c65617365bc52454c454153452e323031392d31322d31375432332d31362d33335aa44d65746183bc782d6d696e696f2d696e7465726e616c2d696e6c696e652d64617461a474727565ac636f6e74656e742d74797065b362696e6172792f6f637465742d73747265616da465746167d9206434316438636439386630306232303465393830303939386563663834323765a550617274739185a165a0a16e01a17300a2617300a26d74c70c05fffffff1886e090000000000a956657273696f6e4944a46e756c6ca744617461446972a0a17600ce82f67351"
+  },
+  {
+   "drive": "d2",
+   "bucket": "plain",
+   "name": "meta-ascii",
+   "xlJson": "{\"version\":\"1.0.1\",\"format\":\"xl\",\"stat\":{\"size\":1,\"modTime\":\"2026-11-13T21:41:09.101051512Z\"},\"erasure\":{\"algorithm\":\"klauspost/reedsolomon/vandermonde\",\"data\":2,\"parity\":2,\"blockSize\":1048576,\"index\":4,\"distribution\":[3,4,1,2],\"checksum\":[{\"name\":\"part.1\",\"algorithm\":\"highwayhash256S\",\"hash\":\"\"}]},\"minio\":{\"release\":\"RELEASE.2019-12-17T23-16-33Z\"},\"meta\":{\"X-Amz-Meta-Color\":\"blue\",\"X-Amz-Meta-N\":\"1\",\"cache-control\":\"max-age=60\",\"content-disposition\":\"attachment; filename=\\\"x.bin\\\"\",\"content-encoding\":\"identity\",\"content-language\":\"en\",\"content-type\":\"binary/octet-stream\",\"etag\":\"6f8f57715090da2632453988d9a1501b\",\"expires\":\"Wed, 02 Jan 2030 03:04:05 GMT\",\"x-minio-internal-inline-data\":\"true\"},\"parts\":[{\"number\":1,\"name\":\"part.1\",\"etag\":\"\",\"size\":1,\"actualSize\":1}]}",
+   "fileInfo": {
+    "volume": "plain",
+    "name": "meta-ascii",
+    "versionId": "null",
+    "isLatest": true,
+    "deleted": false,
+    "dataDir": "",
+    "xlv1": true,
+    "modTime": "2026-11-13T21:41:09.101051512Z",
+    "size": 1,
+    "metadata": {
+     "X-Amz-Meta-Color": "blue",
+     "X-Amz-Meta-N": "1",
+     "cache-control": "max-age=60",
+     "content-disposition": "attachment; filename=\"x.bin\"",
+     "content-encoding": "identity",
+     "content-language": "en",
+     "content-type": "binary/octet-stream",
+     "etag": "6f8f57715090da2632453988d9a1501b",
+     "expires": "Wed, 02 Jan 2030 03:04:05 GMT",
+     "x-minio-internal-inline-data": "true"
+    },
+    "parts": [
+     {
+      "number": 1,
+      "etag": "",
+      "size": 1,
+      "actualSize": 1
+     }
+    ],
+    "algorithm": "klauspost/reedsolomon/vandermonde",
+    "data": 2,
+    "parity": 2,
+    "blockSize": 1048576,
+    "index": 4,
+    "distribution": [
+     3,
+     4,
+     1,
+     2
+    ],
+    "checksums": [
+     {
+      "part": 1,
+      "algorithm": "highwayhash256S",
+      "hash": ""
+     }
+    ],
+    "numVersions": 1
+   },
+   "versions": [
+    {
+     "volume": "plain",
+     "name": "meta-ascii",
+     "versionId": "null",
+     "isLatest": true,
+     "deleted": false,
+     "dataDir": "",
+     "xlv1": true,
+     "modTime": "2026-11-13T21:41:09.101051512Z",
+     "size": 1,
+     "metadata": {
+      "X-Amz-Meta-Color": "blue",
+      "X-Amz-Meta-N": "1",
+      "cache-control": "max-age=60",
+      "content-disposition": "attachment; filename=\"x.bin\"",
+      "content-encoding": "identity",
+      "content-language": "en",
+      "content-type": "binary/octet-stream",
+      "etag": "6f8f57715090da2632453988d9a1501b",
+      "expires": "Wed, 02 Jan 2030 03:04:05 GMT",
+      "x-minio-internal-inline-data": "true"
+     },
+     "parts": [
+      {
+       "number": 1,
+       "etag": "",
+       "size": 1,
+       "actualSize": 1
+      }
+     ],
+     "algorithm": "klauspost/reedsolomon/vandermonde",
+     "data": 2,
+     "parity": 2,
+     "blockSize": 1048576,
+     "index": 4,
+     "distribution": [
+      3,
+      4,
+      1,
+      2
+     ],
+     "checksums": [
+      {
+       "part": 1,
+       "algorithm": "highwayhash256S",
+       "hash": ""
+      }
+     ],
+     "numVersions": 1
+    }
+   ],
+   "xlMetaHex": "584c322001000300c6000002cb030301c42697c41000000000000000000000000000000000d318e7b8b62c873e78c4048c847db303000000c5029d83a45479706503a556314f626a89a756657273696f6ea5312e302e31a6466f726d6174a2786ca45374617485a453697a6501a74d6f6454696d65c70c05000000006af783f50605ec78a44e616d65a0a3446972c2a44d6f646500a74572617375726587a9416c676f726974686dd9216b6c617573706f73742f72656564736f6c6f6d6f6e2f76616e6465726d6f6e6465aa44617461426c6f636b7302ac506172697479426c6f636b7302a9426c6f636b53697a65d200100000a5496e64657804ac446973747269627574696f6e9403040102a9436865636b73756d739183aa506172744e756d62657201a9416c676f726974686d03a448617368c400a54d696e696f81a752656c65617365bc52454c454153452e323031392d31322d31375432332d31362d33335aa44d6574618ab0636f6e74656e742d6c616e6775616765a2656eac636f6e74656e742d74797065b362696e6172792f6f637465742d73747265616da465746167d9203666386635373731353039306461323633323435333938386439613135303162a765787069726573bd5765642c203032204a616e20323033302030333a30343a303520474d54b0582d416d7a2d4d6574612d436f6c6f72a4626c7565bc782d6d696e696f2d696e7465726e616c2d696e6c696e652d64617461a474727565ac582d416d7a2d4d6574612d4ea131ad63616368652d636f6e74726f6caa6d61782d6167653d3630b3636f6e74656e742d646973706f736974696f6ebc6174746163686d656e743b2066696c656e616d653d22782e62696e22b0636f6e74656e742d656e636f64696e67a86964656e74697479a550617274739185a165a0a16e01a17301a2617301a26d74c70c05fffffff1886e090000000000a956657273696f6e4944a46e756c6ca744617461446972a0a17600ce5bb3c8f0"
+  },
+  {
+   "drive": "d3",
+   "bucket": "plain",
+   "name": "tagged",
+   "xlJson": "{\"version\":\"1.0.1\",\"format\":\"xl\",\"stat\":{\"size\":6,\"modTime\":\"2026-11-13T21:41:09.215657466Z\"},\"erasure\":{\"algorithm\":\"klauspost/reedsolomon/vandermonde\",\"data\":2,\"parity\":2,\"blockSize\":1048576,\"index\":3,\"distribution\":[1,2,3,4],\"checksum\":[{\"name\":\"part.1\",\"algorithm\":\"highwayhash256S\"}]},\"minio\":{\"release\":\"RELEASE.2019-12-17T23-16-33Z\"},\"meta\":{\"X-Amz-Tagging\":\"k1=v1\\u0026k2=v%202\",\"content-type\":\"binary/octet-stream\",\"etag\":\"44ec3770dad9ca5669c4e32439c4c9a1\",\"x-minio-internal-inline-data\":\"true\"},\"parts\":[{\"number\":1,\"name\":\"part.1\",\"etag\":\"\",\"size\":6,\"actualSize\":6}]}",
+   "fileInfo": {
+    "volume": "plain",
+    "name": "tagged",
+    "versionId": "null",
+    "isLatest": true,
+    "deleted": false,
+    "dataDir": "",
+    "xlv1": true,
+    "modTime": "2026-11-13T21:41:09.215657466Z",
+    "size": 6,
+    "metadata": {
+     "X-Amz-Tagging": "k1=v1\u0026k2=v%202",
+     "content-type": "binary/octet-stream",
+     "etag": "44ec3770dad9ca5669c4e32439c4c9a1",
+     "x-minio-internal-inline-data": "true"
+    },
+    "parts": [
+     {
+      "number": 1,
+      "etag": "",
+      "size": 6,
+      "actualSize": 6
+     }
+    ],
+    "algorithm": "klauspost/reedsolomon/vandermonde",
+    "data": 2,
+    "parity": 2,
+    "blockSize": 1048576,
+    "index": 3,
+    "distribution": [
+     1,
+     2,
+     3,
+     4
+    ],
+    "checksums": [
+     {
+      "part": 1,
+      "algorithm": "highwayhash256S",
+      "hash": ""
+     }
+    ],
+    "numVersions": 1
+   },
+   "versions": [
+    {
+     "volume": "plain",
+     "name": "tagged",
+     "versionId": "null",
+     "isLatest": true,
+     "deleted": false,
+     "dataDir": "",
+     "xlv1": true,
+     "modTime": "2026-11-13T21:41:09.215657466Z",
+     "size": 6,
+     "metadata": {
+      "X-Amz-Tagging": "k1=v1\u0026k2=v%202",
+      "content-type": "binary/octet-stream",
+      "etag": "44ec3770dad9ca5669c4e32439c4c9a1",
+      "x-minio-internal-inline-data": "true"
+     },
+     "parts": [
+      {
+       "number": 1,
+       "etag": "",
+       "size": 6,
+       "actualSize": 6
+      }
+     ],
+     "algorithm": "klauspost/reedsolomon/vandermonde",
+     "data": 2,
+     "parity": 2,
+     "blockSize": 1048576,
+     "index": 3,
+     "distribution": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "checksums": [
+      {
+       "part": 1,
+       "algorithm": "highwayhash256S",
+       "hash": ""
+      }
+     ],
+     "numVersions": 1
+    }
+   ],
+   "xlMetaHex": "584c322001000300c600000225030301c42697c41000000000000000000000000000000000d318e7b8b6335bfdfac4040c1894c503000000c501f783a45479706503a556314f626a89a756657273696f6ea5312e302e31a6466f726d6174a2786ca45374617485a453697a6506a74d6f6454696d65c70c05000000006af783f50cdaabfaa44e616d65a0a3446972c2a44d6f646500a74572617375726587a9416c676f726974686dd9216b6c617573706f73742f72656564736f6c6f6d6f6e2f76616e6465726d6f6e6465aa44617461426c6f636b7302ac506172697479426c6f636b7302a9426c6f636b53697a65d200100000a5496e64657803ac446973747269627574696f6e9401020304a9436865636b73756d739183aa506172744e756d62657201a9416c676f726974686d03a448617368c400a54d696e696f81a752656c65617365bc52454c454153452e323031392d31322d31375432332d31362d33335aa44d65746184ad582d416d7a2d54616767696e67ae6b313d7631266b323d7625323032ac636f6e74656e742d74797065b362696e6172792f6f637465742d73747265616da465746167d9203434656333373730646164396361353636396334653332343339633463396131bc782d6d696e696f2d696e7465726e616c2d696e6c696e652d64617461a474727565a550617274739185a165a0a16e01a17306a2617306a26d74c70c05fffffff1886e090000000000a956657273696f6e4944a46e756c6ca744617461446972a0a17600cef448d9bf"
+  },
+  {
+   "drive": "d1",
+   "bucket": "plain",
+   "name": "storage-class",
+   "xlJson": "{\"version\":\"1.0.1\",\"format\":\"xl\",\"stat\":{\"size\":2,\"modTime\":\"2026-11-13T21:41:09.263829084Z\"},\"erasure\":{\"algorithm\":\"klauspost/reedsolomon/vandermonde\",\"data\":3,\"parity\":1,\"blockSize\":10485760,\"index\":2,\"distribution\":[2,3,4,1],\"checksum\":[{\"name\":\"part.1\",\"algorithm\":\"highwayhash256S\"}]},\"minio\":{\"release\":\"RELEASE.2019-12-17T23-16-33Z\"},\"meta\":{\"content-type\":\"binary/octet-stream\",\"etag\":\"514f1b439f404f86f77090fa9edc96ce\",\"x-amz-storage-class\":\"REDUCED_REDUNDANCY\",\"x-minio-internal-inline-data\":\"true\"},\"parts\":[{\"number\":1,\"name\":\"part.1\",\"etag\":\"\",\"size\":2,\"actualSize\":2}]}",
+   "fileInfo": {
+    "volume": "plain",
+    "name": "storage-class",
+    "versionId": "null",
+    "isLatest": true,
+    "deleted": false,
+    "dataDir": "",
+    "xlv1": true,
+    "modTime": "2026-11-13T21:41:09.263829084Z",
+    "size": 2,
+    "metadata": {
+     "content-type": "binary/octet-stream",
+     "etag": "514f1b439f404f86f77090fa9edc96ce",
+     "x-amz-storage-class": "REDUCED_REDUNDANCY",
+     "x-minio-internal-inline-data": "true"
+    },
+    "parts": [
+     {
+      "number": 1,
+      "etag": "",
+      "size": 2,
+      "actualSize": 2
+     }
+    ],
+    "algorithm": "klauspost/reedsolomon/vandermonde",
+    "data": 3,
+    "parity": 1,
+    "blockSize": 10485760,
+    "index": 2,
+    "distribution": [
+     2,
+     3,
+     4,
+     1
+    ],
+    "checksums": [
+     {
+      "part": 1,
+      "algorithm": "highwayhash256S",
+      "hash": ""
+     }
+    ],
+    "numVersions": 1
+   },
+   "versions": [
+    {
+     "volume": "plain",
+     "name": "storage-class",
+     "versionId": "null",
+     "isLatest": true,
+     "deleted": false,
+     "dataDir": "",
+     "xlv1": true,
+     "modTime": "2026-11-13T21:41:09.263829084Z",
+     "size": 2,
+     "metadata": {
+      "content-type": "binary/octet-stream",
+      "etag": "514f1b439f404f86f77090fa9edc96ce",
+      "x-amz-storage-class": "REDUCED_REDUNDANCY",
+      "x-minio-internal-inline-data": "true"
+     },
+     "parts": [
+      {
+       "number": 1,
+       "etag": "",
+       "size": 2,
+       "actualSize": 2
+      }
+     ],
+     "algorithm": "klauspost/reedsolomon/vandermonde",
+     "data": 3,
+     "parity": 1,
+     "blockSize": 10485760,
+     "index": 2,
+     "distribution": [
+      2,
+      3,
+      4,
+      1
+     ],
+     "checksums": [
+      {
+       "part": 1,
+       "algorithm": "highwayhash256S",
+       "hash": ""
+      }
+     ],
+     "numVersions": 1
+    }
+   ],
+   "xlMetaHex": "584c322001000300c60000022f030301c42697c41000000000000000000000000000000000d318e7b8b6363b085cc404c035cd5003000000c5020183a45479706503a556314f626a89a756657273696f6ea5312e302e31a6466f726d6174a2786ca45374617485a453697a6502a74d6f6454696d65c70c05000000006af783f50fb9b65ca44e616d65a0a3446972c2a44d6f646500a74572617375726587a9416c676f726974686dd9216b6c617573706f73742f72656564736f6c6f6d6f6e2f76616e6465726d6f6e6465aa44617461426c6f636b7303ac506172697479426c6f636b7301a9426c6f636b53697a65d200a00000a5496e64657802ac446973747269627574696f6e9402030401a9436865636b73756d739183aa506172744e756d62657201a9416c676f726974686d03a448617368c400a54d696e696f81a752656c65617365bc52454c454153452e323031392d31322d31375432332d31362d33335aa44d65746184ac636f6e74656e742d74797065b362696e6172792f6f637465742d73747265616da465746167d9203531346631623433396634303466383666373730393066613965646339366365b3782d616d7a2d73746f726167652d636c617373b2524544554345445f524544554e44414e4359bc782d6d696e696f2d696e7465726e616c2d696e6c696e652d64617461a474727565a550617274739185a165a0a16e01a17302a2617302a26d74c70c05fffffff1886e090000000000a956657273696f6e4944a46e756c6ca744617461446972a0a17600ce7745fbbe"
+  },
+  {
+   "drive": "d1",
+   "bucket": "plain",
+   "name": "meta-raw-utf8",
+   "xlJson": "{\"version\":\"1.0.1\",\"format\":\"xl\",\"stat\":{\"size\":26,\"modTime\":\"2026-11-13T21:41:09.126332818Z\"},\"erasure\":{\"algorithm\":\"klauspost/reedsolomon/vandermonde\",\"data\":2,\"parity\":2,\"blockSize\":1048576,\"index\":3,\"distribution\":[3,4,1,2],\"checksum\":[{\"name\":\"part.1\",\"algorithm\":\"highwayhash256S\",\"hash\":\"\"}]},\"minio\":{\"release\":\"RELEASE.2019-12-17T23-16-33Z\"},\"meta\":{\"X-Amz-Meta-Uni\":\"héllo-コード\",\"content-type\":\"binary/octet-stream\",\"etag\":\"a65cb269d2a6836309c8415c18dab3dc\",\"x-minio-internal-inline-data\":\"true\"},\"parts\":[{\"number\":1,\"name\":\"part.1\",\"etag\":\"\",\"size\":26,\"actualSize\":26}]}",
+   "fileInfo": {
+    "volume": "plain",
+    "name": "meta-raw-utf8",
+    "versionId": "null",
+    "isLatest": true,
+    "deleted": false,
+    "dataDir": "",
+    "xlv1": true,
+    "modTime": "2026-11-13T21:41:09.126332818Z",
+    "size": 26,
+    "metadata": {
+     "X-Amz-Meta-Uni": "héllo-コード",
+     "content-type": "binary/octet-stream",
+     "etag": "a65cb269d2a6836309c8415c18dab3dc",
+     "x-minio-internal-inline-data": "true"
+    },
+    "parts": [
+     {
+      "number": 1,
+      "etag": "",
+      "size": 26,
+      "actualSize": 26
+     }
+    ],
+    "algorithm": "klauspost/reedsolomon/vandermonde",
+    "data": 2,
+    "parity": 2,
+    "blockSize": 1048576,
+    "index": 3,
+    "distribution": [
+     3,
+     4,
+     1,
+     2
+    ],
+    "checksums": [
+     {
+      "part": 1,
+      "algorithm": "highwayhash256S",
+      "hash": ""
+     }
+    ],
+    "numVersions": 1
+   },
+   "versions": [
+    {
+     "volume": "plain",
+     "name": "meta-raw-utf8",
+     "versionId": "null",
+     "isLatest": true,
+     "deleted": false,
+     "dataDir": "",
+     "xlv1": true,
+     "modTime": "2026-11-13T21:41:09.126332818Z",
+     "size": 26,
+     "metadata": {
+      "X-Amz-Meta-Uni": "héllo-コード",
+      "content-type": "binary/octet-stream",
+      "etag": "a65cb269d2a6836309c8415c18dab3dc",
+      "x-minio-internal-inline-data": "true"
+     },
+     "parts": [
+      {
+       "number": 1,
+       "etag": "",
+       "size": 26,
+       "actualSize": 26
+      }
+     ],
+     "algorithm": "klauspost/reedsolomon/vandermonde",
+     "data": 2,
+     "parity": 2,
+     "blockSize": 1048576,
+     "index": 3,
+     "distribution": [
+      3,
+      4,
+      1,
+      2
+     ],
+     "checksums": [
+      {
+       "part": 1,
+       "algorithm": "highwayhash256S",
+       "hash": ""
+      }
+     ],
+     "numVersions": 1
+    }
+   ],
+   "xlMetaHex": "584c322001000300c600000228030301c42697c41000000000000000000000000000000000d318e7b8b62e090192c4049d14114b03000000c501fa83a45479706503a556314f626a89a756657273696f6ea5312e302e31a6466f726d6174a2786ca45374617485a453697a651aa74d6f6454696d65c70c05000000006af783f50787af92a44e616d65a0a3446972c2a44d6f646500a74572617375726587a9416c676f726974686dd9216b6c617573706f73742f72656564736f6c6f6d6f6e2f76616e6465726d6f6e6465aa44617461426c6f636b7302ac506172697479426c6f636b7302a9426c6f636b53697a65d200100000a5496e64657803ac446973747269627574696f6e9403040102a9436865636b73756d739183aa506172744e756d62657201a9416c676f726974686d03a448617368c400a54d696e696f81a752656c65617365bc52454c454153452e323031392d31322d31375432332d31362d33335aa44d65746184bc782d6d696e696f2d696e7465726e616c2d696e6c696e652d64617461a474727565ae582d416d7a2d4d6574612d556e69b068c3a96c6c6f2de382b3e383bce38389ac636f6e74656e742d74797065b362696e6172792f6f637465742d73747265616da465746167d9206136356362323639643261363833363330396338343135633138646162336463a550617274739185a165a0a16e01a1731aa261731aa26d74c70c05fffffff1886e090000000000a956657273696f6e4944a46e756c6ca744617461446972a0a17600cea3367947"
+  },
+  {
+   "drive": "d1",
+   "bucket": "sse",
+   "name": "ssec-small",
+   "xlJson": "{\"version\":\"1.0.1\",\"format\":\"xl\",\"stat\":{\"size\":51,\"modTime\":\"2026-11-13T21:41:11.344213051Z\"},\"erasure\":{\"algorithm\":\"klauspost/reedsolomon/vandermonde\",\"data\":2,\"parity\":2,\"blockSize\":10485760,\"index\":2,\"distribution\":[2,3,4,1],\"checksum\":[{\"name\":\"part.1\",\"algorithm\":\"highwayhash256S\",\"hash\":\"\"}]},\"minio\":{\"release\":\"RELEASE.2019-12-17T23-16-33Z\"},\"meta\":{\"X-Minio-Internal-Server-Side-Encryption-Iv\":\"NijvQuPY3GTRgbHAMhy9i/xZBD4RS4Y8lI6YKHE6yGk=\",\"X-Minio-Internal-Server-Side-Encryption-Seal-Algorithm\":\"DAREv2-HMAC-SHA256\",\"X-Minio-Internal-Server-Side-Encryption-Sealed-Key\":\"IAAfAONdY7OY4Ewmh0pkM17JxmJNs6fDldstxltaDzigzsI69LjYtVYIWHdsdhmqfEmIhVNjaeY7nDMC3c5lUQ==\",\"content-type\":\"binary/octet-stream\",\"etag\":\"20000f00fb3323bf647bd664687e90dd84c9714ab66f37943c82d3af90486cb24e99ac5d1be9350286cb94094ade2251\",\"x-minio-internal-inline-data\":\"true\"},\"parts\":[{\"number\":1,\"name\":\"part.1\",\"etag\":\"\",\"size\":51,\"actualSize\":19}]}",
+   "fileInfo": {
+    "volume": "sse",
+    "name": "ssec-small",
+    "versionId": "null",
+    "isLatest": true,
+    "deleted": false,
+    "dataDir": "",
+    "xlv1": true,
+    "modTime": "2026-11-13T21:41:11.344213051Z",
+    "size": 51,
+    "metadata": {
+     "X-Minio-Internal-Server-Side-Encryption-Iv": "NijvQuPY3GTRgbHAMhy9i/xZBD4RS4Y8lI6YKHE6yGk=",
+     "X-Minio-Internal-Server-Side-Encryption-Seal-Algorithm": "DAREv2-HMAC-SHA256",
+     "X-Minio-Internal-Server-Side-Encryption-Sealed-Key": "IAAfAONdY7OY4Ewmh0pkM17JxmJNs6fDldstxltaDzigzsI69LjYtVYIWHdsdhmqfEmIhVNjaeY7nDMC3c5lUQ==",
+     "content-type": "binary/octet-stream",
+     "etag": "20000f00fb3323bf647bd664687e90dd84c9714ab66f37943c82d3af90486cb24e99ac5d1be9350286cb94094ade2251",
+     "x-minio-internal-inline-data": "true"
+    },
+    "parts": [
+     {
+      "number": 1,
+      "etag": "",
+      "size": 51,
+      "actualSize": 19
+     }
+    ],
+    "algorithm": "klauspost/reedsolomon/vandermonde",
+    "data": 2,
+    "parity": 2,
+    "blockSize": 10485760,
+    "index": 2,
+    "distribution": [
+     2,
+     3,
+     4,
+     1
+    ],
+    "checksums": [
+     {
+      "part": 1,
+      "algorithm": "highwayhash256S",
+      "hash": ""
+     }
+    ],
+    "numVersions": 1
+   },
+   "versions": [
+    {
+     "volume": "sse",
+     "name": "ssec-small",
+     "versionId": "null",
+     "isLatest": true,
+     "deleted": false,
+     "dataDir": "",
+     "xlv1": true,
+     "modTime": "2026-11-13T21:41:11.344213051Z",
+     "size": 51,
+     "metadata": {
+      "X-Minio-Internal-Server-Side-Encryption-Iv": "NijvQuPY3GTRgbHAMhy9i/xZBD4RS4Y8lI6YKHE6yGk=",
+      "X-Minio-Internal-Server-Side-Encryption-Seal-Algorithm": "DAREv2-HMAC-SHA256",
+      "X-Minio-Internal-Server-Side-Encryption-Sealed-Key": "IAAfAONdY7OY4Ewmh0pkM17JxmJNs6fDldstxltaDzigzsI69LjYtVYIWHdsdhmqfEmIhVNjaeY7nDMC3c5lUQ==",
+      "content-type": "binary/octet-stream",
+      "etag": "20000f00fb3323bf647bd664687e90dd84c9714ab66f37943c82d3af90486cb24e99ac5d1be9350286cb94094ade2251",
+      "x-minio-internal-inline-data": "true"
+     },
+     "parts": [
+      {
+       "number": 1,
+       "etag": "",
+       "size": 51,
+       "actualSize": 19
+      }
+     ],
+     "algorithm": "klauspost/reedsolomon/vandermonde",
+     "data": 2,
+     "parity": 2,
+     "blockSize": 10485760,
+     "index": 2,
+     "distribution": [
+      2,
+      3,
+      4,
+      1
+     ],
+     "checksums": [
+      {
+       "part": 1,
+       "algorithm": "highwayhash256S",
+       "hash": ""
+      }
+     ],
+     "numVersions": 1
+    }
+   ],
+   "xlMetaHex": "584c322001000300c60000037b030301c42697c41000000000000000000000000000000000d318e7b8b6b23b2c3bc404530fa91003000000c5034d83a45479706503a556314f626a89a756657273696f6ea5312e302e31a6466f726d6174a2786ca45374617485a453697a6533a74d6f6454696d65c70c05000000006af783f71484463ba44e616d65a0a3446972c2a44d6f646500a74572617375726587a9416c676f726974686dd9216b6c617573706f73742f72656564736f6c6f6d6f6e2f76616e6465726d6f6e6465aa44617461426c6f636b7302ac506172697479426c6f636b7302a9426c6f636b53697a65d200a00000a5496e64657802ac446973747269627574696f6e9402030401a9436865636b73756d739183aa506172744e756d62657201a9416c676f726974686d03a448617368c400a54d696e696f81a752656c65617365bc52454c454153452e323031392d31322d31375432332d31362d33335aa44d65746186bc782d6d696e696f2d696e7465726e616c2d696e6c696e652d64617461a474727565d92a582d4d696e696f2d496e7465726e616c2d5365727665722d536964652d456e6372797074696f6e2d4976d92c4e696a765175505933475452676248414d687939692f785a42443452533459386c4936594b48453679476b3dd936582d4d696e696f2d496e7465726e616c2d5365727665722d536964652d456e6372797074696f6e2d5365616c2d416c676f726974686db24441524576322d484d41432d534841323536d932582d4d696e696f2d496e7465726e616c2d5365727665722d536964652d456e6372797074696f6e2d5365616c65642d4b6579d95849414166414f4e6459374f593445776d6830706b4d31374a786d4a4e733666446c647374786c7461447a69677a734936394c6a59745659495748647364686d7166456d4968564e6a616559376e444d433363356c55513d3dac636f6e74656e742d74797065b362696e6172792f6f637465742d73747265616da465746167d960323030303066303066623333323362663634376264363634363837653930646438346339373134616236366633373934336338326433616639303438366362323465393961633564316265393335303238366362393430393461646532323531a550617274739185a165a0a16e01a17333a2617313a26d74c70c05fffffff1886e090000000000a956657273696f6e4944a46e756c6ca744617461446972a0a17600ce8232f1d8"
+  },
+  {
+   "drive": "d2",
+   "bucket": "sse",
+   "name": "sses3-large",
+   "xlJson": "{\"version\":\"1.0.1\",\"format\":\"xl\",\"stat\":{\"size\":307360,\"modTime\":\"2026-11-13T21:41:11.440731418Z\"},\"erasure\":{\"algorithm\":\"klauspost/reedsolomon/vandermonde\",\"data\":2,\"parity\":2,\"blockSize\":1048576,\"index\":4,\"distribution\":[3,4,1,2],\"checksum\":[{\"name\":\"part.1\",\"algorithm\":\"highwayhash256S\"}]},\"minio\":{\"release\":\"RELEASE.2019-12-17T23-16-33Z\"},\"meta\":{\"X-Minio-Internal-Server-Side-Encryption-Iv\":\"New6kOUk31u2jcNTUheeeUtc/7WkbEXQPO0i4NMhlbo=\",\"X-Minio-Internal-Server-Side-Encryption-S3-Kms-Key-Id\":\"oracle-key\",\"X-Minio-Internal-Server-Side-Encryption-S3-Kms-Sealed-Key\":\"EEHMTk4lsMKrp6fkdyE/C+Bagk8DGyxGTyLnOdxZIP35hGB41dWzk3oVFJPLqhNu4mbUuNAJiYpvqg/xKqiJlr77QLtS6pQlMHOZLA==\",\"X-Minio-Internal-Server-Side-Encryption-S3-Sealed-Key\":\"IAAfAMCIp/8a1dZsyHLC8PPKCpfOX6VJiWTu29od1AV3nG3iaYY2ZnsQXjawBYtrdAy3yPWmGGzPli27pbamhg==\",\"X-Minio-Internal-Server-Side-Encryption-Seal-Algorithm\":\"DAREv2-HMAC-SHA256\",\"content-type\":\"binary/octet-stream\",\"etag\":\"20000f00fa74ddfd3637b1f1095df92fc30179d0e595f24f35c1387e0ca720a6e79cfdd39164a2308c2a32210ec06ba4\"},\"parts\":[{\"number\":1,\"name\":\"part.1\",\"etag\":\"\",\"size\":307360,\"actualSize\":307200}]}",
+   "fileInfo": {
+    "volume": "sse",
+    "name": "sses3-large",
+    "versionId": "null",
+    "isLatest": true,
+    "deleted": false,
+    "dataDir": "",
+    "xlv1": true,
+    "modTime": "2026-11-13T21:41:11.440731418Z",
+    "size": 307360,
+    "metadata": {
+     "X-Minio-Internal-Server-Side-Encryption-Iv": "New6kOUk31u2jcNTUheeeUtc/7WkbEXQPO0i4NMhlbo=",
+     "X-Minio-Internal-Server-Side-Encryption-S3-Kms-Key-Id": "oracle-key",
+     "X-Minio-Internal-Server-Side-Encryption-S3-Kms-Sealed-Key": "EEHMTk4lsMKrp6fkdyE/C+Bagk8DGyxGTyLnOdxZIP35hGB41dWzk3oVFJPLqhNu4mbUuNAJiYpvqg/xKqiJlr77QLtS6pQlMHOZLA==",
+     "X-Minio-Internal-Server-Side-Encryption-S3-Sealed-Key": "IAAfAMCIp/8a1dZsyHLC8PPKCpfOX6VJiWTu29od1AV3nG3iaYY2ZnsQXjawBYtrdAy3yPWmGGzPli27pbamhg==",
+     "X-Minio-Internal-Server-Side-Encryption-Seal-Algorithm": "DAREv2-HMAC-SHA256",
+     "content-type": "binary/octet-stream",
+     "etag": "20000f00fa74ddfd3637b1f1095df92fc30179d0e595f24f35c1387e0ca720a6e79cfdd39164a2308c2a32210ec06ba4"
+    },
+    "parts": [
+     {
+      "number": 1,
+      "etag": "",
+      "size": 307360,
+      "actualSize": 307200
+     }
+    ],
+    "algorithm": "klauspost/reedsolomon/vandermonde",
+    "data": 2,
+    "parity": 2,
+    "blockSize": 1048576,
+    "index": 4,
+    "distribution": [
+     3,
+     4,
+     1,
+     2
+    ],
+    "checksums": [
+     {
+      "part": 1,
+      "algorithm": "highwayhash256S",
+      "hash": ""
+     }
+    ],
+    "numVersions": 1
+   },
+   "versions": [
+    {
+     "volume": "sse",
+     "name": "sses3-large",
+     "versionId": "null",
+     "isLatest": true,
+     "deleted": false,
+     "dataDir": "",
+     "xlv1": true,
+     "modTime": "2026-11-13T21:41:11.440731418Z",
+     "size": 307360,
+     "metadata": {
+      "X-Minio-Internal-Server-Side-Encryption-Iv": "New6kOUk31u2jcNTUheeeUtc/7WkbEXQPO0i4NMhlbo=",
+      "X-Minio-Internal-Server-Side-Encryption-S3-Kms-Key-Id": "oracle-key",
+      "X-Minio-Internal-Server-Side-Encryption-S3-Kms-Sealed-Key": "EEHMTk4lsMKrp6fkdyE/C+Bagk8DGyxGTyLnOdxZIP35hGB41dWzk3oVFJPLqhNu4mbUuNAJiYpvqg/xKqiJlr77QLtS6pQlMHOZLA==",
+      "X-Minio-Internal-Server-Side-Encryption-S3-Sealed-Key": "IAAfAMCIp/8a1dZsyHLC8PPKCpfOX6VJiWTu29od1AV3nG3iaYY2ZnsQXjawBYtrdAy3yPWmGGzPli27pbamhg==",
+      "X-Minio-Internal-Server-Side-Encryption-Seal-Algorithm": "DAREv2-HMAC-SHA256",
+      "content-type": "binary/octet-stream",
+      "etag": "20000f00fa74ddfd3637b1f1095df92fc30179d0e595f24f35c1387e0ca720a6e79cfdd39164a2308c2a32210ec06ba4"
+     },
+     "parts": [
+      {
+       "number": 1,
+       "etag": "",
+       "size": 307360,
+       "actualSize": 307200
+      }
+     ],
+     "algorithm": "klauspost/reedsolomon/vandermonde",
+     "data": 2,
+     "parity": 2,
+     "blockSize": 1048576,
+     "index": 4,
+     "distribution": [
+      3,
+      4,
+      1,
+      2
+     ],
+     "checksums": [
+      {
+       "part": 1,
+       "algorithm": "highwayhash256S",
+       "hash": ""
+      }
+     ],
+     "numVersions": 1
+    }
+   ],
+   "xlMetaHex": "584c322001000300c60000044f030301c42697c41000000000000000000000000000000000d318e7b8b6b7fbed1ac4048317b75b03000000c5042183a45479706503a556314f626a89a756657273696f6ea5312e302e31a6466f726d6174a2786ca45374617485a453697a65d20004b0a0a74d6f6454696d65c70c05000000006af783f71a45071aa44e616d65a0a3446972c2a44d6f646500a74572617375726587a9416c676f726974686dd9216b6c617573706f73742f72656564736f6c6f6d6f6e2f76616e6465726d6f6e6465aa44617461426c6f636b7302ac506172697479426c6f636b7302a9426c6f636b53697a65d200100000a5496e64657804ac446973747269627574696f6e9403040102a9436865636b73756d739183aa506172744e756d62657201a9416c676f726974686d03a448617368c400a54d696e696f81a752656c65617365bc52454c454153452e323031392d31322d31375432332d31362d33335aa44d65746187d92a582d4d696e696f2d496e7465726e616c2d5365727665722d536964652d456e6372797074696f6e2d4976d92c4e6577366b4f556b333175326a634e5455686565655574632f37576b62455851504f3069344e4d686c626f3dd935582d4d696e696f2d496e7465726e616c2d5365727665722d536964652d456e6372797074696f6e2d53332d4b6d732d4b65792d4964aa6f7261636c652d6b6579d939582d4d696e696f2d496e7465726e616c2d5365727665722d536964652d456e6372797074696f6e2d53332d4b6d732d5365616c65642d4b6579d9684545484d546b346c734d4b727036666b6479452f432b4261676b38444779784754794c6e4f64785a49503335684742343164577a6b336f56464a504c71684e75346d6255754e414a6959707671672f784b71694a6c723737514c74533670516c4d484f5a4c413d3dd935582d4d696e696f2d496e7465726e616c2d5365727665722d536964652d456e6372797074696f6e2d53332d5365616c65642d4b6579d95849414166414d4349702f386131645a7379484c433850504b4370664f5836564a6957547532396f64314156336e473369615959325a6e7351586a617742597472644179337950576d47477a506c6932377062616d68673d3dd936582d4d696e696f2d496e7465726e616c2d5365727665722d536964652d456e6372797074696f6e2d5365616c2d416c676f726974686db24441524576322d484d41432d534841323536ac636f6e74656e742d74797065b362696e6172792f6f637465742d73747265616da465746167d960323030303066303066613734646466643336333762316631303935646639326663333031373964306535393566323466333563313338376530636137323061366537396366646433393136346132333038633261333232313065633036626134a550617274739185a165a0a16e01a173d20004b0a0a26173d20004b000a26d74c70c05fffffff1886e090000000000a956657273696f6e4944a46e756c6ca744617461446972a0a17600ceddc787ca"
+  },
+  {
+   "drive": "d4",
+   "bucket": "plain",
+   "name": "folder/nested/file.bin",
+   "xlJson": "{\"version\":\"1.0.1\",\"format\":\"xl\",\"stat\":{\"size\":5000,\"modTime\":\"2026-11-13T21:41:08.957639311Z\"},\"erasure\":{\"algorithm\":\"klauspost/reedsolomon/vandermonde\",\"data\":2,\"parity\":2,\"blockSize\":1048576,\"index\":4,\"distribution\":[1,2,3,4],\"checksum\":[{\"name\":\"part.1\",\"algorithm\":\"highwayhash256S\",\"hash\":\"\"}]},\"minio\":{\"release\":\"RELEASE.2019-12-17T23-16-33Z\"},\"meta\":{\"content-type\":\"binary/octet-stream\",\"etag\":\"7d4bfc7097451ab47b1f6eb6de7c5864\",\"x-minio-internal-inline-data\":\"true\"},\"parts\":[{\"number\":1,\"name\":\"part.1\",\"etag\":\"\",\"size\":5000,\"actualSize\":5000}]}",
+   "fileInfo": {
+    "volume": "plain",
+    "name": "folder/nested/file.bin",
+    "versionId": "null",
+    "isLatest": true,
+    "deleted": false,
+    "dataDir": "",
+    "xlv1": true,
+    "modTime": "2026-11-13T21:41:08.957639311Z",
+    "size": 5000,
+    "metadata": {
+     "content-type": "binary/octet-stream",
+     "etag": "7d4bfc7097451ab47b1f6eb6de7c5864",
+     "x-minio-internal-inline-data": "true"
+    },
+    "parts": [
+     {
+      "number": 1,
+      "etag": "",
+      "size": 5000,
+      "actualSize": 5000
+     }
+    ],
+    "algorithm": "klauspost/reedsolomon/vandermonde",
+    "data": 2,
+    "parity": 2,
+    "blockSize": 1048576,
+    "index": 4,
+    "distribution": [
+     1,
+     2,
+     3,
+     4
+    ],
+    "checksums": [
+     {
+      "part": 1,
+      "algorithm": "highwayhash256S",
+      "hash": ""
+     }
+    ],
+    "numVersions": 1
+   },
+   "versions": [
+    {
+     "volume": "plain",
+     "name": "folder/nested/file.bin",
+     "versionId": "null",
+     "isLatest": true,
+     "deleted": false,
+     "dataDir": "",
+     "xlv1": true,
+     "modTime": "2026-11-13T21:41:08.957639311Z",
+     "size": 5000,
+     "metadata": {
+      "content-type": "binary/octet-stream",
+      "etag": "7d4bfc7097451ab47b1f6eb6de7c5864",
+      "x-minio-internal-inline-data": "true"
+     },
+     "parts": [
+      {
+       "number": 1,
+       "etag": "",
+       "size": 5000,
+       "actualSize": 5000
+      }
+     ],
+     "algorithm": "klauspost/reedsolomon/vandermonde",
+     "data": 2,
+     "parity": 2,
+     "blockSize": 1048576,
+     "index": 4,
+     "distribution": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "checksums": [
+      {
+       "part": 1,
+       "algorithm": "highwayhash256S",
+       "hash": ""
+      }
+     ],
+     "numVersions": 1
+    }
+   ],
+   "xlMetaHex": "584c322001000300c60000020e030301c42697c41000000000000000000000000000000000d318e7b8b623faf28fc404e5652cfb03000000c501e083a45479706503a556314f626a89a756657273696f6ea5312e302e31a6466f726d6174a2786ca45374617485a453697a65d11388a74d6f6454696d65c70c05000000006af783f439146a8fa44e616d65a0a3446972c2a44d6f646500a74572617375726587a9416c676f726974686dd9216b6c617573706f73742f72656564736f6c6f6d6f6e2f76616e6465726d6f6e6465aa44617461426c6f636b7302ac506172697479426c6f636b7302a9426c6f636b53697a65d200100000a5496e64657804ac446973747269627574696f6e9401020304a9436865636b73756d739183aa506172744e756d62657201a9416c676f726974686d03a448617368c400a54d696e696f81a752656c65617365bc52454c454153452e323031392d31322d31375432332d31362d33335aa44d65746183a465746167d9203764346266633730393734353161623437623166366562366465376335383634bc782d6d696e696f2d696e7465726e616c2d696e6c696e652d64617461a474727565ac636f6e74656e742d74797065b362696e6172792f6f637465742d73747265616da550617274739185a165a0a16e01a173d11388a26173d11388a26d74c70c05fffffff1886e090000000000a956657273696f6e4944a46e756c6ca744617461446972a0a17600ce09c312b3"
+  }
+ ]
+}

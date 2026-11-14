@@ -168,7 +168,9 @@ pub struct SaramaMetadata {
 }
 
 // KafkaArgs - Kafka target arguments.
+// Go json leaves a missing or null key at its zero value (the pre-KV config.json holds "brokers":null)
 #[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct KafkaArgs {
     #[serde(rename = "enable")]
     pub Enable: bool,
@@ -184,7 +186,7 @@ pub struct KafkaArgs {
     pub Version: String,
     #[serde(rename = "batchSize")]
     pub BatchSize: u32,
-    #[serde(rename = "batchCommitTimeout")]
+    #[serde(rename = "batchCommitTimeout", with = "crate::vendor::time::go_duration")]
     pub BatchCommitTimeout: Duration,
     #[serde(rename = "tls")]
     pub TLS: KafkaArgsTLS,
