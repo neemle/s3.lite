@@ -122,7 +122,8 @@ impl Config {
             "ES3256", "ES3384", "ES3512",
         ].into_iter().map(|s| s.to_string()).collect();
 
-        let keyFuncCallback = |jwtToken: &jwtgo::Token| -> Result<crypto_PublicKey> {
+        // The jwt_v4 verifiers take the concrete key type (Go: *rsa.PublicKey behind `any`): JWKS keys are converted here.
+        let keyFuncCallback = |jwtToken: &jwtgo::Token| -> Result<rsa::RsaPublicKey> {
             let kid = match jwtToken.Header.get("kid").and_then(|v| v.as_str()) {
                 Some(k) => k.to_string(),
                 None => {
@@ -133,7 +134,13 @@ impl Config {
             let pubkey = self.pubKeys.get(&kid);
             match pubkey {
                 None => Err(anyhow!("No public key found for kid {}", kid)),
-                Some(pk) => Ok(pk),
+                Some(crypto_PublicKey::Rsa { N, E }) => {
+                    let n = rsa::BigUint::from_bytes_be(&N.to_bytes_be());
+                    let e = rsa::BigUint::from(E as u64);
+                    rsa::RsaPublicKey::new(n, e).map_err(|_| anyhow!("key is invalid"))
+                }
+                // TODO(port): ECDSA / EdDSA verification is not implemented by jwt_v4 yet (see SigningMethodECDSA::Verify).
+                Some(_) => Err(anyhow!("key is of invalid type")),
             }
         };
 

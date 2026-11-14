@@ -13,6 +13,9 @@ pub const AccessFormat: &str = "access";
 // AMZTimeFormat - event time format.
 pub const AMZTimeFormat: &str = "2006-01-02T15:04:05.000Z";
 
+// AMZTimeFormatChrono - AMZTimeFormat as a chrono format string (the Go layout is not a chrono format).
+pub const AMZTimeFormatChrono: &str = "%Y-%m-%dT%H:%M:%S%.3fZ";
+
 // StoreExtension - file extension of an event file in store
 pub const StoreExtension: &str = ".event";
 

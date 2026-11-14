@@ -173,7 +173,7 @@ pub async fn replicateObject(ctx: &Context, mut ri: ReplicateObjectInfo, objectA
                 if rinfo.ReplicationStatus != rinfo.PrevReplicationStatus {
                     let mut rinfo = rinfo.clone();
                     rinfo.OpType = opType; // update optype to reflect correct operation.
-                    globalReplicationStats.Load().Update(&bucket, &rinfo, rinfo.ReplicationStatus.clone(), rinfo.PrevReplicationStatus.clone());
+                    globalReplicationStats.Load().Update(&bucket, &rinfo, rinfo.ReplicationStatus.clone(), rinfo.PrevReplicationStatus.clone()).await;
                 }
             }
         }

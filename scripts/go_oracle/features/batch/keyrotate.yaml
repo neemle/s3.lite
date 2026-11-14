@@ -1,0 +1,12 @@
+keyrotate:
+  apiVersion: v1
+  bucket: bkr
+  prefix: ""
+  encryption:
+    type: sse-s3
+    key: ""
+    context: ""
+  flags:
+    retry:
+      attempts: 3
+      delay: 1s

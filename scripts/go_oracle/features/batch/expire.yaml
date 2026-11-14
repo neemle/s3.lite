@@ -1,0 +1,16 @@
+expire:
+  apiVersion: v1
+  bucket: bexp
+  prefix: ""
+  rules:
+    - type: object
+      name: "old-*"
+      olderThan: 1s
+    - type: object
+      name: "ver-*"
+      olderThan: 1s
+      purge:
+        retainVersions: 1
+  retry:
+    attempts: 3
+    delay: 1s

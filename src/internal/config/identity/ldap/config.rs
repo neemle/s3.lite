@@ -125,7 +125,7 @@ pub fn Lookup(s: &mut config::Config, rootCAs: Option<Arc<rustls::RootCertStore>
     let mut l = Config::default();
 
     // Purge all removed keys first
-    let mut kvs = s[config::IdentityLDAPSubSys][config::Default].clone();
+    let mut kvs = s.kv(config::IdentityLDAPSubSys, config::Default).clone();
     if kvs.len() > 0 {
         for k in removedKeys {
             kvs.Delete(k);

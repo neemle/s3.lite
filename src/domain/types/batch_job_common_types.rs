@@ -125,6 +125,42 @@ impl BatchJobNotification {
     }
 }
 
+/// serde helper of a Go `time.Duration` field: yaml.v3 accepts a duration string ("1s", "250ms", "1h30m") as well as a plain
+/// integer (nanoseconds); JSON carries the integer.
+pub mod go_duration_ns {
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Raw {
+        Int(i64),
+        Float(f64),
+        Str(String),
+        Null(()),
+    }
+
+    pub fn serialize<S: Serializer>(v: &i64, s: S) -> std::result::Result<S::Ok, S::Error> {
+        s.serialize_i64(*v)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<i64, D::Error> {
+        match Raw::deserialize(d)? {
+            Raw::Int(i) => Ok(i),
+            Raw::Float(f) => Ok(f as i64),
+            Raw::Null(()) => Ok(0),
+            Raw::Str(t) => {
+                let t = t.trim();
+                if let Ok(i) = t.parse::<i64>() {
+                    return Ok(i);
+                }
+                crate::domain::kernel::time::ParseDurationNanos(t)
+                    .map(|n| n as i64)
+                    .map_err(|e| serde::de::Error::custom(e.to_string()))
+            }
+        }
+    }
+}
+
 // BatchJobRetry stores retry configuration used in the event of failures.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct BatchJobRetry {
@@ -134,7 +170,7 @@ pub struct BatchJobRetry {
     pub col: i64,
     #[serde(rename = "attempts", default)]
     pub Attempts: i64, // number of retry attempts
-    #[serde(rename = "delay", default)]
+    #[serde(rename = "delay", default, with = "go_duration_ns")]
     pub Delay: i64, // delay between each retries (time.Duration, nanoseconds)
 }
 

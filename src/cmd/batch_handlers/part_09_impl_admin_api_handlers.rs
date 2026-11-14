@@ -158,17 +158,11 @@ impl adminAPIHandlers {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("no such job")]
-pub struct errNoSuchJobError;
+// Go `errors.New(..)` sentinels: SentinelErr matches by message through errors::Is, also after the error was re-wrapped
+// from a borrowed copy (a plain unit struct would only match while it is still the original typed value).
+pub static errNoSuchJob: errors::SentinelErr = errors::SentinelErr::new("no such job");
 
-pub static errNoSuchJob: errNoSuchJobError = errNoSuchJobError;
-
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("invalid batch job manifest")]
-pub struct errInvalidBatchJobManifestError;
-
-pub static errInvalidBatchJobManifest: errInvalidBatchJobManifestError = errInvalidBatchJobManifestError;
+pub static errInvalidBatchJobManifest: errors::SentinelErr = errors::SentinelErr::new("invalid batch job manifest");
 
 impl adminAPIHandlers {
     // DescribeBatchJob returns the currently active batch job definition

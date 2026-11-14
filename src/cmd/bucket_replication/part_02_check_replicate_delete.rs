@@ -296,7 +296,7 @@ pub async fn replicateDelete(ctx: &Context, mut dobj: DeletedObjectReplicationIn
                 previous = purgeReplicationStatus(dobj.DeletedObject.ReplicationState.PurgeTargets.get(&rinfo.Arn).cloned().unwrap_or_default());
             }
             if status != previous {
-                globalReplicationStats.Load().Update(&dobj.Bucket, rinfo, status, previous);
+                globalReplicationStats.Load().Update(&dobj.Bucket, rinfo, status, previous).await;
             }
         }
 

@@ -129,7 +129,8 @@ impl adminAPIHandlers {
         let objAPI = objAPI.unwrap();
 
         let tiers = globalTierConfigMgr.ListTiers();
-        let data = match serde_json::to_vec(&tiers) {
+        // Go: a nil slice (no tiers configured) marshals as `null`
+        let data = match if tiers.is_empty() { Ok(b"null".to_vec()) } else { serde_json::to_vec(&tiers) } {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, Error::from(err)), &r.URL);
@@ -260,7 +261,8 @@ impl adminAPIHandlers {
         let dailyStats = globalNotificationSys.GetLastDayTierStats(&ctx).await;
         tierStats = dailyStats.addToTierInfo(tierStats);
 
-        let data = match serde_json::to_vec(&tierStats) {
+        // Go: a nil slice (no tier stats) marshals as `null`
+        let data = match if tierStats.is_empty() { Ok(b"null".to_vec()) } else { serde_json::to_vec(&tierStats) } {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, Error::from(err)), &r.URL);

@@ -64,7 +64,7 @@ pub async fn TestSubSysNotificationTargets(
     subSys: &str,
     transport: Option<reqwest::Client>,
 ) -> Result<()> {
-    checkValidNotificationKeysForSubSys(subSys, &cfg[subSys])?;
+    checkValidNotificationKeysForSubSys(subSys, cfg.sub(subSys))?;
 
     let targetList = fetchSubSysTargets(ctx, cfg, subSys, transport).await?;
 
@@ -115,11 +115,11 @@ pub async fn fetchSubSysTargets(
     transport: Option<reqwest::Client>,
 ) -> Result<Vec<Arc<dyn event::Target>>> {
     let mut targets: Vec<Arc<dyn event::Target>> = Vec::new();
-    checkValidNotificationKeysForSubSys(subSys, &cfg[subSys])?;
+    checkValidNotificationKeysForSubSys(subSys, cfg.sub(subSys))?;
 
     match subSys {
         config::NotifyAMQPSubSys => {
-            let amqpTargets = GetNotifyAMQP(&cfg[config::NotifyAMQPSubSys])?;
+            let amqpTargets = GetNotifyAMQP(cfg.sub(config::NotifyAMQPSubSys))?;
             for (id, args) in amqpTargets {
                 if !args.Enable {
                     continue;
@@ -129,7 +129,7 @@ pub async fn fetchSubSysTargets(
             }
         }
         config::NotifyESSubSys => {
-            let esTargets = GetNotifyES(&cfg[config::NotifyESSubSys], transport.clone())?;
+            let esTargets = GetNotifyES(cfg.sub(config::NotifyESSubSys), transport.clone())?;
             for (id, args) in esTargets {
                 if !args.Enable {
                     continue;
@@ -139,7 +139,7 @@ pub async fn fetchSubSysTargets(
             }
         }
         config::NotifyKafkaSubSys => {
-            let kafkaTargets = GetNotifyKafka(&cfg[config::NotifyKafkaSubSys])?;
+            let kafkaTargets = GetNotifyKafka(cfg.sub(config::NotifyKafkaSubSys))?;
             for (id, mut args) in kafkaTargets {
                 if !args.Enable {
                     continue;
@@ -159,7 +159,7 @@ pub async fn fetchSubSysTargets(
         }
 
         config::NotifyMQTTSubSys => {
-            let mqttTargets = GetNotifyMQTT(&cfg[config::NotifyMQTTSubSys], transportRootCAs(&transport))?;
+            let mqttTargets = GetNotifyMQTT(cfg.sub(config::NotifyMQTTSubSys), transportRootCAs(&transport))?;
             for (id, mut args) in mqttTargets {
                 if !args.Enable {
                     continue;
@@ -170,7 +170,7 @@ pub async fn fetchSubSysTargets(
             }
         }
         config::NotifyMySQLSubSys => {
-            let mysqlTargets = GetNotifyMySQL(&cfg[config::NotifyMySQLSubSys])?;
+            let mysqlTargets = GetNotifyMySQL(cfg.sub(config::NotifyMySQLSubSys))?;
             for (id, args) in mysqlTargets {
                 if !args.Enable {
                     continue;
@@ -180,7 +180,7 @@ pub async fn fetchSubSysTargets(
             }
         }
         config::NotifyNATSSubSys => {
-            let natsTargets = GetNotifyNATS(&cfg[config::NotifyNATSSubSys], transportRootCAs(&transport))?;
+            let natsTargets = GetNotifyNATS(cfg.sub(config::NotifyNATSSubSys), transportRootCAs(&transport))?;
             for (id, args) in natsTargets {
                 if !args.Enable {
                     continue;
@@ -190,7 +190,7 @@ pub async fn fetchSubSysTargets(
             }
         }
         config::NotifyNSQSubSys => {
-            let nsqTargets = GetNotifyNSQ(&cfg[config::NotifyNSQSubSys])?;
+            let nsqTargets = GetNotifyNSQ(cfg.sub(config::NotifyNSQSubSys))?;
             for (id, args) in nsqTargets {
                 if !args.Enable {
                     continue;
@@ -200,7 +200,7 @@ pub async fn fetchSubSysTargets(
             }
         }
         config::NotifyPostgresSubSys => {
-            let postgresTargets = GetNotifyPostgres(&cfg[config::NotifyPostgresSubSys])?;
+            let postgresTargets = GetNotifyPostgres(cfg.sub(config::NotifyPostgresSubSys))?;
             for (id, args) in postgresTargets {
                 if !args.Enable {
                     continue;
@@ -210,7 +210,7 @@ pub async fn fetchSubSysTargets(
             }
         }
         config::NotifyRedisSubSys => {
-            let redisTargets = GetNotifyRedis(&cfg[config::NotifyRedisSubSys])?;
+            let redisTargets = GetNotifyRedis(cfg.sub(config::NotifyRedisSubSys))?;
             for (id, args) in redisTargets {
                 if !args.Enable {
                     continue;
@@ -220,7 +220,7 @@ pub async fn fetchSubSysTargets(
             }
         }
         config::NotifyWebhookSubSys => {
-            let webhookTargets = GetNotifyWebhook(&cfg[config::NotifyWebhookSubSys], transport.clone())?;
+            let webhookTargets = GetNotifyWebhook(cfg.sub(config::NotifyWebhookSubSys), transport.clone())?;
             for (id, args) in webhookTargets {
                 if !args.Enable {
                     continue;

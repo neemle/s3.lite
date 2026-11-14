@@ -158,7 +158,21 @@ impl std::ops::DerefMut for Config {
     }
 }
 
+static EMPTY_KVS: KVS = KVS(Vec::new());
+static EMPTY_SUBSYS: once_cell::sync::Lazy<HashMap<String, KVS>> = once_cell::sync::Lazy::new(HashMap::new);
+
 impl Config {
+    /// Go `c[subSys][tgt]`: reading a missing sub-system or target of a Go map yields the zero value (nil map /
+    /// nil KVS), whereas indexing a Rust HashMap panics. `config reset <subsys>` deletes the `_` target.
+    pub fn kv(&self, subSys: &str, tgt: &str) -> &KVS {
+        self.0.get(subSys).and_then(|m| m.get(tgt)).unwrap_or(&EMPTY_KVS)
+    }
+
+    /// Go `c[subSys]` (nil map when absent).
+    pub fn sub(&self, subSys: &str) -> &HashMap<String, KVS> {
+        self.0.get(subSys).unwrap_or(&EMPTY_SUBSYS)
+    }
+
     /// DelFrom - deletes all keys in the input reader.
     pub fn DelFrom(&mut self, r: &mut dyn Read) -> Result<()> {
         let scanner = std::io::BufReader::new(r);

@@ -168,7 +168,7 @@ pub async fn validateReplicationDestination(ctx: &Context, bucket: &str, rCfg: &
     if arns.len() == 0 {
         return (false, toAPIError(ctx, &anyhow::Error::new(BucketRemoteTargetNotFound { Bucket: bucket.to_string(), ..Default::default() })));
     }
-    (sameTarget, errorCodes.ToAPIErr(ErrNone)) // toAPIError(ctx, nil)
+    (sameTarget, noError.clone()) // toAPIError(ctx, nil)
 }
 
 /// performs a http request to remote endpoint to check if deployment id of remote endpoint is same as

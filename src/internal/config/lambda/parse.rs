@@ -34,7 +34,7 @@ pub async fn TestSubSysLambdaTargets(
     subSys: &str,
     transport: Option<reqwest::Client>,
 ) -> Result<()> {
-    checkValidLambdaKeysForSubSys(subSys, &cfg[subSys])?;
+    checkValidLambdaKeysForSubSys(subSys, cfg.sub(subSys))?;
 
     let targetList = fetchSubSysTargets(ctx, cfg, subSys, transport).await?;
 
@@ -73,10 +73,10 @@ pub async fn fetchSubSysTargets(
     transport: Option<reqwest::Client>,
 ) -> Result<Vec<Arc<dyn event::Target>>> {
     let mut targets: Vec<Arc<dyn event::Target>> = Vec::new();
-    checkValidLambdaKeysForSubSys(subSys, &cfg[subSys])?;
+    checkValidLambdaKeysForSubSys(subSys, cfg.sub(subSys))?;
 
     if subSys == config::LambdaWebhookSubSys {
-        let webhookTargets = GetLambdaWebhook(&cfg[config::LambdaWebhookSubSys], transport.clone())?;
+        let webhookTargets = GetLambdaWebhook(cfg.sub(config::LambdaWebhookSubSys), transport.clone())?;
         for (id, args) in webhookTargets.into_iter() {
             if !args.Enable {
                 continue;

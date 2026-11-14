@@ -228,6 +228,7 @@ impl KMS {
             Name: k.Type.String(),
             DefaultKeyID: k.DefaultKey.clone(),
             Endpoints: endpoints,
+            ..Default::default()
         }))
     }
 

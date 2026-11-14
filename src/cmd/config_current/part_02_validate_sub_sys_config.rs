@@ -66,13 +66,13 @@ pub async fn validateSubSysConfig(ctx: &Context, s: &config::Config, subSys: &st
     let mut subSys = subSys;
     match subSys {
         config::SiteSubSys => {
-            config::LookupSite(&s[config::SiteSubSys][config::Default], &s[config::RegionSubSys][config::Default])?;
+            config::LookupSite(s.kv(config::SiteSubSys, config::Default), s.kv(config::RegionSubSys, config::Default))?;
         }
         config::APISubSys => {
-            api::LookupConfig(&s[config::APISubSys][config::Default])?;
+            api::LookupConfig(s.kv(config::APISubSys, config::Default))?;
         }
         config::BatchSubSys => {
-            batch::LookupConfig(&s[config::BatchSubSys][config::Default])?;
+            batch::LookupConfig(s.kv(config::BatchSubSys, config::Default))?;
         }
         config::StorageClassSubSys => {
             let objAPI = match objAPI {
@@ -80,20 +80,20 @@ pub async fn validateSubSysConfig(ctx: &Context, s: &config::Config, subSys: &st
                 Some(o) => o,
             };
             for setDriveCount in objAPI.SetDriveCounts() {
-                storageclass::LookupConfig(&s[config::StorageClassSubSys][config::Default], setDriveCount)?;
+                storageclass::LookupConfig(s.kv(config::StorageClassSubSys, config::Default), setDriveCount)?;
             }
         }
         config::CompressionSubSys => {
-            compress::LookupConfig(&s[config::CompressionSubSys][config::Default])?;
+            compress::LookupConfig(s.kv(config::CompressionSubSys, config::Default))?;
         }
         config::HealSubSys => {
-            heal::LookupConfig(&s[config::HealSubSys][config::Default])?;
+            heal::LookupConfig(s.kv(config::HealSubSys, config::Default))?;
         }
         config::ScannerSubSys => {
-            scanner::LookupConfig(&s[config::ScannerSubSys][config::Default])?;
+            scanner::LookupConfig(s.kv(config::ScannerSubSys, config::Default))?;
         }
         config::EtcdSubSys => {
-            let etcdCfg = etcd::LookupConfig(&s[config::EtcdSubSys][config::Default], globalRootCertStore())?;
+            let etcdCfg = etcd::LookupConfig(s.kv(config::EtcdSubSys, config::Default), globalRootCertStore())?;
             if etcdCfg.Enabled {
                 if let Some(etcdClnt) = etcd::New(etcdCfg).await? {
                     let _ = etcdClnt.Close();
@@ -122,12 +122,12 @@ pub async fn validateSubSysConfig(ctx: &Context, s: &config::Config, subSys: &st
             }
         }
         config::IdentityTLSSubSys => {
-            xtls::Lookup(&s[config::IdentityTLSSubSys][config::Default])?;
+            xtls::Lookup(s.kv(config::IdentityTLSSubSys, config::Default))?;
         }
         config::IdentityPluginSubSys => {
             let region = globalSite.read().Region();
             let (_, perr) = idplugin::LookupConfig(
-                &s[config::IdentityPluginSubSys][config::Default],
+                s.kv(config::IdentityPluginSubSys, config::Default),
                 cfgHTTPClient(),
                 drainRespFn(),
                 &region,
@@ -135,13 +135,13 @@ pub async fn validateSubSysConfig(ctx: &Context, s: &config::Config, subSys: &st
             perr?;
         }
         config::SubnetSubSys => {
-            subnet::LookupConfig(&s[config::SubnetSubSys][config::Default], None)?;
+            subnet::LookupConfig(s.kv(config::SubnetSubSys, config::Default), None)?;
         }
         config::CallhomeSubSys => {
-            callhome::LookupConfig(&s[config::CallhomeSubSys][config::Default])?;
+            callhome::LookupConfig(s.kv(config::CallhomeSubSys, config::Default))?;
         }
         config::DriveSubSys => {
-            drive::LookupConfig(&s[config::DriveSubSys][config::Default])?;
+            drive::LookupConfig(s.kv(config::DriveSubSys, config::Default))?;
         }
         config::PolicyOPASubSys | config::PolicyPluginSubSys => {
             if subSys == config::PolicyOPASubSys {
@@ -154,14 +154,14 @@ pub async fn validateSubSysConfig(ctx: &Context, s: &config::Config, subSys: &st
             if ppargs.URL.is_none() {
                 // Check if legacy opa is configured.
                 opa::LookupConfig(
-                    &s[config::PolicyOPASubSys][config::Default],
+                    s.kv(config::PolicyOPASubSys, config::Default),
                     cfgHTTPClient(),
                     drainRespFn(),
                 ).await?;
             }
         }
         config::BrowserSubSys => {
-            browser::LookupConfig(&s[config::BrowserSubSys][config::Default])?;
+            browser::LookupConfig(s.kv(config::BrowserSubSys, config::Default))?;
         }
         _ => {
             if config::LoggerSubSystems.Contains(subSys) {
@@ -171,7 +171,8 @@ pub async fn validateSubSysConfig(ctx: &Context, s: &config::Config, subSys: &st
     }
 
     if config::NotifySubSystems.Contains(subSys) {
-        notify::TestSubSysNotificationTargets(ctx, None, s, subSys, cfgHTTPClient()).await?;
+        let ctxTargets = ctx.Value::<std::collections::HashMap<String, bool>>(&config::ContextKeyForTargetFromConfig);
+        notify::TestSubSysNotificationTargets(ctx, ctxTargets, s, subSys, cfgHTTPClient()).await?;
     }
 
     if config::LambdaSubSystems.Contains(subSys) {
@@ -236,7 +237,7 @@ pub async fn lookupConfigs(s: &mut config::Config, objAPI: Option<&dyn ObjectLay
         }
     }
 
-    let etcdCfg = match etcd::LookupConfig(&s[config::EtcdSubSys][config::Default], globalRootCertStore()) {
+    let etcdCfg = match etcd::LookupConfig(s.kv(config::EtcdSubSys, config::Default), globalRootCertStore()) {
         Ok(c) => c,
         Err(e) => {
             configLogIf(ctx, Some(&anyhow!("Unable to initialize etcd config: {}", e)), &[]);
@@ -294,7 +295,7 @@ pub async fn lookupConfigs(s: &mut config::Config, objAPI: Option<&dyn ObjectLay
     // but not federation.
     globalBucketFederation.store(etcdCfg.PathPrefix == "" && etcdCfg.Enabled, Ordering::SeqCst);
 
-    let siteCfg = match config::LookupSite(&s[config::SiteSubSys][config::Default], &s[config::RegionSubSys][config::Default]) {
+    let siteCfg = match config::LookupSite(s.kv(config::SiteSubSys, config::Default), s.kv(config::RegionSubSys, config::Default)) {
         Ok(c) => c,
         Err(e) => {
             configLogIf(ctx, Some(&anyhow!("Invalid site configuration: {}", e)), &[]);

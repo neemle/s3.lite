@@ -8,5 +8,7 @@
  "/src/cmd/zz_oracle_legacyvec_test.go": "/oracle/go/zz_oracle_legacyvec_test.go",
  "/src/cmd/oracleadmin/main.go": "/oracle/go/admin/main.go",
  "/src/cmd/oracleadmin/heal.go": "/oracle/go/admin/heal.go",
- "/src/cmd/oracleadmin/transport.go": "/oracle/go/admin/transport.go"
+ "/src/cmd/oracleadmin/transport.go": "/oracle/go/admin/transport.go",
+ "/src/cmd/featadmin/main.go": "/oracle/go/featadmin/main.go",
+ "/src/cmd/featadmin/transport.go": "/oracle/go/featadmin/transport.go"
 }}

@@ -70,7 +70,7 @@ pub async fn applyDynamicConfigForSubSys(ctx: &Context, objAPI: Option<&dyn Obje
     let setDriveCounts = objAPI.SetDriveCounts();
     match subSys {
         config::APISubSys => {
-            let apiConfig = match api::LookupConfig(&s[config::APISubSys][config::Default]) {
+            let apiConfig = match api::LookupConfig(s.kv(config::APISubSys, config::Default)) {
                 Ok(c) => c,
                 Err(err) => {
                     configLogIf(ctx, Some(&anyhow!("Invalid api configuration: {}", err)), &[]);
@@ -82,7 +82,7 @@ pub async fn applyDynamicConfigForSubSys(ctx: &Context, objAPI: Option<&dyn Obje
             setRemoteInstanceTransport(Arc::new(NewHTTPTransportWithTimeout(apiConfig.RemoteTransportDeadline)));
         }
         config::CompressionSubSys => {
-            let cmpCfg = match compress::LookupConfig(&s[config::CompressionSubSys][config::Default]) {
+            let cmpCfg = match compress::LookupConfig(s.kv(config::CompressionSubSys, config::Default)) {
                 Ok(c) => c,
                 Err(err) => return Err(anyhow!("Unable to setup Compression: {}", err)),
             };
@@ -90,7 +90,7 @@ pub async fn applyDynamicConfigForSubSys(ctx: &Context, objAPI: Option<&dyn Obje
             *globalCompressConfig.write() = cmpCfg;
         }
         config::HealSubSys => {
-            match heal::LookupConfig(&s[config::HealSubSys][config::Default]) {
+            match heal::LookupConfig(s.kv(config::HealSubSys, config::Default)) {
                 Err(err) => {
                     errs.push(anyhow!("Unable to apply heal config: {}", err));
                 }
@@ -100,7 +100,7 @@ pub async fn applyDynamicConfigForSubSys(ctx: &Context, objAPI: Option<&dyn Obje
             }
         }
         config::BatchSubSys => {
-            match batch::LookupConfig(&s[config::BatchSubSys][config::Default]) {
+            match batch::LookupConfig(s.kv(config::BatchSubSys, config::Default)) {
                 Err(err) => {
                     errs.push(anyhow!("Unable to apply batch config: {}", err));
                 }
@@ -110,7 +110,7 @@ pub async fn applyDynamicConfigForSubSys(ctx: &Context, objAPI: Option<&dyn Obje
             }
         }
         config::ScannerSubSys => {
-            match scanner::LookupConfig(&s[config::ScannerSubSys][config::Default]) {
+            match scanner::LookupConfig(s.kv(config::ScannerSubSys, config::Default)) {
                 Err(err) => {
                     errs.push(anyhow!("Unable to apply scanner config: {}", err));
                 }
@@ -193,7 +193,7 @@ pub async fn applyDynamicConfigForSubSys(ctx: &Context, objAPI: Option<&dyn Obje
         }
         config::StorageClassSubSys => {
             for (i, setDriveCount) in setDriveCounts.iter().enumerate() {
-                let sc = match storageclass::LookupConfig(&s[config::StorageClassSubSys][config::Default], *setDriveCount) {
+                let sc = match storageclass::LookupConfig(s.kv(config::StorageClassSubSys, config::Default), *setDriveCount) {
                     Ok(sc) => sc,
                     Err(err) => {
                         configLogIf(ctx, Some(&anyhow!("Unable to initialize storage class config: {}", err)), &[]);
@@ -206,7 +206,7 @@ pub async fn applyDynamicConfigForSubSys(ctx: &Context, objAPI: Option<&dyn Obje
             }
         }
         config::SubnetSubSys => {
-            match subnet::LookupConfig(&s[config::SubnetSubSys][config::Default], globalRemoteTargetTransport.read().as_ref().map(|_| reqwest::Client::new()) /* TODO(compile): subnet transport is a reqwest::Client, the global is a dyn net_http::RoundTripper */) {
+            match subnet::LookupConfig(s.kv(config::SubnetSubSys, config::Default), globalRemoteTargetTransport.read().as_ref().map(|_| reqwest::Client::new()) /* TODO(compile): subnet transport is a reqwest::Client, the global is a dyn net_http::RoundTripper */) {
                 Err(err) => {
                     configLogIf(ctx, Some(&anyhow!("Unable to parse subnet configuration: {}", err)), &[]);
                 }
@@ -217,7 +217,7 @@ pub async fn applyDynamicConfigForSubSys(ctx: &Context, objAPI: Option<&dyn Obje
             }
         }
         config::CallhomeSubSys => {
-            match callhome::LookupConfig(&s[config::CallhomeSubSys][config::Default]) {
+            match callhome::LookupConfig(s.kv(config::CallhomeSubSys, config::Default)) {
                 Err(err) => {
                     configLogIf(ctx, Some(&anyhow!("Unable to load callhome config: {}", err)), &[]);
                 }
@@ -231,7 +231,7 @@ pub async fn applyDynamicConfigForSubSys(ctx: &Context, objAPI: Option<&dyn Obje
             }
         }
         config::DriveSubSys => {
-            match drive::LookupConfig(&s[config::DriveSubSys][config::Default]) {
+            match drive::LookupConfig(s.kv(config::DriveSubSys, config::Default)) {
                 Err(err) => {
                     configLogIf(ctx, Some(&anyhow!("Unable to load drive config: {}", err)), &[]);
                 }
@@ -243,7 +243,7 @@ pub async fn applyDynamicConfigForSubSys(ctx: &Context, objAPI: Option<&dyn Obje
             }
         }
         config::BrowserSubSys => {
-            match browser::LookupConfig(&s[config::BrowserSubSys][config::Default]) {
+            match browser::LookupConfig(s.kv(config::BrowserSubSys, config::Default)) {
                 Err(err) => {
                     errs.push(anyhow!("Unable to apply browser config: {}", err));
                 }
@@ -253,7 +253,7 @@ pub async fn applyDynamicConfigForSubSys(ctx: &Context, objAPI: Option<&dyn Obje
             }
         }
         config::ILMSubSys => {
-            match { let (c, e) = ilm::LookupConfig(&s[config::ILMSubSys][config::Default]); e.map(|_| c) } {
+            match { let (c, e) = ilm::LookupConfig(s.kv(config::ILMSubSys, config::Default)); e.map(|_| c) } {
                 Err(err) => {
                     errs.push(anyhow!("Unable to apply ilm config: {}", err));
                 }
@@ -272,7 +272,7 @@ pub async fn applyDynamicConfigForSubSys(ctx: &Context, objAPI: Option<&dyn Obje
     }
     let _g = globalServerConfigMu.write();
     if let Some(cfg) = globalServerConfig.write().as_mut() {
-        cfg.insert(subSys.to_string(), s[subSys].clone());
+        cfg.insert(subSys.to_string(), s.sub(subSys).clone());
     }
     if errs.len() > 0 {
         if let Some(e) = errors::Join(errs) {

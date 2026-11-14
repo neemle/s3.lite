@@ -15,5 +15,5 @@ mkdir -p "$(dirname "$OUTJ")"
 docker run --rm -v "$(p go-src):/src:ro" -v "$(p scripts/go_oracle):/oracle:ro" -v "$vol:/dd:ro" -v "$(p "$(dirname "$OUTJ")"):/o" \
   -v silo-gomod:/go/pkg/mod -v silo-gocache:/root/.cache/go-build -e CGO_ENABLED=0 -e GOFLAGS=-buildvcs=false \
   -e ORACLE_DATA_DIR="/dd/$SUB" -e ORACLE_XLDUMP_OUT="/o/$(basename "$OUTJ")" \
-  -e ORACLE_KMS_KEY="oracle-key:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=" -w /src golang:1.27.4 \
+  -e ORACLE_KMS_KEY="${ORACLE_KMS_KEY:-oracle-key:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}" -w /src golang:1.27.4 \
   go test -overlay /oracle/go/overlay.json -count=1 -run TestOracleDumpXLMeta ./cmd/ 2>&1 | tail -15

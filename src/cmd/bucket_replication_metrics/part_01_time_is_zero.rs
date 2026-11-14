@@ -144,10 +144,15 @@ impl ActiveWorkerStat {
 // QStat holds queue stats for replication
 #[derive(Default, Clone, Copy, Serialize, Deserialize)]
 pub struct QStat {
-    #[serde(rename = "count")]
+    #[serde(rename = "count", serialize_with = "ser_go_float")]
     pub Count: f64,
-    #[serde(rename = "bytes")]
+    #[serde(rename = "bytes", serialize_with = "ser_go_float")]
     pub Bytes: f64,
+}
+
+/// Go marshals an integral float64 as `12`, not `12.0`.
+fn ser_go_float<S: serde::Serializer>(v: &f64, s: S) -> std::result::Result<S::Ok, S::Error> {
+    if v.fract() == 0.0 && v.abs() < 1e15 { s.serialize_i64(*v as i64) } else { s.serialize_f64(*v) }
 }
 
 impl QStat {

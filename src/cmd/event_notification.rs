@@ -187,7 +187,7 @@ impl eventArgs {
             EventVersion: "2.0".to_string(),
             EventSource: "minio:s3".to_string(),
             AwsRegion: get(&args.ReqParams, "region"),
-            EventTime: eventTime.format(event::AMZTimeFormat).to_string(),
+            EventTime: eventTime.format(event::AMZTimeFormatChrono).to_string(),
             EventName: args.EventName,
             UserIdentity: event::Identity { PrincipalID: get(&args.ReqParams, "principalId") },
             RequestParameters: args.ReqParams.clone(),
