@@ -338,12 +338,7 @@ impl NetMetrics {
         if self.CollectedAt < other.CollectedAt {
             self.CollectedAt = other.CollectedAt;
         }
-        if self.InterfaceName == "" {
-            self.InterfaceName = other.InterfaceName.clone();
-        }
-        if self.NetStats.Name == "" {
-            self.NetStats.Name = other.NetStats.Name.clone();
-        }
+        // Go's Merge only sums the counters: the merged (aggregated) entry has no interface name.
         self.NetStats.add(&other.NetStats);
     }
 }

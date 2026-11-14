@@ -111,7 +111,9 @@ impl adminAPIHandlers {
             topLocks.truncate(count);
         }
 
-        let jsonBytes = match serde_json::to_vec(&topLocks) {
+        // Go: no entry leaves the slice nil, which encoding/json writes as `null`.
+        let marshaled = if topLocks.is_empty() { Ok(b"null".to_vec()) } else { serde_json::to_vec(&topLocks) };
+        let jsonBytes = match marshaled {
             Ok(b) => b,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, Error::from(err)), &r.URL);
@@ -253,8 +255,9 @@ impl adminAPIHandlers {
         let mut duration = Duration::from_secs(60);
         let dstr = r.Form.Get("duration");
         if dstr != "" {
-            match time::ParseDuration(&dstr) {
-                Ok(d) => duration = d,
+            match crate::pkg::time::ParseSignedDuration(&dstr) {
+                // Go takes a negative duration as it is; as std duration it is "no time", like zero
+                Ok(d) => duration = d.Std(),
                 Err(err) => {
                     writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrInvalidRequest), &r.URL);
                     return;

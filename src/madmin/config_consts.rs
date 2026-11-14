@@ -31,6 +31,8 @@ pub const ConfigAppliedHeader: &str = "x-minio-config-applied";
 pub const ConfigAppliedTrue: &str = "true";
 
 // Top level config sub-system names.
+pub const CredentialsSubSys: &str = "credentials";
+pub const CacheSubSys: &str = "cache";
 pub const RegionSubSys: &str = "region";
 pub const SiteSubSys: &str = "site";
 pub const EtcdSubSys: &str = "etcd";
@@ -70,6 +72,8 @@ pub const LambdaWebhookSubSys: &str = "lambda_webhook";
 // SubSystems - all supported sub-systems
 pub static SubSystems: once_cell::sync::Lazy<crate::pkg::set::StringSet> = once_cell::sync::Lazy::new(|| {
     crate::pkg::set::CreateStringSet(vec![
+        CredentialsSubSys.to_string(),
+        CacheSubSys.to_string(),
         RegionSubSys.to_string(),
         SiteSubSys.to_string(),
         EtcdSubSys.to_string(),

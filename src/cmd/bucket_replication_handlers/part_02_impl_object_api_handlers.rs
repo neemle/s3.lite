@@ -43,8 +43,8 @@ impl objectAPIHandlers {
         // time.Duration in nanoseconds
         let mut days: i64 = 0;
         if durationStr != "" {
-            match time::ParseDuration(&durationStr) {
-                Ok(d) => days = d.as_nanos() as i64,
+            match crate::pkg::time::ParseSignedDuration(&durationStr) {
+                Ok(d) => days = d.Nanoseconds(),
                 Err(err) => {
                     writeErrorResponse(&ctx, w, toAPIError(&ctx, anyhow::Error::from(InvalidArgument {
                         Bucket: bucket.clone(),

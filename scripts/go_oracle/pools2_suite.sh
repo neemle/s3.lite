@@ -11,6 +11,9 @@
 #   order <kind> <label>         pool removed / added / re-ordered on the command line
 #   mrf <writer> <replayer> <label>  drive missed writes (MRF list.bin by <writer>), replayed by <replayer>
 #   reb-kill <kind> <label>      rebalance started by <kind>, killed; reb-resume <kind> <in-label> <label>
+#   decom-cancel <kind-cancel> <kind-restart> <label> <1|2>  decommission canceled half way, restart, writes, decommission again
+#   cancel-ms <kind-cancel> <kind-restart> <label>  decommission of the 2 set pool 2 canceled, restarted by the other kind
+#   reb-ms <kind-start> <kind-resume> <label>  rebalance on 2 pools x 2 sets: start, stop (admin API; RMS_KILL=1: SIGKILL), restart, start again, finish
 #   cmp <labelA> <labelB>        diff of the results of two labels (state, status, pools, manifest)
 export OUT="${OUT:-.check/pools2}"
 export TARGET_VOL="${TARGET_VOL:-silo-target-pools2}"
@@ -172,6 +175,91 @@ reb_resume() { # reb_resume <kind> <in-label> <label>: <kind> continues the reba
   echo "objects: p1 $(count_objs $vol p1) p2 $(count_objs $vol p2)"; rmvols $vol; unset LOOP
   export LOOP=1; rollback "$label" gen_go.manifest.json; unset LOOP
 }
+cancel_a() { # cancel_a <kind> <label> <pool>: decommission started, canceled after $CANCEL_AFTER s, clean stop (state in <label>.tar)
+  local kind="$1" label="$2" pool="$3" vol=silo-p2-$2 cn; cn=$(cn_of "$kind" "$2")
+  load_tar "$OUT/gen.tar" $vol; start "$kind" "$cn" $vol || return 1
+  adm "$cn" decom "$pool" | tee "$OUT/$label.decom_start.txt"; sleep ${CANCEL_AFTER:-8}
+  status_json "$cn" "$pool" > "$OUT/$label.status_before_cancel.json"
+  adm "$cn" cancel "$pool" | tee "$OUT/$label.cancel.txt"; sleep 4
+  status_json "$cn" "$pool" > "$OUT/$label.status_canceled.json"; tr -d '[:space:]' < "$OUT/$label.status_canceled.json" | cut -c1-300; echo
+  adm "$cn" cancel "$pool" | tee "$OUT/$label.cancel2.txt"   # second cancel: same answer on both sides
+  pools_json "$cn" "$label"; fin "$cn" $vol "$label"
+  echo "objects left: p1 $(count_objs $vol p1) p2 $(count_objs $vol p2)"; rmvols $vol
+  echo "--- $label vs original data"; cmp_json gen_go.manifest.json "$label.manifest.json" ${label}_vs_gen 10
+}
+cancel_b() { # cancel_b <kind> <in-label> <label> <pool>: restart on the canceled state: no resume, writes, pool still readable
+  local kind="$1" in="$2" label="$3" pool="$4" vol=silo-p2-$3 cn; cn=$(cn_of "$kind" "$3")
+  load_tar "$OUT/$in.tar" $vol; start "$kind" "$cn" $vol || return 1
+  status_json "$cn" "$pool" > "$OUT/$label.status_start.json"; pools_json "$cn" ${label}_start; sleep ${CANCEL_IDLE:-20}
+  status_json "$cn" "$pool" > "$OUT/$label.status_idle.json"; tr -d '[:space:]' < "$OUT/$label.status_idle.json" | cut -c1-300; echo
+  manifest "$cn" ${label}_pre; py mp_put.py "https://$cn:9000" cancel 120 | tee "$OUT/$label.put.txt"
+  fin "$cn" $vol "$label"; echo "objects: p1 $(count_objs $vol p1) p2 $(count_objs $vol p2)"; rmvols $vol
+  echo "--- $label (before the writes) vs original data"; cmp_json gen_go.manifest.json "${label}_pre.manifest.json" ${label}_vs_gen 10
+  rollback "$label" "$label.manifest.json"
+}
+cancel_c() { # cancel_c <kind> <in-label> <label> <pool>: decommission started again after the cancel, runs to completion
+  local kind="$1" in="$2" label="$3" pool; pool=$(pool_arg "$4"); local vol=silo-p2-$3 cn; cn=$(cn_of "$kind" "$3")
+  load_tar "$OUT/$in.tar" $vol; start "$kind" "$cn" $vol || return 1
+  adm "$cn" decom "$pool" | tee "$OUT/$label.decom_start.txt"
+  status_wait "$cn" "$pool" ${DECOM_WAIT:-900} "$OUT/$label.status_final.json" || echo "!! decommission did not finish"
+  tr -d '[:space:]' < "$OUT/$label.status_final.json" | cut -c1-300; echo
+  pools_json "$cn" "$label"; fin "$cn" $vol "$label"
+  echo "objects left: p1 $(count_objs $vol p1) p2 $(count_objs $vol p2)"; rmvols $vol
+  echo "--- $label vs the data before the decommission"; cmp_json "$in.manifest.json" "$label.manifest.json" ${label}_vs_in 10
+  rollback "$label" "$in.manifest.json"
+}
+decom_cancel() { # decom_cancel <kind-cancel> <kind-restart> <label> <1|2>: all of cancel_a, cancel_b, cancel_c
+  local k1="$1" k2="$2" label="$3" pool; pool=$(pool_arg "$4")
+  cancel_a "$k1" "${label}_a" "$pool" && cancel_b "$k2" "${label}_a" "${label}_b" "$pool" && cancel_c "$k2" "${label}_b" "${label}_c" "$4"
+}
+cancel_ms() { # cancel_ms <kind-cancel> <kind-restart> <label>: pool 2 (2 sets) decommission canceled; restarted by the other kind
+  local k1="$1" k2="$2" label="$3" vol=silo-p2-$3 cn; cn=$(cn_of "$k1" "${3}_a")
+  export EXTRA_ENV="-e MINIO_ERASURE_SET_DRIVE_COUNT=4"
+  load_tar "$OUT/ms_gen.tar" $vol; start "$k1" "$cn" $vol "$D8A" "$D8B" || return 1
+  adm "$cn" decom "$D8B" | tee "$OUT/${label}_a.decom_start.txt"; sleep ${CANCEL_AFTER:-8}
+  adm "$cn" cancel "$D8B" | tee "$OUT/${label}_a.cancel.txt"; sleep 4
+  status_json "$cn" "$D8B" > "$OUT/${label}_a.status_canceled.json"; tr -d '[:space:]' < "$OUT/${label}_a.status_canceled.json" | cut -c1-300; echo
+  fin "$cn" $vol "${label}_a"; rmvols $vol
+  echo "--- ${label}_a vs original data"; cmp_json ms_gen.manifest.json "${label}_a.manifest.json" ${label}_a_vs_gen 10
+  vol=silo-p2-${label}_b; cn=$(cn_of "$k2" "${label}_b")
+  load_tar "$OUT/${label}_a.tar" $vol; start "$k2" "$cn" $vol "$D8A" "$D8B" || return 1
+  status_json "$cn" "$D8B" > "$OUT/${label}_b.status_start.json"; sleep ${CANCEL_IDLE:-20}
+  status_json "$cn" "$D8B" > "$OUT/${label}_b.status_idle.json"; tr -d '[:space:]' < "$OUT/${label}_b.status_idle.json" | cut -c1-300; echo
+  fin "$cn" $vol "${label}_b"; rmvols $vol
+  rollback "${label}_b" "${label}_b.manifest.json" "$D8A" "$D8B"; unset EXTRA_ENV
+}
+reb_ms_a() { # reb_ms_a <kind> <label>: 2 pools x 2 sets (pool 1 on a size limited loop image), rebalance started, stopped by the admin API
+  local kind="$1" label="$2" vol=silo-p2-$2 cn; cn=$(cn_of "$kind" "$2")
+  export LOOP=1 EXTRA_ENV="-e MINIO_ERASURE_SET_DRIVE_COUNT=4"; load_tar "$OUT/ms_gen.tar" $vol
+  start "$kind" "$cn" $vol "$D8A" "$D8B" || { unset LOOP; return 1; }
+  adm "$cn" rebal-status | sed '1s/^HTTP [0-9]* //' > "$OUT/$label.status_loaded.json"
+  adm "$cn" rebal-start | tee "$OUT/$label.rebal_start.txt"; sleep ${REBAL_RUN:-15}
+  adm "$cn" rebal-status | sed '1s/^HTTP [0-9]* //' > "$OUT/$label.status_running.json"
+  if [ -n "${RMS_KILL:-}" ]; then kill9 "$cn" "$label"   # SIGKILL: the next start continues the rebalance by itself
+  else
+    adm "$cn" rebal-stop | tee "$OUT/$label.rebal_stop.txt"; sleep 5
+    adm "$cn" rebal-status | sed '1s/^HTTP [0-9]* //' > "$OUT/$label.status_stopped.json"; tr -d '[:space:]' < "$OUT/$label.status_stopped.json" | cut -c1-400; echo
+    manifest "$cn" "$label"; stop "$cn" "$label"
+  fi
+  state $vol "$label"; export_vol $vol "$OUT/$label.tar"
+  echo "objects: p1 $(count_objs $vol p1) p2 $(count_objs $vol p2)"; rmvols $vol; unset LOOP EXTRA_ENV
+}
+reb_ms_b() { # reb_ms_b <kind> <in-label> <label>: <kind> restarts on the stopped state, rebalance started again and run to completion
+  local kind="$1" in="$2" label="$3" vol=silo-p2-$3 cn; cn=$(cn_of "$kind" "$3")
+  export LOOP=1 EXTRA_ENV="-e MINIO_ERASURE_SET_DRIVE_COUNT=4"; load_tar "$OUT/$in.tar" $vol
+  start "$kind" "$cn" $vol "$D8A" "$D8B" || { unset LOOP; return 1; }
+  adm "$cn" rebal-status | sed '1s/^HTTP [0-9]* //' > "$OUT/$label.status_loaded.json"; sleep 5
+  adm "$cn" rebal-status | sed '1s/^HTTP [0-9]* //' > "$OUT/$label.status_idle.json"
+  [ -z "${RMS_KILL:-}" ] && adm "$cn" rebal-start | tee "$OUT/$label.rebal_start.txt"
+  rebal_wait "$cn" ${REBAL_WAIT:-900} "$OUT/$label.status_final.json" || echo "!! $kind rebalance did not finish"
+  tr -d '[:space:]' < "$OUT/$label.status_final.json" | cut -c1-400; echo
+  manifest "$cn" "$label"; stop "$cn" "$label"; state $vol "$label"; export_vol $vol "$OUT/$label.tar"
+  echo "objects: p1 $(count_objs $vol p1) p2 $(count_objs $vol p2)"; rmvols $vol
+  rollback "$label" ms_gen.manifest.json "$D8A" "$D8B"; unset LOOP EXTRA_ENV
+}
+reb_ms() { # reb_ms <kind-start> <kind-resume> <label>
+  reb_ms_a "$1" "${3}_a" && reb_ms_b "$2" "${3}_a" "${3}_b"
+}
 case "$MODE2" in
 gen) MP_SCALE=${MP_SCALE:-3} bash scripts/go_oracle/multipool_suite.sh gen ;;
 ms-gen)
@@ -196,6 +284,10 @@ order) order "$@" ;;
 swap) swap "$@" ;;
 reb-kill) reb_kill "$@" ;;
 reb-resume) reb_resume "$@" ;;
+decom-cancel) decom_cancel "$@" ;;
+reb-ms) reb_ms "$@" ;;
+cancel-ms) cancel_ms "$@" ;;
+cmp) cmp_json "$1.state.json" "$2.state.json" "cmp_$1_$2_state" "${3:-60}" ;;
 fn) "$@" ;;
-*) sed -n 2,16p "$0"; exit 2 ;;
+*) sed -n 2,17p "$0"; exit 2 ;;
 esac

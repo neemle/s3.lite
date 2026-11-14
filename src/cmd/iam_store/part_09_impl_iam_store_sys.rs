@@ -196,20 +196,19 @@ impl IAMStoreSys {
         userPredicate: Option<&(dyn Fn(&str) -> bool + Send + Sync)>, groupPredicate: Option<&(dyn Fn(&str) -> bool + Send + Sync)>, decodeFunc: Option<&(dyn Fn(&str) -> String + Send + Sync)>,
     ) -> madmin::PolicyEntitiesResult {
         let cache = self.rlock();
-        let _runlock = scopeguard::guard((), |_| self.runlock());
 
         let mut result = madmin::PolicyEntitiesResult::default();
 
         let isAllPoliciesQuery = q.Users.len() == 0 && q.Groups.len() == 0 && q.Policies.len() == 0;
 
         if q.Users.len() > 0 {
-            result.UserMappings = self.listUserPolicyMappings(cache, &q.Users.iter().map(|(k, v)| (k.clone(), v.clone().unwrap_or_default())).collect::<HashMap<String, set::StringSet>>(), userPredicate, decodeFunc).await;
+            result.UserMappings = self.listUserPolicyMappings(&cache, &q.Users.iter().map(|(k, v)| (k.clone(), v.clone().unwrap_or_default())).collect::<HashMap<String, set::StringSet>>(), userPredicate, decodeFunc).await;
         }
         if q.Groups.len() > 0 {
-            result.GroupMappings = self.listGroupPolicyMappings(cache, q.Groups.clone(), groupPredicate, decodeFunc);
+            result.GroupMappings = self.listGroupPolicyMappings(&cache, q.Groups.clone(), groupPredicate, decodeFunc);
         }
         if q.Policies.len() > 0 || isAllPoliciesQuery {
-            result.PolicyMappings = self.listPolicyMappings(cache, q.Policies.clone(), userPredicate, groupPredicate, decodeFunc).await;
+            result.PolicyMappings = self.listPolicyMappings(&cache, q.Policies.clone(), userPredicate, groupPredicate, decodeFunc).await;
         }
         result
     }
@@ -220,15 +219,14 @@ impl IAMStoreSys {
             return Err(errInvalidArgument.clone_err());
         }
 
-        let cache = self.lock();
-        let _unlock = scopeguard::guard((), |_| self.unlock());
+        let mut cache = self.lock();
 
         if let Some(ui) = cache.iamUsersMap.get(accessKey) {
             if ui.Credentials.IsTemp() || ui.Credentials.IsServiceAccount() {
                 return Err(errIAMActionNotAllowed.clone_err());
             }
         }
-        let r = self.editStoredIdentity(ctx, cache, accessKey, regUser, Box::new(move |stored: &mut UserIdentity| -> Result<()> {
+        let r = self.editStoredIdentity(ctx, &mut cache, accessKey, regUser, Box::new(move |stored: &mut UserIdentity| -> Result<()> {
             if stored.Credentials.IsTemp() || stored.Credentials.IsServiceAccount() {
                 return Err(errIAMActionNotAllowed.clone_err());
             }
@@ -251,8 +249,7 @@ impl IAMStoreSys {
 
     // AddServiceAccount - add a new service account
     pub async fn AddServiceAccount(&self, ctx: &Context, cred: auth::Credentials) -> Result<time::Time> {
-        let cache = self.lock();
-        let _unlock = scopeguard::guard((), |_| self.unlock());
+        let mut cache = self.lock();
 
         let accessKey = cred.AccessKey.clone();
         let parentUser = cred.ParentUser.clone();
@@ -283,7 +280,7 @@ impl IAMStoreSys {
 
         let mut u = newUserIdentity(cred);
         let mut create = iamIdentityCreate { UserIdentity: u.clone() };
-        self.saveIAMRevision(ctx, &getUserIdentityPath(&u.Credentials.AccessKey, svcUser), &mut create, vec![]).await?;
+        self.saveIAMRevision(ctx, &mut cache, iamRevisionTarget { path: &getUserIdentityPath(&u.Credentials.AccessKey, svcUser), opts: vec![] }, &mut create).await?;
         u = create.UserIdentity.clone();
 
         if let Err(err) = cache.updateUserWithClaims(&u.Credentials.AccessKey, u.clone()) {
@@ -299,12 +296,11 @@ impl IAMStoreSys {
 
     // UpdateServiceAccount - updates a service account on storage.
     pub async fn UpdateServiceAccount(&self, ctx: &Context, accessKey: &str, opts: updateServiceAccountOpts) -> Result<time::Time> {
-        let cache = self.lock();
-        let _unlock = scopeguard::guard((), |_| self.unlock());
+        let mut cache = self.lock();
 
         let ctx2 = ctx.clone();
         let accessKey2 = accessKey.to_string();
-        let r = self.editStoredIdentity(ctx, cache, accessKey, svcUser, Box::new(move |stored: &mut UserIdentity| -> Result<()> {
+        let r = self.editStoredIdentity(ctx, &mut cache, accessKey, svcUser, Box::new(move |stored: &mut UserIdentity| -> Result<()> {
             if !stored.Credentials.IsServiceAccount() {
                 return Err(errIAMIdentityGone.clone_err());
             }

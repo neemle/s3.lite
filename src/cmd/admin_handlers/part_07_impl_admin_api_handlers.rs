@@ -83,7 +83,7 @@ impl adminAPIHandlers {
 
         let concurrent: i64 = concurrentStr.parse::<i64>().unwrap_or(32);
 
-        let duration = time::ParseDuration(&durationStr).unwrap_or(Duration::from_secs(10));
+        let duration = crate::pkg::time::ParseSignedDuration(&durationStr).map(|d| d.Std()).unwrap_or(Duration::from_secs(10));
 
         let storageInfo = objectAPI.StorageInfo(&ctx, false).await;
 
@@ -178,7 +178,7 @@ impl adminAPIHandlers {
                     if prevResult.Version != "" {
                         let mut b = serde_json::to_vec(&prevResult).unwrap_or_default();
                         b.push(b'\n');
-                        if let Err(err) = w.Write(&b) {
+                        if let Err(err) = w.WriteAsync(&b).await {
                             return;
                         }
                     } else {
@@ -186,7 +186,7 @@ impl adminAPIHandlers {
                         // empty entry to prevent client from disconnecting.
                         let mut b = serde_json::to_vec(&madmin::SpeedTestResult::default()).unwrap_or_default();
                         b.push(b'\n');
-                        if let Err(err) = w.Write(&b) {
+                        if let Err(err) = w.WriteAsync(&b).await {
                             return;
                         }
                     }
@@ -199,7 +199,7 @@ impl adminAPIHandlers {
                     };
                     let mut b = serde_json::to_vec(&result).unwrap_or_default();
                     b.push(b'\n');
-                    if let Err(err) = w.Write(&b) {
+                    if let Err(err) = w.WriteAsync(&b).await {
                         return;
                     }
                     prevResult = result;
@@ -315,7 +315,7 @@ impl adminAPIHandlers {
                     // Write a blank entry to prevent client from disconnecting
                     let mut b = serde_json::to_vec(&madmin::DriveSpeedTestResult::default()).unwrap_or_default();
                     b.push(b'\n');
-                    if let Err(err) = w.Write(&b) {
+                    if let Err(err) = w.WriteAsync(&b).await {
                         return;
                     }
                     xhttp::Flush(w);
@@ -327,7 +327,7 @@ impl adminAPIHandlers {
                     };
                     let mut b = serde_json::to_vec(&result).unwrap_or_default();
                     b.push(b'\n');
-                    if let Err(err) = w.Write(&b) {
+                    if let Err(err) = w.WriteAsync(&b).await {
                         return;
                     }
                     xhttp::Flush(w);

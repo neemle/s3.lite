@@ -33,8 +33,6 @@ impl folderScanner {
             let mut folder = folder;
             let scannerLogPrefix = color::Green("folder-scanner:");
 
-            let noWait = || {};
-
             let thisHash = hashPath(&folder.name);
             // Store initial compaction state.
             let wasCompacted = into.Compacted;
@@ -115,7 +113,7 @@ impl folderScanner {
                         return Ok(());
                     }
 
-                    let mut wait: Box<dyn FnOnce() + Send> = Box::new(noWait);
+                    let mut wait: sleeperWait = Box::pin(async {});
                     if (f.weSleep)() {
                         // Dynamic time delay.
                         wait = scannerSleeper.Timer(ctx);
@@ -143,7 +141,7 @@ impl folderScanner {
                     };
                     let isIgnore = err.as_ref().map(|e| errors::Is(e, &errIgnoreFileContrib)).unwrap_or(false);
                     if err.is_some() && !isIgnore {
-                        wait(); // wait to proceed to next entry.
+                        crate::vendor::util::block_on(wait); // wait to proceed to next entry. (readDirFn's callback is synchronous)
                         if !errors::Is(err.as_ref().unwrap(), &errSkipFile) && f.dataUsageScannerDebug {
                             console::Debugf(&format!("{} getSize \"{}/{}\" returned err: {}\n", scannerLogPrefix, bucket, item.objectPath(), err.as_ref().unwrap()));
                         }
@@ -165,7 +163,7 @@ impl folderScanner {
                         into.Objects += 1;
                     }
 
-                    wait(); // wait to proceed to next entry.
+                    crate::vendor::util::block_on(wait); // wait to proceed to next entry. (readDirFn's callback is synchronous)
 
                     Ok(())
                 });
@@ -432,7 +430,7 @@ impl folderScanner {
                                             }
                                         }
                                     };
-                                    let mut wait: Box<dyn FnOnce() + Send> = Box::new(|| {});
+                                    let mut wait: sleeperWait = Box::pin(async {});
                                     if weSleep() {
                                         // wait timer per object.
                                         wait = scannerSleeper.Timer(&ctx);
@@ -502,7 +500,7 @@ impl folderScanner {
                                         custom.insert("failed_versions".to_string(), failVersions.to_string());
                                     }.await;
                                     stopFn(custom);
-                                    wait();
+                                    wait.await;
                                     })
                                 }
                             })),

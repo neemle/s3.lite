@@ -1,6 +1,156 @@
 {
  "load": [
   {
+   "input": "{\"Version\":\"33\",\"NAME\":\"x\",\"In\":{\"A\":2,\"B\":[\"p\"]},\"M\":{\"K\":\"v\"},\"TAGS\":[\"a\",\"b\"],\"Count\":3,\"RATIO\":0.5,\"On\":true}",
+   "ok": true,
+   "remarshal": "{\"version\":\"33\",\"name\":\"x\",\"count\":3,\"ratio\":0.5,\"on\":true,\"tags\":[\"a\",\"b\"],\"in\":{\"a\":2,\"b\":[\"p\"]},\"m\":{\"K\":\"v\"}}",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":\"33\",\"in\":{\"a\":1},\"IN\":{\"b\":[\"z\"]}}",
+   "ok": true,
+   "remarshal": "{\"version\":\"33\",\"name\":\"\",\"count\":0,\"ratio\":0,\"on\":false,\"tags\":null,\"in\":{\"a\":1,\"b\":[\"z\"]},\"m\":null}",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":\"33\",\"name\":\"a\",\"Name\":\"b\"}",
+   "ok": true,
+   "remarshal": "{\"version\":\"33\",\"name\":\"b\",\"count\":0,\"ratio\":0,\"on\":false,\"tags\":null,\"in\":{\"a\":0,\"b\":null},\"m\":null}",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":\"33\",\"in\":{\"A\":\"s\"}}",
+   "ok": false,
+   "err": "unable to parse JSON, type 'string' cannot be converted into the Go 'int' type",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":\"33\",\"IN\":[]}",
+   "ok": false,
+   "err": "unable to parse JSON, type 'array' cannot be converted into the Go 'main.Inner' type",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":\"33\",\"m\":{\"k\":1,\"K\":\"x\"}}",
+   "ok": false,
+   "err": "unable to parse JSON, type 'number' cannot be converted into the Go 'string' type",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":\"33\",\"m\":\"s\"}",
+   "ok": false,
+   "err": "unable to parse JSON, type 'string' cannot be converted into the Go 'map[string]string' type",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":\"33\",\"m\":5}",
+   "ok": false,
+   "err": "unable to parse JSON, type 'number' cannot be converted into the Go 'map[string]string' type",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":\"33\",\"tags\":{}}",
+   "ok": false,
+   "err": "unable to parse JSON, type 'object' cannot be converted into the Go '[]string' type",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":\"33\",\"tags\":true}",
+   "ok": false,
+   "err": "unable to parse JSON, type 'bool' cannot be converted into the Go '[]string' type",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":\"33\",\"tags\":null,\"m\":null,\"in\":null}",
+   "ok": true,
+   "remarshal": "{\"version\":\"33\",\"name\":\"\",\"count\":0,\"ratio\":0,\"on\":false,\"tags\":null,\"in\":{\"a\":0,\"b\":null},\"m\":null}",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":\"33\",\"tags\":[null,\"a\"]}",
+   "ok": true,
+   "remarshal": "{\"version\":\"33\",\"name\":\"\",\"count\":0,\"ratio\":0,\"on\":false,\"tags\":[\"\",\"a\"],\"in\":{\"a\":0,\"b\":null},\"m\":null}",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":\"33\",\"count\":-1}",
+   "ok": true,
+   "remarshal": "{\"version\":\"33\",\"name\":\"\",\"count\":-1,\"ratio\":0,\"on\":false,\"tags\":null,\"in\":{\"a\":0,\"b\":null},\"m\":null}",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":\"33\",\"count\":9223372036854775808}",
+   "ok": false,
+   "err": "unable to parse JSON, type 'number 9223372036854775808' cannot be converted into the Go 'int' type",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":\"33\",\"in\":\"x\"}",
+   "ok": false,
+   "err": "unable to parse JSON, type 'string' cannot be converted into the Go 'main.Inner' type",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":\"33\",\"in\":5}",
+   "ok": false,
+   "err": "unable to parse JSON, type 'number' cannot be converted into the Go 'main.Inner' type",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":\"33\",\"in\":true}",
+   "ok": false,
+   "err": "unable to parse JSON, type 'bool' cannot be converted into the Go 'main.Inner' type",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":\"33\",\"in\":{\"b\":{}}}",
+   "ok": false,
+   "err": "unable to parse JSON, type 'object' cannot be converted into the Go '[]string' type",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":\"33\",\"in\":{\"b\":\"s\"}}",
+   "ok": false,
+   "err": "unable to parse JSON, type 'string' cannot be converted into the Go '[]string' type",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":\"33\",\"in\":{\"b\":[[1]]}}",
+   "ok": false,
+   "err": "unable to parse JSON, type 'array' cannot be converted into the Go 'string' type",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":\"33\",\"tags\":[[\"a\"]]}",
+   "ok": false,
+   "err": "unable to parse JSON, type 'array' cannot be converted into the Go 'string' type",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":\"33\",\"tags\":[{\"a\":1}]}",
+   "ok": false,
+   "err": "unable to parse JSON, type 'object' cannot be converted into the Go 'string' type",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":\"33\",\"m\":{\"k\":[\"v\"]}}",
+   "ok": false,
+   "err": "unable to parse JSON, type 'array' cannot be converted into the Go 'string' type",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":\"33\",\"m\":{\"k\":{\"x\":1}}}",
+   "ok": false,
+   "err": "unable to parse JSON, type 'object' cannot be converted into the Go 'string' type",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":\"33\",\"m\":{\"k\":null}}",
+   "ok": true,
+   "remarshal": "{\"version\":\"33\",\"name\":\"\",\"count\":0,\"ratio\":0,\"on\":false,\"tags\":null,\"in\":{\"a\":0,\"b\":null},\"m\":{\"k\":\"\"}}",
+   "version": "33"
+  },
+  {
    "input": "{\"version\":\"33\",\"name\":\"a\",\"count\":1,\"ratio\":1.5,\"on\":true,\"tags\":[\"x\",\"y\"],\"in\":{\"a\":2,\"b\":[\"p\"]},\"m\":{\"k\":\"v\",\"a\":\"b\"}}",
    "ok": true,
    "remarshal": "{\"version\":\"33\",\"name\":\"a\",\"count\":1,\"ratio\":1.5,\"on\":true,\"tags\":[\"x\",\"y\"],\"in\":{\"a\":2,\"b\":[\"p\"]},\"m\":{\"a\":\"b\",\"k\":\"v\"}}",

@@ -306,8 +306,10 @@ impl objectAPIHandlers {
                 rw.SetLogErrBody(true);
                 rw.SetLogAllBody(true);
                 let rw: Arc<parking_lot::Mutex<Box<dyn xhttp::ResponseWriter>>> = Arc::new(parking_lot::Mutex::new(Box::new(rw)));
-                sel.Evaluate(rw).await;
+                let evaluated = sel.Evaluate(rw).await;
                 let _ = sel.Close();
+                // a Go runtime panic during the evaluation: the recover handler answers 500 InternalError
+                let _ = evaluated.is_err().then(|| writeErrorResponse(ctx, w, errorCodes.ToAPIErr(ErrInternalError), &r.URL));
                 return;
             }
             // The versioning context and the explicit version POST resolved.

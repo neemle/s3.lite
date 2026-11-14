@@ -74,7 +74,7 @@ impl adminAPIHandlers {
                         Err(_) => return,
                     };
                     line.push(b'\n');
-                    if w.Write(&line).is_err() {
+                    if w.WriteAsync(&line).await.is_err() {
                         return;
                     }
                     if diffCh.len() == 0 {
@@ -86,7 +86,7 @@ impl adminAPIHandlers {
                     if diffCh.len() > 0 {
                         continue;
                     }
-                    if w.Write(b" ").is_err() {
+                    if w.WriteAsync(b" ").await.is_err() {
                         return;
                     }
                     xhttp::Flush(w);
@@ -145,7 +145,7 @@ impl adminAPIHandlers {
                         Err(_) => return,
                     };
                     line.push(b'\n');
-                    if w.Write(&line).is_err() {
+                    if w.WriteAsync(&line).await.is_err() {
                         return;
                     }
                     if mrfCh.len() == 0 {
@@ -157,7 +157,7 @@ impl adminAPIHandlers {
                     if mrfCh.len() > 0 {
                         continue;
                     }
-                    if w.Write(b" ").is_err() {
+                    if w.WriteAsync(b" ").await.is_err() {
                         return;
                     }
                     xhttp::Flush(w);

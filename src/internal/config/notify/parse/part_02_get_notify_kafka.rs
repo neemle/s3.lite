@@ -75,7 +75,7 @@ pub fn GetNotifyKafka(kafkaKVS: &HashMap<String, KVS>) -> Result<HashMap<String,
         if k != config::Default {
             batchCommitTimeoutEnv = batchCommitTimeoutEnv + config::Default + &k;
         }
-        let batchCommitTimeout = crate::pkg::time::ParseDuration(&env::Get(&batchCommitTimeoutEnv, &kv.Get(target::KafkaBatchCommitTimeout)))?;
+        let batchCommitTimeout = crate::pkg::time::ParseSignedDuration(&env::Get(&batchCommitTimeoutEnv, &kv.Get(target::KafkaBatchCommitTimeout)))?;
         let mut kafkaArgs = target::KafkaArgs {
             Enable: enabled,
             Brokers: brokers,
@@ -84,7 +84,7 @@ pub fn GetNotifyKafka(kafkaKVS: &HashMap<String, KVS>) -> Result<HashMap<String,
             QueueLimit: queueLimit,
             Version: env::Get(&versionEnv, &kv.Get(target::KafkaVersion)),
             BatchSize: batchSize,
-            BatchCommitTimeout: batchCommitTimeout,
+            BatchCommitTimeout: batchCommitTimeout.Std(),
             ..Default::default()
         };
 
@@ -197,13 +197,13 @@ pub fn GetNotifyMQTT(mqttKVS: &HashMap<String, KVS>, rootCAs: Option<Vec<u8>>) -
         if k != config::Default {
             reconnectIntervalEnv = reconnectIntervalEnv + config::Default + &k;
         }
-        let reconnectInterval = crate::pkg::time::ParseDuration(&env::Get(&reconnectIntervalEnv, &kv.Get(target::MqttReconnectInterval)))?;
+        let reconnectInterval = crate::pkg::time::ParseSignedDuration(&env::Get(&reconnectIntervalEnv, &kv.Get(target::MqttReconnectInterval)))?;
 
         let mut keepAliveIntervalEnv = target::EnvMQTTKeepAliveInterval.to_string();
         if k != config::Default {
             keepAliveIntervalEnv = keepAliveIntervalEnv + config::Default + &k;
         }
-        let keepAliveInterval = crate::pkg::time::ParseDuration(&env::Get(&keepAliveIntervalEnv, &kv.Get(target::MqttKeepAliveInterval)))?;
+        let keepAliveInterval = crate::pkg::time::ParseSignedDuration(&env::Get(&keepAliveIntervalEnv, &kv.Get(target::MqttKeepAliveInterval)))?;
 
         let mut queueLimitEnv = target::EnvMQTTQueueLimit.to_string();
         if k != config::Default {
@@ -246,8 +246,8 @@ pub fn GetNotifyMQTT(mqttKVS: &HashMap<String, KVS>, rootCAs: Option<Vec<u8>>) -
             QoS: qos,
             User: env::Get(&usernameEnv, &kv.Get(target::MqttUsername)),
             Password: env::Get(&passwordEnv, &kv.Get(target::MqttPassword)),
-            MaxReconnectInterval: reconnectInterval,
-            KeepAlive: keepAliveInterval,
+            MaxReconnectInterval: reconnectInterval.Std(),
+            KeepAlive: keepAliveInterval.Std(),
             RootCAs: rootCAs.clone(),
             QueueDir: env::Get(&queueDirEnv, &kv.Get(target::MqttQueueDir)),
             QueueLimit: queueLimit,

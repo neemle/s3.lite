@@ -73,6 +73,14 @@ impl Clone for Transport {
 #[async_trait]
 pub trait RoundTripper: Send + Sync {
     async fn RoundTrip(&self, req: HttpRequest) -> Result<HttpResponse>;
+
+    // RoundTripStream sends a request whose body is streamed, not buffered (a body of unknown length such as the
+    // netperf reader never ends before the test is over). Transports that cannot stream collect the body first.
+    async fn RoundTripStream(&self, req: http::Request<reqBody>) -> Result<HttpResponse> {
+        let (parts, body) = req.into_parts();
+        let data = body.collect().await?.to_bytes();
+        self.RoundTrip(http::Request::from_parts(parts, data)).await
+    }
 }
 
 #[async_trait]
@@ -81,6 +89,12 @@ impl RoundTripper for Transport {
     // RoundTripper trait is defined over http::Request<Bytes> / http::Response<Bytes>; the streaming variant is the
     // vendor::net_http::RoundTripper impl below.
     async fn RoundTrip(&self, req: HttpRequest) -> Result<HttpResponse> {
+        let (parts, body) = req.into_parts();
+        let body: reqBody = http_body_util::Full::new(body).map_err(|never| match never {}).boxed_unsync();
+        self.RoundTripStream(http::Request::from_parts(parts, body)).await
+    }
+
+    async fn RoundTripStream(&self, req: http::Request<reqBody>) -> Result<HttpResponse> {
         use http_body_util::BodyExt;
         let (mut parts, body) = req.into_parts();
         // Transport.DisableCompression == false: ask for gzip and transparently decode it (Go does the same unless
@@ -95,7 +109,7 @@ impl RoundTripper for Transport {
             gunzip = true;
         }
         let (sent_tx, sent_rx) = tokio::sync::oneshot::channel::<()>();
-        let body: reqBody = sentSignal::new(http_body_util::Full::new(body).map_err(|never| match never {}).boxed_unsync(), sent_tx).boxed_unsync();
+        let body: reqBody = sentSignal::new(body, sent_tx).boxed_unsync();
         let hreq = hyper::Request::from_parts(parts, body);
         let resp = self.send(hreq, Some(sent_rx)).await?;
         let (mut parts, body) = resp.into_parts();
@@ -280,6 +294,11 @@ impl RoundTripper for uaTransport {
         req2.headers_mut().insert(http::header::USER_AGENT, http::HeaderValue::from_str(&self.ua)?);
         self.rt.RoundTrip(req2).await
     }
+
+    async fn RoundTripStream(&self, mut req: http::Request<reqBody>) -> Result<HttpResponse> {
+        req.headers_mut().insert(http::header::USER_AGENT, http::HeaderValue::from_str(&self.ua)?);
+        self.rt.RoundTripStream(req).await
+    }
 }
 
 // WithUserAgent wraps an existing transport with custom User-Agent
@@ -381,7 +400,7 @@ impl crate::vendor::net_http::RoundTripper for Transport {
 
 use hyper_util::client::legacy::connect::{Connected, Connection};
 
-type reqBody = http_body_util::combinators::UnsyncBoxBody<Bytes, std::io::Error>;
+pub type reqBody = http_body_util::combinators::UnsyncBoxBody<Bytes, std::io::Error>;
 type hyperClient = hyper_util::client::legacy::Client<transportConnector, reqBody>;
 
 struct poolInner {
@@ -550,7 +569,7 @@ impl connSettings {
         let mut negotiatedH2 = false;
 
         let mut conn: Conn = match &proxy {
-            None => (self.dial)(ctx, "tcp".to_string(), target.clone()).await?,
+            None => (self.dial)(ctx, "tcp".to_string(), target.clone()).await.map_err(|e| goDialError(&target, e))?,
             Some(px) => {
                 let pu = px.uri();
                 if pu.scheme_str().map(|s| s != "http").unwrap_or(false) {
@@ -572,9 +591,9 @@ impl connSettings {
             let name = rustls::pki_types::ServerName::try_from(host.clone()).map_err(|e| anyhow!("tls: invalid server name {:?}: {}", host, e))?;
             let hs = tokio_rustls::TlsConnector::from(self.tls.clone()).connect(name, conn);
             let stream = if self.tlsHandshakeTimeout.is_zero() {
-                hs.await?
+                hs.await.map_err(goTlsConnectError)?
             } else {
-                tokio::time::timeout(self.tlsHandshakeTimeout, hs).await.map_err(|_| anyhow!("net/http: TLS handshake timeout"))??
+                tokio::time::timeout(self.tlsHandshakeTimeout, hs).await.map_err(|_| anyhow!("net/http: TLS handshake timeout"))?.map_err(goTlsConnectError)?
             };
             if stream.get_ref().1.alpn_protocol() == Some(b"h2".as_slice()) {
                 negotiatedH2 = true;
@@ -587,18 +606,25 @@ impl connSettings {
 
 // transportError - a failed round trip with the whole cause chain in its message (like Go's
 // `Get "http://x": dial tcp 1.2.3.4:80: connect: connection refused`); an io::Error in the chain keeps its kind.
-fn transportError(e: hyper_util::client::legacy::Error) -> Error {
-    let mut msg = e.to_string();
+fn transportError(e: hyper_util::client::legacy::Error, method: &http::Method, uri: &str) -> Error {
+    // net/http: *url.Error{Op: "Get", URL: ..., Err: ...} reads `Get "https://host/path?query": cause`; a connect error
+    // has no text of its own (the dial or TLS error is the cause).
+    let mut msg = if e.is_connect() { String::new() } else { e.to_string() };
     let mut kind: Option<std::io::ErrorKind> = None;
     let mut cur: Option<&(dyn std::error::Error + 'static)> = std::error::Error::source(&e);
     while let Some(c) = cur {
-        msg.push_str(": ");
+        if !msg.is_empty() {
+            msg.push_str(": ");
+        }
         msg.push_str(&c.to_string());
         if kind.is_none() {
             kind = c.downcast_ref::<std::io::Error>().map(|i| i.kind());
         }
         cur = c.source();
     }
+    let m = method.as_str();
+    let op = format!("{}{}", &m[..1], m[1..].to_ascii_lowercase());
+    let msg = format!("{} {:?}: {}", op, uri, msg);
     match kind {
         Some(k) => Error::new(std::io::Error::new(k, msg)),
         None => anyhow!(msg),
@@ -644,10 +670,11 @@ impl Transport {
                 }
             }
         }
+        let (method, uri) = (req.method().clone(), req.uri().to_string());
         let fut = pool.client.request(req);
         let rht = self.ResponseHeaderTimeout;
         if rht.is_zero() {
-            return fut.await.map_err(transportError);
+            return fut.await.map_err(|e| transportError(e, &method, &uri));
         }
         tokio::pin!(fut);
         let timeout = async move {
@@ -657,7 +684,7 @@ impl Transport {
             tokio::time::sleep(rht).await
         };
         tokio::select! {
-            r = &mut fut => r.map_err(transportError),
+            r = &mut fut => r.map_err(|e| transportError(e, &method, &uri)),
             _ = timeout => Err(anyhow!("net/http: timeout awaiting response headers")),
         }
     }
@@ -672,15 +699,21 @@ pub struct restAdapter(pub Arc<dyn RoundTripper>);
 impl crate::internal::rest::RoundTripper for restAdapter {
     async fn RoundTrip(&self, mut req: crate::internal::rest::HttpRequest) -> Result<crate::internal::rest::HttpResponse> {
         use std::io::Read;
-        let mut data = Vec::new();
-        if let Some(mut b) = req.Body.take() {
-            b.read_to_end(&mut data)?;
-        }
         let mut builder = http::Request::builder().method(req.Method.as_str()).uri(req.URL.to_string());
         if let Some(h) = builder.headers_mut() {
             *h = req.Header.clone();
         }
-        let resp = self.0.RoundTrip(builder.body(Bytes::from(data))?).await?;
+        // A reader of unknown length (no GetBody, no ContentLength: the netperf reader) is streamed.
+        let streamed = req.Body.is_some() && req.GetBody.is_none() && req.ContentLength <= 0;
+        let resp = if streamed {
+            self.0.RoundTripStream(builder.body(readerBody(req.Body.take().unwrap()))?).await?
+        } else {
+            let mut data = Vec::new();
+            if let Some(mut b) = req.Body.take() {
+                b.read_to_end(&mut data)?;
+            }
+            self.0.RoundTrip(builder.body(Bytes::from(data))?).await?
+        };
         let (parts, data) = resp.into_parts();
         Ok(crate::internal::rest::HttpResponse {
             Status: parts.status.to_string(),
@@ -689,6 +722,23 @@ impl crate::internal::rest::RoundTripper for restAdapter {
             Body: Box::new(crate::internal::rest::NopCloser(std::io::Cursor::new(data))),
         })
     }
+}
+
+// readerBody streams a blocking reader as a request body, 128 KiB per frame, until it returns EOF.
+fn readerBody(r: Box<dyn crate::internal::ioutil::IoReadCloser + Send>) -> reqBody {
+    let frames = futures::stream::unfold(r, |mut r| async move {
+        use std::io::Read;
+        let mut buf = vec![0u8; 128 * 1024];
+        match r.read(&mut buf) {
+            Ok(0) => None,
+            Ok(n) => {
+                buf.truncate(n);
+                Some((Ok(hyper::body::Frame::data(Bytes::from(buf))), r))
+            }
+            Err(e) => Some((Err(e), r)),
+        }
+    });
+    http_body_util::StreamBody::new(frames).boxed_unsync()
 }
 
 // netHttpAdapter lets an internal::http RoundTripper be used as a vendor::net_http RoundTripper.

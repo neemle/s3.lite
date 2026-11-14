@@ -2,8 +2,6 @@
 use super::super::*;
 use crate::prelude::*;
 use std::any::Any;
-use std::cell::UnsafeCell;
-use parking_lot::lock_api::RawRwLock as _;
 use crate::madmin;
 use crate::internal::config;
 use crate::internal::ioutil as xioutil;
@@ -26,11 +24,8 @@ use super::*;
 // IAMObjectStore implements IAMStorageAPI
 pub struct IAMObjectStore {
     // Protect access to storage within the current server.
-    // sync.RWMutex (embedded)
-    pub RWMutex: parking_lot::RawRwLock,
-
-    // *iamCache (embedded); guarded by RWMutex
-    pub iamCache: UnsafeCell<iamCache>,
+    // sync.RWMutex (embedded) + *iamCache (embedded): the lock owns the cache.
+    pub iamCache: Arc<parking_lot::RwLock<iamCache>>,
     pub index: Arc<iamRevisionIndex>,
 
     pub usersSysType: UsersSysType,
@@ -38,18 +33,13 @@ pub struct IAMObjectStore {
     pub objAPI: Option<Arc<dyn ObjectLayer>>,
 }
 
-// SAFETY: iamCache is only accessed while holding RWMutex (via lock()/rlock()).
-unsafe impl Send for IAMObjectStore {}
-unsafe impl Sync for IAMObjectStore {}
-
 pub fn newIAMObjectStore(objAPI: Option<Arc<dyn ObjectLayer>>, usersSysType: UsersSysType) -> IAMObjectStore {
     let mut cache = newIamCache();
     let index = Arc::new(iamRevisionIndex::default());
     // store.revisions = &store.index
     cache.revisions = Some(index.clone());
     let store = IAMObjectStore {
-        RWMutex: parking_lot::RawRwLock::INIT,
-        iamCache: UnsafeCell::new(cache),
+        iamCache: Arc::new(parking_lot::RwLock::new(cache)),
         index: index,
         objAPI: objAPI,
         usersSysType: usersSysType,

@@ -45,10 +45,15 @@ pub struct RPCMetrics {
     pub ByCaller: HashMap<String, RPCMetrics>,
 }
 
+// Go zero time.Time (0001-01-01T00:00:00Z): what a never filled `time.Time` member of RPCMetrics holds and writes.
+fn goZeroTime() -> SystemTime {
+    SystemTime::from(crate::domain::kernel::gotime::Time::zero())
+}
+
 impl Default for RPCMetrics {
     fn default() -> Self {
         RPCMetrics {
-            CollectedAt: SystemTime::UNIX_EPOCH,
+            CollectedAt: goZeroTime(),
             Connected: 0,
             ReconnectCount: 0,
             Disconnected: 0,
@@ -59,10 +64,10 @@ impl Default for RPCMetrics {
             OutgoingMessages: 0,
             IncomingMessages: 0,
             OutQueue: 0,
-            LastPongTime: SystemTime::UNIX_EPOCH,
+            LastPongTime: goZeroTime(),
             LastPingMS: 0.0,
             MaxPingDurMS: 0.0,
-            LastConnectTime: SystemTime::UNIX_EPOCH,
+            LastConnectTime: goZeroTime(),
             ByDestination: HashMap::new(),
             ByCaller: HashMap::new(),
         }

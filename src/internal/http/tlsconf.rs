@@ -6,7 +6,7 @@
 //!  * `CipherSuites` only restricts TLS 1.2 suites (as in Go, TLS 1.3 suites are not configurable).
 //!  * `CurvePreferences`, `Renegotiation`, `PreferServerCipherSuites`, `SessionTicketKey` have no rustls equivalent.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
-use super::TlsConfig;
+use super::{goVerifier, TlsConfig};
 use anyhow::{anyhow, bail, Error, Result};
 use std::sync::Arc;
 use crate::vendor::crypto_tls as tls;
@@ -265,6 +265,26 @@ impl rustls::client::ResolvesClientCert for clientCertResolver {
     }
 }
 
+// withGoVerifier - server certificates are checked against `roots` (webpki); a rejection reads like Go's crypto/x509.
+fn withGoVerifier(
+    b: rustls::ConfigBuilder<rustls::ClientConfig, rustls::WantsVerifier>,
+    roots: rustls::RootCertStore,
+    p: &Arc<CryptoProvider>,
+) -> rustls::ConfigBuilder<rustls::ClientConfig, rustls::client::WantsClientCert> {
+    let roots = Arc::new(roots);
+    match rustls::client::WebPkiServerVerifier::builder_with_provider(roots.clone(), p.clone()).build() {
+        Ok(inner) => b.dangerous().with_custom_certificate_verifier(Arc::new(goVerifier { inner })),
+        Err(_) => b.with_root_certificates(roots), // no usable root: every certificate is rejected
+    }
+}
+
+// RootsClientConfig - a client config that trusts exactly `roots` (the grid: `&tls.Config{RootCAs: globalRootCAs}`).
+pub fn RootsClientConfig(roots: rustls::RootCertStore) -> rustls::ClientConfig {
+    let p = Arc::new(aws_lc_rs::default_provider());
+    let b = rustls::ClientConfig::builder_with_provider(p.clone()).with_protocol_versions(rustls::DEFAULT_VERSIONS);
+    withGoVerifier(b.expect("default TLS versions"), roots, &p).with_no_client_auth()
+}
+
 // NewClientConfig - the rustls client config of an http.TlsConfig. `h2` = http.Transport.ForceAttemptHTTP2.
 // A nil RootCAs means the system roots, like in Go.
 pub fn NewClientConfig(cfg: &TlsConfig, h2: bool) -> Result<rustls::ClientConfig> {
@@ -279,7 +299,7 @@ pub fn NewClientConfig(cfg: &TlsConfig, h2: bool) -> Result<rustls::ClientConfig
             Some(r) => r.clone(),
             None => tls::GetRootCAs("").unwrap_or_default().to_root_cert_store(),
         };
-        builder.with_root_certificates(roots)
+        withGoVerifier(builder, roots, &p)
     };
     let mut c = match &cfg.GetClientCertificate {
         Some(get) => builder.with_client_cert_resolver(Arc::new(clientCertResolver { get: get.clone(), provider: p, keys: certKeyCache::default() })),

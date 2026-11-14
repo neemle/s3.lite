@@ -26,11 +26,15 @@ fn is_zero_u64(v: &u64) -> bool {
 /// MaxClientPerfTimeout is the maximum duration of a client perf test.
 pub const MaxClientPerfTimeout: StdDuration = StdDuration::from_secs(5 * 60);
 
+fn is_zero_i64(v: &i64) -> bool {
+    *v == 0
+}
+
 /// ClientPerfExtraTime - extra time (ns) the last client perf test had to wait for the lock.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ClientPerfExtraTime {
-    #[serde(rename = "dur")]
+    #[serde(rename = "dur", skip_serializing_if = "is_zero_i64")]
     pub TimeSpent: i64,
 }
 
@@ -206,8 +210,20 @@ pub struct SpeedTestStats {
     pub Response: Timings,
     #[serde(rename = "ttfb")]
     pub TTFB: Timings,
-    #[serde(rename = "servers")]
+    #[serde(rename = "servers", serialize_with = "nil_when_empty", deserialize_with = "empty_when_nil")]
     pub Servers: Vec<SpeedTestStatServer>,
+}
+
+/// Go appends to a nil slice: before the first server result `servers` is `null`, never `[]`.
+fn nil_when_empty<S: serde::Serializer>(v: &[SpeedTestStatServer], s: S) -> std::result::Result<S::Ok, S::Error> {
+    if v.is_empty() {
+        return s.serialize_none();
+    }
+    s.collect_seq(v)
+}
+
+fn empty_when_nil<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Vec<SpeedTestStatServer>, D::Error> {
+    Ok(Option::<Vec<SpeedTestStatServer>>::deserialize(d)?.unwrap_or_default())
 }
 
 fn is_default_timings(t: &Timings) -> bool {
@@ -318,10 +334,10 @@ pub struct SiteNetPerfNodeResult {
     pub RX: u64, // received rate in bytes
     #[serde(rename = "rxTotalDuration", with = "dur_ns")]
     pub RXTotalDuration: StdDuration, // time duration in ns
-    #[serde(rename = "error", skip_serializing_if = "String::is_empty")]
-    pub Error: String,
     #[serde(rename = "totalConn")]
     pub TotalConn: u64,
+    #[serde(rename = "error", skip_serializing_if = "String::is_empty")]
+    pub Error: String,
 }
 
 /// SiteNetPerfResult - aggregate results from all servers (site replication netperf)

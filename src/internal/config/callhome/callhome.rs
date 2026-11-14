@@ -4,6 +4,7 @@ use super::*;
 use crate::prelude::*;
 use crate::internal::config;
 use crate::pkg::env;
+use crate::pkg::time::{ParseSignedDuration, SignedDuration};
 
 // Callhome related keys
 pub const Enable: &str = "enable";
@@ -37,7 +38,7 @@ pub struct Config {
 
     // The interval between callhome cycles
     #[serde(rename = "frequency")]
-    pub Frequency: Duration,
+    pub Frequency: SignedDuration,
 }
 
 pub static configLock: parking_lot::RwLock<()> = parking_lot::RwLock::new(());
@@ -54,11 +55,12 @@ impl Config {
     pub fn FrequencyDur(&self) -> Duration {
         let _g = configLock.read();
 
-        if self.Frequency == Duration::ZERO {
+        if self.Frequency == SignedDuration::ZERO {
             return callhomeCycleDefault;
         }
 
-        self.Frequency
+        // a negative frequency is a timer that fires at once, as is zero for the std duration
+        self.Frequency.Std()
     }
 
     // Update updates new callhome frequency
@@ -78,7 +80,7 @@ pub fn LookupConfig(kvs: &config::KVS) -> Result<Config> {
 
     cfg.Enable = env::Get(config::EnvMinIOCallhomeEnable,
         &kvs.GetWithDefault(Enable, &DefaultKVS)) == config::EnableOn;
-    cfg.Frequency = crate::pkg::time::ParseDuration(&env::Get(config::EnvMinIOCallhomeFrequency,
+    cfg.Frequency = ParseSignedDuration(&env::Get(config::EnvMinIOCallhomeFrequency,
         &kvs.GetWithDefault(Frequency, &DefaultKVS)))?;
     Ok(cfg)
 }

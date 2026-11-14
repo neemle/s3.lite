@@ -36,6 +36,36 @@ pub fn authenticateNode(accessKey: &str, secretKey: &str) -> Result<String> {
     jwt.SignedString(secretKey.as_bytes())
 }
 
+// metricsSigningKey - the secret a metrics bearer token has to be signed with: the root secret for the root access key,
+// else the (enabled, unexpired) credentials of the user the token names. A token that does not parse gets an error
+// here and the parser rejects it (the answer is errAuthentication either way).
+async fn metricsSigningKey(token: &str, req: &http::Request) -> Result<Vec<u8>> {
+    let mut peek = xjwt::NewMapClaims();
+    let mut buf = vec![0u8; xjwt::base64BufferSize];
+    xjwt::ParseUnverifiedMapClaims(token.as_bytes(), &mut peek, &mut buf)?;
+    let (mut accessKey, ok) = peek.Lookup("accessKey");
+    if !ok {
+        accessKey = peek.Lookup("sub").0;
+    }
+    if accessKey == globalActiveCred.read().AccessKey {
+        if !globalAPIConfig.permitRootAccess() {
+            // if root access is disabled, fail this request.
+            return Err(errAccessKeyDisabled.into());
+        }
+        return Ok(globalActiveCred.read().SecretKey.clone().into_bytes());
+    }
+    let (u, ok) = globalIAMSys.GetUser(&req.Context(), &accessKey).await;
+    if !ok {
+        // Credentials will be invalid but for disabled return a different error in such a scenario.
+        return Err(if u.Credentials.Status == auth::AccountOff { errAccessKeyDisabled.into() } else { errInvalidAccessKeyID.into() });
+    }
+    let cred = u.Credentials;
+    if cred.IsTemp() && cred.IsExpired() {
+        return Err(errInvalidAccessKeyID.into()); // expired credentials
+    }
+    Ok(cred.SecretKey.into_bytes())
+}
+
 // Check if the request is authenticated.
 // Returns nil if the request is authenticated. errNoAuthToken if token missing.
 // Returns errAuthentication for all other errors.
@@ -50,29 +80,11 @@ pub async fn metricsRequestAuthenticate(req: &http::Request) -> Result<(Option<x
         }
     };
     let mut claims = xjwt::NewMapClaims();
-    if let Err(err) = xjwt::ParseWithClaims(&token, &mut claims, Some(&|claims: &xjwt::MapClaims| -> Result<Vec<u8>> {
-        if claims.AccessKey != globalActiveCred.read().AccessKey {
-            let (u, ok) = crate::vendor::util::block_on(globalIAMSys.GetUser(&req.Context(), &claims.AccessKey));
-            if !ok {
-                // Credentials will be invalid but for disabled
-                // return a different error in such a scenario.
-                if u.Credentials.Status == auth::AccountOff {
-                    return Err(errAccessKeyDisabled.into());
-                }
-                return Err(errInvalidAccessKeyID.into());
-            }
-            let cred = u.Credentials;
-            // Expired credentials return error.
-            if cred.IsTemp() && cred.IsExpired() {
-                return Err(errInvalidAccessKeyID.into());
-            }
-            return Ok(cred.SecretKey.into_bytes());
-        } // this means claims.AccessKey == rootAccessKey
-        if !globalAPIConfig.permitRootAccess() {
-            // if root access is disabled, fail this request.
-            return Err(errAccessKeyDisabled.into());
-        }
-        Ok(globalActiveCred.read().SecretKey.clone().into_bytes())
+    // The parser's key lookup is a sync callback: the (async) lookup runs first, from the token's unverified access
+    // key, and the callback hands its result over. The signature is still checked with that key.
+    let lookedUp = parking_lot::Mutex::new(Some(metricsSigningKey(&token, req).await));
+    if let Err(err) = xjwt::ParseWithClaims(&token, &mut claims, Some(&|_claims: &xjwt::MapClaims| -> Result<Vec<u8>> {
+        lookedUp.lock().take().unwrap_or_else(|| Err(errAuthentication.into()))
     })) {
         return Err(errAuthentication.into());
     }

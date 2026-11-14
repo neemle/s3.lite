@@ -241,7 +241,7 @@ impl adminAPIHandlers {
             match serde_json::to_vec(&m) {
                 Ok(mut b) => {
                     b.push(b'\n');
-                    if let Err(err) = w.Write(&b) {
+                    if let Err(err) = w.WriteAsync(&b).await {
                         n = 0;
                     }
                 }

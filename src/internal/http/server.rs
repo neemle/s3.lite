@@ -172,7 +172,7 @@ async fn serveConn(cfg: Arc<serveCfg>, accepted: AcceptedConn) {
         let (io, tlsState): (Conn, Option<tls::ConnectionState>) = match &cfg.tls {
             None => (conn, None),
             Some(t) => {
-                let start = tokio_rustls::LazyConfigAcceptor::new(rustls::server::Acceptor::default(), conn).await?;
+                let start = acceptTls(conn).await?;
                 let sni = start.client_hello().server_name().unwrap_or("").to_string();
                 let info = tls::ClientHelloInfo { ServerName: sni.clone(), LocalAddr: local.map(|a| a.ip().to_string()).unwrap_or_default() };
                 let stream = start.into_stream(t.configFor(&info)?).await?;
@@ -343,7 +343,7 @@ impl tokio::io::AsyncWrite for upgradedIo {
     }
 }
 
-type respBody = http_body_util::combinators::UnsyncBoxBody<bytes::Bytes, std::convert::Infallible>;
+type respBody = http_body_util::combinators::UnsyncBoxBody<bytes::Bytes, std::io::Error>;
 
 // guardedBody - the response body; completing (or dropping) it ends the request for ConnState purposes.
 struct guardedBody {
@@ -353,8 +353,8 @@ struct guardedBody {
 
 impl hyper::body::Body for guardedBody {
     type Data = bytes::Bytes;
-    type Error = std::convert::Infallible;
-    fn poll_frame(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<Option<std::result::Result<hyper::body::Frame<bytes::Bytes>, std::convert::Infallible>>> {
+    type Error = std::io::Error;
+    fn poll_frame(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<Option<std::result::Result<hyper::body::Frame<bytes::Bytes>, std::io::Error>>> {
         std::pin::Pin::new(&mut self.inner).poll_frame(cx)
     }
     fn is_end_stream(&self) -> bool {
@@ -377,6 +377,43 @@ struct chanResponseWriter {
     // net/http sniffs the Content-Type from the first body bytes when the handler set none: the reply head waits for
     // the first Write (or Flush / handler return) in that case.
     pending: Option<(i32, nh::Header)>,
+    // Chunks a synchronous Write could not hand to the full channel. A sync fn cannot wait for room (no block_on: that
+    // would park a runtime worker, and on a 1-worker runtime nobody would be left to drain the channel), so it queues
+    // here, behind everything older. The async paths (WriteAsync, the end of the request) wait for room and drain it.
+    spill: spillQueue,
+}
+
+// maxSpillBytes - how much a sync Write may queue before it has to wait (see writeBody).
+const maxSpillBytes: usize = 8 << 20;
+
+// spillQueue - FIFO of body chunks with a running byte count.
+#[derive(Default)]
+struct spillQueue {
+    q: std::collections::VecDeque<bytes::Bytes>,
+    bytes: usize,
+}
+
+impl spillQueue {
+    fn is_empty(&self) -> bool {
+        self.q.is_empty()
+    }
+    fn push_back(&mut self, c: bytes::Bytes) {
+        self.bytes += c.len();
+        self.q.push_back(c);
+    }
+    fn push_front(&mut self, c: bytes::Bytes) {
+        self.bytes += c.len();
+        self.q.push_front(c);
+    }
+    fn pop_front(&mut self) -> Option<bytes::Bytes> {
+        let c = self.q.pop_front()?;
+        self.bytes -= c.len();
+        Some(c)
+    }
+    fn clear(&mut self) {
+        self.q.clear();
+        self.bytes = 0;
+    }
 }
 
 impl chanResponseWriter {
@@ -391,6 +428,84 @@ impl chanResponseWriter {
             }
         }
     }
+
+    // beginWrite - the part of Write that precedes the body bytes: the implicit WriteHeader(200) and the reply head.
+    fn beginWrite(&mut self, b: &[u8]) {
+        if !self.wroteHeader {
+            self.WriteHeader(200);
+        }
+        self.sendPending(b);
+    }
+
+    // trySpilled - hands queued chunks to the channel, oldest first, as far as it has room. Err: the client is gone.
+    fn trySpilled(&mut self) -> Result<()> {
+        use tokio::sync::mpsc::error::TrySendError;
+        while let Some(chunk) = self.spill.pop_front() {
+            match self.body_tx.try_send(chunk) {
+                Ok(()) => {}
+                Err(TrySendError::Full(chunk)) => {
+                    self.spill.push_front(chunk);
+                    return Ok(());
+                }
+                Err(TrySendError::Closed(_)) => {
+                    self.spill.clear();
+                    return Err(anyhow!("write: broken pipe"));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    // drainSpilled - waits (async, back-pressured) until every queued chunk is in the channel. A chunk leaves the queue
+    // only once there is room for it, so dropping the future never loses or reorders data.
+    async fn drainSpilled(&mut self) -> Result<()> {
+        while !self.spill.is_empty() {
+            let Ok(permit) = self.body_tx.reserve().await else {
+                self.spill.clear();
+                return Err(anyhow!("write: broken pipe"));
+            };
+            if let Some(chunk) = self.spill.pop_front() {
+                permit.send(chunk);
+            }
+        }
+        Ok(())
+    }
+
+    // writeBody - Write for sync callers: the chunk goes to the channel, or behind the queued ones when it is full. A sync
+    // fn cannot wait without holding its thread, so the queue absorbs up to maxSpillBytes; a caller that is still
+    // ahead of the client beyond that (a sync loop, e.g. the s3select message writer) waits through the forced-sync
+    // adapter util::block_on, like Go's blocked Write. Async handlers use WriteAsync and never get here.
+    fn writeBody(&mut self, mut chunk: bytes::Bytes) -> Result<()> {
+        use tokio::sync::mpsc::error::TrySendError;
+        self.trySpilled()?;
+        if self.spill.is_empty() {
+            match self.body_tx.try_send(chunk) {
+                Ok(()) => return Ok(()),
+                Err(TrySendError::Closed(_)) => return Err(anyhow!("write: broken pipe")),
+                Err(TrySendError::Full(c)) => chunk = c,
+            }
+        }
+        let over = self.spill.bytes + chunk.len() > maxSpillBytes;
+        self.spill.push_back(chunk);
+        if over {
+            return crate::vendor::util::block_on(self.drainSpilled());
+        }
+        Ok(())
+    }
+
+    // writeBodyAsync - Go's blocking channel send: waits for room instead of queueing, so a slow client slows the
+    // handler down (and only this task: the worker thread is free to run others meanwhile).
+    async fn writeBodyAsync(&mut self, b: &[u8]) -> Result<usize> {
+        self.beginWrite(b);
+        self.drainSpilled().await?;
+        if !b.is_empty() {
+            let Ok(permit) = self.body_tx.reserve().await else {
+                return Err(anyhow!("write: broken pipe"));
+            };
+            permit.send(bytes::Bytes::copy_from_slice(b));
+        }
+        Ok(b.len())
+    }
 }
 
 impl nh::ResponseWriter for chanResponseWriter {
@@ -401,23 +516,14 @@ impl nh::ResponseWriter for chanResponseWriter {
         Some(self.header.clone())
     }
     fn Write(&mut self, b: &[u8]) -> Result<usize> {
-        if !self.wroteHeader {
-            self.WriteHeader(200);
-        }
-        self.sendPending(b);
+        self.beginWrite(b);
         if !b.is_empty() {
-            let chunk = bytes::Bytes::copy_from_slice(b);
-            match self.body_tx.try_send(chunk) {
-                Ok(()) => {}
-                Err(tokio::sync::mpsc::error::TrySendError::Closed(_)) => return Err(anyhow!("write: broken pipe")),
-                // the connection cannot keep up: wait for room (the handler runs on a runtime worker thread)
-                Err(tokio::sync::mpsc::error::TrySendError::Full(chunk)) => {
-                    let tx = self.body_tx.clone();
-                    crate::vendor::util::block_on(async move { tx.send(chunk).await }).map_err(|_| anyhow!("write: broken pipe"))?;
-                }
-            }
+            self.writeBody(bytes::Bytes::copy_from_slice(b))?;
         }
         Ok(b.len())
+    }
+    fn WriteAsync<'a>(&'a mut self, b: &'a [u8]) -> BoxFuture<'a, Result<usize>> {
+        Box::pin(self.writeBodyAsync(b))
     }
     fn WriteHeader(&mut self, statusCode: i32) {
         if self.wroteHeader {
@@ -466,6 +572,7 @@ impl nh::Flusher for chanResponseWriter {
             self.WriteHeader(200);
         }
         self.sendPending(&[]);
+        let _ = self.trySpilled(); // a gone client shows on the next Write
     }
 }
 
@@ -501,6 +608,35 @@ async fn drainRequestBody(mut body: sharedIncoming) {
         }
     })
     .await;
+}
+
+// panicMessage - the text of a panic payload (`panic!("..")` carries a &str or a String).
+fn panicMessage(rec: &(dyn std::any::Any + Send)) -> String {
+    match (rec.downcast_ref::<&str>(), rec.downcast_ref::<String>()) {
+        (Some(s), _) => s.to_string(),
+        (_, Some(s)) => s.clone(),
+        _ => "panic with a non-string payload".to_string(),
+    }
+}
+
+// recoverHandlerPanic - what net/http does when a handler panics: the panic is logged and only this request ends. The
+// reply is a bare 500 when the head has not gone out yet (MinIO's criticalErrorHandler, further out, answers InternalError
+// before this is reached); once the head is out the connection is cut, as net/http does, so the client sees the failure.
+fn recoverHandlerPanic(w: &mut chanResponseWriter, r: &nh::Request, rec: &(dyn std::any::Any + Send), errorLog: &Option<Arc<dyn Fn(&str) + Send + Sync>>, aborted: &std::sync::atomic::AtomicBool) {
+    let line = format!("http: panic serving {}: {} {}: {}", r.RemoteAddr, r.Method, r.RequestURI, panicMessage(rec));
+    match errorLog {
+        Some(log) => log(&line),
+        None => eprintln!("{}", line),
+    }
+    if w.head_tx.is_none() {
+        aborted.store(true, std::sync::atomic::Ordering::SeqCst);
+        return;
+    }
+    // a head held back for content sniffing was never sent: replace it
+    w.pending = None;
+    w.wroteHeader = false;
+    w.header = nh::Header::new();
+    nh::Error(w, "Internal Server Error", 500);
 }
 
 async fn serve_one(ci: Arc<connInfo>, req: hyper::Request<hyper::body::Incoming>) -> hyper::Response<guardedBody> {
@@ -577,9 +713,17 @@ async fn serve_one(ci: Arc<connInfo>, req: hyper::Request<hyper::body::Incoming>
     let handler = ci.cfg.handler.clone();
     let upgradeSlot = ci.upgrade.clone();
     let upgradeH2 = ci.h2;
+    // set when the handler panicked after the reply head went out: the body stream then fails and hyper cuts the connection
+    let aborted = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let abortedTask = aborted.clone();
+    let errorLog = ci.cfg.errorLog.clone();
     tokio::spawn(async move {
-        let mut w = chanResponseWriter { header: nh::Header::new(), wroteHeader: false, head_tx: Some(head_tx), body_tx, upgrade: upgradeSlot, h2: upgradeH2, pending: None };
-        handler.ServeHTTP(&mut w, &mut r).await;
+        let mut w = chanResponseWriter { header: nh::Header::new(), wroteHeader: false, head_tx: Some(head_tx), body_tx, upgrade: upgradeSlot, h2: upgradeH2, pending: None, spill: Default::default() };
+        // net/http recovers a handler panic per request (it never reaches the accept loop or other connections)
+        let served = std::panic::AssertUnwindSafe(handler.ServeHTTP(&mut w, &mut r)).catch_unwind().await;
+        if let Err(rec) = served {
+            recoverHandlerPanic(&mut w, &r, rec.as_ref(), &errorLog, &abortedTask);
+        }
         if !w.wroteHeader {
             nh::ResponseWriter::WriteHeader(&mut w, 200);
         }
@@ -590,6 +734,7 @@ async fn serve_one(ci: Arc<connInfo>, req: hyper::Request<hyper::body::Incoming>
             }
         }
         w.sendPending(&[]);
+        let _ = w.drainSpilled().await; // what sync Writes queued: wait for the client to take it
         drop(w); // completes the response
         cancelReq();
         // net/http discards what is left of the request body so the reply reaches a client that is still sending
@@ -629,7 +774,16 @@ async fn serve_one(ci: Arc<connInfo>, req: hyper::Request<hyper::body::Incoming>
     let inner: respBody = if status == 101 {
         http_body_util::Empty::<bytes::Bytes>::new().map_err(|never| match never {}).boxed_unsync()
     } else {
-        let stream = futures::stream::unfold(body_rx, |mut rx| async move { rx.recv().await.map(|b| (Ok::<_, std::convert::Infallible>(hyper::body::Frame::data(b)), rx)) });
+        let stream = futures::stream::unfold((body_rx, aborted), |(mut rx, aborted)| async move {
+            match rx.recv().await {
+                Some(b) => Some((Ok::<_, std::io::Error>(hyper::body::Frame::data(b)), (rx, aborted))),
+                None if aborted.swap(false, std::sync::atomic::Ordering::SeqCst) => {
+                    let err = std::io::Error::new(std::io::ErrorKind::ConnectionAborted, "handler panicked after the reply started");
+                    Some((Err(err), (rx, aborted)))
+                }
+                None => None,
+            }
+        });
         http_body_util::StreamBody::new(stream).boxed_unsync()
     };
     resp.body(guardedBody { inner, _guard: guard }).unwrap()

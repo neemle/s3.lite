@@ -5,6 +5,16 @@ use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use crate::vendor::context::{self, Context};
 
+/// Go `time.Duration(f)`: float64 -> int64 conversion on x86-64 (CVTTSD2SI) yields the "integer indefinite" value
+/// math.MinInt64 for NaN and for values outside the int64 range, where a Rust `as` cast saturates (and maps NaN to 0).
+/// Rebalance status shows it as the ETA of a pool that has not moved a byte yet (division by zero bytes).
+pub fn goFloatToDuration(f: f64) -> i64 {
+    if f.is_nan() || f >= 9_223_372_036_854_775_808.0 || f < -9_223_372_036_854_775_808.0 {
+        return i64::MIN;
+    }
+    f as i64
+}
+
 // NOTE: Go time.Duration is carried as i64 nanoseconds (same JSON wire form).
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct rebalPoolProgress {
@@ -98,7 +108,7 @@ pub async fn rebalanceStatus(ctx: &Context, z: &erasureServerPools) -> Result<re
         // i.e. x = c_i*pfc -f_i
         let totalBytesToRebal = ps.InitCapacity as f64 * meta.PercentFreeGoal - ps.InitFreeSpace as f64;
         let mut elapsed: i64 = (crate::domain::kernel::gotime::Now() - ps.Info.StartTime).num_nanoseconds().unwrap_or(0);
-        let mut eta: i64 = (totalBytesToRebal * elapsed as f64 / ps.Bytes as f64) as i64;
+        let mut eta: i64 = goFloatToDuration(totalBytesToRebal * elapsed as f64 / ps.Bytes as f64);
         if !timeIsZero(&ps.Info.EndTime) {
             stopTime = ps.Info.EndTime;
         }

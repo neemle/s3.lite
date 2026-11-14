@@ -130,6 +130,14 @@ impl<'a> http::ResponseWriter for trackingResponseWriter<'a> {
     fn Write(&mut self, b: &[u8]) -> Result<usize> {
         trackingResponseWriter::Write(self, b)
     }
+    fn WriteAsync<'b>(&'b mut self, b: &'b [u8]) -> http::BoxFut<'b, Result<usize>> {
+        Box::pin(async move {
+            if !self.headerWritten {
+                trackingResponseWriter::WriteHeader(self, http::StatusOK);
+            }
+            self.ResponseWriter.WriteAsync(b).await
+        })
+    }
     fn WriteHeader(&mut self, statusCode: i32) {
         trackingResponseWriter::WriteHeader(self, statusCode)
     }

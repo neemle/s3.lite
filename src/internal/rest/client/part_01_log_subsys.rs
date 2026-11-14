@@ -179,7 +179,7 @@ pub struct Client {
     /// If not set the client will not keep track of health.
     /// Calling this returns true or false if the target
     /// is online or offline.
-    pub HealthCheckFn: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
+    pub HealthCheckFn: Option<Arc<dyn Fn() -> futures::future::BoxFuture<'static, bool> + Send + Sync>>,
 
     /// HealthCheckRetryUnit will be used to calculate the exponential
     /// backoff when trying to reconnect to an offline node
@@ -306,9 +306,9 @@ pub(super) fn unixNano(t: SystemTime) -> i64 {
 
 impl Client {
     /// Go `c.HealthCheckFn()` (func field).
-    pub fn HealthCheckFn(&self) -> bool {
+    pub async fn HealthCheckFn(&self) -> bool {
         match &self.HealthCheckFn {
-            Some(f) => f(),
+            Some(f) => f().await,
             None => false,
         }
     }

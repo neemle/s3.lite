@@ -2,9 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use std::any::Any;
-use std::cell::UnsafeCell;
 use once_cell::sync::Lazy;
-use parking_lot::lock_api::RawRwLock as _;
 use crate::minio_go::pkg::set;
 use crate::internal::config;
 use crate::internal::kms;
@@ -88,10 +86,7 @@ impl IAMEtcdStore {
 impl IAMStorageAPI for IAMEtcdStore {
     fn as_any(&self) -> &dyn Any { self }
     fn as_etcd_watcher(self: Arc<Self>) -> Option<Arc<IAMEtcdStore>> { Some(self) }
-    fn lock(&self) -> &mut iamCache { IAMEtcdStore::lock(self) }
-    fn unlock(&self) { IAMEtcdStore::unlock(self) }
-    fn rlock(&self) -> &iamCache { IAMEtcdStore::rlock(self) }
-    fn runlock(&self) { IAMEtcdStore::runlock(self) }
+    fn cacheLock(&self) -> &Arc<parking_lot::RwLock<iamCache>> { &self.iamCache }
     fn getUsersSysType(&self) -> UsersSysType { IAMEtcdStore::getUsersSysType(self) }
     async fn loadPolicyDoc(&self, ctx: &Context, policy: &str, m: &mut HashMap<String, PolicyDoc>) -> Result<()> { IAMEtcdStore::loadPolicyDoc(self, ctx, policy, m).await }
     async fn loadPolicyDocWithRetry(&self, ctx: &Context, policy: &str, m: &mut HashMap<String, PolicyDoc>, retries: i64) -> Result<()> { IAMEtcdStore::loadPolicyDocWithRetry(self, ctx, policy, m, retries).await }

@@ -606,5 +606,785 @@
   "ok": false,
   "code": "InvalidExpressionType",
   "msg": "The ExpressionType is invalid. Only SQL expressions are supported."
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><ExpressionType>SQL</ExpressionType></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><ExpressionType>bogus</ExpressionType></SelectRequest>",
+  "ok": false,
+  "code": "InvalidExpressionType",
+  "msg": "The ExpressionType is invalid. Only SQL expressions are supported."
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><Expression>select 1 from s3object</Expression></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><Expression>select</Expression></SelectRequest>",
+  "ok": false,
+  "code": "ParseSelectFailure",
+  "msg": "1:7: unexpected token \"<EOF>\" (expected \"*\" | \"-\" | <float> | <int> | <litstring> | \"TRUE\" | \"FALSE\" | \"NULL\" | \"MISSING\" | <ident> | <quotident> | \"(\" | \"[\" | \"(\" | \"AVG\" | \"MAX\" | \"MIN\" | \"SUM\" | \"COALESCE\" | \"NULLIF\" | \"TO_STRING\" | \"TO_TIMESTAMP\" | \"UTCNOW\" | \"CHAR_LENGTH\" | \"CHARACTER_LENGTH\" | \"LOWER\" | \"UPPER\" | \"COUNT\" | \"CAST\" | \"SUBSTRING\" | \"EXTRACT\" | \"TRIM\" | \"DATE_ADD\" | \"DATE_DIFF\" | \"NOT\")"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><InputSerialization><JSON><Type>LINES</Type></JSON></InputSerialization></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><InputSerialization><Parquet/></InputSerialization></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><InputSerialization><CSV/><JSON><Type>LINES</Type></JSON></InputSerialization></SelectRequest>",
+  "ok": false,
+  "code": "InvalidDataSource",
+  "msg": "Invalid data source type. Only CSV, JSON, and Parquet are supported."
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><OutputSerialization><JSON/></OutputSerialization></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><OutputSerialization><CSV/><JSON/></OutputSerialization></SelectRequest>",
+  "ok": false,
+  "code": "ObjectSerializationConflict",
+  "msg": "InputSerialization specifies more than one format (CSV, JSON, or Parquet), or OutputSerialization specifies more than one format (CSV or JSON). InputSerialization and OutputSerialization can only specify one format each."
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><RequestProgress><Enabled>true</Enabled></RequestProgress><RequestProgress><Enabled>x</Enabled></RequestProgress></SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: strconv.ParseBool: parsing \"x\": invalid syntax"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><RequestProgress><Enabled> true </Enabled></RequestProgress></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><RequestProgress><Enabled>TRUE</Enabled></RequestProgress></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><RequestProgress><Enabled>t</Enabled></RequestProgress></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><RequestProgress><Enabled>yes</Enabled></RequestProgress></SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: strconv.ParseBool: parsing \"yes\": invalid syntax"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><RequestProgress><Enabled></Enabled></RequestProgress></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><RequestProgress/></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><ScanRange><Start>1</Start></ScanRange><ScanRange><End>9</End></ScanRange></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><ScanRange><Start>1</Start><Start>2</Start></ScanRange></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><ScanRange><Start> 5 </Start></ScanRange></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><ScanRange><Start>+5</Start></ScanRange></SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: strconv.ParseUint: parsing \"+5\": invalid syntax"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><ScanRange><Start>1e3</Start></ScanRange></SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: strconv.ParseUint: parsing \"1e3\": invalid syntax"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><ScanRange><Start>18446744073709551615</Start></ScanRange></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><ScanRange><Start>18446744073709551616</Start></ScanRange></SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: strconv.ParseUint: parsing \"18446744073709551616\": value out of range"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><ScanRange><Start></Start></ScanRange></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><ScanRange><Start/></ScanRange></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><ScanRange/></SelectRequest>",
+  "ok": false,
+  "code": "InvalidRequestParameter",
+  "msg": "The value of a parameter in ScanRange element is invalid. Check the service API documentation and try again."
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><ScanRange><End>-0</End></ScanRange></SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: strconv.ParseUint: parsing \"-0\": invalid syntax"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><ScanRange><Start>0x10</Start></ScanRange></SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: strconv.ParseUint: parsing \"0x10\": invalid syntax"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><ScanRange><Start>1_0</Start></ScanRange></SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: strconv.ParseUint: parsing \"1_0\": invalid syntax"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><ScanRange><Start>1</Start>x<End>2</End></ScanRange></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><ScanRange><Start>9223372036854775808</Start></ScanRange></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><ScanRange><End>9223372036854775808</End></ScanRange></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><ScanRange><Start>1</Start><End>x</End></ScanRange></SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: strconv.ParseUint: parsing \"x\": invalid syntax"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><ScanRange><Start>-1</Start><End>1</End></ScanRange></SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: strconv.ParseUint: parsing \"-1\": invalid syntax"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><!-- c --><Unknown><Nested>1</Nested></Unknown></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><![CDATA[x]]></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization>text&amp;more</SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization>&unknown;</SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: invalid character entity &unknown;"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization>&#65;</SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization>&#x41;</SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization>&#xZZ;</SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: invalid character entity &#x (no semicolon)"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization>&#;</SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: invalid character entity &#;"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization>&amp</SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: invalid character entity &amp (no semicolon)"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization>&</SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: invalid character entity & (no semicolon)"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization>&#1114112;</SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: invalid character entity &#1114112;"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization>&#0;</SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: illegal character code U+0000"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization>&#xD800;</SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization>&#x10FFFF;</SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization>&lt;&gt;&amp;&apos;&quot;</SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization>&Amp;</SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: invalid character entity &Amp;"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization>&a b;</SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: invalid character entity &a (no semicolon)"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization>&#x;</SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: invalid character entity &#x;"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization>&#xAG;</SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: invalid character entity &#xA (no semicolon)"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization>& ;</SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: invalid character entity & (no semicolon)"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><a:Unknown xmlns:a=\"u\"/></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><Unknown a=\"1\" b='2'/></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><Unknown a=1/></SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: unquoted or missing attribute value in element"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><Unknown a/></SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: attribute name without = in element"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><Unknown a=\"1\" a=\"2\"/></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><Unknown a=\"<\"/></SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: unescaped < inside quoted string"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><Unknown a=\"&bad;\"/></SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: invalid character entity &bad;"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><Unknown/ ></SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: expected /> in element"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><Unknown></Unknown ></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><Unknown></ Unknown></SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: expected element name after </"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><1a/></SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: invalid XML name: 1a"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><a:b:c/></SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: expected element name after <"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><:a/></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><a:/></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><a b=\"x\"c=\"y\"/></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><!-- a -- b --></SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: invalid sequence \"--\" not allowed in comments"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><!--></SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: unexpected EOF"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><!- x></SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: invalid sequence <!- not part of <!--"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><![CDATA[ unterminated</SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: unexpected EOF in CDATA section"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><![CDAT[x]]></SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: invalid <![ sequence"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><![if x]></SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: invalid <![ sequence"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><!DOCTYPE x [<!ENTITY a \"b\">]></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><!DOCTYPE x [<!-- c --><!ENTITY a \"b>\">]></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><!DOCTYPE</SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: unexpected EOF"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><?pi data?></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><?xml version=\"1.0\"?></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><?pi</SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: unexpected EOF"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><?></SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: expected target name after <?"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><? x?></SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: expected target name after <?"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><Unknown>]]></Unknown></SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: unescaped ]]> not in CDATA section"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><Unknown>a]]>b</Unknown></SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: unescaped ]]> not in CDATA section"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization>\u0001</SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: illegal character code U+0001"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><Unknown>\u0001</Unknown></SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: illegal character code U+0001"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><Unknown>￾</Unknown></SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: illegal character code U+FFFE"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization>\r\n</SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><Unknown>\r\n\r</Unknown></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><Unknown>a\u0000b</Unknown></SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: illegal character code U+0000"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><Unknown>\t</Unknown></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectRequest>",
+  "ok": false,
+  "code": "?",
+  "msg": "xml: encoding \"ISO-8859-1\" declared but Decoder.CharsetReader is nil"
+ },
+ {
+  "xml": "<?xml version=\"1.0\" encoding=\"utf-8\"?><SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<?xml version=\"1.0\" encoding=\"UTF-16\"?><SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectRequest>",
+  "ok": false,
+  "code": "?",
+  "msg": "xml: encoding \"UTF-16\" declared but Decoder.CharsetReader is nil"
+ },
+ {
+  "xml": "<?xml version=\"2.0\"?><SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectRequest>",
+  "ok": false,
+  "code": "?",
+  "msg": "xml: unsupported version \"2.0\"; only version 1.0 is supported"
+ },
+ {
+  "xml": "<?xml version=\"1.1\" encoding=\"UTF-8\"?><SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectRequest>",
+  "ok": false,
+  "code": "?",
+  "msg": "xml: unsupported version \"1.1\"; only version 1.0 is supported"
+ },
+ {
+  "xml": "<?xml encoding='UTF-8' version='1.0'?><SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<?xml?><SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<?xml version=1.0?><SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "﻿<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "  \n\t <SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<!-- lead --><SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "text<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "&amp;<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest xmlns:a=\"u\" a:x=\"1\"><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<a:SelectRequest xmlns:a=\"u\"><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></a:SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<a:SelectRequest xmlns:a=\"u\"><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: element <SelectRequest> in space a closed by </SelectRequest> in space \"\""
+ },
+ {
+  "xml": "<SelectRequest xmlns:a=\"u\"><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></a:SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: element <SelectRequest> in space  closed by </SelectRequest> in space a"
+ },
+ {
+  "xml": "<SelectRequest xmlns=\"urn:x\"><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest xmlns=\"urn:x\"><a:Expression xmlns:a=\"urn:y\">x</a:Expression></SelectRequest>",
+  "ok": false,
+  "code": "InvalidExpressionType",
+  "msg": "The ExpressionType is invalid. Only SQL expressions are supported."
+ },
+ {
+  "xml": "<SelectRequest xmlns=\"\"><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest xml:lang=\"en\"><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest a=1><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectRequest>",
+  "ok": false,
+  "code": "?",
+  "msg": "XML syntax error on line 1: unquoted or missing attribute value in element"
+ },
+ {
+  "xml": "<SelectRequest a><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectRequest>",
+  "ok": false,
+  "code": "?",
+  "msg": "XML syntax error on line 1: attribute name without = in element"
+ },
+ {
+  "xml": "<SelectRequest a=\"1\" b='2'><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest a=\"1\"b=\"2\"><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest <Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization>",
+  "ok": false,
+  "code": "?",
+  "msg": "XML syntax error on line 1: expected attribute name in element"
+ },
+ {
+  "xml": "<SelectRequest/ >",
+  "ok": false,
+  "code": "?",
+  "msg": "XML syntax error on line 1: expected /> in element"
+ },
+ {
+  "xml": "<SelectRequest></SelectRequest >",
+  "ok": false,
+  "code": "InvalidExpressionType",
+  "msg": "The ExpressionType is invalid. Only SQL expressions are supported."
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectRequest",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: unexpected EOF"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: unexpected EOF"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: unexpected EOF"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><!--",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: XML syntax error on line 1: unexpected EOF"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectRequest></x>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectRequest><",
+  "ok": true
+ },
+ {
+  "xml": "</x><SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectRequest>",
+  "ok": false,
+  "code": "?",
+  "msg": "XML syntax error on line 1: unexpected end element </x>"
+ },
+ {
+  "xml": "<x></y>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: expected element type <SelectRequest> but have <x>"
+ },
+ {
+  "xml": "<x><y></x>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: expected element type <SelectRequest> but have <x>"
+ },
+ {
+  "xml": "<x><y/></z>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: expected element type <SelectRequest> but have <x>"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectRequest>�",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object\n</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression> select * from s3object </Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>\nSQL\n</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectRequest>",
+  "ok": false,
+  "code": "InvalidExpressionType",
+  "msg": "The ExpressionType is invalid. Only SQL expressions are supported."
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType><![CDATA[SQL]]></ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>S<!-- c -->QL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>S<x>y</x>QL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><InputSerialization><CSV><FieldDelimiter>\t</FieldDelimiter></CSV></InputSerialization></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><InputSerialization><CSV><RecordDelimiter>\r\n</RecordDelimiter></CSV></InputSerialization></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><InputSerialization><CSV><FileHeaderInfo>USE</FileHeaderInfo><FileHeaderInfo>NONE</FileHeaderInfo></CSV></InputSerialization></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><InputSerialization><CSV><FileHeaderInfo>USE</FileHeaderInfo><Bogus/></CSV></InputSerialization></SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: unrecognized option"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><InputSerialization><CSV><Comments>#<!-- c --></Comments></CSV></InputSerialization></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><InputSerialization><CSV>text<FileHeaderInfo>USE</FileHeaderInfo>more</CSV></InputSerialization></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><InputSerialization><CSV><FieldDelimiter><x/></FieldDelimiter></CSV></InputSerialization></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><InputSerialization><CSV><AllowQuotedRecordDelimiter> true </AllowQuotedRecordDelimiter></CSV></InputSerialization></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><InputSerialization><CSV><AllowQuotedRecordDelimiter>x</AllowQuotedRecordDelimiter></CSV></InputSerialization></SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: strconv.ParseBool: parsing \"x\": invalid syntax"
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><InputSerialization><JSON><Type>LINES</Type><Type>DOCUMENT</Type></JSON></InputSerialization></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><InputSerialization><JSON><Type> LINES </Type></JSON></InputSerialization></SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: The JsonType is invalid. Only DOCUMENT and LINES are supported."
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><OutputSerialization><JSON><RecordDelimiter>\r\n</RecordDelimiter></JSON></OutputSerialization></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><OutputSerialization><CSV><FieldDelimiter> </FieldDelimiter></CSV></OutputSerialization></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><InputSerialization><CompressionType>gzip</CompressionType><CompressionType>FOO</CompressionType><CSV/></InputSerialization></SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: The file is not in a supported compression format. GZIP, BZIP2, ZSTD, LZ4, S2 and SNAPPY are supported."
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><InputSerialization><CompressionType> GZIP </CompressionType><CSV/></InputSerialization></SelectRequest>",
+  "ok": false,
+  "code": "MalformedXML",
+  "msg": "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: The file is not in a supported compression format. GZIP, BZIP2, ZSTD, LZ4, S2 and SNAPPY are supported."
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><InputSerialization><CompressionType><x/>GZIP</CompressionType><CSV/></InputSerialization></SelectRequest>",
+  "ok": true
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><InputSerialization><CompressionType>GZIP</CompressionType><Parquet/></InputSerialization></SelectRequest>",
+  "ok": false,
+  "code": "InvalidRequestParameter",
+  "msg": "The value of a parameter in SelectRequest element is invalid. Check the service API documentation and try again."
+ },
+ {
+  "xml": "<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization><InputSerialization><Parquet>x</Parquet></InputSerialization></SelectRequest>",
+  "ok": true
  }
 ]

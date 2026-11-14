@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use crate::vendor::context;
 use crate::vendor::context::Context;
 use crate::vendor::sync;
+use crate::vendor::util::supervisor::spawn_supervised;
 use crate::vendor::go_metrics as metrics;
 use crate::internal::bucket::replication;
 use super::*;
@@ -381,15 +382,15 @@ pub fn NewReplicationStats(ctx: &Context, objectAPI: Arc<dyn ObjectLayer>) -> Ar
         registry: r,
     };
     let rs = Arc::new(rs);
-    {
-        let rs = rs.clone();
-        let ctx = ctx.clone();
-        tokio::spawn(async move { rs.collectWorkerMetrics(&ctx).await });
-    }
-    {
-        let rs = rs.clone();
-        let ctx = ctx.clone();
-        tokio::spawn(async move { rs.collectQueueMetrics(&ctx).await });
-    }
+    let (r1, c1) = (rs.clone(), ctx.clone());
+    spawn_supervised("replication worker metrics", ctx.token.clone(), move || {
+        let (rs, ctx) = (r1.clone(), c1.clone());
+        async move { rs.collectWorkerMetrics(&ctx).await }
+    });
+    let (r2, c2) = (rs.clone(), ctx.clone());
+    spawn_supervised("replication queue metrics", ctx.token.clone(), move || {
+        let (rs, ctx) = (r2.clone(), c2.clone());
+        async move { rs.collectQueueMetrics(&ctx).await }
+    });
     rs
 }

@@ -12,6 +12,7 @@ use crate::minio_go::pkg::set;
 use crate::internal::config;
 use crate::pkg::env;
 use crate::vendor::humanize;
+use crate::vendor::util::supervisor::spawn_supervised;
 use super::*;
 
 pub async fn initAutoHeal(ctx: &Context, objAPI: Arc<dyn ObjectLayer>) {
@@ -23,14 +24,19 @@ pub async fn initAutoHeal(ctx: &Context, objAPI: Arc<dyn ObjectLayer>) {
     initBackgroundHealing(ctx, objAPI.clone()).await; // start quick background healing
     if env::Get("_MINIO_AUTO_DRIVE_HEALING", config::EnableOn) == config::EnableOn {
         globalBackgroundHealState.pushHealLocalDisks(&getLocalDisksToHeal().await);
-        let ctx = ctx.clone();
-        let z = objAPI.clone();
-        tokio::spawn(async move { monitorLocalDisksAndHeal(&ctx, z.as_any().downcast_ref::<erasureServerPools>().unwrap()).await });
+        let (c, z) = (ctx.clone(), objAPI.clone());
+        spawn_supervised("monitor local disks and heal", ctx.token.clone(), move || {
+            let (c, z) = (c.clone(), z.clone());
+            async move { monitorLocalDisksAndHeal(&c, z.as_any().downcast_ref::<erasureServerPools>().unwrap()).await }
+        });
     }
 
-    tokio::spawn(async move { globalMRFState.startMRFPersistence().await });
+    spawn_supervised("MRF persistence", ctx.token.clone(), || async { globalMRFState.startMRFPersistence().await });
     let z = objAPI.clone();
-    tokio::spawn(async move { globalMRFState.healRoutine(z.as_any().downcast_ref::<erasureServerPools>().unwrap()).await });
+    spawn_supervised("MRF heal routine", ctx.token.clone(), move || {
+        let z = z.clone();
+        async move { globalMRFState.healRoutine(z.as_any().downcast_ref::<erasureServerPools>().unwrap()).await }
+    });
 }
 
 pub async fn getLocalDisksToHeal() -> Endpoints {

@@ -13,6 +13,8 @@ use std::future::Future;
 use std::sync::Arc;
 use std::task::{Context, Poll, Wake, Waker};
 
+pub mod supervisor;
+
 /// Handle of the server runtime, remembered by `block_on` calls made on a multi-thread runtime thread. Sync
 /// Go-style helper threads (S3 Select's jstream scanner / PReader splitter, ...) are plain `std::thread`s that
 /// carry no tokio context; their blocking reads of async object readers must still run on the server runtime.

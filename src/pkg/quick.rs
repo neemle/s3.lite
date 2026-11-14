@@ -2,10 +2,11 @@
 //! Versioned JSON config file helper: load/save a config struct from a local file or from etcd.
 //! Go's `Config` interface is modelled as a concrete struct (it must be `Default` + embeddable).
 //!
-//! Differences from Go that remain (the Rust side has serde values instead of reflection): the Go type named in a
-//! JSON type error is derived from the serde "expected" text (int / string / bool / float64 only), map keys inside the
-//! saved JSON follow the serde field order instead of Go's sorted keys, and YAML files use serde_yaml (the texts of
-//! yaml.v3 are not reproduced).
+//! Loading goes through `godecode` (encoding/json's rules: case insensitive field names, a JSON array is not a struct, the
+//! Go type named in a type error is derived from what the serde visitor asks for: `int`, `main.Inner`, `[]string`,
+//! `map[string]string`). Differences from Go that remain (the Rust side has serde values instead of reflection): all Rust
+//! integer widths of 64 bits print as the Go `int`, map keys inside the saved JSON follow the serde field order instead
+//! of Go's sorted keys, and YAML files use serde_yaml (the texts of yaml.v3 are not reproduced).
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 use crate::vendor::etcd;
@@ -15,6 +16,8 @@ use serde::de::DeserializeOwned;
 use std::fmt;
 use std::io::Write as _;
 use std::path::Path;
+
+mod godecode;
 
 // ------------------------------------------------------------------------------------------------
 // etcd client abstraction: Go passes `*clientv3.Client` (nil == use local files).
@@ -276,41 +279,12 @@ fn jsonOffset(b: &[u8], e: &serde_json::Error) -> i64 {
     b.len() as i64
 }
 
-// goTypeOf - the Go type name behind a serde "expected ..." text (best effort: int / string / bool / float64)
-fn goTypeOf(expected: &str) -> String {
-    match expected.split_whitespace().last().unwrap_or("") {
-        "i8" | "i16" | "i32" | "i64" | "isize" | "u8" | "u16" | "u32" | "u64" | "usize" => "int".to_string(),
-        "f32" | "f64" => "float64".to_string(),
-        "boolean" | "bool" => "bool".to_string(),
-        "string" | "str" => "string".to_string(),
-        other => other.to_string(),
-    }
-}
-
 /// goJSONError - jsonEncoding.Unmarshal's error texts for a serde_json failure on `b`.
 fn goJSONError(b: &[u8], e: serde_json::Error) -> Error {
     if e.is_syntax() || e.is_eof() {
         return anyhow!("unable to parse JSON schema due to a syntax error at '{}'", FormatJSONSyntaxError(b, jsonOffset(b, &e)));
     }
-    let msg = e.to_string();
-    if let Some(rest) = msg.strip_prefix("invalid type: ") {
-        let (got, want) = rest.split_once(", expected ").unwrap_or((rest, ""));
-        let want = want.split(" at line").next().unwrap_or("");
-        return anyhow!("unable to parse JSON, type '{}' cannot be converted into the Go '{}' type", goKindOf(got, want), goTypeOf(want));
-    }
-    anyhow!("{}", msg)
-}
-
-// goKindOf - the Value of a Go UnmarshalTypeError for what serde calls the offending JSON value
-fn goKindOf(got: &str, want: &str) -> String {
-    match got.split_whitespace().next().unwrap_or("") {
-        "boolean" => "bool".to_string(),
-        "sequence" => "array".to_string(),
-        "map" => "object".to_string(),
-        "floating" if goTypeOf(want) == "int" => format!("number {}", got.split('`').nth(1).unwrap_or("")),
-        "integer" | "floating" => "number".to_string(),
-        other => other.to_string(),
-    }
+    anyhow!("{}", e)
 }
 
 // dropNulls - json.Unmarshal treats a null as "leave the field alone": remove the object members that are null
@@ -326,7 +300,7 @@ fn dropNulls(v: serde_json::Value) -> serde_json::Value {
 
 /// unmarshalFor - toUnmarshaller(ext): YAML for yml / yaml files, JSON otherwise. `None` is a document that is the
 /// JSON `null`, which Go decodes as a no-op.
-fn unmarshalFor<T: DeserializeOwned>(filename: &str, b: &[u8]) -> Result<Option<T>> {
+fn unmarshalFor<T: DeserializeOwned>(filename: &str, b: &[u8], top: Option<&str>) -> Result<Option<T>> {
     if isYAML(filename) {
         return Ok(Some(serde_yaml::from_slice(b)?));
     }
@@ -334,7 +308,8 @@ fn unmarshalFor<T: DeserializeOwned>(filename: &str, b: &[u8]) -> Result<Option<
     if v.is_null() {
         return Ok(None);
     }
-    serde_json::from_value(dropNulls(v)).map(Some).map_err(|e| goJSONError(b, e))
+    // encoding/json fills the value: case insensitive field names, Go's type errors
+    godecode::decode(v, &godecode::Names::forType::<T>(top)).map(Some).map_err(|e| anyhow!("{}", e.0))
 }
 
 impl Config {
@@ -377,8 +352,9 @@ impl Config {
             Some(c) => loadFileConfigEtcd(filename, c)?,
             None => loadFileConfig(filename)?,
         };
-        if let Some(v) = unmarshalFor::<serde_json::Value>(filename, &b)? {
-            self.data = v;
+        if let Some(v) = unmarshalFor::<serde_json::Value>(filename, &b, None)? {
+            // a generic value stands for the struct Go decodes into: a null leaves the field alone
+            self.data = dropNulls(v);
         }
         Ok(())
     }
@@ -519,7 +495,8 @@ pub fn GetVersion<C: EtcdClientRef + ?Sized>(filename: &str, clnt: &C) -> Result
         version: String,
     }
     let mut v = V::default();
-    let qc = LoadConfig(filename, clnt, &mut v)?;
+    // the Go value is an anonymous struct, which is how its type shows in a type error
+    let qc = loadConfigAs(filename, clnt, &mut v, Some("struct { Version string }"))?;
     Ok(qc.Version())
 }
 
@@ -529,12 +506,22 @@ pub fn LoadConfig<C: EtcdClientRef + ?Sized, T: Serialize + DeserializeOwned>(
     clnt: &C,
     data: &mut T,
 ) -> Result<Config> {
+    loadConfigAs(filename, clnt, data, None)
+}
+
+// LoadConfig; `top` names the Go type of `data` when it is not a named struct (type errors print it)
+fn loadConfigAs<C: EtcdClientRef + ?Sized, T: Serialize + DeserializeOwned>(
+    filename: &str,
+    clnt: &C,
+    data: &mut T,
+    top: Option<&str>,
+) -> Result<Config> {
     let c = clnt.client();
     let b = match &c {
         Some(cl) => loadFileConfigEtcd(filename, cl)?,
         None => loadFileConfig(filename)?,
     };
-    if let Some(v) = unmarshalFor::<T>(filename, &b)? {
+    if let Some(v) = unmarshalFor::<T>(filename, &b, top)? {
         *data = v;
     }
     New_with(&*data, c)

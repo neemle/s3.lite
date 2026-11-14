@@ -278,9 +278,9 @@ impl SiteReplicationSys {
             out.UpdatedAt = gi.UpdatedAt.clone();
             out.RevokedBefore = gi.RevokedBefore.clone();
             out.GroupInfo = Some(madmin::SRGroupInfo { UpdateReq: madmin::GroupAddRemove { Group: ginfo.UpdateReq.Group.clone(), Status: madmin::GroupStatus::from(gi.Status.clone()), ..Default::default() }, ..Default::default() });
-            let cache = store.IAMStorageAPI.rlock();
+            let cache = store.rlock();
             out.GroupInfo.as_mut().unwrap().UpdateReq.Members = cache.effectiveGroupMembers(&gi);
-            store.IAMStorageAPI.runlock();
+            drop(cache);
             out.GroupGrants = HashMap::with_capacity(out.GroupInfo.as_ref().unwrap().UpdateReq.Members.len());
             for member in out.GroupInfo.as_ref().unwrap().UpdateReq.Members.clone().iter() {
                 out.GroupGrants.insert(member.clone(), gi.MemberGrants.get(member).cloned().unwrap_or_default());

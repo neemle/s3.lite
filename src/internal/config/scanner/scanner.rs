@@ -169,12 +169,12 @@ pub fn lookupDeprecatedScannerConfig(kvs: &config::KVS, cfg: &mut Config) -> Res
     if maxWait == "" {
         maxWait = env::Get(EnvMaxWait, &kvs.GetWithDefault(MaxWait, &DefaultKVS));
     }
-    // TODO(port): time.ParseDuration -> humantime::parse_duration (extra crate)
-    cfg.MaxWait = humantime::parse_duration(&maxWait)?;
+    // time.ParseDuration: a negative wait is no wait (the callers compare with zero)
+    cfg.MaxWait = crate::pkg::time::ParseSignedDuration(&maxWait)?.Std();
     let mut cycle = env::Get(EnvCycle, &kvs.GetWithDefault(Cycle, &DefaultKVS));
     if cycle == "" {
         cycle = "1m".to_string();
     }
-    cfg.Cycle = humantime::parse_duration(&cycle)?;
+    cfg.Cycle = crate::pkg::time::ParseSignedDuration(&cycle)?.Std();
     Ok(())
 }

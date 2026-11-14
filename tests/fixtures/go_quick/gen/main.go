@@ -58,6 +58,13 @@ type saveCase struct {
 }
 
 var loadInputs = []string{
+	`{"Version":"33","NAME":"x","In":{"A":2,"B":["p"]},"M":{"K":"v"},"TAGS":["a","b"],"Count":3,"RATIO":0.5,"On":true}`,
+	`{"version":"33","in":{"a":1},"IN":{"b":["z"]}}`, `{"version":"33","name":"a","Name":"b"}`, `{"version":"33","in":{"A":"s"}}`, `{"version":"33","IN":[]}`,
+	`{"version":"33","m":{"k":1,"K":"x"}}`, `{"version":"33","m":"s"}`, `{"version":"33","m":5}`, `{"version":"33","tags":{}}`, `{"version":"33","tags":true}`,
+	`{"version":"33","tags":null,"m":null,"in":null}`, `{"version":"33","tags":[null,"a"]}`, `{"version":"33","count":-1}`,
+	`{"version":"33","count":9223372036854775808}`, `{"version":"33","in":"x"}`, `{"version":"33","in":5}`, `{"version":"33","in":true}`,
+	`{"version":"33","in":{"b":{}}}`, `{"version":"33","in":{"b":"s"}}`, `{"version":"33","in":{"b":[[1]]}}`, `{"version":"33","tags":[["a"]]}`,
+	`{"version":"33","tags":[{"a":1}]}`, `{"version":"33","m":{"k":["v"]}}`, `{"version":"33","m":{"k":{"x":1}}}`, `{"version":"33","m":{"k":null}}`,
 	`{"version":"33","name":"a","count":1,"ratio":1.5,"on":true,"tags":["x","y"],"in":{"a":2,"b":["p"]},"m":{"k":"v","a":"b"}}`,
 	"{\n\t\"version\": \"33\",\n\t\"name\": \"<b>&amp;</b>\",\n\t\"count\": 7\n}\n",
 	`{"version":"33","name":"  "}`,

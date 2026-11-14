@@ -98,16 +98,16 @@ pub fn objectSpeedTest(ctx: impl crate::vendor::context::AsCtx, opts: speedTestO
                     // if the default concurrency yields zero results, throw an error.
                     if throughputHighestResults[i].Downloads == 0 && opts.concurrencyStart == concurrency {
                         errStr = format!(
-                            "no results for downloads upon first attempt, concurrency {} and duration {:?}",
-                            opts.concurrencyStart, opts.duration
+                            "no results for downloads upon first attempt, concurrency {} and duration {}",
+                            opts.concurrencyStart, crate::domain::kernel::time::DurationString(opts.duration)
                         );
                     }
 
                     // if the default concurrency yields zero results, throw an error.
                     if throughputHighestResults[i].Uploads == 0 && opts.concurrencyStart == concurrency {
                         errStr = format!(
-                            "no results for uploads upon first attempt, concurrency {} and duration {:?}",
-                            opts.concurrencyStart, opts.duration
+                            "no results for uploads upon first attempt, concurrency {} and duration {}",
+                            opts.concurrencyStart, crate::domain::kernel::time::DurationString(opts.duration)
                         );
                     }
 
@@ -260,11 +260,12 @@ pub async fn driveSpeedTest(ctx: impl crate::vendor::context::AsCtx, opts: madmi
         scheme = "https";
     }
 
-    let u = url::Url::parse(&format!("{}://{}", scheme, globalLocalNodeName.read())).unwrap();
+    // Go: (&url.URL{Scheme: scheme, Host: globalLocalNodeName}).String() -- no path, so no trailing slash
+    let endpoint = format!("{}://{}", scheme, globalLocalNodeName.read());
 
     let (perfs, err) = perf.Run(ctx, paths).await;
     madmin::DriveSpeedTestResult {
-        Endpoint: u.to_string(),
+        Endpoint: endpoint,
         Version: Version.to_string(),
         DrivePerf: (|| -> Vec<madmin::DrivePerf> {
             let mut results: Vec<madmin::DrivePerf> = Vec::new();

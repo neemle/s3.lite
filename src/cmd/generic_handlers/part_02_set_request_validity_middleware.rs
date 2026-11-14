@@ -244,28 +244,31 @@ pub fn addCustomHeadersMiddleware(h: http::Handler) -> http::Handler {
 // It should be always the first / highest HTTP handler.
 pub fn setCriticalErrorHandler(h: http::Handler) -> http::Handler {
     http::HandlerFunc::new(move |w: http::ResponseWriterHandle, r: http::Request| {
-        // TODO(port): Go defer/recover -> catch_unwind
-        let (mut w2, r2) = (w.clone(), r.clone());
-        let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            h.ServeHTTP(w, r);
-        }));
-        if let Err(rec) = res {
-            let stack = debug::Stack();
-            let isCritical = rec.downcast_ref::<&str>().map(|s| *s == logger::ErrCritical.to_string()).unwrap_or(false)
-                || rec.downcast_ref::<String>().map(|s| *s == logger::ErrCritical.to_string()).unwrap_or(false);
-            let recStr = rec.downcast_ref::<String>().cloned().or_else(|| rec.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
-            if isCritical { // handle
-                logger::Error(&format!("critical: \"{} {}\": {}\n{}", r2.Method, r2.URL, recStr, stack), &[]);
-                writeErrorResponse(&r2.Context(), &mut w2, errorCodes.ToAPIErr(ErrInternalError), &r2.URL);
-                return;
-            } else {
-                logger::Error(&format!("panic: \"{} {}\": {}\n{}", r2.Method, r2.URL, recStr, stack), &[]);
-                // Try to write an error response, upstream may not have written header.
-                writeErrorResponse(&r2.Context(), &mut w2, errorCodes.ToAPIErr(ErrInternalError), &r2.URL);
-                return;
-            }
-        }
+        let h = h.clone();
+        async move { serveRecovering(h, w, r).await }
     }).into()
+}
+
+// serveRecovering is Go's `defer func() { recover() }()` around the handler chain: the chain is awaited (no thread is
+// parked per request) and a panic in it is caught here, so it ends this request only.
+async fn serveRecovering(h: http::Handler, w: http::ResponseWriterHandle, r: http::Request) {
+    use futures::FutureExt;
+    let (mut w2, r2) = (w.clone(), r.clone());
+    let res = std::panic::AssertUnwindSafe(h.ServeHTTP(w, r)).catch_unwind().await;
+    if let Err(rec) = res {
+        answerPanickedRequest(&mut w2, &r2, rec.as_ref());
+    }
+}
+
+// answerPanickedRequest logs the recovered panic (`critical` for logger.ErrCritical, `panic` otherwise) and answers 500
+// InternalError; upstream may already have written the header, then only the log line is useful.
+fn answerPanickedRequest(w: &mut http::ResponseWriterHandle, r: &http::Request, rec: &(dyn std::any::Any + Send)) {
+    let stack = debug::Stack();
+    let critical = logger::ErrCritical.to_string();
+    let recStr = rec.downcast_ref::<String>().cloned().or_else(|| rec.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
+    let label = if recStr == critical { "critical" } else { "panic" };
+    logger::Error(&format!("{}: \"{} {}\": {}\n{}", label, r.Method, r.URL, recStr, stack), &[]);
+    writeErrorResponse(&r.Context(), w, errorCodes.ToAPIErr(ErrInternalError), &r.URL);
 }
 
 // setUploadForwardingMiddleware middleware forwards multiparts requests

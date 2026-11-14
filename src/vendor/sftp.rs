@@ -1,12 +1,17 @@
 //! vendor shim `sftp` (owner: G4) -- stand-in for github.com/pkg/sftp.
-//! Only the server-side request API used by cmd/sftp-server*.go is modelled.
-//! The SFTP wire protocol itself is not implemented (TODO(port)): a real implementation needs an
-//! SFTP packet codec over the ssh channel (e.g. russh-sftp).
+//! Only the server-side request API used by cmd/sftp-server*.go is modelled: `RequestServer` speaks SFTP protocol
+//! version 3 over an ssh channel (`wire` is the packet codec, `ls` the attribute / long name encoding, `serve` the
+//! request loop) and routes the requests to the four handler traits exactly like pkg/sftp's request-server.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
-use crate::vendor::context::Context;
+use crate::vendor::context::{self, Context};
+use crate::vendor::os;
 use once_cell::sync::Lazy;
 use std::sync::Arc;
+
+pub mod ls;
+mod serve;
+pub mod wire;
 
 // SFTP status codes (SSH_FX_*).
 pub const sshFxOk: u32 = 0;
@@ -54,8 +59,8 @@ impl std::error::Error for StatusError {}
 
 fn fxerr(code: u32) -> StatusError {
     let msg = match code {
-        0 => "success",
-        1 => "end of file",
+        0 => "OK",
+        1 => "EOF",
         2 => "no such file",
         3 => "permission denied",
         4 => "failure",
@@ -131,7 +136,7 @@ impl Request {
     pub fn Context(&self) -> Context {
         match &self.ctx {
             Some(c) => c.clone(),
-            None => crate::vendor::context::Background(),
+            None => context::Background(),
         }
     }
 
@@ -161,42 +166,106 @@ impl Request {
         }
     }
 
-    /// AttrFlags returns a FileAttrFlags (TODO(port): decode from the wire-format Attrs).
+    /// AttrFlags returns a FileAttrFlags (Request.Flags holds the attribute flags of Setstat requests).
     pub fn AttrFlags(&self) -> FileAttrFlags {
-        FileAttrFlags::default()
+        FileAttrFlags {
+            Size: self.Flags & ls::ATTR_SIZE != 0,
+            UidGid: self.Flags & ls::ATTR_UIDGID != 0,
+            Permissions: self.Flags & ls::ATTR_PERMISSIONS != 0,
+            Acmodtime: self.Flags & ls::ATTR_ACMODTIME != 0,
+        }
     }
 
-    /// Attributes returns the file attributes (TODO(port): decode from the wire-format Attrs).
+    /// Attributes returns the file attributes decoded from the wire-format Attrs (zero values when absent or short).
     pub fn Attributes(&self) -> FileStat {
-        FileStat::default()
+        decodeFileStat(self.Flags, &self.Attrs).unwrap_or_default()
     }
 }
 
-/// ReaderAt is io.ReaderAt (returned by the FileGet handler).
+// getFileStat - the attribute fields selected by `flags` (size, uid/gid, permissions, times, extended pairs)
+fn decodeFileStat(flags: u32, b: &[u8]) -> Result<FileStat> {
+    let mut c = wire::Cur::new(b);
+    let mut fs = FileStat::default();
+    if flags & ls::ATTR_SIZE != 0 {
+        fs.Size = c.u64()?;
+    }
+    if flags & ls::ATTR_UIDGID != 0 {
+        fs.UID = c.u32()?;
+        fs.GID = c.u32()?;
+    }
+    if flags & ls::ATTR_PERMISSIONS != 0 {
+        fs.Mode = c.u32()?;
+    }
+    if flags & ls::ATTR_ACMODTIME != 0 {
+        fs.Atime = c.u32()?;
+        fs.Mtime = c.u32()?;
+    }
+    if flags & ls::ATTR_EXTENDED != 0 {
+        for _ in 0..c.u32()? {
+            fs.Extended.push((c.string()?, c.string()?));
+        }
+    }
+    Ok(fs)
+}
+
+/// ReaderAt is io.ReaderAt (returned by the FileGet handler): fewer bytes than asked for means the end of the file;
+/// zero bytes for a non-empty buffer is io.EOF. `Close` is the optional io.Closer of the Go value.
 #[async_trait::async_trait]
 pub trait ReaderAt: Send + Sync {
     async fn ReadAt(&self, buf: &mut [u8], offset: i64) -> Result<usize>;
+    async fn Close(&self) -> Result<()> {
+        Ok(())
+    }
 }
 
-/// WriterAt is io.WriterAt (returned by the FilePut handler).
+/// WriterAt is io.WriterAt (returned by the FilePut handler), with the optional io.Closer and TransferError
+/// interfaces of the Go value. All three may block, the request server calls them off the async workers.
 pub trait WriterAt: Send + Sync {
     fn WriteAt(&self, b: &[u8], offset: i64) -> Result<usize>;
+    fn Close(&self) -> Result<()> {
+        Ok(())
+    }
+    /// TransferError is called when the transfer is aborted (client crash, dropped connection) before Close.
+    fn TransferError(&self, err: &Error) {}
 }
 
 /// ListerAt does for file lists what io.ReaderAt does for files.
 pub trait ListerAt: Send + Sync {
     /// ListAt should return the number of entries copied and an io.EOF error if at end of list.
-    fn ListAt(&self, ls: &mut [Arc<crate::vendor::os::FileInfo>], offset: i64) -> (usize, Option<Error>);
+    fn ListAt(&self, ls: &mut [Arc<os::FileInfo>], offset: i64) -> (usize, Option<Error>);
+}
+
+/// FileReader is the FileGet handler: it opens a file for reading.
+#[async_trait::async_trait]
+pub trait FileReader: Send + Sync {
+    async fn Fileread(&self, r: &Request) -> Result<Arc<dyn ReaderAt>>;
+}
+
+/// FileWriter is the FilePut handler: it opens a file for writing.
+#[async_trait::async_trait]
+pub trait FileWriter: Send + Sync {
+    async fn Filewrite(&self, r: &Request) -> Result<Arc<dyn WriterAt>>;
+}
+
+/// FileCmder is the FileCmd handler: Setstat, Rename, Rmdir, Mkdir, Link, Symlink and Remove.
+#[async_trait::async_trait]
+pub trait FileCmder: Send + Sync {
+    async fn Filecmd(&self, r: &Request) -> Result<()>;
+}
+
+/// FileLister is the FileList handler: directory listings ("List") and file stats ("Stat").
+#[async_trait::async_trait]
+pub trait FileLister: Send + Sync {
+    async fn Filelist(&self, r: &Request) -> Result<Box<dyn ListerAt>>;
 }
 
 /// Handlers contains the 4 SFTP server request handlers (FileReader, FileWriter, FileCmder, FileLister).
-/// The driver (cmd.sftpDriver) implements all four; they are kept type-erased here.
 #[derive(Clone)]
 pub struct Handlers {
-    pub FileGet: Arc<dyn std::any::Any + Send + Sync>,
-    pub FilePut: Arc<dyn std::any::Any + Send + Sync>,
-    pub FileCmd: Arc<dyn std::any::Any + Send + Sync>,
-    pub FileList: Arc<dyn std::any::Any + Send + Sync>,
+    pub FileGet: Arc<dyn FileReader>,
+    pub FilePut: Arc<dyn FileWriter>,
+    pub FileCmd: Arc<dyn FileCmder>,
+    pub FileList: Arc<dyn FileLister>,
 }
 
 /// RequestServerOption is a function that configures a RequestServer.
@@ -216,30 +285,73 @@ pub fn WithRSMaxTxPacket(sz: u32) -> RequestServerOption {
     RequestServerOption { allocator: false, maxTxPacket: sz }
 }
 
+/// The byte stream a RequestServer talks over (an ssh channel).
+pub trait Stream: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Unpin {}
+impl<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Unpin> Stream for T {}
+
 /// RequestServer abstracts the sftp protocol with an http request-like protocol.
 pub struct RequestServer {
     pub handlers: Handlers,
     pub opts: RequestServerOption,
+    pub(crate) io: parking_lot::Mutex<Option<Box<dyn Stream>>>,
+    pub(crate) closed: tokio::sync::Notify,
 }
 
 /// NewRequestServer creates/allocates/returns a new RequestServer over the given channel
 /// (anything that implements io.ReadWriteCloser; here the ssh channel).
-pub fn NewRequestServer<C>(rwc: C, h: Handlers, opts: RequestServerOption) -> RequestServer {
-    // TODO(port): keep rwc and run the SFTP packet loop in Serve
-    RequestServer { handlers: h, opts }
+pub fn NewRequestServer<C: Stream + 'static>(rwc: C, h: Handlers, opts: RequestServerOption) -> RequestServer {
+    RequestServer {
+        handlers: h,
+        opts,
+        io: parking_lot::Mutex::new(Some(Box::new(rwc))),
+        closed: tokio::sync::Notify::new(),
+    }
 }
 
 impl RequestServer {
-    /// Serve requests for user session.
-    pub fn Serve(&self) -> Result<()> {
-        // The SFTP packet codec (pkg/sftp request-server) is not implemented, and no SSH transport delivers channels to it
-        // (see pkg::sftp::Server): report that instead of panicking.
-        Err(anyhow!("sftp.RequestServer.Serve: the SFTP protocol loop is not implemented in this build"))
-    }
-
     /// Close the read/write/closer to trigger exiting the main server loop.
     pub fn Close(&self) -> Result<()> {
-        // TODO(port): close the underlying channel
+        self.closed.notify_one();
         Ok(())
+    }
+}
+
+/// io.EOF as the handlers report it: the end of a file or of a directory listing.
+#[derive(Debug)]
+pub struct EofError;
+
+impl std::fmt::Display for EofError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "EOF")
+    }
+}
+
+impl std::error::Error for EofError {}
+
+/// EOF returns the io.EOF error.
+pub fn EOF() -> Error {
+    Error::new(EofError)
+}
+
+/// IsEOF - errors.Is(err, io.EOF)
+pub fn IsEOF(err: &Error) -> bool {
+    err.chain().any(|e| e.is::<EofError>())
+}
+
+/// statusFromError maps a handler error to an SSH_FXP_STATUS code and message (pkg/sftp server.go statusFromError).
+pub fn statusFromError(err: &Error) -> (u32, String) {
+    let msg = match err.downcast_ref::<StatusError>() {
+        Some(se) => se.msg.clone(),
+        None => err.to_string(),
+    };
+    if os::IsNotExist(err) {
+        return (sshFxNoSuchFile, msg);
+    }
+    if IsEOF(err) {
+        return (sshFxEOF, msg);
+    }
+    match err.downcast_ref::<StatusError>() {
+        Some(se) => (se.Code, msg),
+        None => (sshFxFailure, msg),
     }
 }

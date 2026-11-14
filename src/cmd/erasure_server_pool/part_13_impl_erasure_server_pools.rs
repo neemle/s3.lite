@@ -31,7 +31,7 @@ impl erasureServerPools {
         let cancel = ctx.clone();
         // defer cancel() -- see the end of the function
 
-        let healEntry: Arc<dyn Fn(String, metaCacheEntry, madmin::HealScanMode) -> futures::future::BoxFuture<'static, Result<()>> + Send + Sync> = {
+        let healEntry: healEntryFn = {
             let z = self.arc();
             let ctx = ctx.clone();
             let opts = opts.clone();
@@ -87,21 +87,6 @@ impl erasureServerPools {
             })
         };
 
-        // erasureObjects.listAndHeal takes a sync healEntry; bridge to the async one above.
-        // TODO(compile): needs a multi-threaded runtime (block_in_place) when called from async context.
-        let healEntrySync: Arc<dyn Fn(&str, metaCacheEntry, madmin::HealScanMode) -> Result<()> + Send + Sync> = {
-            let healEntry = healEntry.clone();
-            let handle = tokio::runtime::Handle::current();
-            Arc::new(move |bucket: &str, entry: metaCacheEntry, scanMode: madmin::HealScanMode| -> Result<()> {
-                let fut = healEntry(bucket.to_string(), entry, scanMode);
-                if tokio::runtime::Handle::try_current().is_ok() {
-                    tokio::task::block_in_place(|| handle.block_on(fut))
-                } else {
-                    handle.block_on(fut)
-                }
-            })
-        };
-
         let mut poolErrs: Vec<Vec<Option<Error>>> = (0..self.serverPools.len()).map(|_| Vec::new()).collect();
         for (idx, erasureSet) in self.serverPools.iter().enumerate() {
             if let Some(pool) = opts.Pool {
@@ -122,7 +107,7 @@ impl erasureServerPools {
                         continue;
                     }
                 }
-                let healEntry = healEntrySync.clone();
+                let healEntry = healEntry.clone();
                 let ctx = &ctx;
                 let opts = &opts;
                 futs.push(async move {

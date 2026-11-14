@@ -223,6 +223,14 @@ impl RuntimeMetrics {
 }
 
 // merge_opt merges `other` into `dst`, cloning when dst is empty.
+// Go: `if r.X == nil && other.X != nil { r.X = &X{} }; r.X.Merge(other.X)` -- merge into a fresh value, so that what the
+// type's Merge does not carry over (the interface names of NetMetrics) stays empty in the aggregate.
+pub(super) fn merge_opt_new<T: Default>(dst: &mut Option<T>, other: &Option<T>, merge: impl Fn(&mut T, &T)) {
+    if let Some(o) = other {
+        merge(dst.get_or_insert_with(T::default), o);
+    }
+}
+
 pub(super) fn merge_opt<T: Clone>(dst: &mut Option<T>, other: &Option<T>, merge: impl Fn(&mut T, &T)) {
     match (dst.as_mut(), other) {
         (_, None) => {}
@@ -239,10 +247,10 @@ impl Metrics {
         merge_opt(&mut self.OS, &other.OS, |a, b| a.Merge(b));
         merge_opt(&mut self.BatchJobs, &other.BatchJobs, |a, b| a.Merge(b));
         merge_opt(&mut self.SiteResync, &other.SiteResync, |a, b| a.Merge(b));
-        merge_opt(&mut self.Net, &other.Net, |a, b| a.Merge(b));
+        merge_opt_new(&mut self.Net, &other.Net, |a, b| a.Merge(b));
         merge_opt(&mut self.Mem, &other.Mem, |a, b| a.Merge(b));
         merge_opt(&mut self.CPU, &other.CPU, |a, b| a.Merge(b));
-        merge_opt(&mut self.RPC, &other.RPC, |a, b| a.Merge(b));
+        merge_opt_new(&mut self.RPC, &other.RPC, |a, b| a.Merge(b));
         merge_opt(&mut self.Go, &other.Go, |a, b| a.Merge(b));
     }
 }

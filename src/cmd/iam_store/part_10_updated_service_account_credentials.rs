@@ -100,7 +100,6 @@ impl IAMStoreSys {
     // ListTempAccounts - lists only temporary accounts from the cache.
     pub async fn ListTempAccounts(&self, ctx: &Context, accessKey: &str) -> Result<Vec<UserIdentity>> {
         let cache = self.rlock();
-        let _runlock = scopeguard::guard((), |_| self.runlock());
 
         let mut userExists = false;
         let mut tempAccounts: Vec<UserIdentity> = Vec::new();
@@ -134,7 +133,6 @@ impl IAMStoreSys {
     // ListServiceAccounts - lists only service accounts from the cache.
     pub async fn ListServiceAccounts(&self, ctx: &Context, accessKey: &str) -> Result<Vec<auth::Credentials>> {
         let cache = self.rlock();
-        let _runlock = scopeguard::guard((), |_| self.runlock());
 
         let mut serviceAccounts: Vec<auth::Credentials> = Vec::new();
         for (_, u) in &cache.iamUsersMap {
@@ -155,7 +153,6 @@ impl IAMStoreSys {
     // ListSTSAccounts - lists only STS accounts from the cache.
     pub async fn ListSTSAccounts(&self, ctx: &Context, accessKey: &str) -> Result<Vec<auth::Credentials>> {
         let cache = self.rlock();
-        let _runlock = scopeguard::guard((), |_| self.runlock());
 
         let mut stsAccounts: Vec<auth::Credentials> = Vec::new();
         for (_, u) in &cache.iamSTSAccountsMap {
@@ -176,9 +173,8 @@ impl IAMStoreSys {
     // ListAccessKeys - lists all access keys (sts/service accounts)
     pub async fn ListAccessKeys(&self, ctx: &Context) -> Result<Vec<auth::Credentials>> {
         let cache = self.rlock();
-        let _runlock = scopeguard::guard((), |_| self.runlock());
 
-        let mut accessKeys = self.getSTSAndServiceAccounts(cache);
+        let mut accessKeys = self.getSTSAndServiceAccounts(&cache);
         for i in 0..accessKeys.len() {
             accessKeys[i].SecretKey = String::new();
             if accessKeys[i].IsTemp() {
@@ -197,8 +193,7 @@ impl IAMStoreSys {
 
     // AddUser - adds/updates long term user account to storage.
     pub async fn AddUser(&self, ctx: &Context, accessKey: &str, ureq: madmin::AddOrUpdateUserReq) -> Result<time::Time> {
-        let cache = self.lock();
-        let _unlock = scopeguard::guard((), |_| self.unlock());
+        let mut cache = self.lock();
 
         cache.updatedAt = time::Now();
 
@@ -224,7 +219,7 @@ impl IAMStoreSys {
             ..Default::default()
         });
 
-        self.saveUserIdentity(ctx, accessKey, regUser, &mut u, vec![]).await?;
+        self.saveUserIdentity(ctx, &mut cache, accessKey, regUser, &mut u, vec![]).await?;
         cache.updateUserWithClaims(accessKey, u.clone())?;
 
         Ok(u.UpdatedAt.clone())
@@ -232,11 +227,10 @@ impl IAMStoreSys {
 
     // UpdateUserSecretKey - sets user secret key to storage.
     pub async fn UpdateUserSecretKey(&self, ctx: &Context, accessKey: &str, secretKey: &str) -> Result<()> {
-        let cache = self.lock();
-        let _unlock = scopeguard::guard((), |_| self.unlock());
+        let mut cache = self.lock();
 
         let secretKey = secretKey.to_string();
-        let r = self.editStoredIdentity(ctx, cache, accessKey, regUser, Box::new(move |stored: &mut UserIdentity| -> Result<()> {
+        let r = self.editStoredIdentity(ctx, &mut cache, accessKey, regUser, Box::new(move |stored: &mut UserIdentity| -> Result<()> {
             stored.Credentials.SecretKey = secretKey.clone();
             Ok(())
         })).await;
@@ -252,9 +246,8 @@ impl IAMStoreSys {
     // GetSTSAndServiceAccounts - returns all STS and Service account credentials.
     pub fn GetSTSAndServiceAccounts(&self) -> Vec<auth::Credentials> {
         let cache = self.rlock();
-        let _runlock = scopeguard::guard((), |_| self.runlock());
 
-        self.getSTSAndServiceAccounts(cache)
+        self.getSTSAndServiceAccounts(&cache)
     }
 
     pub fn getSTSAndServiceAccounts(&self, cache: &iamCache) -> Vec<auth::Credentials> {
@@ -279,8 +272,7 @@ impl IAMStoreSys {
     // the directory lookup did not compute, is left alone in storage and
     // dropped from the cache. It reports whether it wrote.
     pub async fn RefreshUserGroups(&self, ctx: &Context, cred: auth::Credentials, groups: Vec<String>) -> Result<bool> {
-        let cache = self.lock();
-        let _unlock = scopeguard::guard((), |_| self.unlock());
+        let mut cache = self.lock();
 
         let mut userType = svcUser;
         if !cred.IsServiceAccount() {
@@ -291,7 +283,7 @@ impl IAMStoreSys {
         }
         let parentUser = cred.ParentUser.clone();
         let groups2 = groups.clone();
-        let r = self.editStoredIdentity(ctx, cache, &cred.AccessKey, userType, Box::new(move |stored: &mut UserIdentity| -> Result<()> {
+        let r = self.editStoredIdentity(ctx, &mut cache, &cred.AccessKey, userType, Box::new(move |stored: &mut UserIdentity| -> Result<()> {
             if stored.Credentials.ParentUser != parentUser || stored.Credentials.IsExpired() {
                 return Err(errIAMIdentityGone.clone_err());
             }
@@ -320,9 +312,9 @@ impl IAMStoreSys {
     // returned; a replicated edit older than what is stored returns
     // errIAMStaleUpdate. Either way storage holds something else than the
     // cached copy, which is dropped, so a lookup loads what is stored.
-    pub async fn editStoredIdentity(&self, ctx: &Context, cache: &mut iamCache, accessKey: &str, userType: IAMUserType, edit: Box<dyn Fn(&mut UserIdentity) -> Result<()> + Send + Sync>) -> Result<(UserIdentity, bool)> {
+    pub async fn editStoredIdentity(&self, ctx: &Context, cache: &mut iamWriteGuard<'_>, accessKey: &str, userType: IAMUserType, edit: Box<dyn Fn(&mut UserIdentity) -> Result<()> + Send + Sync>) -> Result<(UserIdentity, bool)> {
         let mut op = iamIdentityEdit { UserIdentity: UserIdentity::default(), accessKey: accessKey.to_string(), edit: edit, unchanged: false };
-        let err = self.saveIAMRevision(ctx, &getUserIdentityPath(accessKey, userType), &mut op, vec![]).await;
+        let err = self.saveIAMRevision(ctx, cache, iamRevisionTarget { path: &getUserIdentityPath(accessKey, userType), opts: vec![] }, &mut op).await;
         if let Err(e) = &err {
             if errors::Is(e, &errIAMIdentityGone) || errors::Is(e, &errIAMStaleUpdate) {
                 // Storage holds something else than the cached copy: drop it.

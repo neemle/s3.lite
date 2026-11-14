@@ -271,32 +271,37 @@ pub fn iamReplicationMarker(item: &iamReplicationItem) -> (String, String) {
 }
 
 impl IAMStoreSys {
-    pub async fn savePolicyDoc(&self, ctx: &Context, policyName: &str, p: &mut PolicyDoc) -> Result<()> {
-        self.saveIAMRevision(ctx, &getPolicyDocPath(policyName), p, vec![]).await
+    pub async fn savePolicyDoc(&self, ctx: &Context, cache: &mut iamWriteGuard<'_>, policyName: &str, p: &mut PolicyDoc) -> Result<()> {
+        self.saveIAMRevision(ctx, cache, iamRevisionTarget { path: &getPolicyDocPath(policyName), opts: vec![] }, p).await
     }
 
-    pub async fn saveMappedPolicy(&self, ctx: &Context, name: &str, userType: IAMUserType, isGroup: bool, mp: &mut MappedPolicy, opts: Vec<options>) -> Result<()> {
-        self.saveIAMRevision(ctx, &getMappedPolicyPath(name, userType, isGroup), mp, opts).await
+    pub async fn saveMappedPolicy(&self, ctx: &Context, cache: &mut iamWriteGuard<'_>, key: MappedPolicyKey<'_>, mp: &mut MappedPolicy, opts: Vec<options>) -> Result<()> {
+        let path = getMappedPolicyPath(key.name, key.userType, key.isGroup);
+        self.saveIAMRevision(ctx, cache, iamRevisionTarget { path: &path, opts }, mp).await
     }
 
-    pub async fn saveUserIdentity(&self, ctx: &Context, name: &str, userType: IAMUserType, u: &mut UserIdentity, opts: Vec<options>) -> Result<()> {
-        self.saveIAMRevision(ctx, &getUserIdentityPath(name, userType), u, opts).await
+    pub async fn saveUserIdentity(&self, ctx: &Context, cache: &mut iamWriteGuard<'_>, name: &str, userType: IAMUserType, u: &mut UserIdentity, opts: Vec<options>) -> Result<()> {
+        self.saveIAMRevision(ctx, cache, iamRevisionTarget { path: &getUserIdentityPath(name, userType), opts }, u).await
     }
 
-    pub async fn saveGroupInfo(&self, ctx: &Context, name: &str, gi: &mut GroupInfo) -> Result<()> {
-        self.saveIAMRevision(ctx, &getGroupInfoPath(name), gi, vec![]).await
+    pub async fn saveGroupInfo(&self, ctx: &Context, cache: &mut iamWriteGuard<'_>, name: &str, gi: &mut GroupInfo) -> Result<()> {
+        self.saveIAMRevision(ctx, cache, iamRevisionTarget { path: &getGroupInfoPath(name), opts: vec![] }, gi).await
     }
 
-    pub async fn deletePolicyDoc(&self, ctx: &Context, name: &str) -> Result<()> {
-        self.saveIAMRevision(ctx, &getPolicyDocPath(name), &mut PolicyDoc { Version: 1, Deleted: true, ..Default::default() }, vec![]).await
+    pub async fn deletePolicyDoc(&self, ctx: &Context, cache: &mut iamWriteGuard<'_>, name: &str) -> Result<()> {
+        let target = iamRevisionTarget { path: &getPolicyDocPath(name), opts: vec![] };
+        self.saveIAMRevision(ctx, cache, target, &mut PolicyDoc { Version: 1, Deleted: true, ..Default::default() }).await
     }
 
-    pub async fn deleteMappedPolicy(&self, ctx: &Context, name: &str, userType: IAMUserType, isGroup: bool) -> Result<()> {
-        self.saveIAMRevision(ctx, &getMappedPolicyPath(name, userType, isGroup), &mut MappedPolicy { Version: 1, Deleted: true, ..Default::default() }, vec![]).await
+    pub async fn deleteMappedPolicy(&self, ctx: &Context, cache: &mut iamWriteGuard<'_>, key: MappedPolicyKey<'_>) -> Result<()> {
+        let path = getMappedPolicyPath(key.name, key.userType, key.isGroup);
+        let mut deleted = MappedPolicy { Version: 1, Deleted: true, ..Default::default() };
+        self.saveIAMRevision(ctx, cache, iamRevisionTarget { path: &path, opts: vec![] }, &mut deleted).await
     }
 
-    pub async fn deleteUserIdentity(&self, ctx: &Context, name: &str, userType: IAMUserType) -> Result<()> {
-        self.saveIAMRevision(ctx, &getUserIdentityPath(name, userType), &mut UserIdentity { Version: 1, Deleted: true, ..Default::default() }, vec![]).await
+    pub async fn deleteUserIdentity(&self, ctx: &Context, cache: &mut iamWriteGuard<'_>, name: &str, userType: IAMUserType) -> Result<()> {
+        let target = iamRevisionTarget { path: &getUserIdentityPath(name, userType), opts: vec![] };
+        self.saveIAMRevision(ctx, cache, target, &mut UserIdentity { Version: 1, Deleted: true, ..Default::default() }).await
     }
 }
 

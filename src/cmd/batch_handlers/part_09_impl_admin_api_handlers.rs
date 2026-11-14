@@ -93,7 +93,7 @@ impl adminAPIHandlers {
         });
         match enc {
             Ok(b) => {
-                if let Err(e) = w.Write(&b) {
+                if let Err(e) = w.WriteAsync(&b).await {
                     batchLogIf(&ctx, Some(&Error::from(e)), &[]);
                 }
             }

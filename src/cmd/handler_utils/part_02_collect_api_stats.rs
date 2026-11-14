@@ -213,7 +213,7 @@ pub async fn proxyRequest(ctx: &Context, w: &mut dyn xhttp::ResponseWriter, r: &
                 match std::io::Read::read(&mut body, &mut buf) {
                     Ok(0) => break,
                     Ok(n) => {
-                        if w.Write(&buf[..n]).is_err() {
+                        if w.WriteAsync(&buf[..n]).await.is_err() {
                             break;
                         }
                         if let Some(fl) = w.as_flusher() {

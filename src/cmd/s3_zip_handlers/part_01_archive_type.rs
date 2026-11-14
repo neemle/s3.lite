@@ -268,7 +268,7 @@ impl objectAPIHandlers {
             match rc.read(&mut copyBuf) {
                 Ok(0) => break,
                 Ok(n) => {
-                    if let Err(e) = w.Write(&copyBuf[..n]) {
+                    if let Err(e) = w.WriteAsync(&copyBuf[..n]).await {
                         copyErr = Some(e);
                         break;
                     }

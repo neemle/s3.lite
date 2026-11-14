@@ -12,6 +12,7 @@ use crate::vendor::url;
 use crate::vendor::path;
 use crate::vendor::errors;
 use crate::vendor::io;
+use crate::vendor::util::supervisor::spawn_supervised;
 use crate::vendor::humanize;
 use crate::madmin;
 use crate::minio_go as minio;
@@ -102,20 +103,21 @@ pub fn NewReplicationPool(ctx: Context, o: Arc<dyn ObjectLayer>, opts: replicati
     pool.ResizeLrgWorkers(maxLWorkers, 0);
     pool.ResizeWorkers(workers, 0);
     pool.ResizeFailedWorkers(failedWorkers);
-    {
-        let pool = pool.clone();
-        let ctx = ctx.clone();
-        tokio::spawn(async move { pool.resyncer.PersistToDisk(&ctx, o).await });
-    }
-    {
-        let pool = pool.clone();
-        tokio::spawn(async move { pool.processMRF().await });
-    }
-    {
-        let pool = pool.clone();
-        tokio::spawn(async move { pool.persistMRF().await });
-    }
+    spawnPoolRoutines(&pool, &ctx, o);
     pool
+}
+
+/// The three long-lived routines of the pool, supervised: a panic restarts the routine instead of ending it.
+fn spawnPoolRoutines(pool: &Arc<ReplicationPool>, ctx: &Context, o: Arc<dyn ObjectLayer>) {
+    let (p, c) = (pool.clone(), ctx.clone());
+    spawn_supervised("replication resync persist", ctx.token.clone(), move || {
+        let (p, c, o) = (p.clone(), c.clone(), o.clone());
+        async move { p.resyncer.PersistToDisk(&c, o).await }
+    });
+    let p = pool.clone();
+    spawn_supervised("replication processMRF", ctx.token.clone(), move || p.clone().processMRF());
+    let p = pool.clone();
+    spawn_supervised("replication persistMRF", ctx.token.clone(), move || p.clone().persistMRF());
 }
 
 impl ReplicationPool {
@@ -155,14 +157,14 @@ impl ReplicationPool {
     /// AddWorker adds a replication worker to the pool.
     /// An optional pointer to a tracker that will be atomically
     /// incremented when operations are running can be provided.
-    pub async fn AddWorker(self: Arc<Self>, mut input: tokio::sync::mpsc::Receiver<Box<dyn ReplicationWorkerOperation>>, opTracker: Option<Arc<AtomicI32>>) {
+    pub async fn AddWorker(self: Arc<Self>, input: ReplWorkerRx, opTracker: Option<Arc<AtomicI32>>) {
         let p = self;
         loop {
             tokio::select! {
                 _ = p.ctx.Done() => {
                     return;
                 }
-                oi = input.recv() => {
+                oi = async { input.lock().await.recv().await } => {
                     let oi = match oi {
                         None => return,
                         Some(oi) => oi,
@@ -198,14 +200,14 @@ impl ReplicationPool {
     }
 
     /// AddLargeWorker adds a replication worker to the static pool for large uploads.
-    pub async fn AddLargeWorker(self: Arc<Self>, mut input: tokio::sync::mpsc::Receiver<Box<dyn ReplicationWorkerOperation>>, opTracker: Option<Arc<AtomicI32>>) {
+    pub async fn AddLargeWorker(self: Arc<Self>, input: ReplWorkerRx, opTracker: Option<Arc<AtomicI32>>) {
         let p = self;
         loop {
             tokio::select! {
                 _ = p.ctx.Done() => {
                     return;
                 }
-                oi = input.recv() => {
+                oi = async { input.lock().await.recv().await } => {
                     let oi = match oi {
                         None => return,
                         Some(oi) => oi,
@@ -252,7 +254,10 @@ impl ReplicationPool {
             let (tx, rx) = tokio::sync::mpsc::channel::<Box<dyn ReplicationWorkerOperation>>(100000);
             lrgworkers.push(tx);
 
-            tokio::spawn(p.clone().AddLargeWorker(rx, Some(p.activeLrgWorkers.clone())));
+            let (rx, tracker, pp) = (Arc::new(tokio::sync::Mutex::new(rx)), p.activeLrgWorkers.clone(), p.clone());
+            spawn_supervised("replication large worker", p.ctx.token.clone(), move || {
+                pp.clone().AddLargeWorker(rx.clone(), Some(tracker.clone()))
+            });
         }
         while lrgworkers.len() > n {
             let worker = lrgworkers.pop().unwrap();
@@ -291,7 +296,10 @@ impl ReplicationPool {
             let (tx, rx) = tokio::sync::mpsc::channel::<Box<dyn ReplicationWorkerOperation>>(10000);
             workers.push(tx);
 
-            tokio::spawn(p.clone().AddWorker(rx, Some(p.activeWorkers.clone())));
+            let (rx, tracker, pp) = (Arc::new(tokio::sync::Mutex::new(rx)), p.activeWorkers.clone(), p.clone());
+            spawn_supervised("replication worker", p.ctx.token.clone(), move || {
+                pp.clone().AddWorker(rx.clone(), Some(tracker.clone()))
+            });
         }
         while workers.len() > n {
             let worker = workers.pop().unwrap();
@@ -352,7 +360,8 @@ impl ReplicationPool {
 
         while p.mrfWorkerSize.load(Ordering::SeqCst) < n {
             p.mrfWorkerSize.fetch_add(1, Ordering::SeqCst);
-            tokio::spawn(p.clone().AddMRFWorker());
+            let pp = p.clone();
+            spawn_supervised("replication MRF worker", p.ctx.token.clone(), move || pp.clone().AddMRFWorker());
         }
         while p.mrfWorkerSize.load(Ordering::SeqCst) > n {
             p.mrfWorkerSize.fetch_sub(1, Ordering::SeqCst);
@@ -361,5 +370,8 @@ impl ReplicationPool {
         }
     }
 }
+
+/// Receiver of one worker queue, shared between the restarts of a supervised worker.
+pub type ReplWorkerRx = Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<Box<dyn ReplicationWorkerOperation>>>>;
 
 pub const minLargeObjSize: i64 = 128 * humanize::MiByte as i64; // 128MiB

@@ -96,13 +96,13 @@ impl stsAPIHandlers {
         }
 
         // Validate JWT; check clientID in claims matches the one associated with the roleArn
-        // Validate takes a serde_json::Map and is async; the config guard is not Send, so drive it to completion in place.
+        // Validate takes a serde_json::Map and is async: awaited while holding the config read lock, as Go does.
         let mut claimsMap: serde_json::Map<String, serde_json::Value> = claims.0.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
         let dsecs = r.Form.Get(stsDurationSeconds);
-        let validated = tokio::task::block_in_place(|| {
+        let validated = {
             let cfg = globalIAMSys.OpenIDConfig.read();
-            tokio::runtime::Handle::current().block_on(cfg.Validate(roleArn.clone(), &token, &accessToken, &dsecs, &mut claimsMap))
-        });
+            cfg.Validate(roleArn.clone(), &token, &accessToken, &dsecs, &mut claimsMap).await
+        };
         for (k, v) in claimsMap {
             claims.0.insert(k, v);
         }

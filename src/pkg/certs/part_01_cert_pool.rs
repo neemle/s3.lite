@@ -200,6 +200,21 @@ pub(super) async fn recvSig(_s: &mut Option<SigStream>) {
     std::future::pending::<()>().await
 }
 
+/// set once a certs.Manager listens to SIGHUP (reloads the certificates): the signal must not end the process then.
+static SIGHUP_RELOADS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// sighupReloadsCerts - whether SIGHUP reloads TLS certificates (certs.Manager.ReloadOnSignal(SIGHUP) is active).
+pub fn sighupReloadsCerts() -> bool {
+    SIGHUP_RELOADS.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+// markSighupReload - remembers that a listener for SIGHUP (signal 1) is installed.
+fn markSighupReload(sig: Option<i32>, installed: bool) {
+    if sig == Some(1) && installed {
+        SIGHUP_RELOADS.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
 /// spawnReloader runs `reload` every `interval()` (if given) and each time the signal `sig`
 /// (if given) is delivered, until `token` is canceled. Runs on its own thread with a private
 /// current-thread runtime so it works with or without an ambient tokio runtime.
@@ -220,6 +235,7 @@ pub(super) fn spawnReloader(
                 sig.and_then(|s| tokio::signal::unix::signal(tokio::signal::unix::SignalKind::from_raw(s)).ok());
             #[cfg(not(unix))]
             let mut sigs: Option<SigStream> = None;
+            markSighupReload(sig, sigs.is_some());
             let mut last = std::time::Instant::now();
             loop {
                 tokio::select! {

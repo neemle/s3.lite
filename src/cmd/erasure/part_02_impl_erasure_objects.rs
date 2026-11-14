@@ -155,7 +155,7 @@ impl erasureObjects {
                     let _ = w.Run(move || -> Result<()> {
                         let wait = deleteCleanupSleeper.Timer(&ctx);
                         let _ = removeAll(&pathJoin(&[&drivePath, minioMetaTmpDeletedBucket, &ddir]));
-                        wait();
+                        crate::vendor::util::block_on(wait);
                         Ok(())
                     }).await;
                 }

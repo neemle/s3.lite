@@ -2,6 +2,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
+use crate::vendor::util::supervisor::spawn_supervised;
 use std::time::Instant;
 use tokio_util::sync::CancellationToken;
 
@@ -114,7 +115,10 @@ pub fn NewMonitor(ctx: CancellationToken, numNodes: u64) -> Arc<Monitor> {
         NodeCount: numNodes,
     });
     let m2 = m.clone();
-    tokio::spawn(async move { m2.trackEWMA().await });
+    spawn_supervised("bandwidth moving average", m.ctx.clone(), move || {
+        let m2 = m2.clone();
+        async move { m2.trackEWMA().await }
+    });
     m
 }
 
@@ -189,7 +193,9 @@ impl Monitor {
     }
 
     pub async fn trackEWMA(&self) {
-        let mut ticker = self.bucketMovingAvgTicker.lock().take().unwrap();
+        // A restart after a panic finds the ticker taken: start a fresh one.
+        let taken = self.bucketMovingAvgTicker.lock().take();
+        let mut ticker = taken.unwrap_or_else(|| tokio::time::interval(Duration::from_secs(2)));
         loop {
             tokio::select! {
                 _ = ticker.tick() => {

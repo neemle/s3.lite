@@ -244,7 +244,7 @@ impl storageRESTServer {
             match rc.read(&mut cbuf).await {
                 Ok(0) => break None,
                 Ok(n) => {
-                    if let Err(e) = ww.Write(&cbuf[..n]) {
+                    if let Err(e) = ww.WriteAsync(&cbuf[..n]).await {
                         break Some(e);
                     }
                 }

@@ -34,13 +34,13 @@ pub trait IoWriter: Write + Send {
 pub trait IoWriteCloser: IoWriter + IoCloser {}
 impl<T: IoWriter + IoCloser + ?Sized> IoWriteCloser for T {}
 
-// io_ReadFull - stand-in for io.ReadFull; both io.EOF and io.ErrUnexpectedEOF are reported as
-// ErrorKind::UnexpectedEof.
+// io_ReadFull - stand-in for io.ReadFull; both io.EOF (nothing read) and io.ErrUnexpectedEOF (a short read) are reported as
+// ErrorKind::UnexpectedEof, with Go's two texts "EOF" and "unexpected EOF".
 pub fn io_ReadFull(r: &mut dyn Read, buf: &mut [u8]) -> (usize, Option<std::io::Error>) {
     let mut n = 0;
     while n < buf.len() {
         match r.read(&mut buf[n..]) {
-            Ok(0) => return (n, Some(std::io::Error::from(std::io::ErrorKind::UnexpectedEof))),
+            Ok(0) => return (n, Some(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, if n == 0 { "EOF" } else { "unexpected EOF" }))),
             Ok(m) => n += m,
             Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
             Err(e) => return (n, Some(e)),

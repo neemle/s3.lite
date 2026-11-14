@@ -87,8 +87,7 @@ impl IAMStoreSys {
             }
         }
 
-        let cache = self.lock();
-        let _unlock = scopeguard::guard((), |_| self.unlock());
+        let mut cache = self.lock();
 
         // We should only update the in-memory cache if there were no changes
         // to the in-memory cache since the disk loading began. If there
@@ -140,7 +139,7 @@ pub struct IAMStoreSys {
 
     // Serialize cache writers independently of readers, so persistence can
     // release the cache lock without another writer invalidating its state.
-    pub writeMu: parking_lot::Mutex<()>,
+    pub writeMu: Arc<parking_lot::Mutex<()>>,
 
     pub group: Option<Arc<singleflight::Group>>,
     pub policy: Option<Arc<singleflight::Group>>,
@@ -168,17 +167,54 @@ impl iamMappingLoader for IAMStoreSys {
     }
 }
 
-impl IAMStoreSys {
-    pub fn lock(&self) -> &mut iamCache {
-        // TODO(port): sync.Mutex held across lock/unlock pair (guard stashed in the struct in Go)
-        std::mem::forget(self.writeMu.lock());
-        self.IAMStorageAPI.lock()
+/// Write access to the IAM cache, Go's `store.lock()` / `defer store.unlock()` pair as an RAII guard: `writeMu` is
+/// taken first, then the cache write lock, and both are released on drop (cache first, then `writeMu`), exactly
+/// the order of Go's `lock()`/`unlock()`. `unlockCache`/`relockCache` are Go's temporary `IAMStorageAPI.unlock()` /
+/// `IAMStorageAPI.lock()` around a storage read that keeps `writeMu` (writers stay serialized, readers proceed).
+pub struct iamWriteGuard<'a> {
+    cache: Option<parking_lot::RwLockWriteGuard<'a, iamCache>>,
+    lock: &'a parking_lot::RwLock<iamCache>,
+    _writeMu: parking_lot::MutexGuard<'a, ()>,
+}
+
+impl iamWriteGuard<'_> {
+    /// Releases the cache lock only; `writeMu` stays held. The cache is unreachable until `relockCache`.
+    pub fn unlockCache(&mut self) {
+        self.cache = None;
     }
 
-    pub fn unlock(&self) {
-        self.IAMStorageAPI.unlock();
-        // SAFETY: paired with the forgotten guard in lock()
-        unsafe { self.writeMu.force_unlock() };
+    /// Takes the cache write lock back after `unlockCache`.
+    pub fn relockCache(&mut self) {
+        if self.cache.is_none() {
+            self.cache = Some(self.lock.write());
+        }
+    }
+}
+
+impl std::ops::Deref for iamWriteGuard<'_> {
+    type Target = iamCache;
+    fn deref(&self) -> &iamCache {
+        self.cache.as_deref().expect("IAM cache lock released: relockCache before touching the cache")
+    }
+}
+
+impl std::ops::DerefMut for iamWriteGuard<'_> {
+    fn deref_mut(&mut self) -> &mut iamCache {
+        self.cache.as_deref_mut().expect("IAM cache lock released: relockCache before touching the cache")
+    }
+}
+
+impl IAMStoreSys {
+    /// Go's `store.lock()`: `writeMu`, then the cache write lock; released when the guard drops.
+    pub fn lock(&self) -> iamWriteGuard<'_> {
+        let writeMu = self.writeMu.lock();
+        let lock: &parking_lot::RwLock<iamCache> = self.IAMStorageAPI.cacheLock();
+        iamWriteGuard { cache: Some(lock.write()), lock, _writeMu: writeMu }
+    }
+
+    /// The cache read lock (Go's `store.rlock()`; it does not take `writeMu`); released when the guard drops.
+    pub fn rlock(&self) -> parking_lot::RwLockReadGuard<'_, iamCache> {
+        self.IAMStorageAPI.cacheLock().read()
     }
 
     // HasWatcher - returns if the storage system has a watcher.
@@ -190,7 +226,6 @@ impl IAMStoreSys {
     // GetUser - fetches credential from memory.
     pub fn GetUser(&self, user: &str) -> (UserIdentity, bool) {
         let cache = self.rlock();
-        let _runlock = scopeguard::guard((), |_| self.runlock());
 
         let mut u = cache.iamUsersMap.get(user).cloned();
         if u.is_none() {
@@ -211,7 +246,6 @@ impl IAMStoreSys {
     // GetMappedPolicy - fetches mapped policy from memory.
     pub fn GetMappedPolicy(&self, name: &str, isGroup: bool) -> (MappedPolicy, bool) {
         let cache = self.rlock();
-        let _runlock = scopeguard::guard((), |_| self.runlock());
 
         if isGroup {
             let (v, ok) = cache.cachedMappedPolicy(name, regUser, true);
@@ -224,8 +258,7 @@ impl IAMStoreSys {
     // change (e.g. peer notification for object storage and etcd watch
     // notification).
     pub async fn GroupNotificationHandler(&self, ctx: &Context, group: &str) -> Result<()> {
-        let cache = self.lock();
-        let _unlock = scopeguard::guard((), |_| self.unlock());
+        let mut cache = self.lock();
 
         let err = self.loadGroup(ctx, group, &mut cache.iamGroupsMap).await;
         let isNoSuchGroup = match &err {
@@ -269,7 +302,6 @@ impl IAMStoreSys {
         }
 
         let cache = self.rlock();
-        let _runlock = scopeguard::guard((), |_| self.runlock());
 
         let getPolicies = || async {
             // The read lock taken above is the one that covers this access (taking another one here, and never
@@ -305,10 +337,9 @@ impl IAMStoreSys {
             return Err(errInvalidArgument.clone_err());
         }
 
-        let cache = self.lock();
-        let _unlock = scopeguard::guard((), |_| self.unlock());
+        let mut cache = self.lock();
 
-        self.checkIAMRevision(ctx, &getGroupInfoPath(group), false).await?;
+        self.checkIAMRevision(ctx, &mut cache, &getGroupInfoPath(group), false).await?;
 
         let mut gi = match cache.iamGroupsMap.get(group) {
             Some(gi) => gi.clone(),
@@ -326,7 +357,7 @@ impl IAMStoreSys {
         aerr?;
         gi = ngi;
 
-        self.saveGroupInfo(&context::WithValue(ctx, iamGroupMutationKey {}, iamGroupMutation { Members: members.clone(), ..Default::default() }), group, &mut gi).await?;
+        self.saveGroupInfo(&context::WithValue(ctx, iamGroupMutationKey {}, iamGroupMutation { Members: members.clone(), ..Default::default() }), &mut cache, group, &mut gi).await?;
 
         cache.iamGroupsMap.insert(group.to_string(), gi.clone());
 
@@ -340,7 +371,7 @@ impl IAMStoreSys {
 
 // helper function - does not take any locks. Updates only cache if
 // updateCacheOnly is set.
-pub async fn removeMembersFromGroup(ctx: &Context, store: &IAMStoreSys, cache: &mut iamCache, group: &str, members: &[String], updateCacheOnly: bool) -> Result<time::Time> {
+pub async fn removeMembersFromGroup(ctx: &Context, store: &IAMStoreSys, cache: &mut iamWriteGuard<'_>, group: &str, members: &[String], updateCacheOnly: bool) -> Result<time::Time> {
     let mut gi = match cache.iamGroupsMap.get(group) {
         None => return Err(errNoSuchGroup.clone_err()),
         Some(gi) => gi.clone(),
@@ -352,7 +383,7 @@ pub async fn removeMembersFromGroup(ctx: &Context, store: &IAMStoreSys, cache: &
 
     gi.UpdatedAt = UTCNow();
     if !updateCacheOnly {
-        store.saveGroupInfo(&context::WithValue(ctx, iamGroupMutationKey {}, iamGroupMutation { Members: members.to_vec(), Remove: true, ..Default::default() }), group, &mut gi).await?;
+        store.saveGroupInfo(&context::WithValue(ctx, iamGroupMutationKey {}, iamGroupMutation { Members: members.to_vec(), Remove: true, ..Default::default() }), cache, group, &mut gi).await?;
     }
     cache.iamGroupsMap.insert(group.to_string(), gi.clone());
 

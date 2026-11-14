@@ -4,9 +4,12 @@
 //! to be mountable by either binary after the other one was killed half way.
 //!  * pool_*_decom_p2_killed.bin     .minio.sys/pool.bin: pool 2 (index 1) decommission SIGKILLed with buckets queued;
 //!  * rebalance_*_killed.bin         .minio.sys/rebalance.bin: rebalance SIGKILLed mid bucket;
-//!  * mrf_*_list.bin                 .minio.sys/buckets/.heal/mrf/list.bin: header + queued partial operations.
+//!  * mrf_*_list.bin                 .minio.sys/buckets/.heal/mrf/list.bin: header + queued partial operations;
+//!  * pool_*_decom_p2_canceled.bin   pool.bin after the admin API canceled the pool 2 decommission half way;
+//!  * rebalance_*_ms_stopped.bin     rebalance.bin of 2 pools x 2 sets, rebalance stopped through the admin API.
 
 use silo::cmd::*;
+use silo::vendor::time::GoTime;
 use std::path::PathBuf;
 
 fn fx(name: &str) -> Vec<u8> {
@@ -123,4 +126,71 @@ fn mrf_list_bin_layout_written_by_rust_equals_go() {
     let go = shape(&value(&mrf_ops("mrf_go_list.bin")[0].1));
     let rust = shape(&value(&mrf_ops("mrf_rust_list.bin")[0].1));
     assert_eq!(go, rust);
+}
+
+#[test]
+fn pool_bin_of_a_canceled_decommission_is_read_and_rewritten_identically() {
+    for name in ["pool_go_decom_p2_canceled.bin", "pool_rust_decom_p2_canceled.bin"] {
+        let (pm, body) = pool_meta(name);
+        assert!(pm.Pools[0].Decommission.is_none(), "{}", name);
+        let d = pm.Pools[1].Decommission.as_ref().unwrap_or_else(|| panic!("{}: no decommission info", name));
+        assert!(d.Canceled && !d.Complete && !d.Failed, "{}: canceled only", name);
+        assert!(d.StartTime.IsZero(), "{}: cancel resets the start time", name);
+        assert!(!d.QueuedBuckets.is_empty(), "{}: the bucket queue is kept", name);
+        assert!(pm.returnResumablePools().is_empty(), "{}: a canceled decommission is not resumed at startup", name);
+        assert_eq!(pm.MarshalMsg(Vec::new()).unwrap(), body, "{}: re-encode must be byte identical", name);
+    }
+}
+
+#[test]
+fn pool_bin_layout_of_a_canceled_decommission_written_by_rust_equals_go() {
+    let go = shape(&value(&pool_meta("pool_go_decom_p2_canceled.bin").1));
+    let rust = shape(&value(&pool_meta("pool_rust_decom_p2_canceled.bin").1));
+    assert_eq!(go, rust);
+    // a canceled pool.bin has the layout of a running one: only values change
+    assert_eq!(go, shape(&value(&pool_meta("pool_go_decom_p2_killed.bin").1)));
+}
+
+#[test]
+fn canceling_a_killed_decommission_gives_the_state_both_sides_wrote() {
+    for name in ["pool_go_decom_p2_killed.bin", "pool_rust_decom_p2_killed.bin"] {
+        let (mut pm, _) = pool_meta(name);
+        assert!(pm.DecommissionCancel(1), "{}", name);
+        let d = pm.Pools[1].Decommission.as_ref().unwrap();
+        assert!(d.Canceled && !d.Complete && !d.Failed && d.StartTime.IsZero(), "{}", name);
+        assert!(!pm.DecommissionCancel(1), "{}: a second cancel changes nothing", name);
+        assert!(!pm.DecommissionCancel(0), "{}: pool 1 has no decommission to cancel", name);
+        assert_eq!(shape(&value(&pm.MarshalMsg(Vec::new()).unwrap())), shape(&value(&pool_meta("pool_go_decom_p2_canceled.bin").1)));
+    }
+}
+
+#[test]
+fn rebalance_bin_of_a_stopped_multi_set_rebalance_is_read_and_rewritten_identically() {
+    for name in ["rebalance_go_ms_stopped.bin", "rebalance_rust_ms_stopped.bin"] {
+        let (rm, body) = rebal(name);
+        assert!(!rm.StoppedAt.IsZero(), "{}: stop time", name);
+        assert_eq!(rm.PoolStats.len(), 2, "{}", name);
+        let p1 = rm.PoolStats[0].as_ref().unwrap_or_else(|| panic!("{}: pool 1 stats", name));
+        assert!(p1.Participating && p1.Info.Status == rebalStopped, "{}: pool 1 stopped", name);
+        assert!(!p1.Info.StartTime.IsZero() && !p1.Info.EndTime.IsZero(), "{}", name);
+        let p2 = rm.PoolStats[1].as_ref().unwrap_or_else(|| panic!("{}: pool 2 stats", name));
+        assert!(!p2.Participating && p2.Info.Status == rebalNone, "{}: pool 2 takes no part", name);
+        assert_eq!(rm.MarshalMsg(Vec::new()).unwrap(), body, "{}: re-encode must be byte identical", name);
+    }
+}
+
+#[test]
+fn rebalance_bin_layout_of_a_stopped_multi_set_rebalance_written_by_rust_equals_go() {
+    let go = shape(&value(&rebal("rebalance_go_ms_stopped.bin").1));
+    assert_eq!(go, shape(&value(&rebal("rebalance_rust_ms_stopped.bin").1)));
+    assert_eq!(go, shape(&value(&rebal("rebalance_go_killed.bin").1)));
+}
+
+#[test]
+fn rebalance_eta_of_a_pool_that_moved_nothing_is_min_int64_like_go_on_amd64() {
+    assert_eq!(goFloatToDuration(f64::INFINITY), i64::MIN);
+    assert_eq!(goFloatToDuration(f64::NAN), i64::MIN);
+    assert_eq!(goFloatToDuration(-f64::INFINITY), i64::MIN);
+    assert_eq!(goFloatToDuration(1.5e9), 1_500_000_000);
+    assert_eq!(goFloatToDuration(-2.9), -2);
 }

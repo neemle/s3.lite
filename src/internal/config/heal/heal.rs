@@ -151,8 +151,9 @@ pub fn LookupConfig(kvs: &config::KVS) -> Result<Config> {
 
     cfg.Bitrot = bitrot;
 
-    cfg.Sleep = match crate::pkg::time::ParseDuration(&env::Get(EnvSleep, &kvs.GetWithDefault(Sleep, &DefaultKVS))) {
-        Ok(v) => v,
+    // a negative sleep returns at once, like zero
+    cfg.Sleep = match crate::pkg::time::ParseSignedDuration(&env::Get(EnvSleep, &kvs.GetWithDefault(Sleep, &DefaultKVS))) {
+        Ok(v) => v.Std(),
         Err(err) => return Err(anyhow!("'heal:max_sleep' value invalid: {}", err)),
     };
     cfg.IOCount = match env::Get(EnvIOCount, &kvs.GetWithDefault(IOCount, &DefaultKVS)).parse::<i64>() {

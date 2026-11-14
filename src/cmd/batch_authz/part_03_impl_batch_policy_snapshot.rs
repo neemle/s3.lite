@@ -20,37 +20,13 @@ use crate::vendor::xsync;
 use super::*;
 
 impl batchPolicySnapshot {
-    pub fn release(&self) {
-        self.runlock();
-        // writeMu.Unlock() (guard was forgotten in batchSnapshot)
-        unsafe { self.writeMu.force_unlock(); }
-    }
-
-    // read runs one storage read without the cache lock, bounded by the job's
-    // context and batchIAMLoadTimeout. Concurrent reads (the group fallback of
-    // policyDBGetGroups) release the lock before the first and take it back
-    // after the last.
+    // read runs one storage read, bounded by the job's context and batchIAMLoadTimeout. The snapshot keeps
+    // its cache read lock for the whole read (see batchPolicySnapshot): no writer can be waiting for it.
     pub async fn read<F, Fut>(&self, fn_: F) -> Result<()>
     where
         F: FnOnce(Context) -> Fut,
         Fut: std::future::Future<Output = Result<()>>,
     {
-        {
-            let _g = self.mu.lock();
-            let mut reads = self.reads.lock();
-            if *reads == 0 {
-                self.runlock();
-            }
-            *reads += 1;
-        }
-        scopeguard::defer! {
-            let _g = self.mu.lock();
-            let mut reads = self.reads.lock();
-            *reads -= 1;
-            if *reads == 0 {
-                self.rlock();
-            }
-        }
         // context.WithTimeout(s.ctx, batchIAMLoadTimeout)
         let (ctx, cancel) = self.ctx.WithTimeout(batchIAMLoadTimeout);
         scopeguard::defer! { cancel(); }
@@ -59,8 +35,8 @@ impl batchPolicySnapshot {
 
     // The cache the snapshot holds the read lock of. policyDBGet stores lazily loaded
     // mappings into it under that read lock, as in Go (the mapping maps are concurrent maps).
-    pub fn cache(&self) -> &'static iamCache {
-        self.cache
+    pub fn cache(&self) -> &iamCache {
+        &self.cache
     }
 
     // mappedPolicies returns the policies mapped to name and to the groups.

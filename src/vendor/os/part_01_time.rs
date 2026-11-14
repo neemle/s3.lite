@@ -225,7 +225,21 @@ impl PathError {
 
 impl std::fmt::Display for PathError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{} {}: {}", self.Op, self.Path, self.Err)
+        write!(f, "{} {}: {}", self.Op, self.Path, errnoText(&self.Err))
+    }
+}
+
+// the text of a syscall error as Go prints it ("no such file or directory"): the libc message without the
+// " (os error N)" suffix Rust appends, first letter in lower case
+fn errnoText(e: &Error) -> String {
+    match e.downcast_ref::<std::io::Error>() {
+        Some(io) if io.raw_os_error().is_some() => {
+            let s = io.to_string();
+            let s = s.split(" (os error").next().unwrap_or("");
+            let mut c = s.chars();
+            c.next().map(|f| f.to_lowercase().chain(c).collect()).unwrap_or_default()
+        }
+        _ => e.to_string(),
     }
 }
 

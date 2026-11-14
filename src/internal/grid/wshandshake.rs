@@ -142,6 +142,10 @@ pub fn wsParseResponseHead(head: &[u8]) -> Result<wsResponseHead> {
     if !proto.starts_with("HTTP/1.") {
         return Err(anyhow!("ws: malformed HTTP response"));
     }
+    // gobwas Dialer.Upgrade: only HTTP/1.1 answers an upgrade (what a TLS server says to a plain HTTP client is HTTP/1.0).
+    if proto != "HTTP/1.1" {
+        return Err(anyhow!("handshake error: bad HTTP protocol version"));
+    }
     let status: u16 = code.parse().map_err(|_| anyhow!("ws: malformed HTTP response"))?;
     let mut header = Vec::new();
     for l in lines {

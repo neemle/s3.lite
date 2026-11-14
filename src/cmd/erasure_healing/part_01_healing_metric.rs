@@ -33,9 +33,13 @@ pub(super) fn errEq(err: &Option<Error>, sentinel: &dyn crate::vendor::errors::E
     }
 }
 
+/// The per-entry heal callback of `listAndHeal`: Go's `healEntry func(bucket string, entry metaCacheEntry, scanMode) error`,
+/// asynchronous because healing an entry does storage I/O (the lister awaits it, nothing blocks a worker thread).
+pub type healEntryFn = Arc<dyn Fn(String, metaCacheEntry, madmin::HealScanMode) -> futures::future::BoxFuture<'static, Result<()>> + Send + Sync>;
+
 impl erasureObjects {
     // List a prefix or a single object versions and heal
-    pub async fn listAndHeal(&self, ctx: &Context, bucket: &str, prefix: &str, recursive: bool, scanMode: madmin::HealScanMode, healEntry: Arc<dyn Fn(&str, metaCacheEntry, madmin::HealScanMode) -> Result<()> + Send + Sync>) -> Result<()> {
+    pub async fn listAndHeal(&self, ctx: &Context, bucket: &str, prefix: &str, recursive: bool, scanMode: madmin::HealScanMode, healEntry: healEntryFn) -> Result<()> {
         let (ctx, cancel) = context::WithCancel(ctx);
         // defer cancel() -- see the end of this function
 
@@ -75,10 +79,13 @@ impl erasureObjects {
                     if !recursive && prefix != entry.name {
                         return Box::pin(async {});
                     }
-                    if let Err(err) = healEntry(&bucket, entry, scanMode) {
-                        cancel();
-                    }
-                    Box::pin(async {})
+                    let healed = healEntry(bucket.clone(), entry, scanMode);
+                    let cancel = cancel.clone();
+                    Box::pin(async move {
+                        if healed.await.is_err() {
+                            cancel();
+                        }
+                    })
                 })
             }),
             partial: Some({
@@ -107,10 +114,13 @@ impl erasureObjects {
                     if !recursive && prefix != entry.name {
                         return Box::pin(async {});
                     }
-                    if let Err(err) = healEntry(&bucket, entry, scanMode) {
-                        cancel();
-                    }
-                    Box::pin(async {})
+                    let healed = healEntry(bucket.clone(), entry, scanMode);
+                    let cancel = cancel.clone();
+                    Box::pin(async move {
+                        if healed.await.is_err() {
+                            cancel();
+                        }
+                    })
                 })
             }),
             finished: None,

@@ -4,6 +4,7 @@ use super::*;
 use crate::prelude::*;
 use crate::internal::config;
 use crate::pkg::env;
+use crate::pkg::time::{ParseSignedDuration, SignedDuration};
 
 // Batch job environment variables
 pub const ReplicationWorkersWait: &str = "replication_workers_wait";
@@ -104,32 +105,32 @@ pub fn LookupConfig(kvs: &config::KVS) -> Result<Config> {
     cfg.KeyRotationWorkersWait = Duration::ZERO;
     cfg.ExpirationWorkersWait = Duration::ZERO;
 
-    // TODO(port): Go time.Duration is signed; the `< 0` checks below need a signed duration type from pkg::time
-    let rduration = crate::pkg::time::ParseDuration(&env::Get(EnvReplicationWorkersWait, &kvs.GetWithDefault(ReplicationWorkersWait, &DefaultKVS)))?;
-    if rduration < Duration::ZERO {
+    let rduration = ParseSignedDuration(&env::Get(EnvReplicationWorkersWait, &kvs.GetWithDefault(ReplicationWorkersWait, &DefaultKVS)))?;
+    if rduration.IsNegative() {
         return Err(config::ErrInvalidBatchReplicationWorkersWait(None).into());
     }
 
-    let kduration = crate::pkg::time::ParseDuration(&env::Get(EnvKeyRotationWorkersWait, &kvs.GetWithDefault(KeyRotationWorkersWait, &DefaultKVS)))?;
-    if kduration < Duration::ZERO {
+    let kduration = ParseSignedDuration(&env::Get(EnvKeyRotationWorkersWait, &kvs.GetWithDefault(KeyRotationWorkersWait, &DefaultKVS)))?;
+    if kduration.IsNegative() {
         return Err(config::ErrInvalidBatchKeyRotationWorkersWait(None).into());
     }
 
-    let eduration = crate::pkg::time::ParseDuration(&env::Get(EnvKeyExpirationWorkersWait, &kvs.GetWithDefault(ExpirationWorkersWait, &DefaultKVS)))?;
-    if eduration < Duration::ZERO {
+    let eduration = ParseSignedDuration(&env::Get(EnvKeyExpirationWorkersWait, &kvs.GetWithDefault(ExpirationWorkersWait, &DefaultKVS)))?;
+    if eduration.IsNegative() {
         return Err(config::ErrInvalidBatchExpirationWorkersWait(None).into());
     }
 
-    if rduration > Duration::ZERO {
-        cfg.ReplicationWorkersWait = rduration;
+    // (not negative here: the checks above)
+    if rduration > SignedDuration::ZERO {
+        cfg.ReplicationWorkersWait = rduration.Std();
     }
 
-    if kduration > Duration::ZERO {
-        cfg.KeyRotationWorkersWait = kduration;
+    if kduration > SignedDuration::ZERO {
+        cfg.KeyRotationWorkersWait = kduration.Std();
     }
 
-    if eduration > Duration::ZERO {
-        cfg.ExpirationWorkersWait = eduration;
+    if eduration > SignedDuration::ZERO {
+        cfg.ExpirationWorkersWait = eduration.Std();
     }
 
     Ok(cfg)

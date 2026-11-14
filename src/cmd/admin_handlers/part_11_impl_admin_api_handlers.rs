@@ -41,8 +41,26 @@ use crate::pkg::net as xnet;
 use crate::pkg::policy;
 use super::*;
 
-// Minimum gap between the first healthinfo message (version, deployment id) and the next one, see HealthInfoHandler.
-pub const healthInfoFirstGapMs: u64 = 100;
+// healthInfoFirstMessage pads the first healthinfo message (version, deployment id) with spaces to a power of two
+// (at least 512 bytes). madmin.ServerHealthInfo decodes this message with a json.Decoder and throws the decoder away: every
+// byte it read beyond the message is lost, and a message that is cut in two there makes `mc support diag` wait forever for
+// the last one. Go's json decoder fills its buffer in steps whose running total is 64, 128, 256, 512, 1024, ... bytes (the
+// classic one reads 512 first): a first message that fills such a total (JSON, spaces, newline) is never followed by a byte
+// of the next message in the same Read, whatever the timing. Go gets the same effect by chance, from collectors that are
+// slower than the client's first Read. Spaces between values are insignificant to every JSON stream reader (Go itself
+// writes " " keepalives).
+pub fn healthInfoFirstMessage(mut msg: Vec<u8>) -> Vec<u8> {
+    let mut size = 512;
+    while size <= msg.len() {
+        size *= 2;
+    }
+    let newline = msg.pop() == Some(b'\n');
+    msg.resize(size - 1, b' ');
+    if newline {
+        msg.push(b'\n');
+    }
+    msg
+}
 
 impl adminAPIHandlers {
     // HealthInfoHandler - GET /minio/admin/v3/healthinfo
@@ -82,7 +100,7 @@ impl adminAPIHandlers {
                 healthInfo.Error = String::from_utf8_lossy(&encodedErrorResponse).to_string();
                 let mut b = serde_json::to_vec(&healthInfo).unwrap_or_default();
                 b.push(b'\n');
-                if let Err(e) = w.Write(&b) {
+                if let Err(e) = w.WriteAsync(&b).await {
                     adminLogIf(&ctx, &anyhow::Error::from(e), &[]);
                 }
             }};
@@ -91,8 +109,8 @@ impl adminAPIHandlers {
         let mut deadline = Duration::from_secs(10); // Default deadline is 10secs for health diagnostics.
         let dstr = query.Get("deadline");
         if dstr != "" {
-            match time::ParseDuration(&dstr) {
-                Ok(d) => deadline = d,
+            match crate::pkg::time::ParseSignedDuration(&dstr) {
+                Ok(d) => deadline = d.Std(),
                 Err(err) => {
                     errResp!(err);
                     return;
@@ -132,24 +150,19 @@ impl adminAPIHandlers {
                     };
                     let mut b = serde_json::to_vec(&oinfo).unwrap_or_default();
                     b.push(b'\n');
-                    if let Err(err) = w.Write(&b) {
+                    if !firstSent {
+                        firstSent = true;
+                        b = healthInfoFirstMessage(b);
+                    }
+                    if let Err(err) = w.WriteAsync(&b).await {
                         return;
                     }
                     // Go's healthInfoCh is unbuffered, so len(healthInfoCh) is always 0 and every message is flushed on
                     // its own. This channel has one slot, hence the flush is unconditional.
                     xhttp::Flush(w);
-                    if !firstSent {
-                        firstSent = true;
-                        // madmin.ServerHealthInfo decodes the first message (version) with a json.Decoder whose read
-                        // buffer is thrown away afterwards: every later message that is already buffered on the
-                        // client when it reads the first one is lost, and `mc support diag` then waits forever for
-                        // the last message. Go's collectors take long enough to keep the messages apart; these are
-                        // fast, so keep them apart.
-                        tokio::time::sleep(Duration::from_millis(healthInfoFirstGapMs)).await;
-                    }
                 }
                 _ = ticker.tick() => {
-                    if let Err(err) = w.Write(b" ") {
+                    if let Err(err) = w.WriteAsync(b" ").await {
                         return;
                     }
                     xhttp::Flush(w);

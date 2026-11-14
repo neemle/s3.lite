@@ -124,7 +124,7 @@ impl NotificationSys {
                     continue;
                 };
                 wg.spawn(move || {
-                    *slot = client.restClient.HealthCheckFn();
+                    *slot = crate::vendor::util::block_on(client.restClient.HealthCheckFn());
                 });
             }
         });

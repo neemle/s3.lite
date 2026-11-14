@@ -2,6 +2,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
+use crate::vendor::util::supervisor::spawn_supervised;
 use crate::vendor::context::{self, Context};
 use crate::internal::logger;
 use crate::vendor::time;
@@ -42,39 +43,43 @@ impl metacacheManager {
         // Add a transient bucket.
         // Start saver when object layer is ready.
         let m = self.clone();
-        tokio::spawn(async move {
-            let mut objAPI = newObjectLayerFn();
-            while objAPI.is_none() {
-                tokio::time::sleep(Duration::from_secs(1)).await;
-                objAPI = newObjectLayerFn();
-            }
-
-            let mut t = tokio::time::interval_at(tokio::time::Instant::now() + Duration::from_secs(60), Duration::from_secs(60));
-
-            let mut exit = false;
-            while !exit {
-                tokio::select! {
-                    _ = t.tick() => {}
-                    _ = GlobalContext.Done() => {
-                        exit = true;
-                    }
+        spawn_supervised("metacache manager", GlobalContext.token.clone(), move || {
+            let m = m.clone();
+            async move {
+                let mut objAPI = newObjectLayerFn();
+                while objAPI.is_none() {
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                    objAPI = newObjectLayerFn();
                 }
-                {
-                    let g = m.mu.read().await;
-                    for (_, v) in g.buckets.iter() {
-                        if !exit {
-                            v.cleanup().await;
+
+                let first = tokio::time::Instant::now() + Duration::from_secs(60);
+                let mut t = tokio::time::interval_at(first, Duration::from_secs(60));
+
+                let mut exit = false;
+                while !exit {
+                    tokio::select! {
+                        _ = t.tick() => {}
+                        _ = GlobalContext.Done() => {
+                            exit = true;
                         }
                     }
-                }
-                {
-                    let mut g = m.mu.write().await;
-                    let keys: Vec<String> = g.trash.keys().cloned().collect();
-                    for k in keys {
-                        let v = g.trash.get(&k).unwrap().clone();
-                        if time::Since(v.lastUpdate) > metacacheMaxRunningAge {
-                            v.delete(&context::Background()).await;
-                            g.trash.remove(&k);
+                    {
+                        let g = m.mu.read().await;
+                        for (_, v) in g.buckets.iter() {
+                            if !exit {
+                                v.cleanup().await;
+                            }
+                        }
+                    }
+                    {
+                        let mut g = m.mu.write().await;
+                        let keys: Vec<String> = g.trash.keys().cloned().collect();
+                        for k in keys {
+                            let v = g.trash.get(&k).unwrap().clone();
+                            if time::Since(v.lastUpdate) > metacacheMaxRunningAge {
+                                v.delete(&context::Background()).await;
+                                g.trash.remove(&k);
+                            }
                         }
                     }
                 }

@@ -94,7 +94,7 @@ impl adminAPIHandlers {
             tokio::select! {
                 entry = traceCh.recv() => {
                     let entry = match entry { Some(e) => e, None => return };
-                    if let Err(err) = w.Write(&entry) {
+                    if let Err(err) = w.WriteAsync(&entry).await {
                         return;
                     }
                     grid::PutByteBuffer(entry);
@@ -107,7 +107,7 @@ impl adminAPIHandlers {
                     if traceCh.len() > 0 {
                         continue;
                     }
-                    if let Err(err) = w.Write(b" ") {
+                    if let Err(err) = w.WriteAsync(b" ").await {
                         return;
                     }
                     xhttp::Flush(w);
@@ -203,7 +203,7 @@ impl adminAPIHandlers {
                         None => return,
                         Some(l) => l,
                     };
-                    if let Err(err) = w.Write(&log) {
+                    if let Err(err) = w.WriteAsync(&log).await {
                         return;
                     }
                     grid::PutByteBuffer(log);
@@ -216,7 +216,7 @@ impl adminAPIHandlers {
                     if (logTx.max_capacity() - logTx.capacity()) > 0 {
                         continue;
                     }
-                    if let Err(err) = w.Write(b" ") {
+                    if let Err(err) = w.WriteAsync(b" ").await {
                         return;
                     }
                     xhttp::Flush(w);

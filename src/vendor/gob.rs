@@ -1,9 +1,9 @@
 //! vendor shim `gob` (owner: G3) -- stand-in for encoding/gob.
 //!
-//! The real gob wire format is not implemented. Both ends of every gob stream in this
-//! code base are Silo peers, so a self-consistent framing is used instead: every value
-//! is written as a 4 byte big endian length followed by its named-field MessagePack
-//! encoding (rmp-serde). It is NOT wire compatible with Go's encoding/gob.
+//! The real gob wire format is implemented for the types of `gobwire` only: the peer REST results that Go nodes
+//! read and write (speedtest, netperf, replication MRF, profiling data). Every other value is exchanged between
+//! Silo peers only, with a self-consistent framing: a 4 byte big endian length followed by the named-field
+//! MessagePack encoding (rmp-serde). That framing is NOT wire compatible with Go's encoding/gob.
 //!
 //! Call-site conflict: Go's `dec.Decode(&v)` appears both as `Decode::<T>()` and
 //! `Decode(&mut v)`. `Decode<T>() -> Result<T>` is the primary form; `DecodeInto(&mut v)`
@@ -11,24 +11,31 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 use super::xml::ByteSink;
+mod wire;
+use wire::{decode_value, encode_value, Decoder as GoDecoder, Encoder as GoEncoder};
 use serde::de::DeserializeOwned;
 use std::io::Read;
 
 const maxFrame: usize = 1 << 30;
 
 /// An Encoder manages the transmission of type and data information to the other side of a connection.
+/// The types of `vendor::gobwire` (the peer REST results exchanged with Go nodes) are written in the real gob format.
 pub struct Encoder<W: ByteSink> {
     w: W,
+    go: GoEncoder,
 }
 
 /// NewEncoder returns a new encoder that will transmit on the writer.
 pub fn NewEncoder<W: ByteSink>(w: W) -> Encoder<W> {
-    Encoder { w }
+    Encoder { w, go: GoEncoder::new() }
 }
 
 impl<W: ByteSink> Encoder<W> {
     /// Encode transmits the data item represented by the argument.
     pub fn Encode<T: serde::Serialize + ?Sized>(&mut self, v: &T) -> Result<()> {
+        if let Some(bytes) = encode_value(&mut self.go, v) {
+            return self.w.sink_write(&bytes?);
+        }
         let body = rmp_serde::to_vec_named(v).map_err(|e| anyhow!("gob: encode: {}", e))?;
         if body.len() > maxFrame {
             return Err(anyhow!("gob: encoded message too large"));
@@ -48,11 +55,12 @@ impl<W: ByteSink> Encoder<W> {
 /// A Decoder manages the receipt of type and data information read from the remote side of a connection.
 pub struct Decoder<R: Read> {
     r: R,
+    go: GoDecoder,
 }
 
 /// NewDecoder returns a new decoder that reads from the reader.
 pub fn NewDecoder<R: Read>(r: R) -> Decoder<R> {
-    Decoder { r }
+    Decoder { r, go: GoDecoder::new() }
 }
 
 impl<R: Read> Decoder<R> {
@@ -86,6 +94,9 @@ impl<R: Read> Decoder<R> {
 
     /// Decode reads the next value from the input stream (T is inferred from the call site).
     pub fn Decode<T: DeserializeOwned>(&mut self) -> Result<T> {
+        if let Some(v) = decode_value::<T, R>(&mut self.go, &mut self.r) {
+            return v;
+        }
         let body = self.read_frame()?;
         rmp_serde::from_slice::<T>(&body).map_err(|e| anyhow!("gob: decode: {}", e))
     }

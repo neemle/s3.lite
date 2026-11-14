@@ -250,16 +250,14 @@ pub fn parsePreSignV4(query: &url::Values, region: &str, stype: serviceType) -> 
 
     // Save expires in native time.Duration.
     let expiresStr = query.Get(xhttp::AmzExpires) + "s";
-    preSignV4Values.Expires = match time::ParseDuration(&expiresStr) {
+    let expires = match crate::pkg::time::ParseSignedDuration(&expiresStr) {
         Ok(d) => d,
-        Err(_) => {
-            // std Duration cannot be negative: a well-formed negative duration is `Expires < 0` in Go.
-            if expiresStr.starts_with('-') && time::ParseDuration(&expiresStr[1..]).is_ok() {
-                return (psv, ErrNegativeExpires);
-            }
-            return (psv, ErrMalformedExpires);
-        }
+        Err(_) => return (psv, ErrMalformedExpires),
     };
+    if expires.IsNegative() {
+        return (psv, ErrNegativeExpires);
+    }
+    preSignV4Values.Expires = expires.Std();
 
     // Check if Expiry time is less than 7 days (value in seconds).
     if preSignV4Values.Expires.as_secs_f64() > 604800.0 {

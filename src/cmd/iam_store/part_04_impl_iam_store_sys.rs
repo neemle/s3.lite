@@ -33,12 +33,11 @@ impl IAMStoreSys {
             return Err(errInvalidArgument.clone_err());
         }
 
-        let cache = self.lock();
-        let _unlock = scopeguard::guard((), |_| self.unlock());
+        let mut cache = self.lock();
 
         let (_, replicated) = iamReplicationTime(ctx);
         if members.len() != 0 {
-            self.checkIAMRevision(ctx, &getGroupInfoPath(group), false).await?;
+            self.checkIAMRevision(ctx, &mut cache, &getGroupInfoPath(group), false).await?;
         }
 
         // Validate that all members exist.
@@ -69,7 +68,7 @@ impl IAMStoreSys {
             // Commit the group revision before attempting dependent cleanup. A
             // newer mapping cannot veto a deletion or conceal an older boundary.
             let mut op = iamGroupRevocation { requireEmpty: !replicated, ..Default::default() };
-            let err = self.saveIAMRevision(ctx, &getGroupInfoPath(group), &mut op, vec![]).await;
+            let err = self.saveIAMRevision(ctx, &mut cache, iamRevisionTarget { path: &getGroupInfoPath(group), opts: vec![] }, &mut op).await;
             let retained = match &err {
                 Err(e) => errors::Is(e, &errIAMRevocationRetained),
                 Ok(_) => false,
@@ -86,7 +85,7 @@ impl IAMStoreSys {
                 cache.iamGroupsMap.remove(group);
             }
             cache.updatedAt = time::Now();
-            let cleanupErr = self.deleteMappedPolicy(&withIAMReplicationTime(ctx, updatedAt.clone()), group, regUser, true).await;
+            let cleanupErr = self.deleteMappedPolicy(&withIAMReplicationTime(ctx, updatedAt.clone()), &mut cache, MappedPolicyKey { name: group, userType: regUser, isGroup: true }).await;
             let (mp, ok) = cache.iamGroupPolicyMap.Load(group);
             if ok && !mp.UpdatedAt.After(&updatedAt) {
                 cache.iamGroupPolicyMap.Delete(group);
@@ -99,7 +98,7 @@ impl IAMStoreSys {
             return Ok(updatedAt);
         }
 
-        removeMembersFromGroup(ctx, self, cache, group, &members, false).await
+        removeMembersFromGroup(ctx, self, &mut cache, group, &members, false).await
     }
 
     // SetGroupStatus - updates group status
@@ -108,8 +107,7 @@ impl IAMStoreSys {
             return Err(errInvalidArgument.clone_err());
         }
 
-        let cache = self.lock();
-        let _unlock = scopeguard::guard((), |_| self.unlock());
+        let mut cache = self.lock();
 
         let mut gi = match cache.iamGroupsMap.get(group) {
             None => return Err(errNoSuchGroup.clone_err()),
@@ -122,7 +120,7 @@ impl IAMStoreSys {
             gi.Status = statusDisabled.to_string();
         }
         gi.UpdatedAt = UTCNow();
-        self.saveGroupInfo(&context::WithValue(ctx, iamGroupMutationKey {}, iamGroupMutation { StatusOnly: true, ..Default::default() }), group, &mut gi).await?;
+        self.saveGroupInfo(&context::WithValue(ctx, iamGroupMutationKey {}, iamGroupMutation { StatusOnly: true, ..Default::default() }), &mut cache, group, &mut gi).await?;
 
         cache.iamGroupsMap.insert(group.to_string(), gi.clone());
         cache.updatedAt = time::Now();
@@ -133,7 +131,6 @@ impl IAMStoreSys {
     // GetGroupDescription - builds up group description
     pub async fn GetGroupDescription(&self, group: &str) -> Result<madmin::GroupDesc> {
         let cache = self.rlock();
-        let _runlock = scopeguard::guard((), |_| self.runlock());
 
         let (ps, updatedAt) = cache.policyDBGet(self, group, true, false).await?;
 
@@ -232,16 +229,14 @@ impl IAMStoreSys {
     // ListGroups - lists groups. Since this is not going to be a frequent
     // operation, we fetch this info from storage, and refresh the cache as well.
     pub async fn ListGroups(&self, ctx: &Context) -> Result<Vec<String>> {
-        let cache = self.lock();
-        let _unlock = scopeguard::guard((), |_| self.unlock());
+        let mut cache = self.lock();
 
-        self.updateGroups(ctx, cache).await
+        self.updateGroups(ctx, &mut cache).await
     }
 
     // listGroups - lists groups - fetch groups from cache
     pub async fn listGroups(&self, ctx: &Context) -> Result<Vec<String>> {
         let cache = self.rlock();
-        let _runlock = scopeguard::guard((), |_| self.runlock());
 
         let mut res: Vec<String> = Vec::new();
         if self.getUsersSysType() == MinIOUsersSysType {
@@ -267,8 +262,7 @@ impl IAMStoreSys {
             return Err(errInvalidArgument.clone_err());
         }
 
-        let cache = self.lock();
-        let _unlock = scopeguard::guard((), |_| self.unlock());
+        let mut cache = self.lock();
 
         // Load existing policy mapping
         let mut mp = MappedPolicy::default();
@@ -331,7 +325,7 @@ impl IAMStoreSys {
         // in this case, we delete the mapping from the store.
         if newPolicies.len() == 0 {
             newPolicyMapping.Deleted = true;
-            if let Err(err) = self.saveMappedPolicy(ctx, name, userType, isGroup, &mut newPolicyMapping, vec![]).await {
+            if let Err(err) = self.saveMappedPolicy(ctx, &mut cache, MappedPolicyKey { name: name, userType: userType, isGroup: isGroup }, &mut newPolicyMapping, vec![]).await {
                 if !errors::Is(&err, &errNoSuchPolicy) {
                     return Err(err);
                 }
@@ -346,7 +340,7 @@ impl IAMStoreSys {
                 cache.iamGroupPolicyMap.Delete(name);
             }
         } else {
-            self.saveMappedPolicy(ctx, name, userType, isGroup, &mut newPolicyMapping, vec![]).await?;
+            self.saveMappedPolicy(ctx, &mut cache, MappedPolicyKey { name: name, userType: userType, isGroup: isGroup }, &mut newPolicyMapping, vec![]).await?;
             if !isGroup {
                 if userType == stsUser {
                     cache.iamSTSPolicyMap.Store(name.to_string(), newPolicyMapping.clone());

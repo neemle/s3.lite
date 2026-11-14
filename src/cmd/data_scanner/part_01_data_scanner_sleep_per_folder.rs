@@ -18,6 +18,7 @@ use crate::internal::event;
 use crate::internal::ioutil as xioutil;
 use crate::pkg::console;
 use crate::vendor::os;
+use crate::vendor::util::supervisor::spawn_supervised;
 use crate::vendor::path;
 use super::*;
 
@@ -61,18 +62,22 @@ pub static scannerExcessFolders: AtomicI64 = AtomicI64::new(50000);
 
 // initDataScanner will start the scanner in the background.
 pub fn initDataScanner(ctx: Context, objAPI: Arc<dyn ObjectLayer>) {
-    tokio::spawn(async move {
-        // Run the data scanner in a loop
-        loop {
-            runDataScanner(ctx.clone(), objAPI.clone()).await;
-            // ThreadRng is !Send: never keep it across an await.
-            let jitter: f64 = rand::thread_rng().gen::<f64>();
-            let duration = std::cmp::max(
-                Duration::from_nanos((jitter * scannerCycle.load(Ordering::SeqCst) as f64) as u64),
-                // Make sure to sleep at least a second to avoid high CPU ticks.
-                Duration::from_secs(1),
-            );
-            tokio::time::sleep(duration).await;
+    // Supervised: a panic inside a scanner cycle restarts the loop (Go would crash the process).
+    spawn_supervised("data scanner", ctx.token.clone(), move || {
+        let (ctx, objAPI) = (ctx.clone(), objAPI.clone());
+        async move {
+            // Run the data scanner in a loop
+            loop {
+                runDataScanner(ctx.clone(), objAPI.clone()).await;
+                // ThreadRng is !Send: never keep it across an await.
+                let jitter: f64 = rand::thread_rng().gen::<f64>();
+                let duration = std::cmp::max(
+                    Duration::from_nanos((jitter * scannerCycle.load(Ordering::SeqCst) as f64) as u64),
+                    // Make sure to sleep at least a second to avoid high CPU ticks.
+                    Duration::from_secs(1),
+                );
+                tokio::time::sleep(duration).await;
+            }
         }
     });
 }

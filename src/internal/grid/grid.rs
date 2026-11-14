@@ -302,7 +302,7 @@ async fn wsDialTLS(conn: NetConn, host: &str, cfg: Option<Arc<rustls::ClientConf
         }
     };
     let name = rustls::pki_types::ServerName::try_from(host.to_string()).map_err(|e| anyhow!("tls: invalid server name {:?}: {}", host, e))?;
-    let tls = tokio_rustls::TlsConnector::from(cfg).connect(name, conn).await?;
+    let tls = tokio_rustls::TlsConnector::from(cfg).connect(name, conn).await.map_err(crate::internal::http::goTlsConnectError)?;
     Ok(Box::new(tls))
 }
 
@@ -311,7 +311,7 @@ async fn wsDialTLS(conn: NetConn, host: &str, cfg: Option<Arc<rustls::ClientConf
 pub async fn wsDial(ctx: Context, dial: Option<ContextDialer>, tls: Option<Arc<rustls::ClientConfig>>, target: &wsTarget, header: Vec<(String, String)>, timeout: Duration) -> Result<NetConn> {
     let fut = async {
         let conn: NetConn = match &dial {
-            Some(d) => d.DialContext(ctx.clone(), "tcp".to_string(), target.address.clone()).await?,
+            Some(d) => d.DialContext(ctx.clone(), "tcp".to_string(), target.address.clone()).await.map_err(|e| crate::internal::http::goDialError(&target.address, e))?,
             None => {
                 let s = tokio::net::TcpStream::connect(target.address.clone()).await?;
                 let _ = s.set_nodelay(true);
@@ -325,7 +325,7 @@ pub async fn wsDial(ctx: Context, dial: Option<ContextDialer>, tls: Option<Arc<r
     tokio::select! {
         r = tokio::time::timeout(timeout, fut) => match r {
             Ok(r) => r,
-            Err(_) => Err(anyhow!("i/o timeout")),
+            Err(_) => Err(anyhow!("dial tcp {}: i/o timeout", target.address)),
         },
         _ = ctx.cancelled() => Err(ctx.Cause().unwrap_or_else(|| anyhow!("context canceled"))),
     }

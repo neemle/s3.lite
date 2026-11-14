@@ -31,7 +31,7 @@ fn gridTLSConfig() -> Option<Arc<rustls::ClientConfig>> {
             let _ = roots.add(rustls::pki_types::CertificateDer::from(der.clone()));
         }
     }
-    Some(Arc::new(rustls::ClientConfig::builder().with_root_certificates(roots).with_no_client_auth()))
+    Some(Arc::new(crate::internal::http::RootsClientConfig(roots)))
 }
 
 // xhttp::Conn (Send only) as a grid NetConn (needs Sync): serialise access through a mutex.

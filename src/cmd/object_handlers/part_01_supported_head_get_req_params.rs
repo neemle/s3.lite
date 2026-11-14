@@ -400,13 +400,19 @@ impl objectAPIHandlers {
             w.Header().Set(xhttp::AmzServerSideEncryptionCustomerKeyMD5, &r.Header.Get(xhttp::AmzServerSideEncryptionCustomerKeyMD5));
         }
 
-        {
+        let evaluated = {
             let wh = crate::vendor::net_http::ResponseWriterHandle::wrap(&mut *w);
             let shared: Arc<parking_lot::Mutex<Box<dyn xhttp::ResponseWriter>>> = Arc::new(parking_lot::Mutex::new(Box::new(wh.clone())));
-            s3Select.Evaluate(shared).await;
+            let evaluated = s3Select.Evaluate(shared).await;
             wh.invalidate();
-        }
+            evaluated
+        };
         let _ = s3Select.Close();
+        if evaluated.is_err() {
+            // a Go runtime panic during the evaluation: the recover handler answers 500 InternalError
+            writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrInternalError), &r.URL);
+            return;
+        }
 
         // Notify object accessed via a GET request.
         sendEvent(eventArgs {

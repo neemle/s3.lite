@@ -7,6 +7,7 @@ use crate::vendor::humanize;
 use crate::vendor::runtime;
 use crate::vendor::gopsutil::mem;
 use crate::internal::config::api;
+use crate::pkg::time::SignedDuration;
 use crate::internal::http as xhttp;
 use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
@@ -40,7 +41,7 @@ impl requestsPool {
 #[derive(Debug, Default)]
 pub struct apiConfigFields {
     pub requestsPool: Option<Arc<requestsPool>>,
-    pub clusterDeadline: Duration,
+    pub clusterDeadline: SignedDuration,
     pub listQuorum: String,
     pub corsAllowOrigins: Vec<String>,
     pub replicationPriority: String,
@@ -48,9 +49,9 @@ pub struct apiConfigFields {
     pub replicationMaxLWorkers: i64,
     pub transitionWorkers: i64,
 
-    pub staleUploadsExpiry: Duration,
-    pub staleUploadsCleanupInterval: Duration,
-    pub deleteCleanupInterval: Duration,
+    pub staleUploadsExpiry: SignedDuration,
+    pub staleUploadsCleanupInterval: SignedDuration,
+    pub deleteCleanupInterval: SignedDuration,
     pub enableODirect: bool,
     pub gzipObjects: bool,
     pub rootAccess: bool,
@@ -119,8 +120,8 @@ impl apiConfig {
         let mut t = self.mu.write();
 
         let mut clusterDeadline = cfg.ClusterDeadline;
-        if clusterDeadline == Duration::ZERO {
-            clusterDeadline = Duration::from_secs(10);
+        if clusterDeadline == SignedDuration::ZERO {
+            clusterDeadline = SignedDuration(10_000_000_000);
         }
         t.clusterDeadline = clusterDeadline;
         let mut corsAllowOrigin = cfg.CorsAllowOrigin.clone();
@@ -249,41 +250,44 @@ impl apiConfig {
     pub fn getStaleUploadsCleanupInterval(&self) -> Duration {
         let t = self.mu.read();
 
-        if t.staleUploadsCleanupInterval == Duration::ZERO {
+        if t.staleUploadsCleanupInterval == SignedDuration::ZERO {
             return Duration::from_secs(6 * 3600); // default 6 hours
         }
 
-        return t.staleUploadsCleanupInterval;
+        // a negative interval is a timer that fires at once, like the zero std duration
+        return t.staleUploadsCleanupInterval.Std();
     }
 
     pub fn getStaleUploadsExpiry(&self) -> Duration {
         let t = self.mu.read();
 
-        if t.staleUploadsExpiry == Duration::ZERO {
+        if t.staleUploadsExpiry == SignedDuration::ZERO {
             return Duration::from_secs(24 * 3600); // default 24 hours
         }
 
-        return t.staleUploadsExpiry;
+        // every age is above a negative expiry, as it is above the zero std duration
+        return t.staleUploadsExpiry.Std();
     }
 
     pub fn getDeleteCleanupInterval(&self) -> Duration {
         let t = self.mu.read();
 
-        if t.deleteCleanupInterval == Duration::ZERO {
+        if t.deleteCleanupInterval == SignedDuration::ZERO {
             return Duration::from_secs(5 * 60); // every 5 minutes
         }
 
-        return t.deleteCleanupInterval;
+        return t.deleteCleanupInterval.Std();
     }
 
     pub fn getClusterDeadline(&self) -> Duration {
         let t = self.mu.read();
 
-        if t.clusterDeadline == Duration::ZERO {
+        if t.clusterDeadline == SignedDuration::ZERO {
             return Duration::from_secs(10);
         }
 
-        return t.clusterDeadline;
+        // a negative deadline is already over
+        return t.clusterDeadline.StdDeadline();
     }
 
     pub fn getRequestsPoolCapacity(&self) -> isize {

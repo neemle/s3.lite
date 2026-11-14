@@ -272,7 +272,9 @@ impl Connection {
         }
         if gotState != StateConnecting {
             // Don't print error on first attempt, and after that only once per hour.
-            gridLogOnceIf(&self.ctx, anyhow!("grid: {} re-connecting to {}: {} ({}) Sleeping {:?} ({})", self.Local, self.Remote, err, std::any::type_name::<Error>(), sleep, gotState), &self.Remote);
+            let sleepText = crate::domain::kernel::time::DurationString(Duration::from_millis(sleep.as_secs_f64().mul_add(1000.0, 0.5) as u64));
+            let errType = crate::internal::http::goErrType(&err);
+            gridLogOnceIf(&self.ctx, anyhow!("grid: {} re-connecting to {}: {} ({}) Sleeping {} ({})", self.Local, self.Remote, err, errType, sleepText, gotState), &self.Remote);
         }
         self.updateState(StateConnectionError);
         tokio::time::sleep(sleep).await;

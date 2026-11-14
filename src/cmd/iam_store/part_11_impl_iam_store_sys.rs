@@ -123,15 +123,14 @@ impl IAMStoreSys {
             }
             let mut newCache = newCache.unwrap();
 
-            let cache = store.lock();
-            let _unlock = scopeguard::guard((), |_| store.unlock());
+            let mut cache = store.lock();
 
             if cache.updatedAt.After(&loadedAt) {
                 let mut repopulated: Option<iamCache> = None;
                 let mut perr: Option<Error> = None;
                 let repRef = &mut repopulated;
                 let perrRef = &mut perr;
-                store.withIAMStorage(ctx, |ctx| async move {
+                store.withIAMStorage(ctx, &mut cache, |ctx| async move {
                     let (nc, e) = newCachePopulate(store, accessKey, groupLoad, &ctx).await;
                     *repRef = nc;
                     *perrRef = e;

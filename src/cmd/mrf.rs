@@ -284,7 +284,7 @@ impl mrfState {
                 }
             }
 
-            wait();
+            wait.await;
         }
     }
 }

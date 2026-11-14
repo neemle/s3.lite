@@ -165,23 +165,21 @@ pub fn newStorageRESTClient(endpoint: Endpoint, healthCheck: bool, gm: &grid::Ma
         healthClient.NoMetrics = true;
         let healthClient = Arc::new(healthClient);
         let timeout = restClient.HealthCheckTimeout;
-        restClient.HealthCheckFn = Some(Arc::new(move || -> bool {
+        restClient.HealthCheckFn = Some(Arc::new(move || -> futures::future::BoxFuture<'static, bool> {
             let (ctx, cancel) = context_WithTimeout(&crate::vendor::context::Background(), timeout);
             let hc = healthClient.clone();
-            // TODO(compile): HealthCheckFn is a sync callback; bridge to the async rest call (needs multi-thread runtime)
-            let (respBody, err) = tokio::task::block_in_place(|| {
-                tokio::runtime::Handle::current().block_on(async {
-                    match hc.Call(&ctx.token, storageRESTMethodHealth, &HashMap::new(), None, -1).await {
-                        Ok(b) => (Some(b), None),
-                        Err(e) => (None, Some(e)),
-                    }
-                })
-            });
-            xhttp::DrainBody(respBody.map(|b| b as Box<dyn xioutil::IoReadCloser>));
-            match err {
-                None => true,
-                Some(e) => toStorageErr(e).to_string() != errDiskNotFound.to_string(),
-            }
+            Box::pin(async move {
+                let _cancel = cancel; // cancelled (dropped) when the probe ends
+                let (respBody, err) = match hc.Call(&ctx.token, storageRESTMethodHealth, &HashMap::new(), None, -1).await {
+                    Ok(b) => (Some(b), None),
+                    Err(e) => (None, Some(e)),
+                };
+                xhttp::DrainBody(respBody.map(|b| b as Box<dyn xioutil::IoReadCloser>));
+                match err {
+                    None => true,
+                    Some(e) => toStorageErr(e).to_string() != errDiskNotFound.to_string(),
+                }
+            })
         }));
     }
     let conn = match gm.Connection(&endpoint.GridHost()).and_then(|c| c.Subroute(&endpoint.Path)) {

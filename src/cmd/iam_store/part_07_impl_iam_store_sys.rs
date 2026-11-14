@@ -25,13 +25,12 @@ use crate::vendor::singleflight;
 use crate::vendor::jsoniter;
 use super::*;
 
-/// Raw pointer to the locked cache, held across awaits while `self.lock()` is held.
-struct CachePtr(*mut iamCache);
-unsafe impl Send for CachePtr {}
-unsafe impl Sync for CachePtr {}
-impl CachePtr {
-    fn get(&self) -> *mut iamCache {
-        self.0
+/// The identity map a cleanup pass works on: regular users and service accounts (0) or STS accounts (1).
+fn identityMap(cache: &mut iamCache, which: i32) -> &mut HashMap<String, UserIdentity> {
+    if which == 0 {
+        &mut cache.iamUsersMap
+    } else {
+        &mut cache.iamSTSAccountsMap
     }
 }
 
@@ -44,10 +43,8 @@ impl IAMStoreSys {
             return Err(errInvalidArgument.clone_err());
         }
 
-        let cache = self.lock();
-        let _unlock = scopeguard::guard((), |_| self.unlock());
+        let mut cache = self.lock();
 
-        let cachePtr = CachePtr(&mut *cache as *mut iamCache);
         // TODO(port): Go aliases the map (m = cache.iamSTSAccountsMap); borrowck pass may need restructuring
         let m: &mut HashMap<String, UserIdentity> = match userType {
             stsUser => &mut cache.iamSTSAccountsMap,
@@ -60,16 +57,15 @@ impl IAMStoreSys {
                 // User was deleted - we update the cache.
                 m.remove(accessKey);
 
-                // Since cache was updated, we update the timestamp.
-                let _setUpdated = scopeguard::guard((), move |_| unsafe {
-                    (*cachePtr.get()).updatedAt = time::Now();
-                });
+                // Since cache was updated, we update the timestamp (Go's deferred update: the guard owns the
+                // cache from here on and stamps it when the branch ends, on every return).
+                let mut cache = scopeguard::guard(&mut cache, |c| c.updatedAt = time::Now());
 
                 // 1. Start with updating user-group memberships
                 if self.getUsersSysType() == MinIOUsersSysType {
                     let memberOf = cache.iamUserGroupMemberships.get(accessKey).cloned().unwrap_or_default().ToSlice();
                     for group in &memberOf {
-                        let mut removeErr = removeMembersFromGroup(ctx, self, cache, group, &[accessKey.to_string()], true).await.err();
+                        let mut removeErr = removeMembersFromGroup(ctx, self, &mut cache, group, &[accessKey.to_string()], true).await.err();
                         if let Some(e) = &removeErr {
                             if errors::Is(e, &errNoSuchGroup) {
                                 removeErr = None;
@@ -104,12 +100,9 @@ impl IAMStoreSys {
             return Err(e);
         }
 
-        // Since cache was updated, we update the timestamp.
-        let _setUpdated = scopeguard::guard((), move |_| unsafe {
-            (*cachePtr.get()).updatedAt = time::Now();
-        });
-
         let cred = m.get(accessKey).cloned().unwrap_or_default().Credentials;
+        // Since cache was updated, we update the timestamp (stamped when the guard, which now owns the cache, drops).
+        let mut cache = scopeguard::guard(&mut cache, |c| c.updatedAt = time::Now());
         let err: Result<()>;
         match userType {
             stsUser => {
@@ -159,8 +152,7 @@ impl IAMStoreSys {
         if accessKey == "" {
             return Err(errInvalidArgument.clone_err());
         }
-        let cache = self.lock();
-        let _unlock = scopeguard::guard((), |_| self.unlock());
+        let mut cache = self.lock();
 
         // The identity record is the commit point. A failure in later cleanup
         // cannot undo its durable revocation or resurrect old dependent grants.
@@ -169,7 +161,7 @@ impl IAMStoreSys {
         let mut retained = false;
         if userType == regUser {
             let mut op = iamUserRevocation::default();
-            err = self.saveIAMRevision(ctx, &getUserIdentityPath(accessKey, userType), &mut op, vec![]).await;
+            err = self.saveIAMRevision(ctx, &mut cache, iamRevisionTarget { path: &getUserIdentityPath(accessKey, userType), opts: vec![] }, &mut op).await;
             retained = match &err {
                 Err(e) => errors::Is(e, &errIAMRevocationRetained),
                 Ok(_) => false,
@@ -177,7 +169,7 @@ impl IAMStoreSys {
             identity = op.UserIdentity.clone();
         } else {
             identity = UserIdentity { Version: 1, Deleted: true, ..Default::default() };
-            err = self.saveUserIdentity(ctx, accessKey, userType, &mut identity, vec![]).await;
+            err = self.saveUserIdentity(ctx, &mut cache, accessKey, userType, &mut identity, vec![]).await;
         }
         if err.is_err() && !retained {
             return err;
@@ -208,13 +200,12 @@ impl IAMStoreSys {
         let mut cleanupErrors: Vec<Option<Error>> = Vec::new();
         if userType == regUser {
             for which in 0..2 {
-                let users: &mut HashMap<String, UserIdentity> = if which == 0 { &mut cache.iamUsersMap } else { &mut cache.iamSTSAccountsMap };
-                let snapshot: Vec<(String, UserIdentity)> = users.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+                let snapshot: Vec<(String, UserIdentity)> = identityMap(&mut cache, which).iter().map(|(k, v)| (k.clone(), v.clone())).collect();
                 for (key, child) in snapshot {
                     if child.Credentials.ParentUser != accessKey || iamCredentialSurvivesRevocation(&child.Credentials, boundary.clone()) {
                         continue;
                     }
-                    users.remove(&key);
+                    identityMap(&mut cache, which).remove(&key);
                     if let Some(g) = &self.group {
                         g.Forget(&key);
                     }
@@ -225,7 +216,7 @@ impl IAMStoreSys {
                     }
                     if child.Credentials.IsServiceAccount() {
                         let (childCtx, _) = iamChildDeletionContext(cleanupCtx.clone(), &child);
-                        if let Err(err) = self.deleteUserIdentity(&childCtx, &key, svcUser).await {
+                        if let Err(err) = self.deleteUserIdentity(&childCtx, &mut cache, &key, svcUser).await {
                             if !errors::Is(&err, &errIAMStaleUpdate) {
                                 cleanupErrors.push(Some(err));
                             }
@@ -237,7 +228,7 @@ impl IAMStoreSys {
         // A mapping newer than the revocation is an explicit new grant. Keep it.
         if userType != stsUser {
             // STS policies belong to the parent, not each random token key.
-            if let Err(err) = self.deleteMappedPolicy(&cleanupCtx, accessKey, userType, false).await {
+            if let Err(err) = self.deleteMappedPolicy(&cleanupCtx, &mut cache, MappedPolicyKey { name: accessKey, userType: userType, isGroup: false }).await {
                 if !errors::Is(&err, &errIAMStaleUpdate) {
                     cleanupErrors.push(Some(err));
                 }
@@ -266,29 +257,28 @@ impl IAMStoreSys {
 
         let ttl = cred.Expiration.Sub(&UTCNow()).Seconds() as i64;
 
-        let cache = self.lock();
-        let _unlock = scopeguard::guard((), |_| self.unlock());
+        let mut cache = self.lock();
 
-        self.checkIAMRevision(ctx, &getUserIdentityPath(accessKey, stsUser), false).await?;
+        self.checkIAMRevision(ctx, &mut cache, &getUserIdentityPath(accessKey, stsUser), false).await?;
         let mut u = newUserIdentity(cred.clone());
         let claims = extractJWTClaims(&u)?;
         u.Credentials.Claims = claims.Map().into_iter().collect();
-        self.checkIAMParentRevision(ctx, &u.Credentials).await?;
+        self.checkIAMParentRevision(ctx, &mut cache, &u.Credentials).await?;
 
         if policyName != "" {
             let mut mp = newMappedPolicy(policyName);
-            let (_, combinedPolicyStmt) = filterPolicies(cache, &mp.Policies, "");
+            let (_, combinedPolicyStmt) = filterPolicies(&cache, &mp.Policies, "");
 
             if combinedPolicyStmt.IsEmpty() {
                 return Err(anyhow!("specified policy {}, not found {}", policyName, errNoSuchPolicy.to_string()));
             }
 
-            self.saveMappedPolicy(ctx, &cred.ParentUser, stsUser, false, &mut mp, vec![options { ttl: ttl }]).await?;
+            self.saveMappedPolicy(ctx, &mut cache, MappedPolicyKey { name: &cred.ParentUser, userType: stsUser, isGroup: false }, &mut mp, vec![options { ttl: ttl }]).await?;
 
             cache.iamSTSPolicyMap.Store(cred.ParentUser.clone(), mp);
         }
 
-        self.saveUserIdentity(ctx, accessKey, stsUser, &mut u, vec![options { ttl: ttl }]).await?;
+        self.saveUserIdentity(ctx, &mut cache, accessKey, stsUser, &mut u, vec![options { ttl: ttl }]).await?;
 
         cache.iamSTSAccountsMap.insert(accessKey.to_string(), u.clone());
         cache.updatedAt = time::Now();
@@ -303,15 +293,14 @@ impl IAMStoreSys {
             return Err(errInvalidArgument.clone_err());
         }
         let before = UTCNow();
-        let cache = self.lock();
-        let _unlock = scopeguard::guard((), |_| self.unlock());
+        let mut cache = self.lock();
         let secret = getTokenSigningKey()?;
         // Another node may have issued a token whose notification was lost.
         // Enumerate durable identities, retaining cached entries for retrying a
         // partially propagated revocation. Do not hold up cached authentication.
         let mut accounts = cache.iamSTSAccountsMap.clone();
         let accountsRef = &mut accounts;
-        self.withIAMStorage(ctx, |ctx| async move {
+        self.withIAMStorage(ctx, &mut cache, |ctx| async move {
             self.loadUsers(&ctx, stsUser, accountsRef).await
         }).await?;
         let mut revoked: Vec<String> = Vec::new();
@@ -330,7 +319,7 @@ impl IAMStoreSys {
                     continue;
                 }
             }
-            if let Err(err) = self.deleteUserIdentity(ctx, key, stsUser).await {
+            if let Err(err) = self.deleteUserIdentity(ctx, &mut cache, key, stsUser).await {
                 failures.push(Some(err));
                 continue;
             }
@@ -349,10 +338,9 @@ impl IAMStoreSys {
     // revokeTempUser applies an immutable token's replicated tombstone without
     // touching the parent, its policies, or other (including newer) tokens.
     pub async fn revokeTempUser(&self, ctx: &Context, key: &str, expiresAt: time::Time) -> Result<()> {
-        let cache = self.lock();
-        let _unlock = scopeguard::guard((), |_| self.unlock());
+        let mut cache = self.lock();
         let mut u = UserIdentity { Version: 1, Deleted: true, ExpiresAt: expiresAt, ..Default::default() };
-        self.saveUserIdentity(ctx, key, stsUser, &mut u, vec![]).await?;
+        self.saveUserIdentity(ctx, &mut cache, key, stsUser, &mut u, vec![]).await?;
         cache.iamSTSAccountsMap.remove(key);
         cache.updatedAt = time::Now();
         if let Some(g) = &self.group {
@@ -383,7 +371,7 @@ impl IAMStoreSys {
                 targets.insert(key.clone(), typ);
             }
         }
-        self.runlock();
+        drop(cache);
         let mut failures: Vec<Option<Error>> = Vec::new();
         for (key, typ) in &targets {
             // External-IDP disablement is an early revocation, not natural token

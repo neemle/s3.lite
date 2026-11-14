@@ -197,7 +197,7 @@ impl erasureObjects {
                         }
                     };
                     modTime = fi.ModTime;
-                    wait();
+                    wait.await;
                 }
                 if time_Since(&modTime) < globalAPIConfig.getStaleUploadsExpiry() {
                     hasSkippedUploads = true;
@@ -210,7 +210,7 @@ impl erasureObjects {
                     let pathUUID = mustGetUUID();
                     let targetPath = pathJoin(&[&drivePath, minioMetaTmpDeletedBucket, &pathUUID]);
                     let _ = renameAll(&pathJoin(&[&drivePath, minioMetaMultipartBucket, &uploadIDPath]), &targetPath, &pathJoin(&[&drivePath, minioMetaBucket]));
-                    wait();
+                    crate::vendor::util::block_on(wait);
                     Ok(())
                 }).await;
             }
@@ -224,7 +224,7 @@ impl erasureObjects {
                 // Removing an upload updates the parent's mtime. Remove the parent
                 // immediately if it is empty; other uploads keep it in place.
                 let _ = Remove(&pathJoin(&[&drivePath, minioMetaMultipartBucket, &shaDir]));
-                wait();
+                crate::vendor::util::block_on(wait);
                 Ok(())
             }).await;
         }
@@ -248,7 +248,7 @@ impl erasureObjects {
 
                     let _ = renameAll(&pathJoin(&[&drivePath, minioMetaTmpBucket, &tmpDir]), &targetPath, &pathJoin(&[&drivePath, minioMetaBucket]));
                 }
-                wait();
+                crate::vendor::util::block_on(wait);
                 Ok(())
             }).await;
         }

@@ -145,7 +145,7 @@ impl IAMSys {
             entityKeysInStorage.Add(k);
             true
         });
-        store.runlock();
+        drop(cache);
 
         entityKeysInStorage
     }

@@ -93,7 +93,6 @@ impl IAMSys {
             let parsed = match arn::Parse(&roleARN) {
                 Ok(p) => p,
                 Err(err) => {
-                    store.runlock();
                     return Vec::new();
                 }
             };
@@ -103,7 +102,6 @@ impl IAMSys {
                 Ok((n, _)) => names = n,
                 Err(err) => {
                     if err.to_string() != errNoSuchPolicy.to_string() {
-                        store.runlock();
                         return Vec::new();
                     }
                 }
@@ -112,7 +110,6 @@ impl IAMSys {
                 Ok(g) => g,
                 Err(gerr) => {
                     if gerr.to_string() != errNoSuchPolicy.to_string() {
-                        store.runlock();
                         return Vec::new();
                     }
                     Vec::new()
@@ -124,7 +121,7 @@ impl IAMSys {
                 names = claims.ToSlice();
             }
         }
-        store.runlock();
+        drop(cache);
 
         let mut sets: Vec<Vec<policy::Policy>> = vec![Vec::new()];
         names.sort();

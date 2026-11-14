@@ -171,7 +171,7 @@ impl adminAPIHandlers {
                             w.WriteHeader(200);
                         }
                         // Send whitespace and keep connection open
-                        if let Err(err) = w.Write(b" ") {
+                        if let Err(err) = w.WriteAsync(b" ").await {
                             return;
                         }
                         xhttp::Flush(w);
@@ -183,7 +183,7 @@ impl adminAPIHandlers {
                         };
                         if hr.apiErr == *noError {
                             if started {
-                                if let Err(err) = w.Write(&hr.respBytes) {
+                                if let Err(err) = w.WriteAsync(&hr.respBytes).await {
                                     return;
                                 }
                                 xhttp::Flush(w);
@@ -211,7 +211,7 @@ impl adminAPIHandlers {
                                 w.Header().Set(xhttp::ContentType, &mimeJSON.to_string());
                                 w.WriteHeader(hr.apiErr.HTTPStatusCode);
                             }
-                            if let Err(err) = w.Write(&errorRespJSON) {
+                            if let Err(err) = w.WriteAsync(&errorRespJSON).await {
                                 return;
                             }
                             xhttp::Flush(w);

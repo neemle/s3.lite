@@ -106,20 +106,18 @@ pub fn newPeerRESTClient(peer: &xnet::Host, gridHost: &str) -> peerRESTClient {
 
     // Construct a new health function.
     let healthCheckTimeout = restClient.HealthCheckTimeout;
-    restClient.HealthCheckFn = Some(Arc::new(move || -> bool {
-        let (ctx, cancel) = context::WithTimeout(&context::Background(), healthCheckTimeout);
-        let _defer = scopeguard::guard((), |_| cancel());
+    restClient.HealthCheckFn = Some(Arc::new(move || -> futures::future::BoxFuture<'static, bool> {
         let hc = healthClient.clone();
-        let (respBody, err) = tokio::task::block_in_place(|| {
-            tokio::runtime::Handle::current().block_on(async {
-                match hc.Call(&ctx, peerRESTMethodHealth, &HashMap::new(), None, -1).await {
-                    Ok(b) => (Some(b), None),
-                    Err(e) => (None, Some(e)),
-                }
-            })
-        });
-        xhttp::DrainBody(respBody.map(|b| b as Box<dyn xioutil::IoReadCloser>));
-        !isNetworkError(err.as_ref())
+        Box::pin(async move {
+            let (ctx, cancel) = context::WithTimeout(&context::Background(), healthCheckTimeout);
+            let _defer = scopeguard::guard((), |_| cancel());
+            let (respBody, err) = match hc.Call(&ctx, peerRESTMethodHealth, &HashMap::new(), None, -1).await {
+                Ok(b) => (Some(b), None),
+                Err(e) => (None, Some(e)),
+            };
+            xhttp::DrainBody(respBody.map(|b| b as Box<dyn xioutil::IoReadCloser>));
+            !isNetworkError(err.as_ref())
+        })
     }));
     let restClient = Arc::new(restClient);
     let gridConn: Arc<arc_swap::ArcSwapOption<grid::Connection>> = Arc::new(arc_swap::ArcSwapOption::const_empty());

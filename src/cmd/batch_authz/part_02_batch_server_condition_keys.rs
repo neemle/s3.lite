@@ -188,7 +188,6 @@ impl batchJobPrincipal {
         if plugin.is_none() && !args.IsOwner {
             snap = Some(globalIAMSys.store().batchSnapshot(&ctx));
         }
-        scopeguard::defer! { if let Some(snap) = snap.as_ref() { snap.release(); } }
         let (mut mapped, mut session) = match globalIAMSys.batchLocalPolicies(self, &args, plugin.is_none(), snap.as_ref()).await {
             Ok(r) => r,
             Err(err) => {
@@ -340,20 +339,23 @@ pub const batchIAMLoadTimeout: Duration = Duration::from_secs(5);
 // proceed.
 //
 // It holds the store's writer mutex, so no writer changes the cache between
-// its reads, and the cache read lock, which it releases around each storage
-// read: a lazy mapping load or a policy document load. Request
-// authentication then neither waits for storage nor queues behind a writer
-// waiting for the cache lock, which taking the write lock back after each
-// read would cause. It writes nothing to the cache but the lazily loaded
-// mappings, which the request path stores under the read lock as well.
+// its reads, and the cache read lock. Go releases that read lock around each
+// storage read (a lazy mapping load or a policy document load) so that request
+// authentication neither waits for storage nor queues behind a writer waiting
+// for the cache lock. Every writer takes the writer mutex before the cache
+// lock, and the snapshot owns the writer mutex, so no writer can be waiting for
+// the cache lock while the snapshot lives: keeping the read lock for the whole
+// snapshot (owned guards, dropped on release) is observably the same and lets
+// the cache be borrowed soundly. It writes nothing to the cache but the lazily
+// loaded mappings, which the request path stores under the read lock as well.
 //
 //msgp:ignore batchPolicySnapshot
 pub struct batchPolicySnapshot {
     pub IAMStoreSys: Arc<IAMStoreSys>,
     pub ctx: Context,
-    pub cache: &'static iamCache,
-    pub mu: parking_lot::Mutex<()>,
-    pub reads: parking_lot::Mutex<i64>, // storage reads in progress; the read lock is released while any
+    // Dropped (released) before the writer mutex, as Go's runlock then writeMu.Unlock.
+    pub cache: parking_lot::lock_api::ArcRwLockReadGuard<parking_lot::RawRwLock, iamCache>,
+    pub _writeMu: parking_lot::lock_api::ArcMutexGuard<parking_lot::RawMutex, ()>,
 }
 
 impl std::ops::Deref for batchPolicySnapshot {
@@ -364,11 +366,11 @@ impl std::ops::Deref for batchPolicySnapshot {
 }
 
 impl IAMStoreSys {
-    // batchSnapshot takes the snapshot; release it with release. rlock and
-    // runlock are the cache's read lock (IAMStorageAPI), not IAMStoreSys.lock,
-    // which also takes writeMu.
+    // batchSnapshot takes the snapshot (writeMu, then the cache read lock, which is not what
+    // IAMStoreSys.lock takes); it is released when it is dropped.
     pub fn batchSnapshot(self: &Arc<Self>, ctx: &Context) -> batchPolicySnapshot {
-        std::mem::forget(self.writeMu.lock());
-        batchPolicySnapshot { IAMStoreSys: self.clone(), ctx: ctx.clone(), cache: unsafe { &*(self.rlock() as *const iamCache) }, mu: parking_lot::Mutex::new(()), reads: parking_lot::Mutex::new(0) }
+        let writeMu = self.writeMu.lock_arc();
+        let cache = self.IAMStorageAPI.cacheLock().read_arc();
+        batchPolicySnapshot { IAMStoreSys: self.clone(), ctx: ctx.clone(), cache, _writeMu: writeMu }
     }
 }

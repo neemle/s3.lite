@@ -5,14 +5,14 @@
   "modules_declared": 623,
   "modules_with_files": 586,
   "modules_in_graph": 608,
-  "files_scanned": 1822,
-  "edges": 3275,
-  "references": 13385,
-  "violating_pairs": 226,
-  "violating_refs": 1011,
+  "files_scanned": 1867,
+  "edges": 3310,
+  "references": 13454,
+  "violating_pairs": 225,
+  "violating_refs": 1001,
   "by_kind": {
    "zone": 210,
-   "crate": 14,
+   "crate": 13,
    "layer": 2
   },
   "by_zone_pair": {
@@ -41,8 +41,8 @@
     "refs": 72
    },
    "domain->domain [crate order]": {
-    "pairs": 14,
-    "refs": 59
+    "pairs": 13,
+    "refs": 49
    },
    "outbound->application": {
     "pairs": 12,
@@ -115,12 +115,12 @@
   },
   "shim_use": {
    "edges": 1673,
-   "refs": 6305,
-   "keys": 1250
+   "refs": 6303,
+   "keys": 1249
   },
   "shim_out": {
-   "edges": 104,
-   "refs": 409
+   "edges": 106,
+   "refs": 428
   },
   "blind_spot": {
    "seam_globs": 734,
@@ -139,7 +139,6 @@
   "crate:cmd::xl_storage_free_version->internal::bucket::lifecycle": 1,
   "crate:internal::config->internal::auth": 5,
   "crate:internal::config->sio": 1,
-  "crate:internal::s3select->internal::bucket::lifecycle": 10,
   "crate:internal::s3select->internal::config": 4,
   "crate:madmin->minio_go::pkg::tags": 1,
   "crate:madmin->sio": 4,
@@ -1371,7 +1370,7 @@
   "internal::s3select->shim-prelude": 54,
   "internal::s3select->shim-real-crate": 1,
   "internal::s3select->shim-sdk-s3select": 17,
-  "internal::s3select->shim-stdlib": 30,
+  "internal::s3select->shim-stdlib": 29,
   "internal::store->shim-kernel-helper": 3,
   "internal::store->shim-prelude": 1,
   "internal::store::batch->shim-kernel-helper": 1,
@@ -1382,7 +1381,6 @@
   "madmin->shim-kernel-helper": 8,
   "madmin->shim-prelude": 32,
   "madmin->shim-sdk-sysinfo": 2,
-  "madmin->shim-stdlib": 1,
   "madmin->shim-web": 6,
   "madmin::client->shim-prelude": 3,
   "madmin::client->shim-web": 6,

@@ -7,6 +7,7 @@ use crate::internal::config::{KV, KVS};
 use crate::internal::logger::target::http;
 use crate::internal::logger::target::kafka;
 use crate::pkg::env;
+use crate::pkg::time::{ParseSignedDuration, SignedDuration};
 use crate::pkg::net as xnet;
 use super::*;
 
@@ -51,21 +52,21 @@ pub fn lookupLoggerWebhookConfig(scfg: &config::Config, mut cfg: Config) -> Resu
             return Err(anyhow!("invalid {} max_retry", maxRetryCfgVal));
         }
         let retryIntervalCfgVal = getCfgVal(EnvLoggerWebhookRetryInterval, &k, &kv.Get(RetryInterval));
-        let retryInterval = crate::pkg::time::ParseDuration(&retryIntervalCfgVal)?;
-        if retryInterval > Duration::from_secs(60) {
+        let retryInterval = ParseSignedDuration(&retryIntervalCfgVal)?;
+        if retryInterval > SignedDuration(60_000_000_000) {
             return Err(anyhow!("maximum allowed value for retry interval is '1m': {}", retryIntervalCfgVal));
         }
 
         let httpTimeoutCfgVal = getCfgVal(EnvLoggerWebhookHTTPTimeout, &k, &kv.Get(httpTimeout));
-        let httpTimeoutVal = crate::pkg::time::ParseDuration(&httpTimeoutCfgVal)?;
-        if httpTimeoutVal < Duration::from_secs(1) {
-            return Err(anyhow!("minimum value allowed for http_timeout is '1s': {:?}", httpTimeoutVal));
+        let httpTimeoutVal = ParseSignedDuration(&httpTimeoutCfgVal)?;
+        if httpTimeoutVal < SignedDuration(1_000_000_000) {
+            return Err(anyhow!("minimum value allowed for http_timeout is '1s': {}", httpTimeoutVal));
         }
 
         cfg.HTTP.insert(
             k.clone(),
             http::Config {
-                HTTPTimeout: httpTimeoutVal,
+                HTTPTimeout: httpTimeoutVal.Std(),
                 Enabled: true,
                 Endpoint: Some(url),
                 AuthToken: getCfgVal(EnvLoggerWebhookAuthToken, &k, &kv.Get(AuthToken)),
@@ -76,7 +77,7 @@ pub fn lookupLoggerWebhookConfig(scfg: &config::Config, mut cfg: Config) -> Resu
                 QueueSize: queueSize as _,
                 QueueDir: getCfgVal(EnvLoggerWebhookQueueDir, &k, &kv.Get(QueueDir)),
                 MaxRetry: maxRetry as _,
-                RetryIntvl: retryInterval,
+                RetryIntvl: retryInterval.Std(),
                 Name: loggerTargetNamePrefix.to_string() + &k,
                 ..Default::default()
             },
@@ -126,21 +127,21 @@ pub fn lookupAuditWebhookConfig(scfg: &config::Config, mut cfg: Config) -> Resul
         }
 
         let retryIntervalCfgVal = getCfgVal(EnvAuditWebhookRetryInterval, &k, &kv.Get(RetryInterval));
-        let retryInterval = crate::pkg::time::ParseDuration(&retryIntervalCfgVal)?;
-        if retryInterval > Duration::from_secs(60) {
+        let retryInterval = ParseSignedDuration(&retryIntervalCfgVal)?;
+        if retryInterval > SignedDuration(60_000_000_000) {
             return Err(anyhow!("maximum allowed value for retry interval is '1m': {}", retryIntervalCfgVal));
         }
 
         let httpTimeoutCfgVal = getCfgVal(EnvAuditWebhookHTTPTimeout, &k, &kv.Get(httpTimeout));
-        let httpTimeoutVal = crate::pkg::time::ParseDuration(&httpTimeoutCfgVal)?;
-        if httpTimeoutVal < Duration::from_secs(1) {
-            return Err(anyhow!("minimum value allowed for http_timeout is '1s': {:?}", httpTimeoutVal));
+        let httpTimeoutVal = ParseSignedDuration(&httpTimeoutCfgVal)?;
+        if httpTimeoutVal < SignedDuration(1_000_000_000) {
+            return Err(anyhow!("minimum value allowed for http_timeout is '1s': {}", httpTimeoutVal));
         }
 
         cfg.AuditWebhook.insert(
             k.clone(),
             http::Config {
-                HTTPTimeout: httpTimeoutVal,
+                HTTPTimeout: httpTimeoutVal.Std(),
                 Enabled: true,
                 Endpoint: Some(url),
                 AuthToken: getCfgVal(EnvAuditWebhookAuthToken, &k, &kv.Get(AuthToken)),
@@ -150,7 +151,7 @@ pub fn lookupAuditWebhookConfig(scfg: &config::Config, mut cfg: Config) -> Resul
                 QueueSize: queueSize as _,
                 QueueDir: getCfgVal(EnvAuditWebhookQueueDir, &k, &kv.Get(QueueDir)),
                 MaxRetry: maxRetry as _,
-                RetryIntvl: retryInterval,
+                RetryIntvl: retryInterval.Std(),
                 Name: auditTargetNamePrefix.to_string() + &k,
                 ..Default::default()
             },

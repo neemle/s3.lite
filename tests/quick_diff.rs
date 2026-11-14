@@ -3,9 +3,9 @@
 //! JSON (the error texts, including the highlighted line of FormatJSONSyntaxError), SaveConfig on structs (tab indented
 //! bytes, HTML escaping, the `.old` backup, 0600 files in 0700 directories) and the values CheckData rejects.
 //!
-//! Known, documented differences (not asserted): a Go type name inside a type error is only compared when it is a
-//! primitive (`int`, `string`, `bool`, `float64`); keys are matched case sensitively (Go matches field names case
-//! insensitively).
+//! Known, documented difference (not asserted): a document that starts with a byte order mark (Go reports the syntax error at a
+//! different byte offset). Field names are matched case insensitively, a JSON array is no struct, and the Go type named in a
+//! type error (`int`, `main.Cfg`, `[]string`, `map[string]string`, `struct { Version string }`) are asserted.
 use serde::{Deserialize, Serialize};
 use silo::pkg::quick;
 use silo::vendor::etcd;
@@ -51,22 +51,9 @@ fn fixture() -> serde_json::Value {
     serde_json::from_str(FIXTURE).unwrap()
 }
 
-// the Go type named by a type error, when it is a primitive; composite names (main.Cfg, []string, ...) are not asserted
-fn comparable(err: &str) -> String {
-    match err.split_once("cannot be converted into the Go '") {
-        Some((head, tail)) => {
-            let ty = tail.trim_end_matches("' type");
-            let prim = matches!(ty, "int" | "string" | "bool" | "float64");
-            format!("{}|{}", head, if prim { ty } else { "<composite>" })
-        }
-        None => err.to_string(),
-    }
-}
-
-// inputs that depend on encoding/json matching field names case insensitively or refusing a JSON array for a struct;
-// serde does neither (documented in the module docs of pkg::quick)
+// inputs that stay out of the comparison: a byte order mark moves the offset of Go's syntax error
 fn known_gap(input: &str) -> bool {
-    input.contains("\"VERSION\"") || input.contains("\"NAME\"") || input == "[]" || input.contains("\"in\":[]") || input.starts_with(char::from_u32(0xfeff).unwrap())
+    input.starts_with(char::from_u32(0xfeff).unwrap())
 }
 
 fn nullish(v: &serde_json::Value) -> serde_json::Value {
@@ -105,7 +92,7 @@ fn load_config_matches_go() {
                 }
             }
             (Err(e), false) => {
-                let (g, w) = (comparable(&e.to_string()), comparable(c["err"].as_str().unwrap()));
+                let (g, w) = (e.to_string(), c["err"].as_str().unwrap().to_string());
                 if g != w {
                     bad.push(format!("{:?}: error\n   rust {:?}\n   go   {:?}", input, g, w));
                 }
@@ -117,7 +104,7 @@ fn load_config_matches_go() {
         let want_verr = c["versionErr"].as_str().unwrap_or("");
         match v {
             Ok(v) if want_verr.is_empty() && v == want_v => {}
-            Err(e) if !want_verr.is_empty() && comparable(&e.to_string()) == comparable(want_verr) => {}
+            Err(e) if !want_verr.is_empty() && e.to_string() == want_verr => {}
             other => bad.push(format!("{:?}: GetVersion rust {:?} go ({:?}, err {:?})", input, other.map_err(|e| e.to_string()), want_v, want_verr)),
         }
     }

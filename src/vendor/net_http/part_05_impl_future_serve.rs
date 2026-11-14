@@ -32,7 +32,8 @@ impl<'a> Future for Serve<'a> {
 
 impl<'a> Drop for Serve<'a> {
     fn drop(&mut self) {
-        if !self.started {
+        // never run a handler while unwinding: a second panic there aborts the whole process
+        if !self.started && !std::thread::panicking() {
             if let Some(f) = self.fut.take() {
                 // BRIDGE: statement-style `next.ServeHTTP(w, r);` drops the Serve future unpolled. Inside a tokio
                 // runtime futures::executor::block_on panics (EnterError), so run it via the runtime instead.

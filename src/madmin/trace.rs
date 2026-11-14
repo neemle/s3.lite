@@ -415,7 +415,7 @@ impl ServiceTraceOpts {
 
         let th = r.Form.Get("threshold");
         if th != "" {
-            self.Threshold = crate::vendor::time::ParseDuration(&th)?;
+            self.Threshold = crate::pkg::time::ParseSignedDuration(&th)?.Std();
         }
         Ok(())
     }

@@ -339,6 +339,7 @@ pub fn initConsoleServer() -> Result<consoleapi::Server> {
     // The console adapter drives the object layer through its own port; wire it here (composition root).
     server.UseBackend(consoleapi::NewObjectLayerBackend());
     server.UseIam(consoleapi::NewIamBackend());
+    server.UseServerApi(consoleapi::NewServerApi());
     // register all APIs
     server.ConfigureAPI();
 

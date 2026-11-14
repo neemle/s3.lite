@@ -24,13 +24,11 @@ pub trait IAMStorageAPI: Send + Sync {
     fn as_any(&self) -> &dyn Any;
 
     // The role of the read-write lock is to prevent go routines from
-    // concurrently reading and writing the IAM storage. The (r)lock()
-    // functions return the iamCache. The cache can be safely written to
-    // only when returned by `lock()`.
-    fn lock(&self) -> &mut iamCache;
-    fn unlock(&self);
-    fn rlock(&self) -> &iamCache;
-    fn runlock(&self);
+    // concurrently reading and writing the IAM storage. Go's lock()/rlock()
+    // hand out the iamCache while the lock is held; here the lock owns the
+    // cache and IAMStoreSys::lock()/rlock() return guards that release it on
+    // drop. The cache can be written to only through the write guard.
+    fn cacheLock(&self) -> &Arc<parking_lot::RwLock<iamCache>>;
     fn getUsersSysType(&self) -> UsersSysType;
     async fn loadPolicyDoc(&self, ctx: &Context, policy: &str, m: &mut HashMap<String, PolicyDoc>) -> Result<()>;
     async fn loadPolicyDocWithRetry(

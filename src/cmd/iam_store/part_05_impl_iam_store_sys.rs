@@ -37,10 +37,9 @@ impl IAMStoreSys {
             return Err(errInvalidArgument.clone_err());
         }
 
-        let cache = self.lock();
-        let _unlock = scopeguard::guard((), |_| self.unlock());
+        let mut cache = self.lock();
 
-        self.checkIAMRevision(ctx, &getMappedPolicyPath(name, userType, isGroup), policy == "").await?;
+        self.checkIAMRevision(ctx, &mut cache, &getMappedPolicyPath(name, userType, isGroup), policy == "").await?;
 
         // Handle policy mapping removal.
         if policy == "" {
@@ -48,10 +47,10 @@ impl IAMStoreSys {
                 // Add a fallback removal towards previous content that may come back
                 // as a ghost user due to lack of delete, this change occurred
                 // introduced in PR #11840
-                let _ = self.deleteMappedPolicy(ctx, name, regUser, false).await;
+                let _ = self.deleteMappedPolicy(ctx, &mut cache, MappedPolicyKey { name: name, userType: regUser, isGroup: false }).await;
             }
             let mut mp = MappedPolicy { Version: 1, Deleted: true, ..Default::default() };
-            if let Err(err) = self.saveMappedPolicy(ctx, name, userType, isGroup, &mut mp, vec![]).await {
+            if let Err(err) = self.saveMappedPolicy(ctx, &mut cache, MappedPolicyKey { name: name, userType: userType, isGroup: isGroup }, &mut mp, vec![]).await {
                 if !errors::Is(&err, &errNoSuchPolicy) {
                     return Err(err);
                 }
@@ -77,7 +76,7 @@ impl IAMStoreSys {
             }
         }
 
-        self.saveMappedPolicy(ctx, name, userType, isGroup, &mut mp, vec![]).await?;
+        self.saveMappedPolicy(ctx, &mut cache, MappedPolicyKey { name: name, userType: userType, isGroup: isGroup }, &mut mp, vec![]).await?;
         if !isGroup {
             if userType == stsUser {
                 cache.iamSTSPolicyMap.Store(name.to_string(), mp.clone());
@@ -100,8 +99,7 @@ impl IAMStoreSys {
             return Err(errInvalidArgument.clone_err());
         }
 
-        let cache = self.lock();
-        let _unlock = scopeguard::guard((), |_| self.unlock());
+        let mut cache = self.lock();
 
         let err = self.loadPolicyDoc(ctx, policy, &mut cache.iamPolicyDocsMap).await;
         if let Err(e) = &err {
@@ -162,10 +160,9 @@ impl IAMStoreSys {
             return self.PolicyNotificationHandler(ctx, policy).await;
         }
 
-        let cache = self.lock();
-        let _unlock = scopeguard::guard((), |_| self.unlock());
+        let mut cache = self.lock();
 
-        self.checkIAMRevision(ctx, &getPolicyDocPath(policy), true).await?;
+        self.checkIAMRevision(ctx, &mut cache, &getPolicyDocPath(policy), true).await?;
         let (_, replicated) = iamReplicationTime(ctx);
         if !replicated {
             if !cache.iamPolicyDocsMap.contains_key(policy) {
@@ -205,7 +202,7 @@ impl IAMStoreSys {
             }
         }
 
-        let mut err = self.deletePolicyDoc(ctx, policy).await;
+        let mut err = self.deletePolicyDoc(ctx, &mut cache, policy).await;
         if let Err(e) = &err {
             if errors::Is(e, &errNoSuchPolicy) {
                 // Ignore error if policy is already deleted.
@@ -228,7 +225,6 @@ impl IAMStoreSys {
         }
 
         let cache = self.rlock();
-        let _runlock = scopeguard::guard((), |_| self.runlock());
 
         let policies = newMappedPolicy(name).toSlice();
         let mut toMerge: Vec<policy::Policy> = Vec::new();
@@ -257,7 +253,6 @@ impl IAMStoreSys {
         }
 
         let cache = self.rlock();
-        let _runlock = scopeguard::guard((), |_| self.runlock());
 
         match cache.iamPolicyDocsMap.get(name) {
             None => Err(errNoSuchPolicy.clone_err()),
@@ -271,8 +266,7 @@ impl IAMStoreSys {
             return Err(errInvalidArgument.clone_err());
         }
 
-        let cache = self.lock();
-        let _unlock = scopeguard::guard((), |_| self.unlock());
+        let mut cache = self.lock();
 
         let mut d: PolicyDoc;
         if let Some(existing) = cache.iamPolicyDocsMap.get(name) {
@@ -282,7 +276,7 @@ impl IAMStoreSys {
             d = newPolicyDoc(policy);
         }
 
-        self.savePolicyDoc(ctx, name, &mut d).await?;
+        self.savePolicyDoc(ctx, &mut cache, name, &mut d).await?;
 
         cache.iamPolicyDocsMap.insert(name.to_string(), d.clone());
         cache.updatedAt = time::Now();
@@ -293,23 +287,20 @@ impl IAMStoreSys {
     // ListPolicies - fetches all policies from storage and updates cache as well.
     // If bucketName is non-empty, returns policies matching the bucket.
     pub async fn ListPolicies(&self, ctx: &Context, bucketName: &str) -> Result<HashMap<String, policy::Policy>> {
-        let cache = self.lock();
-        let _unlock = scopeguard::guard((), |_| self.unlock());
+        let mut cache = self.lock();
 
         let mut m: HashMap<String, PolicyDoc> = HashMap::new();
         // Keep cache writers serialized, but let authentication use the committed
         // cache while the replacement is loaded into this private map.
+        cache.unlockCache();
         let err: Result<()> = async {
-            self.IAMStorageAPI.unlock();
-            let _relock = scopeguard::guard((), |_| {
-                self.IAMStorageAPI.lock();
-            });
             self.loadPolicyDocs(ctx, &mut m).await?;
             match ctx.Err() {
                 Some(e) => Err(e),
                 None => Ok(()),
             }
         }.await;
+        cache.relockCache();
         err?;
         if let Some(err) = ctx.Err() {
             return Err(err);
@@ -334,21 +325,18 @@ impl IAMStoreSys {
     // ListPolicyDocs - fetches all policy docs from storage and updates cache as well.
     // If bucketName is non-empty, returns policy docs matching the bucket.
     pub async fn ListPolicyDocs(&self, ctx: &Context, bucketName: &str) -> Result<HashMap<String, PolicyDoc>> {
-        let cache = self.lock();
-        let _unlock = scopeguard::guard((), |_| self.unlock());
+        let mut cache = self.lock();
 
         let mut m: HashMap<String, PolicyDoc> = HashMap::new();
+        cache.unlockCache();
         let err: Result<()> = async {
-            self.IAMStorageAPI.unlock();
-            let _relock = scopeguard::guard((), |_| {
-                self.IAMStorageAPI.lock();
-            });
             self.loadPolicyDocs(ctx, &mut m).await?;
             match ctx.Err() {
                 Some(e) => Err(e),
                 None => Ok(()),
             }
         }.await;
+        cache.relockCache();
         err?;
         if let Some(err) = ctx.Err() {
             return Err(err);
@@ -374,7 +362,6 @@ impl IAMStoreSys {
     // If bucketName is non-empty, returns policy docs matching the bucket.
     pub async fn listPolicyDocs(&self, ctx: &Context, bucketName: &str) -> Result<HashMap<String, PolicyDoc>> {
         let cache = self.rlock();
-        let _runlock = scopeguard::guard((), |_| self.runlock());
         let mut ret: HashMap<String, PolicyDoc> = HashMap::new();
         for (k, v) in &cache.iamPolicyDocsMap {
             if bucketName == "" || v.Policy.MatchResource(bucketName) {

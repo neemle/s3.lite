@@ -202,7 +202,7 @@ impl objectAPIHandlers {
                         Some(ev) => ev,
                         None => return,
                     };
-                    if let Err(_) = w.Write(&ev) {
+                    if let Err(_) = w.WriteAsync(&ev).await {
                         return;
                     }
                     if mergeCh.len() == 0 {
@@ -214,13 +214,13 @@ impl objectAPIHandlers {
                 _ = async { match emptyEventTicker.as_mut() { Some(t) => { t.tick().await; } None => std::future::pending::<()>().await } } => {
                     // Go encodes struct{ Records []event.Event }{} with a nil slice: `null`, not `[]`
                     let b = b"{\"Records\":null}\n".to_vec();
-                    if let Err(_) = w.Write(&b) {
+                    if let Err(_) = w.WriteAsync(&b).await {
                         return;
                     }
                     xhttp::Flush(w);
                 }
                 _ = async { match keepAliveTicker.as_mut() { Some(t) => { t.tick().await; } None => std::future::pending::<()>().await } } => {
-                    if let Err(_) = w.Write(b" ") {
+                    if let Err(_) = w.WriteAsync(b" ").await {
                         return;
                     }
                     xhttp::Flush(w);

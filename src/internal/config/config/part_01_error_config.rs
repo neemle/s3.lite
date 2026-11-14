@@ -319,7 +319,16 @@ impl std::fmt::Display for KV {
 /// to operate on list of key values.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(transparent)]
-pub struct KVS(#[serde(deserialize_with = "kvs_from_json")] pub Vec<KV>);
+pub struct KVS(#[serde(deserialize_with = "kvs_from_json", serialize_with = "kvs_to_json")] pub Vec<KV>);
+
+/// Go marshals an empty (nil) KVS as `null`, e.g. `"_": null` for `cache`, `credentials`, `heal` in the config
+/// and in the healthinfo config; do the same so that both binaries write the same JSON.
+fn kvs_to_json<S: serde::Serializer>(v: &[KV], s: S) -> std::result::Result<S::Ok, S::Error> {
+    if v.is_empty() {
+        return s.serialize_none();
+    }
+    s.collect_seq(v)
+}
 
 /// Go marshals a nil KVS as `null` (config.json written by Go has `"_": null` for subsystems without
 /// defaults); read it as an empty list.

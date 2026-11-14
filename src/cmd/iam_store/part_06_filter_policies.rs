@@ -63,17 +63,15 @@ impl IAMStoreSys {
             }
         }
         if allCached {
-            let (names, combined) = filterPolicies(cache, policyName, "");
-            self.runlock();
+            let (names, combined) = filterPolicies(&cache, policyName, "");
             return Ok((names, combined));
         }
-        self.runlock();
+        drop(cache);
 
         // Re-read every document under the writer lock so a concurrent edit or
         // deletion cannot be overwritten by a stale lazy load. Publish the loaded
         // documents only when the whole selection succeeds.
-        let cache = self.lock();
-        let _unlock = scopeguard::guard((), |_| self.unlock());
+        let mut cache = self.lock();
         let mut policies: Vec<String> = Vec::new();
         let mut toMerge: Vec<policy::Policy> = Vec::new();
         let mut loaded: HashMap<String, PolicyDoc> = HashMap::new();
@@ -88,15 +86,11 @@ impl IAMStoreSys {
                 }
                 None => {
                     let (ctx, cancel) = context::WithTimeout(&context::Background(), 5 * time::Second);
-                    let err: Result<()> = async {
-                        // Retain writeMu to serialize cache revisions, but let cached
-                        // authorization readers proceed while storage is unavailable.
-                        self.IAMStorageAPI.unlock();
-                        let _relock = scopeguard::guard((), |_| {
-                            self.IAMStorageAPI.lock();
-                        });
-                        self.loadPolicyDoc(&ctx, name, &mut loaded).await
-                    }.await;
+                    // Retain writeMu to serialize cache revisions, but let cached
+                    // authorization readers proceed while storage is unavailable.
+                    cache.unlockCache();
+                    let err: Result<()> = self.loadPolicyDoc(&ctx, name, &mut loaded).await;
+                    cache.relockCache();
                     cancel();
                     if let Err(e) = &err {
                         if errors::Is(e, &errNoSuchPolicy) {
@@ -137,7 +131,6 @@ impl IAMStoreSys {
         }
 
         let cache = self.rlock();
-        let _runlock = scopeguard::guard((), |_| self.runlock());
 
         let mut result: HashMap<String, madmin::UserInfo> = HashMap::new();
         for (k, v) in &cache.iamUsersMap {
@@ -156,7 +149,7 @@ impl IAMStoreSys {
                     }
                 }
             }
-            let (matchedPolicies, _) = filterPolicies(cache, &policies.join(","), bucket);
+            let (matchedPolicies, _) = filterPolicies(&cache, &policies.join(","), bucket);
             if matchedPolicies.len() > 0 {
                 result.insert(k.clone(), madmin::UserInfo {
                     PolicyName: matchedPolicies,
@@ -178,7 +171,6 @@ impl IAMStoreSys {
     // GetUsers - returns all users (not STS or service accounts).
     pub fn GetUsers(&self) -> HashMap<String, madmin::UserInfo> {
         let cache = self.rlock();
-        let _runlock = scopeguard::guard((), |_| self.runlock());
 
         let mut result: HashMap<String, madmin::UserInfo> = HashMap::new();
         for (k, u) in &cache.iamUsersMap {
@@ -208,7 +200,6 @@ impl IAMStoreSys {
     // GetUsersWithMappedPolicies - safely returns the name of access keys with associated policies
     pub fn GetUsersWithMappedPolicies(&self) -> HashMap<String, String> {
         let cache = self.rlock();
-        let _runlock = scopeguard::guard((), |_| self.runlock());
 
         let mut result: HashMap<String, String> = HashMap::new();
         cache.iamUserPolicyMap.Range(|k: String, v: MappedPolicy| -> bool {
@@ -229,7 +220,6 @@ impl IAMStoreSys {
         }
 
         let cache = self.rlock();
-        let _runlock = scopeguard::guard((), |_| self.runlock());
 
         if self.getUsersSysType() != MinIOUsersSysType {
             // If the user has a mapped policy or is a member of a group, we
@@ -297,8 +287,7 @@ impl IAMStoreSys {
             return Err(errInvalidArgument.clone_err());
         }
 
-        let cache = self.lock();
-        let _unlock = scopeguard::guard((), |_| self.unlock());
+        let mut cache = self.lock();
 
         let m: Arc<xsync::MapOf<String, MappedPolicy>>;
         if isGroup {
@@ -337,13 +326,13 @@ impl IAMStoreSys {
                 children.insert(key.clone(), svcUser);
             }
         }
-        self.runlock();
+        drop(cache);
 
         self.UserNotificationHandler(ctx, accessKey, regUser).await?;
         self.PolicyMappingNotificationHandler(ctx, accessKey, false, regUser).await?;
         // Temporary credentials are loaded on demand. Invalidate their cached
         // copies; a later request must revalidate them against persisted state.
-        let cache = self.lock();
+        let mut cache = self.lock();
         let keys: Vec<(String, String)> = cache.iamSTSAccountsMap.iter().map(|(k, u)| (k.clone(), u.Credentials.ParentUser.clone())).collect();
         for (key, parent) in keys {
             if parent == accessKey {
@@ -351,7 +340,7 @@ impl IAMStoreSys {
             }
         }
         cache.updatedAt = time::Now();
-        self.unlock();
+        drop(cache);
         for (key, userType) in &children {
             self.UserNotificationHandler(ctx, key, *userType).await?;
         }

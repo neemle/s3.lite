@@ -4,6 +4,7 @@
 //! the object-manager websocket. `console_api` and `console::api` re-export this module.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
+use crate::console::server_port::ServerApi;
 use crate::console::{server as console_server, static_files, ConsoleApp, ConsoleBackend, IamBackend};
 use crate::cmd::*;
 use super::*;
@@ -130,6 +131,7 @@ pub struct Server {
     configured: bool,
     backend: Option<Arc<dyn ConsoleBackend>>,
     iam: Option<Arc<dyn IamBackend>>,
+    server_api: Option<Arc<dyn ServerApi>>,
     app: Option<Arc<ConsoleApp>>,
     stop: CancellationToken,
 }
@@ -148,6 +150,22 @@ pub fn NewObjectLayerBackend() -> Arc<dyn ConsoleBackend> {
 /// NewIamBackend adapts the server's IAM system to the console's IAM port.
 pub fn NewIamBackend() -> Arc<dyn IamBackend> {
     Arc::new(console_objects::IamSysBackend::new(GlobalContext.clone()))
+}
+
+/// NewServerApi adapts the server's own listener to the console's server API port: the console calls the admin
+/// and S3 APIs with the credentials of the logged-in user, like the Go console.
+pub fn NewServerApi() -> Arc<dyn ServerApi> {
+    let listener: console_objects::ListenerFn = Arc::new(|| {
+        let host = globalMinioHost.read().clone();
+        let host = if host.is_empty() || host == "0.0.0.0" || host == "::" { "127.0.0.1".to_string() } else { host };
+        let host = if host.contains(':') && !host.starts_with('[') { format!("[{}]", host) } else { host };
+        console_objects::Listener {
+            host_port: format!("{}:{}", host, globalMinioPort.read().clone()),
+            secure: globalIsTLS.load(std::sync::atomic::Ordering::SeqCst),
+            region: globalSite.read().region.clone(),
+        }
+    });
+    Arc::new(console_objects::Loopback::new(listener))
 }
 
 /// NewServer creates a new api console server but does not configure it.
@@ -177,6 +195,7 @@ pub fn NewServer(api: super::console_operations::ConsoleAPI) -> Server {
         configured: false,
         backend: None,
         iam: None,
+        server_api: None,
         app: None,
         stop: CancellationToken::new(),
     }
@@ -193,10 +212,19 @@ impl Server {
         self.iam = Some(iam);
     }
 
+    /// UseServerApi injects the server API port (set by the composition root before ConfigureAPI).
+    pub fn UseServerApi(&mut self, server: Arc<dyn ServerApi>) {
+        self.server_api = Some(server);
+    }
+
     /// ConfigureAPI configures the API and handlers.
     pub fn ConfigureAPI(&mut self) {
         if let (Some(b), Some(iam)) = (&self.backend, &self.iam) {
-            self.app = Some(Arc::new(ConsoleApp::new(b.clone(), iam.clone(), static_files::resolve_console_dir())));
+            let mut app = ConsoleApp::new(b.clone(), iam.clone(), static_files::resolve_console_dir());
+            if let Some(s) = &self.server_api {
+                app = app.with_server(s.clone());
+            }
+            self.app = Some(Arc::new(app));
         }
         self.configured = true;
     }

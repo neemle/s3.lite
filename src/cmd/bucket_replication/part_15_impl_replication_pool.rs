@@ -10,6 +10,7 @@ use crate::vendor::context::{self, Context};
 use crate::vendor::net_http as http;
 use crate::vendor::url;
 use crate::vendor::path;
+use crate::vendor::util::supervisor::spawn_supervised;
 use crate::vendor::errors;
 use crate::vendor::io;
 use crate::vendor::humanize;
@@ -53,11 +54,11 @@ impl ReplicationPool {
             Some(o) => o,
         };
         // Load bucket metadata sys in background
-        {
-            let p = p.clone();
-            let ctx = ctx.clone();
-            tokio::spawn(async move { p.startResyncRoutine(&ctx, buckets, objAPI).await });
-        }
+        let (p, c) = (p.clone(), ctx.clone());
+        spawn_supervised("replication resync", ctx.token.clone(), move || {
+            let (p, c, buckets, objAPI) = (p.clone(), c.clone(), buckets.clone(), objAPI.clone());
+            async move { p.startResyncRoutine(&c, buckets, objAPI).await }
+        });
         Ok(())
     }
 

@@ -95,6 +95,78 @@ func main() {
 		"", " ", "hello", "<", "<SelectRequest>", "<SelectRequest><Expression>", "<SelectRequest>"+body, "<SelectRequest>\n<Expression>\nselect\n", "<SelectRequest/>", "<a><b></a></b>",
 		"<SelectRequest>"+body+"</Foo>", "<SelectRequest>\n"+body+"\n</Foo>", "</SelectRequest>", "<SelectRequest>"+body+"</SelectRequest><x/>", "<SelectRequest>"+body+"</SelectRequest>garbage",
 		"<SelectRequest><Expression>&unknown;</Expression></SelectRequest>", "<SelectRequest><Expression>a &amp; b</Expression></SelectRequest>")
+	// round 3: what the encoding/xml token stream decides before the typed decode: repeated elements (the last one wins), numbers,
+	// entities, comments / CDATA / directives, declarations, attributes, name spaces, bytes the decoder refuses
+	tail := `<ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization>`
+	sel := func(inner string) string { return "<SelectRequest>" + inner + "</SelectRequest>" }
+	for _, extra := range []string{
+		"<ExpressionType>SQL</ExpressionType>", "<ExpressionType>bogus</ExpressionType>", "<Expression>select 1 from s3object</Expression>",
+		"<Expression>select</Expression>", "<InputSerialization><JSON><Type>LINES</Type></JSON></InputSerialization>",
+		"<InputSerialization><Parquet/></InputSerialization>", "<InputSerialization><CSV/><JSON><Type>LINES</Type></JSON></InputSerialization>",
+		"<OutputSerialization><JSON/></OutputSerialization>", "<OutputSerialization><CSV/><JSON/></OutputSerialization>",
+		"<RequestProgress><Enabled>true</Enabled></RequestProgress><RequestProgress><Enabled>x</Enabled></RequestProgress>",
+		"<RequestProgress><Enabled> true </Enabled></RequestProgress>", "<RequestProgress><Enabled>TRUE</Enabled></RequestProgress>",
+		"<RequestProgress><Enabled>t</Enabled></RequestProgress>", "<RequestProgress><Enabled>yes</Enabled></RequestProgress>",
+		"<RequestProgress><Enabled></Enabled></RequestProgress>", "<RequestProgress/>",
+		"<ScanRange><Start>1</Start></ScanRange><ScanRange><End>9</End></ScanRange>", "<ScanRange><Start>1</Start><Start>2</Start></ScanRange>",
+		"<ScanRange><Start> 5 </Start></ScanRange>", "<ScanRange><Start>+5</Start></ScanRange>", "<ScanRange><Start>1e3</Start></ScanRange>",
+		"<ScanRange><Start>18446744073709551615</Start></ScanRange>", "<ScanRange><Start>18446744073709551616</Start></ScanRange>",
+		"<ScanRange><Start></Start></ScanRange>", "<ScanRange><Start/></ScanRange>", "<ScanRange/>", "<ScanRange><End>-0</End></ScanRange>",
+		"<ScanRange><Start>0x10</Start></ScanRange>", "<ScanRange><Start>1_0</Start></ScanRange>", "<ScanRange><Start>1</Start>x<End>2</End></ScanRange>",
+		"<ScanRange><Start>9223372036854775808</Start></ScanRange>", "<ScanRange><End>9223372036854775808</End></ScanRange>",
+		"<ScanRange><Start>1</Start><End>x</End></ScanRange>", "<ScanRange><Start>-1</Start><End>1</End></ScanRange>",
+		"<!-- c --><Unknown><Nested>1</Nested></Unknown>", "<![CDATA[x]]>", "text&amp;more", "&unknown;", "&#65;", "&#x41;", "&#xZZ;", "&#;", "&amp", "&",
+		"&#1114112;", "&#0;", "&#xD800;", "&#x10FFFF;", "&lt;&gt;&amp;&apos;&quot;", "&Amp;", "&a b;", "&#x;", "&#xAG;", "& ;",
+		"<a:Unknown xmlns:a=\"u\"/>", "<Unknown a=\"1\" b='2'/>", "<Unknown a=1/>", "<Unknown a/>", "<Unknown a=\"1\" a=\"2\"/>", "<Unknown a=\"<\"/>",
+		"<Unknown a=\"&bad;\"/>", "<Unknown/ >", "<Unknown></Unknown >", "<Unknown></ Unknown>", "<1a/>", "<a:b:c/>", "<:a/>", "<a:/>", "<a b=\"x\"c=\"y\"/>",
+		"<!-- a -- b -->", "<!-->", "<!- x>", "<![CDATA[ unterminated", "<![CDAT[x]]>", "<![if x]>", "<!DOCTYPE x [<!ENTITY a \"b\">]>",
+		"<!DOCTYPE x [<!-- c --><!ENTITY a \"b>\">]>", "<!DOCTYPE", "<?pi data?>", "<?xml version=\"1.0\"?>", "<?pi", "<?>", "<? x?>",
+		"<Unknown>]]></Unknown>", "<Unknown>a]]>b</Unknown>", "\x01", "<Unknown>\x01</Unknown>", 
+		"<Unknown>\ufffe</Unknown>", "\r\n", "<Unknown>\r\n\r</Unknown>", "<Unknown>a\x00b</Unknown>", "<Unknown>\t</Unknown>",
+	} {
+		cases = append(cases, sel("<Expression>select * from s3object</Expression>"+tail+extra))
+	}
+	for _, raw := range []string{
+		`<?xml version="1.0" encoding="ISO-8859-1"?>` + sel(body), `<?xml version="1.0" encoding="utf-8"?>` + sel(body), `<?xml version="1.0" encoding="UTF-16"?>` + sel(body),
+		`<?xml version="2.0"?>` + sel(body), `<?xml version="1.1" encoding="UTF-8"?>` + sel(body), `<?xml encoding='UTF-8' version='1.0'?>` + sel(body),
+		`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` + sel(body), `<?xml?>` + sel(body), `<?xml version=1.0?>` + sel(body),
+		"\ufeff" + sel(body), "\xef\xbb\xbf" + sel(body), "  \n\t " + sel(body), "<!-- lead -->" + sel(body), "text" + sel(body), "&amp;" + sel(body),
+		`<SelectRequest xmlns:a="u" a:x="1">` + body + `</SelectRequest>`, `<a:SelectRequest xmlns:a="u">` + body + `</a:SelectRequest>`,
+		`<a:SelectRequest xmlns:a="u">` + body + `</SelectRequest>`, `<SelectRequest xmlns:a="u">` + body + `</a:SelectRequest>`,
+		`<SelectRequest xmlns="urn:x">` + body + `</SelectRequest>`, `<SelectRequest xmlns="urn:x"><a:Expression xmlns:a="urn:y">x</a:Expression></SelectRequest>`,
+		`<SelectRequest xmlns="">` + body + `</SelectRequest>`, `<SelectRequest xml:lang="en">` + body + `</SelectRequest>`,
+		`<SelectRequest a=1>` + body + `</SelectRequest>`, `<SelectRequest a>` + body + `</SelectRequest>`, `<SelectRequest a="1" b='2'>` + body + `</SelectRequest>`,
+		`<SelectRequest a="1"b="2">` + body + `</SelectRequest>`, `<SelectRequest ` + body, `<SelectRequest/ >`, `<SelectRequest></SelectRequest >`,
+		`<SelectRequest>` + body + `</SelectRequest`, `<SelectRequest>` + body + `</`, `<SelectRequest>` + body + `<`, `<SelectRequest>` + body + `<!--`,
+		`<SelectRequest>` + body + `</SelectRequest></x>`, `<SelectRequest>` + body + `</SelectRequest><`, `</x>` + sel(body), `<x></y>`, `<x><y></x>`, `<x><y/></z>`,
+		`<SelectRequest>` + body + `</SelectRequest>` + "\xff",
+		`<SelectRequest><Expression>select * from s3object` + "\n" + `</Expression>` + tail + `</SelectRequest>`,
+		`<SelectRequest><Expression> select * from s3object </Expression>` + tail + `</SelectRequest>`,
+		"<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>\nSQL\n</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectRequest>",
+		`<SelectRequest><Expression>select * from s3object</Expression><ExpressionType><![CDATA[SQL]]></ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectRequest>`,
+		`<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>S<!-- c -->QL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectRequest>`,
+		`<SelectRequest><Expression>select * from s3object</Expression><ExpressionType>S<x>y</x>QL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectRequest>`,
+		`<SelectRequest><Expression>select * from s3object</Expression>` + tail + `<InputSerialization><CSV><FieldDelimiter>	</FieldDelimiter></CSV></InputSerialization></SelectRequest>`,
+		`<SelectRequest><Expression>select * from s3object</Expression>` + tail + `<InputSerialization><CSV><RecordDelimiter>` + "\r\n" + `</RecordDelimiter></CSV></InputSerialization></SelectRequest>`,
+		`<SelectRequest><Expression>select * from s3object</Expression>` + tail + `<InputSerialization><CSV><FileHeaderInfo>USE</FileHeaderInfo><FileHeaderInfo>NONE</FileHeaderInfo></CSV></InputSerialization></SelectRequest>`,
+		`<SelectRequest><Expression>select * from s3object</Expression>` + tail + `<InputSerialization><CSV><FileHeaderInfo>USE</FileHeaderInfo><Bogus/></CSV></InputSerialization></SelectRequest>`,
+		`<SelectRequest><Expression>select * from s3object</Expression>` + tail + `<InputSerialization><CSV><Comments>#<!-- c --></Comments></CSV></InputSerialization></SelectRequest>`,
+		`<SelectRequest><Expression>select * from s3object</Expression>` + tail + `<InputSerialization><CSV>text<FileHeaderInfo>USE</FileHeaderInfo>more</CSV></InputSerialization></SelectRequest>`,
+		`<SelectRequest><Expression>select * from s3object</Expression>` + tail + `<InputSerialization><CSV><FieldDelimiter><x/></FieldDelimiter></CSV></InputSerialization></SelectRequest>`,
+		`<SelectRequest><Expression>select * from s3object</Expression>` + tail + `<InputSerialization><CSV><AllowQuotedRecordDelimiter> true </AllowQuotedRecordDelimiter></CSV></InputSerialization></SelectRequest>`,
+		`<SelectRequest><Expression>select * from s3object</Expression>` + tail + `<InputSerialization><CSV><AllowQuotedRecordDelimiter>x</AllowQuotedRecordDelimiter></CSV></InputSerialization></SelectRequest>`,
+		`<SelectRequest><Expression>select * from s3object</Expression>` + tail + `<InputSerialization><JSON><Type>LINES</Type><Type>DOCUMENT</Type></JSON></InputSerialization></SelectRequest>`,
+		`<SelectRequest><Expression>select * from s3object</Expression>` + tail + `<InputSerialization><JSON><Type> LINES </Type></JSON></InputSerialization></SelectRequest>`,
+		`<SelectRequest><Expression>select * from s3object</Expression>` + tail + `<OutputSerialization><JSON><RecordDelimiter>` + "\r\n" + `</RecordDelimiter></JSON></OutputSerialization></SelectRequest>`,
+		`<SelectRequest><Expression>select * from s3object</Expression>` + tail + `<OutputSerialization><CSV><FieldDelimiter> </FieldDelimiter></CSV></OutputSerialization></SelectRequest>`,
+		`<SelectRequest><Expression>select * from s3object</Expression>` + tail + `<InputSerialization><CompressionType>gzip</CompressionType><CompressionType>FOO</CompressionType><CSV/></InputSerialization></SelectRequest>`,
+		`<SelectRequest><Expression>select * from s3object</Expression>` + tail + `<InputSerialization><CompressionType> GZIP </CompressionType><CSV/></InputSerialization></SelectRequest>`,
+		`<SelectRequest><Expression>select * from s3object</Expression>` + tail + `<InputSerialization><CompressionType><x/>GZIP</CompressionType><CSV/></InputSerialization></SelectRequest>`,
+		`<SelectRequest><Expression>select * from s3object</Expression>` + tail + `<InputSerialization><CompressionType>GZIP</CompressionType><Parquet/></InputSerialization></SelectRequest>`,
+		`<SelectRequest><Expression>select * from s3object</Expression>` + tail + `<InputSerialization><Parquet>x</Parquet></InputSerialization></SelectRequest>`,
+	} {
+		cases = append(cases, raw)
+	}
 	var out []result
 	seen := map[string]bool{}
 	for _, c := range cases {

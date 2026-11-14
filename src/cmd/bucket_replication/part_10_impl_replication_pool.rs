@@ -12,6 +12,7 @@ use crate::vendor::url;
 use crate::vendor::path;
 use crate::vendor::errors;
 use crate::vendor::io;
+use crate::vendor::util::supervisor::spawn_supervised;
 use crate::vendor::humanize;
 use crate::madmin;
 use crate::minio_go as minio;
@@ -222,7 +223,10 @@ pub fn initBackgroundReplication(ctx: Context, objectAPI: Arc<dyn ObjectLayer>) 
     let stats = NewReplicationStats(&ctx, objectAPI.clone());
     globalReplicationPool.Set(Some(NewReplicationPool(ctx.clone(), objectAPI, globalAPIConfig.getReplicationOpts(), stats.clone())));
     globalReplicationStats.Store(stats.clone());
-    tokio::spawn(async move { stats.trackEWMA().await });
+    spawn_supervised("replication stats EWMA", ctx.token.clone(), move || {
+        let stats = stats.clone();
+        async move { stats.trackEWMA().await }
+    });
 }
 
 #[derive(Debug, Clone, Default)]

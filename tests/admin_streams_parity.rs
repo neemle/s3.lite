@@ -220,3 +220,34 @@ fn metrics_structs_use_the_go_json_names() {
         assert!(net.get(k).is_some(), "netstats.{}", k);
     }
 }
+
+/// madmin.ServerHealthInfo decodes the first healthinfo message with a json.Decoder and drops what it buffered; its
+/// buffer grows in steps that total 512, 1024, 2048 ... bytes: the padded first message must fill such a total so that
+/// no byte of the next message is read with it (replaces the former 100 ms sleep after the first message).
+#[test]
+fn healthinfo_first_message_fills_a_decoder_buffer_size() {
+    let first = b"{\"version\":\"3\",\"minio\":{\"info\":{\"deploymentID\":\"x\"}}}\n".to_vec();
+    let short = silo::cmd::healthInfoFirstMessage(first.clone());
+    assert_eq!(short.len(), 512);
+    assert_eq!(short.last(), Some(&b'\n'));
+    assert_eq!(serde_json::from_slice::<Value>(&short).unwrap(), serde_json::from_slice::<Value>(&first).unwrap());
+    let mut long = first[..first.len() - 1].to_vec();
+    long.extend(std::iter::repeat(b' ').take(1600));
+    long.push(b'\n');
+    assert_eq!(silo::cmd::healthInfoFirstMessage(long).len(), 2048);
+}
+
+/// Go appends to a nil slice: an object speedtest result without server results carries `"servers":null`, and a nil
+/// `config.KVS` is written as `null` (cache, credentials, heal ... in healthinfo's minio.config).
+#[test]
+fn go_nil_slices_are_written_as_null() {
+    let stats = madmin::SpeedTestStats::default();
+    assert_eq!(serde_json::to_value(&stats).unwrap()["servers"], Value::Null);
+    let back: madmin::SpeedTestStats = serde_json::from_value(serde_json::to_value(&stats).unwrap()).unwrap();
+    assert!(back.Servers.is_empty());
+    let kvs = silo::internal::config::KVS::default();
+    assert_eq!(serde_json::to_string(&kvs).unwrap(), "null");
+    let back: silo::internal::config::KVS = serde_json::from_str("null").unwrap();
+    assert!(back.0.is_empty());
+    assert!(silo::madmin::SubSystems.Contains("cache") && silo::madmin::SubSystems.Contains("credentials"));
+}

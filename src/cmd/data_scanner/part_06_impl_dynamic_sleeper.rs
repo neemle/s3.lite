@@ -21,19 +21,19 @@ use crate::vendor::os;
 use crate::vendor::path;
 use super::*;
 
+/// The func returned by `dynamicSleeper.Timer`: awaiting it sleeps for the time elapsed since the timer started.
+pub type sleeperWait = futures::future::BoxFuture<'static, ()>;
+
 impl dynamicSleeper {
     // Timer returns a timer that has started.
-    // When the returned function is called it will wait.
-    pub fn Timer(self: &Arc<Self>, ctx: &Context) -> Box<dyn FnOnce() + Send> {
+    // When the returned future is awaited it will wait (Go: calling the returned func).
+    pub fn Timer(self: &Arc<Self>, ctx: &Context) -> sleeperWait {
         let t = std::time::Instant::now();
         let d = self.clone();
         let ctx = ctx.clone();
-        Box::new(move || {
+        Box::pin(async move {
             let doneAt = std::time::Instant::now();
-            // TODO(port): Sleep is async; blocking from a sync closure
-            tokio::task::block_in_place(|| {
-                tokio::runtime::Handle::current().block_on(d.Sleep(&ctx, doneAt.duration_since(t)))
-            });
+            d.Sleep(&ctx, doneAt.duration_since(t)).await;
         })
     }
 

@@ -8,6 +8,8 @@ usage: mixed_cluster_smoke.py <command> <endpoint> [args]
   list <tag,tag,...>         ListObjectsV2 / ListObjectVersions through <endpoint> must show exactly the scenario's keys
   put <bucket> <key> <size>  single PUT;   get <bucket> <key> <size>  single GET + compare
   putfail <bucket> <key> <size>  PUT must fail (write quorum lost)
+  probe                      one line: what an operator sees through <endpoint> (S3 ListBuckets status, admin info peers);
+                             SMOKE_CA=<ca.crt> verifies the server certificate (TLS negative phases), else SMOKE_INSECURE applies
 Content is generated from the key, so any node can verify what any other node wrote. Exit code 0 = all checks passed.
 """
 import hashlib
@@ -26,12 +28,17 @@ BUCKET = "mixbkt"
 VBUCKET = "mixverbkt"
 
 
-def client(endpoint):
+def tls_verify():
+    """requests-style `verify`: the CA file of SMOKE_CA, False under SMOKE_INSECURE=1, else the default bundle."""
+    return os.environ.get("SMOKE_CA") or os.environ.get("SMOKE_INSECURE") != "1"
+
+
+def client(endpoint, read_timeout=120):
     return boto3.client(
         "s3", endpoint_url=endpoint, aws_access_key_id=AK, aws_secret_access_key=SK, region_name="us-east-1",
-        verify=os.environ.get("SMOKE_INSECURE") != "1",
+        verify=tls_verify(),
         config=Config(signature_version="s3v4", s3={"addressing_style": "path"},
-                      retries={"max_attempts": 1}, connect_timeout=20, read_timeout=120))
+                      retries={"max_attempts": 1}, connect_timeout=20, read_timeout=read_timeout))
 
 
 def data(seed, size):
@@ -208,7 +215,10 @@ def admin_get(ep, path):
     req = AWSRequest(method="GET", url=ep + path)
     S3SigV4Auth(Credentials(AK, SK), "s3", "us-east-1").add_auth(req)
     ctx = None
-    if os.environ.get("SMOKE_INSECURE") == "1":
+    if os.environ.get("SMOKE_CA"):
+        import ssl
+        ctx = ssl.create_default_context(cafile=os.environ["SMOKE_CA"])
+    elif os.environ.get("SMOKE_INSECURE") == "1":
         import ssl
         ctx = ssl.create_default_context()
         ctx.check_hostname = False
@@ -231,8 +241,43 @@ def admin_info(ep, want_servers, want_drives):
     print("OK admininfo servers=%d drives=%d versions=%s" % (len(online), len(ok), sorted(set(s.get("version", "?") for s in servers))))
 
 
+def short_err(e):
+    """exception text without addresses, ports and C source line numbers (comparable between runs and binaries)"""
+    import re
+    t = re.sub(r"\(_ssl\.c:\d+\)", "", str(e))
+    t = re.sub(r"\d+\.\d+\.\d+\.\d+", "<ip>", t)
+    t = re.sub(r"0x[0-9a-f]+", "<addr>", t)
+    return " ".join(t.split())[:160]
+
+
+def probe_s3(ep):
+    try:
+        client(ep, read_timeout=20).list_buckets()
+        return "ok"
+    except ClientError as e:
+        return "%s/%s" % (e.response["ResponseMetadata"]["HTTPStatusCode"], e.response["Error"]["Code"])
+    except Exception as e:  # noqa
+        return "%s: %s" % (type(e).__name__, short_err(e))
+
+
+def probe_admin(ep):
+    import urllib.error
+    try:
+        info = admin_get(ep, "/minio/admin/v3/info")
+    except urllib.error.HTTPError as e:
+        return "HTTP %d %s" % (e.code, short_err(e.read()))
+    except Exception as e:  # noqa
+        return "%s: %s" % (type(e).__name__, short_err(e))
+    servers = sorted("%s=%s" % (s.get("endpoint"), s.get("state")) for s in info.get("servers", []))
+    drives = [d.get("state") for s in info.get("servers", []) for d in s.get("drives", [])]
+    return "%s drives=%d/%d" % (",".join(servers), drives.count("ok"), len(drives))
+
+
 def main():
     cmd, ep = sys.argv[1], sys.argv[2]
+    if cmd == "probe":
+        print("s3=%s | admin=%s" % (probe_s3(ep), probe_admin(ep)))
+        return
     args = sys.argv[3:]
     s3 = client(ep)
     if cmd == "ready":

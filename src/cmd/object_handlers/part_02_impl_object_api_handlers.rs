@@ -377,7 +377,7 @@ impl objectAPIHandlers {
                 Ok(0) => break None,
                 Ok(n) => {
                     hasWritten = true;
-                    if let Err(e) = w.Write(&copyBuf[..n]) {
+                    if let Err(e) = w.WriteAsync(&copyBuf[..n]).await {
                         break Some(e);
                     }
                 }
@@ -400,7 +400,7 @@ impl objectAPIHandlers {
 
         if !hasWritten {
             // WriteOnCloser.Close: at least one write must happen to send the HTTP headers to the peer.
-            if let Err(err) = w.Write(&[]) {
+            if let Err(err) = w.WriteAsync(&[]).await {
                 if !statusCodeWritten { // write error response only if no data or headers has been written to client yet
                     writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
                     return;

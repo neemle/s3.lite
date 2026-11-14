@@ -4,6 +4,7 @@ use super::*;
 use crate::prelude::*;
 use crate::internal::config;
 use crate::pkg::env;
+use crate::pkg::time::{ParseSignedDuration, SignedDuration};
 
 // API sub-system constants
 pub const apiRequestsMax: &str = "requests_max";
@@ -162,11 +163,11 @@ pub struct Config {
     #[serde(rename = "requests_max")]
     pub RequestsMax: i64,
     #[serde(rename = "cluster_deadline")]
-    pub ClusterDeadline: Duration,
+    pub ClusterDeadline: SignedDuration,
     #[serde(rename = "cors_allow_origin")]
     pub CorsAllowOrigin: Vec<String>,
     #[serde(rename = "remote_transport_deadline")]
-    pub RemoteTransportDeadline: Duration,
+    pub RemoteTransportDeadline: SignedDuration,
     #[serde(rename = "list_quorum")]
     pub ListQuorum: String,
     #[serde(rename = "replication_priority")]
@@ -178,11 +179,11 @@ pub struct Config {
     #[serde(rename = "transition_workers")]
     pub TransitionWorkers: i64,
     #[serde(rename = "stale_uploads_cleanup_interval")]
-    pub StaleUploadsCleanupInterval: Duration,
+    pub StaleUploadsCleanupInterval: SignedDuration,
     #[serde(rename = "stale_uploads_expiry")]
-    pub StaleUploadsExpiry: Duration,
+    pub StaleUploadsExpiry: SignedDuration,
     #[serde(rename = "delete_cleanup_interval")]
-    pub DeleteCleanupInterval: Duration,
+    pub DeleteCleanupInterval: SignedDuration,
     #[serde(rename = "enable_odirect")]
     pub EnableODirect: bool,
     #[serde(rename = "gzip_objects")]
@@ -253,10 +254,10 @@ pub fn LookupConfig(kvs: &config::KVS) -> Result<Config> {
         return Err(anyhow!("invalid API max requests value"));
     }
 
-    let clusterDeadline = crate::pkg::time::ParseDuration(&env::Get(EnvAPIClusterDeadline, &kvs.GetWithDefault(apiClusterDeadline, &DefaultKVS)))?;
+    let clusterDeadline = ParseSignedDuration(&env::Get(EnvAPIClusterDeadline, &kvs.GetWithDefault(apiClusterDeadline, &DefaultKVS)))?;
     cfg.ClusterDeadline = clusterDeadline;
 
-    let remoteTransportDeadline = crate::pkg::time::ParseDuration(&env::Get(EnvAPIRemoteTransportDeadline, &kvs.GetWithDefault(apiRemoteTransportDeadline, &DefaultKVS)))?;
+    let remoteTransportDeadline = ParseSignedDuration(&env::Get(EnvAPIRemoteTransportDeadline, &kvs.GetWithDefault(apiRemoteTransportDeadline, &DefaultKVS)))?;
     cfg.RemoteTransportDeadline = remoteTransportDeadline;
 
     let listQuorum = env::Get(EnvAPIListQuorum, &kvs.GetWithDefault(apiListQuorum, &DefaultKVS));
@@ -297,13 +298,13 @@ pub fn LookupConfig(kvs: &config::KVS) -> Result<Config> {
         v = env::Get(EnvDeleteCleanupInterval, &kvs.GetWithDefault(apiDeleteCleanupInterval, &DefaultKVS));
     }
 
-    let deleteCleanupInterval = crate::pkg::time::ParseDuration(&v)?;
+    let deleteCleanupInterval = ParseSignedDuration(&v)?;
     cfg.DeleteCleanupInterval = deleteCleanupInterval;
 
-    let staleUploadsCleanupInterval = crate::pkg::time::ParseDuration(&env::Get(EnvAPIStaleUploadsCleanupInterval, &kvs.GetWithDefault(apiStaleUploadsCleanupInterval, &DefaultKVS)))?;
+    let staleUploadsCleanupInterval = ParseSignedDuration(&env::Get(EnvAPIStaleUploadsCleanupInterval, &kvs.GetWithDefault(apiStaleUploadsCleanupInterval, &DefaultKVS)))?;
     cfg.StaleUploadsCleanupInterval = staleUploadsCleanupInterval;
 
-    let staleUploadsExpiry = crate::pkg::time::ParseDuration(&env::Get(EnvAPIStaleUploadsExpiry, &kvs.GetWithDefault(apiStaleUploadsExpiry, &DefaultKVS)))?;
+    let staleUploadsExpiry = ParseSignedDuration(&env::Get(EnvAPIStaleUploadsExpiry, &kvs.GetWithDefault(apiStaleUploadsExpiry, &DefaultKVS)))?;
     cfg.StaleUploadsExpiry = staleUploadsExpiry;
 
     cfg.SyncEvents = env::Get(EnvAPISyncEvents, &kvs.Get(apiSyncEvents)) == config::EnableOn;

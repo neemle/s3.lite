@@ -182,7 +182,6 @@ impl IAMSys {
         }
         let store = self.store();
         let cache = store.rlock();
-        scopeguard::defer! { store.runlock(); }
         let mut names: Vec<String> = Vec::new();
         let roleARN = (policy::Args { Claims: cred.Claims.clone(), ..Default::default() }).GetRoleArn();
         if name == globalActiveCred.read().AccessKey {

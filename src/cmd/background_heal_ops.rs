@@ -2,6 +2,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
+use crate::vendor::util::supervisor::spawn_supervised;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //
@@ -107,7 +108,10 @@ pub async fn initBackgroundHealing(ctx: &Context, objAPI: Arc<dyn ObjectLayer>) 
     // Run the background healer
     for _ in 0..globalBackgroundHealRoutine.workers {
         let (ctx, objAPI, bgSeq) = (ctx.clone(), objAPI.clone(), bgSeq.clone());
-        tokio::spawn(async move { globalBackgroundHealRoutine.AddWorker(&ctx, objAPI, Some(bgSeq)).await });
+        spawn_supervised("background heal worker", ctx.token.clone(), move || {
+            let (ctx, objAPI, bgSeq) = (ctx.clone(), objAPI.clone(), bgSeq.clone());
+            async move { globalBackgroundHealRoutine.AddWorker(&ctx, objAPI, Some(bgSeq)).await }
+        });
     }
 
     globalBackgroundHealState.LaunchNewHealSequence(bgSeq, objAPI).await;

@@ -13,9 +13,26 @@ pub mod env_spec;
 
 static INIT_ALL: Once = Once::new();
 
+/// Go prints the goroutine stack and exits on an unrecovered panic. This port isolates panics per request and per task
+/// (a panic never ends the process), so this hook is the one place every panic is reported with its stack, wherever
+/// it is caught later: the default message and location, then the backtrace (unless RUST_BACKTRACE already prints it).
+fn install_panic_hook() {
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        default(info);
+        let backtrace = std::backtrace::Backtrace::force_capture().to_string();
+        if std::env::var_os("RUST_BACKTRACE").is_none() {
+            eprintln!("stack of the panic above:\n{backtrace}");
+        }
+        crate::vendor::util::supervisor::note_panic_backtrace(backtrace);
+    }));
+}
+
 /// Runs every Go `init()` equivalent exactly once.
 pub fn init_all() {
     INIT_ALL.call_once(|| {
+        install_panic_hook();
+        crate::vendor::util::supervisor::set_log_sink(|msg| crate::internal::logger::Error("%s", &[&msg]));
         // Rust-only: rustls 0.23 cannot pick a process-level CryptoProvider when both `ring` and
         // `aws-lc-rs` are compiled in (reqwest + tokio-rustls), so install one explicitly.
         let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();

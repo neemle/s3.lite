@@ -2,9 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use std::any::Any;
-use std::cell::UnsafeCell;
 use once_cell::sync::Lazy;
-use parking_lot::lock_api::RawRwLock as _;
 use crate::minio_go::pkg::set;
 use crate::internal::config;
 use crate::internal::kms;
@@ -52,11 +50,9 @@ pub fn extractPathPrefixAndSuffix(s: &str, prefix: &str, suffix: &str) -> String
 
 // IAMEtcdStore implements IAMStorageAPI
 pub struct IAMEtcdStore {
-    // sync.RWMutex (embedded)
-    pub RWMutex: parking_lot::RawRwLock,
-
-    // *iamCache (embedded); guarded by RWMutex
-    pub iamCache: UnsafeCell<iamCache>,
+    // Protect access to storage within the current server.
+    // sync.RWMutex (embedded) + *iamCache (embedded): the lock owns the cache.
+    pub iamCache: Arc<parking_lot::RwLock<iamCache>>,
     pub index: Arc<iamRevisionIndex>,
 
     pub usersSysType: UsersSysType,
@@ -64,18 +60,13 @@ pub struct IAMEtcdStore {
     pub client: Arc<etcd::Client>,
 }
 
-// SAFETY: iamCache is only accessed while holding RWMutex (via lock()/rlock()).
-unsafe impl Send for IAMEtcdStore {}
-unsafe impl Sync for IAMEtcdStore {}
-
 pub fn newIAMEtcdStore(client: Arc<etcd::Client>, usersSysType: UsersSysType) -> IAMEtcdStore {
     let mut cache = newIamCache();
     let index = Arc::new(iamRevisionIndex::default());
     // store.revisions = &store.index
     cache.revisions = Some(index.clone());
     let store = IAMEtcdStore {
-        RWMutex: parking_lot::RawRwLock::INIT,
-        iamCache: UnsafeCell::new(cache),
+        iamCache: Arc::new(parking_lot::RwLock::new(cache)),
         index: index,
         client: client,
         usersSysType: usersSysType,

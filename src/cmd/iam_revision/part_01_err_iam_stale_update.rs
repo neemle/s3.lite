@@ -160,12 +160,12 @@ pub async fn loadIAMRevision(ctx: &Context, store: &dyn IAMStorageAPI, path: &st
 }
 
 impl IAMStoreSys {
-    pub async fn checkIAMRevision(&self, ctx: &Context, path: &str, deleting: bool) -> Result<()> {
+    pub async fn checkIAMRevision(&self, ctx: &Context, cache: &mut iamWriteGuard<'_>, path: &str, deleting: bool) -> Result<()> {
         let (at, replicated) = iamReplicationTime(ctx);
         if !replicated {
             return Ok(());
         }
-        self.withIAMStorage(ctx, |ctx| async move {
+        self.withIAMStorage(ctx, cache, |ctx| async move {
             let r = loadIAMRevision(&ctx, self.IAMStorageAPI.as_ref(), path).await?;
             if r.timestamp().After(&at) || (r.Deleted && !deleting && !at.After(&r.timestamp())) {
                 return Err(errIAMStaleUpdate.clone_err());
@@ -236,33 +236,39 @@ pub async fn checkIAMParentRevision(ctx: &Context, store: &dyn IAMStorageAPI, cr
     Ok(())
 }
 
+/// Where an IAM record is persisted and how (Go's `path` and `opts ...options` arguments of `saveIAMRevision`).
+pub struct iamRevisionTarget<'a> {
+    pub path: &'a str,
+    pub opts: Vec<options>,
+}
+
 impl IAMStoreSys {
-    // Called with the IAM writer mutex and cache lock held. Persistence only
+    // Called with the IAM writer mutex and cache lock held (`cache` is the guard holding them). Persistence only
     // touches the caller's record, not the cache. Keep writers serialized while
-    // allowing cached authentication reads throughout storage and lock waits.
-    pub async fn withIAMStorage<F, Fut>(&self, ctx: &Context, fn_: F) -> Result<()>
+    // allowing cached authentication reads throughout storage and lock waits: the cache lock is released
+    // for the storage call (`cache` is borrowed mutably, so the caller cannot touch the cache meanwhile)
+    // and taken back afterwards.
+    pub async fn withIAMStorage<F, Fut>(&self, ctx: &Context, cache: &mut iamWriteGuard<'_>, fn_: F) -> Result<()>
     where
         F: FnOnce(Context) -> Fut,
         Fut: std::future::Future<Output = Result<()>>,
     {
-        self.IAMStorageAPI.unlock();
-        // defer store.IAMStorageAPI.lock()
-        let _guard = scopeguard::guard((), |_| {
-            self.IAMStorageAPI.lock();
-        });
+        cache.unlockCache();
         let (ctx, cancel) = context::WithTimeout(ctx, defaultContextTimeout);
-        let _cancel = scopeguard::guard((), |_| cancel());
-        fn_(ctx).await
+        let res = fn_(ctx).await;
+        cancel();
+        cache.relockCache();
+        res
     }
 
-    pub async fn saveIAMRevision(&self, ctx: &Context, path: &str, item: &mut (dyn Any + Send + Sync), opts: Vec<options>) -> Result<()> {
-        self.withIAMStorage(ctx, |ctx| async move {
-            saveIAMRevision(&ctx, self.IAMStorageAPI.as_ref(), path, item, opts).await
+    pub async fn saveIAMRevision(&self, ctx: &Context, cache: &mut iamWriteGuard<'_>, target: iamRevisionTarget<'_>, item: &mut (dyn Any + Send + Sync)) -> Result<()> {
+        self.withIAMStorage(ctx, cache, |ctx| async move {
+            saveIAMRevision(&ctx, self.IAMStorageAPI.as_ref(), target.path, item, target.opts).await
         }).await
     }
 
-    pub async fn checkIAMParentRevision(&self, ctx: &Context, cred: &auth::Credentials) -> Result<()> {
-        self.withIAMStorage(ctx, |ctx| async move {
+    pub async fn checkIAMParentRevision(&self, ctx: &Context, cache: &mut iamWriteGuard<'_>, cred: &auth::Credentials) -> Result<()> {
+        self.withIAMStorage(ctx, cache, |ctx| async move {
             checkIAMParentRevision(&ctx, self.IAMStorageAPI.as_ref(), cred).await
         }).await
     }

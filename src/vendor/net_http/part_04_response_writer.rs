@@ -19,6 +19,13 @@ use super::*;
 pub trait ResponseWriter: Send {
     fn Header(&mut self) -> &mut Header;
     fn Write(&mut self, b: &[u8]) -> Result<usize>;
+    /// Rust-only: `Write` for async code. Go's Write blocks the goroutine until the client has taken the data; a sync
+    /// fn cannot do that on a runtime worker, so a writer with back-pressure (the server's) implements this to wait
+    /// for room without holding the thread, and its sync `Write` only queues. Handlers that stream a large body call
+    /// this one. The default is the sync `Write` (writers that never wait, e.g. in-memory ones).
+    fn WriteAsync<'a>(&'a mut self, b: &'a [u8]) -> BoxFut<'a, Result<usize>> {
+        Box::pin(async move { self.Write(b) })
+    }
     fn WriteHeader(&mut self, statusCode: i32);
 
     /// `w.(http.Flusher)`
@@ -55,6 +62,9 @@ impl<'a, W: ResponseWriter + ?Sized> ResponseWriter for &'a mut W {
     fn Write(&mut self, b: &[u8]) -> Result<usize> {
         (**self).Write(b)
     }
+    fn WriteAsync<'b>(&'b mut self, b: &'b [u8]) -> BoxFut<'b, Result<usize>> {
+        (**self).WriteAsync(b)
+    }
     fn WriteHeader(&mut self, statusCode: i32) {
         (**self).WriteHeader(statusCode)
     }
@@ -84,6 +94,9 @@ impl<W: ResponseWriter + ?Sized> ResponseWriter for Box<W> {
     }
     fn Write(&mut self, b: &[u8]) -> Result<usize> {
         (**self).Write(b)
+    }
+    fn WriteAsync<'b>(&'b mut self, b: &'b [u8]) -> BoxFut<'b, Result<usize>> {
+        (**self).WriteAsync(b)
     }
     fn WriteHeader(&mut self, statusCode: i32) {
         (**self).WriteHeader(statusCode)
@@ -229,6 +242,11 @@ impl ResponseWriterHandle {
         self.raw().Write(b)
     }
 
+    /// WriteAsync is `Write` for async handlers: it waits for the client (see `ResponseWriter::WriteAsync`).
+    pub async fn WriteAsync(&self, b: &[u8]) -> Result<usize> {
+        self.raw().WriteAsync(b).await
+    }
+
     pub fn WriteHeader(&self, statusCode: i32) {
         self.raw().WriteHeader(statusCode)
     }
@@ -246,6 +264,9 @@ impl ResponseWriter for ResponseWriterHandle {
     }
     fn Write(&mut self, b: &[u8]) -> Result<usize> {
         self.raw().Write(b)
+    }
+    fn WriteAsync<'b>(&'b mut self, b: &'b [u8]) -> BoxFut<'b, Result<usize>> {
+        self.raw().WriteAsync(b)
     }
     fn WriteHeader(&mut self, statusCode: i32) {
         self.raw().WriteHeader(statusCode)

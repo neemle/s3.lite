@@ -30,7 +30,7 @@ impl Client {
                     if c.connected.load(Ordering::SeqCst) == closed {
                         return;
                     }
-                    if (c.HealthCheckFn.as_ref().unwrap())() {
+                    if (c.HealthCheckFn.as_ref().unwrap())().await {
                         if c.connected.compare_exchange(offline, online, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
                             let now = SystemTime::now();
                             let disconnected = now.duration_since(c.LastConn()).unwrap_or_default();

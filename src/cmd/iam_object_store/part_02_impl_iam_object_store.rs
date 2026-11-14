@@ -2,8 +2,6 @@
 use super::super::*;
 use crate::prelude::*;
 use std::any::Any;
-use std::cell::UnsafeCell;
-use parking_lot::lock_api::RawRwLock as _;
 use crate::madmin;
 use crate::internal::config;
 use crate::internal::ioutil as xioutil;
@@ -25,24 +23,6 @@ impl IAMObjectStore {
     }
 
     pub fn revisionIndex(&self) -> Arc<iamRevisionIndex> { self.index.clone() }
-
-    pub fn rlock(&self) -> &iamCache {
-        self.RWMutex.lock_shared();
-        return unsafe { &*self.iamCache.get() };
-    }
-
-    pub fn runlock(&self) {
-        unsafe { self.RWMutex.unlock_shared() };
-    }
-
-    pub fn lock(&self) -> &mut iamCache {
-        self.RWMutex.lock_exclusive();
-        return unsafe { &mut *self.iamCache.get() };
-    }
-
-    pub fn unlock(&self) {
-        unsafe { self.RWMutex.unlock_exclusive() };
-    }
 
     pub fn getUsersSysType(&self) -> UsersSysType {
         return self.usersSysType.clone();

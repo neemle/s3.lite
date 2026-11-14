@@ -87,6 +87,8 @@ fn leading_fraction(s: &[u8], limit: u64) -> (u64, f64, usize) {
 /// parse_duration_go parses a duration string `[-+]?([0-9]*(\.[0-9]*)?[a-z]+)+` into nanoseconds.
 /// `prefix` is put in front of the error texts ("time: " for the std function, "" for xtime).
 pub fn parse_duration_go(orig: &str, limit: u64, extended: bool, prefix: &str) -> std::result::Result<i64, String> {
+    // std time.ParseDuration quotes with time.quote (every byte of a non-ASCII rune as \xNN), the xtime copy with strconv.Quote
+    let quote = |s: &str| if prefix.is_empty() { quote(s) } else { time_quote(s) };
     let invalid = || format!("{}invalid duration {}", prefix, quote(orig));
     let mut s = orig.as_bytes();
     let mut d: u64 = 0;
@@ -179,8 +181,30 @@ pub fn parse_duration_go(orig: &str, limit: u64, extended: bool, prefix: &str) -
     Ok(d as i64)
 }
 
+// time.quote of the time package: control characters and every byte of a non-ASCII rune are written \xNN, `"` and `\` are
+// escaped, everything else is kept.
+pub fn time_quote(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for c in s.chars() {
+        if c as u32 >= 0x80 || (c as u32) < 0x20 {
+            let mut b = [0u8; 4];
+            for byte in c.encode_utf8(&mut b).bytes() {
+                out.push_str(&format!("\\x{:02x}", byte));
+            }
+        } else {
+            if c == '"' || c == '\\' {
+                out.push('\\');
+            }
+            out.push(c);
+        }
+    }
+    out.push('"');
+    out
+}
+
 // strconv.Quote (control characters are escaped, other runes are kept).
-fn quote(s: &str) -> String {
+pub fn quote(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 2);
     out.push('"');
     for c in s.chars() {

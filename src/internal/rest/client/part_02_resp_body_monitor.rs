@@ -451,7 +451,7 @@ pub fn NewClient(uu: &url::Url, tr: Arc<dyn RoundTripper>, auth: Option<Arc<dyn 
     if let Some(f) = clnt.HealthCheckFn.clone() {
         // make connection pre-emptively.
         tokio::spawn(async move {
-            f();
+            f().await;
         });
     }
     clnt

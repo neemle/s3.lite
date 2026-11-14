@@ -144,7 +144,8 @@ impl Flag {
                 _ => return Err(anyhow!("invalid boolean value {:?} for flag -{}", s, self.GetName())),
             }),
             Flag::Duration(_) | Flag::DurationFlag(_) => {
-                FlagValue::Dur(ParseDuration(s).map_err(|e| anyhow!("invalid value {:?} for flag -{}: {}", s, self.GetName(), e))?)
+                // flag.durationValue.Set: every ParseDuration error is "parse error"
+                FlagValue::Dur(ParseDuration(s).map_err(|_| anyhow!("invalid value {} for flag -{}: parse error", crate::pkg::time::GoQuote(s), self.GetName()))?)
             }
             Flag::StringSlice(_) | Flag::StringSliceFlag(_) => {
                 let mut v = match prev {
@@ -173,50 +174,11 @@ impl std::fmt::Display for Flag {
     }
 }
 
-/// Go `time.ParseDuration`.
+/// Go `time.ParseDuration` as the std `flag` package's duration flag uses it: exact grammar and overflow rules, a negative
+/// value is a duration like any other (a timeout that is already over, which std durations cannot hold: the smallest positive
+/// one stands for it).
 pub fn ParseDuration(s: &str) -> Result<Duration> {
-    let t = s.trim();
-    if t == "0" {
-        return Ok(Duration::ZERO);
-    }
-    if t.is_empty() {
-        return Err(anyhow!("time: invalid duration {:?}", s));
-    }
-    let mut total_ns: f64 = 0.0;
-    let mut rest = t;
-    let neg = rest.starts_with('-');
-    if rest.starts_with('-') || rest.starts_with('+') {
-        rest = &rest[1..];
-    }
-    if rest.is_empty() {
-        return Err(anyhow!("time: invalid duration {:?}", s));
-    }
-    while !rest.is_empty() {
-        let numEnd = rest.find(|c: char| !(c.is_ascii_digit() || c == '.')).unwrap_or(rest.len());
-        if numEnd == 0 {
-            return Err(anyhow!("time: invalid duration {:?}", s));
-        }
-        let num: f64 = rest[..numEnd].parse().map_err(|_| anyhow!("time: invalid duration {:?}", s))?;
-        rest = &rest[numEnd..];
-        let unitEnd = rest.find(|c: char| c.is_ascii_digit() || c == '.').unwrap_or(rest.len());
-        let unit = &rest[..unitEnd];
-        rest = &rest[unitEnd..];
-        let mult = match unit {
-            "ns" => 1.0,
-            "us" | "µs" | "μs" => 1e3,
-            "ms" => 1e6,
-            "s" => 1e9,
-            "m" => 60e9,
-            "h" => 3600e9,
-            "" => return Err(anyhow!("time: missing unit in duration {:?}", s)),
-            _ => return Err(anyhow!("time: unknown unit {:?} in duration {:?}", unit, s)),
-        };
-        total_ns += num * mult;
-    }
-    if neg {
-        return Err(anyhow!("negative duration {:?} not supported", s));
-    }
-    Ok(Duration::from_nanos(total_ns as u64))
+    crate::pkg::time::ParseSignedDuration(s).map(|d| d.StdDeadline())
 }
 
 // ---------------------------------------------------------------------------------------------

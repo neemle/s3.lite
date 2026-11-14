@@ -2,6 +2,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
+use crate::vendor::util::supervisor::spawn_supervised;
 
 use std::sync::atomic::{AtomicI64, Ordering};
 use chrono::{DateTime, Utc};
@@ -253,7 +254,10 @@ pub fn newSRStats() -> SRStats {
         lock: Arc::new(PLRwLock::new(())),
     };
     let t = s.clone();
-    tokio::spawn(async move { t.trackEWMA().await });
+    spawn_supervised("site replication stats EWMA", GlobalContext.token.clone(), move || {
+        let t = t.clone();
+        async move { t.trackEWMA().await }
+    });
     s
 }
 

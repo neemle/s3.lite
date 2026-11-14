@@ -2,8 +2,6 @@
 use super::super::*;
 use crate::prelude::*;
 use std::any::Any;
-use std::cell::UnsafeCell;
-use parking_lot::lock_api::RawRwLock as _;
 use crate::madmin;
 use crate::internal::config;
 use crate::internal::ioutil as xioutil;
@@ -22,10 +20,7 @@ use super::*;
 #[async_trait::async_trait]
 impl IAMStorageAPI for IAMObjectStore {
     fn as_any(&self) -> &dyn Any { self }
-    fn lock(&self) -> &mut iamCache { IAMObjectStore::lock(self) }
-    fn unlock(&self) { IAMObjectStore::unlock(self) }
-    fn rlock(&self) -> &iamCache { IAMObjectStore::rlock(self) }
-    fn runlock(&self) { IAMObjectStore::runlock(self) }
+    fn cacheLock(&self) -> &Arc<parking_lot::RwLock<iamCache>> { &self.iamCache }
     fn getUsersSysType(&self) -> UsersSysType { IAMObjectStore::getUsersSysType(self) }
     async fn loadPolicyDoc(&self, ctx: &Context, policy: &str, m: &mut HashMap<String, PolicyDoc>) -> Result<()> { IAMObjectStore::loadPolicyDoc(self, ctx, policy, m).await }
     async fn loadPolicyDocWithRetry(&self, ctx: &Context, policy: &str, m: &mut HashMap<String, PolicyDoc>, retries: i64) -> Result<()> { IAMObjectStore::loadPolicyDocWithRetry(self, ctx, policy, m, retries).await }

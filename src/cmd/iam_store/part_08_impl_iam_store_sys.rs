@@ -33,9 +33,8 @@ impl IAMStoreSys {
     // user is not included in the result.
     pub fn GetAllParentUsers(&self) -> HashMap<String, ParentUserInfo> {
         let cache = self.rlock();
-        let _runlock = scopeguard::guard((), |_| self.runlock());
 
-        self.getParentUsers(cache)
+        self.getParentUsers(&cache)
     }
 
     // assumes store is locked by caller.
@@ -115,7 +114,6 @@ impl IAMStoreSys {
     // Service Accounts or STS keys (This is useful if the user is part of a group)
     pub async fn GetAllSTSUserMappings(&self, userPredicate: Option<&(dyn Fn(&str) -> bool + Send + Sync)>) -> Result<HashMap<String, String>> {
         let cache = self.rlock();
-        let _runlock = scopeguard::guard((), |_| self.runlock());
 
         let mut stsMap: HashMap<String, String> = HashMap::new();
         let m = xsync::NewMapOf::<String, MappedPolicy>();
@@ -131,7 +129,7 @@ impl IAMStoreSys {
             true
         });
 
-        for (user, _) in self.getParentUsers(cache) {
+        for (user, _) in self.getParentUsers(&cache) {
             if !stsMap.contains_key(&user) {
                 if let Some(p) = userPredicate {
                     if !p(&user) {

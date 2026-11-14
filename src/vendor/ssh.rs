@@ -1,8 +1,12 @@
-//! vendor shim `ssh` (owner: G4) -- stand-in for golang.org/x/crypto/ssh.
+//! vendor shim `ssh` (owner: G4) -- stand-in for golang.org/x/crypto/ssh. The server transport is russh (`server`).
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 use std::future::Future;
 use std::pin::Pin;
+use std::task::{Context as TaskContext, Poll};
+use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+
+mod server;
 
 // Public key algorithm names (ssh/keys.go).
 pub const KeyAlgoRSA: &str = "ssh-rsa";
@@ -77,6 +81,8 @@ pub trait SignerImpl: Send + Sync {
 #[derive(Clone)]
 pub struct Signer {
     pub inner: Option<Arc<dyn SignerImpl>>,
+    /// the key in the form the SSH transport signs the key exchange with
+    pub host: Option<Arc<russh::keys::PrivateKey>>,
 }
 impl Signer {
     pub fn PublicKey(&self) -> Arc<dyn PublicKey> {
@@ -113,7 +119,10 @@ pub struct Certificate {
 
 impl PublicKey for Certificate {
     fn Type(&self) -> String {
-        "ssh-cert-v01@openssh.com".to_string()
+        match &self.Key {
+            Some(k) => format!("{}-cert-v01@openssh.com", k.Type()),
+            None => "ssh-cert-v01@openssh.com".to_string(),
+        }
     }
     fn Marshal(&self) -> Vec<u8> {
         // PROTOCOL.certkeys: cert-type string, nonce, the public key fields, serial, type, key id, principals,
@@ -306,16 +315,46 @@ impl ServerConfig {
     }
 }
 
-/// An ssh channel (golang ssh.Channel is an io.ReadWriteCloser).
+/// The byte stream behind an ssh channel.
+pub trait ChannelIo: AsyncRead + AsyncWrite + Send + Unpin {}
+impl<T: AsyncRead + AsyncWrite + Send + Unpin> ChannelIo for T {}
+
+/// An ssh channel (golang ssh.Channel is an io.ReadWriteCloser): reading gets the data the client sent, writing sends
+/// data to the client; dropping it closes the channel.
 pub struct Channel {
-    // TODO(port): backed by a real ssh transport
-    _p: (),
+    io: Box<dyn ChannelIo>,
 }
 
 impl Channel {
+    pub fn new(io: impl ChannelIo + 'static) -> Channel {
+        Channel { io: Box::new(io) }
+    }
+
+    /// Close - the channel is closed when it is dropped (or when the other end of the stream shuts down).
     pub fn Close(&self) -> Result<()> {
-        // No SSH transport backs a Channel in this build (see ServerConn): nothing to close.
         Ok(())
+    }
+}
+
+impl AsyncRead for Channel {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut TaskContext<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut *self.io).poll_read(cx, buf)
+    }
+}
+
+impl AsyncWrite for Channel {
+    fn poll_write(mut self: Pin<&mut Self>, cx: &mut TaskContext<'_>, buf: &[u8]) -> Poll<std::io::Result<usize>> {
+        Pin::new(&mut *self.io).poll_write(cx, buf)
+    }
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut TaskContext<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut *self.io).poll_flush(cx)
+    }
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut TaskContext<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut *self.io).poll_shutdown(cx)
     }
 }
 
@@ -338,11 +377,8 @@ impl ServerConn {
         self.local.clone()
     }
     pub fn Close(&self) -> Result<()> {
-        // No SSH transport backs a ServerConn in this build.
+        // the transport closes with the connection task
         Ok(())
-    }
-    pub fn Wait(&self) -> Result<()> {
-        Err(anyhow!("ssh: the SSH server transport is not implemented in this build"))
     }
 }
 
@@ -361,6 +397,10 @@ impl<'a> sshReader<'a> {
         let v = u32::from_be_bytes([self.0[0], self.0[1], self.0[2], self.0[3]]);
         self.0 = &self.0[4..];
         Ok(v)
+    }
+    fn u64(&mut self) -> Result<u64> {
+        let hi = self.u32()? as u64;
+        Ok((hi << 32) | self.u32()? as u64)
     }
     fn string(&mut self) -> Result<&'a [u8]> {
         let n = self.u32()? as usize;
@@ -436,8 +476,59 @@ impl PublicKey for WirePublicKey {
                 };
                 ok.map_err(|_| anyhow!("ssh: signature did not verify"))
             }
+            KeyAlgoECDSA256 | KeyAlgoECDSA384 | KeyAlgoECDSA521 => {
+                let (_curve, point) = (r.string()?, r.string()?);
+                verifyEcdsa(&self.algo, point, data, sig)
+            }
             other => Err(anyhow!("ssh: signature verification for key type {:?} is not implemented", other)),
         }
+    }
+}
+
+// left pads the big-endian magnitude of an mpint into `out`
+fn padScalar(out: &mut [u8], mpint: &[u8]) -> Result<()> {
+    let mut v = mpint;
+    while v.first() == Some(&0) {
+        v = &v[1..];
+    }
+    if v.len() > out.len() {
+        return Err(anyhow!("ssh: invalid ECDSA signature"));
+    }
+    let off = out.len() - v.len();
+    out[off..].copy_from_slice(v);
+    Ok(())
+}
+
+macro_rules! ecdsaVerifier {
+    ($name:ident, $curve:ident, $hash:ty, $n:expr) => {
+        fn $name(point: &[u8], data: &[u8], sig: &Signature) -> Result<()> {
+            use $curve::ecdsa::signature::hazmat::PrehashVerifier;
+            use $curve::ecdsa::{Signature as EcSig, VerifyingKey};
+            use sha2::Digest;
+            let key = VerifyingKey::from_sec1_bytes(point)
+                .map_err(|e| anyhow!("ssh: invalid ECDSA public key: {}", e))?;
+            let mut sr = sshReader(&sig.Blob);
+            let (rr, ss) = (sr.string()?, sr.string()?);
+            let mut raw = vec![0u8; 2 * $n];
+            padScalar(&mut raw[..$n], rr)?;
+            padScalar(&mut raw[$n..], ss)?;
+            let es = EcSig::from_slice(&raw).map_err(|_| anyhow!("ssh: invalid ECDSA signature"))?;
+            key.verify_prehash(&<$hash>::digest(data), &es).map_err(|_| anyhow!("ssh: signature did not verify"))
+        }
+    };
+}
+ecdsaVerifier!(verifyP256, p256, sha2::Sha256, 32);
+ecdsaVerifier!(verifyP384, p384, sha2::Sha384, 48);
+ecdsaVerifier!(verifyP521, p521, sha2::Sha512, 66);
+
+fn verifyEcdsa(algo: &str, point: &[u8], data: &[u8], sig: &Signature) -> Result<()> {
+    if sig.Format != algo {
+        return Err(anyhow!("ssh: signature type {} for key type {}", sig.Format, algo));
+    }
+    match algo {
+        KeyAlgoECDSA256 => verifyP256(point, data, sig),
+        KeyAlgoECDSA384 => verifyP384(point, data, sig),
+        _ => verifyP521(point, data, sig),
     }
 }
 
@@ -445,6 +536,9 @@ impl PublicKey for WirePublicKey {
 pub fn ParsePublicKey(inp: &[u8]) -> Result<Arc<dyn PublicKey>> {
     let mut r = sshReader(inp);
     let algo = String::from_utf8(r.string()?.to_vec()).map_err(|_| anyhow!("ssh: invalid key type"))?;
+    if let Some(base) = algo.strip_suffix("-cert-v01@openssh.com") {
+        return parseCertificate(base, r);
+    }
     match algo.as_str() {
         KeyAlgoED25519 => {
             if r.string()?.len() != 32 {
@@ -469,75 +563,232 @@ pub fn ParsePublicKey(inp: &[u8]) -> Result<Arc<dyn PublicKey>> {
     Ok(Arc::new(WirePublicKey { algo, blob: inp.to_vec() }))
 }
 
+// the public key fields of a certificate (the key algorithm without its name), as a plain public key blob
+fn certKeyBlob(algo: &str, r: &mut sshReader) -> Result<Vec<u8>> {
+    let fields = match algo {
+        KeyAlgoED25519 => 1,
+        KeyAlgoRSA | KeyAlgoECDSA256 | KeyAlgoECDSA384 | KeyAlgoECDSA521 => 2,
+        KeyAlgoDSA => 4,
+        other => return Err(anyhow!("ssh: unknown key algorithm: {}", other)),
+    };
+    let mut blob = Vec::new();
+    sshPutString(&mut blob, algo.as_bytes());
+    for _ in 0..fields {
+        sshPutString(&mut blob, r.string()?);
+    }
+    Ok(blob)
+}
+
+// critical options / extensions: (name, data) tuples where a non-empty data is itself a string
+fn certTuples(b: &[u8]) -> Result<HashMap<String, String>> {
+    let mut r = sshReader(b);
+    let mut m = HashMap::new();
+    while !r.0.is_empty() {
+        let k = String::from_utf8_lossy(r.string()?).into_owned();
+        let data = r.string()?;
+        let v = match data.is_empty() {
+            true => String::new(),
+            false => String::from_utf8_lossy(sshReader(data).string()?).into_owned(),
+        };
+        m.insert(k, v);
+    }
+    Ok(m)
+}
+
+// parseCertificate - PROTOCOL.certkeys: the fields following the certificate algorithm name
+fn parseCertificate(keyAlgo: &str, mut r: sshReader) -> Result<Arc<dyn PublicKey>> {
+    let nonce = r.string()?.to_vec();
+    let key = ParsePublicKey(&certKeyBlob(keyAlgo, &mut r)?)?;
+    let (serial, certType) = (r.u64()?, r.u32()?);
+    let keyId = String::from_utf8_lossy(r.string()?).into_owned();
+    let mut pr = sshReader(r.string()?);
+    let mut principals = Vec::new();
+    while !pr.0.is_empty() {
+        principals.push(String::from_utf8_lossy(pr.string()?).into_owned());
+    }
+    let (validAfter, validBefore) = (r.u64()?, r.u64()?);
+    let permissions = Permissions { CriticalOptions: certTuples(r.string()?)?, Extensions: certTuples(r.string()?)? };
+    let reserved = r.string()?.to_vec();
+    let signatureKey = ParsePublicKey(r.string()?)?;
+    let mut sr = sshReader(r.string()?);
+    let format = String::from_utf8_lossy(sr.string()?).into_owned();
+    let signature = Signature { Format: format, Blob: sr.string()?.to_vec(), Rest: Vec::new() };
+    Ok(Arc::new(Certificate {
+        Nonce: nonce,
+        Key: Some(key),
+        Serial: serial,
+        CertType: certType,
+        KeyId: keyId,
+        ValidPrincipals: principals,
+        ValidAfter: validAfter,
+        ValidBefore: validBefore,
+        Permissions: permissions,
+        Reserved: reserved,
+        SignatureKey: Some(signatureKey),
+        Signature: Some(signature),
+    }))
+}
+
+// bytes.Trim(in, " \t")
+fn trimSpace(b: &[u8]) -> &[u8] {
+    let is_ws = |c: &u8| *c == b' ' || *c == b'\t';
+    let start = b.iter().position(|c| !is_ws(c)).unwrap_or(b.len());
+    let end = b.iter().rposition(|c| !is_ws(c)).map_or(start, |e| e + 1);
+    &b[start..end]
+}
+
+// bytes.IndexAny(in, " \t")
+fn indexWS(b: &[u8]) -> Option<usize> {
+    b.iter().position(|c| *c == b' ' || *c == b'\t')
+}
+
+// base64.StdEncoding.Decode: the offset of the first corrupt input byte (CorruptInputError) on failure
+fn goBase64Decode(src: &[u8]) -> std::result::Result<Vec<u8>, usize> {
+    const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let (mut out, mut si) = (Vec::new(), 0usize);
+    while si < src.len() {
+        let (mut q, mut j) = ([0u8; 4], 0usize);
+        while j < 4 {
+            if si == src.len() {
+                return if j == 0 { Ok(out) } else { Err(si - j) };
+            }
+            let c = src[si];
+            si += 1;
+            if let Some(v) = ALPHABET.iter().position(|a| *a == c) {
+                q[j] = v as u8;
+                j += 1;
+            } else if c != b'\n' && c != b'\r' {
+                checkPadding(src, si, j, c)?;
+                out.push(q[0] << 2 | q[1] >> 4);
+                if j == 3 {
+                    out.push(q[1] << 4 | q[2] >> 2);
+                }
+                return Ok(out);
+            }
+        }
+        out.extend_from_slice(&[q[0] << 2 | q[1] >> 4, q[1] << 4 | q[2] >> 2, q[2] << 6 | q[3]]);
+    }
+    Ok(out)
+}
+
+// a byte that is not in the alphabet: only '=' padding of the last quantum (j characters read) is allowed
+fn checkPadding(src: &[u8], mut si: usize, j: usize, c: u8) -> std::result::Result<(), usize> {
+    if c != b'=' || j < 2 {
+        return Err(si - 1);
+    }
+    let skipNL = |mut i: usize| {
+        while i < src.len() && (src[i] == b'\n' || src[i] == b'\r') {
+            i += 1;
+        }
+        i
+    };
+    if j == 2 {
+        si = skipNL(si);
+        if si == src.len() {
+            return Err(src.len());
+        }
+        if src[si] != b'=' {
+            return Err(si - 1);
+        }
+        si += 1;
+    }
+    si = skipNL(si);
+    if si < src.len() {
+        return Err(si);
+    }
+    Ok(())
+}
+
+// parseAuthorizedKey: base64 key blob and comment, once the options and key type fields have been removed
+fn parseAuthorizedKeyTail(inp: &[u8]) -> Result<(Arc<dyn PublicKey>, String)> {
+    let inp = trimSpace(inp);
+    let i = indexWS(inp).unwrap_or(inp.len());
+    let key = goBase64Decode(&inp[..i]).map_err(|n| anyhow!("illegal base64 data at input byte {}", n))?;
+    let out = ParsePublicKey(&key)?;
+    Ok((out, String::from_utf8_lossy(trimSpace(&inp[i..])).into_owned()))
+}
+
+// the key of a line with the declared key type `typ` (it has to match the type inside the blob)
+fn checkedKey(typ: &[u8], tail: &[u8]) -> Result<(Arc<dyn PublicKey>, String)> {
+    let (out, comment) = parseAuthorizedKeyTail(tail)?;
+    if typ != out.Type().as_bytes() {
+        return Err(anyhow!(
+            "ssh: authorized keys key type mismatch: human-readable type {:?}, encoded type {:?}",
+            String::from_utf8_lossy(typ),
+            out.Type()
+        ));
+    }
+    Ok((out, comment))
+}
+
+// the options field of a line: (candidate options, index of the first byte after the field's trailing blanks)
+fn authorizedKeyOptions(line: &[u8]) -> (Vec<String>, usize) {
+    let (mut inQuote, mut start, mut opts, mut i) = (false, 0usize, Vec::new(), 0usize);
+    for (idx, b) in line.iter().enumerate() {
+        i = idx;
+        let isEnd = !inQuote && (*b == b' ' || *b == b'\t');
+        if (*b == b',' && !inQuote) || isEnd {
+            if idx > start {
+                opts.push(String::from_utf8_lossy(&line[start..idx]).into_owned());
+            }
+            start = idx + 1;
+        }
+        if isEnd {
+            break;
+        }
+        if *b == b'"' && (idx == 0 || line[idx - 1] != b'\\') {
+            inQuote = !inQuote;
+        }
+    }
+    while i < line.len() && (line[i] == b' ' || line[i] == b'\t') {
+        i += 1;
+    }
+    (opts, i)
+}
+
+// one non blank line: the key (with its options), or the error that made the line ignored
+fn parseAuthorizedLine(line: &[u8]) -> std::result::Result<(Arc<dyn PublicKey>, String, Vec<String>), Option<Error>> {
+    let i = indexWS(line).ok_or(None)?;
+    let err = match checkedKey(&line[..i], &line[i..]) {
+        Ok((k, c)) => return Ok((k, c, Vec::new())),
+        Err(e) => e,
+    };
+    let (options, i) = authorizedKeyOptions(line);
+    if i == line.len() {
+        return Err(Some(err));
+    }
+    let rest = &line[i..];
+    let j = indexWS(rest).ok_or(Some(err))?;
+    match checkedKey(&rest[..j], &rest[j..]) {
+        Ok((k, c)) => Ok((k, c, options)),
+        Err(e) => Err(Some(e)),
+    }
+}
+
 /// ParseAuthorizedKey parses a public key from an authorized_keys file used in OpenSSH.
 /// Returns (out, comment, options, rest).
 pub fn ParseAuthorizedKey(inp: &[u8]) -> Result<(Arc<dyn PublicKey>, String, Vec<String>, Vec<u8>)> {
-    use base64::Engine;
-    let known = [KeyAlgoRSA, KeyAlgoDSA, KeyAlgoECDSA256, KeyAlgoECDSA384, KeyAlgoECDSA521, KeyAlgoED25519, KeyAlgoSKED25519, KeyAlgoSKECDSA256];
-    let mut rest = inp;
-    while !rest.is_empty() {
-        let (line, next) = match rest.iter().position(|b| *b == b'\n') {
-            Some(i) => (&rest[..i], &rest[i + 1..]),
-            None => (rest, &rest[rest.len()..]),
+    let (mut inp, mut lastErr) = (inp, None);
+    while !inp.is_empty() {
+        let (line, rest) = match inp.iter().position(|b| *b == b'\n') {
+            Some(e) => (&inp[..e], &inp[e + 1..]),
+            None => (inp, &inp[inp.len()..]),
         };
-        rest = next;
-        let text = String::from_utf8_lossy(line).trim().to_string();
-        if text.is_empty() || text.starts_with('#') {
+        inp = rest;
+        let line = trimSpace(line.strip_suffix(b"\r").unwrap_or(line));
+        if line.is_empty() || line[0] == b'#' {
             continue;
         }
-        // the key type is the first field, or follows the options field (options may hold quoted spaces)
-        let mut options: Vec<String> = Vec::new();
-        let mut fields = text.as_str();
-        let first = fields.split_whitespace().next().unwrap_or("");
-        if !known.contains(&first) {
-            let mut inQuote = false;
-            let mut end = None;
-            for (i, c) in fields.char_indices() {
-                match c {
-                    '"' => inQuote = !inQuote,
-                    c if c.is_whitespace() && !inQuote => {
-                        end = Some(i);
-                        break;
-                    }
-                    _ => {}
-                }
-            }
-            let end = match end {
-                Some(e) => e,
-                None => continue,
-            };
-            let mut cur = String::new();
-            let mut q = false;
-            for c in fields[..end].chars() {
-                match c {
-                    '"' => {
-                        q = !q;
-                        cur.push(c);
-                    }
-                    ',' if !q => options.push(std::mem::take(&mut cur)),
-                    c => cur.push(c),
-                }
-            }
-            options.push(cur);
-            fields = fields[end..].trim_start();
+        match parseAuthorizedLine(line) {
+            Ok((key, comment, options)) => return Ok((key, comment, options, rest.to_vec())),
+            Err(Some(e)) => lastErr = Some(e),
+            Err(None) => {}
         }
-        let mut it = fields.splitn(3, char::is_whitespace);
-        let (typ, b64) = match (it.next(), it.next()) {
-            (Some(t), Some(b)) if known.contains(&t) => (t, b),
-            _ => continue,
-        };
-        let comment = it.next().unwrap_or("").trim().to_string();
-        let blob = match base64::engine::general_purpose::STANDARD.decode(b64) {
-            Ok(b) => b,
-            Err(_) => continue,
-        };
-        let key = match ParsePublicKey(&blob) {
-            Ok(k) if k.Type() == typ => k,
-            _ => continue,
-        };
-        return Ok((key, comment, options, rest.to_vec()));
     }
-    Err(anyhow!("ssh: no key found"))
+    match lastErr {
+        Some(e) => Err(anyhow!("ssh: no key found; last parsing error for ignored line: {}", e)),
+        None => Err(anyhow!("ssh: no key found")),
+    }
 }
 
 struct Ed25519Signer {
@@ -582,16 +833,47 @@ fn rsaWirePublic(k: &rsa::RsaPublicKey) -> Arc<dyn PublicKey> {
     Arc::new(WirePublicKey { algo: KeyAlgoRSA.to_string(), blob })
 }
 
-/// ParsePrivateKey returns a Signer from a PEM encoded private key.  Unencrypted OpenSSH ed25519 / RSA keys and
-/// PKCS#1 / PKCS#8 RSA keys are supported; ECDSA and passphrase protected keys are rejected with an error.
+/// ParsePrivateKey returns a Signer from a PEM encoded private key (OpenSSH, PKCS#1, PKCS#8 and SEC1 encodings of
+/// ed25519, RSA and ECDSA keys). Passphrase protected keys are rejected with an error.
 pub fn ParsePrivateKey(pemBytes: &[u8]) -> Result<Signer> {
+    let text = String::from_utf8_lossy(pemBytes).into_owned();
+    let host = russh::keys::decode_secret_key(&text, None).ok().map(Arc::new);
+    match (parseBasicPrivateKey(pemBytes), host) {
+        (Ok(mut s), h) => {
+            s.host = h;
+            Ok(s)
+        }
+        (Err(_), Some(h)) => Ok(Signer { inner: Some(Arc::new(HostKeySigner { key: h.clone() })), host: Some(h) }),
+        (Err(e), None) => Err(e),
+    }
+}
+
+// HostKeySigner - a Signer over a key russh parsed (the key types parseBasicPrivateKey does not handle, e.g. ECDSA)
+struct HostKeySigner {
+    key: Arc<russh::keys::PrivateKey>,
+}
+
+impl SignerImpl for HostKeySigner {
+    fn PublicKey(&self) -> Arc<dyn PublicKey> {
+        let blob = self.key.public_key().to_bytes().unwrap_or_default();
+        let algo = self.key.algorithm().to_string();
+        ParsePublicKey(&blob).unwrap_or_else(|_| Arc::new(WirePublicKey { algo, blob }))
+    }
+    fn Sign(&self, data: &[u8]) -> Result<Signature> {
+        use russh::keys::signature::Signer as _;
+        let sig: russh::keys::ssh_key::Signature = self.key.try_sign(data).map_err(|e| anyhow!("ssh: {}", e))?;
+        Ok(Signature { Format: sig.algorithm().to_string(), Blob: sig.as_bytes().to_vec(), Rest: Vec::new() })
+    }
+}
+
+fn parseBasicPrivateKey(pemBytes: &[u8]) -> Result<Signer> {
     use base64::Engine;
     let text = String::from_utf8_lossy(pemBytes).into_owned();
     let block = pem::parse(pemBytes).map_err(|_| anyhow!("ssh: no key found"))?;
     if block.headers().get("DEK-Info").is_some() || text.contains("ENCRYPTED PRIVATE KEY") {
         return Err(anyhow!("ssh: this private key is passphrase protected"));
     }
-    let wrap = |s: Arc<dyn SignerImpl>| Signer { inner: Some(s) };
+    let wrap = |s: Arc<dyn SignerImpl>| Signer { inner: Some(s), host: None };
     match block.tag() {
         "OPENSSH PRIVATE KEY" => {
             let b = block.contents();
@@ -651,17 +933,16 @@ pub fn ParsePrivateKey(pemBytes: &[u8]) -> Result<Signer> {
 pub type SessionHandler = Arc<dyn Fn(Channel, Arc<ServerConn>) + Send + Sync>;
 
 /// serve_connection - the SSH server side of one accepted connection (ssh.NewServerConn plus the channel loop of
-/// silo-pkg/sftp.handleConnection). `log(tag, msg, err)` reports session level events, `handler` receives every channel
-/// that requested the "sftp" subsystem.
+/// silo-pkg/sftp.handleConnection). The key exchange and authentication have to finish within `deadline`, `handler`
+/// receives every channel that requested the "sftp" subsystem. An error means the handshake failed.
 pub async fn serve_connection(
     stream: tokio::net::TcpStream,
     remote: std::net::SocketAddr,
     cfg: Arc<ServerConfig>,
-    log: Arc<dyn Fn(&str, &str, Option<&Error>) + Send + Sync>,
+    deadline: Duration,
     handler: SessionHandler,
 ) -> Result<()> {
-    drop(stream);
-    Err(anyhow!("ssh: the SSH server transport is not implemented in this build (connection from {})", remote))
+    server::serve(stream, remote, cfg, deadline, handler).await
 }
 
 #[cfg(test)]
@@ -697,6 +978,31 @@ mod key_tests {
         key.Verify(b"payload", &sig).unwrap();
         assert!(key.Verify(b"other", &sig).is_err());
         assert!(ParsePublicKey(b"\0\0\0\x03foo").is_err());
+    }
+
+    #[test]
+    fn goBase64OffsetsMatchGo() {
+        assert_eq!(goBase64Decode(b"QUJD\n"), Ok(b"ABC".to_vec()));
+        assert_eq!(goBase64Decode(b"QQ=="), Ok(b"A".to_vec()));
+        assert_eq!(goBase64Decode(b"QUI="), Ok(b"AB".to_vec()));
+        assert_eq!(goBase64Decode(b"OPENSSH"), Err(4));
+        assert_eq!(goBase64Decode(b"QQ="), Err(3));
+        assert_eq!(goBase64Decode(b"Q!QQ"), Err(1));
+        assert_eq!(goBase64Decode(b"QQ==QQ"), Err(4));
+    }
+
+    #[test]
+    fn authorizedKeyErrorsNameTheLastIgnoredLine() {
+        let err = ParseAuthorizedKey(b"-----BEGIN OPENSSH PRIVATE KEY-----\nb3Bl\n-----END OPENSSH PRIVATE KEY-----\n").err().unwrap();
+        let want = "ssh: no key found; last parsing error for ignored line: illegal base64 data at input byte 4";
+        assert_eq!(err.to_string(), want);
+        assert_eq!(ParseAuthorizedKey(b"# only a comment\n").err().unwrap().to_string(), "ssh: no key found");
+        let sk = ed25519_dalek::SigningKey::from_bytes(&[5u8; 32]);
+        let b64 = base64::engine::general_purpose::STANDARD.encode(edWire(&sk));
+        let mismatch = format!("ssh-rsa {}\n", b64);
+        let err = ParseAuthorizedKey(mismatch.as_bytes()).err().unwrap().to_string();
+        let want = "key type mismatch: human-readable type \"ssh-rsa\", encoded type \"ssh-ed25519\"";
+        assert!(err.contains(want), "{}", err);
     }
 
     #[test]

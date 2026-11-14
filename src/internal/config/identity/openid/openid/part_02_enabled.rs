@@ -121,9 +121,9 @@ impl Config {
 /// GetDefaultExpiration - returns the expiration seconds expected.
 pub fn GetDefaultExpiration(dsecs: &str) -> Result<Duration> {
     let timeout = env::Get(config::EnvMinioStsDuration, "");
-    // TODO(port): time.ParseDuration semantics (humantime is close enough)
-    let mut defaultExpiryDuration = match humantime::parse_duration(&timeout) {
-        Ok(d) => d,
+    // a negative duration is below MinExpiration like zero, the range check below rejects both
+    let mut defaultExpiryDuration = match crate::pkg::time::ParseSignedDuration(&timeout) {
+        Ok(d) => d.Std(),
         Err(_) => Duration::from_secs(3600), // time.Hour
     };
     if timeout == "" && dsecs != "" {
