@@ -1,5 +1,5 @@
 //! PORT OF go-src/internal/event/target/amqp.go (376 lines)
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use crate::internal::event;
@@ -71,6 +71,16 @@ fn amqpURIString(scheme: &str, host: &str, port: i64, username: &str, password: 
     u.set_path(if vhost == "/" || vhost.is_empty() { "/" } else { vhost });
     u.to_string()
 }
+/// amqpDialURI - amqp091.Dial parses the URL with ParseURI: an empty path is the default vhost "/" (lapin keeps it empty,
+/// which the broker rejects as `vhost  not found`).
+fn amqpDialURI(url: &str) -> lapin::uri::AMQPUri {
+    let mut u = lapin::uri::AMQPUri::from_str(url).unwrap_or_default();
+    if u.vhost.is_empty() {
+        u.vhost = "/".to_string();
+    }
+    u
+}
+
 pub type AmqpConnection = lapin::Connection;
 pub type AmqpChannel = lapin::Channel;
 
@@ -251,7 +261,7 @@ impl AMQPTarget {
             }
         }
 
-        let conn = match amqpBlock(lapin::Connection::connect(&self.args.URL, lapin::ConnectionProperties::default())) {
+        let conn = match amqpBlock(lapin::Connection::connect_uri(amqpDialURI(&self.args.URL), lapin::ConnectionProperties::default())) {
             Ok(c) => c,
             Err(err) => {
                 let err: Error = err.into();
@@ -382,7 +392,7 @@ impl AMQPTarget {
     }
 
     pub fn initAMQP(&self) -> Result<()> {
-        let conn = match amqpBlock(lapin::Connection::connect(&self.args.URL, lapin::ConnectionProperties::default())) {
+        let conn = match amqpBlock(lapin::Connection::connect_uri(amqpDialURI(&self.args.URL), lapin::ConnectionProperties::default())) {
             Ok(c) => c,
             Err(err) => {
                 let err: Error = err.into();

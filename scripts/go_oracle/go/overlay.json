@@ -10,5 +10,6 @@
  "/src/cmd/oracleadmin/heal.go": "/oracle/go/admin/heal.go",
  "/src/cmd/oracleadmin/transport.go": "/oracle/go/admin/transport.go",
  "/src/cmd/featadmin/main.go": "/oracle/go/featadmin/main.go",
- "/src/cmd/featadmin/transport.go": "/oracle/go/featadmin/transport.go"
+ "/src/cmd/featadmin/transport.go": "/oracle/go/featadmin/transport.go",
+ "/src/cmd/jwtgen/main.go": "/oracle/go/jwtgen/main.go"
 }}

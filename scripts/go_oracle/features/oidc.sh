@@ -10,7 +10,7 @@ FROM silo-oracle-py
 RUN pip install --no-cache-dir pyjwt cryptography
 DF
   mkdir -p $F
-  docker run -d --name $M --network $NET -v "$(p scripts/go_oracle):/py:ro" -v "$(p .check):/chk" silo-feat-oidc python -u /py/features/oidc_mock.py /chk/feat_out/oidc/key.pem 8080 >/dev/null
+  docker run -d --name $M --network $NET -e OIDC_ALG=${OIDC_ALG:-RS256} -v "$(p scripts/go_oracle):/py:ro" -v "$(p .check):/chk" silo-feat-oidc python -u /py/features/oidc_mock.py /chk/feat_out/oidc/key${OIDC_ALG:+.$OIDC_ALG}.pem 8080 >/dev/null
   sleep 3
 }
 oidc_down() { docker rm -f $M >/dev/null 2>&1; }

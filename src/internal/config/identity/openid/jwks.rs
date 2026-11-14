@@ -1,5 +1,5 @@
 //! PORT OF go-src/internal/config/identity/openid/jwks.go (130 lines)
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use base64::Engine;
@@ -14,6 +14,28 @@ pub enum crypto_PublicKey {
     Ecdsa { Curve: String, X: BigUint, Y: BigUint },
     /// ed25519.PublicKey
     Ed25519(Vec<u8>),
+}
+
+impl crypto_PublicKey {
+    /// to_jwt_key converts the decoded JWK into the key type the jwt_v4 signing methods verify with.
+    pub fn to_jwt_key(&self) -> crate::internal::jwt_v4::PublicKey {
+        use crate::internal::jwt_v4 as jwt;
+        match self {
+            crypto_PublicKey::Rsa { N, E } => {
+                let n = rsa::BigUint::from_bytes_be(&N.to_bytes_be());
+                let e = rsa::BigUint::from(*E as u64);
+                // Go keeps an invalid *rsa.PublicKey and fails in the verification: an unusable key never verifies.
+                match rsa::RsaPublicKey::new(n, e) {
+                    Ok(k) => jwt::PublicKey::Rsa(k),
+                    Err(_) => jwt::PublicKey::Ecdsa(jwt::EcdsaPublicKey::Invalid),
+                }
+            }
+            crypto_PublicKey::Ecdsa { Curve, X, Y } => {
+                jwt::PublicKey::Ecdsa(jwt::EcdsaPublicKey::FromXY(Curve, &X.to_bytes_be(), &Y.to_bytes_be()))
+            }
+            crypto_PublicKey::Ed25519(b) => jwt::PublicKey::Ed25519(b.clone()),
+        }
+    }
 }
 
 /// JWKS - https://tools.ietf.org/html/rfc7517

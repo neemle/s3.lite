@@ -176,10 +176,18 @@ def check(a, b, out):
     a.put_object(Bucket="rsrc", Key="m/ver", Body=pattern(10, 24))
     a.put_object(Bucket="rsrc", Key="m/ver", Body=pattern(11, 25))
     a.put_object(Bucket="rsrc", Key="m/dm", Body=pattern(10, 26))
+    wait_for(lambda: status_of(a, "rsrc", "m/dm", a.head_object(Bucket="rsrc", Key="m/dm")["VersionId"]) == "COMPLETED", 60, 0.2)
     a.delete_object(Bucket="rsrc", Key="m/dm")
+    # the delete marker replicates through the delete path (not counted as data replication); when the scanner finds it still
+    # PENDING it heals it as HealReplicationType, which IS counted (size 0): wait for B so the counters do not depend on that race
+    wait_for(lambda: any(k == "d" and v["Key"] == "m/dm" for k, v in versions(b, "rdst")), 60, 0.2)
     vd = a.put_object(Bucket="rsrc", Key="m/vd", Body=pattern(12, 27))["VersionId"]
+    # the version is deleted below: let it replicate first, otherwise whether it is counted (12 bytes, completed) depends on
+    # the race between the replication worker and the delete (Go and Rust differ by one object in the counters otherwise)
+    wait_for(lambda: status_of(a, "rsrc", "m/vd", vd) == "COMPLETED", 60, 0.2)
     a.put_object(Bucket="rsrc", Key="m/vd", Body=pattern(13, 27))
     a.delete_object(Bucket="rsrc", Key="m/vd", VersionId=vd)
+    wait_for(lambda: not any(v["Key"] == "m/vd" and v["VersionId"] == vd for k, v in versions(b, "rdst")), 60, 0.2)
     a.copy_object(Bucket="rsrc", Key="m/copy", CopySource={"Bucket": "rsrc", "Key": "n/meta"})
     a.put_object(Bucket="rsrc2", Key="rep/m", Body=pattern(77, 28))
     wait_for(lambda: converged(a, b, ["rsrc", "rsrc2"]), 120, 2)
@@ -193,6 +201,7 @@ def check(a, b, out):
             res["tag_" + k] = err(e)
     wait_for(lambda: all(tags_equal(a, b, k) for k in tagkeys), 60, 2)
     res["tags_replicated"] = {k: tags_equal(a, b, k) for k in tagkeys}
+    res["metrics_mid"] = metrics(a, "rsrc")  # before the resync: the counters of the new work alone
     # resync of everything (existing object replication, new reset id)
     arn = a.get_bucket_replication(Bucket="rsrc")["ReplicationConfiguration"]["Role"]
     r = signed(ep, "PUT", "/rsrc", "replication-reset&older-than=0s&arn=" + arn.replace(":", "%3A").replace("/", "%2F"))

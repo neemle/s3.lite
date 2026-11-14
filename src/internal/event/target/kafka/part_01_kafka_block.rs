@@ -12,11 +12,8 @@ use super::*;
  // xnet "github.com/pgsty/silo-pkg/v3/net"
 
 
-// TODO(port): github.com/IBM/sarama -> `rdkafka` crate. Go's sarama.Config is mirrored by SaramaConfig below
-// (only the fields kafka.go touches) and translated to librdkafka properties in initKafka.
-// TODO(port): rdkafka is not a dependency; the producer-backed KafkaTarget is behind the (non-default)
-// `kafka` cargo feature. The config surface (constants, KafkaArgs, Sarama* mirrors) always compiles.
-
+// github.com/IBM/sarama is replaced by the pure Rust producer of part_03_wire.rs (Metadata v1 + Produce v3, TLS, SASL PLAIN/SCRAM);
+// Go's sarama.Config is mirrored by SaramaConfig below (only the fields kafka.go touches).
 // Go blocking calls -> async rdkafka; bridge with block_on.
 pub(super) fn kafkaBlock<F: std::future::Future>(f: F) -> F::Output {
     crate::vendor::util::block_on(f)

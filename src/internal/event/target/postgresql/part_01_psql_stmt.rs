@@ -350,10 +350,15 @@ impl PostgreSQLTarget {
 
         // sql.Open("postgres", target.connString)
         // TODO(port): lib/pq sslmode handling; NoTls is used here
-        let (client, connection) = psqlBlock(tokio_postgres::connect(&self.connString, tokio_postgres::NoTls))?;
-        tokio::spawn(async move {
-            let _ = connection.await;
-        });
+        // the connection task must be spawned from inside the runtime context (init runs on a plain thread)
+        let connString = self.connString.clone();
+        let client = psqlBlock(async move {
+            let (client, connection) = tokio_postgres::connect(&connString, tokio_postgres::NoTls).await?;
+            tokio::spawn(async move {
+                let _ = connection.await;
+            });
+            Ok::<_, tokio_postgres::Error>(client)
+        })?;
         *self.db.lock().unwrap() = Some(Arc::new(client));
 
         if args.MaxOpenConnections > 0 {

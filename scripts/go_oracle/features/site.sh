@@ -27,7 +27,7 @@ site_run() { # site_run <label> <kind1> <kind2> <tar1> <tar2>
   py features/site.py ops http://$S1:9000 http://$S2:9000 ${T}1
   site_iam $S2 ${T}2
   py features/site.py ops http://$S2:9000 http://$S1:9000 ${T}2
-  sleep 20
+  sleep 75   # the heal routine (leader only, siteHealTimeInterval 30s) applies the ILM expiry rules: wait for two rounds
   py features/site.py record http://$S1:9000 http://$S2:9000 /chk/feat_out/site/$label.json
   site_dump $S1 $label.end1; site_dump $S2 $label.end2
   fadm $S1 sr-status > $F/$label.srstatus1.json 2>&1
@@ -57,6 +57,13 @@ for ph in $PHASES; do
   r2)  site_run r2 go rust $F/gen_1.tar $F/gen_2.tar ;;
   g1)  site_run g1 go go $F/r1_1.tar $F/r1_2.tar ;;
   g2)  site_run g2 go go $F/r2_1.tar $F/r2_2.tar ;;
+  peermeta) # every SRBucketMeta type applied straight through peer/bucket-meta on a plain server: Go vs Rust
+    for kind in go rust; do
+      newvol $V1; srv $kind $S1 $V1 || exit 1
+      py features/site.py peermeta http://$S1:9000 /chk/feat_out/site/peermeta.$kind.json
+      stop $S1 site_peermeta_$kind; rmvols $V1
+    done
+    diffrec site peermeta.go peermeta.rust ;;
   diff) diffrec site go r1; diffrec site go r2 ;;
   esac
 done

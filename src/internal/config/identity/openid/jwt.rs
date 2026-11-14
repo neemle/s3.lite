@@ -1,5 +1,5 @@
 //! PORT OF go-src/internal/config/identity/openid/jwt.go (283 lines)
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use crate::internal::arn;
@@ -103,7 +103,7 @@ pub fn updateClaimsExpiry(dsecs: &str, claims: &mut serde_json::Map<String, serd
 
     // update with new expiry.
     claims.insert("exp".to_string(), serde_json::json!(
-        (chrono::Utc::now() + chrono::Duration::from_std(defaultExpiryDuration)?).timestamp()
+        (crate::domain::kernel::gotime::Now() + chrono::Duration::from_std(defaultExpiryDuration)?).timestamp()
     ));
     Ok(())
 }
@@ -122,8 +122,9 @@ impl Config {
             "ES3256", "ES3384", "ES3512",
         ].into_iter().map(|s| s.to_string()).collect();
 
-        // The jwt_v4 verifiers take the concrete key type (Go: *rsa.PublicKey behind `any`): JWKS keys are converted here.
-        let keyFuncCallback = |jwtToken: &jwtgo::Token| -> Result<rsa::RsaPublicKey> {
+        // The jwt_v4 verifiers take the concrete key type (Go: *rsa.PublicKey / *ecdsa.PublicKey / ed25519.PublicKey
+        // behind `any`): the JWKS keys are converted to jwtgo::PublicKey here.
+        let keyFuncCallback = |jwtToken: &jwtgo::Token| -> Result<jwtgo::PublicKey> {
             let kid = match jwtToken.Header.get("kid").and_then(|v| v.as_str()) {
                 Some(k) => k.to_string(),
                 None => {
@@ -134,13 +135,7 @@ impl Config {
             let pubkey = self.pubKeys.get(&kid);
             match pubkey {
                 None => Err(anyhow!("No public key found for kid {}", kid)),
-                Some(crypto_PublicKey::Rsa { N, E }) => {
-                    let n = rsa::BigUint::from_bytes_be(&N.to_bytes_be());
-                    let e = rsa::BigUint::from(E as u64);
-                    rsa::RsaPublicKey::new(n, e).map_err(|_| anyhow!("key is invalid"))
-                }
-                // TODO(port): ECDSA / EdDSA verification is not implemented by jwt_v4 yet (see SigningMethodECDSA::Verify).
-                Some(_) => Err(anyhow!("key is of invalid type")),
+                Some(k) => Ok(k.to_jwt_key()),
             }
         };
 

@@ -9,29 +9,22 @@ use crate::pkg::net as xnet;
 use std::path::Path;
 use super::*;
 
-#[cfg(feature = "kafka")]
 pub(super) mod kafka_target_impl {
 use super::*;
-use rdkafka::producer::{FutureProducer, FutureRecord};
-use rdkafka::ClientConfig;
 
 // sarama.Client (the part used here)
 pub struct KafkaClient {
-    pub producer: Arc<FutureProducer>,
+    pub producer: Arc<KafkaWireClient>,
 }
 
 impl KafkaClient {
     // Brokers returns the current set of active brokers as retrieved from cluster metadata.
     pub fn Brokers(&self) -> Vec<String> {
-        use rdkafka::producer::Producer;
-        match self.producer.client().fetch_metadata(None, Duration::from_secs(5)) {
-            Ok(m) => m.brokers().iter().map(|b| format!("{}:{}", b.host(), b.port())).collect(),
-            Err(_) => vec![],
-        }
+        self.producer.Brokers()
     }
 
     pub fn Close(&self) -> Result<()> {
-        // TODO(port): rdkafka closes on Drop
+        self.producer.Close();
         Ok(())
     }
 }
@@ -43,12 +36,12 @@ pub struct KafkaTarget {
     pub id: event::TargetID,
     pub args: KafkaArgs,
     pub client: std::sync::Mutex<Option<Arc<KafkaClient>>>,
-    pub producer: std::sync::Mutex<Option<Arc<FutureProducer>>>, // sarama.SyncProducer
+    pub producer: std::sync::Mutex<Option<Arc<KafkaWireClient>>>, // sarama.SyncProducer
     pub config: std::sync::Mutex<Option<SaramaConfig>>,
     pub store: Option<Arc<dyn store::Store<event::Event>>>,
-    pub batch: Option<store::Batch<event::Event>>,
+    pub batch: Option<Arc<store::Batch<event::Event>>>,
     pub loggerOnce: logger::LogOnce,
-    pub quitCh: tokio::sync::watch::Sender<bool>,
+    pub quitCh: tokio_util::sync::CancellationToken,
 }
 
 impl KafkaTarget {
@@ -102,11 +95,7 @@ impl KafkaTarget {
             None => return Err(store::ErrNotConnected.into()),
         };
         let (key, data) = self.toProducerMessage(eventData)?;
-        let msg = FutureRecord::to(&self.args.Topic).key(&key).payload(&data);
-        match kafkaBlock(producer.send(msg, Duration::from_secs(0))) {
-            Ok(_) => Ok(()),
-            Err((e, _)) => Err(e.into()),
-        }
+        producer.SendMessage(&self.args.Topic, key.as_bytes(), &data).map(|_| ())
     }
 
     // sendMultiple sends multiple messages to the kafka.
@@ -121,10 +110,7 @@ impl KafkaTarget {
             msgs.push(msg);
         }
         for (key, data) in msgs.iter() {
-            let msg = FutureRecord::to(&self.args.Topic).key(key).payload(data);
-            if let Err((e, _)) = kafkaBlock(producer.send(msg, Duration::from_secs(0))) {
-                return Err(e.into());
-            }
+            producer.SendMessage(&self.args.Topic, key.as_bytes(), data)?;
         }
         Ok(())
     }
@@ -180,10 +166,10 @@ impl KafkaTarget {
 
     // Close - closes underneath kafka connection.
     pub fn Close(&self) -> Result<()> {
-        let _ = self.quitCh.send(true); // close(target.quitCh)
+        let _ = self.quitCh.cancel(); // close(target.quitCh)
 
         if let Some(batch) = &self.batch {
-            batch.Close();
+            let _ = batch.Close(); // Go's batch.Close() has no result
         }
 
         if let Some(producer) = self.producer.lock().unwrap().as_ref() {
@@ -275,48 +261,11 @@ impl KafkaTarget {
         }
 
         // sarama.NewClient(brokers, config) + sarama.NewSyncProducerFromClient(client)
-        // TODO(port): translate sarama.Config -> librdkafka properties
-        let mut cc = ClientConfig::new();
-        cc.set("bootstrap.servers", brokers.join(","));
-        cc.set("socket.keepalive.enable", "true");
-        cc.set("message.send.max.retries", config.Producer.Retry.Max.to_string());
-        cc.set("retry.backoff.ms", config.Producer.Retry.Backoff.as_millis().to_string());
-        cc.set("acks", config.Producer.RequiredAcks.to_string());
-        cc.set("message.timeout.ms", config.Producer.Timeout.as_millis().to_string());
-        cc.set("socket.timeout.ms", config.Net.ReadTimeout.as_millis().to_string());
-        cc.set("metadata.max.age.ms", config.Metadata.RefreshFrequency.as_millis().to_string());
-        if config.Producer.Compression.0 != "" {
-            cc.set("compression.codec", config.Producer.Compression.0);
-            if config.Producer.CompressionLevel != 0 {
-                cc.set("compression.level", config.Producer.CompressionLevel.to_string());
-            }
-        }
-        if config.Net.SASL.Enable {
-            cc.set("sasl.mechanism", config.Net.SASL.Mechanism.clone());
-            cc.set("sasl.username", config.Net.SASL.User.clone());
-            cc.set("sasl.password", config.Net.SASL.Password.clone());
-            cc.set("security.protocol", if config.Net.TLS.Enable { "sasl_ssl" } else { "sasl_plaintext" });
-        } else if config.Net.TLS.Enable {
-            cc.set("security.protocol", "ssl");
-        }
-        if config.Net.TLS.Enable {
-            if config.Net.TLS.Config.InsecureSkipVerify {
-                cc.set("enable.ssl.certificate.verification", "false");
-            }
-            if config.Net.TLS.Config.ClientTLSCert != "" {
-                cc.set("ssl.certificate.location", config.Net.TLS.Config.ClientTLSCert.clone());
-            }
-            if config.Net.TLS.Config.ClientTLSKey != "" {
-                cc.set("ssl.key.location", config.Net.TLS.Config.ClientTLSKey.clone());
-            }
-        }
-
-        let producer: FutureProducer = match cc.create() {
+        let producer: KafkaWireClient = match KafkaWireClient::connect(&brokers, &config) {
             Ok(p) => p,
             Err(err) => {
-                let err: Error = err.into();
                 // !errors.Is(err, sarama.ErrOutOfBrokers)
-                if !err.to_string().contains("out of brokers") {
+                if !err.to_string().contains("out of available brokers") {
                     (self.loggerOnce)(&crate::vendor::context::Background(), Some(&crate::internal::ioutil::OwnedError(&err)), &self.ID().String(), &[]);
                 }
                 return Err(err);
@@ -341,26 +290,26 @@ pub fn NewKafkaTarget(id: &str, args: KafkaArgs, loggerOnce: logger::LogOnce) ->
     let mut queueStore: Option<Arc<dyn store::Store<event::Event>>> = None;
     if args.QueueDir != "" {
         let queueDir = Path::new(&args.QueueDir).join(format!("{}{}{}", storePrefix, "-kafka-", id));
-        let qs = store::NewQueueStore::<event::Event>(queueDir.to_string_lossy().to_string(), args.QueueLimit, event::StoreExtension);
+        let qs = store::NewQueueStore::<event::Event>(&queueDir.to_string_lossy(), args.QueueLimit, event::StoreExtension);
         if let Err(err) = qs.Open() {
             return Err(anyhow!("unable to initialize the queue store of Kafka `{}`: {}", id, err));
         }
-        queueStore = Some(Arc::from(qs));
+        queueStore = Some(Arc::new(qs));
     }
 
-    let mut batch: Option<store::Batch<event::Event>> = None;
+    let mut batch: Option<Arc<store::Batch<event::Event>>> = None;
     if queueStore.is_some() {
         if args.BatchSize > 1 {
             batch = Some(store::NewBatch::<event::Event>(store::BatchConfig {
                 Limit: args.BatchSize,
-                Log: loggerOnce.clone(),
-                Store: queueStore.clone().unwrap(),
+                Log: Some(loggerOnce.clone()),
+                Store: queueStore.clone(),
                 CommitTimeout: args.BatchCommitTimeout,
             }));
         }
     }
 
-    let (quitCh, _) = tokio::sync::watch::channel(false);
+    let quitCh = tokio_util::sync::CancellationToken::new();
     let target = Arc::new(KafkaTarget {
         initOnce: Default::default(),
         id: event::TargetID { ID: id.to_string(), Name: "kafka".to_string() },
@@ -374,17 +323,26 @@ pub fn NewKafkaTarget(id: &str, args: KafkaArgs, loggerOnce: logger::LogOnce) ->
         quitCh,
     });
     if target.store.is_some() {
-        store::StreamItems(target.store.as_ref().unwrap(), target.clone(), target.quitCh.subscribe(), target.loggerOnce.clone());
+        store::StreamItems(target.store.clone().unwrap(), target.clone(), target.quitCh.clone(), target.loggerOnce.clone());
     }
 
     Ok(target)
+}
+
+impl store::Target for KafkaTarget {
+    fn Name(&self) -> String {
+        KafkaTarget::Name(self)
+    }
+    fn SendFromStore(&self, key: store::Key) -> Result<()> {
+        KafkaTarget::SendFromStore(self, key)
+    }
 }
 
 pub fn isKafkaConnErr(err: &Error) -> bool {
     // Sarama opens the circuit breaker after 3 consecutive connection failures.
     // err == sarama.ErrLeaderNotAvailable
     let s = err.to_string();
-    s.contains("LeaderNotAvailable") || s == "circuit breaker is open"
+    s.contains("LeaderNotAvailable") || s.contains("leadership election") || s == "circuit breaker is open"
 }
 
 } // mod kafka_target_impl
