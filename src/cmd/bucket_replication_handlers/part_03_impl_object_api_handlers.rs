@@ -13,7 +13,7 @@ use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
 use crate::vendor::path;
 use crate::vendor::time;
-use crate::minio_go as minio;
+use crate::s3_client as s3c;
 use crate::internal::bucket::object::lock as objectlock;
 use crate::internal::bucket::replication;
 use crate::internal::http as xhttp;
@@ -129,11 +129,11 @@ impl objectAPIHandlers {
 
             let reader = std::io::Cursor::new(buf.clone());
             // fake a PutObject and RemoveObject call to validate permissions
-            let c = minio::Core { Client: clnt.Client.clone() };
-            let putOpts = minio::PutObjectOptions {
-                Internal: minio::AdvancedPutOptions {
+            let c = s3c::Core { Client: clnt.Client.clone() };
+            let putOpts = s3c::PutObjectOptions {
+                Internal: s3c::AdvancedPutOptions {
                     SourceVersionID: mustGetUUID(),
-                    ReplicationStatus: minio::ReplicationStatusReplica,
+                    ReplicationStatus: s3c::ReplicationStatusReplica,
                     SourceMTime: crate::domain::kernel::gotime::Now(),
                     ReplicationRequest: true, // always set this to distinguish between `mc mirror` replication and serverside
                     ReplicationValidityCheck: true, // set this to validate the replication config
@@ -144,7 +144,7 @@ impl objectAPIHandlers {
             let obj = replicationValidationObject(rule);
             let (ui, err) = match c.PutObject(&ctx, &clnt.Bucket, &obj, reader, buf.len() as i64, "", "", putOpts).await {
                 Ok(ui) => (ui, None),
-                Err(err) => (minio::UploadInfo::default(), Some(err)),
+                Err(err) => (s3c::UploadInfo::default(), Some(err)),
             };
             if let Some(err) = err {
                 if !isReplicationPermissionCheck(&ErrorRespToObjectError(&err, &[&bucket, &obj])) {
@@ -153,12 +153,12 @@ impl objectAPIHandlers {
                 }
             }
 
-            let err = c.RemoveObject(&ctx, &clnt.Bucket, &obj, minio::RemoveObjectOptions {
+            let err = c.RemoveObject(&ctx, &clnt.Bucket, &obj, s3c::RemoveObjectOptions {
                 VersionID: ui.VersionID.clone(),
-                Internal: minio::AdvancedRemoveOptions {
+                Internal: s3c::AdvancedRemoveOptions {
                     ReplicationDeleteMarker: true,
                     ReplicationMTime: crate::domain::kernel::gotime::Now(),
-                    ReplicationStatus: minio::ReplicationStatusReplica,
+                    ReplicationStatus: s3c::ReplicationStatusReplica,
                     ReplicationRequest: true, // always set this to distinguish between `mc mirror` replication and serverside
                     ReplicationValidityCheck: true, // set this to validate the replication config
                     ..Default::default()
@@ -172,12 +172,12 @@ impl objectAPIHandlers {
                 }
             }
             // fake a versioned delete - to ensure deny policies are not in place
-            let err = c.RemoveObject(&ctx, &clnt.Bucket, &obj, minio::RemoveObjectOptions {
+            let err = c.RemoveObject(&ctx, &clnt.Bucket, &obj, s3c::RemoveObjectOptions {
                 VersionID: ui.VersionID.clone(),
-                Internal: minio::AdvancedRemoveOptions {
+                Internal: s3c::AdvancedRemoveOptions {
                     ReplicationDeleteMarker: false,
                     ReplicationMTime: crate::domain::kernel::gotime::Now(),
-                    ReplicationStatus: minio::ReplicationStatusReplica,
+                    ReplicationStatus: s3c::ReplicationStatusReplica,
                     ReplicationRequest: true, // always set this to distinguish between `mc mirror` replication and serverside
                     ReplicationValidityCheck: true, // set this to validate the replication config
                     ..Default::default()

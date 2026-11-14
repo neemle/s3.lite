@@ -4,13 +4,13 @@
 //! `Provider::Retrieve` is synchronous, so HTTP is executed on a short lived helper thread with
 //! its own runtime (safe to call from inside a tokio worker).
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
-use crate::minio_go::base::*;
+use crate::s3_client::base::*;
 use chrono::{DateTime, Utc};
 use parking_lot::Mutex;
 
 use super::*;
-use crate::minio_go::signer::{self, SignRequest};
-use crate::minio_go::xml;
+use crate::s3_client::signer::{self, SignRequest};
+use crate::s3_client::xml;
 
 /// Fraction of the credential lifetime after which they are considered expired (Go: defaultExpiryWindow).
 const defaultExpiryWindow: f64 = 0.8;
@@ -62,7 +62,7 @@ pub(crate) fn blockingHTTP(method: &str, url: &str, headers: Vec<(String, String
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
         rt.block_on(async move {
             let secure = url.starts_with("https://");
-            let client = crate::minio_go::request::newHTTPClientWithTimeout(secure, timeout)?;
+            let client = crate::s3_client::request::newHTTPClientWithTimeout(secure, timeout)?;
             let mut rb = client.request(reqwest::Method::from_bytes(method.as_bytes())?, &url);
             for (k, v) in headers.iter() {
                 rb = rb.header(k.as_str(), v.as_str());

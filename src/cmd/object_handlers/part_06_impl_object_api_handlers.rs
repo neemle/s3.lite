@@ -19,10 +19,10 @@ use crate::vendor::net_url as url;
 use crate::vendor::uuid;
 use crate::vendor::gzhttp;
 use crate::vendor::mux;
-use crate::minio_go as miniogo;
-use crate::minio_go::pkg::credentials;
-use crate::minio_go::pkg::encrypt;
-use crate::minio_go::pkg::tags;
+use crate::s3_client as s3client;
+use crate::s3_client::pkg::credentials;
+use crate::s3_client::pkg::encrypt;
+use crate::s3_client::pkg::tags;
 use crate::sio;
 use crate::pkg::policy;
 use crate::internal::amztime;
@@ -1170,11 +1170,11 @@ impl objectAPIHandlers {
             let legalHoldKey = xhttp::AmzObjectLockLegalHold.to_lowercase();
             let forwardedLegalHold = forwardedMeta.get(&legalHoldKey).cloned().unwrap_or_default();
             forwardedMeta.remove(&legalHoldKey);
-            let mut opts = miniogo::PutObjectOptions {
+            let mut opts = s3client::PutObjectOptions {
                 UserMetadata: forwardedMeta,
                 ServerSideEncryption: dstOpts.ServerSideEncryption.clone(),
                 UserTags: tag.ToMap(),
-                LegalHold: miniogo::LegalHoldStatus::from(forwardedLegalHold),
+                LegalHold: s3client::LegalHoldStatus::from(forwardedLegalHold),
                 ..Default::default()
             };
             // The destination must carry the same checksum the local path would

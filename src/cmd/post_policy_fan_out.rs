@@ -3,8 +3,8 @@
 use super::*;
 use crate::prelude::*;
 use crate::vendor::context::{self, Context};
-use crate::minio_go as minio;
-use crate::minio_go::pkg::tags;
+use crate::s3_client as s3c;
+use crate::s3_client::pkg::tags;
 use crate::internal::crypto;
 use crate::internal::hash;
 use crate::internal::http as xhttp;
@@ -23,7 +23,7 @@ pub struct fanOutOptions {
 // fanOutPutObject takes an input source reader and fans out multiple PUT operations
 // based on the incoming fan-out request, a context cancellation by the caller
 // would ensure all fan-out operations are canceled.
-pub async fn fanOutPutObject(ctx: &Context, bucket: &str, objectAPI: Arc<dyn ObjectLayer>, fanOutEntries: &[minio::PutObjectFanOutEntry], fanOutBuf: &[u8], opts: &fanOutOptions) -> (Vec<ObjectInfo>, Vec<Option<Error>>) {
+pub async fn fanOutPutObject(ctx: &Context, bucket: &str, objectAPI: Arc<dyn ObjectLayer>, fanOutEntries: &[s3c::PutObjectFanOutEntry], fanOutBuf: &[u8], opts: &fanOutOptions) -> (Vec<ObjectInfo>, Vec<Option<Error>>) {
     let mut errs: Vec<Option<Error>> = (0..fanOutEntries.len()).map(|_| None).collect();
     let mut objInfos: Vec<ObjectInfo> = vec![ObjectInfo::default(); fanOutEntries.len()];
 

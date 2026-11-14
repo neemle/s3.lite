@@ -7,7 +7,7 @@ use crate::vendor::util::supervisor::spawn_supervised;
 use std::sync::atomic::{AtomicI64, Ordering};
 use chrono::{DateTime, Utc};
 use parking_lot::RwLock as PLRwLock;
-use crate::minio_go as minio;
+use crate::s3_client as s3c;
 use crate::madmin;
 
 // Copyright (c) 2015-2022 MinIO, Inc.
@@ -90,7 +90,7 @@ impl RTimedMetrics {
         rt.LastMinute.addsize(size);
         rt.LastHour.addsize(size);
         if let Some(err) = err {
-            if minio::ToErrorResponse(err).Code == "AccessDenied" {
+            if s3c::ToErrorResponse(err).Code == "AccessDenied" {
                 *rt.ErrCounts.entry("AccessDenied".to_string()).or_insert(0) += 1;
             }
         }

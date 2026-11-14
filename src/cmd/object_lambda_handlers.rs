@@ -7,8 +7,8 @@ use crate::internal::config::lambda::event as levent;
 use crate::internal::hash::sha256;
 use crate::internal::http as xhttp;
 use crate::internal::logger;
-use crate::minio_go as miniogo;
-use crate::minio_go::pkg::credentials;
+use crate::s3_client as s3client;
+use crate::s3_client::pkg::credentials;
 use crate::pkg::policy;
 use crate::vendor::mux;
 use crate::vendor::gzhttp; // github.com/klauspost/compress/gzhttp
@@ -31,7 +31,7 @@ pub fn getLambdaEventData(bucket: &str, object: &str, cred: auth::Credentials, r
         duration = Duration::from_secs(3600);
     }
 
-    let clnt = miniogo::New(&host, miniogo::Options {
+    let clnt = s3client::New(&host, s3client::Options {
         Creds: credentials::NewStaticV4(&cred.AccessKey, &cred.SecretKey, &cred.SessionToken),
         Secure: secure,
         Transport: globalRemoteTargetTransport.clone(),

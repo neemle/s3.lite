@@ -14,9 +14,9 @@ use crate::vendor::errors;
 use crate::vendor::io;
 use crate::vendor::humanize;
 use crate::madmin;
-use crate::minio_go as minio;
-use crate::minio_go::pkg::encrypt;
-use crate::minio_go::pkg::tags;
+use crate::s3_client as s3c;
+use crate::s3_client::pkg::encrypt;
+use crate::s3_client::pkg::tags;
 use crate::internal::amztime;
 use crate::internal::bucket::bandwidth;
 use crate::internal::bucket::object::lock as objectlock;
@@ -58,10 +58,10 @@ pub async fn proxyHeadToRepTarget(ctx: &Context, bucket: &str, object: &str, rs:
             continue;
         }
 
-        let mut gopts = minio::GetObjectOptions {
+        let mut gopts = s3c::GetObjectOptions {
             VersionID: opts.VersionID.clone(),
             ServerSideEncryption: opts.ServerSideEncryption.clone(),
-            Internal: minio::AdvancedGetOptions {
+            Internal: s3c::AdvancedGetOptions {
                 ReplicationProxyRequest: "true".to_string(),
                 ..Default::default()
             },
@@ -222,9 +222,9 @@ pub async fn readTaggingProxyTargets(ctx: &Context, bucket: &str, object: &str, 
     let mut errs: Vec<Option<Arc<Error>>> = Vec::with_capacity(targets.len());
     let results = futures::future::join_all(targets.iter().map(|t| async move {
         let tgt = &t.client;
-        tgt.GetObjectTagging(ctx, &tgt.Bucket, object, minio::GetObjectTaggingOptions {
+        tgt.GetObjectTagging(ctx, &tgt.Bucket, object, s3c::GetObjectTaggingOptions {
             VersionID: opts.VersionID.clone(),
-            Internal: minio::AdvancedObjectTaggingOptions { ReplicationProxyRequest: "true".to_string(), ..Default::default() },
+            Internal: s3c::AdvancedObjectTaggingOptions { ReplicationProxyRequest: "true".to_string(), ..Default::default() },
             ..Default::default()
         }).await
     })).await;
@@ -303,15 +303,15 @@ pub async fn proxyTaggingToRepTarget(ctx: &Context, bucket: &str, object: &str, 
     let writeErrs: Vec<Option<Error>> = futures::future::join_all(targets.iter().map(|target| async move {
         let tgt = &target.client;
         if let Some(tags_) = tags_ {
-            tgt.PutObjectTagging(ctx, &tgt.Bucket, object, tags_, minio::PutObjectTaggingOptions {
+            tgt.PutObjectTagging(ctx, &tgt.Bucket, object, tags_, s3c::PutObjectTaggingOptions {
                 VersionID: opts.VersionID.clone(),
-                Internal: minio::AdvancedObjectTaggingOptions { ReplicationProxyRequest: "true".to_string(), ..Default::default() },
+                Internal: s3c::AdvancedObjectTaggingOptions { ReplicationProxyRequest: "true".to_string(), ..Default::default() },
                 ..Default::default()
             }).await.err()
         } else {
-            tgt.RemoveObjectTagging(ctx, &tgt.Bucket, object, minio::RemoveObjectTaggingOptions {
+            tgt.RemoveObjectTagging(ctx, &tgt.Bucket, object, s3c::RemoveObjectTaggingOptions {
                 VersionID: opts.VersionID.clone(),
-                Internal: minio::AdvancedObjectTaggingOptions { ReplicationProxyRequest: "true".to_string(), ..Default::default() },
+                Internal: s3c::AdvancedObjectTaggingOptions { ReplicationProxyRequest: "true".to_string(), ..Default::default() },
                 ..Default::default()
             }).await.err()
         }

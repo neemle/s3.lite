@@ -11,7 +11,7 @@ use sha2::Sha256;
 use subtle::ConstantTimeEq;
 use tokio_util::sync::CancellationToken;
 use crate::vendor::context::Context;
-use crate::minio_go::pkg::tags;
+use crate::s3_client::pkg::tags;
 use crate::internal::arn;
 use crate::internal::auth;
 use crate::pkg::policy;

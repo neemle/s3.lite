@@ -4,7 +4,7 @@ use super::*;
 use crate::prelude::*;
 
 use base64::Engine as _;
-use crate::minio_go::pkg::s3utils;
+use crate::s3_client::pkg::s3utils;
 use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
 

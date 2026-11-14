@@ -9,7 +9,7 @@ use crate::vendor::context;
 use crate::vendor::errors;
 use crate::vendor::strings;
 use crate::vendor::sync;
-use crate::minio_go::pkg::set;
+use crate::s3_client::pkg::set;
 use super::*;
 
  // Go stdlib errors: Is, As

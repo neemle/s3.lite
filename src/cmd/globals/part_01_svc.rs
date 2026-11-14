@@ -29,7 +29,7 @@ use crate::internal::config::lambda::event as levent;
 use crate::internal::event;
 use crate::internal::pubsub;
 use crate::madmin;
-use crate::minio_go as minio;
+use crate::s3_client as s3c;
 use super::*;
 
 /// Svc is a nilable service global (Go `var globalX *X`): `Lazy<RwLock<Option<Arc<T>>>>` that also derefs to

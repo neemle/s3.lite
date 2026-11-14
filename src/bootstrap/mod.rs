@@ -89,7 +89,7 @@ fn register_typed_error_cloners() {
     crate::cmd::registerCloneableTyped::<crate::internal::config::lambda::event::ErrUnknownRegion>();
     crate::cmd::registerCloneableTyped::<crate::internal::config::lambda::event::ErrARNNotFound>();
     crate::cmd::registerCloneableTyped::<crate::internal::config::lambda::event::ErrInvalidARN>();
-    crate::cmd::registerCloneableTyped::<crate::minio_go::pkg::tags::Error>();
+    crate::cmd::registerCloneableTyped::<crate::s3_client::pkg::tags::Error>();
     crate::cmd::registerCloneableTyped::<crate::internal::crypto::Error>();
     crate::cmd::registerCloneableTyped::<crate::internal::kms::Error>();
     crate::cmd::registerCloneableTyped::<crate::cmd::batchReplicationJobError>();

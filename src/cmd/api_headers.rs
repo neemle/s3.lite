@@ -5,7 +5,7 @@ use crate::prelude::*;
 
 use crate::internal::crypto;
 use crate::internal::http as xhttp;
-use crate::minio_go::pkg::tags;
+use crate::s3_client::pkg::tags;
 use crate::vendor::xxml;
 use crate::vendor::mime;
 use crate::vendor::context::{self, Context};

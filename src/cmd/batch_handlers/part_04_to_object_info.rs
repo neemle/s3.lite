@@ -15,10 +15,10 @@ use crate::vendor::net_url as url;
 use crate::vendor::shortuuid;
 use crate::vendor::yaml;
 use crate::madmin;
-use crate::minio_go as minio;
-use crate::minio_go::pkg::credentials;
-use crate::minio_go::pkg::encrypt;
-use crate::minio_go::pkg::tags;
+use crate::s3_client as s3c;
+use crate::s3_client::pkg::credentials;
+use crate::s3_client::pkg::encrypt;
+use crate::s3_client::pkg::tags;
 use crate::internal::amztime;
 use crate::internal::bucket::object::lock as objectlock;
 use crate::internal::config::batch;
@@ -33,7 +33,7 @@ use crate::pkg::workers;
 use super::*;
 
 // toObjectInfo converts s3c.ObjectInfo to ObjectInfo
-pub fn toObjectInfo(bucket: &str, object: &str, objInfo: minio::ObjectInfo) -> ObjectInfo {
+pub fn toObjectInfo(bucket: &str, object: &str, objInfo: s3c::ObjectInfo) -> ObjectInfo {
     let tags = tags::MapToObjectTags(&objInfo.UserTags).unwrap_or_default();
     let mut oi = ObjectInfo {
         Bucket: bucket.to_string(),
@@ -75,16 +75,16 @@ pub fn toObjectInfo(bucket: &str, object: &str, objInfo: minio::ObjectInfo) -> O
 }
 
 impl BatchJobReplicateV1 {
-    pub async fn writeAsArchive(&self, ctx: &Context, objAPI: &dyn ObjectLayer, remoteClnt: &minio::Client, entries: Vec<ObjectInfo>, prefix: &str, sub: &batchJobSubmitter) -> Result<()> {
+    pub async fn writeAsArchive(&self, ctx: &Context, objAPI: &dyn ObjectLayer, remoteClnt: &s3c::Client, entries: Vec<ObjectInfo>, prefix: &str, sub: &batchJobSubmitter) -> Result<()> {
         let r = self;
         // An entry the submitter may not read ends the archive and the job; an
         // entry whose metadata cannot be read ends the archive.
         let mut refused: Option<Error> = None;
         let mut readErr: Option<Error> = None;
-        let (input, inputRx) = tokio::sync::mpsc::channel::<minio::SnowballObject>(1);
-        let opts = minio::SnowballOptions {
-            Opts: minio::PutObjectOptions {
-                Internal: minio::AdvancedPutOptions { ReplicationRequest: true, ..Default::default() },
+        let (input, inputRx) = tokio::sync::mpsc::channel::<s3c::SnowballObject>(1);
+        let opts = s3c::SnowballOptions {
+            Opts: s3c::PutObjectOptions {
+                Internal: s3c::AdvancedPutOptions { ReplicationRequest: true, ..Default::default() },
                 ..Default::default()
             },
             InMemory: *r.Source.Snowball.InMemory.as_ref().unwrap(),
@@ -143,7 +143,7 @@ impl BatchJobReplicateV1 {
                     }
 
                     let grClose = gr.clone(); // TODO(port): shared reader handle
-                    let mut snowballObj = minio::SnowballObject {
+                    let mut snowballObj = s3c::SnowballObject {
                         // Create path to store objects within the bucket.
                         Key: entry.Name.clone(),
                         Size: entry.Size,
@@ -230,7 +230,7 @@ impl BatchJobReplicateV1 {
     }
 
     // ReplicateToTarget read from source and replicate to configured target
-    pub async fn ReplicateToTarget(&self, ctx: &Context, api: &dyn ObjectLayer, c: &minio::Core, srcObjInfo: ObjectInfo, retry: bool, sub: &batchJobSubmitter) -> Result<()> {
+    pub async fn ReplicateToTarget(&self, ctx: &Context, api: &dyn ObjectLayer, c: &s3c::Core, srcObjInfo: ObjectInfo, retry: bool, sub: &batchJobSubmitter) -> Result<()> {
         let r = self;
         let srcBucket = r.Source.Bucket.clone();
         let tgtBucket = r.Target.Bucket.clone();
@@ -249,9 +249,9 @@ impl BatchJobReplicateV1 {
                         ctx,
                         &tgtBucket,
                         &pathJoin(&[&tgtPrefix, &srcObject]),
-                        minio::StatObjectOptions {
+                        s3c::StatObjectOptions {
                             VersionID: srcObjInfo.VersionID.clone(),
-                            Internal: minio::AdvancedGetOptions { ReplicationProxyRequest: "false".to_string(), ..Default::default() },
+                            Internal: s3c::AdvancedGetOptions { ReplicationProxyRequest: "false".to_string(), ..Default::default() },
                             ..Default::default()
                         },
                     )
@@ -277,12 +277,12 @@ impl BatchJobReplicateV1 {
                     ctx,
                     &tgtBucket,
                     &pathJoin(&[&tgtPrefix, &srcObject]),
-                    minio::RemoveObjectOptions {
+                    s3c::RemoveObjectOptions {
                         VersionID: versionID,
-                        Internal: minio::AdvancedRemoveOptions {
+                        Internal: s3c::AdvancedRemoveOptions {
                             ReplicationDeleteMarker: dmVersionID != "",
                             ReplicationMTime: srcObjInfo.ModTime,
-                            ReplicationStatus: minio::ReplicationStatusReplica,
+                            ReplicationStatus: s3c::ReplicationStatusReplica,
                             ReplicationRequest: true, // always set this to distinguish between `mc mirror` replication and serverside
                             ..Default::default()
                         },
@@ -294,7 +294,7 @@ impl BatchJobReplicateV1 {
 
         if retry && !s3Type {
             // when we are retrying avoid copying if necessary.
-            let mut gopts = minio::GetObjectOptions::default();
+            let mut gopts = s3c::GetObjectOptions::default();
             gopts.SetMatchETag(&srcObjInfo.ETag)?;
             if c.StatObject(ctx, &tgtBucket, &pathJoin(&[&tgtPrefix, &srcObject]), gopts).await.is_ok() {
                 return Ok(());
@@ -329,7 +329,7 @@ impl BatchJobReplicateV1 {
 
             let (mut putOpts, isMP) = batchReplicationOpts(ctx, "", &objInfo).await?;
             if r.Target.Type == BatchJobReplicateResourceS3 || r.Source.Type == BatchJobReplicateResourceS3 {
-                putOpts.Internal = minio::AdvancedPutOptions::default();
+                putOpts.Internal = s3c::AdvancedPutOptions::default();
             }
             if isMP {
                 replicateObjectWithMultipart(ctx, c, &tgtBucket, &pathJoin(&[&tgtPrefix, &objInfo.Name]), &mut rd, &objInfo, putOpts).await?;
@@ -359,5 +359,5 @@ impl io::Reader for snowballGR {
 // registerSnowballContentResolver teaches the S3 client how to read the `Content` values the batch
 // replication job hands to PutObjectsSnowball (Go: any io.Reader). Called once at startup (bootstrap).
 pub fn registerSnowballContentResolver() {
-    minio::SetSnowballContentResolver(|c| c.downcast_ref::<Arc<parking_lot::Mutex<GetObjectReader>>>().map(|a| Box::new(snowballGR(a.clone())) as Box<dyn io::Reader>));
+    s3c::SetSnowballContentResolver(|c| c.downcast_ref::<Arc<parking_lot::Mutex<GetObjectReader>>>().map(|a| Box::new(snowballGR(a.clone())) as Box<dyn io::Reader>));
 }

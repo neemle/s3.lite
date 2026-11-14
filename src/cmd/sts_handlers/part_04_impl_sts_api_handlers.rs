@@ -329,7 +329,7 @@ impl stsAPIHandlers {
     //
     // Eg:-
     //
-    //	$ curl https://minio:9000/?Action=AssumeRoleWithWebIdentity&WebIdentityToken=<jwt>
+    //	$ curl https://s3.lite:9000/?Action=AssumeRoleWithWebIdentity&WebIdentityToken=<jwt>
     pub async fn AssumeRoleWithWebIdentity(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         self.AssumeRoleWithSSO(w, r).await;
     }
@@ -339,7 +339,7 @@ impl stsAPIHandlers {
     //
     // Eg:-
     //
-    //	$ curl https://minio:9000/?Action=AssumeRoleWithClientGrants&Token=<jwt>
+    //	$ curl https://s3.lite:9000/?Action=AssumeRoleWithClientGrants&Token=<jwt>
     pub async fn AssumeRoleWithClientGrants(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         self.AssumeRoleWithSSO(w, r).await;
     }

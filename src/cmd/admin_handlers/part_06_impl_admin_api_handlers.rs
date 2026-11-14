@@ -28,7 +28,7 @@ use crate::vendor::runtime;
 use crate::madmin;
 use crate::madmin::estream;
 use crate::madmin::logger::log;
-use crate::minio_go::pkg::set;
+use crate::s3_client::pkg::set;
 use crate::internal::auth;
 use crate::internal::dsync;
 use crate::internal::grid;

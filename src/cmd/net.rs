@@ -5,7 +5,7 @@ use crate::prelude::*;
 
 use crate::internal::config;
 use crate::internal::logger;
-use crate::minio_go::pkg::set;
+use crate::s3_client::pkg::set;
 use crate::pkg::net as xnet;
 use crate::vendor::net;
 use crate::vendor::net_url as url;

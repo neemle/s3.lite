@@ -13,8 +13,8 @@ use crate::vendor::sftp;
 use crate::vendor::ssh;
 use crate::vendor::sync::WaitGroup;
 use crate::madmin;
-use crate::minio_go as minio;
-use crate::minio_go::pkg::credentials;
+use crate::s3_client as s3c;
+use crate::s3_client::pkg::credentials;
 use crate::internal::ioutil as xioutil;
 use crate::internal::ioutil::{io_Pipe, io_PipeReader, io_PipeWriter};
 use crate::pkg::mimedb;
@@ -135,7 +135,7 @@ impl http::RoundTripper for forwardForTransport {
 }
 
 impl sftpDriver {
-    pub fn getSrvClient(&self) -> Result<Arc<minio::Client>> {
+    pub fn getSrvClient(&self) -> Result<Arc<s3c::Client>> {
         let f = self;
         let mcreds = credentials::NewStaticV4(
             &f.permissions.CriticalOptions.get("AccessKey").cloned().unwrap_or_default(),
@@ -147,7 +147,7 @@ impl sftpDriver {
         if f.remoteIP != "" {
             tr = Arc::new(forwardForTransport { tr: tr, fwd: f.remoteIP.clone() });
         }
-        Ok(Arc::new(minio::New(&f.endpoint, minio::Options {
+        Ok(Arc::new(s3c::New(&f.endpoint, s3c::Options {
             TrailingHeaders: true,
             Creds: mcreds,
             Secure: globalIsTLS.load(Ordering::SeqCst),
@@ -189,7 +189,7 @@ impl sftpDriver {
 
         let clnt = f.getSrvClient()?;
 
-        let obj = clnt.GetObject(&context::Background(), &bucket, &object, minio::GetObjectOptions::default()).await?;
+        let obj = clnt.GetObject(&context::Background(), &bucket, &object, s3c::GetObjectOptions::default()).await?;
 
         obj.Stat().await?;
 
@@ -201,7 +201,7 @@ impl sftpDriver {
 // requests in flight, so the reader fetches aligned READ_BLOCK byte blocks and keeps the last READ_BLOCKS of them: the
 // following requests are answered from memory instead of asking the server for every request.
 pub struct srvObjectReaderAt {
-    obj: minio::Object,
+    obj: s3c::Object,
     blocks: tokio::sync::Mutex<ReadBlocks>,
 }
 
@@ -216,7 +216,7 @@ struct ReadBlocks {
 }
 
 impl srvObjectReaderAt {
-    pub fn new(obj: minio::Object) -> srvObjectReaderAt {
+    pub fn new(obj: s3c::Object) -> srvObjectReaderAt {
         srvObjectReaderAt { obj, blocks: tokio::sync::Mutex::new(ReadBlocks::default()) }
     }
 

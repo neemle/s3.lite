@@ -22,7 +22,7 @@ use crate::vendor::path;
 use crate::vendor::net;
 use crate::vendor::set;
 use crate::madmin;
-use crate::minio_go as minio;
+use crate::s3_client as s3c;
 use crate::internal::auth;
 use crate::internal::color;
 use crate::internal::config;
@@ -112,7 +112,7 @@ pub fn init() {
 
     // All S3 client and madmin-go API operations shall be performed only once,
     // another way to look at this is we are turning off retries.
-    minio::MaxRetry.store(1, Ordering::SeqCst);
+    s3c::MaxRetry.store(1, Ordering::SeqCst);
     madmin::MaxRetry.store(1, Ordering::SeqCst);
 
     *currentReleaseTime.write() = GetCurrentReleaseTime().unwrap_or_default();

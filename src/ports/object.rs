@@ -1,7 +1,7 @@
 //! Object-layer port. Replaces Go `ObjectLayer` (cmd/object-api-interface.go).
 use crate::cmd::*;
 use crate::madmin;
-use crate::minio_go::pkg::tags;
+use crate::s3_client::pkg::tags;
 use crate::prelude::*;
 use crate::vendor::context::{self, Context};
 use crate::vendor::net_http as http;

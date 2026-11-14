@@ -10,7 +10,7 @@ use crate::vendor::json;
 use crate::vendor::errors;
 use crate::vendor::path;
 use crate::madmin;
-use crate::minio_go::pkg::tags;
+use crate::s3_client::pkg::tags;
 use crate::internal::bucket::cors;
 use crate::internal::bucket::encryption as bucketsse;
 use crate::internal::bucket::lifecycle;

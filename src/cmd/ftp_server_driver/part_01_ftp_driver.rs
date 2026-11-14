@@ -8,8 +8,8 @@ use crate::vendor::net_http as http;
 use crate::vendor::ftp;
 use crate::vendor::path;
 use crate::madmin;
-use crate::minio_go;
-use crate::minio_go::credentials;
+use crate::s3_client;
+use crate::s3_client::credentials;
 use crate::internal::auth;
 use crate::internal::ioutil as xioutil;
 use crate::pkg::mimedb;
@@ -58,7 +58,7 @@ pub fn buildSrvDir(p: &str) -> String {
 #[derive(Debug, Clone, Default)]
 pub struct srvFileInfo {
     pub p: String,
-    pub info: minio_go::ObjectInfo,
+    pub info: s3_client::ObjectInfo,
     pub isDir: bool,
 }
 

@@ -13,9 +13,9 @@ use crate::vendor::humanize;
 use crate::vendor::yaml;
 use crate::vendor::log;
 use crate::madmin;
-use crate::minio_go as minio;
-use crate::minio_go::pkg::credentials;
-use crate::minio_go::pkg::set;
+use crate::s3_client as s3c;
+use crate::s3_client::pkg::credentials;
+use crate::s3_client::pkg::set;
 use crate::internal::auth;
 use crate::internal::bucket::bandwidth;
 use crate::internal::color;
@@ -549,7 +549,7 @@ pub async fn serverMain(ctx: &cli::Context) {
         region = "us-east-1".to_string();
     }
     bootstrapTrace("globalSrvClient", async {
-        let r = minio::New(&globalLocalNodeName.read(), minio::Options {
+        let r = s3c::New(&globalLocalNodeName.read(), s3c::Options {
             Creds: credentials::NewStaticV4(&globalActiveCred.read().AccessKey, &globalActiveCred.read().SecretKey, ""),
             Secure: globalIsTLS.load(Ordering::SeqCst),
             Transport: globalRemoteTargetTransport.read().clone(),

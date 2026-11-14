@@ -8,7 +8,7 @@ use rand::Rng as _;
 use crate::vendor::context;
 use crate::vendor::errors;
 use crate::vendor::net_http as http;
-use crate::minio_go::pkg::tags;
+use crate::s3_client::pkg::tags;
 use crate::internal::crypto;
 use crate::internal::etag;
 use crate::internal::hash;

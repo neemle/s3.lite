@@ -22,7 +22,7 @@ use crate::vendor::path;
 use crate::vendor::net;
 use crate::vendor::set;
 use crate::madmin;
-use crate::minio_go as minio;
+use crate::s3_client as s3c;
 use crate::internal::auth;
 use crate::internal::color;
 use crate::internal::config;

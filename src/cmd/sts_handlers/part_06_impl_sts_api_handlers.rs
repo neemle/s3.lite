@@ -223,7 +223,7 @@ impl stsAPIHandlers {
     // These tokens are opaque to s3.lite and are verified by a configured (external)
     // Identity Management Plugin.
     //
-    // API endpoint: https://minio:9000?Action=AssumeRoleWithCustomToken&Token=xxx
+    // API endpoint: https://s3.lite:9000?Action=AssumeRoleWithCustomToken&Token=xxx
     pub async fn AssumeRoleWithCustomToken(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "AssumeRoleWithCustomToken");
 

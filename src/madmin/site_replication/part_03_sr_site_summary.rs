@@ -362,7 +362,7 @@ pub struct SRMetric {
     pub Failed: TimedErrStats,
 
     #[serde(rename = "transferSummary")]
-    pub XferStats: GoMap<crate::minio_go::pkg::replication::MetricName, XferStats>,
+    pub XferStats: GoMap<crate::s3_client::pkg::replication::MetricName, XferStats>,
     // MRFStats captures current backlog entries in the last 5 minutes
     #[serde(rename = "mrfStats")]
     pub MRFStats: ReplMRFStats,

@@ -5,7 +5,7 @@ use crate::prelude::*;
 
 use once_cell::sync::Lazy;
 // TODO(port): s3client/pkg/tags location in the crate
-use crate::minio_go::pkg::tags;
+use crate::s3_client::pkg::tags;
 
 pub static errInvalidFilter: crate::vendor::errors::SentinelErr =
     crate::vendor::errors::SentinelErr::new("Filter must have exactly one of Prefix, Tag, or And specified");

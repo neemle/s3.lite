@@ -11,7 +11,7 @@ use crate::vendor::xml;
 use crate::vendor::klauspost_zip as zip;
 use crate::kms_go::kes;
 use crate::madmin;
-use crate::minio_go::pkg::tags;
+use crate::s3_client::pkg::tags;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock as objectlock;
 use crate::internal::bucket::versioning;

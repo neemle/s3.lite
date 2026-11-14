@@ -5,7 +5,7 @@ pub mod internal;
 pub mod vendor;
 pub mod pkg;
 pub mod madmin;
-pub mod minio_go;
+pub mod s3_client;
 pub mod sio;
 pub mod kms_go;
 pub mod ports;

@@ -6,7 +6,7 @@ use crate::vendor::context::Context;
 use std::borrow::Cow;
 use once_cell::sync::Lazy;
 use tokio_util::sync::CancellationToken;
-use crate::minio_go::pkg::set;
+use crate::s3_client::pkg::set;
 
 pub const apiRejectedAuthTotal: MetricName = Cow::Borrowed("rejected_auth_total");
 pub const apiRejectedHeaderTotal: MetricName = Cow::Borrowed("rejected_header_total");

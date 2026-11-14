@@ -19,10 +19,10 @@ use crate::vendor::net_url as url;
 use crate::vendor::uuid;
 use crate::vendor::gzhttp;
 use crate::vendor::mux;
-use crate::minio_go as miniogo;
-use crate::minio_go::pkg::credentials;
-use crate::minio_go::pkg::encrypt;
-use crate::minio_go::pkg::tags;
+use crate::s3_client as s3client;
+use crate::s3_client::pkg::credentials;
+use crate::s3_client::pkg::encrypt;
+use crate::s3_client::pkg::tags;
 use crate::sio;
 use crate::pkg::policy;
 use crate::internal::amztime;
@@ -183,7 +183,7 @@ pub const federatedInternalAppName: &str = "minio-federated";
 // Returns a S3 client Client configured to access remote host described by destDNSRecord
 // Applicable only in a federated deployment
 // var getRemoteInstanceClient = func(...)
-pub async fn getRemoteInstanceClient(r: &Request, host: &str) -> Result<miniogo::Core> {
+pub async fn getRemoteInstanceClient(r: &Request, host: &str) -> Result<s3client::Core> {
     let cred = getReqAccessCred(r, &globalSite.read().Region()).await;
     let mut transport = getRemoteInstanceTransport();
     if transport.is_none() {
@@ -192,7 +192,7 @@ pub async fn getRemoteInstanceClient(r: &Request, host: &str) -> Result<miniogo:
     let transport = transport.unwrap();
     // In a federated deployment, all the instances share config files
     // and hence expected to have same credentials.
-    let core = miniogo::NewCore(host, miniogo::Options {
+    let core = s3client::NewCore(host, s3client::Options {
         Creds: credentials::NewStaticV4(&cred.AccessKey, &cred.SecretKey, ""),
         Secure: globalIsTLS.load(std::sync::atomic::Ordering::SeqCst),
         Transport: Some(Arc::new(federatedWriteTransport { RoundTripper: Box::new(ArcRoundTripper(transport)) }) as Arc<dyn http::RoundTripper>),
@@ -205,25 +205,25 @@ pub async fn getRemoteInstanceClient(r: &Request, host: &str) -> Result<miniogo:
 // federatedChecksumType maps a requested server-side checksum type to the
 // S3 client checksum the federation proxy asks the remote deployment to compute
 // on the forwarded PutObject. Returns ChecksumNone for an unset/unknown type.
-pub fn federatedChecksumType(t: hash::ChecksumType) -> miniogo::ChecksumType {
+pub fn federatedChecksumType(t: hash::ChecksumType) -> s3client::ChecksumType {
     let b = t.Base();
     if b == hash::ChecksumCRC32 {
-        return miniogo::ChecksumCRC32;
+        return s3client::ChecksumCRC32;
     } else if b == hash::ChecksumCRC32C {
-        return miniogo::ChecksumCRC32C;
+        return s3client::ChecksumCRC32C;
     } else if b == hash::ChecksumSHA1 {
-        return miniogo::ChecksumSHA1;
+        return s3client::ChecksumSHA1;
     } else if b == hash::ChecksumSHA256 {
-        return miniogo::ChecksumSHA256;
+        return s3client::ChecksumSHA256;
     } else if b == hash::ChecksumCRC64NVME {
-        return miniogo::ChecksumCRC64NVME;
+        return s3client::ChecksumCRC64NVME;
     }
-    miniogo::ChecksumNone
+    s3client::ChecksumNone
 }
 
 // federatedChecksumValue returns the base64 checksum the remote deployment
 // reported for the requested type on the forwarded PutObject.
-pub fn federatedChecksumValue(t: hash::ChecksumType, info: &miniogo::UploadInfo) -> String {
+pub fn federatedChecksumValue(t: hash::ChecksumType, info: &s3client::UploadInfo) -> String {
     let b = t.Base();
     if b == hash::ChecksumCRC32 {
         return info.ChecksumCRC32.clone();

@@ -13,8 +13,8 @@ use crate::vendor::sftp;
 use crate::vendor::ssh;
 use crate::vendor::sync::WaitGroup;
 use crate::madmin;
-use crate::minio_go as minio;
-use crate::minio_go::pkg::credentials;
+use crate::s3_client as s3c;
+use crate::s3_client::pkg::credentials;
 use crate::internal::ioutil as xioutil;
 use crate::internal::ioutil::{io_Pipe, io_PipeReader, io_PipeWriter};
 use crate::pkg::mimedb;
@@ -64,10 +64,10 @@ impl sftp::FileWriter for sftpDriver {
                 let stopFn = stopFn.clone();
                 let pr = pr.clone();
                 tokio::spawn(async move {
-                    let oi = clnt.PutObject(&rctx, &bucket, &object, Box::new(sftpPipeReader(pr.clone())), -1, minio::PutObjectOptions {
+                    let oi = clnt.PutObject(&rctx, &bucket, &object, Box::new(sftpPipeReader(pr.clone())), -1, s3c::PutObjectOptions {
                         ContentType: mimedb::TypeByExtension(&path::Ext(&object)),
                         DisableContentSha256: true,
-                        Checksum: minio::ChecksumFullObjectCRC32C,
+                        Checksum: s3c::ChecksumFullObjectCRC32C,
                         ..Default::default()
                     }).await;
                     let (size, err) = match oi {
@@ -123,7 +123,7 @@ impl sftpDriver {
                     return clnt.RemoveBucket(&cctx, &bucket).await;
                 }
 
-                let (objectsCh_tx, objectsCh_rx) = tokio::sync::mpsc::channel::<minio::ObjectInfo>(1);
+                let (objectsCh_tx, objectsCh_rx) = tokio::sync::mpsc::channel::<s3c::ObjectInfo>(1);
 
                 // Send object names that are needed to be removed to objectsCh
                 {
@@ -133,7 +133,7 @@ impl sftpDriver {
                     let prefix = prefix.clone();
                     tokio::spawn(async move {
                         // defer xioutil.SafeClose(objectsCh)  -- sender dropped on return
-                        let opts = minio::ListObjectsOptions {
+                        let opts = s3c::ListObjectsOptions {
                             Prefix: prefix,
                             Recursive: true,
                             ..Default::default()
@@ -151,7 +151,7 @@ impl sftpDriver {
                 }
 
                 // Call RemoveObjects API
-                let mut errCh = clnt.RemoveObjects(&context::Background(), &bucket, objectsCh_rx, minio::RemoveObjectsOptions::default());
+                let mut errCh = clnt.RemoveObjects(&context::Background(), &bucket, objectsCh_rx, s3c::RemoveObjectsOptions::default());
                 while let Some(err) = errCh.recv().await {
                     if let Some(e) = err.Err {
                         return Err(e);
@@ -166,7 +166,7 @@ impl sftpDriver {
                     return Err(anyhow!("bucket name cannot be empty"));
                 }
 
-                return clnt.RemoveObject(&context::Background(), &bucket, &object, minio::RemoveObjectOptions::default()).await;
+                return clnt.RemoveObject(&context::Background(), &bucket, &object, s3c::RemoveObjectOptions::default()).await;
             }
 
             "Mkdir" => {
@@ -176,13 +176,13 @@ impl sftpDriver {
                 }
 
                 if prefix == "" {
-                    return clnt.MakeBucket(&context::Background(), &bucket, minio::MakeBucketOptions { Region: globalSite.read().Region(), ..Default::default() }).await;
+                    return clnt.MakeBucket(&context::Background(), &bucket, s3c::MakeBucketOptions { Region: globalSite.read().Region(), ..Default::default() }).await;
                 }
 
                 let dirPath = buildSrvDir(&prefix);
 
                 clnt.PutObject(&context::Background(), &bucket, &dirPath, Box::new(std::io::Cursor::new(Vec::<u8>::new())), 0,
-                    minio::PutObjectOptions { DisableContentSha256: true, ..Default::default() },
+                    s3c::PutObjectOptions { DisableContentSha256: true, ..Default::default() },
                 ).await?;
                 return Ok(());
             }
@@ -255,7 +255,7 @@ impl sftpDriver {
                     for bucket in buckets.iter() {
                         files.push(toOsFileInfo(srvFileInfo {
                             p: bucket.Name.clone(),
-                            info: minio::ObjectInfo { Key: bucket.Name.clone(), LastModified: bucket.CreationDate, ..Default::default() },
+                            info: s3c::ObjectInfo { Key: bucket.Name.clone(), LastModified: bucket.CreationDate, ..Default::default() },
                             isDir: true,
                         }));
                     }
@@ -265,7 +265,7 @@ impl sftpDriver {
 
                 let prefix = retainSlash(&prefix);
 
-                let mut ch = clnt.ListObjects(&r.Context(), &bucket, minio::ListObjectsOptions {
+                let mut ch = clnt.ListObjects(&r.Context(), &bucket, s3c::ListObjectsOptions {
                     Prefix: prefix.clone(),
                     Recursive: false,
                     ..Default::default()
@@ -311,19 +311,19 @@ impl sftpDriver {
                     }
                     return Ok(Box::new(listerAt(vec![toOsFileInfo(srvFileInfo {
                         p: pathClean(&bucket),
-                        info: minio::ObjectInfo { Key: bucket.clone(), ..Default::default() },
+                        info: s3c::ObjectInfo { Key: bucket.clone(), ..Default::default() },
                         isDir: true,
                     })])));
                 }
 
-                let objInfo = match clnt.StatObject(&context::Background(), &bucket, &object, minio::StatObjectOptions::default()).await {
+                let objInfo = match clnt.StatObject(&context::Background(), &bucket, &object, s3c::StatObjectOptions::default()).await {
                     Ok(i) => i,
                     Err(err) => {
-                        if minio::ToErrorResponse(&err).Code == "NoSuchKey" {
+                        if s3c::ToErrorResponse(&err).Code == "NoSuchKey" {
                             // dummy return to satisfy LIST (stat -> list) behavior.
                             return Ok(Box::new(listerAt(vec![toOsFileInfo(srvFileInfo {
                                 p: pathClean(&object),
-                                info: minio::ObjectInfo { Key: object.clone(), ..Default::default() },
+                                info: s3c::ObjectInfo { Key: object.clone(), ..Default::default() },
                                 isDir: true,
                             })])));
                         }

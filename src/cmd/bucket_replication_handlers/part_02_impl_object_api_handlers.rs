@@ -13,7 +13,7 @@ use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
 use crate::vendor::path;
 use crate::vendor::time;
-use crate::minio_go as minio;
+use crate::s3_client as s3c;
 use crate::internal::bucket::object::lock as objectlock;
 use crate::internal::bucket::replication;
 use crate::internal::http as xhttp;

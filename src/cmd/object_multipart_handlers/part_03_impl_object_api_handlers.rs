@@ -16,9 +16,9 @@ use crate::vendor::strings;
 use crate::vendor::textproto;
 use crate::vendor::time;
 use crate::vendor::uuid;
-use crate::minio_go as miniogo;
-use crate::minio_go::pkg::encrypt;
-use crate::minio_go::pkg::tags;
+use crate::s3_client as s3client;
+use crate::s3_client::pkg::encrypt;
+use crate::s3_client::pkg::tags;
 use crate::sio;
 use crate::pkg::policy;
 use crate::internal::bucket::encryption as sse;
@@ -335,7 +335,7 @@ impl objectAPIHandlers {
                 }
             };
 
-            let popts = miniogo::PutObjectPartOptions {
+            let popts = s3client::PutObjectPartOptions {
                 SSE: dstOpts.ServerSideEncryption.clone(),
                 ..Default::default()
             };

@@ -14,9 +14,9 @@ use crate::vendor::errors;
 use crate::vendor::io;
 use crate::vendor::humanize;
 use crate::madmin;
-use crate::minio_go as minio;
-use crate::minio_go::pkg::encrypt;
-use crate::minio_go::pkg::tags;
+use crate::s3_client as s3c;
+use crate::s3_client::pkg::encrypt;
+use crate::s3_client::pkg::tags;
 use crate::internal::amztime;
 use crate::internal::bucket::bandwidth;
 use crate::internal::bucket::object::lock as objectlock;
@@ -48,13 +48,13 @@ pub fn equals(k1: &str, keys: &[&str]) -> bool {
 /// nullVersionExcludedFromResync reports the exclusion at the head of getReplicationAction, kept
 /// verbatim from upstream: an existing object resync leaves a null version alone when the source
 /// modification time is later than the one the target reports, without comparing anything else.
-pub fn nullVersionExcludedFromResync(oi1: &ObjectInfo, oi2: &minio::ObjectInfo, opType: replication::Type) -> bool {
+pub fn nullVersionExcludedFromResync(oi1: &ObjectInfo, oi2: &s3c::ObjectInfo, opType: replication::Type) -> bool {
     opType == replication::ExistingObjectReplicationType &&
         oi1.ModTime.timestamp() > oi2.LastModified.timestamp() && oi1.VersionID == nullVersionID
 }
 
 /// returns replicationAction by comparing metadata between source and target
-pub fn getReplicationAction(oi1: &ObjectInfo, oi2: &minio::ObjectInfo, opType: replication::Type) -> replicationAction {
+pub fn getReplicationAction(oi1: &ObjectInfo, oi2: &s3c::ObjectInfo, opType: replication::Type) -> replicationAction {
     if nullVersionExcludedFromResync(oi1, oi2, opType) {
         return replicateNone;
     }
@@ -172,12 +172,12 @@ pub fn getReplicationAction(oi1: &ObjectInfo, oi2: &minio::ObjectInfo, opType: r
 /// destination version still holds Object Lock retention.
 #[async_trait::async_trait]
 pub trait objectRetentionGetter: Send + Sync {
-    async fn GetObjectRetention(&self, ctx: &Context, bucketName: &str, objectName: &str, versionID: &str) -> Result<(Option<minio::RetentionMode>, Option<crate::domain::kernel::gotime::Time>)>;
+    async fn GetObjectRetention(&self, ctx: &Context, bucketName: &str, objectName: &str, versionID: &str) -> Result<(Option<s3c::RetentionMode>, Option<crate::domain::kernel::gotime::Time>)>;
 }
 
 #[async_trait::async_trait]
 impl objectRetentionGetter for TargetClient {
-    async fn GetObjectRetention(&self, ctx: &Context, bucketName: &str, objectName: &str, versionID: &str) -> Result<(Option<minio::RetentionMode>, Option<crate::domain::kernel::gotime::Time>)> {
+    async fn GetObjectRetention(&self, ctx: &Context, bucketName: &str, objectName: &str, versionID: &str) -> Result<(Option<s3c::RetentionMode>, Option<crate::domain::kernel::gotime::Time>)> {
         self.Client.GetObjectRetention(ctx, bucketName, objectName, versionID).await
     }
 }
@@ -225,7 +225,7 @@ pub fn retentionRemovedAtSource(oi: &ObjectInfo) -> bool {
 pub async fn targetRetentionConfirmedAbsent(ctx: &Context, tgt: &dyn objectRetentionGetter, bucket: &str, object: &str, versionID: &str) -> bool {
     let (mode, _) = match tgt.GetObjectRetention(ctx, bucket, object, versionID).await {
         Err(err) => {
-            return minio::ToErrorResponse(&err).Code == "NoSuchObjectLockConfiguration";
+            return s3c::ToErrorResponse(&err).Code == "NoSuchObjectLockConfiguration";
         }
         Ok(v) => v,
     };
@@ -240,7 +240,7 @@ pub async fn targetRetentionConfirmedAbsent(ctx: &Context, tgt: &dyn objectReten
 /// replicationActionForTarget returns the action for a source version against a destination that
 /// answered HEAD. It is getReplicationAction plus the confirmation that a removed retention which
 /// compares as in sync really is: see targetRetentionConfirmedAbsent.
-pub async fn replicationActionForTarget(ctx: &Context, oi1: &ObjectInfo, oi2: &minio::ObjectInfo, opType: replication::Type, tgt: &dyn objectRetentionGetter, bucket: &str, object: &str) -> replicationAction {
+pub async fn replicationActionForTarget(ctx: &Context, oi1: &ObjectInfo, oi2: &s3c::ObjectInfo, opType: replication::Type, tgt: &dyn objectRetentionGetter, bucket: &str, object: &str) -> replicationAction {
     let rAction = getReplicationAction(oi1, oi2, opType);
     if rAction != replicateNone || !retentionRemovedAtSource(oi1) {
         return rAction;

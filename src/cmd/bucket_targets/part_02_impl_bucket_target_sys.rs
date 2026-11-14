@@ -5,8 +5,8 @@ use crate::internal::bucket::replication;
 use crate::internal::crypto;
 use crate::internal::kms;
 use crate::madmin;
-use crate::minio_go;
-use crate::minio_go::credentials;
+use crate::s3_client;
+use crate::s3_client::credentials;
 use tokio_util::sync::CancellationToken;
 use crate::vendor::context::Context;
 use super::*;
@@ -235,7 +235,7 @@ impl BucketTargetSys {
         let exists = match clnt.BucketExists(ctx, &tgt.TargetBucket).await {
             Ok(e) => e,
             Err(err) => {
-                match minio_go::ToErrorResponse(&err).Code.as_str() {
+                match s3_client::ToErrorResponse(&err).Code.as_str() {
                     "NoSuchBucket" => {
                         return Err(BucketRemoteTargetNotFound { Bucket: tgt.TargetBucket.clone(), Err: Some(err), ..Default::default() }.into());
                     }

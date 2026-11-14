@@ -10,8 +10,8 @@ use crate::internal::bucket::replication;
 use crate::internal::hash;
 use crate::internal::ioutil as xioutil;
 use crate::madmin;
-use crate::minio_go::pkg::encrypt;
-use crate::minio_go::pkg::tags;
+use crate::s3_client::pkg::encrypt;
+use crate::s3_client::pkg::tags;
 use crate::vendor::context::{self, Context};
 use crate::vendor::net_http as http;
 

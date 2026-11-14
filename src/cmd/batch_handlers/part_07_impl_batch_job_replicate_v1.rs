@@ -15,10 +15,10 @@ use crate::vendor::net_url as url;
 use crate::vendor::shortuuid;
 use crate::vendor::yaml;
 use crate::madmin;
-use crate::minio_go as minio;
-use crate::minio_go::pkg::credentials;
-use crate::minio_go::pkg::encrypt;
-use crate::minio_go::pkg::tags;
+use crate::s3_client as s3c;
+use crate::s3_client::pkg::credentials;
+use crate::s3_client::pkg::encrypt;
+use crate::s3_client::pkg::tags;
 use crate::internal::amztime;
 use crate::internal::bucket::object::lock as objectlock;
 use crate::internal::config::batch;
@@ -143,9 +143,9 @@ impl BatchJobReplicateV1 {
 
         let cred = r.Target.Creds.clone();
 
-        let c = Arc::new(minio::NewCore(
+        let c = Arc::new(s3c::NewCore(
             &u.Host,
-            &minio::Options {
+            &s3c::Options {
                 Creds: credentials::NewStaticV4(&cred.AccessKey, &cred.SecretKey, &cred.SessionToken),
                 Secure: u.Scheme == "https",
                 Transport: getRemoteInstanceTransport(),
@@ -185,9 +185,9 @@ impl BatchJobReplicateV1 {
                 let mut walkCh = walkRx;
                 tokio::spawn(async move {
                     // Snowball currently needs the high level S3 client Client, not the Core one
-                    let cl = match minio::New(
+                    let cl = match s3c::New(
                         &host,
-                        &minio::Options {
+                        &s3c::Options {
                             Creds: credentials::NewStaticV4(&cred.AccessKey, &cred.SecretKey, &cred.SessionToken),
                             Secure: secure,
                             Transport: getRemoteInstanceTransport(),
@@ -356,7 +356,7 @@ impl BatchJobReplicateV1 {
                                 wk.Give();
                                 return;
                             }
-                            if minio::ToErrorResponse(&err).Code == "PreconditionFailed" {
+                            if s3c::ToErrorResponse(&err).Code == "PreconditionFailed" {
                                 // pre-condition failed means we already have the object copied over.
                                 wk.Give();
                                 return;

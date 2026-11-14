@@ -10,7 +10,7 @@
 # Module identity = Rust module path (from the crate root) of a top-level file/dir stem:
 #   src/cmd/<stem>[.rs|/]       -> cmd::<stem>        (part_NN_*.rs files belong to their dir)
 #   src/internal/<pkg>/...      -> internal::<pkg> (or the declared deeper sub-package)
-#   src/vendor/<x>, src/pkg/<x> -> vendor::<x>, pkg::<x>;  src/madmin, minio_go, sio, kms_go as is
+#   src/vendor/<x>, src/pkg/<x> -> vendor::<x>, pkg::<x>;  src/madmin, s3_client, sio, kms_go as is
 # A file maps to the LONGEST declared identity that is a prefix of its module path.  A file
 # that matches nothing, or that reaches only a glob seam listed in meta.exact, is an `unmapped`
 # error: every new file/stem must be added here (that is the "frozen" part).
@@ -171,7 +171,7 @@ modules = [
   "cmd::dynamic_timeouts", "cmd::net", "cmd::utils", "internal::amztime", "internal::arn", "internal::bpool",
   "internal::cachevalue", "internal::color", "internal::init", "internal::ioutil", "internal::lsync",
   "internal::mcontext", "internal::net", "internal::once", "internal::pubsub", "internal::ringbuffer",
-  "minio_go::pkg::set", "pkg::ellipses", "pkg::env", "pkg::mimedb", "pkg::net", "pkg::quick",
+  "s3_client::pkg::set", "pkg::ellipses", "pkg::env", "pkg::mimedb", "pkg::net", "pkg::quick",
   "pkg::randreader", "pkg::set", "pkg::sync", "pkg::time", "pkg::trie", "pkg::url", "pkg::wildcard",
   "pkg::words", "pkg::workers", "pkg::xtime", "vendor::util",
   # M1.4(a): physically moved to src/domain/kernel (old paths stay valid through re-export seams)
@@ -189,7 +189,7 @@ modules = [
 zone = "domain"
 description = "IAM/bucket policy engine"
 modules = [
-  "minio_go::pkg::policy", "pkg::policy",
+  "s3_client::pkg::policy", "pkg::policy",
   # M1.4(b): physically moved to src/domain/policy (pkg::policy stays a re-export seam)
   "domain::policy",
 ]
@@ -208,7 +208,7 @@ modules = [
   "cmd::xl_storage_format_v1", "cmd::xl_storage_format_v1_gen", "cmd::xl_storage_format_v2",
   "cmd::xl_storage_format_v2_gen", "cmd::xl_storage_format_v2_legacy", "cmd::xl_storage_format_v2_string",
   "cmd::xl_storage_free_version", "cmd::xl_storage_meta_inline", "internal::etag", "internal::hash",
-  "minio_go::pkg::tags",
+  "s3_client::pkg::tags",
   # M1.4(c): physically moved to src/domain/types (cmd::* stay re-export seams)
   "domain::types", "domain::types::batch_job_common_types", "domain::types::batch_job_common_types_gen", "domain::types::erasure_errors", "domain::types::format_meta", "domain::types::hasher", "domain::types::last_minute", "domain::types::last_minute_gen", "domain::types::typed_errors",
 ]
@@ -601,7 +601,7 @@ modules = [
 zone = "outbound"
 description = "SigV4 S3 client, RemoteTarget impl, internal client"
 modules = [
-  "minio_go",
+  "s3_client",
 ]
 
 [crates.silo-adapter-admin-client]

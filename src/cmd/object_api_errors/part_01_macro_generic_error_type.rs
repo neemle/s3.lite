@@ -523,7 +523,7 @@ pub fn registerErrorCloners() {
     errors::RegisterCloneable::<ReplicationPermissionCheck>();
     // S3 client typed error: borrowed copies (`&Error` -> `Error`, e.g. ErrorRespToObjectError(&cerr, ..)) must keep it,
     // otherwise `s3c.ToErrorResponse` / the NoSuchKey / NoSuchVersion mapping of replication, tiering and batch stop matching.
-    errors::RegisterCloneable::<crate::minio_go::ErrorResponse>();
+    errors::RegisterCloneable::<crate::s3_client::ErrorResponse>();
     // storage-layer sentinels (`errors.Is(err, errFileNotFound)` compares the Debug repr of the typed value).
     errors::RegisterCloneable::<StorageErr>();
     errors::RegisterCloneable::<SRError>();

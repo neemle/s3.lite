@@ -4,7 +4,7 @@ use crate::prelude::*;
 use base64::Engine as _;
 use base64::engine::general_purpose::{URL_SAFE_NO_PAD as RawURLEncoding, STANDARD as StdEncoding};
 use chrono::{DateTime, TimeZone, Utc};
-use crate::minio_go::pkg::set;
+use crate::s3_client::pkg::set;
 use crate::internal::config::storageclass;
 use crate::internal::crypto;
 use crate::internal::hash;

@@ -6,7 +6,7 @@ use base64::engine::general_purpose::{URL_SAFE_NO_PAD as RawURLEncoding, STANDAR
 use chrono::{DateTime, TimeZone, Utc};
 use futures::FutureExt;
 use crate::madmin;
-use crate::minio_go::pkg::tags;
+use crate::s3_client::pkg::tags;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock;
 use crate::internal::bucket::replication;

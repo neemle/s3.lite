@@ -17,7 +17,7 @@ use crate::vendor::sync;
 use crate::vendor::time;
 use crate::vendor::xxh3;
 use crate::madmin;
-use crate::minio_go::pkg::tags;
+use crate::s3_client::pkg::tags;
 use crate::internal::amztime;
 use crate::internal::bucket::encryption as sse;
 use crate::internal::bucket::lifecycle;

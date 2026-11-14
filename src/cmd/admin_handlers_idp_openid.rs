@@ -4,7 +4,7 @@ use super::*;
 use crate::prelude::*;
 use crate::vendor::net_http::Request; // net/http (http.Request); w is `&mut dyn xhttp::ResponseWriter`
 use crate::madmin;
-use crate::minio_go::pkg::set;
+use crate::s3_client::pkg::set;
 use crate::internal::http as xhttp;
 use crate::pkg::policy;
 

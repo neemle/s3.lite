@@ -14,9 +14,9 @@ use crate::vendor::errors;
 use crate::vendor::io;
 use crate::vendor::humanize;
 use crate::madmin;
-use crate::minio_go as minio;
-use crate::minio_go::pkg::encrypt;
-use crate::minio_go::pkg::tags;
+use crate::s3_client as s3c;
+use crate::s3_client::pkg::encrypt;
+use crate::s3_client::pkg::tags;
 use crate::internal::amztime;
 use crate::internal::bucket::bandwidth;
 use crate::internal::bucket::object::lock as objectlock;
@@ -151,7 +151,7 @@ impl ReplicateObjectInfo {
             rinfo.Size = size;
             rinfo.ReplicationAction = rAction;
             // use core client to avoid doing multipart on PUT
-            let c = minio::Core { Client: tgt.Client.clone(), ..Default::default() };
+            let c = s3c::Core { Client: tgt.Client.clone(), ..Default::default() };
 
             let (putOpts, isMP) = match putReplicationOpts(ctx, &tgt.StorageClass, &objInfo).await {
                 Ok(v) => v,
@@ -200,12 +200,12 @@ impl ReplicateObjectInfo {
             }
             rinfo.Err = perr.map(Arc::new);
             if let Some(e) = rinfo.Err.clone() {
-                if minio::ToErrorResponse(&e).Code != "PreconditionFailed" {
+                if s3c::ToErrorResponse(&e).Code != "PreconditionFailed" {
                     rinfo.ReplicationStatus = replication::Failed.clone();
                     replLogIf(ctx, anyhow!("unable to replicate for object {}/{}({}): to (target: {}): {}",
                         bucket, objInfo.Name, objInfo.VersionID, tgt.EndpointURL(), e), &[]);
                 }
-                if minio::IsNetworkOrHostDown(&e, true) && !globalBucketTargetSys.isOffline(&tgt.EndpointURL()) {
+                if s3c::IsNetworkOrHostDown(&e, true) && !globalBucketTargetSys.isOffline(&tgt.EndpointURL()) {
                     globalBucketTargetSys.markOffline(&tgt.EndpointURL());
                 }
             }

@@ -12,8 +12,8 @@ use crate::vendor::strconv;
 use crate::vendor::strings;
 use crate::vendor::time;
 use crate::vendor::jsoniter;
-use crate::minio_go::pkg::policy as miniogopolicy;
-use crate::minio_go::pkg::tags;
+use crate::s3_client::pkg::policy as s3clientpolicy;
+use crate::s3_client::pkg::tags;
 use crate::internal::auth;
 use crate::internal::handlers;
 use crate::internal::http as xhttp;
@@ -252,17 +252,17 @@ pub fn getConditionValuesWithTags(r: &Request, lc: &str, cred: &auth::Credential
 }
 
 // PolicyToBucketAccessPolicy converts a s3.lite policy into a S3 client policy data structure.
-pub fn PolicyToBucketAccessPolicy(bucketPolicy: Option<&policy::BucketPolicy>) -> Result<miniogopolicy::BucketAccessPolicy> {
+pub fn PolicyToBucketAccessPolicy(bucketPolicy: Option<&policy::BucketPolicy>) -> Result<s3clientpolicy::BucketAccessPolicy> {
     // Return empty BucketAccessPolicy for empty bucket policy.
     if bucketPolicy.is_none() {
-        return Ok(miniogopolicy::BucketAccessPolicy { Version: policy::DefaultVersion.to_string(), ..Default::default() });
+        return Ok(s3clientpolicy::BucketAccessPolicy { Version: policy::DefaultVersion.to_string(), ..Default::default() });
     }
     let bucketPolicy = bucketPolicy.unwrap();
 
     // This should not happen because bucketPolicy is valid to convert to JSON data.
     let data = json::Marshal(bucketPolicy)?;
 
-    let mut policyInfo = miniogopolicy::BucketAccessPolicy::default();
+    let mut policyInfo = s3clientpolicy::BucketAccessPolicy::default();
     // This should not happen because data is valid to JSON data.
     jsoniter::ConfigCompatibleWithStandardLibrary.UnmarshalInto(&data, &mut policyInfo)?;
 
@@ -270,7 +270,7 @@ pub fn PolicyToBucketAccessPolicy(bucketPolicy: Option<&policy::BucketPolicy>) -
 }
 
 // BucketAccessPolicyToPolicy - converts S3 client/policy.BucketAccessPolicy to policy.BucketPolicy.
-pub fn BucketAccessPolicyToPolicy(policyInfo: &miniogopolicy::BucketAccessPolicy) -> Result<policy::BucketPolicy> {
+pub fn BucketAccessPolicyToPolicy(policyInfo: &s3clientpolicy::BucketAccessPolicy) -> Result<policy::BucketPolicy> {
     // This should not happen because policyInfo is valid to convert to JSON data.
     let data = json::Marshal(policyInfo)?;
 

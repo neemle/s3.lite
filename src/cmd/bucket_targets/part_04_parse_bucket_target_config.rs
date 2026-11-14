@@ -5,8 +5,8 @@ use crate::internal::bucket::replication;
 use crate::internal::crypto;
 use crate::internal::kms;
 use crate::madmin;
-use crate::minio_go;
-use crate::minio_go::credentials;
+use crate::s3_client;
+use crate::s3_client::credentials;
 use tokio_util::sync::CancellationToken;
 use crate::vendor::context::Context;
 use super::*;
@@ -43,7 +43,7 @@ pub async fn parseBucketTargetConfig(bucket: &str, cdata: &[u8], cmetadata: &[u8
 
 /// TargetClient is the struct for remote target client.
 pub struct TargetClient {
-    pub Client: minio_go::Client,
+    pub Client: s3_client::Client,
     pub healthCheckDuration: Duration,
     pub Bucket: String, // remote bucket target
     pub replicateSync: bool,
@@ -57,7 +57,7 @@ pub struct TargetClient {
 
 // embedded *s3c.Client
 impl std::ops::Deref for TargetClient {
-    type Target = minio_go::Client;
+    type Target = s3_client::Client;
     fn deref(&self) -> &Self::Target {
         &self.Client
     }

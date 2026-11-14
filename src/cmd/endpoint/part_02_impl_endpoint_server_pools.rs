@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use std::ops::{Deref, DerefMut};
-use crate::minio_go::pkg::set;
+use crate::s3_client::pkg::set;
 use crate::internal::config;
 use crate::internal::logger;
 use crate::internal::mountinfo;

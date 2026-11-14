@@ -20,8 +20,8 @@ use crate::internal::logger::message::audit;
 use crate::internal::rest;
 use crate::madmin;
 use crate::madmin::logger::audit as xaudit;
-use crate::minio_go as minio;
-use crate::minio_go::pkg::policy as miniogopolicy;
+use crate::s3_client as s3c;
+use crate::s3_client::pkg::policy as s3clientpolicy;
 use crate::pkg::certs;
 use crate::pkg::env;
 use crate::pkg::net as xnet;
@@ -121,7 +121,7 @@ pub struct BucketAccessPolicy {
     #[serde(rename = "prefix")]
     pub Prefix: String,
     #[serde(rename = "policy")]
-    pub Policy: miniogopolicy::BucketPolicy,
+    pub Policy: s3clientpolicy::BucketPolicy,
 }
 
 // IsErrIgnored returns whether given error is ignored or not.
@@ -161,7 +161,7 @@ pub fn ErrorRespToObjectError(err: impl crate::vendor::errors::IntoOwnedErr, par
         return Error::new(BackendDown { Err: err.to_string() });
     }
 
-    let srvErr = match err.downcast_ref::<minio::ErrorResponse>() {
+    let srvErr = match err.downcast_ref::<s3c::ErrorResponse>() {
         Some(e) => e.clone(),
         None => {
             // We don't interpret non s3.lite errors. As s3.lite errors will

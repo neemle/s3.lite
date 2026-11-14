@@ -8,8 +8,8 @@ use crate::vendor::net_http as http;
 use crate::vendor::ftp;
 use crate::vendor::path;
 use crate::madmin;
-use crate::minio_go;
-use crate::minio_go::credentials;
+use crate::s3_client;
+use crate::s3_client::credentials;
 use crate::internal::auth;
 use crate::internal::ioutil as xioutil;
 use crate::pkg::mimedb;
@@ -51,19 +51,19 @@ impl ftp::Driver for ftpDriver {
             }
             return Ok(Box::new(srvFileInfo {
                 p: pathClean(&bucket),
-                info: minio_go::ObjectInfo { Key: bucket.clone(), ..Default::default() },
+                info: s3_client::ObjectInfo { Key: bucket.clone(), ..Default::default() },
                 isDir: true,
             }));
         }
 
-        let objInfo = match clnt.StatObject(&context::Background(), &bucket, &object, minio_go::StatObjectOptions::default()).await {
+        let objInfo = match clnt.StatObject(&context::Background(), &bucket, &object, s3_client::StatObjectOptions::default()).await {
             Ok(o) => o,
             Err(err) => {
-                if minio_go::ToErrorResponse(&err).Code == "NoSuchKey" {
+                if s3_client::ToErrorResponse(&err).Code == "NoSuchKey" {
                     // dummy return to satisfy LIST (stat -> list) behavior.
                     return Ok(Box::new(srvFileInfo {
                         p: pathClean(&object),
-                        info: minio_go::ObjectInfo { Key: object.clone(), ..Default::default() },
+                        info: s3_client::ObjectInfo { Key: object.clone(), ..Default::default() },
                         isDir: true,
                     }));
                 }
@@ -97,7 +97,7 @@ impl ftp::Driver for ftpDriver {
             for bucket in &buckets {
                 let info = srvFileInfo {
                     p: pathClean(&bucket.Name),
-                    info: minio_go::ObjectInfo { Key: retainSlash(&bucket.Name), LastModified: bucket.CreationDate, ..Default::default() },
+                    info: s3_client::ObjectInfo { Key: retainSlash(&bucket.Name), LastModified: bucket.CreationDate, ..Default::default() },
                     isDir: true,
                 };
                 callback(Box::new(info))?;
@@ -108,7 +108,7 @@ impl ftp::Driver for ftpDriver {
 
         let prefix = retainSlash(&prefix);
 
-        let mut ch = clnt.ListObjects(&cctx, &bucket, minio_go::ListObjectsOptions {
+        let mut ch = clnt.ListObjects(&cctx, &bucket, s3_client::ListObjectsOptions {
             Prefix: prefix.clone(),
             Recursive: false,
             ..Default::default()
@@ -189,7 +189,7 @@ impl ftp::Driver for ftpDriver {
             return clnt.RemoveBucket(&cctx, &bucket).await;
         }
 
-        let (objectsCh_tx, objectsCh_rx) = tokio::sync::mpsc::channel::<minio_go::ObjectInfo>(1);
+        let (objectsCh_tx, objectsCh_rx) = tokio::sync::mpsc::channel::<s3_client::ObjectInfo>(1);
 
         // Send object names that are needed to be removed to objectsCh
         {
@@ -199,7 +199,7 @@ impl ftp::Driver for ftpDriver {
             let prefix = prefix.clone();
             tokio::spawn(async move {
                 // defer xioutil.SafeClose(objectsCh)  -- sender dropped on return
-                let opts = minio_go::ListObjectsOptions {
+                let opts = s3_client::ListObjectsOptions {
                     Prefix: prefix,
                     Recursive: true,
                     ..Default::default()
@@ -217,7 +217,7 @@ impl ftp::Driver for ftpDriver {
         }
 
         // Call RemoveObjects API
-        let mut errCh = clnt.RemoveObjects(&context::Background(), &bucket, objectsCh_rx, minio_go::RemoveObjectsOptions::default());
+        let mut errCh = clnt.RemoveObjects(&context::Background(), &bucket, objectsCh_rx, s3_client::RemoveObjectsOptions::default());
         while let Some(err) = errCh.recv().await {
             if let Some(e) = err.Err {
                 return Err(e);
@@ -240,7 +240,7 @@ impl ftp::Driver for ftpDriver {
 
         let clnt = driver.getSrvClient(ctx).await?;
 
-        clnt.RemoveObject(&context::Background(), &bucket, &object, minio_go::RemoveObjectOptions::default()).await
+        clnt.RemoveObject(&context::Background(), &bucket, &object, s3_client::RemoveObjectOptions::default()).await
     }
 
     // Rename implements ftpDriver
@@ -267,12 +267,12 @@ impl ftp::Driver for ftpDriver {
 
         if prefix == "" {
             let region = globalSite.read().Region();
-            return clnt.MakeBucket(&context::Background(), &bucket, minio_go::MakeBucketOptions { Region: region, ..Default::default() }).await;
+            return clnt.MakeBucket(&context::Background(), &bucket, s3_client::MakeBucketOptions { Region: region, ..Default::default() }).await;
         }
 
         let dirPath = buildSrvDir(&prefix);
 
-        clnt.PutObject(&context::Background(), &bucket, &dirPath, Box::new(std::io::Cursor::new(Vec::<u8>::new())), 0, minio_go::PutObjectOptions {
+        clnt.PutObject(&context::Background(), &bucket, &dirPath, Box::new(std::io::Cursor::new(Vec::<u8>::new())), 0, s3_client::PutObjectOptions {
             DisableContentSha256: true,
             ..Default::default()
         }).await?;
@@ -293,7 +293,7 @@ impl ftp::Driver for ftpDriver {
 
         let clnt = driver.getSrvClient(ctx).await?;
 
-        let opts = minio_go::GetObjectOptions::default();
+        let opts = s3_client::GetObjectOptions::default();
         let mut obj = clnt.GetObject(&context::Background(), &bucket, &object, opts).await?;
         // defer func() { if err != nil && obj != nil { obj.Close() } }()  -- obj dropped on error return
 
@@ -323,10 +323,10 @@ impl ftp::Driver for ftpDriver {
 
         let clnt = driver.getSrvClient(ctx).await?;
 
-        let info = clnt.PutObject(&context::Background(), &bucket, &object, data, -1, minio_go::PutObjectOptions {
+        let info = clnt.PutObject(&context::Background(), &bucket, &object, data, -1, s3_client::PutObjectOptions {
             ContentType: mimedb::TypeByExtension(&path::Ext(&object)),
             DisableContentSha256: true,
-            Checksum: minio_go::ChecksumFullObjectCRC32C,
+            Checksum: s3_client::ChecksumFullObjectCRC32C,
             ..Default::default()
         }).await;
         match info {
@@ -352,13 +352,13 @@ pub(super) fn subtle_ConstantTimeCompare(x: &[u8], y: &[u8]) -> i32 {
 }
 
 /// Sync `io.ReadCloser` view of a S3 client object handle (the handle shares state across clones).
-impl io::ReadCloser for minio_go::Object {
+impl io::ReadCloser for s3_client::Object {
     fn Read(&self, p: &mut [u8]) -> Result<usize> {
         let mut o = self.clone();
         let n = std::io::Read::read(&mut o, p)?;
         Ok(n)
     }
     fn Close(&self) -> Result<()> {
-        minio_go::Object::Close(self)
+        s3_client::Object::Close(self)
     }
 }

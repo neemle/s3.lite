@@ -8,7 +8,7 @@ use once_cell::sync::Lazy;
 use tokio_util::sync::CancellationToken;
 use crate::vendor::context::Context;
 use crate::madmin;
-use crate::minio_go::pkg::set;
+use crate::s3_client::pkg::set;
 use crate::internal::config;
 use crate::pkg::env;
 use crate::vendor::humanize;

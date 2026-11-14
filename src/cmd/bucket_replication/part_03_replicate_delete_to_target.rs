@@ -14,9 +14,9 @@ use crate::vendor::errors;
 use crate::vendor::io;
 use crate::vendor::humanize;
 use crate::madmin;
-use crate::minio_go as minio;
-use crate::minio_go::pkg::encrypt;
-use crate::minio_go::pkg::tags;
+use crate::s3_client as s3c;
+use crate::s3_client::pkg::encrypt;
+use crate::s3_client::pkg::tags;
 use crate::internal::amztime;
 use crate::internal::bucket::bandwidth;
 use crate::internal::bucket::object::lock as objectlock;
@@ -84,9 +84,9 @@ pub async fn replicateDeleteToTarget(ctx: &Context, dobj: &DeletedObjectReplicat
         if !isPurge && dobj.DeletedObject.DeleteMarkerVersionID != "" {
             // StatObjectPartial hands back the partial object info (ReplicationReady, version id, ...)
             // of a failed HEAD together with the error, like S3 client's StatObject.
-            let (toi, err) = tgt.StatObjectPartial(ctx, &tgt.Bucket, &dobj.DeletedObject.ObjectName, minio::StatObjectOptions {
+            let (toi, err) = tgt.StatObjectPartial(ctx, &tgt.Bucket, &dobj.DeletedObject.ObjectName, s3c::StatObjectOptions {
                 VersionID: versionID.clone(),
-                Internal: minio::AdvancedGetOptions {
+                Internal: s3c::AdvancedGetOptions {
                     ReplicationProxyRequest: "false".to_string(),
                     IsReplicationReadyForDeleteMarker: true,
                     ..Default::default()
@@ -104,7 +104,7 @@ pub async fn replicateDeleteToTarget(ctx: &Context, dobj: &DeletedObjectReplicat
                 // destination has some quorum issues, perform removeObject() anyways
                 // to complete the operation.
             } else {
-                if err.is_some() && minio::IsNetworkOrHostDown(err.as_ref().unwrap(), true) && !globalBucketTargetSys.isOffline(&tgt.EndpointURL()) {
+                if err.is_some() && s3c::IsNetworkOrHostDown(err.as_ref().unwrap(), true) && !globalBucketTargetSys.isOffline(&tgt.EndpointURL()) {
                     globalBucketTargetSys.markOffline(&tgt.EndpointURL());
                 }
                 // mark delete marker replication as failed if target cluster not ready to receive
@@ -116,12 +116,12 @@ pub async fn replicateDeleteToTarget(ctx: &Context, dobj: &DeletedObjectReplicat
                 }
             }
         }
-        let rmErr = tgt.RemoveObject(ctx, &tgt.Bucket, &dobj.DeletedObject.ObjectName, minio::RemoveObjectOptions {
+        let rmErr = tgt.RemoveObject(ctx, &tgt.Bucket, &dobj.DeletedObject.ObjectName, s3c::RemoveObjectOptions {
             VersionID: versionID.clone(),
-            Internal: minio::AdvancedRemoveOptions {
+            Internal: s3c::AdvancedRemoveOptions {
                 ReplicationDeleteMarker: !isPurge && dobj.DeletedObject.DeleteMarkerVersionID != "",
                 ReplicationMTime: dobj.DeletedObject.DeleteMarkerMTime.Time.unwrap_or_default(),
-                ReplicationStatus: minio::ReplicationStatusReplica,
+                ReplicationStatus: s3c::ReplicationStatusReplica,
                 ReplicationRequest: true, // always set this to distinguish between `mc mirror` replication and serverside
                 ..Default::default()
             },
@@ -134,7 +134,7 @@ pub async fn replicateDeleteToTarget(ctx: &Context, dobj: &DeletedObjectReplicat
                 rinfo.ReplicationStatus = replication::Failed.clone();
             }
             replLogIf(ctx, anyhow!("unable to replicate delete marker to {}: {}/{}({}): {}", tgt.EndpointURL(), tgt.Bucket, dobj.DeletedObject.ObjectName, versionID, rmErr), &[]);
-            if minio::IsNetworkOrHostDown(&rmErr, true) && !globalBucketTargetSys.isOffline(&tgt.EndpointURL()) {
+            if s3c::IsNetworkOrHostDown(&rmErr, true) && !globalBucketTargetSys.isOffline(&tgt.EndpointURL()) {
                 globalBucketTargetSys.markOffline(&tgt.EndpointURL());
             }
             rinfo.Err = Some(Arc::new(rmErr));
@@ -257,7 +257,7 @@ pub fn replicationTaggingTimestamp(objInfo: &ObjectInfo) -> Result<crate::domain
     Ok(crate::domain::kernel::gotime::Time::default())
 }
 
-pub async fn putReplicationOpts(ctx: &Context, sc: &str, objInfo: &ObjectInfo) -> Result<(minio::PutObjectOptions, bool)> {
+pub async fn putReplicationOpts(ctx: &Context, sc: &str, objInfo: &ObjectInfo) -> Result<(s3c::PutObjectOptions, bool)> {
     let mut sc = sc.to_string();
     let mut meta: HashMap<String, String> = HashMap::new();
     let isSSEC = crypto::SSEC.IsEncrypted(&objInfo.UserDefined);
@@ -309,15 +309,15 @@ pub async fn putReplicationOpts(ctx: &Context, sc: &str, objInfo: &ObjectInfo) -
     if sc == "" && (objInfo.StorageClass == storageclass::STANDARD || objInfo.StorageClass == storageclass::RRS) {
         sc = objInfo.StorageClass.clone();
     }
-    let mut putOpts = minio::PutObjectOptions {
+    let mut putOpts = s3c::PutObjectOptions {
         UserMetadata: meta,
         ContentType: objInfo.ContentType.clone(),
         ContentEncoding: objInfo.ContentEncoding.clone(),
         Expires: objInfo.Expires,
         StorageClass: sc,
-        Internal: minio::AdvancedPutOptions {
+        Internal: s3c::AdvancedPutOptions {
             SourceVersionID: objInfo.VersionID.clone(),
-            ReplicationStatus: minio::ReplicationStatusReplica,
+            ReplicationStatus: s3c::ReplicationStatusReplica,
             SourceMTime: objInfo.ModTime,
             SourceETag: objInfo.ETag.clone(),
             ReplicationRequest: true, // always set this to distinguish between `mc mirror` replication and serverside
@@ -348,7 +348,7 @@ pub async fn putReplicationOpts(ctx: &Context, sc: &str, objInfo: &ObjectInfo) -
     let (mode, hasMode) = lkMap.Lookup(xhttp::AmzObjectLockMode);
     let (retainDateStr, hasRetainDate) = lkMap.Lookup(xhttp::AmzObjectLockRetainUntilDate);
     if hasMode {
-        putOpts.Mode = minio::RetentionMode(mode);
+        putOpts.Mode = s3c::RetentionMode(mode);
     }
     // A removed retention is stored as an empty or absent mode and date; it is
     // sent as a value-less update that still carries its ordering timestamp.
@@ -371,7 +371,7 @@ pub async fn putReplicationOpts(ctx: &Context, sc: &str, objInfo: &ObjectInfo) -
     }
     let (lhold, ok) = lkMap.Lookup(xhttp::AmzObjectLockLegalHold);
     if ok {
-        putOpts.LegalHold = minio::LegalHoldStatus(lhold);
+        putOpts.LegalHold = s3c::LegalHoldStatus(lhold);
         // set legalhold timestamp in opts
         let mut lholdTimestamp = objInfo.ModTime;
         if let Some(lholdTmstampStr) = objInfo.UserDefined.get(&format!("{}{}", ReservedMetadataPrefixLower, ObjectLockLegalHoldTimestamp)) {

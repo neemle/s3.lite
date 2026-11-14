@@ -29,7 +29,7 @@ use crate::internal::config::lambda::event as levent;
 use crate::internal::event;
 use crate::internal::pubsub;
 use crate::madmin;
-use crate::minio_go as minio;
+use crate::s3_client as s3c;
 use super::*;
 
 // Allocated DNS config wrapper over etcd client.
@@ -129,7 +129,7 @@ pub static globalObjectPerfUserMetadata: &str = "X-Amz-Meta-Minio-Object-Perf"; 
 pub static globalVersionUnix: AtomicU64 = AtomicU64::new(0);
 
 // s3.lite client
-pub static globalSrvClient: Svc<minio::Client> = Svc::new();
+pub static globalSrvClient: Svc<s3c::Client> = Svc::new();
 
 // dynamic sleeper to avoid thundering herd for trash folder expunge routine
 pub static deleteCleanupSleeper: Lazy<Arc<dynamicSleeper>> = Lazy::new(|| newDynamicSleeper(5.0, Duration::from_millis(25), false));

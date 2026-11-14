@@ -8,10 +8,10 @@ use once_cell::sync::Lazy;
 use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
 use crate::madmin;
-use crate::minio_go;
-use crate::minio_go::pkg::credentials;
-use crate::minio_go::pkg::replication;
-use crate::minio_go::pkg::set;
+use crate::s3_client;
+use crate::s3_client::pkg::credentials;
+use crate::s3_client::pkg::replication;
+use crate::s3_client::pkg::set;
 use crate::internal::auth;
 use crate::internal::bucket::cors;
 use crate::internal::bucket::lifecycle;
@@ -111,7 +111,7 @@ impl srState {
         for (i, err) in errs.into_iter().enumerate() {
             let depID = &depIDs[i];
             if let Err(e) = &err {
-                if minio_go::IsNetworkOrHostDown(e, true) {
+                if s3_client::IsNetworkOrHostDown(e, true) {
                     let ep = self.Peers[depID].Endpoint.clone();
                     if let Ok(epURL) = url::Url::parse(&ep) {
                         if !globalBucketTargetSys.isOffline(&epURL) {

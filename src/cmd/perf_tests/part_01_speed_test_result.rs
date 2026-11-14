@@ -13,8 +13,8 @@ use crate::vendor::humanize;
 use crate::vendor::net_http as http;
 use crate::vendor::net_url as url;
 use crate::madmin;
-use crate::minio_go as minio;
-use crate::minio_go::pkg::credentials;
+use crate::s3_client as s3c;
+use crate::s3_client::pkg::credentials;
 use crate::internal::http as xhttp;
 use crate::internal::ioutil as xioutil;
 use crate::pkg::randreader;
@@ -93,7 +93,7 @@ pub async fn selfSpeedTest(ctx: &Context, opts: speedTestOpts) -> Result<SpeedTe
 
     let mut userMetadata: HashMap<String, String> = HashMap::new();
     userMetadata.insert(globalObjectPerfUserMetadata.to_string(), "true".to_string()); // Bypass S3 API freeze
-    let popts = minio::PutObjectOptions {
+    let popts = s3c::PutObjectOptions {
         UserMetadata: userMetadata,
         DisableContentSha256: !opts.enableSha256,
         DisableMultipart: !opts.enableMultipart,
@@ -106,9 +106,9 @@ pub async fn selfSpeedTest(ctx: &Context, opts: speedTestOpts) -> Result<SpeedTe
         if region == "" {
             region = "us-east-1".to_string();
         }
-        clnt = Arc::new(minio::New(
+        clnt = Arc::new(s3c::New(
             &globalLocalNodeName.read(),
-            &minio::Options {
+            &s3c::Options {
                 Creds: credentials::NewStaticV4(&opts.creds.AccessKey, &opts.creds.SecretKey, &opts.creds.SessionToken),
                 Secure: globalIsTLS.load(Ordering::SeqCst),
                 Transport: globalRemoteTargetTransport.read().clone(),
@@ -181,13 +181,13 @@ pub async fn selfSpeedTest(ctx: &Context, opts: speedTestOpts) -> Result<SpeedTe
     let (downloadsCtx, downloadsCancel) = context::WithTimeout(ctx, opts.duration);
     // defer downloadsCancel()
 
-    let mut gopts = minio::GetObjectOptions::default();
+    let mut gopts = s3c::GetObjectOptions::default();
     gopts.Set(globalObjectPerfUserMetadata, "true"); // Bypass S3 API freeze
 
     let downloadTimes: Arc<parking_lot::Mutex<madmin::TimeDurations>> = Arc::new(parking_lot::Mutex::new(madmin::TimeDurations::default()));
     let downloadTTFB: Arc<parking_lot::Mutex<madmin::TimeDurations>> = Arc::new(parking_lot::Mutex::new(madmin::TimeDurations::default()));
 
-    let c = Arc::new(minio::Core { Client: (*clnt).clone() });
+    let c = Arc::new(s3c::Core { Client: (*clnt).clone() });
     for i in 0..opts.concurrency as usize {
         let downloadsCtx = downloadsCtx.clone();
         let downloadsCancel = downloadsCancel.clone();
@@ -220,7 +220,7 @@ pub async fn selfSpeedTest(ctx: &Context, opts: speedTestOpts) -> Result<SpeedTe
                 let r = c.GetObject(&downloadsCtx, &opts.bucketName, &tmpObjName, gopts.clone()).await;
                 let r = match r {
                     Err(err) => {
-                        if let Some(errResp) = err.downcast_ref::<minio::ErrorResponse>() {
+                        if let Some(errResp) = err.downcast_ref::<s3c::ErrorResponse>() {
                             if errResp.StatusCode == http::StatusNotFound {
                                 continue;
                             }

@@ -8,8 +8,8 @@ use crate::vendor::net_http as http;
 use crate::vendor::ftp;
 use crate::vendor::path;
 use crate::madmin;
-use crate::minio_go;
-use crate::minio_go::credentials;
+use crate::s3_client;
+use crate::s3_client::credentials;
 use crate::internal::auth;
 use crate::internal::ioutil as xioutil;
 use crate::pkg::mimedb;
@@ -19,7 +19,7 @@ use std::time::Instant;
 use super::*;
 
 impl ftpDriver {
-    pub async fn getSrvClient(&self, ctx: &ftp::Context) -> Result<Arc<minio_go::Client>> {
+    pub async fn getSrvClient(&self, ctx: &ftp::Context) -> Result<Arc<s3_client::Client>> {
         let driver = self;
         let mut tr: Arc<dyn http::RoundTripper> = http::RoundTripper_from(globalRemoteFTPClientTransport.clone());
         if let Ok((host, _)) = crate::vendor::net::SplitHostPort(&ctx.Sess.RemoteAddr().String()) {
@@ -97,13 +97,13 @@ impl ftpDriver {
                 mcreds = credentials::NewStaticV4(&sa.Credentials.AccessKey, &sa.Credentials.SecretKey, "");
             }
 
-            return minio_go::New(&driver.endpoint, minio_go::Options {
+            return s3_client::New(&driver.endpoint, s3_client::Options {
                 Creds: mcreds,
                 Secure: globalIsTLS.load(std::sync::atomic::Ordering::SeqCst),
                 Transport: tr,
                 Trace: false,
                 Region: String::new(),
-                BucketLookup: minio_go::BucketLookupAuto,
+                BucketLookup: s3_client::BucketLookupAuto,
                 TrailingHeaders: true,
                 MaxRetries: 0,
                 CustomMD5: false,
@@ -118,13 +118,13 @@ impl ftpDriver {
             return Err(errAuthentication.clone().into());
         }
 
-        minio_go::New(&driver.endpoint, minio_go::Options {
+        s3_client::New(&driver.endpoint, s3_client::Options {
             Creds: credentials::NewStaticV4(&ui.Credentials.AccessKey, &ui.Credentials.SecretKey, ""),
             Secure: globalIsTLS.load(std::sync::atomic::Ordering::SeqCst),
             Transport: tr,
             Trace: false,
             Region: String::new(),
-            BucketLookup: minio_go::BucketLookupAuto,
+            BucketLookup: s3_client::BucketLookupAuto,
             TrailingHeaders: true,
             MaxRetries: 0,
             CustomMD5: false,

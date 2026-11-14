@@ -14,9 +14,9 @@ use crate::vendor::errors;
 use crate::vendor::io;
 use crate::vendor::humanize;
 use crate::madmin;
-use crate::minio_go as minio;
-use crate::minio_go::pkg::encrypt;
-use crate::minio_go::pkg::tags;
+use crate::s3_client as s3c;
+use crate::s3_client::pkg::encrypt;
+use crate::s3_client::pkg::tags;
 use crate::internal::amztime;
 use crate::internal::bucket::bandwidth;
 use crate::internal::bucket::object::lock as objectlock;
@@ -32,8 +32,8 @@ use crate::internal::logger;
 use crate::internal::once;
 use super::*;
 
-pub async fn replicateObjectWithMultipart(ctx: &Context, c: &minio::Core, bucket: &str, object: &str, r: &mut dyn io::Reader, objInfo: &ObjectInfo, mut opts: minio::PutObjectOptions) -> Result<()> {
-    let mut uploadedParts: Vec<minio::CompletePart> = Vec::new();
+pub async fn replicateObjectWithMultipart(ctx: &Context, c: &s3c::Core, bucket: &str, object: &str, r: &mut dyn io::Reader, objInfo: &ObjectInfo, mut opts: s3c::PutObjectOptions) -> Result<()> {
+    let mut uploadedParts: Vec<s3c::CompletePart> = Vec::new();
     // new multipart must not set mtime as it may lead to erroneous cleanups at various intervals.
     opts.Internal.SourceMTime = crate::domain::kernel::gotime::Time::default(); // this value is saved properly in CompleteMultipartUpload()
     let mut uploadID = String::new();
@@ -50,7 +50,7 @@ pub async fn replicateObjectWithMultipart(ctx: &Context, c: &minio::Core, bucket
                 break;
             }
             Err(e) => {
-                if minio::ToErrorResponse(&e).Code == "PreconditionFailed" {
+                if s3c::ToErrorResponse(&e).Code == "PreconditionFailed" {
                     return Ok(());
                 }
                 err = Some(e);
@@ -85,7 +85,7 @@ pub async fn replicateObjectWithMultipart(ctx: &Context, c: &minio::Core, bucket
                     cHeader.Add(k, v);
                 }
             }
-            let popts = minio::PutObjectPartOptions {
+            let popts = s3c::PutObjectPartOptions {
                 SSE: opts.ServerSideEncryption.clone(),
                 CustomHeader: cHeader,
                 ..Default::default()
@@ -102,7 +102,7 @@ pub async fn replicateObjectWithMultipart(ctx: &Context, c: &minio::Core, bucket
             if pInfo.Size != size {
                 return Err(anyhow!("ssec({}): Part size mismatch: got {}, want {}", isSSEC, pInfo.Size, size));
             }
-            uploadedParts.push(minio::CompletePart {
+            uploadedParts.push(s3c::CompletePart {
                 PartNumber: pInfo.PartNumber,
                 ETag: pInfo.ETag.clone(),
                 ChecksumCRC32: pInfo.ChecksumCRC32.clone(),
@@ -129,9 +129,9 @@ pub async fn replicateObjectWithMultipart(ctx: &Context, c: &minio::Core, bucket
                 userMeta.insert(k.clone(), v.split('-').next().unwrap_or("").to_string());
             }
         }
-        let res = c.CompleteMultipartUpload(&cctx, bucket, object, &uploadID, uploadedParts, minio::PutObjectOptions {
+        let res = c.CompleteMultipartUpload(&cctx, bucket, object, &uploadID, uploadedParts, s3c::PutObjectOptions {
             UserMetadata: userMeta,
-            Internal: minio::AdvancedPutOptions {
+            Internal: s3c::AdvancedPutOptions {
                 SourceMTime: objInfo.ModTime,
                 SourceETag: objInfo.ETag.clone(),
                 // always set this to distinguish between `mc mirror` replication and serverside

@@ -7,7 +7,7 @@ use crate::vendor::context;
 use crate::vendor::json; // encoding/json
 use crate::vendor::sort;
 use crate::vendor::time;
-use crate::minio_go::pkg::tags;
+use crate::s3_client::pkg::tags;
 use crate::internal::bucket::encryption as bucketsse;
 use crate::internal::bucket::object::lock as objectlock;
 use crate::internal::bucket::versioning;

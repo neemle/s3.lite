@@ -2,8 +2,8 @@
 use super::super::*;
 use crate::prelude::*;
 use std::collections::HashMap;
-use crate::minio_go::pkg::set;
-use crate::minio_go::pkg::tags;
+use crate::s3_client::pkg::set;
+use crate::s3_client::pkg::tags;
 use crate::internal::arn;
 use crate::internal::auth;
 use crate::internal::logger;

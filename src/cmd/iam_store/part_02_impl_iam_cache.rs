@@ -5,7 +5,7 @@ use std::any::Any;
 use once_cell::sync::Lazy;
 use const_format::concatcp;
 use crate::madmin;
-use crate::minio_go::pkg::set;
+use crate::s3_client::pkg::set;
 use crate::internal::auth;
 use crate::internal::config;
 use crate::internal::config::identity::openid;

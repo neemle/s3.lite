@@ -15,10 +15,10 @@ use crate::vendor::net_url as url;
 use crate::vendor::shortuuid;
 use crate::vendor::yaml;
 use crate::madmin;
-use crate::minio_go as minio;
-use crate::minio_go::pkg::credentials;
-use crate::minio_go::pkg::encrypt;
-use crate::minio_go::pkg::tags;
+use crate::s3_client as s3c;
+use crate::s3_client::pkg::credentials;
+use crate::s3_client::pkg::encrypt;
+use crate::s3_client::pkg::tags;
 use crate::internal::amztime;
 use crate::internal::bucket::object::lock as objectlock;
 use crate::internal::config::batch;
@@ -141,9 +141,9 @@ impl BatchJobReplicateV1 {
 
         let cred = r.Source.Creds.clone();
 
-        let c = minio::New(
+        let c = s3c::New(
             &u.Host,
-            &minio::Options {
+            &s3c::Options {
                 Creds: credentials::NewStaticV4(&cred.AccessKey, &cred.SecretKey, &cred.SessionToken),
                 Secure: u.Scheme == "https",
                 Transport: getRemoteInstanceTransport(),
@@ -153,7 +153,7 @@ impl BatchJobReplicateV1 {
         )?;
 
         c.SetAppInfo(&format!("s3lite-{}", batchJobPrefix), &format!("{} {}", r.APIVersion, job.ID));
-        let core = Arc::new(minio::Core { Client: c.clone() });
+        let core = Arc::new(s3c::Core { Client: c.clone() });
 
         let workerSize: i64 = env::Get("_MINIO_BATCH_REPLICATION_WORKERS", &(std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1) / 2).to_string()).parse::<i64>()?;
 
@@ -185,7 +185,7 @@ impl BatchJobReplicateV1 {
                 rin.VersionsSkippedLocked = 0;
             }
 
-            let (objInfoTx, mut objInfoCh) = tokio::sync::mpsc::channel::<minio::ObjectInfo>(1);
+            let (objInfoTx, mut objInfoCh) = tokio::sync::mpsc::channel::<s3c::ObjectInfo>(1);
             {
                 let r = r.clone();
                 let c = c.clone();
@@ -199,7 +199,7 @@ impl BatchJobReplicateV1 {
                         let mut prefixObjInfoCh = c.ListObjects(
                             &ctx,
                             &r.Source.Bucket,
-                            minio::ListObjectsOptions { Prefix: prefix, WithVersions: srvSrc, Recursive: true, WithMetadata: true, ..Default::default() },
+                            s3c::ListObjectsOptions { Prefix: prefix, WithVersions: srvSrc, Recursive: true, WithMetadata: true, ..Default::default() },
                         );
                         while let Some(obj) = prefixObjInfoCh.recv().await {
                             if objInfoTx.send(obj).await.is_err() {
@@ -220,7 +220,7 @@ impl BatchJobReplicateV1 {
                     continue;
                 }
                 if let Some(objErr) = &obj.Err {
-                    let sc = minio::ToErrorResponse(objErr).StatusCode;
+                    let sc = s3c::ToErrorResponse(objErr).StatusCode;
                     if sc == http::StatusUnauthorized || sc == http::StatusForbidden {
                         stop(batchJobAuthzError { reason: format!("source listing denied: {}", objErr) }.into());
                     } else {
@@ -234,7 +234,7 @@ impl BatchJobReplicateV1 {
                     // all user metadata or just storageClass. If its only storageClass
                     // List() already returns relevant information for filter to be applied.
                     if isMetadata && !isStorageClassOnly {
-                        match c.StatObject(&ctx, &r.Source.Bucket, &obj.Key, minio::StatObjectOptions::default()).await {
+                        match c.StatObject(&ctx, &r.Source.Bucket, &obj.Key, s3c::StatObjectOptions::default()).await {
                             Ok(oi2) => {
                                 oi = toObjectInfo(&r.Source.Bucket, &obj.Key, oi2);
                             }
@@ -249,7 +249,7 @@ impl BatchJobReplicateV1 {
                         }
                     }
                     if hasTags {
-                        match c.GetObjectTagging(&ctx, &r.Source.Bucket, &obj.Key, minio::GetObjectTaggingOptions::default()).await {
+                        match c.GetObjectTagging(&ctx, &r.Source.Bucket, &obj.Key, s3c::GetObjectTaggingOptions::default()).await {
                             Ok(tags) => {
                                 oi.UserTags = tags.String();
                             }

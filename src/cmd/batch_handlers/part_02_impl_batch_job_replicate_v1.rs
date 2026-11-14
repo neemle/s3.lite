@@ -15,10 +15,10 @@ use crate::vendor::net_url as url;
 use crate::vendor::shortuuid;
 use crate::vendor::yaml;
 use crate::madmin;
-use crate::minio_go as minio;
-use crate::minio_go::pkg::credentials;
-use crate::minio_go::pkg::encrypt;
-use crate::minio_go::pkg::tags;
+use crate::s3_client as s3c;
+use crate::s3_client::pkg::credentials;
+use crate::s3_client::pkg::encrypt;
+use crate::s3_client::pkg::tags;
 use crate::internal::amztime;
 use crate::internal::bucket::object::lock as objectlock;
 use crate::internal::config::batch;
@@ -36,7 +36,7 @@ impl BatchJobReplicateV1 {
     // ReplicateFromSource copies one version from the remote source to the local
     // target. A write that would replace a version protected by Object Lock
     // returns ObjectLocked and leaves it.
-    pub async fn ReplicateFromSource(&self, ctx: &Context, api: &dyn ObjectLayer, core: &minio::Core, srcObjInfo: ObjectInfo, retry: bool, sub: &batchJobSubmitter) -> Result<()> {
+    pub async fn ReplicateFromSource(&self, ctx: &Context, api: &dyn ObjectLayer, core: &s3c::Core, srcObjInfo: ObjectInfo, retry: bool, sub: &batchJobSubmitter) -> Result<()> {
         let r = self;
         let srcBucket = r.Source.Bucket.clone();
         let tgtBucket = r.Target.Bucket.clone();
@@ -117,7 +117,7 @@ impl BatchJobReplicateV1 {
             let partsCount: i64 = slc[1].parse::<i64>()?;
             return r.copyWithMultipartfromSource(ctx, api, core, srcObjInfo, opts, partsCount).await;
         }
-        let mut gopts = minio::GetObjectOptions { VersionID: srcObjInfo.VersionID.clone(), ..Default::default() };
+        let mut gopts = s3c::GetObjectOptions { VersionID: srcObjInfo.VersionID.clone(), ..Default::default() };
         gopts.SetMatchETag(&srcObjInfo.ETag)?;
         let (mut rd, objInfo, _) = match core.GetObject(ctx, &srcBucket, &srcObject, gopts).await {
             Ok(v) => v,
@@ -135,7 +135,7 @@ impl BatchJobReplicateV1 {
         res
     }
 
-    pub async fn copyWithMultipartfromSource(&self, ctx: &Context, api: &dyn ObjectLayer, c: &minio::Core, srcObjInfo: ObjectInfo, mut opts: ObjectOptions, partsCount: i64) -> Result<()> {
+    pub async fn copyWithMultipartfromSource(&self, ctx: &Context, api: &dyn ObjectLayer, c: &s3c::Core, srcObjInfo: ObjectInfo, mut opts: ObjectOptions, partsCount: i64) -> Result<()> {
         let r = self;
         let srcBucket = r.Source.Bucket.clone();
         let tgtBucket = r.Target.Bucket.clone();
@@ -158,7 +158,7 @@ impl BatchJobReplicateV1 {
             let mut pInfo: PartInfo;
 
             for i in 0..partsCount {
-                let mut gopts = minio::GetObjectOptions { VersionID: srcObjInfo.VersionID.clone(), PartNumber: (i + 1) as i32, ..Default::default() };
+                let mut gopts = s3c::GetObjectOptions { VersionID: srcObjInfo.VersionID.clone(), PartNumber: (i + 1) as i32, ..Default::default() };
                 gopts.SetMatchETag(&srcObjInfo.ETag)?;
                 let (mut rd, objInfo, _) = match c.GetObject(ctx, &srcBucket, &srcObject, gopts).await {
                     Ok(v) => v,

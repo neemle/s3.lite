@@ -16,8 +16,8 @@ use crate::internal::ioutil;
 use crate::internal::kms;
 use crate::internal::logger;
 use crate::madmin;
-use crate::minio_go as minio;
-use crate::minio_go::pkg::tags;
+use crate::s3_client as s3c;
+use crate::s3_client::pkg::tags;
 use crate::pkg::policy;
 use crate::vendor::azcore;
 use crate::vendor::context::{self, Context};
@@ -163,7 +163,7 @@ pub fn toAPIError(ctx: &Context, err: impl std::borrow::Borrow<Error>) -> APIErr
                     HTTPStatusCode: http::StatusBadRequest,
                     ..Default::default()
                 };
-            } else if let Some(e) = err.downcast_ref::<minio::ErrorResponse>() {
+            } else if let Some(e) = err.downcast_ref::<s3c::ErrorResponse>() {
                 apiErr = APIError {
                     Code: e.Code.clone(),
                     Description: e.Message.clone(),

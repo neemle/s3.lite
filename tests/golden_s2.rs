@@ -471,8 +471,8 @@ type OptsFn = Box<dyn Fn() -> Vec<s2::WriterOption>>;
 fn variants() -> Vec<(String, Vec<u8>, OptsFn, bool)> {
     let mixed = |n| Plain { gen: "mixed".into(), size: n, seed: 7, seg: 0 }.bytes();
     let mut v: Vec<(String, Vec<u8>, OptsFn, bool)> = Vec::new();
-    let minio: OptsFn = Box::new(|| vec![s2::WriterBetterCompression()]);
-    v.push(("srv_text100k".into(), gen_text_v(100_000, 5, 64), minio, false));
+    let s3c: OptsFn = Box::new(|| vec![s2::WriterBetterCompression()]);
+    v.push(("srv_text100k".into(), gen_text_v(100_000, 5, 64), s3c, false));
     v.push(("srv_mixed2200k".into(), mixed(2_200_000), Box::new(|| vec![s2::WriterBetterCompression()]), false));
     v.push(("fast_mixed1200k".into(), mixed(1_200_000), Box::new(Vec::new), false));
     v.push(("best_mixed900k".into(), mixed(900_000), Box::new(|| vec![s2::WriterBestCompression()]), false));

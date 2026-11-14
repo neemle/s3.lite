@@ -4,7 +4,7 @@ use crate::prelude::*;
 use crate::internal::crypto;
 use crate::internal::hash;
 use crate::internal::http as xhttp;
-use crate::minio_go::pkg::encrypt;
+use crate::s3_client::pkg::encrypt;
 use crate::vendor::context::{self, Context};
 use crate::vendor::net_http as http;
 use crate::vendor::strconv;

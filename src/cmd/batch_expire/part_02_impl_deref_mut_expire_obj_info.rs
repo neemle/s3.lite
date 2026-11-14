@@ -10,7 +10,7 @@ use once_cell::sync::Lazy;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use crate::vendor::context::Context;
-use crate::minio_go::pkg::tags;
+use crate::s3_client::pkg::tags;
 use crate::internal::bucket::versioning;
 use crate::vendor::net_http as http;
 use crate::internal::http as xhttp;

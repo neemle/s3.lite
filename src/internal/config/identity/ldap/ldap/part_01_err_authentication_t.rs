@@ -4,7 +4,7 @@ use crate::prelude::*;
 use crate::internal::auth;
 use crate::internal::pkg::go_ldap as ldap;
 use crate::internal::pkg::ldap as xldap;
-use crate::minio_go::pkg::set;
+use crate::s3_client::pkg::set;
 use super::*;
 
  // github.com/go-ldap/ldap/v3

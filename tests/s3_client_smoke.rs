@@ -5,38 +5,38 @@
 //!
 //! `S3LITE_SMOKE_ENDPOINT` (default `127.0.0.1:39000`), `S3LITE_SMOKE_ACCESS` / `S3LITE_SMOKE_SECRET`
 //! (default minioadmin) select the server. Without a reachable server the test is skipped.
-use silo::minio_go::{self, credentials};
+use silo::s3_client::{self, credentials};
 use std::io::Cursor;
 
 fn endpoint() -> String {
     std::env::var("SILO_SMOKE_ENDPOINT").unwrap_or_else(|_| "127.0.0.1:39000".to_string())
 }
 
-fn client() -> minio_go::Client {
+fn client() -> s3_client::Client {
     let ak = std::env::var("SILO_SMOKE_ACCESS").unwrap_or_else(|_| "minioadmin".into());
     let sk = std::env::var("SILO_SMOKE_SECRET").unwrap_or_else(|_| "minioadmin".into());
-    minio_go::New(
+    s3_client::New(
         &endpoint(),
-        minio_go::Options::<()> { Creds: credentials::NewStaticV4(&ak, &sk, ""), Secure: false, ..Default::default() },
+        s3_client::Options::<()> { Creds: credentials::NewStaticV4(&ak, &sk, ""), Secure: false, ..Default::default() },
     )
     .expect("client")
 }
 
 /// Put options: the aws-chunked streaming signature path (the default of S3 client on plain http);
 /// S3LITE_SMOKE_UNSIGNED=1 switches to UNSIGNED-PAYLOAD (`DisableContentSha256`).
-fn po() -> minio_go::PutObjectOptions {
-    minio_go::PutObjectOptions { DisableContentSha256: std::env::var_os("SILO_SMOKE_UNSIGNED").is_some(), ..Default::default() }
+fn po() -> s3_client::PutObjectOptions {
+    s3_client::PutObjectOptions { DisableContentSha256: std::env::var_os("SILO_SMOKE_UNSIGNED").is_some(), ..Default::default() }
 }
 
-fn part_opts() -> minio_go::PutObjectPartOptions {
-    minio_go::PutObjectPartOptions { DisableContentSha256: std::env::var_os("SILO_SMOKE_UNSIGNED").is_some(), ..Default::default() }
+fn part_opts() -> s3_client::PutObjectPartOptions {
+    s3_client::PutObjectPartOptions { DisableContentSha256: std::env::var_os("SILO_SMOKE_UNSIGNED").is_some(), ..Default::default() }
 }
 
 fn data(n: usize, seed: u8) -> Vec<u8> {
     (0..n).map(|i| (i as u8).wrapping_mul(31).wrapping_add(seed)).collect()
 }
 
-async fn read_all(mut o: minio_go::Object) -> Vec<u8> {
+async fn read_all(mut o: s3_client::Object) -> Vec<u8> {
     let mut out = Vec::new();
     tokio::io::AsyncReadExt::read_to_end(&mut o, &mut out).await.expect("read object");
     out
@@ -54,7 +54,7 @@ async fn s3_client_smoke() {
 
     // ---- buckets
     assert!(!c.BucketExists(&ctx, &bucket).await.expect("exists(before)"));
-    c.MakeBucket(&ctx, &bucket, minio_go::MakeBucketOptions::default()).await.expect("make bucket");
+    c.MakeBucket(&ctx, &bucket, s3_client::MakeBucketOptions::default()).await.expect("make bucket");
     assert!(c.BucketExists(&ctx, &bucket).await.expect("exists(after)"));
     let buckets = c.ListBuckets(&ctx).await.expect("list buckets");
     assert!(buckets.iter().any(|b| b.Name == bucket), "bucket not listed");
@@ -70,14 +70,14 @@ async fn s3_client_smoke() {
     .expect("sts provider");
     let tmp = sts.Get().expect("AssumeRole");
     assert!(tmp.AccessKeyID != "" && tmp.SecretAccessKey != "" && tmp.SessionToken != "", "temporary credentials: {:?}", tmp);
-    let c2 = minio_go::New(&endpoint(), minio_go::Options::<()> { Creds: sts, ..Default::default() }).unwrap();
+    let c2 = s3_client::New(&endpoint(), s3_client::Options::<()> { Creds: sts, ..Default::default() }).unwrap();
     assert!(c2.BucketExists(&ctx, &bucket).await.expect("exists with temp creds"));
     println!("sts assume role ok");
     }
 
     // ---- put / stat / get / list
     let small = data(1000, 1);
-    let ui = c.PutObject(&ctx, &bucket, "dir/small.bin", Cursor::new(small.clone()), small.len() as i64, minio_go::PutObjectOptions { ContentType: "application/x-test".into(), UserMetadata: [("Foo".to_string(), "bar".to_string())].into(), ..po() }).await.expect("put small");
+    let ui = c.PutObject(&ctx, &bucket, "dir/small.bin", Cursor::new(small.clone()), small.len() as i64, s3_client::PutObjectOptions { ContentType: "application/x-test".into(), UserMetadata: [("Foo".to_string(), "bar".to_string())].into(), ..po() }).await.expect("put small");
     assert_eq!(ui.Size, 1000);
     let st = c.StatObject(&ctx, &bucket, "dir/small.bin", Default::default()).await.expect("stat");
     assert_eq!(st.Size, 1000);
@@ -92,26 +92,26 @@ async fn s3_client_smoke() {
     assert_eq!(read_all(seeker).await, small[990..].to_vec());
     // missing object
     let err = c.StatObject(&ctx, &bucket, "nope", Default::default()).await.expect_err("stat missing");
-    assert_eq!(minio_go::ToErrorResponse(&err).Code, "NoSuchKey");
+    assert_eq!(s3_client::ToErrorResponse(&err).Code, "NoSuchKey");
     println!("put/stat/get ok");
 
     // ranged core get
-    let core = minio_go::NewCore(&endpoint(), minio_go::Options::<()> { Creds: credentials::NewStaticV4("minioadmin", "minioadmin", ""), ..Default::default() }).unwrap();
-    let mut gopts = minio_go::GetObjectOptions::default();
+    let core = s3_client::NewCore(&endpoint(), s3_client::Options::<()> { Creds: credentials::NewStaticV4("minioadmin", "minioadmin", ""), ..Default::default() }).unwrap();
+    let mut gopts = s3_client::GetObjectOptions::default();
     gopts.SetRange(10, 19).unwrap();
     let (body, info, _h) = core.GetObject(&ctx, &bucket, "dir/small.bin", gopts).await.expect("core get");
     assert_eq!(info.Size, 10);
     assert_eq!(read_all(body).await, small[10..20].to_vec());
 
     // listing
-    let mut rx = c.ListObjects(&ctx, &bucket, minio_go::ListObjectsOptions { Recursive: true, ..Default::default() });
+    let mut rx = c.ListObjects(&ctx, &bucket, s3_client::ListObjectsOptions { Recursive: true, ..Default::default() });
     let mut keys = vec![];
     while let Some(o) = rx.recv().await {
         assert!(o.Err.is_none(), "list err {:?}", o.Err);
         keys.push(o.Key);
     }
     assert_eq!(keys, vec!["dir/small.bin".to_string()]);
-    let mut rx = c.ListObjects(&ctx, &bucket, minio_go::ListObjectsOptions::default());
+    let mut rx = c.ListObjects(&ctx, &bucket, s3_client::ListObjectsOptions::default());
     let first = rx.recv().await.expect("prefix");
     assert_eq!(first.Key, "dir/");
     let v2 = core.ListObjectsV2(&bucket, "", "", "", "/", 100).await.expect("list v2");
@@ -129,7 +129,7 @@ async fn s3_client_smoke() {
     let parts = core.ListObjectParts(&ctx, &bucket, "mp/obj", &uid, 0, 0).await.expect("list parts");
     assert_eq!(parts.len(), 2);
     let done = core
-        .CompleteMultipartUpload(&ctx, &bucket, "mp/obj", &uid, vec![minio_go::CompletePart { PartNumber: 1, ETag: a.ETag.clone(), ..Default::default() }, minio_go::CompletePart { PartNumber: 2, ETag: b.ETag.clone(), ..Default::default() }], Default::default())
+        .CompleteMultipartUpload(&ctx, &bucket, "mp/obj", &uid, vec![s3_client::CompletePart { PartNumber: 1, ETag: a.ETag.clone(), ..Default::default() }, s3_client::CompletePart { PartNumber: 2, ETag: b.ETag.clone(), ..Default::default() }], Default::default())
         .await
         .expect("complete");
     assert!(done.ETag.ends_with("-2"), "etag {}", done.ETag);
@@ -146,7 +146,7 @@ async fn s3_client_smoke() {
     let got = read_all(c.GetObject(&ctx, &bucket, "big.bin", Default::default()).await.unwrap()).await;
     assert!(got == big, "big object content mismatch");
     let unk = data(12 * 1024 * 1024, 5);
-    c.PutObject(&ctx, &bucket, "unknown.bin", Cursor::new(unk.clone()), -1, minio_go::PutObjectOptions { PartSize: 5 * 1024 * 1024, ..po() }).await.expect("put unknown size");
+    c.PutObject(&ctx, &bucket, "unknown.bin", Cursor::new(unk.clone()), -1, s3_client::PutObjectOptions { PartSize: 5 * 1024 * 1024, ..po() }).await.expect("put unknown size");
     let got = read_all(c.GetObject(&ctx, &bucket, "unknown.bin", Default::default()).await.unwrap()).await;
     assert!(got == unk);
     c.PutObject(&ctx, &bucket, "unknown-small.bin", Cursor::new(small.clone()), -1, po()).await.expect("put unknown small");
@@ -163,19 +163,19 @@ async fn s3_client_smoke() {
     println!("presign ok");
 
     // ---- tagging, versioning
-    let tags = silo::minio_go::tags::MapToObjectTags(&[("k".to_string(), "v".to_string())].into()).unwrap();
+    let tags = silo::s3_client::tags::MapToObjectTags(&[("k".to_string(), "v".to_string())].into()).unwrap();
     c.PutObjectTagging(&ctx, &bucket, "dir/small.bin", &tags, Default::default()).await.expect("put tags");
     let t = c.GetObjectTagging(&ctx, &bucket, "dir/small.bin", Default::default()).await.expect("get tags");
     assert_eq!(t.ToMap().get("k").map(|s| s.as_str()), Some("v"));
     c.RemoveObjectTagging(&ctx, &bucket, "dir/small.bin", Default::default()).await.expect("rm tags");
     // versioning on a bucket of its own (cleanup is best effort: removal of delete markers is a server matter)
     let vb = format!("{}-ver", bucket);
-    c.MakeBucket(&ctx, &vb, minio_go::MakeBucketOptions::default()).await.expect("make versioned bucket");
+    c.MakeBucket(&ctx, &vb, s3_client::MakeBucketOptions::default()).await.expect("make versioned bucket");
     c.EnableVersioning(&ctx, &vb).await.expect("enable versioning");
     assert!(c.GetBucketVersioning(&ctx, &vb).await.expect("get versioning").Enabled());
     c.PutObject(&ctx, &vb, "ver.txt", Cursor::new(b"v1".to_vec()), 2, po()).await.unwrap();
     c.PutObject(&ctx, &vb, "ver.txt", Cursor::new(b"v2".to_vec()), 2, po()).await.unwrap();
-    let mut rx = c.ListObjects(&ctx, &vb, minio_go::ListObjectsOptions { Recursive: true, WithVersions: true, ..Default::default() });
+    let mut rx = c.ListObjects(&ctx, &vb, s3_client::ListObjectsOptions { Recursive: true, WithVersions: true, ..Default::default() });
     let mut versions = vec![];
     while let Some(o) = rx.recv().await {
         assert!(o.Err.is_none(), "{:?}", o.Err);
@@ -184,7 +184,7 @@ async fn s3_client_smoke() {
     }
     assert_eq!(versions.len(), 2);
     for o in versions {
-        let _ = c.RemoveObject(&ctx, &vb, &o.Key, minio_go::RemoveObjectOptions { VersionID: o.VersionID.clone(), ..Default::default() }).await;
+        let _ = c.RemoveObject(&ctx, &vb, &o.Key, s3_client::RemoveObjectOptions { VersionID: o.VersionID.clone(), ..Default::default() }).await;
     }
     let _ = c.RemoveBucket(&ctx, &vb).await;
     println!("tagging/versioning ok");
@@ -192,15 +192,15 @@ async fn s3_client_smoke() {
     // ---- snowball (tar with auto extract) and fan-out
     let (tx, rx) = tokio::sync::mpsc::channel(4);
     for (k, body) in [("snow/a.txt", b"hello".to_vec()), ("snow/dir/b.txt", b"xyz".to_vec())] {
-        tx.send(minio_go::SnowballObject { Key: k.into(), Size: body.len() as i64, ModTime: silo::vendor::time::Now(), Content: Box::new(body), ..Default::default() }).await.unwrap();
+        tx.send(s3_client::SnowballObject { Key: k.into(), Size: body.len() as i64, ModTime: silo::vendor::time::Now(), Content: Box::new(body), ..Default::default() }).await.unwrap();
     }
     drop(tx);
-    c.PutObjectsSnowball(&ctx, &bucket, minio_go::SnowballOptions { Opts: po(), ..Default::default() }, rx).await.expect("snowball");
+    c.PutObjectsSnowball(&ctx, &bucket, s3_client::SnowballOptions { Opts: po(), ..Default::default() }, rx).await.expect("snowball");
     assert_eq!(c.StatObject(&ctx, &bucket, "snow/a.txt", Default::default()).await.expect("extracted a").Size, 5);
     assert_eq!(read_all(c.GetObject(&ctx, &bucket, "snow/dir/b.txt", Default::default()).await.unwrap()).await, b"xyz".to_vec());
     println!("snowball ok");
     let fan = c
-        .PutObjectFanOut(&ctx, &bucket, Cursor::new(b"fan-out-data".to_vec()), vec![minio_go::PutObjectFanOutEntry { Key: "fan/1".into(), ..Default::default() }, minio_go::PutObjectFanOutEntry { Key: "fan/2".into(), ContentType: "text/plain".into(), ..Default::default() }])
+        .PutObjectFanOut(&ctx, &bucket, Cursor::new(b"fan-out-data".to_vec()), vec![s3_client::PutObjectFanOutEntry { Key: "fan/1".into(), ..Default::default() }, s3_client::PutObjectFanOutEntry { Key: "fan/2".into(), ContentType: "text/plain".into(), ..Default::default() }])
         .await
         .expect("fan out");
     assert_eq!(fan.len(), 2, "{:?}", fan);
@@ -216,7 +216,7 @@ async fn s3_client_smoke() {
     assert!(c.StatObject(&ctx, &bucket, "copy.bin", Default::default()).await.is_err() || true);
     let (tx, rx) = tokio::sync::mpsc::channel(10);
     for k in ["big.bin", "unknown.bin", "unknown-small.bin", "mp/obj", "dir/small.bin"] {
-        tx.send(minio_go::ObjectInfo { Key: k.into(), ..Default::default() }).await.unwrap();
+        tx.send(s3_client::ObjectInfo { Key: k.into(), ..Default::default() }).await.unwrap();
     }
     drop(tx);
     let mut errs = c.RemoveObjects(&ctx, &bucket, rx, Default::default());
@@ -228,6 +228,6 @@ async fn s3_client_smoke() {
     println!("remove ok -- smoke test passed");
 }
 
-async fn ui_etag(c: &minio_go::Client, bucket: &str, key: &str) -> String {
+async fn ui_etag(c: &s3_client::Client, bucket: &str, key: &str) -> String {
     c.StatObject(&(), bucket, key, Default::default()).await.unwrap().ETag
 }

@@ -8,10 +8,10 @@ use once_cell::sync::Lazy;
 use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
 use crate::madmin;
-use crate::minio_go;
-use crate::minio_go::pkg::credentials;
-use crate::minio_go::pkg::replication;
-use crate::minio_go::pkg::set;
+use crate::s3_client;
+use crate::s3_client::pkg::credentials;
+use crate::s3_client::pkg::replication;
+use crate::s3_client::pkg::set;
 use crate::internal::auth;
 use crate::internal::bucket::cors;
 use crate::internal::bucket::lifecycle;
@@ -326,7 +326,7 @@ pub fn getAdminClient(endpoint: &str, accessKey: &str, secretKey: &str) -> Resul
     )
 }
 
-pub fn getS3Client(pc: &madmin::PeerSite) -> Result<minio_go::Client> {
+pub fn getS3Client(pc: &madmin::PeerSite) -> Result<s3_client::Client> {
     let ep = url::Url::parse(&pc.Endpoint)?;
     if globalBucketTargetSys.isOffline(&ep) {
         return Err(RemoteTargetConnectionErr {
@@ -336,9 +336,9 @@ pub fn getS3Client(pc: &madmin::PeerSite) -> Result<minio_go::Client> {
         .into());
     }
 
-    minio_go::New(
+    s3_client::New(
         &urlHost(&ep),
-        minio_go::Options {
+        s3_client::Options {
             Creds: credentials::NewStaticV4(&pc.AccessKey, &pc.SecretKey, ""),
             Secure: ep.scheme() == "https",
             Transport: (), // TODO(compile): madmin Options.Transport is Arc<reqwest::Client>; the global is a dyn net_http::RoundTripper

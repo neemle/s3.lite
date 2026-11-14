@@ -5,13 +5,13 @@ use crate::prelude::*;
 use async_trait::async_trait;
 use std::collections::HashMap;
 use crate::madmin;
-use crate::minio_go;
-use crate::minio_go::pkg::credentials;
+use crate::s3_client;
+use crate::s3_client::pkg::credentials;
 use crate::vendor::http as nethttp;
 
 pub struct warmBackendS3 {
-    pub client: minio_go::Client,
-    pub core: minio_go::Core,
+    pub client: s3_client::Client,
+    pub core: s3_client::Core,
     pub Bucket: String,
     pub Prefix: String,
     pub StorageClass: String,
@@ -39,7 +39,7 @@ impl warmBackendS3 {
 #[async_trait]
 impl WarmBackend for warmBackendS3 {
     async fn PutWithMeta(&self, object: &str, r: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64, meta: HashMap<String, String>) -> Result<remoteVersionID> {
-        let res = self.client.PutObject(&GlobalContext, &self.Bucket, &self.getDest(object), r, length, minio_go::PutObjectOptions {
+        let res = self.client.PutObject(&GlobalContext, &self.Bucket, &self.getDest(object), r, length, s3_client::PutObjectOptions {
             SendContentMd5: true,
             StorageClass: self.StorageClass.clone(),
             UserMetadata: meta,
@@ -56,7 +56,7 @@ impl WarmBackend for warmBackendS3 {
     }
 
     async fn Get(&self, object: &str, rv: remoteVersionID, opts: WarmBackendGetOpts) -> Result<Box<dyn tokio::io::AsyncRead + Unpin + Send>> {
-        let mut gopts = minio_go::GetObjectOptions::default();
+        let mut gopts = s3_client::GetObjectOptions::default();
 
         if rv.0 != "" {
             gopts.VersionID = rv.0.clone();
@@ -66,7 +66,7 @@ impl WarmBackend for warmBackendS3 {
                 return Err(self.ToObjectError(Some(err), &[object]).unwrap());
             }
         }
-        let c = minio_go::Core { Client: self.client.clone() };
+        let c = s3_client::Core { Client: self.client.clone() };
         // Important to use core primitives here to pass range get options as is.
         match c.GetObject(&GlobalContext, &self.Bucket, &self.getDest(object), gopts).await {
             Ok((r, _, _)) => Ok(Box::new(r)),
@@ -75,7 +75,7 @@ impl WarmBackend for warmBackendS3 {
     }
 
     async fn Remove(&self, object: &str, rv: remoteVersionID) -> Result<()> {
-        let mut ropts = minio_go::RemoveObjectOptions::default();
+        let mut ropts = s3_client::RemoveObjectOptions::default();
         if rv.0 != "" {
             ropts.VersionID = rv.0.clone();
         }
@@ -143,7 +143,7 @@ pub fn newWarmBackendS3(conf: madmin::TierS3, tier: &str) -> Result<warmBackendS
     } else {
         return Err(anyhow::anyhow!("insufficient parameters for S3 backend authentication"));
     }
-    let opts = minio_go::Options {
+    let opts = s3_client::Options {
         Creds: creds,
         Secure: u.scheme() == "https",
         Transport: globalRemoteTargetTransport.clone(),
@@ -154,10 +154,10 @@ pub fn newWarmBackendS3(conf: madmin::TierS3, tier: &str) -> Result<warmBackendS
         Some(p) => format!("{}:{}", u.host_str().unwrap_or(""), p),
         None => u.host_str().unwrap_or("").to_string(),
     };
-    let client = minio_go::New(&host, opts)?;
+    let client = s3_client::New(&host, opts)?;
     client.SetAppInfo(&format!("s3-tier-{}", tier), &ReleaseTag.to_string());
 
-    let core = minio_go::Core { Client: client.clone() };
+    let core = s3_client::Core { Client: client.clone() };
     Ok(warmBackendS3 {
         client: client,
         core: core,

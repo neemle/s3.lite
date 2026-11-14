@@ -8,7 +8,7 @@
 use silo::cmd::*;
 use silo::internal::bucket::{encryption, lifecycle, object::lock as objectlock, replication, versioning};
 use silo::internal::event;
-use silo::minio_go::pkg::tags;
+use silo::s3_client::pkg::tags;
 use silo::vendor::encoding_xml as xml;
 use std::collections::HashMap;
 

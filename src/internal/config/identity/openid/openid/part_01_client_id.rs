@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use crate::internal::madmin;
-use crate::minio_go::pkg::set;
+use crate::s3_client::pkg::set;
 use crate::internal::arn;
 use crate::internal::auth;
 use crate::internal::config;

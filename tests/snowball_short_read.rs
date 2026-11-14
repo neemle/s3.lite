@@ -4,28 +4,28 @@
 //! `archive/tar: missed writing N bytes`, so the WHOLE archive fails and batch replicate falls back to sending the
 //! objects one by one. The port used to drop the entry silently and upload the rest as a success.
 //! The failure happens before any request is made: no server is needed.
-use silo::minio_go::{self, credentials};
+use silo::s3_client::{self, credentials};
 
-fn client() -> minio_go::Client {
-    minio_go::New(
+fn client() -> s3_client::Client {
+    s3_client::New(
         "127.0.0.1:1",
-        minio_go::Options::<()> { Creds: credentials::NewStaticV4("a", "b", ""), Secure: false, ..Default::default() },
+        s3_client::Options::<()> { Creds: credentials::NewStaticV4("a", "b", ""), Secure: false, ..Default::default() },
     )
     .expect("client")
 }
 
-fn obj(key: &str, size: i64, body: Vec<u8>) -> minio_go::SnowballObject {
-    minio_go::SnowballObject { Key: key.into(), Size: size, ModTime: silo::vendor::time::Now(), Content: Box::new(body), ..Default::default() }
+fn obj(key: &str, size: i64, body: Vec<u8>) -> s3_client::SnowballObject {
+    s3_client::SnowballObject { Key: key.into(), Size: size, ModTime: silo::vendor::time::Now(), Content: Box::new(body), ..Default::default() }
 }
 
-async fn run(skip_errs: bool, objs: Vec<minio_go::SnowballObject>) -> Result<(), String> {
+async fn run(skip_errs: bool, objs: Vec<s3_client::SnowballObject>) -> Result<(), String> {
     let (tx, rx) = tokio::sync::mpsc::channel(8);
     for o in objs {
         tx.send(o).await.unwrap();
     }
     drop(tx);
     client()
-        .PutObjectsSnowball(&(), "bkt", minio_go::SnowballOptions { SkipErrs: skip_errs, InMemory: true, ..Default::default() }, rx)
+        .PutObjectsSnowball(&(), "bkt", s3_client::SnowballOptions { SkipErrs: skip_errs, InMemory: true, ..Default::default() }, rx)
         .await
         .map_err(|e| e.to_string())
 }

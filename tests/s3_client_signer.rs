@@ -1,6 +1,6 @@
 //! Signature checks of the `s3_client` signer against the examples of the AWS documentation.
 use chrono::{DateTime, Utc};
-use silo::minio_go::signer::*;
+use silo::s3_client::signer::*;
 
 const AK: &str = "AKIAIOSFODNN7EXAMPLE";
 const SK: &str = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY";

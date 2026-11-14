@@ -15,10 +15,10 @@ use crate::vendor::net_url as url;
 use crate::vendor::shortuuid;
 use crate::vendor::yaml;
 use crate::madmin;
-use crate::minio_go as minio;
-use crate::minio_go::pkg::credentials;
-use crate::minio_go::pkg::encrypt;
-use crate::minio_go::pkg::tags;
+use crate::s3_client as s3c;
+use crate::s3_client::pkg::credentials;
+use crate::s3_client::pkg::encrypt;
+use crate::s3_client::pkg::tags;
 use crate::internal::amztime;
 use crate::internal::bucket::object::lock as objectlock;
 use crate::internal::config::batch;
@@ -151,9 +151,9 @@ impl BatchJobReplicateV1 {
 
         let u = url::Parse(&remoteEp)?;
 
-        let c = minio::NewCore(
+        let c = s3c::NewCore(
             &u.Host,
-            &minio::Options {
+            &s3c::Options {
                 Creds: credentials::NewStaticV4(&cred.AccessKey, &cred.SecretKey, &cred.SessionToken),
                 Secure: u.Scheme == "https",
                 Transport: getRemoteInstanceTransport(),
@@ -166,7 +166,7 @@ impl BatchJobReplicateV1 {
         let vcfg = match c.GetBucketVersioning(ctx, &remoteBkt).await {
             Ok(v) => v,
             Err(err) => {
-                if minio::ToErrorResponse(&err).Code == "NoSuchBucket" {
+                if s3c::ToErrorResponse(&err).Code == "NoSuchBucket" {
                     return Err(batchReplicationJobError {
                         Code: "NoSuchTargetBucket".to_string(),
                         Description: "The specified target bucket does not exist".to_string(),
@@ -306,10 +306,10 @@ impl BatchJobRequest {
     }
 }
 
-pub async fn batchReplicationOpts(ctx: &Context, sc: &str, objInfo: &ObjectInfo) -> Result<(minio::PutObjectOptions, bool)> {
+pub async fn batchReplicationOpts(ctx: &Context, sc: &str, objInfo: &ObjectInfo) -> Result<(s3c::PutObjectOptions, bool)> {
     // TODO: support custom storage class for remote replication
     let (mut putOpts, isMP) = putReplicationOpts(ctx, "", objInfo).await?;
-    putOpts.Internal = minio::AdvancedPutOptions {
+    putOpts.Internal = s3c::AdvancedPutOptions {
         SourceVersionID: objInfo.VersionID.clone(),
         SourceMTime: objInfo.ModTime,
         SourceETag: objInfo.ETag.clone(),

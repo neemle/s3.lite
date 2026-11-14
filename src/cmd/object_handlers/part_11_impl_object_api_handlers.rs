@@ -19,10 +19,10 @@ use crate::vendor::net_url as url;
 use crate::vendor::uuid;
 use crate::vendor::gzhttp;
 use crate::vendor::mux;
-use crate::minio_go as miniogo;
-use crate::minio_go::pkg::credentials;
-use crate::minio_go::pkg::encrypt;
-use crate::minio_go::pkg::tags;
+use crate::s3_client as s3client;
+use crate::s3_client::pkg::credentials;
+use crate::s3_client::pkg::encrypt;
+use crate::s3_client::pkg::tags;
 use crate::sio;
 use crate::pkg::policy;
 use crate::internal::amztime;
@@ -261,7 +261,7 @@ pub fn isRemoteTaggingNotFound(err: Option<&Error>) -> bool {
     if err.is_none() {
         return false;
     }
-    let code = miniogo::ToErrorResponse(err.unwrap()).Code;
+    let code = s3client::ToErrorResponse(err.unwrap()).Code;
     if code == "NoSuchKey" || code == "NoSuchVersion" {
         true
     } else {

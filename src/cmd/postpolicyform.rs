@@ -6,8 +6,8 @@ use std::io::Read;
 use once_cell::sync::Lazy;
 use chrono::{DateTime, Utc};
 use crate::vendor::net_http as http;
-use crate::minio_go::pkg::encrypt;
-use crate::minio_go::pkg::set;
+use crate::s3_client::pkg::encrypt;
+use crate::s3_client::pkg::set;
 use crate::internal::http as xhttp;
 use crate::internal::s3select::jstream;
 

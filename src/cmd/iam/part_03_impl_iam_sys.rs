@@ -9,7 +9,7 @@ use parking_lot::{Mutex as PLMutex, RwLock as PLRwLock};
 use rand::Rng;
 use tokio_util::sync::CancellationToken;
 use crate::madmin;
-use crate::minio_go::pkg::set;
+use crate::s3_client::pkg::set;
 use crate::internal::arn;
 use crate::internal::auth;
 use crate::internal::color;

@@ -26,9 +26,9 @@ use crate::vendor::bytebufferpool;
 use crate::vendor::mux;
 use crate::vendor::humanize;
 use crate::madmin;
-use crate::minio_go as minio;
-use crate::minio_go::pkg::set;
-use crate::minio_go::pkg::tags;
+use crate::s3_client as s3c;
+use crate::s3_client::pkg::set;
+use crate::s3_client::pkg::tags;
 use crate::internal::auth;
 use crate::internal::bucket::encryption as sse;
 use crate::internal::bucket::object::lock as objectlock;
@@ -106,7 +106,7 @@ impl objectAPIHandlers {
         let mut reader: Option<Box<dyn io::Reader>> = None;
         let mut actualSize: i64 = -1;
         let mut fileName: String = String::new();
-        let mut fanOutEntries: Vec<minio::PutObjectFanOutEntry> = Vec::with_capacity(100);
+        let mut fanOutEntries: Vec<s3c::PutObjectFanOutEntry> = Vec::with_capacity(100);
 
         let mut maxParts = 1000;
         // Canonicalize the form values into http.Header.
@@ -165,7 +165,7 @@ impl objectAPIHandlers {
 
                         // while the array contains values
                         while dec.More() {
-                            let mut m = minio::PutObjectFanOutEntry::default();
+                            let mut m = s3c::PutObjectFanOutEntry::default();
                             if let Err(err) = dec.Decode(&mut m) {
                                 decodeErr = Some(err);
                                 break;
@@ -599,7 +599,7 @@ impl objectAPIHandlers {
 
             let concurrentSize = std::cmp::min(runtime::GOMAXPROCS(0), 100) as usize;
 
-            let mut fanOutResp: Vec<minio::PutObjectFanOutResponse> = Vec::with_capacity(fanOutEntries.len());
+            let mut fanOutResp: Vec<s3c::PutObjectFanOutResponse> = Vec::with_capacity(fanOutEntries.len());
             let mut eventArgsList: Vec<eventArgs> = Vec::with_capacity(fanOutEntries.len());
             loop {
                 let objInfos: Vec<ObjectInfo>;
@@ -616,7 +616,7 @@ impl objectAPIHandlers {
 
                 for (i, objInfo) in objInfos.iter().enumerate() {
                     if errs[i].is_some() {
-                        fanOutResp.push(minio::PutObjectFanOutResponse {
+                        fanOutResp.push(s3c::PutObjectFanOutResponse {
                             Key: objInfo.Name.clone(),
                             Error: errs[i].as_ref().unwrap().to_string(),
                             ..Default::default()
@@ -634,7 +634,7 @@ impl objectAPIHandlers {
                         continue;
                     }
 
-                    fanOutResp.push(minio::PutObjectFanOutResponse {
+                    fanOutResp.push(s3c::PutObjectFanOutResponse {
                         Key: objInfo.Name.clone(),
                         ETag: getDecryptedETag(&formValues, objInfo, false).await,
                         VersionID: objInfo.VersionID.clone(),

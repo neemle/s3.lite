@@ -15,9 +15,9 @@ use crate::vendor::io;
 use crate::vendor::util::supervisor::spawn_supervised;
 use crate::vendor::humanize;
 use crate::madmin;
-use crate::minio_go as minio;
-use crate::minio_go::pkg::encrypt;
-use crate::minio_go::pkg::tags;
+use crate::s3_client as s3c;
+use crate::s3_client::pkg::encrypt;
+use crate::s3_client::pkg::tags;
 use crate::internal::amztime;
 use crate::internal::bucket::bandwidth;
 use crate::internal::bucket::object::lock as objectlock;
@@ -247,10 +247,10 @@ pub async fn proxyGetToReplicationTarget(ctx: &Context, bucket: &str, object: &s
         Ok(v) => v,
         Err(err) => return (None, proxy, Some(err)),
     };
-    let mut gopts = minio::GetObjectOptions {
+    let mut gopts = s3c::GetObjectOptions {
         VersionID: opts.VersionID.clone(),
         ServerSideEncryption: opts.ServerSideEncryption.clone(),
-        Internal: minio::AdvancedGetOptions {
+        Internal: s3c::AdvancedGetOptions {
             ReplicationProxyRequest: "true".to_string(),
             ..Default::default()
         },
@@ -269,7 +269,7 @@ pub async fn proxyGetToReplicationTarget(ctx: &Context, bucket: &str, object: &s
     if let Err(err) = gopts.SetMatchETag(&oi.ETag) {
         return (None, proxy, Some(err));
     }
-    let c = minio::Core { Client: tgt.Client.clone(), ..Default::default() };
+    let c = s3c::Core { Client: tgt.Client.clone(), ..Default::default() };
     let (obj, _, h) = match c.GetObject(ctx, &tgt.Bucket, object, gopts).await {
         Ok(v) => v,
         Err(err) => return (None, proxy, Some(err)),
@@ -322,8 +322,8 @@ pub async fn getProxyTargets(ctx: &Context, bucket: &str, object: &str, opts: &O
 
 // Go: *s3c.Object is an io.Reader.
 #[async_trait::async_trait]
-impl crate::vendor::io::Reader for minio::Object {
+impl crate::vendor::io::Reader for s3c::Object {
     async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        minio::Object::Read(self, p).await
+        s3c::Object::Read(self, p).await
     }
 }

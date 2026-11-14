@@ -5,8 +5,8 @@ use crate::prelude::*;
 use async_trait::async_trait;
 use std::collections::HashMap;
 use crate::madmin;
-use crate::minio_go as minio;
-use crate::minio_go::pkg::credentials;
+use crate::s3_client as s3c;
+use crate::s3_client::pkg::credentials;
 
 pub struct warmBackendRemote {
     pub warmBackendS3: warmBackendS3,
@@ -69,7 +69,7 @@ impl WarmBackend for warmBackendRemote {
     async fn PutWithMeta(&self, object: &str, r: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64, meta: HashMap<String, String>) -> Result<remoteVersionID> {
         let m = self;
         let partSize = optimalPartSize(length)?;
-        let res = m.warmBackendS3.client.PutObject(&GlobalContext, &m.warmBackendS3.Bucket, &m.getDest(object), r, length, minio::PutObjectOptions {
+        let res = m.warmBackendS3.client.PutObject(&GlobalContext, &m.warmBackendS3.Bucket, &m.getDest(object), r, length, s3c::PutObjectOptions {
             StorageClass: m.warmBackendS3.StorageClass.clone(),
             PartSize: partSize as u64,
             DisableContentSha256: true,
@@ -113,7 +113,7 @@ pub fn newWarmBackendSrv(conf: madmin::TierSrv, tier: &str) -> Result<warmBacken
     let u = url::Url::parse(&conf.Endpoint)?;
 
     let creds = credentials::NewStaticV4(&conf.AccessKey, &conf.SecretKey, "");
-    let opts = minio::Options {
+    let opts = s3c::Options {
         Creds: creds,
         Secure: u.scheme() == "https",
         Transport: globalRemoteTargetTransport.clone(),
@@ -124,10 +124,10 @@ pub fn newWarmBackendSrv(conf: madmin::TierSrv, tier: &str) -> Result<warmBacken
         Some(p) => format!("{}:{}", u.host_str().unwrap_or(""), p),
         None => u.host_str().unwrap_or("").to_string(),
     };
-    let client = minio::New(&host, opts)?;
+    let client = s3c::New(&host, opts)?;
     client.SetAppInfo(&format!("minio-tier-{}", tier), &ReleaseTag.to_string());
 
-    let core = minio::Core { Client: client.clone() };
+    let core = s3c::Core { Client: client.clone() };
     Ok(warmBackendRemote {
         warmBackendS3: warmBackendS3 {
             client: client,

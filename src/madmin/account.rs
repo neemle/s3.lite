@@ -30,7 +30,7 @@ pub struct BucketDetails {
     #[serde(rename = "replication")]
     pub Replication: bool,
     #[serde(rename = "tags")]
-    pub Tagging: Option<Arc<crate::minio_go::pkg::tags::Tags>>,
+    pub Tagging: Option<Arc<crate::s3_client::pkg::tags::Tags>>,
     #[serde(rename = "quota")]
     pub Quota: Option<Arc<super::BucketQuota>>,
 }

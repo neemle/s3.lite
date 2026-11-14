@@ -216,7 +216,7 @@ impl stsAPIHandlers {
     // It verifies the client-provided X.509 certificate, maps the certificate to an S3 policy
     // and returns temp. S3 credentials to the client.
     //
-    // API endpoint: https://minio:9000?Action=AssumeRoleWithCertificate&Version=2011-06-15
+    // API endpoint: https://s3.lite:9000?Action=AssumeRoleWithCertificate&Version=2011-06-15
     pub async fn AssumeRoleWithCertificate(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "AssumeRoleWithCertificate");
 

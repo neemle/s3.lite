@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use std::any::Any;
 use once_cell::sync::Lazy;
-use crate::minio_go::pkg::set;
+use crate::s3_client::pkg::set;
 use crate::internal::config;
 use crate::internal::kms;
 use crate::vendor::context::{self, Context};

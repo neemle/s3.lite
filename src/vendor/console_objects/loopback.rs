@@ -4,7 +4,7 @@
 use crate::console::backend::{BackendError, BackendResult};
 use crate::console::iam_port::Identity;
 use crate::console::server_port::{Plane, PresignReq, ServerApi, ServerReq, ServerResp, ServerStream, Target};
-use crate::minio_go::signer::{self, SignRequest};
+use crate::s3_client::signer::{self, SignRequest};
 use async_trait::async_trait;
 use bytes::Bytes;
 use md5::Md5;

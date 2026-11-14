@@ -14,9 +14,9 @@ use crate::vendor::errors;
 use crate::vendor::io;
 use crate::vendor::humanize;
 use crate::madmin;
-use crate::minio_go as minio;
-use crate::minio_go::pkg::encrypt;
-use crate::minio_go::pkg::tags;
+use crate::s3_client as s3c;
+use crate::s3_client::pkg::encrypt;
+use crate::s3_client::pkg::tags;
 use crate::internal::amztime;
 use crate::internal::bucket::bandwidth;
 use crate::internal::bucket::object::lock as objectlock;
@@ -362,7 +362,7 @@ pub trait AsStdUrl {
 impl AsStdUrl for ::url::Url {
     fn as_std_url(&self) -> ::url::Url { self.clone() }
 }
-impl AsStdUrl for minio::URL {
+impl AsStdUrl for s3c::URL {
     fn as_std_url(&self) -> ::url::Url { self.to_std_url() }
 }
 impl AsStdUrl for url::URL {

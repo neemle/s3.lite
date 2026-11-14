@@ -14,9 +14,9 @@ use crate::vendor::errors;
 use crate::vendor::io;
 use crate::vendor::humanize;
 use crate::madmin;
-use crate::minio_go as minio;
-use crate::minio_go::pkg::encrypt;
-use crate::minio_go::pkg::tags;
+use crate::s3_client as s3c;
+use crate::s3_client::pkg::encrypt;
+use crate::s3_client::pkg::tags;
 use crate::internal::amztime;
 use crate::internal::bucket::bandwidth;
 use crate::internal::bucket::object::lock as objectlock;
@@ -151,9 +151,9 @@ impl ReplicateObjectInfo {
                 return;
             }
             deferRegistered = true;
-            let mut sOpts = minio::StatObjectOptions {
+            let mut sOpts = s3c::StatObjectOptions {
                 VersionID: objInfo.VersionID.clone(),
-                Internal: minio::AdvancedGetOptions {
+                Internal: s3c::AdvancedGetOptions {
                     ReplicationProxyRequest: "false".to_string(),
                     ..Default::default()
                 },
@@ -209,7 +209,7 @@ impl ReplicateObjectInfo {
                     }
                     if !skipToApply {
                         // if target returns error other than NoSuchKey, defer replication attempt
-                        if minio::IsNetworkOrHostDown(&cerr, true) && !globalBucketTargetSys.isOffline(&tgt.EndpointURL()) {
+                        if s3c::IsNetworkOrHostDown(&cerr, true) && !globalBucketTargetSys.isOffline(&tgt.EndpointURL()) {
                             globalBucketTargetSys.markOffline(&tgt.EndpointURL());
                         }
 
@@ -242,17 +242,17 @@ impl ReplicateObjectInfo {
             rinfo.Size = size;
             rinfo.ReplicationAction = rAction;
             // use core client to avoid doing multipart on PUT
-            let c = minio::Core { Client: tgt.Client.clone(), ..Default::default() };
+            let c = s3c::Core { Client: tgt.Client.clone(), ..Default::default() };
             if rAction != replicateAll {
                 // replicate metadata for object tagging/copy with metadata replacement
-                let srcOpts = minio::CopySrcOptions {
+                let srcOpts = s3c::CopySrcOptions {
                     Bucket: tgt.Bucket.clone(),
                     Object: object.clone(),
                     VersionID: objInfo.VersionID.clone(),
                     ..Default::default()
                 };
-                let mut dstOpts = minio::PutObjectOptions {
-                    Internal: minio::AdvancedPutOptions {
+                let mut dstOpts = s3c::PutObjectOptions {
+                    Internal: s3c::AdvancedPutOptions {
                         SourceVersionID: objInfo.VersionID.clone(),
                         ReplicationRequest: true, // always set this to distinguish between `mc mirror` replication and serverside
                         ..Default::default()
@@ -349,12 +349,12 @@ impl ReplicateObjectInfo {
                 }
                 rinfo.Err = perr.map(Arc::new);
                 if let Some(e) = rinfo.Err.clone() {
-                    if minio::ToErrorResponse(&e).Code != "PreconditionFailed" {
+                    if s3c::ToErrorResponse(&e).Code != "PreconditionFailed" {
                         rinfo.ReplicationStatus = replication::Failed.clone();
                         replLogIf(ctx, anyhow!("unable to replicate for object {}/{}({}) to target {}: {}",
                             bucket, objInfo.Name, objInfo.VersionID, tgt.EndpointURL(), e), &[]);
                     }
-                    if minio::IsNetworkOrHostDown(&e, true) && !globalBucketTargetSys.isOffline(&tgt.EndpointURL()) {
+                    if s3c::IsNetworkOrHostDown(&e, true) && !globalBucketTargetSys.isOffline(&tgt.EndpointURL()) {
                         globalBucketTargetSys.markOffline(&tgt.EndpointURL());
                     }
                 }

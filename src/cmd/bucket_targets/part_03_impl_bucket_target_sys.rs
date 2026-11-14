@@ -6,8 +6,8 @@ use crate::internal::bucket::replication;
 use crate::internal::crypto;
 use crate::internal::kms;
 use crate::madmin;
-use crate::minio_go;
-use crate::minio_go::credentials;
+use crate::s3_client;
+use crate::s3_client::credentials;
 use tokio_util::sync::CancellationToken;
 use crate::vendor::context::Context;
 use super::*;
@@ -287,9 +287,9 @@ impl BucketTargetSys {
         let config = tcfg.Credentials.clone();
         let creds = credentials::NewStaticV4(&config.AccessKey, &config.SecretKey, "");
 
-        let api = minio_go::New(
+        let api = s3_client::New(
             &tcfg.Endpoint,
-            minio_go::Options {
+            s3_client::Options {
                 Creds: creds,
                 Secure: tcfg.Secure,
                 Region: tcfg.Region.clone(),

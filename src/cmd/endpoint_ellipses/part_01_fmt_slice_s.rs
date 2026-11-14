@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use crate::vendor::net_url as url;
-use crate::minio_go::pkg::set;
+use crate::s3_client::pkg::set;
 use crate::internal::config;
 use crate::pkg::ellipses;
 use crate::pkg::env;

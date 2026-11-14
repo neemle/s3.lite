@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 use std::borrow::Cow;
-use crate::minio_go as miniogo;
+use crate::s3_client as s3client;
 use crate::internal::auth;
 use crate::pkg::xtime;
 
@@ -199,7 +199,7 @@ pub struct BatchJobReplicateV1 {
     pub Source: BatchJobReplicateSource,
 
     #[serde(skip)] // msg:"-"
-    pub clnt: Option<Arc<miniogo::Core>>,
+    pub clnt: Option<Arc<s3client::Core>>,
 }
 
 impl BatchJobReplicateV1 {
