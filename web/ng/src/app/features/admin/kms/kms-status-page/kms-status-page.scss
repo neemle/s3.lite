@@ -15,7 +15,7 @@ h2 {
   margin: 0;
 
   dt {
-    color: var(--silo-muted);
+    color: var(--s3l-muted);
   }
 
   dd {
@@ -28,10 +28,10 @@ h2 {
   display: flex;
   align-items: center;
   gap: 6px;
-  color: var(--silo-danger);
+  color: var(--s3l-danger);
 
   &.online {
-    color: var(--silo-success);
+    color: var(--s3l-success);
   }
 }
 
@@ -49,10 +49,10 @@ h2 {
   }
 
   mat-icon {
-    color: var(--silo-success);
+    color: var(--s3l-success);
   }
 }
 
 .note {
-  color: var(--silo-muted);
+  color: var(--s3l-muted);
 }

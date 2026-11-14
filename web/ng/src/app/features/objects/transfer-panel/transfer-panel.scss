@@ -4,9 +4,9 @@
   bottom: 16px;
   z-index: 10;
   width: min(380px, calc(100vw - 32px));
-  border: 1px solid var(--silo-border);
+  border: 1px solid var(--s3l-border);
   border-radius: 8px;
-  background: var(--silo-surface);
+  background: var(--s3l-surface);
   box-shadow: 0 4px 16px rgb(0 0 0 / 20%);
 }
 
@@ -51,13 +51,13 @@ li {
 
 .status {
   font-size: 12px;
-  color: var(--silo-muted);
+  color: var(--s3l-muted);
 }
 
 .failed .status {
-  color: var(--silo-danger);
+  color: var(--s3l-danger);
 }
 
 .done .status {
-  color: var(--silo-success);
+  color: var(--s3l-success);
 }

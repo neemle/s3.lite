@@ -15,9 +15,9 @@
   align-items: center;
   margin-top: 12px;
   padding: 8px 12px;
-  border: 1px solid var(--silo-border);
+  border: 1px solid var(--s3l-border);
   border-radius: 4px;
-  background: var(--silo-surface);
+  background: var(--s3l-surface);
 
   code {
     flex: 1;
@@ -28,5 +28,5 @@
 }
 
 .error {
-  color: var(--silo-danger);
+  color: var(--s3l-danger);
 }

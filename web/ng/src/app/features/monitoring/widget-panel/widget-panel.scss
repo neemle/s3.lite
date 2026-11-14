@@ -6,14 +6,14 @@
 .card {
   height: 100%;
   padding: 16px;
-  border: 1px solid var(--silo-border);
+  border: 1px solid var(--s3l-border);
   border-radius: 8px;
-  background: var(--silo-surface);
+  background: var(--s3l-surface);
 }
 
 h3 {
   margin: 0 0 12px;
-  color: var(--silo-muted);
+  color: var(--s3l-muted);
   font: var(--mat-sys-title-small);
 }
 
@@ -24,7 +24,7 @@ h3 {
 
 .error {
   margin: 0 0 8px;
-  color: var(--silo-danger);
+  color: var(--s3l-danger);
   font-size: 13px;
 }
 
@@ -34,7 +34,7 @@ h3 {
   margin: 0;
 
   dt {
-    color: var(--silo-muted);
+    color: var(--s3l-muted);
     font-size: 12px;
   }
 

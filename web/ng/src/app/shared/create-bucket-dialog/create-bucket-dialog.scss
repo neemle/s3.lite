@@ -10,7 +10,7 @@
   padding: 0;
   list-style: none;
   font: var(--mat-sys-body-small);
-  color: var(--silo-success);
+  color: var(--s3l-success);
 }
 
 .rules li {
@@ -26,17 +26,17 @@
 }
 
 .rules .pending {
-  color: var(--silo-muted);
+  color: var(--s3l-muted);
 }
 
 .rules .broken {
-  color: var(--silo-danger);
+  color: var(--s3l-danger);
 }
 
 .hint {
   margin: -4px 0 8px 48px;
   font: var(--mat-sys-body-small);
-  color: var(--silo-muted);
+  color: var(--s3l-muted);
 }
 
 .row {

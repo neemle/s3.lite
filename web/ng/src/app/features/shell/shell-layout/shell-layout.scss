@@ -7,16 +7,16 @@
 .body {
   flex: 1;
   min-height: 0;
-  background: var(--silo-bg);
+  background: var(--s3l-bg);
 }
 
 .sidebar {
   width: 260px;
-  border-right: 1px solid var(--silo-border);
-  background: var(--silo-surface);
+  border-right: 1px solid var(--s3l-border);
+  background: var(--s3l-surface);
 }
 
 .content {
   padding: 24px;
-  color: var(--silo-text);
+  color: var(--s3l-text);
 }

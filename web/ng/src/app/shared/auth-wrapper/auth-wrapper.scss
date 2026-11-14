@@ -10,8 +10,8 @@
   justify-content: center;
   gap: 8px;
   padding: 48px;
-  color: var(--silo-on-brand);
-  background: var(--silo-brand);
+  color: var(--s3l-on-brand);
+  background: var(--s3l-brand);
 
   h2 {
     margin: 0;
@@ -30,7 +30,7 @@
   justify-content: center;
   gap: 24px;
   padding: 48px 40px;
-  background: var(--silo-bg);
+  background: var(--s3l-bg);
 }
 
 .brand {
@@ -38,12 +38,12 @@
   align-items: center;
   gap: 8px;
   font: var(--mat-sys-title-large);
-  color: var(--silo-text);
+  color: var(--s3l-text);
 }
 
 .footer {
   font: var(--mat-sys-body-small);
-  color: var(--silo-muted);
+  color: var(--s3l-muted);
 }
 
 @media (max-width: 800px) {

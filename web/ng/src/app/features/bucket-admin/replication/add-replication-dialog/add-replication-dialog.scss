@@ -1,6 +1,6 @@
 .help {
   margin: 0 0 12px;
-  color: var(--silo-muted);
+  color: var(--s3l-muted);
   font-size: 0.875rem;
 }
 
@@ -28,11 +28,11 @@
   display: flex;
   flex-direction: column;
   padding: 8px 12px;
-  border: 1px solid var(--silo-border);
+  border: 1px solid var(--s3l-border);
   border-radius: 4px;
 }
 
 legend {
   padding: 0 6px;
-  color: var(--silo-muted);
+  color: var(--s3l-muted);
 }

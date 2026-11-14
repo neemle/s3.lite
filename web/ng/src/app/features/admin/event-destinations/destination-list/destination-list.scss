@@ -16,7 +16,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: var(--silo-success);
+  color: var(--s3l-success);
 
   mat-icon {
     width: 14px;
@@ -25,14 +25,14 @@
   }
 
   &.offline {
-    color: var(--silo-danger);
+    color: var(--s3l-danger);
   }
 }
 
 .empty {
   padding: 24px;
   text-align: center;
-  color: var(--silo-muted);
+  color: var(--s3l-muted);
 }
 
 .disabled {

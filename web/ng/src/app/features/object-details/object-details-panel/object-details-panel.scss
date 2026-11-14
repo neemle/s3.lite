@@ -16,7 +16,7 @@
 
 .file-icon {
   flex: none;
-  color: var(--silo-muted);
+  color: var(--s3l-muted);
 }
 
 .title {
@@ -42,7 +42,7 @@
   justify-content: space-between;
   margin-bottom: 8px;
   padding: 4px 4px 4px 12px;
-  border: 1px solid var(--silo-warning);
+  border: 1px solid var(--s3l-warning);
   border-radius: 4px;
   font-size: 13px;
 }
@@ -50,11 +50,11 @@
 .section {
   margin: 20px 0 8px;
   padding-top: 12px;
-  border-top: 1px solid var(--silo-border);
+  border-top: 1px solid var(--s3l-border);
   font-size: 15px;
   font-weight: 600;
 }
 
 .note {
-  color: var(--silo-muted);
+  color: var(--s3l-muted);
 }

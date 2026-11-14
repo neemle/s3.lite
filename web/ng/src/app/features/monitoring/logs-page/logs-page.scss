@@ -15,7 +15,7 @@
 
 .status {
   margin: 0 0 8px;
-  color: var(--silo-muted);
+  color: var(--s3l-muted);
   font-size: 12px;
 }
 
@@ -23,14 +23,14 @@
   min-height: 320px;
   max-height: calc(100vh - 340px);
   overflow: auto;
-  border: 1px solid var(--silo-border);
+  border: 1px solid var(--s3l-border);
   border-radius: 8px;
-  background: var(--silo-surface);
+  background: var(--s3l-surface);
 }
 
 .empty {
   margin: 0;
   padding: 32px;
-  color: var(--silo-muted);
+  color: var(--s3l-muted);
   text-align: center;
 }

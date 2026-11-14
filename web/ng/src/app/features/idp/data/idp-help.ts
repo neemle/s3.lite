@@ -17,7 +17,7 @@ export const OPENID_HELP: IdpHelp = {
       'workflows, where applications authenticate against the provider ' +
       'before accessing the server.',
   ],
-  docLink: `${DOCS}#minio-external-iam-oidc`,
+  docLink: `${DOCS}#s3.lite-external-iam-oidc`,
 };
 
 export const LDAP_HELP: IdpHelp = {
@@ -33,5 +33,5 @@ export const LDAP_HELP: IdpHelp = {
     'Lookup-Bind is the preferred mode. Username-Bind is a legacy mode ' +
       'retained for backwards compatibility only.',
   ],
-  docLink: `${DOCS}#minio-external-iam-ad-ldap`,
+  docLink: `${DOCS}#s3.lite-external-iam-ad-ldap`,
 };

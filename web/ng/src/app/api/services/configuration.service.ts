@@ -174,7 +174,7 @@ export class ConfigurationService extends BaseService {
   static readonly ExportConfigPath = '/configs/export';
 
   /**
-   * Export the current config from MinIO server.
+   * Export the current config from s3.lite server.
    *
    *
    *
@@ -189,7 +189,7 @@ export class ConfigurationService extends BaseService {
   }
 
   /**
-   * Export the current config from MinIO server.
+   * Export the current config from s3.lite server.
    *
    *
    *
@@ -207,7 +207,7 @@ export class ConfigurationService extends BaseService {
   static readonly ConfigsImportPostPath = '/configs/import';
 
   /**
-   * Uploads a file to import MinIO server config.
+   * Uploads a file to import s3.lite server config.
    *
    *
    *
@@ -222,7 +222,7 @@ export class ConfigurationService extends BaseService {
   }
 
   /**
-   * Uploads a file to import MinIO server config.
+   * Uploads a file to import s3.lite server config.
    *
    *
    *

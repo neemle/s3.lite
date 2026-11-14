@@ -2,7 +2,7 @@
 
 swagger: "2.0"
 info:
-  title: MinIO Console Server
+  title: s3.lite Console Server
   version: 0.1.0
 consumes:
   - application/json
@@ -2127,7 +2127,7 @@ paths:
 
   /configs/export:
     get:
-      summary: Export the current config from MinIO server
+      summary: Export the current config from s3.lite server
       operationId: ExportConfig
       responses:
         200:
@@ -2142,7 +2142,7 @@ paths:
         - Configuration
   /configs/import:
     post:
-      summary: Uploads a file to import MinIO server config.
+      summary: Uploads a file to import s3.lite server config.
       consumes:
         - multipart/form-data
       parameters:

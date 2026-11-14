@@ -30,19 +30,19 @@ table {
   padding: 4px 0;
   border: 0;
   background: none;
-  color: var(--silo-text);
+  color: var(--s3l-text);
   font: inherit;
   cursor: pointer;
   text-align: left;
 
   &:hover span:first-of-type {
     text-decoration: underline;
-    color: var(--silo-link);
+    color: var(--s3l-link);
   }
 
   &.deleted {
     text-decoration: line-through;
-    color: var(--silo-muted);
+    color: var(--s3l-muted);
   }
 }
 
@@ -50,24 +50,24 @@ table {
   padding: 0 6px;
   border-radius: 8px;
   font-size: 11px;
-  background: var(--silo-danger);
-  color: var(--silo-on-primary);
+  background: var(--s3l-danger);
+  color: var(--s3l-on-primary);
 
   &.latest {
-    background: var(--silo-success);
+    background: var(--s3l-success);
   }
 }
 
 tr.selected td {
-  background: color-mix(in srgb, var(--silo-primary) 10%, transparent);
+  background: color-mix(in srgb, var(--s3l-primary) 10%, transparent);
 }
 
 tr.active td {
-  background: color-mix(in srgb, var(--silo-primary) 18%, transparent);
+  background: color-mix(in srgb, var(--s3l-primary) 18%, transparent);
 }
 
 .empty {
   padding: 32px 16px;
   text-align: center;
-  color: var(--silo-muted);
+  color: var(--s3l-muted);
 }

@@ -1,8 +1,8 @@
 .card {
   padding: 16px;
-  border: 1px solid var(--silo-border);
+  border: 1px solid var(--s3l-border);
   border-radius: 8px;
-  background: var(--silo-surface);
+  background: var(--s3l-surface);
 }
 
 header {
@@ -21,16 +21,16 @@ h3 {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: var(--silo-danger);
+  background: var(--s3l-danger);
 
   &.on {
-    background: var(--silo-success);
+    background: var(--s3l-success);
   }
 }
 
 .state,
 .muted {
-  color: var(--silo-muted);
+  color: var(--s3l-muted);
   font-size: 12px;
 }
 
@@ -41,7 +41,7 @@ h3 {
   margin: 16px 0;
 
   dt {
-    color: var(--silo-muted);
+    color: var(--s3l-muted);
     font-size: 12px;
   }
 

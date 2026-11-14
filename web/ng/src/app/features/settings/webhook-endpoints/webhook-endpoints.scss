@@ -22,10 +22,10 @@
 }
 
 .status {
-  color: var(--silo-success);
+  color: var(--s3l-success);
 
   &.off {
-    color: var(--silo-danger);
+    color: var(--s3l-danger);
   }
 }
 
@@ -33,7 +33,7 @@
   margin-left: 6px;
   vertical-align: middle;
   font-size: 18px;
-  color: var(--silo-muted);
+  color: var(--s3l-muted);
 }
 
 .actions {
@@ -44,5 +44,5 @@
 .empty {
   padding: 24px;
   text-align: center;
-  color: var(--silo-muted);
+  color: var(--s3l-muted);
 }

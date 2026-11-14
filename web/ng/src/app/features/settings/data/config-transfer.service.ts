@@ -36,7 +36,7 @@ export class ConfigTransferService {
   async exportToFile(): Promise<void> {
     const res = await this.configs.exportConfig();
     const blob = new Blob([decodeBase64(res.value ?? '')]);
-    saveBlob(blob, `minio-server-config-${exportStamp(new Date())}.conf`);
+    saveBlob(blob, `s3lite-server-config-${exportStamp(new Date())}.conf`);
   }
 
   /** Uploads the config file; the server then needs a restart to apply it. */

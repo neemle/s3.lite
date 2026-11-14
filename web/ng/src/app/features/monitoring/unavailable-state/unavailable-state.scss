@@ -4,9 +4,9 @@
   align-items: center;
   gap: 8px;
   padding: 32px 16px;
-  border: 1px dashed var(--silo-border);
+  border: 1px dashed var(--s3l-border);
   border-radius: 8px;
-  color: var(--silo-muted);
+  color: var(--s3l-muted);
   text-align: center;
 }
 
@@ -18,7 +18,7 @@ mat-icon {
 
 h2 {
   margin: 0;
-  color: var(--silo-text);
+  color: var(--s3l-text);
   font: var(--mat-sys-title-medium);
 }
 

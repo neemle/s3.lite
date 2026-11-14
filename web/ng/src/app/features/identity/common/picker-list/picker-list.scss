@@ -12,14 +12,14 @@
   max-height: 220px;
   margin-top: 8px;
   overflow-y: auto;
-  border: 1px solid var(--silo-border);
+  border: 1px solid var(--s3l-border);
   border-radius: 8px;
   padding: 4px 8px;
 }
 
 .empty,
 .count {
-  color: var(--silo-muted);
+  color: var(--s3l-muted);
   font: var(--mat-sys-body-small);
 }
 
@@ -29,5 +29,5 @@
 }
 
 .error {
-  color: var(--silo-danger);
+  color: var(--s3l-danger);
 }

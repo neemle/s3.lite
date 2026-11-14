@@ -18,7 +18,7 @@ export class NotificationService {
       : failure.message;
     this.snackBar.open(text, 'Close', {
       duration: 10000,
-      panelClass: 'silo-toast-error',
+      panelClass: 's3l-toast-error',
     });
   }
 }

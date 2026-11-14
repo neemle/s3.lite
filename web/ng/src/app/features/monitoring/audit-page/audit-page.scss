@@ -33,7 +33,7 @@ td {
   cursor: pointer;
 
   &:hover {
-    background: color-mix(in srgb, var(--silo-primary) 6%, transparent);
+    background: color-mix(in srgb, var(--s3l-primary) 6%, transparent);
   }
 }
 
@@ -57,7 +57,7 @@ td {
 
 .empty {
   padding: 24px 0;
-  color: var(--silo-muted);
+  color: var(--s3l-muted);
   text-align: center;
 }
 

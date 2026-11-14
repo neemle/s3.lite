@@ -16,9 +16,9 @@
   gap: 12px;
   margin-top: 32px;
   padding: 16px;
-  border: 1px solid var(--silo-border);
+  border: 1px solid var(--s3l-border);
   border-radius: 8px;
-  background: var(--silo-surface);
+  background: var(--s3l-surface);
 
   h2 {
     margin: 0 0 8px;
@@ -28,10 +28,10 @@
 
   p {
     margin: 0 0 8px;
-    color: var(--silo-muted);
+    color: var(--s3l-muted);
   }
 
   a {
-    color: var(--silo-link);
+    color: var(--s3l-link);
   }
 }

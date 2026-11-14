@@ -14,12 +14,12 @@ svg {
 }
 
 .grid {
-  stroke: var(--silo-border);
+  stroke: var(--s3l-border);
   stroke-width: 1;
 }
 
 .axis {
-  fill: var(--silo-muted);
+  fill: var(--s3l-muted);
   font-size: 11px;
 }
 
@@ -30,7 +30,7 @@ svg {
 }
 
 .cursor {
-  stroke: var(--silo-muted);
+  stroke: var(--s3l-muted);
   stroke-dasharray: 3 3;
 }
 
@@ -40,10 +40,10 @@ svg {
   left: 72px;
   max-width: 60%;
   padding: 6px 10px;
-  border: 1px solid var(--silo-border);
+  border: 1px solid var(--s3l-border);
   border-radius: 6px;
-  background: var(--silo-surface);
-  color: var(--silo-text);
+  background: var(--s3l-surface);
+  color: var(--s3l-text);
   font-size: 12px;
   pointer-events: none;
 
@@ -60,7 +60,7 @@ svg {
   margin: 8px 0 0;
   padding: 0;
   list-style: none;
-  color: var(--silo-muted);
+  color: var(--s3l-muted);
   font-size: 12px;
 }
 
@@ -75,6 +75,6 @@ i {
 .empty {
   margin: 0;
   padding: 24px 0;
-  color: var(--silo-muted);
+  color: var(--s3l-muted);
   text-align: center;
 }

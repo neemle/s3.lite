@@ -25,11 +25,11 @@ html {
 body {
   margin: 0;
   font-family: "Inter", system-ui, sans-serif;
-  color: var(--silo-text);
-  background: var(--silo-bg);
+  color: var(--s3l-text);
+  background: var(--s3l-bg);
   -webkit-font-smoothing: antialiased;
 }
 
-.silo-toast-error {
-  --mat-snack-bar-button-color: var(--silo-danger);
+.s3l-toast-error {
+  --mat-snack-bar-button-color: var(--s3l-danger);
 }

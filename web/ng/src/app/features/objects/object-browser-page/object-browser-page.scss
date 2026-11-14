@@ -11,8 +11,8 @@
   border-radius: 8px;
 
   &.drop-active {
-    border-color: var(--silo-primary);
-    background: color-mix(in srgb, var(--silo-primary) 6%, transparent);
+    border-color: var(--s3l-primary);
+    background: color-mix(in srgb, var(--s3l-primary) 6%, transparent);
   }
 }
 
@@ -39,12 +39,12 @@
 .details {
   min-width: 0;
   padding-left: 16px;
-  border-left: 1px solid var(--silo-border);
+  border-left: 1px solid var(--s3l-border);
 }
 
 .status,
 .drop-hint {
   margin: 0;
   font-size: 12px;
-  color: var(--silo-muted);
+  color: var(--s3l-muted);
 }

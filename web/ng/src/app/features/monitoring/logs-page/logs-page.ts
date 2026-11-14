@@ -23,7 +23,7 @@ const MAX_RENDERED = 500;
 
 export const LOG_TYPES = [
   { value: 'all', label: 'All Log Types' },
-  { value: 'minio', label: 'MinIO' },
+  { value: 'minio', label: 's3.lite' },
   { value: 'application', label: 'Application' },
 ] as const;
 

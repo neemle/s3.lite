@@ -22,11 +22,11 @@ svg {
 }
 
 .ring {
-  stroke: var(--silo-border);
+  stroke: var(--s3l-border);
 }
 
 .centre {
-  fill: var(--silo-text);
+  fill: var(--s3l-text);
   font-size: 9px;
   font-weight: 600;
 }
@@ -36,11 +36,11 @@ ul {
   margin: 0;
   padding: 0;
   list-style: none;
-  color: var(--silo-muted);
+  color: var(--s3l-muted);
   font-size: 13px;
 
   strong {
-    color: var(--silo-text);
+    color: var(--s3l-text);
   }
 }
 

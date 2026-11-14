@@ -21,7 +21,7 @@ h3 {
   grid-template-columns: 72px 1fr;
   gap: 16px;
   padding: 12px 0;
-  border-bottom: 1px solid var(--silo-border);
+  border-bottom: 1px solid var(--s3l-border);
 }
 
 .effect {
@@ -31,12 +31,12 @@ h3 {
   text-align: center;
   font-size: 0.75rem;
   font-weight: 600;
-  color: var(--silo-on-primary);
-  background: var(--silo-success);
+  color: var(--s3l-on-primary);
+  background: var(--s3l-success);
 }
 
 .effect.deny {
-  background: var(--silo-danger);
+  background: var(--s3l-danger);
 }
 
 dl {
@@ -47,7 +47,7 @@ dl {
 }
 
 dt {
-  color: var(--silo-muted);
+  color: var(--s3l-muted);
 }
 
 dd {
@@ -59,7 +59,7 @@ dd {
 
 code {
   padding: 1px 6px;
-  border: 1px solid var(--silo-border);
+  border: 1px solid var(--s3l-border);
   border-radius: 4px;
   font-size: 0.8125rem;
   overflow-wrap: anywhere;
@@ -68,5 +68,5 @@ code {
 .empty {
   padding: 24px 0;
   text-align: center;
-  color: var(--silo-muted);
+  color: var(--s3l-muted);
 }

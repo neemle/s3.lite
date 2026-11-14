@@ -1,6 +1,6 @@
 :host {
   display: block;
-  border-bottom: 1px solid var(--silo-border);
+  border-bottom: 1px solid var(--s3l-border);
 }
 
 .row {
@@ -19,7 +19,7 @@
   cursor: pointer;
 
   &:hover {
-    background: color-mix(in srgb, var(--silo-primary) 6%, transparent);
+    background: color-mix(in srgb, var(--s3l-primary) 6%, transparent);
   }
 }
 
@@ -27,12 +27,12 @@
   width: 16px;
   height: 16px;
   font-size: 16px;
-  color: var(--silo-warning);
+  color: var(--s3l-warning);
 }
 
 .time,
 .kind {
-  color: var(--silo-muted);
+  color: var(--s3l-muted);
   font-size: 12px;
 }
 
@@ -67,7 +67,7 @@ dt {
 
 dd {
   margin: 0;
-  color: var(--silo-danger);
+  color: var(--s3l-danger);
   overflow-wrap: anywhere;
 }
 

@@ -17,17 +17,17 @@ export function customStyleTokens(
   styles: CustomStyles,
 ): Record<string, string | undefined> {
   return {
-    '--silo-bg': styles.backgroundColor,
-    '--silo-text': styles.fontColor,
-    '--silo-border': styles.borderColor,
-    '--silo-surface': styles.boxBackground,
-    '--silo-loader': styles.loaderColor,
-    '--silo-link': styles.linkColor,
-    '--silo-success': styles.okColor,
-    '--silo-danger': styles.errorColor,
-    '--silo-warning': styles.warnColor,
-    '--silo-primary': styles.buttonStyles?.backgroundColor,
-    '--silo-on-primary': styles.buttonStyles?.textColor,
+    '--s3l-bg': styles.backgroundColor,
+    '--s3l-text': styles.fontColor,
+    '--s3l-border': styles.borderColor,
+    '--s3l-surface': styles.boxBackground,
+    '--s3l-loader': styles.loaderColor,
+    '--s3l-link': styles.linkColor,
+    '--s3l-success': styles.okColor,
+    '--s3l-danger': styles.errorColor,
+    '--s3l-warning': styles.warnColor,
+    '--s3l-primary': styles.buttonStyles?.backgroundColor,
+    '--s3l-on-primary': styles.buttonStyles?.textColor,
   };
 }
 

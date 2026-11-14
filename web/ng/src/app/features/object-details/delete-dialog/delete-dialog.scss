@@ -10,13 +10,13 @@ mat-slide-toggle {
 .warning {
   margin-top: 12px;
   padding: 8px 12px;
-  border: 1px solid var(--silo-danger);
+  border: 1px solid var(--s3l-danger);
   border-radius: 4px;
-  color: var(--silo-danger);
-  background: color-mix(in srgb, var(--silo-danger) 10%, transparent);
+  color: var(--s3l-danger);
+  background: color-mix(in srgb, var(--s3l-danger) 10%, transparent);
 }
 
 .danger {
-  --mat-button-filled-container-color: var(--silo-danger);
+  --mat-button-filled-container-color: var(--s3l-danger);
   --mat-button-filled-label-text-color: #ffffff;
 }

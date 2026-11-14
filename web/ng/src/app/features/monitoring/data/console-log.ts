@@ -1,4 +1,4 @@
-/** One entry of the `/ws/console` stream (shape of the MinIO console log message). */
+/** One entry of the `/ws/console` stream (shape of the s3.lite console log message). */
 export interface ConsoleLog {
   readonly id: number;
   readonly time: string;

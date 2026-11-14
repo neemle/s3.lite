@@ -6,9 +6,9 @@
 
 .card {
   padding: 16px;
-  border: 1px solid var(--silo-border);
+  border: 1px solid var(--s3l-border);
   border-radius: 8px;
-  background: var(--silo-surface);
+  background: var(--s3l-surface);
 }
 
 .wide {
@@ -28,7 +28,7 @@ dl {
 }
 
 dt {
-  color: var(--silo-muted);
+  color: var(--s3l-muted);
 }
 
 dd {
@@ -42,7 +42,7 @@ dd {
 }
 
 .muted {
-  color: var(--silo-muted);
+  color: var(--s3l-muted);
 }
 
 .policy-row {
@@ -57,9 +57,9 @@ dd {
   margin: 12px 0 0;
   padding: 12px;
   overflow: auto;
-  border: 1px solid var(--silo-border);
+  border: 1px solid var(--s3l-border);
   border-radius: 4px;
-  background: var(--silo-bg);
+  background: var(--s3l-bg);
   font:
     12px/1.5 ui-monospace,
     SFMono-Regular,
