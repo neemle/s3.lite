@@ -1,0 +1,13 @@
+[package]
+name = "s3lite-testkit"
+description = "Dev-only test doubles and panic-path helpers shared by the s3lite crates (never a normal dependency)"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+
+[lints]
+workspace = true

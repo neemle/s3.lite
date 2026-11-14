@@ -12,6 +12,7 @@ USAGE
                                                              #   or on a count increase per module pair
     python scripts/archlint.py --write-baseline [--baseline FILE]   # (re)write the baseline, exit 0
     options: --root DIR  --modules FILE  --top N  --json  --list-unmapped-ok  -q
+    python scripts/archlint.py --cargo [--metadata FILE]     # crate-graph mode (see CARGO MODE)
 
 EXIT CODES   0 clean / no regression   1 violations (new ones when --baseline)   2 map or scan error
              (unmapped file, malformed modules.toml, layer entry naming an unknown module)
@@ -34,6 +35,16 @@ HOW THE GRAPH IS BUILT
     direction inside one context, [layer_edges]).
   * Baseline keys: `kind:from->to` -> reference count (violations) and `from->shim-crate` ->
     count (shim use).  A key absent from the baseline, or whose count grew, is a regression.
+
+CARGO MODE (--cargo)
+  Checks the workspace crate edges instead of module paths.  Input: `cargo metadata --format-version 1
+  --no-deps` (captured JSON via --metadata FILE, else run with the host cargo, else via scripts/dk.sh).
+  Rules come from the `[cargo]` / `[cargo.ranks]` tables of arch/modules.toml (spec "Workspace split
+  plan" section 4): a crate may depend only on crates of a LOWER rank; inside one rank only on crates
+  listed BEFORE it; ranks named in `no_lateral` (application, inbound) allow no same-rank edge at all;
+  `dev_only` crates (s3lite-testkit) may be used only as dev-dependencies.  A workspace member that is
+  neither ranked nor dev_only is an error (register every new crate).  Exit 0 clean, 1 violations, 2 bad
+  rules/metadata.  External (non-workspace) dependencies are ignored.
 
 KNOWN BLIND SPOTS (first version - read before trusting a zero)
   1. Glob imports inside a Go-package module.  Ported files are Go-package namespaces: every file
@@ -524,6 +535,111 @@ def compare(base, cur, label):
 # ----------------------------------------------------------------------------- main
 
 
+# ----------------------------------------------------------------------------- cargo crate-graph mode
+
+_RANK_KEY = re.compile(r"^R(\d+)$")
+CargoRules = collections.namedtuple("CargoRules", "pos no_lateral dev_only")
+
+
+def cargo_rules(cfg):
+    """Build CargoRules from the `[cargo]` tables; `pos` maps crate -> (rank, index within the rank)."""
+    sec = cfg.get("cargo") or {}
+    pos = {}
+    for key, names in (sec.get("ranks") or {}).items():
+        m = _RANK_KEY.match(key)
+        if not m:
+            raise ValueError("cargo.ranks: bad rank key %r (want R0..R9)" % key)
+        for idx, name in enumerate(names):
+            if name in pos:
+                raise ValueError("cargo.ranks: crate %s listed twice" % name)
+            pos[name] = (int(m.group(1)), idx)
+    if not pos:
+        raise ValueError("arch/modules.toml has no [cargo.ranks] table")
+    lateral = set()
+    for key in sec.get("no_lateral", []):
+        m = _RANK_KEY.match(key)
+        if not m:
+            raise ValueError("cargo.no_lateral: bad rank key %r" % key)
+        lateral.add(int(m.group(1)))
+    return CargoRules(pos, lateral, set(sec.get("dev_only", [])))
+
+
+def cargo_edges(meta):
+    """(members, edges): workspace member names and the sorted unique (from, to, kind) edges between them;
+    kind is "normal", "dev" or "build"."""
+    pkgs = meta["packages"]
+    members = set(p["name"] for p in pkgs)
+    edges = set()
+    for p in pkgs:
+        for d in p.get("dependencies", []):
+            if d["name"] in members and d["name"] != p["name"]:
+                edges.add((p["name"], d["name"], d.get("kind") or "normal"))
+    return members, sorted(edges)
+
+
+def _edge_problem(rules, frm, to, kind):
+    """Why the edge frm -> to is not allowed, or None."""
+    if frm in rules.dev_only:
+        return None
+    if to in rules.dev_only:
+        return None if kind == "dev" else "dev-only crate used as a %s dependency" % kind
+    (rf, xf), (rt, xt) = rules.pos[frm], rules.pos[to]
+    if rt > rf:
+        return "upward edge R%d -> R%d" % (rf, rt)
+    if rt == rf and rf in rules.no_lateral:
+        return "lateral edge inside R%d (contexts never depend on each other)" % rf
+    if rt == rf and xt >= xf:
+        return "same-rank edge R%d against the listed order" % rf
+    return None
+
+
+def cargo_judge(rules, members, edges):
+    """Violation strings for unranked members and disallowed edges (empty list == clean)."""
+    out = []
+    for name in sorted(members):
+        if name not in rules.pos and name not in rules.dev_only:
+            out.append("crate %s is not ranked: add it to [cargo.ranks] in arch/modules.toml" % name)
+    for frm, to, kind in edges:
+        known = all(c in rules.pos or c in rules.dev_only for c in (frm, to))
+        why = _edge_problem(rules, frm, to, kind) if known else None
+        if why:
+            out.append("%s -> %s (%s): %s" % (frm, to, kind, why))
+    return out
+
+
+def cargo_metadata(root, path=None):
+    """Parsed `cargo metadata --no-deps`: from FILE, else the host cargo, else scripts/dk.sh."""
+    import shutil
+    import subprocess
+    if path:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    args = ["cargo", "metadata", "--format-version", "1", "--no-deps"]
+    if not shutil.which("cargo"):
+        args = ["bash", os.path.join(root, "scripts", "dk.sh")] + args
+    res = subprocess.run(args, cwd=root, capture_output=True, text=True)
+    if res.returncode != 0:
+        raise ValueError("cargo metadata failed: " + res.stderr.strip()[-400:])
+    return json.loads(res.stdout)
+
+
+def cargo_main(a):
+    """Entry of --cargo; returns the exit code."""
+    try:
+        cfg = load_toml(a.modules or os.path.join(a.root, "arch", "modules.toml"))
+        rules = cargo_rules(cfg)
+        members, edges = cargo_edges(cargo_metadata(a.root, a.metadata))
+    except (ValueError, OSError, KeyError) as e:
+        print("archlint --cargo: %s" % e, file=sys.stderr)
+        return 2
+    bad = cargo_judge(rules, members, edges)
+    for line in bad:
+        print("cargo violation: " + line)
+    if not bad and not a.quiet:
+        print("archlint --cargo OK: %d crates, %d edges" % (len(members), len(edges)))
+    return 1 if bad else 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="module-graph architecture linter (see module docstring)")
     here = os.path.dirname(os.path.abspath(__file__))
@@ -534,7 +650,11 @@ def main(argv=None):
     ap.add_argument("--top", type=int, default=15, help="show N largest violating pairs (default 15)")
     ap.add_argument("--json", action="store_true", help="print the summary as JSON")
     ap.add_argument("-q", "--quiet", action="store_true", help="only print regressions / errors")
+    ap.add_argument("--cargo", action="store_true", help="check workspace crate edges from cargo metadata (CARGO MODE)")
+    ap.add_argument("--metadata", default=None, help="with --cargo: pre-captured `cargo metadata --no-deps` JSON")
     a = ap.parse_args(argv)
+    if a.cargo:
+        return cargo_main(a)
 
     modules_path = a.modules or os.path.join(a.root, "arch", "modules.toml")
     cfg = load_toml(modules_path)

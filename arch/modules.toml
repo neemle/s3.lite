@@ -1357,3 +1357,25 @@ internal = [
 ]
 note = ""
 
+# ------------------------------------------------------------------ cargo crate graph (archlint --cargo)
+# Real workspace crates (crates/*, plus the root `s3lite`), spec "Workspace split plan" section 4.
+# Rule: a crate may depend only on crates of a LOWER rank; inside one rank only on crates listed
+# EARLIER in that rank's array (later may use earlier).  Ranks in no_lateral allow no same-rank edge at all
+# (application contexts and inbound adapters never depend on each other).  dev_only crates may only be
+# dev-dependencies and may themselves depend on anything.  A workspace member that is neither listed
+# here nor dev_only is an error: register every new crate (this file is serialized per wave).
+[cargo]
+no_lateral = ["R7", "R8"]
+dev_only = ["s3lite-testkit"]
+
+[cargo.ranks]
+R0 = ["s3lite-sysio", "s3lite-sio", "s3lite-gostd"]
+R1 = ["s3lite-kernel", "s3lite-s3client"]
+R2 = ["s3lite-policy", "s3lite-ldap", "s3lite-auth", "s3lite-config", "s3lite-dsync", "s3lite-madmin"]
+R3 = ["s3lite-http", "s3lite-logger", "s3lite-hash", "s3lite-s3select"]
+R4 = ["s3lite-logsink", "s3lite-crypto", "s3lite-bucket-rules", "s3lite-etcd", "s3lite-idp", "s3lite-notify"]
+R5 = ["s3lite-types", "s3lite-ports", "s3lite-rpc-proto"]
+R6 = ["s3lite-xl-storage", "s3lite-grid", "s3lite-rpc-client", "s3lite-erasure"]
+R7 = ["s3lite-services", "s3lite-iam", "s3lite-bucket-meta", "s3lite-notify-svc", "s3lite-replication", "s3lite-site-repl", "s3lite-ilm", "s3lite-tier", "s3lite-scanner", "s3lite-heal", "s3lite-batch", "s3lite-cluster", "s3lite-telemetry", "s3lite-objsvc"]
+R8 = ["s3lite-api", "s3lite-web", "s3lite-s3-api", "s3lite-admin-api", "s3lite-sts-api", "s3lite-internode-api", "s3lite-metrics-api", "s3lite-health-api", "s3lite-gateway", "s3lite-console"]
+R9 = ["s3lite"]

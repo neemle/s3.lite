@@ -1,0 +1,16 @@
+[package]
+name = "s3lite-gostd"
+description = "Go-stdlib / SDK mimic layer (frozen shim API consumed by ported code); rank R0, interim shim crate"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+
+[dev-dependencies]
+s3lite-testkit = { path = "../s3lite-testkit" }
+
+[lints]
+workspace = true

@@ -1,0 +1,16 @@
+[package]
+name = "s3lite-sysio"
+description = "OS primitives (disk info, locks, mount info, sys helpers); rank R0, no dependencies on other s3lite crates"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+
+[dev-dependencies]
+s3lite-testkit = { path = "../s3lite-testkit" }
+
+[lints]
+workspace = true
