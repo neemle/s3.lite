@@ -3,7 +3,7 @@
 //! `crate::pkg::etcd::clientv3` is the module assumed by `internal::config::{etcd, dns}` for
 //! go.etcd.io/etcd/client/v3: a thin, context-less adapter over the typed stand-in in `crate::vendor::etcd`
 //! (which has no real etcd backend yet -- every operation that needs a server returns an error).
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 use crate::vendor::etcd as v;
 

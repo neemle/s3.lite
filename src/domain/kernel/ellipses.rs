@@ -1,5 +1,5 @@
 //! silo-pkg shim `ellipses` (owner: G5) -- github.com/pgsty/silo-pkg/v3/ellipses
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 use once_cell::sync::Lazy;
 use regex::Regex;
@@ -10,15 +10,16 @@ pub const openBraces: &str = "{";
 pub const closeBraces: &str = "}";
 pub const ellipses: &str = "...";
 
-// Ellipses regex - (.*)(\{[0-9a-z]*\.\.\.[0-9a-z]*\})(.*)
-static regexpEllipses: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?s)(.*)(\{[0-9a-z]*\.\.\.[0-9a-z]*\})(.*)").unwrap());
-// List regex - (.*)(\{[^,{}]*(,[^,{}]*)+\})(.*)
-static regexpList: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?s)(.*)(\{[^,{}]*(?:,[^,{}]*)+\})(.*)").unwrap());
+// Ellipses regex - (.*)({[0-9a-z]*\.\.\.[0-9a-z]*})(.*)
+static regexpEllipses: Lazy<Regex> = Lazy::new(|| Regex::new(r"(.*)(\{[0-9a-z]*\.\.\.[0-9a-z]*\})(.*)").unwrap());
+// List regex - (.*)({[0-9a-z]+[,[0-9a-z]+]?})(.*), verbatim from silo-pkg (note: `[,[0-9a-z]` is ONE character class
+// containing ',', '[' and the alphanumerics; `]?` is an optional literal).
+static regexpList: Lazy<Regex> = Lazy::new(|| Regex::new(r"(.*)(\{[0-9a-z]+[,\[0-9a-z]+\]?\})(.*)").unwrap());
 
 /// ErrInvalidEllipsesFormatFn - invalid ellipsis format.
 pub fn ErrInvalidEllipsesFormatFn(arg: &str) -> Error {
     anyhow!(
-        "Invalid ellipsis format in ({}), Ellipsis range must be provided in format {{N...M}} where N and M are \
+        "invalid ellipsis format in ({}), ellipsis range must be provided in format {{N...M}} where N and M are \
          positive integers, M must be greater than N,  with an allowed minimum range of 4",
         arg
     )
@@ -26,10 +27,7 @@ pub fn ErrInvalidEllipsesFormatFn(arg: &str) -> Error {
 
 /// ErrInvalidListFormatFn - invalid list format.
 pub fn ErrInvalidListFormatFn(arg: &str) -> Error {
-    anyhow!(
-        "Invalid list format in ({}), List must be provided in format {{a,b,c}}",
-        arg
-    )
+    anyhow!("invalid list format in ({})", arg)
 }
 
 /// Pattern - holds a prefix, a suffix and a sequence of values in between.
@@ -43,9 +41,9 @@ pub struct Pattern {
 impl Pattern {
     /// Expand expands a ellipses pattern.
     pub fn Expand(&self) -> Vec<String> {
-        let mut labels: Vec<String> = Vec::with_capacity(self.Seq.len());
-        for s in self.Seq.iter() {
-            labels.push(format!("{}{}{}", self.Prefix, s, self.Suffix));
+        let mut labels: Vec<String> = Vec::new();
+        for v in self.Seq.iter() {
+            labels.push(format!("{}{}{}", self.Prefix, v, self.Suffix));
         }
         labels
     }
@@ -78,15 +76,10 @@ impl From<Vec<Pattern>> for ArgPattern {
 }
 
 impl ArgPattern {
-    /// Expand expands all the patterns in the argument, returning the list of
-    /// label combinations (each combination is a list of strings to be joined,
-    /// left to right). The LEFT-most pattern varies fastest: `node{1...2}/data{1...2}` expands to
-    /// node1/data1, node2/data1, node1/data2, node2/data2, which is the drive order of the erasure sets (and so of
-    /// format.json) in Go. Go keeps its patterns right to left (findPatterns discovers them from the end) and
-    /// argExpander appends the outer label last; the same is done here on the reversed list, so a deployment formatted
-    /// by the Go binary has the same drive indexes in the Rust node and vice versa.
+    /// Expand - expands all the ellipses patterns in the given argument. The patterns are kept in the order silo-pkg
+    /// discovers them (right to left), the first pattern's labels are the outermost loop.
     pub fn Expand(&self) -> Vec<Vec<String>> {
-        let labels: Vec<Vec<String>> = self.0.iter().rev().map(|p| p.Expand()).collect();
+        let labels: Vec<Vec<String>> = self.0.iter().map(|p| p.Expand()).collect();
         argExpander(&labels)
     }
 
@@ -132,7 +125,7 @@ pub fn HasEllipses(args: &[&str]) -> bool {
     ok
 }
 
-/// HasList - returns true if the arg has a comma separated list pattern {a,b,c}.
+/// HasList - returns true if the arg has a list type pattern {1,3,5}.
 pub fn HasList(arg: &str) -> bool {
     regexpList.is_match(arg)
 }
@@ -141,76 +134,75 @@ pub fn HasList(arg: &str) -> bool {
 // `{1...64}`
 // `{33...64}`
 fn parseEllipsesRange(pattern: &str) -> Result<Vec<String>> {
-    if !pattern.contains(openBraces) || !pattern.contains(closeBraces) {
-        return Err(anyhow!("Invalid argument"));
+    if !pattern.contains(openBraces) {
+        return Err(anyhow!("invalid argument"));
+    }
+    if !pattern.contains(closeBraces) {
+        return Err(anyhow!("invalid argument"));
     }
     let pattern = pattern.strip_prefix(openBraces).unwrap_or(pattern);
     let pattern = pattern.strip_suffix(closeBraces).unwrap_or(pattern);
     let parts: Vec<&str> = pattern.split(ellipses).collect();
     if parts.len() != 2 {
-        return Err(anyhow!("Invalid argument"));
+        return Err(anyhow!("invalid argument"));
     }
-    let (s0, s1) = (parts[0], parts[1]);
-    // Try numeric (decimal) range first.
-    let startN = s0.parse::<u64>();
-    let endN = s1.parse::<u64>();
-    if let (Ok(start), Ok(end)) = (&startN, &endN) {
-        return numericRange(s0, s1, *start, *end);
-    }
-    // Single lower case alpha ranges, e.g. {a...z}
-    if let Some(r) = alphaRange(s0, s1) {
-        return r;
-    }
-    match startN {
-        Err(e) => Err(anyhow!("strconv.ParseUint: parsing {:?}: {}", s0, e)),
-        Ok(_) => Err(anyhow!("strconv.ParseUint: parsing {:?}: {}", s1, endN.unwrap_err())),
-    }
-}
-
-/// numericRange - `{start...end}`; the numbers are zero padded to the width of `s1` when either bound has a leading 0.
-fn numericRange(s0: &str, s1: &str, start: u64, end: u64) -> Result<Vec<String>> {
+    let mut hexadecimal = false;
+    let start = match parseUintGo(parts[0], 10) {
+        Ok(v) => v,
+        Err(_) => {
+            // Look for hexadecimal conversions if any.
+            let v = parseUintGo(parts[0], 16)?;
+            hexadecimal = true;
+            v
+        }
+    };
+    let end = match parseUintGo(parts[1], 10) {
+        Ok(v) => v,
+        Err(_) => {
+            let v = parseUintGo(parts[1], 16)?;
+            hexadecimal = true;
+            v
+        }
+    };
     if start > end {
-        return Err(anyhow!("Invalid argument:range start cannot be bigger than end"));
+        return Err(anyhow!("incorrect range start {} cannot be bigger than end {}", start, end));
     }
-    let padded = (s0.starts_with('0') && s0.len() > 1) || s1.starts_with('0');
-    let seq = (start..=end)
-        .map(|i| {
-            if padded {
-                format!("{:0width$}", i, width = s1.len())
-            } else {
-                format!("{}", i)
-            }
-        })
-        .collect();
+    let padded = (parts[0].starts_with('0') && parts[0].len() > 1) || parts[1].starts_with('0');
+    let width = parts[1].len();
+    let mut seq: Vec<String> = Vec::new();
+    let mut i = start;
+    loop {
+        seq.push(match (padded, hexadecimal) {
+            (true, true) => format!("{:0width$x}", i, width = width),
+            (true, false) => format!("{:0width$}", i, width = width),
+            (false, true) => format!("{:x}", i),
+            (false, false) => format!("{}", i),
+        });
+        if i == end {
+            break;
+        }
+        i += 1;
+    }
     Ok(seq)
 }
 
-/// alphaRange - `{a...z}` with single lower case letters; None when the bounds are not such letters.
-fn alphaRange(s0: &str, s1: &str) -> Option<Result<Vec<String>>> {
-    if s0.chars().count() != 1 || s1.chars().count() != 1 {
-        return None;
-    }
-    let a = s0.chars().next().unwrap();
-    let b = s1.chars().next().unwrap();
-    if !a.is_ascii_lowercase() || !b.is_ascii_lowercase() {
-        return None;
-    }
-    if a > b {
-        return Some(Err(anyhow!("Invalid argument:range start cannot be bigger than end")));
-    }
-    Some(Ok((a as u8..=b as u8).map(|c| (c as char).to_string()).collect()))
-}
-
-/// FindEllipsesPatterns finds all ellipses patterns, recursively and parses the ranges numerates them.
-/// The result is ordered left to right.
+/// FindEllipsesPatterns finds all ellipses patterns, recursively and parses the ranges numerically.
+/// Like silo-pkg the result is ordered right to left (the right-most pattern is discovered first).
 pub fn FindEllipsesPatterns(arg: &str) -> Result<ArgPattern> {
     findPatterns(arg, &regexpEllipses, parseEllipsesRange, ErrInvalidEllipsesFormatFn)
 }
 
+/// captureParts - the (prefix, mid, suffix) capture groups of a pattern match.
+fn captureParts(c: &regex::Captures) -> [String; 3] {
+    let group = |i: usize| c.get(i).map(|m| m.as_str()).unwrap_or("").to_string();
+    [group(1), group(2), group(3)]
+}
+
+// findPatterns - finds all patterns, recursively and parses the ranges numerically.
 fn findPatterns(
     arg: &str,
     re: &Regex,
-    parse: fn(&str) -> Result<Vec<String>>,
+    patternParser: fn(&str) -> Result<Vec<String>>,
     invalid: fn(&str) -> Error,
 ) -> Result<ArgPattern> {
     let mut patterns: Vec<Pattern> = Vec::new();
@@ -218,51 +210,67 @@ fn findPatterns(
         // We throw an error if arg doesn't have any recognizable ellipses pattern.
         return Err(invalid(arg));
     };
-    let (mut prefix, mut mid, mut suffix) = captureParts(&caps);
-    // The greedy prefix group may still contain further patterns; walk from the
-    // right-most pattern towards the left-most and prepend.
-    loop {
-        let seq = parse(&mid)?;
-        if !re.is_match(&prefix) {
-            patterns.push(Pattern {
-                Prefix: prefix.clone(),
-                Suffix: suffix.clone(),
-                Seq: seq,
-            });
-            break;
+    let mut parts: Option<[String; 3]> = Some(captureParts(&caps));
+    let mut patternFound = re.is_match(&parts.as_ref().unwrap()[0]);
+    while patternFound {
+        let p = parts.as_ref().unwrap();
+        let seq = patternParser(&p[1])?;
+        patterns.push(Pattern { Prefix: String::new(), Suffix: p[2].clone(), Seq: seq });
+        parts = re.captures(&p[0]).map(|c| captureParts(&c));
+        if let Some(np) = &parts {
+            patternFound = re.is_match(&np[0]);
+            continue;
         }
-        patterns.push(Pattern {
-            Prefix: String::new(),
-            Suffix: suffix.clone(),
-            Seq: seq,
-        });
-        let next = captureParts(&re.captures(&prefix).unwrap());
-        (prefix, mid, suffix) = next;
+        break;
     }
-    // Check if any stray ellipses are present.
-    let first = patterns.last().map(|p| p.Prefix.clone()).unwrap_or_default();
-    let strayPrefix = first.contains(ellipses) || first.contains(openBraces) || first.contains(closeBraces);
-    if strayPrefix || patterns.iter().any(|p| p.Suffix.contains(ellipses)) {
-        return Err(invalid(arg));
+    if let Some(p) = &parts {
+        let seq = patternParser(&p[1])?;
+        patterns.push(Pattern { Prefix: p[0].clone(), Suffix: p[2].clone(), Seq: seq });
     }
-    // Reverse so the result is ordered left to right.
-    patterns.reverse();
+    // Check if any of the prefix or suffixes now have flower braces
+    // left over, in such a case we generally think that there is
+    // perhaps a typo in users input and error out accordingly.
+    for pattern in patterns.iter() {
+        if pattern.Prefix.contains(openBraces) || pattern.Prefix.contains(closeBraces) {
+            return Err(ErrInvalidEllipsesFormatFn(arg));
+        }
+        if pattern.Suffix.contains(openBraces) || pattern.Suffix.contains(closeBraces) {
+            return Err(ErrInvalidEllipsesFormatFn(arg));
+        }
+    }
     Ok(ArgPattern(patterns))
 }
 
-/// captureParts - the (prefix, mid, suffix) capture groups of a pattern match.
-fn captureParts(c: &regex::Captures) -> (String, String, String) {
-    let group = |i: usize| c.get(i).map(|m| m.as_str()).unwrap_or("").to_string();
-    (group(1), group(2), group(3))
-}
-
+// Parses a list pattern of following style `{1,3,4}`
 fn parseListRange(pattern: &str) -> Result<Vec<String>> {
+    if !pattern.starts_with(openBraces) {
+        return Err(anyhow!("invalid argument"));
+    }
+    if !pattern.ends_with(closeBraces) {
+        return Err(anyhow!("invalid argument"));
+    }
     let p = pattern.strip_prefix(openBraces).unwrap_or(pattern);
     let p = p.strip_suffix(closeBraces).unwrap_or(p);
-    Ok(p.split(',').map(|s| s.to_string()).collect())
+    let seq: Vec<String> = p.split(',').map(|s| s.to_string()).collect();
+    if seq.len() < 2 {
+        return Err(anyhow!("invalid argument"));
+    }
+    if seq.iter().any(|s| s.is_empty()) {
+        return Err(anyhow!("invalid argument"));
+    }
+    Ok(seq)
 }
 
-/// FindListPatterns finds all comma separated list patterns {a,b,c}.
+/// FindListPatterns finds all list patterns, recursively and parses the ranges numerically.
 pub fn FindListPatterns(arg: &str) -> Result<ArgPattern> {
     findPatterns(arg, &regexpList, parseListRange, ErrInvalidListFormatFn)
+}
+
+// strconv.ParseUint(s, base, 64): digits of the base only (no sign, no underscores).
+fn parseUintGo(s: &str, base: u32) -> Result<u64> {
+    let fail = |why: &str| anyhow!("strconv.ParseUint: parsing {:?}: {}", s, why);
+    if s.is_empty() || !s.chars().all(|c| c.is_digit(base)) {
+        return Err(fail("invalid syntax"));
+    }
+    u64::from_str_radix(s, base).map_err(|_| fail("value out of range"))
 }

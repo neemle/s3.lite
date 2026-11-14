@@ -96,13 +96,30 @@ fn splitAuthority(url: &mut URL, rest: &mut String) -> Result<()> {
 /// ParseURL - parses string into URL.
 pub fn ParseURL(s: &str) -> Result<URL> {
     let mut uu = ParseGoURL(s)?;
-    if uu.Host.is_empty() {
+    if uu.Hostname().is_empty() {
         if !uu.Scheme.is_empty() {
             return Err(anyhow!("scheme appears with empty host"));
         }
     } else {
-        let host = ParseHost(&uu.Host)?;
-        uu.Host = host.String();
+        let mut portStr = uu.Port();
+        if portStr.is_empty() {
+            match uu.Scheme.as_str() {
+                "http" => portStr = "80".to_string(),
+                "https" => portStr = "443".to_string(),
+                _ => {}
+            }
+        }
+        ParseHost(&JoinHostPort(&uu.Hostname(), &portStr))?;
+    }
+    // Clean path in the URL.
+    // Note: path.Clean() is used on purpose because in MS Windows filepath.Clean() converts
+    // `/` into `\` ie `/foo` becomes `oo`
+    if !uu.Path.is_empty() {
+        uu.Path = pathClean(&uu.Path);
+    }
+    // path.Clean removes the trailing '/' and converts '//' to '/'.
+    if s.ends_with('/') && !uu.Path.ends_with('/') {
+        uu.Path.push('/');
     }
     Ok(uu)
 }
@@ -267,4 +284,38 @@ fn causeNetworkVerdict(cause: &(dyn std::error::Error + 'static), expectTimeouts
         return Some(!expectTimeouts);
     }
     None
+}
+
+// path.Clean: purely lexical shortest equivalent path.
+fn pathClean(p: &str) -> String {
+    if p.is_empty() {
+        return ".".to_string();
+    }
+    let rooted = p.starts_with('/');
+    let mut out: Vec<&str> = Vec::new();
+    for seg in p.split('/') {
+        match seg {
+            "" | "." => {}
+            ".." => {
+                if let Some(last) = out.last() {
+                    if *last != ".." {
+                        out.pop();
+                        continue;
+                    }
+                }
+                if !rooted {
+                    out.push("..");
+                }
+            }
+            s => out.push(s),
+        }
+    }
+    let joined = out.join("/");
+    if rooted {
+        format!("/{}", joined)
+    } else if joined.is_empty() {
+        ".".to_string()
+    } else {
+        joined
+    }
 }

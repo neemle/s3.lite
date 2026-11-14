@@ -1,5 +1,5 @@
 //! silo-pkg shim `workers` (owner: G5) -- github.com/pgsty/silo-pkg/v3/workers
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -21,10 +21,10 @@ impl std::fmt::Debug for Workers {
 pub fn New<N: TryInto<i64>>(n: N) -> Result<Workers> {
     let n: i64 = match n.try_into() {
         Ok(n) => n,
-        Err(_) => return Err(anyhow!("Invalid number of workers")),
+        Err(_) => return Err(anyhow!("n must be > 0")),
     };
     if n < 1 {
-        return Err(anyhow!("Invalid number of workers"));
+        return Err(anyhow!("n must be > 0"));
     }
     Ok(Workers { sem: tokio::sync::Semaphore::new(n as usize), size: n as usize })
 }

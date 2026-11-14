@@ -1,7 +1,7 @@
 //! silo-pkg shim `quick` (owner: G5) -- github.com/pgsty/silo-pkg/v3/quick
 //! Versioned JSON config file helper: load/save a config struct from a local file or from etcd.
 //! Go's `Config` interface is modelled as a concrete struct (it must be `Default` + embeddable).
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 use crate::vendor::etcd;
 use once_cell::sync::Lazy;

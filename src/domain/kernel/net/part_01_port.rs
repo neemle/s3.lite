@@ -209,8 +209,9 @@ impl<'de> serde::Deserialize<'de> for Host {
 }
 
 pub(super) static hostLabelRegexp: Lazy<regex::Regex> =
-    Lazy::new(|| regex::Regex::new(r"^[a-zA-Z0-9]([a-zA-Z0-9-_]*[a-zA-Z0-9])?$").unwrap());
+    Lazy::new(|| regex::Regex::new(r"^[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?$").unwrap());
 
+// isValidHost: the closure of ParseHost in silo-pkg. `host` has the %zone suffix already removed.
 pub(super) fn isValidHost(host: &str) -> bool {
     if host.is_empty() {
         return true;
@@ -218,18 +219,18 @@ pub(super) fn isValidHost(host: &str) -> bool {
     if host.parse::<std::net::IpAddr>().is_ok() {
         return true;
     }
-    // IPv6 with zone
-    if let Some((ip, zone)) = host.split_once('%') {
-        if ip.parse::<std::net::Ipv6Addr>().is_ok() && !zone.is_empty() {
-            return true;
-        }
-    }
     // host is not a valid IPv4 or IPv6 address; host may be a hostname
     // refer https://en.wikipedia.org/wiki/Hostname#Restrictions_on_valid_host_names
     if host.len() < 1 || host.len() > 253 {
         return false;
     }
-    for label in host.split('.') {
+    let labels: Vec<&str> = host.split('.').collect();
+    for (i, label) in labels.iter().enumerate() {
+        if i + 1 == labels.len() && label.is_empty() {
+            // Allow only `.` at the end of the FQDN such as 'test.example.com.' should be
+            // treated similar to 'test.example.com'
+            continue;
+        }
         if label.len() < 1 || label.len() > 63 {
             return false;
         }
@@ -240,11 +241,25 @@ pub(super) fn isValidHost(host: &str) -> bool {
     true
 }
 
+fn trimIPv6(host: &str) -> Result<String> {
+    // `missing ']' in host` error is already handled in `SplitHostPort`
+    if host.ends_with(']') {
+        if !host.starts_with('[') {
+            return Err(anyhow!("missing '[' in host"));
+        }
+        return Ok(host[1..host.len() - 1].to_string());
+    }
+    Ok(host.to_string())
+}
+
 /// ParseHost - parses string into Host
 pub fn ParseHost(s: &str) -> Result<Host> {
+    if s.is_empty() {
+        return Err(anyhow!("invalid argument"));
+    }
     let mut port = Port(0);
     let mut isPortSet = false;
-    let host: String;
+    let mut host: String;
     match SplitHostPort(s) {
         Err(err) => {
             if !err.to_string().contains("missing port in address") {
@@ -258,7 +273,17 @@ pub fn ParseHost(s: &str) -> Result<Host> {
             host = h;
         }
     }
-    if !isValidHost(&host) {
+    if !host.is_empty() {
+        host = trimIPv6(&host)?;
+    }
+    // IPv6 requires a link-local address on every network interface.
+    // `%interface` should be preserved.
+    let mut trimmedHost = host.as_str();
+    if let Some(i) = trimmedHost.rfind('%') {
+        // `%interface` can be skipped for validity check though.
+        trimmedHost = &trimmedHost[..i];
+    }
+    if !isValidHost(trimmedHost) {
         return Err(anyhow!("invalid hostname"));
     }
     Ok(Host {
@@ -390,7 +415,6 @@ pub(super) fn escapeHost(s: &str) -> String {
                 | b'<'
                 | b'>'
                 | b'"'
-                | b'%'
         )
     })
 }

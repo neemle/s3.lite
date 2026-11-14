@@ -213,11 +213,8 @@ impl URL {
         if !isDefaultPort {
             return None;
         }
-        Some(if host.Name.contains(':') {
-            format!("[{}]", host.Name)
-        } else {
-            host.Name.clone()
-        })
+        // Like silo-pkg, the bare name is used (an IPv6 literal loses its brackets).
+        Some(host.Name.clone())
     }
 
     /// MarshalJSON - converts to JSON string data.
@@ -422,7 +419,14 @@ pub(super) fn parseHostPart(host: &str) -> Result<String> {
         if !validOptionalPort(colonPort) {
             return Err(anyhow!("invalid port {:?} after host", colonPort));
         }
-        return Ok(host.to_string());
+        // RFC 6874 zone: "%25" introduces the zone and is decoded to "%" (host and zone are unescaped separately).
+        if let Some(zone) = host[..i].find("%25") {
+            let host1 = super::super::url::PathUnescape(&host[..zone])?;
+            let host2 = super::super::url::PathUnescape(&host[zone..i])?;
+            let host3 = super::super::url::PathUnescape(&host[i..])?;
+            return Ok(format!("{}{}{}", host1, host2, host3));
+        }
+        return super::super::url::PathUnescape(host);
     } else if let Some(i) = host.rfind(':') {
         let colonPort = &host[i..];
         if !validOptionalPort(colonPort) {

@@ -4,7 +4,7 @@
 //! `ssh::ServerConfig` and hands every accepted SFTP channel to `Options::HandleSFTPSession`.
 //! The accept loop is real; the SSH transport (`vendor::ssh`) has no backend yet, so the per-connection
 //! handshake reports an error through the logger.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 use crate::vendor::ssh;
 use std::sync::atomic::{AtomicBool, Ordering};

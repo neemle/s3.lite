@@ -244,20 +244,61 @@ pub struct AttributeTypeAndValue {
 
 impl AttributeTypeAndValue {
     /// Equal returns true if the AttributeTypeAndValue is equivalent to the specified AttributeTypeAndValue.
-    /// Case of the attribute type is not significant... in Go it is an exact comparison; see EqualFold.
+    /// Case of the attribute type is not significant, the value is compared exactly.
     pub fn Equal(&self, other: &AttributeTypeAndValue) -> bool {
-        self.Type == other.Type && self.Value == other.Value
+        goEqualFold(&self.Type, &other.Type) && self.Value == other.Value
     }
 
     /// EqualFold returns true if the AttributeTypeAndValue is equivalent to the specified
-    /// AttributeTypeAndValue, ignoring case.
+    /// AttributeTypeAndValue. Case of the attribute type and value is not significant.
     pub fn EqualFold(&self, other: &AttributeTypeAndValue) -> bool {
-        self.Type.to_lowercase() == other.Type.to_lowercase() && self.Value.to_lowercase() == other.Value.to_lowercase()
+        goEqualFold(&self.Type, &other.Type) && goEqualFold(&self.Value, &other.Value)
     }
 
     pub fn String(&self) -> String {
-        format!("{}={}", self.Type, encodeString(&self.Value, true))
+        format!("{}={}", encodeString(&foldString(&self.Type), false), encodeString(&self.Value, true))
     }
+}
+
+// strings.EqualFold (Unicode simple folding approximated with lower/upper case mapping).
+fn goEqualFold(a: &str, b: &str) -> bool {
+    let (mut x, mut y) = (a.chars(), b.chars());
+    loop {
+        match (x.next(), y.next()) {
+            (None, None) => return true,
+            (Some(c), Some(d)) => {
+                if c != d && foldRune(c) != foldRune(d) {
+                    return false;
+                }
+            }
+            _ => return false,
+        }
+    }
+}
+
+// foldRune returns the smallest rune for all runes in the same fold set (approximation of unicode.SimpleFold).
+fn foldRune(r: char) -> char {
+    match r {
+        '\u{212a}' => return 'K',
+        '\u{17f}' => return 'S',
+        _ => {}
+    }
+    let mut best = r;
+    let mut lower = r.to_lowercase();
+    if lower.len() == 1 {
+        best = best.min(lower.next().unwrap());
+    }
+    let mut upper = r.to_uppercase();
+    if upper.len() == 1 {
+        best = best.min(upper.next().unwrap());
+    }
+    best
+}
+
+// foldString returns a folded string such that foldString(x) == foldString(y) is identical to bytes.EqualFold(x, y):
+// ASCII is lower-cased, other runes map to the smallest rune of their fold set.
+pub(super) fn foldString(s: &str) -> String {
+    s.chars().map(|c| if c.is_ascii() { c.to_ascii_lowercase() } else { foldRune(c) }).collect()
 }
 
 impl fmt::Display for AttributeTypeAndValue {
@@ -274,8 +315,20 @@ pub struct RelativeDN {
 
 impl RelativeDN {
     pub(super) fn hasAllAttributes(&self, attrs: &[AttributeTypeAndValue], eq: impl Fn(&AttributeTypeAndValue, &AttributeTypeAndValue) -> bool) -> bool {
-        for needle in attrs {
-            if !self.Attributes.iter().any(|a| eq(a, needle)) {
+        let mut matched = vec![false; self.Attributes.len()];
+        for attr in attrs {
+            let mut found = false;
+            for (i, myattr) in self.Attributes.iter().enumerate() {
+                if matched[i] {
+                    continue;
+                }
+                if eq(myattr, attr) {
+                    matched[i] = true;
+                    found = true;
+                    break;
+                }
+            }
+            if !found {
                 return false;
             }
         }
@@ -288,7 +341,7 @@ impl RelativeDN {
         if self.Attributes.len() != other.Attributes.len() {
             return false;
         }
-        self.hasAllAttributes(&other.Attributes, |a, b| a.Equal(b))
+        self.hasAllAttributes(&other.Attributes, |a, b| a.Equal(b)) && other.hasAllAttributes(&self.Attributes, |a, b| a.Equal(b))
     }
 
     /// EqualFold is like Equal but ignores case.
@@ -296,11 +349,13 @@ impl RelativeDN {
         if self.Attributes.len() != other.Attributes.len() {
             return false;
         }
-        self.hasAllAttributes(&other.Attributes, |a, b| a.EqualFold(b))
+        self.hasAllAttributes(&other.Attributes, |a, b| a.EqualFold(b)) && other.hasAllAttributes(&self.Attributes, |a, b| a.EqualFold(b))
     }
 
     pub fn String(&self) -> String {
-        self.Attributes.iter().map(|a| a.String()).collect::<Vec<_>>().join("+")
+        let mut attrs: Vec<String> = self.Attributes.iter().map(|a| a.String()).collect();
+        attrs.sort();
+        attrs.join("+")
     }
 }
 

@@ -117,180 +117,303 @@ pub(super) fn decodeElem(buf: &[u8]) -> Result<(Elem<'_>, &[u8])> {
 // Filter compiler (RFC 4515 string representation -> RFC 4511 Filter)
 // ------------------------------------------------------------------------------------------------
 
-/// CompileFilter - compiles an LDAP string filter into its BER encoding.
+/// CompileFilter - compiles an LDAP string filter into its BER encoding (go-ldap v3.4.15 filter.go).
 pub fn CompileFilter(filter: &str) -> Result<Vec<u8>> {
-    let b = filter.as_bytes();
-    if b.is_empty() || b[0] != b'(' {
+    if filter.is_empty() || filter.as_bytes()[0] != b'(' {
         return Err(NewError(ErrorFilterCompile, "ldap: filter does not start with an '('"));
     }
-    let (out, pos) = compileFilter(b, 1)?;
-    if pos != b.len() {
-        return Err(NewError(ErrorFilterCompile, "ldap: finished compiling filter with extra at end"));
+    let (packet, pos) = compileFilter(filter, 1)?;
+    if pos > filter.len() {
+        return Err(NewError(ErrorFilterCompile, "ldap: unexpected end of filter"));
     }
-    Ok(out)
+    if pos < filter.len() {
+        // Go: filter[pos:] is a byte slice of the string
+        return Err(NewError(ErrorFilterCompile, format!("ldap: finished compiling filter with extra at end: {}", String::from_utf8_lossy(&filter.as_bytes()[pos..]))));
+    }
+    Ok(packet)
 }
 
-fn filterErr(msg: &str) -> anyhow::Error {
+fn filterErr(msg: impl std::fmt::Display) -> anyhow::Error {
     NewError(ErrorFilterCompile, msg)
 }
 
-// Parses after a '(' up to and including the matching ')'.
-fn compileFilter(b: &[u8], mut pos: usize) -> Result<(Vec<u8>, usize)> {
+const FilterAnd: u8 = 0;
+const FilterOr: u8 = 1;
+const FilterNot: u8 = 2;
+const FilterEqualityMatch: u8 = 3;
+const FilterSubstrings: u8 = 4;
+const FilterGreaterOrEqual: u8 = 5;
+const FilterLessOrEqual: u8 = 6;
+const FilterPresent: u8 = 7;
+const FilterApproxMatch: u8 = 8;
+const FilterExtensibleMatch: u8 = 9;
+
+// A BER element under construction: identifier octet, children (constructed) or content (primitive).
+#[derive(Clone)]
+struct Pkt {
+    id: u8,
+    kids: Vec<Vec<u8>>,
+    content: Vec<u8>,
+    primitive: bool,
+}
+
+impl Pkt {
+    fn ctx(tag: u8) -> Pkt {
+        Pkt { id: 0xa0 | tag, kids: Vec::new(), content: Vec::new(), primitive: false }
+    }
+    fn encode(&self) -> Vec<u8> {
+        if self.primitive {
+            tlv(self.id, &self.content)
+        } else {
+            tlv(self.id, &concat(&self.kids))
+        }
+    }
+}
+
+// DecodeRuneInString: (RuneError, 0) at the end of the string.
+fn decodeRune(s: &str, pos: usize) -> (char, usize) {
+    match s.get(pos..).and_then(|r| r.chars().next()) {
+        Some(c) => (c, c.len_utf8()),
+        None => ('\u{fffd}', 0),
+    }
+}
+
+fn compileFilterSet(filter: &str, mut pos: usize, parent: &mut Pkt) -> Result<usize> {
+    let b = filter.as_bytes();
+    while pos < b.len() && b[pos] == b'(' {
+        let (child, newPos) = compileFilter(filter, pos + 1)?;
+        pos = newPos;
+        parent.kids.push(child);
+    }
     if pos >= b.len() {
         return Err(filterErr("ldap: unexpected end of filter"));
     }
-    match b[pos] {
-        c @ (b'&' | b'|') => {
-            pos += 1;
-            let mut kids = Vec::new();
-            while pos < b.len() && b[pos] == b'(' {
-                let (k, p) = compileFilter(b, pos + 1)?;
-                kids.push(k);
-                pos = p;
+    if b[pos] != b')' {
+        return Err(filterErr(format!("ldap: expected ')' at position {}", pos)));
+    }
+    Ok(pos + 1)
+}
+
+// compileFilter returns the encoded element and the position after it. Like Go, `pos` may point past the end only
+// through the recovered-panic path, which yields an empty result at position 0.
+fn compileFilter(filter: &str, pos: usize) -> Result<(Vec<u8>, usize)> {
+    if pos > filter.len() {
+        // slicing filter[pos:] panics in Go; the recover() leaves the (nil, 0, nil) results
+        return Ok((Vec::new(), 0));
+    }
+    let b = filter.as_bytes();
+    let mut newPos = pos;
+    let (cur, width) = decodeRune(filter, newPos);
+    match cur {
+        '\u{fffd}' => Err(filterErr(format!("ldap: error reading rune at position {}", newPos))),
+        '(' => {
+            let (packet, np) = compileFilter(filter, pos + width)?;
+            newPos = np;
+            if newPos >= b.len() {
+                return Err(filterErr("ldap: unexpected end of filter"));
             }
-            if pos >= b.len() || b[pos] != b')' {
-                return Err(filterErr("ldap: unexpected end of filter, expected ')'"));
+            if b[newPos] != b')' {
+                return Err(filterErr(format!("ldap: expected ')' at position {}", newPos)));
             }
-            Ok((tlv(if c == b'&' { 0xa0 } else { 0xa1 }, &concat(&kids)), pos + 1))
+            Ok((packet, newPos + 1))
         }
-        b'!' => {
-            pos += 1;
-            if pos >= b.len() || b[pos] != b'(' {
-                return Err(filterErr("ldap: '!' must be followed by a filter"));
-            }
-            let (k, p) = compileFilter(b, pos + 1)?;
-            if p >= b.len() || b[p] != b')' {
-                return Err(filterErr("ldap: unexpected end of filter, expected ')'"));
-            }
-            Ok((tlv(0xa2, &k), p + 1))
+        '&' | '|' => {
+            let mut packet = Pkt::ctx(if cur == '&' { FilterAnd } else { FilterOr });
+            let np = compileFilterSet(filter, pos + width, &mut packet)?;
+            Ok((packet.encode(), np))
+        }
+        '!' => {
+            let mut packet = Pkt::ctx(FilterNot);
+            let (child, np) = compileFilter(filter, pos + width)?;
+            packet.kids.push(child);
+            Ok((packet.encode(), np))
         }
         _ => {
-            let end = findItemEnd(b, pos)?;
-            let out = compileItem(&b[pos..end])?;
-            Ok((out, end + 1))
-        }
-    }
-}
-
-// Finds the ')' closing the item starting at pos (a literal ')' is always escaped as \29).
-fn findItemEnd(b: &[u8], pos: usize) -> Result<usize> {
-    let mut i = pos;
-    while i < b.len() {
-        match b[i] {
-            b')' => return Ok(i),
-            b'(' => return Err(filterErr("ldap: unexpected '(' in filter item")),
-            _ => i += 1,
-        }
-    }
-    Err(filterErr("ldap: unexpected end of filter, expected ')'"))
-}
-
-// unescapeValue - decodes \xx hex escapes of an assertion value.
-fn unescapeValue(v: &[u8]) -> Result<Vec<u8>> {
-    let mut out = Vec::with_capacity(v.len());
-    let mut i = 0;
-    while i < v.len() {
-        if v[i] == b'\\' {
-            let h = v
-                .get(i + 1..i + 3)
-                .and_then(|s| std::str::from_utf8(s).ok())
-                .and_then(|s| u8::from_str_radix(s, 16).ok());
-            match h {
-                Some(x) => out.push(x),
-                None => return Err(filterErr("ldap: invalid escape in filter value")),
+            const stateReadingAttr: u8 = 0;
+            const stateReadingExtensibleMatchingRule: u8 = 1;
+            const stateReadingCondition: u8 = 2;
+            let mut state = stateReadingAttr;
+            let mut packet: Option<Pkt> = None;
+            let mut attribute = String::new();
+            let mut extensibleDNAttributes = false;
+            let mut extensibleMatchingRule = String::new();
+            let mut condition: Vec<u8> = Vec::new();
+            let (mut cur, mut width) = (cur, width);
+            while newPos < b.len() {
+                let remaining = &filter[newPos..];
+                let dec = decodeRune(filter, newPos);
+                cur = dec.0;
+                width = dec.1;
+                if cur == ')' {
+                    break;
+                }
+                if cur == '\u{fffd}' {
+                    return Err(filterErr(format!("ldap: error reading rune at position {}", newPos)));
+                }
+                match state {
+                    stateReadingAttr => {
+                        if cur == ':' && remaining.starts_with(":dn:=") {
+                            packet = Some(Pkt::ctx(FilterExtensibleMatch));
+                            extensibleDNAttributes = true;
+                            state = stateReadingCondition;
+                            newPos += 5;
+                        } else if cur == ':' && remaining.starts_with(":dn:") {
+                            packet = Some(Pkt::ctx(FilterExtensibleMatch));
+                            extensibleDNAttributes = true;
+                            state = stateReadingExtensibleMatchingRule;
+                            newPos += 4;
+                        } else if cur == ':' && remaining.starts_with(":=") {
+                            packet = Some(Pkt::ctx(FilterExtensibleMatch));
+                            state = stateReadingCondition;
+                            newPos += 2;
+                        } else if cur == ':' {
+                            packet = Some(Pkt::ctx(FilterExtensibleMatch));
+                            state = stateReadingExtensibleMatchingRule;
+                            newPos += 1;
+                        } else if cur == '=' {
+                            packet = Some(Pkt::ctx(FilterEqualityMatch));
+                            state = stateReadingCondition;
+                            newPos += 1;
+                        } else if cur == '>' && remaining.starts_with(">=") {
+                            packet = Some(Pkt::ctx(FilterGreaterOrEqual));
+                            state = stateReadingCondition;
+                            newPos += 2;
+                        } else if cur == '<' && remaining.starts_with("<=") {
+                            packet = Some(Pkt::ctx(FilterLessOrEqual));
+                            state = stateReadingCondition;
+                            newPos += 2;
+                        } else if cur == '~' && remaining.starts_with("~=") {
+                            packet = Some(Pkt::ctx(FilterApproxMatch));
+                            state = stateReadingCondition;
+                            newPos += 2;
+                        } else {
+                            attribute.push(cur);
+                            newPos += width;
+                        }
+                    }
+                    stateReadingExtensibleMatchingRule => {
+                        if cur == ':' && remaining.starts_with(":=") {
+                            state = stateReadingCondition;
+                            newPos += 2;
+                        } else {
+                            extensibleMatchingRule.push(cur);
+                            newPos += width;
+                        }
+                    }
+                    _ => {
+                        let mut buf = [0u8; 4];
+                        condition.extend_from_slice(cur.encode_utf8(&mut buf).as_bytes());
+                        newPos += width;
+                    }
+                }
             }
-            i += 3;
-        } else {
-            out.push(v[i]);
-            i += 1;
+
+            if newPos == b.len() {
+                return Err(filterErr("ldap: unexpected end of filter"));
+            }
+            let Some(mut packet) = packet else {
+                return Err(filterErr("ldap: error parsing filter"));
+            };
+
+            let out: Vec<u8>;
+            if packet.id == (0xa0 | FilterExtensibleMatch) {
+                // MatchingRuleAssertion
+                if !extensibleMatchingRule.is_empty() {
+                    packet.kids.push(encOctets(0x81, extensibleMatchingRule.as_bytes()));
+                }
+                if !attribute.is_empty() {
+                    packet.kids.push(encOctets(0x82, attribute.as_bytes()));
+                }
+                let encoded = decodeEscapedSymbols(&condition)?;
+                packet.kids.push(encOctets(0x83, &encoded));
+                if extensibleDNAttributes {
+                    packet.kids.push(tlv(0x84, &[0xff]));
+                }
+                out = packet.encode();
+            } else if packet.id == (0xa0 | FilterEqualityMatch) && condition == b"*" {
+                out = encOctets(0x80 | FilterPresent, attribute.as_bytes());
+            } else if packet.id == (0xa0 | FilterEqualityMatch) && condition.contains(&b'*') {
+                packet.kids.push(encOctets(TAG_OCTET_STRING, attribute.as_bytes()));
+                packet.id = 0xa0 | FilterSubstrings;
+                let mut seq: Vec<Vec<u8>> = Vec::new();
+                let parts: Vec<&[u8]> = condition.split(|c| *c == b'*').collect();
+                let last = parts.len() - 1;
+                for (i, part) in parts.iter().enumerate() {
+                    if part.is_empty() {
+                        continue;
+                    }
+                    let tag = if i == 0 {
+                        0x80 // initial
+                    } else if i == last {
+                        0x82 // final
+                    } else {
+                        0x81 // any
+                    };
+                    seq.push(encOctets(tag, &decodeEscapedSymbols(part)?));
+                }
+                packet.kids.push(tlv(TAG_SEQUENCE, &concat(&seq)));
+                out = packet.encode();
+            } else {
+                let encoded = decodeEscapedSymbols(&condition)?;
+                packet.kids.push(encOctets(TAG_OCTET_STRING, attribute.as_bytes()));
+                packet.kids.push(encOctets(TAG_OCTET_STRING, &encoded));
+                out = packet.encode();
+            }
+            newPos += width;
+            Ok((out, newPos))
         }
     }
-    Ok(out)
 }
 
-fn compileItem(item: &[u8]) -> Result<Vec<u8>> {
-    let eq = item.iter().position(|c| *c == b'=').ok_or_else(|| filterErr("ldap: missing '=' in filter item"))?;
-    let (mut attr, value) = (&item[..eq], &item[eq + 1..]);
-    let mut kind = 0xa3u8; // equalityMatch
-    match attr.last().copied() {
-        Some(b'~') => {
-            kind = 0xa8; // approxMatch
-            attr = &attr[..attr.len() - 1];
+// decodeEscapedSymbols: "\xx" hex escapes (silo/go-ldap: exact error texts).
+fn decodeEscapedSymbols(src: &[u8]) -> Result<Vec<u8>> {
+    let mut buffer: Vec<u8> = Vec::new();
+    let s = match std::str::from_utf8(src) {
+        Ok(s) => s,
+        Err(_) => return Err(filterErr("ldap: error reading rune at position 0")),
+    };
+    let mut offset = 0usize;
+    let mut it = s.char_indices().peekable();
+    while let Some((idx, c)) = it.next() {
+        let _ = idx;
+        if c == '\u{fffd}' {
+            return Err(filterErr(format!("ldap: error reading rune at position {}", offset)));
         }
-        Some(b'>') => {
-            kind = 0xa5; // greaterOrEqual
-            attr = &attr[..attr.len() - 1];
-        }
-        Some(b'<') => {
-            kind = 0xa6; // lessOrEqual
-            attr = &attr[..attr.len() - 1];
-        }
-        Some(b':') => return compileExtensible(attr, value),
-        _ => {}
-    }
-    if attr.is_empty() {
-        return Err(filterErr("ldap: empty attribute description in filter"));
-    }
-    if kind == 0xa3 {
-        if value == b"*" {
-            return Ok(encOctets(0x87, attr)); // present
-        }
-        if value.contains(&b'*') {
-            return compileSubstrings(attr, value);
-        }
-    }
-    let v = unescapeValue(value)?;
-    Ok(tlv(kind, &concat(&[encOctets(TAG_OCTET_STRING, attr), encOctets(TAG_OCTET_STRING, &v)])))
-}
-
-fn compileSubstrings(attr: &[u8], value: &[u8]) -> Result<Vec<u8>> {
-    let parts: Vec<&[u8]> = value.split(|c| *c == b'*').collect();
-    let mut subs: Vec<Vec<u8>> = Vec::new();
-    let last = parts.len() - 1;
-    for (i, p) in parts.iter().enumerate() {
-        if p.is_empty() {
+        if c == '\\' {
+            // io.ReadFull(reader, byteHex[2]) reads BYTES
+            let rest = &src[offset + 1..];
+            if rest.len() < 2 {
+                if rest.is_empty() {
+                    return Err(filterErr("ldap: invalid characters for escape in filter: EOF"));
+                }
+                return Err(filterErr("ldap: missing characters for escape in filter"));
+            }
+            let (h, l) = (rest[0], rest[1]);
+            let hv = |b: u8| -> std::result::Result<u8, u8> {
+                match b {
+                    b'0'..=b'9' => Ok(b - b'0'),
+                    b'a'..=b'f' => Ok(b - b'a' + 10),
+                    b'A'..=b'F' => Ok(b - b'A' + 10),
+                    _ => Err(b),
+                }
+            };
+            match (hv(h), hv(l)) {
+                (Ok(a), Ok(b)) => buffer.push(a << 4 | b),
+                (Err(bad), _) | (_, Err(bad)) => {
+                    let ch = bad as char;
+                    let shown = if (0x20..0x7f).contains(&bad) { format!("U+{:04X} '{}'", bad, ch) } else { format!("U+{:04X}", bad) };
+                    return Err(filterErr(format!("ldap: invalid characters for escape in filter: encoding/hex: invalid byte: {}", shown)));
+                }
+            }
+            // skip the two escape bytes (they are ASCII for valid input)
+            it.next();
+            it.next();
+            offset += 3;
             continue;
         }
-        let tag = if i == 0 {
-            0x80 // initial
-        } else if i == last {
-            0x82 // final
-        } else {
-            0x81 // any
-        };
-        subs.push(encOctets(tag, &unescapeValue(p)?));
+        let mut buf = [0u8; 4];
+        buffer.extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
+        offset += c.len_utf8();
     }
-    Ok(tlv(0xa4, &concat(&[encOctets(TAG_OCTET_STRING, attr), tlv(TAG_SEQUENCE, &concat(&subs))])))
-}
-
-// attr:dn:rule:=value  (attr and rule optional); `lhs` still carries the trailing ':' of ":=".
-fn compileExtensible(lhs: &[u8], value: &[u8]) -> Result<Vec<u8>> {
-    let s = String::from_utf8_lossy(&lhs[..lhs.len() - 1]).into_owned();
-    let mut attr = String::new();
-    let mut rule = String::new();
-    let mut dn = false;
-    for (i, p) in s.split(':').enumerate() {
-        if p.eq_ignore_ascii_case("dn") {
-            dn = true;
-        } else if i == 0 {
-            attr = p.to_string();
-        } else if !p.is_empty() {
-            rule = p.to_string();
-        }
-    }
-    if attr.is_empty() && rule.is_empty() {
-        return Err(filterErr("ldap: extensible match needs an attribute or a matching rule"));
-    }
-    let mut kids = Vec::new();
-    if !rule.is_empty() {
-        kids.push(encOctets(0x81, rule.as_bytes()));
-    }
-    if !attr.is_empty() {
-        kids.push(encOctets(0x82, attr.as_bytes()));
-    }
-    kids.push(encOctets(0x83, &unescapeValue(value)?));
-    if dn {
-        kids.push(tlv(0x84, &[0xff]));
-    }
-    Ok(tlv(0xa9, &concat(&kids)))
+    Ok(buffer)
 }

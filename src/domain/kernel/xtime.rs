@@ -1,12 +1,11 @@
 //! silo-pkg shim `xtime` (owner: G5) -- github.com/pgsty/silo-pkg/v3/xtime
-//! Duration with day ("d"), week ("w") and year ("y") units, used by batch job YAML.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+//! Duration with day ("d") and week ("w") units, used by batch job YAML.
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 use std::fmt;
 
 const DAY: u128 = 24 * 3600 * 1_000_000_000;
 const WEEK: u128 = 7 * DAY;
-const YEAR: u128 = 365 * DAY;
 
 /// Duration is a wrapper around time.Duration that supports YAML/JSON (un)marshalling
 /// with extended units.
@@ -65,6 +64,7 @@ impl Duration {
     pub fn UnmarshalJSON(&mut self, data: &[u8]) -> Result<()> {
         let v: serde_json::Value = serde_json::from_slice(data)?;
         *self = match v {
+            serde_json::Value::String(s) if s.is_empty() => *self,
             serde_json::Value::String(s) => ParseDuration(&s)?,
             serde_json::Value::Number(n) => Duration(std::time::Duration::from_nanos(n.as_u64().unwrap_or(0))),
             _ => return Err(anyhow!("invalid duration")),
@@ -73,63 +73,19 @@ impl Duration {
     }
 }
 
-/// ParseDuration parses a duration string. In addition to Go's units it accepts
-/// "d" (24h), "w" (7d) and "y" (365d).
+/// ParseDuration parses a duration string like silo-pkg xtime: the std `time.ParseDuration` first and, when that
+/// fails, the same grammar with the additional units "d" (24h) and "w" (7d) (there is no "y" unit). The error is the one
+/// of the second parser (no "time: " prefix). std durations are unsigned, a negative result is an error.
 pub fn ParseDuration(s: &str) -> Result<Duration> {
-    let orig = s;
-    let s = s.trim();
-    if s.is_empty() {
-        return Err(anyhow!("invalid duration {:?}", orig));
+    use super::goduration::{parse_duration_go, LIMIT_INT64, LIMIT_STD};
+    let ns = match parse_duration_go(s, LIMIT_STD, false, "time: ") {
+        Ok(ns) => ns,
+        Err(_) => parse_duration_go(s, LIMIT_INT64, true, "").map_err(|e| anyhow!("{}", e))?,
+    };
+    if ns < 0 {
+        return Err(anyhow!("negative duration {} is not representable", format!("{:?}", s)));
     }
-    // Fast path: plain Go duration.
-    if let Ok(d) = super::time::ParseDuration(s) {
-        return Ok(Duration(d));
-    }
-    let mut i = 0usize;
-    let mut total: u128 = 0;
-    while i < s.len() {
-        let (num, unit, next) = nextDurationComponent(s, i, orig)?;
-        i = next;
-        total += (num * unit as f64) as u128;
-    }
-    Ok(Duration(std::time::Duration::from_nanos(total as u64)))
-}
-
-/// nextDurationComponent - scans `<number><unit>` at `i`; returns (number, nanoseconds per unit, next index).
-fn nextDurationComponent(s: &str, i: usize, orig: &str) -> Result<(f64, u128, usize)> {
-    let b = s.as_bytes();
-    let isNum = |c: u8| c.is_ascii_digit() || c == b'.';
-    let mut i = i;
-    let ns = i;
-    while i < b.len() && isNum(b[i]) {
-        i += 1;
-    }
-    if ns == i {
-        return Err(anyhow!("invalid duration {:?}", orig));
-    }
-    let num: f64 = s[ns..i].parse().map_err(|_| anyhow!("invalid duration {:?}", orig))?;
-    let us = i;
-    while i < b.len() && !isNum(b[i]) {
-        i += 1;
-    }
-    Ok((num, durationUnitNanos(&s[us..i], orig)?, i))
-}
-
-/// durationUnitNanos - nanoseconds in one `u`; besides Go's units "d" (24h), "w" (7d) and "y" (365d).
-fn durationUnitNanos(u: &str, orig: &str) -> Result<u128> {
-    Ok(match u {
-        "ns" => 1,
-        "us" | "\u{00b5}s" | "\u{03bc}s" => 1_000,
-        "ms" => 1_000_000,
-        "s" => 1_000_000_000,
-        "m" => 60 * 1_000_000_000,
-        "h" => 3600 * 1_000_000_000,
-        "d" => DAY,
-        "w" => WEEK,
-        "y" => YEAR,
-        "" => return Err(anyhow!("missing unit in duration {:?}", orig)),
-        u => return Err(anyhow!("unknown unit {:?} in duration {:?}", u, orig)),
-    })
+    Ok(Duration(std::time::Duration::new((ns / 1_000_000_000) as u64, (ns % 1_000_000_000) as u32)))
 }
 
 impl serde::Serialize for Duration {
