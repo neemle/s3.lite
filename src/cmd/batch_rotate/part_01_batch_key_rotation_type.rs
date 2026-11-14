@@ -133,9 +133,9 @@ pub struct BatchKeyRotateFilter {
     #[serde(rename = "olderThan", default, with = "crate::domain::types::batch_job_common_types::go_duration_ns")]
     pub OlderThan: i64, // time.Duration (nanoseconds)
     #[serde(rename = "createdAfter", default)]
-    pub CreatedAfter: chrono::DateTime<chrono::Utc>,
+    pub CreatedAfter: crate::domain::kernel::gotime::Time,
     #[serde(rename = "createdBefore", default)]
-    pub CreatedBefore: chrono::DateTime<chrono::Utc>,
+    pub CreatedBefore: crate::domain::kernel::gotime::Time,
     #[serde(rename = "tags", default)]
     pub Tags: Vec<BatchJobKV>,
     #[serde(rename = "metadata", default)]
@@ -183,12 +183,12 @@ pub struct BatchJobKeyRotateV1 {
 }
 
 // time.Since(t) in nanoseconds
-pub(super) fn batchRotateSinceNs(t: chrono::DateTime<chrono::Utc>) -> i64 {
-    (chrono::Utc::now() - t).num_nanoseconds().unwrap_or(i64::MAX)
+pub(super) fn batchRotateSinceNs(t: crate::domain::kernel::gotime::Time) -> i64 {
+    (crate::domain::kernel::gotime::Now() - t).num_nanoseconds().unwrap_or(i64::MAX)
 }
 
 // time.Time.IsZero()
-pub(super) fn batchRotateIsZero(t: &chrono::DateTime<chrono::Utc>) -> bool {
+pub(super) fn batchRotateIsZero(t: &crate::domain::kernel::gotime::Time) -> bool {
     t.timestamp() == 0 || chrono::Datelike::year(t) == 1
 }
 

@@ -26,7 +26,7 @@ pub fn errTransitionDateNotMidnight() -> anyhow::Error {
 /// Date in Transition
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TransitionDate {
-    pub Time: DateTime<Utc>,
+    pub Time: crate::domain::kernel::gotime::Time,
 }
 
 impl Default for TransitionDate {
@@ -63,7 +63,7 @@ impl xml_Unmarshaler for TransitionDate {
             return Err(errTransitionDateNotMidnight());
         }
 
-        *self = TransitionDate { Time: trnDate.with_timezone(&Utc) };
+        *self = TransitionDate { Time: crate::domain::kernel::gotime::Time(trnDate.with_timezone(&Utc)) };
         Ok(())
     }
 }
@@ -193,7 +193,7 @@ impl Transition {
 
     /// NextDue returns upcoming transition date for obj and true if applicable,
     /// returns false otherwise.
-    pub fn NextDue(&self, obj: &ObjectOpts) -> (DateTime<Utc>, bool) {
+    pub fn NextDue(&self, obj: &ObjectOpts) -> (crate::domain::kernel::gotime::Time, bool) {
         if !obj.IsLatest || self.IsNull() {
             return (zeroTime(), false);
         }

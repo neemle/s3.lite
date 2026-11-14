@@ -171,7 +171,7 @@ impl SiteReplicationSys {
             Err(err) => return Err(errSRBackendIssue(err).into()),
         }
 
-        let currTime = chrono::Utc::now();
+        let currTime = crate::domain::kernel::gotime::Now();
         let mut joinReq = madmin::SRPeerJoinReq {
             SvcAcctAccessKey: svcCred.AccessKey.clone(),
             SvcAcctSecretKey: secretKey.clone(),

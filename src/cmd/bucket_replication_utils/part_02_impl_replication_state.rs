@@ -235,7 +235,7 @@ pub async fn getHealReplicateObjectInfo(mut oi: ObjectInfo, rcfg: &replicationCo
         ExistingObjResync: existingObjResync,
         TargetStatuses: tgtStatuses,
         TargetPurgeStatuses: purgeStatuses,
-        ReplicationTimestamp: tm,
+        ReplicationTimestamp: crate::domain::kernel::gotime::Time(tm),
         SSEC: crypto::SSEC.IsEncrypted(&oi.UserDefined),
         UserTags: oi.UserTags.clone(),
         ..Default::default()
@@ -313,10 +313,10 @@ pub struct ResyncTarget {
     pub Arn: String,
     #[serde(rename = "resetid")]
     pub ResetID: String,
-    #[serde(rename = "startTime")]
-    pub StartTime: DateTime<Utc>,
-    #[serde(rename = "endTime")]
-    pub EndTime: DateTime<Utc>,
+    #[serde(rename = "startTime", with = "crate::vendor::time::go_json")]
+    pub StartTime: crate::domain::kernel::gotime::Time,
+    #[serde(rename = "endTime", with = "crate::vendor::time::go_json")]
+    pub EndTime: crate::domain::kernel::gotime::Time,
     /// Status of resync operation
     #[serde(rename = "resyncStatus", default, skip_serializing_if = "String::is_empty")]
     pub ResyncStatus: String,
@@ -363,7 +363,7 @@ pub struct resyncOpts {
     pub bucket: String,
     pub arn: String,
     pub resyncID: String,
-    pub resyncBefore: DateTime<Utc>,
+    pub resyncBefore: crate::domain::kernel::gotime::Time,
 }
 
 /// ResyncStatusType status of resync operation

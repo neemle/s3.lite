@@ -27,7 +27,7 @@ impl erasureObjects {
             return Ok(());
         }
 
-        let startTime = Utc::now();
+        let startTime = crate::domain::kernel::gotime::Now();
         let tracing = globalTrace.NumSubscribers(madmin::TraceHealing) > 0;
         let res: Result<()> = async {
             let mut ctx = ctx.clone();

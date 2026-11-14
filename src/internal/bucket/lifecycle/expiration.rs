@@ -61,7 +61,7 @@ impl xml_Marshaler for ExpirationDays {
 /// Date in Expiration
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ExpirationDate {
-    pub Time: DateTime<Utc>,
+    pub Time: crate::domain::kernel::gotime::Time,
 }
 
 impl Default for ExpirationDate {
@@ -98,7 +98,7 @@ impl xml_Unmarshaler for ExpirationDate {
             return Err(errLifecycleDateNotMidnight());
         }
 
-        *self = ExpirationDate { Time: expDate.with_timezone(&Utc) };
+        *self = ExpirationDate { Time: crate::domain::kernel::gotime::Time(expDate.with_timezone(&Utc)) };
         Ok(())
     }
 }

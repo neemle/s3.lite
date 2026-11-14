@@ -156,7 +156,7 @@ pub struct UserInfo {
     #[serde(rename = "memberOf", skip_serializing_if = "Vec::is_empty")]
     pub MemberOf: Vec<String>,
     #[serde(rename = "updatedAt", serialize_with = "ser_go_time")]
-    pub UpdatedAt: DateTime<Utc>,
+    pub UpdatedAt: crate::domain::kernel::gotime::Time,
 }
 
 // Go nil slices marshal as `null` (an allocated empty slice as `[]`); the Rust values cannot tell them apart, so the
@@ -177,15 +177,14 @@ pub(crate) fn de_hmap_nil<'de, V: serde::Deserialize<'de>, D: serde::Deserialize
     Ok(<Option<HashMap<String, V>> as serde::Deserialize>::deserialize(d)?.unwrap_or_default())
 }
 
-pub(crate) fn is_epoch(t: &DateTime<Utc>) -> bool {
-    // Go's zero time is year 1; the port also keeps the unix epoch (Default) for an unset time
-    (t.timestamp() == 0 || t.timestamp() == -62135596800) && t.timestamp_subsec_nanos() == 0
+pub(crate) fn is_epoch(t: &crate::domain::kernel::gotime::Time) -> bool {
+    t.IsZero()
 }
 
 // Go marshals the zero time.Time as "0001-01-01T00:00:00Z" (omitempty never drops a struct); the port also keeps the unix
 // epoch (Default) for an unset time.
-pub(crate) fn ser_go_time<S: serde::Serializer>(t: &DateTime<Utc>, s: S) -> std::result::Result<S::Ok, S::Error> {
-    if is_epoch(t) { s.serialize_str("0001-01-01T00:00:00Z") } else { serde::Serialize::serialize(t, s) }
+pub(crate) fn ser_go_time<S: serde::Serializer>(t: &crate::domain::kernel::gotime::Time, s: S) -> std::result::Result<S::Ok, S::Error> {
+    serde::Serialize::serialize(t, s)
 }
 
 /// AddOrUpdateUserReq allows to update user details such as secret key and
@@ -240,7 +239,7 @@ pub struct GroupDesc {
     #[serde(rename = "policy")]
     pub Policy: String,
     #[serde(rename = "updatedAt", serialize_with = "ser_go_time")]
-    pub UpdatedAt: DateTime<Utc>,
+    pub UpdatedAt: crate::domain::kernel::gotime::Time,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -260,7 +259,7 @@ pub struct Credentials {
     // The unix epoch is a real value (the "never expires" sentinel of the server, `timeSentinel`) and is sent as is; only
     // a Credentials that was never filled in carries Go's zero time (year 1).
     #[serde(rename = "expiration")]
-    pub Expiration: DateTime<Utc>,
+    pub Expiration: crate::domain::kernel::gotime::Time,
 }
 
 impl Default for Credentials {
@@ -269,7 +268,7 @@ impl Default for Credentials {
             AccessKey: String::new(),
             SecretKey: String::new(),
             SessionToken: String::new(),
-            Expiration: chrono::NaiveDate::from_ymd_opt(1, 1, 1).unwrap().and_hms_opt(0, 0, 0).unwrap().and_utc(),
+            Expiration: crate::domain::kernel::gotime::Time(chrono::NaiveDate::from_ymd_opt(1, 1, 1).unwrap().and_hms_opt(0, 0, 0).unwrap().and_utc()),
         }
     }
 }
@@ -298,7 +297,7 @@ pub struct AddServiceAccountReq {
     #[serde(rename = "name")]
     pub Name: String,
     #[serde(rename = "expiration", skip_serializing_if = "Option::is_none")]
-    pub Expiration: Option<DateTime<Utc>>,
+    pub Expiration: Option<crate::domain::kernel::gotime::Time>,
 }
 
 impl AddServiceAccountReq {
@@ -341,7 +340,7 @@ pub struct ServiceAccountInfo {
     #[serde(rename = "description", skip_serializing_if = "String::is_empty")]
     pub Description: String,
     #[serde(rename = "expiration", skip_serializing_if = "Option::is_none")]
-    pub Expiration: Option<DateTime<Utc>>,
+    pub Expiration: Option<crate::domain::kernel::gotime::Time>,
 }
 
 /// ListServiceAccountsResp is the response body of the list service accounts call
@@ -367,7 +366,7 @@ pub struct UpdateServiceAccountReq {
     #[serde(rename = "newDescription", skip_serializing_if = "String::is_empty")]
     pub NewDescription: String,
     #[serde(rename = "newExpiration", skip_serializing_if = "Option::is_none")]
-    pub NewExpiration: Option<DateTime<Utc>>,
+    pub NewExpiration: Option<crate::domain::kernel::gotime::Time>,
 }
 
 impl UpdateServiceAccountReq {
@@ -404,7 +403,7 @@ pub struct InfoServiceAccountResp {
     #[serde(rename = "description", skip_serializing_if = "String::is_empty")]
     pub Description: String,
     #[serde(rename = "expiration", skip_serializing_if = "Option::is_none")]
-    pub Expiration: Option<DateTime<Utc>>,
+    pub Expiration: Option<crate::domain::kernel::gotime::Time>,
 }
 
 /// TemporaryAccountInfoResp is the response body of the info temporary call

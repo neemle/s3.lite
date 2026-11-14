@@ -260,10 +260,10 @@ impl xlMetaV2 {
     }
 
     /// latestModtime returns the modtime of the latest version.
-    pub fn latestModtime(&self) -> chrono::DateTime<chrono::Utc> {
+    pub fn latestModtime(&self) -> crate::domain::kernel::gotime::Time {
         let x = self;
         if x.versions.len() == 0 {
-            return chrono::DateTime::<chrono::Utc>::default();
+            return crate::domain::kernel::gotime::Time::default();
         }
         timeUnixNano(x.versions[0].header.ModTime)
     }

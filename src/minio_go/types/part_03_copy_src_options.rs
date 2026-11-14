@@ -17,8 +17,8 @@ pub struct CopySrcOptions {
     pub VersionID: String,
     pub MatchETag: String,
     pub NoMatchETag: String,
-    pub MatchModifiedSince: Option<DateTime<Utc>>,
-    pub MatchUnmodifiedSince: Option<DateTime<Utc>>,
+    pub MatchModifiedSince: Option<crate::domain::kernel::gotime::Time>,
+    pub MatchUnmodifiedSince: Option<crate::domain::kernel::gotime::Time>,
     pub MatchRange: bool,
     pub Start: i64,
     pub End: i64,
@@ -64,7 +64,7 @@ pub struct ObjectPart {
     // Part number identifies the part.
     pub PartNumber: i32,
     // Date and time the part was uploaded.
-    pub LastModified: DateTime<Utc>,
+    pub LastModified: crate::domain::kernel::gotime::Time,
     // Entity tag returned when the part was uploaded, usually md5sum
     // of the part.
     pub ETag: String,
@@ -85,13 +85,13 @@ pub struct UploadInfo {
     pub Key: String,
     pub ETag: String,
     pub Size: i64,
-    pub LastModified: DateTime<Utc>,
+    pub LastModified: crate::domain::kernel::gotime::Time,
     pub Location: String,
     pub VersionID: String,
 
     // Lifecycle expiry-date and ruleID associated with the expiry
     // not to be confused with `Expires` HTTP header.
-    pub Expiration: DateTime<Utc>,
+    pub Expiration: crate::domain::kernel::gotime::Time,
     pub ExpirationRuleID: String,
 
     // Verified checksum values, if any.
@@ -127,7 +127,7 @@ pub struct SnowballObject {
     // Size is the content size of this object.
     pub Size: i64,
     // Modtime to apply to the object.
-    pub ModTime: DateTime<Utc>,
+    pub ModTime: crate::domain::kernel::gotime::Time,
     // VersionID of the object; if empty, a new versionID will be generated
     pub VersionID: String,
     // Content of the object.
@@ -149,7 +149,7 @@ impl Default for SnowballObject {
         SnowballObject {
             Key: String::new(),
             Size: 0,
-            ModTime: DateTime::<Utc>::default(),
+            ModTime: crate::domain::kernel::gotime::Time::default(),
             VersionID: String::new(),
             Content: Box::new(()),
             Headers: Header::default(),
@@ -186,9 +186,9 @@ pub struct PutObjectFanOutEntry {
     #[serde(rename = "retention", default, skip_serializing_if = "String::is_empty")]
     pub Retention: String,
     #[serde(rename = "retainUntil", default, skip_serializing_if = "Option::is_none")]
-    pub RetainUntilDate: Option<DateTime<Utc>>,
+    pub RetainUntilDate: Option<crate::domain::kernel::gotime::Time>,
     #[serde(rename = "expires", default, skip_serializing_if = "Option::is_none")]
-    pub Expires: Option<DateTime<Utc>>,
+    pub Expires: Option<crate::domain::kernel::gotime::Time>,
 }
 
 /// PutObjectFanOutResponse represents a single object's response of a fan-out upload.
@@ -201,7 +201,7 @@ pub struct PutObjectFanOutResponse {
     #[serde(rename = "versionId", default, skip_serializing_if = "String::is_empty")]
     pub VersionID: String,
     #[serde(rename = "lastModified", default, skip_serializing_if = "Option::is_none")]
-    pub LastModified: Option<DateTime<Utc>>,
+    pub LastModified: Option<crate::domain::kernel::gotime::Time>,
     #[serde(rename = "error", default, skip_serializing_if = "String::is_empty")]
     pub Error: String,
 }
@@ -238,7 +238,7 @@ pub struct RestoreInfo {
     // Is the restoring operation is still ongoing
     pub OngoingRestore: bool,
     // When the restored copy of the archived object will be removed
-    pub ExpiryTime: DateTime<Utc>,
+    pub ExpiryTime: crate::domain::kernel::gotime::Time,
 }
 
 /// ObjectInfo container for object metadata.
@@ -250,10 +250,10 @@ pub struct ObjectInfo {
     pub ETag: String,
 
     pub Key: String,                    // Name of the object
-    pub LastModified: DateTime<Utc>,    // Date and time the object was last modified.
+    pub LastModified: crate::domain::kernel::gotime::Time,    // Date and time the object was last modified.
     pub Size: i64,                      // Size in bytes of the object.
     pub ContentType: String,            // A standard MIME type describing the format of the object data.
-    pub Expires: DateTime<Utc>,         // The date and time at which the object is no longer able to be cached.
+    pub Expires: crate::domain::kernel::gotime::Time,         // The date and time at which the object is no longer able to be cached.
 
     // Collection of additional metadata on the object.
     // eg: x-amz-meta-*, content-encoding etc.
@@ -294,7 +294,7 @@ pub struct ObjectInfo {
     pub ReplicationReady: bool,
     // Lifecycle expiry-date and ruleID associated with the expiry
     // not to be confused with `Expires` HTTP header.
-    pub Expiration: DateTime<Utc>,
+    pub Expiration: crate::domain::kernel::gotime::Time,
     pub ExpirationRuleID: String,
 
     pub Restore: Option<RestoreInfo>,
@@ -356,7 +356,7 @@ pub struct BucketInfo {
     // The name of the bucket.
     pub Name: String,
     // Date the bucket was created.
-    pub CreationDate: DateTime<Utc>,
+    pub CreationDate: crate::domain::kernel::gotime::Time,
 }
 
 /// BucketVersioningConfiguration is the versioning configuration structure

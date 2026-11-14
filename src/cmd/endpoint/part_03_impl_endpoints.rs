@@ -27,7 +27,7 @@ impl Endpoints {
         let mut foundLocal = false;
         let mut resolvedList: Vec<bool> = vec![false; self.len()];
         // Mark the starting time
-        let startTime = Utc::now();
+        let startTime = crate::domain::kernel::gotime::Now();
         // keepAliveTicker := time.NewTicker(500 * time.Millisecond)
         let tickPeriod = Duration::from_millis(500);
         let mut nextTick = std::time::Instant::now() + tickPeriod;
@@ -65,12 +65,12 @@ impl Endpoints {
 
                     if *orchestrated && hostResolveToLocalhost(&self[i]) {
                         // time elapsed
-                        let timeElapsed = Utc::now() - startTime;
+                        let timeElapsed = crate::domain::kernel::gotime::Now() - startTime;
                         // log error only if more than a second has elapsed
                         if timeElapsed > chrono::Duration::seconds(1) {
                             reqInfo.AppendTags("elapsedTime",
-                                &humanize::RelTime(startTime,
-                                    startTime + timeElapsed,
+                                &humanize::RelTime(*startTime,
+                                    *(startTime + timeElapsed),
                                     "elapsed",
                                     ""));
                             let ctx = logger::SetReqInfo(&GlobalContext,
@@ -95,12 +95,12 @@ impl Endpoints {
                     match isLocal {
                         Err(err) => {
                             // time elapsed
-                            let timeElapsed = Utc::now() - startTime;
+                            let timeElapsed = crate::domain::kernel::gotime::Now() - startTime;
                             // log error only if more than a second has elapsed
                             if timeElapsed > chrono::Duration::seconds(1) {
                                 reqInfo.AppendTags("elapsedTime",
-                                    &humanize::RelTime(startTime,
-                                        startTime + timeElapsed,
+                                    &humanize::RelTime(*startTime,
+                                        *(startTime + timeElapsed),
                                         "elapsed",
                                         ""));
                                 let ctx = logger::SetReqInfo(&GlobalContext,
@@ -234,7 +234,7 @@ impl PoolEndpointList {
         let mut resolvedList: HashSet<(usize, usize)> = HashSet::new();
 
         // Mark the starting time
-        let startTime = Utc::now();
+        let startTime = crate::domain::kernel::gotime::Now();
         // keepAliveTicker := time.NewTicker(1 * time.Second)
         let tickPeriod = Duration::from_secs(1);
         let mut nextTick = std::time::Instant::now() + tickPeriod;
@@ -274,12 +274,12 @@ impl PoolEndpointList {
 
                         if *orchestrated && hostResolveToLocalhost(&endpoint) {
                             // time elapsed
-                            let timeElapsed = Utc::now() - startTime;
+                            let timeElapsed = crate::domain::kernel::gotime::Now() - startTime;
                             // log error only if more than a second has elapsed
                             if timeElapsed > chrono::Duration::seconds(1) {
                                 reqInfo.AppendTags("elapsedTime",
-                                    &humanize::RelTime(startTime,
-                                        startTime + timeElapsed,
+                                    &humanize::RelTime(*startTime,
+                                        *(startTime + timeElapsed),
                                         "elapsed",
                                         ""));
                                 let ctx = logger::SetReqInfo(&GlobalContext,
@@ -303,12 +303,12 @@ impl PoolEndpointList {
                         match isLocal {
                             Err(err) => {
                                 // time elapsed
-                                let timeElapsed = Utc::now() - startTime;
+                                let timeElapsed = crate::domain::kernel::gotime::Now() - startTime;
                                 // log error only if more than a second has elapsed
                                 if timeElapsed > chrono::Duration::seconds(1) {
                                     reqInfo.AppendTags("elapsedTime",
-                                        &humanize::RelTime(startTime,
-                                            startTime + timeElapsed,
+                                        &humanize::RelTime(*startTime,
+                                            *(startTime + timeElapsed),
                                             "elapsed",
                                             ""));
                                     let ctx = logger::SetReqInfo(&GlobalContext,

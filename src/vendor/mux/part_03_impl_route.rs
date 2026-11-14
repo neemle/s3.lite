@@ -268,8 +268,10 @@ impl Route {
     /// Subrouter creates a subrouter for the route. It will test the inner routes only if the parent route matched. For
     /// example:
     ///
+    /// ```text
     ///     let s = r.Host("www.example.com").Subrouter();
     ///     s.HandleFunc("/products/", ProductsHandler);
+    /// ```
     pub fn Subrouter(&self) -> Router {
         let (conf, named) = {
             let d = self.inner.read();
@@ -380,8 +382,10 @@ impl RouterShared {
 ///
 /// It implements the http.Handler interface, so it can be registered to serve requests:
 ///
+/// ```text
 ///     let r = mux::NewRouter();
 ///     http::Handle("/", r);
+/// ```
 ///
 /// Routes can be registered with `Handle`, `HandleFunc` or through `NewRoute()` and the Route builder methods.
 pub struct Router {

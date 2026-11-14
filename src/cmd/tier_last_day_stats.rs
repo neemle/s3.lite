@@ -14,13 +14,13 @@ use chrono::{DateTime, Duration as ChronoDuration, TimeZone, Timelike, Utc};
 use crate::madmin;
 
 // time.Time.IsZero(): year 1, Jan 1 00:00:00 UTC
-fn time_IsZero(t: &DateTime<Utc>) -> bool {
-    t.timestamp() == -62135596800 && t.timestamp_subsec_nanos() == 0
+fn time_IsZero(t: &crate::domain::kernel::gotime::Time) -> bool {
+    t.IsZero()
 }
 
 // zero time.Time{}
-fn time_Zero() -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 0).unwrap()
+fn time_Zero() -> crate::domain::kernel::gotime::Time {
+    crate::domain::kernel::gotime::Time(Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 0).unwrap())
 }
 
 //go:generate msgp -file=$GOFILE -unexported
@@ -28,7 +28,7 @@ fn time_Zero() -> DateTime<Utc> {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct lastDayTierStats {
     pub Bins: [tierStats; 24],
-    pub UpdatedAt: DateTime<Utc>,
+    pub UpdatedAt: crate::domain::kernel::gotime::Time,
 }
 
 impl Default for lastDayTierStats {
@@ -42,7 +42,7 @@ impl Default for lastDayTierStats {
 
 impl lastDayTierStats {
     pub fn addStats(&mut self, ts: tierStats) {
-        let now = Utc::now();
+        let now = crate::domain::kernel::gotime::Now();
         self.forwardTo(now);
 
         let nowIdx = now.hour() as usize;
@@ -50,9 +50,9 @@ impl lastDayTierStats {
     }
 
     // forwardTo moves time to t, clearing entries between last update and t.
-    pub fn forwardTo(&mut self, mut t: DateTime<Utc>) {
+    pub fn forwardTo(&mut self, mut t: crate::domain::kernel::gotime::Time) {
         if time_IsZero(&t) {
-            t = Utc::now();
+            t = crate::domain::kernel::gotime::Now();
         }
 
         let since = (t - self.UpdatedAt).num_milliseconds() as f64 / 3_600_000.0; // t.Sub(l.UpdatedAt).Hours()

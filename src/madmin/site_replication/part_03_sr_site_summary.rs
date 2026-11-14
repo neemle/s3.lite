@@ -114,7 +114,7 @@ pub struct SRStatusInfo {
     #[serde(rename = "peerStates", skip_serializing_if = "HashMap::is_empty")]
     pub PeerStates: HashMap<String, SRStateInfo>,
     #[serde(rename = "updatedAt", serialize_with = "ser_go_time")]
-    pub UpdatedAt: DateTime<Utc>,
+    pub UpdatedAt: crate::domain::kernel::gotime::Time,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -340,7 +340,7 @@ pub struct SRMetric {
     #[serde(rename = "totalDowntime")]
     pub TotalDowntime: Duration,
     #[serde(rename = "lastOnline")]
-    pub LastOnline: DateTime<Utc>,
+    pub LastOnline: crate::domain::kernel::gotime::Time,
     #[serde(rename = "isOnline")]
     pub Online: bool,
     #[serde(rename = "latency")]

@@ -245,7 +245,7 @@ impl Client {
         let basePath = base.path().trim_end_matches('/').to_string();
         let urlPath = format!("{}{}", basePath, encodeBlobPath(path));
 
-        let now = chrono::Utc::now().format("%a, %d %b %Y %H:%M:%S GMT").to_string();
+        let now = crate::domain::kernel::gotime::Now().format("%a, %d %b %Y %H:%M:%S GMT").to_string();
         headers.push(("x-ms-date".into(), now));
         headers.push(("x-ms-version".into(), apiVersion.into()));
 

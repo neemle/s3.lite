@@ -487,7 +487,7 @@ impl erasureObjects {
                         globalMRFState.addPartialOp(PartialOperation {
                             Bucket: bucket.to_string(),
                             Object: object.to_string(),
-                            Queued: Utc::now(),
+                            Queued: crate::domain::kernel::gotime::Now(),
                             Versions: versions.clone(),
                             SetIndex: self.setIndex as isize,
                             PoolIndex: self.poolIndex as isize,

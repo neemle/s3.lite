@@ -80,7 +80,7 @@ impl stsLDAPLoginReservation {
 }
 
 impl stsLDAPLoginKeyLimiterSet {
-    pub fn Allow(self: &Arc<Self>, now: DateTime<Utc>, key: &str) -> bool {
+    pub fn Allow(self: &Arc<Self>, now: crate::domain::kernel::gotime::Time, key: &str) -> bool {
         let reservation = Self::Reserve(self, now, key);
         let mut reservation = match reservation {
             None => return false,
@@ -90,7 +90,7 @@ impl stsLDAPLoginKeyLimiterSet {
         true
     }
 
-    pub fn Reserve(self: &Arc<Self>, now: DateTime<Utc>, key: &str) -> Option<stsLDAPLoginKeyReservation> {
+    pub fn Reserve(self: &Arc<Self>, now: crate::domain::kernel::gotime::Time, key: &str) -> Option<stsLDAPLoginKeyReservation> {
         let mut inner = self.mu.lock();
 
         let sinceCleanup = (now - inner.lastCleanup).to_std().unwrap_or(Duration::ZERO);
@@ -117,7 +117,7 @@ impl stsLDAPLoginKeyLimiterSet {
         })
     }
 
-    pub fn cleanup(&self, inner: &mut stsLDAPLoginKeyLimiterSetInner, now: DateTime<Utc>) {
+    pub fn cleanup(&self, inner: &mut stsLDAPLoginKeyLimiterSetInner, now: crate::domain::kernel::gotime::Time) {
         let ttl = self.ttl;
         inner.entries.retain(|key, entry| {
             // delete when entry.inFlight == 0 && now.Sub(entry.lastSeen) > l.ttl
@@ -125,7 +125,7 @@ impl stsLDAPLoginKeyLimiterSet {
         });
     }
 
-    pub fn getOrCreateLocked(&self, inner: &mut stsLDAPLoginKeyLimiterSetInner, now: DateTime<Utc>, key: &str) {
+    pub fn getOrCreateLocked(&self, inner: &mut stsLDAPLoginKeyLimiterSetInner, now: crate::domain::kernel::gotime::Time, key: &str) {
         if !inner.entries.contains_key(key) {
             let entry = stsLDAPLoginKeyLimiter {
                 tokens: self.burst as f64,
@@ -137,7 +137,7 @@ impl stsLDAPLoginKeyLimiterSet {
         }
     }
 
-    pub fn refillLocked(&self, now: DateTime<Utc>, entry: &mut stsLDAPLoginKeyLimiter) {
+    pub fn refillLocked(&self, now: crate::domain::kernel::gotime::Time, entry: &mut stsLDAPLoginKeyLimiter) {
         if time_IsZero(&entry.lastRefill) {
             entry.lastRefill = now;
         }
@@ -171,15 +171,15 @@ impl stsLDAPLoginKeyLimiterSet {
 }
 
 impl stsLDAPLoginKeyReservation {
-    pub fn CommitAt(&mut self, now: DateTime<Utc>) {
+    pub fn CommitAt(&mut self, now: crate::domain::kernel::gotime::Time) {
         self.finalize(now, false);
     }
 
-    pub fn CancelAt(&mut self, now: DateTime<Utc>) {
+    pub fn CancelAt(&mut self, now: crate::domain::kernel::gotime::Time) {
         self.finalize(now, true);
     }
 
-    pub fn finalize(&mut self, now: DateTime<Utc>, refund: bool) {
+    pub fn finalize(&mut self, now: crate::domain::kernel::gotime::Time, refund: bool) {
         // r == nil is unrepresentable here
 
         let mut inner = self.set.mu.lock();

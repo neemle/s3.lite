@@ -104,9 +104,9 @@ pub struct PolicyInfo {
     #[serde(rename = "Policy", with = "madmin_rawjson")]
     pub Policy: Vec<u8>, // json.RawMessage
     #[serde(rename = "CreateDate", serialize_with = "ser_go_time")]
-    pub CreateDate: DateTime<Utc>,
+    pub CreateDate: crate::domain::kernel::gotime::Time,
     #[serde(rename = "UpdateDate", serialize_with = "ser_go_time")]
-    pub UpdateDate: DateTime<Utc>,
+    pub UpdateDate: crate::domain::kernel::gotime::Time,
 }
 
 /// PolicyAssociationReq - request to attach/detach policies from/to a user or group.
@@ -155,7 +155,7 @@ pub struct PolicyAssociationResp {
     #[serde(rename = "policiesDetached", skip_serializing_if = "Vec::is_empty")]
     pub PoliciesDetached: Vec<String>,
     #[serde(rename = "updatedAt")]
-    pub UpdatedAt: DateTime<Utc>,
+    pub UpdatedAt: crate::domain::kernel::gotime::Time,
 }
 
 /// PolicyEntitiesQuery - contains the filtering parameters for fetching policy entities.
@@ -206,7 +206,7 @@ pub struct PolicyEntities {
 #[serde(default)]
 pub struct PolicyEntitiesResult {
     #[serde(rename = "timestamp")]
-    pub Timestamp: DateTime<Utc>,
+    pub Timestamp: crate::domain::kernel::gotime::Time,
     #[serde(rename = "userMappings", skip_serializing_if = "Vec::is_empty")]
     pub UserMappings: Vec<UserPolicyEntities>,
     #[serde(rename = "groupMappings", skip_serializing_if = "Vec::is_empty")]

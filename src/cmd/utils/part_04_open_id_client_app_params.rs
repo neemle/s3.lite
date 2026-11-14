@@ -85,7 +85,7 @@ pub(super) async fn mockOpenIDTestUserInteraction_inner(ctx: &Context, pro: Open
         Scopes: vec![oidc::ScopeOpenID.to_string(), "groups".to_string()],
     };
 
-    let state = format!("x{}x", Utc::now().timestamp());
+    let state = format!("x{}x", crate::domain::kernel::gotime::Now().timestamp());
     let authCodeURL = oauth2Config.AuthCodeURL(&state);
     // fmt.Printf("authcodeurl: %s\n", authCodeURL)
 

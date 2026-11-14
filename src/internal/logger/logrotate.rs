@@ -11,7 +11,7 @@ use crate::madmin::logger::log;
 use crate::internal::ioutil as xioutil;
 
 pub fn defaultFilenameFunc() -> String {
-    format!("silo-{}.log", format!("{:X}", chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)))
+    format!("silo-{}.log", format!("{:X}", crate::domain::kernel::gotime::Now().timestamp_nanos_opt().unwrap_or(0)))
 }
 
 // Options define configuration options for Writer
@@ -109,7 +109,7 @@ impl Writer {
                 stdErrEnc_Encode(&log::Entry {
                     Level: ErrorKind.to_string(),
                     Message: msg.clone(),
-                    Time: chrono::Utc::now(),
+                    Time: crate::domain::kernel::gotime::Now(),
                     Trace: Some(log::Trace { Message: msg, ..Default::default() }),
                     ..Default::default()
                 });
@@ -120,7 +120,7 @@ impl Writer {
                 stdErrEnc_Encode(&log::Entry {
                     Level: ErrorKind.to_string(),
                     Message: msg.clone(),
-                    Time: chrono::Utc::now(),
+                    Time: crate::domain::kernel::gotime::Now(),
                     Trace: Some(log::Trace { Message: msg, ..Default::default() }),
                     ..Default::default()
                 });
@@ -184,7 +184,7 @@ impl Writer {
                 stdErrEnc_Encode(&log::Entry {
                     Level: ErrorKind.to_string(),
                     Message: msg.clone(),
-                    Time: chrono::Utc::now(),
+                    Time: crate::domain::kernel::gotime::Now(),
                     Trace: Some(log::Trace { Message: msg, ..Default::default() }),
                     ..Default::default()
                 });

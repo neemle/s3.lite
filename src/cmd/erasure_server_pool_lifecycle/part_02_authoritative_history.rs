@@ -277,10 +277,10 @@ impl erasureServerPools {
 
 // lockRevisionTime parses the timestamp of an Object Lock revision. Unlike
 // olderThan, a missing, malformed or zero timestamp orders nothing.
-pub fn lockRevisionTime(stamp: &str) -> (DateTime<Utc>, bool) {
+pub fn lockRevisionTime(stamp: &str) -> (crate::domain::kernel::gotime::Time, bool) {
     match DateTime::parse_from_rfc3339(stamp) {
         Ok(t) => {
-            let t = t.with_timezone(&Utc);
+            let t = crate::domain::kernel::gotime::Time(t.with_timezone(&Utc));
             let ok = !time_IsZero(&t);
             (t, ok)
         }

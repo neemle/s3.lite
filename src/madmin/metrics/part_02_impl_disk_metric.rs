@@ -32,7 +32,7 @@ pub struct OSMetricsLastMinute {
 pub struct OSMetrics {
     // Time these metrics were collected
     #[serde(rename = "collected", default)]
-    pub CollectedAt: DateTime<Utc>,
+    pub CollectedAt: crate::domain::kernel::gotime::Time,
 
     // Number of accumulated operations by type since server restart.
     #[serde(rename = "life_time_ops", default, skip_serializing_if = "Option::is_none")]
@@ -62,7 +62,7 @@ impl OSMetrics {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct BatchJobMetrics {
     #[serde(rename = "collected", default)]
-    pub CollectedAt: DateTime<Utc>,
+    pub CollectedAt: crate::domain::kernel::gotime::Time,
     #[serde(rename = "Jobs")]
     pub Jobs: HashMap<String, JobMetric>,
 }
@@ -92,9 +92,9 @@ pub struct JobMetric {
     #[serde(rename = "jobType", default)]
     pub JobType: String,
     #[serde(rename = "startTime", default)]
-    pub StartTime: DateTime<Utc>,
+    pub StartTime: crate::domain::kernel::gotime::Time,
     #[serde(rename = "lastUpdate", default)]
-    pub LastUpdate: DateTime<Utc>,
+    pub LastUpdate: crate::domain::kernel::gotime::Time,
     #[serde(rename = "retryAttempts", default)]
     pub RetryAttempts: i32,
 
@@ -167,14 +167,14 @@ pub struct CatalogInfo {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct SiteResyncMetrics {
     #[serde(rename = "collected", default)]
-    pub CollectedAt: DateTime<Utc>,
+    pub CollectedAt: crate::domain::kernel::gotime::Time,
     // Status of resync operation
     #[serde(rename = "resyncStatus", default, skip_serializing_if = "String::is_empty")]
     pub ResyncStatus: String,
     #[serde(rename = "startTime", default)]
-    pub StartTime: DateTime<Utc>,
+    pub StartTime: crate::domain::kernel::gotime::Time,
     #[serde(rename = "lastUpdate", default)]
-    pub LastUpdate: DateTime<Utc>,
+    pub LastUpdate: crate::domain::kernel::gotime::Time,
     #[serde(rename = "numBuckets", default)]
     pub NumBuckets: i64,
     #[serde(rename = "resyncID", default)]
@@ -286,7 +286,7 @@ impl From<procfs::net::DeviceStatus> for NetDevLine {
 pub struct NetMetrics {
     // Time these metrics were collected
     #[serde(rename = "collected", default)]
-    pub CollectedAt: DateTime<Utc>,
+    pub CollectedAt: crate::domain::kernel::gotime::Time,
 
     // net of Interface
     #[serde(rename = "interfaceName", default)]
@@ -317,7 +317,7 @@ impl NetMetrics {
 pub struct MemMetrics {
     // Time these metrics were collected
     #[serde(rename = "collected", default)]
-    pub CollectedAt: DateTime<Utc>,
+    pub CollectedAt: crate::domain::kernel::gotime::Time,
 
     #[serde(rename = "memInfo", default)]
     pub Info: MemInfo,
@@ -344,7 +344,7 @@ impl MemMetrics {
 pub struct CPUMetrics {
     // Time these metrics were collected
     #[serde(rename = "collected", default)]
-    pub CollectedAt: DateTime<Utc>,
+    pub CollectedAt: crate::domain::kernel::gotime::Time,
 
     // Times Stat
     #[serde(rename = "timesStat", default)]

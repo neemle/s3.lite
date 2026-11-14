@@ -25,7 +25,7 @@ pub fn getLambdaEventData(bucket: &str, object: &str, cred: auth::Credentials, r
         secure = u.Scheme == "https";
     }
 
-    let mut duration = cred.Expiration.signed_duration_since(chrono::Utc::now()).to_std().unwrap_or(Duration::ZERO);
+    let mut duration = cred.Expiration.signed_duration_since(*crate::domain::kernel::gotime::Now()).to_std().unwrap_or(Duration::ZERO);
     if duration > Duration::from_secs(3600) || duration < Duration::from_secs(3600) {
         // Always limit to 1 hour.
         duration = Duration::from_secs(3600);

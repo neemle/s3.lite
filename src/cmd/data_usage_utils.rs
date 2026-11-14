@@ -85,7 +85,7 @@ pub struct DataUsageInfo {
     // LastUpdate is the timestamp of when the data usage info was last updated.
     // This does not indicate a full scan.
     #[serde(rename = "lastUpdate", default, with = "crate::vendor::time::go_json")]
-    pub LastUpdate: chrono::DateTime<chrono::Utc>,
+    pub LastUpdate: crate::domain::kernel::gotime::Time,
 
     // Objects total count across all buckets
     #[serde(rename = "objectsCount", default)]

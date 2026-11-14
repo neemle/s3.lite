@@ -35,18 +35,18 @@ pub(super) fn ctx_Err(ctx: &Context) -> Option<Error> {
 
 
 // time.Time.IsZero(): year 1, Jan 1 00:00:00 UTC
-pub(super) fn time_IsZero(t: &DateTime<Utc>) -> bool {
-    t.timestamp() == -62135596800 && t.timestamp_subsec_nanos() == 0
+pub(super) fn time_IsZero(t: &crate::domain::kernel::gotime::Time) -> bool {
+    t.IsZero()
 }
 
 // time.Parse(time.RFC3339Nano, s)
-pub(super) fn time_ParseRFC3339Nano(s: &str) -> Result<DateTime<Utc>> {
-    Ok(DateTime::parse_from_rfc3339(s)?.with_timezone(&Utc))
+pub(super) fn time_ParseRFC3339Nano(s: &str) -> Result<crate::domain::kernel::gotime::Time> {
+    Ok(crate::domain::kernel::gotime::Time(DateTime::parse_from_rfc3339(s)?.with_timezone(&Utc)))
 }
 
 // zero time.Time{}
-pub(super) fn time_Zero() -> DateTime<Utc> {
-    DateTime::<Utc>::from_timestamp(-62135596800, 0).unwrap()
+pub(super) fn time_Zero() -> crate::domain::kernel::gotime::Time {
+    crate::domain::kernel::gotime::Time(DateTime::<Utc>::from_timestamp(-62135596800, 0).unwrap())
 }
 
 impl erasureServerPools {
@@ -221,6 +221,6 @@ impl erasureServerPools {
 pub struct migrationExpiredVersion {
     pub version: FileInfo,
     pub event: lifecycle::Event,
-    pub lifecycleUpdatedAt: DateTime<Utc>,
+    pub lifecycleUpdatedAt: crate::domain::kernel::gotime::Time,
     pub source: lcEventSrc,
 }

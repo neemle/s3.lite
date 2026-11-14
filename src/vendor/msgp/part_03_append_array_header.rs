@@ -153,7 +153,8 @@ pub fn AppendStringFromBytes(mut b: Vec<u8>, s: &[u8]) -> Vec<u8> {
     b
 }
 
-pub fn AppendTime(mut b: Vec<u8>, t: chrono::DateTime<chrono::Utc>) -> Vec<u8> {
+pub fn AppendTime(mut b: Vec<u8>, t: impl Into<crate::domain::kernel::gotime::Time>) -> Vec<u8> {
+    let t = t.into().0;
     b.extend_from_slice(&[0xc7, 12, 5]);
     b.extend_from_slice(&t.timestamp().to_be_bytes());
     b.extend_from_slice(&t.timestamp_subsec_nanos().to_be_bytes());

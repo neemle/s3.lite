@@ -318,7 +318,7 @@ pub fn Parse(layout: &str, value: &str) -> Result<Time> {
     let date = NaiveDate::from_ymd_opt(year as i32, month as u32, day as u32).ok_or_else(|| anyhow!("parsing time {:?}: day out of range", value))?;
     let ndt = date.and_hms_nano_opt(hour as u32, min as u32, sec as u32, nsec as u32).ok_or_else(|| anyhow!("parsing time {:?}: time out of range", value))?;
     let utc = DateTime::<Utc>::from_naive_utc_and_offset(ndt, Utc);
-    Ok(utc - chrono::Duration::seconds(offset_secs))
+    Ok(Time(utc - chrono::Duration::seconds(offset_secs)))
 }
 
 pub(super) fn frac_to_nanos(digits: &str) -> i64 {

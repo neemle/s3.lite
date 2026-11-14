@@ -22,8 +22,8 @@ fn s<'a>(v: &'a Value, k: &str) -> &'a str {
     v[k].as_str().unwrap_or_else(|| panic!("{} is not a string in {}", k, v))
 }
 
-fn time_eq(rust: &chrono::DateTime<chrono::Utc>, go: &str) -> bool {
-    *rust == DateTime::parse_from_rfc3339(go).unwrap()
+fn time_eq(rust: &silo::vendor::time::Time, go: &str) -> bool {
+    *rust == DateTime::parse_from_rfc3339(go).unwrap().with_timezone(&chrono::Utc)
 }
 
 /// check_fi compares everything Go prints for a FileInfo with the Rust FileInfo.

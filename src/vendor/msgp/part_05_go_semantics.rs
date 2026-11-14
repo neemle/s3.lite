@@ -8,38 +8,27 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 /// Seconds between the unix epoch and Go's zero time (0001-01-01T00:00:00Z).
-pub const GoZeroTimeUnix: i64 = -62135596800;
+pub const GoZeroTimeUnix: i64 = crate::domain::kernel::gotime::ZeroTimeUnix;
 
 /// goZeroTime returns Go's `time.Time{}` (year 1), the value msgp writes for an unset time.Time.
-pub fn goZeroTime() -> DateTime<Utc> {
-    Utc.timestamp_opt(GoZeroTimeUnix, 0).single().unwrap_or_default()
+pub fn goZeroTime() -> crate::domain::kernel::gotime::Time {
+    crate::domain::kernel::gotime::Time::zero()
 }
 
-/// timeIsGoZero reports `t.IsZero()` in Go terms. The chrono default (unix epoch) is the
-/// Rust spelling of "unset" for structs built with `Default::default()`, so it counts as zero too.
-pub fn timeIsGoZero(t: &DateTime<Utc>) -> bool {
-    let ns = t.timestamp_subsec_nanos();
-    ns == 0 && (t.timestamp() == GoZeroTimeUnix || t.timestamp() == 0)
+/// timeIsGoZero reports `t.IsZero()`: only year 1 is zero, the unix epoch is a real instant.
+pub fn timeIsGoZero(t: &crate::domain::kernel::gotime::Time) -> bool {
+    t.is_go_zero()
 }
 
-/// AppendGoTime is AppendTime for a Go `time.Time` field: a Rust-side unset value
-/// (unix epoch from `Default`) is written as Go's zero time so Go reads it as `IsZero()`.
-pub fn AppendGoTime(b: Vec<u8>, t: DateTime<Utc>) -> Vec<u8> {
-    if t.timestamp() == 0 && t.timestamp_subsec_nanos() == 0 {
-        return AppendTime(b, goZeroTime());
-    }
+/// AppendGoTime is AppendTime for a Go `time.Time` field. `Time::default()` is Go's zero time, so the
+/// encoding (12 byte ext, sec = -62135596800) is what Go writes for `time.Time{}`.
+pub fn AppendGoTime(b: Vec<u8>, t: crate::domain::kernel::gotime::Time) -> Vec<u8> {
     AppendTime(b, t)
 }
 
-/// ReadGoTimeBytes is ReadTimeBytes for a Go `time.Time` field. Go's zero time (year 1) is mapped to the
-/// chrono default (unix epoch), the one "unset" value the Rust side uses everywhere; AppendGoTime maps it
-/// back, so a decoded value re-encodes to the same bytes.
-pub fn ReadGoTimeBytes(b: &[u8]) -> Result<(DateTime<Utc>, &[u8])> {
-    let (t, rest) = ReadTimeBytes(b)?;
-    if t.timestamp() == GoZeroTimeUnix && t.timestamp_subsec_nanos() == 0 {
-        return Ok((DateTime::<Utc>::default(), rest));
-    }
-    Ok((t, rest))
+/// ReadGoTimeBytes is ReadTimeBytes for a Go `time.Time` field (kept for the generated code).
+pub fn ReadGoTimeBytes(b: &[u8]) -> Result<(crate::domain::kernel::gotime::Time, &[u8])> {
+    ReadTimeBytes(b)
 }
 
 /// IsNil reports whether the next object in b is a msgpack nil.

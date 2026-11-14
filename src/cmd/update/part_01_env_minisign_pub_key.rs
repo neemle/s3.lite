@@ -67,8 +67,8 @@ pub(super) fn goLayoutToChrono(layout: &str) -> String {
 }
 
 // zero time.Time{}
-pub(super) fn time_Zero() -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 0).unwrap()
+pub(super) fn time_Zero() -> crate::domain::kernel::gotime::Time {
+    crate::domain::kernel::gotime::Time(Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 0).unwrap())
 }
 
 // minioVersionToReleaseTime - parses a standard official release
@@ -76,8 +76,8 @@ pub(super) fn time_Zero() -> DateTime<Utc> {
 //
 // An official binary's version string is the release time formatted
 // with RFC3339 (in UTC) - e.g. `2017-09-29T19:16:56Z`
-pub fn minioVersionToReleaseTime(version: &str) -> Result<DateTime<Utc>> {
-    Ok(DateTime::parse_from_rfc3339(version)?.with_timezone(&Utc)) // time.Parse(time.RFC3339, version)
+pub fn minioVersionToReleaseTime(version: &str) -> Result<crate::domain::kernel::gotime::Time> {
+    Ok(crate::domain::kernel::gotime::Time(DateTime::parse_from_rfc3339(version)?.with_timezone(&Utc))) // time.Parse(time.RFC3339, version)
 }
 
 // releaseTimeToReleaseTag - converts a time to a string formatted as
@@ -85,12 +85,12 @@ pub fn minioVersionToReleaseTime(version: &str) -> Result<DateTime<Utc>> {
 //
 // An official minio release tag looks like:
 // `RELEASE.2017-09-29T19-16-56Z`
-pub fn releaseTimeToReleaseTag(releaseTime: DateTime<Utc>) -> String {
+pub fn releaseTimeToReleaseTag(releaseTime: crate::domain::kernel::gotime::Time) -> String {
     "RELEASE.".to_string() + &releaseTime.format(&goLayoutToChrono(MinioReleaseTagTimeLayout)).to_string()
 }
 
 // releaseTagToReleaseTime - reverse of `releaseTimeToReleaseTag()`
-pub fn releaseTagToReleaseTime(releaseTag: &str) -> Result<DateTime<Utc>> {
+pub fn releaseTagToReleaseTime(releaseTag: &str) -> Result<crate::domain::kernel::gotime::Time> {
     let fields: Vec<&str> = releaseTag.split(".").collect();
     if fields.len() < 2 || fields.len() > 4 {
         return Err(anyhow!("{} is not a valid release tag", releaseTag));
@@ -99,11 +99,11 @@ pub fn releaseTagToReleaseTime(releaseTag: &str) -> Result<DateTime<Utc>> {
         return Err(anyhow!("{} is not a valid release tag", releaseTag));
     }
     // time.Parse(MinioReleaseTagTimeLayout, fields[1])
-    Ok(NaiveDateTime::parse_from_str(fields[1], &goLayoutToChrono(MinioReleaseTagTimeLayout))?.and_utc())
+    Ok(crate::domain::kernel::gotime::Time(NaiveDateTime::parse_from_str(fields[1], &goLayoutToChrono(MinioReleaseTagTimeLayout))?.and_utc()))
 }
 
 // getModTime - get the file modification time of `path`
-pub fn getModTime(path: &str) -> Result<DateTime<Utc>> {
+pub fn getModTime(path: &str) -> Result<crate::domain::kernel::gotime::Time> {
     // Convert to absolute path
     let absPath = match std::path::absolute(path) {
         Ok(p) => p.to_string_lossy().to_string(),
@@ -124,7 +124,7 @@ pub fn getModTime(path: &str) -> Result<DateTime<Utc>> {
 // GetCurrentReleaseTime - returns this process's release time.  If it
 // is official minio version, parsed version is returned else minio
 // binary's mod time is returned.
-pub fn GetCurrentReleaseTime() -> Result<DateTime<Utc>> {
+pub fn GetCurrentReleaseTime() -> Result<crate::domain::kernel::gotime::Time> {
     if let Ok(releaseTime) = minioVersionToReleaseTime(&Version) {
         return Ok(releaseTime);
     }

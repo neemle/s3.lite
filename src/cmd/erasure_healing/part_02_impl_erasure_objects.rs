@@ -28,8 +28,8 @@ impl erasureObjects {
         let storageEndpoints = (self.getEndpoints)();
 
         // defer er.auditHealObject(...) and healTrace(...) run after the body (see below)
-        let traceStart: Option<DateTime<Utc>> = if globalTrace.NumSubscribers(madmin::TraceHealing) > 0 {
-            Some(Utc::now())
+        let traceStart: Option<crate::domain::kernel::gotime::Time> = if globalTrace.NumSubscribers(madmin::TraceHealing) > 0 {
+            Some(crate::domain::kernel::gotime::Now())
         } else {
             None
         };

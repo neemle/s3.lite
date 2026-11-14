@@ -27,7 +27,7 @@ pub(super) fn urlHost(u: &url::Url) -> String {
 #[derive(Clone, Default)]
 pub struct arnTarget {
     pub Client: Option<Arc<TargetClient>>,
-    pub lastRefresh: chrono::DateTime<chrono::Utc>,
+    pub lastRefresh: crate::domain::kernel::gotime::Time,
 }
 
 /// arnErrs represents number of errors seen for a ARN and if update is in progress
@@ -92,8 +92,8 @@ pub struct epHealth {
     pub Endpoint: String,
     pub Scheme: String,
     pub Online: bool,
-    pub lastOnline: chrono::DateTime<chrono::Utc>,
-    pub lastHCAt: chrono::DateTime<chrono::Utc>,
+    pub lastOnline: crate::domain::kernel::gotime::Time,
+    pub lastHCAt: crate::domain::kernel::gotime::Time,
     pub offlineDuration: Duration,
     pub latency: latencyStat,
 }

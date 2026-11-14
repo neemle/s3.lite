@@ -332,7 +332,7 @@ impl adminAPIHandlers {
             }
         };
 
-        let mut expiration: Option<DateTime<Utc>> = None;
+        let mut expiration: Option<crate::domain::kernel::gotime::Time> = None;
         if !time_IsZero(&targetCred.Expiration) && targetCred.Expiration != *timeSentinel {
             expiration = Some(targetCred.Expiration.clone());
         }

@@ -81,7 +81,7 @@ pub trait StorageAPI: Send + Sync {
     fn IsOnline(&self) -> bool;
 
     // Returns the last time this disk (re)-connected
-    fn LastConn(&self) -> DateTime<Utc>;
+    fn LastConn(&self) -> crate::domain::kernel::gotime::Time;
 
     // Indicates if disk is local or not.
     fn IsLocal(&self) -> bool;

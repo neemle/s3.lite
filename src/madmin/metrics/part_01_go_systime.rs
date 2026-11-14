@@ -12,7 +12,7 @@ pub mod go_systime {
     use std::time::SystemTime;
 
     pub fn serialize<S: Serializer>(t: &SystemTime, s: S) -> Result<S::Ok, S::Error> {
-        let dt: DateTime<Utc> = (*t).into();
+        let dt: crate::domain::kernel::gotime::Time = (*t).into();
         dt.serialize(s)
     }
 
@@ -223,7 +223,7 @@ pub struct ScannerMetricsLastMinute {
 pub struct ScannerMetrics {
     // Time these metrics were collected
     #[serde(rename = "collected", default)]
-    pub CollectedAt: DateTime<Utc>,
+    pub CollectedAt: crate::domain::kernel::gotime::Time,
 
     // Current scanner cycle
     #[serde(rename = "current_cycle", default)]
@@ -231,11 +231,11 @@ pub struct ScannerMetrics {
 
     // Start time of current cycle
     #[serde(rename = "current_started", default)]
-    pub CurrentStarted: DateTime<Utc>,
+    pub CurrentStarted: crate::domain::kernel::gotime::Time,
 
     // History of when last cycles completed
     #[serde(rename = "cycle_complete_times", default)]
-    pub CyclesCompletedAt: Vec<DateTime<Utc>>,
+    pub CyclesCompletedAt: Vec<crate::domain::kernel::gotime::Time>,
 
     // Number of accumulated operations by type since server restart.
     #[serde(rename = "ongoing_buckets", default)]
@@ -357,7 +357,7 @@ pub struct DiskMetricLastMinute {
 pub struct DiskMetric {
     // Time these metrics were collected
     #[serde(rename = "collected", default)]
-    pub CollectedAt: DateTime<Utc>,
+    pub CollectedAt: crate::domain::kernel::gotime::Time,
 
     // Number of disks
     #[serde(rename = "n_disks", default)]

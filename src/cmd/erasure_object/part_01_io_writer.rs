@@ -27,18 +27,18 @@ use super::*;
 
 // Port notes: `ctx context.Context` params are dropped (PORTING.md). Sentinel errors are called as
 // `errFoo()`; `errors.Is(a, b)` -> `errors::Is(&a, &b)`; variadic `pathJoin(a, b)` -> `pathJoin(&[a, b])`;
-// variadic `toObjectErr(err, a, b)` -> `toObjectErr(err, &[a, b])`; Go `time.Time` -> chrono DateTime<Utc>
-// (zero value == DateTime::<Utc>::default()); `[]error` -> `Vec<Option<Error>>`; Go `int` -> i32.
+// variadic `toObjectErr(err, a, b)` -> `toObjectErr(err, &[a, b])`; Go `time.Time` -> chrono crate::domain::kernel::gotime::Time
+// (zero value == crate::domain::kernel::gotime::Time::default()); `[]error` -> `Vec<Option<Error>>`; Go `int` -> i32.
 // Go func values `er.getObjectInfo` are modelled as `getObjectInfoFn` closures.
 pub(super) type ioWriter = Box<dyn tokio::io::AsyncWrite + Send + Unpin>;
 pub type getObjectInfoFn = GetObjectInfoFn;
 
-pub(super) fn time_IsZero(t: &DateTime<Utc>) -> bool {
-    msgp::timeIsGoZero(t)
+pub(super) fn time_IsZero(t: &crate::domain::kernel::gotime::Time) -> bool {
+    t.IsZero()
 }
 
-pub(super) fn time_Since(t: &DateTime<Utc>) -> Duration {
-    (Utc::now() - *t).to_std().unwrap_or_default()
+pub(super) fn time_Since(t: &crate::domain::kernel::gotime::Time) -> Duration {
+    (crate::domain::kernel::gotime::Now() - *t).to_std().unwrap_or_default()
 }
 
 // er.getObjectInfo as a func value (method value in Go).

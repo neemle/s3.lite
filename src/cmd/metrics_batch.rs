@@ -27,7 +27,7 @@ pub struct realtimeMetricGroups {
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct batchJobMetricsReport {
     #[serde(rename = "collected")]
-    pub CollectedAt: crate::vendor::time::Time,
+    pub CollectedAt: crate::domain::kernel::gotime::Time,
     pub Jobs: HashMap<String, batchJobStatusMetric>,
 }
 

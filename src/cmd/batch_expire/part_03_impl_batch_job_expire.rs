@@ -56,7 +56,7 @@ impl BatchJobExpire {
         let lastObject = ri.get().Object.clone();
         let job = Arc::new(job.clone());
 
-        let now = Utc::now();
+        let now = crate::domain::kernel::gotime::Now();
 
         let workerSize: usize = env::Get("_MINIO_BATCH_EXPIRATION_WORKERS", &(std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1) / 2).to_string()).parse::<usize>()?;
 

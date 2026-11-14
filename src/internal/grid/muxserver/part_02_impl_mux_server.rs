@@ -128,7 +128,7 @@ impl muxServer {
                 }
                 _ = t.tick() => {
                     let lp = self.LastPing.load(Ordering::SeqCst);
-                    let last = Duration::from_secs((chrono::Utc::now().timestamp() - lp).max(0) as u64);
+                    let last = Duration::from_secs((crate::domain::kernel::gotime::Now().timestamp() - lp).max(0) as u64);
                     if last > 4 * self.clientPingInterval {
                         gridLogIf(self.ctx.clone(), anyhow!("canceling remote connection {} not seen for {:?}", self.parent.String(), last));
                         self.close();
@@ -230,7 +230,7 @@ impl muxServer {
             let err = "context canceled".to_string();
             return pongMsg { Err: Some(err), ..Default::default() };
         }
-        self.LastPing.store(chrono::Utc::now().timestamp(), Ordering::SeqCst);
+        self.LastPing.store(crate::domain::kernel::gotime::Now().timestamp(), Ordering::SeqCst);
         pongMsg::default()
     }
 

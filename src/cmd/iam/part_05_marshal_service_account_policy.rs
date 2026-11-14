@@ -58,7 +58,7 @@ pub fn marshalServiceAccountPolicy(sp: Option<&policy::Policy>) -> Result<Option
 
 impl IAMSys {
     // NewServiceAccount - create a new service account
-    pub async fn NewServiceAccount(&self, ctx: &Context, parentUser: &str, groups: Vec<String>, opts: newServiceAccountOpts) -> Result<(auth::Credentials, DateTime<Utc>)> {
+    pub async fn NewServiceAccount(&self, ctx: &Context, parentUser: &str, groups: Vec<String>, opts: newServiceAccountOpts) -> Result<(auth::Credentials, crate::domain::kernel::gotime::Time)> {
         use base64::Engine;
         if !self.Initialized() {
             return Err(errServerNotInitialized.clone().into());
@@ -162,8 +162,8 @@ impl IAMSys {
 
         if let Some(expiration) = &opts.expiration {
             let expirationInUTC = expiration.with_timezone(&Utc);
-            validateSvcExpirationInUTC(ctx, expirationInUTC)?;
-            cred.Expiration = expirationInUTC;
+            validateSvcExpirationInUTC(ctx, crate::domain::kernel::gotime::Time(expirationInUTC))?;
+            cred.Expiration = crate::domain::kernel::gotime::Time(expirationInUTC);
         }
 
         let updatedAt = self.store().AddServiceAccount(ctx, cred.clone()).await?;
@@ -180,7 +180,7 @@ pub struct updateServiceAccountOpts {
     pub status: String,
     pub name: String,
     pub description: String,
-    pub expiration: Option<DateTime<Utc>>,
+    pub expiration: Option<crate::domain::kernel::gotime::Time>,
     // parentUser, when set, is the parent the caller was authorized for; an
     // account stored under another parent is refused as absent.
     pub parentUser: String,
@@ -188,7 +188,7 @@ pub struct updateServiceAccountOpts {
 
 impl IAMSys {
     // UpdateServiceAccount - edit a service account
-    pub async fn UpdateServiceAccount(&self, ctx: &Context, accessKey: &str, opts: updateServiceAccountOpts) -> Result<DateTime<Utc>> {
+    pub async fn UpdateServiceAccount(&self, ctx: &Context, accessKey: &str, opts: updateServiceAccountOpts) -> Result<crate::domain::kernel::gotime::Time> {
         if !self.Initialized() {
             return Err(errServerNotInitialized.clone().into());
         }

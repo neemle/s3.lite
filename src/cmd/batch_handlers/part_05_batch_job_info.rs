@@ -48,9 +48,9 @@ pub struct batchJobInfo {
     #[serde(rename = "jobType", default)] // msg:"jt"
     pub JobType: String,
     #[serde(rename = "startTime", default)] // msg:"st"
-    pub StartTime: chrono::DateTime<chrono::Utc>,
+    pub StartTime: crate::domain::kernel::gotime::Time,
     #[serde(rename = "lastUpdate", default)] // msg:"lu"
-    pub LastUpdate: chrono::DateTime<chrono::Utc>,
+    pub LastUpdate: crate::domain::kernel::gotime::Time,
     #[serde(rename = "retryAttempts", default)] // msg:"ra"
     pub RetryAttempts: i64,
     #[serde(rename = "attempts", default)] // msg:"at"

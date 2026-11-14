@@ -72,7 +72,7 @@ pub struct localLocker {
     // the following are updated on every cleanup defined in lockValidityDuration
     pub readers: AtomicI32,
     pub writers: AtomicI32,
-    pub lastCleanup: PLMutex<Option<DateTime<Utc>>>, // atomic.Pointer[time.Time]
+    pub lastCleanup: PLMutex<Option<crate::domain::kernel::gotime::Time>>, // atomic.Pointer[time.Time]
     pub locksOverloaded: AtomicI64,
 }
 
@@ -371,7 +371,7 @@ pub struct lockStats {
     pub Reads: i64,
     pub LockQueue: i64,
     pub LocksAbandoned: i64,
-    pub LastCleanup: Option<DateTime<Utc>>,
+    pub LastCleanup: Option<crate::domain::kernel::gotime::Time>,
 }
 
 impl localLocker {

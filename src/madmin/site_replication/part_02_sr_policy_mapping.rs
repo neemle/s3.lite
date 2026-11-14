@@ -21,7 +21,7 @@ pub struct SRPolicyMapping {
     #[serde(rename = "policy")]
     pub Policy: String,
     #[serde(rename = "updatedAt", serialize_with = "ser_go_time")]
-    pub UpdatedAt: DateTime<Utc>,
+    pub UpdatedAt: crate::domain::kernel::gotime::Time,
 }
 
 /// SRIAMPolicy - represents an IAM policy.
@@ -31,7 +31,7 @@ pub struct SRIAMPolicy {
     #[serde(rename = "policy", with = "madmin_rawjson")]
     pub Policy: Vec<u8>, // json.RawMessage
     #[serde(rename = "updatedAt", serialize_with = "ser_go_time")]
-    pub UpdatedAt: DateTime<Utc>,
+    pub UpdatedAt: crate::domain::kernel::gotime::Time,
 }
 
 /// SRIAMUser - represents a regular (IAM) user to be replicated. A nil UserReq
@@ -82,7 +82,7 @@ pub struct SRSvcAccCreate {
     #[serde(rename = "description")]
     pub Description: String,
     #[serde(rename = "expiration", skip_serializing_if = "Option::is_none")]
-    pub Expiration: Option<DateTime<Utc>>,
+    pub Expiration: Option<crate::domain::kernel::gotime::Time>,
     #[serde(rename = "apiVersion", skip_serializing_if = "String::is_empty")]
     pub APIVersion: String,
 }
@@ -104,7 +104,7 @@ pub struct SRSvcAccUpdate {
     #[serde(rename = "sessionPolicy", with = "madmin_rawjson")]
     pub SessionPolicy: SRSessionPolicy,
     #[serde(rename = "expiration", skip_serializing_if = "Option::is_none")]
-    pub Expiration: Option<DateTime<Utc>>,
+    pub Expiration: Option<crate::domain::kernel::gotime::Time>,
 }
 
 /// SRSvcAccDelete - delete operation
@@ -152,7 +152,7 @@ pub struct ILMExpiryRule {
     #[serde(rename = "bucket")]
     pub Bucket: String,
     #[serde(rename = "updatedAt", serialize_with = "ser_go_time")]
-    pub UpdatedAt: DateTime<Utc>,
+    pub UpdatedAt: crate::domain::kernel::gotime::Time,
 }
 
 /// SRIAMItem - represents an IAM object that will be copied to a peer.
@@ -194,7 +194,7 @@ pub struct SRIAMItem {
 
     // Time at which the entity was updated
     #[serde(rename = "updatedAt", serialize_with = "ser_go_time")]
-    pub UpdatedAt: DateTime<Utc>,
+    pub UpdatedAt: crate::domain::kernel::gotime::Time,
 }
 
 // ---------------------------------------------------------------------------------------------

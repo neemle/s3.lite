@@ -122,7 +122,7 @@ pub struct restoreStage {
     // staged tells, in the order of the version's erasure distribution,
     // which drives hold every part of the copy.
     pub staged: Vec<bool>,
-    pub expiry: DateTime<Utc>,
+    pub expiry: crate::domain::kernel::gotime::Time,
     // request is set for an attempt that POST registered: days and date
     // are what it recorded. A direct caller keeps the version's own.
     pub request: bool,
@@ -209,7 +209,7 @@ impl erasureObjects {
             fi: fi.clone(),
             tmpID: mustGetUUID(),
             dataDir: mustGetUUID(),
-            expiry: lifecycle::ExpectedExpiryTime(Utc::now(), rreq.Days as isize),
+            expiry: lifecycle::ExpectedExpiryTime(crate::domain::kernel::gotime::Now(), rreq.Days as isize),
             ..Default::default()
         };
         if opts.Transition.restoreDate != "" {

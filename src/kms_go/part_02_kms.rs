@@ -147,7 +147,7 @@ pub mod kms {
     #[derive(Debug, Clone, Default)]
     pub struct KeyInfo {
         pub Name: String,
-        pub CreatedAt: DateTime<Utc>,
+        pub CreatedAt: crate::domain::kernel::gotime::Time,
         pub CreatedBy: Identity,
     }
 

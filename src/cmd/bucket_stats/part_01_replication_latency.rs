@@ -164,7 +164,7 @@ impl ReplicationLastHour {
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct BucketStatsMap {
     pub Stats: HashMap<String, BucketStats>,
-    pub Timestamp: chrono::DateTime<chrono::Utc>,
+    pub Timestamp: crate::domain::kernel::gotime::Time,
 }
 
 /// BucketStats bucket statistics

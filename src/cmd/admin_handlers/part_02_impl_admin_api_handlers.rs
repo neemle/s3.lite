@@ -316,10 +316,10 @@ impl adminAPIHandlers {
         }
 
         let mut objectAPI: Option<Arc<dyn ObjectLayer>> = None;
-        let mut execAt: Option<DateTime<Utc>> = None;
+        let mut execAt: Option<crate::domain::kernel::gotime::Time> = None;
         if serviceSig == serviceRestart {
             objectAPI = validateAdminReq(&ctx, w, r, policy::ServiceRestartAdminAction).await.0;
-            let t = Utc::now() + chrono::Duration::from_std(restartUpdateDelay).unwrap();
+            let t = crate::domain::kernel::gotime::Now() + chrono::Duration::from_std(restartUpdateDelay).unwrap();
             execAt = Some(t);
         } else if serviceSig == serviceStop {
             objectAPI = validateAdminReq(&ctx, w, r, policy::ServiceStopAdminAction).await.0;

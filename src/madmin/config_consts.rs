@@ -129,7 +129,7 @@ pub struct ConfigHistoryEntry {
     #[serde(rename = "restoreId", default)]
     pub RestoreID: String,
     #[serde(rename = "createTime", default)]
-    pub CreateTime: DateTime<Utc>,
+    pub CreateTime: crate::domain::kernel::gotime::Time,
     #[serde(rename = "data", default)]
     pub Data: String,
 }

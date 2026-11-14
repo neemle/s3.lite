@@ -22,7 +22,7 @@ pub fn buildLogEntry(ctx: &Context, subsystem: &str, message: &str, trace: Optio
         Some(req) => req,
         None => Arc::new(ReqInfo {
             API: "SYSTEM".to_string(),
-            RequestID: format!("{:X}", chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)),
+            RequestID: format!("{:X}", crate::domain::kernel::gotime::Now().timestamp_nanos_opt().unwrap_or(0)),
             ..Default::default()
         }),
     };
@@ -62,7 +62,7 @@ pub fn buildLogEntry(ctx: &Context, subsystem: &str, message: &str, trace: Optio
         Host: req.Host.clone(),
         RequestID: req.RequestID.clone(),
         UserAgent: req.UserAgent.clone(),
-        Time: chrono::Utc::now(),
+        Time: crate::domain::kernel::gotime::Now(),
         API: Some(log::API {
             Name: API,
             Args: Some(log::Args {

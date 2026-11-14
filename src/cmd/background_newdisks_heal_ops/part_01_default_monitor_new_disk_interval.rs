@@ -64,8 +64,8 @@ pub struct healingTracker {
     pub DiskIndex: i64,
     pub Path: String,
     pub Endpoint: String,
-    pub Started: DateTime<Utc>,
-    pub LastUpdate: DateTime<Utc>,
+    pub Started: crate::domain::kernel::gotime::Time,
+    pub LastUpdate: crate::domain::kernel::gotime::Time,
 
     pub ObjectsTotalCount: u64,
     pub ObjectsTotalSize: u64,
@@ -148,7 +148,7 @@ pub fn initHealingTracker(disk: Arc<dyn StorageAPI>, healID: &str) -> healingTra
     h.HealID = healID.to_string();
     h.Path = disk.String();
     h.Endpoint = disk.Endpoint().String();
-    h.Started = Utc::now();
+    h.Started = crate::domain::kernel::gotime::Now();
     let (poolIdx, setIdx, diskIdx) = disk.GetDiskLoc();
     (h.PoolIndex, h.SetIndex, h.DiskIndex) = (poolIdx as i64, setIdx as i64, diskIdx as i64);
     h
@@ -175,7 +175,7 @@ impl healingTracker {
         self.Bucket = String::new();
     }
 
-    pub fn getLastUpdate(&self) -> DateTime<Utc> {
+    pub fn getLastUpdate(&self) -> crate::domain::kernel::gotime::Time {
         let _g = self.mu.read();
 
         self.LastUpdate
@@ -263,7 +263,7 @@ impl healingTracker {
                     }
                 }
             }
-            self.LastUpdate = Utc::now();
+            self.LastUpdate = crate::domain::kernel::gotime::Now();
             htrackerBytes = self.MarshalMsg(Vec::new());
         }
         let htrackerBytes = htrackerBytes?;
@@ -412,7 +412,7 @@ impl sharedHealingTracker {
     }
 
     // Read accessors for the fields that the heal loop only reads.
-    pub fn Started(&self) -> DateTime<Utc> {
+    pub fn Started(&self) -> crate::domain::kernel::gotime::Time {
         self.inner.read().Started
     }
 
@@ -432,7 +432,7 @@ impl sharedHealingTracker {
         self.inner.write().resetHealing()
     }
 
-    pub fn getLastUpdate(&self) -> DateTime<Utc> {
+    pub fn getLastUpdate(&self) -> crate::domain::kernel::gotime::Time {
         self.inner.read().getLastUpdate()
     }
 

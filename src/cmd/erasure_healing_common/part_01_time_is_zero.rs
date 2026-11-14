@@ -8,9 +8,9 @@ use crate::vendor::context::{self, Context};
 use crate::madmin;
 use super::*;
 
-// time.Time.IsZero() (year 1, or the chrono default epoch)
-pub(super) fn time_IsZero(t: &DateTime<Utc>) -> bool {
-    (t.timestamp() == -62135596800 && t.timestamp_subsec_nanos() == 0) || (t.timestamp() == 0 && t.timestamp_subsec_nanos() == 0)
+// time.Time.IsZero() (only year 1; the unix epoch is timeSentinel, a real time)
+pub(super) fn time_IsZero(t: &crate::domain::kernel::gotime::Time) -> bool {
+    t.IsZero()
 }
 
 pub fn commonETags(etags: &[String]) -> (String, i64) {
@@ -49,7 +49,7 @@ pub fn commonETags(etags: &[String]) -> (String, i64) {
 }
 
 // commonTime returns a maximally occurring time from a list of time.
-pub fn commonTimeAndOccurrence(times: &[DateTime<Utc>], group: Duration) -> (DateTime<Utc>, i64) {
+pub fn commonTimeAndOccurrence(times: &[crate::domain::kernel::gotime::Time], group: Duration) -> (crate::domain::kernel::gotime::Time, i64) {
     let mut timeOccurrenceMap: HashMap<i64, i64> = HashMap::with_capacity(times.len());
     let groupNano = group.as_nanos() as i64;
     // Ignore the uuid sentinel and count the rest.
@@ -97,12 +97,12 @@ pub fn commonTimeAndOccurrence(times: &[DateTime<Utc>], group: Duration) -> (Dat
     }
 
     // Return the collected common max time, with maxima
-    (DateTime::<Utc>::from_timestamp_nanos(latest), maxima)
+    (crate::domain::kernel::gotime::Time(DateTime::<Utc>::from_timestamp_nanos(latest)), maxima)
 }
 
 // commonTime returns a maximally occurring time from a list of time if it
 // occurs >= quorum, else return timeSentinel
-pub fn commonTime(modTimes: &[DateTime<Utc>], quorum: i64) -> DateTime<Utc> {
+pub fn commonTime(modTimes: &[crate::domain::kernel::gotime::Time], quorum: i64) -> crate::domain::kernel::gotime::Time {
     let (modTime, count) = commonTimeAndOccurrence(modTimes, Duration::ZERO);
     if count >= quorum {
         return modTime;
@@ -120,12 +120,12 @@ pub fn commonETag(etags: &[String], quorum: i64) -> String {
 }
 
 // Beginning of unix time is treated as sentinel value here.
-pub static timeSentinel: Lazy<DateTime<Utc>> = Lazy::new(|| DateTime::<Utc>::from_timestamp_nanos(0));
-pub static timeSentinel1970: Lazy<DateTime<Utc>> = Lazy::new(|| DateTime::<Utc>::from_timestamp_nanos(1)); // 1970 used for special cases when xlmeta.version == 0
+pub static timeSentinel: Lazy<crate::domain::kernel::gotime::Time> = Lazy::new(|| crate::domain::kernel::gotime::Time::epoch());
+pub static timeSentinel1970: Lazy<crate::domain::kernel::gotime::Time> = Lazy::new(|| crate::domain::kernel::gotime::Time::from_unix(0, 1).unwrap_or_default()); // 1970 used for special cases when xlmeta.version == 0
 
 // Boot modTimes up to disk count, setting the value to time sentinel.
-pub fn bootModtimes(diskCount: usize) -> Vec<DateTime<Utc>> {
-    let mut modTimes: Vec<DateTime<Utc>> = vec![timeSentinel.clone(); diskCount];
+pub fn bootModtimes(diskCount: usize) -> Vec<crate::domain::kernel::gotime::Time> {
+    let mut modTimes: Vec<crate::domain::kernel::gotime::Time> = vec![timeSentinel.clone(); diskCount];
     // Boots up all the modtimes.
     for i in 0..modTimes.len() {
         modTimes[i] = timeSentinel.clone();
@@ -162,7 +162,7 @@ pub fn listObjectETags(partsMetadata: &[FileInfo], errs: &[Option<Error>], quoru
 
 // Extracts list of times from FileInfo slice and returns, skips
 // slice elements which have errors.
-pub fn listObjectModtimes(partsMetadata: &[FileInfo], errs: &[Option<Error>]) -> Vec<DateTime<Utc>> {
+pub fn listObjectModtimes(partsMetadata: &[FileInfo], errs: &[Option<Error>]) -> Vec<crate::domain::kernel::gotime::Time> {
     let mut modTimes = bootModtimes(partsMetadata.len());
     for (index, metadata) in partsMetadata.iter().enumerate() {
         if errs[index].is_some() {
@@ -207,7 +207,7 @@ pub fn filterOnlineDisksInplace(fi: &FileInfo, partsMetadata: &[FileInfo], onlin
 // - a slice of disks where disk having 'older' xl.meta (or nothing)
 // are set to nil.
 // - latest (in time) of the maximally occurring modTime(s), which has at least quorum occurrences.
-pub fn listOnlineDisks(disks: &[Option<Arc<dyn StorageAPI>>], partsMetadata: &[FileInfo], errs: &[Option<Error>], quorum: i64) -> (Vec<Option<Arc<dyn StorageAPI>>>, DateTime<Utc>, String) {
+pub fn listOnlineDisks(disks: &[Option<Arc<dyn StorageAPI>>], partsMetadata: &[FileInfo], errs: &[Option<Error>], quorum: i64) -> (Vec<Option<Arc<dyn StorageAPI>>>, crate::domain::kernel::gotime::Time, String) {
     let mut onlineDisks: Vec<Option<Arc<dyn StorageAPI>>> = vec![None; disks.len()];
 
     // List all the file commit ids from parts metadata.

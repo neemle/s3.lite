@@ -27,8 +27,8 @@ fn uid(s: &str) -> [u8; 16] {
     hex::decode(h).unwrap().try_into().unwrap()
 }
 
-fn mt() -> DateTime<Utc> {
-    Utc.timestamp_opt(1_700_000_000, 123_456_789).unwrap()
+fn mt() -> silo::vendor::time::Time {
+    Utc.timestamp_opt(1_700_000_000, 123_456_789).unwrap().into()
 }
 
 fn mt_nanos() -> i64 {
@@ -243,7 +243,7 @@ fn file_info() -> FileInfo {
 #[test]
 fn go_vectors_file_info_bucket_metadata_pool_meta() {
     msgp_vector!("FileInfo", FileInfo, file_info());
-    // The zero FileInfo: Go time.Time{} is year 1, Rust DateTime default is 1970; decode must give back Go's bytes.
+    // The zero FileInfo: Go time.Time{} is year 1 and so is the default Time; decode must give back Go's bytes.
     let go = vec_bytes("FileInfo_empty");
     let mut dec = FileInfo::default();
     assert!(dec.UnmarshalMsg(&go).unwrap().is_empty());
@@ -337,7 +337,7 @@ fn go_vectors_xl_meta_containers() {
     let vid3 = "01234567-89ab-cdef-0123-456789abcdef";
     let dd1 = "fedcba98-7654-3210-fedc-ba9876543210";
     let dd2 = "0f0e0d0c-0b0a-0908-0706-050403020100";
-    let mkfi = |vid: &str, dd: &str, size: i64, modt: DateTime<Utc>, data: Option<&[u8]>, parts: Vec<ObjectPartInfo>, meta: (&str, &str)| FileInfo {
+    let mkfi = |vid: &str, dd: &str, size: i64, modt: silo::vendor::time::Time, data: Option<&[u8]>, parts: Vec<ObjectPartInfo>, meta: (&str, &str)| FileInfo {
         Volume: "bucket".into(),
         Name: "obj".into(),
         VersionID: if vid == "null" { String::new() } else { vid.into() },

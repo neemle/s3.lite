@@ -225,7 +225,7 @@ impl SiteReplicationSys {
 
                 if let Some(lc) = &meta.lifecycleConfig {
                     if lc.HasExpiry() {
-                        let mut updatedAt = chrono::DateTime::<chrono::Utc>::default();
+                        let mut updatedAt = crate::domain::kernel::gotime::Time::default();
                         if let Some(t) = lc.ExpiryUpdatedAt {
                             updatedAt = t;
                         }

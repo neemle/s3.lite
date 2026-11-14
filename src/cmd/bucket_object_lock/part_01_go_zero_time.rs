@@ -28,23 +28,23 @@ use super::*;
 
 
 
-// time.Time{} (year 1); the chrono default (unix epoch) is treated as unset as well.
-pub(super) fn goZeroTime() -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 0).unwrap()
+// time.Time{} (year 1).
+pub(super) fn goZeroTime() -> crate::domain::kernel::gotime::Time {
+    crate::domain::kernel::gotime::Time(Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 0).unwrap())
 }
 
 // time.Time.IsZero()
-pub(super) fn time_IsZero(t: &DateTime<Utc>) -> bool {
-    (t.timestamp() == -62135596800 && t.timestamp_subsec_nanos() == 0) || (t.timestamp() == 0 && t.timestamp_subsec_nanos() == 0)
+pub(super) fn time_IsZero(t: &crate::domain::kernel::gotime::Time) -> bool {
+    t.IsZero()
 }
 
 // time.Parse(time.RFC3339Nano, s)
-pub(super) fn parseRFC3339Nano(s: &str) -> Result<DateTime<Utc>> {
-    Ok(DateTime::parse_from_rfc3339(s)?.with_timezone(&Utc))
+pub(super) fn parseRFC3339Nano(s: &str) -> Result<crate::domain::kernel::gotime::Time> {
+    Ok(crate::domain::kernel::gotime::Time(DateTime::parse_from_rfc3339(s)?.with_timezone(&Utc)))
 }
 
 // t.Format(time.RFC3339Nano)
-pub(super) fn formatRFC3339Nano(t: &DateTime<Utc>) -> String {
+pub(super) fn formatRFC3339Nano(t: &crate::domain::kernel::gotime::Time) -> String {
     t.to_rfc3339_opts(SecondsFormat::AutoSi, true)
 }
 

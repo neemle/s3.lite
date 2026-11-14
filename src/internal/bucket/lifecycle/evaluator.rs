@@ -91,7 +91,7 @@ impl Evaluator {
     }
 
     /// eval will return a lifecycle event for each object in objs for a given time.
-    pub fn eval(&self, objs: &[ObjectOpts], now: DateTime<Utc>) -> Vec<Event> {
+    pub fn eval(&self, objs: &[ObjectOpts], now: crate::domain::kernel::gotime::Time) -> Vec<Event> {
         let mut events: Vec<Event> = vec![Event::default(); objs.len()];
         let mut newerNoncurrentVersions: isize = 0;
         'loop_: for (i, obj) in objs.iter().enumerate() {
@@ -150,6 +150,6 @@ impl Evaluator {
         if objs.len() as isize != objs[0].NumVersions {
             return Err(anyhow!("number of versions mismatch, expected {}, got {}", objs[0].NumVersions, objs.len()));
         }
-        Ok(self.eval(objs, Utc::now()))
+        Ok(self.eval(objs, crate::domain::kernel::gotime::Now()))
     }
 }

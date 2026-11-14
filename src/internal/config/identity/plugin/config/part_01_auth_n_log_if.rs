@@ -149,7 +149,7 @@ impl Args {
 
 #[derive(Clone, Default)]
 pub struct serviceRTTMinuteStats {
-    pub statsTime: DateTime<Utc>,
+    pub statsTime: crate::domain::kernel::gotime::Time,
     pub rttMsSum: f64,
     pub maxRttMs: f64,
     pub successRequestCount: i64,
@@ -157,8 +157,8 @@ pub struct serviceRTTMinuteStats {
 }
 
 pub struct metricsInner {
-    pub LastCheckSuccess: DateTime<Utc>,
-    pub LastCheckFailure: DateTime<Utc>,
+    pub LastCheckSuccess: crate::domain::kernel::gotime::Time,
+    pub LastCheckFailure: crate::domain::kernel::gotime::Time,
     pub lastFullMinute: serviceRTTMinuteStats,
     pub currentMinute: serviceRTTMinuteStats,
 }
@@ -170,7 +170,7 @@ pub struct metrics {
 
 impl metricsInner {
     // Assumes the caller has h.Lock()'ed
-    pub fn updateLastFullMinute(&mut self, currReqMinute: DateTime<Utc>) {
+    pub fn updateLastFullMinute(&mut self, currReqMinute: crate::domain::kernel::gotime::Time) {
         // Assumes the caller has h.Lock()'ed
         self.lastFullMinute = self.currentMinute.clone();
         self.currentMinute = serviceRTTMinuteStats {
@@ -181,22 +181,22 @@ impl metricsInner {
 }
 
 impl metrics {
-    pub fn setConnSuccess(&self, reqStartTime: DateTime<Utc>) {
+    pub fn setConnSuccess(&self, reqStartTime: crate::domain::kernel::gotime::Time) {
         let mut h = self.Mutex.lock();
         h.LastCheckSuccess = reqStartTime;
     }
 
-    pub fn setConnFailure(&self, reqStartTime: DateTime<Utc>) {
+    pub fn setConnFailure(&self, reqStartTime: crate::domain::kernel::gotime::Time) {
         let mut h = self.Mutex.lock();
         h.LastCheckFailure = reqStartTime;
     }
 
-    pub fn updateLastFullMinute(&self, currReqMinute: DateTime<Utc>) {
+    pub fn updateLastFullMinute(&self, currReqMinute: crate::domain::kernel::gotime::Time) {
         // Assumes the caller has h.Lock()'ed
         self.Mutex.lock().updateLastFullMinute(currReqMinute);
     }
 
-    pub fn accumRequestRTT(&self, reqStartTime: DateTime<Utc>, rttMs: f64, isSuccess: bool) {
+    pub fn accumRequestRTT(&self, reqStartTime: crate::domain::kernel::gotime::Time, rttMs: f64, isSuccess: bool) {
         let mut h = self.Mutex.lock();
 
         // Update connectivity times
@@ -215,7 +215,7 @@ impl metrics {
         if reqTimeMinute > h.currentMinute.statsTime {
             // Drop the last full minute now, since we got a request for a time we
             // are not yet tracking.
-            h.updateLastFullMinute(reqTimeMinute);
+            h.updateLastFullMinute(crate::domain::kernel::gotime::Time(reqTimeMinute));
         }
         let entry: &mut serviceRTTMinuteStats;
         if reqTimeMinute == h.currentMinute.statsTime {
@@ -336,8 +336,8 @@ pub fn New(shutdownCtx: CancellationToken, args: Args) -> Option<Arc<AuthNPlugin
         shutdownCtx,
         serviceMetrics: Arc::new(metrics {
             Mutex: parking_lot::Mutex::new(metricsInner {
-                LastCheckSuccess: Utc.timestamp_opt(0, 0).unwrap(),
-                LastCheckFailure: Utc.timestamp_opt(0, 0).unwrap(),
+                LastCheckSuccess: crate::domain::kernel::gotime::Time::epoch(),
+                LastCheckFailure: crate::domain::kernel::gotime::Time::epoch(),
                 lastFullMinute: serviceRTTMinuteStats::default(),
                 currentMinute: serviceRTTMinuteStats::default(),
             }),

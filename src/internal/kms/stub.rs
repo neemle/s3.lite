@@ -30,8 +30,8 @@ use crate::internal::madmin;
 use crate::internal::pkg::wildcard;
 
 // StubCreatedAt is a constant timestamp for testing
-pub static StubCreatedAt: Lazy<chrono::DateTime<chrono::Utc>> =
-    Lazy::new(|| chrono::Utc.with_ymd_and_hms(2024, 1, 1, 15, 0, 0).unwrap());
+pub static StubCreatedAt: Lazy<crate::domain::kernel::gotime::Time> =
+    Lazy::new(|| crate::domain::kernel::gotime::Time(chrono::Utc.with_ymd_and_hms(2024, 1, 1, 15, 0, 0).unwrap()));
 // StubCreatedBy is a constant created identity for testing
 pub static StubCreatedBy: &str = "Silo";
 

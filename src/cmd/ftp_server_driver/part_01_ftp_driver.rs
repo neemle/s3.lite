@@ -83,10 +83,10 @@ impl minioFileInfo {
     }
 }
 
-pub static minFileDate: Lazy<chrono::DateTime<chrono::Utc>> = Lazy::new(|| chrono::TimeZone::with_ymd_and_hms(&chrono::Utc, 1980, 1, 1, 0, 0, 0).unwrap()); // Workaround for Filezilla
+pub static minFileDate: Lazy<crate::domain::kernel::gotime::Time> = Lazy::new(|| crate::domain::kernel::gotime::Time(chrono::TimeZone::with_ymd_and_hms(&chrono::Utc, 1980, 1, 1, 0, 0, 0).unwrap())); // Workaround for Filezilla
 
 impl minioFileInfo {
-    pub fn ModTime(&self) -> chrono::DateTime<chrono::Utc> {
+    pub fn ModTime(&self) -> crate::domain::kernel::gotime::Time {
         let m = self;
         if !m.info.LastModified.IsZero() {
             return m.info.LastModified;
@@ -118,7 +118,7 @@ pub fn ftpTrace(s: &ftp::Context, startTime: Instant, source: &str, objPath: &st
     }
     madmin::TraceInfo {
         TraceType: madmin::TraceFTP,
-        Time: chrono::Utc::now() - chrono::Duration::from_std(startTime.elapsed()).unwrap_or_default(), // TODO(port): startTime is time.Time in Go
+        Time: crate::domain::kernel::gotime::Now() - chrono::Duration::from_std(startTime.elapsed()).unwrap_or_default(), // TODO(port): startTime is time.Time in Go
         NodeName: globalLocalNodeName.read().clone(),
         FuncName: s.Cmd.clone(),
         Duration: startTime.elapsed(),

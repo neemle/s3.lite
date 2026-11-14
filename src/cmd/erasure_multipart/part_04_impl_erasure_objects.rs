@@ -70,7 +70,7 @@ impl erasureObjects {
 
         let partSuffix = format!("part.{}", partID);
         // Random UUID and timestamp for temporary part file.
-        let tmpPart = format!("{}x{}", mustGetUUID(), Utc::now().timestamp_nanos_opt().unwrap_or_default());
+        let tmpPart = format!("{}x{}", mustGetUUID(), crate::domain::kernel::gotime::Now().timestamp_nanos_opt().unwrap_or_default());
         let tmpPartPath = pathJoin(&[&tmpPart, &partSuffix]);
 
         // Delete the temporary object part. If PutObjectPart succeeds there would be nothing to delete.

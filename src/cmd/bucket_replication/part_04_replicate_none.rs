@@ -172,12 +172,12 @@ pub fn getReplicationAction(oi1: &ObjectInfo, oi2: &minio::ObjectInfo, opType: r
 /// destination version still holds Object Lock retention.
 #[async_trait::async_trait]
 pub trait objectRetentionGetter: Send + Sync {
-    async fn GetObjectRetention(&self, ctx: &Context, bucketName: &str, objectName: &str, versionID: &str) -> Result<(Option<minio::RetentionMode>, Option<DateTime<Utc>>)>;
+    async fn GetObjectRetention(&self, ctx: &Context, bucketName: &str, objectName: &str, versionID: &str) -> Result<(Option<minio::RetentionMode>, Option<crate::domain::kernel::gotime::Time>)>;
 }
 
 #[async_trait::async_trait]
 impl objectRetentionGetter for TargetClient {
-    async fn GetObjectRetention(&self, ctx: &Context, bucketName: &str, objectName: &str, versionID: &str) -> Result<(Option<minio::RetentionMode>, Option<DateTime<Utc>>)> {
+    async fn GetObjectRetention(&self, ctx: &Context, bucketName: &str, objectName: &str, versionID: &str) -> Result<(Option<minio::RetentionMode>, Option<crate::domain::kernel::gotime::Time>)> {
         self.Client.GetObjectRetention(ctx, bucketName, objectName, versionID).await
     }
 }

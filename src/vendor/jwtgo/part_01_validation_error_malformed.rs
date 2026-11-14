@@ -92,7 +92,7 @@ pub trait Claims {
 }
 
 pub(super) fn now() -> i64 {
-    chrono::Utc::now().timestamp()
+    crate::domain::kernel::gotime::Now().timestamp()
 }
 
 pub(super) fn is_zero_i64(v: &i64) -> bool {

@@ -32,7 +32,7 @@ impl erasureServerPools {
 
         let mut vc: Option<versioning::Versioning> = None;
         let mut lc: Option<lifecycle::Lifecycle> = None;
-        let mut lifecycleUpdatedAt = Utc::now(); // zero value
+        let mut lifecycleUpdatedAt = crate::domain::kernel::gotime::Now(); // zero value
         let mut lr = objectlock::Retention::default();
         let mut rcfg: Option<replication::Config> = None;
         if bucket != minioMetaBucket {

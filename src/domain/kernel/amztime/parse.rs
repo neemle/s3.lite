@@ -38,28 +38,28 @@ fn strip_weekday(s: &str) -> Option<&str> {
     rest.strip_prefix(", ")
 }
 
-fn parse_layout(layout: &str, s: &str) -> Option<DateTime<Utc>> {
+fn parse_layout(layout: &str, s: &str) -> Option<crate::domain::kernel::gotime::Time> {
     let (layout, s) = match layout.strip_prefix("%a, ") {
         Some(l) => (l, strip_weekday(s)?),
         None => (layout, s),
     };
     if let Ok(t) = NaiveDateTime::parse_from_str(s, layout) {
-        return Some(Utc.from_utc_datetime(&t));
+        return Some(crate::domain::kernel::gotime::Time(Utc.from_utc_datetime(&t)));
     }
     if let Ok(t) = DateTime::parse_from_str(s, layout) {
-        return Some(t.with_timezone(&Utc));
+        return Some(crate::domain::kernel::gotime::Time(t.with_timezone(&Utc)));
     }
     // chrono does not parse "%Z" names; fall back to RFC2822 for textual zones
     if layout.contains("%Z") {
         if let Ok(t) = DateTime::parse_from_rfc2822(s) {
-            return Some(t.with_timezone(&Utc));
+            return Some(crate::domain::kernel::gotime::Time(t.with_timezone(&Utc)));
         }
     }
     None
 }
 
 /// Parse parses date string via supported amz date formats.
-pub fn Parse(amzDateStr: &str) -> Result<DateTime<Utc>> {
+pub fn Parse(amzDateStr: &str) -> Result<crate::domain::kernel::gotime::Time> {
     for dateFormat in amzDateFormats {
         if let Some(amzDate) = parse_layout(dateFormat, amzDateStr) {
             return Ok(amzDate);
@@ -83,7 +83,7 @@ pub const httpTimeFormats: &[&str] = &[
 /// ParseHeader parses http.TimeFormat with an acceptable
 /// extension for http.TimeFormat - return time might be zero
 /// if the timeStr is invalid.
-pub fn ParseHeader(timeStr: &str) -> Result<DateTime<Utc>> {
+pub fn ParseHeader(timeStr: &str) -> Result<crate::domain::kernel::gotime::Time> {
     for dateFormat in httpTimeFormats {
         let (layout, s) = match dateFormat.strip_prefix("%a, ") {
             Some(l) => match strip_weekday(timeStr) {
@@ -93,7 +93,7 @@ pub fn ParseHeader(timeStr: &str) -> Result<DateTime<Utc>> {
             None => (*dateFormat, timeStr),
         };
         if let Ok(t) = NaiveDateTime::parse_from_str(s, layout) {
-            return Ok(Utc.from_utc_datetime(&t));
+            return Ok(crate::domain::kernel::gotime::Time(Utc.from_utc_datetime(&t)));
         }
     }
     Err(anyhow!("malformed date"))
@@ -101,14 +101,14 @@ pub fn ParseHeader(timeStr: &str) -> Result<DateTime<Utc>> {
 
 /// ParseReplicationTS parse http.TimeFormat first
 /// will try time.RFC3339Nano when parse http.TimeFormat failed
-pub fn ParseReplicationTS(str: &str) -> Result<DateTime<Utc>> {
+pub fn ParseReplicationTS(str: &str) -> Result<crate::domain::kernel::gotime::Time> {
     let http = strip_weekday(str)
         .and_then(|rest| NaiveDateTime::parse_from_str(rest, &http_TimeFormat["%a, ".len()..]).ok());
     match http {
-        Some(tm) => Ok(Utc.from_utc_datetime(&tm)),
+        Some(tm) => Ok(crate::domain::kernel::gotime::Time(Utc.from_utc_datetime(&tm))),
         None => {
             let tm = DateTime::parse_from_rfc3339(str)?;
-            Ok(tm.with_timezone(&Utc))
+            Ok(crate::domain::kernel::gotime::Time(tm.with_timezone(&Utc)))
         }
     }
 }

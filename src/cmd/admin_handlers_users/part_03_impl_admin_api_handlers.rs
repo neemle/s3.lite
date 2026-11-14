@@ -29,7 +29,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        let res: Result<DateTime<Utc>> = match status.as_str() {
+        let res: Result<crate::domain::kernel::gotime::Time> = match status.as_str() {
             s if s == statusEnabled => globalIAMSys.SetGroupStatus(&ctx, &group, true).await,
             s if s == statusDisabled => globalIAMSys.SetGroupStatus(&ctx, &group, false).await,
             _ => Err(errInvalidArgument.clone_err()),

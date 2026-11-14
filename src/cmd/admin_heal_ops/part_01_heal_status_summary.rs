@@ -60,7 +60,7 @@ pub struct healSequenceStatus {
     #[serde(rename = "Detail", default, skip_serializing_if = "String::is_empty")]
     pub FailureDetail: String,
     #[serde(rename = "StartTime")]
-    pub StartTime: DateTime<Utc>,
+    pub StartTime: crate::domain::kernel::gotime::Time,
 
     // settings for the heal sequence
     #[serde(rename = "Settings")]

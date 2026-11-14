@@ -90,9 +90,9 @@ pub const rebalFailed: rebalStatus = rebalStatus(4);
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct rebalanceInfo {
     #[serde(rename = "startTs")]
-    pub StartTime: DateTime<Utc>, // Time at which rebalance-start was issued
+    pub StartTime: crate::domain::kernel::gotime::Time, // Time at which rebalance-start was issued
     #[serde(rename = "stopTs")]
-    pub EndTime: DateTime<Utc>, // Time at which rebalance operation completed or rebalance-stop was called
+    pub EndTime: crate::domain::kernel::gotime::Time, // Time at which rebalance operation completed or rebalance-stop was called
     #[serde(rename = "status")]
     pub Status: rebalStatus, // Current state of rebalance operation. One of Started|Stopped|Completed|Failed.
 }
@@ -101,7 +101,7 @@ pub struct rebalanceInfo {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct rebalanceMeta {
     #[serde(rename = "stopTs")]
-    pub StoppedAt: DateTime<Utc>, // Time when rebalance-stop was issued.
+    pub StoppedAt: crate::domain::kernel::gotime::Time, // Time when rebalance-stop was issued.
     #[serde(rename = "id")]
     pub ID: String, // ID of the ongoing rebalance operation
     #[serde(rename = "pf")]
@@ -110,10 +110,9 @@ pub struct rebalanceMeta {
     pub PoolStats: Vec<Option<rebalanceStats>>, // Per-pool rebalance stats keyed by pool index
 }
 
-// Go time.Time zero value: chrono's Default (epoch) stands in for it here.
-pub(super) fn rebal_time_is_zero(t: &DateTime<Utc>) -> bool {
-    // the wire form of an unset time is Go's zero time (year 1), the Rust side keeps the epoch
-    msgp::timeIsGoZero(t)
+// Go time.Time zero value.
+pub(super) fn rebal_time_is_zero(t: &crate::domain::kernel::gotime::Time) -> bool {
+    t.IsZero()
 }
 
 pub static errRebalanceNotStarted: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("rebalance not started");
@@ -212,7 +211,7 @@ impl erasureServerPools {
         }
         r.PercentFreeGoal = totalFree as f64 / totalCap as f64;
 
-        let now = Utc::now();
+        let now = crate::domain::kernel::gotime::Now();
         for idx in 0..self.serverPools.len() {
             r.PoolStats[idx] = Some(rebalanceStats {
                 Buckets: buckets.to_vec(),

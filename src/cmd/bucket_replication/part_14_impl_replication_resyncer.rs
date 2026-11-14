@@ -335,7 +335,7 @@ impl replicationResyncer {
     }
 }
 
-pub fn replicationResyncTrace(resyncID: &str, startTime: DateTime<Utc>, duration: Duration, path: &str, err: Option<&Error>, sz: i64) -> madmin::TraceInfo {
+pub fn replicationResyncTrace(resyncID: &str, startTime: crate::domain::kernel::gotime::Time, duration: Duration, path: &str, err: Option<&Error>, sz: i64) -> madmin::TraceInfo {
     let mut errStr = String::new();
     if let Some(err) = err {
         errStr = err.to_string();

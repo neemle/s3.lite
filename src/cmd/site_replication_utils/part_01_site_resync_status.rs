@@ -82,7 +82,7 @@ pub const siteResyncPrefix: &str = const_format::concatcp!(bucketMetaPrefix, "/s
 #[derive(Debug, Clone, Default)]
 pub struct resyncState {
     pub resyncID: String,
-    pub LastSaved: DateTime<Utc>,
+    pub LastSaved: crate::domain::kernel::gotime::Time,
 }
 
 // guarded by siteResyncMetrics.RWMutex
@@ -154,7 +154,7 @@ impl siteResyncMetrics {
             let rs = loadSiteResyncMetadata(&objAPI, &peer.DeploymentID).await?;
             let mut g = sm.RWMutex.write();
             if !g.peerResyncMap.contains_key(&peer.DeploymentID) {
-                g.peerResyncMap.insert(peer.DeploymentID.clone(), resyncState { resyncID: rs.ResyncID.clone(), LastSaved: DateTime::<Utc>::default() });
+                g.peerResyncMap.insert(peer.DeploymentID.clone(), resyncState { resyncID: rs.ResyncID.clone(), LastSaved: crate::domain::kernel::gotime::Time::default() });
                 g.resyncStatus.insert(rs.ResyncID.clone(), rs);
             }
         }
@@ -251,7 +251,7 @@ impl siteResyncMetrics {
         let mut g = sm.RWMutex.write(); // defer sm.Unlock()
         match s.Status {
             ResyncStarted => {
-                g.peerResyncMap.insert(s.DeplID.clone(), resyncState { resyncID: s.ResyncID.clone(), LastSaved: DateTime::<Utc>::default() });
+                g.peerResyncMap.insert(s.DeplID.clone(), resyncState { resyncID: s.ResyncID.clone(), LastSaved: crate::domain::kernel::gotime::Time::default() });
                 g.resyncStatus.insert(s.ResyncID.clone(), s.clone());
             }
             ResyncCompleted | ResyncCanceled | ResyncFailed => {

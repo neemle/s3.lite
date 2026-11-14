@@ -145,16 +145,8 @@ pub async fn fetchSubSysTargets(
                     continue;
                 }
                 args.TLS.RootCAs = transportRootCAs(&transport);
-                #[cfg(feature = "kafka")]
-                {
-                    let t = target::NewKafkaTarget(&id, args, Arc::new(logOnceIf))?;
-                    targets.push(t);
-                }
-                #[cfg(not(feature = "kafka"))]
-                {
-                    // TODO(port): Kafka notify target requires the `kafka` feature (rdkafka).
-                    return Err(anyhow!("kafka notification target `{}` is not supported in this build (feature `kafka` disabled)", id));
-                }
+                let t = target::NewKafkaTarget(&id, args, Arc::new(logOnceIf))?;
+                targets.push(t);
             }
         }
 
@@ -363,6 +355,5 @@ impl_event_target!(
     target::RedisTarget,
     target::WebhookTarget,
 );
-#[cfg(feature = "kafka")]
 impl_event_target!(target::KafkaTarget);
 

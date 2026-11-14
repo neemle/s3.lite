@@ -233,7 +233,7 @@ pub struct File {
     pub Comment: String,
     pub Flags: u16,
     pub Method: u16,
-    pub Modified: DateTime<Utc>,
+    pub Modified: crate::domain::kernel::gotime::Time,
     pub CRC32: u32,
     pub CompressedSize64: u64,
     pub UncompressedSize64: u64,

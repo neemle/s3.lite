@@ -195,7 +195,7 @@ impl xlMetaV2Version {
     }
 
     /// getModTime will return the ModTime of the underlying version.
-    pub fn getModTime(&self) -> chrono::DateTime<chrono::Utc> {
+    pub fn getModTime(&self) -> crate::domain::kernel::gotime::Time {
         let j = self;
         if j.Type == ObjectType {
             return timeUnixNano(j.ObjectV2.as_ref().unwrap().ModTime);
@@ -204,7 +204,7 @@ impl xlMetaV2Version {
         } else if j.Type == LegacyType {
             return j.ObjectV1.as_ref().unwrap().Stat.ModTime.clone();
         }
-        chrono::DateTime::<chrono::Utc>::default()
+        crate::domain::kernel::gotime::Time::default()
     }
 
     /// getVersionID will return the versionID of the underlying version.

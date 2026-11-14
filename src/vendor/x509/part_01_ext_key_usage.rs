@@ -202,8 +202,8 @@ pub struct Certificate {
     pub SerialNumber: String,
     pub Issuer: Name,
     pub Subject: Name,
-    pub NotBefore: chrono::DateTime<chrono::Utc>,
-    pub NotAfter: chrono::DateTime<chrono::Utc>,
+    pub NotBefore: crate::domain::kernel::gotime::Time,
+    pub NotAfter: crate::domain::kernel::gotime::Time,
     pub KeyUsage: KeyUsage,
 
     /// Extensions contains raw X.509 extensions: (dotted OID, critical, DER value).
@@ -245,8 +245,8 @@ impl Default for Certificate {
             SerialNumber: String::new(),
             Issuer: Name::default(),
             Subject: Name::default(),
-            NotBefore: epoch,
-            NotAfter: epoch,
+            NotBefore: crate::domain::kernel::gotime::Time(epoch),
+            NotAfter: crate::domain::kernel::gotime::Time(epoch),
             KeyUsage: 0,
             Extensions: Vec::new(),
             ExtKeyUsage: Vec::new(),
@@ -272,8 +272,8 @@ pub(super) fn parseDER(der: &[u8]) -> Result<X509Certificate<'_>> {
     }
 }
 
-pub(super) fn toTime(ts: i64) -> chrono::DateTime<chrono::Utc> {
-    chrono::DateTime::<chrono::Utc>::from_timestamp(ts, 0).unwrap_or_else(|| chrono::DateTime::<chrono::Utc>::from_timestamp(0, 0).unwrap())
+pub(super) fn toTime(ts: i64) -> crate::domain::kernel::gotime::Time {
+    crate::domain::kernel::gotime::Time(chrono::DateTime::<chrono::Utc>::from_timestamp(ts, 0).unwrap_or_else(|| chrono::DateTime::<chrono::Utc>::from_timestamp(0, 0).unwrap()))
 }
 
 /// ParseCertificate parses a single certificate from the given ASN.1 DER data.

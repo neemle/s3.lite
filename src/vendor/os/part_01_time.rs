@@ -7,7 +7,7 @@ use std::io::{Read as _, Seek as _, Write as _};
 use std::sync::atomic::{AtomicBool, Ordering};
 use super::*;
 
-pub type Time = DateTime<Utc>;
+pub type Time = crate::domain::kernel::gotime::Time;
 
 // ---------------------------------------------------------------------------------------------
 // Sentinel errors

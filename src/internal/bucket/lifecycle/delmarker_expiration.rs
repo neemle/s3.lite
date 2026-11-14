@@ -69,7 +69,7 @@ impl xml_Marshaler for DelMarkerExpiration {
 impl DelMarkerExpiration {
     /// NextDue returns upcoming DelMarkerExpiration date for obj if
     /// applicable, returns false otherwise.
-    pub fn NextDue(&self, obj: &ObjectOpts) -> (DateTime<Utc>, bool) {
+    pub fn NextDue(&self, obj: &ObjectOpts) -> (crate::domain::kernel::gotime::Time, bool) {
         if !obj.IsLatest || !obj.DeleteMarker {
             return (zeroTime(), false);
         }

@@ -234,7 +234,7 @@ pub fn compareLockRevision(a: &str, b: &str) -> i32 {
     ta.cmp(&tb) as i32
 }
 
-pub fn comparePoolRetention(a: &objectLockState, b: &objectLockState, now: DateTime<Utc>) -> i32 {
+pub fn comparePoolRetention(a: &objectLockState, b: &objectLockState, now: crate::domain::kernel::gotime::Time) -> i32 {
     let aur = parseRFC3339Nano(&a.retainUntil);
     let bur = parseRFC3339Nano(&b.retainUntil);
     let ae = aur.is_err();
@@ -289,7 +289,7 @@ pub fn comparePoolRetention(a: &objectLockState, b: &objectLockState, now: DateT
 // olderThan reports whether a stored replication timestamp is missing,
 // unreadable, or earlier than the source timestamp, in which case the
 // replica update wins. A zero source timestamp never wins.
-pub fn olderThan(stored: &str, src: DateTime<Utc>) -> bool {
+pub fn olderThan(stored: &str, src: crate::domain::kernel::gotime::Time) -> bool {
     if time_IsZero(&src) {
         return false;
     }
@@ -300,11 +300,11 @@ pub fn olderThan(stored: &str, src: DateTime<Utc>) -> bool {
 }
 
 impl objectLockState {
-    pub fn retentionIsOlderThan(&self, src: DateTime<Utc>) -> bool {
+    pub fn retentionIsOlderThan(&self, src: crate::domain::kernel::gotime::Time) -> bool {
         olderThan(&self.retentionTimestamp, src)
     }
 
-    pub fn legalHoldIsOlderThan(&self, src: DateTime<Utc>) -> bool {
+    pub fn legalHoldIsOlderThan(&self, src: crate::domain::kernel::gotime::Time) -> bool {
         olderThan(&self.legalHoldTimestamp, src)
     }
 

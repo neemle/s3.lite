@@ -125,7 +125,7 @@ pub struct BucketBandwidth {
     #[serde(rename = "set")]
     pub IsSet: bool,
     #[serde(rename = "updatedAt")]
-    pub UpdatedAt: DateTime<Utc>,
+    pub UpdatedAt: crate::domain::kernel::gotime::Time,
 }
 
 /// PeerInfo - contains some properties of a cluster peer.
@@ -194,7 +194,7 @@ pub struct SRPeerJoinReq {
     #[serde(rename = "peers")]
     pub Peers: HashMap<String, PeerInfo>,
     #[serde(rename = "updatedAt")]
-    pub UpdatedAt: DateTime<Utc>,
+    pub UpdatedAt: crate::domain::kernel::gotime::Time,
 }
 
 /// SRRemoveReq - arg body for SRRemoveReq
@@ -216,7 +216,7 @@ pub struct SRStateEditReq {
     #[serde(rename = "peers")]
     pub Peers: HashMap<String, PeerInfo>,
     #[serde(rename = "updatedAt")]
-    pub UpdatedAt: DateTime<Utc>,
+    pub UpdatedAt: crate::domain::kernel::gotime::Time,
 }
 
 /// SRStateInfo - returns the site replication state configured on the local cluster.
@@ -228,7 +228,7 @@ pub struct SRStateInfo {
     #[serde(rename = "peers")]
     pub Peers: HashMap<String, PeerInfo>,
     #[serde(rename = "updatedAt")]
-    pub UpdatedAt: DateTime<Utc>,
+    pub UpdatedAt: crate::domain::kernel::gotime::Time,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -328,11 +328,11 @@ pub struct SRBucketMeta {
     pub Location: String,
 
     #[serde(rename = "createdAt", serialize_with = "ser_go_time")]
-    pub CreatedAt: DateTime<Utc>,
+    pub CreatedAt: crate::domain::kernel::gotime::Time,
 
     // Time at which the entity was updated
     #[serde(rename = "updatedAt", serialize_with = "ser_go_time")]
-    pub UpdatedAt: DateTime<Utc>,
+    pub UpdatedAt: crate::domain::kernel::gotime::Time,
 }
 
 /// SRBucketInfo - returns all the bucket metadata available for bucket
@@ -361,28 +361,28 @@ pub struct SRBucketInfo {
     pub CorsConfig: Option<String>,
 
     #[serde(rename = "policyTimestamp", serialize_with = "ser_go_time")]
-    pub PolicyUpdatedAt: DateTime<Utc>,
+    pub PolicyUpdatedAt: crate::domain::kernel::gotime::Time,
     #[serde(rename = "tagTimestamp", serialize_with = "ser_go_time")]
-    pub TagConfigUpdatedAt: DateTime<Utc>,
+    pub TagConfigUpdatedAt: crate::domain::kernel::gotime::Time,
     #[serde(rename = "olockTimestamp", serialize_with = "ser_go_time")]
-    pub ObjectLockConfigUpdatedAt: DateTime<Utc>,
+    pub ObjectLockConfigUpdatedAt: crate::domain::kernel::gotime::Time,
     #[serde(rename = "sseTimestamp", serialize_with = "ser_go_time")]
-    pub SSEConfigUpdatedAt: DateTime<Utc>,
+    pub SSEConfigUpdatedAt: crate::domain::kernel::gotime::Time,
     #[serde(rename = "versioningTimestamp", serialize_with = "ser_go_time")]
-    pub VersioningConfigUpdatedAt: DateTime<Utc>,
+    pub VersioningConfigUpdatedAt: crate::domain::kernel::gotime::Time,
     #[serde(rename = "replicationConfigTimestamp", serialize_with = "ser_go_time")]
-    pub ReplicationConfigUpdatedAt: DateTime<Utc>,
+    pub ReplicationConfigUpdatedAt: crate::domain::kernel::gotime::Time,
     #[serde(rename = "quotaTimestamp", serialize_with = "ser_go_time")]
-    pub QuotaConfigUpdatedAt: DateTime<Utc>,
+    pub QuotaConfigUpdatedAt: crate::domain::kernel::gotime::Time,
     #[serde(rename = "expLCTimestamp", serialize_with = "ser_go_time")]
-    pub ExpiryLCConfigUpdatedAt: DateTime<Utc>,
+    pub ExpiryLCConfigUpdatedAt: crate::domain::kernel::gotime::Time,
     #[serde(rename = "corsTimestamp", serialize_with = "ser_go_time")]
-    pub CorsConfigUpdatedAt: DateTime<Utc>,
+    pub CorsConfigUpdatedAt: crate::domain::kernel::gotime::Time,
 
     #[serde(rename = "bucketTimestamp", serialize_with = "ser_go_time")]
-    pub CreatedAt: DateTime<Utc>,
+    pub CreatedAt: crate::domain::kernel::gotime::Time,
     #[serde(rename = "bucketDeletedTimestamp", serialize_with = "ser_go_time")]
-    pub DeletedAt: DateTime<Utc>,
+    pub DeletedAt: crate::domain::kernel::gotime::Time,
 
     #[serde(rename = "location", skip_serializing_if = "String::is_empty")]
     pub Location: String,

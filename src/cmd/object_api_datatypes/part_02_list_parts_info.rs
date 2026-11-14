@@ -132,7 +132,7 @@ pub struct DeletedObjectInfo {
     pub Name: String,
 
     // Date and time when the object was last modified.
-    pub ModTime: DateTime<Utc>,
+    pub ModTime: crate::domain::kernel::gotime::Time,
 
     // Version ID of this object.
     pub VersionID: String,
@@ -225,7 +225,7 @@ pub struct PartInfo {
     pub PartNumber: i32,
 
     // Date and time at which the part was uploaded.
-    pub LastModified: DateTime<Utc>,
+    pub LastModified: crate::domain::kernel::gotime::Time,
 
     // Entity tag returned when the part was initially uploaded.
     pub ETag: String,

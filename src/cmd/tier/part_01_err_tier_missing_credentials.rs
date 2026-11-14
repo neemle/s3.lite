@@ -84,7 +84,7 @@ pub struct TierConfigMgr {
     pub drivercache: PLRwLock<HashMap<String, Arc<dyn WarmBackend>>>, // `msg:"-"`
 
     pub Tiers: PLRwLock<HashMap<String, madmin::TierConfig>>, // `json:"tiers"`
-    pub lastRefreshedAt: PLRwLock<DateTime<Utc>>, // `msg:"-"`
+    pub lastRefreshedAt: PLRwLock<crate::domain::kernel::gotime::Time>, // `msg:"-"`
 }
 
 // struct { success, failure int64 }

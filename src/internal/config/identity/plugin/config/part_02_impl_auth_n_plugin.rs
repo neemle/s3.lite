@@ -41,7 +41,7 @@ impl AuthNPlugin {
             req = req.header("Authorization", self.args.AuthToken.clone());
         }
 
-        let reqStartTime = Utc::now();
+        let reqStartTime = crate::domain::kernel::gotime::Now();
         let t0 = std::time::Instant::now();
         let resp = match req.send().await {
             Ok(r) => r,
@@ -145,7 +145,7 @@ impl AuthNPlugin {
         loop {
             tokio::select! {
                 _ = ticker.tick() => {
-                    let now = Utc::now();
+                    let now = crate::domain::kernel::gotime::Now();
                     let isConnected = self.checkConnectivity(&self.shutdownCtx).await;
                     if isConnected {
                         self.serviceMetrics.setConnSuccess(now);
@@ -185,7 +185,7 @@ impl AuthNPlugin {
         if l.successRequestCount > 0 {
             avg = l.rttMsSum / l.successRequestCount as f64;
         }
-        let now = Utc::now();
+        let now = crate::domain::kernel::gotime::Now();
         Metrics {
             LastReachableSecs: (now - g.LastCheckSuccess).num_nanoseconds().unwrap_or(i64::MAX) as f64 / 1e9,
             LastUnreachableSecs: (now - g.LastCheckFailure).num_nanoseconds().unwrap_or(i64::MAX) as f64 / 1e9,

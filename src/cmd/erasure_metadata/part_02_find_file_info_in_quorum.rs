@@ -15,7 +15,7 @@ use crate::internal::http as xhttp;
 use crate::pkg::sync::errgroup;
 use super::*;
 
-pub fn findFileInfoInQuorum(ctx: &Context, metaArr: &[FileInfo], modTime: &DateTime<Utc>, etag: &str, quorum: i64) -> Result<FileInfo> {
+pub fn findFileInfoInQuorum(ctx: &Context, metaArr: &[FileInfo], modTime: &crate::domain::kernel::gotime::Time, etag: &str, quorum: i64) -> Result<FileInfo> {
     // with less quorum return error.
     if quorum < 1 {
         return Err(InsufficientReadQuorum { Err: Some(OwnedErr(&errErasureReadQuorum)), Type: RQInsufficientOnlineDrives, ..Default::default() }.into());
@@ -91,7 +91,7 @@ pub fn findFileInfoInQuorum(ctx: &Context, metaArr: &[FileInfo], modTime: &DateT
     // objProps represents properties that go beyond a single version
     #[derive(Clone, Default, PartialEq, Eq, Hash)]
     struct objProps {
-        succModTime: DateTime<Utc>,
+        succModTime: crate::domain::kernel::gotime::Time,
         numVersions: i64,
     }
     // Find the successor mod time and numVersions in quorum, otherwise leave the
@@ -130,7 +130,7 @@ pub fn findFileInfoInQuorum(ctx: &Context, metaArr: &[FileInfo], modTime: &DateT
 
 // pickValidFileInfo - picks one valid FileInfo content and returns from a
 // slice of FileInfo.
-pub fn pickValidFileInfo(ctx: &Context, metaArr: &[FileInfo], modTime: DateTime<Utc>, etag: &str, quorum: i64) -> Result<FileInfo> {
+pub fn pickValidFileInfo(ctx: &Context, metaArr: &[FileInfo], modTime: crate::domain::kernel::gotime::Time, etag: &str, quorum: i64) -> Result<FileInfo> {
     findFileInfoInQuorum(ctx, metaArr, &modTime, etag, quorum)
 }
 

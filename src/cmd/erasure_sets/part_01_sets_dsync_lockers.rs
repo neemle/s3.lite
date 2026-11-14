@@ -81,7 +81,7 @@ pub struct erasureSets {
     pub distributionAlgo: String,
     pub deploymentID: [u8; 16],
 
-    pub lastConnectDisksOpTime: parking_lot::Mutex<Option<DateTime<Utc>>>, // None == zero time
+    pub lastConnectDisksOpTime: parking_lot::Mutex<Option<crate::domain::kernel::gotime::Time>>, // None == zero time
 }
 
 pub static staleUploadsCleanupIntervalChangedCh: Lazy<(mpsc::Sender<()>, Arc<tokio::sync::Mutex<mpsc::Receiver<()>>>)> = Lazy::new(|| {
@@ -206,7 +206,7 @@ impl erasureSets {
     pub async fn connectDisks(self: &Arc<Self>, log: bool) {
         let s = self;
         let _deferLastConnect = scopeguard::guard(s.clone(), |s| {
-            *s.lastConnectDisksOpTime.lock() = Some(Utc::now());
+            *s.lastConnectDisksOpTime.lock() = Some(crate::domain::kernel::gotime::Now());
         });
 
         let mut handles = vec![];

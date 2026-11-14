@@ -26,8 +26,8 @@ pub fn prepareUpdateMessage(downloadURL: &str, older: Duration) -> String {
 
     // Compute friendly duration string to indicate time
     // difference between newer and current release.
-    let t = chrono::DateTime::<chrono::Utc>::default(); // time.Time{}
-    let newerThan = humanize::RelTime(t, t + chrono::Duration::from_std(older).unwrap_or_default(), "before the latest release", "");
+    let t = crate::domain::kernel::gotime::Time::default(); // time.Time{}
+    let newerThan = humanize::RelTime(*t, *(t + chrono::Duration::from_std(older).unwrap_or_default()), "before the latest release", "");
 
     if globalServerCtxt.read().JSON {
         return format!("You are running an older version of Silo released {}, update: {}", newerThan, downloadURL);

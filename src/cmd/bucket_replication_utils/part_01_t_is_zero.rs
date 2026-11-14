@@ -14,9 +14,9 @@ use crate::vendor::net_http as http;
 use crate::vendor::url;
 use super::*;
 
-// time.Time zero value is represented by DateTime::<Utc>::default() (unix epoch) in this port.
-pub(super) fn tIsZero(t: &DateTime<Utc>) -> bool {
-    msgp::timeIsGoZero(t)
+// time.Time zero value is crate::domain::kernel::gotime::Time::default() (year 1) in this port.
+pub(super) fn tIsZero(t: &crate::domain::kernel::gotime::Time) -> bool {
+    t.IsZero()
 }
 
 //go:generate msgp -file=$GOFILE
@@ -48,7 +48,7 @@ impl replicatedTargetInfo {
 
 #[derive(Debug, Clone, Default)]
 pub struct replicatedInfos {
-    pub ReplicationTimeStamp: DateTime<Utc>,
+    pub ReplicationTimeStamp: crate::domain::kernel::gotime::Time,
     pub Targets: Vec<replicatedTargetInfo>,
 }
 
@@ -308,7 +308,7 @@ impl ResyncDecision {
 pub struct ResyncTargetDecision {
     pub Replicate: bool,
     pub ResetID: String,
-    pub ResetBeforeDate: DateTime<Utc>,
+    pub ResetBeforeDate: crate::domain::kernel::gotime::Time,
 }
 
 pub static errInvalidReplicateDecisionFormat: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("ReplicateDecision has invalid format");
@@ -344,10 +344,10 @@ pub fn parseReplicateDecision(ctx: &Context, bucket: &str, s: &str) -> (Replicat
 /// ReplicationState represents internal replication state
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ReplicationState {
-    pub ReplicaTimeStamp: DateTime<Utc>,         // timestamp when last replica update was received
+    pub ReplicaTimeStamp: crate::domain::kernel::gotime::Time,         // timestamp when last replica update was received
     pub ReplicaStatus: replication::StatusType,  // replica statusstringis
     pub DeleteMarker: bool,                      // represents DeleteMarker replication state
-    pub ReplicationTimeStamp: DateTime<Utc>,     // timestamp when last replication activity happened
+    pub ReplicationTimeStamp: crate::domain::kernel::gotime::Time,     // timestamp when last replication activity happened
     pub ReplicationStatusInternal: String,       // stringified representation of all replication activity
     // VersionPurgeStatusInternal is internally in the format "arn1=PENDING;arn2=COMPLETED;"
     pub VersionPurgeStatusInternal: String,                      // stringified representation of all version purge statuses

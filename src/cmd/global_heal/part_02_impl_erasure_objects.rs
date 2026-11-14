@@ -79,7 +79,7 @@ impl erasureObjects {
         let mut started = tracker.Started();
         if started.IsZero() || started == *timeSentinel {
             healingLogIf(ctx, &anyhow!("unexpected tracker healing start time found: {:?}", started), &[]);
-            started = DateTime::<Utc>::default();
+            started = crate::domain::kernel::gotime::Time::default();
         }
 
         // Results channel / collector are set up below.clone(); the deferred cleanups run after the body.
@@ -160,7 +160,7 @@ impl erasureObjects {
                     while let Some(res) = resultsRx.recv().await {
                         if res.entryDone {
                             tracker.setObject(&res.name);
-                            if (Utc::now() - tracker.getLastUpdate()).to_std().unwrap_or_default() > Duration::from_secs(60) {
+                            if (crate::domain::kernel::gotime::Now() - tracker.getLastUpdate()).to_std().unwrap_or_default() > Duration::from_secs(60) {
                                 healingLogIf(&ctx, tracker.update(&ctx).await.err().as_ref(), &[]);
                             }
                             continue;

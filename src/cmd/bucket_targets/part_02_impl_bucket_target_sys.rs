@@ -44,7 +44,7 @@ impl BucketTargetSys {
 
                         let mut rx = sys.hcClient.as_ref().unwrap().Alive(&cctx, madmin::AliveOpts::default(), eps);
                         while let Some(result) = rx.recv().await {
-                            let mut lastOnline: chrono::DateTime<chrono::Utc>;
+                            let mut lastOnline: crate::domain::kernel::gotime::Time;
                             let mut offline: Duration = Duration::default();
                             //	var deploymentID string
                             let prev_opt: Option<epHealth>;
@@ -57,7 +57,7 @@ impl BucketTargetSys {
                             if ok {
                                 if prev.Online != result.Online || !result.Online {
                                     if !msgp::timeIsGoZero(&prev.lastHCAt) {
-                                        offline = (chrono::Utc::now() - prev.lastHCAt).to_std().unwrap_or_default() + prev.offlineDuration;
+                                        offline = (crate::domain::kernel::gotime::Now() - prev.lastHCAt).to_std().unwrap_or_default() + prev.offlineDuration;
                                     } else {
                                         offline = prev.offlineDuration;
                                     }
@@ -67,7 +67,7 @@ impl BucketTargetSys {
                             }
                             lastOnline = prev.lastOnline;
                             if result.Online {
-                                lastOnline = chrono::Utc::now();
+                                lastOnline = crate::domain::kernel::gotime::Now();
                             }
                             let mut l = prev.latency.clone();
                             l.update(start.elapsed());
@@ -77,7 +77,7 @@ impl BucketTargetSys {
                                 Online: result.Online,
                                 lastOnline: lastOnline,
                                 offlineDuration: offline,
-                                lastHCAt: chrono::Utc::now(),
+                                lastHCAt: crate::domain::kernel::gotime::Now(),
                                 latency: l,
                             });
                         }

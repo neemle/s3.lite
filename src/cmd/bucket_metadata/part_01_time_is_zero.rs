@@ -25,9 +25,9 @@ use crate::sio;
 use crate::pkg::policy;
 use super::*;
 
-// time.Time.IsZero(): year 1 (Go zero value); the chrono default (unix epoch) is treated as unset as well.
-pub(super) fn time_IsZero(t: &DateTime<Utc>) -> bool {
-    (t.timestamp() == -62135596800 && t.timestamp_subsec_nanos() == 0) || (t.timestamp() == 0 && t.timestamp_subsec_nanos() == 0)
+// time.Time.IsZero(): only year 1 (Go zero value); the unix epoch is a real time.
+pub(super) fn time_IsZero(t: &crate::domain::kernel::gotime::Time) -> bool {
+    t.IsZero()
 }
 
 pub const legacyBucketObjectLockEnabledConfigFile: &str = "object-lock-enabled.json";
@@ -54,7 +54,7 @@ pub const bucketCorsConfig: &str = "cors.xml";
 #[serde(default)]
 pub struct BucketMetadata {
     pub Name: String,
-    pub Created: DateTime<Utc>,
+    pub Created: crate::domain::kernel::gotime::Time,
     pub LockEnabled: bool, // legacy not used anymore.
     pub PolicyConfigJSON: Vec<u8>,
     pub NotificationConfigXML: Vec<u8>,
@@ -69,18 +69,18 @@ pub struct BucketMetadata {
     pub BucketTargetsConfigMetaJSON: Vec<u8>,
     pub CorsConfigXML: Vec<u8>,
 
-    pub PolicyConfigUpdatedAt: DateTime<Utc>,
-    pub ObjectLockConfigUpdatedAt: DateTime<Utc>,
-    pub EncryptionConfigUpdatedAt: DateTime<Utc>,
-    pub TaggingConfigUpdatedAt: DateTime<Utc>,
-    pub QuotaConfigUpdatedAt: DateTime<Utc>,
-    pub ReplicationConfigUpdatedAt: DateTime<Utc>,
-    pub VersioningConfigUpdatedAt: DateTime<Utc>,
-    pub LifecycleConfigUpdatedAt: DateTime<Utc>,
-    pub NotificationConfigUpdatedAt: DateTime<Utc>,
-    pub BucketTargetsConfigUpdatedAt: DateTime<Utc>,
-    pub BucketTargetsConfigMetaUpdatedAt: DateTime<Utc>,
-    pub CorsConfigUpdatedAt: DateTime<Utc>,
+    pub PolicyConfigUpdatedAt: crate::domain::kernel::gotime::Time,
+    pub ObjectLockConfigUpdatedAt: crate::domain::kernel::gotime::Time,
+    pub EncryptionConfigUpdatedAt: crate::domain::kernel::gotime::Time,
+    pub TaggingConfigUpdatedAt: crate::domain::kernel::gotime::Time,
+    pub QuotaConfigUpdatedAt: crate::domain::kernel::gotime::Time,
+    pub ReplicationConfigUpdatedAt: crate::domain::kernel::gotime::Time,
+    pub VersioningConfigUpdatedAt: crate::domain::kernel::gotime::Time,
+    pub LifecycleConfigUpdatedAt: crate::domain::kernel::gotime::Time,
+    pub NotificationConfigUpdatedAt: crate::domain::kernel::gotime::Time,
+    pub BucketTargetsConfigUpdatedAt: crate::domain::kernel::gotime::Time,
+    pub BucketTargetsConfigMetaUpdatedAt: crate::domain::kernel::gotime::Time,
+    pub CorsConfigUpdatedAt: crate::domain::kernel::gotime::Time,
     // Add a new UpdatedAt field and update lastUpdate function
 
     // Unexported fields. Must be updated atomically.
@@ -142,8 +142,8 @@ impl BucketMetadata {
 
     // Return the last update of this bucket metadata, which
     // means, the last update of any policy document.
-    pub fn lastUpdate(&self) -> DateTime<Utc> {
-        let mut t = DateTime::<Utc>::default();
+    pub fn lastUpdate(&self) -> crate::domain::kernel::gotime::Time {
+        let mut t = crate::domain::kernel::gotime::Time::default();
         let b = self;
         if b.PolicyConfigUpdatedAt > t {
             t = b.PolicyConfigUpdatedAt;
@@ -199,7 +199,7 @@ impl BucketMetadata {
 
     // SetCreatedAt preserves the CreatedAt time for bucket across sites in site replication. It defaults to
     // creation time of bucket on this cluster in all other cases.
-    pub fn SetCreatedAt(&mut self, createdAt: DateTime<Utc>) {
+    pub fn SetCreatedAt(&mut self, createdAt: crate::domain::kernel::gotime::Time) {
         let b = self;
         if time_IsZero(&b.Created) {
             b.Created = UTCNow();

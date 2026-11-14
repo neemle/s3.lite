@@ -277,8 +277,8 @@ impl SRStats {
         let sr = self;
         let _l = sr.lock.write(); // defer sr.lock.Unlock()
         for (_, s) in sr.M.read().iter() {
-            s.XferRateLrg.as_ref().unwrap().measure.as_ref().unwrap().updateExponentialMovingAverage(Utc::now());
-            s.XferRateSml.as_ref().unwrap().measure.as_ref().unwrap().updateExponentialMovingAverage(Utc::now());
+            s.XferRateLrg.as_ref().unwrap().measure.as_ref().unwrap().updateExponentialMovingAverage(crate::domain::kernel::gotime::Now());
+            s.XferRateSml.as_ref().unwrap().measure.as_ref().unwrap().updateExponentialMovingAverage(crate::domain::kernel::gotime::Now());
         }
     }
 }
@@ -293,7 +293,7 @@ pub struct SRMetric {
     #[serde(rename = "totalDowntime")]
     pub TotalDowntime: Duration,
     #[serde(rename = "lastOnline")]
-    pub LastOnline: DateTime<Utc>,
+    pub LastOnline: crate::domain::kernel::gotime::Time,
     #[serde(rename = "isOnline")]
     pub Online: bool,
     #[serde(rename = "latency")]

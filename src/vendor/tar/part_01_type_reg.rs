@@ -46,9 +46,9 @@ pub struct Header {
     pub Gid: i64,         // Group ID of owner
     pub Uname: String,    // User name of owner
     pub Gname: String,    // Group name of owner
-    pub ModTime: chrono::DateTime<chrono::Utc>,    // Modification time
-    pub AccessTime: chrono::DateTime<chrono::Utc>, // Access time (requires either PAX or GNU support)
-    pub ChangeTime: chrono::DateTime<chrono::Utc>, // Change time (requires either PAX or GNU support)
+    pub ModTime: crate::domain::kernel::gotime::Time,    // Modification time
+    pub AccessTime: crate::domain::kernel::gotime::Time, // Access time (requires either PAX or GNU support)
+    pub ChangeTime: crate::domain::kernel::gotime::Time, // Change time (requires either PAX or GNU support)
     pub Devmajor: i64,    // Major device number (valid for TypeChar or TypeBlock)
     pub Devminor: i64,    // Minor device number (valid for TypeChar or TypeBlock)
     pub Xattrs: HashMap<String, String>,
@@ -95,7 +95,7 @@ impl headerFileInfo {
         self.h.Typeflag == TypeDir
     }
     /// ModTime - modification time.
-    pub fn ModTime(&self) -> chrono::DateTime<chrono::Utc> {
+    pub fn ModTime(&self) -> crate::domain::kernel::gotime::Time {
         self.h.ModTime
     }
     /// Mode - permission and mode bits (os.FileMode as u32; Go's mode type bits are folded in).
@@ -237,7 +237,7 @@ pub(super) fn parseNumeric(b: &[u8]) -> Result<i64> {
     Ok(v)
 }
 
-pub(super) fn parsePAXTime(s: &str) -> Result<chrono::DateTime<chrono::Utc>> {
+pub(super) fn parsePAXTime(s: &str) -> Result<crate::domain::kernel::gotime::Time> {
     let (sec, frac) = match s.split_once('.') {
         Some((a, b)) => (a, b),
         None => (s, ""),
@@ -256,11 +256,11 @@ pub(super) fn parsePAXTime(s: &str) -> Result<chrono::DateTime<chrono::Utc>> {
         nanos = -nanos;
     }
     let total = secs.checked_mul(1_000_000_000).and_then(|x| x.checked_add(nanos)).ok_or_else(errHeader)?;
-    Ok(chrono::DateTime::from_timestamp(total.div_euclid(1_000_000_000), total.rem_euclid(1_000_000_000) as u32).unwrap_or_default())
+    Ok(crate::domain::kernel::gotime::Time(chrono::DateTime::from_timestamp(total.div_euclid(1_000_000_000), total.rem_euclid(1_000_000_000) as u32).unwrap_or_default()))
 }
 
-pub(super) fn unixTime(sec: i64) -> chrono::DateTime<chrono::Utc> {
-    chrono::DateTime::from_timestamp(sec, 0).unwrap_or_default()
+pub(super) fn unixTime(sec: i64) -> crate::domain::kernel::gotime::Time {
+    crate::domain::kernel::gotime::Time(chrono::DateTime::from_timestamp(sec, 0).unwrap_or_default())
 }
 
 // parsePAX parses PAX records "<len> <key>=<value>\n".

@@ -27,11 +27,11 @@ pub mod xmlcreds {
         session_token: String,
         // Go time.Time marshals as RFC3339Nano (fraction without trailing zeros), the zero time as year 1
         #[serde(rename = "Expiration", default = "now", with = "crate::vendor::time::go_json")]
-        expiration: chrono::DateTime<chrono::Utc>,
+        expiration: crate::domain::kernel::gotime::Time,
     }
 
-    fn now() -> chrono::DateTime<chrono::Utc> {
-        chrono::DateTime::<chrono::Utc>::default()
+    fn now() -> crate::domain::kernel::gotime::Time {
+        crate::domain::kernel::gotime::Time::default()
     }
 
     pub fn serialize<S: Serializer>(c: &auth::Credentials, s: S) -> Result<S::Ok, S::Error> {

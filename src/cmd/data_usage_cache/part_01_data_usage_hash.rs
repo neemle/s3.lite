@@ -301,7 +301,7 @@ pub struct dataUsageCacheInfo {
     // Name of the bucket. Also root element.
     pub Name: String,
     pub NextCycle: u32,
-    pub LastUpdate: DateTime<Utc>,
+    pub LastUpdate: crate::domain::kernel::gotime::Time,
     // indicates if the disk is being healed and scanner
     // should skip healing the disk
     pub SkipHealing: bool,

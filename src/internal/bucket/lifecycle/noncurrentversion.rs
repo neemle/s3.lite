@@ -165,7 +165,7 @@ impl NoncurrentVersionTransition {
 
     /// NextDue returns upcoming NoncurrentVersionTransition date for obj if
     /// applicable, returns false otherwise.
-    pub fn NextDue(&self, obj: &ObjectOpts) -> (DateTime<Utc>, bool) {
+    pub fn NextDue(&self, obj: &ObjectOpts) -> (crate::domain::kernel::gotime::Time, bool) {
         if obj.IsLatest || self.StorageClass == "" {
             return (zeroTime(), false);
         }

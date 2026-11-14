@@ -215,7 +215,7 @@ pub struct Config {
     /// SkipIssuerCheck is intended for specialized cases where the the caller wishes to defer issuer validation.
     pub SkipIssuerCheck: bool,
     /// Time function to check Token expiry. Defaults to time.Now.
-    pub Now: Option<Arc<dyn Fn() -> chrono::DateTime<chrono::Utc> + Send + Sync>>,
+    pub Now: Option<Arc<dyn Fn() -> crate::domain::kernel::gotime::Time + Send + Sync>>,
     /// InsecureSkipSignatureCheck causes this package to skip JWT signature validation.
     pub InsecureSkipSignatureCheck: bool,
 }
@@ -349,7 +349,7 @@ impl IDTokenVerifier {
             serde_json::Value::Array(a) => a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect(),
             _ => Vec::new(),
         };
-        let at = |t: Option<f64>| t.and_then(|t| chrono::DateTime::<chrono::Utc>::from_timestamp(t as i64, 0));
+        let at = |t: Option<f64>| t.and_then(|t| crate::domain::kernel::gotime::Time::from_unix(t as i64, 0));
         let token = IDToken {
             Issuer: c.iss.clone(),
             Audience: audience.clone(),
@@ -377,7 +377,7 @@ impl IDTokenVerifier {
         if !self.config.SkipExpiryCheck {
             let now = match &self.config.Now {
                 Some(f) => f(),
-                None => chrono::Utc::now(),
+                None => crate::domain::kernel::gotime::Now(),
             };
             match token.Expiry {
                 Some(exp) if exp < now => return Err(anyhow!("oidc: token is expired (Token Expiry: {})", exp)),
@@ -413,9 +413,9 @@ pub struct IDToken {
     /// A unique string which identifies the end user.
     pub Subject: String,
     /// Expiry of the token.
-    pub Expiry: Option<chrono::DateTime<chrono::Utc>>,
+    pub Expiry: Option<crate::domain::kernel::gotime::Time>,
     /// When the token was issued by the provider.
-    pub IssuedAt: Option<chrono::DateTime<chrono::Utc>>,
+    pub IssuedAt: Option<crate::domain::kernel::gotime::Time>,
     /// Initial nonce provided during the authentication redirect.
     pub Nonce: String,
     /// at_hash claim, if set in the ID token.
@@ -518,7 +518,7 @@ Connection: close
     async fn verifyEdDSAWithJWKS() {
         use sha2::Digest;
         let url = jwksServer();
-        let exp = (chrono::Utc::now().timestamp() + 3600) as u64;
+        let exp = (crate::domain::kernel::gotime::Now().timestamp() + 3600) as u64;
         // EdDSA tokens use SHA-512 for at_hash: base64url(left half of the digest)
         let d = sha2::Sha512::digest(b"tok");
         let atHash = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&d[..32]);

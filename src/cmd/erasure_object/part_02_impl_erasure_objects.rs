@@ -132,7 +132,7 @@ impl erasureObjects {
                                 Bucket: bucket.to_string(),
                                 Object: object.to_string(),
                                 VersionID: fi.VersionID.clone(),
-                                Queued: Utc::now(),
+                                Queued: crate::domain::kernel::gotime::Now(),
                                 SetIndex: self.setIndex as isize,
                                 PoolIndex: self.poolIndex as isize,
                                 BitrotScan: bitrotScan,

@@ -3,7 +3,6 @@ use crate::prelude::*;
 use chrono::{DateTime, Datelike, NaiveDate, NaiveDateTime, Timelike, Utc, TimeZone, Weekday as CWeekday};
 use super::*;
 
-pub type Time = DateTime<Utc>;
 pub type Duration = std::time::Duration;
 pub type Month = u32;
 pub type Weekday = u32;
@@ -289,30 +288,35 @@ pub trait TimeArg {
     fn as_time(&self) -> Time;
     /// time elapsed since the point (saturating at zero)
     fn since_now(&self) -> Duration {
-        (Utc::now() - self.as_time()).to_std().unwrap_or(Duration::ZERO)
+        Time(Utc::now()).Sub(self.as_time())
     }
     /// time until the point (saturating at zero)
     fn until_now(&self) -> Duration {
-        (self.as_time() - Utc::now()).to_std().unwrap_or(Duration::ZERO)
+        self.as_time().Sub(Time(Utc::now()))
     }
 }
-impl TimeArg for DateTime<Utc> {
+impl TimeArg for Time {
     fn as_time(&self) -> Time {
         *self
     }
 }
+impl TimeArg for DateTime<Utc> {
+    fn as_time(&self) -> Time {
+        Time(*self)
+    }
+}
 impl TimeArg for DateTime<chrono::Local> {
     fn as_time(&self) -> Time {
-        self.with_timezone(&Utc)
+        Time(self.with_timezone(&Utc))
     }
 }
 impl TimeArg for DateTime<chrono::FixedOffset> {
     fn as_time(&self) -> Time {
-        self.with_timezone(&Utc)
+        Time(self.with_timezone(&Utc))
     }
 }
 impl TimeArg for std::time::SystemTime {
     fn as_time(&self) -> Time {
-        DateTime::<Utc>::from(*self)
+        Time(DateTime::<Utc>::from(*self))
     }
 }

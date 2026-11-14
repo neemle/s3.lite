@@ -16,7 +16,7 @@ pub struct VerifyOptions {
     /// system roots are used (TODO(port): not available -> unknown authority).
     pub Roots: Option<Arc<Vec<Vec<u8>>>>,
     /// CurrentTime is used to check the validity of all certificates in the chain. If zero (None), the current time is used.
-    pub CurrentTime: Option<chrono::DateTime<chrono::Utc>>,
+    pub CurrentTime: Option<crate::domain::kernel::gotime::Time>,
     /// KeyUsages specifies which Extended Key Usage values are acceptable. A chain is accepted if it allows any of the
     /// listed values. An empty list means ExtKeyUsageServerAuth. To accept any key usage, include ExtKeyUsageAny.
     pub KeyUsages: Vec<ExtKeyUsage>,
@@ -78,7 +78,7 @@ impl Certificate {
     /// certificates in opts.Intermediates if needed. If successful, it returns one or more chains where the first
     /// element of the chain is c and the last element is from opts.Roots.
     pub fn Verify(&self, opts: VerifyOptions) -> Result<Vec<Vec<Certificate>>> {
-        let now = opts.CurrentTime.unwrap_or_else(chrono::Utc::now);
+        let now = opts.CurrentTime.unwrap_or_else(crate::domain::kernel::gotime::Now);
         // Leaf validity.
         self.checkValidity(now)?;
 
@@ -131,7 +131,7 @@ impl Certificate {
         Ok(vec![chain])
     }
 
-    pub(super) fn checkValidity(&self, now: chrono::DateTime<chrono::Utc>) -> Result<()> {
+    pub(super) fn checkValidity(&self, now: crate::domain::kernel::gotime::Time) -> Result<()> {
         if now < self.NotBefore {
             return Err(anyhow::Error::new(CertificateInvalidError {
                 Reason: InvalidReason::Expired,

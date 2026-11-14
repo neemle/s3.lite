@@ -173,7 +173,7 @@ pub fn GetObjectRetentionMeta(meta: &HashMap<String, String>) -> ObjectRetention
     let (tillStr, ok) = lookupMetaFold(meta, AmzObjectLockRetainUntilDate);
     if ok {
         if let Ok(t) = amztime::ISO8601Parse(&tillStr) {
-            retainTill = RetentionDate { Time: Some(t.with_timezone(&Utc)) };
+            retainTill = RetentionDate { Time: Some(crate::domain::kernel::gotime::Time(t.with_timezone(&Utc))) };
         }
     }
     ObjectRetention { XMLNS: "http://s3.amazonaws.com/doc/2006-03-01/".to_string(), Mode: mode, RetainUntilDate: retainTill }

@@ -36,7 +36,7 @@ pub(super) fn iamReplicationResult(err: Error) -> Result<()> {
 
 impl SiteReplicationSys {
     /// PeerIAMUserChangeHandler - copies IAM user to local.
-    pub async fn PeerIAMUserChangeHandler(&self, change: Option<madmin::SRIAMUser>, updatedAt: chrono::DateTime<chrono::Utc>) -> Result<()> {
+    pub async fn PeerIAMUserChangeHandler(&self, change: Option<madmin::SRIAMUser>, updatedAt: crate::domain::kernel::gotime::Time) -> Result<()> {
         let ctx = withIAMReplicationTime(&GlobalContext, updatedAt);
         let change = match change {
             None => return Err(errSRInvalidRequest(sentinel!(errInvalidArgument)).into()),
@@ -80,7 +80,7 @@ impl SiteReplicationSys {
     }
 
     /// PeerGroupInfoChangeHandler - copies group changes to local.
-    pub async fn PeerGroupInfoChangeHandler(&self, change: Option<madmin::SRGroupInfo>, updatedAt: chrono::DateTime<chrono::Utc>) -> Result<()> {
+    pub async fn PeerGroupInfoChangeHandler(&self, change: Option<madmin::SRGroupInfo>, updatedAt: crate::domain::kernel::gotime::Time) -> Result<()> {
         let ctx = withIAMReplicationTime(&GlobalContext, updatedAt);
         let change = match change {
             None => return Err(errSRInvalidRequest(sentinel!(errInvalidArgument)).into()),
@@ -127,7 +127,7 @@ impl SiteReplicationSys {
     }
 
     /// PeerSvcAccChangeHandler - copies service-account change to local.
-    pub async fn PeerSvcAccChangeHandler(&self, change: Option<madmin::SRSvcAccChange>, updatedAt: chrono::DateTime<chrono::Utc>) -> Result<()> {
+    pub async fn PeerSvcAccChangeHandler(&self, change: Option<madmin::SRSvcAccChange>, updatedAt: crate::domain::kernel::gotime::Time) -> Result<()> {
         let ctx = withIAMReplicationTime(&GlobalContext, updatedAt);
         let change = match change {
             None => return Err(errSRInvalidRequest(sentinel!(errInvalidArgument)).into()),
@@ -217,7 +217,7 @@ impl SiteReplicationSys {
     }
 
     /// PeerPolicyMappingHandler - copies policy mapping to local.
-    pub async fn PeerPolicyMappingHandler(&self, mapping: Option<madmin::SRPolicyMapping>, updatedAt: chrono::DateTime<chrono::Utc>) -> Result<()> {
+    pub async fn PeerPolicyMappingHandler(&self, mapping: Option<madmin::SRPolicyMapping>, updatedAt: crate::domain::kernel::gotime::Time) -> Result<()> {
         let ctx = withIAMReplicationTime(&GlobalContext, updatedAt);
         let mapping = match mapping {
             None => return Err(errSRInvalidRequest(sentinel!(errInvalidArgument)).into()),
@@ -272,7 +272,7 @@ impl SiteReplicationSys {
     }
 
     /// PeerSTSAccHandler - replicates STS credential locally.
-    pub async fn PeerSTSAccHandler(&self, stsCred: Option<madmin::SRSTSCredential>, updatedAt: chrono::DateTime<chrono::Utc>) -> Result<()> {
+    pub async fn PeerSTSAccHandler(&self, stsCred: Option<madmin::SRSTSCredential>, updatedAt: crate::domain::kernel::gotime::Time) -> Result<()> {
         let ctx = withIAMReplicationTime(&GlobalContext, updatedAt);
         let stsCred = match stsCred {
             None => return Err(errSRInvalidRequest(sentinel!(errInvalidArgument)).into()),
@@ -309,7 +309,7 @@ impl SiteReplicationSys {
         let mut cred = auth::Credentials {
             AccessKey: stsCred.AccessKey.clone(),
             SecretKey: stsCred.SecretKey.clone(),
-            Expiration: chrono::DateTime::from_timestamp(expiry, 0).unwrap(),
+            Expiration: crate::domain::kernel::gotime::Time(chrono::DateTime::from_timestamp(expiry, 0).unwrap()),
             SessionToken: stsCred.SessionToken.clone(),
             ParentUser: stsCred.ParentUser.clone(),
             Status: auth::AccountOn.to_string(),
@@ -371,7 +371,7 @@ impl SiteReplicationSys {
     }
 
     /// PeerBucketVersioningHandler - updates versioning config to local cluster.
-    pub async fn PeerBucketVersioningHandler(&self, bucket: &str, versioning: Option<String>, updatedAt: chrono::DateTime<chrono::Utc>) -> Result<()> {
+    pub async fn PeerBucketVersioningHandler(&self, bucket: &str, versioning: Option<String>, updatedAt: crate::domain::kernel::gotime::Time) -> Result<()> {
         let mut data: Vec<u8> = Vec::new();
         if let Some(versioning) = &versioning {
             data = match base64::engine::general_purpose::STANDARD.decode(versioning) {

@@ -114,7 +114,7 @@ pub struct BatchJobResult {
     #[serde(rename = "user", default, skip_serializing_if = "String::is_empty")]
     pub User: String,
     #[serde(rename = "started", default)]
-    pub Started: DateTime<Utc>,
+    pub Started: crate::domain::kernel::gotime::Time,
     #[serde(rename = "elapsed", default, skip_serializing_if = "is_zero_duration", with = "super::trace::go_duration")]
     pub Elapsed: std::time::Duration,
 }

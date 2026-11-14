@@ -15,7 +15,7 @@ use chrono::{DateTime, Utc};
 
 // Returns a hexadecimal representation of time at the
 // time response is sent to the client.
-pub fn mustGetRequestID(t: DateTime<Utc>) -> String {
+pub fn mustGetRequestID(t: crate::domain::kernel::gotime::Time) -> String {
     format!("{:X}", t.timestamp_nanos_opt().unwrap_or(0))
 }
 

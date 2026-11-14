@@ -159,7 +159,7 @@ pub struct MemStats {
 #[serde(default)]
 pub struct GCStats {
     #[serde(rename = "last_gc")]
-    pub LastGC: DateTime<Utc>, // time of last collection
+    pub LastGC: crate::domain::kernel::gotime::Time, // time of last collection
     #[serde(rename = "num_gc")]
     pub NumGC: i64, // number of garbage collections
     #[serde(rename = "pause_total", with = "dur_ns")]
@@ -167,7 +167,7 @@ pub struct GCStats {
     #[serde(rename = "pause", with = "dur_ns_vec")]
     pub Pause: Vec<StdDuration>, // pause history
     #[serde(rename = "pause_end")]
-    pub PauseEnd: Vec<DateTime<Utc>>, // pause end times history
+    pub PauseEnd: Vec<crate::domain::kernel::gotime::Time>, // pause end times history
 }
 
 /// ServerProperties holds server information
@@ -391,7 +391,7 @@ impl_node_info!(SysServices);
 #[serde(default)]
 pub struct TimeInfo {
     #[serde(rename = "current_time")]
-    pub CurrentTime: DateTime<Utc>,
+    pub CurrentTime: crate::domain::kernel::gotime::Time,
     #[serde(rename = "roundtrip_duration")]
     pub RoundtripDuration: i32,
     #[serde(rename = "time_zone")]

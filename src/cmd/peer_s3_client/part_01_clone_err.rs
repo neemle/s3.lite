@@ -309,7 +309,7 @@ impl S3PeerSys {
                     // Queue a bucket heal task
                     globalMRFState.addPartialOp(PartialOperation {
                         Bucket: bktName.clone(),
-                        Queued: Utc::now(),
+                        Queued: crate::domain::kernel::gotime::Now(),
                         ..Default::default()
                     });
                 }

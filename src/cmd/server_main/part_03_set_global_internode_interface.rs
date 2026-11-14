@@ -157,7 +157,7 @@ pub fn initializeLogRotate(ctx: &cli::Context) -> Result<Arc<dyn io_WriteCloser>
     if ctx.IsSet("log-prefix") {
         let prefix = ctx.String("log-prefix");
         fileNameFunc = Some(Arc::new(move || {
-            format!("{}-{}.log", prefix, format!("{:X}", chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)))
+            format!("{}-{}.log", prefix, format!("{:X}", crate::domain::kernel::gotime::Now().timestamp_nanos_opt().unwrap_or(0)))
         }));
     }
 

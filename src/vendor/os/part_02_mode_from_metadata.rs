@@ -32,7 +32,7 @@ pub(super) fn baseName(name: &str) -> String {
 
 pub(super) fn fileInfoFromMetadata(name: &str, md: std::fs::Metadata) -> FileInfo {
     let mode = mode_from_metadata(&md);
-    let modTime: Time = md.modified().map(|t| DateTime::<Utc>::from(t)).unwrap_or_default();
+    let modTime: Time = crate::domain::kernel::gotime::Time(md.modified().map(|t| DateTime::<Utc>::from(t)).unwrap_or_default());
     FileInfo {
         name: baseName(name),
         size: md.len() as i64,

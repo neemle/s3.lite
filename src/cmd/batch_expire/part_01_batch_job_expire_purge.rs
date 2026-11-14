@@ -148,7 +148,7 @@ pub struct BatchJobExpireFilter {
     #[serde(rename = "olderThan", default)]
     pub OlderThan: xtime::Duration,
     #[serde(rename = "createdBefore", default)]
-    pub CreatedBefore: Option<DateTime<Utc>>,
+    pub CreatedBefore: Option<crate::domain::kernel::gotime::Time>,
     #[serde(rename = "tags", default)]
     pub Tags: Vec<BatchJobKV>,
     #[serde(rename = "metadata", default)]
@@ -175,7 +175,7 @@ impl BatchJobExpireFilter {
     }
 
     // Matches returns true if obj matches the filter conditions specified in ef.
-    pub fn Matches(&self, obj: &ObjectInfo, now: DateTime<Utc>) -> bool {
+    pub fn Matches(&self, obj: &ObjectInfo, now: crate::domain::kernel::gotime::Time) -> bool {
         if self.Type == BatchJobExpireObject {
             if obj.DeleteMarker {
                 return false;
@@ -193,7 +193,7 @@ impl BatchJobExpireFilter {
         if self.Name.len() > 0 && !wildcard::Match(&self.Name, &obj.Name) {
             return false;
         }
-        if self.OlderThan.D() > Duration::ZERO && now.signed_duration_since(obj.ModTime) <= chrono::Duration::from_std(self.OlderThan.D()).unwrap() {
+        if self.OlderThan.D() > Duration::ZERO && now.signed_duration_since(*obj.ModTime) <= chrono::Duration::from_std(self.OlderThan.D()).unwrap() {
             return false;
         }
 
@@ -282,7 +282,7 @@ impl BatchJobExpireFilter {
         self.Purge.Validate()?;
         self.Size.Validate()?;
         if let Some(createdBefore) = self.CreatedBefore.as_ref() {
-            if !(*createdBefore < Utc::now()) {
+            if !(*createdBefore < crate::domain::kernel::gotime::Now()) {
                 return Err(BatchJobYamlErr {
                     line: self.line,
                     col: self.col,

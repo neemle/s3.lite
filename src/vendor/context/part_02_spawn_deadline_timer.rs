@@ -61,9 +61,9 @@ pub fn WithTimeout(parent: impl AsCtx, timeout: Duration) -> (Context, CancelFun
 }
 
 /// context.WithDeadline
-pub fn WithDeadline(parent: impl AsCtx, d: chrono::DateTime<chrono::Utc>) -> (Context, CancelFunc) {
+pub fn WithDeadline(parent: impl AsCtx, d: crate::domain::kernel::gotime::Time) -> (Context, CancelFunc) {
     let p = parent.as_ctx();
-    let until = (d - chrono::Utc::now()).to_std().unwrap_or(Duration::ZERO);
+    let until = (d - crate::domain::kernel::gotime::Now()).to_std().unwrap_or(Duration::ZERO);
     with_deadline_instant(p, tokio::time::Instant::now() + until)
 }
 

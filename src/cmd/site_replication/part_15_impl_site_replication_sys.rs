@@ -143,7 +143,7 @@ impl SiteReplicationSys {
             }
             successMsg = format!("{}\n- replicate-ilm-expiry: true", successMsg);
         }
-        state.UpdatedAt = chrono::Utc::now();
+        state.UpdatedAt = crate::domain::kernel::gotime::Now();
 
         let mut errs: HashMap<String, anyhow::Error> = HashMap::with_capacity(state.Peers.len());
         let mut wg = Vec::new();
@@ -292,7 +292,7 @@ impl SiteReplicationSys {
         let mut ourName = String::new();
 
         // Set ReplicateILMExpiry for all peers
-        let currTime = chrono::Utc::now();
+        let currTime = crate::domain::kernel::gotime::Now();
         let keys: Vec<String> = state.Peers.keys().cloned().collect();
         for i in keys.iter() {
             let mut p = state.Peers[i].clone();

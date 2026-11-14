@@ -124,7 +124,7 @@ pub struct KMSVersion {
 #[serde(default)]
 pub struct KMSKeyInfo {
     #[serde(rename = "createdAt")]
-    pub CreatedAt: DateTime<Utc>,
+    pub CreatedAt: crate::domain::kernel::gotime::Time,
     #[serde(rename = "createdBy")]
     pub CreatedBy: String,
     #[serde(rename = "name")]

@@ -10,7 +10,7 @@ use std::any::Any;
 impl Claims for RegisteredClaims {
     // Valid validates time based claims "exp, iat, nbf". There is no accounting for clock skew.
     fn Valid(&self) -> Result<()> {
-        let now = Utc::now();
+        let now = crate::domain::kernel::gotime::Now();
         let mut flags = 0u32;
         let mut text = String::new();
         if !self.VerifyExpiresAt(now, false) {

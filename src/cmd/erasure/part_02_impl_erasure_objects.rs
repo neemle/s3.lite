@@ -236,7 +236,7 @@ impl erasureObjects {
                 // Add jitter to the update time so multiple sets don't sync up.
                 let updateTime = Duration::from_secs(30) + Duration::from_secs_f64(10.0 * rand::thread_rng().gen::<f64>());
                 let mut t = tokio::time::interval_at(tokio::time::Instant::now() + updateTime, updateTime);
-                let mut lastSave: Option<DateTime<Utc>> = None;
+                let mut lastSave: Option<crate::domain::kernel::gotime::Time> = None;
 
                 loop {
                     tokio::select! {
@@ -254,14 +254,14 @@ impl erasureObjects {
                                 None => {
                                     // Save final state...
                                     cache.Info.NextCycle = wantCycle;
-                                    cache.Info.LastUpdate = Utc::now();
+                                    cache.Info.LastUpdate = crate::domain::kernel::gotime::Now();
                                     scannerLogOnceIf(&ctx, cache.save(&ctx, er.clone(), dataUsageCacheName).await.err().as_ref(), "nsscanner-channel-closed", &[]);
                                     let _ = updates.send(cache.clone()).await; // Go ignores the returned error
                                     return;
                                 }
                                 Some(v) => {
                                     cache.replace(&v.Name, &v.Parent, v.Entry);
-                                    cache.Info.LastUpdate = Utc::now();
+                                    cache.Info.LastUpdate = crate::domain::kernel::gotime::Now();
                                 }
                             }
                         }
@@ -310,7 +310,7 @@ impl erasureObjects {
                     if cache.Info.Name != bucket.Name {
                         cache.Info = dataUsageCacheInfo {
                             Name: bucket.Name.clone(),
-                            LastUpdate: DateTime::<Utc>::default(),
+                            LastUpdate: crate::domain::kernel::gotime::Time::default(),
                             NextCycle: wantCycle,
                             ..Default::default()
                         };

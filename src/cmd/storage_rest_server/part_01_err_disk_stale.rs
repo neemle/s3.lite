@@ -219,7 +219,7 @@ pub fn storageServerRequestValidate(r: &nethttp::Request) -> Result<()> {
     let localTime = UTCNow();
     let remoteTime = Utc.timestamp_nanos(nanoTime);
 
-    let mut delta = remoteTime.signed_duration_since(localTime);
+    let mut delta = remoteTime.signed_duration_since(*localTime);
     if delta < chrono::Duration::zero() {
         delta = -delta;
     }

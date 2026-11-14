@@ -26,9 +26,9 @@ use crate::pkg::policy;
 use crate::pkg::sync::errgroup;
 use super::*;
 
-// time.Time.IsZero(): year 1 (Go zero value); the chrono default (unix epoch) is treated as unset as well.
-pub(super) fn time_IsZero(t: &DateTime<Utc>) -> bool {
-    (t.timestamp() == -62135596800 && t.timestamp_subsec_nanos() == 0) || (t.timestamp() == 0 && t.timestamp_subsec_nanos() == 0)
+// time.Time.IsZero(): only year 1 (Go zero value); the unix epoch is a real time.
+pub(super) fn time_IsZero(t: &crate::domain::kernel::gotime::Time) -> bool {
+    t.IsZero()
 }
 
 // BucketMetadataSysData is the state guarded by the embedded sync.RWMutex of BucketMetadataSys.
@@ -130,12 +130,12 @@ impl BucketMetadataSys {
 #[derive(Default, Clone)]
 pub struct bucketMetadataUpdate {
     pub meta: BucketMetadata,
-    pub updatedAt: DateTime<Utc>,
+    pub updatedAt: crate::domain::kernel::gotime::Time,
     pub changed: bool,
 }
 
 impl BucketMetadataSys {
-    pub async fn updateAndParse(&self, ctx: &Context, bucket: &str, configFile: &str, configData: Vec<u8>, parse: bool, lifecycleDelete: bool) -> Result<DateTime<Utc>> {
+    pub async fn updateAndParse(&self, ctx: &Context, bucket: &str, configFile: &str, configData: Vec<u8>, parse: bool, lifecycleDelete: bool) -> Result<crate::domain::kernel::gotime::Time> {
         let (result, err) = self.updateAndParseMetadata(ctx, bucket, configFile, configData, parse, lifecycleDelete, None).await;
         match err {
             Some(e) => Err(e),
@@ -144,7 +144,7 @@ impl BucketMetadataSys {
     }
 
     // TODO(port): Go returns (result, err) with both populated; Rust returns (result, Option<Error>).
-    pub async fn updateAndParseMetadata(&self, ctx: &Context, bucket: &str, configFile: &str, mut configData: Vec<u8>, mut parse: bool, lifecycleDelete: bool, sourceTime: Option<DateTime<Utc>>) -> (bucketMetadataUpdate, Option<Error>) {
+    pub async fn updateAndParseMetadata(&self, ctx: &Context, bucket: &str, configFile: &str, mut configData: Vec<u8>, mut parse: bool, lifecycleDelete: bool, sourceTime: Option<crate::domain::kernel::gotime::Time>) -> (bucketMetadataUpdate, Option<Error>) {
         let mut result = bucketMetadataUpdate::default();
         let objAPI = newObjectLayerFn();
         if objAPI.is_none() {
@@ -188,7 +188,7 @@ impl BucketMetadataSys {
             let mut updatedAt = UTCNow();
             if isReplicatedBucketConfig(configFile) {
                 if let Err(err) = ensureBucketMetadataCreated(&ctx, &objAPI, &mut meta).await {
-                    let mut at = DateTime::<Utc>::default();
+                    let mut at = crate::domain::kernel::gotime::Time::default();
                     if let Some(st) = sourceTime {
                         at = st;
                     }
@@ -315,7 +315,7 @@ pub fn bucketMetadataLockHeld(ctx: &Context, bucket: &str) -> bool {
 impl BucketMetadataSys {
     // Delete delete the bucket metadata for the specified bucket.
     // must be used by all callers instead of using Update() with nil configData.
-    pub async fn Delete(&self, ctx: &Context, bucket: &str, configFile: &str) -> Result<DateTime<Utc>> {
+    pub async fn Delete(&self, ctx: &Context, bucket: &str, configFile: &str) -> Result<crate::domain::kernel::gotime::Time> {
         self.updateAndParse(ctx, bucket, configFile, Vec::new(), false, configFile == bucketLifecycleConfig).await
     }
 }
@@ -335,7 +335,7 @@ pub fn lifecycleDeleteConfig(current: &[u8]) -> Result<Vec<u8>> {
         return Ok(Vec::new());
     }
     let mut lcCfg = lifecycle::Lifecycle::default();
-    let currtime = Utc::now();
+    let currtime = crate::domain::kernel::gotime::Now();
     lcCfg.ExpiryUpdatedAt = Some(currtime);
     lcCfg.MarshalXMLBytes()
 }

@@ -54,9 +54,9 @@ pub const ObjectLockLegalHoldTimestamp: &str = "objectlock-legalhold-timestamp";
 /// ReplicationSsecChecksumHeader - the encrypted checksum of the SSE-C encrypted object.
 pub const ReplicationSsecChecksumHeader: &str = "X-Minio-Replication-Ssec-Crc";
 
-// time.Time zero value is represented by DateTime::<Utc>::default() (unix epoch) in this port.
-pub(super) fn tIsZero(t: &DateTime<Utc>) -> bool {
-    msgp::timeIsGoZero(t)
+// time.Time zero value is crate::domain::kernel::gotime::Time::default() (year 1) in this port.
+pub(super) fn tIsZero(t: &crate::domain::kernel::gotime::Time) -> bool {
+    t.IsZero()
 }
 
 /// gets replication config associated to a given bucket name.

@@ -286,19 +286,19 @@ pub static amzDateHeaders: [&str; 2] = [
 
 // parseAmzDateHeader - parses supported amz date headers, in
 // supported amz date formats.
-pub fn parseAmzDateHeader(req: &http::Request) -> (DateTime<Utc>, APIErrorCode) {
+pub fn parseAmzDateHeader(req: &http::Request) -> (crate::domain::kernel::gotime::Time, APIErrorCode) {
     for amzDateHeader in amzDateHeaders.iter() {
         let amzDateStr = req.Header.Get(amzDateHeader);
         if amzDateStr != "" {
             let t = match amztime::Parse(&amzDateStr) {
                 Ok(t) => t,
-                Err(_) => return (DateTime::<Utc>::default(), ErrMalformedDate),
+                Err(_) => return (crate::domain::kernel::gotime::Time::default(), ErrMalformedDate),
             };
             return (t, ErrNone);
         }
     }
     // Date header missing.
-    (DateTime::<Utc>::default(), ErrMissingDateHeader)
+    (crate::domain::kernel::gotime::Time::default(), ErrMissingDateHeader)
 }
 
 pub fn hasBadHost(host: &str) -> Result<()> {

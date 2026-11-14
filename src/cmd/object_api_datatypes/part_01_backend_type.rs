@@ -86,8 +86,8 @@ pub struct BucketInfo {
     pub Name: String,
 
     // Date and time when the bucket was created.
-    pub Created: DateTime<Utc>,
-    pub Deleted: DateTime<Utc>,
+    pub Created: crate::domain::kernel::gotime::Time,
+    pub Deleted: crate::domain::kernel::gotime::Time,
 
     // Bucket features enabled
     pub Versioning: bool,
@@ -118,7 +118,7 @@ pub struct ObjectInfo {
     pub Name: String,
 
     // Date and time when the object was last modified.
-    pub ModTime: DateTime<Utc>,
+    pub ModTime: crate::domain::kernel::gotime::Time,
 
     // Total object size.
     pub Size: i64,
@@ -147,7 +147,7 @@ pub struct ObjectInfo {
     pub TransitionedObject: TransitionedObject,
 
     // RestoreExpires indicates date a restored object expires
-    pub RestoreExpires: DateTime<Utc>,
+    pub RestoreExpires: crate::domain::kernel::gotime::Time,
 
     // RestoreOngoing indicates if a restore is in progress
     pub RestoreOngoing: bool,
@@ -161,7 +161,7 @@ pub struct ObjectInfo {
     pub ContentEncoding: String,
 
     // Date and time at which the object is no longer able to be cached
-    pub Expires: DateTime<Utc>,
+    pub Expires: crate::domain::kernel::gotime::Time,
 
     // Cache-Control - Specifies caching behavior along the request/reply chain
     pub CacheControl: String,
@@ -194,7 +194,7 @@ pub struct ObjectInfo {
     pub keyRotation: bool,
 
     // Date and time when the object was last accessed.
-    pub AccTime: DateTime<Utc>,
+    pub AccTime: crate::domain::kernel::gotime::Time,
 
     pub Legacy: bool, // indicates object on disk is in legacy data format
 
@@ -206,7 +206,7 @@ pub struct ObjectInfo {
     // The total count of all versions of this object
     pub NumVersions: i32,
     //  The modtime of the successor object version if any
-    pub SuccessorModTime: DateTime<Utc>,
+    pub SuccessorModTime: crate::domain::kernel::gotime::Time,
 
     // Checksums added on upload.
     // Encoded, maybe encrypted.
@@ -352,7 +352,7 @@ pub struct ReplicateObjectInfo {
     pub ETag: String,
     pub Size: i64,
     pub ActualSize: i64,
-    pub ModTime: DateTime<Utc>,
+    pub ModTime: crate::domain::kernel::gotime::Time,
     pub UserTags: String,
     pub SSEC: bool,
     pub ReplicationStatus: replication::StatusType,
@@ -371,7 +371,7 @@ pub struct ReplicateObjectInfo {
     pub TargetArn: String,
     pub TargetStatuses: HashMap<String, replication::StatusType>,
     pub TargetPurgeStatuses: HashMap<String, VersionPurgeStatusType>,
-    pub ReplicationTimestamp: DateTime<Utc>,
+    pub ReplicationTimestamp: crate::domain::kernel::gotime::Time,
     pub Checksum: Vec<u8>,
 }
 
@@ -392,7 +392,7 @@ pub struct MultipartInfo {
     pub UploadID: String,
 
     // Date and time at which the multipart upload was initiated.
-    pub Initiated: DateTime<Utc>,
+    pub Initiated: crate::domain::kernel::gotime::Time,
 
     // Any metadata set during InitMultipartUpload, including encryption headers.
     pub UserDefined: HashMap<String, String>,

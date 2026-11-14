@@ -92,7 +92,7 @@ impl erasureServerPools {
                 async move {
                     let mut updateTicker = tokio::time::interval(Duration::from_secs(30));
                     updateTicker.tick().await;
-                    let mut lastUpdate = DateTime::<Utc>::default();
+                    let mut lastUpdate = crate::domain::kernel::gotime::Time::default();
 
                     // We need to merge since we will get the same buckets from each pool.
                     // Therefore to get the exact bucket sizes we must merge before we can convert.

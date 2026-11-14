@@ -15,9 +15,9 @@ use super::*;
  // net/http (http.Request); w is `&mut dyn xhttp::ResponseWriter`
 
 
-// time.Time.IsZero() (year 1, or the chrono default epoch)
-pub(super) fn time_IsZero(t: &DateTime<Utc>) -> bool {
-    (t.timestamp() == -62135596800 && t.timestamp_subsec_nanos() == 0) || (t.timestamp() == 0 && t.timestamp_subsec_nanos() == 0)
+// time.Time.IsZero() (only year 1; the unix epoch is timeSentinel, a real time)
+pub(super) fn time_IsZero(t: &crate::domain::kernel::gotime::Time) -> bool {
+    t.IsZero()
 }
 
 pub const multipartScanEntryLimit: i64 = 100_000;
@@ -54,7 +54,7 @@ pub struct multipartScanSet {
     #[serde(rename = "legacyUploads")]
     pub LegacyUploads: i64,
     #[serde(rename = "oldestLegacy", default)] // TODO(port): omitempty has no effect on time.Time in Go either
-    pub OldestLegacy: DateTime<Utc>,
+    pub OldestLegacy: crate::domain::kernel::gotime::Time,
     #[serde(rename = "error", skip_serializing_if = "String::is_empty", default)]
     pub Error: String,
 }

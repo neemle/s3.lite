@@ -272,7 +272,7 @@ pub fn isILMExpRuleReplicated(cntReplicated: i32, total: i32, rules: &[lifecycle
 /// NOTE: the embedded sync.RWMutex of the Go struct is the RwLock wrapping this struct in SiteReplicationSys.iamMetaCache
 #[derive(Clone, Debug, Default)]
 pub struct srIAMCache {
-    pub lastUpdate: chrono::DateTime<chrono::Utc>,
+    pub lastUpdate: crate::domain::kernel::gotime::Time,
     pub srIAMInfo: madmin::SRInfo, // caches IAM info
 }
 
@@ -282,7 +282,7 @@ impl SiteReplicationSys {
         if timeIsZero(&cache.lastUpdate) {
             return (madmin::SRInfo::default(), false);
         }
-        if (chrono::Utc::now() - cache.lastUpdate).to_std().unwrap_or_default() < siteHealTimeInterval {
+        if (crate::domain::kernel::gotime::Now() - cache.lastUpdate).to_std().unwrap_or_default() < siteHealTimeInterval {
             return (cache.srIAMInfo.clone(), true);
         }
         (madmin::SRInfo::default(), false)
@@ -291,6 +291,6 @@ impl SiteReplicationSys {
     pub fn srCacheIAMInfo(&self, info: madmin::SRInfo) {
         let mut cache = self.iamMetaCache.write();
         cache.srIAMInfo = info;
-        cache.lastUpdate = chrono::Utc::now();
+        cache.lastUpdate = crate::domain::kernel::gotime::Now();
     }
 }

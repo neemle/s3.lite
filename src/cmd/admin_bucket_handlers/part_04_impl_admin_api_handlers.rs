@@ -478,7 +478,7 @@ impl adminAPIHandlers {
                 continue;
             }
             let mut merged = BucketMetadata::default();
-            let mut commitAt = chrono::DateTime::<chrono::Utc>::default(); // time.Time zero
+            let mut commitAt = crate::domain::kernel::gotime::Time::default(); // time.Time zero
             let res: Result<()> = async {
                 let (lockCtx, unlock) = lockBucketMetadata(&ctx, &objectAPI, bucket).await?;
                 let _unlock = scopeguard::guard(unlock, |u| u());

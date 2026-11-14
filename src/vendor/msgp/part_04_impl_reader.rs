@@ -180,7 +180,7 @@ impl Reader {
     pub fn ReadDuration(&mut self) -> Result<i64> {
         self.rd(|b| ReadInt64Bytes(b))
     }
-    pub fn ReadTime(&mut self) -> Result<chrono::DateTime<chrono::Utc>> {
+    pub fn ReadTime(&mut self) -> Result<crate::domain::kernel::gotime::Time> {
         self.rd(|b| ReadTimeBytes(b))
     }
 
@@ -326,7 +326,7 @@ impl Writer {
     pub fn WriteDuration(&mut self, v: i64) -> Result<()> {
         wr!(self, AppendInt64(v))
     }
-    pub fn WriteTime(&mut self, v: chrono::DateTime<chrono::Utc>) -> Result<()> {
+    pub fn WriteTime(&mut self, v: crate::domain::kernel::gotime::Time) -> Result<()> {
         wr!(self, AppendTime(v))
     }
     pub fn WriteMapStrStr(&mut self, v: &HashMap<String, String>) -> Result<()> {

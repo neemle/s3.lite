@@ -80,7 +80,7 @@ impl erasureObjects {
             if populatedUploadIDs.Contains(uploadID) {
                 continue;
             }
-            let mut fallback = DateTime::<Utc>::default();
+            let mut fallback = crate::domain::kernel::gotime::Time::default();
             if multipartUploadTime(uploadID).is_none() {
                 let fi = match disk.as_ref().unwrap().ReadVersion(&GlobalContext, VersionLoc { origvolume: bucket.to_string(), path: StoragePath::new(minioMetaMultipartBucket.to_string(), pathJoin(&[&self.getMultipartSHADir(bucket, object), uploadID])), versionID: String::new() }, ReadOptions::default()).await {
                     Ok(fi) => fi,

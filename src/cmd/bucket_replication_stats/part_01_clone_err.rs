@@ -102,8 +102,8 @@ impl ReplicationStats {
         let cache = r.RWMutex.read();
         for (_, s) in cache.iter() {
             for (_, st) in s.Stats.iter() {
-                st.XferRateLrg.measure.as_ref().unwrap().updateExponentialMovingAverage(Utc::now());
-                st.XferRateSml.measure.as_ref().unwrap().updateExponentialMovingAverage(Utc::now());
+                st.XferRateLrg.measure.as_ref().unwrap().updateExponentialMovingAverage(crate::domain::kernel::gotime::Now());
+                st.XferRateSml.measure.as_ref().unwrap().updateExponentialMovingAverage(crate::domain::kernel::gotime::Now());
             }
         }
         drop(cache);

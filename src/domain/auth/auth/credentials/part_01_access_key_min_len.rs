@@ -91,15 +91,15 @@ pub const AccountOn: &str = "on";
 pub const AccountOff: &str = "off";
 
 /// Go zero time.Time{} (0001-01-01T00:00:00Z)
-pub fn zeroTime() -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 0).unwrap()
+pub fn zeroTime() -> crate::domain::kernel::gotime::Time {
+    crate::domain::kernel::gotime::Time(Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 0).unwrap())
 }
 
-pub(super) fn IsZero(t: &DateTime<Utc>) -> bool {
+pub(super) fn IsZero(t: &crate::domain::kernel::gotime::Time) -> bool {
     *t == zeroTime()
 }
 
-pub(super) fn default_expiration() -> DateTime<Utc> {
+pub(super) fn default_expiration() -> crate::domain::kernel::gotime::Time {
     zeroTime()
 }
 
@@ -114,7 +114,7 @@ pub struct Credentials {
     #[serde(rename = "sessionToken", default)]
     pub SessionToken: String,
     #[serde(rename = "expiration", default = "default_expiration")]
-    pub Expiration: DateTime<Utc>,
+    pub Expiration: crate::domain::kernel::gotime::Time,
     #[serde(rename = "status", default, skip_serializing_if = "String::is_empty")]
     pub Status: String,
     #[serde(rename = "parentUser", default, skip_serializing_if = "String::is_empty")]
@@ -176,7 +176,7 @@ impl Credentials {
             return false;
         }
 
-        self.Expiration < Utc::now()
+        self.Expiration < crate::domain::kernel::gotime::Now()
     }
 
     /// IsTemp - returns whether credential is temporary or not.
@@ -242,8 +242,8 @@ pub(super) fn ConstantTimeCompare(x: &[u8], y: &[u8]) -> i32 {
 }
 
 /// var timeSentinel = time.Unix(0, 0).UTC()
-pub fn timeSentinel() -> DateTime<Utc> {
-    Utc.timestamp_opt(0, 0).unwrap()
+pub fn timeSentinel() -> crate::domain::kernel::gotime::Time {
+    crate::domain::kernel::gotime::Time::epoch()
 }
 
 /// ErrInvalidDuration invalid token expiry
@@ -292,7 +292,7 @@ pub fn ExpToInt64(expI: ExpAny) -> Result<i64> {
             Ok(v) => (v, None),
             Err(e) => (0, Some(e.into())),
         },
-        ExpAny::Duration(exp) => (Utc::now().timestamp() + exp.as_secs() as i64, None),
+        ExpAny::Duration(exp) => (crate::domain::kernel::gotime::Now().timestamp() + exp.as_secs() as i64, None),
         ExpAny::Nil => (0, None),
         ExpAny::Other => (0, Some(anyhow!("invalid token expiry"))),
     };

@@ -62,8 +62,8 @@ pub struct ObjectOptions {
     pub VersionSuspended: bool, // indicates if the bucket was previously versioned but is currently suspended.
     pub Versioned: bool,        // indicates if the bucket is versioned
     pub VersionID: String,      // Specifies the versionID which needs to be overwritten or read
-    pub MTime: DateTime<Utc>,   // Is only set in POST/PUT operations
-    pub Expires: DateTime<Utc>, // Is only used in POST/PUT operations
+    pub MTime: crate::domain::kernel::gotime::Time,   // Is only set in POST/PUT operations
+    pub Expires: crate::domain::kernel::gotime::Time, // Is only used in POST/PUT operations
 
     pub DeleteMarker: bool,            // Is only set in DELETE operations for delete marker replication
     pub CheckDMReplicationReady: bool, // Is delete marker ready to be replicated - set only during HEAD
@@ -94,9 +94,9 @@ pub struct ObjectOptions {
     pub ProxyRequest: bool,                                 // only set for GET/HEAD in active-active replication scenario
     pub ProxyHeaderSet: bool,                               // only set for GET/HEAD in active-active replication scenario
     pub ReplicationRequest: bool,                           // true only if replication request
-    pub ReplicationSourceTaggingTimestamp: DateTime<Utc>,   // set if MinIOSourceTaggingTimestamp received
-    pub ReplicationSourceLegalholdTimestamp: DateTime<Utc>, // set if MinIOSourceObjectLegalholdTimestamp received
-    pub ReplicationSourceRetentionTimestamp: DateTime<Utc>, // set if MinIOSourceObjectRetentionTimestamp received
+    pub ReplicationSourceTaggingTimestamp: crate::domain::kernel::gotime::Time,   // set if MinIOSourceTaggingTimestamp received
+    pub ReplicationSourceLegalholdTimestamp: crate::domain::kernel::gotime::Time, // set if MinIOSourceObjectLegalholdTimestamp received
+    pub ReplicationSourceRetentionTimestamp: crate::domain::kernel::gotime::Time, // set if MinIOSourceObjectRetentionTimestamp received
     pub ReplicaLockReconcile: bool,                         // re-order a trusted replica write against the destination version under the object write lock
     pub DeletePrefix: bool,                                 // set true to enforce a prefix deletion, only application for DeleteObject API,
     pub DeletePrefixObject: bool,                           // set true when object's erasure set is resolvable by object name (using getHashedSetIndex)
@@ -205,7 +205,7 @@ pub struct TransitionOptions {
     pub Tier: String,
     pub ETag: String,
     pub RestoreRequest: Option<Arc<RestoreObjectRequest>>,
-    pub RestoreExpiry: DateTime<Utc>,
+    pub RestoreExpiry: crate::domain::kernel::gotime::Time,
     pub ExpireRestored: bool,
 
     // attempt is the native restore a call belongs to: the attempt that
@@ -224,7 +224,7 @@ pub struct MakeBucketOptions {
     pub LockEnabled: bool,
     pub VersioningEnabled: bool,
     pub ForceCreate: bool,          // Create buckets even if they are already created.
-    pub CreatedAt: DateTime<Utc>,   // only for site replication
+    pub CreatedAt: crate::domain::kernel::gotime::Time,   // only for site replication
     pub NoLock: bool,               // does not lock the make bucket call if set to 'true'
 }
 

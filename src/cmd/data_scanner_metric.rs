@@ -81,7 +81,7 @@ impl scannerMetrics {
     /// Use for s > scannerMetricStartTrace
     pub fn log<'a>(&'a self, s: scannerMetric, paths: &[&str]) -> Box<dyn FnOnce(HashMap<String, String>) + Send + 'a> {
         let p = self;
-        let startTime = chrono::Utc::now();
+        let startTime = crate::domain::kernel::gotime::Now();
         let startInstant = std::time::Instant::now();
         let paths: Vec<String> = paths.iter().map(|s| s.to_string()).collect();
         Box::new(move |custom: HashMap<String, String>| {
@@ -290,7 +290,7 @@ impl scannerMetrics {
             m.CyclesCompletedAt = cycle.cycleCompleted.clone();
             m.CurrentStarted = cycle.started;
         }
-        m.CollectedAt = chrono::Utc::now();
+        m.CollectedAt = crate::domain::kernel::gotime::Now();
         m.ActivePaths = p.getCurrentPaths();
         m.LifeTimeOps = HashMap::with_capacity(scannerMetricLast as usize);
         for i in 0..(scannerMetricLast as u8) {

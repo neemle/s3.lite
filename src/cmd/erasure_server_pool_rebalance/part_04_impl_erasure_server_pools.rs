@@ -69,7 +69,7 @@ impl erasureServerPools {
 
             match opts {
                 rebalSaveStoppedAt => {
-                    r.StoppedAt = Utc::now();
+                    r.StoppedAt = crate::domain::kernel::gotime::Now();
                 }
                 rebalSaveStats => {
                     if let Some(m) = self.rebalMeta.read().as_ref() {
@@ -305,7 +305,7 @@ pub const rebalanceMetricSaveMetadata: rebalanceMetric = rebalanceMetric(4);
 pub static errDataMovementSrcDstPoolSame: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("source and destination pool are the same");
 pub static errDataMovementSuperseded: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("another pool holds a newer copy");
 
-pub fn rebalanceTrace(r: rebalanceMetric, poolIdx: usize, startTime: DateTime<Utc>, duration: Duration, err: Option<&Error>, path: &str, sz: i64) -> madmin::TraceInfo {
+pub fn rebalanceTrace(r: rebalanceMetric, poolIdx: usize, startTime: crate::domain::kernel::gotime::Time, duration: Duration, err: Option<&Error>, path: &str, sz: i64) -> madmin::TraceInfo {
     let mut errStr = String::new();
     if let Some(err) = err {
         errStr = err.to_string();
@@ -325,10 +325,10 @@ pub fn rebalanceTrace(r: rebalanceMetric, poolIdx: usize, startTime: DateTime<Ut
 
 impl rebalanceMetrics {
     pub fn log(&self, r: rebalanceMetric, poolIdx: usize, paths: &[String]) -> Box<dyn Fn(i64, Option<&Error>) + Send + Sync> {
-        let startTime = Utc::now();
+        let startTime = crate::domain::kernel::gotime::Now();
         let paths: Vec<String> = paths.to_vec();
         Box::new(move |sz: i64, err: Option<&Error>| {
-            let duration = (Utc::now() - startTime).to_std().unwrap_or_default();
+            let duration = (crate::domain::kernel::gotime::Now() - startTime).to_std().unwrap_or_default();
             if globalTrace.NumSubscribers(madmin::TraceRebalance) > 0 {
                 globalTrace.Publish(rebalanceTrace(r, poolIdx, startTime, duration, err, &paths.join(" "), sz));
             }

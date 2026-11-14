@@ -183,7 +183,7 @@ pub struct TraceInfo {
     #[serde(rename = "funcname", default)]
     pub FuncName: String,
     #[serde(rename = "time", default)]
-    pub Time: DateTime<Utc>,
+    pub Time: crate::domain::kernel::gotime::Time,
     #[serde(rename = "path", default)]
     pub Path: String,
     #[serde(rename = "dur", default, with = "go_duration")]
@@ -250,7 +250,7 @@ pub struct TraceCallStats {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct TraceRequestInfo {
     #[serde(rename = "time", default)]
-    pub Time: DateTime<Utc>,
+    pub Time: crate::domain::kernel::gotime::Time,
     #[serde(rename = "proto", default)]
     pub Proto: String,
     #[serde(rename = "method", default)]
@@ -271,7 +271,7 @@ pub struct TraceRequestInfo {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct TraceResponseInfo {
     #[serde(rename = "time", default)]
-    pub Time: DateTime<Utc>,
+    pub Time: crate::domain::kernel::gotime::Time,
     #[serde(rename = "headers", default, skip_serializing_if = "header_is_empty")]
     pub Headers: http::Header,
     #[serde(rename = "body", default, skip_serializing_if = "Vec::is_empty")]

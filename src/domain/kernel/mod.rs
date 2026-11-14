@@ -17,6 +17,7 @@ pub mod words;
 pub mod time;
 pub mod xtime;
 pub mod goduration;
+pub mod gotime;
 pub mod ellipses;
 pub mod workers;
 pub mod randreader;

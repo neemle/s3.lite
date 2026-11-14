@@ -239,8 +239,8 @@ pub type dataUsageHashMap = HashSet<String>;
 pub struct currentScannerCycle {
     pub current: u64,
     pub next: u64,
-    pub started: DateTime<Utc>,
-    pub cycleCompleted: Vec<DateTime<Utc>>,
+    pub started: crate::domain::kernel::gotime::Time,
+    pub cycleCompleted: Vec<crate::domain::kernel::gotime::Time>,
 }
 
 impl currentScannerCycle {

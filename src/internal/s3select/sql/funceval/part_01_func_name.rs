@@ -243,7 +243,7 @@ pub fn handleDateDiff(r: Option<&dyn Record>, d: &DateDiffFunc, tableAlias: &str
 }
 
 pub fn handleUTCNow() -> Result<Box<Value>> {
-    Ok(FromTimestamp(chrono::Utc::now().fixed_offset()))
+    Ok(FromTimestamp(crate::domain::kernel::gotime::Now().fixed_offset()))
 }
 
 pub fn handleSQLSubstring(r: Option<&dyn Record>, e: &SubstringFunc, tableAlias: &str) -> Result<Box<Value>> {

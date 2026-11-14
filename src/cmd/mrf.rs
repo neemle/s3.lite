@@ -29,7 +29,7 @@ pub struct PartialOperation {
     pub Versions: Vec<u8>,
     pub SetIndex: isize,
     pub PoolIndex: isize,
-    pub Queued: DateTime<Utc>,
+    pub Queued: crate::domain::kernel::gotime::Time,
     pub BitrotScan: bool,
 }
 
@@ -253,7 +253,7 @@ impl mrfState {
                 }
             }
 
-            let now = Utc::now();
+            let now = crate::domain::kernel::gotime::Now();
             if (now - u.Queued).to_std().unwrap_or_default() < Duration::from_secs(1) {
                 // let recently failed networks to reconnect
                 // making MRF wait for 1s before retrying,

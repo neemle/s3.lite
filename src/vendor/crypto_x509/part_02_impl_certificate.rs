@@ -55,7 +55,7 @@ impl Certificate {
             Some(r) => r.clone(),
             None => SystemCertPool()?,
         };
-        let now = opts.CurrentTime.unwrap_or_else(chrono::Utc::now);
+        let now = opts.CurrentTime.unwrap_or_else(crate::domain::kernel::gotime::Now);
         let usages: Vec<ExtKeyUsage> = if opts.KeyUsages.is_empty() { vec![ExtKeyUsageServerAuth] } else { opts.KeyUsages.clone() };
 
         let expired = |c: &Certificate| -> Option<CertificateInvalidError> {

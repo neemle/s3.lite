@@ -311,7 +311,7 @@ impl erasureServerPools {
                 Bucket: bucket.to_string(),
                 Object: object.to_string(),
                 UploadID: mp.UploadID.clone(),
-                Initiated: Utc::now(),
+                Initiated: crate::domain::kernel::gotime::Now(),
                 ..Default::default()
             });
         }

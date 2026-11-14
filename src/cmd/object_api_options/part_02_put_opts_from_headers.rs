@@ -20,14 +20,14 @@ pub fn putOptsFromHeaders(ctx: &Context, hdr: &http::Header, metadata: Option<Ha
         tagtimeStr = hdr.Get(xhttp::MinIOSourceTaggingTimestamp).trim().to_string();
         etag = hdr.Get(xhttp::MinIOSourceETag).trim().to_string();
     }
-    let mut mtime = DateTime::<Utc>::default();
+    let mut mtime = crate::domain::kernel::gotime::Time::default();
     if mtimeStr != "" {
         mtime = match parseRFC3339(&mtimeStr) {
             Ok(t) => t,
             Err(err) => return Err(anyhow!("Unable to parse {}, failed with {}", xhttp::MinIOSourceMTime, err)),
         };
     }
-    let mut retaintimestmp = DateTime::<Utc>::default();
+    let mut retaintimestmp = crate::domain::kernel::gotime::Time::default();
     if retaintimeStr != "" {
         retaintimestmp = match parseRFC3339(&retaintimeStr) {
             Ok(t) => t,
@@ -35,14 +35,14 @@ pub fn putOptsFromHeaders(ctx: &Context, hdr: &http::Header, metadata: Option<Ha
         };
     }
 
-    let mut lholdtimestmp = DateTime::<Utc>::default();
+    let mut lholdtimestmp = crate::domain::kernel::gotime::Time::default();
     if lholdtimeStr != "" {
         lholdtimestmp = match parseRFC3339(&lholdtimeStr) {
             Ok(t) => t,
             Err(err) => return Err(anyhow!("Unable to parse {}, failed with {}", xhttp::MinIOSourceObjectLegalHoldTimestamp, err)),
         };
     }
-    let mut taggingtimestmp = DateTime::<Utc>::default();
+    let mut taggingtimestmp = crate::domain::kernel::gotime::Time::default();
     if tagtimeStr != "" {
         taggingtimestmp = match parseRFC3339(&tagtimeStr) {
             Ok(t) => t,
@@ -123,7 +123,7 @@ pub fn completeMultipartOpts(ctx: &Context, r: &http::Request, bucket: &str, obj
     if trustedReplication {
         mtimeStr = r.Header.Get(xhttp::MinIOSourceMTime).trim().to_string();
     }
-    let mut mtime = DateTime::<Utc>::default();
+    let mut mtime = crate::domain::kernel::gotime::Time::default();
     if mtimeStr != "" {
         mtime = match parseRFC3339(&mtimeStr) {
             Ok(t) => t,

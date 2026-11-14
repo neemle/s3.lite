@@ -112,7 +112,7 @@ pub fn targetResetHeader(arn: &str) -> String {
     format!("{}{}-{}", ReservedMetadataPrefixLower, ReplicationReset, arn)
 }
 
-pub fn resyncTarget(oi: &ObjectInfo, arn: &str, resetID: &str, resetBeforeDate: DateTime<Utc>, tgtStatus: &replication::StatusType) -> ResyncTargetDecision {
+pub fn resyncTarget(oi: &ObjectInfo, arn: &str, resetID: &str, resetBeforeDate: crate::domain::kernel::gotime::Time, tgtStatus: &replication::StatusType) -> ResyncTargetDecision {
     let mut rd = ResyncTargetDecision {
         ResetID: resetID.to_string(),
         ResetBeforeDate: resetBeforeDate,
@@ -166,7 +166,7 @@ impl replicationResyncer {
 
         // For each bucket name, store the last timestamp of the
         // successful save of replication status in the backend disks.
-        let mut lastResyncStatusSave: HashMap<String, DateTime<Utc>> = HashMap::new();
+        let mut lastResyncStatusSave: HashMap<String, crate::domain::kernel::gotime::Time> = HashMap::new();
 
         loop {
             tokio::select! {

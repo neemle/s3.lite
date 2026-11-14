@@ -328,7 +328,7 @@ pub struct dummyFileInfo {
     pub name: String,
     pub size: i64,
     pub mode: os::FileMode,
-    pub modTime: DateTime<Utc>,
+    pub modTime: crate::domain::kernel::gotime::Time,
     pub isDir: bool,
     pub sys: Option<Arc<dyn std::any::Any + Send + Sync>>,
 }
@@ -337,7 +337,7 @@ impl dummyFileInfo {
     pub fn Name(&self) -> String { self.name.clone() }
     pub fn Size(&self) -> i64 { self.size }
     pub fn Mode(&self) -> os::FileMode { self.mode.clone() }
-    pub fn ModTime(&self) -> DateTime<Utc> { self.modTime }
+    pub fn ModTime(&self) -> crate::domain::kernel::gotime::Time { self.modTime }
     pub fn IsDir(&self) -> bool { self.isDir }
     pub fn Sys(&self) -> Option<Arc<dyn std::any::Any + Send + Sync>> { self.sys.clone() }
 }
@@ -345,7 +345,7 @@ impl dummyFileInfo {
 impl crate::vendor::klauspost_zip::FileInfo for dummyFileInfo {
     fn Name(&self) -> String { self.name.clone() }
     fn Size(&self) -> i64 { self.size }
-    fn ModTime(&self) -> DateTime<Utc> { self.modTime }
+    fn ModTime(&self) -> crate::domain::kernel::gotime::Time { self.modTime }
     fn IsDir(&self) -> bool { self.isDir }
     fn ModeBits(&self) -> u32 { self.mode.0 & 0o777 }
 }

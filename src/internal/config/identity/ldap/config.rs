@@ -1,5 +1,5 @@
 //! PORT OF go-src/internal/config/identity/ldap/config.go (363 lines)
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use crate::internal::config;
@@ -233,7 +233,7 @@ pub fn Lookup(s: &mut config::Config, rootCAs: Option<Arc<rustls::RootCertStore>
     if !valResult.IsOk() {
         // Set to false if configuration fails to validate.
         l.LDAP.Enabled = false;
-        return (l, Some(anyhow!(valResult.to_string())));
+        return (l, Some(anyhow::Error::new(valResult)));
     }
 
     (l, None)

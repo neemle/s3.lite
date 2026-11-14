@@ -405,7 +405,7 @@ pub struct DailyTierStats {
     #[serde(rename = "Bins")]
     pub Bins: [TierStats; 24],
     #[serde(rename = "UpdatedAt")]
-    pub UpdatedAt: DateTime<Utc>,
+    pub UpdatedAt: crate::domain::kernel::gotime::Time,
 }
 
 /// TierInfo contains tier name, type and statistics

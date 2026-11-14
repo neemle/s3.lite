@@ -336,7 +336,7 @@ impl IAMSys {
 
     // AddUsersToGroup - adds users to a group, creating the group if
     // needed. No error if user(s) already are in the group.
-    pub async fn AddUsersToGroup(&self, ctx: &Context, group: &str, members: Vec<String>) -> Result<DateTime<Utc>> {
+    pub async fn AddUsersToGroup(&self, ctx: &Context, group: &str, members: Vec<String>) -> Result<crate::domain::kernel::gotime::Time> {
         if !self.Initialized() {
             return Err(errServerNotInitialized.clone().into());
         }
@@ -353,7 +353,7 @@ impl IAMSys {
 
     // RemoveUsersFromGroup - remove users from group. If no users are
     // given, and the group is empty, deletes the group as well.
-    pub async fn RemoveUsersFromGroup(&self, ctx: &Context, group: &str, members: Vec<String>) -> (DateTime<Utc>, Result<()>) {
+    pub async fn RemoveUsersFromGroup(&self, ctx: &Context, group: &str, members: Vec<String>) -> (crate::domain::kernel::gotime::Time, Result<()>) {
         if !self.Initialized() {
             return (zeroTime(), Err(errServerNotInitialized.clone().into()));
         }
@@ -375,7 +375,7 @@ impl IAMSys {
     }
 
     // SetGroupStatus - enable/disabled a group
-    pub async fn SetGroupStatus(&self, ctx: &Context, group: &str, enabled: bool) -> Result<DateTime<Utc>> {
+    pub async fn SetGroupStatus(&self, ctx: &Context, group: &str, enabled: bool) -> Result<crate::domain::kernel::gotime::Time> {
         if !self.Initialized() {
             return Err(errServerNotInitialized.clone().into());
         }

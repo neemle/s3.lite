@@ -74,7 +74,7 @@ impl Writer {
 
     /// Create adds a file to the zip archive using the provided name (deflated).
     pub fn Create(&mut self, name: &str) -> Result<&mut EntryWriter> {
-        let fh = FileHeader { Name: name.to_string(), Method: Deflate, Modified: Utc::now(), ..Default::default() };
+        let fh = FileHeader { Name: name.to_string(), Method: Deflate, Modified: crate::domain::kernel::gotime::Now(), ..Default::default() };
         self.CreateHeader(fh)
     }
 
@@ -171,7 +171,7 @@ pub struct File {
     pub Comment: String,
     pub Method: u16,
     pub Flags: u16,
-    pub Modified: DateTime<Utc>,
+    pub Modified: crate::domain::kernel::gotime::Time,
     pub CRC32: u32,
     pub CompressedSize64: u64,
     pub UncompressedSize64: u64,
@@ -190,7 +190,7 @@ impl File {
         }
     }
 
-    pub fn ModTime(&self) -> DateTime<Utc> {
+    pub fn ModTime(&self) -> crate::domain::kernel::gotime::Time {
         self.Modified
     }
 

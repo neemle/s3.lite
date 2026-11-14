@@ -98,7 +98,7 @@ pub static deleteAllBeforePlacement: parking_lot::RwLock<Option<Box<dyn Fn(&str,
 #[derive(Clone, Default)]
 pub struct deleteAllMatch {
     pub VersionID: String,
-    pub ModTime: DateTime<Utc>,
+    pub ModTime: crate::domain::kernel::gotime::Time,
 }
 
 impl deleteAllMatch {
@@ -125,9 +125,8 @@ pub struct deleteAllResult {
     pub Complete: bool,
 }
 
-// time.Time.IsZero(): Go's zero time is year 1, Jan 1 00:00:00 UTC. The Rust FileInfo time is
-// `DateTime<Utc>`, whose `Default` is the 1970 epoch, so both mean "unset" (GoTime::IsZero).
-pub(super) fn time_IsZero(t: &DateTime<Utc>) -> bool {
+// time.Time.IsZero(): only Go's zero time (year 1, Jan 1 00:00:00 UTC) is zero; the 1970 epoch is a real time.
+pub(super) fn time_IsZero(t: &crate::domain::kernel::gotime::Time) -> bool {
     t.IsZero()
 }
 
@@ -137,12 +136,13 @@ mod time_is_zero_tests {
     use chrono::TimeZone;
 
     #[test]
-    fn year_one_and_epoch_are_unset() {
-        assert!(time_IsZero(&Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 0).unwrap()));
-        assert!(time_IsZero(&Utc.timestamp_opt(0, 0).unwrap()));
-        assert!(time_IsZero(&DateTime::<Utc>::default()));
-        assert!(!time_IsZero(&Utc.timestamp_opt(0, 1).unwrap()));
-        assert!(!time_IsZero(&Utc.timestamp_opt(1_700_000_000, 0).unwrap()));
+    fn only_year_one_is_zero() {
+        let t = |s, n| crate::domain::kernel::gotime::Time(Utc.timestamp_opt(s, n).unwrap());
+        assert!(time_IsZero(&crate::domain::kernel::gotime::Time(Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 0).unwrap())));
+        assert!(!time_IsZero(&t(0, 0)));
+        assert!(time_IsZero(&crate::domain::kernel::gotime::Time::default()));
+        assert!(!time_IsZero(&t(0, 1)));
+        assert!(!time_IsZero(&t(1_700_000_000, 0)));
     }
 }
 

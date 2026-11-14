@@ -303,7 +303,7 @@ impl adminAPIHandlers {
 
         job.ID = format!("{}-{}{}{}", job.Type(), shortuuid::New(), getKeySeparator(), GetProxyEndpointLocalIndex(&globalProxyEndpoints.read()));
         job.User = user;
-        job.Started = chrono::Utc::now();
+        job.Started = crate::domain::kernel::gotime::Now();
 
         if let Err(err) = job.save(&ctx, &objectAPI).await {
             writeErrorResponseJSON(&ctx, w, toAPIError(&ctx, &err), &r.URL);

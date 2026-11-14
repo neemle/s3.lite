@@ -387,7 +387,7 @@ pub trait Claims: Send + Sync {
 }
 
 pub(super) fn nowUnix() -> i64 {
-    Utc::now().timestamp()
+    crate::domain::kernel::gotime::Now().timestamp()
 }
 
 pub(super) fn numberOf(v: &Value) -> Option<f64> {
@@ -490,15 +490,15 @@ impl Claims for MapClaims {
 
 /// NumericDate represents a JSON numeric date value (seconds since the Unix epoch, fractions allowed).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct NumericDate(pub DateTime<Utc>);
+pub struct NumericDate(pub crate::domain::kernel::gotime::Time);
 
 /// NewNumericDate constructs a new *NumericDate from a standard library time.Time struct.
-pub fn NewNumericDate(t: DateTime<Utc>) -> NumericDate {
+pub fn NewNumericDate(t: crate::domain::kernel::gotime::Time) -> NumericDate {
     NumericDate(t)
 }
 
 impl NumericDate {
-    pub fn Time(&self) -> DateTime<Utc> {
+    pub fn Time(&self) -> crate::domain::kernel::gotime::Time {
         self.0
     }
 }
@@ -523,7 +523,7 @@ impl<'de> Deserialize<'de> for NumericDate {
         let nanos = ((f - f.floor()) * 1e9) as u32;
         Utc.timestamp_opt(secs, nanos)
             .single()
-            .map(NumericDate)
+            .map(|t| NumericDate(crate::domain::kernel::gotime::Time(t)))
             .ok_or_else(|| serde::de::Error::custom("numeric date out of range"))
     }
 }
@@ -593,19 +593,19 @@ impl RegisteredClaims {
         }
         self.Audience.0.iter().any(|a| a == cmp)
     }
-    pub fn VerifyExpiresAt(&self, cmp: DateTime<Utc>, req: bool) -> bool {
+    pub fn VerifyExpiresAt(&self, cmp: crate::domain::kernel::gotime::Time, req: bool) -> bool {
         match self.ExpiresAt {
             Some(e) => cmp < e.0,
             None => !req,
         }
     }
-    pub fn VerifyIssuedAt(&self, cmp: DateTime<Utc>, req: bool) -> bool {
+    pub fn VerifyIssuedAt(&self, cmp: crate::domain::kernel::gotime::Time, req: bool) -> bool {
         match self.IssuedAt {
             Some(e) => cmp >= e.0,
             None => !req,
         }
     }
-    pub fn VerifyNotBefore(&self, cmp: DateTime<Utc>, req: bool) -> bool {
+    pub fn VerifyNotBefore(&self, cmp: crate::domain::kernel::gotime::Time, req: bool) -> bool {
         match self.NotBefore {
             Some(e) => cmp >= e.0,
             None => !req,

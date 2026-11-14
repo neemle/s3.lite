@@ -341,7 +341,7 @@ pub struct ProducerMessage {
     pub Offset: i64,
     /// Partition is the partition that the message was sent to (filled in on success).
     pub Partition: i32,
-    pub Timestamp: Option<chrono::DateTime<chrono::Utc>>,
+    pub Timestamp: Option<crate::domain::kernel::gotime::Time>,
 }
 
 /// Broker represents a single Kafka broker connection.

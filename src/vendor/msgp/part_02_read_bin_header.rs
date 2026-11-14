@@ -277,7 +277,7 @@ pub fn ReadDurationBytes(b: &[u8]) -> Result<(i64, &[u8])> {
 }
 
 /// ReadTimeBytes reads a time.Time (extension type 5) off of 'b'.
-pub fn ReadTimeBytes(b: &[u8]) -> Result<(chrono::DateTime<chrono::Utc>, &[u8])> {
+pub fn ReadTimeBytes(b: &[u8]) -> Result<(crate::domain::kernel::gotime::Time, &[u8])> {
     need(b, 15)?;
     if b[0] != 0xc7 || b[1] != 12 || b[2] != 5 {
         return Err(Error::new(TypeError { Method: Type::TimeType, Encoded: NextType(b) }));
@@ -285,7 +285,7 @@ pub fn ReadTimeBytes(b: &[u8]) -> Result<(chrono::DateTime<chrono::Utc>, &[u8])>
     let sec = be64(&b[3..]) as i64;
     let nsec = be32(&b[11..]);
     let t = chrono::DateTime::<chrono::Utc>::from_timestamp(sec, nsec).ok_or_else(|| anyhow!("msgp: invalid time"))?;
-    Ok((t, &b[15..]))
+    Ok((crate::domain::kernel::gotime::Time(t), &b[15..]))
 }
 
 pub(super) fn skip_n(b: &[u8], n: usize) -> Result<&[u8]> {

@@ -15,9 +15,9 @@ use crate::internal::http as xhttp;
 use crate::pkg::sync::errgroup;
 use super::*;
 
-// time.Time.IsZero() (year 1, or the chrono default epoch)
-pub(super) fn time_IsZero(t: &DateTime<Utc>) -> bool {
-    (t.timestamp() == -62135596800 && t.timestamp_subsec_nanos() == 0) || (t.timestamp() == 0 && t.timestamp_subsec_nanos() == 0)
+// time.Time.IsZero() (only year 1; the unix epoch is timeSentinel, a real time)
+pub(super) fn time_IsZero(t: &crate::domain::kernel::gotime::Time) -> bool {
+    t.IsZero()
 }
 
 // Object was stored with additional erasure codes due to degraded system at upload time
@@ -135,7 +135,7 @@ impl FileInfo {
 
         if let Some(exp) = fi.Metadata.get("expires") {
             if let Ok(t) = amztime::ParseHeader(exp) {
-                objInfo.Expires = t.with_timezone(&Utc);
+                objInfo.Expires = crate::domain::kernel::gotime::Time(t.with_timezone(&Utc));
             }
         }
 
@@ -262,7 +262,7 @@ pub fn objectPartIndexNums(parts: &[i64], partNumber: i64) -> i64 {
 
 impl FileInfo {
     // AddObjectPart - add a new object part in order.
-    pub fn AddObjectPart(&mut self, partNumber: i64, partETag: &str, partSize: i64, actualSize: i64, modTime: DateTime<Utc>, idx: Vec<u8>, checksums: HashMap<String, String>) {
+    pub fn AddObjectPart(&mut self, partNumber: i64, partETag: &str, partSize: i64, actualSize: i64, modTime: crate::domain::kernel::gotime::Time, idx: Vec<u8>, checksums: HashMap<String, String>) {
         let partInfo = ObjectPartInfo {
             Number: partNumber as usize,
             ETag: partETag.to_string(),

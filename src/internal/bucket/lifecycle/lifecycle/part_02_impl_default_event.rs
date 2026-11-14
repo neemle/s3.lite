@@ -24,12 +24,12 @@ impl Default for Event {
 impl Lifecycle {
     /// Eval returns the lifecycle event applicable now.
     pub fn Eval(&self, obj: &ObjectOpts) -> Event {
-        self.eval(obj, Utc::now(), 0)
+        self.eval(obj, crate::domain::kernel::gotime::Now(), 0)
     }
 
     /// eval returns the lifecycle event applicable at the given now. If now is the
     /// zero value of time.Time, it returns the upcoming lifecycle event.
-    pub fn eval(&self, obj: &ObjectOpts, now: DateTime<Utc>, remainingVersions: isize) -> Event {
+    pub fn eval(&self, obj: &ObjectOpts, now: crate::domain::kernel::gotime::Time, remainingVersions: isize) -> Event {
         let mut events: Vec<Event> = Vec::new();
         if isZeroTime(&obj.ModTime) {
             return Event::default();
@@ -238,13 +238,13 @@ impl Lifecycle {
 ///
 ///	e.g. If the object modtime is `Thu May 21 13:42:50 GMT 2020` and the object should
 ///	    transition in 1 day, then the expected transition time is `Fri, 23 May 2020 00:00:00 GMT`
-pub fn ExpectedExpiryTime(modTime: DateTime<Utc>, days: isize) -> DateTime<Utc> {
+pub fn ExpectedExpiryTime(modTime: crate::domain::kernel::gotime::Time, days: isize) -> crate::domain::kernel::gotime::Time {
     if days == 0 {
         return modTime;
     }
     let t = modTime + chrono::Duration::hours(24 * (days as i64 + 1));
     // t.Truncate(24 * time.Hour)
-    Utc.from_utc_datetime(&t.date_naive().and_hms_opt(0, 0, 0).unwrap())
+    crate::domain::kernel::gotime::Time(Utc.from_utc_datetime(&t.date_naive().and_hms_opt(0, 0, 0).unwrap()))
 }
 
 impl Lifecycle {

@@ -179,7 +179,7 @@ impl ClientInner {
         if meta.md5 != "" {
             req.set_header("Content-Md5", &meta.md5);
         }
-        let now = Utc::now();
+        let now = crate::domain::kernel::gotime::Now();
         let signerType = creds.SignerType;
         let anonymous = creds.AccessKeyID == "" || creds.SecretAccessKey == "" || signerType.IsAnonymous();
         if !anonymous {
@@ -225,9 +225,9 @@ impl ClientInner {
                 r.query.push(("X-Amz-Security-Token".into(), creds.SessionToken.clone()));
             }
             let resource = if host != self.endpointURL.Host { format!("/{}{}", meta.bucket, path) } else { path.clone() };
-            signer::PreSignV2(&r, &resource, &creds.AccessKeyID, &creds.SecretAccessKey, Utc::now().timestamp() + expires)
+            signer::PreSignV2(&r, &resource, &creds.AccessKeyID, &creds.SecretAccessKey, crate::domain::kernel::gotime::Now().timestamp() + expires)
         } else {
-            signer::PreSignV4(&req, &creds.AccessKeyID, &creds.SecretAccessKey, &creds.SessionToken, region, expires, Utc::now())
+            signer::PreSignV4(&req, &creds.AccessKeyID, &creds.SecretAccessKey, &creds.SessionToken, region, expires, crate::domain::kernel::gotime::Now())
         };
         URL {
             Scheme: self.endpointURL.Scheme.clone(),
@@ -414,7 +414,7 @@ impl ClientInner {
         let creds = self.opts.Creds.Get()?;
         let anonymous = creds.AccessKeyID == "" || creds.SecretAccessKey == "" || creds.SignerType.IsAnonymous();
         let useChunked = !anonymous && creds.SignerType.IsV4() && !self.secure() && meta.sha256 == "" && !meta.unsigned;
-        let now = Utc::now();
+        let now = crate::domain::kernel::gotime::Now();
         let mut meta = meta;
         let payloadHash;
         let (url, headers, contentLength);
@@ -773,36 +773,36 @@ pub(super) fn trimEtag(etag: &str) -> String {
     etag.trim_matches('"').to_string()
 }
 
-pub(super) fn parseHTTPTime(s: &str) -> Option<DateTime<Utc>> {
+pub(super) fn parseHTTPTime(s: &str) -> Option<crate::domain::kernel::gotime::Time> {
     let s = s.trim();
     if s == "" {
         return None;
     }
     if let Ok(t) = DateTime::parse_from_rfc2822(s) {
-        return Some(t.with_timezone(&Utc));
+        return Some(crate::domain::kernel::gotime::Time(t.with_timezone(&Utc)));
     }
     if let Ok(t) = chrono::NaiveDateTime::parse_from_str(s, "%A, %d-%b-%y %H:%M:%S GMT") {
-        return Some(DateTime::<Utc>::from_naive_utc_and_offset(t, Utc));
+        return Some(crate::domain::kernel::gotime::Time(DateTime::<Utc>::from_naive_utc_and_offset(t, Utc)));
     }
     if let Ok(t) = chrono::NaiveDateTime::parse_from_str(s, "%a %b %e %H:%M:%S %Y") {
-        return Some(DateTime::<Utc>::from_naive_utc_and_offset(t, Utc));
+        return Some(crate::domain::kernel::gotime::Time(DateTime::<Utc>::from_naive_utc_and_offset(t, Utc)));
     }
     parseISOTime(s)
 }
 
-pub(super) fn parseISOTime(s: &str) -> Option<DateTime<Utc>> {
-    DateTime::parse_from_rfc3339(s.trim()).ok().map(|t| t.with_timezone(&Utc))
+pub(super) fn parseISOTime(s: &str) -> Option<crate::domain::kernel::gotime::Time> {
+    DateTime::parse_from_rfc3339(s.trim()).ok().map(|t| crate::domain::kernel::gotime::Time(t.with_timezone(&Utc)))
 }
 
-pub(super) fn goTime0() -> DateTime<Utc> {
-    DateTime::<Utc>::default()
+pub(super) fn goTime0() -> crate::domain::kernel::gotime::Time {
+    crate::domain::kernel::gotime::Time::default()
 }
 
-pub(super) fn formatHTTPTime(t: &DateTime<Utc>) -> String {
+pub(super) fn formatHTTPTime(t: &crate::domain::kernel::gotime::Time) -> String {
     t.format("%a, %d %b %Y %H:%M:%S GMT").to_string()
 }
 
-pub(super) fn formatRFC3339Nano(t: &DateTime<Utc>) -> String {
+pub(super) fn formatRFC3339Nano(t: &crate::domain::kernel::gotime::Time) -> String {
     t.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true)
 }
 
@@ -900,7 +900,7 @@ pub(super) fn canonicalHeaderKey(lk: &str) -> String {
 }
 
 /// x-amz-expiration: `expiry-date="Fri, 21 Dec 2012 00:00:00 GMT", rule-id="..."`
-fn amzExpirationToExpiryDateRuleID(s: &str) -> (DateTime<Utc>, String) {
+fn amzExpirationToExpiryDateRuleID(s: &str) -> (crate::domain::kernel::gotime::Time, String) {
     let mut date = goTime0();
     let mut rule = String::new();
     if s == "" {

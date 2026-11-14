@@ -227,7 +227,7 @@ pub struct srStateV1 {
     #[serde(rename = "serviceAccountAccessKey", default)]
     pub ServiceAccountAccessKey: String,
     #[serde(rename = "updatedAt", default)]
-    pub UpdatedAt: chrono::DateTime<chrono::Utc>,
+    pub UpdatedAt: crate::domain::kernel::gotime::Time,
 }
 
 /// srStateData represents the format of the current `srStateFile`.

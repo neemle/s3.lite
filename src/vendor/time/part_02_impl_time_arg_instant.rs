@@ -8,9 +8,9 @@ impl TimeArg for std::time::Instant {
     fn as_time(&self) -> Time {
         let now = std::time::Instant::now();
         if *self <= now {
-            Utc::now() - chrono::Duration::from_std(now - *self).unwrap_or_else(|_| chrono::Duration::zero())
+            Time(Utc::now() - chrono::Duration::from_std(now - *self).unwrap_or_else(|_| chrono::Duration::zero()))
         } else {
-            Utc::now() + chrono::Duration::from_std(*self - now).unwrap_or_else(|_| chrono::Duration::zero())
+            Time(Utc::now() + chrono::Duration::from_std(*self - now).unwrap_or_else(|_| chrono::Duration::zero()))
         }
     }
     fn since_now(&self) -> Duration {
@@ -51,11 +51,6 @@ impl<T: TimeArg> TimeArg for Option<T> {
     }
 }
 
-/// time.Now()
-pub fn Now() -> Time {
-    Utc::now()
-}
-
 /// time.Since(t)
 pub fn Since<T: TimeArg>(t: T) -> Duration {
     t.since_now()
@@ -70,7 +65,7 @@ pub fn Until<T: TimeArg>(t: T) -> Duration {
 pub fn Unix(sec: i64, nsec: i64) -> Time {
     let extra_s = nsec.div_euclid(1_000_000_000);
     let ns = nsec.rem_euclid(1_000_000_000) as u32;
-    Utc.timestamp_opt(sec.saturating_add(extra_s), ns).single().unwrap_or_default()
+    Time::from_unix(sec.saturating_add(extra_s), ns).unwrap_or_default()
 }
 
 /// time.UnixMilli(ms)
@@ -93,7 +88,7 @@ pub fn Date(year: i32, month: i32, day: i32, hour: i32, min: i32, sec: i32, nsec
     let nanos_total = secs as i128 * 1_000_000_000 + nsec as i128;
     let start = base.and_hms_opt(0, 0, 0).unwrap();
     let dt = DateTime::<Utc>::from_naive_utc_and_offset(start, Utc);
-    dt + chrono::Duration::nanoseconds(nanos_total.clamp(i64::MIN as i128, i64::MAX as i128) as i64)
+    Time(dt + chrono::Duration::nanoseconds(nanos_total.clamp(i64::MIN as i128, i64::MAX as i128) as i64))
 }
 
 /// time.AddDate(t, years, months, days)
@@ -112,7 +107,7 @@ pub async fn Sleep(d: Duration) {
 /// time.After
 pub async fn After(d: Duration) -> Time {
     tokio::time::sleep(d).await;
-    Utc::now()
+    Time(Utc::now())
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -120,12 +115,12 @@ pub async fn After(d: Duration) -> Time {
 // ---------------------------------------------------------------------------------------------
 
 pub(super) fn nanos_since_epoch(t: &Time) -> i128 {
-    t.timestamp() as i128 * 1_000_000_000 + t.timestamp_subsec_nanos() as i128
+    t.0.timestamp() as i128 * 1_000_000_000 + t.0.timestamp_subsec_nanos() as i128
 }
 pub(super) fn time_from_nanos(n: i128) -> Time {
     let s = n.div_euclid(1_000_000_000) as i64;
     let ns = n.rem_euclid(1_000_000_000) as u32;
-    Utc.timestamp_opt(s, ns).single().unwrap_or_default()
+    Time::from_unix(s, ns).unwrap_or_default()
 }
 
 /// Go `time.Time` methods on `chrono::DateTime<Utc>`.
@@ -165,11 +160,9 @@ pub trait GoTime {
     fn UnmarshalText(&mut self, data: &[u8]) -> Result<()>;
 }
 
-impl GoTime for DateTime<Utc> {
+impl GoTime for Time {
     fn IsZero(&self) -> bool {
-        // Go's zero Time is 0001-01-01 00:00:00 UTC; Rust code also uses the Unix epoch (`Default`) as "unset".
-        (self.timestamp() == 0 && self.timestamp_subsec_nanos() == 0)
-            || (self.year() == 1 && self.month() == 1 && self.day() == 1 && self.num_seconds_from_midnight() == 0 && self.nanosecond() == 0)
+        self.is_go_zero()
     }
     fn Equal<T: TimeArg>(&self, u: T) -> bool {
         *self == u.as_time()
@@ -191,7 +184,8 @@ impl GoTime for DateTime<Utc> {
         time_from_nanos(nanos_since_epoch(self) + d.to_nanos())
     }
     fn Sub<T: TimeArg>(&self, u: T) -> Duration {
-        let d = nanos_since_epoch(self) - nanos_since_epoch(&u.as_time());
+        // Go saturates the difference at +-maxDuration (~292 years): `Since(time.Time{})` is maxDuration.
+        let d = (nanos_since_epoch(self) - nanos_since_epoch(&u.as_time())).clamp(i64::MIN as i128, i64::MAX as i128);
         <Duration as DurationLike>::from_nanos_i128(d)
     }
     fn UTC(&self) -> Time {
@@ -201,16 +195,17 @@ impl GoTime for DateTime<Utc> {
         *self
     }
     fn Unix(&self) -> i64 {
-        self.timestamp()
+        self.0.timestamp()
     }
     fn UnixNano(&self) -> i64 {
-        nanos_since_epoch(self).clamp(i64::MIN as i128, i64::MAX as i128) as i64
+        // Go: sec*1e9 + nsec, wrapping (undefined outside 1678..2262; the zero time wraps to a fixed value).
+        self.0.timestamp().wrapping_mul(1_000_000_000).wrapping_add(self.0.timestamp_subsec_nanos() as i64)
     }
     fn UnixMilli(&self) -> i64 {
-        self.timestamp_millis()
+        self.0.timestamp().wrapping_mul(1000).wrapping_add((self.0.timestamp_subsec_nanos() / 1_000_000) as i64)
     }
     fn UnixMicro(&self) -> i64 {
-        self.timestamp_micros()
+        self.0.timestamp().wrapping_mul(1_000_000).wrapping_add((self.0.timestamp_subsec_nanos() / 1_000) as i64)
     }
     fn Format(&self, layout: &str) -> String {
         format_time(self, layout)
@@ -223,67 +218,70 @@ impl GoTime for DateTime<Utc> {
         if m <= 0 {
             return *self;
         }
-        let n = nanos_since_epoch(self);
-        time_from_nanos(n - n.rem_euclid(m))
+        // Go truncates relative to the zero time (year 1), not the unix epoch.
+        let z = ZeroTimeUnix as i128 * 1_000_000_000;
+        let n = nanos_since_epoch(self) - z;
+        time_from_nanos(n - n.rem_euclid(m) + z)
     }
     fn Round<D: DurationLike>(&self, d: D) -> Time {
         let m = d.to_nanos();
         if m <= 0 {
             return *self;
         }
-        let n = nanos_since_epoch(self);
+        let z = ZeroTimeUnix as i128 * 1_000_000_000;
+        let n = nanos_since_epoch(self) - z;
         let r = n.rem_euclid(m);
         if r + r < m {
-            time_from_nanos(n - r)
+            time_from_nanos(n - r + z)
         } else {
-            time_from_nanos(n + m - r)
+            time_from_nanos(n + m - r + z)
         }
     }
     fn AddDate(&self, years: i64, months: i64, days: i64) -> Time {
         AddDate(self, years, months, days)
     }
     fn Year(&self) -> i32 {
-        Datelike::year(self)
+        Datelike::year(&self.0)
     }
     fn Month(&self) -> Month {
-        Datelike::month(self)
+        Datelike::month(&self.0)
     }
     fn Day(&self) -> u32 {
-        Datelike::day(self)
+        Datelike::day(&self.0)
     }
     fn Hour(&self) -> u32 {
-        Timelike::hour(self)
+        Timelike::hour(&self.0)
     }
     fn Minute(&self) -> u32 {
-        Timelike::minute(self)
+        Timelike::minute(&self.0)
     }
     fn Second(&self) -> u32 {
-        Timelike::second(self)
+        Timelike::second(&self.0)
     }
     fn Nanosecond(&self) -> u32 {
-        Timelike::nanosecond(self)
+        Timelike::nanosecond(&self.0)
     }
     fn Weekday(&self) -> Weekday {
-        self.weekday().num_days_from_sunday()
+        self.0.weekday().num_days_from_sunday()
     }
     fn YearDay(&self) -> u32 {
-        self.ordinal()
+        self.0.ordinal()
     }
     fn Date(&self) -> (i32, Month, u32) {
-        (Datelike::year(self), Datelike::month(self), Datelike::day(self))
+        (Datelike::year(&self.0), Datelike::month(&self.0), Datelike::day(&self.0))
     }
     fn Clock(&self) -> (u32, u32, u32) {
-        (Timelike::hour(self), Timelike::minute(self), Timelike::second(self))
+        (Timelike::hour(&self.0), Timelike::minute(&self.0), Timelike::second(&self.0))
     }
     fn MarshalJSON(&self) -> Result<Vec<u8>> {
-        let y = Datelike::year(self);
+        let y = Datelike::year(&self.0);
         if !(0..=9999).contains(&y) {
             return Err(anyhow!("Time.MarshalJSON: year outside of range [0,9999]"));
         }
         Ok(format!("\"{}\"", format_time(self, RFC3339Nano)).into_bytes())
     }
     fn MarshalText(&self) -> Result<Vec<u8>> {
-        let y = Datelike::year(self);
+        let y = Datelike::year(&self.0);
         if !(0..=9999).contains(&y) {
             return Err(anyhow!("Time.MarshalText: year outside of range [0,9999]"));
         }

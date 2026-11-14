@@ -87,9 +87,9 @@ pub struct batchJobSubmitter {
     // created again under the access key does not match. Both are unset for
     // root.
     #[serde(rename = "ua")]
-    pub UpdatedAt: DateTime<Utc>,
+    pub UpdatedAt: crate::domain::kernel::gotime::Time,
     #[serde(rename = "rb")]
-    pub RevokedBefore: DateTime<Utc>,
+    pub RevokedBefore: crate::domain::kernel::gotime::Time,
     // Binding is a keyed fingerprint of the credential itself, see
     // batchSubmitterBinding.
     #[serde(rename = "bd")]

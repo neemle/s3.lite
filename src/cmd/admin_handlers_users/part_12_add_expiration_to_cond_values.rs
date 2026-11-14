@@ -16,7 +16,7 @@ use crate::vendor::xsync;
 use crate::vendor::zip;
 use super::*;
 
-pub fn addExpirationToCondValues(exp: &Option<DateTime<Utc>>, condValues: &mut HashMap<String, Vec<String>>) -> Result<()> {
+pub fn addExpirationToCondValues(exp: &Option<crate::domain::kernel::gotime::Time>, condValues: &mut HashMap<String, Vec<String>>) -> Result<()> {
     match exp {
         None => return Ok(()),
         Some(e) => {
@@ -25,7 +25,7 @@ pub fn addExpirationToCondValues(exp: &Option<DateTime<Utc>>, condValues: &mut H
             }
         }
     }
-    let dur = exp.as_ref().unwrap().signed_duration_since(Utc::now());
+    let dur = exp.as_ref().unwrap().signed_duration_since(*crate::domain::kernel::gotime::Now());
     if dur <= chrono::Duration::zero() {
         return Err(anyhow!("unsupported expiration time"));
     }
@@ -263,8 +263,8 @@ pub(super) fn utf8_ValidString(s: &str) -> bool {
 }
 
 // time.Time.IsZero(): year 1, Jan 1 00:00:00 UTC
-pub(super) fn time_IsZero(t: &DateTime<Utc>) -> bool {
-    t.timestamp() == -62135596800 && t.timestamp_subsec_nanos() == 0
+pub(super) fn time_IsZero(t: &crate::domain::kernel::gotime::Time) -> bool {
+    t.IsZero()
 }
 
 // errors.Is(err, os.ErrNotExist)

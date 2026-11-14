@@ -133,15 +133,15 @@ pub static ntpServer: Lazy<String> = Lazy::new(|| env::Get(ntpServerEnv, ""));
 /// UTCNowNTP - is similar in functionality to UTCNow()
 /// but only used when we do not wish to rely on system
 /// time.
-pub fn UTCNowNTP() -> Result<DateTime<Utc>> {
+pub fn UTCNowNTP() -> Result<crate::domain::kernel::gotime::Time> {
     // ntp server is disabled
     if ntpServer.is_empty() {
-        return Ok(Utc::now());
+        return Ok(crate::domain::kernel::gotime::Now());
     }
     // ntp.Time(ntpServer): the local clock corrected by the offset measured against the server
     let (offset, serverAhead) = ntpTime(&ntpServer, Duration::from_secs(5))?;
     let d = chrono::Duration::from_std(offset).unwrap_or_else(|_| chrono::Duration::zero());
-    Ok(Utc::now() + if serverAhead { d } else { -d })
+    Ok(crate::domain::kernel::gotime::Now() + if serverAhead { d } else { -d })
 }
 
 // ntpTime - one SNTP (RFC 4330) exchange; returns |offset| and whether the server clock is ahead.
@@ -233,7 +233,7 @@ impl Default for Retention {
 
 impl Retention {
     /// Retain - check whether given date is retainable by validity time.
-    pub fn Retain(&self, created: DateTime<Utc>) -> bool {
+    pub fn Retain(&self, created: crate::domain::kernel::gotime::Time) -> bool {
         let t = match UTCNowNTP() {
             Ok(t) => t,
             Err(err) => {
@@ -386,10 +386,10 @@ impl Config {
             };
 
             if let Some(days) = rule.DefaultRetention.Days {
-                r.Validity = (t + chrono::Days::new(days)) - t;
+                r.Validity = (t.0 + chrono::Days::new(days)) - t.0;
             } else {
                 let years = rule.DefaultRetention.Years.unwrap_or(0) as u32;
-                r.Validity = (t + chrono::Months::new(years * 12)) - t;
+                r.Validity = (t.0 + chrono::Months::new(years * 12)) - t.0;
             }
         }
 
@@ -422,7 +422,7 @@ pub fn NewObjectLockConfig() -> Config {
 /// Date in Retention
 #[derive(Debug, Clone, Default)]
 pub struct RetentionDate {
-    pub Time: Option<DateTime<Utc>>,
+    pub Time: Option<crate::domain::kernel::gotime::Time>,
 }
 
 impl RetentionDate {
@@ -430,7 +430,7 @@ impl RetentionDate {
         self.Time.is_none()
     }
 
-    pub fn Before(&self, t: DateTime<Utc>) -> bool {
+    pub fn Before(&self, t: crate::domain::kernel::gotime::Time) -> bool {
         match self.Time {
             Some(x) => x < t,
             None => true,

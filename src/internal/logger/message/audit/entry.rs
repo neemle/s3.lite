@@ -16,7 +16,7 @@ pub fn NewEntry(deploymentID: &str) -> audit::Entry {
     audit::Entry {
         Version: Version.to_string(),
         DeploymentID: deploymentID.to_string(),
-        Time: chrono::Utc::now(),
+        Time: crate::domain::kernel::gotime::Now(),
         ..Default::default()
     }
 }

@@ -20,7 +20,7 @@ pub const iso8601TimeFormatLong: &str = "%Y-%m-%dT%H:%M:%S%.6fZ";
 ///
 /// This function is needed to avoid a Go's float64 precision bug, where Go avoids
 /// padding the extra '0' before the timezone.
-pub fn ISO8601Format(t: DateTime<Utc>) -> String {
+pub fn ISO8601Format(t: crate::domain::kernel::gotime::Time) -> String {
     let mut value = t.format(iso8601TimeFormat).to_string();
     // Go compares len(value) with len(layout); chrono always pads, kept for 1:1 structure.
     if value.len() < "2006-01-02T15:04:05.000Z".len() {
@@ -33,17 +33,17 @@ pub fn ISO8601Format(t: DateTime<Utc>) -> String {
 }
 
 /// ISO8601Parse parses ISO8601 date string
-pub fn ISO8601Parse(iso8601: &str) -> Result<DateTime<Utc>> {
+pub fn ISO8601Parse(iso8601: &str) -> Result<crate::domain::kernel::gotime::Time> {
     let mut err: Option<Error> = None;
     for layout in [iso8601TimeFormat, iso8601TimeFormatLong] {
         match NaiveDateTime::parse_from_str(iso8601, layout) {
-            Ok(t) => return Ok(Utc.from_utc_datetime(&t)),
+            Ok(t) => return Ok(crate::domain::kernel::gotime::Time(Utc.from_utc_datetime(&t))),
             Err(e) => err = Some(e.into()),
         }
     }
     // time.RFC3339
     match DateTime::parse_from_rfc3339(iso8601) {
-        Ok(t) => return Ok(t.with_timezone(&Utc)),
+        Ok(t) => return Ok(crate::domain::kernel::gotime::Time(t.with_timezone(&Utc))),
         Err(e) => err = Some(e.into()),
     }
     Err(err.unwrap())

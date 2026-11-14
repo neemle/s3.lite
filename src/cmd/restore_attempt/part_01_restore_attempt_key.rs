@@ -88,7 +88,7 @@ pub struct restoreAttempt {
     #[serde(rename = "s")]
     pub Size: i64,
     #[serde(rename = "m")]
-    pub ModTime: DateTime<Utc>,
+    pub ModTime: crate::domain::kernel::gotime::Time,
 }
 
 pub fn newRestoreAttempt(oi: &ObjectInfo) -> restoreAttempt {

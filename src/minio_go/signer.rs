@@ -118,18 +118,18 @@ fn canonicalHeaders(req: &SignRequest, extra: &[(String, String)], ignoredHeader
     (canon, signed.join(";"))
 }
 
-pub fn getScope(location: &str, t: &DateTime<Utc>, serviceType: &str) -> String {
+pub fn getScope(location: &str, t: &crate::domain::kernel::gotime::Time, serviceType: &str) -> String {
     format!("{}/{}/{}/aws4_request", t.format(yyyymmdd), location, serviceType)
 }
 
-pub fn getSigningKey(secret: &str, loc: &str, t: &DateTime<Utc>, serviceType: &str) -> Vec<u8> {
+pub fn getSigningKey(secret: &str, loc: &str, t: &crate::domain::kernel::gotime::Time, serviceType: &str) -> Vec<u8> {
     let date = sumHMAC(format!("AWS4{}", secret).as_bytes(), t.format(yyyymmdd).to_string().as_bytes());
     let location = sumHMAC(&date, loc.as_bytes());
     let service = sumHMAC(&location, serviceType.as_bytes());
     sumHMAC(&service, b"aws4_request")
 }
 
-pub fn getStringToSignV4(t: &DateTime<Utc>, location: &str, canonicalRequest: &str, serviceType: &str) -> String {
+pub fn getStringToSignV4(t: &crate::domain::kernel::gotime::Time, location: &str, canonicalRequest: &str, serviceType: &str) -> String {
     let mut s = format!("{}\n{}\n", signV4Algorithm, t.format(iso8601DateFormat));
     s.push_str(&getScope(location, t, serviceType));
     s.push('\n');
@@ -145,11 +145,11 @@ fn canonicalRequest(req: &SignRequest, canonHeaders: &str, signedHeaders: &str, 
 /// SignV4 signs the request (adds Authorization, X-Amz-Date, X-Amz-Security-Token headers).
 /// `req` must already carry the `X-Amz-Content-Sha256` header when payload hashing is wanted;
 /// `payloadHash` is its value.
-pub fn SignV4(req: &mut SignRequest, accessKeyID: &str, secretAccessKey: &str, sessionToken: &str, location: &str, payloadHash: &str, t: DateTime<Utc>) {
+pub fn SignV4(req: &mut SignRequest, accessKeyID: &str, secretAccessKey: &str, sessionToken: &str, location: &str, payloadHash: &str, t: crate::domain::kernel::gotime::Time) {
     signV4(req, accessKeyID, secretAccessKey, sessionToken, location, "s3", payloadHash, t)
 }
 
-pub fn signV4(req: &mut SignRequest, accessKeyID: &str, secretAccessKey: &str, sessionToken: &str, location: &str, serviceType: &str, payloadHash: &str, t: DateTime<Utc>) {
+pub fn signV4(req: &mut SignRequest, accessKeyID: &str, secretAccessKey: &str, sessionToken: &str, location: &str, serviceType: &str, payloadHash: &str, t: crate::domain::kernel::gotime::Time) {
     if accessKeyID.is_empty() || secretAccessKey.is_empty() {
         return;
     }
@@ -175,7 +175,7 @@ pub fn signV4(req: &mut SignRequest, accessKeyID: &str, secretAccessKey: &str, s
 
 /// PreSignV4 presigns the request; returns the full query (including the signature) to append.
 /// `extraHeaders` are additionally signed (and must be sent by the user of the URL).
-pub fn PreSignV4(req: &SignRequest, accessKeyID: &str, secretAccessKey: &str, sessionToken: &str, location: &str, expires: i64, t: DateTime<Utc>) -> Vec<(String, String)> {
+pub fn PreSignV4(req: &SignRequest, accessKeyID: &str, secretAccessKey: &str, sessionToken: &str, location: &str, expires: i64, t: crate::domain::kernel::gotime::Time) -> Vec<(String, String)> {
     if accessKeyID.is_empty() || secretAccessKey.is_empty() {
         return req.query.clone();
     }
@@ -201,7 +201,7 @@ pub fn PreSignV4(req: &SignRequest, accessKeyID: &str, secretAccessKey: &str, se
 
 /// Seed signature of a streaming (aws-chunked) request: signs the headers with the streaming
 /// payload marker and returns the seed signature.
-pub fn StreamingSignV4(req: &mut SignRequest, accessKeyID: &str, secretAccessKey: &str, sessionToken: &str, location: &str, t: DateTime<Utc>) -> String {
+pub fn StreamingSignV4(req: &mut SignRequest, accessKeyID: &str, secretAccessKey: &str, sessionToken: &str, location: &str, t: crate::domain::kernel::gotime::Time) -> String {
     req.set_header("X-Amz-Content-Sha256", streamingSignAlgorithm);
     signV4(req, accessKeyID, secretAccessKey, sessionToken, location, "s3", streamingSignAlgorithm, t);
     let auth = req.header("Authorization").unwrap_or("").to_string();
@@ -212,12 +212,12 @@ pub fn StreamingSignV4(req: &mut SignRequest, accessKeyID: &str, secretAccessKey
 pub struct StreamingChunker {
     secret: String,
     location: String,
-    t: DateTime<Utc>,
+    t: crate::domain::kernel::gotime::Time,
     prevSignature: String,
 }
 
 impl StreamingChunker {
-    pub fn new(secret: &str, location: &str, t: DateTime<Utc>, seedSignature: &str) -> StreamingChunker {
+    pub fn new(secret: &str, location: &str, t: crate::domain::kernel::gotime::Time, seedSignature: &str) -> StreamingChunker {
         StreamingChunker { secret: secret.to_string(), location: location.to_string(), t, prevSignature: seedSignature.to_string() }
     }
 
@@ -316,7 +316,7 @@ fn stringToSignV2(req: &SignRequest, bucketPath: &str, expiresOrDate: &str) -> S
 /// SignV2 signs the request with signature V2 (adds Date and Authorization).
 /// `req.path` must be the *resource* path: for virtual hosted style requests it must already
 /// have the bucket prepended (callers pass `resourcePath`).
-pub fn SignV2(req: &mut SignRequest, resourcePath: &str, accessKeyID: &str, secretAccessKey: &str, t: DateTime<Utc>) {
+pub fn SignV2(req: &mut SignRequest, resourcePath: &str, accessKeyID: &str, secretAccessKey: &str, t: crate::domain::kernel::gotime::Time) {
     if accessKeyID.is_empty() || secretAccessKey.is_empty() {
         return;
     }
@@ -368,7 +368,7 @@ mod tests {
             query: vec![],
             headers: vec![("Range".into(), "bytes=0-9".into()), ("X-Amz-Content-Sha256".into(), emptySHA256.into())],
         };
-        signV4(&mut req, "AKIAIOSFODNN7EXAMPLE", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", "", "us-east-1", "s3", emptySHA256, t);
+        signV4(&mut req, "AKIAIOSFODNN7EXAMPLE", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", "", "us-east-1", "s3", emptySHA256, t.into());
         let auth = req.header("Authorization").unwrap();
         assert!(auth.ends_with("Signature=f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41"), "{}", auth);
     }
@@ -377,7 +377,7 @@ mod tests {
     fn sigv4_aws_presign_example() {
         let t = chrono::DateTime::parse_from_rfc3339("2013-05-24T00:00:00Z").unwrap().with_timezone(&Utc);
         let req = SignRequest { method: "GET".into(), host: "examplebucket.s3.amazonaws.com".into(), path: "/test.txt".into(), query: vec![], headers: vec![] };
-        let q = PreSignV4(&req, "AKIAIOSFODNN7EXAMPLE", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", "", "us-east-1", 86400, t);
+        let q = PreSignV4(&req, "AKIAIOSFODNN7EXAMPLE", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", "", "us-east-1", 86400, t.into());
         let sig = &q.iter().find(|(k, _)| k == "X-Amz-Signature").unwrap().1;
         assert_eq!(sig, "aeeed9bbccd4d02ee5c0109b86d86835f995330da4c265957d157751f604d404");
     }

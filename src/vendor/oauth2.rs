@@ -63,7 +63,7 @@ pub struct Token {
     pub AccessToken: String,
     pub TokenType: String,
     pub RefreshToken: String,
-    pub Expiry: Option<chrono::DateTime<chrono::Utc>>,
+    pub Expiry: Option<crate::domain::kernel::gotime::Time>,
     raw: serde_json::Value,
 }
 
@@ -102,7 +102,7 @@ impl Token {
         match self.Expiry {
             None => false,
             // expiryDelta = 10s
-            Some(e) => e - chrono::Duration::seconds(10) < chrono::Utc::now(),
+            Some(e) => e - chrono::Duration::seconds(10) < crate::domain::kernel::gotime::Now(),
         }
     }
 
@@ -245,7 +245,7 @@ impl Config {
             _ => 0,
         };
         if exp != 0 {
-            t.Expiry = Some(chrono::Utc::now() + chrono::Duration::seconds(exp));
+            t.Expiry = Some(crate::domain::kernel::gotime::Now() + chrono::Duration::seconds(exp));
         }
         if t.AccessToken.is_empty() {
             bail!("oauth2: server response missing access_token");

@@ -33,8 +33,8 @@ pub(super) fn ctx_Err(ctx: &Context) -> Option<Error> {
 }
 
 // time.Time{}
-pub(super) fn time_Zero() -> DateTime<Utc> {
-    DateTime::<Utc>::from_timestamp(-62135596800, 0).unwrap()
+pub(super) fn time_Zero() -> crate::domain::kernel::gotime::Time {
+    crate::domain::kernel::gotime::Time(DateTime::<Utc>::from_timestamp(-62135596800, 0).unwrap())
 }
 
 // PoolDecommissionInfo currently decommissioning information
@@ -42,7 +42,7 @@ pub(super) fn time_Zero() -> DateTime<Utc> {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PoolDecommissionInfo {
     #[serde(rename = "startTime")]
-    pub StartTime: DateTime<Utc>,
+    pub StartTime: crate::domain::kernel::gotime::Time,
     #[serde(rename = "startSize")]
     pub StartSize: i64,
     #[serde(rename = "totalSize")]
@@ -84,7 +84,7 @@ pub struct PoolDecommissionInfo {
     pub BytesFailed: i64,
 }
 
-// Go's zero time.Time is 0001-01-01T00:00:00Z (chrono's Default is the 1970 epoch), and it is what the admin API
+// Go's zero time.Time is 0001-01-01T00:00:00Z (the default Time), and it is what the admin API
 // reports for the start time of a pool without a decommission.
 impl Default for PoolDecommissionInfo {
     fn default() -> Self {
@@ -181,7 +181,7 @@ pub struct PoolStatus {
     #[serde(rename = "cmdline")]
     pub CmdLine: String,
     #[serde(rename = "lastUpdate")]
-    pub LastUpdate: DateTime<Utc>,
+    pub LastUpdate: crate::domain::kernel::gotime::Time,
     #[serde(rename = "decommissionInfo", skip_serializing_if = "Option::is_none", default)]
     pub Decommission: Option<PoolDecommissionInfo>,
 }

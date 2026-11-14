@@ -90,7 +90,7 @@ impl bucketMetacache {
         // Check if exists already.
         if let Some(c) = st.caches.get(&o.ID) {
             let mut c = c.clone();
-            c.lastHandout = Utc::now();
+            c.lastHandout = crate::domain::kernel::gotime::Now();
             st.caches.insert(o.ID.clone(), c.clone());
             self.debugf(format!("returning existing {:?}", o.ID));
             return c;
@@ -156,7 +156,7 @@ impl bucketMetacache {
                 // Keep first metacacheMaxEntries...
                 for cache in remainCaches[metacacheMaxEntries as usize..].iter() {
                     // time.Since(cache.lastHandout) > metacacheMaxClientWait
-                    if (Utc::now() - cache.lastHandout).to_std().unwrap_or_default() > metacacheMaxClientWait {
+                    if (crate::domain::kernel::gotime::Now() - cache.lastHandout).to_std().unwrap_or_default() > metacacheMaxClientWait {
                         remove.insert(cache.id.clone());
                     }
                 }

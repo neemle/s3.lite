@@ -78,7 +78,7 @@ impl IAMSys {
                 _ = &mut timer => {
                     // Load all IAM items (except STS creds) periodically.
                     let refreshStart = std::time::Instant::now();
-                    let refreshStartWall: DateTime<Utc> = Utc::now();
+                    let refreshStartWall: crate::domain::kernel::gotime::Time = crate::domain::kernel::gotime::Now();
                     if let Err(err) = self.Load(ctx, false).await {
                         iamLogIf(ctx, Some(&anyhow!("Failure in periodic refresh for IAM (duration: {:?}): {}", refreshStart.elapsed(), err)), &[logger::WarningKind]);
                     } else {
@@ -286,7 +286,7 @@ impl IAMSys {
     }
 
     // SetPolicy - sets a new named policy.
-    pub async fn SetPolicy(&self, ctx: &Context, policyName: &str, p: policy::Policy) -> Result<DateTime<Utc>> {
+    pub async fn SetPolicy(&self, ctx: &Context, policyName: &str, p: policy::Policy) -> Result<crate::domain::kernel::gotime::Time> {
         if !self.Initialized() {
             return Err(errServerNotInitialized.clone().into());
         }

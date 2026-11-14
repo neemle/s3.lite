@@ -32,7 +32,7 @@ impl xlStorageDiskIDCheck {
         storedDiskID == **p.diskID.load()
     }
 
-    pub fn LastConn(&self) -> chrono::DateTime<chrono::Utc> {
+    pub fn LastConn(&self) -> crate::domain::kernel::gotime::Time {
         let p = self;
         p.storage.LastConn()
     }

@@ -528,7 +528,7 @@ impl Client {
         if i.ReplicationDeleteMarker {
             meta = meta.h("X-Minio-Source-DeleteMarker", "true");
         }
-        if i.ReplicationMTime.timestamp() != 0 {
+        if !i.ReplicationMTime.IsZero() {
             meta = meta.h("X-Minio-Source-Mtime", &formatRFC3339Nano(&i.ReplicationMTime));
         }
         if i.ReplicationStatus.0 != "" {
@@ -654,7 +654,7 @@ impl Client {
     }
 
     /// GetObjectRetention retrieves retention mode and until date of an object version.
-    pub async fn GetObjectRetention<C: ?Sized>(&self, ctx: &C, bucketName: &str, objectName: &str, versionID: &str) -> Result<(Option<RetentionMode>, Option<DateTime<Utc>>)> {
+    pub async fn GetObjectRetention<C: ?Sized>(&self, ctx: &C, bucketName: &str, objectName: &str, versionID: &str) -> Result<(Option<RetentionMode>, Option<crate::domain::kernel::gotime::Time>)> {
         checkBucket(bucketName)?;
         checkObject(objectName)?;
         let mut meta = ReqMeta::new(bucketName, objectName).q("retention", "");
@@ -670,7 +670,7 @@ impl Client {
     }
 
     /// PutObjectRetention sets retention mode and until date of an object version.
-    pub async fn PutObjectRetention<C: ?Sized>(&self, ctx: &C, bucketName: &str, objectName: &str, versionID: &str, mode: Option<RetentionMode>, retainUntil: Option<DateTime<Utc>>, governanceBypass: bool) -> Result<()> {
+    pub async fn PutObjectRetention<C: ?Sized>(&self, ctx: &C, bucketName: &str, objectName: &str, versionID: &str, mode: Option<RetentionMode>, retainUntil: Option<crate::domain::kernel::gotime::Time>, governanceBypass: bool) -> Result<()> {
         checkBucket(bucketName)?;
         checkObject(objectName)?;
         let mut body = format!("{}<Retention xmlns=\"{}\">", XML_HEADER, s3Namespace);
@@ -793,7 +793,7 @@ impl Core {
         if i.ReplicationStatus.0 != "" {
             meta = meta.h("X-Amz-Replication-Status", &i.ReplicationStatus.0);
         }
-        if i.SourceMTime.timestamp() != 0 {
+        if !i.SourceMTime.IsZero() {
             meta = meta.h("X-Minio-Source-Mtime", &formatRFC3339Nano(&i.SourceMTime));
         }
         if i.SourceETag != "" {
@@ -805,13 +805,13 @@ impl Core {
         if i.ReplicationValidityCheck {
             meta = meta.h("X-Minio-Source-Replication-Check", "true");
         }
-        if i.LegalholdTimestamp.timestamp() != 0 {
+        if !i.LegalholdTimestamp.IsZero() {
             meta = meta.h("X-Minio-Source-Replication-LegalHold-Timestamp", &formatRFC3339Nano(&i.LegalholdTimestamp));
         }
-        if i.RetentionTimestamp.timestamp() != 0 {
+        if !i.RetentionTimestamp.IsZero() {
             meta = meta.h("X-Minio-Source-Replication-Retention-Timestamp", &formatRFC3339Nano(&i.RetentionTimestamp));
         }
-        if i.TaggingTimestamp.timestamp() != 0 {
+        if !i.TaggingTimestamp.IsZero() {
             meta = meta.h("X-Minio-Source-Replication-Tagging-Timestamp", &formatRFC3339Nano(&i.TaggingTimestamp));
         }
         if !dstOpts.UserTags.is_empty() {
@@ -1593,7 +1593,7 @@ impl ClientInner {
     }
 }
 
-fn amzExpiration(s: &str) -> (DateTime<Utc>, String) {
+fn amzExpiration(s: &str) -> (crate::domain::kernel::gotime::Time, String) {
     let mut date = goTime0();
     let mut rule = String::new();
     if let Some(i) = s.find("expiry-date=\"") {

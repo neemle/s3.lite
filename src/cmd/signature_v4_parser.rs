@@ -30,7 +30,7 @@ use crate::internal::http as xhttp;
 // anonymous `scope struct { date time.Time; region, service, request string }` of credentialHeader
 #[derive(Debug, Clone, Default)]
 pub struct credentialHeaderScope {
-    pub date: DateTime<Utc>,
+    pub date: crate::domain::kernel::gotime::Time,
     pub region: String,
     pub service: String,
     pub request: String,
@@ -179,7 +179,7 @@ pub struct signValues {
 #[derive(Debug, Clone, Default)]
 pub struct preSignValues {
     pub signValues: signValues,
-    pub Date: DateTime<Utc>,
+    pub Date: crate::domain::kernel::gotime::Time,
     pub Expires: Duration,
 }
 

@@ -72,8 +72,8 @@ pub struct Certificate {
     pub SerialNumber: String,
     pub Issuer: Name,
     pub Subject: Name,
-    pub NotBefore: Option<chrono::DateTime<chrono::Utc>>,
-    pub NotAfter: Option<chrono::DateTime<chrono::Utc>>,
+    pub NotBefore: Option<crate::domain::kernel::gotime::Time>,
+    pub NotAfter: Option<crate::domain::kernel::gotime::Time>,
     pub IsCA: bool,
     pub ExtKeyUsage: Vec<ExtKeyUsage>,
     pub DNSNames: Vec<String>,
@@ -96,8 +96,8 @@ pub fn ParseCertificate(der: &[u8]) -> Result<Certificate> {
     out.SerialNumber = c.raw_serial_as_string();
     out.Issuer = convertName(c.issuer());
     out.Subject = convertName(c.subject());
-    out.NotBefore = chrono::DateTime::from_timestamp(c.validity().not_before.timestamp(), 0);
-    out.NotAfter = chrono::DateTime::from_timestamp(c.validity().not_after.timestamp(), 0);
+    out.NotBefore = crate::domain::kernel::gotime::Time::from_unix(c.validity().not_before.timestamp(), 0);
+    out.NotAfter = crate::domain::kernel::gotime::Time::from_unix(c.validity().not_after.timestamp(), 0);
     out.IsCA = c.is_ca();
     out.PublicKeyAlgorithm = c.public_key().algorithm.algorithm.to_id_string();
     out.SignatureAlgorithm = c.signature_algorithm.algorithm.to_id_string();
@@ -292,7 +292,7 @@ pub struct VerifyOptions {
     /// Roots is the set of trusted root certificates the leaf certificate needs to chain up to. If nil, the system roots are used.
     pub Roots: Option<CertPool>,
     /// CurrentTime is used to check the validity of all certificates in the chain. If zero, the current time is used.
-    pub CurrentTime: Option<chrono::DateTime<chrono::Utc>>,
+    pub CurrentTime: Option<crate::domain::kernel::gotime::Time>,
     /// KeyUsages specifies which Extended Key Usage values are acceptable. A chain is accepted if it allows any of the
     /// listed values. An empty list means ExtKeyUsageServerAuth.
     pub KeyUsages: Vec<ExtKeyUsage>,

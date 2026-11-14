@@ -292,7 +292,7 @@ impl adminAPIHandlers {
 
         if globalIsDistErasure.load(std::sync::atomic::Ordering::SeqCst) {
             // Notify all other MinIO peers signal service.
-            let startTime = chrono::Utc::now() + chrono::Duration::from_std(restartUpdateDelay).unwrap();
+            let startTime = crate::domain::kernel::gotime::Now() + chrono::Duration::from_std(restartUpdateDelay).unwrap();
             let mut ng = WithNPeers(globalNotificationSys.peerClients.len());
             for (idx, client) in globalNotificationSys.peerClients.iter().enumerate() {
                 if failedClients.get(&idx).copied().unwrap_or(false) {

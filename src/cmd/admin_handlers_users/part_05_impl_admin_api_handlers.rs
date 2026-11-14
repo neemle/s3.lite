@@ -105,7 +105,7 @@ impl adminAPIHandlers {
             }
         };
 
-        let mut expiration: Option<DateTime<Utc>> = None;
+        let mut expiration: Option<crate::domain::kernel::gotime::Time> = None;
         if !time_IsZero(&svcAccount.Expiration) && svcAccount.Expiration != *timeSentinel {
             expiration = Some(svcAccount.Expiration.clone());
         }

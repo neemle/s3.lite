@@ -207,7 +207,7 @@ pub struct srStatusInfo {
     // PeerStates map of site replication sites to their site replication states
     pub PeerStates: HashMap<String, madmin::SRStateInfo>,
     pub Metrics: madmin::SRMetricsSummary,
-    pub UpdatedAt: chrono::DateTime<chrono::Utc>,
+    pub UpdatedAt: crate::domain::kernel::gotime::Time,
 }
 
 /// SRBucketDeleteOp - type of delete op
@@ -251,7 +251,7 @@ impl SiteReplicationSys {
             return Ok(());
         }
         let mut latestID = String::new();
-        let mut lastUpdate = chrono::DateTime::<chrono::Utc>::default();
+        let mut lastUpdate = crate::domain::kernel::gotime::Time::default();
         let mut latestPeers: HashMap<String, madmin::PeerInfo> = HashMap::new();
 
         for (dID, ps) in info.PeerStates.iter() {

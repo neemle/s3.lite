@@ -146,7 +146,7 @@ impl stsAPIHandlers {
         // configured expiry and the duration until the certificate itself
         // expires.
         // We must not issue credentials that out-live the certificate.
-        let validUntil = certificate.NotAfter.signed_duration_since(Utc::now()); // time.Until(certificate.NotAfter)
+        let validUntil = certificate.NotAfter.signed_duration_since(*crate::domain::kernel::gotime::Now()); // time.Until(certificate.NotAfter)
         if validUntil < expiry {
             expiry = validUntil;
         }

@@ -34,7 +34,7 @@ impl erasureObjects {
             Bucket: bucket.to_string(),
             Object: object.to_string(),
             VersionID: versionID.to_string(),
-            Queued: Utc::now(),
+            Queued: crate::domain::kernel::gotime::Now(),
             ..Default::default()
         });
     }

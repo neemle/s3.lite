@@ -41,15 +41,15 @@ impl std::fmt::Display for ResyncStatusType {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct TargetReplicationResyncStatus {
     #[serde(rename = "startTime", alias = "st")]
-    pub StartTime: DateTime<Utc>,
+    pub StartTime: crate::domain::kernel::gotime::Time,
     #[serde(rename = "lastUpdated", alias = "lst")]
-    pub LastUpdate: DateTime<Utc>,
+    pub LastUpdate: crate::domain::kernel::gotime::Time,
     /// Resync ID assigned to this reset
     #[serde(rename = "resyncID", alias = "id")]
     pub ResyncID: String,
     /// ResyncBeforeDate - resync all objects created prior to this date
     #[serde(rename = "resyncBeforeDate", alias = "rdt")]
-    pub ResyncBeforeDate: DateTime<Utc>,
+    pub ResyncBeforeDate: crate::domain::kernel::gotime::Time,
     /// Status of resync operation
     #[serde(rename = "resyncStatus", alias = "rst")]
     pub ResyncStatus: ResyncStatusType,
@@ -85,7 +85,7 @@ pub struct BucketReplicationResyncStatus {
     #[serde(rename = "id", alias = "id")]
     pub ID: i32,
     #[serde(rename = "lastUpdate", alias = "lu")]
-    pub LastUpdate: DateTime<Utc>,
+    pub LastUpdate: crate::domain::kernel::gotime::Time,
 }
 
 impl BucketReplicationResyncStatus {

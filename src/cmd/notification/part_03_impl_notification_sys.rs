@@ -42,7 +42,7 @@ impl NotificationSys {
     }
 
     // SignalServiceV2 - calls signal service RPC call on all peers with v2 API
-    pub async fn SignalServiceV2(&self, sig: serviceSignal, dryRun: bool, execAt: Option<DateTime<Utc>>) -> Vec<NotificationPeerErr> {
+    pub async fn SignalServiceV2(&self, sig: serviceSignal, dryRun: bool, execAt: Option<crate::domain::kernel::gotime::Time>) -> Vec<NotificationPeerErr> {
         let sys = self;
         let ng = WithNPeers(sys.peerClients.len());
         for (idx, client) in sys.peerClients.iter().enumerate() {

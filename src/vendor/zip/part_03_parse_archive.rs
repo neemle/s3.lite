@@ -78,7 +78,7 @@ pub(super) fn parseArchive(data: Vec<u8>) -> Result<Reader> {
             } else if id == 0x5455 && sz >= 5 && body[0] & 1 != 0 {
                 let ts = u32::from_le_bytes([body[1], body[2], body[3], body[4]]);
                 if let Some(t) = DateTime::<Utc>::from_timestamp(ts as i64, 0) {
-                    modified = t;
+                    modified = crate::domain::kernel::gotime::Time(t);
                 }
             }
             x = &x[4 + sz..];

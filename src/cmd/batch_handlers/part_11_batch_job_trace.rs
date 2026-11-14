@@ -111,7 +111,7 @@ impl batchJobInfo {
 
 impl batchJobMetrics {
     pub fn report(&self, jobID: &str) -> batchJobMetricsReport {
-        let mut metrics = batchJobMetricsReport { CollectedAt: chrono::Utc::now(), Jobs: HashMap::new(), ..Default::default() };
+        let mut metrics = batchJobMetricsReport { CollectedAt: crate::domain::kernel::gotime::Now(), Jobs: HashMap::new(), ..Default::default() };
         let all = self.metrics.read();
 
         if jobID != "" {

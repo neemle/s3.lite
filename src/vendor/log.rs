@@ -53,7 +53,7 @@ fn timestamp(f: i64) -> String {
         }};
     }
     if f & LUTC != 0 {
-        stamp!(chrono::Utc::now());
+        stamp!(crate::domain::kernel::gotime::Now());
     } else {
         stamp!(chrono::Local::now());
     }

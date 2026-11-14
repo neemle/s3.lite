@@ -15,7 +15,7 @@ use base64::Engine;
 use super::*;
 
 impl TierConfigMgr {
-    pub fn refreshedAt(&self) -> DateTime<Utc> {
+    pub fn refreshedAt(&self) -> crate::domain::kernel::gotime::Time {
         let _g = self.RWMutex.read();
         *self.lastRefreshedAt.read()
     }
@@ -364,6 +364,6 @@ pub fn NewTierConfigMgr() -> TierConfigMgr {
         RWMutex: PLRwLock::new(()),
         drivercache: PLRwLock::new(HashMap::new()),
         Tiers: PLRwLock::new(HashMap::new()),
-        lastRefreshedAt: PLRwLock::new(DateTime::<Utc>::default()),
+        lastRefreshedAt: PLRwLock::new(crate::domain::kernel::gotime::Time::default()),
     }
 }

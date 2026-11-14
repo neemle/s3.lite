@@ -43,12 +43,12 @@ pub const xlVersionMinor: u16 = 3;
 // ---- local helpers (Go stdlib: time.Unix / UnixNano / uuid.UUID.String, msgp codegen replacement) ----
 
 // time.Unix(0, ns).UTC()
-pub(super) fn timeUnixNano(ns: i64) -> chrono::DateTime<chrono::Utc> {
-    chrono::DateTime::<chrono::Utc>::from_timestamp_nanos(ns)
+pub(super) fn timeUnixNano(ns: i64) -> crate::domain::kernel::gotime::Time {
+    crate::domain::kernel::gotime::Time(chrono::DateTime::<chrono::Utc>::from_timestamp_nanos(ns))
 }
 
 // t.UTC().Format(time.RFC3339Nano)
-pub(super) fn rfc3339Nano(t: &chrono::DateTime<chrono::Utc>) -> String {
+pub(super) fn rfc3339Nano(t: &crate::domain::kernel::gotime::Time) -> String {
     // Go's time.RFC3339Nano: the fraction has no trailing zeros (chrono's AutoSi writes 0, 3, 6 or 9 digits)
     let s = t.with_timezone(&chrono::Utc).to_rfc3339_opts(chrono::SecondsFormat::Nanos, true);
     match s.find('.') {

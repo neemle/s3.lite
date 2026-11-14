@@ -8,9 +8,9 @@ use crate::vendor::errors;
 use crate::pkg::sync::errgroup;
 use chrono::{DateTime, Utc};
 
-// time.Time.IsZero() (year 1, or the chrono default epoch)
-fn time_IsZero(t: &DateTime<Utc>) -> bool {
-    (t.timestamp() == -62135596800 && t.timestamp_subsec_nanos() == 0) || (t.timestamp() == 0 && t.timestamp_subsec_nanos() == 0)
+// time.Time.IsZero() (only year 1; the unix epoch is timeSentinel, a real time)
+fn time_IsZero(t: &crate::domain::kernel::gotime::Time) -> bool {
+    t.IsZero()
 }
 
 // counterMap type adds GetValueWithQuorum method to a map[T]int used to count occurrences of values of type T.

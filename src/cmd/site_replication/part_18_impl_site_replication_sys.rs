@@ -105,7 +105,7 @@ impl SiteReplicationSys {
             return Ok(());
         }
         let numSites = state.Peers.len();
-        let mostRecent = |d1: chrono::DateTime<chrono::Utc>, d2: chrono::DateTime<chrono::Utc>| -> chrono::DateTime<chrono::Utc> {
+        let mostRecent = |d1: crate::domain::kernel::gotime::Time, d2: crate::domain::kernel::gotime::Time| -> crate::domain::kernel::gotime::Time {
             if timeIsZero(&d1) {
                 return d2;
             }
@@ -119,7 +119,7 @@ impl SiteReplicationSys {
         };
 
         let mut latestID = String::new();
-        let mut lastUpdate = chrono::DateTime::<chrono::Utc>::default();
+        let mut lastUpdate = crate::domain::kernel::gotime::Time::default();
         let mut withB: Vec<String> = Vec::new();
         let mut missingB: Vec<String> = Vec::new();
         let mut deletedCnt = 0;

@@ -62,7 +62,7 @@ fn file_info_populated_roundtrip() {
     fi.VersionID = "5c3e2c52-0a1f-4a7c-a1d5-0f6d3b8b9b7e".into();
     fi.IsLatest = true;
     fi.DataDir = "2b4f7e41-df82-4a5e-a3c1-8df87f83332f".into();
-    fi.ModTime = chrono::Utc.timestamp_opt(1_700_000_000, 123_456_789).unwrap();
+    fi.ModTime = chrono::Utc.timestamp_opt(1_700_000_000, 123_456_789).unwrap().into();
     fi.Size = 644520;
     fi.Mode = 0o644;
     fi.Metadata.insert("etag".into(), "9587ddd3".into());

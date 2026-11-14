@@ -32,7 +32,7 @@ use super::*;
 pub fn applyReplicatedObjectLock(metadata: &mut HashMap<String, String>, stored: objectLockState,
     replicaTrusted: bool,
     retentionMode: objectlock::RetMode, retentionDate: objectlock::RetentionDate,
-    legalHold: objectlock::ObjectLegalHold, srcRetentionTimestamp: DateTime<Utc>, srcLegalholdTimestamp: DateTime<Utc>,
+    legalHold: objectlock::ObjectLegalHold, srcRetentionTimestamp: crate::domain::kernel::gotime::Time, srcLegalholdTimestamp: crate::domain::kernel::gotime::Time,
 ) {
     if !replicaTrusted {
         // Ordinary write semantics: apply a validated retention and stamp it now;

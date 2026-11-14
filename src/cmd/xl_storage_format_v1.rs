@@ -85,7 +85,7 @@ pub struct StatInfo {
     #[serde(rename = "size")]
     pub Size: i64, // Size of the object `xl.meta`.
     #[serde(rename = "modTime")]
-    pub ModTime: chrono::DateTime<chrono::Utc>, // ModTime of the object `xl.meta`.
+    pub ModTime: crate::domain::kernel::gotime::Time, // ModTime of the object `xl.meta`.
     #[serde(rename = "name")]
     pub Name: String,
     #[serde(rename = "dir")]
@@ -193,7 +193,7 @@ pub struct ObjectPartInfo {
     pub ActualSize: i64, // Original size of the part without compression or encryption bytes.
     // msg:"mt"
     #[serde(rename = "modTime", alias = "mt")]
-    pub ModTime: chrono::DateTime<chrono::Utc>, // Date and time at which the part was uploaded.
+    pub ModTime: crate::domain::kernel::gotime::Time, // Date and time at which the part was uploaded.
     // msg:"i,omitempty"
     #[serde(rename = "index", alias = "i", default, skip_serializing_if = "Vec::is_empty")]
     pub Index: Vec<u8>,

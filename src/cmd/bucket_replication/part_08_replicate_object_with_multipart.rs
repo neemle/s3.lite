@@ -35,7 +35,7 @@ use super::*;
 pub async fn replicateObjectWithMultipart(ctx: &Context, c: &minio::Core, bucket: &str, object: &str, r: &mut dyn io::Reader, objInfo: &ObjectInfo, mut opts: minio::PutObjectOptions) -> Result<()> {
     let mut uploadedParts: Vec<minio::CompletePart> = Vec::new();
     // new multipart must not set mtime as it may lead to erroneous cleanups at various intervals.
-    opts.Internal.SourceMTime = DateTime::<Utc>::default(); // this value is saved properly in CompleteMultipartUpload()
+    opts.Internal.SourceMTime = crate::domain::kernel::gotime::Time::default(); // this value is saved properly in CompleteMultipartUpload()
     let mut uploadID = String::new();
     let mut attempts = 1;
     let mut err: Option<Error> = None;

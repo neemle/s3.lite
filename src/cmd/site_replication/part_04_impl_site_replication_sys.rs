@@ -380,7 +380,7 @@ impl SiteReplicationSys {
 
     /// PeerAddPolicyHandler - copies IAM policy to local. A nil policy argument,
     /// causes the named policy to be deleted.
-    pub async fn PeerAddPolicyHandler(&self, policyName: &str, p: Option<policy::Policy>, updatedAt: chrono::DateTime<chrono::Utc>) -> Result<()> {
+    pub async fn PeerAddPolicyHandler(&self, policyName: &str, p: Option<policy::Policy>, updatedAt: crate::domain::kernel::gotime::Time) -> Result<()> {
         let ctx = withIAMReplicationTime(&GlobalContext, updatedAt);
         let err: Result<()>;
         // skip overwrite of local update if peer sent stale info

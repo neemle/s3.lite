@@ -75,7 +75,7 @@ impl IAMSys {
     // elsewhere), the AssumeRole case (because the parent user is real and their
     // policy is associated via policy-set API) and the AssumeRoleWithLDAP case
     // (because the policy association is made via policy-set API).
-    pub async fn SetTempUser(&self, ctx: &Context, accessKey: &str, cred: auth::Credentials, policyName: &str) -> Result<DateTime<Utc>> {
+    pub async fn SetTempUser(&self, ctx: &Context, accessKey: &str, cred: auth::Credentials, policyName: &str) -> Result<crate::domain::kernel::gotime::Time> {
         if !self.Initialized() {
             return Err(errServerNotInitialized.clone().into());
         }
@@ -320,7 +320,7 @@ impl IAMSys {
     }
 
     // SetUserStatus - sets current user status, supports disabled or enabled.
-    pub async fn SetUserStatus(&self, ctx: &Context, accessKey: &str, status: madmin::AccountStatus) -> Result<DateTime<Utc>> {
+    pub async fn SetUserStatus(&self, ctx: &Context, accessKey: &str, status: madmin::AccountStatus) -> Result<crate::domain::kernel::gotime::Time> {
         if !self.Initialized() {
             return Err(errServerNotInitialized.clone().into());
         }
@@ -356,7 +356,7 @@ pub struct newServiceAccountOpts {
     pub status: String, // Used by replication snapshots; local creates default to enabled.
     pub name: String,
     pub description: String,
-    pub expiration: Option<DateTime<Utc>>,
+    pub expiration: Option<crate::domain::kernel::gotime::Time>,
     pub allowSiteReplicatorAccount: bool, // allow creating internal service account for site-replication.
     pub preserveEmptyEmbeddedPolicy: bool, // preserve historical deny-all empty embedded policies on snapshot import/replication.
 
@@ -364,9 +364,9 @@ pub struct newServiceAccountOpts {
 }
 
 // time.Time{}
-pub(super) fn zeroTime() -> DateTime<Utc> {
+pub(super) fn zeroTime() -> crate::domain::kernel::gotime::Time {
     use chrono::TimeZone;
-    Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 0).unwrap()
+    crate::domain::kernel::gotime::Time(Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 0).unwrap())
 }
 
 pub fn svcAcctClaimsHaveEmbeddedPolicy(claims: &serde_json::Map<String, serde_json::Value>) -> bool {

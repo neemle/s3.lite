@@ -30,7 +30,7 @@ pub fn lockRevisionsOrdered(copies: &[PoolObjInfo]) -> bool {
         if stamps.len() == 1 {
             return true;
         }
-        let mut seen: Vec<DateTime<Utc>> = Vec::with_capacity(stamps.len());
+        let mut seen: Vec<crate::domain::kernel::gotime::Time> = Vec::with_capacity(stamps.len());
         for (_, stamp) in &stamps {
             let (t, ok) = lockRevisionTime(stamp);
             if !ok {

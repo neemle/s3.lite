@@ -89,7 +89,7 @@ impl erasureServerPools {
                             let rebalErr: Option<Error> = rebalErr.flatten();
                             quit = true;
                             notify = true;
-                            let now = Utc::now();
+                            let now = crate::domain::kernel::gotime::Now();
                             let status: rebalStatus;
 
                             match &rebalErr {
@@ -118,7 +118,7 @@ impl erasureServerPools {
 
                         _ = &mut timer => {
                             notify = false;
-                            traceMsg = format!("saved at {}", Utc::now());
+                            traceMsg = format!("saved at {}", crate::domain::kernel::gotime::Now());
                         }
                     }
 
@@ -193,7 +193,7 @@ impl erasureServerPools {
         if diff <= 0.05 {
             let ps = r.PoolStats[poolIdx].as_mut().unwrap();
             ps.Info.Status = rebalCompleted;
-            ps.Info.EndTime = Utc::now();
+            ps.Info.EndTime = crate::domain::kernel::gotime::Now();
             return true;
         }
 

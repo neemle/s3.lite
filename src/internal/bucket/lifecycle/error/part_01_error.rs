@@ -332,10 +332,10 @@ impl xml_Unmarshaler for bool {
     }
 }
 
-impl xml_Unmarshaler for chrono::DateTime<chrono::Utc> {
+impl xml_Unmarshaler for crate::domain::kernel::gotime::Time {
     fn UnmarshalXML(&mut self, d: &mut xml_Decoder, start: &xml_StartElement) -> Result<()> {
         let s = d.chardata();
-        *self = chrono::DateTime::parse_from_rfc3339(s.trim())?.with_timezone(&chrono::Utc);
+        *self = crate::domain::kernel::gotime::Time(chrono::DateTime::parse_from_rfc3339(s.trim())?.with_timezone(&chrono::Utc));
         Ok(())
     }
 }

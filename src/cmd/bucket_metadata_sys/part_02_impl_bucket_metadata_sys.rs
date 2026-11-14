@@ -29,7 +29,7 @@ use super::*;
 impl BucketMetadataSys {
     // Update update bucket metadata for the specified bucket.
     // The configData data should not be modified after being sent here.
-    pub async fn Update(&self, ctx: &Context, bucket: &str, configFile: &str, configData: Vec<u8>) -> Result<DateTime<Utc>> {
+    pub async fn Update(&self, ctx: &Context, bucket: &str, configFile: &str, configData: Vec<u8>) -> Result<crate::domain::kernel::gotime::Time> {
         self.updateAndParse(ctx, bucket, configFile, configData, true, false).await
     }
 
@@ -42,7 +42,7 @@ impl BucketMetadataSys {
     // (issue #105). Lock order stays <bucket>.lck -> metadata.lock -> .metadata.bin;
     // the merge and save run under metadata.lock and the peer fan-out runs after it
     // is released.
-    pub async fn UpdateExpiryLCConfig(&self, ctx: &Context, bucket: &str, expLCConfig: Option<&str>, updatedAt: DateTime<Utc>) -> Result<()> {
+    pub async fn UpdateExpiryLCConfig(&self, ctx: &Context, bucket: &str, expLCConfig: Option<&str>, updatedAt: crate::domain::kernel::gotime::Time) -> Result<()> {
         let objAPI = newObjectLayerFn();
         if objAPI.is_none() {
             return Err(errServerNotInitialized.clone().into());
@@ -107,7 +107,7 @@ impl BucketMetadataSys {
 
     // GetVersioningConfig returns configured versioning config
     // The returned object may not be modified.
-    pub async fn GetVersioningConfig(&self, bucket: &str) -> Result<(Option<Arc<versioning::Versioning>>, DateTime<Utc>)> {
+    pub async fn GetVersioningConfig(&self, bucket: &str) -> Result<(Option<Arc<versioning::Versioning>>, crate::domain::kernel::gotime::Time)> {
         let (meta, _, err) = self.GetConfig(&GlobalContext, bucket).await;
         if let Err(err) = err {
             if errors::Is(&err, &errConfigNotFound) {
@@ -119,7 +119,7 @@ impl BucketMetadataSys {
     }
 
     // GetBucketPolicy returns configured bucket policy
-    pub async fn GetBucketPolicy(&self, bucket: &str) -> Result<(Arc<policy::BucketPolicy>, DateTime<Utc>)> {
+    pub async fn GetBucketPolicy(&self, bucket: &str) -> Result<(Arc<policy::BucketPolicy>, crate::domain::kernel::gotime::Time)> {
         let (meta, _, err) = self.GetConfig(&GlobalContext, bucket).await;
         if let Err(err) = err {
             if errors::Is(&err, &errConfigNotFound) {
@@ -135,7 +135,7 @@ impl BucketMetadataSys {
 
     // GetTaggingConfig returns configured tagging config
     // The returned object may not be modified.
-    pub async fn GetTaggingConfig(&self, bucket: &str) -> Result<(Arc<tags::Tags>, DateTime<Utc>)> {
+    pub async fn GetTaggingConfig(&self, bucket: &str) -> Result<(Arc<tags::Tags>, crate::domain::kernel::gotime::Time)> {
         let (meta, _, err) = self.GetConfig(&GlobalContext, bucket).await;
         if let Err(err) = err {
             if errors::Is(&err, &errConfigNotFound) {
@@ -151,7 +151,7 @@ impl BucketMetadataSys {
 
     // GetObjectLockConfig returns configured object lock config
     // The returned object may not be modified.
-    pub async fn GetObjectLockConfig(&self, bucket: &str) -> Result<(Arc<objectlock::Config>, DateTime<Utc>)> {
+    pub async fn GetObjectLockConfig(&self, bucket: &str) -> Result<(Arc<objectlock::Config>, crate::domain::kernel::gotime::Time)> {
         let (meta, _, err) = self.GetConfig(&GlobalContext, bucket).await;
         if let Err(err) = err {
             if errors::Is(&err, &errConfigNotFound) {
@@ -167,7 +167,7 @@ impl BucketMetadataSys {
 
     // GetLifecycleConfig returns configured lifecycle config
     // The returned object may not be modified.
-    pub async fn GetLifecycleConfig(&self, bucket: &str) -> Result<(Arc<lifecycle::Lifecycle>, DateTime<Utc>)> {
+    pub async fn GetLifecycleConfig(&self, bucket: &str) -> Result<(Arc<lifecycle::Lifecycle>, crate::domain::kernel::gotime::Time)> {
         let (meta, _, err) = self.GetConfig(&GlobalContext, bucket).await;
         if let Err(err) = err {
             if errors::Is(&err, &errConfigNotFound) {
@@ -194,7 +194,7 @@ impl BucketMetadataSys {
 
     // GetSSEConfig returns configured SSE config
     // The returned object may not be modified.
-    pub async fn GetSSEConfig(&self, bucket: &str) -> Result<(Arc<bucketsse::BucketSSEConfig>, DateTime<Utc>)> {
+    pub async fn GetSSEConfig(&self, bucket: &str) -> Result<(Arc<bucketsse::BucketSSEConfig>, crate::domain::kernel::gotime::Time)> {
         let (meta, _, err) = self.GetConfig(&GlobalContext, bucket).await;
         if let Err(err) = err {
             if errors::Is(&err, &errConfigNotFound) {
@@ -218,7 +218,7 @@ impl BucketMetadataSys {
     // the only origin boundary a browser enforces for it. Any other non-resident
     // name reports errConfigNotFound and the caller applies the global CORS
     // policy exactly as releases without per-bucket CORS did.
-    pub fn GetResidentCorsConfig(&self, bucket: &str) -> Result<(Arc<cors::Config>, DateTime<Utc>)> {
+    pub fn GetResidentCorsConfig(&self, bucket: &str) -> Result<(Arc<cors::Config>, crate::domain::kernel::gotime::Time)> {
         if isReservedOrInvalidBucket(bucket, true) {
             return Err(errConfigNotFound.clone().into());
         }
@@ -247,7 +247,7 @@ impl BucketMetadataSys {
     // GetCorsConfigXML returns the raw stored CORS configuration XML for the
     // given bucket, preserving the document exactly as it was PUT (including
     // the S3 xmlns and any unmodeled elements).
-    pub async fn GetCorsConfigXML(&self, bucket: &str) -> Result<(Vec<u8>, DateTime<Utc>)> {
+    pub async fn GetCorsConfigXML(&self, bucket: &str) -> Result<(Vec<u8>, crate::domain::kernel::gotime::Time)> {
         let (meta, _, err) = self.GetConfig(&GlobalContext, bucket).await;
         err?;
         if let Some(e) = &meta.corsConfigErr {
@@ -261,7 +261,7 @@ impl BucketMetadataSys {
     }
 
     // CreatedAt returns the time of creation of bucket
-    pub async fn CreatedAt(&self, bucket: &str) -> Result<DateTime<Utc>> {
+    pub async fn CreatedAt(&self, bucket: &str) -> Result<crate::domain::kernel::gotime::Time> {
         let (meta, _, err) = self.GetConfig(&GlobalContext, bucket).await;
         err?;
         Ok(meta.Created)
@@ -269,7 +269,7 @@ impl BucketMetadataSys {
 
     // GetPolicyConfig returns configured bucket policy
     // The returned object may not be modified.
-    pub async fn GetPolicyConfig(&self, bucket: &str) -> Result<(Arc<policy::BucketPolicy>, DateTime<Utc>)> {
+    pub async fn GetPolicyConfig(&self, bucket: &str) -> Result<(Arc<policy::BucketPolicy>, crate::domain::kernel::gotime::Time)> {
         let (meta, _, err) = self.GetConfig(&GlobalContext, bucket).await;
         if let Err(err) = err {
             if errors::Is(&err, &errConfigNotFound) {
@@ -285,7 +285,7 @@ impl BucketMetadataSys {
 
     // GetQuotaConfig returns configured bucket quota
     // The returned object may not be modified.
-    pub async fn GetQuotaConfig(&self, ctx: &Context, bucket: &str) -> Result<(Option<Arc<madmin::BucketQuota>>, DateTime<Utc>)> {
+    pub async fn GetQuotaConfig(&self, ctx: &Context, bucket: &str) -> Result<(Option<Arc<madmin::BucketQuota>>, crate::domain::kernel::gotime::Time)> {
         let (meta, _, err) = self.GetConfig(ctx, bucket).await;
         if let Err(err) = err {
             if errors::Is(&err, &errConfigNotFound) {
@@ -298,7 +298,7 @@ impl BucketMetadataSys {
 
     // GetReplicationConfig returns configured bucket replication config
     // The returned object may not be modified.
-    pub async fn GetReplicationConfig(&self, ctx: &Context, bucket: &str) -> Result<(Arc<replication::Config>, DateTime<Utc>)> {
+    pub async fn GetReplicationConfig(&self, ctx: &Context, bucket: &str) -> Result<(Arc<replication::Config>, crate::domain::kernel::gotime::Time)> {
         let (meta, reloaded, err) = self.GetConfig(ctx, bucket).await;
         if let Err(err) = err {
             if errors::Is(&err, &errConfigNotFound) {

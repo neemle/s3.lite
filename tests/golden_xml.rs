@@ -519,7 +519,7 @@ fn sts_responses() {
         AccessKey: "AK".into(),
         SecretKey: "SK".into(),
         SessionToken: "ST".into(),
-        Expiration: chrono::Utc.with_ymd_and_hms(2030, 1, 2, 3, 4, 5).unwrap(),
+        Expiration: chrono::Utc.with_ymd_and_hms(2030, 1, 2, 3, 4, 5).unwrap().into(),
         ..Default::default()
     };
     r.Result.AssumedRoleUser = AssumedRoleUser { Arn: "arn".into(), AssumedRoleID: "arid".into() };

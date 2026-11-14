@@ -5,13 +5,13 @@
   "modules_declared": 623,
   "modules_with_files": 586,
   "modules_in_graph": 608,
-  "files_scanned": 1774,
-  "edges": 3120,
-  "references": 12421,
-  "violating_pairs": 225,
+  "files_scanned": 1810,
+  "edges": 3274,
+  "references": 13384,
+  "violating_pairs": 226,
   "violating_refs": 1011,
   "by_kind": {
-   "zone": 209,
+   "zone": 210,
    "crate": 14,
    "layer": 2
   },
@@ -21,8 +21,8 @@
     "refs": 228
    },
    "domain->outbound": {
-    "pairs": 25,
-    "refs": 60
+    "pairs": 26,
+    "refs": 61
    },
    "application->outbound": {
     "pairs": 22,
@@ -42,7 +42,7 @@
    },
    "domain->domain [crate order]": {
     "pairs": 14,
-    "refs": 60
+    "refs": 59
    },
    "outbound->application": {
     "pairs": 12,
@@ -115,16 +115,16 @@
   },
   "shim_use": {
    "edges": 1672,
-   "refs": 6325,
+   "refs": 6309,
    "keys": 1250
   },
   "shim_out": {
-   "edges": 79,
-   "refs": 289
+   "edges": 104,
+   "refs": 409
   },
   "blind_spot": {
-   "seam_globs": 732,
-   "files_with_seam_glob": 730,
+   "seam_globs": 734,
+   "files_with_seam_glob": 731,
    "unattributed_refs": 52
   }
  },
@@ -142,7 +142,7 @@
   "crate:internal::s3select->internal::bucket::lifecycle": 10,
   "crate:internal::s3select->internal::config": 4,
   "crate:madmin->minio_go::pkg::tags": 1,
-  "crate:madmin->sio": 5,
+  "crate:madmin->sio": 4,
   "layer:cmd::peer_rest_client->internal::rest": 4,
   "layer:cmd::storage_rest_client->internal::rest": 5,
   "zone:cmd::admin_bucket_handlers->kms_go": 5,
@@ -245,6 +245,7 @@
   "zone:cmd::net->internal::config": 1,
   "zone:cmd::notification->internal::bucket::bandwidth": 8,
   "zone:cmd::notification->internal::rest": 1,
+  "zone:cmd::object_api_errors->minio_go": 1,
   "zone:cmd::object_api_input_checks->minio_go": 1,
   "zone:cmd::object_api_interface->minio_go": 1,
   "zone:cmd::object_api_options->internal::crypto": 2,
@@ -879,7 +880,6 @@
   "cmd::metrics->shim-sdk-metrics-prom": 5,
   "cmd::metrics->shim-web": 2,
   "cmd::metrics_batch->shim-prelude": 1,
-  "cmd::metrics_batch->shim-stdlib": 1,
   "cmd::metrics_realtime->shim-kernel-helper": 2,
   "cmd::metrics_realtime->shim-prelude": 1,
   "cmd::metrics_realtime->shim-sdk-sysinfo": 2,
@@ -981,7 +981,7 @@
   "cmd::object_api_options->shim-prelude": 2,
   "cmd::object_api_options->shim-web": 2,
   "cmd::object_api_utils->shim-prelude": 5,
-  "cmd::object_api_utils->shim-real-crate": 15,
+  "cmd::object_api_utils->shim-real-crate": 12,
   "cmd::object_api_utils->shim-stdlib": 16,
   "cmd::object_api_utils->shim-web": 8,
   "cmd::object_handlers->shim-kernel-helper": 52,
@@ -1268,7 +1268,7 @@
   "domain::kernel::words->shim-prelude": 1,
   "domain::kernel::workers->shim-prelude": 1,
   "domain::kernel::xtime->shim-prelude": 1,
-  "domain::policy->shim-prelude": 6,
+  "domain::policy->shim-prelude": 2,
   "domain::types::batch_job_common_types->shim-kernel-helper": 1,
   "domain::types::batch_job_common_types->shim-prelude": 1,
   "domain::types::batch_job_common_types->shim-real-crate": 1,
@@ -1369,6 +1369,7 @@
   "internal::rest->shim-kernel-helper": 4,
   "internal::rest->shim-prelude": 4,
   "internal::s3select->shim-prelude": 54,
+  "internal::s3select->shim-real-crate": 1,
   "internal::s3select->shim-sdk-s3select": 18,
   "internal::s3select->shim-stdlib": 33,
   "internal::store->shim-kernel-helper": 3,
@@ -1598,7 +1599,7 @@
   "vendor::xsync->shim-prelude": 1,
   "vendor::xxh3->shim-prelude": 1,
   "vendor::xxml->shim-prelude": 1,
-  "vendor::xxml->shim-stdlib": 14,
+  "vendor::xxml->shim-stdlib": 5,
   "vendor::yaml->shim-prelude": 1,
   "vendor::zip->shim-kernel-helper": 6,
   "vendor::zip->shim-prelude": 3,

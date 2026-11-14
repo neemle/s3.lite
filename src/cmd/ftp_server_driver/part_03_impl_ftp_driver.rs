@@ -143,7 +143,7 @@ impl crate::vendor::ftp::FileInfo for minioFileInfo {
     fn Mode(&self) -> crate::vendor::os::FileMode {
         minioFileInfo::Mode(self)
     }
-    fn ModTime(&self) -> chrono::DateTime<chrono::Utc> {
+    fn ModTime(&self) -> crate::domain::kernel::gotime::Time {
         minioFileInfo::ModTime(self)
     }
     fn IsDir(&self) -> bool {

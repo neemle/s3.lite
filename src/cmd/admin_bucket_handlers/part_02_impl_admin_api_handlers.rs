@@ -64,7 +64,7 @@ impl adminAPIHandlers {
                 name: filename.to_string(),
                 size: sz as i64,
                 mode: crate::vendor::os::FileMode(0o600),
-                modTime: chrono::Utc::now(),
+                modTime: crate::domain::kernel::gotime::Now(),
                 isDir: false,
                 sys: None,
             });

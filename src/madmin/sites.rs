@@ -39,9 +39,9 @@ pub struct DiffInfo {
     #[serde(rename = "dStatus", default, skip_serializing_if = "String::is_empty")]
     pub DeleteReplicationStatus: String, // overall delete replication status
     #[serde(rename = "replTimestamp", default)]
-    pub ReplicationTimestamp: DateTime<Utc>,
+    pub ReplicationTimestamp: crate::domain::kernel::gotime::Time,
     #[serde(rename = "lastModified", default)]
-    pub LastModified: DateTime<Utc>,
+    pub LastModified: crate::domain::kernel::gotime::Time,
     #[serde(rename = "deletemarker", default)]
     pub IsDeleteMarker: bool,
 }

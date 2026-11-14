@@ -19,16 +19,16 @@ use super::*;
 
 // Port notes: `ctx context.Context` params are dropped (PORTING.md). Sentinel errors are called as
 // `errFoo()`; `errors.Is(a, b)` -> `crate::vendor::errors::Is(&a, &b)`; variadic `pathJoin(a, b)` -> `pathJoin(&[a, b])`;
-// variadic `toObjectErr(err, a, b)` -> `toObjectErr(err, &[a, b])`; Go `time.Time` -> chrono DateTime<Utc>
-// (zero value == DateTime::<Utc>::default()).
+// variadic `toObjectErr(err, a, b)` -> `toObjectErr(err, &[a, b])`; Go `time.Time` -> chrono crate::domain::kernel::gotime::Time
+// (zero value == crate::domain::kernel::gotime::Time::default()).
 pub(super) type ioWriter = Box<dyn tokio::io::AsyncWrite + Send + Unpin>;
 
-pub(super) fn time_IsZero(t: &DateTime<Utc>) -> bool {
-    msgp::timeIsGoZero(t)
+pub(super) fn time_IsZero(t: &crate::domain::kernel::gotime::Time) -> bool {
+    t.IsZero()
 }
 
-pub(super) fn time_Since(t: &DateTime<Utc>) -> Duration {
-    (Utc::now() - *t).to_std().unwrap_or_default()
+pub(super) fn time_Since(t: &crate::domain::kernel::gotime::Time) -> Duration {
+    (crate::domain::kernel::gotime::Now() - *t).to_std().unwrap_or_default()
 }
 
 pub const multipartMetaBucket: &str = const_format::concatcp!(ReservedMetadataPrefixLower, "multipart-v1-bucket");
@@ -159,7 +159,7 @@ impl erasureObjects {
 // On-disk directory names are of the form <UUID>x<UnixNano>.
 // Parse the native format first: plaintext UUIDs can also be valid Base64.
 // Preserve the previous encoded-format parser for compatibility.
-pub fn extractModTimeFromUploadIDDir(uploadIDDir: &str) -> DateTime<Utc> {
+pub fn extractModTimeFromUploadIDDir(uploadIDDir: &str) -> crate::domain::kernel::gotime::Time {
     if let Some(modTime) = multipartUploadTime(uploadIDDir) {
         return modTime;
     }
@@ -168,11 +168,11 @@ pub fn extractModTimeFromUploadIDDir(uploadIDDir: &str) -> DateTime<Utc> {
         let split: Vec<&str> = s.split('x').collect();
         if split.len() == 2 {
             if let Ok(t) = split[1].parse::<i64>() {
-                return Utc.timestamp_nanos(t);
+                return crate::domain::kernel::gotime::Time(Utc.timestamp_nanos(t));
             }
         }
     }
-    DateTime::<Utc>::default()
+    crate::domain::kernel::gotime::Time::default()
 }
 
 impl erasureObjects {
@@ -265,7 +265,7 @@ fn readDirNames(dirPath: &str) -> Vec<String> {
     names
 }
 
-pub fn multipartUploadInfo(bucket: &str, object: &str, uploadUUID: &str, fallback: DateTime<Utc>) -> MultipartInfo {
+pub fn multipartUploadInfo(bucket: &str, object: &str, uploadUUID: &str, fallback: crate::domain::kernel::gotime::Time) -> MultipartInfo {
     let mut initiated = fallback;
     if let Some(parsed) = multipartUploadTime(uploadUUID) {
         initiated = parsed;
@@ -282,7 +282,7 @@ pub fn multipartUploadInfo(bucket: &str, object: &str, uploadUUID: &str, fallbac
 // multipartUploadTime is shared by stored records and continuation markers.
 // The time is part of the immutable upload ID, so a removed marker still
 // identifies the same ordering boundary.
-pub fn multipartUploadTime(uploadUUID: &str) -> Option<DateTime<Utc>> {
+pub fn multipartUploadTime(uploadUUID: &str) -> Option<crate::domain::kernel::gotime::Time> {
     if uploadUUID.len() < 38 || uploadUUID.as_bytes()[36] != b'x' {
         return None;
     }
@@ -299,10 +299,10 @@ pub fn multipartUploadTime(uploadUUID: &str) -> Option<DateTime<Utc>> {
     if ns <= 0 || ns.to_string() != uploadUUID[37..] {
         return None;
     }
-    Some(Utc.timestamp_nanos(ns))
+    Some(crate::domain::kernel::gotime::Time(Utc.timestamp_nanos(ns)))
 }
 
-pub fn multipartMarkerTime(uploadID: &str) -> Option<DateTime<Utc>> {
+pub fn multipartMarkerTime(uploadID: &str) -> Option<crate::domain::kernel::gotime::Time> {
     let b = match RawURLEncoding.decode(uploadID) {
         Ok(b) => b,
         Err(_) => return None,

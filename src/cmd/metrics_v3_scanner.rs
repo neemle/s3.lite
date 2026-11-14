@@ -50,7 +50,7 @@ pub fn loadClusterScannerMetrics(ctx: &Context, m: &mut MetricValues, c: &metric
             metricsLogIf(ctx, Some(&err), &[]);
         }
         Ok(dui) => {
-            m.Set(scannerLastActivitySeconds, (chrono::Utc::now() - dui.LastUpdate).to_std().unwrap_or_default().as_secs_f64(), &[]);
+            m.Set(scannerLastActivitySeconds, (crate::domain::kernel::gotime::Now() - dui.LastUpdate).to_std().unwrap_or_default().as_secs_f64(), &[]);
         }
     }
 

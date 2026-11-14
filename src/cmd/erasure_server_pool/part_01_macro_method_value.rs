@@ -257,7 +257,7 @@ impl erasureServerPools {
                 _ = &mut timer => {
                     // z.mpCache.Range(...)
                     self.mpCache.retain(|id, info| {
-                        if Utc::now().signed_duration_since(info.Initiated).to_std().unwrap_or_default() >= globalAPIConfig.getStaleUploadsExpiry() {
+                        if crate::domain::kernel::gotime::Now().signed_duration_since(*info.Initiated).to_std().unwrap_or_default() >= globalAPIConfig.getStaleUploadsExpiry() {
                             // z.mpCache.Delete(id)
                             // No need to notify to peers, each node will delete its own cache.
                             return false;

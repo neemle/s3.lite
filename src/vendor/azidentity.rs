@@ -16,7 +16,7 @@ pub struct ClientSecretCredentialOptions {
 #[derive(Clone, Debug, Default)]
 pub struct AccessToken {
     pub Token: String,
-    pub ExpiresOn: Option<chrono::DateTime<chrono::Utc>>,
+    pub ExpiresOn: Option<crate::domain::kernel::gotime::Time>,
 }
 
 /// TokenRequestOptions contains parameters for GetToken (policy.TokenRequestOptions).
@@ -64,7 +64,7 @@ impl ClientSecretCredential {
             Some(serde_json::Value::String(s)) => s.parse().unwrap_or(0),
             _ => 0,
         };
-        Ok(AccessToken { Token: token, ExpiresOn: Some(chrono::Utc::now() + chrono::Duration::seconds(expiresIn)) })
+        Ok(AccessToken { Token: token, ExpiresOn: Some(crate::domain::kernel::gotime::Now() + chrono::Duration::seconds(expiresIn)) })
     }
 }
 

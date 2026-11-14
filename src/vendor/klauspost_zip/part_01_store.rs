@@ -22,7 +22,7 @@ pub(super) const zip64ExtraId: u16 = 0x0001;
 pub trait FileInfo {
     fn Name(&self) -> String;
     fn Size(&self) -> i64;
-    fn ModTime(&self) -> DateTime<Utc>;
+    fn ModTime(&self) -> crate::domain::kernel::gotime::Time;
     fn IsDir(&self) -> bool;
     /// unix permission bits (0 = unknown, defaults are chosen by FileInfoHeader).
     fn ModeBits(&self) -> u32 {
@@ -37,7 +37,7 @@ impl<T: FileInfo + ?Sized> FileInfo for &T {
     fn Size(&self) -> i64 {
         (**self).Size()
     }
-    fn ModTime(&self) -> DateTime<Utc> {
+    fn ModTime(&self) -> crate::domain::kernel::gotime::Time {
         (**self).ModTime()
     }
     fn IsDir(&self) -> bool {
@@ -56,7 +56,7 @@ pub struct FileHeader {
     pub Comment: String,
     pub Method: u16,
     pub Flags: u16,
-    pub Modified: DateTime<Utc>,
+    pub Modified: crate::domain::kernel::gotime::Time,
     pub CRC32: u32,
     pub CompressedSize64: u64,
     pub UncompressedSize64: u64,
@@ -71,7 +71,7 @@ impl Default for FileHeader {
             Comment: String::new(),
             Method: Store,
             Flags: 0,
-            Modified: Utc.timestamp_opt(0, 0).unwrap(),
+            Modified: crate::domain::kernel::gotime::Time(Utc.timestamp_opt(0, 0).unwrap()),
             CRC32: 0,
             CompressedSize64: 0,
             UncompressedSize64: 0,
@@ -86,11 +86,11 @@ impl FileHeader {
         ZipFileInfo { name: self.Name.clone(), size: self.UncompressedSize64 as i64, modTime: self.Modified, isDir: self.Name.ends_with('/') }
     }
 
-    pub fn SetModTime(&mut self, t: DateTime<Utc>) {
+    pub fn SetModTime(&mut self, t: crate::domain::kernel::gotime::Time) {
         self.Modified = t;
     }
 
-    pub fn ModTime(&self) -> DateTime<Utc> {
+    pub fn ModTime(&self) -> crate::domain::kernel::gotime::Time {
         self.Modified
     }
 
@@ -108,7 +108,7 @@ impl FileHeader {
 pub struct ZipFileInfo {
     pub(super) name: String,
     pub(super) size: i64,
-    pub(super) modTime: DateTime<Utc>,
+    pub(super) modTime: crate::domain::kernel::gotime::Time,
     pub(super) isDir: bool,
 }
 
@@ -119,7 +119,7 @@ impl ZipFileInfo {
     pub fn Size(&self) -> i64 {
         self.size
     }
-    pub fn ModTime(&self) -> DateTime<Utc> {
+    pub fn ModTime(&self) -> crate::domain::kernel::gotime::Time {
         self.modTime
     }
     pub fn IsDir(&self) -> bool {
@@ -160,7 +160,7 @@ pub fn FileInfoHeader<T: FileInfo>(fi: T) -> Result<FileHeader> {
 // ---------------------------------------------------------------------------------------------
 // DOS time helpers
 // ---------------------------------------------------------------------------------------------
-pub(super) fn timeToMsDosTime(t: DateTime<Utc>) -> (u16, u16) {
+pub(super) fn timeToMsDosTime(t: crate::domain::kernel::gotime::Time) -> (u16, u16) {
     let year = t.year();
     if year < 1980 {
         return (0x0021, 0);
@@ -170,16 +170,16 @@ pub(super) fn timeToMsDosTime(t: DateTime<Utc>) -> (u16, u16) {
     (date, time)
 }
 
-pub(super) fn msDosTimeToTime(dosDate: u16, dosTime: u16) -> DateTime<Utc> {
+pub(super) fn msDosTimeToTime(dosDate: u16, dosTime: u16) -> crate::domain::kernel::gotime::Time {
     let y = ((dosDate >> 9) as i32) + 1980;
     let mo = ((dosDate >> 5) & 0xf) as u32;
     let d = (dosDate & 0x1f) as u32;
     let h = (dosTime >> 11) as u32;
     let mi = ((dosTime >> 5) & 0x3f) as u32;
     let s = ((dosTime & 0x1f) as u32) * 2;
-    Utc.with_ymd_and_hms(y, mo.max(1), d.max(1), h.min(23), mi.min(59), s.min(59))
+    crate::domain::kernel::gotime::Time(Utc.with_ymd_and_hms(y, mo.max(1), d.max(1), h.min(23), mi.min(59), s.min(59))
         .single()
-        .unwrap_or_else(|| Utc.timestamp_opt(0, 0).unwrap())
+        .unwrap_or_else(|| Utc.timestamp_opt(0, 0).unwrap()))
 }
 
 // ---------------------------------------------------------------------------------------------

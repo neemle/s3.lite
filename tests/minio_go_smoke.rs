@@ -192,7 +192,7 @@ async fn s3_client_smoke() {
     // ---- snowball (tar with auto extract) and fan-out
     let (tx, rx) = tokio::sync::mpsc::channel(4);
     for (k, body) in [("snow/a.txt", b"hello".to_vec()), ("snow/dir/b.txt", b"xyz".to_vec())] {
-        tx.send(minio_go::SnowballObject { Key: k.into(), Size: body.len() as i64, ModTime: chrono::Utc::now(), Content: Box::new(body), ..Default::default() }).await.unwrap();
+        tx.send(minio_go::SnowballObject { Key: k.into(), Size: body.len() as i64, ModTime: silo::vendor::time::Now(), Content: Box::new(body), ..Default::default() }).await.unwrap();
     }
     drop(tx);
     c.PutObjectsSnowball(&ctx, &bucket, minio_go::SnowballOptions { Opts: po(), ..Default::default() }, rx).await.expect("snowball");

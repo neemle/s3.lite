@@ -84,7 +84,7 @@ impl xlMetaBuf {
     pub fn ListVersions(&self, volume: &str, path: &str, allParts: bool) -> Result<Vec<FileInfo>> {
         let x = self;
         let (vers, _, metaV, buf) = decodeXLHeaders(&x.0)?;
-        let mut succModTime = chrono::DateTime::<chrono::Utc>::default();
+        let mut succModTime = crate::domain::kernel::gotime::Time::default();
         let mut isLatest = true;
         let mut dst: Vec<FileInfo> = Vec::with_capacity(vers);
         let mut xl = xlMetaV2Version::default();

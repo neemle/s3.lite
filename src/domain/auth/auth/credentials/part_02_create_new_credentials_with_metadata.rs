@@ -44,7 +44,7 @@ pub fn CreateNewCredentialsWithMetadata(
         Some(v) => ExpAny::from(v),
         None => ExpAny::Nil,
     })?;
-    cred.Expiration = Utc.timestamp_opt(expiry, 0).unwrap();
+    cred.Expiration = crate::domain::kernel::gotime::Time(Utc.timestamp_opt(expiry, 0).unwrap());
 
     cred.SessionToken = JWTSignWithAccessKey(&cred.AccessKey, m, tokenSecret)?;
 

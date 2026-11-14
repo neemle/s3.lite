@@ -118,7 +118,7 @@ impl SiteReplicationSys {
 /// current document must be read by the caller while holding metadata.lock (see
 /// BucketMetadataSys.UpdateExpiryLCConfig) so a concurrent lifecycle transition
 /// change cannot be lost between the read and the merged save (issue #105).
-pub fn mergeExpiryWithLCConfig(bucket: &str, meta: &BucketMetadata, expLCCfg: Option<&str>, updatedAt: chrono::DateTime<chrono::Utc>) -> Result<Vec<u8>> {
+pub fn mergeExpiryWithLCConfig(bucket: &str, meta: &BucketMetadata, expLCCfg: Option<&str>, updatedAt: crate::domain::kernel::gotime::Time) -> Result<Vec<u8>> {
     let mut rMap: HashMap<String, lifecycle::Rule> = HashMap::new();
     let mut xmlName = Default::default();
     if meta.LifecycleConfigXML.len() > 0 {

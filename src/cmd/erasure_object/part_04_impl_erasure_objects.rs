@@ -155,7 +155,7 @@ impl erasureObjects {
                         Bucket: fi.Volume.clone(),
                         Object: fi.Name.clone(),
                         VersionID: fi.VersionID.clone(),
-                        Queued: Utc::now(),
+                        Queued: crate::domain::kernel::gotime::Now(),
                         SetIndex: er.setIndex as isize,
                         PoolIndex: er.poolIndex as isize,
                         ..Default::default()
@@ -188,7 +188,7 @@ impl erasureObjects {
             minDisks += 1;
         }
 
-        let calcQuorum = |metaArr: &Vec<FileInfo>, errs: &Vec<Option<Error>>| -> Result<(FileInfo, Vec<FileInfo>, Vec<Option<Arc<dyn StorageAPI>>>, DateTime<Utc>, String)> {
+        let calcQuorum = |metaArr: &Vec<FileInfo>, errs: &Vec<Option<Error>>| -> Result<(FileInfo, Vec<FileInfo>, Vec<Option<Arc<dyn StorageAPI>>>, crate::domain::kernel::gotime::Time, String)> {
             let (readQuorum, _) = objectQuorumFromMeta(&GlobalContext, metaArr, errs, self.defaultParityCount as i64)?;
             if let Some(e) = reduceReadQuorumErrs(&GlobalContext, errs, &g14_ignoredTargets(), readQuorum) {
                 return Err(e);
@@ -206,7 +206,7 @@ impl erasureObjects {
             Ok((fi, onlineMeta, onlineDisks, modTime, etag))
         };
 
-        let mut modTime = DateTime::<Utc>::default();
+        let mut modTime = crate::domain::kernel::gotime::Time::default();
         let mut etag = String::new();
         let mut fi = FileInfo::default();
         let mut onlineMeta: Vec<FileInfo> = Vec::new();
@@ -271,7 +271,7 @@ impl erasureObjects {
                     fi = FileInfo::default();
                     onlineMeta = Vec::new();
                     onlineDisks = Vec::new();
-                    modTime = DateTime::<Utc>::default();
+                    modTime = crate::domain::kernel::gotime::Time::default();
                     etag = String::new();
                     err = Some(e);
                 }

@@ -280,7 +280,7 @@ impl adminAPIHandlers {
             }
         }
 
-        let mut updatedAt: DateTime<Utc> = Default::default();
+        let mut updatedAt: crate::domain::kernel::gotime::Time = Default::default();
         let mut err: Option<Error> = None;
         if updReq.IsRemove {
             let (t, rerr) = globalIAMSys.RemoveUsersFromGroup(&ctx, &updReq.Group, updReq.Members.clone()).await;

@@ -384,7 +384,7 @@ impl crate::cmd::storage_interface::StorageAPI for xlStorageDiskIDCheck {
     fn IsOnline(&self) -> bool {
         self.IsOnline()
     }
-    fn LastConn(&self) -> chrono::DateTime<chrono::Utc> {
+    fn LastConn(&self) -> crate::domain::kernel::gotime::Time {
         self.LastConn()
     }
     fn IsLocal(&self) -> bool {

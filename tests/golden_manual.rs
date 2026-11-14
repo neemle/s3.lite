@@ -42,7 +42,7 @@ fn cat(parts: &[&[u8]]) -> Vec<u8> {
 fn vols_info_is_an_array_of_3_tuples() {
     use chrono::TimeZone;
     let mut v: VolsInfo = Vec::new();
-    v.push(VolInfo { Name: "a".into(), Created: chrono::Utc.timestamp_opt(1_700_000_000, 0).unwrap(), Deleted: Default::default(), ..Default::default() });
+    v.push(VolInfo { Name: "a".into(), Created: chrono::Utc.timestamp_opt(1_700_000_000, 0).unwrap().into(), Deleted: Default::default(), ..Default::default() });
     v.push(VolInfo { Name: "bb".into(), ..Default::default() });
     let got = VolsInfo_MarshalMsg(&v, Vec::new()).unwrap();
     let want = cat(&[&[0x92], &[0x93], &s("a"), &t(1_700_000_000, 0), &zero_t(), &[0x93], &s("bb"), &zero_t(), &zero_t()]);
@@ -412,27 +412,29 @@ fn non_utf8_user_metadata_survives_xl_meta() {
 #[derive(serde::Serialize, serde::Deserialize, Default, PartialEq, Debug)]
 struct GoTimeField {
     #[serde(with = "silo::vendor::time::go_json")]
-    t: chrono::DateTime<chrono::Utc>,
+    t: silo::vendor::time::Time,
 }
 
 #[test]
 fn unset_time_reads_like_go_zero_time() {
     use chrono::TimeZone;
-    // JSON: an unset (epoch) value is Go's zero time, year 1, and year 1 reads back as unset
+    // JSON: an unset value is Go's zero time, year 1, and year 1 reads back as unset
     assert_eq!(serde_json::to_string(&GoTimeField::default()).unwrap(), r#"{"t":"0001-01-01T00:00:00Z"}"#);
     let back: GoTimeField = serde_json::from_str(r#"{"t":"0001-01-01T00:00:00Z"}"#).unwrap();
     assert_eq!(back, GoTimeField::default());
     // a real time uses Go's RFC3339Nano spelling (no trailing zeros of the fraction)
-    let w = GoTimeField { t: chrono::Utc.timestamp_opt(1_700_000_000, 120_000_000).unwrap() };
+    let w = GoTimeField { t: chrono::Utc.timestamp_opt(1_700_000_000, 120_000_000).unwrap().into() };
     assert_eq!(serde_json::to_string(&w).unwrap(), r#"{"t":"2023-11-14T22:13:20.12Z"}"#);
-    let w = GoTimeField { t: chrono::Utc.timestamp_opt(1_700_000_000, 0).unwrap() };
+    let w = GoTimeField { t: chrono::Utc.timestamp_opt(1_700_000_000, 0).unwrap().into() };
     assert_eq!(serde_json::to_string(&w).unwrap(), r#"{"t":"2023-11-14T22:13:20Z"}"#);
-    // both spellings of unset are zero for the is-zero checks
-    assert!(msgp::timeIsGoZero(&chrono::DateTime::<chrono::Utc>::default()));
+    // only year 1 is zero: the unix epoch (Go's timeSentinel) and the 1970 sentinel of xl.meta v0 are real times
+    assert!(msgp::timeIsGoZero(&silo::vendor::time::Time::default()));
     assert!(msgp::timeIsGoZero(&msgp::goZeroTime()));
-    assert!(!msgp::timeIsGoZero(&chrono::Utc.timestamp_opt(0, 1).unwrap())); // Go's timeSentinel1970 is not zero
+    assert!(!msgp::timeIsGoZero(&silo::vendor::time::Time::epoch()));
+    assert!(!msgp::timeIsGoZero(&chrono::Utc.timestamp_opt(0, 1).unwrap().into()));
     // Go-layout formatting of an unset time (the formatter every Format/String goes through)
     use silo::vendor::time::GoTime;
-    assert_eq!(chrono::DateTime::<chrono::Utc>::default().Format("2006-01-02T15:04:05Z07:00"), "0001-01-01T00:00:00Z");
-    assert_eq!(chrono::Utc.timestamp_opt(1_700_000_000, 0).unwrap().Format("2006-01-02T15:04:05Z07:00"), "2023-11-14T22:13:20Z");
+    assert_eq!(silo::vendor::time::Time::default().Format("2006-01-02T15:04:05Z07:00"), "0001-01-01T00:00:00Z");
+    assert_eq!(silo::vendor::time::Time::epoch().Format("2006-01-02T15:04:05Z07:00"), "1970-01-01T00:00:00Z");
+    assert_eq!(silo::vendor::time::Time::from(chrono::Utc.timestamp_opt(1_700_000_000, 0).unwrap()).Format("2006-01-02T15:04:05Z07:00"), "2023-11-14T22:13:20Z");
 }

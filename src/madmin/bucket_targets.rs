@@ -136,13 +136,13 @@ pub struct BucketTarget {
     #[serde(rename = "disableProxy")]
     pub DisableProxy: bool,
     #[serde(rename = "resetBeforeDate", serialize_with = "ser_go_time")]
-    pub ResetBeforeDate: DateTime<Utc>,
+    pub ResetBeforeDate: crate::domain::kernel::gotime::Time,
     #[serde(rename = "resetID", skip_serializing_if = "String::is_empty")]
     pub ResetID: String,
     #[serde(rename = "totalDowntime", with = "madmin_duration_ns")]
     pub TotalDowntime: Duration,
     #[serde(rename = "lastOnline")]
-    pub LastOnline: DateTime<Utc>,
+    pub LastOnline: crate::domain::kernel::gotime::Time,
     #[serde(rename = "isOnline")]
     pub Online: bool,
     #[serde(rename = "latency")]

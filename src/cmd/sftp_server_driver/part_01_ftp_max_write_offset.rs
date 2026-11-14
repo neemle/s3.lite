@@ -70,7 +70,7 @@ pub fn sftpTrace(s: &sftp::Request, startTime: Instant, source: &str, user: &str
     }
     madmin::TraceInfo {
         TraceType: madmin::TraceFTP,
-        Time: chrono::Utc::now() - chrono::Duration::from_std(startTime.elapsed()).unwrap_or_default(), // TODO(port): startTime is time.Time in Go
+        Time: crate::domain::kernel::gotime::Now() - chrono::Duration::from_std(startTime.elapsed()).unwrap_or_default(), // TODO(port): startTime is time.Time in Go
         NodeName: globalLocalNodeName.read().clone(),
         FuncName: s.Method.clone(),
         Duration: startTime.elapsed(),

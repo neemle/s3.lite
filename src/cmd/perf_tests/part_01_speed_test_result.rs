@@ -294,8 +294,8 @@ pub async fn selfSpeedTest(ctx: &Context, opts: speedTestOpts) -> Result<SpeedTe
 #[derive(Default)]
 pub struct netPerfRX {
     pub RX: AtomicU64,                                // RX bytes
-    pub lastToConnect: parking_lot::Mutex<DateTime<Utc>>,     // time at which last peer to connect to us
-    pub firstToDisconnect: parking_lot::Mutex<DateTime<Utc>>, // time at which the first peer disconnects from us
+    pub lastToConnect: parking_lot::Mutex<crate::domain::kernel::gotime::Time>,     // time at which last peer to connect to us
+    pub firstToDisconnect: parking_lot::Mutex<crate::domain::kernel::gotime::Time>, // time at which the first peer disconnects from us
     pub RXSample: AtomicU64,                          // RX bytes between lastToConnect and firstToDisconnect
     pub activeConnections: AtomicU64,
     pub RWMutex: parking_lot::RwLock<()>,
@@ -307,7 +307,7 @@ impl netPerfRX {
         let _g = n.RWMutex.write();
         n.activeConnections.fetch_add(1, Ordering::SeqCst);
         n.RX.store(0, Ordering::SeqCst);
-        *n.lastToConnect.lock() = Utc::now();
+        *n.lastToConnect.lock() = crate::domain::kernel::gotime::Now();
     }
 
     pub fn Disconnect(&self) {
@@ -317,7 +317,7 @@ impl netPerfRX {
         // time.Time.IsZero
         if msgp::timeIsGoZero(&*n.firstToDisconnect.lock()) {
             n.RXSample.store(n.RX.load(Ordering::SeqCst), Ordering::SeqCst);
-            *n.firstToDisconnect.lock() = Utc::now();
+            *n.firstToDisconnect.lock() = crate::domain::kernel::gotime::Now();
         }
     }
 
@@ -332,8 +332,8 @@ impl netPerfRX {
         let _g = n.RWMutex.write();
         n.RX.store(0, Ordering::SeqCst);
         n.RXSample.store(0, Ordering::SeqCst);
-        *n.lastToConnect.lock() = DateTime::<Utc>::default();
-        *n.firstToDisconnect.lock() = DateTime::<Utc>::default();
+        *n.lastToConnect.lock() = crate::domain::kernel::gotime::Time::default();
+        *n.firstToDisconnect.lock() = crate::domain::kernel::gotime::Time::default();
     }
 }
 

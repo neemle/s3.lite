@@ -52,7 +52,7 @@ pub fn FreeOSMemory() {}
 #[derive(Clone, Debug)]
 pub struct GCStats {
     /// time of last collection
-    pub LastGC: chrono::DateTime<chrono::Utc>,
+    pub LastGC: crate::domain::kernel::gotime::Time,
     /// number of garbage collections
     pub NumGC: i64,
     /// total pause for all collections
@@ -60,7 +60,7 @@ pub struct GCStats {
     /// pause history, most recent first
     pub Pause: Vec<Duration>,
     /// pause end times history, most recent first
-    pub PauseEnd: Vec<chrono::DateTime<chrono::Utc>>,
+    pub PauseEnd: Vec<crate::domain::kernel::gotime::Time>,
     /// pause duration quantiles
     pub PauseQuantiles: Vec<Duration>,
 }
@@ -68,7 +68,7 @@ pub struct GCStats {
 impl Default for GCStats {
     fn default() -> Self {
         GCStats {
-            LastGC: chrono::DateTime::<chrono::Utc>::UNIX_EPOCH,
+            LastGC: crate::domain::kernel::gotime::Time(chrono::DateTime::<chrono::Utc>::UNIX_EPOCH),
             NumGC: 0,
             PauseTotal: Duration::default(),
             Pause: Vec::new(),
@@ -81,7 +81,7 @@ impl Default for GCStats {
 /// ReadGCStats reads statistics about garbage collection into stats.
 /// TODO(port): Rust has no GC; leaves the history empty and zeroes the quantiles (no real data).
 pub fn ReadGCStats(stats: &mut GCStats) {
-    stats.LastGC = chrono::DateTime::<chrono::Utc>::UNIX_EPOCH;
+    stats.LastGC = crate::domain::kernel::gotime::Time(chrono::DateTime::<chrono::Utc>::UNIX_EPOCH);
     stats.NumGC = 0;
     stats.PauseTotal = Duration::default();
     stats.Pause.clear();

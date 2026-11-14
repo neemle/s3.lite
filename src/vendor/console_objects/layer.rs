@@ -24,7 +24,7 @@ impl Layer {
     }
 }
 
-fn rfc3339(t: &chrono::DateTime<chrono::Utc>) -> String {
+fn rfc3339(t: &crate::domain::kernel::gotime::Time) -> String {
     if t.timestamp() <= 0 {
         return String::new();
     }

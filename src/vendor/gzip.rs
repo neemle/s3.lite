@@ -34,7 +34,7 @@ fn level(l: i32) -> flate2::Compression {
 pub struct Header {
     pub Comment: String,
     pub Extra: Vec<u8>,
-    pub ModTime: Option<chrono::DateTime<chrono::Utc>>,
+    pub ModTime: Option<crate::domain::kernel::gotime::Time>,
     pub Name: String,
     pub OS: u8,
 }

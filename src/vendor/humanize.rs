@@ -347,7 +347,7 @@ pub fn defaultMagnitudes() -> Vec<RelTimeMagnitude> {
 /// Time formats a time into a relative string.
 /// Time(someT) -> "3 weeks ago"
 pub fn Time<Tz: chrono::TimeZone>(then: chrono::DateTime<Tz>) -> String {
-    RelTime(then, chrono::Utc::now(), "ago", "from now")
+    RelTime(then, *crate::domain::kernel::gotime::Now(), "ago", "from now")
 }
 
 /// RelTime formats a time into a relative string.

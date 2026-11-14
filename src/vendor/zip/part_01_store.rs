@@ -29,7 +29,7 @@ pub trait FileInfo {
     fn Name(&self) -> String;
     fn Size(&self) -> i64;
     fn Mode(&self) -> u32;
-    fn ModTime(&self) -> DateTime<Utc>;
+    fn ModTime(&self) -> crate::domain::kernel::gotime::Time;
     fn IsDir(&self) -> bool;
 }
 
@@ -37,7 +37,7 @@ impl<T: FileInfo + ?Sized> FileInfo for &T {
     fn Name(&self) -> String { (**self).Name() }
     fn Size(&self) -> i64 { (**self).Size() }
     fn Mode(&self) -> u32 { (**self).Mode() }
-    fn ModTime(&self) -> DateTime<Utc> { (**self).ModTime() }
+    fn ModTime(&self) -> crate::domain::kernel::gotime::Time { (**self).ModTime() }
     fn IsDir(&self) -> bool { (**self).IsDir() }
 }
 
@@ -45,7 +45,7 @@ impl FileInfo for crate::cmd::dummyFileInfo {
     fn Name(&self) -> String { self.name.clone() }
     fn Size(&self) -> i64 { self.size }
     fn Mode(&self) -> u32 { u32::from(self.mode.clone()) }
-    fn ModTime(&self) -> DateTime<Utc> { self.modTime }
+    fn ModTime(&self) -> crate::domain::kernel::gotime::Time { self.modTime }
     fn IsDir(&self) -> bool { self.isDir }
 }
 
@@ -61,7 +61,7 @@ pub struct FileHeader {
     pub ReaderVersion: u16,
     pub Flags: u16,
     pub Method: u16,
-    pub Modified: DateTime<Utc>,
+    pub Modified: crate::domain::kernel::gotime::Time,
     pub CRC32: u32,
     pub CompressedSize64: u64,
     pub UncompressedSize64: u64,
@@ -79,7 +79,7 @@ impl Default for FileHeader {
             ReaderVersion: 0,
             Flags: 0,
             Method: 0,
-            Modified: DateTime::<Utc>::from_timestamp(0, 0).unwrap(),
+            Modified: crate::domain::kernel::gotime::Time(DateTime::<Utc>::from_timestamp(0, 0).unwrap()),
             CRC32: 0,
             CompressedSize64: 0,
             UncompressedSize64: 0,
@@ -149,7 +149,7 @@ pub fn FileInfoHeader<F: FileInfo>(fi: F) -> Result<FileHeader> {
     Ok(fh)
 }
 
-pub(super) fn dosDateTime(t: &DateTime<Utc>) -> (u16, u16) {
+pub(super) fn dosDateTime(t: &crate::domain::kernel::gotime::Time) -> (u16, u16) {
     let y = t.year();
     if y < 1980 || y > 2107 {
         return (0, 0);
@@ -159,17 +159,17 @@ pub(super) fn dosDateTime(t: &DateTime<Utc>) -> (u16, u16) {
     (date, time)
 }
 
-pub(super) fn fromDosDateTime(date: u16, time: u16) -> DateTime<Utc> {
+pub(super) fn fromDosDateTime(date: u16, time: u16) -> crate::domain::kernel::gotime::Time {
     let y = 1980 + ((date >> 9) & 0x7f) as i32;
     let mo = ((date >> 5) & 0xf) as u32;
     let d = (date & 0x1f) as u32;
     let h = ((time >> 11) & 0x1f) as u32;
     let mi = ((time >> 5) & 0x3f) as u32;
     let s = ((time & 0x1f) * 2) as u32;
-    Utc.with_ymd_and_hms(y, mo.max(1), d.max(1), h.min(23), mi.min(59), s.min(59)).single().unwrap_or_else(|| DateTime::<Utc>::from_timestamp(0, 0).unwrap())
+    crate::domain::kernel::gotime::Time(Utc.with_ymd_and_hms(y, mo.max(1), d.max(1), h.min(23), mi.min(59), s.min(59)).single().unwrap_or_else(|| DateTime::<Utc>::from_timestamp(0, 0).unwrap()))
 }
 
-pub(super) fn extTimestamp(t: &DateTime<Utc>) -> Vec<u8> {
+pub(super) fn extTimestamp(t: &crate::domain::kernel::gotime::Time) -> Vec<u8> {
     let mut v = Vec::with_capacity(9);
     v.extend_from_slice(&0x5455u16.to_le_bytes());
     v.extend_from_slice(&5u16.to_le_bytes());

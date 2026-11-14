@@ -258,11 +258,11 @@ pub fn ParseHTTPVersion(vers: &str) -> Option<(i32, i32)> {
 }
 
 /// ParseTime parses a time header (such as the Date: header), trying each of the three formats allowed by HTTP/1.1.
-pub fn ParseTime(text: &str) -> Result<chrono::DateTime<chrono::Utc>> {
+pub fn ParseTime(text: &str) -> Result<crate::domain::kernel::gotime::Time> {
     use chrono::{NaiveDateTime, TimeZone};
     for layout in ["%a, %d %b %Y %H:%M:%S GMT", "%A, %d-%b-%y %H:%M:%S GMT", "%a %b %e %H:%M:%S %Y"] {
         if let Ok(t) = NaiveDateTime::parse_from_str(text, layout) {
-            return Ok(chrono::Utc.from_utc_datetime(&t));
+            return Ok(crate::domain::kernel::gotime::Time(chrono::Utc.from_utc_datetime(&t)));
         }
     }
     Err(anyhow!("parsing time {:?} as {:?}: cannot parse", text, TimeFormat))
@@ -313,7 +313,7 @@ pub struct Cookie {
     pub Value: String,
     pub Path: String,
     pub Domain: String,
-    pub Expires: Option<chrono::DateTime<chrono::Utc>>,
+    pub Expires: Option<crate::domain::kernel::gotime::Time>,
     pub MaxAge: i32,
     pub Secure: bool,
     pub HttpOnly: bool,

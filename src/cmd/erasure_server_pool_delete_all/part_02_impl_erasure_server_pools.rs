@@ -37,7 +37,7 @@ impl erasureServerPools {
                         Bucket: bucket.to_string(),
                         Object: object.to_string(),
                         VersionID: id.clone(),
-                        Queued: Utc::now(),
+                        Queued: crate::domain::kernel::gotime::Now(),
                         ..Default::default()
                     });
                 }

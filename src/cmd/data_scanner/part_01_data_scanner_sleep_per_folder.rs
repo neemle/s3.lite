@@ -77,7 +77,7 @@ pub fn initDataScanner(ctx: Context, objAPI: Arc<dyn ObjectLayer>) {
     });
 }
 
-pub fn getCycleScanMode(currentCycle: u64, bitrotStartCycle: u64, bitrotStartTime: DateTime<Utc>) -> madmin::HealScanMode {
+pub fn getCycleScanMode(currentCycle: u64, bitrotStartCycle: u64, bitrotStartTime: crate::domain::kernel::gotime::Time) -> madmin::HealScanMode {
     // time.Duration as i64 nanoseconds so -1 / 0 sentinels are preserved
     let bitrotCycle: i64 = globalHealConfig.read().BitrotScanCycle();
     match bitrotCycle {
@@ -90,7 +90,7 @@ pub fn getCycleScanMode(currentCycle: u64, bitrotStartCycle: u64, bitrotStartTim
         return madmin::HealDeepScan;
     }
 
-    if (Utc::now() - bitrotStartTime).num_nanoseconds().unwrap_or(i64::MAX) > bitrotCycle {
+    if (crate::domain::kernel::gotime::Now() - bitrotStartTime).num_nanoseconds().unwrap_or(i64::MAX) > bitrotCycle {
         return madmin::HealDeepScan;
     }
 
@@ -100,7 +100,7 @@ pub fn getCycleScanMode(currentCycle: u64, bitrotStartCycle: u64, bitrotStartTim
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct backgroundHealInfo {
     #[serde(rename = "bitrotStartTime", default)]
-    pub BitrotStartTime: DateTime<Utc>,
+    pub BitrotStartTime: crate::domain::kernel::gotime::Time,
     #[serde(rename = "bitrotStartCycle", default)]
     pub BitrotStartCycle: u64,
     #[serde(rename = "currentScanMode", default)]
@@ -192,7 +192,7 @@ pub async fn runDataScanner(ctx: Context, objAPI: Arc<dyn ObjectLayer>) {
 
                 let stopFn = globalScannerMetrics.log(scannerMetricScanCycle, &[]);
                 cycleInfo.current = cycleInfo.next;
-                cycleInfo.started = Utc::now();
+                cycleInfo.started = crate::domain::kernel::gotime::Now();
                 globalScannerMetrics.setCycle(Some(&cycleInfo));
 
                 let bgHealInfo = readBackgroundHealInfo(&ctx, objAPI.clone()).await;
@@ -201,7 +201,7 @@ pub async fn runDataScanner(ctx: Context, objAPI: Arc<dyn ObjectLayer>) {
                     let mut newHealInfo = bgHealInfo.clone();
                     newHealInfo.CurrentScanMode = scanMode;
                     if scanMode == madmin::HealDeepScan {
-                        newHealInfo.BitrotStartTime = Utc::now();
+                        newHealInfo.BitrotStartTime = crate::domain::kernel::gotime::Now();
                         newHealInfo.BitrotStartCycle = cycleInfo.current;
                     }
                     saveBackgroundHealInfo(&ctx, objAPI.clone(), newHealInfo).await;
@@ -227,7 +227,7 @@ pub async fn runDataScanner(ctx: Context, objAPI: Arc<dyn ObjectLayer>) {
                     // Store new cycle...
                     cycleInfo.next += 1;
                     cycleInfo.current = 0;
-                    cycleInfo.cycleCompleted.push(Utc::now());
+                    cycleInfo.cycleCompleted.push(crate::domain::kernel::gotime::Now());
                     if cycleInfo.cycleCompleted.len() > dataUsageUpdateDirCycles {
                         let n = cycleInfo.cycleCompleted.len() - dataUsageUpdateDirCycles;
                         cycleInfo.cycleCompleted = cycleInfo.cycleCompleted[n..].to_vec();
@@ -275,7 +275,7 @@ pub struct folderScanner {
     // If set updates will be sent regularly to this channel.
     // Will not be closed when returned.
     pub updates: Option<mpsc::Sender<dataUsageEntry>>,
-    pub lastUpdate: DateTime<Utc>,
+    pub lastUpdate: crate::domain::kernel::gotime::Time,
 
     // updateCurrentPath should be called whenever a new path is scanned.
     pub updateCurrentPath: Arc<dyn Fn(&str) + Send + Sync>,

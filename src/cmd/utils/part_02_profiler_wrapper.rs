@@ -298,8 +298,8 @@ pub fn isFile(path: &str) -> bool {
 }
 
 // UTCNow - returns current UTC time.
-pub fn UTCNow() -> DateTime<Utc> {
-    Utc::now()
+pub fn UTCNow() -> crate::domain::kernel::gotime::Time {
+    crate::domain::kernel::gotime::Now()
 }
 
 // GenETag - generate UUID based ETag

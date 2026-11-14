@@ -212,7 +212,7 @@ impl adminAPIHandlers {
                 }
                 if si.ModTime.IsZero() {
                     // Set time to now.
-                    si.ModTime = Utc::now();
+                    si.ModTime = crate::domain::kernel::gotime::Now();
                 }
                 let mut header = match zip::FileInfoHeader(&dummyFileInfo {
                     name: filename,

@@ -134,14 +134,14 @@ pub static globalSTSLDAPLoginRateLimiter: LazyLock<stsLDAPLoginRateLimiter> =
     LazyLock::new(|| newSTSLDAPLoginRateLimiter(Duration::from_secs(60) / (stsLDAPLoginBurst as u32), stsLDAPLoginBurst, stsLDAPLoginEntryTTL));
 
 // zero time.Time{}
-pub(super) fn time_Zero() -> DateTime<Utc> {
+pub(super) fn time_Zero() -> crate::domain::kernel::gotime::Time {
     use chrono::TimeZone;
-    Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 0).unwrap()
+    crate::domain::kernel::gotime::Time(Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 0).unwrap())
 }
 
 // time.Time.IsZero(): year 1, Jan 1 00:00:00 UTC
-pub(super) fn time_IsZero(t: &DateTime<Utc>) -> bool {
-    t.timestamp() == -62135596800 && t.timestamp_subsec_nanos() == 0
+pub(super) fn time_IsZero(t: &crate::domain::kernel::gotime::Time) -> bool {
+    t.IsZero()
 }
 
 #[derive(Debug, Clone, Default)]
@@ -358,7 +358,7 @@ pub struct stsLDAPLoginReservation {
 
 // fields guarded by stsLDAPLoginKeyLimiterSet.mu
 pub struct stsLDAPLoginKeyLimiterSetInner {
-    pub lastCleanup: DateTime<Utc>,
+    pub lastCleanup: crate::domain::kernel::gotime::Time,
     pub entries: HashMap<String, stsLDAPLoginKeyLimiter>, // map[string]*stsLDAPLoginKeyLimiter
 }
 
@@ -372,8 +372,8 @@ pub struct stsLDAPLoginKeyLimiterSet {
 #[derive(Debug, Clone)]
 pub struct stsLDAPLoginKeyLimiter {
     pub tokens: f64,
-    pub lastRefill: DateTime<Utc>,
-    pub lastSeen: DateTime<Utc>,
+    pub lastRefill: crate::domain::kernel::gotime::Time,
+    pub lastSeen: crate::domain::kernel::gotime::Time,
     pub inFlight: i32,
 }
 

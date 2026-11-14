@@ -311,7 +311,7 @@ pub async fn untar(ctx: &Context, r: Box<dyn Read + Send>, putObject: untarPutOb
         // If zero or earlier modtime, set to current.
         // Otherwise the resulting objects will be invalid.
         if header.ModTime.timestamp_nanos_opt().unwrap_or(0) <= 0 {
-            header.ModTime = chrono::Utc::now();
+            header.ModTime = crate::domain::kernel::gotime::Now();
         }
 
         // Sync upload.

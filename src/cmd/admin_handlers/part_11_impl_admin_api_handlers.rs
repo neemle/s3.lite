@@ -58,7 +58,7 @@ impl adminAPIHandlers {
         let (healthInfoTx, mut healthInfoCh) = mpsc::channel::<madmin::HealthInfo>(1); // TODO(port): unbuffered Go channel
 
         let mut healthInfo = madmin::HealthInfo {
-            TimeStamp: Utc::now(),
+            TimeStamp: crate::domain::kernel::gotime::Now(),
             Version: madmin::HealthInfoVersion.to_string(),
             Minio: madmin::MinioHealthInfo {
                 Info: madmin::MinioInfo {

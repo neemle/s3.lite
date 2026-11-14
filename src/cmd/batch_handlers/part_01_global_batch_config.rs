@@ -40,13 +40,13 @@ pub const oldJobsExpiration: Duration = Duration::from_secs(3 * 24 * 60 * 60);
 pub const redactedText: &str = "**REDACTED**";
 
 // time.Since(t) as a std Duration (negative clamps to zero)
-pub(super) fn batchTimeSince(t: chrono::DateTime<chrono::Utc>) -> Duration {
-    (chrono::Utc::now() - t).to_std().unwrap_or_default()
+pub(super) fn batchTimeSince(t: crate::domain::kernel::gotime::Time) -> Duration {
+    (crate::domain::kernel::gotime::Now() - t).to_std().unwrap_or_default()
 }
 
 // time.Time.IsZero()
-pub(super) fn batchTimeIsZero(t: &chrono::DateTime<chrono::Utc>) -> bool {
-    t.timestamp() == 0 || chrono::Datelike::year(t) == 1
+pub(super) fn batchTimeIsZero(t: &crate::domain::kernel::gotime::Time) -> bool {
+    t.IsZero()
 }
 
 // BatchJobRequest this is an internal data structure not for external consumption.
@@ -57,7 +57,7 @@ pub struct BatchJobRequest {
     #[serde(rename = "user", default)]
     pub User: String,
     #[serde(rename = "started", default)]
-    pub Started: chrono::DateTime<chrono::Utc>,
+    pub Started: crate::domain::kernel::gotime::Time,
     #[serde(rename = "replicate", default)]
     pub Replicate: Option<BatchJobReplicateV1>,
     #[serde(rename = "keyrotate", default)]

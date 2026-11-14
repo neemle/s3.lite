@@ -62,7 +62,7 @@ impl SiteReplicationSys {
                 }
             };
             if let Err(err) = ensureBucketMetadataCreated(&GlobalContext, &objAPI, &mut meta).await {
-                logBucketConfigReplication(&GlobalContext, &bucket, "initial-sync", "indeterminate", chrono::DateTime::<chrono::Utc>::default(), meta.Created, &err.to_string());
+                logBucketConfigReplication(&GlobalContext, &bucket, "initial-sync", "indeterminate", crate::domain::kernel::gotime::Time::default(), meta.Created, &err.to_string());
                 return Err(errSRBackendIssue(err).into());
             }
 
@@ -110,7 +110,7 @@ impl SiteReplicationSys {
                         expLclCfg.Rules.push(rule.CloneNonTransition());
                     }
                 }
-                let currtime = chrono::Utc::now();
+                let currtime = crate::domain::kernel::gotime::Now();
                 expLclCfg.ExpiryUpdatedAt = Some(currtime);
                 let ilmConfigData = match expLclCfg.MarshalXMLBytes() {
                     Ok(d) => d,
@@ -123,7 +123,7 @@ impl SiteReplicationSys {
                             Type: madmin::SRBucketMetaLCConfig.to_string(),
                             Bucket: bucket.clone(),
                             ExpiryLCConfig: Some(configStr),
-                            UpdatedAt: chrono::Utc::now(),
+                            UpdatedAt: crate::domain::kernel::gotime::Now(),
                             ..Default::default()
                         })
                         .await

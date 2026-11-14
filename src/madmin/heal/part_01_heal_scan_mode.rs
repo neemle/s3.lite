@@ -78,7 +78,7 @@ pub struct HealStartSuccess {
     #[serde(rename = "clientAddress", default)]
     pub ClientAddress: String,
     #[serde(rename = "startTime", default)]
-    pub StartTime: DateTime<Utc>,
+    pub StartTime: crate::domain::kernel::gotime::Time,
 }
 
 // HealStopSuccess - holds information about a successfully stopped
@@ -93,7 +93,7 @@ pub struct HealTaskStatus {
     #[serde(rename = "detail", default)]
     pub FailureDetail: String,
     #[serde(rename = "startTime", default)]
-    pub StartTime: DateTime<Utc>,
+    pub StartTime: crate::domain::kernel::gotime::Time,
     #[serde(rename = "settings", default)]
     pub HealSettings: HealOpts,
 
@@ -255,9 +255,9 @@ pub struct HealingDisk {
     #[serde(rename = "path", default)]
     pub Path: String,
     #[serde(rename = "started", default, with = "crate::vendor::time::go_json")]
-    pub Started: DateTime<Utc>,
+    pub Started: crate::domain::kernel::gotime::Time,
     #[serde(rename = "last_update", default, with = "crate::vendor::time::go_json")]
-    pub LastUpdate: DateTime<Utc>,
+    pub LastUpdate: crate::domain::kernel::gotime::Time,
     #[serde(rename = "retry_attempts", default)]
     pub RetryAttempts: u64,
     #[serde(rename = "objects_total_count", default)]

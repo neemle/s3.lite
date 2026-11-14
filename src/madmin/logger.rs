@@ -179,7 +179,7 @@ pub mod log {
         #[serde(rename = "errKind", skip_serializing_if = "String::is_empty")]
         pub LogKind: String,
         #[serde(rename = "time")]
-        pub Time: DateTime<Utc>,
+        pub Time: crate::domain::kernel::gotime::Time,
         #[serde(rename = "api", skip_serializing_if = "Option::is_none")]
         pub API: Option<API>,
         #[serde(rename = "remotehost", skip_serializing_if = "String::is_empty")]
@@ -202,7 +202,7 @@ pub mod log {
                 DeploymentID: String::new(),
                 Level: String::new(),
                 LogKind: String::new(),
-                Time: DateTime::<Utc>::default(),
+                Time: crate::domain::kernel::gotime::Time::default(),
                 API: None,
                 RemoteHost: String::new(),
                 Host: String::new(),
@@ -310,7 +310,7 @@ pub mod audit {
         #[serde(rename = "siteName", skip_serializing_if = "String::is_empty")]
         pub SiteName: String,
         #[serde(rename = "time")]
-        pub Time: DateTime<Utc>,
+        pub Time: crate::domain::kernel::gotime::Time,
         #[serde(rename = "event")]
         pub Event: String,
         // Class of audit message - S3, admin ops, bucket management
@@ -355,7 +355,7 @@ pub mod audit {
                 Version: String::new(),
                 DeploymentID: String::new(),
                 SiteName: String::new(),
-                Time: DateTime::<Utc>::default(),
+                Time: crate::domain::kernel::gotime::Time::default(),
                 Event: String::new(),
                 Type: String::new(),
                 Trigger: String::new(),

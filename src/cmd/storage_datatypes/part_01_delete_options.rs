@@ -121,14 +121,14 @@ pub struct VolInfo {
     pub Name: String,
 
     // Date and time when the volume was created.
-    pub Created: DateTime<Utc>,
+    pub Created: crate::domain::kernel::gotime::Time,
 
     // total VolInfo counts
     #[serde(skip)]
     pub count: isize,
 
     // Date and time when the volume was deleted, if Deleted
-    pub Deleted: DateTime<Utc>,
+    pub Deleted: crate::domain::kernel::gotime::Time,
 }
 
 // FilesInfo represent a list of files, additionally
@@ -171,7 +171,7 @@ pub struct FileInfoVersions {
     // Represents the latest mod time of the
     // latest version.
     #[serde(rename = "lm")]
-    pub LatestModTime: DateTime<Utc>,
+    pub LatestModTime: crate::domain::kernel::gotime::Time,
 
     #[serde(rename = "vs")]
     pub Versions: Vec<FileInfo>,
@@ -270,7 +270,7 @@ pub struct FileInfo {
     // Date and time when the file was last modified, if Deleted
     // is 'true' this value represents when while was deleted.
     #[serde(rename = "mt")]
-    pub ModTime: DateTime<Utc>,
+    pub ModTime: crate::domain::kernel::gotime::Time,
 
     // Total file size.
     #[serde(rename = "sz")]
@@ -308,7 +308,7 @@ pub struct FileInfo {
     #[serde(rename = "nv")]
     pub NumVersions: isize,
     #[serde(rename = "smt")]
-    pub SuccessorModTime: DateTime<Utc>,
+    pub SuccessorModTime: crate::domain::kernel::gotime::Time,
 
     #[serde(rename = "fr")]
     pub Fresh: bool, // indicates this is a first time call to write FileInfo.

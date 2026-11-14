@@ -74,7 +74,7 @@ pub async fn downloadReleaseURL(u: &url::URL, timeout: Duration, mode: &str) -> 
     Ok(String::from_utf8_lossy(&contentBytes).to_string())
 }
 
-pub fn releaseInfoToReleaseTime(releaseInfo: &str) -> Result<DateTime<Utc>> {
+pub fn releaseInfoToReleaseTime(releaseInfo: &str) -> Result<crate::domain::kernel::gotime::Time> {
     // Split release of style minio.RELEASE.2019-08-21T19-40-07Z.<hotfix>
     let nfields: Vec<&str> = releaseInfo.splitn(2, ".").collect();
     if nfields.len() != 2 {
@@ -98,9 +98,9 @@ pub fn releaseInfoToReleaseTime(releaseInfo: &str) -> Result<DateTime<Utc>> {
 // fbe246edbd382902db9a4035df7dce8cb441357d minio.RELEASE.2016-10-07T01-16-39Z.<hotfix_optional>
 //
 // The second word must be `minio.` appended to a standard release tag.
-pub fn parseReleaseData(data: &str) -> Result<(Vec<u8>, DateTime<Utc>, String)> {
+pub fn parseReleaseData(data: &str) -> Result<(Vec<u8>, crate::domain::kernel::gotime::Time, String)> {
     // defer: wrap any error in an AdminError
-    let inner = || -> Result<(Vec<u8>, DateTime<Utc>, String)> {
+    let inner = || -> Result<(Vec<u8>, crate::domain::kernel::gotime::Time, String)> {
         let fields: Vec<&str> = data.split_whitespace().collect();
         if fields.len() != 2 {
             return Err(anyhow!("Unknown release data `{}`", data));

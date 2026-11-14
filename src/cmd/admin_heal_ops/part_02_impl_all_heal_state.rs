@@ -307,7 +307,7 @@ pub struct healSequence {
     pub reportProgress: bool,
 
     // time at which heal sequence was started
-    pub startTime: DateTime<Utc>,
+    pub startTime: crate::domain::kernel::gotime::Time,
 
     // Heal client info
     pub clientToken: String,
@@ -334,7 +334,7 @@ pub struct healSequence {
 // Fields of healSequence that are guarded by `healSequence.mutex`.
 pub struct healSequenceState {
     // time at which heal sequence has ended
-    pub endTime: Option<DateTime<Utc>>, // None == zero time
+    pub endTime: Option<crate::domain::kernel::gotime::Time>, // None == zero time
 
     // heal settings applied to this heal sequence
     pub settings: madmin::HealOpts,
@@ -355,7 +355,7 @@ pub struct healSequenceState {
     pub healFailedItemsMap: HashMap<madmin::HealItemType, i64>,
 
     // The time of the last scan/heal activity
-    pub lastHealActivity: Option<DateTime<Utc>>, // None == zero time
+    pub lastHealActivity: Option<crate::domain::kernel::gotime::Time>, // None == zero time
 }
 
 impl healSequence {
@@ -365,12 +365,12 @@ impl healSequence {
     }
 
     // endTime - time at which the heal sequence has ended (None == zero time).
-    pub fn endTime(&self) -> Option<DateTime<Utc>> {
+    pub fn endTime(&self) -> Option<crate::domain::kernel::gotime::Time> {
         self.mutex.read().endTime
     }
 
     // lastHealActivity - time of the last scan/heal activity (None == zero time).
-    pub fn lastHealActivity(&self) -> Option<DateTime<Utc>> {
+    pub fn lastHealActivity(&self) -> Option<crate::domain::kernel::gotime::Time> {
         self.mutex.read().lastHealActivity
     }
 }

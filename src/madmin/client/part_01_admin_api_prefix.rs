@@ -156,7 +156,7 @@ pub(super) fn canonicalQuery(q: &nurl::Values) -> String {
 }
 
 /// signV4 returns the headers (x-amz-date, x-amz-content-sha256, Authorization, [x-amz-security-token]).
-pub(super) fn signV4(method: &str, u: &url::Url, canonQuery: &str, region: &str, creds: &credentials::Value, payloadSHA256: &str, now: DateTime<Utc>) -> Vec<(String, String)> {
+pub(super) fn signV4(method: &str, u: &url::Url, canonQuery: &str, region: &str, creds: &credentials::Value, payloadSHA256: &str, now: crate::domain::kernel::gotime::Time) -> Vec<(String, String)> {
     let amzDate = now.format("%Y%m%dT%H%M%SZ").to_string();
     let date = now.format("%Y%m%d").to_string();
     let mut host = u.host_str().unwrap_or("").to_string();

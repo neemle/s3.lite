@@ -82,7 +82,7 @@ pub trait FileInfo: Send + Sync {
     fn Name(&self) -> String;
     fn Size(&self) -> i64;
     fn Mode(&self) -> super::os::FileMode;
-    fn ModTime(&self) -> chrono::DateTime<chrono::Utc>;
+    fn ModTime(&self) -> crate::domain::kernel::gotime::Time;
     fn IsDir(&self) -> bool;
     fn Sys(&self) -> Option<Box<dyn std::any::Any>>;
 }
@@ -800,7 +800,7 @@ impl FtpSession {
         }
         let owner = self.opts.Perm.GetOwner(&path).unwrap_or_else(|_| "nobody".to_string());
         let group = self.opts.Perm.GetGroup(&path).unwrap_or_else(|_| "nobody".to_string());
-        let now = chrono::Utc::now();
+        let now = crate::domain::kernel::gotime::Now();
         let mut out = String::new();
         for fi in &infos {
             match cmd {
@@ -815,7 +815,7 @@ impl FtpSession {
                 _ => {
                     let t = fi.ModTime();
                     // like ls: recent files show the time, older ones the year
-                    let date = if now.signed_duration_since(t).num_days().abs() < 180 { t.format("%b %e %H:%M") } else { t.format("%b %e  %Y") };
+                    let date = if now.signed_duration_since(*t).num_days().abs() < 180 { t.format("%b %e %H:%M") } else { t.format("%b %e  %Y") };
                     out.push_str(&format!("{} 1 {} {} {:>12} {} {}\r\n", fi.Mode().String(), owner, group, fi.Size(), date, fi.Name()));
                 }
             }
@@ -945,8 +945,8 @@ mod server_tests {
         fn Mode(&self) -> os::FileMode {
             os::FileMode(if self.dir { (1u32 << 31) | 0o777 } else { 0o777 })
         }
-        fn ModTime(&self) -> chrono::DateTime<chrono::Utc> {
-            chrono::Utc::now()
+        fn ModTime(&self) -> crate::domain::kernel::gotime::Time {
+            crate::domain::kernel::gotime::Now()
         }
         fn IsDir(&self) -> bool {
             self.dir

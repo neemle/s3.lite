@@ -34,7 +34,7 @@ pub const decomMetricDecommissionBucket: decomMetric = decomMetric(0);
 pub const decomMetricDecommissionObject: decomMetric = decomMetric(1);
 pub const decomMetricDecommissionRemoveObject: decomMetric = decomMetric(2);
 
-pub fn decomTrace(d: decomMetric, poolIdx: usize, startTime: DateTime<Utc>, duration: Duration, path: &str, err: Option<&Error>, sz: i64) -> madmin::TraceInfo {
+pub fn decomTrace(d: decomMetric, poolIdx: usize, startTime: crate::domain::kernel::gotime::Time, duration: Duration, path: &str, err: Option<&Error>, sz: i64) -> madmin::TraceInfo {
     let mut errStr = String::new();
     if let Some(err) = err {
         errStr = err.to_string();
@@ -54,10 +54,10 @@ pub fn decomTrace(d: decomMetric, poolIdx: usize, startTime: DateTime<Utc>, dura
 
 impl decomMetrics {
     pub fn log(&self, d: decomMetric, poolIdx: usize, paths: &[String]) -> Box<dyn Fn(i64, Option<&Error>) + Send + Sync> {
-        let startTime = Utc::now();
+        let startTime = crate::domain::kernel::gotime::Now();
         let paths: Vec<String> = paths.to_vec();
         Box::new(move |sz: i64, err: Option<&Error>| {
-            let duration = (Utc::now() - startTime).to_std().unwrap_or_default();
+            let duration = (crate::domain::kernel::gotime::Now() - startTime).to_std().unwrap_or_default();
             if globalTrace.NumSubscribers(madmin::TraceDecommission) > 0 {
                 globalTrace.Publish(decomTrace(d, poolIdx, startTime, duration, &paths.join(" "), err, sz));
             }

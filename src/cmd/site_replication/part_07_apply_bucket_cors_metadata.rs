@@ -30,9 +30,9 @@ pub async fn applyBucketCORSMetadata(
     objectAPI: &Arc<dyn ObjectLayer>,
     bucket: &str,
     configData: Option<Vec<u8>>,
-    sourceUpdatedAt: chrono::DateTime<chrono::Utc>,
+    sourceUpdatedAt: crate::domain::kernel::gotime::Time,
     local: bool,
-) -> Result<chrono::DateTime<chrono::Utc>> {
+) -> Result<crate::domain::kernel::gotime::Time> {
     if bucket == "" || (configData.is_some() && configData.as_ref().unwrap().len() == 0) {
         return Err(sentinel!(errInvalidArgument));
     }
@@ -40,7 +40,7 @@ pub async fn applyBucketCORSMetadata(
 
     let (_lockCtx, unlockFn) = lockBucketMetadata(&GlobalContext, objectAPI, bucket).await?;
     let mut unlock = Some(unlockFn);
-    let res: Result<chrono::DateTime<chrono::Utc>> = async {
+    let res: Result<crate::domain::kernel::gotime::Time> = async {
         let mut meta: BucketMetadata;
         if local {
             meta = loadBucketMetadataParse(&GlobalContext, objectAPI, bucket, true).await?;
@@ -90,7 +90,7 @@ pub async fn applyBucketCORSMetadata(
 
 impl SiteReplicationSys {
     /// PeerBucketCorsConfigHandler - copies/deletes CORS config to local cluster.
-    pub async fn PeerBucketCorsConfigHandler(&self, bucket: &str, corsConfig: Option<String>, updatedAt: chrono::DateTime<chrono::Utc>) -> Result<()> {
+    pub async fn PeerBucketCorsConfigHandler(&self, bucket: &str, corsConfig: Option<String>, updatedAt: crate::domain::kernel::gotime::Time) -> Result<()> {
         let objectAPI = match newObjectLayerFn() {
             Some(o) => o,
             None => return Err(errSRObjectLayerNotReady.clone().into()),
@@ -111,7 +111,7 @@ impl SiteReplicationSys {
     }
 
     /// PeerBucketQuotaConfigHandler - copies/deletes policy to local cluster.
-    pub async fn PeerBucketQuotaConfigHandler(&self, bucket: &str, quota: Option<madmin::BucketQuota>, updatedAt: chrono::DateTime<chrono::Utc>) -> Result<()> {
+    pub async fn PeerBucketQuotaConfigHandler(&self, bucket: &str, quota: Option<madmin::BucketQuota>, updatedAt: crate::domain::kernel::gotime::Time) -> Result<()> {
         let mut data: Vec<u8> = Vec::new();
         if let Some(quota) = &quota {
             data = match serde_json::to_vec(quota) {
@@ -126,7 +126,7 @@ impl SiteReplicationSys {
     }
 
     /// PeerBucketLCConfigHandler - copies/deletes lifecycle config to local cluster
-    pub async fn PeerBucketLCConfigHandler(&self, bucket: &str, expLCConfig: Option<String>, updatedAt: chrono::DateTime<chrono::Utc>) -> Result<()> {
+    pub async fn PeerBucketLCConfigHandler(&self, bucket: &str, expLCConfig: Option<String>, updatedAt: crate::domain::kernel::gotime::Time) -> Result<()> {
         // skip overwrite if local update is newer than peer update.
         if !timeIsZero(&updatedAt) {
             if let Ok((cfg, _)) = globalBucketMetadataSys.GetLifecycleConfig(bucket).await {

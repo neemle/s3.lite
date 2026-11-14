@@ -78,10 +78,10 @@ pub fn httpTracerMiddleware(h: http::Handler) -> http::Handler {
 
             r = r.WithContext(context::WithValue(r.Context(), mcontext::ContextTraceKey, tc.clone()));
 
-            let reqStartTime = chrono::Utc::now();
+            let reqStartTime = crate::domain::kernel::gotime::Now();
             let mut sw = respRecorder;
             h.ServeHTTP(&mut sw, r.clone()).await;
-            let reqEndTime = chrono::Utc::now();
+            let reqEndTime = crate::domain::kernel::gotime::Now();
 
             if globalTrace.NumSubscribers(madmin::TraceS3 | madmin::TraceInternal) == 0 {
                 // no subscribers nothing to trace.

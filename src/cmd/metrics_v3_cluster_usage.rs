@@ -79,7 +79,7 @@ pub fn loadClusterUsageObjectMetrics(ctx: &Context, m: &mut MetricValues, c: &me
         }
     }
 
-    m.Set(usageSinceLastUpdateSeconds, (chrono::Utc::now() - dataUsageInfo.LastUpdate).to_std().unwrap_or_default().as_secs_f64(), &[]);
+    m.Set(usageSinceLastUpdateSeconds, (crate::domain::kernel::gotime::Now() - dataUsageInfo.LastUpdate).to_std().unwrap_or_default().as_secs_f64(), &[]);
     m.Set(usageTotalBytes, clusterSize as f64, &[]);
     m.Set(usageObjectsCount, clusterObjectsCount as f64, &[]);
     m.Set(usageVersionsCount, clusterVersionsCount as f64, &[]);
@@ -148,7 +148,7 @@ pub fn loadClusterUsageBucketMetrics(ctx: &Context, m: &mut MetricValues, c: &me
     }
 
     // NOTE: Go converts time.Duration (nanoseconds) straight to float64.
-    m.Set(usageSinceLastUpdateSeconds, (chrono::Utc::now() - dataUsageInfo.LastUpdate).to_std().unwrap_or_default().as_nanos() as f64, &[]);
+    m.Set(usageSinceLastUpdateSeconds, (crate::domain::kernel::gotime::Now() - dataUsageInfo.LastUpdate).to_std().unwrap_or_default().as_nanos() as f64, &[]);
 
     for (bucket, usage) in &dataUsageInfo.BucketsUsage {
         let quota = match crate::vendor::util::block_on(globalBucketQuotaSys.Get(ctx, bucket)) {

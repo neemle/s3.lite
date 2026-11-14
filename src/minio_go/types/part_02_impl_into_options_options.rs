@@ -50,11 +50,11 @@ pub struct AdvancedPutOptions {
     pub SourceVersionID: String,
     pub SourceETag: String,
     pub ReplicationStatus: ReplicationStatus,
-    pub SourceMTime: DateTime<Utc>,
+    pub SourceMTime: crate::domain::kernel::gotime::Time,
     pub ReplicationRequest: bool,
-    pub RetentionTimestamp: DateTime<Utc>,
-    pub TaggingTimestamp: DateTime<Utc>,
-    pub LegalholdTimestamp: DateTime<Utc>,
+    pub RetentionTimestamp: crate::domain::kernel::gotime::Time,
+    pub TaggingTimestamp: crate::domain::kernel::gotime::Time,
+    pub LegalholdTimestamp: crate::domain::kernel::gotime::Time,
     pub ReplicationValidityCheck: bool,
 }
 
@@ -62,7 +62,7 @@ pub struct AdvancedPutOptions {
 pub struct AdvancedRemoveOptions {
     pub ReplicationDeleteMarker: bool,
     pub ReplicationStatus: ReplicationStatus,
-    pub ReplicationMTime: DateTime<Utc>,
+    pub ReplicationMTime: crate::domain::kernel::gotime::Time,
     pub ReplicationRequest: bool,
     pub ReplicationValidityCheck: bool,
 }
@@ -138,8 +138,8 @@ impl GetObjectOptions {
     }
 
     /// SetUnmodified - set unmodified time since.
-    pub fn SetUnmodified(&mut self, modTime: DateTime<Utc>) -> Result<()> {
-        if modTime.timestamp() == 0 {
+    pub fn SetUnmodified(&mut self, modTime: crate::domain::kernel::gotime::Time) -> Result<()> {
+        if modTime.IsZero() {
             return Err(anyhow!("Modified since cannot be empty."));
         }
         self.Set("If-Unmodified-Since", &modTime.format("%a, %d %b %Y %H:%M:%S GMT").to_string());
@@ -147,8 +147,8 @@ impl GetObjectOptions {
     }
 
     /// SetModified - set modified time since.
-    pub fn SetModified(&mut self, modTime: DateTime<Utc>) -> Result<()> {
-        if modTime.timestamp() == 0 {
+    pub fn SetModified(&mut self, modTime: crate::domain::kernel::gotime::Time) -> Result<()> {
+        if modTime.IsZero() {
             return Err(anyhow!("Modified since cannot be empty."));
         }
         self.Set("If-Modified-Since", &modTime.format("%a, %d %b %Y %H:%M:%S GMT").to_string());
@@ -197,9 +197,9 @@ pub struct PutObjectOptions {
     pub ContentDisposition: String,
     pub ContentLanguage: String,
     pub CacheControl: String,
-    pub Expires: DateTime<Utc>,
+    pub Expires: crate::domain::kernel::gotime::Time,
     pub Mode: RetentionMode,
-    pub RetainUntilDate: DateTime<Utc>,
+    pub RetainUntilDate: crate::domain::kernel::gotime::Time,
     pub ServerSideEncryption: Option<ServerSide>,
     pub NumThreads: u32,
     pub StorageClass: String,
@@ -250,13 +250,13 @@ impl PutObjectOptions {
         if self.CacheControl != "" {
             set("Cache-Control", &self.CacheControl);
         }
-        if self.Expires.timestamp() != 0 {
+        if !self.Expires.IsZero() {
             set("Expires", &self.Expires.format("%a, %d %b %Y %H:%M:%S GMT").to_string());
         }
         if self.Mode.0 != "" {
             set("X-Amz-Object-Lock-Mode", &self.Mode.0);
         }
-        if self.RetainUntilDate.timestamp() != 0 {
+        if !self.RetainUntilDate.IsZero() {
             set("X-Amz-Object-Lock-Retain-Until-Date", &self.RetainUntilDate.format("%Y-%m-%dT%H:%M:%SZ").to_string());
         }
         if self.LegalHold.0 != "" {
@@ -287,11 +287,11 @@ impl PutObjectOptions {
             }
         }
         // MinIO internal (replication) headers, as minio-go PutObjectOptions.Header().
-        let rfc3339Nano = |t: &DateTime<Utc>| t.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true);
+        let rfc3339Nano = |t: &crate::domain::kernel::gotime::Time| t.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true);
         if self.Internal.ReplicationStatus.0 != "" {
             set("X-Amz-Replication-Status", &self.Internal.ReplicationStatus.0);
         }
-        if self.Internal.SourceMTime.timestamp() != 0 {
+        if !self.Internal.SourceMTime.IsZero() {
             set("X-Minio-Source-Mtime", &rfc3339Nano(&self.Internal.SourceMTime));
         }
         if self.Internal.SourceETag != "" {
@@ -303,13 +303,13 @@ impl PutObjectOptions {
         if self.Internal.ReplicationValidityCheck {
             set("X-Minio-Source-Replication-Check", "true");
         }
-        if self.Internal.LegalholdTimestamp.timestamp() != 0 {
+        if !self.Internal.LegalholdTimestamp.IsZero() {
             set("X-Minio-Source-Replication-LegalHold-Timestamp", &rfc3339Nano(&self.Internal.LegalholdTimestamp));
         }
-        if self.Internal.RetentionTimestamp.timestamp() != 0 {
+        if !self.Internal.RetentionTimestamp.IsZero() {
             set("X-Minio-Source-Replication-Retention-Timestamp", &rfc3339Nano(&self.Internal.RetentionTimestamp));
         }
-        if self.Internal.TaggingTimestamp.timestamp() != 0 {
+        if !self.Internal.TaggingTimestamp.IsZero() {
             set("X-Minio-Source-Replication-Tagging-Timestamp", &rfc3339Nano(&self.Internal.TaggingTimestamp));
         }
         for (k, v) in self.CustomHeaders.iter() {

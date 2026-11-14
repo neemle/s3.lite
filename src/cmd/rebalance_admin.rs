@@ -43,12 +43,12 @@ pub struct rebalanceAdminStatus {
     #[serde(rename = "pools")]
     pub Pools: Vec<rebalancePoolStatus>, // contains all pools, including inactive
     #[serde(rename = "stoppedAt", default, with = "crate::vendor::time::go_json")]
-    pub StoppedAt: DateTime<Utc>,
+    pub StoppedAt: crate::domain::kernel::gotime::Time,
 }
 
-// time.Time.IsZero (chrono's Default epoch stands in for the Go zero value)
-fn timeIsZero(t: &DateTime<Utc>) -> bool {
-    msgp::timeIsGoZero(t)
+// time.Time.IsZero
+fn timeIsZero(t: &crate::domain::kernel::gotime::Time) -> bool {
+    t.IsZero()
 }
 
 pub async fn rebalanceStatus(ctx: &Context, z: &erasureServerPools) -> Result<rebalanceAdminStatus> {
@@ -97,7 +97,7 @@ pub async fn rebalanceStatus(ctx: &Context, z: &erasureServerPools) -> Result<re
         // pf_c - percentage free space across pools, f_i - ith pool's free space, c_i - ith pool's capacity
         // i.e. x = c_i*pfc -f_i
         let totalBytesToRebal = ps.InitCapacity as f64 * meta.PercentFreeGoal - ps.InitFreeSpace as f64;
-        let mut elapsed: i64 = (Utc::now() - ps.Info.StartTime).num_nanoseconds().unwrap_or(0);
+        let mut elapsed: i64 = (crate::domain::kernel::gotime::Now() - ps.Info.StartTime).num_nanoseconds().unwrap_or(0);
         let mut eta: i64 = (totalBytesToRebal * elapsed as f64 / ps.Bytes as f64) as i64;
         if !timeIsZero(&ps.Info.EndTime) {
             stopTime = ps.Info.EndTime;

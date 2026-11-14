@@ -140,8 +140,8 @@ impl s3ChunkedReader {
 //
 // returns signature, error otherwise if the signature mismatches or any other
 // error while parsing and validating.
-pub async fn calculateSeedSignature(r: &mut nethttp::Request, trailers: bool) -> (auth::Credentials, String, String, DateTime<Utc>, APIErrorCode) {
-    let epoch = DateTime::<Utc>::default();
+pub async fn calculateSeedSignature(r: &mut nethttp::Request, trailers: bool) -> (auth::Credentials, String, String, crate::domain::kernel::gotime::Time, APIErrorCode) {
+    let epoch = crate::domain::kernel::gotime::Time::default();
     let mut cred = auth::Credentials::default();
 
     // Copy request.
@@ -197,9 +197,9 @@ pub async fn calculateSeedSignature(r: &mut nethttp::Request, trailers: bool) ->
     }
 
     // Parse date header.
-    let date: DateTime<Utc> = match NaiveDateTime::parse_from_str(&dateStr, "%Y%m%dT%H%M%SZ") {
+    let date: crate::domain::kernel::gotime::Time = match NaiveDateTime::parse_from_str(&dateStr, "%Y%m%dT%H%M%SZ") {
         Err(_) => return (cred, String::new(), String::new(), epoch, ErrMalformedDate),
-        Ok(d) => d.and_utc(),
+        Ok(d) => crate::domain::kernel::gotime::Time(d.and_utc()),
     };
     if signV4Values.Credential.scope.date.Format(yyyymmdd) != date.UTC().Format(yyyymmdd) {
         return (cred, String::new(), String::new(), epoch, ErrSignatureDoesNotMatch);
@@ -290,7 +290,7 @@ pub struct s3ChunkedReader {
     pub reader: BufReader<Box<dyn AsyncRead + Unpin + Send>>,
     pub cred: auth::Credentials,
     pub seedSignature: String,
-    pub seedDate: DateTime<Utc>,
+    pub seedDate: crate::domain::kernel::gotime::Time,
     pub region: String,
     pub trailers: Option<Arc<std::sync::Mutex<nethttp::Header>>>, // http.Header is a shared map in Go
 

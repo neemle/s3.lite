@@ -27,7 +27,7 @@ pub fn GetAuditEntry(ctx: &Context) -> Option<Arc<audit::Entry>> {
     let r = audit::Entry {
         Version: internalAudit::Version.to_string(),
         DeploymentID: xhttp::GlobalDeploymentID.read().clone(),
-        Time: chrono::Utc::now(),
+        Time: crate::domain::kernel::gotime::Now(),
         ..Default::default()
     };
     Some(Arc::new(r))
@@ -70,7 +70,7 @@ pub fn AuditLog(ctx: &Context, w: Option<&dyn http::ResponseWriter>, r: Option<&
                 statusCode = rr.StatusCode() as i32;
                 outputBytes = rr.Size() as i64;
                 headerBytes = rr.HeaderSize() as i64;
-                timeToResponse = (chrono::Utc::now() - rr.StartTime).num_nanoseconds().unwrap_or(0);
+                timeToResponse = (crate::domain::kernel::gotime::Now() - rr.StartTime).num_nanoseconds().unwrap_or(0);
                 timeToFirstByte = rr.TTFB();
             }
         }

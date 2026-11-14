@@ -193,7 +193,7 @@ impl localLocker {
                 st.lockMap.insert(k, lris);
             }
         }
-        let t = Utc::now();
+        let t = crate::domain::kernel::gotime::Now();
         *self.lastCleanup.lock() = Some(t);
         self.readers.store(readers, Ordering::SeqCst);
         self.writers.store(writers, Ordering::SeqCst);

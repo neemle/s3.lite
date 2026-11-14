@@ -94,7 +94,7 @@ pub async fn scanDataFolder(
         weSleep: weSleep,
         shouldHeal: Arc::new(|| false),
         updates: cache.Info.updates.clone(),
-        lastUpdate: DateTime::<Utc>::default(),
+        lastUpdate: crate::domain::kernel::gotime::Time::default(),
         updateCurrentPath: Arc::from(updatePath),
         disks: disks.clone(),
         disksQuorum: disks.len() / 2,
@@ -159,12 +159,12 @@ impl folderScanner {
     // May or may not send an update upstream.
     pub fn sendUpdate(&mut self) {
         // Send at most an update every minute.
-        if self.updates.is_none() || (Utc::now() - self.lastUpdate).num_seconds() < 60 {
+        if self.updates.is_none() || (crate::domain::kernel::gotime::Now() - self.lastUpdate).num_seconds() < 60 {
             return;
         }
         if let Some(flat) = self.updateCache.sizeRecursive(&self.newCache.Info.Name) {
             let _ = self.updates.as_ref().unwrap().try_send(flat.clone_());
-            self.lastUpdate = Utc::now();
+            self.lastUpdate = crate::domain::kernel::gotime::Now();
         }
     }
 }

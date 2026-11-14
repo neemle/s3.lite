@@ -144,7 +144,7 @@ impl SiteReplicationSys {
     }
 
     /// PeerBucketPolicyHandler - copies/deletes policy to local cluster.
-    pub async fn PeerBucketPolicyHandler(&self, bucket: &str, policy: Option<policy::BucketPolicy>, updatedAt: chrono::DateTime<chrono::Utc>) -> Result<()> {
+    pub async fn PeerBucketPolicyHandler(&self, bucket: &str, policy: Option<policy::BucketPolicy>, updatedAt: crate::domain::kernel::gotime::Time) -> Result<()> {
         let mut data: Vec<u8> = Vec::new();
         if let Some(policy) = &policy {
             data = match canonicalBucketPolicy(policy) {
@@ -159,7 +159,7 @@ impl SiteReplicationSys {
     }
 
     /// PeerBucketTaggingHandler - copies/deletes tags to local cluster.
-    pub async fn PeerBucketTaggingHandler(&self, bucket: &str, tags: Option<String>, updatedAt: chrono::DateTime<chrono::Utc>) -> Result<()> {
+    pub async fn PeerBucketTaggingHandler(&self, bucket: &str, tags: Option<String>, updatedAt: crate::domain::kernel::gotime::Time) -> Result<()> {
         let mut data: Vec<u8> = Vec::new();
         if let Some(tags) = &tags {
             data = match base64::engine::general_purpose::STANDARD.decode(tags) {
@@ -174,7 +174,7 @@ impl SiteReplicationSys {
     }
 }
 
-pub fn newSRBucketObjectLockMeta(bucket: &str, config: Option<String>, updatedAt: chrono::DateTime<chrono::Utc>) -> madmin::SRBucketMeta {
+pub fn newSRBucketObjectLockMeta(bucket: &str, config: Option<String>, updatedAt: crate::domain::kernel::gotime::Time) -> madmin::SRBucketMeta {
     madmin::SRBucketMeta {
         Type: madmin::SRBucketMetaTypeObjectLockConfig.to_string(),
         Bucket: bucket.to_string(),
@@ -197,7 +197,7 @@ impl SiteReplicationSys {
     }
 
     /// PeerBucketObjectLockConfigHandler - sets object lock on local bucket.
-    pub async fn PeerBucketObjectLockConfigHandler(&self, bucket: &str, objectLockData: Option<String>, updatedAt: chrono::DateTime<chrono::Utc>) -> Result<()> {
+    pub async fn PeerBucketObjectLockConfigHandler(&self, bucket: &str, objectLockData: Option<String>, updatedAt: crate::domain::kernel::gotime::Time) -> Result<()> {
         let mut data: Vec<u8> = Vec::new();
         if let Some(objectLockData) = &objectLockData {
             data = match base64::engine::general_purpose::STANDARD.decode(objectLockData) {
@@ -212,7 +212,7 @@ impl SiteReplicationSys {
     }
 
     /// PeerBucketSSEConfigHandler - copies/deletes SSE config to local cluster.
-    pub async fn PeerBucketSSEConfigHandler(&self, bucket: &str, sseConfig: Option<String>, updatedAt: chrono::DateTime<chrono::Utc>) -> Result<()> {
+    pub async fn PeerBucketSSEConfigHandler(&self, bucket: &str, sseConfig: Option<String>, updatedAt: crate::domain::kernel::gotime::Time) -> Result<()> {
         let mut data: Vec<u8> = Vec::new();
         if let Some(sseConfig) = &sseConfig {
             data = match base64::engine::general_purpose::STANDARD.decode(sseConfig) {
@@ -237,10 +237,10 @@ pub const corsReplicationTombstone: corsReplicationStateKind = 2;
 pub struct corsReplicationState {
     pub kind: corsReplicationStateKind,
     pub payload: Vec<u8>,
-    pub updatedAt: chrono::DateTime<chrono::Utc>,
+    pub updatedAt: crate::domain::kernel::gotime::Time,
 }
 
-pub fn newCORSReplicationState(payload: &[u8], updatedAt: chrono::DateTime<chrono::Utc>) -> corsReplicationState {
+pub fn newCORSReplicationState(payload: &[u8], updatedAt: crate::domain::kernel::gotime::Time) -> corsReplicationState {
     let mut state = corsReplicationState { updatedAt: updatedAt, ..Default::default() };
     if payload.len() > 0 {
         state.kind = corsReplicationLive;
@@ -363,8 +363,8 @@ pub fn newBucketCORSReplicationEvent(bucket: &str, meta: &BucketMetadata) -> (ma
     )
 }
 
-pub async fn updateLocalBucketCORSMetadata(objectAPI: &Arc<dyn ObjectLayer>, bucket: &str, configData: Option<Vec<u8>>) -> Result<chrono::DateTime<chrono::Utc>> {
-    applyBucketCORSMetadata(objectAPI, bucket, configData, chrono::DateTime::<chrono::Utc>::default(), true).await
+pub async fn updateLocalBucketCORSMetadata(objectAPI: &Arc<dyn ObjectLayer>, bucket: &str, configData: Option<Vec<u8>>) -> Result<crate::domain::kernel::gotime::Time> {
+    applyBucketCORSMetadata(objectAPI, bucket, configData, crate::domain::kernel::gotime::Time::default(), true).await
 }
 
 /// localCORSUpdatedAt returns the timestamp a locally originated CORS update
@@ -372,7 +372,7 @@ pub async fn updateLocalBucketCORSMetadata(objectAPI: &Arc<dyn ObjectLayer>, buc
 /// CORS timestamp. A CORS event stamped before bucket creation is discarded as
 /// belonging to an older incarnation of the bucket, so a local write must never
 /// land at or below that floor.
-pub fn localCORSUpdatedAt(meta: &BucketMetadata, now: chrono::DateTime<chrono::Utc>) -> chrono::DateTime<chrono::Utc> {
+pub fn localCORSUpdatedAt(meta: &BucketMetadata, now: crate::domain::kernel::gotime::Time) -> crate::domain::kernel::gotime::Time {
     let mut updatedAt = now;
     let mut floor = meta.Created;
     let current = meta.CorsConfigUpdatedAt;

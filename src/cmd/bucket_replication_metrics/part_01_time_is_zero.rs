@@ -11,9 +11,9 @@ use super::*;
 
  // github.com/rcrowley/go-metrics
 
-// time.Time.IsZero(): year 1 (Go zero value); the chrono default (unix epoch) is treated as unset as well.
-pub(super) fn time_IsZero(t: &DateTime<Utc>) -> bool {
-    (t.timestamp() == -62135596800 && t.timestamp_subsec_nanos() == 0) || (t.timestamp() == 0 && t.timestamp_subsec_nanos() == 0)
+// time.Time.IsZero(): only year 1 (Go zero value); the unix epoch is a real time.
+pub(super) fn time_IsZero(t: &crate::domain::kernel::gotime::Time) -> bool {
+    t.IsZero()
 }
 
 //go:generate msgp -file $GOFILE
@@ -24,7 +24,7 @@ pub const beta: f64 = 0.1; // Number of averages considered = 1/(1-beta)
 // rateMeasurementData is the part of rateMeasurement guarded by `lock`.
 // TODO(port): Go keeps these fields next to the mutex; Rust folds them into the lock.
 pub struct rateMeasurementData {
-    pub startTime: DateTime<Utc>, // Start time for window
+    pub startTime: crate::domain::kernel::gotime::Time, // Start time for window
     pub expMovingAvg: f64, // Previously calculated exponential moving average
 }
 
@@ -37,7 +37,7 @@ pub struct rateMeasurement {
 }
 
 // newRateMeasurement creates a new instance of the measurement with the initial start time.
-pub fn newRateMeasurement(initTime: DateTime<Utc>) -> Arc<rateMeasurement> {
+pub fn newRateMeasurement(initTime: crate::domain::kernel::gotime::Time) -> Arc<rateMeasurement> {
     Arc::new(rateMeasurement {
         lock: Mutex::new(rateMeasurementData { startTime: initTime, expMovingAvg: 0.0 }),
         bytesSinceLastWindow: AtomicU64::new(0),
@@ -51,7 +51,7 @@ impl rateMeasurement {
     }
 
     // updateExponentialMovingAverage processes the measurements captured so far.
-    pub fn updateExponentialMovingAverage(&self, endTime: DateTime<Utc>) {
+    pub fn updateExponentialMovingAverage(&self, endTime: crate::domain::kernel::gotime::Time) {
         // Calculate aggregate avg bandwidth and exp window avg
         let mut m = self.lock.lock();
         // defer: m.startTime = endTime; m.lock.Unlock()
@@ -313,7 +313,7 @@ impl XferStats {
 
 pub fn newXferStats() -> XferStats {
     XferStats {
-        measure: Some(newRateMeasurement(Utc::now())),
+        measure: Some(newRateMeasurement(crate::domain::kernel::gotime::Now())),
         sma: Some(newSMA(50)),
         ..Default::default()
     }
@@ -373,7 +373,7 @@ impl XferStats {
     pub fn addSize(&mut self, sz: i64, t: Duration) {
         let rx = self;
         if rx.measure.is_none() {
-            rx.measure = Some(newRateMeasurement(Utc::now()));
+            rx.measure = Some(newRateMeasurement(crate::domain::kernel::gotime::Now()));
         }
         rx.measure.as_ref().unwrap().incrementBytes(sz as u64);
         rx.Curr = rx.measure.as_ref().unwrap().getExpMovingAvgBytesPerSecond();

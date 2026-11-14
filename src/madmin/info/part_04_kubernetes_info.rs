@@ -18,7 +18,7 @@ pub struct KubernetesInfo {
     #[serde(rename = "gitCommit", skip_serializing_if = "String::is_empty")]
     pub GitCommit: String,
     #[serde(rename = "buildDate")]
-    pub BuildDate: DateTime<Utc>,
+    pub BuildDate: crate::domain::kernel::gotime::Time,
     #[serde(rename = "platform", skip_serializing_if = "String::is_empty")]
     pub Platform: String,
     #[serde(rename = "error", skip_serializing_if = "String::is_empty")]
@@ -70,9 +70,9 @@ pub struct TLSCert {
     #[serde(rename = "signature_algo")]
     pub SignatureAlgo: String,
     #[serde(rename = "not_before")]
-    pub NotBefore: DateTime<Utc>,
+    pub NotBefore: crate::domain::kernel::gotime::Time,
     #[serde(rename = "not_after")]
-    pub NotAfter: DateTime<Utc>,
+    pub NotAfter: crate::domain::kernel::gotime::Time,
     #[serde(rename = "checksum")]
     pub Checksum: String,
 }
@@ -180,7 +180,7 @@ pub struct HealthInfo {
     #[serde(rename = "error", skip_serializing_if = "String::is_empty")]
     pub Error: String,
     #[serde(rename = "timestamp")]
-    pub TimeStamp: DateTime<Utc>,
+    pub TimeStamp: crate::domain::kernel::gotime::Time,
     #[serde(rename = "sys")]
     pub Sys: SysHealthInfo,
     #[serde(rename = "minio")]
@@ -238,7 +238,7 @@ pub struct ClusterRegistrationInfo {
 #[serde(default)]
 pub struct LockEntry {
     #[serde(rename = "time")]
-    pub Timestamp: DateTime<Utc>, // When the lock was first granted
+    pub Timestamp: crate::domain::kernel::gotime::Time, // When the lock was first granted
     #[serde(rename = "elapsed", with = "dur_ns")]
     pub Elapsed: StdDuration, // Duration for which lock has been held
     #[serde(rename = "resource")]

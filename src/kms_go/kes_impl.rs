@@ -69,7 +69,7 @@ fn spki(pubKey: &[u8; 32]) -> Vec<u8> {
     der(0x30, &c)
 }
 
-fn utcTime(t: chrono::DateTime<chrono::Utc>) -> Vec<u8> {
+fn utcTime(t: crate::domain::kernel::gotime::Time) -> Vec<u8> {
     der(0x17, t.format("%y%m%d%H%M%SZ").to_string().as_bytes())
 }
 
@@ -85,7 +85,7 @@ pub(super) fn generateCertificate(raw: &str) -> Result<(Vec<Vec<u8>>, Vec<u8>)> 
     use rand::RngCore;
     let sk = signingKey(raw)?;
     let pubKey = *sk.verifying_key().as_bytes();
-    let now = chrono::Utc::now();
+    let now = crate::domain::kernel::gotime::Now();
     let mut serial = [0u8; 8];
     rand::thread_rng().fill_bytes(&mut serial);
     serial[0] &= 0x7f;

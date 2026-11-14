@@ -53,9 +53,9 @@ pub struct BatchReplicateFilter {
     #[serde(rename = "olderThan", default)]
     pub OlderThan: xtime::Duration,
     #[serde(rename = "createdAfter", default)]
-    pub CreatedAfter: chrono::DateTime<chrono::Utc>,
+    pub CreatedAfter: crate::domain::kernel::gotime::Time,
     #[serde(rename = "createdBefore", default)]
-    pub CreatedBefore: chrono::DateTime<chrono::Utc>,
+    pub CreatedBefore: crate::domain::kernel::gotime::Time,
     #[serde(rename = "tags", default)]
     pub Tags: Vec<BatchJobKV>,
     #[serde(rename = "metadata", default)]

@@ -79,8 +79,8 @@ impl storageRESTClient {
     }
 
     // LastConn - returns when the disk is seen to be connected the last time
-    pub fn LastConn(&self) -> DateTime<Utc> {
-        DateTime::<Utc>::from(self.restClient.LastConn())
+    pub fn LastConn(&self) -> crate::domain::kernel::gotime::Time {
+        crate::domain::kernel::gotime::Time(DateTime::<Utc>::from(self.restClient.LastConn()))
     }
 
     pub fn IsLocal(&self) -> bool {

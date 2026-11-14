@@ -68,11 +68,11 @@ impl muxClient {
         let remote = t.Remote.trim_start_matches(httpsScheme);
         let remote = remote.trim_start_matches(httpScheme).to_string();
 
-        let start = chrono::Utc::now();
+        let start = crate::domain::kernel::gotime::Now();
         let start_i = std::time::Instant::now();
         let body = bytesOrLength(&req);
         let resp = self.roundtrip(h, req.clone()).await;
-        let end = chrono::Utc::now();
+        let end = crate::domain::kernel::gotime::Now();
         let dur = start_i.elapsed();
         let mut status = 200; // http.StatusOK
         let mut errString = String::new();

@@ -309,10 +309,10 @@ impl adminAPIHandlers {
     }
 }
 
-pub fn lriToLockEntry(l: &lockRequesterInfo, now: DateTime<Utc>, resource: &str, server: &str) -> madmin::LockEntry {
+pub fn lriToLockEntry(l: &lockRequesterInfo, now: crate::domain::kernel::gotime::Time, resource: &str, server: &str) -> madmin::LockEntry {
     let t = DateTime::<Utc>::from_timestamp_nanos(l.Timestamp);
     let mut entry = madmin::LockEntry {
-        Timestamp: t,
+        Timestamp: crate::domain::kernel::gotime::Time(t),
         Elapsed: (now - t).to_std().unwrap_or_default(),
         Resource: resource.to_string(),
         ServerList: vec![server.to_string()],
@@ -331,7 +331,7 @@ pub fn lriToLockEntry(l: &lockRequesterInfo, now: DateTime<Utc>, resource: &str,
 }
 
 pub fn topLockEntries(peerLocks: &[Option<PeerLocks>], stale: bool) -> madmin::LockEntries {
-    let now = Utc::now();
+    let now = crate::domain::kernel::gotime::Now();
     let mut entryMap: HashMap<String, madmin::LockEntry> = HashMap::new();
     let toEntry = |lri: &lockRequesterInfo| -> String {
         format!("{}/{}", lri.Name, lri.UID)

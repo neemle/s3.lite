@@ -134,7 +134,7 @@ impl objectAPIHandlers {
                 Internal: minio::AdvancedPutOptions {
                     SourceVersionID: mustGetUUID(),
                     ReplicationStatus: minio::ReplicationStatusReplica,
-                    SourceMTime: Utc::now(),
+                    SourceMTime: crate::domain::kernel::gotime::Now(),
                     ReplicationRequest: true, // always set this to distinguish between `mc mirror` replication and serverside
                     ReplicationValidityCheck: true, // set this to validate the replication config
                     ..Default::default()
@@ -157,7 +157,7 @@ impl objectAPIHandlers {
                 VersionID: ui.VersionID.clone(),
                 Internal: minio::AdvancedRemoveOptions {
                     ReplicationDeleteMarker: true,
-                    ReplicationMTime: Utc::now(),
+                    ReplicationMTime: crate::domain::kernel::gotime::Now(),
                     ReplicationStatus: minio::ReplicationStatusReplica,
                     ReplicationRequest: true, // always set this to distinguish between `mc mirror` replication and serverside
                     ReplicationValidityCheck: true, // set this to validate the replication config
@@ -176,7 +176,7 @@ impl objectAPIHandlers {
                 VersionID: ui.VersionID.clone(),
                 Internal: minio::AdvancedRemoveOptions {
                     ReplicationDeleteMarker: false,
-                    ReplicationMTime: Utc::now(),
+                    ReplicationMTime: crate::domain::kernel::gotime::Now(),
                     ReplicationStatus: minio::ReplicationStatusReplica,
                     ReplicationRequest: true, // always set this to distinguish between `mc mirror` replication and serverside
                     ReplicationValidityCheck: true, // set this to validate the replication config

@@ -60,7 +60,7 @@ impl AdminClient {
         }
 
         let payloadSHA256 = hex::encode(Sha256::digest(&reqData.Content));
-        let signed = signV4(method, &u, &canonQuery, &region, &creds, &payloadSHA256, Utc::now());
+        let signed = signV4(method, &u, &canonQuery, &region, &creds, &payloadSHA256, crate::domain::kernel::gotime::Now());
 
         let m = reqwest::Method::from_bytes(method.as_bytes())?;
         let mut rb = self.httpClient.request(m, u.clone()).header("User-Agent", self.userAgent());
@@ -102,7 +102,7 @@ impl AdminClient {
             u.set_query(Some(&canonQuery));
         }
         let payloadSHA256 = hex::encode(Sha256::digest(&reqData.Content));
-        let signed = signV4(method, &u, &canonQuery, &region, &creds, &payloadSHA256, Utc::now());
+        let signed = signV4(method, &u, &canonQuery, &region, &creds, &payloadSHA256, crate::domain::kernel::gotime::Now());
         let m = reqwest::Method::from_bytes(method.as_bytes())?;
         let mut rb = self.httpClient.request(m, u).header("User-Agent", self.userAgent());
         for (k, v) in signed.iter() {

@@ -39,23 +39,12 @@ pub const TransitionComplete: &str = "complete";
 pub const TransitionPending: &str = "pending";
 
 /// Go zero time.Time{} (0001-01-01T00:00:00Z)
-pub fn zeroTime() -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 0).unwrap()
-}
-
-/// GoTimeOrZero maps a time that was never set to Go's zero time.Time. The chrono default (unix epoch) is the Rust
-/// spelling of "unset" for structs built with Default::default(), but isZeroTime, like Go's IsZero, only knows year 1.
-/// Callers that fill an ObjectOpts from a struct that can be default-built (ObjectInfo.RestoreExpires,
-/// ObjectInfo.SuccessorModTime) pass the times through here.
-pub fn GoTimeOrZero(t: &DateTime<Utc>) -> DateTime<Utc> {
-    if t.timestamp() == 0 && t.timestamp_subsec_nanos() == 0 {
-        return zeroTime();
-    }
-    *t
+pub fn zeroTime() -> crate::domain::kernel::gotime::Time {
+    crate::domain::kernel::gotime::Time(Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 0).unwrap())
 }
 
 /// time.Time.IsZero
-pub fn isZeroTime(t: &DateTime<Utc>) -> bool {
+pub fn isZeroTime(t: &crate::domain::kernel::gotime::Time) -> bool {
     *t == zeroTime()
 }
 
@@ -117,7 +106,7 @@ impl Action {
 pub struct Lifecycle {
     pub XMLName: xml_Name,                         // `xml:"LifecycleConfiguration"`
     pub Rules: Vec<Rule>,                          // `xml:"Rule"`
-    pub ExpiryUpdatedAt: Option<DateTime<Utc>>,    // `xml:"ExpiryUpdatedAt,omitempty"`
+    pub ExpiryUpdatedAt: Option<crate::domain::kernel::gotime::Time>,    // `xml:"ExpiryUpdatedAt,omitempty"`
 }
 
 impl Lifecycle {
@@ -246,7 +235,7 @@ impl Lifecycle {
             if !rule.NoncurrentVersionTransition.IsNull() {
                 return true;
             }
-            if !rule.Expiration.IsDateNull() && rule.Expiration.Date.Time < Utc::now() {
+            if !rule.Expiration.IsDateNull() && rule.Expiration.Date.Time < crate::domain::kernel::gotime::Now() {
                 return true;
             }
             if !rule.Expiration.IsDaysNull() {
@@ -258,7 +247,7 @@ impl Lifecycle {
             if !rule.DelMarkerExpiration.Empty() {
                 return true;
             }
-            if !rule.Transition.IsDateNull() && rule.Transition.Date.Time < Utc::now() {
+            if !rule.Transition.IsDateNull() && rule.Transition.Date.Time < crate::domain::kernel::gotime::Now() {
                 return true;
             }
             if !rule.Transition.IsNull() {
@@ -356,16 +345,16 @@ impl Lifecycle {
 pub struct ObjectOpts {
     pub Name: String,
     pub UserTags: String,
-    pub ModTime: DateTime<Utc>,
+    pub ModTime: crate::domain::kernel::gotime::Time,
     pub Size: i64,
     pub VersionID: String,
     pub IsLatest: bool,
     pub DeleteMarker: bool,
     pub NumVersions: isize,
-    pub SuccessorModTime: DateTime<Utc>,
+    pub SuccessorModTime: crate::domain::kernel::gotime::Time,
     pub TransitionStatus: String,
     pub RestoreOngoing: bool,
-    pub RestoreExpires: DateTime<Utc>,
+    pub RestoreExpires: crate::domain::kernel::gotime::Time,
     // to determine if object is locked due to retention
     pub UserDefined: HashMap<String, String>,
     pub VersionPurgeStatus: replication::VersionPurgeStatusType,
@@ -408,7 +397,7 @@ impl ObjectOpts {
 pub struct Event {
     pub Action: Action,
     pub RuleID: String,
-    pub Due: DateTime<Utc>,
+    pub Due: crate::domain::kernel::gotime::Time,
     pub NoncurrentDays: isize,
     pub NewerNoncurrentVersions: isize,
     pub StorageClass: String,

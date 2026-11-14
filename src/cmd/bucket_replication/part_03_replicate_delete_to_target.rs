@@ -205,7 +205,7 @@ pub fn getCopyObjMetadata(oi: &ObjectInfo, sc: &str) -> HashMap<String, String> 
 }
 
 // time.RFC3339Nano formatting (UTC) helper
-pub(super) fn rfc3339Nano(t: &DateTime<Utc>) -> String {
+pub(super) fn rfc3339Nano(t: &crate::domain::kernel::gotime::Time) -> String {
     // Go's time.RFC3339Nano: the fraction has no trailing zeros (chrono's AutoSi writes 0, 3, 6 or 9 digits)
     let s = t.with_timezone(&chrono::Utc).to_rfc3339_opts(chrono::SecondsFormat::Nanos, true);
     match s.find('.') {
@@ -218,8 +218,8 @@ pub(super) fn rfc3339Nano(t: &DateTime<Utc>) -> String {
 }
 
 // time.Parse(time.RFC3339Nano, s) helper
-pub(super) fn parseRFC3339Nano(s: &str) -> Result<DateTime<Utc>> {
-    Ok(DateTime::parse_from_rfc3339(s)?.with_timezone(&Utc))
+pub(super) fn parseRFC3339Nano(s: &str) -> Result<crate::domain::kernel::gotime::Time> {
+    Ok(crate::domain::kernel::gotime::Time(DateTime::parse_from_rfc3339(s)?.with_timezone(&Utc)))
 }
 
 pub struct caseInsensitiveMap<'a>(pub &'a HashMap<String, String>);
@@ -246,7 +246,7 @@ impl<'a> caseInsensitiveMap<'a> {
 
 /// replicationTaggingTimestamp carries a recorded removal even when tags are
 /// empty. Only legacy nonempty tags use ModTime; absence is not a tombstone.
-pub fn replicationTaggingTimestamp(objInfo: &ObjectInfo) -> Result<DateTime<Utc>> {
+pub fn replicationTaggingTimestamp(objInfo: &ObjectInfo) -> Result<crate::domain::kernel::gotime::Time> {
     let (stamp, ok) = caseInsensitiveMap(&objInfo.UserDefined).Lookup(&format!("{}{}", ReservedMetadataPrefixLower, TaggingTimestamp));
     if ok {
         return parseRFC3339Nano(&stamp);
@@ -254,7 +254,7 @@ pub fn replicationTaggingTimestamp(objInfo: &ObjectInfo) -> Result<DateTime<Utc>
     if objInfo.UserTags != "" {
         return Ok(objInfo.ModTime);
     }
-    Ok(DateTime::<Utc>::default())
+    Ok(crate::domain::kernel::gotime::Time::default())
 }
 
 pub async fn putReplicationOpts(ctx: &Context, sc: &str, objInfo: &ObjectInfo) -> Result<(minio::PutObjectOptions, bool)> {

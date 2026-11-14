@@ -55,7 +55,7 @@ pub struct BucketAccessInfo {
     #[serde(rename = "prefixUsage", serialize_with = "ser_map_nil", deserialize_with = "de_map_nil")]
     pub PrefixUsage: HashMap<String, u64>,
     #[serde(rename = "created")]
-    pub Created: DateTime<Utc>,
+    pub Created: crate::domain::kernel::gotime::Time,
     #[serde(rename = "access")]
     pub Access: AccountAccess,
 }

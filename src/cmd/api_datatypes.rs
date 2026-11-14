@@ -33,7 +33,7 @@ fn is_false_(b: &bool) -> bool {
 // DeleteMarkerMTime is an embedded type containing time.Time for XML marshal
 #[derive(Debug, Clone, Default)]
 pub struct DeleteMarkerMTime {
-    pub Time: Option<DateTime<Utc>>, // embedded time.Time; None == zero time
+    pub Time: Option<crate::domain::kernel::gotime::Time>, // embedded time.Time; None == zero time
 }
 
 impl DeleteMarkerMTime {

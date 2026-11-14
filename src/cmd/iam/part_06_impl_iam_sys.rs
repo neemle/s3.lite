@@ -129,7 +129,7 @@ impl IAMSys {
 
     // CreateUser - create new user credentials and policy, if user already exists
     // they shall be rewritten with new inputs.
-    pub async fn CreateUser(&self, ctx: &Context, accessKey: &str, ureq: madmin::AddOrUpdateUserReq) -> Result<DateTime<Utc>> {
+    pub async fn CreateUser(&self, ctx: &Context, accessKey: &str, ureq: madmin::AddOrUpdateUserReq) -> Result<crate::domain::kernel::gotime::Time> {
         if !self.Initialized() {
             return Err(errServerNotInitialized.clone().into());
         }

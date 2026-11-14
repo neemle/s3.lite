@@ -167,8 +167,8 @@ pub(super) fn xml_Marshal<T: Serialize>(v: &T) -> Result<Vec<u8>> {
 pub(super) fn xml_Unmarshal<T: serde::de::DeserializeOwned>(b: &[u8]) -> Result<T> {
     Ok(quick_xml::de::from_str(std::str::from_utf8(b)?)?)
 }
-pub(super) fn timeIsZero(t: &chrono::DateTime<chrono::Utc>) -> bool {
-    msgp::timeIsGoZero(t)
+pub(super) fn timeIsZero(t: &crate::domain::kernel::gotime::Time) -> bool {
+    t.IsZero()
 }
 pub(super) fn urlHost(u: &url::Url) -> String {
     match u.port() {

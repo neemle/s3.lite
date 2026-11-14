@@ -55,7 +55,7 @@ impl IAMSys {
     // PolicyDBSet - sets a policy for a user or group in the PolicyDB. This does
     // not validate if the user/group exists - that is the responsibility of the
     // caller.
-    pub async fn PolicyDBSet(&self, ctx: &Context, name: &str, policy: &str, userType: IAMUserType, isGroup: bool) -> Result<DateTime<Utc>> {
+    pub async fn PolicyDBSet(&self, ctx: &Context, name: &str, policy: &str, userType: IAMUserType, isGroup: bool) -> Result<crate::domain::kernel::gotime::Time> {
         if !self.Initialized() {
             return Err(errServerNotInitialized.clone().into());
         }
@@ -79,7 +79,7 @@ impl IAMSys {
     // verified to be an internal IDP user.
     pub async fn PolicyDBUpdateBuiltin(&self, ctx: &Context, isAttach: bool,
         r: madmin::PolicyAssociationReq,
-    ) -> Result<(DateTime<Utc>, Vec<String>, Vec<String>)> {
+    ) -> Result<(crate::domain::kernel::gotime::Time, Vec<String>, Vec<String>)> {
         if !self.Initialized() {
             return Err(errServerNotInitialized.clone().into());
         }
@@ -154,7 +154,7 @@ impl IAMSys {
     // to be in the LDAP directory.
     pub async fn PolicyDBUpdateLDAP(&self, ctx: &Context, isAttach: bool,
         r: madmin::PolicyAssociationReq,
-    ) -> Result<(DateTime<Utc>, Vec<String>, Vec<String>)> {
+    ) -> Result<(crate::domain::kernel::gotime::Time, Vec<String>, Vec<String>)> {
         if !self.Initialized() {
             return Err(errServerNotInitialized.clone().into());
         }

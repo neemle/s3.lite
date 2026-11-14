@@ -39,7 +39,7 @@ impl SiteReplicationSys {
         }
 
         let mut latestID = String::new();
-        let mut lastUpdate = chrono::DateTime::<chrono::Utc>::default();
+        let mut lastUpdate = crate::domain::kernel::gotime::Time::default();
         let mut latestPolicyStat = srPolicyStatsSummary::default();
         for (dID, ss) in ps.iter() {
             if timeIsZero(&lastUpdate) {
@@ -96,7 +96,7 @@ impl SiteReplicationSys {
             return Ok(());
         }
         let mut latestID = String::new();
-        let mut lastUpdate = chrono::DateTime::<chrono::Utc>::default();
+        let mut lastUpdate = crate::domain::kernel::gotime::Time::default();
         let mut latestUserStat = srUserStatsSummary::default();
         for (dID, ss) in us.iter() {
             if timeIsZero(&lastUpdate) {
@@ -162,7 +162,7 @@ impl SiteReplicationSys {
         }
 
         let mut latestID = String::new();
-        let mut lastUpdate = chrono::DateTime::<chrono::Utc>::default();
+        let mut lastUpdate = crate::domain::kernel::gotime::Time::default();
         let mut latestGroupStat = srGroupStatsSummary::default();
         for (dID, ss) in gs.iter() {
             if timeIsZero(&lastUpdate) {
@@ -229,7 +229,7 @@ impl SiteReplicationSys {
             return Ok(());
         }
         let mut latestID = String::new();
-        let mut lastUpdate = chrono::DateTime::<chrono::Utc>::default();
+        let mut lastUpdate = crate::domain::kernel::gotime::Time::default();
         let mut latestUserStat = srUserStatsSummary::default();
         for (dID, ss) in us.iter() {
             if timeIsZero(&lastUpdate) {
