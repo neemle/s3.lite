@@ -1,4 +1,4 @@
-//! s3lite-sio: the DARE 1.0 / 2.0 stream encryption format of minio/sio (plus the small subset of
+//! s3lite-sio: the DARE 1.0 / 2.0 stream encryption format (plus the small subset of
 //! secure-io/sio-go, `Algorithm` / `Stream`, used for KMS-managed config encryption). Rank R0: the crate
 //! depends on no other s3lite crate.
 //!

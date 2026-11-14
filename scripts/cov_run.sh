@@ -13,7 +13,7 @@
 #   --html            also write an HTML report to .check/cov/<crate>/html
 #   --min-free-gb N   refuse to start when host C: has less free space (default 6; lib mode 14)
 # Environment: CARGO_BUILD_JOBS (default 3), SILO_TARGET_VOL (default silo-target; the llvm-cov target dir is
-# /cargo-target/llvm-cov INSIDE that volume, never a new volume), COV_BRANCH=1 (needs `cargo +nightly`, not in the
+# /cargo-target/llvm-cov-<crate> INSIDE that volume, never a new volume), COV_BRANCH=1 (needs `cargo +nightly`, not in the
 # image: stable has lines/functions/regions only), PYTHON.
 # Outputs: .check/cov/<crate>.summary.json (cargo llvm-cov --json --summary-only), slice sources in
 # .check/cov/slice/<crate>/.  Exit code: build/test failure or ratchet failure.
@@ -41,7 +41,7 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 
-COV_TARGET=/cargo-target/llvm-cov
+COV_TARGET=/cargo-target/llvm-cov-${NAME}
 OUT=.check/cov
 mkdir -p "$OUT"
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-3}"
