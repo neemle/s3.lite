@@ -56,7 +56,13 @@ fn goTimeParse(layout: &str, s: &str) -> Result<Time> {
     let re = regex::Regex::new(&pat).unwrap();
     let caps = match re.captures(s) {
         Some(c) => c,
-        None => return Err(anyhow!("parsing time \"{}\" as \"{}\": cannot parse", s, layout)),
+        // the exact text of Go's time.ParseError (which element failed, quoting) comes from the faithful time parser
+        None => {
+            return Err(match crate::vendor::time::Parse(layout, s) {
+                Err(e) => e,
+                Ok(_) => anyhow!("parsing time \"{}\" as \"{}\": cannot parse", s, layout),
+            })
+        }
     };
     let mut idx = 1;
     let year: i32 = caps[idx].parse()?;

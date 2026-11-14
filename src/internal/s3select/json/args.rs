@@ -139,7 +139,7 @@ impl<'de> Deserialize<'de> for ReaderArgs {
         match contentType.as_str() {
             document | lines => {}
             _ => {
-                return Err(<D::Error as serde::de::Error>::custom(format!("invalid ContentType '{}'", contentType)));
+                return Err(<D::Error as serde::de::Error>::custom(errInvalidJSONType(anyhow!("invalid ContentType '{}'", contentType)).ErrorMessage()));
             }
         }
         Ok(ReaderArgs { ContentType: contentType, unmarshaled: true })

@@ -197,7 +197,7 @@ impl sql::Record for Record {
                 r.KVS = v.clone();
                 Ok(())
             }
-            None => Err(anyhow!("cannot replace internal data in json record with type {}", "<unknown>")), // %T
+            None => Err(anyhow!("cannot replace internal data in json record with type {}", goTypeName(&k))), // %T
         }
     }
 
@@ -252,4 +252,17 @@ pub fn jsonFloat(f: f64) -> String {
         return format!("{}e+{:02}", mant, exp);
     }
     format!("{}", f)
+}
+
+// goTypeName - fmt's %T of the dynamic value the SQL evaluator hands to Replace
+fn goTypeName(k: &sql::any) -> &'static str {
+    match k.as_ref() {
+        None => "<nil>",
+        Some(v) if v.is::<f64>() => "float64",
+        Some(v) if v.is::<i64>() => "int64",
+        Some(v) if v.is::<String>() => "string",
+        Some(v) if v.is::<bool>() => "bool",
+        Some(v) if v.is::<Vec<u8>>() => "[]uint8",
+        _ => "<unknown>",
+    }
 }

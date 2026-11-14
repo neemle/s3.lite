@@ -50,7 +50,6 @@ impl Config {
     }
 
     /// Connect connect to ldap server.
-    // TODO(port): SRV record lookup (SRVRecordName "on"/"ldap"/"ldaps") needs a DNS SRV resolver, which is not available.
     pub fn Connect(&self) -> Result<goldap::Conn> {
         if !self.Enabled {
             return Err(anyhow!("ldap is not configured"));
@@ -77,7 +76,32 @@ impl Config {
         }
 
         // SRV Record lookup is enabled.
-        Err(anyhow!("DNS SRV Record lookup error: lookup {}: SRV record lookups are not supported", srvName))
+        self.connectSRV(&srvName)
+    }
+
+    // connectSRV - looks the servers up with a DNS SRV query and returns a connection to the first one that answers
+    fn connectSRV(&self, srvName: &str) -> Result<goldap::Conn> {
+        let (srvService, srvProto) = match self.SRVRecordName.as_str() {
+            "ldap" | "ldaps" => (self.SRVRecordName.as_str(), "tcp"),
+            _ => ("", ""),
+        };
+        let (_, addrs) = super::dns_srv::LookupSRV(srvService, srvProto, srvName)
+            .map_err(|err| anyhow!("DNS SRV Record lookup error: {}", err))?;
+
+        let mut errs: Vec<Error> = Vec::new();
+
+        // Return a connection to the first server to which we could connect.
+        for addr in &addrs {
+            match self.connect(&format!("{}:{}", addr.Target, addr.Port)) {
+                Ok(conn) => return Ok(conn),
+                Err(err) => errs.push(err),
+            }
+        }
+
+        // If none of the servers could connect, we all the errors.
+        let errMsgs: Vec<String> =
+            errs.iter().enumerate().map(|(i, e)| format!("Connect err to {}:{} - {}", addrs[i].Target, addrs[i].Port, e)).collect();
+        Err(anyhow!("could not connect to any LDAP server: {}", errMsgs.join("; ")))
     }
 
     /// LookupBind connects to LDAP server using the bind user credentials.

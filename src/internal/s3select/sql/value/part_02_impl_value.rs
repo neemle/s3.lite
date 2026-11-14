@@ -141,7 +141,7 @@ impl Value {
             ValueData::Time(x) => format!("{}", x),
             ValueData::Bytes(x) => {
                 let parts: Vec<String> = x.iter().map(|b| format!("0x{:x}", b)).collect();
-                format!("[]uint8{{{}}}", parts.join(", "))
+                format!("[]byte{{{}}}", parts.join(", "))
             }
             ValueData::Array(x) => {
                 let parts: Vec<String> = x.iter().map(|v| format!("sql.Value{{value:{}}}", v.String())).collect();

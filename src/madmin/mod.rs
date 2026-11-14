@@ -7,6 +7,7 @@ pub mod client;
 pub mod config_consts;
 pub mod encrypt;
 pub mod estream;
+pub mod gomap;
 pub mod heal;
 pub mod idp;
 pub mod info;

@@ -132,7 +132,9 @@ pub fn parseLimit(v: Option<&LitValue>) -> Result<i64> {
         None => Ok(-1),
         Some(v) if v.Int.is_none() => Err(errBadLimitSpecified()),
         Some(v) => {
-            let r = v.Int.unwrap() as i64;
+            // Go: int64(float64) of an out of range value is the x86-64 "integer indefinite" (math.MinInt64)
+            let f = v.Int.unwrap();
+            let r = if f >= -9.223372036854775808e18 && f < 9.223372036854775808e18 { f as i64 } else { i64::MIN };
             if r < 0 {
                 return Err(errBadLimitSpecified());
             }

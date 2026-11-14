@@ -3,6 +3,7 @@ use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use super::super::users::{is_epoch, ser_go_time, madmin_rawjson, str_newtype, UserInfo, GroupDesc, AddOrUpdateUserReq, GroupAddRemove};
 use super::*;
+use crate::madmin::gomap::GoMap;
 
 // ---------------------------------------------------------------------------------------------
 // IAM items
@@ -212,23 +213,25 @@ pub struct SRInfo {
     #[serde(rename = "DeploymentID")]
     pub DeploymentID: String,
     #[serde(rename = "Buckets")]
-    pub Buckets: HashMap<String, SRBucketInfo>, // map of bucket metadata info
+    pub Buckets: GoMap<String, SRBucketInfo>, // map of bucket metadata info
     #[serde(rename = "Policies")]
-    pub Policies: HashMap<String, SRIAMPolicy>, // map of IAM policy name to content
+    pub Policies: GoMap<String, SRIAMPolicy>, // map of IAM policy name to content
     #[serde(rename = "UserPolicies")]
-    pub UserPolicies: HashMap<String, SRPolicyMapping>, // map of username -> user policy mapping
+    pub UserPolicies: GoMap<String, SRPolicyMapping>, // map of username -> user policy mapping
     #[serde(rename = "UserInfoMap")]
-    pub UserInfoMap: HashMap<String, UserInfo>, // map of user name to UserInfo
+    pub UserInfoMap: GoMap<String, UserInfo>, // map of user name to UserInfo
     #[serde(rename = "GroupDescMap")]
-    pub GroupDescMap: HashMap<String, GroupDesc>, // map of group name to GroupDesc
+    pub GroupDescMap: GoMap<String, GroupDesc>, // map of group name to GroupDesc
     #[serde(rename = "GroupPolicies")]
-    pub GroupPolicies: HashMap<String, SRPolicyMapping>, // map of groupname -> group policy mapping
+    pub GroupPolicies: GoMap<String, SRPolicyMapping>, // map of groupname -> group policy mapping
+    #[serde(rename = "ReplicationCfg")]
+    pub ReplicationCfg: GoMap<String, serde_json::Value>, // map of bucket -> replication config (never populated by the server: always nil)
     #[serde(rename = "ILMExpiryRules")]
-    pub ILMExpiryRules: HashMap<String, ILMExpiryRule>, // map of ILM expiry rule ID -> rule
+    pub ILMExpiryRules: GoMap<String, ILMExpiryRule>, // map of ILM expiry rule ID -> rule
     #[serde(rename = "State")]
     pub State: SRStateInfo, // peer state
-    #[serde(rename = "metrics")]
-    pub Metrics: SRMetricsSummary,
+    #[serde(rename = "apiVersion", skip_serializing_if = "String::is_empty")]
+    pub APIVersion: String,
 }
 
 /// SRStatusOptions holds SR status options
@@ -270,20 +273,20 @@ pub struct SRBucketStatsSummary {
 
     #[serde(rename = "TagMismatch")]
     pub TagMismatch: bool,
+    #[serde(rename = "VersioningConfigMismatch")]
+    pub VersioningConfigMismatch: bool,
     #[serde(rename = "OLockConfigMismatch")]
     pub OLockConfigMismatch: bool,
     #[serde(rename = "PolicyMismatch")]
     pub PolicyMismatch: bool,
     #[serde(rename = "SSEConfigMismatch")]
     pub SSEConfigMismatch: bool,
-    #[serde(rename = "CorsCfgMismatch")]
-    pub CorsCfgMismatch: bool,
     #[serde(rename = "ReplicationCfgMismatch")]
     pub ReplicationCfgMismatch: bool,
     #[serde(rename = "QuotaCfgMismatch")]
     pub QuotaCfgMismatch: bool,
-    #[serde(rename = "VersioningConfigMismatch")]
-    pub VersioningConfigMismatch: bool,
+    #[serde(rename = "CorsCfgMismatch")]
+    pub CorsCfgMismatch: bool,
 
     #[serde(rename = "HasTagsSet")]
     pub HasTagsSet: bool,
@@ -293,12 +296,14 @@ pub struct SRBucketStatsSummary {
     pub HasPolicySet: bool,
     #[serde(rename = "HasSSECfgSet")]
     pub HasSSECfgSet: bool,
-    #[serde(rename = "HasCorsCfgSet")]
-    pub HasCorsCfgSet: bool,
     #[serde(rename = "HasReplicationCfg")]
     pub HasReplicationCfg: bool,
     #[serde(rename = "HasQuotaCfgSet")]
     pub HasQuotaCfgSet: bool,
+    #[serde(rename = "HasCorsCfgSet")]
+    pub HasCorsCfgSet: bool,
+    #[serde(rename = "APIVersion")]
+    pub APIVersion: String,
 }
 
 /// SRPolicyStatsSummary has status of policy replication
@@ -311,6 +316,8 @@ pub struct SRPolicyStatsSummary {
     pub PolicyMismatch: bool,
     #[serde(rename = "HasPolicy")]
     pub HasPolicy: bool,
+    #[serde(rename = "APIVersion")]
+    pub APIVersion: String,
 }
 
 /// SRUserStatsSummary has status of user replication
@@ -327,6 +334,8 @@ pub struct SRUserStatsSummary {
     pub HasUser: bool,
     #[serde(rename = "HasPolicyMapping")]
     pub HasPolicyMapping: bool,
+    #[serde(rename = "APIVersion")]
+    pub APIVersion: String,
 }
 
 /// SRGroupStatsSummary has status of group replication
@@ -343,6 +352,8 @@ pub struct SRGroupStatsSummary {
     pub GroupDescMismatch: bool,
     #[serde(rename = "HasPolicyMapping")]
     pub HasPolicyMapping: bool,
+    #[serde(rename = "APIVersion")]
+    pub APIVersion: String,
 }
 
 /// SRILMExpiryStatsSummary has status of ILM Expiry rules metadata replication
@@ -355,4 +366,6 @@ pub struct SRILMExpiryStatsSummary {
     pub ILMExpiryRuleMismatch: bool,
     #[serde(rename = "HasILMExpiryRules")]
     pub HasILMExpiryRules: bool,
+    #[serde(rename = "APIVersion")]
+    pub APIVersion: String,
 }

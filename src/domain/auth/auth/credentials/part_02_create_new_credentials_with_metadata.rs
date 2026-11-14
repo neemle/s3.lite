@@ -66,12 +66,35 @@ pub fn JWTSignWithAccessKey(
     use hmac::{Hmac, Mac};
     let enc = base64::engine::general_purpose::URL_SAFE_NO_PAD;
     let header = enc.encode(br#"{"alg":"HS512","typ":"JWT"}"#);
-    let claims = enc.encode(serde_json::to_vec(m)?);
+    // json.Marshal of a map[string]interface{} sorts the keys, at every nesting level, and escapes <, >, & (and U+2028/9)
+    // as \u00XX; those characters can only occur inside strings
+    let json = serde_json::to_string(&sortedClaims(m))?;
+    let json = json
+        .replace('<', "\\u003c")
+        .replace('>', "\\u003e")
+        .replace('&', "\\u0026")
+        .replace('\u{2028}', "\\u2028")
+        .replace('\u{2029}', "\\u2029");
+    let claims = enc.encode(json.as_bytes());
     let signing = format!("{}.{}", header, claims);
     let mut mac = Hmac::<sha2::Sha512>::new_from_slice(tokenSecret.as_bytes())?;
     mac.update(signing.as_bytes());
     let sig = enc.encode(mac.finalize().into_bytes());
     Ok(format!("{}.{}", signing, sig))
+}
+
+// sortedClaims - the claims with the keys of every object in sorted order (Go marshals maps that way, MapClaims included)
+fn sortedClaims(m: &serde_json::Map<String, serde_json::Value>) -> serde_json::Map<String, serde_json::Value> {
+    fn sortValue(v: &serde_json::Value) -> serde_json::Value {
+        match v {
+            serde_json::Value::Object(o) => serde_json::Value::Object(sortedClaims(o)),
+            serde_json::Value::Array(a) => serde_json::Value::Array(a.iter().map(sortValue).collect()),
+            other => other.clone(),
+        }
+    }
+    let mut keys: Vec<&String> = m.keys().collect();
+    keys.sort();
+    keys.into_iter().map(|k| (k.clone(), sortValue(&m[k]))).collect()
 }
 
 /// ExtractClaims extracts JWT claims from a security token using a secret key

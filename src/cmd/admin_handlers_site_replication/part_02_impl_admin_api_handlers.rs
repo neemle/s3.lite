@@ -52,7 +52,7 @@ impl adminAPIHandlers {
         }
         if !replicateILMExpiry {
             // explicitly send nil for ILMExpiryStats
-            info.ILMExpiryStats = HashMap::new();
+            info.ILMExpiryStats = crate::madmin::gomap::GoMap::nil();
         }
 
         // json.NewEncoder(w).Encode(info)

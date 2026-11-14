@@ -295,7 +295,8 @@ impl decoderCore {
                 }
                 self.scratch.add(c);
             }
-            c = self.next();
+            // Go: `for ; c >= '0' && c <= '9'; c = d.next() { add }` -- after a sign the first digit is added a second
+            // time (1e+5 reads as 1e+55); without a sign the loop starts at the first digit of the exponent
             while c >= b'0' && c <= b'9' {
                 self.scratch.add(c);
                 c = self.next();

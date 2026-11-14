@@ -264,7 +264,8 @@ impl S3Select {
 
                         // var stErr bzip2.StructuralError
                         // if errors.As(err, &stErr) {
-                        if errors_Is_compressorErr(&err) {
+                        // the compressor sentinels can only come from a compressor: never for CompressionType NONE
+                        if self.Input.CompressionType != noneType && errors_Is_compressorErr(&err) {
                             return Err(errInvalidCompression(Some(err), self.Input.CompressionType).into());
                         }
                         // Test these compressor errors
@@ -336,10 +337,12 @@ impl S3Select {
 
                 let res = (|| -> Result<()> {
                     bufioWriter.Reset();
+                    // Go indexes []rune(arg)[0] here: an empty delimiter is a runtime panic (index out of range)
+                    let first = |s: &str| s.chars().next().ok_or_else(|| anyhow!("runtime error: index out of range [0] with length 0"));
                     let opts = sql::WriteCSVOpts {
-                        FieldDelimiter: self.Output.CSVArgs.FieldDelimiter.chars().next().unwrap(),
-                        Quote: self.Output.CSVArgs.QuoteCharacter.chars().next().unwrap(),
-                        QuoteEscape: self.Output.CSVArgs.QuoteEscapeCharacter.chars().next().unwrap(),
+                        FieldDelimiter: first(&self.Output.CSVArgs.FieldDelimiter)?,
+                        Quote: first(&self.Output.CSVArgs.QuoteCharacter)?,
+                        QuoteEscape: first(&self.Output.CSVArgs.QuoteEscapeCharacter)?,
                         AlwaysQuote: self.Output.CSVArgs.QuoteFields.eq_ignore_ascii_case("always"),
                     };
                     record.WriteCSV(&mut bufioWriter, opts)?;

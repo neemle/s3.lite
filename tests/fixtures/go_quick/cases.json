@@ -1,0 +1,339 @@
+{
+ "load": [
+  {
+   "input": "{\"version\":\"33\",\"name\":\"a\",\"count\":1,\"ratio\":1.5,\"on\":true,\"tags\":[\"x\",\"y\"],\"in\":{\"a\":2,\"b\":[\"p\"]},\"m\":{\"k\":\"v\",\"a\":\"b\"}}",
+   "ok": true,
+   "remarshal": "{\"version\":\"33\",\"name\":\"a\",\"count\":1,\"ratio\":1.5,\"on\":true,\"tags\":[\"x\",\"y\"],\"in\":{\"a\":2,\"b\":[\"p\"]},\"m\":{\"a\":\"b\",\"k\":\"v\"}}",
+   "version": "33"
+  },
+  {
+   "input": "{\n\t\"version\": \"33\",\n\t\"name\": \"<b>&amp;</b>\",\n\t\"count\": 7\n}\n",
+   "ok": true,
+   "remarshal": "{\"version\":\"33\",\"name\":\"\\u003cb\\u003e\\u0026amp;\\u003c/b\\u003e\",\"count\":7,\"ratio\":0,\"on\":false,\"tags\":null,\"in\":{\"a\":0,\"b\":null},\"m\":null}",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":\"33\",\"name\":\"\u2028\u2029\"}",
+   "ok": true,
+   "remarshal": "{\"version\":\"33\",\"name\":\"\\u2028\\u2029\",\"count\":0,\"ratio\":0,\"on\":false,\"tags\":null,\"in\":{\"a\":0,\"b\":null},\"m\":null}",
+   "version": "33"
+  },
+  {
+   "input": "{}",
+   "ok": true,
+   "remarshal": "{\"version\":\"\",\"name\":\"\",\"count\":0,\"ratio\":0,\"on\":false,\"tags\":null,\"in\":{\"a\":0,\"b\":null},\"m\":null}"
+  },
+  {
+   "input": "{\"VERSION\":\"1\"}",
+   "ok": true,
+   "remarshal": "{\"version\":\"1\",\"name\":\"\",\"count\":0,\"ratio\":0,\"on\":false,\"tags\":null,\"in\":{\"a\":0,\"b\":null},\"m\":null}",
+   "version": "1"
+  },
+  {
+   "input": "{\"Version\":\"2\",\"NAME\":\"n\"}",
+   "ok": true,
+   "remarshal": "{\"version\":\"2\",\"name\":\"n\",\"count\":0,\"ratio\":0,\"on\":false,\"tags\":null,\"in\":{\"a\":0,\"b\":null},\"m\":null}",
+   "version": "2"
+  },
+  {
+   "input": "{\"version\":\"33\",\"unknown\":1}",
+   "ok": true,
+   "remarshal": "{\"version\":\"33\",\"name\":\"\",\"count\":0,\"ratio\":0,\"on\":false,\"tags\":null,\"in\":{\"a\":0,\"b\":null},\"m\":null}",
+   "version": "33"
+  },
+  {
+   "input": "null",
+   "ok": true,
+   "remarshal": "{\"version\":\"\",\"name\":\"\",\"count\":0,\"ratio\":0,\"on\":false,\"tags\":null,\"in\":{\"a\":0,\"b\":null},\"m\":null}"
+  },
+  {
+   "input": "[]",
+   "ok": false,
+   "err": "unable to parse JSON, type 'array' cannot be converted into the Go 'main.Cfg' type",
+   "versionErr": "unable to parse JSON, type 'array' cannot be converted into the Go 'struct { Version string }' type"
+  },
+  {
+   "input": "\"str\"",
+   "ok": false,
+   "err": "unable to parse JSON, type 'string' cannot be converted into the Go 'main.Cfg' type",
+   "versionErr": "unable to parse JSON, type 'string' cannot be converted into the Go 'struct { Version string }' type"
+  },
+  {
+   "input": "5",
+   "ok": false,
+   "err": "unable to parse JSON, type 'number' cannot be converted into the Go 'main.Cfg' type",
+   "versionErr": "unable to parse JSON, type 'number' cannot be converted into the Go 'struct { Version string }' type"
+  },
+  {
+   "input": "",
+   "ok": false,
+   "err": "unable to parse JSON schema due to a syntax error at '    1:   <<<<'",
+   "versionErr": "unable to parse JSON schema due to a syntax error at '    1:   <<<<'"
+  },
+  {
+   "input": " ",
+   "ok": false,
+   "err": "unable to parse JSON schema due to a syntax error at '    1:    <<<<'",
+   "versionErr": "unable to parse JSON schema due to a syntax error at '    1:    <<<<'"
+  },
+  {
+   "input": "{",
+   "ok": false,
+   "err": "unable to parse JSON schema due to a syntax error at '    1: {  <<<<'",
+   "versionErr": "unable to parse JSON schema due to a syntax error at '    1: {  <<<<'"
+  },
+  {
+   "input": "{\"version\"",
+   "ok": false,
+   "err": "unable to parse JSON schema due to a syntax error at '    1: {\"version\"  <<<<'",
+   "versionErr": "unable to parse JSON schema due to a syntax error at '    1: {\"version\"  <<<<'"
+  },
+  {
+   "input": "{\"version\":",
+   "ok": false,
+   "err": "unable to parse JSON schema due to a syntax error at '    1: {\"version\":  <<<<'",
+   "versionErr": "unable to parse JSON schema due to a syntax error at '    1: {\"version\":  <<<<'"
+  },
+  {
+   "input": "{\"version\":\"33\"",
+   "ok": false,
+   "err": "unable to parse JSON schema due to a syntax error at '    1: ersion\":\"33\"  <<<<'",
+   "versionErr": "unable to parse JSON schema due to a syntax error at '    1: ersion\":\"33\"  <<<<'"
+  },
+  {
+   "input": "{\"version\":\"33\",}",
+   "ok": false,
+   "err": "unable to parse JSON schema due to a syntax error at '    1: sion\":\"33\",}  <<<<'",
+   "versionErr": "unable to parse JSON schema due to a syntax error at '    1: sion\":\"33\",}  <<<<'"
+  },
+  {
+   "input": "{\"version\":\"33\" \"name\":\"x\"}",
+   "ok": false,
+   "err": "unable to parse JSON schema due to a syntax error at '    1: sion\":\"33\" \"  <<<<'",
+   "versionErr": "unable to parse JSON schema due to a syntax error at '    1: sion\":\"33\" \"  <<<<'"
+  },
+  {
+   "input": "{version:\"33\"}",
+   "ok": false,
+   "err": "unable to parse JSON schema due to a syntax error at '    1: {v  <<<<'",
+   "versionErr": "unable to parse JSON schema due to a syntax error at '    1: {v  <<<<'"
+  },
+  {
+   "input": "{\n\t\"version\": \"33\",\n\t\"name\": ,\n}",
+   "ok": false,
+   "err": "unable to parse JSON schema due to a syntax error at '    3:  \t\"name\": ,  <<<<'",
+   "versionErr": "unable to parse JSON schema due to a syntax error at '    3:  \t\"name\": ,  <<<<'"
+  },
+  {
+   "input": "{\n  \"version\": \"33\"\n  \"name\": \"x\"\n}",
+   "ok": false,
+   "err": "unable to parse JSON schema due to a syntax error at '    3:   \"  <<<<'",
+   "versionErr": "unable to parse JSON schema due to a syntax error at '    3:   \"  <<<<'"
+  },
+  {
+   "input": "{\r\n\"version\": \"33\",\r\n\"count\": x\r\n}",
+   "ok": false,
+   "err": "unable to parse JSON schema due to a syntax error at '    1: {  <<<<'",
+   "versionErr": "unable to parse JSON schema due to a syntax error at '    1: {  <<<<'"
+  },
+  {
+   "input": "{\"version\":\"33\",\"count\":\"1\"}",
+   "ok": false,
+   "err": "unable to parse JSON, type 'string' cannot be converted into the Go 'int' type",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":\"33\",\"count\":1.5}",
+   "ok": false,
+   "err": "unable to parse JSON, type 'number 1.5' cannot be converted into the Go 'int' type",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":\"33\",\"count\":true}",
+   "ok": false,
+   "err": "unable to parse JSON, type 'bool' cannot be converted into the Go 'int' type",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":\"33\",\"count\":[1]}",
+   "ok": false,
+   "err": "unable to parse JSON, type 'array' cannot be converted into the Go 'int' type",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":\"33\",\"count\":{}}",
+   "ok": false,
+   "err": "unable to parse JSON, type 'object' cannot be converted into the Go 'int' type",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":\"33\",\"name\":1}",
+   "ok": false,
+   "err": "unable to parse JSON, type 'number' cannot be converted into the Go 'string' type",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":\"33\",\"name\":true}",
+   "ok": false,
+   "err": "unable to parse JSON, type 'bool' cannot be converted into the Go 'string' type",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":\"33\",\"name\":[\"a\"]}",
+   "ok": false,
+   "err": "unable to parse JSON, type 'array' cannot be converted into the Go 'string' type",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":\"33\",\"on\":\"yes\"}",
+   "ok": false,
+   "err": "unable to parse JSON, type 'string' cannot be converted into the Go 'bool' type",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":\"33\",\"on\":1}",
+   "ok": false,
+   "err": "unable to parse JSON, type 'number' cannot be converted into the Go 'bool' type",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":\"33\",\"ratio\":\"x\"}",
+   "ok": false,
+   "err": "unable to parse JSON, type 'string' cannot be converted into the Go 'float64' type",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":\"33\",\"tags\":\"x\"}",
+   "ok": false,
+   "err": "unable to parse JSON, type 'string' cannot be converted into the Go '[]string' type",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":\"33\",\"tags\":[1]}",
+   "ok": false,
+   "err": "unable to parse JSON, type 'number' cannot be converted into the Go 'string' type",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":\"33\",\"in\":[]}",
+   "ok": false,
+   "err": "unable to parse JSON, type 'array' cannot be converted into the Go 'main.Inner' type",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":\"33\",\"in\":{\"a\":\"s\"}}",
+   "ok": false,
+   "err": "unable to parse JSON, type 'string' cannot be converted into the Go 'int' type",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":\"33\",\"m\":[]}",
+   "ok": false,
+   "err": "unable to parse JSON, type 'array' cannot be converted into the Go 'map[string]string' type",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":\"33\",\"m\":{\"k\":1}}",
+   "ok": false,
+   "err": "unable to parse JSON, type 'number' cannot be converted into the Go 'string' type",
+   "version": "33"
+  },
+  {
+   "input": "{\"version\":33}",
+   "ok": false,
+   "err": "unable to parse JSON, type 'number' cannot be converted into the Go 'string' type",
+   "versionErr": "unable to parse JSON, type 'number' cannot be converted into the Go 'string' type"
+  },
+  {
+   "input": "{\"version\":null}",
+   "ok": true,
+   "remarshal": "{\"version\":\"\",\"name\":\"\",\"count\":0,\"ratio\":0,\"on\":false,\"tags\":null,\"in\":{\"a\":0,\"b\":null},\"m\":null}"
+  },
+  {
+   "input": "{\"version\":[\"33\"]}",
+   "ok": false,
+   "err": "unable to parse JSON, type 'array' cannot be converted into the Go 'string' type",
+   "versionErr": "unable to parse JSON, type 'array' cannot be converted into the Go 'string' type"
+  },
+  {
+   "input": "{\"version\":\"33\",\"name\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",}",
+   "ok": false,
+   "err": "unable to parse JSON schema due to a syntax error at '    1: xxxxxxxxx\",}  <<<<'",
+   "versionErr": "unable to parse JSON schema due to a syntax error at '    1: xxxxxxxxx\",}  <<<<'"
+  },
+  {
+   "input": "{\"version\":\"33\",\"name\":\"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\" 1}",
+   "ok": false,
+   "err": "unable to parse JSON schema due to a syntax error at '    1: yyyyyyyyy\" 1  <<<<'",
+   "versionErr": "unable to parse JSON schema due to a syntax error at '    1: yyyyyyyyy\" 1  <<<<'"
+  },
+  {
+   "input": "{\"version\":\"33\",\n\"name\":\"ok\",\n\t\t\"count\": 5 5}",
+   "ok": false,
+   "err": "unable to parse JSON schema due to a syntax error at '    3: \"count\": 5 5  <<<<'",
+   "versionErr": "unable to parse JSON schema due to a syntax error at '    3: \"count\": 5 5  <<<<'"
+  },
+  {
+   "input": "﻿{\"version\":\"33\"}",
+   "ok": false,
+   "err": "unable to parse JSON schema due to a syntax error at '    1: ﻿  <<<<'",
+   "versionErr": "unable to parse JSON schema due to a syntax error at '    1: ﻿  <<<<'"
+  },
+  {
+   "input": "{\"version\":\"33\"}   x",
+   "ok": false,
+   "err": "unable to parse JSON schema due to a syntax error at '    1: n\":\"33\"}   x  <<<<'",
+   "versionErr": "unable to parse JSON schema due to a syntax error at '    1: n\":\"33\"}   x  <<<<'"
+  },
+  {
+   "input": "{\"version\":\"33\"}{\"version\":\"34\"}",
+   "ok": false,
+   "err": "unable to parse JSON schema due to a syntax error at '    1: sion\":\"33\"}{  <<<<'",
+   "versionErr": "unable to parse JSON schema due to a syntax error at '    1: sion\":\"33\"}{  <<<<'"
+  },
+  {
+   "input": "<missing file>",
+   "ok": false,
+   "err": "open <dir>/does-not-exist.json: no such file or directory"
+  }
+ ],
+ "save": [
+  {
+   "name": "first",
+   "file": "{\n\t\"version\": \"33\",\n\t\"name\": \"\\u003cfirst\\u003e\\u0026\",\n\t\"count\": 1,\n\t\"ratio\": 2.5,\n\t\"on\": true,\n\t\"tags\": [\n\t\t\"a\",\n\t\t\"b\"\n\t],\n\t\"in\": {\n\t\t\"a\": 3,\n\t\t\"b\": [\n\t\t\t\"x\"\n\t\t]\n\t},\n\t\"m\": {\n\t\t\"a\": \"2\",\n\t\t\"z\": \"1\"\n\t}\n}",
+   "fileMode": "0600",
+   "dirMode": "0700"
+  },
+  {
+   "name": "second",
+   "file": "{\n\t\"version\": \"34\",\n\t\"name\": \"second\",\n\t\"count\": 0,\n\t\"ratio\": 0,\n\t\"on\": false,\n\t\"tags\": null,\n\t\"in\": {\n\t\t\"a\": 0,\n\t\t\"b\": null\n\t},\n\t\"m\": null\n}",
+   "old": "{\n\t\"version\": \"33\",\n\t\"name\": \"\\u003cfirst\\u003e\\u0026\",\n\t\"count\": 1,\n\t\"ratio\": 2.5,\n\t\"on\": true,\n\t\"tags\": [\n\t\t\"a\",\n\t\t\"b\"\n\t],\n\t\"in\": {\n\t\t\"a\": 3,\n\t\t\"b\": [\n\t\t\t\"x\"\n\t\t]\n\t},\n\t\"m\": {\n\t\t\"a\": \"2\",\n\t\t\"z\": \"1\"\n\t}\n}",
+   "fileMode": "0600",
+   "dirMode": "0600"
+  },
+  {
+   "name": "check_map",
+   "err": "interface must be struct type"
+  },
+  {
+   "name": "check_string",
+   "err": "interface must be struct type"
+  },
+  {
+   "name": "check_int",
+   "err": "interface must be struct type"
+  },
+  {
+   "name": "check_nover",
+   "err": "struct ‘NoVer’ must have field ‘Version’"
+  },
+  {
+   "name": "check_badver",
+   "err": "‘Version’ field in struct ‘BadVer’ must be a string type"
+  },
+  {
+   "name": "string",
+   "file": "{\n\t\"version\": \"33\",\n\t\"name\": \"\\u003cfirst\\u003e\\u0026\",\n\t\"count\": 1,\n\t\"ratio\": 2.5,\n\t\"on\": true,\n\t\"tags\": [\n\t\t\"a\",\n\t\t\"b\"\n\t],\n\t\"in\": {\n\t\t\"a\": 3,\n\t\t\"b\": [\n\t\t\t\"x\"\n\t\t]\n\t},\n\t\"m\": {\n\t\t\"a\": \"2\",\n\t\t\"z\": \"1\"\n\t}\n}"
+  }
+ ]
+}

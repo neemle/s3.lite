@@ -176,7 +176,7 @@ impl<'a> Ctx<'a> {
             c.lit("[")?;
             let v = c.tok("Int")?;
             c.lit("]")?;
-            v.parse::<i64>().ok()
+            engine::parse_int_base0(&v).ok()
         }) {
             return Some(JSONPathElement { Index: Some(i), ..Default::default() });
         }

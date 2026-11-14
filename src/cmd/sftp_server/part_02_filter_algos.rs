@@ -185,9 +185,9 @@ pub async fn startSFTPServer(args: Vec<String>) {
         Port: port,
         // OpensSSH default handshake timeout is 2 minutes.
         SSHHandshakeDeadline: Duration::from_secs(2 * 60),
-        Logger: Arc::new(sftpLogger {}),
-        SSHConfig: Arc::new(sshConfig),
-        HandleSFTPSession: Arc::new(handleSFTPSession),
+        Logger: Some(Arc::new(sftpLogger {})),
+        SSHConfig: Some(Arc::new(sshConfig)),
+        HandleSFTPSession: Some(Arc::new(handleSFTPSession)),
         ..Default::default()
     }) {
         Ok(s) => s,

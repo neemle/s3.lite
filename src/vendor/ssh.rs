@@ -219,35 +219,50 @@ impl CertChecker {
             }
         }
         for opt in cert.Permissions.CriticalOptions.keys() {
-            if !self.SupportedCriticalOptions.iter().any(|o| o == opt) {
+            // sourceAddressCriticalOption will be enforced by serverAuthenticate
+            if opt != "source-address" && !self.SupportedCriticalOptions.iter().any(|o| o == opt) {
                 return Err(anyhow!("ssh: unsupported critical option {:?} in certificate", opt));
             }
         }
+        if !cert.ValidPrincipals.is_empty() && !cert.ValidPrincipals.iter().any(|p| p == principal) {
+            let all: Vec<String> = cert.ValidPrincipals.iter().map(|p| format!("{:?}", p)).collect();
+            return Err(anyhow!(
+                "ssh: principal {:?} not in the set of valid principals for given certificate: [{}]",
+                principal,
+                all.join(" ")
+            ));
+        }
+        self.checkValidity(cert)?;
+        let key = cert.SignatureKey.as_ref().ok_or_else(|| anyhow!("ssh: certificate signature does not verify"))?;
+        let sig = cert.Signature.as_ref().ok_or_else(|| anyhow!("ssh: certificate signature does not verify"))?;
+        key.Verify(&cert.bytesForSigning(), sig).map_err(|_| anyhow!("ssh: certificate signature does not verify"))
+    }
+
+    // checkValidity - the ValidAfter / ValidBefore window against the clock (a ValidBefore of CertTimeInfinity never expires)
+    fn checkValidity(&self, cert: &Certificate) -> Result<()> {
         let now = match &self.Clock {
             Some(c) => c(),
             None => SystemTime::now(),
         };
-        let unixNow = now.duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-        if unixNow >= cert.ValidBefore && cert.ValidBefore != u64::MAX {
-            return Err(anyhow!("ssh: cert has expired"));
-        }
-        if unixNow < cert.ValidAfter {
+        let unixNow = now.duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+        if (cert.ValidAfter as i64) < 0 || unixNow < cert.ValidAfter as i64 {
             return Err(anyhow!("ssh: cert is not yet valid"));
         }
-        if !principal.is_empty() {
-            let mut found = false;
-            for p in cert.ValidPrincipals.iter() {
-                if p == principal {
-                    found = true;
-                    break;
-                }
-            }
-            if !found {
-                return Err(anyhow!("ssh: certificate is not valid for principal {:?}", principal));
-            }
+        let before = cert.ValidBefore as i64;
+        if cert.ValidBefore != u64::MAX && (unixNow >= before || before < 0) {
+            return Err(anyhow!("ssh: cert has expired"));
         }
-        // TODO(port): verify cert.Signature over the certificate body with cert.SignatureKey
         Ok(())
+    }
+}
+
+impl Certificate {
+    // bytesForSigning - the certificate wire data without the signature field (the trailing signature length is dropped)
+    fn bytesForSigning(&self) -> Vec<u8> {
+        let mut c2 = self.clone();
+        c2.Signature = None;
+        let out = c2.Marshal();
+        out[..out.len().saturating_sub(4)].to_vec()
     }
 }
 
@@ -630,6 +645,23 @@ pub fn ParsePrivateKey(pemBytes: &[u8]) -> Result<Signer> {
         }
         other => Err(anyhow!("ssh: unsupported key type {:?}", other)),
     }
+}
+
+/// SessionHandler is invoked for every authenticated session channel that requested the "sftp" subsystem.
+pub type SessionHandler = Arc<dyn Fn(Channel, Arc<ServerConn>) + Send + Sync>;
+
+/// serve_connection - the SSH server side of one accepted connection (ssh.NewServerConn plus the channel loop of
+/// silo-pkg/sftp.handleConnection). `log(tag, msg, err)` reports session level events, `handler` receives every channel
+/// that requested the "sftp" subsystem.
+pub async fn serve_connection(
+    stream: tokio::net::TcpStream,
+    remote: std::net::SocketAddr,
+    cfg: Arc<ServerConfig>,
+    log: Arc<dyn Fn(&str, &str, Option<&Error>) + Send + Sync>,
+    handler: SessionHandler,
+) -> Result<()> {
+    drop(stream);
+    Err(anyhow!("ssh: the SSH server transport is not implemented in this build (connection from {})", remote))
 }
 
 #[cfg(test)]

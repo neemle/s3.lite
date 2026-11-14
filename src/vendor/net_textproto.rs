@@ -91,9 +91,16 @@ pub fn TrimBytes(b: &[u8]) -> Vec<u8> {
 
 /// A MIMEHeader represents a MIME-style header mapping keys to sets of values.
 /// It is also the representation of net/http's `Header` (net_http::Header is an alias of this type).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(transparent)]
 pub struct MIMEHeader(pub StdHashMap<String, Vec<String>>);
+
+// encoding/json writes map keys sorted; a nil Header (and a nil value slice) is `null`.
+impl Serialize for MIMEHeader {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+        s.collect_map(self.0.iter().collect::<std::collections::BTreeMap<_, _>>())
+    }
+}
 
 impl Deref for MIMEHeader {
     type Target = StdHashMap<String, Vec<String>>;

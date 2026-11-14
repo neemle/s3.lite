@@ -49,7 +49,7 @@ impl SiteReplicationSys {
         }
         let peerSMetricsList = globalNotificationSys.GetClusterSiteMetrics(&GlobalContext).await;
         let mut sm = madmin::SRMetricsSummary::default();
-        sm.Metrics = HashMap::new();
+        sm.Metrics = crate::madmin::gomap::GoMap::make();
 
         for peer in peerSMetricsList.iter() {
             sm.ActiveWorkers.Avg += peer.ActiveWorkers.Avg;
@@ -93,8 +93,8 @@ impl SiteReplicationSys {
                 for (k, v) in v.Failed.ErrCounts.iter() {
                     *v2.Failed.ErrCounts.entry(k.clone()).or_default() += *v;
                 }
-                if v2.XferStats.is_empty() {
-                    v2.XferStats = HashMap::new();
+                if v2.XferStats.is_nil() {
+                    v2.XferStats = crate::madmin::gomap::GoMap::make();
                 }
                 for (rm, x) in v.XferStats.iter() {
                     let mut x2 = v2.XferStats.get(&replication::MetricName::from(rm.clone())).cloned().unwrap_or_default();

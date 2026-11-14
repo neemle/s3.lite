@@ -203,7 +203,8 @@ impl CompressionType {
 impl<'de> Deserialize<'de> for CompressionType {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
         let s = String::deserialize(deserializer)?;
-        CompressionType::fromString(&s).map_err(|e| D::Error::custom(stashS3Error(e)))
+        // InputSerialization.UnmarshalXML wraps the error of the nested CompressionType decode in errMalformedXML
+        CompressionType::fromString(&s).map_err(|e| D::Error::custom(stashS3Error(errMalformedXML(Some(e)).into())))
     }
 }
 

@@ -25,6 +25,7 @@ use crate::vendor::xsync;
 use futures::future::BoxFuture;
 use futures::FutureExt;
 use super::*;
+use crate::madmin::gomap::GoMap;
 
 impl SiteReplicationSys {
     /// SiteReplicationMetaInfo returns the metadata info on buckets, policies etc for the replicated site
@@ -39,8 +40,9 @@ impl SiteReplicationSys {
                 let st = self.state.read();
                 info.State = madmin::SRStateInfo {
                     Name: st.Name.clone(),
-                    Peers: st.Peers.clone(),
+                    Peers: st.Peers.clone().into(),
                     UpdatedAt: st.UpdatedAt,
+                    ..Default::default()
                 };
             }
         }
@@ -63,7 +65,7 @@ impl SiteReplicationSys {
                     Err(err) => return Err(errSRBackendIssue(err).into()),
                 };
             }
-            info.Buckets = HashMap::with_capacity(buckets.len());
+            info.Buckets = GoMap::make();
             for bucketInfo in buckets.iter() {
                 let bucket = bucketInfo.Name.clone();
                 let bucketExists = timeIsZero(&bucketInfo.Deleted) || (!timeIsZero(&bucketInfo.Created) && bucketInfo.Created > bucketInfo.Deleted);
@@ -189,7 +191,7 @@ impl SiteReplicationSys {
                     Err(err) => return Err(errSRBackendIssue(err).into()),
                 };
             }
-            info.Policies = HashMap::with_capacity(allPolicies.len());
+            info.Policies = GoMap::make();
             for (pname, policyDoc) in allPolicies.iter() {
                 let policyJSON = match serde_json::to_vec(&policyDoc.Policy) {
                     Ok(p) => p,
@@ -199,7 +201,7 @@ impl SiteReplicationSys {
             }
         }
         if opts.ILMExpiryRules || opts.Entity == madmin::SRILMExpiryRuleEntity {
-            info.ILMExpiryRules = HashMap::new();
+            info.ILMExpiryRules = GoMap::make();
             let buckets = match objAPI.ListBuckets(&GlobalContext, BucketOptions { Deleted: opts.ShowDeleted, ..Default::default() }).await {
                 Ok(b) => b,
                 Err(err) => return Err(errSRBackendIssue(err).into()),
@@ -275,7 +277,7 @@ impl SiteReplicationSys {
                     return Err(errSRBackendIssue(svcErr).into());
                 }
             }
-            info.UserPolicies = HashMap::with_capacity(userPolicyMap.Size());
+            info.UserPolicies = GoMap::make();
             let mut addPolicy = |t: IAMUserType, mp: &xsync::MapOf<String, MappedPolicy>| {
                 mp.Range(|k: String, mp: MappedPolicy| {
                     info.UserPolicies.insert(
@@ -295,7 +297,7 @@ impl SiteReplicationSys {
             addPolicy(stsUser, &stsPolicyMap);
             addPolicy(svcUser, &svcPolicyMap);
 
-            info.UserInfoMap = HashMap::new();
+            info.UserInfoMap = GoMap::make();
             if opts.Entity == madmin::SRUserEntity {
                 if let Ok(ui) = globalIAMSys.GetUserInfo(&GlobalContext, &opts.EntityValue).await {
                     info.UserInfoMap.insert(opts.EntityValue.clone(), ui);
@@ -355,7 +357,7 @@ impl SiteReplicationSys {
                 }
             }
 
-            info.GroupPolicies = HashMap::with_capacity(groupPolicyMap.Size());
+            info.GroupPolicies = GoMap::make();
             groupPolicyMap.Range(|group: String, mp: MappedPolicy| {
                 info.GroupPolicies.insert(
                     group.clone(),
@@ -369,7 +371,7 @@ impl SiteReplicationSys {
                 );
                 true
             });
-            info.GroupDescMap = HashMap::new();
+            info.GroupDescMap = GoMap::make();
             if opts.Entity == madmin::SRGroupEntity {
                 if let Ok(gd) = globalIAMSys.GetGroupDescription(&opts.EntityValue).await {
                     info.GroupDescMap.insert(opts.EntityValue.clone(), gd);

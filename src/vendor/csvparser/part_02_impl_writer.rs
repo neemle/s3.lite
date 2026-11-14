@@ -12,6 +12,10 @@ impl<'a> Writer<'a> {
 
     /// Write writes a single CSV record to w along with any necessary quoting.
     pub fn Write(&mut self, record: &[String]) -> Result<()> {
+        // validDelim: not NUL, `"`, CR, LF or the replacement character
+        if matches!(self.Comma, '\0' | '"' | '\r' | '\n' | '\u{FFFD}') {
+            return Err(anyhow!("csv: invalid field or comment delimiter"));
+        }
         for (n, field) in record.iter().enumerate() {
             if n > 0 {
                 self.put(self.Comma);
@@ -23,13 +27,11 @@ impl<'a> Writer<'a> {
                 self.buf.extend_from_slice(field.as_bytes());
                 continue;
             }
-            if self.Quote != '\0' {
-                self.put(self.Quote);
-            }
+            // a NUL quote character is an ordinary quote character (S3 Select output with an empty <QuoteCharacter/>)
+            self.put(self.Quote);
             for c in field.chars() {
-                if self.Quote != '\0' && c == self.Quote {
-                    let esc = if self.QuoteEscape == '\0' { self.Quote } else { self.QuoteEscape };
-                    self.put(esc);
+                if c == self.Quote {
+                    self.put(self.QuoteEscape);
                     self.put(c);
                 } else if c == '\r' {
                     if !self.UseCRLF {
@@ -45,9 +47,7 @@ impl<'a> Writer<'a> {
                     self.put(c);
                 }
             }
-            if self.Quote != '\0' {
-                self.put(self.Quote);
-            }
+            self.put(self.Quote);
         }
         if self.UseCRLF {
             self.buf.extend_from_slice(b"\r\n");
@@ -89,7 +89,8 @@ impl<'a> Writer<'a> {
 
     /// fieldNeedsQuotes reports whether our field must be enclosed in quotes.
     pub(super) fn fieldNeedsQuotes(&self, field: &str) -> bool {
-        if self.Quote == '\0' || field.is_empty() {
+        // a NUL quote character is an ordinary quote character (the S3 Select output with an empty <QuoteCharacter/>)
+        if field.is_empty() {
             return false;
         }
         if field == "\\." {

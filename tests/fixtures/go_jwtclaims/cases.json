@@ -1,0 +1,64 @@
+[
+ {
+  "accessKey": "AKTEST0001",
+  "secret": "super-secret-key-AKTEST0001",
+  "claims": {
+   "exp": 1893456000,
+   "parent": "root",
+   "sa-policy": "inherited-policy"
+  },
+  "token": "eyJhbGciOiJIUzUxMiIsInR5cCI6IkpXVCJ9.eyJhY2Nlc3NLZXkiOiJBS1RFU1QwMDAxIiwiZXhwIjoxODkzNDU2MDAwLCJwYXJlbnQiOiJyb290Iiwic2EtcG9saWN5IjoiaW5oZXJpdGVkLXBvbGljeSJ9.SFIW78cgukdiP5nWSlVu0QNGr0DrY8Bl3al-lCCsgK5RXifkiBHMkS5znxFVrQolC3KQQlOL9xWafBg2nvpUTw"
+ },
+ {
+  "accessKey": "AKTEST0002",
+  "secret": "super-secret-key-AKTEST0002",
+  "claims": {
+   "alpha": "a",
+   "exp": 4102444800,
+   "mid": {
+    "a": true,
+    "b": [
+     {
+      "c": 2,
+      "q": 1
+     }
+    ],
+    "y": 1
+   },
+   "zeta": "z"
+  },
+  "token": "eyJhbGciOiJIUzUxMiIsInR5cCI6IkpXVCJ9.eyJhY2Nlc3NLZXkiOiJBS1RFU1QwMDAyIiwiYWxwaGEiOiJhIiwiZXhwIjo0MTAyNDQ0ODAwLCJtaWQiOnsiYSI6dHJ1ZSwiYiI6W3siYyI6MiwicSI6MX1dLCJ5IjoxfSwiemV0YSI6InoifQ.IlTgLio_WVdvTXAbD57X3YrsJZv8nzCzRRW1Mu51lJ3_xE38KgYn-K5OHuedpPD0AtcEEBR9DZeKtSSa2CBNVw"
+ },
+ {
+  "accessKey": "AKTEST0003",
+  "secret": "super-secret-key-AKTEST0003",
+  "claims": {
+   "exp": 1700000000,
+   "ldap:cn": "U User",
+   "ldapGroups": [
+    "g2",
+    "g1"
+   ],
+   "ldapUser": "uid=u,dc=x",
+   "ldapUsername": "u"
+  },
+  "token": "eyJhbGciOiJIUzUxMiIsInR5cCI6IkpXVCJ9.eyJhY2Nlc3NLZXkiOiJBS1RFU1QwMDAzIiwiZXhwIjoxNzAwMDAwMDAwLCJsZGFwOmNuIjoiVSBVc2VyIiwibGRhcEdyb3VwcyI6WyJnMiIsImcxIl0sImxkYXBVc2VyIjoidWlkPXUsZGM9eCIsImxkYXBVc2VybmFtZSI6InUifQ.Ja4PdiJ28vGnQWLT4pfK9IBCU-FuAVM5cGAOwly9I3F3XWDE806LlawdF9xGcGpvPDZt6u9V5WmRgoUcq1Cvlw"
+ },
+ {
+  "accessKey": "AKTEST0004",
+  "secret": "super-secret-key-AKTEST0004",
+  "claims": {
+   "aud": "minio",
+   "exp": 1800000000,
+   "iss": "https://idp/",
+   "nested": {
+    "A": null,
+    "B": 1.5,
+    "C": "<&>"
+   },
+   "policy": "eyJWZXJzaW9uIjoiMjAxMi0xMC0xNyJ9",
+   "sub": "s"
+  },
+  "token": "eyJhbGciOiJIUzUxMiIsInR5cCI6IkpXVCJ9.eyJhY2Nlc3NLZXkiOiJBS1RFU1QwMDA0IiwiYXVkIjoibWluaW8iLCJleHAiOjE4MDAwMDAwMDAsImlzcyI6Imh0dHBzOi8vaWRwLyIsIm5lc3RlZCI6eyJBIjpudWxsLCJCIjoxLjUsIkMiOiJcdTAwM2NcdTAwMjZcdTAwM2UifSwicG9saWN5IjoiZXlKV1pYSnphVzl1SWpvaU1qQXhNaTB4TUMweE55SjkiLCJzdWIiOiJzIn0.20jsoJI4CxnU8VTx8MG-tsc1Rwtr0R0nKG2rDjc5nCC1L4DCSS2aFhAZBRlDpIC7a2MeZgo9i_yNHNav08Cqlg"
+ }
+]

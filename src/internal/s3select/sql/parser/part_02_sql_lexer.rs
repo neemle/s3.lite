@@ -9,13 +9,13 @@ use super::*;
 pub static sqlLexer: once_cell::sync::Lazy<lexer::Definition> = once_cell::sync::Lazy::new(|| {
     lexer::Must(lexer::Regexp(
         concat!(
-            r#"(\s+)"#,
-            r#"|(?P<Timeword>(?i)\b(?:YEAR|MONTH|DAY|HOUR|MINUTE|SECOND|TIMEZONE_HOUR|TIMEZONE_MINUTE)\b)"#,
-            r#"|(?P<Keyword>(?i)\b(?:SELECT|FROM|TOP|DISTINCT|ALL|WHERE|GROUP|BY|HAVING|UNION|MINUS|EXCEPT|INTERSECT|ORDER|LIMIT|OFFSET|TRUE|FALSE|NULL|IS|NOT|ANY|SOME|BETWEEN|AND|OR|LIKE|ESCAPE|AS|IN|BOOL|INT|INTEGER|STRING|FLOAT|DECIMAL|NUMERIC|TIMESTAMP|AVG|COUNT|MAX|MIN|SUM|COALESCE|NULLIF|CAST|DATE_ADD|DATE_DIFF|EXTRACT|TO_STRING|TO_TIMESTAMP|UTCNOW|CHAR_LENGTH|CHARACTER_LENGTH|LOWER|SUBSTRING|TRIM|UPPER|LEADING|TRAILING|BOTH|FOR|MISSING)\b)"#,
+            r#"([\t\n\f\r ]+)"#,
+            r#"|(?P<Timeword>(?i)(?-u:\b)(?:YEAR|MONTH|DAY|HOUR|MINUTE|SECOND|TIMEZONE_HOUR|TIMEZONE_MINUTE)(?-u:\b))"#,
+            r#"|(?P<Keyword>(?i)(?-u:\b)(?:SELECT|FROM|TOP|DISTINCT|ALL|WHERE|GROUP|BY|HAVING|UNION|MINUS|EXCEPT|INTERSECT|ORDER|LIMIT|OFFSET|TRUE|FALSE|NULL|IS|NOT|ANY|SOME|BETWEEN|AND|OR|LIKE|ESCAPE|AS|IN|BOOL|INT|INTEGER|STRING|FLOAT|DECIMAL|NUMERIC|TIMESTAMP|AVG|COUNT|MAX|MIN|SUM|COALESCE|NULLIF|CAST|DATE_ADD|DATE_DIFF|EXTRACT|TO_STRING|TO_TIMESTAMP|UTCNOW|CHAR_LENGTH|CHARACTER_LENGTH|LOWER|SUBSTRING|TRIM|UPPER|LEADING|TRAILING|BOTH|FOR|MISSING)(?-u:\b))"#,
             r#"|(?P<Ident>[a-zA-Z_][a-zA-Z0-9_]*)"#,
             r#"|(?P<QuotIdent>"([^"]*("")?)*")"#,
-            r#"|(?P<Float>\d*\.\d+([eE][-+]?\d+)?)"#,
-            r#"|(?P<Int>\d+)"#,
+            r#"|(?P<Float>[0-9]*\.[0-9]+([eE][-+]?[0-9]+)?)"#,
+            r#"|(?P<Int>[0-9]+)"#,
             r#"|(?P<LitString>'([^']*('')?)*')"#,
             r#"|(?P<Operators><>|!=|<=|>=|\.\*|\[\*\]|[-+*/%,.()=<>\[\]])"#,
         ),
@@ -26,7 +26,12 @@ pub static sqlLexer: once_cell::sync::Lazy<lexer::Definition> = once_cell::sync:
 // TODO(port): participle.MustBuild(&Select{}, participle.Lexer(sqlLexer),
 // participle.CaseInsensitive("Keyword"), participle.CaseInsensitive("Timeword"))
 pub static SQLParser: once_cell::sync::Lazy<participle::Parser<Select>> = once_cell::sync::Lazy::new(|| {
+    let symbols = sqlLexer.Symbols();
+    let names: Vec<&str> = symbols.iter().map(|s| s.as_str()).collect();
+    let grammar = participle::engine::Grammar::build("Select", GRAMMAR, &names)
+        .unwrap_or_else(|e| panic!("participle: {}", e));
     participle::MustBuild::<Select>(vec![
+        participle::Engine(std::sync::Arc::new(grammar)),
         participle::Lexer(&*sqlLexer),
         participle::CaseInsensitive("Keyword"),
         participle::CaseInsensitive("Timeword"),

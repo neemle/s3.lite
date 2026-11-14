@@ -193,7 +193,8 @@ impl adminAPIHandlers {
             }
         };
 
-        let data = match serde_json::to_vec(&chEntries) {
+        // listServerConfigHistory returns a nil slice when there is no history: json.Marshal prints `null`
+        let data = match if chEntries.is_empty() { Ok(b"null".to_vec()) } else { serde_json::to_vec(&chEntries) } {
             Ok(d) => d,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, anyhow::Error::from(err)), &r.URL);

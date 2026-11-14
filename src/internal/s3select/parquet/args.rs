@@ -6,9 +6,17 @@ use crate::prelude::*;
 // Copyright (c) 2015-2021 MinIO, Inc. (AGPLv3, see go-src)
 
 // ReaderArgs - represents elements inside <InputSerialization><Parquet/> in request XML.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct ReaderArgs {
     pub unmarshaled: bool,
+}
+
+// <Parquet/> carries no options: whatever is inside the element is ignored and its presence marks the args as unmarshaled
+impl<'de> Deserialize<'de> for ReaderArgs {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
+        serde::de::IgnoredAny::deserialize(deserializer)?;
+        Ok(ReaderArgs { unmarshaled: true })
+    }
 }
 
 impl ReaderArgs {

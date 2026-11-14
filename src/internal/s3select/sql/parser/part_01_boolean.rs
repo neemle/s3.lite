@@ -2,13 +2,11 @@
 use super::super::*;
 use crate::prelude::*;
 use std::cell::RefCell;
-use crate::vendor::participle;
-use crate::vendor::participle::lexer;
 use super::*;
 
-// TODO(port): the `parser:"..."` struct tags below drive Go's participle grammar builder.
-// They are kept verbatim as `// parser:` comments; a later pass must feed them to
-// whatever replaces participle (crate::vendor::participle), or hand-write the parser.
+// The `parser:"..."` struct tags are kept as `// parser:` comments; the grammar they describe is compiled from the
+// verbatim tags in part_03_grammar.rs by the participle engine, and the hand written parser in vendor::participle builds
+// the typed AST below for input the engine accepted.
 
 // Types with custom Capture interface for parsing
 

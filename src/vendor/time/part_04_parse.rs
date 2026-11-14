@@ -72,7 +72,7 @@ pub fn Parse(layout: &str, value: &str) -> Result<Time> {
                         month = n;
                         v = r;
                     }
-                    Some(_) => return Err(anyhow!("parsing time {:?}: month out of range", value)),
+                    Some(_) => return Err(anyhow!("parsing time {}: month out of range", goTimeQuote(value))),
                     None => bad!("01"),
                 }
             }
@@ -114,7 +114,7 @@ pub fn Parse(layout: &str, value: &str) -> Result<Time> {
                     hour = n;
                     v = r;
                 }
-                Some(_) => return Err(anyhow!("parsing time {:?}: hour out of range", value)),
+                Some(_) => return Err(anyhow!("parsing time {}: hour out of range", goTimeQuote(value))),
                 None => bad!("15"),
             },
             Tok::Hour12 | Tok::ZeroHour12 => {
@@ -124,7 +124,7 @@ pub fn Parse(layout: &str, value: &str) -> Result<Time> {
                         hour = n;
                         v = r;
                     }
-                    Some(_) => return Err(anyhow!("parsing time {:?}: hour out of range", value)),
+                    Some(_) => return Err(anyhow!("parsing time {}: hour out of range", goTimeQuote(value))),
                     None => bad!("03"),
                 }
             }
@@ -135,7 +135,7 @@ pub fn Parse(layout: &str, value: &str) -> Result<Time> {
                         min = n;
                         v = r;
                     }
-                    Some(_) => return Err(anyhow!("parsing time {:?}: minute out of range", value)),
+                    Some(_) => return Err(anyhow!("parsing time {}: minute out of range", goTimeQuote(value))),
                     None => bad!("04"),
                 }
             }
@@ -146,7 +146,7 @@ pub fn Parse(layout: &str, value: &str) -> Result<Time> {
                         sec = n;
                         v = r;
                     }
-                    Some(_) => return Err(anyhow!("parsing time {:?}: second out of range", value)),
+                    Some(_) => return Err(anyhow!("parsing time {}: second out of range", goTimeQuote(value))),
                     None => bad!("05"),
                 }
                 // fractional seconds in the value but not in the layout
@@ -262,7 +262,7 @@ pub fn Parse(layout: &str, value: &str) -> Result<Time> {
                     }
                 }
                 if hh > 24 || mm > 60 || ss > 60 {
-                    return Err(anyhow!("parsing time {:?}: time zone offset out of range", value));
+                    return Err(anyhow!("parsing time {}: time zone offset out of range", goTimeQuote(value)));
                 }
                 offset_secs = sign * (hh * 3600 + mm * 60 + ss);
                 z_set = true;
@@ -295,7 +295,7 @@ pub fn Parse(layout: &str, value: &str) -> Result<Time> {
         }
     }
     if !v.is_empty() {
-        return Err(anyhow!("parsing time {:?}: extra text: {:?}", value, v));
+        return Err(anyhow!("parsing time {}: extra text: {}", goTimeQuote(value), goTimeQuote(v)));
     }
     if pm_set && hour < 12 {
         hour += 12;
@@ -304,7 +304,7 @@ pub fn Parse(layout: &str, value: &str) -> Result<Time> {
     }
     if yday >= 0 {
         if month < 0 {
-            let nd = NaiveDate::from_yo_opt(year as i32, yday as u32).ok_or_else(|| anyhow!("parsing time {:?}: day-of-year out of range", value))?;
+            let nd = NaiveDate::from_yo_opt(year as i32, yday as u32).ok_or_else(|| anyhow!("parsing time {}: day-of-year out of range", goTimeQuote(value)))?;
             month = nd.month() as i64;
             day = nd.day() as i64;
         }
@@ -315,8 +315,8 @@ pub fn Parse(layout: &str, value: &str) -> Result<Time> {
     if day < 0 {
         day = 1;
     }
-    let date = NaiveDate::from_ymd_opt(year as i32, month as u32, day as u32).ok_or_else(|| anyhow!("parsing time {:?}: day out of range", value))?;
-    let ndt = date.and_hms_nano_opt(hour as u32, min as u32, sec as u32, nsec as u32).ok_or_else(|| anyhow!("parsing time {:?}: time out of range", value))?;
+    let date = NaiveDate::from_ymd_opt(year as i32, month as u32, day as u32).ok_or_else(|| anyhow!("parsing time {}: day out of range", goTimeQuote(value)))?;
+    let ndt = date.and_hms_nano_opt(hour as u32, min as u32, sec as u32, nsec as u32).ok_or_else(|| anyhow!("parsing time {}: time out of range", goTimeQuote(value)))?;
     let utc = DateTime::<Utc>::from_naive_utc_and_offset(ndt, Utc);
     Ok(Time(utc - chrono::Duration::seconds(offset_secs)))
 }

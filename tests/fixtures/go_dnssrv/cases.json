@@ -1,0 +1,230 @@
+[
+ {
+  "name": "three_priorities",
+  "rcode": 0,
+  "recs": [
+   {
+    "Prio": 20,
+    "Weight": 1,
+    "Port": 389,
+    "Target": "b.example.com."
+   },
+   {
+    "Prio": 10,
+    "Weight": 1,
+    "Port": 636,
+    "Target": "a.example.com."
+   },
+   {
+    "Prio": 30,
+    "Weight": 5,
+    "Port": 389,
+    "Target": "c.example.com."
+   }
+  ],
+  "records": [
+   {
+    "target": "a.example.com.",
+    "port": 636,
+    "prio": 10,
+    "weight": 1
+   },
+   {
+    "target": "b.example.com.",
+    "port": 389,
+    "prio": 20,
+    "weight": 1
+   },
+   {
+    "target": "c.example.com.",
+    "port": 389,
+    "prio": 30,
+    "weight": 5
+   }
+  ],
+  "err": "",
+  "cname": "_ldap._tcp.example.com."
+ },
+ {
+  "name": "same_priority",
+  "rcode": 0,
+  "recs": [
+   {
+    "Prio": 10,
+    "Weight": 5,
+    "Port": 389,
+    "Target": "a.example.com."
+   },
+   {
+    "Prio": 10,
+    "Weight": 1,
+    "Port": 389,
+    "Target": "b.example.com."
+   },
+   {
+    "Prio": 10,
+    "Weight": 0,
+    "Port": 389,
+    "Target": "c.example.com."
+   }
+  ],
+  "records": [
+   {
+    "target": "a.example.com.",
+    "port": 389,
+    "prio": 10,
+    "weight": 5
+   },
+   {
+    "target": "b.example.com.",
+    "port": 389,
+    "prio": 10,
+    "weight": 1
+   },
+   {
+    "target": "c.example.com.",
+    "port": 389,
+    "prio": 10,
+    "weight": 0
+   }
+  ],
+  "err": "",
+  "cname": "_ldap._tcp.example.com."
+ },
+ {
+  "name": "single",
+  "rcode": 0,
+  "recs": [
+   {
+    "Prio": 0,
+    "Weight": 0,
+    "Port": 389,
+    "Target": "ldap.example.com."
+   }
+  ],
+  "records": [
+   {
+    "target": "ldap.example.com.",
+    "port": 389,
+    "prio": 0,
+    "weight": 0
+   }
+  ],
+  "err": "",
+  "cname": "_ldap._tcp.example.com."
+ },
+ {
+  "name": "nxdomain",
+  "rcode": 3,
+  "recs": null,
+  "records": null,
+  "err": "lookup _ldap._tcp.example.com on \u003cserver\u003e: no such host",
+  "cname": ""
+ },
+ {
+  "name": "no_answers",
+  "rcode": 0,
+  "recs": null,
+  "records": null,
+  "err": "lookup _ldap._tcp.example.com on \u003cserver\u003e: no such host",
+  "cname": ""
+ },
+ {
+  "name": "servfail",
+  "rcode": 2,
+  "recs": null,
+  "records": null,
+  "err": "lookup _ldap._tcp.example.com on \u003cserver\u003e: server misbehaving",
+  "cname": ""
+ },
+ {
+  "name": "refused",
+  "rcode": 5,
+  "recs": null,
+  "records": null,
+  "err": "lookup _ldap._tcp.example.com on \u003cserver\u003e: server misbehaving",
+  "cname": ""
+ },
+ {
+  "name": "notimp",
+  "rcode": 4,
+  "recs": null,
+  "records": null,
+  "err": "lookup _ldap._tcp.example.com on \u003cserver\u003e: server misbehaving",
+  "cname": ""
+ },
+ {
+  "name": "bad_target",
+  "rcode": 0,
+  "recs": [
+   {
+    "Prio": 10,
+    "Weight": 1,
+    "Port": 389,
+    "Target": "bad target.example.com."
+   }
+  ],
+  "records": null,
+  "err": "lookup example.com: DNS response contained records which contain invalid names",
+  "cname": "_ldap._tcp.example.com."
+ },
+ {
+  "name": "dot_target",
+  "rcode": 0,
+  "recs": [
+   {
+    "Prio": 10,
+    "Weight": 1,
+    "Port": 389,
+    "Target": "."
+   }
+  ],
+  "records": [
+   {
+    "target": ".",
+    "port": 389,
+    "prio": 10,
+    "weight": 1
+   }
+  ],
+  "err": "",
+  "cname": "_ldap._tcp.example.com."
+ },
+ {
+  "name": "numeric_target",
+  "rcode": 0,
+  "recs": [
+   {
+    "Prio": 10,
+    "Weight": 1,
+    "Port": 389,
+    "Target": "1234."
+   }
+  ],
+  "records": null,
+  "err": "lookup example.com: DNS response contained records which contain invalid names",
+  "cname": "_ldap._tcp.example.com."
+ },
+ {
+  "name": "underscore_target",
+  "rcode": 0,
+  "recs": [
+   {
+    "Prio": 10,
+    "Weight": 1,
+    "Port": 389,
+    "Target": "_ldap.example.com."
+   }
+  ],
+  "records": [
+   {
+    "target": "_ldap.example.com.",
+    "port": 389,
+    "prio": 10,
+    "weight": 1
+   }
+  ],
+  "err": "",
+  "cname": "_ldap._tcp.example.com."
+ }
+]

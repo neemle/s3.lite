@@ -60,7 +60,7 @@ pub mod lexer {
                     Some(c) => c,
                     None => {
                         let ch = rest.chars().next().unwrap_or(' ');
-                        return Err(anyhow!("{}:{}: invalid token {:?}", line, col, ch));
+                        return Err(anyhow!("{}:{}: invalid token {}", line, col, engine::quote_rune(ch)));
                     }
                 };
                 // first matched group decides the token type.
@@ -83,7 +83,7 @@ pub mod lexer {
                 }
                 if mlen == 0 {
                     let ch = rest.chars().next().unwrap_or(' ');
-                    return Err(anyhow!("{}:{}: invalid token {:?}", line, col, ch));
+                    return Err(anyhow!("{}:{}: invalid token {}", line, col, engine::quote_rune(ch)));
                 }
                 let text = &rest[..mlen];
                 if let Some(t) = ttype {
@@ -138,6 +138,8 @@ pub enum ParserOption {
     CaseInsensitive(Vec<String>),
     UseLookahead(usize),
     Elide(Vec<String>),
+    /// The compiled participle grammar deciding accept / reject and the error texts (see `engine`).
+    Engine(StdArc<engine::Grammar>),
 }
 
 pub fn Lexer(def: &lexer::Definition) -> ParserOption {
@@ -152,6 +154,10 @@ pub fn UseLookahead(n: usize) -> ParserOption {
     ParserOption::UseLookahead(n)
 }
 
+pub fn Engine(g: StdArc<engine::Grammar>) -> ParserOption {
+    ParserOption::Engine(g)
+}
+
 pub fn Elide(tokens: &str) -> ParserOption {
     ParserOption::Elide(vec![tokens.to_string()])
 }
@@ -160,6 +166,7 @@ pub fn Elide(tokens: &str) -> ParserOption {
 pub struct Parser<T> {
     pub(super) lexer: lexer::Definition,
     pub(super) caseInsensitive: HashSet<String>,
+    pub(super) engine: Option<StdArc<engine::Grammar>>,
     pub(super) _m: PhantomData<fn() -> T>,
 }
 
@@ -167,8 +174,10 @@ pub struct Parser<T> {
 pub fn Build<T: Grammar>(options: Vec<ParserOption>) -> Result<Parser<T>> {
     let mut def: Option<lexer::Definition> = None;
     let mut ci: HashSet<String> = HashSet::new();
+    let mut eng = None;
     for o in options {
         match o {
+            ParserOption::Engine(g) => eng = Some(g),
             ParserOption::Lexer(d) => def = Some(d),
             ParserOption::CaseInsensitive(v) => {
                 for t in v {
@@ -179,7 +188,7 @@ pub fn Build<T: Grammar>(options: Vec<ParserOption>) -> Result<Parser<T>> {
         }
     }
     let lexer = def.ok_or_else(|| anyhow!("participle: a lexer must be provided"))?;
-    Ok(Parser { lexer, caseInsensitive: ci, _m: PhantomData })
+    Ok(Parser { lexer, caseInsensitive: ci, engine: eng, _m: PhantomData })
 }
 
 /// participle.MustBuild
@@ -194,6 +203,9 @@ impl<T: Grammar> Parser<T> {
     /// ParseString parses s into v.
     pub fn ParseString(&self, s: &str, v: &mut T) -> Result<()> {
         let toks = self.lexer.Lex(s)?;
+        if let Some(g) = &self.engine {
+            engine::parse(g, &toks, &self.caseInsensitive).map_err(|m| anyhow!("{}", m))?;
+        }
         let mut ctx = Ctx { toks: &toks, pos: 0, far: 0, ci: &self.caseInsensitive };
         match T::parse_root(&mut ctx) {
             Some(r) => {

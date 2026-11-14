@@ -226,9 +226,11 @@ pub struct SRStateInfo {
     #[serde(rename = "name")]
     pub Name: String,
     #[serde(rename = "peers")]
-    pub Peers: HashMap<String, PeerInfo>,
+    pub Peers: crate::madmin::gomap::GoMap<String, PeerInfo>,
     #[serde(rename = "updatedAt")]
     pub UpdatedAt: crate::domain::kernel::gotime::Time,
+    #[serde(rename = "apiVersion", skip_serializing_if = "String::is_empty")]
+    pub APIVersion: String,
 }
 
 // ---------------------------------------------------------------------------------------------

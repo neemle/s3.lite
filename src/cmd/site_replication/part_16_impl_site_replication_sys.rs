@@ -258,12 +258,12 @@ impl SiteReplicationSys {
             if timeIsZero(&lastUpdate) {
                 lastUpdate = ps.UpdatedAt;
                 latestID = dID.clone();
-                latestPeers = ps.Peers.clone();
+                latestPeers = ps.Peers.clone().into_iter().collect();
             }
             if ps.UpdatedAt > lastUpdate {
                 lastUpdate = ps.UpdatedAt;
                 latestID = dID.clone();
-                latestPeers = ps.Peers.clone();
+                latestPeers = ps.Peers.clone().into_iter().collect();
             }
         }
         let latestPeerName = info.Sites.get(&latestID).map(|p| p.Name.clone()).unwrap_or_default();

@@ -222,6 +222,19 @@ impl xml_Unmarshaler for WriterArgs {
 }
 
 // serde based decoding (used through the select request decoder; mirrors UnmarshalXML above).
+// goBool - encoding/xml's bool decoding: empty text is false, anything else goes through strconv.ParseBool
+fn goBool<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Option<bool>, D::Error> {
+    let Some(s) = Option::<String>::deserialize(d)? else {
+        return Ok(None);
+    };
+    match s.trim() {
+        "" => Ok(Some(false)),
+        "1" | "t" | "T" | "TRUE" | "true" | "True" => Ok(Some(true)),
+        "0" | "f" | "F" | "FALSE" | "false" | "False" => Ok(Some(false)),
+        other => Err(<D::Error as serde::de::Error>::custom(format!("strconv.ParseBool: parsing {:?}: invalid syntax", other))),
+    }
+}
+
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 struct subReaderArgsDe {
@@ -237,7 +250,7 @@ struct subReaderArgsDe {
     QuoteEscapeCharacter: Option<String>,
     #[serde(rename = "Comments", default)]
     Comments: Option<String>,
-    #[serde(rename = "AllowQuotedRecordDelimiter", default)]
+    #[serde(rename = "AllowQuotedRecordDelimiter", default, deserialize_with = "goBool")]
     AllowQuotedRecordDelimiter: Option<bool>,
 }
 

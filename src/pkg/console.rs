@@ -82,6 +82,42 @@ pub fn Colorize(key: &str, data: impl Display) -> String {
     }
 }
 
+/// ProgramName - the base name of the program (filepath.Split(os.Args[0])).
+pub fn ProgramName() -> String {
+    let a0 = std::env::args().next().unwrap_or_default();
+    a0.rsplit(|c| c == '/' || c == std::path::MAIN_SEPARATOR).next().unwrap_or("").to_string()
+}
+
+// colorizeFor - like Colorize but for the stream the message goes to (Go checks the tty of that stream).
+fn colorizeFor(key: &str, s: String, tty: bool) -> String {
+    if !tty || std::env::var_os("NO_COLOR").is_some() {
+        return s;
+    }
+    match Theme.read().get(key) {
+        Some(p) if !p.is_empty() => format!("{}{}{}", p, s, ansiReset),
+        _ => s,
+    }
+}
+
+// consolePrint for the tagged kinds: Info -> stdout "prog: msg", Error / Fatal -> stderr "prog: <ERROR> msg",
+// Debug -> stderr "prog: <DEBUG> msg". Without arguments (empty text for the *ln forms) Go prints nothing.
+fn emitTagged(tag: &str, text: String, nargs: usize) {
+    if nargs == 0 {
+        return;
+    }
+    let prog = ProgramName();
+    match tag {
+        "Info" => out(&colorizeFor(tag, format!("{}: {}", prog, text), std::io::stdout().is_terminal())),
+        "Debug" => errOut(&colorizeFor(tag, format!("{}: <DEBUG> {}", prog, text), std::io::stderr().is_terminal())),
+        _ => errOut(&colorizeFor(tag, format!("{}: <ERROR> {}", prog, text), std::io::stderr().is_terminal())),
+    }
+}
+
+// nargsOf - how many operands a ConsoleArgs value holds (an str / String is one operand)
+fn nargsOf<A: ConsoleArgs + ?Sized>(a: &A) -> usize {
+    a.count()
+}
+
 fn out(s: &str) {
     let so = std::io::stdout();
     let mut so = so.lock();
@@ -96,9 +132,10 @@ fn errOut(s: &str) {
     let _ = se.flush();
 }
 
-/// Eraseline - clears the current terminal line.
+/// Eraseline - print in a new line and adjust to top so the ongoing progress bar is not overwritten.
 pub fn Eraseline() {
-    out("\x1b[2K\r");
+    out("\x1b[2K\n");
+    out("\x1b[A");
 }
 
 /// Lines - joins the arguments like fmt.Sprintln (space separated, trailing newline).
@@ -112,6 +149,9 @@ fn sprintln<T: Display>(args: &[T]) -> String {
 pub trait ConsoleArgs {
     fn join_ln(&self) -> String;
     fn join_plain(&self) -> String;
+    fn count(&self) -> usize {
+        1
+    }
 }
 impl ConsoleArgs for str {
     fn join_ln(&self) -> String {
@@ -136,6 +176,9 @@ impl<T: Display> ConsoleArgs for [T] {
     fn join_plain(&self) -> String {
         self.iter().map(|a| a.to_string()).collect::<Vec<_>>().join("")
     }
+    fn count(&self) -> usize {
+        self.len()
+    }
 }
 impl<T: Display, const N: usize> ConsoleArgs for [T; N] {
     fn join_ln(&self) -> String {
@@ -144,6 +187,9 @@ impl<T: Display, const N: usize> ConsoleArgs for [T; N] {
     fn join_plain(&self) -> String {
         self.as_slice().join_plain()
     }
+    fn count(&self) -> usize {
+        N
+    }
 }
 impl<T: Display> ConsoleArgs for Vec<T> {
     fn join_ln(&self) -> String {
@@ -151,6 +197,9 @@ impl<T: Display> ConsoleArgs for Vec<T> {
     }
     fn join_plain(&self) -> String {
         self.as_slice().join_plain()
+    }
+    fn count(&self) -> usize {
+        self.len()
     }
 }
 // ---- plain printing ----
@@ -174,68 +223,68 @@ pub fn Println<A: ConsoleArgs + ?Sized>(data: &A) {
 
 /// Debug - prints in the "Debug" theme to stdout.
 pub fn Debug<A: ConsoleArgs + ?Sized>(data: &A) {
-    out(&Colorize("Debug", data.join_plain()));
+    emitTagged("Debug", data.join_plain(), nargsOf(data));
 }
 
 /// Debugf - formatted debug print (callers pre-format the string, Rust has no printf).
 // TODO(port): some call sites pass (format, &[&dyn Display]) -- use Debugf_ for that form.
 pub fn Debugf(format: &str) {
-    out(&Colorize("Debug", format));
+    emitTagged("Debug", format.to_string(), 1);
 }
 
 /// Debugf_ - Go-style `Debugf(format, data...)`: each `%v`/`%s`/`%d` verb consumes one argument.
 pub fn Debugf_(format: &str, data: &[&dyn Display]) {
-    out(&Colorize("Debug", sprintf(format, data)));
+    emitTagged("Debug", sprintf(format, data), data.len());
 }
 
 /// Debugln - prints in the "Debug" theme to stdout followed by a newline.
 pub fn Debugln<A: ConsoleArgs + ?Sized>(data: &A) {
-    out(&Colorize("Debug", data.join_ln()));
+    emitTagged("Debug", data.join_ln(), nargsOf(data));
 }
 
 // ---- info ----
 
 pub fn Info<A: ConsoleArgs + ?Sized>(data: &A) {
-    out(&Colorize("Info", data.join_plain()));
+    emitTagged("Info", data.join_plain(), nargsOf(data));
 }
 
 pub fn Infof(format: &str) {
-    out(&Colorize("Info", format));
+    emitTagged("Info", format.to_string(), 1);
 }
 
 pub fn Infoln<A: ConsoleArgs + ?Sized>(data: &A) {
-    out(&Colorize("Info", data.join_ln()));
+    emitTagged("Info", data.join_ln(), nargsOf(data));
 }
 
 // ---- error ----
 
 pub fn Error<A: ConsoleArgs + ?Sized>(data: &A) {
-    errOut(&Colorize("Error", data.join_plain()));
+    emitTagged("Error", data.join_plain(), nargsOf(data));
 }
 
 pub fn Errorf(format: &str) {
-    errOut(&Colorize("Error", format));
+    emitTagged("Error", format.to_string(), 1);
 }
 
 pub fn Errorln<A: ConsoleArgs + ?Sized>(data: &A) {
-    errOut(&Colorize("Error", data.join_ln()));
+    emitTagged("Error", data.join_ln(), nargsOf(data));
 }
 
 // ---- fatal ----
 
 /// Fatal - prints to stderr and exits with status 1.
 pub fn Fatal<A: ConsoleArgs + ?Sized>(data: &A) -> ! {
-    errOut(&Colorize("Fatal", data.join_plain()));
+    emitTagged("Fatal", data.join_plain(), nargsOf(data));
     std::process::exit(1)
 }
 
 pub fn Fatalf(format: &str) -> ! {
-    errOut(&Colorize("Fatal", format));
+    emitTagged("Fatal", format.to_string(), 1);
     std::process::exit(1)
 }
 
 pub fn Fatalln<A: ConsoleArgs + ?Sized>(data: &A) -> ! {
-    errOut(&Colorize("Fatal", data.join_ln()));
+    emitTagged("Fatal", data.join_ln(), nargsOf(data));
     std::process::exit(1)
 }
 

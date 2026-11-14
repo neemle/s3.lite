@@ -15,6 +15,7 @@ use crate::internal::s3select::json;
 use crate::internal::s3select::parquet;
 use crate::internal::s3select::sql;
 use crate::pkg::env;
+use crate::vendor::io as goio;
 use super::*;
 
 impl S3Select {
@@ -97,7 +98,7 @@ impl S3Select {
             match self.recordReader.as_mut().unwrap().Read(rec.take()) {
                 Err(e) => {
                     err = Some(e);
-                    if !crate::vendor::io::IsEOF(err.as_ref().unwrap()) {
+                    if !goio::IsEOF(err.as_ref().unwrap()) {
                         break;
                     }
 
@@ -239,18 +240,158 @@ pub fn NewS3Select(r: &mut dyn Read) -> Result<S3Select> {
     let mut data = String::new();
     r.read_to_string(&mut data)?;
     lastS3Error.with(|l| *l.borrow_mut() = None);
-    let parsed: subS3Select = match quick_xml::de::from_str(&data) {
+    let raw = goXMLPrecheck(&data)?;
+    let mut parsed: subS3Select = match quick_xml::de::from_str(&data) {
         Ok(p) => p,
         Err(err) => {
             if let Some(e) = lastS3Error.with(|l| l.borrow_mut().take()) {
                 return Err(e);
             }
-            return Err(errMalformedXML(Some(err.into())).into());
+            return Err(errMalformedXML(Some(anyhow!("{}", goDecodeMessage(&err.to_string())))).into());
         }
     };
+    // Go keeps the whitespace around these two texts (the serde decoder trims it)
+    if let Some(v) = raw.get("Expression") {
+        parsed.Expression = v.clone();
+    }
+    if let Some(v) = raw.get("ExpressionType") {
+        parsed.ExpressionType = v.clone();
+    }
     s3Select.fromSub(parsed)?;
 
     Ok(s3Select)
+}
+
+// line_at - the line encoding/xml is on after reading `data[..pos]` (1 based)
+fn line_at(data: &str, pos: usize) -> usize {
+    data[..pos.min(data.len())].matches('\n').count() + 1
+}
+
+// xmlSyntax - encoding/xml's SyntaxError text wrapped like the request decoder wraps it
+fn xmlSyntax(line: usize, msg: &str) -> Error {
+    errMalformedXML(Some(anyhow!("XML syntax error on line {}: {}", line, msg))).into()
+}
+
+/// goXMLPrecheck - what encoding/xml reports before the typed decode of the select request: a document without any
+/// element is io.EOF (not MalformedXML), a root element other than SelectRequest / SelectObjectContentRequest, a mismatched
+/// end tag and truncated input with the line the decoder was on. Returns the raw (untrimmed, last wins) text of the
+/// Expression and ExpressionType elements: Go keeps their whitespace, the serde decoder trims it.
+fn goXMLPrecheck(data: &str) -> Result<HashMap<String, String>> {
+    use quick_xml::events::Event;
+    let mut rd = quick_xml::Reader::from_str(data);
+    // mismatched end tags are reported here with encoding/xml's text, not by the reader
+    rd.config_mut().check_end_names = false;
+    let mut st = Precheck::default();
+    loop {
+        let ev = rd.read_event();
+        let pos = rd.buffer_position() as usize;
+        match ev {
+            Ok(Event::Start(e)) => st.start(&localOf(e.local_name().as_ref()), true)?,
+            Ok(Event::Empty(e)) => st.start(&localOf(e.local_name().as_ref()), false)?,
+            Ok(Event::End(e)) => st.end(data, pos, &localOf(e.local_name().as_ref()))?,
+            Ok(Event::Text(t)) => st.text(t.unescape().map(|c| c.to_string()).unwrap_or_default()),
+            Ok(Event::CData(c)) => st.text(String::from_utf8_lossy(&c).to_string()),
+            Ok(Event::Eof) => return st.eof(data),
+            Err(_) if !st.seenRoot => return Err(precheckLeadingError(data)),
+            Err(_) => return Ok(st.raw),
+            _ => {}
+        }
+    }
+}
+
+fn localOf(b: &[u8]) -> String {
+    String::from_utf8_lossy(b).to_string()
+}
+
+// Precheck - the element stack and the raw text of the request's Expression / ExpressionType while scanning
+#[derive(Default)]
+struct Precheck {
+    stack: Vec<String>,
+    seenRoot: bool,
+    raw: HashMap<String, String>,
+    capturing: Option<String>,
+    buf: String,
+}
+
+impl Precheck {
+    // the first element must be the SelectRequest (or its legacy name)
+    fn start(&mut self, name: &str, open: bool) -> Result<()> {
+        if !self.seenRoot && name != "SelectRequest" && name != legacyXMLName {
+            let msg = format!("expected element type <SelectRequest> but have <{}>", name);
+            return Err(errMalformedXML(Some(anyhow!("{}", msg))).into());
+        }
+        self.seenRoot = true;
+        if open {
+            if self.stack.len() == 1 && (name == "Expression" || name == "ExpressionType") {
+                self.capturing = Some(name.to_string());
+                self.buf.clear();
+            }
+            self.stack.push(name.to_string());
+        }
+        Ok(())
+    }
+
+    fn text(&mut self, t: String) {
+        if self.capturing.is_some() {
+            self.buf.push_str(&t);
+        }
+    }
+
+    // an end tag must close the element opened last; before the root the plain decoder error is returned
+    fn end(&mut self, data: &str, pos: usize, name: &str) -> Result<()> {
+        let line = line_at(data, pos);
+        if !self.seenRoot {
+            return Err(anyhow!("XML syntax error on line {}: unexpected end element </{}>", line, name));
+        }
+        match self.stack.pop() {
+            Some(open) if open == name => {
+                if self.stack.len() == 1 && self.capturing.as_deref() == Some(name) {
+                    self.raw.insert(name.to_string(), std::mem::take(&mut self.buf));
+                    self.capturing = None;
+                }
+                Ok(())
+            }
+            Some(open) => Err(xmlSyntax(line, &format!("element <{}> closed by </{}>", open, name))),
+            None => Err(xmlSyntax(line, &format!("unexpected end element </{}>", name))),
+        }
+    }
+
+    // no element at all is io.EOF, unclosed elements are an unexpected EOF
+    fn eof(self, data: &str) -> Result<HashMap<String, String>> {
+        if !self.seenRoot {
+            return Err(goio::EOF.into());
+        }
+        if !self.stack.is_empty() {
+            return Err(xmlSyntax(line_at(data, data.len()), "unexpected EOF"));
+        }
+        Ok(self.raw)
+    }
+}
+
+// precheckLeadingError - the plain decoder error for a document that does not start with an element: a stray end tag or
+// markup that ends the input
+fn precheckLeadingError(data: &str) -> Error {
+    match data.trim_start().strip_prefix("</") {
+        Some(rest) => {
+            let name = rest.split('>').next().unwrap_or("").trim();
+            anyhow!("XML syntax error on line {}: unexpected end element </{}>", line_at(data, data.len()), name)
+        }
+        None => anyhow!("XML syntax error on line {}: unexpected EOF", line_at(data, data.len())),
+    }
+}
+
+// goDecodeMessage - the texts the Go request decoders give for what serde reports: an element the CSV / JSON arguments do
+// not know is "unrecognized option", a bad boolean is the strconv.ParseBool error
+fn goDecodeMessage(msg: &str) -> String {
+    if msg.starts_with("unknown field") {
+        return "unrecognized option".to_string();
+    }
+    if let Some(rest) = msg.strip_prefix("Invalid boolean value '") {
+        if let Some(v) = rest.split("'").next() {
+            return format!("strconv.ParseBool: parsing {:?}: invalid syntax", v);
+        }
+    }
+    msg.to_string()
 }
 
 /// bzip2.StructuralError / compressor sentinel errors (gzip.ErrHeader, s2.ErrCorrupt, zstd.Err*, lz4.Err*)
@@ -272,7 +413,7 @@ pub(super) fn errors_Is_compressorErr(err: &Error) -> bool {
 // ================
 
 /// shared handle to the ReadSeekCloser (the Go code aliases it in several readers)
-pub struct sharedReadSeekCloser(pub Arc<PMutex<Box<dyn crate::vendor::io::ReadSeekCloser>>>);
+pub struct sharedReadSeekCloser(pub Arc<PMutex<Box<dyn goio::ReadSeekCloser>>>);
 
 impl Read for sharedReadSeekCloser {
     fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
@@ -367,11 +508,11 @@ impl ObjectReadSeekCloser {
     pub fn Seek(&mut self, offset: i64, whence: i32) -> Result<i64> {
         let rsc = self;
         // fmt.Printf("actual: %v offset: %v (%v) whence: %v\n", rsc.size, offset, rsc.offset, whence)
-        if whence == crate::vendor::io::SeekStart {
+        if whence == goio::SeekStart {
             rsc.offset = offset;
-        } else if whence == crate::vendor::io::SeekCurrent {
+        } else if whence == goio::SeekCurrent {
             rsc.offset += offset;
-        } else if whence == crate::vendor::io::SeekEnd {
+        } else if whence == goio::SeekEnd {
             rsc.offset = rsc.size + offset;
         }
         if rsc.offset < 0 {

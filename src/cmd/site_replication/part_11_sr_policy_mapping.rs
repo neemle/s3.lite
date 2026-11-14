@@ -25,6 +25,7 @@ use crate::vendor::xsync;
 use futures::future::BoxFuture;
 use futures::FutureExt;
 use super::*;
+use crate::madmin::gomap::GoMap;
 
 #[derive(Clone, Debug, Default)]
 pub struct srPolicyMapping {
@@ -85,16 +86,17 @@ impl SiteReplicationSys {
             MaxGroups: sinfo.MaxGroups,
             MaxPolicies: sinfo.MaxPolicies,
             MaxILMExpiryRules: sinfo.MaxILMExpiryRules,
-            Sites: sinfo.Sites.clone(),
-            StatsSummary: sinfo.StatsSummary.clone(),
+            // siteReplicationStatus leaves both maps nil until site replication is enabled
+            Sites: if sinfo.Enabled { sinfo.Sites.clone().into() } else { GoMap::nil() },
+            StatsSummary: if sinfo.Enabled { sinfo.StatsSummary.clone().into() } else { GoMap::nil() },
             Metrics: sinfo.Metrics.clone(),
             ..Default::default()
         };
-        info.BucketStats = HashMap::with_capacity(sinfo.Sites.len());
-        info.PolicyStats = HashMap::new();
-        info.UserStats = HashMap::new();
-        info.GroupStats = HashMap::new();
-        info.ILMExpiryStats = HashMap::new();
+        info.BucketStats = GoMap::make();
+        info.PolicyStats = GoMap::make();
+        info.UserStats = GoMap::make();
+        info.GroupStats = GoMap::make();
+        info.ILMExpiryStats = GoMap::make();
         let numSites = info.Sites.len();
         for (b, stat) in sinfo.BucketStats.iter() {
             for (dID, st) in stat.iter() {
