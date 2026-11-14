@@ -51,11 +51,15 @@ pub struct Resp {
     pub hang_up: bool,
     /// Advertise a `Content-Length` bigger than the body, then close (truncated response).
     pub truncate: bool,
+    /// Accept the request and never answer (client side timeouts).
+    pub stall: bool,
+    /// Leave out `Content-Length`: the body is delimited by the end of the connection.
+    pub no_length: bool,
 }
 
 impl Resp {
     pub fn new(status: u16) -> Resp {
-        Resp { status, headers: Vec::new(), body: Vec::new(), hang_up: false, truncate: false }
+        Resp { status, headers: Vec::new(), body: Vec::new(), hang_up: false, truncate: false, stall: false, no_length: false }
     }
 
     pub fn ok() -> Resp {
@@ -133,6 +137,72 @@ impl Fake {
         Fake { addr, log, task }
     }
 
+    /// Answers as soon as the request head is in, without reading the body (an early rejection of a big upload).
+    pub async fn start_early(resp: Resp) -> Fake {
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let log: Arc<Mutex<Vec<Req>>> = Arc::new(Mutex::new(Vec::new()));
+        let task = tokio::spawn(async move {
+            loop {
+                let (mut sock, _) = match listener.accept().await {
+                    Ok(v) => v,
+                    Err(_) => return,
+                };
+                let resp = resp.clone();
+                tokio::spawn(async move {
+                    let mut buf: Vec<u8> = Vec::new();
+                    let mut tmp = [0u8; 4096];
+                    while find(&buf, b"\r\n\r\n").is_none() {
+                        match sock.read(&mut tmp).await {
+                            Ok(0) | Err(_) => return,
+                            Ok(n) => buf.extend_from_slice(&tmp[..n]),
+                        }
+                    }
+                    let mut out = format!("HTTP/1.1 {} Status\r\n", resp.status);
+                    for (k, v) in &resp.headers {
+                        out.push_str(&format!("{}: {}\r\n", k, v));
+                    }
+                    out.push_str(&format!("Content-Length: {}\r\nConnection: close\r\n\r\n", resp.body.len()));
+                    let _ = sock.write_all(out.as_bytes()).await;
+                    let _ = sock.write_all(&resp.body).await;
+                    let _ = sock.shutdown().await;
+                });
+            }
+        });
+        Fake { addr, log, task }
+    }
+
+    /// An https endpoint with the test certificate (`tests/fixtures/leaf.pem`, signed by `ca.pem`).
+    pub async fn start_tls(handler: impl Fn(&Req) -> Resp + Send + Sync + 'static) -> Fake {
+        let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+        let certs: Vec<_> = rustls_pemfile::certs(&mut std::io::BufReader::new(std::fs::File::open(fixtures.join("leaf.pem")).unwrap())).collect::<Result<_, _>>().unwrap();
+        let key = rustls_pemfile::private_key(&mut std::io::BufReader::new(std::fs::File::open(fixtures.join("leaf.key")).unwrap())).unwrap().unwrap();
+        // rustls cannot choose a process level provider when both backends are linked (the server installs aws-lc-rs at startup)
+        let _ = tokio_rustls::rustls::crypto::aws_lc_rs::default_provider().install_default();
+        let cfg = tokio_rustls::rustls::ServerConfig::builder().with_no_client_auth().with_single_cert(certs, key).unwrap();
+        let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(cfg));
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let log: Arc<Mutex<Vec<Req>>> = Arc::new(Mutex::new(Vec::new()));
+        let handler: Arc<Handler> = Arc::new(handler);
+        let log2 = log.clone();
+        let task = tokio::spawn(async move {
+            loop {
+                let (sock, _) = match listener.accept().await {
+                    Ok(v) => v,
+                    Err(_) => return,
+                };
+                let (h, l, a) = (handler.clone(), log2.clone(), acceptor.clone());
+                tokio::spawn(async move {
+                    if let Ok(tls) = a.accept(sock).await {
+                        let _ = serve(tls, h, l).await;
+                    }
+                });
+            }
+        });
+        Fake { addr, log, task }
+    }
+
     /// `host:port` as the client endpoint.
     pub fn host(&self) -> String {
         self.addr.to_string()
@@ -173,7 +243,7 @@ fn pct_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).to_string()
 }
 
-async fn serve(mut sock: tokio::net::TcpStream, h: Arc<Handler>, log: Arc<Mutex<Vec<Req>>>) -> std::io::Result<()> {
+async fn serve<S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(mut sock: S, h: Arc<Handler>, log: Arc<Mutex<Vec<Req>>>) -> std::io::Result<()> {
     let mut buf: Vec<u8> = Vec::new();
     let mut tmp = [0u8; 16 * 1024];
     let head_end = loop {
@@ -224,6 +294,10 @@ async fn serve(mut sock: tokio::net::TcpStream, h: Arc<Handler>, log: Arc<Mutex<
     if resp.hang_up {
         return Ok(());
     }
+    if resp.stall {
+        tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
+        return Ok(());
+    }
     let reason = match resp.status {
         200 => "OK",
         204 => "No Content",
@@ -239,7 +313,7 @@ async fn serve(mut sock: tokio::net::TcpStream, h: Arc<Handler>, log: Arc<Mutex<
         }
         out.push_str(&format!("{}: {}\r\n", k, v));
     }
-    if !has_cl {
+    if !has_cl && !resp.no_length {
         out.push_str(&format!("Content-Length: {}\r\n", advertised));
     }
     out.push_str("Connection: close\r\n\r\n");

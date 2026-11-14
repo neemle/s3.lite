@@ -30,7 +30,9 @@
 //!   chunk signature chain (`aws-chunked`); over HTTPS the payload is sent as `UNSIGNED-PAYLOAD`.
 //! * Putting an object of unknown size (`-1`) is always a multipart upload; a failed multipart upload is aborted.
 //! * `GetObject` is lazy: the first read or `Stat` issues the request; `Seek` / `ReadAt` use range requests.
-//! * [`SetRootCAs`] and [`SetInsecureSkipVerify`] are process wide and affect clients created afterwards.
+//! * [`SetRootCAs`] and [`SetInsecureSkipVerify`] are process wide and affect clients created afterwards. Clients for
+//!   `https` endpoints need a process level rustls `CryptoProvider` (the server installs aws-lc-rs at startup; rustls
+//!   cannot choose one itself when several backends are linked).
 //!
 //! The crate re-exports nothing from `s3lite-gostd`; the frozen shim types in signatures (`Time`, `Reader`,
 //! `Header`) are the `s3lite_gostd::vendor` ones.

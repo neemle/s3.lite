@@ -298,9 +298,11 @@ impl URL {
     pub fn Hostname(&self) -> String {
         let h = self.Host.as_str();
         if let Some(rest) = h.strip_prefix('[') {
-            if let Some(end) = rest.find(']') {
-                return rest[..end].to_string();
-            }
+            // a bracketed host is an IPv6 literal; without the closing bracket it is not a host:port pair
+            return match rest.find(']') {
+                Some(end) => rest[..end].to_string(),
+                None => h.to_string(),
+            };
         }
         match h.rfind(':') {
             Some(i) if !h[i + 1..].is_empty() && h[i + 1..].chars().all(|c| c.is_ascii_digit()) => h[..i].to_string(),
@@ -310,6 +312,9 @@ impl URL {
 
     pub fn Port(&self) -> String {
         let h = self.Host.as_str();
+        if h.starts_with('[') && !h.contains(']') {
+            return String::new();
+        }
         match h.rfind(':') {
             Some(i) if !h[i + 1..].is_empty() && h[i + 1..].chars().all(|c| c.is_ascii_digit()) => h[i + 1..].to_string(),
             _ => String::new(),

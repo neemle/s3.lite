@@ -106,15 +106,22 @@ pub(crate) fn pad512(out: &mut Vec<u8>, n: usize) {
     }
 }
 
-/// Appends one regular file entry (with PAX records) to the archive.
-pub(crate) fn tarAppend(out: &mut Vec<u8>, name: &str, data: &[u8], mtime: i64, records: &[(String, String)]) {
+/// The PAX records an entry needs: the caller's, the full path of long names and the size of entries that do not
+/// fit the 11 octal digits of the ustar header (8 GiB and more).
+pub(crate) fn paxRecordsFor(name: &str, size: u64, records: &[(String, String)]) -> Vec<(String, String)> {
     let mut recs: Vec<(String, String)> = records.to_vec();
     if name.len() > 100 {
         recs.push(("path".to_string(), name.to_string()));
     }
-    if data.len() as u64 >= 1 << 33 {
-        recs.push(("size".to_string(), data.len().to_string()));
+    if size >= 1 << 33 {
+        recs.push(("size".to_string(), size.to_string()));
     }
+    recs
+}
+
+/// Appends one regular file entry (with PAX records) to the archive.
+pub(crate) fn tarAppend(out: &mut Vec<u8>, name: &str, data: &[u8], mtime: i64, records: &[(String, String)]) {
+    let recs = paxRecordsFor(name, data.len() as u64, records);
     if !recs.is_empty() {
         let mut pax = Vec::new();
         for (k, v) in recs.iter() {
@@ -221,7 +228,9 @@ pub(super) async fn putObjectsSnowball(client: &Client, bucketName: &str, opts: 
     tar.extend(std::iter::repeat(0u8).take(1024));
     let name = format!("snowball-{}.tar", uuid::Uuid::new_v4().simple());
     let size = tar.len() as i64;
-    client.PutObject(&(), bucketName, &name, std::io::Cursor::new(tar), size, popts).await?;
+    // the one reader type of the upload pipeline: the generic put code is instantiated once
+    let body: Box<dyn IoReader> = Box::new(std::io::Cursor::new(tar));
+    client.PutObject(&(), bucketName, &name, body, size, popts).await?;
     Ok(())
 }
 

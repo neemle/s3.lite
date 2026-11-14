@@ -5230,6 +5230,7 @@ dependencies = [
  "rand 0.8.8",
  "regex",
  "reqwest",
+ "rustls-pemfile",
  "s3lite-gostd",
  "s3lite-testkit",
  "serde",
@@ -5237,6 +5238,7 @@ dependencies = [
  "sha1 0.10.7",
  "sha2 0.10.9",
  "tokio",
+ "tokio-rustls 0.26.6",
  "url",
  "uuid",
 ]

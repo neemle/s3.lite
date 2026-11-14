@@ -167,3 +167,12 @@ fn encoding_helpers() {
     assert_eq!(getScope("eu", &t(), "sts"), "20130524/eu/sts/aws4_request");
     assert_eq!(getSigningKey(SK, "us-east-1", &t(), "s3").len(), 32);
 }
+
+#[test]
+fn a_host_header_in_the_header_list_does_not_change_the_signed_host() {
+    let mut with_host = SignRequest { method: "GET".into(), host: "h.example.com".into(), path: "/".into(), query: vec![], headers: vec![("Host".into(), "other.example.com".into()), ("x-amz-content-sha256".into(), emptySHA256.into())] };
+    let mut without = SignRequest { headers: vec![("x-amz-content-sha256".into(), emptySHA256.into())], ..with_host.clone() };
+    SignV4(&mut with_host, AK, SK, "", "us-east-1", emptySHA256, t());
+    SignV4(&mut without, AK, SK, "", "us-east-1", emptySHA256, t());
+    assert_eq!(with_host.header("Authorization"), without.header("Authorization"));
+}

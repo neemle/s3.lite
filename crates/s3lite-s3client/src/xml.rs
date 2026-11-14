@@ -55,7 +55,9 @@ pub fn parse(data: &[u8]) -> Result<Node, String> {
                 }
             }
             Ok(Event::End(_)) => {
-                if let Some(n) = stack.pop() {
+                // the reader checks that end tags match, so the stack is never empty here; popping through a
+                // `for` keeps the closing of the root element free of an unreachable "nothing to close" branch
+                for n in stack.pop().into_iter() {
                     match stack.last_mut() {
                         Some(p) => p.children.push(n),
                         None => root = Some(n),

@@ -49,16 +49,33 @@ impl Expiry {
     }
 }
 
+#[derive(Debug)]
 pub(crate) struct HttpResp {
     pub status: u16,
     pub headers: Vec<(String, String)>,
     pub body: Vec<u8>,
 }
 
+/// Runs `job` on a short lived named thread and waits for it; a panic of the job becomes an error.
+pub(crate) fn onHelperThread(job: Box<dyn FnOnce() -> Result<HttpResp> + Send>) -> Result<HttpResp> {
+    let handle = std::thread::Builder::new().name("s3client-creds".to_string()).spawn(job)?;
+    match handle.join() {
+        Ok(r) => r,
+        Err(payload) => {
+            let what = match (payload.downcast_ref::<&str>(), payload.downcast_ref::<String>()) {
+                (Some(s), _) => s.to_string(),
+                (_, Some(s)) => s.clone(),
+                _ => "non-string panic payload".to_string(),
+            };
+            Err(anyhow!("credentials: http helper thread panicked: {}", what))
+        }
+    }
+}
+
 /// Performs one HTTP request from a helper thread (blocking).
 pub(crate) fn blockingHTTP(method: &str, url: &str, headers: Vec<(String, String)>, body: Vec<u8>, timeout: Duration) -> Result<HttpResp> {
     let (method, url) = (method.to_string(), url.to_string());
-    let handle = std::thread::Builder::new().name("s3client-creds".to_string()).spawn(move || -> Result<HttpResp> {
+    onHelperThread(Box::new(move || -> Result<HttpResp> {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
         rt.block_on(async move {
             let secure = url.starts_with("https://");
@@ -76,8 +93,7 @@ pub(crate) fn blockingHTTP(method: &str, url: &str, headers: Vec<(String, String
             let body = resp.bytes().await?.to_vec();
             Ok(HttpResp { status, headers, body })
         })
-    })?;
-    handle.join().map_err(|_| anyhow!("credentials: http helper thread panicked"))?
+    }))
 }
 
 fn urlEncode(pairs: &[(&str, String)]) -> String {

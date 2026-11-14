@@ -153,7 +153,34 @@ async fn a_failed_object_poisons_the_following_ones_when_errors_are_skipped() {
 
 struct Marker(Vec<u8>);
 
+/// Content whose reader fails after `ok` bytes.
+struct FailMarker {
+    ok: usize,
+}
+
+struct FailingReader {
+    left: usize,
+}
+
+#[async_trait::async_trait]
+impl s3lite_gostd::vendor::io::Reader for FailingReader {
+    async fn Read(&mut self, p: &mut [u8]) -> anyhow::Result<usize> {
+        if self.left == 0 {
+            return Err(anyhow::anyhow!("content source failed"));
+        }
+        let n = p.len().min(self.left);
+        for b in p[..n].iter_mut() {
+            *b = b'z';
+        }
+        self.left -= n;
+        Ok(n)
+    }
+}
+
 fn resolve_marker(c: &(dyn std::any::Any + Send)) -> Option<Box<dyn s3lite_gostd::vendor::io::Reader>> {
+    if let Some(f) = c.downcast_ref::<FailMarker>() {
+        return Some(Box::new(FailingReader { left: f.ok }));
+    }
     c.downcast_ref::<Marker>().map(|m| Box::new(std::io::Cursor::new(m.0.clone())) as Box<dyn s3lite_gostd::vendor::io::Reader>)
 }
 
@@ -168,6 +195,21 @@ async fn custom_content_types_are_resolved_through_the_registered_hook() {
     let rx = feed(vec![obj("custom", Box::new(Marker(b"hook".to_vec())), 4)]).await;
     c.PutObjectsSnowball(&(), "bucket", SnowballOptions::default(), rx).await.unwrap();
     assert_eq!(archive_of(&s3)[0].2, b"hook");
+}
+
+#[tokio::test]
+async fn a_failing_content_reader_aborts_or_poisons_the_archive() {
+    SetSnowballContentResolver(resolve_marker);
+    let s3 = MemS3::start().await;
+    let c = client(&s3.fake);
+    let rx = feed(vec![obj("bad", Box::new(FailMarker { ok: 2 }), 10)]).await;
+    let e = c.PutObjectsSnowball(&(), "bucket", SnowballOptions::default(), rx).await.unwrap_err();
+    assert_eq!(e.to_string(), "content source failed");
+    // skipping the error leaves the tar stream short by the unread bytes: the next object is refused
+    let rx = feed(vec![obj("bad", Box::new(FailMarker { ok: 2 }), 10), obj("next", Box::new(b"x".to_vec()), 1)]).await;
+    let e = c.PutObjectsSnowball(&(), "bucket", SnowballOptions { SkipErrs: true, ..Default::default() }, rx).await.unwrap_err();
+    assert!(e.to_string().contains("missed writing 8 bytes"), "{}", e);
+    assert_eq!(s3.fake.count(), 0);
 }
 
 #[tokio::test]
@@ -196,7 +238,7 @@ async fn fan_out_posts_a_signed_policy_form() {
         PutObjectFanOutEntry { Key: "a".into(), ContentType: "text/plain".into(), ..Default::default() },
         PutObjectFanOutEntry { Key: "b".into(), UserMetadata: [("k".to_string(), "v".to_string())].into(), ..Default::default() },
     ];
-    let out = c.PutObjectFanOut(&(), "bucket", std::io::Cursor::new(b"shared".to_vec()), entries).await.unwrap();
+    let out = c.PutObjectFanOut(&(), "bucket", rd(b"shared".to_vec()), entries).await.unwrap();
     assert_eq!(out.len(), 2);
     assert_eq!((out[0].Key.as_str(), out[0].ETag.as_str(), out[0].VersionID.as_str()), ("a", "e1", "v1"));
     assert_eq!(out[1].Error, "nope");
@@ -225,7 +267,7 @@ async fn fan_out_validates_input_and_reports_failures() {
     let fake = Fake::start(|_| Resp::error(403, "AccessDenied", "denied")).await;
     let c = client(&fake);
     let one = || vec![PutObjectFanOutEntry { Key: "a".into(), ..Default::default() }];
-    let data = || std::io::Cursor::new(b"x".to_vec());
+    let data = || rd(b"x".to_vec());
     assert!(ToErrorResponse(&c.PutObjectFanOut(&(), "x", data(), one()).await.unwrap_err()).Code == "InvalidBucketName");
     assert!(c.PutObjectFanOut(&(), "bucket", data(), vec![]).await.unwrap_err().to_string().contains("should not be empty"));
     let e = c.PutObjectFanOut(&(), "bucket", data(), vec![PutObjectFanOutEntry::default()]).await.unwrap_err();

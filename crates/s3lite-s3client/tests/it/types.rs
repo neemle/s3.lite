@@ -180,3 +180,9 @@ fn constants_keep_their_documented_values() {
     assert_eq!(signer::signV4Algorithm, "AWS4-HMAC-SHA256");
     assert_eq!(signer::streamingEncoding, "aws-chunked");
 }
+
+#[test]
+fn a_cleared_retention_mode_is_not_valid() {
+    assert!(!RetentionMode::default().IsValid());
+    assert!(!LegalHoldStatus::default().IsValid());
+}

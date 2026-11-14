@@ -343,3 +343,63 @@ fn snowball_content_readers() {
     assert!(contentReader(&bytes::Bytes::from_static(b"b")).is_some());
     assert!(contentReader(&vec![1u8]).is_some());
 }
+
+#[test]
+fn part_number_and_kms_header_helpers() {
+    assert!(checkPartNumber(1).is_ok() && checkPartNumber(10000).is_ok());
+    let e = checkPartNumber(10001).unwrap_err();
+    assert_eq!(ToErrorResponse(&e).Message, "Too many parts for the multipart upload");
+    let mut h = vec![("X-Amz-Server-Side-Encryption-Aws-Kms-Key-Id".to_string(), "k".to_string()), ("X-Other".to_string(), "v".to_string())];
+    dropKmsKeyForAmazon("s3.amazonaws.com", &mut h);
+    assert_eq!(h, vec![("X-Other".to_string(), "v".to_string())]);
+    let mut kept = vec![("x-amz-server-side-encryption-aws-kms-key-id".to_string(), "k".to_string())];
+    dropKmsKeyForAmazon("play.example.com:9000", &mut kept);
+    assert_eq!(kept.len(), 1, "only amazon endpoints reject the key id");
+}
+
+#[tokio::test]
+async fn reading_into_an_empty_buffer_reads_nothing() {
+    let mut r = std::io::Cursor::new(vec![1u8, 2, 3]);
+    assert_eq!(readSome(&mut r, &mut []).await.unwrap(), 0);
+    let mut one = [0u8; 1];
+    assert_eq!(readSome(&mut r, &mut one).await.unwrap(), 1);
+    let mut empty = std::io::Cursor::new(Vec::<u8>::new());
+    assert_eq!(readSome(&mut empty, &mut one).await.unwrap(), 0, "end of stream reads as zero bytes");
+}
+
+#[test]
+fn helper_thread_panics_become_errors() {
+    use crate::pkg::credentials::{onHelperThread, HttpResp};
+    let ok = || HttpResp { status: 204, headers: vec![], body: vec![] };
+    assert_eq!(onHelperThread(Box::new(move || Ok(ok()))).unwrap().status, 204);
+    let e = onHelperThread(Box::new(|| panic!("static message"))).unwrap_err();
+    assert!(e.to_string().contains("helper thread panicked: static message"), "{}", e);
+    let seven = std::hint::black_box(7);
+    let e = onHelperThread(Box::new(move || panic!("formatted {}", seven))).unwrap_err();
+    assert!(e.to_string().contains("formatted 7"), "{}", e);
+    let e = onHelperThread(Box::new(|| std::panic::panic_any(42u8))).unwrap_err();
+    assert!(e.to_string().contains("non-string panic payload"), "{}", e);
+    assert_eq!(onHelperThread(Box::new(|| Err(anyhow::anyhow!("job error")))).unwrap_err().to_string(), "job error");
+}
+
+#[test]
+fn pax_records_cover_long_names_and_huge_entries() {
+    let own = vec![("k".to_string(), "v".to_string())];
+    assert_eq!(paxRecordsFor("short", 1, &own), own);
+    assert!(paxRecordsFor("short", 1, &[]).is_empty());
+    let long = "n".repeat(101);
+    assert_eq!(paxRecordsFor(&long, 1, &[]), vec![("path".to_string(), long.clone())]);
+    let huge = paxRecordsFor("short", 1 << 33, &[]);
+    assert_eq!(huge, vec![("size".to_string(), (1u64 << 33).to_string())]);
+    assert_eq!(paxRecordsFor("short", (1 << 33) - 1, &[]).len(), 0);
+}
+
+#[test]
+fn error_responses_for_statuses_outside_the_http_range() {
+    let c = inner("example.com", false, "us-east-1", BucketLookupPath);
+    let e = c.respToError(42, &reqwest::header::HeaderMap::new(), b"", "bkt", "");
+    assert_eq!((e.Code.as_str(), e.Message.as_str(), e.StatusCode, e.BucketName.as_str()), ("42", "42", 42, "bkt"));
+    // a valid status without a canonical reason keeps the bare number in front
+    let e = c.respToError(299, &reqwest::header::HeaderMap::new(), b"", "bkt", "");
+    assert_eq!(e.Code, "299");
+}

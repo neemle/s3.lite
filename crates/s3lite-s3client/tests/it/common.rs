@@ -56,3 +56,16 @@ static TLS: std::sync::Mutex<()> = std::sync::Mutex::new(());
 pub fn tls_guard() -> std::sync::MutexGuard<'static, ()> {
     TLS.lock().unwrap_or_else(|e| e.into_inner())
 }
+
+/// Every upload of the tests reads from this one reader type so that the generic upload code of the client is
+/// instantiated once.
+pub type Rd = Box<dyn s3lite_gostd::vendor::io::Reader>;
+
+pub fn rd(data: Vec<u8>) -> Rd {
+    Box::new(std::io::Cursor::new(data))
+}
+
+/// Erases the type of a custom reader (see [`Rd`]).
+pub fn boxed(r: impl s3lite_gostd::vendor::io::Reader + 'static) -> Rd {
+    Box::new(r)
+}

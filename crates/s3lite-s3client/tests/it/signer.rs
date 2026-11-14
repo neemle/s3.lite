@@ -39,16 +39,16 @@ fn sigv4_presigned_get_object() {
 fn sigv4_streaming_chunks() {
     let seed = "4f232c4386841ef735655705268965c44a0e4690baa4adea153f7db9fa80a0a9";
     let mut c = StreamingChunker::new(SK, "us-east-1", t(), seed);
-    let sigOf = |framed: &[u8]| -> String {
+    let sig_of = |framed: &[u8]| -> String {
         let line = std::str::from_utf8(&framed[..framed.iter().position(|b| *b == b'\r').unwrap()]).unwrap().to_string();
         line.split("chunk-signature=").nth(1).unwrap().to_string()
     };
     let c1 = c.chunk(&vec![b'a'; 65536]);
-    assert_eq!(sigOf(&c1), "ad80c730a21e5b8d04586a2213dd63b9a0e99e0e2307b0ade35a65485a288648");
+    assert_eq!(sig_of(&c1), "ad80c730a21e5b8d04586a2213dd63b9a0e99e0e2307b0ade35a65485a288648");
     let c2 = c.chunk(&vec![b'a'; 1024]);
-    assert_eq!(sigOf(&c2), "0055627c9e194cb4542bae2aa5492e3c1575bbb81b612b7d234b86a503ef5497");
+    assert_eq!(sig_of(&c2), "0055627c9e194cb4542bae2aa5492e3c1575bbb81b612b7d234b86a503ef5497");
     let c3 = c.chunk(&[]);
-    assert_eq!(sigOf(&c3), "b6c6ea8a5354eaf15b3cb7646744f4275b71ea724fed81ceb9323e279d449df9");
+    assert_eq!(sig_of(&c3), "b6c6ea8a5354eaf15b3cb7646744f4275b71ea724fed81ceb9323e279d449df9");
     // Content-Length of the doc example: 66824 for 66560 bytes of data.
     assert_eq!(StreamingSize(66560, 65536), 66824);
 }

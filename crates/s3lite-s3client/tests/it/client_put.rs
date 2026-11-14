@@ -6,7 +6,6 @@ use base64::Engine as _;
 use s3lite_gostd::domain::kernel::gotime;
 use s3lite_s3client::signer::{StreamingChunker, StreamingSize};
 use s3lite_s3client::{encrypt, ChecksumCRC32, ChecksumCRC32C, ChecksumCRC64NVME, ChecksumFullObjectCRC32, ChecksumSHA1, ChecksumSHA256, CompletePart, PutObjectOptions, PutObjectPartOptions, ToErrorResponse};
-use std::io::Cursor;
 
 fn sample(n: usize) -> Vec<u8> {
     (0..n).map(|i| ((i * 7) % 253) as u8).collect()
@@ -46,7 +45,7 @@ async fn single_put_uses_the_streaming_signature_on_plain_http() {
     opts.UserMetadata.insert("Color".into(), "blue".into());
     opts.UserTags.insert("t".into(), "1".into());
     opts.ServerSideEncryption = Some(encrypt::NewSSE());
-    let info = c.PutObject(&(), "bucket", "dir/o.bin", Cursor::new(data.clone()), data.len() as i64, opts).await.unwrap();
+    let info = c.PutObject(&(), "bucket", "dir/o.bin", rd(data.clone()), data.len() as i64, opts).await.unwrap();
     assert_eq!((info.Bucket.as_str(), info.Key.as_str(), info.Size), ("bucket", "dir/o.bin", 150_000));
     assert_eq!(info.ETag, md5_hex(&data));
     assert_eq!(s3.get("bucket/dir/o.bin").unwrap(), data);
@@ -68,11 +67,11 @@ async fn existing_content_encoding_is_kept_behind_aws_chunked() {
     let s3 = MemS3::start().await;
     let c = client(&s3.fake);
     let opts = PutObjectOptions { ContentEncoding: "gzip".into(), ..Default::default() };
-    c.PutObject(&(), "bucket", "o", Cursor::new(b"abc".to_vec()), 3, opts).await.unwrap();
+    c.PutObject(&(), "bucket", "o", rd(b"abc".to_vec()), 3, opts).await.unwrap();
     assert_eq!(s3.fake.last().header("content-encoding"), Some("aws-chunked,gzip"));
     assert_eq!(s3.get("bucket/o").unwrap(), b"abc");
     // an empty object is a single terminating chunk
-    c.PutObject(&(), "bucket", "empty", Cursor::new(Vec::<u8>::new()), 0, PutObjectOptions::default()).await.unwrap();
+    c.PutObject(&(), "bucket", "empty", rd(Vec::<u8>::new()), 0, PutObjectOptions::default()).await.unwrap();
     assert_eq!(s3.get("bucket/empty").unwrap(), b"");
     assert_signature_chain(&s3.fake.last(), b"");
 }
@@ -83,14 +82,14 @@ async fn unsigned_payload_sends_the_body_as_is() {
     let c = client(&s3.fake);
     let data = sample(5000);
     let opts = PutObjectOptions { DisableContentSha256: true, ..Default::default() };
-    c.PutObject(&(), "bucket", "o", Cursor::new(data.clone()), data.len() as i64, opts).await.unwrap();
+    c.PutObject(&(), "bucket", "o", rd(data.clone()), data.len() as i64, opts).await.unwrap();
     let r = s3.fake.last();
     assert_eq!(r.header("x-amz-content-sha256"), Some("UNSIGNED-PAYLOAD"));
     assert!(r.header("content-encoding").is_none());
     assert_eq!(r.body, data);
     assert_eq!(r.header("content-length"), Some("5000"));
     // a reader that ends early is detected after the headers went out
-    let e = c.PutObject(&(), "bucket", "short", Cursor::new(vec![1u8; 10]), 100, PutObjectOptions { DisableContentSha256: true, ..Default::default() }).await.unwrap_err();
+    let e = c.PutObject(&(), "bucket", "short", rd(vec![1u8; 10]), 100, PutObjectOptions { DisableContentSha256: true, ..Default::default() }).await.unwrap_err();
     assert_eq!(ToErrorResponse(&e).Code, "UnexpectedEOF");
 }
 
@@ -102,7 +101,7 @@ async fn md5_and_checksum_options_buffer_the_body_and_add_headers() {
     let put = |opts: PutObjectOptions| {
         let c = c.clone();
         let d = data.clone();
-        async move { c.PutObject(&(), "bucket", "o", Cursor::new(d.clone()), d.len() as i64, opts).await.unwrap() }
+        async move { c.PutObject(&(), "bucket", "o", rd(d.clone()), d.len() as i64, opts).await.unwrap() }
     };
     put(PutObjectOptions { SendContentMd5: true, ..Default::default() }).await;
     let r = s3.fake.last();
@@ -125,7 +124,7 @@ async fn md5_and_checksum_options_buffer_the_body_and_add_headers() {
     d.write(&data);
     assert_eq!(s3.fake.last().header("x-amz-checksum-crc64nvme"), Some(b64(&d.sum64().to_be_bytes()).as_str()));
     // a short reader with a buffered upload
-    let e = c.PutObject(&(), "bucket", "short", Cursor::new(vec![0u8; 5]), 50, PutObjectOptions { SendContentMd5: true, ..Default::default() }).await.unwrap_err();
+    let e = c.PutObject(&(), "bucket", "short", rd(vec![0u8; 5]), 50, PutObjectOptions { SendContentMd5: true, ..Default::default() }).await.unwrap_err();
     assert_eq!(ToErrorResponse(&e).Code, "UnexpectedEOF");
     assert!(ToErrorResponse(&e).Message.contains("Data read 5 is not equal to the size 50"));
 }
@@ -147,7 +146,7 @@ async fn upload_info_reflects_response_headers() {
     )
     .await;
     let c = client(&fake);
-    let i = c.PutObject(&(), "bucket", "o", Cursor::new(b"x".to_vec()), 1, PutObjectOptions { Internal: s3lite_s3client::AdvancedPutOptions { SourceVersionID: "sv".into(), ..Default::default() }, ..Default::default() }).await.unwrap();
+    let i = c.PutObject(&(), "bucket", "o", rd(b"x".to_vec()), 1, PutObjectOptions { Internal: s3lite_s3client::AdvancedPutOptions { SourceVersionID: "sv".into(), ..Default::default() }, ..Default::default() }).await.unwrap();
     assert_eq!((i.ETag.as_str(), i.VersionID.as_str(), i.ExpirationRuleID.as_str()), ("e1", "ver", "r"));
     assert_eq!(i.LastModified.timestamp(), 1704164645);
     assert_eq!(i.Expiration.timestamp(), 1356048000);
@@ -159,14 +158,14 @@ async fn upload_info_reflects_response_headers() {
 async fn single_put_error_paths() {
     let fake = constant(Resp::error(403, "AccessDenied", "denied")).await;
     let c = client(&fake);
-    let e = c.PutObject(&(), "bucket", "o", Cursor::new(b"xyz".to_vec()), 3, PutObjectOptions::default()).await.unwrap_err();
+    let e = c.PutObject(&(), "bucket", "o", rd(b"xyz".to_vec()), 3, PutObjectOptions::default()).await.unwrap_err();
     assert_eq!(ToErrorResponse(&e).Code, "AccessDenied");
     // the streaming path reports the final response status as well
     assert_eq!(fake.count(), 1);
-    let e = c.PutObject(&(), "bucket", "o", Cursor::new(b"xyz".to_vec()), 3, PutObjectOptions { SendContentMd5: true, ..Default::default() }).await.unwrap_err();
+    let e = c.PutObject(&(), "bucket", "o", rd(b"xyz".to_vec()), 3, PutObjectOptions { SendContentMd5: true, ..Default::default() }).await.unwrap_err();
     assert_eq!(ToErrorResponse(&e).Code, "AccessDenied");
     // invalid names
-    let reader = || Cursor::new(Vec::<u8>::new());
+    let reader = || rd(Vec::<u8>::new());
     assert_eq!(ToErrorResponse(&c.PutObject(&(), "x", "o", reader(), 0, PutObjectOptions::default()).await.unwrap_err()).Code, "InvalidBucketName");
     assert!(c.PutObject(&(), "bucket", "", reader(), 0, PutObjectOptions::default()).await.is_err());
     let e = c.PutObject(&(), "bucket", "o", reader(), -1, PutObjectOptions { DisableMultipart: true, ..Default::default() }).await.unwrap_err();
@@ -202,12 +201,12 @@ impl s3lite_gostd::vendor::io::Reader for Failing {
 async fn reader_errors_abort_the_upload() {
     let s3 = MemS3::start().await;
     let c = client(&s3.fake);
-    let e = c.PutObject(&(), "bucket", "o", Failing { after: 10, sent: 0 }, 1000, PutObjectOptions::default()).await.unwrap_err();
+    let e = c.PutObject(&(), "bucket", "o", boxed(Failing { after: 10, sent: 0 }), 1000, PutObjectOptions::default()).await.unwrap_err();
     assert_eq!(e.to_string(), "disk on fire");
-    let e = c.PutObject(&(), "bucket", "o", Failing { after: 10, sent: 0 }, 1000, PutObjectOptions { SendContentMd5: true, ..Default::default() }).await.unwrap_err();
+    let e = c.PutObject(&(), "bucket", "o", boxed(Failing { after: 10, sent: 0 }), 1000, PutObjectOptions { SendContentMd5: true, ..Default::default() }).await.unwrap_err();
     assert_eq!(e.to_string(), "disk on fire");
     // unknown size: the multipart upload that was started is aborted
-    let e = c.PutObject(&(), "bucket", "o", Failing { after: 10, sent: 0 }, -1, PutObjectOptions::default()).await.unwrap_err();
+    let e = c.PutObject(&(), "bucket", "o", boxed(Failing { after: 10, sent: 0 }), -1, PutObjectOptions::default()).await.unwrap_err();
     assert_eq!(e.to_string(), "disk on fire");
     assert_eq!(s3.state.lock().unwrap().aborted.len(), 1);
     assert!(s3.get("bucket/o").is_none());
@@ -219,7 +218,7 @@ async fn known_size_multipart_upload_splits_into_parts() {
     let c = client(&s3.fake);
     let data = sample(11 * 1024 * 1024);
     let opts = PutObjectOptions { PartSize: 5 * 1024 * 1024, ContentType: "application/x-test".into(), ..Default::default() };
-    let info = c.PutObject(&(), "bucket", "big", Cursor::new(data.clone()), data.len() as i64, opts).await.unwrap();
+    let info = c.PutObject(&(), "bucket", "big", rd(data.clone()), data.len() as i64, opts).await.unwrap();
     assert_eq!(info.Size, data.len() as i64);
     assert!(info.ETag.ends_with("-3"), "{}", info.ETag);
     assert_eq!(info.VersionID, "v-complete");
@@ -243,7 +242,7 @@ async fn multipart_with_checksums_buffers_each_part() {
     let c = client(&s3.fake);
     let data = sample(6 * 1024 * 1024);
     let opts = PutObjectOptions { PartSize: 5 * 1024 * 1024, Checksum: ChecksumFullObjectCRC32, ..Default::default() };
-    c.PutObject(&(), "bucket", "big", Cursor::new(data.clone()), data.len() as i64, opts).await.unwrap();
+    c.PutObject(&(), "bucket", "big", rd(data.clone()), data.len() as i64, opts).await.unwrap();
     assert!(s3.get("bucket/big").unwrap() == data);
     let reqs = s3.fake.requests();
     let init = reqs.iter().find(|r| r.has_query("uploads")).unwrap();
@@ -253,7 +252,7 @@ async fn multipart_with_checksums_buffers_each_part() {
     assert!(first.header("content-encoding").is_none());
     // MD5 per part
     let opts = PutObjectOptions { PartSize: 5 * 1024 * 1024, SendContentMd5: true, ..Default::default() };
-    c.PutObject(&(), "bucket", "big2", Cursor::new(data.clone()), data.len() as i64, opts).await.unwrap();
+    c.PutObject(&(), "bucket", "big2", rd(data.clone()), data.len() as i64, opts).await.unwrap();
     let last_part = s3.fake.requests().into_iter().rev().find(|r| r.has_query("partNumber")).unwrap();
     assert!(last_part.header("content-md5").is_some());
 }
@@ -265,13 +264,13 @@ async fn failing_part_aborts_the_multipart_upload() {
     let c = client(&s3.fake);
     let data = sample(11 * 1024 * 1024);
     let opts = PutObjectOptions { PartSize: 5 * 1024 * 1024, ..Default::default() };
-    let e = c.PutObject(&(), "bucket", "big", Cursor::new(data.clone()), data.len() as i64, opts).await.unwrap_err();
+    let e = c.PutObject(&(), "bucket", "big", rd(data.clone()), data.len() as i64, opts).await.unwrap_err();
     assert_eq!(ToErrorResponse(&e).Code, "InvalidPart");
     assert_eq!(s3.state.lock().unwrap().aborted, vec!["upload-1".to_string()]);
     assert!(s3.get("bucket/big").is_none());
     // a failing initiate is reported as is
     let broken = constant(Resp::error(403, "AccessDenied", "denied")).await;
-    let e = client(&broken).PutObject(&(), "bucket", "big", Cursor::new(vec![0u8; 16]), 11 * 1024 * 1024, PutObjectOptions { PartSize: 5 * 1024 * 1024, ..Default::default() }).await.unwrap_err();
+    let e = client(&broken).PutObject(&(), "bucket", "big", rd(vec![0u8; 16]), 11 * 1024 * 1024, PutObjectOptions { PartSize: 5 * 1024 * 1024, ..Default::default() }).await.unwrap_err();
     assert_eq!(ToErrorResponse(&e).Code, "AccessDenied");
 }
 
@@ -280,21 +279,21 @@ async fn unknown_size_upload_is_always_multipart() {
     let s3 = MemS3::start().await;
     let c = client(&s3.fake);
     let data = sample(11 * 1024 * 1024);
-    let info = c.PutObject(&(), "bucket", "stream", Cursor::new(data.clone()), -1, PutObjectOptions { PartSize: 5 * 1024 * 1024, ..Default::default() }).await.unwrap();
+    let info = c.PutObject(&(), "bucket", "stream", rd(data.clone()), -1, PutObjectOptions { PartSize: 5 * 1024 * 1024, ..Default::default() }).await.unwrap();
     assert_eq!(info.Size, data.len() as i64);
     assert!(s3.get("bucket/stream").unwrap() == data);
     // empty stream: one empty part
-    let info = c.PutObject(&(), "bucket", "empty", Cursor::new(Vec::<u8>::new()), -1, PutObjectOptions::default()).await.unwrap();
+    let info = c.PutObject(&(), "bucket", "empty", rd(Vec::<u8>::new()), -1, PutObjectOptions::default()).await.unwrap();
     assert_eq!(info.Size, 0);
     assert_eq!(s3.get("bucket/empty").unwrap(), b"");
     // exactly one part worth of data
     let one = sample(5 * 1024 * 1024);
-    c.PutObject(&(), "bucket", "one", Cursor::new(one.clone()), -1, PutObjectOptions { PartSize: 5 * 1024 * 1024, ..Default::default() }).await.unwrap();
+    c.PutObject(&(), "bucket", "one", rd(one.clone()), -1, PutObjectOptions { PartSize: 5 * 1024 * 1024, ..Default::default() }).await.unwrap();
     assert!(s3.get("bucket/one").unwrap() == one);
     // checksum + sse travel with every part
     let small = sample(1000);
     let opts = PutObjectOptions { Checksum: ChecksumSHA256, SendContentMd5: true, ServerSideEncryption: Some(encrypt::NewSSE()), ..Default::default() };
-    c.PutObject(&(), "bucket", "chk", Cursor::new(small.clone()), -1, opts).await.unwrap();
+    c.PutObject(&(), "bucket", "chk", rd(small.clone()), -1, opts).await.unwrap();
     let part = s3.fake.requests().into_iter().find(|r| r.q("partNumber") == Some("1") && r.header("x-amz-checksum-sha256").is_some()).unwrap();
     assert_eq!(part.header("x-amz-server-side-encryption"), Some("AES256"));
     assert!(part.header("content-md5").is_some());
@@ -307,7 +306,7 @@ async fn replicated_multipart_validates_the_source_version_id() {
     let bad = PutObjectOptions { Internal: s3lite_s3client::AdvancedPutOptions { SourceVersionID: "not-a-uuid".into(), ..Default::default() }, ..Default::default() };
     let e = c.NewMultipartUpload(&(), "bucket", "o", bad.clone()).await.unwrap_err();
     assert!(ToErrorResponse(&e).Message.contains("invalid versionId"), "{}", e);
-    let e = client(&s3.fake).PutObject(&(), "bucket", "o", Cursor::new(Vec::<u8>::new()), -1, bad).await.unwrap_err();
+    let e = client(&s3.fake).PutObject(&(), "bucket", "o", rd(Vec::<u8>::new()), -1, bad).await.unwrap_err();
     assert_eq!(ToErrorResponse(&e).Code, "InvalidArgument");
     for v in ["null", "6f1d8f44-2a1f-4a6e-9c8c-0d6a3c1c8a11"] {
         let ok = PutObjectOptions { Internal: s3lite_s3client::AdvancedPutOptions { SourceVersionID: v.into(), ..Default::default() }, ..Default::default() };
@@ -328,12 +327,12 @@ async fn core_multipart_primitives() {
     let s3 = MemS3::start().await;
     let core = s3lite_s3client::NewCore(&s3.fake.host(), s3lite_s3client::Options::<()> { Creds: s3lite_s3client::credentials::NewStaticV4(AK, SK, ""), Region: "us-east-1".into(), ..Default::default() }).unwrap();
     let id = core.NewMultipartUpload(&(), "bucket", "o", PutObjectOptions::default()).await.unwrap();
-    let p1 = core.PutObjectPart(&(), "bucket", "o", &id, 1, Cursor::new(b"hello ".to_vec()), 6, PutObjectPartOptions::default()).await.unwrap();
+    let p1 = core.PutObjectPart(&(), "bucket", "o", &id, 1, rd(b"hello ".to_vec()), 6, PutObjectPartOptions::default()).await.unwrap();
     assert_eq!((p1.PartNumber, p1.Size), (1, 6));
     assert_eq!(p1.ETag, md5_hex(b"hello "));
     // unknown size is buffered
     let p2 = core
-        .PutObjectPart(&(), "bucket", "o", &id, 2, Cursor::new(b"world".to_vec()), -1, PutObjectPartOptions { Md5Base64: s3lite_s3client::s3utils::SumMD5Base64(b"world"), ..Default::default() })
+        .PutObjectPart(&(), "bucket", "o", &id, 2, rd(b"world".to_vec()), -1, PutObjectPartOptions { Md5Base64: s3lite_s3client::s3utils::SumMD5Base64(b"world"), ..Default::default() })
         .await
         .unwrap();
     assert_eq!(p2.Size, 5);
@@ -342,7 +341,7 @@ async fn core_multipart_primitives() {
     let mut custom = s3lite_s3client::Header::default();
     custom.Set("x-amz-meta-part", "yes");
     let p3 = core
-        .PutObjectPart(&(), "bucket", "o", &id, 3, Cursor::new(b"!".to_vec()), 1, PutObjectPartOptions { SSE: Some(encrypt::NewSSE()), CustomHeader: custom, DisableContentSha256: true, ..Default::default() })
+        .PutObjectPart(&(), "bucket", "o", &id, 3, rd(b"!".to_vec()), 1, PutObjectPartOptions { SSE: Some(encrypt::NewSSE()), CustomHeader: custom, DisableContentSha256: true, ..Default::default() })
         .await
         .unwrap();
     let last = s3.fake.last();
@@ -379,7 +378,7 @@ async fn core_multipart_primitives() {
     core.AbortMultipartUpload(&(), "bucket", "o2", &id2).await.unwrap();
     assert_eq!(s3.state.lock().unwrap().aborted, vec![id2]);
     // argument errors
-    let r = || Cursor::new(Vec::<u8>::new());
+    let r = || rd(Vec::<u8>::new());
     assert!(core.PutObjectPart(&(), "bucket", "o", &id, 0, r(), 0, Default::default()).await.unwrap_err().to_string().contains("Part number"));
     assert!(core.PutObjectPart(&(), "bucket", "o", "", 1, r(), 0, Default::default()).await.unwrap_err().to_string().contains("UploadID"));
     assert!(core.PutObjectPart(&(), "x", "o", &id, 1, r(), 0, Default::default()).await.is_err());
@@ -425,10 +424,10 @@ async fn core_put_object_takes_digests_from_the_caller() {
     let data = b"core put".to_vec();
     let md5 = s3lite_s3client::s3utils::SumMD5Base64(&data);
     let sha = s3lite_s3client::s3utils::SumSHA256Hex(&data);
-    core.PutObject(&(), "bucket", "o", Cursor::new(data.clone()), data.len() as i64, &md5, &sha, PutObjectOptions::default()).await.unwrap();
+    core.PutObject(&(), "bucket", "o", rd(data.clone()), data.len() as i64, &md5, &sha, PutObjectOptions::default()).await.unwrap();
     let r = s3.fake.last();
     assert_eq!((r.header("content-md5"), r.header("x-amz-content-sha256")), (Some(md5.as_str()), Some(sha.as_str())));
     assert_eq!(s3.get("bucket/o").unwrap(), data);
-    assert!(core.PutObject(&(), "x", "o", Cursor::new(vec![]), 0, "", "", PutObjectOptions::default()).await.is_err());
-    assert!(core.PutObject(&(), "bucket", "", Cursor::new(vec![]), 0, "", "", PutObjectOptions::default()).await.is_err());
+    assert!(core.PutObject(&(), "x", "o", rd(vec![]), 0, "", "", PutObjectOptions::default()).await.is_err());
+    assert!(core.PutObject(&(), "bucket", "", rd(vec![]), 0, "", "", PutObjectOptions::default()).await.is_err());
 }

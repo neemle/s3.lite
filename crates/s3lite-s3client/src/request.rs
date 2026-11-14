@@ -348,14 +348,14 @@ impl ClientInner {
     pub async fn execute(&self, method: &str, meta: ReqMeta) -> Result<reqwest::Response> {
         let maxRetries = self.maxRetries();
         let mut attempt = 0;
-        let mut lastErr: Option<anyhow::Error> = None;
+        let mut lastErr: anyhow::Error = anyhow!("retries exhausted");
         loop {
             if attempt > 0 {
                 retrySleep(attempt).await;
             }
             attempt += 1;
             if attempt > maxRetries {
-                return Err(lastErr.unwrap_or_else(|| anyhow!("retries exhausted")));
+                return Err(lastErr);
             }
             let region = if meta.location != "" {
                 meta.location.clone()
@@ -375,7 +375,7 @@ impl ClientInner {
                 Ok(r) => r,
                 Err(e) => {
                     if isRequestErrorRetryable(&e) {
-                        lastErr = Some(e);
+                        lastErr = e;
                         continue;
                     }
                     return Err(e);
@@ -392,7 +392,7 @@ impl ClientInner {
             if (errResp.Code == "InvalidRegion" || errResp.Code == "AuthorizationHeaderMalformed") && errResp.Region != "" && meta.location == "" && self.opts.Region == "" {
                 let changed = self.bucketLoc.lock().insert(meta.bucket.clone(), errResp.Region.clone()).map(|o| o != errResp.Region).unwrap_or(true);
                 if changed {
-                    lastErr = Some(anyhow::Error::new(errResp));
+                    lastErr = anyhow::Error::new(errResp);
                     attempt -= 1;
                     continue;
                 }
@@ -401,7 +401,7 @@ impl ClientInner {
                 self.opts.Creds.Expire();
             }
             if isS3CodeRetryable(&errResp.Code) || isHTTPStatusRetryable(status) {
-                lastErr = Some(anyhow::Error::new(errResp));
+                lastErr = anyhow::Error::new(errResp);
                 continue;
             }
             return Err(anyhow::Error::new(errResp));

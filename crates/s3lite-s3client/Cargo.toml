@@ -40,6 +40,8 @@ uuid = { workspace = true, features = ["v4", "v7", "serde"] }
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }
 s3lite-testkit = { path = "../s3lite-testkit" }
+rustls-pemfile = { workspace = true }
+tokio-rustls = { workspace = true }
 
 [lints]
 workspace = true

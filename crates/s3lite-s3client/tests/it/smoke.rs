@@ -5,8 +5,8 @@
 //!
 //! `S3LITE_SMOKE_ENDPOINT` (default `127.0.0.1:39000`), `S3LITE_SMOKE_ACCESS` / `S3LITE_SMOKE_SECRET`
 //! (default minioadmin) select the server. Without a reachable server the test is skipped.
+use crate::common::rd;
 use s3lite_s3client::{self as s3_client, credentials};
-use std::io::Cursor;
 
 fn endpoint() -> String {
     std::env::var("S3LITE_SMOKE_ENDPOINT").unwrap_or_else(|_| "127.0.0.1:39000".to_string())
@@ -77,7 +77,7 @@ async fn s3_client_smoke() {
 
     // ---- put / stat / get / list
     let small = data(1000, 1);
-    let ui = c.PutObject(&ctx, &bucket, "dir/small.bin", Cursor::new(small.clone()), small.len() as i64, s3_client::PutObjectOptions { ContentType: "application/x-test".into(), UserMetadata: [("Foo".to_string(), "bar".to_string())].into(), ..po() }).await.expect("put small");
+    let ui = c.PutObject(&ctx, &bucket, "dir/small.bin", rd(small.clone()), small.len() as i64, s3_client::PutObjectOptions { ContentType: "application/x-test".into(), UserMetadata: [("Foo".to_string(), "bar".to_string())].into(), ..po() }).await.expect("put small");
     assert_eq!(ui.Size, 1000);
     let st = c.StatObject(&ctx, &bucket, "dir/small.bin", Default::default()).await.expect("stat");
     assert_eq!(st.Size, 1000);
@@ -124,8 +124,8 @@ async fn s3_client_smoke() {
     let p1 = data(5 * 1024 * 1024, 2);
     let p2 = data(1234, 3);
     let uid = core.NewMultipartUpload(&ctx, &bucket, "mp/obj", Default::default()).await.expect("new mp");
-    let a = core.PutObjectPart(&ctx, &bucket, "mp/obj", &uid, 1, Cursor::new(p1.clone()), p1.len() as i64, part_opts()).await.expect("part1");
-    let b = core.PutObjectPart(&ctx, &bucket, "mp/obj", &uid, 2, Cursor::new(p2.clone()), p2.len() as i64, part_opts()).await.expect("part2");
+    let a = core.PutObjectPart(&ctx, &bucket, "mp/obj", &uid, 1, rd(p1.clone()), p1.len() as i64, part_opts()).await.expect("part1");
+    let b = core.PutObjectPart(&ctx, &bucket, "mp/obj", &uid, 2, rd(p2.clone()), p2.len() as i64, part_opts()).await.expect("part2");
     let parts = core.ListObjectParts(&ctx, &bucket, "mp/obj", &uid, 0, 0).await.expect("list parts");
     assert_eq!(parts.len(), 2);
     let done = core
@@ -141,15 +141,15 @@ async fn s3_client_smoke() {
 
     // ---- high level multipart (known and unknown size)
     let big = data(20 * 1024 * 1024 + 17, 4);
-    let ui = c.PutObject(&ctx, &bucket, "big.bin", Cursor::new(big.clone()), big.len() as i64, po()).await.expect("put big");
+    let ui = c.PutObject(&ctx, &bucket, "big.bin", rd(big.clone()), big.len() as i64, po()).await.expect("put big");
     assert_eq!(ui.Size, big.len() as i64);
     let got = read_all(c.GetObject(&ctx, &bucket, "big.bin", Default::default()).await.unwrap()).await;
     assert!(got == big, "big object content mismatch");
     let unk = data(12 * 1024 * 1024, 5);
-    c.PutObject(&ctx, &bucket, "unknown.bin", Cursor::new(unk.clone()), -1, s3_client::PutObjectOptions { PartSize: 5 * 1024 * 1024, ..po() }).await.expect("put unknown size");
+    c.PutObject(&ctx, &bucket, "unknown.bin", rd(unk.clone()), -1, s3_client::PutObjectOptions { PartSize: 5 * 1024 * 1024, ..po() }).await.expect("put unknown size");
     let got = read_all(c.GetObject(&ctx, &bucket, "unknown.bin", Default::default()).await.unwrap()).await;
     assert!(got == unk);
-    c.PutObject(&ctx, &bucket, "unknown-small.bin", Cursor::new(small.clone()), -1, po()).await.expect("put unknown small");
+    c.PutObject(&ctx, &bucket, "unknown-small.bin", rd(small.clone()), -1, po()).await.expect("put unknown small");
     println!("high level put ok");
 
     // ---- copy
@@ -173,8 +173,8 @@ async fn s3_client_smoke() {
     c.MakeBucket(&ctx, &vb, s3_client::MakeBucketOptions::default()).await.expect("make versioned bucket");
     c.EnableVersioning(&ctx, &vb).await.expect("enable versioning");
     assert!(c.GetBucketVersioning(&ctx, &vb).await.expect("get versioning").Enabled());
-    c.PutObject(&ctx, &vb, "ver.txt", Cursor::new(b"v1".to_vec()), 2, po()).await.unwrap();
-    c.PutObject(&ctx, &vb, "ver.txt", Cursor::new(b"v2".to_vec()), 2, po()).await.unwrap();
+    c.PutObject(&ctx, &vb, "ver.txt", rd(b"v1".to_vec()), 2, po()).await.unwrap();
+    c.PutObject(&ctx, &vb, "ver.txt", rd(b"v2".to_vec()), 2, po()).await.unwrap();
     let mut rx = c.ListObjects(&ctx, &vb, s3_client::ListObjectsOptions { Recursive: true, WithVersions: true, ..Default::default() });
     let mut versions = vec![];
     while let Some(o) = rx.recv().await {
@@ -200,7 +200,7 @@ async fn s3_client_smoke() {
     assert_eq!(read_all(c.GetObject(&ctx, &bucket, "snow/dir/b.txt", Default::default()).await.unwrap()).await, b"xyz".to_vec());
     println!("snowball ok");
     let fan = c
-        .PutObjectFanOut(&ctx, &bucket, Cursor::new(b"fan-out-data".to_vec()), vec![s3_client::PutObjectFanOutEntry { Key: "fan/1".into(), ..Default::default() }, s3_client::PutObjectFanOutEntry { Key: "fan/2".into(), ContentType: "text/plain".into(), ..Default::default() }])
+        .PutObjectFanOut(&ctx, &bucket, rd(b"fan-out-data".to_vec()), vec![s3_client::PutObjectFanOutEntry { Key: "fan/1".into(), ..Default::default() }, s3_client::PutObjectFanOutEntry { Key: "fan/2".into(), ContentType: "text/plain".into(), ..Default::default() }])
         .await
         .expect("fan out");
     assert_eq!(fan.len(), 2, "{:?}", fan);

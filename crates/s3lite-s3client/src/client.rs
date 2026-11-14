@@ -230,17 +230,13 @@ impl Client {
         // S3 client makeBucket: s3utils.CheckValidBucketNameStrict (a plain error, not an ErrorResponse)
         super::pkg::s3utils::CheckValidBucketNameStrict(bucketName)?;
         let c = &*self.inner;
-        let mut location = if opts.Region != "" {
+        let location = if opts.Region != "" {
             opts.Region.clone()
         } else if c.opts.Region != "" {
             c.opts.Region.clone()
         } else {
-            let r = c.bucketRegionCached("");
-            r
+            c.bucketRegionCached("")
         };
-        if location == "" {
-            location = defaultRegion.to_string();
-        }
         let mut meta = ReqMeta::new(bucketName, "");
         meta.location = location.clone();
         if opts.ObjectLocking {
@@ -1240,9 +1236,7 @@ impl ClientInner {
             let (mut buf, _eof) = readUpTo(reader, partSize).await?;
             let mut partNumber = 1;
             loop {
-                if partNumber > maxPartsCount as i32 {
-                    return Err(errInvalidArgument("Too many parts for the multipart upload"));
-                }
+                checkPartNumber(partNumber)?;
                 let n = buf.len() as i64;
                 total += n;
                 let part = self.putPartBuffered(bucket, object, &uploadID, partNumber, Bytes::from(std::mem::take(&mut buf)), opts).await?;
@@ -1368,9 +1362,7 @@ impl ClientInner {
         // as S3 client (customHeader: opts.Header()) except the ones that would collide.
         hdrs.remove("Content-Type");
         let mut meta = ReqMeta::new(bucket, object).q("uploadId", uploadID).headerMap(&hdrs).xmlBody(body.into_bytes());
-        if super::pkg::s3utils::IsAmazonEndpoint(&self.endpointURL.Host) {
-            meta.headers.retain(|(k, _)| !k.eq_ignore_ascii_case(super::pkg::encrypt::SseKmsKeyID));
-        }
+        dropKmsKeyForAmazon(&self.endpointURL.Host, &mut meta.headers);
         let resp = self.execute("POST", meta).await?;
         let h = resp.headers().clone();
         let rbody = resp.bytes().await.map_err(anyhow::Error::new)?;
@@ -1598,6 +1590,21 @@ fn amzExpiration(s: &str) -> (crate::domain::kernel::gotime::Time, String) {
         }
     }
     (date, rule)
+}
+
+/// Amazon S3 rejects the KMS key id header on CompleteMultipartUpload (it is only valid on initiate).
+pub(crate) fn dropKmsKeyForAmazon(host: &str, headers: &mut Vec<(String, String)>) {
+    if super::pkg::s3utils::IsAmazonEndpoint(host) {
+        headers.retain(|(k, _)| !k.eq_ignore_ascii_case(super::pkg::encrypt::SseKmsKeyID));
+    }
+}
+
+/// A multipart upload has at most `maxPartsCount` parts.
+pub(crate) fn checkPartNumber(partNumber: i32) -> Result<()> {
+    if partNumber > maxPartsCount as i32 {
+        return Err(errInvalidArgument("Too many parts for the multipart upload"));
+    }
+    Ok(())
 }
 
 /// optimalPartInfo: (total parts, part size, last part size) for a known object size.
