@@ -2,7 +2,7 @@
 //! valid encoding with single bytes replaced by the values that make a reader allocate or loop (huge counts,
 //! nil, bin/str/ext markers), (b) every truncation, (c) pseudo random bytes. A panic fails the test and names
 //! the type; an allocation abort would end the process (that is the failure mode the count checks prevent).
-use silo::cmd::*;
+use s3lite::cmd::*;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 fn lcg(seed: &mut u64) -> u64 {

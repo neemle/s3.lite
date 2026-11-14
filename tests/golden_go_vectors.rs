@@ -7,8 +7,8 @@
 //! Maps in the vectors have at most one entry because Go map iteration (and therefore msgp output) is unordered.
 use chrono::{DateTime, TimeZone, Utc};
 use indexmap::IndexMap;
-use silo::cmd::*;
-use silo::vendor::msgp;
+use s3lite::cmd::*;
+use s3lite::vendor::msgp;
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 
@@ -27,7 +27,7 @@ fn uid(s: &str) -> [u8; 16] {
     hex::decode(h).unwrap().try_into().unwrap()
 }
 
-fn mt() -> silo::vendor::time::Time {
+fn mt() -> s3lite::vendor::time::Time {
     Utc.timestamp_opt(1_700_000_000, 123_456_789).unwrap().into()
 }
 
@@ -220,14 +220,14 @@ fn file_info() -> FileInfo {
         MarkDeleted: true,
         ReplicationState: ReplicationState {
             ReplicaTimeStamp: mt(),
-            ReplicaStatus: silo::domain::bucket_rules::replication::StatusType("REPLICA".into()),
+            ReplicaStatus: s3lite::domain::bucket_rules::replication::StatusType("REPLICA".into()),
             DeleteMarker: true,
             ReplicationTimeStamp: mt(),
             ReplicationStatusInternal: "arn1=COMPLETED;".into(),
             VersionPurgeStatusInternal: "arn1=PENDING;".into(),
             ReplicateDecisionStr: "arn1=true;false;arn1;".into(),
-            Targets: HashMap::from([("arn1".to_string(), silo::domain::bucket_rules::replication::StatusType("COMPLETED".into()))]),
-            PurgeTargets: HashMap::from([("arn1".to_string(), silo::domain::bucket_rules::replication::VersionPurgeStatusType("PENDING".into()))]),
+            Targets: HashMap::from([("arn1".to_string(), s3lite::domain::bucket_rules::replication::StatusType("COMPLETED".into()))]),
+            PurgeTargets: HashMap::from([("arn1".to_string(), s3lite::domain::bucket_rules::replication::VersionPurgeStatusType("PENDING".into()))]),
             ResetStatusesMap: HashMap::from([("arn1".to_string(), "reset-id".to_string())]),
         },
         Data: Some(b"inline-data".to_vec()),
@@ -337,7 +337,7 @@ fn go_vectors_xl_meta_containers() {
     let vid3 = "01234567-89ab-cdef-0123-456789abcdef";
     let dd1 = "fedcba98-7654-3210-fedc-ba9876543210";
     let dd2 = "0f0e0d0c-0b0a-0908-0706-050403020100";
-    let mkfi = |vid: &str, dd: &str, size: i64, modt: silo::vendor::time::Time, data: Option<&[u8]>, parts: Vec<ObjectPartInfo>, meta: (&str, &str)| FileInfo {
+    let mkfi = |vid: &str, dd: &str, size: i64, modt: s3lite::vendor::time::Time, data: Option<&[u8]>, parts: Vec<ObjectPartInfo>, meta: (&str, &str)| FileInfo {
         Volume: "bucket".into(),
         Name: "obj".into(),
         VersionID: if vid == "null" { String::new() } else { vid.into() },

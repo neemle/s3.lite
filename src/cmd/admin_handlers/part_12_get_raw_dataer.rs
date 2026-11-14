@@ -295,16 +295,16 @@ function main() {{
 	done
 
 	# Read content of inspect-input.txt
-	SILO_OPTS=$(grep "Server command line args" <./inspect-input.txt | sed "s/Server command line args: //g" | sed -r "s#{}:\/\/#\.\/#g")
+	S3LITE_OPTS=$(grep "Server command line args" <./inspect-input.txt | sed "s/Server command line args: //g" | sed -r "s#{}:\/\/#\.\/#g")
 
 	# Start s3.lite using the options
-	START_CMD="CI=on _MINIO_AUTO_DRIVE_HEALING=off s3lite server ${{SILO_OPTS}} &"
+	START_CMD="CI=on _MINIO_AUTO_DRIVE_HEALING=off s3lite server ${{S3LITE_OPTS}} &"
 	echo
 	echo "Starting s3.lite: ${{START_CMD}}"
 	echo
 	eval "$START_CMD"
-	SILO_SRVR_PID="$!"
-	echo "s3.lite Server PID: ${{SILO_SRVR_PID}}"
+	S3LITE_SRVR_PID="$!"
+	echo "s3.lite Server PID: ${{S3LITE_SRVR_PID}}"
 	echo
 	echo "Waiting for s3.lite to get ready!"
 	sleep 10

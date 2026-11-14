@@ -2,9 +2,9 @@
 //! site speedtests, the replication MRF stream and the profiling data of a mixed Go / Rust cluster.
 //! tests/fixtures/go_oracle/gob_vectors.json was written by Go's encoding/gob (generator: gob_gen/main.go).
 use serde_json::Value;
-use silo::cmd::SpeedTestResult;
-use silo::madmin::{DriveSpeedTestResult, NetperfNodeResult, ReplicationMRF, SiteNetPerfNodeResult};
-use silo::vendor::gob;
+use s3lite::cmd::SpeedTestResult;
+use s3lite::madmin::{DriveSpeedTestResult, NetperfNodeResult, ReplicationMRF, SiteNetPerfNodeResult};
+use s3lite::vendor::gob;
 use std::collections::HashMap;
 
 const VECTORS: &str = include_str!("fixtures/go_oracle/gob_vectors.json");

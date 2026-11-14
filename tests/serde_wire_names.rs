@@ -1,7 +1,7 @@
 //! The Rust field names of these types are free to change, the names on the wire are not: madmin JSON keys read by `mc admin`,
 //! the xl.json v1 key and the bootstrap peer system config (JSON and msgp). Each test pins the exact key of one field.
-use silo::cmd::{xlMetaV1Object, ServerSystemConfig};
-use silo::madmin::{ClusterInfo, HealthInfo, OpenIDUserAccessKeys, ServerProperties, TierConfig, TierSrv};
+use s3lite::cmd::{xlMetaV1Object, ServerSystemConfig};
+use s3lite::madmin::{ClusterInfo, HealthInfo, OpenIDUserAccessKeys, ServerProperties, TierConfig, TierSrv};
 use std::collections::HashMap;
 
 fn json<T: serde::Serialize>(v: &T) -> serde_json::Value {

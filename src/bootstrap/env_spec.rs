@@ -2,7 +2,7 @@
 //!
 //! `parse_env` turns the process environment (any lookup function, so tests use a fake map) into a
 //! validated [`BootstrapSpec`]; nothing here touches the object layer or IAM. Variables (every name also
-//! accepts the `SILO_` alias, resolved by the lookup function):
+//! accepts the `S3LITE_` and `SILO_` aliases, resolved by the lookup function):
 //!
 //! * `MINIO_DEFAULT_BUCKETS`    comma separated bucket list, each entry `name` or `name:flag[+flag]`
 //!   with the flags `versioning` and `lock` (object lock, implies versioning).

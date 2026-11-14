@@ -4,8 +4,8 @@
 //! scripts/go_oracle/features/oidc.sh): per algorithm a JWKS plus good, tampered, damaged, wrong-key and expired
 //! tokens together with the verdicts of the Go parser. Rust must give the same verdict for every one of them.
 use serde_json::Value;
-use silo::internal::config::identity::openid::{self, JWKS};
-use silo::internal::jwt_v4 as jwt;
+use s3lite::internal::config::identity::openid::{self, JWKS};
+use s3lite::internal::jwt_v4 as jwt;
 use std::collections::HashMap;
 
 /// ValidMethods of `openid.Config.Validate` (Go source: internal/config/identity/openid/jwt.go).

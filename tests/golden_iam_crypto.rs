@@ -8,9 +8,9 @@
 //! (scripts/gen_go_iam.sh crypto). The test also writes what Rust produces into
 //! $GOLDEN_RUST_OUT/rust_out.json so the Go program can decrypt it (scripts/gen_go_iam.sh checkcrypto).
 use serde::{Deserialize, Serialize};
-use silo::internal::config as iamcfg;
-use silo::internal::crypto;
-use silo::internal::kms;
+use s3lite::internal::config as iamcfg;
+use s3lite::internal::crypto;
+use s3lite::internal::kms;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
@@ -124,32 +124,32 @@ fn madmin_decrypts_go_ciphertexts() {
     let v = load();
     // 0x00 argon2id+AES-256-GCM, 0x01 argon2id+ChaCha20-Poly1305, 0x02 pbkdf2+AES-256-GCM (FIPS builds)
     for (name, ct) in [("aes", &v.madminAES), ("chacha", &v.madminChaCha), ("pbkdf2", &v.madminPBKDF2)] {
-        let pt = silo::madmin::DecryptData(&v.rootCred, std::io::Cursor::new(ct.clone())).unwrap_or_else(|e| panic!("{}: {}", name, e));
+        let pt = s3lite::madmin::DecryptData(&v.rootCred, std::io::Cursor::new(ct.clone())).unwrap_or_else(|e| panic!("{}: {}", name, e));
         assert_eq!(String::from_utf8(pt).unwrap(), v.plain, "{}", name);
     }
-    let pt = silo::madmin::DecryptData(&v.rootCred, std::io::Cursor::new(v.madminBig.clone())).unwrap();
+    let pt = s3lite::madmin::DecryptData(&v.rootCred, std::io::Cursor::new(v.madminBig.clone())).unwrap();
     assert_eq!(pt, big_plain(), "multi package stream");
 }
 
 #[test]
 fn madmin_rejects_wrong_password_and_truncation() {
     let v = load();
-    assert!(silo::madmin::DecryptData("rootuser:other", std::io::Cursor::new(v.madminAES.clone())).is_err());
+    assert!(s3lite::madmin::DecryptData("rootuser:other", std::io::Cursor::new(v.madminAES.clone())).is_err());
     let mut cut = v.madminBig.clone();
     cut.truncate(cut.len() - 20);
-    assert!(silo::madmin::DecryptData(&v.rootCred, std::io::Cursor::new(cut)).is_err(), "truncated stream must fail");
-    assert!(silo::madmin::DecryptData(&v.rootCred, std::io::Cursor::new(vec![0u8; 10])).is_err());
+    assert!(s3lite::madmin::DecryptData(&v.rootCred, std::io::Cursor::new(cut)).is_err(), "truncated stream must fail");
+    assert!(s3lite::madmin::DecryptData(&v.rootCred, std::io::Cursor::new(vec![0u8; 10])).is_err());
 }
 
 #[test]
 fn madmin_is_encrypted_matches_go() {
     // madmin.IsEncrypted: len > 32 and data[32] is one of 0x00,0x01,0x02
     let v = load();
-    assert!(silo::madmin::IsEncrypted(&v.madminAES));
-    assert!(silo::madmin::IsEncrypted(&v.madminChaCha));
-    assert!(silo::madmin::IsEncrypted(&v.madminPBKDF2));
-    assert!(!silo::madmin::IsEncrypted(v.plain.as_bytes()));
-    assert!(!silo::madmin::IsEncrypted(&[0u8; 32]));
+    assert!(s3lite::madmin::IsEncrypted(&v.madminAES));
+    assert!(s3lite::madmin::IsEncrypted(&v.madminChaCha));
+    assert!(s3lite::madmin::IsEncrypted(&v.madminPBKDF2));
+    assert!(!s3lite::madmin::IsEncrypted(v.plain.as_bytes()));
+    assert!(!s3lite::madmin::IsEncrypted(&[0u8; 32]));
 }
 
 #[test]
@@ -237,11 +237,11 @@ fn write_rust_ciphertexts_for_go() {
     let k = kms::ParseSecretKey(&v.kmsSecretKey).unwrap();
     let rt = rt();
     let mut out = RustOut::default();
-    out.madminAES = silo::madmin::EncryptData(&v.rootCred, v.plain.as_bytes()).expect("encrypt");
-    out.madminBig = silo::madmin::EncryptData(&v.rootCred, &big_plain()).expect("encrypt big");
+    out.madminAES = s3lite::madmin::EncryptData(&v.rootCred, v.plain.as_bytes()).expect("encrypt");
+    out.madminBig = s3lite::madmin::EncryptData(&v.rootCred, &big_plain()).expect("encrypt big");
     // ChaCha is only picked by EncryptData on CPUs without AES; Go decrypts both, so also emit the
     // other algorithm explicitly through the same sio stream.
-    out.madminChaCha = silo::madmin::EncryptDataWith(silo::madmin::AlgorithmChaCha20Poly1305, &v.rootCred, v.plain.as_bytes()).expect("encrypt chacha");
+    out.madminChaCha = s3lite::madmin::EncryptDataWith(s3lite::madmin::AlgorithmChaCha20Poly1305, &v.rootCred, v.plain.as_bytes()).expect("encrypt chacha");
     out.configEnc = rt.block_on(iamcfg::EncryptBytes(&k, v.plain.as_bytes(), &kms_ctx(".minio.sys", &format!(".minio.sys/{}", v.iamObjPath)))).expect("config enc");
     out.configEncLegacy = rt.block_on(iamcfg::EncryptBytes(&k, v.plain.as_bytes(), &kms_ctx(".minio.sys", &v.iamObjPath))).expect("config enc legacy");
     let dek = rt
@@ -290,9 +290,9 @@ fn default_canned_policies_match_go() {
         }
     }
     let v = load();
-    let names: Vec<String> = silo::pkg::policy::DefaultPolicies.iter().map(|p| p.Name.clone()).collect();
+    let names: Vec<String> = s3lite::pkg::policy::DefaultPolicies.iter().map(|p| p.Name.clone()).collect();
     assert_eq!(names, v.defaultPolicyNames, "built-in policy names/order");
-    for p in silo::pkg::policy::DefaultPolicies.iter() {
+    for p in s3lite::pkg::policy::DefaultPolicies.iter() {
         let rust = norm(serde_json::to_value(&p.Definition).unwrap());
         let go = norm(v.defaultPolicies[&p.Name].clone());
         assert_eq!(rust, go, "built-in policy {}", p.Name);

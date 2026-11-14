@@ -4,8 +4,8 @@
 //!  * `Workers::Wait` must not queue ahead of `Take`: decommission / rebalance walks take a ticket per listed entry from inside the
 //!    lister while the walk owner already sits in `Wait`, a fair `acquire_many` there deadlocks the walk.
 
-use silo::cmd::*;
-use silo::pkg::workers;
+use s3lite::cmd::*;
+use s3lite::pkg::workers;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;

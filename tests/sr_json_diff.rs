@@ -1,8 +1,8 @@
 //! Site replication admin JSON shapes against madmin-go v3.0.110 (DOS-83). tests/fixtures/go_sr/cases.json is produced by
 //! scripts/gen_go_sr.sh (tests/fixtures/go_sr/gen/main.go): what the real structs marshal to when a handler leaves a
 //! map nil (`null`) or makes it (`{}`). `GET site-replication/status` printed `{}` for `ILMExpiryStats` where Go prints `null`.
-use silo::madmin::gomap::GoMap;
-use silo::madmin::{
+use s3lite::madmin::gomap::GoMap;
+use s3lite::madmin::{
     PeerInfo, SRBucketStatsSummary, SRGroupStatsSummary, SRILMExpiryStatsSummary, SRInfo, SRMetric, SRMetricsSummary, SRPolicyStatsSummary,
     SRSiteSummary, SRStateInfo, SRStatusInfo, SRUserStatsSummary,
 };
@@ -51,7 +51,7 @@ fn status_info_with_data() {
             Endpoint: "http://a:9000".into(),
             Name: "a".into(),
             DeploymentID: "d1".into(),
-            SyncState: silo::madmin::SyncEnabled,
+            SyncState: s3lite::madmin::SyncEnabled,
             ReplicateILMExpiry: true,
             ..Default::default()
         },

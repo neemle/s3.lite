@@ -4,7 +4,7 @@
 //! error texts) and what String / Seconds / Minutes / Hours / Milliseconds / Microseconds / Abs / Truncate / Round give for a
 //! table of int64 nanosecond counts. Every line must be identical.
 use serde_json::Value;
-use silo::pkg::time::{ParseSignedDuration, SignedDuration};
+use s3lite::pkg::time::{ParseSignedDuration, SignedDuration};
 
 const FIXTURE: &str = include_str!("fixtures/go_duration/cases.json");
 

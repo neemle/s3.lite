@@ -6,8 +6,8 @@
 //! whatever the rules said. These tests run the scanner's input path (FileInfo -> ObjectInfo ->
 //! ToLifecycleOpts -> Evaluator) against fixed XML and objects.
 use chrono::{DateTime, Duration, Utc};
-use silo::cmd::*;
-use silo::internal::bucket::lifecycle::*;
+use s3lite::cmd::*;
+use s3lite::internal::bucket::lifecycle::*;
 
 fn parse(rules: &str) -> Lifecycle {
     let xml = format!(
@@ -19,8 +19,8 @@ fn parse(rules: &str) -> Lifecycle {
     lc
 }
 
-fn days_ago(d: i64) -> silo::vendor::time::Time {
-    silo::vendor::time::Now() - Duration::days(d)
+fn days_ago(d: i64) -> s3lite::vendor::time::Time {
+    s3lite::vendor::time::Now() - Duration::days(d)
 }
 
 /// What getFileInfoVersions + FileInfo::ToObjectInfo hand to the scanner: versions newest first, the
@@ -209,9 +209,9 @@ fn tag_filter() {
 fn restored_object_expiry_only_when_restore_expires_is_set_and_past() {
     let lc = parse(PREFIX_DAYS);
     let mut o = single("other", 1).remove(0);
-    o.RestoreExpires = silo::vendor::time::Now() - Duration::hours(1);
+    o.RestoreExpires = s3lite::vendor::time::Now() - Duration::hours(1);
     assert_eq!(eval(&lc, &[o.clone()]), vec![DeleteRestoredAction]);
-    o.RestoreExpires = silo::vendor::time::Now() + Duration::hours(1);
+    o.RestoreExpires = s3lite::vendor::time::Now() + Duration::hours(1);
     assert_eq!(eval(&lc, &[o]), vec![NoneAction]);
 }
 

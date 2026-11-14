@@ -12,7 +12,7 @@ use anyhow::{anyhow, bail, Result};
 use russh::client::{self, Handler};
 use russh::keys::{decode_secret_key, load_openssh_certificate, PrivateKeyWithHashAlg};
 use sha2::{Digest, Sha256};
-use silo::vendor::sftp::wire::Cur;
+use s3lite::vendor::sftp::wire::Cur;
 use std::sync::Arc;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 

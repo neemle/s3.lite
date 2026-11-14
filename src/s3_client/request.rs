@@ -317,7 +317,7 @@ impl ClientInner {
 
     pub fn requestBuilder(&self, method: &str, url: &str, headers: &[(String, String)]) -> Result<reqwest::RequestBuilder> {
         let m = reqwest::Method::from_bytes(method.as_bytes())?;
-        if std::env::var_os("SILO_S3CLIENT_TRACE").is_some() {
+        if std::env::var_os("S3LITE_S3CLIENT_TRACE").is_some() {
             eprintln!("s3client> {} {}", method, url);
             for (k, v) in headers {
                 eprintln!("s3client>   {}: {}", k, v);

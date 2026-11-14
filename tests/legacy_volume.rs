@@ -9,7 +9,7 @@
 //! covered end to end by scripts/go_oracle/oracle_run.sh legacy-ops / rust-on-go, which need Docker).
 use chrono::DateTime;
 use serde_json::Value;
-use silo::cmd::*;
+use s3lite::cmd::*;
 use std::path::PathBuf;
 
 const VECTORS: &str = include_str!("fixtures/go_legacy/vectors.json");
@@ -22,7 +22,7 @@ fn s<'a>(v: &'a Value, k: &str) -> &'a str {
     v[k].as_str().unwrap_or_else(|| panic!("{} is not a string in {}", k, v))
 }
 
-fn time_eq(rust: &silo::vendor::time::Time, go: &str) -> bool {
+fn time_eq(rust: &s3lite::vendor::time::Time, go: &str) -> bool {
     *rust == DateTime::parse_from_rfc3339(go).unwrap().with_timezone(&chrono::Utc)
 }
 

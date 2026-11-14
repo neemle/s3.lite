@@ -1,7 +1,7 @@
 //! LDAP `srv_record_name`: the DNS SRV client behind `Config::Connect` (DOS-83) against the real Go resolver.
 //! tests/fixtures/go_dnssrv/cases.json is produced by scripts/gen_go_dnssrv.sh (tests/fixtures/go_dnssrv/gen/main.go): the
 //! answers and error texts of Go's `net.Resolver.LookupSRV` for scripted DNS replies; a UDP stub replays the same replies here.
-use silo::pkg::ldap::dns_srv::{DnsConf, LookupSRVWith};
+use s3lite::pkg::ldap::dns_srv::{DnsConf, LookupSRVWith};
 use std::net::UdpSocket;
 use std::time::Duration;
 

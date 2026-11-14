@@ -1,11 +1,11 @@
 //! Signature checks of the `s3_client` signer against the examples of the AWS documentation.
 use chrono::{DateTime, Utc};
-use silo::s3_client::signer::*;
+use s3lite::s3_client::signer::*;
 
 const AK: &str = "AKIAIOSFODNN7EXAMPLE";
 const SK: &str = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY";
 
-fn t() -> silo::vendor::time::Time {
+fn t() -> s3lite::vendor::time::Time {
     DateTime::parse_from_rfc3339("2013-05-24T00:00:00Z").unwrap().with_timezone(&Utc).into()
 }
 

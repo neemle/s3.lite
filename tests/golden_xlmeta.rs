@@ -5,8 +5,8 @@
 mod golden_common;
 
 use golden_common::{go_src, gunzip, read, testdata, untar, unzip, unzstd, walk, TempDir};
-use silo::cmd::*;
-use silo::vendor::context::Background;
+use s3lite::cmd::*;
+use s3lite::vendor::context::Background;
 
 /// Stats gathered while checking one xl.meta, printed with --nocapture.
 #[derive(Default, Debug)]

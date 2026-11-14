@@ -6,9 +6,9 @@
 use base64::Engine;
 use parking_lot::Mutex;
 use serde_json::Value;
-use silo::internal::ioutil::{IoCloser, IoReadCloser};
-use silo::internal::s3select::{AsSelectError, GoPanic, NewObjectReadSeekCloser, NewS3Select};
-use silo::vendor::net_http::{Header, ResponseWriter};
+use s3lite::internal::ioutil::{IoCloser, IoReadCloser};
+use s3lite::internal::s3select::{AsSelectError, GoPanic, NewObjectReadSeekCloser, NewS3Select};
+use s3lite::vendor::net_http::{Header, ResponseWriter};
 use std::io::{Cursor, Read};
 use std::sync::Arc;
 
@@ -137,7 +137,7 @@ async fn run(object: Vec<u8>, req: &[u8]) -> Value {
             return match AsSelectError(&e) {
                 Some((code, msg, status)) => err_result(status, &code, &msg),
                 // toAPIError: an *xml.SyntaxError is MalformedXML, any other error InternalError with its text
-                None if e.downcast_ref::<silo::vendor::xml::SyntaxError>().is_some() => err_result(
+                None if e.downcast_ref::<s3lite::vendor::xml::SyntaxError>().is_some() => err_result(
                     400,
                     "MalformedXML",
                     &format!("The XML you provided was not well-formed or did not validate against our published schema. ({})", e),

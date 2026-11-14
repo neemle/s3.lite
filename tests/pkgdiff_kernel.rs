@@ -4,7 +4,7 @@
 //! (pkg/ v3.16.1, the version pinned by go-src/go.mod) and print the results for a fixed
 //! (seeded) set of inputs; the Rust shims must give the same answers.
 use serde_json::Value;
-use silo::pkg::{ellipses, net, wildcard};
+use s3lite::pkg::{ellipses, net, wildcard};
 
 fn fixture(s: &str) -> Value {
     serde_json::from_str(s).unwrap()
@@ -130,7 +130,7 @@ fn ellipses_match_go() {
 
 #[test]
 fn mimedb_table_is_the_real_one() {
-    use silo::pkg::mimedb;
+    use s3lite::pkg::mimedb;
     // Values read from pkg v3.16.1 mimedb/db.go.
     for (ext, ct) in [
         ("json", "application/json"),
@@ -159,8 +159,8 @@ fn mimedb_table_is_the_real_one() {
 
 #[test]
 fn durations_match_go() {
-    use silo::pkg::xtime;
-    use silo::vendor::time as gotime;
+    use s3lite::pkg::xtime;
+    use s3lite::vendor::time as gotime;
     let fx = fixture(include_str!("fixtures/go_pkgdiff/duration.json"));
     let mut bad = Vec::new();
     for r in fx["parse"].as_array().unwrap() {
@@ -205,7 +205,7 @@ fn durations_match_go() {
 #[test]
 fn humanize_matches_go() {
     use chrono::{Duration as CD, TimeZone, Utc};
-    use silo::vendor::humanize as h;
+    use s3lite::vendor::humanize as h;
     let fx = fixture(include_str!("fixtures/go_pkgdiff/humanize.json"));
     let bad = std::cell::RefCell::new(Vec::new());
     let chk = |what: String, got: String, want: &Value| {
@@ -262,7 +262,7 @@ fn humanize_matches_go() {
 
 #[test]
 fn ldap_dn_and_filter_match_go() {
-    use silo::pkg::{go_ldap as goldap, ldap};
+    use s3lite::pkg::{go_ldap as goldap, ldap};
     let fx = fixture(include_str!("fixtures/go_pkgdiff/ldap_dn.json"));
     let mut bad = Vec::new();
     for r in fx["dn"].as_array().unwrap() {
@@ -338,7 +338,7 @@ fn ldap_dn_and_filter_match_go() {
 #[test]
 fn reedsolomon_parity_matches_klauspost() {
     use sha2::{Digest, Sha256};
-    use silo::vendor::reedsolomon as rs;
+    use s3lite::vendor::reedsolomon as rs;
     let fx = fixture(include_str!("fixtures/go_pkgdiff/reedsolomon.json"));
     let mut bad = Vec::new();
     for r in fx.as_array().unwrap() {
@@ -385,9 +385,9 @@ fn reedsolomon_parity_matches_klauspost() {
 // recorded from the real mux v1.10.1.
 #[tokio::test]
 async fn mux_routing_matches_go() {
-    use silo::vendor::httptest;
-    use silo::vendor::mux;
-    use silo::vendor::net_http::{Handler, HandlerFunc, Request, ResponseWriter};
+    use s3lite::vendor::httptest;
+    use s3lite::vendor::mux;
+    use s3lite::vendor::net_http::{Handler, HandlerFunc, Request, ResponseWriter};
     let fx = fixture(include_str!("fixtures/go_pkgdiff/mux.json"));
 
     fn handler(name: String) -> Handler {
@@ -460,8 +460,8 @@ async fn mux_routing_matches_go() {
 
 #[test]
 fn time_format_and_parse_match_go() {
-    use silo::vendor::time as gotime;
-    use silo::vendor::time::GoTime;
+    use s3lite::vendor::time as gotime;
+    use s3lite::vendor::time::GoTime;
     let fx = fixture(include_str!("fixtures/go_pkgdiff/time.json"));
     let layouts: Vec<String> = fx["layouts"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect();
     let mut bad = Vec::new();
@@ -507,7 +507,7 @@ fn time_format_and_parse_match_go() {
 
 #[test]
 fn env_semantics_match_s3lite_pkg_env() {
-    use silo::pkg::env;
+    use s3lite::pkg::env;
     use std::io::{Read, Write};
     // empty = unset; Get trims; no MINIO_/S3LITE_ alias handling in pkg/env.
     std::env::set_var("PKGDIFF_ENV_A", "");

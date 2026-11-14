@@ -19,16 +19,22 @@ const LOCK_WAIT: Duration = Duration::from_secs(5 * 60);
 const KEY_NAME: &str = "env-bootstrap";
 const KEY_DESCRIPTION: &str = "created at first start from MINIO_DEFAULT_ACCESS_KEY / MINIO_DEFAULT_SECRET_KEY";
 
-// Every bootstrap variable also accepts the `SILO_` spelling of its `MINIO_` name (a feature of this server; the env
-// package itself, like pkg/env, only looks up the exact key). The exact `MINIO_` key wins.
-fn process_env(key: &str) -> Option<String> {
-    let v = env::Get(key, "");
-    if !v.trim().is_empty() {
+// Every bootstrap variable also accepts the `S3LITE_` spelling of its `MINIO_` name (the documented one of this server) and the
+// older `SILO_` spelling (a feature of this server; the env package itself, like pkg/env, only looks up the exact key).
+// The exact `MINIO_` key wins, then `S3LITE_`, then `SILO_`.
+const ALIAS_PREFIXES: [&str; 2] = ["S3LITE_", "SILO_"];
+
+fn lookup_with_aliases(key: &str, get: &dyn Fn(&str) -> String) -> Option<String> {
+    let non_empty = |v: String| (!v.trim().is_empty()).then_some(v);
+    if let Some(v) = non_empty(get(key)) {
         return Some(v);
     }
-    let alias = key.strip_prefix("MINIO_").map(|rest| format!("SILO_{}", rest))?;
-    let v = env::Get(&alias, "");
-    (!v.trim().is_empty()).then_some(v)
+    let rest = key.strip_prefix("MINIO_")?;
+    ALIAS_PREFIXES.iter().find_map(|p| non_empty(get(&format!("{}{}", p, rest))))
+}
+
+fn process_env(key: &str) -> Option<String> {
+    lookup_with_aliases(key, &|k| env::Get(k, ""))
 }
 
 /// spec_from_process_env parses and validates the bootstrap variables. `None` means none of them is set,

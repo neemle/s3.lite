@@ -4,7 +4,7 @@
 //! `archive/tar: missed writing N bytes`, so the WHOLE archive fails and batch replicate falls back to sending the
 //! objects one by one. The port used to drop the entry silently and upload the rest as a success.
 //! The failure happens before any request is made: no server is needed.
-use silo::s3_client::{self, credentials};
+use s3lite::s3_client::{self, credentials};
 
 fn client() -> s3_client::Client {
     s3_client::New(
@@ -15,7 +15,7 @@ fn client() -> s3_client::Client {
 }
 
 fn obj(key: &str, size: i64, body: Vec<u8>) -> s3_client::SnowballObject {
-    s3_client::SnowballObject { Key: key.into(), Size: size, ModTime: silo::vendor::time::Now(), Content: Box::new(body), ..Default::default() }
+    s3_client::SnowballObject { Key: key.into(), Size: size, ModTime: s3lite::vendor::time::Now(), Content: Box::new(body), ..Default::default() }
 }
 
 async fn run(skip_errs: bool, objs: Vec<s3_client::SnowballObject>) -> Result<(), String> {

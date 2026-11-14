@@ -1,7 +1,7 @@
 //! PORT OF go-src/main.go
 fn main() {
     // Go: package inits (incl. `_ "internal/init"`) run before main.
-    silo::bootstrap::init_all();
+    s3lite::bootstrap::init_all();
 
     let rt = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(std::cmp::max(4, std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4)))
@@ -13,6 +13,6 @@ fn main() {
     // so that Handle::current() is available to it.
     let _guard = rt.enter();
     rt.block_on(async move {
-        tokio::task::spawn_blocking(move || silo::cmd::Main(args)).await.expect("silo::cmd::Main panicked");
+        tokio::task::spawn_blocking(move || s3lite::cmd::Main(args)).await.expect("s3lite::cmd::Main panicked");
     });
 }

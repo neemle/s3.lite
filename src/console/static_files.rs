@@ -4,10 +4,10 @@ use bytes::Bytes;
 use std::path::{Component, Path, PathBuf};
 
 /// CONSOLE_DIR_ENV overrides the directory with the built Angular app.
-pub const CONSOLE_DIR_ENV: &str = "SILO_CONSOLE_DIR";
+pub const CONSOLE_DIR_ENV: &str = "S3LITE_CONSOLE_DIR";
 
 /// DEFAULT_DIST is the Angular build output below the repository root.
-pub const DEFAULT_DIST: &str = "web/ng/dist/silo-console/browser";
+pub const DEFAULT_DIST: &str = "web/ng/dist/s3lite-console/browser";
 
 /// resolve_console_dir picks S3LITE_CONSOLE_DIR, then ./<DEFAULT_DIST>, then <source tree>/<DEFAULT_DIST>.
 pub fn resolve_console_dir() -> PathBuf {

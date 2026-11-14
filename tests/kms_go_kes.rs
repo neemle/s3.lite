@@ -6,7 +6,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use base64::Engine as _;
 use serde_json::{json, Value};
-use silo::kms_go::kes;
+use s3lite::kms_go::kes;
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
@@ -129,7 +129,7 @@ async fn kes_client_against_mock() {
 fn api_key_certificate_is_a_valid_self_signed_ed25519_cert() {
     use x509_parser::prelude::*;
     let key = kes::ParseAPIKey(&api_key()).unwrap();
-    let cert: silo::internal::kms::tls::Certificate = kes::GenerateCertificate(&key).unwrap();
+    let cert: s3lite::internal::kms::tls::Certificate = kes::GenerateCertificate(&key).unwrap();
     assert_eq!(cert.Certificate.len(), 1);
     let (rest, x509) = parse_x509_certificate(&cert.Certificate[0]).expect("parse generated certificate");
     assert!(rest.is_empty());

@@ -7,8 +7,8 @@
 //! different byte offset). Field names are matched case insensitively, a JSON array is no struct, and the Go type named in a
 //! type error (`int`, `main.Cfg`, `[]string`, `map[string]string`, `struct { Version string }`) are asserted.
 use serde::{Deserialize, Serialize};
-use silo::pkg::quick;
-use silo::vendor::etcd;
+use s3lite::pkg::quick;
+use s3lite::vendor::etcd;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -116,7 +116,7 @@ fn load_config_matches_go() {
 fn missing_file_is_not_exist() {
     let mut cfg = Cfg::default();
     let e = quick::LoadConfig("/nonexistent-dir-zz/c.json", &NoEtcd::None, &mut cfg).unwrap_err();
-    assert!(silo::pkg::os::IsNotExist(&e));
+    assert!(s3lite::pkg::os::IsNotExist(&e));
     assert_eq!(e.to_string(), "open /nonexistent-dir-zz/c.json: no such file or directory");
 }
 

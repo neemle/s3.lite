@@ -133,7 +133,7 @@ pub fn fetchHealthInfo(healthCtx: Context, objectAPI: Arc<dyn ObjectLayer>, quer
             // 1 - s3lite server (or the legacy s3.lite command)
             // 2 - flags e.g. `--address :9000 --certs-dir /etc/s3.lite/certs`
             // 3 - pool args e.g. `https://node{01...16}.domain/data/disk{001...204} https://node{17...32}.domain/data/disk{001...204}`
-            let re = regex::Regex::new(r"^(.*silo\s+server\s+|.*minio\s+server\s+)(--[^\s]+\s+[^\s]+\s+)*(.*)").unwrap();
+            let re = regex::Regex::new(r"^(.*s3lite\s+server\s+|.*silo\s+server\s+|.*minio\s+server\s+)(--[^\s]+\s+[^\s]+\s+)*(.*)").unwrap();
 
             // stays unchanged in the anonymized version
             let cmdLineWithoutPools = re.replace_all(cmdLine, "${1}${2}").to_string();

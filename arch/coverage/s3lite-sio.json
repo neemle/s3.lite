@@ -1,0 +1,60 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-sio",
+ "gate": null,
+ "lines": {
+  "covered": 363,
+  "total": 650,
+  "percent": 55.8462,
+  "uncovered": 287
+ },
+ "functions": {
+  "covered": 42,
+  "total": 82,
+  "percent": 51.2195,
+  "uncovered": 40
+ },
+ "regions": {
+  "covered": 237,
+  "total": 478,
+  "percent": 49.5816,
+  "uncovered": 241
+ },
+ "branches": {
+  "covered": 0,
+  "total": 0,
+  "percent": null,
+  "uncovered": 0
+ },
+ "files": {
+  "src/sio/part_01_version20.rs": {
+   "lines": [105, 162],
+   "functions": [16, 24],
+   "regions": [64, 115],
+   "branches": [0, 0]
+  },
+  "src/sio/part_02_impl_dec_core.rs": {
+   "lines": [167, 307],
+   "functions": [16, 27],
+   "regions": [101, 218],
+   "branches": [0, 0]
+  },
+  "src/sio/part_03_from_dare.rs": {
+   "lines": [91, 181],
+   "functions": [10, 31],
+   "regions": [72, 145],
+   "branches": [0, 0]
+  }
+ },
+ "exempt": [
+  {
+   "path": "src/sio/mod.rs",
+   "reason": "only mod declarations plus the inline cfg(test) module stream_vectors; no production code (test code would inflate the numbers)"
+  }
+ ],
+ "inline_test_modules": 0,
+ "unwrap_expect": 3,
+ "tool": "cargo-llvm-cov 0.9.1 (stable, rustc 1.87)",
+ "mode": "slice",
+ "measured": "2026-11-14"
+}

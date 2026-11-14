@@ -4,7 +4,7 @@
 mod golden_common;
 
 use golden_common::{read, testdata};
-use silo::cmd::*;
+use s3lite::cmd::*;
 
 #[test]
 fn golden_usage_cache_v9_decode() {

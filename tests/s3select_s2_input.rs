@@ -7,8 +7,8 @@ use std::path::PathBuf;
 
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use silo::internal::ioutil::IoCloser;
-use silo::internal::s3select::{newProgressReader, progressReaderHandle, s2Type, snappyType, CompressionType};
+use s3lite::internal::ioutil::IoCloser;
+use s3lite::internal::s3select::{newProgressReader, progressReaderHandle, s2Type, snappyType, CompressionType};
 
 struct Mem(Cursor<Vec<u8>>);
 

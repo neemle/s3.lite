@@ -2,8 +2,8 @@
 //! .check/tls/*: Go and Rust nodes next to each other, raw wire captures and grid payloads).
 //! The fixtures under tests/fixtures/go_oracle were written by the Go oracle binary (2 node cluster, plain HTTP).
 use serde_json::Value;
-use silo::cmd::realtimeMetrics;
-use silo::madmin;
+use s3lite::cmd::realtimeMetrics;
+use s3lite::madmin;
 use std::collections::BTreeSet;
 
 const METRICS: &str = include_str!("fixtures/go_oracle/realtime_metrics_all.json");
@@ -92,7 +92,7 @@ fn realtime_metrics_null_members_decode() {
 #[test]
 fn trace_info_body_is_base64_and_headers_sorted() {
     let mut t = madmin::TraceInfo::default();
-    let mut h = silo::vendor::net_http::Header::default();
+    let mut h = s3lite::vendor::net_http::Header::default();
     for k in ["X-Zed", "Accept-Ranges", "ETag"] {
         h.0.insert(k.to_string(), vec!["v".to_string()]);
     }
@@ -227,14 +227,14 @@ fn metrics_structs_use_the_go_json_names() {
 #[test]
 fn healthinfo_first_message_fills_a_decoder_buffer_size() {
     let first = b"{\"version\":\"3\",\"minio\":{\"info\":{\"deploymentID\":\"x\"}}}\n".to_vec();
-    let short = silo::cmd::healthInfoFirstMessage(first.clone());
+    let short = s3lite::cmd::healthInfoFirstMessage(first.clone());
     assert_eq!(short.len(), 512);
     assert_eq!(short.last(), Some(&b'\n'));
     assert_eq!(serde_json::from_slice::<Value>(&short).unwrap(), serde_json::from_slice::<Value>(&first).unwrap());
     let mut long = first[..first.len() - 1].to_vec();
     long.extend(std::iter::repeat(b' ').take(1600));
     long.push(b'\n');
-    assert_eq!(silo::cmd::healthInfoFirstMessage(long).len(), 2048);
+    assert_eq!(s3lite::cmd::healthInfoFirstMessage(long).len(), 2048);
 }
 
 /// Go appends to a nil slice: an object speedtest result without server results carries `"servers":null`, and a nil
@@ -245,9 +245,9 @@ fn go_nil_slices_are_written_as_null() {
     assert_eq!(serde_json::to_value(&stats).unwrap()["servers"], Value::Null);
     let back: madmin::SpeedTestStats = serde_json::from_value(serde_json::to_value(&stats).unwrap()).unwrap();
     assert!(back.Servers.is_empty());
-    let kvs = silo::internal::config::KVS::default();
+    let kvs = s3lite::internal::config::KVS::default();
     assert_eq!(serde_json::to_string(&kvs).unwrap(), "null");
-    let back: silo::internal::config::KVS = serde_json::from_str("null").unwrap();
+    let back: s3lite::internal::config::KVS = serde_json::from_str("null").unwrap();
     assert!(back.0.is_empty());
-    assert!(silo::madmin::SubSystems.Contains("cache") && silo::madmin::SubSystems.Contains("credentials"));
+    assert!(s3lite::madmin::SubSystems.Contains("cache") && s3lite::madmin::SubSystems.Contains("credentials"));
 }

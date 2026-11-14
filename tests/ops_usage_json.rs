@@ -1,7 +1,7 @@
 //! DOS-83 ops parity: the bucket data-usage summary (`.minio.sys/buckets/.usage.json`) written by the Go server
 //! must load (quota enforcement reads it). Go encodes nil maps as `null`; this used to fail the whole decode
 //! ("unable to retrieve usage information ... quota will not be enforced").
-use silo::cmd::DataUsageInfo;
+use s3lite::cmd::DataUsageInfo;
 
 const GO_USAGE_JSON: &str = r#"{"lastUpdate":"2026-11-13T21:50:00.123456789Z","objectsCount":3,"versionsCount":4,"deleteMarkersCount":1,
 "objectsTotalSize":1536,"objectsReplicationInfo":null,"bucketsCount":2,

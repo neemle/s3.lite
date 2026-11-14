@@ -184,8 +184,8 @@ pub fn walk(dir: &Path) -> Vec<String> {
 // ---------------------------------------------------------------------------------------------
 // Object read through the Rust erasure primitives (xl.meta -> bitrot verify -> Reed-Solomon).
 
-use silo::cmd::{xlMetaV2, FileInfo, NewErasure, HighwayHash256S};
-use silo::vendor::context::Background;
+use s3lite::cmd::{xlMetaV2, FileInfo, NewErasure, HighwayHash256S};
+use s3lite::vendor::context::Background;
 
 /// read_erasure_object reads the latest version of one object from its per-drive directories (each holds
 /// xl.meta and `<dataDir>/part.N`). Every shard block is bitrot-verified, then Reed-Solomon decoded block by

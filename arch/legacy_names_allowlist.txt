@@ -1,33 +1,34 @@
-# arch/legacy_names_allowlist.txt  (PROPOSED - not yet in the repo)
+# arch/legacy_names_allowlist.txt
 #
-# Consumed by tests/no_legacy_names.rs. The test scans every tracked or untracked-but-not-ignored text file (and every
-# path name) for the case-insensitive words "minio" and "silo". A line passes only when, after every allowlisted span
-# below is deleted from it, no such word is left.
+# Consumed by tests/no_legacy_names.rs. The project is called s3.lite, so the case-insensitive words of the two legacy product
+# names must not appear in any tracked or untracked-but-not-ignored text file (nor in a path name). A line passes only when,
+# after every allowlisted span below is deleted from it, no such word is left. The spans are the compatibility contracts that
+# must stay byte-for-byte (wire formats, on-disk names, environment variables, metric names, licence attribution).
 #
-# Syntax: one rule per line, fields separated by " ## " (space, two hashes, space).  '#' starts a comment line.
+# Syntax: one rule per line, fields separated by " ## " (space, two hashes, space). A '#' at the line start is a comment.
 #   <ID> ## <path regex> ## <token regex> ## <reason + evidence>
 #   EXEMPT ## <path regex> ## - ## <reason>          the whole file is not scanned
-# Both regexes are Rust `regex` crate syntax (no look-around). The path regex is matched against the repo-relative path
-# with '/' separators. The token regex matches are removed from the line. Rule ids: K = permanent compatibility contract,
-# L = licence/attribution, T = temporary (carries an expiry; the ratchet deletes it), EXEMPT = not scanned.
-# Every rule must match at least once (the test reports stale rules).
-# Evidence column "go-src" = verified present in go-src (cmd/*, internal/*, buildscripts/rebrand-guard/compat-baseline.json).
+# Both regexes use the Rust `regex` crate syntax (no look-around). The path regex is matched against the repo-relative path
+# with '/' separators; the token regex matches are removed from the line. Rule ids: K = permanent compatibility contract,
+# I = infrastructure name kept by the owner, L = licence/attribution, T = temporary (the reason must carry an `expiry`).
+# Every rule must match at least once (the test reports stale rules). "go-src" in a reason = verified in the Go reference
+# tree (cmd/*, internal/*, buildscripts/rebrand-guard/compat-baseline.json).
 
-# ---------------------------------------------------------------- K: wire / on-disk / behaviour contract
+# ---------------------------------------------------------------- K: wire / on-disk / behaviour contracts
 K01 ## .* ## \.minio\.sys[A-Za-z0-9_./${}*-]* ## system volume on every drive (format.json, config/, buckets/, multipart/, tmp/); go-src cmd/object-api-utils.go minioMetaBucket
 K02 ## .* ## (?i:x-(?:amz-meta-)?(?:x-)?minio-[a-z0-9_-]*) ## x-minio-* / X-Amz-Meta-[X-]Minio-* headers and xl.meta metadata keys, sent on the wire and persisted; go-src compat-baseline headers (89)
 K03 ## .* ## \b_?MINIO_[A-Z0-9_]*|\bCONSOLE_MINIO_[A-Z0-9_]*|"_?MINIO" ## MINIO_* / _MINIO_* environment variables (430 in compat-baseline, plus MINIO_DEFAULT_* of DOS-81) and the embedded-console CONSOLE_MINIO_* variables
 K04 ## .* ## \bminioadmin\b ## default root credential (go-src cmd/auth, internal/auth)
 K05 ## .* ## arn:minio:[A-Za-z0-9_*:/.{}-]*|\bminio:s3(?:-object-lambda)?\b ## ARNs (sqs, replication, kms, iam role, lambda) and the minio:s3 policy prefix; go-src internal/event/arn.go, internal/bucket/replication/destination.go
 K06 ## .* ## \bXMinio[A-Za-z0-9]* ## S3/admin API error codes returned to clients (XMinioAdminTierNotFound, XMinioStorageFull, ...); go-src cmd/api-errors.go
-K07 ## .* ## (?:^|[^A-Za-z_.-])/minio/(?:admin|v2|v3|health|storage|peer|grid|lock|bootstrap|kms|logs|lambda|events|prometheus|metrics|rest|api)[A-Za-z0-9_./{}*-]* ## admin /minio/admin/v3, /minio/v2/metrics, /minio/health/*, /minio/storage, /minio/peer, /minio/grid, /minio/lock, /minio/bootstrap, /minio/kms; go-src cmd/*-router.go, internal/grid/manager.go
+K07 ## .* ## /minio/(?:admin|v2|v3|health|storage|peer|grid|lock|bootstrap|kms|logs|lambda|events|prometheus|metrics|rest|api)(?:/[A-Za-z0-9_./{}*?=&%:-]*|[^A-Za-z0-9_/-]|$) ## admin /minio/admin/v3, /minio/v2/metrics, /minio/health/*, /minio/storage, /minio/peer, /minio/grid, /minio/lock, /minio/bootstrap, /minio/kms; go-src cmd/*-router.go, internal/grid/manager.go
 K07b ## .* ## (?:^|[^A-Za-z_./-])/minio(?:[^A-Za-z0-9_-]|$) ## reserved root path /minio (minioReservedBucket = "minio", go-src cmd/generic-handlers.go)
 K08 ## .* ## \bminio-(?:tier-|replication-target\b|federated\b|http-|kafka-audit\b|perf-test-tmp-bucket\b|job\b)|\bminio\.(?:metadata\.|versionId\b)|\bminio-(?:bucket|event)(?:[^A-Za-z0-9_-]|$) ## persisted/wire names from go-src brand_allowlist (warm-backend-minio.go minio-tier-%s, bucket-targets.go, object-handlers.go minio.metadata./minio.versionId, event/target/amqp.go, logger/target/http|kafka)
 K09 ## .* ## \bsilo-(?:user|sts|group)-revocation\b|\bsiloParentRevocation\b|\bSILO-BATCH(?:-V[0-9]+|\\x02)? ## Silo-era wire markers: IAM replication boundary types (go-src cmd/iam-replication-protocol.go), JWT claim (cmd/iam-revision.go), batch job envelope (cmd/batch-handlers.go)
 K10 ## .* ## \bminio_env_vars\b|"minioinfo"|"minioconfig"|\bminioinfo\b|\bminioconfig\b ## madmin JSON key (madmin-go) and admin inspect query parameters (go-src cmd/admin-handlers.go)
 K11 ## (?:\.go|\.mod|\.sum)$|^scripts/(?:go_|gen_go_)|^tests/fixtures/ ## github\.com/(?:minio/[A-Za-z0-9_./-]+|pgsty/silo-pkg[A-Za-z0-9_./-]*) ## Go module import paths of the reference tree that the Go oracle/generator programs compile against (go-src/go.mod)
 K12 ## ^(?:src/cmd/api_response/|tests/golden_xml\.rs$) ## "minio" ## S3 Owner DisplayName value; go-src cmd/api-response.go
-K13 ## ^src/cmd/batch_replicate\.rs$ ## "minio"|type: "minio" ## batch replicate job yaml "type: minio"; go-src cmd/batch-replicate.go
+K13 ## ^(?:src/cmd/batch_replicate\.rs|scripts/go_oracle/features/batch/[a-z]+\.yaml)$ ## "minio"|type: "?minio"? ## batch replicate job yaml "type: minio"; go-src cmd/batch-replicate.go
 K14 ## ^src/cmd/metrics ## "minio(?:_[a-z0-9_]*)?"|\bminio_(?:bucket|cache|cluster|events|heal|inter_node|master_key|node|notify|resource_stats|s3|stats|system|usage|version|software|audit|scanner|ilm|replication|kms|iam|logger|api|process|drive|cpu|mem|net|http)[a-z0-9_]* ## Prometheus namespace and metric names (27 prefixes in compat-baseline metrics)
 K14c ## ^(?:src|tools|examples)/ ## \bminio_(?:bucket|cache|cluster|events|heal|inter_node|master_key|node|notify|resource_stats|s3|stats|system|usage|version|software|audit|scanner|ilm|replication|kms|iam|logger|api|process|drive|cpu|mem|net|http)[a-z0-9_]* ## metric names mentioned in comments and strings of the sources
 K14d ## ^tests/ ## Namespace: (?:Cow::Borrowed\()?"minio" ## Prometheus namespace value in metric description goldens
@@ -40,26 +41,30 @@ K19 ## ^src/cmd/generic_handlers/ ## = "minio" ## value of the reserved root buc
 K20 ## ^src/pkg/env\.rs$ ## "kid": "minio" ## JWT header of the remote-config token (silo-pkg/env, not vendored in go-src) - verify before the rename step
 K21 ## ^src/domain/kernel/mimedb_db\.rs$ ## \("silo", "model/mesh", false\) ## IANA/apache mime table row for the .silo extension (data, not branding)
 K22 ## ^src/cmd/(?:config_dir|common_main/) ## "\.(?:minio|silo)" ## legacy and current default config directories (go-src cmd/config-dir.go: .minio legacy, .silo current); a new .s3lite default may be added, these two stay for existing installs
-K23 ## ^(?:src/bootstrap/env_[a-z_]+|src/cmd/bootstrap_peer_server|tests/(?:env|bootstrap|mixed_cluster)[a-z_]*)\.rs$ ## \bSILO_[A-Z0-9_]* ## SILO_* aliases of MINIO_* variables (DOS-81, src/bootstrap/env_server.rs); also compared in the bootstrap peer check
+K23 ## ^(?:src/bootstrap/env_[a-z_]+|src/cmd/bootstrap_peer_server|tests/(?:env|bootstrap|mixed_cluster|pkgdiff)[a-z_]*)\.rs$ ## \bSILO_[A-Z0-9_]* ## SILO_* aliases of MINIO_* variables (DOS-81, src/bootstrap/env_server.rs); also compared in the bootstrap peer check
 K24 ## ^src/cmd/iam/ ## "MinIOUsersSys" ## IAM users-sys-type value surfaced in admin API (go-src cmd/iam.go MinIOUsersSysType)
 K26 ## ^src/cmd/admin_handlers/part_10_fetch_health_info\.rs$ ## (?:silo|minio)\\s\+server ## regex that recognises the server command line in health info / anonymisation; must keep matching legacy `minio server` and `silo server` process names next to the new `s3lite server` (go-src cmd/admin-handlers.go brand_allowlist)
-
-# ---------------------------------------------------------------- L: licence / attribution
-I01 ## ^(?:scripts|docker|tests|examples)/ ## \bsilo-(?:dev|target[a-z-]*|cargo|gomod|gocache|go)\b|\bSILO_TARGET_VOL\b ## infrastructure names that stay by owner decision: docker image, cache volumes, the Go reference binary .check/go_bin/silo-go, and the old volume variable still accepted by scripts/dk.sh
 K27 ## ^(?:src/cmd/bootstrap_peer_server(?:_gen)?\.rs|tests/serde_wire_names\.rs)$ ## "MinioEnv" ## bootstrap peer ServerSystemConfig field name (msgp and JSON); go-src cmd/bootstrap-peer-server.go
 K28 ## ^(?:src/madmin/users/part_02_ldap_specific_access_key_info\.rs|tests/serde_wire_names\.rs)$ ## "minioAccessKey" ## madmin OpenIDUserAccessKeys JSON key; go-src madmin-go
 K29 ## ^(?:src/madmin/info/|tests/serde_wire_names\.rs) ## "minio_version" ## madmin ClusterInfo JSON key; go-src madmin-go cluster registration
 K30 ## ^tests/serde_wire_names\.rs$ ## "(?:minio|MinIO)" ## wire keys pinned by the test: madmin HealthInfo section, TierConfig section, xl.json v1 release section
 K31 ## ^tests/golden_manual\.rs$ ## s\("(?:minio|MinIO)"\) ## msgp field values pinned by the golden: metric namespace and tier section name
+K32 ## ^scripts/go_oracle/features/ ## quay\.io/minio/kes ## third party KES server image used by the KMS feature suite
+K33 ## ^web/ng/ ## https?://(?:docs\.)?min\.io/[A-Za-z0-9_./#?=&%-]* ## links into the upstream product documentation (external site)
+K34 ## ^web/ng/src/app/features/monitoring/logs-page/logs-page\.ts$ ## value: 'minio' ## log kind filter value sent to the console API (LogKind of the admin log stream)
+
+# ---------------------------------------------------------------- I: infrastructure names that stay (owner decision)
+I01 ## ^(?:scripts|docker|tests|examples)/ ## \bsilo-(?:dev|target[a-z-]*|cargo|gomod|gocache|go)\b|\bSILO_TARGET_VOL\b ## infrastructure names that stay by owner decision: docker image, cache volumes, the Go reference binary .check/go_bin/silo-go, and the old volume variable still accepted by scripts/dk.sh
+
+# ---------------------------------------------------------------- L: licence / attribution
 L01 ## .* ## MinIO, Inc\. ## "Copyright (c) 2015-20xx MinIO, Inc." notices and the --version banner credit (AGPL-3.0 s.5a requires keeping them); ~96 src files carry the header
 L02 ## ^(?:NOTICE|LICENSE|web/(?:NOTICE|LICENSE|CREDITS|SOURCE\.txt))$ ## (?i:minio|silo) ## attribution files, whole file allowed
 
 # ---------------------------------------------------------------- EXEMPT: not scanned
 EXEMPT ## ^tests/fixtures/go_(?:oracle|legacy|xml|pkgdiff|iam|jwtclaims)/[^/]+\.json$ ## - ## recorded output of the Go reference build (golden vectors and manifests), bit-identical by design
 EXEMPT ## ^go-src/ ## - ## git-ignored Go reference tree
+EXEMPT ## ^scripts/(?:go_oracle/go|go_policy|sftp_diff/admtool)/.*\.go$ ## - ## Go programs compiled against go-src: they name its identifiers, packages and json tags
 EXEMPT ## ^(?:\.git|\.check|target[A-Za-z0-9_]*|node_modules|web/ng/\.angular)/ ## - ## build output and tool state
 EXEMPT ## ^arch/legacy_names_(?:allowlist\.txt|baseline\.json)$|^tests/no_legacy_names\.rs$ ## - ## the guard itself
 EXEMPT ## ^tests/fixtures/go_[a-z0-9_]+/gen/ ## - ## Go generator programs compiled against go-src (use upstream package names); revisit if the generators are re-aliased
 EXEMPT ## ^web/app/ ## - ## T: vendored upstream React console used only as a reference (OpenMaxIO tag, see web/SOURCE.txt); delete the tree or move it under a git-ignored path, then drop this rule
-
-# ---------------------------------------------------------------- T: temporary (each deleted by the named rename step)

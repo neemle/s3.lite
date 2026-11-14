@@ -5,7 +5,7 @@ use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri};
 use axum::response::IntoResponse;
 use axum::Router;
 use base64::Engine as _;
-use silo::vendor::{azblob, option, storage};
+use s3lite::vendor::{azblob, option, storage};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -189,7 +189,7 @@ async fn azure_blob_shared_key_client() {
         Ok(_) => panic!("expected an error"),
         Err(e) => e,
     };
-    let re = e.downcast_ref::<silo::vendor::azcore::ResponseError>().expect("ResponseError");
+    let re = e.downcast_ref::<s3lite::vendor::azcore::ResponseError>().expect("ResponseError");
     assert_eq!((re.ErrorCode.as_str(), re.StatusCode), ("BlobNotFound", 404));
     c.DeleteBlob("cont", "big.bin", Default::default()).await.expect("delete");
     assert!(c.DeleteBlob("cont", "big.bin", Default::default()).await.is_err());
@@ -371,7 +371,7 @@ async fn gcs_json_api_client() {
 
     // listing through the pager
     let it = c.Bucket("bkt").Objects(storage::Query { Prefix: "".into(), ..Default::default() });
-    let mut pager = silo::vendor::iterator::NewPager(it, 1, "");
+    let mut pager = s3lite::vendor::iterator::NewPager(it, 1, "");
     let mut first = Vec::new();
     let tok = pager.NextPage(&mut first).await.unwrap();
     assert_eq!(first.len(), 1);

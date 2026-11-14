@@ -1,5 +1,5 @@
 [package]
-name = "silo"
+name = "s3lite"
 license = "AGPL-3.0-or-later"
 version = "0.0.1"
 edition = "2021"
@@ -9,7 +9,7 @@ rust-version = "1.87"
 path = "src/lib.rs"
 
 [[bin]]
-name = "silo"
+name = "s3lite"
 path = "src/main.rs"
 
 [dependencies]

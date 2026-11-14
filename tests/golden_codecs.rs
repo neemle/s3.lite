@@ -2,7 +2,7 @@
 //! type the empty value and a populated value must survive encode -> decode -> encode with identical
 //! bytes. This does not prove Go compatibility (the golden_* tests against Go-written files do); it
 //! catches encoder/decoder asymmetry (key names, header sizes, nil handling) in all generated types.
-use silo::cmd::*;
+use s3lite::cmd::*;
 
 macro_rules! roundtrip_default {
     ($($t:ty),* $(,)?) => {{

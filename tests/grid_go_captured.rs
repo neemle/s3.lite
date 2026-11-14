@@ -6,9 +6,9 @@
 //! frames and grid messages and keeps up to a few distinct payloads per handler.
 //! For every payload the Rust type the handler is registered with must decode it completely, and encode it back to the
 //! SAME bytes (map entries compared as a set: Go writes maps in random order; JSON payloads compared as JSON values).
-use silo::cmd::*;
-use silo::internal::dsync::{LockArgs, LockResp};
-use silo::internal::grid::{Array, Bytes, RoundTripper, MSS};
+use s3lite::cmd::*;
+use s3lite::internal::dsync::{LockArgs, LockResp};
+use s3lite::internal::grid::{Array, Bytes, RoundTripper, MSS};
 
 const FIXTURES: &str = include_str!("fixtures/go_oracle/grid_go_payloads.json");
 
@@ -198,7 +198,7 @@ fn table(name: &str) -> Option<(Check, Check, Check)> {
         "LoadBucketMetadata" | "DeleteBucketMetadata" | "MakeBucket" | "DeleteBucket" | "ClearUploadID" => (roundtrip::<MSS>, none, none),
         "HeadBucket" => (roundtrip::<MSS>, roundtrip::<VolInfo>, none),
         "ListBuckets" => (roundtrip::<BucketOptions>, roundtrip::<Array<BucketInfo>>, none),
-        "StorageInfo" => (roundtrip::<MSS>, decodes::<silo::internal::grid::JSON<silo::madmin::StorageInfo>>, none),
+        "StorageInfo" => (roundtrip::<MSS>, decodes::<s3lite::internal::grid::JSON<s3lite::madmin::StorageInfo>>, none),
         "RenameDataInline" => (roundtrip::<RenameDataInlineHandlerParams>, roundtrip::<RenameDataResp>, none),
         "RenameData2" => (roundtrip::<RenameDataHandlerParams>, roundtrip::<RenameDataResp>, none),
         "RenamePart" => (roundtrip::<RenamePartHandlerParams>, none, none),

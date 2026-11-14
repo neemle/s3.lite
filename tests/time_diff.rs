@@ -6,8 +6,8 @@
 //! them. The Rust `Time` must give the same values, the same JSON / text / XML / msgp bytes and the same Format output.
 //! Not compared: zone-preserving output of non-UTC times (the port's `Time` is a UTC instant; the table converts to UTC),
 //! and `Sub` below zero (std durations are unsigned, the port saturates at 0).
-use silo::vendor::msgp;
-use silo::vendor::time::{self as time, GoTime, Time};
+use s3lite::vendor::msgp;
+use s3lite::vendor::time::{self as time, GoTime, Time};
 
 const FIXTURE: &str = include_str!("fixtures/go_time/cases.json");
 
@@ -183,7 +183,7 @@ fn json_times(v: &serde_json::Value, out: &mut Vec<(String, String)>) {
 
 #[test]
 fn default_object_info_and_file_info_are_go_zero() {
-    use silo::cmd::{FileInfo, ObjectInfo};
+    use s3lite::cmd::{FileInfo, ObjectInfo};
     let oi = ObjectInfo::default();
     assert!(oi.ModTime.IsZero() && oi.SuccessorModTime.IsZero() && oi.RestoreExpires.IsZero() && oi.Expires.IsZero());
     let mut times = Vec::new();
@@ -209,8 +209,8 @@ fn default_object_info_and_file_info_are_go_zero() {
 
 #[test]
 fn default_credentials_and_rebalance_info_are_go_zero() {
-    use silo::cmd::rebalanceInfo;
-    use silo::domain::auth::auth::Credentials;
+    use s3lite::cmd::rebalanceInfo;
+    use s3lite::domain::auth::auth::Credentials;
     let c = Credentials::default();
     assert!(c.Expiration.IsZero());
     let mut times = Vec::new();

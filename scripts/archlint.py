@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""archlint - module-graph architecture linter for the `silo` crate (DOS-78, M0.2).
+"""archlint - module-graph architecture linter for the `s3lite` crate (DOS-78, M0.2).
 
 Reads the frozen architecture map `arch/modules.toml` (module identities -> crate -> zone,
 closed allowed-edge list, context layer maps), scans `src/**/*.rs`, builds the module

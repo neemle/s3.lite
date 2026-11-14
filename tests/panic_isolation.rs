@@ -7,11 +7,11 @@
 //! production `setCriticalErrorHandler` wrapper), and require that a normal request is still answered afterwards.
 //! The last test does the same for the grid: single and stream handlers that panic.
 use futures::future::BoxFuture;
-use silo::internal::grid::*;
-use silo::internal::http as xhttp;
-use silo::vendor::context::{self, Context};
-use silo::vendor::net_http as nh;
-use silo::vendor::net_http::ResponseWriter;
+use s3lite::internal::grid::*;
+use s3lite::internal::http as xhttp;
+use s3lite::vendor::context::{self, Context};
+use s3lite::vendor::net_http as nh;
+use s3lite::vendor::net_http::ResponseWriter;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -30,7 +30,7 @@ fn handler() -> nh::Handler {
         match r.URL.Path.as_str() {
             "/panic-async" => panic!("boom: async handler"),
             "/panic-block-on" => {
-                silo::vendor::util::block_on(async { panic!("boom: inside the sync-over-async bridge") });
+                s3lite::vendor::util::block_on(async { panic!("boom: inside the sync-over-async bridge") });
             }
             "/panic-late" => {
                 reply(&mut w, 200, "partial body");
@@ -101,19 +101,19 @@ async fn http_server_survives_handler_panics() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn critical_error_handler_answers_500_and_survives() {
     // the production stack: setCriticalErrorHandler is the outermost handler (server_main)
-    panics_keep_the_server_up(19711, silo::cmd::setCriticalErrorHandler(handler())).await;
+    panics_keep_the_server_up(19711, s3lite::cmd::setCriticalErrorHandler(handler())).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
 async fn single_worker_runtime_survives_repeated_panics() {
     // one worker thread: a panic that left the worker unusable would hang every later request
-    panics_keep_the_server_up(19712, silo::cmd::setCriticalErrorHandler(handler())).await;
+    panics_keep_the_server_up(19712, s3lite::cmd::setCriticalErrorHandler(handler())).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn concurrent_panics_do_not_stop_other_requests() {
     let port = 19713;
-    let _srv = start(port, silo::cmd::setCriticalErrorHandler(handler())).await;
+    let _srv = start(port, s3lite::cmd::setCriticalErrorHandler(handler())).await;
     let mut calls = Vec::new();
     for i in 0..24 {
         calls.push(tokio::spawn(async move {

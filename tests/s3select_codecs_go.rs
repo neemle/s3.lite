@@ -5,7 +5,7 @@
 //! bytes, their crc32, the number of bytes taken from the source and the text of the error must be the same.
 use base64::Engine;
 use serde_json::Value;
-use silo::internal::s3select::{gzipNewReader, Bzip2Reader, CompErr, Lz4Reader, ZstdReader};
+use s3lite::internal::s3select::{gzipNewReader, Bzip2Reader, CompErr, Lz4Reader, ZstdReader};
 use std::io::Read;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;

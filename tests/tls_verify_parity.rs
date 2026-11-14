@@ -3,7 +3,7 @@
 //! `scripts/mixed_cluster_smoke.sh --tls --phases tls-expired,tls-san,tls-wrong-ca,tls-plain` as the cause of
 //! `grid: <local> re-connecting to <remote>: <text> (<type>) Sleeping <d> (3)`.
 //! Certificates (tests/fixtures/go_tls, EC P-256): ca1 signs valid / expired (2020) / san (other.example); ca2 signs ca2leaf.
-use silo::internal::http::{acceptTls, goErrType, goTlsConnectError, RootsClientConfig};
+use s3lite::internal::http::{acceptTls, goErrType, goTlsConnectError, RootsClientConfig};
 use std::sync::Arc;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 

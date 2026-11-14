@@ -7,9 +7,9 @@
 //! on a current_thread runtime (where a thread-blocking wait can never finish), check that other requests are served
 //! while the stream is stalled, that every byte arrives in order, and that a client that goes away fails the Write.
 #![allow(non_snake_case, non_upper_case_globals)]
-use silo::internal::http as xhttp;
-use silo::vendor::context;
-use silo::vendor::net_http as nh;
+use s3lite::internal::http as xhttp;
+use s3lite::vendor::context;
+use s3lite::vendor::net_http as nh;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};

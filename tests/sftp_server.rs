@@ -4,11 +4,11 @@
 use anyhow::{anyhow, Result};
 use russh::client::{self, Handler};
 use russh::keys::ssh_key::{certificate, private::Ed25519Keypair, Certificate, LineEnding, PrivateKey};
-use silo::pkg::sftp::{self as xsftp, LogType, Logger, Options};
-use silo::vendor::os;
-use silo::vendor::sftp::wire::Cur;
-use silo::vendor::sftp::{self, Handlers, Request};
-use silo::vendor::ssh::{self, ConnMetadata, Permissions};
+use s3lite::pkg::sftp::{self as xsftp, LogType, Logger, Options};
+use s3lite::vendor::os;
+use s3lite::vendor::sftp::wire::Cur;
+use s3lite::vendor::sftp::{self, Handlers, Request};
+use s3lite::vendor::ssh::{self, ConnMetadata, Permissions};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};

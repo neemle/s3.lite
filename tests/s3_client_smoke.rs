@@ -5,16 +5,16 @@
 //!
 //! `S3LITE_SMOKE_ENDPOINT` (default `127.0.0.1:39000`), `S3LITE_SMOKE_ACCESS` / `S3LITE_SMOKE_SECRET`
 //! (default minioadmin) select the server. Without a reachable server the test is skipped.
-use silo::s3_client::{self, credentials};
+use s3lite::s3_client::{self, credentials};
 use std::io::Cursor;
 
 fn endpoint() -> String {
-    std::env::var("SILO_SMOKE_ENDPOINT").unwrap_or_else(|_| "127.0.0.1:39000".to_string())
+    std::env::var("S3LITE_SMOKE_ENDPOINT").unwrap_or_else(|_| "127.0.0.1:39000".to_string())
 }
 
 fn client() -> s3_client::Client {
-    let ak = std::env::var("SILO_SMOKE_ACCESS").unwrap_or_else(|_| "minioadmin".into());
-    let sk = std::env::var("SILO_SMOKE_SECRET").unwrap_or_else(|_| "minioadmin".into());
+    let ak = std::env::var("S3LITE_SMOKE_ACCESS").unwrap_or_else(|_| "minioadmin".into());
+    let sk = std::env::var("S3LITE_SMOKE_SECRET").unwrap_or_else(|_| "minioadmin".into());
     s3_client::New(
         &endpoint(),
         s3_client::Options::<()> { Creds: credentials::NewStaticV4(&ak, &sk, ""), Secure: false, ..Default::default() },
@@ -25,11 +25,11 @@ fn client() -> s3_client::Client {
 /// Put options: the aws-chunked streaming signature path (the default of S3 client on plain http);
 /// S3LITE_SMOKE_UNSIGNED=1 switches to UNSIGNED-PAYLOAD (`DisableContentSha256`).
 fn po() -> s3_client::PutObjectOptions {
-    s3_client::PutObjectOptions { DisableContentSha256: std::env::var_os("SILO_SMOKE_UNSIGNED").is_some(), ..Default::default() }
+    s3_client::PutObjectOptions { DisableContentSha256: std::env::var_os("S3LITE_SMOKE_UNSIGNED").is_some(), ..Default::default() }
 }
 
 fn part_opts() -> s3_client::PutObjectPartOptions {
-    s3_client::PutObjectPartOptions { DisableContentSha256: std::env::var_os("SILO_SMOKE_UNSIGNED").is_some(), ..Default::default() }
+    s3_client::PutObjectPartOptions { DisableContentSha256: std::env::var_os("S3LITE_SMOKE_UNSIGNED").is_some(), ..Default::default() }
 }
 
 fn data(n: usize, seed: u8) -> Vec<u8> {
@@ -62,7 +62,7 @@ async fn s3_client_smoke() {
 
     // ---- STS AssumeRole credentials provider (temporary credentials, then used by a second client);
     // (S3LITE_SMOKE_NO_STS=1 skips it)
-    if std::env::var_os("SILO_SMOKE_NO_STS").is_none() {
+    if std::env::var_os("S3LITE_SMOKE_NO_STS").is_none() {
     let sts = credentials::NewSTSAssumeRole(
         &format!("http://{}", endpoint()),
         credentials::STSAssumeRoleOptions { AccessKey: "minioadmin".into(), SecretKey: "minioadmin".into(), DurationSeconds: 900, ..Default::default() },
@@ -157,13 +157,13 @@ async fn s3_client_smoke() {
     assert_eq!(ci.ETag, ui_etag(&c, &bucket, "dir/small.bin").await);
 
     // ---- presign
-    let u = c.PresignedGetObject(&ctx, &bucket, "dir/small.bin", std::time::Duration::from_secs(60), &silo::vendor::url::Values::default()).expect("presign");
+    let u = c.PresignedGetObject(&ctx, &bucket, "dir/small.bin", std::time::Duration::from_secs(60), &s3lite::vendor::url::Values::default()).expect("presign");
     let body = reqwest::get(u.String()).await.expect("presigned get").bytes().await.unwrap();
     assert_eq!(body.to_vec(), small);
     println!("presign ok");
 
     // ---- tagging, versioning
-    let tags = silo::s3_client::tags::MapToObjectTags(&[("k".to_string(), "v".to_string())].into()).unwrap();
+    let tags = s3lite::s3_client::tags::MapToObjectTags(&[("k".to_string(), "v".to_string())].into()).unwrap();
     c.PutObjectTagging(&ctx, &bucket, "dir/small.bin", &tags, Default::default()).await.expect("put tags");
     let t = c.GetObjectTagging(&ctx, &bucket, "dir/small.bin", Default::default()).await.expect("get tags");
     assert_eq!(t.ToMap().get("k").map(|s| s.as_str()), Some("v"));
@@ -192,7 +192,7 @@ async fn s3_client_smoke() {
     // ---- snowball (tar with auto extract) and fan-out
     let (tx, rx) = tokio::sync::mpsc::channel(4);
     for (k, body) in [("snow/a.txt", b"hello".to_vec()), ("snow/dir/b.txt", b"xyz".to_vec())] {
-        tx.send(s3_client::SnowballObject { Key: k.into(), Size: body.len() as i64, ModTime: silo::vendor::time::Now(), Content: Box::new(body), ..Default::default() }).await.unwrap();
+        tx.send(s3_client::SnowballObject { Key: k.into(), Size: body.len() as i64, ModTime: s3lite::vendor::time::Now(), Content: Box::new(body), ..Default::default() }).await.unwrap();
     }
     drop(tx);
     c.PutObjectsSnowball(&ctx, &bucket, s3_client::SnowballOptions { Opts: po(), ..Default::default() }, rx).await.expect("snowball");

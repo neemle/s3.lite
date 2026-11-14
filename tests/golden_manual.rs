@@ -4,8 +4,8 @@
 //! the generated MarshalMsg writes them, tinylib encodings of the values), they are not captured from a running
 //! Go server: no fixture of these types ships in go-src. The madmin types (TimedErrStats, RStat, LatencyStat,
 //! TierConfig) come from the madmin-go module, which is not in go-src: their wire names are UNVERIFIED.
-use silo::cmd::*;
-use silo::vendor::msgp;
+use s3lite::cmd::*;
+use s3lite::vendor::msgp;
 
 /// msgp str
 fn s(v: &str) -> Vec<u8> {
@@ -278,11 +278,11 @@ fn metrics_v2_types() {
 #[test]
 fn tier_config_mgr_uses_the_go_key() {
     let mgr = NewTierConfigMgr();
-    let mut tc = silo::madmin::TierConfig::default();
+    let mut tc = s3lite::madmin::TierConfig::default();
     tc.Version = "v1".into();
-    tc.Type = silo::madmin::TierType(1);
+    tc.Type = s3lite::madmin::TierType(1);
     tc.Name = "WARM".into();
-    tc.S3 = Some(silo::madmin::TierS3 { Name: "WARM".into(), Endpoint: "https://s3.example".into(), Bucket: "b".into(), Prefix: "p".into(), ..Default::default() });
+    tc.S3 = Some(s3lite::madmin::TierS3 { Name: "WARM".into(), Endpoint: "https://s3.example".into(), Bucket: "b".into(), Prefix: "p".into(), ..Default::default() });
     mgr.Tiers.write().insert("WARM".into(), tc);
     let b = mgr.MarshalMsg(Vec::new()).unwrap();
     // map of 1, key "Tiers" (the previous stand-in wrote the json spelling "tiers")
@@ -373,8 +373,8 @@ fn go_string_bytes_roundtrip_for_any_bytes() {
         assert_eq!(dec, st);
         assert_eq!(msgp::AppendString(Vec::new(), &dec), enc, "re-encoded bytes differ for {:02x?}", v);
         // the HTTP header shim carries the same escape: an incoming header value and a stored value agree
-        assert_eq!(silo::vendor::net_textproto::HeaderValueString(&v), st);
-        assert_eq!(&silo::vendor::net_textproto::HeaderValueBytes(&st)[..], &v[..]);
+        assert_eq!(s3lite::vendor::net_textproto::HeaderValueString(&v), st);
+        assert_eq!(&s3lite::vendor::net_textproto::HeaderValueBytes(&st)[..], &v[..]);
     }
     // valid UTF-8 without the marker is untouched
     assert_eq!(msgp::GoStringFromBytes("plain é€".as_bytes()), "plain é€");
@@ -411,8 +411,8 @@ fn non_utf8_user_metadata_survives_xl_meta() {
 
 #[derive(serde::Serialize, serde::Deserialize, Default, PartialEq, Debug)]
 struct GoTimeField {
-    #[serde(with = "silo::vendor::time::go_json")]
-    t: silo::vendor::time::Time,
+    #[serde(with = "s3lite::vendor::time::go_json")]
+    t: s3lite::vendor::time::Time,
 }
 
 #[test]
@@ -428,13 +428,13 @@ fn unset_time_reads_like_go_zero_time() {
     let w = GoTimeField { t: chrono::Utc.timestamp_opt(1_700_000_000, 0).unwrap().into() };
     assert_eq!(serde_json::to_string(&w).unwrap(), r#"{"t":"2023-11-14T22:13:20Z"}"#);
     // only year 1 is zero: the unix epoch (Go's timeSentinel) and the 1970 sentinel of xl.meta v0 are real times
-    assert!(msgp::timeIsGoZero(&silo::vendor::time::Time::default()));
+    assert!(msgp::timeIsGoZero(&s3lite::vendor::time::Time::default()));
     assert!(msgp::timeIsGoZero(&msgp::goZeroTime()));
-    assert!(!msgp::timeIsGoZero(&silo::vendor::time::Time::epoch()));
+    assert!(!msgp::timeIsGoZero(&s3lite::vendor::time::Time::epoch()));
     assert!(!msgp::timeIsGoZero(&chrono::Utc.timestamp_opt(0, 1).unwrap().into()));
     // Go-layout formatting of an unset time (the formatter every Format/String goes through)
-    use silo::vendor::time::GoTime;
-    assert_eq!(silo::vendor::time::Time::default().Format("2006-01-02T15:04:05Z07:00"), "0001-01-01T00:00:00Z");
-    assert_eq!(silo::vendor::time::Time::epoch().Format("2006-01-02T15:04:05Z07:00"), "1970-01-01T00:00:00Z");
-    assert_eq!(silo::vendor::time::Time::from(chrono::Utc.timestamp_opt(1_700_000_000, 0).unwrap()).Format("2006-01-02T15:04:05Z07:00"), "2023-11-14T22:13:20Z");
+    use s3lite::vendor::time::GoTime;
+    assert_eq!(s3lite::vendor::time::Time::default().Format("2006-01-02T15:04:05Z07:00"), "0001-01-01T00:00:00Z");
+    assert_eq!(s3lite::vendor::time::Time::epoch().Format("2006-01-02T15:04:05Z07:00"), "1970-01-01T00:00:00Z");
+    assert_eq!(s3lite::vendor::time::Time::from(chrono::Utc.timestamp_opt(1_700_000_000, 0).unwrap()).Format("2006-01-02T15:04:05Z07:00"), "2023-11-14T22:13:20Z");
 }

@@ -3,7 +3,7 @@
 //! (scripts/gen_go_jwtclaims.sh) holds complete tokens. The Rust claims are inserted in REVERSE key order; the port used to
 //! serialize them in insertion order, which gave a different (semantically equal) token.
 use serde_json::{Map, Value};
-use silo::internal::auth::JWTSignWithAccessKey;
+use s3lite::internal::auth::JWTSignWithAccessKey;
 
 const FIXTURE: &str = include_str!("fixtures/go_jwtclaims/cases.json");
 
