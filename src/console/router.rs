@@ -2,8 +2,9 @@
 use super::backend::{BackendError, ConsoleBackend};
 use super::http::{self, Req, Resp};
 use super::iam_port::{IamBackend, Identity};
+use super::server_port::{ServerApi, UnavailableServer};
 use super::sessions::{SessionStore, SESSION_TTL};
-use super::{auth_api, authz, bucket_api, iam_router, object_api, static_files, ws};
+use super::{auth_api, authz, bucket_api, iam_router, object_api, object_ops_api, ops_router, static_files, ws};
 use futures::FutureExt;
 use hyper::header::HeaderMap;
 use hyper::Method;
@@ -60,11 +61,20 @@ pub struct ConsoleApp {
     pub iam: Arc<dyn IamBackend>,
     pub sessions: SessionStore,
     pub static_dir: PathBuf,
+    /// server is the port to the server's own admin and S3 APIs (see `server_port`).
+    pub server: Arc<dyn ServerApi>,
 }
 
 impl ConsoleApp {
     pub fn new(backend: Arc<dyn ConsoleBackend>, iam: Arc<dyn IamBackend>, static_dir: PathBuf) -> ConsoleApp {
-        ConsoleApp { backend, iam, sessions: SessionStore::new(SESSION_TTL), static_dir }
+        let server: Arc<dyn ServerApi> = Arc::new(UnavailableServer);
+        ConsoleApp { backend, iam, sessions: SessionStore::new(SESSION_TTL), static_dir, server }
+    }
+
+    /// with_server injects the server API port.
+    pub fn with_server(mut self, server: Arc<dyn ServerApi>) -> ConsoleApp {
+        self.server = server;
+        self
     }
 
     /// dispatch routes a request; a panicking handler turns into a 500 instead of killing the connection task.
@@ -102,7 +112,14 @@ impl ConsoleApp {
         match (call.method.as_str(), s.as_slice()) {
             ("GET", ["login"]) => return auth_api::login_detail(),
             ("POST", ["login"]) => return auth_api::login(self, &mut call).await,
+            ("POST", ["login", "oauth2", "auth"]) => return auth_api::oauth2_auth(),
+            ("GET", ["download-shared-object", token]) => return object_ops_api::shared_download(self, token).await,
             _ => {}
+        }
+        if let super::route_table::Lookup::NoPath | super::route_table::Lookup::WrongMethod(_) =
+            super::route_table::lookup(call.method.as_str(), &s)
+        {
+            return super::go_api::unmatched(call.method.as_str(), &s);
         }
         let who = match self.authorize(&call.headers) {
             Ok(u) => u,
@@ -117,7 +134,10 @@ impl ConsoleApp {
             ("GET", ["session"]) => auth_api::session(self, who).await,
             _ => match iam_router::route(self, call, s, who).await {
                 Some(resp) => resp,
-                None => self.buckets_and_objects(call, s, who).await,
+                None => match ops_router::route(self, call, s, who).await {
+                    Some(resp) => resp,
+                    None => self.buckets_and_objects(call, s, who).await,
+                },
             },
         }
     }
@@ -129,14 +149,13 @@ impl ConsoleApp {
         match (call.method.as_str(), s) {
             ("GET", ["buckets"]) => bucket_api::list(self, who).await,
             ("POST", ["buckets"]) => bucket_api::make(self, who, call).await,
-            ("GET", ["buckets", name]) => bucket_api::info(self, name).await,
             ("DELETE", ["buckets", name]) => bucket_api::delete(self, name).await,
             ("GET", ["buckets", name, "versioning"]) => bucket_api::versioning(self, name).await,
             ("GET", ["buckets", name, "object-locking"]) => bucket_api::object_locking(self, name).await,
             ("GET", ["buckets", name, "quota"]) => bucket_api::quota(self, name).await,
             ("POST", ["buckets", name, "delete-objects"]) => object_api::delete_many(self, who, name, call).await,
             (_, ["buckets", name, "objects", ..]) => self.objects(call, name, s).await,
-            _ => http::not_implemented(&format!("{} {}", call.method, s.join("/"))),
+            _ => super::go_api::unmatched(call.method.as_str(), s),
         }
     }
 
@@ -148,7 +167,7 @@ impl ConsoleApp {
             ("POST", "upload") => object_api::upload(self, bucket, call).await,
             ("GET", "download") => object_api::download(self, bucket, call).await,
             ("GET", "metadata") => object_api::metadata(self, bucket, call).await,
-            _ => http::not_implemented(&format!("{} {}", call.method, s.join("/"))),
+            _ => super::go_api::unmatched(call.method.as_str(), s),
         }
     }
 }

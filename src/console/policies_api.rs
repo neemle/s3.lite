@@ -5,12 +5,23 @@ use super::http::{self, ApiResult};
 use super::iam_json::{policy_json, required, strings, text, BODY_LIMIT};
 use super::iam_port::Identity;
 use super::router::{Call, ConsoleApp};
+use super::server_port::DEFAULT_MESSAGE;
 use serde_json::{json, Value};
+
+/// policy_rows renders policies with their user and group counts.
+pub async fn policy_rows(app: &ConsoleApp, policies: Vec<super::iam_port::PolicyEntry>) -> Result<Vec<Value>, BackendError> {
+    let mut rows = Vec::with_capacity(policies.len());
+    for p in &policies {
+        let (users, groups) = (app.iam.policy_users(&p.name).await?.len(), app.iam.policy_groups(&p.name).await?.len());
+        rows.push(super::iam_json::policy_row(p, users, groups));
+    }
+    Ok(rows)
+}
 
 /// list answers `GET /policies`.
 pub async fn list(app: &ConsoleApp, who: &Identity) -> ApiResult {
     require_any(app, who, &["admin:ListUserPolicies", "admin:GetPolicy"]).await?;
-    let items: Vec<Value> = app.iam.list_policies().await?.iter().map(policy_json).collect();
+    let items = policy_rows(app, app.iam.list_policies().await?).await?;
     Ok(http::json(200, &json!({ "policies": items, "total": items.len() })))
 }
 
@@ -26,7 +37,8 @@ pub async fn add(app: &ConsoleApp, who: &Identity, call: &mut Call) -> ApiResult
 /// info answers `GET /policy/{name}`.
 pub async fn info(app: &ConsoleApp, who: &Identity, name: &str) -> ApiResult {
     require_admin(app, who, "admin:GetPolicy").await?;
-    Ok(http::json(200, &policy_json(&app.iam.get_policy(name).await?)))
+    let policy = app.iam.get_policy(name).await.map_err(|e| BackendError { status: 500, message: DEFAULT_MESSAGE.into(), detail: e.message })?;
+    Ok(http::json(200, &policy_json(&policy)))
 }
 
 /// remove answers `DELETE /policy/{name}` (204).

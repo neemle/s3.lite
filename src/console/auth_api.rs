@@ -3,6 +3,7 @@ use super::backend::BackendError;
 use super::http::{self, Resp};
 use super::iam_port::{Identity, Permissions};
 use super::router::{Call, ConsoleApp};
+use super::server_port::DEFAULT_MESSAGE;
 use serde_json::json;
 use std::time::Duration;
 
@@ -13,7 +14,7 @@ const FAILED_LOGIN_DELAY: Duration = Duration::from_millis(300);
 pub fn login_detail() -> Resp {
     http::json(
         200,
-        &json!({ "loginStrategy": "form", "redirectRules": [], "isK8S": false, "animatedLogin": false }),
+        &json!({ "loginStrategy": "form", "redirectRules": null }),
     )
 }
 
@@ -31,9 +32,12 @@ async fn authenticate(app: &ConsoleApp, access: &str, secret: &str) -> Result<Id
         return Ok(Identity {
             access_key: access.to_string(),
             owner: true,
+            secret_key: secret.to_string(),
         });
     }
-    app.iam.login(access, secret).await
+    let mut who = app.iam.login(access, secret).await?;
+    who.secret_key = secret.to_string();
+    Ok(who)
 }
 
 /// login answers `POST /login`: validates the credentials and sets the session cookie (204).
@@ -51,6 +55,12 @@ pub async fn login(app: &ConsoleApp, call: &mut Call) -> Resp {
     };
     let token = app.sessions.create(&who);
     http::with_cookie(http::empty(204), &token, app.sessions.ttl().as_secs())
+}
+
+/// oauth2_auth answers `POST /login/oauth2/auth`: the console has no OpenID provider flow, so like the Go console
+/// without a matching provider the exchange fails with the generic error.
+pub fn oauth2_auth() -> Resp {
+    http::api_error(&BackendError { status: 500, message: DEFAULT_MESSAGE.into(), detail: DEFAULT_MESSAGE.into() })
 }
 
 /// logout answers `POST /logout`: drops the session and clears the cookie.
@@ -72,12 +82,11 @@ pub async fn session(app: &ConsoleApp, who: &Identity) -> Resp {
         &json!({
             "status": "ok",
             "features": [],
-            "operator": false,
-            "distributedMode": false,
+            "distributedMode": true,
             "serverEndPoint": app.backend.endpoint(),
             "permissions": permissions,
-            "customStyles": "",
-            "allowResources": [],
+            "accountAccessKey": who.access_key,
+            "allowResources": null,
             "envConstants": { "maxConcurrentDownloads": 20, "maxConcurrentUploads": 10 },
         }),
     )

@@ -15,24 +15,28 @@ const FILENAME_SET: &percent_encoding::AsciiSet = &percent_encoding::NON_ALPHANU
     .remove(b'-')
     .remove(b'_');
 
-pub fn object_json(e: &ObjectEntry) -> Value {
-    json!({
+/// object_json is the console `bucketObject` model; zero values are omitted like Go `omitempty`, and the version
+/// fields only appear in a versions listing.
+pub fn object_json(e: &ObjectEntry, versions: bool) -> Value {
+    let prefix = e.name.ends_with('/') && e.last_modified.is_empty();
+    let modified = if prefix { "0001-01-01T00:00:00Z" } else { e.last_modified.as_str() };
+    let mut v = super::go_api::compact(json!({
         "name": e.name,
-        "size": e.size,
-        "content_type": e.content_type,
-        "last_modified": e.last_modified,
-        "is_latest": e.is_latest,
+        "last_modified": modified,
+        "is_latest": versions && e.is_latest,
         "is_delete_marker": e.is_delete_marker,
-        "version_id": e.version_id,
+        "version_id": if versions { e.version_id.clone() } else { String::new() },
         "etag": e.etag,
-    })
+    }));
+    v["size"] = json!(e.size);
+    v
 }
 
 fn failed(e: BackendError) -> Resp {
     http::api_error(&e)
 }
 
-fn list_request(bucket: &str, call: &Call) -> ListReq {
+pub fn list_request(bucket: &str, call: &Call) -> ListReq {
     let limit = call.q("limit").parse::<usize>().unwrap_or(DEFAULT_LIST_LIMIT);
     ListReq {
         bucket: bucket.to_string(),
@@ -47,8 +51,10 @@ fn list_request(bucket: &str, call: &Call) -> ListReq {
 pub async fn list(app: &ConsoleApp, bucket: &str, call: &Call) -> Resp {
     match app.backend.list_objects(&list_request(bucket, call)).await {
         Ok(v) => {
-            let items: Vec<Value> = v.iter().map(object_json).collect();
-            http::json(200, &json!({ "objects": items, "total": items.len() }))
+            let with_versions = http::query_bool(&call.query, "with_versions");
+            let (files, dirs): (Vec<&ObjectEntry>, Vec<&ObjectEntry>) = v.iter().partition(|o| !o.name.ends_with('/'));
+            let items: Vec<Value> = files.into_iter().chain(dirs).map(|o| object_json(o, with_versions)).collect();
+            http::json(200, &super::go_api::compact(json!({ "objects": super::go_api::arr(items.clone()), "total": items.len() })))
         }
         Err(e) => failed(e),
     }
@@ -68,14 +74,23 @@ fn disposition(name: &str, inline: bool) -> String {
         .collect();
     let encoded = percent_encoding::utf8_percent_encode(base, FILENAME_SET);
     let kind = if inline { "inline" } else { "attachment" };
+    if ascii == base {
+        return format!("{}; filename=\"{}\"", kind, ascii);
+    }
     format!("{}; filename=\"{}\"; filename*=UTF-8''{}", kind, ascii, encoded)
 }
 
-fn stream_body(rx: super::backend::BodyStream) -> http::Body {
+pub fn stream_body(rx: super::backend::BodyStream) -> http::Body {
     use futures::StreamExt;
     use http_body_util::{BodyExt, StreamBody};
     let stream = futures::stream::unfold(rx, |mut rx| async move { rx.recv().await.map(|item| (item, rx)) });
     StreamBody::new(stream.map(|r| r.map(hyper::body::Frame::data))).boxed_unsync()
+}
+
+/// stat_failure is the plain-text 404 of a download whose object cannot be read.
+fn stat_failure(key: &str, version: &str, e: BackendError) -> Resp {
+    let text = format!("failed to get Stat() response from server for {} (version {}): {}\n", key, version, e.message);
+    http::text(if e.status == 404 { 404 } else { 500 }, &text)
 }
 
 /// download answers `GET /buckets/{bucket_name}/objects/download`.
@@ -86,16 +101,17 @@ pub async fn download(app: &ConsoleApp, bucket: &str, call: &Call) -> Resp {
             "an object key is required, folders cannot be downloaded",
         ));
     }
-    let data = match app.backend.get_object(bucket, &key, &call.q("version_id")).await {
+    let version = call.q("version_id");
+    let data = match app.backend.get_object(bucket, &key, &version).await {
         Ok(d) => d,
-        Err(e) => return failed(e),
+        Err(e) => return stat_failure(&key, &version, e),
     };
     let preview = http::query_bool(&call.query, "preview");
     let name = match call.q("override_file_name") {
         n if !n.is_empty() => n,
         _ => key.clone(),
     };
-    let ctype = if preview && !data.entry.content_type.is_empty() {
+    let ctype = if !data.entry.content_type.is_empty() {
         data.entry.content_type.clone()
     } else {
         "application/octet-stream".to_string()

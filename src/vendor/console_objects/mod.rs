@@ -14,7 +14,9 @@ pub mod iam_svc;
 pub mod iam_users;
 pub mod info;
 pub mod layer;
+pub mod loopback;
 pub mod objects;
 
 pub use backend::{CredsFn, ObjectLayerBackend, ObjectLayerFn};
 pub use iam::IamSysBackend;
+pub use loopback::{Listener, ListenerFn, Loopback};

@@ -11,7 +11,7 @@ use serde_json::json;
 pub async fn list(app: &ConsoleApp, who: &Identity) -> ApiResult {
     require_admin(app, who, "admin:ListGroups").await?;
     let groups = app.iam.list_groups().await?;
-    Ok(http::json(200, &json!({ "groups": groups, "total": groups.len() })))
+    Ok(http::json(200, &super::go_api::compact(json!({ "groups": groups, "total": groups.len() }))))
 }
 
 /// add answers `POST /groups` (201).

@@ -11,6 +11,8 @@ pub struct Identity {
     pub access_key: String,
     /// owner is true for the root credentials (policies do not apply to the owner).
     pub owner: bool,
+    /// secret_key signs the requests the console makes to the server on behalf of the session (never serialized).
+    pub secret_key: String,
 }
 
 /// Access is one authorization question: may the identity perform `action` on bucket/object.

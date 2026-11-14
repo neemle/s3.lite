@@ -64,7 +64,7 @@ impl IamSysBackend {
         if !valid || !constant_time_eq(secret_key, &c.SecretKey) {
             return Err(BackendError::unauthorized("invalid Login"));
         }
-        Ok(Identity { access_key: access_key.to_string(), owner: false })
+        Ok(Identity { access_key: access_key.to_string(), owner: false, secret_key: String::new() })
     }
 
     /// groups_of lists the groups of an IAM user.

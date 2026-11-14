@@ -2,7 +2,7 @@
 use super::authz::{require, require_admin, require_any};
 use super::backend::BackendError;
 use super::http::{self, ApiResult};
-use super::iam_json::{list_of, required, strings, text, user_json, BODY_LIMIT};
+use super::iam_json::{list_of, required, strings, text, user_json, user_row, BODY_LIMIT};
 use super::iam_port::{Access, Identity, NewUser, UserEntry};
 use super::router::{Call, ConsoleApp};
 use serde_json::{json, Value};
@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 /// list answers `GET /users`.
 pub async fn list(app: &ConsoleApp, who: &Identity) -> ApiResult {
     require_admin(app, who, "admin:ListUsers").await?;
-    let users: Vec<Value> = app.iam.list_users().await?.iter().map(user_json).collect();
+    let users: Vec<Value> = app.iam.list_users().await?.iter().map(user_row).collect();
     Ok(http::json(200, &json!({ "users": users })))
 }
 
@@ -34,6 +34,14 @@ pub async fn add(app: &ConsoleApp, who: &Identity, call: &mut Call) -> ApiResult
     Ok(http::json(201, &user_json(&user)))
 }
 
+/// missing_user is the Go console reply for an unknown user.
+fn missing_user(e: BackendError) -> BackendError {
+    if e.status == 404 {
+        return BackendError { status: 404, message: "User doesn't exist".into(), detail: e.message };
+    }
+    e
+}
+
 /// info answers `GET /user/{name}`.
 pub async fn info(app: &ConsoleApp, who: &Identity, name: &str) -> ApiResult {
     if name == who.access_key {
@@ -41,7 +49,8 @@ pub async fn info(app: &ConsoleApp, who: &Identity, name: &str) -> ApiResult {
     } else {
         require_any(app, who, &["admin:GetUser", "admin:ListUsers"]).await?;
     }
-    Ok(http::json(200, &user_json(&app.iam.get_user(name).await?)))
+    let user = app.iam.get_user(name).await.map_err(missing_user)?;
+    Ok(http::json(200, &user_json(&user)))
 }
 
 fn group_changes(have: &[String], want: &[String]) -> (bool, bool) {

@@ -44,19 +44,49 @@ pub fn list_of(v: &Value, what: &str) -> Result<Vec<String>, BackendError> {
 pub fn user_json(u: &UserEntry) -> Value {
     json!({
         "accessKey": u.access_key,
-        "memberOf": u.groups,
+        "memberOf": if u.groups.is_empty() { Value::Null } else { json!(u.groups) },
         "policy": u.policies,
         "status": u.status,
         "hasPolicy": !u.policies.is_empty(),
     })
 }
 
+/// user_row is the user model of the list endpoint (no `hasPolicy`).
+pub fn user_row(u: &UserEntry) -> Value {
+    let mut v = user_json(u);
+    if let Some(m) = v.as_object_mut() {
+        m.remove("hasPolicy");
+    }
+    v
+}
+
 pub fn group_json(g: &GroupEntry) -> Value {
     json!({ "name": g.name, "members": g.members, "policy": g.policies.join(","), "status": g.status })
 }
 
+/// BUILTIN_POLICIES are the canned policies every server ships with.
+const BUILTIN_POLICIES: [&str; 11] = [
+    "readonly", "writeonly", "readwrite", "diagnostics", "consoleAdmin", "consolereadonly", "tablesAdmin",
+    "tablesReadWrite", "tablesReadOnly", "iamAdmin", "infraAdmin",
+];
+
+/// policy_json is the policy model: name, document and the built-in flag.
 pub fn policy_json(p: &PolicyEntry) -> Value {
-    json!({ "name": p.name, "policy": p.document })
+    let builtin = BUILTIN_POLICIES.contains(&p.name.as_str());
+    let mut v = json!({ "name": p.name, "policy": p.document });
+    if builtin {
+        v["builtin"] = json!(true);
+        v["modified"] = json!(false);
+    }
+    v
+}
+
+/// policy_row is policy_json plus the number of users and groups that hold the policy (list models).
+pub fn policy_row(p: &PolicyEntry, users: usize, groups: usize) -> Value {
+    let mut v = policy_json(p);
+    v["userCount"] = json!(users);
+    v["groupCount"] = json!(groups);
+    v
 }
 
 /// svc_row is an item of the service account list.
