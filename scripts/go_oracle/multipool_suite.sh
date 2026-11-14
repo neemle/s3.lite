@@ -13,19 +13,20 @@
 #   e                    expansion: single pool Go volume + second pool, Go and Rust start on both
 # Env: RUST_BIN (default /cargo-target/debug/silo), TARGET_VOL (default silo-target-pools).  Docker only; ports are not published.
 set -uo pipefail
-cd "$(dirname "$0")/../.."
+cd "${MP_ROOT:-$(dirname "$0")/../..}"
 export MSYS_NO_PATHCONV=1
 SRC="$PWD"
 if command -v cygpath >/dev/null 2>&1; then SRC="$(cygpath -w "$PWD")"; SEP='\'; else SEP='/'; fi
 p() { echo "${SRC}${SEP}${1//\//$SEP}"; }
 MODE="${1:-}"; shift || true
 NET=silo-oracle-net
-OUT=.check/pools; mkdir -p "$OUT"
+OUT="${OUT:-.check/pools}"; mkdir -p "$OUT"; CHK=/chk/${OUT#.check/}
 KMSKEY="oracle-key:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
 RUST_BIN="${RUST_BIN:-/cargo-target/debug/silo}"
 TARGET_VOL="${TARGET_VOL:-silo-target-pools}"
 BOOT_TIMEOUT="${BOOT_TIMEOUT:-180}"
-POOL1='/data/p1/d{1...4}'; POOL2='/data/p2/d{1...4}'
+D4='/data/p1/d{1...4}'; D4B='/data/p2/d{1...4}'
+POOL1="${POOL1:-$D4}"; POOL2="${POOL2:-$D4B}"
 PYIMG=silo-mp-py
 
 py() { docker run --rm -i --network $NET -e MP_SCALE="${MP_SCALE:-1}" -v "$(p scripts/go_oracle):/py:ro" -v "$(p .check):/chk" -w /py $PYIMG python -X utf8 "$@"; }
@@ -96,13 +97,13 @@ export_vol() {
 }
 rmvols() { for v in "$@"; do docker volume rm -f "$v" >/dev/null 2>&1; done; }
 adm() { local ep="$1"; shift; py mp_admin.py "https://$ep:9000" "$@"; }
-manifest() { py mp_manifest.py "https://$1:9000" "/chk/pools/$2.manifest.json" 2>&1 | tail -1; }
+manifest() { py mp_manifest.py "https://$1:9000" "$CHK/$2.manifest.json" 2>&1 | tail -1; }
 state() {
   if [ "${LOOP:-}" = 1 ]; then  # decode from a plain copy of the data (the loop image is only the container's pool 1 file system)
-    export_vol "$1" "$OUT/_state.tar"; (unset LOOP; load_tar "$OUT/_state.tar" silo-mp-state; pyvol silo-mp-state mp_state.py /data "/chk/pools/$2.state.json" | tail -1; rmvols silo-mp-state)
-  else pyvol "$1" mp_state.py /data "/chk/pools/$2.state.json" | tail -1; fi
+    export_vol "$1" "$OUT/_state_$2.tar"; (unset LOOP; load_tar "$OUT/_state_$2.tar" "silo-mp-state-$2"; pyvol "silo-mp-state-$2" mp_state.py /data "$CHK/$2.state.json" | tail -1; rmvols "silo-mp-state-$2"; rm -f "$OUT/_state_$2.tar")
+  else pyvol "$1" mp_state.py /data "$CHK/$2.state.json" | tail -1; fi
 }
-cmp_json() { py compare_manifests.py "/chk/pools/$1" "/chk/pools/$2" | tee "$OUT/$3.diff.txt" | tail -${4:-40}; echo "(full diff: $OUT/$3.diff.txt)"; }
+cmp_json() { py compare_manifests.py "$CHK/$1" "$CHK/$2" | tee "$OUT/$3.diff.txt" | tail -${4:-40}; echo "(full diff: $OUT/$3.diff.txt)"; }
 heal() { docker run --rm --network $NET -v "$(p .check/go_bin):/b:ro" alpine /b/oracle-admin "https://$1:9000" oracleroot oraclerootsecret heal; }
 usage_wait() { # usage_wait <name> <out.json>: wait for a data usage snapshot that has objects, save admin datausageinfo
   local i
@@ -175,6 +176,7 @@ snap_tracker() { # snap_tracker <container> <label> <timeout s>: copy the healin
 }
 
 case "$MODE" in
+lib) return 0 ;;   # source this file for the helper functions: MP_LIB=1 . multipool_suite.sh lib
 prep)
   printf 'FROM silo-oracle-py\nRUN pip install --no-cache-dir msgpack\n' | docker build -q -t $PYIMG -
   printf 'FROM alpine\nRUN apk add --no-cache e2fsprogs\n' | docker build -q -t $LOOPIMG - ;;
@@ -359,7 +361,7 @@ d)
   echo "--- trackers (first / last snapshot): Go vs Rust"
   for w in first last; do
     for kind in go rust; do
-      [ -s "$OUT/d_$kind.tracker_$w.bin" ] && py mp_unpack.py tracker "/chk/pools/d_$kind.tracker_$w.bin" "/chk/pools/d_$kind.tracker_$w.json" 2>&1 | tail -1
+      [ -s "$OUT/d_$kind.tracker_$w.bin" ] && py mp_unpack.py tracker "$CHK/d_$kind.tracker_$w.bin" "$CHK/d_$kind.tracker_$w.json" 2>&1 | tail -1
     done
     cmp_json d_go.tracker_$w.json d_rust.tracker_$w.json d_tracker_$w 40
   done
@@ -391,7 +393,7 @@ d-kill)
     echo "after resume by $other: d3 objects $(count_objs silo-mp-dk-$other p1/d3) d2 objects $(count_objs silo-mp-dk-$other p1/d2)"
   done
   echo "--- killed trackers (Go-written vs Rust-written)"
-  for kind in go rust; do py mp_unpack.py tracker "/chk/pools/dk_$kind.tracker_at_kill.bin" "/chk/pools/dk_$kind.tracker_at_kill.json" 2>&1 | tail -1; done
+  for kind in go rust; do py mp_unpack.py tracker "$CHK/dk_$kind.tracker_at_kill.bin" "$CHK/dk_$kind.tracker_at_kill.json" 2>&1 | tail -1; done
   cmp_json dk_go.tracker_at_kill.json dk_rust.tracker_at_kill.json dk_tracker 40
   echo "--- Rust resumes Go's kill / Go resumes Rust's kill: data vs original"
   cmp_json gen_go.manifest.json dk_go_resumed_by_rust.manifest.json dk_rust_resumes 10; cmp_json gen_go.manifest.json dk_rust_resumed_by_go.manifest.json dk_go_resumes 10
@@ -432,7 +434,7 @@ heal)
   for kind in go rust; do
     vol=silo-mp-h-$kind; load_tar "$OUT/gen.tar" $vol
     start $kind mp$kind-h $vol || exit 1
-    py mp_heal.py https://mp$kind-h:9000 /chk/pools/h_$kind.heal.json ${HEAL_TIMEOUT:-900}
+    py mp_heal.py https://mp$kind-h:9000 $CHK/h_$kind.heal.json ${HEAL_TIMEOUT:-900}
     manifest mp$kind-h h_$kind; stop mp$kind-h h_$kind; rmvols $vol
   done
   echo "--- heal items Go vs Rust"; cmp_json h_go.heal.json h_rust.heal.json h_heal 40

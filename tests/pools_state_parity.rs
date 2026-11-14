@@ -1,0 +1,126 @@
+//! DOS-83: persistent multi-pool state written by the Go reference and by the Rust port while a decommission of pool 2, a
+//! rebalance and a drive that missed writes were in progress (scripts/go_oracle/pools2_suite.sh, fixtures cut by mp_extract.py).
+//! Both sides must read the files of the other and write the same msgp layout (field names, types, order), because a volume has
+//! to be mountable by either binary after the other one was killed half way.
+//!  * pool_*_decom_p2_killed.bin     .minio.sys/pool.bin: pool 2 (index 1) decommission SIGKILLed with buckets queued;
+//!  * rebalance_*_killed.bin         .minio.sys/rebalance.bin: rebalance SIGKILLed mid bucket;
+//!  * mrf_*_list.bin                 .minio.sys/buckets/.heal/mrf/list.bin: header + queued partial operations.
+
+use silo::cmd::*;
+use std::path::PathBuf;
+
+fn fx(name: &str) -> Vec<u8> {
+    let p: PathBuf = [env!("CARGO_MANIFEST_DIR"), "tests", "fixtures", "go_pools", name].iter().collect();
+    std::fs::read(&p).unwrap_or_else(|e| panic!("{}: {}", p.display(), e))
+}
+
+fn value(b: &[u8]) -> rmpv::Value {
+    rmpv::decode::read_value(&mut std::io::Cursor::new(b)).expect("msgp value")
+}
+
+/// shape replaces every leaf by its msgp type and keeps map keys and nesting: two writers have the same layout when
+/// the shapes are equal, whatever the values.
+fn shape(v: &rmpv::Value) -> String {
+    use rmpv::Value::*;
+    match v {
+        Map(m) => format!("{{{}}}", m.iter().map(|(k, v)| format!("{}:{}", k, shape(v))).collect::<Vec<_>>().join(",")),
+        Array(a) => format!("[{}]", a.first().map(shape).unwrap_or_default()),
+        Integer(_) => "int".into(),
+        F32(_) | F64(_) => "float".into(),
+        String(_) => "str".into(),
+        Binary(_) => "bin".into(),
+        Boolean(_) => "bool".into(),
+        Ext(t, d) => format!("ext{}/{}", t, d.len()),
+        Nil => "nil".into(),
+    }
+}
+
+fn pool_meta(name: &str) -> (poolMeta, Vec<u8>) {
+    let data = fx(name);
+    assert_eq!((u16::from_le_bytes([data[0], data[1]]), u16::from_le_bytes([data[2], data[3]])), (1, 1), "poolMetaFormat/Version");
+    let mut pm = poolMeta::default();
+    let rest = pm.UnmarshalMsg(&data[4..]).unwrap_or_else(|e| panic!("{} decode: {:#}", name, e));
+    assert!(rest.is_empty(), "{}: trailing bytes", name);
+    (pm, data[4..].to_vec())
+}
+
+#[test]
+fn pool_bin_of_a_killed_pool_2_decommission_is_read_and_rewritten_identically() {
+    for name in ["pool_go_decom_p2_killed.bin", "pool_rust_decom_p2_killed.bin"] {
+        let (pm, body) = pool_meta(name);
+        assert_eq!(pm.Pools.len(), 2, "{}", name);
+        assert!(pm.Pools[0].Decommission.is_none(), "{}: pool 1 must not decommission", name);
+        let d = pm.Pools[1].Decommission.as_ref().unwrap_or_else(|| panic!("{}: no decommission info for pool 2", name));
+        assert!(!d.Complete && !d.Failed && !d.Canceled, "{}", name);
+        assert!(!d.QueuedBuckets.is_empty(), "{}: killed with buckets queued", name);
+        assert_eq!(pm.Pools[1].CmdLine, "/data/p2/d{1...4}");
+        assert_eq!(pm.MarshalMsg(Vec::new()).unwrap(), body, "{}: re-encode must be byte identical", name);
+    }
+}
+
+#[test]
+fn pool_bin_layout_written_by_rust_equals_go() {
+    let go = shape(&value(&pool_meta("pool_go_decom_p2_killed.bin").1));
+    let rust = shape(&value(&pool_meta("pool_rust_decom_p2_killed.bin").1));
+    assert_eq!(go, rust);
+}
+
+fn rebal(name: &str) -> (rebalanceMeta, Vec<u8>) {
+    let data = fx(name);
+    assert_eq!((u16::from_le_bytes([data[0], data[1]]), u16::from_le_bytes([data[2], data[3]])), (1, 1), "rebalMetaFmt/Version");
+    let mut rm = rebalanceMeta::default();
+    let rest = rm.UnmarshalMsg(&data[4..]).unwrap_or_else(|e| panic!("{} decode: {:#}", name, e));
+    assert!(rest.is_empty(), "{}: trailing bytes", name);
+    (rm, data[4..].to_vec())
+}
+
+#[test]
+fn rebalance_bin_of_a_killed_rebalance_is_read_and_rewritten_identically() {
+    for name in ["rebalance_go_killed.bin", "rebalance_rust_killed.bin"] {
+        let (rm, body) = rebal(name);
+        assert!(!rm.ID.is_empty() && rm.PercentFreeGoal > 0.0, "{}", name);
+        assert_eq!(rm.PoolStats.len(), 2, "{}", name);
+        let st = rm.PoolStats[0].as_ref().unwrap_or_else(|| panic!("{}: pool 1 has stats", name));
+        assert!(st.Participating && !st.Buckets.is_empty(), "{}: pool 1 takes part, buckets left", name);
+        assert_eq!(rm.MarshalMsg(Vec::new()).unwrap(), body, "{}: re-encode must be byte identical", name);
+    }
+}
+
+#[test]
+fn rebalance_bin_layout_written_by_rust_equals_go() {
+    assert_eq!(shape(&value(&rebal("rebalance_go_killed.bin").1)), shape(&value(&rebal("rebalance_rust_killed.bin").1)));
+}
+
+fn mrf_ops(name: &str) -> Vec<(PartialOperation, Vec<u8>)> {
+    let data = fx(name);
+    assert_eq!((u16::from_le_bytes([data[0], data[1]]), u16::from_le_bytes([data[2], data[3]])), (1, 1), "healMRFMetaFormat/Version");
+    let mut rest = &data[4..];
+    let mut ops = Vec::new();
+    while !rest.is_empty() {
+        let mut op = PartialOperation::default();
+        let next = op.UnmarshalMsg(rest).unwrap_or_else(|e| panic!("{} op {}: {:#}", name, ops.len(), e));
+        ops.push((op, rest[..rest.len() - next.len()].to_vec()));
+        rest = next;
+    }
+    ops
+}
+
+#[test]
+fn mrf_list_bin_operations_are_read_and_rewritten_identically() {
+    for name in ["mrf_go_list.bin", "mrf_rust_list.bin"] {
+        let ops = mrf_ops(name);
+        assert_eq!(ops.len(), 12, "{}", name);
+        for (op, raw) in &ops {
+            assert_eq!(op.Bucket, "many", "{}", name);
+            assert!(!op.Object.is_empty() && op.SetIndex == 0 && op.PoolIndex == 0 && !op.BitrotScan, "{}", name);
+            assert_eq!(&op.MarshalMsg(Vec::new()).unwrap(), raw, "{}: re-encode must be byte identical", name);
+        }
+    }
+}
+
+#[test]
+fn mrf_list_bin_layout_written_by_rust_equals_go() {
+    let go = shape(&value(&mrf_ops("mrf_go_list.bin")[0].1));
+    let rust = shape(&value(&mrf_ops("mrf_rust_list.bin")[0].1));
+    assert_eq!(go, rust);
+}

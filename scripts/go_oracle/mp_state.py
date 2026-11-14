@@ -7,94 +7,13 @@ Times are rendered as 'T:<sec>.<nsec>' so that two dumps can be compared structu
 import json
 import os
 import re
-import struct
 import sys
 
-import msgpack
+from mp_xl import decode_state, objects_summary, unpack
 
 root, out = sys.argv[1], sys.argv[2]
 
-
-def ext(code, data):
-    if code == 5 and len(data) == 12:  # msgp time.Time: int64 unix seconds + int32 nanoseconds
-        s, ns = struct.unpack(">qi", data)
-        return "T:%d.%09d" % (s, ns)
-    return {"ext": code, "hex": data.hex()}
-
-
-def unpack(b):
-    return msgpack.unpackb(b, raw=False, ext_hook=ext, strict_map_key=False)
-
-
-def xlmeta_parse(path):
-    """-> (object dict of the latest version (V2Obj), inline map versionID -> bytes)"""
-    b = open(path, "rb").read()
-    if b[:4] != b"XL2 ":
-        raise ValueError("not xl.meta")
-    assert b[8] == 0xC6
-    n = struct.unpack(">I", b[9:13])[0]
-    meta = b[13:13 + n]
-    p = 13 + n
-    assert b[p] == 0xCE
-    rest = b[p + 5:]
-    up = msgpack.Unpacker(raw=False, strict_map_key=False)
-    up.feed(meta)
-    _hv, _mv, nver = up.unpack(), up.unpack(), up.unpack()
-    obj = None
-    for _ in range(nver):
-        up.unpack()  # header
-        v = msgpack.unpackb(up.unpack(), raw=False, strict_map_key=False)
-        if obj is None:
-            obj = v.get("V2Obj")
-    inl = {}
-    if rest:
-        assert rest[0] == 1, "inline data version %d" % rest[0]
-        u2 = msgpack.Unpacker(raw=False, strict_map_key=False)
-        u2.feed(rest[1:])
-        inl = u2.unpack()
-    return obj, inl
-
-
-def read_config_object(paths):
-    """Reassemble a small erasure coded inline object (2+2 ... data+parity) from the xl.meta of the drives of one set."""
-    shards, size, dn, bsize = {}, None, None, None
-    for pth in paths:
-        if not os.path.exists(pth):
-            continue
-        obj, inl = xlmeta_parse(pth)
-        if obj is None or not inl:
-            continue
-        size, dn, bsize = obj["Size"], obj["EcN"], obj["EcBSize"]
-        shards[obj["EcIndex"]] = list(inl.values())[0]
-    if size is None:
-        return None
-    out = b""
-    for i in range(1, dn + 1):
-        if i not in shards:
-            raise ValueError("data shard %d missing on the examined drives" % i)
-    # per block: hash(32) + shard bytes
-    pos = {i: 0 for i in range(1, dn + 1)}
-    remaining = size
-    while remaining > 0:
-        blk = min(bsize, remaining)
-        sl = -(-blk // dn)
-        chunk = b""
-        for i in range(1, dn + 1):
-            chunk += shards[i][pos[i] + 32:pos[i] + 32 + sl]
-            pos[i] += 32 + sl
-        out += chunk[:blk]
-        remaining -= blk
-    return out
-
-
-def decode_state(paths):
-    data = read_config_object(paths)
-    if data is None:
-        return {"error": "no inline data"}
-    return {"format": struct.unpack("<H", data[0:2])[0], "version": struct.unpack("<H", data[2:4])[0], "body": unpack(data[4:])}
-
-
-res = {"drives": {}, "pool.bin": {}, "rebalance.bin": {}, "healing": {}, "format": {}}
+res = {"drives": {}, "pool.bin": {}, "rebalance.bin": {}, "healing": {}, "format": {}, "objects": {}}
 for pool in sorted(os.listdir(root)):
     pdir = os.path.join(root, pool)
     if not os.path.isdir(pdir) or pool.startswith("."):
@@ -105,6 +24,8 @@ for pool in sorted(os.listdir(root)):
         if not os.path.isdir(sysd):
             continue
         key = pool + "/" + d
+        if os.environ.get("MP_STATE_META"):
+            res["objects"][key] = objects_summary(base)
         tree = []
         for dp, dn, fn in os.walk(sysd):
             rel = os.path.relpath(dp, sysd)
