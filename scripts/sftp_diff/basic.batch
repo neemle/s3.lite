@@ -1,0 +1,85 @@
+-ls
+-mkdir /bkt1
+-mkdir /bkt1/dir1
+-mkdir /bkt1/dir1/sub
+-mkdir /bkt1
+-mkdir /Bad_Bucket
+-mkdir /
+-ls -l /
+-ls -l /bkt1
+-put small.txt /bkt1/small.txt
+-put data.json /bkt1/dir1/data.json
+-put empty /bkt1/empty.bin
+-put big.bin /bkt1/dir1/sub/big.bin
+-put mid.bin /bkt1/mid.bin
+-put small.txt /nobucket/x.txt
+-put small.txt /x.txt
+-put small.txt /bkt1/small.txt
+-ls -l /bkt1/dir1
+-ls /bkt1/dir1/sub
+-ls /bkt1/nope
+-ls /nobucket
+-ls -l /bkt1/small.txt
+-ls -l /bkt1/dir1/data.json
+-ls -ld /bkt1/dir1
+-get /bkt1/small.txt/small.txt dl/small.txt
+-get /bkt1/mid.bin/mid.bin dl/mid.bin
+-get /bkt1/dir1/sub/big.bin/big.bin dl/big.bin
+-get /bkt1/empty.bin/empty dl/empty.bin
+-get /bkt1/small.txt/small.txt dl/small_again.txt
+-get /bkt1/small.txt dl/small.txt
+-get /bkt1/dir1/sub/big.bin dl/big.bin
+-get /bkt1/mid.bin dl/mid.bin
+-get /bkt1/empty.bin dl/empty.bin
+-get /bkt1/missing dl/missing
+-get /bkt1/dir1 dl/dir1
+-get /nobucket/x dl/nb
+-rename /bkt1/small.txt /bkt1/small2.txt
+-chmod 600 /bkt1/small.txt
+-chown 1000 /bkt1/small.txt
+-chgrp 1000 /bkt1/small.txt
+-symlink /bkt1/small.txt /bkt1/link
+-ln /bkt1/small.txt /bkt1/hard
+-df /bkt1
+-pwd
+-cd /bkt1
+-pwd
+-ls
+-cd /nobucket
+-cd /bkt1/small.txt
+-cd /bkt1/dir1
+-pwd
+-ls
+-cd /
+-rm /bkt1/empty.bin
+-rm /bkt1/nope
+-rm /nobucket/x
+-rm /bkt1/dir1
+-rmdir /bkt1/dir1/sub
+-rmdir /bkt1/nonexist
+-rm /bkt1/dir1/sub/big.bin
+-rmdir /bkt1/dir1/sub
+-ls -l /bkt1/dir1
+-rmdir /bkt1
+-rm /bkt1/small.txt
+-rm /bkt1/mid.bin
+-rm /bkt1/dir1/data.json
+-ls -l /bkt1
+-rmdir /bkt1/dir1
+-ls -l /bkt1
+-rmdir /
+-rmdir /bkt1
+-ls -l /
+-mkdir /bkt2
+-mkdir /bkt2/a/b/c
+-put small.txt /bkt2/a/b/c/deep.txt
+-put small.txt /bkt2/space name.txt
+-put small.txt /bkt2/x.html
+-put small.txt /bkt2/x.unknownext
+-put small.txt /bkt2/upper.JSON
+-ls -l /bkt2
+-ls -l /bkt2/a/b
+-ls /bkt2/a/b/c/
+-put -a small.txt /bkt2/appended
+-reget /bkt2/space name.txt dl/rg
+-get /bkt2/a/b/c/deep.txt dl/deep.txt

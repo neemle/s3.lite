@@ -227,7 +227,8 @@ impl Client {
 
     /// MakeBucket creates a new bucket with bucketName with a context to control cancellations and timeouts.
     pub async fn MakeBucket<C: ?Sized>(&self, ctx: &C, bucketName: &str, opts: MakeBucketOptions) -> Result<()> {
-        checkBucket(bucketName)?;
+        // minio-go makeBucket: s3utils.CheckValidBucketNameStrict (a plain error, not an ErrorResponse)
+        super::pkg::s3utils::CheckValidBucketNameStrict(bucketName)?;
         let c = &*self.inner;
         let mut location = if opts.Region != "" {
             opts.Region.clone()
@@ -1226,31 +1227,17 @@ impl ClientInner {
         Ok(self.uploadInfo(bucket, object, sz, resp.headers()))
     }
 
+    // minio-go putObjectMultipartStreamNoLength: an upload of unknown size is always a multipart upload (even for an
+    // empty or a one part object), in parts of optimalPartInfo(-1) = ceil(5TiB / 10000 / 16MiB) * 16MiB bytes.
     pub(super) async fn putObjectUnknownSize<R: IoReader>(&self, bucket: &str, object: &str, reader: &mut R, opts: &PutObjectOptions) -> Result<UploadInfo> {
-        let partSize = if opts.PartSize > 0 { opts.PartSize as usize } else { 64 * 1024 * 1024 };
-        let (first, eof) = readUpTo(reader, partSize).await?;
-        if eof {
-            // fits in one part: plain PUT
-            let mut meta = self.putMeta(bucket, object, opts);
-            if opts.Internal.SourceVersionID != "" {
-                meta = meta.q("versionId", &opts.Internal.SourceVersionID);
-            }
-            let sz = first.len() as i64;
-            if opts.SendContentMd5 {
-                meta.md5 = super::pkg::s3utils::SumMD5Base64(&first);
-            }
-            if opts.Checksum.IsSet() {
-                meta = meta.h(opts.Checksum.Key(), &checksumBase64(opts.Checksum, &first));
-            }
-            meta.body = Bytes::from(first);
-            let resp = self.execute("PUT", meta).await?;
-            return Ok(self.uploadInfo(bucket, object, sz, resp.headers()));
-        }
+        const UNKNOWN_SIZE_PART: usize = 33 * 16 * 1024 * 1024;
+        let partSize = if opts.PartSize > 0 { opts.PartSize as usize } else { UNKNOWN_SIZE_PART };
+        // the upload is initiated before the first byte is read (a failure shows at the first write, not at close)
         let uploadID = self.newMultipartUpload(bucket, object, opts).await?;
         let res: Result<UploadInfo> = async {
             let mut parts: Vec<CompletePart> = Vec::new();
             let mut total: i64 = 0;
-            let mut buf = first;
+            let (mut buf, _eof) = readUpTo(reader, partSize).await?;
             let mut partNumber = 1;
             loop {
                 if partNumber > maxPartsCount as i32 {

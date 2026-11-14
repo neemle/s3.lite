@@ -1,0 +1,6 @@
+ls /
+mkdir /cbk/d1
+put /work/small.txt /cbk/d1/x.txt
+ls /cbk/d1
+rm /cbk/d1/x.txt
+rmdir /cbk/d1

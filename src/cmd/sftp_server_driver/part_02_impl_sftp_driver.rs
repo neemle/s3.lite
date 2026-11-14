@@ -20,8 +20,9 @@ use crate::internal::ioutil::{io_Pipe, io_PipeReader, io_PipeWriter};
 use crate::pkg::mimedb;
 use super::*;
 
-impl sftpDriver {
-    pub async fn Filewrite(&self, r: &sftp::Request) -> Result<Arc<writerAt>> {
+#[async_trait]
+impl sftp::FileWriter for sftpDriver {
+    async fn Filewrite(&self, r: &sftp::Request) -> Result<Arc<dyn sftp::WriterAt>> {
         let f = self;
         let stopFn = globalSftpMetrics.log(r, &f.AccessKey());
         // defer func() { if err != nil { stopFn(0, err) } }()
@@ -84,14 +85,23 @@ impl sftpDriver {
             // If there is an error, we never started the goroutine.
             stopFn(0, Some(e));
         }
+        res.map(|w| w as Arc<dyn sftp::WriterAt>)
+    }
+}
+
+#[async_trait]
+impl sftp::FileCmder for sftpDriver {
+    async fn Filecmd(&self, r: &sftp::Request) -> Result<()> {
+        let stopFn = globalSftpMetrics.log(r, &self.AccessKey());
+        let res = self.filecmd(r).await;
+        stopFn(0, res.as_ref().err());
         res
     }
+}
 
-    pub async fn Filecmd(&self, r: &sftp::Request) -> Result<()> {
+impl sftpDriver {
+    async fn filecmd(&self, r: &sftp::Request) -> Result<()> {
         let f = self;
-        let stopFn = globalSftpMetrics.log(r, &f.AccessKey());
-        let _stop = scopeguard::guard(stopFn, |s| s(0, None)); // defer stopFn(0, err) -- err evaluated at defer time (nil)
-
         let clnt = f.getMinIOClient()?;
 
         match r.Method.as_str() {
@@ -199,7 +209,7 @@ impl listerAt {
         let f = self;
         let n: usize;
         if offset >= f.0.len() as i64 {
-            return (0, Some(anyhow!("EOF"))); // io.EOF
+            return (0, Some(sftp::EOF())); // io.EOF
         }
         let src = &f.0[offset as usize..];
         n = std::cmp::min(ls.len(), src.len());
@@ -207,7 +217,7 @@ impl listerAt {
             ls[i] = src[i].clone();
         }
         if n < ls.len() {
-            return (n, Some(anyhow!("EOF"))); // io.EOF
+            return (n, Some(sftp::EOF())); // io.EOF
         }
         (n, None)
     }
@@ -219,12 +229,19 @@ impl sftp::ListerAt for listerAt {
     }
 }
 
-impl sftpDriver {
-    pub async fn Filelist(&self, r: &sftp::Request) -> Result<Box<dyn sftp::ListerAt>> {
-        let f = self;
-        let stopFn = globalSftpMetrics.log(r, &f.AccessKey());
-        let _stop = scopeguard::guard(stopFn, |s| s(0, None)); // defer stopFn(0, err) -- err evaluated at defer time (nil)
+#[async_trait]
+impl sftp::FileLister for sftpDriver {
+    async fn Filelist(&self, r: &sftp::Request) -> Result<Box<dyn sftp::ListerAt>> {
+        let stopFn = globalSftpMetrics.log(r, &self.AccessKey());
+        let res = self.filelist(r).await;
+        stopFn(0, res.as_ref().err());
+        res
+    }
+}
 
+impl sftpDriver {
+    async fn filelist(&self, r: &sftp::Request) -> Result<Box<dyn sftp::ListerAt>> {
+        let f = self;
         let clnt = f.getMinIOClient()?;
 
         match r.Method.as_str() {

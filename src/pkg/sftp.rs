@@ -156,7 +156,11 @@ pub fn NewServer(mut options: Options) -> Result<Server> {
         options.SSHHandshakeDeadline = Duration::from_secs(2 * 60);
     }
     let listener = listenTCP(&options.PublicIP, options.Port, options.ConnectionKeepAlive)
-        .map_err(|e| anyhow!("listen tcp {}: {}", joinHostPort(&options.PublicIP, options.Port), goListenError(&e)))?;
+        .map_err(|e| {
+            // the text of Go's *net.OpError; the io error stays reachable for logger::ErrorToErr (EADDRINUSE, EACCES)
+            let text = format!("listen tcp {}: {}", joinHostPort(&options.PublicIP, options.Port), goListenError(&e));
+            Error::new(e).context(text)
+        })?;
     Ok(Server {
         publicIP: options.PublicIP,
         port: options.Port,
@@ -253,26 +257,9 @@ struct ConnCtx {
 // channels: only "session" channels are accepted, only the "subsystem" request with the payload "sftp" is answered with
 // success and starts the session handler; every other channel type / request is rejected.
 async fn handleConnection(stream: tokio::net::TcpStream, remote: std::net::SocketAddr, ctx: ConnCtx) {
-    let serve = ssh::serve_connection(stream, remote, ctx.cfg, logger_adapter(&ctx.logger), ctx.handler);
-    match tokio::time::timeout(ctx.deadline, serve).await {
-        Ok(Ok(())) => {}
-        Ok(Err(err)) => ctx.logger.Error(SSHKeyExchangeError, &err),
-        Err(_) => ctx.logger.Error(SSHKeyExchangeError, &anyhow!("ssh: handshake failed: i/o timeout")),
+    // the handshake deadline covers the key exchange and the authentication only (conn.SetDeadline is cleared after)
+    let serve = ssh::serve_connection(stream, remote, ctx.cfg, ctx.deadline, ctx.handler);
+    if let Err(err) = serve.await {
+        ctx.logger.Error(SSHKeyExchangeError, &err);
     }
-}
-
-// the transport reports session level events through the same Logger, tagged like Go
-fn logger_adapter(l: &Arc<dyn Logger>) -> Arc<dyn Fn(&str, &str, Option<&Error>) + Send + Sync> {
-    let l = l.clone();
-    Arc::new(move |tag: &str, msg: &str, err: Option<&Error>| {
-        let t = match tag {
-            "channel-not-session" => ChannelNotSession,
-            "accept-channel-error" => AcceptChannelError,
-            _ => SSHKeyExchangeError,
-        };
-        match err {
-            Some(e) => l.Error(t, e),
-            None => l.Info(t, msg),
-        }
-    })
 }

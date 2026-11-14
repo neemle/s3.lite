@@ -1,0 +1,116 @@
+# exact-path operations (no OpenSSH client logic in front)
+ls /
+mkdir /bkt1
+mkdir /bkt1
+mkdir /bkt1/dir1
+mkdir /bkt1/dir1/sub
+mkdir /Bad_Bucket
+mkdir /
+mkdir /bkt1/dir1
+realpath .
+realpath /bkt1/../bkt1/./dir1
+realpath dir
+realpath /
+ls /
+ls /bkt1
+ls /bkt1/
+ls /bkt1/dir1
+ls /bkt1/nope
+ls /nobucket
+stat /
+stat /bkt1
+stat /bkt1/dir1
+stat /bkt1/dir1/
+stat /bkt1/nope
+stat /nobucket
+stat /nobucket/x
+lstat /bkt1/dir1
+put /work/small.txt /bkt1/small.txt
+put /work/data.json /bkt1/dir1/data.json
+put /work/empty /bkt1/empty.bin
+put /work/mid.bin /bkt1/mid.bin
+put /work/big.bin /bkt1/dir1/sub/big.bin
+put /work/mid.bin /bkt1/rev.bin reverse
+put /work/small.txt /bkt1/small.txt
+put /work/small.txt /nobucket/x.txt
+put /work/small.txt /x.txt
+put /work/small.txt /bkt1/x.html
+put /work/small.txt /bkt1/x.unknownext
+put /work/data.json /bkt1/UPPER.JSON
+put /work/small.txt /bkt1/with space.txt
+put /work/small.txt /bkt1/a//b.txt
+put /work/small.txt /bkt1/dirslash/
+stat /bkt1/small.txt
+stat /bkt1/empty.bin
+stat /bkt1/mid.bin
+stat /bkt1/dir1/sub/big.bin
+lstat /bkt1/small.txt
+ls /bkt1
+ls /bkt1/dir1
+ls /bkt1/dir1/sub
+ls /bkt1/small.txt
+get /bkt1/small.txt
+get /bkt1/empty.bin
+get /bkt1/mid.bin
+get /bkt1/rev.bin
+get /bkt1/dir1/sub/big.bin
+get /bkt1/missing
+get /bkt1/dir1
+get /bkt1/dir1/
+get /nobucket/x
+get /
+get /bkt1
+open /bkt1/small.txt 3
+open /bkt1/small.txt 0
+open /bkt1/small.txt 4
+open /bkt1/small.txt 8
+open /bkt1/small.txt 10
+open /bkt1/new.txt 18
+open /bkt1/small.txt 1a
+closeall
+ls /bkt1
+rename /bkt1/small.txt /bkt1/small2.txt
+posix-rename /bkt1/small.txt /bkt1/small3.txt
+hardlink /bkt1/small.txt /bkt1/hard
+symlink /bkt1/small.txt /bkt1/link
+readlink /bkt1/small.txt
+chmod /bkt1/small.txt 600
+statvfs /bkt1
+rawext unknown@example.com
+rm /bkt1/nope
+rm /nobucket/x
+rm /
+rm /bkt1
+rm /bkt1/dir1
+rmdir /bkt1/dir1/sub
+rmdir /bkt1/nonexist
+rmdir /bkt1/dir1
+rmdir /nobucket
+rmdir /
+rmdir /bkt1
+rm /bkt1/dir1/sub/big.bin
+rm /bkt1/dir1/data.json
+ls /bkt1/dir1
+rm /bkt1/small.txt
+rm /bkt1/empty.bin
+rm /bkt1/mid.bin
+rm /bkt1/rev.bin
+rm /bkt1/x.html
+rm /bkt1/x.unknownext
+rm /bkt1/UPPER.JSON
+rm "/bkt1/with"
+ls /bkt1
+rmdir /bkt1
+ls /
+mkdir /bkt2
+mkdir /bkt2/a/b/c
+put /work/small.txt /bkt2/a/b/c/deep.txt
+ls /bkt2
+ls /bkt2/a
+ls /bkt2/a/b/c
+stat /bkt2/a/b
+stat /bkt2/a/b/c
+rmdir /bkt2/a
+ls /bkt2
+rmdir /bkt2
+ls /

@@ -6,6 +6,8 @@ use parking_lot::RwLock as PLRwLock;
 use subtle::ConstantTimeEq;
 use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
+use crate::vendor::net;
+use crate::vendor::os;
 use crate::vendor::sftp;
 use crate::vendor::ssh;
 use crate::madmin;
@@ -59,7 +61,7 @@ pub async fn startSFTPServer(args: Vec<String>) {
         }
         match tokens[0] {
             "address" => {
-                let (host, portStr) = match crate::vendor::net::SplitHostPort(tokens[1]) {
+                let (host, portStr) = match net::SplitHostPort(tokens[1]) {
                     Ok(v) => v,
                     Err(err) => {
                         logger::Fatal(&anyhow!("invalid arguments passed to --sftp={} ({})", arg, err), "unable to start SFTP server", &[]);
@@ -111,7 +113,7 @@ pub async fn startSFTPServer(args: Vec<String>) {
         logger::Fatal(&anyhow!("invalid arguments passed, private key file is mandatory for --sftp='ssh-private-key=path/to/id_ecdsa'"), "unable to start SFTP server", &[]);
     }
 
-    let privateBytes = match std::fs::read(&sshPrivateKey) {
+    let privateBytes = match os::ReadFile(&sshPrivateKey) {
         Ok(b) => b,
         Err(err) => {
             logger::Fatal(&anyhow!("invalid arguments passed, private key file is not accessible: {}", err), "unable to start SFTP server", &[]);
@@ -128,7 +130,7 @@ pub async fn startSFTPServer(args: Vec<String>) {
     };
 
     if userCaKeyFile != "" {
-        let keyBytes = match std::fs::read(&userCaKeyFile) {
+        let keyBytes = match os::ReadFile(&userCaKeyFile) {
             Ok(b) => b,
             Err(err) => {
                 logger::Fatal(&anyhow!("invalid arguments passed, trusted user certificate authority public key file is not accessible: {}", err), "unable to start SFTP server", &[]);
@@ -169,15 +171,8 @@ pub async fn startSFTPServer(args: Vec<String>) {
     sshConfig.AddHostKey(private);
 
     let handleSFTPSession = |channel: ssh::Channel, sconn: Arc<ssh::ServerConn>| {
-        let mut remoteIP = String::new();
-
-        if let Ok((host, _)) = crate::vendor::net::SplitHostPort(&sconn.RemoteAddr().String()) {
-            remoteIP = host;
-        }
-        let server = sftp::NewRequestServer(channel, NewSFTPDriver(sconn.Permissions.clone(), &remoteIP), sftp::WithRSAllocator());
-        // defer server.Close()
-        let _close = scopeguard::guard(&server, |s| { let _ = s.Close(); }); // Go ignores the returned error
-        let _ = server.Serve(); // Go ignores the returned error
+        // go handleSFTPSession(channel, sconn)
+        tokio::spawn(serveSFTPSession(channel, sconn));
     };
 
     let sftpServer = match xsftp::NewServer(xsftp::Options {
@@ -200,4 +195,18 @@ pub async fn startSFTPServer(args: Vec<String>) {
     if let Err(err) = sftpServer.Listen().await {
         logger::Fatal(&err, "SFTP Server had an unrecoverable error while accepting connections", &[]);
     }
+}
+
+// the body of handleSFTPSession: one request server per authenticated SFTP session
+async fn serveSFTPSession(channel: ssh::Channel, sconn: Arc<ssh::ServerConn>) {
+    let mut remoteIP = String::new();
+
+    if let Ok((host, _)) = net::SplitHostPort(&sconn.RemoteAddr().String()) {
+        remoteIP = host;
+    }
+    let driver = NewSFTPDriver(sconn.Permissions.clone(), &remoteIP);
+    let server = sftp::NewRequestServer(channel, driver, sftp::WithRSAllocator());
+    // defer server.Close()
+    let _close = scopeguard::guard(&server, |s| { let _ = s.Close(); }); // Go ignores the returned error
+    let _ = server.Serve().await; // Go ignores the returned error
 }

@@ -1,0 +1,4 @@
+-ls /
+-mkdir /abc
+-ls /
+-rmdir /abc

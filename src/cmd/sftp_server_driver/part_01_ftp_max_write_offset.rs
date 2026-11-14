@@ -160,13 +160,22 @@ impl sftpDriver {
         let f = self;
         f.permissions.CriticalOptions.get("AccessKey").cloned().unwrap_or_default()
     }
+}
 
-    pub async fn Fileread(&self, r: &sftp::Request) -> Result<Arc<dyn sftp::ReaderAt>> {
-        let f = self;
+#[async_trait]
+impl sftp::FileReader for sftpDriver {
+    async fn Fileread(&self, r: &sftp::Request) -> Result<Arc<dyn sftp::ReaderAt>> {
         // This is not timing the actual read operation, but the time it takes to prepare the reader.
-        let stopFn = globalSftpMetrics.log(r, &f.AccessKey());
-        let _stop = scopeguard::guard(stopFn, |s| s(0, None)); // defer stopFn(0, err) -- err evaluated at defer time (nil)
+        let stopFn = globalSftpMetrics.log(r, &self.AccessKey());
+        let res = self.fileread(r).await;
+        stopFn(0, res.as_ref().err());
+        res
+    }
+}
 
+impl sftpDriver {
+    async fn fileread(&self, r: &sftp::Request) -> Result<Arc<dyn sftp::ReaderAt>> {
+        let f = self;
         let flags = r.Pflags();
         if !flags.Read {
             // sanity check
@@ -184,17 +193,88 @@ impl sftpDriver {
 
         obj.Stat().await?;
 
-        Ok(Arc::new(minioObjectReaderAt(obj)))
+        Ok(Arc::new(minioObjectReaderAt::new(obj)))
     }
 }
 
-// minioObjectReaderAt adapts *minio.Object to io.ReaderAt (sftp::ReaderAt).
-pub struct minioObjectReaderAt(pub minio::Object);
+// minioObjectReaderAt adapts *minio.Object to io.ReaderAt (sftp::ReaderAt). SFTP clients read 32 KiB at a time, many
+// requests in flight, so the reader fetches aligned READ_BLOCK byte blocks and keeps the last READ_BLOCKS of them: the
+// following requests are answered from memory instead of asking the server for every request.
+pub struct minioObjectReaderAt {
+    obj: minio::Object,
+    blocks: tokio::sync::Mutex<ReadBlocks>,
+}
+
+const READ_BLOCK: usize = 1 << 20;
+const READ_BLOCKS: usize = 16;
+
+#[derive(Default)]
+struct ReadBlocks {
+    // block index -> data (shorter than READ_BLOCK only for the last block of the object)
+    cache: HashMap<i64, Arc<Vec<u8>>>,
+    order: std::collections::VecDeque<i64>,
+}
+
+impl minioObjectReaderAt {
+    pub fn new(obj: minio::Object) -> minioObjectReaderAt {
+        minioObjectReaderAt { obj, blocks: tokio::sync::Mutex::new(ReadBlocks::default()) }
+    }
+
+    async fn block(&self, index: i64) -> Result<Arc<Vec<u8>>> {
+        let mut b = self.blocks.lock().await;
+        if let Some(d) = b.cache.get(&index) {
+            return Ok(d.clone());
+        }
+        let mut data = vec![0u8; READ_BLOCK];
+        let n = self.obj.ReadAt(&mut data, index * READ_BLOCK as i64).await?;
+        data.truncate(n);
+        let data = Arc::new(data);
+        if b.order.len() == READ_BLOCKS {
+            if let Some(old) = b.order.pop_front() {
+                b.cache.remove(&old);
+            }
+        }
+        b.order.push_back(index);
+        b.cache.insert(index, data.clone());
+        Ok(data)
+    }
+}
 
 #[async_trait]
 impl sftp::ReaderAt for minioObjectReaderAt {
     async fn ReadAt(&self, buf: &mut [u8], offset: i64) -> Result<usize> {
-        self.0.ReadAt(buf, offset).await
+        let mut copied = 0;
+        while copied < buf.len() {
+            let pos = offset + copied as i64;
+            let data = self.block(pos / READ_BLOCK as i64).await?;
+            let from = (pos % READ_BLOCK as i64) as usize;
+            if from >= data.len() {
+                break;
+            }
+            let n = (buf.len() - copied).min(data.len() - from);
+            buf[copied..copied + n].copy_from_slice(&data[from..from + n]);
+            copied += n;
+            if data.len() < READ_BLOCK {
+                break;
+            }
+        }
+        Ok(copied)
+    }
+    async fn Close(&self) -> Result<()> {
+        self.obj.Close()
+    }
+}
+
+// writerAt is the sftp.WriterAt of an upload: WriteAt feeds the pipe the PutObject goroutine reads from, Close ends it.
+impl sftp::WriterAt for writerAt {
+    fn WriteAt(&self, b: &[u8], offset: i64) -> Result<usize> {
+        writerAt::WriteAt(self, b, offset)
+    }
+    fn Close(&self) -> Result<()> {
+        writerAt::Close(self)
+    }
+    fn TransferError(&self, err: &Error) {
+        writerAt::TransferError(self, anyhow!("{}", err))
     }
 }
 
