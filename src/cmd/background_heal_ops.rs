@@ -139,14 +139,14 @@ impl healRoutine {
                     Err(e) => err = Some(e),
                 }
             } else {
-                let r = if task.object == "" {
-                    objAPI.HealBucket(ctx, &task.bucket, task.opts.clone()).await
+                if task.object == "" {
+                    match objAPI.HealBucket(ctx, &task.bucket, task.opts.clone()).await {
+                        Ok(r) => res = r,
+                        Err(e) => err = Some(e),
+                    }
                 } else {
-                    objAPI.HealObject(ctx, ObjectRef::new(&task.bucket, &task.object), &task.versionID, task.opts.clone()).await
-                };
-                match r {
-                    Ok(r) => res = r,
-                    Err(e) => err = Some(e),
+                    // res, err = objAPI.HealObject(...): the result is kept when the heal failed
+                    (res, err) = objAPI.HealObject(ctx, ObjectRef::new(&task.bucket, &task.object), &task.versionID, task.opts.clone()).await;
                 }
             }
 

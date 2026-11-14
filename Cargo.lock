@@ -4464,7 +4464,6 @@ dependencies = [
  "sha1",
  "sha2 0.10.9",
  "siphasher",
- "snap",
  "socket2 0.5.10",
  "sqlparser",
  "stringprep",

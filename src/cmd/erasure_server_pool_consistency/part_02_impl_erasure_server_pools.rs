@@ -236,26 +236,93 @@ impl erasureServerPools {
     // Healing also commits object metadata. Both queued healing and drive healing
     // must use the same namespace as pooled writes, rather than racing them under
     // a destination set's independent namespace.
-    pub async fn healObjectInPool(&self, ctx: &Context, er: &erasureObjects, bucket: &str, object: &str, versionID: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
+    // Like Go, the result travels together with the error: a failed heal still reports which
+    // bucket/object/version it was about (the admin heal items are built from it).
+    pub async fn healObjectInPool(&self, ctx: &Context, er: &erasureObjects, bucket: &str, object: &str, versionID: &str, opts: madmin::HealOpts) -> (madmin::HealResultItem, Option<Error>) {
         let mut opts = opts;
         if !self.SinglePool() && !opts.NoLock {
             let lk = self.NewNSLock(bucket, object);
-            let lkctx = lk.GetLock(ctx, &globalOperationTimeout).await?;
+            let lkctx = match lk.GetLock(ctx, &globalOperationTimeout).await {
+                Ok(lkctx) => lkctx,
+                Err(err) => return (madmin::HealResultItem::default(), Some(err)),
+            };
             let ctx = lkctx.Context();
             opts.NoLock = true;
-            let (res, err) = er.HealObject(&ctx, bucket, object, versionID, opts).await;
+            let r = er.HealObject(&ctx, bucket, object, versionID, opts).await;
             lk.Unlock(lkctx);
-            // TODO(port): Go returns the result together with the error; only the error survives here
-            return match err {
-                Some(e) => Err(e),
-                None => Ok(res),
-            };
+            return r;
         }
-        let (res, err) = er.HealObject(ctx, bucket, object, versionID, opts).await;
-        match err {
-            Some(e) => Err(e),
-            None => Ok(res),
+        er.HealObject(ctx, bucket, object, versionID, opts).await
+    }
+}
+
+// reduceHealObjectResults picks the answer of erasureServerPools.HealObject from the per-pool results
+// (go-src/cmd/erasure-server-pool.go): the first pool without error; else the first error that is not a
+// 'not found', with that pool's result; else a 'not found' error together with a result that names the
+// bucket/object/version, so a failed heal item still says what it was about. `object` is the encoded name.
+pub fn reduceHealObjectResults(bucket: &str, object: &str, versionID: &str, results: Vec<madmin::HealResultItem>, errs: Vec<Option<Error>>) -> (madmin::HealResultItem, Option<Error>) {
+    // Return the first nil error
+    for (idx, err) in errs.iter().enumerate() {
+        if err.is_none() {
+            return (results[idx].clone(), None);
         }
+    }
+
+    // No pool returned a nil error, return the first non 'not found' error
+    for (idx, err) in errs.iter().enumerate() {
+        let err = err.as_ref().unwrap();
+        if !isErrObjectNotFound(err) && !isErrVersionNotFound(err) {
+            return (results[idx].clone(), Some(err.clone_err()));
+        }
+    }
+
+    let hr = madmin::HealResultItem { Type: madmin::HealItemObject, Bucket: bucket.to_string(), Object: object.to_string(), VersionID: versionID.to_string(), ..Default::default() };
+
+    // At this stage, all errors are 'not found'
+    let (b, o) = (bucket.to_string(), object.to_string());
+    let err: Error = if versionID != "" {
+        VersionNotFound { Bucket: b, Object: o, VersionID: versionID.to_string(), ..Default::default() }.into()
+    } else {
+        ObjectNotFound { Bucket: b, Object: o, ..Default::default() }.into()
+    };
+    (hr, Some(err))
+}
+
+#[cfg(test)]
+mod heal_object_results_tests {
+    use super::*;
+
+    fn item(bucket: &str, object: &str) -> madmin::HealResultItem {
+        madmin::HealResultItem { Type: madmin::HealItemObject, Bucket: bucket.to_string(), Object: object.to_string(), ..Default::default() }
+    }
+
+    #[test]
+    fn first_success_wins() {
+        let (r, e) = reduceHealObjectResults("b", "o", "", vec![item("b", "o"), item("b", "o2")], vec![None, None]);
+        assert!(e.is_none());
+        assert_eq!(r.Object, "o");
+    }
+
+    #[test]
+    fn real_error_keeps_the_result_of_its_pool() {
+        // the failing pool is the second one: its item (bucket/object) must come back with the error
+        let errs: Vec<Option<Error>> = vec![Some(ObjectNotFound { Bucket: "b".into(), Object: "o".into(), ..Default::default() }.into()), Some(anyhow!("boom"))];
+        let (r, e) = reduceHealObjectResults("b", "o", "", vec![madmin::HealResultItem::default(), item("b", "o")], errs);
+        assert_eq!(e.unwrap().to_string(), "boom");
+        assert_eq!((r.Bucket.as_str(), r.Object.as_str()), ("b", "o"));
+    }
+
+    #[test]
+    fn not_found_everywhere_still_names_the_object() {
+        let nf = || -> Option<Error> { Some(ObjectNotFound { Bucket: "b".into(), Object: "o".into(), ..Default::default() }.into()) };
+        let (r, e) = reduceHealObjectResults("b", "o", "", vec![madmin::HealResultItem::default(); 2], vec![nf(), nf()]);
+        assert!(isErrObjectNotFound(&e.unwrap()));
+        assert_eq!((r.Bucket.as_str(), r.Object.as_str(), r.Type.clone()), ("b", "o", madmin::HealItemObject));
+
+        let vnf = || -> Option<Error> { Some(VersionNotFound { Bucket: "b".into(), Object: "o".into(), VersionID: "v".into(), ..Default::default() }.into()) };
+        let (r, e) = reduceHealObjectResults("b", "o", "v", vec![madmin::HealResultItem::default(); 2], vec![vnf(), vnf()]);
+        assert!(isErrVersionNotFound(&e.unwrap()));
+        assert_eq!(r.VersionID, "v");
     }
 }
 

@@ -20,6 +20,15 @@ pub const AlgorithmAES256GCM: EncryptAlgorithm = EncryptAlgorithm::Argon2idAESGC
 pub const AlgorithmChaCha20Poly1305: EncryptAlgorithm = EncryptAlgorithm::Argon2idChaCha20Poly1305;
 pub const AlgorithmPBKDF2AESGCM: EncryptAlgorithm = EncryptAlgorithm::Pbkdf2AESGCM;
 
+/// dareStream is the single seam to the sio DARE implementation: the stream (AEAD) for an algorithm ID.
+fn dareStream(id: u8, key: &[u8]) -> Result<crate::sio::Stream> {
+    match id {
+        aesGcm | pbkdf2AESGCM => crate::sio::AES_256_GCM.Stream(key),
+        c20p1305 => crate::sio::ChaCha20Poly1305.Stream(key),
+        _ => Err(anyhow!("madmin: invalid encryption algorithm ID")),
+    }
+}
+
 /// IsEncrypted reports whether data is encrypted (madmin-go encrypt.go): more than 32 bytes and a known
 /// AEAD id right behind the 32 byte salt.
 pub fn IsEncrypted(data: &[u8]) -> bool {
@@ -84,15 +93,15 @@ pub fn EncryptDataWith(alg: EncryptAlgorithm, password: &str, data: &[u8]) -> Re
     let (id, key, stream) = match alg {
         EncryptAlgorithm::Argon2idAESGCM => {
             let key = argon2IDKey(password.as_bytes(), &salt)?;
-            (aesGcm, key, crate::sio::AES_256_GCM.Stream(&key)?)
+            (aesGcm, key, dareStream(aesGcm, &key)?)
         }
         EncryptAlgorithm::Argon2idChaCha20Poly1305 => {
             let key = argon2IDKey(password.as_bytes(), &salt)?;
-            (c20p1305, key, crate::sio::ChaCha20Poly1305.Stream(&key)?)
+            (c20p1305, key, dareStream(c20p1305, &key)?)
         }
         EncryptAlgorithm::Pbkdf2AESGCM => {
             let key = pbkdf2IDKey(password.as_bytes(), &salt);
-            (pbkdf2AESGCM, key, crate::sio::AES_256_GCM.Stream(&key)?)
+            (pbkdf2AESGCM, key, dareStream(pbkdf2AESGCM, &key)?)
         }
     };
     let _ = key;
@@ -145,12 +154,7 @@ pub fn DecryptData(password: &str, mut data: impl Read) -> Result<Vec<u8>> {
     let key = if id == pbkdf2AESGCM { pbkdf2IDKey(password.as_bytes(), &salt) } else { argon2IDKey(password.as_bytes(), &salt)? };
 
     // Initialize the decryption stream
-    let stream = match id {
-        aesGcm => crate::sio::AES_256_GCM.Stream(&key)?,
-        c20p1305 => crate::sio::ChaCha20Poly1305.Stream(&key)?,
-        pbkdf2AESGCM => crate::sio::AES_256_GCM.Stream(&key)?,
-        _ => return Err(anyhow!("madmin: invalid encryption algorithm ID")),
-    };
+    let stream = dareStream(id, &key)?;
 
     // Initialize a decryption reader
     let mut decReader = stream.DecryptReader(data, &nonce, None);

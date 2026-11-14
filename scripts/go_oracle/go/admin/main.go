@@ -39,7 +39,8 @@ func main() {
 		cfgDump(ctx, adm)
 		return
 	}
-	if len(os.Args) > 4 && os.Args[4] == "heal" {
+	if len(os.Args) > 4 && (os.Args[4] == "heal" || os.Args[4] == "heal-list") {
+		healListItems = os.Args[4] == "heal-list" // heal-list: additionally print every heal item (type bucket/object version)
 		heal(ctx, adm)
 		return
 	}

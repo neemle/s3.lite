@@ -10,6 +10,7 @@ use parking_lot::Mutex as PMutex;
 use tokio_util::sync::CancellationToken;
 
 use crate::internal::ioutil::{IoCloser, IoReadCloser};
+use crate::vendor::s2;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //
@@ -209,12 +210,11 @@ pub fn newProgressReader(rc: Option<Box<dyn IoReadCloser + Send>>, compType: Com
     } else if compType == lz4Type {
         r = Box::new(lz4_flex::frame::FrameDecoder::new(countUpReaderHandle(scannedReader.clone())));
     } else if compType == s2Type {
-        // TODO(port): s2.NewReader - snap's frame decoder handles the snappy stream format only (no s2 extensions).
-        // vendor::s2::NewReaderSync decodes both, but using it here is a new shim use for archlint (ratchet).
-        r = Box::new(snap::read::FrameDecoder::new(countUpReaderHandle(scannedReader.clone())));
+        // s2.NewReader(scannedReader): decodes both S2 and Snappy framed streams.
+        r = Box::new(s2::NewReaderSync(countUpReaderHandle(scannedReader.clone())));
     } else if compType == snappyType {
-        // TODO(port): s2.ReaderMaxBlockSize(64<<10)
-        r = Box::new(snap::read::FrameDecoder::new(countUpReaderHandle(scannedReader.clone())));
+        // s2.NewReader(scannedReader, s2.ReaderMaxBlockSize(64<<10))
+        r = Box::new(s2::NewReaderSyncOpts(countUpReaderHandle(scannedReader.clone()), vec![s2::ReaderMaxBlockSize(64 << 10)]));
     } else {
         return Err(errInvalidCompressionFormat(Some(anyhow!("unknown compression type '{}'", compType.0))).into());
     }

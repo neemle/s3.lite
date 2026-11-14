@@ -291,7 +291,7 @@ pub trait ObjectLayer: Send + Sync {
         obj: ObjectRef<'_>,
         versionID: &str,
         opts: madmin::HealOpts,
-    ) -> Result<madmin::HealResultItem>;
+    ) -> (madmin::HealResultItem, Option<Error>); // like Go, the result accompanies a failure (bucket/object of the item)
     async fn HealObjects(
         &self,
         ctx: &Context,

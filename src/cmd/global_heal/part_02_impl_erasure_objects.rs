@@ -64,7 +64,11 @@ impl erasureObjects {
                     let er2 = er2.clone();
                     Box::pin(async move {
                         match objAPI2.as_any().downcast_ref::<erasureServerPools>() {
-                            Some(z) => z.healObjectInPool(&ctx, &er2, &bucket, &object, &versionID, opts).await,
+                            // only the success result is used here (as in Go, where the result of a failed heal is ignored)
+                            Some(z) => match z.healObjectInPool(&ctx, &er2, &bucket, &object, &versionID, opts).await {
+                                (_, Some(e)) => Err(e),
+                                (res, None) => Ok(res),
+                            },
                             None => Err(anyhow!("object layer is not erasureServerPools")),
                         }
                     })

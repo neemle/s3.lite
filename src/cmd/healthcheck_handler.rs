@@ -20,13 +20,14 @@ pub fn checkHealth(w: &mut dyn xhttp::ResponseWriter) -> Option<Arc<dyn ObjectLa
         Some(o) => o,
     };
 
-    if !globalBucketMetadataSys.read().as_ref().unwrap().Initialized() {
+    // a nil sys (Go: nil receiver) is not initialized
+    if !globalBucketMetadataSys.read().as_ref().map_or(false, |sys| sys.Initialized()) {
         w.Header().Set(xhttp::MinIOServerStatus, "bucket-metadata-offline");
         writeResponse(w, http::StatusServiceUnavailable, &[], mimeNone);
         return None;
     }
 
-    if !globalIAMSys.read().as_ref().unwrap().Initialized() {
+    if !globalIAMSys.read().as_ref().map_or(false, |sys| sys.Initialized()) {
         w.Header().Set(xhttp::MinIOServerStatus, "iam-offline");
         writeResponse(w, http::StatusServiceUnavailable, &[], mimeNone);
         return None;

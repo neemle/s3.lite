@@ -220,7 +220,7 @@ impl ObjectLayer for erasureServerPools {
     async fn HealBucket(&self, ctx: &Context, bucket: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
         self.HealBucket(ctx, bucket, opts).await
     }
-    async fn HealObject(&self, ctx: &Context, obj: ObjectRef<'_>, versionID: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
+    async fn HealObject(&self, ctx: &Context, obj: ObjectRef<'_>, versionID: &str, opts: madmin::HealOpts) -> (madmin::HealResultItem, Option<Error>) {
         let bucket = obj.bucket;
         let object = obj.object;
         self.HealObject(ctx, bucket, object, versionID, opts).await

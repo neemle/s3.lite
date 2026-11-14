@@ -8,6 +8,8 @@ import (
 	"github.com/minio/madmin-go/v3"
 )
 
+var healListItems bool
+
 // heal runs a recursive deep heal over all buckets and prints the item results (dry run first, then a real one).
 func heal(ctx context.Context, adm *madmin.AdminClient) {
 	for _, dry := range []bool{true, false} {
@@ -25,6 +27,11 @@ func heal(ctx context.Context, adm *madmin.AdminClient) {
 				break
 			}
 			items += len(st.Items)
+			if healListItems {
+				for _, it := range st.Items {
+					fmt.Printf("  heal item: dry=%v %s %s/%s v=%q drives=%d detail=%q\n", dry, it.Type, it.Bucket, it.Object, it.VersionID, it.DiskCount, it.Detail)
+				}
+			}
 			for _, it := range st.Items {
 				if it.Detail != "" {
 					withDetail++

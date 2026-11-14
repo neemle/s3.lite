@@ -125,9 +125,25 @@ pub struct deleteAllResult {
     pub Complete: bool,
 }
 
-// time.Time.IsZero(): year 1, Jan 1 00:00:00 UTC
+// time.Time.IsZero(): Go's zero time is year 1, Jan 1 00:00:00 UTC. The Rust FileInfo time is
+// `DateTime<Utc>`, whose `Default` is the 1970 epoch, so both mean "unset" (GoTime::IsZero).
 pub(super) fn time_IsZero(t: &DateTime<Utc>) -> bool {
-    t.timestamp() == -62135596800 && t.timestamp_subsec_nanos() == 0
+    t.IsZero()
+}
+
+#[cfg(test)]
+mod time_is_zero_tests {
+    use super::*;
+    use chrono::TimeZone;
+
+    #[test]
+    fn year_one_and_epoch_are_unset() {
+        assert!(time_IsZero(&Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 0).unwrap()));
+        assert!(time_IsZero(&Utc.timestamp_opt(0, 0).unwrap()));
+        assert!(time_IsZero(&DateTime::<Utc>::default()));
+        assert!(!time_IsZero(&Utc.timestamp_opt(0, 1).unwrap()));
+        assert!(!time_IsZero(&Utc.timestamp_opt(1_700_000_000, 0).unwrap()));
+    }
 }
 
 // deleteAllVersionID returns versionID, "null" for the null version.

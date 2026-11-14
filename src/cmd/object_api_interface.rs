@@ -471,7 +471,7 @@ impl<T: ObjectLayer + ?Sized> ObjectLayer for Arc<T> {
     async fn HealBucket(&self, ctx: &Context, bucket: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
         (**self).HealBucket(ctx, bucket, opts).await
     }
-    async fn HealObject(&self, ctx: &Context, obj: ObjectRef<'_>, versionID: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
+    async fn HealObject(&self, ctx: &Context, obj: ObjectRef<'_>, versionID: &str, opts: madmin::HealOpts) -> (madmin::HealResultItem, Option<Error>) {
         (**self).HealObject(ctx, obj, versionID, opts).await
     }
     async fn HealObjects(&self, ctx: &Context, scope: BucketPrefix<'_>, opts: madmin::HealOpts, f: HealObjectFn) -> Result<()> {
@@ -622,7 +622,7 @@ impl<T: ObjectLayer + ?Sized> ObjectLayer for &T {
     async fn HealBucket(&self, ctx: &Context, bucket: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
         (**self).HealBucket(ctx, bucket, opts).await
     }
-    async fn HealObject(&self, ctx: &Context, obj: ObjectRef<'_>, versionID: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
+    async fn HealObject(&self, ctx: &Context, obj: ObjectRef<'_>, versionID: &str, opts: madmin::HealOpts) -> (madmin::HealResultItem, Option<Error>) {
         (**self).HealObject(ctx, obj, versionID, opts).await
     }
     async fn HealObjects(&self, ctx: &Context, scope: BucketPrefix<'_>, opts: madmin::HealOpts, f: HealObjectFn) -> Result<()> {
