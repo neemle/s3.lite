@@ -188,7 +188,35 @@ impl std::fmt::Display for bootstrapRESTClient {
     }
 }
 
-pub static binaryChecksum: Lazy<String> = Lazy::new(|| getBinaryChecksum());
+// bootstrapGoChecksumEnv declares a MIXED Go/Rust deployment. Silo compares the MD5 of the executable between all
+// nodes (ServerSystemConfig.Checksum, see Diff) and a Rust binary can never have the MD5 of the Go binary, so without
+// a policy no Go node would accept a Rust node and the other way round (as soon as a node has no peer of its own
+// implementation: Go needs len(peers)/2 verified peers). The operator declares the MD5 of the Go binary the deployment
+// is rolled over from (`md5sum $(which silo)`): a Rust node then reports and expects exactly that checksum, i.e. it
+// is treated as "the same build" by the Go nodes (which compare against their own MD5) and by the other Rust nodes.
+// Everything else Diff compares (number of endpoints, endpoint command lines, MINIO_* environment) stays enforced.
+// Not set: the real MD5 of this executable is used, as in Go. The name deliberately does not start with MINIO_, those
+// variables are part of the compared environment, and neither does it start with SILO_: that prefix is an alias of
+// MINIO_ (env.List("MINIO_") reports SILO_X as MINIO_X), which made a Rust node report an extra MINIO_ variable that no Go
+// peer has (found by the 4 node mixed run: every Go peer was then rejected with "Missing environment values").
+pub const bootstrapGoChecksumEnv: &str = "S3LITE_BOOTSTRAP_GO_CHECKSUM";
+
+pub static binaryChecksum: Lazy<String> = Lazy::new(|| declaredBinaryChecksum().unwrap_or_else(getBinaryChecksum));
+
+// declaredBinaryChecksum returns the MD5 declared by bootstrapGoChecksumEnv (32 hex digits, lower-cased) or None.
+pub fn declaredBinaryChecksum() -> Option<String> {
+    let v = std::env::var(bootstrapGoChecksumEnv).ok()?;
+    let v = v.trim().to_ascii_lowercase();
+    if v.is_empty() {
+        return None;
+    }
+    if v.len() != 32 || !v.bytes().all(|c| c.is_ascii_hexdigit()) {
+        logger::Error(&format!("{} must be the 32 hex digit MD5 of the Go binary, ignoring {:?}", bootstrapGoChecksumEnv, v), &[]);
+        return None;
+    }
+    logger::Info(&format!("{} is set: reporting the declared binary checksum {} to peers (mixed Go/Rust deployment)", bootstrapGoChecksumEnv, v), &[]);
+    Some(v)
+}
 
 pub fn getBinaryChecksum() -> String {
     let mut mw = md5::Md5::new();

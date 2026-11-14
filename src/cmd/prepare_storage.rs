@@ -217,7 +217,11 @@ pub async fn connectLoadInitFormats(verboseLogging: bool, firstDisk: bool, stora
                 }
                 drivesNotFound += 1;
             }
-            return Err(anyhow!("{} (offline-drives={}/{})", err, drivesNotFound, formatConfigs.len()));
+            // fmt.Errorf("%w (offline-drives=%d/%d)", err, ...): `err` (errErasureReadQuorum ...) must stay in the chain, or
+            // waitForFormatErasure / configRetriableErrors treat a node that starts before its peers as FATAL instead of
+            // waiting (seen in the 4 node mixed run: Rust node started while 3 peers were still booting, exit 1).
+            let msg = format!("{} (offline-drives={}/{})", err, drivesNotFound, formatConfigs.len());
+            return Err(err.context(msg));
         }
         Ok(f) => f,
     };

@@ -80,9 +80,13 @@ impl From<Vec<Pattern>> for ArgPattern {
 impl ArgPattern {
     /// Expand expands all the patterns in the argument, returning the list of
     /// label combinations (each combination is a list of strings to be joined,
-    /// left to right). The right-most pattern varies fastest.
+    /// left to right). The LEFT-most pattern varies fastest: `node{1...2}/data{1...2}` expands to
+    /// node1/data1, node2/data1, node1/data2, node2/data2, which is the drive order of the erasure sets (and so of
+    /// format.json) in Go. Go keeps its patterns right to left (findPatterns discovers them from the end) and
+    /// argExpander appends the outer label last; the same is done here on the reversed list, so a deployment formatted
+    /// by the Go binary has the same drive indexes in the Rust node and vice versa.
     pub fn Expand(&self) -> Vec<Vec<String>> {
-        let labels: Vec<Vec<String>> = self.0.iter().map(|p| p.Expand()).collect();
+        let labels: Vec<Vec<String>> = self.0.iter().rev().map(|p| p.Expand()).collect();
         argExpander(&labels)
     }
 
@@ -105,12 +109,12 @@ pub fn argExpander(lbls: &[Vec<String>]) -> Vec<Vec<String>> {
         return lbls[0].iter().map(|v| vec![v.clone()]).collect();
     }
     let mut out: Vec<Vec<String>> = Vec::new();
-    let rest = argExpander(&lbls[1..]);
+    // Go: for each label of the first list, expand the rest and append the label AFTER the rest's labels.
     for lbl in lbls[0].iter() {
-        for r in rest.iter() {
-            let mut v = Vec::with_capacity(r.len() + 1);
+        let rest = argExpander(&lbls[1..]);
+        for r in rest {
+            let mut v = r;
             v.push(lbl.clone());
-            v.extend(r.iter().cloned());
             out.push(v);
         }
     }

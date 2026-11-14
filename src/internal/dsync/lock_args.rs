@@ -20,11 +20,13 @@ pub struct LockArgs {
 
     // Source contains the line number, function and file name of the code
     // on the client node that requested the lock.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    // Go: `msgp:"omitempty"` is NOT the msgp tag (that is `msg:"..."`), so the Go encoder always writes all five keys,
+    // an empty Source as "" and a nil Quorum as nil (captured from a live Go node): same here, byte for byte.
+    #[serde(default)]
     pub Source: String,
 
     // Quorum represents the expected quorum for this lock type.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub Quorum: Option<i64>,
 }
 

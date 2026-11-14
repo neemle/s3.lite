@@ -278,11 +278,11 @@ impl xlStorage {
                 // any number of versions beyond this is excessive
                 // avoid healing such objects in this manner, let
                 // it heal during the regular scanner cycle.
-                let mut dst: Vec<u8> = Vec::new();
-                for ver in xlMeta.versions.iter() {
-                    dst.reserve(16);
-                    dst.extend_from_slice(&ver.header.VersionID[..]);
-                }
+                // Go: `dst = slices.Grow(dst, 16); copy(dst[len(dst):], ver.header.VersionID[:])` copies into a
+                // zero-length slice, so Go's Sign is always empty on the wire. Mirrored bug for bug: a non-empty Sign
+                // from a Rust drive next to empty ones from Go drives makes Go's reduceCommonVersions index an empty
+                // slice (binary.BigEndian.Uint64 panics) in a mixed cluster.
+                let dst: Vec<u8> = Vec::new();
                 res.Sign = dst;
             }
 

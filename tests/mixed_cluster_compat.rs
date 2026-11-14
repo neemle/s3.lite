@@ -1,0 +1,62 @@
+//! Rules that a MIXED Go/Rust cluster depends on (DOS-83); found by running a Go node next to a Rust node
+//! (scripts/mixed_cluster_smoke.sh). Each one is a 1:1 behaviour of go-src that the port had wrong.
+use silo::cmd::*;
+use silo::pkg::ellipses;
+
+fn expand(arg: &str) -> Vec<String> {
+    ellipses::FindEllipsesPatterns(arg).unwrap().Expand().into_iter().map(|l| l.join("")).collect()
+}
+
+/// `http://node{1...2}/data{1...2}`: the LEFT-most pattern varies fastest (silo-pkg ellipses.argExpander appends the
+/// outer label last). The order is the drive order of the erasure set, i.e. the `sets` / `this` indexes of
+/// format.json: observed in a format.json written by the Go binary on a 2 node x 2 drive cluster (node1/data1, node2/data1,
+/// node1/data2, node2/data2). With the opposite order a Rust node refuses its drives ("unexpected drive ordering").
+#[test]
+fn ellipses_expand_order_is_go_order() {
+    assert_eq!(
+        expand("http://node{1...2}/data{1...2}"),
+        vec!["http://node1/data1", "http://node2/data1", "http://node1/data2", "http://node2/data2"]
+    );
+    // a single pattern is unaffected
+    assert_eq!(expand("/data/d{1...3}"), vec!["/data/d1", "/data/d2", "/data/d3"]);
+    // three patterns: the left-most is the fastest, the right-most the slowest
+    assert_eq!(
+        expand("http://h{1...2}/p{1...2}/d{1...2}"),
+        vec![
+            "http://h1/p1/d1", "http://h2/p1/d1", "http://h1/p2/d1", "http://h2/p2/d1",
+            "http://h1/p1/d2", "http://h2/p1/d2", "http://h1/p2/d2", "http://h2/p2/d2",
+        ]
+    );
+}
+
+/// S3LITE_BOOTSTRAP_GO_CHECKSUM: documented override of the binary checksum reported to and expected from peers.
+#[test]
+fn bootstrap_declared_checksum_env() {
+    let md5 = "0123456789abcdef0123456789ABCDEF";
+    std::env::set_var(bootstrapGoChecksumEnv, md5);
+    assert_eq!(declaredBinaryChecksum().as_deref(), Some("0123456789abcdef0123456789abcdef"));
+    std::env::set_var(bootstrapGoChecksumEnv, "  ");
+    assert_eq!(declaredBinaryChecksum(), None);
+    std::env::set_var(bootstrapGoChecksumEnv, "not-an-md5");
+    assert_eq!(declaredBinaryChecksum(), None);
+    std::env::remove_var(bootstrapGoChecksumEnv);
+    assert_eq!(declaredBinaryChecksum(), None);
+    // the variable must not be part of the compared MINIO_* environment (SILO_X is an alias of MINIO_X)
+    assert!(!bootstrapGoChecksumEnv.starts_with("MINIO_") && !bootstrapGoChecksumEnv.starts_with("SILO_"));
+    std::env::set_var(bootstrapGoChecksumEnv, md5);
+    assert!(silo::pkg::env::List("MINIO_").iter().all(|k| !k.contains("BOOTSTRAP_GO_CHECKSUM")), "{:?}", silo::pkg::env::List("MINIO_"));
+    std::env::remove_var(bootstrapGoChecksumEnv);
+}
+
+/// Go compares the checksum first, then the endpoint count, the command lines and the MINIO_* environment.
+#[test]
+fn bootstrap_diff_order_and_messages() {
+    let a = ServerSystemConfig { NEndpoints: 4, CmdLines: vec!["http://node{1...2}/data{1...2}".into()], MinioEnv: Default::default(), Checksum: "aa".into() };
+    let mut b = a.clone();
+    assert!(a.Diff(&b).is_ok());
+    b.Checksum = "bb".into();
+    assert_eq!(a.Diff(&b).unwrap_err().to_string(), "Expected Silo binary checksum: aa, seen: bb");
+    b.Checksum = "aa".into();
+    b.NEndpoints = 3;
+    assert_eq!(a.Diff(&b).unwrap_err().to_string(), "Expected number of endpoints 4, seen 3");
+}

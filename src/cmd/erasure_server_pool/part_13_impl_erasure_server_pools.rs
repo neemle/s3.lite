@@ -148,7 +148,7 @@ impl erasureServerPools {
         Ok(())
     }
 
-    pub async fn HealObject(&self, ctx: &Context, bucket: &str, object: &str, versionID: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
+    pub async fn HealObject(&self, ctx: &Context, bucket: &str, object: &str, versionID: &str, opts: madmin::HealOpts) -> (madmin::HealResultItem, Option<Error>) {
         let object = encodeDirObject(object);
 
         let mut errs: Vec<Option<Error>> = (0..self.serverPools.len()).map(|_| None).collect();
@@ -161,11 +161,7 @@ impl erasureServerPools {
             let object = &object;
             let opts = opts.clone();
             futs.push(async move {
-                let r = self.healObjectInPool(ctx, &pool.getHashedSet(object), bucket, object, versionID, opts).await;
-                let (mut result, err) = match r {
-                    Ok(result) => (result, None),
-                    Err(e) => (madmin::HealResultItem::default(), Some(e)), // TODO(port): Go keeps result alongside err
-                };
+                let (mut result, err) = self.healObjectInPool(ctx, &pool.getHashedSet(object), bucket, object, versionID, opts).await;
                 result.Object = decodeDirObject(&result.Object);
                 (idx, result, err)
             });
@@ -175,45 +171,7 @@ impl erasureServerPools {
             results[idx] = result;
         }
 
-        // Return the first nil error
-        for (idx, err) in errs.iter().enumerate() {
-            if err.is_none() {
-                return Ok(results[idx].clone());
-            }
-        }
-
-        // No pool returned a nil error, return the first non 'not found' error
-        for (idx, err) in errs.iter().enumerate() {
-            let err = err.as_ref().unwrap();
-            if !isErrObjectNotFound(err) && !isErrVersionNotFound(err) {
-                // TODO(port): Go also returns results[idx]
-                return Err(err.clone_err());
-            }
-        }
-
-        let hr = madmin::HealResultItem {
-            Type: madmin::HealItemObject,
-            Bucket: bucket.to_string(),
-            Object: object.clone(),
-            VersionID: versionID.to_string(),
-            ..Default::default()
-        };
-
-        // At this stage, all errors are 'not found'
-        // TODO(port): Go also returns hr
-        if versionID != "" {
-            return Err(VersionNotFound {
-                Bucket: bucket.to_string(),
-                Object: object.clone(),
-                VersionID: versionID.to_string(),
-                ..Default::default()
-            }.into());
-        }
-        Err(ObjectNotFound {
-            Bucket: bucket.to_string(),
-            Object: object.clone(),
-            ..Default::default()
-        }.into())
+        reduceHealObjectResults(bucket, &object, versionID, results, errs)
     }
 
     pub fn getPoolAndSet(&self, id: &str) -> Result<(i32, i32, i32)> {
@@ -227,7 +185,8 @@ impl erasureServerPools {
                 }
             }
         }
-        Err(anyhow!("DriveID({}) {}", id, errDiskNotFound))
+        // fmt.Errorf("DriveID(%s) %w", id, errDiskNotFound): the sentinel stays in the chain (errors.Is)
+        Err(anyhow::Error::from(errDiskNotFound).context(format!("DriveID({}) {}", id, errDiskNotFound)))
     }
 }
 
