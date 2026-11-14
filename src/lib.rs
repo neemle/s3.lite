@@ -7,7 +7,7 @@ pub mod internal;
 pub mod vendor;
 pub mod pkg;
 pub mod madmin;
-pub mod s3_client;
+pub use s3lite_s3client as s3_client;
 pub use s3lite_sio as sio;
 pub mod kms_go;
 pub mod ports;

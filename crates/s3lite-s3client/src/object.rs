@@ -231,6 +231,25 @@ impl Object {
     }
 }
 
+/// Go: `*Object` is an `io.Reader`.
+#[async_trait::async_trait]
+impl crate::vendor::io::Reader for Object {
+    async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
+        Object::Read(self, p).await
+    }
+}
+
+/// Sync `io.ReadCloser` view of an object handle (the handle shares its state across clones).
+impl crate::vendor::io::ReadCloser for Object {
+    fn Read(&self, p: &mut [u8]) -> Result<usize> {
+        let mut o = self.clone();
+        Ok(std::io::Read::read(&mut o, p)?)
+    }
+    fn Close(&self) -> Result<()> {
+        Object::Close(self)
+    }
+}
+
 impl std::io::Read for Object {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         let handle = tokio::runtime::Handle::try_current().map_err(|_| std::io::Error::new(std::io::ErrorKind::Other, "s3client Object.Read needs a tokio runtime"))?;

@@ -351,14 +351,4 @@ pub(super) fn subtle_ConstantTimeCompare(x: &[u8], y: &[u8]) -> i32 {
     if v == 0 { 1 } else { 0 }
 }
 
-/// Sync `io.ReadCloser` view of a S3 client object handle (the handle shares state across clones).
-impl io::ReadCloser for s3_client::Object {
-    fn Read(&self, p: &mut [u8]) -> Result<usize> {
-        let mut o = self.clone();
-        let n = std::io::Read::read(&mut o, p)?;
-        Ok(n)
-    }
-    fn Close(&self) -> Result<()> {
-        s3_client::Object::Close(self)
-    }
-}
+// `s3_client::Object` implements io::ReadCloser inside the s3lite-s3client crate (orphan rule).

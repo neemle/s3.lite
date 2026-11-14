@@ -320,10 +320,4 @@ pub async fn getProxyTargets(ctx: &Context, bucket: &str, object: &str, opts: &O
     tgts
 }
 
-// Go: *s3c.Object is an io.Reader.
-#[async_trait::async_trait]
-impl crate::vendor::io::Reader for s3c::Object {
-    async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        s3c::Object::Read(self, p).await
-    }
-}
+// `s3c::Object` implements io::Reader inside the s3lite-s3client crate (orphan rule).

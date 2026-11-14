@@ -5067,6 +5067,7 @@ dependencies = [
  "rustls-native-certs 0.8.5",
  "rustls-pemfile",
  "s3lite-gostd",
+ "s3lite-s3client",
  "s3lite-sio",
  "s3lite-sysio",
  "scopeguard",
@@ -5173,6 +5174,40 @@ dependencies = [
  "x509-parser 0.16.0",
  "xxhash-rust",
  "zstd",
+]
+
+[[package]]
+name = "s3lite-s3client"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "base64 0.22.1",
+ "bytes",
+ "chrono",
+ "crc32c",
+ "crc32fast",
+ "crc64fast-nvme",
+ "futures",
+ "hex",
+ "hmac 0.12.1",
+ "md-5 0.10.6",
+ "once_cell",
+ "parking_lot 0.12.5",
+ "percent-encoding",
+ "quick-xml",
+ "rand 0.8.8",
+ "regex",
+ "reqwest",
+ "s3lite-gostd",
+ "s3lite-testkit",
+ "serde",
+ "serde_json",
+ "sha1 0.10.7",
+ "sha2 0.10.9",
+ "tokio",
+ "url",
+ "uuid",
 ]
 
 [[package]]

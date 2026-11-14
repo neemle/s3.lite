@@ -5,7 +5,7 @@
 //!
 //! `S3LITE_SMOKE_ENDPOINT` (default `127.0.0.1:39000`), `S3LITE_SMOKE_ACCESS` / `S3LITE_SMOKE_SECRET`
 //! (default minioadmin) select the server. Without a reachable server the test is skipped.
-use s3lite::s3_client::{self, credentials};
+use s3lite_s3client::{self as s3_client, credentials};
 use std::io::Cursor;
 
 fn endpoint() -> String {
@@ -157,13 +157,13 @@ async fn s3_client_smoke() {
     assert_eq!(ci.ETag, ui_etag(&c, &bucket, "dir/small.bin").await);
 
     // ---- presign
-    let u = c.PresignedGetObject(&ctx, &bucket, "dir/small.bin", std::time::Duration::from_secs(60), &s3lite::vendor::url::Values::default()).expect("presign");
+    let u = c.PresignedGetObject(&ctx, &bucket, "dir/small.bin", std::time::Duration::from_secs(60), &s3lite_gostd::vendor::url::Values::default()).expect("presign");
     let body = reqwest::get(u.String()).await.expect("presigned get").bytes().await.unwrap();
     assert_eq!(body.to_vec(), small);
     println!("presign ok");
 
     // ---- tagging, versioning
-    let tags = s3lite::s3_client::tags::MapToObjectTags(&[("k".to_string(), "v".to_string())].into()).unwrap();
+    let tags = s3lite_s3client::tags::MapToObjectTags(&[("k".to_string(), "v".to_string())].into()).unwrap();
     c.PutObjectTagging(&ctx, &bucket, "dir/small.bin", &tags, Default::default()).await.expect("put tags");
     let t = c.GetObjectTagging(&ctx, &bucket, "dir/small.bin", Default::default()).await.expect("get tags");
     assert_eq!(t.ToMap().get("k").map(|s| s.as_str()), Some("v"));
@@ -192,7 +192,7 @@ async fn s3_client_smoke() {
     // ---- snowball (tar with auto extract) and fan-out
     let (tx, rx) = tokio::sync::mpsc::channel(4);
     for (k, body) in [("snow/a.txt", b"hello".to_vec()), ("snow/dir/b.txt", b"xyz".to_vec())] {
-        tx.send(s3_client::SnowballObject { Key: k.into(), Size: body.len() as i64, ModTime: s3lite::vendor::time::Now(), Content: Box::new(body), ..Default::default() }).await.unwrap();
+        tx.send(s3_client::SnowballObject { Key: k.into(), Size: body.len() as i64, ModTime: s3lite_gostd::vendor::time::Now(), Content: Box::new(body), ..Default::default() }).await.unwrap();
     }
     drop(tx);
     c.PutObjectsSnowball(&ctx, &bucket, s3_client::SnowballOptions { Opts: po(), ..Default::default() }, rx).await.expect("snowball");

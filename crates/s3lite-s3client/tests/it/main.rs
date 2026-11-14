@@ -1,0 +1,22 @@
+//! Integration tests of the s3lite-s3client public contract (no access to crate internals).
+mod client_basic;
+mod client_buckets;
+mod client_list;
+mod client_objects;
+mod client_put;
+mod client_retry;
+mod client_snowball;
+mod common;
+mod credentials;
+mod fake;
+mod memstore;
+mod pkg_encrypt;
+mod pkg_policy;
+mod pkg_replication;
+mod pkg_s3utils;
+mod pkg_set;
+mod pkg_tags;
+mod signer;
+mod signer_vectors;
+mod smoke;
+mod types;

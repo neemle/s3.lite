@@ -721,7 +721,7 @@ pub(super) async fn retrySleep(attempt: i32) {
     use rand::Rng;
     let unit = Duration::from_millis(200);
     let cap = Duration::from_secs(1);
-    let exp = std::cmp::min(attempt.saturating_sub(1), 10) as u32;
+    let exp = std::cmp::min(attempt.max(1) - 1, 10) as u32;
     let mut sleep = unit.saturating_mul(1u32 << exp);
     if sleep > cap {
         sleep = cap;
