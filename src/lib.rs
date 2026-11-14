@@ -6,7 +6,7 @@ pub mod vendor;
 pub mod pkg;
 pub mod madmin;
 pub mod s3_client;
-pub mod sio;
+pub use s3lite_sio as sio;
 pub mod kms_go;
 pub mod ports;
 pub mod domain;
