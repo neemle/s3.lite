@@ -312,15 +312,16 @@ impl erasureServerPools {
                     // defer wk.Give()
                     let wk2 = wk.clone();
                     let wkTake = wk.clone();
-                    let cb: Arc<dyn Fn(metaCacheEntry) + Send + Sync> = Arc::new(move |entry: metaCacheEntry| {
+                    let cb: Arc<dyn Fn(metaCacheEntry) -> futures::future::BoxFuture<'static, ()> + Send + Sync> = Arc::new(move |entry: metaCacheEntry| {
                         // wk.Take(); go rebalanceEntry(entry)
-                        // TODO(port): Take() blocks in Go; here it is awaited inside the spawned task
                         let wkTake = wkTake.clone();
                         let rebalanceEntry = rebalanceEntry.clone();
-                        tokio::spawn(async move {
+                        Box::pin(async move {
                             wkTake.Take().await;
-                            rebalanceEntry(entry).await;
-                        });
+                            tokio::spawn(async move {
+                                rebalanceEntry(entry).await;
+                            });
+                        })
                     });
                     let err = set.listObjectsToRebalance(&ctx, &bucket, cb).await;
                     match err {

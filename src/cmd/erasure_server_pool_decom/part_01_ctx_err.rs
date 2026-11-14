@@ -39,7 +39,7 @@ pub(super) fn time_Zero() -> DateTime<Utc> {
 
 // PoolDecommissionInfo currently decommissioning information
 // TODO(port): msgp keys (`msg:"st"` ...) are not representable together with the json names; json names are used.
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PoolDecommissionInfo {
     #[serde(rename = "startTime")]
     pub StartTime: DateTime<Utc>,
@@ -58,19 +58,19 @@ pub struct PoolDecommissionInfo {
     pub Canceled: bool,
 
     // Internal information.
-    #[serde(default)]
+    #[serde(skip)] // Go: `json:"-"`
     pub QueuedBuckets: Vec<String>,
-    #[serde(default)]
+    #[serde(skip)] // Go: `json:"-"`
     pub DecommissionedBuckets: Vec<String>,
 
     // Last bucket/object decommissioned.
-    #[serde(default)]
+    #[serde(skip)] // Go: `json:"-"`
     pub Bucket: String,
     // Captures prefix that is currently being
     // decommissioned inside the 'Bucket'
-    #[serde(default)]
+    #[serde(skip)] // Go: `json:"-"`
     pub Prefix: String,
-    #[serde(default)]
+    #[serde(skip)] // Go: `json:"-"`
     pub Object: String,
 
     // Verbose information
@@ -82,6 +82,31 @@ pub struct PoolDecommissionInfo {
     pub BytesDone: i64,
     #[serde(rename = "bytesDecommissionedFailed")]
     pub BytesFailed: i64,
+}
+
+// Go's zero time.Time is 0001-01-01T00:00:00Z (chrono's Default is the 1970 epoch), and it is what the admin API
+// reports for the start time of a pool without a decommission.
+impl Default for PoolDecommissionInfo {
+    fn default() -> Self {
+        PoolDecommissionInfo {
+            StartTime: time_Zero(),
+            StartSize: 0,
+            TotalSize: 0,
+            CurrentSize: 0,
+            Complete: false,
+            Failed: false,
+            Canceled: false,
+            QueuedBuckets: Vec::new(),
+            DecommissionedBuckets: Vec::new(),
+            Bucket: String::new(),
+            Prefix: String::new(),
+            Object: String::new(),
+            ItemsDecommissioned: 0,
+            ItemsDecommissionFailed: 0,
+            BytesDone: 0,
+            BytesFailed: 0,
+        }
+    }
 }
 
 impl PoolDecommissionInfo {
@@ -149,7 +174,7 @@ impl PoolDecommissionInfo {
 }
 
 // PoolStatus captures current pool status
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PoolStatus {
     #[serde(rename = "id")]
     pub ID: i32,
@@ -159,6 +184,12 @@ pub struct PoolStatus {
     pub LastUpdate: DateTime<Utc>,
     #[serde(rename = "decommissionInfo", skip_serializing_if = "Option::is_none", default)]
     pub Decommission: Option<PoolDecommissionInfo>,
+}
+
+impl Default for PoolStatus {
+    fn default() -> Self {
+        PoolStatus { ID: 0, CmdLine: String::new(), LastUpdate: time_Zero(), Decommission: None }
+    }
 }
 
 impl PoolStatus {

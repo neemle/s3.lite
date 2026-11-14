@@ -47,10 +47,14 @@ impl Workers {
     }
 
     /// Wait for all workers to retire (all tickets returned).
+    ///
+    /// Go's Wait only watches the ticket count: it never takes tickets, so Take() callers that are still running
+    /// (a lister that calls Take() for every entry while the owner already sits in Wait()) are not queued behind it.
+    /// A fair `acquire_many(size)` would park those Take() calls behind the waiter, which in turn waits for the lister
+    /// that is blocked in Take(): a deadlock (decommission / rebalance walks stalled with it).
     pub async fn Wait(&self) {
-        match self.sem.acquire_many(self.size as u32).await {
-            Ok(p) => drop(p),
-            Err(_) => {}
+        while self.sem.available_permits() < self.size {
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
         }
     }
 

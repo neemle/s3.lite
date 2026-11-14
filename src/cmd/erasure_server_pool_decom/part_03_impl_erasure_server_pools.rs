@@ -58,7 +58,7 @@ impl erasureServerPools {
                 }).await {
                     Ok(res) => res,
                     Err(err) => {
-                        return Err(anyhow!("decommissionObject: NewMultipartUpload() {}", err));
+                        return Err(wrapErr(format!("decommissionObject: NewMultipartUpload() {}", err), err));
                     }
                 };
                 // defer z.AbortMultipartUpload(ctx, bucket, objInfo.Name, res.UploadID, ObjectOptions{NoAuditLog: true})
@@ -85,7 +85,7 @@ impl erasureServerPools {
                             }).await {
                             Ok(pi) => pi,
                             Err(err) => {
-                                return Err(anyhow!("decommissionObject: PutObjectPart() {}", err));
+                                return Err(wrapErr(format!("decommissionObject: PutObjectPart() {}", err), err));
                             }
                         };
                         parts[i] = CompletePart {
@@ -107,7 +107,7 @@ impl erasureServerPools {
                         ..Default::default()
                     }).await;
                     match r {
-                        Err(err) => Err(anyhow!("decommissionObject: CompleteMultipartUpload() {}", err)),
+                        Err(err) => Err(wrapErr(format!("decommissionObject: CompleteMultipartUpload() {}", err), err)),
                         Ok(_) => Ok(()),
                     }
                 }.await;
@@ -141,7 +141,7 @@ impl erasureServerPools {
                     ..Default::default()
                 }).await;
             match r {
-                Err(err) => Err(anyhow!("decommissionObject: PutObject() {}", err)),
+                Err(err) => Err(wrapErr(format!("decommissionObject: PutObject() {}", err), err)),
                 Ok(_) => Ok(()),
             }
         }.await;
@@ -164,8 +164,15 @@ impl<'a> versionsSorter<'a> {
     }
 }
 
+
+// Go: fmt.Errorf("...: %w", err). The message carries the cause, and the typed cause stays reachable for errors.As/Is
+// (isDataMovementSuperseded, isErrObjectNotFound, ...): `anyhow!("{}", err)` would flatten it to a string.
+fn wrapErr(msg: String, err: Error) -> Error {
+    err.context(msg)
+}
+
 impl erasureObjects {
-    pub async fn listObjectsToDecommission(&self, ctx: &Context, bi: &decomBucketInfo, fn_: Arc<dyn Fn(metaCacheEntry) + Send + Sync>) -> Result<()> {
+    pub async fn listObjectsToDecommission(&self, ctx: &Context, bi: &decomBucketInfo, fn_: Arc<dyn Fn(metaCacheEntry) -> futures::future::BoxFuture<'static, ()> + Send + Sync>) -> Result<()> {
         let set = self;
         let (disks, _) = set.getOnlineDisksWithHealing(false).await;
         if disks.len() == 0 {
@@ -193,15 +200,16 @@ impl erasureObjects {
             forwardTo: String::new(),
             minDisks: listingQuorum,
             reportNotFound: false,
+            // The callback blocks the lister until a worker ticket is available (Go: wk.Take() inside the callback),
+            // so the walk only ends after every entry it found has been taken by a worker.
             agreed: Some(Box::new(move |entry: metaCacheEntry| -> futures::future::BoxFuture<'static, ()> {
-                fn_agreed(entry);
-                Box::pin(async {})
+                fn_agreed(entry)
             })),
             partial: Some(Box::new(move |entries: &mut metaCacheEntries, _: &[Option<Error>]| -> futures::future::BoxFuture<'static, ()> {
                 let (entry, ok) = entries.resolve(&mut resolver);
                 if ok {
                     if let Some(entry) = entry {
-                        fn_partial(entry);
+                        return fn_partial(entry);
                     }
                 }
                 Box::pin(async {})

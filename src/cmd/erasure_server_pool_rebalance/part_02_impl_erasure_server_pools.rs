@@ -202,7 +202,7 @@ impl erasureServerPools {
 }
 
 impl erasureObjects {
-    pub async fn listObjectsToRebalance(&self, ctx: &Context, bucketName: &str, fn_: Arc<dyn Fn(metaCacheEntry) + Send + Sync>) -> Result<()> {
+    pub async fn listObjectsToRebalance(&self, ctx: &Context, bucketName: &str, fn_: Arc<dyn Fn(metaCacheEntry) -> futures::future::BoxFuture<'static, ()> + Send + Sync>) -> Result<()> {
         let set = self;
         let (disks, _) = set.getOnlineDisksWithHealing(false).await;
         if disks.len() == 0 {
@@ -229,14 +229,12 @@ impl erasureObjects {
             forwardTo: String::new(),
             minDisks: listingQuorum as i32,
             reportNotFound: false,
-            agreed: Some(Box::new(move |entry: metaCacheEntry| {
-                let f = fn_agreed.clone();
-                Box::pin(async move { f(entry) })
-            })),
+            // The callback blocks the lister until a worker ticket is available (Go: wk.Take() inside the callback).
+            agreed: Some(Box::new(move |entry: metaCacheEntry| fn_agreed(entry))),
             partial: Some(Box::new(move |entries: &mut metaCacheEntries, _: &[Option<Error>]| {
                 let (entry, ok) = entries.resolve(&mut resolver);
                 if ok {
-                    fn_partial(entry.unwrap());
+                    return fn_partial(entry.unwrap());
                 }
                 Box::pin(async {})
             })),

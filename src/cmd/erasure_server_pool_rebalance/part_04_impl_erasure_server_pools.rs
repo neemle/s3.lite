@@ -21,6 +21,13 @@ use crate::vendor::humanize;
 use crate::vendor::shortuuid;
 use super::*;
 
+
+// Go: fmt.Errorf("...: %w", err). The message carries the cause, and the typed cause stays reachable for errors.As/Is
+// (isDataMovementSuperseded, isErrObjectNotFound, ...): `anyhow!("{}", err)` would flatten it to a string.
+fn wrapErr(msg: String, err: Error) -> Error {
+    err.context(msg)
+}
+
 impl erasureServerPools {
     pub async fn saveRebalanceStats(&self, ctx: &Context, poolIdx: usize, opts: rebalSaveOpts) -> Result<()> {
         let lock = self.serverPools[0].NewNSLock(minioMetaBucket, &[rebalMetaName]);
@@ -119,7 +126,7 @@ impl erasureServerPools {
                 }).await {
                     Ok(res) => res,
                     Err(err) => {
-                        return Err(anyhow!("rebalanceObject: NewMultipartUpload() {}", err));
+                        return Err(wrapErr(format!("rebalanceObject: NewMultipartUpload() {}", err), err));
                     }
                 };
                 // defer z.AbortMultipartUpload(ctx, bucket, oi.Name, res.UploadID, ObjectOptions{NoAuditLog: true})
@@ -146,7 +153,7 @@ impl erasureServerPools {
                             }).await {
                             Ok(pi) => pi,
                             Err(err) => {
-                                return Err(anyhow!("rebalanceObject: PutObjectPart() {}", err));
+                                return Err(wrapErr(format!("rebalanceObject: PutObjectPart() {}", err), err));
                             }
                         };
                         parts[i] = CompletePart {
@@ -164,7 +171,7 @@ impl erasureServerPools {
                         ..Default::default()
                     }).await;
                     match r {
-                        Err(err) => Err(anyhow!("rebalanceObject: CompleteMultipartUpload() {}", err)),
+                        Err(err) => Err(wrapErr(format!("rebalanceObject: CompleteMultipartUpload() {}", err), err)),
                         Ok(_) => Ok(()),
                     }
                 }.await;
@@ -198,7 +205,7 @@ impl erasureServerPools {
                     ..Default::default()
                 }).await;
             match r {
-                Err(err) => Err(anyhow!("rebalanceObject: PutObject() {}", err)),
+                Err(err) => Err(wrapErr(format!("rebalanceObject: PutObject() {}", err), err)),
                 Ok(_) => Ok(()),
             }
         }.await;

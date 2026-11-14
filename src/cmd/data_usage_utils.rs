@@ -68,7 +68,7 @@ pub struct BucketUsageInfo {
     pub ReplicaSize: u64,
     #[serde(rename = "objectReplicaCount", default)]
     pub ReplicaCount: u64,
-    #[serde(rename = "objectsReplicationInfo", default, deserialize_with = "null_default")]
+    #[serde(rename = "objectsReplicationInfo", default, deserialize_with = "null_default", serialize_with = "null_if_empty")]
     pub ReplicationInfo: HashMap<String, BucketTargetUsageInfo>,
 }
 
@@ -102,7 +102,7 @@ pub struct DataUsageInfo {
     // Objects total size across all buckets
     #[serde(rename = "objectsTotalSize", default)]
     pub ObjectsTotalSize: u64,
-    #[serde(rename = "objectsReplicationInfo", default, deserialize_with = "null_default")]
+    #[serde(rename = "objectsReplicationInfo", default, deserialize_with = "null_default", serialize_with = "null_if_empty")]
     pub ReplicationInfo: HashMap<String, BucketTargetUsageInfo>,
 
     // Total number of buckets in this cluster
@@ -132,6 +132,15 @@ where
     T: Deserialize<'de> + Default,
 {
     Ok(Option::<T>::deserialize(d)?.unwrap_or_default())
+}
+
+// Go only allocates the replication map when a target exists: an empty (nil) map is encoded as `null`, never `{}`.
+fn null_if_empty<S, V>(m: &HashMap<String, V>, s: S) -> std::result::Result<S::Ok, S::Error>
+where
+    S: serde::Serializer,
+    V: Serialize,
+{
+    if m.is_empty() { s.serialize_none() } else { m.serialize(s) }
 }
 
 fn is_zero_u64(v: &u64) -> bool {
