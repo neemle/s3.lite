@@ -5,20 +5,14 @@ use once_cell::sync::Lazy;
 use std::collections::HashMap;
 use std::fmt;
 
-pub(super) fn validEncoded(s: &str, mode: u8) -> bool {
-    // Go validEncoded: allowed chars in an already encoded path / fragment
+pub(super) fn validEncoded(s: &str) -> bool {
+    // allowed chars in an already encoded path
     for &b in s.as_bytes() {
         match b {
             b'!' | b'$' | b'&' | b'\'' | b'(' | b')' | b'*' | b'+' | b',' | b';' | b'=' | b':' | b'@' => {}
             b'[' | b']' => {}
             b'%' => {}
             _ => {
-                if mode == b'f' && b == b'?' {
-                    continue;
-                }
-                if super::super::url::PathUnescape(&(b as char).to_string()).is_err() {
-                    return false;
-                }
                 if shouldEscapePath(b) {
                     return false;
                 }
@@ -77,7 +71,7 @@ impl URL {
     /// rawPathIsCanonical - RawPath is a valid encoding of Path, so it can be used as is.
     fn rawPathIsCanonical(&self) -> bool {
         !self.RawPath.is_empty()
-            && validEncoded(&self.RawPath, b'p')
+            && validEncoded(&self.RawPath)
             && super::super::url::PathUnescape(&self.RawPath)
                 .map(|p| p == self.Path)
                 .unwrap_or(false)
@@ -219,7 +213,7 @@ impl URL {
 
     /// MarshalJSON - converts to JSON string data.
     pub fn MarshalJSON(&self) -> Result<Vec<u8>> {
-        Ok(serde_json::to_vec(&self.String())?)
+        Ok(serde_json::to_vec(&self.String()).unwrap_or_default())
     }
 
     /// UnmarshalJSON - parses given data into URL.
@@ -423,7 +417,7 @@ pub(super) fn parseHostPart(host: &str) -> Result<String> {
         if let Some(zone) = host[..i].find("%25") {
             let host1 = super::super::url::PathUnescape(&host[..zone])?;
             let host2 = super::super::url::PathUnescape(&host[zone..i])?;
-            let host3 = super::super::url::PathUnescape(&host[i..])?;
+            let host3 = &host[i..]; // "]" and the validated ":digits" suffix: nothing to unescape
             return Ok(format!("{}{}{}", host1, host2, host3));
         }
         return super::super::url::PathUnescape(host);

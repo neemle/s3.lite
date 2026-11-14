@@ -122,15 +122,15 @@ impl RingBuffer {
     /// TryRead read up to len(p) bytes into p like Read but it is not blocking.
     /// If it has not succeeded to acquire the lock, it return 0 as n and ErrAcquireLock.
     pub fn TryRead(&self, p: &mut [u8]) -> (usize, Option<RbErr>) {
-        let mut g = match self.mu.try_lock() {
-            Some(g) => g,
-            None => return (0, Some(ErrAcquireLock)),
-        };
-        if let Some(err) = self.readErr(Some(&g)) {
+        self.mu.try_lock().map_or((0, Some(ErrAcquireLock)), |mut g| self.tryReadLocked(&mut g, p))
+    }
+
+    fn tryReadLocked(&self, g: &mut rbInner, p: &mut [u8]) -> (usize, Option<RbErr>) {
+        if let Some(err) = g.readErr() {
             return (0, Some(err));
         }
         if p.len() == 0 {
-            return (0, self.readErr(Some(&g)));
+            return (0, g.readErr());
         }
 
         let (n, err) = g.read(p);
@@ -223,10 +223,10 @@ impl RingBuffer {
         if p.len() == 0 {
             return (0, self.setErr(None, None));
         }
-        let mut g = match self.mu.try_lock() {
-            Some(g) => g,
-            None => return (0, Some(ErrAcquireLock)),
-        };
+        self.mu.try_lock().map_or((0, Some(ErrAcquireLock)), |mut g| self.tryWriteLocked(&mut g, p))
+    }
+
+    fn tryWriteLocked(&self, g: &mut rbInner, p: &[u8]) -> (usize, Option<RbErr>) {
         if let Some(err) = g.writeClosedErr() {
             return (0, Some(err));
         }
@@ -235,7 +235,7 @@ impl RingBuffer {
         if g.block && n > 0 {
             self.writeCond.notify_all();
         }
-        let ret = self.setErr(Some(&mut *g), err);
+        let ret = self.setErr(Some(g), err);
         (n, ret)
     }
 
@@ -260,10 +260,10 @@ impl RingBuffer {
     /// TryWriteByte writes one byte into buffer without blocking.
     /// If it has not succeeded to acquire the lock, it return ErrAcquireLock.
     pub fn TryWriteByte(&self, c: u8) -> Option<RbErr> {
-        let mut g = match self.mu.try_lock() {
-            Some(g) => g,
-            None => return Some(ErrAcquireLock),
-        };
+        self.mu.try_lock().map_or(Some(ErrAcquireLock), |mut g| self.tryWriteByteLocked(&mut g, c))
+    }
+
+    fn tryWriteByteLocked(&self, g: &mut rbInner, c: u8) -> Option<RbErr> {
         if let Some(err) = g.writeClosedErr() {
             return Some(err);
         }

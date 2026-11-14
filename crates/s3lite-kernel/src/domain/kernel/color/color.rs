@@ -10,12 +10,17 @@ use once_cell::sync::Lazy;
 // TODO(port): github.com/fatih/color replaced by raw ANSI escapes.
 // color.NoColor global
 static NoColor: Lazy<AtomicBool> = Lazy::new(|| {
-    AtomicBool::new(
-        std::env::var("TERM").map(|v| v == "dumb").unwrap_or(false)
-            || std::env::var_os("NO_COLOR").is_some()
-            || !std::io::stdout().is_terminal(),
-    )
+    AtomicBool::new(noColorAtStartup(
+        std::env::var("TERM").ok().as_deref(),
+        std::env::var_os("NO_COLOR").is_some(),
+        std::io::stdout().is_terminal(),
+    ))
 });
+
+// noColorAtStartup: colors are off on a dumb terminal, when NO_COLOR is set, and when stdout is not a terminal.
+fn noColorAtStartup(term: Option<&str>, noColorSet: bool, stdoutIsTerminal: bool) -> bool {
+    term == Some("dumb") || noColorSet || !stdoutIsTerminal
+}
 
 // fatih/color attribute codes
 const Bold_: u8 = 1;

@@ -33,7 +33,7 @@ fn a_panic_in_one_callback_does_not_stop_the_others() {
         }),
     ];
     for _round in 0..2 {
-        let results: Vec<_> = callbacks.iter().map(|cb| guarded(|| cb())).collect();
+        let results: Vec<_> = callbacks.iter().map(guarded).collect();
         assert_eq!(results[0].as_ref().unwrap_err().message, "first fails");
         assert!(results[1].is_ok());
     }
@@ -72,15 +72,24 @@ fn task_error_display_and_error_trait() {
     assert_eq!(boxed.to_string(), "task panicked: x");
 }
 
+// `supervise` is always called with the same boxed closure type, so a single instantiation covers all of its branches.
+type Make = Box<dyn FnMut(u32) -> futures::future::BoxFuture<'static, ()> + Send>;
+
+fn make(f: impl Fn(u32) -> futures::future::BoxFuture<'static, ()> + Send + 'static) -> Make {
+    Box::new(f)
+}
+
+async fn fail_until(attempt: u32, succeed_at: u32) {
+    if attempt < succeed_at {
+        panic!("attempt {attempt} failed");
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn supervise_restarts_with_backoff_until_the_task_succeeds() {
     let t0 = tokio::time::Instant::now();
     let seen = supervise(
-        |attempt| async move {
-            if attempt < 2 {
-                panic!("attempt {attempt} failed");
-            }
-        },
+        make(|attempt| Box::pin(fail_until(attempt, 2))),
         5,
         Duration::from_secs(10),
     )
@@ -92,11 +101,11 @@ async fn supervise_restarts_with_backoff_until_the_task_succeeds() {
 #[tokio::test(start_paused = true)]
 async fn supervise_gives_up_after_max_restarts() {
     let t0 = tokio::time::Instant::now();
-    let seen = supervise(|_| async { panic!("always") }, 2, Duration::from_secs(1)).await;
+    let seen = supervise(make(|_| Box::pin(async { panic!("always") })), 2, Duration::from_secs(1)).await;
     assert_eq!(seen.len(), 3, "the first run plus two restarts");
     assert_eq!(t0.elapsed(), Duration::from_secs(3));
     // no restarts allowed
-    let seen = supervise(|_| async { panic!("once") }, 0, Duration::from_secs(1)).await;
+    let seen = supervise(make(|_| Box::pin(async { panic!("once") })), 0, Duration::from_secs(1)).await;
     assert_eq!(seen.len(), 1);
 }
 
@@ -108,13 +117,13 @@ fn supervise_stops_when_the_task_is_cancelled_by_a_runtime_shutdown() {
     let starts = Arc::new(AtomicUsize::new(0));
     let s = starts.clone();
     let supervised = supervise(
-        move |_| {
+        make(move |_| {
             let s = s.clone();
-            async move {
+            Box::pin(async move {
                 s.fetch_add(1, Ordering::SeqCst);
                 std::future::pending::<()>().await;
-            }
-        },
+            })
+        }),
         3,
         Duration::from_millis(1),
     );

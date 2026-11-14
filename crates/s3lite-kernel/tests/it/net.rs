@@ -89,7 +89,7 @@ fn parse_host_variants() {
     assert_eq!(ParseHost("[::1]:80").unwrap().String(), "[::1]:80");
     assert_eq!(ParseHost("[::1]").unwrap().Name, "::1");
     assert_eq!(ParseHost("10.0.0.1").unwrap().Name, "10.0.0.1");
-    assert_eq!(ParseHost("fe80::1%eth0").is_err(), true, "bare ipv6 has too many colons");
+    assert!(ParseHost("fe80::1%eth0").is_err(), "bare ipv6 has too many colons");
     assert_eq!(ParseHost("[fe80::1%eth0]:7").unwrap().Name, "fe80::1%eth0");
     assert_eq!(ParseHost("host.:80").unwrap().Name, "host.", "a trailing dot is a valid FQDN");
     assert_eq!(ParseHost(":80").unwrap().Name, "");
@@ -482,4 +482,79 @@ async fn reqwest_errors_are_classified() {
     let e = reqwest::Client::new().get("http://[::1").send().await.unwrap_err();
     assert!(!IsNetworkOrHostDown(&anyhow::Error::new(e), false));
     drop(l);
+}
+
+#[test]
+fn canonical_raw_paths_may_contain_sub_delimiters_and_must_not_contain_unencoded_specials() {
+    // sub-delims and ':' are legal in an encoded path
+    let u = ParseGoURL("http://h/a%2Fb:c;d=e,f!g(h)*'$&+@").unwrap();
+    assert_eq!(u.Path, "/a/b:c;d=e,f!g(h)*'$&+@");
+    assert_eq!(u.RawPath, "/a%2Fb:c;d=e,f!g(h)*'$&+@");
+    assert_eq!(u.EscapedPath(), "/a%2Fb:c;d=e,f!g(h)*'$&+@");
+    // brackets are accepted in a raw path as well (the path itself is escaped when it is printed)
+    let mut v = u.clone();
+    v.Path = "/x[1]/y".into();
+    v.RawPath = "/x[1]/y".into();
+    assert_eq!(v.EscapedPath(), "/x[1]/y");
+    // a raw path with a character that must be escaped is ignored
+    v.RawPath = "/x y".into();
+    v.Path = "/x y".into();
+    assert_eq!(v.EscapedPath(), "/x%20y");
+}
+
+#[test]
+fn bad_ports_after_a_bracketed_host_are_rejected() {
+    let e = ParseGoURL("http://[::1]x/").unwrap_err().to_string();
+    assert!(e.contains("invalid port \"x\" after host"), "{e}");
+    let e = ParseGoURL("http://[::1]:8a/").unwrap_err().to_string();
+    assert!(e.contains("invalid port \":8a\" after host"), "{e}");
+    assert_eq!(ParseGoURL("http://[::1]:80/").unwrap().Host, "[::1]:80");
+    // an IPv6 zone is unescaped piecewise
+    assert_eq!(ParseGoURL("http://[fe80::1%25en0]:80/").unwrap().Host, "[fe80::1%en0]:80");
+}
+
+#[test]
+fn raw_fragments_are_kept_when_the_escaping_is_not_canonical() {
+    let u = ParseGoURL("http://h/p#a%2Fb").unwrap();
+    assert_eq!(u.Fragment, "a/b");
+    assert_eq!(u.RawFragment, "a%2Fb");
+    assert_eq!(u.String(), "http://h/p#a%2Fb");
+    let plain = ParseGoURL("http://h/p#abc").unwrap();
+    assert_eq!(plain.RawFragment, "");
+}
+
+#[test]
+fn parent_references_are_cleaned_but_never_climb_above_a_relative_root() {
+    assert_eq!(ParseURL("../../x").unwrap().Path, "../../x");
+    assert_eq!(ParseURL("a/../../x").unwrap().Path, "../x");
+    assert_eq!(ParseURL("/../x").unwrap().Path, "/x");
+    assert_eq!(ParseURL("http://h/a/b/../../../c").unwrap().Path, "/c");
+}
+
+#[test]
+fn urls_with_only_a_scheme_or_only_userinfo_print_without_an_authority_marker() {
+    assert_eq!(URL { Scheme: "x".into(), ..Default::default() }.String(), "x:");
+    let user = URL { Scheme: "x".into(), User: Some(Userinfo { username: "u".into(), password: None }), ..Default::default() };
+    assert_eq!(user.String(), "x://u@");
+}
+
+#[test]
+fn escape_errors_in_userinfo_and_ipv6_zones_are_reported() {
+    for bad in ["http://%zz@h/", "http://u:%zz@h/", "http://[a%zz%25b]/", "http://[a%25%zz]/"] {
+        let e = ParseGoURL(bad).unwrap_err().to_string();
+        assert!(e.contains("invalid URL escape"), "{bad}: {e}");
+    }
+}
+
+#[test]
+fn json_decoding_rejects_non_strings() {
+    assert!(serde_json::from_str::<Host>("5").is_err());
+    assert!(serde_json::from_str::<URL>("[]").is_err());
+}
+
+#[test]
+fn join_path_never_climbs_above_the_root() {
+    let u = MustParseHTTPURL("http://h/x");
+    assert_eq!(u.JoinPath(&["../.."]).Path, "/");
+    assert_eq!(u.JoinPath(&["../../a"]).Path, "/a");
 }

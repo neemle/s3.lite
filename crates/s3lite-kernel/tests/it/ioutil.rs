@@ -30,7 +30,7 @@ impl Write for Rec {
     fn write(&mut self, p: &[u8]) -> std::io::Result<usize> {
         self.writes.fetch_add(1, Ordering::SeqCst);
         if self.fail_write {
-            return Err(std::io::Error::new(std::io::ErrorKind::Other, "disk full"));
+            return Err(std::io::Error::other("disk full"));
         }
         self.data.lock().extend_from_slice(p);
         Ok(p.len())
@@ -100,7 +100,7 @@ fn io_read_full_and_copy_buffer_retry_interrupted_reads_and_stop_on_errors() {
     let mut r = Flaky { script: vec![Err(Interrupted.into()), Ok(2), Err(Interrupted.into()), Ok(2)] };
     let mut buf = [0u8; 4];
     assert_eq!(io_ReadFull(&mut r, &mut buf).0, 4);
-    let mut r = Flaky { script: vec![Ok(1), Err(std::io::Error::new(Other, "boom"))] };
+    let mut r = Flaky { script: vec![Ok(1), Err(std::io::Error::other("boom"))] };
     let (n, e) = io_ReadFull(&mut r, &mut buf);
     assert_eq!((n, e.unwrap().to_string()), (1, "boom".to_string()));
 
@@ -109,7 +109,7 @@ fn io_read_full_and_copy_buffer_retry_interrupted_reads_and_stop_on_errors() {
     let mut src = Flaky { script: vec![Err(Interrupted.into()), Ok(3), Ok(0)] };
     assert_eq!(io_CopyBuffer(&mut dst, &mut src, &mut [0u8; 8]).unwrap(), 3);
     assert_eq!(rec.bytes(), b"xxx");
-    let mut src = Flaky { script: vec![Err(std::io::Error::new(Other, "read boom"))] };
+    let mut src = Flaky { script: vec![Err(std::io::Error::other("read boom"))] };
     assert_eq!(io_CopyBuffer(&mut dst, &mut src, &mut [0u8; 8]).unwrap_err().to_string(), "read boom");
     let mut failing = Rec { fail_write: true, ..Default::default() };
     let mut src = Cursor::new(b"abc".to_vec());
@@ -263,7 +263,7 @@ fn hard_limit_reader_errors_when_the_source_has_more() {
     r.read_to_end(&mut all).unwrap();
     assert_eq!(all, b"abcd");
     // source errors pass through
-    let mut r = HardLimitReader(Box::new(Flaky { script: vec![Err(std::io::Error::new(std::io::ErrorKind::Other, "src")) ] }), 4);
+    let mut r = HardLimitReader(Box::new(Flaky { script: vec![Err(std::io::Error::other("src")) ] }), 4);
     assert_eq!(r.read(&mut buf).unwrap_err().to_string(), "src");
     assert_eq!(ErrOverread.to_string(), "input provided more bytes than specified");
 }
@@ -297,9 +297,9 @@ fn skip_reader_reports_eof_and_errors_while_skipping() {
     assert_eq!(r.read(&mut [0u8; 4]).unwrap(), 0, "source ended inside the skipped region");
     let mut r = NewSkipReader(Box::new(Cursor::new(vec![1u8; 5])), 10);
     assert_eq!(r.read(&mut [0u8; 64 * 1024]).unwrap(), 0);
-    let mut r = NewSkipReader(Box::new(Flaky { script: vec![Err(std::io::Error::new(std::io::ErrorKind::Other, "skip failed"))] }), 3);
+    let mut r = NewSkipReader(Box::new(Flaky { script: vec![Err(std::io::Error::other("skip failed"))] }), 3);
     assert_eq!(r.read(&mut [0u8; 8]).unwrap_err().to_string(), "skip failed");
-    let mut r = NewSkipReader(Box::new(Flaky { script: vec![Err(std::io::Error::new(std::io::ErrorKind::Other, "small skip failed"))] }), 100);
+    let mut r = NewSkipReader(Box::new(Flaky { script: vec![Err(std::io::Error::other("small skip failed"))] }), 100);
     assert_eq!(r.read(&mut [0u8; 8]).unwrap_err().to_string(), "small skip failed");
 }
 
@@ -335,6 +335,7 @@ fn read_file_and_open_helpers() {
     assert_eq!(&first, b"hello");
     // reading a directory fails at read_exact
     assert!(ReadFile(dir.to_str().unwrap()).is_err());
+    assert!(ReadFileWithFileInfo(dir.to_str().unwrap()).is_err());
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -413,7 +414,7 @@ fn copy_aligned_streams_unaligned_totals() {
     let e = CopyAligned(&mut out, &mut Cursor::new(vec![1u8; 100]), &mut buf, 5000, &file).unwrap_err();
     assert_eq!(e.to_string(), "unexpected EOF");
     // a source error is returned as is
-    let e = CopyAligned(&mut Vec::new(), &mut Flaky { script: vec![Err(std::io::Error::new(std::io::ErrorKind::Other, "src down"))] }, &mut buf, 100, &file).unwrap_err();
+    let e = CopyAligned(&mut Vec::new(), &mut Flaky { script: vec![Err(std::io::Error::other("src down"))] }, &mut buf, 100, &file).unwrap_err();
     assert_eq!(e.to_string(), "src down");
     std::fs::remove_dir_all(&dir).unwrap();
 }
@@ -428,7 +429,7 @@ impl Write for Short {
     fn write(&mut self, p: &[u8]) -> std::io::Result<usize> {
         self.calls += 1;
         if Some(self.calls) == self.err_on {
-            return Err(std::io::Error::new(std::io::ErrorKind::Other, "sink error"));
+            return Err(std::io::Error::other("sink error"));
         }
         Ok(p.len().min(self.cap))
     }
@@ -618,16 +619,35 @@ fn sync_wait_group_stand_in() {
 
 // ---- deadlines ----
 
+// The tests run `WithDeadline` through one closure/future type, so every branch of the generic function is covered by a
+// single instantiation.
+type WorkFn = Box<dyn FnOnce(CancellationToken) -> futures::future::BoxFuture<'static, anyhow::Result<u8>> + Send>;
+
+fn work<Fut>(f: impl FnOnce(CancellationToken) -> Fut + Send + 'static) -> WorkFn
+where
+    Fut: std::future::Future<Output = anyhow::Result<u8>> + Send + 'static,
+{
+    Box::new(move |c| Box::pin(f(c)))
+}
+
+async fn wd(ctx: CancellationToken, timeout: Duration, f: WorkFn) -> anyhow::Result<u8> {
+    WithDeadline(ctx, timeout, f).await
+}
+
 #[tokio::test]
 async fn with_deadline_returns_the_value_the_error_or_the_timeout() {
-    let v = WithDeadline(CancellationToken::new(), Duration::from_secs(5), |_| async { Ok::<_, anyhow::Error>(42) }).await.unwrap();
+    let v = wd(CancellationToken::new(), Duration::from_secs(5), work(|_| async { Ok(42) })).await.unwrap();
     assert_eq!(v, 42);
-    let e = WithDeadline::<u8, _, _>(CancellationToken::new(), Duration::from_secs(5), |_| async { Err(anyhow!("work failed")) }).await.unwrap_err();
+    let e = wd(CancellationToken::new(), Duration::from_secs(5), work(|_| async { Err(anyhow!("work failed")) })).await.unwrap_err();
     assert_eq!(e.to_string(), "work failed");
-    let e = WithDeadline::<u8, _, _>(CancellationToken::new(), Duration::from_millis(30), |_| async {
-        tokio::time::sleep(Duration::from_secs(30)).await;
-        Ok(1)
-    })
+    let e = wd(
+        CancellationToken::new(),
+        Duration::from_millis(30),
+        work(|_| async {
+            tokio::time::sleep(Duration::from_secs(30)).await;
+            Ok(1)
+        }),
+    )
     .await
     .unwrap_err();
     assert_eq!(e.to_string(), "context deadline exceeded");
@@ -637,13 +657,17 @@ async fn with_deadline_returns_the_value_the_error_or_the_timeout() {
 async fn with_deadline_cancels_the_work_token_after_returning() {
     let seen = Arc::new(parking_lot::Mutex::new(None::<CancellationToken>));
     let s = seen.clone();
-    let e = WithDeadline::<u8, _, _>(CancellationToken::new(), Duration::from_millis(20), move |ctx| {
-        *s.lock() = Some(ctx);
-        async {
-            tokio::time::sleep(Duration::from_secs(30)).await;
-            Ok(1)
-        }
-    })
+    let e = wd(
+        CancellationToken::new(),
+        Duration::from_millis(20),
+        work(move |ctx| {
+            *s.lock() = Some(ctx);
+            async {
+                tokio::time::sleep(Duration::from_secs(30)).await;
+                Ok(1)
+            }
+        }),
+    )
     .await
     .unwrap_err();
     assert_eq!(e.to_string(), "context deadline exceeded");
@@ -658,10 +682,14 @@ async fn with_deadline_honors_the_parent_cancellation() {
         tokio::time::sleep(Duration::from_millis(20)).await;
         p.cancel();
     });
-    let e = WithDeadline::<u8, _, _>(parent, Duration::from_secs(30), |_| async {
-        tokio::time::sleep(Duration::from_secs(30)).await;
-        Ok(1)
-    })
+    let e = wd(
+        parent,
+        Duration::from_secs(30),
+        work(|_| async {
+            tokio::time::sleep(Duration::from_secs(30)).await;
+            Ok(1)
+        }),
+    )
     .await
     .unwrap_err();
     assert_eq!(e.to_string(), "context canceled");
@@ -670,49 +698,24 @@ async fn with_deadline_honors_the_parent_cancellation() {
 #[tokio::test]
 async fn a_panic_inside_the_deadline_work_becomes_an_error() {
     let before = deadlineWorkPanics.load(Ordering::SeqCst);
-    let e = WithDeadline::<u8, _, _>(CancellationToken::new(), Duration::from_secs(5), |_| async {
-        if true {
-            panic!("work exploded");
-        }
-        Ok(1)
-    })
-    .await
-    .unwrap_err();
-    assert_eq!(e.to_string(), "panic in deadline-bounded work: work exploded");
-    let e = WithDeadline::<u8, _, _>(CancellationToken::new(), Duration::from_secs(5), |_| async {
-        if true {
-            panic!("{}", format!("formatted {}", 7));
-        }
-        Ok(1)
-    })
-    .await
-    .unwrap_err();
-    assert_eq!(e.to_string(), "panic in deadline-bounded work: formatted 7");
-    let e = WithDeadline::<u8, _, _>(CancellationToken::new(), Duration::from_secs(5), |_| async {
-        if true {
-            std::panic::panic_any(5u32);
-        }
-        Ok(1)
-    })
-    .await
-    .unwrap_err();
-    assert_eq!(e.to_string(), "panic in deadline-bounded work: unknown panic");
+    let panics: Vec<(WorkFn, &str)> = vec![
+        (work(|_| async { panic!("work exploded") }), "panic in deadline-bounded work: work exploded"),
+        (work(|_| async { panic!("{}", format!("formatted {}", 7)) }), "panic in deadline-bounded work: formatted 7"),
+        (work(|_| async { std::panic::panic_any(5u32) }), "panic in deadline-bounded work: unknown panic"),
+    ];
+    for (f, want) in panics {
+        let e = wd(CancellationToken::new(), Duration::from_secs(5), f).await.unwrap_err();
+        assert_eq!(e.to_string(), want);
+    }
     assert!(deadlineWorkPanics.load(Ordering::SeqCst) >= before + 3);
     // the runtime and later calls are unaffected
-    assert_eq!(WithDeadline(CancellationToken::new(), Duration::from_secs(5), |_| async { Ok::<_, anyhow::Error>(1u8) }).await.unwrap(), 1);
+    assert_eq!(wd(CancellationToken::new(), Duration::from_secs(5), work(|_| async { Ok(1) })).await.unwrap(), 1);
 }
 
 #[tokio::test]
 async fn panic_stack_dumps_are_capped_but_errors_keep_coming() {
     for _ in 0..(maxDeadlineWorkPanicStacks + 3) {
-        let e = WithDeadline::<u8, _, _>(CancellationToken::new(), Duration::from_secs(5), |_| async {
-            if true {
-                panic!("again");
-            }
-            Ok(1)
-        })
-        .await
-        .unwrap_err();
+        let e = wd(CancellationToken::new(), Duration::from_secs(5), work(|_| async { panic!("again") })).await.unwrap_err();
         assert_eq!(e.to_string(), "panic in deadline-bounded work: again");
     }
     assert!(deadlineWorkPanics.load(Ordering::SeqCst) > maxDeadlineWorkPanicStacks);
@@ -791,4 +794,84 @@ fn io_closer_blanket_impls_cover_read_closers() {
     r.read_to_string(&mut s).unwrap();
     r.Close().unwrap();
     assert_eq!(s, "ab");
+}
+
+#[test]
+fn owned_error_keeps_message_and_sentinel_identity() {
+    let e = OwnedError(&anyhow!("plain failure"));
+    assert_eq!(e.to_string(), "plain failure");
+    let copy = OwnedError(&ErrOverread);
+    assert_eq!(copy.to_string(), "input provided more bytes than specified");
+    assert!(s3lite_gostd::vendor::errors::Is(&copy, &ErrOverread), "the copy still matches the sentinel");
+}
+
+#[test]
+fn writers_without_close_support_report_no_closer() {
+    let mut d = Discard;
+    assert!(d.as_Closer().is_none());
+    let mut v = Rec::default();
+    assert!(v.as_Closer().is_none());
+    assert!(Rec::closable().as_Closer().is_some());
+}
+
+#[test]
+fn writer_only_forwards_write_and_flush() {
+    let mut sink = Vec::new();
+    {
+        let mut w = writerOnly { Writer: &mut sink };
+        w.write_all(b"abc").unwrap();
+        w.flush().unwrap();
+    }
+    assert_eq!(sink, b"abc");
+}
+
+#[test]
+fn wait_pipe_reader_derefs_to_the_plain_pipe_reader() {
+    let (r, w) = WaitPipe();
+    // Close is the io_PipeReader method reached through Deref: it does not wait for the writer
+    r.Close().unwrap();
+    assert_eq!(w.Write(b"x").unwrap_err().kind(), std::io::ErrorKind::BrokenPipe);
+    w.CloseWithError(None).unwrap();
+}
+
+#[test]
+fn skip_reader_with_a_large_read_buffer_skips_in_chunks() {
+    let data: Vec<u8> = (0..150_000u32).map(|i| (i % 251) as u8).collect();
+    let mut r = NewSkipReader(Box::new(Cursor::new(data.clone())), 100_000);
+    let mut buf = vec![0u8; 40_000];
+    let n = r.read(&mut buf).unwrap();
+    assert_eq!(&buf[..n], &data[100_000..100_000 + n]);
+}
+
+#[test]
+fn append_file_reports_a_source_that_cannot_be_read() {
+    let dir = tempdir("ioutil_append_dir");
+    let dst = dir.join("dst");
+    // a directory opens fine but reading it fails inside the copy
+    assert!(AppendFile(dst.to_str().unwrap(), dir.to_str().unwrap(), false).is_err());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_panicking_writer_is_reported_by_the_deadline_writer_and_does_not_poison_it() {
+    struct Bomb;
+    impl Write for Bomb {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            panic!("sink exploded");
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    impl IoWriter for Bomb {}
+    impl IoCloser for Bomb {
+        fn Close(&mut self) -> anyhow::Result<()> {
+            Ok(())
+        }
+    }
+    let mut w = NewDeadlineWriter(Box::new(Bomb), Duration::from_secs(5));
+    let e = w.Write(b"x").await.unwrap_err().to_string();
+    assert!(e.contains("panic"), "{e}");
+    // the failure is remembered, later writes fail fast with the same error
+    assert_eq!(w.Write(b"y").await.unwrap_err().to_string(), e);
 }

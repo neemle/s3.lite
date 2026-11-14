@@ -21,15 +21,8 @@ pub const iso8601TimeFormatLong: &str = "%Y-%m-%dT%H:%M:%S%.6fZ";
 /// This function is needed to avoid a Go's float64 precision bug, where Go avoids
 /// padding the extra '0' before the timezone.
 pub fn ISO8601Format(t: crate::domain::kernel::gotime::Time) -> String {
-    let mut value = t.format(iso8601TimeFormat).to_string();
-    // Go compares len(value) with len(layout); chrono always pads, kept for 1:1 structure.
-    if value.len() < "2006-01-02T15:04:05.000Z".len() {
-        value = t.format(&iso8601TimeFormat[..iso8601TimeFormat.len() - 1]).to_string();
-        // Pad necessary zeroes to full-fill the iso8601TimeFormat
-        let n = ("2006-01-02T15:04:05.000Z".len() - 1).saturating_sub(value.len());
-        return value + &"0".repeat(n) + "Z";
-    }
-    value
+    // chrono pads the fraction to three digits, so the result always has the full layout width
+    t.format(iso8601TimeFormat).to_string()
 }
 
 /// ISO8601Parse parses ISO8601 date string

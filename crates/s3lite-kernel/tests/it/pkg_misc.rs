@@ -51,13 +51,29 @@ fn os_err_not_exist_sentinel_is_recognised() {
 
 // ---- errgroup ----
 
+// Tasks are passed as boxed trait objects so that each `GroupTask` impl and `Group::Go` is exercised through a single
+// instantiation covering all of its branches.
+type Fut = std::pin::Pin<Box<dyn std::future::Future<Output = anyhow::Result<()>> + Send>>;
+type Blocking = Box<dyn FnOnce() -> anyhow::Result<()> + Send>;
+type AsyncFn = Box<dyn FnOnce() -> Fut + Send>;
+
+fn fut(f: impl std::future::Future<Output = anyhow::Result<()>> + Send + 'static) -> Fut {
+    Box::pin(f)
+}
+fn blocking(f: impl FnOnce() -> anyhow::Result<()> + Send + 'static) -> Blocking {
+    Box::new(f)
+}
+fn async_fn(f: impl std::future::Future<Output = anyhow::Result<()>> + Send + 'static) -> AsyncFn {
+    Box::new(move || fut(f))
+}
+
 #[tokio::test]
 async fn errgroup_collects_one_error_slot_per_index() {
     let g = errgroup::WithNErrs(4);
-    g.Go(async { Ok(()) }, 0);
-    g.Go(async { Err(anyhow!("slot 1 failed")) }, 1);
-    g.Go(|| Err(anyhow!("blocking slot 2 failed")), 2);
-    g.Go(|| async { Ok(()) }, 3);
+    g.Go(fut(async { Ok(()) }), 0);
+    g.Go(fut(async { Err(anyhow!("slot 1 failed")) }), 1);
+    g.Go(blocking(|| Err(anyhow!("blocking slot 2 failed"))), 2);
+    g.Go(async_fn(async { Ok(()) }), 3);
     let errs = g.Wait().await;
     assert_eq!(errs.len(), 4);
     assert!(errs[0].is_none());
@@ -65,7 +81,7 @@ async fn errgroup_collects_one_error_slot_per_index() {
     assert_eq!(errs[2].as_ref().unwrap().to_string(), "blocking slot 2 failed");
     assert!(errs[3].is_none());
     // Wait resets the slots: the group is reusable
-    g.Go(async { Err(anyhow!("second round")) }, 0);
+    g.Go(fut(async { Err(anyhow!("second round")) }), 0);
     let errs = g.Wait().await;
     assert_eq!(errs[0].as_ref().unwrap().to_string(), "second round");
     assert!(errs[1].is_none());
@@ -74,10 +90,10 @@ async fn errgroup_collects_one_error_slot_per_index() {
 #[tokio::test]
 async fn errgroup_ignores_out_of_range_indexes_and_the_zero_group() {
     let g = errgroup::Group::default();
-    g.Go(async { Err(anyhow!("nowhere to store this")) }, 5);
+    g.Go(fut(async { Err(anyhow!("nowhere to store this")) }), 5);
     assert!(g.Wait().await.is_empty());
     let g = errgroup::WithNErrs(1);
-    g.Go(async { Err(anyhow!("lost")) }, 1);
+    g.Go(fut(async { Err(anyhow!("lost")) }), 1);
     assert_eq!(g.Wait().await.len(), 1);
     assert!(g.Wait().await[0].is_none(), "nothing pending");
 }
@@ -85,21 +101,23 @@ async fn errgroup_ignores_out_of_range_indexes_and_the_zero_group() {
 #[tokio::test]
 async fn errgroup_turns_panics_into_errors_and_keeps_other_tasks_running() {
     let ran = Arc::new(AtomicUsize::new(0));
-    let g = errgroup::WithNErrs(3);
-    g.Go(async { panic!("task exploded") }, 0);
+    let g = errgroup::WithNErrs(4);
+    g.Go(fut(async { panic!("task exploded") }), 0);
     let r = ran.clone();
     g.Go(
-        async move {
+        fut(async move {
             r.fetch_add(1, Ordering::SeqCst);
             Ok(())
-        },
+        }),
         1,
     );
-    g.Go(|| -> anyhow::Result<()> { panic!("blocking task exploded") }, 2);
+    g.Go(blocking(|| -> anyhow::Result<()> { panic!("blocking task exploded") }), 2);
+    g.Go(async_fn(async { panic!("async closure exploded") }), 3);
     let errs = g.Wait().await;
     assert_eq!(errs[0].as_ref().unwrap().to_string(), "errgroup: task panicked");
     assert!(errs[1].is_none());
     assert!(errs[2].as_ref().unwrap().to_string().starts_with("errgroup: task panicked"));
+    assert_eq!(errs[3].as_ref().unwrap().to_string(), "errgroup: task panicked");
     assert_eq!(ran.load(Ordering::SeqCst), 1);
 }
 
@@ -111,13 +129,13 @@ async fn errgroup_concurrency_limit_bounds_parallelism() {
     for i in 0..8 {
         let (running, peak) = (running.clone(), peak.clone());
         g.Go(
-            async move {
+            fut(async move {
                 let now = running.fetch_add(1, Ordering::SeqCst) + 1;
                 peak.fetch_max(now, Ordering::SeqCst);
                 tokio::time::sleep(Duration::from_millis(20)).await;
                 running.fetch_sub(1, Ordering::SeqCst);
                 Ok(())
-            },
+            }),
             i,
         );
     }
@@ -126,8 +144,19 @@ async fn errgroup_concurrency_limit_bounds_parallelism() {
     assert!(peak.load(Ordering::SeqCst) >= 1);
     // 0 keeps the group unlimited
     let g = errgroup::WithNErrs(1).WithConcurrency(0);
-    g.Go(async { Ok(()) }, 0);
+    g.Go(fut(async { Ok(()) }), 0);
     assert!(g.Wait().await[0].is_none());
+}
+
+#[tokio::test]
+async fn errgroup_accepts_plain_futures_and_closures_too() {
+    let g = errgroup::WithNErrs(3);
+    g.Go(async { Err(anyhow!("plain future")) }, 0);
+    g.Go(|| Err(anyhow!("plain closure")), 1);
+    g.Go(|| async { Err(anyhow!("plain async closure")) }, 2);
+    let errs = g.Wait().await;
+    let texts: Vec<String> = errs.iter().map(|e| e.as_ref().unwrap().to_string()).collect();
+    assert_eq!(texts, vec!["plain future", "plain closure", "plain async closure"]);
 }
 
 // ---- internal::init / internal::net ----
@@ -305,4 +334,13 @@ fn dynamic_timeout_adjust_directly() {
     assert!(d.Timeout() < Duration::from_millis(12_500), "all-zero successes pull it down");
     assert_eq!(dynamicTimeoutIncreaseThresholdPct, 0.33);
     assert_eq!(dynamicTimeoutDecreaseThresholdPct, 0.10);
+}
+
+#[test]
+fn dynamic_timeout_keeps_a_timeout_that_is_already_below_the_slowest_success() {
+    let d = newDynamicTimeout(Duration::from_secs(1), Duration::from_millis(1));
+    for _ in 0..dynamicTimeoutLogSize {
+        d.LogSuccess(Duration::from_secs(10));
+    }
+    assert_eq!(d.Timeout(), Duration::from_secs(1), "no decrease when successes are slower than the timeout");
 }

@@ -1,6 +1,8 @@
 use super::*;
 use parking_lot::Mutex;
 
+type Painter = fn(&str) -> String;
+
 // TurnOn/TurnOff flip a process-wide switch: tests that touch it run one at a time.
 static SWITCH: Mutex<()> = parking_lot::const_mutex(());
 
@@ -19,7 +21,7 @@ fn every_helper_paints_with_its_own_attributes() {
     TurnOn();
     // whether colors are really on depends on stdout being a terminal when the process started
     let enabled = *initialIsTerminal && IsTerminal();
-    let table: [(fn(&str) -> String, &[u8]); 17] = [
+    let table: [(Painter, &[u8]); 17] = [
         (Bold, &[Bold_]),
         (RedBold, &[FgRed_, Bold_]),
         (RedBoldf, &[FgRed_, Bold_]),
@@ -58,4 +60,13 @@ fn turn_off_disables_every_helper_and_turn_on_restores_the_startup_state() {
 #[test]
 fn the_sgr_codes_are_the_ansi_ones() {
     assert_eq!((Bold_, FgBlack, FgRed_, FgGreen, FgYellow, FgBlue, FgCyan, FgWhite_, BgRed_, BgYellow_), (1, 30, 31, 32, 33, 34, 36, 37, 41, 43));
+}
+
+#[test]
+fn colors_are_off_for_dumb_terminals_no_color_and_pipes() {
+    assert!(!noColorAtStartup(Some("xterm-256color"), false, true));
+    assert!(!noColorAtStartup(None, false, true));
+    assert!(noColorAtStartup(Some("dumb"), false, true));
+    assert!(noColorAtStartup(Some("xterm"), true, true));
+    assert!(noColorAtStartup(None, false, false));
 }

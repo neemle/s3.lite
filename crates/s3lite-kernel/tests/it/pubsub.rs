@@ -6,10 +6,24 @@ use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+/// The message "poison" cannot be serialized: one type exercises every branch of the generic pump.
+#[derive(Debug, Clone, PartialEq)]
 struct Ev {
     kind: u64,
     msg: String,
+}
+
+impl Serialize for Ev {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+        if self.msg == "poison" {
+            return Err(serde::ser::Error::custom("cannot serialize"));
+        }
+        let mut st = s.serialize_struct("Ev", 2)?;
+        st.serialize_field("kind", &self.kind)?;
+        st.serialize_field("msg", &self.msg)?;
+        st.end()
+    }
 }
 
 impl Maskable for Ev {
@@ -20,20 +34,6 @@ impl Maskable for Ev {
 
 fn ev(kind: u64, msg: &str) -> Ev {
     Ev { kind, msg: msg.to_string() }
-}
-
-/// serializing this always fails
-#[derive(Clone)]
-struct Unserializable;
-impl Maskable for Unserializable {
-    fn Mask(&self) -> u64 {
-        1
-    }
-}
-impl Serialize for Unserializable {
-    fn serialize<S: serde::Serializer>(&self, _: S) -> Result<S::Ok, S::Error> {
-        Err(serde::ser::Error::custom("cannot serialize"))
-    }
 }
 
 async fn eventually(what: &str, mut cond: impl FnMut() -> bool) {
@@ -203,11 +203,11 @@ async fn subscribe_json_uses_the_configurable_buffer_source() {
 
 #[tokio::test]
 async fn subscribe_json_stops_when_an_item_cannot_be_serialized() {
-    let ps = New::<Unserializable, Mask>(0);
+    let ps = New::<Ev, Mask>(0);
     let (tx, mut rx) = mpsc::channel(8);
     let wg = Arc::new(WaitGroup::new());
     ps.SubscribeJSON(MaskAll, tx, CancellationToken::new(), SubscribeJSONOpts { filter: None, wg: Some(wg.clone()) }).unwrap();
-    ps.Publish(Unserializable);
+    ps.Publish(ev(1, "poison"));
     eventually("pump gave up", || ps.Subscribers() == 0).await;
     assert!(rx.try_recv().is_err());
     wg.WaitAsync().await;

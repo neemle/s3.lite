@@ -171,7 +171,7 @@ impl StringSet {
 
     /// MarshalJSON - converts to JSON data.
     pub fn MarshalJSON(&self) -> Result<Vec<u8>> {
-        Ok(serde_json::to_vec(&self.ToSlice())?)
+        Ok(serde_json::to_vec(&self.ToSlice()).unwrap_or_default())
     }
 
     /// UnmarshalJSON - parses JSON data and creates new set with it.

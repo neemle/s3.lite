@@ -30,7 +30,7 @@ fn set_algebra() {
     assert_eq!(a.Difference(&b), ss(&["a"]));
     assert_eq!(b.Difference(&a), ss(&["d"]));
     assert_eq!(a.Union(&b), ss(&["a", "b", "c", "d"]));
-    assert!(a.Equals(&ss(&["c", "b", "a"])));
+    assert!(a.Equals(ss(&["c", "b", "a"])));
     assert!(!a.Equals(&b));
     assert!(a.Intersection(NewStringSet()).IsEmpty());
     assert_eq!(a.Union(NewStringSet()), a);
@@ -89,6 +89,7 @@ fn json_roundtrip_and_lenient_decoding() {
     d.UnmarshalJSON(br#"["x","y","x"]"#).unwrap();
     assert_eq!(d, ss(&["x", "y"]));
     // a single string and null are accepted too (S3 policy documents)
+    assert_eq!(serde_json::from_str::<StringSet>(r#"["b","a","b"]"#).unwrap(), ss(&["a", "b"]));
     assert_eq!(serde_json::from_str::<StringSet>(r#""solo""#).unwrap(), ss(&["solo"]));
     assert_eq!(serde_json::from_str::<StringSet>("null").unwrap(), NewStringSet());
     assert!(serde_json::from_str::<StringSet>("[1]").is_err());

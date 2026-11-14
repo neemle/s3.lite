@@ -8,3 +8,5 @@ mod part_03_parse_go_url;
 pub use part_01_port::*;
 pub use part_02_valid_encoded::*;
 pub use part_03_parse_go_url::*;
+#[cfg(test)]
+mod tests;

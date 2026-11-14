@@ -7,8 +7,13 @@ use crate::prelude::*;
 // (madmin::NetDevLine mirrors procfs.NetDevLine; procfs itself is linux-only)
 #[cfg(target_os = "linux")]
 pub fn GetInterfaceNetStats(interf: &str) -> Result<NetDevLine> {
-    let proc = procfs::process::Process::myself().map_err(anyhow::Error::new)?;
-    let netDev = proc.dev_status().map_err(anyhow::Error::new)?;
+    netStatsOf(procfs::process::Process::myself().and_then(|p| p.dev_status()), interf)
+}
+
+// netStatsOf picks one interface out of the (possibly failed) procfs read.
+#[cfg(target_os = "linux")]
+pub(crate) fn netStatsOf(dev: procfs::ProcResult<std::collections::HashMap<String, procfs::net::DeviceStatus>>, interf: &str) -> Result<NetDevLine> {
+    let netDev = dev.map_err(anyhow::Error::new)?;
     let ndl = match netDev.get(interf) {
         Some(ndl) => ndl,
         None => return Err(anyhow!("{} interface not found", interf)),
@@ -20,3 +25,6 @@ pub fn GetInterfaceNetStats(interf: &str) -> Result<NetDevLine> {
 pub fn GetInterfaceNetStats(interf: &str) -> Result<NetDevLine> {
     Err(anyhow!("{} interface stats not supported on this platform", interf))
 }
+#[cfg(test)]
+#[path = "net_tests.rs"]
+mod tests;

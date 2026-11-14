@@ -1,5 +1,4 @@
 use s3lite_kernel::domain::kernel::ringbuffer::*;
-use s3lite_kernel::internal::ioutil::IoCloser;
 use std::io::Write;
 use std::sync::Arc;
 use std::time::Duration;
@@ -386,4 +385,75 @@ fn two_threads_move_a_megabyte_through_a_small_blocking_buffer() {
     writer.join().unwrap();
     assert_eq!(got.len(), data.len());
     assert!(got == data, "stream corrupted");
+}
+
+#[test]
+fn try_variants_wake_blocked_peers_in_blocking_mode() {
+    let rb = New(2).SetBlocking(true);
+    let reader = {
+        let rb = rb.clone();
+        std::thread::spawn(move || read_all(&rb, 4))
+    };
+    std::thread::sleep(Duration::from_millis(50));
+    assert_eq!(rb.TryWrite(b"ab"), (2, None));
+    assert_eq!(reader.join().unwrap(), (b"ab".to_vec(), None));
+
+    let rb = New(1).SetBlocking(true);
+    let byte_reader = {
+        let rb = rb.clone();
+        std::thread::spawn(move || rb.ReadByte())
+    };
+    std::thread::sleep(Duration::from_millis(50));
+    assert_eq!(rb.TryWriteByte(5), None);
+    assert_eq!(byte_reader.join().unwrap(), (5, None));
+
+    // TryRead on a full blocking buffer wakes the writer waiting for space
+    let rb = New(2).SetBlocking(true);
+    rb.Write(b"xy");
+    let writer = {
+        let rb = rb.clone();
+        std::thread::spawn(move || rb.Write(b"z"))
+    };
+    std::thread::sleep(Duration::from_millis(50));
+    assert!(!writer.is_finished());
+    let mut buf = [0u8; 1];
+    assert_eq!(rb.TryRead(&mut buf), (1, None));
+    assert_eq!(writer.join().unwrap(), (1, None));
+}
+
+#[test]
+fn a_writer_blocked_on_a_full_buffer_gets_the_close_error() {
+    let rb = New(2).SetBlocking(true);
+    rb.Write(b"xy");
+    let writer = {
+        let rb = rb.clone();
+        std::thread::spawn(move || rb.Write(b"more data than fits"))
+    };
+    std::thread::sleep(Duration::from_millis(50));
+    assert!(!writer.is_finished());
+    rb.CloseWithError(Some(RbErr::Other("peer gone".into())));
+    let (n, e) = writer.join().unwrap();
+    assert_eq!(n, 0);
+    assert_eq!(e, Some(RbErr::Other("peer gone".into())));
+}
+
+#[test]
+fn several_blocked_readers_are_released_by_one_write() {
+    let rb = New(8).SetBlocking(true);
+    let readers: Vec<_> = (0..3)
+        .map(|_| {
+            let rb = rb.clone();
+            std::thread::spawn(move || rb.ReadByte())
+        })
+        .collect();
+    let blocked_reader = {
+        let rb = rb.clone();
+        std::thread::spawn(move || read_all(&rb, 1))
+    };
+    std::thread::sleep(Duration::from_millis(80));
+    rb.Write(b"abcd");
+    let mut got: Vec<u8> = readers.into_iter().map(|h| h.join().unwrap().0).collect();
+    got.extend(blocked_reader.join().unwrap().0);
+    got.sort();
+    assert_eq!(got, b"abcd");
 }

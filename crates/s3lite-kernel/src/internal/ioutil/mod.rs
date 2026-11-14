@@ -24,3 +24,5 @@ mod read_file_noatime_supported;
 pub use read_file_noatime_supported::*;
 mod wait_pipe;
 pub use wait_pipe::*;
+#[cfg(test)]
+mod tests;

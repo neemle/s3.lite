@@ -190,20 +190,9 @@ pub fn IsConnResetErr(err: &Error) -> bool {
 }
 
 pub(super) fn isTimeoutErr(err: &Error) -> bool {
-    for cause in err.chain() {
-        if let Some(e) = ioErrorOf(cause) {
-            if e.kind() == std::io::ErrorKind::TimedOut || e.kind() == std::io::ErrorKind::WouldBlock && false {
-                return true;
-            }
-        }
-        if let Some(e) = cause.downcast_ref::<reqwest::Error>() {
-            if e.is_timeout() {
-                return true;
-            }
-        }
-        if cause.downcast_ref::<tokio::time::error::Elapsed>().is_some() {
-            return true;
-        }
+    // (io TimedOut and reqwest timeouts are decided earlier, in causeNetworkVerdict)
+    if err.chain().any(|cause| cause.downcast_ref::<tokio::time::error::Elapsed>().is_some()) {
+        return true;
     }
     containsAny(
         err,
@@ -288,9 +277,6 @@ fn causeNetworkVerdict(cause: &(dyn std::error::Error + 'static), expectTimeouts
 
 // path.Clean: purely lexical shortest equivalent path.
 fn pathClean(p: &str) -> String {
-    if p.is_empty() {
-        return ".".to_string();
-    }
     let rooted = p.starts_with('/');
     let mut out: Vec<&str> = Vec::new();
     for seg in p.split('/') {

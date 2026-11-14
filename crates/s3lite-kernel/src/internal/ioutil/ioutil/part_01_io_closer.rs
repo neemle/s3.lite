@@ -225,20 +225,23 @@ where
     });
 
     let res = tokio::select! {
-        v = rx => {
-            match v {
-                Ok(v) => match v.err {
-                    Some(e) => Err(e),
-                    None => Ok(v.val.unwrap()),
-                },
-                Err(_) => Err(anyhow!("work finished without a result")),
-            }
-        }
+        v = rx => into_result(v),
         _ = ctx.cancelled() => Err(anyhow!("context canceled")),
         _ = tokio::time::sleep(timeout) => Err(anyhow!("context deadline exceeded")),
     };
     ctx.cancel();
     res
+}
+
+// into_result unpacks what the work task sent; a dropped sender means the task was torn down before it answered.
+pub(crate) fn into_result<V>(v: std::result::Result<ioret<V>, tokio::sync::oneshot::error::RecvError>) -> Result<V> {
+    match v {
+        Ok(v) => match v.err {
+            Some(e) => Err(e),
+            None => Ok(v.val.unwrap()),
+        },
+        Err(_) => Err(anyhow!("work finished without a result")),
+    }
 }
 
 // DeadlineWorker implements the deadline/timeout resiliency pattern.

@@ -111,7 +111,7 @@ pub fn RegisterGlobalCAs(CAs: &[Vec<u8>]) {
     *globalRootCAs.write() = Some(CAs.to_vec());
 }
 
-fn fetchHTTPConstituentParts(u: &url::Url) -> Result<(String, String, String)> {
+fn fetchHTTPConstituentParts(u: &url::Url) -> (String, String, String) {
     let mut envURL = u.to_string();
     let mut username = String::new();
     let mut password = String::new();
@@ -125,7 +125,7 @@ fn fetchHTTPConstituentParts(u: &url::Url) -> Result<(String, String, String)> {
         username = u.username().to_string();
         password = u.password().unwrap_or("").to_string();
     }
-    Ok((username, password, envURL))
+    (username, password, envURL)
 }
 
 fn b64url(b: &[u8]) -> String {
@@ -134,15 +134,35 @@ fn b64url(b: &[u8]) -> String {
 }
 
 // HS512 compact JWT with the same header and claims as jwx (alg, kid, typ + iss, sub, exp).
-fn signEnvToken(username: &str, envKey: &str, password: &str) -> Result<String> {
+fn signEnvToken(username: &str, envKey: &str, password: &str) -> String {
     use hmac::{Hmac, Mac};
-    let exp = (std::time::SystemTime::now() + Duration::from_secs(15 * 60)).duration_since(std::time::UNIX_EPOCH)?.as_secs();
+    let exp = (std::time::SystemTime::now() + Duration::from_secs(15 * 60)).duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or_default();
     let header = serde_json::json!({"alg": "HS512", "kid": "minio", "typ": "JWT"});
     let claims = serde_json::json!({"iss": username, "sub": envKey, "exp": exp});
     let signing = format!("{}.{}", b64url(header.to_string().as_bytes()), b64url(claims.to_string().as_bytes()));
-    let mut mac = Hmac::<sha2::Sha512>::new_from_slice(password.as_bytes()).map_err(|e| anyhow!("{}", e))?;
+    let mut mac = Hmac::<sha2::Sha512>::new_from_slice(password.as_bytes()).expect("HMAC accepts keys of any length");
     mac.update(signing.as_bytes());
-    Ok(format!("{}.{}", signing, b64url(&mac.finalize().into_bytes())))
+    format!("{}.{}", signing, b64url(&mac.finalize().into_bytes()))
+}
+
+// fetchRemote GETs `reqURL` with the bearer token and returns the response body.
+async fn fetchRemote(reqURL: String, token: String, cas: Option<Vec<Vec<u8>>>) -> Result<String> {
+    // Adding a timeout of 6.5 seconds to deal with k3s slow dns resolution caused in turn by
+    // CoreDNS 6 second default timeout.
+    let mut b = reqwest::Client::builder().timeout(Duration::from_millis(6500)).connect_timeout(Duration::from_secs(3)).tcp_keepalive(Duration::from_secs(5));
+    for der in cas.unwrap_or_default() {
+        if let Ok(c) = reqwest::Certificate::from_der(&der) {
+            b = b.add_root_certificate(c);
+        }
+    }
+    let client = b.build().expect("an HTTP client with the bundled TLS backend");
+    let resp = client.get(&reqURL).header("Authorization", format!("Bearer {}", token)).send().await?;
+    Ok(String::from_utf8_lossy(&resp.bytes().await?).into_owned())
+}
+
+// joinLookup turns a panic of the lookup thread into an error.
+fn joinLookup(r: std::thread::Result<Result<String>>) -> Result<String> {
+    r.unwrap_or_else(|_| Err(anyhow!("remote environment lookup panicked")))
 }
 
 /// getEnvValueFromHTTP fetches the value of envKey from the `env://[user:pass@]host/path` (http) or
@@ -158,29 +178,16 @@ pub fn getEnvValueFromHTTP(urlStr: &str, envKey: &str) -> Result<(String, String
         return Err(anyhow!("invalid arguments"));
     };
     let u = url::Url::parse(&httpURL).map_err(|e| anyhow!("parse {:?}: {}", urlStr, e))?;
-    let (username, password, envURL) = fetchHTTPConstituentParts(&u)?;
-    let token = signEnvToken(&username, envKey, &password)?;
+    let (username, password, envURL) = fetchHTTPConstituentParts(&u);
+    let token = signEnvToken(&username, envKey, &password);
     let reqURL = format!("{}?key={}", envURL, envKey);
     let cas = globalRootCAs.read().clone();
     // The reqwest client is async; run it on a private runtime thread so LookupEnv stays callable from sync and async code.
     let handle = std::thread::spawn(move || -> Result<String> {
-        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
-        rt.block_on(async move {
-            // Adding a timeout of 6.5 seconds to deal with k3s slow dns resolution caused in turn by
-            // CoreDNS 6 second default timeout.
-            let mut b = reqwest::Client::builder().timeout(Duration::from_millis(6500)).connect_timeout(Duration::from_secs(3)).tcp_keepalive(Duration::from_secs(5));
-            if let Some(cas) = cas {
-                for der in cas {
-                    if let Ok(c) = reqwest::Certificate::from_der(&der) {
-                        b = b.add_root_certificate(c);
-                    }
-                }
-            }
-            let resp = b.build()?.get(&reqURL).header("Authorization", format!("Bearer {}", token)).send().await?;
-            Ok(String::from_utf8_lossy(&resp.bytes().await?).into_owned())
-        })
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(anyhow::Error::from);
+        rt.and_then(|rt| rt.block_on(fetchRemote(reqURL, token, cas)))
     });
-    let v = handle.join().map_err(|_| anyhow!("remote environment lookup panicked"))??;
+    let v = joinLookup(handle.join())?;
     Ok((v, username, password))
 }
 
@@ -245,3 +252,6 @@ fn goAtoi(s: &str) -> Result<i64> {
         Ok(v as i64)
     }
 }
+#[cfg(test)]
+#[path = "env_tests.rs"]
+mod tests;

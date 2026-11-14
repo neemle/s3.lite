@@ -24,11 +24,13 @@ impl Reader {
 /// New returns a new random reader, seeded from the system.
 pub fn New() -> Reader {
     use rand::RngCore;
-    let mut seed = rand::thread_rng().next_u64();
-    if seed == 0 {
-        seed = 0x9E3779B97F4A7C15;
-    }
-    Reader { state: seed }
+    NewSeeded(rand::thread_rng().next_u64())
+}
+
+/// NewSeeded returns a reader that produces the same byte stream for the same seed (a zero seed, which would
+/// make the generator stick at zero, is replaced by a fixed constant).
+pub fn NewSeeded(seed: u64) -> Reader {
+    Reader { state: if seed == 0 { 0x9E3779B97F4A7C15 } else { seed } }
 }
 
 impl Read for Reader {

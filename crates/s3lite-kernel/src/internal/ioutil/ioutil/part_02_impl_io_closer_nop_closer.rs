@@ -167,6 +167,17 @@ pub const DirectioAlignSize: usize = 4096;
 // input writer *os.File not a generic io.Writer. Make sure to have
 // the file opened for writes with syscall.O_DIRECT flag.
 pub fn CopyAligned(w: &mut dyn Write, r: &mut dyn Read, alignedBuf: &mut [u8], totalSize: i64, file: &std::fs::File) -> Result<i64> {
+    copyAligned(w, r, alignedBuf, totalSize, &mut || disk::DisableDirectIO(file))
+}
+
+// copyAligned is CopyAligned with the "turn O_DIRECT off before the unaligned tail" step passed in.
+pub(crate) fn copyAligned(
+    w: &mut dyn Write,
+    r: &mut dyn Read,
+    alignedBuf: &mut [u8],
+    totalSize: i64,
+    disableDirectIO: &mut dyn FnMut() -> Result<()>,
+) -> Result<i64> {
     if totalSize == 0 {
         return Ok(0);
     }
@@ -217,7 +228,7 @@ pub fn CopyAligned(w: &mut dyn Write, r: &mut dyn Read, alignedBuf: &mut [u8], t
             // perform an amortized Fdatasync(fd) on the fd at
             // the end, this is performed by the caller before
             // closing 'w'.
-            disk::DisableDirectIO(file)?;
+            disableDirectIO()?;
 
             // buf is not aligned, hence use writeUnaligned()
             // for the remainder

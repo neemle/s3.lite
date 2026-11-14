@@ -58,7 +58,7 @@ impl Duration {
     }
 
     pub fn MarshalJSON(&self) -> Result<Vec<u8>> {
-        Ok(serde_json::to_vec(&self.String())?)
+        Ok(serde_json::to_vec(&self.String()).unwrap_or_default())
     }
 
     pub fn UnmarshalJSON(&mut self, data: &[u8]) -> Result<()> {

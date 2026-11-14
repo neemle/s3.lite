@@ -60,9 +60,13 @@ pub fn ParsePort(s: &str) -> Result<Port> {
 
 /// GetFreePort gets a free port from the operating system.
 pub fn GetFreePort() -> Result<Port> {
-    let l = std::net::TcpListener::bind("127.0.0.1:0")?;
-    let p = l.local_addr()?.port();
-    Ok(Port(p))
+    freePortOn("127.0.0.1:0")
+}
+
+// freePortOn binds `addr` and reports the port the OS picked.
+pub(super) fn freePortOn(addr: &str) -> Result<Port> {
+    let bound = std::net::TcpListener::bind(addr).and_then(|l| l.local_addr());
+    bound.map(|a| Port(a.port())).map_err(anyhow::Error::from)
 }
 
 /// MustGetFreePort gets a free port, panics on failure.
@@ -171,7 +175,7 @@ impl Host {
 
     /// MarshalJSON - converts Host into JSON data
     pub fn MarshalJSON(&self) -> Result<Vec<u8>> {
-        Ok(serde_json::to_vec(&self.String())?)
+        Ok(serde_json::to_vec(&self.String()).unwrap_or_default())
     }
 
     /// UnmarshalJSON - parses data into Host.

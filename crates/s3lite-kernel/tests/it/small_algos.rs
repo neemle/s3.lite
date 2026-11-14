@@ -83,18 +83,17 @@ async fn randreader_async_read_fills_the_buffer() {
 
 #[test]
 fn workers_new_validates_the_ticket_count() {
-    assert_eq!(workers::New(0).unwrap_err().to_string(), "n must be > 0");
-    assert_eq!(workers::New(-3i32).unwrap_err().to_string(), "n must be > 0");
+    assert_eq!(workers::New(0u64).unwrap_err().to_string(), "n must be > 0");
     // an unsigned value that does not fit i64
     assert_eq!(workers::New(u64::MAX).unwrap_err().to_string(), "n must be > 0");
-    let w = workers::New(3usize).unwrap();
+    let w = workers::New(3u64).unwrap();
     assert_eq!(w.Size(), 3);
     assert_eq!(format!("{w:?}"), "Workers{size: 3}");
 }
 
 #[tokio::test]
 async fn workers_take_give_wait_and_try_take() {
-    let w = std::sync::Arc::new(workers::New(2).unwrap());
+    let w = std::sync::Arc::new(workers::New(2u64).unwrap());
     w.Take().await;
     assert!(w.TryTake());
     assert!(!w.TryTake(), "both tickets are out");
@@ -121,7 +120,7 @@ async fn workers_take_give_wait_and_try_take() {
 
 #[test]
 fn workers_give_without_take_panics() {
-    let w = workers::New(1).unwrap();
+    let w = workers::New(1u64).unwrap();
     let msg = s3lite_testkit::catch_panic(|| w.Give()).unwrap_err();
     assert_eq!(msg, "Wait and Give mismatch");
 }
@@ -247,4 +246,26 @@ fn xtime_unmarshal_json_and_yaml_update_in_place() {
     assert_eq!(d.D(), std::time::Duration::from_secs(7 * 86_400));
     assert!(d.UnmarshalYAML("x").is_err());
     assert_eq!(d.D(), std::time::Duration::from_secs(7 * 86_400), "a failed parse leaves the value untouched");
+}
+
+#[test]
+fn seeded_readers_are_deterministic_and_a_zero_seed_is_replaced() {
+    let (mut a, mut b) = (randreader::NewSeeded(42), randreader::NewSeeded(42));
+    let (mut x, mut y) = (vec![0u8; 100], vec![0u8; 100]);
+    a.read_exact(&mut x).unwrap();
+    b.read_exact(&mut y).unwrap();
+    assert_eq!(x, y);
+    let mut c = randreader::NewSeeded(43);
+    let mut z = vec![0u8; 100];
+    c.read_exact(&mut z).unwrap();
+    assert_ne!(x, z);
+    // seed 0 would be a fixed point of xorshift: the stream must still move, and be the same every time
+    let mut zero = randreader::NewSeeded(0);
+    let mut out = vec![0u8; 64];
+    zero.read_exact(&mut out).unwrap();
+    assert!(out.iter().any(|b| *b != 0));
+    let mut again = randreader::NewSeeded(0);
+    let mut out2 = vec![0u8; 64];
+    again.read_exact(&mut out2).unwrap();
+    assert_eq!(out, out2);
 }

@@ -72,8 +72,8 @@ fn generic_pool_uses_new_when_empty_and_reuses_put_values() {
 
 #[test]
 fn generic_pool_without_new_hands_out_the_default_value() {
-    let p: Pool<String> = Pool::default();
-    assert_eq!(p.Get(), "");
-    p.Put("x".to_string());
-    assert_eq!(p.Get(), "x");
+    let p: Pool<Vec<u8>> = Pool::default();
+    assert_eq!(p.Get(), Vec::<u8>::new());
+    p.Put(vec![1]);
+    assert_eq!(p.Get(), vec![1]);
 }

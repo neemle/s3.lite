@@ -1,31 +1,51 @@
 use anyhow::anyhow;
+use futures::future::BoxFuture;
 use s3lite_kernel::domain::kernel::once::{Init, NewSingleton};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
+// The tests pass one closure type to `Do` / `DoWithContext` on purpose: every branch of the generic method is then
+// exercised by the same instantiation.
+type DoFn = Box<dyn FnOnce() -> anyhow::Result<()> + Send>;
+type CtxFn = Box<dyn FnOnce(CancellationToken) -> BoxFuture<'static, anyhow::Result<()>> + Send>;
+
+fn counted(calls: &Arc<AtomicUsize>, result: Option<&'static str>) -> DoFn {
+    let calls = calls.clone();
+    Box::new(move || {
+        calls.fetch_add(1, Ordering::SeqCst);
+        match result {
+            Some(msg) => Err(anyhow!(msg)),
+            None => Ok(()),
+        }
+    })
+}
+
+fn counted_ctx(calls: &Arc<AtomicUsize>, result: Option<&'static str>, expect_cancelled: bool) -> CtxFn {
+    let calls = calls.clone();
+    Box::new(move |c: CancellationToken| {
+        Box::pin(async move {
+            assert_eq!(c.is_cancelled(), expect_cancelled);
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            calls.fetch_add(1, Ordering::SeqCst);
+            match result {
+                Some(msg) => Err(anyhow!(msg)),
+                None => Ok(()),
+            }
+        })
+    })
+}
+
 #[test]
 fn init_do_runs_until_the_first_success() {
     let init = Init::default();
-    let calls = AtomicUsize::new(0);
+    let calls = Arc::new(AtomicUsize::new(0));
     // a failing call does not mark it done
-    let r = init.Do(|| {
-        calls.fetch_add(1, Ordering::SeqCst);
-        Err(anyhow!("boom"))
-    });
-    assert_eq!(r.unwrap_err().to_string(), "boom");
+    assert_eq!(init.Do(counted(&calls, Some("boom"))).unwrap_err().to_string(), "boom");
     // the next call runs again and succeeds
-    init.Do(|| {
-        calls.fetch_add(1, Ordering::SeqCst);
-        Ok(())
-    })
-    .unwrap();
+    init.Do(counted(&calls, None)).unwrap();
     // once done, f is never called again (even a failing one)
-    init.Do(|| {
-        calls.fetch_add(1, Ordering::SeqCst);
-        Err(anyhow!("never"))
-    })
-    .unwrap();
+    init.Do(counted(&calls, Some("never"))).unwrap();
     assert_eq!(calls.load(Ordering::SeqCst), 2);
 }
 
@@ -37,12 +57,13 @@ fn init_do_is_single_flight_across_threads() {
         .map(|_| {
             let (init, calls) = (init.clone(), calls.clone());
             std::thread::spawn(move || {
-                init.Do(|| {
+                let c = calls.clone();
+                let slow: DoFn = Box::new(move || {
                     std::thread::sleep(std::time::Duration::from_millis(10));
-                    calls.fetch_add(1, Ordering::SeqCst);
+                    c.fetch_add(1, Ordering::SeqCst);
                     Ok(())
-                })
-                .unwrap();
+                });
+                init.Do(slow).unwrap();
             })
         })
         .collect();
@@ -55,24 +76,32 @@ fn init_do_is_single_flight_across_threads() {
 #[tokio::test]
 async fn init_do_with_context_passes_the_token_and_retries_after_failure() {
     let init = Init::default();
+    let calls = Arc::new(AtomicUsize::new(0));
     let ctx = CancellationToken::new();
-    let first = init
-        .DoWithContext(ctx.clone(), |c| async move {
-            assert!(!c.is_cancelled());
-            Err(anyhow!("not yet"))
-        })
-        .await;
+    let first = init.DoWithContext(ctx.clone(), counted_ctx(&calls, Some("not yet"), false)).await;
     assert_eq!(first.unwrap_err().to_string(), "not yet");
     ctx.cancel();
     // the token handed to f is the caller's one
-    init.DoWithContext(ctx.clone(), |c| async move {
-        assert!(c.is_cancelled());
-        Ok(())
-    })
-    .await
-    .unwrap();
+    init.DoWithContext(ctx.clone(), counted_ctx(&calls, None, true)).await.unwrap();
     // done: the closure does not run again
-    init.DoWithContext(ctx, |_| async { Err(anyhow!("never")) }).await.unwrap();
+    init.DoWithContext(ctx, counted_ctx(&calls, Some("never"), true)).await.unwrap();
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn concurrent_do_with_context_runs_the_function_once() {
+    let init = Arc::new(Init::default());
+    let calls = Arc::new(AtomicUsize::new(0));
+    let hs: Vec<_> = (0..6)
+        .map(|_| {
+            let (init, calls) = (init.clone(), calls.clone());
+            tokio::spawn(async move { init.DoWithContext(CancellationToken::new(), counted_ctx(&calls, None, false)).await })
+        })
+        .collect();
+    for h in hs {
+        h.await.unwrap().unwrap();
+    }
+    assert_eq!(calls.load(Ordering::SeqCst), 1, "the callers that waited on the lock saw it done");
 }
 
 #[tokio::test]
@@ -95,7 +124,7 @@ async fn singleton_blocks_get_until_set() {
 
 #[tokio::test]
 async fn singleton_can_be_set_to_none() {
-    let s = NewSingleton::<u8>();
+    let s = NewSingleton::<String>();
     s.Set(None);
     assert!(s.IsSet());
     assert!(s.Get().await.is_none());
@@ -104,9 +133,9 @@ async fn singleton_can_be_set_to_none() {
 
 #[test]
 fn singleton_second_set_panics() {
-    let s = NewSingleton::<u8>();
-    s.Set(Some(Arc::new(1)));
-    let msg = s3lite_testkit::catch_panic(|| s.Set(Some(Arc::new(2)))).unwrap_err();
+    let s = NewSingleton::<String>();
+    s.Set(Some(Arc::new("one".to_string())));
+    let msg = s3lite_testkit::catch_panic(|| s.Set(Some(Arc::new("two".to_string())))).unwrap_err();
     assert_eq!(msg, "close of closed channel");
     assert!(s.IsSet());
 }

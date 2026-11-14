@@ -32,10 +32,8 @@ pub fn New<N: TryInto<i64>>(n: N) -> Result<Workers> {
 impl Workers {
     /// Take a worker ticket, waits until a ticket becomes available.
     pub async fn Take(&self) {
-        match self.sem.acquire().await {
-            Ok(p) => p.forget(),
-            Err(_) => {}
-        }
+        // the semaphore is never closed, so acquiring cannot fail
+        let _ = self.sem.acquire().await.map(|p| p.forget());
     }
 
     /// Give a worker ticket back.

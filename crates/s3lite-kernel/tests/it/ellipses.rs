@@ -107,3 +107,24 @@ fn arg_expander_edge_cases() {
     assert_eq!(ArgPattern::default().Total(), 1);
     assert!(ArgPattern::default().Expand().is_empty());
 }
+
+#[test]
+fn three_ranges_expand_from_the_right() {
+    let p = FindEllipsesPatterns("http://h{1...2}/d{a...b}/x{1...3}").unwrap();
+    assert_eq!(p.len(), 3);
+    assert_eq!(p[0], Pattern { Prefix: String::new(), Suffix: String::new(), Seq: seq(&["1", "2", "3"]) });
+    assert_eq!(p[1], Pattern { Prefix: String::new(), Suffix: "/x".into(), Seq: seq(&["a", "b"]) });
+    assert_eq!(p[2], Pattern { Prefix: "http://h".into(), Suffix: "/d".into(), Seq: seq(&["1", "2"]) });
+    assert_eq!(p.Total(), 12);
+    // three list groups behave the same way
+    let l = FindListPatterns("{a,b}-{c,d}-{e,f}").unwrap();
+    assert_eq!(l.len(), 3);
+    assert_eq!(l.Total(), 8);
+}
+
+#[test]
+fn an_invalid_range_in_the_rightmost_group_is_reported() {
+    assert_eq!(FindEllipsesPatterns("x{1...2}/y{3...1}").unwrap_err().to_string(), "incorrect range start 3 cannot be bigger than end 1");
+    // a trailing group that is not a valid list is left over in the suffix and rejected
+    assert!(FindListPatterns("x{a,b}/y{c}").unwrap_err().to_string().starts_with("invalid ellipsis format in (x{a,b}/y{c})"));
+}

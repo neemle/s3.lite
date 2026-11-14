@@ -120,7 +120,6 @@ async fn force_unlock_clears_any_state() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn drlocker_takes_the_read_side() {
-    use s3lite_gostd::vendor::sync::Locker;
     let m = Arc::new(NewLRWMutex());
     let l = m.DRLocker();
     let l2 = m.DRLocker();
@@ -134,6 +133,17 @@ async fn drlocker_takes_the_read_side() {
     m.Unlock();
 }
 
+/// ten read-modify-write rounds under the write lock (the yield between read and write would lose updates without it)
+async fn bump(m: Arc<LRWMutex>, counter: Arc<parking_lot::Mutex<u32>>) {
+    for _ in 0..10 {
+        m.Lock().await;
+        let v = *counter.lock();
+        tokio::task::yield_now().await;
+        *counter.lock() = v + 1;
+        m.Unlock();
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn many_tasks_increment_a_counter_under_the_write_lock() {
     let m = Arc::new(NewLRWMutex());
@@ -141,15 +151,7 @@ async fn many_tasks_increment_a_counter_under_the_write_lock() {
     let mut hs = Vec::new();
     for _ in 0..8 {
         let (m, counter) = (m.clone(), counter.clone());
-        hs.push(tokio::spawn(async move {
-            for _ in 0..10 {
-                m.Lock().await;
-                let v = *counter.lock();
-                tokio::task::yield_now().await;
-                *counter.lock() = v + 1;
-                m.Unlock();
-            }
-        }));
+        hs.push(tokio::spawn(bump(m, counter)));
     }
     for h in hs {
         h.await.unwrap();

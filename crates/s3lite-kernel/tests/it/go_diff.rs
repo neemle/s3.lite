@@ -1,4 +1,5 @@
 //! Differential tests of the kernel shims (DOS-83 shim fidelity audit).
+#![allow(non_snake_case, clippy::too_many_lines, clippy::cognitive_complexity)] // moved as is (original names)
 //!
 //! The fixtures under tests/fixtures/go_pkgdiff/ are produced by small Go programs that import the REAL module
 //! (pkg/ v3.16.1, the version pinned by go-src/go.mod) and print the results for a fixed

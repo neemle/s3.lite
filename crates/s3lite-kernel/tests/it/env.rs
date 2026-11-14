@@ -211,3 +211,20 @@ fn remote_lookup_rejects_bad_urls() {
     assert!(getEnvValueFromHTTP("::not a url::", "K").unwrap_err().to_string().starts_with("parse "));
     assert!(getEnvValueFromHTTP("env://[bad", "K").unwrap_err().to_string().starts_with("parse "));
 }
+
+#[test]
+fn a_response_cut_short_is_an_error_not_a_partial_value() {
+    let _g = guard();
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    let h = std::thread::spawn(move || {
+        let (mut s, _) = l.accept().unwrap();
+        let mut b = [0u8; 1024];
+        let _ = s.read(&mut b);
+        // promises 100 bytes, delivers 5, then hangs up
+        write!(s, "HTTP/1.1 200 OK\r\nContent-Length: 100\r\nConnection: close\r\n\r\nhello").unwrap();
+    });
+    let e = getEnvValueFromHTTP(&format!("env://u:p@127.0.0.1:{port}/x"), "K").unwrap_err();
+    assert!(!e.to_string().is_empty());
+    h.join().unwrap();
+}

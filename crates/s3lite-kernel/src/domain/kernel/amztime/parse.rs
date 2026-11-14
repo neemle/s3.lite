@@ -31,7 +31,8 @@ pub static ErrMalformedDate: s3lite_gostd::vendor::errors::SentinelErr =
 /// the name must be a valid abbreviated weekday but is never checked against the date.
 fn strip_weekday(s: &str) -> Option<&str> {
     const DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-    let (day, rest) = (s.get(..3)?, s.get(3..)?);
+    let day = s.get(..3)?;
+    let rest = &s[3..]; // the boundary at 3 was just checked
     if !DAYS.contains(&day) {
         return None;
     }
@@ -92,16 +93,13 @@ pub const httpTimeFormats: &[&str] = &[
 /// extension for http.TimeFormat - return time might be zero
 /// if the timeStr is invalid.
 pub fn ParseHeader(timeStr: &str) -> Result<crate::domain::kernel::gotime::Time> {
-    for dateFormat in httpTimeFormats {
-        let (layout, s) = match dateFormat.strip_prefix("%a, ") {
-            Some(l) => match strip_weekday(timeStr) {
-                Some(rest) => (l, rest),
-                None => continue,
-            },
-            None => (*dateFormat, timeStr),
-        };
-        if let Ok(t) = NaiveDateTime::parse_from_str(s, layout) {
-            return Ok(crate::domain::kernel::gotime::Time(Utc.from_utc_datetime(&t)));
+    // every layout of httpTimeFormats starts with the "%a, " weekday element
+    if let Some(rest) = strip_weekday(timeStr) {
+        for dateFormat in httpTimeFormats {
+            let layout = dateFormat.strip_prefix("%a, ").unwrap_or(dateFormat);
+            if let Ok(t) = NaiveDateTime::parse_from_str(rest, layout) {
+                return Ok(crate::domain::kernel::gotime::Time(Utc.from_utc_datetime(&t)));
+            }
         }
     }
     Err(anyhow!("malformed date"))

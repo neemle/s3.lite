@@ -134,18 +134,10 @@ pub fn HasList(arg: &str) -> bool {
 // `{1...64}`
 // `{33...64}`
 fn parseEllipsesRange(pattern: &str) -> Result<Vec<String>> {
-    if !pattern.contains(openBraces) {
-        return Err(anyhow!("invalid argument"));
-    }
-    if !pattern.contains(closeBraces) {
-        return Err(anyhow!("invalid argument"));
-    }
-    let pattern = pattern.strip_prefix(openBraces).unwrap_or(pattern);
-    let pattern = pattern.strip_suffix(closeBraces).unwrap_or(pattern);
-    let parts: Vec<&str> = pattern.split(ellipses).collect();
-    if parts.len() != 2 {
-        return Err(anyhow!("invalid argument"));
-    }
+    // `pattern` is the `{N...M}` capture of regexpEllipses: both braces and exactly one ellipsis are guaranteed
+    let inner = &pattern[1..pattern.len() - 1];
+    let (first, second) = inner.split_once(ellipses).unwrap_or((inner, ""));
+    let parts = [first, second];
     let mut hexadecimal = false;
     let start = match parseUintGo(parts[0], 10) {
         Ok(v) => v,
@@ -210,23 +202,15 @@ fn findPatterns(
         // We throw an error if arg doesn't have any recognizable ellipses pattern.
         return Err(invalid(arg));
     };
-    let mut parts: Option<[String; 3]> = Some(captureParts(&caps));
-    let mut patternFound = re.is_match(&parts.as_ref().unwrap()[0]);
-    while patternFound {
-        let p = parts.as_ref().unwrap();
-        let seq = patternParser(&p[1])?;
-        patterns.push(Pattern { Prefix: String::new(), Suffix: p[2].clone(), Seq: seq });
-        parts = re.captures(&p[0]).map(|c| captureParts(&c));
-        if let Some(np) = &parts {
-            patternFound = re.is_match(&np[0]);
-            continue;
-        }
-        break;
+    let mut parts: [String; 3] = captureParts(&caps);
+    while re.is_match(&parts[0]) {
+        let seq = patternParser(&parts[1])?;
+        patterns.push(Pattern { Prefix: String::new(), Suffix: parts[2].clone(), Seq: seq });
+        // the prefix matched, so it has a capture of its own
+        parts = re.captures(&parts[0]).map(|c| captureParts(&c)).unwrap_or_default();
     }
-    if let Some(p) = &parts {
-        let seq = patternParser(&p[1])?;
-        patterns.push(Pattern { Prefix: p[0].clone(), Suffix: p[2].clone(), Seq: seq });
-    }
+    let seq = patternParser(&parts[1])?;
+    patterns.push(Pattern { Prefix: parts[0].clone(), Suffix: parts[2].clone(), Seq: seq });
     // Check if any of the prefix or suffixes now have flower braces
     // left over, in such a case we generally think that there is
     // perhaps a typo in users input and error out accordingly.
@@ -243,14 +227,8 @@ fn findPatterns(
 
 // Parses a list pattern of following style `{1,3,4}`
 fn parseListRange(pattern: &str) -> Result<Vec<String>> {
-    if !pattern.starts_with(openBraces) {
-        return Err(anyhow!("invalid argument"));
-    }
-    if !pattern.ends_with(closeBraces) {
-        return Err(anyhow!("invalid argument"));
-    }
-    let p = pattern.strip_prefix(openBraces).unwrap_or(pattern);
-    let p = p.strip_suffix(closeBraces).unwrap_or(p);
+    // `pattern` is the `{a,b,..}` capture of regexpList, braces included
+    let p = &pattern[1..pattern.len() - 1];
     let seq: Vec<String> = p.split(',').map(|s| s.to_string()).collect();
     if seq.len() < 2 {
         return Err(anyhow!("invalid argument"));
