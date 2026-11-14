@@ -393,3 +393,17 @@ pub fn newIamCache() -> iamCache {
         iamGroupPolicyMap: Arc::new(xsync::NewMapOf::<String, MappedPolicy>()),
     }
 }
+
+/// registerIamAnyTypes registers the IAM persisted types (this file, cmd/iam-revision.go loadIAMRevision) with the
+/// dynamic `MarshalAny`/`UnmarshalAny` registry of `vendor::json`; idempotent, called by the stores before first use.
+pub fn registerIamAnyTypes() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        jsoniter::RegisterAny::<UserIdentity>();
+        jsoniter::RegisterAny::<GroupInfo>();
+        jsoniter::RegisterAny::<MappedPolicy>();
+        jsoniter::RegisterAny::<PolicyDoc>();
+        jsoniter::RegisterAny::<iamFormat>();
+        jsoniter::RegisterAny::<iamRevision>();
+    });
+}

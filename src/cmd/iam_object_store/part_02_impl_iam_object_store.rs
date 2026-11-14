@@ -34,6 +34,7 @@ impl IAMObjectStore {
             // What a single drive reports for the same key.
             return Err(ObjectNameInvalid { Bucket: sysMetaBucket.to_string(), Object: objPath.to_string(), ..Default::default() }.into());
         }
+        registerIamAnyTypes();
         let mut data = jsoniter::MarshalAny(item)?; // jsoniter.ConfigCompatibleWithStandardLibrary
         let plain = data.clone();
         let gkms = GlobalKMS.read().clone();
@@ -70,6 +71,7 @@ impl IAMObjectStore {
         let iamOS = self;
         let (data, _, err) = iamOS.loadIAMConfigBytesWithMetadata(ctx, objPath).await;
         err?;
+        registerIamAnyTypes();
         return jsoniter::UnmarshalAny(&data, item); // jsoniter.ConfigCompatibleWithStandardLibrary
     }
 

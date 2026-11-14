@@ -24,6 +24,7 @@ impl IAMEtcdStore {
     }
 
     pub async fn saveIAMConfig(&self, ctx: &Context, item: &(dyn Any + Send + Sync), itemPath: &str, opts: Vec<options>) -> Result<()> {
+        registerIamAnyTypes();
         let mut data = json::MarshalAny(item)?;
         let plain = data.clone();
         let gkms = GlobalKMS.read().clone();
@@ -40,11 +41,13 @@ impl IAMEtcdStore {
     pub async fn decodeIAMConfig(&self, ctx: &Context, item: &mut (dyn Any + Send + Sync), data: &[u8], path: &str) -> Result<()> {
         let data = decryptData(ctx, data, path).await?;
         self.index.observe(path, &data);
+        registerIamAnyTypes();
         return json::UnmarshalAny(&data, item);
     }
 
     pub async fn loadIAMConfig(&self, ctx: &Context, item: &mut (dyn Any + Send + Sync), path: &str) -> Result<()> {
         let data = self.loadIAMConfigBytes(ctx, path).await?;
+        registerIamAnyTypes();
         return json::UnmarshalAny(&data, item);
     }
 

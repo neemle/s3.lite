@@ -356,7 +356,7 @@ pub struct Config {
     /// NameToCertificate maps from a certificate name to an element of Certificates.
     pub NameToCertificate: std::collections::HashMap<String, Certificate>,
     /// GetCertificate returns a Certificate based on the given ClientHelloInfo.
-    pub GetCertificate: Option<crate::pkg::certs::GetCertificateFunc>,
+    pub GetCertificate: Option<super::certs_types::GetCertificateFunc>,
     /// GetClientCertificate, if not nil, is called when a server requests a certificate from a client.
     pub GetClientCertificate: Option<Arc<dyn Fn(&CertificateRequestInfo) -> Result<Certificate> + Send + Sync>>,
     /// GetConfigForClient, if not nil, is called after a ClientHello is received from a client.

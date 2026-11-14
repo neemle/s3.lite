@@ -41,14 +41,6 @@ impl<T: FileInfo + ?Sized> FileInfo for &T {
     fn IsDir(&self) -> bool { (**self).IsDir() }
 }
 
-impl FileInfo for crate::cmd::dummyFileInfo {
-    fn Name(&self) -> String { self.name.clone() }
-    fn Size(&self) -> i64 { self.size }
-    fn Mode(&self) -> u32 { u32::from(self.mode.clone()) }
-    fn ModTime(&self) -> crate::domain::kernel::gotime::Time { self.modTime }
-    fn IsDir(&self) -> bool { self.isDir }
-}
-
 pub(super) const ModeDir: u32 = 1 << 31;
 
 /// FileHeader describes a file within a ZIP file.

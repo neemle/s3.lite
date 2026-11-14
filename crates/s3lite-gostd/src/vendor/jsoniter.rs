@@ -22,6 +22,11 @@ pub static ConfigCompatibleWithStandardLibrary: API = API { escapeHTML: true, so
 pub static ConfigDefault: API = API { escapeHTML: true, sortMapKeys: false };
 pub static ConfigFastest: API = API { escapeHTML: false, sortMapKeys: false };
 
+/// RegisterAny makes values of type T usable with MarshalAny/UnmarshalAny (see `json::RegisterAny`).
+pub fn RegisterAny<T: serde::Serialize + DeserializeOwned + Send + Sync + 'static>() {
+    json::RegisterAny::<T>()
+}
+
 impl API {
     pub fn Froze(&self) -> API {
         *self

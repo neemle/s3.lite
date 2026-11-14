@@ -781,13 +781,19 @@ impl crate::vendor::net_http::RoundTripper for netHttpAdapter {
     }
 }
 
-impl crate::vendor::net_http::IntoRoundTripper for Arc<dyn RoundTripper> {
+/// Adapter into the Go `net/http` RoundTripper of the gostd crate (the `IntoRoundTripper` impls for these two types
+/// cannot live here: trait and `Arc<dyn RoundTripper>` are both foreign to either crate).
+pub trait IntoNetRoundTripper {
+    fn into_round_tripper(self) -> Arc<dyn crate::vendor::net_http::RoundTripper>;
+}
+
+impl IntoNetRoundTripper for Arc<dyn RoundTripper> {
     fn into_round_tripper(self) -> Arc<dyn crate::vendor::net_http::RoundTripper> {
         Arc::new(netHttpAdapter(self))
     }
 }
 
-impl crate::vendor::net_http::IntoRoundTripper for Option<Arc<dyn RoundTripper>> {
+impl IntoNetRoundTripper for Option<Arc<dyn RoundTripper>> {
     fn into_round_tripper(self) -> Arc<dyn crate::vendor::net_http::RoundTripper> {
         match self {
             Some(t) => Arc::new(netHttpAdapter(t)),

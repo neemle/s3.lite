@@ -252,3 +252,6 @@ pub fn WaitPipe() -> (PipeReader, PipeWriter) {
     let pw = PipeWriter { PipeWriter: w, once: std::sync::Once::new(), done: Box::new(move || wg_done.Done()) };
     (pr, pw)
 }
+
+// Go-style io.Reader adapter for the pipe reader (kept here: the trait lives in the gostd crate, the type in this one).
+crate::impl_io_Reader_std!(PipeReader);

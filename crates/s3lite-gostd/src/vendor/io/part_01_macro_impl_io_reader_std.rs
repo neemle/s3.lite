@@ -131,8 +131,13 @@ pub trait ReadCloser: Send + Sync {
     fn Close(&self) -> Result<()>;
 }
 
+/// io.Closer (the Rust-side stand-in the ioutil helpers are built on; re-exported by `internal::ioutil`).
+pub trait IoCloser {
+    fn Close(&mut self) -> Result<()>;
+}
+
 /// io.ReadSeekCloser
-pub trait ReadSeekCloser: std::io::Read + crate::internal::ioutil::IoCloser + Send {
+pub trait ReadSeekCloser: std::io::Read + IoCloser + Send {
     fn Seek(&mut self, offset: i64, whence: i32) -> Result<i64>;
 }
 

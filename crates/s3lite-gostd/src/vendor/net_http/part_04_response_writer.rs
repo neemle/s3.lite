@@ -217,13 +217,13 @@ pub struct ResponseWriterHandle {
 }
 
 impl ResponseWriterHandle {
-    pub(crate) fn wrap(w: &mut dyn ResponseWriter) -> ResponseWriterHandle {
+    pub fn wrap(w: &mut dyn ResponseWriter) -> ResponseWriterHandle {
         // SAFETY: lifetime erasure; see HandleInner. `invalidate` is called when the handler call completes.
         let p: *mut (dyn ResponseWriter + 'static) = unsafe { std::mem::transmute::<&mut dyn ResponseWriter, *mut (dyn ResponseWriter + 'static)>(w) };
         ResponseWriterHandle { inner: Arc::new(HandleInner { ptr: Mutex::new(Some(p)) }) }
     }
 
-    pub(crate) fn invalidate(&self) {
+    pub fn invalidate(&self) {
         *self.inner.ptr.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
 

@@ -156,7 +156,7 @@ impl<W: std::io::Write + ?Sized> ByteSink for W {
     }
 }
 
-impl<'a, 'b> ByteSink for &'a mut (dyn crate::internal::http::ResponseWriter + 'b) {
+impl<'a, 'b> ByteSink for &'a mut (dyn crate::vendor::net_http::ResponseWriter + 'b) {
     fn sink_write(&mut self, p: &[u8]) -> Result<()> {
         let mut off = 0;
         while off < p.len() {

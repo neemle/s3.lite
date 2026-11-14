@@ -65,20 +65,20 @@ impl Stream {
 
     /// EncryptWriter returns a new EncryptWriter which encrypts everything written to it and writes the
     /// ciphertext to w. The writer must be closed to flush the final fragment.
-    pub fn EncryptWriter(self: &Stream, w: &mut dyn crate::internal::http::ResponseWriter, nonce: &[u8], associatedData: Option<&[u8]>) -> EncryptWriter {
+    pub fn EncryptWriter(self: &Stream, w: &mut dyn crate::vendor::net_http::ResponseWriter, nonce: &[u8], associatedData: Option<&[u8]>) -> EncryptWriter {
         if nonce.len() != self.NonceSize() {
             panic!("sio: invalid nonce size");
         }
         // SAFETY: the Go original keeps `w` for as long as the writer lives; the caller guarantees `w` outlives
         // the EncryptWriter (it is closed before the handler returns).
-        let w: &'static mut (dyn crate::internal::http::ResponseWriter + 'static) = unsafe { std::mem::transmute(w) };
+        let w: &'static mut (dyn crate::vendor::net_http::ResponseWriter + 'static) = unsafe { std::mem::transmute(w) };
         let cipher = match &self.cipher {
             Cipher::Aes(c) => Cipher::Aes(c.clone()),
             Cipher::ChaCha(c) => Cipher::ChaCha(c.clone()),
         };
         EncryptWriter {
             inner: Arc::new(Mutex::new(encInner {
-                w: w as *mut (dyn crate::internal::http::ResponseWriter + 'static),
+                w: w as *mut (dyn crate::vendor::net_http::ResponseWriter + 'static),
                 cipher,
                 bufSize: self.bufSize,
                 nonce: nonce.to_vec(),
@@ -92,7 +92,7 @@ impl Stream {
 }
 
 struct encInner {
-    w: *mut (dyn crate::internal::http::ResponseWriter + 'static),
+    w: *mut (dyn crate::vendor::net_http::ResponseWriter + 'static),
     cipher: Cipher,
     bufSize: usize,
     nonce: Vec<u8>,

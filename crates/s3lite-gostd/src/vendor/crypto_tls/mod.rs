@@ -7,6 +7,7 @@ mod part_01_version_tls10;
 mod part_02_impl_debug_config;
 pub use part_01_version_tls10::*;
 pub use part_02_impl_debug_config::*;
-// Rust-only: the certificate manager types crypto/tls.Config callbacks are expressed with (and the manager itself,
-// whose Go counterpart is built on tls.LoadX509KeyPair); lets internal/http reach them through its tls import.
-pub use crate::pkg::certs::{ClientHelloInfo, GetCertificateFunc, GetClientCertificateFunc, GetRootCAs, Manager, NewManager};
+// Rust-only: the certificate types crypto/tls.Config callbacks are expressed with (the manager that produces them is
+// pkg::certs). The explicit re-export shadows the Go-shaped `ClientHelloInfo` of part_01 as before.
+mod certs_types;
+pub use certs_types::{ClientHelloInfo, GetCertificateFunc, GetClientCertificateFunc, TlsCertificate};

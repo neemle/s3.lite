@@ -12,17 +12,8 @@ use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 /// password protected.
 pub const EnvCertPassword: &str = "MINIO_CERT_PASSWD";
 
-/// Rust stand-in for Go's `tls.Certificate`: DER cert chain + PKCS8/PKCS1/SEC1 private key.
-pub struct TlsCertificate {
-    pub Certificate: Vec<CertificateDer<'static>>,
-    pub PrivateKey: Option<PrivateKeyDer<'static>>,
-}
-
-impl Default for TlsCertificate {
-    fn default() -> Self {
-        TlsCertificate { Certificate: Vec::new(), PrivateKey: None }
-    }
-}
+/// Rust stand-in for Go's `tls.Certificate` (defined in the gostd crate, `vendor::crypto_tls`).
+pub use s3lite_gostd::vendor::crypto_tls::TlsCertificate;
 
 /// ParsePublicCertFile - parses public cert into its *x509.Certificate equivalent.
 /// TODO(port): returns DER bytes of each certificate (x509.Certificate -> parse with

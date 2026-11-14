@@ -1,5 +1,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 pub mod prelude;
+// Go-io adapter macros live in the gostd crate; the old `crate::impl_io_*!` paths keep working.
+pub use s3lite_gostd::{impl_io_Reader_async, impl_io_Reader_std, impl_io_Writer_std};
 pub mod cmd;
 pub mod internal;
 pub mod vendor;

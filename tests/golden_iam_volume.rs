@@ -189,6 +189,8 @@ fn format_json_v3() {
 
 #[test]
 fn iam_identity_and_policy_files() {
+    // the IAM types are registered with the dynamic json registry by the iam stores; this test bypasses them
+    s3lite::cmd::registerIamAnyTypes();
     for name in VOLS {
         let v = volume(name);
         let kms = kms_for(name);

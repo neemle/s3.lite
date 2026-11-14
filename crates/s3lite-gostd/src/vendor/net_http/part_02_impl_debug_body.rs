@@ -160,7 +160,7 @@ impl Read for &Body {
     }
 }
 
-impl crate::internal::ioutil::IoCloser for Body {
+impl crate::vendor::io::IoCloser for Body {
     fn Close(&mut self) -> Result<()> {
         Body::Close(&*self)
     }
@@ -258,8 +258,8 @@ pub struct Request {
     pub Pattern: String,
     pub ctx: Option<Context>,
     /// Path variables set by `mux::Router` (see `mux::Vars`).
-    pub(crate) muxVars: StdHashMap<String, String>,
-    pub(crate) muxRoute: String,
+    pub muxVars: StdHashMap<String, String>,
+    pub muxRoute: String,
 }
 
 /// Anything that can supply a request context to NewRequestWithContext / WithContext.

@@ -133,7 +133,7 @@ impl<'a> Decoder<'a> {
 // ---------------------------------------------------------------------------
 // MarshalAny / UnmarshalAny: dynamic typed (de)serialization for Go `any` values.
 // Go resolves the concrete type through reflection; here concrete types are
-// registered with RegisterAny (the IAM stored types are registered by default).
+// registered with RegisterAny (the IAM stored types are registered by the iam stores).
 // ---------------------------------------------------------------------------
 
 pub(super) type AnyEnc = fn(&(dyn Any + Send + Sync)) -> Option<Result<Vec<u8>>>;
@@ -170,14 +170,8 @@ pub(super) fn ensure_builtin() {
         reg.push((any_enc::<Vec<u8>>, any_dec::<Vec<u8>>));
         reg.push((any_enc::<HashMap<String, String>>, any_dec::<HashMap<String, String>>));
         reg.push((any_enc::<HashMap<String, Value>>, any_dec::<HashMap<String, Value>>));
-        // IAM persisted types (cmd/iam-store.go).
-        reg.push((any_enc::<crate::cmd::UserIdentity>, any_dec::<crate::cmd::UserIdentity>));
-        reg.push((any_enc::<crate::cmd::GroupInfo>, any_dec::<crate::cmd::GroupInfo>));
-        reg.push((any_enc::<crate::cmd::MappedPolicy>, any_dec::<crate::cmd::MappedPolicy>));
-        reg.push((any_enc::<crate::cmd::PolicyDoc>, any_dec::<crate::cmd::PolicyDoc>));
-        reg.push((any_enc::<crate::cmd::iamFormat>, any_dec::<crate::cmd::iamFormat>));
-        // Revision metadata read before every IAM write (cmd/iam-revision.go loadIAMRevision).
-        reg.push((any_enc::<crate::cmd::iamRevision>, any_dec::<crate::cmd::iamRevision>));
+        // The IAM persisted types (cmd/iam-store.go, cmd/iam-revision.go) are registered by the iam stores
+        // themselves (`cmd::registerIamAnyTypes`), they are not known to this crate.
     });
 }
 

@@ -304,12 +304,10 @@ impl_io_Reader_std!(
     crate::vendor::multipart::Part,
     crate::vendor::bytes_pkg::Buffer,
     crate::vendor::bytes_pkg::Reader,
-    crate::internal::ioutil::PipeReader,
 );
 impl_io_Reader_async!(
     crate::vendor::net_http::Body,
-    crate::internal::etag::wrapReader,
-    crate::internal::etag::Reader,
+    dyn tokio::io::AsyncRead + Send + Unpin,
 );
 impl_io_Writer_std!(
     crate::vendor::bytes_pkg::Buffer,
