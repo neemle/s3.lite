@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
 use tokio::sync::mpsc;
 use crate::vendor::context;
 use crate::vendor::time;
-use crate::vendor::xxh3;
+use xxhash_rust::xxh3::xxh3_64;
 use crate::madmin;
 use crate::s3_client::pkg::tags;
 use crate::internal::amztime;
@@ -163,25 +163,25 @@ pub struct freeVersionTask {
 
 impl freeVersionTask {
     pub fn OpHash(&self) -> u64 {
-        return xxh3::HashString(&(self.ObjectInfo.TransitionedObject.Tier.clone() + &self.ObjectInfo.TransitionedObject.Name));
+        return xxh3_64((self.ObjectInfo.TransitionedObject.Tier.clone() + &self.ObjectInfo.TransitionedObject.Name).as_bytes());
     }
 }
 
 impl noncurrentVersionsTask {
     pub fn OpHash(&self) -> u64 {
-        return xxh3::HashString(&(self.bucket.clone() + &self.versions[0].ObjectName));
+        return xxh3_64((self.bucket.clone() + &self.versions[0].ObjectName).as_bytes());
     }
 }
 
 impl jentry {
     pub fn OpHash(&self) -> u64 {
-        return xxh3::HashString(&(self.Bucket.clone() + &self.Object + &self.TierName + &self.RemoteObject + &self.RemoteVersionID));
+        return xxh3_64((self.Bucket.clone() + &self.Object + &self.TierName + &self.RemoteObject + &self.RemoteVersionID).as_bytes());
     }
 }
 
 impl expiryTask {
     pub fn OpHash(&self) -> u64 {
-        return xxh3::HashString(&(self.objInfo.Bucket.clone() + &self.objInfo.Name));
+        return xxh3_64((self.objInfo.Bucket.clone() + &self.objInfo.Name).as_bytes());
     }
 }
 

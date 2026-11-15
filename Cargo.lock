@@ -5364,7 +5364,6 @@ dependencies = [
  "uuid",
  "windows-sys 0.59.0",
  "x509-parser 0.16.0",
- "xxhash-rust",
  "zstd",
 ]
 

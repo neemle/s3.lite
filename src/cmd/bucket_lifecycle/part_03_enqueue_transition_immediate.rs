@@ -10,7 +10,7 @@ use crate::vendor::io;
 use crate::vendor::net_http as http;
 use crate::vendor::strconv;
 use crate::vendor::time;
-use crate::vendor::xxh3;
+use xxhash_rust::xxh3::xxh3_64;
 use crate::madmin;
 use crate::s3_client::pkg::tags;
 use crate::internal::amztime;
@@ -150,7 +150,7 @@ pub async fn expireTransitionedObject(ctx: &context::Context, objectAPI: Arc<dyn
 pub fn genTransitionObjName(bucket: &str) -> Result<String> {
     let u = uuid::Uuid::new_v4();
     let us = u.to_string();
-    let hash = xxh3::HashString(&pathJoin(&[&globalDeploymentID(), bucket]));
+    let hash = xxh3_64(pathJoin(&[&globalDeploymentID(), bucket]).as_bytes());
     let obj = format!("{}/{}/{}/{}", strconv::FormatUint(hash, 16), &us[0..2], &us[2..4], us);
     return Ok(obj);
 }

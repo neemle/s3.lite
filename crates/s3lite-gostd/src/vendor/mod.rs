@@ -103,7 +103,6 @@ pub mod x509;
 pub mod xattr;
 pub mod xml;
 pub mod xsync;
-pub mod xxh3;
 pub mod xxml;
 pub mod yaml;
 pub mod zip;

@@ -13,7 +13,7 @@ use crate::vendor::net_http as http;
 use crate::vendor::context;
 use crate::vendor::os;
 use crate::vendor::klauspost_zip as zip;
-use crate::vendor::xxh3;
+use xxhash_rust::xxh3::xxh3_64;
 use crate::madmin;
 use crate::madmin::estream;
 use crate::madmin::logger::log;
@@ -177,18 +177,18 @@ pub fn getTLSInfo() -> madmin::TLSInfo {
                 Ok(c) => c,
                 Err(_) => continue,
             };
-            let mut check: u64 = xxh3::Hash(&c.Issuer.Raw);
+            let mut check: u64 = xxh3_64(&c.Issuer.Raw);
             // TODO(compile): x509 Certificate has no RawSubjectPublicKeyInfo/IPAddresses; hash Subject DER instead.
-            check ^= xxh3::Hash(&c.Subject.Raw);
+            check ^= xxh3_64(&c.Subject.Raw);
             // We XOR, so order doesn't matter.
             for v in c.DNSNames.iter() {
-                check ^= xxh3::HashString(v);
+                check ^= xxh3_64(v.as_bytes());
             }
             for v in c.EmailAddresses.iter() {
-                check ^= xxh3::HashString(v);
+                check ^= xxh3_64(v.as_bytes());
             }
             for v in c.URIs.iter() {
-                check ^= xxh3::HashString(&v.to_string());
+                check ^= xxh3_64(v.to_string().as_bytes());
             }
             tlsInfo.Certs.push(madmin::TLSCert {
                 PubKeyAlgo: c.PublicKeyAlgorithm.clone(),
