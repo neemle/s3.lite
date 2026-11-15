@@ -212,7 +212,7 @@ pub async fn makeFormatErasureMetaVolumes(disk: Option<&xlStorage>) -> Result<()
 // Initialize a new storage disk.
 pub fn newXLStorage(ep: Endpoint, cleanUp: bool) -> Result<Arc<xlStorage>> {
     let mut immediatePurgeQueue: usize = 100000;
-    if globalIsTesting.load(Ordering::SeqCst) || globalIsCICD.load(Ordering::SeqCst) {
+    if env().is_testing() || env().is_cicd() {
         immediatePurgeQueue = 1;
     }
 
@@ -223,7 +223,7 @@ pub fn newXLStorage(ep: Endpoint, cleanUp: bool) -> Result<Arc<xlStorage>> {
         scanning: AtomicI32::new(0),
         drivePath: ep.Path.clone(),
         endpoint: ep.clone(),
-        globalSync: globalFSOSync.load(Ordering::SeqCst),
+        globalSync: env().fs_osync(),
         oDirect: false,
         formatFile: String::new(),
         diskInfoCache: cachevalue::New::<DiskInfo>(),

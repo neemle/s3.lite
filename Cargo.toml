@@ -172,6 +172,7 @@ s3lite-rpc-client = { path = "crates/s3lite-rpc-client" }
 s3lite-metacache = { path = "crates/s3lite-metacache" }
 s3lite-console = { path = "crates/s3lite-console" }
 s3lite-gateway-ftp = { path = "crates/s3lite-gateway-ftp" }
+s3lite-xl-storage = { path = "crates/s3lite-xl-storage" }
 
 tokio = { workspace = true, features = ["full"] }
 tokio-util = { workspace = true, features = ["io", "codec", "rt"] }

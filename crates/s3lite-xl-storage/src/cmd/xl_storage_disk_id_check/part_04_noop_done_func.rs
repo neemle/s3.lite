@@ -12,7 +12,6 @@ use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::io;
 use crate::internal::cachevalue;
-use crate::internal::grid;
 use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
 use super::*;
@@ -118,7 +117,7 @@ impl xlStorageDiskIDCheck {
 
             if err.is_ok() {
                 logger::Event(&Ctx::background(), "healthcheck",
-                    &format!("node({}): Read/Write/Delete successful, bringing drive {} online", *globalLocalNodeName.read(), p.storage.String()), &[]);
+                    &format!("node({}): Read/Write/Delete successful, bringing drive {} online", env().local_node_name(), p.storage.String()), &[]);
                 p.health.status.store(diskHealthOK, Ordering::SeqCst);
                 p.health.waiting.fetch_sub(1, Ordering::SeqCst);
                 return;
@@ -138,19 +137,19 @@ impl xlStorageDiskIDCheck {
 
         // if disk max timeout is smaller than checkEvery window
         // reduce checks by a second.
-        if globalDriveConfig.read().GetMaxTimeout() <= checkEvery {
-            checkEvery = globalDriveConfig.read().GetMaxTimeout().saturating_sub(Duration::from_secs(1));
+        if env().drive_max_timeout() <= checkEvery {
+            checkEvery = env().drive_max_timeout().saturating_sub(Duration::from_secs(1));
             if checkEvery.is_zero() {
-                checkEvery = globalDriveConfig.read().GetMaxTimeout();
+                checkEvery = env().drive_max_timeout();
             }
         }
 
         // if disk max timeout is smaller than skipIfSuccessBefore window
         // reduce the skipIfSuccessBefore by a second.
-        if globalDriveConfig.read().GetMaxTimeout() <= skipIfSuccessBefore {
-            skipIfSuccessBefore = globalDriveConfig.read().GetMaxTimeout().saturating_sub(Duration::from_secs(1));
+        if env().drive_max_timeout() <= skipIfSuccessBefore {
+            skipIfSuccessBefore = env().drive_max_timeout().saturating_sub(Duration::from_secs(1));
             if skipIfSuccessBefore.is_zero() {
-                skipIfSuccessBefore = globalDriveConfig.read().GetMaxTimeout();
+                skipIfSuccessBefore = env().drive_max_timeout();
             }
         }
 
@@ -186,7 +185,7 @@ impl xlStorageDiskIDCheck {
                             let fn_ = fn_.clone();
                             Arc::new(move |err: Error, spent: Duration| {
                                 if p.health.status.compare_exchange(diskHealthOK, diskHealthFaulty, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
-                                    let e = anyhow!("node({}): taking drive {} offline: {}", *globalLocalNodeName.read(), p.storage.String(), err);
+                                    let e = anyhow!("node({}): taking drive {} offline: {}", env().local_node_name(), p.storage.String(), err);
                                     storageLogAlwaysIf(&ctx, Some(&e), &[]);
                                     p.health.waiting.fetch_add(1, Ordering::SeqCst);
                                     tokio::spawn(p.clone().monitorDiskStatus(spent, fn_.clone()));
@@ -204,7 +203,7 @@ impl xlStorageDiskIDCheck {
                             let dctx = dctx.clone();
                             let goOffline = goOffline.clone();
                             tokio::spawn(async move {
-                                let timeout = tokio::time::sleep(globalDriveConfig.read().GetMaxTimeout());
+                                let timeout = tokio::time::sleep(env().drive_max_timeout());
                                 tokio::select! {
                                     _ = dctx.cancelled() => {}
                                     _ = timeout => {
@@ -416,7 +415,7 @@ impl crate::cmd::storage_interface::StorageAPI for xlStorageDiskIDCheck {
     }
 
     async fn WalkDir(&self, ctx: &Ctx, opts: WalkDirOptions, wr: &mut (dyn tokio::io::AsyncWrite + Unpin + Send)) -> Result<()> {
-        self.WalkDir(ctx, opts, crate::cmd::storage_rest_client::erase_writer_lifetime(wr)).await
+        self.WalkDir(ctx, opts, erase_writer_lifetime(wr)).await
     }
     async fn DiskInfo(&self, ctx: &Ctx, opts: DiskInfoOptions) -> Result<DiskInfo> {
         self.DiskInfo(ctx, opts).await

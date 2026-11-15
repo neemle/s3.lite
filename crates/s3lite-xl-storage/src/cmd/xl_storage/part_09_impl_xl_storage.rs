@@ -40,7 +40,7 @@ impl xlStorage {
         };
 
         for (i, part) in fi.Parts.iter().enumerate() {
-            resp.Results[i] = withDeadlineBorrowed(ctx, globalDriveConfig.read().GetMaxTimeout(), |ctx| async {
+            resp.Results[i] = withDeadlineBorrowed(ctx, env().drive_max_timeout(), |ctx| async {
                 Ok(s.checkPart(&volumeDir, path, &fi.DataDir, part.Number as isize, fi.Erasure.ShardFileSize(part.Size), skipAccessChecks(volume)))
             }).await?;
         }

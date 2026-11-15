@@ -108,7 +108,7 @@ impl xlStorage {
             }
         };
 
-        let format: formatErasureV3 = match jsoniter::ConfigCompatibleWithStandardLibrary.Unmarshal(&b) {
+        let format: diskFormat = match jsoniter::ConfigCompatibleWithStandardLibrary.Unmarshal(&b) {
             Ok(f) => f,
             Err(err) => {
                 bugLogIf(&GlobalContext, Some(&err), &[]); // log unexpected errors
@@ -116,7 +116,7 @@ impl xlStorage {
             }
         };
 
-        let (m, n) = findDiskIndexByDiskID(&format, &format.Erasure.This)?;
+        let (m, n) = diskFormatIndexOf(&format, &format.Erasure.This)?;
 
         diskID = format.Erasure.This.clone();
         let cachedDiskID = s.RLock().diskID.clone();
@@ -131,7 +131,7 @@ impl xlStorage {
         {
             let mut sm = s.Lock();
             sm.diskID = diskID.clone();
-            sm.formatLegacy = format.Erasure.DistributionAlgo == formatErasureVersionV2DistributionAlgoV1;
+            sm.formatLegacy = format.legacy();
             sm.formatFileInfo = Some(fi);
             sm.formatData = b;
             sm.formatLastCheck = Timestamp::now();

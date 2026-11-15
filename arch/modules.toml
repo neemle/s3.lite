@@ -541,6 +541,7 @@ modules = [
 
 [crates.s3lite-xl-storage]
 zone = "outbound"
+cargo = "s3lite-xl-storage"
 description = "local disk StorageAPI"
 modules = [
   "cmd::is_dir_empty_linux", "cmd::is_dir_empty_other", "cmd::os_dirent_fileino", "cmd::os_dirent_ino",

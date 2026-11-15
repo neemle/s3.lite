@@ -1,7 +1,2 @@
-//! PORT OF go-src/cmd/os_other.go (163 lines)
-//! SKIP: platform-specific (other); not compiled
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
-
-// TODO(port)
+//! Facade: moved to the crate `s3lite-xl-storage` (W4); the old `cmd` path keeps resolving.
+pub use s3lite_xl_storage::cmd::os_other::*;

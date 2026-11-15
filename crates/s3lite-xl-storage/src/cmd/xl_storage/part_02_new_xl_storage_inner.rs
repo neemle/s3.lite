@@ -58,10 +58,10 @@ pub(super) fn newXLStorageInner(s: &mut xlStorage, ep: &Endpoint, cleanUp: bool)
     }
 
     if cleanUp {
-        bgFormatErasureCleanupTmp(&s.drivePath); // cleanup any old data.
+        env().cleanup_tmp(&s.drivePath); // cleanup any old data.
     }
 
-    match formatErasureMigrate(&s.drivePath) {
+    match env().format_migrate(&s.drivePath) {
         Ok((formatData, formatFi)) => {
             s.RWMutex.get_mut().formatData = formatData;
             // formatFi is a std::fs::Metadata; the field holds an os::FileInfo, so re-Lstat the format file.
@@ -87,11 +87,11 @@ pub(super) fn newXLStorageInner(s: &mut xlStorage, ep: &Endpoint, cleanUp: bool)
     s3lite_rt::block_on(makeFormatErasureMetaVolumes(Some(&*s)))?;
 
     if s.RWMutex.get_mut().formatData.len() > 0 {
-        let mut format: formatErasureV3 = match jsoniter::ConfigCompatibleWithStandardLibrary.Unmarshal(&s.RWMutex.get_mut().formatData) {
+        let mut format: diskFormat = match jsoniter::ConfigCompatibleWithStandardLibrary.Unmarshal(&s.RWMutex.get_mut().formatData) {
             Ok(f) => f,
             Err(_) => return Err(StorageError::CorruptedFormat.into()),
         };
-        let (m, n) = findDiskIndexByDiskID(&format, &format.Erasure.This)?;
+        let (m, n) = diskFormatIndexOf(&format, &format.Erasure.This)?;
         let diskID = format.Erasure.This.clone();
         if (m as i64) != ep.SetIdx || (n as i64) != ep.DiskIdx {
             storageLogOnceIf(&Ctx::background(),
@@ -102,12 +102,12 @@ pub(super) fn newXLStorageInner(s: &mut xlStorage, ep: &Endpoint, cleanUp: bool)
         }
         s.RWMutex.get_mut().diskID = diskID;
         s.RWMutex.get_mut().formatLastCheck = Timestamp::now();
-        s.RWMutex.get_mut().formatLegacy = format.Erasure.DistributionAlgo == formatErasureVersionV2DistributionAlgoV1;
+        s.RWMutex.get_mut().formatLegacy = format.legacy();
     }
 
     // Return an error if ODirect is not supported. Single disk will have
     // oDirect off.
-    if globalIsErasureSD.load(Ordering::SeqCst) || !disk::ODirectPlatform {
+    if env().is_erasure_sd() || !disk::ODirectPlatform {
         s.oDirect = false;
     } else {
         match s.checkODirectDiskSupport(&info.FSType) {
@@ -178,12 +178,12 @@ pub fn getDiskInfo(drivePath: &str) -> Result<(disk::Info, bool)> {
             Err(e) => err = Some(e),
         }
 
-        if !globalIsCICD.load(Ordering::SeqCst) && !globalIsErasureSD.load(Ordering::SeqCst) {
-            if globalRootDiskThreshold.load(Ordering::SeqCst) > 0 {
+        if !env().is_cicd() && !env().is_erasure_sd() {
+            if env().root_disk_threshold() > 0 {
                 // Use MINIO_ROOTDISK_THRESHOLD_SIZE to figure out if
                 // this disk is a root disk. treat those disks with
                 // size less than or equal to the threshold as rootDrives.
-                rootDrive = di.Total <= globalRootDiskThreshold.load(Ordering::SeqCst);
+                rootDrive = di.Total <= env().root_disk_threshold();
             } else {
                 match disk::IsRootDisk(drivePath, SlashSeparator) {
                     Ok(r) => {
@@ -346,7 +346,7 @@ impl xlStorage {
     pub async fn readMetadata(&self, ctx: &Ctx, itemPath: &str) -> Result<Vec<u8>> {
         let s = self;
         let itemPath = itemPath.to_string();
-        let maxTimeout = globalDriveConfig.read().GetMaxTimeout();
+        let maxTimeout = env().drive_max_timeout();
         withDeadlineBorrowed(ctx, maxTimeout, |ctx| async move {
             let (buf, _) = s.readMetadataWithDMTime(&ctx, &itemPath)?;
             Ok(buf)

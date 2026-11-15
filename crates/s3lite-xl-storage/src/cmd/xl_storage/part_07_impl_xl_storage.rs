@@ -104,7 +104,7 @@ impl xlStorage {
             // - object has not yet transitioned
             // - object has maximum of 1 parts
             if attemptInline {
-                let mut inlineBlock = globalStorageClass.read().InlineBlock();
+                let mut inlineBlock = env().inline_block();
                 if inlineBlock <= 0 {
                     inlineBlock = 128 * units::KIB;
                 }

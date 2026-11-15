@@ -1,0 +1,179 @@
+//! Fixtures: a test environment (installed once per test binary) and drives on unique temporary directories.
+#![allow(dead_code, unused_imports)]
+use async_trait::async_trait;
+use once_cell::sync::Lazy;
+use s3lite_ctx::Ctx;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_types::cmd::{Endpoint, NewEndpoint};
+use s3lite_types::reloc::erasure::WalkDirOptions;
+use s3lite_types::reloc::usage_cache::dataUsageCache;
+use s3lite_xl_storage::cmd::{newXLStorage, newXLStorageDiskIDCheck, xlStorage, xlStorageDiskIDCheck};
+use s3lite_xl_storage::env::{set_env, NsScanRequest, TraceBus, WalkDirWriter, XlStorageEnv};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
+/// The environment of every test of this binary: CI mode (the temporary directory may sit on the root disk), a node
+/// name, one shared trace bus and recording engine hooks.
+pub struct TestEnv {
+    pub bus: TraceBus,
+    pub scans: AtomicUsize,
+    pub walks: AtomicUsize,
+    pub migrations: Mutex<Vec<String>>,
+    pub cleanups: Mutex<Vec<String>>,
+    pub panic_in_scanner: AtomicBool,
+    pub panic_in_walker: AtomicBool,
+}
+
+#[async_trait]
+impl XlStorageEnv for TestEnv {
+    fn is_cicd(&self) -> bool {
+        true
+    }
+    fn local_node_name(&self) -> String {
+        "node-1".to_string()
+    }
+    fn trace(&self) -> TraceBus {
+        self.bus.clone()
+    }
+    fn get_byte_buffer(&self, cap: usize) -> Vec<u8> {
+        let mut b = Vec::with_capacity(cap.max(64));
+        b.push(0xAB); // a recycled pool buffer may hold stale bytes; callers must clear it
+        b
+    }
+    async fn ns_scanner(&self, disk: &Arc<xlStorage>, _ctx: &Ctx, req: NsScanRequest) -> anyhow::Result<dataUsageCache> {
+        self.scans.fetch_add(1, Ordering::SeqCst);
+        if self.panic_in_scanner.load(Ordering::SeqCst) {
+            panic!("scanner boom");
+        }
+        // The scan count of the drive is visible to the hook while it runs.
+        assert_eq!(disk.scanning.load(Ordering::SeqCst), 1, "the drive counts a scan in progress while the hook runs");
+        drop(req.updates);
+        Ok(req.cache)
+    }
+    async fn walk_dir(&self, _: &xlStorage, _: &Ctx, _opts: WalkDirOptions, wr: WalkDirWriter) -> anyhow::Result<()> {
+        self.walks.fetch_add(1, Ordering::SeqCst);
+        if self.panic_in_walker.load(Ordering::SeqCst) {
+            panic!("walker boom");
+        }
+        drop(wr);
+        Ok(())
+    }
+    fn format_migrate(&self, export: &str) -> anyhow::Result<(Vec<u8>, std::fs::Metadata)> {
+        self.migrations.lock().unwrap().push(export.to_string());
+        let path = Path::new(export).join(".minio.sys").join("format.json");
+        let data = std::fs::read(&path)?;
+        Ok((data, std::fs::metadata(&path)?))
+    }
+    fn cleanup_tmp(&self, disk_path: &str) {
+        self.cleanups.lock().unwrap().push(disk_path.to_string());
+    }
+}
+
+pub static TEST_ENV: Lazy<TestEnv> = Lazy::new(|| TestEnv {
+    bus: s3lite_kernel::domain::kernel::pubsub::New(8),
+    scans: AtomicUsize::new(0),
+    walks: AtomicUsize::new(0),
+    migrations: Mutex::new(Vec::new()),
+    cleanups: Mutex::new(Vec::new()),
+    panic_in_scanner: AtomicBool::new(false),
+    panic_in_walker: AtomicBool::new(false),
+});
+
+/// Installs [`TEST_ENV`] (idempotent) and returns it.
+pub fn env() -> &'static TestEnv {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| assert!(set_env(&*TEST_ENV), "first install in this binary wins"));
+    &TEST_ENV
+}
+
+pub fn ctx() -> Ctx {
+    Ctx::background()
+}
+
+/// A drive on a unique temporary directory, removed on drop.
+pub struct Drive {
+    pub dir: PathBuf,
+    pub xl: Arc<xlStorage>,
+    pub disk: Arc<xlStorageDiskIDCheck>,
+}
+
+impl Drop for Drive {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+impl Drive {
+    pub fn path(&self, rel: &str) -> PathBuf {
+        self.dir.join(rel)
+    }
+    pub fn api(&self) -> &dyn StorageAPI {
+        &*self.disk
+    }
+}
+
+fn unique_dir(tag: &str) -> PathBuf {
+    static N: AtomicUsize = AtomicUsize::new(0);
+    let n = N.fetch_add(1, Ordering::SeqCst);
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().subsec_nanos();
+    std::env::temp_dir().join(format!("s3lite-xl-it-{}-{}-{}-{}", tag, std::process::id(), n, nanos))
+}
+
+/// The endpoint of a local directory at the given position of the pool / set / drive layout.
+pub fn endpoint(dir: &Path, pool: i64, set: i64, disk: i64) -> Endpoint {
+    let mut ep = NewEndpoint(dir.to_str().unwrap()).expect("local endpoint");
+    ep.PoolIdx = pool;
+    ep.SetIdx = set;
+    ep.DiskIdx = disk;
+    ep
+}
+
+/// Opens an unformatted drive (no `format.json`).
+pub fn open_drive(tag: &str) -> Drive {
+    env();
+    let dir = unique_dir(tag);
+    open_at(dir, 0, 0, 0, false)
+}
+
+pub fn open_at(dir: PathBuf, pool: i64, set: i64, disk: i64, cleanup: bool) -> Drive {
+    let xl = newXLStorage(endpoint(&dir, pool, set, disk), cleanup).expect("newXLStorage");
+    let disk = newXLStorageDiskIDCheck(xl.clone(), false);
+    Drive { dir, xl, disk }
+}
+
+/// The `format.json` of a drive in a layout of `sets` (drive IDs per set), as the Go server writes it.
+pub fn format_json(this: &str, sets: &[&[&str]], algo: &str) -> String {
+    let sets_json: Vec<String> = sets
+        .iter()
+        .map(|s| format!("[{}]", s.iter().map(|d| format!("\"{d}\"")).collect::<Vec<_>>().join(",")))
+        .collect();
+    format!(
+        "{{\"version\":\"1\",\"format\":\"xl\",\"id\":\"deployment-1\",\"xl\":{{\"version\":\"3\",\"this\":\"{this}\",\"sets\":[{}],\"distributionAlgo\":\"{algo}\"}}}}",
+        sets_json.join(",")
+    )
+}
+
+/// Opens a drive whose `format.json` was written before the open (as after a restart).
+pub fn open_formatted(tag: &str, format: &str, pool: i64, set: i64, disk: i64) -> anyhow::Result<Drive> {
+    env();
+    let dir = unique_dir(tag);
+    std::fs::create_dir_all(dir.join(".minio.sys")).unwrap();
+    std::fs::write(dir.join(".minio.sys").join("format.json"), format).unwrap();
+    let ep = endpoint(&dir, pool, set, disk);
+    match newXLStorage(ep, false) {
+        Ok(xl) => {
+            let disk = newXLStorageDiskIDCheck(xl.clone(), false);
+            Ok(Drive { dir, xl, disk })
+        }
+        Err(e) => {
+            let _ = std::fs::remove_dir_all(&dir);
+            Err(e)
+        }
+    }
+}
+
+/// True when `err` is the given storage error (the drive reports typed errors through `anyhow`).
+pub fn is_storage_err(err: &anyhow::Error, want: &s3lite_types::cmd::StorageError) -> bool {
+    s3lite_errkit::has(err, want)
+}

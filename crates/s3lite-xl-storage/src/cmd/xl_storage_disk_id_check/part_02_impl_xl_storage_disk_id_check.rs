@@ -10,7 +10,6 @@ use once_cell::sync::Lazy;
 use crate::madmin;
 use s3lite_ctx::Ctx;
 use crate::internal::cachevalue;
-use crate::internal::grid;
 use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
 use super::*;
@@ -68,10 +67,22 @@ impl xlStorageDiskIDCheck {
         }
 
         let weSleep = || -> bool {
-            scannerIdleMode.load(Ordering::SeqCst) == 0
+            env().scanner_should_sleep()
         };
 
         p.storage.NSScanner(ctx, cache, updates, scanMode, Arc::new(weSleep)).await
+    }
+
+    pub async fn WalkDir(&self, ctx: &Ctx, opts: WalkDirOptions, wr: WalkDirWriter) -> Result<()> {
+        let p = self;
+        p.checkID(&opts.DiskID)?;
+        let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricWalkDir, &[&opts.Bucket, &opts.BaseDir]).await?;
+        // defer done(0, &err)
+
+        let r = p.storage.WalkDir(&ctx, opts, wr).await;
+        let mut err: Option<Error> = r.as_ref().err().map(|e| OwnedErr(&e));
+        done(0, &mut err);
+        r
     }
 
     pub fn GetDiskLoc(&self) -> (isize, isize, isize) {
@@ -192,7 +203,7 @@ impl xlStorageDiskIDCheck {
         let vrefs: Vec<&str> = volumes.iter().map(|s| s.as_str()).collect();
         let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricMakeVolBulk, &vrefs).await?;
 
-        let w = xioutil::NewDeadlineWorker(globalDriveConfig.read().GetMaxTimeout());
+        let w = xioutil::NewDeadlineWorker(env().drive_max_timeout());
         let storage = p.storage.clone();
         let volumes = volumes.to_vec();
         let r = workerRun(&ctx, w, move |ctx| async move { storage.MakeVolBulk(&ctx, volumes).await }).await;
@@ -205,7 +216,7 @@ impl xlStorageDiskIDCheck {
         let p = self;
         let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricMakeVol, &[volume]).await?;
 
-        let w = xioutil::NewDeadlineWorker(globalDriveConfig.read().GetMaxTimeout());
+        let w = xioutil::NewDeadlineWorker(env().drive_max_timeout());
         let storage = p.storage.clone();
         let volume = volume.to_string();
         let r = workerRun(&ctx, w, move |ctx| async move { storage.MakeVol(&ctx, &volume).await }).await;
@@ -231,7 +242,7 @@ impl xlStorageDiskIDCheck {
         let storage = p.storage.clone();
         let vol = volume.to_string();
         let c = ctx.clone();
-        let r = xioutil::WithDeadline::<VolInfo, _, _>(ctx.to_token().clone(), globalDriveConfig.read().GetMaxTimeout(), move |_| async move {
+        let r = xioutil::WithDeadline::<VolInfo, _, _>(ctx.to_token().clone(), env().drive_max_timeout(), move |_| async move {
             storage.StatVol(&c, &vol).await
         }).await;
         let mut err = errOf(&r);
@@ -243,7 +254,7 @@ impl xlStorageDiskIDCheck {
         let p = self;
         let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricDeleteVol, &[volume]).await?;
 
-        let w = xioutil::NewDeadlineWorker(globalDriveConfig.read().GetMaxTimeout());
+        let w = xioutil::NewDeadlineWorker(env().drive_max_timeout());
         let storage = p.storage.clone();
         let volume = volume.to_string();
         let r = workerRun(&ctx, w, move |ctx| async move { storage.DeleteVol(&ctx, &volume, forceDelete).await }).await;
@@ -267,7 +278,7 @@ impl xlStorageDiskIDCheck {
         let p = self;
         let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricReadFile, &[volume, path]).await?;
 
-        let maxTimeout = globalDriveConfig.read().GetMaxTimeout();
+        let maxTimeout = env().drive_max_timeout();
         let r = match tokio::time::timeout(maxTimeout, p.storage.ReadFile(&ctx, volume, path, offset, buf, verifier)).await {
             Ok(r) => r,
             Err(_) => Err(anyhow!("context deadline exceeded")),
@@ -282,7 +293,7 @@ impl xlStorageDiskIDCheck {
         let p = self;
         let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricAppendFile, &[volume, path]).await?;
 
-        let w = xioutil::NewDeadlineWorker(globalDriveConfig.read().GetMaxTimeout());
+        let w = xioutil::NewDeadlineWorker(env().drive_max_timeout());
         let storage = p.storage.clone();
         let (volume_, path_, buf_) = (volume.to_string(), path.to_string(), buf.to_vec());
         let r = workerRun(&ctx, w, move |ctx| async move {
@@ -311,7 +322,7 @@ impl xlStorageDiskIDCheck {
         let storage = p.storage.clone();
         let (volume_, path_) = (volume.to_string(), path.to_string());
         let c = ctx.clone();
-        let r = xioutil::WithDeadline::<Box<dyn tokio::io::AsyncRead + Unpin + Send>, _, _>(ctx.to_token().clone(), globalDriveConfig.read().GetMaxTimeout(), move |_| async move {
+        let r = xioutil::WithDeadline::<Box<dyn tokio::io::AsyncRead + Unpin + Send>, _, _>(ctx.to_token().clone(), env().drive_max_timeout(), move |_| async move {
             storage.ReadFileStream(&c, &volume_, &path_, offset, length).await
                 .map(|r| Box::new(ReadToAsyncRead(r)) as Box<dyn tokio::io::AsyncRead + Unpin + Send>)
         }).await;
@@ -324,7 +335,7 @@ impl xlStorageDiskIDCheck {
         let p = self;
         let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricRenamePart, &[srcVolume, srcPath, dstVolume, dstPath]).await?;
 
-        let w = xioutil::NewDeadlineWorker(globalDriveConfig.read().GetMaxTimeout());
+        let w = xioutil::NewDeadlineWorker(env().drive_max_timeout());
         let storage = p.storage.clone();
         let (srcVolume, srcPath, dstVolume, dstPath, meta, skipParent) = (srcVolume.to_string(), srcPath.to_string(), dstVolume.to_string(), dstPath.to_string(), meta.to_vec(), skipParent.to_string());
         let r = workerRun(&ctx, w, move |ctx| async move {
@@ -339,7 +350,7 @@ impl xlStorageDiskIDCheck {
         let p = self;
         let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricRenameFile, &[srcVolume, srcPath, dstVolume, dstPath]).await?;
 
-        let w = xioutil::NewDeadlineWorker(globalDriveConfig.read().GetMaxTimeout());
+        let w = xioutil::NewDeadlineWorker(env().drive_max_timeout());
         let storage = p.storage.clone();
         let (srcVolume, srcPath, dstVolume, dstPath) = (srcVolume.to_string(), srcPath.to_string(), dstVolume.to_string(), dstPath.to_string());
         let r = workerRun(&ctx, w, move |ctx| async move { storage.RenameFile(&ctx, &srcVolume, &srcPath, &dstVolume, &dstPath).await }).await;
@@ -356,7 +367,7 @@ impl xlStorageDiskIDCheck {
         // Copy inline data to a new buffer to function with deadlines.
         if fi.Data.as_ref().map_or(0, |d| d.len()) > 0 {
             let src = fi.Data.take().unwrap_or_default();
-            let mut nb = grid::GetByteBufferCap(src.len());
+            let mut nb = env().get_byte_buffer(src.len());
             nb.clear();
             nb.extend_from_slice(&src);
             fi.Data = Some(nb);
@@ -364,7 +375,7 @@ impl xlStorageDiskIDCheck {
         let storage = p.storage.clone();
         let (srcVolume_, srcPath_, dstVolume_, dstPath_) = (srcVolume.to_string(), srcPath.to_string(), dstVolume.to_string(), dstPath.to_string());
         let c = ctx.clone();
-        let r = xioutil::WithDeadline::<RenameDataResp, _, _>(ctx.to_token().clone(), globalDriveConfig.read().GetMaxTimeout(), move |_| async move {
+        let r = xioutil::WithDeadline::<RenameDataResp, _, _>(ctx.to_token().clone(), env().drive_max_timeout(), move |_| async move {
             // TODO(port): Go defers grid.PutByteBuffer(fi.Data) here; fi is moved into RenameData so the buffer is not returned to the pool.
             storage.RenameData(&c, &srcVolume_, &srcPath_, fi, &dstVolume_, &dstPath_, opts).await
         }).await;
@@ -393,7 +404,7 @@ pub struct AsyncReadToRead<'a>(pub &'a mut (dyn tokio::io::AsyncRead + Unpin + S
 
 impl<'a> std::io::Read for AsyncReadToRead<'a> {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        block_on_sync(tokio::io::AsyncReadExt::read(&mut *self.0, buf))
+        s3lite_rt::block_on(tokio::io::AsyncReadExt::read(&mut *self.0, buf))
     }
 }
 

@@ -135,7 +135,7 @@ impl xlStorage {
         let legacyJSON = Arc::new(AtomicBool::new(false));
         let legacyJSONc = legacyJSON.clone();
         let volumeDirC = volumeDir.clone();
-        let mut buf = withDeadlineBorrowed(ctx, { let t = globalDriveConfig.read().GetMaxTimeout(); t }, |ctx| { let volumeDir = volumeDirC.clone(); async move {
+        let mut buf = withDeadlineBorrowed(ctx, { let t = env().drive_max_timeout(); t }, |ctx| { let volumeDir = volumeDirC.clone(); async move {
             let r = s.readAllDataWithDMTime(&ctx, volume, &volumeDir, &pathJoin(&[&volumeDir, path, xlStorageFormatFile]));
             let (mut buf, mut err): (Vec<u8>, Option<Error>) = match r {
                 Ok((b, _)) => (b, None),
@@ -267,7 +267,7 @@ impl xlStorage {
                     };
                     // Add deadlines such that immediate purge is not
                     // perpetually hung here.
-                    let w = xioutil::NewDeadlineWorker(globalDriveConfig.read().GetMaxTimeout());
+                    let w = xioutil::NewDeadlineWorker(env().drive_max_timeout());
                     let _ = w.Run(move || {
                         removeAll(&entry)
                     }).await;
@@ -347,7 +347,7 @@ impl xlStorage {
 
     pub async fn readAllData(&self, ctx: &Ctx, volume: &str, volumeDir: &str, filePath: &str) -> Result<Vec<u8>> {
         let s = self;
-        let maxTimeout = globalDriveConfig.read().GetMaxTimeout();
+        let maxTimeout = env().drive_max_timeout();
         withDeadlineBorrowed(ctx, maxTimeout, |ctx| async move {
             let (data, _) = s.readAllDataWithDMTime(&ctx, volume, volumeDir, filePath)?;
             Ok(data)
@@ -356,7 +356,7 @@ impl xlStorage {
 
     pub async fn moveToTrash(&self, filePath: &str, recursive: bool, immediatePurge: bool) -> Result<()> {
         let s = self;
-        let w = xioutil::NewDeadlineWorker(globalDriveConfig.read().GetMaxTimeout());
+        let w = xioutil::NewDeadlineWorker(env().drive_max_timeout());
         // TODO(port): DeadlineWorker.Run needs a 'static closure; s/filePath are passed by raw pointer (they outlive the awaited call).
         let sp = SendPtr(s as *const xlStorage);
         let filePath = filePath.to_string();

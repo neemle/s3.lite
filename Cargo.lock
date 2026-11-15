@@ -5094,6 +5094,7 @@ dependencies = [
  "s3lite-sysio",
  "s3lite-time",
  "s3lite-types",
+ "s3lite-xl-storage",
  "scopeguard",
  "sd-notify",
  "serde",
@@ -6170,6 +6171,44 @@ dependencies = [
  "uuid",
  "xxhash-rust",
  "zstd",
+]
+
+[[package]]
+name = "s3lite-xl-storage"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "arc-swap",
+ "async-trait",
+ "base64 0.22.1",
+ "bytes",
+ "glob",
+ "libc",
+ "once_cell",
+ "parking_lot 0.12.5",
+ "rand 0.8.8",
+ "s3lite-bucket-rules",
+ "s3lite-config",
+ "s3lite-crypto",
+ "s3lite-ctx",
+ "s3lite-errkit",
+ "s3lite-gostd",
+ "s3lite-hash",
+ "s3lite-http",
+ "s3lite-kernel",
+ "s3lite-logger",
+ "s3lite-madmin",
+ "s3lite-ports",
+ "s3lite-rt",
+ "s3lite-sysio",
+ "s3lite-testkit",
+ "s3lite-types",
+ "scopeguard",
+ "serde",
+ "tokio",
+ "tokio-util",
+ "uuid",
+ "xattr",
 ]
 
 [[package]]

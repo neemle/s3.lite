@@ -1,0 +1,50 @@
+[package]
+name = "s3lite-xl-storage"
+description = "Local-drive StorageAPI adapter: xlStorage (xl.meta / part files on a mounted drive), the disk-id / health wrapper xlStorageDiskIDCheck and the instrumented OS helpers; rank R6"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+s3lite-rt = { path = "../s3lite-rt" }
+s3lite-ctx = { path = "../s3lite-ctx" }
+s3lite-time = { path = "../s3lite-time" }
+s3lite-errkit = { path = "../s3lite-errkit" }
+s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
+s3lite-kernel = { path = "../s3lite-kernel" }
+s3lite-sysio = { path = "../s3lite-sysio" }
+s3lite-madmin = { path = "../s3lite-madmin" }
+s3lite-config = { path = "../s3lite-config" }
+s3lite-http = { path = "../s3lite-http" }
+s3lite-hash = { path = "../s3lite-hash" }
+s3lite-logger = { path = "../s3lite-logger" }
+s3lite-crypto = { path = "../s3lite-crypto" }
+s3lite-bucket-rules = { path = "../s3lite-bucket-rules" }
+s3lite-types = { path = "../s3lite-types" }
+s3lite-ports = { path = "../s3lite-ports" }
+
+anyhow = { workspace = true }
+arc-swap = { workspace = true }
+async-trait = { workspace = true }
+base64 = { workspace = true }
+bytes = { workspace = true }
+glob = { workspace = true }
+libc = { workspace = true }
+once_cell = { workspace = true }
+parking_lot = { workspace = true }
+rand = { workspace = true }
+scopeguard = { workspace = true }
+serde = { workspace = true, features = ["derive", "rc"] }
+tokio = { workspace = true, features = ["sync", "time", "io-util", "fs", "rt"] }
+tokio-util = { workspace = true }
+uuid = { workspace = true, features = ["v4", "v7", "serde"] }
+xattr = { workspace = true }
+
+[dev-dependencies]
+s3lite-testkit = { path = "../s3lite-testkit" }
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "sync", "time", "io-util", "fs"] }
+
+[lints]
+workspace = true

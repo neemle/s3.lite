@@ -1,0 +1,164 @@
+//! The environment contract: install-once, the sinks the drive writes to, and the engine hooks it calls.
+use crate::common::*;
+use async_trait::async_trait;
+use s3lite_madmin as madmin;
+use s3lite_ports::ports::storage::{NSScannerOpts, StoragePath};
+use s3lite_types::cmd::{newFileInfo, StorageError as SE};
+use s3lite_types::reloc::erasure::WalkDirOptions;
+use s3lite_types::reloc::usage_cache::dataUsageCache;
+use s3lite_types::reloc::xl_consts::ReadOptions;
+use s3lite_xl_storage::env::{env as installed, set_env, XlStorageEnv};
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
+
+struct Other;
+#[async_trait]
+impl XlStorageEnv for Other {}
+static OTHER: Other = Other;
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_first_installed_environment_wins() {
+    env();
+    assert!(!set_env(&OTHER), "a second install is refused");
+    assert!(installed().is_cicd(), "the first environment is still the one in use");
+    assert_eq!(installed().local_node_name(), "node-1");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn storage_calls_publish_trace_events_with_the_node_name_of_the_environment() {
+    let d = open_drive("trace");
+    let (tx, mut rx) = mpsc::channel::<madmin::TraceInfo>(64);
+    let done = CancellationToken::new();
+    env().bus.Subscribe(madmin::TraceStorage, tx, done.clone(), None).unwrap();
+
+    // The bus is shared by every test of this binary: look at the events of this test's volume only.
+    d.api().MakeVol(&ctx(), "trace-vol".into()).await.unwrap();
+    d.api().WriteAll(&ctx(), "trace-vol".into(), "f".into(), b"abc".to_vec()).await.unwrap();
+
+    let mut funcs = Vec::new();
+    while let Ok(Some(ev)) = tokio::time::timeout(Duration::from_millis(500), rx.recv()).await {
+        if !ev.Path.contains("trace-vol") {
+            continue;
+        }
+        assert_eq!(ev.NodeName, "node-1");
+        assert_eq!(ev.TraceType, madmin::TraceStorage);
+        funcs.push(ev.FuncName);
+        if funcs.len() >= 2 {
+            break;
+        }
+    }
+    done.cancel();
+    assert!(funcs.contains(&"storage.MakeVol".to_string()), "{funcs:?}");
+    assert!(funcs.contains(&"storage.WriteAll".to_string()), "{funcs:?}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn os_calls_publish_os_trace_events_only_while_somebody_listens() {
+    let d = open_drive("ostrace");
+    assert_eq!(env().bus.NumSubscribers(madmin::TraceOS), 0, "nobody listens: no event is built");
+    let (tx, mut rx) = mpsc::channel::<madmin::TraceInfo>(4096);
+    let done = CancellationToken::new();
+    env().bus.Subscribe(madmin::TraceOS, tx, done.clone(), None).unwrap();
+    d.api().MakeVol(&ctx(), "bucket-os".into()).await.unwrap();
+    let mut mine = None;
+    while let Ok(Some(ev)) = tokio::time::timeout(Duration::from_secs(2), rx.recv()).await {
+        if ev.Path.contains("bucket-os") {
+            mine = Some(ev);
+            break;
+        }
+    }
+    done.cancel();
+    let ev = mine.expect("an os event for this drive");
+    assert!(ev.FuncName.starts_with("os."), "{}", ev.FuncName);
+    assert_eq!(ev.TraceType, madmin::TraceOS);
+    assert_eq!(ev.NodeName, "node-1");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn open_calls_the_format_and_cleanup_hooks_with_the_drive_path() {
+    let e = env();
+    let d = open_formatted("hooks", &format_json("disk-a", &[&["disk-a"]], "SIPMOD+PARITY"), 0, 0, 0).unwrap();
+    let path = d.dir.to_str().unwrap().to_string();
+    assert!(e.migrations.lock().unwrap().contains(&path), "format.json is read through the migration hook");
+    assert!(!e.cleanups.lock().unwrap().contains(&path), "no cleanup without the clean-up flag");
+
+    let dir2 = std::env::temp_dir().join(format!("s3lite-xl-it-cleanup-{}", std::process::id()));
+    let d2 = open_at(dir2, 0, 0, 0, true);
+    assert!(e.cleanups.lock().unwrap().contains(&d2.dir.to_str().unwrap().to_string()), "cleanup hook ran for the drive");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_scanner_hook_runs_through_the_wrapper_and_the_updates_channel_is_released() {
+    let d = open_drive("scanhook");
+    let before = env().scans.load(Ordering::SeqCst);
+    let (tx, mut rx) = mpsc::channel(4);
+    let opts = NSScannerOpts { updates: Some(tx), scanMode: madmin::HealScanMode::default(), shouldSleep: Box::new(|| false) };
+    d.api().NSScanner(&ctx(), dataUsageCache::default(), opts).await.unwrap();
+    assert_eq!(env().scans.load(Ordering::SeqCst), before + 1);
+    assert!(rx.recv().await.is_none(), "the sender is dropped when the scan is over");
+    assert_eq!(d.xl.scanning.load(Ordering::SeqCst), 0, "no scan is running any more");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_cancelled_scan_never_reaches_the_hook_and_still_releases_the_channel() {
+    let d = open_drive("scancancel");
+    let before = env().scans.load(Ordering::SeqCst);
+    let c = ctx().child();
+    c.cancel();
+    let (tx, mut rx) = mpsc::channel(4);
+    let opts = NSScannerOpts { updates: Some(tx), scanMode: madmin::HealScanMode::default(), shouldSleep: Box::new(|| false) };
+    let err = d.api().NSScanner(&c, dataUsageCache::default(), opts).await.unwrap_err();
+    assert!(!err.to_string().is_empty());
+    assert_eq!(env().scans.load(Ordering::SeqCst), before, "the hook was not called");
+    assert!(rx.recv().await.is_none());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_walker_hook_runs_through_the_wrapper_after_the_disk_id_check() {
+    let d = open_formatted("walkhook", &format_json("disk-a", &[&["disk-a"]], "SIPMOD+PARITY"), 0, 0, 0).unwrap();
+    d.disk.SetDiskID("disk-a");
+    let before = env().walks.load(Ordering::SeqCst);
+    let mut sink = tokio::io::sink();
+    let mut opts = WalkDirOptions::default();
+    opts.Bucket = "bucket-a".into();
+    opts.DiskID = "disk-a".into();
+    d.api().WalkDir(&ctx(), opts.clone(), &mut sink).await.unwrap();
+    assert_eq!(env().walks.load(Ordering::SeqCst), before + 1);
+
+    opts.DiskID = "some-other-disk".into();
+    let err = d.api().WalkDir(&ctx(), opts, &mut sink).await.unwrap_err();
+    assert!(err.to_string().contains("does not match"), "{err:#}");
+    assert_eq!(env().walks.load(Ordering::SeqCst), before + 1, "a wrong disk ID is refused before the walker runs");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn inline_data_is_copied_into_a_clean_buffer_from_the_environment_pool() {
+    // The test environment hands out a buffer whose first byte is stale (0xAB): the object must not pick it up.
+    let d = open_drive("inline");
+    d.api().MakeVol(&ctx(), "bucket-a".into()).await.unwrap();
+    let mut fi = newFileInfo("small", 2, 2);
+    fi.Volume = "bucket-a".into();
+    fi.Name = "small".into();
+    fi.DataDir = uuid::Uuid::new_v4().to_string();
+    fi.Size = 5;
+    fi.ModTime = s3lite_gostd::vendor::time::Unix(1_700_000_000, 0);
+    fi.Erasure.Index = 1;
+    fi.Parts = vec![s3lite_types::cmd::ObjectPartInfo { Number: 1, Size: 5, ActualSize: 5, ..Default::default() }];
+    fi.SetInlineData();
+    fi.Data = Some(vec![5, 4, 3, 2, 1]);
+    let mv = s3lite_ports::ports::storage::RenameMove {
+        src: StoragePath::new(".minio.sys/tmp", "stage-inline"),
+        dst: StoragePath::new("bucket-a", "small"),
+    };
+    d.api().RenameData(&ctx(), mv, fi, Default::default()).await.unwrap();
+    let loc = s3lite_ports::ports::storage::VersionLoc {
+        origvolume: String::new(),
+        path: StoragePath::new("bucket-a", "small"),
+        versionID: String::new(),
+    };
+    let got = d.api().ReadVersion(&ctx(), loc, ReadOptions { ReadData: true, ..Default::default() }).await.unwrap();
+    assert_eq!(got.Data.unwrap(), vec![5, 4, 3, 2, 1]);
+    let _ = SE::FileNotFound;
+}

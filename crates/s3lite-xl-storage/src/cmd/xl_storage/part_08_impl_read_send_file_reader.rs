@@ -155,7 +155,7 @@ impl xlStorage {
             skipParent = s.drivePath.clone();
         }
 
-        let odirectEnabled = globalAPIConfig.odirectEnabled() && s.oDirect && fileSize > 0;
+        let odirectEnabled = env().odirect_enabled() && s.oDirect && fileSize > 0;
 
         // Create top level directories if they don't exist, then open the file.
         let mut w = match openFileAll(filePath, flags, odirectEnabled, &skipParent) {
