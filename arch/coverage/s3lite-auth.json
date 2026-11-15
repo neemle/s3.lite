@@ -1,0 +1,85 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-auth",
+ "gate": null,
+ "lines": {
+  "covered": 1771,
+  "total": 1771,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "functions": {
+  "covered": 265,
+  "total": 265,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "regions": {
+  "covered": 1227,
+  "total": 1256,
+  "percent": 97.6911,
+  "uncovered": 29
+ },
+ "branches": {
+  "covered": 0,
+  "total": 0,
+  "percent": null,
+  "uncovered": 0
+ },
+ "files": {
+  "crates/s3lite-auth/src/auth/credentials/part_01_access_key_min_len.rs": {
+   "lines": [199, 199],
+   "functions": [27, 27],
+   "regions": [134, 138],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-auth/src/auth/credentials/part_02_create_new_credentials_with_metadata.rs": {
+   "lines": [115, 115],
+   "functions": [9, 9],
+   "regions": [56, 59],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-auth/src/jwt/parser/part_01_jwtgo.rs": {
+   "lines": [227, 227],
+   "functions": [32, 32],
+   "regions": [160, 162],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-auth/src/jwt/parser/part_02_standard_claims.rs": {
+   "lines": [181, 181],
+   "functions": [29, 29],
+   "regions": [112, 115],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-auth/src/jwt/parser/part_03_parse_with_claims.rs": {
+   "lines": [120, 120],
+   "functions": [14, 14],
+   "regions": [90, 92],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-auth/src/jwt_v4/part_01_validation_error_malformed.rs": {
+   "lines": [243, 243],
+   "functions": [44, 44],
+   "regions": [137, 137],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-auth/src/jwt_v4/part_02_pkcs1v15_scheme.rs": {
+   "lines": [364, 364],
+   "functions": [63, 63],
+   "regions": [329, 335],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-auth/src/jwt_v4/part_03_impl_claims_registered_claims.rs": {
+   "lines": [322, 322],
+   "functions": [47, 47],
+   "regions": [209, 218],
+   "branches": [0, 0]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 0,
+ "unwrap_expect": 7,
+ "tool": "cargo-llvm-cov 0.9.1 (stable)",
+ "mode": "pkg",
+ "measured": "2026-11-15"
+}
