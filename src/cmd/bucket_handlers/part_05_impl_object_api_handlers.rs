@@ -16,7 +16,6 @@ use crate::vendor::net_url as url;
 use crate::vendor::path;
 use crate::vendor::runtime;
 use crate::vendor::strings;
-use crate::vendor::bytebufferpool;
 use crate::vendor::mux;
 use crate::madmin;
 use crate::s3_client as s3c;
@@ -176,12 +175,10 @@ impl objectAPIHandlers {
                     continue;
                 }
 
-                let mut buf = bytebufferpool::Get();
+                let mut buf: Vec<u8> = Vec::new();
                 // value, store as string in memory
                 let (n, err) = io::CopyN(&mut buf, &mut part, maxMemoryBytes + 1).await;
-                let value = buf.String();
-                buf.Reset();
-                bytebufferpool::Put(buf);
+                let value = String::from_utf8_lossy(&buf).into_owned();
                 let _ = part.Close(); // Go ignores the returned error
 
                 if let Some(err) = &err {
@@ -555,10 +552,7 @@ impl objectAPIHandlers {
             // wrote to disk - since that amounts to "copying" from a "copy"
             // instead of "copying" from source, we need the stream to be seekable
             // to ensure that we can make fan-out calls concurrently.
-            let mut buf = scopeguard::guard(bytebufferpool::Get(), |mut b| {
-                b.Reset();
-                bytebufferpool::Put(b);
-            });
+            let mut buf: Vec<u8> = Vec::new();
 
             let mut md5w = Md5::new();
 
@@ -574,7 +568,7 @@ impl objectAPIHandlers {
                     match std::io::Read::read(&mut limited, &mut tmp) {
                         Ok(0) => break,
                         Ok(k) => {
-                            let _ = buf.Write(&tmp[..k]);
+                            buf.extend_from_slice(&tmp[..k]);
                             md5w.update(&tmp[..k]);
                             total += k as i64;
                         }
@@ -600,10 +594,10 @@ impl objectAPIHandlers {
 
                 let mut done = false;
                 if fanOutEntries.len() < concurrentSize {
-                    (objInfos, errs) = fanOutPutObject(&ctx, &bucket, objectAPI.clone(), &fanOutEntries, &buf.Bytes()[..n as usize], &fanOutOpts).await;
+                    (objInfos, errs) = fanOutPutObject(&ctx, &bucket, objectAPI.clone(), &fanOutEntries, &buf[..n as usize], &fanOutOpts).await;
                     done = true;
                 } else {
-                    (objInfos, errs) = fanOutPutObject(&ctx, &bucket, objectAPI.clone(), &fanOutEntries[..concurrentSize], &buf.Bytes()[..n as usize], &fanOutOpts).await;
+                    (objInfos, errs) = fanOutPutObject(&ctx, &bucket, objectAPI.clone(), &fanOutEntries[..concurrentSize], &buf[..n as usize], &fanOutOpts).await;
                     fanOutEntries = fanOutEntries[concurrentSize..].to_vec();
                 }
 

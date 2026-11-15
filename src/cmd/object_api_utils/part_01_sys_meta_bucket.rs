@@ -19,7 +19,6 @@ use crate::s3_client::s3utils;
 use crate::pkg::trie;
 use crate::pkg::wildcard;
 use crate::sio;
-use crate::vendor::bytebufferpool;
 use crate::vendor::path;
 use super::*;
 
@@ -232,41 +231,27 @@ pub fn concat(ss: &[&str]) -> String {
 
 // pathJoin - like path.Join() but retains trailing SlashSeparator of the last element
 pub fn pathJoin(elem: &[&str]) -> String {
-    let mut sb = bytebufferpool::Get();
-    let ret = pathJoinBuf(&mut sb, elem);
-    // defer
-    sb.Reset();
-    bytebufferpool::Put(sb);
-    ret
-}
-
-// pathJoinBuf - like path.Join() but retains trailing SlashSeparator of the last element.
-// Provide a string builder to reduce allocation.
-pub fn pathJoinBuf(dst: &mut bytebufferpool::ByteBuffer, elem: &[&str]) -> String {
-    let trailingSlash = elem.len() > 0 && hasSuffixByte(elem[elem.len() - 1], SlashSeparatorChar);
-    dst.Reset();
+    let trailingSlash = elem.last().map_or(false, |e| hasSuffixByte(e, SlashSeparatorChar));
+    let mut dst = String::with_capacity(elem.iter().map(|e| e.len() + 1).sum());
     let mut added = 0;
     for e in elem.iter() {
-        if added > 0 || *e != "" {
+        if added > 0 || !e.is_empty() {
             if added > 0 {
-                let _ = dst.WriteByte(SlashSeparatorChar); // Go ignores the returned error
+                dst.push(SlashSeparatorChar as char);
             }
-            let _ = dst.WriteString(e); // Go ignores the returned error
+            dst.push_str(e);
             added += e.len();
         }
     }
 
-    if pathNeedsClean(dst.Bytes()) {
-        let s = path::Clean(&dst.String());
-        if trailingSlash {
-            return s + SlashSeparator;
-        }
-        return s;
+    if pathNeedsClean(dst.as_bytes()) {
+        let s = path::Clean(&dst);
+        return if trailingSlash { s + SlashSeparator } else { s };
     }
     if trailingSlash {
-        let _ = dst.WriteByte(SlashSeparatorChar); // Go ignores the returned error
+        dst.push(SlashSeparatorChar as char);
     }
-    dst.String()
+    dst
 }
 
 // hasSuffixByte returns true if the last byte of s is 'suffix'
