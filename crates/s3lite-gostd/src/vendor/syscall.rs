@@ -143,7 +143,7 @@ pub const FILE_ATTRIBUTE_ARCHIVE: u32 = 0x20;
 pub const FILE_ATTRIBUTE_NORMAL: u32 = 0x80;
 pub const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
 
-// open(2) flags (Linux numbering) -- see also `os::O_*`
+// open(2) flags (Linux numbering) -- see also `s3lite_sysio::fsops::oflag`
 pub const O_RDONLY: i32 = 0x0;
 pub const O_WRONLY: i32 = 0x1;
 pub const O_RDWR: i32 = 0x2;

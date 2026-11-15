@@ -46,7 +46,7 @@ impl ftp::Driver for ftpDriver {
         if object == "" {
             let ok = clnt.BucketExists(&Ctx::background(), &bucket).await?;
             if !ok {
-                return Err(crate::vendor::os::ErrNotExist.clone().into());
+                return Err(std::io::Error::from(std::io::ErrorKind::NotFound).into());
             }
             return Ok(Box::new(srvFileInfo {
                 p: pathClean(&bucket),

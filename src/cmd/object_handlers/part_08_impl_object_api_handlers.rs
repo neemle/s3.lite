@@ -4,7 +4,6 @@ use crate::prelude::*;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU64, Ordering};
 use crate::vendor::tar;
 use crate::vendor::io;
-use crate::vendor::os;
 use crate::vendor::net_http::{self as http, Request};
 use crate::vendor::mux;
 use crate::s3_client as s3client;
@@ -267,7 +266,7 @@ impl objectAPIHandlers {
             let getObjectInfo = getObjectInfo.clone();
             let retPerms = retPerms.clone();
             let holdPerms = holdPerms.clone();
-            move |reader: Box<dyn std::io::Read + Send>, info: os::FileInfo, object: String| -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send>> {
+            move |reader: Box<dyn std::io::Read + Send>, info: tar::Header, object: String| -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send>> {
                 let ctx = ctx.clone();
                 let bucket = bucket.clone();
                 let objectAPI = objectAPI.clone();
@@ -284,7 +283,7 @@ impl objectAPIHandlers {
                 let retPerms = retPerms.clone();
                 let holdPerms = holdPerms.clone();
                 Box::pin(async move {
-                    let mut size = info.Size();
+                    let mut size = info.Size;
                     let entryAuthReq = entryRequestBase.Clone(&ctx);
                     let entryS3Err = isPutActionAllowedWithCred(&bucket, &object, &entryAuthReq, policy::PutObjectAction, None, &tarCred, tarOwner).await;
                     if entryS3Err != ErrNone {
@@ -351,9 +350,8 @@ impl objectAPIHandlers {
                     let mut versionID: String = String::new();
                     let mut hdrs: http::Header;
 
-                    let tarHdrs = info.Sys().downcast_ref::<tar::Header>();
-                    if tarHdrs.is_some() && tarHdrs.unwrap().PAXRecords.len() > 0 {
-                        let tarHdrs = tarHdrs.unwrap();
+                    let tarHdrs = &info;
+                    if tarHdrs.PAXRecords.len() > 0 {
                         versionID = tarHdrs.PAXRecords.get("minio.versionId").cloned().unwrap_or_default();
                         hdrs = http::Header::default();
                         for (k, v) in tarHdrs.PAXRecords.iter() {
@@ -381,7 +379,7 @@ impl objectAPIHandlers {
 
                     let mut opts = putOpts(&entryCtx, &bucket, &object, &versionID, &hdrs, Some(metadata.clone()), entryTrusted).await?;
 
-                    opts.MTime = info.ModTime();
+                    opts.MTime = info.ModTime;
                     if opts.MTime.Unix() <= 0 {
                         opts.MTime = UTCNow();
                     }

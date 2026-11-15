@@ -9,7 +9,6 @@ use tokio::sync::mpsc;
 use uuid::Uuid;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
-use crate::vendor::os;
 use crate::domain::kernel::pathx;
 use crate::domain::kernel::units;
 use crate::vendor::jsoniter;
@@ -26,7 +25,7 @@ use super::*;
 
 impl xlStorage {
 
-    pub fn checkFormatJSON(&self) -> Result<os::FileInfo> {
+    pub fn checkFormatJSON(&self) -> Result<std::fs::Metadata> {
         let s = self;
         let mut err = match Lstat(&s.formatFile) {
             Ok(fi) => return Ok(fi),
@@ -73,7 +72,7 @@ impl xlStorage {
 
         let fi = s.checkFormatJSON()?;
 
-        if fileInfo.as_ref().map_or(false, |f| match (&fi.md, &f.md) { (Some(a), Some(b)) => xioutil::SameFile(a, b), _ => false }) && diskID != "" {
+        if fileInfo.as_ref().is_some_and(|f| xioutil::SameFile(&fi, f)) && diskID != "" {
             let mut g = s.Lock();
             // If the file has not changed, just return the cached diskID information.
             g.formatLastCheck = Timestamp::now();
@@ -132,7 +131,7 @@ impl xlStorage {
             let mut sm = s.Lock();
             sm.diskID = diskID.clone();
             sm.formatLegacy = format.legacy();
-            sm.formatFileInfo = Some(fi);
+            sm.formatFileInfo = Some(Arc::new(fi));
             sm.formatData = b;
             sm.formatLastCheck = Timestamp::now();
         }

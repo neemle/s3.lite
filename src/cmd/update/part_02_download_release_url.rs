@@ -12,7 +12,6 @@ use crate::pkg::env;
 use crate::pkg::net as xnet;
 use crate::vendor::gopsutil::cpu as gopsutilcpu;
 use crate::vendor::net_url as url;
-use crate::vendor::os;
 use crate::domain::kernel::pathx;
 use crate::vendor::selfupdate;
 use super::*;
@@ -275,12 +274,8 @@ pub async fn verifyBinary(u: &url::URL, sha256Sum: &[u8], releaseInfo: &str, mod
     }
 
     if let Err(err) = selfupdate::PrepareAndCheckBinary(reader, opts) {
-        if let Some(pathErr) = err.downcast_ref::<os::PathError>() {
-            return Err(Error::new(AdminError {
-                Code: AdminUpdateApplyFailure.to_string(),
-                Message: format!("Unable to update the binary at {}: {}", pathx::dir_os(&pathErr.Path), pathErr.Err),
-                StatusCode: 403, // http.StatusForbidden
-            }));
+        if let Some(denied) = binaryIoError(&err) {
+            return Err(denied);
         }
         return Err(Error::new(AdminError {
             Code: AdminUpdateApplyFailure.to_string(),
@@ -290,6 +285,18 @@ pub async fn verifyBinary(u: &url::URL, sha256Sum: &[u8], releaseInfo: &str, mod
     }
 
     Ok(())
+}
+
+// binaryIoError is the 403 answer for a file system failure while the binary is replaced (the selfupdate errors
+// carry the bare io error, so the directory is the one of the running binary).
+fn binaryIoError(err: &Error) -> Option<Error> {
+    let ioErr = err.chain().find_map(|e| e.downcast_ref::<std::io::Error>())?;
+    let dir = std::env::current_exe().map(|p| pathx::dir_os(&p.to_string_lossy())).unwrap_or_default();
+    Some(Error::new(AdminError {
+        Code: AdminUpdateApplyFailure.to_string(),
+        Message: format!("Unable to update the binary at {}: {}", dir, ioErr),
+        StatusCode: 403, // http.StatusForbidden
+    }))
 }
 
 // defer updateInProgress.Store(0)
@@ -323,12 +330,8 @@ pub fn commitBinary() -> Result<()> {
                 StatusCode: 500,
             }));
         }
-        if let Some(pathErr) = err.downcast_ref::<os::PathError>() {
-            return Err(Error::new(AdminError {
-                Code: AdminUpdateApplyFailure.to_string(),
-                Message: format!("Unable to update the binary at {}: {}", pathx::dir_os(&pathErr.Path), pathErr.Err),
-                StatusCode: 403,
-            }));
+        if let Some(denied) = binaryIoError(&err) {
+            return Err(denied);
         }
         return Err(Error::new(AdminError {
             Code: AdminUpdateApplyFailure.to_string(),

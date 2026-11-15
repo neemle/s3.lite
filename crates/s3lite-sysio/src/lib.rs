@@ -31,7 +31,7 @@
 //!   `procMountsPath`) are public as in the Go package namespace, but only the two functions above are the
 //!   contract.
 //! * [`fsops`]: named file system operations whose exact semantics the disk layout relies on (`mkdir`, `mkdir_all`,
-//!   `remove`, `remove_all`, `rename`), snake_case, raw `io::Error`.
+//!   `remove`, `remove_all`, `rename`, `open_file` with the [`fsops::oflag`] bits), snake_case, raw `io::Error`.
 //! * [`fsmode`]: [`fsmode::FileMode`], a file's type and permission bits in the bit layout of Go's `os.FileMode`
 //!   (a wire format: `StatInfo.Mode`, FTP/SFTP listings).
 //! * [`sys`] (Go `pkg/sys`): [`sys::GetMaxOpenFileLimit`] / [`sys::SetMaxOpenFileLimit`],

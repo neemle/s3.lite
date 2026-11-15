@@ -8,7 +8,7 @@ use tokio::sync::mpsc;
 use uuid::Uuid;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
-use crate::vendor::os;
+use s3lite_sysio::fsops::{self, oflag};
 use crate::domain::kernel::pathx;
 use crate::madmin;
 use crate::internal::bucket::lifecycle;
@@ -81,33 +81,22 @@ impl xlStorage {
             return Ok(Box::new(file));
         }
 
-        let st = match file.Stat() {
-            Ok(st) => st,
-            Err(err) => {
-                let _ = file.Close(); // Go ignores the returned error
-                return Err(err);
-            }
-        };
+        let st = file.metadata()?;
 
         // Verify it is a regular file, otherwise subsequent Seek is
         // undefined.
-        if !st.Mode().is_regular() {
-            let _ = file.Close(); // Go ignores the returned error
+        if !st.is_file() {
             return Err(StorageError::IsNotRegular.into());
         }
 
-        if st.Size() < offset + length {
+        if (st.len() as i64) < offset + length {
             // Expected size cannot be satisfied for
             // requested offset and length
-            let _ = file.Close(); // Go ignores the returned error
             return Err(StorageError::FileCorrupt.into());
         }
 
         if offset > 0 {
-            if let Err(err) = file.Seek(offset, crate::vendor::io::SeekStart) {
-                let _ = file.Close(); // Go ignores the returned error
-                return Err(err);
-            }
+            std::io::Seek::seek(&mut file, std::io::SeekFrom::Start(offset as u64))?;
         }
         Ok(Box::new(sendFileReader { Reader: Box::new(crate::vendor::io::LimitReader(file, length)), Closer: None }))
     }
@@ -132,7 +121,7 @@ impl xlStorage {
         checkPathLength(&filePath)?;
 
         let parentFilePath = pathx::dir(&filePath);
-        let err = s.writeAllDirect(ctx, &filePath, fileSize, r, (os::O_CREATE | os::O_WRONLY | os::O_EXCL) as i32, &volumeDir, false);
+        let err = s.writeAllDirect(ctx, &filePath, fileSize, r, oflag::CREATE | oflag::WRONLY | oflag::EXCL, &volumeDir, false);
         // defer func() { if err != nil { if volume == sysMetaTmpBucket { removeAll(parentFilePath) } } }()
         if err.is_err() {
             if volume == sysMetaTmpBucket {
@@ -184,21 +173,18 @@ impl xlStorage {
             // (Go closes w and returns err on copy failure; w closes on drop here.)
             if written < fileSize && fileSize >= 0 {
                 if truncate {
-                    let _ = w.Truncate(0); // zero-in the file size to indicate that its unreadable
+                    let _ = w.set_len(0); // zero-in the file size to indicate that its unreadable
                 }
-                let _ = w.Close();
                 return Err(StorageError::LessData.into());
             } else if written > fileSize && fileSize >= 0 {
                 if truncate {
-                    let _ = w.Truncate(0); // zero-in the file size to indicate that its unreadable
+                    let _ = w.set_len(0); // zero-in the file size to indicate that its unreadable
                 }
-                let _ = w.Close();
                 return Err(StorageError::MoreData.into());
             }
 
             // Only interested in flushing the size_t not mtime/atime
-            if let Err(err) = Fdatasync(Some(&w)) {
-                let _ = w.Close();
+            if let Err(err) = Fdatasync(&w, filePath) {
                 return Err(err);
             }
 
@@ -210,7 +196,7 @@ impl xlStorage {
             //
             // Failing to check the return value when closing a file may lead to silent loss of data.
             // This can especially be observed with NFS and with disk quota.
-            w.Close()
+            fsops::close(w).map_err(Into::into)
         })();
         // defer xioutil.ODirectPool{Small,Large}.Put(bufp)
         if small {
@@ -251,9 +237,9 @@ impl xlStorage {
     // Create or truncate an existing file before writing
     pub fn writeAllInternal(&self, ctx: &Ctx, filePath: &str, b: &[u8], sync: bool, skipParent: &str) -> Result<()> {
         let s = self;
-        let flags = (os::O_CREATE | os::O_WRONLY | os::O_TRUNC) as i32;
+        let flags = oflag::CREATE | oflag::WRONLY | oflag::TRUNC;
 
-        let mut w: os::File;
+        let mut w: std::fs::File;
         if sync {
             // Perform DirectIO along with fdatasync for larger xl.meta, mostly when
             // xl.meta has "inlined data" we prefer writing O_DIRECT and then doing
@@ -269,9 +255,8 @@ impl xlStorage {
             w = s.openFile(filePath, flags, skipParent)?;
         }
 
-        if let Err(err) = w.Write(b) {
-            let _ = w.Truncate(0); // to indicate that we did partial write.
-            let _ = w.Close();
+        if let Err(err) = std::io::Write::write_all(&mut w, b) {
+            let _ = w.set_len(0); // to indicate that we did partial write.
             return Err(err.into());
         }
 
@@ -283,7 +268,7 @@ impl xlStorage {
         //
         // Failing to check the return value when closing a file may lead to silent loss of data.
         // This can especially be observed with NFS and with disk quota.
-        w.Close()
+        fsops::close(w).map_err(Into::into)
     }
 
     pub async fn writeAll(&self, ctx: &Ctx, volume: &str, path: &str, b: &[u8], sync: bool, skipParent: &str) -> Result<()> {
@@ -332,14 +317,10 @@ impl xlStorage {
 
         // Create file if not found. Not doing O_DIRECT here to avoid the code that does buffer aligned writes.
         // AppendFile() is only used by healing code to heal objects written in old format.
-        let mut w = s.openFileSync(&filePath, (os::O_CREATE | os::O_APPEND | os::O_WRONLY) as i32, &volumeDir)?;
+        let mut w = s.openFileSync(&filePath, oflag::CREATE | oflag::APPEND | oflag::WRONLY, &volumeDir)?;
         // defer w.Close() -- closed on drop
 
-        let n = w.Write(&buf)?;
-
-        if n != buf.len() {
-            return Err(crate::vendor::io::ErrShortWrite.clone().into());
-        }
+        std::io::Write::write_all(&mut w, &buf)?;
 
         Ok(())
     }
@@ -373,12 +354,12 @@ impl xlStorage {
                 return resp;
             }
         };
-        if st.Mode().is_dir() {
+        if st.is_dir() {
             resp = checkPartFileNotFound;
             return resp;
         }
         // Check if shard is truncated.
-        if st.Size() < expectedSize {
+        if (st.len() as i64) < expectedSize {
             resp = checkPartFileCorrupt;
             return resp;
         }

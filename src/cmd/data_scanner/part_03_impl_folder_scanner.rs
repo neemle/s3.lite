@@ -17,7 +17,6 @@ use crate::internal::config::heal;
 use crate::internal::event;
 use crate::internal::ioutil as xioutil;
 use crate::pkg::console;
-use crate::vendor::os;
 use crate::domain::kernel::pathx;
 use super::*;
 

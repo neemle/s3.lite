@@ -6,7 +6,6 @@ use crate::prelude::*;
 use crate::reloc::erasure::getInternalReplicationState;
 use crate::reloc::replication::ReplicationState;
 use crate::reloc::reserved::ReservedMetadataPrefixLower;
-use s3lite_gostd::vendor::os;
 use s3lite_kernel::domain::kernel::units;
 use s3lite_crypto::internal::crypto;
 use s3lite_config::internal::config::storageclass;
@@ -32,9 +31,20 @@ pub const archiveTypeEnc: &str = "zip-enc";
 pub const archiveTypeMetadataKey: &str = const_format::concatcp!(ReservedMetadataPrefixLower, "archive-type"); // "x-minio-internal-archive-type"
 pub const archiveInfoMetadataKey: &str = const_format::concatcp!(ReservedMetadataPrefixLower, "archive-info"); // "x-minio-internal-archive-info"
 
-// isLinkError reports whether err is (or wraps) an *os.LinkError, the error of os.Rename / os.Link / os.Symlink.
+/// The failure of a rename. It stays a type of its own (not a bare `io::Error`) because the classification of a failed
+/// open or stat (`asPathErr`) must not treat a missing rename source like a missing path component.
+#[derive(Debug, thiserror::Error)]
+#[error("rename {from} {to}: {source}")]
+pub struct RenameError {
+    pub from: String,
+    pub to: String,
+    #[source]
+    pub source: std::io::Error,
+}
+
+// isLinkError reports whether err is (or wraps) a RenameError, the error of a rename (or link / symlink).
 pub fn isLinkError(err: &anyhow::Error) -> bool {
-    err.chain().any(|e| e.is::<os::LinkError>())
+    err.chain().any(|e| e.is::<RenameError>())
 }
 
 // GetInternalReplicationState is a wrapper method to fetch internal replication state from the map m

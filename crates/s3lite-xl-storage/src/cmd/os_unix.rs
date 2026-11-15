@@ -4,7 +4,7 @@ use super::*;
 use crate::prelude::*;
 use std::sync::LazyLock;
 use crate::vendor::errors; // Go stdlib errors: Is
-use crate::vendor::os;
+use s3lite_sysio::fsops::oflag;
 use crate::vendor::syscall;
 use crate::internal::bpool;
 
@@ -18,7 +18,7 @@ pub fn access(name: &str) -> Result<()> {
     let cname = std::ffi::CString::new(name).map_err(|e| anyhow!("{}", e))?;
     let rc = unsafe { libc::access(cname.as_ptr(), libc::F_OK) };
     if rc != 0 {
-        return Err(os::PathError { Op: "lstat".to_string(), Path: name.to_string(), Err: lastErrno() }.into());
+        return Err(lastErrno().context(format!("lstat {name}")));
     }
     Ok(())
 }
@@ -32,7 +32,7 @@ pub fn openFileWithFD(name: &str, flag: i32, perm: FileMode) -> Result<i32> {
     let fd = unsafe { libc::open(cname.as_ptr(), flag | libc::O_CLOEXEC, perm.0 as libc::c_uint) };
     if fd < 0 {
         let e = lastErrno();
-        return Err(os::PathError { Op: "open".to_string(), Path: name.to_string(), Err: e }.into());
+        return Err(e.context(format!("open {name}")));
     }
     Ok(fd)
 }
@@ -170,7 +170,7 @@ pub fn readDirFn(dirPath: &str, mut f: impl FnMut(String, FileMode) -> Result<()
             // There may be permission error when dirPath
             // is at the root of the disk mount that may
             // not have the permissions to avoid 'noatime'
-            match openFileWithFD(dirPath, os::O_RDONLY as i32, FileMode(0o666)) {
+            match openFileWithFD(dirPath, oflag::RDONLY, FileMode(0o666)) {
                 Ok(fd) => fd,
                 Err(err) => {
                     let mapped = osErrToFileErr(err).unwrap();
@@ -241,11 +241,11 @@ pub fn readDirFn(dirPath: &str, mut f: impl FnMut(String, FileMode) -> Result<()
             };
 
             // Ignore symlinked directories.
-            if typ.0 & FileMode::SYMLINK.0 == FileMode::SYMLINK.0 && fi.IsDir() {
+            if typ.0 & FileMode::SYMLINK.0 == FileMode::SYMLINK.0 && fi.is_dir() {
                 continue;
             }
 
-            typ = FileMode(fi.Mode().0 & FileMode::TYPE.0);
+            typ = FileMode(FileMode::from_metadata(&fi).0 & FileMode::TYPE.0);
         }
         if let Err(err) = f(String::from_utf8_lossy(&name).to_string(), typ) {
             if s3lite_errkit::has(&err, &StorageError::DoneForNow) {
@@ -271,7 +271,7 @@ pub fn readDirWithOpts(dirPath: &str, opts: readDirOpts) -> Result<Vec<String>> 
             // There may be permission error when dirPath
             // is at the root of the disk mount that may
             // not have the permissions to avoid 'noatime'
-            match openFileWithFD(dirPath, os::O_RDONLY as i32, FileMode(0o666)) {
+            match openFileWithFD(dirPath, oflag::RDONLY, FileMode(0o666)) {
                 Ok(fd) => fd,
                 Err(err) => {
                     return Err(osErrToFileErr(err).unwrap());
@@ -339,11 +339,11 @@ pub fn readDirWithOpts(dirPath: &str, opts: readDirOpts) -> Result<Vec<String>> 
             };
 
             // Ignore symlinked directories.
-            if !opts.followDirSymlink && typ.0 & FileMode::SYMLINK.0 == FileMode::SYMLINK.0 && fi.IsDir() {
+            if !opts.followDirSymlink && typ.0 & FileMode::SYMLINK.0 == FileMode::SYMLINK.0 && fi.is_dir() {
                 continue;
             }
 
-            typ = FileMode(fi.Mode().0 & FileMode::TYPE.0);
+            typ = FileMode(FileMode::from_metadata(&fi).0 & FileMode::TYPE.0);
         }
 
         let mut nameStr = String::new();

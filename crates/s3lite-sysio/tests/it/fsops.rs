@@ -89,3 +89,48 @@ fn rename_replaces_the_destination_atomically() {
     assert!(!d.join("a").exists());
     assert_eq!(fsops::rename(d.join("a"), d.join("c")).unwrap_err().kind(), ErrorKind::NotFound);
 }
+
+#[test]
+fn open_file_maps_the_flag_word_to_open2_semantics() {
+    use fsops::oflag::*;
+    use std::io::{Read, Write};
+    let d = scratch("open_file");
+    let p = d.join("f");
+    assert_eq!(fsops::open_file(&p, RDONLY, 0).unwrap_err().kind(), ErrorKind::NotFound);
+    let mut f = fsops::open_file(&p, CREATE | WRONLY | EXCL, 0o644).unwrap();
+    f.write_all(b"abc").unwrap();
+    assert_eq!(fsops::open_file(&p, CREATE | WRONLY | EXCL, 0o644).unwrap_err().kind(), ErrorKind::AlreadyExists);
+    fsops::open_file(&p, CREATE | WRONLY | APPEND, 0o644).unwrap().write_all(b"def").unwrap();
+    let mut text = String::new();
+    fsops::open_file(&p, RDONLY, 0).unwrap().read_to_string(&mut text).unwrap();
+    assert_eq!(text, "abcdef");
+    fsops::open_file(&p, CREATE | WRONLY | TRUNC, 0o644).unwrap();
+    assert_eq!(std::fs::metadata(&p).unwrap().len(), 0);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let q = d.join("private");
+        fsops::open_file(&q, CREATE | WRONLY, 0o600).unwrap();
+        assert_eq!(std::fs::metadata(&q).unwrap().permissions().mode() & 0o777, 0o600);
+    }
+}
+
+#[test]
+fn close_reports_success_for_an_open_file() {
+    let d = scratch("close");
+    let f = fsops::open_file(d.join("f"), fsops::oflag::CREATE | fsops::oflag::WRONLY, 0o644).unwrap();
+    fsops::close(f).unwrap();
+}
+
+#[test]
+fn read_at_fills_the_buffer_and_reports_a_short_count_at_the_end() {
+    let d = scratch("read_at");
+    std::fs::write(d.join("f"), b"0123456789").unwrap();
+    let f = std::fs::File::open(d.join("f")).unwrap();
+    let mut buf = [0u8; 4];
+    assert_eq!(fsops::read_at(&f, &mut buf, 3).unwrap(), 4);
+    assert_eq!(&buf, b"3456");
+    assert_eq!(fsops::read_at(&f, &mut buf, 8).unwrap(), 2);
+    assert_eq!(&buf[..2], b"89");
+    assert_eq!(fsops::read_at(&f, &mut buf, 10).unwrap(), 0);
+}

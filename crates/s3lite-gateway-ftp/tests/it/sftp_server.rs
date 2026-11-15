@@ -5,7 +5,6 @@ use anyhow::{anyhow, Result};
 use russh::client::{self, Handler};
 use russh::keys::ssh_key::{certificate, private::Ed25519Keypair, Certificate, LineEnding, PrivateKey};
 use s3lite_gateway_ftp::pkg::sftp::{self as xsftp, LogType, Logger, Options};
-use s3lite_gostd::vendor::os;
 use s3lite_sysio::fsmode::FileMode;
 use s3lite_gostd::vendor::sftp::wire::Cur;
 use s3lite_gostd::vendor::sftp::{self, Handlers, Request};
@@ -68,10 +67,10 @@ impl sftp::WriterAt for Wr {
     }
 }
 
-struct Entries(Vec<Arc<os::FileInfo>>);
+struct Entries(Vec<Arc<sftp::FileInfo>>);
 
 impl sftp::ListerAt for Entries {
-    fn ListAt(&self, ls: &mut [Arc<os::FileInfo>], offset: i64) -> (usize, Option<anyhow::Error>) {
+    fn ListAt(&self, ls: &mut [Arc<sftp::FileInfo>], offset: i64) -> (usize, Option<anyhow::Error>) {
         let off = offset as usize;
         if off >= self.0.len() {
             return (0, Some(sftp::EOF()));
@@ -82,9 +81,9 @@ impl sftp::ListerAt for Entries {
     }
 }
 
-fn info(name: &str, size: i64, dir: bool) -> Arc<os::FileInfo> {
+fn info(name: &str, size: i64, dir: bool) -> Arc<sftp::FileInfo> {
     let mode = if dir { FileMode::DIR } else { FileMode::PERM };
-    Arc::new(os::FileInfo::new(name, size, mode, Default::default(), dir))
+    Arc::new(sftp::FileInfo::new(name, size, mode, Default::default(), dir))
 }
 
 #[async_trait::async_trait]
@@ -92,7 +91,7 @@ impl sftp::FileReader for Mem {
     async fn Fileread(&self, r: &Request) -> Result<Arc<dyn sftp::ReaderAt>> {
         match self.files.lock().unwrap().get(&r.Filepath) {
             Some(d) => Ok(Arc::new(Rd(d.clone()))),
-            None => Err(os::ErrNotExist.clone().into()),
+            None => Err(std::io::Error::from(std::io::ErrorKind::NotFound).into()),
         }
     }
 }
@@ -120,7 +119,7 @@ impl sftp::FileCmder for Mem {
                 .unwrap()
                 .remove(&r.Filepath)
                 .map(|_| ())
-                .ok_or_else(|| os::ErrNotExist.clone().into()),
+                .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::NotFound).into()),
             "Mkdir" => Ok(()),
             _ => Err(sftp::ErrSSHFxOpUnsupported.clone().into()),
         }

@@ -8,7 +8,6 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc;
 use uuid::Uuid;
 use s3lite_ctx::Ctx;
-use crate::vendor::os;
 use crate::domain::kernel::pathx;
 use crate::domain::kernel::units;
 use crate::vendor::time;
@@ -69,7 +68,7 @@ pub fn isValidVolname(volname: &str) -> bool {
 pub struct xlStorageFormatState {
     pub diskID: String,
 
-    pub formatFileInfo: Option<os::FileInfo>,
+    pub formatFileInfo: Option<Arc<std::fs::Metadata>>,
     pub formatLegacy: bool,
     pub formatLastCheck: Timestamp,
     pub formatData: Vec<u8>,
@@ -184,7 +183,7 @@ pub fn getValidPath(path: &str) -> Result<String> {
         }
     }
     if let Ok(fi) = &fi {
-        if !fi.IsDir() {
+        if !fi.is_dir() {
             return Err(StorageError::DiskNotDir.into());
         }
     }

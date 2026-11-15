@@ -5,12 +5,13 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use crate::vendor::os;
 use once_cell::sync::Lazy;
 use std::sync::Arc;
 
+mod file_info;
 pub mod ls;
 mod serve;
+pub use file_info::FileInfo;
 pub mod wire;
 
 // SFTP status codes (SSH_FX_*).
@@ -232,7 +233,7 @@ pub trait WriterAt: Send + Sync {
 /// ListerAt does for file lists what io.ReaderAt does for files.
 pub trait ListerAt: Send + Sync {
     /// ListAt should return the number of entries copied and an io.EOF error if at end of list.
-    fn ListAt(&self, ls: &mut [Arc<os::FileInfo>], offset: i64) -> (usize, Option<Error>);
+    fn ListAt(&self, ls: &mut [Arc<FileInfo>], offset: i64) -> (usize, Option<Error>);
 }
 
 /// FileReader is the FileGet handler: it opens a file for reading.
@@ -344,7 +345,7 @@ pub fn statusFromError(err: &Error) -> (u32, String) {
         Some(se) => se.msg.clone(),
         None => err.to_string(),
     };
-    if os::IsNotExist(err) {
+    if s3lite_errkit::has_io_kind(err, std::io::ErrorKind::NotFound) {
         return (sshFxNoSuchFile, msg);
     }
     if IsEOF(err) {

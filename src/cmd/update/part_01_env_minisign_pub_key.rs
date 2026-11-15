@@ -114,7 +114,7 @@ pub fn getModTime(path: &str) -> Result<Timestamp> {
     };
 
     // Return the ModTime
-    Ok(fi.ModTime())
+    Ok(fi.modified().map(Timestamp::from).unwrap_or_default())
 }
 
 // GetCurrentReleaseTime - returns this process's release time.  If it

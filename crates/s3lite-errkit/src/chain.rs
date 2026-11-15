@@ -89,6 +89,11 @@ pub fn has<E: ErrSource + ?Sized, T: StdError + PartialEq + 'static>(err: &E, ta
     err.root().is_some_and(|root| each(root, &mut |c| c.downcast_ref::<T>() == Some(target)))
 }
 
+/// Does the chain of `err` hold an `io::Error` of `kind` (`NotFound` for "does not exist", `PermissionDenied`, ...)?
+pub fn has_io_kind<E: ErrSource + ?Sized>(err: &E, kind: std::io::ErrorKind) -> bool {
+    err.root().is_some_and(|root| each(root, &mut |c| c.downcast_ref::<std::io::Error>().is_some_and(|e| e.kind() == kind)))
+}
+
 /// Object-safe form of [`has`] for lists of ignorable errors (`&[&dyn ErrMatch]`).
 pub trait ErrMatch: Send + Sync {
     fn matches(&self, err: &anyhow::Error) -> bool;

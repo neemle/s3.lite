@@ -11,8 +11,5 @@ use crate::prelude::*;
 pub fn RenameSys(src: &str, dst: &str) -> Result<()> {
     // The error is an os.LinkError (not a bare io error): asPathErr must not see a PathError here, or a missing source
     // would be classified like a missing path component and surface as FileAccessDenied instead of FileNotFound.
-    s3lite_sysio::fsops::rename(src, dst).map_err(|e| {
-        let (old, new) = (src.to_string(), dst.to_string());
-        anyhow::Error::new(crate::vendor::os::LinkError { Op: "rename".to_string(), Old: old, New: new, Err: e.into() })
-    })
+    renameTyped(src, dst)
 }

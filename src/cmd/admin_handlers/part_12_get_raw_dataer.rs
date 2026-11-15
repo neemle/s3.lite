@@ -12,7 +12,6 @@ use tokio::sync::mpsc;
 use crate::vendor::errors;
 use crate::vendor::net_http::Request;
 use crate::vendor::net_http as http;
-use crate::vendor::os;
 use crate::vendor::klauspost_zip as zip;
 use crate::vendor::sio_go as sio;
 use crate::domain::kernel::pathx;

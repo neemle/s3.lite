@@ -9,7 +9,7 @@ use tokio::sync::mpsc;
 use uuid::Uuid;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
-use crate::vendor::os;
+use s3lite_sysio::fsops::{self, oflag};
 use crate::domain::kernel::pathx;
 use crate::vendor::syscall;
 use crate::domain::kernel::units;
@@ -64,13 +64,12 @@ pub(super) fn newXLStorageInner(s: &mut xlStorage, ep: &Endpoint, cleanUp: bool)
     match env().format_migrate(&s.drivePath) {
         Ok((formatData, formatFi)) => {
             s.RWMutex.get_mut().formatData = formatData;
-            // formatFi is a std::fs::Metadata; the field holds an os::FileInfo, so re-Lstat the format file.
             drop(formatFi);
-            s.RWMutex.get_mut().formatFileInfo = os::Lstat(&pathJoin(&[&s.drivePath, sysMetaBucket, formatConfigFile])).ok();
+            s.RWMutex.get_mut().formatFileInfo = Lstat(&pathJoin(&[&s.drivePath, sysMetaBucket, formatConfigFile])).ok().map(Arc::new);
         }
         Err(err) => {
             if !osIsNotExist(&err) {
-                if os::IsPermission(&err) {
+                if osIsPermission(&err) {
                     return Err(StorageError::DiskAccessDenied.into());
                 } else if isSysErrIO(&err) {
                     return Err(StorageError::FaultyDisk.into());
@@ -304,9 +303,9 @@ impl xlStorage {
         // with mode 0o777 mkdir honors system umask.
         let _ = mkdirAll(&pathx::dir(&filePath), FileMode(0o777), &s.drivePath); // don't need to fail here
 
-        let mut w = s.openFileDirect(&filePath, (os::O_CREATE | os::O_WRONLY | os::O_EXCL) as i32)?;
-        let mut err = w.Write(&alignedBuf).map(|_| ());
-        let _ = w.Close();
+        let mut w = s.openFileDirect(&filePath, oflag::CREATE | oflag::WRONLY | oflag::EXCL)?;
+        let mut err = std::io::Write::write_all(&mut w, &alignedBuf).map_err(Error::from);
+        let _ = fsops::close(w);
         if let Err(e) = &err {
             if isSysErrInvalidArg(e) {
                 err = Err(StorageError::UnsupportedDisk.into());
@@ -326,21 +325,17 @@ impl xlStorage {
 
         let mut f = OpenFile(itemPath, readMode, FileMode(0o666))?;
         // defer f.Close()
-        let stat = f.Stat()?;
-        if stat.IsDir() {
-            return Err(os::PathError {
-                Op: "open".to_string(),
-                Path: itemPath.to_string(),
-                Err: syscall::EISDIR.into(),
-            }.into());
+        let stat = f.metadata()?;
+        if stat.is_dir() {
+            return Err(anyhow::Error::from(std::io::Error::from_raw_os_error(libc::EISDIR)).context(format!("open {itemPath}")));
         }
-        let buf = match readXLMetaNoData(&mut f, stat.Size()) {
+        let buf = match readXLMetaNoData(&mut f, stat.len() as i64) {
             Ok(b) => b,
             Err(err) => {
                 return Err(anyhow!("{} -> {}", err, itemPath));
             }
         };
-        Ok((buf, stat.ModTime().UTC()))
+        Ok((buf, modTime(&stat).UTC()))
     }
 
     pub async fn readMetadata(&self, ctx: &Ctx, itemPath: &str) -> Result<Vec<u8>> {

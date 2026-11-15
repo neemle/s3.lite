@@ -134,8 +134,8 @@ async fn offload<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> R
         .map_err(|e| anyhow!("sftp: handler task failed: {}", e))
 }
 
-fn blank_info() -> Arc<os::FileInfo> {
-    Arc::new(os::FileInfo::new("", 0, FileMode(0), Default::default(), false))
+fn blank_info() -> Arc<FileInfo> {
+    Arc::new(FileInfo::new("", 0, FileMode(0), Default::default(), false))
 }
 
 impl Open {
@@ -415,7 +415,7 @@ impl Shared {
             return enoent(id, &req.Method.to_lowercase(), &req.Filepath);
         }
         if req.Method == "Readlink" {
-            return single_name(id, one[0].Name());
+            return single_name(id, one[0].name.clone());
         }
         Resp::Attrs {
             id,
@@ -469,7 +469,7 @@ impl Shared {
         let entries = finfo[..n]
             .iter()
             .map(|fi| NameEntry {
-                name: fi.Name(),
+                name: fi.name.clone(),
                 longname: ls::runLs(fi),
                 attrs: ls::marshalFileInfo(fi),
             })

@@ -2,7 +2,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use crate::vendor::os;
+use s3lite_sysio::fsops::oflag;
 use crate::domain::kernel::pathx;
 
 // Wrapper functions to os.RemoveAll, which calls reliableRemoveAll
@@ -92,7 +92,7 @@ pub fn mkdirAllErr(err: Result<()>) -> Result<()> {
 // retriesAgainstCleanup; then it creates them again. An error of the
 // directory creation is the error of mkdirAll, an error of the open is the
 // error of the OS call.
-pub fn openFileAll(filePath: &str, flags: i32, direct: bool, baseDir: &str) -> Result<os::File> {
+pub fn openFileAll(filePath: &str, flags: i32, direct: bool, baseDir: &str) -> Result<std::fs::File> {
     let parentDir = pathx::dir(filePath);
     checkPathLength(&parentDir)?;
     let mut retries = retriesAgainstCleanup(filePath, baseDir);
@@ -106,14 +106,14 @@ pub fn openFileAll(filePath: &str, flags: i32, direct: bool, baseDir: &str) -> R
             }
             return Err(mkdirAllErr(Err(err)).unwrap_err());
         }
-        let r: Result<os::File>;
+        let r: Result<std::fs::File>;
         if direct {
             r = OpenFileDirectIO(filePath, flags, FileMode(0o666));
         } else {
             r = OpenFile(filePath, flags, FileMode(0o666));
         }
         if let Err(err) = &r {
-            if retries > 0 && osIsNotExist(err) && flags & (os::O_CREATE as i32) != 0 {
+            if retries > 0 && osIsNotExist(err) && flags & oflag::CREATE != 0 {
                 retries -= 1;
                 continue;
             }

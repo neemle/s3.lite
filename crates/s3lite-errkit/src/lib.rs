@@ -7,6 +7,6 @@ mod chain;
 mod set;
 mod wire;
 
-pub use chain::{find, has, ErrMatch, ErrSource};
+pub use chain::{find, has, has_io_kind, ErrMatch, ErrSource};
 pub use set::ErrorSet;
 pub use wire::WireCode;

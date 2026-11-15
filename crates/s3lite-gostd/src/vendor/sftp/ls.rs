@@ -1,9 +1,9 @@
 //! File attribute encoding (attrs.go / packet.go marshalFileInfo) and the `ls -l` long name (ls_formatting.go runLs)
-//! of pkg/sftp, for the `os::FileInfo` values a FileLister hands out.
+//! of pkg/sftp, for the [`FileInfo`] values a FileLister hands out.
 #![allow(non_snake_case, non_camel_case_types, non_upper_case_globals)]
 use super::*;
-use os::FileInfo;
 use s3lite_sysio::fsmode::FileMode;
+use s3lite_time::Timestamp;
 
 pub const ATTR_SIZE: u32 = 0x1;
 pub const ATTR_UIDGID: u32 = 0x2;
@@ -91,12 +91,12 @@ pub fn modeString(m: u32) -> String {
 
 /// marshalFileInfo - flags, then size, permissions and the access / modification time (no uid/gid: Sys() is nil).
 pub fn marshalFileInfo(fi: &FileInfo) -> Vec<u8> {
-    let mtime = GoTime::Unix(&fi.ModTime()) as u32;
+    let mtime = GoTime::Unix(&fi.mod_time) as u32;
     let flags = ATTR_SIZE | ATTR_PERMISSIONS | ATTR_ACMODTIME;
     let mut b = Vec::with_capacity(24);
     b.extend_from_slice(&flags.to_be_bytes());
-    b.extend_from_slice(&(fi.Size() as u64).to_be_bytes());
-    b.extend_from_slice(&fromFileMode(fi.Mode()).to_be_bytes());
+    b.extend_from_slice(&(fi.size as u64).to_be_bytes());
+    b.extend_from_slice(&fromFileMode(fi.mode).to_be_bytes());
     b.extend_from_slice(&mtime.to_be_bytes());
     b.extend_from_slice(&mtime.to_be_bytes());
     b
@@ -108,30 +108,30 @@ pub fn emptyFileStat() -> Vec<u8> {
 }
 
 // time.Now().AddDate(0, -6, 0)
-fn six_months_ago() -> os::Time {
-    GoTime::AddDate(&os::Time::from(SystemTime::now()), 0, -6, 0)
+fn six_months_ago() -> Timestamp {
+    GoTime::AddDate(&Timestamp::from(SystemTime::now()), 0, -6, 0)
 }
 
 /// runLs - the `ls -l` style long name of a directory entry
 pub fn runLs(fi: &FileInfo) -> String {
-    let mtime = fi.ModTime();
+    let mtime = fi.mod_time;
     let date = GoTime::Format(&mtime, "Jan 2");
     let year_or_time = if GoTime::Before(&mtime, six_months_ago()) {
         GoTime::Format(&mtime, "2006")
     } else {
         GoTime::Format(&mtime, "15:04")
     };
-    let perms = modeString(fromFileMode(fi.Mode()));
+    let perms = modeString(fromFileMode(fi.mode));
     format!(
         "{} {:>4} {:<8} {:<8} {:>8} {} {:>5} {}",
         perms,
         1,
         "0",
         "0",
-        fi.Size(),
+        fi.size,
         date,
         year_or_time,
-        fi.Name()
+        fi.name.clone()
     )
 }
 
@@ -151,7 +151,7 @@ mod tests {
 
     #[test]
     fn attrs_have_size_perm_and_times() {
-        let fi = FileInfo::new("a", 5, FileMode::PERM, os::Time::default(), false);
+        let fi = FileInfo::new("a", 5, FileMode::PERM, Timestamp::default(), false);
         let a = marshalFileInfo(&fi);
         assert_eq!(a.len(), 4 + 8 + 4 + 8);
         assert_eq!(&a[..4], &[0, 0, 0, 0x0d]);

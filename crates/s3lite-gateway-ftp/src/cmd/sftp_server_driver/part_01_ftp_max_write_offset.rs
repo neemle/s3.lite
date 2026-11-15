@@ -8,7 +8,6 @@ use async_trait::async_trait;
 use parking_lot::Mutex as PLMutex;
 use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
-use crate::vendor::os;
 use crate::vendor::sftp;
 use crate::vendor::ssh;
 use tokio_util::task::TaskTracker;
@@ -179,7 +178,7 @@ impl sftpDriver {
         let flags = r.Pflags();
         if !flags.Read {
             // sanity check
-            return Err(os::ErrInvalid.clone().into());
+            return Err(std::io::Error::from(std::io::ErrorKind::InvalidInput).into());
         }
 
         let (bucket, object) = path2BucketObject(&r.Filepath);

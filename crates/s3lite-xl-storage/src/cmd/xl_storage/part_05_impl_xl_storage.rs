@@ -43,7 +43,7 @@ impl xlStorage {
         };
         // As os.Lstat() doesn't carry other than ModTime(), use ModTime()
         // as CreatedTime.
-        let createdTime = st.ModTime();
+        let createdTime = modTime(&st);
         Ok(VolInfo {
             Name: volume.to_string(),
             Created: createdTime, ..Default::default()

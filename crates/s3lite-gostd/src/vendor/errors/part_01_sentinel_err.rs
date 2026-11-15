@@ -183,7 +183,7 @@ impl Shared {
             return c;
         }
         if let Some(ioe) = top.downcast_ref::<std::io::Error>() {
-            // keep kind / errno so that `errors::Is(err, os::ErrNotExist)` and friends survive the copy
+            // keep kind / errno so that `errors::Is(err, ErrorKind::NotFound)` and friends survive the copy
             return ErrCopy::copy_err(ioe);
         }
         let msgs: Vec<String> = e.chain().map(|c| c.to_string()).collect();

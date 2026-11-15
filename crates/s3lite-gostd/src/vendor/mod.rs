@@ -45,7 +45,6 @@ pub mod oauth2;
 pub mod oidc;
 #[cfg(feature = "cloud")]
 pub mod option;
-pub mod os;
 pub mod procfs;
 pub mod prometheus;
 pub mod readahead;

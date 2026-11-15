@@ -8,7 +8,6 @@ use tokio::sync::mpsc;
 use uuid::Uuid;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
-use crate::vendor::os;
 use crate::domain::kernel::pathx;
 use crate::vendor::jsoniter;
 use crate::madmin;

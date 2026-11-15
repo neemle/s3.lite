@@ -5,8 +5,7 @@ use super::*;
 use crate::prelude::*;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::LazyLock;
-use crate::vendor::os;
-use s3lite_sysio::fsops;
+use s3lite_sysio::fsops::{self, oflag};
 use crate::vendor::time;
 use crate::madmin;
 use crate::internal::disk;
@@ -147,10 +146,10 @@ pub fn Rename(src: &str, dst: &str) -> Result<()> {
 }
 
 // OpenFile captures time taken to call os.OpenFile
-pub fn OpenFile(name: &str, flag: i32, perm: FileMode) -> Result<os::File> {
+pub fn OpenFile(name: &str, flag: i32, perm: FileMode) -> Result<std::fs::File> {
     let metric = if flag & writeMode == writeMode { osMetricOpenFileW } else { osMetricOpenFileR };
     let _defer = scopeguard::guard(updateOSMetrics(metric, &[name]), |f| f(None));
-    os::OpenFile(name, flag, perm)
+    fsops::open_file(name, flag, perm.0).map_err(Into::into)
 }
 
 // Access captures time taken to call syscall.Access()
@@ -162,21 +161,26 @@ pub fn Access(name: &str) -> Result<()> {
 }
 
 // Open captures time taken to call os.Open
-pub fn Open(name: &str) -> Result<os::File> {
+pub fn Open(name: &str) -> Result<std::fs::File> {
     let _defer = scopeguard::guard(updateOSMetrics(osMetricOpen, &[name]), |f| f(None));
-    os::Open(name)
+    fsops::open_file(name, oflag::RDONLY, 0).map_err(Into::into)
 }
 
 // OpenFileDirectIO captures time taken to call disk.OpenFileDirectIO
-pub fn OpenFileDirectIO(name: &str, flag: i32, perm: FileMode) -> Result<os::File> {
+pub fn OpenFileDirectIO(name: &str, flag: i32, perm: FileMode) -> Result<std::fs::File> {
     let _defer = scopeguard::guard(updateOSMetrics(osMetricOpenFileDirectIO, &[name]), |f| f(None));
-    Ok(os::File::from_std(disk::OpenFileDirectIO(name, flag, perm.0)?, name))
+    disk::OpenFileDirectIO(name, flag, perm.0)
+}
+
+// modTime is the modification time of a stat result (the zero time where the platform has none).
+pub fn modTime(md: &std::fs::Metadata) -> Timestamp {
+    md.modified().map(Timestamp::from).unwrap_or_default()
 }
 
 // Lstat captures time taken to call os.Lstat
-pub fn Lstat(name: &str) -> Result<os::FileInfo> {
+pub fn Lstat(name: &str) -> Result<std::fs::Metadata> {
     let _defer = scopeguard::guard(updateOSMetrics(osMetricLstat, &[name]), |f| f(None));
-    os::Lstat(name)
+    std::fs::symlink_metadata(name).map_err(Into::into)
 }
 
 // Remove captures time taken to call os.Remove
@@ -186,28 +190,21 @@ pub fn Remove(deletePath: &str) -> Result<()> {
 }
 
 // Stat captures time taken to call os.Stat
-pub fn Stat(name: &str) -> Result<os::FileInfo> {
+pub fn Stat(name: &str) -> Result<std::fs::Metadata> {
     let _defer = scopeguard::guard(updateOSMetrics(osMetricStat, &[name]), |f| f(None));
-    os::Stat(name)
+    std::fs::metadata(name).map_err(Into::into)
 }
 
 // Create captures time taken to call os.Create
-pub fn Create(name: &str) -> Result<os::File> {
+pub fn Create(name: &str) -> Result<std::fs::File> {
     let _defer = scopeguard::guard(updateOSMetrics(osMetricCreate, &[name]), |f| f(None));
-    os::Create(name)
+    fsops::open_file(name, oflag::RDWR | oflag::CREATE | oflag::TRUNC, 0o666).map_err(Into::into)
 }
 
 // Fdatasync captures time taken to call Fdatasync
-pub fn Fdatasync(f: Option<&os::File>) -> Result<()> {
-    let mut fn_ = String::new();
-    if let Some(f) = f {
-        fn_ = f.Name();
-    }
-    let _defer = scopeguard::guard(updateOSMetrics(osMetricFdatasync, &[&fn_]), |f| f(None));
-    match f {
-        Some(f) => disk::Fdatasync(f.as_std()),
-        None => Err(anyhow!("invalid argument")),
-    }
+pub fn Fdatasync(f: &std::fs::File, name: &str) -> Result<()> {
+    let _defer = scopeguard::guard(updateOSMetrics(osMetricFdatasync, &[name]), |f| f(None));
+    disk::Fdatasync(f)
 }
 
 impl osMetrics {

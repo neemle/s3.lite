@@ -3,12 +3,11 @@
 use super::*;
 use crate::prelude::*;
 use crate::vendor::errors; // Go stdlib errors: Is
-use crate::vendor::os;
 use crate::domain::kernel::pathx;
 use crate::vendor::syscall;
 
 pub fn access(name: &str) -> Result<()> {
-    os::Lstat(name)?;
+    Lstat(name)?;
     Ok(())
 }
 
@@ -56,11 +55,7 @@ pub fn readDirFn(dirPath: &str, mut filter: impl FnMut(String, FileMode) -> Resu
             if isSysErrPathNotFound(&e) {
                 return Ok(());
             }
-            let e = osErrToFileErr(anyhow::Error::from(os::PathError {
-                Op: "FindNextFile".to_string(),
-                Path: dirPath.to_string(),
-                Err: e,
-            })).unwrap();
+            let e = osErrToFileErr(e.context(format!("FindNextFile {dirPath}"))).unwrap();
             if s3lite_errkit::has(&e, &StorageError::FileNotFound) {
                 return Ok(());
             }
@@ -76,7 +71,7 @@ pub fn readDirFn(dirPath: &str, mut filter: impl FnMut(String, FileMode) -> Resu
         let mut typ: FileMode = FileMode(0); // regular file
         if data.FileAttributes & syscall::FILE_ATTRIBUTE_REPARSE_POINT != 0 {
             // Reparse point is a symlink
-            let fi = match os::Stat(&pathJoin(&[dirPath, &name])) {
+            let fi = match Stat(&pathJoin(&[dirPath, &name])) {
                 Ok(fi) => fi,
                 Err(e) => {
                     // It got deleted in the meantime, not found
@@ -90,13 +85,13 @@ pub fn readDirFn(dirPath: &str, mut filter: impl FnMut(String, FileMode) -> Resu
                 }
             };
 
-            if fi.IsDir() {
+            if fi.is_dir() {
                 // Ignore symlinked directories.
                 err = syscall::FindNextFile(handle, &mut data).err();
                 continue;
             }
 
-            typ = fi.Mode();
+            typ = FileMode::from_metadata(&fi);
         } else if data.FileAttributes & syscall::FILE_ATTRIBUTE_DIRECTORY != 0 {
             typ = FileMode::DIR;
         }
@@ -146,11 +141,7 @@ pub fn readDirWithOpts(dirPath: &str, opts: readDirOpts) -> Result<Vec<String>> 
             if errors::Is(&e, &syscall::ERROR_NO_MORE_FILES) {
                 break;
             }
-            return Err(osErrToFileErr(anyhow::Error::from(os::PathError {
-                Op: "FindNextFile".to_string(),
-                Path: dirPath.to_string(),
-                Err: e,
-            })).unwrap());
+            return Err(osErrToFileErr(e.context(format!("FindNextFile {dirPath}"))).unwrap());
         }
 
         let mut name = syscall::UTF16ToString(&data.FileName[0..]);
@@ -162,7 +153,7 @@ pub fn readDirWithOpts(dirPath: &str, opts: readDirOpts) -> Result<Vec<String>> 
 
         if data.FileAttributes & syscall::FILE_ATTRIBUTE_REPARSE_POINT != 0 {
             // Reparse point is a symlink
-            let fi = match os::Stat(&pathJoin(&[dirPath, &name])) {
+            let fi = match Stat(&pathJoin(&[dirPath, &name])) {
                 Ok(fi) => fi,
                 Err(e) => {
                     // It got deleted in the meantime, not found
@@ -176,7 +167,7 @@ pub fn readDirWithOpts(dirPath: &str, opts: readDirOpts) -> Result<Vec<String>> 
                 }
             };
 
-            if !opts.followDirSymlink && fi.IsDir() {
+            if !opts.followDirSymlink && fi.is_dir() {
                 // directory symlinks are ignored.
                 err = syscall::FindNextFile(handle, &mut data).err();
                 continue;
@@ -207,11 +198,7 @@ pub fn syscallErrToFileErr(dirPath: &str, err: Option<Error>) -> Option<Error> {
                 Some(anyhow::Error::new(StorageError::FileAccessDenied))
             } else {
                 // Fails on file not found and when not a directory.
-                osErrToFileErr(anyhow::Error::from(os::PathError {
-                    Op: "FindNextFile".to_string(),
-                    Path: dirPath.to_string(),
-                    Err: err,
-                }))
+                osErrToFileErr(err.context(format!("FindNextFile {dirPath}")))
             }
         }
     }

@@ -5,7 +5,6 @@ use once_cell::sync::Lazy;
 use parking_lot::RwLock as PLRwLock;
 use subtle::ConstantTimeEq;
 use crate::domain::kernel::net;
-use crate::vendor::os;
 use crate::vendor::sftp;
 use crate::vendor::ssh;
 use crate::madmin;

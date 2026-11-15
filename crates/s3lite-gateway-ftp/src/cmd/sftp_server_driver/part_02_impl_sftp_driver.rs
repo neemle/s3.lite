@@ -6,7 +6,6 @@ use std::time::Instant;
 use async_trait::async_trait;
 use parking_lot::Mutex as PLMutex;
 use s3lite_ctx::Ctx;
-use crate::vendor::os;
 use crate::domain::kernel::pathx;
 use crate::vendor::sftp;
 use tokio_util::task::TaskTracker;
@@ -28,7 +27,7 @@ impl sftp::FileWriter for sftpDriver {
             let flags = r.Pflags();
             if !flags.Write {
                 // sanity check
-                return Err(os::ErrInvalid.clone().into());
+                return Err(std::io::Error::from(std::io::ErrorKind::InvalidInput).into());
             }
 
             let (bucket, object) = path2BucketObject(&r.Filepath);
@@ -39,7 +38,7 @@ impl sftp::FileWriter for sftpDriver {
             let clnt = f.getSrvClient()?;
             let ok = clnt.BucketExists(&r.Context(), &bucket).await?;
             if !ok {
-                return Err(os::ErrNotExist.clone().into());
+                return Err(std::io::Error::from(std::io::ErrorKind::NotFound).into());
             }
 
             let (pr, pw) = io_Pipe();
@@ -190,19 +189,18 @@ impl sftpDriver {
     }
 }
 
-// toOsFileInfo converts a srvFileInfo into the concrete os::FileInfo.
-fn toOsFileInfo(m: srvFileInfo) -> Arc<os::FileInfo> {
-    Arc::new(os::FileInfo::new(&m.Name(), m.Size(), m.Mode(), m.ModTime(), m.isDir))
+// toSftpFileInfo converts a srvFileInfo into the concrete sftp::FileInfo.
+fn toSftpFileInfo(m: srvFileInfo) -> Arc<sftp::FileInfo> {
+    Arc::new(sftp::FileInfo::new(&m.Name(), m.Size(), m.Mode(), m.ModTime(), m.isDir))
 }
 
 // listerAt []os.FileInfo
-// TODO(compile): srvFileInfo (ftp_server_driver) must convert into os::FileInfo (concrete struct) at push sites
 #[derive(Clone, Default)]
-pub struct listerAt(pub Vec<Arc<os::FileInfo>>);
+pub struct listerAt(pub Vec<Arc<sftp::FileInfo>>);
 
 // Modeled after strings.Reader's ReadAt() implementation
 impl listerAt {
-    pub fn ListAt(&self, ls: &mut [Arc<os::FileInfo>], offset: i64) -> (usize, Option<Error>) {
+    pub fn ListAt(&self, ls: &mut [Arc<sftp::FileInfo>], offset: i64) -> (usize, Option<Error>) {
         let f = self;
         let n: usize;
         if offset >= f.0.len() as i64 {
@@ -221,7 +219,7 @@ impl listerAt {
 }
 
 impl sftp::ListerAt for listerAt {
-    fn ListAt(&self, ls: &mut [Arc<os::FileInfo>], offset: i64) -> (usize, Option<Error>) {
+    fn ListAt(&self, ls: &mut [Arc<sftp::FileInfo>], offset: i64) -> (usize, Option<Error>) {
         listerAt::ListAt(self, ls, offset)
     }
 }
@@ -243,14 +241,14 @@ impl sftpDriver {
 
         match r.Method.as_str() {
             "List" => {
-                let mut files: Vec<Arc<os::FileInfo>> = Vec::new();
+                let mut files: Vec<Arc<sftp::FileInfo>> = Vec::new();
 
                 let (bucket, prefix) = path2BucketObject(&r.Filepath);
                 if bucket == "" {
                     let buckets = clnt.ListBuckets(&r.Context()).await?;
 
                     for bucket in buckets.iter() {
-                        files.push(toOsFileInfo(srvFileInfo {
+                        files.push(toSftpFileInfo(srvFileInfo {
                             p: bucket.Name.clone(),
                             info: s3c::ObjectInfo { Key: bucket.Name.clone(), LastModified: bucket.CreationDate, ..Default::default() },
                             isDir: true,
@@ -277,7 +275,7 @@ impl sftpDriver {
                     }
 
                     let isDir = object.Key.ends_with(SlashSeparator);
-                    files.push(toOsFileInfo(srvFileInfo {
+                    files.push(toSftpFileInfo(srvFileInfo {
                         p: pathClean(object.Key.strip_prefix(prefix.as_str()).unwrap_or(&object.Key)),
                         info: object,
                         isDir: isDir,
@@ -289,7 +287,7 @@ impl sftpDriver {
 
             "Stat" => {
                 if r.Filepath == SlashSeparator {
-                    return Ok(Box::new(listerAt(vec![toOsFileInfo(srvFileInfo {
+                    return Ok(Box::new(listerAt(vec![toSftpFileInfo(srvFileInfo {
                         p: r.Filepath.clone(),
                         isDir: true,
                         ..Default::default()
@@ -304,9 +302,9 @@ impl sftpDriver {
                 if object == "" {
                     let ok = clnt.BucketExists(&Ctx::background(), &bucket).await?;
                     if !ok {
-                        return Err(os::ErrNotExist.clone().into());
+                        return Err(std::io::Error::from(std::io::ErrorKind::NotFound).into());
                     }
-                    return Ok(Box::new(listerAt(vec![toOsFileInfo(srvFileInfo {
+                    return Ok(Box::new(listerAt(vec![toSftpFileInfo(srvFileInfo {
                         p: pathClean(&bucket),
                         info: s3c::ObjectInfo { Key: bucket.clone(), ..Default::default() },
                         isDir: true,
@@ -318,7 +316,7 @@ impl sftpDriver {
                     Err(err) => {
                         if s3c::ToErrorResponse(&err).Code == "NoSuchKey" {
                             // dummy return to satisfy LIST (stat -> list) behavior.
-                            return Ok(Box::new(listerAt(vec![toOsFileInfo(srvFileInfo {
+                            return Ok(Box::new(listerAt(vec![toSftpFileInfo(srvFileInfo {
                                 p: pathClean(&object),
                                 info: s3c::ObjectInfo { Key: object.clone(), ..Default::default() },
                                 isDir: true,
@@ -329,7 +327,7 @@ impl sftpDriver {
                 };
 
                 let isDir = objInfo.Key.ends_with(SlashSeparator);
-                return Ok(Box::new(listerAt(vec![toOsFileInfo(srvFileInfo {
+                return Ok(Box::new(listerAt(vec![toSftpFileInfo(srvFileInfo {
                     p: pathClean(&object),
                     info: objInfo,
                     isDir: isDir,

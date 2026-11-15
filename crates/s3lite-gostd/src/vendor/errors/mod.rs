@@ -2,12 +2,12 @@
 //!
 //! Remainder of the Go `errors` shim. Typed sentinels live in `thiserror` enums of their layer and are matched with
 //! `s3lite_errkit::has` / `find`; what is left here serves the sentinels of the other shims (`io::EOF`,
-//! `context::Canceled`, `os::Err*`) and the anyhow clone registry.
+//! `context::Canceled`) and the anyhow clone registry.
 //!
 //! * `Is(err, &target)`     -> walks the whole chain (incl. `Join`ed errors); the target may be an
 //!                             `anyhow::Error` / `SentinelErr` / `LazyLock<Error>` / `Lazy<Error>` (matched by
 //!                             message), an `Errno`, or any `Debug` error value (matched by Debug repr).
-//!                             `std::io::Error`s in the chain also match the `os::Err*` / `io::EOF` sentinels
+//!                             `std::io::Error`s in the chain also match the `io::EOF` sentinels
 //!                             through their `ErrorKind`.
 //! * `Join(errs)`           -> Option<Error> (an `s3lite_errkit::ErrorSet`)
 //! * `Unwrap(err)`          -> Option<Error>

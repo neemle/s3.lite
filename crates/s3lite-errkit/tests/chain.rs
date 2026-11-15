@@ -68,3 +68,14 @@ fn wire_text_round_trips() {
     let wrapped = Err::<(), _>(Disk::NotFound).context("ctx").unwrap_err();
     assert!(has(&wrapped, &Disk::NotFound));
 }
+
+#[test]
+fn has_io_kind_sees_io_errors_through_context_and_payloads() {
+    use std::io::{Error, ErrorKind};
+    let err = anyhow::Error::new(Error::from(ErrorKind::NotFound)).context("stat /x");
+    assert!(s3lite_errkit::has_io_kind(&err, ErrorKind::NotFound));
+    assert!(!s3lite_errkit::has_io_kind(&err, ErrorKind::PermissionDenied));
+    assert!(!s3lite_errkit::has_io_kind(&anyhow::anyhow!("no such file or directory"), ErrorKind::NotFound));
+    let wrapped = Error::new(ErrorKind::Other, Disk::NotFound);
+    assert!(!s3lite_errkit::has_io_kind(&wrapped, ErrorKind::NotFound));
+}

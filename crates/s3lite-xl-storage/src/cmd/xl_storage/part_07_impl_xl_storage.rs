@@ -9,7 +9,7 @@ use tokio::sync::mpsc;
 use uuid::Uuid;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
-use crate::vendor::os;
+use s3lite_sysio::fsops;
 use crate::domain::kernel::units;
 use crate::vendor::time;
 use crate::madmin;
@@ -161,7 +161,7 @@ impl xlStorage {
                 } else if isSysErrInvalidArg(&err) {
                     let st = Lstat(filePath).ok();
                     if let Some(st) = st {
-                        if st.IsDir() {
+                        if st.is_dir() {
                             // Linux returns InvalidArg for directory O_DIRECT
                             // we need to keep this fallback code to return correct
                             // errors upwards.
@@ -173,10 +173,10 @@ impl xlStorage {
                 return Err(err);
             }
         };
-        // defer f.Close() -- os::File closes on drop
+        // defer f.Close() -- closed on drop
 
         // Get size for precise allocation.
-        let stat = match f.Stat() {
+        let stat = match f.metadata() {
             Ok(st) => st,
             Err(err) => {
                 let r = crate::vendor::io::ReadAllSync(&mut f);
@@ -186,12 +186,12 @@ impl xlStorage {
                 };
             }
         };
-        if stat.IsDir() {
+        if stat.is_dir() {
             return Err(StorageError::FileNotFound.into());
         }
 
         // Read into appropriate buffer.
-        let sz = stat.Size();
+        let sz = stat.len() as i64;
         let mut buf: Vec<u8>;
         if sz <= metaDataReadDefault as i64 {
             buf = metaDataPoolGet();
@@ -206,7 +206,7 @@ impl xlStorage {
         if let Some(e) = osErrToFileErr(r.err()) {
             return Err(e);
         }
-        Ok((buf, stat.ModTime().UTC()))
+        Ok((buf, modTime(&stat).UTC()))
     }
 
     // ReadAll is a raw call, reads content at any path and returns the buffer.
@@ -289,17 +289,20 @@ impl xlStorage {
         // Close the file descriptor.
         // defer file.Close() -- closed on drop
 
-        let st = file.Stat()?;
+        let st = file.metadata()?;
 
         // Verify it is a regular file, otherwise subsequent Seek is
         // undefined.
-        if !st.Mode().is_regular() {
+        if !st.is_file() {
             return Err(StorageError::IsNotRegular.into());
         }
 
         let verifier = match verifier {
             None => {
-                n = file.ReadAt(buffer, offset)?;
+                n = fsops::read_at(&file, buffer, offset as u64)?;
+                if n == 0 && !buffer.is_empty() {
+                    return Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof).into());
+                }
                 return Ok(n as i64);
             }
             Some(v) => v,
@@ -324,7 +327,7 @@ impl xlStorage {
         Ok(buffer.len() as i64)
     }
 
-    pub fn openFileDirect(&self, path: &str, mode: i32) -> Result<os::File> {
+    pub fn openFileDirect(&self, path: &str, mode: i32) -> Result<std::fs::File> {
         let s = self;
         match OpenFileDirectIO(path, mode, FileMode(0o666)) {
             Err(err) => {
@@ -346,12 +349,12 @@ impl xlStorage {
         }
     }
 
-    pub fn openFileSync(&self, filePath: &str, mode: i32, skipParent: &str) -> Result<os::File> {
+    pub fn openFileSync(&self, filePath: &str, mode: i32, skipParent: &str) -> Result<std::fs::File> {
         let s = self;
         s.openFile(filePath, mode | writeMode, skipParent)
     }
 
-    pub fn openFile(&self, filePath: &str, mode: i32, skipParent: &str) -> Result<os::File> {
+    pub fn openFile(&self, filePath: &str, mode: i32, skipParent: &str) -> Result<std::fs::File> {
         let s = self;
         let mut skipParent = skipParent.to_string();
         if skipParent == "" {

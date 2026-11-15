@@ -32,9 +32,9 @@ fn req(method: &str, path: &str, flags: u32) -> Request {
 }
 
 fn list_all(l: &dyn ListerAt) -> Vec<(String, bool, i64)> {
-    let mut buf: Vec<Arc<s3lite_gostd::vendor::os::FileInfo>> = vec![Arc::new(s3lite_gostd::vendor::os::FileInfo::new("", 0, Default::default(), Default::default(), false)); 64];
+    let mut buf: Vec<Arc<s3lite_gostd::vendor::sftp::FileInfo>> = vec![Arc::new(s3lite_gostd::vendor::sftp::FileInfo::new("", 0, Default::default(), Default::default(), false)); 64];
     let (n, _) = l.ListAt(&mut buf, 0);
-    buf[..n].iter().map(|f| (f.Name(), f.IsDir(), f.Size())).collect()
+    buf[..n].iter().map(|f| (f.name.clone(), f.is_dir, f.size)).collect()
 }
 
 #[tokio::test]
@@ -73,7 +73,7 @@ async fn stat_answers_for_root_bucket_object_and_missing_key() {
     assert_eq!(ghost, [("nothing".to_string(), true, 0)], "a missing key is reported as a directory so that LIST can follow");
 
     let nobucket = h.FileList.Filelist(&req("Stat", &format!("/{b}-absent"), 0)).await.err().expect("error");
-    assert!(nobucket.to_string().contains("not exist"), "{nobucket}");
+    assert!(s3lite_errkit::has_io_kind(&nobucket, std::io::ErrorKind::NotFound), "{nobucket}");
     assert!(h.FileList.Filelist(&req("Readlink", "/x", 0)).await.is_err(), "other methods are not implemented");
 }
 
@@ -153,7 +153,7 @@ async fn write_needs_the_write_flag_a_bucket_and_an_existing_bucket() {
     assert!(h.FilePut.Filewrite(&req("Put", "/b/k", READ)).await.err().expect("error").to_string().to_lowercase().contains("invalid"));
     assert_eq!(h.FilePut.Filewrite(&req("Put", "/", WRITE)).await.err().expect("error").to_string(), "bucket name cannot be empty");
     let missing = h.FilePut.Filewrite(&req("Put", "/no-such-bucket-zz/k", WRITE)).await.err().expect("error");
-    assert!(missing.to_string().contains("not exist"), "{missing}");
+    assert!(s3lite_errkit::has_io_kind(&missing, std::io::ErrorKind::NotFound), "{missing}");
 }
 
 #[tokio::test]

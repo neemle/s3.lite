@@ -129,8 +129,6 @@ impl headerFileInfo {
 
 impl Header {
     /// FileInfo returns an fs.FileInfo for the Header.
-    /// TODO(port): untar.rs/object_handlers.rs expect `os::FileInfo`; convert from `headerFileInfo`
-    /// once vendor::os::FileInfo is settled (this type already has Name/Size/Mode/ModTime/IsDir/Sys).
     pub fn FileInfo(&self) -> headerFileInfo {
         headerFileInfo { h: self.clone() }
     }

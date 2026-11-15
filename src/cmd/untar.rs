@@ -22,7 +22,6 @@ use std::sync::LazyLock;
 use crate::internal::ioutil as xioutil;
 use crate::vendor::errors;
 use crate::vendor::io;
-use crate::vendor::os;
 use crate::domain::kernel::pathx;
 use crate::vendor::s2;
 use crate::vendor::tar;
@@ -152,11 +151,6 @@ impl Read for disconnectReader {
 }
 
 // shares the tar reader between the loop and the (sync) putObject reader
-// tarHeaderFileInfo converts tar's headerFileInfo (fs.FileInfo of a tar header) into os::FileInfo.
-fn tarHeaderFileInfo(h: tar::headerFileInfo) -> os::FileInfo {
-    os::FileInfo::new(&h.Name(), h.Size(), FileMode(h.Mode()), h.ModTime(), h.IsDir())
-}
-
 struct tarBody(Arc<parking_lot::Mutex<tar::Reader>>);
 
 impl Read for tarBody {
@@ -165,8 +159,8 @@ impl Read for tarBody {
     }
 }
 
-// func(reader io.Reader, info os.FileInfo, name string) error
-pub type untarPutObjectFn = Arc<dyn Fn(Box<dyn Read + Send>, os::FileInfo, String) -> futures::future::BoxFuture<'static, Result<()>> + Send + Sync>;
+// func(reader io.Reader, header tar.Header, name string) error
+pub type untarPutObjectFn = Arc<dyn Fn(Box<dyn Read + Send>, tar::Header, String) -> futures::future::BoxFuture<'static, Result<()>> + Send + Sync>;
 
 pub async fn untar(ctx: &Ctx, r: Box<dyn Read + Send>, putObject: untarPutObjectFn, o: untarOptions) -> Result<()> {
     let (f, bf) = peekMagic(r)?;
@@ -269,7 +263,7 @@ pub async fn untar(ctx: &Ctx, r: Box<dyn Read + Send>, putObject: untarPutObject
             if let Err(err) = tarReader.lock().read_exact(&mut bufp[..sz]) {
                 return Err(err.into());
             }
-            let fi = tarHeaderFileInfo(header.FileInfo());
+            let entry = header.clone();
             let putObject = putObject.clone();
             let asyncErr = asyncErr.clone();
             let ignoreErrs = o.ignoreErrs;
@@ -280,7 +274,7 @@ pub async fn untar(ctx: &Ctx, r: Box<dyn Read + Send>, putObject: untarPutObject
                 let b = bufp[..sz].to_vec();
                 let rc = disconnectReader::new(Box::new(std::io::Cursor::new(b)));
                 let rc_handle = rc.r.clone();
-                let res = putObject(Box::new(rc), fi, name).await;
+                let res = putObject(Box::new(rc), entry, name).await;
                 if let Err(err) = res {
                     if ignoreErrs {
                         s3LogIf(&ctx, Some(&err), &[]);
@@ -308,7 +302,7 @@ pub async fn untar(ctx: &Ctx, r: Box<dyn Read + Send>, putObject: untarPutObject
         // Sync upload.
         let rc = disconnectReader::new(Box::new(tarBody(tarReader.clone())));
         let rc_handle = rc.r.clone();
-        if let Err(err) = putObject(Box::new(rc), tarHeaderFileInfo(header.FileInfo()), name).await {
+        if let Err(err) = putObject(Box::new(rc), header.clone(), name).await {
             *rc_handle.lock() = None; // rc.Close()
             if o.ignoreErrs {
                 s3LogIf(&ctx, Some(&err), &[]);

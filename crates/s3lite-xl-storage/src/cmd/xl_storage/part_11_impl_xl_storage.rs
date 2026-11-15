@@ -8,7 +8,6 @@ use tokio::sync::mpsc;
 use uuid::Uuid;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
-use crate::vendor::os;
 use crate::domain::kernel::pathx;
 use crate::madmin;
 use crate::internal::bucket::lifecycle;
@@ -139,7 +138,7 @@ impl xlStorage {
                     }
                 }
                 Ok(dirInfo) => {
-                    if !dirInfo.IsDir() {
+                    if !dirInfo.is_dir() {
                         return Err(StorageError::FileAccessDenied.into());
                     }
                     if let Err(err) = Remove(&dstFilePath) {
@@ -178,15 +177,15 @@ impl xlStorage {
 
         // Close the file descriptor.
         // defer file.Close() -- closed on drop
-        let fi = match file.Stat() {
+        let fi = match file.metadata() {
             Ok(fi) => fi,
             Err(err) => {
                 // Unable to stat on the file, return an expected error
                 // for healing code to fix this file.
-                return Err(err);
+                return Err(err.into());
             }
         };
-        let size = fi.Size();
+        let size = fi.len() as i64;
         // bitrotVerify wants an io::Reader; adapt the (health-tracked) std reader.
         let mut r = StdReaderAdapter(diskHealthReader(ctx, Box::new(file)));
         bitrotVerify(&mut r, size, partSize, algo, sum, shardSize).await
@@ -330,10 +329,10 @@ impl xlStorage {
             };
             stat.push(StatInfo {
                 Name: pathx::to_slash(&name),
-                Size: st.Size(),
-                Dir: st.IsDir(),
-                Mode: st.Mode().0 as u32,
-                ModTime: st.ModTime(),
+                Size: st.len() as i64,
+                Dir: st.is_dir(),
+                Mode: s3lite_sysio::fsmode::FileMode::from_metadata(&st).0,
+                ModTime: modTime(&st),
             });
         }
         Ok(stat)

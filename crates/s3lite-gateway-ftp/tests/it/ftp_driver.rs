@@ -71,7 +71,7 @@ async fn stat_of_buckets_and_objects() {
     assert_eq!(fi.Name(), b);
 
     let missing = d.Stat(&c, &format!("/{b}-missing")).await.err().expect("a missing bucket is an error");
-    assert!(missing.to_string().contains("not exist"), "{missing}");
+    assert!(s3lite_errkit::has_io_kind(&missing, std::io::ErrorKind::NotFound), "{missing}");
 
     let obj = d.Stat(&c, &format!("/{b}/docs/a.txt")).await.unwrap();
     assert!(!obj.IsDir());
