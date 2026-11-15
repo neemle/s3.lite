@@ -143,13 +143,8 @@ pub use crate::domain::kernel::objnames::{SlashSeparator, SlashSeparatorChar};
 // Object-name helpers (moved down into the kernel `objnames`, W3 relocation R2).
 pub use crate::domain::kernel::objnames::{HasSuffix, IsValidObjectName, IsValidObjectPrefix, isSysMetaBucketName};
 
-// retainSlash - retains slash from a path.
-pub fn retainSlash(s: &str) -> String {
-    if s == "" {
-        return s.to_string();
-    }
-    format!("{}{}", s.strip_suffix(SlashSeparator).unwrap_or(s), SlashSeparator)
-}
+// retainSlash - retains slash from a path (moved down into the kernel `objnames` for s3lite-gateway-ftp).
+pub use crate::domain::kernel::objnames::retainSlash;
 
 // pathsJoinPrefix - like pathJoin retains trailing SlashSeparator
 // for all elements, prepends them with 'prefix' respectively.

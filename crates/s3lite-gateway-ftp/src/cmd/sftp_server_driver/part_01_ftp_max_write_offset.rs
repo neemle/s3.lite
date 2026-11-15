@@ -71,7 +71,7 @@ pub fn sftpTrace(s: &sftp::Request, startTime: Instant, source: &str, user: &str
     madmin::TraceInfo {
         TraceType: madmin::TraceFTP,
         Time: Timestamp::now() - chrono::Duration::from_std(startTime.elapsed()).unwrap_or_default(), // TODO(port): startTime is time.Time in Go
-        NodeName: globalLocalNodeName.read().clone(),
+        NodeName: env().local_node_name(),
         FuncName: s.Method.clone(),
         Duration: startTime.elapsed(),
         Path: s.Filepath.clone(),
@@ -95,7 +95,7 @@ impl sftpMetrics {
         let s = s.clone();
         let user = user.to_string();
         Arc::new(move |sz: i64, err: Option<&Error>| {
-            globalTrace.Publish(sftpTrace(&s, startTime, &source, &user, err, sz));
+            env().publish_trace(sftpTrace(&s, startTime, &source, &user, err, sz));
         })
     }
 }
@@ -108,7 +108,7 @@ impl sftpMetrics {
 // - sftp.Filecmd
 pub fn NewSFTPDriver(perms: Arc<ssh::Permissions>, remoteIP: &str) -> sftp::Handlers {
     let handler = Arc::new(sftpDriver {
-        endpoint: format!("127.0.0.1:{}", globalSrvPort.read()),
+        endpoint: format!("127.0.0.1:{}", env().srv_port()),
         permissions: perms,
         remoteIP: remoteIP.to_string(),
     });
@@ -150,7 +150,7 @@ impl sftpDriver {
         Ok(Arc::new(s3c::New(&f.endpoint, s3c::Options {
             TrailingHeaders: true,
             Creds: mcreds,
-            Secure: globalIsTLS.load(Ordering::SeqCst),
+            Secure: env().is_tls(),
             Transport: Some(tr),
             ..Default::default()
         })?))

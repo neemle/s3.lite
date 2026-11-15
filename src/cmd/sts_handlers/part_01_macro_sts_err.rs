@@ -97,7 +97,7 @@ pub const assumeRole: &str = "AssumeRole";
 pub const stsRequestBodyLimit: i64 = 10 * (1 << 20); // 10 MiB
 
 // JWT claim keys
-pub const expClaim: &str = "exp";
+pub use s3lite_types::reloc::iam::expClaim;
 pub const subClaim: &str = "sub";
 pub const audClaim: &str = "aud";
 pub const issClaim: &str = "iss";
@@ -106,11 +106,8 @@ pub const issClaim: &str = "iss";
 pub const parentClaim: &str = "parent";
 
 // LDAP claim keys
-pub const ldapUser: &str = "ldapUser"; // this is a key name for a normalized DN value
-pub const ldapActualUser: &str = "ldapActualUser"; // this is a key name for the actual DN value
-pub const ldapUserN: &str = "ldapUsername"; // this is a key name for the short/login username
-// Claim key-prefix for LDAP attributes
-pub const ldapAttribPrefix: &str = "ldapAttrib_";
+// LDAP claim keys (moved down into s3lite-types for s3lite-gateway-ftp)
+pub use s3lite_types::reloc::iam::{ldapActualUser, ldapAttribPrefix, ldapUser, ldapUserN};
 
 // Role Claim key
 pub const roleArnClaim: &str = "roleArn";

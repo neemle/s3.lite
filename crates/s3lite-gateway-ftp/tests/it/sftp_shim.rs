@@ -1,8 +1,8 @@
 //! `pkg::sftp` against pkg/sftp v3.16.1 (DOS-83): option validation and its error texts, the listener bound in
 //! `NewServer`, the `SFTP Server listening on ...` info line, `ShutDown`. The SSH handshake itself is not part of this port
 //! (see the spec node "Shim audit round 2 and S3 Select parity (DOS-83)").
-use s3lite::pkg::sftp::{self, LogType, Logger, Options};
-use s3lite::vendor::ssh;
+use s3lite_gateway_ftp::pkg::sftp::{self, LogType, Logger, Options};
+use s3lite_gostd::vendor::ssh;
 use std::sync::{Arc, Mutex};
 
 #[derive(Default)]

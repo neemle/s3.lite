@@ -492,9 +492,10 @@ modules = [
 
 [crates.s3lite-gateway-ftp]
 zone = "inbound"
+cargo = "s3lite-gateway-ftp"
 description = "FTP/SFTP gateways"
 modules = [
-  "cmd::ftp_server", "cmd::ftp_server_driver", "cmd::sftp_server", "cmd::sftp_server_driver",
+  "cmd::ftp_server", "cmd::ftp_server_driver", "cmd::sftp_server", "cmd::sftp_server_driver", "pkg::sftp",
 ]
 
 [crates.s3lite-web]
@@ -705,7 +706,7 @@ modules = [
 zone = "shim"
 description = "deleted outright (spec 5): in-place update is permanently disabled, profilers behind a feature"
 modules = [
-  "cmd::fmt_gen", "cmd::update", "cmd::update_notifier", "pkg::console", "pkg::sftp", "vendor::selfupdate",
+  "cmd::fmt_gen", "cmd::update", "cmd::update_notifier", "pkg::console", "vendor::selfupdate",
   "vendor::sio_go",
 ]
 
@@ -1406,13 +1407,13 @@ R4 = ["s3lite-logsink", "s3lite-crypto", "s3lite-bucket-rules", "s3lite-etcd", "
 R5 = ["s3lite-types", "s3lite-ports", "s3lite-rpc-proto"]
 R6 = ["s3lite-metacache", "s3lite-xl-storage", "s3lite-grid", "s3lite-rpc-client", "s3lite-erasure"]
 R7 = ["s3lite-services", "s3lite-iam", "s3lite-bucket-meta", "s3lite-notify-svc", "s3lite-replication", "s3lite-site-repl", "s3lite-ilm", "s3lite-tier", "s3lite-scanner", "s3lite-heal", "s3lite-batch", "s3lite-cluster", "s3lite-telemetry", "s3lite-objsvc"]
-R8 = ["s3lite-api", "s3lite-web", "s3lite-s3-api", "s3lite-admin-api", "s3lite-sts-api", "s3lite-internode-api", "s3lite-metrics-api", "s3lite-health-api", "s3lite-gateway", "s3lite-console"]
+R8 = ["s3lite-api", "s3lite-web", "s3lite-s3-api", "s3lite-admin-api", "s3lite-sts-api", "s3lite-internode-api", "s3lite-metrics-api", "s3lite-health-api", "s3lite-gateway-ftp", "s3lite-console"]
 R9 = ["s3lite"]
 
 # Physical location: the identities (module paths as the root crate sees them through its seams) each real crate
 # contains.  Identities not listed here (cmd::*, ports, bootstrap, domain::types, internal::grid, vendor::console_objects (its
 # object-layer adapters live in s3lite-console, the iam* files stay in the root),
-# vendor::zip, vendor::crypto_tls, pkg::sftp, prelude) are still files of the root package.
+# vendor::zip, vendor::crypto_tls, prelude) are still files of the root package.
 [cargo.owns]
 s3lite-auth = [
   "domain::auth::auth", "domain::auth::jwt", "domain::auth::jwt_v4", "internal::auth", "internal::jwt",
@@ -1451,6 +1452,9 @@ s3lite-gostd = [
   "vendor::sio_go", "vendor::ssh", "vendor::storage", "vendor::syscall", "vendor::tar",
   "vendor::time", "vendor::x509", "vendor::xml", "vendor::xsync", "vendor::xxml",
   "vendor::yaml", "vendor::zip", "vendor::zipindex",
+]
+s3lite-gateway-ftp = [
+  "cmd::ftp_server", "cmd::ftp_server_driver", "cmd::sftp_server", "cmd::sftp_server_driver", "pkg::sftp",
 ]
 s3lite-hash = [
   "internal::etag", "internal::hash",

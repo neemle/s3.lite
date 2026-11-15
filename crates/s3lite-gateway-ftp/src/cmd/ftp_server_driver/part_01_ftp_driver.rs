@@ -36,7 +36,7 @@ pub struct ftpDriver {
 
 // NewFTPDriver implements ftp.Driver interface
 pub fn NewFTPDriver() -> Box<dyn ftp::Driver> {
-    Box::new(ftpDriver { endpoint: format!("127.0.0.1:{}", globalSrvPort.read()) })
+    Box::new(ftpDriver { endpoint: format!("127.0.0.1:{}", env().srv_port()) })
 }
 
 pub fn buildSrvPath(p: &str) -> String {
@@ -115,7 +115,7 @@ pub fn ftpTrace(s: &ftp::Context, startTime: Instant, source: &str, objPath: &st
     madmin::TraceInfo {
         TraceType: madmin::TraceFTP,
         Time: Timestamp::now() - chrono::Duration::from_std(startTime.elapsed()).unwrap_or_default(), // TODO(port): startTime is time.Time in Go
-        NodeName: globalLocalNodeName.read().clone(),
+        NodeName: env().local_node_name(),
         FuncName: s.Cmd.clone(),
         Duration: startTime.elapsed(),
         Path: objPath.to_string(),
@@ -140,7 +140,7 @@ impl ftpMetrics {
         let s = s.clone();
         let joined = paths.join(" ");
         Box::new(move |sz: i64, err: Option<&Error>| {
-            globalTrace.Publish(ftpTrace(&s, startTime, &source, &joined, err, sz));
+            env().publish_trace(ftpTrace(&s, startTime, &source, &joined, err, sz));
         })
     }
 }

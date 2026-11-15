@@ -139,32 +139,24 @@ impl ftp::Driver for ftpDriver {
         let stopFn = globalFtpMetrics.log(c, &[username]);
         let _stop = scopeguard::guard(stopFn, |f| f(0, None));
 
-        if globalIAMSys.LDAPConfig.read().Enabled() {
-            let sa = globalIAMSys.getServiceAccount(&Ctx::background(), username).await;
-            let sa = match sa {
-                Ok((sa, _)) => Some(sa),
-                Err(err) => {
-                    if !s3lite_errkit::has(&err, &IamError::NoSuchServiceAccount) {
-                        return Err(err);
-                    }
-                    None
-                }
-            };
+        let env = env();
+        if env.ldap_enabled() {
+            // `Ok(None)` is errors.Is(err, IamError::NoSuchServiceAccount)
+            let sa = env.service_account(username).await?;
             if sa.is_none() {
-                // errors.Is(err, IamError::NoSuchServiceAccount)
-                let (lookupRes, groupDistNames) = globalIAMSys.LDAPConfig.read().Bind(username, password)?;
-                let ldapPolicies = globalIAMSys.PolicyDBGet(&lookupRes.NormDN, &groupDistNames).await?;
-                return Ok(ldapPolicies.len() > 0);
+                let (lookupRes, groupDistNames) = env.ldap_bind(username, password)?;
+                let ldapPolicies = env.ldap_policy_count(&lookupRes.NormDN, &groupDistNames).await?;
+                return Ok(ldapPolicies > 0);
             }
             let sa = sa.unwrap();
-            return Ok(subtle_ConstantTimeCompare(sa.Credentials.SecretKey.as_bytes(), password.as_bytes()) == 1);
+            return Ok(subtle_ConstantTimeCompare(sa.SecretKey.as_bytes(), password.as_bytes()) == 1);
         }
 
-        let (ui, ok) = globalIAMSys.GetUser(&Ctx::background(), username).await;
-        if !ok {
-            return Ok(false);
-        }
-        Ok(subtle_ConstantTimeCompare(ui.Credentials.SecretKey.as_bytes(), password.as_bytes()) == 1)
+        let ui = match env.user(username).await {
+            Some(ui) => ui,
+            None => return Ok(false),
+        };
+        Ok(subtle_ConstantTimeCompare(ui.SecretKey.as_bytes(), password.as_bytes()) == 1)
     }
 
     // DeleteDir implements ftpDriver
@@ -265,7 +257,7 @@ impl ftp::Driver for ftpDriver {
         let clnt = driver.getSrvClient(ctx).await?;
 
         if prefix == "" {
-            let region = globalSite.read().Region();
+            let region = env().region();
             return clnt.MakeBucket(&Ctx::background(), &bucket, s3_client::MakeBucketOptions { Region: region, ..Default::default() }).await;
         }
 

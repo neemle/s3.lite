@@ -148,7 +148,7 @@ pub async fn authenticateSSHConnection(c: &dyn ssh::ConnMetadata, key: Option<Ar
         None => { user = c.User(); found = false; }
     }
     if found {
-        if !globalIAMSys.read().as_ref().unwrap().LDAPConfig.read().Enabled() {
+        if !env().ldap_enabled() {
             return Err(OwnedErr(&errSFTPLDAPNotEnabled));
         }
         return processLDAPAuthentication(key, pass, &user).await;
@@ -161,7 +161,7 @@ pub async fn authenticateSSHConnection(c: &dyn ssh::ConnMetadata, key: Option<Ar
     }
     // if found { goto internalAuth }
     if !found2 {
-        if globalIAMSys.read().as_ref().unwrap().LDAPConfig.read().Enabled() {
+        if env().ldap_enabled() {
             if let Ok(perms) = processLDAPAuthentication(key.clone(), pass, &user).await {
                 return Ok(perms);
             }
@@ -169,33 +169,32 @@ pub async fn authenticateSSHConnection(c: &dyn ssh::ConnMetadata, key: Option<Ar
     }
 
     // internalAuth:
-    let iamSys = globalIAMSys.read().clone().unwrap();
-    let (ui, ok) = iamSys.GetUser(&Ctx::background(), &user).await;
-    if !ok {
-        return Err(IamError::NoSuchUser.into());
-    }
+    let ui = match env().user(&user).await {
+        Some(ui) => ui,
+        None => return Err(IamError::NoSuchUser.into()),
+    };
 
     if globalSFTPTrustedCAPubkey.read().is_some() && pass.is_none() {
         let err = validateClientKeyIsTrusted(c, key.clone().unwrap());
         if err.is_err() {
-            return Err(AuthTokenError::Authentication.into());
+            return Err(authentication_failed());
         }
     } else {
         // Temporary credentials are not allowed.
-        if ui.Credentials.IsTemp() {
-            return Err(AuthTokenError::Authentication.into());
+        if ui.IsTemp() {
+            return Err(authentication_failed());
         }
-        if subtle_ConstantTimeCompare(ui.Credentials.SecretKey.as_bytes(), pass.unwrap_or(&[])) != 1 {
-            return Err(AuthTokenError::Authentication.into());
+        if subtle_ConstantTimeCompare(ui.SecretKey.as_bytes(), pass.unwrap_or(&[])) != 1 {
+            return Err(authentication_failed());
         }
     }
 
     let mut copts: HashMap<String, String> = HashMap::from([
-        ("AccessKey".to_string(), ui.Credentials.AccessKey.clone()),
-        ("SecretKey".to_string(), ui.Credentials.SecretKey.clone()),
+        ("AccessKey".to_string(), ui.AccessKey.clone()),
+        ("SecretKey".to_string(), ui.SecretKey.clone()),
     ]);
-    if ui.Credentials.IsTemp() {
-        copts.insert("SessionToken".to_string(), ui.Credentials.SessionToken.clone());
+    if ui.IsTemp() {
+        copts.insert("SessionToken".to_string(), ui.SessionToken.clone());
     }
 
     Ok(Arc::new(ssh::Permissions {
@@ -210,37 +209,31 @@ pub async fn processLDAPAuthentication(key: Option<Arc<dyn ssh::PublicKey>>, pas
     let mut targetGroups: Vec<String> = Vec::new();
 
     if pass.is_none() && key.is_none() {
-        return Err(AuthTokenError::Authentication.into());
+        return Err(authentication_failed());
     }
 
     if let Some(pass) = pass {
-        match globalIAMSys.read().clone().unwrap().getServiceAccount(&Ctx::background(), user).await {
-            Ok((sa, _)) => {
-                if subtle_ConstantTimeCompare(sa.Credentials.SecretKey.as_bytes(), pass) != 1 {
-                    return Err(AuthTokenError::Authentication.into());
-                }
+        // `Ok(None)` is errors.Is(err, IamError::NoSuchServiceAccount): fall through to the LDAP bind.
+        if let Some(sa) = env().service_account(user).await? {
+            if subtle_ConstantTimeCompare(sa.SecretKey.as_bytes(), pass) != 1 {
+                return Err(authentication_failed());
+            }
 
-                return Ok(Arc::new(ssh::Permissions {
-                    CriticalOptions: HashMap::from([
-                        ("AccessKey".to_string(), sa.Credentials.AccessKey.clone()),
-                        ("SecretKey".to_string(), sa.Credentials.SecretKey.clone()),
-                    ]),
-                    Extensions: HashMap::new(),
-                    ..Default::default()
-                }));
-            }
-            Err(err) => {
-                if !s3lite_errkit::has(&err, &IamError::NoSuchServiceAccount) {
-                    return Err(err);
-                }
-            }
+            return Ok(Arc::new(ssh::Permissions {
+                CriticalOptions: HashMap::from([
+                    ("AccessKey".to_string(), sa.AccessKey.clone()),
+                    ("SecretKey".to_string(), sa.SecretKey.clone()),
+                ]),
+                Extensions: HashMap::new(),
+                ..Default::default()
+            }));
         }
 
-        let (lr, tg) = globalIAMSys.read().clone().unwrap().LDAPConfig.read().Bind(user, &String::from_utf8_lossy(pass))?;
+        let (lr, tg) = env().ldap_bind(user, &String::from_utf8_lossy(pass))?;
         lookupResult = Some(lr);
         targetGroups = tg;
     } else if key.is_some() {
-        let (lr, tg) = globalIAMSys.read().clone().unwrap().LDAPConfig.read().LookupUserDN(user)?;
+        let (lr, tg) = env().ldap_lookup(user)?;
         lookupResult = Some(lr);
         targetGroups = tg;
     }
@@ -250,8 +243,7 @@ pub async fn processLDAPAuthentication(key: Option<Arc<dyn ssh::PublicKey>>, pas
         None => return Err(IamError::NoSuchUser.into()),
     };
 
-    let ldapPolicies = globalIAMSys.read().clone().unwrap().PolicyDBGet(&lookupResult.NormDN, &targetGroups).await?;
-    if ldapPolicies.len() == 0 {
+    if env().ldap_policy_count(&lookupResult.NormDN, &targetGroups).await? == 0 {
         return Err(OwnedErr(&errSFTPUserHasNoPolicies));
     }
 
@@ -270,7 +262,7 @@ pub async fn processLDAPAuthentication(key: Option<Arc<dyn ssh::PublicKey>>, pas
             };
 
             if subtle_ConstantTimeCompare(&key2.Marshal(), &key.as_ref().unwrap().Marshal()) != 1 {
-                return Err(AuthTokenError::Authentication.into());
+                return Err(authentication_failed());
             }
         }
         // Save each attribute to claims.
@@ -281,43 +273,20 @@ pub async fn processLDAPAuthentication(key: Option<Arc<dyn ssh::PublicKey>>, pas
         // If a key was provided, we expect the user to have an sshPublicKey
         // attribute.
         if !claims.contains_key(&format!("{}{}", ldapAttribPrefix, "sshPublicKey")) {
-            return Err(AuthTokenError::Authentication.into());
+            return Err(authentication_failed());
         }
     }
 
-    let expiryDur = globalIAMSys.read().clone().unwrap().LDAPConfig.read().GetExpiryDuration("")?;
+    let expiryDur = env().ldap_expiry()?;
 
     claims.insert(expClaim.to_string(), serde_json::json!((UTCNow() + chrono::Duration::from_std(expiryDur).unwrap_or_default()).timestamp()));
     claims.insert(ldapUserN.to_string(), serde_json::Value::String(user.to_string()));
     claims.insert(ldapUser.to_string(), serde_json::Value::String(lookupResult.NormDN.clone()));
 
-    let mut cred = auth::GetNewCredentialsWithMetadata(&mut claims, &globalActiveCred.read().SecretKey)?;
-
-    // Set the parent of the temporary access key, this is useful
-    // in obtaining service accounts by this cred.
-    cred.ParentUser = lookupResult.NormDN.clone();
-
-    // Set this value to LDAP groups, LDAP user can be part
-    // of large number of groups
-    cred.Groups = targetGroups.clone();
-
-    // Set the newly generated credentials, policyName is empty on purpose
-    // LDAP policies are applied automatically using their ldapUser, ldapGroups
-    // mapping.
-    let updatedAt = globalIAMSys.read().clone().unwrap().SetTempUser(&Ctx::background(), &cred.AccessKey, cred.clone(), "").await?;
-
-    let r = globalSiteReplicationSys.IAMChangeHook(madmin::SRIAMItem {
-        Type: madmin::SRIAMItemSTSAcc.to_string(),
-        STSCredential: Some(madmin::SRSTSCredential {
-            AccessKey: cred.AccessKey.clone(),
-            SecretKey: cred.SecretKey.clone(),
-            SessionToken: cred.SessionToken.clone(),
-            ParentUser: cred.ParentUser.clone(), ..Default::default()
-        }),
-        UpdatedAt: updatedAt,
-        ..Default::default()
-    }).await;
-    replLogIf(&Ctx::background(), r.as_ref().err(), &[]);
+    // The temporary credentials get the user DN as parent (useful in obtaining service accounts by this cred) and the LDAP
+    // groups (an LDAP user can be part of a large number of groups); policyName is empty on purpose: LDAP policies are
+    // applied automatically using their ldapUser, ldapGroups mapping.
+    let cred = env().issue_ldap_credentials(claims, &lookupResult.NormDN, targetGroups.clone()).await?;
 
     Ok(Arc::new(ssh::Permissions {
         CriticalOptions: HashMap::from([

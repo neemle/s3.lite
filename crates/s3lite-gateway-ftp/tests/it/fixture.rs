@@ -1,0 +1,81 @@
+//! The shared fixture of the integration tests: an S3 stub on its own runtime and a `GatewayEnv` that points the gateways
+//! at it and knows two built-in users (one permanent, one with temporary credentials).
+#![allow(dead_code)]
+use crate::s3stub::S3Stub;
+use async_trait::async_trait;
+use parking_lot::Mutex;
+use s3lite_auth::auth;
+use s3lite_gateway_ftp::env::{set_env, GatewayEnv};
+use s3lite_time::Timestamp;
+use s3lite_madmin as madmin;
+use std::sync::OnceLock;
+
+pub const USER: &str = "alice";
+pub const SECRET: &str = "alice-secret";
+pub const TEMP_USER: &str = "tmp-user";
+pub const TEMP_TOKEN: &str = "session-token-1";
+
+pub struct Fixture {
+    pub stub: S3Stub,
+    pub traces: Mutex<Vec<madmin::TraceInfo>>,
+    port: u16,
+}
+
+struct TestEnv(&'static Fixture);
+
+#[async_trait]
+impl GatewayEnv for TestEnv {
+    fn srv_port(&self) -> String {
+        self.0.port.to_string()
+    }
+    fn region(&self) -> String {
+        "eu-test".to_string()
+    }
+    fn local_node_name(&self) -> String {
+        "node-1".to_string()
+    }
+    fn banner(&self) -> (String, String, String) {
+        ("s3.lite".to_string(), "AGPLv3".to_string(), "test-build".to_string())
+    }
+    fn publish_trace(&self, info: madmin::TraceInfo) {
+        self.0.traces.lock().push(info);
+    }
+    async fn user(&self, name: &str) -> Option<auth::Credentials> {
+        match name {
+            USER => Some(auth::Credentials { AccessKey: USER.into(), SecretKey: SECRET.into(), ..Default::default() }),
+            TEMP_USER => Some(auth::Credentials {
+                AccessKey: TEMP_USER.into(),
+                SecretKey: "tmp-secret".into(),
+                SessionToken: TEMP_TOKEN.into(),
+                Expiration: Timestamp::now() + chrono::Duration::hours(1),
+                ..Default::default()
+            }),
+            _ => None,
+        }
+    }
+}
+
+/// fixture starts the stub (once per test binary) and installs the environment.
+pub fn fixture() -> &'static Fixture {
+    static FIXTURE: OnceLock<&'static Fixture> = OnceLock::new();
+    FIXTURE.get_or_init(|| {
+        // the stub lives on a runtime of its own: every #[tokio::test] has a runtime that ends with the test
+        let stub = S3Stub::start_on_thread();
+        let port = stub.port;
+        let f: &'static Fixture = Box::leak(Box::new(Fixture { stub, traces: Mutex::new(Vec::new()), port }));
+        let env: &'static TestEnv = Box::leak(Box::new(TestEnv(f)));
+        assert!(set_env(env), "the fixture installs the environment exactly once");
+        f
+    })
+}
+
+/// unique bucket name per test (the stub is shared)
+pub fn bucket(tag: &str) -> String {
+    format!("{tag}-{}", uuid_like())
+}
+
+fn uuid_like() -> String {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static N: AtomicU32 = AtomicU32::new(0);
+    format!("{:x}{}", std::process::id(), N.fetch_add(1, Ordering::SeqCst))
+}

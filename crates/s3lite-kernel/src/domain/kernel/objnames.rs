@@ -227,3 +227,37 @@ mod tests {
         assert!(isMaxPartID(10001));
     }
 }
+
+/// retainSlash - retains slash from a path.
+pub fn retainSlash(s: &str) -> String {
+    if s == "" {
+        return s.to_string();
+    }
+    format!("{}{}", s.strip_suffix(SlashSeparator).unwrap_or(s), SlashSeparator)
+}
+
+/// path2BucketObjectWithBasePath returns bucket and prefix, if any, of a 'path'. basePath is trimmed from the front of
+/// the 'path'.
+pub fn path2BucketObjectWithBasePath(basePath: &str, path: &str) -> (String, String) {
+    let path = path.strip_prefix(basePath).unwrap_or(path);
+    let path = path.strip_prefix(SlashSeparator).unwrap_or(path);
+    let m = path.find(SlashSeparator);
+    match m {
+        None => (path.to_string(), String::new()),
+        Some(m) => (path[..m].to_string(), path[m + SlashSeparator.len()..].to_string()),
+    }
+}
+
+/// path2BucketObject returns bucket and prefix, if any, of a 'path'.
+pub fn path2BucketObject(s: &str) -> (String, String) {
+    path2BucketObjectWithBasePath("", s)
+}
+
+/// pathClean is like path.Clean but does not return "." for empty inputs, instead returns "empty" as is.
+pub fn pathClean(p: &str) -> String {
+    let cp = crate::domain::kernel::pathx::clean(p);
+    if cp == "." {
+        return String::new();
+    }
+    cp
+}

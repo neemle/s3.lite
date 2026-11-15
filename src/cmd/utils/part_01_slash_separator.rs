@@ -256,21 +256,9 @@ pub fn request2BucketObjectName(r: &http::Request) -> (String, String) {
     path2BucketObject(&path)
 }
 
-// path2BucketObjectWithBasePath returns bucket and prefix, if any,
-// of a 'path'. basePath is trimmed from the front of the 'path'.
-pub fn path2BucketObjectWithBasePath(basePath: &str, path: &str) -> (String, String) {
-    let path = path.strip_prefix(basePath).unwrap_or(path);
-    let path = path.strip_prefix(SlashSeparator).unwrap_or(path);
-    let m = path.find(SlashSeparator);
-    match m {
-        None => (path.to_string(), String::new()),
-        Some(m) => (path[..m].to_string(), path[m + SlashSeparator.len()..].to_string()),
-    }
-}
-
-pub fn path2BucketObject(s: &str) -> (String, String) {
-    path2BucketObjectWithBasePath("", s)
-}
+// path2BucketObject / path2BucketObjectWithBasePath return bucket and prefix, if any, of a 'path' (moved down into the
+// kernel `objnames` for s3lite-gateway-ftp).
+pub use crate::domain::kernel::objnames::{path2BucketObject, path2BucketObjectWithBasePath};
 
 // cloneMSS will clone a map[string]string.
 // If input is nil an empty map is returned, not nil.

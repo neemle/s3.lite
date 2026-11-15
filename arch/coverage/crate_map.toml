@@ -188,8 +188,13 @@ wave = "W4"
 status = "extracted"
 paths = []
 
+[crates.s3lite-gateway-ftp]
+wave = "W4"
+status = "extracted"
+paths = []
+
 # ----------------------------------------------------------------------------- W5..W7: not path-separable yet
 # The remaining src/cmd stems (application contexts, inbound adapters) and bootstrap/, main.rs, lib.rs, prelude.rs
 # stay in the root package (meta.fallback) until W5/W6 assign them; their per-stem split lands as new entries here.
-# Not owned by any crate in the plan (fall back to the root): src/pkg/sftp, src/internal/config/crypto (config/crypto
+# Not owned by any crate in the plan (fall back to the root): src/internal/config/crypto (config/crypto
 # glue stays in the root until it can move to s3lite-crypto), src/vendor/{zip,crypto_tls}, the seam modules.

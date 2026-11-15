@@ -173,7 +173,7 @@ impl sftpDriver {
                 }
 
                 if prefix == "" {
-                    return clnt.MakeBucket(&Ctx::background(), &bucket, s3c::MakeBucketOptions { Region: globalSite.read().Region(), ..Default::default() }).await;
+                    return clnt.MakeBucket(&Ctx::background(), &bucket, s3c::MakeBucketOptions { Region: env().region(), ..Default::default() }).await;
                 }
 
                 let dirPath = buildSrvDir(&prefix);

@@ -1,0 +1,49 @@
+[package]
+name = "s3lite-gateway-ftp"
+description = "FTP and SFTP gateway drivers (optional feature crate): FTP / SFTP commands translated into S3 calls against the server's own listener, with the login flows behind GatewayEnv; rank R8"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+s3lite-ctx = { path = "../s3lite-ctx" }
+s3lite-rt = { path = "../s3lite-rt" }
+s3lite-time = { path = "../s3lite-time" }
+s3lite-errkit = { path = "../s3lite-errkit" }
+s3lite-gostd = { path = "../s3lite-gostd", default-features = false, features = ["ftp", "ssh"] }
+s3lite-sysio = { path = "../s3lite-sysio" }
+s3lite-kernel = { path = "../s3lite-kernel" }
+s3lite-s3client = { path = "../s3lite-s3client" }
+s3lite-madmin = { path = "../s3lite-madmin" }
+s3lite-auth = { path = "../s3lite-auth" }
+s3lite-ldap = { path = "../s3lite-ldap" }
+s3lite-http = { path = "../s3lite-http" }
+s3lite-logger = { path = "../s3lite-logger" }
+s3lite-types = { path = "../s3lite-types" }
+
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+bytes = { workspace = true }
+chrono = { workspace = true, features = ["serde"] }
+once_cell = { workspace = true }
+parking_lot = { workspace = true }
+scopeguard = { workspace = true }
+socket2 = { workspace = true, features = ["all"] }
+serde = { workspace = true, features = ["derive", "rc"] }
+serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
+subtle = { workspace = true }
+tokio = { workspace = true, features = ["full"] }
+tokio-util = { workspace = true, features = ["io", "codec", "rt"] }
+
+[dev-dependencies]
+s3lite-testkit = { path = "../s3lite-testkit" }
+russh = { workspace = true, features = ["des"] }
+http-body-util = { workspace = true }
+hyper = { workspace = true, features = ["full"] }
+hyper-util = { workspace = true, features = ["full"] }
+percent-encoding = { workspace = true }
+
+[lints]
+workspace = true

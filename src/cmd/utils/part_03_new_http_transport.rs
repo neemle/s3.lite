@@ -82,15 +82,9 @@ pub fn cleanSrvInternalMetadataKeys(metadata: &HashMap<String, String>) -> HashM
     newMeta
 }
 
-// pathClean is like path.Clean but does not return "." for
-// empty inputs, instead returns "empty" as is.
-pub fn pathClean(p: &str) -> String {
-    let cp = pathx::clean(p);
-    if cp == "." {
-        return String::new();
-    }
-    cp
-}
+// pathClean is like path.Clean but does not return "." for empty inputs, instead returns "empty" as is
+// (moved down into the kernel `objnames` for s3lite-gateway-ftp).
+pub use crate::domain::kernel::objnames::pathClean;
 
 pub fn trimLeadingSlash(ep: &str) -> String {
     let mut ep = ep.to_string();

@@ -5070,6 +5070,7 @@ dependencies = [
  "s3lite-dsync",
  "s3lite-errkit",
  "s3lite-etcd",
+ "s3lite-gateway-ftp",
  "s3lite-gostd",
  "s3lite-grid",
  "s3lite-hash",
@@ -5371,6 +5372,45 @@ dependencies = [
  "thiserror 1.0.69",
  "tokio",
  "url",
+]
+
+[[package]]
+name = "s3lite-gateway-ftp"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "bytes",
+ "chrono",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "once_cell",
+ "parking_lot 0.12.5",
+ "percent-encoding",
+ "russh",
+ "s3lite-auth",
+ "s3lite-ctx",
+ "s3lite-errkit",
+ "s3lite-gostd",
+ "s3lite-http",
+ "s3lite-kernel",
+ "s3lite-ldap",
+ "s3lite-logger",
+ "s3lite-madmin",
+ "s3lite-rt",
+ "s3lite-s3client",
+ "s3lite-sysio",
+ "s3lite-testkit",
+ "s3lite-time",
+ "s3lite-types",
+ "scopeguard",
+ "serde",
+ "serde_json",
+ "socket2 0.5.10",
+ "subtle",
+ "tokio",
+ "tokio-util",
 ]
 
 [[package]]
