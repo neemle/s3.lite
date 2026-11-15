@@ -6,7 +6,6 @@ use std::io::{BufRead, IsTerminal};
 use std::sync::atomic::Ordering;
 use once_cell::sync::Lazy;
 use parking_lot::RwLock as PLRwLock;
-use crate::vendor::mousetrap;
 use crate::vendor::consoleapi;
 use crate::vendor::console_operations as operations;
 use crate::vendor::consoleoauth2;
@@ -68,19 +67,6 @@ pub fn init() {
     }
     if env::Get("NO_COLOR", "") != "" || env::Get("TERM", "") == "dumb" {
         color::TurnOff();
-    }
-
-    #[cfg(windows)]
-    {
-        if mousetrap::StartedByExplorer() {
-            println!("Don't double-click {}", std::env::args().next().unwrap_or_default());
-            println!("You need to open cmd.exe/PowerShell and run it from the command line");
-            println!("See s3.lite deployment documentation: https://s3.lite/docs/operations/deployments/");
-            println!("Press the Enter Key to Exit");
-            let mut s = String::new();
-            let _ = std::io::stdin().read_line(&mut s);
-            std::process::exit(1);
-        }
     }
 
     logger::Init(GOPATH, GOROOT);
