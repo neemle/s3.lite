@@ -21,7 +21,6 @@ use crate::internal::logger;
 use crate::pkg::sync::errgroup;
 use crate::pkg::wildcard;
 use crate::pkg::workers;
-use crate::vendor::humanize;
 use super::*;
 
 impl erasureServerPools {

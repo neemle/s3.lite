@@ -32,7 +32,6 @@ use crate::internal::crypto;
 use crate::internal::http as xhttp;
 use crate::internal::logger;
 use crate::pkg::env;
-use crate::vendor::errors;
 use super::*;
 
 // globalRootCertStore converts globalRootCAs (DER list) into a rustls root store.

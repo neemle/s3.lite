@@ -2,7 +2,6 @@
 use super::super::*;
 use crate::prelude::*;
 use super::super::metacache::metacache;
-use crate::vendor::errors;
 use crate::vendor::io;
 use crate::vendor::time;
 use crate::vendor::context::{self, Context};

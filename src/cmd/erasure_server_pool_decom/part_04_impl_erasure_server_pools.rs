@@ -17,7 +17,6 @@ use crate::pkg::env;
 use crate::pkg::workers;
 use crate::vendor::humanize;
 use crate::vendor::errors;
-use crate::vendor::strings;
 use super::*;
 
 impl erasureServerPools {

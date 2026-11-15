@@ -12,7 +12,6 @@ use crate::vendor::errors;
 use crate::vendor::net_http as http;
 use crate::vendor::time;
 use crate::vendor::strings;
-use crate::vendor::etcd;
 use crate::vendor::etcd::concurrency;
 use futures::FutureExt;
 use super::*;

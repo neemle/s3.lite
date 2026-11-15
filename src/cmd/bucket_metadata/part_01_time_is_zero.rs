@@ -5,8 +5,6 @@ use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
 use crate::vendor::context;
 use crate::vendor::context::Context;
-use crate::vendor::xml;
-use crate::vendor::json;
 use crate::vendor::errors;
 use crate::vendor::path;
 use crate::madmin;

@@ -2,10 +2,8 @@
 use super::super::*;
 use crate::prelude::*;
 use crate::vendor::net_http as http;
-use crate::vendor::humanize;
-use crate::vendor::path;
 use crate::vendor::s3utils;
-use crate::vendor::set;
+use crate::pkg::set;
 use crate::vendor::debug;
 use crate::internal::grid;
 use crate::pkg::net as xnet;

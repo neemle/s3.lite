@@ -4,7 +4,6 @@ use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use subtle::ConstantTimeEq;
 use crate::vendor::net_http as http;
-use crate::vendor::net_url as url;
 use crate::vendor::time;
 use crate::s3_client::pkg::s3utils;
 use crate::s3_client::pkg::set;

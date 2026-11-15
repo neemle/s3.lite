@@ -9,7 +9,6 @@ use crate::internal::auth;
 use crate::internal::logger;
 use crate::pkg::policy;
 use crate::pkg::policy::condition;
-use crate::vendor::xsync;
 use crate::vendor::context::Context;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;

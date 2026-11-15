@@ -2,11 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use crate::vendor::context::{self, Context};
-use crate::vendor::errors;
-use crate::vendor::net_http as http;
-use crate::vendor::set;
-use crate::vendor::tags;
-use crate::vendor::xsync;
+use crate::s3_client::pkg::tags;
 use crate::madmin;
 use crate::internal::dsync;
 use crate::internal::logger;

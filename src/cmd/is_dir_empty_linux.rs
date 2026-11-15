@@ -4,7 +4,6 @@ use super::*;
 use crate::prelude::*;
 
 #[cfg(unix)]
-use crate::vendor::syscall;
 
 // Returns true if no error and there is no object or prefix inside this directory
 #[cfg(unix)]

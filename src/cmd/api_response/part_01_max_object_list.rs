@@ -12,9 +12,6 @@ use crate::internal::logger;
 use crate::pkg::policy;
 use crate::vendor::context::{self, Context};
 use crate::vendor::encoding_xml as xml;
-use crate::vendor::net_http as http;
-use crate::vendor::net_url as url;
-use crate::vendor::path;
 use crate::vendor::xxml;
 use super::*;
 

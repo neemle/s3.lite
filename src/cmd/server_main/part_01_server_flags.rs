@@ -9,8 +9,6 @@ use sha2::{Digest, Sha256};
 use crate::vendor::cli;
 use crate::vendor::context::{self, Context, CancelFunc};
 use crate::vendor::humanize;
-use crate::vendor::yaml;
-use crate::vendor::log;
 use crate::madmin;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::credentials;

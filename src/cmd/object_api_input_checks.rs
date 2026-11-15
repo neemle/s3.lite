@@ -6,7 +6,6 @@ use crate::prelude::*;
 use base64::Engine as _;
 use crate::s3_client::pkg::s3utils;
 use crate::vendor::context::{self, Context};
-use crate::vendor::errors;
 
 // Checks on CopyObject arguments, bucket and object.
 pub fn checkCopyObjArgs(ctx: &Context, bucket: &str, object: &str) -> Result<()> {

@@ -5,8 +5,6 @@ use chrono::{DateTime, Utc};
 use crate::internal::bucket::replication;
 use crate::internal::hash;
 use crate::madmin;
-use crate::vendor::humanize;
-use crate::vendor::net_http as http;
 use super::*;
 
 // ListPartsInfo - represents list of all parts.

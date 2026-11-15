@@ -14,7 +14,6 @@ use crate::internal::logger;
 use crate::sio;
 use crate::pkg::mimedb;
 use crate::pkg::sync::errgroup;
-use crate::vendor::readahead;
 use super::*;
 
 // paginateMultipartUploads applies the S3 ordering, prefix, delimiter, marker,

@@ -16,7 +16,6 @@ use crate::internal::arn;
 use crate::internal::auth;
 use crate::pkg::policy;
 use crate::pkg::policy::condition;
-use crate::vendor::xsync;
 use super::*;
 
 // Condition keys a batch job always provides, as a request would: identity,

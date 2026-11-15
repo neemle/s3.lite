@@ -10,8 +10,6 @@ use crate::madmin;
 use crate::internal::bucket::replication;
 use crate::internal::crypto;
 use crate::internal::http as xhttp;
-use crate::vendor::net_http as http;
-use crate::vendor::url;
 use super::*;
 
 // time.Time zero value is crate::domain::kernel::gotime::Time::default() (year 1) in this port.

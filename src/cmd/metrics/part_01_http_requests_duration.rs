@@ -5,7 +5,6 @@ use crate::internal::auth;
 use crate::internal::logger;
 use crate::internal::mcontext;
 use crate::pkg::policy;
-use crate::vendor::net_http as http;
 use crate::vendor::prometheus;
 use crate::vendor::prometheus::expfmt;
 use std::sync::mpsc::Sender;

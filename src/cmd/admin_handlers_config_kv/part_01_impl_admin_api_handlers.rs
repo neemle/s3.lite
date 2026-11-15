@@ -3,7 +3,6 @@ use super::super::*;
 use crate::prelude::*;
 use crate::vendor::context::Context;
 use std::io::Read;
-use crate::vendor::mux;
 use crate::vendor::net_http::Request;
 use crate::madmin;
 use crate::internal::config;

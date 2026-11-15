@@ -23,7 +23,6 @@ use crate::madmin;
 use crate::pkg::net as xnet;
 use crate::vendor::http as nethttp;
 use crate::vendor::jwtreq;
-use crate::vendor::mux;
 use super::*;
 
 // TODO(port): net/http, mux, golang-jwt request extractor -> placeholders

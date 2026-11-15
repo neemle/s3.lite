@@ -8,7 +8,6 @@ use tokio_util::sync::CancellationToken;
 use crate::vendor::context::Context;
 use tokio::sync::mpsc;
 use crate::madmin;
-use crate::vendor::errors;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock;
 use crate::internal::bucket::replication;
@@ -18,7 +17,6 @@ use crate::internal::event;
 use crate::internal::ioutil as xioutil;
 use crate::pkg::console;
 use crate::vendor::os;
-use crate::vendor::path;
 use super::*;
 
 // scannerItem represents each file while walking.

@@ -19,13 +19,8 @@ use crate::madmin;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::tags;
 use crate::pkg::policy;
-use crate::vendor::azcore;
 use crate::vendor::context::{self, Context};
-use crate::vendor::encoding_xml as xml;
 use crate::vendor::errors;
-use crate::vendor::googleapi;
-use crate::vendor::net_http as http;
-use crate::vendor::net_url as url;
 use crate::vendor::os;
 use super::*;
 

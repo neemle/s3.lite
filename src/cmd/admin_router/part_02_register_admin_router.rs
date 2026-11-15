@@ -5,8 +5,6 @@ use crate::madmin;
 use crate::internal::logger;
 use crate::vendor::mux;
 use crate::vendor::net_http as http;
-use crate::vendor::gzhttp;
-use crate::vendor::gzip;
 use once_cell::sync::Lazy;
 use super::*;
 

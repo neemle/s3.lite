@@ -2,17 +2,12 @@
 use super::super::*;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
-use crate::vendor::bytes as bytes_pkg;
 use crate::vendor::json;
 use crate::vendor::xml;
-use crate::vendor::errors;
-use crate::vendor::fmt;
 use crate::vendor::io;
 use crate::vendor::mux;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
-use crate::vendor::path;
-use crate::vendor::time;
 use crate::s3_client as s3c;
 use crate::internal::bucket::object::lock as objectlock;
 use crate::internal::bucket::replication;

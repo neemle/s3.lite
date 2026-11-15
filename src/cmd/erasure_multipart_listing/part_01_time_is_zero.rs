@@ -7,7 +7,6 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use crate::pkg::policy;
 use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
-use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
 use crate::internal::http as xhttp;
 use super::*;

@@ -9,7 +9,6 @@ use crate::internal::http as xhttp;
 use crate::internal::logger;
 use crate::pkg::env;
 use crate::pkg::net as xnet;
-use crate::vendor::errors;
 use crate::vendor::filepath;
 use crate::vendor::gopsutil::cpu as gopsutilcpu;
 use crate::vendor::net_url as url;

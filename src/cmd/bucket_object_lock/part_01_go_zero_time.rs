@@ -7,7 +7,6 @@ use crate::vendor::errors;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
 use crate::vendor::strconv;
-use crate::vendor::strings;
 use crate::internal::amztime;
 use crate::internal::auth;
 use crate::internal::bucket::object::lock as objectlock;

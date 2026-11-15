@@ -4,7 +4,6 @@ use crate::prelude::*;
 use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
 use crate::vendor::io;
-use crate::vendor::net_http as http;
 use crate::vendor::ftp;
 use crate::vendor::path;
 use crate::madmin;

@@ -12,8 +12,6 @@ use crate::vendor::context::Context;
 use crate::pkg::ldap as xldap;
 use crate::pkg::policy;
 use crate::vendor::mux;
-use crate::vendor::xsync;
-use crate::vendor::zip;
 use super::*;
 
 impl adminAPIHandlers {

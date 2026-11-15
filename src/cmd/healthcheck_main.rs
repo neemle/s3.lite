@@ -5,7 +5,6 @@ use crate::prelude::*;
 use once_cell::sync::Lazy;
 use crate::vendor::cli; // cli
 use crate::vendor::net_http as http;
-use crate::vendor::json; // encoding/json
 use crate::internal::http as xhttp;
 
 // Default probe deadlines. Cluster checks are evaluated server-side under the

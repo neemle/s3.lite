@@ -17,8 +17,6 @@ use crate::internal::config::heal;
 use crate::internal::event;
 use crate::internal::ioutil as xioutil;
 use crate::pkg::console;
-use crate::vendor::os;
-use crate::vendor::path;
 use super::*;
 
 pub async fn evalActionFromLifecycle(ctx: &Context, lc: lifecycle::Lifecycle, lr: lock::Retention, rcfg: Option<&replication::Config>, obj: ObjectInfo) -> lifecycle::Event {

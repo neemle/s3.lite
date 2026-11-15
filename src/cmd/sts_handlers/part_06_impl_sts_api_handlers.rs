@@ -13,12 +13,8 @@ use crate::internal::logger;
 use crate::madmin;
 use crate::pkg::policy;
 use crate::pkg::wildcard;
-use crate::vendor::errors;
-use crate::vendor::mux;
-use crate::vendor::net as gonet;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
-use crate::vendor::net_url as url;
 use crate::vendor::x509;
 use super::*;
 

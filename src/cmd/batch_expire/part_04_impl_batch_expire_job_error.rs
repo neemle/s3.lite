@@ -20,7 +20,6 @@ use crate::pkg::policy;
 use crate::pkg::wildcard;
 use crate::pkg::workers;
 use crate::pkg::xtime;
-use crate::vendor::yaml;
 use super::*;
 
 impl batchExpireJobError {

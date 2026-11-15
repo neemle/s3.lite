@@ -4,9 +4,6 @@ use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use parking_lot::{Mutex, RwLock as RWMutex};
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
-use crate::vendor::fmt;
-use crate::vendor::sync;
-use crate::vendor::go_metrics as metrics;
 use super::*;
 
 // SMA struct for calculating simple moving average

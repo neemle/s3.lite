@@ -4,7 +4,6 @@ use crate::prelude::*;
 use once_cell::sync::Lazy;
 use std::sync::atomic::Ordering;
 use crate::vendor::context::{self, Context};
-use crate::vendor::errors;
 use crate::vendor::net_http as http;
 use crate::vendor::net_textproto as textproto;
 use crate::madmin;

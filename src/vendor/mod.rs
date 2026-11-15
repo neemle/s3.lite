@@ -13,7 +13,5 @@ pub mod crypto_tls;
 pub mod jwtgo;
 pub mod parquetgo;
 pub mod participle;
-pub mod set;
 pub mod simdjson;
-pub mod tags;
 pub mod zip;

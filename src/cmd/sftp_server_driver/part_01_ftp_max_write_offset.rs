@@ -8,7 +8,6 @@ use parking_lot::Mutex as PLMutex;
 use crate::vendor::context::{self, Context};
 use crate::vendor::net_http as http;
 use crate::vendor::os;
-use crate::vendor::path;
 use crate::vendor::sftp;
 use crate::vendor::ssh;
 use crate::vendor::sync::WaitGroup;

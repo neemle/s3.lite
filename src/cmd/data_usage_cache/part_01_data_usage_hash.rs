@@ -8,9 +8,6 @@ use async_trait::async_trait;
 use tokio_util::sync::CancellationToken;
 use tokio::sync::mpsc;
 use crate::madmin;
-use crate::vendor::errors;
-use crate::vendor::path;
-use crate::vendor::humanize;
 use crate::internal::bucket::lifecycle;
 use super::*;
 

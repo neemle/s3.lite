@@ -4,8 +4,6 @@ use crate::prelude::*;
 use once_cell::sync::Lazy;
 use crate::vendor::context::Context;
 use crate::vendor::errors;
-use crate::vendor::sort;
-use crate::vendor::sync;
 use chrono::{DateTime, Utc};
 use crate::internal::http as xhttp;
 use crate::pkg::sync::errgroup;

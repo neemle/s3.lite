@@ -26,7 +26,6 @@ use crate::vendor::errors;
 use crate::vendor::googleapi;
 use crate::vendor::net_http as http;
 use crate::vendor::net_url as url;
-use crate::vendor::os;
 use super::*;
 
 // toAPIError - Converts embedded errors. Convenience

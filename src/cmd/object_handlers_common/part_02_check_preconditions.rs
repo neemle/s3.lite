@@ -13,7 +13,6 @@ use crate::internal::crypto;
 use crate::internal::event;
 use crate::internal::hash;
 use crate::internal::http as xhttp;
-use crate::vendor::context;
 use crate::vendor::net_http;
 use crate::vendor::time;
 use super::*;

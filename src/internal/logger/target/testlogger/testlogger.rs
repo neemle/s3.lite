@@ -9,7 +9,6 @@ use std::sync::atomic::{AtomicI32, Ordering};
 use crate::madmin::logger::log;
 use crate::internal::logger;
 use crate::internal::logger::target::loggertypes as types;
-use crate::vendor::testing;
 
 // Package testlogger contains an autoregistering logger that can be used to capture logging events
 // for individual tests.
@@ -20,6 +19,15 @@ use crate::vendor::testing;
 //		defer testlogger.T.SetLogTB(t)()
 //
 // This cannot be used for parallel tests.
+
+/// Minimal test-sink interface (the only part of Go's `testing.TB` the logger target uses).
+pub trait TB: Send + Sync {
+    fn Name(&self) -> String;
+    fn Helper(&self) {}
+    fn Logf(&self, msg: &str);
+    fn Errorf(&self, msg: &str);
+    fn Fatalf(&self, msg: &str);
+}
 
 pub const logMessage: i32 = 0;
 pub const errorMessage: i32 = 1;
@@ -35,30 +43,30 @@ pub async fn init() {
 
 #[derive(Default)]
 pub struct testLogger {
-    current: parking_lot::Mutex<Option<Arc<dyn testing::TB>>>,
+    current: parking_lot::Mutex<Option<Arc<dyn TB>>>,
     action: AtomicI32,
 }
 
 impl testLogger {
     // SetLogTB will set the logger to output to tb.
     // Call the returned function to disable logging.
-    pub fn SetLogTB(self: &Arc<Self>, tb: Arc<dyn testing::TB>) -> Box<dyn FnOnce()> {
+    pub fn SetLogTB(self: &Arc<Self>, tb: Arc<dyn TB>) -> Box<dyn FnOnce()> {
         self.setTB(tb, logMessage)
     }
 
     // SetErrorTB will set the logger to output to tb.Error.
     // Call the returned function to disable logging.
-    pub fn SetErrorTB(self: &Arc<Self>, tb: Arc<dyn testing::TB>) -> Box<dyn FnOnce()> {
+    pub fn SetErrorTB(self: &Arc<Self>, tb: Arc<dyn TB>) -> Box<dyn FnOnce()> {
         self.setTB(tb, errorMessage)
     }
 
     // SetFatalTB will set the logger to output to tb.Panic.
     // Call the returned function to disable logging.
-    pub fn SetFatalTB(self: &Arc<Self>, tb: Arc<dyn testing::TB>) -> Box<dyn FnOnce()> {
+    pub fn SetFatalTB(self: &Arc<Self>, tb: Arc<dyn TB>) -> Box<dyn FnOnce()> {
         self.setTB(tb, fatalMessage)
     }
 
-    fn setTB(self: &Arc<Self>, tb: Arc<dyn testing::TB>, action: i32) -> Box<dyn FnOnce()> {
+    fn setTB(self: &Arc<Self>, tb: Arc<dyn TB>, action: i32) -> Box<dyn FnOnce()> {
         let old = self.action.swap(action, Ordering::SeqCst);
         *self.current.lock() = Some(tb);
         let t = self.clone();

@@ -3,7 +3,6 @@
 use super::*;
 use crate::prelude::*;
 use crate::vendor::context;
-use crate::vendor::fmt;
 use std::sync::atomic::AtomicI64;
 use crate::internal::bucket::lifecycle;
 use crate::internal::event;

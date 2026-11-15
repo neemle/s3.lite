@@ -2,8 +2,6 @@
 use super::super::*;
 use crate::prelude::*;
 use crate::vendor::context::{self, Context};
-use crate::vendor::errors;
-use crate::vendor::io;
 use crate::internal::grid;
 use crate::internal::ioutil as xioutil;
 use futures::future::BoxFuture;

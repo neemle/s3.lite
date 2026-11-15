@@ -3,7 +3,6 @@ use super::super::*;
 use crate::prelude::*;
 use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
-use crate::vendor::io;
 use super::*;
 
 impl std::error::Error for NotImplemented {}

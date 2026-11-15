@@ -7,8 +7,6 @@ use rand::Rng;
 use crate::vendor::context::Context;
 use crate::vendor::context;
 use crate::vendor::errors;
-use crate::vendor::strings;
-use crate::vendor::sync;
 use crate::s3_client::pkg::set;
 use super::*;
 

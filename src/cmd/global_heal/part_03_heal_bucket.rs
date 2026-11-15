@@ -2,8 +2,6 @@
 use super::super::*;
 use crate::prelude::*;
 use crate::vendor::context::{self, Context};
-use crate::vendor::errors;
-use crate::vendor::humanize;
 use crate::madmin;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock as objectlock;

@@ -16,9 +16,7 @@ use crate::internal::logger;
 use crate::pkg::console;
 use crate::pkg::env;
 use crate::pkg::workers;
-use crate::vendor::humanize;
 use crate::vendor::errors;
-use crate::vendor::strings;
 use super::*;
 
 //msgp:ignore decomMetrics

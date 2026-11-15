@@ -10,12 +10,7 @@ use crate::internal::logger;
 use crate::pkg::env;
 use crate::pkg::net as xnet;
 use crate::vendor::errors;
-use crate::vendor::filepath;
 use crate::vendor::gopsutil::cpu as gopsutilcpu;
-use crate::vendor::net_url as url;
-use crate::vendor::os;
-use crate::vendor::path;
-use crate::vendor::selfupdate;
 use super::*;
 
 // Copyright (c) 2015-2021 MinIO, Inc.

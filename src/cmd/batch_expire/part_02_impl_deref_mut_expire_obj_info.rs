@@ -12,7 +12,6 @@ use tokio_util::sync::CancellationToken;
 use crate::vendor::context::Context;
 use crate::s3_client::pkg::tags;
 use crate::internal::bucket::versioning;
-use crate::vendor::net_http as http;
 use crate::internal::http as xhttp;
 use crate::internal::ioutil as xioutil;
 use crate::pkg::env;
@@ -20,7 +19,6 @@ use crate::pkg::policy;
 use crate::pkg::wildcard;
 use crate::pkg::workers;
 use crate::pkg::xtime;
-use crate::vendor::yaml;
 use super::*;
 
 impl std::ops::DerefMut for expireObjInfo {

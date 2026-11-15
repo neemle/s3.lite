@@ -7,7 +7,6 @@ use std::time::Instant;
 use chrono::{DateTime, Utc};
 use rand::RngCore;
 use crate::vendor::context::{self, Context};
-use crate::vendor::errors;
 use crate::vendor::gob;
 use crate::vendor::humanize;
 use crate::vendor::net_http as http;

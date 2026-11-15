@@ -10,7 +10,6 @@ use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
 use tokio::sync::mpsc;
 use parking_lot::RwLock as RWMutex;
-use crate::vendor::net_http as http;
 use super::*;
 
 // healStatusSummary - overall short summary of a healing sequence

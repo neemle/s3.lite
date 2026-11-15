@@ -15,9 +15,7 @@ use crate::internal::mcontext;
 use crate::pkg::policy;
 use crate::vendor::context::Context;
 use crate::vendor::io as ioutil;
-use crate::vendor::mime;
 use crate::vendor::net_http as http;
-use crate::vendor::url;
 use super::*;
 
 pub async fn authenticateRequest(ctx: &Context, r: &mut http::Request, action: policy::Action) -> APIErrorCode {

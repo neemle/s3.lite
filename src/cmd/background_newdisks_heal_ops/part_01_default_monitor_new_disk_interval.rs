@@ -11,7 +11,6 @@ use crate::madmin;
 use crate::s3_client::pkg::set;
 use crate::internal::config;
 use crate::pkg::env;
-use crate::vendor::humanize;
 use super::*;
 
 // Copyright (c) 2015-2021 MinIO, Inc.

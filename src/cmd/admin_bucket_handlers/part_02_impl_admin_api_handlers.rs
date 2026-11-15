@@ -5,7 +5,6 @@ use std::io::{Read, Write};
 use base64::Engine as _;
 use tokio::sync::mpsc;
 use crate::vendor::errors;
-use crate::vendor::mux;
 use crate::vendor::net_http::Request;
 use crate::vendor::xml;
 use crate::vendor::klauspost_zip as zip;

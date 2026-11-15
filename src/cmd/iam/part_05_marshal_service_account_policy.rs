@@ -26,12 +26,7 @@ use crate::pkg::env;
 use crate::pkg::ldap;
 use crate::pkg::policy;
 use crate::vendor::base64;
-use crate::vendor::bytes;
 use crate::vendor::context::{self, Context};
-use crate::vendor::errors;
-use crate::vendor::etcd;
-use crate::vendor::path;
-use crate::vendor::singleflight;
 use super::*;
 
 // marshalServiceAccountPolicy validates a supplied policy and normalizes its

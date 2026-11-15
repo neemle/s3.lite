@@ -11,13 +11,6 @@ use crate::pkg::env;
 use crate::pkg::net as xnet;
 use crate::vendor::filepath;
 use crate::vendor::humanize;
-use crate::vendor::net;
-use crate::vendor::net_http as http;
-use crate::vendor::net_url as url;
-use crate::vendor::path;
-use crate::vendor::runtime;
-use crate::vendor::strconv;
-use crate::vendor::strings;
 use super::*;
 
 impl Endpoints {

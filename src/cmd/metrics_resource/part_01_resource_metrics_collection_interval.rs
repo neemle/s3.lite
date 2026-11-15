@@ -9,7 +9,6 @@ use parking_lot::RwLock as PLRwLock;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use crate::madmin;
-use crate::vendor::net_http as http;
 use crate::vendor::prometheus;
 use super::*;
 

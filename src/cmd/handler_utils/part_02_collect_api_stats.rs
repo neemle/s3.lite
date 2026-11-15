@@ -6,7 +6,6 @@ use std::sync::atomic::Ordering;
 use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
 use crate::vendor::net_http as http;
-use crate::vendor::net_textproto as textproto;
 use crate::madmin;
 use crate::internal::auth;
 use crate::internal::handlers;

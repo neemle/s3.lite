@@ -10,7 +10,6 @@ use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
 use crate::vendor::json;
 use crate::vendor::path;
-use crate::vendor::strings;
 use crate::vendor::xsync;
 use crate::vendor::etcd;
 use crate::vendor::etcd::mvccpb;

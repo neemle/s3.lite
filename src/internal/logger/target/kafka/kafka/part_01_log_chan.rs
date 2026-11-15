@@ -7,8 +7,6 @@ use crossbeam_channel::{bounded, Receiver, Sender};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 use crate::vendor::sarama;
-use crate::vendor::sarama_tls as saramatls;
-use crate::vendor::crypto_x509 as x509;
 use crate::vendor::crypto_tls as tls;
 use crate::vendor::sync::WaitGroup;
 use crate::internal::ioutil as xioutil;

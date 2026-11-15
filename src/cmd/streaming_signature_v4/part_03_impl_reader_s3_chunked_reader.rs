@@ -9,7 +9,6 @@ use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, BufReader};
 use crate::internal::auth;
 use crate::internal::hash::sha256;
 use crate::internal::http as xhttp;
-use crate::vendor::http as nethttp;
 use super::*;
 
 // io.Reader adapter over the Go-shaped `Read` ((n, err) tuple): data first, the error surfaces on the next call.

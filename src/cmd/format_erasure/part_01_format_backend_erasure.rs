@@ -3,7 +3,6 @@ use super::super::*;
 use crate::prelude::*;
 use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
-use crate::vendor::humanize;
 use crate::vendor::json;
 use crate::internal::color;
 use crate::internal::config;

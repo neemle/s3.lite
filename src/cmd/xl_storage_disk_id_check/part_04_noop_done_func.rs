@@ -10,7 +10,6 @@ use crate::madmin;
 use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
 use crate::vendor::io;
-use crate::vendor::path;
 use crate::internal::cachevalue;
 use crate::internal::grid;
 use crate::internal::ioutil as xioutil;

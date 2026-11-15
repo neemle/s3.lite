@@ -13,7 +13,6 @@ use std::sync::LazyLock;
 // "bytes", "context", "encoding/xml", "io", "os", "strings"
 // "internal/logger"
 use crate::internal::logger;
-use crate::vendor::io;
 
 fn is_zero_int(v: &i32) -> bool {
     *v == 0

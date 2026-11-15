@@ -3,7 +3,6 @@ use super::super::*;
 use crate::prelude::*;
 use std::sync::atomic::Ordering;
 use once_cell::sync::Lazy;
-use crate::vendor::msgp;
 use crate::internal::bpool;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::replication;

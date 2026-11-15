@@ -6,7 +6,6 @@ use parking_lot::RwLock as PLRwLock;
 use subtle::ConstantTimeEq;
 use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
-use crate::vendor::sftp;
 use crate::vendor::ssh;
 use crate::madmin;
 use crate::internal::auth;

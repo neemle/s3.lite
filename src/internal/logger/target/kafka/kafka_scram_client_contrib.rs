@@ -5,7 +5,6 @@ use crate::prelude::*;
 
 use crate::vendor::sarama;
 use crate::vendor::scram;
-use crate::vendor::crypto_sha512 as sha512;
 use crate::internal::hash::sha256;
 
 pub fn initScramClient(cfg: &Config, config: &mut sarama::Config) {

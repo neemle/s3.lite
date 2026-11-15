@@ -7,7 +7,6 @@ use parking_lot::RwLock as RWMutex;
 use rand::Rng;
 use crate::vendor::context;
 use crate::vendor::context::Context;
-use crate::vendor::xml;
 use crate::vendor::singleflight;
 use crate::vendor::errors;
 use crate::madmin;

@@ -5,7 +5,6 @@ use crate::prelude::*;
 use once_cell::sync::Lazy;
 use crate::vendor::context;
 use crate::vendor::net_http as http;
-use crate::vendor::runtime;
 use crate::madmin;
 use crate::internal::handlers;
 use crate::internal::http as xhttp;

@@ -20,10 +20,7 @@ use crate::pkg::trie;
 use crate::pkg::wildcard;
 use crate::sio;
 use crate::vendor::bytebufferpool;
-use crate::vendor::io;
-use crate::vendor::net;
 use crate::vendor::path;
-use crate::vendor::readahead;
 use super::*;
 
 // s3.lite meta bucket.

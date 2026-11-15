@@ -8,8 +8,6 @@ use sha2::Sha256;
 use subtle::ConstantTimeEq;
 use tokio_util::sync::CancellationToken;
 use crate::vendor::context::Context;
-use crate::vendor::errors;
-use crate::vendor::path;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
 use crate::kms_go::kes;

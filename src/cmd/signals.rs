@@ -5,7 +5,6 @@ use crate::prelude::*;
 
 use crate::internal::logger;
 use crate::vendor::context::{self, Context};
-use crate::vendor::net_http as http;
 
 // systemd readiness protocol (Go: github.com/coreos/go-systemd/v22/daemon SdNotify). The messages are the same
 // plain "READY=1" / "RELOADING=1" / "STOPPING=1" datagrams to $NOTIFY_SOCKET; without the variable it is a no-op.

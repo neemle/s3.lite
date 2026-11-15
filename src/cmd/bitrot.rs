@@ -3,7 +3,6 @@
 use super::*;
 use crate::prelude::*;
 use once_cell::sync::Lazy;
-use crate::vendor::bytes_pkg as bytes; // bytes.Equal etc.
 use crate::vendor::hash;
 use crate::vendor::io;
 use crate::vendor::highwayhash;

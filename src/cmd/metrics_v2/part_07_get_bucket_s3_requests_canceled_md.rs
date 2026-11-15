@@ -20,12 +20,6 @@ use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
 use crate::internal::mcontext;
 use crate::internal::rest;
-use crate::vendor::net_http as http;
-use crate::vendor::runtime;
-use crate::vendor::prometheus;
-use crate::vendor::client_model as dto;
-use crate::vendor::expfmt;
-use crate::vendor::procfs;
 use super::*;
 
 pub fn getBucketS3RequestsCanceledMD() -> MetricDescription {

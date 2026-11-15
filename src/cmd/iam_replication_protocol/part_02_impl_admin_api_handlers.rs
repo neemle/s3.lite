@@ -10,10 +10,7 @@ use crate::madmin;
 use crate::internal::http as xhttp;
 use crate::pkg::policy;
 use crate::vendor::context::{self, Context};
-use crate::vendor::errors;
 use crate::vendor::net_http as http;
-use crate::vendor::net_url as url;
-use crate::vendor::time;
 use super::*;
 
 impl adminAPIHandlers {

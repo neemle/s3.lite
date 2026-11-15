@@ -6,7 +6,6 @@ use hmac::{Hmac, Mac};
 use sha1::Sha1;
 use subtle::ConstantTimeEq;
 use crate::vendor::net_http as http;
-use crate::vendor::net_url as url;
 use crate::internal::auth;
 use crate::internal::http as xhttp;
 use super::*;

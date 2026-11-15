@@ -3,8 +3,6 @@ use super::super::*;
 use crate::prelude::*;
 use std::io::Read;
 use std::sync::atomic::Ordering;
-use crate::vendor::errors;
-use crate::vendor::gob;
 use crate::vendor::mux;
 use crate::vendor::net_http::{self, Request};
 use crate::vendor::time as gotime;

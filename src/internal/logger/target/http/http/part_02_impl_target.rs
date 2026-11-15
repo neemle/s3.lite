@@ -14,7 +14,6 @@ use crate::internal::logger::target::loggertypes as types;
 use crate::internal::once;
 use crate::internal::store;
 use crate::pkg::net as xnet;
-use crate::vendor::net_http as http;
 use crate::vendor::sync::WaitGroup;
 use super::*;
 

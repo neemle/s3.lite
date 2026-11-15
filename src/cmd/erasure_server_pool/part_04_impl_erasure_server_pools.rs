@@ -7,7 +7,6 @@ use chrono::{DateTime, Utc};
 use futures::future::join_all;
 use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
-use crate::vendor::io as vio;
 use crate::madmin;
 use crate::s3_client::pkg::s3utils;
 use crate::s3_client::pkg::set;
@@ -21,7 +20,6 @@ use crate::internal::logger;
 use crate::pkg::sync::errgroup;
 use crate::pkg::wildcard;
 use crate::pkg::workers;
-use crate::vendor::humanize;
 use super::*;
 
 impl erasureServerPools {

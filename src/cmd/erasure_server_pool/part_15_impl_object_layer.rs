@@ -7,7 +7,6 @@ use crate::vendor::context::Context;
 use super::*;
 use async_trait::async_trait;
 use crate::s3_client::pkg::tags;
-use crate::vendor::net_http as http;
 use crate::madmin;
 
 #[async_trait]

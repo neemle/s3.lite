@@ -3,7 +3,6 @@ use super::super::*;
 use crate::prelude::*;
 use std::io::Read;
 use crate::vendor::context::{self, Context};
-use crate::vendor::errors;
 use crate::vendor::mime;
 use crate::vendor::net_http as http;
 use crate::vendor::zipindex;

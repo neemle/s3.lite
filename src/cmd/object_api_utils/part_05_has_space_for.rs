@@ -19,11 +19,7 @@ use crate::s3_client::s3utils;
 use crate::pkg::trie;
 use crate::pkg::wildcard;
 use crate::sio;
-use crate::vendor::bytebufferpool;
 use crate::vendor::io;
-use crate::vendor::net;
-use crate::vendor::path;
-use crate::vendor::readahead;
 use super::*;
 
 // hasSpaceFor returns whether the disks in `di` have space for and object of a given size.

@@ -2,7 +2,6 @@
 use super::super::*;
 use crate::prelude::*;
 use std::io::Read;
-use crate::vendor::errors;
 use crate::vendor::mux;
 use crate::vendor::net_http::Request;
 use crate::madmin;

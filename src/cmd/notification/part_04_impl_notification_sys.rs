@@ -14,8 +14,6 @@ use crate::pkg::sync::errgroup;
 use crate::pkg::workers;
 use crate::vendor::context::{self, Context};
 use crate::vendor::net_http as http;
-use crate::vendor::net_url as url;
-use crate::vendor::zip;
 use super::*;
 
 impl NotificationSys {

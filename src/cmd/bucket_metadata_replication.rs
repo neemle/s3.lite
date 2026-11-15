@@ -5,7 +5,6 @@ use crate::prelude::*;
 use crate::vendor::bytes as bytes_pkg;
 use crate::vendor::context;
 use crate::vendor::json; // encoding/json
-use crate::vendor::sort;
 use crate::vendor::time;
 use crate::s3_client::pkg::tags;
 use crate::internal::bucket::encryption as bucketsse;

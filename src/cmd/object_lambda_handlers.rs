@@ -226,4 +226,3 @@ impl objectAPIHandlers {
 }
 
 use crate::vendor::subtle; // crypto/subtle
-use crate::vendor::io; // io

@@ -4,7 +4,6 @@ use super::*;
 use crate::prelude::*;
 use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
-use crate::vendor::fmt;
 use crate::vendor::io;
 
 // Writes to multiple writers

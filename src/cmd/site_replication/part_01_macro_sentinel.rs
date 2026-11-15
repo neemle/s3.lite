@@ -22,7 +22,6 @@ use crate::internal::bucket::versioning;
 use crate::internal::logger;
 use crate::pkg::ldap as xldap;
 use crate::pkg::policy;
-use crate::vendor::xsync;
 use futures::future::BoxFuture;
 use futures::FutureExt;
 use super::*;

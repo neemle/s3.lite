@@ -6,7 +6,6 @@ use std::borrow::Cow;
 use base64::Engine as _;
 use rand::Rng as _;
 use crate::vendor::context;
-use crate::vendor::errors;
 use crate::vendor::net_http as http;
 use crate::s3_client::pkg::tags;
 use crate::internal::crypto;

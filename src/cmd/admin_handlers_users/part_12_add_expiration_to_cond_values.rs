@@ -11,9 +11,6 @@ use crate::madmin;
 use crate::vendor::context::Context;
 use crate::pkg::ldap as xldap;
 use crate::pkg::policy;
-use crate::vendor::mux;
-use crate::vendor::xsync;
-use crate::vendor::zip;
 use super::*;
 
 pub fn addExpirationToCondValues(exp: &Option<crate::domain::kernel::gotime::Time>, condValues: &mut HashMap<String, Vec<String>>) -> Result<()> {

@@ -9,7 +9,6 @@ use crate::internal::hash;
 use crate::internal::kms;
 use crate::madmin;
 use crate::vendor::context::Context;
-use crate::vendor::errors;
 use crate::vendor::prometheus;
 use base64::Engine;
 use super::*;

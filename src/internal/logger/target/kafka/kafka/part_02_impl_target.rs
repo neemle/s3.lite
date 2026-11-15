@@ -7,8 +7,6 @@ use crossbeam_channel::{bounded, Receiver, Sender};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 use crate::vendor::sarama;
-use crate::vendor::sarama_tls as saramatls;
-use crate::vendor::crypto_x509 as x509;
 use crate::vendor::crypto_tls as tls;
 use crate::vendor::sync::WaitGroup;
 use crate::internal::ioutil as xioutil;
@@ -178,7 +176,7 @@ impl Target {
         initScramClient(&self.kconfig, &mut sconfig); // initializes configured scram client.
         sconfig.Net.SASL.Enable = self.kconfig.SASL.Enable;
 
-        let mut tlsConfig = saramatls::NewConfig(&self.kconfig.TLS.ClientTLSCert, &self.kconfig.TLS.ClientTLSKey)?;
+        let mut tlsConfig = newKafkaTlsConfig(&self.kconfig.TLS.ClientTLSCert, &self.kconfig.TLS.ClientTLSKey)?;
 
         sconfig.Net.TLS.Enable = self.kconfig.TLS.Enable;
         tlsConfig.InsecureSkipVerify = self.kconfig.TLS.SkipVerify;
@@ -396,4 +394,13 @@ fn entryToValue(entry: &dyn std::any::Any) -> Result<Value> {
         return Ok(serde_json::to_value(e)?);
     }
     Err(anyhow!("unexpected log entry structure"))
+}
+
+/// Client TLS config for the Kafka target: loads the client certificate/key pair when both files are configured.
+fn newKafkaTlsConfig(clientCert: &str, clientKey: &str) -> Result<tls::Config> {
+    let mut tlsConfig = tls::Config::default();
+    if !clientCert.is_empty() && !clientKey.is_empty() {
+        tlsConfig.Certificates = vec![tls::LoadX509KeyPair(clientCert, clientKey)?];
+    }
+    Ok(tlsConfig)
 }

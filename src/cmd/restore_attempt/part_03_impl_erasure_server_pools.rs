@@ -6,8 +6,6 @@ use once_cell::sync::Lazy;
 use const_format::concatcp;
 use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
-use crate::vendor::net_http as http;
-use crate::vendor::uuid;
 use crate::internal::bucket::lifecycle;
 use crate::internal::http as xhttp;
 use super::*;
