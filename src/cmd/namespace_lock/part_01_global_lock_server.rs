@@ -18,32 +18,7 @@ pub static globalLockServer: Svc<localLocker> = Svc::new();
 
 pub use crate::ports::locking::RWLocker;
 
-/// LockContext lock context holds the lock backed context and canceler for the context.
-#[derive(Clone)]
-pub struct LockContext {
-    pub ctx: Context,
-    pub cancel: Option<Arc<dyn Fn() + Send + Sync>>,
-}
-
-impl Default for LockContext {
-    fn default() -> Self {
-        LockContext { ctx: crate::vendor::context::Background(), cancel: None }
-    }
-}
-
-impl LockContext {
-    /// Context returns lock context
-    pub fn Context(&self) -> Context {
-        self.ctx.clone()
-    }
-
-    /// Cancel function calls cancel() function
-    pub fn Cancel(&self) {
-        if let Some(cancel) = &self.cancel {
-            cancel();
-        }
-    }
-}
+pub use s3lite_types::reloc::locking::{LockContext, NsObjects};
 
 /// newNSLock - return a new name space lock map.
 pub fn newNSLock(isDistErasure: bool) -> Arc<nsLockMap> {
@@ -71,40 +46,6 @@ pub struct nsLockMap {
     pub lockMap: PLMutex<HashMap<String, Arc<nsLock>>>,
 }
 
-/// Go's variadic `objects ...string`: accepts `&str`, `&String`, `&[&str]`, `&Vec<String>`, ...
-pub trait NsObjects {
-    fn ns_objects(&self) -> Vec<String>;
-}
-impl NsObjects for str {
-    fn ns_objects(&self) -> Vec<String> {
-        vec![self.to_string()]
-    }
-}
-impl NsObjects for String {
-    fn ns_objects(&self) -> Vec<String> {
-        vec![self.clone()]
-    }
-}
-impl<T: AsRef<str>> NsObjects for [T] {
-    fn ns_objects(&self) -> Vec<String> {
-        self.iter().map(|s| s.as_ref().to_string()).collect()
-    }
-}
-impl<T: AsRef<str>> NsObjects for Vec<T> {
-    fn ns_objects(&self) -> Vec<String> {
-        self.iter().map(|s| s.as_ref().to_string()).collect()
-    }
-}
-impl<T: AsRef<str>, const N: usize> NsObjects for [T; N] {
-    fn ns_objects(&self) -> Vec<String> {
-        self.iter().map(|s| s.as_ref().to_string()).collect()
-    }
-}
-impl<T: NsObjects + ?Sized> NsObjects for &T {
-    fn ns_objects(&self) -> Vec<String> {
-        (**self).ns_objects()
-    }
-}
 
 impl nsLockMap {
     /// Lock the namespace resource.

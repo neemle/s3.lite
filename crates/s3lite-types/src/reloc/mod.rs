@@ -13,3 +13,4 @@ pub mod usage; // R12: data-usage cache types, ObjectToDelete, DeletedObject, Ow
 pub mod layout; // R13: poolDisksLayout, disksLayout, serverCtxt
 pub mod hostnet; // R1: local host / IP helpers of cmd::net (need logger, config, StringSet)
 pub mod readers; // R2: PutObjReader, GetObjectReader
+pub mod locking; // R12: LockContext, NsObjects (ports-level locking vocabulary)
