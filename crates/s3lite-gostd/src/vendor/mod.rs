@@ -34,7 +34,6 @@ pub mod gob;
 pub mod googleapi;
 pub mod gopsutil;
 pub mod gzhttp;
-pub mod gzip;
 pub mod hash;
 pub mod hex;
 #[cfg(feature = "httptest")]

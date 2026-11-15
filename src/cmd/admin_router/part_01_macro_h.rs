@@ -5,7 +5,6 @@ use crate::madmin;
 use crate::internal::logger;
 use crate::vendor::net_http as http;
 use crate::vendor::gzhttp;
-use crate::vendor::gzip;
 use once_cell::sync::Lazy;
 use super::*;
 
@@ -30,7 +29,7 @@ pub const adminAPIClientDevExtraTime: &str = "/speedtest/client/devnull/extratim
 
 // TODO(port): gzhttp.NewWrapper(gzhttp.MinSize(1000), gzhttp.CompressionLevel(gzip.BestSpeed)) -- klauspost/compress/gzhttp has no direct Rust crate
 pub static gzipHandler: Lazy<Box<dyn Fn(http::Handler) -> http::HandlerFunc + Send + Sync>> = Lazy::new(|| {
-    let gz = match gzhttp::NewWrapper(&[gzhttp::MinSize(1000), gzhttp::CompressionLevel(gzip::BestSpeed)]) {
+    let gz = match gzhttp::NewWrapper(&[gzhttp::MinSize(1000), gzhttp::CompressionLevel(flate2::Compression::fast().level())]) {
         Ok(gz) => gz,
         Err(err) => {
             // Static params, so this is very unlikely.

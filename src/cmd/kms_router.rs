@@ -7,7 +7,6 @@ use once_cell::sync::Lazy;
 
 use crate::internal::logger;
 use crate::vendor::gzhttp; // github.com/klauspost/compress/gzhttp
-use crate::vendor::gzip; // github.com/klauspost/compress/gzip
 use crate::vendor::mux;
 use crate::vendor::net_http as http;
 
@@ -38,7 +37,7 @@ pub fn registerKMSRouter(router: &mut mux::Router) {
         kmsAPIVersionPrefix.clone(),
     ];
 
-    let gz = match gzhttp::NewWrapper(&[gzhttp::MinSize(1000), gzhttp::CompressionLevel(gzip::BestSpeed)]) {
+    let gz = match gzhttp::NewWrapper(&[gzhttp::MinSize(1000), gzhttp::CompressionLevel(flate2::Compression::fast().level())]) {
         Ok(gz) => gz,
         Err(err) => {
             // Static params, so this is very unlikely.
