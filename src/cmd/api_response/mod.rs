@@ -5,6 +5,7 @@ mod part_01_max_object_list;
 mod part_02_impl_serialize_metadata;
 mod part_03_generate_list_objects_v1_response;
 mod part_04_write_error_response_string;
+pub use s3lite_types::reloc::api_shapes::*; // R4 (W3): Bucket, Object, Owner, Metadata, mime*, maxPartsList live in s3lite-types now
 pub use part_01_max_object_list::*;
 pub use part_02_impl_serialize_metadata::*;
 pub use part_03_generate_list_objects_v1_response::*;

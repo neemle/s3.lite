@@ -18,7 +18,6 @@ use super::*;
 pub const maxObjectList: i64 = 1000; // Limit number of objects in a listObjectsResponse/listObjectsVersionsResponse.
 pub const maxDeleteList: i64 = 1000; // Limit number of objects deleted in a delete call.
 pub const maxUploadsList: i64 = 1000; // Limit number of uploads in a listUploadsResponse.
-pub const maxPartsList: i64 = 10000; // Limit number of parts in a listPartsResponse.
 
 // LocationResponse - format for location response.
 // xmlns: http://s3.amazonaws.com/doc/2006-03-01/
@@ -321,13 +320,6 @@ pub struct CommonPrefix {
     pub Prefix: String,
 }
 
-// Bucket container for bucket metadata
-#[derive(Debug, Clone, Default, Serialize)]
-pub struct Bucket {
-    pub Name: String,
-    pub CreationDate: String, // time string of format "2006-01-02T15:04:05.000Z"
-}
-
 // ObjectVersion container for object version metadata
 #[derive(Debug, Clone, Default)]
 pub struct ObjectVersion {
@@ -375,39 +367,6 @@ pub struct DeleteMarkerVersion {
     pub IsLatest: bool,
     #[serde(rename = "VersionId")]
     pub VersionID: String,
-}
-
-// Metadata metadata items implemented to ensure XML marshaling works.
-#[derive(Debug, Clone, Default)]
-pub struct Metadata {
-    pub Items: Vec<MetadataItem>,
-}
-
-// anonymous struct element of Metadata.Items
-#[derive(Debug, Clone, Default)]
-pub struct MetadataItem {
-    pub Key: String,
-    pub Value: String,
-}
-
-impl Metadata {
-    // Set add items, duplicate items get replaced.
-    pub fn Set(&mut self, k: &str, v: &str) {
-        for i in 0..self.Items.len() {
-            let item = &self.Items[i];
-            if item.Key == k {
-                self.Items[i] = MetadataItem {
-                    Key: k.to_string(),
-                    Value: v.to_string(),
-                };
-                return;
-            }
-        }
-        self.Items.push(MetadataItem {
-            Key: k.to_string(),
-            Value: v.to_string(),
-        });
-    }
 }
 
 #[derive(Debug, Clone, Default)]

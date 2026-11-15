@@ -326,15 +326,6 @@ pub fn writeResponse(w: &mut dyn http::ResponseWriter, statusCode: i32, response
     }
 }
 
-// mimeType represents various MIME type used API responses.
-pub type mimeType = &'static str;
-
-// Means no response type.
-pub const mimeNone: mimeType = "";
-// Means response type is JSON.
-pub const mimeJSON: mimeType = "application/json";
-// Means response type is XML.
-pub const mimeXML: mimeType = "application/xml";
 
 // writeSuccessResponseJSON writes success headers and response if any,
 // with content-type set to `application/json`.

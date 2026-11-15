@@ -17,56 +17,6 @@ use crate::vendor::net_url as url;
 use crate::domain::kernel::pathx;
 use super::*;
 
-// MarshalXML - StringMap marshals into XML.
-impl Serialize for Metadata {
-    fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
-        // TODO(port): len(s.Items) == 0 -> emit nothing; each item is xmlKeyEntry{XMLName: {Local: item.Key}, Value}
-        let mut m = serializer.serialize_map(Some(self.Items.len()))?;
-        for item in self.Items.iter() {
-            m.serialize_entry(&item.Key, &item.Value)?;
-        }
-        m.end()
-    }
-}
-
-// Go: *Metadata with `omitempty` is skipped when nil, and Metadata.MarshalXML writes nothing when it has no items.
-fn metadata_absent(m: &Option<Metadata>) -> bool {
-    m.as_ref().map(|m| m.Items.is_empty()).unwrap_or(true)
-}
-
-// ObjectInternalInfo contains some internal information about a given
-// object, it will printed in listing calls with enabled metadata.
-#[derive(Debug, Clone, Default, Serialize)]
-pub struct ObjectInternalInfo {
-    pub K: i64, // Data blocks
-    pub M: i64, // Parity blocks
-}
-
-// Object container for object metadata
-#[derive(Debug, Clone, Default, Serialize)]
-pub struct Object {
-    pub Key: String,
-    pub LastModified: String, // time string of format "2006-01-02T15:04:05.000Z"
-    pub ETag: String,
-    pub Size: i64,
-
-    // Owner of the object.
-    #[serde(rename = "Owner", skip_serializing_if = "Option::is_none")]
-    pub Owner: Option<Owner>,
-
-    // The class of storage used to store the object.
-    pub StorageClass: String,
-
-    // UserMetadata user-defined metadata
-    #[serde(rename = "UserMetadata", skip_serializing_if = "metadata_absent")]
-    pub UserMetadata: Option<Metadata>,
-    #[serde(rename = "UserTags", skip_serializing_if = "String::is_empty")]
-    pub UserTags: String,
-
-    #[serde(rename = "Internal", skip_serializing_if = "Option::is_none")]
-    pub Internal: Option<ObjectInternalInfo>,
-}
-
 // CopyObjectResponse container returns ETag and LastModified of the successfully copied object
 // xmlns: http://s3.amazonaws.com/doc/2006-03-01/
 #[derive(Debug, Clone, Default, Serialize)]
@@ -115,14 +65,6 @@ pub struct CopyObjectPartResponse {
 
 // Initiator inherit from Owner struct, fields are same
 pub type Initiator = Owner;
-
-// Owner - bucket owner/principal
-#[derive(Debug, Clone, Default, Serialize, serde::Deserialize)]
-#[serde(default)]
-pub struct Owner {
-    pub ID: String,
-    pub DisplayName: String,
-}
 
 // InitiateMultipartUploadResponse container for InitiateMultiPartUpload response, provides uploadID to start MultiPart upload
 // xmlns: http://s3.amazonaws.com/doc/2006-03-01/
