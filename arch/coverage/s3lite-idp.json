@@ -1,0 +1,181 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-idp",
+ "gate": null,
+ "lines": {
+  "covered": 2164,
+  "total": 2328,
+  "percent": 92.9553,
+  "uncovered": 164
+ },
+ "functions": {
+  "covered": 179,
+  "total": 194,
+  "percent": 92.268,
+  "uncovered": 15
+ },
+ "regions": {
+  "covered": 1147,
+  "total": 1352,
+  "percent": 84.8373,
+  "uncovered": 205
+ },
+ "branches": {
+  "covered": 0,
+  "total": 0,
+  "percent": null,
+  "uncovered": 0
+ },
+ "files": {
+  "crates/s3lite-idp/src/internal/config/identity/ldap/config.rs": {
+   "lines": [167, 185],
+   "functions": [12, 13],
+   "regions": [77, 90],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-idp/src/internal/config/identity/ldap/help.rs": {
+   "lines": [109, 109],
+   "functions": [2, 2],
+   "regions": [2, 2],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-idp/src/internal/config/identity/ldap/ldap/part_01_err_authentication_t.rs": {
+   "lines": [25, 34],
+   "functions": [8, 11],
+   "regions": [15, 18],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-idp/src/internal/config/identity/ldap/ldap/part_02_impl_config.rs": {
+   "lines": [180, 196],
+   "functions": [15, 15],
+   "regions": [170, 204],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-idp/src/internal/config/identity/ldap/legacy.rs": {
+   "lines": [22, 22],
+   "functions": [1, 1],
+   "regions": [4, 4],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-idp/src/internal/config/identity/openid/ecdsa_sha3_contrib.rs": {
+   "lines": [22, 22],
+   "functions": [4, 4],
+   "regions": [7, 7],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-idp/src/internal/config/identity/openid/help.rs": {
+   "lines": [111, 111],
+   "functions": [2, 2],
+   "regions": [2, 2],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-idp/src/internal/config/identity/openid/jwks.rs": {
+   "lines": [66, 72],
+   "functions": [4, 4],
+   "regions": [51, 58],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-idp/src/internal/config/identity/openid/jwt.rs": {
+   "lines": [144, 152],
+   "functions": [17, 19],
+   "regions": [140, 157],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-idp/src/internal/config/identity/openid/openid/part_01_client_id.rs": {
+   "lines": [250, 271],
+   "functions": [15, 15],
+   "regions": [137, 160],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-idp/src/internal/config/identity/openid/openid/part_02_enabled.rs": {
+   "lines": [110, 119],
+   "functions": [11, 12],
+   "regions": [83, 91],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-idp/src/internal/config/identity/openid/provider/keycloak.rs": {
+   "lines": [135, 141],
+   "functions": [15, 15],
+   "regions": [50, 60],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-idp/src/internal/config/identity/openid/provider/provider.rs": {
+   "lines": [12, 12],
+   "functions": [4, 4],
+   "regions": [8, 10],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-idp/src/internal/config/identity/openid/providercfg.rs": {
+   "lines": [81, 83],
+   "functions": [5, 5],
+   "regions": [35, 43],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-idp/src/internal/config/identity/openid/rsa_sha3_contrib.rs": {
+   "lines": [22, 22],
+   "functions": [4, 4],
+   "regions": [7, 7],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-idp/src/internal/config/identity/openid/verify_key.rs": {
+   "lines": [32, 32],
+   "functions": [6, 6],
+   "regions": [37, 39],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-idp/src/internal/config/identity/plugin/config/part_01_auth_n_log_if.rs": {
+   "lines": [205, 226],
+   "functions": [13, 17],
+   "regions": [73, 83],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-idp/src/internal/config/identity/plugin/config/part_02_impl_auth_n_plugin.rs": {
+   "lines": [109, 123],
+   "functions": [9, 9],
+   "regions": [66, 78],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-idp/src/internal/config/identity/tls/config.rs": {
+   "lines": [44, 44],
+   "functions": [4, 4],
+   "regions": [25, 26],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-idp/src/internal/config/policy/opa/config.rs": {
+   "lines": [96, 111],
+   "functions": [9, 11],
+   "regions": [61, 85],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-idp/src/internal/config/policy/opa/help.rs": {
+   "lines": [30, 30],
+   "functions": [2, 2],
+   "regions": [2, 2],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-idp/src/internal/config/policy/opa/legacy.rs": {
+   "lines": [19, 20],
+   "functions": [1, 1],
+   "regions": [4, 5],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-idp/src/internal/config/policy/plugin/config.rs": {
+   "lines": [136, 154],
+   "functions": [14, 16],
+   "regions": [89, 119],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-idp/src/internal/config/policy/plugin/help.rs": {
+   "lines": [37, 37],
+   "functions": [2, 2],
+   "regions": [2, 2],
+   "branches": [0, 0]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 0,
+ "unwrap_expect": 32,
+ "tool": "cargo-llvm-cov 0.9.1 (stable)",
+ "mode": "pkg",
+ "measured": "2026-11-15"
+}

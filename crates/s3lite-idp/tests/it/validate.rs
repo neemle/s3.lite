@@ -1,0 +1,204 @@
+//! `openid::Config::Validate`: ID-token verification against the provider's JWKS, key rotation, audience and
+//! authorized-party rules, expiry handling and user-info claims.
+use crate::common::{cfg, clean, client};
+use crate::idp::{jwk_of, Idp};
+use s3lite_idp::internal::config::identity::openid::{self, DummyRoleARN};
+use serde_json::{json, Map, Value};
+
+fn now() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64
+}
+
+fn claims(aud: Value) -> Value {
+    json!({"sub": "u1", "aud": aud, "exp": now() + 3600, "policy": "readwrite"})
+}
+
+async fn setup(extra: &str) -> (Idp, openid::Config) {
+    let idp = Idp::start();
+    let line = format!("identity_openid config_url={} client_id=cid client_secret=sec {extra}", idp.config_url());
+    let mut c = cfg(&[&line]);
+    let o = openid::LookupConfig(&mut c, Some(client()), None, "").await.unwrap();
+    (idp, o)
+}
+
+async fn validate(o: &openid::Config, token: &str, access: &str, dsecs: &str) -> (anyhow::Result<()>, Map<String, Value>) {
+    let mut m = Map::new();
+    let r = o.Validate(DummyRoleARN.clone(), token, access, dsecs, &mut m).await;
+    (r, m)
+}
+
+#[tokio::test]
+async fn a_token_signed_by_the_published_key_is_valid_and_fills_the_claims() {
+    let _e = clean();
+    let (idp, o) = setup("").await;
+    let (r, m) = validate(&o, &idp.token(claims(json!("cid"))), "", "").await;
+    r.unwrap();
+    assert_eq!(m["sub"], json!("u1"));
+    assert_eq!(m["policy"], json!("readwrite"));
+    assert_eq!(idp.srv.requests_to("/keys").len(), 1, "no JWKS refresh for a known key");
+}
+
+#[tokio::test]
+async fn the_client_id_may_be_one_of_several_audiences_or_the_authorized_party() {
+    let _e = clean();
+    let (idp, o) = setup("").await;
+    validate(&o, &idp.token(claims(json!(["other", "cid"]))), "", "").await.0.unwrap();
+
+    let mut c = claims(json!("someone-else"));
+    c["azp"] = json!("cid");
+    validate(&o, &idp.token(c), "", "").await.0.unwrap();
+
+    let mut c = claims(json!("someone-else"));
+    c["azp"] = json!("not-cid");
+    let e = validate(&o, &idp.token(c), "", "").await.0.unwrap_err().to_string();
+    assert!(e.contains("`azp` claim invalid"), "{e}");
+
+    let e = validate(&o, &idp.token(claims(json!("someone-else"))), "", "").await.0.unwrap_err().to_string();
+    assert!(e.contains("`azp` claim invalid"), "{e}");
+
+    let mut c = claims(json!("x"));
+    c.as_object_mut().unwrap().remove("aud");
+    let e = validate(&o, &idp.token(c), "", "").await.0.unwrap_err().to_string();
+    assert!(e.contains("`aud` claim invalid"), "{e}");
+}
+
+#[tokio::test]
+async fn an_expired_token_is_rejected_after_one_jwks_refresh() {
+    let _e = clean();
+    let (idp, o) = setup("").await;
+    let mut c = claims(json!("cid"));
+    c["exp"] = json!(now() - 3600);
+    let e = validate(&o, &idp.token(c), "", "").await.0.unwrap_err().to_string();
+    assert!(e.contains("expired"), "{e}");
+    assert_eq!(idp.srv.requests_to("/keys").len(), 2, "one refresh before giving up");
+}
+
+#[tokio::test]
+async fn a_key_rotation_is_picked_up_on_the_first_unknown_kid() {
+    let _e = clean();
+    let (idp, o) = setup("").await;
+    let rotated = p256::ecdsa::SigningKey::random(&mut rand::rngs::OsRng);
+    let m = jwt_with(&rotated, "k2", claims(json!("cid")));
+    // not published yet: unknown kid, still unknown after the refresh
+    let e = validate(&o, &m, "", "").await.0.unwrap_err().to_string();
+    assert!(e.contains("No public key found for kid k2"), "{e}");
+    // published: the refresh inside Validate finds it
+    idp.state.lock().unwrap().keys.push(jwk_of(&rotated, "k2"));
+    validate(&o, &m, "", "").await.0.unwrap();
+    assert!(o.pubKeys.get("k2").is_some());
+}
+
+fn jwt_with(sk: &p256::ecdsa::SigningKey, kid: &str, claims: Value) -> String {
+    use s3lite_auth::jwt_v4 as jwt;
+    let m = jwt::GetSigningMethod("ES256").unwrap();
+    let mut t = jwt::NewWithClaims(&*m, &claims.as_object().unwrap().clone());
+    t.Header.insert("kid".into(), json!(kid));
+    t.SignedString(Box::new(jwt::EcdsaPrivateKey::P256(sk.clone())) as Box<dyn std::any::Any + Send + Sync>).unwrap()
+}
+
+#[tokio::test]
+async fn a_token_signed_by_another_key_under_a_known_kid_is_rejected() {
+    let _e = clean();
+    let (_idp, o) = setup("").await;
+    let attacker = p256::ecdsa::SigningKey::random(&mut rand::rngs::OsRng);
+    let tok = jwt_with(&attacker, "k1", claims(json!("cid")));
+    assert!(validate(&o, &tok, "", "").await.0.is_err());
+}
+
+#[tokio::test]
+async fn tokens_with_a_missing_kid_or_a_foreign_algorithm_are_rejected() {
+    use s3lite_auth::jwt_v4 as jwt;
+    let _e = clean();
+    let (idp, o) = setup("").await;
+    // no kid header
+    let m = jwt::GetSigningMethod("ES256").unwrap();
+    let cl = claims(json!("cid")).as_object().unwrap().clone();
+    let tok = jwt::NewWithClaims(&*m, &cl)
+        .SignedString(Box::new(jwt::EcdsaPrivateKey::P256(idp.sk.clone())) as Box<dyn std::any::Any + Send + Sync>)
+        .unwrap();
+    let e = validate(&o, &tok, "", "").await.0.unwrap_err().to_string();
+    assert!(e.contains("Invalid kid value"), "{e}");
+    // HS256 is not in the list of accepted methods
+    let hs = jwt::GetSigningMethod("HS256").unwrap();
+    let tok = jwt::NewWithClaims(&*hs, &cl).SignedString(b"secret".to_vec()).unwrap();
+    let e = validate(&o, &tok, "", "").await.0.unwrap_err().to_string();
+    assert!(e.contains("signing method HS256 is invalid"), "{e}");
+    // garbage
+    assert!(validate(&o, "not-a-jwt", "", "").await.0.is_err());
+}
+
+#[tokio::test]
+async fn an_unknown_role_arn_is_reported() {
+    let _e = clean();
+    let (idp, o) = setup("").await;
+    let other = s3lite_kernel::domain::kernel::arn::NewIAMRoleARN("nope", "").unwrap();
+    let mut m = Map::new();
+    let e = o.Validate(other.clone(), &idp.token(claims(json!("cid"))), "", "", &mut m).await.unwrap_err().to_string();
+    assert_eq!(e, format!("Role {} does not exist", other));
+}
+
+#[tokio::test]
+async fn a_requested_duration_replaces_the_expiry_claim() {
+    let _e = clean();
+    let (idp, o) = setup("").await;
+    let (r, m) = validate(&o, &idp.token(claims(json!("cid"))), "", "1800").await;
+    r.unwrap();
+    let exp = m["exp"].as_i64().unwrap();
+    assert!((exp - (now() + 1800)).abs() <= 5, "exp {exp}");
+    // outside 900s..365d
+    let e = validate(&o, &idp.token(claims(json!("cid"))), "", "100").await.0.unwrap_err().to_string();
+    assert_eq!(e, "invalid token expiry");
+    // an unparsable duration
+    assert!(validate(&o, &idp.token(claims(json!("cid"))), "", "soon").await.0.is_err());
+}
+
+#[test]
+fn claims_expiry_helper_rejects_empty_and_keeps_or_replaces_the_value() {
+    let _e = clean();
+    let mut m = json!({"exp": ""}).as_object().unwrap().clone();
+    assert_eq!(openid::updateClaimsExpiry("", &mut m).unwrap_err().to_string(), "token expired");
+    let mut m = json!({"exp": 123}).as_object().unwrap().clone();
+    openid::updateClaimsExpiry("", &mut m).unwrap();
+    assert_eq!(m["exp"], json!(123));
+    openid::updateClaimsExpiry("900", &mut m).unwrap();
+    assert!((m["exp"].as_i64().unwrap() - (now() + 900)).abs() <= 5);
+    // a missing expiry counts as 0 (Go: ExpToInt64(nil)): the requested duration still applies
+    let mut none = Map::new();
+    openid::updateClaimsExpiry("900", &mut none).unwrap();
+    assert!((none["exp"].as_i64().unwrap() - (now() + 900)).abs() <= 5);
+    // a non-numeric expiry is invalid
+    let mut bad = json!({"exp": [1]}).as_object().unwrap().clone();
+    assert_eq!(openid::updateClaimsExpiry("900", &mut bad).unwrap_err().to_string(), "invalid token expiry");
+}
+
+#[tokio::test]
+async fn user_info_claims_are_merged_without_overwriting_the_token_claims() {
+    let _e = clean();
+    let (idp, o) = setup("claim_userinfo=on").await;
+    let tok = idp.token(claims(json!("cid")));
+    let e = validate(&o, &tok, "", "").await.0.unwrap_err().to_string();
+    assert_eq!(e, "access_token is mandatory if user_info claim is enabled");
+
+    idp.state.lock().unwrap().userinfo = json!({"sub": "other", "email": "u1@example.org", "groups": ["g1"]});
+    let (r, m) = validate(&o, &tok, "access-1", "").await;
+    r.unwrap();
+    assert_eq!(m["sub"], json!("u1"), "the token claim wins");
+    assert_eq!(m["email"], json!("u1@example.org"));
+    assert_eq!(m["groups"], json!(["g1"]));
+    assert_eq!(idp.srv.requests_to("/userinfo")[0].header("authorization"), Some("Bearer access-1"));
+
+    idp.state.lock().unwrap().userinfo_status = 500;
+    assert!(validate(&o, &tok, "access-1", "").await.0.is_err());
+}
+
+#[tokio::test]
+async fn populating_the_keys_is_skipped_without_a_jwks_url_and_fails_on_bad_documents() {
+    let _e = clean();
+    let (idp, o) = setup("").await;
+    idp.state.lock().unwrap().jwks_status = 500;
+    assert!(o.PopulatePublicKey(DummyRoleARN.clone()).await.is_err());
+    idp.state.lock().unwrap().jwks_status = 200;
+    idp.state.lock().unwrap().keys = vec![json!({"kty": "EC", "crv": "P-256", "kid": "bad"})];
+    let e = o.PopulatePublicKey(DummyRoleARN.clone()).await.unwrap_err().to_string();
+    assert_eq!(e, "malformed JWK EC key");
+}

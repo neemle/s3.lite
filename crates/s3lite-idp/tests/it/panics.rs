@@ -1,0 +1,98 @@
+//! Panic paths: a close hook that panics reaches the caller (like in Go, nothing shields the caller) but never
+//! leaves shared state held or poisoned; the unknown-role cases that used to panic now return errors.
+use crate::common::{cfg, clean, client};
+use crate::http::{HttpServer, Resp};
+use crate::idp::Idp;
+use s3lite_config::internal::config;
+use s3lite_idp::internal::config::identity::{openid, plugin as authn};
+use s3lite_kernel::domain::kernel::arn;
+use s3lite_testkit::panic_message;
+use serde_json::json;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use tokio_util::sync::CancellationToken;
+
+async fn panics_with<F>(f: F) -> Option<String>
+where
+    F: std::future::Future<Output = ()> + Send + 'static,
+{
+    match tokio::spawn(f).await {
+        Ok(()) => None,
+        Err(e) if e.is_panic() => Some(panic_message(e.into_panic().as_ref())),
+        Err(e) => panic!("task failed: {e}"),
+    }
+}
+
+#[tokio::test]
+async fn a_panicking_close_hook_of_the_authn_plugin_leaves_the_plugin_usable() {
+    let _e = clean();
+    let armed = Arc::new(AtomicBool::new(false));
+    let srv = HttpServer::start(|_, r| {
+        if r.query("token").as_deref() == Some("boom") {
+            Resp::text(500, "x")
+        } else {
+            Resp::json(200, &json!({"user": "u", "maxValiditySeconds": 3600, "claims": {}}))
+        }
+    });
+    let kv = cfg(&[&format!("identity_plugin url={}/p role_policy=rw", srv.base())]).kv(config::IdentityPluginSubSys, "_").clone();
+    let a2 = armed.clone();
+    let hook: Arc<dyn Fn(reqwest::Response) + Send + Sync> = Arc::new(move |_r| {
+        if a2.load(Ordering::SeqCst) {
+            panic!("close hook exploded");
+        }
+    });
+    let (args, r) = authn::LookupConfig(&kv, Some(client()), Some(hook), "").await;
+    r.unwrap();
+    let arn = args.RoleARN.clone();
+    let plugin = authn::New(CancellationToken::new(), args).unwrap();
+    armed.store(true, Ordering::SeqCst);
+    let (p, a) = (plugin.clone(), arn.clone());
+    let msg = panics_with(async move {
+        let _ = p.Authenticate(a, "boom").await;
+    })
+    .await;
+    assert_eq!(msg.as_deref(), Some("close hook exploded"));
+    // the statistics lock is free and the next request works
+    armed.store(false, Ordering::SeqCst);
+    let _ = plugin.Metrics();
+    assert_eq!(plugin.Authenticate(arn, "fine").await.unwrap().Success.unwrap().User, "u");
+}
+
+#[tokio::test]
+async fn a_panicking_close_hook_of_the_openid_lookup_does_not_poison_the_next_lookup() {
+    let _e = clean();
+    let idp = Idp::start();
+    let line = format!("identity_openid config_url={} client_id=cid client_secret=s", idp.config_url());
+    let hook: openid::CloseRespFn = Arc::new(|| panic!("discovery hook exploded"));
+    let mut c = cfg(&[&line]);
+    let msg = panics_with(async move {
+        let _ = openid::LookupConfig(&mut c, Some(client()), Some(hook), "").await;
+    })
+    .await;
+    assert_eq!(msg.as_deref(), Some("discovery hook exploded"));
+    let mut c = cfg(&[&line]);
+    let o = openid::LookupConfig(&mut c, Some(client()), None, "").await.unwrap();
+    assert!(o.pubKeys.get("k1").is_some());
+}
+
+#[tokio::test]
+async fn an_unknown_role_is_an_error_not_a_panic_when_loading_keys() {
+    let _e = clean();
+    let idp = Idp::start();
+    let mut c = cfg(&[&format!("identity_openid config_url={} client_id=cid client_secret=s", idp.config_url())]);
+    let o = openid::LookupConfig(&mut c, Some(client()), None, "").await.unwrap();
+    let other = arn::NewIAMRoleARN("nope", "").unwrap();
+    let e = o.PopulatePublicKey(other.clone()).await.unwrap_err().to_string();
+    assert_eq!(e, format!("Role {} does not exist", other));
+}
+
+#[tokio::test]
+async fn looking_up_a_user_of_a_role_without_a_vendor_provider_reports_an_enabled_user() {
+    let _e = clean();
+    let idp = Idp::start();
+    let mut c = cfg(&[&format!("identity_openid config_url={} client_id=cid client_secret=s role_policy=rw", idp.config_url())]);
+    let o = openid::LookupConfig(&mut c, Some(client()), None, "us-east-1").await.unwrap();
+    let role = o.ProviderCfgs["_"].GetRoleArn();
+    let u = o.LookupUser(&role, "someone").await.unwrap();
+    assert_eq!((u.ID.as_str(), u.Enabled), ("someone", true));
+}
