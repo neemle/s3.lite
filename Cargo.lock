@@ -5484,9 +5484,11 @@ dependencies = [
  "async-trait",
  "base64 0.22.1",
  "bytes",
+ "bytesize",
  "chrono",
  "futures",
  "hmac 0.12.1",
+ "humantime",
  "libc",
  "once_cell",
  "parking_lot 0.12.5",
@@ -5503,6 +5505,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "url",
+ "uuid",
 ]
 
 [[package]]
