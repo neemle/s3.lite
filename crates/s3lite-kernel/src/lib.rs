@@ -41,6 +41,10 @@
 //!   pools and `WithDeadline`/`DeadlineWorker`/`DeadlineWriter`. A panic inside work run by `WithDeadline` is
 //!   converted into an error; at most `maxDeadlineWorkPanicStacks` stack traces are written to stderr.
 //! * [`init`](internal::init): `init()` forces the process time zone to UTC.
+//! * [`bucket::bandwidth`](internal::bucket::bandwidth): per-bucket replication bandwidth throttling: `Monitor`
+//!   (`NewMonitor`, `GetReport`, `SetBandwidthLimit`, `DeleteBucket`, ...), the `MonitoredReader` that paces a
+//!   reader, and the `BucketBandwidthReport` / `Details` report types (moved here from the root crate so grid,
+//!   replication and the cluster stems share one leaf).
 //! * [`net`](internal::net): `GetInterfaceNetStats` and the `NetDevLine` counter type (moved here from
 //!   `madmin`; the wire names are frozen, `madmin` re-exports it).
 //!
@@ -68,6 +72,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
 #![warn(unused_must_use)]
 
+pub(crate) use s3lite_gostd::vendor;
 pub mod domain;
 pub mod internal;
 pub mod panics;
