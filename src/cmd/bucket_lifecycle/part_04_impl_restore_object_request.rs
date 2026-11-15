@@ -20,9 +20,19 @@ use crate::internal::s3select;
 use crate::pkg::net as xnet;
 use super::*;
 
-impl RestoreObjectRequest {
-    // validate a RestoreObjectRequest as per AWS S3 spec https://docs.aws.amazon.com/AmazonS3/latest/API/API_RestoreObject.html
-    pub async fn validate(&self, ctx: &context::Context, objAPI: Arc<dyn ObjectLayer>) -> Result<()> {
+pub use s3lite_types::reloc::ilm::{restoreObjStatus, ongoingRestoreObj, completedRestoreObj, parseRestoreObjStatus, isRestoredObjectOnDisk};
+
+/// `validate` asks the object layer (a port above `s3lite-types`) whether the output bucket exists, so it is an extension
+/// of `RestoreObjectRequest`, which lives in `s3lite-types`.
+#[async_trait::async_trait]
+pub trait RestoreObjectRequestValidate {
+    /// validate a RestoreObjectRequest as per AWS S3 spec https://docs.aws.amazon.com/AmazonS3/latest/API/API_RestoreObject.html
+    async fn validate(&self, ctx: &context::Context, objAPI: Arc<dyn ObjectLayer>) -> Result<()>;
+}
+
+#[async_trait::async_trait]
+impl RestoreObjectRequestValidate for RestoreObjectRequest {
+    async fn validate(&self, ctx: &context::Context, objAPI: Arc<dyn ObjectLayer>) -> Result<()> {
         let r = self;
         if r.Type != SelectRestoreRequest && !SelectParameters::IsEmpty(&r.SelectParameters) {
             return Err(anyhow!("Select parameters can only be specified with SELECT request type"));
@@ -180,122 +190,6 @@ impl ObjectInfo {
         }
         return !isRestoredObjectOnDisk(&self.UserDefined);
     }
-}
-
-// restoreObjStatus represents a restore-object's status. It can be either
-// ongoing or completed.
-#[derive(Debug, Clone, Default)]
-pub struct restoreObjStatus {
-    pub ongoing: bool,
-    pub expiry: time::Time,
-}
-
-// ongoingRestoreObj constructs restoreObjStatus for an ongoing restore-object.
-pub fn ongoingRestoreObj() -> restoreObjStatus {
-    return restoreObjStatus {
-        ongoing: true,
-        ..Default::default()
-    };
-}
-
-// completedRestoreObj constructs restoreObjStatus for a completed restore-object with given expiry.
-pub fn completedRestoreObj(expiry: time::Time) -> restoreObjStatus {
-    return restoreObjStatus {
-        ongoing: false,
-        expiry: expiry.UTC(),
-    };
-}
-
-impl restoreObjStatus {
-    // String returns x-amz-restore compatible representation of r.
-    pub fn String(&self) -> String {
-        if self.Ongoing() {
-            return "ongoing-request=\"true\"".to_string();
-        }
-        return format!("ongoing-request=\"false\", expiry-date=\"{}\"", self.expiry.Format(http::TimeFormat));
-    }
-
-    // Expiry returns expiry of restored object and true if restore-object has completed.
-    // Otherwise returns zero value of time.Time and false.
-    pub fn Expiry(&self) -> (time::Time, bool) {
-        if self.Ongoing() {
-            return (time::Time::default(), false);
-        }
-        return (self.expiry, true);
-    }
-
-    // Ongoing returns true if restore-object is ongoing.
-    pub fn Ongoing(&self) -> bool {
-        return self.ongoing;
-    }
-
-    // OnDisk returns true if restored object contents exist in s3.lite. Otherwise returns false.
-    // The restore operation could be in one of the following states,
-    // - in progress (no content on s3.lite's disks yet)
-    // - completed
-    // - completed but expired (again, no content on s3.lite's disks)
-    pub fn OnDisk(&self) -> bool {
-        let (expiry, ok) = self.Expiry();
-        if ok && time::Now().UTC().Before(expiry) {
-            // completed
-            return true;
-        }
-        return false; // in progress or completed but expired
-    }
-}
-
-// parseRestoreObjStatus parses restoreHdr from AmzRestore header. If the value is valid it returns a
-// restoreObjStatus value with the status and expiry (if any). Otherwise returns
-// the empty value and an error indicating the parse failure.
-pub fn parseRestoreObjStatus(restoreHdr: &str) -> Result<restoreObjStatus> {
-    let tokens = restoreHdr.splitn(2, ",").collect::<Vec<_>>();
-    let progressTokens = tokens[0].splitn(2, "=").collect::<Vec<_>>();
-    if progressTokens.len() != 2 {
-        return Err(anyhow!("x-amz-restore header malformed"));
-    }
-    if progressTokens[0].trim() != "ongoing-request" {
-        return Err(anyhow!("x-amz-restore header malformed"));
-    }
-
-    match progressTokens[1] {
-        "true" | "\"true\"" => { // true without double quotes is deprecated in Feb 2022
-            if tokens.len() == 1 {
-                return Ok(ongoingRestoreObj());
-            }
-        }
-        "false" | "\"false\"" => { // false without double quotes is deprecated in Feb 2022
-            if tokens.len() != 2 {
-                return Err(anyhow!("x-amz-restore header malformed"));
-            }
-            let expiryTokens = tokens[1].splitn(2, "=").collect::<Vec<_>>();
-            if expiryTokens.len() != 2 {
-                return Err(anyhow!("x-amz-restore header malformed"));
-            }
-            if expiryTokens[0].trim() != "expiry-date" {
-                return Err(anyhow!("x-amz-restore header malformed"));
-            }
-            let expiry = match amztime::ParseHeader(&expiryTokens[1].trim_matches('"')) {
-                Ok(e) => e,
-                Err(_) => return Err(anyhow!("x-amz-restore header malformed")),
-            };
-            return Ok(completedRestoreObj(expiry));
-        }
-        _ => {}
-    }
-    return Err(anyhow!("x-amz-restore header malformed"));
-}
-
-// isRestoredObjectOnDisk returns true if the restored object is on disk. Note
-// this function must be called only if object version's transition status is
-// complete.
-pub fn isRestoredObjectOnDisk(meta: &HashMap<String, String>) -> bool {
-    let onDisk = false;
-    if let Some(restoreHdr) = meta.get(xhttp::AmzRestore) {
-        if let Ok(restoreStatus) = parseRestoreObjStatus(restoreHdr) {
-            return restoreStatus.OnDisk();
-        }
-    }
-    return onDisk;
 }
 
 impl ObjectInfo {

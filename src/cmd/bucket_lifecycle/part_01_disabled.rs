@@ -20,6 +20,8 @@ use crate::internal::s3select;
 use crate::pkg::net as xnet;
 use super::*;
 
+pub use s3lite_types::reloc::ilm::{TransitionStatus, TransitionedObjectName, TransitionedVersionID, TransitionTier};
+
  // encoding/xml
 
 
@@ -44,15 +46,6 @@ use super::*;
 
 // Disabled means the lifecycle rule is inactive
 pub const Disabled: &str = "Disabled";
-// TransitionStatus status of transition
-pub const TransitionStatus: &str = "transition-status";
-// TransitionedObjectName name of transitioned object
-pub const TransitionedObjectName: &str = "transitioned-object";
-// TransitionedVersionID is version of remote object
-pub const TransitionedVersionID: &str = "transitioned-versionID";
-// TransitionTier name of transition storage class
-pub const TransitionTier: &str = "transition-tier";
-
 // LifecycleSys - Bucket lifecycle subsystem.
 #[derive(Debug, Clone, Default)]
 pub struct LifecycleSys {}
