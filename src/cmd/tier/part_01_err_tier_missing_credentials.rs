@@ -36,35 +36,7 @@ use super::*;
 
 //go:generate msgp -file $GOFILE
 
-pub static errTierMissingCredentials: LazyLock<AdminError> = LazyLock::new(|| AdminError {
-    Code: "XMinioAdminTierMissingCredentials".to_string(),
-    Message: "Specified remote credentials are empty".to_string(),
-    StatusCode: 403, // http.StatusForbidden
-});
-
-pub static errTierBackendInUse: LazyLock<AdminError> = LazyLock::new(|| AdminError {
-    Code: "XMinioAdminTierBackendInUse".to_string(),
-    Message: "Specified remote tier is already in use".to_string(),
-    StatusCode: 409, // http.StatusConflict
-});
-
-pub static errTierTypeUnsupported: LazyLock<AdminError> = LazyLock::new(|| AdminError {
-    Code: "XMinioAdminTierTypeUnsupported".to_string(),
-    Message: "Specified tier type is unsupported".to_string(),
-    StatusCode: 400, // http.StatusBadRequest
-});
-
-pub static errTierBackendNotEmpty: LazyLock<AdminError> = LazyLock::new(|| AdminError {
-    Code: "XMinioAdminTierBackendNotEmpty".to_string(),
-    Message: "Specified remote backend is not empty".to_string(),
-    StatusCode: 400,
-});
-
-pub static errTierInvalidConfig: LazyLock<AdminError> = LazyLock::new(|| AdminError {
-    Code: "XMinioAdminTierInvalidConfig".to_string(),
-    Message: "Unable to setup remote tier, check tier configuration".to_string(),
-    StatusCode: 400,
-});
+pub use s3lite_types::reloc::usage::{errTierBackendInUse, errTierBackendNotEmpty, errTierInvalidConfig, errTierMissingCredentials, errTierTypeUnsupported};
 
 pub const tierConfigFile: &str = "tier-config.bin";
 pub const tierConfigFormat: u16 = 1;

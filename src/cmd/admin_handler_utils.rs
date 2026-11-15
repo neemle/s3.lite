@@ -21,12 +21,7 @@ impl CloneErr for Error {
     fn clone_err(&self) -> Error { errors::Shared::wrap(self) }
 }
 
-// OwnedErr - type-preserving copy of an error value we only hold by reference (Go passes `error` values around freely;
-// anyhow::Error is not Clone). Replaces the lossy `anyhow!("{}", err)` / `anyhow!(err.to_string())` idiom: typed errors
-// registered with errors::RegisterCloneable (see registerErrorCloners) keep their concrete type, io errors their kind.
-pub fn OwnedErr<T: errors::ErrCopy + ?Sized>(e: &T) -> Error {
-    errors::OwnedErr(e)
-}
+pub use s3lite_types::reloc::usage::OwnedErr;
 
 impl errors::ErrCopy for StorageErr {
     fn copy_err(&self) -> Error { self.clone_err() }
@@ -91,26 +86,7 @@ pub async fn validateAdminReq(ctx: &Context, w: &mut dyn xhttp::ResponseWriter, 
     (None, auth::Credentials::default())
 }
 
-// AdminError - is a generic error for all admin APIs.
-#[derive(Debug, Clone, Default)]
-pub struct AdminError {
-    pub Code: String,
-    pub Message: String,
-    pub StatusCode: i32,
-}
-
-impl AdminError {
-    pub fn Error(&self) -> String {
-        self.Message.clone()
-    }
-}
-
-impl std::fmt::Display for AdminError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.Error())
-    }
-}
-impl std::error::Error for AdminError {}
+pub use s3lite_types::reloc::usage::AdminError;
 
 pub fn toAdminAPIErr(ctx: &Context, err: impl crate::vendor::errors::IntoOwnedErr) -> APIError {
     let err = crate::vendor::errors::IntoOwnedErr::into_owned_err(err);
