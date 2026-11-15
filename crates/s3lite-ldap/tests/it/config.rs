@@ -417,7 +417,16 @@ fn group_memberships_by_user_dn_and_name() {
     c.GroupSearchBaseDistName = String::new();
     c.GroupSearchFilter = String::new();
     expect_ok(&c.Validate());
-    let before = srv.requests().len();
+    // the server logs requests asynchronously: let the earlier ones land before counting
+    let mut before = srv.requests().len();
+    for _ in 0..50 {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        let now = srv.requests().len();
+        if now == before {
+            break;
+        }
+        before = now;
+    }
     assert!(c.SearchForUserGroups(&mut conn, "alice", ALICE).unwrap().is_empty());
     assert_eq!(srv.requests().len(), before);
 }
