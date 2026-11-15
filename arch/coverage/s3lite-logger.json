@@ -1,0 +1,127 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-logger",
+ "gate": null,
+ "lines": {
+  "covered": 1549,
+  "total": 1883,
+  "percent": 82.2623,
+  "uncovered": 334
+ },
+ "functions": {
+  "covered": 195,
+  "total": 236,
+  "percent": 82.6271,
+  "uncovered": 41
+ },
+ "regions": {
+  "covered": 870,
+  "total": 1113,
+  "percent": 78.1671,
+  "uncovered": 243
+ },
+ "branches": {
+  "covered": 0,
+  "total": 0,
+  "percent": null,
+  "uncovered": 0
+ },
+ "files": {
+  "crates/s3lite-logger/src/internal/logger/audit.rs": {
+   "lines": [112, 121],
+   "functions": [5, 7],
+   "regions": [51, 58],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-logger/src/internal/logger/console.rs": {
+   "lines": [191, 256],
+   "functions": [26, 34],
+   "regions": [98, 138],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-logger/src/internal/logger/hooks.rs": {
+   "lines": [22, 31],
+   "functions": [6, 9],
+   "regions": [6, 9],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-logger/src/internal/logger/logger/part_01_magic_highway_hash256_key.rs": {
+   "lines": [123, 236],
+   "functions": [22, 34],
+   "regions": [85, 156],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-logger/src/internal/logger/logger/part_02_build_log_entry.rs": {
+   "lines": [132, 148],
+   "functions": [7, 8],
+   "regions": [73, 84],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-logger/src/internal/logger/logonce.rs": {
+   "lines": [97, 100],
+   "functions": [9, 9],
+   "regions": [47, 51],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-logger/src/internal/logger/logrotate.rs": {
+   "lines": [122, 161],
+   "functions": [13, 17],
+   "regions": [85, 122],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-logger/src/internal/logger/message/audit/entry.rs": {
+   "lines": [46, 46],
+   "functions": [2, 2],
+   "regions": [19, 20],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-logger/src/internal/logger/reqinfo.rs": {
+   "lines": [148, 156],
+   "functions": [31, 33],
+   "regions": [63, 68],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-logger/src/internal/logger/target/loggertypes/targettype_string.rs": {
+   "lines": [8, 16],
+   "functions": [1, 2],
+   "regions": [5, 6],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-logger/src/internal/logger/targets.rs": {
+   "lines": [100, 100],
+   "functions": [16, 16],
+   "regions": [57, 57],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-logger/src/internal/logger/utils.rs": {
+   "lines": [67, 88],
+   "functions": [13, 18],
+   "regions": [47, 62],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-logger/src/internal/store/batch.rs": {
+   "lines": [65, 78],
+   "functions": [8, 8],
+   "regions": [30, 46],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-logger/src/internal/store/queuestore.rs": {
+   "lines": [210, 225],
+   "functions": [26, 27],
+   "regions": [139, 164],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-logger/src/internal/store/store.rs": {
+   "lines": [106, 121],
+   "functions": [10, 12],
+   "regions": [65, 72],
+   "branches": [0, 0]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 0,
+ "unwrap_expect": 6,
+ "tool": "cargo-llvm-cov 0.9.1 (stable)",
+ "mode": "pkg",
+ "measured": "2026-11-15"
+}
