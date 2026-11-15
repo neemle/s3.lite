@@ -5072,6 +5072,7 @@ dependencies = [
  "s3lite-gostd",
  "s3lite-kernel",
  "s3lite-ldap",
+ "s3lite-policy",
  "s3lite-s3client",
  "s3lite-sio",
  "s3lite-sysio",
@@ -5309,6 +5310,23 @@ dependencies = [
  "s3lite-kernel",
  "s3lite-testkit",
  "serde_json",
+]
+
+[[package]]
+name = "s3lite-policy"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "bytes",
+ "once_cell",
+ "parking_lot 0.12.5",
+ "regex",
+ "s3lite-kernel",
+ "s3lite-testkit",
+ "serde",
+ "serde_json",
+ "zstd",
 ]
 
 [[package]]

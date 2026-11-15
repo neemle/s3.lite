@@ -9,8 +9,8 @@
 //! can depend on it; the Rust result must be one of them.
 //! POLICY_DIFF_REPORT=<file> writes every mismatch to a file, POLICY_DIFF_SHOW=<n> prints n of them (default 25).
 use serde_json::Value;
-use s3lite::domain::policy as pol;
-use s3lite::domain::policy::condition;
+use s3lite_policy::domain::policy as pol;
+use s3lite_policy::domain::policy::condition;
 use std::collections::{BTreeMap, HashMap};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
@@ -292,10 +292,10 @@ fn op_wildcard(c: &Value, w: &Value) -> Res {
     for (i, (p, r)) in pairs.iter().zip(res).enumerate() {
         let (pat, txt) = (p[0].as_str().unwrap(), p[1].as_str().unwrap());
         let got = [
-            s3lite::pkg::wildcard::Match(pat, txt),
-            s3lite::pkg::wildcard::MatchSimple(pat, txt),
-            s3lite::pkg::wildcard::MatchAsPatternPrefix(pat, txt),
-            s3lite::pkg::wildcard::Has(pat),
+            s3lite_kernel::domain::kernel::wildcard::Match(pat, txt),
+            s3lite_kernel::domain::kernel::wildcard::MatchSimple(pat, txt),
+            s3lite_kernel::domain::kernel::wildcard::MatchAsPatternPrefix(pat, txt),
+            s3lite_kernel::domain::kernel::wildcard::Has(pat),
         ];
         let want: Vec<bool> = r.as_array().unwrap().iter().map(|x| x.as_bool().unwrap()).collect();
         if want != got {

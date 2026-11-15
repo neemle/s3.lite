@@ -1,0 +1,27 @@
+[package]
+name = "s3lite-policy"
+description = "IAM and bucket policy engine (Policy, BucketPolicy, Args, actions, resources, conditions); rank R2"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+s3lite-kernel = { path = "../s3lite-kernel" }
+
+anyhow = { workspace = true }
+base64 = { workspace = true }
+bytes = { workspace = true }
+once_cell = { workspace = true }
+parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
+regex = { workspace = true }
+serde = { workspace = true, features = ["derive", "rc"] }
+serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
+
+[dev-dependencies]
+s3lite-testkit = { path = "../s3lite-testkit" }
+zstd = { workspace = true }
+
+[lints]
+workspace = true
