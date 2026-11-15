@@ -2,7 +2,8 @@
 use s3lite_time::Timestamp;
 use s3lite_ctx::Ctx;
 use crate::console::backend::{BackendError, BucketEntry, ObjectEntry};
-use crate::cmd::{toAPIError, BucketInfo, ObjectInfo};
+use crate::env::env;
+use s3lite_types::cmd::{BucketInfo, ObjectInfo};
 use crate::vendor::*;
 use crate::ports::object::ObjectLayer;
 use chrono::SecondsFormat;
@@ -17,12 +18,7 @@ pub struct Layer {
 impl Layer {
     /// err maps an object-layer error to the HTTP status and message of the S3 API.
     pub fn err(&self, e: &anyhow::Error) -> BackendError {
-        let api = toAPIError(&self.ctx, e);
-        BackendError {
-            status: api.HTTPStatusCode.clamp(400, 599) as u16,
-            message: api.Description.clone(),
-            detail: format!("{}: {}", api.Code, api.Description),
-        }
+        env().api_error(&self.ctx, e)
     }
 }
 

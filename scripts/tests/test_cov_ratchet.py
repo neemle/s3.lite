@@ -92,7 +92,8 @@ class TomlTest(unittest.TestCase):
     def test_real_crate_map_parses(self):
         cmap = cov_lib.CrateMap.load()
         self.assertEqual(cmap.crate_of("crates/s3lite-sio/src/lib.rs"), "s3lite-sio")
-        self.assertEqual(cmap.crate_of("src/vendor/console_api.rs"), "s3lite-console")
+        self.assertEqual(cmap.crate_of("crates/s3lite-console/src/lib.rs"), "s3lite-console")
+        self.assertEqual(cmap.crate_of("src/vendor/console_api.rs"), "s3lite")  # facade file: falls back to the root
         self.assertEqual(cmap.crate_of("src/domain/types/hasher.rs"), "s3lite-types")
         self.assertEqual(cmap.crate_of("src/cmd/erasure_sets.rs"), "s3lite-erasure")
         self.assertEqual(cmap.crate_of("src/vendor/zip.rs"), "s3lite")  # seam/leftover files fall back to the root

@@ -185,8 +185,8 @@ paths = ["src/cmd/erasure*", "src/cmd/metacache_server_pool", "src/cmd/metacache
 
 [crates.s3lite-console]
 wave = "W4"
-status = "mapped"
-paths = ["src/console", "src/vendor/console*"]
+status = "extracted"
+paths = []
 
 # ----------------------------------------------------------------------------- W5..W7: not path-separable yet
 # The remaining src/cmd stems (application contexts, inbound adapters) and bootstrap/, main.rs, lib.rs, prelude.rs

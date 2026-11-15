@@ -1,0 +1,56 @@
+[package]
+name = "s3lite-console"
+description = "Console inbound adapter (optional feature crate): the /api/v1 REST API, the Angular static files, the object-manager websocket and the ConsoleBackend adapters over the object-layer port; rank R8"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+s3lite-ctx = { path = "../s3lite-ctx" }
+s3lite-time = { path = "../s3lite-time" }
+s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
+s3lite-kernel = { path = "../s3lite-kernel" }
+s3lite-s3client = { path = "../s3lite-s3client" }
+s3lite-madmin = { path = "../s3lite-madmin" }
+s3lite-http = { path = "../s3lite-http" }
+s3lite-hash = { path = "../s3lite-hash" }
+s3lite-types = { path = "../s3lite-types" }
+s3lite-ports = { path = "../s3lite-ports" }
+
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+base64 = { workspace = true }
+bytes = { workspace = true }
+chrono = { workspace = true, features = ["serde"] }
+crc32fast = { workspace = true }
+flate2 = { workspace = true }
+futures = { workspace = true }
+hex = { workspace = true }
+http-body-util = { workspace = true }
+hyper = { workspace = true, features = ["full"] }
+hyper-util = { workspace = true, features = ["full"] }
+md-5 = { workspace = true }
+once_cell = { workspace = true }
+parking_lot = { workspace = true }
+percent-encoding = { workspace = true }
+rand = { workspace = true }
+reqwest = { workspace = true, features = ["rustls-tls", "stream", "json"] }
+rustls = { workspace = true }
+serde = { workspace = true, features = ["derive", "rc"] }
+serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
+sha1 = { workspace = true }
+sha2 = { workspace = true, features = ["oid"] }
+tokio = { workspace = true, features = ["full"] }
+tokio-rustls = { workspace = true }
+tokio-util = { workspace = true, features = ["io", "codec", "rt"] }
+url = { workspace = true }
+
+[dev-dependencies]
+s3lite-dsync = { path = "../s3lite-dsync" }
+s3lite-etcd = { path = "../s3lite-etcd" }
+s3lite-testkit = { path = "../s3lite-testkit" }
+
+[lints]
+workspace = true

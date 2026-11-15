@@ -1,7 +1,9 @@
 //! Object operations of the object-layer adapter.
 use crate::console::backend::{BackendResult, DeleteReq, ListReq, ObjectData, ObjectEntry, ObjectMeta, PutReq};
 use super::layer::{object_entry, prefix_entry, Layer};
-use crate::cmd::{GetObjectReader, NewPutObjReader, ObjectInfo, ObjectOptions};
+use s3lite_ports::cmd::ObjectOptions;
+use s3lite_types::cmd::ObjectInfo;
+use s3lite_types::reloc::readers::{GetObjectReader, NewPutObjReader};
 use crate::ports::object::{ListObjectsArgs, ListVersionsArgs, ObjectRef, ReadRequest};
 use crate::vendor::*;
 use crate::internal::hash;

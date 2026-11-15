@@ -11,6 +11,7 @@ pub mod env_apply;
 pub mod env_server;
 pub mod env_spec;
 pub mod metacache_env;
+pub mod console_env;
 pub mod types_env;
 pub mod rpc_client_env;
 
@@ -56,6 +57,8 @@ pub fn init_all() {
         rpc_client_env::install_rpc_client_env();
         // s3lite-metacache reads the debug switch, the object layer and the bucket configuration through a hook.
         metacache_env::install_metacache_env();
+        // s3lite-console reads the error mapper, boot time, endpoint, build and usage of the root through a hook.
+        console_env::install_console_env();
         crate::cmd::registerErrorCloners();
         // site-replication errors (the type lives in the root, the registry in s3lite-types).
         crate::cmd::registerCloneableTyped::<crate::cmd::SRError>();

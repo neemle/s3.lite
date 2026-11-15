@@ -1,7 +1,7 @@
 //! Bucket operations of the object-layer adapter.
 use super::layer::{bucket_entry, Layer};
 use crate::console::backend::{BackendResult, BucketEntry, MakeBucketReq};
-use crate::cmd::{BucketOptions, DeleteBucketOptions, MakeBucketOptions};
+use s3lite_ports::cmd::{BucketOptions, DeleteBucketOptions, MakeBucketOptions};
 
 impl Layer {
     pub async fn list_buckets(&self) -> BackendResult<Vec<BucketEntry>> {
