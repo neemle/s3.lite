@@ -311,7 +311,6 @@ impl_io_Reader_async!(
 );
 impl_io_Writer_std!(
     crate::vendor::bytes_pkg::Buffer,
-    crate::vendor::md5::Hash,
 );
 
 #[async_trait]

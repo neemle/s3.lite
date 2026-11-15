@@ -4,7 +4,7 @@ use crate::prelude::*;
 use base64::Engine as _;
 use crate::vendor::bytes as bytes_pkg;
 use crate::vendor::context;
-use crate::vendor::md5;
+use md5::{Digest as _, Md5};
 use crate::vendor::hex;
 use crate::vendor::json;
 use crate::vendor::io;
@@ -560,7 +560,7 @@ impl objectAPIHandlers {
                 bytebufferpool::Put(b);
             });
 
-            let mut md5w = md5::New();
+            let mut md5w = Md5::new();
 
             // Maximum allowed fan-out object size.
             const maxFanOutSize: i64 = 16 << 20;
@@ -575,7 +575,7 @@ impl objectAPIHandlers {
                         Ok(0) => break,
                         Ok(k) => {
                             let _ = buf.Write(&tmp[..k]);
-                            let _ = md5w.Write(&tmp[..k]);
+                            md5w.update(&tmp[..k]);
                             total += k as i64;
                         }
                         Err(err) => {
@@ -588,7 +588,7 @@ impl objectAPIHandlers {
             };
 
             // Set the correct hex md5sum for the fan-out stream.
-            fanOutOpts.MD5Hex = hex::EncodeToString(&md5w.Sum(None));
+            fanOutOpts.MD5Hex = hex::EncodeToString(md5w.finalize().as_slice());
 
             let concurrentSize = std::cmp::min(runtime::GOMAXPROCS(0), 100) as usize;
 
