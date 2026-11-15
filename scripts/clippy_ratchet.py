@@ -5,11 +5,16 @@ Reads the JSON that `cargo clippy --message-format=json` prints (one object per 
 violations per (module, lint) for the four limit lints. In ratchet mode it fails when any count
 rises above arch/clippy_baseline.json or a new (module, lint) pair appears.
 
-    scripts/dk.sh cargo clippy --message-format=json -- -A clippy::all \
+    scripts/dk.sh cargo clippy --workspace --all-targets --message-format=json -- -A clippy::all \
         -W clippy::too_many_arguments -W clippy::cognitive_complexity \
         -W clippy::too_many_lines -W clippy::excessive_nesting > .check/clippy.json
     python scripts/clippy_ratchet.py .check/clippy.json            # check against baseline
     python scripts/clippy_ratchet.py .check/clippy.json --write-baseline
+
+Keys are `<path prefix>|<lint>`: `src/cmd/<stem>` for the root package, `crates/<name>/src/<a>/<b>` for a workspace
+crate.  One diagnostic is counted once even when `--all-targets` reports it for both the library and its test build.
+`--write-baseline` refuses to write a total above the current baseline (the ratchet only moves down) and prints
+baseline vs now per crate.
 """
 import argparse
 import collections
@@ -29,12 +34,34 @@ BASELINE = pathlib.Path(__file__).resolve().parent.parent / "arch" / "clippy_bas
 
 
 def module_of(path):
+    """Ratchet key of a source file: the first two path components below `src/` (root package: `src/cmd/<stem>`), and
+    for a workspace crate the same two components below its `src/` (`crates/<name>/src/<a>/<b>`), so a file that moved
+    from `src/internal/logger/x.rs` into a crate keeps a comparable, equally fine-grained key.  Shorter paths are kept
+    whole (`src/lib.rs`, `crates/s3lite-s3client/src/client.rs`, `tests/foo.rs`)."""
     parts = path.replace("\\", "/").split("/")
-    return "/".join(parts[:3]) if len(parts) > 3 else "/".join(parts)
+    depth = 5 if parts[0] == "crates" else 3
+    return "/".join(parts[:depth]) if len(parts) > depth else "/".join(parts)
 
 
-def count(json_path):
+def is_test_file(path):
+    """Integration-test sources (`tests/*.rs`, `crates/<name>/tests/**`): long assertion tables by design, never counted
+    (the baseline predates `--all-targets` and has no test keys; inline `#[cfg(test)]` modules are counted as source)."""
+    parts = path.replace(chr(92), "/").split("/")
+    return "tests" in parts[:-1]
+
+
+def crate_of(key):
+    """Report grouping of a ratchet key: `crates/<name>` for a crate file, else the root package `s3lite`."""
+    parts = key.split("|")[0].split("/")
+    return "/".join(parts[:2]) if parts[0] == "crates" and len(parts) > 1 else "s3lite"
+
+
+def count(json_path, stats=None):
+    """{ratchet key: count}; `stats["excluded"]` receives the number of diagnostics skipped in integration-test files."""
     counts = collections.Counter()
+    stats = stats if stats is not None else {}
+    stats["excluded"] = 0
+    seen = set()  # one diagnostic per (lint, file, position): `--all-targets` compiles a library twice (lib + lib test)
     for line in open(json_path, encoding="utf-8"):
         try:
             msg = json.loads(line)
@@ -45,10 +72,32 @@ def count(json_path):
         body = msg["message"]
         code = (body.get("code") or {}).get("code")
         spans = [s for s in body.get("spans", []) if s.get("is_primary")]
+        if code in LINTS and spans and is_test_file(spans[0]["file_name"]):
+            stats["excluded"] += 1
+            continue
         if code in LINTS and spans and not spans[0]["file_name"].endswith("_gen.rs"):
             # *_gen.rs mirror the Go msgp generator output (long straight-line bodies by design).
+            where = (code, spans[0]["file_name"], spans[0].get("line_start"), spans[0].get("column_start"))
+            if where in seen:
+                continue
+            seen.add(where)
             counts[f"{module_of(spans[0]['file_name'])}|{code}"] += 1
     return counts
+
+
+def by_crate(counts):
+    out = collections.Counter()
+    for key, n in counts.items():
+        out[crate_of(key)] += n
+    return out
+
+
+def print_crate_table(base, current):
+    b, c = by_crate(base), by_crate(current)
+    print(f"{'crate':<26}{'baseline':>9}{'now':>7}")
+    for name in sorted(set(b) | set(c)):
+        print(f"{name:<26}{b.get(name, 0):>9}{c.get(name, 0):>7}")
+    print(f"{'total':<26}{sum(base.values()):>9}{sum(current.values()):>7}")
 
 
 def main():
@@ -56,12 +105,20 @@ def main():
     ap.add_argument("clippy_json")
     ap.add_argument("--write-baseline", action="store_true")
     args = ap.parse_args()
-    current = count(args.clippy_json)
+    stats = {}
+    current = count(args.clippy_json, stats)
+    if stats["excluded"]:
+        print(f"({stats['excluded']} diagnostics in integration-test files are not counted)")
+    base = json.loads(BASELINE.read_text()) if BASELINE.exists() else {}
     if args.write_baseline:
-        BASELINE.write_text(json.dumps(dict(sorted(current.items())), indent=1) + "\n")
+        if base and sum(current.values()) > sum(base.values()):
+            print(f"REFUSED: new total {sum(current.values())} exceeds the baseline total {sum(base.values())}; the ratchet only moves down")
+            print_crate_table(base, current)
+            return 1
+        BASELINE.write_text(json.dumps(dict(sorted(current.items())), indent=1) + chr(10))
         print(f"baseline written: {sum(current.values())} violations in {len(current)} module/lint pairs")
+        print_crate_table(base, current)
         return 0
-    base = json.loads(BASELINE.read_text())
     worse = {k: (base.get(k, 0), v) for k, v in current.items() if v > base.get(k, 0)}
     for key, (was, now) in sorted(worse.items()):
         print(f"REGRESSION {key}: {was} -> {now}")
