@@ -41,13 +41,22 @@ impl XlStorageEnv for TestEnv {
         b.push(0xAB); // a recycled pool buffer may hold stale bytes; callers must clear it
         b
     }
-    async fn ns_scanner(&self, disk: &Arc<xlStorage>, _ctx: &Ctx, req: NsScanRequest) -> anyhow::Result<dataUsageCache> {
+    async fn ns_scanner(
+        &self,
+        disk: &Arc<xlStorage>,
+        _ctx: &Ctx,
+        req: NsScanRequest,
+    ) -> anyhow::Result<dataUsageCache> {
         self.scans.fetch_add(1, Ordering::SeqCst);
         if self.panic_in_scanner.load(Ordering::SeqCst) {
             panic!("scanner boom");
         }
         // The scan count of the drive is visible to the hook while it runs.
-        assert_eq!(disk.scanning.load(Ordering::SeqCst), 1, "the drive counts a scan in progress while the hook runs");
+        assert_eq!(
+            disk.scanning.load(Ordering::SeqCst),
+            1,
+            "the drive counts a scan in progress while the hook runs"
+        );
         drop(req.updates);
         Ok(req.cache)
     }
@@ -116,7 +125,10 @@ impl Drive {
 fn unique_dir(tag: &str) -> PathBuf {
     static N: AtomicUsize = AtomicUsize::new(0);
     let n = N.fetch_add(1, Ordering::SeqCst);
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().subsec_nanos();
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .subsec_nanos();
     std::env::temp_dir().join(format!("s3lite-xl-it-{}-{}-{}-{}", tag, std::process::id(), n, nanos))
 }
 
@@ -146,11 +158,21 @@ pub fn open_at(dir: PathBuf, pool: i64, set: i64, disk: i64, cleanup: bool) -> D
 pub fn format_json(this: &str, sets: &[&[&str]], algo: &str) -> String {
     let sets_json: Vec<String> = sets
         .iter()
-        .map(|s| format!("[{}]", s.iter().map(|d| format!("\"{d}\"")).collect::<Vec<_>>().join(",")))
+        .map(|s| {
+            format!(
+                "[{}]",
+                s.iter().map(|d| format!("\"{d}\"")).collect::<Vec<_>>().join(",")
+            )
+        })
         .collect();
     format!(
-        "{{\"version\":\"1\",\"format\":\"xl\",\"id\":\"deployment-1\",\"xl\":{{\"version\":\"3\",\"this\":\"{this}\",\"sets\":[{}],\"distributionAlgo\":\"{algo}\"}}}}",
-        sets_json.join(",")
+        concat!(
+            "{{\"version\":\"1\",\"format\":\"xl\",\"id\":\"deployment-1\",",
+            "\"xl\":{{\"version\":\"3\",\"this\":\"{this}\",\"sets\":[{}],\"distributionAlgo\":\"{algo}\"}}}}"
+        ),
+        sets_json.join(","),
+        this = this,
+        algo = algo
     )
 }
 

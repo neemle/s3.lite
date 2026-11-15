@@ -31,11 +31,17 @@ async fn storage_calls_publish_trace_events_with_the_node_name_of_the_environmen
     let d = open_drive("trace");
     let (tx, mut rx) = mpsc::channel::<madmin::TraceInfo>(64);
     let done = CancellationToken::new();
-    env().bus.Subscribe(madmin::TraceStorage, tx, done.clone(), None).unwrap();
+    env()
+        .bus
+        .Subscribe(madmin::TraceStorage, tx, done.clone(), None)
+        .unwrap();
 
     // The bus is shared by every test of this binary: look at the events of this test's volume only.
     d.api().MakeVol(&ctx(), "trace-vol".into()).await.unwrap();
-    d.api().WriteAll(&ctx(), "trace-vol".into(), "f".into(), b"abc".to_vec()).await.unwrap();
+    d.api()
+        .WriteAll(&ctx(), "trace-vol".into(), "f".into(), b"abc".to_vec())
+        .await
+        .unwrap();
 
     let mut funcs = Vec::new();
     while let Ok(Some(ev)) = tokio::time::timeout(Duration::from_millis(500), rx.recv()).await {
@@ -57,7 +63,11 @@ async fn storage_calls_publish_trace_events_with_the_node_name_of_the_environmen
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn os_calls_publish_os_trace_events_only_while_somebody_listens() {
     let d = open_drive("ostrace");
-    assert_eq!(env().bus.NumSubscribers(madmin::TraceOS), 0, "nobody listens: no event is built");
+    assert_eq!(
+        env().bus.NumSubscribers(madmin::TraceOS),
+        0,
+        "nobody listens: no event is built"
+    );
     let (tx, mut rx) = mpsc::channel::<madmin::TraceInfo>(4096);
     let done = CancellationToken::new();
     env().bus.Subscribe(madmin::TraceOS, tx, done.clone(), None).unwrap();
@@ -79,14 +89,33 @@ async fn os_calls_publish_os_trace_events_only_while_somebody_listens() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn open_calls_the_format_and_cleanup_hooks_with_the_drive_path() {
     let e = env();
-    let d = open_formatted("hooks", &format_json("disk-a", &[&["disk-a"]], "SIPMOD+PARITY"), 0, 0, 0).unwrap();
+    let d = open_formatted(
+        "hooks",
+        &format_json("disk-a", &[&["disk-a"]], "SIPMOD+PARITY"),
+        0,
+        0,
+        0,
+    )
+    .unwrap();
     let path = d.dir.to_str().unwrap().to_string();
-    assert!(e.migrations.lock().unwrap().contains(&path), "format.json is read through the migration hook");
-    assert!(!e.cleanups.lock().unwrap().contains(&path), "no cleanup without the clean-up flag");
+    assert!(
+        e.migrations.lock().unwrap().contains(&path),
+        "format.json is read through the migration hook"
+    );
+    assert!(
+        !e.cleanups.lock().unwrap().contains(&path),
+        "no cleanup without the clean-up flag"
+    );
 
     let dir2 = std::env::temp_dir().join(format!("s3lite-xl-it-cleanup-{}", std::process::id()));
     let d2 = open_at(dir2, 0, 0, 0, true);
-    assert!(e.cleanups.lock().unwrap().contains(&d2.dir.to_str().unwrap().to_string()), "cleanup hook ran for the drive");
+    assert!(
+        e.cleanups
+            .lock()
+            .unwrap()
+            .contains(&d2.dir.to_str().unwrap().to_string()),
+        "cleanup hook ran for the drive"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -94,8 +123,15 @@ async fn the_scanner_hook_runs_through_the_wrapper_and_the_updates_channel_is_re
     let d = open_drive("scanhook");
     let before = env().scans.load(Ordering::SeqCst);
     let (tx, mut rx) = mpsc::channel(4);
-    let opts = NSScannerOpts { updates: Some(tx), scanMode: madmin::HealScanMode::default(), shouldSleep: Box::new(|| false) };
-    d.api().NSScanner(&ctx(), dataUsageCache::default(), opts).await.unwrap();
+    let opts = NSScannerOpts {
+        updates: Some(tx),
+        scanMode: madmin::HealScanMode::default(),
+        shouldSleep: Box::new(|| false),
+    };
+    d.api()
+        .NSScanner(&ctx(), dataUsageCache::default(), opts)
+        .await
+        .unwrap();
     assert_eq!(env().scans.load(Ordering::SeqCst), before + 1);
     assert!(rx.recv().await.is_none(), "the sender is dropped when the scan is over");
     assert_eq!(d.xl.scanning.load(Ordering::SeqCst), 0, "no scan is running any more");
@@ -108,8 +144,16 @@ async fn a_cancelled_scan_never_reaches_the_hook_and_still_releases_the_channel(
     let c = ctx().child();
     c.cancel();
     let (tx, mut rx) = mpsc::channel(4);
-    let opts = NSScannerOpts { updates: Some(tx), scanMode: madmin::HealScanMode::default(), shouldSleep: Box::new(|| false) };
-    let err = d.api().NSScanner(&c, dataUsageCache::default(), opts).await.unwrap_err();
+    let opts = NSScannerOpts {
+        updates: Some(tx),
+        scanMode: madmin::HealScanMode::default(),
+        shouldSleep: Box::new(|| false),
+    };
+    let err = d
+        .api()
+        .NSScanner(&c, dataUsageCache::default(), opts)
+        .await
+        .unwrap_err();
     assert!(!err.to_string().is_empty());
     assert_eq!(env().scans.load(Ordering::SeqCst), before, "the hook was not called");
     assert!(rx.recv().await.is_none());
@@ -117,7 +161,14 @@ async fn a_cancelled_scan_never_reaches_the_hook_and_still_releases_the_channel(
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_walker_hook_runs_through_the_wrapper_after_the_disk_id_check() {
-    let d = open_formatted("walkhook", &format_json("disk-a", &[&["disk-a"]], "SIPMOD+PARITY"), 0, 0, 0).unwrap();
+    let d = open_formatted(
+        "walkhook",
+        &format_json("disk-a", &[&["disk-a"]], "SIPMOD+PARITY"),
+        0,
+        0,
+        0,
+    )
+    .unwrap();
     d.disk.SetDiskID("disk-a");
     let before = env().walks.load(Ordering::SeqCst);
     let mut sink = tokio::io::sink();
@@ -130,7 +181,11 @@ async fn the_walker_hook_runs_through_the_wrapper_after_the_disk_id_check() {
     opts.DiskID = "some-other-disk".into();
     let err = d.api().WalkDir(&ctx(), opts, &mut sink).await.unwrap_err();
     assert!(err.to_string().contains("does not match"), "{err:#}");
-    assert_eq!(env().walks.load(Ordering::SeqCst), before + 1, "a wrong disk ID is refused before the walker runs");
+    assert_eq!(
+        env().walks.load(Ordering::SeqCst),
+        before + 1,
+        "a wrong disk ID is refused before the walker runs"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -145,7 +200,12 @@ async fn inline_data_is_copied_into_a_clean_buffer_from_the_environment_pool() {
     fi.Size = 5;
     fi.ModTime = s3lite_gostd::vendor::time::Unix(1_700_000_000, 0);
     fi.Erasure.Index = 1;
-    fi.Parts = vec![s3lite_types::cmd::ObjectPartInfo { Number: 1, Size: 5, ActualSize: 5, ..Default::default() }];
+    fi.Parts = vec![s3lite_types::cmd::ObjectPartInfo {
+        Number: 1,
+        Size: 5,
+        ActualSize: 5,
+        ..Default::default()
+    }];
     fi.SetInlineData();
     fi.Data = Some(vec![5, 4, 3, 2, 1]);
     let mv = s3lite_ports::ports::storage::RenameMove {
@@ -158,7 +218,18 @@ async fn inline_data_is_copied_into_a_clean_buffer_from_the_environment_pool() {
         path: StoragePath::new("bucket-a", "small"),
         versionID: String::new(),
     };
-    let got = d.api().ReadVersion(&ctx(), loc, ReadOptions { ReadData: true, ..Default::default() }).await.unwrap();
+    let got = d
+        .api()
+        .ReadVersion(
+            &ctx(),
+            loc,
+            ReadOptions {
+                ReadData: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
     assert_eq!(got.Data.unwrap(), vec![5, 4, 3, 2, 1]);
     let _ = SE::FileNotFound;
 }

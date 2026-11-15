@@ -28,23 +28,33 @@ async fn the_crcmod_distribution_marks_a_legacy_layout() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_drive_in_the_wrong_position_is_refused_at_open() {
     // disk-c sits at (set 1, drive 0) in the layout but the endpoint says (set 0, drive 1).
-    let err = open_formatted("wrongpos", &format_json("disk-c", SETS, "SIPMOD+PARITY"), 0, 0, 1).err().expect("refused");
+    let err = open_formatted("wrongpos", &format_json("disk-c", SETS, "SIPMOD+PARITY"), 0, 0, 1)
+        .err()
+        .expect("refused");
     assert!(is_storage_err(&err, &SE::InconsistentDisk), "{err:#}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_id_that_is_not_in_the_layout_is_refused_at_open() {
-    let err = open_formatted("unknown", &format_json("disk-zzz", SETS, "SIPMOD+PARITY"), 0, 0, 0).err().expect("refused");
+    let err = open_formatted("unknown", &format_json("disk-zzz", SETS, "SIPMOD+PARITY"), 0, 0, 0)
+        .err()
+        .expect("refused");
     assert!(err.to_string().contains("not found"), "{err:#}");
-    let err = open_formatted("offline", &format_json(OFFLINE, SETS, "SIPMOD+PARITY"), 0, 0, 0).err().expect("refused");
+    let err = open_formatted("offline", &format_json(OFFLINE, SETS, "SIPMOD+PARITY"), 0, 0, 0)
+        .err()
+        .expect("refused");
     assert!(err.to_string().contains("offline"), "{err:#}");
-    let err = open_formatted("empty", &format_json("", SETS, "SIPMOD+PARITY"), 0, 0, 0).err().expect("refused");
+    let err = open_formatted("empty", &format_json("", SETS, "SIPMOD+PARITY"), 0, 0, 0)
+        .err()
+        .expect("refused");
     assert!(is_storage_err(&err, &SE::DiskNotFound), "{err:#}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_garbage_format_file_is_refused_at_open() {
-    let err = open_formatted("garbage", "{ this is not json", 0, 0, 0).err().expect("refused");
+    let err = open_formatted("garbage", "{ this is not json", 0, 0, 0)
+        .err()
+        .expect("refused");
     assert!(is_storage_err(&err, &SE::CorruptedFormat), "{err:#}");
 }
 
@@ -66,15 +76,25 @@ async fn a_replaced_drive_takes_the_wrapper_offline() {
 
     // The drive is swapped for another one: same position, new ID, in a new format.json.
     let other: &[&[&str]] = &[&["disk-a", "disk-new"], &["disk-c", "disk-d"]];
-    std::fs::write(d.path(".minio.sys/format.json"), format_json("disk-new", other, "SIPMOD+PARITY")).unwrap();
+    std::fs::write(
+        d.path(".minio.sys/format.json"),
+        format_json("disk-new", other, "SIPMOD+PARITY"),
+    )
+    .unwrap();
     tokio::time::sleep(Duration::from_millis(1200)).await; // the ID is cached for one second
 
     let err = d.api().StatVol(&ctx(), "bucket-a".into()).await.unwrap_err();
-    assert!(is_storage_err(&err, &SE::DiskNotFound), "calls are refused once the ID changed: {err:#}");
+    assert!(
+        is_storage_err(&err, &SE::DiskNotFound),
+        "calls are refused once the ID changed: {err:#}"
+    );
     assert!(!d.disk.IsOnline());
 
     d.disk.SetDiskID("disk-new");
-    d.api().StatVol(&ctx(), "bucket-a".into()).await.expect("the wrapper accepts the new ID once told");
+    d.api()
+        .StatVol(&ctx(), "bucket-a".into())
+        .await
+        .expect("the wrapper accepts the new ID once told");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

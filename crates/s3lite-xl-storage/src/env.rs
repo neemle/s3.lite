@@ -1,32 +1,34 @@
 //! The process-wide state the local drive reads (hook seam, W4).
 //!
 //! The Go code reads a handful of statics from inside the drive code: the per-call drive timeout
-//! (`globalDriveConfig`), the node name and the trace pub/sub (`globalLocalNodeName`, `globalTrace`), the CI / single-drive
-//! / sync switches (`globalIsCICD`, `globalIsErasureSD`, `globalFSOSync`, `globalRootDiskThreshold`,
-//! `globalDriveMonitoring`), two config values (`globalStorageClass` inline block, `globalAPIConfig` O_DIRECT) and the grid
-//! byte-buffer pool. Statics do not move into a library crate. Instead the drive calls [`env`], and the root installs an
-//! implementation of [`XlStorageEnv`] once at bootstrap ([`set_env`]; the same pattern as `ServerEnv` of `s3lite-types`).
+//! (`globalDriveConfig`), the node name and the trace pub/sub (`globalLocalNodeName`, `globalTrace`), the CI /
+//! single-drive / sync switches (`globalIsCICD`, `globalIsErasureSD`, `globalFSOSync`, `globalRootDiskThreshold`,
+//! `globalDriveMonitoring`), two config values (`globalStorageClass` inline block, `globalAPIConfig` O_DIRECT) and
+//! the grid byte-buffer pool. Statics do not move into a library crate. Instead the drive calls [`env`], and the root
+//! installs an implementation of [`XlStorageEnv`] once at bootstrap ([`set_env`]; the same pattern as `ServerEnv` of
+//! `s3lite-types`).
 //!
-//! Four more methods are *engine hooks*: work that belongs to the erasure layer or to the application services and that
-//! the drive only triggers. [`XlStorageEnv::ns_scanner`] runs the data scanner over the drive (it needs the lifecycle,
-//! replication, object-lock and versioning services), [`XlStorageEnv::walk_dir`] streams a sorted listing (the metacache
-//! walker), [`XlStorageEnv::format_migrate`] upgrades an old `format.json` in place and [`XlStorageEnv::cleanup_tmp`]
-//! clears the temporary area of a drive on start-up.
+//! Four more methods are *engine hooks*: work that belongs to the erasure layer or to the application services and
+//! that the drive only triggers. [`XlStorageEnv::ns_scanner`] runs the data scanner over the drive (it needs the
+//! lifecycle, replication, object-lock and versioning services), [`XlStorageEnv::walk_dir`] streams a sorted listing
+//! (the metacache walker), [`XlStorageEnv::format_migrate`] upgrades an old `format.json` in place and
+//! [`XlStorageEnv::cleanup_tmp`] clears the temporary area of a drive on start-up.
 //!
-//! Before an environment is installed (library use, unit tests) every method answers with the value the static has before
-//! the server starts: the default drive timeout, no node name, an empty trace bus, no CI / single-drive / sync mode, root
-//! disk threshold `0`, active monitoring as the `_MINIO_DRIVE_ACTIVE_MONITORING` variable says (on by default), the default
-//! inline block, no O_DIRECT, a plain heap buffer, a throttled scanner, a scanner and a walker that report "not installed",
-//! a `format.json` that is read as it is (no migration) and no temporary-area cleanup. The environment is installed at most once; later calls are ignored.
+//! Before an environment is installed (library use, unit tests) every method answers with the value the static has
+//! before the server starts: the default drive timeout, no node name, an empty trace bus, no CI / single-drive / sync
+//! mode, root disk threshold `0`, active monitoring as the `_MINIO_DRIVE_ACTIVE_MONITORING` variable says (on by
+//! default), the default inline block, no O_DIRECT, a plain heap buffer, a throttled scanner, a scanner and a walker
+//! that report "not installed", a `format.json` that is read as it is (no migration) and no temporary-area cleanup.
+//! The environment is installed at most once; later calls are ignored.
 use crate::cmd::xlStorage;
-use s3lite_types::reloc::erasure::WalkDirOptions;
-use s3lite_types::reloc::usage_cache::{dataUsageCache, dataUsageEntry};
 use crate::prelude::*;
 use once_cell::sync::{Lazy, OnceCell};
 use s3lite_config::internal::config::{drive, storageclass};
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::pubsub::{self, PubSub};
 use s3lite_madmin as madmin;
+use s3lite_types::reloc::erasure::WalkDirOptions;
+use s3lite_types::reloc::usage_cache::{dataUsageCache, dataUsageEntry};
 use tokio::sync::mpsc;
 
 /// The trace bus type (`globalTrace`).
@@ -113,7 +115,8 @@ pub trait XlStorageEnv: Send + Sync + 'static {
     async fn walk_dir(&self, _disk: &xlStorage, _ctx: &Ctx, _opts: WalkDirOptions, _wr: WalkDirWriter) -> Result<()> {
         Err(anyhow!("directory walker is not installed"))
     }
-    /// Engine hook: migrates the `format.json` below `export` to the current version and returns its bytes and file info.
+    /// Engine hook: migrates the `format.json` below `export` to the current version and returns its bytes and file
+    /// info.
     /// The default reads the file as it is.
     fn format_migrate(&self, export: &str) -> Result<(Vec<u8>, std::fs::Metadata)> {
         crate::support::readFormatFile(export)

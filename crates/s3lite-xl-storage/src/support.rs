@@ -1,7 +1,10 @@
-//! Small helpers the drive stems used to take from sibling stems of the root `cmd` namespace: context-cancelled test, the
-//! subsystem log wrappers, the scanner-channel and format-file helpers and the lifetime erasure of the Go-shaped `WalkDir` parameter.
+//! Small helpers the drive stems used to take from sibling stems of the root `cmd` namespace: context-cancelled test,
+//! the
+//! subsystem log wrappers, the scanner-channel and format-file helpers and the lifetime erasure of the Go-shaped
+//! `WalkDir` parameter.
 //! Crate-private; the stems find them through the private `use` lines of [`crate::cmd`].
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![warn(unused_must_use)]
 use s3lite_ctx::Ctx;
 use s3lite_logger::internal::logger::{self, Subsys};
 use tokio::sync::mpsc;
@@ -42,7 +45,8 @@ pub(crate) fn readFormatFile(export: &str) -> anyhow::Result<(Vec<u8>, std::fs::
     s3lite_kernel::internal::ioutil::ReadFileWithFileInfo(&path)
 }
 
-// Lifetime erasure for the Box<dyn ..> parameter of the inherent WalkDir (Go has no borrow checker here). The callee only
+// Lifetime erasure for the Box<dyn ..> parameter of the inherent WalkDir (Go has no borrow checker here). The callee
+// only
 // uses the box for the duration of the awaited call. (The remote drive of the root crate carries the same helper.)
 pub(crate) fn erase_writer_lifetime<'a>(
     w: &'a mut (dyn tokio::io::AsyncWrite + Unpin + Send),

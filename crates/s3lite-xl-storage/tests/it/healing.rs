@@ -1,6 +1,6 @@
 //! Healing helper of the drive: the tracker file below `.minio.sys/buckets` and what `Healing()` makes of it.
 use crate::common::*;
-use s3lite_ports::cmd::healing_tracker::{newHealingTracker, healingTrackerFilename};
+use s3lite_ports::cmd::healing_tracker::{healingTrackerFilename, newHealingTracker};
 
 fn tracker_path(d: &Drive) -> std::path::PathBuf {
     d.path(&format!(".minio.sys/buckets/{healingTrackerFilename}"))
@@ -33,7 +33,10 @@ async fn a_tracker_file_makes_the_drive_report_its_healing_state() {
     assert_eq!(got.HealID, "heal-123");
 
     std::fs::remove_file(tracker_path(&d)).unwrap();
-    assert!(d.disk.Healing().is_none(), "healing is over once the tracker is deleted");
+    assert!(
+        d.disk.Healing().is_none(),
+        "healing is over once the tracker is deleted"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

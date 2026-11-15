@@ -17,5 +17,9 @@ fn an_installed_environment_replaces_the_defaults_and_the_first_install_wins() {
     assert!(set_env(&MINE));
     assert_eq!(env().local_node_name(), "mine");
     assert!(!set_env(&OTHER), "the second install is refused");
-    assert_eq!(env().inline_block(), 128 * 1024, "methods the environment does not override keep their defaults");
+    assert_eq!(
+        env().inline_block(),
+        128 * 1024,
+        "methods the environment does not override keep their defaults"
+    );
 }

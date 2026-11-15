@@ -95,7 +95,10 @@ fn read_dir_lists_files_and_directories_with_a_trailing_slash() {
     all.sort();
     assert_eq!(all, vec!["a", "b", "sub/"]);
     assert_eq!(readDirN(&d.base(), 2).unwrap().len(), 2, "count limits the result");
-    assert!(readDirN(&d.s("missing"), -1).is_err(), "a missing directory is an error");
+    assert!(
+        readDirN(&d.s("missing"), -1).is_err(),
+        "a missing directory is an error"
+    );
 }
 
 #[test]
@@ -136,24 +139,37 @@ fn is_dir_empty_both_ways() {
     // filesystems with Unix link counts report; the check follows the filesystem under the temp dir.
     if std::fs::metadata(d.0.join("e")).unwrap().nlink() == 2 {
         assert!(isDirEmpty(&d.s("e"), false));
-        assert!(!isDirEmpty(&d.s("n"), false), "a subdirectory (an object) makes the directory non-empty");
+        assert!(
+            !isDirEmpty(&d.s("n"), false),
+            "a subdirectory (an object) makes the directory non-empty"
+        );
     }
     assert!(!isDirEmpty(&d.s("missing"), false));
 }
 
 #[test]
 fn mkdir_all_creates_exactly_the_requested_chain() {
-    // Regression: the parent scan of osMkdirAll compared a negated byte with b'/', never stopped at the separator and made
+    // Regression: the parent scan of osMkdirAll compared a negated byte with b'/', never stopped at the separator and
+    // made
     // a directory for every prefix of the last element ("obj/fil", "obj/fi", ...) next to the real one.
     let d = Dir::new("mkdirexact");
     mkdirAll(&d.s("top/sub/leaf-name"), FileMode(0o777), &d.base()).unwrap();
-    let mut top: Vec<String> = std::fs::read_dir(d.0.join("top")).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().to_string()).collect();
+    let mut top: Vec<String> = std::fs::read_dir(d.0.join("top"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().to_string())
+        .collect();
     top.sort();
     assert_eq!(top, vec!["sub"]);
-    let mut sub: Vec<String> = std::fs::read_dir(d.0.join("top/sub")).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().to_string()).collect();
+    let mut sub: Vec<String> = std::fs::read_dir(d.0.join("top/sub"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().to_string())
+        .collect();
     sub.sort();
     assert_eq!(sub, vec!["leaf-name"]);
-    let mut root: Vec<String> = std::fs::read_dir(&d.0).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().to_string()).collect();
+    let mut root: Vec<String> = std::fs::read_dir(&d.0)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().to_string())
+        .collect();
     root.sort();
     assert_eq!(root, vec!["top"], "nothing else was created next to the chain");
 }
@@ -165,8 +181,24 @@ fn os_metric_names_are_stable() {
     assert_eq!(
         names,
         [
-            "RemoveAll", "MkdirAll", "Mkdir", "Rename", "OpenFileW", "OpenFileR", "OpenFileWFd", "OpenFileRFd", "Open",
-            "OpenFileDirectIO", "Lstat", "Remove", "Stat", "Access", "Create", "ReadDirent", "Fdatasync", "Sync"
+            "RemoveAll",
+            "MkdirAll",
+            "Mkdir",
+            "Rename",
+            "OpenFileW",
+            "OpenFileR",
+            "OpenFileWFd",
+            "OpenFileRFd",
+            "Open",
+            "OpenFileDirectIO",
+            "Lstat",
+            "Remove",
+            "Stat",
+            "Access",
+            "Create",
+            "ReadDirent",
+            "Fdatasync",
+            "Sync"
         ]
     );
     assert_eq!(osMetric(99).String(), "osMetric(99)");
