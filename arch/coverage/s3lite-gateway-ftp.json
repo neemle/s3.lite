@@ -1,0 +1,103 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-gateway-ftp",
+ "gate": null,
+ "lines": {
+  "covered": 1341,
+  "total": 1777,
+  "percent": 75.4643,
+  "uncovered": 436
+ },
+ "functions": {
+  "covered": 136,
+  "total": 171,
+  "percent": 79.5322,
+  "uncovered": 35
+ },
+ "regions": {
+  "covered": 526,
+  "total": 856,
+  "percent": 61.4486,
+  "uncovered": 330
+ },
+ "branches": {
+  "covered": 0,
+  "total": 0,
+  "percent": null,
+  "uncovered": 0
+ },
+ "files": {
+  "crates/s3lite-gateway-ftp/src/cmd/ftp_server.rs": {
+   "lines": [1, 125],
+   "functions": [1, 7],
+   "regions": [1, 88],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-gateway-ftp/src/cmd/ftp_server_driver/part_01_ftp_driver.rs": {
+   "lines": [73, 80],
+   "functions": [12, 13],
+   "regions": [24, 28],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-gateway-ftp/src/cmd/ftp_server_driver/part_02_impl_driver_ftp_driver.rs": {
+   "lines": [325, 327],
+   "functions": [22, 22],
+   "regions": [37, 40],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-gateway-ftp/src/cmd/ftp_server_driver/part_03_impl_ftp_driver.rs": {
+   "lines": [75, 81],
+   "functions": [6, 8],
+   "regions": [41, 50],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-gateway-ftp/src/cmd/mod.rs": {
+   "lines": [9, 14],
+   "functions": [2, 4],
+   "regions": [4, 6],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-gateway-ftp/src/cmd/sftp_server/part_01_kex_algo_dh1_sha1.rs": {
+   "lines": [170, 224],
+   "functions": [22, 26],
+   "regions": [113, 156],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-gateway-ftp/src/cmd/sftp_server/part_02_filter_algos.rs": {
+   "lines": [0, 168],
+   "functions": [0, 13],
+   "regions": [0, 112],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-gateway-ftp/src/cmd/sftp_server_driver/part_01_ftp_max_write_offset.rs": {
+   "lines": [196, 220],
+   "functions": [19, 22],
+   "regions": [76, 94],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-gateway-ftp/src/cmd/sftp_server_driver/part_02_impl_sftp_driver.rs": {
+   "lines": [313, 327],
+   "functions": [15, 15],
+   "regions": [114, 136],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-gateway-ftp/src/env.rs": {
+   "lines": [57, 60],
+   "functions": [19, 20],
+   "regions": [22, 23],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-gateway-ftp/src/pkg/sftp.rs": {
+   "lines": [122, 151],
+   "functions": [18, 21],
+   "regions": [94, 123],
+   "branches": [0, 0]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 0,
+ "unwrap_expect": 5,
+ "tool": "cargo-llvm-cov 0.9.1 (stable)",
+ "mode": "pkg",
+ "measured": "2026-11-15"
+}
