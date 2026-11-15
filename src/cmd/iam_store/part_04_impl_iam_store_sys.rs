@@ -16,7 +16,6 @@ use crate::pkg::sync::errgroup;
 use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
 use crate::domain::kernel::pathx;
-use crate::vendor::strings;
 use crate::vendor::time;
 use crate::vendor::xsync;
 use super::*;
@@ -190,7 +189,7 @@ impl IAMStoreSys {
 
             let groupPolicyMappingsList = listedConfigItems.get(policyDBGroupsListKey).cloned().unwrap_or_default();
             for item in &groupPolicyMappingsList {
-                let group = strings::TrimSuffix(item, ".json");
+                let group = item.strip_suffix(".json").unwrap_or(item);
                 let err = iamOS.loadMappedPolicy(ctx, &group, regUser, true, &cache.iamGroupPolicyMap).await;
                 if let Err(e) = &err {
                     if !errors::Is(e, &errNoSuchPolicy) {

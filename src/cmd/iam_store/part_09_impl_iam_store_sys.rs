@@ -15,7 +15,6 @@ use crate::pkg::policy;
 use crate::pkg::sync::errgroup;
 use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
-use crate::vendor::strings;
 use crate::vendor::time;
 use crate::vendor::xsync;
 use super::*;
@@ -59,7 +58,7 @@ impl IAMStoreSys {
         if let Some(iamOS) = self.IAMStorageAPI.as_any().downcast_ref::<IAMObjectStore>() {
             let mut ch = listIAMConfigItems(&context::Background(), iamOS.objAPI.clone().unwrap(), &(iamConfigPrefix.to_string() + SlashSeparator + policyDBSTSUsersListKey));
             while let Some(item) = ch.recv().await {
-                let user = strings::TrimSuffix(&item.Item, ".json").to_string();
+                let user = item.Item.strip_suffix(".json").unwrap_or(&item.Item).to_string();
                 if let Some(p) = userPredicate {
                     if !p(&user) {
                         continue;

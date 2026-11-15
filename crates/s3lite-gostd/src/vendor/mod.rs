@@ -69,7 +69,6 @@ pub mod sio_go;
 pub mod ssh;
 #[cfg(feature = "cloud")]
 pub mod storage;
-pub mod strings;
 pub mod sync;
 pub mod syscall;
 pub mod tar;

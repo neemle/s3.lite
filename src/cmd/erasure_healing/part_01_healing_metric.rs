@@ -6,7 +6,6 @@ use chrono::{DateTime, Utc};
 use crate::madmin;
 use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
-use crate::vendor::strings;
 use crate::vendor::xsync;
 use crate::internal::grid;
 use crate::internal::logger;
@@ -55,7 +54,7 @@ impl erasureObjects {
         };
 
         let path = baseDirFromPrefix(prefix);
-        let mut filterPrefix = strings::Trim(strings::TrimPrefix(prefix, &path), slashSeparator).to_string();
+        let mut filterPrefix = prefix.strip_prefix(&path).unwrap_or(prefix).trim_matches('/').to_string();
         if path == prefix {
             filterPrefix = String::new();
         }

@@ -6,7 +6,6 @@ use std::any::Any;
 use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
 use tokio::sync::mpsc;
 use crate::vendor::context;
-use crate::vendor::strings;
 use crate::madmin;
 use crate::s3_client::pkg::tags;
 use crate::internal::amztime;
@@ -292,7 +291,7 @@ impl transitionState {
                     t.activeTasks.fetch_add(1, Ordering::SeqCst);
                     if let Err(err) = transitionObject(&t.ctx, objectAPI.clone(), &task.objInfo, newLifecycleAuditEvent(task.src, task.event.clone())).await {
                         if !isErrVersionNotFound(&err) && !isErrObjectNotFound(&err) && !xnet::IsNetworkOrHostDown(&err, false) {
-                            if !strings::Contains(&err.to_string(), "use of closed network connection") {
+                            if !err.to_string().contains("use of closed network connection") {
                                 transitionLogIf(&t.ctx, Err::<(), Error>(anyhow!("Transition to {} failed for {}/{} version:{} with {}",
                                     task.event.StorageClass, task.objInfo.Bucket, task.objInfo.Name, task.objInfo.VersionID, err)), &[]);
                             }

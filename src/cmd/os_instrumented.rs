@@ -6,7 +6,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::LazyLock;
 use crate::vendor::os;
 use crate::vendor::time;
-use crate::vendor::strings;
 use crate::madmin;
 use crate::internal::disk;
 use crate::internal::ioutil as ioutilx;
@@ -114,7 +113,7 @@ pub fn updateOSMetrics(s: osMetric, paths: &[&str]) -> Box<dyn FnOnce(Option<&Er
     Box::new(move |err: Option<&Error>| {
         let duration = time::Since(startTime);
         globalOSMetrics.incTime(s, duration);
-        globalTrace.Publish(osTrace(s, startTime, duration, &strings::Join(&paths, " -> "), err));
+        globalTrace.Publish(osTrace(s, startTime, duration, &paths.join(" -> "), err));
     })
 }
 

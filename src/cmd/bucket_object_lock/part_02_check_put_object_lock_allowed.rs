@@ -6,7 +6,6 @@ use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
-use crate::vendor::strings;
 use crate::internal::amztime;
 use crate::internal::auth;
 use crate::internal::bucket::object::lock as objectlock;
@@ -205,10 +204,10 @@ pub fn reducePoolLockState(copies: &[PoolObjInfo], readState: &dyn Fn(&HashMap<S
         // Equal or unordered conflicting holds resolve to ON, then OFF, then
         // absence. A strictly newer valid OFF still releases a prior hold.
         if order == 0 {
-            order = strings::Compare(&next.legalHold, &state.legalHold);
+            order = next.legalHold.cmp(&state.legalHold) as i32;
         }
         if order == 0 {
-            order = strings::Compare(&next.legalHoldTimestamp, &state.legalHoldTimestamp);
+            order = next.legalHoldTimestamp.cmp(&state.legalHoldTimestamp) as i32;
         }
         if order > 0 {
             state.legalHold = next.legalHold.clone();
@@ -265,7 +264,7 @@ pub fn comparePoolRetention(a: &objectLockState, b: &objectLockState, now: crate
     }
     // Ties and legacy unordered metadata must also have a stable winner.
     // A retained value takes precedence over an unordered absence.
-    let order = strings::Compare(&a.mode, &b.mode);
+    let order = a.mode.cmp(&b.mode) as i32;
     if order != 0 {
         return order;
     }
@@ -278,11 +277,11 @@ pub fn comparePoolRetention(a: &objectLockState, b: &objectLockState, now: crate
     if !ae && !be && au.cmp(&bu) != std::cmp::Ordering::Equal {
         return au.cmp(&bu) as i32;
     }
-    let order = strings::Compare(&a.retainUntil, &b.retainUntil);
+    let order = a.retainUntil.cmp(&b.retainUntil) as i32;
     if order != 0 {
         return order;
     }
-    strings::Compare(&a.retentionTimestamp, &b.retentionTimestamp)
+    a.retentionTimestamp.cmp(&b.retentionTimestamp) as i32
 }
 
 // olderThan reports whether a stored replication timestamp is missing,

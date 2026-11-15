@@ -11,10 +11,15 @@ use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
 use crate::vendor::net_http as http;
 use crate::vendor::time;
-use crate::vendor::strings;
 use crate::vendor::etcd::concurrency;
 use futures::FutureExt;
 use super::*;
+
+// trimIAMKey strips the config `prefix` and the trailing `suffix` (the identity file name) from `path`.
+fn trimIAMKey<'a>(path: &'a str, prefix: &str, suffix: &str) -> &'a str {
+    let rest = path.strip_prefix(prefix).unwrap_or(path);
+    rest.strip_suffix(suffix).unwrap_or(rest)
+}
 
 pub fn iamDeletionItem(path: &str, r: iamRevision) -> (madmin::SRIAMItem, bool) {
     let mut r = r;
@@ -31,7 +36,7 @@ pub fn iamDeletionItem(path: &str, r: iamRevision) -> (madmin::SRIAMItem, bool) 
     }
     item.UpdatedAt = r.timestamp();
     if path.starts_with(iamConfigUsersPrefix) {
-        let name = strings::TrimSuffix(&strings::TrimPrefix(path, iamConfigUsersPrefix), &("/".to_string() + iamIdentityFile));
+        let name = trimIAMKey(path, iamConfigUsersPrefix, &format!("/{}", iamIdentityFile));
         item.Type = madmin::SRIAMItemIAMUser.to_string();
         item.IAMUser = Some(madmin::SRIAMUser { AccessKey: name.to_string(), IsDeleteReq: true, ..Default::default() });
     } else if path.starts_with(iamConfigSTSPrefix) {
@@ -39,28 +44,27 @@ pub fn iamDeletionItem(path: &str, r: iamRevision) -> (madmin::SRIAMItem, bool) 
             return (item, false);
         }
         item.Type = iamSTSDeleteType.to_string();
-        item.Name = strings::TrimSuffix(&strings::TrimPrefix(path, iamConfigSTSPrefix), &("/".to_string() + iamIdentityFile)).to_string();
+        item.Name = trimIAMKey(path, iamConfigSTSPrefix, &format!("/{}", iamIdentityFile)).to_string();
     } else if path.starts_with(iamConfigServiceAccountsPrefix) {
-        let name = strings::TrimSuffix(&strings::TrimPrefix(path, iamConfigServiceAccountsPrefix), &("/".to_string() + iamIdentityFile));
+        let name = trimIAMKey(path, iamConfigServiceAccountsPrefix, &format!("/{}", iamIdentityFile));
         if name == siteReplicatorSvcAcc || r.Credentials.ParentUser == globalActiveCred.read().AccessKey {
             return (item, false);
         }
         item.Type = madmin::SRIAMItemSvcAcc.to_string();
         item.SvcAccChange = Some(madmin::SRSvcAccChange { Delete: Some(madmin::SRSvcAccDelete { AccessKey: name.to_string(), ..Default::default() }), ..Default::default() });
     } else if path.starts_with(iamConfigGroupsPrefix) {
-        let name = strings::TrimSuffix(&strings::TrimPrefix(path, iamConfigGroupsPrefix), &("/".to_string() + iamGroupMembersFile));
+        let name = trimIAMKey(path, iamConfigGroupsPrefix, &format!("/{}", iamGroupMembersFile));
         item.Type = madmin::SRIAMItemGroupInfo.to_string();
         item.GroupInfo = Some(madmin::SRGroupInfo { UpdateReq: madmin::GroupAddRemove { Group: name.to_string(), IsRemove: true, ..Default::default() }, ..Default::default() });
     } else if path.starts_with(iamConfigPoliciesPrefix) {
         item.Type = madmin::SRIAMItemPolicy.to_string();
-        item.Name = strings::TrimSuffix(&strings::TrimPrefix(path, iamConfigPoliciesPrefix), &("/".to_string() + iamPolicyFile)).to_string();
+        item.Name = trimIAMKey(path, iamConfigPoliciesPrefix, &format!("/{}", iamPolicyFile)).to_string();
     } else if path.starts_with(iamConfigPolicyDBPrefix) {
-        let (prefix, name, found) = strings::Cut(&strings::TrimPrefix(path, iamConfigPolicyDBPrefix), "/");
-        if !found {
+        let Some((prefix, name)) = path.strip_prefix(iamConfigPolicyDBPrefix).unwrap_or(path).split_once('/') else {
             return (item, false);
-        }
+        };
         let mut typ = regUser;
-        match prefix.as_str() {
+        match prefix {
             "sts-users" => {
                 typ = stsUser;
             }
@@ -70,7 +74,7 @@ pub fn iamDeletionItem(path: &str, r: iamRevision) -> (madmin::SRIAMItem, bool) 
             _ => {}
         }
         item.Type = madmin::SRIAMItemPolicyMapping.to_string();
-        item.PolicyMapping = Some(madmin::SRPolicyMapping { UserOrGroup: strings::TrimSuffix(&name, ".json").to_string(), UserType: typ as i32, IsGroup: prefix == "groups", ..Default::default() });
+        item.PolicyMapping = Some(madmin::SRPolicyMapping { UserOrGroup: name.strip_suffix(".json").unwrap_or(name).to_string(), UserType: typ as i32, IsGroup: prefix == "groups", ..Default::default() });
     } else {
         // Other config paths do not represent replicated IAM deletions.
         return (item, false);
@@ -308,7 +312,7 @@ impl IAMStoreSys {
 // its immutable STS token (or early-revocation retention) has expired. Only the
 // old token-key mapping is removed; the reusable parent mapping is unaffected.
 pub async fn expireIAMSTSConfig(ctx: &Context, store: &dyn IAMStorageAPI, path: &str) -> Result<()> {
-    let key = strings::TrimSuffix(&strings::TrimPrefix(path, iamConfigSTSPrefix), &("/".to_string() + iamIdentityFile));
+    let key = trimIAMKey(path, iamConfigSTSPrefix, &format!("/{}", iamIdentityFile));
     if let Err(err) = store.deleteIAMConfig(ctx, &getMappedPolicyPath(&key, stsUser, false)).await {
         if !errors::Is(&err, &errConfigNotFound) {
             return Err(err);

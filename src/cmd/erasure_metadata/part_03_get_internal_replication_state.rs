@@ -4,7 +4,6 @@ use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use sha2::{Digest, Sha256};
 use crate::vendor::context::{self, Context};
-use crate::vendor::strings;
 use crate::internal::amztime;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::replication;
@@ -30,8 +29,8 @@ pub fn getInternalReplicationState(m: &HashMap<String, String>) -> ReplicationSt
         } else if equals(k, &[VersionPurgeStatusKey]) {
             d.VersionPurgeStatusInternal = v.clone();
             d.PurgeTargets = versionPurgeStatusesMap(v);
-        } else if strings::HasPrefix(k, &format!("{}{}", ReservedMetadataPrefixLower, ReplicationReset)) {
-            let arn = strings::TrimPrefix(k, &format!("{}-", format!("{}{}", ReservedMetadataPrefixLower, ReplicationReset)));
+        } else if k.starts_with(&format!("{}{}", ReservedMetadataPrefixLower, ReplicationReset)) {
+            let arn = k.strip_prefix(&format!("{}-", format!("{}{}", ReservedMetadataPrefixLower, ReplicationReset))).unwrap_or(k);
             d.ResetStatusesMap.insert(arn.to_string(), v.clone());
         }
     }

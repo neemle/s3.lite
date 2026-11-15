@@ -7,7 +7,6 @@ use crate::vendor::mime;
 use crate::vendor::multipart;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
-use crate::vendor::strings;
 use crate::vendor::mux;
 use crate::madmin;
 use crate::s3_client as s3c;
@@ -54,7 +53,7 @@ impl objectAPIHandlers {
         let mut objectLockEnabled = false;
         let vs = r.Header.Get(xhttp::AmzObjectLockEnabled);
         if vs.len() > 0 {
-            let v = strings::ToLower(&vs);
+            let v = vs.to_lowercase();
             match v.as_str() {
                 "true" | "false" => {
                     objectLockEnabled = v == "true";
@@ -69,7 +68,7 @@ impl objectAPIHandlers {
         let mut forceCreate = false;
         let vs = r.Header.Get(xhttp::SrvForceCreate);
         if vs.len() > 0 {
-            let v = strings::ToLower(&vs);
+            let v = vs.to_lowercase();
             match v.as_str() {
                 "true" | "false" => {
                     forceCreate = v == "true";

@@ -5,7 +5,6 @@ use crate::prelude::*;
 use std::sync::LazyLock;
 use crate::vendor::errors; // Go stdlib errors: Is
 use crate::vendor::os;
-use crate::vendor::strings;
 use crate::vendor::syscall;
 use crate::internal::bpool;
 
@@ -49,7 +48,7 @@ pub fn openFileWithFD(name: &str, flag: i32, perm: os::FileMode) -> Result<i32> 
 // and returns nil.
 pub fn osMkdirAll(dirPath: &str, perm: os::FileMode, baseDir: &str) -> Result<()> {
     if baseDir != "" {
-        if strings::HasPrefix(baseDir, dirPath) {
+        if baseDir.starts_with(dirPath) {
             return Ok(());
         }
     }

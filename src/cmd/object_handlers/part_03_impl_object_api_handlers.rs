@@ -3,7 +3,6 @@ use super::super::*;
 use crate::prelude::*;
 use crate::vendor::context::Context;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU64, Ordering};
-use crate::vendor::strings;
 use crate::vendor::net_http::{self as http, Request};
 use crate::vendor::gzhttp;
 use crate::vendor::mux;
@@ -127,12 +126,14 @@ impl objectAPIHandlers {
             let chkSums = objInfo.decryptChecksums(0, &r.Header).await.0.unwrap_or_default();
             // AWS does not appear to append part number on this API call.
             if chkSums.len() > 0 {
+                // AWS reports the checksum without the "-<parts>" suffix of multipart objects.
+                let checksumValue = |name: &str| chkSums.get(name).and_then(|v| v.split('-').next()).unwrap_or_default().to_string();
                 OA.Checksum = Some(objectAttributesChecksum {
-                    ChecksumCRC32: strings::Split(chkSums.get("CRC32").cloned().unwrap_or_default().as_str(), "-")[0].to_string(),
-                    ChecksumCRC32C: strings::Split(chkSums.get("CRC32C").cloned().unwrap_or_default().as_str(), "-")[0].to_string(),
-                    ChecksumSHA1: strings::Split(chkSums.get("SHA1").cloned().unwrap_or_default().as_str(), "-")[0].to_string(),
-                    ChecksumSHA256: strings::Split(chkSums.get("SHA256").cloned().unwrap_or_default().as_str(), "-")[0].to_string(),
-                    ChecksumCRC64NVME: strings::Split(chkSums.get("CRC64NVME").cloned().unwrap_or_default().as_str(), "-")[0].to_string(),
+                    ChecksumCRC32: checksumValue("CRC32"),
+                    ChecksumCRC32C: checksumValue("CRC32C"),
+                    ChecksumSHA1: checksumValue("SHA1"),
+                    ChecksumSHA256: checksumValue("SHA256"),
+                    ChecksumCRC64NVME: checksumValue("CRC64NVME"),
                     ChecksumType: chkSums.get(xhttp::AmzChecksumType).cloned().unwrap_or_default(),
                     ..Default::default()
                 });
@@ -281,7 +282,7 @@ impl objectAPIHandlers {
             w.Header().Set(gzhttp::HeaderNoCompression, "true");
         }
 
-        if r.Header.Get(xSrvExtract) == "true" && strings::Contains(&object, archivePattern) {
+        if r.Header.Get(xSrvExtract) == "true" && object.contains(archivePattern) {
             self.getObjectInArchiveFileHandler(&ctx, objectAPI, &bucket, &object, w, r).await;
         } else {
             self.getObjectHandler(&ctx, objectAPI, &bucket, &object, w, r).await;

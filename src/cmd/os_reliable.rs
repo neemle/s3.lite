@@ -4,7 +4,6 @@ use super::*;
 use crate::prelude::*;
 use crate::vendor::os;
 use crate::domain::kernel::pathx;
-use crate::vendor::strings;
 
 // Wrapper functions to os.RemoveAll, which calls reliableRemoveAll
 // this is to ensure that if there is a racy parent directory
@@ -214,7 +213,9 @@ pub fn renameAllErr(err: Result<()>, srcFilePath: &str, dstFilePath: &str) -> Re
 // once and each failed attempt needs at least one such removal, so one retry
 // per path level is enough against any single cleanup.
 pub fn retriesAgainstCleanup(filePath: &str, baseDir: &str) -> isize {
-    strings::Count(&strings::TrimPrefix(&pathx::clean(filePath), &pathx::clean(baseDir)), SlashSeparator) as isize
+    let file = pathx::clean(filePath);
+    let rest = file.strip_prefix(pathx::clean(baseDir).as_str()).unwrap_or(&file);
+    rest.matches(SlashSeparator).count() as isize
 }
 
 // Reliably retries os.Rename if for some reason the directory creation or
