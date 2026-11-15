@@ -7,7 +7,6 @@ use std::sync::atomic::Ordering;
 use once_cell::sync::Lazy;
 use parking_lot::RwLock as PLRwLock;
 use crate::vendor::humanize;
-use crate::vendor::dns2;
 use crate::vendor::consoleapi;
 use crate::vendor::console_operations as operations;
 use crate::vendor::consoleoauth2;
@@ -206,8 +205,7 @@ pub async fn serverHandleEnvVars() {
     let domains = env::Get(config::EnvDomain, "");
     if domains.len() != 0 {
         for domainName in domains.split(config::ValueSeparator) {
-            let (_, ok) = dns2::IsDomainName(domainName);
-            if !ok {
+            if !isDomainName(domainName) {
                 logger::Fatal(&Error::from(config::ErrInvalidDomainValue(None).Msgf(&format!("Unknown value `{}`", domainName))),
                     "Invalid MINIO_DOMAIN value in environment variable", &[]);
             }
@@ -385,6 +383,23 @@ pub async fn autoGenerateRootCredentials() -> auth::Credentials {
         SecretKey: secretKey,
         ..Default::default()
     }
+}
+
+// isDomainName reports whether s is a usable DNS name the way miekg/dns IsDomainName is liberal about it: only
+// the label lengths (1..=63 bytes) and the packed length (at most 256 bytes) are checked; "." is the root.
+pub fn isDomainName(s: &str) -> bool {
+    let name = s.strip_suffix('.').unwrap_or(s);
+    if name.is_empty() {
+        return true;
+    }
+    let mut packed = 0;
+    for label in name.split('.') {
+        if label.is_empty() || label.len() > 63 {
+            return false;
+        }
+        packed += 1 + label.len();
+    }
+    packed <= 256
 }
 
 // isValidURLEndpoint (endpoint.rs) for the pkg/net URL type returned by xnet::ParseHTTPURL.

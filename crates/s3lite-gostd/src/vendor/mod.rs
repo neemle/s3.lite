@@ -17,7 +17,6 @@ pub mod crypto_tls;
 pub mod crypto_x509;
 pub mod csvparser;
 pub mod debug;
-pub mod dns2;
 pub mod dnscache;
 pub mod dperf;
 pub mod errors;
