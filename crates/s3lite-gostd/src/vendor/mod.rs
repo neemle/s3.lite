@@ -6,7 +6,6 @@ pub mod util;
 pub mod azcore;
 #[cfg(feature = "cloud")]
 pub mod azidentity;
-pub mod base64;
 pub mod blake2b;
 pub mod bufio;
 pub mod bytebufferpool;

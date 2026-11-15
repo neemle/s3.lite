@@ -16,7 +16,6 @@ use crate::pkg::sync::errgroup;
 use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
 use crate::vendor::time;
-use crate::vendor::base64;
 use super::*;
 
 // updatedServiceAccountCredentials returns cr, the stored credential of
@@ -79,7 +78,9 @@ pub fn updatedServiceAccountCredentials(ctx: &Context, accessKey: &str, cr: auth
             m.Set(&iamPolicyClaimNameSA(), inheritedPolicyType.into());
         } else {
             // Overwrite session policy claims.
-            m.Set(policy::SessionPolicyName, base64::StdEncoding.EncodeToString(&policyBuf).into());
+            use base64::Engine as _;
+            let encodedPolicy = base64::engine::general_purpose::STANDARD.encode(&policyBuf);
+            m.Set(policy::SessionPolicyName, encodedPolicy.into());
             m.Set(&iamPolicyClaimNameSA(), embeddedPolicyType.into());
         }
     }
