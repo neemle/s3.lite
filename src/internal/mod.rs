@@ -15,7 +15,7 @@ pub use s3lite_sysio::disk;
 pub use s3lite_dsync as dsync;
 pub use s3lite_hash::internal::etag;
 pub mod event;
-pub mod grid;
+pub use s3lite_grid::internal::grid;
 pub use s3lite_http::internal::handlers;
 pub use s3lite_hash::internal::hash;
 pub use s3lite_http::internal::http;

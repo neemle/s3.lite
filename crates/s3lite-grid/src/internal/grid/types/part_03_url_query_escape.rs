@@ -147,47 +147,42 @@ where
 // Payload types with a faithful msgp codec (the ports of the *_gen.go bodies, see msgp_gen.py): the inherent
 // MarshalMsg / UnmarshalMsg are used, so the bytes are what Go writes for these types. Msgsize is only a capacity
 // hint (the codecs do not port it).
+#[macro_export]
 macro_rules! impl_RoundTripper_msgp {
     ($($t:ty),* $(,)?) => {$(
         impl $crate::internal::grid::RoundTripper for $t {
-            fn UnmarshalMsg<'a>(&mut self, b: &'a [u8]) -> Result<&'a [u8]> { <$t>::UnmarshalMsg(self, b) }
-            fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> { <$t>::MarshalMsg(self, b) }
+            fn UnmarshalMsg<'a>(&mut self, b: &'a [u8]) -> $crate::__private::Result<&'a [u8]> { <$t>::UnmarshalMsg(self, b) }
+            fn MarshalMsg(&self, b: Vec<u8>) -> $crate::__private::Result<Vec<u8>> { <$t>::MarshalMsg(self, b) }
             fn Msgsize(&self) -> usize { 0 }
         }
     )*};
 }
 
 impl_RoundTripper_msgp!(
-    crate::cmd::lockRequesterInfo,
-    crate::cmd::ServerSystemConfig,
-    crate::cmd::BucketStats,
-    crate::cmd::BucketStatsMap,
-    crate::cmd::MetricV2,
-    crate::cmd::BucketInfo,
-    crate::cmd::BucketOptions,
-    crate::cmd::SRMetricsSummary,
-    crate::cmd::CheckPartsHandlerParams,
-    crate::cmd::CheckPartsResp,
-    crate::cmd::DeleteFileHandlerParams,
-    crate::cmd::DeleteVersionHandlerParams,
-    crate::cmd::DiskInfo,
-    crate::cmd::DiskInfoOptions,
-    crate::cmd::FileInfo,
-    crate::cmd::ListDirResult,
-    crate::cmd::MetadataHandlerParams,
-    crate::cmd::RawFileInfo,
-    crate::cmd::ReadAllHandlerParams,
-    crate::cmd::RenameDataHandlerParams,
-    crate::cmd::RenameDataInlineHandlerParams,
-    crate::cmd::RenameDataResp,
-    crate::cmd::RenameFileHandlerParams,
-    crate::cmd::RenamePartHandlerParams,
-    crate::cmd::VolInfo,
-    crate::cmd::WriteAllHandlerParams,
-    crate::cmd::nsScannerOptions,
-    crate::cmd::nsScannerResp,
-    crate::cmd::DailyAllTierStats,
-    crate::cmd::listPathOptions,
+    s3lite_types::cmd::BucketStats,
+    s3lite_types::cmd::BucketStatsMap,
+    s3lite_types::cmd::BucketInfo,
+    s3lite_types::cmd::bucket_options::BucketOptions,
+    s3lite_types::cmd::CheckPartsHandlerParams,
+    s3lite_types::cmd::CheckPartsResp,
+    s3lite_types::cmd::DeleteFileHandlerParams,
+    s3lite_types::cmd::DeleteVersionHandlerParams,
+    s3lite_types::cmd::DiskInfo,
+    s3lite_types::cmd::DiskInfoOptions,
+    s3lite_types::cmd::FileInfo,
+    s3lite_types::cmd::ListDirResult,
+    s3lite_types::cmd::MetadataHandlerParams,
+    s3lite_types::cmd::RawFileInfo,
+    s3lite_types::cmd::ReadAllHandlerParams,
+    s3lite_types::cmd::RenameDataHandlerParams,
+    s3lite_types::cmd::RenameDataInlineHandlerParams,
+    s3lite_types::cmd::RenameDataResp,
+    s3lite_types::cmd::RenameFileHandlerParams,
+    s3lite_types::cmd::RenamePartHandlerParams,
+    s3lite_types::cmd::VolInfo,
+    s3lite_types::cmd::WriteAllHandlerParams,
+    s3lite_rpc_proto::cmd::nsScannerOptions,
+    s3lite_rpc_proto::cmd::nsScannerResp,
 );
 
 // Types whose msgp codec is not ported yet: rmp-serde named maps. LockArgs / LockResp are plain map(5) / map(2)
@@ -197,7 +192,6 @@ impl_RoundTripper_msgp!(
 impl_RoundTripper_serde!(
     crate::internal::dsync::LockArgs,
     crate::internal::dsync::LockResp,
-    crate::cmd::realtimeMetrics,
 );
 
 // bandwidth.BucketBandwidthReport: the msgp code generator cannot write a map keyed by a struct, so the generated Go

@@ -1,0 +1,17 @@
+//! Shared imports for every moved file (the subset of the root prelude that the grid needs: std/anyhow/GoTime lines
+//! only; the trait imports of the root prelude that belong to crates above the grid are not needed here).
+#![allow(unused_imports)]
+pub use std::collections::{HashMap, HashSet, BTreeMap, VecDeque};
+pub use std::sync::{Arc, Mutex, RwLock};
+pub use std::time::{Duration, SystemTime};
+pub use bytes::Bytes;
+pub use serde::{Serialize, Deserialize};
+pub use anyhow::{anyhow, bail, Result as AResult};
+pub type Error = anyhow::Error;
+pub type Result<T> = std::result::Result<T, Error>;
+// Go `time.Time` methods (IsZero, After, UTC, Format, ...) on `crate::domain::kernel::gotime::Time`.
+pub use s3lite_gostd::vendor::time::GoTime;
+// Go `time.Duration` methods (Seconds, Milliseconds, ...) on std/chrono durations.
+pub use s3lite_gostd::vendor::time::GoDuration;
+// base64 engine encode/decode methods in scope everywhere.
+pub use base64::Engine as _;

@@ -514,6 +514,7 @@ modules = [
 
 [crates.s3lite-grid]
 zone = "infra"
+cargo = "s3lite-grid"
 description = "RPC transport lib (no business types)"
 modules = [
   "internal::grid",

@@ -238,13 +238,9 @@ pub struct DeleteBucketOptions {
     pub SRDeleteOp: SRBucketDeleteOp, // only when site replication is enabled
 }
 
-// BucketOptions provides options for ListBuckets and GetBucketInfo call.
-#[derive(Clone, Default, Serialize, Deserialize)]
-pub struct BucketOptions {
-    pub Deleted: bool, // true only when site replication is enabled
-    pub Cached: bool,  // true only when we are requesting a cached response instead of hitting the disk for example ListBuckets() call.
-    pub NoMetadata: bool,
-}
+// BucketOptions (options of ListBuckets / GetBucketInfo) moved to s3lite-types: it is a payload of the peer S3
+// calls and the grid transport (rank R6) must name it without depending on this crate.
+pub use s3lite_types::cmd::bucket_options::BucketOptions;
 
 impl ObjectOptions {
     // SetReplicaStatus sets replica status and timestamp for delete operations in ObjectOptions

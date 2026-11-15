@@ -39,8 +39,9 @@ impl muxClient {
         // Add deadline if none.
         let mut cancel: Option<Ctx> = None;
         if msg.DeadlineMS == 0 {
-            msg.DeadlineMS = (defaultSingleRequestTimeout.as_millis()) as u32;
-            let c2 = ctx.with_timeout(defaultSingleRequestTimeout); let f = c2.clone();
+            let reqTimeout = env().single_request_timeout();
+            msg.DeadlineMS = (reqTimeout.as_millis()) as u32;
+            let c2 = ctx.with_timeout(reqTimeout); let f = c2.clone();
             ctx = c2;
             cancel = Some(f);
         }

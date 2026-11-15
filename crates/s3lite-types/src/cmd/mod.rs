@@ -22,6 +22,8 @@ use s3lite_sio as sio;
 mod subsys_log;
 pub mod server_env;
 pub use server_env::*;
+pub mod bucket_options;
+pub use bucket_options::*;
 pub mod bucket_stats;
 pub use bucket_stats::*;
 pub mod bucket_stats_gen;

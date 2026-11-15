@@ -345,7 +345,7 @@ impl Connection {
                         }
                     }
                     Err(rec) => {
-                        err = NewRemoteErrString(&format!("handleMessages: panic recovered: {:?}", rec.downcast_ref::<String>()));
+                        err = NewRemoteErrString(&format!("handleMessages: panic recovered: {}", panicText(rec.as_ref())));
                         // debug.PrintStack()
                         gridLogIf(&ctx, anyhow::Error::new(err.as_ref().unwrap().clone()));
                     }

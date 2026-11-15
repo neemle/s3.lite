@@ -5,9 +5,7 @@
 //! `internal::http::Server` (hyper, the production accept loop) over TCP with handlers that panic, several times in a
 //! row, in every shape the port uses (async handler, sync handler, a panic inside a sync-over-async bridge, the
 //! production `setCriticalErrorHandler` wrapper), and require that a normal request is still answered afterwards.
-//! The last test does the same for the grid: single and stream handlers that panic.
-use futures::future::BoxFuture;
-use s3lite::internal::grid::*;
+//! The same for the grid (single and stream handlers that panic) lives in s3lite-grid: tests/panic_isolation.rs.
 use s3lite::internal::http as xhttp;
 use s3lite_ctx::Ctx;
 use s3lite::vendor::net_http as nh;
@@ -15,7 +13,6 @@ use s3lite::vendor::net_http::ResponseWriter;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::sync::mpsc;
 
 fn reply(w: &mut dyn ResponseWriter, code: i32, body: &str) {
     w.WriteHeader(code);
@@ -124,57 +121,4 @@ async fn concurrent_panics_do_not_stop_other_requests() {
         assert!(r.starts_with(want), "{}: {:?}", path, r);
     }
     assert_serves(port).await;
-}
-
-// ---------------------------------------------------------------------------
-// grid handlers
-// ---------------------------------------------------------------------------
-
-fn register_panicking(m: &Manager) {
-    let single: SingleHandlerFn = Arc::new(|payload: Vec<u8>| {
-        if payload == b"panic" {
-            panic!("boom: grid single handler");
-        }
-        (Some(payload), None)
-    });
-    m.RegisterSingleHandler(handlerTest, single, &[]).unwrap();
-    let stream: StreamHandlerFn = Arc::new(|_ctx: Ctx, payload: Vec<u8>, _in: Option<mpsc::Receiver<Vec<u8>>>, resp: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
-        Box::pin(async move {
-            if payload == b"panic" {
-                panic!("boom: grid stream handler");
-            }
-            let _ = resp.send(payload).await;
-            None
-        })
-    });
-    m.RegisterStreamingHandler(handlerTest2, StreamHandler { Handle: stream, Subroute: String::new(), OutCapacity: 1, InCapacity: 1 }).unwrap();
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn grid_handler_panics_are_answered_and_the_grid_keeps_serving() {
-    let grid = SetupTestGrid(2).await.unwrap();
-    let (local, remote) = (grid.Managers[0].clone(), grid.Managers[1].clone());
-    register_panicking(&local);
-    register_panicking(&remote);
-    let conn = local.Connection(&grid.Hosts[1]).unwrap();
-    conn.WaitForConnect(Ctx::background()).await.unwrap();
-    for _ in 0..3 {
-        let err = conn.Request(Ctx::background(), handlerTest, b"panic").await.unwrap_err();
-        assert!(err.to_string().contains("panic"), "{}", err);
-        let ok = conn.Request(Ctx::background(), handlerTest, b"still alive").await.unwrap();
-        assert_eq!(ok, b"still alive");
-    }
-    // a streaming handler that panics: the stream ends with an error, the connection stays up
-    for _ in 0..2 {
-        let mut stream = conn.NewStream(Ctx::background(), handlerTest2, b"panic").await.unwrap();
-        let mut res = stream.responses.recv().await.unwrap();
-        let err = res.Err.take().expect("error response");
-        assert!(err.to_string().contains("panic"), "{}", err);
-        let mut stream = conn.NewStream(Ctx::background(), handlerTest2, b"fine").await.unwrap();
-        let res = stream.responses.recv().await.unwrap();
-        assert_eq!(res.Msg.unwrap(), b"fine");
-    }
-    let ok = conn.Request(Ctx::background(), handlerTest, b"after streams").await.unwrap();
-    assert_eq!(ok, b"after streams");
-    grid.Cleanup();
 }

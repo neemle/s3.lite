@@ -162,7 +162,7 @@ impl Connection {
         let r = std::panic::AssertUnwindSafe(self.readStreamLoop(ctx.clone(), conn, ctrlW, closer.clone())).catch_unwind().await;
         // defer
         if let Err(rec) = r {
-            gridLogIf(&ctx, anyhow!("handleMessages: panic recovered: {:?}", rec.downcast_ref::<String>()));
+            gridLogIf(&ctx, anyhow!("handleMessages: panic recovered: {}", panicText(rec.as_ref())));
             // debug.PrintStack()
         }
         cancel.cancel_with_cause(Some(errDisconnected()));
@@ -306,7 +306,7 @@ impl Connection {
         let r = std::panic::AssertUnwindSafe(self.writeStreamLoop(ctx.clone(), conn, closer.clone())).catch_unwind().await;
         // defer
         if let Err(rec) = r {
-            gridLogIf(&ctx, anyhow!("handleMessages: panic recovered: {:?}", rec.downcast_ref::<String>()));
+            gridLogIf(&ctx, anyhow!("handleMessages: panic recovered: {}", panicText(rec.as_ref())));
             // debug.PrintStack()
         }
         if debugPrint {

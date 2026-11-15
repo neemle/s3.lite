@@ -80,19 +80,10 @@ pub static internal32KByteBuffer: LazyLock<bpool::Pool<Vec<u8>>> = LazyLock::new
     }
 });
 
-// GetByteBuffer can be replaced with a function that returns a small
-// byte buffer.
-// When replacing PutByteBuffer should also be replaced
-// There is no minimum size.
-// (Go package-level func variable: here a replaceable hook + wrapper fn.)
-pub static GetByteBuffer_var: once_cell::sync::Lazy<parking_lot::RwLock<Box<dyn Fn() -> Vec<u8> + Send + Sync>>> = once_cell::sync::Lazy::new(|| parking_lot::RwLock::new(Box::new(|| {
-    let mut b = internalByteBuffer.Get();
-    b.clear();
-    b
-}) as Box<dyn Fn() -> Vec<u8> + Send + Sync>));
-
+// GetByteBuffer returns a length 0 byte buffer (there is no minimum size). The Go package-level func variable is the
+// `GridEnv` hook of this crate (see env.rs); replace `get_byte_buffer` and `put_byte_buffer` together.
 pub fn GetByteBuffer() -> Vec<u8> {
-    (GetByteBuffer_var.read())()
+    env().get_byte_buffer()
 }
 
 // GetByteBufferCap returns a length 0 byte buffer with at least the given capacity.
@@ -116,21 +107,9 @@ pub fn GetByteBufferCap(wantSz: usize) -> Vec<u8> {
     Vec::with_capacity(wantSz)
 }
 
-// PutByteBuffer is for returning byte buffers.
-// (Go package-level func variable: here a replaceable hook + wrapper fn.)
-pub static PutByteBuffer_var: once_cell::sync::Lazy<parking_lot::RwLock<Box<dyn Fn(Vec<u8>) + Send + Sync>>> = once_cell::sync::Lazy::new(|| parking_lot::RwLock::new(Box::new(|b: Vec<u8>| {
-    if b.capacity() >= biggerBufMin && b.capacity() < biggerBufMax {
-        internal32KByteBuffer.Put(b);
-        return;
-    }
-    if b.capacity() >= minBufferSize && b.capacity() < biggerBufMin {
-        internalByteBuffer.Put(b);
-        return;
-    }
-}) as Box<dyn Fn(Vec<u8>) + Send + Sync>));
-
+// PutByteBuffer is for returning byte buffers (see GetByteBuffer).
 pub fn PutByteBuffer(b: Vec<u8>) {
-    (PutByteBuffer_var.read())(b)
+    env().put_byte_buffer(b)
 }
 
 // readAllInto reads from r and appends to b until an error or EOF and returns the data it read.

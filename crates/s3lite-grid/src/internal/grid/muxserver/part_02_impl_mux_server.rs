@@ -103,7 +103,7 @@ impl muxServer {
                 handlerErr = e;
             }
             Err(r) => {
-                let r = format!("{:?}", r);
+                let r = panicText(r.as_ref());
                 gridLogIf(&ctx.clone(), anyhow!("grid handler ({:?}) panic: {}", msg.Handler, r));
                 let err = RemoteErr(format!("handler panic: {}", r));
                 handlerErr = Some(err);

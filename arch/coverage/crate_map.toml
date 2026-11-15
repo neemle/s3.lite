@@ -158,8 +158,8 @@ paths = ["src/domain/types"]
 
 [crates.s3lite-grid]
 wave = "W4"
-status = "mapped"
-paths = ["src/internal/grid"]
+status = "extracted"
+paths = []
 
 [crates.s3lite-xl-storage]
 wave = "W4"

@@ -208,7 +208,7 @@ impl Manager {
                     Ok(resp) => resp,
                     Err(rec) => {
                         // debug.PrintStack()
-                        let err = anyhow!("grid: panic: {:?}\n", rec.downcast_ref::<String>());
+                        let err = anyhow!("grid: panic: {}\n", panicText(rec.as_ref()));
                         gridLogIf(&Ctx::background(), err);
                         HttpResponse::status(500)
                     }

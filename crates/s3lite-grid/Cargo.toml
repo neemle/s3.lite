@@ -1,0 +1,57 @@
+[package]
+name = "s3lite-grid"
+description = "Inter-node RPC transport: single websocket connection per node pair, multiplexed single/stream calls, typed handlers registered by the services that own them; rank R6"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+s3lite-time = { path = "../s3lite-time" }
+s3lite-rt = { path = "../s3lite-rt" }
+s3lite-ctx = { path = "../s3lite-ctx" }
+s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
+s3lite-kernel = { path = "../s3lite-kernel" }
+s3lite-madmin = { path = "../s3lite-madmin" }
+s3lite-dsync = { path = "../s3lite-dsync" }
+s3lite-http = { path = "../s3lite-http" }
+s3lite-logger = { path = "../s3lite-logger" }
+s3lite-hash = { path = "../s3lite-hash" }
+s3lite-types = { path = "../s3lite-types" }
+s3lite-rpc-proto = { path = "../s3lite-rpc-proto" }
+
+anyhow = { workspace = true }
+arc-swap = { workspace = true }
+async-trait = { workspace = true }
+base64 = { workspace = true }
+bytes = { workspace = true }
+futures = { workspace = true }
+http-body-util = { workspace = true }
+hyper = { workspace = true, features = ["full"] }
+hyper-util = { workspace = true, features = ["full"] }
+once_cell = { workspace = true }
+parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
+rand = { workspace = true }
+rmp = { workspace = true }
+rmp-serde = { workspace = true }
+rmpv = { workspace = true }
+rustls = { workspace = true }
+rustls-native-certs = { workspace = true }
+serde = { workspace = true, features = ["derive", "rc"] }
+serde_json = { workspace = true }
+sha1 = { workspace = true }
+tokio = { workspace = true, features = ["full"] }
+tokio-rustls = { workspace = true }
+tokio-util = { workspace = true, features = ["io", "codec", "rt"] }
+url = { workspace = true }
+uuid = { workspace = true, features = ["v4"] }
+xxhash-rust = { workspace = true, features = ["xxh64", "xxh3"] }
+
+[dev-dependencies]
+s3lite-testkit = { path = "../s3lite-testkit" }
+sha2 = { workspace = true }
+tokio = { workspace = true, features = ["full", "test-util"] }
+
+[lints]
+workspace = true

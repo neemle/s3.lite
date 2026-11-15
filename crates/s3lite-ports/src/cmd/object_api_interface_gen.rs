@@ -4,54 +4,6 @@
 use super::*;
 use crate::prelude::*;
 
-impl BucketOptions {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut o = b;
-        o = msgp::AppendMapHeader(o, 3);
-        o = msgp::AppendString(o, "Deleted");
-        o = msgp::AppendBool(o, *(&z.Deleted));
-        o = msgp::AppendString(o, "Cached");
-        o = msgp::AppendBool(o, *(&z.Cached));
-        o = msgp::AppendString(o, "NoMetadata");
-        o = msgp::AppendBool(o, *(&z.NoMetadata));
-        Ok(o)
-    }
-
-    /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
-        while zb0001 > 0 {
-            zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
-            bts = rest;
-            match msgp::UnsafeString(field) {
-                "Deleted" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadBoolBytes(bts), &["Deleted"])?;
-                    z.Deleted = v;
-                    bts = r;
-                }
-                "Cached" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadBoolBytes(bts), &["Cached"])?;
-                    z.Cached = v;
-                    bts = r;
-                }
-                "NoMetadata" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadBoolBytes(bts), &["NoMetadata"])?;
-                    z.NoMetadata = v;
-                    bts = r;
-                }
-                _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
-                }
-            }
-        }
-        Ok(bts)
-    }
-}
-
 impl ExpirationOptions {
     /// MarshalMsg implements msgp.Marshaler
     pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {

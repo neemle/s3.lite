@@ -10,8 +10,8 @@ use super::*;
 macro_rules! impl_RoundTripper_inherent {
     ($($t:ty),* $(,)?) => {$(
         impl $crate::internal::grid::RoundTripper for $t {
-            fn UnmarshalMsg<'a>(&mut self, b: &'a [u8]) -> Result<&'a [u8]> { <$t>::UnmarshalMsg(self, b) }
-            fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> { <$t>::MarshalMsg(self, b) }
+            fn UnmarshalMsg<'a>(&mut self, b: &'a [u8]) -> $crate::__private::Result<&'a [u8]> { <$t>::UnmarshalMsg(self, b) }
+            fn MarshalMsg(&self, b: Vec<u8>) -> $crate::__private::Result<Vec<u8>> { <$t>::MarshalMsg(self, b) }
             fn Msgsize(&self) -> usize { <$t>::Msgsize(self) }
             fn as_recycler(&mut self) -> Option<&mut dyn $crate::internal::grid::Recycler> { Some(self) }
         }
@@ -22,8 +22,8 @@ macro_rules! impl_RoundTripper_inherent {
 macro_rules! impl_RoundTripper_serde {
     ($($t:ty),* $(,)?) => {$(
         impl $crate::internal::grid::RoundTripper for $t {
-            fn UnmarshalMsg<'a>(&mut self, b: &'a [u8]) -> Result<&'a [u8]> { $crate::internal::grid::rt_serde_unmarshal(self, b) }
-            fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> { $crate::internal::grid::rt_serde_marshal(self, b) }
+            fn UnmarshalMsg<'a>(&mut self, b: &'a [u8]) -> $crate::__private::Result<&'a [u8]> { $crate::internal::grid::rt_serde_unmarshal(self, b) }
+            fn MarshalMsg(&self, b: Vec<u8>) -> $crate::__private::Result<Vec<u8>> { $crate::internal::grid::rt_serde_marshal(self, b) }
             fn Msgsize(&self) -> usize { $crate::internal::grid::rt_serde_size(self) }
         }
     )*};
