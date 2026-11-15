@@ -294,7 +294,7 @@ fn the_key_function_sees_the_unverified_token() {
         Ok(KEY.to_vec())
     };
     let mut c = TestClaims::default();
-    Parser::default().ParseWithClaims(&tok, &mut c, &kf).unwrap();
+    Parser::default().ParseWithClaims(&tok, &mut c, kf).unwrap();
     assert_eq!(seen.borrow().as_str(), "HS256");
 }
 

@@ -271,6 +271,11 @@ fn standard_claims_valid_names_the_expiry_delta() {
         text.starts_with("token is expired by ") && text.ends_with('s'),
         "{text}"
     );
+}
+
+#[test]
+fn standard_claims_valid_names_issued_at_and_not_before() {
+    let n = now();
     assert_eq!(
         jwt::StandardClaims {
             IssuedAt: n + 60,

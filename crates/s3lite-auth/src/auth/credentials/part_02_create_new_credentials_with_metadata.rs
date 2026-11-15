@@ -44,15 +44,20 @@ pub fn CreateNewCredentialsWithMetadata(
         Some(v) => ExpAny::from(v),
         None => ExpAny::Nil,
     })?;
-    // An expiry beyond the calendar range is not representable (Go's time.Unix would wrap): reject it.
-    let Some(expiration) = Utc.timestamp_opt(expiry, 0).single() else {
-        return Err(anyhow!("invalid token expiry"));
-    };
-    cred.Expiration = crate::domain::kernel::gotime::Time(expiration);
+    cred.Expiration = expiration_time(expiry)?;
 
     cred.SessionToken = JWTSignWithAccessKey(&cred.AccessKey, m, tokenSecret)?;
 
     Ok(cred)
+}
+
+/// expiration_time - the instant of a Unix expiry; one beyond the calendar range is not representable (Go's
+/// time.Unix would wrap) and rejected.
+fn expiration_time(expiry: i64) -> Result<crate::domain::kernel::gotime::Time> {
+    match Utc.timestamp_opt(expiry, 0).single() {
+        Some(t) => Ok(crate::domain::kernel::gotime::Time(t)),
+        None => Err(anyhow!("invalid token expiry")),
+    }
 }
 
 /// JWTSignWithAccessKey - generates a session token.

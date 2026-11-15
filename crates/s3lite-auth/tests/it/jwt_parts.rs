@@ -1,6 +1,5 @@
 //! `jwt`: claims types, the `jwtgo` / `jsonparser` stand-ins and the HMAC building blocks.
 use crate::common::{hs_sum, now};
-use digest::DynDigest;
 use s3lite_auth::jwt::{self, jsonparser, jwtgo};
 use s3lite_kernel::domain::kernel::bpool;
 use serde_json::json;
@@ -61,6 +60,11 @@ fn jwtgo_standard_claims_valid_reports_the_time_flags() {
     let e = expired.Valid().unwrap_err();
     assert_eq!(e.to_string(), "Token is expired");
     assert_eq!(flags(expired.Valid()), jwtgo::ValidationErrorExpired);
+}
+
+#[test]
+fn jwtgo_standard_claims_valid_reports_issued_at_and_not_before() {
+    let n = now();
     let early = jwtgo::StandardClaims {
         IssuedAt: n + 600,
         ..Default::default()

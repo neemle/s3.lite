@@ -207,6 +207,10 @@ fn ecdsa_sign_checks_key_type_hash_and_curve() {
         "key is invalid",
         "curve mismatch"
     );
+}
+
+#[test]
+fn ecdsa_with_an_unsupported_hash_is_unavailable() {
     let bad = jwt::SigningMethodECDSA {
         Name: "ESX".into(),
         Hash: crypto::Hash(42),
@@ -344,6 +348,13 @@ fn eddsa_rejects_bad_input() {
     );
     assert_eq!(m.Sign(SIGNING, &vk).unwrap_err().to_string(), "key is of invalid type");
     assert!(m.Verify(SIGNING, "!!!", &vk).is_err());
+}
+
+#[test]
+fn eddsa_verification_failures_share_one_error() {
+    let m = method("EdDSA");
+    let vk = ed_sk().verifying_key();
+    let sig = m.Sign(SIGNING, &ed_sk()).unwrap();
     let verification = "ed25519: verification error";
     assert_eq!(
         m.Verify("other.input", &sig, &vk).unwrap_err().to_string(),

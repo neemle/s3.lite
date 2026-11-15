@@ -193,13 +193,13 @@ impl EcdsaPublicKey {
         use p256::ecdsa::signature::hazmat::PrehashVerifier;
         match (self, padded_rs(r, s, self.field_size())) {
             (EcdsaPublicKey::P256(k), Some(raw)) => {
-                p256::ecdsa::Signature::from_slice(&raw).map_or(false, |sig| k.verify_prehash(hashed, &sig).is_ok())
+                p256::ecdsa::Signature::from_slice(&raw).is_ok_and(|sig| k.verify_prehash(hashed, &sig).is_ok())
             }
             (EcdsaPublicKey::P384(k), Some(raw)) => {
-                p384::ecdsa::Signature::from_slice(&raw).map_or(false, |sig| k.verify_prehash(hashed, &sig).is_ok())
+                p384::ecdsa::Signature::from_slice(&raw).is_ok_and(|sig| k.verify_prehash(hashed, &sig).is_ok())
             }
             (EcdsaPublicKey::P521(k), Some(raw)) => {
-                p521::ecdsa::Signature::from_slice(&raw).map_or(false, |sig| k.verify_prehash(hashed, &sig).is_ok())
+                p521::ecdsa::Signature::from_slice(&raw).is_ok_and(|sig| k.verify_prehash(hashed, &sig).is_ok())
             }
             _ => false,
         }
