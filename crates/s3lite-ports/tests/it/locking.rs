@@ -45,7 +45,7 @@ fn concurrent_releases_still_unlock_once() {
 }
 
 #[test]
-fn a_panicking_unlock_does_not_poison_the_owner() {
+fn a_panicking_unlock_poisons_the_release_once() {
     struct Boom;
     #[async_trait::async_trait]
     impl RWLocker for Boom {
