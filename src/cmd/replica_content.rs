@@ -10,12 +10,6 @@ use crate::internal::crypto;
 use crate::internal::hash::sha256;
 use crate::internal::ioutil as xioutil;
 
-// func() (*GetObjectReader, error)
-pub type replicaContentOpenFn = Arc<dyn Fn() -> BoxFuture<'static, Result<GetObjectReader>> + Send + Sync>;
-
-// type replicaContentGuardFn func(context.Context, string, string, ObjectInfo, func() (*GetObjectReader, error)) error
-pub type replicaContentGuardFn = Arc<dyn Fn(Ctx, String, String, ObjectInfo, replicaContentOpenFn) -> BoxFuture<'static, Result<()>> + Send + Sync>;
-
 // io.Copy(sha256, r): the size and SHA-256 of everything r yields.
 async fn hashReplicaContent(r: &mut dyn crate::vendor::io::Reader) -> Result<(u64, Vec<u8>)> {
     let mut h = sha256::New();
@@ -307,3 +301,4 @@ impl erasureObjects {
 // pr.CloseWithError(err) on the pipe reader (the reader itself was handed to fn above)
 // TODO(port): PipeReader ownership: Go shares *PipeReader between fn and the error path
 fn pr_close_with_error(err: &Error) {}
+pub use s3lite_ports::cmd::engine_vocab::{replicaContentGuardFn, replicaContentOpenFn};

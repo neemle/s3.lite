@@ -331,7 +331,6 @@ pub async fn DecryptObjectInfo(info: &mut ObjectInfo, r: Option<&Request>) -> (b
     (encrypted, None)
 }
 
-pub type objectMetaEncryptFn = Arc<dyn Fn(&str, &[u8]) -> Vec<u8> + Send + Sync>;
 // (async because decryptObjectMeta needs the KMS)
 pub type objectMetaDecryptFn = Arc<dyn Fn(String, Vec<u8>) -> futures::future::BoxFuture<'static, Result<Vec<u8>>> + Send + Sync>;
 
@@ -351,3 +350,4 @@ pub fn metadataEncrypter(key: crypto::ObjectKey) -> objectMetaEncryptFn {
         buffer
     })
 }
+pub use s3lite_ports::cmd::engine_vocab::objectMetaEncryptFn;

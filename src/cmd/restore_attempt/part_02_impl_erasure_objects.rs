@@ -253,17 +253,4 @@ impl erasureServerPools {
         z.NewObjectNSLock(bucket, object).into()
     }
 }
-
-// restoreRequestStatus is what a POST restore recorded on its version.
-#[derive(Default)]
-pub struct restoreRequestStatus {
-    pub objInfo: ObjectInfo,
-    // attempt is the restore that must rehydrate the version; nil when a
-    // restored copy was still there and its expiry was renewed.
-    pub attempt: Option<restoreAttempt>,
-    // owner is the restore lock of the version, held for attempt. The
-    // caller hands it to the worker that runs attempt, or releases it.
-    pub owner: Option<Arc<restoreOwner>>,
-    // date is the request date recorded with attempt.
-    pub date: String,
-}
+pub use s3lite_ports::cmd::engine_vocab::restoreRequestStatus;

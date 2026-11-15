@@ -41,18 +41,6 @@ pub static errTierNameNotUppercase: LazyLock<AdminError> = LazyLock::new(|| Admi
     Message: "Tier name must be in uppercase".to_string(),
     StatusCode: 400, // http.StatusBadRequest
 });
-// error returned when remote tier bucket is not found
-pub static errTierBucketNotFound: LazyLock<AdminError> = LazyLock::new(|| AdminError {
-    Code: "XMinioAdminTierBucketNotFound".to_string(),
-    Message: "Remote tier bucket not found".to_string(),
-    StatusCode: 400,
-});
-// error returned when remote tier credentials are invalid.
-pub static errTierInvalidCredentials: LazyLock<AdminError> = LazyLock::new(|| AdminError {
-    Code: "XMinioAdminTierInvalidCredentials".to_string(),
-    Message: "Invalid remote tier credentials".to_string(),
-    StatusCode: 400,
-});
 // error returned when reserved internal names are used.
 pub static errTierReservedName: LazyLock<AdminError> = LazyLock::new(|| AdminError {
     Code: "XMinioAdminTierReserved".to_string(),

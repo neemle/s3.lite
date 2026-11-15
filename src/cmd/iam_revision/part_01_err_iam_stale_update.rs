@@ -84,19 +84,8 @@ impl std::fmt::Display for iamCommittedCleanupError {
 
 impl std::error::Error for iamCommittedCleanupError {}
 
-/// Context value: the replication time of the IAM item being applied.
-#[derive(Clone)]
-pub struct iamReplicationAt(pub time::Time);
-
 pub fn withIAMReplicationTime(ctx: &Ctx, at: time::Time) -> Ctx {
     ctx.with_value(iamReplicationAt(at))
-}
-
-pub fn iamReplicationTime(ctx: &Ctx) -> (time::Time, bool) {
-    match ctx.value::<iamReplicationAt>().map(|v| v.0) {
-        Some(at) => (at, true),
-        None => (time::Time::default(), false),
-    }
 }
 
 pub fn iamReplicationError(err: Error) -> Option<Error> {
@@ -251,3 +240,4 @@ pub enum IamRevisionError {
 }
 
 s3lite_gostd::typed_error_copy!(IamRevisionError);
+pub use s3lite_ports::cmd::iam_cache::{iamReplicationAt, iamReplicationTime};

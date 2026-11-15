@@ -166,6 +166,7 @@ s3lite-bucket-rules = { path = "crates/s3lite-bucket-rules" }
 s3lite-s3select = { path = "crates/s3lite-s3select" }
 s3lite-rpc-proto = { path = "crates/s3lite-rpc-proto" }
 s3lite-types = { path = "crates/s3lite-types" }
+s3lite-ports = { path = "crates/s3lite-ports" }
 
 tokio = { workspace = true, features = ["full"] }
 tokio-util = { workspace = true, features = ["io", "codec", "rt"] }

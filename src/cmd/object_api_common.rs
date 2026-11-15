@@ -19,8 +19,8 @@ pub const blockSizeV1: i64 = 10 * units::MIB;
 // Block size used in erasure coding version 2.
 pub const blockSizeV2: i64 = 1 * units::MIB;
 
-// Buckets meta prefix.
-pub const bucketMetaPrefix: &str = "buckets";
+// Buckets meta prefix (defined in s3lite-types, next to the other storage layout constants).
+pub use s3lite_types::reloc::misc::bucketMetaPrefix;
 
 // Deleted Buckets prefix.
 pub const deletedBucketsPrefix: &str = ".deleted";

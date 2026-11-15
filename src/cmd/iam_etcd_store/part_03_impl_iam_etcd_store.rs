@@ -77,11 +77,18 @@ impl IAMEtcdStore {
     }
 }
 
+// The watch of the IAM config is the one store capability beyond IAMStorageAPI (see `IAMStorageAPI::as_watcher`).
+impl IamConfigWatcher for IAMEtcdStore {
+    fn watch(self: Arc<Self>, ctx: &Ctx, keyPath: &str) -> tokio::sync::mpsc::Receiver<iamWatchEvent> {
+        IAMEtcdStore::watch(&self, ctx, keyPath)
+    }
+}
+
 // NOTE(port): impl IAMStorageAPI for IAMEtcdStore delegating to the inherent methods above.
 #[async_trait::async_trait]
 impl IAMStorageAPI for IAMEtcdStore {
     fn as_any(&self) -> &dyn Any { self }
-    fn as_etcd_watcher(self: Arc<Self>) -> Option<Arc<IAMEtcdStore>> { Some(self) }
+    fn as_watcher(self: Arc<Self>) -> Option<Arc<dyn IamConfigWatcher>> { Some(self) }
     fn cacheLock(&self) -> &Arc<parking_lot::RwLock<iamCache>> { &self.iamCache }
     fn getUsersSysType(&self) -> UsersSysType { IAMEtcdStore::getUsersSysType(self) }
     async fn loadPolicyDoc(&self, ctx: &Ctx, policy: &str, m: &mut HashMap<String, PolicyDoc>) -> Result<()> { IAMEtcdStore::loadPolicyDoc(self, ctx, policy, m).await }

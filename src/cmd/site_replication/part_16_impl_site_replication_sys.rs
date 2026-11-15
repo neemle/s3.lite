@@ -211,33 +211,6 @@ pub struct srStatusInfo {
     pub UpdatedAt: crate::domain::kernel::gotime::Time,
 }
 
-/// SRBucketDeleteOp - type of delete op
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct SRBucketDeleteOp(pub std::borrow::Cow<'static, str>);
-
-impl Default for SRBucketDeleteOp {
-    fn default() -> Self {
-        SRBucketDeleteOp(std::borrow::Cow::Borrowed(""))
-    }
-}
-
-// MarkDelete creates .minio.sys/buckets/.deleted/<bucket> vol entry to hold onto deleted bucket's state
-// until peers are synced in site replication setup.
-pub const MarkDelete: SRBucketDeleteOp = SRBucketDeleteOp(std::borrow::Cow::Borrowed("MarkDelete"));
-
-/// Purge deletes the .minio.sys/buckets/.deleted/<bucket> vol entry
-pub const Purge: SRBucketDeleteOp = SRBucketDeleteOp(std::borrow::Cow::Borrowed("Purge"));
-/// NoOp no action needed
-pub const NoOp: SRBucketDeleteOp = SRBucketDeleteOp(std::borrow::Cow::Borrowed("NoOp"));
-
-impl SRBucketDeleteOp {
-    /// Empty returns true if this Op is not set
-    pub fn Empty(&self) -> bool {
-        &*self.0 == "" || &*self.0 == &*NoOp.0
-    }
-}
-
 pub fn getSRBucketDeleteOp(isSiteReplicated: bool) -> SRBucketDeleteOp {
     if !isSiteReplicated {
         return NoOp;
@@ -350,3 +323,4 @@ impl SiteReplicationSys {
         Ok(())
     }
 }
+pub use s3lite_ports::cmd::engine_vocab::{MarkDelete, NoOp, Purge, SRBucketDeleteOp};

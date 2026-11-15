@@ -131,3 +131,5 @@ pub fn mustGetUUID() -> String {
     u.to_string()
 }
 
+// Buckets meta prefix.
+pub const bucketMetaPrefix: &str = "buckets";

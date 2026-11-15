@@ -5080,6 +5080,7 @@ dependencies = [
  "s3lite-madmin",
  "s3lite-notify",
  "s3lite-policy",
+ "s3lite-ports",
  "s3lite-rpc-proto",
  "s3lite-rt",
  "s3lite-s3client",
@@ -5711,6 +5712,44 @@ dependencies = [
  "serde",
  "serde_json",
  "zstd",
+]
+
+[[package]]
+name = "s3lite-ports"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "base64 0.22.1",
+ "bytes",
+ "chrono",
+ "futures",
+ "parking_lot 0.12.5",
+ "s3lite-auth",
+ "s3lite-bucket-rules",
+ "s3lite-config",
+ "s3lite-crypto",
+ "s3lite-ctx",
+ "s3lite-dsync",
+ "s3lite-errkit",
+ "s3lite-etcd",
+ "s3lite-gostd",
+ "s3lite-hash",
+ "s3lite-http",
+ "s3lite-kernel",
+ "s3lite-logger",
+ "s3lite-madmin",
+ "s3lite-notify",
+ "s3lite-policy",
+ "s3lite-rt",
+ "s3lite-s3client",
+ "s3lite-testkit",
+ "s3lite-types",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-util",
+ "uuid",
 ]
 
 [[package]]

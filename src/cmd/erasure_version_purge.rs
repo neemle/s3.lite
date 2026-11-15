@@ -6,35 +6,6 @@ use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::internal::bucket::replication;
 
-impl ObjectOptions {
-    // isVersionPurge distinguishes physical removal from marker creation and
-    // replication-state updates. Call it again after metadata callbacks, which
-    // can change an ordinary deletion into a pending purge update.
-    pub fn isVersionPurge(&self) -> bool {
-        let o = self;
-        if o.VersionID == "" || o.VersionID == nullVersionID || o.DeleteMarker
-            || o.DeletePrefix || o.DataMovement || o.InclFreeVersions || o.Expiration.Expire
-            || !o.Transition.isZero()
-        {
-            return false;
-        }
-        let id = match uuid::Uuid::parse_str(&o.VersionID) {
-            Ok(id) if !id.is_nil() => id,
-            _ => return false,
-        };
-        let purge = o.VersionPurgeStatus();
-        if purge == *replication::VersionPurgeComplete {
-            return true;
-        }
-        if !purge.Empty() || o.DeleteReplication.VersionPurgeStatusInternal != "" {
-            return false;
-        }
-        let status = o.DeleteMarkerReplicationStatus().clone();
-        (status.Empty() && o.DeleteReplication.ReplicationStatusInternal == "")
-            || (status == *replication::Replica && o.ReplicationRequest.clone())
-    }
-}
-
 impl erasureObjects {
     // confirmVersionAbsent is a read-only proof for an already-missing purge.
     // Read quorum (or a synthesized NotFound) cannot acknowledge a write. Do not
@@ -79,20 +50,5 @@ impl erasureServerPools {
             pool.getHashedSet(object).checkPurgeAbsent(ctx, bucket, object, versionID).await?;
         }
         Ok(())
-    }
-}
-
-impl TransitionOptions {
-    // isZero is Go's `Transition == TransitionOptions{}`.
-    pub fn isZero(&self) -> bool {
-        self.Status.is_empty()
-            && self.Tier.is_empty()
-            && self.ETag.is_empty()
-            && self.RestoreRequest.is_none()
-            && msgp::timeIsGoZero(&self.RestoreExpiry)
-            && !self.ExpireRestored
-            && self.attempt.is_none()
-            && self.owner.is_none()
-            && self.restoreDate.is_empty()
     }
 }

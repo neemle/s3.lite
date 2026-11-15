@@ -156,17 +156,6 @@ pub fn NewBucketObjectLockSys() -> BucketObjectLockSys {
     BucketObjectLockSys {}
 }
 
-// objectLockState is the Object Lock metadata of a stored object version
-// together with the replication timestamps that order updates to it.
-#[derive(Default, Clone)]
-pub struct objectLockState {
-    pub mode: String,
-    pub retainUntil: String,
-    pub retentionTimestamp: String,
-    pub legalHold: String,
-    pub legalHoldTimestamp: String,
-}
-
 pub fn storedObjectLockState(metadata: &HashMap<String, String>) -> objectLockState {
     let get = |k: String| -> String { metadata.get(&k).cloned().unwrap_or_default() };
     objectLockState {
@@ -297,19 +286,30 @@ pub fn olderThan(stored: &str, src: crate::domain::kernel::gotime::Time) -> bool
     }
 }
 
-impl objectLockState {
-    pub fn retentionIsOlderThan(&self, src: crate::domain::kernel::gotime::Time) -> bool {
+// objectLockStateOps are the operations on the Object Lock state of a stored version that need the replication
+// timestamp parser and the NTP clock of this crate. The struct itself lives in the ports crate (it is part of
+// `ExpirationOptions`), so the call syntax is kept through this extension trait.
+pub trait objectLockStateOps {
+    fn retentionIsOlderThan(&self, src: crate::domain::kernel::gotime::Time) -> bool;
+    fn legalHoldIsOlderThan(&self, src: crate::domain::kernel::gotime::Time) -> bool;
+    fn complianceWouldWeaken(&self, incoming: &objectLockState) -> bool;
+    fn restoreRetention(&self, metadata: &mut HashMap<String, String>);
+    fn restoreLegalHold(&self, metadata: &mut HashMap<String, String>);
+}
+
+impl objectLockStateOps for objectLockState {
+    fn retentionIsOlderThan(&self, src: crate::domain::kernel::gotime::Time) -> bool {
         olderThan(&self.retentionTimestamp, src)
     }
 
-    pub fn legalHoldIsOlderThan(&self, src: crate::domain::kernel::gotime::Time) -> bool {
+    fn legalHoldIsOlderThan(&self, src: crate::domain::kernel::gotime::Time) -> bool {
         olderThan(&self.legalHoldTimestamp, src)
     }
 
     // A peer's ordering timestamp cannot override an unexpired COMPLIANCE lock.
     // Otherwise it could first remove retention with a same-content retransmit,
     // then replace the now-unprotected version in a second request.
-    pub fn complianceWouldWeaken(&self, incoming: &objectLockState) -> bool {
+    fn complianceWouldWeaken(&self, incoming: &objectLockState) -> bool {
         let s = self;
         if s.mode != objectlock::RetCompliance.to_string() {
             return false;
@@ -329,7 +329,7 @@ impl objectLockState {
 
     // restoreRetention and restoreLegalHold put the stored state back into
     // metadata that was rebuilt from a request whose update was not applied.
-    pub fn restoreRetention(&self, metadata: &mut HashMap<String, String>) {
+    fn restoreRetention(&self, metadata: &mut HashMap<String, String>) {
         let s = self;
         // The stored timestamp orders the next update and must survive even when
         // the stored value is empty, which is how a removal is recorded.
@@ -343,7 +343,7 @@ impl objectLockState {
         metadata.insert(xhttp::AmzObjectLockRetainUntilDate.to_lowercase(), s.retainUntil.clone());
     }
 
-    pub fn restoreLegalHold(&self, metadata: &mut HashMap<String, String>) {
+    fn restoreLegalHold(&self, metadata: &mut HashMap<String, String>) {
         let s = self;
         if s.legalHoldTimestamp != "" {
             metadata.insert(format!("{}{}", ReservedMetadataPrefixLower, ObjectLockLegalHoldTimestamp), s.legalHoldTimestamp.clone());
@@ -380,3 +380,4 @@ pub async fn replicaStoredObjectInfo(ctx: &Ctx, getObjectInfo: &GetObjectInfoFn,
         }
     }
 }
+pub use s3lite_ports::cmd::engine_vocab::objectLockState;

@@ -194,10 +194,6 @@ pub async fn executeIAMRevisionRequest(ctx: &Ctx, client: &madmin::AdminClient, 
     return (status, Ok(()));
 }
 
-/// Context value: records older than this boundary are revoked on apply.
-#[derive(Clone)]
-pub struct iamRecordBoundary(pub time::Time);
-
 /// Context marker: the group item is a full snapshot.
 #[derive(Clone, Copy)]
 pub struct iamGroupSnapshot;
@@ -391,3 +387,4 @@ pub async fn applyIAMReplicationItem(ctx: &Ctx, item: iamReplicationItem) -> Res
         return Err(errSRInvalidRequest(anyhow::Error::new(RequestError::InvalidArgument)));
     }
 }
+pub use s3lite_ports::cmd::iam_cache::iamRecordBoundary;

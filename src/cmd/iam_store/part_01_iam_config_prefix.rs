@@ -75,48 +75,6 @@ pub use s3lite_types::reloc::iam::{defaultPolicyDoc, getGroupInfoPath, getMapped
 
 pub use s3lite_types::reloc::iam::iamWatchEvent;
 
-// iamCache contains in-memory cache of IAM data.
-pub struct iamCache {
-    pub updatedAt: time::Time,
-    pub revisions: Option<Arc<iamRevisionIndex>>,
-
-    // map of policy names to policy definitions
-    pub iamPolicyDocsMap: HashMap<String, PolicyDoc>,
-
-    // map of regular username to credentials
-    pub iamUsersMap: HashMap<String, UserIdentity>,
-    // map of regular username to policy names
-    pub iamUserPolicyMap: Arc<xsync::MapOf<String, MappedPolicy>>,
-
-    // STS accounts are loaded on demand and not via the periodic IAM reload.
-    // map of STS access key to credentials
-    pub iamSTSAccountsMap: HashMap<String, UserIdentity>,
-    // map of STS access key to policy names
-    pub iamSTSPolicyMap: Arc<xsync::MapOf<String, MappedPolicy>>,
-
-    // map of group names to group info
-    pub iamGroupsMap: HashMap<String, GroupInfo>,
-    // map of user names to groups they are a member of
-    pub iamUserGroupMemberships: HashMap<String, set::StringSet>,
-    // map of group names to policy names
-    pub iamGroupPolicyMap: Arc<xsync::MapOf<String, MappedPolicy>>,
-}
-
-pub fn newIamCache() -> iamCache {
-    iamCache {
-        updatedAt: time::Time::default(),
-        revisions: None,
-        iamPolicyDocsMap: HashMap::new(),
-        iamUsersMap: HashMap::new(),
-        iamUserPolicyMap: Arc::new(xsync::NewMapOf::<String, MappedPolicy>()),
-        iamSTSAccountsMap: HashMap::new(),
-        iamSTSPolicyMap: Arc::new(xsync::NewMapOf::<String, MappedPolicy>()),
-        iamGroupsMap: HashMap::new(),
-        iamUserGroupMemberships: HashMap::new(),
-        iamGroupPolicyMap: Arc::new(xsync::NewMapOf::<String, MappedPolicy>()),
-    }
-}
-
 /// registerIamAnyTypes registers the IAM persisted types (this file, cmd/iam-revision.go loadIAMRevision) with the
 /// dynamic `MarshalAny`/`UnmarshalAny` registry of `vendor::json`; idempotent, called by the stores before first use.
 pub fn registerIamAnyTypes() {
@@ -130,3 +88,4 @@ pub fn registerIamAnyTypes() {
         jsoniter::RegisterAny::<iamRevision>();
     });
 }
+pub use s3lite_ports::cmd::iam_cache::{iamCache, iamMappingLoader, newIamCache};

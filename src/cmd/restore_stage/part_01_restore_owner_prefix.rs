@@ -42,28 +42,6 @@ pub static restorePublicationDelays: Lazy<Vec<Duration>> = Lazy::new(|| {
 });
 
 
-// restoreOwner is the restore lock R of one version, held by a POST that
-// registers an attempt and then by the worker that runs it. ctx ends when the
-// lock is released or when its holder learns that it lost it.
-pub struct restoreOwner {
-    pub lk: Arc<dyn RWLocker>,
-    pub lkctx: LockContext,
-    pub ctx: Ctx,
-    pub cancel: Ctx,
-    pub once: std::sync::Once,
-}
-
-impl restoreOwner {
-    // release unlocks R once. It is a no-op on a nil owner (callers check Option).
-    pub fn release(&self) {
-        let o = self;
-        o.once.call_once(|| {
-            (o.cancel).cancel();
-            o.lk.Unlock(o.lkctx.clone());
-        });
-    }
-}
-
 // restoreOwnerResource is the name of the restore lock of a version. Bucket
 // names hold no slash, object names no ".." element, and the version ID has
 // a fixed form, so the name is unambiguous.
@@ -366,3 +344,4 @@ pub struct restorePublication {
     pub conv: Vec<FileInfo>,
     pub convKeys: HashSet<revisionKey>,
 }
+pub use s3lite_ports::cmd::engine_vocab::restoreOwner;

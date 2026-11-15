@@ -76,37 +76,6 @@ pub const deleteAllRetries: usize = 2;
 // bypasses the object lock would, must refuse the purge.
 pub static deleteAllBeforePlacement: parking_lot::RwLock<Option<Box<dyn Fn(&str, &str) + Send + Sync>>> = parking_lot::const_rwlock(None);
 
-// deleteAllMatch identifies the latest version that a batch expiry matched.
-#[derive(Clone, Default)]
-pub struct deleteAllMatch {
-    pub VersionID: String,
-    pub ModTime: crate::domain::kernel::gotime::Time,
-}
-
-impl deleteAllMatch {
-    // matches reports whether fi is the version m identifies.
-    pub fn matches(&self, fi: &FileInfo) -> bool {
-        deleteAllVersionID(&self.VersionID) == deleteAllVersionID(&fi.VersionID) && self.ModTime == fi.ModTime
-    }
-}
-
-// deleteAllResult is what a purge of all versions confirmed.
-#[derive(Clone, Default)]
-pub struct deleteAllResult {
-    // Latest is the latest version the purge approved.
-    pub Latest: ObjectInfo,
-    // Removed counts the versions, delete markers included, that are gone
-    // from every pool, Markers the delete markers among them. Free versions
-    // and further copies of a version do not count.
-    pub Removed: usize,
-    pub Markers: usize,
-    // Started: the purge began to delete. A failure after that can have
-    // removed copies that Removed does not count.
-    pub Started: bool,
-    // Complete: every approved version is gone, the latest included.
-    pub Complete: bool,
-}
-
 // time.Time.IsZero(): only Go's zero time (year 1, Jan 1 00:00:00 UTC) is zero; the 1970 epoch is a real time.
 pub(super) fn time_IsZero(t: &crate::domain::kernel::gotime::Time) -> bool {
     t.IsZero()
@@ -125,45 +94,6 @@ mod time_is_zero_tests {
         assert!(time_IsZero(&crate::domain::kernel::gotime::Time::default()));
         assert!(!time_IsZero(&t(0, 1)));
         assert!(!time_IsZero(&t(1_700_000_000, 0)));
-    }
-}
-
-// deleteAllVersionID returns versionID, "null" for the null version.
-pub fn deleteAllVersionID(versionID: &str) -> String {
-    if versionID == "" {
-        return nullVersionID.to_string();
-    }
-    versionID.to_string()
-}
-
-impl ObjectOptions {
-    // deleteAllInvalid returns why opts cannot ask for a purge of all versions.
-    // The purge is approved either as an ILM expiry or by a batch match, which
-    // also authorizes the versions it deletes, and it only deletes: it never
-    // creates a marker, addresses a single version, moves data or deletes a
-    // prefix.
-    pub fn deleteAllInvalid(&self) -> Result<()> {
-        let opts = self;
-        if !opts.DeleteAllVersions {
-            return Err(anyhow!("only a purge of all versions authorizes the versions it deletes"));
-        } else if opts.DeletePrefix || opts.DeletePrefixObject {
-            return Err(anyhow!("a purge of all versions is not a prefix delete"));
-        } else if opts.VersionID != "" {
-            return Err(anyhow!("a purge of all versions addresses no single version"));
-        } else if opts.DataMovement {
-            return Err(anyhow!("a purge of all versions moves no data"));
-        } else if opts.DeleteMarker || opts.Versioned || opts.VersionSuspended {
-            return Err(anyhow!("a purge of all versions creates no delete marker"));
-        } else if opts.ReplicationRequest || opts.InclFreeVersions || !opts.Transition.isZero() ||
-            opts.CheckPrecondFn.is_some() || opts.EvalMetadataFn.is_some() || opts.EvalRetentionBypassFn.is_some() ||
-            opts.Expiration.CheckedAllPools {
-            return Err(anyhow!("a purge of all versions takes no options of other deletes"));
-        } else if opts.Expiration.Expire == opts.DeleteAllLatest.is_some() {
-            return Err(anyhow!("a purge of all versions needs exactly one approval"));
-        } else if opts.DeleteAllLatest.is_some() != opts.deleteAllAuthorize.is_some() {
-            return Err(anyhow!("a batch purge of all versions, and only it, authorizes the versions it deletes"));
-        }
-        Ok(())
     }
 }
 
@@ -284,3 +214,4 @@ pub enum DeleteAllError {
 }
 
 s3lite_gostd::typed_error_copy!(DeleteAllError);
+pub use s3lite_ports::cmd::engine_vocab::{deleteAllMatch, deleteAllResult, deleteAllVersionID};

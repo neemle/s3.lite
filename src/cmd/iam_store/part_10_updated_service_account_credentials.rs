@@ -215,7 +215,7 @@ impl IAMStoreSys {
         });
 
         self.saveUserIdentity(ctx, &mut cache, accessKey, regUser, &mut u, vec![]).await?;
-        cache.updateUserWithClaims(accessKey, u.clone())?;
+        cache.updateUserWithClaims(accessKey, u.clone(), &extractJWTClaims)?;
 
         Ok(u.UpdatedAt.clone())
     }
@@ -317,7 +317,7 @@ impl IAMStoreSys {
             }
         }
         err?;
-        if let Err(err) = cache.updateUserWithClaims(accessKey, op.UserIdentity.clone()) {
+        if let Err(err) = cache.updateUserWithClaims(accessKey, op.UserIdentity.clone(), &extractJWTClaims) {
             // Stored but not cached: a lookup loads it.
             self.forgetCachedIdentity(cache, accessKey, userType);
             return Err(err);

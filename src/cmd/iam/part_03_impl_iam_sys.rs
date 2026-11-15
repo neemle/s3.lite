@@ -34,7 +34,7 @@ use super::*;
 impl IAMSys {
     /// Starts the watcher of the IAM config changes (iamStorageWatcher); supervised, a panic restarts the watch.
     pub fn startIAMWatcher(self: &Arc<Self>, ctx: &Ctx) {
-        let watcher = self.store().IAMStorageAPI.clone().as_etcd_watcher();
+        let watcher = self.store().IAMStorageAPI.clone().as_watcher();
         let Some(watcher) = watcher else { return };
         let (sys, ctx) = (self.clone(), ctx.clone());
         spawn_supervised("IAM config watcher", ctx.to_token().clone(), move || {
@@ -43,7 +43,7 @@ impl IAMSys {
         });
     }
 
-    async fn watchIAMConfig(&self, ctx: &Ctx, watcher: Arc<IAMEtcdStore>) {
+    async fn watchIAMConfig(&self, ctx: &Ctx, watcher: Arc<dyn IamConfigWatcher>) {
         let mut ch = watcher.watch(ctx, iamConfigPrefix);
         while let Some(event) = ch.recv().await {
             if let Err(err) = self.loadWatchedEvent(ctx, event).await {
