@@ -24,19 +24,10 @@ use crate::vendor::errors;
 use crate::vendor::io;
 use crate::vendor::os;
 use crate::vendor::path;
-use crate::vendor::pbzip2;
 use crate::vendor::s2;
 use crate::vendor::tar;
-use tokio_util::sync::CancellationToken;
 use crate::vendor::context::Context;
 
-// GOMAXPROCS(0)
-fn runtime_GOMAXPROCS() -> usize {
-    std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1)
-}
-
-// Max bzip2 concurrency across calls. 50% of GOMAXPROCS.
-pub static bz2Limiter: LazyLock<pbzip2::ConcurrencyPool> = LazyLock::new(|| pbzip2::CreateConcurrencyPool((runtime_GOMAXPROCS() + 1) / 2));
 
 pub fn detect(r: &mut bufio::Reader) -> format {
     let z = match r.Peek(4) {
@@ -166,8 +157,7 @@ pub type untarPutObjectFn = Arc<dyn Fn(Box<dyn Read + Send>, os::FileInfo, Strin
 pub async fn untar(ctx: &Context, r: Box<dyn Read + Send>, putObject: untarPutObjectFn, o: untarOptions) -> Result<()> {
     let mut bf = bufio::NewReader(r);
     let f = detect(&mut bf);
-    let mut ctx = ctx.clone();
-    let mut _cancel_guard = None;
+    let ctx = ctx.clone();
     let r: Box<dyn Read + Send> = match f {
         format::formatGzip => {
             let gz = flate2::read::MultiGzDecoder::new(bf);
@@ -183,19 +173,7 @@ pub async fn untar(ctx: &Context, r: Box<dyn Read + Send>, putObject: untarPutOb
             // defer dec.Close()
             Box::new(dec)
         }
-        format::formatBZ2 => {
-            let c = ctx.child_token();
-            _cancel_guard = Some(c.clone().drop_guard()); // defer cancel()
-            ctx = Context::from(c.clone());
-            Box::new(pbzip2::NewReader(
-                c,
-                bf,
-                pbzip2::DecompressionOptions(vec![
-                    pbzip2::BZConcurrency(((runtime_GOMAXPROCS() + 1) / 2) as i32),
-                    pbzip2::BZConcurrencyPool(bz2Limiter.clone()),
-                ]),
-            ))
-        }
+        format::formatBZ2 => Box::new(bzip2::read::MultiBzDecoder::new(bf)),
         format::formatLZ4 => Box::new(lz4_flex::frame::FrameDecoder::new(bf)),
         format::formatUnknown => Box::new(bf),
         _ => {

@@ -65,7 +65,6 @@ pub mod option;
 pub mod os;
 pub mod path;
 pub mod pb;
-pub mod pbzip2;
 pub mod pprof;
 pub mod procfs;
 pub mod prometheus;
