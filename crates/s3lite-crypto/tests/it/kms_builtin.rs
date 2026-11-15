@@ -1,0 +1,164 @@
+//! The static-key KMS (`MINIO_KMS_SECRET_KEY`): data keys, legacy ciphertexts, key management calls, metrics.
+use super::common::*;
+use aes_gcm::aead::{Aead, KeyInit, Payload};
+use hmac::{Hmac, Mac};
+use s3lite_crypto::internal::kms::{self, Context, CreateKeyRequest, DecryptRequest, GenerateKeyRequest, ListRequest, MACRequest, KMS};
+use sha2::Sha256;
+
+const KEY: [u8; 32] = [7u8; 32];
+
+fn ctx(pairs: &[(&str, &str)]) -> Context {
+    Context(meta(pairs))
+}
+
+async fn dek(k: &KMS, c: Context) -> kms::DEK {
+    k.GenerateKey(&mut GenerateKeyRequest { AssociatedData: c, ..Default::default() }).await.unwrap()
+}
+
+async fn decrypt(k: &KMS, ciphertext: &[u8], c: Context) -> anyhow::Result<Vec<u8>> {
+    k.Decrypt(&DecryptRequest { Name: "my-key".into(), Ciphertext: ciphertext.to_vec(), AssociatedData: c, ..Default::default() }).await
+}
+
+fn kms_err(e: &anyhow::Error) -> kms::Error {
+    e.downcast_ref::<kms::Error>().expect("a kms::Error").clone()
+}
+
+#[test]
+fn constructors_validate_the_key() {
+    assert!(text(&kms::NewBuiltin("k", &[1u8; 16]).err().unwrap()).contains("invalid key length 16"));
+    assert!(text(&kms::ParseSecretKey("no-colon").err().unwrap()).contains("invalid secret key format"));
+    assert!(kms::ParseSecretKey("k:!!!").is_err());
+    let k = kms::ParseSecretKey(&format!("my-key:{}", b64(&KEY))).unwrap();
+    assert_eq!((k.DefaultKey.as_str(), k.Type, k.Type.String().as_str()), ("my-key", kms::Builtin, "s3.lite builtin"));
+    assert_eq!((kms::MinKMS.String(), kms::MinKES.String(), kms::Type(9).String()), ("s3.lite KMS".into(), "s3.lite KES".into(), "!INVALID:9".into()));
+}
+
+#[tokio::test]
+async fn data_keys_round_trip_and_bind_the_context() {
+    let k = builtin();
+    let c = ctx(&[("bucket", "bucket/object")]);
+    let d = dek(&k, c.clone()).await;
+    assert_eq!((d.KeyID.as_str(), d.Plaintext.len(), d.Version), ("my-key", 32, 0));
+    assert_eq!(decrypt(&k, &d.Ciphertext, c).await.unwrap(), d.Plaintext);
+    let err = decrypt(&k, &d.Ciphertext, ctx(&[("bucket", "other")])).await.unwrap_err();
+    assert_eq!(kms_err(&err), kms::ErrDecrypt);
+    assert_ne!(dek(&k, Context::default()).await.Plaintext, d.Plaintext, "every data key is fresh");
+}
+
+#[tokio::test]
+async fn a_tampered_or_truncated_ciphertext_is_refused() {
+    let k = builtin();
+    let d = dek(&k, Context::default()).await;
+    for i in [0, d.Ciphertext.len() / 2, d.Ciphertext.len() - 1] {
+        let mut bad = d.Ciphertext.clone();
+        bad[i] ^= 1;
+        assert_eq!(kms_err(&decrypt(&k, &bad, Context::default()).await.unwrap_err()), kms::ErrDecrypt, "byte {i}");
+    }
+}
+
+/// Pins a real bug: a stored data key shorter than the 28 byte IV+nonce trailer made the slicing panic.
+#[tokio::test]
+async fn a_ciphertext_shorter_than_its_trailer_is_a_decrypt_error_not_a_panic() {
+    let k = builtin();
+    for len in [0usize, 1, 27] {
+        let err = decrypt(&k, &vec![0u8; len], Context::default()).await.unwrap_err();
+        assert_eq!(kms_err(&err), kms::ErrDecrypt, "len {len}");
+    }
+}
+
+#[tokio::test]
+async fn unknown_key_names_are_not_found() {
+    let k = builtin();
+    let err = k.GenerateKey(&mut GenerateKeyRequest { Name: "nope".into(), ..Default::default() }).await.unwrap_err();
+    assert_eq!(kms_err(&err), kms::ErrKeyNotFound);
+    let req = DecryptRequest { Name: "nope".into(), ..Default::default() };
+    assert_eq!(kms_err(&k.Decrypt(&req).await.unwrap_err()), kms::ErrKeyNotFound);
+}
+
+fn legacy_json(algorithm: &str, iv: &[u8], nonce: &[u8], bytes: &[u8]) -> Vec<u8> {
+    serde_json::to_vec(&serde_json::json!({ "aead": algorithm, "id": "my-key", "iv": b64(iv), "nonce": b64(nonce), "bytes": b64(bytes) })).unwrap()
+}
+
+#[tokio::test]
+async fn legacy_json_ciphertexts_with_aes_still_decrypt() {
+    let (iv, nonce) = ([3u8; 16], [4u8; 12]);
+    let mut prf = <Hmac<Sha256> as Mac>::new_from_slice(&KEY).unwrap();
+    prf.update(&iv);
+    let sealing = prf.finalize().into_bytes();
+    let aad = ctx(&[("a", "b")]).MarshalText().unwrap();
+    let ct = aes_gcm::Aes256Gcm::new_from_slice(&sealing).unwrap().encrypt(aes_gcm::Nonce::from_slice(&nonce), Payload { msg: &[0x5au8; 32], aad: &aad }).unwrap();
+    let json = legacy_json("AES-256-GCM-HMAC-SHA-256", &iv, &nonce, &ct);
+    assert_eq!(decrypt(&builtin(), &json, ctx(&[("a", "b")])).await.unwrap(), vec![0x5au8; 32]);
+    assert!(decrypt(&builtin(), &json, Context::default()).await.is_err());
+}
+
+#[tokio::test]
+async fn legacy_json_ciphertexts_with_chacha_still_decrypt() {
+    use chacha20poly1305::ChaCha20Poly1305;
+    let (iv, nonce) = ([5u8; 16], [6u8; 12]);
+    let sealing = chacha20::hchacha::<chacha20::cipher::consts::U10>((&KEY).into(), (&iv).into());
+    let aad = Context::default().MarshalText().unwrap();
+    let ct = ChaCha20Poly1305::new_from_slice(sealing.as_slice()).unwrap().encrypt(chacha20poly1305::Nonce::from_slice(&nonce), Payload { msg: &[0x6bu8; 32], aad: &aad }).unwrap();
+    let json = legacy_json("ChaCha20Poly1305", &iv, &nonce, &ct);
+    assert_eq!(decrypt(&builtin(), &json, Context::default()).await.unwrap(), vec![0x6bu8; 32]);
+}
+
+#[tokio::test]
+async fn malformed_legacy_json_is_a_decrypt_error() {
+    let k = builtin();
+    let bad_alg = legacy_json("DES", &[0u8; 16], &[0u8; 12], b"x");
+    let short_iv = legacy_json("ChaCha20Poly1305", &[0u8; 8], &[0u8; 12], b"x");
+    for ciphertext in [bad_alg, short_iv, b"{not json}".to_vec(), b"{}".to_vec()] {
+        let err = decrypt(&k, &ciphertext, Context::default()).await.unwrap_err();
+        assert_eq!(kms_err(&err), kms::ErrDecrypt, "{}", String::from_utf8_lossy(&ciphertext));
+    }
+}
+
+#[tokio::test]
+async fn mac_is_hmac_sha256_of_the_message() {
+    let k = builtin();
+    let got = k.MAC(&mut MACRequest { Message: b"message".to_vec(), ..Default::default() }).await.unwrap();
+    let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(&KEY).unwrap();
+    mac.update(b"message");
+    assert_eq!(got, mac.finalize().into_bytes().to_vec());
+}
+
+#[tokio::test]
+async fn key_management_is_limited_to_the_single_key() {
+    let k = builtin();
+    let create = |name: &str| CreateKeyRequest { Name: name.into() };
+    assert_eq!(kms_err(&k.CreateKey(&create("my-key")).await.unwrap_err()), kms::ErrKeyExists);
+    assert_eq!(kms_err(&k.CreateKey(&create("another")).await.unwrap_err()), kms::ErrNotSupported);
+    assert_eq!(kms_err(&k.APIs().await.unwrap_err()), kms::ErrNotSupported);
+    assert_eq!(k.Version().await.unwrap(), "v1");
+}
+
+#[tokio::test]
+async fn list_keys_filters_by_prefix_and_resolves_the_wildcard() {
+    let k = builtin();
+    let list = |p: &str, c: &str| ListRequest { Prefix: p.into(), ContinueAt: c.into(), Limit: 0 };
+    let names = |r: (Vec<s3lite_madmin::KMSKeyInfo>, String)| r.0.into_iter().map(|i| i.Name).collect::<Vec<_>>();
+    assert_eq!(names(k.ListKeys(&mut list("*", "")).await.unwrap()), vec!["my-key"]);
+    assert_eq!(names(k.ListKeys(&mut list("my", "")).await.unwrap()), vec!["my-key"]);
+    assert!(names(k.ListKeys(&mut list("zzz", "")).await.unwrap()).is_empty());
+    assert!(names(k.ListKeys(&mut list("", "zzz")).await.unwrap()).is_empty());
+}
+
+#[tokio::test]
+async fn status_reports_the_builtin_endpoint_online() {
+    let st = builtin().Status().await.unwrap();
+    assert_eq!((st.Name.as_str(), st.DefaultKeyID.as_str()), ("s3.lite builtin", "my-key"));
+    assert_eq!(st.Endpoints.get("127.0.0.1"), Some(&s3lite_madmin::ItemOnline));
+}
+
+#[tokio::test]
+async fn metrics_count_successes_and_defined_errors() {
+    let k = builtin();
+    let d = dek(&k, Context::default()).await;
+    decrypt(&k, &d.Ciphertext, Context::default()).await.unwrap();
+    decrypt(&k, &d.Ciphertext, ctx(&[("x", "y")])).await.unwrap_err();
+    let m = k.Metrics().await.unwrap();
+    assert_eq!((m.ReqOK, m.ReqErr, m.ReqFail), (2, 1, 0));
+    let slowest = *m.Latency.keys().max().unwrap();
+    assert_eq!(m.Latency[&slowest], 3, "the cumulative histogram ends with every request");
+}

@@ -172,6 +172,10 @@ impl conn for secretKey {
 
         const randSize: usize = 28;
         let (ciphertext, keyType) = parseCiphertext(&req.Ciphertext);
+        if ciphertext.len() < randSize {
+            // A stored data key without its IV/nonce trailer cannot be authentic (the slicing below would panic).
+            return Err(ErrDecrypt.into());
+        }
         let (ciphertext, random) = (
             &ciphertext[..ciphertext.len() - randSize],
             &ciphertext[ciphertext.len() - randSize..],
