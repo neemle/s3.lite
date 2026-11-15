@@ -4,7 +4,6 @@ use crate::prelude::*;
 use crate::vendor::context::Context;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU64, Ordering};
 use crate::vendor::errors;
-use crate::vendor::strconv;
 use crate::vendor::net_http::{self as http, Request};
 use crate::vendor::mux;
 use crate::s3_client as s3client;
@@ -149,14 +148,14 @@ impl objectAPIHandlers {
             // proxy HEAD to replication target if active-active replication configured on bucket
             let proxytgts = getProxyTargets(&ctx, bucket, object, &opts).await;
             if !proxytgts.Empty() && authorizeVersionedRequestWithPotentialTags(&ctx, r, policy::GetObjectAction, &opts.VersionID).await == ErrNone {
-                globalReplicationStats.Load().incProxy(bucket, headObjectAPI, false);
+                currentReplicationStats().incProxy(bucket, headObjectAPI, false);
                 let oi: ObjectInfo;
                 (oi, proxy) = proxyHeadToReplicationTarget(&ctx, bucket, object, rs.as_ref(), &opts, &proxytgts).await;
                 if proxy.Proxy && proxy.Err.is_none() {
                     objInfo = oi;
                 }
                 if proxy.Err.is_some() {
-                    globalReplicationStats.Load().incProxy(bucket, headObjectAPI, true);
+                    currentReplicationStats().incProxy(bucket, headObjectAPI, true);
                 }
             }
         }
@@ -197,7 +196,7 @@ impl objectAPIHandlers {
             // if present set the headers, no idea why AWS S3 sets these headers.
             if objInfo.VersionID != "" && objInfo.DeleteMarker {
                 w.Header().insert(xhttp::AmzVersionID.to_string(), vec![objInfo.VersionID.clone()]);
-                w.Header().insert(xhttp::AmzDeleteMarker.to_string(), vec![strconv::FormatBool(objInfo.DeleteMarker)]);
+                w.Header().insert(xhttp::AmzDeleteMarker.to_string(), vec![objInfo.DeleteMarker.to_string()]);
             }
 
             QueueReplicationHeal(&ctx, bucket, objInfo.clone(), 0).await;

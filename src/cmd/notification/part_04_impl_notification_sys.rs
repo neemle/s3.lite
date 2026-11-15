@@ -77,7 +77,7 @@ impl NotificationSys {
     // DeleteBucketMetadata - calls DeleteBucketMetadata call on all peers
     pub async fn DeleteBucketMetadata(&self, ctx: &Context, bucketName: &str) {
         let sys = self;
-        globalReplicationStats.Load().Delete(bucketName);
+        currentReplicationStats().Delete(bucketName);
         globalBucketMetadataSys.Remove(&[bucketName.to_string()]);
         globalBucketTargetSys.Delete(bucketName);
         globalEventNotifier.RemoveNotification(bucketName);
@@ -132,7 +132,7 @@ impl NotificationSys {
             }
         }
 
-        let replicationStatsList = globalReplicationStats.Load().GetAll();
+        let replicationStatsList = currentReplicationStats().GetAll();
         let mut bucketStatsMap = BucketStatsMap {
             Stats: HashMap::with_capacity(replicationStatsList.len()),
             Timestamp: UTCNow(),
@@ -140,7 +140,7 @@ impl NotificationSys {
         for (k, replicationStats) in replicationStatsList.iter() {
             bucketStatsMap.Stats.insert(k.clone(), BucketStats {
                 ReplicationStats: replicationStats.clone(),
-                ProxyStats: globalReplicationStats.Load().getProxyStats(k),
+                ProxyStats: currentReplicationStats().getProxyStats(k),
                 ..Default::default()
             });
         }
@@ -177,7 +177,7 @@ impl NotificationSys {
             }
         }
         let mut bucketStats = std::mem::take(&mut *bucketStats.lock().unwrap());
-        if let Some(st) = globalReplicationStats.Load().into_option() {
+        if let Some(st) = globalReplicationStats.load_full() {
             bucketStats.push(BucketStats {
                 ReplicationStats: st.Get(bucketName),
                 QueueStats: ReplicationQueueStats { Nodes: vec![st.getNodeQueueStats(bucketName)], ..Default::default() },
@@ -215,7 +215,7 @@ impl NotificationSys {
             }
         }
         let mut siteStats = std::mem::take(&mut *siteStats.lock().unwrap());
-        siteStats.push(globalReplicationStats.Load().getSRMetricsForNode());
+        siteStats.push(currentReplicationStats().getSRMetricsForNode());
         siteStats
     }
 

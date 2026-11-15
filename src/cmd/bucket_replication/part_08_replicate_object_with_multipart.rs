@@ -282,7 +282,12 @@ pub const ReplicateHeal: &str = "replicate:heal";
 pub const ReplicateHealDelete: &str = "replicate:heal:delete";
 
 pub static globalReplicationPool: Lazy<once::Singleton<ReplicationPool>> = Lazy::new(|| once::NewSingleton::<ReplicationPool>());
-pub static globalReplicationStats: Lazy<crate::vendor::sync_atomic::Pointer<ReplicationStats>> = Lazy::new(|| Default::default()); // atomic.Pointer[ReplicationStats]
+pub static globalReplicationStats: arc_swap::ArcSwapOption<ReplicationStats> = arc_swap::ArcSwapOption::const_empty();
+
+/// The process-wide replication stats; panics when `initBackgroundReplication` has not run yet.
+pub fn currentReplicationStats() -> Arc<ReplicationStats> {
+    globalReplicationStats.load_full().expect("replication stats not initialised")
+}
 
 /// ReplicationPool describes replication pool
 // Rust shape notes: Go channels are tokio mpsc (Sender kept in the field, shared Receiver behind an async Mutex

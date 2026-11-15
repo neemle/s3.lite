@@ -44,7 +44,6 @@ chrono = { workspace = true, features = ["serde"] }
 regex = { workspace = true }
 once_cell = { workspace = true }
 parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
-arc-swap = { workspace = true }
 reed-solomon-erasure = { workspace = true, optional = true }
 zstd = { workspace = true, optional = true }
 flate2 = { workspace = true }

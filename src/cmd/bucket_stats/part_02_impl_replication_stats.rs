@@ -12,8 +12,7 @@ impl ReplicationStats {
         let mut qs = ReplQNodeStats::default();
         qs.NodeName = globalLocalNodeName.read().clone();
         qs.Uptime = UTCNow().timestamp() - chrono::DateTime::<chrono::Utc>::from(*globalBootTime).timestamp();
-        let grs = globalReplicationStats.Load();
-        if let Some(grs) = grs.into_option() {
+        if let Some(grs) = globalReplicationStats.load_full() {
             qs.ActiveWorkers = grs.ActiveWorkers();
         } else {
             qs.ActiveWorkers = ActiveWorkerStat::default();
@@ -123,7 +122,7 @@ impl ReplicationStats {
         let mut qs = ReplQNodeStats::default();
         qs.NodeName = globalLocalNodeName.read().clone();
         qs.Uptime = UTCNow().timestamp() - chrono::DateTime::<chrono::Utc>::from(*globalBootTime).timestamp();
-        qs.ActiveWorkers = globalReplicationStats.Load().unwrap().ActiveWorkers();
+        qs.ActiveWorkers = currentReplicationStats().ActiveWorkers();
         qs.XferStats = HashMap::new();
         qs.QStats = r.qCache.getSiteStats();
         qs.MRFStats = r.mrfStats.Snapshot();

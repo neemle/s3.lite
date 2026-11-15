@@ -109,9 +109,9 @@ impl objectAPIHandlers {
                             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
                             return;
                         }
-                        globalReplicationStats.Load().incProxy(&bucket, putObjectTaggingAPI, false);
+                        currentReplicationStats().incProxy(&bucket, putObjectTaggingAPI, false);
                         if let Some(perr) = perr.Err.as_ref() {
-                            globalReplicationStats.Load().incProxy(&bucket, putObjectTaggingAPI, true);
+                            currentReplicationStats().incProxy(&bucket, putObjectTaggingAPI, true);
                             writeErrorResponse(&ctx, w, toAPIError(&ctx, &**perr), &r.URL);
                             return;
                         }
@@ -256,9 +256,9 @@ impl objectAPIHandlers {
                         writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
                         return;
                     }
-                    globalReplicationStats.Load().incProxy(&bucket, removeObjectTaggingAPI, false);
+                    currentReplicationStats().incProxy(&bucket, removeObjectTaggingAPI, false);
                     if let Some(perr) = perr.Err.as_ref() {
-                        globalReplicationStats.Load().incProxy(&bucket, removeObjectTaggingAPI, true);
+                        currentReplicationStats().incProxy(&bucket, removeObjectTaggingAPI, true);
                         writeErrorResponse(&ctx, w, toAPIError(&ctx, &**perr), &r.URL);
                         return;
                     }

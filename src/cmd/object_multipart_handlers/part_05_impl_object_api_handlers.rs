@@ -229,7 +229,7 @@ impl objectAPIHandlers {
                 Err(e) => (0, Some(e)),
             };
             let bucketD = bucket.clone();
-            scopeguard::defer! { globalReplicationStats.Load().UpdateReplicaStat(&bucketD, actualSize); }
+            scopeguard::defer! { currentReplicationStats().UpdateReplicaStat(&bucketD, actualSize); }
         }
 
         // Get object location.

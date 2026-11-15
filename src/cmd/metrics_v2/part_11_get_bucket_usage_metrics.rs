@@ -53,7 +53,7 @@ pub fn getBucketUsageMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
 
         let mut bucketReplStats: HashMap<String, BucketStats> = HashMap::new();
         if !globalSiteReplicationSys.isEnabled() {
-            bucketReplStats = globalReplicationStats.Load().unwrap().getAllLatest(&dataUsageInfo.BucketsUsage).await.unwrap_or_default();
+            bucketReplStats = currentReplicationStats().getAllLatest(&dataUsageInfo.BucketsUsage).await.unwrap_or_default();
         }
         let mut buckets = mapKeysSorted(&dataUsageInfo.BucketsUsage);
         if buckets.len() > v2MetricsMaxBuckets {

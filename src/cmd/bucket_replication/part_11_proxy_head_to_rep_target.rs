@@ -342,7 +342,7 @@ pub fn scheduleReplicationDelete(ctx: &Context, dv: DeletedObjectReplicationInfo
         pool.queueReplicaDeleteTask(dv.clone());
     }
     // ReplicationStats.Update is async in the port (site replication stats); this function is not, so the updates run as a task.
-    if let Some(stats) = globalReplicationStats.Load().into_option() {
+    if let Some(stats) = globalReplicationStats.load_full() {
         let bucket = dv.Bucket.clone();
         let infos: Vec<replicatedTargetInfo> = dv.DeletedObject.ReplicationState.Targets.keys().map(|arn| replicatedTargetInfo { Arn: arn.clone(), Size: 0, Duration: Duration::from_secs(0), OpType: replication::DeleteReplicationType, ..Default::default() }).collect();
         tokio::spawn(async move {

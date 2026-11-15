@@ -5301,7 +5301,6 @@ dependencies = [
  "aes 0.8.4",
  "aes-gcm 0.10.3",
  "anyhow",
- "arc-swap",
  "async-trait",
  "axum",
  "base64 0.22.1",

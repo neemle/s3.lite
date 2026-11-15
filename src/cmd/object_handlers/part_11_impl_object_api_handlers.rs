@@ -176,7 +176,7 @@ impl objectAPIHandlers {
                             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
                             return;
                         }
-                        globalReplicationStats.Load().incProxy(&bucket, getObjectTaggingAPI, false);
+                        currentReplicationStats().incProxy(&bucket, getObjectTaggingAPI, false);
                         // proxy to replication target if site replication is in place.
                         let rr: &Request = &*r;
                         let (tags, gerr, s3Error) = proxyGetTaggingToRepTarget(&ctx, &bucket, &object, &opts, &proxytgts, rr, policy::GetObjectTaggingAction).await;
@@ -185,7 +185,7 @@ impl objectAPIHandlers {
                             return;
                         }
                         if gerr.Err.is_some() || tags.is_none() {
-                            globalReplicationStats.Load().incProxy(&bucket, getObjectTaggingAPI, true);
+                            currentReplicationStats().incProxy(&bucket, getObjectTaggingAPI, true);
                             writeErrorResponse(&ctx, w, toAPIError(&ctx, &**gerr.Err.as_ref().unwrap()), &r.URL);
                             return;
                         } // overlay tags from peer site.

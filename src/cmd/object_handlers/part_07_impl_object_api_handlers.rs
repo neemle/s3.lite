@@ -4,8 +4,6 @@ use crate::prelude::*;
 use crate::vendor::context::Context;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU64, Ordering};
 use crate::vendor::io;
-use crate::vendor::strconv;
-use crate::vendor::strings;
 use crate::vendor::net_http::{self as http, Request};
 use crate::vendor::mux;
 use crate::s3_client as s3client;
@@ -103,10 +101,10 @@ impl objectAPIHandlers {
                     writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrMissingContentLength), &r.URL);
                     return;
                 }
-                size = match strconv::ParseInt(&sizeStr[0], 10, 64) {
+                size = match sizeStr[0].parse::<i64>() {
                     Ok(s) => s,
                     Err(err) => {
-                        writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
+                        writeErrorResponse(&ctx, w, toAPIError(&ctx, &anyhow::Error::from(err)), &r.URL);
                         return;
                     }
                 };
@@ -223,7 +221,7 @@ impl objectAPIHandlers {
             metadata.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicaStatus), replication::Replica.to_string());
             metadata.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicaTimestamp), UTCNow().Format(time::RFC3339Nano));
             let (bucketD, sizeD) = (bucket.clone(), size);
-            scopeguard::defer! { globalReplicationStats.Load().UpdateReplicaStat(&bucketD, sizeD); }
+            scopeguard::defer! { currentReplicationStats().UpdateReplicaStat(&bucketD, sizeD); }
         } else {
             metadata.remove(xhttp::AmzBucketReplicationStatus);
         }
@@ -266,7 +264,7 @@ impl objectAPIHandlers {
         if !rawSSECReplica && isCompressible(&r.Header, &object) && size > minCompressibleSize {
             // Storing the compression metadata.
             metadata.insert(format!("{}compression", ReservedMetadataPrefix), compressionAlgorithmV2.to_string());
-            metadata.insert(format!("{}actual-size", ReservedMetadataPrefix), strconv::FormatInt(size, 10));
+            metadata.insert(format!("{}actual-size", ReservedMetadataPrefix), size.to_string());
 
             let mut actualReader = match hash::NewReader(&ctx, reader.boxed(), size, &md5hex, &sha256hex, actualSize) {
                 Ok(rd) => rd,
@@ -507,14 +505,14 @@ impl objectAPIHandlers {
                 if let Some(kmsCtx) = objInfo.UserDefined.get(crypto::MetaContext) {
                     w.Header().Set(xhttp::AmzServerSideEncryptionKmsContext, kmsCtx);
                 }
-                if objInfo.ETag.len() >= 32 && strings::Count(&objInfo.ETag, "-") != 1 {
+                if objInfo.ETag.len() >= 32 && objInfo.ETag.matches("-").count() != 1 {
                     objInfo.ETag = objInfo.ETag[objInfo.ETag.len() - 32..].to_string();
                 }
             } else if kind == crypto::SSEC {
                 w.Header().Set(xhttp::AmzServerSideEncryptionCustomerAlgorithm, &r.Header.Get(xhttp::AmzServerSideEncryptionCustomerAlgorithm));
                 w.Header().Set(xhttp::AmzServerSideEncryptionCustomerKeyMD5, &r.Header.Get(xhttp::AmzServerSideEncryptionCustomerKeyMD5));
 
-                if objInfo.ETag.len() >= 32 && strings::Count(&objInfo.ETag, "-") != 1 {
+                if objInfo.ETag.len() >= 32 && objInfo.ETag.matches("-").count() != 1 {
                     objInfo.ETag = objInfo.ETag[objInfo.ETag.len() - 32..].to_string();
                 }
             }

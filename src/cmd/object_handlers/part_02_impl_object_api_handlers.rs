@@ -5,7 +5,6 @@ use crate::vendor::context::Context;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU64, Ordering};
 use crate::vendor::errors;
 use crate::vendor::io;
-use crate::vendor::strconv;
 use crate::vendor::net_http::{self as http, Request};
 use crate::s3_client as s3client;
 use crate::s3_client::pkg::credentials;
@@ -187,13 +186,13 @@ impl objectAPIHandlers {
             if (isErrObjectNotFound(err) || isErrVersionNotFound(err) || isErrReadQuorum(err)) && (gr.is_none() || !gr.as_ref().unwrap().ObjInfo.DeleteMarker) && !errInfo.as_ref().map(|i| i.DeleteMarker).unwrap_or(false) {
                 let proxytgts = getProxyTargets(&ctx, bucket, object, &opts).await;
                 if !proxytgts.Empty() && authorizeVersionedRequestWithPotentialTags(&ctx, r, policy::GetObjectAction, &opts.VersionID).await == ErrNone {
-                    globalReplicationStats.Load().incProxy(bucket, getObjectAPI, false);
+                    currentReplicationStats().incProxy(bucket, getObjectAPI, false);
                     // proxy to replication target if active-active replication is in place.
                     match proxyGetToReplicationTarget(&ctx, bucket, object, rs.as_ref(), r.Header.clone(), opts.clone(), &proxytgts).await {
                         (rd, px, pe) => { reader = rd; proxy = px; perr = pe; }
                     }
                     if let Some(perr) = perr.as_ref() {
-                        globalReplicationStats.Load().incProxy(bucket, getObjectAPI, true);
+                        currentReplicationStats().incProxy(bucket, getObjectAPI, true);
                         let proxyGetErr = ErrorRespToObjectError(perr, &[bucket, object]);
                         if !isErrBucketNotFound(&proxyGetErr) && !isErrObjectNotFound(&proxyGetErr) && !isErrVersionNotFound(&proxyGetErr) &&
                             !isErrPreconditionFailed(&proxyGetErr) && !isErrInvalidRange(&proxyGetErr) {
@@ -250,7 +249,7 @@ impl objectAPIHandlers {
                     // if present set the headers, no idea why AWS S3 sets these headers.
                     if grInfo.VersionID != "" && grInfo.DeleteMarker {
                         w.Header().insert(xhttp::AmzVersionID.to_string(), vec![grInfo.VersionID.clone()]);
-                        w.Header().insert(xhttp::AmzDeleteMarker.to_string(), vec![strconv::FormatBool(grInfo.DeleteMarker)]);
+                        w.Header().insert(xhttp::AmzDeleteMarker.to_string(), vec![grInfo.DeleteMarker.to_string()]);
                     }
                     QueueReplicationHeal(&ctx, bucket, grInfo.clone(), 0).await;
                 }
