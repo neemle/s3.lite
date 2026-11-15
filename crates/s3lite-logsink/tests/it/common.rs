@@ -170,6 +170,11 @@ pub struct Server {
 }
 
 pub fn server(status: u16) -> Server {
+    server_delayed(status, std::time::Duration::ZERO)
+}
+
+/// Like `server`, but waits `delay` before answering (a request that is in flight for a while).
+pub fn server_delayed(status: u16, delay: std::time::Duration) -> Server {
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/logs", l.local_addr().unwrap());
     let reqs = Arc::new(Mutex::new(Vec::new()));
@@ -177,13 +182,13 @@ pub fn server(status: u16) -> Server {
     std::thread::spawn(move || {
         for conn in l.incoming().flatten() {
             let r3 = r2.clone();
-            std::thread::spawn(move || serve(conn, r3, status));
+            std::thread::spawn(move || serve(conn, r3, status, delay));
         }
     });
     Server { url, reqs }
 }
 
-fn serve(mut conn: std::net::TcpStream, reqs: Arc<Mutex<Vec<Req>>>, status: u16) {
+fn serve(mut conn: std::net::TcpStream, reqs: Arc<Mutex<Vec<Req>>>, status: u16, delay: std::time::Duration) {
     let mut buf: Vec<u8> = Vec::new();
     let mut chunk = [0u8; 4096];
     loop {
@@ -210,6 +215,7 @@ fn serve(mut conn: std::net::TcpStream, reqs: Arc<Mutex<Vec<Req>>>, status: u16)
         let body = String::from_utf8_lossy(&buf[split + 4..split + 4 + len]).to_string();
         buf.drain(..split + 4 + len);
         reqs.lock().push(Req { head, body });
+        std::thread::sleep(delay);
         let resp = format!("HTTP/1.1 {} X\r\nContent-Length: 0\r\n\r\n", status);
         if conn.write_all(resp.as_bytes()).is_err() {
             return;

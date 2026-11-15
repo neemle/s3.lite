@@ -278,15 +278,22 @@ impl Target {
         match &result {
             Err(err) => {
                 if xnet::IsNetworkOrHostDown(err, false) {
-                    self.status.store(statusOffline, Ordering::SeqCst);
+                    self.setStatusUnlessClosed(statusOffline);
                 }
                 self.failedMessages.fetch_add(payloadCount as i64, Ordering::SeqCst);
             }
             Ok(()) => {
-                self.status.store(statusOnline, Ordering::SeqCst);
+                self.setStatusUnlessClosed(statusOnline);
             }
         }
         result
+    }
+
+    // setStatusUnlessClosed records the result of a send. A send that was in flight while Cancel ran must not turn the
+    // closed target back into an online one (it would then keep its entries instead of handing them to the migrate
+    // target, and drop them once its queue is closed).
+    pub(super) fn setStatusUnlessClosed(&self, status: i32) {
+        let _ = self.status.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |cur| if cur == statusClosed { None } else { Some(status) });
     }
 
     pub(super) async fn send_(&self, ctx: CancellationToken, payload: &[u8], payloadCount: isize, payloadType: &str, timeout: Duration) -> Result<()> {

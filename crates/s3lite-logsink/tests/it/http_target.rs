@@ -1,6 +1,6 @@
 //! The http (webhook) sink against a local HTTP server: delivery, batching, headers, failure counting, buffering,
 //! persistence through a queue directory, migration to a re-configured target.
-use crate::common::{clean, ctx, server, wait_for, Server};
+use crate::common::{clean, ctx, server, server_delayed, wait_for, Server};
 use s3lite_kernel::domain::kernel::net as xnet;
 use s3lite_logsink::internal::logger::target::http;
 use s3lite_logsink::internal::logger::{self as logger, LogSink};
@@ -224,4 +224,22 @@ fn a_batch_size_of_zero_is_raised_to_one_and_large_batches_use_fewer_workers() {
     http::CreateOrAdjustGlobalBuffer(&b, &b2);
     assert_eq!(http::logChBuffers.lock().get("minio-http-t12").unwrap().1.capacity(), Some(10 + 200 * 4));
     http::logChBuffers.lock().remove("minio-http-t12");
+}
+
+/// A send that finishes while `Cancel` runs must not turn the closed target back into an online one: it would keep
+/// its entries (and lose them when its queue is closed) instead of handing them to the replacement.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_send_in_flight_during_cancel_does_not_reopen_the_target() {
+    let _e = clean();
+    let srv = server_delayed(200, Duration::from_millis(500));
+    let old = http::New(config(&srv, "t13", 1)).unwrap();
+    let new = http::New(config(&srv, "t13", 1)).unwrap();
+    old.AssignMigrateTarget(new.clone());
+    old.Init(&ctx()).await.unwrap();
+    old.Send(CancellationToken::new(), json!({"inflight": true})).unwrap();
+    wait_for("the request to be in flight", || !srv.reqs.lock().is_empty());
+    stop(&old).await; // returns after the answer arrived and the worker is gone
+    assert!(!old.IsOnline(CancellationToken::new()), "the answer of the in-flight request must not set the closed target online");
+    old.Send(CancellationToken::new(), json!({"after": true})).unwrap();
+    assert_eq!(new.Stats().QueueLength, 1, "a closed target hands entries to its replacement");
 }

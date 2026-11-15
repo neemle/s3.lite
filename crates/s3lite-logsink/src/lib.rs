@@ -65,6 +65,9 @@
 //! * The first http target of a name had no global hand-over buffer and its worker `unwrap`ped the missing entry
 //!   (the buffer was only created when a target was *re-configured*): the worker died and `Cancel` then waited for it
 //!   forever. The worker now selects on a never-written channel, like Go's receive from a nil channel.
+//! * A request that was in flight while `Cancel` ran set the closed http target back to `online` when it finished (the
+//!   status was stored unconditionally); the target then kept entries instead of handing them to its replacement and
+//!   dropped them once its queue was closed. The result of a send no longer overwrites `closed`.
 //! * The console sink used a poisoning `std` mutex and rejected entries without a trace, which dropped every error
 //!   log on the console in binaries without resolvable stack frames.
 //!
