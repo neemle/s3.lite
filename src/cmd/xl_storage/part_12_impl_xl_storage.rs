@@ -8,8 +8,7 @@ use tokio::sync::mpsc;
 use uuid::Uuid;
 use crate::vendor::context::{self, Context};
 use crate::vendor::os;
-use crate::vendor::path as pathutil;
-use crate::vendor::filepath;
+use crate::domain::kernel::pathx;
 use crate::madmin;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::replication;
@@ -33,7 +32,7 @@ impl xlStorage {
 
         let volumeDir = s.getVolDir(volume)?;
         let baseDir = pathJoin(&[&volumeDir, &(path.to_string() + slashSeparator)]);
-        let metaPath = pathutil::Join(&[baseDir.as_str(), xlStorageFormatFile]);
+        let metaPath = pathx::join(&[baseDir.as_str(), xlStorageFormatFile]);
         let buf = s.readAllData(ctx, volume, &volumeDir, &metaPath).await?;
         // defer metaDataPoolPut(buf)
 
@@ -48,7 +47,7 @@ impl xlStorage {
                 return Ok(());
             }
             // See if directory has a UUID name.
-            let base = filepath::Base(&name);
+            let base = pathx::base_os(&name);
             if Uuid::parse_str(&base).is_ok() {
                 foundDirs.insert(base);
             }

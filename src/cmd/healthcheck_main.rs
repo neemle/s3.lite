@@ -168,7 +168,7 @@ pub fn healthcheckTarget(rawURL: &str, address: &str, certsDirArg: &str) -> Resu
         host = "127.0.0.1".to_string();
     }
     let mut scheme = "http";
-    if isFile(&crate::vendor::filepath::Join(&[certsDirArg, publicCertFile])) && isFile(&crate::vendor::filepath::Join(&[certsDirArg, privateKeyFile])) {
+    if isFile(&crate::domain::kernel::pathx::join_os(&[certsDirArg, publicCertFile])) && isFile(&crate::domain::kernel::pathx::join_os(&[certsDirArg, privateKeyFile])) {
         scheme = "https";
     }
     return Ok(format!("{}://{}", scheme, net_JoinHostPort(&host, &port)));
@@ -265,9 +265,9 @@ pub fn healthcheckCertsDir(ctx: &cli::Context) -> String {
     } else if ctx.GlobalIsSet("certs-dir") {
         return ctx.GlobalString("certs-dir");
     } else if ctx.IsSet("config-dir") {
-        return crate::vendor::filepath::Join(&[ctx.String("config-dir").as_str(), certsDir]);
+        return crate::domain::kernel::pathx::join_os(&[ctx.String("config-dir").as_str(), certsDir]);
     } else if ctx.GlobalIsSet("config-dir") {
-        return crate::vendor::filepath::Join(&[ctx.GlobalString("config-dir").as_str(), certsDir]);
+        return crate::domain::kernel::pathx::join_os(&[ctx.GlobalString("config-dir").as_str(), certsDir]);
     }
     return defaultCertsDir.Get();
 }

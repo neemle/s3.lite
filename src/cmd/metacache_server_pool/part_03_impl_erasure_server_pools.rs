@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use crate::vendor::context::{self, Context};
-use crate::vendor::{errors, io, os, path};
+use crate::vendor::{errors, io, os};
 use super::super::metacache::metacache;
 use crate::internal::grid;
 use crate::internal::ioutil as xioutil;

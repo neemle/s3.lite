@@ -23,7 +23,7 @@ use crate::vendor::bufio;
 use crate::vendor::errors;
 use crate::vendor::io;
 use crate::vendor::os;
-use crate::vendor::path;
+use crate::domain::kernel::pathx;
 use crate::vendor::s2;
 use crate::vendor::tar;
 use crate::vendor::context::Context;
@@ -221,7 +221,7 @@ pub async fn untar(ctx: &Context, r: Box<dyn Read + Send>, putObject: untarPutOb
         };
 
         let mut name = header.Name.clone();
-        let cleaned = path::Clean(&name);
+        let cleaned = pathx::clean(&name);
         if cleaned == "." || cleaned == slashSeparator {
             continue;
         }
@@ -236,7 +236,7 @@ pub async fn untar(ctx: &Context, r: Box<dyn Read + Send>, putObject: untarPutOb
             }
             tar::TypeReg | tar::TypeChar | tar::TypeBlock | tar::TypeFifo | tar::TypeGNUSparse => {
                 // = regular
-                name = trimLeadingSlash(&path::Clean(&name));
+                name = trimLeadingSlash(&pathx::clean(&name));
             }
             _ => {
                 // ignore symlink'ed

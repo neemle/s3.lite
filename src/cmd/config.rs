@@ -7,7 +7,7 @@ use crate::internal::config;
 use crate::internal::kms;
 use crate::madmin;
 use crate::vendor::errors; // Go stdlib errors: Is / Join
-use crate::vendor::path; // path
+use crate::domain::kernel::pathx;
 
 pub const sysConfigPrefix: &str = "config";
 pub const sysConfigBucket: &str = const_format::concatcp!(sysMetaBucket, SlashSeparator, sysConfigPrefix);
@@ -29,7 +29,7 @@ pub async fn listServerConfigHistory(ctx: &Context, objAPI: &dyn ObjectLayer, wi
         let res = objAPI.ListObjects(ctx, ListObjectsArgs { bucket: sysMetaBucket, prefix: sysConfigHistoryPrefix, marker: &marker, delimiter: "", maxKeys: maxObjectList as i32 }).await?;
         for obj in res.Objects.iter() {
             let mut cfgEntry = madmin::ConfigHistoryEntry {
-                RestoreID: path::Base(&obj.Name).trim_end_matches(kvPrefix).to_string(),
+                RestoreID: pathx::base(&obj.Name).trim_end_matches(kvPrefix).to_string(),
                 CreateTime: obj.ModTime.clone(), // ModTime is createTime for config history entries.
                 ..Default::default()
             };
@@ -92,7 +92,7 @@ pub async fn saveServerConfigHistory(ctx: &Context, objAPI: &dyn ObjectLayer, kv
 
     if let Some(kmsInst) = GlobalKMS.read().clone() {
         kv = config::EncryptBytes(&kmsInst, &kv, &kms::Context::from([
-            (sysMetaBucket.to_string(), path::Join(&[sysMetaBucket, &historyFile])),
+            (sysMetaBucket.to_string(), pathx::join(&[sysMetaBucket, &historyFile])),
         ])).await?;
     }
     saveConfig(ctx, &objAPI, &historyFile, &kv).await
@@ -101,10 +101,10 @@ pub async fn saveServerConfigHistory(ctx: &Context, objAPI: &dyn ObjectLayer, kv
 pub async fn saveServerConfig<T: Serialize + ?Sized>(ctx: &Context, objAPI: &dyn ObjectLayer, cfg: &T) -> Result<()> {
     let mut data = serde_json::to_vec(cfg)?;
 
-    let configFile = path::Join(&[sysConfigPrefix, sysConfigFile]);
+    let configFile = pathx::join(&[sysConfigPrefix, sysConfigFile]);
     if let Some(kmsInst) = GlobalKMS.read().clone() {
         data = config::EncryptBytes(&kmsInst, &data, &kms::Context::from([
-            (sysMetaBucket.to_string(), path::Join(&[sysMetaBucket, &configFile])),
+            (sysMetaBucket.to_string(), pathx::join(&[sysMetaBucket, &configFile])),
         ])).await?;
     }
     saveConfig(ctx, &objAPI, &configFile, &data).await
@@ -115,7 +115,7 @@ pub async fn readServerConfig(ctx: &Context, objAPI: &dyn ObjectLayer, data: &[u
     let mut srvCfg = config::New();
     let mut data: Vec<u8> = data.to_vec();
     if data.len() == 0 {
-        let configFile = path::Join(&[sysConfigPrefix, sysConfigFile]);
+        let configFile = pathx::join(&[sysConfigPrefix, sysConfigFile]);
         data = match readConfig(ctx, &objAPI, &configFile).await {
             Ok(d) => d,
             Err(err) => {

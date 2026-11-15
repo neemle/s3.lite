@@ -27,5 +27,6 @@ pub mod workers;
 pub mod randreader;
 pub mod mimedb;
 pub mod url;
+pub mod pathx;
 pub mod net;
 pub mod dynamic_timeouts;

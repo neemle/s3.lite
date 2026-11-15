@@ -9,7 +9,7 @@ use crate::internal::logger;
 use crate::internal::mountinfo;
 use crate::pkg::env;
 use crate::pkg::net as xnet;
-use crate::vendor::filepath;
+use crate::domain::kernel::pathx;
 use crate::vendor::humanize;
 use super::*;
 
@@ -188,7 +188,7 @@ pub fn checkCrossDeviceMounts(endpoints: &Endpoints) -> Result<()> {
     let mut absPaths: Vec<String> = Vec::new();
     for endpoint in endpoints.iter() {
         if endpoint.IsLocal {
-            let absPath = filepath::Abs(&endpoint.URL.Path)?;
+            let absPath = pathx::abs(&endpoint.URL.Path)?;
             absPaths.push(absPath);
         }
     }

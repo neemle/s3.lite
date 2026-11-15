@@ -13,7 +13,7 @@ use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
 use crate::vendor::net_textproto as textproto;
 use crate::vendor::net_url as url;
-use crate::vendor::path;
+use crate::domain::kernel::pathx;
 use crate::vendor::runtime;
 use crate::vendor::strings;
 use crate::vendor::mux;
@@ -71,7 +71,7 @@ impl objectAPIHandlers {
         };
 
         // Make sure that the URL does not contain object name.
-        if bucket != path::Clean(&resource[1..]) {
+        if bucket != pathx::clean(&resource[1..]) {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrMethodNotAllowed), &r.URL);
             return;
         }

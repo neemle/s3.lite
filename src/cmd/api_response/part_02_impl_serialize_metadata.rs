@@ -14,7 +14,7 @@ use crate::vendor::context::{self, Context};
 use crate::vendor::xml as xml;
 use crate::vendor::net_http as http;
 use crate::vendor::net_url as url;
-use crate::vendor::path;
+use crate::domain::kernel::pathx;
 use super::*;
 
 // MarshalXML - StringMap marshals into XML.
@@ -213,7 +213,7 @@ pub fn getURLScheme(tls: bool) -> String {
 pub fn getObjectLocation(r: &http::Request, domains: &[String], bucket: &str, object: &str) -> String {
     // unit tests do not have host set.
     if r.Host == "" {
-        return path::Clean(&r.URL.Path);
+        return pathx::clean(&r.URL.Path);
     }
     let mut proto = handlers::GetSourceScheme(r);
     if proto == "" {
@@ -221,14 +221,14 @@ pub fn getObjectLocation(r: &http::Request, domains: &[String], bucket: &str, ob
     }
     let mut u = url::URL {
         Host: r.Host.clone(),
-        Path: path::Join(&[SlashSeparator, bucket, object]),
+        Path: pathx::join(&[SlashSeparator, bucket, object]),
         Scheme: proto,
         ..Default::default()
     };
     // If domain is set then we need to use bucket DNS style.
     for domain in domains.iter() {
         if r.Host.starts_with(&format!("{}.{}", bucket, domain)) {
-            u.Path = path::Join(&[SlashSeparator, object]);
+            u.Path = pathx::join(&[SlashSeparator, object]);
             break;
         }
     }

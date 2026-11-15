@@ -8,7 +8,7 @@ use crate::vendor::context::Context;
 use crate::vendor::xml;
 use crate::vendor::json;
 use crate::vendor::errors;
-use crate::vendor::path;
+use crate::domain::kernel::pathx;
 use crate::madmin;
 use crate::s3_client::pkg::tags;
 use crate::internal::bucket::cors;
@@ -148,7 +148,7 @@ impl BucketMetadata {
         }
 
         for legacyFile in legacyConfigs {
-            let configFile = path::Join(&[bucketMetaPrefix, &b.Name, legacyFile]);
+            let configFile = pathx::join(&[bucketMetaPrefix, &b.Name, legacyFile]);
 
             let (configData, info) = match readConfigWithMetadata(ctx, objectAPI, &configFile, ObjectOptions::default()).await {
                 Ok(v) => v,
@@ -215,7 +215,7 @@ impl BucketMetadata {
         b.Save(ctx, objectAPI).await?;
 
         for legacyFile in configs.keys() {
-            let configFile = path::Join(&[bucketMetaPrefix, &b.Name, legacyFile]);
+            let configFile = pathx::join(&[bucketMetaPrefix, &b.Name, legacyFile]);
             if let Err(err) = deleteConfig(ctx, objectAPI, &configFile).await {
                 if !errors::Is(&err, &errConfigNotFound) {
                     internalLogIf(ctx, err, &[logger::WarningKind]);
@@ -292,7 +292,7 @@ impl BucketMetadata {
         // Marshal the bucket metadata
         let data = b.MarshalMsg(data)?;
 
-        let configFile = path::Join(&[bucketMetaPrefix, &b.Name, bucketMetadataFile]);
+        let configFile = pathx::join(&[bucketMetaPrefix, &b.Name, bucketMetadataFile]);
         saveConfig(ctx, api, &configFile, &data).await
     }
 

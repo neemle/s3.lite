@@ -14,6 +14,7 @@ mod net;
 mod once;
 mod panics;
 mod pkg_misc;
+mod pathx;
 mod pubsub;
 mod ringbuffer;
 mod set;

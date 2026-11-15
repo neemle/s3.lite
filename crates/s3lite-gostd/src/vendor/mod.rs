@@ -21,7 +21,6 @@ pub mod dnscache;
 pub mod errors;
 pub mod etcd;
 pub mod expfmt;
-pub mod filepath;
 #[cfg(feature = "ftp")]
 pub mod ftp;
 pub mod go_metrics;
@@ -57,7 +56,6 @@ pub mod oidc;
 #[cfg(feature = "cloud")]
 pub mod option;
 pub mod os;
-pub mod path;
 pub mod procfs;
 pub mod prometheus;
 pub mod readahead;

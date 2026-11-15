@@ -15,8 +15,7 @@ use crate::vendor::context;
 use crate::vendor::os;
 use crate::vendor::klauspost_zip as zip;
 use crate::vendor::sio_go as sio;
-use crate::vendor::path;
-use crate::vendor::filepath;
+use crate::domain::kernel::pathx;
 use crate::madmin;
 use crate::madmin::estream;
 use crate::madmin::logger::log;
@@ -78,7 +77,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        file = filepath::ToSlash(&file);
+        file = pathx::to_slash(&file);
         // Reject attempts to traverse parent or absolute paths.
         if hasBadPathComponent(&volume) || hasBadPathComponent(&file) {
             writeErrorResponse(&r.Context(), w, errorCodes.ToAPIErr(ErrInvalidResourceName), &r.URL);
@@ -193,7 +192,7 @@ impl adminAPIHandlers {
             move |r: &mut dyn std::io::Read, host: &str, disk: &str, filename: &str, mut si: StatInfo| -> Result<()> {
                 let inspectZipW = inspectZipW_ref.get();
                 // Prefix host+disk
-                let mut filename = path::Join(&[host, disk, filename]);
+                let mut filename = pathx::join(&[host, disk, filename]);
                 if si.Dir {
                     filename += "/";
                     si.Size = 0;

@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use crate::vendor::net_http as http;
 use crate::vendor::humanize;
-use crate::vendor::path;
+use crate::domain::kernel::pathx;
 use crate::internal::grid;
 use crate::pkg::net as xnet;
 use crate::internal::amztime;
@@ -186,7 +186,7 @@ pub fn getRedirectLocation(r: &http::Request) -> Option<xnet::URL> {
         Err(_) => return None,
     };
     let (bucket, _) = path2BucketObject(&resource);
-    let redirect = redirectPrefixes.contains(path::Clean(&bucket).as_str());
+    let redirect = redirectPrefixes.contains(pathx::clean(&bucket).as_str());
     if redirect || resource == slashSeparator {
         if let Some(u) = globalBrowserRedirectURL.as_ref() {
             return Some((*u).clone());

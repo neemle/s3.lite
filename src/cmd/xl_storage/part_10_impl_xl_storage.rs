@@ -9,7 +9,7 @@ use uuid::Uuid;
 use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
 use crate::vendor::os;
-use crate::vendor::path as pathutil;
+use crate::domain::kernel::pathx;
 use crate::vendor::runtime;
 use crate::vendor::strings;
 use crate::vendor::jsoniter;
@@ -47,8 +47,8 @@ impl xlStorage {
                 }
             }
 
-            let srcFilePath = pathutil::Join(&[srcVolumeDir.as_str(), &pathJoin(&[srcPath, xlStorageFormatFile])]);
-            let dstFilePath = pathutil::Join(&[dstVolumeDir.as_str(), &pathJoin(&[dstPath, xlStorageFormatFile])]);
+            let srcFilePath = pathx::join(&[srcVolumeDir.as_str(), &pathJoin(&[srcPath, xlStorageFormatFile])]);
+            let dstFilePath = pathx::join(&[dstVolumeDir.as_str(), &pathJoin(&[dstPath, xlStorageFormatFile])]);
 
             let mut srcDataPath = String::new();
             let mut dstDataPath = String::new();
@@ -61,7 +61,7 @@ impl xlStorage {
                 // make sure to always use path.Join here, do not use pathJoin as
                 // it would additionally add `/` at the end and it comes in the
                 // way of renameAll(), parentDir creation.
-                dstDataPath = pathutil::Join(&[dstVolumeDir.as_str(), dstPath, &dataDir]);
+                dstDataPath = pathx::join(&[dstVolumeDir.as_str(), dstPath, &dataDir]);
             }
 
             checkPathLength(&srcFilePath)?;
@@ -212,7 +212,7 @@ impl xlStorage {
             // times relative to the object name.
             let mut skipParent = dstVolumeDir.clone();
             if dstBuf.len() > 0 {
-                skipParent = pathutil::Dir(&dstFilePath);
+                skipParent = pathx::dir(&dstFilePath);
             }
 
             let reqVID: String;
@@ -331,7 +331,7 @@ impl xlStorage {
                         // staged data was already gone, drop it and its parents while empty,
                         // otherwise they outlive the other objects there and are listed as an
                         // empty prefix. The trailing slash removes only an empty directory.
-                        let _ = s.deleteFile(&dstVolumeDir, &(pathutil::Dir(&dstFilePath) + SlashSeparator), false, false).await;
+                        let _ = s.deleteFile(&dstVolumeDir, &(pathx::dir(&dstFilePath) + SlashSeparator), false, false).await;
                         return Err(osErrToFileErr(Some(err)).unwrap());
                     }
                     diskHealthCheckOK(ctx, None);
@@ -371,7 +371,7 @@ impl xlStorage {
                     // object directory; drop it and its parents while empty. A moved
                     // data directory keeps it, since the trailing slash removes only an
                     // empty directory.
-                    let _ = s.deleteFile(&dstVolumeDir, &(pathutil::Dir(&dstFilePath) + SlashSeparator), false, false).await;
+                    let _ = s.deleteFile(&dstVolumeDir, &(pathx::dir(&dstFilePath) + SlashSeparator), false, false).await;
                     let mut err = osErrToFileErr(Some(err)).unwrap();
                     if errors::Is(&err, &errFileNotFound) {
                         // The staged xl.meta disappeared between staging and commit.
@@ -387,9 +387,9 @@ impl xlStorage {
                     // srcFilePath is some-times sysMetaTmpBucket, an attempt to
                     // remove the temporary folder is enough since at this point
                     // ideally all transaction should be complete.
-                    let _ = Remove(&pathutil::Dir(&srcFilePath));
+                    let _ = Remove(&pathx::dir(&srcFilePath));
                 } else {
-                    let _ = s.deleteFile(&srcVolumeDir, &pathutil::Dir(&srcFilePath), true, false).await;
+                    let _ = s.deleteFile(&srcVolumeDir, &pathx::dir(&srcFilePath), true, false).await;
                 }
                 Ok(())
             }.await;

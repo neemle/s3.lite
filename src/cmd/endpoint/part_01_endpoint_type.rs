@@ -9,11 +9,10 @@ use crate::internal::logger;
 use crate::internal::mountinfo;
 use crate::pkg::env;
 use crate::pkg::net as xnet;
-use crate::vendor::filepath;
 use crate::vendor::net;
 use crate::vendor::net_http as http;
 use crate::vendor::net_url as url;
-use crate::vendor::path;
+use crate::domain::kernel::pathx;
 use crate::vendor::runtime;
 use crate::vendor::strconv;
 use super::*;
@@ -224,7 +223,7 @@ pub fn NewEndpoint(arg: &str) -> Result<Endpoint> {
 
         // As this is path in the URL, we should use path package, not filepath package.
         // On MS Windows, filepath.Clean() converts into Windows path style ie `/foo` becomes `\foo`
-        u.Path = path::Clean(&u.Path);
+        u.Path = pathx::clean(&u.Path);
         if isEmptyPath(&u.Path) {
             return Err(anyhow!("empty or root path is not supported in URL endpoint"));
         }
@@ -244,7 +243,7 @@ pub fn NewEndpoint(arg: &str) -> Result<Endpoint> {
         // Another additional benefit here is that this style also
         // supports providing \\host\share support as well.
         if runtime::GOOS == globalWindowsOSName {
-            if filepath::VolumeName(&u.Path[1..]) != "" {
+            if pathx::volume_name(&u.Path[1..]) != "" {
                 u.Path = u.Path[1..].to_string();
             }
         }
@@ -255,11 +254,11 @@ pub fn NewEndpoint(arg: &str) -> Result<Endpoint> {
         if isHostIP(arg) {
             return Err(anyhow!("invalid URL endpoint format: missing scheme http or https"));
         }
-        let absArg = match filepath::Abs(arg) {
+        let absArg = match pathx::abs(arg) {
             Ok(a) => a,
             Err(err) => return Err(anyhow!("absolute path failed {}", err)),
         };
-        u = url::URL { Path: path::Clean(&absArg), ..Default::default() };
+        u = url::URL { Path: pathx::clean(&absArg), ..Default::default() };
         isLocal = true;
     }
 

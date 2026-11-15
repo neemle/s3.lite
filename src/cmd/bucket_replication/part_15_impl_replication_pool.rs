@@ -7,7 +7,7 @@ use once_cell::sync::Lazy;
 use tokio_util::sync::CancellationToken;
 use base64::Engine as _;
 use crate::vendor::context::{self, Context};
-use crate::vendor::path;
+use crate::domain::kernel::pathx;
 use crate::vendor::util::supervisor::spawn_supervised;
 use crate::vendor::errors;
 use crate::madmin;
@@ -133,7 +133,7 @@ impl ReplicationPool {
 /// load bucket resync metadata from disk
 pub async fn loadBucketResyncMetadata(ctx: &Context, bucket: &str, objAPI: Arc<dyn ObjectLayer>) -> Result<BucketReplicationResyncStatus> {
     let mut brs = newBucketResyncStatus(bucket);
-    let resyncDirPath = path::Join(&[bucketMetaPrefix, bucket, replicationDir]);
+    let resyncDirPath = pathx::join(&[bucketMetaPrefix, bucket, replicationDir]);
     let data = match readConfig(&GlobalContext, &objAPI, &pathJoin(&[&resyncDirPath, resyncFileName])).await {
         Ok(data) => data,
         Err(err) => {
@@ -181,7 +181,7 @@ pub async fn saveResyncStatus(ctx: &Context, bucket: &str, brs: &BucketReplicati
 
     let buf = brs.MarshalMsg(data)?;
 
-    let configFile = path::Join(&[bucketMetaPrefix, bucket, replicationDir, resyncFileName]);
+    let configFile = pathx::join(&[bucketMetaPrefix, bucket, replicationDir, resyncFileName]);
     saveConfig(ctx, &objectAPI, &configFile, &buf).await
 }
 

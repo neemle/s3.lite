@@ -27,7 +27,7 @@ use crate::pkg::net as xnet;
 use crate::vendor::mux;
 use crate::vendor::net_http as http;
 use crate::vendor::net_url as url;
-use crate::vendor::path;
+use crate::domain::kernel::pathx;
 use crate::vendor::crypto_tls as tls;
 use super::*;
 
@@ -106,7 +106,7 @@ pub fn cleanSrvInternalMetadataKeys(metadata: &HashMap<String, String>) -> HashM
 // pathClean is like path.Clean but does not return "." for
 // empty inputs, instead returns "empty" as is.
 pub fn pathClean(p: &str) -> String {
-    let cp = path::Clean(p);
+    let cp = pathx::clean(p);
     if cp == "." {
         return String::new();
     }
@@ -118,10 +118,10 @@ pub fn trimLeadingSlash(ep: &str) -> String {
     if ep.len() > 0 && ep.as_bytes()[0] == b'/' {
         // Path ends with '/' preserve it
         if ep.as_bytes()[ep.len() - 1] == b'/' && ep.len() > 1 {
-            ep = path::Clean(&ep);
+            ep = pathx::clean(&ep);
             ep += slashSeparator;
         } else {
-            ep = path::Clean(&ep);
+            ep = pathx::clean(&ep);
         }
         ep = ep[1..].to_string();
     }

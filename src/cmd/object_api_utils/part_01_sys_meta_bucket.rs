@@ -19,7 +19,7 @@ use crate::s3_client::s3utils;
 use crate::pkg::trie;
 use crate::pkg::wildcard;
 use crate::sio;
-use crate::vendor::path;
+use crate::domain::kernel::pathx;
 use super::*;
 
 // s3.lite meta bucket.
@@ -245,7 +245,7 @@ pub fn pathJoin(elem: &[&str]) -> String {
     }
 
     if pathNeedsClean(dst.as_bytes()) {
-        let s = path::Clean(&dst);
+        let s = pathx::clean(&dst);
         return if trailingSlash { s + SlashSeparator } else { s };
     }
     if trailingSlash {

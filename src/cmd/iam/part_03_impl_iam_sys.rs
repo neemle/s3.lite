@@ -28,7 +28,7 @@ use crate::pkg::ldap;
 use crate::pkg::policy;
 use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
-use crate::vendor::path;
+use crate::domain::kernel::pathx;
 use super::*;
 
 impl IAMSys {
@@ -164,19 +164,19 @@ impl IAMSys {
 
         let mut err: Result<()> = Ok(());
         if usersPrefix {
-            let accessKey = path::Dir(event.keyPath.strip_prefix(iamConfigUsersPrefix).unwrap_or(&event.keyPath));
+            let accessKey = pathx::dir(event.keyPath.strip_prefix(iamConfigUsersPrefix).unwrap_or(&event.keyPath));
             err = self.store().UserNotificationHandler(ctx, &accessKey, regUser).await;
         } else if stsPrefix {
-            let accessKey = path::Dir(event.keyPath.strip_prefix(iamConfigSTSPrefix).unwrap_or(&event.keyPath));
+            let accessKey = pathx::dir(event.keyPath.strip_prefix(iamConfigSTSPrefix).unwrap_or(&event.keyPath));
             err = self.store().UserNotificationHandler(ctx, &accessKey, stsUser).await;
         } else if svcPrefix {
-            let accessKey = path::Dir(event.keyPath.strip_prefix(iamConfigServiceAccountsPrefix).unwrap_or(&event.keyPath));
+            let accessKey = pathx::dir(event.keyPath.strip_prefix(iamConfigServiceAccountsPrefix).unwrap_or(&event.keyPath));
             err = self.store().UserNotificationHandler(ctx, &accessKey, svcUser).await;
         } else if groupsPrefix {
-            let group = path::Dir(event.keyPath.strip_prefix(iamConfigGroupsPrefix).unwrap_or(&event.keyPath));
+            let group = pathx::dir(event.keyPath.strip_prefix(iamConfigGroupsPrefix).unwrap_or(&event.keyPath));
             err = self.store().GroupNotificationHandler(ctx, &group).await;
         } else if policyPrefix {
-            let policyName = path::Dir(event.keyPath.strip_prefix(iamConfigPoliciesPrefix).unwrap_or(&event.keyPath));
+            let policyName = pathx::dir(event.keyPath.strip_prefix(iamConfigPoliciesPrefix).unwrap_or(&event.keyPath));
             err = self.store().PolicyNotificationHandler(ctx, &policyName).await;
         } else if policyDBUsersPrefix {
             let policyMapFile = event.keyPath.strip_prefix(iamConfigPolicyDBUsersPrefix).unwrap_or(&event.keyPath);

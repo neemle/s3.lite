@@ -9,7 +9,7 @@ use uuid::Uuid;
 use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
 use crate::vendor::os;
-use crate::vendor::path as pathutil;
+use crate::domain::kernel::pathx;
 use crate::vendor::syscall;
 use crate::vendor::humanize;
 use crate::vendor::jsoniter;
@@ -301,7 +301,7 @@ impl xlStorage {
 
         // Create top level directories if they don't exist.
         // with mode 0o777 mkdir honors system umask.
-        let _ = mkdirAll(&pathutil::Dir(&filePath), os::FileMode(0o777), &s.drivePath); // don't need to fail here
+        let _ = mkdirAll(&pathx::dir(&filePath), os::FileMode(0o777), &s.drivePath); // don't need to fail here
 
         let mut w = s.openFileDirect(&filePath, (os::O_CREATE | os::O_WRONLY | os::O_EXCL) as i32)?;
         let mut err = w.Write(&alignedBuf).map(|_| ());

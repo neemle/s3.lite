@@ -9,7 +9,7 @@ use uuid::Uuid;
 use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
 use crate::vendor::os;
-use crate::vendor::path as pathutil;
+use crate::domain::kernel::pathx;
 use crate::madmin;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::replication;
@@ -131,7 +131,7 @@ impl xlStorage {
         let filePath = pathJoin(&[&volumeDir, path]);
         checkPathLength(&filePath)?;
 
-        let parentFilePath = pathutil::Dir(&filePath);
+        let parentFilePath = pathx::dir(&filePath);
         let err = s.writeAllDirect(ctx, &filePath, fileSize, r, (os::O_CREATE | os::O_WRONLY | os::O_EXCL) as i32, &volumeDir, false);
         // defer func() { if err != nil { if volume == sysMetaTmpBucket { removeAll(parentFilePath) } } }()
         if err.is_err() {

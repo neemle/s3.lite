@@ -7,7 +7,7 @@ use crate::vendor::errors;
 use crate::vendor::mux;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
-use crate::vendor::path;
+use crate::domain::kernel::pathx;
 use crate::s3_client as s3c;
 use crate::internal::bucket::object::lock as objectlock;
 use crate::internal::bucket::replication;
@@ -193,5 +193,5 @@ impl objectAPIHandlers {
 }
 
 pub fn replicationValidationObject(rule: &replication::Rule) -> String {
-    path::Join(&[rule.Prefix().as_str(), sysReservedBucket, globalLocalNodeNameHex.read().as_str(), "deleteme"])
+    pathx::join(&[rule.Prefix().as_str(), sysReservedBucket, globalLocalNodeNameHex.read().as_str(), "deleteme"])
 }

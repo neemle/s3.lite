@@ -18,7 +18,7 @@ use crate::internal::event;
 use crate::internal::ioutil as xioutil;
 use crate::pkg::console;
 use crate::vendor::os;
-use crate::vendor::path;
+use crate::domain::kernel::pathx;
 use super::*;
 
 impl folderScanner {
@@ -124,8 +124,8 @@ impl folderScanner {
                         Path: pathJoin(&[&f.root, &entName]),
                         Typ: typ,
                         bucket: bucket.clone(),
-                        prefix: path::Dir(&prefix),
-                        objectName: path::Base(&entName),
+                        prefix: pathx::dir(&prefix),
+                        objectName: pathx::base(&entName),
                         debug: f.dataUsageScannerDebug,
                         lifeCycle: activeLifeCycle.clone(),
                         replication: replicationCfg.clone(),

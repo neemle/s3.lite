@@ -8,7 +8,7 @@ use sha2::Sha256;
 use subtle::ConstantTimeEq;
 use tokio_util::sync::CancellationToken;
 use crate::vendor::errors;
-use crate::vendor::path;
+use crate::domain::kernel::pathx;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
 use crate::kms_go::kes;
@@ -286,7 +286,7 @@ pub async fn rotateKeyWithTarget(ctx: impl crate::vendor::context::AsCtx, oldKey
                 &kms::DecryptRequest {
                     Name: keyID,
                     Ciphertext: kmsKey,
-                    AssociatedData: kms::Context::from([(bucket.to_string(), path::Join(&[bucket, object]))]),
+                    AssociatedData: kms::Context::from([(bucket.to_string(), pathx::join(&[bucket, object]))]),
                     ..Default::default()
                 },
             )
@@ -328,7 +328,7 @@ pub async fn rotateKeyWithTarget(ctx: impl crate::vendor::context::AsCtx, oldKey
             .GenerateKey(
                 &mut kms::GenerateKeyRequest {
                     Name: GlobalKMS.as_ref().unwrap().DefaultKey.clone(),
-                    AssociatedData: kms::Context::from([(bucket.to_string(), path::Join(&[bucket, object]))]),
+                    AssociatedData: kms::Context::from([(bucket.to_string(), pathx::join(&[bucket, object]))]),
                     ..Default::default()
                 },
             )
@@ -350,7 +350,7 @@ pub async fn rotateKeyWithTarget(ctx: impl crate::vendor::context::AsCtx, oldKey
         let mut kmsCtx = kms::Context::default();
         kmsCtx.extend(cryptoCtx.iter().map(|(k, v)| (k.clone(), v.clone())));
         if !kmsCtx.contains_key(bucket) {
-            kmsCtx.insert(bucket.to_string(), path::Join(&[bucket, object]));
+            kmsCtx.insert(bucket.to_string(), pathx::join(&[bucket, object]));
         }
         let genKey = match GlobalKMS
             .as_ref()

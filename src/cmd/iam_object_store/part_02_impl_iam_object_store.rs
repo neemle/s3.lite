@@ -11,7 +11,7 @@ use crate::pkg::sync::errgroup;
 use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
 use crate::vendor::jsoniter;
-use crate::vendor::path;
+use crate::domain::kernel::pathx;
 use crate::vendor::xsync;
 use super::*;
 
@@ -39,7 +39,7 @@ impl IAMObjectStore {
         let gkms = GlobalKMS.read().clone();
         if let Some(gkms) = gkms {
             data = config::EncryptBytes(&gkms, &data, &kms::Context::from([
-                (sysMetaBucket.to_string(), path::Join(&[sysMetaBucket, objPath])),
+                (sysMetaBucket.to_string(), pathx::join(&[sysMetaBucket, objPath])),
             ])).await?;
         }
         saveConfig(ctx, &iamOS.api(), objPath, &data).await?;
@@ -170,7 +170,7 @@ impl IAMObjectStore {
             if let Some(err) = ctx.Err() {
                 return Err(err);
             }
-            let policyName = path::Dir(&item.Item);
+            let policyName = pathx::dir(&item.Item);
             if let Err(err) = iamOS.loadPolicyDoc(&ctx, &policyName, m).await {
                 if !errors::Is(&err, &errNoSuchPolicy) {
                     return Err(err);
@@ -252,7 +252,7 @@ impl IAMObjectStore {
         let mut userIdentities: Vec<UserIdentity> = vec![UserIdentity::default(); users.len()];
 
         let results = futures::future::join_all((0..users.len()).map(|index| async move {
-            let userName = path::Dir(&users[index]);
+            let userName = pathx::dir(&users[index]);
             let (user, err) = iamOS.loadUserIdentity(ctx, &userName, userType).await;
             if let Err(err) = err {
                 if !errors::Is(&err, &errNoSuchUser) {
@@ -301,7 +301,7 @@ impl IAMObjectStore {
                 return Err(err);
             }
 
-            let userName = path::Dir(&item.Item);
+            let userName = pathx::dir(&item.Item);
             if let Err(err) = iamOS.loadUser(&ctx, &userName, userType, m).await {
                 if !errors::Is(&err, &errNoSuchUser) { // err != errNoSuchUser
                     return Err(err);
@@ -337,7 +337,7 @@ impl IAMObjectStore {
                 return Err(err);
             }
 
-            let group = path::Dir(&item.Item);
+            let group = pathx::dir(&item.Item);
             if let Err(err) = iamOS.loadGroup(&ctx, &group, m).await {
                 if !errors::Is(&err, &errNoSuchGroup) { // err != errNoSuchGroup
                     return Err(err);

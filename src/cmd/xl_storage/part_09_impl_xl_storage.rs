@@ -8,7 +8,7 @@ use tokio::sync::mpsc;
 use uuid::Uuid;
 use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
-use crate::vendor::path as pathutil;
+use crate::domain::kernel::pathx;
 use crate::vendor::runtime;
 use crate::vendor::strings;
 use crate::madmin;
@@ -61,8 +61,8 @@ impl xlStorage {
             return Ok(());
         }
 
-        let bp = pathutil::Clean(basePath); // do not override basepath / or deletePath /
-        let dp = pathutil::Clean(deletePath);
+        let bp = pathx::clean(basePath); // do not override basepath / or deletePath /
+        let dp = pathx::clean(deletePath);
         if !strings::HasPrefix(&dp, &bp) || dp == bp {
             return Ok(());
         }
@@ -114,7 +114,7 @@ impl xlStorage {
         // removes only an empty directory: a concurrent writer can have
         // replaced the parent with a file, for example the xl.meta of an
         // object whose name is that parent path, and it must stay.
-        let _ = Box::pin(s.deleteFile(basePath, &(pathutil::Dir(&pathutil::Clean(deletePath)) + SlashSeparator), false, false)).await;
+        let _ = Box::pin(s.deleteFile(basePath, &(pathx::dir(&pathx::clean(deletePath)) + SlashSeparator), false, false)).await;
 
         Ok(())
     }

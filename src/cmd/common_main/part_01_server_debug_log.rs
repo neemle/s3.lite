@@ -10,7 +10,7 @@ use crate::vendor::consoleapi;
 use crate::vendor::console_operations as operations;
 use crate::vendor::consoleoauth2;
 use crate::vendor::consolecerts;
-use crate::vendor::path;
+use crate::domain::kernel::pathx;
 use crate::madmin;
 use crate::s3_client as s3c;
 use crate::internal::auth;
@@ -150,7 +150,7 @@ pub fn sysConfigToConsoleFeatures() {
     }
     // pass the console subpath configuration
     if let Some(u) = globalBrowserRedirectURL.read().as_ref() {
-        let subPath = path::Clean(&pathJoin(&[u.Path.trim(), SlashSeparator]));
+        let subPath = pathx::clean(&pathJoin(&[u.Path.trim(), SlashSeparator]));
         if subPath != SlashSeparator {
             std::env::set_var("CONSOLE_SUBPATH", &subPath);
         }

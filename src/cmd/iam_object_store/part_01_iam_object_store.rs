@@ -10,7 +10,7 @@ use crate::internal::logger;
 use crate::pkg::sync::errgroup;
 use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
-use crate::vendor::path;
+use crate::domain::kernel::pathx;
 use super::*;
 
  // github.com/json-iterator/go (ConfigCompatibleWithStandardLibrary: MarshalAny/UnmarshalAny)
@@ -60,7 +60,7 @@ pub async fn decryptData(ctx: &Context, data: &[u8], objPath: &str) -> Result<Ve
     let gkms = GlobalKMS.read().clone();
     if let Some(gkms) = gkms {
         match config::DecryptBytes(&gkms, data, &kms::Context::from([
-            (sysMetaBucket.to_string(), path::Join(&[sysMetaBucket, objPath])),
+            (sysMetaBucket.to_string(), pathx::join(&[sysMetaBucket, objPath])),
         ])).await {
             Ok(pdata) => return Ok(pdata),
             Err(e) => err = e,

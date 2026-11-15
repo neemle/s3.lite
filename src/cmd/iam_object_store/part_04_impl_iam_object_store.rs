@@ -12,7 +12,7 @@ use crate::internal::logger;
 use crate::pkg::sync::errgroup;
 use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
-use crate::vendor::path;
+use crate::domain::kernel::pathx;
 use crate::vendor::time;
 use crate::vendor::xsync;
 use super::*;
@@ -47,7 +47,7 @@ impl IAMObjectStore {
         let mut policyDocs: Vec<PolicyDoc> = vec![PolicyDoc::default(); policies.len()];
 
         let results = futures::future::join_all((0..policies.len()).map(|index| async move {
-            let policyName = path::Dir(&policies[index]);
+            let policyName = pathx::dir(&policies[index]);
             let (policyDoc, err) = iamOS.loadPolicy(ctx, &policyName).await;
             if let Err(err) = err {
                 if !errors::Is(&err, &errNoSuchPolicy) {
@@ -112,7 +112,7 @@ impl IAMObjectStore {
                 err?;
                 for index in 0..policiesList.len() {
                     if policyDocs[index].Policy.Version != "" {
-                        let policyName = path::Dir(&policiesList[index]);
+                        let policyName = pathx::dir(&policiesList[index]);
                         cache.iamPolicyDocsMap.insert(policyName, policyDocs[index].clone());
                     }
                 }
@@ -124,7 +124,7 @@ impl IAMObjectStore {
 
             for index in 0..count {
                 if policyDocs[index].Policy.Version != "" {
-                    let policyName = path::Dir(&policiesList[index]);
+                    let policyName = pathx::dir(&policiesList[index]);
                     cache.iamPolicyDocsMap.insert(policyName, policyDocs[index].clone());
                 }
             }
@@ -148,7 +148,7 @@ impl IAMObjectStore {
                     err?;
                     for index in 0..regUsersList.len() {
                         if users[index].Credentials.AccessKey != "" {
-                            let userName = path::Dir(&regUsersList[index]);
+                            let userName = pathx::dir(&regUsersList[index]);
                             cache.iamUsersMap.insert(userName, users[index].clone());
                         }
                     }
@@ -160,7 +160,7 @@ impl IAMObjectStore {
 
                 for index in 0..count {
                     if users[index].Credentials.AccessKey != "" {
-                        let userName = path::Dir(&regUsersList[index]);
+                        let userName = pathx::dir(&regUsersList[index]);
                         cache.iamUsersMap.insert(userName, users[index].clone());
                     }
                 }
@@ -179,7 +179,7 @@ impl IAMObjectStore {
             let groupsLoadStartTime = UTCNow();
             let groupsList: Vec<String> = listedConfigItems.get(groupsListKey).cloned().unwrap_or_default();
             for item in groupsList.iter() {
-                let group = path::Dir(item);
+                let group = pathx::dir(item);
                 if let Err(err) = iamOS.loadGroup(ctx, &group, &mut cache.iamGroupsMap).await {
                     if !errors::Is(&err, &errNoSuchGroup) { // err != errNoSuchGroup
                         return Err(err.context("unable to load the group"));
@@ -249,7 +249,7 @@ impl IAMObjectStore {
         let svcAccList: Vec<String> = listedConfigItems.get(svcAccListKey).cloned().unwrap_or_default();
         let mut svcUsersMap: HashMap<String, UserIdentity> = HashMap::with_capacity(svcAccList.len());
         for item in svcAccList.iter() {
-            let userName = path::Dir(item);
+            let userName = pathx::dir(item);
             if let Err(err) = iamOS.loadUser(ctx, &userName, svcUser, &mut svcUsersMap).await {
                 if !errors::Is(&err, &errNoSuchUser) { // err != errNoSuchUser
                     return Err(err.context("unable to load the service account"));
@@ -308,7 +308,7 @@ impl IAMObjectStore {
         let mut stsAccountsFromStore: HashMap<String, UserIdentity> = HashMap::new();
         let stsAccPoliciesFromStore = xsync::NewMapOf::<String, MappedPolicy>();
         for item in listedConfigItems.get(stsListKey).cloned().unwrap_or_default().iter() {
-            let userName = path::Dir(item);
+            let userName = pathx::dir(item);
             // loadUser() will delete expired user during the load.
             if let Err(err) = iamOS.loadUser(ctx, &userName, stsUser, &mut stsAccountsFromStore).await {
                 if !errors::Is(&err, &errNoSuchUser) {

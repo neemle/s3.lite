@@ -15,7 +15,7 @@ use crate::pkg::policy;
 use crate::pkg::sync::errgroup;
 use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
-use crate::vendor::path;
+use crate::domain::kernel::pathx;
 use crate::vendor::strings;
 use crate::vendor::time;
 use crate::vendor::xsync;
@@ -171,7 +171,7 @@ impl IAMStoreSys {
             if self.getUsersSysType() == SrvUsersSysType {
                 let groupsList = listedConfigItems.get(groupsListKey).cloned().unwrap_or_default();
                 for item in &groupsList {
-                    let group = path::Dir(item);
+                    let group = pathx::dir(item);
                     let err = iamOS.loadGroup(ctx, &group, &mut cache.iamGroupsMap).await;
                     if let Err(e) = &err {
                         if !errors::Is(e, &errNoSuchGroup) {

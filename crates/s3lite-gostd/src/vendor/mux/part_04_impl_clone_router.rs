@@ -49,12 +49,28 @@ pub(super) fn cleanPath(p: &str) -> String {
     if !p.starts_with('/') {
         p = format!("/{}", p);
     }
-    let mut np = super::super::path::Clean(&p);
-    // path.Clean removes trailing slash except for root; put the trailing slash back if necessary.
+    let mut np = clean_rooted(&p);
+    // The clean removes the trailing slash except for root; put the trailing slash back if necessary.
     if p.ends_with('/') && np != "/" {
         np.push('/');
     }
     np
+}
+
+/// Lexical clean of a rooted slash path (the caller guarantees the leading '/'): empty and `.` elements vanish, `..`
+/// removes the element before it and is dropped at the root.
+fn clean_rooted(p: &str) -> String {
+    let mut out: Vec<&str> = Vec::new();
+    for seg in p.split('/') {
+        match seg {
+            "" | "." => {}
+            ".." => {
+                out.pop();
+            }
+            s => out.push(s),
+        }
+    }
+    format!("/{}", out.join("/"))
 }
 
 /// Match attempts to match the given request against the router's registered routes.

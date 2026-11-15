@@ -9,7 +9,7 @@ use crate::internal::kms;
 use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
 use crate::vendor::json;
-use crate::vendor::path;
+use crate::domain::kernel::pathx;
 use crate::vendor::xsync;
 use crate::vendor::etcd;
 use crate::vendor::etcd::mvccpb;
@@ -29,7 +29,7 @@ impl IAMEtcdStore {
         let gkms = GlobalKMS.read().clone();
         if let Some(gkms) = gkms {
             data = config::EncryptBytes(&gkms, &data, &kms::Context::from([
-                (sysMetaBucket.to_string(), path::Join(&[sysMetaBucket, itemPath])),
+                (sysMetaBucket.to_string(), pathx::join(&[sysMetaBucket, itemPath])),
             ])).await?;
         }
         saveKeyEtcd(ctx, &self.client, itemPath, &data, &opts).await?;
@@ -106,7 +106,7 @@ impl IAMEtcdStore {
         p.parseJSON(&data)?;
 
         self.index.observe(&key, &data);
-        let policy = extractPathPrefixAndSuffix(&key, iamConfigPoliciesPrefix, &path::Base(&key));
+        let policy = extractPathPrefixAndSuffix(&key, iamConfigPoliciesPrefix, &pathx::base(&key));
         if p.Deleted {
             return Err(errNoSuchPolicy.clone_err());
         }
@@ -145,7 +145,7 @@ impl IAMEtcdStore {
             }
             return Err(err);
         }
-        let user = extractPathPrefixAndSuffix(&key, basePrefix, &path::Base(&key));
+        let user = extractPathPrefixAndSuffix(&key, basePrefix, &pathx::base(&key));
         return self.addUser(ctx, &user, userType, u, m).await;
     }
 

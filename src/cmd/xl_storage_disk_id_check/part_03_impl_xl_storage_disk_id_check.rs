@@ -9,7 +9,7 @@ use once_cell::sync::Lazy;
 use crate::madmin;
 use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
-use crate::vendor::path;
+use crate::domain::kernel::pathx;
 use crate::internal::cachevalue;
 use crate::internal::grid;
 use crate::internal::ioutil as xioutil;
@@ -244,7 +244,7 @@ impl xlStorageDiskIDCheck {
         // Merely for tracing storage
         let mut partPath = String::new();
         if partMetaPaths.len() > 0 {
-            partPath = path::Dir(&partMetaPaths[0]);
+            partPath = pathx::dir(&partMetaPaths[0]);
         }
         let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricReadParts, &[volume, &partPath]).await?;
 

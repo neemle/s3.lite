@@ -9,8 +9,7 @@ use uuid::Uuid;
 use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
 use crate::vendor::os;
-use crate::vendor::path as pathutil;
-use crate::vendor::filepath;
+use crate::domain::kernel::pathx;
 use crate::madmin;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::replication;
@@ -58,14 +57,14 @@ impl xlStorage {
             return Err(errFileAccessDenied.into());
         }
 
-        let srcFilePath = pathutil::Join(&[srcVolumeDir.as_str(), srcPath]);
+        let srcFilePath = pathx::join(&[srcVolumeDir.as_str(), srcPath]);
         checkPathLength(&srcFilePath)?;
 
-        let dstFilePath = pathutil::Join(&[dstVolumeDir.as_str(), dstPath]);
+        let dstFilePath = pathx::join(&[dstVolumeDir.as_str(), dstPath]);
         checkPathLength(&dstFilePath)?;
         // when skipParent is from rpc. it’s ok for not adding another rpc HandlerID like HandlerRenamePart2
         // For this case, skipParent is empty, destBaseDir is equal to dstVolumeDir, that behavior is the same as the previous one
-        let destBaseDir = pathutil::Join(&[dstVolumeDir.as_str(), skipParent]);
+        let destBaseDir = pathx::join(&[dstVolumeDir.as_str(), skipParent]);
         checkPathLength(&destBaseDir)?;
 
         if let Err(err) = renameAll(&srcFilePath, &dstFilePath, &destBaseDir) {
@@ -84,7 +83,7 @@ impl xlStorage {
         }
 
         // Remove parent dir of the source file if empty
-        let parentDir = pathutil::Dir(&srcFilePath);
+        let parentDir = pathx::dir(&srcFilePath);
         let _ = s.deleteFile(&srcVolumeDir, &parentDir, false, false).await;
 
         Ok(())
@@ -122,9 +121,9 @@ impl xlStorage {
         if (!srcIsDir || !dstIsDir) && (srcIsDir || dstIsDir) {
             return Err(errFileAccessDenied.into());
         }
-        let srcFilePath = pathutil::Join(&[srcVolumeDir.as_str(), srcPath]);
+        let srcFilePath = pathx::join(&[srcVolumeDir.as_str(), srcPath]);
         checkPathLength(&srcFilePath)?;
-        let dstFilePath = pathutil::Join(&[dstVolumeDir.as_str(), dstPath]);
+        let dstFilePath = pathx::join(&[dstVolumeDir.as_str(), dstPath]);
         checkPathLength(&dstFilePath)?;
         if srcIsDir {
             // If source is a directory, we expect the destination to be non-existent but we
@@ -163,7 +162,7 @@ impl xlStorage {
         }
 
         // Remove parent dir of the source file if empty
-        let parentDir = pathutil::Dir(&srcFilePath);
+        let parentDir = pathx::dir(&srcFilePath);
         let _ = s.deleteFile(&srcVolumeDir, &parentDir, false, false).await;
 
         Ok(())
@@ -247,7 +246,7 @@ impl xlStorage {
         for (idx, partMetaPath) in partMetaPaths.iter().enumerate() {
             // fmt.Sscanf(pathutil.Base(partMetaPath), "part.%d.meta", &partNumber)
             let partNumber: usize = {
-                let b = pathutil::Base(partMetaPath);
+                let b = pathx::base(partMetaPath);
                 b.strip_prefix("part.")
                     .and_then(|r| r.strip_suffix(".meta"))
                     .and_then(|n| n.parse::<usize>().ok())
@@ -263,7 +262,7 @@ impl xlStorage {
                 continue;
             }
 
-            if let Err(err) = Access(&pathJoin(&[&volumeDir, &pathutil::Dir(partMetaPath), &format!("part.{}", partNumber)])) {
+            if let Err(err) = Access(&pathJoin(&[&volumeDir, &pathx::dir(partMetaPath), &format!("part.{}", partNumber)])) {
                 parts[idx] = Some(Box::new(ObjectPartInfo {
                     Error: err.to_string(),
                     Number: partNumber,
@@ -308,7 +307,7 @@ impl xlStorage {
 
         let mut files: Vec<String> = vec![pathJoin(&[&volumeDir, path])];
         if glob {
-            files = globStar(&filepath::Join(&[&volumeDir, path]))?;
+            files = globStar(&pathx::join_os(&[&volumeDir, path]))?;
         }
         for filePath in files.iter() {
             checkPathLength(filePath)?;
@@ -325,12 +324,12 @@ impl xlStorage {
                 }
                 Some(st) => st,
             };
-            let name = match filepath::Rel(&volumeDir, filePath) {
+            let name = match pathx::rel(&volumeDir, filePath) {
                 Ok(n) => n,
                 Err(_) => filePath.clone(),
             };
             stat.push(StatInfo {
-                Name: filepath::ToSlash(&name),
+                Name: pathx::to_slash(&name),
                 Size: st.Size(),
                 Dir: st.IsDir(),
                 Mode: st.Mode().0 as u32,

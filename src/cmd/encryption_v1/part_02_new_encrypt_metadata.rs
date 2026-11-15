@@ -8,7 +8,7 @@ use sha2::Sha256;
 use subtle::ConstantTimeEq;
 use tokio_util::sync::CancellationToken;
 use crate::vendor::errors;
-use crate::vendor::path;
+use crate::domain::kernel::pathx;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
 use crate::kms_go::kes;
@@ -32,7 +32,7 @@ pub async fn newEncryptMetadata(ctx: &CancellationToken, kind: Option<&'static d
             .unwrap()
             .GenerateKey(
                 &mut kms::GenerateKeyRequest {
-                    AssociatedData: kms::Context::from([(bucket.to_string(), path::Join(&[bucket, object]))]),
+                    AssociatedData: kms::Context::from([(bucket.to_string(), pathx::join(&[bucket, object]))]),
                     ..Default::default()
                 },
             )
@@ -56,7 +56,7 @@ pub async fn newEncryptMetadata(ctx: &CancellationToken, kind: Option<&'static d
         let mut kmsCtx = kms::Context::default();
         kmsCtx.extend(cryptoCtx.iter().map(|(k, v)| (k.clone(), v.clone())));
         if !kmsCtx.contains_key(bucket) {
-            kmsCtx.insert(bucket.to_string(), path::Join(&[bucket, object]));
+            kmsCtx.insert(bucket.to_string(), pathx::join(&[bucket, object]));
         }
         let key = match GlobalKMS
             .as_ref()

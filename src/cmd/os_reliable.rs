@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 use crate::vendor::os;
-use crate::vendor::path;
+use crate::domain::kernel::pathx;
 use crate::vendor::strings;
 
 // Wrapper functions to os.RemoveAll, which calls reliableRemoveAll
@@ -94,7 +94,7 @@ pub fn mkdirAllErr(err: Result<()>) -> Result<()> {
 // directory creation is the error of mkdirAll, an error of the open is the
 // error of the OS call.
 pub fn openFileAll(filePath: &str, flags: i32, direct: bool, baseDir: &str) -> Result<os::File> {
-    let parentDir = path::Dir(filePath);
+    let parentDir = pathx::dir(filePath);
     checkPathLength(&parentDir)?;
     let mut retries = retriesAgainstCleanup(filePath, baseDir);
     loop {
@@ -142,7 +142,7 @@ pub fn reliableMkdirAll(dirPath: &str, mode: os::FileMode, baseDir: &str) -> Res
                 // of dirPath.
                 // Because it is worth a retry to skip a different
                 // baseDir which is slightly higher up the depth.
-                let nbaseDir = path::Dir(&baseDir);
+                let nbaseDir = pathx::dir(&baseDir);
                 if baseDir != "" && nbaseDir != "" && nbaseDir != SlashSeparator {
                     baseDir = nbaseDir;
                 }
@@ -214,7 +214,7 @@ pub fn renameAllErr(err: Result<()>, srcFilePath: &str, dstFilePath: &str) -> Re
 // once and each failed attempt needs at least one such removal, so one retry
 // per path level is enough against any single cleanup.
 pub fn retriesAgainstCleanup(filePath: &str, baseDir: &str) -> isize {
-    strings::Count(&strings::TrimPrefix(&path::Clean(filePath), &path::Clean(baseDir)), SlashSeparator) as isize
+    strings::Count(&strings::TrimPrefix(&pathx::clean(filePath), &pathx::clean(baseDir)), SlashSeparator) as isize
 }
 
 // Reliably retries os.Rename if for some reason the directory creation or
@@ -225,7 +225,7 @@ pub fn retriesAgainstCleanup(filePath: &str, baseDir: &str) -> isize {
 pub fn reliableRename(srcFilePath: &str, dstFilePath: &str, baseDir: &str) -> Result<()> {
     let mut retries = retriesAgainstCleanup(dstFilePath, baseDir);
     loop {
-        let mut err = reliableMkdirAll(&path::Dir(dstFilePath), os::FileMode(0o777), baseDir);
+        let mut err = reliableMkdirAll(&pathx::dir(dstFilePath), os::FileMode(0o777), baseDir);
         if err.is_ok() {
             // After a successful parent directory create attempt a rename.
             err = Rename(srcFilePath, dstFilePath);
@@ -238,7 +238,7 @@ pub fn reliableRename(srcFilePath: &str, dstFilePath: &str, baseDir: &str) -> Re
                 }
             }
         }
-        if let Err(serr) = Lstat(&path::Clean(srcFilePath)) {
+        if let Err(serr) = Lstat(&pathx::clean(srcFilePath)) {
             // The source is gone: a late call, which the caller cleans up.
             return err;
         }

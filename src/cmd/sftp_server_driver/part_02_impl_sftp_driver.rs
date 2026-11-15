@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use parking_lot::Mutex as PLMutex;
 use crate::vendor::context::{self, Context};
 use crate::vendor::os;
-use crate::vendor::path;
+use crate::domain::kernel::pathx;
 use crate::vendor::sftp;
 use crate::vendor::sync::WaitGroup;
 use crate::madmin;
@@ -63,7 +63,7 @@ impl sftp::FileWriter for sftpDriver {
                 let pr = pr.clone();
                 tokio::spawn(async move {
                     let oi = clnt.PutObject(&rctx, &bucket, &object, Box::new(sftpPipeReader(pr.clone())), -1, s3c::PutObjectOptions {
-                        ContentType: mimedb::TypeByExtension(&path::Ext(&object)),
+                        ContentType: mimedb::TypeByExtension(&pathx::ext(&object)),
                         DisableContentSha256: true,
                         Checksum: s3c::ChecksumFullObjectCRC32C,
                         ..Default::default()

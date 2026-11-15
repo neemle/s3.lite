@@ -8,7 +8,7 @@ use tokio::sync::mpsc;
 use uuid::Uuid;
 use crate::vendor::context::{self, Context};
 use crate::vendor::os;
-use crate::vendor::filepath;
+use crate::domain::kernel::pathx;
 use crate::vendor::runtime;
 use crate::vendor::strings;
 use crate::vendor::humanize;
@@ -169,7 +169,7 @@ pub fn getValidPath(path: &str) -> Result<String> {
     }
 
     // Disallow relative paths, figure out absolute paths.
-    let path = filepath::Abs(path)?;
+    let path = pathx::abs(path)?;
 
     let fi = Lstat(&path);
     if let Err(err) = &fi {

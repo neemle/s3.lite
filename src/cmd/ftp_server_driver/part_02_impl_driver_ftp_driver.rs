@@ -5,7 +5,7 @@ use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
 use crate::vendor::io;
 use crate::vendor::ftp;
-use crate::vendor::path;
+use crate::domain::kernel::pathx;
 use crate::madmin;
 use crate::s3_client;
 use crate::s3_client::credentials;
@@ -323,7 +323,7 @@ impl ftp::Driver for ftpDriver {
         let clnt = driver.getSrvClient(ctx).await?;
 
         let info = clnt.PutObject(&context::Background(), &bucket, &object, data, -1, s3_client::PutObjectOptions {
-            ContentType: mimedb::TypeByExtension(&path::Ext(&object)),
+            ContentType: mimedb::TypeByExtension(&pathx::ext(&object)),
             DisableContentSha256: true,
             Checksum: s3_client::ChecksumFullObjectCRC32C,
             ..Default::default()

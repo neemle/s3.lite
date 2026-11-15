@@ -7,7 +7,7 @@ use crate::s3_client::pkg::set;
 use crate::internal::config;
 use crate::internal::kms;
 use crate::vendor::context::{self, Context};
-use crate::vendor::path;
+use crate::domain::kernel::pathx;
 use crate::vendor::etcd;
 use crate::vendor::etcd::mvccpb;
 use super::*;
@@ -25,7 +25,7 @@ pub fn etcdKvsToSet(prefix: &str, kvs: &[mvccpb::KeyValue]) -> set::StringSet {
     let mut users = set::NewStringSet();
     for kv in kvs {
         let key = String::from_utf8_lossy(&kv.Key).to_string();
-        let user = extractPathPrefixAndSuffix(&key, prefix, &path::Base(&key));
+        let user = extractPathPrefixAndSuffix(&key, prefix, &pathx::base(&key));
         users.Add(&user);
     }
     return users;

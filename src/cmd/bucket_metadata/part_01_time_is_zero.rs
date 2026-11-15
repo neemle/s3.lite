@@ -6,7 +6,7 @@ use once_cell::sync::Lazy;
 use crate::vendor::context;
 use crate::vendor::context::Context;
 use crate::vendor::errors;
-use crate::vendor::path;
+use crate::domain::kernel::pathx;
 use crate::madmin;
 use crate::s3_client::pkg::tags;
 use crate::internal::bucket::cors;
@@ -217,7 +217,7 @@ pub async fn readBucketMetadata(ctx: &Context, api: &Arc<dyn ObjectLayer>, name:
         return (BucketMetadata::default(), Some(errInvalidArgument.clone().into()));
     }
     let mut b = newBucketMetadata(name);
-    let configFile = path::Join(&[bucketMetaPrefix, name, bucketMetadataFile]);
+    let configFile = pathx::join(&[bucketMetaPrefix, name, bucketMetadataFile]);
     let data = match readConfig(ctx, api, &configFile).await {
         Ok(d) => d,
         Err(err) => return (b, Some(err)),

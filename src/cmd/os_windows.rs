@@ -4,7 +4,7 @@ use super::*;
 use crate::prelude::*;
 use crate::vendor::errors; // Go stdlib errors: Is
 use crate::vendor::os;
-use crate::vendor::filepath;
+use crate::domain::kernel::pathx;
 use crate::vendor::syscall;
 
 pub fn access(name: &str) -> Result<()> {
@@ -22,7 +22,7 @@ pub fn osMkdirAll(dirPath: &str, perm: os::FileMode, _: &str) -> Result<()> {
 // an error.
 pub fn readDirFn(dirPath: &str, mut filter: impl FnMut(String, os::FileMode) -> Result<()>) -> Result<()> {
     // Ensure we don't pick up files as directories.
-    let mut globAll = filepath::Clean(dirPath) + "\\*";
+    let mut globAll = pathx::clean_os(dirPath) + "\\*";
     // Go's os package rewrites long paths (fixLongPath), but syscall.FindFirstFile does not: past MAX_PATH
     // it fails with file-not-found. Use the extended-length prefix for long absolute drive paths.
     if globAll.len() >= 248 && !globAll.starts_with("\\\\") && globAll.as_bytes().get(1) == Some(&b':') {
@@ -117,7 +117,7 @@ pub fn readDirFn(dirPath: &str, mut filter: impl FnMut(String, os::FileMode) -> 
 pub fn readDirWithOpts(dirPath: &str, opts: readDirOpts) -> Result<Vec<String>> {
     let mut entries: Vec<String> = Vec::new();
     // Ensure we don't pick up files as directories.
-    let mut globAll = filepath::Clean(dirPath) + "\\*";
+    let mut globAll = pathx::clean_os(dirPath) + "\\*";
     // Go's os package rewrites long paths (fixLongPath), but syscall.FindFirstFile does not: past MAX_PATH
     // it fails with file-not-found. Use the extended-length prefix for long absolute drive paths.
     if globAll.len() >= 248 && !globAll.starts_with("\\\\") && globAll.as_bytes().get(1) == Some(&b':') {

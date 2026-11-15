@@ -8,7 +8,7 @@ use async_trait::async_trait;
 use tokio_util::sync::CancellationToken;
 use tokio::sync::mpsc;
 use crate::madmin;
-use crate::vendor::path;
+use crate::domain::kernel::pathx;
 use crate::internal::bucket::lifecycle;
 use super::*;
 
@@ -222,7 +222,7 @@ pub fn hashPath(data: &str) -> dataUsageHash {
     if data != dataUsageRoot {
         data = data.trim_matches(|c: char| hashPathCutSet.contains(c)).to_string();
     }
-    dataUsageHash(path::Clean(&data))
+    dataUsageHash(pathx::clean(&data))
 }
 
 //msgp:ignore dataUsageHashMap

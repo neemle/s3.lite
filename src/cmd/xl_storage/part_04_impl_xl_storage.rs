@@ -9,7 +9,7 @@ use uuid::Uuid;
 use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
 use crate::vendor::os;
-use crate::vendor::path as pathutil;
+use crate::domain::kernel::pathx;
 use crate::vendor::humanize;
 use crate::vendor::jsoniter;
 use crate::vendor::time;
@@ -212,12 +212,12 @@ pub fn listVols(ctx: &Context, dirPath: &str) -> Result<Vec<VolInfo>> {
     };
     let mut volsInfo: Vec<VolInfo> = Vec::with_capacity(entries.len());
     for entry in entries.iter() {
-        if !HasSuffix(entry, SlashSeparator) || !isValidVolname(&pathutil::Clean(entry)) {
+        if !HasSuffix(entry, SlashSeparator) || !isValidVolname(&pathx::clean(entry)) {
             // Skip if entry is neither a directory not a valid volume name.
             continue;
         }
         volsInfo.push(VolInfo {
-            Name: pathutil::Clean(entry),
+            Name: pathx::clean(entry),
             ..Default::default()
         });
     }

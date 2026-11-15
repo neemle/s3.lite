@@ -5,7 +5,7 @@ use crate::prelude::*;
 use crate::vendor::context::{self, Context};
 use crate::pkg::console;
 use crate::vendor::time;
-use crate::vendor::path;
+use crate::domain::kernel::pathx;
 use crate::vendor::time::GoTime;
 
 pub type scanStatus = u8;
@@ -136,7 +136,7 @@ impl metacache {
 // baseDirFromPrefix will return the base directory given an object path.
 // For example an object with name prefix/folder/object.ext will return `prefix/folder/`.
 pub fn baseDirFromPrefix(prefix: &str) -> String {
-    let mut b = path::Dir(prefix);
+    let mut b = pathx::dir(prefix);
     if b == "." || b == "./" || b == "/" {
         b = String::new();
     }

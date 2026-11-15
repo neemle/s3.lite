@@ -15,7 +15,7 @@ use crate::internal::event::target;
 use crate::internal::logger;
 use crate::pkg::net as xnet;
 use crate::pkg::quick;
-use crate::vendor::path; // path
+use crate::domain::kernel::pathx;
 use crate::vendor::errors; // Go stdlib errors: Is
 
 /// Save config file to corresponding backend
@@ -30,7 +30,7 @@ pub fn Load<T: Serialize + serde::de::DeserializeOwned>(configFile: &str, data: 
 
 pub async fn readConfigWithoutMigrate(ctx: &Context, objAPI: &dyn ObjectLayer) -> Result<config::Config> {
     // Construct path to config.json for the given bucket.
-    let configFile = path::Join(&[sysConfigPrefix, sysConfigFile]);
+    let configFile = pathx::join(&[sysConfigPrefix, sysConfigFile]);
 
     let configFiles: Vec<String> = vec![
         getConfigFile(),

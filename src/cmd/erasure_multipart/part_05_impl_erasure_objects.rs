@@ -213,7 +213,7 @@ pub async fn readParts(disks: &Vec<Option<Arc<dyn StorageAPI>>>, bucket: &str, p
                 found = Some(pinfo.clone());
                 break;
             }
-            if pinfo.ETag == "" && maxPartMeta != "" && crate::vendor::path::Base(&maxPartMeta) == format!("part.{}.meta", pinfo.Number) {
+            if pinfo.ETag == "" && maxPartMeta != "" && crate::domain::kernel::pathx::base(&maxPartMeta) == format!("part.{}.meta", pinfo.Number) {
                 found = Some(pinfo.clone());
                 break;
             }
