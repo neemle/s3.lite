@@ -104,18 +104,7 @@ impl lockRESTServer {
     }
 }
 
-// Static lock handlers.
-// All have the same signature.
-pub static lockRPCForceUnlock: Lazy<grid::SingleHandler<dsync::LockArgs, dsync::LockResp>> = Lazy::new(|| newLockHandler(grid::HandlerLockForceUnlock));
-pub static lockRPCRefresh: Lazy<grid::SingleHandler<dsync::LockArgs, dsync::LockResp>> = Lazy::new(|| newLockHandler(grid::HandlerLockRefresh));
-pub static lockRPCLock: Lazy<grid::SingleHandler<dsync::LockArgs, dsync::LockResp>> = Lazy::new(|| newLockHandler(grid::HandlerLockLock));
-pub static lockRPCUnlock: Lazy<grid::SingleHandler<dsync::LockArgs, dsync::LockResp>> = Lazy::new(|| newLockHandler(grid::HandlerLockUnlock));
-pub static lockRPCRLock: Lazy<grid::SingleHandler<dsync::LockArgs, dsync::LockResp>> = Lazy::new(|| newLockHandler(grid::HandlerLockRLock));
-pub static lockRPCRUnlock: Lazy<grid::SingleHandler<dsync::LockArgs, dsync::LockResp>> = Lazy::new(|| newLockHandler(grid::HandlerLockRUnlock));
-
-pub fn newLockHandler(h: grid::HandlerID) -> grid::SingleHandler<dsync::LockArgs, dsync::LockResp> {
-    grid::NewSingleHandler::<dsync::LockArgs, dsync::LockResp>(h, Arc::new(|| dsync::LockArgs::default()), Arc::new(|| dsync::LockResp::default()))
-}
+// The static lock handlers (lockRPC*) and newLockHandler live in s3lite-rpc-client (cmd::lock_rest_client).
 
 // registerLockRESTHandlers - register lock rest router.
 pub fn registerLockRESTHandlers(gm: &grid::Manager) {

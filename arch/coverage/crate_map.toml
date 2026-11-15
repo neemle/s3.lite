@@ -150,6 +150,13 @@ wave = "W3"
 status = "extracted"
 paths = []
 
+# ----------------------------------------------------------------------------- extracted: W4 (R6)
+
+[crates.s3lite-rpc-client]
+wave = "W4"
+status = "extracted"
+paths = []
+
 # ----------------------------------------------------------------------------- not extracted yet (W3..W4)
 [crates.s3lite-types]
 wave = "W3"

@@ -27,7 +27,7 @@ impl storageRESTClient {
     // RenameFile - renames a file.
     pub async fn RenameFile(&self, ctx: &Ctx, srcVolume: String, srcPath: String, dstVolume: String, dstPath: String) -> Result<()> {
         let ctx: Ctx = ctx.clone();
-        let (ctx, cancel) = context_WithTimeout(&ctx, globalDriveConfig.read().GetMaxTimeout());
+        let (ctx, cancel) = context_WithTimeout(&ctx, env().drive_max_timeout());
 
         storageRenameFileRPC
             .Call(
@@ -158,11 +158,11 @@ pub fn newStorageRESTClient(endpoint: Endpoint, healthCheck: bool, gm: &grid::Ma
     // path.Join(storageRESTPrefix, endpoint.Path, storageRESTVersion)
     serverURL.set_path(&pathJoin(&[storageRESTPrefix, endpoint.Path.as_str(), storageRESTVersion]));
 
-    let transport: Arc<dyn rest::RoundTripper> = Arc::new(xhttp::restAdapter(globalInternodeTransport.read().clone().ok_or_else(|| anyhow::anyhow!("internode transport is not initialized"))?));
-    let mut restClient = rest::NewClient(&serverURL, transport.clone(), Some(Arc::from(newCachedAuthToken())));
+    let transport: Arc<dyn rest::RoundTripper> = env().internode_transport().map(|t| Arc::new(xhttp::restAdapter(t)) as Arc<dyn rest::RoundTripper>).ok_or_else(|| anyhow::anyhow!("internode transport is not initialized"))?;
+    let mut restClient = rest::NewClient(&serverURL, transport.clone(), Some(Arc::from(env().cached_auth_token())));
     if healthCheck {
         // Use a separate client to avoid recursive calls.
-        let mut healthClient = rest::NewClient(&serverURL, transport.clone(), Some(Arc::from(newCachedAuthToken())));
+        let mut healthClient = rest::NewClient(&serverURL, transport.clone(), Some(Arc::from(env().cached_auth_token())));
         healthClient.NoMetrics = true;
         let healthClient = Arc::new(healthClient);
         let timeout = restClient.HealthCheckTimeout;
@@ -392,13 +392,13 @@ impl crate::cmd::storage_interface::StorageAPI for storageRESTClient {
 
 // Lifetime erasure for the Box<dyn ..> parameters of the inherent WalkDir/CreateFile (Go has no borrow
 // checker here). The callee only uses the box for the duration of the awaited call.
-pub(crate) fn erase_writer_lifetime<'a>(w: &'a mut (dyn tokio::io::AsyncWrite + Unpin + Send)) -> Box<dyn tokio::io::AsyncWrite + Unpin + Send> {
+pub fn erase_writer_lifetime<'a>(w: &'a mut (dyn tokio::io::AsyncWrite + Unpin + Send)) -> Box<dyn tokio::io::AsyncWrite + Unpin + Send> {
     let b: Box<dyn tokio::io::AsyncWrite + Unpin + Send + 'a> = Box::new(w);
     // SAFETY(port): see above.
     unsafe { std::mem::transmute(b) }
 }
 
-pub(crate) fn erase_reader_lifetime<'a>(r: &'a mut (dyn tokio::io::AsyncRead + Unpin + Send)) -> Box<dyn tokio::io::AsyncRead + Unpin + Send> {
+pub fn erase_reader_lifetime<'a>(r: &'a mut (dyn tokio::io::AsyncRead + Unpin + Send)) -> Box<dyn tokio::io::AsyncRead + Unpin + Send> {
     let b: Box<dyn tokio::io::AsyncRead + Unpin + Send + 'a> = Box::new(r);
     // SAFETY(port): see above.
     unsafe { std::mem::transmute(b) }

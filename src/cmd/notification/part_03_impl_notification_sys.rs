@@ -57,4 +57,4 @@ impl NotificationSys {
     }
 }
 
-pub static errPeerNotReachable: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("peer is not reachable");
+// errPeerNotReachable lives in s3lite-rpc-client (cmd::peer_rest_client), next to the client that returns it.

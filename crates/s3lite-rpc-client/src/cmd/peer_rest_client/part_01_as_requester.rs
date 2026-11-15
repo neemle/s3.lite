@@ -11,7 +11,6 @@ use crate::internal::grid;
 use crate::internal::http as xhttp;
 use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
-use super::super::metacache::metacache;
 use crate::internal::rest;
 use crate::pkg::net as xnet;
 use super::*;
@@ -34,15 +33,18 @@ use super::*;
 
 
 // grid::Connection as the Requester / Streamer the grid handlers take (nil connection => None).
-pub(super) fn asRequester(conn: &Option<Arc<grid::Connection>>) -> Option<&dyn grid::Requester> {
+pub fn asRequester(conn: &Option<Arc<grid::Connection>>) -> Option<&dyn grid::Requester> {
     conn.as_ref().map(|c| &**c as &dyn grid::Requester)
 }
 
-pub(super) fn asStreamer(conn: &Option<Arc<grid::Connection>>) -> Option<&dyn grid::Streamer> {
+pub fn asStreamer(conn: &Option<Arc<grid::Connection>>) -> Option<&dyn grid::Streamer> {
     conn.as_ref().map(|c| &**c as &dyn grid::Streamer)
 }
 
 // rest::RoundTripper over a reqwest client (the internode transport): the impl lives next to the trait, in s3lite-http.
+
+// The peer is down or unreachable (a network error on a peer REST call).
+pub static errPeerNotReachable: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("peer is not reachable");
 
 // client to talk to peer Nodes.
 pub struct peerRESTClient {
@@ -57,7 +59,7 @@ pub struct peerRESTClient {
 // Returns a peer rest client.
 pub fn newPeerRESTClient(peer: &xnet::Host, gridHost: &str) -> peerRESTClient {
     let mut scheme = "http";
-    if globalIsTLS.load(Ordering::SeqCst) {
+    if env().is_tls() {
         scheme = "https";
     }
 
@@ -69,9 +71,9 @@ pub fn newPeerRESTClient(peer: &xnet::Host, gridHost: &str) -> peerRESTClient {
     };
 
     let restURL = ::url::Url::parse(&serverURL.String()).expect("valid peer URL");
-    let mut restClient = rest::NewClient(&restURL, Arc::new(xhttp::restAdapter(globalInternodeTransport.read().clone().unwrap())) as Arc<dyn rest::RoundTripper>, Some(Arc::from(newCachedAuthToken())));
+    let mut restClient = rest::NewClient(&restURL, internodeTransport(), Some(Arc::from(env().cached_auth_token())));
     // Use a separate client to avoid recursive calls.
-    let mut healthClient = rest::NewClient(&restURL, Arc::new(xhttp::restAdapter(globalInternodeTransport.read().clone().unwrap())) as Arc<dyn rest::RoundTripper>, Some(Arc::from(newCachedAuthToken())));
+    let mut healthClient = rest::NewClient(&restURL, internodeTransport(), Some(Arc::from(env().cached_auth_token())));
     healthClient.NoMetrics = true;
     let healthClient = Arc::new(healthClient);
 
@@ -110,7 +112,7 @@ pub fn newPeerRESTClient(peer: &xnet::Host, gridHost: &str) -> peerRESTClient {
             if gc.is_some() {
                 return gc;
             }
-            let gm = globalGrid.load_full();
+            let gm = env().grid();
             if gm.is_none() {
                 return None;
             }

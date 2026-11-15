@@ -168,6 +168,7 @@ s3lite-rpc-proto = { path = "crates/s3lite-rpc-proto" }
 s3lite-types = { path = "crates/s3lite-types" }
 s3lite-ports = { path = "crates/s3lite-ports" }
 s3lite-grid = { path = "crates/s3lite-grid" }
+s3lite-rpc-client = { path = "crates/s3lite-rpc-client" }
 
 tokio = { workspace = true, features = ["full"] }
 tokio-util = { workspace = true, features = ["io", "codec", "rt"] }

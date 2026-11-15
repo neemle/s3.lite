@@ -12,7 +12,6 @@ use crate::internal::grid;
 use crate::internal::http as xhttp;
 use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
-use super::super::metacache::metacache;
 use crate::internal::rest;
 use crate::pkg::net as xnet;
 use super::*;
@@ -200,7 +199,7 @@ impl peerRESTClient {
 // but 'all' will contain nil entry for local client.
 // The 'all' slice will be in the same order across the cluster.
 pub fn newPeerRestClients(endpoints: &EndpointServerPools) -> (Vec<Arc<peerRESTClient>>, Vec<Option<Arc<peerRESTClient>>>) {
-    if !globalIsDistErasure.load(Ordering::SeqCst) {
+    if !env().is_dist_erasure() {
         // Only useful in distributed setups
         return (Vec::new(), Vec::new());
     }

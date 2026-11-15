@@ -572,6 +572,7 @@ modules = [
 
 [crates.s3lite-rpc-client]
 zone = "outbound"
+cargo = "s3lite-rpc-client"
 description = "remote StorageAPI/NetLocker, PeerClient, PeerS3Client, bootstrap client"
 modules = [
   "cmd::lock_rest_client", "cmd::peer_rest_client", "cmd::peer_s3_client", "cmd::storage_rest_client",

@@ -13,7 +13,6 @@ use crate::internal::grid;
 use crate::internal::http as xhttp;
 use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
-use super::super::metacache::metacache;
 use crate::internal::rest;
 use crate::pkg::net as xnet;
 use super::*;
@@ -71,12 +70,6 @@ impl peerRESTClient {
         Ok(())
     }
 
-    // GetLocks - fetch older locks for a remote node.
-    pub async fn GetLocks(&self, ctx: &grid::Ctx) -> Result<HashMap<String, Vec<lockRequesterInfo>>> {
-        let conn = (self.gridConn)();
-        let resp = getLocksRPC.Call(ctx.clone(), asRequester(&conn), grid::NewMSS()).await?;
-        Ok(resp)
-    }
 
     // LocalStorageInfo - fetch server information for a remote node.
     pub async fn LocalStorageInfo(&self, ctx: &grid::Ctx, metrics: bool) -> Result<StorageInfo> {
@@ -165,22 +158,6 @@ impl peerRESTClient {
         Ok(resp.ValueOrZero())
     }
 
-    // GetMetrics - fetch metrics from a remote node.
-    pub async fn GetMetrics(&self, ctx: &grid::Ctx, t: madmin::MetricType, opts: collectMetricsOpts) -> Result<realtimeMetrics> {
-        let mut values = url::Values::default();
-        values.Set(peerRESTMetricsTypes, &(t.0 as u64).to_string());
-        for disk in opts.disks.iter() {
-            values.Add(peerRESTDisk, disk);
-        }
-        for host in opts.hosts.iter() {
-            values.Add(peerRESTHost, host);
-        }
-        values.Set(peerRESTJobID, &opts.jobID);
-        values.Set(peerRESTDepID, &opts.depID);
-        let conn = (self.gridConn)();
-        let v = getMetricsRPC.Call(ctx.clone(), asRequester(&conn), grid::NewURLValuesWith(values.0.clone())).await?;
-        Ok(v.ValueOrZero())
-    }
 
     // GetProcInfo - fetch s3.lite process information for a remote node.
     pub async fn GetProcInfo(&self, ctx: &grid::Ctx) -> Result<madmin::ProcInfo> {
@@ -215,12 +192,6 @@ impl peerRESTClient {
         Ok(resp)
     }
 
-    // GetSRMetrics loads site replication metrics, optionally for a specific bucket
-    pub async fn GetSRMetrics(&self, ctx: &grid::Ctx) -> Result<SRMetricsSummary> {
-        let conn = (self.gridConn)();
-        let resp = getSRMetricsRPC.Call(ctx.clone(), asRequester(&conn), grid::NewMSS()).await?;
-        Ok(resp)
-    }
 
     // GetAllBucketStats - load replication stats for all buckets
     pub async fn GetAllBucketStats(&self, ctx: &grid::Ctx) -> Result<BucketStatsMap> {
@@ -351,19 +322,6 @@ impl peerRESTClient {
         Ok(())
     }
 
-    // SignalService - sends signal to peer nodes.
-    pub async fn SignalService(&self, sig: serviceSignal, subSys: &str, dryRun: bool, execAt: Option<&Timestamp>) -> Result<()> {
-        let mut values = grid::NewMSS();
-        values.Set(peerRESTSignal, &(sig as isize).to_string());
-        values.Set(peerRESTDryRun, &dryRun.to_string());
-        values.Set(peerRESTSubSys, subSys);
-        if let Some(execAt) = execAt {
-            values.Set(peerRESTExecAt, &execAt.Format(time::RFC3339Nano));
-        }
-        let conn = (self.gridConn)();
-        signalServiceRPC.Call(grid::Ctx::default(), asRequester(&conn), values).await?;
-        Ok(())
-    }
 
     pub async fn BackgroundHealStatus(&self, ctx: &grid::Ctx) -> Result<madmin::BgHealState> {
         let conn = (self.gridConn)();
@@ -371,31 +329,5 @@ impl peerRESTClient {
         Ok(resp.ValueOrZero())
     }
 
-    // GetMetacacheListing - get a new or existing metacache.
-    // client is None for the local node (Go: nil receiver).
-    pub async fn GetMetacacheListing(client: Option<&peerRESTClient>, ctx: &grid::Ctx, o: listPathOptions) -> Result<metacache> {
-        let client = match client {
-            None => {
-                let resp = (&localMetacacheMgr.getBucket(ctx, &o.Bucket).await).findCache(o);
-                return Ok(resp);
-            }
-            Some(c) => c,
-        };
-        let conn = (client.gridConn)();
-        getMetacacheListingRPC.Call(ctx.clone(), asRequester(&conn), o).await
-    }
 
-    // UpdateMetacacheListing - update an existing metacache it will unconditionally be updated to the new state.
-    // client is None for the local node (Go: nil receiver).
-    pub async fn UpdateMetacacheListing(client: Option<&peerRESTClient>, ctx: &grid::Ctx, m: metacache) -> Result<metacache> {
-        let client = match client {
-            None => {
-                return localMetacacheMgr.updateCacheEntry(m).await;
-            }
-            Some(c) => c,
-        };
-        let conn = (client.gridConn)();
-        let resp = updateMetacacheListingRPC.Call(ctx.clone(), asRequester(&conn), m).await?;
-        Ok(resp)
-    }
 }

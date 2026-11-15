@@ -1,0 +1,51 @@
+[package]
+name = "s3lite-rpc-client"
+description = "Outbound adapter of the inter-node calls: remote StorageAPI (storageRESTClient), NetLocker (lockRESTClient), PeerClient, PeerS3Client over the inter-node REST/grid wire; rank R6"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+s3lite-rt = { path = "../s3lite-rt" }
+s3lite-ctx = { path = "../s3lite-ctx" }
+s3lite-errkit = { path = "../s3lite-errkit" }
+s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
+s3lite-kernel = { path = "../s3lite-kernel" }
+s3lite-madmin = { path = "../s3lite-madmin" }
+s3lite-dsync = { path = "../s3lite-dsync" }
+s3lite-http = { path = "../s3lite-http" }
+s3lite-logger = { path = "../s3lite-logger" }
+s3lite-config = { path = "../s3lite-config" }
+s3lite-auth = { path = "../s3lite-auth" }
+s3lite-policy = { path = "../s3lite-policy" }
+s3lite-bucket-rules = { path = "../s3lite-bucket-rules" }
+s3lite-types = { path = "../s3lite-types" }
+s3lite-ports = { path = "../s3lite-ports" }
+s3lite-rpc-proto = { path = "../s3lite-rpc-proto" }
+s3lite-time = { path = "../s3lite-time" }
+s3lite-grid = { path = "../s3lite-grid" }
+
+anyhow = { workspace = true }
+url = { workspace = true }
+scopeguard = { workspace = true }
+hex = { workspace = true }
+async-trait = { workspace = true }
+bytes = { workspace = true }
+chrono = { workspace = true, features = ["serde"] }
+futures = { workspace = true }
+once_cell = { workspace = true }
+parking_lot = { workspace = true }
+serde = { workspace = true, features = ["derive", "rc"] }
+serde_json = { workspace = true }
+arc-swap = { workspace = true }
+tokio = { workspace = true, features = ["sync", "time", "io-util", "rt"] }
+tokio-util = { workspace = true }
+
+[dev-dependencies]
+s3lite-testkit = { path = "../s3lite-testkit" }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "sync", "time", "io-util", "net"] }
+
+[lints]
+workspace = true

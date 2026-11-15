@@ -11,6 +11,7 @@ pub mod env_apply;
 pub mod env_server;
 pub mod env_spec;
 pub mod types_env;
+pub mod rpc_client_env;
 
 static INIT_ALL: Once = Once::new();
 
@@ -50,6 +51,8 @@ pub fn init_all() {
         // Typed errors that must survive &Error -> Error re-wrapping (anyhow::Error is not Clone).
         // s3lite-types reads the process-wide server state (port, host, TLS, pools, ...) through a hook.
         types_env::install_server_env();
+        // s3lite-rpc-client reads the transport, token, grid managers and drive timeout through a hook as well.
+        rpc_client_env::install_rpc_client_env();
         crate::cmd::registerErrorCloners();
         // site-replication errors (the type lives in the root, the registry in s3lite-types).
         crate::cmd::registerCloneableTyped::<crate::cmd::SRError>();

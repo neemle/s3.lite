@@ -8,7 +8,7 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use futures::future::BoxFuture;
 use parking_lot::{Mutex, RwLock};
-use tokio::io::{AsyncRead, AsyncReadExt};
+use tokio::io::{AsyncRead, AsyncReadExt, BufReader};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use s3lite_ctx::Ctx;
@@ -158,4 +158,33 @@ pub struct storageRESTClient {
     pub diskID: Arc<RwLock<String>>, // atomic.Pointer[string]
 
     pub diskInfoCache: Arc<cachevalue::Cache<DiskInfo>>,
+}
+
+// waitForHTTPResponse will wait for responses where keepHTTPResponseAlive
+// has been used.
+// The returned reader contains the payload.
+pub async fn waitForHTTPResponse(respBody: Box<dyn AsyncRead + Unpin + Send>) -> Result<Box<dyn AsyncRead + Unpin + Send>> {
+    let mut reader = BufReader::new(respBody);
+    loop {
+        let b = match reader.read_u8().await {
+            Err(err) => {
+                if err.kind() == std::io::ErrorKind::UnexpectedEof {
+                    return Err(anyhow::anyhow!("EOF")); // io.EOF
+                }
+                return Err(err.into());
+            }
+            Ok(b) => b,
+        };
+        // Check if we have a response ready or a filler byte.
+        match b {
+            0 => return Ok(Box::new(reader)),
+            1 => {
+                let mut errorText = Vec::new();
+                reader.read_to_end(&mut errorText).await?;
+                return Err(anyhow::anyhow!("{}", String::from_utf8_lossy(&errorText)));
+            }
+            32 => continue,
+            _ => return Err(anyhow::anyhow!("unexpected filler byte: {}", b)),
+        }
+    }
 }

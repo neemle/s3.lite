@@ -322,7 +322,7 @@ impl storageRESTClient {
 
     pub async fn WriteMetadata(&self, ctx: &Ctx, origvolume: String, volume: String, path: String, fi: FileInfo) -> Result<()> {
         let ctx: Ctx = ctx.clone();
-        let (ctx, cancel) = context_WithTimeout(&ctx, globalDriveConfig.read().GetMaxTimeout());
+        let (ctx, cancel) = context_WithTimeout(&ctx, env().drive_max_timeout());
 
         storageWriteMetadataRPC
             .Call(
@@ -344,7 +344,7 @@ impl storageRESTClient {
 
     pub async fn UpdateMetadata(&self, ctx: &Ctx, volume: String, path: String, fi: FileInfo, opts: UpdateMetadataOpts) -> Result<()> {
         let ctx: Ctx = ctx.clone();
-        let (ctx, cancel) = context_WithTimeout(&ctx, globalDriveConfig.read().GetMaxTimeout());
+        let (ctx, cancel) = context_WithTimeout(&ctx, env().drive_max_timeout());
 
         storageUpdateMetadataRPC
             .Call(
@@ -366,7 +366,7 @@ impl storageRESTClient {
 
     pub async fn DeleteVersion(&self, ctx: &Ctx, volume: String, path: String, fi: FileInfo, forceDelMarker: bool, opts: DeleteOptions) -> Result<()> {
         let ctx: Ctx = ctx.clone();
-        let (ctx, cancel) = context_WithTimeout(&ctx, globalDriveConfig.read().GetMaxTimeout());
+        let (ctx, cancel) = context_WithTimeout(&ctx, env().drive_max_timeout());
 
         storageDeleteVersionRPC
             .Call(

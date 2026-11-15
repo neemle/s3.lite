@@ -12,7 +12,6 @@ use crate::internal::grid;
 use crate::internal::http as xhttp;
 use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
-use super::super::metacache::metacache;
 use crate::internal::rest;
 use crate::pkg::net as xnet;
 use super::*;
@@ -27,107 +26,9 @@ impl peerRESTClient {
         getBandwidthRPC.Call(ctx.clone(), asRequester(&conn), values).await
     }
 
-    pub async fn GetResourceMetrics(&self, ctx: &grid::Ctx) -> Result<mpsc::Receiver<MetricV2>> {
-        let conn = (self.gridConn)();
-        let mut resp = getResourceMetricsRPC.Call(ctx.clone(), asRequester(&conn), grid::NewMSS()).await?;
-        let (ch, rx) = mpsc::channel::<MetricV2>(1);
-        let items: Vec<MetricV2> = std::mem::take(resp.Value());
-        let ctx = ctx.clone();
-        tokio::spawn(async move {
-            // defer close(ch): ch dropped on exit
-            for m in items {
-                tokio::select! {
-                    _ = ctx.cancelled() => {
-                        return;
-                    }
-                    r = ch.send(m) => {
-                        if r.is_err() {
-                            return;
-                        }
-                    }
-                }
-            }
-        });
-        Ok(rx)
-    }
 
-    pub async fn GetPeerMetrics(&self, ctx: &grid::Ctx) -> Result<mpsc::Receiver<MetricV2>> {
-        let conn = (self.gridConn)();
-        let mut resp = getPeerMetricsRPC.Call(ctx.clone(), asRequester(&conn), grid::NewMSS()).await?;
-        let (ch, rx) = mpsc::channel::<MetricV2>(1);
-        let items: Vec<MetricV2> = std::mem::take(resp.Value());
-        let ctx = ctx.clone();
-        tokio::spawn(async move {
-            // defer close(ch): ch dropped on exit
-            for m in items {
-                tokio::select! {
-                    _ = ctx.cancelled() => {
-                        return;
-                    }
-                    r = ch.send(m) => {
-                        if r.is_err() {
-                            return;
-                        }
-                    }
-                }
-            }
-        });
-        Ok(rx)
-    }
 
-    pub async fn GetPeerBucketMetrics(&self, ctx: &grid::Ctx) -> Result<mpsc::Receiver<MetricV2>> {
-        let conn = (self.gridConn)();
-        let mut resp = getPeerBucketMetricsRPC.Call(ctx.clone(), asRequester(&conn), grid::NewMSS()).await?;
-        let (ch, rx) = mpsc::channel::<MetricV2>(1);
-        let items: Vec<MetricV2> = std::mem::take(resp.Value());
-        let ctx = ctx.clone();
-        tokio::spawn(async move {
-            // defer close(ch): ch dropped on exit
-            for m in items {
-                tokio::select! {
-                    _ = ctx.cancelled() => {
-                        return;
-                    }
-                    r = ch.send(m) => {
-                        if r.is_err() {
-                            return;
-                        }
-                    }
-                }
-            }
-        });
-        Ok(rx)
-    }
 
-    pub async fn SpeedTest(&self, ctx: &grid::Ctx, opts: speedTestOpts) -> Result<SpeedTestResult> {
-        let mut values = url::Values::default();
-        values.Set(peerRESTSize, &opts.objectSize.to_string());
-        values.Set(peerRESTConcurrent, &opts.concurrency.to_string());
-        values.Set(peerRESTDuration, &s3lite_time::duration_string(opts.duration));
-        values.Set(peerRESTStorageClass, &opts.storageClass);
-        values.Set(peerRESTBucket, &opts.bucketName);
-        values.Set(peerRESTEnableSha256, &opts.enableSha256.to_string());
-        values.Set(peerRESTEnableMultipart, &opts.enableMultipart.to_string());
-        values.Set(peerRESTAccessKey, &opts.creds.AccessKey);
-
-        let mut respBody = self.callWithContext(&grid::Ctx::default(), peerRESTMethodSpeedTest, Some(values), None, -1).await?;
-        let waitReader = peerWaitForHTTPResponse(&mut respBody).await;
-        let waitReader = match waitReader {
-            Ok(r) => r,
-            Err(err) => {
-                xhttp::DrainBody(Some(respBody as Box<dyn xioutil::IoReadCloser>));
-                return Err(err);
-            }
-        };
-
-        let result = gob::NewDecoder(std::io::Cursor::new(waitReader)).Decode::<SpeedTestResult>();
-        xhttp::DrainBody(Some(respBody as Box<dyn xioutil::IoReadCloser>));
-        let result = result?;
-        if result.Error != "" {
-            return Err(anyhow!("{}", result.Error));
-        }
-        Ok(result)
-    }
 
     pub async fn DriveSpeedTest(&self, ctx: &grid::Ctx, opts: madmin::DriveSpeedTestOpts) -> Result<madmin::DriveSpeedTestResult> {
         let mut queryVals = url::Values::default();
@@ -156,11 +57,6 @@ impl peerRESTClient {
         Ok(result)
     }
 
-    pub async fn GetLastDayTierStats(&self, ctx: &grid::Ctx) -> Result<DailyAllTierStats> {
-        let conn = (self.gridConn)();
-        let resp = getLastDayTierStatsRPC.Call(ctx.clone(), asRequester(&conn), grid::NewMSS()).await?;
-        Ok(resp)
-    }
 
     // DevNull - Used by netperf to pump data to peer
     pub async fn DevNull(&self, ctx: &grid::Ctx, r: rest::RequestBody) -> Result<()> {

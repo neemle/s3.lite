@@ -111,48 +111,7 @@ impl xlStorageDiskIDCheck {
     }
 }
 
-impl storageRESTClient {
-    // WalkDir will traverse a directory and return all entries found.
-    // On success a meta cache stream will be returned, that should be closed when done.
-    pub async fn WalkDir(&self, ctx: &Ctx, opts: WalkDirOptions, wr: WalkDirWriter) -> Result<()> {
-        let client = self;
-        let mut opts = opts;
-        // Ensure remote has the same disk ID.
-        opts.DiskID = client.diskID.read().clone();
-        let b = match opts.MarshalMsg(Vec::new()) {
-            Ok(b) => b,
-            Err(err) => return Err(toStorageErr(err)),
-        };
-
-        let mut st = match client.gridConn.NewStream(ctx.clone(), grid::HandlerWalkDir, &b).await {
-            Ok(st) => st,
-            Err(err) => return Err(toStorageErr(err)),
-        };
-        let mut wr = wr;
-        // Results takes a sync callback: forward frames through a channel to the async writer.
-        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Vec<u8>>();
-        let resultsFut = async {
-            let r = st.Results(|inb: Vec<u8>| tx.send(inb).map_err(|e| anyhow::Error::msg(e.to_string()))).await;
-            drop(tx);
-            r
-        };
-        let writeFut = async {
-            while let Some(inb) = rx.recv().await {
-                wr.write_all(&inb).await.map_err(|e| anyhow::Error::from(e))?;
-            }
-            Ok::<(), Error>(())
-        };
-        let (r, wres) = tokio::join!(resultsFut, writeFut);
-        let r = match (r, wres) {
-            (Ok(()), Err(e)) => Err(e),
-            (r, _) => r,
-        };
-        match r {
-            Ok(()) => Ok(()),
-            Err(e) => Err(toStorageErr(e)),
-        }
-    }
-}
+// `impl storageRESTClient { WalkDir }` lives in s3lite-rpc-client (cmd::storage_rest_client): the client half of the walk.
 
 impl storageRESTServer {
     // WalkDirHandler - remote caller to list files and folders in a requested directory path.

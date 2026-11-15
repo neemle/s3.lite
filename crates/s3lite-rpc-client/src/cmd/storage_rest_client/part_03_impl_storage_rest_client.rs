@@ -26,7 +26,7 @@ impl storageRESTClient {
     // WriteAll - write all data to a file.
     pub async fn WriteAll(&self, ctx: &Ctx, volume: String, path: String, b: Vec<u8>) -> Result<()> {
         let ctx: Ctx = ctx.clone();
-        let (ctx, cancel) = context_WithTimeout(&ctx, globalDriveConfig.read().GetMaxTimeout());
+        let (ctx, cancel) = context_WithTimeout(&ctx, env().drive_max_timeout());
 
         storageWriteAllRPC
             .Call(

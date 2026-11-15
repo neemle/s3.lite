@@ -312,34 +312,7 @@ pub fn keepHTTPResponseAlive(w: &mut dyn nethttp::ResponseWriter) -> keepAliveDo
     keepAliveDone { doneCh: Some(doneTx), fin: Some(finRx) }
 }
 
-// waitForHTTPResponse will wait for responses where keepHTTPResponseAlive
-// has been used.
-// The returned reader contains the payload.
-pub async fn waitForHTTPResponse(respBody: Box<dyn AsyncRead + Unpin + Send>) -> Result<Box<dyn AsyncRead + Unpin + Send>> {
-    let mut reader = BufReader::new(respBody);
-    loop {
-        let b = match reader.read_u8().await {
-            Err(err) => {
-                if err.kind() == std::io::ErrorKind::UnexpectedEof {
-                    return Err(anyhow::anyhow!("EOF")); // io.EOF
-                }
-                return Err(err.into());
-            }
-            Ok(b) => b,
-        };
-        // Check if we have a response ready or a filler byte.
-        match b {
-            0 => return Ok(Box::new(reader)),
-            1 => {
-                let mut errorText = Vec::new();
-                reader.read_to_end(&mut errorText).await?;
-                return Err(anyhow::anyhow!("{}", String::from_utf8_lossy(&errorText)));
-            }
-            32 => continue,
-            _ => return Err(anyhow::anyhow!("unexpected filler byte: {}", b)),
-        }
-    }
-}
+// waitForHTTPResponse (the client-side reader of keepHTTPResponseAlive) lives in s3lite-rpc-client (cmd::storage_rest_client).
 
 impl storageRESTServer {
     // VerifyFileHandler - Verify all part of file for bitrot errors.

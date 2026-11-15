@@ -14,7 +14,7 @@ use super::*;
 impl remotePeerS3Client {
     pub async fn ListBuckets(&self, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
         let client = self;
-        let ctx = ctx.with_timeout(globalDriveConfig.read().GetMaxTimeout());
+        let ctx = ctx.with_timeout(env().drive_max_timeout());
 
         let gridConn = (client.gridConn)();
         let bi = listBucketsRPC
@@ -50,7 +50,7 @@ impl remotePeerS3Client {
 
         let mss = healBucketPeerMSS(bucket, &opts);
 
-        let ctx = ctx.with_timeout(globalDriveConfig.read().GetMaxTimeout());
+        let ctx = ctx.with_timeout(env().drive_max_timeout());
 
         let resp = healBucketRPC
             .Call(
@@ -79,7 +79,7 @@ impl remotePeerS3Client {
             (peerS3BucketDeleted.to_string(), opts.Deleted.to_string()),
         ]));
 
-        let ctx = ctx.with_timeout(globalDriveConfig.read().GetMaxTimeout());
+        let ctx = ctx.with_timeout(env().drive_max_timeout());
 
         let volInfo = headBucketRPC
             .Call(
@@ -115,7 +115,7 @@ impl remotePeerS3Client {
             (peerS3BucketForceCreate.to_string(), opts.ForceCreate.to_string()),
         ]));
 
-        let ctx = ctx.with_timeout(globalDriveConfig.read().GetMaxTimeout());
+        let ctx = ctx.with_timeout(env().drive_max_timeout());
 
         let r = makeBucketRPC
             .Call(
@@ -144,7 +144,7 @@ impl remotePeerS3Client {
             (peerS3BucketForceDelete.to_string(), opts.Force.to_string()),
         ]));
 
-        let ctx = ctx.with_timeout(globalDriveConfig.read().GetMaxTimeout());
+        let ctx = ctx.with_timeout(env().drive_max_timeout());
 
         let r = deleteBucketRPC
             .Call(
@@ -216,98 +216,7 @@ pub fn healBucketPeerMSS(bucket: &str, opts: &madmin::HealOpts) -> grid::MSS {
     ]))
 }
 
-impl S3PeerSys {
-    // MakeBucket creates bucket across all peers
-    pub async fn MakeBucket(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
-        let sys = self;
-        let ignored: Vec<&dyn crate::vendor::errors::ErrTarget> = bucketOpIgnoredErrs.iter().map(|e| e as &dyn crate::vendor::errors::ErrTarget).collect();
-        let g = errgroup::WithNErrs(sys.peerClients.len());
-        for (idx, client) in sys.peerClients.iter().enumerate() {
-            let client = client.clone();
-            let ctx = ctx.clone();
-            let bucket = bucket.to_string();
-            let opts = opts.clone();
-            g.Go(async move {
-                let client = match client {
-                    None => return Err(OwnedErr(&errPeerOffline)),
-                    Some(c) => c,
-                };
-                client.MakeBucket(&ctx, &bucket, opts).await
-            }, idx);
-        }
-        let errs = g.Wait().await;
 
-        for poolIdx in 0..sys.poolsCount {
-            let mut perPoolErrs: Vec<Option<Error>> = Vec::with_capacity(sys.peerClients.len());
-            for (i, client) in sys.peerClients.iter().enumerate() {
-                if client.as_ref().unwrap().GetPools().contains(&(poolIdx as i64)) {
-                    perPoolErrs.push(cloneErr(&errs[i]));
-                }
-            }
-            if let Some(poolErr) = reduceWriteQuorumErrs(ctx, &perPoolErrs, &ignored, (perPoolErrs.len() / 2 + 1) as i64) {
-                return Err(toObjectErr(poolErr, &[bucket]));
-            }
-        }
-        Ok(())
-    }
-
-    // DeleteBucket deletes bucket across all peers
-    pub async fn DeleteBucket(&self, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
-        let sys = self;
-        let ignored: Vec<&dyn crate::vendor::errors::ErrTarget> = bucketOpIgnoredErrs.iter().map(|e| e as &dyn crate::vendor::errors::ErrTarget).collect();
-        let g = errgroup::WithNErrs(sys.peerClients.len());
-        for (idx, client) in sys.peerClients.iter().enumerate() {
-            let client = client.clone();
-            let ctx = ctx.clone();
-            let bucket = bucket.to_string();
-            let opts = opts.clone();
-            g.Go(async move {
-                let client = match client {
-                    None => return Err(OwnedErr(&errPeerOffline)),
-                    Some(c) => c,
-                };
-                client.DeleteBucket(&ctx, &bucket, opts).await
-            }, idx);
-        }
-        let errs = g.Wait().await;
-
-        for poolIdx in 0..sys.poolsCount {
-            let mut perPoolErrs: Vec<Option<Error>> = Vec::with_capacity(sys.peerClients.len());
-            for (i, client) in sys.peerClients.iter().enumerate() {
-                if client.as_ref().unwrap().GetPools().contains(&(poolIdx as i64)) {
-                    perPoolErrs.push(cloneErr(&errs[i]));
-                }
-            }
-            let poolErr = reduceWriteQuorumErrs(ctx, &perPoolErrs, &ignored, (perPoolErrs.len() / 2 + 1) as i64);
-            if let Some(poolErr) = poolErr {
-                if !s3lite_errkit::has(&poolErr, &StorageError::VolumeNotFound) {
-                    if !opts.NoRecreate {
-                        // re-create successful deletes, since we are return an error.
-                        let _ = sys.MakeBucket(ctx, bucket, MakeBucketOptions::default()).await;
-                    }
-                    return Err(toObjectErr(poolErr, &[bucket]));
-                }
-            }
-        }
-        Ok(())
-    }
-}
-
-// newPeerS3Clients creates new peer clients.
-pub fn newPeerS3Clients(endpoints: &EndpointServerPools) -> Vec<Option<Arc<dyn peerS3Client>>> {
-    let nodes = endpoints.GetNodes();
-    let mut peers: Vec<Option<Arc<dyn peerS3Client>>> = Vec::with_capacity(nodes.len());
-    for (i, node) in nodes.iter().enumerate() {
-        if node.IsLocal {
-            peers.push(Some(Arc::new(localPeerS3Client { node: node.clone(), pools: parking_lot::Mutex::new(Vec::new()) })));
-        } else {
-            peers.push(Some(newPeerS3Client(node.clone())));
-        }
-        peers[i].as_ref().unwrap().SetPools(node.Pools.clone());
-    }
-
-    peers
-}
 
 // Returns a peer S3 client.
 pub fn newPeerS3Client(node: Node) -> Arc<dyn peerS3Client> {
@@ -329,7 +238,7 @@ pub fn newPeerS3Client(node: Node) -> Arc<dyn peerS3Client> {
             if gc.is_some() {
                 return gc;
             }
-            let gm = globalGrid.load_full();
+            let gm = env().grid();
             let gm = match gm {
                 None => return None,
                 Some(gm) => gm,
