@@ -1,0 +1,94 @@
+//! Parquet input with the server switch on (`MINIO_API_SELECT_PARQUET=on`). The engine reads the switch once per
+//! process, so these tests have their own test binary: the `it` binary pins the switch-off behaviour.
+#![cfg(feature = "parquet")]
+#[path = "it/support.rs"]
+mod support;
+
+use parquet::data_type::{ByteArray, ByteArrayType, Int32Type};
+use parquet::file::{properties::WriterProperties, writer::SerializedFileWriter};
+use parquet::schema::parser::parse_message_type;
+use s3lite_testkit::catch_panic;
+use std::sync::{Arc, Once};
+use support::{request, run, CSV_OUT};
+
+fn switch_on() {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| std::env::set_var("MINIO_API_SELECT_PARQUET", "on"));
+}
+
+fn parquet_object() -> Vec<u8> {
+    let schema = Arc::new(parse_message_type("message m { REQUIRED INT32 id; REQUIRED BYTE_ARRAY name (UTF8); }").unwrap());
+    let mut buf = Vec::new();
+    let mut w = SerializedFileWriter::new(&mut buf, schema, Arc::new(WriterProperties::builder().build())).unwrap();
+    let mut rg = w.next_row_group().unwrap();
+    let mut col = rg.next_column().unwrap().unwrap();
+    col.typed::<Int32Type>().write_batch(&[1, 2, 3], None, None).unwrap();
+    col.close().unwrap();
+    let mut col = rg.next_column().unwrap().unwrap();
+    let names: Vec<ByteArray> = ["alice", "bob", "carol"].iter().map(|s| ByteArray::from(*s)).collect();
+    col.typed::<ByteArrayType>().write_batch(&names, None, None).unwrap();
+    col.close().unwrap();
+    rg.close().unwrap();
+    w.close().unwrap();
+    buf
+}
+
+fn req(sql: &str) -> String {
+    request(sql, "<Parquet/>", CSV_OUT)
+}
+
+#[tokio::test]
+async fn parquet_rows_are_filtered_and_projected() {
+    switch_on();
+    let o = run(&parquet_object(), &req("select s.name from s3object s where s.id > 1")).await;
+    assert_eq!(o.records, "bob\ncarol\n");
+    assert_eq!(o.stream_error, None);
+}
+
+#[tokio::test]
+async fn parquet_aggregates() {
+    switch_on();
+    let o = run(&parquet_object(), &req("select count(*), sum(s.id) from s3object s")).await;
+    assert_eq!(o.records, "3,6\n");
+}
+
+#[tokio::test]
+async fn parquet_scan_ranges_are_rejected() {
+    switch_on();
+    let q = req("select * from s3object").replace(
+        "</SelectObjectContentRequest>",
+        "<ScanRange><Start>1</Start></ScanRange></SelectObjectContentRequest>",
+    );
+    let o = run(&parquet_object(), &q).await;
+    assert!(o.request_error.is_some(), "{o:?}");
+}
+
+#[tokio::test]
+async fn a_truncated_parquet_file_is_rejected_with_the_parsing_error() {
+    switch_on();
+    let good = parquet_object();
+    let o = run(&good[..good.len() - 9], &req("select * from s3object")).await;
+    let (code, msg) = o.request_error.expect("the footer is gone");
+    assert_eq!(code, "ParquetParsingError");
+    assert!(msg.starts_with("Error parsing Parquet file"), "{msg}");
+}
+
+#[test]
+fn damaged_parquet_never_panics() {
+    switch_on();
+    let good = parquet_object();
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let mut cases: Vec<(String, Vec<u8>)> = vec![("empty".into(), vec![]), ("magic only".into(), b"PAR1PAR1".to_vec())];
+    for cut in [4, 8, good.len() / 2, good.len() - 8, good.len() - 1] {
+        cases.push((format!("cut at {cut}"), good[..cut].to_vec()));
+    }
+    for at in (0..good.len()).step_by(7) {
+        let mut v = good.clone();
+        v[at] ^= 0xff;
+        cases.push((format!("flip {at}"), v));
+    }
+    for (label, obj) in cases {
+        let r = catch_panic(|| rt.block_on(run(&obj, &req("select * from s3object"))));
+        assert!(r.is_ok(), "{label}: panicked: {:?}", r.err());
+    }
+}

@@ -203,6 +203,7 @@ impl<T: Grammar> Parser<T> {
     /// ParseString parses s into v.
     pub fn ParseString(&self, s: &str, v: &mut T) -> Result<()> {
         let toks = self.lexer.Lex(s)?;
+        check_nesting(&toks)?;
         if let Some(g) = &self.engine {
             engine::parse(g, &toks, &self.caseInsensitive).map_err(|m| anyhow!("{}", m))?;
         }
@@ -241,4 +242,30 @@ pub struct Ctx<'a> {
     pub(super) pos: usize,
     pub(super) far: usize,
     pub(super) ci: &'a HashSet<String>,
+}
+
+/// Deepest nesting of `(` / `[` (sub-expressions, function calls, lists) a statement may have. The recursive-descent
+/// parser and the grammar engine use ~20 KiB of stack per level in a debug build; without a bound a query of a few
+/// hundred parentheses aborts the whole process with a stack overflow. Real queries nest a handful of levels.
+pub const MaxNesting: usize = 32;
+
+/// Longest run of consecutive `NOT` keywords (`NOT NOT NOT x`), each one a recursion level of the condition grammar.
+pub const MaxNotRun: usize = 200;
+
+/// check_nesting rejects a token stream that nests deeper than the parser can recurse. Linear time, so the check
+/// is also what keeps the backtracking parser away from pathological input.
+fn check_nesting(toks: &[lexer::Token]) -> Result<()> {
+    let (mut depth, mut not_run) = (0usize, 0usize);
+    for t in toks {
+        match t.Value.as_str() {
+            "(" | "[" => depth += 1,
+            ")" | "]" => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        not_run = if t.Value.eq_ignore_ascii_case("not") { not_run + 1 } else { 0 };
+        if depth > MaxNesting || not_run > MaxNotRun {
+            return Err(anyhow!("{}:{}: expression is nested too deeply", t.Line, t.Column));
+        }
+    }
+    Ok(())
 }

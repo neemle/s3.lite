@@ -159,7 +159,16 @@ pub fn NewFileReader<R: Read + Seek + ?Sized>(r: &mut R) -> Result<FileReader> {
     NewFileReaderFromBytes(buf)
 }
 
+/// NewFileReaderFromBytes decodes the whole file. The decoder of the `parquet` crate indexes into pages it has not
+/// validated, so a damaged file can panic it: that is reported as an error of the request, not a panic of the caller.
 pub fn NewFileReaderFromBytes(buf: Vec<u8>) -> Result<FileReader> {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| loadFile(buf))) {
+        Ok(r) => r,
+        Err(_) => Err(anyhow!("parquet: damaged file (a page could not be decoded)")),
+    }
+}
+
+fn loadFile(buf: Vec<u8>) -> Result<FileReader> {
     let reader = SerializedFileReader::new(Bytes::from(buf))?;
     let md = reader.metadata();
     let descr = md.file_metadata().schema_descr();
@@ -186,7 +195,12 @@ pub fn NewFileReaderFromBytes(buf: Vec<u8>) -> Result<FileReader> {
                         flattenRow("", &row, &mut m);
                         out.push(Ok(m));
                     }
-                    Err(e) => out.push(Err(e.into())),
+                    // a damaged page keeps failing at the same place: the first error ends the scan (the iterator
+                    // would otherwise yield it forever and the loop would grow `out` until the process runs out of memory)
+                    Err(e) => {
+                        out.push(Err(e.into()));
+                        break;
+                    }
                 }
             }
         }
