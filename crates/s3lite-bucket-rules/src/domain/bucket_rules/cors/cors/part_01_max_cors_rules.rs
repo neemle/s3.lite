@@ -104,7 +104,14 @@ pub(super) struct XElem {
     pub(super) children: Vec<XElem>,
 }
 
-pub(super) fn read_elem<R: std::io::BufRead>(reader: &mut Reader<R>, name: String, buf: &mut Vec<u8>) -> Result<XElem> {
+/// Deepest element nesting accepted in a CORS document. A valid document is three levels deep
+/// (CORSConfiguration, CORSRule, AllowedOrigin); the bound keeps a hostile body from exhausting the stack.
+pub(super) const maxXMLDepth: usize = 16;
+
+pub(super) fn read_elem<R: std::io::BufRead>(reader: &mut Reader<R>, name: String, buf: &mut Vec<u8>, depth: usize) -> Result<XElem> {
+    if depth > maxXMLDepth {
+        return Err(anyhow!("XML syntax error: elements nested deeper than {} levels", maxXMLDepth));
+    }
     let mut el = XElem {
         name,
         text: String::new(),
@@ -116,7 +123,7 @@ pub(super) fn read_elem<R: std::io::BufRead>(reader: &mut Reader<R>, name: Strin
             Event::Start(e) => {
                 let n = String::from_utf8_lossy(e.local_name().as_ref()).to_string();
                 let mut b2 = Vec::new();
-                el.children.push(read_elem(reader, n, &mut b2)?);
+                el.children.push(read_elem(reader, n, &mut b2, depth + 1)?);
             }
             Event::Empty(e) => {
                 let n = String::from_utf8_lossy(e.local_name().as_ref()).to_string();
@@ -200,7 +207,7 @@ fn read_config_xml<R: std::io::BufRead>(decoder: &mut Reader<R>, buf: &mut Vec<u
             Event::Start(e) => {
                 let n = String::from_utf8_lossy(e.local_name().as_ref()).to_string();
                 let mut b2 = Vec::new();
-                let el = read_elem(decoder, n, &mut b2)?;
+                let el = read_elem(decoder, n, &mut b2, 1)?;
                 return config_xml_from_elem(&el);
             }
             Event::Empty(e) => {
