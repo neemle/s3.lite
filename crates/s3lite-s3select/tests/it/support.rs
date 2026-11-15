@@ -134,7 +134,8 @@ pub async fn run(object: &[u8], req: &str) -> Outcome {
         return rejected(&e);
     }
     let out = Arc::new(Mutex::new(Vec::new()));
-    let w: Arc<Mutex<Box<dyn ResponseWriter>>> = Arc::new(Mutex::new(Box::new(Collect { hdr: Header::new(), out: out.clone() })));
+    let collect = Collect { hdr: Header::new(), out: out.clone() };
+    let w: Arc<Mutex<Box<dyn ResponseWriter>>> = Arc::new(Mutex::new(Box::new(collect)));
     let r = sel.Evaluate(w).await;
     let _ = sel.Close();
     assert!(r.is_ok(), "Evaluate reports errors in the stream, not as Err: {:?}", r.err());

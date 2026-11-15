@@ -108,10 +108,11 @@ fn events(b: &[u8]) -> Value {
         let name = format!("{}/{}", mt, et);
         if name.ends_with("/Records") {
             rec.extend_from_slice(payload);
+        } else if name.ends_with("/Cont") || name.ends_with("/Progress") {
+            // keep-alives are timer driven and may arrive between two Records messages on a slow machine
         } else {
             flush(&mut out, &mut rec);
-            if name.ends_with("/Cont") || name.ends_with("/Progress") {
-            } else if name.ends_with("/Stats") {
+            if name.ends_with("/Stats") {
                 let t: String = String::from_utf8_lossy(payload).chars().filter(|c| !c.is_whitespace()).collect();
                 out.push(serde_json::json!(["Stats", t]));
             } else if name.starts_with("error/") {

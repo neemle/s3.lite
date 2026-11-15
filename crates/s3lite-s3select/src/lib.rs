@@ -38,11 +38,15 @@
 //! `SELECT` list (`*`, columns, `alias.path`, `s._1` positional columns, `CAST`, arithmetic, `COALESCE`,
 //! `NULLIF`), `FROM S3Object[ alias]` with JSON path suffixes (`.a.b`, `[0]`, `[*]`), `WHERE` (comparison,
 //! `AND` / `OR` / `NOT`, `IN`, `BETWEEN`, `LIKE ... ESCAPE`, `IS [NOT] NULL / MISSING`), aggregates `COUNT`, `SUM`,
-//! `AVG`, `MIN`, `MAX`, `LIMIT`, string functions (`SUBSTRING`, `TRIM`, `CHAR_LENGTH`, `LOWER`, `UPPER`, ...) and
-//! date / time functions (`UTCNOW`, `TO_TIMESTAMP`, `TO_STRING`, `DATE_ADD`, `DATE_DIFF`, `EXTRACT`). No `JOIN`,
+//! `AVG`, `MIN`, `MAX`, `LIMIT`, string functions (`SUBSTRING`, `TRIM`, `CHAR_LENGTH`, `LOWER`, `UPPER`) and `UTCNOW`.
+//! `TO_TIMESTAMP`, `TO_STRING`, `DATE_ADD`, `DATE_DIFF` and `EXTRACT` parse but are answered with the `InvalidQuery`
+//! error "Function is not yet implemented", as the Go server does; `CAST AS DECIMAL` fails at run time. No `JOIN`,
 //! `GROUP BY` or `ORDER BY`. The grammar is the participle grammar of the Go server (`vendor::participle` is its
 //! lexer and parser engine); `sql::ParseSelectStatement` is the parser entry point. The verdict, the error code
 //! and the error text of 2791 queries are pinned against the Go parser (`tests/it/sql_diff.rs`).
+//! The parser is recursive, so nesting is bounded: more than 32 levels of `(` / `[` (sub-expressions, function calls,
+//! lists) or 200 consecutive `NOT`s is a `ParseSelectFailure` ("expression is nested too deeply"), where the Go
+//! server would parse on; without the bound ~100 levels aborted the process with a stack overflow.
 //!
 //! ## Wire rules
 //!

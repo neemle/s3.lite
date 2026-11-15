@@ -17,7 +17,8 @@ fn switch_on() {
 }
 
 fn parquet_object() -> Vec<u8> {
-    let schema = Arc::new(parse_message_type("message m { REQUIRED INT32 id; REQUIRED BYTE_ARRAY name (UTF8); }").unwrap());
+    let text = "message m { REQUIRED INT32 id; REQUIRED BYTE_ARRAY name (UTF8); }";
+    let schema = Arc::new(parse_message_type(text).unwrap());
     let mut buf = Vec::new();
     let mut w = SerializedFileWriter::new(&mut buf, schema, Arc::new(WriterProperties::builder().build())).unwrap();
     let mut rg = w.next_row_group().unwrap();
