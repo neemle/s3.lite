@@ -1,0 +1,71 @@
+[package]
+name = "s3lite-notify"
+description = "Event notification targets (webhook, amqp, mqtt, nats, mysql, postgres, redis, kafka, elasticsearch, nsq), the target list and the notify / lambda configuration; rank R4"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[features]
+# Each broker client is a feature; the configuration surface (args, constants, validation, help) is always compiled.
+# A target of a kind whose feature is off is rejected when it is constructed, with a configuration error.
+default = ["amqp", "mqtt", "nats", "mysql", "postgres", "redis", "kafka", "elasticsearch", "nsq"]
+amqp = ["dep:lapin"]
+mqtt = ["dep:rumqttc"]
+nats = ["dep:async-nats"]
+mysql = ["dep:mysql"]
+postgres = ["dep:tokio-postgres"]
+redis = ["dep:redis"]
+kafka = []
+elasticsearch = []
+nsq = []
+
+[dependencies]
+s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
+s3lite-kernel = { path = "../s3lite-kernel" }
+s3lite-config = { path = "../s3lite-config" }
+s3lite-http = { path = "../s3lite-http" }
+s3lite-logger = { path = "../s3lite-logger" }
+s3lite-bucket-rules = { path = "../s3lite-bucket-rules" }
+
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+base64 = { workspace = true }
+bytes = { workspace = true }
+chrono = { workspace = true, features = ["serde"] }
+crc32c = { workspace = true }
+flate2 = { workspace = true }
+futures = { workspace = true }
+highway = { workspace = true }
+libc = { workspace = true }
+once_cell = { workspace = true }
+parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
+rand = { workspace = true }
+regex = { workspace = true }
+reqwest = { workspace = true, features = ["rustls-tls", "stream", "json"] }
+rustls = { workspace = true }
+rustls-pemfile = { workspace = true }
+rustls-native-certs = { workspace = true }
+serde = { workspace = true, features = ["derive", "rc"] }
+serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
+sha2 = { workspace = true, features = ["oid"] }
+stringprep = { workspace = true }
+tokio = { workspace = true, features = ["full"] }
+tokio-util = { workspace = true, features = ["io", "codec"] }
+url = { workspace = true }
+uuid = { workspace = true, features = ["v4", "v7", "serde"] }
+
+lapin = { workspace = true, optional = true }
+rumqttc = { workspace = true, optional = true }
+async-nats = { workspace = true, optional = true }
+mysql = { workspace = true, optional = true }
+tokio-postgres = { workspace = true, optional = true, features = ["with-chrono-0_4", "with-serde_json-1"] }
+redis = { workspace = true, optional = true, features = ["tokio-comp"] }
+
+[dev-dependencies]
+s3lite-testkit = { path = "../s3lite-testkit" }
+tokio = { workspace = true, features = ["full", "test-util"] }
+
+[lints]
+workspace = true

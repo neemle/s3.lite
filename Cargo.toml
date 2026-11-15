@@ -155,6 +155,7 @@ s3lite-hash = { path = "crates/s3lite-hash" }
 s3lite-logger = { path = "crates/s3lite-logger" }
 s3lite-idp = { path = "crates/s3lite-idp" }
 s3lite-logsink = { path = "crates/s3lite-logsink" }
+s3lite-notify = { path = "crates/s3lite-notify" }
 s3lite-http = { path = "crates/s3lite-http" }
 s3lite-crypto = { path = "crates/s3lite-crypto" }
 s3lite-bucket-rules = { path = "crates/s3lite-bucket-rules" }
@@ -249,12 +250,6 @@ rsa = { workspace = true }
 pem = { workspace = true }
 rustls-pemfile = { workspace = true }
 x509-parser = { workspace = true, features = ["verify"] }
-lapin = { workspace = true }
-rumqttc = { workspace = true }
-async-nats = { workspace = true }
-mysql = { workspace = true }
-tokio-postgres = { workspace = true, features = ["with-chrono-0_4", "with-serde_json-1"] }
-redis = { workspace = true, features = ["tokio-comp"] }
 ed25519-dalek = { workspace = true }
 p256 = { workspace = true, features = ["ecdsa", "std"] }
 p384 = { workspace = true, features = ["ecdsa", "std"] }

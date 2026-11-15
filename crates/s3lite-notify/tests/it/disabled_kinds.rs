@@ -1,0 +1,82 @@
+//! Cargo features: every broker kind has a feature that includes its client. With the feature off, enabling a target of
+//! that kind is a configuration error raised when the targets are built; with it on, the same configuration builds (or
+//! fails for its own reasons, never because of the feature). Run with `--no-default-features` to see the rejections.
+use crate::common::clean;
+use s3lite_config::internal::config::{self, KVS};
+use s3lite_notify::internal::config::notify;
+use std::collections::HashMap;
+use tokio_util::sync::CancellationToken;
+
+struct Kind {
+    feature: &'static str,
+    built: bool,
+    subsys: &'static str,
+    pairs: Vec<(&'static str, &'static str)>,
+}
+
+fn kinds() -> Vec<Kind> {
+    vec![
+        Kind { feature: "amqp", built: cfg!(feature = "amqp"), subsys: config::NotifyAMQPSubSys, pairs: vec![("url", "amqp://user:pw@broker.test:5672/")] },
+        Kind { feature: "elasticsearch", built: cfg!(feature = "elasticsearch"), subsys: config::NotifyESSubSys, pairs: vec![("url", "http://es.test:9200"), ("index", "events")] },
+        Kind { feature: "kafka", built: cfg!(feature = "kafka"), subsys: config::NotifyKafkaSubSys, pairs: vec![("brokers", "kafka.test:9092"), ("topic", "t")] },
+        Kind { feature: "mqtt", built: cfg!(feature = "mqtt"), subsys: config::NotifyMQTTSubSys, pairs: vec![("broker", "tcp://mqtt.test:1883"), ("topic", "t")] },
+        Kind { feature: "mysql", built: cfg!(feature = "mysql"), subsys: config::NotifyMySQLSubSys, pairs: vec![("dsn_string", "user:pw@tcp(db.test:3306)/events"), ("table", "events")] },
+        Kind { feature: "nats", built: cfg!(feature = "nats"), subsys: config::NotifyNATSSubSys, pairs: vec![("address", "nats.test:4222"), ("subject", "s")] },
+        Kind { feature: "nsq", built: cfg!(feature = "nsq"), subsys: config::NotifyNSQSubSys, pairs: vec![("nsqd_address", "nsqd.test:4150"), ("topic", "t")] },
+        Kind { feature: "postgres", built: cfg!(feature = "postgres"), subsys: config::NotifyPostgresSubSys, pairs: vec![("connection_string", "host=db.test dbname=events"), ("table", "events")] },
+        Kind { feature: "redis", built: cfg!(feature = "redis"), subsys: config::NotifyRedisSubSys, pairs: vec![("address", "redis.test:6379"), ("key", "events")] },
+    ]
+}
+
+fn enabled(k: &Kind) -> config::Config {
+    let mut kvs: KVS = notify::DefaultNotificationKVS[k.subsys].clone();
+    kvs.Set("enable", "on");
+    for (key, v) in &k.pairs {
+        kvs.Set(key, v);
+    }
+    let mut c = config::Config::default();
+    let mut m = HashMap::new();
+    m.insert("1".to_string(), kvs);
+    c.insert(k.subsys.to_string(), m);
+    c
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_kind_without_its_client_is_rejected_and_a_kind_with_it_is_not() {
+    let _e = clean();
+    for k in kinds() {
+        let r = notify::fetchSubSysTargets(&CancellationToken::new(), &enabled(&k), k.subsys, None).await;
+        let marker = format!("(cargo feature `{}` of s3lite-notify is off)", k.feature);
+        match (k.built, r) {
+            (false, Ok(_)) => panic!("{}: built without its client but the target was created", k.feature),
+            (false, Err(e)) => {
+                let e = e.to_string();
+                assert!(e.contains(&marker) && e.contains("notification target `1`"), "{}: {e}", k.feature);
+            }
+            (true, Ok(ts)) => assert_eq!(ts.len(), 1, "{}", k.feature),
+            (true, Err(e)) => assert!(!e.to_string().contains(&marker), "{}: rejected although built: {e}", k.feature),
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_disabled_target_of_a_missing_kind_is_not_an_error() {
+    let _e = clean();
+    for k in kinds() {
+        let mut c = enabled(&k);
+        c.get_mut(k.subsys).unwrap().get_mut("1").unwrap().Set("enable", "off");
+        let ts = notify::fetchSubSysTargets(&CancellationToken::new(), &c, k.subsys, None).await.unwrap();
+        assert!(ts.is_empty(), "{}", k.feature);
+    }
+}
+
+#[test]
+fn the_configuration_surface_does_not_depend_on_the_features() {
+    // Args, defaults, help and the key lists are compiled in every build, so a stored configuration of any kind can
+    // always be read, shown and edited, whether or not this build can deliver to it.
+    assert_eq!(notify::DefaultNotificationKVS.len(), 10);
+    for k in kinds() {
+        assert!(!notify::DefaultNotificationKVS[k.subsys].0.is_empty(), "{}", k.feature);
+    }
+    assert!(!notify::HelpAMQP.0.is_empty() && !notify::HelpKafka.0.is_empty() && !notify::HelpRedis.0.is_empty());
+}
