@@ -10,6 +10,7 @@ publish = false
 [dependencies]
 s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
 s3lite-kernel = { path = "../s3lite-kernel" }
+s3lite-bucket-rules = { path = "../s3lite-bucket-rules" }
 s3lite-madmin = { path = "../s3lite-madmin" }
 s3lite-s3client = { path = "../s3lite-s3client" }
 s3lite-config = { path = "../s3lite-config" }
@@ -24,6 +25,9 @@ once_cell = { workspace = true }
 rand = { workspace = true }
 hex = { workspace = true }
 serde = { workspace = true, features = ["derive", "rc"] }
+serde-big-array = { workspace = true }
+regex = { workspace = true }
+parking_lot = { workspace = true }
 
 [dev-dependencies]
 s3lite-testkit = { path = "../s3lite-testkit" }
