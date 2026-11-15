@@ -6,7 +6,7 @@ use once_cell::sync::Lazy;
 use crate::s3_client::pkg::set;
 use crate::internal::config;
 use crate::internal::kms;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::xsync;
 use crate::vendor::etcd;
 use crate::vendor::etcd::mvccpb;
@@ -14,7 +14,7 @@ use super::*;
 
 impl IAMEtcdStore {
 
-    pub fn watch(self: &Arc<Self>, ctx: &Context, keyPath: &str) -> tokio::sync::mpsc::Receiver<iamWatchEvent> {
+    pub fn watch(self: &Arc<Self>, ctx: &Ctx, keyPath: &str) -> tokio::sync::mpsc::Receiver<iamWatchEvent> {
         let (ch, rx) = tokio::sync::mpsc::channel::<iamWatchEvent>(1);
 
         // go routine to read events from the etcd watch channel and send them
@@ -30,7 +30,7 @@ impl IAMEtcdStore {
 
                     loop {
                         tokio::select! {
-                            _ = ctx.Done() => {
+                            _ = ctx.cancelled() => {
                                 return;
                             }
                             watchResp = watchCh.recv() => {
@@ -84,26 +84,26 @@ impl IAMStorageAPI for IAMEtcdStore {
     fn as_etcd_watcher(self: Arc<Self>) -> Option<Arc<IAMEtcdStore>> { Some(self) }
     fn cacheLock(&self) -> &Arc<parking_lot::RwLock<iamCache>> { &self.iamCache }
     fn getUsersSysType(&self) -> UsersSysType { IAMEtcdStore::getUsersSysType(self) }
-    async fn loadPolicyDoc(&self, ctx: &Context, policy: &str, m: &mut HashMap<String, PolicyDoc>) -> Result<()> { IAMEtcdStore::loadPolicyDoc(self, ctx, policy, m).await }
-    async fn loadPolicyDocWithRetry(&self, ctx: &Context, policy: &str, m: &mut HashMap<String, PolicyDoc>, retries: i64) -> Result<()> { IAMEtcdStore::loadPolicyDocWithRetry(self, ctx, policy, m, retries).await }
-    async fn loadPolicyDocs(&self, ctx: &Context, m: &mut HashMap<String, PolicyDoc>) -> Result<()> { IAMEtcdStore::loadPolicyDocs(self, ctx, m).await }
-    async fn loadUser(&self, ctx: &Context, user: &str, userType: IAMUserType, m: &mut HashMap<String, UserIdentity>) -> Result<()> { IAMEtcdStore::loadUser(self, ctx, user, userType, m).await }
-    async fn loadSecretKey(&self, ctx: &Context, user: &str, userType: IAMUserType) -> Result<String> { IAMEtcdStore::loadSecretKey(self, ctx, user, userType).await }
-    async fn loadUsers(&self, ctx: &Context, userType: IAMUserType, m: &mut HashMap<String, UserIdentity>) -> Result<()> { IAMEtcdStore::loadUsers(self, ctx, userType, m).await }
-    async fn loadGroup(&self, ctx: &Context, group: &str, m: &mut HashMap<String, GroupInfo>) -> Result<()> { IAMEtcdStore::loadGroup(self, ctx, group, m).await }
-    async fn loadGroups(&self, ctx: &Context, m: &mut HashMap<String, GroupInfo>) -> Result<()> { IAMEtcdStore::loadGroups(self, ctx, m).await }
-    async fn loadMappedPolicy(&self, ctx: &Context, key: MappedPolicyKey<'_>, m: &xsync::MapOf<String, MappedPolicy>) -> Result<()> {
+    async fn loadPolicyDoc(&self, ctx: &Ctx, policy: &str, m: &mut HashMap<String, PolicyDoc>) -> Result<()> { IAMEtcdStore::loadPolicyDoc(self, ctx, policy, m).await }
+    async fn loadPolicyDocWithRetry(&self, ctx: &Ctx, policy: &str, m: &mut HashMap<String, PolicyDoc>, retries: i64) -> Result<()> { IAMEtcdStore::loadPolicyDocWithRetry(self, ctx, policy, m, retries).await }
+    async fn loadPolicyDocs(&self, ctx: &Ctx, m: &mut HashMap<String, PolicyDoc>) -> Result<()> { IAMEtcdStore::loadPolicyDocs(self, ctx, m).await }
+    async fn loadUser(&self, ctx: &Ctx, user: &str, userType: IAMUserType, m: &mut HashMap<String, UserIdentity>) -> Result<()> { IAMEtcdStore::loadUser(self, ctx, user, userType, m).await }
+    async fn loadSecretKey(&self, ctx: &Ctx, user: &str, userType: IAMUserType) -> Result<String> { IAMEtcdStore::loadSecretKey(self, ctx, user, userType).await }
+    async fn loadUsers(&self, ctx: &Ctx, userType: IAMUserType, m: &mut HashMap<String, UserIdentity>) -> Result<()> { IAMEtcdStore::loadUsers(self, ctx, userType, m).await }
+    async fn loadGroup(&self, ctx: &Ctx, group: &str, m: &mut HashMap<String, GroupInfo>) -> Result<()> { IAMEtcdStore::loadGroup(self, ctx, group, m).await }
+    async fn loadGroups(&self, ctx: &Ctx, m: &mut HashMap<String, GroupInfo>) -> Result<()> { IAMEtcdStore::loadGroups(self, ctx, m).await }
+    async fn loadMappedPolicy(&self, ctx: &Ctx, key: MappedPolicyKey<'_>, m: &xsync::MapOf<String, MappedPolicy>) -> Result<()> {
         let name = key.name;
         let userType = key.userType;
         let isGroup = key.isGroup; IAMEtcdStore::loadMappedPolicy(self, ctx, name, userType, isGroup, m).await }
-    async fn loadMappedPolicyWithRetry(&self, ctx: &Context, key: MappedPolicyKey<'_>, m: &xsync::MapOf<String, MappedPolicy>, retries: i64) -> Result<()> {
+    async fn loadMappedPolicyWithRetry(&self, ctx: &Ctx, key: MappedPolicyKey<'_>, m: &xsync::MapOf<String, MappedPolicy>, retries: i64) -> Result<()> {
         let name = key.name;
         let userType = key.userType;
         let isGroup = key.isGroup; IAMEtcdStore::loadMappedPolicyWithRetry(self, ctx, name, userType, isGroup, m, retries).await }
-    async fn loadMappedPolicies(&self, ctx: &Context, userType: IAMUserType, isGroup: bool, m: &xsync::MapOf<String, MappedPolicy>) -> Result<()> { IAMEtcdStore::loadMappedPolicies(self, ctx, userType, isGroup, m).await }
-    async fn saveIAMConfig(&self, ctx: &Context, item: &(dyn Any + Send + Sync), path: &str, opts: Vec<options>) -> Result<()> { IAMEtcdStore::saveIAMConfig(self, ctx, item, path, opts).await }
-    async fn loadIAMConfig(&self, ctx: &Context, item: &mut (dyn Any + Send + Sync), path: &str) -> Result<()> { IAMEtcdStore::loadIAMConfig(self, ctx, item, path).await }
-    async fn deleteIAMConfig(&self, ctx: &Context, path: &str) -> Result<()> { IAMEtcdStore::deleteIAMConfig(self, ctx, path).await }
-    async fn listIAMConfigPaths(&self, ctx: &Context) -> Result<Vec<String>> { IAMEtcdStore::listIAMConfigPaths(self, ctx).await }
+    async fn loadMappedPolicies(&self, ctx: &Ctx, userType: IAMUserType, isGroup: bool, m: &xsync::MapOf<String, MappedPolicy>) -> Result<()> { IAMEtcdStore::loadMappedPolicies(self, ctx, userType, isGroup, m).await }
+    async fn saveIAMConfig(&self, ctx: &Ctx, item: &(dyn Any + Send + Sync), path: &str, opts: Vec<options>) -> Result<()> { IAMEtcdStore::saveIAMConfig(self, ctx, item, path, opts).await }
+    async fn loadIAMConfig(&self, ctx: &Ctx, item: &mut (dyn Any + Send + Sync), path: &str) -> Result<()> { IAMEtcdStore::loadIAMConfig(self, ctx, item, path).await }
+    async fn deleteIAMConfig(&self, ctx: &Ctx, path: &str) -> Result<()> { IAMEtcdStore::deleteIAMConfig(self, ctx, path).await }
+    async fn listIAMConfigPaths(&self, ctx: &Ctx) -> Result<Vec<String>> { IAMEtcdStore::listIAMConfigPaths(self, ctx).await }
     fn revisionIndex(&self) -> Arc<iamRevisionIndex> { IAMEtcdStore::revisionIndex(self) }
 }

@@ -4,7 +4,7 @@ use super::*;
 use crate::prelude::*;
 
 use crate::internal::rest;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 
 pub const internodeErrorsTotal: &str = "errors_total";
@@ -32,7 +32,7 @@ pub static internodeRecvBytesTotalMD: LazyLock<MetricDescriptor> = LazyLock::new
 /// loadNetworkInternodeMetrics - reads internode network metrics.
 ///
 /// This is a `MetricsLoaderFn`.
-pub fn loadNetworkInternodeMetrics(ctx: &Context, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
+pub fn loadNetworkInternodeMetrics(ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
     let connStats = globalConnStats.toServerConnStats();
     let rpcStats = rest::GetRPCStats();
     if globalIsDistErasure.load(std::sync::atomic::Ordering::SeqCst) {

@@ -4,7 +4,7 @@ use crate::prelude::*;
 use once_cell::sync::Lazy;
 use chrono::{DateTime, Utc};
 use crate::madmin;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::xsync;
 use crate::internal::grid;
@@ -34,13 +34,13 @@ pub type healEntryFn = Arc<dyn Fn(String, metaCacheEntry, madmin::HealScanMode) 
 
 impl erasureObjects {
     // List a prefix or a single object versions and heal
-    pub async fn listAndHeal(&self, ctx: &Context, bucket: &str, prefix: &str, recursive: bool, scanMode: madmin::HealScanMode, healEntry: healEntryFn) -> Result<()> {
-        let (ctx, cancel) = context::WithCancel(ctx);
+    pub async fn listAndHeal(&self, ctx: &Ctx, bucket: &str, prefix: &str, recursive: bool, scanMode: madmin::HealScanMode, healEntry: healEntryFn) -> Result<()> {
+        let ctx = ctx.child(); let cancel = ctx.clone();
         // defer cancel() -- see the end of this function
 
         let (disks, _) = self.getOnlineDisksWithHealing(false).await;
         if disks.len() == 0 {
-            cancel();
+            cancel.cancel();
             return Err(anyhow!("listAndHeal: No non-healing drives found"));
         }
 
@@ -78,7 +78,7 @@ impl erasureObjects {
                     let cancel = cancel.clone();
                     Box::pin(async move {
                         if healed.await.is_err() {
-                            cancel();
+                            cancel.cancel();
                         }
                     })
                 })
@@ -113,7 +113,7 @@ impl erasureObjects {
                     let cancel = cancel.clone();
                     Box::pin(async move {
                         if healed.await.is_err() {
-                            cancel();
+                            cancel.cancel();
                         }
                     })
                 })
@@ -123,19 +123,19 @@ impl erasureObjects {
         };
 
         if let Err(err) = listPathRaw(&ctx, lopts).await {
-            cancel();
+            cancel.cancel();
             // TODO(port): Go formats the options with %#v
             return Err(anyhow!("listPathRaw returned {}: opts({})", err, "listPathRawOptions"));
         }
 
-        cancel();
+        cancel.cancel();
         Ok(())
     }
 }
 
 // listAllBuckets lists all buckets from all disks. It also
 // returns the occurrence of each buckets in all disks
-pub async fn listAllBuckets(ctx: &Context, storageDisks: &[Option<Arc<dyn StorageAPI>>], healBuckets: &xsync::MapOf<String, VolInfo>, readQuorum: i64) -> Result<()> {
+pub async fn listAllBuckets(ctx: &Ctx, storageDisks: &[Option<Arc<dyn StorageAPI>>], healBuckets: &xsync::MapOf<String, VolInfo>, readQuorum: i64) -> Result<()> {
     // TODO(port): Go uses errgroup.WithNErrs + g.Go; emulated with join_all
     let mut futs = Vec::with_capacity(storageDisks.len());
     for index in 0..storageDisks.len() {
@@ -232,7 +232,7 @@ pub fn shouldHealObjectOnDisk(erErr: Option<&Error>, partsErrs: &[i32], meta: &F
 pub use s3lite_types::reloc::erasure::{xSrvDataMov, xSrvHealing};
 
 impl erasureObjects {
-    pub fn auditHealObject(&self, ctx: &Context, bucket: &str, object: &str, versionID: &str, result: &madmin::HealResultItem, err: Option<&Error>) {
+    pub fn auditHealObject(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str, result: &madmin::HealResultItem, err: Option<&Error>) {
         if logger::AuditTargets().len() == 0 {
             return;
         }

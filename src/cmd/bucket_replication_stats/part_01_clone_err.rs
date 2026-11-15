@@ -4,8 +4,7 @@ use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use parking_lot::{Mutex, RwLock as RWMutex};
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
-use crate::vendor::context;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use s3lite_rt::supervisor::spawn_supervised;
 use crate::vendor::go_metrics as metrics;
 use crate::internal::bucket::replication;
@@ -78,7 +77,7 @@ impl ReplicationStats {
                 _ = ticker.tick() => {
                     r.updateMovingAvg();
                 }
-                _ = GlobalContext.Done() => {
+                _ = GlobalContext.cancelled() => {
                     return;
                 }
             }
@@ -111,13 +110,13 @@ impl ReplicationStats {
         }
     }
 
-    pub async fn collectWorkerMetrics(&self, ctx: &Context) {
+    pub async fn collectWorkerMetrics(&self, ctx: &Ctx) {
         let r = self;
         // if r == nil { return }
         loop {
             let mut timer = r.wTimer.lock().await;
             tokio::select! {
-                _ = ctx.Done() => {
+                _ = ctx.cancelled() => {
                     return;
                 }
                 _ = timer.tick() => {
@@ -128,14 +127,14 @@ impl ReplicationStats {
         }
     }
 
-    pub async fn collectQueueMetrics(&self, ctx: &Context) {
+    pub async fn collectQueueMetrics(&self, ctx: &Ctx) {
         let r = self;
         // if r == nil { return }
 
         loop {
             let mut timer = r.qTimer.lock().await;
             tokio::select! {
-                _ = ctx.Done() => {
+                _ = ctx.cancelled() => {
                     return;
                 }
                 _ = timer.tick() => {
@@ -349,7 +348,7 @@ impl ReplicationStats {
 }
 
 // NewReplicationStats initialize in-memory replication statistics
-pub fn NewReplicationStats(ctx: &Context, objectAPI: Arc<dyn ObjectLayer>) -> Arc<ReplicationStats> {
+pub fn NewReplicationStats(ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>) -> Arc<ReplicationStats> {
     let r = metrics::NewRegistry();
     let rs = ReplicationStats {
         Cache: (),
@@ -370,12 +369,12 @@ pub fn NewReplicationStats(ctx: &Context, objectAPI: Arc<dyn ObjectLayer>) -> Ar
     };
     let rs = Arc::new(rs);
     let (r1, c1) = (rs.clone(), ctx.clone());
-    spawn_supervised("replication worker metrics", ctx.token.clone(), move || {
+    spawn_supervised("replication worker metrics", ctx.to_token().clone(), move || {
         let (rs, ctx) = (r1.clone(), c1.clone());
         async move { rs.collectWorkerMetrics(&ctx).await }
     });
     let (r2, c2) = (rs.clone(), ctx.clone());
-    spawn_supervised("replication queue metrics", ctx.token.clone(), move || {
+    spawn_supervised("replication queue metrics", ctx.to_token().clone(), move || {
         let (rs, ctx) = (r2.clone(), c2.clone());
         async move { rs.collectQueueMetrics(&ctx).await }
     });

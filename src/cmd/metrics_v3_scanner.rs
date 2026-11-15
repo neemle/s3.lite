@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 
 pub const scannerBucketScansFinished: &str = "bucket_scans_finished";
@@ -34,7 +34,7 @@ pub static scannerLastActivitySecondsMD: LazyLock<MetricDescriptor> = LazyLock::
 
 /// loadClusterScannerMetrics - `MetricsLoaderFn` for cluster webhook
 /// such as failed objects and directories scanned.
-pub fn loadClusterScannerMetrics(ctx: &Context, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
+pub fn loadClusterScannerMetrics(ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
     m.Set(scannerBucketScansFinished, globalScannerMetrics.lifetime(scannerMetricScanBucketDrive) as f64, &[]);
     m.Set(
         scannerBucketScansStarted,

@@ -9,6 +9,7 @@ publish = false
 
 [dependencies]
 s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
+s3lite-ctx = { path = "../s3lite-ctx" }
 s3lite-kernel = { path = "../s3lite-kernel" }
 s3lite-auth = { path = "../s3lite-auth" }
 s3lite-madmin = { path = "../s3lite-madmin" }

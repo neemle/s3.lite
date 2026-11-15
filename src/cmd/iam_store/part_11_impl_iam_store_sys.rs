@@ -13,7 +13,7 @@ use crate::internal::jwt;
 use crate::pkg::env;
 use crate::pkg::policy;
 use crate::pkg::sync::errgroup;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::time;
 use crate::vendor::singleflight;
@@ -22,10 +22,10 @@ use super::*;
 impl IAMStoreSys {
 
     // LoadUser - attempts to load user info from storage and updates cache.
-    pub async fn LoadUser(&self, ctx: &Context, accessKey: &str) -> Result<()> {
+    pub async fn LoadUser(&self, ctx: &Ctx, accessKey: &str) -> Result<()> {
         let groupLoad = env::Get("_MINIO_IAM_GROUP_REFRESH", config::EnableOff) == config::EnableOn;
 
-        async fn newCachePopulate(store: &IAMStoreSys, accessKey: &str, groupLoad: bool, ctx: &Context) -> (Option<iamCache>, Option<Error>) {
+        async fn newCachePopulate(store: &IAMStoreSys, accessKey: &str, groupLoad: bool, ctx: &Ctx) -> (Option<iamCache>, Option<Error>) {
             let mut newCache = newIamCache();
             newCache.revisions = Some(store.revisionIndex());
 
@@ -109,7 +109,7 @@ impl IAMStoreSys {
             (Some(newCache), err)
         }
 
-        async fn load(store: &IAMStoreSys, accessKey: &str, groupLoad: bool, ctx: &Context) -> Result<()> {
+        async fn load(store: &IAMStoreSys, accessKey: &str, groupLoad: bool, ctx: &Ctx) -> Result<()> {
             let loadedAt = time::Now();
             let (newCache, err) = newCachePopulate(store, accessKey, groupLoad, ctx).await;
             if let Some(err) = err {
@@ -219,7 +219,7 @@ pub fn extractJWTClaims(u: &UserIdentity) -> Result<jwt::MapClaims> {
     jwtClaims
 }
 
-pub fn validateSvcExpirationInUTC(ctx: &Context, expirationInUTC: time::Time) -> Result<()> {
+pub fn validateSvcExpirationInUTC(ctx: &Ctx, expirationInUTC: time::Time) -> Result<()> {
     let (_, replicated) = iamReplicationTime(ctx);
     if replicated {
         // Issuance limits were checked at the source. Keep its absolute

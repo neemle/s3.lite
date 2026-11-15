@@ -308,7 +308,7 @@ pub type SingleHandlerFn = Arc<dyn Fn(Vec<u8>) -> (Option<Vec<u8>>, Option<Remot
 
 // StatelessHandlerFn must handle incoming stateless request.
 // A non-nil error value will be returned as RemoteErr(msg) to client.
-pub type StatelessHandlerFn = Arc<dyn Fn(Context, Vec<u8>, mpsc::Sender<Vec<u8>>) -> BoxFuture<'static, Option<RemoteErr>> + Send + Sync>;
+pub type StatelessHandlerFn = Arc<dyn Fn(Ctx, Vec<u8>, mpsc::Sender<Vec<u8>>) -> BoxFuture<'static, Option<RemoteErr>> + Send + Sync>;
 
 // StatelessHandler is handlers for one to many requests,
 // where responses may be dropped.
@@ -329,7 +329,7 @@ pub struct StatelessHandler {
 // Buffers received from 'in'  can be recycled with PutByteBuffer.
 // Buffers sent on out can not be referenced once sent.
 // ('in' is None when the handler has no input stream.)
-pub type StreamHandlerFn = Arc<dyn Fn(Context, Vec<u8>, Option<mpsc::Receiver<Vec<u8>>>, mpsc::Sender<Vec<u8>>) -> BoxFuture<'static, Option<RemoteErr>> + Send + Sync>;
+pub type StreamHandlerFn = Arc<dyn Fn(Ctx, Vec<u8>, Option<mpsc::Receiver<Vec<u8>>>, mpsc::Sender<Vec<u8>>) -> BoxFuture<'static, Option<RemoteErr>> + Send + Sync>;
 
 // StreamHandler handles fully bidirectional streams,
 // There is flow control in both directions.

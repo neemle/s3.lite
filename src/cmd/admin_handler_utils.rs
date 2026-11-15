@@ -2,7 +2,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::vendor::errors; // Go stdlib errors: Is
 use crate::vendor::net_http::{self, Request}; // net/http
 use crate::vendor::net_http::{StatusBadRequest, StatusNotFound, StatusForbidden, StatusServiceUnavailable, StatusConflict};
@@ -53,7 +53,7 @@ impl IntoAdminActions for &[policy::AdminAction] {
 // If any of the supplied actions are allowed it will be successful.
 // If nil ObjectLayer is returned, the operation is not permitted.
 // When nil ObjectLayer has been returned an error has always been sent to w.
-pub async fn validateAdminReq(ctx: &Context, w: &mut dyn xhttp::ResponseWriter, r: &mut Request, actions: impl IntoAdminActions) -> (Option<Arc<dyn ObjectLayer>>, auth::Credentials) {
+pub async fn validateAdminReq(ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter, r: &mut Request, actions: impl IntoAdminActions) -> (Option<Arc<dyn ObjectLayer>>, auth::Credentials) {
     let actions = actions.into_actions();
     // Get current object layer instance.
     let objectAPI = newObjectLayerFn();
@@ -85,7 +85,7 @@ pub async fn validateAdminReq(ctx: &Context, w: &mut dyn xhttp::ResponseWriter, 
 
 pub use s3lite_types::reloc::usage::AdminError;
 
-pub fn toAdminAPIErr(ctx: &Context, err: impl crate::vendor::errors::IntoOwnedErr) -> APIError {
+pub fn toAdminAPIErr(ctx: &Ctx, err: impl crate::vendor::errors::IntoOwnedErr) -> APIError {
     let err = crate::vendor::errors::IntoOwnedErr::into_owned_err(err);
     // (err == nil case is unrepresentable here; see toAdminAPIErrOpt)
     let apiErr: APIError;
@@ -264,7 +264,7 @@ pub fn toAdminAPIErr(ctx: &Context, err: impl crate::vendor::errors::IntoOwnedEr
 
 // toAdminAPIErrCode - converts ErasureError::WriteQuorum error to admin API
 // specific error.
-pub fn toAdminAPIErrCode(ctx: &Context, err: &Error) -> APIErrorCode {
+pub fn toAdminAPIErrCode(ctx: &Ctx, err: &Error) -> APIErrorCode {
     if s3lite_errkit::has(err, &ErasureError::WriteQuorum) {
         return ErrAdminConfigNoQuorum;
     }
@@ -272,7 +272,7 @@ pub fn toAdminAPIErrCode(ctx: &Context, err: &Error) -> APIErrorCode {
 }
 
 // wraps export error for more context
-pub fn exportError(ctx: &Context, err: impl std::fmt::Display, fname: &str, entity: &str) -> APIError {
+pub fn exportError(ctx: &Ctx, err: impl std::fmt::Display, fname: &str, entity: &str) -> APIError {
     if entity == "" {
         return toAPIError(ctx, anyhow!("error exporting {} with: {}", fname, err));
     }
@@ -280,7 +280,7 @@ pub fn exportError(ctx: &Context, err: impl std::fmt::Display, fname: &str, enti
 }
 
 // wraps import error for more context
-pub fn importError(ctx: &Context, err: impl std::fmt::Display, fname: &str, entity: &str) -> APIError {
+pub fn importError(ctx: &Ctx, err: impl std::fmt::Display, fname: &str, entity: &str) -> APIError {
     if entity == "" {
         return toAPIError(ctx, anyhow!("error importing {} with: {}", fname, err));
     }
@@ -288,7 +288,7 @@ pub fn importError(ctx: &Context, err: impl std::fmt::Display, fname: &str, enti
 }
 
 // wraps import error for more context
-pub fn importErrorWithAPIErr(ctx: &Context, apiErr: APIErrorCode, err: impl std::fmt::Display, fname: &str, entity: &str) -> APIError {
+pub fn importErrorWithAPIErr(ctx: &Ctx, apiErr: APIErrorCode, err: impl std::fmt::Display, fname: &str, entity: &str) -> APIError {
     if entity == "" {
         return errorCodes.ToAPIErrWithErr(apiErr, Some(&anyhow!("error importing {} with: {}", fname, err)));
     }

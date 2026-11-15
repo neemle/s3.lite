@@ -6,7 +6,7 @@ use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
 use tokio_util::sync::CancellationToken;
 use base64::Engine as _;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
 use crate::madmin;
 use crate::s3_client as s3c;
@@ -29,14 +29,14 @@ use super::*;
 
 #[async_trait::async_trait]
 pub trait ReplicateObjectInfoObject {
-    async fn replicateObject(&self, ctx: &Context, objectAPI: Arc<dyn ObjectLayer>, tgt: &TargetClient) -> replicatedTargetInfo;
+    async fn replicateObject(&self, ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, tgt: &TargetClient) -> replicatedTargetInfo;
 }
 
 #[async_trait::async_trait]
 impl ReplicateObjectInfoObject for ReplicateObjectInfo {
     /// replicateObject replicates object data for specified version of the object to destination bucket
     /// The source object is then updated to reflect the replication status.
-    async fn replicateObject(&self, ctx: &Context, objectAPI: Arc<dyn ObjectLayer>, tgt: &TargetClient) -> replicatedTargetInfo {
+    async fn replicateObject(&self, ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, tgt: &TargetClient) -> replicatedTargetInfo {
         let ri = self;
         let startTime = std::time::Instant::now();
         let bucket = ri.Bucket.clone();
@@ -103,7 +103,7 @@ impl ReplicateObjectInfoObject for ReplicateObjectInfo {
         // defer gr.Close() / defer cancel() / the rinfo-finalizing defer are emulated after the async block below.
         // TODO(port): Go `defer` emulated by running the body in an async block and running the deferred code after it.
         let mut deferRegistered = false;
-        let mut cancel: Option<context::CancelFunc> = None;
+        let mut cancel: Option<Ctx> = None;
         async {
             let objInfo = gr.ObjInfo.clone();
 
@@ -188,11 +188,11 @@ impl ReplicateObjectInfoObject for ReplicateObjectInfo {
             };
             let mut newCtx = ctx.clone();
             if globalBucketMonitor.IsThrottled(&bucket, &tgt.ARN) && objInfo.Size < minLargeObjSize {
-                let (nc, c_) = context::WithTimeout(ctx, throttleDeadline);
+                let nc = ctx.with_timeout(throttleDeadline); let c_ = nc.clone();
                 newCtx = nc;
                 cancel = Some(c_);
             }
-            let mut r = bandwidth::NewMonitoredReader(newCtx.token.clone(), globalBucketMonitor.as_ref().expect("nil globalBucketMonitor"), Box::new(GrAsyncRead::new(&mut gr)), opts);
+            let mut r = bandwidth::NewMonitoredReader(newCtx.to_token().clone(), globalBucketMonitor.as_ref().expect("nil globalBucketMonitor"), Box::new(GrAsyncRead::new(&mut gr)), opts);
             let perr: Option<Error>;
             if isMP {
                 perr = replicateObjectWithMultipart(ctx, &c, &tgt.Bucket, &object, &mut r, &objInfo, putOpts).await.err();
@@ -223,7 +223,7 @@ impl ReplicateObjectInfoObject for ReplicateObjectInfo {
             rinfo.Duration = startTime.elapsed();
         }
         if let Some(cancel) = cancel {
-            cancel();
+            cancel.cancel();
         }
         let _ = gr.Close(); // Go ignores the returned error
         rinfo

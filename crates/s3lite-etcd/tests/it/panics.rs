@@ -6,7 +6,7 @@ use s3lite_etcd::cmd;
 use s3lite_etcd::internal::config::dns::{
     self, CoreDNSPath, DomainIPs, DomainNames, DomainPort, EtcdOption, OperatorOption,
 };
-use s3lite_gostd::vendor::context::Background;
+use s3lite_ctx::Ctx;
 use s3lite_gostd::vendor::etcd as vendor;
 use s3lite_testkit::catch_panic;
 use std::collections::HashSet;
@@ -92,7 +92,7 @@ fn a_garbage_answer_fails_the_helpers_cleanly() {
         .unwrap()
     });
     gw.state.lock().garbage = Some("<html>".into());
-    let r = catch_panic(|| rt.block_on(cmd::readKeyEtcd(&Background(), &client, "k")));
+    let r = catch_panic(|| rt.block_on(cmd::readKeyEtcd(&Ctx::background(), &client, "k")));
     assert!(r.unwrap().is_err());
 }
 

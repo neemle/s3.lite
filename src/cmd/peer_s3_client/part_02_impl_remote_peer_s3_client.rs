@@ -7,26 +7,26 @@ use once_cell::sync::Lazy;
 use crate::madmin;
 use crate::internal::grid;
 use crate::pkg::sync::errgroup;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use super::*;
 
 impl remotePeerS3Client {
-    pub async fn ListBuckets(&self, ctx: &Context, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
+    pub async fn ListBuckets(&self, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
         let client = self;
-        let (ctx, cancel) = context::WithTimeout(ctx, globalDriveConfig.read().GetMaxTimeout());
+        let ctx = ctx.with_timeout(globalDriveConfig.read().GetMaxTimeout());
 
         let gridConn = (client.gridConn)();
         let bi = listBucketsRPC
             .Call(
-                grid::Context::from(ctx.token.clone()),
+                grid::Ctx::from(ctx.to_token().clone()),
                 gridConn.as_deref().map(|c| c as &dyn grid::Requester),
                 opts,
             )
             .await;
         let mut bi = match bi {
             Err(err) => {
-                cancel();
+                ctx.cancel();
                 return Err(toStorageErr(err));
             }
             Ok(bi) => bi,
@@ -37,11 +37,11 @@ impl remotePeerS3Client {
             buckets.push(b.clone());
         }
         bi.Recycle(); // BucketInfo has no internal pointers, so it's safe to recycle.
-        cancel();
+        ctx.cancel();
         Ok(buckets)
     }
 
-    pub async fn HealBucket(&self, ctx: &Context, bucket: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
+    pub async fn HealBucket(&self, ctx: &Ctx, bucket: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
         let client = self;
         let conn = (client.gridConn)();
         if conn.is_none() {
@@ -50,16 +50,16 @@ impl remotePeerS3Client {
 
         let mss = healBucketPeerMSS(bucket, &opts);
 
-        let (ctx, cancel) = context::WithTimeout(ctx, globalDriveConfig.read().GetMaxTimeout());
+        let ctx = ctx.with_timeout(globalDriveConfig.read().GetMaxTimeout());
 
         let resp = healBucketRPC
             .Call(
-                grid::Context::from(ctx.token.clone()),
+                grid::Ctx::from(ctx.to_token().clone()),
                 conn.as_deref().map(|c| c as &dyn grid::Requester),
                 mss,
             )
             .await;
-        cancel();
+        ctx.cancel();
         match resp {
             Ok(resp) => Ok(resp.ValueOrZero()),
             Err(err) => Err(toStorageErr(err)),
@@ -67,7 +67,7 @@ impl remotePeerS3Client {
     }
 
     // GetBucketInfo returns bucket stat info from a peer
-    pub async fn GetBucketInfo(&self, ctx: &Context, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
+    pub async fn GetBucketInfo(&self, ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
         let client = self;
         let conn = (client.gridConn)();
         if conn.is_none() {
@@ -79,16 +79,16 @@ impl remotePeerS3Client {
             (peerS3BucketDeleted.to_string(), opts.Deleted.to_string()),
         ]));
 
-        let (ctx, cancel) = context::WithTimeout(ctx, globalDriveConfig.read().GetMaxTimeout());
+        let ctx = ctx.with_timeout(globalDriveConfig.read().GetMaxTimeout());
 
         let volInfo = headBucketRPC
             .Call(
-                grid::Context::from(ctx.token.clone()),
+                grid::Ctx::from(ctx.to_token().clone()),
                 conn.as_deref().map(|c| c as &dyn grid::Requester),
                 mss,
             )
             .await;
-        cancel();
+        ctx.cancel();
         let volInfo = match volInfo {
             Err(err) => return Err(toStorageErr(err)),
             Ok(v) => v,
@@ -103,7 +103,7 @@ impl remotePeerS3Client {
     }
 
     // MakeBucket creates a bucket on a peer
-    pub async fn MakeBucket(&self, ctx: &Context, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
+    pub async fn MakeBucket(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
         let client = self;
         let conn = (client.gridConn)();
         if conn.is_none() {
@@ -115,16 +115,16 @@ impl remotePeerS3Client {
             (peerS3BucketForceCreate.to_string(), opts.ForceCreate.to_string()),
         ]));
 
-        let (ctx, cancel) = context::WithTimeout(ctx, globalDriveConfig.read().GetMaxTimeout());
+        let ctx = ctx.with_timeout(globalDriveConfig.read().GetMaxTimeout());
 
         let r = makeBucketRPC
             .Call(
-                grid::Context::from(ctx.token.clone()),
+                grid::Ctx::from(ctx.to_token().clone()),
                 conn.as_deref().map(|c| c as &dyn grid::Requester),
                 mss,
             )
             .await;
-        cancel();
+        ctx.cancel();
         match r {
             Ok(_) => Ok(()),
             Err(err) => Err(toStorageErr(err)),
@@ -132,7 +132,7 @@ impl remotePeerS3Client {
     }
 
     // DeleteBucket deletes bucket on a peer
-    pub async fn DeleteBucket(&self, ctx: &Context, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
+    pub async fn DeleteBucket(&self, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
         let client = self;
         let conn = (client.gridConn)();
         if conn.is_none() {
@@ -144,16 +144,16 @@ impl remotePeerS3Client {
             (peerS3BucketForceDelete.to_string(), opts.Force.to_string()),
         ]));
 
-        let (ctx, cancel) = context::WithTimeout(ctx, globalDriveConfig.read().GetMaxTimeout());
+        let ctx = ctx.with_timeout(globalDriveConfig.read().GetMaxTimeout());
 
         let r = deleteBucketRPC
             .Call(
-                grid::Context::from(ctx.token.clone()),
+                grid::Ctx::from(ctx.to_token().clone()),
                 conn.as_deref().map(|c| c as &dyn grid::Requester),
                 mss,
             )
             .await;
-        cancel();
+        ctx.cancel();
         match r {
             Ok(_) => Ok(()),
             Err(err) => Err(toStorageErr(err)),
@@ -180,19 +180,19 @@ impl remotePeerS3Client {
 
 #[async_trait]
 impl peerS3Client for remotePeerS3Client {
-    async fn ListBuckets(&self, ctx: &Context, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
+    async fn ListBuckets(&self, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
         remotePeerS3Client::ListBuckets(self, ctx, opts).await
     }
-    async fn HealBucket(&self, ctx: &Context, bucket: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
+    async fn HealBucket(&self, ctx: &Ctx, bucket: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
         remotePeerS3Client::HealBucket(self, ctx, bucket, opts).await
     }
-    async fn GetBucketInfo(&self, ctx: &Context, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
+    async fn GetBucketInfo(&self, ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
         remotePeerS3Client::GetBucketInfo(self, ctx, bucket, opts).await
     }
-    async fn MakeBucket(&self, ctx: &Context, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
+    async fn MakeBucket(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
         remotePeerS3Client::MakeBucket(self, ctx, bucket, opts).await
     }
-    async fn DeleteBucket(&self, ctx: &Context, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
+    async fn DeleteBucket(&self, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
         remotePeerS3Client::DeleteBucket(self, ctx, bucket, opts).await
     }
     fn GetHost(&self) -> String {
@@ -218,7 +218,7 @@ pub fn healBucketPeerMSS(bucket: &str, opts: &madmin::HealOpts) -> grid::MSS {
 
 impl S3PeerSys {
     // MakeBucket creates bucket across all peers
-    pub async fn MakeBucket(&self, ctx: &Context, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
+    pub async fn MakeBucket(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
         let sys = self;
         let ignored: Vec<&dyn crate::vendor::errors::ErrTarget> = bucketOpIgnoredErrs.iter().map(|e| e as &dyn crate::vendor::errors::ErrTarget).collect();
         let g = errgroup::WithNErrs(sys.peerClients.len());
@@ -252,7 +252,7 @@ impl S3PeerSys {
     }
 
     // DeleteBucket deletes bucket across all peers
-    pub async fn DeleteBucket(&self, ctx: &Context, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
+    pub async fn DeleteBucket(&self, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
         let sys = self;
         let ignored: Vec<&dyn crate::vendor::errors::ErrTarget> = bucketOpIgnoredErrs.iter().map(|e| e as &dyn crate::vendor::errors::ErrTarget).collect();
         let g = errgroup::WithNErrs(sys.peerClients.len());
@@ -322,7 +322,7 @@ pub fn newPeerS3Client(node: Node) -> Arc<dyn peerS3Client> {
             // Lazy initialization of grid connection.
             // When we create this peer client, the grid connection is likely not yet initialized.
             if node.GridHost == "" {
-                bugLogIf(&Context::default(), Some(&anyhow!("gridHost is empty for peer {}", node.Host)), &[&(node.Host.clone() + ":gridHost")]);
+                bugLogIf(&Ctx::default(), Some(&anyhow!("gridHost is empty for peer {}", node.Host)), &[&(node.Host.clone() + ":gridHost")]);
                 return None;
             }
             let gc = gridConn.load_full();
@@ -336,7 +336,7 @@ pub fn newPeerS3Client(node: Node) -> Arc<dyn peerS3Client> {
             };
             let gc = gm.Connection(&node.GridHost);
             if gc.is_none() {
-                bugLogIf(&Context::default(), Some(&anyhow!("gridHost {} not found for peer {}", node.GridHost, node.Host)), &[&(node.Host.clone() + ":gridHost")]);
+                bugLogIf(&Ctx::default(), Some(&anyhow!("gridHost {} not found for peer {}", node.GridHost, node.Host)), &[&(node.Host.clone() + ":gridHost")]);
                 return None;
             }
             gridConn.store(gc.clone());

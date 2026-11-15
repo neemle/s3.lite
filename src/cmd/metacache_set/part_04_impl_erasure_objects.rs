@@ -5,7 +5,7 @@ use super::super::metacache::metacache;
 use crate::vendor::errors;
 use crate::vendor::io;
 use crate::vendor::time;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock;
 use crate::internal::bucket::versioning;
@@ -62,7 +62,7 @@ impl erasureObjects {
     // Will return io.EOF if continuing would not yield more results.
     // The caller records the terminal error before closing results.
     // TODO(port): results is borrowed (Go chan<-); the caller drops the Sender after recording the error.
-    pub async fn listPath(self: &Arc<Self>, ctx: &Context, o: listPathOptions, results: &Sender<metaCacheEntry>) -> Result<()> {
+    pub async fn listPath(self: &Arc<Self>, ctx: &Ctx, o: listPathOptions, results: &Sender<metaCacheEntry>) -> Result<()> {
         let er = self;
         o.debugf(&(color::Green("listPath:") + " with options: %#v"), &[&o]);
 
@@ -138,7 +138,7 @@ impl erasureObjects {
                 let ctxDone = agreedCtx.clone();
                 Box::pin(async move {
                     tokio::select! {
-                        _ = ctxDone.Done() => {}
+                        _ = ctxDone.cancelled() => {}
                         _ = results.send(entry) => {}
                     }
                 })
@@ -151,7 +151,7 @@ impl erasureObjects {
                 Box::pin(async move {
                     if let Some(entry) = entry {
                         tokio::select! {
-                            _ = ctxDone.Done() => {}
+                            _ = ctxDone.cancelled() => {}
                             _ = results.send(entry) => {}
                         }
                     }
@@ -168,7 +168,7 @@ pub struct metaCacheRPC {
     pub o: listPathOptions,
     pub mu: tokio::sync::Mutex<metacache>,
     pub rpc: Option<Arc<peerRESTClient>>,
-    pub cancel: context::CancelFunc,
+    pub cancel: Ctx,
 }
 
 impl metaCacheRPC {
@@ -202,7 +202,7 @@ impl metaCacheRPC {
 }
 
 impl erasureObjects {
-    pub async fn saveMetaCacheStream(self: &Arc<Self>, ctx: &Context, mc: &Arc<metaCacheRPC>, entries: Receiver<metaCacheEntry>) -> Result<()> {
+    pub async fn saveMetaCacheStream(self: &Arc<Self>, ctx: &Ctx, mc: &Arc<metaCacheRPC>, entries: Receiver<metaCacheEntry>) -> Result<()> {
         let er = self;
         let o = mc.o.clone();
         o.debugf(&(color::Green("saveMetaCacheStream:") + " with options: %#v"), &[&o]);
@@ -211,7 +211,7 @@ impl erasureObjects {
         let cancel = mc.cancel.clone();
         let res = er.saveMetaCacheStream_inner(ctx, mc, entries, &o, &rpc, &cancel).await;
         // defer cancel()
-        cancel();
+        cancel.cancel();
         // defer func() { ... }()
         o.debugln(&[&(color::Green("saveMetaCacheStream:") + "err:"), &format!("{:?}", res.as_ref().err())]);
         if let Err(err) = &res {
@@ -221,13 +221,13 @@ impl erasureObjects {
                 tokio::spawn(async move {
                     mc2.setErr(&es).await;
                 });
-                cancel();
+                cancel.cancel();
             }
         }
         res
     }
 
-    pub(super) async fn saveMetaCacheStream_inner(self: &Arc<Self>, ctx: &Context, mc: &Arc<metaCacheRPC>, entries: Receiver<metaCacheEntry>, o: &listPathOptions, rpc: &Option<Arc<peerRESTClient>>, cancel: &context::CancelFunc) -> Result<()> {
+    pub(super) async fn saveMetaCacheStream_inner(self: &Arc<Self>, ctx: &Ctx, mc: &Arc<metaCacheRPC>, entries: Receiver<metaCacheEntry>, o: &listPathOptions, rpc: &Option<Arc<peerRESTClient>>, cancel: &Ctx) -> Result<()> {
         let er = self;
         // Save continuous updates
         {
@@ -242,7 +242,7 @@ impl erasureObjects {
                 while !exit {
                     tokio::select! {
                         _ = ticker.tick() => {}
-                        _ = ctx.Done() => {
+                        _ = ctx.cancelled() => {
                             exit = true;
                         }
                     }
@@ -259,7 +259,7 @@ impl erasureObjects {
                         }
                     }
                     if err.is_none() && time::Since(meta.lastHandout) > metacacheMaxClientWait {
-                        cancel();
+                        cancel.cancel();
                         exit = true;
                         meta.status = scanStateError;
                         meta.error = format!("listing canceled since time since last handout was {}s ago", time::Since(meta.lastHandout).as_secs());
@@ -278,7 +278,7 @@ impl erasureObjects {
                     if err.is_none() {
                         *g = meta.clone();
                         if meta.status == scanStateError {
-                            cancel();
+                            cancel.cancel();
                             exit = true;
                         }
                     }
@@ -320,7 +320,7 @@ impl erasureObjects {
                 }).await;
                 if let Err(err) = res {
                     mc.setErr(&err.to_string()).await;
-                    cancel();
+                    cancel.cancel();
                     return Err(err);
                 }
                 if b.n == 0 {

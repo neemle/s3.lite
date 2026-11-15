@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use base64::Engine as _;
-use crate::vendor::context;
+use s3lite_ctx::Ctx;
 use md5::{Digest as _, Md5};
 use crate::vendor::json;
 use crate::vendor::io;
@@ -495,7 +495,7 @@ impl objectAPIHandlers {
             }
 
             if fanOutEntries.len() == 0 {
-                let reader2 = match newEncryptReader(&ctx, Box::new(g07PostSharedHash(rawReader.clone())), kind, &keyID, &key, &bucket, &object, &mut metadata, kmsCtx).await {
+                let reader2 = match newEncryptReader(&ctx.to_token(), Box::new(g07PostSharedHash(rawReader.clone())), kind, &keyID, &key, &bucket, &object, &mut metadata, kmsCtx).await {
                     Ok((rd, k)) => { objectEncryptionKey = k; rd }
                     Err(err) => {
                         writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -666,7 +666,7 @@ impl objectAPIHandlers {
                         ..Default::default()
                     });
 
-                    auditLogInternal(context::Background(), AuditLogOptions {
+                    auditLogInternal(&Ctx::background(), AuditLogOptions {
                         Event: "scanner:manyversions".to_string(),
                         APIName: "PostPolicyBucket".to_string(),
                         Bucket: eventArgsList[i].Object.Bucket.clone(),
@@ -757,7 +757,7 @@ impl objectAPIHandlers {
                 sendEvent(manyVersionsEvent);
             }
 
-            auditLogInternal(context::Background(), AuditLogOptions {
+            auditLogInternal(&Ctx::background(), AuditLogOptions {
                 Event: "scanner:manyversions".to_string(),
                 APIName: "PostPolicyBucket".to_string(),
                 Bucket: objInfo.Bucket.clone(),

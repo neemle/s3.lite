@@ -6,7 +6,7 @@ use once_cell::sync::Lazy;
 use futures::FutureExt;
 use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
-use crate::vendor::context;
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::gob;
 use crate::vendor::mux;
@@ -30,20 +30,20 @@ impl peerRESTServer {
     // GetSysConfigHandler - returns system config information.
     // (only the config that are of concern to s3.lite)
     pub async fn GetSysConfigHandler(&self, _: &mut grid::MSS) -> (grid::JSON<madmin::SysConfig>, Option<grid::RemoteErr>) {
-        let info = madmin::GetSysConfig(&context::Background(), &globalLocalNodeName.read()).await;
+        let info = madmin::GetSysConfig(&Ctx::background(), &globalLocalNodeName.read()).await;
         (madminSysConfig.NewJSONWith(Box::new(info)), None)
     }
 
     // GetSysServicesHandler - returns system services information.
     // (only the services that are of concern to s3.lite)
     pub async fn GetSysServicesHandler(&self, _: &mut grid::MSS) -> (grid::JSON<madmin::SysServices>, Option<grid::RemoteErr>) {
-        let info = madmin::GetSysServices(&context::Background(), &globalLocalNodeName.read()).await;
+        let info = madmin::GetSysServices(&Ctx::background(), &globalLocalNodeName.read()).await;
         (madminSysServices.NewJSONWith(Box::new(info)), None)
     }
 
     // GetSysErrorsHandler - returns system level errors
     pub async fn GetSysErrorsHandler(&self, _: &mut grid::MSS) -> (grid::JSON<madmin::SysErrors>, Option<grid::RemoteErr>) {
-        let info = madmin::GetSysErrors(&context::Background(), &globalLocalNodeName.read()).await;
+        let info = madmin::GetSysErrors(&Ctx::background(), &globalLocalNodeName.read()).await;
         (madminSysErrors.NewJSONWith(Box::new(info)), None)
     }
 
@@ -127,7 +127,7 @@ impl peerRESTServer {
         }
         let objAPI = objAPI.unwrap();
 
-        let meta = match loadBucketMetadata(&context::Background(), &objAPI, &bucketName).await {
+        let meta = match loadBucketMetadata(&Ctx::background(), &objAPI, &bucketName).await {
             Ok(m) => m,
             Err(err) => {
                 return (np, grid::NewRemoteErr(Some(&err)));
@@ -159,7 +159,7 @@ impl peerRESTServer {
     }
 
     pub async fn GetMetacacheListingHandler(&self, opts: &mut listPathOptions) -> (metacache, Option<grid::RemoteErr>) {
-        let resp = (&localMetacacheMgr.getBucket(&context::Background(), &opts.Bucket).await).findCache(opts.clone());
+        let resp = (&localMetacacheMgr.getBucket(&Ctx::background(), &opts.Bucket).await).findCache(opts.clone());
         (resp, None)
     }
 

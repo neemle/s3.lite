@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use sha2::{Digest, Sha256};
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::internal::amztime;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::replication;
@@ -13,7 +13,7 @@ use crate::internal::http as xhttp;
 use crate::pkg::sync::errgroup;
 use super::*;
 
-pub fn findFileInfoInQuorum(ctx: &Context, metaArr: &[FileInfo], modTime: &crate::domain::kernel::gotime::Time, etag: &str, quorum: i64) -> Result<FileInfo> {
+pub fn findFileInfoInQuorum(ctx: &Ctx, metaArr: &[FileInfo], modTime: &crate::domain::kernel::gotime::Time, etag: &str, quorum: i64) -> Result<FileInfo> {
     // with less quorum return error.
     if quorum < 1 {
         return Err(InsufficientReadQuorum { Err: Some(OwnedErr(&ErasureError::ReadQuorum)), Type: RQInsufficientOnlineDrives, ..Default::default() }.into());
@@ -128,11 +128,11 @@ pub fn findFileInfoInQuorum(ctx: &Context, metaArr: &[FileInfo], modTime: &crate
 
 // pickValidFileInfo - picks one valid FileInfo content and returns from a
 // slice of FileInfo.
-pub fn pickValidFileInfo(ctx: &Context, metaArr: &[FileInfo], modTime: crate::domain::kernel::gotime::Time, etag: &str, quorum: i64) -> Result<FileInfo> {
+pub fn pickValidFileInfo(ctx: &Ctx, metaArr: &[FileInfo], modTime: crate::domain::kernel::gotime::Time, etag: &str, quorum: i64) -> Result<FileInfo> {
     findFileInfoInQuorum(ctx, metaArr, &modTime, etag, quorum)
 }
 
-pub async fn writeAllMetadataWithRevert(ctx: &Context, disks: &[Option<Arc<dyn StorageAPI>>], origbucket: &str, bucket: &str, prefix: &str, files: &[FileInfo], quorum: i64, revert: bool) -> (Vec<Option<Arc<dyn StorageAPI>>>, Option<Error>) {
+pub async fn writeAllMetadataWithRevert(ctx: &Ctx, disks: &[Option<Arc<dyn StorageAPI>>], origbucket: &str, bucket: &str, prefix: &str, files: &[FileInfo], quorum: i64, revert: bool) -> (Vec<Option<Arc<dyn StorageAPI>>>, Option<Error>) {
     // TODO(port): Go uses errgroup.WithNErrs + g.Go; emulated with join_all
     // Start writing `xl.meta` to all disks in parallel.
     let mut futs = Vec::with_capacity(disks.len());
@@ -177,12 +177,12 @@ pub async fn writeAllMetadataWithRevert(ctx: &Context, disks: &[Option<Arc<dyn S
     (evalDisks(disks, &mErrs), err)
 }
 
-pub async fn writeAllMetadata(ctx: &Context, disks: &[Option<Arc<dyn StorageAPI>>], origbucket: &str, bucket: &str, prefix: &str, files: &[FileInfo], quorum: i64) -> (Vec<Option<Arc<dyn StorageAPI>>>, Option<Error>) {
+pub async fn writeAllMetadata(ctx: &Ctx, disks: &[Option<Arc<dyn StorageAPI>>], origbucket: &str, bucket: &str, prefix: &str, files: &[FileInfo], quorum: i64) -> (Vec<Option<Arc<dyn StorageAPI>>>, Option<Error>) {
     writeAllMetadataWithRevert(ctx, disks, origbucket, bucket, prefix, files, quorum, true).await
 }
 
 // writeUniqueFileInfo - writes unique `xl.meta` content for each disk concurrently.
-pub async fn writeUniqueFileInfo(ctx: &Context, disks: &[Option<Arc<dyn StorageAPI>>], origbucket: &str, bucket: &str, prefix: &str, files: &[FileInfo], quorum: i64) -> (Vec<Option<Arc<dyn StorageAPI>>>, Option<Error>) {
+pub async fn writeUniqueFileInfo(ctx: &Ctx, disks: &[Option<Arc<dyn StorageAPI>>], origbucket: &str, bucket: &str, prefix: &str, files: &[FileInfo], quorum: i64) -> (Vec<Option<Arc<dyn StorageAPI>>>, Option<Error>) {
     writeAllMetadataWithRevert(ctx, disks, origbucket, bucket, prefix, files, quorum, false).await
 }
 
@@ -258,7 +258,7 @@ pub fn listObjectParities(partsMetadata: &[FileInfo], errs: &[Option<Error>]) ->
 // Returns per object readQuorum and writeQuorum
 // readQuorum is the min required disks to read data.
 // writeQuorum is the min required disks to write data.
-pub fn objectQuorumFromMeta(ctx: &Context, partsMetaData: &[FileInfo], errs: &[Option<Error>], defaultParityCount: i64) -> Result<(i64, i64)> {
+pub fn objectQuorumFromMeta(ctx: &Ctx, partsMetaData: &[FileInfo], errs: &[Option<Error>], defaultParityCount: i64) -> Result<(i64, i64)> {
     // There should be at least half correct entries, if not return failure
     let mut expectedRQuorum = (partsMetaData.len() / 2) as i64;
     if defaultParityCount == 0 {

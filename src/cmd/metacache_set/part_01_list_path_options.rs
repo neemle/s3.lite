@@ -4,7 +4,7 @@ use crate::prelude::*;
 use super::super::metacache::metacache;
 use crate::vendor::io;
 use crate::vendor::time;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock;
 use crate::internal::bucket::versioning;
@@ -122,7 +122,7 @@ impl std::fmt::Display for listPathOptions {
 // (gob registration is not applicable in Rust)
 
 impl listPathOptions {
-    pub async fn setBucketMeta(&mut self, ctx: &Context) {
+    pub async fn setBucketMeta(&mut self, ctx: &Ctx) {
         let lc = globalLifecycleSys.Get(&self.Bucket).await.ok().map(Arc::new);
         let vc = globalBucketVersioningSys.Get(&self.Bucket).await.ok();
 
@@ -171,7 +171,7 @@ impl listPathOptions {
         }
     }
 
-    pub fn shouldSkip(&self, ctx: &Context, entry: &mut metaCacheEntry) -> bool {
+    pub fn shouldSkip(&self, ctx: &Ctx, entry: &mut metaCacheEntry) -> bool {
         let o = self;
         if !o.IncludeDirectories && (entry.isDir() || (!o.Versioned && entry.isObjectDir() && entry.isLatestDeletemarker())) {
             return true;
@@ -212,7 +212,7 @@ impl listPathOptions {
     // Caller should close the channel when done.
     // The returned function will return the results once there is enough or input is closed,
     // or the context is canceled.
-    pub fn gatherResults(&self, ctx: &Context, r#in: Receiver<metaCacheEntry>) -> gatherResultsFn {
+    pub fn gatherResults(&self, ctx: &Ctx, r#in: Receiver<metaCacheEntry>) -> gatherResultsFn {
         let (resultsDone, resultsRx) = tokio::sync::oneshot::channel::<(metaCacheEntriesSorted, Option<Error>)>();
         // Copy so we can mutate
         let mut resCh: Option<tokio::sync::oneshot::Sender<(metaCacheEntriesSorted, Option<Error>)>> = Some(resultsDone);
@@ -255,7 +255,7 @@ impl listPathOptions {
             }
             if let Some(tx) = resCh.take() {
                 // Nobody wants it if ctx is done (send fails silently).
-                if ctx2.Err().is_none() {
+                if ctx2.err().is_none() {
                     let _ = tx.send((results, Some(io::EOF.clone_err())));
                 }
             }
@@ -265,14 +265,14 @@ impl listPathOptions {
             Box::pin(async move {
                 let mut resultsRx = resultsRx;
                 tokio::select! {
-                    _ = ctx3.Done() => {
+                    _ = ctx3.cancelled() => {
                         done.store(true, Ordering::SeqCst);
-                        (metaCacheEntriesSorted::default(), Some(ctx3.Err().unwrap_or_else(|| anyhow!("context canceled"))))
+                        (metaCacheEntriesSorted::default(), Some(anyhow::Error::from(ctx3.err().unwrap_or(s3lite_ctx::CtxError::Canceled))))
                     }
                     r = &mut resultsRx => {
                         match r {
                             Ok(r) => r,
-                            Err(_) => (metaCacheEntriesSorted::default(), Some(ctx3.Err().unwrap_or_else(|| anyhow!("context canceled")))),
+                            Err(_) => (metaCacheEntriesSorted::default(), Some(anyhow::Error::from(ctx3.err().unwrap_or(s3lite_ctx::CtxError::Canceled)))),
                         }
                     }
                 }
@@ -333,7 +333,7 @@ impl listPathOptions {
     pub async fn updateMetacacheListing(&self, m: metacache, rpc: &Option<Arc<peerRESTClient>>) -> Result<metacache> {
         match rpc {
             None => localMetacacheMgr.updateCacheEntry(m).await,
-            Some(rpc) => peerRESTClient::UpdateMetacacheListing(Some(rpc.as_ref()), &context::Background(), m).await,
+            Some(rpc) => peerRESTClient::UpdateMetacacheListing(Some(rpc.as_ref()), &Ctx::background(), m).await,
         }
     }
 }

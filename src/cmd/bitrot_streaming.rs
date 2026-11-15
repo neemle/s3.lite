@@ -2,7 +2,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use crate::vendor::context;
+use s3lite_ctx::Ctx;
 use crate::vendor::io;
 use tokio_util::task::TaskTracker;
 use crate::internal::http as xhttp;
@@ -144,7 +144,7 @@ pub fn newStreamingBitrotWriter(disk: Arc<dyn StorageAPI>, origvolume: &str, vol
             totalFileSize = bitrotSumsTotalSize + length;
         }
         let mut rbr = bitrotRingReader(rb.clone());
-        let res = disk.CreateFile(&context::TODO(), origvolume.to_string(), StoragePath::new(volume.to_string(), filePath.to_string()), FileSource { size: totalFileSize, reader: &mut rbr }).await;
+        let res = disk.CreateFile(&Ctx::background(), origvolume.to_string(), StoragePath::new(volume.to_string(), filePath.to_string()), FileSource { size: totalFileSize, reader: &mut rbr }).await;
         rb.CloseWithError(res.err().map(|e| ringbuffer::RbErr::Other(e.to_string())));
     });
     bw
@@ -196,7 +196,7 @@ impl streamingBitrotReader {
             self.currOffset = offset;
             let streamOffset = (offset / self.shardSize) * (self.h.Size() as i64) + offset;
             if self.data.len() == 0 && self.tillOffset != streamOffset {
-                self.rc = Some(Box::new(io::AsyncReader(self.disk.ReadFileStream(&context::TODO(), StoragePath::new(self.volume.to_string(), self.filePath.to_string()), streamOffset, self.tillOffset - streamOffset).await?)));
+                self.rc = Some(Box::new(io::AsyncReader(self.disk.ReadFileStream(&Ctx::background(), StoragePath::new(self.volume.to_string(), self.filePath.to_string()), streamOffset, self.tillOffset - streamOffset).await?)));
             } else {
                 self.rc = Some(Box::new(io::NewSectionReader(io::NewBytesReader(self.data.clone()), streamOffset, self.tillOffset - streamOffset)));
             }

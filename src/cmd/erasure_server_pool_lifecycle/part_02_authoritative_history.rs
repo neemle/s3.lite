@@ -4,8 +4,7 @@ use crate::prelude::*;
 use once_cell::sync::Lazy;
 use chrono::{DateTime, Utc};
 use sha2::{Digest, Sha256};
-use crate::vendor::context::Context;
-use crate::vendor::context;
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock as objectlock;
@@ -20,7 +19,7 @@ use super::*;
 // ErasureError::ReadQuorum when the drives cannot tell the history, and the
 // error of ctx once it ends. metaVs are the metadata versions of metas,
 // metaV the one the merged result is decoded with.
-pub fn authoritativeHistory(ctx: &Context, metas: &[Vec<xlMetaV2ShallowVersion>], metaVs: &[u8], metaV: u8, majority: usize, readQuorum: &dyn Fn(&xlMetaV2ShallowVersion, u8) -> usize) -> Result<Option<Vec<xlMetaV2ShallowVersion>>> {
+pub fn authoritativeHistory(ctx: &Ctx, metas: &[Vec<xlMetaV2ShallowVersion>], metaVs: &[u8], metaV: u8, majority: usize, readQuorum: &dyn Fn(&xlMetaV2ShallowVersion, u8) -> usize) -> Result<Option<Vec<xlMetaV2ShallowVersion>>> {
     // Count the drives that hold each revision; a drive counts once for each
     // version.
     struct revision {
@@ -126,7 +125,7 @@ impl erasureObjects {
     // objectQuorumFromMeta derives it when all drives of the set hold it, or
     // more than the drives when its metadata cannot be read. metaArr and errs
     // have one entry for each drive; errs stays nil.
-    pub fn versionReadQuorum(&self, ctx: &Context, bucket: &str, object: &str, ver: &xlMetaV2ShallowVersion, metaV: u8, metaArr: &mut Vec<FileInfo>, errs: &Vec<Option<Error>>) -> usize {
+    pub fn versionReadQuorum(&self, ctx: &Ctx, bucket: &str, object: &str, ver: &xlMetaV2ShallowVersion, metaV: u8, metaArr: &mut Vec<FileInfo>, errs: &Vec<Option<Error>>) -> usize {
         let mut v = xlMetaV2Version::default();
         if let Err(_) = v.unmarshalV(metaV, &ver.meta) {
             return metaArr.len() + 1;
@@ -151,7 +150,7 @@ impl erasureServerPools {
     // on them. A version with copies in several pools, as an interrupted move
     // leaves it, counts once, and so do other writes of its version ID.
     // (Go returns ([]ObjectInfo, []lifecycle.Event, error); the error is the Option here.)
-    pub async fn lifecycleEventsAllPools(&self, ctx: &Context, bucket: &str, object: &str) -> (Vec<ObjectInfo>, Vec<lifecycle::Event>, Option<Error>) {
+    pub async fn lifecycleEventsAllPools(&self, ctx: &Ctx, bucket: &str, object: &str) -> (Vec<ObjectInfo>, Vec<lifecycle::Event>, Option<Error>) {
         let lc = match globalLifecycleSys.Get(bucket).await {
             Ok(lc) => lc,
             Err(err) => {

@@ -6,7 +6,7 @@ use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
 use tokio_util::sync::CancellationToken;
 use base64::Engine as _;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::madmin;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::encrypt;
@@ -27,7 +27,7 @@ use crate::internal::once;
 use super::*;
 
 /// returns whether object version is a deletemarker and if object qualifies for replication
-pub async fn checkReplicateDelete(ctx: &Context, bucket: &str, dobj: &ObjectToDelete, oi: &ObjectInfo, delOpts: &ObjectOptions, gerr: Option<&Error>) -> ReplicateDecision {
+pub async fn checkReplicateDelete(ctx: &Ctx, bucket: &str, dobj: &ObjectToDelete, oi: &ObjectInfo, delOpts: &ObjectOptions, gerr: Option<&Error>) -> ReplicateDecision {
     let mut dsc = ReplicateDecision::default();
     let rcfg = match getReplicationConfig(ctx, bucket).await {
         Err(err) => {
@@ -114,7 +114,7 @@ pub async fn checkReplicateDelete(ctx: &Context, bucket: &str, dobj: &ObjectToDe
 /// that only trigger replication may ignore the return value; the resync path
 /// uses it to classify success/failure per target rather than inferring it from
 /// the mere presence or absence of the target version.
-pub async fn replicateDelete(ctx: &Context, mut dobj: DeletedObjectReplicationInfo, objectAPI: Arc<dyn ObjectLayer>) -> replicatedInfos {
+pub async fn replicateDelete(ctx: &Ctx, mut dobj: DeletedObjectReplicationInfo, objectAPI: Arc<dyn ObjectLayer>) -> replicatedInfos {
     let mut ctx = ctx.clone();
     let mut replicationStatus_ = replication::StatusType::default();
     let isPurge = dobj.isVersionPurge();
@@ -361,7 +361,7 @@ pub async fn replicateDelete(ctx: &Context, mut dobj: DeletedObjectReplicationIn
 
     // deferred: audit log
     let replStatus = replicationStatus_.0.clone();
-    auditLogInternal(context::Background(), AuditLogOptions {
+    auditLogInternal(&Ctx::background(), AuditLogOptions {
         Event: dobj.EventType.clone(),
         APIName: ReplicateDeleteAPI.to_string(),
         Bucket: bucket.clone(),

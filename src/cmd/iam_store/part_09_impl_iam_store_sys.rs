@@ -13,7 +13,7 @@ use crate::internal::jwt;
 use crate::pkg::env;
 use crate::pkg::policy;
 use crate::pkg::sync::errgroup;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::time;
 use crate::vendor::xsync;
@@ -56,7 +56,7 @@ impl IAMStoreSys {
         });
 
         if let Some(iamOS) = self.IAMStorageAPI.as_any().downcast_ref::<IAMObjectStore>() {
-            let mut ch = listIAMConfigItems(&context::Background(), iamOS.objAPI.clone().unwrap(), &(iamConfigPrefix.to_string() + SlashSeparator + policyDBSTSUsersListKey));
+            let mut ch = listIAMConfigItems(&Ctx::background(), iamOS.objAPI.clone().unwrap(), &(iamConfigPrefix.to_string() + SlashSeparator + policyDBSTSUsersListKey));
             while let Some(item) = ch.recv().await {
                 let user = item.Item.strip_suffix(".json").unwrap_or(&item.Item).to_string();
                 if let Some(p) = userPredicate {
@@ -71,7 +71,7 @@ impl IAMStoreSys {
                 }
 
                 let mut mappedPolicy = MappedPolicy::default();
-                let _ = self.loadIAMConfig(&context::Background(), &mut mappedPolicy, &getMappedPolicyPath(&user, stsUser, false)).await;
+                let _ = self.loadIAMConfig(&Ctx::background(), &mut mappedPolicy, &getMappedPolicyPath(&user, stsUser, false)).await;
 
                 let mut commonPolicySet = mappedPolicy.policySet();
                 if !queryPolSet.IsEmpty() {
@@ -91,7 +91,7 @@ impl IAMStoreSys {
         }
         if let Some(iamOS) = self.IAMStorageAPI.as_any().downcast_ref::<IAMEtcdStore>() {
             let m = xsync::NewMapOf::<String, MappedPolicy>();
-            let err = iamOS.loadMappedPolicies(&context::Background(), stsUser, false, &m).await;
+            let err = iamOS.loadMappedPolicies(&Ctx::background(), stsUser, false, &m).await;
             if err.is_ok() {
                 m.Range(|user: String, mappedPolicy: MappedPolicy| -> bool {
                     if let Some(p) = userPredicate {
@@ -208,7 +208,7 @@ impl IAMStoreSys {
     }
 
     // SetUserStatus - sets current user status.
-    pub async fn SetUserStatus(&self, ctx: &Context, accessKey: &str, status: madmin::AccountStatus) -> Result<time::Time> {
+    pub async fn SetUserStatus(&self, ctx: &Ctx, accessKey: &str, status: madmin::AccountStatus) -> Result<time::Time> {
         if accessKey != "" && status != madmin::AccountEnabled && status != madmin::AccountDisabled {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
@@ -242,7 +242,7 @@ impl IAMStoreSys {
     }
 
     // AddServiceAccount - add a new service account
-    pub async fn AddServiceAccount(&self, ctx: &Context, cred: auth::Credentials) -> Result<time::Time> {
+    pub async fn AddServiceAccount(&self, ctx: &Ctx, cred: auth::Credentials) -> Result<time::Time> {
         let mut cache = self.lock();
 
         let accessKey = cred.AccessKey.clone();
@@ -289,7 +289,7 @@ impl IAMStoreSys {
     }
 
     // UpdateServiceAccount - updates a service account on storage.
-    pub async fn UpdateServiceAccount(&self, ctx: &Context, accessKey: &str, opts: updateServiceAccountOpts) -> Result<time::Time> {
+    pub async fn UpdateServiceAccount(&self, ctx: &Ctx, accessKey: &str, opts: updateServiceAccountOpts) -> Result<time::Time> {
         let mut cache = self.lock();
 
         let ctx2 = ctx.clone();

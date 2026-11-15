@@ -2,7 +2,6 @@
 use super::super::*;
 use crate::prelude::*;
 use crate::madmin;
-use crate::vendor::context::{self, Context};
 use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
 use chrono::{DateTime, Utc};
@@ -97,7 +96,7 @@ impl healSequence {
 
     // stops the heal sequence - safe to call multiple times.
     pub fn stop(&self) {
-        (self.cancelCtx)();
+        (self.cancelCtx).cancel();
     }
 
     // pushHealResultItem - pushes a heal result item for consumption in

@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 use chrono::{DateTime, Utc};
 use futures::future::join_all;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::madmin;
 use crate::s3_client::pkg::set;
 use crate::s3_client::pkg::tags;
@@ -26,7 +26,7 @@ impl erasureServerPools {
     // is present in-case there were duplicate writes to both pools, this function also returns the
     // additional index where the latest object exists, that is used to start the GetObject stream.
     // NOTE: returns (ObjectInfo, int, error) like Go; the error is Option because the other values are used on error.
-    pub async fn getLatestObjectInfoWithIdx(&self, ctx: &Context, bucket: &str, object: &str, opts: ObjectOptions) -> (ObjectInfo, i32, Option<Error>) {
+    pub async fn getLatestObjectInfoWithIdx(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> (ObjectInfo, i32, Option<Error>) {
         let object = encodeDirObject(object);
         struct result {
             zIdx: i32,
@@ -90,7 +90,7 @@ impl erasureServerPools {
         (ObjectInfo::default(), -1, Some(ObjectNotFound { Bucket: bucket.to_string(), Object: object, ..Default::default() }.into()))
     }
 
-    pub async fn GetObjectInfo(&self, ctx: &Context, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+    pub async fn GetObjectInfo(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
         let mut ctx = ctx.clone();
         let mut opts = opts;
         checkGetObjArgs(&ctx, bucket, object)?;
@@ -131,7 +131,7 @@ impl erasureServerPools {
     }
 
     // PutObject - writes an object to least used erasure pool.
-    pub async fn PutObject(&self, ctx: &Context, bucket: &str, object: &str, data: &mut PutObjReader, opts: ObjectOptions) -> Result<ObjectInfo> {
+    pub async fn PutObject(&self, ctx: &Ctx, bucket: &str, object: &str, data: &mut PutObjReader, opts: ObjectOptions) -> Result<ObjectInfo> {
         let mut ctx = ctx.clone();
         let mut opts = opts;
         // Validate put object input args.
@@ -160,7 +160,7 @@ impl erasureServerPools {
     }
 
     // body of PutObject after the (deferred) object lock was taken
-    pub(super) async fn PutObject_locked(&self, ctx: &Context, bucket: &str, object: &str, data: &mut PutObjReader, opts: ObjectOptions) -> Result<ObjectInfo> {
+    pub(super) async fn PutObject_locked(&self, ctx: &Ctx, bucket: &str, object: &str, data: &mut PutObjReader, opts: ObjectOptions) -> Result<ObjectInfo> {
         let mut opts = opts;
         // Public write conditions compare the logical current object while the
         // pools-layer write lock is held. The destination selected by capacity may
@@ -211,14 +211,14 @@ impl erasureServerPools {
         }
     }
 
-    pub async fn deletePrefix(&self, ctx: &Context, bucket: &str, prefix: &str) -> Result<()> {
+    pub async fn deletePrefix(&self, ctx: &Ctx, bucket: &str, prefix: &str) -> Result<()> {
         for pool in self.serverPools.iter() {
             pool.DeleteObject(ctx, bucket, prefix, ObjectOptions { DeletePrefix: true, ..Default::default() }).await?;
         }
         Ok(())
     }
 
-    pub async fn DeleteObject(&self, ctx: &Context, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+    pub async fn DeleteObject(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
         let mut ctx = ctx.clone();
         let mut opts = opts;
         let mut objInfo = ObjectInfo::default();

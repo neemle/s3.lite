@@ -7,18 +7,14 @@ use crate::madmin::logger::audit;
 use crate::internal::logger::message::audit as internalAudit;
 use crate::vendor::net_http as http;
 
-#[derive(Debug, Clone, Copy, Default)]
-pub struct contextAuditKeyT;
-pub const contextAuditKey: contextAuditKeyT = contextAuditKeyT;
-
 // SetAuditEntry sets Audit info in the context.
-pub fn SetAuditEntry(ctx: &Context, audit: Arc<audit::Entry>) -> Context {
-    ctx.WithValue(contextAuditKey, audit)
+pub fn SetAuditEntry(ctx: &Ctx, audit: Arc<audit::Entry>) -> Ctx {
+    ctx.with_value(audit)
 }
 
 // GetAuditEntry returns Audit entry if set.
-pub fn GetAuditEntry(ctx: &Context) -> Option<Arc<audit::Entry>> {
-    if let Some(r) = ctx.Value::<Arc<audit::Entry>>(&contextAuditKey) {
+pub fn GetAuditEntry(ctx: &Ctx) -> Option<Arc<audit::Entry>> {
+    if let Some(r) = ctx.value::<Arc<audit::Entry>>() {
         return Some(r);
     }
     let r = audit::Entry {
@@ -31,7 +27,7 @@ pub fn GetAuditEntry(ctx: &Context) -> Option<Arc<audit::Entry>> {
 }
 
 // AuditLog - logs audit logs to all audit targets.
-pub fn AuditLog(ctx: &Context, w: Option<&dyn http::ResponseWriter>, r: Option<&http::Request>, reqClaims: HashMap<String, serde_json::Value>, filterKeys: &[&str]) {
+pub fn AuditLog(ctx: &Ctx, w: Option<&dyn http::ResponseWriter>, r: Option<&http::Request>, reqClaims: HashMap<String, serde_json::Value>, filterKeys: &[&str]) {
     let auditTgts = AuditTargets();
     if auditTgts.len() == 0 {
         return;
@@ -131,7 +127,7 @@ pub fn AuditLog(ctx: &Context, w: Option<&dyn http::ResponseWriter>, r: Option<&
 // `let _audit = logger::auditDefer(..);`), so it is dropped before they are; nothing else touches `w`/`r` during Drop.
 // The proper fix is to move the audit call into the router/middleware that owns the request and response writer.
 pub struct AuditGuard {
-    ctx: Context,
+    ctx: Ctx,
     w: *mut (dyn http::ResponseWriter + 'static),
     r: *mut http::Request,
     claims: Option<Box<dyn FnOnce(&http::Request) -> HashMap<String, serde_json::Value> + Send>>,
@@ -157,7 +153,7 @@ impl Drop for AuditGuard {
 }
 
 // auditDefer - `defer logger.AuditLog(ctx, w, r, claims(r), filterKeys...)`; bind the result: `let _audit = auditDefer(..);`.
-pub fn auditDefer<F>(ctx: &Context, w: &mut dyn http::ResponseWriter, r: &mut http::Request, claims: F, filterKeys: &[&str]) -> AuditGuard
+pub fn auditDefer<F>(ctx: &Ctx, w: &mut dyn http::ResponseWriter, r: &mut http::Request, claims: F, filterKeys: &[&str]) -> AuditGuard
 where
     F: FnOnce(&http::Request) -> HashMap<String, serde_json::Value> + Send + 'static,
 {

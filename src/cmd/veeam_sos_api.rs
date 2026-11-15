@@ -2,7 +2,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 
 // Copyright (c) 2015-2023 MinIO, Inc.
@@ -153,12 +153,12 @@ pub fn isVeeamSOSAPIObject(object: &str) -> bool {
 }
 
 // isVeeamClient - returns true if the request is from Veeam client.
-pub fn isVeeamClient(ctx: &Context) -> bool {
+pub fn isVeeamClient(ctx: &Ctx) -> bool {
     let ri = logger::GetReqInfo(ctx);
     ri.is_some() && ri.unwrap().UserAgent.contains(veeamAgentSubstr)
 }
 
-pub async fn veeamSOSAPIHeadObject(ctx: &Context, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+pub async fn veeamSOSAPIHeadObject(ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
     match veeamSOSAPIGetObject(ctx, bucket, object, None, opts).await {
         Ok(mut gr) => {
             let _ = gr.Close(); // Go ignores the returned error
@@ -168,7 +168,7 @@ pub async fn veeamSOSAPIHeadObject(ctx: &Context, bucket: &str, object: &str, op
     }
 }
 
-pub async fn veeamSOSAPIGetObject(ctx: &Context, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, opts: ObjectOptions) -> Result<GetObjectReader> {
+pub async fn veeamSOSAPIGetObject(ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, opts: ObjectOptions) -> Result<GetObjectReader> {
     let buf: Vec<u8>;
     match object {
         systemXMLObject => {

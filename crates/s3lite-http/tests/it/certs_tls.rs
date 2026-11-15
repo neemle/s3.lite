@@ -2,7 +2,7 @@
 //! 127.0.0.1 whose certificates come from the manager, with clients built by `NewClientConfig`.
 use crate::common::{parse_reply, reply};
 use s3lite_config::internal::config::LoadX509KeyPair;
-use s3lite_gostd::vendor::context;
+use s3lite_ctx::Ctx;
 use s3lite_gostd::vendor::crypto_tls as tls;
 use s3lite_gostd::vendor::net_http as nh;
 use s3lite_http::internal::http::{self as xhttp, NewClientConfig, TlsConfig};
@@ -55,7 +55,7 @@ fn hello(sni: &str) -> ClientHelloInfo {
 
 fn manager(dir: &Dir) -> Manager {
     let (c, k) = (dir.put("a.crt", VALID_CRT), dir.put("a.key", VALID_KEY));
-    certs::NewManager(&context::Background(), &c, &k, LoadX509KeyPair).unwrap()
+    certs::NewManager(&Ctx::background(), &c, &k, LoadX509KeyPair).unwrap()
 }
 
 fn leaf(m: &Manager, sni: &str) -> Vec<u8> {
@@ -110,7 +110,7 @@ async fn the_manager_serves_its_first_certificate_and_a_missing_file_is_an_error
     let m = manager(&dir);
     assert_eq!(leaf(&m, ""), pem_der(VALID_CRT));
     assert_eq!(leaf(&m, "anything"), pem_der(VALID_CRT), "one certificate answers every name");
-    let none = certs::NewManager(&context::Background(), "/no/such.crt", "/no/such.key", LoadX509KeyPair);
+    let none = certs::NewManager(&Ctx::background(), "/no/such.crt", "/no/such.key", LoadX509KeyPair);
     assert!(none.is_err());
 }
 
@@ -162,10 +162,10 @@ async fn the_manager_reloads_by_itself_at_the_configured_interval() {
 async fn cancelling_the_context_stops_the_periodic_reload() {
     let dir = Dir::new();
     let (c, k) = (dir.put("a.crt", VALID_CRT), dir.put("a.key", VALID_KEY));
-    let ctx = context::Background().WithCancel();
-    let m = certs::NewManager(&ctx.0, &c, &k, LoadX509KeyPair).unwrap();
+    let ctx = Ctx::background().child();
+    let m = certs::NewManager(&ctx, &c, &k, LoadX509KeyPair).unwrap();
     m.UpdateReloadDuration(Duration::from_millis(100));
-    (ctx.1)();
+    ctx.cancel();
     tokio::time::sleep(Duration::from_millis(700)).await;
     dir.put("a.crt", SAN_CRT);
     dir.put("a.key", SAN_KEY);
@@ -214,7 +214,7 @@ pub async fn start_https(m: &Manager, h: nh::Handler) -> std::net::SocketAddr {
         ..Default::default()
     }));
     let srv = Arc::new(srv);
-    let run = srv.Init(&context::Background(), |a: &str, e: &anyhow::Error| panic!("listen {a}: {e}")).await.unwrap();
+    let run = srv.Init(&Ctx::background(), |a: &str, e: &anyhow::Error| panic!("listen {a}: {e}")).await.unwrap();
     let addr = srv.listener.lock().as_ref().unwrap().Addrs()[0];
     tokio::spawn(async move {
         let _keep = srv.clone();

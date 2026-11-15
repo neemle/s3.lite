@@ -10,7 +10,6 @@ use crate::internal::hash;
 use crate::internal::http as xhttp;
 use crate::internal::logger;
 use crate::pkg::policy;
-use crate::vendor::context::{self, Context};
 use crate::vendor::xml as xml;
 use crate::vendor::xxml;
 use super::*;

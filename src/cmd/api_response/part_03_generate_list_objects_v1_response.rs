@@ -10,13 +10,13 @@ use crate::internal::hash;
 use crate::internal::http as xhttp;
 use crate::internal::logger;
 use crate::pkg::policy;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
 use crate::vendor::net_url as url;
 use super::*;
 
 // generates an ListObjectsV1 response for the said bucket with other enumerated options.
-pub fn generateListObjectsV1Response(ctx: &Context, bucket: &str, prefix: &str, marker: &str, delimiter: &str, encodingType: &str, maxKeys: i64, resp: ListObjectsInfo) -> ListObjectsResponse {
+pub fn generateListObjectsV1Response(ctx: &Ctx, bucket: &str, prefix: &str, marker: &str, delimiter: &str, encodingType: &str, maxKeys: i64, resp: ListObjectsInfo) -> ListObjectsResponse {
     let mut contents: Vec<Object> = Vec::with_capacity(resp.Objects.len());
     let owner = Owner {
         ID: globalSrvDefaultOwnerID.to_string(),
@@ -65,7 +65,7 @@ pub fn generateListObjectsV1Response(ctx: &Context, bucket: &str, prefix: &str, 
 }
 
 // generates an ListObjectsV2 response for the said bucket with other enumerated options.
-pub async fn generateListObjectsV2Response(ctx: &Context, bucket: &str, prefix: &str, token: &str, nextToken: &str, startAfter: &str, delimiter: &str, encodingType: &str, fetchOwner: bool, isTruncated: bool, maxKeys: i64, objects: &[ObjectInfo], prefixes: &[String], metadata: Option<&metaCheckFn>) -> ListObjectsV2Response {
+pub async fn generateListObjectsV2Response(ctx: &Ctx, bucket: &str, prefix: &str, token: &str, nextToken: &str, startAfter: &str, delimiter: &str, encodingType: &str, fetchOwner: bool, isTruncated: bool, maxKeys: i64, objects: &[ObjectInfo], prefixes: &[String], metadata: Option<&metaCheckFn>) -> ListObjectsV2Response {
     let mut contents: Vec<Object> = Vec::with_capacity(objects.len());
     let mut owner: Option<Owner> = None;
     if fetchOwner {
@@ -312,7 +312,7 @@ pub fn writeResponse(w: &mut dyn http::ResponseWriter, statusCode: i32, response
     }
     // Similar check to http.checkWriteHeaderCode
     if statusCode < 100 || statusCode > 999 {
-        bugLogIf(&context::Background(), anyhow!("invalid WriteHeader code {}", statusCode), &[]);
+        bugLogIf(&Ctx::background(), anyhow!("invalid WriteHeader code {}", statusCode), &[]);
         statusCode = http::StatusInternalServerError;
     }
     setCommonHeaders(w);
@@ -357,7 +357,7 @@ pub fn writeSuccessResponseHeadersOnly(w: &mut dyn http::ResponseWriter) {
 }
 
 // writeErrorResponse writes error headers
-pub fn writeErrorResponse(ctx: &Context, w: &mut dyn http::ResponseWriter, err: APIError, reqURL: &url::URL) {
+pub fn writeErrorResponse(ctx: &Ctx, w: &mut dyn http::ResponseWriter, err: APIError, reqURL: &url::URL) {
     let mut err = err;
     if err.HTTPStatusCode == http::StatusServiceUnavailable || err.HTTPStatusCode == http::StatusTooManyRequests {
         // Set retry-after header to indicate user-agents to retry request after 60 seconds.

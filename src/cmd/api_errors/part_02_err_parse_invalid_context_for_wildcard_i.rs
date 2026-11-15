@@ -19,7 +19,6 @@ use crate::madmin;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::tags;
 use crate::pkg::policy;
-use crate::vendor::context::{self, Context};
 use super::*;
 
 // The region-dependent lookups of the `errorCodes` table (the table and its pure lookup live in s3lite-types).

@@ -8,7 +8,6 @@ use chrono::{DateTime, Utc};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
-use crate::vendor::context::Context;
 
 use crate::madmin;
 

@@ -188,12 +188,9 @@ impl Config {
     }
 }
 
-/// ContextKeyString is type(string) for contextKey
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct ContextKeyString(pub &'static str);
-
-/// ContextKeyForTargetFromConfig - key for context for target from config
-pub const ContextKeyForTargetFromConfig: ContextKeyString = ContextKeyString("ContextKeyForTargetFromConfig");
+/// Context value: the target IDs found in the config being validated (see `ParseConfigTargetID`).
+#[derive(Debug, Clone)]
+pub struct TargetsFromConfig(pub HashMap<String, bool>);
 
 /// ParseConfigTargetID - read all targetIDs from reader
 pub fn ParseConfigTargetID(r: &mut dyn Read) -> Result<HashMap<String, bool>> {

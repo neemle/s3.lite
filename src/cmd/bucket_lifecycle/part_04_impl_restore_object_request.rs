@@ -4,7 +4,7 @@ use crate::prelude::*;
 use std::any::Any;
 use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
 use tokio::sync::mpsc;
-use crate::vendor::context;
+use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
 use crate::vendor::time;
 use crate::madmin;
@@ -27,12 +27,12 @@ pub use s3lite_types::reloc::ilm::{restoreObjStatus, ongoingRestoreObj, complete
 #[async_trait::async_trait]
 pub trait RestoreObjectRequestValidate {
     /// validate a RestoreObjectRequest as per AWS S3 spec https://docs.aws.amazon.com/AmazonS3/latest/API/API_RestoreObject.html
-    async fn validate(&self, ctx: &context::Context, objAPI: Arc<dyn ObjectLayer>) -> Result<()>;
+    async fn validate(&self, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) -> Result<()>;
 }
 
 #[async_trait::async_trait]
 impl RestoreObjectRequestValidate for RestoreObjectRequest {
-    async fn validate(&self, ctx: &context::Context, objAPI: Arc<dyn ObjectLayer>) -> Result<()> {
+    async fn validate(&self, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) -> Result<()> {
         let r = self;
         if r.Type != SelectRestoreRequest && !SelectParameters::IsEmpty(&r.SelectParameters) {
             return Err(anyhow!("Select parameters can only be specified with SELECT request type"));
@@ -69,7 +69,7 @@ impl RestoreObjectRequestValidate for RestoreObjectRequest {
 }
 
 // postRestoreOpts returns ObjectOptions with version-id from the POST restore object request for a given bucket and object.
-pub async fn postRestoreOpts(ctx: &context::Context, r: &http::Request, bucket: &str, object: &str) -> Result<ObjectOptions> {
+pub async fn postRestoreOpts(ctx: &Ctx, r: &http::Request, bucket: &str, object: &str) -> Result<ObjectOptions> {
     let mut opts = ObjectOptions::default();
     let versioned = globalBucketVersioningSys.PrefixEnabled(bucket, object).await;
     let versionSuspended = globalBucketVersioningSys.PrefixSuspended(bucket, object).await;
@@ -155,7 +155,7 @@ pub fn putRestoreOpts(rreq: &RestoreObjectRequest, objInfo: &ObjectInfo, opts: &
 // expires by its own reason: lifecycle expires the restored copy of this
 // version, its restore deadline is valid and has passed, its transition is
 // complete and no restore is running. Another rule falling due is no reason.
-pub async fn restoredCopyExpires(ctx: &context::Context, lc: &lifecycle::Lifecycle, lr: lock::Retention, rcfg: Option<&replication::Config>, oi: &ObjectInfo) -> bool {
+pub async fn restoredCopyExpires(ctx: &Ctx, lc: &lifecycle::Lifecycle, lr: lock::Retention, rcfg: Option<&replication::Config>, oi: &ObjectInfo) -> bool {
     if !evalActionFromLifecycle(ctx, lc.clone(), lr, rcfg, oi.clone()).await.Action.DeleteRestored() {
         return false;
     }

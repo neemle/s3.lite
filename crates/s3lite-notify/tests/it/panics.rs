@@ -8,7 +8,7 @@ use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
 fn two_targets() -> (Arc<s3lite_notify::internal::event::TargetList>, Arc<FakeTarget>, Arc<FakeTarget>) {
-    let l = NewTargetList(CancellationToken::new());
+    let l = NewTargetList(&s3lite_ctx::Ctx::from(CancellationToken::new()));
     let (good, bad) = (FakeTarget::new("good"), FakeTarget::new("bad"));
     l.Add(vec![good.clone() as Arc<dyn EventTarget>, bad.clone() as Arc<dyn EventTarget>]).unwrap();
     (l, good, bad)
@@ -66,7 +66,7 @@ fn a_target_that_panics_in_close_panics_remove_but_keeps_the_list_lock_usable() 
             None
         }
     }
-    let l = NewTargetList(CancellationToken::new());
+    let l = NewTargetList(&s3lite_ctx::Ctx::from(CancellationToken::new()));
     l.Add(vec![Arc::new(Boom) as Arc<dyn EventTarget>]).unwrap();
     let r = s3lite_testkit::catch_panic(|| l.Remove(&NewTargetIDSet(&[tid("boom", "fake")])));
     assert!(r.is_err(), "Remove runs Close inside the list lock and does not catch its panic");

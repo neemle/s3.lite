@@ -13,7 +13,7 @@ use super::*;
 
 impl Connection {
 
-    pub async fn handlePong(&self, ctx: &Context, mut m: message) {
+    pub async fn handlePong(&self, ctx: &Ctx, mut m: message) {
         let mut pong = pongMsg::default();
         let err = pong.UnmarshalMsg(m.Payload.as_deref().unwrap_or(&[])).map(|_| ());
         if let Some(p) = m.Payload.take() {
@@ -41,7 +41,7 @@ impl Connection {
         }
     }
 
-    pub async fn handlePing(&self, ctx: &Context, m: message) {
+    pub async fn handlePing(&self, ctx: &Ctx, m: message) {
         let mut ping = pingMsg::default();
         if m.Payload.as_ref().map(|p| p.len()).unwrap_or(0) > 0 {
             let r = ping.UnmarshalMsg(m.Payload.as_deref().unwrap()).map(|_| ());
@@ -126,7 +126,7 @@ impl Connection {
         }
     }
 
-    pub async fn handleMuxClientMsg(&self, ctx: &Context, mut m: message) {
+    pub async fn handleMuxClientMsg(&self, ctx: &Ctx, mut m: message) {
         let v = match self.inStream.Load(&m.MuxID) {
             None => {
                 if debugPrint {
@@ -173,7 +173,7 @@ impl Connection {
         }
     }
 
-    pub async fn handleMuxServerMsg(&self, ctx: &Context, mut m: message) {
+    pub async fn handleMuxServerMsg(&self, ctx: &Ctx, mut m: message) {
         if debugPrint {
             println!("{} Got mux msg: {}", self.Local, m);
         }
@@ -192,7 +192,7 @@ impl Connection {
         if m.Flags & FlagPayloadIsErr != Flags(0) {
             let rerr = RemoteErr(String::from_utf8_lossy(m.Payload.as_deref().unwrap_or(&[])).to_string());
             v.response(m.Seq, Response { Msg: None, Err: Some(Error::from(rerr.clone())) });
-            (v.cancelFn)(Some(Error::from(rerr)));
+            v.cancelFn.cancel_with_cause(Some(Error::from(rerr)));
             if let Some(p) = m.Payload.take() {
                 PutByteBuffer(p);
             }

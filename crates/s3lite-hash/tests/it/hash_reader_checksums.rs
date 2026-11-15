@@ -4,7 +4,7 @@ use s3lite_gostd::vendor::net_http::Header;
 use s3lite_hash::internal::hash::*;
 
 fn reader(data: &[u8]) -> Reader {
-    NewReader(ctx(), src(data), data.len() as i64, "", "", data.len() as i64).unwrap()
+    NewReader(&ctx(), src(data), data.len() as i64, "", "", data.len() as i64).unwrap()
 }
 
 fn header(name: &str, value: &str) -> Header {
@@ -41,7 +41,7 @@ fn a_wrong_checksum_fails_the_read_with_a_typed_mismatch() {
 
 #[test]
 fn a_truncated_stream_fails_a_content_checksum() {
-    let r = NewReader(ctx(), src(&DIGITS[..5]), 9, "", "", 9).unwrap();
+    let r = NewReader(&ctx(), src(&DIGITS[..5]), 9, "", "", 9).unwrap();
     r.AddChecksumNoTrailer(&header("x-amz-checksum-crc32", DIGITS_CRC32_B64), false).unwrap();
     assert!(cause::<ChecksumMismatch>(&read_all(&mut &r).unwrap_err()).is_some());
 }

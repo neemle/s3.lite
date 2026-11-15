@@ -5,7 +5,7 @@ use s3lite_rt::supervisor::spawn_supervised;
 use std::sync::LazyLock;
 use chrono::{DateTime, Utc};
 use tokio::io::AsyncReadExt;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock as objectlock;
 use crate::internal::bucket::replication;
@@ -17,7 +17,6 @@ use crate::pkg::env;
 use crate::pkg::workers;
 use crate::madmin;
 use crate::vendor::errors;
-use crate::vendor::context;
 use super::*;
 
 
@@ -28,7 +27,7 @@ fn wrapErr(msg: String, err: Error) -> Error {
 }
 
 impl erasureServerPools {
-    pub async fn saveRebalanceStats(&self, ctx: &Context, poolIdx: usize, opts: rebalSaveOpts) -> Result<()> {
+    pub async fn saveRebalanceStats(&self, ctx: &Ctx, poolIdx: usize, opts: rebalSaveOpts) -> Result<()> {
         let lock = self.serverPools[0].NewNSLock(sysMetaBucket, &[rebalMetaName]);
         let lkCtx = match lock.GetLock(ctx, &globalOperationTimeout).await {
             Ok(l) => l,
@@ -86,7 +85,7 @@ impl erasureServerPools {
     }
 }
 
-pub async fn auditLogRebalance(ctx: &Context, apiName: &str, bucket: &str, object: &str, versionID: &str, err: Option<&Error>) {
+pub async fn auditLogRebalance(ctx: &Ctx, apiName: &str, bucket: &str, object: &str, versionID: &str, err: Option<&Error>) {
     let mut errStr = String::new();
     if let Some(err) = err {
         errStr = err.to_string();
@@ -103,7 +102,7 @@ pub async fn auditLogRebalance(ctx: &Context, apiName: &str, bucket: &str, objec
 }
 
 impl erasureServerPools {
-    pub async fn rebalanceObject(&self, ctx: &Context, poolIdx: usize, bucket: &str, gr: &mut GetObjectReader) -> Result<()> {
+    pub async fn rebalanceObject(&self, ctx: &Ctx, poolIdx: usize, bucket: &str, gr: &mut GetObjectReader) -> Result<()> {
         let oi = gr.ObjInfo.clone();
 
         let err: Result<()> = async {
@@ -225,7 +224,7 @@ impl erasureServerPools {
                 // rebalance not running, nothing to do
                 return;
             }
-            ctx = Context::from(GlobalContext.child_token());
+            ctx = Ctx::from(GlobalContext.to_token());
             *z.rebalCancel.lock() = Some(ctx.clone()); // to be used when rebalance-stop is called
         }
 
@@ -373,8 +372,8 @@ impl std::io::Read for rebalanceSrcReader {
 impl hash::AnyReader for rebalanceSrcReader {}
 
 /// Rebalances one pool, supervised: a panic restarts it (the rebalance state is read again from the saved meta).
-fn spawnRebalancePool(z: Arc<erasureServerPools>, ctx: Context, poolIdx: usize) {
-    spawn_supervised("rebalance pool", ctx.token.clone(), move || {
+fn spawnRebalancePool(z: Arc<erasureServerPools>, ctx: Ctx, poolIdx: usize) {
+    spawn_supervised("rebalance pool", ctx.to_token().clone(), move || {
         let (z, ctx) = (z.clone(), ctx.clone());
         async move {
             let stopfn = globalRebalanceMetrics.log(rebalanceMetricRebalanceBuckets, poolIdx, &[]);

@@ -2,7 +2,7 @@
 use crate::prelude::*;
 use s3lite_gostd::vendor::crypto_tls::TlsCertificate;
 pub use s3lite_gostd::vendor::crypto_tls::{ClientHelloInfo, GetCertificateFunc, GetClientCertificateFunc};
-use crate::vendor::context::AsCtx;
+use s3lite_ctx::Ctx;
 use parking_lot::RwLock as PLRwLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 use tokio_util::sync::CancellationToken;
@@ -319,8 +319,8 @@ impl<T: Send + Sync + 'static> Certificate<T> {
 
     /// Watch reloads the certificate every `interval` and on each of the given signal.
     /// It stops once ctx is done.
-    pub fn Watch(&self, ctx: impl AsCtx, interval: Duration, sig: i32) {
-        let token = ctx.as_ctx().token.clone();
+    pub fn Watch(&self, ctx: &Ctx, interval: Duration, sig: i32) {
+        let token = ctx.clone().to_token().clone();
         let inner = self.inner.clone();
         let reload: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
             // errors are ignored, the previously loaded certificate stays in use
@@ -364,14 +364,14 @@ pub struct Manager {
 
 /// NewManager creates a new certificate manager which loads (and then reloads) the
 /// default key pair certFile/keyFile using loadCert.
-pub fn NewManager<F>(ctx: &crate::vendor::context::Context, certFile: &str, keyFile: &str, loadCert: F) -> Result<Manager>
+pub fn NewManager<F>(ctx: &Ctx, certFile: &str, keyFile: &str, loadCert: F) -> Result<Manager>
 where
     F: Fn(&str, &str) -> Result<TlsCertificate> + Send + Sync + 'static,
 {
     let loadCert: LoadX509KeyPairFunc<TlsCertificate> = Arc::new(loadCert);
     let l2 = loadCert.clone();
     let cert = NewCertificate(certFile, keyFile, move |c: &str, k: &str| l2(c, k))?;
-    let token = ctx.as_ctx().token.clone();
+    let token = ctx.clone().to_token().clone();
     let inner = Arc::new(ManagerInner {
         ctx: token.clone(),
         loadCert,

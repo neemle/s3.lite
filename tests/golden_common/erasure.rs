@@ -4,7 +4,7 @@ use super::*;
 use std::path::{Path, PathBuf};
 
 use s3lite::cmd::{xlMetaV2, FileInfo, NewErasure, HighwayHash256S};
-use s3lite::vendor::context::Background;
+use s3lite_ctx::Ctx;
 
 /// read_erasure_object reads the latest version of one object from its per-drive directories (each holds
 /// xl.meta and `<dataDir>/part.N`). Every shard block is bitrot-verified, then Reed-Solomon decoded block by
@@ -24,7 +24,7 @@ pub fn read_erasure_object(volume: &str, name: &str, dirs: &[PathBuf]) -> Result
     assert!(!per_drive.is_empty(), "no xl.meta found for {}/{}", volume, name);
     let fi = per_drive[0].1.clone();
     let (k, m) = (fi.Erasure.DataBlocks, fi.Erasure.ParityBlocks);
-    let e = NewErasure(&Background(), k, m, fi.Erasure.BlockSize).unwrap();
+    let e = NewErasure(&Ctx::background(), k, m, fi.Erasure.BlockSize).unwrap();
     let shard_size = e.ShardSize() as usize;
     let mut out = Vec::new();
     for part in fi.Parts.iter() {

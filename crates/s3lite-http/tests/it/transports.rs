@@ -1,6 +1,7 @@
 //! `ConnSettings` / `Transport`: defaults of the transports handed to the internode and remote-target clients, real
 //! round trips against in-process servers (plain and TLS), compression, response-header timeouts, user agents and
 //! the adapters to the REST client.
+use s3lite_ctx::Ctx;
 use crate::certs_tls::{ok_handler, start_https};
 use crate::common::{reply, serve};
 use bytes::Bytes;
@@ -172,7 +173,7 @@ async fn insecure_remote_targets_accept_an_untrusted_certificate_and_secure_ones
     let (c, k) = (dir.join("s.crt"), dir.join("s.key"));
     std::fs::write(&c, include_bytes!("../fixtures/go_tls/valid.crt")).unwrap();
     std::fs::write(&k, include_bytes!("../fixtures/go_tls/valid.key")).unwrap();
-    let m = s3lite_http::pkg::certs::NewManager(&s3lite_gostd::vendor::context::Background(), &c.to_string_lossy(), &k.to_string_lossy(), s3lite_config::internal::config::LoadX509KeyPair).unwrap();
+    let m = s3lite_http::pkg::certs::NewManager(&Ctx::background(), &c.to_string_lossy(), &k.to_string_lossy(), s3lite_config::internal::config::LoadX509KeyPair).unwrap();
     let addr = start_https(&m, ok_handler("secret")).await;
     let url = format!("https://{addr}/");
     let req = || http::Request::builder().uri(url.clone()).body(Bytes::new()).unwrap();

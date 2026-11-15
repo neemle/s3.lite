@@ -8,7 +8,6 @@ use crate::madmin;
 use crate::s3_client;
 use crate::s3_client::credentials;
 use tokio_util::sync::CancellationToken;
-use crate::vendor::context::Context;
 use super::*;
 
 /// Returns parsed target config. If KMS is configured, remote target is decrypted

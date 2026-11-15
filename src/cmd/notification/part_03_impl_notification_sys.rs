@@ -12,7 +12,6 @@ use crate::madmin;
 use crate::pkg::net as xnet;
 use crate::pkg::sync::errgroup;
 use crate::pkg::workers;
-use crate::vendor::context::{self, Context};
 use super::*;
 
 impl NotificationSys {

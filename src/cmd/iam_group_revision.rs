@@ -3,14 +3,12 @@
 use super::*;
 use crate::prelude::*;
 use crate::s3_client::pkg::set;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::time;
 
-#[derive(Default, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct iamGroupGrantsKey {}
-
-#[derive(Default, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct iamGroupMutationKey {}
+/// Context value: the member grants a group record is merged with.
+#[derive(Default, Clone)]
+pub struct iamGroupGrants(pub HashMap<String, time::Time>);
 
 #[derive(Default, Clone)]
 pub struct iamGroupMutation {
@@ -21,8 +19,8 @@ pub struct iamGroupMutation {
 
 // Merge the intended mutation with the record read under the distributed
 // revision lock, not the older cache used to prepare the request.
-pub fn mergeIAMGroupMutation(ctx: &Context, previous: &GroupInfo, next: &mut GroupInfo) {
-    let op = match ctx.Value::<iamGroupMutation>(&iamGroupMutationKey {}) {
+pub fn mergeIAMGroupMutation(ctx: &Ctx, previous: &GroupInfo, next: &mut GroupInfo) {
+    let op = match ctx.value::<iamGroupMutation>() {
         Some(op) if !(previous.Deleted || previous.Version == 0) => op,
         _ => return,
     };
@@ -58,8 +56,8 @@ pub fn mergeIAMGroupMutation(ctx: &Context, previous: &GroupInfo, next: &mut Gro
 
 // A non-nil map is supplied by the versioned peer envelope, including for
 // snapshots. Missing times are unknown, never the snapshot's newer timestamp.
-pub fn withIAMGroupGrants(ctx: &Context, grants: HashMap<String, time::Time>) -> Context {
-    return context::WithValue(ctx, iamGroupGrantsKey {}, grants);
+pub fn withIAMGroupGrants(ctx: &Ctx, grants: HashMap<String, time::Time>) -> Ctx {
+    return ctx.with_value(iamGroupGrants(grants));
 }
 
 impl iamCache {
@@ -99,12 +97,12 @@ impl iamCache {
         return groups;
     }
 
-    pub fn addGroupMembers(&self, ctx: &Context, mut gi: GroupInfo, members: &[String]) -> (GroupInfo, Result<()>) {
+    pub fn addGroupMembers(&self, ctx: &Ctx, mut gi: GroupInfo, members: &[String]) -> (GroupInfo, Result<()>) {
         let c = self;
-        let grantsOpt = ctx.Value::<HashMap<String, time::Time>>(&iamGroupGrantsKey {});
+        let grantsOpt = ctx.value::<iamGroupGrants>().map(|v| v.0);
         let versioned = grantsOpt.is_some();
         let grants = grantsOpt.unwrap_or_default();
-        if let Some(boundary) = ctx.Value::<time::Time>(&iamRecordBoundaryKey {}) {
+        if let Some(boundary) = ctx.value::<iamRecordBoundary>().map(|v| v.0) {
             if boundary.After(&gi.RevokedBefore) {
                 gi.RevokedBefore = boundary;
             }

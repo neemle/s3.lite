@@ -4,7 +4,7 @@ use crate::prelude::*;
 use std::sync::LazyLock;
 use chrono::{DateTime, Utc};
 use tokio::io::AsyncReadExt;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock as objectlock;
 use crate::internal::bucket::replication;
@@ -16,11 +16,10 @@ use crate::pkg::env;
 use crate::pkg::workers;
 use crate::madmin;
 use crate::vendor::errors;
-use crate::vendor::context;
 use super::*;
 
 impl erasureServerPools {
-    pub async fn IsRebalanceStarted(&self, ctx: &Context) -> bool {
+    pub async fn IsRebalanceStarted(&self, ctx: &Ctx) -> bool {
         let _ = self.loadRebalanceMeta(ctx).await;
         let _g = self.rebalMu.read().await;
 
@@ -54,10 +53,10 @@ impl erasureServerPools {
         false
     }
 
-    pub async fn rebalanceBuckets(self: &Arc<Self>, ctx: &Context, poolIdx: usize) -> Result<()> {
+    pub async fn rebalanceBuckets(self: &Arc<Self>, ctx: &Ctx, poolIdx: usize) -> Result<()> {
         let z = self.clone();
         if ctx.is_cancelled() {
-            return Err(context::Canceled.clone_err());
+            return Err(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
         }
         let (doneCh, mut doneRx) = tokio::sync::mpsc::channel::<Option<Error>>(1);
         // defer xioutil.SafeClose(doneCh) -- sender dropped when this function returns
@@ -91,7 +90,7 @@ impl erasureServerPools {
                             let status: rebalStatus;
 
                             match &rebalErr {
-                                Some(e) if errors::Is(e, &context::Canceled) => {
+                                Some(e) if s3lite_ctx::is_canceled(e) => {
                                     status = rebalStopped;
                                     traceMsg = format!("stopped at {}", now);
                                 }
@@ -141,8 +140,8 @@ impl erasureServerPools {
 
         loop {
             if ctx.is_cancelled() {
-                let _ = doneCh.send(Some(context::Canceled.clone_err())).await;
-                return Err(context::Canceled.clone_err());
+                let _ = doneCh.send(Some(anyhow::Error::from(s3lite_ctx::CtxError::Canceled))).await;
+                return Err(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
             }
 
             let (bucket, ok) = z.nextRebalBucket(poolIdx);
@@ -166,8 +165,8 @@ impl erasureServerPools {
         }
 
         if ctx.is_cancelled() {
-            let _ = doneCh.send(Some(context::Canceled.clone_err())).await;
-            return Err(context::Canceled.clone_err());
+            let _ = doneCh.send(Some(anyhow::Error::from(s3lite_ctx::CtxError::Canceled))).await;
+            return Err(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
         }
         rebalanceLogEvent(&GlobalContext, format!("Pool {} rebalancing is done", poolIdx + 1), &[]);
 
@@ -200,7 +199,7 @@ impl erasureServerPools {
 }
 
 impl erasureObjects {
-    pub async fn listObjectsToRebalance(&self, ctx: &Context, bucketName: &str, fn_: Arc<dyn Fn(metaCacheEntry) -> futures::future::BoxFuture<'static, ()> + Send + Sync>) -> Result<()> {
+    pub async fn listObjectsToRebalance(&self, ctx: &Ctx, bucketName: &str, fn_: Arc<dyn Fn(metaCacheEntry) -> futures::future::BoxFuture<'static, ()> + Send + Sync>) -> Result<()> {
         let set = self;
         let (disks, _) = set.getOnlineDisksWithHealing(false).await;
         if disks.len() == 0 {

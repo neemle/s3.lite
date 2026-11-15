@@ -15,7 +15,7 @@ pub fn install_hooks() {
         ServerVersion: || xhttp::GlobalSrvVersion.read().clone(),
         SourceIP: handlers::GetSourceIP,
         Response: |r| {
-            let tc = r.Context().Value::<std::sync::Arc<mcontext::TraceCtxt>>(&mcontext::ContextTraceKey)?;
+            let tc = r.Context().value::<std::sync::Arc<mcontext::TraceCtxt>>()?;
             let rr = tc.ResponseRecorder.as_ref()?;
             Some(s3lite_logger::internal::logger::ResponseInfo {
                 StatusCode: rr.StatusCode(),

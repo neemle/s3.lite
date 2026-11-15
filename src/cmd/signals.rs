@@ -4,7 +4,7 @@ use super::*;
 use crate::prelude::*;
 
 use crate::internal::logger;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 
 // systemd readiness protocol (Go: github.com/coreos/go-systemd/v22/daemon SdNotify). The messages are the same
 // plain "READY=1" / "RELOADING=1" / "STOPPING=1" datagrams to $NOTIFY_SOCKET; without the variable it is a no-op.
@@ -92,20 +92,20 @@ pub async fn handleSignals() {
         if let Some(httpServer) = newHTTPServerFn() {
             if let Err(err) = httpServer.Shutdown() {
                 if err.to_string() != "http: Server closed" {
-                    shutdownLogIf(&context::Background(), Some(&err), &[]);
+                    shutdownLogIf(&Ctx::background(), Some(&err), &[]);
                 }
             }
         }
 
         if let Some(objAPI) = newObjectLayerFn() {
-            let r = objAPI.Shutdown(&context::Background()).await;
-            shutdownLogIf(&context::Background(), r.as_ref().err(), &[]);
+            let r = objAPI.Shutdown(&Ctx::background()).await;
+            shutdownLogIf(&Ctx::background(), r.as_ref().err(), &[]);
         }
 
         if globalBrowserEnabled.load(std::sync::atomic::Ordering::SeqCst) {
             if let Some(srv) = newConsoleServerFn() {
                 let r = srv.Shutdown();
-                shutdownLogIf(&context::Background(), r.as_ref().err(), &[]);
+                shutdownLogIf(&Ctx::background(), r.as_ref().err(), &[]);
             }
         }
 
@@ -120,7 +120,7 @@ pub async fn handleSignals() {
         tokio::select! {
             err = async { globalHTTPServerErrorCh.1.lock().await.recv().await } => {
                 if let Some(err) = err {
-                    shutdownLogIf(&context::Background(), Some(&err), &[]);
+                    shutdownLogIf(&Ctx::background(), Some(&err), &[]);
                 }
                 exit(stopProcess().await);
             }
@@ -141,7 +141,7 @@ pub async fn handleSignals() {
                         if rerr.is_ok() {
                             let _ = sd_notify::notify(false, &[sd_notify::NotifyState::Ready]);
                         }
-                        shutdownLogIf(&context::Background(), rerr.as_ref().err(), &[]);
+                        shutdownLogIf(&Ctx::background(), rerr.as_ref().err(), &[]);
                         exit(stop && rerr.is_ok());
                     }
                     Some(serviceStop) => {

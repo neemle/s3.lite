@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 use chrono::{DateTime, Utc};
 use rand::RngCore;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::net_http as http;
 use crate::madmin;
@@ -68,7 +68,7 @@ impl Read for firstByteRecorder {
 }
 
 // Runs the speedtest on local s3.lite process.
-pub async fn selfSpeedTest(ctx: &Context, opts: speedTestOpts) -> Result<SpeedTestResult> {
+pub async fn selfSpeedTest(ctx: &Ctx, opts: speedTestOpts) -> Result<SpeedTestResult> {
     let mut res = SpeedTestResult::default();
     let objAPI = newObjectLayerFn();
     if objAPI.is_none() {
@@ -83,7 +83,7 @@ pub async fn selfSpeedTest(ctx: &Context, opts: speedTestOpts) -> Result<SpeedTe
 
     let objCountPerThread: Arc<Vec<AtomicU64>> = Arc::new((0..opts.concurrency).map(|_| AtomicU64::new(0)).collect());
 
-    let (uploadsCtx, uploadsCancel) = context::WithTimeout(ctx, opts.duration);
+    let uploadsCtx = ctx.with_timeout(opts.duration); let uploadsCancel = uploadsCtx.clone();
     // defer uploadsCancel()
 
     let objNamePrefix = pathJoin(&[speedTest, &mustGetUUID()]);
@@ -142,12 +142,12 @@ pub async fn selfSpeedTest(ctx: &Context, opts: speedTestOpts) -> Result<SpeedTe
                 let info = clnt.PutObject(&uploadsCtx, &opts.bucketName, &tmpObjName, reader, opts.objectSize as i64, popts.clone()).await;
                 let info = match info {
                     Err(err) => {
-                        if !contextCanceled(&uploadsCtx) && !errors::Is(&err, &context::Canceled) {
+                        if !contextCanceled(&uploadsCtx) && !s3lite_ctx::is_canceled(&err) {
                             errOnce.call_once(|| {
                                 *retError.lock() = err.to_string();
                             });
                         }
-                        uploadsCancel();
+                        uploadsCancel.cancel();
                         return;
                     }
                     Ok(info) => info,
@@ -175,7 +175,7 @@ pub async fn selfSpeedTest(ctx: &Context, opts: speedTestOpts) -> Result<SpeedTe
         });
     }
 
-    let (downloadsCtx, downloadsCancel) = context::WithTimeout(ctx, opts.duration);
+    let downloadsCtx = ctx.with_timeout(opts.duration); let downloadsCancel = downloadsCtx.clone();
     // defer downloadsCancel()
 
     let mut gopts = s3c::GetObjectOptions::default();
@@ -222,12 +222,12 @@ pub async fn selfSpeedTest(ctx: &Context, opts: speedTestOpts) -> Result<SpeedTe
                                 continue;
                             }
                         }
-                        if !contextCanceled(&downloadsCtx) && !errors::Is(&err, &context::Canceled) {
+                        if !contextCanceled(&downloadsCtx) && !s3lite_ctx::is_canceled(&err) {
                             errOnce.call_once(|| {
                                 *retError.lock() = err.to_string();
                             });
                         }
-                        downloadsCancel();
+                        downloadsCancel.cancel();
                         return;
                     }
                     Ok((r, _, _)) => r,
@@ -251,12 +251,12 @@ pub async fn selfSpeedTest(ctx: &Context, opts: speedTestOpts) -> Result<SpeedTe
                 }
                 if let Err(err) = n {
                     let err: Error = err.into();
-                    if !contextCanceled(&downloadsCtx) && !errors::Is(&err, &context::Canceled) {
+                    if !contextCanceled(&downloadsCtx) && !s3lite_ctx::is_canceled(&err) {
                         errOnce.call_once(|| {
                             *retError.lock() = err.to_string();
                         });
                     }
-                    downloadsCancel();
+                    downloadsCancel.cancel();
                     return;
                 }
                 j += 1;
@@ -267,8 +267,8 @@ pub async fn selfSpeedTest(ctx: &Context, opts: speedTestOpts) -> Result<SpeedTe
         let _ = h.await;
     }
 
-    uploadsCancel();
-    downloadsCancel();
+    uploadsCancel.cancel();
+    downloadsCancel.cancel();
     let retErrorV = retError.lock().clone();
     let uploadTimesV = uploadTimes.lock().clone();
     let downloadTimesV = downloadTimes.lock().clone();

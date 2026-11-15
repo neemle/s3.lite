@@ -12,7 +12,7 @@ mod golden_common;
 use golden_common::{gunzip, read, untar, TempDir};
 use serde_json::Value;
 use s3lite::cmd::*;
-use s3lite::vendor::context::Background;
+use s3lite_ctx::Ctx;
 use s3lite::vendor::time::GoTime;
 use std::path::{Path, PathBuf};
 
@@ -66,7 +66,7 @@ fn read_obj_meta(drives: &[PathBuf], rel: &str) -> Option<(Vec<u8>, std::collect
     if fi.Size == 0 {
         return Some((Vec::new(), fi.Metadata.clone()));
     }
-    let e = NewErasure(&Background(), fi.Erasure.DataBlocks, fi.Erasure.ParityBlocks, fi.Erasure.BlockSize).ok()?;
+    let e = NewErasure(&Ctx::background(), fi.Erasure.DataBlocks, fi.Erasure.ParityBlocks, fi.Erasure.BlockSize).ok()?;
     shards.resize(fi.Erasure.DataBlocks + fi.Erasure.ParityBlocks, Vec::new());
     for (f, inline) in &found {
         let raw = inline.as_ref()?;
@@ -593,7 +593,7 @@ fn legacy_layouts_written_by_old_releases() {
     assert!(std::str::from_utf8(&raw).is_err());
     *globalActiveCred.write() = s3lite::internal::auth::Credentials { AccessKey: "rootuser".into(), SecretKey: "rootsecret123".into(), ..Default::default() };
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-    let plain = rt.block_on(decryptData(&Background(), &raw, "config/iam/users/encuser/identity.json")).expect("decryptData with root credentials");
+    let plain = rt.block_on(decryptData(&Ctx::background(), &raw, "config/iam/users/encuser/identity.json")).expect("decryptData with root credentials");
     let mut u = UserIdentity::default();
     s3lite::vendor::jsoniter::UnmarshalAny(&plain, &mut u).unwrap();
     assert_eq!(u.Credentials.AccessKey, "encuser");

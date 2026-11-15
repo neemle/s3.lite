@@ -13,7 +13,7 @@ use crate::internal::jwt;
 use crate::pkg::env;
 use crate::pkg::policy;
 use crate::pkg::sync::errgroup;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::time;
 use super::*;
@@ -31,7 +31,7 @@ impl IAMStoreSys {
 
     // UserNotificationHandler - handles updating a user/STS account/service account
     // from storage.
-    pub async fn UserNotificationHandler(&self, ctx: &Context, accessKey: &str, userType: IAMUserType) -> Result<()> {
+    pub async fn UserNotificationHandler(&self, ctx: &Ctx, accessKey: &str, userType: IAMUserType) -> Result<()> {
         if accessKey == "" {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
@@ -141,7 +141,7 @@ impl IAMStoreSys {
 
     // DeleteUser - deletes a user from storage and cache. This only used with
     // long-term users and service accounts, not STS.
-    pub async fn DeleteUser(&self, ctx: &Context, accessKey: &str, userType: IAMUserType) -> Result<()> {
+    pub async fn DeleteUser(&self, ctx: &Ctx, accessKey: &str, userType: IAMUserType) -> Result<()> {
         if accessKey == "" {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
@@ -243,7 +243,7 @@ impl IAMStoreSys {
     // SetTempUser - saves temporary (STS) credential to storage and cache. If a
     // policy name is given, it is associated with the parent user specified in the
     // credential.
-    pub async fn SetTempUser(&self, ctx: &Context, accessKey: &str, cred: auth::Credentials, policyName: &str) -> Result<time::Time> {
+    pub async fn SetTempUser(&self, ctx: &Ctx, accessKey: &str, cred: auth::Credentials, policyName: &str) -> Result<time::Time> {
         if accessKey == "" || !cred.IsTemp() || cred.IsExpired() || cred.ParentUser == "" {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
@@ -281,7 +281,7 @@ impl IAMStoreSys {
 
     // RevokeTokens - revokes all temporary credentials, or those with matching type,
     // associated with the parent user.
-    pub async fn RevokeTokens(&self, ctx: &Context, parentUser: &str, tokenRevokeType: &str) -> Result<Vec<String>> {
+    pub async fn RevokeTokens(&self, ctx: &Ctx, parentUser: &str, tokenRevokeType: &str) -> Result<Vec<String>> {
         if parentUser == "" {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
@@ -330,7 +330,7 @@ impl IAMStoreSys {
 
     // revokeTempUser applies an immutable token's replicated tombstone without
     // touching the parent, its policies, or other (including newer) tokens.
-    pub async fn revokeTempUser(&self, ctx: &Context, key: &str, expiresAt: time::Time) -> Result<()> {
+    pub async fn revokeTempUser(&self, ctx: &Ctx, key: &str, expiresAt: time::Time) -> Result<()> {
         let mut cache = self.lock();
         let mut u = UserIdentity { Version: 1, Deleted: true, ExpiresAt: expiresAt, ..Default::default() };
         self.saveUserIdentity(ctx, &mut cache, key, stsUser, &mut u, vec![]).await?;
@@ -345,7 +345,7 @@ impl IAMStoreSys {
     // DeleteUsers - given a set of users or access keys, deletes them along with
     // any derived credentials (STS or service accounts) and any associated policy
     // mappings.
-    pub async fn DeleteUsers(&self, ctx: &Context, users: Vec<String>) -> Result<()> {
+    pub async fn DeleteUsers(&self, ctx: &Ctx, users: Vec<String>) -> Result<()> {
         let cache = self.rlock();
         let usersToDelete = set::CreateStringSet(users);
         let mut targets: HashMap<String, IAMUserType> = HashMap::new();

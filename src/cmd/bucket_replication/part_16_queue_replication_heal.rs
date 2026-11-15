@@ -6,7 +6,7 @@ use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
 use tokio_util::sync::CancellationToken;
 use base64::Engine as _;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::madmin;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::encrypt;
@@ -28,7 +28,7 @@ use super::*;
 
 /// queueReplicationHeal enqueues objects that failed replication OR eligible for resyncing through
 /// an ongoing resync operation or via existing objects replication configuration setting.
-pub async fn queueReplicationHeal(ctx: &Context, bucket: &str, oi: ObjectInfo, rcfg: replicationConfig, retryCount: i32) -> ReplicateObjectInfo {
+pub async fn queueReplicationHeal(ctx: &Ctx, bucket: &str, oi: ObjectInfo, rcfg: replicationConfig, retryCount: i32) -> ReplicateObjectInfo {
     let mut roi = ReplicateObjectInfo::default();
     // ignore modtime zero objects
     if tIsZero(&oi.ModTime) {

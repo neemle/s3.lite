@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 
 pub const replicationAverageActiveWorkers: &str = "average_active_workers";
@@ -70,7 +70,7 @@ pub static replicationMRFDroppedBytesMD: LazyLock<MetricDescriptor> = LazyLock::
 
 /// loadClusterReplicationMetrics - `MetricsLoaderFn` for cluster replication metrics
 /// such as transfer rate and objects queued.
-pub fn loadClusterReplicationMetrics(ctx: &Context, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
+pub fn loadClusterReplicationMetrics(ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
     let st = match globalReplicationStats.load_full() {
         None => return Ok(()),
         Some(st) => st,

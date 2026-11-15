@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 use chrono::{DateTime, Utc};
 use futures::future::join_all;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::madmin;
 use crate::s3_client::pkg::set;
 use crate::s3_client::pkg::tags;
@@ -23,7 +23,7 @@ use super::*;
 impl erasureServerPools {
 
     // body of DeleteObject after the (deferred) lock was taken
-    pub(super) async fn DeleteObject_locked(&self, ctx: &Context, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+    pub(super) async fn DeleteObject_locked(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
         let mut opts = opts;
         let mut objInfo = ObjectInfo::default();
         let object = object.to_string();
@@ -256,7 +256,7 @@ impl erasureServerPools {
         Err(ObjectNotFound { Bucket: bucket.to_string(), Object: object.clone(), ..Default::default() }.into())
     }
 
-    pub async fn deleteObjectFromAllPools(&self, ctx: &Context, bucket: &str, object: &str, opts: ObjectOptions, poolIndices: &[poolErrs]) -> Result<ObjectInfo> {
+    pub async fn deleteObjectFromAllPools(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions, poolIndices: &[poolErrs]) -> Result<ObjectInfo> {
         let mut objInfo = ObjectInfo::default();
         let mut err: Option<Error> = None;
         objInfo.Name = decodeDirObject(object);
@@ -328,7 +328,7 @@ impl erasureServerPools {
     // copyWithoutDeleteQuorum avoids starting a known unwritable cleanup. This
     // reduces partial deletion, but successful cleanup must still precede removing
     // the authoritative copy: drives can fail after this preflight.
-    pub async fn copyWithoutDeleteQuorum(&self, ctx: &Context, bucket: &str, object: &str, versionID: &str) -> bool {
+    pub async fn copyWithoutDeleteQuorum(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str) -> bool {
         for pool in self.serverPools.iter() {
             if deleteQuorumMissing(pool, object) {
                 let res = pool.GetObjectInfo(ctx, bucket, object, ObjectOptions { VersionID: versionID.to_string(), NoLock: true, ..Default::default() }).await;

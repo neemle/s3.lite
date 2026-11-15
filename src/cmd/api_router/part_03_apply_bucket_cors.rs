@@ -6,7 +6,6 @@ use crate::internal::bucket::cors as bktcors;
 use crate::internal::http as xhttp;
 use crate::pkg::wildcard;
 use crate::vendor::console_api as consoleapi;
-use crate::vendor::context::{self, Context};
 use crate::vendor::cors;
 use crate::vendor::errors;
 use crate::vendor::net_http as http;
@@ -66,7 +65,7 @@ pub fn applyBucketCors(w: &mut dyn xhttp::ResponseWriter, r: &mut http::Request,
         return false; // no matching rule -> no CORS headers, continue normally
     }
     let rule = rule.unwrap();
-    *r = r.WithContext(context::WithValue(r.Context(), bucketCorsAppliedKey {}, ()));
+    *r = r.WithContext(r.Context().with_value(bucketCorsApplied));
     setBucketCorsOriginHeaders(w.Header(), &allowedOrigin, &origin);
     if rule.ExposeHeaders.len() > 0 {
         w.Header().Set("Access-Control-Expose-Headers", &rule.ExposeHeaders.join(", "));
@@ -75,7 +74,7 @@ pub fn applyBucketCors(w: &mut dyn xhttp::ResponseWriter, r: &mut http::Request,
 }
 
 pub fn bucketCorsWasApplied(r: &http::Request) -> bool {
-    r.Context().Value::<()>(&bucketCorsAppliedKey {}).is_some()
+    r.Context().value::<bucketCorsApplied>().is_some()
 }
 
 pub fn setBucketCorsOriginHeaders(h: &mut http::Header, allowedOrigin: &str, requestOrigin: &str) {

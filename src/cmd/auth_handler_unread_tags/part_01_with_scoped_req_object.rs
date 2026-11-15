@@ -9,7 +9,7 @@ use crate::internal::auth;
 use crate::internal::logger;
 use crate::pkg::policy;
 use crate::pkg::policy::condition;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
 use super::*;
@@ -45,7 +45,7 @@ use super::*;
 
 
 
-pub async fn withScopedReqObject<Fut: std::future::Future<Output = APIErrorCode>>(ctx: &Context, bucket: &str, object: &str, versionID: &str, fn_: impl FnOnce() -> Fut) -> APIErrorCode {
+pub async fn withScopedReqObject<Fut: std::future::Future<Output = APIErrorCode>>(ctx: &Ctx, bucket: &str, object: &str, versionID: &str, fn_: impl FnOnce() -> Fut) -> APIErrorCode {
     let reqInfo = logger::GetReqInfo(ctx);
     if reqInfo.is_none() {
         return ErrAccessDenied;
@@ -144,7 +144,7 @@ impl IAMSys {
     }
 }
 
-pub async fn isActionExplicitlyDenied(ctx: &Context, r: &Request, action: policy::Action, existingTags: &str, requestTags: Option<&str>) -> bool {
+pub async fn isActionExplicitlyDenied(ctx: &Ctx, r: &Request, action: policy::Action, existingTags: &str, requestTags: Option<&str>) -> bool {
     let reqInfo = logger::GetReqInfo(ctx);
     if reqInfo.is_none() {
         return true;
@@ -237,7 +237,7 @@ pub async fn isActionExplicitlyDenied(ctx: &Context, r: &Request, action: policy
     false
 }
 
-pub async fn authorizeVersionedRequestWithTags(ctx: &Context, r: &Request, baseAction: policy::Action, versionID: &str, existingTags: &str, requestTags: Option<&str>) -> APIErrorCode {
+pub async fn authorizeVersionedRequestWithTags(ctx: &Ctx, r: &Request, baseAction: policy::Action, versionID: &str, existingTags: &str, requestTags: Option<&str>) -> APIErrorCode {
     let reqInfo = logger::GetReqInfo(ctx);
     if reqInfo.is_none() {
         return ErrAccessDenied;
@@ -259,11 +259,11 @@ pub async fn authorizeVersionedRequestWithTags(ctx: &Context, r: &Request, baseA
     authorizeRequestWithTags(ctx, r, baseAction, existingTags, requestTags).await
 }
 
-pub async fn authorizeVersionedRequestWithExistingTags(ctx: &Context, r: &Request, baseAction: policy::Action, versionID: &str, existingTags: &str) -> APIErrorCode {
+pub async fn authorizeVersionedRequestWithExistingTags(ctx: &Ctx, r: &Request, baseAction: policy::Action, versionID: &str, existingTags: &str) -> APIErrorCode {
     authorizeVersionedRequestWithTags(ctx, r, baseAction, versionID, existingTags, None).await
 }
 
-pub async fn authorizeVersionedRequestWithUnreadTags(ctx: &Context, r: &Request, baseAction: policy::Action, versionID: &str, readErr: Error) -> APIErrorCode {
+pub async fn authorizeVersionedRequestWithUnreadTags(ctx: &Ctx, r: &Request, baseAction: policy::Action, versionID: &str, readErr: Error) -> APIErrorCode {
     let s3Err = authorizeVersionedRequestWithExistingTags(ctx, r, baseAction, versionID, "").await;
     if s3Err == ErrNone || toAPIError(ctx, readErr).HTTPStatusCode < http::StatusInternalServerError {
         return s3Err;
@@ -271,7 +271,7 @@ pub async fn authorizeVersionedRequestWithUnreadTags(ctx: &Context, r: &Request,
     authorizeVersionedRequestWithTagCandidates(ctx, r, baseAction, versionID, s3Err).await
 }
 
-pub async fn authorizeVersionedRequestWithPotentialTags(ctx: &Context, r: &Request, baseAction: policy::Action, versionID: &str) -> APIErrorCode {
+pub async fn authorizeVersionedRequestWithPotentialTags(ctx: &Ctx, r: &Request, baseAction: policy::Action, versionID: &str) -> APIErrorCode {
     let s3Err = authorizeVersionedRequestWithExistingTags(ctx, r, baseAction, versionID, "").await;
     if s3Err == ErrNone {
         return ErrNone;
@@ -279,7 +279,7 @@ pub async fn authorizeVersionedRequestWithPotentialTags(ctx: &Context, r: &Reque
     authorizeVersionedRequestWithTagCandidates(ctx, r, baseAction, versionID, s3Err).await
 }
 
-pub async fn authorizeVersionedRequestWithTagCandidates(ctx: &Context, r: &Request, baseAction: policy::Action, versionID: &str, s3Err: APIErrorCode) -> APIErrorCode {
+pub async fn authorizeVersionedRequestWithTagCandidates(ctx: &Ctx, r: &Request, baseAction: policy::Action, versionID: &str, s3Err: APIErrorCode) -> APIErrorCode {
     let reqInfo = logger::GetReqInfo(ctx);
     if reqInfo.is_none() {
         return ErrAccessDenied;
@@ -306,7 +306,7 @@ pub async fn authorizeVersionedRequestWithTagCandidates(ctx: &Context, r: &Reque
 // canPotentiallyAllowAction reports whether the authenticated caller has any
 // grant capable of allowing action on bucket/object once condition values
 // (such as copied source tags on CopyObject) are resolved.
-pub async fn canPotentiallyAllowAction(ctx: &Context, r: &Request, action: policy::Action, bucket: &str, object: &str) -> bool {
+pub async fn canPotentiallyAllowAction(ctx: &Ctx, r: &Request, action: policy::Action, bucket: &str, object: &str) -> bool {
     let reqInfo = logger::GetReqInfo(ctx);
     if reqInfo.is_none() {
         return false;

@@ -4,8 +4,7 @@ use crate::prelude::*;
 use s3lite_rt::supervisor::spawn_supervised;
 use once_cell::sync::Lazy;
 use rand::Rng as _;
-use crate::vendor::context;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::vendor::net_http::Request;
 use crate::vendor::errors;
 use crate::madmin;
@@ -28,7 +27,7 @@ use super::*;
 
 // BatchJobPool batch job pool
 pub struct BatchJobPool {
-    pub ctx: Context,
+    pub ctx: Ctx,
     pub objLayer: Arc<dyn ObjectLayer>,
     pub mu: parking_lot::Mutex<()>,
     pub jobCh: tokio::sync::mpsc::Sender<Arc<BatchJobRequest>>,
@@ -42,7 +41,7 @@ pub struct BatchJobPool {
 pub static globalBatchJobPool: Lazy<arc_swap::ArcSwapOption<BatchJobPool>> = Lazy::new(|| arc_swap::ArcSwapOption::empty());
 
 // newBatchJobPool creates a pool of job manifest workers of specified size
-pub fn newBatchJobPool(ctx: Context, o: Arc<dyn ObjectLayer>, workers: i64) -> Arc<BatchJobPool> {
+pub fn newBatchJobPool(ctx: Ctx, o: Arc<dyn ObjectLayer>, workers: i64) -> Arc<BatchJobPool> {
     let (jobCh, jobChRx) = tokio::sync::mpsc::channel::<Arc<BatchJobRequest>>(10000);
     let (workerKillCh, workerKillRx) = tokio::sync::mpsc::channel::<()>(std::cmp::max(workers, 1) as usize);
     let jpool = Arc::new(BatchJobPool {
@@ -72,7 +71,7 @@ pub fn newBatchJobPool(ctx: Context, o: Arc<dyn ObjectLayer>, workers: i64) -> A
 /// The retry loop of the pool, supervised: a panic restarts it.
 fn spawnRetryLoop(jpool: &Arc<BatchJobPool>) {
     let jp = jpool.clone();
-    spawn_supervised("batch retry loop", jpool.ctx.token.clone(), move || {
+    spawn_supervised("batch retry loop", jpool.ctx.to_token().clone(), move || {
         let jp = jp.clone();
         async move { jp.retryLoop().await }
     });
@@ -83,7 +82,7 @@ type BatchRandomWait = Arc<dyn Fn() -> Duration + Send + Sync>;
 /// Resume runs once (a restart after a panic must not resume the jobs again); the report cleanup loops.
 fn spawnResumeAndCleanup(jpool: &Arc<BatchJobPool>, randomWait: BatchRandomWait) {
     let (jp, resumed) = (jpool.clone(), Arc::new(std::sync::atomic::AtomicBool::new(false)));
-    spawn_supervised("batch resume and report cleanup", jpool.ctx.token.clone(), move || {
+    spawn_supervised("batch resume and report cleanup", jpool.ctx.to_token().clone(), move || {
         let (jp, resumed, wait) = (jp.clone(), resumed.clone(), randomWait.clone());
         async move {
             if !resumed.swap(true, std::sync::atomic::Ordering::SeqCst) {
@@ -97,7 +96,7 @@ fn spawnResumeAndCleanup(jpool: &Arc<BatchJobPool>, randomWait: BatchRandomWait)
 /// One job worker of the pool, supervised: a panic restarts it.
 fn spawnBatchWorker(j: &Arc<BatchJobPool>) {
     let jj = j.clone();
-    spawn_supervised("batch job worker", j.ctx.token.clone(), move || {
+    spawn_supervised("batch job worker", j.ctx.to_token().clone(), move || {
         let jj = jj.clone();
         async move { jj.AddWorker().await }
     });
@@ -110,15 +109,15 @@ impl BatchJobPool {
 
         loop {
             tokio::select! {
-                _ = j.ctx.Done() => {
+                _ = j.ctx.cancelled() => {
                     return;
                 }
                 _ = tokio::time::sleep(wait) => {
                     let (resultsTx, mut results) = tokio::sync::mpsc::channel::<itemOrErr<ObjectInfo>>(100);
-                    let (ctx, cancel) = context::WithCancel(&j.ctx);
+                    let ctx = j.ctx.child();
                     if let Err(err) = j.objLayer.Walk(&ctx, BucketPrefix::new(sysMetaBucket, batchJobReportsPrefix), resultsTx, WalkOptions::default()).await {
                         batchLogIf(&j.ctx, Some(&err), &[]);
-                        cancel();
+                        ctx.cancel();
                         wait = randomWait();
                         continue;
                     }
@@ -145,7 +144,7 @@ impl BatchJobPool {
                         }
                     }
 
-                    cancel();
+                    ctx.cancel();
                     wait = randomWait();
                 }
             }
@@ -163,7 +162,7 @@ impl BatchJobPool {
         let mut retries: u32 = 0;
         loop {
             tokio::select! {
-                _ = j.ctx.Done() => {
+                _ = j.ctx.cancelled() => {
                     j.finishDiscovery();
                     return;
                 }
@@ -183,25 +182,25 @@ impl BatchJobPool {
     pub async fn resumeOnce(&self, admitted: &mut HashSet<String>) -> bool {
         let j = self;
         let (resultsTx, mut results) = tokio::sync::mpsc::channel::<itemOrErr<ObjectInfo>>(100);
-        let (ctx, cancel) = context::WithCancel(&j.ctx);
+        let ctx = j.ctx.child();
         // defer cancel() -- called at each return below
         if let Err(err) = j.objLayer.Walk(&ctx, BucketPrefix::new(sysMetaBucket, batchJobPrefix), resultsTx, WalkOptions::default()).await {
             batchLogIf(&j.ctx, Some(&err), &[]);
-            cancel();
+            ctx.cancel();
             return true;
         }
         let mut incomplete = false;
         loop {
             let result: itemOrErr<ObjectInfo>;
             tokio::select! {
-                _ = ctx.Done() => {
-                    cancel();
+                _ = ctx.cancelled() => {
+                    ctx.cancel();
                     return false;
                 }
                 next = results.recv() => {
                     match next {
                         None => {
-                            cancel();
+                            ctx.cancel();
                             return incomplete;
                         }
                         Some(next) => {
@@ -244,7 +243,7 @@ impl BatchJobPool {
                 continue;
             }
             if let Err(err) = j.queueJob(req) {
-                if errors::Is(&err, &context::Canceled) {
+                if s3lite_ctx::is_canceled(&err) {
                     // A tombstone is authoritative even if Walk saw the manifest
                     // before cancellation removed it from storage.
                     continue;
@@ -262,7 +261,7 @@ impl BatchJobPool {
         let j = self;
         loop {
             tokio::select! {
-                _ = j.ctx.Done() => {
+                _ = j.ctx.cancelled() => {
                     return;
                 }
                 job = async { j.jobChRx.lock().await.recv().await } => {
@@ -315,7 +314,7 @@ impl BatchJobPool {
             tokio::spawn(async move {
                 tokio::select! {
                     _ = jj.workerKillCh.send(()) => {}
-                    _ = jj.ctx.Done() => {}
+                    _ = jj.ctx.cancelled() => {}
                 }
             });
         }
@@ -327,16 +326,16 @@ impl BatchJobPool {
             return Err(RequestError::InvalidArgument.into());
         }
         let mut st = j.jmu.lock();
-        if let Some(err) = j.ctx.Err() {
-            return Err(err);
+        if let Some(err) = j.ctx.err() {
+            return Err(err.into());
         }
         if let Some(owner) = st.jobOwners.get(&req.ID) {
             if owner.state == "canceled" {
-                return Err(context::Canceled.clone().into());
+                return Err(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
             }
             return Ok(());
         }
-        let (jctx, jcancel) = context::WithCancel(&j.ctx);
+        let jctx = j.ctx.child(); let jcancel = jctx.clone();
         req.ctx = jctx;
         let id = req.ID.clone();
         let req = Arc::new(req);
@@ -361,7 +360,7 @@ impl BatchJobPool {
         } // Worker completion uses its generation token.
         if let Some(owner) = st.jobOwners.get(jobID) {
             if let Some(c) = &owner.cancel {
-                c();
+                c.cancel();
             }
             st.jobOwners.insert(jobID.to_string(), batchJobOwner { state: "canceled".to_string(), ..Default::default() });
             return Ok(());

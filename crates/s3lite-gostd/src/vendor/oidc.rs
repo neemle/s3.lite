@@ -6,7 +6,7 @@ use crate::prelude::*;
 use std::collections::HashMap as StdHashMap;
 use std::sync::Arc;
 
-use super::context::Context;
+use s3lite_ctx::Ctx;
 
 /// ScopeOpenID is the mandatory scope for all OpenID Connect OAuth2 requests.
 pub const ScopeOpenID: &str = "openid";
@@ -17,7 +17,7 @@ pub const ScopeOfflineAccess: &str = "offline_access";
 
 /// ClientContext returns a new Context that carries the provided HTTP client (no-op placeholder: the client is
 /// not threaded through Context in this port).
-pub fn ClientContext(ctx: &Context, client: reqwest::Client) -> Context {
+pub fn ClientContext(ctx: &Ctx, client: reqwest::Client) -> Ctx {
     // TODO(port): thread the HTTP client through the context.
     ctx.clone()
 }
@@ -43,7 +43,7 @@ pub struct ProviderConfig {
 
 impl ProviderConfig {
     /// NewProvider initializes a provider from a set of endpoints, rather than through discovery.
-    pub fn NewProvider(&self, ctx: &Context) -> Provider {
+    pub fn NewProvider(&self, ctx: &Ctx) -> Provider {
         Provider {
             issuer: self.IssuerURL.clone(),
             authURL: self.AuthURL.clone(),
@@ -94,7 +94,7 @@ const supportedAlgorithms: &[&str] = &["RS256", "RS384", "RS512", "ES256", "ES38
 
 /// NewProvider uses the OpenID Connect discovery mechanism to construct a Provider. The issuer is the URL
 /// identifier for the service.
-pub async fn NewProvider(ctx: &Context, issuer: &str) -> Result<Provider> {
+pub async fn NewProvider(ctx: &Ctx, issuer: &str) -> Result<Provider> {
     let wellKnown = format!("{}/.well-known/openid-configuration", issuer.trim_end_matches('/'));
     let client = reqwest::Client::new();
     let resp = client.get(&wellKnown).send().await.map_err(|e| anyhow!("{}", e))?;
@@ -161,7 +161,7 @@ impl Provider {
     }
 
     /// UserInfo uses the token source to query the provider's user info endpoint.
-    pub async fn UserInfo(&self, ctx: &Context, accessToken: &str) -> Result<UserInfo> {
+    pub async fn UserInfo(&self, ctx: &Ctx, accessToken: &str) -> Result<UserInfo> {
         if self.userInfoURL.is_empty() {
             return Err(anyhow!("oidc: user info endpoint is not supported by this provider"));
         }
@@ -318,7 +318,7 @@ impl IDTokenVerifier {
 
     /// Verify parses a raw ID Token, verifies it's been signed by the provider, performs any additional checks
     /// depending on the Config, and returns the payload.
-    pub async fn Verify(&self, ctx: &Context, rawIDToken: &str) -> Result<IDToken> {
+    pub async fn Verify(&self, ctx: &Ctx, rawIDToken: &str) -> Result<IDToken> {
         use base64::Engine;
         let parts: Vec<&str> = rawIDToken.split('.').collect();
         if parts.len() < 2 {
@@ -523,20 +523,20 @@ Connection: close
         let d = sha2::Sha512::digest(b"tok");
         let atHash = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&d[..32]);
         let raw = token(serde_json::json!({"iss": "https://issuer.example", "aud": ["cid"], "sub": "u1", "exp": exp, "nonce": "n", "at_hash": atHash}), &testSeed);
-        let t = verifier(&url, "cid").Verify(&Context::Background(), &raw).await.unwrap();
+        let t = verifier(&url, "cid").Verify(&Ctx::background(), &raw).await.unwrap();
         assert_eq!((t.Subject.as_str(), t.Nonce.as_str(), t.Audience.len()), ("u1", "n", 1));
         assert!(t.VerifyAccessToken("tok").is_ok());
         assert!(t.VerifyAccessToken("other").is_err());
 
         // wrong audience / signed by another key / expired / disallowed algorithm
-        assert!(verifier(&url, "other").Verify(&Context::Background(), &raw).await.is_err());
+        assert!(verifier(&url, "other").Verify(&Ctx::background(), &raw).await.is_err());
         let forged = token(serde_json::json!({"iss": "https://issuer.example", "aud": "cid", "exp": exp}), &[9u8; 32]);
-        let e = verifier(&url, "cid").Verify(&Context::Background(), &forged).await.unwrap_err();
+        let e = verifier(&url, "cid").Verify(&Ctx::background(), &forged).await.unwrap_err();
         assert!(e.to_string().contains("signature"), "{}", e);
         let old = token(serde_json::json!({"iss": "https://issuer.example", "aud": "cid", "exp": 1000}), &testSeed);
-        assert!(verifier(&url, "cid").Verify(&Context::Background(), &old).await.unwrap_err().to_string().contains("expired"));
+        assert!(verifier(&url, "cid").Verify(&Ctx::background(), &old).await.unwrap_err().to_string().contains("expired"));
         let mut v = verifier(&url, "cid");
         v.config.SupportedSigningAlgs = vec!["RS256".to_string()];
-        assert!(v.Verify(&Context::Background(), &raw).await.unwrap_err().to_string().contains("unsupported algorithm"));
+        assert!(v.Verify(&Ctx::background(), &raw).await.unwrap_err().to_string().contains("unsupported algorithm"));
     }
 }

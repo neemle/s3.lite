@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use crate::internal::logger;
 use crate::s3_client::pkg::set;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::vendor::prometheus;
 use super::*;
 
@@ -311,13 +311,13 @@ pub fn SetHistogramValues<V: Copy + Into<f64>>(m: &mut MetricValues, name: impl 
 ///
 /// Note that returning an error here will cause the Metrics handler to return a
 /// 500 Internal Server Error.
-pub type MetricsLoaderFn = Arc<dyn Fn(&Context, &mut MetricValues, &metricsCache) -> Result<()> + Send + Sync>;
+pub type MetricsLoaderFn = Arc<dyn Fn(&Ctx, &mut MetricValues, &metricsCache) -> Result<()> + Send + Sync>;
 
 /// JoinLoaders - joins multiple loaders into a single loader. The returned
 /// loader will call each of the given loaders in order. If any of the loaders
 /// return an error, the returned loader will return that error.
 pub fn JoinLoaders(loaders: Vec<MetricsLoaderFn>) -> MetricsLoaderFn {
-    Arc::new(move |ctx: &Context, m: &mut MetricValues, c: &metricsCache| -> Result<()> {
+    Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &metricsCache| -> Result<()> {
         for loader in &loaders {
             loader(ctx, m, c)?;
         }
@@ -330,12 +330,12 @@ pub fn JoinLoaders(loaders: Vec<MetricsLoaderFn>) -> MetricsLoaderFn {
 ///
 /// Note that returning an error here will cause the Metrics handler to return a
 /// 500 Internal Server Error.
-pub type BucketMetricsLoaderFn = Arc<dyn Fn(&Context, &mut MetricValues, &metricsCache, &[String]) -> Result<()> + Send + Sync>;
+pub type BucketMetricsLoaderFn = Arc<dyn Fn(&Ctx, &mut MetricValues, &metricsCache, &[String]) -> Result<()> + Send + Sync>;
 
 /// JoinBucketLoaders - joins multiple bucket loaders into a single loader,
 /// similar to `JoinLoaders`.
 pub fn JoinBucketLoaders(loaders: Vec<BucketMetricsLoaderFn>) -> BucketMetricsLoaderFn {
-    Arc::new(move |ctx: &Context, m: &mut MetricValues, c: &metricsCache, b: &[String]| -> Result<()> {
+    Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &metricsCache, b: &[String]| -> Result<()> {
         for loader in &loaders {
             loader(ctx, m, c, b)?;
         }

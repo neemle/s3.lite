@@ -13,7 +13,7 @@ use crate::internal::crypto;
 use crate::internal::event;
 use crate::internal::hash;
 use crate::internal::http as xhttp;
-use crate::vendor::context;
+use s3lite_ctx::Ctx;
 use crate::vendor::net_http;
 use crate::vendor::time;
 use super::*;
@@ -39,14 +39,15 @@ pub static etagRegex: Lazy<Regex> = Lazy::new(|| Regex::new("\"*?([^\"]*?)\"*?$"
 // precision, so neither can supply CopyObject/UploadPartCopy's timestamp.
 pub const federatedLastModified: &str = "X-Minio-Last-Modified";
 
-#[derive(Clone, Copy, Default)]
-pub struct federatedWriteTimeKey {}
+/// Context value: the slot the federated write time of one SDK operation is stored in.
+#[derive(Clone)]
+pub struct federatedWriteTime(pub Arc<parking_lot::Mutex<time::Time>>);
 
 // withFederatedWriteTime allocates one result per SDK operation. SDK retries
 // run sequentially with this context; concurrent copies never share the result.
-pub fn withFederatedWriteTime(ctx: context::Context) -> (context::Context, Arc<parking_lot::Mutex<time::Time>>) {
+pub fn withFederatedWriteTime(ctx: Ctx) -> (Ctx, Arc<parking_lot::Mutex<time::Time>>) {
     let modified = Arc::new(parking_lot::Mutex::new(time::Time::default()));
-    (context::WithValue(ctx, federatedWriteTimeKey {}, modified.clone()), modified)
+    (ctx.with_value(federatedWriteTime(modified.clone())), modified)
 }
 
 pub struct federatedWriteTransport {
@@ -57,8 +58,7 @@ pub struct federatedWriteTransport {
 impl federatedWriteTransport {
     pub async fn RoundTrip(&self, r: &net_http::Request) -> Result<net_http::Response> {
         let resp = self.RoundTripper.RoundTrip(r.clone()).await;
-        // TODO(port): r.Context().Value(federatedWriteTimeKey{}).(*time.Time) type assertion
-        if let Some(modified) = r.Context().Value::<Arc<parking_lot::Mutex<time::Time>>>(&federatedWriteTimeKey {}) {
+        if let Some(federatedWriteTime(modified)) = r.Context().value::<federatedWriteTime>() {
             if r.Method == net_http::MethodPut {
                 // Replace on every attempt, including a success from an older target
                 // without the header. Never retain a failed attempt's timestamp or fail

@@ -3,7 +3,7 @@ use crate::common::cfg_for;
 use crate::gateway::Gateway;
 use s3lite_etcd::cmd::{self, options, ConfigError};
 use s3lite_etcd::internal::config::etcd::{self as config_etcd, Config};
-use s3lite_gostd::vendor::context::Background;
+use s3lite_ctx::Ctx;
 use s3lite_gostd::vendor::errors;
 use s3lite_gostd::vendor::etcd as vendor;
 
@@ -32,7 +32,7 @@ fn the_relocated_items_keep_their_values() {
 async fn save_then_read_returns_the_bytes() {
     let gw = Gateway::start().await;
     let c = plain_client(&gw).await;
-    let ctx = Background();
+    let ctx = Ctx::background();
     cmd::saveKeyEtcd(&ctx, &c, "config/iam/user.json", b"{\"a\":1}", &[])
         .await
         .unwrap();
@@ -47,7 +47,7 @@ async fn save_then_read_returns_the_bytes() {
 async fn save_with_a_ttl_binds_the_key_to_a_fresh_lease() {
     let gw = Gateway::start().await;
     let c = plain_client(&gw).await;
-    cmd::saveKeyEtcd(&Background(), &c, "tmp/k", b"v", &[options { ttl: 45 }])
+    cmd::saveKeyEtcd(&Ctx::background(), &c, "tmp/k", b"v", &[options { ttl: 45 }])
         .await
         .unwrap();
     assert_eq!(gw.calls("/v3/lease/grant")[0].body["TTL"], "45");
@@ -61,7 +61,7 @@ async fn only_the_first_option_counts() {
     let gw = Gateway::start().await;
     let c = plain_client(&gw).await;
     cmd::saveKeyEtcd(
-        &Background(),
+        &Ctx::background(),
         &c,
         "k",
         b"v",
@@ -77,7 +77,7 @@ async fn only_the_first_option_counts() {
 async fn delete_removes_the_key_and_is_idempotent() {
     let gw = Gateway::start().await;
     let c = plain_client(&gw).await;
-    let ctx = Background();
+    let ctx = Ctx::background();
     cmd::saveKeyEtcd(&ctx, &c, "k", b"v", &[]).await.unwrap();
     cmd::deleteKeyEtcd(&ctx, &c, "k").await.unwrap();
     assert!(gw.keys().is_empty());
@@ -88,7 +88,7 @@ async fn delete_removes_the_key_and_is_idempotent() {
 async fn reading_a_missing_key_is_the_config_not_found_sentinel() {
     let gw = Gateway::start().await;
     let c = plain_client(&gw).await;
-    let err = cmd::readKeyEtcd(&Background(), &c, "nope").await.unwrap_err();
+    let err = cmd::readKeyEtcd(&Ctx::background(), &c, "nope").await.unwrap_err();
     assert!(s3lite_errkit::has(&err, &ConfigError::NotFound), "{err}");
     assert_eq!(err.to_string(), "config file not found");
 }
@@ -99,7 +99,7 @@ async fn an_answer_for_another_key_counts_as_not_found() {
     let c = plain_client(&gw).await;
     gw.put("k", "v");
     gw.state.lock().wrong_key = true;
-    let err = cmd::readKeyEtcd(&Background(), &c, "k").await.unwrap_err();
+    let err = cmd::readKeyEtcd(&Ctx::background(), &c, "k").await.unwrap_err();
     assert!(s3lite_errkit::has(&err, &ConfigError::NotFound), "{err}");
 }
 
@@ -108,7 +108,7 @@ async fn gateway_failures_are_reported_with_the_endpoints() {
     let gw = Gateway::start().await;
     let c = plain_client(&gw).await;
     gw.state.lock().fail = Some((500, "boom".into()));
-    let ctx = Background();
+    let ctx = Ctx::background();
     for err in [
         cmd::saveKeyEtcd(&ctx, &c, "k", b"v", &[]).await.unwrap_err(),
         cmd::readKeyEtcd(&ctx, &c, "k").await.unwrap_err(),
@@ -128,7 +128,7 @@ async fn a_failing_grant_fails_the_ttl_save_before_any_put() {
     let gw = Gateway::start().await;
     gw.state.lock().fail_path = Some(("/v3/lease/grant".into(), 500, "no lease".into()));
     let c = plain_client(&gw).await;
-    let err = cmd::saveKeyEtcdWithTTL(&Background(), &c, "k", b"v", 5)
+    let err = cmd::saveKeyEtcdWithTTL(&Ctx::background(), &c, "k", b"v", 5)
         .await
         .unwrap_err();
     assert!(err.to_string().contains("no lease"), "{err}");
@@ -166,7 +166,7 @@ async fn the_namespaced_client_of_the_config_keeps_its_path_prefix_in_the_helper
         ..Default::default()
     };
     let shared = config_etcd::New(cfg).await.unwrap().unwrap().into_vendor();
-    let ctx = Background();
+    let ctx = Ctx::background();
     cmd::saveKeyEtcd(&ctx, &shared, "config/iam", b"v", &[]).await.unwrap();
     assert_eq!(gw.keys(), ["tenant1/config/iam"]);
     assert_eq!(cmd::readKeyEtcd(&ctx, &shared, "config/iam").await.unwrap(), b"v");
@@ -176,7 +176,7 @@ async fn the_namespaced_client_of_the_config_keeps_its_path_prefix_in_the_helper
 
 #[tokio::test]
 async fn the_log_helpers_accept_errors_and_none_without_a_sink() {
-    let ctx = Background();
+    let ctx = Ctx::background();
     cmd::etcdLogIf(&ctx, None::<anyhow::Error>, &[]);
     cmd::etcdLogIf(&ctx, Some(anyhow::anyhow!("etcd hiccup")), &[]);
     cmd::etcdLogOnceIf(&ctx, Some(anyhow::anyhow!("etcd hiccup")), "etcd-test-id", &[]);

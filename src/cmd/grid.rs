@@ -7,7 +7,7 @@ use crate::internal::crypto;
 use crate::internal::grid;
 use crate::internal::http as xhttp;
 use crate::internal::rest;
-use crate::vendor::context::{AsCtx, Context};
+use s3lite_ctx::Ctx;
 use futures::future::BoxFuture;
 
 // globalGrid is the global grid manager.
@@ -74,10 +74,10 @@ fn gridContextDialer() -> grid::ContextDialer {
         Some(gridLookupHost()),
         Some(xhttp::NewInternodeDialContext(rest::DefaultTimeout, globalTCPOptions.read().ForWebsocket())),
     );
-    grid::ContextDialer(Arc::new(move |ctx: Context, network: String, addr: String| {
+    grid::ContextDialer(Arc::new(move |ctx: Ctx, network: String, addr: String| {
         let dc = dc.clone();
         Box::pin(async move {
-            let conn = dc(ctx.token.clone(), network, addr).await?;
+            let conn = dc(ctx.to_token().clone(), network, addr).await?;
             let nc: grid::NetConn = Box::new(gridSyncConn(std::sync::Mutex::new(conn)));
             Ok(nc)
         }) as BoxFuture<'static, Result<grid::NetConn>>
@@ -95,8 +95,8 @@ fn gridBlockConnect(start: &tokio_util::sync::CancellationToken) -> tokio::sync:
     rx
 }
 
-pub async fn initGlobalGrid(ctx: impl crate::vendor::context::AsCtx, eps: &EndpointServerPools) -> Result<()> {
-    let ctx: Context = ctx.as_ctx();
+pub async fn initGlobalGrid(ctx: &Ctx, eps: &EndpointServerPools) -> Result<()> {
+    let ctx: Ctx = ctx.clone();
     let (hosts, local) = eps.GridHosts();
     let authFn: grid::AuthFn = Arc::from(newCachedAuthToken());
     let g = grid::NewManager(ctx, grid::ManagerOptions {
@@ -123,8 +123,8 @@ pub async fn initGlobalGrid(ctx: impl crate::vendor::context::AsCtx, eps: &Endpo
     return Ok(());
 }
 
-pub async fn initGlobalLockGrid(ctx: impl crate::vendor::context::AsCtx, eps: &EndpointServerPools) -> Result<()> {
-    let ctx: Context = ctx.as_ctx();
+pub async fn initGlobalLockGrid(ctx: &Ctx, eps: &EndpointServerPools) -> Result<()> {
+    let ctx: Ctx = ctx.clone();
     let (hosts, local) = eps.GridHosts();
     let authFn: grid::AuthFn = Arc::from(newCachedAuthToken());
     let g = grid::NewManager(ctx, grid::ManagerOptions {

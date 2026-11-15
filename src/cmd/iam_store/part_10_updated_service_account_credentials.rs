@@ -13,7 +13,7 @@ use crate::internal::jwt;
 use crate::pkg::env;
 use crate::pkg::policy;
 use crate::pkg::sync::errgroup;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::time;
 use super::*;
@@ -21,7 +21,7 @@ use super::*;
 // updatedServiceAccountCredentials returns cr, the stored credential of
 // service account accessKey, with the edits of opts and a session token
 // signed again for them.
-pub fn updatedServiceAccountCredentials(ctx: &Context, accessKey: &str, cr: auth::Credentials, opts: &updateServiceAccountOpts) -> Result<auth::Credentials> {
+pub fn updatedServiceAccountCredentials(ctx: &Ctx, accessKey: &str, cr: auth::Credentials, opts: &updateServiceAccountOpts) -> Result<auth::Credentials> {
     let mut cr = cr;
     let currentSecretKey = cr.SecretKey.clone();
     if opts.secretKey != "" {
@@ -93,7 +93,7 @@ pub fn updatedServiceAccountCredentials(ctx: &Context, accessKey: &str, cr: auth
 
 impl IAMStoreSys {
     // ListTempAccounts - lists only temporary accounts from the cache.
-    pub async fn ListTempAccounts(&self, ctx: &Context, accessKey: &str) -> Result<Vec<UserIdentity>> {
+    pub async fn ListTempAccounts(&self, ctx: &Ctx, accessKey: &str) -> Result<Vec<UserIdentity>> {
         let cache = self.rlock();
 
         let mut userExists = false;
@@ -126,7 +126,7 @@ impl IAMStoreSys {
     }
 
     // ListServiceAccounts - lists only service accounts from the cache.
-    pub async fn ListServiceAccounts(&self, ctx: &Context, accessKey: &str) -> Result<Vec<auth::Credentials>> {
+    pub async fn ListServiceAccounts(&self, ctx: &Ctx, accessKey: &str) -> Result<Vec<auth::Credentials>> {
         let cache = self.rlock();
 
         let mut serviceAccounts: Vec<auth::Credentials> = Vec::new();
@@ -146,7 +146,7 @@ impl IAMStoreSys {
     }
 
     // ListSTSAccounts - lists only STS accounts from the cache.
-    pub async fn ListSTSAccounts(&self, ctx: &Context, accessKey: &str) -> Result<Vec<auth::Credentials>> {
+    pub async fn ListSTSAccounts(&self, ctx: &Ctx, accessKey: &str) -> Result<Vec<auth::Credentials>> {
         let cache = self.rlock();
 
         let mut stsAccounts: Vec<auth::Credentials> = Vec::new();
@@ -166,7 +166,7 @@ impl IAMStoreSys {
     }
 
     // ListAccessKeys - lists all access keys (sts/service accounts)
-    pub async fn ListAccessKeys(&self, ctx: &Context) -> Result<Vec<auth::Credentials>> {
+    pub async fn ListAccessKeys(&self, ctx: &Ctx) -> Result<Vec<auth::Credentials>> {
         let cache = self.rlock();
 
         let mut accessKeys = self.getSTSAndServiceAccounts(&cache);
@@ -187,7 +187,7 @@ impl IAMStoreSys {
     }
 
     // AddUser - adds/updates long term user account to storage.
-    pub async fn AddUser(&self, ctx: &Context, accessKey: &str, ureq: madmin::AddOrUpdateUserReq) -> Result<time::Time> {
+    pub async fn AddUser(&self, ctx: &Ctx, accessKey: &str, ureq: madmin::AddOrUpdateUserReq) -> Result<time::Time> {
         let mut cache = self.lock();
 
         cache.updatedAt = time::Now();
@@ -221,7 +221,7 @@ impl IAMStoreSys {
     }
 
     // UpdateUserSecretKey - sets user secret key to storage.
-    pub async fn UpdateUserSecretKey(&self, ctx: &Context, accessKey: &str, secretKey: &str) -> Result<()> {
+    pub async fn UpdateUserSecretKey(&self, ctx: &Ctx, accessKey: &str, secretKey: &str) -> Result<()> {
         let mut cache = self.lock();
 
         let secretKey = secretKey.to_string();
@@ -266,7 +266,7 @@ impl IAMStoreSys {
     // credential that is gone, expired or now has another parent, whose groups
     // the directory lookup did not compute, is left alone in storage and
     // dropped from the cache. It reports whether it wrote.
-    pub async fn RefreshUserGroups(&self, ctx: &Context, cred: auth::Credentials, groups: Vec<String>) -> Result<bool> {
+    pub async fn RefreshUserGroups(&self, ctx: &Ctx, cred: auth::Credentials, groups: Vec<String>) -> Result<bool> {
         let mut cache = self.lock();
 
         let mut userType = svcUser;
@@ -307,7 +307,7 @@ impl IAMStoreSys {
     // returned; a replicated edit older than what is stored returns
     // IamRevisionError::StaleUpdate. Either way storage holds something else than the
     // cached copy, which is dropped, so a lookup loads what is stored.
-    pub async fn editStoredIdentity(&self, ctx: &Context, cache: &mut iamWriteGuard<'_>, accessKey: &str, userType: IAMUserType, edit: Box<dyn Fn(&mut UserIdentity) -> Result<()> + Send + Sync>) -> Result<(UserIdentity, bool)> {
+    pub async fn editStoredIdentity(&self, ctx: &Ctx, cache: &mut iamWriteGuard<'_>, accessKey: &str, userType: IAMUserType, edit: Box<dyn Fn(&mut UserIdentity) -> Result<()> + Send + Sync>) -> Result<(UserIdentity, bool)> {
         let mut op = iamIdentityEdit { UserIdentity: UserIdentity::default(), accessKey: accessKey.to_string(), edit: edit, unchanged: false };
         let err = self.saveIAMRevision(ctx, cache, iamRevisionTarget { path: &getUserIdentityPath(accessKey, userType), opts: vec![] }, &mut op).await;
         if let Err(e) = &err {

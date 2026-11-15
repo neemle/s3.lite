@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, 
 use chrono::{DateTime, Utc};
 use rand::Rng;
 use tokio_util::sync::CancellationToken;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use tokio::sync::mpsc;
 use crate::madmin;
 use crate::internal::bucket::lifecycle;
@@ -24,7 +24,7 @@ pub type sleeperWait = futures::future::BoxFuture<'static, ()>;
 impl dynamicSleeper {
     // Timer returns a timer that has started.
     // When the returned future is awaited it will wait (Go: calling the returned func).
-    pub fn Timer(self: &Arc<Self>, ctx: &Context) -> sleeperWait {
+    pub fn Timer(self: &Arc<Self>, ctx: &Ctx) -> sleeperWait {
         let t = std::time::Instant::now();
         let d = self.clone();
         let ctx = ctx.clone();
@@ -36,7 +36,7 @@ impl dynamicSleeper {
 
     // Sleep sleeps the specified time multiplied by the sleep factor.
     // If the factor is updated the sleep will be done again with the new factor.
-    pub async fn Sleep(&self, ctx: &Context, base: Duration) {
+    pub async fn Sleep(&self, ctx: &Ctx, base: Duration) {
         let d = self;
         loop {
             // Grab current values
@@ -107,7 +107,7 @@ pub const ILMFreeVersionDelete: &str = "ilm:free-version-delete";
 // ILMTransition - audit trail for ILM transitioning.
 pub const ILMTransition: &str = " ilm:transition";
 
-pub fn auditLogLifecycle(ctx: &Context, oi: ObjectInfo, event: &str, tags: HashMap<String, String>, traceFn: Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync>) {
+pub fn auditLogLifecycle(ctx: &Ctx, oi: ObjectInfo, event: &str, tags: HashMap<String, String>, traceFn: Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync>) {
     let mut apiName = String::new();
     match event {
         ILMExpiry => {
@@ -122,7 +122,7 @@ pub fn auditLogLifecycle(ctx: &Context, oi: ObjectInfo, event: &str, tags: HashM
         _ => {}
     }
     auditLogInternal(
-        ctx.clone(),
+        &ctx.clone(),
         AuditLogOptions {
             Event: event.to_string(),
             APIName: apiName,

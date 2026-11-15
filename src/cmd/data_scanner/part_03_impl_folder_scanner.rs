@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, 
 use chrono::{DateTime, Utc};
 use rand::Rng;
 use tokio_util::sync::CancellationToken;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use tokio::sync::mpsc;
 use crate::madmin;
 use crate::vendor::errors;
@@ -27,7 +27,7 @@ impl folderScanner {
     // Files found in the folders will be added to f.newCache.
     // If final is provided folders will be put into f.newFolders or f.existingFolders.
     // If final is not provided the folders found are returned from the function.
-    pub fn scanFolder<'a>(&'a mut self, ctx: &'a Context, folder: cachedFolder, into: &'a mut dataUsageEntry) -> futures::future::BoxFuture<'a, Result<()>> {
+    pub fn scanFolder<'a>(&'a mut self, ctx: &'a Ctx, folder: cachedFolder, into: &'a mut dataUsageEntry) -> futures::future::BoxFuture<'a, Result<()>> {
         Box::pin(async move {
             let f = self;
             let mut folder = folder;
@@ -197,7 +197,7 @@ impl folderScanner {
                         ..Default::default()
                     });
                     auditLogInternal(
-                        Context::default(),
+                        &Ctx::default(),
                         AuditLogOptions {
                             Event: "scanner:manyprefixes".to_string(),
                             APIName: "Scanner".to_string(),
@@ -372,7 +372,7 @@ impl folderScanner {
                     resolver.lock().bucket = bucket.clone();
 
                     let foundObjs = Arc::new(AtomicBool::new(false));
-                    let (ctx, cancel) = ctx.WithCancel();
+                    let ctx = ctx.child(); let cancel = ctx.clone();
 
                     let updateCurrentPath = f.updateCurrentPath.clone();
                     let shouldHeal = f.shouldHeal.clone();
@@ -415,7 +415,7 @@ impl folderScanner {
                                 let cancel = cancel.clone();
                                 move |entries: &mut metaCacheEntries, errs: &[Option<Error>]| -> futures::future::BoxFuture<'static, ()> {
                                     if !shouldHeal() {
-                                        cancel();
+                                        cancel.cancel();
                                         return Box::pin(std::future::ready(()));
                                     }
                                     let mut entry = match entries.resolve(&mut *resolver.lock()) {
@@ -512,14 +512,14 @@ impl folderScanner {
                                     if dataUsageScannerDebug {
                                         console::Debugf(&format!("{} too many errors: {:?}\n", healObjectsPrefix, errs));
                                     }
-                                    cancel();
+                                    cancel.cancel();
                                 }
                             })),
                             ..Default::default()
                         },
                     )
                     .await;
-                    cancel();
+                    cancel.cancel();
 
                     stopFn();
                     if let Err(e) = &err {

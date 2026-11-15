@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 
 pub const usageSinceLastUpdateSeconds: &str = "since_last_update_seconds";
@@ -43,7 +43,7 @@ pub static usageVersionsDistributionMD: LazyLock<MetricDescriptor> = LazyLock::n
 /// loadClusterUsageObjectMetrics - reads cluster usage metrics.
 ///
 /// This is a `MetricsLoaderFn`.
-pub fn loadClusterUsageObjectMetrics(ctx: &Context, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
+pub fn loadClusterUsageObjectMetrics(ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
     let dataUsageInfo = match c.dataUsageInfo.Get() {
         Err(err) => {
             metricsLogIf(ctx, Some(&err), &[]);
@@ -133,7 +133,7 @@ pub static usageBucketObjectVersionCountDistributionMD: LazyLock<MetricDescripto
 });
 
 /// loadClusterUsageBucketMetrics - `MetricsLoaderFn` to load bucket usage metrics.
-pub fn loadClusterUsageBucketMetrics(ctx: &Context, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
+pub fn loadClusterUsageBucketMetrics(ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
     let dataUsageInfo = match c.dataUsageInfo.Get() {
         Err(err) => {
             metricsLogIf(ctx, Some(&err), &[]);

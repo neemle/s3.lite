@@ -3,7 +3,6 @@ use super::super::*;
 use crate::prelude::*;
 use once_cell::sync::Lazy;
 use rand::Rng as _;
-use crate::vendor::context::Context;
 use crate::vendor::net_http::Request;
 use crate::madmin;
 use crate::s3_client as s3c;

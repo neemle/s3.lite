@@ -6,7 +6,7 @@ use super::*;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use sha2::{Digest, Sha256};
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::replication;
@@ -45,7 +45,7 @@ impl FileInfo {
     }
 
     // ObjectToPartOffset - translate offset of an object to offset of its individual part.
-    pub fn ObjectToPartOffset(&self, ctx: &Context, offset: i64) -> Result<(usize, i64)> {
+    pub fn ObjectToPartOffset(&self, ctx: &Ctx, offset: i64) -> Result<(usize, i64)> {
         if offset == 0 {
             // Special case - if offset is 0, then partIndex and partOffset are always 0.
             return Ok((0, 0));

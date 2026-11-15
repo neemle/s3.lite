@@ -3,7 +3,6 @@ use super::super::*;
 use crate::prelude::*;
 use crate::internal::logger;
 use crate::s3_client::pkg::set;
-use crate::vendor::context::Context;
 use crate::vendor::prometheus;
 use super::*;
 

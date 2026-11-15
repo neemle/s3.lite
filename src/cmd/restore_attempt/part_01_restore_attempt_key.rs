@@ -4,7 +4,6 @@ use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
 use const_format::concatcp;
-use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
 use crate::internal::bucket::lifecycle;
 use crate::internal::http as xhttp;

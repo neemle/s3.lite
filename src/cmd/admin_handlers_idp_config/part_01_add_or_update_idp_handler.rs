@@ -5,7 +5,7 @@ use std::io::Read;
 use crate::vendor::mux;
 use crate::vendor::net_http::Request;
 use crate::madmin;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::s3_client::pkg::set;
 use crate::internal::config;
 use crate::internal::config::identity::ldap as cfgldap;
@@ -28,7 +28,7 @@ use super::*;
 
 
 
-pub async fn addOrUpdateIDPHandler(ctx: &Context, w: &mut dyn xhttp::ResponseWriter, r: &mut Request, isUpdate: bool) {
+pub async fn addOrUpdateIDPHandler(ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter, r: &mut Request, isUpdate: bool) {
     let (objectAPI, cred) = validateAdminReq(ctx, w, r, policy::ConfigUpdateAdminAction).await;
     if objectAPI.is_none() {
         return;

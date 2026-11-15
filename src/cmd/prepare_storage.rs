@@ -3,7 +3,6 @@
 use super::*;
 use crate::prelude::*;
 use once_cell::sync::Lazy;
-use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
 use crate::domain::kernel::units;
 use crate::vendor::net_http as http;
@@ -133,7 +132,7 @@ pub async fn isServerResolvable(endpoint: &Endpoint, timeout: Duration) -> Resul
         ..Default::default()
     };
 
-    let (ctx, cancel) = context::WithTimeout(&GlobalContext, timeout);
+    let ctx = GlobalContext.with_timeout(timeout);
 
     let mut req = http::NewRequestWithContext(&ctx, http::MethodGet, &serverURL.String(), None)?;
     // Indicate that the liveness check for a peer call
@@ -142,7 +141,7 @@ pub async fn isServerResolvable(endpoint: &Endpoint, timeout: Duration) -> Resul
     let resp = httpClient.Do(req).await?;
     xhttp::DrainBody(Some(Box::new(resp.Body)));
 
-    cancel();
+    ctx.cancel();
     Ok(())
 }
 

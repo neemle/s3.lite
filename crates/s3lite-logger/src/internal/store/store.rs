@@ -1,5 +1,6 @@
 //! PORT OF go-src/internal/store/store.go (189 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_ctx::Ctx;
 use super::*;
 use crate::prelude::*;
 
@@ -148,7 +149,7 @@ async fn sendKey(target: &Arc<dyn Target>, key: Key, doneCh: &CancellationToken,
         };
 
         logger(
-            &crate::vendor::context::Background(),
+            &Ctx::background(),
             Some(&anyhow!("unable to send log entry to '{}' err '{}'", target.Name(), err)),
             &target.Name(),
             &[],

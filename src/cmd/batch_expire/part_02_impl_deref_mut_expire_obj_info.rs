@@ -9,7 +9,7 @@ use futures::future::BoxFuture;
 use once_cell::sync::Lazy;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::s3_client::pkg::tags;
 use crate::internal::bucket::versioning;
 use crate::internal::http as xhttp;
@@ -84,7 +84,7 @@ impl BatchJobExpire {
     // leaves a version that Object Lock protects (ObjectLocked) and refuses one
     // that the submitter may not delete (batchJobAuthzError). An unreadable
     // version is not deleted.
-    pub async fn expireVersion(&self, ctx: &Context, api: Arc<dyn ObjectLayer>, vc: &versioning::Versioning, job: &BatchJobRequest, exp: &expireObjInfo) -> Result<()> {
+    pub async fn expireVersion(&self, ctx: &Ctx, api: Arc<dyn ObjectLayer>, vc: &versioning::Versioning, job: &BatchJobRequest, exp: &expireObjInfo) -> Result<()> {
         let p = job.Submitter.principal(ctx).await?;
         let mut versionID = exp.VersionID.clone();
         if versionID == "" {
@@ -127,7 +127,7 @@ impl BatchJobExpire {
 
     // expireVersions deletes the versions of one batch entry and records the
     // outcome in res. It returns an error that ends the job.
-    pub async fn expireVersions(&self, ctx: &Context, api: Arc<dyn ObjectLayer>, vc: &versioning::Versioning, job: &BatchJobRequest, ri: batchJobInfoRef, exp: &expireObjInfo, retryAttempts: i64, delay: Duration, res: &mut batchCounts) -> Result<()> {
+    pub async fn expireVersions(&self, ctx: &Ctx, api: Arc<dyn ObjectLayer>, vc: &versioning::Versioning, job: &BatchJobRequest, ri: batchJobInfoRef, exp: &expireObjInfo, retryAttempts: i64, delay: Duration, res: &mut batchCounts) -> Result<()> {
         let mut attempts = 1;
         while attempts <= retryAttempts {
             if ctx.is_cancelled() {
@@ -187,7 +187,7 @@ impl BatchJobExpire {
     // removing versions continues without spending an attempt. A key whose
     // latest version changed since the walk is not expired. It returns an error
     // that ends the job: an authorization failure or the end of ctx.
-    pub async fn expireAllVersions(&self, ctx: &Context, api: Arc<dyn ObjectLayer>, job: &BatchJobRequest, ri: batchJobInfoRef, exp: &expireObjInfo, retryAttempts: i64, res: &mut batchCounts) -> Result<()> {
+    pub async fn expireAllVersions(&self, ctx: &Ctx, api: Arc<dyn ObjectLayer>, job: &BatchJobRequest, ri: batchJobInfoRef, exp: &expireObjInfo, retryAttempts: i64, res: &mut batchCounts) -> Result<()> {
         let (mut objects, mut markers): (i64, i64) = (0, 0);
         let matched = deleteAllMatch { VersionID: exp.VersionID.clone(), ModTime: exp.ModTime, ..Default::default() };
         let mut attempts = 1;
@@ -286,7 +286,7 @@ impl batchCounts {
 // batchObjsForDelete expires the batches of expireCh. walkDone reports, once
 // expireCh is closed, whether the walk reached its end: only then is its last
 // key known to be complete.
-pub async fn batchObjsForDelete(ctx: Context, refuse: Arc<dyn Fn(Error) + Send + Sync>, walkDone: Arc<dyn Fn() -> bool + Send + Sync>, r: Arc<BatchJobExpire>, ri: batchJobInfoRef, job: Arc<BatchJobRequest>, api: Arc<dyn ObjectLayer>, wk: Arc<workers::Workers>, mut expireCh: mpsc::Receiver<Vec<expireObjInfo>>) {
+pub async fn batchObjsForDelete(ctx: Ctx, refuse: Arc<dyn Fn(Error) + Send + Sync>, walkDone: Arc<dyn Fn() -> bool + Send + Sync>, r: Arc<BatchJobExpire>, ri: batchJobInfoRef, job: Arc<BatchJobRequest>, api: Arc<dyn ObjectLayer>, wk: Arc<workers::Workers>, mut expireCh: mpsc::Receiver<Vec<expireObjInfo>>) {
     let vc: Arc<versioning::Versioning> = Arc::new(globalBucketVersioningSys.Get(&r.Bucket).await.unwrap_or_default());
     let mut retryAttempts = job.Expire.as_ref().unwrap().Retry.Attempts;
     if retryAttempts <= 0 {

@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 use chrono::{DateTime, Utc};
 use futures::future::join_all;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::io as vio;
 use crate::madmin;
@@ -23,7 +23,7 @@ use crate::pkg::workers;
 use super::*;
 
 impl erasureServerPools {
-    pub async fn listObjectsGeneric(&self, ctx: &Context, bucket: &str, prefix: &str, marker: &str, delimiter: &str, maxKeys: i32, v1: bool) -> Result<ListObjectsInfo> {
+    pub async fn listObjectsGeneric(&self, ctx: &Ctx, bucket: &str, prefix: &str, marker: &str, delimiter: &str, maxKeys: i32, v1: bool) -> Result<ListObjectsInfo> {
         let mut loi = ListObjectsInfo::default();
         let mut opts = listPathOptions {
             V1: v1,
@@ -37,7 +37,7 @@ impl erasureServerPools {
             ..Default::default()
         };
         opts.setBucketMeta(ctx).await;
-        let listFn = |ctx: Context, mut opts: listPathOptions, limitTo: i32| async move {
+        let listFn = |ctx: Ctx, mut opts: listPathOptions, limitTo: i32| async move {
             let mut loi = ListObjectsInfo::default();
             let (mut merged, err) = self.arc().listPath(&ctx, &mut opts).await;
             if let Some(e) = &err {
@@ -53,7 +53,7 @@ impl erasureServerPools {
 
             if contextCanceled(&ctx) {
                 merged.truncate(0);
-                return Err(context::Canceled.clone_err());
+                return Err(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
             }
 
             // Default is recursive, if delimiter is set then list non recursive.
@@ -189,7 +189,7 @@ impl erasureServerPools {
                     return Err(err);
                 }
                 if contextCanceled(ctx) {
-                    return Err(context::Canceled.clone_err());
+                    return Err(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
                 }
             }
             // Hadoop makes the max-keys=2 listing call just to find if the directory is empty or not, or in the case
@@ -249,7 +249,7 @@ impl erasureServerPools {
                         return Err(err);
                     }
                     if contextCanceled(ctx) {
-                        return Err(context::Canceled.clone_err());
+                        return Err(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
                     }
                 }
             }
@@ -257,7 +257,7 @@ impl erasureServerPools {
         listFn(ctx.clone(), opts, maxKeys).await
     }
 
-    pub async fn ListMultipartUploads(&self, ctx: &Context, bucket: &str, prefix: &str, keyMarker: &str, uploadIDMarker: &str, delimiter: &str, maxUploads: i32) -> Result<ListMultipartsInfo> {
+    pub async fn ListMultipartUploads(&self, ctx: &Ctx, bucket: &str, prefix: &str, keyMarker: &str, uploadIDMarker: &str, delimiter: &str, maxUploads: i32) -> Result<ListMultipartsInfo> {
         checkListMultipartArgs(ctx, bucket, prefix, keyMarker, uploadIDMarker, delimiter)?;
         if let Err(err) = self.GetBucketInfo(ctx, bucket, BucketOptions::default()).await {
             return Err(toObjectErr(err, &[bucket]));
@@ -299,7 +299,7 @@ impl erasureServerPools {
     }
 
     // Initiate a new multipart upload on a hashedSet based on object name.
-    pub async fn NewMultipartUpload(&self, ctx: &Context, bucket: &str, object: &str, opts: ObjectOptions) -> Result<NewMultipartUploadResult> {
+    pub async fn NewMultipartUpload(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<NewMultipartUploadResult> {
         checkNewMultipartArgs(ctx, bucket, object)?;
 
         let res = self.NewMultipartUpload_inner(ctx, bucket, object, opts).await;
@@ -316,7 +316,7 @@ impl erasureServerPools {
         res
     }
 
-    pub(super) async fn NewMultipartUpload_inner(&self, ctx: &Context, bucket: &str, object: &str, opts: ObjectOptions) -> Result<NewMultipartUploadResult> {
+    pub(super) async fn NewMultipartUpload_inner(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<NewMultipartUploadResult> {
         let mut ctx = ctx.clone();
         let mut opts = opts;
         if self.SinglePool() {
@@ -358,7 +358,7 @@ impl erasureServerPools {
         res
     }
 
-    pub(super) async fn NewMultipartUpload_tail(&self, ctx: &Context, bucket: &str, object: &str, opts: ObjectOptions, locked: bool) -> Result<NewMultipartUploadResult> {
+    pub(super) async fn NewMultipartUpload_tail(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions, locked: bool) -> Result<NewMultipartUploadResult> {
         for (idx, pool) in self.serverPools.iter().enumerate() {
             if self.IsSuspended(idx) || self.IsPoolRebalancing(idx) {
                 continue;

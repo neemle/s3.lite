@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::domain::kernel::pathx;
 use crate::prelude::*;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::{errors, io, os};
 use super::super::metacache::metacache;
 use crate::internal::grid;
@@ -44,7 +44,7 @@ impl erasureServerPools {
     // List ID always derived from the Marker.
     // NOTE: Go returns (entries, err) where entries accompany io.EOF; kept as a tuple.
     // TODO(port): receiver is &Arc<Self> because background tasks keep using the pools.
-    pub async fn listPath(self: &Arc<Self>, ctx: &Context, o: &mut listPathOptions) -> (metaCacheEntriesSorted, Option<Error>) {
+    pub async fn listPath(self: &Arc<Self>, ctx: &Ctx, o: &mut listPathOptions) -> (metaCacheEntriesSorted, Option<Error>) {
         let z = self;
         let mut entries = metaCacheEntriesSorted::default();
         let mut err: Option<Error>;
@@ -117,7 +117,7 @@ impl erasureServerPools {
                     c = Some(resp);
                 }
                 Some(rpc) => {
-                    let (rctx, cancel) = context::WithTimeout(ctx, Duration::from_secs(5));
+                    let rctx = ctx.with_timeout(Duration::from_secs(5));
                     match peerRESTClient::GetMetacacheListing(Some(rpc.as_ref()), &rctx, o.clone()).await {
                         Ok(v) => {
                             c = Some(v);
@@ -126,16 +126,16 @@ impl erasureServerPools {
                             err = Some(e);
                         }
                     }
-                    cancel();
+                    rctx.cancel();
                 }
             }
             if let Some(e) = err {
-                if errors::Is(&e, &context::Canceled) {
+                if s3lite_ctx::is_canceled(&e) {
                     // Context is canceled, return at once.
                     // request canceled, no entries to return
                     return (entries, Some(io::EOF.clone_err()));
                 }
-                if !IsErr(&e, &[&context::DeadlineExceeded, &*grid::ErrDisconnected]) {
+                if !(s3lite_ctx::is_deadline_exceeded(&e) || IsErr(&e, &[&*grid::ErrDisconnected])) {
                     // Report error once per bucket, but continue listing.x
                     storageLogOnceIf(ctx, Some(&e), &format!("GetMetacacheListing:{}", o.Bucket), &[]);
                 }
@@ -194,7 +194,7 @@ impl erasureServerPools {
             }
             let expected = match &lerr {
                 None => true,
-                Some(e) => IsErr(e, &[&context::Canceled, &context::DeadlineExceeded, &*io::EOF]),
+                Some(e) => s3lite_ctx::is_canceled(e) || s3lite_ctx::is_deadline_exceeded(e) || IsErr(e, &[&*io::EOF]),
             };
             if expected {
                 // Expected good errors we don't need to return error.
@@ -205,27 +205,27 @@ impl erasureServerPools {
             let o2 = o.clone();
             tokio::spawn(async move {
                 if let Some(rpc) = rpc {
-                    let (ctx, cancel) = context::WithTimeout(&GlobalContext, Duration::from_secs(5));
+                    let ctx = GlobalContext.with_timeout(Duration::from_secs(5));
                     if let Ok(mut c) = peerRESTClient::GetMetacacheListing(Some(rpc.as_ref()), &ctx, o2).await {
                         c.error = "no longer used".to_string();
                         c.status = scanStateError;
                         let _ = peerRESTClient::UpdateMetacacheListing(Some(rpc.as_ref()), &ctx, c).await;
                     }
-                    cancel();
+                    ctx.cancel();
                 }
             });
             o.ID = String::new();
         }
 
         if contextCanceled(ctx) {
-            return (entries, ctx.Err());
+            return (entries, ctx.err().map(Into::into));
         }
         // Do listing in-place.
         // Create output for our results.
         // Create filter for results.
         o.debugln(&[&"Raw List", &*o]);
         let (filterTx, filterRx) = tokio::sync::mpsc::channel::<metaCacheEntry>(o.Limit as usize);
-        let (listCtx, cancelList) = context::WithCancel(ctx);
+        let listCtx = ctx.child();
         let filteredResults = o.gatherResults(&listCtx, filterRx);
 
         let mut o3 = o.clone();
@@ -241,14 +241,14 @@ impl erasureServerPools {
         };
         let gatherFut = async {
             let r = filteredResults().await;
-            cancelList();
+            listCtx.cancel();
             r
         };
         let (listErr, (e2, err2)) = tokio::join!(listFut, gatherFut);
         entries = e2;
         err = err2;
         if let Err(le) = listErr {
-            if !errors::Is(&le, &context::Canceled) {
+            if !s3lite_ctx::is_canceled(&le) {
                 return (entries, Some(le));
             }
         }
@@ -271,7 +271,7 @@ impl erasureServerPools {
     // listPathShortcutEOF verifies bucket existence for shortcuts that return
     // without consulting the storage layer. Keep this check out of the normal
     // listing path since GetBucketInfo fans out to peers and disks.
-    pub async fn listPathShortcutEOF(&self, ctx: &Context, bucket: &str) -> Error {
+    pub async fn listPathShortcutEOF(&self, ctx: &Ctx, bucket: &str) -> Error {
         if let Err(err) = self.GetBucketInfo(ctx, bucket, BucketOptions::default()).await {
             return err;
         }
@@ -286,7 +286,7 @@ impl erasureServerPools {
     // first set too, in that order, while nodes of those releases may run. It can
     // drop that lock only behind a version boundary that keeps such nodes out.
     // The returned func is the unlock callback.
-    pub async fn listingRLock(&self, ctx: &Context, bucket: &str, object: &str, source: &Arc<erasureObjects>) -> Result<(LockContext, Box<dyn FnOnce() -> BoxFuture<'static, ()> + Send>)> {
+    pub async fn listingRLock(&self, ctx: &Ctx, bucket: &str, object: &str, source: &Arc<erasureObjects>) -> Result<(LockContext, Box<dyn FnOnce() -> BoxFuture<'static, ()> + Send>)> {
         let firstSet = self.serverPools[0].sets[0].clone();
         let first = self.NewNSLock(bucket, object);
         let firstCtx = first.GetRLock(ctx, &globalListingOperationTimeout).await?;
@@ -313,7 +313,7 @@ impl erasureServerPools {
     // resolveListingGroup recovers a complete same-name group, never a private
     // per-set contribution. A strictly absent source requires current reads from
     // every pool, since another pool's earlier walk may predate a migration copy.
-    pub async fn resolveListingGroup(&self, ctx: &Context, bucket: &str, group: Vec<metaCacheEntry>) -> Result<Option<metaCacheEntry>> {
+    pub async fn resolveListingGroup(&self, ctx: &Ctx, bucket: &str, group: Vec<metaCacheEntry>) -> Result<Option<metaCacheEntry>> {
         let mut group = group;
         let result = self.resolveListingGroup_inner(ctx, bucket, &mut group).await;
         // Recovery consumes this group. Return reusable walk buffers only after

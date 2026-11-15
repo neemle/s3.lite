@@ -160,7 +160,7 @@ impl<Req: RoundTripper, Resp: RoundTripper> SingleHandler<Req, Resp> {
     // This may only be set ONCE before use.
     pub fn IgnoreNilConn(mut self) -> Self {
         if self.ignoreNilConn {
-            gridLogOnceIf(&Context::Background(), &anyhow!("{}: IgnoreNilConn called twice", self.id.String()), &format!("{}{}", self.id.String(), "IgnoreNilConn"));
+            gridLogOnceIf(&Ctx::background(), &anyhow!("{}: IgnoreNilConn called twice", self.id.String()), &format!("{}{}", self.id.String(), "IgnoreNilConn"));
         }
         self.ignoreNilConn = true;
         self
@@ -233,7 +233,7 @@ impl<Req: RoundTripper, Resp: RoundTripper> SingleHandler<Req, Resp> {
     // Call the remote with the request and return the response.
     // The response should be returned with PutResponse when no error.
     // If no deadline is set, a 1-minute deadline is added.
-    pub async fn Call(&self, ctx: Context, c: Option<&dyn Requester>, req: Req) -> Result<Resp>
+    pub async fn Call(&self, ctx: Ctx, c: Option<&dyn Requester>, req: Req) -> Result<Resp>
     where
         Resp: Default,
     {
@@ -252,15 +252,15 @@ impl<Req: RoundTripper, Resp: RoundTripper> SingleHandler<Req, Resp> {
         let reqAny: &dyn Any = &req;
         if let Some(v) = reqAny.downcast_ref::<MSS>() {
             let pv = TraceParam::MSS(v.clone());
-            ctx = ctx.WithValue(TraceParamsKey {}, pv);
+            ctx = ctx.with_value(pv);
         } else if let Some(v) = reqAny.downcast_ref::<URLValues>() {
             let pv = TraceParam::URLValues(v.clone());
-            ctx = ctx.WithValue(TraceParamsKey {}, pv);
+            ctx = ctx.with_value(pv);
         } else if reqAny.is::<NoPayload>() || reqAny.is::<Bytes>() {
             // do not need to trace nopayload and bytes payload
         } else {
             let pv = TraceParam::String(format!("type={}", std::any::type_name::<Req>()));
-            ctx = ctx.WithValue(TraceParamsKey {}, pv);
+            ctx = ctx.with_value(pv);
         }
         // defer h.recycleReq(req) when callReuseReq (done below after Request returns)
         let res = c.Request(ctx, self.id, &payload).await;
@@ -283,7 +283,7 @@ impl<Req: RoundTripper, Resp: RoundTripper> SingleHandler<Req, Resp> {
 // Requester is able to send requests to a remote.
 #[async_trait::async_trait]
 pub trait Requester: Send + Sync {
-    async fn Request(&self, ctx: Context, h: HandlerID, req: &[u8]) -> Result<Vec<u8>>;
+    async fn Request(&self, ctx: Ctx, h: HandlerID, req: &[u8]) -> Result<Vec<u8>>;
 }
 
 // RemoteClient contains information about the caller.
@@ -292,31 +292,29 @@ pub struct RemoteClient {
     pub Name: String,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct ctxCallerKey;
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct ctxSubrouteKey;
+/// Context value: the route a handler was reached through.
+#[derive(Clone, Debug, Default)]
+struct SubrouteValue(String);
 
 // GetCaller returns caller information from contexts provided to handlers.
-pub fn GetCaller(ctx: &Context) -> Option<Arc<RemoteClient>> {
-    ctx.Value::<Arc<RemoteClient>>(&ctxCallerKey)
+pub fn GetCaller(ctx: &Ctx) -> Option<Arc<RemoteClient>> {
+    ctx.value::<Arc<RemoteClient>>()
 }
 
 // GetSubroute returns caller information from contexts provided to handlers.
-pub fn GetSubroute(ctx: &Context) -> String {
-    ctx.Value::<String>(&ctxSubrouteKey).unwrap_or_default()
+pub fn GetSubroute(ctx: &Ctx) -> String {
+    ctx.value::<SubrouteValue>().unwrap_or_default().0
 }
 
-pub fn setCaller(ctx: &Context, cl: Option<Arc<RemoteClient>>) -> Context {
-    // (Go: same struct{} key for caller and subroute)
+pub fn setCaller(ctx: &Ctx, cl: Option<Arc<RemoteClient>>) -> Ctx {
     match cl {
-        Some(cl) => ctx.WithValue(ctxCallerKey, cl),
+        Some(cl) => ctx.with_value(cl),
         None => ctx.clone(),
     }
 }
 
-pub fn setSubroute(ctx: &Context, s: &str) -> Context {
-    ctx.WithValue(ctxSubrouteKey, s.to_string())
+pub fn setSubroute(ctx: &Ctx, s: &str) -> Ctx {
+    ctx.with_value(SubrouteValue(s.to_string()))
 }
 
 // StreamTypeHandler is a type safe handler for streaming requests.

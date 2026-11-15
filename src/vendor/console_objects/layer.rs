@@ -1,4 +1,5 @@
 //! Adapter core: a handle on the object layer port plus error/entry mapping shared by the layer_* files.
+use s3lite_ctx::Ctx;
 use crate::console::backend::{BackendError, BucketEntry, ObjectEntry};
 use crate::cmd::{toAPIError, BucketInfo, ObjectInfo};
 use crate::vendor::*;
@@ -9,7 +10,7 @@ use std::sync::Arc;
 /// Layer drives the `ObjectLayer` port for one console request.
 pub struct Layer {
     pub obj: Arc<dyn ObjectLayer>,
-    pub ctx: context::Context,
+    pub ctx: Ctx,
 }
 
 impl Layer {

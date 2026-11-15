@@ -85,7 +85,7 @@ pub fn newDataUsageInfoCache() -> Arc<cachevalue::Cache<DataUsageInfo>> {
         };
 
         // Collect cluster level object metrics.
-        s3lite_rt::block_on(loadDataUsageFromBackend(&GlobalContext, objLayer))
+        s3lite_rt::block_on(loadDataUsageFromBackend(&GlobalContext.to_token(), objLayer))
     };
     cachevalue::NewFromFunc(
         Duration::from_secs(60),

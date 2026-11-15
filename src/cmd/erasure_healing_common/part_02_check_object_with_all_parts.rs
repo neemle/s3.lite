@@ -3,13 +3,13 @@ use super::super::*;
 use crate::prelude::*;
 use once_cell::sync::Lazy;
 use chrono::{DateTime, Utc};
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::madmin;
 use super::*;
 
 // checkObjectWithAllParts sets partsMetadata and onlineDisks when xl.meta is inexistant/corrupted or outdated
 // it also checks if the status of each part (corrupted, missing, ok) in each drive
-pub async fn checkObjectWithAllParts(ctx: &Context, onlineDisks: &mut Vec<Option<Arc<dyn StorageAPI>>>, partsMetadata: &mut Vec<FileInfo>,
+pub async fn checkObjectWithAllParts(ctx: &Ctx, onlineDisks: &mut Vec<Option<Arc<dyn StorageAPI>>>, partsMetadata: &mut Vec<FileInfo>,
     errs: &[Option<Error>], latestMeta: &FileInfo, filterByETag: bool, bucket: &str, object: &str,
     scanMode: madmin::HealScanMode,
 ) -> (HashMap<usize, Vec<i32>>, HashMap<usize, Vec<i32>>) {

@@ -6,7 +6,7 @@ use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
 use tokio_util::sync::CancellationToken;
 use base64::Engine as _;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::madmin;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::encrypt;
@@ -157,12 +157,12 @@ pub fn getReplicationAction(oi1: &ObjectInfo, oi2: &s3c::ObjectInfo, opType: rep
 /// destination version still holds Object Lock retention.
 #[async_trait::async_trait]
 pub trait objectRetentionGetter: Send + Sync {
-    async fn GetObjectRetention(&self, ctx: &Context, bucketName: &str, objectName: &str, versionID: &str) -> Result<(Option<s3c::RetentionMode>, Option<crate::domain::kernel::gotime::Time>)>;
+    async fn GetObjectRetention(&self, ctx: &Ctx, bucketName: &str, objectName: &str, versionID: &str) -> Result<(Option<s3c::RetentionMode>, Option<crate::domain::kernel::gotime::Time>)>;
 }
 
 #[async_trait::async_trait]
 impl objectRetentionGetter for TargetClient {
-    async fn GetObjectRetention(&self, ctx: &Context, bucketName: &str, objectName: &str, versionID: &str) -> Result<(Option<s3c::RetentionMode>, Option<crate::domain::kernel::gotime::Time>)> {
+    async fn GetObjectRetention(&self, ctx: &Ctx, bucketName: &str, objectName: &str, versionID: &str) -> Result<(Option<s3c::RetentionMode>, Option<crate::domain::kernel::gotime::Time>)> {
         self.Client.GetObjectRetention(ctx, bucketName, objectName, versionID).await
     }
 }
@@ -207,7 +207,7 @@ pub fn retentionRemovedAtSource(oi: &ObjectInfo) -> bool {
 /// configuration but is also what a destination answers when its own read of that configuration
 /// fails (cmd/bucket-object-lock.go:39-50 returns an error with a zero Retention, discarded at
 /// cmd/object-handlers.go:3275).
-pub async fn targetRetentionConfirmedAbsent(ctx: &Context, tgt: &dyn objectRetentionGetter, bucket: &str, object: &str, versionID: &str) -> bool {
+pub async fn targetRetentionConfirmedAbsent(ctx: &Ctx, tgt: &dyn objectRetentionGetter, bucket: &str, object: &str, versionID: &str) -> bool {
     let (mode, _) = match tgt.GetObjectRetention(ctx, bucket, object, versionID).await {
         Err(err) => {
             return s3c::ToErrorResponse(&err).Code == "NoSuchObjectLockConfiguration";
@@ -225,7 +225,7 @@ pub async fn targetRetentionConfirmedAbsent(ctx: &Context, tgt: &dyn objectReten
 /// replicationActionForTarget returns the action for a source version against a destination that
 /// answered HEAD. It is getReplicationAction plus the confirmation that a removed retention which
 /// compares as in sync really is: see targetRetentionConfirmedAbsent.
-pub async fn replicationActionForTarget(ctx: &Context, oi1: &ObjectInfo, oi2: &s3c::ObjectInfo, opType: replication::Type, tgt: &dyn objectRetentionGetter, bucket: &str, object: &str) -> replicationAction {
+pub async fn replicationActionForTarget(ctx: &Ctx, oi1: &ObjectInfo, oi2: &s3c::ObjectInfo, opType: replication::Type, tgt: &dyn objectRetentionGetter, bucket: &str, object: &str) -> replicationAction {
     let rAction = getReplicationAction(oi1, oi2, opType);
     if rAction != replicateNone || !retentionRemovedAtSource(oi1) {
         return rAction;

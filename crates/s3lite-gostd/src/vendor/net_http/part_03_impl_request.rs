@@ -7,7 +7,7 @@ use std::io::{Read, Write as IoWrite};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::task::{Context as TaskContext, Poll};
-use super::super::context::{self, Context};
+use s3lite_ctx::Ctx;
 use super::super::net_textproto::{self as textproto, MIMEHeader};
 use super::super::net_url as url;
 use super::*;
@@ -51,10 +51,10 @@ impl Request {
     }
 
     /// Context returns the request's context (Background if none was set).
-    pub fn Context(&self) -> Context {
+    pub fn Context(&self) -> Ctx {
         match &self.ctx {
             Some(c) => c.clone(),
-            None => context::Background(),
+            None => Ctx::background(),
         }
     }
 

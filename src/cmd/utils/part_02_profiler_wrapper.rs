@@ -4,7 +4,7 @@ use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
 use std::io::{Read, Write};
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::internal::config;
 use crate::internal::config::api;
 use crate::internal::config::identity::tls as xtls;
@@ -225,7 +225,7 @@ pub async fn NewHTTPTransportWithClientCerts(clientCert: &str, clientKey: &str) 
 
     if clientCert != "" && clientKey != "" {
         let token = tokio_util::sync::CancellationToken::new();
-        let ctx = Context::from(&token);
+        let ctx = Ctx::from(&token);
         // context.WithTimeout(context.Background(), time.Second); defer cancel()
         let _cancel = token.clone().drop_guard();
         let transport = match tokio::time::timeout(Duration::from_secs(1), s.NewHTTPTransportWithClientCerts(token.clone(), clientCert, clientKey)).await {

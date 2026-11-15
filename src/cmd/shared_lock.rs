@@ -6,7 +6,7 @@ use s3lite_rt::supervisor::spawn_supervised;
 
 use tokio::sync::mpsc;
 use once_cell::sync::Lazy;
-use crate::vendor::context::{self, Context, CancelFunc};
+use s3lite_ctx::Ctx;
 
 // Copyright (c) 2015-2022 MinIO, Inc.
 //
@@ -38,7 +38,7 @@ pub struct sharedLock {
 }
 
 impl sharedLock {
-    pub async fn backgroundRoutine(&self, ctx: Context, objAPI: Arc<dyn ObjectLayer>, lockName: String) {
+    pub async fn backgroundRoutine(&self, ctx: Ctx, objAPI: Arc<dyn ObjectLayer>, lockName: String) {
         loop {
             let locker = objAPI.NewNSLock(sysMetaBucket, &[lockName.as_str()]);
             let lkctx = match locker.GetLock(&ctx, &sharedLockTimeout).await {
@@ -49,10 +49,10 @@ impl sharedLock {
             // keepLock:
             loop {
                 tokio::select! {
-                    _ = ctx.Done() => {
+                    _ = ctx.cancelled() => {
                         return;
                     }
-                    _ = lkctx.Context().Done() => {
+                    _ = lkctx.Context().cancelled() => {
                         // The context of the lock is canceled, this can happen
                         // if one lock lost quorum due to cluster instability
                         // in that case, try to lock again.
@@ -67,8 +67,9 @@ impl sharedLock {
     }
 }
 
-pub fn mergeContext(ctx1: &Context, ctx2: &Context) -> (Context, CancelFunc) {
-    let (ctx, cancel) = context::WithCancel(&context::Background());
+pub fn mergeContext(ctx1: &Ctx, ctx2: &Ctx) -> Ctx {
+    let ctx = Ctx::background().child();
+    let cancel = ctx.clone();
     {
         let ctx1 = ctx1.clone();
         let ctx2 = ctx2.clone();
@@ -76,26 +77,26 @@ pub fn mergeContext(ctx1: &Context, ctx2: &Context) -> (Context, CancelFunc) {
         let cancel = cancel.clone();
         tokio::spawn(async move {
             tokio::select! {
-                _ = ctx1.Done() => {}
-                _ = ctx2.Done() => {}
+                _ = ctx1.cancelled() => {}
+                _ = ctx2.cancelled() => {}
                 // The lock acquirer decides to cancel, exit this goroutine
-                _ = ctx.Done() => {}
+                _ = ctx.cancelled() => {}
             }
 
-            cancel();
+            cancel.cancel();
         });
     }
-    (ctx, cancel)
+    ctx
 }
 
 impl sharedLock {
-    pub async fn GetLock(&self, ctx: &Context) -> (Context, CancelFunc) {
+    pub async fn GetLock(&self, ctx: &Ctx) -> Ctx {
         let l = self.lockContextRx.lock().await.recv().await.unwrap();
         mergeContext(&l.Context(), ctx)
     }
 }
 
-pub fn newSharedLock(ctx: Context, objAPI: Arc<dyn ObjectLayer>, lockName: String) -> Arc<sharedLock> {
+pub fn newSharedLock(ctx: Ctx, objAPI: Arc<dyn ObjectLayer>, lockName: String) -> Arc<sharedLock> {
     let (tx, rx) = mpsc::channel::<LockContext>(1);
     let l = Arc::new(sharedLock {
         lockContext: tx,
@@ -103,7 +104,7 @@ pub fn newSharedLock(ctx: Context, objAPI: Arc<dyn ObjectLayer>, lockName: Strin
     });
     {
         let l = l.clone();
-        spawn_supervised("shared lock", ctx.token.clone(), move || {
+        spawn_supervised("shared lock", ctx.to_token().clone(), move || {
             let (l, ctx, objAPI, lockName) = (l.clone(), ctx.clone(), objAPI.clone(), lockName.clone());
             async move { l.backgroundRoutine(ctx, objAPI, lockName).await }
         });

@@ -4,7 +4,7 @@ use crate::prelude::*;
 use once_cell::sync::Lazy;
 use chrono::{DateTime, Utc};
 use crate::madmin;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::internal::grid;
 use crate::internal::logger;
@@ -16,7 +16,7 @@ impl erasureObjects {
     // checkAbandonedParts will check if an object has abandoned parts,
     // meaning data-dirs or inlined data that are no longer referenced by the xl.meta
     // Errors are generally ignored by this function.
-    pub async fn checkAbandonedParts(&self, ctx: &Context, bucket: &str, object: &str, opts: &madmin::HealOpts) -> Result<()> {
+    pub async fn checkAbandonedParts(&self, ctx: &Ctx, bucket: &str, object: &str, opts: &madmin::HealOpts) -> Result<()> {
         if !opts.Remove || opts.DryRun {
             return Ok(());
         }
@@ -55,7 +55,7 @@ impl erasureObjects {
 
     // healObjectDir - heals object directory specifically, this special call
     // is needed since we do not have a special backend format for directories.
-    pub async fn healObjectDir(&self, ctx: &Context, bucket: &str, object: &str, dryRun: bool, remove: bool) -> (madmin::HealResultItem, Option<Error>) {
+    pub async fn healObjectDir(&self, ctx: &Ctx, bucket: &str, object: &str, dryRun: bool, remove: bool) -> (madmin::HealResultItem, Option<Error>) {
         let storageDisks = (self.getDisks)();
         let storageEndpoints = (self.getEndpoints)();
 
@@ -196,7 +196,7 @@ impl erasureObjects {
 }
 
 // Stat all directories.
-pub async fn statAllDirs(ctx: &Context, storageDisks: &[Option<Arc<dyn StorageAPI>>], bucket: &str, prefix: &str) -> Vec<Option<Error>> {
+pub async fn statAllDirs(ctx: &Ctx, storageDisks: &[Option<Arc<dyn StorageAPI>>], bucket: &str, prefix: &str) -> Vec<Option<Error>> {
     // TODO(port): Go uses errgroup.WithNErrs + g.Go; emulated with join_all
     let mut futs = Vec::with_capacity(storageDisks.len());
     for (index, disk) in storageDisks.iter().enumerate() {

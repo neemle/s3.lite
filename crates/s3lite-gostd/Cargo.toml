@@ -10,6 +10,7 @@ publish = false
 [dependencies]
 s3lite-rt = { path = "../s3lite-rt" }
 s3lite-errkit = { path = "../s3lite-errkit" }
+s3lite-ctx = { path = "../s3lite-ctx" }
 tokio = { workspace = true, features = ["full"] }
 tokio-util = { workspace = true, features = ["io", "codec"] }
 futures = { workspace = true }

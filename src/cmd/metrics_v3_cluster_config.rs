@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 
 pub const configRRSParity: &str = "rrs_parity";
@@ -18,7 +18,7 @@ pub static configStandardParityMD: LazyLock<MetricDescriptor> = LazyLock::new(||
 
 /// loadClusterConfigMetrics - `MetricsLoaderFn` for cluster config
 /// such as standard and RRS parity.
-pub fn loadClusterConfigMetrics(ctx: &Context, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
+pub fn loadClusterConfigMetrics(ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
     match c.clusterDriveMetrics.Get() {
         Err(err) => {
             metricsLogIf(ctx, Some(&err), &[]);

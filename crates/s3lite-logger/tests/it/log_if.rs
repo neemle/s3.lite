@@ -11,7 +11,7 @@ fn an_error_becomes_one_entry_with_the_request_fields() {
     let sink = MemSink::http("h1");
     system(&[&sink]);
     let req = NewReqInfo("10.0.0.7", "mc/1.0", "dep-1", "req-1", "GetObject", "photos", "a/b.jpg");
-    let c = SetReqInfo(ctx(), req);
+    let c = SetReqInfo(&ctx(), req);
     logger::LogIf(&c, "api", anyhow!("disk failed"), &[]);
     let logs = sink.logs.lock();
     assert_eq!(logs.len(), 1);
@@ -44,7 +44,7 @@ fn tags_of_the_request_travel_in_the_trace_variables() {
     system(&[&sink]);
     let req = NewReqInfo("", "", "", "", "PutObject", "b", "o");
     req.AppendTags("pool", "2");
-    let c = SetReqInfo(ctx(), req);
+    let c = SetReqInfo(&ctx(), req);
     logger::LogIf(&c, "api", anyhow!("boom"), &[]);
     let logs = sink.logs.lock();
     // a trace is only attached when stack frames are available; the tags never leak into the plain message
@@ -110,7 +110,7 @@ fn the_deployment_id_comes_from_the_hook_unless_the_request_has_one() {
     system(&[&sink]);
     logger::SetHttpHooks(logger::HttpHooks { DeploymentID: || "from-hook".into(), ServerVersion: String::new, SourceIP: |_| String::new(), Response: |_| None });
     logger::LogIf(&ctx(), "s", anyhow!("a"), &[]);
-    let c = SetReqInfo(ctx(), NewReqInfo("", "", "own", "", "X", "", ""));
+    let c = SetReqInfo(&ctx(), NewReqInfo("", "", "own", "", "X", "", ""));
     logger::LogIf(&c, "s", anyhow!("b"), &[]);
     let ids: Vec<String> = sink.logs.lock().iter().map(|e| e.DeploymentID.clone()).collect();
     assert_eq!(ids, vec!["from-hook", "own"]);
@@ -124,7 +124,7 @@ fn anonymous_mode_hashes_the_names_and_drops_the_tag_values() {
     logger::EnableAnonymous();
     let req = NewReqInfo("10.1.1.1", "", "", "", "GetObject", "secret-bucket", "secret/key");
     req.AppendTags("k", "v");
-    logger::LogIf(&SetReqInfo(ctx(), req), "s", anyhow!("boom"), &[]);
+    logger::LogIf(&SetReqInfo(&ctx(), req), "s", anyhow!("boom"), &[]);
     let logs = sink.logs.lock();
     let e = &logs[0];
     let args = e.API.as_ref().unwrap().Args.as_ref().unwrap();

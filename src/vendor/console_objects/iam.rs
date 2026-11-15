@@ -1,5 +1,6 @@
 //! IamBackend implemented over the server's IAM system (`globalIAMSys`). Like the object-layer adapter it
 //! lives with the console shims; the console adapter itself (`crate::console`) never touches a cmd global.
+use s3lite_ctx::Ctx;
 use crate::cmd::{globalActiveCred, toAdminAPIErr};
 use crate::console::backend::{BackendError, BackendResult};
 use crate::console::iam_port::*;
@@ -8,7 +9,7 @@ use async_trait::async_trait;
 
 /// IamSysBackend drives `globalIAMSys` for one console.
 pub struct IamSysBackend {
-    pub(super) ctx: context::Context,
+    pub(super) ctx: Ctx,
 }
 
 /// constant_time_eq compares secrets without an early exit.
@@ -27,7 +28,7 @@ pub(super) fn root_access_key() -> String {
 }
 
 impl IamSysBackend {
-    pub fn new(ctx: context::Context) -> IamSysBackend {
+    pub fn new(ctx: Ctx) -> IamSysBackend {
         IamSysBackend { ctx }
     }
 

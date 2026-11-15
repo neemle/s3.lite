@@ -3,8 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use once_cell::sync::Lazy;
 use rand::Rng as _;
-use crate::vendor::context;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::vendor::net_http::Request;
 use crate::vendor::io;
 use crate::vendor::net_http as http;
@@ -69,7 +68,7 @@ pub fn toObjectInfo(bucket: &str, object: &str, objInfo: s3c::ObjectInfo) -> Obj
 }
 
 impl BatchJobReplicateV1 {
-    pub async fn writeAsArchive(&self, ctx: &Context, objAPI: &dyn ObjectLayer, remoteClnt: &s3c::Client, entries: Vec<ObjectInfo>, prefix: &str, sub: &batchJobSubmitter) -> Result<()> {
+    pub async fn writeAsArchive(&self, ctx: &Ctx, objAPI: &dyn ObjectLayer, remoteClnt: &s3c::Client, entries: Vec<ObjectInfo>, prefix: &str, sub: &batchJobSubmitter) -> Result<()> {
         let r = self;
         // An entry the submitter may not read ends the archive and the job; an
         // entry whose metadata cannot be read ends the archive.
@@ -87,7 +86,7 @@ impl BatchJobReplicateV1 {
             ..Default::default()
         };
 
-        let (uploadCtx, cancelUpload) = context::WithCancel(ctx);
+        let uploadCtx = ctx.child(); let cancelUpload = uploadCtx.clone();
         // defer cancelUpload()
         let producer = {
             let uploadCtx = &uploadCtx;
@@ -168,7 +167,7 @@ impl BatchJobReplicateV1 {
 
                     tokio::select! {
                         res = input.send(snowballObj) => {}
-                        _ = uploadCtx.Done() => {
+                        _ = uploadCtx.cancelled() => {
                             let _ = gr.lock().Close();
                             return;
                         }
@@ -180,7 +179,7 @@ impl BatchJobReplicateV1 {
         // Collect and upload all entries.
         let uploader = async {
             let err = remoteClnt.PutObjectsSnowball(&uploadCtx, &r.Target.Bucket, opts, inputRx).await;
-            cancelUpload();
+            cancelUpload.cancel();
             err
         };
         let ((), err) = tokio::join!(producer, uploader); // <-producerDone
@@ -224,7 +223,7 @@ impl BatchJobReplicateV1 {
     }
 
     // ReplicateToTarget read from source and replicate to configured target
-    pub async fn ReplicateToTarget(&self, ctx: &Context, api: &dyn ObjectLayer, c: &s3c::Core, srcObjInfo: ObjectInfo, retry: bool, sub: &batchJobSubmitter) -> Result<()> {
+    pub async fn ReplicateToTarget(&self, ctx: &Ctx, api: &dyn ObjectLayer, c: &s3c::Core, srcObjInfo: ObjectInfo, retry: bool, sub: &batchJobSubmitter) -> Result<()> {
         let r = self;
         let srcBucket = r.Source.Bucket.clone();
         let tgtBucket = r.Target.Bucket.clone();

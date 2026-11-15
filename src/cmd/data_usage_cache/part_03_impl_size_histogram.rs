@@ -7,7 +7,7 @@ use crate::prelude::*;
 use async_trait::async_trait;
 use rand::Rng;
 use tokio_util::sync::CancellationToken;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use super::*;
 
 pub use s3lite_types::reloc::usage_cache::*;
@@ -190,7 +190,7 @@ impl DataUsageCacheIO for dataUsageCache {
         }
 
         if retries == 5 {
-            scannerLogOnceIf(&Context::from(ctx), anyhow!("maximum retry reached to load the data usage cache `{}`", name), "retry-loading-data-usage-cache", &[]);
+            scannerLogOnceIf(&Ctx::from(ctx), anyhow!("maximum retry reached to load the data usage cache `{}`", name), "retry-loading-data-usage-cache", &[]);
         }
 
         Ok(())
@@ -219,7 +219,7 @@ impl DataUsageCacheIO for dataUsageCache {
             let buf = buf.clone();
             async move {
                 // Abandon if more than a minute, so we don't hold up scanner.
-                match tokio::time::timeout(timeout, saveConfig(&Context::from(&ctx), &*store, &pathJoin(&[bucketMetaPrefix, &name]), &buf)).await {
+                match tokio::time::timeout(timeout, saveConfig(&Ctx::from(&ctx), &*store, &pathJoin(&[bucketMetaPrefix, &name]), &buf)).await {
                     Ok(v) => v,
                     Err(_) => Err(anyhow!("context deadline exceeded")),
                 }

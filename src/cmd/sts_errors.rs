@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/sts-errors.go (174 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_ctx::Ctx;
 use super::*;
 use crate::prelude::*;
 
@@ -16,8 +17,8 @@ use crate::vendor::net_http as nethttp;
 use crate::vendor::xml;
 
 // writeSTSErrorResponse writes error headers
-pub fn writeSTSErrorResponse(ctx: impl crate::vendor::context::AsCtx, w: &mut dyn nethttp::ResponseWriter, errCode: STSErrorCode, err: Option<&anyhow::Error>) {
-        let ctx = crate::vendor::context::AsCtx::as_ctx(&ctx);
+pub fn writeSTSErrorResponse(ctx: &Ctx, w: &mut dyn nethttp::ResponseWriter, errCode: STSErrorCode, err: Option<&anyhow::Error>) {
+        let ctx = ctx.clone();
     let stsErr = stsErrCodes.ToSTSErr(errCode);
 
     // Generate error response.

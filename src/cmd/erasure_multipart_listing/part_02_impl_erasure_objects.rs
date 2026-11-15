@@ -5,7 +5,7 @@ use once_cell::sync::Lazy;
 use chrono::{DateTime, Utc};
 use std::sync::atomic::{AtomicI64, Ordering};
 use crate::pkg::policy;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
@@ -14,7 +14,7 @@ use super::*;
 
 impl erasureObjects {
     pub async fn readMultipartUploadCandidate(&self, s: &multipartScan, bucket: &str, candidate: &str, source: Option<&dyn StorageAPI>) -> Result<(MultipartInfo, bool, bool)> {
-        if s.ctx.Err().is_some() {
+        if s.ctx.err().is_some() {
             return Err(SlowDown {}.into());
         }
         // strings.Cut(candidate, SlashSeparator)
@@ -34,13 +34,13 @@ impl erasureObjects {
                 }
             }
         }
-        if s.ctx.Err().is_some() {
+        if s.ctx.err().is_some() {
             return Err(SlowDown {}.into());
         }
         // defer func() { <-s.metadataSlots }() -- the permit is dropped on return
         let _permit = tokio::select! {
             p = s.metadataSlots.acquire() => p.unwrap(),
-            _ = s.ctx.Done() => {
+            _ = s.ctx.cancelled() => {
                 return Err(SlowDown {}.into());
             }
         };
@@ -190,7 +190,7 @@ impl erasureObjects {
                             let g = mu.lock();
                             g.0.is_some()
                         };
-                        if stopped || s.ctx.Err().is_some() {
+                        if stopped || s.ctx.err().is_some() {
                             continue;
                         }
                         let res = self.readMultipartUploadCandidate(s, bucket, &c.path, Some(&*c.source)).await;
@@ -223,7 +223,7 @@ impl erasureObjects {
                         r = jobs_tx.send(candidate { path: p.clone(), source: source.clone() }) => {
                             if r.is_err() { break 'dispatch; }
                         }
-                        _ = s.ctx.Done() => {
+                        _ = s.ctx.cancelled() => {
                             break 'dispatch;
                         }
                     }
@@ -235,7 +235,7 @@ impl erasureObjects {
             resultErr = re;
             report = rep;
             uploads = ups;
-            if s.ctx.Err().is_some() {
+            if s.ctx.err().is_some() {
                 resultErr = Some(SlowDown {}.into());
             }
         }
@@ -256,7 +256,7 @@ impl erasureServerPools {
     // A majority suffices for normal listing; a complete diagnosis requires every
     // drive to have been inspected. Ready describes the absence of legacy copies,
     // not whether listing is enabled.
-    pub async fn multipartPreflight(&self, ctx: &Context) -> Result<multipartPreflightReport> {
+    pub async fn multipartPreflight(&self, ctx: &Ctx) -> Result<multipartPreflightReport> {
         let s = startMultipartScan(ctx, true).await?;
         // defer s.close()
         let mut report = multipartPreflightReport { Complete: true, Mode: "legacy".to_string(), ..Default::default() };

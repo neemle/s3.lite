@@ -2,7 +2,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use std::borrow::Cow;
 use std::sync::atomic::Ordering;
 use once_cell::sync::Lazy;
@@ -91,7 +91,7 @@ pub static bucketReplProxiedDeleteTaggingRequestsFailuresMD: Lazy<MetricDescript
 
 // loadBucketReplicationMetrics - `BucketMetricsLoaderFn` for bucket replication metrics
 // such as latency and sent bytes.
-pub fn loadBucketReplicationMetrics(ctx: &Context, m: &mut MetricValues, c: &metricsCache, buckets: &[String]) -> Result<()> {
+pub fn loadBucketReplicationMetrics(ctx: &Ctx, m: &mut MetricValues, c: &metricsCache, buckets: &[String]) -> Result<()> {
     if globalSiteReplicationSys.isEnabled() {
         return Ok(());
     }

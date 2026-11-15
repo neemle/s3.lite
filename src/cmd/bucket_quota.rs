@@ -2,9 +2,8 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use once_cell::sync::Lazy;
-use crate::vendor::context;
 use crate::vendor::json;
 use crate::vendor::errors;
 use crate::madmin;
@@ -17,7 +16,7 @@ pub struct BucketQuotaSys {}
 
 impl BucketQuotaSys {
     // Get - Get quota configuration.
-    pub async fn Get(&self, ctx: &Context, bucketName: &str) -> Result<Option<Arc<madmin::BucketQuota>>> {
+    pub async fn Get(&self, ctx: &Ctx, bucketName: &str) -> Result<Option<Arc<madmin::BucketQuota>>> {
         let (cfg, _) = globalBucketMetadataSys.GetQuotaConfig(ctx, bucketName).await?;
         Ok(cfg)
     }
@@ -55,11 +54,11 @@ impl BucketQuotaSys {
                         return Err(PeerError::ServerNotInitialized.into());
                     }
                     let objAPI = objAPI.unwrap();
-                    let ctx = context::Background();
+                    let ctx = Ctx::background();
                     // ctx with 2s timeout
-                    match tokio::time::timeout(Duration::from_secs(2), loadDataUsageFromBackend(&ctx, objAPI)).await {
+                    match tokio::time::timeout(Duration::from_secs(2), loadDataUsageFromBackend(&ctx.to_token(), objAPI)).await {
                         Ok(r) => r,
-                        Err(_) => Err(context::DeadlineExceeded.clone().into()),
+                        Err(_) => Err(anyhow::Error::from(s3lite_ctx::CtxError::DeadlineExceeded)),
                     }
                 })
             }),
@@ -67,7 +66,7 @@ impl BucketQuotaSys {
     }
 
     // GetBucketUsageInfo return bucket usage info for a given bucket
-    pub async fn GetBucketUsageInfo(&self, ctx: &Context, bucket: &str) -> BucketUsageInfo {
+    pub async fn GetBucketUsageInfo(&self, ctx: &Ctx, bucket: &str) -> BucketUsageInfo {
         self.Init(newObjectLayerFn());
 
         // TODO(port): Go returns (dui, err) with both populated (ReturnLastGood)
@@ -76,7 +75,7 @@ impl BucketQuotaSys {
             Err(e) => (DataUsageInfo::default(), Some(e)),
         };
         if let Some(err) = &err {
-            if !errors::Is(err, &context::DeadlineExceeded) && err.downcast_ref::<OperationTimedOut>().is_none() {
+            if !s3lite_ctx::is_deadline_exceeded(err) && err.downcast_ref::<OperationTimedOut>().is_none() {
                 if dui.BucketsUsage.len() > 0 {
                     internalLogOnceIf(&GlobalContext, anyhow!("unable to retrieve usage information for bucket: {}, relying on older value cached in-memory: err({})", bucket, err), &("bucket-usage-cache-".to_string() + bucket), &[]);
                 } else {
@@ -110,7 +109,7 @@ pub fn parseBucketQuota(bucket: &str, data: &[u8]) -> Result<madmin::BucketQuota
 }
 
 impl BucketQuotaSys {
-    pub async fn enforceQuotaHard(&self, ctx: &Context, bucket: &str, size: i64) -> Result<()> {
+    pub async fn enforceQuotaHard(&self, ctx: &Ctx, bucket: &str, size: i64) -> Result<()> {
         if size < 0 {
             return Ok(());
         }
@@ -133,7 +132,7 @@ impl BucketQuotaSys {
     }
 }
 
-pub async fn enforceBucketQuotaHard(ctx: &Context, bucket: &str, size: i64) -> Result<()> {
+pub async fn enforceBucketQuotaHard(ctx: &Ctx, bucket: &str, size: i64) -> Result<()> {
     if globalBucketQuotaSys.is_none() {
         return Ok(());
     }

@@ -14,8 +14,8 @@ fn dynarc(s: &Arc<MemSink>) -> Arc<dyn LogSink> {
 async fn add_system_target_initializes_once_and_ignores_duplicates() {
     let _e = env();
     let t = MemSink::http("h1");
-    logger::AddSystemTarget(ctx(), dynarc(&t)).await.unwrap();
-    logger::AddSystemTarget(ctx(), dynarc(&t)).await.unwrap();
+    logger::AddSystemTarget(&ctx(), dynarc(&t)).await.unwrap();
+    logger::AddSystemTarget(&ctx(), dynarc(&t)).await.unwrap();
     assert_eq!(t.inits.load(Ordering::SeqCst), 1, "a registered target is not initialized again");
     assert_eq!(logger::SystemTargets().len(), 1);
     assert!(logger::AuditTargets().is_empty());
@@ -26,8 +26,8 @@ async fn the_first_console_target_becomes_the_console_target() {
     let _e = env();
     let c1 = MemSink::console();
     let c2 = MemSink::new("second-console", TargetConsole);
-    logger::AddSystemTarget(ctx(), dynarc(&c1)).await.unwrap();
-    logger::AddSystemTarget(ctx(), dynarc(&c2)).await.unwrap();
+    logger::AddSystemTarget(&ctx(), dynarc(&c1)).await.unwrap();
+    logger::AddSystemTarget(&ctx(), dynarc(&c2)).await.unwrap();
     let cur = logger::consoleTgt.read().clone().unwrap();
     assert_eq!(cur.String(), "console", "the first one stays");
     assert_eq!(logger::SystemTargets().len(), 2);
@@ -38,11 +38,11 @@ async fn a_target_that_fails_to_initialize_is_not_registered() {
     let _e = env();
     let t = MemSink::http("h1");
     t.init_fails.store(true, Ordering::SeqCst);
-    let err = logger::AddSystemTarget(ctx(), dynarc(&t)).await.unwrap_err();
+    let err = logger::AddSystemTarget(&ctx(), dynarc(&t)).await.unwrap_err();
     assert!(err.to_string().contains("cannot connect"));
     assert!(logger::SystemTargets().is_empty());
     t.init_fails.store(false, Ordering::SeqCst);
-    logger::AddSystemTarget(ctx(), dynarc(&t)).await.unwrap();
+    logger::AddSystemTarget(&ctx(), dynarc(&t)).await.unwrap();
     assert_eq!(logger::SystemTargets().len(), 1, "a retry works");
 }
 

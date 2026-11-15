@@ -343,7 +343,7 @@ impl ElasticsearchTarget {
 
         if let Err(err) = self.checkAndInitClient(ctx) {
             if err.to_string() != store::ErrNotConnected.to_string() {
-                (self.loggerOnce)(&crate::vendor::context::Background(), Some(&crate::internal::ioutil::OwnedError(&err)), &self.ID().String(), &[]);
+                (self.loggerOnce)(&s3lite_ctx::Ctx::background(), Some(&crate::internal::ioutil::OwnedError(&err)), &self.ID().String(), &[]);
             }
             return Err(err);
         }

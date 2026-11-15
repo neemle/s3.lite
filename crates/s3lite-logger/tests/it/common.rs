@@ -1,7 +1,7 @@
 //! Shared fixtures: the global gate, an in-memory log sink with fault injection and an output capture.
 use anyhow::Result;
 use parking_lot::{Mutex, MutexGuard};
-use s3lite_gostd::vendor::context::{Background, Context};
+use s3lite_ctx::Ctx;
 use s3lite_logger::internal::logger::target::loggertypes::{TargetStats, TargetType, TargetConsole, TargetHTTP};
 use s3lite_logger::internal::logger::{self as logger, LogSink};
 use s3lite_madmin::logger::{audit, log};
@@ -75,8 +75,8 @@ impl Drop for Env {
     }
 }
 
-pub fn ctx() -> Context {
-    Background()
+pub fn ctx() -> Ctx {
+    Ctx::background()
 }
 
 /// What a `MemSink` does when it is asked to send.
@@ -139,7 +139,7 @@ impl LogSink for MemSink {
     fn Stats(&self) -> TargetStats {
         TargetStats { QueueLength: 0, TotalMessages: self.logs.lock().len() as i64, FailedMessages: 0 }
     }
-    async fn Init(&self, _ctx: &Context) -> Result<()> {
+    async fn Init(&self, _ctx: &Ctx) -> Result<()> {
         self.inits.fetch_add(1, Ordering::SeqCst);
         if self.init_panics.load(Ordering::SeqCst) {
             panic!("init exploded");
@@ -149,13 +149,13 @@ impl LogSink for MemSink {
         }
         Ok(())
     }
-    fn IsOnline(&self, _ctx: &Context) -> bool {
+    fn IsOnline(&self, _ctx: &Ctx) -> bool {
         true
     }
     fn Cancel(&self) {
         self.cancels.fetch_add(1, Ordering::SeqCst);
     }
-    fn Send(&self, _ctx: &Context, entry: &dyn Any) -> Result<()> {
+    fn Send(&self, _ctx: &Ctx, entry: &dyn Any) -> Result<()> {
         match *self.mode.lock() {
             Mode::Panic => panic!("sink {} exploded", self.name),
             Mode::Fail => anyhow::bail!("sink {} is down", self.name),

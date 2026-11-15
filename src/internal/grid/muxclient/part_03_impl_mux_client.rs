@@ -24,7 +24,7 @@ impl muxClient {
                     if debugPrint {
                         println!("Client sending disconnect to mux {}", self.MuxID.load(Ordering::SeqCst));
                     }
-                    self.addErrorNonBlockingClose(errResp, self.ctx.Cause().unwrap_or_else(|| anyhow!("context canceled")));
+                    self.addErrorNonBlockingClose(errResp, self.ctx.cause_err().unwrap_or_else(|| anyhow::anyhow!("context canceled")));
                     errState = true;
                     continue;
                 }
@@ -62,7 +62,7 @@ impl muxClient {
                         // sendReq:
                         tokio::select! {
                             _ = self.ctx.cancelled() => {
-                                self.addErrorNonBlockingClose(errResp, self.ctx.Cause().unwrap_or_else(|| anyhow!("context canceled")));
+                                self.addErrorNonBlockingClose(errResp, self.ctx.cause_err().unwrap_or_else(|| anyhow::anyhow!("context canceled")));
                                 errState = true;
                                 continue 'reqLoop;
                             }
@@ -126,7 +126,7 @@ impl muxClient {
                     if debugPrint {
                         println!("Client sending disconnect to mux {}", self.MuxID.load(Ordering::SeqCst));
                     }
-                    self.addErrorNonBlockingClose(errResp, self.ctx.Cause().unwrap_or_else(|| anyhow!("context canceled")));
+                    self.addErrorNonBlockingClose(errResp, self.ctx.cause_err().unwrap_or_else(|| anyhow::anyhow!("context canceled")));
                     return;
                 }
                 _ = tickOpt(&mut pingTimer) => {
@@ -270,7 +270,7 @@ impl muxClient {
             Some(g) => g,
             None => {
                 // Cancel before locking - will unblock any pending sends.
-                (self.cancelFn)(Some(ContextCanceled.to_string().into_err()));
+                self.cancelFn.cancel_with_cause(Some(ContextCanceled.to_string().into_err()));
                 // Wait for senders to release.
                 self.respMu.lock()
             }

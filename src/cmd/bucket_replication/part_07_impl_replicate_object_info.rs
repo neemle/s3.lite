@@ -6,7 +6,7 @@ use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
 use tokio_util::sync::CancellationToken;
 use base64::Engine as _;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
 use crate::madmin;
 use crate::s3_client as s3c;
@@ -29,7 +29,7 @@ use super::*;
 
 #[async_trait::async_trait]
 pub trait ReplicateObjectInfoAll {
-    async fn replicateAll(&self, ctx: &Context, objectAPI: Arc<dyn ObjectLayer>, tgt: &TargetClient) -> replicatedTargetInfo;
+    async fn replicateAll(&self, ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, tgt: &TargetClient) -> replicatedTargetInfo;
 }
 
 #[async_trait::async_trait]
@@ -38,7 +38,7 @@ impl ReplicateObjectInfoAll for ReplicateObjectInfo {
     /// replicateAll replicates metadata for specified version of the object to destination bucket
     /// if the destination version is missing it automatically does fully copy as well.
     /// The source object is then updated to reflect the replication status.
-    async fn replicateAll(&self, ctx: &Context, objectAPI: Arc<dyn ObjectLayer>, tgt: &TargetClient) -> replicatedTargetInfo {
+    async fn replicateAll(&self, ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, tgt: &TargetClient) -> replicatedTargetInfo {
         let ri = self;
         let startTime = std::time::Instant::now();
         let bucket = ri.Bucket.clone();
@@ -103,7 +103,7 @@ impl ReplicateObjectInfoAll for ReplicateObjectInfo {
         };
         // TODO(port): Go `defer` emulated by running the body in an async block and running the deferred code after it.
         let mut deferRegistered = false;
-        let mut cancel: Option<context::CancelFunc> = None;
+        let mut cancel: Option<Ctx> = None;
         async {
             let objInfo = gr.ObjInfo.clone();
 
@@ -337,11 +337,11 @@ impl ReplicateObjectInfoAll for ReplicateObjectInfo {
                 };
                 let mut newCtx = ctx.clone();
                 if globalBucketMonitor.IsThrottled(&bucket, &tgt.ARN) && objInfo.Size < minLargeObjSize {
-                    let (nc, c_) = context::WithTimeout(ctx, throttleDeadline);
+                    let nc = ctx.with_timeout(throttleDeadline); let c_ = nc.clone();
                     newCtx = nc;
                     cancel = Some(c_);
                 }
-                let mut r = bandwidth::NewMonitoredReader(newCtx.token.clone(), globalBucketMonitor.as_ref().expect("nil globalBucketMonitor"), Box::new(GrAsyncRead::new(&mut gr)), opts);
+                let mut r = bandwidth::NewMonitoredReader(newCtx.to_token().clone(), globalBucketMonitor.as_ref().expect("nil globalBucketMonitor"), Box::new(GrAsyncRead::new(&mut gr)), opts);
                 let perr: Option<Error>;
                 if isMP {
                     perr = replicateObjectWithMultipart(ctx, &c, &tgt.Bucket, &object, &mut r, &objInfo, putOpts).await.err();
@@ -365,7 +365,7 @@ impl ReplicateObjectInfoAll for ReplicateObjectInfo {
 
         // deferred funcs (LIFO): cancel(), rinfo finalizer, gr.Close()
         if let Some(cancel) = cancel {
-            cancel();
+            cancel.cancel();
         }
         if deferRegistered {
             if rinfo.ReplicationStatus == *replication::Completed && ri.OpType == replication::ExistingObjectReplicationType && tgt.ResetID != "" {

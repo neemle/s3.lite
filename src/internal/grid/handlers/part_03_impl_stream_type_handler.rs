@@ -50,7 +50,7 @@ impl<Payload: RoundTripper, Req: RoundTripper, Resp: RoundTripper> StreamTypeHan
     pub fn Register(
         &self,
         m: &Manager,
-        handle: Arc<dyn Fn(Context, Payload, Option<mpsc::Receiver<Req>>, mpsc::Sender<Resp>) -> BoxFuture<'static, Option<RemoteErr>> + Send + Sync>,
+        handle: Arc<dyn Fn(Ctx, Payload, Option<mpsc::Receiver<Req>>, mpsc::Sender<Resp>) -> BoxFuture<'static, Option<RemoteErr>> + Send + Sync>,
         subroute: &[&str],
     ) -> Result<()> {
         self.register(m, handle, subroute)
@@ -75,13 +75,13 @@ impl<Payload: RoundTripper, Req: RoundTripper, Resp: RoundTripper> StreamTypeHan
     pub fn RegisterNoInput(
         &mut self,
         m: &Manager,
-        handle: Arc<dyn Fn(Context, Payload, mpsc::Sender<Resp>) -> BoxFuture<'static, Option<RemoteErr>> + Send + Sync>,
+        handle: Arc<dyn Fn(Ctx, Payload, mpsc::Sender<Resp>) -> BoxFuture<'static, Option<RemoteErr>> + Send + Sync>,
         subroute: &[&str],
     ) -> Result<()> {
         self.InCapacity = 0;
         self.register(
             m,
-            Arc::new(move |ctx: Context, p: Payload, in_: Option<mpsc::Receiver<Req>>, out: mpsc::Sender<Resp>| handle(ctx, p, out)),
+            Arc::new(move |ctx: Ctx, p: Payload, in_: Option<mpsc::Receiver<Req>>, out: mpsc::Sender<Resp>| handle(ctx, p, out)),
             subroute,
         )
     }
@@ -91,13 +91,13 @@ impl<Payload: RoundTripper, Req: RoundTripper, Resp: RoundTripper> StreamTypeHan
     pub fn RegisterNoPayload(
         &mut self,
         m: &Manager,
-        handle: Arc<dyn Fn(Context, Option<mpsc::Receiver<Req>>, mpsc::Sender<Resp>) -> BoxFuture<'static, Option<RemoteErr>> + Send + Sync>,
+        handle: Arc<dyn Fn(Ctx, Option<mpsc::Receiver<Req>>, mpsc::Sender<Resp>) -> BoxFuture<'static, Option<RemoteErr>> + Send + Sync>,
         subroute: &[&str],
     ) -> Result<()> {
         self.WithPayload = false;
         self.register(
             m,
-            Arc::new(move |ctx: Context, p: Payload, in_: Option<mpsc::Receiver<Req>>, out: mpsc::Sender<Resp>| handle(ctx, in_, out)),
+            Arc::new(move |ctx: Ctx, p: Payload, in_: Option<mpsc::Receiver<Req>>, out: mpsc::Sender<Resp>| handle(ctx, in_, out)),
             subroute,
         )
     }
@@ -106,14 +106,14 @@ impl<Payload: RoundTripper, Req: RoundTripper, Resp: RoundTripper> StreamTypeHan
     pub fn register(
         &self,
         m: &Manager,
-        handle: Arc<dyn Fn(Context, Payload, Option<mpsc::Receiver<Req>>, mpsc::Sender<Resp>) -> BoxFuture<'static, Option<RemoteErr>> + Send + Sync>,
+        handle: Arc<dyn Fn(Ctx, Payload, Option<mpsc::Receiver<Req>>, mpsc::Sender<Resp>) -> BoxFuture<'static, Option<RemoteErr>> + Send + Sync>,
         subroute: &[&str],
     ) -> Result<()> {
         let h = self.clone();
         m.RegisterStreamingHandler(
             self.id,
             StreamHandler {
-                Handle: Arc::new(move |ctx: Context, payload: Vec<u8>, in_: Option<mpsc::Receiver<Vec<u8>>>, out: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
+                Handle: Arc::new(move |ctx: Ctx, payload: Vec<u8>, in_: Option<mpsc::Receiver<Vec<u8>>>, out: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
                     let h = h.clone();
                     let handle = handle.clone();
                     Box::pin(async move {
@@ -271,12 +271,12 @@ impl<Req: RoundTripper, Resp: RoundTripper> TypedStream<Req, Resp> {
 // Streamer creates a stream.
 #[async_trait::async_trait]
 pub trait Streamer: Send + Sync {
-    async fn NewStream(&self, ctx: Context, h: HandlerID, payload: &[u8]) -> Result<Stream>;
+    async fn NewStream(&self, ctx: Ctx, h: HandlerID, payload: &[u8]) -> Result<Stream>;
 }
 
 impl<Payload: RoundTripper, Req: RoundTripper, Resp: RoundTripper> StreamTypeHandler<Payload, Req, Resp> {
     // Call the remove with the request and
-    pub async fn Call(&self, ctx: Context, c: Option<&dyn Streamer>, payload: Payload) -> Result<TypedStream<Req, Resp>> {
+    pub async fn Call(&self, ctx: Ctx, c: Option<&dyn Streamer>, payload: Payload) -> Result<TypedStream<Req, Resp>> {
         let c = match c {
             None => return Err(ErrDisconnected.clone().into()),
             Some(c) => c,

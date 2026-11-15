@@ -321,7 +321,7 @@ pub fn maxClients(f: http::HandlerFunc) -> http::HandlerFunc {
                         // Wait until unfrozen.
                         tokio::select! {
                             _ = unlock.cancelled() => {}
-                            _ = r.Context().Done() => {
+                            _ = r.Context().cancelled() => {
                                 // if client canceled we don't need to wait here forever.
                                 return;
                             }
@@ -362,7 +362,7 @@ pub fn maxClients(f: http::HandlerFunc) -> http::HandlerFunc {
                     drop(permit);
                 }
                 Err(_) => {
-                    if ctx.Done().is_ready() { // TODO(port): case <-r.Context().Done()
+                    if ctx.is_cancelled() { // TODO(port): case <-r.Context().Done()
                         globalHTTPStats.addRequestsInQueue(-1);
                         // When the client disconnects before getting the S3 handler
                         // status code response, set the status code to 499 so this request

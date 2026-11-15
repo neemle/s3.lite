@@ -3,8 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use once_cell::sync::Lazy;
 use rand::Rng as _;
-use crate::vendor::context;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::vendor::net_http::Request;
 use crate::vendor::errors;
 use crate::madmin;
@@ -42,7 +41,7 @@ impl batchJobInfo {
         Ok(pathJoin(&[batchJobReportsPrefix, &ri.JobID, fileName]))
     }
 
-    pub async fn loadOrInit(&mut self, ctx: &Context, api: &dyn ObjectLayer, job: &BatchJobRequest) -> Result<()> {
+    pub async fn loadOrInit(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, job: &BatchJobRequest) -> Result<()> {
         let ri = self;
         let err = ri.load(ctx, api, job).await;
         if let Err(e) = &err {
@@ -60,7 +59,7 @@ impl batchJobInfo {
         err
     }
 
-    pub async fn load(&mut self, ctx: &Context, api: &dyn ObjectLayer, job: &BatchJobRequest) -> Result<()> {
+    pub async fn load(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, job: &BatchJobRequest) -> Result<()> {
         let path = match job.getJobReportPath() {
             Ok(p) => p,
             Err(err) => {
@@ -71,7 +70,7 @@ impl batchJobInfo {
         self.loadByPath(ctx, api, &path).await
     }
 
-    pub async fn loadByPath(&mut self, ctx: &Context, api: &dyn ObjectLayer, path: &str) -> Result<()> {
+    pub async fn loadByPath(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, path: &str) -> Result<()> {
         let ri = self;
         let format: u16;
         let version: u16;
@@ -182,7 +181,7 @@ impl batchJobInfo {
         }
     }
 
-    pub async fn updateAfter(&mut self, ctx: &Context, api: &dyn ObjectLayer, duration: Duration, job: &BatchJobRequest) -> Result<()> {
+    pub async fn updateAfter(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, duration: Duration, job: &BatchJobRequest) -> Result<()> {
         let ri = self;
         let now = UTCNow();
         let mu = ri.mu.clone();

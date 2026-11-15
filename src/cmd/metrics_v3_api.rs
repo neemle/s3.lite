@@ -2,7 +2,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use std::borrow::Cow;
 use once_cell::sync::Lazy;
 use tokio_util::sync::CancellationToken;
@@ -70,7 +70,7 @@ pub static apiTrafficRecvBytesMD: Lazy<MetricDescriptor> = Lazy::new(|| NewCount
 // This includes node level S3 HTTP metrics.
 //
 // This function currently ignores `opts`.
-pub fn loadAPIRequestsHTTPMetrics(ctx: &Context, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
+pub fn loadAPIRequestsHTTPMetrics(ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
     // Collect node level S3 HTTP metrics.
     let httpStats = globalHTTPStats.toServerHTTPStats(false);
 
@@ -108,7 +108,7 @@ pub fn loadAPIRequestsHTTPMetrics(ctx: &Context, m: &mut MetricValues, _c: &metr
 // loadAPIRequestsTTFBMetrics - loads S3 TTFB metrics.
 //
 // This is a `MetricsLoaderFn`.
-pub fn loadAPIRequestsTTFBMetrics(ctx: &Context, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
+pub fn loadAPIRequestsTTFBMetrics(ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
     let renameLabels: HashMap<String, String> = HashMap::from([("api".to_string(), "name".to_string())]);
     let labelsFilter: HashMap<String, set::StringSet> = HashMap::new();
     m.SetHistogram(apiRequestsTTFBSecondsDistribution, &httpRequestsDuration, &labelsFilter, &renameLabels, &[],
@@ -119,7 +119,7 @@ pub fn loadAPIRequestsTTFBMetrics(ctx: &Context, m: &mut MetricValues, _c: &metr
 // loadAPIRequestsNetworkMetrics - loads S3 network metrics.
 //
 // This is a `MetricsLoaderFn`.
-pub fn loadAPIRequestsNetworkMetrics(ctx: &Context, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
+pub fn loadAPIRequestsNetworkMetrics(ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
     let connStats = globalConnStats.toServerConnStats();
     m.Set(apiTrafficSentBytes, connStats.s3OutputBytes as f64, &["type", "s3"]);
     m.Set(apiTrafficRecvBytes, connStats.s3InputBytes as f64, &["type", "s3"]);
@@ -152,7 +152,7 @@ pub static bucketAPIRequestsTTFBSecondsDistributionMD: Lazy<MetricDescriptor> = 
 // This is a `MetricsLoaderFn`.
 //
 // This includes bucket level S3 HTTP metrics and S3 network in/out metrics.
-pub fn loadBucketAPIHTTPMetrics(ctx: &Context, m: &mut MetricValues, _c: &metricsCache, buckets: &[String]) -> Result<()> {
+pub fn loadBucketAPIHTTPMetrics(ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache, buckets: &[String]) -> Result<()> {
     if buckets.len() == 0 {
         return Ok(());
     }
@@ -194,7 +194,7 @@ pub fn loadBucketAPIHTTPMetrics(ctx: &Context, m: &mut MetricValues, _c: &metric
 // loadBucketAPITTFBMetrics - loads bucket S3 TTFB metrics.
 //
 // This is a `MetricsLoaderFn`.
-pub fn loadBucketAPITTFBMetrics(ctx: &Context, m: &mut MetricValues, _c: &metricsCache, buckets: &[String]) -> Result<()> {
+pub fn loadBucketAPITTFBMetrics(ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache, buckets: &[String]) -> Result<()> {
     let renameLabels: HashMap<String, String> = HashMap::from([("api".to_string(), "name".to_string())]);
     let labelsFilter: HashMap<String, set::StringSet> = HashMap::new();
     m.SetHistogram(apiRequestsTTFBSecondsDistribution, &bucketHTTPRequestsDuration, &labelsFilter, &renameLabels,

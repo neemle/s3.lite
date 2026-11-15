@@ -6,7 +6,7 @@ use once_cell::sync::Lazy;
 use futures::FutureExt;
 use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
-use crate::vendor::context;
+use s3lite_ctx::Ctx;
 use crate::vendor::json;
 use crate::vendor::net_http::Request;
 use crate::vendor::time;
@@ -87,8 +87,8 @@ impl peerRESTServer {
             };
             let subSys = vars.Get(peerRESTSubSys);
             // Apply dynamic values.
-            let (ctx, cancel) = context::WithTimeout(&context::Background(), Duration::from_secs(30));
-            let _defer = scopeguard::guard((), |_| cancel());
+            let ctx = Ctx::background().with_timeout(Duration::from_secs(30));
+            let _defer = scopeguard::guard((), |_| ctx.cancel());
             let err;
             if subSys == "" {
                 err = applyDynamicConfig(&ctx, Some(&*objAPI), &srvCfg).await;
@@ -105,7 +105,7 @@ impl peerRESTServer {
     }
 
     // ListenHandler sends http trace messages back to peer rest client
-    pub async fn ListenHandler(&self, ctx: grid::Context, mut v: grid::URLValues, out: mpsc::Sender<grid::Bytes>) -> Option<grid::RemoteErr> {
+    pub async fn ListenHandler(&self, ctx: grid::Ctx, mut v: grid::URLValues, out: mpsc::Sender<grid::Bytes>) -> Option<grid::RemoteErr> {
         let values = v.Values();
         // defer v.Recycle(): done explicitly before every return below
         let mut prefix = String::new();
@@ -162,7 +162,7 @@ impl peerRESTServer {
         // Use buffered channel to take care of burst sends or slow w.Write()
         let (chTx, mut ch) = mpsc::channel::<event::Event>(globalAPIConfig.getRequestsPoolCapacity() as usize);
         let listenBucket = values.Get(peerRESTListenBucket);
-        let err = globalHTTPListen.Subscribe(mask, chTx, ctx.token.clone(), Some(Arc::new(move |ev: &event::Event| -> bool {
+        let err = globalHTTPListen.Subscribe(mask, chTx, ctx.to_token().clone(), Some(Arc::new(move |ev: &event::Event| -> bool {
             if ev.S3.Bucket.Name != "" && listenBucket != "" {
                 if ev.S3.Bucket.Name != listenBucket {
                     return false;
@@ -200,7 +200,7 @@ impl peerRESTServer {
                     tmpEvt.Records[0] = ev;
                     // enc.Encode appends a trailing newline
                     if let Err(err) = serde_json::to_writer(&mut buf, &tmpEvt) {
-                        peersLogOnceIf(&context::Background(), Some(&Error::from(err)), "event: Encode failed", &[]);
+                        peersLogOnceIf(&Ctx::background(), Some(&Error::from(err)), "event: Encode failed", &[]);
                         continue;
                     }
                     buf.push(b'\n');
@@ -213,7 +213,7 @@ impl peerRESTServer {
     }
 
     // TraceHandler sends http trace messages back to peer rest client
-    pub async fn TraceHandler(&self, ctx: grid::Context, payload: Vec<u8>, _: Option<mpsc::Receiver<Vec<u8>>>, out: mpsc::Sender<Vec<u8>>) -> Option<grid::RemoteErr> {
+    pub async fn TraceHandler(&self, ctx: grid::Ctx, payload: Vec<u8>, _: Option<mpsc::Receiver<Vec<u8>>>, out: mpsc::Sender<Vec<u8>>) -> Option<grid::RemoteErr> {
         let traceOpts: madmin::ServiceTraceOpts = match json::Unmarshal(&payload) {
             Ok(v) => v,
             Err(err) => {
@@ -225,7 +225,7 @@ impl peerRESTServer {
         // Trace Publisher uses nonblocking publish and hence does not wait for slow subscribers.
         // Use buffered channel to take care of burst sends or slow w.Write()
         let opts2 = traceOpts.clone();
-        let err = globalTrace.SubscribeJSON(traceOpts.TraceTypes(), out, ctx.token.clone(), crate::internal::pubsub::SubscribeJSONOpts {
+        let err = globalTrace.SubscribeJSON(traceOpts.TraceTypes(), out, ctx.to_token().clone(), crate::internal::pubsub::SubscribeJSONOpts {
             filter: Some(Arc::new(move |entry: &madmin::TraceInfo| -> bool { shouldTrace(entry, &opts2) })),
             tracker: Some(tracker.clone()),
         });
@@ -248,7 +248,7 @@ impl peerRESTServer {
     }
 
     pub async fn BackgroundHealStatusHandler(&self, _: &mut grid::MSS) -> (grid::JSON<madmin::BgHealState>, Option<grid::RemoteErr>) {
-        let (state, ok) = getLocalBackgroundHealStatus(&context::Background(), newObjectLayerFn()).await;
+        let (state, ok) = getLocalBackgroundHealStatus(&Ctx::background(), newObjectLayerFn()).await;
         if !ok {
             return (madminBgHealState.NewJSON(), grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
@@ -265,7 +265,7 @@ impl peerRESTServer {
         }
         let objAPI = objAPI.unwrap();
 
-        peersLogIf(&context::Background(), globalSiteReplicationSys.clone().Init(&context::Background(), objAPI.clone()).await.err().as_ref(), &[]);
+        peersLogIf(&Ctx::background(), globalSiteReplicationSys.clone().Init(&Ctx::background(), objAPI.clone()).await.err().as_ref(), &[]);
         (np, nerr)
     }
 
@@ -284,7 +284,7 @@ impl peerRESTServer {
         }
         let pools = pools.unwrap();
 
-        if let Err(err) = pools.ReloadPoolMeta(&context::Background()).await {
+        if let Err(err) = pools.ReloadPoolMeta(&Ctx::background()).await {
             return (np, grid::NewRemoteErr(Some(&err)));
         }
 
@@ -356,7 +356,7 @@ impl peerRESTServer {
             }
         };
 
-        if let Err(err) = pools.loadRebalanceMeta(&context::Background()).await {
+        if let Err(err) = pools.loadRebalanceMeta(&Ctx::background()).await {
             return (np, grid::NewRemoteErr(Some(&err)));
         }
 

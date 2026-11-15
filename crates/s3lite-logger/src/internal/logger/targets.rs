@@ -1,5 +1,6 @@
 //! PORT OF go-src/internal/logger/targets.go (286 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_ctx::Ctx;
 use super::*;
 use crate::prelude::*;
 
@@ -16,10 +17,10 @@ pub trait LogSink: Send + Sync {
     fn String(&self) -> String;
     fn Endpoint(&self) -> String;
     fn Stats(&self) -> types::TargetStats;
-    async fn Init(&self, ctx: &Context) -> Result<()>;
-    fn IsOnline(&self, ctx: &Context) -> bool;
+    async fn Init(&self, ctx: &Ctx) -> Result<()>;
+    fn IsOnline(&self, ctx: &Ctx) -> bool;
     fn Cancel(&self);
-    fn Send(&self, ctx: &Context, entry: &dyn std::any::Any) -> Result<()>;
+    fn Send(&self, ctx: &Ctx, entry: &dyn std::any::Any) -> Result<()>;
     fn Type(&self) -> types::TargetType;
     // as_any - needed for the `.(*http.Target)` type assertion in updateHTTPTargets
     fn as_any(&self) -> &dyn std::any::Any;
@@ -134,9 +135,7 @@ pub fn CurrentStats() -> HashMap<String, types::TargetStats> {
 // list of enabled loggers. Adding a target that is already
 // registered is a no-op, so callers may safely re-register
 // long-lived targets such as the console logger.
-pub async fn AddSystemTarget(ctx: impl crate::vendor::context::AsCtx, t: Arc<dyn Target>) -> Result<()> {
-    let ctx = crate::vendor::context::AsCtx::as_ctx(&ctx);
-    let ctx = &ctx;
+pub async fn AddSystemTarget(ctx: &Ctx, t: Arc<dyn Target>) -> Result<()> {
     let _g = systemTargetInitMu.lock().await;
 
     if systemTargets.contains(&t) {

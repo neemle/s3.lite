@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 use once_cell::sync::Lazy;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::pkg::sync::errgroup;
 use chrono::{DateTime, Utc};
@@ -115,8 +115,8 @@ pub fn reduceErrs(errs: &[Option<Error>], ignoredErrs: &[&dyn crate::vendor::err
                 continue;
             }
             // Errors due to context cancellation may be wrapped - group them by context.Canceled.
-            if errors::Is(e, &*context::Canceled) {
-                bump(&mut errorCounts, Some(context::Canceled.to_string()), Some(anyhow!(context::Canceled.to_string())));
+            if s3lite_ctx::is_canceled(e) {
+                bump(&mut errorCounts, Some(s3lite_ctx::CtxError::Canceled.to_string()), Some(anyhow!(s3lite_ctx::CtxError::Canceled.to_string())));
                 continue;
             }
             bump(&mut errorCounts, Some(e.to_string()), Some(OwnedErr(&e)));
@@ -143,9 +143,9 @@ pub fn reduceErrs(errs: &[Option<Error>], ignoredErrs: &[&dyn crate::vendor::err
 // reduceQuorumErrs behaves like reduceErrs by only for returning
 // values of maximally occurring errors validated against a generic
 // quorum number that can be read or write quorum depending on usage.
-pub fn reduceQuorumErrs(ctx: &Context, errs: &[Option<Error>], ignoredErrs: &[&dyn crate::vendor::errors::ErrTarget], quorum: i64, quorumErr: &Error) -> Option<Error> {
+pub fn reduceQuorumErrs(ctx: &Ctx, errs: &[Option<Error>], ignoredErrs: &[&dyn crate::vendor::errors::ErrTarget], quorum: i64, quorumErr: &Error) -> Option<Error> {
     if contextCanceled(ctx) {
-        return Some(context::Canceled.clone().into());
+        return Some(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
     }
     let (maxCount, maxErr) = reduceErrs(errs, ignoredErrs);
     if maxCount >= quorum {
@@ -156,13 +156,13 @@ pub fn reduceQuorumErrs(ctx: &Context, errs: &[Option<Error>], ignoredErrs: &[&d
 
 // reduceReadQuorumErrs behaves like reduceErrs but only for returning
 // values of maximally occurring errors validated against readQuorum.
-pub fn reduceReadQuorumErrs(ctx: &Context, errs: &[Option<Error>], ignoredErrs: &[&dyn crate::vendor::errors::ErrTarget], readQuorum: i64) -> Option<Error> {
+pub fn reduceReadQuorumErrs(ctx: &Ctx, errs: &[Option<Error>], ignoredErrs: &[&dyn crate::vendor::errors::ErrTarget], readQuorum: i64) -> Option<Error> {
     reduceQuorumErrs(ctx, errs, ignoredErrs, readQuorum, ErasureError::ReadQuorum.shared())
 }
 
 // reduceWriteQuorumErrs behaves like reduceErrs but only for returning
 // values of maximally occurring errors validated against writeQuorum.
-pub fn reduceWriteQuorumErrs(ctx: &Context, errs: &[Option<Error>], ignoredErrs: &[&dyn crate::vendor::errors::ErrTarget], writeQuorum: i64) -> Option<Error> {
+pub fn reduceWriteQuorumErrs(ctx: &Ctx, errs: &[Option<Error>], ignoredErrs: &[&dyn crate::vendor::errors::ErrTarget], writeQuorum: i64) -> Option<Error> {
     reduceQuorumErrs(ctx, errs, ignoredErrs, writeQuorum, ErasureError::WriteQuorum.shared())
 }
 
@@ -183,7 +183,7 @@ pub use s3lite_types::reloc::erasure::hashOrder;
 
 // Reads all `xl.meta` metadata as a FileInfo slice.
 // Returns error slice indicating the failed metadata reads.
-pub async fn readAllFileInfo(ctx: &Context, disks: &[Option<Arc<dyn StorageAPI>>], origbucket: &str, bucket: &str, object: &str, versionID: &str, readData: bool, healing: bool) -> (Vec<FileInfo>, Vec<Option<Error>>) {
+pub async fn readAllFileInfo(ctx: &Ctx, disks: &[Option<Arc<dyn StorageAPI>>], origbucket: &str, bucket: &str, object: &str, versionID: &str, readData: bool, healing: bool) -> (Vec<FileInfo>, Vec<Option<Error>>) {
     let mut metadataArray: Vec<FileInfo> = vec![FileInfo::default(); disks.len()];
 
     let opts = ReadOptions {
@@ -348,7 +348,7 @@ pub static errPartSizeIndex: crate::vendor::errors::SentinelErr = crate::vendor:
 
 // calculatePartSizeFromIdx calculates the part size according to input index.
 // returns error if totalSize is -1, partSize is 0, partIndex is 0.
-pub fn calculatePartSizeFromIdx(ctx: &Context, totalSize: i64, partSize: i64, partIndex: i64) -> Result<i64> {
+pub fn calculatePartSizeFromIdx(ctx: &Ctx, totalSize: i64, partSize: i64, partIndex: i64) -> Result<i64> {
     let mut currPartSize: i64 = 0;
     if totalSize < -1 {
         return Err(RequestError::InvalidArgument.into());

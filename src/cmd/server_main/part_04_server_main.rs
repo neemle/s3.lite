@@ -8,7 +8,7 @@ use once_cell::sync::Lazy;
 use parking_lot::{Mutex as PLMutex, RwLock as PLRwLock};
 use sha2::{Digest, Sha256};
 use crate::vendor::cli;
-use crate::vendor::context::{self, Context, CancelFunc};
+use s3lite_ctx::Ctx;
 use crate::madmin;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::credentials;
@@ -71,7 +71,7 @@ pub async fn serverMain(ctx: &cli::Context) {
         }
     });
 
-    spawn_supervised("signal handler", GlobalContext.token.clone(), || handleSignals());
+    spawn_supervised("signal handler", GlobalContext.to_token().clone(), || handleSignals());
 
     // Initialize globalConsoleSys system
     bootstrapTrace("newConsoleLogger", async {
@@ -236,7 +236,7 @@ pub async fn serverMain(ctx: &cli::Context) {
             .UseReadTimeout(idleTimeout)
             .UseWriteTimeout(idleTimeout)
             .UseReadHeaderTimeout(readHeaderTimeout)
-            .UseBaseContext(GlobalContext.clone())
+            .UseBaseContext(&GlobalContext.clone())
             .UseCustomLogger(Arc::new(|_: &str| {})) // Turn-off random logging by Go stdlib: log.New(io.Discard, "", 0)
             .UseTCPOptions(globalTCPOptions.read().clone());
 
@@ -299,7 +299,7 @@ pub async fn serverMain(ctx: &cli::Context) {
     }
 
     bootstrapTrace("waitForQuorum", async {
-        let mut result = newObject.Health(&context::Background(), HealthOptions { NoLogging: true, ..Default::default() }).await;
+        let mut result = newObject.Health(&Ctx::background(), HealthOptions { NoLogging: true, ..Default::default() }).await;
         while !result.HealthyRead {
             if *debugNoExit {
                 logger::Info("Not waiting for quorum since we are debugging.. possible cause unhealthy sets", &[]);
@@ -310,7 +310,7 @@ pub async fn serverMain(ctx: &cli::Context) {
             logger::Info("Waiting for quorum READ healthcheck to succeed retrying in %s.. possible cause unhealthy sets", &[&format!("{:?}", d)]);
             logger::Info(&result.String(), &[]);
             tokio::time::sleep(d).await;
-            result = newObject.Health(&context::Background(), HealthOptions { NoLogging: true, ..Default::default() }).await;
+            result = newObject.Health(&Ctx::background(), HealthOptions { NoLogging: true, ..Default::default() }).await;
         }
     }).await;
 
@@ -512,7 +512,7 @@ pub async fn serverMain(ctx: &cli::Context) {
                     let newObject = newObject.clone();
                     tokio::spawn(async move { globalBatchJobsMetrics.init(&GlobalContext, &*newObject).await });
                 }
-                spawn_supervised("batch job metrics purge", GlobalContext.token.clone(), || async {
+                spawn_supervised("batch job metrics purge", GlobalContext.to_token().clone(), || async {
                     globalBatchJobsMetrics.purgeJobMetrics().await
                 });
             }).await;
@@ -555,7 +555,7 @@ pub async fn serverMain(ctx: &cli::Context) {
         *globalSrvClient.write() = r.ok().map(Arc::new);
     }).await;
 
-    spawn_supervised("resource metrics collection", GlobalContext.token.clone(), || async {
+    spawn_supervised("resource metrics collection", GlobalContext.to_token().clone(), || async {
         bootstrapTrace("startResourceMetricsCollection", async {
             startResourceMetricsCollection().await;
         }).await

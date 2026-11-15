@@ -20,7 +20,7 @@ use crate::s3_client as s3c;
 use crate::s3_client::pkg::tags;
 use crate::pkg::policy;
 use crate::vendor::azcore;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::xml as xml;
 use crate::vendor::errors;
 use crate::vendor::googleapi;
@@ -39,7 +39,7 @@ fn isRangeError(err: &Error) -> bool {
         .any(|e| matches!(e.kind(), PosOverflow | NegOverflow))
 }
 
-pub fn toAPIError(ctx: &Context, err: impl std::borrow::Borrow<Error>) -> APIError {
+pub fn toAPIError(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIError {
     let err: &Error = std::borrow::Borrow::borrow(&err);
     // TODO(port): `if err == nil { return noError }` -- err is never nil in Rust
 
@@ -247,7 +247,7 @@ pub fn getAPIError(code: APIErrorCode) -> APIError {
 
 // getAPIErrorResponse gets in standard error and resource value and
 // provides a encodable populated response values
-pub fn getAPIErrorResponse(ctx: &Context, err: APIError, resource: &str, requestID: &str, hostID: &str) -> APIErrorResponse {
+pub fn getAPIErrorResponse(ctx: &Ctx, err: APIError, resource: &str, requestID: &str, hostID: &str) -> APIErrorResponse {
     let reqInfo = logger::GetReqInfo(ctx).unwrap_or_default();
     APIErrorResponse {
         Code: err.Code.clone(),

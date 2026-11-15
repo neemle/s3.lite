@@ -6,7 +6,7 @@ use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
 use tokio_util::sync::CancellationToken;
 use base64::Engine as _;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::madmin;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::encrypt;
@@ -29,9 +29,9 @@ use super::*;
 impl replicationResyncer {
     /// sendResyncResult delivers a worker's computed per-object result to ch,
     /// returning false if the run's context was canceled first.
-    pub async fn sendResyncResult(&self, ctx: &Context, ch: &tokio::sync::mpsc::Sender<TargetReplicationResyncStatus>, st: TargetReplicationResyncStatus) -> bool {
+    pub async fn sendResyncResult(&self, ctx: &Ctx, ch: &tokio::sync::mpsc::Sender<TargetReplicationResyncStatus>, st: TargetReplicationResyncStatus) -> bool {
         tokio::select! {
-            _ = ctx.Done() => {
+            _ = ctx.cancelled() => {
                 false
             }
             r = ch.send(st) => {

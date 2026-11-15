@@ -2,7 +2,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::tags;
 use crate::internal::crypto;
@@ -23,7 +23,7 @@ pub struct fanOutOptions {
 // fanOutPutObject takes an input source reader and fans out multiple PUT operations
 // based on the incoming fan-out request, a context cancellation by the caller
 // would ensure all fan-out operations are canceled.
-pub async fn fanOutPutObject(ctx: &Context, bucket: &str, objectAPI: Arc<dyn ObjectLayer>, fanOutEntries: &[s3c::PutObjectFanOutEntry], fanOutBuf: &[u8], opts: &fanOutOptions) -> (Vec<ObjectInfo>, Vec<Option<Error>>) {
+pub async fn fanOutPutObject(ctx: &Ctx, bucket: &str, objectAPI: Arc<dyn ObjectLayer>, fanOutEntries: &[s3c::PutObjectFanOutEntry], fanOutBuf: &[u8], opts: &fanOutOptions) -> (Vec<ObjectInfo>, Vec<Option<Error>>) {
     let mut errs: Vec<Option<Error>> = (0..fanOutEntries.len()).map(|_| None).collect();
     let mut objInfos: Vec<ObjectInfo> = vec![ObjectInfo::default(); fanOutEntries.len()];
 
@@ -45,7 +45,7 @@ pub async fn fanOutPutObject(ctx: &Context, bucket: &str, objectAPI: Arc<dyn Obj
                     DisableMD5: true,
                     ..Default::default()
                 };
-                let hr = hash::NewReaderWithOpts(ctx.token.clone(), Box::new(hash::PlainReader(Box::new(std::io::Cursor::new(fanOutBuf.to_vec())))), hopts);
+                let hr = hash::NewReaderWithOpts(&s3lite_ctx::Ctx::from(ctx.to_token().clone()), Box::new(hash::PlainReader(Box::new(std::io::Cursor::new(fanOutBuf.to_vec())))), hopts);
                 let mut hr = match hr {
                     Err(err) => {
                         errI = Some(err);
@@ -75,7 +75,7 @@ pub async fn fanOutPutObject(ctx: &Context, bucket: &str, objectAPI: Arc<dyn Obj
                 userDefined.insert(xhttp::AmzObjectTagging.to_string(), tgs.String());
 
                 if opts.Kind.is_some() {
-                    let r = newEncryptReader(&ctx.token, Box::new(hash::ArcReaderIo(hr.clone())), opts.Kind, &opts.KeyID, &opts.Key, bucket, &req.Key, &mut userDefined, opts.KmsCtx.clone()).await;
+                    let r = newEncryptReader(&ctx.to_token(), Box::new(hash::ArcReaderIo(hr.clone())), opts.Kind, &opts.KeyID, &opts.Key, bucket, &req.Key, &mut userDefined, opts.KmsCtx.clone()).await;
                     let (encrd, objectEncryptionKey) = match r {
                         Err(err) => {
                             errI = Some(err);
@@ -85,7 +85,7 @@ pub async fn fanOutPutObject(ctx: &Context, bucket: &str, objectAPI: Arc<dyn Obj
                     };
 
                     // do not try to verify encrypted content/
-                    let nhr = hash::NewReader(ctx.token.clone(), Box::new(hash::PlainReader(encrd)), -1, "", "", -1);
+                    let nhr = hash::NewReader(&s3lite_ctx::Ctx::from(ctx.to_token().clone()), Box::new(hash::PlainReader(encrd)), -1, "", "", -1);
                     hr = match nhr {
                         Err(err) => {
                             errI = Some(err);

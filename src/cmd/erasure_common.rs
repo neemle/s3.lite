@@ -2,7 +2,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use crate::vendor::context;
+use s3lite_ctx::Ctx;
 use rand::seq::SliceRandom;
 
 impl erasureObjects {
@@ -21,7 +21,7 @@ impl erasureObjects {
                 if disks[i].is_none() {
                     return;
                 }
-                let di = disks[i].as_ref().unwrap().DiskInfo(&context::Background(), DiskInfoOptions::default()).await;
+                let di = disks[i].as_ref().unwrap().DiskInfo(&Ctx::background(), DiskInfoOptions::default()).await;
                 let di = match di {
                     Err(_) => return,
                     Ok(di) => di,

@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use chrono::{DateTime, SecondsFormat, TimeZone, Utc};
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
@@ -25,7 +25,7 @@ use super::*;
 // For objects in "Compliance" mode, retention date cannot be shortened, and mode cannot be altered.
 // For objects with legal hold header set, the s3:PutObjectLegalHold permission is expected to be set
 // Both legal hold and retention can be applied independently on an object
-pub async fn checkPutObjectLockAllowed(ctx: &Context, rq: &Request, bucket: &str, object: &str, getObjectInfoFn: &GetObjectInfoFn, retentionPermErr: APIErrorCode, legalHoldPermErr: APIErrorCode, replicaTrusted: bool) -> (objectlock::RetMode, objectlock::RetentionDate, objectlock::ObjectLegalHold, APIErrorCode) {
+pub async fn checkPutObjectLockAllowed(ctx: &Ctx, rq: &Request, bucket: &str, object: &str, getObjectInfoFn: &GetObjectInfoFn, retentionPermErr: APIErrorCode, legalHoldPermErr: APIErrorCode, replicaTrusted: bool) -> (objectlock::RetMode, objectlock::RetentionDate, objectlock::ObjectLegalHold, APIErrorCode) {
     let mut mode = objectlock::RetMode::default();
     let mut retainDate = objectlock::RetentionDate::default();
     let mut legalHold = objectlock::ObjectLegalHold::default();
@@ -362,13 +362,13 @@ impl objectLockState {
 // than ordering an incoming update against lock state it merely failed to read
 // (an older incoming value must not win over a newer stored one just because the
 // read timed out).
-pub async fn replicaStoredLock(ctx: &Context, getObjectInfo: &GetObjectInfoFn, bucket: &str, object: &str, versionID: &str) -> Result<objectLockState> {
+pub async fn replicaStoredLock(ctx: &Ctx, getObjectInfo: &GetObjectInfoFn, bucket: &str, object: &str, versionID: &str) -> Result<objectLockState> {
     let oi = replicaStoredObjectInfo(ctx, getObjectInfo, bucket, object, versionID).await?;
     Ok(storedObjectLockState(&oi.UserDefined))
 }
 
 // The same destination lookup supplies both Object Lock and tag revisions.
-pub async fn replicaStoredObjectInfo(ctx: &Context, getObjectInfo: &GetObjectInfoFn, bucket: &str, object: &str, versionID: &str) -> Result<ObjectInfo> {
+pub async fn replicaStoredObjectInfo(ctx: &Ctx, getObjectInfo: &GetObjectInfoFn, bucket: &str, object: &str, versionID: &str) -> Result<ObjectInfo> {
     match getObjectInfo(ctx.clone(), bucket.to_string(), object.to_string(), ObjectOptions { VersionID: versionID.to_string(), ReplicationRequest: true, ..Default::default() }).await {
         Ok(oi) => Ok(oi),
         Err(err) => {

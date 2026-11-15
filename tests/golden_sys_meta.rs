@@ -6,7 +6,7 @@ mod golden_common;
 
 use golden_common::{go_src, gunzip, read, testdata, untar, unzip, unzstd, walk, TempDir};
 use s3lite::cmd::*;
-use s3lite::vendor::context::Background;
+use s3lite_ctx::Ctx;
 use std::path::{Path, PathBuf};
 
 fn extract() -> (TempDir, Vec<PathBuf>) {
@@ -41,7 +41,7 @@ fn read_inline_object(drives: &[PathBuf], rel: &str) -> Option<Vec<u8>> {
         return None;
     }
     let (fi, _) = found[0].clone();
-    let e = NewErasure(&Background(), fi.Erasure.DataBlocks, fi.Erasure.ParityBlocks, fi.Erasure.BlockSize).ok()?;
+    let e = NewErasure(&Ctx::background(), fi.Erasure.DataBlocks, fi.Erasure.ParityBlocks, fi.Erasure.BlockSize).ok()?;
     shards.resize(fi.Erasure.DataBlocks + fi.Erasure.ParityBlocks, Vec::new());
     for (f, inline) in &found {
         let raw = inline.as_ref()?;

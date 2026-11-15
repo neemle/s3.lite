@@ -2,7 +2,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::internal::crypto;
 use crate::internal::event;
 use crate::internal::http as xhttp;
@@ -20,7 +20,7 @@ pub struct EventNotifier {
 }
 
 // NewEventNotifier - creates new event notification object.
-pub fn NewEventNotifier(ctx: &Context) -> EventNotifier {
+pub fn NewEventNotifier(ctx: &Ctx) -> EventNotifier {
     // targetList/bucketRulesMap/bucketRemoteTargetRulesMap are populated by NotificationSys.InitBucketTargets()
     EventNotifier {
         RWMutex: RWMutex::new(()),
@@ -76,7 +76,7 @@ impl EventNotifier {
     }
 
     // InitBucketTargets - initializes event notification system from notification.xml of all buckets.
-    pub async fn InitBucketTargets(&self, ctx: &Context, objAPI: Option<Arc<dyn ObjectLayer>>) -> Result<()> {
+    pub async fn InitBucketTargets(&self, ctx: &Ctx, objAPI: Option<Arc<dyn ObjectLayer>>) -> Result<()> {
         let evnot = self;
         if objAPI.is_none() {
             return Err(PeerError::ServerNotInitialized.into());

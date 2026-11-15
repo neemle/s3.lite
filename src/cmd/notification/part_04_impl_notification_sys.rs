@@ -12,13 +12,13 @@ use crate::madmin;
 use crate::pkg::net as xnet;
 use crate::pkg::sync::errgroup;
 use crate::pkg::workers;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
 use super::*;
 
 impl NotificationSys {
     // GetLocks - makes GetLocks RPC call on all peers.
-    pub async fn GetLocks(&self, ctx: &Context, r: &http::Request) -> Vec<Option<PeerLocks>> {
+    pub async fn GetLocks(&self, ctx: &Ctx, r: &http::Request) -> Vec<Option<PeerLocks>> {
         let sys = self;
         let locksResp: Arc<Mutex<Vec<Option<PeerLocks>>>> = Arc::new(Mutex::new((0..sys.peerClients.len()).map(|_| None).collect()));
         let g = errgroup::WithNErrs(sys.peerClients.len());
@@ -52,7 +52,7 @@ impl NotificationSys {
     }
 
     // LoadBucketMetadata - calls LoadBucketMetadata call on all peers
-    pub async fn LoadBucketMetadata(&self, ctx: &Context, bucketName: &str) {
+    pub async fn LoadBucketMetadata(&self, ctx: &Ctx, bucketName: &str) {
         let sys = self;
         let ng = WithNPeers(sys.peerClients.len());
         for (idx, client) in sys.peerClients.iter().enumerate() {
@@ -75,7 +75,7 @@ impl NotificationSys {
     }
 
     // DeleteBucketMetadata - calls DeleteBucketMetadata call on all peers
-    pub async fn DeleteBucketMetadata(&self, ctx: &Context, bucketName: &str) {
+    pub async fn DeleteBucketMetadata(&self, ctx: &Ctx, bucketName: &str) {
         let sys = self;
         currentReplicationStats().Delete(bucketName);
         globalBucketMetadataSys.Remove(&[bucketName.to_string()]);
@@ -106,7 +106,7 @@ impl NotificationSys {
     }
 
     // GetClusterAllBucketStats - returns bucket stats for all buckets from all remote peers.
-    pub async fn GetClusterAllBucketStats(&self, ctx: &Context) -> Vec<BucketStatsMap> {
+    pub async fn GetClusterAllBucketStats(&self, ctx: &Ctx) -> Vec<BucketStatsMap> {
         let sys = self;
         let ng = WithNPeers(sys.peerClients.len()).WithRetries(1);
         let replicationStats: Arc<Mutex<Vec<BucketStatsMap>>> = Arc::new(Mutex::new((0..sys.peerClients.len()).map(|_| BucketStatsMap::default()).collect()));
@@ -151,7 +151,7 @@ impl NotificationSys {
     }
 
     // GetClusterBucketStats - calls GetClusterBucketStats call on all peers for a cluster statistics view.
-    pub async fn GetClusterBucketStats(&self, ctx: &Context, bucketName: &str) -> Vec<BucketStats> {
+    pub async fn GetClusterBucketStats(&self, ctx: &Ctx, bucketName: &str) -> Vec<BucketStats> {
         let sys = self;
         let ng = WithNPeers(sys.peerClients.len()).WithRetries(1);
         let bucketStats: Arc<Mutex<Vec<BucketStats>>> = Arc::new(Mutex::new((0..sys.peerClients.len()).map(|_| BucketStats::default()).collect()));
@@ -189,7 +189,7 @@ impl NotificationSys {
     }
 
     // GetClusterSiteMetrics - calls GetClusterSiteMetrics call on all peers for a cluster statistics view.
-    pub async fn GetClusterSiteMetrics(&self, ctx: &Context) -> Vec<SRMetricsSummary> {
+    pub async fn GetClusterSiteMetrics(&self, ctx: &Ctx) -> Vec<SRMetricsSummary> {
         let sys = self;
         let ng = WithNPeers(sys.peerClients.len()).WithRetries(1);
         let siteStats: Arc<Mutex<Vec<SRMetricsSummary>>> = Arc::new(Mutex::new((0..sys.peerClients.len()).map(|_| SRMetricsSummary::default()).collect()));
@@ -220,7 +220,7 @@ impl NotificationSys {
     }
 
     // ReloadPoolMeta reloads on disk updates on pool metadata
-    pub async fn ReloadPoolMeta(&self, ctx: &Context) {
+    pub async fn ReloadPoolMeta(&self, ctx: &Ctx) {
         let sys = self;
         let ng = WithNPeers(sys.peerClients.len());
         for (idx, client) in sys.peerClients.iter().enumerate() {
@@ -244,7 +244,7 @@ impl NotificationSys {
 
     // DeleteUploadID notifies all the s3.lite nodes to remove the
     // given uploadID from cache
-    pub async fn DeleteUploadID(&self, ctx: &Context, uploadID: &str) {
+    pub async fn DeleteUploadID(&self, ctx: &Ctx, uploadID: &str) {
         let sys = self;
         let ng = WithNPeers(sys.peerClients.len());
         for (idx, client) in sys.peerClients.iter().enumerate() {
@@ -268,7 +268,7 @@ impl NotificationSys {
 
     // StopRebalance notifies all s3.lite nodes to signal any ongoing rebalance
     // goroutine to stop.
-    pub async fn StopRebalance(&self, ctx: &Context) {
+    pub async fn StopRebalance(&self, ctx: &Ctx) {
         let sys = self;
         let objAPI = newObjectLayerFn();
         let Some(objAPI) = objAPI else {
@@ -304,7 +304,7 @@ impl NotificationSys {
     // LoadRebalanceMeta notifies all peers to load rebalance.bin from object layer.
     // Note: Only peers participating in rebalance operation, namely the first node
     // in each pool will load rebalance.bin.
-    pub async fn LoadRebalanceMeta(&self, ctx: &Context, startRebalance: bool) {
+    pub async fn LoadRebalanceMeta(&self, ctx: &Ctx, startRebalance: bool) {
         let sys = self;
         let ng = WithNPeers(sys.peerClients.len());
         for (idx, client) in sys.peerClients.iter().enumerate() {
@@ -328,7 +328,7 @@ impl NotificationSys {
 
     // LoadTransitionTierConfig notifies remote peers to load their remote tier
     // configs from config store.
-    pub async fn LoadTransitionTierConfig(&self, ctx: &Context) {
+    pub async fn LoadTransitionTierConfig(&self, ctx: &Ctx) {
         let sys = self;
         let ng = WithNPeers(sys.peerClients.len());
         for (idx, client) in sys.peerClients.iter().enumerate() {
@@ -351,7 +351,7 @@ impl NotificationSys {
     }
 
     // GetCPUs - Get all CPU information.
-    pub async fn GetCPUs(&self, ctx: &Context) -> Vec<madmin::CPUs> {
+    pub async fn GetCPUs(&self, ctx: &Ctx) -> Vec<madmin::CPUs> {
         let sys = self;
         let reply: Arc<Mutex<Vec<madmin::CPUs>>> = Arc::new(Mutex::new((0..sys.peerClients.len()).map(|_| madmin::CPUs::default()).collect()));
 

@@ -10,7 +10,7 @@ use parking_lot::{Mutex, RwLock};
 use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::internal::bpool;
 use crate::internal::cachevalue;
 use crate::internal::grid;
@@ -24,8 +24,8 @@ use super::*;
 impl storageRESTClient {
 
     // WriteAll - write all data to a file.
-    pub async fn WriteAll(&self, ctx: &Context, volume: String, path: String, b: Vec<u8>) -> Result<()> {
-        let ctx: Context = ctx.clone();
+    pub async fn WriteAll(&self, ctx: &Ctx, volume: String, path: String, b: Vec<u8>) -> Result<()> {
+        let ctx: Ctx = ctx.clone();
         let (ctx, cancel) = context_WithTimeout(&ctx, globalDriveConfig.read().GetMaxTimeout());
 
         storageWriteAllRPC
@@ -45,8 +45,8 @@ impl storageRESTClient {
     }
 
     // CheckParts - stat all file parts.
-    pub async fn CheckParts(&self, ctx: &Context, volume: String, path: String, fi: FileInfo) -> Result<Box<CheckPartsResp>> {
-        let ctx: Context = ctx.clone();
+    pub async fn CheckParts(&self, ctx: &Ctx, volume: String, path: String, fi: FileInfo) -> Result<Box<CheckPartsResp>> {
+        let ctx: Ctx = ctx.clone();
         let resp: Arc<Mutex<Option<Box<CheckPartsResp>>>> = Arc::new(Mutex::new(None));
         let mut st = match storageCheckPartsRPC
             .Call(
@@ -80,7 +80,7 @@ impl storageRESTClient {
     // RenameData - rename source path to destination path atomically, metadata and data file.
     pub async fn RenameData(
         &self,
-        ctx: &Context,
+        ctx: &Ctx,
         srcVolume: String,
         srcPath: String,
         fi: FileInfo,
@@ -88,7 +88,7 @@ impl storageRESTClient {
         dstPath: String,
         opts: RenameOptions,
     ) -> Result<RenameDataResp> {
-        let ctx: Context = ctx.clone();
+        let ctx: Ctx = ctx.clone();
         let has_data = fi.Data.is_some();
         let params = RenameDataHandlerParams {
             DiskID: self.diskID.read().clone(),

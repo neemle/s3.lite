@@ -3,7 +3,7 @@ use crate::cmd::*;
 use crate::madmin;
 use crate::s3_client::pkg::tags;
 use crate::prelude::*;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
@@ -152,16 +152,16 @@ pub trait ObjectLayer: Send + Sync {
     // lockObjects locks several objects together, see erasureServerPools.
     async fn lockObjects(
         &self,
-        ctx: &Context,
+        ctx: &Ctx,
         reqs: &[objectLockRequest],
     ) -> Result<(LockContext, Box<dyn FnOnce() + Send>)>;
-    async fn prepareCopyObject(&self, ctx: &Context, spec: CopySpec<'_>) -> Result<copyObjectPlan>;
+    async fn prepareCopyObject(&self, ctx: &Ctx, spec: CopySpec<'_>) -> Result<copyObjectPlan>;
 
     // Storage operations.
-    async fn Shutdown(&self, ctx: &Context) -> Result<()>;
+    async fn Shutdown(&self, ctx: &Ctx) -> Result<()>;
     async fn NSScanner(
         &self,
-        ctx: &Context,
+        ctx: &Ctx,
         updates: tokio::sync::mpsc::Sender<DataUsageInfo>,
         wantCycle: u32,
         scanMode: madmin::HealScanMode,
@@ -169,21 +169,21 @@ pub trait ObjectLayer: Send + Sync {
     fn BackendInfo(&self) -> madmin::BackendInfo;
     // Only returns true for deployments which use CRCMOD as its object distribution algorithm.
     fn Legacy(&self) -> bool;
-    async fn StorageInfo(&self, ctx: &Context, metrics: bool) -> StorageInfo;
-    async fn LocalStorageInfo(&self, ctx: &Context, metrics: bool) -> StorageInfo;
+    async fn StorageInfo(&self, ctx: &Ctx, metrics: bool) -> StorageInfo;
+    async fn LocalStorageInfo(&self, ctx: &Ctx, metrics: bool) -> StorageInfo;
 
     // Bucket operations.
-    async fn MakeBucket(&self, ctx: &Context, bucket: &str, opts: MakeBucketOptions) -> Result<()>;
-    async fn GetBucketInfo(&self, ctx: &Context, bucket: &str, opts: BucketOptions) -> Result<BucketInfo>;
-    async fn ListBuckets(&self, ctx: &Context, opts: BucketOptions) -> Result<Vec<BucketInfo>>;
-    async fn DeleteBucket(&self, ctx: &Context, bucket: &str, opts: DeleteBucketOptions) -> Result<()>;
-    async fn ListObjects(&self, ctx: &Context, args: ListObjectsArgs<'_>) -> Result<ListObjectsInfo>;
-    async fn ListObjectsV2(&self, ctx: &Context, args: ListObjectsV2Args<'_>) -> Result<ListObjectsV2Info>;
-    async fn ListObjectVersions(&self, ctx: &Context, args: ListVersionsArgs<'_>) -> Result<ListObjectVersionsInfo>;
+    async fn MakeBucket(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()>;
+    async fn GetBucketInfo(&self, ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo>;
+    async fn ListBuckets(&self, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>>;
+    async fn DeleteBucket(&self, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()>;
+    async fn ListObjects(&self, ctx: &Ctx, args: ListObjectsArgs<'_>) -> Result<ListObjectsInfo>;
+    async fn ListObjectsV2(&self, ctx: &Ctx, args: ListObjectsV2Args<'_>) -> Result<ListObjectsV2Info>;
+    async fn ListObjectVersions(&self, ctx: &Ctx, args: ListVersionsArgs<'_>) -> Result<ListObjectVersionsInfo>;
     // Walk lists all objects including versions, delete markers.
     async fn Walk(
         &self,
-        ctx: &Context,
+        ctx: &Ctx,
         scope: BucketPrefix<'_>,
         results: tokio::sync::mpsc::Sender<itemOrErr<ObjectInfo>>,
         opts: WalkOptions,
@@ -199,33 +199,33 @@ pub trait ObjectLayer: Send + Sync {
     // function MUST NOT return a non-nil ReadCloser.
     async fn GetObjectNInfo(
         &self,
-        ctx: &Context,
+        ctx: &Ctx,
         obj: ObjectRef<'_>,
         req: ReadRequest,
         opts: ObjectOptions,
     ) -> Result<GetObjectReader>;
-    async fn GetObjectInfo(&self, ctx: &Context, bucket: &str, object: &str, opts: ObjectOptions)
+    async fn GetObjectInfo(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions)
         -> Result<ObjectInfo>;
     async fn PutObject(
         &self,
-        ctx: &Context,
+        ctx: &Ctx,
         obj: ObjectRef<'_>,
         data: PutObjReader,
         opts: ObjectOptions,
     ) -> Result<ObjectInfo>;
-    async fn CopyObject(&self, ctx: &Context, spec: CopySpec<'_>) -> Result<ObjectInfo>;
-    async fn DeleteObject(&self, ctx: &Context, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo>;
+    async fn CopyObject(&self, ctx: &Ctx, spec: CopySpec<'_>) -> Result<ObjectInfo>;
+    async fn DeleteObject(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo>;
     async fn DeleteObjects(
         &self,
-        ctx: &Context,
+        ctx: &Ctx,
         bucket: &str,
         objects: Vec<ObjectToDelete>,
         opts: ObjectOptions,
     ) -> (Vec<DeletedObject>, Vec<Option<Error>>);
-    async fn TransitionObject(&self, ctx: &Context, bucket: &str, object: &str, opts: ObjectOptions) -> Result<()>;
+    async fn TransitionObject(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<()>;
     async fn RestoreTransitionedObject(
         &self,
-        ctx: &Context,
+        ctx: &Ctx,
         bucket: &str,
         object: &str,
         opts: ObjectOptions,
@@ -233,46 +233,46 @@ pub trait ObjectLayer: Send + Sync {
     // restoreRequest records a POST restore on a version, see erasureServerPools.
     async fn restoreRequest(
         &self,
-        ctx: &Context,
+        ctx: &Ctx,
         obj: ObjectRef<'_>,
         opts: ObjectOptions,
         target: ObjectInfo,
     ) -> Result<restoreRequestStatus>;
 
     // Multipart operations.
-    async fn ListMultipartUploads(&self, ctx: &Context, args: ListUploadsArgs<'_>) -> Result<ListMultipartsInfo>;
+    async fn ListMultipartUploads(&self, ctx: &Ctx, args: ListUploadsArgs<'_>) -> Result<ListMultipartsInfo>;
     async fn NewMultipartUpload(
         &self,
-        ctx: &Context,
+        ctx: &Ctx,
         bucket: &str,
         object: &str,
         opts: ObjectOptions,
     ) -> Result<NewMultipartUploadResult>;
-    async fn CopyObjectPart(&self, ctx: &Context, spec: CopyPartSpec<'_>) -> Result<PartInfo>;
+    async fn CopyObjectPart(&self, ctx: &Ctx, spec: CopyPartSpec<'_>) -> Result<PartInfo>;
     async fn PutObjectPart(
         &self,
-        ctx: &Context,
+        ctx: &Ctx,
         part: PartRef<'_>,
         data: PutObjReader,
         opts: ObjectOptions,
     ) -> Result<PartInfo>;
     async fn GetMultipartInfo(
         &self,
-        ctx: &Context,
+        ctx: &Ctx,
         upload: UploadRef<'_>,
         opts: ObjectOptions,
     ) -> Result<MultipartInfo>;
     async fn ListObjectParts(
         &self,
-        ctx: &Context,
+        ctx: &Ctx,
         upload: UploadRef<'_>,
         page: PartsPage,
         opts: ObjectOptions,
     ) -> Result<ListPartsInfo>;
-    async fn AbortMultipartUpload(&self, ctx: &Context, upload: UploadRef<'_>, opts: ObjectOptions) -> Result<()>;
+    async fn AbortMultipartUpload(&self, ctx: &Ctx, upload: UploadRef<'_>, opts: ObjectOptions) -> Result<()>;
     async fn CompleteMultipartUpload(
         &self,
-        ctx: &Context,
+        ctx: &Ctx,
         upload: UploadRef<'_>,
         uploadedParts: Vec<CompletePart>,
         opts: ObjectOptions,
@@ -283,44 +283,44 @@ pub trait ObjectLayer: Send + Sync {
     fn SetDriveCounts(&self) -> Vec<i32>; // list of erasure stripe size for each pool in order.
 
     // Healing operations.
-    async fn HealFormat(&self, ctx: &Context, dryRun: bool) -> Result<madmin::HealResultItem>;
-    async fn HealBucket(&self, ctx: &Context, bucket: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem>;
+    async fn HealFormat(&self, ctx: &Ctx, dryRun: bool) -> Result<madmin::HealResultItem>;
+    async fn HealBucket(&self, ctx: &Ctx, bucket: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem>;
     async fn HealObject(
         &self,
-        ctx: &Context,
+        ctx: &Ctx,
         obj: ObjectRef<'_>,
         versionID: &str,
         opts: madmin::HealOpts,
     ) -> (madmin::HealResultItem, Option<Error>); // like Go, the result accompanies a failure (bucket/object of the item)
     async fn HealObjects(
         &self,
-        ctx: &Context,
+        ctx: &Ctx,
         scope: BucketPrefix<'_>,
         opts: madmin::HealOpts,
         f: HealObjectFn,
     ) -> Result<()>;
     async fn CheckAbandonedParts(
         &self,
-        ctx: &Context,
+        ctx: &Ctx,
         bucket: &str,
         object: &str,
         opts: madmin::HealOpts,
     ) -> Result<()>;
 
     // Returns health of the backend
-    async fn Health(&self, ctx: &Context, opts: HealthOptions) -> HealthResult;
+    async fn Health(&self, ctx: &Ctx, opts: HealthOptions) -> HealthResult;
 
     // Metadata operations
     async fn PutObjectMetadata(
         &self,
-        ctx: &Context,
+        ctx: &Ctx,
         bucket: &str,
         object: &str,
         opts: ObjectOptions,
     ) -> Result<ObjectInfo>;
     async fn DecomTieredObject(
         &self,
-        ctx: &Context,
+        ctx: &Ctx,
         obj: ObjectRef<'_>,
         fi: FileInfo,
         opts: ObjectOptions,
@@ -329,21 +329,21 @@ pub trait ObjectLayer: Send + Sync {
     // ObjectTagging operations
     async fn PutObjectTags(
         &self,
-        ctx: &Context,
+        ctx: &Ctx,
         obj: ObjectRef<'_>,
         tags: &str,
         opts: ObjectOptions,
     ) -> Result<ObjectInfo>;
     async fn GetObjectTags(
         &self,
-        ctx: &Context,
+        ctx: &Ctx,
         bucket: &str,
         object: &str,
         opts: ObjectOptions,
     ) -> Result<Option<tags::Tags>>;
     async fn DeleteObjectTags(
         &self,
-        ctx: &Context,
+        ctx: &Ctx,
         bucket: &str,
         object: &str,
         opts: ObjectOptions,

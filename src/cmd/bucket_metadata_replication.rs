@@ -2,7 +2,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use crate::vendor::context;
+use s3lite_ctx::Ctx;
 use crate::vendor::json; // encoding/json
 use crate::vendor::time;
 use crate::s3_client::pkg::tags;
@@ -282,7 +282,7 @@ impl AsObjLayer for Arc<dyn ObjectLayer> {
     fn as_obj_layer(&self) -> &dyn ObjectLayer { &**self }
 }
 
-pub async fn ensureBucketMetadataCreated(ctx: &context::Context, obj: &(impl AsObjLayer + ?Sized), meta: &mut BucketMetadata) -> Result<()> {
+pub async fn ensureBucketMetadataCreated(ctx: &Ctx, obj: &(impl AsObjLayer + ?Sized), meta: &mut BucketMetadata) -> Result<()> {
     let obj = obj.as_obj_layer();
     if !meta.Created.IsZero() {
         return Ok(());

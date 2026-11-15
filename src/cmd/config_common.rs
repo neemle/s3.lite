@@ -3,14 +3,14 @@
 use super::*;
 use crate::prelude::*;
 use crate::internal::hash;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::vendor::io;
 use crate::vendor::net_http as http;
 
 // ConfigError::NotFound lives in crate s3lite-etcd (re-exported by cmd::etcd).
 
-pub async fn readConfigWithMetadata(ctx: &Context, store: &dyn objectIO, configFile: &str, opts: ObjectOptions) -> Result<(Vec<u8>, ObjectInfo)> {
-    let mut r = match store.GetObjectNInfo(ctx, sysMetaBucket, configFile, None, http::Header::default(), opts).await {
+pub async fn readConfigWithMetadata(ctx: &Ctx, store: &dyn objectIO, configFile: &str, opts: ObjectOptions) -> Result<(Vec<u8>, ObjectInfo)> {
+    let mut r = match store.GetObjectNInfo(&ctx.to_token(), sysMetaBucket, configFile, None, http::Header::default(), opts).await {
         Ok(r) => r,
         Err(err) => {
             if isErrObjectNotFound(&err) {
@@ -41,11 +41,11 @@ pub async fn readConfigWithMetadata(ctx: &Context, store: &dyn objectIO, configF
 #[async_trait::async_trait]
 impl<T: ObjectLayer + ?Sized> objectIO for T {
     async fn GetObjectNInfo(&self, ctx: &tokio_util::sync::CancellationToken, bucket: &str, object: &str, rs: Option<HTTPRangeSpec>, h: http::Header, opts: ObjectOptions) -> Result<GetObjectReader> {
-        let ctx = Context::from(ctx);
+        let ctx = Ctx::from(ctx);
         ObjectLayer::GetObjectNInfo(self, &ctx, ObjectRef::new(bucket, object), ReadRequest { rs, h }, opts).await
     }
     async fn PutObject(&self, ctx: &tokio_util::sync::CancellationToken, bucket: &str, object: &str, data: &mut PutObjReader, opts: ObjectOptions) -> Result<ObjectInfo> {
-        let ctx = Context::from(ctx);
+        let ctx = Ctx::from(ctx);
         let owned = PutObjReader {
             Reader: data.Reader.take(),
             rawReader: data.rawReader.take(),
@@ -56,24 +56,24 @@ impl<T: ObjectLayer + ?Sized> objectIO for T {
     }
 }
 
-pub async fn readConfig(ctx: &Context, store: &dyn objectIO, configFile: &str) -> Result<Vec<u8>> {
+pub async fn readConfig(ctx: &Ctx, store: &dyn objectIO, configFile: &str) -> Result<Vec<u8>> {
     let (buf, _) = readConfigWithMetadata(ctx, store, configFile, ObjectOptions::default()).await?;
     Ok(buf)
 }
 
 #[async_trait::async_trait]
 pub trait objectDeleter: Send + Sync {
-    async fn DeleteObject(&self, ctx: &Context, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo>;
+    async fn DeleteObject(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo>;
 }
 
 #[async_trait::async_trait]
 impl<T: ObjectLayer + ?Sized> objectDeleter for T {
-    async fn DeleteObject(&self, ctx: &Context, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+    async fn DeleteObject(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
         ObjectLayer::DeleteObject(self, ctx, bucket, object, opts).await
     }
 }
 
-pub async fn deleteConfig(ctx: &Context, objAPI: &dyn objectDeleter, configFile: &str) -> Result<()> {
+pub async fn deleteConfig(ctx: &Ctx, objAPI: &dyn objectDeleter, configFile: &str) -> Result<()> {
     let r = objAPI.DeleteObject(ctx, sysMetaBucket, configFile, ObjectOptions {
         DeletePrefix: true,
         DeletePrefixObject: true, // use prefix delete on exact object (this is an optimization to avoid fan-out calls)
@@ -88,19 +88,19 @@ pub async fn deleteConfig(ctx: &Context, objAPI: &dyn objectDeleter, configFile:
     Ok(())
 }
 
-pub async fn saveConfigWithOpts(ctx: &Context, store: &dyn objectIO, configFile: &str, data: &[u8], opts: ObjectOptions) -> Result<()> {
+pub async fn saveConfigWithOpts(ctx: &Ctx, store: &dyn objectIO, configFile: &str, data: &[u8], opts: ObjectOptions) -> Result<()> {
     let hashReader = hash::NewReader(ctx, Box::new(hash::PlainReader(Box::new(std::io::Cursor::new(data.to_vec())))), data.len() as i64, "", &getSHA256Hash(data), data.len() as i64)?;
 
     let mut putReader = NewPutObjReader(Arc::new(hashReader));
-    store.PutObject(ctx, sysMetaBucket, configFile, &mut putReader, opts).await?;
+    store.PutObject(&ctx.to_token(), sysMetaBucket, configFile, &mut putReader, opts).await?;
     Ok(())
 }
 
-pub async fn saveConfig(ctx: &Context, store: &dyn objectIO, configFile: &str, data: &[u8]) -> Result<()> {
+pub async fn saveConfig(ctx: &Ctx, store: &dyn objectIO, configFile: &str, data: &[u8]) -> Result<()> {
     saveConfigWithOpts(ctx, store, configFile, data, ObjectOptions { MaxParity: true, ..Default::default() }).await
 }
 
-pub async fn checkConfig(ctx: &Context, objAPI: &dyn ObjectLayer, configFile: &str) -> Result<()> {
+pub async fn checkConfig(ctx: &Ctx, objAPI: &dyn ObjectLayer, configFile: &str) -> Result<()> {
     if let Err(err) = objAPI.GetObjectInfo(ctx, sysMetaBucket, configFile, ObjectOptions::default()).await {
         // Treat object not found as config not found.
         if isErrObjectNotFound(&err) {

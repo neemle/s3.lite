@@ -6,7 +6,6 @@ use crate::vendor::errors;
 use crate::vendor::mux;
 use crate::vendor::net_http::Request;
 use crate::madmin;
-use crate::vendor::context::Context;
 use crate::s3_client::pkg::set;
 use crate::internal::config;
 use crate::internal::config::identity::ldap as cfgldap;

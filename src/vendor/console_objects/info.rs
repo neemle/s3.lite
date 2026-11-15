@@ -44,7 +44,7 @@ impl Layer {
     /// admin_info gathers servers, drives and usage; whatever is unknown stays zero.
     pub async fn admin_info(&self) -> BackendResult<AdminInfo> {
         let storage = self.obj.StorageInfo(&self.ctx, false).await;
-        let usage = loadDataUsageFromBackend(&self.ctx, self.obj.clone()).await.unwrap_or_default();
+        let usage = loadDataUsageFromBackend(&self.ctx.to_token(), self.obj.clone()).await.unwrap_or_default();
         let backend = &storage.Backend;
         Ok(AdminInfo {
             buckets: self.list_buckets().await.map(|b| b.len() as u64).unwrap_or(usage.BucketsCount),

@@ -7,7 +7,7 @@ use once_cell::sync::Lazy;
 use parking_lot::{Mutex as PLMutex, RwLock as PLRwLock};
 use sha2::{Digest, Sha256};
 use crate::vendor::cli;
-use crate::vendor::context::{self, Context, CancelFunc};
+use s3lite_ctx::Ctx;
 use crate::madmin;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::credentials;
@@ -38,8 +38,8 @@ pub fn setGlobalInternodeInterface(interfaceName: &str) {
             if host.parse::<std::net::IpAddr>().is_ok() {
                 ip = host.clone();
             } else {
-                let (ctx, cancel) = context::WithTimeout(&context::Background(), Duration::from_secs(2));
-                let _cancel = scopeguard::guard((), |_| { cancel(); });
+                let ctx = Ctx::background().with_timeout(Duration::from_secs(2));
+                let _cancel = scopeguard::guard((), |_| { ctx.cancel(); });
 
                 // TODO(port): globalDNSCache.LookupHost is async in Rust
                 let haddrs = s3lite_rt::block_on(globalDNSCache.LookupHost(&ctx, &host));
@@ -71,8 +71,8 @@ pub fn getServerListenAddrs() -> Vec<String> {
     }
     let (host, _) = mustSplitHostPort(&globalSrvAddr.read());
     if host != "" {
-        let (ctx, cancel) = context::WithTimeout(&context::Background(), Duration::from_secs(2));
-        let _cancel = scopeguard::guard((), |_| { cancel(); });
+        let ctx = Ctx::background().with_timeout(Duration::from_secs(2));
+        let _cancel = scopeguard::guard((), |_| { ctx.cancel(); });
 
         // TODO(port): globalDNSCache.LookupHost is async in Rust
         let haddrs = s3lite_rt::block_on(globalDNSCache.LookupHost(&ctx, &host));

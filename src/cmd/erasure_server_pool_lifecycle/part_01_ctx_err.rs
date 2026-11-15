@@ -4,8 +4,7 @@ use crate::prelude::*;
 use once_cell::sync::Lazy;
 use chrono::{DateTime, Utc};
 use sha2::{Digest, Sha256};
-use crate::vendor::context::Context;
-use crate::vendor::context;
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock as objectlock;
@@ -16,8 +15,8 @@ use super::*;
  // Go stdlib errors: Is
 
 // Go ctx.Err(): the context here is a CancellationToken
-pub(super) fn ctx_Err(ctx: &Context) -> Option<Error> {
-    ctx.Err()
+pub(super) fn ctx_Err(ctx: &Ctx) -> Option<Error> {
+    ctx.err().map(Into::into)
 }
 
 // time.Time.IsZero(): year 1, Jan 1 00:00:00 UTC
@@ -62,7 +61,7 @@ impl erasureObjects {
     // version that some drive shows without such a revision, or too many
     // unreadable drives, could hide what an expiry must not delete. Free
     // versions are tier GC records and do not count.
-    pub async fn objectVersions(&self, ctx: &Context, bucket: &str, object: &str) -> Result<Vec<FileInfo>> {
+    pub async fn objectVersions(&self, ctx: &Ctx, bucket: &str, object: &str) -> Result<Vec<FileInfo>> {
         let disks = self.getDisks();
         let (rawFileInfos, errs) = readAllRawFileInfo(&disks, bucket, object, false).await;
         let majority = disks.len() / 2 + 1;

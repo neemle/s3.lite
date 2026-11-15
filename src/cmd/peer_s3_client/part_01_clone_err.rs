@@ -7,7 +7,7 @@ use once_cell::sync::Lazy;
 use crate::madmin;
 use crate::internal::grid;
 use crate::pkg::sync::errgroup;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use super::*;
 
@@ -20,11 +20,11 @@ pub static errPeerOffline: crate::vendor::errors::SentinelErr = crate::vendor::e
 
 #[async_trait]
 pub trait peerS3Client: Send + Sync {
-    async fn ListBuckets(&self, ctx: &Context, opts: BucketOptions) -> Result<Vec<BucketInfo>>;
-    async fn HealBucket(&self, ctx: &Context, bucket: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem>;
-    async fn GetBucketInfo(&self, ctx: &Context, bucket: &str, opts: BucketOptions) -> Result<BucketInfo>;
-    async fn MakeBucket(&self, ctx: &Context, bucket: &str, opts: MakeBucketOptions) -> Result<()>;
-    async fn DeleteBucket(&self, ctx: &Context, bucket: &str, opts: DeleteBucketOptions) -> Result<()>;
+    async fn ListBuckets(&self, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>>;
+    async fn HealBucket(&self, ctx: &Ctx, bucket: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem>;
+    async fn GetBucketInfo(&self, ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo>;
+    async fn MakeBucket(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()>;
+    async fn DeleteBucket(&self, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()>;
 
     fn GetHost(&self) -> String;
     fn SetPools(&self, p: Vec<i64>);
@@ -54,27 +54,27 @@ impl localPeerS3Client {
         l.pools.lock().clone()
     }
 
-    pub async fn ListBuckets(&self, ctx: &Context, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
+    pub async fn ListBuckets(&self, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
         let l = self;
         listBucketsLocal(ctx, opts).await
     }
 
-    pub async fn HealBucket(&self, ctx: &Context, bucket: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
+    pub async fn HealBucket(&self, ctx: &Ctx, bucket: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
         let l = self;
         healBucketLocal(ctx, bucket, opts).await
     }
 
-    pub async fn GetBucketInfo(&self, ctx: &Context, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
+    pub async fn GetBucketInfo(&self, ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
         let l = self;
         getBucketInfoLocal(ctx, bucket, opts).await
     }
 
-    pub async fn MakeBucket(&self, ctx: &Context, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
+    pub async fn MakeBucket(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
         let l = self;
         makeBucketLocal(ctx, bucket, opts).await
     }
 
-    pub async fn DeleteBucket(&self, ctx: &Context, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
+    pub async fn DeleteBucket(&self, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
         let l = self;
         deleteBucketLocal(ctx, bucket, opts).await
     }
@@ -82,19 +82,19 @@ impl localPeerS3Client {
 
 #[async_trait]
 impl peerS3Client for localPeerS3Client {
-    async fn ListBuckets(&self, ctx: &Context, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
+    async fn ListBuckets(&self, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
         localPeerS3Client::ListBuckets(self, ctx, opts).await
     }
-    async fn HealBucket(&self, ctx: &Context, bucket: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
+    async fn HealBucket(&self, ctx: &Ctx, bucket: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
         localPeerS3Client::HealBucket(self, ctx, bucket, opts).await
     }
-    async fn GetBucketInfo(&self, ctx: &Context, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
+    async fn GetBucketInfo(&self, ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
         localPeerS3Client::GetBucketInfo(self, ctx, bucket, opts).await
     }
-    async fn MakeBucket(&self, ctx: &Context, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
+    async fn MakeBucket(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
         localPeerS3Client::MakeBucket(self, ctx, bucket, opts).await
     }
-    async fn DeleteBucket(&self, ctx: &Context, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
+    async fn DeleteBucket(&self, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
         localPeerS3Client::DeleteBucket(self, ctx, bucket, opts).await
     }
     fn GetHost(&self) -> String {
@@ -134,7 +134,7 @@ pub fn NewS3PeerSys(endpoints: &EndpointServerPools) -> S3PeerSys {
 
 impl S3PeerSys {
     // HealBucket - heals buckets at node level
-    pub async fn HealBucket(&self, ctx: &Context, bucket: &str, mut opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
+    pub async fn HealBucket(&self, ctx: &Ctx, bucket: &str, mut opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
         let sys = self;
         let ignored: Vec<&dyn crate::vendor::errors::ErrTarget> = bucketOpIgnoredErrs.iter().map(|e| e as &dyn crate::vendor::errors::ErrTarget).collect();
         let g = errgroup::WithNErrs(sys.peerClients.len());
@@ -234,7 +234,7 @@ impl S3PeerSys {
     // ListBuckets lists buckets across all nodes and returns a consistent view:
     //   - Return an error when a pool cannot return N/2+1 valid bucket information
     //   - For each pool, check if the bucket exists in N/2+1 nodes before including it in the final result
-    pub async fn ListBuckets(&self, ctx: &Context, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
+    pub async fn ListBuckets(&self, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
         let sys = self;
         let ignored: Vec<&dyn crate::vendor::errors::ErrTarget> = bucketOpIgnoredErrs.iter().map(|e| e as &dyn crate::vendor::errors::ErrTarget).collect();
         let g = errgroup::WithNErrs(sys.peerClients.len());
@@ -327,7 +327,7 @@ impl S3PeerSys {
     }
 
     // GetBucketInfo returns bucket stat info about bucket on disk across all peers
-    pub async fn GetBucketInfo(&self, ctx: &Context, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
+    pub async fn GetBucketInfo(&self, ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
         let sys = self;
         let ignored: Vec<&dyn crate::vendor::errors::ErrTarget> = bucketOpIgnoredErrs.iter().map(|e| e as &dyn crate::vendor::errors::ErrTarget).collect();
         let g = errgroup::WithNErrs(sys.peerClients.len());

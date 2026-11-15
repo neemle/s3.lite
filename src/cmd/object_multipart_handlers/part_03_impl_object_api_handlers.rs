@@ -26,7 +26,6 @@ use crate::internal::hash;
 use crate::internal::hash::sha256;
 use crate::internal::http as xhttp;
 use crate::internal::logger;
-use crate::vendor::context::Context;
 use super::*;
 
 impl objectAPIHandlers {

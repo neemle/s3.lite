@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use s3lite_rt::supervisor::spawn_supervised;
 use crate::madmin;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
 use chrono::{DateTime, Utc};
@@ -41,7 +41,7 @@ pub const nopHeal: &str = "";
 pub static errHealIdleTimeout: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("healing results were not consumed for too long");
 pub static errHealStopSignalled: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("heal stop signaled");
 
-pub fn errFnHealFromAPIErr(ctx: &Context, err: Error) -> Error {
+pub fn errFnHealFromAPIErr(ctx: &Ctx, err: Error) -> Error {
     let apiErr = toAdminAPIErr(ctx, err);
     anyhow!("Heal internal error: {}: {}", apiErr.Code, apiErr.Description)
 }
@@ -89,7 +89,7 @@ pub struct allHealStateData {
 }
 
 // newHealState - initialize global heal state management
-pub fn newHealState(ctx: Context, cleanup: bool) -> Arc<allHealState> {
+pub fn newHealState(ctx: Ctx, cleanup: bool) -> Arc<allHealState> {
     let hstate = Arc::new(allHealState {
         RWMutex: RWMutex::new(allHealStateData {
             healSeqMap: HashMap::new(),
@@ -98,7 +98,7 @@ pub fn newHealState(ctx: Context, cleanup: bool) -> Arc<allHealState> {
         }),
     });
     if cleanup {
-        let (hs, token) = (hstate.clone(), ctx.token.clone());
+        let (hs, token) = (hstate.clone(), ctx.to_token().clone());
         spawn_supervised("heal sequences cleanup", token, move || {
             let (hs, ctx) = (hs.clone(), ctx.clone());
             async move { hs.periodicHealSeqsClean(ctx).await }

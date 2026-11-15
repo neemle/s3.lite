@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 
 pub const expiryPendingTasks: &str = "expiry_pending_tasks";
@@ -21,7 +21,7 @@ pub static ilmVersionsScannedMD: LazyLock<MetricDescriptor> = LazyLock::new(|| N
 pub static ilmExpiryIncompleteTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(expiryIncompleteTotal, "Total number of ILM expiry attempts since server start that ended without removing what they addressed, by reason; tier_unsupported_skipped counts the scanner's per-drive observations of an expiry of all versions it did not queue", &["reason"]));
 
 /// loadILMMetrics - `MetricsLoaderFn` for ILM metrics.
-pub fn loadILMMetrics(_: &Context, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
+pub fn loadILMMetrics(_: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
     if let Some(expState) = globalExpiryState.read().as_ref() {
         m.Set(expiryPendingTasks, expState.PendingTasks() as f64, &[]);
     }

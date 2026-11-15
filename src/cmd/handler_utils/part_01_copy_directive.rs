@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use once_cell::sync::Lazy;
 use std::sync::atomic::Ordering;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
 use crate::vendor::net_textproto as textproto;
 use crate::madmin;
@@ -125,7 +125,7 @@ pub static userMetadataKeyPrefixes: Lazy<Vec<String>> = Lazy::new(|| vec![
 ]);
 
 // extractMetadataFromReq extracts metadata from HTTP header and HTTP queryString.
-pub fn extractMetadataFromReq(ctx: &Context, r: &mut http::Request) -> Result<HashMap<String, String>> {
+pub fn extractMetadataFromReq(ctx: &Ctx, r: &mut http::Request) -> Result<HashMap<String, String>> {
     // NOTE(port): textproto.MIMEHeader(r.Form) conversions; Form/Header assumed to deref to HashMap<String, Vec<String>>
     let mut metadata = extractMetadata(ctx, &[&textproto::MIMEHeader::from(&r.Form), &textproto::MIMEHeader::from(&r.Header)])?;
 
@@ -182,7 +182,7 @@ pub fn getRequestValues(values: &http::Header, name: &str, preferred: &str) -> (
     return (None, false);
 }
 
-pub fn extractMetadata(ctx: &Context, mimesHeader: &[&textproto::MIMEHeader]) -> Result<HashMap<String, String>> {
+pub fn extractMetadata(ctx: &Ctx, mimesHeader: &[&textproto::MIMEHeader]) -> Result<HashMap<String, String>> {
     let mut metadata: HashMap<String, String> = HashMap::new();
 
     for hdr in mimesHeader {
@@ -226,7 +226,7 @@ pub fn extractMetadata(ctx: &Context, mimesHeader: &[&textproto::MIMEHeader]) ->
 }
 
 // extractMetadata extracts metadata from map values.
-pub fn extractMetadataFromMime(ctx: &Context, v: Option<&textproto::MIMEHeader>, m: &mut HashMap<String, String>) -> Result<()> {
+pub fn extractMetadataFromMime(ctx: &Ctx, v: Option<&textproto::MIMEHeader>, m: &mut HashMap<String, String>) -> Result<()> {
     let v = match v {
         None => {
             bugLogIf(ctx, anyhow::Error::new(RequestError::InvalidArgument), &[]);
@@ -268,7 +268,7 @@ pub fn extractMetadataFromMime(ctx: &Context, v: Option<&textproto::MIMEHeader>,
 
 // extractReplicationMetadataFromMime restores replication-only metadata after the
 // caller has validated that the request is a trusted replication write.
-pub fn extractReplicationMetadataFromMime(ctx: &Context, v: Option<&textproto::MIMEHeader>, m: &mut HashMap<String, String>) -> Result<()> {
+pub fn extractReplicationMetadataFromMime(ctx: &Ctx, v: Option<&textproto::MIMEHeader>, m: &mut HashMap<String, String>) -> Result<()> {
     let v = match v {
         None => {
             bugLogIf(ctx, anyhow::Error::new(RequestError::InvalidArgument), &[]);

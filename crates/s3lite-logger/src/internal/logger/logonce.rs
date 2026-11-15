@@ -6,7 +6,7 @@ use crate::prelude::*;
 use once_cell::sync::Lazy;
 
 // LogOnce provides the function type for logger.LogOnceIf() function
-pub type LogOnce = Arc<dyn Fn(&Context, Option<&Error>, &str, &[&str]) + Send + Sync>;
+pub type LogOnce = Arc<dyn Fn(&Ctx, Option<&Error>, &str, &[&str]) + Send + Sync>;
 
 // NOTE(port): Err is kept as the message of the (unwrapped) error: anyhow::Error is not Clone.
 #[derive(Debug, Clone, Default)]
@@ -21,7 +21,7 @@ pub struct logOnceType {
 }
 
 impl logOnceType {
-    pub fn logOnceConsoleIf(&self, ctx: &Context, subsystem: &str, err: Option<&Error>, id: &str, errKind: &[&str]) {
+    pub fn logOnceConsoleIf(&self, ctx: &Ctx, subsystem: &str, err: Option<&Error>, id: &str, errKind: &[&str]) {
         let err = match err {
             None => return,
             Some(e) => e,
@@ -52,7 +52,7 @@ impl logOnceType {
     }
 
     // One log message per error.
-    pub fn logOnceIf(&self, ctx: &Context, subsystem: &str, err: Option<&Error>, id: &str, errKind: &[&str]) {
+    pub fn logOnceIf(&self, ctx: &Ctx, subsystem: &str, err: Option<&Error>, id: &str, errKind: &[&str]) {
         let err = match err {
             None => return,
             Some(e) => e,
@@ -138,7 +138,7 @@ pub static logOnce: Lazy<Arc<logOnceType>> = Lazy::new(newLogOnceType);
 // LogOnceIf - Logs notification errors - once per error.
 // id is a unique identifier for related log messages, refer to cmd/notification.go
 // on how it is used.
-pub fn LogOnceIf(ctx: &Context, subsystem: &str, err: impl AsLogErr, id: &str, errKind: &[&str]) {
+pub fn LogOnceIf(ctx: &Ctx, subsystem: &str, err: impl AsLogErr, id: &str, errKind: &[&str]) {
     let err = err.as_log_err();
     if logIgnoreError(err) {
         return;
@@ -147,7 +147,7 @@ pub fn LogOnceIf(ctx: &Context, subsystem: &str, err: impl AsLogErr, id: &str, e
 }
 
 // LogOnceConsoleIf - similar to LogOnceIf but exclusively only logs to console target.
-pub fn LogOnceConsoleIf(ctx: &Context, subsystem: &str, err: impl AsLogErr, id: &str, errKind: &[&str]) {
+pub fn LogOnceConsoleIf(ctx: &Ctx, subsystem: &str, err: impl AsLogErr, id: &str, errKind: &[&str]) {
     let err = err.as_log_err();
     if logIgnoreError(err) {
         return;

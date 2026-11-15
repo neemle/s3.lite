@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::vendor::procfs;
 use std::sync::LazyLock;
 
@@ -43,7 +43,7 @@ pub static processResidentMemoryBytesMD: LazyLock<MetricDescriptor> = LazyLock::
 pub static processVirtualMemoryBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(processVirtualMemoryBytes, "Virtual memory size in bytes", &[]));
 pub static processVirtualMemoryMaxBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(processVirtualMemoryMaxBytes, "Maximum virtual memory size in bytes", &[]));
 
-pub fn loadProcStatMetrics(ctx: &Context, stat: &procfs::ProcStat, m: &mut MetricValues) {
+pub fn loadProcStatMetrics(ctx: &Ctx, stat: &procfs::ProcStat, m: &mut MetricValues) {
     if stat.CPUTime() > 0.0 {
         m.Set(processCPUTotalSeconds, stat.CPUTime() as f64, &[]);
     }
@@ -68,7 +68,7 @@ pub fn loadProcStatMetrics(ctx: &Context, stat: &procfs::ProcStat, m: &mut Metri
     }
 }
 
-pub fn loadProcIOMetrics(ctx: &Context, io: &procfs::ProcIO, m: &mut MetricValues) {
+pub fn loadProcIOMetrics(ctx: &Ctx, io: &procfs::ProcIO, m: &mut MetricValues) {
     if io.RChar > 0 {
         m.Set(processIORCharBytes, io.RChar as f64, &[]);
     }
@@ -94,7 +94,7 @@ pub fn loadProcIOMetrics(ctx: &Context, io: &procfs::ProcIO, m: &mut MetricValue
     }
 }
 
-pub fn loadProcFSMetrics(ctx: &Context, p: &procfs::Proc, m: &mut MetricValues) {
+pub fn loadProcFSMetrics(ctx: &Ctx, p: &procfs::Proc, m: &mut MetricValues) {
     match p.Stat() {
         Err(err) => {
             metricsLogIf(ctx, Some(&err), &[]);
@@ -141,7 +141,7 @@ pub fn loadProcFSMetrics(ctx: &Context, p: &procfs::Proc, m: &mut MetricValues) 
 }
 
 /// loadProcessMetrics - `MetricsLoaderFn` for process metrics
-pub fn loadProcessMetrics(ctx: &Context, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
+pub fn loadProcessMetrics(ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
     // TODO(port): runtime.NumGoroutine() has no Rust equivalent; use tokio task count if available
     m.Set(processGoRoutineTotal, tokio::runtime::Handle::try_current().map(|h| h.metrics().num_alive_tasks()).unwrap_or(0) as f64, &[]);
 

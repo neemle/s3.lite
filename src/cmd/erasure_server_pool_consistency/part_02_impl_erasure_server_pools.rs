@@ -4,7 +4,7 @@ use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use futures::future::BoxFuture;
 use futures::StreamExt;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::madmin;
 use crate::internal::bucket::lifecycle;
 use crate::internal::http as xhttp;
@@ -15,7 +15,7 @@ impl erasureServerPools {
     // applyMigrationExpiry runs the logical expiry path before migration retires
     // any remaining source copies. This keeps replication and tier cleanup under
     // their normal ownership and makes lifecycle configuration changes fail safe.
-    pub async fn applyMigrationExpiry(&self, ctx: &Context, bucket: &str, object: &str, source: usize, expired: &[migrationExpiredVersion]) -> Result<()> {
+    pub async fn applyMigrationExpiry(&self, ctx: &Ctx, bucket: &str, object: &str, source: usize, expired: &[migrationExpiredVersion]) -> Result<()> {
         if expired.len() == 0 {
             return Ok(());
         }
@@ -116,7 +116,7 @@ impl erasureServerPools {
     // decision into an unconditional physical purge. It returns how many source
     // versions were removed, including versions deleted by ILM before cleanup.
     // (Go returns (int, error) and the count is meaningful with an error too; Result<usize> drops it on error.)
-    pub async fn removeMovedVersions(&self, ctx: &Context, bucket: &str, object: &str, source: usize, versions: &[FileInfo], expired: &[migrationExpiredVersion]) -> Result<usize> {
+    pub async fn removeMovedVersions(&self, ctx: &Ctx, bucket: &str, object: &str, source: usize, versions: &[FileInfo], expired: &[migrationExpiredVersion]) -> Result<usize> {
         let err = self.retireMovedVersions(ctx, bucket, object, source, versions, expired).await.err();
         let (removed, countErr) = match self.countAbsentMigrationVersions(ctx, bucket, object, source, versions).await {
             Ok(n) => (n, None),
@@ -137,7 +137,7 @@ impl erasureServerPools {
     // retireMovedVersions does not infer physical progress from a pool-level read
     // or delete result. Decommission verifies the entire walk snapshot once after
     // this cleanup and tier GC, including versions concurrently deleted by clients.
-    pub async fn retireMovedVersions(&self, ctx: &Context, bucket: &str, object: &str, source: usize, versions: &[FileInfo], expired: &[migrationExpiredVersion]) -> Result<()> {
+    pub async fn retireMovedVersions(&self, ctx: &Ctx, bucket: &str, object: &str, source: usize, versions: &[FileInfo], expired: &[migrationExpiredVersion]) -> Result<()> {
         if let Some(err) = ctx_Err(ctx) {
             return Err(err);
         }
@@ -234,7 +234,7 @@ impl erasureServerPools {
     // a destination set's independent namespace.
     // Like Go, the result travels together with the error: a failed heal still reports which
     // bucket/object/version it was about (the admin heal items are built from it).
-    pub async fn healObjectInPool(&self, ctx: &Context, er: &erasureObjects, bucket: &str, object: &str, versionID: &str, opts: madmin::HealOpts) -> (madmin::HealResultItem, Option<Error>) {
+    pub async fn healObjectInPool(&self, ctx: &Ctx, er: &erasureObjects, bucket: &str, object: &str, versionID: &str, opts: madmin::HealOpts) -> (madmin::HealResultItem, Option<Error>) {
         let mut opts = opts;
         if !self.SinglePool() && !opts.NoLock {
             let lk = self.NewNSLock(bucket, object);
@@ -362,7 +362,7 @@ pub fn mergedPoolObjectInfo(copies: &[PoolObjInfo]) -> ObjectInfo {
 }
 
 impl erasureServerPools {
-    pub async fn replicaObjectInfo(&self, ctx: &Context, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+    pub async fn replicaObjectInfo(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
         let mut opts = opts;
         if opts.VersionID == "" {
             opts.VersionID = nullVersionID.to_string();
@@ -390,7 +390,7 @@ pub fn replicaCopiesInfo(copies: &[PoolObjInfo], err: Option<Error>, bucket: &st
 impl erasureServerPools {
     // metadataPoolInfos resolves an unqualified metadata request to one logical
     // version before collecting its copies, rather than mixing different versions.
-    pub async fn metadataPoolInfos(&self, ctx: &Context, bucket: &str, object: &str, opts: ObjectOptions) -> Result<Vec<PoolObjInfo>> {
+    pub async fn metadataPoolInfos(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<Vec<PoolObjInfo>> {
         let mut opts = opts;
         let copies = self.objectPoolInfos(ctx, bucket, object, opts.clone()).await?;
         if copies[0].ObjInfo.DeleteMarker {
@@ -406,7 +406,7 @@ impl erasureServerPools {
         Ok(copies)
     }
 
-    pub async fn updatePoolMetadata(&self, ctx: &Context, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+    pub async fn updatePoolMetadata(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
         let mut opts = opts;
         let copies = self.metadataPoolInfos(ctx, bucket, object, opts.clone()).await?;
         let mut updated = mergedPoolObjectInfo(&copies);

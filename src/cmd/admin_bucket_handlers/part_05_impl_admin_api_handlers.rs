@@ -88,7 +88,7 @@ impl adminAPIHandlers {
                     }
                     xhttp::Flush(w);
                 }
-                _ = ctx.Done() => {
+                _ = ctx.cancelled() => {
                     return;
                 }
             }
@@ -159,7 +159,7 @@ impl adminAPIHandlers {
                     }
                     xhttp::Flush(w);
                 }
-                _ = ctx.Done() => {
+                _ = ctx.cancelled() => {
                     return;
                 }
             }

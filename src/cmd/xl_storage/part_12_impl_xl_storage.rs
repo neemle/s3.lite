@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc;
 use uuid::Uuid;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::os;
 use crate::domain::kernel::pathx;
 use crate::madmin;
@@ -24,7 +24,7 @@ impl xlStorage {
     // CleanAbandonedData will read metadata of the object on disk
     // and delete any data directories and inline data that isn't referenced in metadata.
     // Metadata itself is not modified, only inline data.
-    pub async fn CleanAbandonedData(&self, ctx: &Context, volume: &str, path: &str) -> Result<()> {
+    pub async fn CleanAbandonedData(&self, ctx: &Ctx, volume: &str, path: &str) -> Result<()> {
         let s = self;
         if volume == "" || path == "" {
             return Ok(()); // Ignore

@@ -5,7 +5,7 @@ use once_cell::sync::Lazy;
 use chrono::{DateTime, Utc};
 use std::sync::atomic::{AtomicI64, Ordering};
 use crate::pkg::policy;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::net_http::Request;
 use crate::internal::http as xhttp;
@@ -28,8 +28,8 @@ pub static errMultipartListingIdentity: crate::vendor::errors::SentinelErr = cra
 // One budget and admission slot cover the entire request, including all pools.
 // A slot is released only after the scan workers have actually stopped.
 pub struct multipartScan {
-    pub ctx: Context,
-    pub cancel: context::CancelFunc,
+    pub ctx: Ctx,
+    pub cancel: Ctx,
     pub remaining: AtomicI64,
     pub metadataSlots: tokio::sync::Semaphore,
     pub preflight: bool,
@@ -74,18 +74,18 @@ pub struct multipartPreflightReport {
     pub Sets: Vec<multipartScanSet>,
 }
 
-pub async fn startMultipartScan(ctx: &Context, preflight: bool) -> Result<Arc<multipartScan>> {
+pub async fn startMultipartScan(ctx: &Ctx, preflight: bool) -> Result<Arc<multipartScan>> {
     // select { case multipartScanSlots <- struct{}{}: ... case <-ctx.Done(): ... default: ... }
     match multipartScanSlots.try_acquire() {
         Ok(permit) => permit.forget(),
         Err(_) => {
-            if let Some(err) = ctx.Err() {
-                return Err(err);
+            if let Some(err) = ctx.err() {
+                return Err(err.into());
             }
             return Err(SlowDown {}.into());
         }
     }
-    let (ctx, cancel) = context::WithTimeout(ctx, Duration::from_secs(30));
+    let ctx = ctx.with_timeout(Duration::from_secs(30)); let cancel = ctx.clone();
     let s = multipartScan {
         ctx: ctx,
         cancel: cancel,
@@ -100,12 +100,12 @@ pub async fn startMultipartScan(ctx: &Context, preflight: bool) -> Result<Arc<mu
 
 impl multipartScan {
     pub fn close(&self) {
-        (self.cancel)();
+        (self.cancel).cancel();
         multipartScanSlots.add_permits(1); // <-multipartScanSlots
     }
 
     pub async fn listDir(&self, disk: &dyn StorageAPI, bucket: &str, dir: &str) -> Result<Vec<String>> {
-        if let Some(err) = self.ctx.Err() {
+        if let Some(err) = self.ctx.err() {
             return Err(SlowDown {}.into());
         }
         let remaining = self.remaining.load(Ordering::SeqCst);

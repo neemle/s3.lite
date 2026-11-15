@@ -25,7 +25,7 @@ use crate::vendor::os;
 use crate::domain::kernel::pathx;
 use crate::vendor::s2;
 use crate::vendor::tar;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 
 
 // detect reports the compression format announced by the magic bytes at the start of a stream.
@@ -167,7 +167,7 @@ impl Read for tarBody {
 // func(reader io.Reader, info os.FileInfo, name string) error
 pub type untarPutObjectFn = Arc<dyn Fn(Box<dyn Read + Send>, os::FileInfo, String) -> futures::future::BoxFuture<'static, Result<()>> + Send + Sync>;
 
-pub async fn untar(ctx: &Context, r: Box<dyn Read + Send>, putObject: untarPutObjectFn, o: untarOptions) -> Result<()> {
+pub async fn untar(ctx: &Ctx, r: Box<dyn Read + Send>, putObject: untarPutObjectFn, o: untarOptions) -> Result<()> {
     let (f, bf) = peekMagic(r)?;
     let ctx = ctx.clone();
     let r: Box<dyn Read + Send> = match f {

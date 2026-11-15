@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 use std::sync::LazyLock;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 
 // tierRemoteTuple is the complete identity of an object in a remote tier.
 // The tier name is part of the identity: configuring a new backend under a
@@ -68,7 +68,7 @@ impl erasureServerPools {
     // reference or an unreadable drive prevents remote deletion. Matching free
     // records are returned so the caller can remove only the records that name
     // this exact remote tuple.
-    pub async fn tierOwnership(&self, ctx: &Context, bucket: &str, object: &str, tuple: tierRemoteTuple) -> Result<(bool, Vec<tierFreeRecord>)> {
+    pub async fn tierOwnership(&self, ctx: &Ctx, bucket: &str, object: &str, tuple: tierRemoteTuple) -> Result<(bool, Vec<tierFreeRecord>)> {
         let mut live = false;
         let mut free: Vec<tierFreeRecord> = Vec::new();
         let history = self.readTierHistory(ctx, bucket, object).await?;
@@ -94,7 +94,7 @@ impl erasureServerPools {
     // readTierHistory is the full per-drive metadata scan used by both remote
     // cleanup and delete-all. It keeps every live tuple so a hidden older version
     // or a minority-drive revision cannot be discarded by a winner merge.
-    pub async fn readTierHistory(&self, ctx: &Context, bucket: &str, object: &str) -> Result<tierHistory> {
+    pub async fn readTierHistory(&self, ctx: &Ctx, bucket: &str, object: &str) -> Result<tierHistory> {
         let mut history = tierHistory::default();
         if self.serverPools.len() == 0 {
             return Err(tierOwnershipUnavailable(bucket, object, errTierOwnershipUnavailable.clone_err()));
@@ -158,7 +158,7 @@ impl erasureServerPools {
     // free-record cleanup. A failed remote delete leaves every matching record as
     // the durable retry point. A remote not-found is successful and still allows
     // record cleanup.
-    pub async fn deleteTierTuple(&self, ctx: &Context, bucket: &str, object: &str, tuple: tierRemoteTuple) -> Result<()> {
+    pub async fn deleteTierTuple(&self, ctx: &Ctx, bucket: &str, object: &str, tuple: tierRemoteTuple) -> Result<()> {
         let object = encodeDirObject(object);
         let lk = self.NewObjectNSLock(bucket, &object);
         let lkctx = lk.GetLock(ctx, &globalDeleteOperationTimeout).await?;
@@ -170,7 +170,7 @@ impl erasureServerPools {
 
     // deleteTierTupleLocked is the same sequence for callers that already hold
     // the object's writer lock, such as a delete-all purge.
-    pub async fn deleteTierTupleLocked(&self, ctx: &Context, bucket: &str, object: &str, tuple: tierRemoteTuple) -> Result<()> {
+    pub async fn deleteTierTupleLocked(&self, ctx: &Ctx, bucket: &str, object: &str, tuple: tierRemoteTuple) -> Result<()> {
         let (live, records) = self.tierOwnership(ctx, bucket, object, tuple.clone()).await?;
         if live {
             return Err(errTierStillReferenced.clone_err());
@@ -208,7 +208,7 @@ impl erasureServerPools {
     }
 }
 
-pub async fn deleteTierRemote(ctx: &Context, tuple: tierRemoteTuple) -> Result<()> {
+pub async fn deleteTierRemote(ctx: &Ctx, tuple: tierRemoteTuple) -> Result<()> {
     let err = deleteObjectFromRemoteTier(ctx, &tuple.Object, &tuple.VersionID, &tuple.Tier).await;
     match err {
         Ok(()) => Ok(()),

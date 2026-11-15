@@ -12,13 +12,13 @@ use crate::madmin;
 use crate::pkg::net as xnet;
 use crate::pkg::sync::errgroup;
 use crate::pkg::workers;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::net_url as url;
 use super::*;
 
 impl NotificationSys {
     // DeletePolicy - deletes policy across all peers.
-    pub async fn DeletePolicy(&self, ctx: &Context, policyName: &str) -> Vec<NotificationPeerErr> {
+    pub async fn DeletePolicy(&self, ctx: &Ctx, policyName: &str) -> Vec<NotificationPeerErr> {
         let sys = self;
         let ng = WithNPeers(sys.peerClients.len()).WithRetries(1);
         for (idx, client) in sys.peerClients.iter().enumerate() {
@@ -37,7 +37,7 @@ impl NotificationSys {
     }
 
     // LoadPolicy - reloads a specific modified policy across all peers
-    pub async fn LoadPolicy(&self, ctx: &Context, policyName: &str) -> Vec<NotificationPeerErr> {
+    pub async fn LoadPolicy(&self, ctx: &Ctx, policyName: &str) -> Vec<NotificationPeerErr> {
         let sys = self;
         let ng = WithNPeers(sys.peerClients.len()).WithRetries(1);
         for (idx, client) in sys.peerClients.iter().enumerate() {
@@ -56,7 +56,7 @@ impl NotificationSys {
     }
 
     // LoadPolicyMapping - reloads a policy mapping across all peers
-    pub async fn LoadPolicyMapping(&self, ctx: &Context, userOrGroup: &str, userType: IAMUserType, isGroup: bool) -> Vec<NotificationPeerErr> {
+    pub async fn LoadPolicyMapping(&self, ctx: &Ctx, userOrGroup: &str, userType: IAMUserType, isGroup: bool) -> Vec<NotificationPeerErr> {
         let sys = self;
         let ng = WithNPeers(sys.peerClients.len()).WithRetries(1);
         for (idx, client) in sys.peerClients.iter().enumerate() {
@@ -75,7 +75,7 @@ impl NotificationSys {
     }
 
     // DeleteUser - deletes a specific user across all peers
-    pub async fn DeleteUser(&self, ctx: &Context, accessKey: &str) -> Vec<NotificationPeerErr> {
+    pub async fn DeleteUser(&self, ctx: &Ctx, accessKey: &str) -> Vec<NotificationPeerErr> {
         let sys = self;
         let ng = WithNPeers(sys.peerClients.len()).WithRetries(1);
         for (idx, client) in sys.peerClients.iter().enumerate() {
@@ -94,7 +94,7 @@ impl NotificationSys {
     }
 
     // LoadUser - reloads a specific user across all peers
-    pub async fn LoadUser(&self, ctx: &Context, accessKey: &str, temp: bool) -> Vec<NotificationPeerErr> {
+    pub async fn LoadUser(&self, ctx: &Ctx, accessKey: &str, temp: bool) -> Vec<NotificationPeerErr> {
         let sys = self;
         let ng = WithNPeers(sys.peerClients.len()).WithRetries(1);
         for (idx, client) in sys.peerClients.iter().enumerate() {
@@ -113,7 +113,7 @@ impl NotificationSys {
     }
 
     // LoadGroup - loads a specific group on all peers.
-    pub async fn LoadGroup(&self, ctx: &Context, group: &str) -> Vec<NotificationPeerErr> {
+    pub async fn LoadGroup(&self, ctx: &Ctx, group: &str) -> Vec<NotificationPeerErr> {
         let sys = self;
         let ng = WithNPeers(sys.peerClients.len()).WithRetries(1);
         for (idx, client) in sys.peerClients.iter().enumerate() {
@@ -132,7 +132,7 @@ impl NotificationSys {
     }
 
     // DeleteServiceAccount - deletes a specific service account across all peers
-    pub async fn DeleteServiceAccount(&self, ctx: &Context, accessKey: &str) -> Vec<NotificationPeerErr> {
+    pub async fn DeleteServiceAccount(&self, ctx: &Ctx, accessKey: &str) -> Vec<NotificationPeerErr> {
         let sys = self;
         let ng = WithNPeers(sys.peerClients.len()).WithRetries(1);
         for (idx, client) in sys.peerClients.iter().enumerate() {
@@ -151,7 +151,7 @@ impl NotificationSys {
     }
 
     // LoadServiceAccount - reloads a specific service account across all peers
-    pub async fn LoadServiceAccount(&self, ctx: &Context, accessKey: &str) -> Vec<NotificationPeerErr> {
+    pub async fn LoadServiceAccount(&self, ctx: &Ctx, accessKey: &str) -> Vec<NotificationPeerErr> {
         let sys = self;
         let ng = WithNPeers(sys.peerClients.len()).WithRetries(1);
         for (idx, client) in sys.peerClients.iter().enumerate() {
@@ -170,7 +170,7 @@ impl NotificationSys {
     }
 
     // BackgroundHealStatus - returns background heal status of all peers
-    pub async fn BackgroundHealStatus(&self, ctx: &Context) -> (Vec<madmin::BgHealState>, Vec<NotificationPeerErr>) {
+    pub async fn BackgroundHealStatus(&self, ctx: &Ctx) -> (Vec<madmin::BgHealState>, Vec<NotificationPeerErr>) {
         let sys = self;
         let ng = WithNPeers(sys.peerClients.len());
         let states = Arc::new(Mutex::new(vec![madmin::BgHealState::default(); sys.peerClients.len()]));
@@ -196,7 +196,7 @@ impl NotificationSys {
     }
 
     // StartProfiling - start profiling on remote peers, by initiating a remote RPC.
-    pub async fn StartProfiling(&self, ctx: &Context, profiler: &str) -> Vec<NotificationPeerErr> {
+    pub async fn StartProfiling(&self, ctx: &Ctx, profiler: &str) -> Vec<NotificationPeerErr> {
         let sys = self;
         let ng = WithNPeers(sys.peerClients.len());
         for (idx, client) in sys.peerClients.iter().enumerate() {
@@ -214,7 +214,7 @@ impl NotificationSys {
     }
 
     // DownloadProfilingData - download profiling data from all remote peers.
-    pub async fn DownloadProfilingData(&self, ctx: &Context, writer: Box<dyn std::io::Write + Send>) -> bool {
+    pub async fn DownloadProfilingData(&self, ctx: &Ctx, writer: Box<dyn std::io::Write + Send>) -> bool {
         let sys = self;
         let profilingDataFound = Arc::new(std::sync::atomic::AtomicBool::new(false));
         // Initialize a zip writer which will provide a zipped content
@@ -242,7 +242,7 @@ impl NotificationSys {
                     Box::pin(async move {
                         // Give 15 seconds to each remote call.
                         // Errors are logged but not returned.
-                        let (ctx, cancel) = context::WithTimeout(&ctx, Duration::from_secs(15));
+                        let ctx = ctx.with_timeout(Duration::from_secs(15)); let cancel = ctx.clone();
                         let data = client.DownloadProfileData(&ctx).await;
                         let data = match data {
                             Ok(data) => data,
@@ -250,7 +250,7 @@ impl NotificationSys {
                                 let reqInfo = { let r = logger::ReqInfo::default(); r.AppendTags("peerAddress", &client.host.String()); r };
                                 let ctx = logger::SetReqInfo(&ctx, reqInfo);
                                 peersLogOnceIf(&ctx, Some(&err), &client.host.String(), &[]);
-                                cancel();
+                                cancel.cancel();
                                 return Ok(());
                             }
                         };
@@ -268,13 +268,13 @@ impl NotificationSys {
                                 peersLogOnceIf(&ctx, Some(&err), &client.host.String(), &[]);
                             }
                         }
-                        cancel();
+                        cancel.cancel();
                         Ok(())
                     })
                 }, i, client.host.clone()).await;
             }
             ng.Wait().await;
-            if ctx.Err().is_some() {
+            if ctx.err().is_some() {
                 break 'body false;
             }
 
@@ -312,7 +312,7 @@ impl NotificationSys {
     }
 
     // VerifyBinary - asks remote peers to verify the checksum
-    pub async fn VerifyBinary(&self, ctx: &Context, u: &url::URL, sha256Sum: &[u8], releaseInfo: &str, bin: &[u8]) -> Vec<NotificationPeerErr> {
+    pub async fn VerifyBinary(&self, ctx: &Ctx, u: &url::URL, sha256Sum: &[u8], releaseInfo: &str, bin: &[u8]) -> Vec<NotificationPeerErr> {
         let sys = self;
         // FIXME: network calls made in this manner such as one goroutine per node,
         // can easily eat into the internode bandwidth. This function would be mostly
@@ -347,7 +347,7 @@ impl NotificationSys {
     }
 
     // CommitBinary - asks remote peers to overwrite the old binary with the new one
-    pub async fn CommitBinary(&self, ctx: &Context) -> Vec<NotificationPeerErr> {
+    pub async fn CommitBinary(&self, ctx: &Ctx) -> Vec<NotificationPeerErr> {
         let sys = self;
         let ng = WithNPeers(sys.peerClients.len());
         for (idx, client) in sys.peerClients.iter().enumerate() {

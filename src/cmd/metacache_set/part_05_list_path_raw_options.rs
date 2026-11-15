@@ -4,7 +4,7 @@ use crate::prelude::*;
 use super::super::metacache::metacache;
 use crate::vendor::errors;
 use crate::vendor::io;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock;
 use crate::internal::bucket::versioning;
@@ -65,20 +65,20 @@ pub struct listPathRawOptions {
 // Directories are always returned.
 // Cache will be bypassed.
 // Context cancellation will be respected but may take a while to effectuate.
-pub async fn listPathRaw(ctx: &Context, opts: listPathRawOptions) -> Result<()> {
+pub async fn listPathRaw(ctx: &Ctx, opts: listPathRawOptions) -> Result<()> {
     if opts.disks.len() == 0 {
         return Err(anyhow!("listPathRaw: 0 drives provided"));
     }
 
     // Cancel upstream if we finish before we expect.
-    let (ctx, cancel) = context::WithCancel(ctx);
+    let ctx = ctx.child();
     let r = listPathRaw_inner(&ctx, opts).await;
     // defer cancel()
-    cancel();
+    ctx.cancel();
     r
 }
 
-pub(super) async fn listPathRaw_inner(ctx: &Context, mut opts: listPathRawOptions) -> Result<()> {
+pub(super) async fn listPathRaw_inner(ctx: &Ctx, mut opts: listPathRawOptions) -> Result<()> {
     let disks = opts.disks.clone();
 
     // Keep track of fallback disks
@@ -173,7 +173,7 @@ pub(super) async fn listPathRaw_inner(ctx: &Context, mut opts: listPathRawOption
                 topEntries[i] = metaCacheEntry::default();
             }
             if contextCanceled(ctx) {
-                return Err(ctx.Err().unwrap_or_else(|| anyhow!("context canceled")));
+                return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)));
             }
             for i in 0..readers.len() {
                 if errs[i].is_some() {

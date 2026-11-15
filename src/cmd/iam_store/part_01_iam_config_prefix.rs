@@ -13,7 +13,7 @@ use crate::internal::jwt;
 use crate::pkg::env;
 use crate::pkg::policy;
 use crate::pkg::sync::errgroup;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::time;
 use crate::vendor::xsync;
@@ -48,7 +48,7 @@ pub fn getIAMFormatFilePath() -> String {
 
 pub use s3lite_types::reloc::iam::getUserIdentityPath;
 
-pub async fn saveIAMFormat(ctx: &Context, store: &dyn IAMStorageAPI) -> Result<()> {
+pub async fn saveIAMFormat(ctx: &Ctx, store: &dyn IAMStorageAPI) -> Result<()> {
     bootstrapTraceMsg("Load IAM format file");
     let mut iamFmt = iamFormat::default();
     let path = getIAMFormatFilePath();

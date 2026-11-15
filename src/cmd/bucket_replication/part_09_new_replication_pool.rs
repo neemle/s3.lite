@@ -6,7 +6,7 @@ use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
 use tokio_util::sync::CancellationToken;
 use base64::Engine as _;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use s3lite_rt::supervisor::spawn_supervised;
 use crate::domain::kernel::units;
 use crate::madmin;
@@ -29,7 +29,7 @@ use crate::internal::once;
 use super::*;
 
 /// NewReplicationPool creates a pool of replication workers of specified size
-pub fn NewReplicationPool(ctx: Context, o: Arc<dyn ObjectLayer>, opts: replicationPoolOpts, stats: Arc<ReplicationStats>) -> Arc<ReplicationPool> {
+pub fn NewReplicationPool(ctx: Ctx, o: Arc<dyn ObjectLayer>, opts: replicationPoolOpts, stats: Arc<ReplicationStats>) -> Arc<ReplicationPool> {
     let mut workers: usize;
     let mut failedWorkers: usize;
     let mut priority = "auto".to_string();
@@ -103,16 +103,16 @@ pub fn NewReplicationPool(ctx: Context, o: Arc<dyn ObjectLayer>, opts: replicati
 }
 
 /// The three long-lived routines of the pool, supervised: a panic restarts the routine instead of ending it.
-fn spawnPoolRoutines(pool: &Arc<ReplicationPool>, ctx: &Context, o: Arc<dyn ObjectLayer>) {
+fn spawnPoolRoutines(pool: &Arc<ReplicationPool>, ctx: &Ctx, o: Arc<dyn ObjectLayer>) {
     let (p, c) = (pool.clone(), ctx.clone());
-    spawn_supervised("replication resync persist", ctx.token.clone(), move || {
+    spawn_supervised("replication resync persist", ctx.to_token().clone(), move || {
         let (p, c, o) = (p.clone(), c.clone(), o.clone());
         async move { p.resyncer.PersistToDisk(&c, o).await }
     });
     let p = pool.clone();
-    spawn_supervised("replication processMRF", ctx.token.clone(), move || p.clone().processMRF());
+    spawn_supervised("replication processMRF", ctx.to_token().clone(), move || p.clone().processMRF());
     let p = pool.clone();
-    spawn_supervised("replication persistMRF", ctx.token.clone(), move || p.clone().persistMRF());
+    spawn_supervised("replication persistMRF", ctx.to_token().clone(), move || p.clone().persistMRF());
 }
 
 impl ReplicationPool {
@@ -124,7 +124,7 @@ impl ReplicationPool {
             let replicaRx = p.mrfReplicaChRx.clone();
             let killRx = p.mrfWorkerKillChRx.clone();
             tokio::select! {
-                _ = p.ctx.Done() => {
+                _ = p.ctx.cancelled() => {
                     return;
                 }
                 oi = async { replicaRx.lock().await.recv().await } => {
@@ -156,7 +156,7 @@ impl ReplicationPool {
         let p = self;
         loop {
             tokio::select! {
-                _ = p.ctx.Done() => {
+                _ = p.ctx.cancelled() => {
                     return;
                 }
                 oi = async { input.lock().await.recv().await } => {
@@ -199,7 +199,7 @@ impl ReplicationPool {
         let p = self;
         loop {
             tokio::select! {
-                _ = p.ctx.Done() => {
+                _ = p.ctx.cancelled() => {
                     return;
                 }
                 oi = async { input.lock().await.recv().await } => {
@@ -250,7 +250,7 @@ impl ReplicationPool {
             lrgworkers.push(tx);
 
             let (rx, tracker, pp) = (Arc::new(tokio::sync::Mutex::new(rx)), p.activeLrgWorkers.clone(), p.clone());
-            spawn_supervised("replication large worker", p.ctx.token.clone(), move || {
+            spawn_supervised("replication large worker", p.ctx.to_token().clone(), move || {
                 pp.clone().AddLargeWorker(rx.clone(), Some(tracker.clone()))
             });
         }
@@ -292,7 +292,7 @@ impl ReplicationPool {
             workers.push(tx);
 
             let (rx, tracker, pp) = (Arc::new(tokio::sync::Mutex::new(rx)), p.activeWorkers.clone(), p.clone());
-            spawn_supervised("replication worker", p.ctx.token.clone(), move || {
+            spawn_supervised("replication worker", p.ctx.to_token().clone(), move || {
                 pp.clone().AddWorker(rx.clone(), Some(tracker.clone()))
             });
         }
@@ -356,7 +356,7 @@ impl ReplicationPool {
         while p.mrfWorkerSize.load(Ordering::SeqCst) < n {
             p.mrfWorkerSize.fetch_add(1, Ordering::SeqCst);
             let pp = p.clone();
-            spawn_supervised("replication MRF worker", p.ctx.token.clone(), move || pp.clone().AddMRFWorker());
+            spawn_supervised("replication MRF worker", p.ctx.to_token().clone(), move || pp.clone().AddMRFWorker());
         }
         while p.mrfWorkerSize.load(Ordering::SeqCst) > n {
             p.mrfWorkerSize.fetch_sub(1, Ordering::SeqCst);

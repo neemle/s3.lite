@@ -4,7 +4,7 @@ use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
 use std::io::{Read, Write};
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::internal::config;
 use crate::internal::config::api;
 use crate::internal::config::identity::tls as xtls;
@@ -44,7 +44,7 @@ pub struct OpenIDClientAppParams {
 // MockOpenIDTestUserInteraction - tries to login to dex using provided credentials.
 // It performs the user's browser interaction to login and retrieves the auth
 // code from dex and exchanges it for a JWT.
-pub async fn MockOpenIDTestUserInteraction(ctx: &Context, pro: OpenIDClientAppParams, username: &str, password: &str) -> Result<String> {
+pub async fn MockOpenIDTestUserInteraction(ctx: &Ctx, pro: OpenIDClientAppParams, username: &str, password: &str) -> Result<String> {
     // ctx, cancel := context.WithTimeout(ctx, 10*time.Second); defer cancel()
     match tokio::time::timeout(Duration::from_secs(10), mockOpenIDTestUserInteraction_inner(ctx, pro, username, password)).await {
         Ok(r) => r,
@@ -52,7 +52,7 @@ pub async fn MockOpenIDTestUserInteraction(ctx: &Context, pro: OpenIDClientAppPa
     }
 }
 
-pub(super) async fn mockOpenIDTestUserInteraction_inner(ctx: &Context, pro: OpenIDClientAppParams, username: &str, password: &str) -> Result<String> {
+pub(super) async fn mockOpenIDTestUserInteraction_inner(ctx: &Ctx, pro: OpenIDClientAppParams, username: &str, password: &str) -> Result<String> {
     let provider = match oidc::NewProvider(ctx, &pro.ProviderURL).await {
         Ok(p) => p,
         Err(err) => return Err(anyhow!("unable to create provider: {}", err)),
@@ -185,7 +185,7 @@ pub fn ptr<T>(a: T) -> Box<T> {
 }
 
 // sleepContext sleeps for d duration or until ctx is done.
-pub async fn sleepContext(ctx: &Context, d: Duration) -> Result<()> {
+pub async fn sleepContext(ctx: &Ctx, d: Duration) -> Result<()> {
     tokio::select! {
         _ = ctx.cancelled() => {
             return Err(anyhow!("context canceled")); // ctx.Err()
@@ -195,7 +195,7 @@ pub async fn sleepContext(ctx: &Context, d: Duration) -> Result<()> {
     Ok(())
 }
 
-pub fn filterStorageClass(ctx: &Context, s: &str) -> String {
+pub fn filterStorageClass(ctx: &Ctx, s: &str) -> String {
     // Veeam 14.0 and later clients are not compatible with custom storage classes.
     if *globalVeeamForceSC != "" && s != storageclass::STANDARD && s != storageclass::RRS && isVeeamClient(ctx) {
         return globalVeeamForceSC.clone();

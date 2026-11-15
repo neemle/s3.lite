@@ -2,7 +2,6 @@
 use super::super::*;
 use crate::prelude::*;
 use base64::Engine as _;
-use crate::vendor::context;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
 use crate::vendor::mux;
@@ -83,7 +82,7 @@ impl objectAPIHandlers {
         }
 
         // Make sure to update context to print ObjectNames for multi objects.
-        ctx = updateReqContext(ctx, &objects);
+        ctx = updateReqContext(&ctx, &objects);
 
         // deleteObjectsFn := objectAPI.DeleteObjects
 
@@ -246,7 +245,7 @@ impl objectAPIHandlers {
         };
 
         // Disable timeouts and cancellation
-        ctx = context::WithoutCancel(&ctx);
+        ctx = ctx.without_cancel();
 
         let deleteList = toNames(&objectsToDelete);
         let mut dObjects: Vec<DeletedObject> = vec![DeletedObject::default(); deleteList.len()];

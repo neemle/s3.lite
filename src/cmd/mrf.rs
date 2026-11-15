@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/mrf.go (290 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_ctx::Ctx;
 use super::*;
 use crate::prelude::*;
 
@@ -108,7 +109,7 @@ impl mrfState {
         self.closed.store(1, Ordering::SeqCst);
 
         if self.opChRx.lock().await.len() > 0 {
-            healingLogEvent(&crate::vendor::context::Background(), &format!("Saving MRF healing data ({} entries)", self.opChRx.lock().await.len()), &[]);
+            healingLogEvent(&Ctx::background(), &format!("Saving MRF healing data ({} entries)", self.opChRx.lock().await.len()), &[]);
         }
 
         // newReader: Go streams through an io.Pipe fed by a goroutine; here the whole
@@ -142,7 +143,7 @@ impl mrfState {
             };
             let mut r = newReader().await;
             let err = localDrive
-                .CreateFile(&crate::vendor::context::Background(), "".to_string(), StoragePath::new(sysMetaBucket.to_string(), pathJoin(&[&healMRFDir, "list.bin"]).to_string()), FileSource { size: -1, reader: &mut r })
+                .CreateFile(&Ctx::background(), "".to_string(), StoragePath::new(sysMetaBucket.to_string(), pathJoin(&[&healMRFDir, "list.bin"]).to_string()), FileSource { size: -1, reader: &mut r })
                 .await;
             if err.is_ok() {
                 break;
@@ -192,7 +193,7 @@ impl mrfState {
                 None => continue,
                 Some(d) => d,
             };
-            let rc = match localDrive.ReadFileStream(&crate::vendor::context::Background(), StoragePath::new(sysMetaBucket.to_string(), (pathJoin(&[&healMRFDir, "list.bin"])).to_string()), 0, -1).await {
+            let rc = match localDrive.ReadFileStream(&Ctx::background(), StoragePath::new(sysMetaBucket.to_string(), (pathJoin(&[&healMRFDir, "list.bin"])).to_string()), 0, -1).await {
                 Err(_) => continue,
                 Ok(rc) => rc,
             };
@@ -220,7 +221,7 @@ impl mrfState {
     pub async fn healRoutine(&self, z: &erasureServerPools) {
         loop {
             let u = tokio::select! {
-                _ = GlobalContext.Done() => {
+                _ = GlobalContext.cancelled() => {
                     return;
                 }
                 _ = self.quit.cancelled() => {
@@ -262,7 +263,7 @@ impl mrfState {
             }
 
             // wait on timer per heal
-            let wait = healSleeper.Timer(&crate::vendor::context::Background());
+            let wait = healSleeper.Timer(&Ctx::background());
 
             let mut scan = madmin::HealNormalScan;
             if u.BitrotScan {

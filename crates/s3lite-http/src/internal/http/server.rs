@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicI32, AtomicU32, Ordering};
 use tokio_util::sync::CancellationToken;
 
 use crate::internal::deadlineconn;
-use crate::vendor::context;
+use s3lite_ctx::Ctx;
 use crate::vendor::crypto_tls as tls;
 use crate::vendor::net_http as nh;
 use crate::vendor::net_url as nu;
@@ -103,7 +103,7 @@ struct serveCfg {
     readHeaderTimeout: Duration,
     writeTimeout: Duration,
     maxHeaderBytes: usize,
-    baseCtx: context::Context,
+    baseCtx: Ctx,
     errorLog: Option<Arc<dyn Fn(&str) + Send + Sync>>,
 }
 
@@ -135,8 +135,8 @@ impl HttpServer {
             writeTimeout: self.WriteTimeout,
             maxHeaderBytes: self.MaxHeaderBytes,
             baseCtx: match &self.BaseContext {
-                Some(f) => context::Context::from(f()),
-                None => context::Background(),
+                Some(f) => Ctx::from(f()),
+                None => Ctx::background(),
             },
             errorLog: self.ErrorLog.clone(),
         });
@@ -152,7 +152,7 @@ async fn serveConn(cfg: Arc<serveCfg>, accepted: AcceptedConn) {
     let AcceptedConn { conn, remote, local, idle } = accepted;
     idle.SetTimeouts(cfg.idleTimeout, cfg.readTimeout, cfg.writeTimeout);
     cfg.state(&idle, StateNew);
-    let (connCtx, cancelConn) = cfg.baseCtx.WithCancel();
+    let connCtx = cfg.baseCtx.child(); let cancelConn = connCtx.clone();
     // Go prints an IPv4-mapped peer address of a dual-stack listener as plain IPv4 (net.IP.String), not `[::ffff:a.b.c.d]`.
     let remoteAddr = remote
         .map(|a| match a {
@@ -235,7 +235,7 @@ async fn serveConn(cfg: Arc<serveCfg>, accepted: AcceptedConn) {
     // over lives on, its context ends with the connection (upgradedIo).
     let upgraded = matches!(r, Ok(true));
     if !upgraded {
-        cancelConn();
+        cancelConn.cancel();
     }
     let r = r.map(|_| ());
     if let Err(e) = r {
@@ -304,7 +304,7 @@ struct connInfo {
     cfg: Arc<serveCfg>,
     remote: String,
     tls: Option<tls::ConnectionState>,
-    ctx: context::Context,
+    ctx: Ctx,
     tracker: Arc<activeTracker>,
     // receives the connection when a handler switched protocols, see nh::ConnUpgrader
     upgrade: Arc<parking_lot::Mutex<Option<tokio::sync::oneshot::Sender<nh::UpgradedConn>>>>,
@@ -314,13 +314,13 @@ struct connInfo {
 // upgradedIo - a connection a handler took over (websocket upgrade): dropping it ends the connection's context.
 struct upgradedIo {
     inner: Conn,
-    cancel: Option<context::CancelFunc>,
+    cancel: Option<Ctx>,
 }
 
 impl Drop for upgradedIo {
     fn drop(&mut self) {
         if let Some(c) = self.cancel.take() {
-            c();
+            c.cancel();
         }
     }
 }
@@ -705,8 +705,8 @@ async fn serve_one(ci: Arc<connInfo>, req: hyper::Request<hyper::body::Incoming>
     let closeAfterExpect = maj == 1 && expect100;
     r.Body = nh::Body::from_async_reader(sharedIncoming(shared, polled));
     // the request context ends when the handler returns or the client connection goes away
-    let (reqCtx, cancelReq) = ci.ctx.WithCancel();
-    r.ctx = Some(reqCtx);
+    let reqCtx = ci.ctx.child();
+    r.ctx = Some(reqCtx.clone());
 
     let (head_tx, head_rx) = tokio::sync::oneshot::channel();
     let (body_tx, mut body_rx) = tokio::sync::mpsc::channel::<bytes::Bytes>(16);
@@ -736,7 +736,7 @@ async fn serve_one(ci: Arc<connInfo>, req: hyper::Request<hyper::body::Incoming>
         w.sendPending(&[]);
         let _ = w.drainSpilled().await; // what sync Writes queued: wait for the client to take it
         drop(w); // completes the response
-        cancelReq();
+        reqCtx.cancel();
         // net/http discards what is left of the request body so the reply reaches a client that is still sending
         // (and the connection can be reused); bounded here by size and time.
         if !expect100 || drainPolled.load(std::sync::atomic::Ordering::SeqCst) {
@@ -810,8 +810,8 @@ impl Server {
     }
 
     // Init - init HTTP server
-    pub async fn Init(&self, listenCtx: impl context::AsCtx, listenErrCallback: impl Fn(&str, &Error)) -> Result<ServeFn> {
-        let listenCtx: tokio_util::sync::CancellationToken = context::AsCtx::as_ctx(&listenCtx).token.clone();
+    pub async fn Init(&self, listenCtx: &Ctx, listenErrCallback: impl Fn(&str, &Error)) -> Result<ServeFn> {
+        let listenCtx: tokio_util::sync::CancellationToken = listenCtx.to_token();
         // Take a copy of server fields.
         let (tlsConfig, handler, connState): (Option<tls::Config>, Option<nh::Handler>, Option<ConnStateFn>) = {
             let g = self.http_Server.lock();
@@ -973,8 +973,8 @@ impl Server {
     }
 
     // UseBaseContext use custom base context for this HTTP *Server
-    pub fn UseBaseContext(&mut self, ctx: impl context::AsCtx) -> &mut Server {
-        let ctx: tokio_util::sync::CancellationToken = context::AsCtx::as_ctx(&ctx).token.clone();
+    pub fn UseBaseContext(&mut self, ctx: &Ctx) -> &mut Server {
+        let ctx: tokio_util::sync::CancellationToken = ctx.to_token();
         self.http_Server.get_mut().BaseContext = Some(Arc::new(move || ctx.clone()));
         self
     }

@@ -2,7 +2,6 @@
 use super::super::*;
 use crate::prelude::*;
 use s3lite_rt::supervisor::spawn_supervised;
-use crate::vendor::context::Context;
 use std::io::{BufRead, IsTerminal};
 use std::sync::atomic::Ordering;
 use once_cell::sync::Lazy;
@@ -245,7 +244,7 @@ pub fn runDNSCache(ctx: &cli::Context) {
     }
 
     // Call to refresh will refresh names in cache.
-    spawn_supervised("DNS cache refresh", GlobalContext.token.clone(), move || async move {
+    spawn_supervised("DNS cache refresh", GlobalContext.to_token().clone(), move || async move {
         // Baremetal setups set DNS refresh window up to dnsTTL duration.
         let mut t = tokio::time::interval_at(tokio::time::Instant::now() + dnsTTL, dnsTTL);
         loop {

@@ -10,12 +10,12 @@ use crate::internal::logger;
 use crate::pkg::policy;
 use crate::pkg::policy::condition;
 use crate::vendor::xsync;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
 use super::*;
 
-pub async fn canReturnObjectTagsHeader(ctx: &Context, r: &Request, versionID: &str, existingTags: &str) -> bool {
+pub async fn canReturnObjectTagsHeader(ctx: &Ctx, r: &Request, versionID: &str, existingTags: &str) -> bool {
     let reqInfo = logger::GetReqInfo(ctx);
     if reqInfo.is_none() {
         return false;
@@ -53,7 +53,7 @@ pub async fn canReturnObjectTagsHeader(ctx: &Context, r: &Request, versionID: &s
 // policies and return the storage error if normal authorization accepts one.
 // If no candidate passes, keep AccessDenied. This is not an exhaustive policy
 // solver. For any other error, NoSuchKey among them, the tags stay empty.
-pub async fn authorizeRequestWithUnreadTags(ctx: &Context, r: &Request, action: policy::Action, readErr: impl std::borrow::Borrow<Error>) -> APIErrorCode {
+pub async fn authorizeRequestWithUnreadTags(ctx: &Ctx, r: &Request, action: policy::Action, readErr: impl std::borrow::Borrow<Error>) -> APIErrorCode {
     
     let s3Err = authorizeRequest(ctx, r, action).await;
     if s3Err == ErrNone || toAPIError(ctx, readErr).HTTPStatusCode < http::StatusInternalServerError {
@@ -62,7 +62,7 @@ pub async fn authorizeRequestWithUnreadTags(ctx: &Context, r: &Request, action: 
     authorizeRequestWithTagCandidates(ctx, r, action, s3Err).await
 }
 
-pub async fn authorizeRequestWithTagCandidates(ctx: &Context, r: &Request, action: policy::Action, s3Err: APIErrorCode) -> APIErrorCode {
+pub async fn authorizeRequestWithTagCandidates(ctx: &Ctx, r: &Request, action: policy::Action, s3Err: APIErrorCode) -> APIErrorCode {
     for existingTags in policyExistingObjectTags(ctx, r, action).await.iter() {
         if authorizeRequestWithExistingTags(ctx, r, action, existingTags).await == ErrNone {
             return ErrNone;
@@ -83,7 +83,7 @@ pub const maxExistingTagCandidates: usize = 64;
 // as far as the same tags allow, keeps the Deny statements that test tags from
 // matching. The tag sets are only candidates; the regular authorization
 // decides what they allow.
-pub async fn policyExistingObjectTags(ctx: &Context, r: &Request, action: policy::Action) -> Vec<String> {
+pub async fn policyExistingObjectTags(ctx: &Ctx, r: &Request, action: policy::Action) -> Vec<String> {
     let reqInfo = logger::GetReqInfo(ctx);
     if reqInfo.is_none() {
         return Vec::new();
@@ -160,11 +160,11 @@ impl iamMappingLoader for unreadTagMappings {
         self.IAMStoreSys.IAMStorageAPI.getUsersSysType()
     }
 
-    async fn loadMappedPolicy(&self, _ctx: &Context, _name: &str, _userType: IAMUserType, _isGroup: bool, _m: &xsync::MapOf<String, MappedPolicy>) -> Result<()> {
+    async fn loadMappedPolicy(&self, _ctx: &Ctx, _name: &str, _userType: IAMUserType, _isGroup: bool, _m: &xsync::MapOf<String, MappedPolicy>) -> Result<()> {
         Err(IamError::NoSuchPolicy.into())
     }
 
-    async fn loadGroup(&self, _ctx: &Context, _name: &str, _m: &mut HashMap<String, GroupInfo>) -> Result<()> {
+    async fn loadGroup(&self, _ctx: &Ctx, _name: &str, _m: &mut HashMap<String, GroupInfo>) -> Result<()> {
         Err(IamError::NoSuchGroup.into())
     }
 }

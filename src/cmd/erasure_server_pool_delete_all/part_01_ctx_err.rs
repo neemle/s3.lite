@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use once_cell::sync::Lazy;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use chrono::{DateTime, Utc};
 use crate::internal::http as xhttp;
@@ -12,9 +12,9 @@ use super::*;
  // Go stdlib errors: Is, As
 
 // Go ctx.Err(): the context here is a CancellationToken
-pub(super) fn ctx_Err(ctx: &Context) -> Option<Error> {
+pub(super) fn ctx_Err(ctx: &Ctx) -> Option<Error> {
     if ctx.is_cancelled() {
-        Some(crate::vendor::context::Canceled.clone_err())
+        Some(anyhow::Error::from(s3lite_ctx::CtxError::Canceled))
     } else {
         None
     }
@@ -191,7 +191,7 @@ impl erasureServerPools {
     // deleteAllHistory returns the versions of object in all pools, newest first,
     // with the copies of each, from the authoritative history of each pool. It
     // fails when a pool cannot tell the history.
-    pub async fn deleteAllHistory(&self, ctx: &Context, bucket: &str, object: &str) -> Result<Vec<deleteAllVersion>> {
+    pub async fn deleteAllHistory(&self, ctx: &Ctx, bucket: &str, object: &str) -> Result<Vec<deleteAllVersion>> {
         // TODO(port): Go uses goroutines + WaitGroup; emulated with join_all
         let results: Vec<Result<Vec<FileInfo>>> = futures::future::join_all(self.serverPools.iter().map(|pool| {
             let set = pool.getHashedSet(object);

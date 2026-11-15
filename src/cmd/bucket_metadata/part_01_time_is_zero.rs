@@ -3,8 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
-use crate::vendor::context;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::domain::kernel::pathx;
 use crate::madmin;
@@ -211,7 +210,7 @@ impl BucketMetadata {
 // Load - loads the metadata of bucket by name from ObjectLayer api.
 // If an error is returned the returned metadata will be default initialized.
 // TODO(port): Go returns (b, err) with both populated; Rust returns (b, Option<Error>).
-pub async fn readBucketMetadata(ctx: &Context, api: &Arc<dyn ObjectLayer>, name: &str) -> (BucketMetadata, Option<Error>) {
+pub async fn readBucketMetadata(ctx: &Ctx, api: &Arc<dyn ObjectLayer>, name: &str) -> (BucketMetadata, Option<Error>) {
     if name == "" {
         internalLogIf(ctx, anyhow!("bucket name cannot be empty"), &[logger::WarningKind]);
         return (BucketMetadata::default(), Some(RequestError::InvalidArgument.into()));
@@ -246,7 +245,7 @@ pub async fn readBucketMetadata(ctx: &Context, api: &Arc<dyn ObjectLayer>, name:
 }
 
 // TODO(port): Go returns (b, err) with both populated; Rust returns Result<BucketMetadata> (b dropped on error).
-pub async fn loadBucketMetadataParse(ctx: &Context, objectAPI: &Arc<dyn ObjectLayer>, bucket: &str, parse: bool) -> Result<BucketMetadata> {
+pub async fn loadBucketMetadataParse(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, bucket: &str, parse: bool) -> Result<BucketMetadata> {
     let (mut b, err) = readBucketMetadata(ctx, objectAPI, bucket).await;
     b.Name = bucket.to_string(); // in-case parsing failed for some reason, make sure bucket name is not empty.
     if let Some(err) = &err {
@@ -317,7 +316,7 @@ pub async fn loadBucketMetadataParse(ctx: &Context, objectAPI: &Arc<dyn ObjectLa
     Ok(b)
 }
 
-pub async fn loadBucketMetadataParseUnderLock(ctx: &Context, objectAPI: &Arc<dyn ObjectLayer>, bucket: &str, parse: bool) -> Result<BucketMetadata> {
+pub async fn loadBucketMetadataParseUnderLock(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, bucket: &str, parse: bool) -> Result<BucketMetadata> {
     let (ctx, unlock) = match lockBucketMetadataWithTimeout(ctx, objectAPI, bucket, &bucketMetadataMigrationTimeout).await {
         Ok(v) => v,
         Err(err) => {
@@ -333,7 +332,7 @@ pub async fn loadBucketMetadataParseUnderLock(ctx: &Context, objectAPI: &Arc<dyn
 pub static bucketMetadataMigrationTimeout: Lazy<Arc<dynamicTimeout>> = Lazy::new(|| newDynamicTimeout(Duration::from_secs(5), Duration::from_secs(1)));
 
 // loadBucketMetadata loads and migrates to bucket metadata.
-pub async fn loadBucketMetadata(ctx: &Context, objectAPI: &Arc<dyn ObjectLayer>, bucket: &str) -> Result<BucketMetadata> {
+pub async fn loadBucketMetadata(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, bucket: &str) -> Result<BucketMetadata> {
     loadBucketMetadataParse(ctx, objectAPI, bucket, true).await
 }
 

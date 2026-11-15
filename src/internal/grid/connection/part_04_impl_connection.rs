@@ -14,7 +14,7 @@ use super::*;
 impl Connection {
     // WaitForConnect will block until a connection has been established or
     // the context is canceled, in which case the context error is returned.
-    pub async fn WaitForConnect(&self, ctx: Context) -> Result<()> {
+    pub async fn WaitForConnect(&self, ctx: Ctx) -> Result<()> {
         if debugPrint {
             println!("{} -> {} WaitForConnect", self.Local, self.Remote);
         }
@@ -26,7 +26,7 @@ impl Connection {
     }
 
     // (Go uses a goroutine + sync.Cond; here: Notify with enable-before-check.)
-    pub(super) async fn waitForConnect(&self, ctx: Context) -> Result<()> {
+    pub(super) async fn waitForConnect(&self, ctx: Ctx) -> Result<()> {
         loop {
             let notified = self.connChange.notified();
             tokio::pin!(notified);
@@ -37,7 +37,7 @@ impl Connection {
             }
             tokio::select! {
                 _ = ctx.cancelled() => {
-                    return Err(ctx.Cause().unwrap_or_else(|| anyhow!("context canceled")));
+                    return Err(ctx.cause_err().unwrap_or_else(|| anyhow::anyhow!("context canceled")));
                 }
                 _ = &mut notified => {}
             }
@@ -71,7 +71,7 @@ impl Connection {
         h0 < h1
     }
 
-    pub async fn send(&self, ctx: &Context, msg: Vec<u8>) -> Result<()> {
+    pub async fn send(&self, ctx: &Ctx, msg: Vec<u8>) -> Result<()> {
         tokio::select! {
             _ = ctx.cancelled() => {
                 // Returning error here is too noisy.
@@ -283,7 +283,7 @@ impl Connection {
     pub fn disconnected(&self) {
         self.outgoing.Range(|key, client| {
             if !client.stateless.load(Ordering::SeqCst) {
-                (client.cancelFn)(Some(errDisconnected()));
+                client.cancelFn.cancel_with_cause(Some(errDisconnected()));
             }
             true
         });
@@ -316,7 +316,7 @@ impl Connection {
         Ok(())
     }
 
-    pub async fn handleIncoming(self: &Arc<Self>, ctx: Context, conn: &mut NetConn, req: connectReq) -> Result<()> {
+    pub async fn handleIncoming(self: &Arc<Self>, ctx: Ctx, conn: &mut NetConn, req: connectReq) -> Result<()> {
         let closer = ConnHandle::new();
         self.connMu.lock().debugInConn = Some(closer.clone());
         if let Some(bc) = &self.blockConnect {

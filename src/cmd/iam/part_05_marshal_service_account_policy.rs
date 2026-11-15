@@ -25,7 +25,7 @@ use crate::internal::logger;
 use crate::pkg::env;
 use crate::pkg::ldap;
 use crate::pkg::policy;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use super::*;
 
 // marshalServiceAccountPolicy validates a supplied policy and normalizes its
@@ -52,7 +52,7 @@ pub fn marshalServiceAccountPolicy(sp: Option<&policy::Policy>) -> Result<Option
 
 impl IAMSys {
     // NewServiceAccount - create a new service account
-    pub async fn NewServiceAccount(&self, ctx: &Context, parentUser: &str, groups: Vec<String>, opts: newServiceAccountOpts) -> Result<(auth::Credentials, crate::domain::kernel::gotime::Time)> {
+    pub async fn NewServiceAccount(&self, ctx: &Ctx, parentUser: &str, groups: Vec<String>, opts: newServiceAccountOpts) -> Result<(auth::Credentials, crate::domain::kernel::gotime::Time)> {
         use base64::Engine;
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
@@ -182,7 +182,7 @@ pub struct updateServiceAccountOpts {
 
 impl IAMSys {
     // UpdateServiceAccount - edit a service account
-    pub async fn UpdateServiceAccount(&self, ctx: &Context, accessKey: &str, opts: updateServiceAccountOpts) -> Result<crate::domain::kernel::gotime::Time> {
+    pub async fn UpdateServiceAccount(&self, ctx: &Ctx, accessKey: &str, opts: updateServiceAccountOpts) -> Result<crate::domain::kernel::gotime::Time> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -194,7 +194,7 @@ impl IAMSys {
     }
 
     // ListServiceAccounts - lists all service accounts associated to a specific user
-    pub async fn ListServiceAccounts(&self, ctx: &Context, accessKey: &str) -> Result<Vec<auth::Credentials>> {
+    pub async fn ListServiceAccounts(&self, ctx: &Ctx, accessKey: &str) -> Result<Vec<auth::Credentials>> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -203,14 +203,14 @@ impl IAMSys {
             _ = self.configLoaded.cancelled() => {
                 self.store().ListServiceAccounts(ctx, accessKey).await
             }
-            _ = ctx.Done().cancelled() => {
-                Err(ctx.Err().unwrap_or_else(|| anyhow::anyhow!("context canceled")))
+            _ = ctx.cancelled() => {
+                Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into())
             }
         }
     }
 
     // ListTempAccounts - lists all temporary service accounts associated to a specific user
-    pub async fn ListTempAccounts(&self, ctx: &Context, accessKey: &str) -> Result<Vec<UserIdentity>> {
+    pub async fn ListTempAccounts(&self, ctx: &Ctx, accessKey: &str) -> Result<Vec<UserIdentity>> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -219,14 +219,14 @@ impl IAMSys {
             _ = self.configLoaded.cancelled() => {
                 self.store().ListTempAccounts(ctx, accessKey).await
             }
-            _ = ctx.Done().cancelled() => {
-                Err(ctx.Err().unwrap_or_else(|| anyhow::anyhow!("context canceled")))
+            _ = ctx.cancelled() => {
+                Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into())
             }
         }
     }
 
     // ListSTSAccounts - lists all STS accounts associated to a specific user
-    pub async fn ListSTSAccounts(&self, ctx: &Context, accessKey: &str) -> Result<Vec<auth::Credentials>> {
+    pub async fn ListSTSAccounts(&self, ctx: &Ctx, accessKey: &str) -> Result<Vec<auth::Credentials>> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -235,14 +235,14 @@ impl IAMSys {
             _ = self.configLoaded.cancelled() => {
                 self.store().ListSTSAccounts(ctx, accessKey).await
             }
-            _ = ctx.Done().cancelled() => {
-                Err(ctx.Err().unwrap_or_else(|| anyhow::anyhow!("context canceled")))
+            _ = ctx.cancelled() => {
+                Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into())
             }
         }
     }
 
     // ListAllAccessKeys - lists all access keys (sts/service accounts)
-    pub async fn ListAllAccessKeys(&self, ctx: &Context) -> Result<Vec<auth::Credentials>> {
+    pub async fn ListAllAccessKeys(&self, ctx: &Ctx) -> Result<Vec<auth::Credentials>> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -251,14 +251,14 @@ impl IAMSys {
             _ = self.configLoaded.cancelled() => {
                 self.store().ListAccessKeys(ctx).await
             }
-            _ = ctx.Done().cancelled() => {
-                Err(ctx.Err().unwrap_or_else(|| anyhow::anyhow!("context canceled")))
+            _ = ctx.cancelled() => {
+                Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into())
             }
         }
     }
 
     // GetServiceAccount - wrapper method to get information about a service account
-    pub async fn GetServiceAccount(&self, ctx: &Context, accessKey: &str) -> Result<(auth::Credentials, Option<policy::Policy>)> {
+    pub async fn GetServiceAccount(&self, ctx: &Ctx, accessKey: &str) -> Result<(auth::Credentials, Option<policy::Policy>)> {
         let (mut sa, embeddedPolicy) = self.getServiceAccount(ctx, accessKey).await?;
         // Hide secret & session keys
         sa.Credentials.SecretKey = String::new();
@@ -266,7 +266,7 @@ impl IAMSys {
         Ok((sa.Credentials, embeddedPolicy))
     }
 
-    pub async fn getServiceAccount(&self, ctx: &Context, accessKey: &str) -> Result<(UserIdentity, Option<policy::Policy>)> {
+    pub async fn getServiceAccount(&self, ctx: &Ctx, accessKey: &str) -> Result<(UserIdentity, Option<policy::Policy>)> {
         let (sa, jwtClaims) = match self.getAccountWithClaims(ctx, accessKey).await {
             Ok(v) => v,
             Err(err) => {

@@ -10,7 +10,7 @@ use crate::internal::ioutil as xioutil;
 use crate::internal::kms;
 use crate::internal::logger;
 use crate::pkg::sync::errgroup;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::domain::kernel::pathx;
 use crate::vendor::time;
@@ -18,11 +18,11 @@ use crate::vendor::xsync;
 use super::*;
 
 impl IAMObjectStore {
-    pub async fn listAllIAMConfigItems(&self, ctx: &Context) -> Result<HashMap<String, Vec<String>>> {
+    pub async fn listAllIAMConfigItems(&self, ctx: &Ctx) -> Result<HashMap<String, Vec<String>>> {
         let iamOS = self;
         let mut res: HashMap<String, Vec<String>> = HashMap::new();
-        let (ctx, cancel) = context::WithCancel(ctx);
-        let _cancel = scopeguard::guard((), |_| cancel());
+        let ctx = ctx.child();
+        let _cancel = scopeguard::guard((), |_| ctx.cancel());
         let mut items = listIAMConfigItems(&ctx, iamOS.objAPI.clone().unwrap(), &(iamConfigPrefix.to_string() + SlashSeparator));
         while let Some(item) = items.recv().await {
             if let Some(err) = item.Err {
@@ -42,7 +42,7 @@ impl IAMObjectStore {
     }
 
     // NOTE(port): errgroup replaced with join_all (see loadUserConcurrent).
-    pub async fn loadPolicyDocConcurrent(&self, ctx: &Context, policies: &[String]) -> (Vec<PolicyDoc>, Result<()>) {
+    pub async fn loadPolicyDocConcurrent(&self, ctx: &Ctx, policies: &[String]) -> (Vec<PolicyDoc>, Result<()>) {
         let iamOS = self;
         let mut policyDocs: Vec<PolicyDoc> = vec![PolicyDoc::default(); policies.len()];
 
@@ -69,7 +69,7 @@ impl IAMObjectStore {
     }
 
     // Assumes cache is locked by caller.
-    pub async fn loadAllFromObjStore(&self, ctx: &Context, cache: &mut iamCache, firstTime: bool) -> Result<()> {
+    pub async fn loadAllFromObjStore(&self, ctx: &Ctx, cache: &mut iamCache, firstTime: bool) -> Result<()> {
         let iamOS = self;
         let bootstrapTraceMsgFirstTime = |s: &str| {
             if firstTime {
@@ -351,7 +351,7 @@ impl IAMObjectStore {
 
 // Lists objects in the sysMetaBucket at the given path prefix. All returned
 // items have the pathPrefix removed from their names.
-pub fn listIAMConfigItems(ctx: &Context, objAPI: Arc<dyn ObjectLayer>, pathPrefix: &str) -> tokio::sync::mpsc::Receiver<itemOrErr<String>> {
+pub fn listIAMConfigItems(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, pathPrefix: &str) -> tokio::sync::mpsc::Receiver<itemOrErr<String>> {
     let (ch, rx) = tokio::sync::mpsc::channel::<itemOrErr<String>>(1);
 
     let ctx = ctx.clone();
@@ -365,7 +365,7 @@ pub fn listIAMConfigItems(ctx: &Context, objAPI: Arc<dyn ObjectLayer>, pathPrefi
         if let Err(err) = objAPI.Walk(&ctx, BucketPrefix::new(sysMetaBucket, &pathPrefix), objInfoTx, WalkOptions::default()).await {
             tokio::select! {
                 _ = ch.send(itemOrErr { Err: Some(err), Item: String::new() }) => {}
-                _ = ctx.Done() => {}
+                _ = ctx.cancelled() => {}
             }
             return;
         }
@@ -374,7 +374,7 @@ pub fn listIAMConfigItems(ctx: &Context, objAPI: Arc<dyn ObjectLayer>, pathPrefi
             if let Some(err) = obj.Err {
                 tokio::select! {
                     _ = ch.send(itemOrErr { Err: Some(err), Item: String::new() }) => {}
-                    _ = ctx.Done() => {
+                    _ = ctx.cancelled() => {
                         return;
                     }
                 }
@@ -383,7 +383,7 @@ pub fn listIAMConfigItems(ctx: &Context, objAPI: Arc<dyn ObjectLayer>, pathPrefi
             let item = item.strip_suffix(SlashSeparator).unwrap_or(&item).to_string();
             tokio::select! {
                 _ = ch.send(itemOrErr { Item: item, Err: None }) => {}
-                _ = ctx.Done() => {
+                _ = ctx.cancelled() => {
                     return;
                 }
             }

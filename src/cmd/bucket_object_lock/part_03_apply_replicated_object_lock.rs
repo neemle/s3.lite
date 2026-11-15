@@ -2,7 +2,6 @@
 use super::super::*;
 use crate::prelude::*;
 use chrono::{DateTime, SecondsFormat, TimeZone, Utc};
-use crate::vendor::context::{self, Context};
 use crate::vendor::net_http::Request;
 use crate::internal::amztime;
 use crate::internal::auth;

@@ -24,7 +24,7 @@ use s3lite_rt::supervisor::spawn_supervised;
 use std::time::Duration;
 
 use tokio_util::sync::CancellationToken;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 
 use crate::madmin;
 use crate::pkg::env;
@@ -103,12 +103,12 @@ pub async fn waitForLowHTTPReq() {
     waitForLowIO(maxIO, maxWait, currentHTTPIO).await;
 }
 
-pub async fn initBackgroundHealing(ctx: &Context, objAPI: Arc<dyn ObjectLayer>) {
+pub async fn initBackgroundHealing(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) {
     let bgSeq = newBgHealSequence();
     // Run the background healer
     for _ in 0..globalBackgroundHealRoutine.workers {
         let (ctx, objAPI, bgSeq) = (ctx.clone(), objAPI.clone(), bgSeq.clone());
-        spawn_supervised("background heal worker", ctx.token.clone(), move || {
+        spawn_supervised("background heal worker", ctx.to_token().clone(), move || {
             let (ctx, objAPI, bgSeq) = (ctx.clone(), objAPI.clone(), bgSeq.clone());
             async move { globalBackgroundHealRoutine.AddWorker(&ctx, objAPI, Some(bgSeq)).await }
         });
@@ -119,7 +119,7 @@ pub async fn initBackgroundHealing(ctx: &Context, objAPI: Arc<dyn ObjectLayer>) 
 
 impl healRoutine {
     // Wait for heal requests and process them
-    pub async fn AddWorker(&self, ctx: &Context, objAPI: Arc<dyn ObjectLayer>, bgSeq: Option<Arc<healSequence>>) {
+    pub async fn AddWorker(&self, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, bgSeq: Option<Arc<healSequence>>) {
         loop {
             let task = tokio::select! {
                 task = async { self.tasksRx.lock().await.recv().await } => {
@@ -179,7 +179,7 @@ pub fn newHealRoutine() -> healRoutine {
     if envHealWorkers != "" {
         match envHealWorkers.parse::<i64>() {
             Err(err) => {
-                bugLogIf(&Context::default(), anyhow!("invalid _MINIO_HEAL_WORKERS value: {}", err), &[]);
+                bugLogIf(&Ctx::default(), anyhow!("invalid _MINIO_HEAL_WORKERS value: {}", err), &[]);
             }
             Ok(numHealers) => {
                 workers = numHealers as usize;
@@ -202,7 +202,7 @@ pub fn newHealRoutine() -> healRoutine {
 
 // healDiskFormat - heals format.json, return value indicates if a
 // failure error occurred.
-pub async fn healDiskFormat(ctx: &Context, objAPI: Arc<dyn ObjectLayer>, opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
+pub async fn healDiskFormat(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
     let res = objAPI.HealFormat(ctx, opts.DryRun).await;
 
     // return any error, ignore error returned when disks have

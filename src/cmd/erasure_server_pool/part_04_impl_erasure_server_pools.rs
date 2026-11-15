@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 use chrono::{DateTime, Utc};
 use futures::future::join_all;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::madmin;
 use crate::domain::kernel::bucketname;
@@ -24,11 +24,11 @@ use super::*;
 
 impl erasureServerPools {
 
-    pub async fn NSScanner(&self, ctx: &Context, updates: tokio::sync::mpsc::Sender<DataUsageInfo>, wantCycle: u32, healScanMode: madmin::HealScanMode) -> Result<()> {
+    pub async fn NSScanner(&self, ctx: &Ctx, updates: tokio::sync::mpsc::Sender<DataUsageInfo>, wantCycle: u32, healScanMode: madmin::HealScanMode) -> Result<()> {
         // Updates must be closed before we return.
         // defer xioutil.SafeClose(updates) -- dropped on return
 
-        let (ctx, _cancelFn) = context::WithCancel(ctx); // context.WithCancel(ctx)
+        let ctx = ctx.child(); // context.WithCancel(ctx)
         let cancel = ctx.clone();
         // defer cancel()
         let res = async {
@@ -147,7 +147,7 @@ impl erasureServerPools {
                     _ = ctx.cancelled() => {
                         let mut fe = firstErr.lock();
                         if fe.is_none() {
-                            *fe = Some(context::Canceled.clone_err());
+                            *fe = Some(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
                         }
                     }
                 }
@@ -166,7 +166,7 @@ impl erasureServerPools {
     // MakeBucket - creates a new bucket across all serverPools simultaneously
     // even if one of the sets fail to create buckets, we proceed all the successful
     // operations.
-    pub async fn MakeBucket(&self, ctx: &Context, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
+    pub async fn MakeBucket(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
         let mut ctx = ctx.clone();
         let mut lock: Option<(Arc<dyn RWLocker>, LockContext)> = None;
         // Verify if bucket is valid.
@@ -192,12 +192,12 @@ impl erasureServerPools {
     }
 
     // body of MakeBucket after the (deferred) bucket-name lock was taken
-    pub(super) async fn MakeBucket_locked(&self, ctx: &Context, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
+    pub(super) async fn MakeBucket_locked(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
         let objAPI: Arc<dyn ObjectLayer> = self.arc();
         if let Err(err) = self.s3Peer.MakeBucket(ctx, bucket, opts.clone()).await {
             if err.downcast_ref::<BucketExists>().is_none() {
                 // Delete created buckets, ignoring errors.
-                let _ = self.DeleteBucket(&context::Background(), bucket, DeleteBucketOptions {
+                let _ = self.DeleteBucket(&Ctx::background(), bucket, DeleteBucketOptions {
                     NoLock: true,
                     NoRecreate: true,
                     ..Default::default()
@@ -209,7 +209,7 @@ impl erasureServerPools {
         if isSysMetaBucketName(bucket) {
             let mut meta = newBucketMetadata(bucket);
             meta.SetCreatedAt(opts.CreatedAt);
-            if let Err(err) = meta.Save(&context::Background(), &objAPI).await {
+            if let Err(err) = meta.Save(&Ctx::background(), &objAPI).await {
                 return Err(toObjectErr(err, &[bucket]));
             }
             globalBucketMetadataSys.Set(bucket, meta);
@@ -259,7 +259,7 @@ impl erasureServerPools {
         Ok(())
     }
 
-    pub async fn GetObjectNInfo(&self, ctx: &Context, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, h: crate::vendor::net_http::Header, opts: ObjectOptions) -> Result<GetObjectReader> {
+    pub async fn GetObjectNInfo(&self, ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, h: crate::vendor::net_http::Header, opts: ObjectOptions) -> Result<GetObjectReader> {
         let mut ctx = ctx.clone();
         let mut opts = opts;
         checkGetObjArgs(&ctx, bucket, object)?;

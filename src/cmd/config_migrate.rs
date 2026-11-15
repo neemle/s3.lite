@@ -2,7 +2,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use std::sync::atomic::Ordering;
 use crate::internal::config;
 use crate::internal::config::compress;
@@ -28,7 +28,7 @@ pub fn Load<T: Serialize + serde::de::DeserializeOwned>(configFile: &str, data: 
     quick::LoadConfig(configFile, &globalEtcdClient.read().clone(), data)
 }
 
-pub async fn readConfigWithoutMigrate(ctx: &Context, objAPI: &dyn ObjectLayer) -> Result<config::Config> {
+pub async fn readConfigWithoutMigrate(ctx: &Ctx, objAPI: &dyn ObjectLayer) -> Result<config::Config> {
     // Construct path to config.json for the given bucket.
     let configFile = pathx::join(&[sysConfigPrefix, sysConfigFile]);
 

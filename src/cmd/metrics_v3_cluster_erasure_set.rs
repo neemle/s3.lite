@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 
 pub const erasureSetOverallWriteQuorum: &str = "overall_write_quorum";
@@ -84,7 +84,7 @@ pub fn b2f(v: bool) -> f64 {
 
 /// loadClusterErasureSetMetrics - `MetricsLoaderFn` for cluster storage erasure
 /// set metrics.
-pub fn loadClusterErasureSetMetrics(ctx: &Context, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
+pub fn loadClusterErasureSetMetrics(ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
     let result = c.esetHealthResult.Get().unwrap_or_default();
 
     m.Set(erasureSetOverallWriteQuorum, result.WriteQuorum as f64, &[]);

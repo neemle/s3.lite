@@ -11,7 +11,7 @@ use parking_lot::{Mutex, RwLock};
 use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::internal::bpool;
 use crate::internal::cachevalue;
 use crate::internal::grid;
@@ -69,16 +69,16 @@ pub fn storageErrorsIs(err: &anyhow::Error, target: &dyn std::fmt::Display) -> b
 }
 
 // Helper standing in for context.WithTimeout: returns child ctx and a cancel guard (cancels on drop).
-pub struct CancelFunc(pub crate::vendor::context::CancelFunc);
+pub struct CancelFunc(pub Ctx);
 
 impl Drop for CancelFunc {
     fn drop(&mut self) {
-        (self.0)();
+        (self.0).cancel();
     }
 }
 
-pub fn context_WithTimeout(ctx: &Context, d: Duration) -> (Context, CancelFunc) {
-    let (child, cancel) = ctx.WithTimeout(d);
+pub fn context_WithTimeout(ctx: &Ctx, d: Duration) -> (Ctx, CancelFunc) {
+    let child = ctx.with_timeout(d); let cancel = child.clone();
     (child, CancelFunc(cancel))
 }
 

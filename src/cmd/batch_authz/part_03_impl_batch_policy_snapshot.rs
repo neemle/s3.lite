@@ -10,7 +10,7 @@ use once_cell::sync::Lazy;
 use sha2::Sha256;
 use subtle::ConstantTimeEq;
 use tokio_util::sync::CancellationToken;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::s3_client::pkg::tags;
 use crate::internal::arn;
 use crate::internal::auth;
@@ -24,13 +24,13 @@ impl batchPolicySnapshot {
     // its cache read lock for the whole read (see batchPolicySnapshot): no writer can be waiting for it.
     pub async fn read<F, Fut>(&self, fn_: F) -> Result<()>
     where
-        F: FnOnce(Context) -> Fut,
+        F: FnOnce(Ctx) -> Fut,
         Fut: std::future::Future<Output = Result<()>>,
     {
         // context.WithTimeout(s.ctx, batchIAMLoadTimeout)
-        let (ctx, cancel) = self.ctx.WithTimeout(batchIAMLoadTimeout);
-        scopeguard::defer! { cancel(); }
-        fn_(ctx).await
+        let ctx = self.ctx.with_timeout(batchIAMLoadTimeout);
+        scopeguard::defer! { ctx.cancel(); }
+        fn_(ctx.clone()).await
     }
 
     // The cache the snapshot holds the read lock of. policyDBGet stores lazily loaded
@@ -59,7 +59,7 @@ impl iamMappingLoader for batchPolicySnapshot {
         self.IAMStoreSys.IAMStorageAPI.getUsersSysType()
     }
 
-    async fn loadMappedPolicy(&self, _ctx: &Context, name: &str, userType: IAMUserType, isGroup: bool, m: &xsync::MapOf<String, MappedPolicy>) -> Result<()> {
+    async fn loadMappedPolicy(&self, _ctx: &Ctx, name: &str, userType: IAMUserType, isGroup: bool, m: &xsync::MapOf<String, MappedPolicy>) -> Result<()> {
         self.read(|ctx| async move {
             self.IAMStoreSys.IAMStorageAPI.loadMappedPolicy(&ctx, MappedPolicyKey { name, userType, isGroup }, m).await
         }).await
@@ -67,7 +67,7 @@ impl iamMappingLoader for batchPolicySnapshot {
 
     // loadGroup would write the cache under the read lock. The snapshot resolves
     // the policies of users, which never loads a group.
-    async fn loadGroup(&self, _ctx: &Context, _name: &str, _m: &mut HashMap<String, GroupInfo>) -> Result<()> {
+    async fn loadGroup(&self, _ctx: &Ctx, _name: &str, _m: &mut HashMap<String, GroupInfo>) -> Result<()> {
         Err(anyhow!("batch authorization does not load groups"))
     }
 }

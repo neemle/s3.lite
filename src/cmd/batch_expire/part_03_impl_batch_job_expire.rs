@@ -9,7 +9,7 @@ use futures::future::BoxFuture;
 use once_cell::sync::Lazy;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::s3_client::pkg::tags;
 use crate::internal::bucket::versioning;
 use crate::internal::http as xhttp;
@@ -23,7 +23,7 @@ use super::*;
 
 impl BatchJobExpire {
     // Start the batch expiration job, resumes if there was a pending job via "job.ID"
-    pub async fn Start(&self, ctx: &Context, api: Arc<dyn ObjectLayer>, job: &BatchJobRequest) -> Result<()> {
+    pub async fn Start(&self, ctx: &Ctx, api: Arc<dyn ObjectLayer>, job: &BatchJobRequest) -> Result<()> {
         let r = Arc::new(self.clone());
         let mut riBox = Box::new(batchJobInfo {
             JobID: job.ID.clone(),
@@ -61,7 +61,7 @@ impl BatchJobExpire {
         let wk = Arc::new(workers::New(workerSize)?);
 
         // context.WithCancelCause(ctx)
-        let (ctx, _cancelCtx) = ctx.WithCancel();
+        let ctx = ctx.child();
         let causeSlot: Arc<parking_lot::Mutex<Option<Error>>> = Arc::new(parking_lot::Mutex::new(None));
         let cancelCause: Arc<dyn Fn(Option<Error>) + Send + Sync> = {
             let (ctx, causeSlot) = (ctx.clone(), causeSlot.clone());
@@ -104,7 +104,7 @@ impl BatchJobExpire {
 
         // The walk stops at a listing failure: work after it is left to a later
         // run, so the cursor cannot move past what was not listed.
-        let (walkCtx, _cancelWalk) = ctx.WithCancel();
+        let walkCtx = ctx.child();
         let stopWalk = {
             let walkCtx = walkCtx.clone();
             move || walkCtx.cancel()
@@ -167,7 +167,7 @@ impl BatchJobExpire {
                         after = Duration::ZERO;
                     }
 
-                    let ctx = Context::from(GlobalContext.child_token()); // independent context
+                    let ctx = Ctx::from(GlobalContext.to_token()); // independent context
                     match tokio::time::timeout(Duration::from_secs(30), ri.get().updateAfter(&ctx, &*api, after, &job)).await {
                         Ok(Err(e)) => batchLogIf(&ctx, e, &[]),
                         Err(_) => batchLogIf(&ctx, anyhow!("context deadline exceeded"), &[]),
@@ -196,7 +196,7 @@ impl BatchJobExpire {
         let mut deleteMarkerCountMap: HashMap<String, i64> = HashMap::new();
         // pushToExpire is called between keys only, so that a batch holds all
         // the versions of its keys and its last key is done with it.
-        async fn pushToExpire(ctx: &Context, expireCh: &mpsc::Sender<Vec<expireObjInfo>>, toDel: &mut Vec<expireObjInfo>, deleteMarkerCountMap: &mut HashMap<String, i64>, done: &mut bool) {
+        async fn pushToExpire(ctx: &Ctx, expireCh: &mpsc::Sender<Vec<expireObjInfo>>, toDel: &mut Vec<expireObjInfo>, deleteMarkerCountMap: &mut HashMap<String, i64>, done: &mut bool) {
             // set preObject deleteMarkerCount
             if toDel.len() > 0 {
                 let lastDelIndex = toDel.len() - 1;
@@ -350,7 +350,7 @@ impl BatchJobExpire {
                 let _g = mu.write();
                 ri.get().Failed = true;
             }
-            let saveCtx = Context::from(GlobalContext.child_token());
+            let saveCtx = Ctx::from(GlobalContext.to_token());
             match tokio::time::timeout(Duration::from_secs(30), ri.get().updateAfter(&saveCtx, &*api, Duration::ZERO, &job)).await {
                 Ok(Err(e)) => batchLogIf(&saveCtx, e, &[]),
                 Err(_) => batchLogIf(&saveCtx, anyhow!("context deadline exceeded"), &[]),
@@ -369,7 +369,7 @@ impl BatchJobExpire {
             ri.get().Failed = refused || failed || itemsFailed;
         }
         globalBatchJobsMetrics.save(&job.ID, ri.get());
-        let saveCtx = Context::from(GlobalContext.child_token());
+        let saveCtx = Ctx::from(GlobalContext.to_token());
         match tokio::time::timeout(Duration::from_secs(30), ri.get().updateAfter(&saveCtx, &*api, Duration::ZERO, &job)).await {
             Ok(Err(e)) => batchLogIf(&saveCtx, e, &[]),
             Err(_) => batchLogIf(&saveCtx, anyhow!("context deadline exceeded"), &[]),
@@ -379,8 +379,8 @@ impl BatchJobExpire {
 
         // Notify expire jobs final status to the configured endpoint
         let buf = serde_json::to_vec(&*ri.get()).unwrap_or_default();
-        if let Err(err) = r.Notify(&Context::default(), buf).await {
-            batchLogIf(&Context::default(), anyhow!("unable to notify {}", err), &[]);
+        if let Err(err) = r.Notify(&Ctx::default(), buf).await {
+            batchLogIf(&Ctx::default(), anyhow!("unable to notify {}", err), &[]);
         }
 
         Ok(())

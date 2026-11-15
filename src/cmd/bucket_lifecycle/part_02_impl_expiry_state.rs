@@ -5,7 +5,7 @@ use s3lite_rt::supervisor::spawn_supervised;
 use std::any::Any;
 use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
 use tokio::sync::mpsc;
-use crate::vendor::context;
+use s3lite_ctx::Ctx;
 use crate::madmin;
 use crate::s3_client::pkg::tags;
 use crate::internal::amztime;
@@ -52,7 +52,7 @@ impl expiryState {
             let (tx, rx) = mpsc::channel::<expiryOpMsg>(10000);
             workers.push(tx);
             let (es, rx) = (self.clone(), Arc::new(tokio::sync::Mutex::new(rx)));
-            spawn_supervised("ILM expiry worker", self.ctx.token.clone(), move || es.clone().Worker(rx.clone()));
+            spawn_supervised("ILM expiry worker", self.ctx.to_token().clone(), move || es.clone().Worker(rx.clone()));
             self.stats.workers.fetch_add(1, Ordering::SeqCst);
         }
 
@@ -75,7 +75,7 @@ impl expiryState {
         let es = self;
         loop {
             tokio::select! {
-                _ = es.ctx.Done_() => {
+                _ = es.ctx.cancelled() => {
                     return;
                 }
                 v = async { input.lock().await.recv().await } => {
@@ -164,7 +164,7 @@ impl expiryState {
     }
 }
 
-pub fn initBackgroundExpiry(ctx: context::Context, objectAPI: Arc<dyn ObjectLayer>) {
+pub fn initBackgroundExpiry(ctx: Ctx, objectAPI: Arc<dyn ObjectLayer>) {
     *globalExpiryState.write() = Some(newExpiryState(ctx, objectAPI, globalILMConfig.getExpirationWorkers() as i32));
 }
 
@@ -186,7 +186,7 @@ pub struct transitionState {
     pub transitionCh: mpsc::Sender<transitionTask>,
     pub transitionChRx: Arc<tokio::sync::Mutex<mpsc::Receiver<transitionTask>>>,
 
-    pub ctx: context::Context,
+    pub ctx: Ctx,
     pub objAPI: parking_lot::RwLock<Option<Arc<dyn ObjectLayer>>>,
     pub mu: parking_lot::Mutex<()>,
     pub numWorkers: AtomicI32,
@@ -203,7 +203,7 @@ pub struct transitionState {
 impl transitionState {
     pub fn queueTransitionTask(&self, oi: ObjectInfo, event: lifecycle::Event, src: lcEventSrc) {
         let task = transitionTask { objInfo: oi, event: event, src: src };
-        if self.ctx.IsDone() {
+        if self.ctx.is_cancelled() {
         } else if self.transitionCh.try_send(task).is_err() {
             if src == lcEventSrc_s3PutObject || src == lcEventSrc_s3CopyObject || src == lcEventSrc_s3CompleteMultipartUpload {
                 // Update missed immediate tasks only for incoming requests.
@@ -218,7 +218,7 @@ pub static globalTransitionState: once_cell::sync::Lazy<parking_lot::RwLock<Opti
 
 // newTransitionState returns a transitionState object ready to be initialized
 // via its Init method.
-pub fn newTransitionState(ctx: context::Context) -> Arc<transitionState> {
+pub fn newTransitionState(ctx: Ctx) -> Arc<transitionState> {
     let (tx, rx) = mpsc::channel::<transitionTask>(100000);
     let (ktx, krx) = mpsc::unbounded_channel::<()>();
     return Arc::new(transitionState {
@@ -280,7 +280,7 @@ impl transitionState {
                 _ = async { killRx.lock().await.recv().await } => {
                     return;
                 }
-                _ = t.ctx.Done_() => {
+                _ = t.ctx.cancelled() => {
                     return;
                 }
                 task = async { chRx.lock().await.recv().await } => {
@@ -353,7 +353,7 @@ impl transitionState {
         while self.numWorkers.load(Ordering::SeqCst) < n {
             let t = self.clone();
             let objAPI = self.objAPI.read().clone().unwrap();
-            spawn_supervised("ILM transition worker", self.ctx.token.clone(), move || {
+            spawn_supervised("ILM transition worker", self.ctx.to_token().clone(), move || {
                 t.clone().worker(objAPI.clone())
             });
             self.numWorkers.fetch_add(1, Ordering::SeqCst);

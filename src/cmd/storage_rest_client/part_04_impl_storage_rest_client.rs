@@ -10,7 +10,7 @@ use parking_lot::{Mutex, RwLock};
 use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::internal::bpool;
 use crate::internal::cachevalue;
 use crate::internal::grid;
@@ -22,8 +22,8 @@ use crate::pkg::net as xnet;
 use super::*;
 
 impl storageRESTClient {
-    pub async fn ReadVersion(&self, ctx: &Context, origvolume: String, volume: String, path: String, versionID: String, opts: ReadOptions) -> Result<FileInfo> {
-        let ctx: Context = ctx.clone();
+    pub async fn ReadVersion(&self, ctx: &Ctx, origvolume: String, volume: String, path: String, versionID: String, opts: ReadOptions) -> Result<FileInfo> {
+        let ctx: Ctx = ctx.clone();
         let (ctx, cancel) = context_WithTimeout(&ctx, globalDriveConfig.read().GetMaxTimeout());
 
         // Use websocket when not reading data.
@@ -73,8 +73,8 @@ impl storageRESTClient {
     }
 
     // ReadXL - reads all contents of xl.meta of a file.
-    pub async fn ReadXL(&self, ctx: &Context, volume: String, path: String, readData: bool) -> Result<RawFileInfo> {
-        let ctx: Context = ctx.clone();
+    pub async fn ReadXL(&self, ctx: &Ctx, volume: String, path: String, readData: bool) -> Result<RawFileInfo> {
+        let ctx: Ctx = ctx.clone();
         let (ctx, cancel) = context_WithTimeout(&ctx, globalDriveConfig.read().GetMaxTimeout());
 
         // Use websocket when not reading data.
@@ -119,8 +119,8 @@ impl storageRESTClient {
     }
 
     // ReadAll - reads all contents of a file.
-    pub async fn ReadAll(&self, ctx: &Context, volume: String, path: String) -> Result<Vec<u8>> {
-        let ctx: Context = ctx.clone();
+    pub async fn ReadAll(&self, ctx: &Ctx, volume: String, path: String) -> Result<Vec<u8>> {
+        let ctx: Ctx = ctx.clone();
         let (ctx, cancel) = context_WithTimeout(&ctx, globalDriveConfig.read().GetMaxTimeout());
 
         let mut gridBytes = match storageReadAllRPC
@@ -139,8 +139,8 @@ impl storageRESTClient {
     }
 
     // ReadFileStream - returns a reader for the requested file.
-    pub async fn ReadFileStream(&self, ctx: &Context, volume: String, path: String, offset: i64, length: i64) -> Result<Box<dyn AsyncRead + Unpin + Send>> {
-        let ctx: Context = ctx.clone();
+    pub async fn ReadFileStream(&self, ctx: &Ctx, volume: String, path: String, offset: i64, length: i64) -> Result<Box<dyn AsyncRead + Unpin + Send>> {
+        let ctx: Ctx = ctx.clone();
         let mut values = Values::new();
         values.Set(storageRESTVolume, &volume);
         values.Set(storageRESTFilePath, &path);
@@ -154,8 +154,8 @@ impl storageRESTClient {
     }
 
     // ReadFile - reads section of a file.
-    pub async fn ReadFile(&self, ctx: &Context, volume: String, path: String, offset: i64, buf: &mut [u8], verifier: Option<&BitrotVerifier>) -> Result<i64> {
-        let ctx: Context = ctx.clone();
+    pub async fn ReadFile(&self, ctx: &Ctx, volume: String, path: String, offset: i64, buf: &mut [u8], verifier: Option<&BitrotVerifier>) -> Result<i64> {
+        let ctx: Ctx = ctx.clone();
         let mut values = Values::new();
         values.Set(storageRESTVolume, &volume);
         values.Set(storageRESTFilePath, &path);
@@ -197,8 +197,8 @@ impl storageRESTClient {
     }
 
     // ListDir - lists a directory.
-    pub async fn ListDir(&self, ctx: &Context, origvolume: String, volume: String, dirPath: String, count: isize) -> Result<Vec<String>> {
-        let ctx: Context = ctx.clone();
+    pub async fn ListDir(&self, ctx: &Ctx, origvolume: String, volume: String, dirPath: String, count: isize) -> Result<Vec<String>> {
+        let ctx: Ctx = ctx.clone();
         let mut values = grid::NewMSS();
         values.Set(storageRESTVolume, &volume);
         values.Set(storageRESTDirPath, &dirPath);
@@ -225,8 +225,8 @@ impl storageRESTClient {
     }
 
     // DeleteFile - deletes a file.
-    pub async fn Delete(&self, ctx: &Context, volume: String, path: String, deleteOpts: DeleteOptions) -> Result<()> {
-        let ctx: Context = ctx.clone();
+    pub async fn Delete(&self, ctx: &Ctx, volume: String, path: String, deleteOpts: DeleteOptions) -> Result<()> {
+        let ctx: Ctx = ctx.clone();
         let mut ctx = ctx;
         let mut _cancel: Option<CancelFunc> = None;
         if !deleteOpts.Immediate {
@@ -248,8 +248,8 @@ impl storageRESTClient {
     }
 
     // DeleteVersions - deletes list of specified versions if present
-    pub async fn DeleteVersions(&self, ctx: &Context, volume: String, versions: Vec<FileInfoVersions>, opts: DeleteOptions) -> Vec<Option<anyhow::Error>> {
-        let ctx: Context = ctx.clone();
+    pub async fn DeleteVersions(&self, ctx: &Ctx, volume: String, versions: Vec<FileInfoVersions>, opts: DeleteOptions) -> Vec<Option<anyhow::Error>> {
+        let ctx: Ctx = ctx.clone();
         let mut errs: Vec<Option<anyhow::Error>> = Vec::new();
         if versions.len() == 0 {
             return errs;
@@ -335,8 +335,8 @@ impl storageRESTClient {
     }
 
     // RenamePart - renames multipart part file
-    pub async fn RenamePart(&self, ctx: &Context, srcVolume: String, srcPath: String, dstVolume: String, dstPath: String, meta: Vec<u8>, skipParent: String) -> Result<()> {
-        let ctx: Context = ctx.clone();
+    pub async fn RenamePart(&self, ctx: &Ctx, srcVolume: String, srcPath: String, dstVolume: String, dstPath: String, meta: Vec<u8>, skipParent: String) -> Result<()> {
+        let ctx: Ctx = ctx.clone();
         let (ctx, cancel) = context_WithTimeout(&ctx, globalDriveConfig.read().GetMaxTimeout());
 
         storageRenamePartRPC
@@ -359,8 +359,8 @@ impl storageRESTClient {
     }
 
     // ReadParts - reads various part.N.meta paths from a drive remotely and returns object part info for each of those part.N.meta if found
-    pub async fn ReadParts(&self, ctx: &Context, volume: String, partMetaPaths: Vec<String>) -> Result<Vec<Option<Box<ObjectPartInfo>>>> {
-        let ctx: Context = ctx.clone();
+    pub async fn ReadParts(&self, ctx: &Ctx, volume: String, partMetaPaths: Vec<String>) -> Result<Vec<Option<Box<ObjectPartInfo>>>> {
+        let ctx: Ctx = ctx.clone();
         let mut values = Values::new();
         values.Set(storageRESTVolume, &volume);
 

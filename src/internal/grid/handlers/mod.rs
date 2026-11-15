@@ -28,5 +28,5 @@ pub use part_03_impl_stream_type_handler::*;
 
 //go:generate stringer -type=HandlerID -output=handlers_string.go -trimprefix=Handler msg.go $GOFILE
 
-// Single Context type (architecture decision v1): crate::vendor::context::Context.
-pub use crate::vendor::context::Context;
+// Single context type (architecture decision v1): s3lite_ctx::Ctx.
+pub use s3lite_ctx::Ctx;

@@ -6,7 +6,7 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
 use tokio_util::sync::CancellationToken;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::madmin;
 use crate::s3_client::pkg::set;
 use crate::internal::config;
@@ -112,7 +112,7 @@ pub struct healingTracker {
 
 // loadHealingTracker will load the healing tracker from the supplied disk.
 // The disk ID will be validated against the loaded one.
-pub async fn loadHealingTracker(ctx: &Context, disk: Option<Arc<dyn StorageAPI>>) -> Result<healingTracker> {
+pub async fn loadHealingTracker(ctx: &Ctx, disk: Option<Arc<dyn StorageAPI>>) -> Result<healingTracker> {
     if disk.is_none() {
         return Err(anyhow!("loadHealingTracker: nil drive given"));
     }
@@ -224,7 +224,7 @@ impl healingTracker {
 
     // update will update the tracker on the disk.
     // If the tracker has been deleted an error is returned.
-    pub async fn update(&mut self, ctx: &Context) -> Result<()> {
+    pub async fn update(&mut self, ctx: &Ctx) -> Result<()> {
         self.update_prepare();
         self.save(ctx).await
     }
@@ -241,7 +241,7 @@ impl healingTracker {
     }
 
     // save will unconditionally save the tracker and will be created if not existing.
-    pub async fn save(&mut self, ctx: &Context) -> Result<()> {
+    pub async fn save(&mut self, ctx: &Ctx) -> Result<()> {
         let (htrackerBytes, snapshot) = self.save_prepare()?;
         healingTracker::save_write(ctx, htrackerBytes, &snapshot).await
     }
@@ -270,7 +270,7 @@ impl healingTracker {
     }
 
     // second (asynchronous) half of save: publishes the status and writes the marshalled tracker to the disk.
-    async fn save_write(ctx: &Context, htrackerBytes: Vec<u8>, snapshot: &healingTracker) -> Result<()> {
+    async fn save_write(ctx: &Ctx, htrackerBytes: Vec<u8>, snapshot: &healingTracker) -> Result<()> {
         globalBackgroundHealState.updateHealStatus(snapshot);
         snapshot.disk.as_ref().unwrap().WriteAll(ctx, sysMetaBucket.to_string(),
             pathJoin(&[bucketMetaPrefix, healingTrackerFilename]),
@@ -278,7 +278,7 @@ impl healingTracker {
     }
 
     // delete the tracker on disk.
-    pub async fn delete(&self, ctx: &Context) -> Result<()> {
+    pub async fn delete(&self, ctx: &Ctx) -> Result<()> {
         self.disk.as_ref().unwrap().Delete(ctx, sysMetaBucket.to_string(),
             pathJoin(&[bucketMetaPrefix, healingTrackerFilename]),
             DeleteOptions {
@@ -475,13 +475,13 @@ impl sharedHealingTracker {
 
     // update will update the tracker on the disk.
     // If the tracker has been deleted an error is returned.
-    pub async fn update(&self, ctx: &Context) -> Result<()> {
+    pub async fn update(&self, ctx: &Ctx) -> Result<()> {
         self.inner.write().update_prepare();
         self.save(ctx).await
     }
 
     // save will unconditionally save the tracker and will be created if not existing.
-    pub async fn save(&self, ctx: &Context) -> Result<()> {
+    pub async fn save(&self, ctx: &Ctx) -> Result<()> {
         let (htrackerBytes, snapshot) = {
             let mut t = self.inner.write();
             t.save_prepare()?

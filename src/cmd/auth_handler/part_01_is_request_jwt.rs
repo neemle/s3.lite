@@ -13,7 +13,7 @@ use crate::internal::jwt as xjwt;
 use crate::internal::logger;
 use crate::internal::mcontext;
 use crate::pkg::policy;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::vendor::mime;
 use crate::vendor::net_http as http;
 use crate::vendor::net_url as url;
@@ -169,7 +169,7 @@ pub fn getRequestAuthType(r: &mut http::Request) -> authType {
     authTypeUnknown
 }
 
-pub async fn validateAdminSignature(ctx: &Context, r: &mut http::Request, region: &str) -> (auth::Credentials, bool, APIErrorCode) {
+pub async fn validateAdminSignature(ctx: &Ctx, r: &mut http::Request, region: &str) -> (auth::Credentials, bool, APIErrorCode) {
     let mut cred = auth::Credentials::default();
     let mut owner = false;
     let mut s3Err = ErrAccessDenied;
@@ -198,7 +198,7 @@ pub async fn validateAdminSignature(ctx: &Context, r: &mut http::Request, region
 // checkAdminRequestAuth checks for authentication and authorization for the incoming
 // request. It only accepts V2 and V4 requests. Presigned, JWT and anonymous requests
 // are automatically rejected.
-pub async fn checkAdminRequestAuth(ctx: &Context, r: &mut http::Request, action: policy::AdminAction, region: &str) -> (auth::Credentials, APIErrorCode) {
+pub async fn checkAdminRequestAuth(ctx: &Ctx, r: &mut http::Request, action: policy::AdminAction, region: &str) -> (auth::Credentials, APIErrorCode) {
     let (cred, owner, s3Err) = validateAdminSignature(ctx, r, region).await;
     if s3Err != ErrNone {
         return (cred, s3Err);
@@ -354,7 +354,7 @@ pub fn checkClaimsFromToken(r: &http::Request, cred: &auth::Credentials) -> (Opt
 //     for authenticated requests validates IAM policies.
 //
 // returns APIErrorCode if any to be replied to the client.
-pub async fn checkRequestAuthType(ctx: &Context, r: &mut http::Request, action: policy::Action, bucketName: &str, objectName: &str) -> APIErrorCode {
+pub async fn checkRequestAuthType(ctx: &Ctx, r: &mut http::Request, action: policy::Action, bucketName: &str, objectName: &str) -> APIErrorCode {
     logger::GetReqInfo(ctx).unwrap().set_bucket_name(bucketName.to_string());
     logger::GetReqInfo(ctx).unwrap().set_object_name(objectName.to_string());
 
@@ -362,7 +362,7 @@ pub async fn checkRequestAuthType(ctx: &Context, r: &mut http::Request, action: 
     s3Err
 }
 
-pub async fn checkRequestAuthTypeWithRequestTags(ctx: &Context, r: &mut http::Request, action: policy::Action, bucketName: &str, objectName: &str, requestTags: Option<&str>) -> APIErrorCode {
+pub async fn checkRequestAuthTypeWithRequestTags(ctx: &Ctx, r: &mut http::Request, action: policy::Action, bucketName: &str, objectName: &str, requestTags: Option<&str>) -> APIErrorCode {
     logger::GetReqInfo(ctx).unwrap().set_bucket_name(bucketName.to_string());
     logger::GetReqInfo(ctx).unwrap().set_object_name(objectName.to_string());
 

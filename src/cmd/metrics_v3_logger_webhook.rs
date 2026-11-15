@@ -4,7 +4,7 @@ use super::*;
 use crate::prelude::*;
 
 use crate::internal::logger;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 
 pub const webhookQueueLength: &str = "queue_length";
@@ -26,7 +26,7 @@ pub static webhookTotalMessagesMD: LazyLock<MetricDescriptor> = LazyLock::new(||
 
 /// loadLoggerWebhookMetrics - `MetricsLoaderFn` for logger webhook
 /// such as failed messages and total messages.
-pub fn loadLoggerWebhookMetrics(ctx: &Context, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
+pub fn loadLoggerWebhookMetrics(ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
     let mut tgts = logger::SystemTargets();
     tgts.extend(logger::AuditTargets());
     for t in &tgts {

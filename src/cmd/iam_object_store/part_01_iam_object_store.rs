@@ -8,7 +8,7 @@ use crate::internal::ioutil as xioutil;
 use crate::internal::kms;
 use crate::internal::logger;
 use crate::pkg::sync::errgroup;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::domain::kernel::pathx;
 use super::*;
@@ -45,9 +45,9 @@ pub fn newIAMObjectStore(objAPI: Option<Arc<dyn ObjectLayer>>, usersSysType: Use
 }
 
 // decryptData
-pub async fn decryptData(ctx: &Context, data: &[u8], objPath: &str) -> Result<Vec<u8>> {
-    if let Some(err) = ctx.Err() {
-        return Err(err);
+pub async fn decryptData(ctx: &Ctx, data: &[u8], objPath: &str) -> Result<Vec<u8>> {
+    if let Some(err) = ctx.err() {
+        return Err(err.into());
     }
     if std::str::from_utf8(data).is_ok() {
         return Ok(data.to_vec());
@@ -66,8 +66,8 @@ pub async fn decryptData(ctx: &Context, data: &[u8], objPath: &str) -> Result<Ve
             Err(e) => err = e,
         }
         // Cancellation must not trigger the legacy associated-data fallback.
-        if let Some(err) = ctx.Err() {
-            return Err(err);
+        if let Some(err) = ctx.err() {
+            return Err(err.into());
         }
         match config::DecryptBytes(&gkms, data, &kms::Context::from([
             (sysMetaBucket.to_string(), objPath.to_string()),
@@ -88,7 +88,7 @@ pub async fn decryptData(ctx: &Context, data: &[u8], objPath: &str) -> Result<Ve
 // fails with its own ENAMETOOLONG path error, the errors never agree, and the
 // object layer reports a read or write quorum failure instead of the length.
 pub fn iamConfigNameUnstorable(objPath: &str) -> bool {
-    if checkBucketAndObjectNames(&context::Background(), sysMetaBucket, objPath).is_err() {
+    if checkBucketAndObjectNames(&Ctx::background(), sysMetaBucket, objPath).is_err() {
         return false;
     }
     for component in objPath.split(SlashSeparator) { // strings.SplitSeq

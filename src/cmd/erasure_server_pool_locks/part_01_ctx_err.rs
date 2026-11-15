@@ -4,8 +4,7 @@ use crate::prelude::*;
 use std::sync::atomic::{AtomicI32, Ordering};
 use once_cell::sync::Lazy;
 use rand::Rng;
-use crate::vendor::context::Context;
-use crate::vendor::context;
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::s3_client::pkg::set;
 use super::*;
@@ -16,14 +15,15 @@ use super::*;
 
 
 // Go ctx.Err(): the context here is a CancellationToken
-pub(super) fn ctx_Err(ctx: &Context) -> Option<Error> {
-    ctx.Err()
+pub(super) fn ctx_Err(ctx: &Ctx) -> Option<Error> {
+    ctx.err().map(Into::into)
 }
 
 // context.WithTimeout on a CancellationToken
-pub(super) fn ctx_WithTimeout(parent: &Context, d: Duration) -> (Context, Box<dyn FnOnce() + Send>) {
-    let (c, cancel) = parent.WithTimeout(d);
-    (c, Box::new(move || cancel()))
+pub(super) fn ctx_WithTimeout(parent: &Ctx, d: Duration) -> (Ctx, Box<dyn FnOnce() + Send>) {
+    let c = parent.with_timeout(d);
+    let canceller = c.clone();
+    (c, Box::new(move || canceller.cancel()))
 }
 
 
@@ -83,7 +83,7 @@ impl erasureServerPools {
     // that orders its locks differently, cannot hold each other forever. The
     // returned context ends when any of the locks is lost; the returned function
     // releases them all.
-    pub async fn lockObjects(&self, ctx: &Context, reqs: Vec<objectLockRequest>) -> Result<(LockContext, Box<dyn FnOnce() + Send>)> {
+    pub async fn lockObjects(&self, ctx: &Ctx, reqs: Vec<objectLockRequest>) -> Result<(LockContext, Box<dyn FnOnce() + Send>)> {
         #[derive(Clone)]
         struct entry {
             objectLockRequest: objectLockRequest,
@@ -172,7 +172,7 @@ pub fn nsLocksEvent(event: &str, index: usize) {
 // holds nothing can last for the rest of the timeout. Each lock is taken in
 // the context of the one before, so the returned context ends when any
 // lease is lost.
-pub async fn getNSLocks(ctx: &Context, locks: Vec<nsLockRequest<'_>>, timeout: &dynamicTimeout) -> Result<(LockContext, Box<dyn FnOnce() + Send>)> {
+pub async fn getNSLocks(ctx: &Ctx, locks: Vec<nsLockRequest<'_>>, timeout: &dynamicTimeout) -> Result<(LockContext, Box<dyn FnOnce() + Send>)> {
     struct held {
         lock: Arc<dyn RWLocker>,
         write: bool,
@@ -191,7 +191,7 @@ pub async fn getNSLocks(ctx: &Context, locks: Vec<nsLockRequest<'_>>, timeout: &
     // anything else as a timeout.
     let failed = || -> Error {
         if let Some(err) = ctx_Err(ctx) {
-            if errors::Is(&err, &context::Canceled) {
+            if s3lite_ctx::is_canceled(&err) {
                 return err;
             }
         }
@@ -262,7 +262,7 @@ pub async fn getNSLocks(ctx: &Context, locks: Vec<nsLockRequest<'_>>, timeout: &
         release(hs);
         // A lost lease cancels the context of a later wait; only the
         // request's own context ends the attempts.
-        if ctx_Err(ctx).is_some() || (e.downcast_ref::<OperationTimedOut>().is_none() && !errors::Is(&e, &context::Canceled)) {
+        if ctx_Err(ctx).is_some() || (e.downcast_ref::<OperationTimedOut>().is_none() && !s3lite_ctx::is_canceled(&e)) {
             return Err(e);
         }
         if blocked >= 0 {
@@ -309,7 +309,7 @@ pub async fn getNSLocks(ctx: &Context, locks: Vec<nsLockRequest<'_>>, timeout: &
             return Err(Error::from(OperationTimedOut {}));
         }
         tokio::select! {
-            _ = ctx.Done() => {
+            _ = ctx.cancelled() => {
                 return Err(failed());
             }
             _ = tokio::time::sleep(pause) => {}
@@ -349,7 +349,7 @@ impl erasureServerPools {
     // Each result is written only by the group of its object and keeps its
     // position in objects. Replication, events and auditing stay with the
     // callers, on the merged results.
-    pub async fn deleteObjectsInSets(&self, ctx: &Context, bucket: &str, objects: &[ObjectToDelete], opts: ObjectOptions, dobjects: &mut Vec<DeletedObject>, derrs: &mut Vec<Option<Error>>, timeout: &dynamicTimeout) {
+    pub async fn deleteObjectsInSets(&self, ctx: &Ctx, bucket: &str, objects: &[ObjectToDelete], opts: ObjectOptions, dobjects: &mut Vec<DeletedObject>, derrs: &mut Vec<Option<Error>>, timeout: &dynamicTimeout) {
         let pool = &self.serverPools[0];
         let mut groups: HashMap<usize, Vec<usize>> = HashMap::new();
         for (i, obj) in objects.iter().enumerate() {

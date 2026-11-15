@@ -4,7 +4,6 @@ use crate::prelude::*;
 use super::super::metacache::metacache;
 use crate::vendor::errors;
 use crate::vendor::io;
-use crate::vendor::context::{self, Context};
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock;
 use crate::internal::bucket::versioning;

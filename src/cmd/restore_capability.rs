@@ -4,7 +4,7 @@ use super::*;
 use crate::prelude::*;
 use async_trait::async_trait;
 use once_cell::sync::Lazy;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::internal::grid;
 
@@ -91,7 +91,7 @@ pub trait restoreCapabilityPeer: Send + Sync {
     // changes when the server reconnects, as a restarted one does. ok is
     // false when the server is not connected.
     fn restoreConnection(&self) -> (String, bool);
-    async fn restoreCapability(&self, ctx: &Context) -> Result<String>;
+    async fn restoreCapability(&self, ctx: &Ctx) -> Result<String>;
 }
 
 pub struct restorePeerClient {
@@ -128,7 +128,7 @@ impl restoreCapabilityPeer for restorePeerClient {
         (format!("{}/{}", nanos, st.ReconnectCount), true)
     }
 
-    async fn restoreCapability(&self, ctx: &Context) -> Result<String> {
+    async fn restoreCapability(&self, ctx: &Ctx) -> Result<String> {
         let c = self;
         let p = c.peerRESTClient.as_ref().unwrap();
         let conn = (p.gridConn)();
@@ -138,7 +138,7 @@ impl restoreCapabilityPeer for restorePeerClient {
         };
         let resp = restoreCapabilityRPC
             .Call(
-                grid::Context::from(ctx.token.clone()),
+                grid::Ctx::from(ctx.to_token().clone()),
                 Some(&*conn as &dyn grid::Requester),
                 grid::NewMSS(),
             )
@@ -178,21 +178,21 @@ pub fn notificationRestorePeers() -> Vec<Arc<dyn restoreCapabilityPeer>> {
 // nativeRestoreAvailable returns an error that wraps
 // errNativeRestoreUnavailable, and says why, unless every other server of
 // the cluster supports native restore.
-pub async fn nativeRestoreAvailable(ctx: &Context) -> Result<()> {
+pub async fn nativeRestoreAvailable(ctx: &Ctx) -> Result<()> {
     globalRestoreCapability.check(ctx).await
 }
 
 impl restoreCapabilityGate {
-    pub async fn check(&self, ctx: &Context) -> Result<()> {
+    pub async fn check(&self, ctx: &Ctx) -> Result<()> {
         let g = self;
         // One deadline covers the wait for another check and the questions.
-        let (ctx, cancel) = context::WithTimeout(ctx, restoreCapabilityTimeout);
+        let ctx = ctx.with_timeout(restoreCapabilityTimeout); let cancel = ctx.clone();
         // defer cancel()
-        let ended = |ctx: &Context| -> Error { anyhow!("{}: {}", *errNativeRestoreUnavailable, "context deadline exceeded") };
+        let ended = |ctx: &Ctx| -> Error { anyhow!("{}: {}", *errNativeRestoreUnavailable, "context deadline exceeded") };
         let _permit = tokio::select! {
             p = g.turn.acquire() => p.unwrap(),
             _ = ctx.cancelled() => {
-                cancel();
+                cancel.cancel();
                 return Err(ended(&ctx));
             }
         };
@@ -214,20 +214,20 @@ impl restoreCapabilityGate {
         let keys = match connections() {
             Err(err) => {
                 *g.state.lock() = (None, Vec::new());
-                cancel();
+                cancel.cancel();
                 return Err(err);
             }
             Ok(k) => k,
         };
         if ctx.is_cancelled() {
-            cancel();
+            cancel.cancel();
             return Err(ended(&ctx));
         }
         {
             let st = g.state.lock();
             if let Some(checked) = st.0 {
                 if checked.elapsed() < restoreCapabilityTTL && keys == st.1 {
-                    cancel();
+                    cancel.cancel();
                     return Ok(());
                 }
             }
@@ -256,21 +256,21 @@ impl restoreCapabilityGate {
         let after = connections();
         match after {
             Err(err) => {
-                cancel();
+                cancel.cancel();
                 return Err(err);
             }
             Ok(after) => {
                 if ctx.is_cancelled() {
-                    cancel();
+                    cancel.cancel();
                     return Err(ended(&ctx));
                 } else if keys != after || answers.contains(&false) {
-                    cancel();
+                    cancel.cancel();
                     return Err(OwnedErr(&errNativeRestoreUnsupported));
                 }
             }
         }
         *g.state.lock() = (Some(std::time::Instant::now()), keys);
-        cancel();
+        cancel.cancel();
         Ok(())
     }
 }

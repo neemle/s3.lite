@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use crate::madmin;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
 use chrono::{DateTime, Utc};
@@ -53,7 +53,7 @@ impl allHealState {
         }
     }
 
-    pub async fn periodicHealSeqsClean(&self, ctx: Context) {
+    pub async fn periodicHealSeqsClean(&self, ctx: Ctx) {
         // Launch clean-up routine to remove this heal sequence (after
         // it ends) from the global state after timeout has elapsed.
         let periodicTimer = tokio::time::sleep(Duration::from_secs(60 * 5));
@@ -321,10 +321,10 @@ pub struct healSequence {
     pub traverseAndHealDoneCh: healDoneCh,
 
     // canceler to cancel heal sequence.
-    pub cancelCtx: crate::vendor::context::CancelFunc,
+    pub cancelCtx: Ctx,
 
     // Holds the request-info for logging
-    pub ctx: Context,
+    pub ctx: Ctx,
 
     // used to lock this structure as it is concurrently accessed; the fields
     // that Go mutates under it (see healSequenceState) are folded into the lock here.

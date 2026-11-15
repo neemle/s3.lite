@@ -13,7 +13,7 @@ use crate::internal::jwt;
 use crate::pkg::env;
 use crate::pkg::policy;
 use crate::pkg::sync::errgroup;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::time;
 use crate::vendor::xsync;
@@ -23,7 +23,7 @@ use super::*;
 impl IAMStoreSys {
     // LoadIAMCache reads all IAM items and populates a new iamCache object and
     // replaces the in-memory cache object.
-    pub async fn LoadIAMCache(&self, ctx: &Context, firstTime: bool) -> Result<()> {
+    pub async fn LoadIAMCache(&self, ctx: &Ctx, firstTime: bool) -> Result<()> {
         let ctx = withIAMExpirationCleanup(ctx);
         let bootstrapTraceMsgFirstTime = |s: &str| {
             if firstTime {
@@ -154,10 +154,10 @@ impl iamMappingLoader for IAMStoreSys {
     fn getUsersSysType(&self) -> UsersSysType {
         self.IAMStorageAPI.getUsersSysType()
     }
-    async fn loadGroup(&self, ctx: &Context, group: &str, m: &mut HashMap<String, GroupInfo>) -> Result<()> {
+    async fn loadGroup(&self, ctx: &Ctx, group: &str, m: &mut HashMap<String, GroupInfo>) -> Result<()> {
         self.IAMStorageAPI.loadGroup(ctx, group, m).await
     }
-    async fn loadMappedPolicy(&self, ctx: &Context, name: &str, userType: IAMUserType, isGroup: bool, m: &xsync::MapOf<String, MappedPolicy>) -> Result<()> {
+    async fn loadMappedPolicy(&self, ctx: &Ctx, name: &str, userType: IAMUserType, isGroup: bool, m: &xsync::MapOf<String, MappedPolicy>) -> Result<()> {
         self.IAMStorageAPI.loadMappedPolicy(ctx, MappedPolicyKey { name, userType, isGroup }, m).await
     }
 }
@@ -252,7 +252,7 @@ impl IAMStoreSys {
     // GroupNotificationHandler - updates in-memory cache on notification of
     // change (e.g. peer notification for object storage and etcd watch
     // notification).
-    pub async fn GroupNotificationHandler(&self, ctx: &Context, group: &str) -> Result<()> {
+    pub async fn GroupNotificationHandler(&self, ctx: &Ctx, group: &str) -> Result<()> {
         let mut cache = self.lock();
 
         let err = self.loadGroup(ctx, group, &mut cache.iamGroupsMap).await;
@@ -327,7 +327,7 @@ impl IAMStoreSys {
     }
 
     // AddUsersToGroup - adds users to group, creating the group if needed.
-    pub async fn AddUsersToGroup(&self, ctx: &Context, group: &str, members: Vec<String>) -> Result<time::Time> {
+    pub async fn AddUsersToGroup(&self, ctx: &Ctx, group: &str, members: Vec<String>) -> Result<time::Time> {
         if group == "" {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
@@ -352,7 +352,7 @@ impl IAMStoreSys {
         aerr?;
         gi = ngi;
 
-        self.saveGroupInfo(&context::WithValue(ctx, iamGroupMutationKey {}, iamGroupMutation { Members: members.clone(), ..Default::default() }), &mut cache, group, &mut gi).await?;
+        self.saveGroupInfo(&ctx.with_value(iamGroupMutation { Members: members.clone(), ..Default::default() }), &mut cache, group, &mut gi).await?;
 
         cache.iamGroupsMap.insert(group.to_string(), gi.clone());
 
@@ -366,7 +366,7 @@ impl IAMStoreSys {
 
 // helper function - does not take any locks. Updates only cache if
 // updateCacheOnly is set.
-pub async fn removeMembersFromGroup(ctx: &Context, store: &IAMStoreSys, cache: &mut iamWriteGuard<'_>, group: &str, members: &[String], updateCacheOnly: bool) -> Result<time::Time> {
+pub async fn removeMembersFromGroup(ctx: &Ctx, store: &IAMStoreSys, cache: &mut iamWriteGuard<'_>, group: &str, members: &[String], updateCacheOnly: bool) -> Result<time::Time> {
     let mut gi = match cache.iamGroupsMap.get(group) {
         None => return Err(anyhow::Error::new(IamError::NoSuchGroup)),
         Some(gi) => gi.clone(),
@@ -378,7 +378,7 @@ pub async fn removeMembersFromGroup(ctx: &Context, store: &IAMStoreSys, cache: &
 
     gi.UpdatedAt = UTCNow();
     if !updateCacheOnly {
-        store.saveGroupInfo(&context::WithValue(ctx, iamGroupMutationKey {}, iamGroupMutation { Members: members.to_vec(), Remove: true, ..Default::default() }), cache, group, &mut gi).await?;
+        store.saveGroupInfo(&ctx.with_value(iamGroupMutation { Members: members.to_vec(), Remove: true, ..Default::default() }), cache, group, &mut gi).await?;
     }
     cache.iamGroupsMap.insert(group.to_string(), gi.clone());
 

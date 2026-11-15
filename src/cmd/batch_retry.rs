@@ -2,12 +2,11 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use std::time::Instant;
 use crate::internal::auth;
 use crate::internal::http as xhttp;
 use crate::pkg::policy;
-use crate::vendor::context;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
 
@@ -79,12 +78,12 @@ impl batchJobInfo {
         self.PausedReason = err.to_string();
     }
 
-    pub async fn savePaused(&mut self, ctx: &Context, api: &dyn ObjectLayer, job: &BatchJobRequest, err: Error) -> Result<()> {
+    pub async fn savePaused(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, job: &BatchJobRequest, err: Error) -> Result<()> {
         self.pause(&err);
         globalBatchJobsMetrics.save(&job.ID, self);
-        let (saveCtx, cancel) = context::WithTimeout(&context::WithoutCancel(ctx), Duration::from_secs(30));
+        let saveCtx = ctx.without_cancel().with_timeout(Duration::from_secs(30));
         let saveErr = self.updateAfter(&saveCtx, api, Duration::from_secs(0), job).await;
-        cancel();
+        saveCtx.cancel();
         if let Err(saveErr) = saveErr {
             // errors.Join(err, saveErr)
             let joined = anyhow!("{}\n{}", err, saveErr);
@@ -96,7 +95,7 @@ impl batchJobInfo {
 
 // Authenticate the HTTP request normally, but keep dependency errors through
 // the authorization step so submission returns 503, not a permanent 403.
-pub async fn validateBatchJobAdminReq(ctx: &Context, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) -> (Option<Arc<dyn ObjectLayer>>, auth::Credentials) {
+pub async fn validateBatchJobAdminReq(ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) -> (Option<Arc<dyn ObjectLayer>>, auth::Credentials) {
     let api = newObjectLayerFn();
     if api.is_none() || globalNotificationSys.is_none() || !batchIAMReady() {
         writeErrorResponseJSON(ctx, w, errorCodes.ToAPIErr(ErrServerNotInitialized), &r.URL);
@@ -154,7 +153,7 @@ pub async fn validateBatchJobAdminReq(ctx: &Context, w: &mut dyn xhttp::Response
 #[derive(Clone, Default)]
 pub struct batchJobOwner {
     pub req: Option<Arc<BatchJobRequest>>,
-    pub cancel: Option<context::CancelFunc>,
+    pub cancel: Option<Ctx>,
     pub state: String,
     pub retries: u32,
     pub due: Option<Instant>,
@@ -171,7 +170,7 @@ impl BatchJobPool {
             Some(req) => Arc::ptr_eq(req, job),
             None => false,
         };
-        if !same || o.state != "queued" || job.ctx.Err().is_some() || self.ctx.Err().is_some() {
+        if !same || o.state != "queued" || job.ctx.err().is_some() || self.ctx.err().is_some() {
             return false;
         }
         o.state = "running".to_string();
@@ -192,14 +191,14 @@ impl BatchJobPool {
         if !same || o.state != "running" {
             return;
         }
-        if err.map_or(false, |e| isBatchJobUnavailable(e)) && job.ctx.Err().is_none() && self.ctx.Err().is_none() {
+        if err.map_or(false, |e| isBatchJobUnavailable(e)) && job.ctx.err().is_none() && self.ctx.err().is_none() {
             o.due = Some(Instant::now() + batchJobRetryDelay(o.retries));
             o.retries += 1;
             o.state = "paused".to_string();
             return;
         }
         if let Some(cancel) = &o.cancel {
-            cancel();
+            cancel.cancel();
         }
         if discoveryDone {
             st.jobOwners.remove(&job.ID);
@@ -228,11 +227,11 @@ impl BatchJobPool {
     // worker cannot replace a pause while the scheduler removes the old pause.
     pub fn retryDue(&self, now: Instant) {
         let mut st = self.jmu.lock();
-        if self.ctx.Err().is_some() {
+        if self.ctx.err().is_some() {
             return;
         }
         for (_, o) in st.jobOwners.iter_mut() {
-            if o.state != "paused" || now < o.due.unwrap_or(now) || o.req.as_ref().unwrap().ctx.Err().is_some() {
+            if o.state != "paused" || now < o.due.unwrap_or(now) || o.req.as_ref().unwrap().ctx.err().is_some() {
                 continue;
             }
             // select { case j.jobCh <- o.req: ... default: }
@@ -249,7 +248,7 @@ impl BatchJobPool {
         let mut ticker = tokio::time::interval(Duration::from_secs(1));
         loop {
             tokio::select! {
-                _ = self.ctx.Done() => {
+                _ = self.ctx.cancelled() => {
                     return;
                 }
                 now = ticker.tick() => {

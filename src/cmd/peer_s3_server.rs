@@ -5,7 +5,7 @@ use crate::prelude::*;
 use crate::madmin;
 use parking_lot::RwLock as PLRwLock;
 use crate::pkg::sync::errgroup;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::xsync;
 
@@ -20,7 +20,7 @@ pub const peerS3BucketDryRun: &str = "dry-run";
 pub const peerS3BucketForceCreate: &str = "force-create";
 pub const peerS3BucketForceDelete: &str = "force-delete";
 
-pub async fn healBucketLocal(ctx: &Context, bucket: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
+pub async fn healBucketLocal(ctx: &Ctx, bucket: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
     let localDrives = {
         let _g = globalLocalDrivesMu.read();
         cloneDrives(&globalLocalDrivesMap)
@@ -166,7 +166,7 @@ pub async fn healBucketLocal(ctx: &Context, bucket: &str, opts: madmin::HealOpts
     Ok(res)
 }
 
-pub async fn listBucketsLocal(ctx: &Context, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
+pub async fn listBucketsLocal(ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
     let localDrives = {
         let _g = globalLocalDrivesMu.read();
         cloneDrives(&globalLocalDrivesMap)
@@ -225,7 +225,7 @@ pub fn cloneDrives(drives: &PLRwLock<HashMap<String, Arc<dyn StorageAPI>>>) -> V
     copyDrives
 }
 
-pub async fn getBucketInfoLocal(ctx: &Context, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
+pub async fn getBucketInfoLocal(ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
     let localDrives = {
         let _g = globalLocalDrivesMu.read();
         cloneDrives(&globalLocalDrivesMap)
@@ -286,7 +286,7 @@ pub async fn getBucketInfoLocal(ctx: &Context, bucket: &str, opts: BucketOptions
     Ok(bucketInfo)
 }
 
-pub async fn deleteBucketLocal(ctx: &Context, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
+pub async fn deleteBucketLocal(ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
     let localDrives = {
         let _g = globalLocalDrivesMu.read();
         cloneDrives(&globalLocalDrivesMap)
@@ -317,7 +317,7 @@ pub async fn deleteBucketLocal(ctx: &Context, bucket: &str, opts: DeleteBucketOp
     }
 }
 
-pub async fn makeBucketLocal(ctx: &Context, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
+pub async fn makeBucketLocal(ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
     let localDrives = {
         let _g = globalLocalDrivesMu.read();
         cloneDrives(&globalLocalDrivesMap)

@@ -71,11 +71,11 @@ async fn a_target_whose_init_panics_does_not_block_later_registrations() {
     let bad = MemSink::http("bad");
     bad.init_panics.store(true, Ordering::SeqCst);
     let b2 = bad.clone();
-    let joined = tokio::spawn(async move { logger::AddSystemTarget(ctx(), b2 as Arc<dyn logger::LogSink>).await }).await;
+    let joined = tokio::spawn(async move { logger::AddSystemTarget(&ctx(), b2 as Arc<dyn logger::LogSink>).await }).await;
     assert!(joined.unwrap_err().is_panic());
     assert!(logger::SystemTargets().is_empty(), "the target that panicked while initializing is not registered");
     let good = MemSink::http("good");
-    logger::AddSystemTarget(ctx(), good.clone() as Arc<dyn logger::LogSink>).await.unwrap();
+    logger::AddSystemTarget(&ctx(), good.clone() as Arc<dyn logger::LogSink>).await.unwrap();
     assert_eq!(logger::SystemTargets().len(), 1, "the init lock was released by the unwind");
 }
 

@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 use s3lite_rt::supervisor::spawn_supervised;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::internal::logger;
 use crate::vendor::time;
 use super::metacache::metacache;
@@ -43,7 +43,7 @@ impl metacacheManager {
         // Add a transient bucket.
         // Start saver when object layer is ready.
         let m = self.clone();
-        spawn_supervised("metacache manager", GlobalContext.token.clone(), move || {
+        spawn_supervised("metacache manager", GlobalContext.to_token().clone(), move || {
             let m = m.clone();
             async move {
                 let mut objAPI = newObjectLayerFn();
@@ -59,7 +59,7 @@ impl metacacheManager {
                 while !exit {
                     tokio::select! {
                         _ = t.tick() => {}
-                        _ = GlobalContext.Done() => {
+                        _ = GlobalContext.cancelled() => {
                             exit = true;
                         }
                     }
@@ -77,7 +77,7 @@ impl metacacheManager {
                         for k in keys {
                             let v = g.trash.get(&k).unwrap().clone();
                             if time::Since(v.lastUpdate) > metacacheMaxRunningAge {
-                                v.delete(&context::Background()).await;
+                                v.delete(&Ctx::background()).await;
                                 g.trash.remove(&k);
                             }
                         }
@@ -105,7 +105,7 @@ impl metacacheManager {
     }
 
     // getBucket will get a bucket metacache or load it from disk if needed.
-    pub async fn getBucket(self: &Arc<Self>, ctx: &Context, bucket: &str) -> Arc<bucketMetacache> {
+    pub async fn getBucket(self: &Arc<Self>, ctx: &Ctx, bucket: &str) -> Arc<bucketMetacache> {
         self.init.call_once(|| self.initManager());
 
         // Return a transient bucket for invalid or system buckets.
@@ -158,7 +158,7 @@ impl metacacheManager {
         for k in keys {
             let mut v = caches.get(&k).unwrap().clone();
             if time::Since(v.lastUpdate) > metacacheMaxRunningAge {
-                v.delete(&context::Background()).await;
+                v.delete(&Ctx::background()).await;
                 continue;
             }
             v.error = "Bucket deleted".to_string();
@@ -185,7 +185,7 @@ impl listPathOptions {
     // checkMetacacheState should be used if data is not updating.
     // Should only be called if a failure occurred.
     // rpc is nil (None) for the local peer, in which case the local manager is used (Go: nil *peerRESTClient receiver).
-    pub async fn checkMetacacheState(&self, ctx: &Context, rpc: &Option<Arc<peerRESTClient>>) -> Result<()> {
+    pub async fn checkMetacacheState(&self, ctx: &Ctx, rpc: &Option<Arc<peerRESTClient>>) -> Result<()> {
         // We operate on a copy...
         let mut o = self.clone();
         o.Create = false;

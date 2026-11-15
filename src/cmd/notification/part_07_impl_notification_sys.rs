@@ -12,13 +12,13 @@ use crate::madmin;
 use crate::pkg::net as xnet;
 use crate::pkg::sync::errgroup;
 use crate::pkg::workers;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::net_url as url;
 use super::*;
 
 impl NotificationSys {
     // GetBandwidthReports - gets the bandwidth report from all nodes including self.
-    pub async fn GetBandwidthReports(&self, ctx: &Context, buckets: &[String]) -> bandwidth::BucketBandwidthReport {
+    pub async fn GetBandwidthReports(&self, ctx: &Ctx, buckets: &[String]) -> bandwidth::BucketBandwidthReport {
         let sys = self;
         let reports: Arc<Mutex<Vec<Option<bandwidth::BucketBandwidthReport>>>> = Arc::new(Mutex::new((0..sys.peerClients.len()).map(|_| None).collect()));
         let g = errgroup::WithNErrs(sys.peerClients.len());
@@ -71,7 +71,7 @@ impl NotificationSys {
         consolidatedReport
     }
 
-    pub async fn collectPeerMetrics(&self, ctx: &Context, peerChannels: Vec<Option<mpsc::Receiver<MetricV2>>>, g: errgroup::Group) -> mpsc::Receiver<MetricV2> {
+    pub async fn collectPeerMetrics(&self, ctx: &Ctx, peerChannels: Vec<Option<mpsc::Receiver<MetricV2>>>, g: errgroup::Group) -> mpsc::Receiver<MetricV2> {
         let sys = self;
         let (ch, chRx) = mpsc::channel::<MetricV2>(1);
         let mut peerChannels = peerChannels;
@@ -98,12 +98,12 @@ impl NotificationSys {
                             };
                             tokio::select! {
                                 _ = ch.send(m) => {}
-                                _ = ctx.Done() => {
+                                _ = ctx.cancelled() => {
                                     return;
                                 }
                             }
                         }
-                        _ = ctx.Done() => {
+                        _ = ctx.cancelled() => {
                             return;
                         }
                     }
@@ -118,7 +118,7 @@ impl NotificationSys {
     }
 
     // GetBucketMetrics - gets the cluster level bucket metrics from all nodes excluding self.
-    pub async fn GetBucketMetrics(&self, ctx: &Context) -> Option<mpsc::Receiver<MetricV2>> {
+    pub async fn GetBucketMetrics(&self, ctx: &Ctx) -> Option<mpsc::Receiver<MetricV2>> {
         let sys = self;
         // TODO(port): `if sys == nil { return nil }` -- &self cannot be nil
         let g = errgroup::WithNErrs(sys.peerClients.len());
@@ -139,7 +139,7 @@ impl NotificationSys {
     }
 
     // GetClusterMetrics - gets the cluster metrics from all nodes excluding self.
-    pub async fn GetClusterMetrics(&self, ctx: &Context) -> Option<mpsc::Receiver<MetricV2>> {
+    pub async fn GetClusterMetrics(&self, ctx: &Ctx) -> Option<mpsc::Receiver<MetricV2>> {
         let sys = self;
         // TODO(port): `if sys == nil { return nil }` -- &self cannot be nil
         let g = errgroup::WithNErrs(sys.peerClients.len());
@@ -166,7 +166,7 @@ impl NotificationSys {
     //   - Server needs to be restarted 'mc admin service restart'
     //   - 'freeze' should be set to 'false' for this call
     //     to resume normal operations.
-    pub async fn ServiceFreeze(&self, ctx: &Context, freeze: bool) -> Vec<NotificationPeerErr> {
+    pub async fn ServiceFreeze(&self, ctx: &Ctx, freeze: bool) -> Vec<NotificationPeerErr> {
         let sys = self;
         let mut serviceSig = serviceUnFreeze;
         if freeze {
@@ -194,7 +194,7 @@ impl NotificationSys {
     }
 
     // Netperf - perform mesh style network throughput test
-    pub async fn Netperf(&self, ctx: &Context, duration: Duration) -> Vec<madmin::NetperfNodeResult> {
+    pub async fn Netperf(&self, ctx: &Ctx, duration: Duration) -> Vec<madmin::NetperfNodeResult> {
         let sys = self;
         let length = sys.allPeerClients.len();
         if length == 0 {
@@ -255,7 +255,7 @@ impl NotificationSys {
 
     // SpeedTest run GET/PUT tests at input concurrency for requested object size,
     // optionally you can extend the tests longer with time.Duration.
-    pub async fn SpeedTest(&self, ctx: &Context, sopts: speedTestOpts) -> Vec<SpeedTestResult> {
+    pub async fn SpeedTest(&self, ctx: &Ctx, sopts: speedTestOpts) -> Vec<SpeedTestResult> {
         let sys = self;
         let mut length = sys.allPeerClients.len();
         if length == 0 {
@@ -322,7 +322,7 @@ impl NotificationSys {
     }
 
     // DriveSpeedTest - Drive performance information
-    pub async fn DriveSpeedTest(&self, ctx: &Context, opts: madmin::DriveSpeedTestOpts) -> mpsc::Receiver<madmin::DriveSpeedTestResult> {
+    pub async fn DriveSpeedTest(&self, ctx: &Ctx, opts: madmin::DriveSpeedTestOpts) -> mpsc::Receiver<madmin::DriveSpeedTestResult> {
         let sys = self;
         let (ch, chRx) = mpsc::channel::<madmin::DriveSpeedTestResult>(1);
         let mut wg = tokio::task::JoinSet::new();
@@ -341,7 +341,7 @@ impl NotificationSys {
                 }
 
                 tokio::select! {
-                    _ = ctx2.Done() => {}
+                    _ = ctx2.cancelled() => {}
                     _ = ch2.send(resp) => {}
                 }
 
@@ -354,9 +354,9 @@ impl NotificationSys {
         let (ctx2, opts2, ch2) = (ctx.clone(), opts.clone(), ch.clone());
         wg.spawn(async move {
             tokio::select! {
-                _ = ctx2.Done() => {}
+                _ = ctx2.cancelled() => {}
                 // TODO(port): driveSpeedTest takes a CancellationToken in its port
-                r = driveSpeedTest(ctx2.clone(), opts2) => { let _ = ch2.send(r).await; }
+                r = async { let token = ctx2.to_token(); driveSpeedTest(&s3lite_ctx::Ctx::from(token), opts2).await } => { let _ = ch2.send(r).await; }
             }
         });
 
@@ -370,7 +370,7 @@ impl NotificationSys {
 
     // ReloadSiteReplicationConfig - tells all peer s3.lite nodes to reload the
     // site-replication configuration.
-    pub async fn ReloadSiteReplicationConfig(&self, ctx: &Context) -> Vec<Option<Error>> {
+    pub async fn ReloadSiteReplicationConfig(&self, ctx: &Ctx) -> Vec<Option<Error>> {
         let sys = self;
         let errs: Arc<Mutex<Vec<Option<Error>>>> = Arc::new(Mutex::new((0..sys.allPeerClients.len()).map(|_| None).collect()));
         let mut wg = tokio::task::JoinSet::new();

@@ -4,7 +4,7 @@ use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
 use std::io::{Read, Write};
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::internal::config;
 use crate::internal::config::api;
 use crate::internal::config::identity::tls as xtls;
@@ -132,8 +132,8 @@ pub fn likelyUnescapeGeneric(p: &str, escapeFn: impl Fn(&str) -> Result<String>)
     }
 }
 
-pub fn updateReqContext(ctx: impl crate::vendor::context::AsCtx, objects: &[ObjectV]) -> Context {
-    let ctx = crate::vendor::context::AsCtx::as_ctx(&ctx);
+pub fn updateReqContext(ctx: &Ctx, objects: &[ObjectV]) -> Ctx {
+    let ctx = ctx.clone();
     let ctx = &ctx;
     let req = logger::GetReqInfo(ctx);
     if let Some(req) = req {
@@ -152,7 +152,7 @@ pub fn updateReqContext(ctx: impl crate::vendor::context::AsCtx, objects: &[Obje
 }
 
 // Returns context with ReqInfo details set in the context.
-pub fn newContext(r: &mut http::Request, w: &mut dyn xhttp::ResponseWriter, api: &str) -> Context {
+pub fn newContext(r: &mut http::Request, w: &mut dyn xhttp::ResponseWriter, api: &str) -> Ctx {
     let reqID = w.Header().Get(xhttp::AmzRequestID);
 
     let vars = mux::Vars(r);
@@ -176,7 +176,7 @@ pub fn newContext(r: &mut http::Request, w: &mut dyn xhttp::ResponseWriter, api:
 
 // requestErrCtx - the ctx newContext builds (ReqInfo with the bucket and object of the request, which the error response
 // shows as <BucketName>/<Key>) for code that only gets the request, e.g. the precondition checks.
-pub fn requestErrCtx(r: &http::Request) -> Context {
+pub fn requestErrCtx(r: &http::Request) -> Ctx {
     let vars = mux::Vars(r);
     let bucket = vars.get("bucket").cloned().unwrap_or_default();
     let object = likelyUnescapeGeneric(&vars.get("object").cloned().unwrap_or_default(), url::PathUnescape);
@@ -290,8 +290,8 @@ pub struct AuditLogOptions {
 }
 
 // sends audit logs for internal subsystem activity
-pub fn auditLogInternal(ctx: impl crate::vendor::context::AsCtx, mut opts: AuditLogOptions) {
-    let ctx = crate::vendor::context::AsCtx::as_ctx(&ctx);
+pub fn auditLogInternal(ctx: &Ctx, mut opts: AuditLogOptions) {
+    let ctx = ctx.clone();
     let ctx = &ctx;
     if logger::AuditTargets().len() == 0 {
         return;

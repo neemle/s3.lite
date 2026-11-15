@@ -5,8 +5,7 @@ use crate::prelude::*;
 use once_cell::sync::Lazy;
 use rand::Rng;
 use md5::Digest;
-use crate::vendor::context;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::pkg::set;
 use crate::internal::grid;
 use crate::internal::logger;
@@ -163,7 +162,7 @@ pub struct bootstrapRESTClient {
 
 impl bootstrapRESTClient {
     // Verify function verifies the server config.
-    pub async fn Verify(&self, ctx: &Context, srcCfg: &ServerSystemConfig) -> Result<()> {
+    pub async fn Verify(&self, ctx: &Ctx, srcCfg: &ServerSystemConfig) -> Result<()> {
         if newObjectLayerFn().is_some() {
             return Ok(());
         }
@@ -241,7 +240,7 @@ pub fn getBinaryChecksum() -> String {
     hex::encode(mw.finalize())
 }
 
-pub async fn verifyServerSystemConfig(ctx: &Context, endpointServerPools: &EndpointServerPools, gm: &grid::Manager) -> Result<()> {
+pub async fn verifyServerSystemConfig(ctx: &Ctx, endpointServerPools: &EndpointServerPools, gm: &grid::Manager) -> Result<()> {
     let srcCfg = getServerSystemCfg();
     let clnts = newBootstrapRESTClients(endpointServerPools, gm);
     struct state {
@@ -266,16 +265,16 @@ pub async fn verifyServerSystemConfig(ctx: &Context, endpointServerPools: &Endpo
                     return;
                 }
 
-                let (ctx, cancel) = context::WithTimeout(ctx, Duration::from_secs(2));
+                let ctx = ctx.with_timeout(Duration::from_secs(2));
 
                 let err = clnt.Verify(&ctx, srcCfg).await;
-                cancel();
+                ctx.cancel();
                 let mut st = mu.lock();
                 match err {
                     Err(err) => {
                         bootstrapTraceMsg(&format!("bootstrapVerify: {}, endpoint: {}", err, clnt));
                         if !isNetworkError(Some(&err)) {
-                            bootLogOnceIf(&Context::Background(), &anyhow!("{} has incorrect configuration: {}", clnt, err), &format!("incorrect_{}", clnt.String()), &[]);
+                            bootLogOnceIf(&Ctx::background(), &anyhow!("{} has incorrect configuration: {}", clnt, err), &format!("incorrect_{}", clnt.String()), &[]);
                             st.incorrectConfigs.push(anyhow!("{} has incorrect configuration: {}", clnt, err));
                         } else {
                             st.offlineEndpoints.push(anyhow!("{} is unreachable: {}", clnt, err));
@@ -290,8 +289,8 @@ pub async fn verifyServerSystemConfig(ctx: &Context, endpointServerPools: &Endpo
         futures::future::join_all(futs).await;
 
         // select { case <-ctx.Done(): return ctx.Err() default: ... }
-        if let Some(err) = ctx.Err() {
-            return Err(err);
+        if let Some(err) = ctx.err() {
+            return Err(err.into());
         } else {
             // Sleep and stagger to avoid blocked CPU and thundering
             // herd upon start up sequence.

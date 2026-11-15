@@ -4,7 +4,7 @@ use crate::prelude::*;
 use std::sync::LazyLock;
 use chrono::{DateTime, Utc};
 use tokio::io::AsyncReadExt;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock as objectlock;
 use crate::internal::bucket::replication;
@@ -16,7 +16,6 @@ use crate::pkg::env;
 use crate::pkg::workers;
 use crate::madmin;
 use crate::vendor::errors;
-use crate::vendor::context;
 use super::*;
 
 // go:generate msgp -file $GOFILE -unexported
@@ -115,7 +114,7 @@ pub(super) fn rebal_time_is_zero(t: &crate::domain::kernel::gotime::Time) -> boo
 
 
 impl erasureServerPools {
-    pub async fn loadRebalanceMeta(&self, ctx: &Context) -> Result<()> {
+    pub async fn loadRebalanceMeta(&self, ctx: &Ctx) -> Result<()> {
         let mut r = rebalanceMeta::default();
         let res = r.load(ctx, self.serverPools[0].as_ref()).await;
         if res.is_ok() {
@@ -137,7 +136,7 @@ impl erasureServerPools {
     //
     // since we do not explicitly disallow it, but it is okay for them
     // expand and then we continue to rebalance.
-    pub async fn updateRebalanceStats(&self, ctx: &Context) -> Result<()> {
+    pub async fn updateRebalanceStats(&self, ctx: &Ctx) -> Result<()> {
         let mut ok = false;
         for i in 0..self.serverPools.len() {
             if self.findIndex(i as i32) == -1 {
@@ -176,7 +175,7 @@ impl erasureServerPools {
 
     // initRebalanceMeta initializes rebalance metadata for a new rebalance
     // operation and saves it in the object store.
-    pub async fn initRebalanceMeta(&self, ctx: &Context, buckets: &[String]) -> Result<String> {
+    pub async fn initRebalanceMeta(&self, ctx: &Ctx, buckets: &[String]) -> Result<String> {
         let arn = String::new();
         let mut r = rebalanceMeta {
             ID: crate::domain::kernel::ids::short_uuid(),
@@ -303,11 +302,11 @@ impl erasureServerPools {
 }
 
 impl rebalanceMeta {
-    pub async fn load(&mut self, ctx: &Context, store: &dyn objectIO) -> Result<()> {
+    pub async fn load(&mut self, ctx: &Ctx, store: &dyn objectIO) -> Result<()> {
         self.loadWithOpts(ctx, store, ObjectOptions::default()).await
     }
 
-    pub async fn loadWithOpts(&mut self, ctx: &Context, store: &dyn objectIO, opts: ObjectOptions) -> Result<()> {
+    pub async fn loadWithOpts(&mut self, ctx: &Ctx, store: &dyn objectIO, opts: ObjectOptions) -> Result<()> {
         let (data, _) = readConfigWithMetadata(ctx, store, rebalMetaName, opts).await?;
 
         if data.len() == 0 {
@@ -337,7 +336,7 @@ impl rebalanceMeta {
         Ok(())
     }
 
-    pub async fn saveWithOpts(&self, ctx: &Context, store: &dyn objectIO, opts: ObjectOptions) -> Result<()> {
+    pub async fn saveWithOpts(&self, ctx: &Ctx, store: &dyn objectIO, opts: ObjectOptions) -> Result<()> {
         let mut data: Vec<u8> = Vec::with_capacity(4);
         data.resize(4, 0);
 
@@ -350,7 +349,7 @@ impl rebalanceMeta {
         saveConfigWithOpts(ctx, store, rebalMetaName, &buf, opts).await
     }
 
-    pub async fn save(&self, ctx: &Context, store: &dyn objectIO) -> Result<()> {
+    pub async fn save(&self, ctx: &Ctx, store: &dyn objectIO) -> Result<()> {
         self.saveWithOpts(ctx, store, ObjectOptions::default()).await
     }
 }

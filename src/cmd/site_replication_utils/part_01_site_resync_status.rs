@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use parking_lot::RwLock as PLRwLock;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::madmin;
 use super::*;
 
@@ -99,7 +99,7 @@ pub struct siteResyncMetrics {
     pub RWMutex: PLRwLock<siteResyncMetricsState>,
 }
 
-pub fn newSiteResyncMetrics(ctx: &Context) -> Arc<siteResyncMetrics> {
+pub fn newSiteResyncMetrics(ctx: &Ctx) -> Arc<siteResyncMetrics> {
     let s = Arc::new(siteResyncMetrics {
         RWMutex: PLRwLock::new(siteResyncMetricsState {
             resyncStatus: HashMap::new(),
@@ -121,12 +121,12 @@ pub fn newSiteResyncMetrics(ctx: &Context) -> Arc<siteResyncMetrics> {
 
 impl siteResyncMetrics {
     // init site resync metrics
-    pub async fn init(&self, ctx: &Context) {
+    pub async fn init(&self, ctx: &Ctx) {
         let sm = self;
         // Run the site resync metrics load in a loop
         loop {
             if sm.load(newObjectLayerFn()).await.is_ok() {
-                ctx.Done().await;
+                ctx.cancelled().await;
                 return;
             }
             let duration = std::cmp::max(Duration::from_secs_f64(rand::random::<f64>() * 10.0),
@@ -197,7 +197,7 @@ impl siteResyncMetrics {
     }
 
     // save in-memory stats to disk
-    pub async fn save(&self, ctx: &Context) {
+    pub async fn save(&self, ctx: &Ctx) {
         let sm = self;
         let mut sTimer = Box::pin(tokio::time::sleep(siteResyncSaveInterval));
         loop {
@@ -235,7 +235,7 @@ impl siteResyncMetrics {
                     }
                     sTimer.as_mut().reset(tokio::time::Instant::now() + siteResyncSaveInterval);
                 }
-                _ = ctx.Done() => {
+                _ = ctx.cancelled() => {
                     return;
                 }
             }

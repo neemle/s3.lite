@@ -2,7 +2,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use std::sync::atomic::{AtomicI64, Ordering};
 use tokio_util::sync::CancellationToken;
 use crate::madmin;
@@ -60,7 +60,7 @@ pub struct HTTPConsoleLoggerSys {
 
 /// NewConsoleLogger - creates new HTTPConsoleLoggerSys with all nodes subscribed to
 /// the console logging pub sub system
-pub fn NewConsoleLogger(ctx: &Context, w: Box<dyn std::io::Write + Send + Sync>) -> Arc<HTTPConsoleLoggerSys> {
+pub fn NewConsoleLogger(ctx: &Ctx, w: Box<dyn std::io::Write + Send + Sync>) -> Arc<HTTPConsoleLoggerSys> {
     Arc::new(HTTPConsoleLoggerSys {
         totalMessages: AtomicI64::new(0),
         failedMessages: AtomicI64::new(0),
@@ -74,7 +74,7 @@ pub fn NewConsoleLogger(ctx: &Context, w: Box<dyn std::io::Write + Send + Sync>)
 
 impl HTTPConsoleLoggerSys {
     /// IsOnline always true in case of console logger
-    pub fn IsOnline(&self, _ctx: &Context) -> bool {
+    pub fn IsOnline(&self, _ctx: &Ctx) -> bool {
         true
     }
 
@@ -152,7 +152,7 @@ impl HTTPConsoleLoggerSys {
     }
 
     /// Init if HTTPConsoleLoggerSys is valid, always returns nil right now
-    pub fn Init(&self, _ctx: &Context) -> Result<()> {
+    pub fn Init(&self, _ctx: &Ctx) -> Result<()> {
         Ok(())
     }
 
@@ -206,11 +206,11 @@ impl HTTPConsoleLoggerSys {
     /// Send log message 'e' to console and publish to console
     /// log pubsub system
     // entry is `any` in Go: either a log.Entry or a String.
-    pub async fn Send(&self, ctx: &Context, entry: &(dyn std::any::Any + Send + Sync)) -> Result<()> {
+    pub async fn Send(&self, ctx: &Ctx, entry: &(dyn std::any::Any + Send + Sync)) -> Result<()> {
         self.sendEntry(ctx, entry)
     }
 
-    fn sendEntry(&self, ctx: &Context, entry: &dyn std::any::Any) -> Result<()> {
+    fn sendEntry(&self, ctx: &Ctx, entry: &dyn std::any::Any) -> Result<()> {
         let sys = self;
         let mut lg = log::Info::default();
         if let Some(e) = entry.downcast_ref::<log::Entry>() {
@@ -248,16 +248,16 @@ impl logger::Target for HTTPConsoleLoggerSys {
     fn Stats(&self) -> types::TargetStats {
         HTTPConsoleLoggerSys::Stats(self)
     }
-    async fn Init(&self, ctx: &Context) -> Result<()> {
+    async fn Init(&self, ctx: &Ctx) -> Result<()> {
         HTTPConsoleLoggerSys::Init(self, ctx)
     }
-    fn IsOnline(&self, ctx: &Context) -> bool {
+    fn IsOnline(&self, ctx: &Ctx) -> bool {
         HTTPConsoleLoggerSys::IsOnline(self, ctx)
     }
     fn Cancel(&self) {
         HTTPConsoleLoggerSys::Cancel(self)
     }
-    fn Send(&self, ctx: &Context, entry: &dyn std::any::Any) -> Result<()> {
+    fn Send(&self, ctx: &Ctx, entry: &dyn std::any::Any) -> Result<()> {
         self.sendEntry(ctx, entry)
     }
     fn Type(&self) -> types::TargetType {

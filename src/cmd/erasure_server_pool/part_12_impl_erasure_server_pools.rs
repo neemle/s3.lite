@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 use chrono::{DateTime, Utc};
 use futures::future::join_all;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::madmin;
 use crate::s3_client::pkg::set;
 use crate::s3_client::pkg::tags;
@@ -24,7 +24,7 @@ impl erasureServerPools {
 
     // Walk a bucket, optionally prefix recursively, until we have returned
     // all the contents of the provided bucket+prefix.
-    pub async fn Walk(&self, ctx: &Context, bucket: &str, prefix: &str, results: tokio::sync::mpsc::Sender<itemOrErr<ObjectInfo>>, opts: WalkOptions) -> Result<()> {
+    pub async fn Walk(&self, ctx: &Ctx, bucket: &str, prefix: &str, results: tokio::sync::mpsc::Sender<itemOrErr<ObjectInfo>>, opts: WalkOptions) -> Result<()> {
         use futures::future::BoxFuture;
         use rand::seq::SliceRandom;
         if let Err(err) = checkListObjsArgs(ctx, bucket, prefix, "") {
@@ -33,7 +33,7 @@ impl erasureServerPools {
         }
         let parentCtx = ctx.clone();
         // context.WithCancelCause(ctx)
-        let (ctx, _cancelFn) = context::WithCancel(ctx);
+        let ctx = ctx.child();
         let cause: Arc<parking_lot::Mutex<Option<Error>>> = Arc::new(parking_lot::Mutex::new(None));
         let cancelCause: Arc<dyn Fn(Option<Error>) + Send + Sync> = {
             let ctx = ctx.clone();
@@ -53,7 +53,7 @@ impl erasureServerPools {
             let cause = cause.clone();
             Arc::new(move || match cause.lock().as_ref() {
                 Some(e) => e.clone_err(),
-                None => context::Canceled.clone_err(),
+                None => anyhow::Error::from(s3lite_ctx::CtxError::Canceled),
             })
         };
         let mut entries: Vec<tokio::sync::mpsc::Receiver<metaCacheEntry>> = Vec::new();
@@ -285,7 +285,7 @@ impl erasureServerPools {
                 body.await;
                 // defer func() { select { case <-ctx.Done(): sendErr(ctx.Err().unwrap_or_else(|| anyhow::anyhow!("context canceled"))) default: }; SafeClose(results); cancelCause(nil) }()
                 if ctx.is_cancelled() {
-                    sendErr!(context::Canceled.clone_err());
+                    sendErr!(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
                 }
                 drop(results);
                 cancelCause(None);

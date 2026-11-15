@@ -7,7 +7,7 @@ use std::sync::Arc;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 
 use crate::internal::ioutil as xioutil;
 use crate::madmin;
@@ -180,12 +180,12 @@ pub fn guardVersions(versions: &[FileInfoVersions], opts: &DeleteOptions) -> Res
 // ---------------------------------------------------------------------------
 
 impl guardedStorage {
-    pub async fn DeleteVersion(&self, ctx: &Context, volume: String, path: String, fi: FileInfo, forceDelMarker: bool, opts: DeleteOptions) -> Result<()> {
+    pub async fn DeleteVersion(&self, ctx: &Ctx, volume: String, path: String, fi: FileInfo, forceDelMarker: bool, opts: DeleteOptions) -> Result<()> {
         guardPaths(&[path.as_str(), fi.DataDir.as_str(), opts.OldDataDir.as_str()])?;
         self.StorageAPI.DeleteVersion(ctx, StoragePath::new(volume, path), fi, DeleteVersionOpts { forceDelMarker, opts }).await
     }
 
-    pub async fn DeleteVersions(&self, ctx: &Context, volume: String, versions: Vec<FileInfoVersions>, opts: DeleteOptions) -> Vec<Option<anyhow::Error>> {
+    pub async fn DeleteVersions(&self, ctx: &Ctx, volume: String, versions: Vec<FileInfoVersions>, opts: DeleteOptions) -> Vec<Option<anyhow::Error>> {
         if let Err(err) = guardVersions(&versions, &opts) {
             // The whole batch is refused: validating every element before acting on
             // any of it is what stops a payload mixing a valid target with a
@@ -199,33 +199,33 @@ impl guardedStorage {
         self.StorageAPI.DeleteVersions(ctx, volume, versions, opts).await
     }
 
-    pub async fn DeleteBulk(&self, ctx: &Context, volume: String, paths: Vec<String>) -> Result<()> {
+    pub async fn DeleteBulk(&self, ctx: &Ctx, volume: String, paths: Vec<String>) -> Result<()> {
         let refs: Vec<&str> = paths.iter().map(|s| s.as_str()).collect();
         guardObjectPaths(&refs)?;
         self.StorageAPI.DeleteBulk(ctx, volume, paths).await
     }
 
-    pub async fn WriteMetadata(&self, ctx: &Context, origvolume: String, volume: String, path: String, fi: FileInfo) -> Result<()> {
+    pub async fn WriteMetadata(&self, ctx: &Ctx, origvolume: String, volume: String, path: String, fi: FileInfo) -> Result<()> {
         guardPaths(&[path.as_str(), fi.DataDir.as_str()])?;
         self.StorageAPI.WriteMetadata(ctx, origvolume, StoragePath::new(volume, path), fi).await
     }
 
-    pub async fn UpdateMetadata(&self, ctx: &Context, volume: String, path: String, fi: FileInfo, opts: UpdateMetadataOpts) -> Result<()> {
+    pub async fn UpdateMetadata(&self, ctx: &Ctx, volume: String, path: String, fi: FileInfo, opts: UpdateMetadataOpts) -> Result<()> {
         guardPaths(&[path.as_str(), fi.DataDir.as_str()])?;
         self.StorageAPI.UpdateMetadata(ctx, StoragePath::new(volume, path), fi, opts).await
     }
 
-    pub async fn ReadVersion(&self, ctx: &Context, origvolume: String, volume: String, path: String, versionID: String, opts: ReadOptions) -> Result<FileInfo> {
+    pub async fn ReadVersion(&self, ctx: &Ctx, origvolume: String, volume: String, path: String, versionID: String, opts: ReadOptions) -> Result<FileInfo> {
         guardPaths(&[path.as_str()])?;
         self.StorageAPI.ReadVersion(ctx, VersionLoc { origvolume, path: StoragePath::new(volume, path), versionID }, opts).await
     }
 
-    pub async fn ReadXL(&self, ctx: &Context, volume: String, path: String, readData: bool) -> Result<RawFileInfo> {
+    pub async fn ReadXL(&self, ctx: &Ctx, volume: String, path: String, readData: bool) -> Result<RawFileInfo> {
         guardPaths(&[path.as_str()])?;
         self.StorageAPI.ReadXL(ctx, volume, path, readData).await
     }
 
-    pub async fn RenameData(&self, ctx: &Context, srcVolume: String, srcPath: String, fi: FileInfo, dstVolume: String, dstPath: String, opts: RenameOptions) -> Result<RenameDataResp> {
+    pub async fn RenameData(&self, ctx: &Ctx, srcVolume: String, srcPath: String, fi: FileInfo, dstVolume: String, dstPath: String, opts: RenameOptions) -> Result<RenameDataResp> {
         guardObjectPaths(&[srcPath.as_str(), dstPath.as_str()])?;
         // DataDir is empty for inline and transitioned objects, so it must not be
         // held to the non-empty rule above.
@@ -237,60 +237,60 @@ impl guardedStorage {
     // File operations
     // ---------------------------------------------------------------------------
 
-    pub async fn ListDir(&self, ctx: &Context, origvolume: String, volume: String, dirPath: String, count: isize) -> Result<Vec<String>> {
+    pub async fn ListDir(&self, ctx: &Ctx, origvolume: String, volume: String, dirPath: String, count: isize) -> Result<Vec<String>> {
         guardPaths(&[dirPath.as_str()])?;
         self.StorageAPI.ListDir(ctx, origvolume, StoragePath::new(volume, dirPath), count).await
     }
 
-    pub async fn ReadFile(&self, ctx: &Context, volume: String, path: String, offset: i64, buf: &mut [u8], verifier: Option<&mut BitrotVerifier>) -> Result<i64> {
+    pub async fn ReadFile(&self, ctx: &Ctx, volume: String, path: String, offset: i64, buf: &mut [u8], verifier: Option<&mut BitrotVerifier>) -> Result<i64> {
         guardPaths(&[path.as_str()])?;
         self.StorageAPI.ReadFile(ctx, StoragePath::new(volume, path), FileSlice { offset, buf }, verifier).await
     }
 
-    pub async fn AppendFile(&self, ctx: &Context, volume: String, path: String, buf: Vec<u8>) -> Result<()> {
+    pub async fn AppendFile(&self, ctx: &Ctx, volume: String, path: String, buf: Vec<u8>) -> Result<()> {
         guardPaths(&[path.as_str()])?;
         self.StorageAPI.AppendFile(ctx, volume, path, buf).await
     }
 
-    pub async fn CreateFile(&self, ctx: &Context, origvolume: String, volume: String, path: String, size: i64, reader: &mut (dyn AsyncRead + Unpin + Send)) -> Result<()> {
+    pub async fn CreateFile(&self, ctx: &Ctx, origvolume: String, volume: String, path: String, size: i64, reader: &mut (dyn AsyncRead + Unpin + Send)) -> Result<()> {
         guardPaths(&[path.as_str()])?;
         self.StorageAPI.CreateFile(ctx, origvolume, StoragePath::new(volume, path), FileSource { size, reader }).await
     }
 
-    pub async fn ReadFileStream(&self, ctx: &Context, volume: String, path: String, offset: i64, length: i64) -> Result<Box<dyn AsyncRead + Unpin + Send>> {
+    pub async fn ReadFileStream(&self, ctx: &Ctx, volume: String, path: String, offset: i64, length: i64) -> Result<Box<dyn AsyncRead + Unpin + Send>> {
         guardPaths(&[path.as_str()])?;
         self.StorageAPI.ReadFileStream(ctx, StoragePath::new(volume, path), offset, length).await
     }
 
-    pub async fn RenameFile(&self, ctx: &Context, srcVolume: String, srcPath: String, dstVolume: String, dstPath: String) -> Result<()> {
+    pub async fn RenameFile(&self, ctx: &Ctx, srcVolume: String, srcPath: String, dstVolume: String, dstPath: String) -> Result<()> {
         guardObjectPaths(&[srcPath.as_str(), dstPath.as_str()])?;
         self.StorageAPI.RenameFile(ctx, RenameMove { src: StoragePath::new(srcVolume, srcPath), dst: StoragePath::new(dstVolume, dstPath) }).await
     }
 
-    pub async fn RenamePart(&self, ctx: &Context, srcVolume: String, srcPath: String, dstVolume: String, dstPath: String, meta: Vec<u8>, skipParent: String) -> Result<()> {
+    pub async fn RenamePart(&self, ctx: &Ctx, srcVolume: String, srcPath: String, dstVolume: String, dstPath: String, meta: Vec<u8>, skipParent: String) -> Result<()> {
         guardObjectPaths(&[srcPath.as_str(), dstPath.as_str()])?;
         guardPaths(&[skipParent.as_str()])?;
         self.StorageAPI.RenamePart(ctx, RenameMove { src: StoragePath::new(srcVolume, srcPath), dst: StoragePath::new(dstVolume, dstPath) }, meta, skipParent).await
     }
 
-    pub async fn CheckParts(&self, ctx: &Context, volume: String, path: String, fi: FileInfo) -> Result<Box<CheckPartsResp>> {
+    pub async fn CheckParts(&self, ctx: &Ctx, volume: String, path: String, fi: FileInfo) -> Result<Box<CheckPartsResp>> {
         guardPaths(&[path.as_str(), fi.DataDir.as_str()])?;
         guardErasureParams(&fi)?;
         self.StorageAPI.CheckParts(ctx, volume, path, fi).await
     }
 
-    pub async fn Delete(&self, ctx: &Context, volume: String, path: String, opts: DeleteOptions) -> Result<()> {
+    pub async fn Delete(&self, ctx: &Ctx, volume: String, path: String, opts: DeleteOptions) -> Result<()> {
         guardPaths(&[path.as_str(), opts.OldDataDir.as_str()])?;
         self.StorageAPI.Delete(ctx, volume, path, opts).await
     }
 
-    pub async fn VerifyFile(&self, ctx: &Context, volume: String, path: String, fi: FileInfo) -> Result<Box<CheckPartsResp>> {
+    pub async fn VerifyFile(&self, ctx: &Ctx, volume: String, path: String, fi: FileInfo) -> Result<Box<CheckPartsResp>> {
         guardPaths(&[path.as_str(), fi.DataDir.as_str()])?;
         guardErasureParams(&fi)?;
         self.StorageAPI.VerifyFile(ctx, volume, path, fi).await
     }
 
-    pub async fn StatInfoFile(&self, ctx: &Context, volume: String, path: String, glob: bool) -> Result<Vec<StatInfo>> {
+    pub async fn StatInfoFile(&self, ctx: &Ctx, volume: String, path: String, glob: bool) -> Result<Vec<StatInfo>> {
         guardPaths(&[path.as_str()])?;
         self.StorageAPI.StatInfoFile(ctx, volume, path, glob).await
     }
@@ -299,23 +299,23 @@ impl guardedStorage {
     // volume-root alias rule exists because rename and delete *relocate or destroy*
     // the root, whereas a read of it merely fails to find part.N. Applying the
     // stricter rule here would widen the false-positive surface for no gain.
-    pub async fn ReadParts(&self, ctx: &Context, bucket: String, partMetaPaths: Vec<String>) -> Result<Vec<Option<Box<ObjectPartInfo>>>> {
+    pub async fn ReadParts(&self, ctx: &Ctx, bucket: String, partMetaPaths: Vec<String>) -> Result<Vec<Option<Box<ObjectPartInfo>>>> {
         let refs: Vec<&str> = partMetaPaths.iter().map(|s| s.as_str()).collect();
         guardPaths(&refs)?;
         self.StorageAPI.ReadParts(ctx, bucket, partMetaPaths).await
     }
 
-    pub async fn CleanAbandonedData(&self, ctx: &Context, volume: String, path: String) -> Result<()> {
+    pub async fn CleanAbandonedData(&self, ctx: &Ctx, volume: String, path: String) -> Result<()> {
         guardPaths(&[path.as_str()])?;
         self.StorageAPI.CleanAbandonedData(ctx, volume, path).await
     }
 
-    pub async fn WriteAll(&self, ctx: &Context, volume: String, path: String, b: Vec<u8>) -> Result<()> {
+    pub async fn WriteAll(&self, ctx: &Ctx, volume: String, path: String, b: Vec<u8>) -> Result<()> {
         guardPaths(&[path.as_str()])?;
         self.StorageAPI.WriteAll(ctx, volume, path, b).await
     }
 
-    pub async fn ReadAll(&self, ctx: &Context, volume: String, path: String) -> Result<Vec<u8>> {
+    pub async fn ReadAll(&self, ctx: &Ctx, volume: String, path: String) -> Result<Vec<u8>> {
         guardPaths(&[path.as_str()])?;
         self.StorageAPI.ReadAll(ctx, volume, path).await
     }
@@ -324,7 +324,7 @@ impl guardedStorage {
     // Directory walks and scanning
     // ---------------------------------------------------------------------------
 
-    pub async fn WalkDir(&self, ctx: &Context, opts: WalkDirOptions, wr: &mut (dyn AsyncWrite + Unpin + Send)) -> Result<()> {
+    pub async fn WalkDir(&self, ctx: &Ctx, opts: WalkDirOptions, wr: &mut (dyn AsyncWrite + Unpin + Send)) -> Result<()> {
         // FilterPrefix and ForwardTo are only string-compared against readDir
         // output, they never reach a path join.
         guardPaths(&[opts.Bucket.as_str(), opts.BaseDir.as_str()])?;
@@ -339,7 +339,7 @@ impl guardedStorage {
     // not a containment boundary.
     pub async fn NSScanner(
         &self,
-        ctx: &Context,
+        ctx: &Ctx,
         cache: dataUsageCache,
         updates: Option<mpsc::Sender<dataUsageEntry>>,
         scanMode: madmin::HealScanMode,

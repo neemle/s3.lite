@@ -5,7 +5,7 @@ use crate::prelude::*;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use base64::Engine as _;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::time;
 use crate::madmin;
 use crate::internal::logger;
@@ -30,7 +30,7 @@ use crate::internal::logger;
 // Read once at startup. Enable only after every participating node is fixed.
 pub static globalSiteReplicationMetadataTombstones: AtomicBool = AtomicBool::new(false);
 
-pub fn logBucketConfigReplication(ctx: &Context, bucket: &str, file: &str, reason: &str, at: time::Time, created: time::Time, detail: &str) {
+pub fn logBucketConfigReplication(ctx: &Ctx, bucket: &str, file: &str, reason: &str, at: time::Time, created: time::Time, detail: &str) {
     // LogOnceIf compares error text as well as its key. Keep both stable; changing
     // times and peer errors belong in ReqInfo, not in the error's message.
     let req = logger::ReqInfo { API: "SiteReplicationMetadata".to_string(), BucketName: bucket.to_string().into(), ..Default::default() };
@@ -150,7 +150,7 @@ pub fn latestBucketConfig(bucket: &str, file: &str, info: &srStatusInfo) -> (buc
 }
 
 impl SiteReplicationSys {
-    pub async fn healBucketConfig(&self, ctx: &Context, bucket: &str, file: &str, info: &srStatusInfo) -> Result<()> {
+    pub async fn healBucketConfig(&self, ctx: &Ctx, bucket: &str, file: &str, info: &srStatusInfo) -> Result<()> {
         let c = self;
         let (state, ok) = c.stateSnapshot();
         if !ok {

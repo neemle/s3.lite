@@ -7,7 +7,7 @@ use hmac::{Hmac, Mac};
 use sha2::Sha256;
 use subtle::ConstantTimeEq;
 use tokio_util::sync::CancellationToken;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
 use crate::kms_go::kes;
@@ -346,7 +346,7 @@ pub fn metadataEncrypter(key: crypto::ObjectKey) -> objectMetaEncryptFn {
         let mut buffer: Vec<u8> = Vec::new();
         let macSum = hmacSha256(&key.0[..], baseKey.as_bytes());
         if let Err(_) = sio::Encrypt(&mut buffer, &mut std::io::Cursor::new(data), sio::Config { Key: macSum, ..Default::default() }) {
-            logger::CriticalIf(&Context::default(), Some(anyhow!("unable to encrypt using object key")), &[]);
+            logger::CriticalIf(&Ctx::default(), Some(anyhow!("unable to encrypt using object key")), &[]);
         }
         buffer
     })

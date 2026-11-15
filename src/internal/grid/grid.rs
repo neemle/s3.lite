@@ -183,7 +183,7 @@ pub fn getDeadline(d: Duration) -> Duration {
 
 pub struct writerWrapper {
     pub ch: tokio::sync::mpsc::Sender<Vec<u8>>,
-    pub ctx: Context,
+    pub ctx: Ctx,
 }
 
 impl writerWrapper {
@@ -210,7 +210,7 @@ impl tokio::io::AsyncWrite for writerWrapper {
     fn poll_write(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, p: &[u8]) -> std::task::Poll<std::io::Result<usize>> {
         use tokio::sync::mpsc::error::TrySendError;
         let this = self.get_mut();
-        if this.ctx.Err().is_some() {
+        if this.ctx.err().is_some() {
             return std::task::Poll::Ready(Err(std::io::Error::new(std::io::ErrorKind::Other, "context canceled")));
         }
         let mut buf = GetByteBufferCap(p.len());
@@ -237,7 +237,7 @@ impl tokio::io::AsyncWrite for writerWrapper {
 // WriterToChannel will return an io.Writer that writes to the given channel.
 // The context both allows returning errors on writes and to ensure that
 // this isn't abandoned if the channel is no longer being read from.
-pub fn WriterToChannel(ctx: Context, ch: tokio::sync::mpsc::Sender<Vec<u8>>) -> writerWrapper {
+pub fn WriterToChannel(ctx: Ctx, ch: tokio::sync::mpsc::Sender<Vec<u8>>) -> writerWrapper {
     writerWrapper { ch, ctx }
 }
 
@@ -254,12 +254,12 @@ pub fn bytesOrLength(b: &[u8]) -> String {
 // and should have a timeout of something like 2 seconds.
 // The returned net.Conn should also have quick disconnect on errors.
 // The net.Conn must support all features as described by the net.Conn interface.
-pub type ConnDialer = Arc<dyn Fn(Context, String) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<NetConn>> + Send>> + Send + Sync>;
+pub type ConnDialer = Arc<dyn Fn(Ctx, String) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<NetConn>> + Send>> + Send + Sync>;
 
 // ConnectWSWithRoutePath is like ConnectWS but with a custom grid route path.
 pub fn ConnectWSWithRoutePath(dial: Option<ContextDialer>, auth: AuthFn, tls: Option<Arc<rustls::ClientConfig>>, routePath: &str) -> ConnDialer {
     let routePath = routePath.to_string();
-    Arc::new(move |ctx: Context, remote: String| {
+    Arc::new(move |ctx: Ctx, remote: String| {
         let dial = dial.clone();
         let auth = auth.clone();
         let tls = tls.clone();
@@ -308,7 +308,7 @@ async fn wsDialTLS(conn: NetConn, host: &str, cfg: Option<Arc<rustls::ClientConf
 
 // wsDial is gobwas `Dialer.Dial` as the grid configures it: Timeout (dial and handshake together), NetDial, TLSConfig
 // and the extra handshake headers. The ctx cancels a dial in flight.
-pub async fn wsDial(ctx: Context, dial: Option<ContextDialer>, tls: Option<Arc<rustls::ClientConfig>>, target: &wsTarget, header: Vec<(String, String)>, timeout: Duration) -> Result<NetConn> {
+pub async fn wsDial(ctx: Ctx, dial: Option<ContextDialer>, tls: Option<Arc<rustls::ClientConfig>>, target: &wsTarget, header: Vec<(String, String)>, timeout: Duration) -> Result<NetConn> {
     let fut = async {
         let conn: NetConn = match &dial {
             Some(d) => d.DialContext(ctx.clone(), "tcp".to_string(), target.address.clone()).await.map_err(|e| crate::internal::http::goDialError(&target.address, e))?,
@@ -327,7 +327,7 @@ pub async fn wsDial(ctx: Context, dial: Option<ContextDialer>, tls: Option<Arc<r
             Ok(r) => r,
             Err(_) => Err(anyhow!("dial tcp {}: i/o timeout", target.address)),
         },
-        _ = ctx.cancelled() => Err(ctx.Cause().unwrap_or_else(|| anyhow!("context canceled"))),
+        _ = ctx.cancelled() => Err(ctx.cause_err().unwrap_or_else(|| anyhow::anyhow!("context canceled"))),
     }
 }
 

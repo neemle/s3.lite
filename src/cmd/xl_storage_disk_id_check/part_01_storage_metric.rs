@@ -8,7 +8,7 @@ use arc_swap::{ArcSwap, ArcSwapOption};
 use rand::{Rng, SeedableRng};
 use once_cell::sync::Lazy;
 use crate::madmin;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::internal::cachevalue;
 use crate::internal::grid;
 use crate::internal::ioutil as xioutil;
@@ -64,8 +64,8 @@ pub(super) fn errOf<T>(r: &Result<T>) -> Option<Error> {
 }
 
 // ctx.Err() as an error value (never nil here since the ctx is known to be canceled).
-pub(super) fn ctxErr(ctx: &Context) -> Error {
-    ctx.Err().unwrap_or_else(|| anyhow!("context canceled"))
+pub(super) fn ctxErr(ctx: &Ctx) -> Error {
+    anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into()
 }
 
 pub(super) fn nowNano() -> i64 {
@@ -73,12 +73,12 @@ pub(super) fn nowNano() -> i64 {
 }
 
 // w.Run(func() error {...}) -- runs `work` under the DeadlineWorker's timeout.
-pub(super) async fn workerRun<Fut>(ctx: &Context, w: xioutil::DeadlineWorker, work: impl FnOnce(Context) -> Fut + Send + 'static) -> Result<()>
+pub(super) async fn workerRun<Fut>(ctx: &Ctx, w: xioutil::DeadlineWorker, work: impl FnOnce(Ctx) -> Fut + Send + 'static) -> Result<()>
 where
     Fut: Future<Output = Result<()>> + Send + 'static,
 {
     let c = ctx.clone();
-    xioutil::WithDeadline::<(), _, _>(ctx.token.clone(), w.timeout, move |_| work(c)).await
+    xioutil::WithDeadline::<(), _, _>(ctx.to_token().clone(), w.timeout, move |_| work(c)).await
 }
 
 // Detects change in underlying disk.
@@ -97,8 +97,8 @@ pub struct xlStorageDiskIDCheck {
     pub healthCheck: bool,
 
     pub metricsCache: Arc<cachevalue::Cache<DiskMetrics>>,
-    pub diskCtx: Context,
-    pub diskCancel: context::CancelFunc,
+    pub diskCtx: Ctx,
+    pub diskCancel: Ctx,
 }
 
 impl xlStorageDiskIDCheck {
@@ -199,7 +199,7 @@ impl lockedLastMinuteLatency {
 }
 
 pub fn newXLStorageDiskIDCheck(storage: Arc<xlStorage>, healthCheck: bool) -> Arc<xlStorageDiskIDCheck> {
-    let (diskCtx, diskCancel) = Context::Background().WithCancel();
+    let diskCtx = Ctx::background().child(); let diskCancel = diskCtx.clone();
     let xl = xlStorageDiskIDCheck {
         totalWrites: AtomicU64::new(storage.getWriteAttribute()),
         totalDeletes: AtomicU64::new(storage.getDeleteAttribute()),
@@ -219,7 +219,7 @@ pub fn newXLStorageDiskIDCheck(storage: Arc<xlStorage>, healthCheck: bool) -> Ar
     if xl.healthCheck {
         let x = xl.clone();
         let c = xl.diskCtx.clone();
-        spawn_supervised("monitor disk writable", c.token.clone(), move || x.clone().monitorDiskWritable(c.clone()));
+        spawn_supervised("monitor disk writable", c.to_token().clone(), move || x.clone().monitorDiskWritable(c.clone()));
     }
     xl
 }

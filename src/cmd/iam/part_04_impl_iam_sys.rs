@@ -25,7 +25,7 @@ use crate::internal::logger;
 use crate::pkg::env;
 use crate::pkg::ldap;
 use crate::pkg::policy;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use super::*;
 
@@ -70,7 +70,7 @@ impl IAMSys {
     // elsewhere), the AssumeRole case (because the parent user is real and their
     // policy is associated via policy-set API) and the AssumeRoleWithLDAP case
     // (because the policy association is made via policy-set API).
-    pub async fn SetTempUser(&self, ctx: &Context, accessKey: &str, cred: auth::Credentials, policyName: &str) -> Result<crate::domain::kernel::gotime::Time> {
+    pub async fn SetTempUser(&self, ctx: &Ctx, accessKey: &str, cred: auth::Credentials, policyName: &str) -> Result<crate::domain::kernel::gotime::Time> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -89,7 +89,7 @@ impl IAMSys {
     }
 
     // ListBucketUsers - list all users who can access this 'bucket'
-    pub async fn ListBucketUsers(&self, ctx: &Context, bucket: &str) -> Result<HashMap<String, madmin::UserInfo>> {
+    pub async fn ListBucketUsers(&self, ctx: &Ctx, bucket: &str) -> Result<HashMap<String, madmin::UserInfo>> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -98,14 +98,14 @@ impl IAMSys {
             _ = self.configLoaded.cancelled() => {
                 self.store().GetBucketUsers(bucket)
             }
-            _ = ctx.Done().cancelled() => {
-                Err(ctx.Err().unwrap_or_else(|| anyhow::anyhow!("context canceled")))
+            _ = ctx.cancelled() => {
+                Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into())
             }
         }
     }
 
     // ListUsers - list all users.
-    pub async fn ListUsers(&self, ctx: &Context) -> Result<HashMap<String, madmin::UserInfo>> {
+    pub async fn ListUsers(&self, ctx: &Ctx) -> Result<HashMap<String, madmin::UserInfo>> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -113,14 +113,14 @@ impl IAMSys {
             _ = self.configLoaded.cancelled() => {
                 Ok(self.store().GetUsers())
             }
-            _ = ctx.Done().cancelled() => {
-                Err(ctx.Err().unwrap_or_else(|| anyhow::anyhow!("context canceled")))
+            _ = ctx.cancelled() => {
+                Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into())
             }
         }
     }
 
     // ListLDAPUsers - list LDAP users which has
-    pub async fn ListLDAPUsers(&self, ctx: &Context) -> Result<HashMap<String, madmin::UserInfo>> {
+    pub async fn ListLDAPUsers(&self, ctx: &Ctx) -> Result<HashMap<String, madmin::UserInfo>> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -142,8 +142,8 @@ impl IAMSys {
                 }
                 Ok(ldapUsers)
             }
-            _ = ctx.Done().cancelled() => {
-                Err(ctx.Err().unwrap_or_else(|| anyhow::anyhow!("context canceled")))
+            _ = ctx.cancelled() => {
+                Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into())
             }
         }
     }
@@ -207,7 +207,7 @@ impl IAMSys {
     }
 
     // QueryLDAPPolicyEntities - queries policy associations for LDAP users/groups/policies.
-    pub async fn QueryLDAPPolicyEntities(&self, ctx: &Context, q: madmin::PolicyEntitiesQuery) -> Result<madmin::PolicyEntitiesResult> {
+    pub async fn QueryLDAPPolicyEntities(&self, ctx: &Ctx, q: madmin::PolicyEntitiesQuery) -> Result<madmin::PolicyEntitiesResult> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -226,8 +226,8 @@ impl IAMSys {
                 pe.Timestamp = UTCNow();
                 Ok(pe)
             }
-            _ = ctx.Done().cancelled() => {
-                Err(ctx.Err().unwrap_or_else(|| anyhow::anyhow!("context canceled")))
+            _ = ctx.cancelled() => {
+                Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into())
             }
         }
     }
@@ -269,7 +269,7 @@ impl IAMSys {
     }
 
     // GetUserInfo - get info on a user.
-    pub async fn GetUserInfo(&self, ctx: &Context, name: &str) -> Result<madmin::UserInfo> {
+    pub async fn GetUserInfo(&self, ctx: &Ctx, name: &str) -> Result<madmin::UserInfo> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -291,7 +291,7 @@ impl IAMSys {
     }
 
     // QueryPolicyEntities - queries policy associations for builtin users/groups/policies.
-    pub async fn QueryPolicyEntities(&self, ctx: &Context, q: madmin::PolicyEntitiesQuery) -> Result<madmin::PolicyEntitiesResult> {
+    pub async fn QueryPolicyEntities(&self, ctx: &Ctx, q: madmin::PolicyEntitiesQuery) -> Result<madmin::PolicyEntitiesResult> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -308,14 +308,14 @@ impl IAMSys {
                 pe.Timestamp = UTCNow();
                 Ok(pe)
             }
-            _ = ctx.Done().cancelled() => {
-                Err(ctx.Err().unwrap_or_else(|| anyhow::anyhow!("context canceled")))
+            _ = ctx.cancelled() => {
+                Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into())
             }
         }
     }
 
     // SetUserStatus - sets current user status, supports disabled or enabled.
-    pub async fn SetUserStatus(&self, ctx: &Context, accessKey: &str, status: madmin::AccountStatus) -> Result<crate::domain::kernel::gotime::Time> {
+    pub async fn SetUserStatus(&self, ctx: &Ctx, accessKey: &str, status: madmin::AccountStatus) -> Result<crate::domain::kernel::gotime::Time> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -330,7 +330,7 @@ impl IAMSys {
         Ok(updatedAt)
     }
 
-    pub async fn notifyForServiceAccount(&self, ctx: &Context, accessKey: &str) {
+    pub async fn notifyForServiceAccount(&self, ctx: &Ctx, accessKey: &str) {
         // Notify all other s3.lite peers to reload the service account
         if !self.HasWatcher() {
             for nerr in globalNotificationSys.LoadServiceAccount(ctx, accessKey).await.iter() {

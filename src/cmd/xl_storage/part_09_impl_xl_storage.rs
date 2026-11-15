@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc;
 use uuid::Uuid;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::domain::kernel::pathx;
 use crate::madmin;
@@ -22,7 +22,7 @@ use super::*;
 impl xlStorage {
 
     // CheckParts check if path has necessary parts available.
-    pub async fn CheckParts(&self, ctx: &Context, volume: &str, path: &str, fi: FileInfo) -> Result<Box<CheckPartsResp>> {
+    pub async fn CheckParts(&self, ctx: &Ctx, volume: &str, path: &str, fi: FileInfo) -> Result<Box<CheckPartsResp>> {
         let s = self;
         let volumeDir = s.getVolDir(volume)?;
 
@@ -122,7 +122,7 @@ impl xlStorage {
     // parents, if you need empty parent delete support
     // please use Delete() instead. This API is meant as
     // an optimization for Multipart operations.
-    pub async fn DeleteBulk(&self, ctx: &Context, volume: &str, paths: Vec<String>) -> Result<()> {
+    pub async fn DeleteBulk(&self, ctx: &Ctx, volume: &str, paths: Vec<String>) -> Result<()> {
         let s = self;
         let volumeDir = s.getVolDir(volume)?;
 
@@ -146,7 +146,7 @@ impl xlStorage {
     }
 
     // Delete - delete a file at path.
-    pub async fn Delete(&self, ctx: &Context, volume: &str, path: &str, deleteOpts: DeleteOptions) -> Result<()> {
+    pub async fn Delete(&self, ctx: &Ctx, volume: &str, path: &str, deleteOpts: DeleteOptions) -> Result<()> {
         let s = self;
         let volumeDir = s.getVolDir(volume)?;
 

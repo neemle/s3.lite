@@ -100,8 +100,7 @@ impl SiteReplicationSys {
         if updReq.IsRemove {
             err = globalIAMSys.RemoveUsersFromGroup(&ctx, &updReq.Group, updReq.Members.clone()).await.1;
         } else {
-            // TODO(port): ctx.Value(iamGroupSnapshotKey{}).(bool)
-            let snapshot: bool = ctx.Value::<bool>(&iamGroupSnapshotKey {}).unwrap_or(false);
+            let snapshot: bool = ctx.value::<iamGroupSnapshot>().map(|_| true).unwrap_or(false);
             if !snapshot && updReq.Status != "" && updReq.Members.len() == 0 {
                 err = globalIAMSys.SetGroupStatus(&ctx, &updReq.Group, updReq.Status == madmin::GroupEnabled).await.map(|_| ());
             } else {

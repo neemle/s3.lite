@@ -8,16 +8,12 @@ use tokio_util::sync::CancellationToken;
 
 use crate::internal::auth;
 
-// Single Context type (architecture decision v1): crate::vendor::context::Context.
-pub use crate::vendor::context::Context;
+// Single Context type (architecture decision v1): Ctx.
+pub use s3lite_ctx::Ctx;
 
 // Key used for Get/SetReqInfo
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct contextKeyType(pub &'static str);
-
-#[derive(Debug, Clone, Copy, Default)]
-pub struct contextLogKeyT;
-pub const contextLogKey: contextLogKeyT = contextLogKeyT;
 
 // KeyVal - appended to ReqInfo.Tags
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -234,14 +230,14 @@ impl ReqInfo {
 }
 
 // SetReqInfo sets ReqInfo in the context.
-pub fn SetReqInfo(ctx: impl crate::vendor::context::AsCtx, req: impl Into<Arc<ReqInfo>>) -> Context {
+pub fn SetReqInfo(ctx: &Ctx, req: impl Into<Arc<ReqInfo>>) -> Ctx {
     let req: Arc<ReqInfo> = req.into();
-    crate::vendor::context::WithValue(ctx, contextLogKey, req)
+    ctx.with_value(req)
 }
 
 // GetReqInfo returns ReqInfo if set.
-pub fn GetReqInfo(ctx: &Context) -> Option<Arc<ReqInfo>> {
-    match ctx.Value::<Arc<ReqInfo>>(&contextLogKey) {
+pub fn GetReqInfo(ctx: &Ctx) -> Option<Arc<ReqInfo>> {
+    match ctx.value::<Arc<ReqInfo>>() {
         Some(r) => Some(r),
         None => Some(Arc::new(ReqInfo::default())),
     }

@@ -5,7 +5,6 @@ use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
 use regex::Regex;
 use tokio_util::sync::CancellationToken;
-use crate::vendor::context::{self, Context};
 use crate::madmin;
 use crate::internal::bucket::replication;
 use crate::internal::crypto;

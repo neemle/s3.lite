@@ -1,7 +1,7 @@
 //! Shared helpers: readers over byte vectors, io error classification, known digests.
 use s3lite_hash::internal::hash::{AnyReader, PlainReader};
 use std::io::{Cursor, Read};
-use tokio_util::sync::CancellationToken;
+use s3lite_ctx::Ctx;
 
 pub const ABC_SHA256: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
 pub const EMPTY_SHA256: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
@@ -14,8 +14,8 @@ pub const DIGITS_CRC32_B64: &str = "y/Q5Jg==";
 pub const DIGITS_CRC32C_B64: &str = "4waSgw==";
 pub const DIGITS_CRC64NVME_B64: &str = "rosUhgp5mIg=";
 
-pub fn ctx() -> CancellationToken {
-    CancellationToken::new()
+pub fn ctx() -> Ctx {
+    Ctx::background()
 }
 
 pub fn src(data: &[u8]) -> Box<dyn AnyReader> {

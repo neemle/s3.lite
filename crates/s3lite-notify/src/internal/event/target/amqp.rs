@@ -1,5 +1,6 @@
 //! PORT OF go-src/internal/event/target/amqp.go (376 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_ctx::Ctx;
 use super::*;
 use crate::prelude::*;
 use crate::internal::event;
@@ -406,7 +407,7 @@ impl AMQPTarget {
             Err(err) => {
                 let err: Error = err.into();
                 if xnet::IsConnRefusedErr(&err) || xnet::IsConnResetErr(&err) {
-                    (self.loggerOnce)(&crate::vendor::context::Background(), Some(&crate::internal::ioutil::OwnedError(&err)), &self.ID().String(), &[]);
+                    (self.loggerOnce)(&Ctx::background(), Some(&crate::internal::ioutil::OwnedError(&err)), &self.ID().String(), &[]);
                 }
                 return Err(err);
             }

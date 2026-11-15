@@ -7,7 +7,7 @@ use arc_swap::{ArcSwap, ArcSwapOption};
 use rand::{Rng, SeedableRng};
 use once_cell::sync::Lazy;
 use crate::madmin;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::domain::kernel::pathx;
 use crate::internal::cachevalue;
@@ -18,7 +18,7 @@ use super::*;
 
 impl xlStorageDiskIDCheck {
 
-    pub async fn DeleteBulk(&self, ctx: &Context, volume: &str, paths: &[String]) -> Result<()> {
+    pub async fn DeleteBulk(&self, ctx: &Ctx, volume: &str, paths: &[String]) -> Result<()> {
         let p = self;
         let mut all: Vec<&str> = vec![volume];
         all.extend(paths.iter().map(|s| s.as_str()));
@@ -30,7 +30,7 @@ impl xlStorageDiskIDCheck {
         r
     }
 
-    pub async fn Delete(&self, ctx: &Context, volume: &str, path: &str, deleteOpts: DeleteOptions) -> Result<()> {
+    pub async fn Delete(&self, ctx: &Ctx, volume: &str, path: &str, deleteOpts: DeleteOptions) -> Result<()> {
         let p = self;
         let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricDelete, &[volume, path]).await?;
 
@@ -45,7 +45,7 @@ impl xlStorageDiskIDCheck {
 
     /// DeleteVersions deletes slice of versions, it can be same object
     /// or multiple objects.
-    pub async fn DeleteVersions(&self, ctx: &Context, volume: &str, versions: Vec<FileInfoVersions>, opts: DeleteOptions) -> Vec<Option<Error>> {
+    pub async fn DeleteVersions(&self, ctx: &Ctx, volume: &str, versions: Vec<FileInfoVersions>, opts: DeleteOptions) -> Vec<Option<Error>> {
         let p = self;
         // Merely for tracing storage
         let mut path = String::new();
@@ -58,7 +58,7 @@ impl xlStorageDiskIDCheck {
             Err(err) => {
                 // NOTE: Go uses ctx.Err() here (nil unless the ctx itself was canceled).
                 for i in 0..errs.len() {
-                    errs[i] = ctx.Err();
+                    errs[i] = ctx.err().map(Into::into);
                 }
                 return errs;
             }
@@ -104,7 +104,7 @@ impl xlStorageDiskIDCheck {
         errs
     }
 
-    pub async fn VerifyFile(&self, ctx: &Context, volume: &str, path: &str, fi: FileInfo) -> Result<Box<CheckPartsResp>> {
+    pub async fn VerifyFile(&self, ctx: &Ctx, volume: &str, path: &str, fi: FileInfo) -> Result<Box<CheckPartsResp>> {
         let p = self;
         let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricVerifyFile, &[volume, path]).await?;
 
@@ -114,7 +114,7 @@ impl xlStorageDiskIDCheck {
         r
     }
 
-    pub async fn WriteAll(&self, ctx: &Context, volume: &str, path: &str, b: &[u8]) -> Result<()> {
+    pub async fn WriteAll(&self, ctx: &Ctx, volume: &str, path: &str, b: &[u8]) -> Result<()> {
         let p = self;
         let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricWriteAll, &[volume, path]).await?;
 
@@ -127,7 +127,7 @@ impl xlStorageDiskIDCheck {
         r
     }
 
-    pub async fn DeleteVersion(&self, ctx: &Context, volume: &str, path: &str, fi: FileInfo, forceDelMarker: bool, opts: DeleteOptions) -> Result<()> {
+    pub async fn DeleteVersion(&self, ctx: &Ctx, volume: &str, path: &str, fi: FileInfo, forceDelMarker: bool, opts: DeleteOptions) -> Result<()> {
         let p = self;
         let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricDeleteVersion, &[volume, path]).await?;
 
@@ -154,7 +154,7 @@ impl xlStorageDiskIDCheck {
         r
     }
 
-    pub async fn UpdateMetadata(&self, ctx: &Context, volume: &str, path: &str, fi: FileInfo, opts: UpdateMetadataOpts) -> Result<()> {
+    pub async fn UpdateMetadata(&self, ctx: &Ctx, volume: &str, path: &str, fi: FileInfo, opts: UpdateMetadataOpts) -> Result<()> {
         let p = self;
         let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricUpdateMetadata, &[volume, path]).await?;
 
@@ -167,7 +167,7 @@ impl xlStorageDiskIDCheck {
         r
     }
 
-    pub async fn WriteMetadata(&self, ctx: &Context, origvolume: &str, volume: &str, path: &str, fi: FileInfo) -> Result<()> {
+    pub async fn WriteMetadata(&self, ctx: &Ctx, origvolume: &str, volume: &str, path: &str, fi: FileInfo) -> Result<()> {
         let p = self;
         let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricWriteMetadata, &[volume, path]).await?;
 
@@ -180,14 +180,14 @@ impl xlStorageDiskIDCheck {
         r
     }
 
-    pub async fn ReadVersion(&self, ctx: &Context, origvolume: &str, volume: &str, path: &str, versionID: &str, opts: ReadOptions) -> Result<FileInfo> {
+    pub async fn ReadVersion(&self, ctx: &Ctx, origvolume: &str, volume: &str, path: &str, versionID: &str, opts: ReadOptions) -> Result<FileInfo> {
         let p = self;
         let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricReadVersion, &[volume, path]).await?;
 
         let storage = p.storage.clone();
         let (origvolume, volume, path, versionID) = (origvolume.to_string(), volume.to_string(), path.to_string(), versionID.to_string());
         let c = ctx.clone();
-        let r = xioutil::WithDeadline::<FileInfo, _, _>(ctx.token.clone(), { let t = globalDriveConfig.read().GetMaxTimeout(); t }, move |_| async move {
+        let r = xioutil::WithDeadline::<FileInfo, _, _>(ctx.to_token().clone(), { let t = globalDriveConfig.read().GetMaxTimeout(); t }, move |_| async move {
             storage.ReadVersion(&c, &origvolume, &volume, &path, &versionID, opts).await
         }).await;
         let mut err = errOf(&r);
@@ -195,14 +195,14 @@ impl xlStorageDiskIDCheck {
         r
     }
 
-    pub async fn ReadAll(&self, ctx: &Context, volume: &str, path: &str) -> Result<Vec<u8>> {
+    pub async fn ReadAll(&self, ctx: &Ctx, volume: &str, path: &str) -> Result<Vec<u8>> {
         let p = self;
         let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricReadAll, &[volume, path]).await?;
 
         let storage = p.storage.clone();
         let (volume, path) = (volume.to_string(), path.to_string());
         let c = ctx.clone();
-        let r = xioutil::WithDeadline::<Vec<u8>, _, _>(ctx.token.clone(), { let t = globalDriveConfig.read().GetMaxTimeout(); t }, move |_| async move {
+        let r = xioutil::WithDeadline::<Vec<u8>, _, _>(ctx.to_token().clone(), { let t = globalDriveConfig.read().GetMaxTimeout(); t }, move |_| async move {
             storage.ReadAll(&c, &volume, &path).await
         }).await;
         // defer func() { sz = len(buf); done(int64(sz), &err) }()
@@ -212,14 +212,14 @@ impl xlStorageDiskIDCheck {
         r
     }
 
-    pub async fn ReadXL(&self, ctx: &Context, volume: &str, path: &str, readData: bool) -> Result<RawFileInfo> {
+    pub async fn ReadXL(&self, ctx: &Ctx, volume: &str, path: &str, readData: bool) -> Result<RawFileInfo> {
         let p = self;
         let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricReadXL, &[volume, path]).await?;
 
         let storage = p.storage.clone();
         let (volume, path) = (volume.to_string(), path.to_string());
         let c = ctx.clone();
-        let r = xioutil::WithDeadline::<RawFileInfo, _, _>(ctx.token.clone(), { let t = globalDriveConfig.read().GetMaxTimeout(); t }, move |_| async move {
+        let r = xioutil::WithDeadline::<RawFileInfo, _, _>(ctx.to_token().clone(), { let t = globalDriveConfig.read().GetMaxTimeout(); t }, move |_| async move {
             storage.ReadXL(&c, &volume, &path, readData).await
         }).await;
         // defer func() { done(int64(len(rf.Buf)), &err) }()
@@ -229,7 +229,7 @@ impl xlStorageDiskIDCheck {
         r
     }
 
-    pub async fn StatInfoFile(&self, ctx: &Context, volume: &str, path: &str, glob: bool) -> Result<Vec<StatInfo>> {
+    pub async fn StatInfoFile(&self, ctx: &Ctx, volume: &str, path: &str, glob: bool) -> Result<Vec<StatInfo>> {
         let p = self;
         let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricStatInfoFile, &[volume, path]).await?;
 
@@ -239,7 +239,7 @@ impl xlStorageDiskIDCheck {
         r
     }
 
-    pub async fn ReadParts(&self, ctx: &Context, volume: &str, partMetaPaths: &[String]) -> Result<Vec<Option<Box<ObjectPartInfo>>>> {
+    pub async fn ReadParts(&self, ctx: &Ctx, volume: &str, partMetaPaths: &[String]) -> Result<Vec<Option<Box<ObjectPartInfo>>>> {
         let p = self;
         // Merely for tracing storage
         let mut partPath = String::new();
@@ -256,7 +256,7 @@ impl xlStorageDiskIDCheck {
 
     /// CleanAbandonedData will read metadata of the object on disk
     /// and delete any data directories and inline data that isn't referenced in metadata.
-    pub async fn CleanAbandonedData(&self, ctx: &Context, volume: &str, path: &str) -> Result<()> {
+    pub async fn CleanAbandonedData(&self, ctx: &Ctx, volume: &str, path: &str) -> Result<()> {
         let p = self;
         let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricDeleteAbandonedParts, &[volume, path]).await?;
 
@@ -315,9 +315,9 @@ impl xlStorageDiskIDCheck {
             if let Some(e) = err {
                 if s3lite_errkit::has(e, &StorageError::FaultyDisk) ||
                     s3lite_errkit::has(e, &StorageError::FaultyRemoteDisk) ||
-                    errors::Is(e, &context::DeadlineExceeded) {
+                    s3lite_ctx::is_deadline_exceeded(e) {
                     p.totalErrsAvailability.fetch_add(1, Ordering::SeqCst);
-                    if errors::Is(e, &context::DeadlineExceeded) {
+                    if s3lite_ctx::is_deadline_exceeded(e) {
                         p.totalErrsTimeout.fetch_add(1, Ordering::SeqCst);
                     }
                 }
@@ -382,9 +382,6 @@ impl diskHealthTracker {
         d.status.load(Ordering::SeqCst) == diskHealthFaulty
     }
 }
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct healthDiskCtxKey;
 
 pub struct healthDiskCtxValue {
     pub lastSuccess: Arc<AtomicI64>,

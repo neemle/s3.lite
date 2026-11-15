@@ -4,7 +4,7 @@ use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use rand::Rng;
 use tokio::io::AsyncReadExt;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::madmin;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock as objectlock;
@@ -22,9 +22,9 @@ use super::*;
 
 
 // Go ctx.Err(): the context here is a CancellationToken
-pub(super) fn ctx_Err(ctx: &Context) -> Option<Error> {
+pub(super) fn ctx_Err(ctx: &Ctx) -> Option<Error> {
     if ctx.is_cancelled() {
-        Some(context::Canceled.clone_err())
+        Some(anyhow::Error::from(s3lite_ctx::CtxError::Canceled))
     } else {
         None
     }

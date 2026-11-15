@@ -12,7 +12,6 @@ use parking_lot::{Mutex, RwLock};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader, ReadBuf};
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
-use crate::vendor::context::Context;
 use crate::internal::config;
 use crate::internal::grid;
 use crate::internal::http as xhttp;
@@ -233,13 +232,13 @@ where
 
 // gridStream adapts an async `(ctx, Box<Payload>, Sender<Box<Resp>>) -> err` storage handler to the grid
 // no-input stream callback (forwards the boxed responses onto the unboxed grid channel).
-pub fn gridStream<Payload, Resp, F>(f: F) -> Arc<dyn Fn(grid::Context, Payload, mpsc::Sender<Resp>) -> BoxFuture<'static, Option<grid::RemoteErr>> + Send + Sync>
+pub fn gridStream<Payload, Resp, F>(f: F) -> Arc<dyn Fn(grid::Ctx, Payload, mpsc::Sender<Resp>) -> BoxFuture<'static, Option<grid::RemoteErr>> + Send + Sync>
 where
     Payload: Send + 'static,
     Resp: Send + 'static,
-    F: Fn(grid::Context, Box<Payload>, mpsc::Sender<Box<Resp>>) -> BoxFuture<'static, Option<grid::RemoteErr>> + Send + Sync + 'static,
+    F: Fn(grid::Ctx, Box<Payload>, mpsc::Sender<Box<Resp>>) -> BoxFuture<'static, Option<grid::RemoteErr>> + Send + Sync + 'static,
 {
-    Arc::new(move |ctx: grid::Context, p: Payload, out: mpsc::Sender<Resp>| {
+    Arc::new(move |ctx: grid::Ctx, p: Payload, out: mpsc::Sender<Resp>| {
         let (tx, mut rx) = mpsc::channel::<Box<Resp>>(1);
         let fut = f(ctx, Box::new(p), tx);
         Box::pin(async move {

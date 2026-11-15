@@ -7,7 +7,6 @@ use once_cell::sync::Lazy;
 use parking_lot::{Mutex as PLMutex, RwLock as PLRwLock};
 use sha2::{Digest, Sha256};
 use crate::vendor::cli;
-use crate::vendor::context::{self, Context, CancelFunc};
 use crate::domain::kernel::units;
 use crate::madmin;
 use crate::s3_client as s3c;

@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering;
 use once_cell::sync::Lazy;
 use parking_lot::{Mutex as PLMutex, RwLock as PLRwLock};
 use sha2::{Digest, Sha256};
-use crate::vendor::context::{self, Context, CancelFunc};
+use s3lite_ctx::Ctx;
 use crate::vendor::yaml;
 use crate::madmin;
 use crate::s3_client as s3c;
@@ -182,7 +182,7 @@ pub fn serverHandleCmdArgs(ctxt: serverCtxt) {
     logger::FatalIf(xhttp::CheckPortAvailability(&globalSrvHost.read(), &globalSrvPort.read(), globalTCPOptions.read().clone()).err().as_ref(), "Unable to start the server", &[]);
 }
 
-pub fn initAllSubsystems(ctx: Context) {
+pub fn initAllSubsystems(ctx: Ctx) {
     // Initialize notification peer targets
     *globalNotificationSys.write() = Some(Arc::new(NewNotificationSys(globalEndpoints.read().clone())));
 
@@ -200,7 +200,7 @@ pub fn initAllSubsystems(ctx: Context) {
     }
 
     // Create the bucket bandwidth monitor
-    *globalBucketMonitor.write() = Some(bandwidth::NewMonitor(ctx.token.clone(), totalNodeCount() as u64));
+    *globalBucketMonitor.write() = Some(bandwidth::NewMonitor(ctx.to_token().clone(), totalNodeCount() as u64));
 
     // Create a new config system.
     *globalConfigSys.write() = Some(Arc::new(NewConfigSys()));
@@ -326,14 +326,14 @@ pub async fn bootstrapTrace<T>(msg: &str, worker: impl std::future::Future<Outpu
     ret
 }
 
-pub async fn initServerConfig(ctx: Context, newObject: Arc<dyn ObjectLayer>) -> Result<()> {
+pub async fn initServerConfig(ctx: Ctx, newObject: Arc<dyn ObjectLayer>) -> Result<()> {
     let t1 = std::time::Instant::now();
 
     loop {
         // select { case <-ctx.Done(): ...; default: }
-        if ctx.Err().is_some() {
+        if ctx.err().is_some() {
             // Retry was canceled successfully.
-            return Err(anyhow!("Initializing sub-systems stopped gracefully {}", ctx.Err().unwrap()));
+            return Err(anyhow!("Initializing sub-systems stopped gracefully {}", ctx.err().unwrap()));
         }
 
         // These messages only meant primarily for distributed setup, so only log during distributed setup.
@@ -367,7 +367,7 @@ pub async fn initServerConfig(ctx: Context, newObject: Arc<dyn ObjectLayer>) -> 
     }
 }
 
-pub async fn initConfigSubsystem(ctx: Context, newObject: Arc<dyn ObjectLayer>) -> Result<()> {
+pub async fn initConfigSubsystem(ctx: Ctx, newObject: Arc<dyn ObjectLayer>) -> Result<()> {
     // %w is used by all error returns here to make sure
     // we wrap the underlying error, make sure when you
     // are modifying this code that you do so, if and when

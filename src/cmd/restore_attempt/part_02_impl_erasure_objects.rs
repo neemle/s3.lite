@@ -4,7 +4,7 @@ use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
 use const_format::concatcp;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::internal::bucket::lifecycle;
 use crate::internal::http as xhttp;
@@ -15,7 +15,7 @@ impl erasureObjects {
     // or fails closed: a revision that only some drives hold, such as one a
     // failed metadata update left behind, is never selected. An empty version ID
     // addresses the latest version, as a direct restore may.
-    pub async fn readRestoreGeneration(&self, ctx: &Context, bucket: &str, object: &str, versionID: &str) -> Result<restoreGeneration> {
+    pub async fn readRestoreGeneration(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str) -> Result<restoreGeneration> {
         let er = self;
         let mut versionID = versionID.to_string();
         if versionID == "" {
@@ -155,7 +155,7 @@ impl erasureObjects {
     // write nothing; ongoing names the attempts whose ongoing marker the
     // generation holds. A failed read never removes the version, and a failed
     // write puts the generation it read back.
-    pub async fn updateRestoreStatus(&self, ctx: &Context, bucket: &str, object: &str, versionID: &str, update: &mut (dyn FnMut(&ObjectInfo, &mut HashMap<String, String>, &HashMap<String, bool>) -> Result<()> + Send)) -> (ObjectInfo, Option<Error>) {
+    pub async fn updateRestoreStatus(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str, update: &mut (dyn FnMut(&ObjectInfo, &mut HashMap<String, String>, &HashMap<String, bool>) -> Result<()> + Send)) -> (ObjectInfo, Option<Error>) {
         let er = self;
         let gen = match er.readRestoreGeneration(ctx, bucket, object, versionID).await {
             Err(err) => return (ObjectInfo::default(), Some(toObjectErr(err, &[bucket, object, versionID]))),
@@ -190,7 +190,7 @@ impl erasureObjects {
     // clearRestoreStatus makes a version retryable again while attempt a still
     // owns its ongoing marker. It never brings back an earlier completed status:
     // POST only starts a restore when that restored copy is gone.
-    pub async fn clearRestoreStatus(&self, ctx: &Context, bucket: &str, object: &str, versionID: &str, a: Option<&restoreAttempt>) -> Result<()> {
+    pub async fn clearRestoreStatus(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str, a: Option<&restoreAttempt>) -> Result<()> {
         let er = self;
         let (_, err) = er.updateRestoreStatus(ctx, bucket, object, versionID, &mut |oi: &ObjectInfo, meta: &mut HashMap<String, String>, ongoing: &HashMap<String, bool>| -> Result<()> {
             let mut id = String::new();
@@ -225,7 +225,7 @@ impl erasureObjects {
 }
 
 // write := func(meta func(FileInfo) map[string]string) error { ... } of updateRestoreStatus
-pub(super) async fn restoreWriteGeneration(ctx: &Context, er: &erasureObjects, gen: &restoreGeneration, fi: &FileInfo, bucket: &str, object: &str, meta: &(dyn Fn(&FileInfo) -> HashMap<String, String> + Sync)) -> Option<Error> {
+pub(super) async fn restoreWriteGeneration(ctx: &Ctx, er: &erasureObjects, gen: &restoreGeneration, fi: &FileInfo, bucket: &str, object: &str, meta: &(dyn Fn(&FileInfo) -> HashMap<String, String> + Sync)) -> Option<Error> {
     let mut metaArr: Vec<FileInfo> = vec![FileInfo::default(); gen.drives.len()];
     for (i, d) in gen.drives.iter().enumerate() {
         if gen.disks[i].is_none() {

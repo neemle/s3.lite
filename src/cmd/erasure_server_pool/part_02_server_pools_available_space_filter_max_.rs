@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 use chrono::{DateTime, Utc};
 use futures::future::join_all;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::madmin;
 use crate::s3_client::pkg::set;
 use crate::s3_client::pkg::tags;
@@ -69,7 +69,7 @@ impl serverPoolsAvailableSpaceExt for serverPoolsAvailableSpace {
 impl erasureServerPools {
     // getAvailablePoolIdx will return an index that can hold size bytes.
     // -1 is returned if no serverPools have available space for the size given.
-    pub async fn getAvailablePoolIdx(&self, ctx: &Context, bucket: &str, object: &str, size: i64) -> i32 {
+    pub async fn getAvailablePoolIdx(&self, ctx: &Ctx, bucket: &str, object: &str, size: i64) -> i32 {
         let mut serverPools = self.getServerPoolsAvailableSpace(ctx, bucket, object, size).await;
         serverPools.FilterMaxUsed(100 - (100.0 * diskReserveFraction) as i32);
         let total = serverPools.TotalAvailable();
@@ -94,7 +94,7 @@ impl erasureServerPools {
     // If there is not enough space the pool will return 0 bytes available.
     // The size of each will be multiplied by the number of sets.
     // Negative sizes are seen as 0 bytes.
-    pub async fn getServerPoolsAvailableSpace(&self, ctx: &Context, bucket: &str, object: &str, size: i64) -> serverPoolsAvailableSpace {
+    pub async fn getServerPoolsAvailableSpace(&self, ctx: &Ctx, bucket: &str, object: &str, size: i64) -> serverPoolsAvailableSpace {
         let mut serverPools: serverPoolsAvailableSpace = vec![poolAvailableSpace::default(); self.serverPools.len()];
 
         let mut storageInfos: Vec<Option<Vec<Option<DiskInfo>>>> = vec![None; self.serverPools.len()];

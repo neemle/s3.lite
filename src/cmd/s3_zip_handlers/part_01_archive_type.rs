@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use std::io::Read;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::mime;
 use crate::vendor::net_http as http;
 use crate::vendor::zipindex;
@@ -34,7 +34,7 @@ pub const archiveInfoMetadataKey: &str = const_format::concatcp!(ReservedMetadat
 pub const xSrvExtract: &str = "x-minio-extract";
 
 // logger.GetReqInfo(ctx).BucketName = ...; ObjectName = ...
-pub(super) fn setReqInfoBucketObject(ctx: &Context, bucket: Option<&str>, object: Option<&str>) {
+pub(super) fn setReqInfoBucketObject(ctx: &Ctx, bucket: Option<&str>, object: Option<&str>) {
     if let Some(ri) = logger::GetReqInfo(ctx) {
         if let Some(b) = bucket {
             ri.set_bucket_name(b.to_string());
@@ -74,7 +74,7 @@ pub fn splitZipExtensionPath(input: &str) -> Result<(String, String)> {
 
 impl objectAPIHandlers {
     // getObjectInArchiveFileHandler - GET Object in the archive file
-    pub async fn getObjectInArchiveFileHandler(&self, ctx: &Context, objectAPI: Arc<dyn ObjectLayer>, bucket: &str, object: &str, w: &mut dyn xhttp::ResponseWriter, r: &mut http::Request) {
+    pub async fn getObjectInArchiveFileHandler(&self, ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, bucket: &str, object: &str, w: &mut dyn xhttp::ResponseWriter, r: &mut http::Request) {
         let api = self;
         if crypto::S3.IsRequested(&r.Header) || crypto::S3KMS.IsRequested(&r.Header) {
             // If SSE-S3 or SSE-KMS present -> AWS fails with undefined error
@@ -296,7 +296,7 @@ impl objectAPIHandlers {
 }
 
 // listObjectsV2InArchive generates S3 listing result ListObjectsV2Info from zip file, all parameters are already validated by the caller.
-pub async fn listObjectsV2InArchive(ctx: &Context, objectAPI: Arc<dyn ObjectLayer>, bucket: &str, prefix: &str, token: &str, delimiter: &str, maxKeys: i32, startAfter: &str, r: &http::Request) -> Result<ListObjectsV2Info> {
+pub async fn listObjectsV2InArchive(ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, bucket: &str, prefix: &str, token: &str, delimiter: &str, maxKeys: i32, startAfter: &str, r: &http::Request) -> Result<ListObjectsV2Info> {
     let (zipPath, _) = match splitZipExtensionPath(prefix) {
         Err(_) => {
             // Return empty listing

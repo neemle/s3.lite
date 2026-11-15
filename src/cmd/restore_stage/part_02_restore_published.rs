@@ -6,7 +6,7 @@ use const_format::concatcp;
 use futures::future::BoxFuture;
 use once_cell::sync::Lazy;
 use std::io::Read;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::internal::bucket::lifecycle;
 use crate::internal::http as xhttp;
 use crate::pkg::sync::errgroup;
@@ -73,7 +73,7 @@ impl erasureObjects {
     // It returns nil when the copy reached a write quorum. Otherwise it returns
     // an error, and a publication when some drive may already have the copy; the
     // caller must then converge, see convergeRestore.
-    pub async fn commitRestore(&self, ctx: &Context, bucket: &str, object: &str, st: &restoreStage, opts: &ObjectOptions, placed: Option<Arc<dyn Fn(Context) -> BoxFuture<'static, Result<()>> + Send + Sync>>) -> (Option<restorePublication>, Option<Error>) {
+    pub async fn commitRestore(&self, ctx: &Ctx, bucket: &str, object: &str, st: &restoreStage, opts: &ObjectOptions, placed: Option<Arc<dyn Fn(Ctx) -> BoxFuture<'static, Result<()>> + Send + Sync>>) -> (Option<restorePublication>, Option<Error>) {
         let er = self;
         if let Some(placed) = &placed {
             if let Err(err) = placed(ctx.clone()).await {
@@ -251,7 +251,7 @@ impl restorePublication {
     // publication knows, published and converged count the drives that hold
     // what the commit and the convergence write. A drive that cannot be read is
     // left out. An entry the publication does not know stops it.
-    pub async fn classify(&self, ctx: &Context, disks: &Vec<Option<Arc<dyn StorageAPI>>>) -> Result<(Vec<bool>, usize, usize)> {
+    pub async fn classify(&self, ctx: &Ctx, disks: &Vec<Option<Arc<dyn StorageAPI>>>) -> Result<(Vec<bool>, usize, usize)> {
         let pubn = self;
         let (raws, errs) = readAllRawFileInfo(disks, &pubn.bucket, &pubn.object, false).await;
         let mut held = vec![false; disks.len()];
@@ -296,7 +296,7 @@ impl erasureObjects {
     // that holds the version. It deletes no directory: an unreferenced staged
     // directory is left to abandoned-data cleanup. Any other entry stops it, so
     // that it never overwrites what someone else wrote between two passes.
-    pub async fn convergeRestore(&self, ctx: &Context, pubn: &restorePublication) -> (restoreConvergence, Option<Error>) {
+    pub async fn convergeRestore(&self, ctx: &Ctx, pubn: &restorePublication) -> (restoreConvergence, Option<Error>) {
         let er = self;
         let disks = er.getDisks();
         let (held, published, _) = match pubn.classify(ctx, &disks).await {
@@ -342,7 +342,7 @@ impl erasureObjects {
     // time, each pass under the object lock taken afresh. A restart loses the
     // retries; the version then stays as the drives hold it, see the design's
     // excluded residuals.
-    pub fn recoverRestorePublication(&self, pubn: restorePublication, lock: Arc<dyn Fn(Context) -> BoxFuture<'static, Result<(LockContext, Box<dyn FnOnce() + Send>)>> + Send + Sync>) {
+    pub fn recoverRestorePublication(&self, pubn: restorePublication, lock: Arc<dyn Fn(Ctx) -> BoxFuture<'static, Result<(LockContext, Box<dyn FnOnce() + Send>)>> + Send + Sync>) {
         let er = self.clone();
         tokio::spawn(async move {
             let mut err: Option<Error> = Some(OwnedErr(&RestoreError::RestoreNotConverged));
@@ -353,10 +353,10 @@ impl erasureObjects {
                     }
                     _ = tokio::time::sleep(*delay) => {}
                 }
-                let (ctx, cancel) = context::WithTimeout(&GlobalContext, restoreCleanupTimeout);
+                let ctx = GlobalContext.with_timeout(restoreCleanupTimeout);
                 let (lkctx, unlock) = match lock(ctx.clone()).await {
                     Err(lerr) => {
-                        cancel();
+                        ctx.cancel();
                         err = Some(lerr);
                         continue;
                     }
@@ -365,7 +365,7 @@ impl erasureObjects {
                 let (res, e) = er.convergeRestore(&lkctx.Context(), &pubn).await;
                 err = e;
                 unlock();
-                cancel();
+                ctx.cancel();
                 if res == restoreConverged || res == restoreCommitted {
                     return;
                 }

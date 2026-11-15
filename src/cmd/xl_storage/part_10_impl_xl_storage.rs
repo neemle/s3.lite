@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc;
 use uuid::Uuid;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::os;
 use crate::domain::kernel::pathx;
@@ -23,7 +23,7 @@ use super::*;
 
 impl xlStorage {
     // RenameData - rename source path to destination path atomically, metadata and data directory.
-    pub async fn RenameData(&self, ctx: &Context, srcVolume: &str, srcPath: &str, fi: FileInfo, dstVolume: &str, dstPath: &str, opts: RenameOptions) -> Result<RenameDataResp> {
+    pub async fn RenameData(&self, ctx: &Ctx, srcVolume: &str, srcPath: &str, fi: FileInfo, dstVolume: &str, dstPath: &str, opts: RenameOptions) -> Result<RenameDataResp> {
         let s = self;
         let mut res = RenameDataResp::default();
         // The body of the Go function; the deferred closure runs on `err` afterwards.
@@ -175,7 +175,7 @@ impl xlStorage {
                 legacyDataPath = pathJoin(&[&dstVolumeDir, dstPath, legacyDataDir]);
                 if legacyPreserved {
                     if contextCanceled(ctx) {
-                        return Err(ctx.Err().unwrap_or_else(|| anyhow!("context canceled")));
+                        return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
                     }
 
                     if legacyEntries.len() > 0 {
@@ -289,7 +289,7 @@ impl xlStorage {
             // defer metaDataPoolPut(newDstBuf) -- the buffer is simply dropped on error paths below
             let inner: Result<()> = async {
                 if contextCanceled(ctx) {
-                    return Err(ctx.Err().unwrap_or_else(|| anyhow!("context canceled")));
+                    return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)));
                 }
 
                 if let Err(err) = s.WriteAll(ctx, srcVolume, &pathJoin(&[srcPath, xlStorageFormatFile]), newDstBuf.clone()).await {
@@ -316,7 +316,7 @@ impl xlStorage {
                         let _ = s.moveToTrash(&legacyDataPath, true, false).await;
                     }
                     if contextCanceled(ctx) {
-                        return Err(ctx.Err().unwrap_or_else(|| anyhow!("context canceled")));
+                        return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)));
                     }
                     if let Err(err) = renameAll(&srcDataPath, &dstDataPath, &skipParent) {
                         if legacyPreserved {
@@ -339,7 +339,7 @@ impl xlStorage {
                 // as backup, in-case needing renames().
                 if res.OldDataDir != "" {
                     if contextCanceled(ctx) {
-                        return Err(ctx.Err().unwrap_or_else(|| anyhow!("context canceled")));
+                        return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)));
                     }
 
                     // preserve current xl.meta inside the oldDataDir.
@@ -353,7 +353,7 @@ impl xlStorage {
                 }
 
                 if contextCanceled(ctx) {
-                    return Err(ctx.Err().unwrap_or_else(|| anyhow!("context canceled")));
+                    return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)));
                 }
 
                 // Commit meta-file

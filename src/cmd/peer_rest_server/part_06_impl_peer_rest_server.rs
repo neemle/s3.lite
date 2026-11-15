@@ -6,7 +6,7 @@ use once_cell::sync::Lazy;
 use futures::FutureExt;
 use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
-use crate::vendor::context;
+use s3lite_ctx::Ctx;
 use crate::vendor::mux;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
@@ -33,7 +33,7 @@ impl peerRESTServer {
 
         let bucketDeleted = mss.Get(peerS3BucketDeleted) == "true";
 
-        let bucketInfo = match getBucketInfoLocal(&context::Background(), &bucket, BucketOptions {
+        let bucketInfo = match getBucketInfoLocal(&Ctx::background(), &bucket, BucketOptions {
             Deleted: bucketDeleted,
             ..Default::default()
         }).await {
@@ -60,7 +60,7 @@ impl peerRESTServer {
         }
 
         let forceDelete = mss.Get(peerS3BucketForceDelete) == "true";
-        let err = deleteBucketLocal(&context::Background(), &bucket, DeleteBucketOptions {
+        let err = deleteBucketLocal(&Ctx::background(), &bucket, DeleteBucketOptions {
             Force: forceDelete,
             ..Default::default()
         }).await;
@@ -80,7 +80,7 @@ impl peerRESTServer {
         }
 
         let forceCreate = mss.Get(peerS3BucketForceCreate) == "true";
-        let err = makeBucketLocal(&context::Background(), &bucket, MakeBucketOptions {
+        let err = makeBucketLocal(&Ctx::background(), &bucket, MakeBucketOptions {
             ForceCreate: forceCreate,
             ..Default::default()
         }).await;
@@ -142,7 +142,7 @@ pub fn registerPeerRESTHandlers(router: &mut mux::Router, gm: &grid::Manager) {
         let s = server.clone();
         let mut hnd = grid::StreamTypeHandler::clone(&*consoleLogRPC);
         logger::FatalIf(
-            hnd.RegisterNoInput(gm, Arc::new(move |ctx: grid::Context, params: grid::MSS, out: mpsc::Sender<grid::Bytes>| {
+            hnd.RegisterNoInput(gm, Arc::new(move |ctx: grid::Ctx, params: grid::MSS, out: mpsc::Sender<grid::Bytes>| {
                 let s = s.clone();
                 async move { s.ConsoleLogHandler(ctx, params, out).await }.boxed()
             }), &[]).err().as_ref(),
@@ -183,7 +183,7 @@ pub fn registerPeerRESTHandlers(router: &mut mux::Router, gm: &grid::Manager) {
         let s = server.clone();
         let mut hnd = grid::StreamTypeHandler::clone(&*listenRPC);
         logger::FatalIf(
-            hnd.RegisterNoInput(gm, Arc::new(move |ctx: grid::Context, v: grid::URLValues, out: mpsc::Sender<grid::Bytes>| {
+            hnd.RegisterNoInput(gm, Arc::new(move |ctx: grid::Ctx, v: grid::URLValues, out: mpsc::Sender<grid::Bytes>| {
                 let s = s.clone();
                 async move { s.ListenHandler(ctx, v, out).await }.boxed()
             }), &[]).err().as_ref(),
@@ -217,7 +217,7 @@ pub fn registerPeerRESTHandlers(router: &mut mux::Router, gm: &grid::Manager) {
     {
         let s = server.clone();
         logger::FatalIf(gm.RegisterStreamingHandler(grid::HandlerTrace, grid::StreamHandler {
-            Handle: Arc::new(move |ctx: grid::Context, payload: Vec<u8>, in_: Option<mpsc::Receiver<Vec<u8>>>, out: mpsc::Sender<Vec<u8>>| {
+            Handle: Arc::new(move |ctx: grid::Ctx, payload: Vec<u8>, in_: Option<mpsc::Receiver<Vec<u8>>>, out: mpsc::Sender<Vec<u8>>| {
                 let s = s.clone();
                 async move { s.TraceHandler(ctx, payload, in_, out).await }.boxed()
             }),

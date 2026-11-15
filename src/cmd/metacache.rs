@@ -2,7 +2,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::pkg::console;
 use crate::vendor::time;
 use crate::domain::kernel::pathx;
@@ -90,14 +90,14 @@ impl metacache {
 
     // keepAlive will continuously update lastHandout until ctx is canceled.
     // rpc is nil (None) for the local peer, in which case the local manager is used (Go: nil *peerRESTClient receiver).
-    pub async fn keepAlive(self, ctx: &Context, rpc: Option<Arc<peerRESTClient>>) {
+    pub async fn keepAlive(self, ctx: &Ctx, rpc: Option<Arc<peerRESTClient>>) {
         // we intentionally operate on a copy of m, so we can update without locks.
         let mut m = self;
         let period = metacacheMaxClientWait / 10;
         let mut t = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
         loop {
             tokio::select! {
-                _ = ctx.Done() => {
+                _ = ctx.cancelled() => {
                     // Request is done, stop updating.
                     return;
                 }
@@ -185,7 +185,7 @@ impl metacache {
     }
 
     // delete all cache data on disks.
-    pub async fn delete(&self, ctx: &Context) {
+    pub async fn delete(&self, ctx: &Ctx) {
         if self.bucket == "" || self.id == "" {
             bugLogIf(ctx, Some(&anyhow!("metacache.delete: bucket ({}) or id ({}) empty", self.bucket, self.id)), &[]);
             return;

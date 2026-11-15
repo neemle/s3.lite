@@ -314,7 +314,7 @@ pub fn HashString(input: &str) -> String {
 
 // LogAlwaysIf prints a detailed error message during
 // the execution of the server.
-pub fn LogAlwaysIf(ctx: &Context, subsystem: &str, err: impl AsLogErr, errKind: &[&str]) {
+pub fn LogAlwaysIf(ctx: &Ctx, subsystem: &str, err: impl AsLogErr, errKind: &[&str]) {
     let err = err.as_log_err();
     if err.is_none() {
         return;
@@ -325,7 +325,7 @@ pub fn LogAlwaysIf(ctx: &Context, subsystem: &str, err: impl AsLogErr, errKind: 
 // LogIf prints a detailed error message during
 // the execution of the server, if it is not an
 // ignored error.
-pub fn LogIf(ctx: &Context, subsystem: &str, err: impl AsLogErr, errKind: &[&str]) {
+pub fn LogIf(ctx: &Ctx, subsystem: &str, err: impl AsLogErr, errKind: &[&str]) {
     let err = err.as_log_err();
     if logIgnoreError(err) {
         return;
@@ -335,7 +335,7 @@ pub fn LogIf(ctx: &Context, subsystem: &str, err: impl AsLogErr, errKind: &[&str
 
 // LogIfNot prints a detailed error message during
 // the execution of the server, if it is not an ignored error (either internal or given).
-pub fn LogIfNot(ctx: &Context, subsystem: &str, err: Option<&Error>, ignored: &[&dyn crate::vendor::errors::ErrTarget]) {
+pub fn LogIfNot(ctx: &Ctx, subsystem: &str, err: Option<&Error>, ignored: &[&dyn crate::vendor::errors::ErrTarget]) {
     if logIgnoreError(err) {
         return;
     }
@@ -347,7 +347,7 @@ pub fn LogIfNot(ctx: &Context, subsystem: &str, err: Option<&Error>, ignored: &[
     logIf(ctx, subsystem, err, &[]);
 }
 
-pub fn errToEntry(ctx: &Context, subsystem: &str, err: &Error, errKind: &[&str]) -> log::Entry {
+pub fn errToEntry(ctx: &Ctx, subsystem: &str, err: &Error, errKind: &[&str]) -> log::Entry {
     let l: String;
     if anonFlag.load(Ordering::SeqCst) {
         l = std::any::type_name::<Error>().to_string(); // reflect.TypeOf(err).String()
@@ -358,6 +358,6 @@ pub fn errToEntry(ctx: &Context, subsystem: &str, err: &Error, errKind: &[&str])
     buildLogEntry(ctx, subsystem, &l, if trace.is_empty() { None } else { Some(trace) }, errKind)
 }
 
-pub fn logToEntry(ctx: &Context, subsystem: &str, message: &str, errKind: &[&str]) -> log::Entry {
+pub fn logToEntry(ctx: &Ctx, subsystem: &str, message: &str, errKind: &[&str]) -> log::Entry {
     buildLogEntry(ctx, subsystem, message, None, errKind)
 }

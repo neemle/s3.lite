@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use std::sync::atomic::Ordering;
 use futures::FutureExt;
-use crate::vendor::context;
+use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
 use crate::vendor::mux;
@@ -25,7 +25,6 @@ use crate::internal::hash;
 use crate::internal::hash::sha256;
 use crate::internal::http as xhttp;
 use crate::internal::logger;
-use crate::vendor::context::Context;
 use super::*;
 
 impl objectAPIHandlers {
@@ -258,7 +257,7 @@ impl objectAPIHandlers {
             evt.EventName = event::ObjectManyVersions;
             sendEvent(evt.clone());
 
-            auditLogInternal(&context::Background(), AuditLogOptions {
+            auditLogInternal(&Ctx::background(), AuditLogOptions {
                 Event: "scanner:manyversions".to_string(),
                 APIName: "CompleteMultipartUpload".to_string(),
                 Bucket: objInfo.Bucket.clone(),

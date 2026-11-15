@@ -2,7 +2,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use crate::vendor::context;
+use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request; // net/http (http.Request); w is `&mut dyn xhttp::ResponseWriter`
 use crate::internal::http as xhttp;
@@ -119,7 +119,7 @@ impl objectAPIHandlers {
             }
         };
 
-        if let Err(err) = DecryptETags(&ctx, GlobalKMS.as_ref().as_deref(), &mut listObjectVersionsInfo.Objects).await {
+        if let Err(err) = DecryptETags(&ctx.to_token(), GlobalKMS.as_ref().as_deref(), &mut listObjectVersionsInfo.Objects).await {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }
@@ -156,7 +156,7 @@ impl objectAPIHandlers {
     }
 
     // listObjectsV2Handler performs listing either with or without extra metadata.
-    pub async fn listObjectsV2Handler(&self, ctx: context::Context, w: &mut dyn xhttp::ResponseWriter, r: &mut Request, metadata: bool) {
+    pub async fn listObjectsV2Handler(&self, ctx: Ctx, w: &mut dyn xhttp::ResponseWriter, r: &mut Request, metadata: bool) {
         let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
 
         let vars = mux::Vars(r);
@@ -223,7 +223,7 @@ impl objectAPIHandlers {
             }
         };
 
-        if let Err(err) = DecryptETags(&ctx, GlobalKMS.as_ref().as_deref(), &mut listObjectsV2Info.Objects).await {
+        if let Err(err) = DecryptETags(&ctx.to_token(), GlobalKMS.as_ref().as_deref(), &mut listObjectsV2Info.Objects).await {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }
@@ -289,7 +289,7 @@ impl objectAPIHandlers {
             }
         };
 
-        if let Err(err) = DecryptETags(&ctx, GlobalKMS.as_ref().as_deref(), &mut listObjectsInfo.Objects).await {
+        if let Err(err) = DecryptETags(&ctx.to_token(), GlobalKMS.as_ref().as_deref(), &mut listObjectsInfo.Objects).await {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }
@@ -317,7 +317,7 @@ pub fn parseRequestToken(token: &str) -> (String, i32) {
     return (subToken, nodeIndex as i32);
 }
 
-pub async fn proxyRequestByToken(ctx: &context::Context, w: &mut dyn xhttp::ResponseWriter, r: &mut Request, token: &str, returnErr: bool) -> (String, bool, bool) {
+pub async fn proxyRequestByToken(ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter, r: &mut Request, token: &str, returnErr: bool) -> (String, bool, bool) {
     let mut proxied = false;
     let mut success = false;
     let (subToken, nodeIndex) = parseRequestToken(token);
@@ -327,7 +327,7 @@ pub async fn proxyRequestByToken(ctx: &context::Context, w: &mut dyn xhttp::Resp
     return (subToken, proxied, success);
 }
 
-pub async fn proxyRequestByNodeIndex(ctx: &context::Context, w: &mut dyn xhttp::ResponseWriter, r: &mut Request, index: i32, returnErr: bool) -> (bool, bool) {
+pub async fn proxyRequestByNodeIndex(ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter, r: &mut Request, index: i32, returnErr: bool) -> (bool, bool) {
     let proxied = false;
     let success = false;
     if globalProxyEndpoints.read().len() == 0 {

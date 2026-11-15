@@ -7,7 +7,7 @@ use once_cell::sync::Lazy;
 use sha2::{Digest, Sha256};
 use crate::madmin;
 use crate::internal::auth;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::time;
 use crate::vendor::etcd;
@@ -33,10 +33,10 @@ fn setIAMRecordUpdatedAt(item: &mut (dyn Any + Send + Sync), at: &time::Time) {
 }
 
 // Update the caller's record with the persisted revision before it is cached.
-pub async fn saveIAMRevision(ctx: &Context, store: &dyn IAMStorageAPI, path: &str, item: &mut (dyn Any + Send + Sync), opts: Vec<options>) -> Result<()> {
+pub async fn saveIAMRevision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str, item: &mut (dyn Any + Send + Sync), opts: Vec<options>) -> Result<()> {
     let mut opts = opts;
-    let (mut ctx, cancel) = context::WithTimeout(ctx, defaultContextTimeout);
-    let _cancel = scopeguard::guard((), |_| cancel());
+    let mut ctx = ctx.with_timeout(defaultContextTimeout); let cancel = ctx.clone();
+    let _cancel = scopeguard::guard((), |_| cancel.cancel());
 
     // Serialize compare-and-write across nodes, as well as goroutines. Use a
     // separate lock name so saving the config does not reacquire this lock.
@@ -71,9 +71,9 @@ pub async fn saveIAMRevision(ctx: &Context, store: &dyn IAMStorageAPI, path: &st
             // lease (and with it the etcd lock) would only expire by TTL. Run it to completion off the drop.
             let lease = sessionDefer.Lease();
             let revoke = async move {
-                let (cleanupCtx, cancel) = context::WithTimeout(&context::WithoutCancel(&ctxDefer), defaultContextTimeout);
+                let cleanupCtx = ctxDefer.without_cancel().with_timeout(defaultContextTimeout); let cancel = cleanupCtx.clone();
                 let _ = s_client.Revoke(&cleanupCtx, lease).await; // Go ignores the error
-                cancel();
+                cancel.cancel();
             };
             match tokio::runtime::Handle::try_current() {
                 Ok(h) => {
@@ -232,7 +232,7 @@ pub async fn saveIAMRevision(ctx: &Context, store: &dyn IAMStorageAPI, path: &st
     if let Some(v) = item.downcast_mut::<UserIdentity>() {
         at = v.UpdatedAt.clone();
         deleted = v.Deleted;
-        if let Some(boundary) = ctx.Value::<time::Time>(&iamRecordBoundaryKey {}) {
+        if let Some(boundary) = ctx.value::<iamRecordBoundary>().map(|v| v.0) {
             if boundary.After(&v.RevokedBefore) {
                 v.RevokedBefore = boundary;
             }
@@ -242,7 +242,7 @@ pub async fn saveIAMRevision(ctx: &Context, store: &dyn IAMStorageAPI, path: &st
         }
     } else if let Some(v) = item.downcast_mut::<GroupInfo>() {
         deleted = v.Deleted;
-        if let Some(boundary) = ctx.Value::<time::Time>(&iamRecordBoundaryKey {}) {
+        if let Some(boundary) = ctx.value::<iamRecordBoundary>().map(|v| v.0) {
             if boundary.After(&v.RevokedBefore) {
                 v.RevokedBefore = boundary;
             }
@@ -394,9 +394,9 @@ pub async fn saveIAMRevision(ctx: &Context, store: &dyn IAMStorageAPI, path: &st
 }
 
 impl IAMObjectStore {
-    pub async fn listIAMConfigPaths(&self, ctx: &Context) -> Result<Vec<String>> {
-        let (ctx, cancel) = context::WithCancel(ctx);
-        let _cancel = scopeguard::guard((), |_| cancel());
+    pub async fn listIAMConfigPaths(&self, ctx: &Ctx) -> Result<Vec<String>> {
+        let ctx = ctx.child();
+        let _cancel = scopeguard::guard((), |_| ctx.cancel());
         let mut paths: Vec<String> = Vec::new();
         let mut ch = listIAMConfigItems(&ctx, self.objAPI.clone().unwrap(), &(iamConfigPrefix.to_string() + "/"));
         while let Some(item) = ch.recv().await {
@@ -410,9 +410,9 @@ impl IAMObjectStore {
 }
 
 impl IAMEtcdStore {
-    pub async fn listIAMConfigPaths(&self, ctx: &Context) -> Result<Vec<String>> {
-        let (ctx, cancel) = context::WithTimeout(ctx, defaultContextTimeout);
-        let _cancel = scopeguard::guard((), |_| cancel());
+    pub async fn listIAMConfigPaths(&self, ctx: &Ctx) -> Result<Vec<String>> {
+        let ctx = ctx.with_timeout(defaultContextTimeout);
+        let _cancel = scopeguard::guard((), |_| ctx.cancel());
         let r = self.client.Get(&ctx, &(iamConfigPrefix.to_string() + "/"), vec![etcd::WithPrefix(), etcd::WithKeysOnly()]).await?;
         let mut paths: Vec<String> = Vec::with_capacity(r.Kvs.len());
         for kv in &r.Kvs {

@@ -4,7 +4,7 @@ use crate::prelude::*;
 use std::sync::LazyLock;
 use chrono::{DateTime, Utc};
 use tokio::io::AsyncReadExt;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock as objectlock;
 use crate::internal::bucket::replication;
@@ -16,16 +16,15 @@ use crate::pkg::env;
 use crate::pkg::workers;
 use crate::madmin;
 use crate::vendor::errors;
-use crate::vendor::context;
 use crate::domain::kernel::units;
 use super::*;
 
 impl erasureServerPools {
     // rebalanceBucket rebalances objects under bucket in poolIdx pool
-    pub async fn rebalanceBucket(self: &Arc<Self>, ctx: &Context, bucket: &str, poolIdx: usize) -> Result<()> {
+    pub async fn rebalanceBucket(self: &Arc<Self>, ctx: &Ctx, bucket: &str, poolIdx: usize) -> Result<()> {
         let z = self.clone();
         if ctx.is_cancelled() {
-            return Err(context::Canceled.clone_err());
+            return Err(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
         }
         let ctx = logger::SetReqInfo(ctx, logger::ReqInfo::default());
 
@@ -328,7 +327,7 @@ impl erasureServerPools {
                             wk2.Give();
                             return;
                         }
-                        Err(err) if errors::Is(&err, &context::Canceled) => {
+                        Err(err) if s3lite_ctx::is_canceled(&err) => {
                             wk2.Give();
                             return;
                         }
@@ -344,7 +343,7 @@ impl erasureServerPools {
 
         wk.Wait().await;
         if ctx.is_cancelled() {
-            return Err(context::Canceled.clone_err());
+            return Err(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
         }
         Ok(())
     }

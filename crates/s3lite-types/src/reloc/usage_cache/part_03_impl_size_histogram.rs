@@ -5,7 +5,6 @@ use rand::Rng;
 use async_trait::async_trait;
 use tokio_util::sync::CancellationToken;
 use tokio::sync::mpsc;
-use s3lite_gostd::vendor::context::Context;
 use s3lite_madmin as madmin;
 use s3lite_kernel::domain::kernel::units;
 use s3lite_bucket_rules::internal::bucket::lifecycle;

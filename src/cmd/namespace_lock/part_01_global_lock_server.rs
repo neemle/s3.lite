@@ -4,7 +4,7 @@ use crate::prelude::*;
 use crate::internal::dsync;
 use crate::internal::logger;
 use crate::internal::lsync;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use async_trait::async_trait;
 use once_cell::sync::Lazy;
@@ -49,7 +49,7 @@ pub struct nsLockMap {
 
 impl nsLockMap {
     /// Lock the namespace resource.
-    pub async fn lock(&self, ctx: &Context, volume: &str, path: &str, lockSource: &str, opsID: &str, readLock: bool, timeout: Duration) -> bool {
+    pub async fn lock(&self, ctx: &Ctx, volume: &str, path: &str, lockSource: &str, opsID: &str, readLock: bool, timeout: Duration) -> bool {
         let n = self;
         let resource = pathJoin(&[volume, path]);
 
@@ -131,18 +131,18 @@ pub struct distLockInstance {
 #[async_trait]
 impl RWLocker for distLockInstance {
     /// Lock - block until write lock is taken or timeout has occurred.
-    async fn GetLock(&self, ctx: &Context, timeout: &dynamicTimeout) -> Result<LockContext> {
+    async fn GetLock(&self, ctx: &Ctx, timeout: &dynamicTimeout) -> Result<LockContext> {
         let di = self;
         let lockSource = getSource(2);
         let start = UTCNow();
 
-        let (newCtx, cancel) = context::WithCancel(ctx);
+        let newCtx = ctx.child(); let cancel = newCtx.clone();
         let cancel2 = cancel.clone();
         if !di
             .rwMutex
             .GetLock(
                 newCtx.clone().into(),
-                Some(Arc::new(move || cancel2())),
+                Some(Arc::new(move || cancel2.cancel())),
                 &di.opsID,
                 &lockSource,
                 dsync::Options {
@@ -153,16 +153,16 @@ impl RWLocker for distLockInstance {
             .await
         {
             timeout.LogFailure();
-            scopeguard::defer! { cancel(); }
-            if let Some(err) = newCtx.Err() {
-                if errors::Is(&err, &context::Canceled) {
-                    return Err(err);
+            scopeguard::defer! { cancel.cancel(); }
+            if let Some(err) = newCtx.err() {
+                if err == s3lite_ctx::CtxError::Canceled {
+                    return Err(err.into());
                 }
             }
             return Err(OperationTimedOut {}.into());
         }
         timeout.LogSuccess((UTCNow() - start).to_std().unwrap_or_default());
-        Ok(LockContext { ctx: newCtx, cancel: Some(Arc::new(move || cancel())) })
+        Ok(LockContext { ctx: newCtx, cancel: Some(Arc::new(move || cancel.cancel())) })
     }
 
     /// Unlock - block until write lock is released.
@@ -175,18 +175,18 @@ impl RWLocker for distLockInstance {
     }
 
     /// RLock - block until read lock is taken or timeout has occurred.
-    async fn GetRLock(&self, ctx: &Context, timeout: &dynamicTimeout) -> Result<LockContext> {
+    async fn GetRLock(&self, ctx: &Ctx, timeout: &dynamicTimeout) -> Result<LockContext> {
         let di = self;
         let lockSource = getSource(2);
         let start = UTCNow();
 
-        let (newCtx, cancel) = context::WithCancel(ctx);
+        let newCtx = ctx.child(); let cancel = newCtx.clone();
         let cancel2 = cancel.clone();
         if !di
             .rwMutex
             .GetRLock(
                 ctx.clone().into(),
-                Some(Arc::new(move || cancel2())),
+                Some(Arc::new(move || cancel2.cancel())),
                 &di.opsID,
                 &lockSource,
                 dsync::Options {
@@ -197,16 +197,16 @@ impl RWLocker for distLockInstance {
             .await
         {
             timeout.LogFailure();
-            scopeguard::defer! { cancel(); }
-            if let Some(err) = newCtx.Err() {
-                if errors::Is(&err, &context::Canceled) {
-                    return Err(err);
+            scopeguard::defer! { cancel.cancel(); }
+            if let Some(err) = newCtx.err() {
+                if err == s3lite_ctx::CtxError::Canceled {
+                    return Err(err.into());
                 }
             }
             return Err(OperationTimedOut {}.into());
         }
         timeout.LogSuccess((UTCNow() - start).to_std().unwrap_or_default());
-        Ok(LockContext { ctx: newCtx, cancel: Some(Arc::new(move || cancel())) })
+        Ok(LockContext { ctx: newCtx, cancel: Some(Arc::new(move || cancel.cancel())) })
     }
 
     /// RUnlock - block until read lock is released.

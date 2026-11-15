@@ -4,7 +4,7 @@ use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use rand::Rng;
 use tokio::io::AsyncReadExt;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::madmin;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock as objectlock;
@@ -23,7 +23,7 @@ impl erasureServerPools {
 
     // decommissionPoolWalk walks bucket bi of pool idx once and returns the number
     // of snapshot versions verified absent from every online source drive afterwards.
-    pub async fn decommissionPoolWalk(&self, ctx: &Context, idx: usize, pool: &Arc<erasureSets>, bi: &decomBucketInfo) -> Result<i64> {
+    pub async fn decommissionPoolWalk(&self, ctx: &Ctx, idx: usize, pool: &Arc<erasureSets>, bi: &decomBucketInfo) -> Result<i64> {
         if let Some(err) = ctx_Err(ctx) {
             return Err(err);
         }
@@ -413,7 +413,7 @@ impl erasureServerPools {
                         let err = set.listObjectsToDecommission(&ctx, &bi, cb.clone()).await;
                         match err {
                             Ok(()) => break,
-                            Err(err) if errors::Is(&err, &context::Canceled) || s3lite_errkit::has(&err, &StorageError::VolumeNotFound) => break,
+                            Err(err) if s3lite_ctx::is_canceled(&err) || s3lite_errkit::has(&err, &StorageError::VolumeNotFound) => break,
                             Err(err) => {
                                 let setN = units::ordinal((setIdx + 1) as i64);
                                 let retryDur = Duration::from_secs_f64(rand::thread_rng().gen::<f64>() * 5.0);

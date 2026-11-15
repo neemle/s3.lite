@@ -10,7 +10,7 @@ use once_cell::sync::Lazy;
 use sha2::Sha256;
 use subtle::ConstantTimeEq;
 use tokio_util::sync::CancellationToken;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::s3_client::pkg::tags;
 use crate::internal::arn;
 use crate::internal::auth;
@@ -224,7 +224,7 @@ impl batchJobPrincipal {
             has && !allowed
         };
         if let Some(plugin) = plugin {
-            let ok = match plugin.IsAllowedContext(CancellationToken::from(&ctx), args.clone()).await {
+            let ok = match plugin.IsAllowedContext(CancellationToken::from(ctx.to_token()), args.clone()).await {
                 Ok(ok) => ok,
                 Err(err) => return Err(batchUnavailable("authorization plugin", Some(err)).unwrap()),
             };
@@ -351,7 +351,7 @@ pub const batchIAMLoadTimeout: Duration = Duration::from_secs(5);
 //msgp:ignore batchPolicySnapshot
 pub struct batchPolicySnapshot {
     pub IAMStoreSys: Arc<IAMStoreSys>,
-    pub ctx: Context,
+    pub ctx: Ctx,
     // Dropped (released) before the writer mutex, as Go's runlock then writeMu.Unlock.
     pub cache: parking_lot::lock_api::ArcRwLockReadGuard<parking_lot::RawRwLock, iamCache>,
     pub _writeMu: parking_lot::lock_api::ArcMutexGuard<parking_lot::RawMutex, ()>,
@@ -367,7 +367,7 @@ impl std::ops::Deref for batchPolicySnapshot {
 impl IAMStoreSys {
     // batchSnapshot takes the snapshot (writeMu, then the cache read lock, which is not what
     // IAMStoreSys.lock takes); it is released when it is dropped.
-    pub fn batchSnapshot(self: &Arc<Self>, ctx: &Context) -> batchPolicySnapshot {
+    pub fn batchSnapshot(self: &Arc<Self>, ctx: &Ctx) -> batchPolicySnapshot {
         let writeMu = self.writeMu.lock_arc();
         let cache = self.IAMStorageAPI.cacheLock().read_arc();
         batchPolicySnapshot { IAMStoreSys: self.clone(), ctx: ctx.clone(), cache, _writeMu: writeMu }

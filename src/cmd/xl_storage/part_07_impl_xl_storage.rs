@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc;
 use uuid::Uuid;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::os;
 use crate::domain::kernel::units;
@@ -25,7 +25,7 @@ impl xlStorage {
     // ReadVersion - reads metadata and returns FileInfo at path `xl.meta`
     // for all objects less than `32KiB` this call returns data as well
     // along with metadata.
-    pub async fn ReadVersion(&self, ctx: &Context, origvolume: &str, volume: &str, path: &str, versionID: &str, opts: ReadOptions) -> Result<FileInfo> {
+    pub async fn ReadVersion(&self, ctx: &Ctx, origvolume: &str, volume: &str, path: &str, versionID: &str, opts: ReadOptions) -> Result<FileInfo> {
         let s = self;
         if origvolume != "" {
             let origvolumeDir = s.getVolDir(origvolume)?;
@@ -122,14 +122,14 @@ impl xlStorage {
         Ok(fi)
     }
 
-    pub fn readAllDataWithDMTime(&self, ctx: &Context, volume: &str, volumeDir: &str, filePath: &str) -> Result<(Vec<u8>, time::Time)> {
+    pub fn readAllDataWithDMTime(&self, ctx: &Ctx, volume: &str, volumeDir: &str, filePath: &str) -> Result<(Vec<u8>, time::Time)> {
         let s = self;
         if filePath == "" {
             return Err(StorageError::FileNotFound.into());
         }
 
         if contextCanceled(ctx) {
-            return Err(ctx.Err().unwrap_or_else(|| anyhow!("context canceled")));
+            return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
         }
 
         let mut f = match OpenFile(filePath, readMode, FileMode(0o666)) {
@@ -209,7 +209,7 @@ impl xlStorage {
     }
 
     // ReadAll is a raw call, reads content at any path and returns the buffer.
-    pub async fn ReadAll(&self, ctx: &Context, volume: &str, path: &str) -> Result<Vec<u8>> {
+    pub async fn ReadAll(&self, ctx: &Ctx, volume: &str, path: &str) -> Result<Vec<u8>> {
         let s = self;
         // Specific optimization to avoid re-read from the drives for `format.json`
         // in-case the caller is a network operation.
@@ -244,7 +244,7 @@ impl xlStorage {
     //
     // Additionally ReadFile also starts reading from an offset. ReadFile
     // semantics are same as io.ReadFull.
-    pub async fn ReadFile(&self, ctx: &Context, volume: &str, path: &str, offset: i64, buffer: &mut [u8], verifier: Option<&mut BitrotVerifier>) -> Result<i64> {
+    pub async fn ReadFile(&self, ctx: &Ctx, volume: &str, path: &str, offset: i64, buffer: &mut [u8], verifier: Option<&mut BitrotVerifier>) -> Result<i64> {
         let s = self;
         if offset < 0 {
             return Err(RequestError::InvalidArgument.into());

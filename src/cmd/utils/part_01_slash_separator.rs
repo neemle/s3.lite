@@ -5,7 +5,6 @@ use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
 use std::io::{Read, Write};
 use crate::vendor::io;
-use crate::vendor::context::Context;
 use crate::internal::config;
 use crate::internal::config::api;
 use crate::internal::config::identity::tls as xtls;

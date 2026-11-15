@@ -45,7 +45,7 @@ pub struct HttpRequest {
     pub URL: String,
     pub RemoteAddr: String,
     pub Header: HashMap<String, String>,
-    pub ctx: Context,
+    pub ctx: Ctx,
     pub ProtoMajor: i32,
     pub ProtoMinor: i32,
     pub Host: String,
@@ -125,7 +125,7 @@ pub struct ManagerOptions {
 }
 
 // NewManager creates a new grid manager
-pub fn NewManager(ctx: Context, o: ManagerOptions) -> Result<Arc<Manager>> {
+pub fn NewManager(ctx: Ctx, o: ManagerOptions) -> Result<Arc<Manager>> {
     let mut found = false;
     let authToken = match o.AuthToken.clone() {
         None => return Err(anyhow!("grid: AuthToken not set")),
@@ -209,7 +209,7 @@ impl Manager {
                     Err(rec) => {
                         // debug.PrintStack()
                         let err = anyhow!("grid: panic: {:?}\n", rec.downcast_ref::<String>());
-                        gridLogIf(&Context::Background(), err);
+                        gridLogIf(&Ctx::background(), err);
                         HttpResponse::status(500)
                     }
                 }
@@ -246,7 +246,7 @@ impl Manager {
     }
 
     // will write an OpConnectResponse message to the remote and log it once locally.
-    pub(super) async fn writeErr(&self, ctx: &Context, remoteAddr: &str, conn: &mut NetConn, err: Option<Error>) {
+    pub(super) async fn writeErr(&self, ctx: &Ctx, remoteAddr: &str, conn: &mut NetConn, err: Option<Error>) {
         let err = match err {
             None => return,
             Some(e) => e,
@@ -268,7 +268,7 @@ impl Manager {
     // This should be called with the incoming connection after accept.
     // Auth is handled internally, as well as disconnecting any connections from the same host.
     // (remoteAddr is conn.RemoteAddr().String() in Go.)
-    pub async fn IncomingConn(self: &Arc<Self>, ctx: Context, conn: NetConn, remoteAddr: String) {
+    pub async fn IncomingConn(self: &Arc<Self>, ctx: Ctx, conn: NetConn, remoteAddr: String) {
         // We manage our own deadlines.
         // TODO(port): deadlineconn::Unwrap -- grid::NetConn is an async stream that is never a (sync) DeadlineConn wrapper.
         let mut conn = conn;

@@ -4,7 +4,6 @@ use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use parking_lot::{Mutex, RwLock as RWMutex};
 use std::sync::atomic::{AtomicI64, Ordering};
-use crate::vendor::context::Context;
 use crate::internal::bucket::replication;
 use super::*;
 

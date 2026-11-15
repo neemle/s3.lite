@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use std::sync::atomic::Ordering;
 use futures::FutureExt;
-use crate::vendor::context;
+use s3lite_ctx::Ctx;
 use crate::vendor::net_http::Request;
 use crate::s3_client as s3client;
 use crate::s3_client::pkg::encrypt;
@@ -23,7 +23,6 @@ use crate::internal::hash;
 use crate::internal::hash::sha256;
 use crate::internal::http as xhttp;
 use crate::internal::logger;
-use crate::vendor::context::Context;
 use super::*;
 
  // net/http (http.Request); w is `&mut dyn xhttp::ResponseWriter`
@@ -143,7 +142,7 @@ pub fn prepareMultipartChecksumReader(reader: &hash::Reader, metadata: &HashMap<
 // Build the GetObjectInfoFn bound to objectAPI (Go: objectAPI.GetObjectInfo method value).
 pub(super) fn objectAPIGetObjectInfoFn(objectAPI: &Arc<dyn ObjectLayer>) -> GetObjectInfoFn {
     let oa: Arc<dyn ObjectLayer> = objectAPI.clone();
-    Arc::new(move |ctx: Context, bucket: String, object: String, opts: ObjectOptions| {
+    Arc::new(move |ctx: Ctx, bucket: String, object: String, opts: ObjectOptions| {
         let oa = oa.clone();
         let fut: futures::future::BoxFuture<'static, Result<ObjectInfo>> = Box::pin(async move { oa.GetObjectInfo(&ctx, &bucket, &object, opts).await });
         fut

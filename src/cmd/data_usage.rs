@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/data-usage.go (165 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_ctx::Ctx;
 use super::*;
 use crate::prelude::*;
 use crate::internal::cachevalue;
@@ -21,7 +22,7 @@ pub const dataUsageCacheName: &str = ".usage-cache.bin";
 // storeDataUsageInBackend will store all objects sent on the dui channel until closed.
 pub async fn storeDataUsageInBackend(ctx: &CancellationToken, objAPI: Arc<dyn ObjectLayer>, mut dui: tokio::sync::mpsc::Receiver<DataUsageInfo>) {
     let mut attempts = 1;
-    let cctx = crate::vendor::context::Context::from(ctx);
+    let cctx = Ctx::from(ctx);
     while let Some(dataUsageInfo) = dui.recv().await {
         let dataUsageJSON = match serde_json::to_vec(&dataUsageInfo) {
             Ok(v) => v,
@@ -111,7 +112,7 @@ pub async fn loadPrefixUsageFromBackend(ctx: &CancellationToken, objAPI: Arc<dyn
 }
 
 pub async fn loadDataUsageFromBackend(ctx: &CancellationToken, objAPI: Arc<dyn ObjectLayer>) -> Result<DataUsageInfo> {
-    let cctx = crate::vendor::context::Context::from(ctx);
+    let cctx = Ctx::from(ctx);
     let mut buf = readConfig(&cctx, &objAPI, dataUsageObjNamePath).await;
     if buf.is_err() {
         buf = readConfig(&cctx, &objAPI, &format!("{}.bkp", dataUsageObjNamePath)).await;

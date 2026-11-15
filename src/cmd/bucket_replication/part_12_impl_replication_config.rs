@@ -6,7 +6,7 @@ use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
 use tokio_util::sync::CancellationToken;
 use base64::Engine as _;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::madmin;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::encrypt;
@@ -29,14 +29,14 @@ use super::*;
 /// Resync decisions of a bucket replication config (the pure part of the impl lives with the type in s3lite-types).
 #[async_trait::async_trait]
 pub trait replicationConfigResync {
-    async fn Resync(&self, ctx: &Context, oi: &ObjectInfo, dsc: &ReplicateDecision, tgtStatuses: &HashMap<String, replication::StatusType>) -> ResyncDecision;
+    async fn Resync(&self, ctx: &Ctx, oi: &ObjectInfo, dsc: &ReplicateDecision, tgtStatuses: &HashMap<String, replication::StatusType>) -> ResyncDecision;
     fn resync(&self, oi: &ObjectInfo, dsc: &ReplicateDecision, tgtStatuses: &HashMap<String, replication::StatusType>) -> ResyncDecision;
 }
 
 #[async_trait::async_trait]
 impl replicationConfigResync for replicationConfig {
     /// Resync returns true if replication reset is requested
-    async fn Resync(&self, ctx: &Context, oi: &ObjectInfo, dsc: &ReplicateDecision, tgtStatuses: &HashMap<String, replication::StatusType>) -> ResyncDecision {
+    async fn Resync(&self, ctx: &Ctx, oi: &ObjectInfo, dsc: &ReplicateDecision, tgtStatuses: &HashMap<String, replication::StatusType>) -> ResyncDecision {
         let c = self;
         let mut dsc = dsc.clone();
         let r = ResyncDecision::default();
@@ -151,7 +151,7 @@ pub const resyncTimeInterval: Duration = Duration::from_secs(60);
 
 impl replicationResyncer {
     /// PersistToDisk persists in-memory resync metadata stats to disk at periodic intervals
-    pub async fn PersistToDisk(&self, ctx: &Context, objectAPI: Arc<dyn ObjectLayer>) {
+    pub async fn PersistToDisk(&self, ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>) {
         let s = self;
         let resyncTimer = tokio::time::sleep(resyncTimeInterval);
         tokio::pin!(resyncTimer);
@@ -190,7 +190,7 @@ impl replicationResyncer {
 
                     resyncTimer.set(tokio::time::sleep(resyncTimeInterval));
                 }
-                _ = ctx.Done() => {
+                _ = ctx.cancelled() => {
                     // server could be restarting - need
                     // to exit immediately
                     return;
@@ -228,7 +228,7 @@ pub struct errResyncCanceled;
 impl replicationResyncer {
     /// Registration and cancellation share the status lock. A queued run therefore
     /// cannot miss cancellation between publishing its status and taking a slot.
-    pub async fn registerResync(&self, parent: &Context, opts: &resyncOpts) -> Option<(Context, context::CancelCauseFunc)> {
+    pub async fn registerResync(&self, parent: &Ctx, opts: &resyncOpts) -> Option<(Ctx, Ctx)> {
         let s = self;
         let _g = s.RWMutex.write().await;
         let st = match s.statusMap.lock().get(&opts.bucket).and_then(|m| m.TargetsMap.get(&opts.arn)).cloned() {
@@ -238,16 +238,15 @@ impl replicationResyncer {
         if s.cancelResyncs.lock().contains_key(opts) {
             return None;
         }
-        let (ctx, cancel) = context::WithCancelCause(parent);
+        let ctx = parent.child();
+        let cancel = ctx.clone();
         // (Go: nil map check; HashMap is always initialised)
-        // the cancel func is shared between the map and the caller (Go copies the func value)
-        let cancel: Arc<dyn Fn(Option<Error>) + Send + Sync> = Arc::new(cancel);
-        let mapCancel = cancel.clone();
-        s.cancelResyncs.lock().insert(opts.clone(), Box::new(move |e: Option<Error>| mapCancel(e)));
+        // the cancel handle is shared between the map and the caller
+        s.cancelResyncs.lock().insert(opts.clone(), cancel.clone());
         if st.ResyncStatus == ResyncCanceled {
-            cancel(Some(anyhow::Error::new(errResyncCanceled)));
+            cancel.cancel_with_cause(Some(anyhow::Error::new(errResyncCanceled)));
         }
-        Some((ctx, Box::new(move |e: Option<Error>| cancel(e))))
+        Some((ctx, cancel))
     }
 
     pub async fn cancelResyncID(&self, resyncID: &str) {
@@ -270,7 +269,7 @@ impl replicationResyncer {
         }
         for (opts, cancel) in s.cancelResyncs.lock().iter() {
             if opts.resyncID == resyncID {
-                cancel(Some(anyhow::Error::new(errResyncCanceled)));
+                cancel.cancel_with_cause(Some(anyhow::Error::new(errResyncCanceled)));
             }
         }
     }
@@ -297,9 +296,9 @@ impl replicationResyncer {
         m.LastUpdate = UTCNow();
         s.statusMap.lock().insert(opts.bucket.clone(), m.clone());
 
-        let (ctx, cancel) = context::WithTimeout(&context::Background(), Duration::from_secs(1));
+        let ctx = Ctx::background().with_timeout(Duration::from_secs(1));
         let _ = saveResyncStatus(&ctx, &opts.bucket, &m, objAPI).await;
-        cancel();
+        ctx.cancel();
         status
     }
 

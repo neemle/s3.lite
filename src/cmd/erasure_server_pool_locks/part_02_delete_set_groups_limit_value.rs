@@ -4,8 +4,7 @@ use crate::prelude::*;
 use std::sync::atomic::{AtomicI32, Ordering};
 use once_cell::sync::Lazy;
 use rand::Rng;
-use crate::vendor::context::Context;
-use crate::vendor::context;
+use s3lite_ctx::Ctx;
 use crate::s3_client::pkg::set;
 use super::*;
 
@@ -20,7 +19,7 @@ pub fn deleteSetGroupsLimitValue() -> usize {
 impl erasureServerPools {
     // deleteObjectsInSet deletes the members of objects, which all hash to er,
     // under er's lock, and writes their results. Nothing else writes them.
-    pub async fn deleteObjectsInSet(&self, ctx: &Context, bucket: &str, er: &erasureObjects, objects: &[ObjectToDelete], members: &[usize], opts: ObjectOptions, shared: &parking_lot::Mutex<(Vec<DeletedObject>, Vec<Option<Error>>)>, timeout: &dynamicTimeout) {
+    pub async fn deleteObjectsInSet(&self, ctx: &Ctx, bucket: &str, er: &erasureObjects, objects: &[ObjectToDelete], members: &[usize], opts: ObjectOptions, shared: &parking_lot::Mutex<(Vec<DeletedObject>, Vec<Option<Error>>)>, timeout: &dynamicTimeout) {
         // dobjects, derrs := &shared.0, &shared.1
         let fail = |err: Error| {
             let mut g = shared.lock();

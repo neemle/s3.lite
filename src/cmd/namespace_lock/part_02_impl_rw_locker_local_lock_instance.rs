@@ -4,7 +4,7 @@ use crate::prelude::*;
 use crate::internal::dsync;
 use crate::internal::logger;
 use crate::internal::lsync;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use async_trait::async_trait;
 use once_cell::sync::Lazy;
@@ -16,7 +16,7 @@ use super::*;
 #[async_trait]
 impl RWLocker for localLockInstance {
     /// Lock - block until write lock is taken or timeout has occurred.
-    async fn GetLock(&self, ctx: &Context, timeout: &dynamicTimeout) -> Result<LockContext> {
+    async fn GetLock(&self, ctx: &Ctx, timeout: &dynamicTimeout) -> Result<LockContext> {
         let li = self;
         let lockSource = getSource(2);
         let start = UTCNow();
@@ -30,9 +30,9 @@ impl RWLocker for localLockInstance {
                         li.ns.unlock(&li.volume, &li.paths[si], readLock);
                     }
                 }
-                if let Some(err) = ctx.Err() {
-                    if errors::Is(&err, &context::Canceled) {
-                        return Err(err);
+                if let Some(err) = ctx.err() {
+                    if err == s3lite_ctx::CtxError::Canceled {
+                        return Err(err.into());
                     }
                 }
                 return Err(OperationTimedOut {}.into());
@@ -56,7 +56,7 @@ impl RWLocker for localLockInstance {
     }
 
     /// RLock - block until read lock is taken or timeout has occurred.
-    async fn GetRLock(&self, ctx: &Context, timeout: &dynamicTimeout) -> Result<LockContext> {
+    async fn GetRLock(&self, ctx: &Ctx, timeout: &dynamicTimeout) -> Result<LockContext> {
         let li = self;
         let lockSource = getSource(2);
         let start = UTCNow();
@@ -70,9 +70,9 @@ impl RWLocker for localLockInstance {
                         li.ns.unlock(&li.volume, &li.paths[si], readLock);
                     }
                 }
-                if let Some(err) = ctx.Err() {
-                    if errors::Is(&err, &context::Canceled) {
-                        return Err(err);
+                if let Some(err) = ctx.err() {
+                    if err == s3lite_ctx::CtxError::Canceled {
+                        return Err(err.into());
                     }
                 }
                 return Err(OperationTimedOut {}.into());

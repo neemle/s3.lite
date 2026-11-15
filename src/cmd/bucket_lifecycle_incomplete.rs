@@ -2,7 +2,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use crate::vendor::context;
+use s3lite_ctx::Ctx;
 use std::sync::atomic::AtomicI64;
 use crate::internal::bucket::lifecycle;
 use crate::internal::event;
@@ -118,7 +118,7 @@ pub fn ilmExpiryRefused(reason: &str) -> bool {
 // reportILMExpiryNotDone reports an ILM expiry of oi that ended with err. It
 // reports nothing and returns false when err says the version is already
 // gone; the caller reports that as it did before.
-pub fn reportILMExpiryNotDone(ctx: &context::Context, oi: &ObjectInfo, lcEvent: lifecycle::Event, src: lcEventSrc, err: Option<&Error>, logID: &str, traceFn: &dyn Fn(&str, HashMap<String, String>, Option<&Error>)) -> bool {
+pub fn reportILMExpiryNotDone(ctx: &Ctx, oi: &ObjectInfo, lcEvent: lifecycle::Event, src: lcEventSrc, err: Option<&Error>, logID: &str, traceFn: &dyn Fn(&str, HashMap<String, String>, Option<&Error>)) -> bool {
     let (reason, counted) = ilmExpiryNotDone(err);
     if !counted {
         return false;
@@ -133,7 +133,7 @@ pub fn reportILMExpiryNotDone(ctx: &context::Context, oi: &ObjectInfo, lcEvent: 
     tags.insert("version-id".to_string(), oi.VersionID.clone());
     tags.insert("ilm-incomplete-reason".to_string(), reason.clone());
     let err = err.unwrap();
-    auditLogInternal(ctx.clone(), AuditLogOptions {
+    auditLogInternal(&ctx.clone(), AuditLogOptions {
         Event: ILMExpiry.to_string(),
         APIName: "ILMExpiry".to_string(),
         Bucket: oi.Bucket.clone(),

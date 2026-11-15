@@ -7,13 +7,10 @@ use tokio_util::sync::CancellationToken;
 
 use crate::internal::pubsub;
 use crate::madmin;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 
-// TraceParamsKey allows to pass trace parameters to the request via context.
-// This is only needed when un-typed requests are used.
-// MSS, map[string]string types are preferred, but any struct with exported fields will work.
-#[derive(Clone, Copy, Default, Debug)]
-pub struct TraceParamsKey {}
+// A `TraceParam` stored in the request context carries the trace parameters of un-typed requests
+// (`ctx.with_value(TraceParam::MSS(..))`); MSS and URL values are preferred.
 
 impl Connection {
     // traceRequests adds request tracing to the connection.
@@ -56,7 +53,7 @@ pub const httpScheme: &str = "http://";
 pub const httpsScheme: &str = "https://";
 
 impl muxClient {
-    pub async fn traceRoundtrip(&self, ctx: &Context, t: Option<Arc<tracer>>, h: HandlerID, req: Vec<u8>) -> Result<Vec<u8>> {
+    pub async fn traceRoundtrip(&self, ctx: &Ctx, t: Option<Arc<tracer>>, h: HandlerID, req: Vec<u8>) -> Result<Vec<u8>> {
         let t = match t {
             Some(t) if t.Publisher.as_ref().map(|p| p.NumSubscribers(t.TraceType)).unwrap_or(0) != 0 => t,
             _ => return self.roundtrip(h, req).await,
@@ -132,8 +129,8 @@ impl muxClient {
             }),
             ..Default::default()
         };
-        // If the context contains a TraceParamsKey, add it to the trace path.
-        let v = ctx.Value::<TraceParam>(&TraceParamsKey {});
+        // If the context contains a TraceParam, add it to the trace path.
+        let v = ctx.value::<TraceParam>();
         // Should match SingleHandler.Call checks.
         // TODO(port): Go type switch over `any`; modelled with TraceParam enum.
         match v {
@@ -167,7 +164,7 @@ impl muxClient {
     }
 }
 
-// TODO(port): helper for the Go `any` stored under TraceParamsKey in context.
+// Helper for the value stored as TraceParam in the context.
 #[derive(Clone)]
 pub enum TraceParam {
     MSS(MSS),

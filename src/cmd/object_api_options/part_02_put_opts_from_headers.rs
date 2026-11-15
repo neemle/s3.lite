@@ -5,12 +5,12 @@ use crate::internal::crypto;
 use crate::internal::hash;
 use crate::internal::http as xhttp;
 use crate::s3_client::pkg::encrypt;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
 use chrono::{DateTime, Utc};
 use super::*;
 
-pub fn putOptsFromHeaders(ctx: &Context, hdr: &http::Header, metadata: Option<HashMap<String, String>>, trustedReplication: bool) -> Result<ObjectOptions> {
+pub fn putOptsFromHeaders(ctx: &Ctx, hdr: &http::Header, metadata: Option<HashMap<String, String>>, trustedReplication: bool) -> Result<ObjectOptions> {
     let (mut mtimeStr, mut retaintimeStr, mut lholdtimeStr, mut tagtimeStr, mut etag) = (String::new(), String::new(), String::new(), String::new(), String::new());
     if trustedReplication {
         mtimeStr = hdr.Get(xhttp::SrvSourceMTime).trim().to_string();
@@ -98,13 +98,13 @@ pub fn putOptsFromHeaders(ctx: &Context, hdr: &http::Header, metadata: Option<Ha
 }
 
 // get ObjectOptions for Copy calls with encryption headers provided on the target side and source side metadata
-pub async fn copyDstOpts(ctx: &Context, r: &http::Request, bucket: &str, object: &str, metadata: Option<HashMap<String, String>>) -> Result<ObjectOptions> {
+pub async fn copyDstOpts(ctx: &Ctx, r: &http::Request, bucket: &str, object: &str, metadata: Option<HashMap<String, String>>) -> Result<ObjectOptions> {
     hash::GetContentChecksum(&r.Header)?;
     putOptsFromReq(ctx, r, bucket, object, metadata).await
 }
 
 // get ObjectOptions for Copy calls with encryption headers provided on the source side
-pub fn copySrcOpts(ctx: &Context, r: &http::Request, bucket: &str, object: &str) -> Result<ObjectOptions> {
+pub fn copySrcOpts(ctx: &Ctx, r: &http::Request, bucket: &str, object: &str) -> Result<ObjectOptions> {
     // default case of passing encryption headers to backend
     let (mut opts, err) = getDefaultOpts(&r.Header, false, None);
     if let Some(err) = err {
@@ -115,7 +115,7 @@ pub fn copySrcOpts(ctx: &Context, r: &http::Request, bucket: &str, object: &str)
 }
 
 // get ObjectOptions for CompleteMultipart calls
-pub fn completeMultipartOpts(ctx: &Context, r: &http::Request, bucket: &str, object: &str) -> Result<ObjectOptions> {
+pub fn completeMultipartOpts(ctx: &Ctx, r: &http::Request, bucket: &str, object: &str) -> Result<ObjectOptions> {
     let mut opts = ObjectOptions::default();
     let trustedReplication = isTrustedReplication(ctx);
     let mut mtimeStr = String::new();

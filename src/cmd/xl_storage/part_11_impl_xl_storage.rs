@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc;
 use uuid::Uuid;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::os;
 use crate::domain::kernel::pathx;
@@ -24,7 +24,7 @@ impl xlStorage {
 
     // RenamePart - rename part path to destination path atomically, this is meant to be used
     // only with multipart API
-    pub async fn RenamePart(&self, ctx: &Context, srcVolume: &str, srcPath: &str, dstVolume: &str, dstPath: &str, meta: Vec<u8>, skipParent: &str) -> Result<()> {
+    pub async fn RenamePart(&self, ctx: &Ctx, srcVolume: &str, srcPath: &str, dstVolume: &str, dstPath: &str, meta: Vec<u8>, skipParent: &str) -> Result<()> {
         let s = self;
         let srcVolumeDir = s.getVolDir(srcVolume)?;
         let dstVolumeDir = s.getVolDir(dstVolume)?;
@@ -90,7 +90,7 @@ impl xlStorage {
     }
 
     // RenameFile - rename source path to destination path atomically.
-    pub async fn RenameFile(&self, ctx: &Context, srcVolume: &str, srcPath: &str, dstVolume: &str, dstPath: &str) -> Result<()> {
+    pub async fn RenameFile(&self, ctx: &Ctx, srcVolume: &str, srcPath: &str, dstVolume: &str, dstPath: &str) -> Result<()> {
         let s = self;
         let srcVolumeDir = s.getVolDir(srcVolume)?;
         let dstVolumeDir = s.getVolDir(dstVolume)?;
@@ -168,7 +168,7 @@ impl xlStorage {
         Ok(())
     }
 
-    pub async fn bitrotVerify(&self, ctx: &Context, partPath: &str, partSize: i64, algo: BitrotAlgorithm, sum: &[u8], shardSize: i64) -> Result<()> {
+    pub async fn bitrotVerify(&self, ctx: &Ctx, partPath: &str, partSize: i64, algo: BitrotAlgorithm, sum: &[u8], shardSize: i64) -> Result<()> {
         let s = self;
         // Open the file for reading.
         let file = match OpenFile(partPath, readMode, FileMode(0o666)) {
@@ -192,7 +192,7 @@ impl xlStorage {
         bitrotVerify(&mut r, size, partSize, algo, sum, shardSize).await
     }
 
-    pub async fn VerifyFile(&self, ctx: &Context, volume: &str, path: &str, fi: FileInfo) -> Result<Box<CheckPartsResp>> {
+    pub async fn VerifyFile(&self, ctx: &Ctx, volume: &str, path: &str, fi: FileInfo) -> Result<Box<CheckPartsResp>> {
         let s = self;
         let volumeDir = s.getVolDir(volume)?;
 
@@ -235,7 +235,7 @@ impl xlStorage {
         Ok(Box::new(resp))
     }
 
-    pub async fn ReadParts(&self, ctx: &Context, volume: &str, partMetaPaths: Vec<String>) -> Result<Vec<Option<Box<ObjectPartInfo>>>> {
+    pub async fn ReadParts(&self, ctx: &Ctx, volume: &str, partMetaPaths: Vec<String>) -> Result<Vec<Option<Box<ObjectPartInfo>>>> {
         let s = self;
         let volumeDir = s.getVolDir(volume)?;
 
@@ -255,7 +255,7 @@ impl xlStorage {
 
             if contextCanceled(ctx) {
                 parts[idx] = Some(Box::new(ObjectPartInfo {
-                    Error: ctx.Err().map(|e| e.to_string()).unwrap_or_default(),
+                    Error: ctx.err().map(|e| e.to_string()).unwrap_or_default(),
                     Number: partNumber,
                     ..Default::default()
                 }));
@@ -300,7 +300,7 @@ impl xlStorage {
         Ok(parts)
     }
 
-    pub async fn StatInfoFile(&self, ctx: &Context, volume: &str, path: &str, glob: bool) -> Result<Vec<StatInfo>> {
+    pub async fn StatInfoFile(&self, ctx: &Ctx, volume: &str, path: &str, glob: bool) -> Result<Vec<StatInfo>> {
         let s = self;
         let mut stat: Vec<StatInfo> = Vec::new();
         let volumeDir = s.getVolDir(volume)?;

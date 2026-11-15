@@ -54,7 +54,7 @@ pub use s3lite_types::reloc::reserved::{ReservedMetadataPrefix, ReservedMetadata
 
 // TraceCtxt stored in the request context by the HTTP tracer (Go: `r.Context().Value(mcontext.ContextTraceKey).(*mcontext.TraceCtxt)`).
 pub fn traceCtxtOf(r: &http::Request) -> Option<Arc<mcontext::TraceCtxt>> {
-    r.Context().Value::<Arc<mcontext::TraceCtxt>>(&mcontext::ContextTraceKey)
+    r.Context().value::<Arc<mcontext::TraceCtxt>>()
 }
 
 // Go mutates the shared *TraceCtxt in place (tc.FuncName = ..; tc.ResponseRecorder.LogErrBody = true); TraceCtxt

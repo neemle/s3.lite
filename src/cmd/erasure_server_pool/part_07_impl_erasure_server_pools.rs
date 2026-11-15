@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 use chrono::{DateTime, Utc};
 use futures::future::join_all;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::madmin;
 use crate::s3_client::pkg::set;
 use crate::s3_client::pkg::tags;
@@ -21,7 +21,7 @@ use crate::pkg::workers;
 use super::*;
 
 impl erasureServerPools {
-    pub async fn DeleteObjects(&self, ctx: &Context, bucket: &str, objects: Vec<ObjectToDelete>, opts: ObjectOptions) -> (Vec<DeletedObject>, Vec<Option<Error>>) {
+    pub async fn DeleteObjects(&self, ctx: &Ctx, bucket: &str, objects: Vec<ObjectToDelete>, opts: ObjectOptions) -> (Vec<DeletedObject>, Vec<Option<Error>>) {
         let mut ctx = ctx.clone();
         let mut objects = objects;
         let mut derrs: Vec<Option<Error>> = (0..objects.len()).map(|_| None).collect();
@@ -215,7 +215,7 @@ impl erasureServerPools {
     // prepareCopyObject requires the same source/destination locks as CopyObject.
     // In-place changes address the exact version; new versions retain the normal
     // write placement and rewrite the data when it lives in a different pool.
-    pub async fn prepareCopyObject(&self, ctx: &Context, srcBucket: &str, srcObject: &str, dstBucket: &str, dstObject: &str, srcInfo: &ObjectInfo, srcOpts: &ObjectOptions, dstOpts: &ObjectOptions) -> Result<copyObjectPlan> {
+    pub async fn prepareCopyObject(&self, ctx: &Ctx, srcBucket: &str, srcObject: &str, dstBucket: &str, dstObject: &str, srcInfo: &ObjectInfo, srcOpts: &ObjectOptions, dstOpts: &ObjectOptions) -> Result<copyObjectPlan> {
         checkCopyObjArgs(ctx, dstBucket, dstObject)?;
         let srcObject = encodeDirObject(srcObject);
         let dstObject = encodeDirObject(dstObject);

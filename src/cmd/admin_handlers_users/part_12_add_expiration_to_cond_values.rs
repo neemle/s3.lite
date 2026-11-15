@@ -8,7 +8,7 @@ use crate::internal::auth;
 use crate::internal::config::dns;
 use crate::internal::logger;
 use crate::madmin;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::pkg::ldap as xldap;
 use crate::pkg::policy;
 use super::*;
@@ -84,7 +84,7 @@ pub async fn isAllowedServiceAccountAction(cred: &auth::Credentials, args: polic
 pub async fn commonAddServiceAccount(
     r: &mut Request,
     ldap: bool,
-) -> (Context, auth::Credentials, newServiceAccountOpts, madmin::AddServiceAccountReq, String, APIError) {
+) -> (Ctx, auth::Credentials, newServiceAccountOpts, madmin::AddServiceAccountReq, String, APIError) {
     let ctx = r.Context();
 
     // Get current object layer instance.
@@ -218,7 +218,7 @@ pub async fn commonAddServiceAccount(
 
 // setReqInfoPolicyName will set the given policyName as a tag on the context's request info,
 // so that it appears in audit logs.
-pub fn setReqInfoPolicyName(ctx: &Context, policyName: &str) {
+pub fn setReqInfoPolicyName(ctx: &Ctx, policyName: &str) {
     let reqInfo = logger::GetReqInfo(ctx);
     reqInfo.SetTags("policyName", policyName);
 }

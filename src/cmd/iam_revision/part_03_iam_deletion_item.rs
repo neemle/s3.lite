@@ -7,7 +7,7 @@ use once_cell::sync::Lazy;
 use sha2::{Digest, Sha256};
 use crate::madmin;
 use crate::internal::auth;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::net_http as http;
 use crate::vendor::time;
@@ -126,7 +126,7 @@ pub fn iamDeletionPath(item: &madmin::SRIAMItem) -> String {
 }
 
 impl SiteReplicationSys {
-    pub async fn healIAMDeletions(&self, ctx: &Context) -> Result<()> {
+    pub async fn healIAMDeletions(&self, ctx: &Ctx) -> Result<()> {
         let started = time::Now();
         let mut err: Result<()> = Ok(());
         // TODO(port): Go uses a deferred closure to record metrics on every return; emulated by running body in an inner async block
@@ -140,7 +140,7 @@ impl SiteReplicationSys {
         res
     }
 
-    pub(super) async fn healIAMDeletions_inner(&self, ctx: &Context) -> Result<()> {
+    pub(super) async fn healIAMDeletions_inner(&self, ctx: &Ctx) -> Result<()> {
         let _g = self.iamHealMu.lock().await;
         let (state, ok) = self.stateSnapshot();
         if !ok {
@@ -200,8 +200,8 @@ impl SiteReplicationSys {
         let cerr = state.concDo(None, Box::new(move |id: String, p: madmin::PeerInfo| async move {
             // Bound each pass, but retain acknowledgements independently of the
             // pass deadline or unrelated changes at either site.
-            let (peerCtx, cancel) = context::WithTimeout(ctx, defaultContextTimeout);
-            let _cancel = scopeguard::guard((), |_| cancel());
+            let peerCtx = ctx.with_timeout(defaultContextTimeout);
+            let _cancel = scopeguard::guard((), |_| peerCtx.cancel());
             let client = stateRef.getAdminClient(&id)?;
             let (mut remote, rerr) = executeIAMRevisionRequest(&peerCtx, &client, http::MethodGet, None).await;
             rerr?;
@@ -274,35 +274,35 @@ pub fn iamReplicationMarker(item: &iamReplicationItem) -> (String, String) {
 }
 
 impl IAMStoreSys {
-    pub async fn savePolicyDoc(&self, ctx: &Context, cache: &mut iamWriteGuard<'_>, policyName: &str, p: &mut PolicyDoc) -> Result<()> {
+    pub async fn savePolicyDoc(&self, ctx: &Ctx, cache: &mut iamWriteGuard<'_>, policyName: &str, p: &mut PolicyDoc) -> Result<()> {
         self.saveIAMRevision(ctx, cache, iamRevisionTarget { path: &getPolicyDocPath(policyName), opts: vec![] }, p).await
     }
 
-    pub async fn saveMappedPolicy(&self, ctx: &Context, cache: &mut iamWriteGuard<'_>, key: MappedPolicyKey<'_>, mp: &mut MappedPolicy, opts: Vec<options>) -> Result<()> {
+    pub async fn saveMappedPolicy(&self, ctx: &Ctx, cache: &mut iamWriteGuard<'_>, key: MappedPolicyKey<'_>, mp: &mut MappedPolicy, opts: Vec<options>) -> Result<()> {
         let path = getMappedPolicyPath(key.name, key.userType, key.isGroup);
         self.saveIAMRevision(ctx, cache, iamRevisionTarget { path: &path, opts }, mp).await
     }
 
-    pub async fn saveUserIdentity(&self, ctx: &Context, cache: &mut iamWriteGuard<'_>, name: &str, userType: IAMUserType, u: &mut UserIdentity, opts: Vec<options>) -> Result<()> {
+    pub async fn saveUserIdentity(&self, ctx: &Ctx, cache: &mut iamWriteGuard<'_>, name: &str, userType: IAMUserType, u: &mut UserIdentity, opts: Vec<options>) -> Result<()> {
         self.saveIAMRevision(ctx, cache, iamRevisionTarget { path: &getUserIdentityPath(name, userType), opts }, u).await
     }
 
-    pub async fn saveGroupInfo(&self, ctx: &Context, cache: &mut iamWriteGuard<'_>, name: &str, gi: &mut GroupInfo) -> Result<()> {
+    pub async fn saveGroupInfo(&self, ctx: &Ctx, cache: &mut iamWriteGuard<'_>, name: &str, gi: &mut GroupInfo) -> Result<()> {
         self.saveIAMRevision(ctx, cache, iamRevisionTarget { path: &getGroupInfoPath(name), opts: vec![] }, gi).await
     }
 
-    pub async fn deletePolicyDoc(&self, ctx: &Context, cache: &mut iamWriteGuard<'_>, name: &str) -> Result<()> {
+    pub async fn deletePolicyDoc(&self, ctx: &Ctx, cache: &mut iamWriteGuard<'_>, name: &str) -> Result<()> {
         let target = iamRevisionTarget { path: &getPolicyDocPath(name), opts: vec![] };
         self.saveIAMRevision(ctx, cache, target, &mut PolicyDoc { Version: 1, Deleted: true, ..Default::default() }).await
     }
 
-    pub async fn deleteMappedPolicy(&self, ctx: &Context, cache: &mut iamWriteGuard<'_>, key: MappedPolicyKey<'_>) -> Result<()> {
+    pub async fn deleteMappedPolicy(&self, ctx: &Ctx, cache: &mut iamWriteGuard<'_>, key: MappedPolicyKey<'_>) -> Result<()> {
         let path = getMappedPolicyPath(key.name, key.userType, key.isGroup);
         let mut deleted = MappedPolicy { Version: 1, Deleted: true, ..Default::default() };
         self.saveIAMRevision(ctx, cache, iamRevisionTarget { path: &path, opts: vec![] }, &mut deleted).await
     }
 
-    pub async fn deleteUserIdentity(&self, ctx: &Context, cache: &mut iamWriteGuard<'_>, name: &str, userType: IAMUserType) -> Result<()> {
+    pub async fn deleteUserIdentity(&self, ctx: &Ctx, cache: &mut iamWriteGuard<'_>, name: &str, userType: IAMUserType) -> Result<()> {
         let target = iamRevisionTarget { path: &getUserIdentityPath(name, userType), opts: vec![] };
         self.saveIAMRevision(ctx, cache, target, &mut UserIdentity { Version: 1, Deleted: true, ..Default::default() }).await
     }
@@ -311,7 +311,7 @@ impl IAMStoreSys {
 // Called under the identity's distributed revision lock, after verifying that
 // its immutable STS token (or early-revocation retention) has expired. Only the
 // old token-key mapping is removed; the reusable parent mapping is unaffected.
-pub async fn expireIAMSTSConfig(ctx: &Context, store: &dyn IAMStorageAPI, path: &str) -> Result<()> {
+pub async fn expireIAMSTSConfig(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str) -> Result<()> {
     let key = trimIAMKey(path, iamConfigSTSPrefix, &format!("/{}", iamIdentityFile));
     if let Err(err) = store.deleteIAMConfig(ctx, &getMappedPolicyPath(&key, stsUser, false)).await {
         if !s3lite_errkit::has(&err, &ConfigError::NotFound) {
@@ -321,28 +321,25 @@ pub async fn expireIAMSTSConfig(ctx: &Context, store: &dyn IAMStorageAPI, path: 
     store.deleteIAMConfig(ctx, path).await
 }
 
-#[derive(Default, Clone, Copy)]
-pub struct iamExpirationCleanupKey {}
-
 #[derive(Default)]
 pub struct iamExpirationCleanupState {
     pub failed: AtomicBool,
 }
 
-pub fn withIAMExpirationCleanup(ctx: &Context) -> Context {
-    if ctx.Value::<Arc<iamExpirationCleanupState>>(&iamExpirationCleanupKey {}).is_some() {
+pub fn withIAMExpirationCleanup(ctx: &Ctx) -> Ctx {
+    if ctx.value::<Arc<iamExpirationCleanupState>>().is_some() {
         return ctx.clone();
     }
-    context::WithValue(ctx, iamExpirationCleanupKey {}, Arc::new(iamExpirationCleanupState::default()))
+    ctx.with_value(Arc::new(iamExpirationCleanupState::default()))
 }
 
-pub async fn bestEffortIAMExpiration(ctx: &Context, store: &dyn IAMStorageAPI, path: &str) {
-    let state = ctx.Value::<Arc<iamExpirationCleanupState>>(&iamExpirationCleanupKey {});
-    if ctx.Err().is_some() || (state.is_some() && state.as_ref().unwrap().failed.load(Ordering::SeqCst)) {
+pub async fn bestEffortIAMExpiration(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str) {
+    let state = ctx.value::<Arc<iamExpirationCleanupState>>();
+    if ctx.err().is_some() || (state.is_some() && state.as_ref().unwrap().failed.load(Ordering::SeqCst)) {
         return;
     }
-    let (ctx, cancel) = context::WithTimeout(ctx, time::Second);
-    let _cancel = scopeguard::guard((), |_| cancel());
+    let ctx = ctx.with_timeout(time::Second);
+    let _cancel = scopeguard::guard((), |_| ctx.cancel());
     // Failure leaves the expired record and its existing version intact.
     // Stop optional reclamation for this load, while still loading healthy
     // users. Healthy cleanup has no per-scan quota that could build a backlog.

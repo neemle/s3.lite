@@ -9,7 +9,7 @@ use futures::future::BoxFuture;
 use once_cell::sync::Lazy;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::s3_client::pkg::tags;
 use crate::internal::bucket::versioning;
 use crate::vendor::net_http as http;
@@ -42,7 +42,7 @@ pub const maxBatchRules: usize = 50;
 impl BatchJobExpire {
     // Validate validates the job definition input
     // (Go allows a nil receiver here; callers holding an Option should skip the call)
-    pub async fn Validate(&self, ctx: &Context, job: &BatchJobRequest, o: &dyn ObjectLayer) -> Result<()> {
+    pub async fn Validate(&self, ctx: &Ctx, job: &BatchJobRequest, o: &dyn ObjectLayer) -> Result<()> {
         if self.APIVersion != batchExpireAPIVersion {
             return Err(batchExpireJobError {
                 Code: "InvalidArgument".to_string(),

@@ -12,7 +12,7 @@ use parking_lot::{Mutex, RwLock};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader, ReadBuf};
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::internal::config;
 use crate::internal::grid;
 use crate::internal::http as xhttp;
@@ -34,7 +34,7 @@ impl storageRESTServer {
         let res = self.getStorage()
                 .unwrap()
                 .RenamePart(
-                    &Context::default(),
+                    &Ctx::default(),
                     p.SrcVolume.clone(),
                     p.SrcFilePath.clone(),
                     p.DstVolume.clone(),
@@ -72,7 +72,7 @@ pub fn strconvParseBool(s: &str) -> Result<bool> {
 }
 
 // msgp.Encode(w, &v) followed by storageLogIf(ctx, err, &[])
-pub fn msgpEncodeToWriter<T: MsgpType>(w: &mut dyn nethttp::ResponseWriter, v: &T, ctx: &Context) {
+pub fn msgpEncodeToWriter<T: MsgpType>(w: &mut dyn nethttp::ResponseWriter, v: &T, ctx: &Ctx) {
     match msgpMarshal(v) {
         Ok(buf) => {
             if let Err(err) = w.Write(&buf) {

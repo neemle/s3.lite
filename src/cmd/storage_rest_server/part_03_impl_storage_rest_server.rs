@@ -12,7 +12,7 @@ use parking_lot::{Mutex, RwLock};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader, ReadBuf};
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::internal::config;
 use crate::internal::grid;
 use crate::internal::http as xhttp;
@@ -27,7 +27,7 @@ use super::*;
 impl storageRESTServer {
 
     // CheckPartsHandler - check if a file parts exists.
-    pub async fn CheckPartsHandler(&self, ctx: Context, p: Box<CheckPartsHandlerParams>, out: mpsc::Sender<Box<CheckPartsResp>>) -> Option<grid::RemoteErr> {
+    pub async fn CheckPartsHandler(&self, ctx: Ctx, p: Box<CheckPartsHandlerParams>, out: mpsc::Sender<Box<CheckPartsResp>>) -> Option<grid::RemoteErr> {
         if !self.checkID(&p.DiskID) {
             return grid::NewRemoteErr(Some(&anyhow::Error::from(StorageError::DiskNotFound)));
         }
@@ -50,7 +50,7 @@ impl storageRESTServer {
         let volume = p.Volume.clone();
         let filePath = p.FilePath.clone();
 
-        grid::NewNPErr(self.getStorage().unwrap().WriteAll(&Context::default(), volume, filePath, p.Buf.clone()).await.as_ref().err())
+        grid::NewNPErr(self.getStorage().unwrap().WriteAll(&Ctx::default(), volume, filePath, p.Buf.clone()).await.as_ref().err())
     }
 
     // ReadAllHandler - read all the contents of a file.
@@ -62,7 +62,7 @@ impl storageRESTServer {
         let volume = p.Volume.clone();
         let filePath = p.FilePath.clone();
 
-        match self.getStorage().unwrap().ReadAll(&Context::default(), volume, filePath).await {
+        match self.getStorage().unwrap().ReadAll(&Ctx::default(), volume, filePath).await {
             Ok(buf) => (Some(Box::new(grid::NewBytesWith(buf))), grid::NewRemoteErr(None)),
             Err(err) => (Some(Box::new(grid::NewBytesWith(Vec::new()))), grid::NewRemoteErr(Some(&err))),
         }
@@ -96,7 +96,7 @@ impl storageRESTServer {
 
         let volume = params.Get(storageRESTVolume);
         let filePath = params.Get(storageRESTFilePath);
-        match self.getStorage().unwrap().ReadXL(&Context::default(), volume, filePath, false).await {
+        match self.getStorage().unwrap().ReadXL(&Ctx::default(), volume, filePath, false).await {
             Err(err) => (None, grid::NewRemoteErr(Some(&err))),
             Ok(rf) => (Some(Box::new(rf)), None),
         }
@@ -258,7 +258,7 @@ impl storageRESTServer {
     }
 
     // ListDirHandler - list a directory.
-    pub async fn ListDirHandler(&self, ctx: Context, params: Box<grid::MSS>, out: mpsc::Sender<Box<ListDirResult>>) -> Option<grid::RemoteErr> {
+    pub async fn ListDirHandler(&self, ctx: Ctx, params: Box<grid::MSS>, out: mpsc::Sender<Box<ListDirResult>>) -> Option<grid::RemoteErr> {
         if !self.checkID(&params.Get(storageRESTDiskID)) {
             return grid::NewRemoteErr(Some(&anyhow::Error::from(StorageError::DiskNotFound)));
         }
@@ -286,7 +286,7 @@ impl storageRESTServer {
         grid::NewNPErr(
             self.getStorage()
                 .unwrap()
-                .Delete(&Context::default(), p.Volume.clone(), p.FilePath.clone(), p.Opts.clone())
+                .Delete(&Ctx::default(), p.Volume.clone(), p.FilePath.clone(), p.Opts.clone())
                 .await
                 .as_ref()
                 .err(),
@@ -366,7 +366,7 @@ impl storageRESTServer {
         let resp = self
             .getStorage()
             .unwrap()
-            .RenameData(&Context::default(), p.SrcVolume.clone(), p.SrcPath.clone(), p.FI.clone(), p.DstVolume.clone(), p.DstPath.clone(), p.Opts.clone())
+            .RenameData(&Ctx::default(), p.SrcVolume.clone(), p.SrcPath.clone(), p.FI.clone(), p.DstVolume.clone(), p.DstPath.clone(), p.Opts.clone())
             .await;
         match resp {
             Ok(resp) => (Some(Box::new(resp)), grid::NewRemoteErr(None)),
@@ -389,7 +389,7 @@ impl storageRESTServer {
         grid::NewNPErr(
             self.getStorage()
                 .unwrap()
-                .RenameFile(&Context::default(), p.SrcVolume.clone(), p.SrcFilePath.clone(), p.DstVolume.clone(), p.DstFilePath.clone())
+                .RenameFile(&Ctx::default(), p.SrcVolume.clone(), p.SrcFilePath.clone(), p.DstVolume.clone(), p.DstFilePath.clone())
                 .await
                 .as_ref()
                 .err(),

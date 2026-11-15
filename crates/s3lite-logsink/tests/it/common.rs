@@ -3,7 +3,7 @@
 use anyhow::Result;
 use parking_lot::{Mutex, MutexGuard};
 use s3lite_config::internal::config;
-use s3lite_gostd::vendor::context::{Background, Context};
+use s3lite_ctx::Ctx;
 use s3lite_kernel::pkg::env;
 use s3lite_logsink::internal::logger::target::loggertypes::{TargetHTTP, TargetStats, TargetType};
 use s3lite_logsink::internal::logger::{self as logger, LogSink};
@@ -62,8 +62,8 @@ impl Drop for Env {
     }
 }
 
-pub fn ctx() -> Context {
-    Background()
+pub fn ctx() -> Ctx {
+    Ctx::background()
 }
 
 /// `config.Config` with one target of a sub-system: the sub-system defaults with `pairs` set on top (what the config
@@ -120,10 +120,10 @@ impl LogSink for MemSink {
     fn Stats(&self) -> TargetStats {
         TargetStats::default()
     }
-    async fn Init(&self, _ctx: &Context) -> Result<()> {
+    async fn Init(&self, _ctx: &Ctx) -> Result<()> {
         Ok(())
     }
-    fn IsOnline(&self, _ctx: &Context) -> bool {
+    fn IsOnline(&self, _ctx: &Ctx) -> bool {
         true
     }
     fn Cancel(&self) {
@@ -132,7 +132,7 @@ impl LogSink for MemSink {
             panic!("cancel of {} exploded", self.name);
         }
     }
-    fn Send(&self, _ctx: &Context, entry: &dyn Any) -> Result<()> {
+    fn Send(&self, _ctx: &Ctx, entry: &dyn Any) -> Result<()> {
         if self.panic_on_send.load(Ordering::SeqCst) {
             panic!("sink {} exploded", self.name);
         }

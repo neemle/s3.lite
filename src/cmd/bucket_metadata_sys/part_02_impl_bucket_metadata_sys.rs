@@ -5,8 +5,7 @@ use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
 use parking_lot::RwLock as RWMutex;
 use rand::Rng;
-use crate::vendor::context;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::madmin;
 use crate::s3_client::pkg::set;
@@ -27,7 +26,7 @@ use super::*;
 impl BucketMetadataSys {
     // Update update bucket metadata for the specified bucket.
     // The configData data should not be modified after being sent here.
-    pub async fn Update(&self, ctx: &Context, bucket: &str, configFile: &str, configData: Vec<u8>) -> Result<crate::domain::kernel::gotime::Time> {
+    pub async fn Update(&self, ctx: &Ctx, bucket: &str, configFile: &str, configData: Vec<u8>) -> Result<crate::domain::kernel::gotime::Time> {
         self.updateAndParse(ctx, bucket, configFile, configData, true, false).await
     }
 
@@ -40,7 +39,7 @@ impl BucketMetadataSys {
     // (issue #105). Lock order stays <bucket>.lck -> metadata.lock -> .metadata.bin;
     // the merge and save run under metadata.lock and the peer fan-out runs after it
     // is released.
-    pub async fn UpdateExpiryLCConfig(&self, ctx: &Context, bucket: &str, expLCConfig: Option<&str>, updatedAt: crate::domain::kernel::gotime::Time) -> Result<()> {
+    pub async fn UpdateExpiryLCConfig(&self, ctx: &Ctx, bucket: &str, expLCConfig: Option<&str>, updatedAt: crate::domain::kernel::gotime::Time) -> Result<()> {
         let objAPI = newObjectLayerFn();
         if objAPI.is_none() {
             return Err(PeerError::ServerNotInitialized.into());
@@ -283,7 +282,7 @@ impl BucketMetadataSys {
 
     // GetQuotaConfig returns configured bucket quota
     // The returned object may not be modified.
-    pub async fn GetQuotaConfig(&self, ctx: &Context, bucket: &str) -> Result<(Option<Arc<madmin::BucketQuota>>, crate::domain::kernel::gotime::Time)> {
+    pub async fn GetQuotaConfig(&self, ctx: &Ctx, bucket: &str) -> Result<(Option<Arc<madmin::BucketQuota>>, crate::domain::kernel::gotime::Time)> {
         let (meta, _, err) = self.GetConfig(ctx, bucket).await;
         if let Err(err) = err {
             if s3lite_errkit::has(&err, &ConfigError::NotFound) {
@@ -296,7 +295,7 @@ impl BucketMetadataSys {
 
     // GetReplicationConfig returns configured bucket replication config
     // The returned object may not be modified.
-    pub async fn GetReplicationConfig(&self, ctx: &Context, bucket: &str) -> Result<(Arc<replication::Config>, crate::domain::kernel::gotime::Time)> {
+    pub async fn GetReplicationConfig(&self, ctx: &Ctx, bucket: &str) -> Result<(Arc<replication::Config>, crate::domain::kernel::gotime::Time)> {
         let (meta, reloaded, err) = self.GetConfig(ctx, bucket).await;
         if let Err(err) = err {
             if s3lite_errkit::has(&err, &ConfigError::NotFound) {
@@ -334,7 +333,7 @@ impl BucketMetadataSys {
     }
 
     // GetConfigFromDisk read bucket metadata config from disk.
-    pub async fn GetConfigFromDisk(&self, ctx: &Context, bucket: &str) -> Result<BucketMetadata> {
+    pub async fn GetConfigFromDisk(&self, ctx: &Ctx, bucket: &str) -> Result<BucketMetadata> {
         let objAPI = newObjectLayerFn();
         if objAPI.is_none() {
             // TODO(port): Go also returns newBucketMetadata(bucket) with the error

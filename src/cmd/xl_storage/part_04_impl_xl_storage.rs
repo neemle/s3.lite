@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc;
 use uuid::Uuid;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::os;
 use crate::domain::kernel::pathx;
@@ -145,7 +145,7 @@ impl xlStorage {
         // storage rest server for remote disks.
     }
 
-    pub async fn MakeVolBulk(&self, ctx: &Context, volumes: Vec<String>) -> Result<()> {
+    pub async fn MakeVolBulk(&self, ctx: &Ctx, volumes: Vec<String>) -> Result<()> {
         let s = self;
         for volume in volumes.iter() {
             let r = s.MakeVol(ctx, volume).await;
@@ -160,7 +160,7 @@ impl xlStorage {
     }
 
     // Make a volume entry.
-    pub async fn MakeVol(&self, ctx: &Context, volume: &str) -> Result<()> {
+    pub async fn MakeVol(&self, ctx: &Ctx, volume: &str) -> Result<()> {
         let s = self;
         if !isValidVolname(volume) {
             return Err(RequestError::InvalidArgument.into());
@@ -190,14 +190,14 @@ impl xlStorage {
     }
 
     // ListVols - list volumes.
-    pub async fn ListVols(&self, ctx: &Context) -> Result<Vec<VolInfo>> {
+    pub async fn ListVols(&self, ctx: &Ctx) -> Result<Vec<VolInfo>> {
         let s = self;
         listVols(ctx, &s.drivePath)
     }
 }
 
 // List all the volumes from drivePath.
-pub fn listVols(ctx: &Context, dirPath: &str) -> Result<Vec<VolInfo>> {
+pub fn listVols(ctx: &Ctx, dirPath: &str) -> Result<Vec<VolInfo>> {
     checkPathLength(dirPath)?;
     let entries = match readDir(dirPath) {
         Ok(e) => e,

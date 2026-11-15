@@ -5,7 +5,7 @@ use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
 use regex::Regex;
 use tokio_util::sync::CancellationToken;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::madmin;
 use crate::internal::bucket::replication;
 use crate::internal::crypto;
@@ -157,7 +157,7 @@ pub static errInvalidReplicateDecisionFormat: crate::vendor::errors::SentinelErr
 
 /// parse k-v pairs of target ARN to stringified ReplicateTargetDecision delimited by ',' into a
 /// ReplicateDecision struct
-pub fn parseReplicateDecision(ctx: &Context, bucket: &str, s: &str) -> (ReplicateDecision, Option<Error>) {
+pub fn parseReplicateDecision(ctx: &Ctx, bucket: &str, s: &str) -> (ReplicateDecision, Option<Error>) {
     let mut r = ReplicateDecision {
         targetsMap: HashMap::new(),
     };

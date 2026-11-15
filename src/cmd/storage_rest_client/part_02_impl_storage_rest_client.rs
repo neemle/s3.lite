@@ -10,7 +10,7 @@ use parking_lot::{Mutex, RwLock};
 use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::internal::bpool;
 use crate::internal::cachevalue;
 use crate::internal::grid;
@@ -31,7 +31,7 @@ impl storageRESTClient {
     // and a healthcheck routine gets invoked that would reconnect.
     pub async fn callGet(
         &self,
-        ctx: &Context,
+        ctx: &Ctx,
         rpcMethod: &str,
         values: Option<Values>,
         body: Option<rest::RequestBody>,
@@ -39,7 +39,7 @@ impl storageRESTClient {
     ) -> Result<StorageRespBody> {
         let mut values = values.unwrap_or_default();
         values.Set(storageRESTDiskID, &self.diskID.read().clone());
-        match self.restClient.CallWithHTTPMethod(&ctx.token, "GET", rpcMethod, &values.0, body, length).await {
+        match self.restClient.CallWithHTTPMethod(&ctx.to_token(), "GET", rpcMethod, &values.0, body, length).await {
             Err(err) => Err(toStorageErr(err)),
             Ok(respBody) => Ok(StorageRespBody(respBody)),
         }
@@ -49,7 +49,7 @@ impl storageRESTClient {
     // and a healthcheck routine gets invoked that would reconnect.
     pub async fn call(
         &self,
-        ctx: &Context,
+        ctx: &Ctx,
         rpcMethod: &str,
         values: Option<Values>,
         body: Option<rest::RequestBody>,
@@ -57,7 +57,7 @@ impl storageRESTClient {
     ) -> Result<StorageRespBody> {
         let mut values = values.unwrap_or_default();
         values.Set(storageRESTDiskID, &self.diskID.read().clone());
-        match self.restClient.CallWithHTTPMethod(&ctx.token, "POST", rpcMethod, &values.0, body, length).await {
+        match self.restClient.CallWithHTTPMethod(&ctx.to_token(), "POST", rpcMethod, &values.0, body, length).await {
             Err(err) => Err(toStorageErr(err)),
             Ok(respBody) => Ok(StorageRespBody(respBody)),
         }
@@ -103,7 +103,7 @@ impl storageRESTClient {
 
     pub async fn NSScanner(
         &self,
-        ctx: &Context,
+        ctx: &Ctx,
         cache: dataUsageCache,
         updates: Option<mpsc::Sender<dataUsageEntry>>,
         scanMode: madmin::HealScanMode,
@@ -182,8 +182,8 @@ impl storageRESTClient {
         *self.diskID.write() = id;
     }
 
-    pub async fn DiskInfo(&self, ctx: &Context, mut opts: DiskInfoOptions) -> Result<DiskInfo> {
-        let ctx: Context = ctx.clone();
+    pub async fn DiskInfo(&self, ctx: &Ctx, mut opts: DiskInfoOptions) -> Result<DiskInfo> {
+        let ctx: Ctx = ctx.clone();
         if !self.IsOnlineWS() {
             // make sure to check if the disk is offline, since the underlying
             // value is cached we should attempt to invalidate it if such calls
@@ -219,7 +219,7 @@ impl storageRESTClient {
                 let diskID = diskID.clone();
                 // the cachevalue update fn is async: the grid call is awaited by GetAsync.
                 Box::pin(async move {
-                    let (ctx, cancel) = context_WithTimeout(&crate::vendor::context::Background(), Duration::from_secs(5));
+                    let (ctx, cancel) = context_WithTimeout(&Ctx::background(), Duration::from_secs(5));
 
                     let nopts = DiskInfoOptions { DiskID: diskID.read().clone(), Metrics: true, ..Default::default() };
                     let info = match storageDiskInfoRPC.Call(ctx, Some(&*gridConn), nopts).await {
@@ -238,26 +238,26 @@ impl storageRESTClient {
     }
 
     // MakeVolBulk - create multiple volumes in a bulk operation.
-    pub async fn MakeVolBulk(&self, ctx: &Context, volumes: Vec<String>) -> Result<()> {
-        let ctx: Context = ctx.clone();
+    pub async fn MakeVolBulk(&self, ctx: &Ctx, volumes: Vec<String>) -> Result<()> {
+        let ctx: Ctx = ctx.clone();
         Err(RequestError::InvalidArgument.into())
     }
 
     // MakeVol - create a volume on a remote disk.
-    pub async fn MakeVol(&self, ctx: &Context, volume: String) -> Result<()> {
-        let ctx: Context = ctx.clone();
+    pub async fn MakeVol(&self, ctx: &Ctx, volume: String) -> Result<()> {
+        let ctx: Ctx = ctx.clone();
         Err(RequestError::InvalidArgument.into())
     }
 
     // ListVols - List all volumes on a remote disk.
-    pub async fn ListVols(&self, ctx: &Context) -> Result<Vec<VolInfo>> {
-        let ctx: Context = ctx.clone();
+    pub async fn ListVols(&self, ctx: &Ctx) -> Result<Vec<VolInfo>> {
+        let ctx: Ctx = ctx.clone();
         Err(RequestError::InvalidArgument.into())
     }
 
     // StatVol - get volume info over the network.
-    pub async fn StatVol(&self, ctx: &Context, volume: String) -> Result<VolInfo> {
-        let ctx: Context = ctx.clone();
+    pub async fn StatVol(&self, ctx: &Ctx, volume: String) -> Result<VolInfo> {
+        let ctx: Ctx = ctx.clone();
         let v = match storageStatVolRPC
             .Call(
                 ctx,
@@ -279,14 +279,14 @@ impl storageRESTClient {
     }
 
     // DeleteVol - Deletes a volume over the network.
-    pub async fn DeleteVol(&self, ctx: &Context, volume: String, forceDelete: bool) -> Result<()> {
-        let ctx: Context = ctx.clone();
+    pub async fn DeleteVol(&self, ctx: &Ctx, volume: String, forceDelete: bool) -> Result<()> {
+        let ctx: Ctx = ctx.clone();
         Err(RequestError::InvalidArgument.into())
     }
 
     // AppendFile - append to a file.
-    pub async fn AppendFile(&self, ctx: &Context, volume: String, path: String, buf: Vec<u8>) -> Result<()> {
-        let ctx: Context = ctx.clone();
+    pub async fn AppendFile(&self, ctx: &Ctx, volume: String, path: String, buf: Vec<u8>) -> Result<()> {
+        let ctx: Ctx = ctx.clone();
         let mut values = Values::new();
         values.Set(storageRESTVolume, &volume);
         values.Set(storageRESTFilePath, &path);
@@ -297,14 +297,14 @@ impl storageRESTClient {
 
     pub async fn CreateFile(
         &self,
-        ctx: &Context,
+        ctx: &Ctx,
         origvolume: String,
         volume: String,
         path: String,
         size: i64,
         reader: Box<dyn AsyncRead + Unpin + Send>,
     ) -> Result<()> {
-        let ctx: Context = ctx.clone();
+        let ctx: Ctx = ctx.clone();
         let mut values = Values::new();
         values.Set(storageRESTVolume, &volume);
         values.Set(storageRESTFilePath, &path);
@@ -319,8 +319,8 @@ impl storageRESTClient {
         }
     }
 
-    pub async fn WriteMetadata(&self, ctx: &Context, origvolume: String, volume: String, path: String, fi: FileInfo) -> Result<()> {
-        let ctx: Context = ctx.clone();
+    pub async fn WriteMetadata(&self, ctx: &Ctx, origvolume: String, volume: String, path: String, fi: FileInfo) -> Result<()> {
+        let ctx: Ctx = ctx.clone();
         let (ctx, cancel) = context_WithTimeout(&ctx, globalDriveConfig.read().GetMaxTimeout());
 
         storageWriteMetadataRPC
@@ -341,8 +341,8 @@ impl storageRESTClient {
             .map_err(toStorageErr)
     }
 
-    pub async fn UpdateMetadata(&self, ctx: &Context, volume: String, path: String, fi: FileInfo, opts: UpdateMetadataOpts) -> Result<()> {
-        let ctx: Context = ctx.clone();
+    pub async fn UpdateMetadata(&self, ctx: &Ctx, volume: String, path: String, fi: FileInfo, opts: UpdateMetadataOpts) -> Result<()> {
+        let ctx: Ctx = ctx.clone();
         let (ctx, cancel) = context_WithTimeout(&ctx, globalDriveConfig.read().GetMaxTimeout());
 
         storageUpdateMetadataRPC
@@ -363,8 +363,8 @@ impl storageRESTClient {
             .map_err(toStorageErr)
     }
 
-    pub async fn DeleteVersion(&self, ctx: &Context, volume: String, path: String, fi: FileInfo, forceDelMarker: bool, opts: DeleteOptions) -> Result<()> {
-        let ctx: Context = ctx.clone();
+    pub async fn DeleteVersion(&self, ctx: &Ctx, volume: String, path: String, fi: FileInfo, forceDelMarker: bool, opts: DeleteOptions) -> Result<()> {
+        let ctx: Ctx = ctx.clone();
         let (ctx, cancel) = context_WithTimeout(&ctx, globalDriveConfig.read().GetMaxTimeout());
 
         storageDeleteVersionRPC

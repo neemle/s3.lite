@@ -6,7 +6,6 @@ use super::*;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use sha2::{Digest, Sha256};
-use crate::vendor::context::{self, Context};
 use crate::vendor::net_http as http;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::replication;

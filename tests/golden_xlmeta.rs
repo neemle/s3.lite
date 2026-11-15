@@ -4,7 +4,7 @@ mod golden_common;
 
 use golden_common::{go_src, gunzip, read, testdata, untar, unzip, unzstd, walk, TempDir};
 use s3lite::cmd::*;
-use s3lite::vendor::context::Background;
+use s3lite_ctx::Ctx;
 
 /// Reads the corpus object back from the five drives: bitrot-verify every shard block, Reed-Solomon
 /// reconstruct, check the parity shards the Go writer produced, and compare md5 with the stored ETag.
@@ -20,7 +20,7 @@ fn golden_cicd_corpus_read_object_through_erasure() {
     assert_eq!(fi.Erasure.DataBlocks, 3);
     assert_eq!(fi.Erasure.ParityBlocks, 2);
     assert_eq!(fi.Size, 644520);
-    let e = NewErasure(&Background(), fi.Erasure.DataBlocks, fi.Erasure.ParityBlocks, fi.Erasure.BlockSize).unwrap();
+    let e = NewErasure(&Ctx::background(), fi.Erasure.DataBlocks, fi.Erasure.ParityBlocks, fi.Erasure.BlockSize).unwrap();
     let shard_size = e.ShardSize() as usize;
     let algo = HighwayHash256S;
     // disk i (1-based) holds shard Distribution[i-1] (1-based).
@@ -56,7 +56,7 @@ fn golden_cicd_corpus_read_object_through_erasure() {
     // Parity written by Go must equal parity computed by Rust from the data.
     let mut obj: Vec<u8> = all[..3].concat();
     obj.truncate(fi.Size as usize);
-    let reenc = e.EncodeData(&Background(), &obj).unwrap();
+    let reenc = e.EncodeData(&Ctx::background(), &obj).unwrap();
     for i in 0..5 {
         assert_eq!(reenc[i], all[i], "shard {} (RS encode of the decoded object) differs from Go's shard", i);
     }

@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, 
 use chrono::{DateTime, Utc};
 use rand::Rng;
 use tokio_util::sync::CancellationToken;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use tokio::sync::mpsc;
 use crate::madmin;
 use crate::internal::bucket::lifecycle;
@@ -60,7 +60,7 @@ use super::*;
 // Before each operation sleepDuration is called which can be used to temporarily halt the scanner.
 // If the supplied context is canceled the function will return at the first chance.
 pub async fn scanDataFolder(
-    ctx: &Context,
+    ctx: &Ctx,
     disks: Vec<Arc<dyn StorageAPI>>,
     drive: Arc<xlStorage>,
     cache: dataUsageCache,

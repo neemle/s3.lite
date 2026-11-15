@@ -99,7 +99,7 @@ impl Connection {
     }
 
     // monitorState will monitor the state of the connection and close the net.Conn if it changes.
-    pub async fn monitorState(&self, closer: ConnHandle, cancel: CancelCauseFunc) {
+    pub async fn monitorState(&self, closer: ConnHandle, cancel: Ctx) {
         loop {
             let notified = self.connChange.notified();
             tokio::pin!(notified);
@@ -107,7 +107,7 @@ impl Connection {
             let newState = self.State();
             if newState != StateConnected {
                 closer.Close();
-                cancel(Some(errDisconnected()));
+                cancel.cancel_with_cause(Some(errDisconnected()));
                 return;
             }
             // Unlock and wait for state change.
@@ -123,10 +123,10 @@ pub fn unix_nano_now() -> i64 {
 impl Connection {
     // handleMessages will handle incoming messages on conn.
     // caller *must* hold reconnectMu.
-    pub async fn handleMessages(self: &Arc<Self>, ctx: Context, conn: &mut NetConn, closer: ConnHandle) {
+    pub async fn handleMessages(self: &Arc<Self>, ctx: Ctx, conn: &mut NetConn, closer: ConnHandle) {
         self.updateState(StateConnected);
-        let (ctx, cancel) = ctx.WithCancelCause();
-        let cancel: CancelCauseFunc = Arc::from(cancel);
+        let ctx = ctx.child();
+        let cancel = ctx.clone();
         // defer cancel(ErrDisconnected)
 
         // This will ensure that is something asks to disconnect and we are blocked on reads/writes
@@ -149,7 +149,7 @@ impl Connection {
         let wr = Arc::new(tokio::sync::Mutex::new(wr));
         let wrRef: ConnWriterRef<'_> = wr.clone();
         tokio::join!(self.readStream(ctx.clone(), rd, wrRef, cancel.clone(), closer.clone()), self.writeStream(ctx.clone(), wr.clone(), cancel.clone(), closer.clone()));
-        cancel(Some(errDisconnected()));
+        cancel.cancel_with_cause(Some(errDisconnected()));
         mon.abort();
     }
 
@@ -157,7 +157,7 @@ impl Connection {
     // It will read messages and send them to c.handleMsg.
     // If an error occurs the cancel function will be called and conn be closed.
     // The function will block until the connection is closed or an error occurs.
-    pub async fn readStream<'a, S: tokio::io::AsyncRead + Unpin + Send>(self: &Arc<Self>, ctx: Context, conn: S, ctrlW: ConnWriterRef<'a>, cancel: CancelCauseFunc, closer: ConnHandle) {
+    pub async fn readStream<'a, S: tokio::io::AsyncRead + Unpin + Send>(self: &Arc<Self>, ctx: Ctx, conn: S, ctrlW: ConnWriterRef<'a>, cancel: Ctx, closer: ConnHandle) {
         use futures::FutureExt;
         let r = std::panic::AssertUnwindSafe(self.readStreamLoop(ctx.clone(), conn, ctrlW, closer.clone())).catch_unwind().await;
         // defer
@@ -165,7 +165,7 @@ impl Connection {
             gridLogIf(&ctx, anyhow!("handleMessages: panic recovered: {:?}", rec.downcast_ref::<String>()));
             // debug.PrintStack()
         }
-        cancel(Some(errDisconnected()));
+        cancel.cancel_with_cause(Some(errDisconnected()));
         {
             let _l = self.connChangeL.lock();
             if self.state.compare_exchange(StateConnected, StateConnectionError, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
@@ -202,7 +202,7 @@ impl Connection {
         }
     }
 
-    pub(super) async fn readStreamLoop<'a, S: tokio::io::AsyncRead + Unpin + Send>(self: &Arc<Self>, ctx: Context, conn: S, ctrlW: ConnWriterRef<'a>, closer: ConnHandle) {
+    pub(super) async fn readStreamLoop<'a, S: tokio::io::AsyncRead + Unpin + Send>(self: &Arc<Self>, ctx: Ctx, conn: S, ctrlW: ConnWriterRef<'a>, closer: ConnHandle) {
         let mut wsReader = wsutil::Reader::new(conn, self.side, Some(ctrlW));
 
         // Keep reusing the same buffer.
@@ -301,7 +301,7 @@ impl Connection {
     // It will grab messages from c.outQueue and write them to the connection.
     // If an error occurs the cancel function will be called and conn be closed.
     // The function will block until the connection is closed or an error occurs.
-    pub async fn writeStream<W: tokio::io::AsyncWrite + Unpin + Send>(self: &Arc<Self>, ctx: Context, conn: Arc<tokio::sync::Mutex<W>>, cancel: CancelCauseFunc, closer: ConnHandle) {
+    pub async fn writeStream<W: tokio::io::AsyncWrite + Unpin + Send>(self: &Arc<Self>, ctx: Ctx, conn: Arc<tokio::sync::Mutex<W>>, cancel: Ctx, closer: ConnHandle) {
         use futures::FutureExt;
         let r = std::panic::AssertUnwindSafe(self.writeStreamLoop(ctx.clone(), conn, closer.clone())).catch_unwind().await;
         // defer
@@ -312,7 +312,7 @@ impl Connection {
         if debugPrint {
             println!("handleMessages: write goroutine exited");
         }
-        cancel(Some(errDisconnected()));
+        cancel.cancel_with_cause(Some(errDisconnected()));
         {
             let _l = self.connChangeL.lock();
             if self.state.compare_exchange(StateConnected, StateConnectionError, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
@@ -328,7 +328,7 @@ impl Connection {
     // Helper to write everything in buf.
     // Return false if an error occurred and the connection is unusable.
     // Buffer will be reset empty when returning successfully.
-    pub(super) async fn writeBuffer<W: tokio::io::AsyncWrite + Unpin + Send>(&self, ctx: &Context, conn: &Arc<tokio::sync::Mutex<W>>, buf: &mut Vec<u8>) -> bool {
+    pub(super) async fn writeBuffer<W: tokio::io::AsyncWrite + Unpin + Send>(&self, ctx: &Ctx, conn: &Arc<tokio::sync::Mutex<W>>, buf: &mut Vec<u8>) -> bool {
         // Go sets the write deadline (connWriteTimeout + 1s) at most once per second;
         // here every write is wrapped in a timeout.
         let r = tokio::time::timeout(connWriteTimeout + Duration::from_secs(1), async {

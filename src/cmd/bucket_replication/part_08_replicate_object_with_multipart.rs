@@ -6,7 +6,7 @@ use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
 use tokio_util::sync::CancellationToken;
 use base64::Engine as _;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
 use crate::vendor::io;
 use crate::madmin;
@@ -28,7 +28,7 @@ use crate::internal::logger;
 use crate::internal::once;
 use super::*;
 
-pub async fn replicateObjectWithMultipart(ctx: &Context, c: &s3c::Core, bucket: &str, object: &str, r: &mut dyn io::Reader, objInfo: &ObjectInfo, mut opts: s3c::PutObjectOptions) -> Result<()> {
+pub async fn replicateObjectWithMultipart(ctx: &Ctx, c: &s3c::Core, bucket: &str, object: &str, r: &mut dyn io::Reader, objInfo: &ObjectInfo, mut opts: s3c::PutObjectOptions) -> Result<()> {
     let mut uploadedParts: Vec<s3c::CompletePart> = Vec::new();
     // new multipart must not set mtime as it may lead to erroneous cleanups at various intervals.
     opts.Internal.SourceMTime = crate::domain::kernel::gotime::Time::default(); // this value is saved properly in CompleteMultipartUpload()
@@ -36,9 +36,9 @@ pub async fn replicateObjectWithMultipart(ctx: &Context, c: &s3c::Core, bucket: 
     let mut attempts = 1;
     let mut err: Option<Error> = None;
     while attempts <= 3 {
-        let (nctx, cancel) = context::WithTimeout(ctx, Duration::from_secs(60));
+        let nctx = ctx.with_timeout(Duration::from_secs(60));
         let res = c.NewMultipartUpload(&nctx, bucket, object, opts.clone()).await;
-        cancel();
+        nctx.cancel();
         match res {
             Ok(id) => {
                 uploadID = id;
@@ -117,7 +117,7 @@ pub async fn replicateObjectWithMultipart(ctx: &Context, c: &s3c::Core, bucket: 
         }
 
         // really big value but its okay on heavily loaded systems. This is just tail end timeout.
-        let (cctx, ccancel) = context::WithTimeout(ctx, Duration::from_secs(10 * 60));
+        let cctx = ctx.with_timeout(Duration::from_secs(10 * 60));
 
         if objInfo.Checksum.len() > 0 {
             let (cs, _) = getCRCMeta(objInfo, 0, None).await;
@@ -136,7 +136,7 @@ pub async fn replicateObjectWithMultipart(ctx: &Context, c: &s3c::Core, bucket: 
             },
             ..Default::default()
         }).await;
-        ccancel();
+        cctx.cancel();
         res.map(|_| ())
     }.await;
 
@@ -144,9 +144,9 @@ pub async fn replicateObjectWithMultipart(ctx: &Context, c: &s3c::Core, bucket: 
         // block and abort remote upload upon failure.
         let mut attempts = 1;
         while attempts <= 3 {
-            let (actx, acancel) = context::WithTimeout(ctx, Duration::from_secs(60));
+            let actx = ctx.with_timeout(Duration::from_secs(60));
             let aerr = c.AbortMultipartUpload(&actx, bucket, object, &uploadID).await;
-            acancel();
+            actx.cancel();
             if aerr.is_ok() {
                 return res;
             }
@@ -207,7 +207,7 @@ pub const creationUnverified: creationState = creationState(2);
 /// to. The version being absent, no longer a marker, or under a version purge
 /// makes the creation stale. A failed read is not absence: the caller retries
 /// later instead of guessing.
-pub async fn deleteMarkerCreationState(ctx: &Context, objectAPI: Arc<dyn ObjectLayer>, dobj: &DeletedObjectReplicationInfo) -> creationState {
+pub async fn deleteMarkerCreationState(ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, dobj: &DeletedObjectReplicationInfo) -> creationState {
     let res = objectAPI.GetObjectInfo(ctx, &dobj.Bucket, &dobj.DeletedObject.ObjectName, ObjectOptions {
         VersionID: dobj.DeletedObject.DeleteMarkerVersionID.clone(),
         Versioned: globalBucketVersioningSys.PrefixEnabled(&dobj.Bucket, &dobj.DeletedObject.ObjectName).await,
@@ -299,7 +299,7 @@ pub struct ReplicationPool {
     pub activeMRFWorkers: Arc<AtomicI32>,
 
     pub objLayer: Arc<dyn ObjectLayer>,
-    pub ctx: Context,
+    pub ctx: Ctx,
     pub priority: parking_lot::RwLock<String>,
     pub maxWorkers: AtomicUsize,
     pub maxLWorkers: AtomicUsize,

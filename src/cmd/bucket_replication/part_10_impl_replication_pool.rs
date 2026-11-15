@@ -6,7 +6,7 @@ use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
 use tokio_util::sync::CancellationToken;
 use base64::Engine as _;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
 use s3lite_rt::supervisor::spawn_supervised;
 use crate::madmin;
@@ -48,7 +48,7 @@ impl ReplicationPool {
         if ri.Size >= minLargeObjSize {
             let h = xxhash_rust::xxh3::xxh3_64(format!("{}{}", ri.Bucket, ri.Name).as_bytes());
             // select { case <-ctx.Done(): case ch <- ri: default: }
-            if p.ctx.Err().is_some() {
+            if p.ctx.err().is_some() {
             } else {
                 let sent = {
                     let lrgworkers = p.lrgworkers.read();
@@ -86,7 +86,7 @@ impl ReplicationPool {
         }
 
         // select { case <-p.ctx.Done(): case healCh <- ri: case ch <- ri: default: ... }
-        if p.ctx.Err().is_some() {
+        if p.ctx.err().is_some() {
             return;
         }
         let mut sent = false;
@@ -167,7 +167,7 @@ impl ReplicationPool {
         ch = p.getWorkerCh(&doi.Bucket, &doi.DeletedObject.ObjectName, 0);
 
         // select { case <-p.ctx.Done(): case ch <- doi: default: ... }
-        if p.ctx.Err().is_some() {
+        if p.ctx.err().is_some() {
             return;
         }
         let sent = match &ch {
@@ -214,11 +214,11 @@ pub struct replicationPoolOpts {
     pub MaxLWorkers: i32,
 }
 
-pub fn initBackgroundReplication(ctx: Context, objectAPI: Arc<dyn ObjectLayer>) {
+pub fn initBackgroundReplication(ctx: Ctx, objectAPI: Arc<dyn ObjectLayer>) {
     let stats = NewReplicationStats(&ctx, objectAPI.clone());
     globalReplicationPool.Set(Some(NewReplicationPool(ctx.clone(), objectAPI, globalAPIConfig.getReplicationOpts(), stats.clone())));
     globalReplicationStats.store(Some(stats.clone()));
-    spawn_supervised("replication stats EWMA", ctx.token.clone(), move || {
+    spawn_supervised("replication stats EWMA", ctx.to_token().clone(), move || {
         let stats = stats.clone();
         async move { stats.trackEWMA().await }
     });
@@ -232,7 +232,7 @@ pub struct proxyResult {
 
 /// get Reader from replication target if active-active replication is in place and
 /// this node returns a 404
-pub async fn proxyGetToReplicationTarget(ctx: &Context, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, h: http::Header, opts: ObjectOptions, proxyTargets: &madmin::BucketTargets) -> (Option<GetObjectReader>, proxyResult, Option<Error>) {
+pub async fn proxyGetToReplicationTarget(ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, h: http::Header, opts: ObjectOptions, proxyTargets: &madmin::BucketTargets) -> (Option<GetObjectReader>, proxyResult, Option<Error>) {
     let (tgt, oi, proxy) = proxyHeadToRepTarget(ctx, bucket, object, rs, &opts, proxyTargets).await;
     if !proxy.Proxy {
         return (None, proxy, None);
@@ -287,7 +287,7 @@ pub async fn proxyGetToReplicationTarget(ctx: &Context, bucket: &str, object: &s
     (Some(reader), proxyResult { Proxy: true, ..Default::default() }, None)
 }
 
-pub async fn getProxyTargets(ctx: &Context, bucket: &str, object: &str, opts: &ObjectOptions) -> madmin::BucketTargets {
+pub async fn getProxyTargets(ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions) -> madmin::BucketTargets {
     if opts.VersionSuspended {
         return madmin::BucketTargets::default();
     }

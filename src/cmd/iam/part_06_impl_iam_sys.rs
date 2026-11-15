@@ -25,12 +25,12 @@ use crate::internal::logger;
 use crate::pkg::env;
 use crate::pkg::ldap;
 use crate::pkg::policy;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use super::*;
 
 impl IAMSys {
     // GetTemporaryAccount - wrapper method to get information about a temporary account
-    pub async fn GetTemporaryAccount(&self, ctx: &Context, accessKey: &str) -> Result<(auth::Credentials, Option<policy::Policy>)> {
+    pub async fn GetTemporaryAccount(&self, ctx: &Ctx, accessKey: &str) -> Result<(auth::Credentials, Option<policy::Policy>)> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -53,7 +53,7 @@ impl IAMSys {
         Ok((tmpAcc.Credentials, embeddedPolicy))
     }
 
-    pub async fn getTempAccount(&self, ctx: &Context, accessKey: &str) -> Result<(UserIdentity, Option<policy::Policy>)> {
+    pub async fn getTempAccount(&self, ctx: &Ctx, accessKey: &str) -> Result<(UserIdentity, Option<policy::Policy>)> {
         use base64::Engine;
         let (tmpAcc, claims) = match self.getAccountWithClaims(ctx, accessKey).await {
             Ok(v) => v,
@@ -80,7 +80,7 @@ impl IAMSys {
     }
 
     // getAccountWithClaims - gets information about an account with claims
-    pub async fn getAccountWithClaims(&self, ctx: &Context, accessKey: &str) -> Result<(UserIdentity, jwt::MapClaims)> {
+    pub async fn getAccountWithClaims(&self, ctx: &Ctx, accessKey: &str) -> Result<(UserIdentity, jwt::MapClaims)> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -96,7 +96,7 @@ impl IAMSys {
     }
 
     // DeleteServiceAccount - delete a service account
-    pub async fn DeleteServiceAccount(&self, ctx: &Context, accessKey: &str, notifyPeers: bool) -> Result<()> {
+    pub async fn DeleteServiceAccount(&self, ctx: &Ctx, accessKey: &str, notifyPeers: bool) -> Result<()> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -123,7 +123,7 @@ impl IAMSys {
 
     // CreateUser - create new user credentials and policy, if user already exists
     // they shall be rewritten with new inputs.
-    pub async fn CreateUser(&self, ctx: &Context, accessKey: &str, ureq: madmin::AddOrUpdateUserReq) -> Result<crate::domain::kernel::gotime::Time> {
+    pub async fn CreateUser(&self, ctx: &Ctx, accessKey: &str, ureq: madmin::AddOrUpdateUserReq) -> Result<crate::domain::kernel::gotime::Time> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -147,7 +147,7 @@ impl IAMSys {
     }
 
     // SetUserSecretKey - sets user secret key
-    pub async fn SetUserSecretKey(&self, ctx: &Context, accessKey: &str, secretKey: &str) -> Result<()> {
+    pub async fn SetUserSecretKey(&self, ctx: &Ctx, accessKey: &str, secretKey: &str) -> Result<()> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -169,7 +169,7 @@ impl IAMSys {
 
     // purgeExpiredCredentialsForExternalSSO - validates if local credentials are still valid
     // by checking remote IDP if the relevant users are still active and present.
-    pub async fn purgeExpiredCredentialsForExternalSSO(&self, ctx: &Context) {
+    pub async fn purgeExpiredCredentialsForExternalSSO(&self, ctx: &Ctx) {
         let parentUsersMap = self.store().GetAllParentUsers();
         let mut expiredUsers: Vec<String> = Vec::new();
         for (parentUser, puInfo) in parentUsersMap.iter() {
@@ -209,7 +209,7 @@ impl IAMSys {
 
     // purgeExpiredCredentialsForLDAP - validates if local credentials are still
     // valid by checking LDAP server if the relevant users are still present.
-    pub async fn purgeExpiredCredentialsForLDAP(&self, ctx: &Context) {
+    pub async fn purgeExpiredCredentialsForLDAP(&self, ctx: &Ctx) {
         let parentUsers = self.store().GetAllParentUsers();
         let mut allDistNames: Vec<String> = Vec::new();
         for (parentUser, info) in parentUsers.iter() {
@@ -239,7 +239,7 @@ impl IAMSys {
     }
 
     // updateGroupMembershipsForLDAP - updates the list of groups associated with the credential.
-    pub async fn updateGroupMembershipsForLDAP(&self, ctx: &Context) {
+    pub async fn updateGroupMembershipsForLDAP(&self, ctx: &Ctx) {
         // 1. Collect all LDAP users with active creds.
         let allCreds = self.store().GetSTSAndServiceAccounts();
         // List of unique LDAP (parent) user DNs that have active creds

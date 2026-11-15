@@ -4,7 +4,7 @@ use super::*;
 use crate::prelude::*;
 
 use crate::madmin;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 
 // label constants
@@ -199,7 +199,7 @@ impl MetricValues {
 }
 
 /// loadDriveMetrics - `MetricsLoaderFn` for node drive metrics.
-pub fn loadDriveMetrics(ctx: &Context, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
+pub fn loadDriveMetrics(ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
     let driveMetrics = match c.driveMetrics.Get() {
         Err(err) => {
             metricsLogIf(ctx, Some(&err), &[]);

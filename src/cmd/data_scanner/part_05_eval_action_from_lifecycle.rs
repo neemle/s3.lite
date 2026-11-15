@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, 
 use chrono::{DateTime, Utc};
 use rand::Rng;
 use tokio_util::sync::CancellationToken;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use tokio::sync::mpsc;
 use crate::madmin;
 use crate::vendor::errors;
@@ -19,7 +19,7 @@ use crate::internal::ioutil as xioutil;
 use crate::pkg::console;
 use super::*;
 
-pub async fn evalActionFromLifecycle(ctx: &Context, lc: lifecycle::Lifecycle, lr: lock::Retention, rcfg: Option<&replication::Config>, obj: ObjectInfo) -> lifecycle::Event {
+pub async fn evalActionFromLifecycle(ctx: &Ctx, lc: lifecycle::Lifecycle, lr: lock::Retention, rcfg: Option<&replication::Config>, obj: ObjectInfo) -> lifecycle::Event {
     let event = lc.Eval(&obj.ToLifecycleOpts());
     if *serverDebugLog {
         console::Debugf(&format!("{} lifecycle: Secondary scan: {:?}\n", *applyActionsLogPrefix, event.Action));
@@ -76,7 +76,7 @@ pub fn applyTransitionRule(event: lifecycle::Event, src: lcEventSrc, obj: Object
     true
 }
 
-pub async fn applyExpiryOnTransitionedObject(ctx: &Context, objLayer: Arc<dyn ObjectLayer>, obj: ObjectInfo, lcEvent: lifecycle::Event, src: lcEventSrc) -> bool {
+pub async fn applyExpiryOnTransitionedObject(ctx: &Ctx, objLayer: Arc<dyn ObjectLayer>, obj: ObjectInfo, lcEvent: lifecycle::Event, src: lcEventSrc) -> bool {
     let mut obj = obj;
     let timeILM = globalScannerMetrics.timeILM(lcEvent.Action);
     if let Err(err) = expireTransitionedObject(ctx, objLayer, &mut obj, lcEvent.clone(), src).await {
@@ -89,7 +89,7 @@ pub async fn applyExpiryOnTransitionedObject(ctx: &Context, objLayer: Arc<dyn Ob
     true
 }
 
-pub async fn applyExpiryOnNonTransitionedObjects(ctx: &Context, objLayer: Arc<dyn ObjectLayer>, obj: ObjectInfo, lcEvent: lifecycle::Event, src: lcEventSrc) -> bool {
+pub async fn applyExpiryOnNonTransitionedObjects(ctx: &Ctx, objLayer: Arc<dyn ObjectLayer>, obj: ObjectInfo, lcEvent: lifecycle::Event, src: lcEventSrc) -> bool {
     let traceFn: Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync> = Arc::from(globalLifecycleSys.trace(obj.clone()));
     let mut opts = ObjectOptions {
         Expiration: ExpirationOptions { Expire: true, ..Default::default() },
@@ -202,7 +202,7 @@ pub const ilmPartial: &str = "ilm-partial";
 // reports other expiries. A refusal because a version is in a remote tier is
 // also logged, since it lasts until such versions can be purged.
 pub async fn deleteAllNotCompleted(
-    ctx: &Context,
+    ctx: &Ctx,
     obj: ObjectInfo,
     lcEvent: lifecycle::Event,
     src: lcEventSrc,
@@ -226,7 +226,7 @@ pub async fn deleteAllNotCompleted(
         tags.insert(ilmPartial.to_string(), "true".to_string());
         tags.insert("ilm-incomplete-reason".to_string(), reason.clone());
         auditLogInternal(
-            ctx.clone(),
+            &ctx.clone(),
             AuditLogOptions {
                 Event: ILMExpiry.to_string(),
                 APIName: "ILMExpiry".to_string(),
@@ -272,7 +272,7 @@ impl scannerItem {
     }
 
     // healReplication will heal a scanned item that has failed replication.
-    pub async fn healReplication(&self, ctx: &Context, oi: ObjectInfo, sizeS: &mut sizeSummary) {
+    pub async fn healReplication(&self, ctx: &Ctx, oi: ObjectInfo, sizeS: &mut sizeSummary) {
         let i = self;
         if oi.VersionID == "" {
             return;

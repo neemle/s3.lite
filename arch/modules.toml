@@ -713,9 +713,9 @@ modules = [
 
 [crates.shim-kernel-helper]
 zone = "shim"
-description = "Go stdlib/utility mimics that become s3lite-kernel helpers first, then removed (context -> kernel::Context)"
+description = "Go stdlib/utility mimics that become s3lite-kernel helpers first, then removed"
 modules = [
-  "vendor::context", "vendor::errors",
+  "vendor::errors",
 ]
 
 [crates.shim-web]
@@ -1381,7 +1381,7 @@ no_lateral = ["R7", "R8"]
 dev_only = ["s3lite-testkit"]
 
 [cargo.ranks]
-R0 = ["s3lite-sysio", "s3lite-sio", "s3lite-rt", "s3lite-errkit", "s3lite-gostd"]
+R0 = ["s3lite-sysio", "s3lite-sio", "s3lite-rt", "s3lite-errkit", "s3lite-ctx", "s3lite-gostd"]
 R1 = ["s3lite-kernel", "s3lite-s3client"]
 R2 = ["s3lite-policy", "s3lite-ldap", "s3lite-auth", "s3lite-config", "s3lite-dsync", "s3lite-madmin"]
 R3 = ["s3lite-http", "s3lite-logger", "s3lite-hash", "s3lite-s3select"]
@@ -1418,7 +1418,7 @@ s3lite-etcd = [
 ]
 s3lite-gostd = [
   "domain::kernel::time", "pkg::time", "vendor::azblob", "vendor::azcore", "vendor::azidentity", "vendor::cli",
-  "vendor::client_model", "vendor::context", "vendor::cors", "vendor::crypto_tls", "vendor::crypto_x509",
+  "vendor::client_model", "vendor::cors", "vendor::crypto_tls", "vendor::crypto_x509",
   "vendor::dnscache", "vendor::errors", "vendor::etcd", "vendor::expfmt", "vendor::ftp", "vendor::go_metrics",
   "vendor::gob", "vendor::googleapi", "vendor::gopsutil", "vendor::gzhttp", "vendor::httptest", "vendor::io",
   "vendor::iterator", "vendor::json", "vendor::jsoniter", "vendor::jwtgo", "vendor::jwtreq",

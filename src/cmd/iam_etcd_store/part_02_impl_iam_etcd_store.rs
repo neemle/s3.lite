@@ -6,7 +6,7 @@ use once_cell::sync::Lazy;
 use crate::s3_client::pkg::set;
 use crate::internal::config;
 use crate::internal::kms;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::json;
 use crate::domain::kernel::pathx;
@@ -22,7 +22,7 @@ impl IAMEtcdStore {
         return self.usersSysType.clone();
     }
 
-    pub async fn saveIAMConfig(&self, ctx: &Context, item: &(dyn Any + Send + Sync), itemPath: &str, opts: Vec<options>) -> Result<()> {
+    pub async fn saveIAMConfig(&self, ctx: &Ctx, item: &(dyn Any + Send + Sync), itemPath: &str, opts: Vec<options>) -> Result<()> {
         registerIamAnyTypes();
         let mut data = json::MarshalAny(item)?;
         let plain = data.clone();
@@ -37,20 +37,20 @@ impl IAMEtcdStore {
         return Ok(());
     }
 
-    pub async fn decodeIAMConfig(&self, ctx: &Context, item: &mut (dyn Any + Send + Sync), data: &[u8], path: &str) -> Result<()> {
+    pub async fn decodeIAMConfig(&self, ctx: &Ctx, item: &mut (dyn Any + Send + Sync), data: &[u8], path: &str) -> Result<()> {
         let data = decryptData(ctx, data, path).await?;
         self.index.observe(path, &data);
         registerIamAnyTypes();
         return json::UnmarshalAny(&data, item);
     }
 
-    pub async fn loadIAMConfig(&self, ctx: &Context, item: &mut (dyn Any + Send + Sync), path: &str) -> Result<()> {
+    pub async fn loadIAMConfig(&self, ctx: &Ctx, item: &mut (dyn Any + Send + Sync), path: &str) -> Result<()> {
         let data = self.loadIAMConfigBytes(ctx, path).await?;
         registerIamAnyTypes();
         return json::UnmarshalAny(&data, item);
     }
 
-    pub async fn loadIAMConfigBytes(&self, ctx: &Context, path: &str) -> Result<Vec<u8>> {
+    pub async fn loadIAMConfigBytes(&self, ctx: &Ctx, path: &str) -> Result<Vec<u8>> {
         let data = readKeyEtcd(ctx, &self.client, path).await?;
         let data = decryptData(ctx, &data, path).await;
         if let Ok(data) = &data {
@@ -59,17 +59,17 @@ impl IAMEtcdStore {
         return data;
     }
 
-    pub async fn deleteIAMConfig(&self, ctx: &Context, path: &str) -> Result<()> {
+    pub async fn deleteIAMConfig(&self, ctx: &Ctx, path: &str) -> Result<()> {
         deleteKeyEtcd(ctx, &self.client, path).await?;
         self.index.forget(path);
         return Ok(());
     }
 
-    pub async fn loadPolicyDocWithRetry(&self, ctx: &Context, policy: &str, m: &mut HashMap<String, PolicyDoc>, _: i64) -> Result<()> {
+    pub async fn loadPolicyDocWithRetry(&self, ctx: &Ctx, policy: &str, m: &mut HashMap<String, PolicyDoc>, _: i64) -> Result<()> {
         return self.loadPolicyDoc(ctx, policy, m).await;
     }
 
-    pub async fn loadPolicyDoc(&self, ctx: &Context, policy: &str, m: &mut HashMap<String, PolicyDoc>) -> Result<()> {
+    pub async fn loadPolicyDoc(&self, ctx: &Ctx, policy: &str, m: &mut HashMap<String, PolicyDoc>) -> Result<()> {
         let data = match self.loadIAMConfigBytes(ctx, &getPolicyDocPath(policy)).await {
             Ok(d) => d,
             Err(err) => {
@@ -90,7 +90,7 @@ impl IAMEtcdStore {
         return Ok(());
     }
 
-    pub async fn getPolicyDocKV(&self, ctx: &Context, kvs: &mvccpb::KeyValue, m: &mut HashMap<String, PolicyDoc>) -> Result<()> {
+    pub async fn getPolicyDocKV(&self, ctx: &Ctx, kvs: &mvccpb::KeyValue, m: &mut HashMap<String, PolicyDoc>) -> Result<()> {
         let key = String::from_utf8_lossy(&kvs.Key).to_string();
         let data = match decryptData(ctx, &kvs.Value, &key).await {
             Ok(d) => d,
@@ -114,18 +114,18 @@ impl IAMEtcdStore {
         return Ok(());
     }
 
-    pub async fn loadPolicyDocs(&self, ctx: &Context, m: &mut HashMap<String, PolicyDoc>) -> Result<()> {
+    pub async fn loadPolicyDocs(&self, ctx: &Ctx, m: &mut HashMap<String, PolicyDoc>) -> Result<()> {
         // Bound the etcd read without shortening the caller's decryption budget.
-        let (cctx, cancel) = context::WithTimeout(ctx, defaultContextTimeout);
-        let _cancel = scopeguard::guard((), |_| cancel());
+        let cctx = ctx.with_timeout(defaultContextTimeout);
+        let _cancel = scopeguard::guard((), |_| cctx.cancel());
         //  Retrieve all keys and values to avoid too many calls to etcd in case of
         //  a large number of policies
         let r = self.client.Get(&cctx, iamConfigPoliciesPrefix, &[etcd::WithPrefix()]).await?;
 
         // Parse all values to construct the policies data model.
         for kvs in r.Kvs.iter() {
-            if let Some(err) = ctx.Err() {
-                return Err(err);
+            if let Some(err) = ctx.err() {
+                return Err(err.into());
             }
             if let Err(err) = self.getPolicyDocKV(ctx, kvs, m).await {
                 if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
@@ -133,10 +133,10 @@ impl IAMEtcdStore {
                 }
             }
         }
-        return match ctx.Err() { Some(e) => Err(e), None => Ok(()) };
+        return match ctx.err() { Some(e) => Err(e.into()), None => Ok(()) };
     }
 
-    pub async fn getUserKV(&self, ctx: &Context, userkv: &mvccpb::KeyValue, userType: IAMUserType, m: &mut HashMap<String, UserIdentity>, basePrefix: &str) -> Result<()> {
+    pub async fn getUserKV(&self, ctx: &Ctx, userkv: &mvccpb::KeyValue, userType: IAMUserType, m: &mut HashMap<String, UserIdentity>, basePrefix: &str) -> Result<()> {
         let mut u = UserIdentity::default();
         let key = String::from_utf8_lossy(&userkv.Key).to_string();
         if let Err(err) = self.decodeIAMConfig(ctx, &mut u, &userkv.Value, &key).await {
@@ -149,7 +149,7 @@ impl IAMEtcdStore {
         return self.addUser(ctx, &user, userType, u, m).await;
     }
 
-    pub async fn addUser(&self, ctx: &Context, user: &str, userType: IAMUserType, mut u: UserIdentity, m: &mut HashMap<String, UserIdentity>) -> Result<()> {
+    pub async fn addUser(&self, ctx: &Ctx, user: &str, userType: IAMUserType, mut u: UserIdentity, m: &mut HashMap<String, UserIdentity>) -> Result<()> {
         if u.Deleted {
             if userType == stsUser && !u.ExpiresAt.IsZero() && UTCNow().After(&u.ExpiresAt) {
                 bestEffortIAMExpiration(ctx, self, &getUserIdentityPath(user, userType)).await;
@@ -187,7 +187,7 @@ impl IAMEtcdStore {
         return Ok(());
     }
 
-    pub async fn loadSecretKey(&self, ctx: &Context, user: &str, userType: IAMUserType) -> Result<String> {
+    pub async fn loadSecretKey(&self, ctx: &Ctx, user: &str, userType: IAMUserType) -> Result<String> {
         let mut u = UserIdentity::default();
         if let Err(err) = self.loadIAMConfig(ctx, &mut u, &getUserIdentityPath(user, userType)).await {
             if s3lite_errkit::has(&err, &ConfigError::NotFound) {
@@ -201,7 +201,7 @@ impl IAMEtcdStore {
         return Ok(u.Credentials.SecretKey.clone());
     }
 
-    pub async fn loadUser(&self, ctx: &Context, user: &str, userType: IAMUserType, m: &mut HashMap<String, UserIdentity>) -> Result<()> {
+    pub async fn loadUser(&self, ctx: &Ctx, user: &str, userType: IAMUserType, m: &mut HashMap<String, UserIdentity>) -> Result<()> {
         let mut u = UserIdentity::default();
         if let Err(err) = self.loadIAMConfig(ctx, &mut u, &getUserIdentityPath(user, userType)).await {
             if s3lite_errkit::has(&err, &ConfigError::NotFound) {
@@ -212,7 +212,7 @@ impl IAMEtcdStore {
         return self.addUser(ctx, user, userType, u, m).await;
     }
 
-    pub async fn loadUsers(&self, ctx: &Context, userType: IAMUserType, m: &mut HashMap<String, UserIdentity>) -> Result<()> {
+    pub async fn loadUsers(&self, ctx: &Ctx, userType: IAMUserType, m: &mut HashMap<String, UserIdentity>) -> Result<()> {
         let ctx = withIAMExpirationCleanup(ctx);
         let basePrefix: &str;
         if userType == svcUser {
@@ -223,8 +223,8 @@ impl IAMEtcdStore {
             basePrefix = iamConfigUsersPrefix;
         }
 
-        let (cctx, cancel) = context::WithTimeout(&ctx, defaultContextTimeout);
-        let _cancel = scopeguard::guard((), |_| cancel());
+        let cctx = ctx.with_timeout(defaultContextTimeout);
+        let _cancel = scopeguard::guard((), |_| cctx.cancel());
 
         // Retrieve all keys and values to avoid too many calls to etcd in case of
         // a large number of users
@@ -241,7 +241,7 @@ impl IAMEtcdStore {
         return Ok(());
     }
 
-    pub async fn loadGroup(&self, ctx: &Context, group: &str, m: &mut HashMap<String, GroupInfo>) -> Result<()> {
+    pub async fn loadGroup(&self, ctx: &Ctx, group: &str, m: &mut HashMap<String, GroupInfo>) -> Result<()> {
         let mut gi = GroupInfo::default();
         if let Err(err) = self.loadIAMConfig(ctx, &mut gi, &getGroupInfoPath(group)).await {
             if s3lite_errkit::has(&err, &ConfigError::NotFound) {
@@ -256,9 +256,9 @@ impl IAMEtcdStore {
         return Ok(());
     }
 
-    pub async fn loadGroups(&self, ctx: &Context, m: &mut HashMap<String, GroupInfo>) -> Result<()> {
-        let (cctx, cancel) = context::WithTimeout(ctx, defaultContextTimeout);
-        let _cancel = scopeguard::guard((), |_| cancel());
+    pub async fn loadGroups(&self, ctx: &Ctx, m: &mut HashMap<String, GroupInfo>) -> Result<()> {
+        let cctx = ctx.with_timeout(defaultContextTimeout);
+        let _cancel = scopeguard::guard((), |_| cctx.cancel());
 
         let r = self.client.Get(&cctx, iamConfigGroupsPrefix, &[etcd::WithPrefix(), etcd::WithKeysOnly()]).await?;
 
@@ -275,11 +275,11 @@ impl IAMEtcdStore {
         return Ok(());
     }
 
-    pub async fn loadMappedPolicyWithRetry(&self, ctx: &Context, name: &str, userType: IAMUserType, isGroup: bool, m: &xsync::MapOf<String, MappedPolicy>, retries: i64) -> Result<()> {
+    pub async fn loadMappedPolicyWithRetry(&self, ctx: &Ctx, name: &str, userType: IAMUserType, isGroup: bool, m: &xsync::MapOf<String, MappedPolicy>, retries: i64) -> Result<()> {
         return self.loadMappedPolicy(ctx, name, userType, isGroup, m).await;
     }
 
-    pub async fn loadMappedPolicy(&self, ctx: &Context, name: &str, userType: IAMUserType, isGroup: bool, m: &xsync::MapOf<String, MappedPolicy>) -> Result<()> {
+    pub async fn loadMappedPolicy(&self, ctx: &Ctx, name: &str, userType: IAMUserType, isGroup: bool, m: &xsync::MapOf<String, MappedPolicy>) -> Result<()> {
         let mut p = MappedPolicy::default();
         if let Err(err) = self.loadIAMConfig(ctx, &mut p, &getMappedPolicyPath(name, userType, isGroup)).await {
             if s3lite_errkit::has(&err, &ConfigError::NotFound) {
@@ -294,7 +294,7 @@ impl IAMEtcdStore {
         return Ok(());
     }
 
-    pub async fn getMappedPolicy(&self, ctx: &Context, kv: &mvccpb::KeyValue, m: &xsync::MapOf<String, MappedPolicy>, basePrefix: &str) -> Result<()> {
+    pub async fn getMappedPolicy(&self, ctx: &Ctx, kv: &mvccpb::KeyValue, m: &xsync::MapOf<String, MappedPolicy>, basePrefix: &str) -> Result<()> {
         let mut p = MappedPolicy::default();
         let key = String::from_utf8_lossy(&kv.Key).to_string();
         if let Err(err) = self.decodeIAMConfig(ctx, &mut p, &kv.Value, &key).await {
@@ -311,9 +311,9 @@ impl IAMEtcdStore {
         return Ok(());
     }
 
-    pub async fn loadMappedPolicies(&self, ctx: &Context, userType: IAMUserType, isGroup: bool, m: &xsync::MapOf<String, MappedPolicy>) -> Result<()> {
-        let (cctx, cancel) = context::WithTimeout(ctx, defaultContextTimeout);
-        let _cancel = scopeguard::guard((), |_| cancel());
+    pub async fn loadMappedPolicies(&self, ctx: &Ctx, userType: IAMUserType, isGroup: bool, m: &xsync::MapOf<String, MappedPolicy>) -> Result<()> {
+        let cctx = ctx.with_timeout(defaultContextTimeout);
+        let _cancel = scopeguard::guard((), |_| cctx.cancel());
         let basePrefix: &str;
         if isGroup {
             basePrefix = iamConfigPolicyDBGroupsPrefix;

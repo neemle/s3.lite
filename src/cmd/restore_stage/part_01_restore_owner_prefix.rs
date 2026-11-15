@@ -6,7 +6,7 @@ use const_format::concatcp;
 use futures::future::BoxFuture;
 use once_cell::sync::Lazy;
 use std::io::Read;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::io;
 use crate::vendor::net_http as http;
@@ -48,8 +48,8 @@ pub static restorePublicationDelays: Lazy<Vec<Duration>> = Lazy::new(|| {
 pub struct restoreOwner {
     pub lk: Arc<dyn RWLocker>,
     pub lkctx: LockContext,
-    pub ctx: Context,
-    pub cancel: context::CancelFunc,
+    pub ctx: Ctx,
+    pub cancel: Ctx,
     pub once: std::sync::Once,
 }
 
@@ -58,7 +58,7 @@ impl restoreOwner {
     pub fn release(&self) {
         let o = self;
         o.once.call_once(|| {
-            (o.cancel)();
+            (o.cancel).cancel();
             o.lk.Unlock(o.lkctx.clone());
         });
     }
@@ -75,7 +75,7 @@ impl erasureServerPools {
     // takeRestoreOwner takes the restore lock of a version. With a nil timeout it
     // waits for as long as ctx lives, as a direct caller does; otherwise it gives
     // up after timeout. ctx must outlive the restore that the lock is held for.
-    pub async fn takeRestoreOwner(&self, ctx: &Context, bucket: &str, object: &str, versionID: &str, timeout: Option<Arc<dynamicTimeout>>) -> Result<Arc<restoreOwner>> {
+    pub async fn takeRestoreOwner(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str, timeout: Option<Arc<dynamicTimeout>>) -> Result<Arc<restoreOwner>> {
         let z = self;
         loop {
             // A new instance for each try: a distributed unlock retries in the
@@ -94,7 +94,7 @@ impl erasureServerPools {
                 }
                 Ok(l) => l,
             };
-            let (octx, cancel) = lkctx.Context().WithCancel();
+            let octx = lkctx.Context().child(); let cancel = octx.clone();
             return Ok(Arc::new(restoreOwner { lk, lkctx, ctx: octx, cancel, once: std::sync::Once::new() }));
         }
     }
@@ -160,7 +160,7 @@ impl erasureObjects {
     // that fails to write any part, or that misses a part afterwards, for
     // example because its tmp volume was moved away when its server restarted,
     // takes no further part and no part in the commit.
-    pub async fn stageRestore(&self, ctx: &Context, bucket: &str, object: &str, opts: &ObjectOptions) -> Result<restoreStage> {
+    pub async fn stageRestore(&self, ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions) -> Result<restoreStage> {
         let er = self;
         let rreq = match &opts.Transition.RestoreRequest {
             None => return Err(RequestError::InvalidArgument.to_string()).map_err(|e| anyhow!(e)),

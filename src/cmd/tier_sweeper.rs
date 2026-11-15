@@ -2,7 +2,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //
@@ -149,7 +149,7 @@ pub struct jentry {
     pub TierName: String,
 }
 
-pub async fn deleteObjectFromRemoteTier(ctx: &Context, objName: &str, rvID: &str, tierName: &str) -> Result<()> {
+pub async fn deleteObjectFromRemoteTier(ctx: &Ctx, objName: &str, rvID: &str, tierName: &str) -> Result<()> {
     let w = globalTierConfigMgr.getDriver(ctx, tierName).await?;
     w.Remove(objName, remoteVersionID(rvID.to_string())).await
 }

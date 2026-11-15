@@ -2,7 +2,7 @@
 use crate::cmd::*;
 use crate::madmin;
 use crate::prelude::*;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -106,97 +106,97 @@ pub trait StorageAPI: Send + Sync {
     // returns 'nil' once healing is complete or if the disk
     // has never been replaced.
     fn Healing(&self) -> Option<healingTracker>;
-    async fn DiskInfo(&self, ctx: &Context, opts: DiskInfoOptions) -> Result<DiskInfo>;
-    async fn NSScanner(&self, ctx: &Context, cache: dataUsageCache, opts: NSScannerOpts) -> Result<dataUsageCache>;
+    async fn DiskInfo(&self, ctx: &Ctx, opts: DiskInfoOptions) -> Result<DiskInfo>;
+    async fn NSScanner(&self, ctx: &Ctx, cache: dataUsageCache, opts: NSScannerOpts) -> Result<dataUsageCache>;
 
     // Volume operations.
-    async fn MakeVol(&self, ctx: &Context, volume: String) -> Result<()>;
-    async fn MakeVolBulk(&self, ctx: &Context, volumes: Vec<String>) -> Result<()>;
-    async fn ListVols(&self, ctx: &Context) -> Result<Vec<VolInfo>>;
-    async fn StatVol(&self, ctx: &Context, volume: String) -> Result<VolInfo>;
-    async fn DeleteVol(&self, ctx: &Context, volume: String, forceDelete: bool) -> Result<()>;
+    async fn MakeVol(&self, ctx: &Ctx, volume: String) -> Result<()>;
+    async fn MakeVolBulk(&self, ctx: &Ctx, volumes: Vec<String>) -> Result<()>;
+    async fn ListVols(&self, ctx: &Ctx) -> Result<Vec<VolInfo>>;
+    async fn StatVol(&self, ctx: &Ctx, volume: String) -> Result<VolInfo>;
+    async fn DeleteVol(&self, ctx: &Ctx, volume: String, forceDelete: bool) -> Result<()>;
 
     // WalkDir will walk a directory on disk and return a metacache stream on wr.
     async fn WalkDir(
         &self,
-        ctx: &Context,
+        ctx: &Ctx,
         opts: WalkDirOptions,
         wr: &mut (dyn AsyncWrite + Unpin + Send),
     ) -> Result<()>;
 
     // Metadata operations
-    async fn DeleteVersion(&self, ctx: &Context, p: StoragePath, fi: FileInfo, del: DeleteVersionOpts) -> Result<()>;
+    async fn DeleteVersion(&self, ctx: &Ctx, p: StoragePath, fi: FileInfo, del: DeleteVersionOpts) -> Result<()>;
     async fn DeleteVersions(
         &self,
-        ctx: &Context,
+        ctx: &Ctx,
         volume: String,
         versions: Vec<FileInfoVersions>,
         opts: DeleteOptions,
     ) -> Vec<Option<anyhow::Error>>;
-    async fn DeleteBulk(&self, ctx: &Context, volume: String, paths: Vec<String>) -> Result<()>;
-    async fn WriteMetadata(&self, ctx: &Context, origvolume: String, p: StoragePath, fi: FileInfo) -> Result<()>;
-    async fn UpdateMetadata(&self, ctx: &Context, p: StoragePath, fi: FileInfo, opts: UpdateMetadataOpts)
+    async fn DeleteBulk(&self, ctx: &Ctx, volume: String, paths: Vec<String>) -> Result<()>;
+    async fn WriteMetadata(&self, ctx: &Ctx, origvolume: String, p: StoragePath, fi: FileInfo) -> Result<()>;
+    async fn UpdateMetadata(&self, ctx: &Ctx, p: StoragePath, fi: FileInfo, opts: UpdateMetadataOpts)
         -> Result<()>;
-    async fn ReadVersion(&self, ctx: &Context, loc: VersionLoc, opts: ReadOptions) -> Result<FileInfo>;
-    async fn ReadXL(&self, ctx: &Context, volume: String, path: String, readData: bool) -> Result<RawFileInfo>;
+    async fn ReadVersion(&self, ctx: &Ctx, loc: VersionLoc, opts: ReadOptions) -> Result<FileInfo>;
+    async fn ReadXL(&self, ctx: &Ctx, volume: String, path: String, readData: bool) -> Result<RawFileInfo>;
     async fn RenameData(
         &self,
-        ctx: &Context,
+        ctx: &Ctx,
         mv: RenameMove,
         fi: FileInfo,
         opts: RenameOptions,
     ) -> Result<RenameDataResp>;
 
     // File operations.
-    async fn ListDir(&self, ctx: &Context, origvolume: String, dir: StoragePath, count: isize) -> Result<Vec<String>>;
+    async fn ListDir(&self, ctx: &Ctx, origvolume: String, dir: StoragePath, count: isize) -> Result<Vec<String>>;
     async fn ReadFile(
         &self,
-        ctx: &Context,
+        ctx: &Ctx,
         p: StoragePath,
         dst: FileSlice<'_>,
         verifier: Option<&mut BitrotVerifier>,
     ) -> Result<i64>;
-    async fn AppendFile(&self, ctx: &Context, volume: String, path: String, buf: Vec<u8>) -> Result<()>;
-    async fn CreateFile(&self, ctx: &Context, origvolume: String, p: StoragePath, src: FileSource<'_>) -> Result<()>;
+    async fn AppendFile(&self, ctx: &Ctx, volume: String, path: String, buf: Vec<u8>) -> Result<()>;
+    async fn CreateFile(&self, ctx: &Ctx, origvolume: String, p: StoragePath, src: FileSource<'_>) -> Result<()>;
     async fn ReadFileStream(
         &self,
-        ctx: &Context,
+        ctx: &Ctx,
         p: StoragePath,
         offset: i64,
         length: i64,
     ) -> Result<Box<dyn AsyncRead + Unpin + Send>>;
-    async fn RenameFile(&self, ctx: &Context, mv: RenameMove) -> Result<()>;
-    async fn RenamePart(&self, ctx: &Context, mv: RenameMove, meta: Vec<u8>, skipParent: String) -> Result<()>;
+    async fn RenameFile(&self, ctx: &Ctx, mv: RenameMove) -> Result<()>;
+    async fn RenamePart(&self, ctx: &Ctx, mv: RenameMove, meta: Vec<u8>, skipParent: String) -> Result<()>;
     async fn CheckParts(
         &self,
-        ctx: &Context,
+        ctx: &Ctx,
         volume: String,
         path: String,
         fi: FileInfo,
     ) -> Result<Box<CheckPartsResp>>;
-    async fn Delete(&self, ctx: &Context, volume: String, path: String, opts: DeleteOptions) -> Result<()>;
+    async fn Delete(&self, ctx: &Ctx, volume: String, path: String, opts: DeleteOptions) -> Result<()>;
     async fn VerifyFile(
         &self,
-        ctx: &Context,
+        ctx: &Ctx,
         volume: String,
         path: String,
         fi: FileInfo,
     ) -> Result<Box<CheckPartsResp>>;
-    async fn StatInfoFile(&self, ctx: &Context, volume: String, path: String, glob: bool) -> Result<Vec<StatInfo>>;
+    async fn StatInfoFile(&self, ctx: &Ctx, volume: String, path: String, glob: bool) -> Result<Vec<StatInfo>>;
     async fn ReadParts(
         &self,
-        ctx: &Context,
+        ctx: &Ctx,
         bucket: String,
         partMetaPaths: Vec<String>,
     ) -> Result<Vec<Option<Box<ObjectPartInfo>>>>;
-    async fn CleanAbandonedData(&self, ctx: &Context, volume: String, path: String) -> Result<()>;
+    async fn CleanAbandonedData(&self, ctx: &Ctx, volume: String, path: String) -> Result<()>;
 
     // Write all data, syncs the data to disk.
     // Should be used for smaller payloads.
-    async fn WriteAll(&self, ctx: &Context, volume: String, path: String, b: Vec<u8>) -> Result<()>;
+    async fn WriteAll(&self, ctx: &Ctx, volume: String, path: String, b: Vec<u8>) -> Result<()>;
 
     // Read all.
-    async fn ReadAll(&self, ctx: &Context, volume: String, path: String) -> Result<Vec<u8>>;
+    async fn ReadAll(&self, ctx: &Ctx, volume: String, path: String) -> Result<Vec<u8>>;
     fn GetDiskLoc(&self) -> (isize, isize, isize); // Retrieve location indexes.
 
     // Go type assertion `disk.(*xlStorageDiskIDCheck)`: an implementation that wants to be found by

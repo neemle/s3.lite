@@ -10,7 +10,7 @@ use crate::internal::hash;
 use crate::internal::http as xhttp;
 use crate::internal::logger;
 use crate::pkg::policy;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::xml as xml;
 use crate::vendor::net_http as http;
 use crate::vendor::net_url as url;
@@ -241,7 +241,7 @@ pub fn cleanReservedKeys(metadata: &HashMap<String, String>) -> HashMap<String, 
 }
 
 // generates an ListBucketVersions response for the said bucket with other enumerated options.
-pub async fn generateListVersionsResponse(ctx: &Context, bucket: &str, prefix: &str, marker: &str, versionIDMarker: &str, delimiter: &str, encodingType: &str, maxKeys: i64, resp: ListObjectVersionsInfo, metadata: Option<&metaCheckFn>) -> ListVersionsResponse {
+pub async fn generateListVersionsResponse(ctx: &Ctx, bucket: &str, prefix: &str, marker: &str, versionIDMarker: &str, delimiter: &str, encodingType: &str, maxKeys: i64, resp: ListObjectVersionsInfo, metadata: Option<&metaCheckFn>) -> ListVersionsResponse {
     let mut versions: Vec<ObjectVersion> = Vec::with_capacity(resp.Objects.len());
 
     let owner = Owner {

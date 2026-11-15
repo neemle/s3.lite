@@ -5,10 +5,10 @@ use crate::prelude::*;
 use crate::internal::http as xhttp;
 use crate::vendor::errors; // Go stdlib errors: Is
 use crate::vendor::net_url as url; // net/url
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 
 /// Writes S3 compatible copy part range error.
-pub fn writeCopyPartErr(ctx: &Context, w: &mut dyn xhttp::ResponseWriter, err: &Error, url: &url::URL) {
+pub fn writeCopyPartErr(ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter, err: &Error, url: &url::URL) {
     if s3lite_errkit::has(err, &RequestError::InvalidRange) {
         writeErrorResponse(ctx, w, errorCodes.ToAPIErr(ErrInvalidCopyPartRange), url);
         return;

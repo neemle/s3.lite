@@ -1,5 +1,6 @@
 //! ConsoleBackend implemented over the object-layer port. The composition root injects how to
 //! obtain the (late-initialised) object layer and the root credentials, so this adapter reads no globals.
+use s3lite_ctx::Ctx;
 use super::layer::Layer;
 use crate::console::backend::*;
 use crate::ports::object::ObjectLayer;
@@ -17,7 +18,7 @@ pub struct ObjectLayerBackend {
     objects: ObjectLayerFn,
     creds: CredsFn,
     endpoint: String,
-    ctx: context::Context,
+    ctx: Ctx,
 }
 
 /// constant_time_eq compares secrets without an early exit.
@@ -31,7 +32,7 @@ fn constant_time_eq(a: &str, b: &str) -> bool {
 }
 
 impl ObjectLayerBackend {
-    pub fn new(objects: ObjectLayerFn, creds: CredsFn, endpoint: String, ctx: context::Context) -> ObjectLayerBackend {
+    pub fn new(objects: ObjectLayerFn, creds: CredsFn, endpoint: String, ctx: Ctx) -> ObjectLayerBackend {
         ObjectLayerBackend { objects, creds, endpoint, ctx }
     }
 

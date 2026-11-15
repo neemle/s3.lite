@@ -5,8 +5,7 @@ use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
 use parking_lot::RwLock as RWMutex;
 use rand::Rng;
-use crate::vendor::context;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::vendor::singleflight;
 use crate::vendor::errors;
 use crate::madmin;
@@ -134,7 +133,7 @@ pub struct bucketMetadataUpdate {
 }
 
 impl BucketMetadataSys {
-    pub async fn updateAndParse(&self, ctx: &Context, bucket: &str, configFile: &str, configData: Vec<u8>, parse: bool, lifecycleDelete: bool) -> Result<crate::domain::kernel::gotime::Time> {
+    pub async fn updateAndParse(&self, ctx: &Ctx, bucket: &str, configFile: &str, configData: Vec<u8>, parse: bool, lifecycleDelete: bool) -> Result<crate::domain::kernel::gotime::Time> {
         let (result, err) = self.updateAndParseMetadata(ctx, bucket, configFile, configData, parse, lifecycleDelete, None).await;
         match err {
             Some(e) => Err(e),
@@ -143,7 +142,7 @@ impl BucketMetadataSys {
     }
 
     // TODO(port): Go returns (result, err) with both populated; Rust returns (result, Option<Error>).
-    pub async fn updateAndParseMetadata(&self, ctx: &Context, bucket: &str, configFile: &str, mut configData: Vec<u8>, mut parse: bool, lifecycleDelete: bool, sourceTime: Option<crate::domain::kernel::gotime::Time>) -> (bucketMetadataUpdate, Option<Error>) {
+    pub async fn updateAndParseMetadata(&self, ctx: &Ctx, bucket: &str, configFile: &str, mut configData: Vec<u8>, mut parse: bool, lifecycleDelete: bool, sourceTime: Option<crate::domain::kernel::gotime::Time>) -> (bucketMetadataUpdate, Option<Error>) {
         let mut result = bucketMetadataUpdate::default();
         let objAPI = newObjectLayerFn();
         if objAPI.is_none() {
@@ -252,7 +251,7 @@ impl BucketMetadataSys {
         (result, None)
     }
 
-    pub async fn save(&self, ctx: &Context, mut meta: BucketMetadata) -> Result<()> {
+    pub async fn save(&self, ctx: &Ctx, mut meta: BucketMetadata) -> Result<()> {
         let objAPI = newObjectLayerFn();
         if objAPI.is_none() {
             return Err(PeerError::ServerNotInitialized.into());
@@ -271,7 +270,7 @@ impl BucketMetadataSys {
 
     // saveMetadata persists and publishes metadata locally. Callers performing a
     // read-modify-write must hold metadata.lock and release it before peer fan-out.
-    pub async fn saveMetadata(&self, ctx: &Context, objAPI: &Arc<dyn ObjectLayer>, meta: &mut BucketMetadata) -> Result<()> {
+    pub async fn saveMetadata(&self, ctx: &Ctx, objAPI: &Arc<dyn ObjectLayer>, meta: &mut BucketMetadata) -> Result<()> {
         // A writer may have queued for metadata.lock before DeleteBucket completed.
         // Recheck the physical bucket under that lock, before recreating metadata.
         objAPI.GetBucketInfo(ctx, &meta.Name, BucketOptions { NoMetadata: true, ..Default::default() }).await?;
@@ -281,7 +280,7 @@ impl BucketMetadataSys {
     }
 }
 
-pub async fn lockBucketMetadata(ctx: &Context, objectAPI: &Arc<dyn ObjectLayer>, bucket: &str) -> Result<(Context, Box<dyn FnOnce() + Send>)> {
+pub async fn lockBucketMetadata(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, bucket: &str) -> Result<(Ctx, Box<dyn FnOnce() + Send>)> {
     lockBucketMetadataWithTimeout(ctx, objectAPI, bucket, &globalOperationTimeout).await
 }
 
@@ -293,28 +292,29 @@ pub async fn lockBucketMetadata(ctx: &Context, objectAPI: &Arc<dyn ObjectLayer>,
 // receiver and is therefore invisible to an injected object layer.
 pub static lockBucketMetadataAcquireHook: Lazy<arc_swap::ArcSwapOption<Box<dyn Fn(&str) + Send + Sync>>> = Lazy::new(|| arc_swap::ArcSwapOption::empty());
 
-pub async fn lockBucketMetadataWithTimeout(ctx: &Context, objectAPI: &Arc<dyn ObjectLayer>, bucket: &str, timeout: &dynamicTimeout) -> Result<(Context, Box<dyn FnOnce() + Send>)> {
+pub async fn lockBucketMetadataWithTimeout(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, bucket: &str, timeout: &dynamicTimeout) -> Result<(Ctx, Box<dyn FnOnce() + Send>)> {
     let lock = objectAPI.NewNSLock(sysMetaBucket, &[&pathJoin(&[bucketMetaPrefix, bucket, "metadata.lock"])]);
     if let Some(hook) = lockBucketMetadataAcquireHook.load_full() {
         (*hook)(bucket);
     }
     let lkctx = lock.GetLock(ctx, timeout).await?;
-    let ctx = context::WithValue(&lkctx.Context(), bucketMetadataLockContextKey {}, bucket.to_string());
+    let ctx = lkctx.Context().with_value(bucketMetadataLockedBucket(bucket.to_string()));
     Ok((ctx, Box::new(move || lock.Unlock(lkctx))))
 }
 
-#[derive(Clone, Copy, Default, PartialEq, Eq, Hash, Debug)]
-pub struct bucketMetadataLockContextKey {}
+/// Context value: the bucket whose metadata lock the context holds.
+#[derive(Clone, Debug)]
+pub struct bucketMetadataLockedBucket(pub String);
 
-pub fn bucketMetadataLockHeld(ctx: &Context, bucket: &str) -> bool {
-    let lockedBucket: String = context::Value::<bucketMetadataLockContextKey, String>(ctx, bucketMetadataLockContextKey {}).unwrap_or_default();
+pub fn bucketMetadataLockHeld(ctx: &Ctx, bucket: &str) -> bool {
+    let lockedBucket = ctx.value::<bucketMetadataLockedBucket>().map(|b| b.0).unwrap_or_default();
     lockedBucket == bucket
 }
 
 impl BucketMetadataSys {
     // Delete delete the bucket metadata for the specified bucket.
     // must be used by all callers instead of using Update() with nil configData.
-    pub async fn Delete(&self, ctx: &Context, bucket: &str, configFile: &str) -> Result<crate::domain::kernel::gotime::Time> {
+    pub async fn Delete(&self, ctx: &Ctx, bucket: &str, configFile: &str) -> Result<crate::domain::kernel::gotime::Time> {
         self.updateAndParse(ctx, bucket, configFile, Vec::new(), false, configFile == bucketLifecycleConfig).await
     }
 }

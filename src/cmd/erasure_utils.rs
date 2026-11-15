@@ -2,7 +2,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::reedsolomon; // github.com/klauspost/reedsolomon
 use base64::Engine;
 use tokio::io::{AsyncWrite, AsyncWriteExt};
@@ -19,7 +19,7 @@ pub fn getDataBlockLen(enBlocks: &[Vec<u8>], dataBlocks: usize) -> usize {
 
 // Writes all the data blocks from encoded blocks until requested
 // outSize length. Provides a way to skip bytes until the offset.
-pub async fn writeDataBlocks(ctx: &Context, dst: &mut (dyn AsyncWrite + Unpin + Send), enBlocks: &[Vec<u8>], dataBlocks: usize, mut offset: i64, length: i64) -> Result<i64> {
+pub async fn writeDataBlocks(ctx: &Ctx, dst: &mut (dyn AsyncWrite + Unpin + Send), enBlocks: &[Vec<u8>], dataBlocks: usize, mut offset: i64, length: i64) -> Result<i64> {
     // Offset and out size cannot be negative.
     if offset < 0 || length < 0 {
         return Err(StorageError::Unexpected.into());

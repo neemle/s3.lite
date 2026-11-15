@@ -161,7 +161,7 @@ pub fn lookupAuditWebhookConfig(scfg: &config::Config, mut cfg: Config) -> Resul
 }
 
 // LookupConfigForSubSys - lookup logger config, override with ENVs if set, for the given sub-system
-pub fn LookupConfigForSubSys(ctx: &Context, scfg: &config::Config, subSys: &str) -> Result<Config> {
+pub fn LookupConfigForSubSys(ctx: &Ctx, scfg: &config::Config, subSys: &str) -> Result<Config> {
     let mut cfg = Config::default();
     if subSys == config::LoggerWebhookSubSys {
         cfg = lookupLegacyConfigForSubSys(ctx, config::LoggerWebhookSubSys);
@@ -177,7 +177,7 @@ pub fn LookupConfigForSubSys(ctx: &Context, scfg: &config::Config, subSys: &str)
 }
 
 // ValidateSubSysConfig - validates logger related config of given sub-system
-pub fn ValidateSubSysConfig(ctx: &Context, scfg: &config::Config, subSys: &str) -> Result<()> {
+pub fn ValidateSubSysConfig(ctx: &Ctx, scfg: &config::Config, subSys: &str) -> Result<()> {
     // Lookup for legacy environment variables first
     LookupConfigForSubSys(ctx, scfg, subSys)?;
     Ok(())

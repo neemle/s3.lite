@@ -3,7 +3,6 @@ use super::super::*;
 use crate::prelude::*;
 use once_cell::sync::Lazy;
 use chrono::{DateTime, Utc};
-use crate::vendor::context::{self, Context};
 use crate::madmin;
 use super::*;
 

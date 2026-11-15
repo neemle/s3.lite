@@ -1,5 +1,6 @@
 //! PORT OF go-src/internal/event/target/webhook.go (316 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_ctx::Ctx;
 use super::*;
 use crate::prelude::*;
 use crate::internal::event;
@@ -247,7 +248,7 @@ impl WebhookTarget {
         if args.ClientCert != "" && args.ClientKey != "" {
             // certs.NewManager(ctx, cert, key, tls.LoadX509KeyPair); ReloadOnSignal(SIGHUP);
             // transport.TLSClientConfig.GetClientCertificate = manager.GetClientCertificate
-            let manager = crate::pkg::certs::NewManager(&crate::vendor::context::Background(), &args.ClientCert, &args.ClientKey, crate::internal::config::LoadX509KeyPair)?;
+            let manager = crate::pkg::certs::NewManager(&Ctx::background(), &args.ClientCert, &args.ClientKey, crate::internal::config::LoadX509KeyPair)?;
             #[cfg(unix)]
             manager.ReloadOnSignal(libc::SIGHUP); // allow reloads upon SIGHUP
             let getCert: crate::internal::http::GetClientCertificateFunc = {

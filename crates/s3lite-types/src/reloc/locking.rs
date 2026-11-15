@@ -2,7 +2,7 @@
 //! variadic-objects adapter of `NewNSLock`. Pure data and a conversion trait, no lock implementation.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
-use s3lite_gostd::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use std::sync::Arc;
 
 /// Go's variadic `objects ...string`: accepts `&str`, `&String`, `&[&str]`, `&Vec<String>`, ...
@@ -43,19 +43,19 @@ impl<T: NsObjects + ?Sized> NsObjects for &T {
 /// LockContext lock context holds the lock backed context and canceler for the context.
 #[derive(Clone)]
 pub struct LockContext {
-    pub ctx: Context,
+    pub ctx: Ctx,
     pub cancel: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
 impl Default for LockContext {
     fn default() -> Self {
-        LockContext { ctx: context::Background(), cancel: None }
+        LockContext { ctx: Ctx::background(), cancel: None }
     }
 }
 
 impl LockContext {
     /// Context returns lock context
-    pub fn Context(&self) -> Context {
+    pub fn Context(&self) -> Ctx {
         self.ctx.clone()
     }
 

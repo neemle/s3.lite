@@ -12,7 +12,7 @@ use crate::madmin;
 use crate::pkg::net as xnet;
 use crate::pkg::sync::errgroup;
 use crate::pkg::workers;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use super::*;
 
  // github.com/klauspost/compress/zip
@@ -97,7 +97,7 @@ impl NotificationGroup {
     //
     // The first call to return a non-nil error will be
     // collected in errs slice and returned by Wait().
-    pub async fn Go<F>(&self, ctx: &Context, f: F, index: usize, addr: xnet::Host)
+    pub async fn Go<F>(&self, ctx: &Ctx, f: F, index: usize, addr: xnet::Host)
     where
         F: Fn() -> BoxFuture<'static, Result<()>> + Send + Sync + 'static,
     {

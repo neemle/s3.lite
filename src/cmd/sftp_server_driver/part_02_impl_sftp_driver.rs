@@ -5,7 +5,7 @@ use std::sync::atomic::Ordering;
 use std::time::Instant;
 use async_trait::async_trait;
 use parking_lot::Mutex as PLMutex;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::os;
 use crate::domain::kernel::pathx;
 use crate::vendor::sftp;
@@ -112,8 +112,8 @@ impl sftpDriver {
                     return Err(anyhow!("deleting all buckets not allowed"));
                 }
 
-                let (cctx, cancel) = context::WithCancel(&context::Background());
-                let _cancel = scopeguard::guard((), |_| cancel());
+                let cctx = Ctx::background().child(); let cancel = cctx.clone();
+                let _cancel = scopeguard::guard((), |_| cancel.cancel());
 
                 if prefix == "" {
                     // if all objects are not deleted yet this call may fail.
@@ -148,7 +148,7 @@ impl sftpDriver {
                 }
 
                 // Call RemoveObjects API
-                let mut errCh = clnt.RemoveObjects(&context::Background(), &bucket, objectsCh_rx, s3c::RemoveObjectsOptions::default());
+                let mut errCh = clnt.RemoveObjects(&Ctx::background(), &bucket, objectsCh_rx, s3c::RemoveObjectsOptions::default());
                 while let Some(err) = errCh.recv().await {
                     if let Some(e) = err.Err {
                         return Err(e);
@@ -163,7 +163,7 @@ impl sftpDriver {
                     return Err(anyhow!("bucket name cannot be empty"));
                 }
 
-                return clnt.RemoveObject(&context::Background(), &bucket, &object, s3c::RemoveObjectOptions::default()).await;
+                return clnt.RemoveObject(&Ctx::background(), &bucket, &object, s3c::RemoveObjectOptions::default()).await;
             }
 
             "Mkdir" => {
@@ -173,12 +173,12 @@ impl sftpDriver {
                 }
 
                 if prefix == "" {
-                    return clnt.MakeBucket(&context::Background(), &bucket, s3c::MakeBucketOptions { Region: globalSite.read().Region(), ..Default::default() }).await;
+                    return clnt.MakeBucket(&Ctx::background(), &bucket, s3c::MakeBucketOptions { Region: globalSite.read().Region(), ..Default::default() }).await;
                 }
 
                 let dirPath = buildSrvDir(&prefix);
 
-                clnt.PutObject(&context::Background(), &bucket, &dirPath, Box::new(std::io::Cursor::new(Vec::<u8>::new())), 0,
+                clnt.PutObject(&Ctx::background(), &bucket, &dirPath, Box::new(std::io::Cursor::new(Vec::<u8>::new())), 0,
                     s3c::PutObjectOptions { DisableContentSha256: true, ..Default::default() },
                 ).await?;
                 return Ok(());
@@ -302,7 +302,7 @@ impl sftpDriver {
                 }
 
                 if object == "" {
-                    let ok = clnt.BucketExists(&context::Background(), &bucket).await?;
+                    let ok = clnt.BucketExists(&Ctx::background(), &bucket).await?;
                     if !ok {
                         return Err(os::ErrNotExist.clone().into());
                     }
@@ -313,7 +313,7 @@ impl sftpDriver {
                     })])));
                 }
 
-                let objInfo = match clnt.StatObject(&context::Background(), &bucket, &object, s3c::StatObjectOptions::default()).await {
+                let objInfo = match clnt.StatObject(&Ctx::background(), &bucket, &object, s3c::StatObjectOptions::default()).await {
                     Ok(i) => i,
                     Err(err) => {
                         if s3c::ToErrorResponse(&err).Code == "NoSuchKey" {

@@ -53,10 +53,10 @@ fn hooks() {
     });
 }
 
-fn ctx_with_request_info() -> logger::Context {
+fn ctx_with_request_info() -> logger::Ctx {
     let req = NewReqInfo("", "", "", "", "GetObject", "photos", "cat.jpg");
     req.AppendTags("pool", "1");
-    SetReqInfo(ctx(), req)
+    SetReqInfo(&ctx(), req)
 }
 
 #[test]

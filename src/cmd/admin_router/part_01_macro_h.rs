@@ -107,7 +107,7 @@ pub fn adminMiddleware(f: http::HandlerFunc, flags: &[hFlag]) -> http::HandlerFu
             if !hFlag_Has(handlerFlags, noObjLayerFlag) {
                 let objectAPI = newObjectLayerFn();
                 if objectAPI.is_none() || globalNotificationSys.is_none() {
-                    writeErrorResponseJSON(r.Context(), &mut w, errorCodes.ToAPIErr(ErrServerNotInitialized), r.URL());
+                    writeErrorResponseJSON(&r.Context(), &mut w, errorCodes.ToAPIErr(ErrServerNotInitialized), r.URL());
                     return;
                 }
             }

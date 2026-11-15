@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use crate::domain::kernel::pathx;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::internal::ioutil as xioutil;
 use crate::pkg::console;
 use futures::future::BoxFuture;
@@ -14,7 +14,7 @@ use super::*;
 // called, so recovery never holds an object lock while waiting for input.
 // TODO(port): resolve gets cloned entries rather than pointers into top; resolve is async (BoxFuture) since it does I/O.
 pub async fn mergeEntryChannelsWithResolver<'r>(
-    ctx: &Context,
+    ctx: &Ctx,
     in_: &mut Vec<Receiver<metaCacheEntry>>,
     out: Sender<metaCacheEntry>,
     readQuorum: i32,
@@ -37,8 +37,8 @@ pub async fn mergeEntryChannelsWithResolver<'r>(
                 haveBuffered = false;
             } else {
                 tokio::select! {
-                    _ = ctx.Done() => {
-                        return Err(ctx.Err().unwrap_or_else(|| anyhow!("context canceled")));
+                    _ = ctx.cancelled() => {
+                        return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
                     }
                     entry = in_[0].recv() => {
                         match entry {
@@ -60,8 +60,8 @@ pub async fn mergeEntryChannelsWithResolver<'r>(
                     return Err(anyhow::Error::new(RequestError::InvalidArgument));
                 }
                 tokio::select! {
-                    _ = ctx.Done() => {
-                        return Err(ctx.Err().unwrap_or_else(|| anyhow!("context canceled")));
+                    _ = ctx.cancelled() => {
+                        return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
                     }
                     entry = in_[0].recv() => {
                         match entry {
@@ -96,8 +96,8 @@ pub async fn mergeEntryChannelsWithResolver<'r>(
                 }
             }
             tokio::select! {
-                _ = ctx.Done() => {
-                    return Err(ctx.Err().unwrap_or_else(|| anyhow!("context canceled")));
+                _ = ctx.cancelled() => {
+                    return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
                 }
                 r = out.send(v) => {
                     if r.is_err() {
@@ -208,8 +208,8 @@ pub async fn mergeEntryChannelsWithResolver<'r>(
                 if resolved.name > last {
                     let name = resolved.name.clone();
                     tokio::select! {
-                        _ = ctx.Done() => {
-                            return Err(ctx.Err().unwrap_or_else(|| anyhow!("context canceled")));
+                        _ = ctx.cancelled() => {
+                            return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
                         }
                         r = out.send(resolved) => {
                             if r.is_err() {
@@ -281,8 +281,8 @@ pub async fn mergeEntryChannelsWithResolver<'r>(
         if best_name > last {
             let best = top[bestIdx].as_ref().unwrap().clone();
             tokio::select! {
-                _ = ctx.Done() => {
-                    return Err(ctx.Err().unwrap_or_else(|| anyhow!("context canceled")));
+                _ = ctx.cancelled() => {
+                    return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
                 }
                 r = out.send(best) => {
                     if r.is_err() {

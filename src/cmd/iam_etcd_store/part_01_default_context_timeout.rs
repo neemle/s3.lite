@@ -6,7 +6,6 @@ use once_cell::sync::Lazy;
 use crate::s3_client::pkg::set;
 use crate::internal::config;
 use crate::internal::kms;
-use crate::vendor::context::{self, Context};
 use crate::domain::kernel::pathx;
 use crate::vendor::etcd;
 use crate::vendor::etcd::mvccpb;

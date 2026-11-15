@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 use chrono::{DateTime, Utc};
 use futures::future::join_all;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::madmin;
 use crate::s3_client::pkg::set;
 use crate::s3_client::pkg::tags;
@@ -23,7 +23,7 @@ use super::*;
 impl erasureServerPools {
     // NOTE: Go returns (PoolObjInfo, []poolErrs, error) and callers use the first two values
     // even when the error is non-nil, so the error is returned as an Option in a 3-tuple.
-    pub async fn getPoolInfoExistingWithOpts(&self, ctx: &Context, bucket: &str, object: &str, opts: ObjectOptions) -> (PoolObjInfo, Vec<poolErrs>, Option<Error>) {
+    pub async fn getPoolInfoExistingWithOpts(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> (PoolObjInfo, Vec<poolErrs>, Option<Error>) {
         let noReadQuorumPools: Vec<poolErrs> = Vec::new();
         let mut poolObjInfos: Vec<PoolObjInfo> = Vec::with_capacity(self.serverPools.len());
         let mut poolOpts: Vec<ObjectOptions> = Vec::with_capacity(self.serverPools.len());
@@ -137,7 +137,7 @@ impl erasureServerPools {
         errs
     }
 
-    pub async fn getPoolIdxExistingWithOpts(&self, ctx: &Context, bucket: &str, object: &str, opts: ObjectOptions) -> Result<i32> {
+    pub async fn getPoolIdxExistingWithOpts(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<i32> {
         let (pinfo, _, err) = self.getPoolInfoExistingWithOpts(ctx, bucket, object, opts).await;
         if let Some(err) = err {
             return Err(err);
@@ -150,7 +150,7 @@ impl erasureServerPools {
     // If the object does not exist ObjectNotFound error is returned.
     // If any other error is found, it is returned.
     // The check is skipped if there is only one pool, and 0, nil is always returned in that case.
-    pub async fn getPoolIdxExistingNoLock(&self, ctx: &Context, bucket: &str, object: &str) -> Result<i32> {
+    pub async fn getPoolIdxExistingNoLock(&self, ctx: &Ctx, bucket: &str, object: &str) -> Result<i32> {
         self.getPoolIdxExistingWithOpts(ctx, bucket, object, ObjectOptions {
             NoLock: true,
             SkipDecommissioned: true,
@@ -159,7 +159,7 @@ impl erasureServerPools {
         }).await
     }
 
-    pub async fn getPoolIdxNoLock(&self, ctx: &Context, bucket: &str, object: &str, size: i64) -> Result<i32> {
+    pub async fn getPoolIdxNoLock(&self, ctx: &Ctx, bucket: &str, object: &str, size: i64) -> Result<i32> {
         let mut idx = -1;
         match self.getPoolIdxExistingNoLock(ctx, bucket, object).await {
             Ok(i) => idx = i,
@@ -180,13 +180,13 @@ impl erasureServerPools {
     // getPoolIdx returns the found previous object and its corresponding pool idx,
     // if none are found falls back to most available space pool, this function is
     // designed to be only used by PutObject, CopyObject (newObject creation) and NewMultipartUpload.
-    pub async fn getPoolIdx(&self, ctx: &Context, bucket: &str, object: &str, size: i64) -> Result<i32> {
+    pub async fn getPoolIdx(&self, ctx: &Ctx, bucket: &str, object: &str, size: i64) -> Result<i32> {
         self.getWritePoolIdx(ctx, bucket, object, size, false).await
     }
 
     // getWritePoolIdx keeps the write-allocation policy when the caller already
     // holds the pools-layer object lock and must not reacquire a set read lock.
-    pub async fn getWritePoolIdx(&self, ctx: &Context, bucket: &str, object: &str, size: i64, noLock: bool) -> Result<i32> {
+    pub async fn getWritePoolIdx(&self, ctx: &Ctx, bucket: &str, object: &str, size: i64, noLock: bool) -> Result<i32> {
         let (pinfo, _, err) = self.getPoolInfoExistingWithOpts(ctx, bucket, object, ObjectOptions {
             NoLock: noLock,
             SkipDecommissioned: true,
@@ -212,7 +212,7 @@ impl erasureServerPools {
         Ok(idx)
     }
 
-    pub async fn Shutdown(&self, ctx: &Context) -> Result<()> {
+    pub async fn Shutdown(&self, ctx: &Ctx) -> Result<()> {
         let futs = self.serverPools.iter().map(|p| p.Shutdown(ctx));
         let errs = join_all(futs).await;
 
@@ -257,7 +257,7 @@ impl erasureServerPools {
         b
     }
 
-    pub async fn LocalStorageInfo(&self, ctx: &Context, metrics: bool) -> StorageInfo {
+    pub async fn LocalStorageInfo(&self, ctx: &Ctx, metrics: bool) -> StorageInfo {
         let mut storageInfo = StorageInfo::default();
 
         let futs = self.serverPools.iter().map(|p| p.LocalStorageInfo(ctx, metrics));
@@ -271,7 +271,7 @@ impl erasureServerPools {
         storageInfo
     }
 
-    pub async fn StorageInfo(&self, ctx: &Context, metrics: bool) -> StorageInfo {
+    pub async fn StorageInfo(&self, ctx: &Ctx, metrics: bool) -> StorageInfo {
         globalNotificationSys.StorageInfo(ctx, self, metrics).await
     }
 }

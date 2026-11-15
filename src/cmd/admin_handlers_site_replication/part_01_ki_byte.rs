@@ -7,7 +7,7 @@ use crate::vendor::mux;
 use crate::vendor::net_http::{self, Request};
 use crate::vendor::time as gotime;
 use crate::madmin;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::internal::http as xhttp;
 use crate::internal::ioutil as xioutil;
 use crate::pkg::policy;
@@ -321,7 +321,7 @@ impl adminAPIHandlers {
     }
 }
 
-pub fn parseJSONBody<T: serde::de::DeserializeOwned>(ctx: &Context, body: &mut dyn Read, v: &mut T, encryptionKey: &str) -> Result<()> {
+pub fn parseJSONBody<T: serde::de::DeserializeOwned>(ctx: &Ctx, body: &mut dyn Read, v: &mut T, encryptionKey: &str) -> Result<()> {
     let mut data = Vec::new();
     if let Err(err) = body.read_to_end(&mut data) {
         return Err(anyhow::Error::new(SRError {

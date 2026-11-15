@@ -12,12 +12,12 @@ use crate::madmin;
 use crate::pkg::net as xnet;
 use crate::pkg::sync::errgroup;
 use crate::pkg::workers;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use super::*;
 
 impl NotificationSys {
     // StorageInfo returns disk information across all peers
-    pub async fn StorageInfo(&self, ctx: &Context, objLayer: &dyn ObjectLayer, metrics: bool) -> StorageInfo {
+    pub async fn StorageInfo(&self, ctx: &Ctx, objLayer: &dyn ObjectLayer, metrics: bool) -> StorageInfo {
         let sys = self;
         let mut storageInfo = StorageInfo::default();
         let replies: Arc<Mutex<Vec<StorageInfo>>> = Arc::new(Mutex::new((0..sys.peerClients.len()).map(|_| StorageInfo::default()).collect()));
@@ -59,7 +59,7 @@ impl NotificationSys {
     }
 
     // ServerInfo - calls ServerInfo RPC call on all peers.
-    pub async fn ServerInfo(&self, ctx: &Context, metrics: bool) -> Vec<madmin::ServerProperties> {
+    pub async fn ServerInfo(&self, ctx: &Ctx, metrics: bool) -> Vec<madmin::ServerProperties> {
         let sys = self;
         let reply: Arc<Mutex<Vec<madmin::ServerProperties>>> = Arc::new(Mutex::new((0..sys.peerClients.len()).map(|_| madmin::ServerProperties::default()).collect()));
         let mut wg = tokio::task::JoinSet::new();
@@ -72,7 +72,7 @@ impl NotificationSys {
                 let client = client.clone();
                 async move {
                     let idx = i;
-                    let (ctx, cancel) = context::WithTimeout(&ctx2, Duration::from_secs(10));
+                    let ctx = ctx2.with_timeout(Duration::from_secs(10));
                     let info = match client.ServerInfo(&ctx, metrics).await {
                         Ok(info) => info,
                         Err(_) => {
@@ -84,7 +84,7 @@ impl NotificationSys {
                         }
                     };
                     reply2.lock().unwrap()[idx] = info;
-                    cancel();
+                    ctx.cancel();
                 }
             });
         }

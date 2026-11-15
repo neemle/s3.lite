@@ -4,7 +4,7 @@ use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use futures::future::BoxFuture;
 use futures::StreamExt;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::madmin;
 use crate::internal::bucket::lifecycle;
 use crate::internal::http as xhttp;
@@ -21,9 +21,9 @@ use super::*;
 
 
 // Go ctx.Err(): the context here is a CancellationToken
-pub(super) fn ctx_Err(ctx: &Context) -> Option<Error> {
+pub(super) fn ctx_Err(ctx: &Ctx) -> Option<Error> {
     if ctx.is_cancelled() {
-        Some(crate::vendor::context::Canceled.clone_err())
+        Some(anyhow::Error::from(s3lite_ctx::CtxError::Canceled))
     } else {
         None
     }
@@ -49,7 +49,7 @@ impl erasureServerPools {
     // objectPoolInfos reads the addressed version in every pool, including pools
     // draining their contents. The caller must hold the pools-layer object lock.
     // An unreadable pool may contain a newer version or metadata; it is not absence.
-    pub async fn objectPoolInfos(&self, ctx: &Context, bucket: &str, object: &str, opts: ObjectOptions) -> Result<Vec<PoolObjInfo>> {
+    pub async fn objectPoolInfos(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<Vec<PoolObjInfo>> {
         let mut opts = opts;
         opts.NoLock = true;
         opts.CheckPrecondFn = None;
@@ -98,7 +98,7 @@ impl erasureServerPools {
     // evaluating the condition. The caller must hold the pools-layer object lock
     // and, once the condition is accepted, clear the callback so the destination
     // does not evaluate it again against its local copy.
-    pub async fn checkCurrentPreconditions(&self, ctx: &Context, bucket: &str, object: &str, opts: &ObjectOptions) -> Result<()> {
+    pub async fn checkCurrentPreconditions(&self, ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions) -> Result<()> {
         let r = self.objectPoolInfos(ctx, bucket, object, ObjectOptions {
             VersionID: "".to_string(), // Compare the current object, not the write's version.
             Versioned: opts.Versioned,
@@ -134,12 +134,12 @@ impl erasureServerPools {
     // pools-layer object lock, the returned resolver serves the set layer's
     // reconciliation of this version from the same reads. Without opts.NoLock
     // it takes the read lock itself.
-    pub async fn checkDataMovementCopies(&self, ctx: &Context, bucket: &str, object: &str, opts: ObjectOptions) -> Result<GetObjectInfoFn> {
+    pub async fn checkDataMovementCopies(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<GetObjectInfoFn> {
         if time_IsZero(&opts.MTime) {
             // The set layer would stamp the moved copy as the newest one.
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
-        let mut ctx_owned: Context = ctx.clone();
+        let mut ctx_owned: Ctx = ctx.clone();
         let mut held: Option<(Arc<dyn RWLocker>, LockContext)> = None;
         if !opts.NoLock {
             let lk = self.NewNSLock(bucket, object);
@@ -191,7 +191,7 @@ impl erasureServerPools {
             let object = object.to_string();
             let copies = Arc::new(copies);
             let err: Arc<Option<Error>> = Arc::new(err);
-            let resolver: GetObjectInfoFn = Arc::new(move |ctx: Context, b: String, o: String, ropts: ObjectOptions| -> BoxFuture<'static, Result<ObjectInfo>> {
+            let resolver: GetObjectInfoFn = Arc::new(move |ctx: Ctx, b: String, o: String, ropts: ObjectOptions| -> BoxFuture<'static, Result<ObjectInfo>> {
                 let (z, bucket, object, versionID, copies, err) = (z.clone(), bucket.clone(), object.clone(), versionID.clone(), copies.clone(), err.clone());
                 Box::pin(async move {
                     let mut ropts = ropts;

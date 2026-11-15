@@ -6,7 +6,7 @@ use once_cell::sync::Lazy;
 use futures::FutureExt;
 use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
-use crate::vendor::context;
+use s3lite_ctx::Ctx;
 use crate::vendor::gob;
 use crate::vendor::mux;
 use crate::vendor::net_http as http;
@@ -43,7 +43,7 @@ impl peerRESTServer {
             return (np, grid::NewRemoteErr(Some(&anyhow!("policyName is missing"))));
         }
 
-        if let Err(err) = globalIAMSys.DeletePolicy(&context::Background(), &policyName, false).await {
+        if let Err(err) = globalIAMSys.DeletePolicy(&Ctx::background(), &policyName, false).await {
             return (np, grid::NewRemoteErr(Some(&err)));
         }
 
@@ -65,7 +65,7 @@ impl peerRESTServer {
             return (np, grid::NewRemoteErr(Some(&anyhow!("policyName is missing"))));
         }
 
-        if let Err(err) = globalIAMSys.LoadPolicy(&context::Background(), &*objAPI, &policyName).await {
+        if let Err(err) = globalIAMSys.LoadPolicy(&Ctx::background(), &*objAPI, &policyName).await {
             return (np, grid::NewRemoteErr(Some(&err)));
         }
 
@@ -94,7 +94,7 @@ impl peerRESTServer {
         };
 
         let isGroup = mss.Get(peerRESTIsGroup) == "true";
-        if let Err(err) = globalIAMSys.LoadPolicyMapping(&context::Background(), &*objAPI, &userOrGroup, userType as IAMUserType, isGroup).await {
+        if let Err(err) = globalIAMSys.LoadPolicyMapping(&Ctx::background(), &*objAPI, &userOrGroup, userType as IAMUserType, isGroup).await {
             return (np, grid::NewRemoteErr(Some(&err)));
         }
 
@@ -115,8 +115,8 @@ impl peerRESTServer {
             return (np, grid::NewRemoteErr(Some(&anyhow!("service account name is missing"))));
         }
 
-        let (ctx, cancel) = context::WithTimeout(&GlobalContext, defaultContextTimeout);
-        let _defer = scopeguard::guard((), |_| cancel());
+        let ctx = GlobalContext.with_timeout(defaultContextTimeout);
+        let _defer = scopeguard::guard((), |_| ctx.cancel());
         if let Err(err) = globalIAMSys.LoadServiceAccount(&ctx, &accessKey).await {
             return (np, grid::NewRemoteErr(Some(&err)));
         }
@@ -138,7 +138,7 @@ impl peerRESTServer {
             return (np, grid::NewRemoteErr(Some(&anyhow!("service account name is missing"))));
         }
 
-        if let Err(err) = globalIAMSys.LoadServiceAccount(&context::Background(), &accessKey).await {
+        if let Err(err) = globalIAMSys.LoadServiceAccount(&Ctx::background(), &accessKey).await {
             return (np, grid::NewRemoteErr(Some(&err)));
         }
 
@@ -160,8 +160,8 @@ impl peerRESTServer {
             return (np, grid::NewRemoteErr(Some(&anyhow!("username is missing"))));
         }
 
-        let (ctx, cancel) = context::WithTimeout(&GlobalContext, defaultContextTimeout);
-        let _defer = scopeguard::guard((), |_| cancel());
+        let ctx = GlobalContext.with_timeout(defaultContextTimeout);
+        let _defer = scopeguard::guard((), |_| ctx.cancel());
         if let Err(err) = globalIAMSys.LoadUserAfterDelete(&ctx, &accessKey).await {
             return (np, grid::NewRemoteErr(Some(&err)));
         }
@@ -196,8 +196,8 @@ impl peerRESTServer {
             userType = stsUser;
         }
 
-        let (ctx, cancel) = context::WithTimeout(&GlobalContext, defaultContextTimeout);
-        let _defer = scopeguard::guard((), |_| cancel());
+        let ctx = GlobalContext.with_timeout(defaultContextTimeout);
+        let _defer = scopeguard::guard((), |_| ctx.cancel());
         if let Err(err) = globalIAMSys.LoadUser(&ctx, &*objAPI, &accessKey, userType).await {
             return (np, grid::NewRemoteErr(Some(&err)));
         }
@@ -220,7 +220,7 @@ impl peerRESTServer {
             return (np, grid::NewRemoteErr(Some(&anyhow!("group is missing"))));
         }
 
-        let err = globalIAMSys.LoadGroup(&context::Background(), &*objAPI, &group).await;
+        let err = globalIAMSys.LoadGroup(&Ctx::background(), &*objAPI, &group).await;
         if let Err(err) = err {
             return (np, grid::NewRemoteErr(Some(&err)));
         }
@@ -301,7 +301,7 @@ impl peerRESTServer {
                 return (madminStorageInfo.NewJSON(), grid::NewRemoteErr(Some(&anyhow::Error::from(err))));
             }
         };
-        let info = objLayer.LocalStorageInfo(&context::Background(), metrics).await;
+        let info = objLayer.LocalStorageInfo(&Ctx::background(), metrics).await;
         (madminStorageInfo.NewJSONWith(Box::new(info)), None)
     }
 
@@ -320,7 +320,7 @@ impl peerRESTServer {
 
     // GetCPUsHandler - returns CPU info.
     pub async fn GetCPUsHandler(&self, _: &mut grid::MSS) -> (grid::JSON<madmin::CPUs>, Option<grid::RemoteErr>) {
-        let info = madmin::GetCPUs(&context::Background(), &globalLocalNodeName.read()).await;
+        let info = madmin::GetCPUs(&Ctx::background(), &globalLocalNodeName.read()).await;
         (madminCPUs.NewJSONWith(Box::new(info)), None)
     }
 
@@ -332,25 +332,25 @@ impl peerRESTServer {
 
     // GetPartitionsHandler - returns disk partition information.
     pub async fn GetPartitionsHandler(&self, _: &mut grid::MSS) -> (grid::JSON<madmin::Partitions>, Option<grid::RemoteErr>) {
-        let info = madmin::GetPartitions(&context::Background(), &globalLocalNodeName.read()).await;
+        let info = madmin::GetPartitions(&Ctx::background(), &globalLocalNodeName.read()).await;
         (madminPartitions.NewJSONWith(Box::new(info)), None)
     }
 
     // GetOSInfoHandler - returns operating system's information.
     pub async fn GetOSInfoHandler(&self, _: &mut grid::MSS) -> (grid::JSON<madmin::OSInfo>, Option<grid::RemoteErr>) {
-        let info = madmin::GetOSInfo(&context::Background(), &globalLocalNodeName.read()).await;
+        let info = madmin::GetOSInfo(&Ctx::background(), &globalLocalNodeName.read()).await;
         (madminOSInfo.NewJSONWith(Box::new(info)), None)
     }
 
     // GetProcInfoHandler - returns this s3.lite process information.
     pub async fn GetProcInfoHandler(&self, _: &mut grid::MSS) -> (grid::JSON<madmin::ProcInfo>, Option<grid::RemoteErr>) {
-        let info = madmin::GetProcInfo(&context::Background(), &globalLocalNodeName.read()).await;
+        let info = madmin::GetProcInfo(&Ctx::background(), &globalLocalNodeName.read()).await;
         (madminProcInfo.NewJSONWith(Box::new(info)), None)
     }
 
     // GetMemInfoHandler - returns memory information.
     pub async fn GetMemInfoHandler(&self, _: &mut grid::MSS) -> (grid::JSON<madmin::MemInfo>, Option<grid::RemoteErr>) {
-        let info = madmin::GetMemInfo(&context::Background(), &globalLocalNodeName.read()).await;
+        let info = madmin::GetMemInfo(&Ctx::background(), &globalLocalNodeName.read()).await;
         (madminMemInfo.NewJSONWith(Box::new(info)), None)
     }
 

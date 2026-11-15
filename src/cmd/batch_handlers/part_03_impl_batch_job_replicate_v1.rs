@@ -3,8 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use once_cell::sync::Lazy;
 use rand::Rng as _;
-use crate::vendor::context;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::vendor::net_http::Request;
 use crate::vendor::net_http as http;
 use crate::vendor::net_url as url;
@@ -29,7 +28,7 @@ use super::*;
 impl BatchJobReplicateV1 {
 
     // StartFromSource starts the batch replication job from remote source, resumes if there was a pending job via "job.ID"
-    pub async fn StartFromSource(&self, ctx: &Context, apiArc: Arc<dyn ObjectLayer>, job: BatchJobRequest) -> Result<()> {
+    pub async fn StartFromSource(&self, ctx: &Ctx, apiArc: Arc<dyn ObjectLayer>, job: BatchJobRequest) -> Result<()> {
         let api: &dyn ObjectLayer = &*apiArc;
         let r = Arc::new(self.clone());
         let mut riBox = Box::new(batchJobInfo {
@@ -160,15 +159,15 @@ impl BatchJobReplicateV1 {
             // one of source/target is s3, skip delete marker and all versions under the same object name.
             let s3Type = r.Target.Type == BatchJobReplicateResourceS3 || r.Source.Type == BatchJobReplicateResourceS3;
             let srvSrc = r.Source.Type == BatchJobReplicateResourceRemote;
-            let (ctx, cancelCause) = context::WithCancelCause(ctx);
-            let cancelCause: Arc<dyn Fn(Option<Error>) + Send + Sync> = Arc::new(cancelCause);
+            let ctx = ctx.child();
+            let cancelCause = ctx.clone();
             let stop = {
                 let cancelCause = cancelCause.clone();
                 Arc::new(move |err: Error| {
                     if isBatchJobAuthzError(&err) {
                         ri.get().refuse(&err);
                     }
-                    cancelCause(Some(err));
+                    cancelCause.cancel_with_cause(Some(err));
                 })
             };
             // Each run lists the source from the start and counts every locked
@@ -209,7 +208,7 @@ impl BatchJobReplicateV1 {
             let mut skipReplicate = false;
 
             while let Some(obj) = objInfoCh.recv().await {
-                if context::Cause(&ctx).is_some() {
+                if ctx.cause_err().is_some() {
                     // Refused or canceled: schedule nothing more.
                     continue;
                 }
@@ -289,7 +288,7 @@ impl BatchJobReplicateV1 {
                                 wk.Give();
                                 return;
                             }
-                            if ctx.Err().is_some() {
+                            if ctx.err().is_some() {
                                 wk.Give();
                                 return;
                             }
@@ -332,7 +331,7 @@ impl BatchJobReplicateV1 {
             wk.Wait().await;
 
             if ri.get().refused() {
-                cancelCause(None);
+                cancelCause.cancel_with_cause(None);
                 globalBatchJobsMetrics.save(&job.ID, ri.get());
                 if let Err(e) = ri.get().updateAfter(&GlobalContext, api, Duration::from_secs(0), &job).await {
                     batchLogIf(&ctx, Some(&e), &[]);
@@ -342,8 +341,8 @@ impl BatchJobReplicateV1 {
                 }
                 return Ok(());
             }
-            if let Some(cause) = context::Cause(&ctx) {
-                cancelCause(None);
+            if let Some(cause) = ctx.cause_err() {
+                cancelCause.cancel_with_cause(None);
                 if isBatchJobUnavailable(&cause) {
                     ri.get().resetReplicationAttempt();
                     return ri.get().savePaused(&ctx, api, &job, cause).await;
@@ -365,7 +364,7 @@ impl BatchJobReplicateV1 {
                 batchLogIf(&ctx, Some(&anyhow!("unable to notify {}", err)), &[]);
             }
 
-            cancelCause(None);
+            cancelCause.cancel_with_cause(None);
             if ri.get().Failed {
                 ri.get().resetReplicationAttempt();
                 retry = true; // indicate we are retrying..

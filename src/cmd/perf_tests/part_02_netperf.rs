@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 use chrono::{DateTime, Utc};
 use rand::RngCore;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::gob;
 use crate::domain::kernel::units;
 use crate::vendor::net_http as http;
@@ -19,7 +19,7 @@ use crate::internal::ioutil as xioutil;
 use crate::pkg::randreader;
 use super::*;
 
-pub async fn netperf(ctx: &Context, duration: Duration) -> madmin::NetperfNodeResult {
+pub async fn netperf(ctx: &Ctx, duration: Duration) -> madmin::NetperfNodeResult {
     let mut r = netperfReader { n: AtomicU64::new(0), eof: tokio_util::sync::CancellationToken::new(), buf: Vec::new() };
     r.buf = vec![0u8; 128 * units::KIB as usize];
     rand::thread_rng().fill_bytes(&mut r.buf);
@@ -79,7 +79,7 @@ pub async fn netperf(ctx: &Context, duration: Duration) -> madmin::NetperfNodeRe
     }
 }
 
-pub async fn siteNetperf(ctx: &Context, duration: Duration) -> madmin::SiteNetPerfNodeResult {
+pub async fn siteNetperf(ctx: &Ctx, duration: Duration) -> madmin::SiteNetPerfNodeResult {
     let mut r = netperfReader { n: AtomicU64::new(0), eof: tokio_util::sync::CancellationToken::new(), buf: Vec::new() };
     r.buf = vec![0u8; 128 * units::KIB as usize];
     rand::thread_rng().fill_bytes(&mut r.buf);
@@ -107,7 +107,7 @@ pub async fn siteNetperf(ctx: &Context, duration: Duration) -> madmin::SiteNetPe
             let info = info.clone();
             let r = r.clone();
             wg.push(tokio::spawn(async move {
-                let (ctx, cancel) = context::WithTimeout(&ctx, duration + Duration::from_secs(10));
+                let ctx = ctx.with_timeout(duration + Duration::from_secs(10));
                 perfNetRequest(
                     &ctx,
                     &info.DeploymentID,
@@ -115,7 +115,7 @@ pub async fn siteNetperf(ctx: &Context, duration: Duration) -> madmin::SiteNetPe
                     Box::new(netperfArcReader(r.clone())),
                 )
                 .await;
-                cancel();
+                ctx.cancel();
             }));
         }
     }
@@ -150,7 +150,7 @@ pub async fn siteNetperf(ctx: &Context, duration: Duration) -> madmin::SiteNetPe
 }
 
 // perfNetRequest - reader for http.request.body
-pub async fn perfNetRequest(ctx: &Context, deploymentID: &str, reqPath: &str, reader: Box<dyn std::io::Read + Send>) -> madmin::SiteNetPerfNodeResult {
+pub async fn perfNetRequest(ctx: &Ctx, deploymentID: &str, reqPath: &str, reader: Box<dyn std::io::Read + Send>) -> madmin::SiteNetPerfNodeResult {
     // TODO(port): `reader io.Reader` is used as the request body (http.NewRequestWithContext); body type is a placeholder
     let mut result = madmin::SiteNetPerfNodeResult::default();
     let cli = match globalSiteReplicationSys.getAdminClient(deploymentID).await {

@@ -3,8 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
-use crate::vendor::context;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::vendor::xml;
 use crate::vendor::json;
 use crate::vendor::errors;
@@ -28,7 +27,7 @@ use super::*;
 impl BucketMetadata {
     // parseAllConfigs will parse all configs and populate the private fields.
     // The first error encountered is returned.
-    pub async fn parseAllConfigs(&mut self, ctx: &Context, objectAPI: &Arc<dyn ObjectLayer>) -> Result<()> {
+    pub async fn parseAllConfigs(&mut self, ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>) -> Result<()> {
         let b = self;
         if b.PolicyConfigJSON.len() != 0 {
             b.policyConfig = Some(Arc::new(policy::ParseBucketPolicyConfig(&mut std::io::Cursor::new(&b.PolicyConfigJSON), &b.Name)?));
@@ -123,7 +122,7 @@ impl BucketMetadata {
         Ok(())
     }
 
-    pub async fn getAllLegacyConfigs(&mut self, ctx: &Context, objectAPI: &Arc<dyn ObjectLayer>) -> Result<HashMap<String, Vec<u8>>> {
+    pub async fn getAllLegacyConfigs(&mut self, ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>) -> Result<HashMap<String, Vec<u8>>> {
         let b = self;
         let legacyConfigs: Vec<&str> = vec![
             legacyBucketObjectLockEnabledConfigFile,
@@ -208,7 +207,7 @@ impl BucketMetadata {
         b.defaultTimestamps();
     }
 
-    pub async fn convertLegacyConfigs(&mut self, ctx: &Context, objectAPI: &Arc<dyn ObjectLayer>, configs: &HashMap<String, Vec<u8>>) -> Result<()> {
+    pub async fn convertLegacyConfigs(&mut self, ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, configs: &HashMap<String, Vec<u8>>) -> Result<()> {
         let b = self;
         b.applyLegacyConfigs(configs);
 
@@ -275,7 +274,7 @@ impl BucketMetadata {
     }
 
     // Save config to supplied ObjectLayer api.
-    pub async fn Save(&mut self, ctx: &Context, api: &Arc<dyn ObjectLayer>) -> Result<()> {
+    pub async fn Save(&mut self, ctx: &Ctx, api: &Arc<dyn ObjectLayer>) -> Result<()> {
         let b = self;
         b.parseAllConfigs(ctx, api).await?;
         if let Some(e) = &b.corsConfigErr {
@@ -297,7 +296,7 @@ impl BucketMetadata {
     }
 
     // migrate config for remote targets by encrypting data if currently unencrypted and kms is configured.
-    pub async fn migrateTargetConfig(&mut self, ctx: &Context, objectAPI: &Arc<dyn ObjectLayer>) -> Result<()> {
+    pub async fn migrateTargetConfig(&mut self, ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>) -> Result<()> {
         let b = self;
         // early return if no targets or already encrypted
         if b.BucketTargetsConfigJSON.len() == 0 || GlobalKMS.is_none() || b.BucketTargetsConfigMetaJSON.len() != 0 {
@@ -316,7 +315,7 @@ impl BucketMetadata {
 }
 
 // encrypt bucket metadata if kms is configured.
-pub async fn encryptBucketMetadata(ctx: &Context, bucket: &str, input: &[u8], kmsContext: kms::Context) -> Result<(Vec<u8>, Vec<u8>)> {
+pub async fn encryptBucketMetadata(ctx: &Ctx, bucket: &str, input: &[u8], kmsContext: kms::Context) -> Result<(Vec<u8>, Vec<u8>)> {
     if GlobalKMS.is_none() {
         let output = input.to_vec();
         return Ok((output, Vec::new()));

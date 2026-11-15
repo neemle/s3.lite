@@ -5,7 +5,7 @@ use s3lite_rt::supervisor::spawn_supervised;
 use chrono::{DateTime, Utc};
 use rand::Rng;
 use tokio::io::AsyncReadExt;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::madmin;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock as objectlock;
@@ -70,7 +70,7 @@ impl erasureServerPools {
     // the first such error is returned after the last bucket, so the
     // decommission fails and a retry resumes with what is left. A canceled
     // context returns at once.
-    pub async fn decommissionInBackground(&self, ctx: &Context, idx: usize) -> Result<()> {
+    pub async fn decommissionInBackground(&self, ctx: &Ctx, idx: usize) -> Result<()> {
         if let Some(err) = ctx_Err(ctx) {
             return Err(err);
         }
@@ -120,7 +120,7 @@ impl erasureServerPools {
             if let Err(err) = self.decommissionPool(ctx, idx, &pool, bucket).await {
                 stopFn(0, Some(&err));
                 if contextCanceled(ctx) {
-                    return Err(ctx_Err(ctx).unwrap_or_else(|| context::Canceled.clone_err()));
+                    return Err(ctx_Err(ctx).unwrap_or_else(|| anyhow::Error::from(s3lite_ctx::CtxError::Canceled)));
                 }
                 failed!(bucket, err);
                 continue;
@@ -133,7 +133,7 @@ impl erasureServerPools {
             if let Err(err) = self.checkAfterDecomBucket(ctx, idx, bucket).await {
                 stopFn(0, Some(&err));
                 if contextCanceled(ctx) {
-                    return Err(ctx_Err(ctx).unwrap_or_else(|| context::Canceled.clone_err()));
+                    return Err(ctx_Err(ctx).unwrap_or_else(|| anyhow::Error::from(s3lite_ctx::CtxError::Canceled)));
                 }
                 failed!(bucket, err);
                 continue;
@@ -163,7 +163,7 @@ impl erasureServerPools {
     // In another pool it would be a delete marker on top of the object, and once
     // this pool is gone nothing would remove its remote object. A remote object
     // that is already gone is not an error.
-    pub async fn removeFreeVersions(&self, ctx: &Context, bucket: &str, object: &str, idx: usize, fvs: &[FileInfo]) -> Result<()> {
+    pub async fn removeFreeVersions(&self, ctx: &Ctx, bucket: &str, object: &str, idx: usize, fvs: &[FileInfo]) -> Result<()> {
         if fvs.len() == 0 {
             return Ok(());
         }
@@ -196,7 +196,7 @@ impl erasureServerPools {
     // are deliberately not treated as an exemption: an expired version remains
     // until the expiry path has performed its logical delete, replication, and
     // tier cleanup.
-    pub async fn checkAfterDecomBucket(&self, ctx: &Context, idx: usize, bi: &decomBucketInfo) -> Result<()> {
+    pub async fn checkAfterDecomBucket(&self, ctx: &Ctx, idx: usize, bi: &decomBucketInfo) -> Result<()> {
         if let Some(err) = ctx_Err(ctx) {
             return Err(err);
         }
@@ -267,7 +267,7 @@ impl erasureServerPools {
         }
     }
 
-    pub async fn checkAfterDecom(&self, ctx: &Context, idx: usize) -> Result<()> {
+    pub async fn checkAfterDecom(&self, ctx: &Ctx, idx: usize) -> Result<()> {
         let buckets = self.getBucketsToDecommission(ctx).await?;
         for bi in &buckets {
             self.checkAfterDecomBucket(ctx, idx, bi).await?;
@@ -275,11 +275,11 @@ impl erasureServerPools {
         Ok(())
     }
 
-    pub async fn doDecommissionInRoutine(&self, ctx: &Context, idx: usize) {
+    pub async fn doDecommissionInRoutine(&self, ctx: &Ctx, idx: usize) {
         let dctx = {
             let _g = self.poolMetaMutex.write().await;
             // dctx, z.decommissionCancelers[idx] = context.WithCancel(GlobalContext)
-            let dctx: Context = Context::from(GlobalContext.child_token());
+            let dctx: Ctx = Ctx::from(GlobalContext.to_token());
             self.decommissionCancelers.lock()[idx] = Some(dctx.clone());
             dctx
         };
@@ -326,7 +326,7 @@ impl erasureServerPools {
     }
 
     // Decommission - start decommission session.
-    pub async fn Decommission(&self, ctx: &Context, indices: &[i32]) -> Result<()> {
+    pub async fn Decommission(&self, ctx: &Ctx, indices: &[i32]) -> Result<()> {
         if indices.len() == 0 {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
@@ -341,7 +341,7 @@ impl erasureServerPools {
         let z = self.arc();
         let ctx = ctx.clone();
         let indices: Vec<i32> = indices.to_vec();
-        spawn_supervised("decommission pools", ctx.token.clone(), move || {
+        spawn_supervised("decommission pools", ctx.to_token().clone(), move || {
             let (z, ctx, indices) = (z.clone(), ctx.clone(), indices.clone());
             async move {
                 for idx in indices {

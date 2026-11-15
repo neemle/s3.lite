@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 use chrono::{DateTime, Utc};
 use futures::future::join_all;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::madmin;
 use crate::s3_client::pkg::set;
 use crate::s3_client::pkg::tags;
@@ -40,7 +40,7 @@ pub struct erasureServerPools {
 
     pub rebalMu: tokio::sync::RwLock<()>,
     pub rebalMeta: parking_lot::RwLock<Option<rebalanceMeta>>,
-    pub rebalCancel: parking_lot::Mutex<Option<Context>>,
+    pub rebalCancel: parking_lot::Mutex<Option<Ctx>>,
 
     pub deploymentID: [u8; 16],
     pub distributionAlgo: String,
@@ -48,7 +48,7 @@ pub struct erasureServerPools {
     pub serverPools: Vec<Arc<erasureSets>>,
 
     // Active decommission canceler
-    pub decommissionCancelers: parking_lot::Mutex<Vec<Option<Context>>>,
+    pub decommissionCancelers: parking_lot::Mutex<Vec<Option<Ctx>>>,
 
     pub s3Peer: Arc<S3PeerSys>,
 
@@ -70,7 +70,7 @@ impl erasureServerPools {
 }
 
 // Initialize new pool of erasure sets.
-pub async fn newErasureServerPools(ctx: &Context, endpointServerPools: EndpointServerPools) -> Result<Arc<dyn ObjectLayer>> {
+pub async fn newErasureServerPools(ctx: &Ctx, endpointServerPools: EndpointServerPools) -> Result<Arc<dyn ObjectLayer>> {
     let mut deploymentID = String::new();
     let mut commonParityDrives = 0;
     let mut err: Option<Error>;
@@ -235,7 +235,7 @@ pub async fn newErasureServerPools(ctx: &Context, endpointServerPools: EndpointS
     {
         let z = z.clone();
         let ctx = ctx.clone();
-        spawn_supervised("stale multipart cache cleanup", ctx.token.clone(), move || {
+        spawn_supervised("stale multipart cache cleanup", ctx.to_token().clone(), move || {
             let (z, ctx) = (z.clone(), ctx.clone());
             async move { z.cleanupStaleMPCache(&ctx).await }
         });
@@ -246,7 +246,7 @@ pub async fn newErasureServerPools(ctx: &Context, endpointServerPools: EndpointS
 }
 
 impl erasureServerPools {
-    pub async fn cleanupStaleMPCache(&self, ctx: &Context) {
+    pub async fn cleanupStaleMPCache(&self, ctx: &Ctx) {
         let timer = tokio::time::sleep(globalAPIConfig.getStaleUploadsCleanupInterval());
         tokio::pin!(timer);
 
@@ -306,7 +306,7 @@ impl erasureServerPools {
     // GetRawData will return all files with a given raw path to the callback.
     // Errors are ignored, only errors from the callback are returned.
     // For now only direct file paths are supported.
-    pub async fn GetRawData(&self, ctx: &Context, volume: &str, file: &str, fn_: &mut (dyn FnMut(&mut dyn std::io::Read, &str, &str, &str, StatInfo) -> Result<()> + Send)) -> Result<()> {
+    pub async fn GetRawData(&self, ctx: &Ctx, volume: &str, file: &str, fn_: &mut (dyn FnMut(&mut dyn std::io::Read, &str, &str, &str, StatInfo) -> Result<()> + Send)) -> Result<()> {
         let mut found = 0;
         for s in self.serverPools.iter() {
             for set in s.sets.iter() {

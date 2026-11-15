@@ -4,7 +4,6 @@ use crate::prelude::*;
 use once_cell::sync::Lazy;
 use parking_lot::RwLock as PLRwLock;
 use subtle::ConstantTimeEq;
-use crate::vendor::context::{self, Context};
 use crate::domain::kernel::net;
 use crate::vendor::os;
 use crate::vendor::sftp;

@@ -12,13 +12,13 @@ use crate::madmin;
 use crate::pkg::net as xnet;
 use crate::pkg::sync::errgroup;
 use crate::pkg::workers;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use super::*;
 
 impl NotificationSys {
 
     // GetLastDayTierStats fetches per-tier stats of the last 24hrs from all peers
-    pub async fn GetLastDayTierStats(&self, ctx: &Context) -> DailyAllTierStats {
+    pub async fn GetLastDayTierStats(&self, ctx: &Ctx) -> DailyAllTierStats {
         let sys = self;
         let errs: Arc<Mutex<Vec<Option<Error>>>> = Arc::new(Mutex::new((0..sys.allPeerClients.len()).map(|_| None).collect()));
         let lastDayStats: Arc<Mutex<Vec<DailyAllTierStats>>> = Arc::new(Mutex::new((0..sys.allPeerClients.len()).map(|_| DailyAllTierStats::default()).collect()));
@@ -55,7 +55,7 @@ impl NotificationSys {
     }
 
     // GetReplicationMRF - Get replication MRF from all peers.
-    pub async fn GetReplicationMRF(&self, ctx: &Context, bucket: &str, node: &str) -> Result<mpsc::Receiver<madmin::ReplicationMRF>> {
+    pub async fn GetReplicationMRF(&self, ctx: &Ctx, bucket: &str, node: &str) -> Result<mpsc::Receiver<madmin::ReplicationMRF>> {
         let sys = self;
         let g = errgroup::WithNErrs(sys.peerClients.len());
         let peerChannels: Arc<Mutex<Vec<Option<mpsc::Receiver<madmin::ReplicationMRF>>>>> = Arc::new(Mutex::new((0..sys.peerClients.len()).map(|_| None).collect()));
@@ -102,13 +102,13 @@ impl NotificationSys {
                                 return;
                             };
                             tokio::select! {
-                                _ = ctx.Done() => {
+                                _ = ctx.cancelled() => {
                                     return;
                                 }
                                 _ = mrfCh.send(m) => {}
                             }
                         }
-                        _ = ctx.Done() => {
+                        _ = ctx.cancelled() => {
                             return;
                         }
                     }
@@ -125,7 +125,7 @@ impl NotificationSys {
                 let mut mCh = globalReplicationPool.Get().await.unwrap().getMRF(&ctx2, &bucket2).await?;
                 while let Some(e) = mCh.recv().await {
                     tokio::select! {
-                        _ = ctx2.Done() => {
+                        _ = ctx2.cancelled() => {
                             return Ok(());
                         }
                         _ = mrfCh2.send(e) => {}

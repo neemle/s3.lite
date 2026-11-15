@@ -7,7 +7,7 @@
 //! from the Go sources, see grid_wire.rs) instead of a second Rust manager.
 use futures::future::BoxFuture;
 use s3lite::internal::grid::*;
-use s3lite::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -29,7 +29,7 @@ fn register_single(m: &Manager) {
 
 // handlerTest: echo with the initial payload as prefix. handlerTest2: fail on the first request.
 fn register_streams(m: &Manager) {
-    let h: StreamHandlerFn = Arc::new(|ctx: Context, payload: Vec<u8>, request: Option<mpsc::Receiver<Vec<u8>>>, resp: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
+    let h: StreamHandlerFn = Arc::new(|ctx: Ctx, payload: Vec<u8>, request: Option<mpsc::Receiver<Vec<u8>>>, resp: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
         Box::pin(async move {
             let mut request = request.expect("input stream");
             while let Some(r) = request.recv().await {
@@ -43,7 +43,7 @@ fn register_streams(m: &Manager) {
         })
     });
     m.RegisterStreamingHandler(handlerTest, StreamHandler { Handle: h, Subroute: String::new(), OutCapacity: 1, InCapacity: 1 }).unwrap();
-    let h2: StreamHandlerFn = Arc::new(|_ctx: Context, payload: Vec<u8>, request: Option<mpsc::Receiver<Vec<u8>>>, _resp: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
+    let h2: StreamHandlerFn = Arc::new(|_ctx: Ctx, payload: Vec<u8>, request: Option<mpsc::Receiver<Vec<u8>>>, _resp: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
         Box::pin(async move {
             let mut request = request.expect("input stream");
             if let Some(r) = request.recv().await {
@@ -80,30 +80,30 @@ async fn single_roundtrip_both_directions() {
     register_single(&remote);
     let to_remote = local.Connection(&grid.Hosts[1]).unwrap();
     let to_local = remote.Connection(&grid.Hosts[0]).unwrap();
-    to_remote.WaitForConnect(Context::Background()).await.unwrap();
-    to_local.WaitForConnect(Context::Background()).await.unwrap();
+    to_remote.WaitForConnect(Ctx::background()).await.unwrap();
+    to_local.WaitForConnect(Ctx::background()).await.unwrap();
 
     // 1: echo, in both directions (one of the two sides dialled, both use the same websocket)
     for conn in [&to_remote, &to_local] {
-        let resp = conn.Request(Context::Background(), handlerTest, b"Hello Grid World!").await.unwrap();
+        let resp = conn.Request(Ctx::background(), handlerTest, b"Hello Grid World!").await.unwrap();
         assert_eq!(resp, b"Hello Grid World!");
     }
 
     // 2: the remote handler's error comes back as a RemoteErr with the same text
-    let err = to_remote.Request(Context::Background(), handlerTest2, b"Hello Grid World!").await.unwrap_err();
+    let err = to_remote.Request(Ctx::background(), handlerTest2, b"Hello Grid World!").await.unwrap_err();
     assert_eq!(IsRemoteErr(&err), Some(RemoteErr("Hello Grid World!".to_string())), "{}", err);
 
     // 3: empty payload stays empty (FlagPayloadIsZero), 1 MiB payload is one websocket message
-    let resp = to_remote.Request(Context::Background(), handlerTest, b"").await.unwrap();
+    let resp = to_remote.Request(Ctx::background(), handlerTest, b"").await.unwrap();
     assert!(resp.is_empty());
     let huge = vec![b'?'; 1 << 20];
-    let resp = to_remote.Request(Context::Background(), handlerTest, &huge).await.unwrap();
+    let resp = to_remote.Request(Ctx::background(), handlerTest, &huge).await.unwrap();
     assert_eq!(resp.len(), huge.len());
     assert!(resp == huge);
 
     // 4: the request has no registered handler on the far side
     let unregistered = HandlerID(handlerTest.0 - 1);
-    let err = to_remote.Request(Context::Background(), unregistered, b"x").await.unwrap_err();
+    let err = to_remote.Request(Ctx::background(), unregistered, b"x").await.unwrap_err();
     assert!(err.to_string().contains("Invalid Handler for type"), "{}", err);
 
     assert_no_active(&to_remote);
@@ -118,11 +118,11 @@ async fn mux_ids_are_sequential_and_released() {
     register_single(&local);
     register_single(&remote);
     let conn = local.Connection(&grid.Hosts[1]).unwrap();
-    conn.WaitForConnect(Context::Background()).await.unwrap();
+    conn.WaitForConnect(Ctx::background()).await.unwrap();
 
     let start = conn.NextID.load(Ordering::SeqCst);
     for i in 0..10u64 {
-        conn.Request(Context::Background(), handlerTest, format!("req {}", i).as_bytes()).await.unwrap();
+        conn.Request(Ctx::background(), handlerTest, format!("req {}", i).as_bytes()).await.unwrap();
         // Connection::newMuxClient hands out NextID+1 for every call; ids are never reused on a connection
         assert_eq!(conn.NextID.load(Ordering::SeqCst), start + i + 1);
         assert_eq!(conn.outgoing.Size(), 0);
@@ -136,7 +136,7 @@ async fn mux_ids_are_sequential_and_released() {
         let n = n.clone();
         tasks.push(tokio::spawn(async move {
             let payload = format!("concurrent {}", i);
-            let r = conn.Request(Context::Background(), handlerTest, payload.as_bytes()).await.unwrap();
+            let r = conn.Request(Ctx::background(), handlerTest, payload.as_bytes()).await.unwrap();
             assert_eq!(r, payload.as_bytes());
             n.fetch_add(1, Ordering::SeqCst);
         }));
@@ -157,7 +157,7 @@ async fn caller_name_is_the_remote_host() {
     let seen: Arc<parking_lot::Mutex<Option<String>>> = Arc::new(parking_lot::Mutex::new(None));
     let h: StreamHandlerFn = {
         let seen = seen.clone();
-        Arc::new(move |ctx: Context, _payload: Vec<u8>, request: Option<mpsc::Receiver<Vec<u8>>>, resp: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
+        Arc::new(move |ctx: Ctx, _payload: Vec<u8>, request: Option<mpsc::Receiver<Vec<u8>>>, resp: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
             let seen = seen.clone();
             Box::pin(async move {
                 *seen.lock() = GetCaller(&ctx).map(|c| c.Name.clone());
@@ -171,8 +171,8 @@ async fn caller_name_is_the_remote_host() {
         m.RegisterStreamingHandler(handlerTest, StreamHandler { Handle: h.clone(), Subroute: String::new(), OutCapacity: 1, InCapacity: 0 }).unwrap();
     }
     let conn = local.Connection(&grid.Hosts[1]).unwrap();
-    conn.WaitForConnect(Context::Background()).await.unwrap();
-    let mut stream = conn.NewStream(Context::Background(), handlerTest, b"p").await.unwrap();
+    conn.WaitForConnect(Ctx::background()).await.unwrap();
+    let mut stream = conn.NewStream(Ctx::background(), handlerTest, b"p").await.unwrap();
     let mut got = vec![];
     stream.Results(|b| { got.push(b); Ok(()) }).await.unwrap();
     assert_eq!(got, vec![b"hi".to_vec()]);
@@ -188,10 +188,10 @@ async fn stream_roundtrip_and_error() {
     register_streams(&local);
     register_streams(&remote);
     let conn = local.Connection(&grid.Hosts[1]).unwrap();
-    conn.WaitForConnect(Context::Background()).await.unwrap();
+    conn.WaitForConnect(Ctx::background()).await.unwrap();
 
     // testStreamRoundtrip: 10 request/response round trips on one mux
-    let mut stream = conn.NewStream(Context::Background(), handlerTest, b"Hello Grid World!").await.unwrap();
+    let mut stream = conn.NewStream(Ctx::background(), handlerTest, b"Hello Grid World!").await.unwrap();
     let requests = stream.Requests.take().unwrap();
     let mut n = 0;
     requests.send(n.to_string().into_bytes()).await.unwrap();
@@ -212,7 +212,7 @@ async fn stream_roundtrip_and_error() {
     eventually("muxes released", Duration::from_secs(2), || conn.outgoing.Size() == 0 && conn.inStream.Size() == 0).await;
 
     // handler error: the stream ends with the RemoteErr
-    let mut stream = conn.NewStream(Context::Background(), handlerTest2, b"Hello Grid World!").await.unwrap();
+    let mut stream = conn.NewStream(Ctx::background(), handlerTest2, b"Hello Grid World!").await.unwrap();
     stream.Requests.as_ref().unwrap().send(b" 1".to_vec()).await.unwrap();
     let mut res = stream.responses.recv().await.unwrap();
     let err = res.Err.take().expect("error response");
@@ -228,7 +228,7 @@ async fn stream_cancel_reaches_the_server() {
     let grid = SetupTestGrid(2).await.unwrap();
     let (local, remote) = (grid.Managers[0].clone(), grid.Managers[1].clone());
     let (tx, mut rx) = mpsc::unbounded_channel::<()>();
-    let h: StreamHandlerFn = Arc::new(move |ctx: Context, _p: Vec<u8>, _req: Option<mpsc::Receiver<Vec<u8>>>, _resp: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
+    let h: StreamHandlerFn = Arc::new(move |ctx: Ctx, _p: Vec<u8>, _req: Option<mpsc::Receiver<Vec<u8>>>, _resp: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
         let tx = tx.clone();
         Box::pin(async move {
             ctx.cancelled().await;
@@ -240,12 +240,12 @@ async fn stream_cancel_reaches_the_server() {
         m.RegisterStreamingHandler(handlerTest, StreamHandler { Handle: h.clone(), Subroute: String::new(), OutCapacity: 1, InCapacity: 1 }).unwrap();
     }
     let conn = local.Connection(&grid.Hosts[1]).unwrap();
-    conn.WaitForConnect(Context::Background()).await.unwrap();
+    conn.WaitForConnect(Ctx::background()).await.unwrap();
 
-    let (ctx, cancel) = Context::Background().WithCancel();
-    let mut stream = conn.NewStream(ctx, handlerTest, b"x").await.unwrap();
+    let ctx = Ctx::background().child();
+    let mut stream = conn.NewStream(ctx.clone(), handlerTest, b"x").await.unwrap();
     tokio::time::sleep(Duration::from_millis(100)).await;
-    cancel();
+    ctx.cancel();
     tokio::time::timeout(Duration::from_secs(5), rx.recv()).await.expect("server handler context was not canceled").unwrap();
     let r = stream.responses.recv().await;
     match r {
@@ -260,7 +260,7 @@ async fn stream_cancel_reaches_the_server() {
 async fn stream_deadline_is_enforced() {
     let grid = SetupTestGrid(2).await.unwrap();
     let (local, remote) = (grid.Managers[0].clone(), grid.Managers[1].clone());
-    let h: StreamHandlerFn = Arc::new(|ctx: Context, _p: Vec<u8>, _req: Option<mpsc::Receiver<Vec<u8>>>, _resp: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
+    let h: StreamHandlerFn = Arc::new(|ctx: Ctx, _p: Vec<u8>, _req: Option<mpsc::Receiver<Vec<u8>>>, _resp: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
         Box::pin(async move {
             ctx.cancelled().await;
             None
@@ -270,8 +270,8 @@ async fn stream_deadline_is_enforced() {
         m.RegisterStreamingHandler(handlerTest, StreamHandler { Handle: h.clone(), Subroute: String::new(), OutCapacity: 1, InCapacity: 1 }).unwrap();
     }
     let conn = local.Connection(&grid.Hosts[1]).unwrap();
-    conn.WaitForConnect(Context::Background()).await.unwrap();
-    let (ctx, _c) = Context::Background().WithTimeout(Duration::from_millis(500));
+    conn.WaitForConnect(Ctx::background()).await.unwrap();
+    let ctx = Ctx::background().with_timeout(Duration::from_millis(500));
     let start = tokio::time::Instant::now();
     let mut stream = conn.NewStream(ctx, handlerTest, b"x").await.unwrap();
     let mut errs = 0;
@@ -305,7 +305,7 @@ async fn disconnect_cancels_calls_and_reconnects() {
     };
     let stream_h: StreamHandlerFn = {
         let got_tx = got_tx.clone();
-        Arc::new(move |ctx: Context, _p: Vec<u8>, _req: Option<mpsc::Receiver<Vec<u8>>>, _resp: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
+        Arc::new(move |ctx: Ctx, _p: Vec<u8>, _req: Option<mpsc::Receiver<Vec<u8>>>, _resp: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
             let got_tx = got_tx.clone();
             Box::pin(async move {
                 let _ = got_tx.send("stream-start");
@@ -321,12 +321,12 @@ async fn disconnect_cancels_calls_and_reconnects() {
     }
     let _ = release;
     let conn = local.Connection(&grid.Hosts[1]).unwrap();
-    conn.WaitForConnect(Context::Background()).await.unwrap();
+    conn.WaitForConnect(Ctx::background()).await.unwrap();
     let reconnects_before = conn.reconnects.load(Ordering::SeqCst);
 
     // a call in flight when the websocket dies must fail with the disconnect error, not hang
     let c2 = conn.clone();
-    let call = tokio::spawn(async move { c2.Request(Context::Background(), handlerTest, b"Hello Grid World!").await });
+    let call = tokio::spawn(async move { c2.Request(Ctx::background(), handlerTest, b"Hello Grid World!").await });
     assert_eq!(got_rx.recv().await.unwrap(), "single");
     remote.debugMsg(debugKillInbound, &[]);
     local.debugMsg(debugKillInbound, &[]);
@@ -334,14 +334,14 @@ async fn disconnect_cancels_calls_and_reconnects() {
     assert!(res.is_err(), "request must fail when the connection is lost");
 
     // must reconnect by itself, and work again
-    conn.WaitForConnect(Context::Background()).await.unwrap();
-    grid.Managers[1].Connection(&grid.Hosts[0]).unwrap().WaitForConnect(Context::Background()).await.unwrap();
+    conn.WaitForConnect(Ctx::background()).await.unwrap();
+    grid.Managers[1].Connection(&grid.Hosts[0]).unwrap().WaitForConnect(Ctx::background()).await.unwrap();
 
-    let mut stream = conn.NewStream(Context::Background(), handlerTest2, b"x").await.unwrap();
+    let mut stream = conn.NewStream(Ctx::background(), handlerTest2, b"x").await.unwrap();
     assert_eq!(got_rx.recv().await.unwrap(), "stream-start");
     remote.debugMsg(debugKillOutbound, &[]);
     local.debugMsg(debugKillOutbound, &[]);
-    conn.WaitForConnect(Context::Background()).await.unwrap();
+    conn.WaitForConnect(Ctx::background()).await.unwrap();
     // the server side of the stream gets its context canceled, the client sees an error or end of stream
     assert_eq!(tokio::time::timeout(Duration::from_secs(10), got_rx.recv()).await.unwrap().unwrap(), "stream-canceled");
     tokio::time::timeout(Duration::from_secs(10), async { while stream.responses.recv().await.is_some() {} }).await.unwrap();
@@ -358,8 +358,8 @@ async fn register_echo_after_reconnect(local: &Arc<Manager>, remote: &Arc<Manage
     remote.RegisterSingleHandler(id, echo(), &[]).unwrap();
     let host = remote.HostName();
     let conn = local.Connection(&host).unwrap();
-    conn.WaitForConnect(Context::Background()).await.unwrap();
-    conn.Request(Context::Background(), id, b"after reconnect").await.unwrap()
+    conn.WaitForConnect(Ctx::background()).await.unwrap();
+    conn.Request(Ctx::background(), id, b"after reconnect").await.unwrap()
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -367,7 +367,7 @@ async fn connection_ping_keeps_the_pong_fresh() {
     let grid = SetupTestGrid(2).await.unwrap();
     let (local, remote) = (grid.Managers[0].clone(), grid.Managers[1].clone());
     let conn = local.Connection(&grid.Hosts[1]).unwrap();
-    conn.WaitForConnect(Context::Background()).await.unwrap();
+    conn.WaitForConnect(Ctx::background()).await.unwrap();
     // connection level ping every second (the minimum the test hook accepts); each ping is answered by a pong that
     // refreshes LastPong. The hook only applies to connections made after it is set, so force a reconnect.
     local.debugMsg(debugSetConnPingDuration, &[DebugArg::Duration(Duration::from_secs(1))]);
@@ -375,7 +375,7 @@ async fn connection_ping_keeps_the_pong_fresh() {
     remote.debugMsg(debugKillInbound, &[]);
     local.debugMsg(debugKillInbound, &[]);
     tokio::time::sleep(Duration::from_millis(200)).await;
-    conn.WaitForConnect(Context::Background()).await.unwrap();
+    conn.WaitForConnect(Ctx::background()).await.unwrap();
     let first = conn.LastPong.load(Ordering::SeqCst);
     tokio::time::sleep(Duration::from_millis(3200)).await;
     let later = conn.LastPong.load(Ordering::SeqCst);
@@ -392,7 +392,7 @@ async fn stream_ping_keeps_an_idle_stream_alive() {
     let grid = SetupTestGrid(2).await.unwrap();
     let (local, remote) = (grid.Managers[0].clone(), grid.Managers[1].clone());
     // idle server handler: answers after 1.5s while the client pings every 100ms (testServerStreamPingRunning)
-    let h: StreamHandlerFn = Arc::new(|_ctx: Context, _p: Vec<u8>, _req: Option<mpsc::Receiver<Vec<u8>>>, resp: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
+    let h: StreamHandlerFn = Arc::new(|_ctx: Ctx, _p: Vec<u8>, _req: Option<mpsc::Receiver<Vec<u8>>>, resp: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
         Box::pin(async move {
             tokio::time::sleep(Duration::from_millis(1500)).await;
             let _ = resp.send(b"done".to_vec()).await;
@@ -404,9 +404,9 @@ async fn stream_ping_keeps_an_idle_stream_alive() {
         m.RegisterStreamingHandler(handlerTest, StreamHandler { Handle: h.clone(), Subroute: String::new(), OutCapacity: 1, InCapacity: 0 }).unwrap();
     }
     let conn = local.Connection(&grid.Hosts[1]).unwrap();
-    conn.WaitForConnect(Context::Background()).await.unwrap();
+    conn.WaitForConnect(Ctx::background()).await.unwrap();
     conn.debugMsg(debugSetClientPingDuration, &[DebugArg::Duration(Duration::from_millis(100))]);
-    let mut stream = conn.NewStream(Context::Background(), handlerTest, b"x").await.unwrap();
+    let mut stream = conn.NewStream(Ctx::background(), handlerTest, b"x").await.unwrap();
     let r = tokio::time::timeout(Duration::from_secs(10), stream.responses.recv()).await.unwrap().unwrap();
     assert_eq!(r.Msg.as_deref(), Some(&b"done"[..]), "{:?}", r.Err.map(|e| e.to_string()));
     conn.debugMsg(debugSetClientPingDuration, &[DebugArg::Duration(clientPingInterval)]);
@@ -456,7 +456,7 @@ async fn manager_pair(token_ok: bool) -> (Arc<Manager>, Arc<Manager>, Vec<HttpTe
     for (i, l) in listeners.into_iter().enumerate() {
         let auth: AuthFn = if i == 0 || token_ok { Arc::new(dummyNewToken) } else { Arc::new(|| "wrong".to_string()) };
         let m = NewManager(
-            Context::Background(),
+            Ctx::background(),
             ManagerOptions {
                 Dialer: Some(ConnectWS(Some(dialer.DialContext()), auth.clone(), None)),
                 Local: hosts[i].clone(),
@@ -484,7 +484,7 @@ async fn a_wrong_token_never_connects() {
     // as client (server says 'auth token') or the other side as client is accepted only when tokens validate.
     let ca = a.Connection(&hosts[1]).unwrap();
     let cb = b.Connection(&hosts[0]).unwrap();
-    let (ctx, _c) = Context::Background().WithTimeout(Duration::from_millis(2500));
+    let ctx = Ctx::background().with_timeout(Duration::from_millis(2500));
     let r = ca.WaitForConnect(ctx.clone()).await;
     let r2 = cb.WaitForConnect(ctx).await;
     // The initiator of the pair is one of the two; with a bad token on node 1, a connection can only come up if
@@ -528,7 +528,7 @@ async fn hand_written_client_connects_requests_and_pings() {
     let all = vec![server_host.clone(), peer.clone()];
     let (_tx, rx) = tokio::sync::watch::channel(true);
     let m = NewManager(
-        Context::Background(),
+        Ctx::background(),
         ManagerOptions {
             Dialer: Some(ConnectWS(None, Arc::new(dummyNewToken), None)),
             Local: server_host.clone(),
@@ -660,7 +660,7 @@ async fn rejected_connect_carries_a_reason() {
     let peer = (0..1000).map(|i| format!("http://peer-{}:9000", i)).find(|p| !should_connect(&server_host, p)).unwrap();
     let (_tx, rx) = tokio::sync::watch::channel(true);
     let m = NewManager(
-        Context::Background(),
+        Ctx::background(),
         ManagerOptions {
             Dialer: Some(ConnectWS(None, Arc::new(dummyNewToken), None)),
             Local: server_host.clone(),

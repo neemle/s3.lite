@@ -314,7 +314,7 @@ pub fn bucketUsageMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
         Some(o) => o,
     };
 
-    let dataUsageInfo = match s3lite_rt::block_on(loadDataUsageFromBackend(&GlobalContext, objLayer)) {
+    let dataUsageInfo = match s3lite_rt::block_on(loadDataUsageFromBackend(&GlobalContext.to_token(), objLayer)) {
         Err(err) => return,
         Ok(d) => d,
     };

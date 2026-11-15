@@ -4,7 +4,7 @@ use crate::prelude::*;
 use once_cell::sync::Lazy;
 use chrono::{DateTime, Utc};
 use crate::madmin;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::internal::grid;
 use crate::internal::logger;
@@ -13,7 +13,7 @@ use super::*;
 
 impl erasureObjects {
     // HealObject - heal the given object, automatically deletes the object if stale/corrupted if `remove` is true.
-    pub async fn HealObject(&self, ctx: &Context, bucket: &str, object: &str, versionID: &str, opts: madmin::HealOpts) -> (madmin::HealResultItem, Option<Error>) {
+    pub async fn HealObject(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str, opts: madmin::HealOpts) -> (madmin::HealResultItem, Option<Error>) {
         let mut opts = opts;
         let mut versionID = versionID.to_string();
         // Create context that also contains information about the object and bucket.

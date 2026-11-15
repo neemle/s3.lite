@@ -1,5 +1,5 @@
 //! Contract tests of the items relocated into `reloc` by W3 phase 1 (readers, local host helpers), through the public API.
-use s3lite_gostd::vendor::context::Background;
+use s3lite_ctx::Ctx;
 use s3lite_gostd::vendor::io;
 use s3lite_hash::internal::hash;
 use s3lite_types::cmd::ObjectInfo;
@@ -59,7 +59,7 @@ fn get_object_reader_reads_through_to_the_inner_reader() {
 #[test]
 fn put_obj_reader_size_and_unsealed_md5_of_a_plain_stream() {
     let data = b"abc".to_vec();
-    let hr = hash::NewReader(&Background(), Box::new(hash::PlainReader(Box::new(std::io::Cursor::new(data.clone())))), 3, "", "", 3).unwrap();
+    let hr = hash::NewReader(&Ctx::background(), Box::new(hash::PlainReader(Box::new(std::io::Cursor::new(data.clone())))), 3, "", "", 3).unwrap();
     let p = NewPutObjReader(Arc::new(hr));
     assert_eq!(p.Size(), 3);
     assert!(p.contentChecksum().is_none(), "no checksum requested, none reported");

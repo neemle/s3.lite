@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use chrono::{DateTime, SecondsFormat, TimeZone, Utc};
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
@@ -81,7 +81,7 @@ impl BucketObjectLockSys {
 
 // enforceRetentionForDeletion checks if it is appropriate to remove an
 // object according to locking configuration when this is lifecycle/ bucket quota asking.
-pub fn enforceRetentionForDeletion(ctx: &Context, objInfo: &ObjectInfo) -> bool {
+pub fn enforceRetentionForDeletion(ctx: &Ctx, objInfo: &ObjectInfo) -> bool {
     if objInfo.DeleteMarker {
         return false;
     }
@@ -113,7 +113,7 @@ pub fn enforceRetentionForDeletion(ctx: &Context, objInfo: &ObjectInfo) -> bool 
 // For objects in "Governance" mode, overwrite is allowed if a) object retention date is past OR
 // governance bypass headers are set and user has governance bypass permissions.
 // Objects in "Compliance" mode can be overwritten only if retention date is past.
-pub async fn enforceRetentionBypassForDelete(ctx: &Context, r: &Request, bucket: &str, object: &ObjectToDelete, oi: &ObjectInfo, gerr: Option<&Error>) -> Result<()> {
+pub async fn enforceRetentionBypassForDelete(ctx: &Ctx, r: &Request, bucket: &str, object: &ObjectToDelete, oi: &ObjectInfo, gerr: Option<&Error>) -> Result<()> {
     if let Some(gerr) = gerr { // error from GetObjectInfo
         if s3lite_errkit::find::<_, MethodNotAllowed>(&gerr).is_some() {
             // This happens usually for a delete marker
@@ -248,7 +248,7 @@ pub async fn isRetentionActionAllowed(action: policy::Action, bucket: &str, obje
 // GOVERNANCE retention may be shortened, removed or have its mode changed only
 // with the bypass header and s3:BypassGovernanceRetention. Unexpired
 // COMPLIANCE retention may only be extended.
-pub async fn enforceRetentionBypassForPut(ctx: &Context, r: &Request, oi: &ObjectInfo, objRetention: &objectlock::ObjectRetention, cred: &auth::Credentials, owner: bool) -> Result<()> {
+pub async fn enforceRetentionBypassForPut(ctx: &Ctx, r: &Request, oi: &ObjectInfo, objRetention: &objectlock::ObjectRetention, cred: &auth::Credentials, owner: bool) -> Result<()> {
     let ret = objectlock::GetObjectRetentionMeta(&oi.UserDefined);
     if !ret.Mode.Valid() {
         return Ok(());
@@ -288,7 +288,7 @@ pub async fn enforceRetentionBypassForPut(ctx: &Context, r: &Request, oi: &Objec
 // checkObjectLockedForOverwrite re-checks under the object write lock whether an
 // in-place write to the null version (such as a directory object) would
 // overwrite a locked version in an Object Lock bucket.
-pub async fn checkObjectLockedForOverwrite(ctx: &Context, bucket: &str, object: &str, getObjectInfoFn: &GetObjectInfoFn) -> Result<()> {
+pub async fn checkObjectLockedForOverwrite(ctx: &Ctx, bucket: &str, object: &str, getObjectInfoFn: &GetObjectInfoFn) -> Result<()> {
     if isSysMetaBucketName(bucket) {
         return Ok(());
     }
@@ -333,7 +333,7 @@ pub async fn checkObjectLockedForOverwrite(ctx: &Context, bucket: &str, object: 
 // whether a write would replace the stored version versionID (the null
 // version if empty) while Object Lock protects it. It reads the version's own
 // metadata, whatever the bucket configuration, and a failed read is an error.
-pub async fn checkVersionLockedForOverwrite(ctx: &Context, bucket: &str, object: &str, versionID: &str, getObjectInfoFn: &GetObjectInfoFn, transition: TransitionOptions) -> Result<()> {
+pub async fn checkVersionLockedForOverwrite(ctx: &Ctx, bucket: &str, object: &str, versionID: &str, getObjectInfoFn: &GetObjectInfoFn, transition: TransitionOptions) -> Result<()> {
     let mut versionID = versionID.to_string();
     if isSysMetaBucketName(bucket) {
         return Ok(());
@@ -367,7 +367,7 @@ pub async fn checkVersionLockedForOverwrite(ctx: &Context, bucket: &str, object:
 // the stored version it names while Object Lock protects it. goi and gerr are
 // that version as read under the write lock. A new marker, or one replacing a
 // marker, is allowed.
-pub fn refuseLockedMarkerOverwrite(ctx: &Context, bucket: &str, object: &str, versionID: &str, goi: &ObjectInfo, gerr: Option<&Error>) -> Result<()> {
+pub fn refuseLockedMarkerOverwrite(ctx: &Ctx, bucket: &str, object: &str, versionID: &str, goi: &ObjectInfo, gerr: Option<&Error>) -> Result<()> {
     if let Some(gerr) = gerr {
         if isErrObjectNotFound(gerr) || isErrVersionNotFound(gerr) || s3lite_errkit::find::<_, MethodNotAllowed>(&gerr).is_some() {
             return Ok(());

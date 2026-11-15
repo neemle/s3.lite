@@ -8,7 +8,6 @@ use crate::internal::auth;
 use crate::internal::config::dns;
 use crate::internal::logger;
 use crate::madmin;
-use crate::vendor::context::Context;
 use crate::pkg::ldap as xldap;
 use crate::pkg::policy;
 use crate::vendor::mux;
@@ -218,7 +217,7 @@ impl adminAPIHandlers {
                 // Fetch the prefix usage of the current bucket
                 let mut prefixUsage: HashMap<String, u64> = HashMap::new();
                 if enablePrefixUsage {
-                    prefixUsage = loadPrefixUsageFromBackend(&ctx, objectAPI.clone(), &bucket.Name).await.unwrap_or_default();
+                    prefixUsage = loadPrefixUsageFromBackend(&ctx.to_token(), objectAPI.clone(), &bucket.Name).await.unwrap_or_default();
                 }
 
                 let lcfg = globalBucketObjectLockSys.Get(&bucket.Name).await.ok();

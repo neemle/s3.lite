@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use crate::madmin;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
 use chrono::{DateTime, Utc};
@@ -13,12 +13,12 @@ use super::*;
 
 // NewHealSequence - creates healSettings, assumes bucket and
 // objPrefix are already validated.
-pub fn newHealSequence(ctx: Context, bucket: &str, objPrefix: &str, clientAddr: &str,
+pub fn newHealSequence(ctx: Ctx, bucket: &str, objPrefix: &str, clientAddr: &str,
     hs: madmin::HealOpts, forceStart: bool,
 ) -> Arc<healSequence> {
     let mut reqInfo = logger::ReqInfo { RemoteHost: clientAddr.to_string(), API: "Heal".to_string(), BucketName: bucket.to_string().into(), ..Default::default() };
     reqInfo.AppendTags("prefix", objPrefix);
-    let (ctx, cancel) = context::WithCancel(logger::SetReqInfo(ctx, reqInfo));
+    let ctx = logger::SetReqInfo(&ctx, reqInfo).child(); let cancel = ctx.clone();
 
     let clientToken = mustGetUUID();
 

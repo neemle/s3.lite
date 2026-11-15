@@ -10,14 +10,14 @@ use crate::internal::ioutil as xioutil;
 use crate::internal::kms;
 use crate::internal::logger;
 use crate::pkg::sync::errgroup;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::xsync;
 use super::*;
 
 impl IAMObjectStore {
 
-    pub async fn loadMappedPolicyInternal(&self, ctx: &Context, name: &str, userType: IAMUserType, isGroup: bool) -> (MappedPolicy, Result<()>) {
+    pub async fn loadMappedPolicyInternal(&self, ctx: &Ctx, name: &str, userType: IAMUserType, isGroup: bool) -> (MappedPolicy, Result<()>) {
         let iamOS = self;
         let mut p = MappedPolicy::default();
         if let Err(err) = iamOS.loadIAMConfig(ctx, &mut p, &getMappedPolicyPath(name, userType, isGroup)).await {
@@ -33,7 +33,7 @@ impl IAMObjectStore {
     }
 
     // NOTE(port): errgroup replaced with join_all (see loadUserConcurrent).
-    pub async fn loadMappedPolicyConcurrent(&self, ctx: &Context, userType: IAMUserType, isGroup: bool, users: &[String]) -> (Vec<MappedPolicy>, Result<()>) {
+    pub async fn loadMappedPolicyConcurrent(&self, ctx: &Ctx, userType: IAMUserType, isGroup: bool, users: &[String]) -> (Vec<MappedPolicy>, Result<()>) {
         let iamOS = self;
         let mut mappedPolicies: Vec<MappedPolicy> = vec![MappedPolicy::default(); users.len()];
 
@@ -59,7 +59,7 @@ impl IAMObjectStore {
         return (mappedPolicies, match err { Some(e) => Err(e), None => Ok(()) });
     }
 
-    pub async fn loadMappedPolicy(&self, ctx: &Context, name: &str, userType: IAMUserType, isGroup: bool, m: &xsync::MapOf<String, MappedPolicy>) -> Result<()> {
+    pub async fn loadMappedPolicy(&self, ctx: &Ctx, name: &str, userType: IAMUserType, isGroup: bool, m: &xsync::MapOf<String, MappedPolicy>) -> Result<()> {
         let iamOS = self;
         let (p, err) = iamOS.loadMappedPolicyInternal(ctx, name, userType, isGroup).await;
         err?;
@@ -67,7 +67,7 @@ impl IAMObjectStore {
         return Ok(());
     }
 
-    pub async fn loadMappedPolicies(&self, ctx: &Context, userType: IAMUserType, isGroup: bool, m: &xsync::MapOf<String, MappedPolicy>) -> Result<()> {
+    pub async fn loadMappedPolicies(&self, ctx: &Ctx, userType: IAMUserType, isGroup: bool, m: &xsync::MapOf<String, MappedPolicy>) -> Result<()> {
         let iamOS = self;
         let basePath: &str;
         if isGroup {
@@ -81,8 +81,8 @@ impl IAMObjectStore {
                 basePath = iamConfigPolicyDBUsersPrefix;
             }
         }
-        let (ctx, cancel) = context::WithCancel(ctx);
-        let _cancel = scopeguard::guard((), |_| cancel());
+        let ctx = ctx.child();
+        let _cancel = scopeguard::guard((), |_| ctx.cancel());
         let mut items = listIAMConfigItems(&ctx, iamOS.objAPI.clone().unwrap(), basePath);
         while let Some(item) = items.recv().await {
             if let Some(err) = item.Err {

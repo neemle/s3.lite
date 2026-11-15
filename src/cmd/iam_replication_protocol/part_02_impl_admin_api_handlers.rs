@@ -9,7 +9,6 @@ use sha2::{Digest, Sha256};
 use crate::madmin;
 use crate::internal::http as xhttp;
 use crate::pkg::policy;
-use crate::vendor::context::{self, Context};
 use crate::vendor::net_http as http;
 use super::*;
 

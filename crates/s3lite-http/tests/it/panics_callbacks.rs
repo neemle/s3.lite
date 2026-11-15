@@ -1,5 +1,6 @@
 //! Panics inside callbacks the crate invokes (wrapped conns, transports, health checks, lookups, connection state
 //! callbacks): the panic reaches the caller or ends one task, never poisons shared state, and the next call works.
+use s3lite_ctx::Ctx;
 use crate::common::{get_raw, reply};
 use s3lite_gostd::vendor::net_http as nh;
 use s3lite_http::internal::deadlineconn::{self as dc, NetConn};
@@ -141,7 +142,7 @@ async fn a_panicking_connection_state_callback_costs_only_its_connection() {
         }
     }));
     let srv = Arc::new(srv);
-    let run = srv.Init(&s3lite_gostd::vendor::context::Background(), |a: &str, e: &anyhow::Error| panic!("listen {a}: {e}")).await.unwrap();
+    let run = srv.Init(&Ctx::background(), |a: &str, e: &anyhow::Error| panic!("listen {a}: {e}")).await.unwrap();
     tokio::spawn(async move {
         let _ = run().await;
     });

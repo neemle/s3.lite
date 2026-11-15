@@ -4,7 +4,7 @@ use crate::prelude::*;
 use super::super::metacache::metacache;
 use crate::vendor::errors;
 use crate::vendor::io;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock;
 use crate::internal::bucket::versioning;
@@ -19,7 +19,7 @@ use tokio::sync::mpsc::{Receiver, Sender};
 use super::*;
 
 impl erasureObjects {
-    pub async fn streamMetadataParts(&self, ctx: &Context, o: listPathOptions) -> (metaCacheEntriesSorted, Option<Error>) {
+    pub async fn streamMetadataParts(&self, ctx: &Ctx, o: listPathOptions) -> (metaCacheEntriesSorted, Option<Error>) {
         let er = self;
         let mut entries = metaCacheEntriesSorted::default();
         let rpc = globalNotificationSys.restClientFromHash(&pathJoin(&[&o.Bucket, &o.Prefix]));
@@ -29,9 +29,9 @@ impl erasureObjects {
         let mut st = streamState { retries: 0, lastStateCheck: None, nextProbeDisk: 0 };
 
         // retryWait (closure in Go)
-        async fn retryWait(st: &mut streamState, ctx: &Context, o: &listPathOptions, rpc: &Option<Arc<peerRESTClient>>) -> Result<()> {
+        async fn retryWait(st: &mut streamState, ctx: &Ctx, o: &listPathOptions, rpc: &Option<Arc<peerRESTClient>>) -> Result<()> {
             if contextCanceled(ctx) {
-                return Err(ctx.Err().unwrap_or_else(|| anyhow!("context canceled")));
+                return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
             }
             // A failed producer cannot publish another block. Check on the first
             // failure, then at most once per retry interval while it is still running.
@@ -47,8 +47,8 @@ impl erasureObjects {
                 delay = retryDelay;
             }
             tokio::select! {
-                _ = ctx.Done() => {
-                    return Err(ctx.Err().unwrap_or_else(|| anyhow!("context canceled")));
+                _ = ctx.cancelled() => {
+                    return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
                 }
                 _ = tokio::time::sleep(delay) => {
                     return Ok(());
@@ -60,7 +60,7 @@ impl erasureObjects {
         // establishes absence or replaces the quorum read after a probe succeeds.
         // This bounds missing-block I/O without sleeping once for every disk.
         // probePart (closure in Go)
-        async fn probePart(st: &mut streamState, er: &erasureObjects, ctx: &Context, o: &listPathOptions, part: i32) -> bool {
+        async fn probePart(st: &mut streamState, er: &erasureObjects, ctx: &Ctx, o: &listPathOptions, part: i32) -> bool {
             let disks = er.getDisks();
             for _ in 0..disks.len() {
                 if contextCanceled(ctx) {
@@ -82,7 +82,7 @@ impl erasureObjects {
         let mut retryOtherError = false;
         loop {
             if contextCanceled(ctx) {
-                return (entries, ctx.Err());
+                return (entries, ctx.err().map(Into::into));
             }
 
             // All operations are performed without locks, so we must be careful and allow for failures.
@@ -136,7 +136,7 @@ impl erasureObjects {
             let mut loadedPart: i32 = 0;
             loop {
                 if contextCanceled(ctx) {
-                    return (entries, ctx.Err());
+                    return (entries, ctx.err().map(Into::into));
                 }
 
                 if partN != loadedPart {

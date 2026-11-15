@@ -8,7 +8,6 @@ use crate::vendor::mux;
 use crate::vendor::net_http::{self, Request};
 use crate::vendor::time as gotime;
 use crate::madmin;
-use crate::vendor::context::Context;
 use crate::internal::http as xhttp;
 use crate::internal::ioutil as xioutil;
 use crate::pkg::policy;

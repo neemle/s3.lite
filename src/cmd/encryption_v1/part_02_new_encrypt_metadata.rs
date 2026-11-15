@@ -118,7 +118,7 @@ pub async fn setEncryptionMetadata(r: &Request, bucket: &str, object: &str, meta
         keyID = k;
         kmsCtx = c.unwrap_or_default();
     }
-    newEncryptMetadata(&r.Context(), kind, &keyID, &key, bucket, object, metadata, kmsCtx).await?;
+    newEncryptMetadata(&r.Context().to_token(), kind, &keyID, &key, bucket, object, metadata, kmsCtx).await?;
     Ok(())
 }
 
@@ -145,7 +145,7 @@ pub async fn EncryptRequest(content: Box<dyn Read + Send>, r: &Request, bucket: 
         keyID = k;
         ctx = c.unwrap_or_default();
     }
-    newEncryptReader(&r.Context(), content, kind, &keyID, &key, bucket, object, metadata, ctx).await
+    newEncryptReader(&r.Context().to_token(), content, kind, &keyID, &key, bucket, object, metadata, ctx).await
 }
 
 pub async fn decryptObjectMeta(key: &[u8], bucket: &str, object: &str, metadata: &HashMap<String, String>) -> Result<Vec<u8>> {

@@ -48,7 +48,7 @@ fn populate_tags_map_merges_into_the_given_map() {
 
 #[test]
 fn the_context_carries_the_request_info() {
-    let c = SetReqInfo(ctx(), NewReqInfo("", "", "", "rid", "A", "", ""));
+    let c = SetReqInfo(&ctx(), NewReqInfo("", "", "", "rid", "A", "", ""));
     assert_eq!(GetReqInfo(&c).unwrap().RequestID, "rid");
     // a context without one yields an empty value, never None
     let empty = GetReqInfo(&ctx()).unwrap();
@@ -70,7 +70,7 @@ fn the_pointer_forwards_tolerate_a_missing_request_info() {
 #[test]
 fn the_setters_write_through_the_shared_pointer() {
     let r = Arc::new(ReqInfo::default());
-    let c = SetReqInfo(ctx(), r.clone());
+    let c = SetReqInfo(&ctx(), r.clone());
     let got = GetReqInfo(&c).unwrap();
     got.set_bucket_name("bkt".into());
     got.set_object_name("obj".into());

@@ -6,7 +6,7 @@ use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
 use tokio_util::sync::CancellationToken;
 use base64::Engine as _;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::domain::kernel::pathx;
 use s3lite_rt::supervisor::spawn_supervised;
 use crate::vendor::errors;
@@ -31,7 +31,7 @@ use super::*;
 
 impl ReplicationPool {
     /// delete resync metadata from replication resync state in memory
-    pub async fn deleteResyncMetadata(&self, ctx: &Context, bucket: &str) {
+    pub async fn deleteResyncMetadata(&self, ctx: &Ctx, bucket: &str) {
         let p = self;
         // (Go: `if p == nil { return }`)
         {
@@ -43,7 +43,7 @@ impl ReplicationPool {
     }
 
     /// initResync - initializes bucket replication resync for all buckets.
-    pub fn initResync(self: &Arc<Self>, ctx: &Context, buckets: Vec<String>, objAPI: Option<Arc<dyn ObjectLayer>>) -> Result<()> {
+    pub fn initResync(self: &Arc<Self>, ctx: &Ctx, buckets: Vec<String>, objAPI: Option<Arc<dyn ObjectLayer>>) -> Result<()> {
         let p = self;
         let objAPI = match objAPI {
             None => return Err(anyhow::Error::new(PeerError::ServerNotInitialized)),
@@ -51,19 +51,19 @@ impl ReplicationPool {
         };
         // Load bucket metadata sys in background
         let (p, c) = (p.clone(), ctx.clone());
-        spawn_supervised("replication resync", ctx.token.clone(), move || {
+        spawn_supervised("replication resync", ctx.to_token().clone(), move || {
             let (p, c, buckets, objAPI) = (p.clone(), c.clone(), buckets.clone(), objAPI.clone());
             async move { p.startResyncRoutine(&c, buckets, objAPI).await }
         });
         Ok(())
     }
 
-    pub async fn startResyncRoutine(self: &Arc<Self>, ctx: &Context, buckets: Vec<String>, objAPI: Arc<dyn ObjectLayer>) {
+    pub async fn startResyncRoutine(self: &Arc<Self>, ctx: &Ctx, buckets: Vec<String>, objAPI: Arc<dyn ObjectLayer>) {
         let p = self;
         // Run the replication resync in a loop
         loop {
             if p.loadResync(ctx, &buckets, objAPI.clone()).await.is_ok() {
-                ctx.Done().await;
+                ctx.cancelled().await;
                 return;
             }
             let duration = std::cmp::max(Duration::from_secs_f64(rand::Rng::gen::<f64>(&mut rand::thread_rng()) * 60.0),
@@ -74,10 +74,11 @@ impl ReplicationPool {
     }
 
     /// Loads bucket replication resync statuses into memory.
-    pub async fn loadResync(self: &Arc<Self>, ctx: &Context, buckets: &[String], objAPI: Arc<dyn ObjectLayer>) -> Result<()> {
+    pub async fn loadResync(self: &Arc<Self>, ctx: &Ctx, buckets: &[String], objAPI: Arc<dyn ObjectLayer>) -> Result<()> {
         let p = self;
         // Make sure only one node running resync on the cluster.
-        let (ctx, cancel) = globalLeaderLock.GetLock(ctx).await;
+        let ctx = globalLeaderLock.GetLock(ctx).await;
+        let cancel = ctx.clone();
         let mut workers: Vec<tokio::task::JoinHandle<()>> = Vec::new();
         // Keep the merged leader context alive until every resumed run exits.
         // (defer workers.Wait() / defer cancel(): run after the loop below)
@@ -125,13 +126,13 @@ impl ReplicationPool {
         for h in workers.drain(..) {
             let _ = h.await;
         }
-        cancel();
+        cancel.cancel();
         Ok(())
     }
 }
 
 /// load bucket resync metadata from disk
-pub async fn loadBucketResyncMetadata(ctx: &Context, bucket: &str, objAPI: Arc<dyn ObjectLayer>) -> Result<BucketReplicationResyncStatus> {
+pub async fn loadBucketResyncMetadata(ctx: &Ctx, bucket: &str, objAPI: Arc<dyn ObjectLayer>) -> Result<BucketReplicationResyncStatus> {
     let mut brs = newBucketResyncStatus(bucket);
     let resyncDirPath = pathx::join(&[bucketMetaPrefix, bucket, replicationDir]);
     let data = match readConfig(&GlobalContext, &objAPI, &pathJoin(&[&resyncDirPath, resyncFileName])).await {
@@ -172,7 +173,7 @@ pub async fn loadBucketResyncMetadata(ctx: &Context, bucket: &str, objAPI: Arc<d
 }
 
 /// save resync status to resync.bin
-pub async fn saveResyncStatus(ctx: &Context, bucket: &str, brs: &BucketReplicationResyncStatus, objectAPI: Arc<dyn ObjectLayer>) -> Result<()> {
+pub async fn saveResyncStatus(ctx: &Ctx, bucket: &str, brs: &BucketReplicationResyncStatus, objectAPI: Arc<dyn ObjectLayer>) -> Result<()> {
     let mut data: Vec<u8> = vec![0u8; 4];
 
     // Initialize the resync meta header.
@@ -188,7 +189,7 @@ pub async fn saveResyncStatus(ctx: &Context, bucket: &str, brs: &BucketReplicati
 /// getReplicationDiff returns un-replicated objects in a channel.
 /// If a non-nil channel is returned it must be consumed fully or
 /// the provided context must be canceled.
-pub async fn getReplicationDiff(ctx: &Context, objAPI: Arc<dyn ObjectLayer>, bucket: &str, opts: madmin::ReplDiffOpts) -> Result<tokio::sync::mpsc::Receiver<madmin::DiffInfo>> {
+pub async fn getReplicationDiff(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, bucket: &str, opts: madmin::ReplDiffOpts) -> Result<tokio::sync::mpsc::Receiver<madmin::DiffInfo>> {
     let cfg = match getReplicationConfig(ctx, bucket).await {
         Err(err) => {
             replLogOnceIf(ctx, OwnedErr(&err), bucket, &[]);
@@ -286,7 +287,7 @@ pub async fn getReplicationDiff(ctx: &Context, objAPI: Arc<dyn ObjectLayer>, buc
                 r = diffCh.send(di) => {
                     let _ = r;
                 }
-                _ = ctx.Done() => {
+                _ = ctx.cancelled() => {
                     continue;
                 }
             }
@@ -296,7 +297,7 @@ pub async fn getReplicationDiff(ctx: &Context, objAPI: Arc<dyn ObjectLayer>, buc
 }
 
 /// QueueReplicationHeal is a wrapper for queueReplicationHeal
-pub async fn QueueReplicationHeal(ctx: &Context, bucket: &str, oi: ObjectInfo, retryCount: i32) {
+pub async fn QueueReplicationHeal(ctx: &Ctx, bucket: &str, oi: ObjectInfo, retryCount: i32) {
     // ignore modtime zero objects
     if tIsZero(&oi.ModTime) {
         return;

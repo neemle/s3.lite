@@ -25,7 +25,7 @@ use crate::internal::logger;
 use crate::pkg::env;
 use crate::pkg::ldap;
 use crate::pkg::policy;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use super::*;
 
 impl IAMSys {
@@ -33,7 +33,7 @@ impl IAMSys {
     // NormalizeLDAPAccessKeypairs - normalize the access key pairs (service
     // accounts) for LDAP users. This normalizes the parent user and the group names
     // whenever the parent user parses validly as a DN.
-    pub async fn NormalizeLDAPAccessKeypairs(&self, ctx: &Context, accessKeyMap: &mut HashMap<String, madmin::SRSvcAccCreate>) -> (Vec<String>, Option<Error>) {
+    pub async fn NormalizeLDAPAccessKeypairs(&self, ctx: &Ctx, accessKeyMap: &mut HashMap<String, madmin::SRSvcAccCreate>) -> (Vec<String>, Option<Error>) {
         let mut skippedAccessKeys: Vec<String> = Vec::new();
         let ldapCfg = self.LDAPConfig.read();
         let mut conn = match ldapCfg.LDAP.Connect() {
@@ -130,7 +130,7 @@ impl IAMSys {
         (skippedAccessKeys, None)
     }
 
-    pub async fn getStoredLDAPPolicyMappingKeys(&self, ctx: &Context, isGroup: bool) -> set::StringSet {
+    pub async fn getStoredLDAPPolicyMappingKeys(&self, ctx: &Ctx, isGroup: bool) -> set::StringSet {
         let mut entityKeysInStorage = set::NewStringSet();
         let store = self.store();
         let cache = store.rlock();
@@ -149,7 +149,7 @@ impl IAMSys {
     //
     // For validated mappings, it updates the key in the given map to be in
     // normalized form.
-    pub async fn NormalizeLDAPMappingImport(&self, ctx: &Context, isGroup: bool,
+    pub async fn NormalizeLDAPMappingImport(&self, ctx: &Ctx, isGroup: bool,
         policyMap: &mut HashMap<String, MappedPolicy>,
     ) -> Result<Vec<String>> {
         // map of normalized DN keys to original keys.
@@ -271,7 +271,7 @@ impl IAMSys {
     }
 
     // CheckKey validates the incoming accessKey
-    pub async fn CheckKey(&self, ctx: &Context, accessKey: &str) -> Result<(UserIdentity, bool)> {
+    pub async fn CheckKey(&self, ctx: &Ctx, accessKey: &str) -> Result<(UserIdentity, bool)> {
         if !self.Initialized() {
             return Ok((UserIdentity::default(), false));
         }
@@ -309,7 +309,7 @@ impl IAMSys {
     }
 
     // GetUser - get user credentials
-    pub async fn GetUser(&self, ctx: &Context, accessKey: &str) -> (UserIdentity, bool) {
+    pub async fn GetUser(&self, ctx: &Ctx, accessKey: &str) -> (UserIdentity, bool) {
         match self.CheckKey(ctx, accessKey).await {
             Ok((u, ok)) => (u, ok),
             Err(_) => (UserIdentity::default(), false),
@@ -317,7 +317,7 @@ impl IAMSys {
     }
 
     // Notify all other s3.lite peers to load group.
-    pub async fn notifyForGroup(&self, ctx: &Context, group: &str) {
+    pub async fn notifyForGroup(&self, ctx: &Ctx, group: &str) {
         if !self.HasWatcher() {
             for nerr in globalNotificationSys.LoadGroup(ctx, group).await.iter() {
                 if let Some(e) = &nerr.Err {
@@ -330,7 +330,7 @@ impl IAMSys {
 
     // AddUsersToGroup - adds users to a group, creating the group if
     // needed. No error if user(s) already are in the group.
-    pub async fn AddUsersToGroup(&self, ctx: &Context, group: &str, members: Vec<String>) -> Result<crate::domain::kernel::gotime::Time> {
+    pub async fn AddUsersToGroup(&self, ctx: &Ctx, group: &str, members: Vec<String>) -> Result<crate::domain::kernel::gotime::Time> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -347,7 +347,7 @@ impl IAMSys {
 
     // RemoveUsersFromGroup - remove users from group. If no users are
     // given, and the group is empty, deletes the group as well.
-    pub async fn RemoveUsersFromGroup(&self, ctx: &Context, group: &str, members: Vec<String>) -> (crate::domain::kernel::gotime::Time, Result<()>) {
+    pub async fn RemoveUsersFromGroup(&self, ctx: &Ctx, group: &str, members: Vec<String>) -> (crate::domain::kernel::gotime::Time, Result<()>) {
         if !self.Initialized() {
             return (zeroTime(), Err(PeerError::ServerNotInitialized.into()));
         }
@@ -369,7 +369,7 @@ impl IAMSys {
     }
 
     // SetGroupStatus - enable/disabled a group
-    pub async fn SetGroupStatus(&self, ctx: &Context, group: &str, enabled: bool) -> Result<crate::domain::kernel::gotime::Time> {
+    pub async fn SetGroupStatus(&self, ctx: &Ctx, group: &str, enabled: bool) -> Result<crate::domain::kernel::gotime::Time> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }

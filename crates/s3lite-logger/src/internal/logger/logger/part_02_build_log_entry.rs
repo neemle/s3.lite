@@ -10,7 +10,7 @@ use crate::madmin::logger::log;
 use crate::internal::color;
 use super::*;
 
-pub fn buildLogEntry(ctx: &Context, subsystem: &str, message: &str, trace: Option<Vec<String>>, errKind: &[&str]) -> log::Entry {
+pub fn buildLogEntry(ctx: &Ctx, subsystem: &str, message: &str, trace: Option<Vec<String>>, errKind: &[&str]) -> log::Entry {
     let mut logKind: &str = madmin::LogKindError;
     if errKind.len() > 0 {
         // if ek, ok := errKind[0].(madmin.LogKind); ok
@@ -99,7 +99,7 @@ pub fn buildLogEntry(ctx: &Context, subsystem: &str, message: &str, trace: Optio
 
 // consoleLogIf prints a detailed error message during
 // the execution of the server.
-pub fn consoleLogIf(ctx: &Context, subsystem: &str, err: Option<&Error>, errKind: &[&str]) {
+pub fn consoleLogIf(ctx: &Ctx, subsystem: &str, err: Option<&Error>, errKind: &[&str]) {
     if DisableLog.load(Ordering::SeqCst) {
         return;
     }
@@ -116,7 +116,7 @@ pub fn consoleLogIf(ctx: &Context, subsystem: &str, err: Option<&Error>, errKind
 
 // logIf prints a detailed error message during
 // the execution of the server.
-pub fn logIf(ctx: &Context, subsystem: &str, err: Option<&Error>, errKind: &[&str]) {
+pub fn logIf(ctx: &Ctx, subsystem: &str, err: Option<&Error>, errKind: &[&str]) {
     if DisableLog.load(Ordering::SeqCst) {
         return;
     }
@@ -128,7 +128,7 @@ pub fn logIf(ctx: &Context, subsystem: &str, err: Option<&Error>, errKind: &[&st
     sendLog(ctx, entry);
 }
 
-pub fn sendLog(ctx: &Context, entry: log::Entry) {
+pub fn sendLog(ctx: &Ctx, entry: log::Entry) {
     let systemTgts = SystemTargets();
     if systemTgts.len() == 0 {
         return;
@@ -155,7 +155,7 @@ pub fn sendLog(ctx: &Context, entry: log::Entry) {
 }
 
 // Event sends a event log to  log targets
-pub fn Event(ctx: &Context, subsystem: &str, msg: &str, args: &[&dyn std::fmt::Display]) {
+pub fn Event(ctx: &Ctx, subsystem: &str, msg: &str, args: &[&dyn std::fmt::Display]) {
     if DisableLog.load(Ordering::SeqCst) {
         return;
     }
@@ -170,7 +170,7 @@ pub const ErrCritical: ErrCriticalT = ErrCriticalT;
 
 // CriticalIf logs the provided error on the console. It fails the
 // current go-routine by causing a `panic(ErrCritical)`.
-pub fn CriticalIf(ctx: &Context, err: impl AsLogErr, errKind: &[&str]) {
+pub fn CriticalIf(ctx: &Ctx, err: impl AsLogErr, errKind: &[&str]) {
     let err = err.as_log_err();
     if err.is_some() {
         LogIf(ctx, "", err, errKind);

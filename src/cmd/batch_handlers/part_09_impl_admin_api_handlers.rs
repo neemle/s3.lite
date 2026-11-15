@@ -3,8 +3,6 @@ use super::super::*;
 use crate::prelude::*;
 use once_cell::sync::Lazy;
 use rand::Rng as _;
-use crate::vendor::context;
-use crate::vendor::context::Context;
 use crate::vendor::net_http::Request;
 use crate::vendor::errors;
 use crate::domain::kernel::units;
@@ -44,12 +42,12 @@ impl adminAPIHandlers {
 
         let (resultTx, mut resultCh) = tokio::sync::mpsc::channel::<itemOrErr<ObjectInfo>>(1);
 
-        let (ctx, cancel) = context::WithCancel(&ctx);
+        let ctx = ctx.child();
         // defer cancel() -- called at each return below
 
         if let Err(err) = objectAPI.Walk(&ctx, BucketPrefix::new(sysMetaBucket, batchJobPrefix), resultTx, WalkOptions::default()).await {
             writeErrorResponseJSON(&ctx, w, toAPIError(&ctx, &err), &r.URL);
-            cancel();
+            ctx.cancel();
             return;
         }
 
@@ -57,7 +55,7 @@ impl adminAPIHandlers {
         while let Some(result) = resultCh.recv().await {
             if let Some(err) = &result.Err {
                 writeErrorResponseJSON(&ctx, w, toAPIError(&ctx, err), &r.URL);
-                cancel();
+                ctx.cancel();
                 return;
             }
             if result.Item.Name.starts_with(&format!("{}{}", batchJobReportsPrefix, slashSeparator)) {
@@ -95,7 +93,7 @@ impl adminAPIHandlers {
             }
             Err(e) => batchLogIf(&ctx, Some(&Error::from(e)), &[]),
         }
-        cancel();
+        ctx.cancel();
     }
 
     // BatchJobStatus - returns the status of a batch job saved in the disk

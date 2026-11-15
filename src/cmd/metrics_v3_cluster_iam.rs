@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use std::sync::atomic::Ordering;
 use std::sync::LazyLock;
 
@@ -38,7 +38,7 @@ pub static revocationHealDurationMillisMD: LazyLock<MetricDescriptor> = LazyLock
 pub static revocationHealLastSuccessMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(revocationHealLastSuccess, "Unix timestamp of the last successful IAM revocation convergence pass.", &[]));
 
 /// loadClusterIAMMetrics - `MetricsLoaderFn` for cluster IAM metrics.
-pub fn loadClusterIAMMetrics(_: &Context, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
+pub fn loadClusterIAMMetrics(_: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
     if globalIAMSys.Initialized() {
         let store = globalIAMSys.store.read().clone();
         if let Some(store) = store {

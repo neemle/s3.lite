@@ -5,7 +5,7 @@ use s3lite_rt::supervisor::spawn_supervised;
 use chrono::{DateTime, Utc};
 use rand::Rng;
 use tokio::io::AsyncReadExt;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::madmin;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock as objectlock;
@@ -114,7 +114,7 @@ impl poolMeta {
         Ok(update)
     }
 
-    pub async fn load(&mut self, ctx: &Context, pool: &Arc<erasureSets>, pools: &[Arc<erasureSets>]) -> Result<()> {
+    pub async fn load(&mut self, ctx: &Ctx, pool: &Arc<erasureSets>, pools: &[Arc<erasureSets>]) -> Result<()> {
         let data = match readConfig(ctx, pool.as_ref(), poolMetaName).await {
             Ok(data) => data,
             Err(err) => {
@@ -170,7 +170,7 @@ impl poolMeta {
         }
     }
 
-    pub async fn updateAfter(&mut self, ctx: &Context, idx: usize, pools: &[Arc<erasureSets>], duration: Duration) -> Result<bool> {
+    pub async fn updateAfter(&mut self, ctx: &Ctx, idx: usize, pools: &[Arc<erasureSets>], duration: Duration) -> Result<bool> {
         if self.Pools[idx].Decommission.is_none() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
@@ -186,7 +186,7 @@ impl poolMeta {
         Ok(false)
     }
 
-    pub async fn save(&self, ctx: &Context, pools: &[Arc<erasureSets>]) -> Result<()> {
+    pub async fn save(&self, ctx: &Ctx, pools: &[Arc<erasureSets>]) -> Result<()> {
         if self.dontSave {
             return Ok(());
         }
@@ -201,7 +201,7 @@ impl poolMeta {
         // Saves on all pools to make sure decommissioning of first pool is allowed.
         for (i, eset) in pools.iter().enumerate() {
             if let Err(err) = saveConfig(ctx, eset.as_ref(), poolMetaName, &buf).await {
-                if !errors::Is(&err, &context::Canceled) {
+                if !s3lite_ctx::is_canceled(&err) {
                     storageLogIf(ctx, Some(&anyhow!("saving pool.bin for pool index {} failed with: {}", i, err)), &[]);
                 }
                 return Err(err);
@@ -233,7 +233,7 @@ pub const poolMetaVersion: i32 = poolMetaVersionV1;
 impl erasureServerPools {
     // Init() initializes pools and saves additional information about them
     // in 'pool.bin', this is eventually used for decommissioning the pool.
-    pub async fn Init(&self, ctx: &Context) -> Result<()> {
+    pub async fn Init(&self, ctx: &Ctx) -> Result<()> {
         let z = self.arc();
         // Load rebalance metadata if present
         if self.loadRebalanceMeta(ctx).await.is_ok() {
@@ -282,7 +282,7 @@ impl erasureServerPools {
 
         if poolIndices.len() > 0 && globalEndpoints.read().0[poolIndices[0] as usize].Endpoints[0].IsLocal {
             let ctx = ctx.clone();
-            spawn_supervised("decommission resume", ctx.token.clone(), move || {
+            spawn_supervised("decommission resume", ctx.to_token().clone(), move || {
               let (z, ctx, poolIndices, pools) = (z.clone(), ctx.clone(), poolIndices.clone(), pools.clone());
               async move {
                 // Resume decommissioning of pools, but wait 3 minutes for cluster to stabilize.

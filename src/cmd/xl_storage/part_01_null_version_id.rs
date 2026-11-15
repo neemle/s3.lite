@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc;
 use uuid::Uuid;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::os;
 use crate::domain::kernel::pathx;
 use crate::domain::kernel::units;
@@ -100,7 +100,7 @@ pub struct xlStorage {
     pub immediatePurge: mpsc::Sender<String>,
     // receiving half of immediatePurge (Go channel is bidirectional)
     pub immediatePurgeRx: parking_lot::Mutex<Option<mpsc::Receiver<String>>>,
-    pub immediatePurgeCancel: context::CancelFunc,
+    pub immediatePurgeCancel: Ctx,
 
     // mutex to prevent concurrent read operations overloading walks.
     pub rotational: bool,
@@ -205,7 +205,7 @@ pub async fn makeFormatErasureMetaVolumes(disk: Option<&xlStorage>) -> Result<()
         sysConfigBucket.to_string(),         // creates .minio.sys/config
     ];
     // Attempt to create s3.lite internal buckets.
-    disk.MakeVolBulk(&context::TODO(), volumes).await
+    disk.MakeVolBulk(&Ctx::background(), volumes).await
 }
 
 // Initialize a new storage disk.
@@ -215,7 +215,7 @@ pub fn newXLStorage(ep: Endpoint, cleanUp: bool) -> Result<Arc<xlStorage>> {
         immediatePurgeQueue = 1;
     }
 
-    let (ctx, cancel) = context::WithCancel(&GlobalContext);
+    let ctx = GlobalContext.child(); let cancel = ctx.clone();
 
     let (purgeTx, purgeRx) = mpsc::channel::<String>(immediatePurgeQueue);
     let mut s = xlStorage {

@@ -13,7 +13,7 @@ use crate::internal::jwt;
 use crate::pkg::env;
 use crate::pkg::policy;
 use crate::pkg::sync::errgroup;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::xsync;
 use super::*;
 
@@ -109,7 +109,7 @@ impl IAMStoreSys {
 
         let mut stsMap: HashMap<String, String> = HashMap::new();
         let m = xsync::NewMapOf::<String, MappedPolicy>();
-        self.loadMappedPolicies(&context::Background(), stsUser, false, &m).await?;
+        self.loadMappedPolicies(&Ctx::background(), stsUser, false, &m).await?;
 
         m.Range(|user: String, mappedPolicy: MappedPolicy| -> bool {
             if let Some(p) = userPredicate {
@@ -143,7 +143,7 @@ impl IAMStoreSys {
 
         for (user, groupSet) in userMap {
             // Attempt to load parent user mapping for STS accounts
-            let _ = self.loadMappedPolicy(&context::TODO(), user, stsUser, false, &stsMap).await;
+            let _ = self.loadMappedPolicy(&Ctx::background(), user, stsUser, false, &stsMap).await;
             let mut decodeUser = user.clone();
             if let Some(f) = decodeFunc {
                 decodeUser = f(user);

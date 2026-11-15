@@ -12,7 +12,6 @@ use parking_lot::{Mutex, RwLock};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader, ReadBuf};
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
-use crate::vendor::context::Context;
 use crate::internal::config;
 use crate::internal::grid;
 use crate::internal::http as xhttp;

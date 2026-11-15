@@ -3,8 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use once_cell::sync::Lazy;
 use rand::Rng as _;
-use crate::vendor::context;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::vendor::net_http::Request;
 use crate::domain::kernel::units;
 use crate::vendor::io;
@@ -30,7 +29,7 @@ impl BatchJobReplicateV1 {
     // ReplicateFromSource copies one version from the remote source to the local
     // target. A write that would replace a version protected by Object Lock
     // returns ObjectLocked and leaves it.
-    pub async fn ReplicateFromSource(&self, ctx: &Context, api: &dyn ObjectLayer, core: &s3c::Core, srcObjInfo: ObjectInfo, retry: bool, sub: &batchJobSubmitter) -> Result<()> {
+    pub async fn ReplicateFromSource(&self, ctx: &Ctx, api: &dyn ObjectLayer, core: &s3c::Core, srcObjInfo: ObjectInfo, retry: bool, sub: &batchJobSubmitter) -> Result<()> {
         let r = self;
         let srcBucket = r.Source.Bucket.clone();
         let tgtBucket = r.Target.Bucket.clone();
@@ -129,7 +128,7 @@ impl BatchJobReplicateV1 {
         res
     }
 
-    pub async fn copyWithMultipartfromSource(&self, ctx: &Context, api: &dyn ObjectLayer, c: &s3c::Core, srcObjInfo: ObjectInfo, mut opts: ObjectOptions, partsCount: i64) -> Result<()> {
+    pub async fn copyWithMultipartfromSource(&self, ctx: &Ctx, api: &dyn ObjectLayer, c: &s3c::Core, srcObjInfo: ObjectInfo, mut opts: ObjectOptions, partsCount: i64) -> Result<()> {
         let r = self;
         let srcBucket = r.Source.Bucket.clone();
         let tgtBucket = r.Target.Bucket.clone();
@@ -142,7 +141,7 @@ impl BatchJobReplicateV1 {
             opts.VersionID = String::new();
         }
         let mut uploadedParts: Vec<CompletePart> = Vec::new();
-        let res = api.NewMultipartUpload(&context::Background(), &tgtBucket, &tgtObject, opts.clone()).await?;
+        let res = api.NewMultipartUpload(&Ctx::background(), &tgtBucket, &tgtObject, opts.clone()).await?;
 
         // readers closed on return (defer rd.Close() inside the loop)
         let mut rds: Vec<Box<dyn io::ReadCloser>> = Vec::new();

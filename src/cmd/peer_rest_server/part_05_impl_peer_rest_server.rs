@@ -6,7 +6,7 @@ use once_cell::sync::Lazy;
 use futures::FutureExt;
 use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
-use crate::vendor::context;
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::gob;
 use crate::domain::kernel::units;
@@ -38,9 +38,9 @@ impl peerRESTServer {
 
         let objAPI = objAPI.unwrap();
         tokio::spawn(async move {
-            let err = globalTierConfigMgr.Reload(&context::Background(), &*objAPI).await;
+            let err = globalTierConfigMgr.Reload(&Ctx::background(), &*objAPI).await;
             if let Err(err) = err {
-                peersLogIf(&context::Background(), Some(&anyhow!("Failed to reload remote tier config {}", err)), &[]);
+                peersLogIf(&Ctx::background(), Some(&anyhow!("Failed to reload remote tier config {}", err)), &[]);
             }
         });
 
@@ -48,13 +48,13 @@ impl peerRESTServer {
     }
 
     // ConsoleLogHandler sends console logs of this node back to peer rest client
-    pub async fn ConsoleLogHandler(&self, ctx: grid::Context, params: grid::MSS, out: mpsc::Sender<grid::Bytes>) -> Option<grid::RemoteErr> {
+    pub async fn ConsoleLogHandler(&self, ctx: grid::Ctx, params: grid::MSS, out: mpsc::Sender<grid::Bytes>) -> Option<grid::RemoteErr> {
         let mask = match params.Get(peerRESTLogMask).parse::<isize>() {
             Ok(v) => v,
             Err(_) => madmin::LogMaskAll.0 as i64 as isize,
         };
         let (chTx, mut ch) = mpsc::channel::<log::Info>(1000);
-        let err = globalConsoleSys.as_ref().unwrap().Subscribe(chTx, ctx.token.clone(), "", 0, madmin::LogMask(mask as _), None).await;
+        let err = globalConsoleSys.as_ref().unwrap().Subscribe(chTx, ctx.to_token().clone(), "", 0, madmin::LogMask(mask as _), None).await;
         if let Err(err) = err {
             return grid::NewRemoteErr(Some(&err));
         }
@@ -349,7 +349,7 @@ impl peerRESTServer {
 
         let bucketDeleted = mss.Get(peerS3BucketDeleted) == "true";
         let dryRun = mss.Get(peerS3BucketDryRun) == "true";
-        let res = match healBucketLocal(&context::Background(), &bucket, madmin::HealOpts {
+        let res = match healBucketLocal(&Ctx::background(), &bucket, madmin::HealOpts {
             Remove: bucketDeleted,
             DryRun: dryRun,
             ..Default::default()
@@ -364,7 +364,7 @@ impl peerRESTServer {
     }
 
     pub async fn ListBucketsHandler(&self, opts: &mut BucketOptions) -> (grid::Array<BucketInfo>, Option<grid::RemoteErr>) {
-        let buckets = match listBucketsLocal(&context::Background(), opts.clone()).await {
+        let buckets = match listBucketsLocal(&Ctx::background(), opts.clone()).await {
             Ok(v) => v,
             Err(err) => {
                 return (aoBucketInfo.New(), grid::NewRemoteErr(Some(&err)));

@@ -4,7 +4,7 @@
 //! request loop) and routes the requests to the four handler traits exactly like pkg/sftp's request-server.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::os;
 use once_cell::sync::Lazy;
 use std::sync::Arc;
@@ -124,7 +124,7 @@ pub struct Request {
     pub Flags: u32,
     pub Attrs: Vec<u8>, // convert to FileAttrFlags/FileStat via AttrFlags()/Attributes()
     pub Target: String, // for renames and sym-links
-    pub ctx: Option<Context>,
+    pub ctx: Option<Ctx>,
 }
 
 impl Request {
@@ -133,15 +133,15 @@ impl Request {
     }
 
     /// Context returns the request's context.
-    pub fn Context(&self) -> Context {
+    pub fn Context(&self) -> Ctx {
         match &self.ctx {
             Some(c) => c.clone(),
-            None => context::Background(),
+            None => Ctx::background(),
         }
     }
 
     /// WithContext returns a copy of the request with the given context.
-    pub fn WithContext(&self, ctx: Context) -> Request {
+    pub fn WithContext(&self, ctx: Ctx) -> Request {
         let mut r = self.clone();
         r.ctx = Some(ctx);
         r

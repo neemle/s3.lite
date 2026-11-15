@@ -2,7 +2,6 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use crate::vendor::context;
 use crate::vendor::net_http as http;
 use crate::internal::http as xhttp;
 use crate::internal::kms;
@@ -46,8 +45,8 @@ pub async fn ClusterCheckHandler(w: &mut dyn xhttp::ResponseWriter, r: &mut http
         Some(o) => o,
     };
 
-    let (ctx, cancel) = context::WithTimeout(&ctx, globalAPIConfig.getClusterDeadline());
-    scopeguard::defer! { cancel(); }
+    let ctx = ctx.with_timeout(globalAPIConfig.getClusterDeadline());
+    scopeguard::defer! { ctx.cancel(); }
 
     let opts = HealthOptions {
         Maintenance: r.Form.Get("maintenance") == "true",
@@ -85,8 +84,8 @@ pub async fn ClusterReadCheckHandler(w: &mut dyn xhttp::ResponseWriter, r: &mut 
         Some(o) => o,
     };
 
-    let (ctx, cancel) = context::WithTimeout(&ctx, globalAPIConfig.getClusterDeadline());
-    scopeguard::defer! { cancel(); }
+    let ctx = ctx.with_timeout(globalAPIConfig.getClusterDeadline());
+    scopeguard::defer! { ctx.cancel(); }
 
     let opts = HealthOptions {
         Maintenance: r.Form.Get("maintenance") == "true",
@@ -139,8 +138,8 @@ pub async fn ReadinessCheckHandler(w: &mut dyn xhttp::ResponseWriter, r: &mut ht
     // Verify if KMS is reachable if its configured
     let gkms = GlobalKMS.read().clone();
     if let Some(gkms) = gkms {
-        let (ctx, cancel) = context::WithTimeout(&r.Context(), Duration::from_secs(60));
-        scopeguard::defer! { cancel(); }
+        let ctx = r.Context().with_timeout(Duration::from_secs(60));
+        scopeguard::defer! { ctx.cancel(); }
 
         if let Err(err) = gkms.GenerateKey(&mut kms::GenerateKeyRequest { AssociatedData: kms::Context::from([("healthcheck".to_string(), String::new())]), ..Default::default() }).await {
             if r.Method == http::MethodHead {
@@ -157,8 +156,8 @@ pub async fn ReadinessCheckHandler(w: &mut dyn xhttp::ResponseWriter, r: &mut ht
     if let Some(etcdClient) = etcdClient {
         // Borrowed from
         // https://github.com/etcd-io/etcd/blob/main/etcdctl/ctlv3/command/ep_command.go#L118
-        let (ctx, cancel) = context::WithTimeout(&r.Context(), defaultContextTimeout);
-        scopeguard::defer! { cancel(); }
+        let ctx = r.Context().with_timeout(defaultContextTimeout);
+        scopeguard::defer! { ctx.cancel(); }
         if let Err(err) = etcdClient.Get(&ctx, "health", ()).await {
             // etcd unreachable throw an error..
             if r.Method == http::MethodHead {

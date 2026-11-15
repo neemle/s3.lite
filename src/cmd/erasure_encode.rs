@@ -2,7 +2,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::io;
 
@@ -15,7 +15,7 @@ pub struct multiWriter {
 
 impl multiWriter {
     // Write writes data to writers.
-    pub async fn Write(&mut self, ctx: &Context, blocks: &[Vec<u8>]) -> Result<()> {
+    pub async fn Write(&mut self, ctx: &Ctx, blocks: &[Vec<u8>]) -> Result<()> {
         for i in 0..self.writers.len() {
             if self.errs[i].is_some() {
                 continue;
@@ -82,7 +82,7 @@ impl std::error::Error for wrappedErr {
 
 impl Erasure {
     // Encode reads from the reader, erasure-encodes the data and writes to the writers.
-    pub async fn Encode(&self, ctx: &Context, src: &mut dyn io::Reader, writers: &mut Vec<Option<Box<dyn io::Writer>>>, buf: &mut [u8], quorum: i64) -> Result<i64> {
+    pub async fn Encode(&self, ctx: &Ctx, src: &mut dyn io::Reader, writers: &mut Vec<Option<Box<dyn io::Writer>>>, buf: &mut [u8], quorum: i64) -> Result<i64> {
         let mut total_: i64 = 0;
         let nw = writers.len();
         let mut writer = multiWriter {

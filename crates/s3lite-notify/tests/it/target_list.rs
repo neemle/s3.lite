@@ -10,7 +10,7 @@ use tokio_util::sync::CancellationToken;
 
 fn list() -> (Arc<TargetList>, CancellationToken) {
     let token = CancellationToken::new();
-    (NewTargetList(token.clone()), token)
+    (NewTargetList(&s3lite_ctx::Ctx::from(token.clone())), token)
 }
 
 fn as_targets(ts: &[&Arc<FakeTarget>]) -> Vec<Arc<dyn EventTarget>> {

@@ -1,6 +1,7 @@
 //! vendor shim `dnscache` (owner: G4) -- stand-in for dnscache.
 //! A caching DNS resolver: LookupHost/LookupAddr results are cached until Refresh() is called.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_ctx::Ctx;
 use crate::prelude::*;
 use parking_lot::RwLock;
 use std::collections::HashMap;
@@ -19,9 +20,9 @@ impl CtxArg for CancellationToken {
     }
 }
 
-impl CtxArg for crate::vendor::context::Context {
+impl CtxArg for Ctx {
     fn cancel_token(&self) -> CancellationToken {
-        CancellationToken::clone(&**self)
+        self.to_token()
     }
 }
 

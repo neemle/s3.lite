@@ -5,7 +5,7 @@ use std::sync::atomic::Ordering;
 use std::time::Instant;
 use async_trait::async_trait;
 use parking_lot::Mutex as PLMutex;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
 use crate::vendor::os;
 use crate::vendor::sftp;
@@ -188,7 +188,7 @@ impl sftpDriver {
 
         let clnt = f.getSrvClient()?;
 
-        let obj = clnt.GetObject(&context::Background(), &bucket, &object, s3c::GetObjectOptions::default()).await?;
+        let obj = clnt.GetObject(&Ctx::background(), &bucket, &object, s3c::GetObjectOptions::default()).await?;
 
         obj.Stat().await?;
 

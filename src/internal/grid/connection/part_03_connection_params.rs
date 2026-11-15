@@ -12,7 +12,7 @@ use tokio_util::sync::CancellationToken;
 use super::*;
 
 pub struct connectionParams {
-    pub ctx: Context,
+    pub ctx: Ctx,
     pub id: uuid::Uuid,
     pub local: String,
     pub remote: String,
@@ -171,13 +171,13 @@ impl Subroute {
 
 impl Connection {
     // newMuxClient returns a mux client for manual use.
-    pub fn newMuxClient(self: &Arc<Self>, ctx: Context) -> Result<Arc<muxClient>> {
+    pub fn newMuxClient(self: &Arc<Self>, ctx: Ctx) -> Result<Arc<muxClient>> {
         let client = newMuxClient(ctx.clone(), self.NextID.fetch_add(1, Ordering::SeqCst) + 1, self.clone());
-        if let Some(dl) = ctx.Deadline() {
+        if let Some(dl) = ctx.deadline() {
             let d = getDeadline(dl.saturating_duration_since(tokio::time::Instant::now()));
             *client.deadline.lock() = d;
             if d == Duration::ZERO {
-                (client.cancelFn)(Some(ContextDeadlineExceeded.to_string().into_err()));
+                client.cancelFn.cancel_with_cause(Some(ContextDeadlineExceeded.to_string().into_err()));
                 return Err(anyhow!("context deadline exceeded"));
             }
         }
@@ -209,7 +209,7 @@ impl IntoErr for String {
 
 impl Subroute {
     // newMuxClient returns a mux client for manual use.
-    pub fn newMuxClient(&self, ctx: Context) -> Result<Arc<muxClient>> {
+    pub fn newMuxClient(&self, ctx: Ctx) -> Result<Arc<muxClient>> {
         let cl = self.Connection.newMuxClient(ctx)?;
         *cl.subroute.lock() = Some(self.subID);
         Ok(cl)
@@ -220,7 +220,7 @@ impl Connection {
     // Request allows to do a single remote request.
     // 'req' will not be used after the call and caller can reuse.
     // If no deadline is set on ctx, a 1-minute deadline will be added.
-    pub async fn Request(self: &Arc<Self>, ctx: Context, h: HandlerID, req: &[u8]) -> Result<Vec<u8>> {
+    pub async fn Request(self: &Arc<Self>, ctx: Ctx, h: HandlerID, req: &[u8]) -> Result<Vec<u8>> {
         if !h.valid() {
             return Err(ErrUnknownHandler.to_string().into_err());
         }
@@ -235,7 +235,7 @@ impl Connection {
             let ok = self.outgoing.Load(&client.MuxID.load(Ordering::SeqCst)).is_some();
             println!("{} {} Connection.Request: DELETING MUX. Exists: {}", client.MuxID.load(Ordering::SeqCst), self.String(), ok);
         }
-        (client.cancelFn)(Some(ContextCanceled.to_string().into_err()));
+        client.cancelFn.cancel_with_cause(Some(ContextCanceled.to_string().into_err()));
         self.outgoing.Delete(&client.MuxID.load(Ordering::SeqCst));
         res
     }
@@ -245,7 +245,7 @@ impl Subroute {
     // Request allows to do a single remote request.
     // 'req' will not be used after the call and caller can reuse.
     // If no deadline is set on ctx, a 1-minute deadline will be added.
-    pub async fn Request(&self, ctx: Context, h: HandlerID, req: &[u8]) -> Result<Vec<u8>> {
+    pub async fn Request(&self, ctx: Ctx, h: HandlerID, req: &[u8]) -> Result<Vec<u8>> {
         if !h.valid() {
             return Err(ErrUnknownHandler.to_string().into_err());
         }
@@ -259,7 +259,7 @@ impl Subroute {
         if debugReqs {
             println!("{} {} Subroute.Request: DELETING MUX", client.MuxID.load(Ordering::SeqCst), self.String());
         }
-        (client.cancelFn)(Some(ContextCanceled.to_string().into_err()));
+        client.cancelFn.cancel_with_cause(Some(ContextCanceled.to_string().into_err()));
         self.outgoing.Delete(&client.MuxID.load(Ordering::SeqCst));
         res
     }
@@ -267,14 +267,14 @@ impl Subroute {
 
 #[async_trait::async_trait]
 impl Requester for Connection {
-    async fn Request(&self, ctx: Context, h: HandlerID, req: &[u8]) -> Result<Vec<u8>> {
+    async fn Request(&self, ctx: Ctx, h: HandlerID, req: &[u8]) -> Result<Vec<u8>> {
         self.arc().Request(ctx, h, req).await
     }
 }
 
 #[async_trait::async_trait]
 impl Requester for Subroute {
-    async fn Request(&self, ctx: Context, h: HandlerID, req: &[u8]) -> Result<Vec<u8>> {
+    async fn Request(&self, ctx: Ctx, h: HandlerID, req: &[u8]) -> Result<Vec<u8>> {
         Subroute::Request(self, ctx, h, req).await
     }
 }
@@ -282,7 +282,7 @@ impl Requester for Subroute {
 impl Connection {
     // NewStream creates a new stream.
     // Initial payload can be reused by the caller.
-    pub async fn NewStream(self: &Arc<Self>, ctx: Context, h: HandlerID, payload: &[u8]) -> Result<Stream> {
+    pub async fn NewStream(self: &Arc<Self>, ctx: Ctx, h: HandlerID, payload: &[u8]) -> Result<Stream> {
         if !h.valid() {
             return Err(ErrUnknownHandler.to_string().into_err());
         }
@@ -316,7 +316,7 @@ impl Connection {
 impl Subroute {
     // NewStream creates a new stream.
     // Initial payload can be reused by the caller.
-    pub async fn NewStream(&self, ctx: Context, h: HandlerID, payload: &[u8]) -> Result<Stream> {
+    pub async fn NewStream(&self, ctx: Ctx, h: HandlerID, payload: &[u8]) -> Result<Stream> {
         if !h.valid() {
             return Err(ErrUnknownHandler.to_string().into_err());
         }
@@ -355,14 +355,14 @@ impl Subroute {
 
 #[async_trait::async_trait]
 impl Streamer for Connection {
-    async fn NewStream(&self, ctx: Context, h: HandlerID, payload: &[u8]) -> Result<Stream> {
+    async fn NewStream(&self, ctx: Ctx, h: HandlerID, payload: &[u8]) -> Result<Stream> {
         self.arc().NewStream(ctx, h, payload).await
     }
 }
 
 #[async_trait::async_trait]
 impl Streamer for Subroute {
-    async fn NewStream(&self, ctx: Context, h: HandlerID, payload: &[u8]) -> Result<Stream> {
+    async fn NewStream(&self, ctx: Ctx, h: HandlerID, payload: &[u8]) -> Result<Stream> {
         Subroute::NewStream(self, ctx, h, payload).await
     }
 }

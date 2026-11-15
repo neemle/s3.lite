@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use std::io::Read;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
 use crate::vendor::zipindex;
 use crate::internal::crypto;
@@ -13,7 +13,7 @@ use crate::pkg::policy;
 use super::*;
 
 // getFilesFromZIPObject reads a partial stream of a zip file to build the zipindex.Files index
-pub async fn getFilesListFromZIPObject(ctx: &Context, objectAPI: Arc<dyn ObjectLayer>, bucket: &str, object: &str, opts: ObjectOptions) -> Result<(zipindex::Files, ObjectInfo)> {
+pub async fn getFilesListFromZIPObject(ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, bucket: &str, object: &str, opts: ObjectOptions) -> Result<(zipindex::Files, ObjectInfo)> {
     let mut size: usize = 1 << 20;
     let mut objSize: i64;
     loop {
@@ -56,7 +56,7 @@ pub async fn getFilesListFromZIPObject(ctx: &Context, objectAPI: Arc<dyn ObjectL
 
 impl objectAPIHandlers {
     // headObjectInArchiveFileHandler - HEAD Object in an archive file
-    pub async fn headObjectInArchiveFileHandler(&self, ctx: &Context, objectAPI: Arc<dyn ObjectLayer>, bucket: &str, object: &str, w: &mut dyn xhttp::ResponseWriter, r: &mut http::Request) {
+    pub async fn headObjectInArchiveFileHandler(&self, ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, bucket: &str, object: &str, w: &mut dyn xhttp::ResponseWriter, r: &mut http::Request) {
         let api = self;
         if crypto::S3.IsRequested(&r.Header) || crypto::S3KMS.IsRequested(&r.Header) {
             // If SSE-S3 or SSE-KMS present -> AWS fails with undefined error
@@ -194,7 +194,7 @@ impl objectAPIHandlers {
 
 // archiveReadError preserves the anonymous ListBucket missing-object response.
 // All other failures are disclosed only to callers authorized to read the ZIP.
-pub async fn archiveReadError(ctx: &Context, r: &http::Request, bucket: &str, object: &str, versionID: &str, err: Error) -> Error {
+pub async fn archiveReadError(ctx: &Ctx, r: &http::Request, bucket: &str, object: &str, versionID: &str, err: Error) -> Error {
     if getRequestAuthType(&mut r.clone()) == authTypeAnonymous && isErrObjectNotFound(&err) &&
         authorizeBucketRequest(ctx, r, policy::ListBucketAction).await == ErrNone {
         return err;
@@ -208,7 +208,7 @@ pub async fn archiveReadError(ctx: &Context, r: &http::Request, bucket: &str, ob
 // readObjectZIPInfo builds an index without modifying the object. A GET, HEAD
 // or archive listing must remain read-only even when no index was stored.
 // Go returns ([]byte, ObjectInfo, error); here Ok((zipInfo, srcInfo)) / Err((zipInfo, srcInfo, err)).
-pub async fn readObjectZIPInfo(ctx: &Context, objectAPI: Arc<dyn ObjectLayer>, bucket: &str, object: &str, opts: ObjectOptions) -> std::result::Result<(Vec<u8>, ObjectInfo), (Vec<u8>, ObjectInfo, Error)> {
+pub async fn readObjectZIPInfo(ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, bucket: &str, object: &str, opts: ObjectOptions) -> std::result::Result<(Vec<u8>, ObjectInfo), (Vec<u8>, ObjectInfo, Error)> {
     let (mut files, srcInfo) = match getFilesListFromZIPObject(ctx, objectAPI, bucket, object, opts).await {
         Err(err) => return Err((Vec::new(), ObjectInfo::default(), err)),
         Ok(v) => v,
@@ -222,7 +222,7 @@ pub async fn readObjectZIPInfo(ctx: &Context, objectAPI: Arc<dyn ObjectLayer>, b
 
 // updateObjectMetadataWithZipInfo persists an index only for upload operations
 // that explicitly request extraction. The returned index is decrypted.
-pub async fn updateObjectMetadataWithZipInfo(ctx: &Context, objectAPI: Arc<dyn ObjectLayer>, bucket: &str, object: &str, opts: ObjectOptions) -> Result<Vec<u8>> {
+pub async fn updateObjectMetadataWithZipInfo(ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, bucket: &str, object: &str, opts: ObjectOptions) -> Result<Vec<u8>> {
     let (zipInfo, srcInfo) = match readObjectZIPInfo(ctx, objectAPI.clone(), bucket, object, opts.clone()).await {
         Err((_, _, err)) => return Err(err),
         Ok(v) => v,

@@ -13,7 +13,7 @@ use super::*;
 
 impl Connection {
 
-    pub(super) async fn writeStreamLoop<W: tokio::io::AsyncWrite + Unpin + Send>(self: &Arc<Self>, ctx: Context, conn: Arc<tokio::sync::Mutex<W>>, closer: ConnHandle) {
+    pub(super) async fn writeStreamLoop<W: tokio::io::AsyncWrite + Unpin + Send>(self: &Arc<Self>, ctx: Ctx, conn: Arc<tokio::sync::Mutex<W>>, closer: ConnHandle) {
         let connPingIntv = self.connMu.lock().connPingInterval;
         let mut ping = tokio::time::interval_at(tokio::time::Instant::now() + connPingIntv, connPingIntv);
         let mut pingFrame = message { Op: OpPing, DeadlineMS: connPingIntv.as_millis() as u32, Payload: Some(vec![0u8; pingMsg::default().Msgsize()]), ..Default::default() };
@@ -185,7 +185,7 @@ impl Connection {
         }
     }
 
-    pub async fn handleMsg(self: &Arc<Self>, ctx: &Context, m: message, subID: Option<subHandlerID>) {
+    pub async fn handleMsg(self: &Arc<Self>, ctx: &Ctx, m: message, subID: Option<subHandlerID>) {
         match m.Op {
             OpMuxServerMsg => self.handleMuxServerMsg(ctx, m).await,
             OpResponse => self.handleResponse(m),
@@ -206,7 +206,7 @@ impl Connection {
         }
     }
 
-    pub async fn handleConnectMux(self: &Arc<Self>, ctx: &Context, m: message, subID: Option<subHandlerID>) {
+    pub async fn handleConnectMux(self: &Arc<Self>, ctx: &Ctx, m: message, subID: Option<subHandlerID>) {
         // Stateless stream:
         if m.Flags & FlagStateless != Flags(0) {
             // Reject for now, so we can safely add it later.
@@ -230,7 +230,7 @@ impl Connection {
                 }
                 Some(h) => h,
             };
-            let _ = self.inStream.LoadOrCompute(m.MuxID, || newMuxStateless(ctx.clone(), m.clone(), self.clone(), (*handler).clone()));
+            let _ = self.inStream.LoadOrCompute(m.MuxID, || newMuxStateless(&ctx.clone(), m.clone(), self.clone(), (*handler).clone()));
         } else {
             // Stream:
             let handler: Option<Arc<StreamHandler>>;
@@ -259,12 +259,12 @@ impl Connection {
             };
 
             // Start a new server handler if none exists.
-            let _ = self.inStream.LoadOrCompute(m.MuxID, || newMuxStream(ctx.clone(), m.clone(), self.clone(), (*handler).clone()));
+            let _ = self.inStream.LoadOrCompute(m.MuxID, || newMuxStream(&ctx.clone(), m.clone(), self.clone(), (*handler).clone()));
         }
     }
 
     // handleConnectMuxError when mux connect was rejected.
-    pub fn handleConnectMuxError(&self, ctx: &Context, m: message) {
+    pub fn handleConnectMuxError(&self, ctx: &Ctx, m: message) {
         if let Some(v) = self.outgoing.Load(&m.MuxID) {
             let mut cErr = muxConnectError::default();
             let r = cErr.UnmarshalMsg(m.Payload.as_deref().unwrap_or(&[])).map(|_| ());
@@ -277,7 +277,7 @@ impl Connection {
         }
     }
 
-    pub async fn handleAckMux(&self, ctx: &Context, m: message) {
+    pub async fn handleAckMux(&self, ctx: &Ctx, m: message) {
         if let Some(p) = m.Payload {
             PutByteBuffer(p);
         }
@@ -296,7 +296,7 @@ impl Connection {
         v.ack(m.Seq);
     }
 
-    pub async fn handleRequest(self: &Arc<Self>, ctx: &Context, m: message, subID: Option<subHandlerID>) {
+    pub async fn handleRequest(self: &Arc<Self>, ctx: &Ctx, m: message, subID: Option<subHandlerID>) {
         if !m.Handler.valid() {
             gridLogIf(ctx, self.queueMsg(m, Some(&muxConnectError { Error: "Invalid Handler".to_string() })).await);
             return;

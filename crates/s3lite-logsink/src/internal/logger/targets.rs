@@ -8,7 +8,7 @@ use crate::internal::logger::target::http;
 use crate::internal::logger::target::kafka;
 use crate::internal::logger::target::loggertypes as types;
 
-pub async fn initKafkaTargets(ctx: &Context, cfgMap: &HashMap<String, kafka::Config>) -> (Vec<Arc<dyn Target>>, Vec<Error>) {
+pub async fn initKafkaTargets(ctx: &Ctx, cfgMap: &HashMap<String, kafka::Config>) -> (Vec<Arc<dyn Target>>, Vec<Error>) {
     let mut tgts: Vec<Arc<dyn Target>> = Vec::new();
     let mut errs: Vec<Error> = Vec::new();
     for (_, l) in cfgMap.iter() {
@@ -26,16 +26,16 @@ pub async fn initKafkaTargets(ctx: &Context, cfgMap: &HashMap<String, kafka::Con
 }
 
 // UpdateHTTPWebhooks swaps system webhook targets with newly loaded ones from the cfg
-pub async fn UpdateHTTPWebhooks(ctx: &Context, cfgs: &HashMap<String, http::Config>) -> Vec<Error> {
+pub async fn UpdateHTTPWebhooks(ctx: &Ctx, cfgs: &HashMap<String, http::Config>) -> Vec<Error> {
     updateHTTPTargets(ctx, cfgs, &systemTargets).await
 }
 
 // UpdateAuditWebhooks swaps audit webhook targets with newly loaded ones from the cfg
-pub async fn UpdateAuditWebhooks(ctx: &Context, cfgs: &HashMap<String, http::Config>) -> Vec<Error> {
+pub async fn UpdateAuditWebhooks(ctx: &Ctx, cfgs: &HashMap<String, http::Config>) -> Vec<Error> {
     updateHTTPTargets(ctx, cfgs, &auditTargets).await
 }
 
-pub async fn updateHTTPTargets(ctx: &Context, cfgs: &HashMap<String, http::Config>, targetsList: &targetsList) -> Vec<Error> {
+pub async fn updateHTTPTargets(ctx: &Ctx, cfgs: &HashMap<String, http::Config>, targetsList: &targetsList) -> Vec<Error> {
     let mut errs: Vec<Error> = Vec::new();
     let mut tgts: Vec<Arc<http::Target>> = Vec::new();
     let mut newWebhooks: Vec<Arc<dyn Target>> = Vec::new();
@@ -89,7 +89,7 @@ pub async fn updateHTTPTargets(ctx: &Context, cfgs: &HashMap<String, http::Confi
 }
 
 // UpdateAuditKafkaTargets swaps audit kafka targets with newly loaded ones from the cfg
-pub async fn UpdateAuditKafkaTargets(ctx: &Context, cfg: &Config) -> Vec<Error> {
+pub async fn UpdateAuditKafkaTargets(ctx: &Ctx, cfg: &Config) -> Vec<Error> {
     let (mut newKafkaTgts, errs) = initKafkaTargets(ctx, &cfg.AuditKafka).await;
 
     // Retain webhook targets

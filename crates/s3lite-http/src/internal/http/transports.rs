@@ -4,7 +4,7 @@ use super::*;
 use crate::prelude::*;
 use async_trait::async_trait;
 use tokio_util::sync::CancellationToken;
-use crate::vendor::context;
+use s3lite_ctx::Ctx;
 use crate::vendor::crypto_tls as tls;
 use futures::future::BoxFuture;
 use futures::FutureExt;
@@ -259,7 +259,7 @@ impl ConnSettings {
         let mut transport = self.NewHTTPTransportWithTimeout(Duration::from_secs(60));
         if clientCert != "" && clientKey != "" {
             // tls.LoadX509KeyPair is config::LoadX509KeyPair here (it yields the TlsCertificate the manager serves).
-            let c = crate::pkg::certs::NewManager(&context::Context::from(&ctx), clientCert, clientKey, crate::internal::config::LoadX509KeyPair)?;
+            let c = crate::pkg::certs::NewManager(&Ctx::from(&ctx), clientCert, clientKey, crate::internal::config::LoadX509KeyPair)?;
             c.UpdateReloadDuration(Duration::from_secs(10));
             c.ReloadOnSignal(1); // allow reloads upon SIGHUP (syscall.SIGHUP == 1)
             transport.TLSClientConfig.as_mut().unwrap().GetClientCertificate = Some(Arc::new(move || c.GetClientCertificate()));

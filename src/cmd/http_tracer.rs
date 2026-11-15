@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 use once_cell::sync::Lazy;
-use crate::vendor::context;
+use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
 use crate::madmin;
 use crate::internal::handlers;
@@ -44,8 +44,8 @@ pub fn getOpName(name: &str) -> String {
 }
 
 // getTraceCtxt - ctx.Value(mcontext.ContextTraceKey).(*mcontext.TraceCtxt)
-pub fn getTraceCtxt(ctx: &context::Context) -> Option<Arc<mcontext::TraceCtxt>> {
-    ctx.Value::<Arc<mcontext::TraceCtxt>>(&mcontext::ContextTraceKey)
+pub fn getTraceCtxt(ctx: &Ctx) -> Option<Arc<mcontext::TraceCtxt>> {
+    ctx.value::<Arc<mcontext::TraceCtxt>>()
 }
 
 // If trace is enabled, execute the request if it is traced by other handlers
@@ -75,7 +75,7 @@ pub fn httpTracerMiddleware(h: http::Handler) -> http::Handler {
             };
             let tc = Arc::new(tc);
 
-            r = r.WithContext(context::WithValue(r.Context(), mcontext::ContextTraceKey, tc.clone()));
+            r = r.WithContext(r.Context().with_value(tc.clone()));
 
             let reqStartTime = crate::domain::kernel::gotime::Now();
             let mut sw = respRecorder;

@@ -6,8 +6,7 @@ use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
 use parking_lot::RwLock as RWMutex;
 use rand::Rng;
-use crate::vendor::context;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::vendor::singleflight;
 use crate::madmin;
 use crate::s3_client::pkg::set;
@@ -29,7 +28,7 @@ impl BucketMetadataSys {
     // GetConfig returns a specific configuration from the bucket metadata.
     // The returned object may not be modified.
     // reloaded will be true if metadata refreshed from disk
-    pub async fn GetConfig(&self, ctx: &Context, bucket: &str) -> (BucketMetadata, bool, Result<()>) {
+    pub async fn GetConfig(&self, ctx: &Ctx, bucket: &str) -> (BucketMetadata, bool, Result<()>) {
         let mut reloaded = false;
         let objAPI = newObjectLayerFn();
         if objAPI.is_none() {
@@ -77,7 +76,7 @@ impl BucketMetadataSys {
     }
 
     // Init - initializes bucket metadata system for all buckets.
-    pub async fn Init(&self, ctx: &Context, buckets: Vec<String>, objAPI: Option<Arc<dyn ObjectLayer>>) -> Result<()> {
+    pub async fn Init(&self, ctx: &Ctx, buckets: Vec<String>, objAPI: Option<Arc<dyn ObjectLayer>>) -> Result<()> {
         if objAPI.is_none() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -90,7 +89,7 @@ impl BucketMetadataSys {
     }
 
     // concurrently load bucket metadata to speed up loading bucket metadata.
-    pub async fn concurrentLoad(&self, ctx: &Context, buckets: &[String]) {
+    pub async fn concurrentLoad(&self, ctx: &Ctx, buckets: &[String]) {
         let objAPI = self.objAPI.read().clone().unwrap();
         // TODO(port): Go uses errgroup.WithNErrs + g.Go; emulated with join_all
         let results: Vec<Result<BucketMetadata>> = futures::future::join_all((0..buckets.len()).map(|index| {
@@ -147,7 +146,7 @@ impl BucketMetadataSys {
         }
     }
 
-    pub async fn refreshBucketsMetadataLoop(&self, ctx: &Context) {
+    pub async fn refreshBucketsMetadataLoop(&self, ctx: &Ctx) {
         const bucketMetadataRefresh: Duration = Duration::from_secs(15 * 60);
 
         let objAPI = self.objAPI.read().clone().unwrap();
@@ -156,7 +155,7 @@ impl BucketMetadataSys {
         let mut t = tokio::time::interval_at(tokio::time::Instant::now() + bucketMetadataRefresh, bucketMetadataRefresh);
         loop {
             tokio::select! {
-                _ = ctx.Done() => {
+                _ = ctx.cancelled() => {
                     return;
                 }
                 _ = t.tick() => {
@@ -229,7 +228,7 @@ impl BucketMetadataSys {
     }
 
     // Loads bucket metadata for all buckets into BucketMetadataSys.
-    pub async fn init(&self, ctx: &Context, mut buckets: Vec<String>) {
+    pub async fn init(&self, ctx: &Ctx, mut buckets: Vec<String>) {
         let count = globalEndpoints.read().ESCount() * 10;
         loop {
             if buckets.len() < count {
@@ -273,8 +272,8 @@ pub fn NewBucketMetadataSys() -> BucketMetadataSys {
 }
 
 /// The refresh loop of the bucket metadata of a distributed setup, supervised: a panic restarts it.
-fn spawnMetadataRefresh(sys: Arc<BucketMetadataSys>, ctx: Context) {
-    spawn_supervised("bucket metadata refresh", ctx.token.clone(), move || {
+fn spawnMetadataRefresh(sys: Arc<BucketMetadataSys>, ctx: Ctx) {
+    spawn_supervised("bucket metadata refresh", ctx.to_token().clone(), move || {
         let (sys, ctx) = (sys.clone(), ctx.clone());
         async move { sys.refreshBucketsMetadataLoop(&ctx).await }
     });

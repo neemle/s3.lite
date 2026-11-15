@@ -170,7 +170,7 @@ pub fn newSRStats() -> SRStats {
         lock: Arc::new(PLRwLock::new(())),
     };
     let t = s.clone();
-    spawn_supervised("site replication stats EWMA", GlobalContext.token.clone(), move || {
+    spawn_supervised("site replication stats EWMA", GlobalContext.to_token().clone(), move || {
         let t = t.clone();
         async move { t.trackEWMA().await }
     });
@@ -186,7 +186,7 @@ impl SRStats {
                 _ = ticker.tick() => {
                     sr.updateMovingAvg();
                 }
-                _ = GlobalContext.Done() => {
+                _ = GlobalContext.cancelled() => {
                     return;
                 }
             }

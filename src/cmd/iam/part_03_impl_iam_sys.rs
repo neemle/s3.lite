@@ -26,24 +26,24 @@ use crate::internal::logger;
 use crate::pkg::env;
 use crate::pkg::ldap;
 use crate::pkg::policy;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::domain::kernel::pathx;
 use super::*;
 
 impl IAMSys {
     /// Starts the watcher of the IAM config changes (iamStorageWatcher); supervised, a panic restarts the watch.
-    pub fn startIAMWatcher(self: &Arc<Self>, ctx: &Context) {
+    pub fn startIAMWatcher(self: &Arc<Self>, ctx: &Ctx) {
         let watcher = self.store().IAMStorageAPI.clone().as_etcd_watcher();
         let Some(watcher) = watcher else { return };
         let (sys, ctx) = (self.clone(), ctx.clone());
-        spawn_supervised("IAM config watcher", ctx.token.clone(), move || {
+        spawn_supervised("IAM config watcher", ctx.to_token().clone(), move || {
             let (sys, ctx, watcher) = (sys.clone(), ctx.clone(), watcher.clone());
             async move { sys.watchIAMConfig(&ctx, watcher).await }
         });
     }
 
-    async fn watchIAMConfig(&self, ctx: &Context, watcher: Arc<IAMEtcdStore>) {
+    async fn watchIAMConfig(&self, ctx: &Ctx, watcher: Arc<IAMEtcdStore>) {
         let mut ch = watcher.watch(ctx, iamConfigPrefix);
         while let Some(event) = ch.recv().await {
             if let Err(err) = self.loadWatchedEvent(ctx, event).await {
@@ -54,15 +54,15 @@ impl IAMSys {
     }
 
     /// Starts the periodic IAM refresh, supervised: a panic restarts the loop.
-    pub fn startIAMRefresh(self: &Arc<Self>, ctx: &Context, refreshInterval: Duration) {
+    pub fn startIAMRefresh(self: &Arc<Self>, ctx: &Ctx, refreshInterval: Duration) {
         let (sys, c) = (self.clone(), ctx.clone());
-        spawn_supervised("IAM periodic refresh", ctx.token.clone(), move || {
+        spawn_supervised("IAM periodic refresh", ctx.to_token().clone(), move || {
             let (sys, c) = (sys.clone(), c.clone());
             async move { sys.periodicRoutines(&c, refreshInterval).await }
         });
     }
 
-    pub async fn periodicRoutines(self: &Arc<Self>, ctx: &Context, baseInterval: Duration) {
+    pub async fn periodicRoutines(self: &Arc<Self>, ctx: &Ctx, baseInterval: Duration) {
 
         use rand::SeedableRng;
         let mut r = rand::rngs::StdRng::seed_from_u64(SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos() as u64);
@@ -117,7 +117,7 @@ impl IAMSys {
 
                     timer.as_mut().reset(tokio::time::Instant::now() + waitInterval());
                 }
-                _ = ctx.Done().cancelled() => {
+                _ = ctx.cancelled() => {
                     return;
                 }
             }
@@ -148,7 +148,7 @@ impl IAMSys {
         self.store().HasWatcher()
     }
 
-    pub async fn loadWatchedEvent(&self, ctx: &Context, event: iamWatchEvent) -> Result<()> {
+    pub async fn loadWatchedEvent(&self, ctx: &Ctx, event: iamWatchEvent) -> Result<()> {
         let usersPrefix = event.keyPath.starts_with(iamConfigUsersPrefix);
         let groupsPrefix = event.keyPath.starts_with(iamConfigGroupsPrefix);
         let stsPrefix = event.keyPath.starts_with(iamConfigSTSPrefix);
@@ -158,8 +158,8 @@ impl IAMSys {
         let policyDBSTSUsersPrefix = event.keyPath.starts_with(iamConfigPolicyDBSTSUsersPrefix);
         let policyDBGroupsPrefix = event.keyPath.starts_with(iamConfigPolicyDBGroupsPrefix);
 
-        let (ctx, cancel) = context::WithTimeout(ctx, defaultContextTimeout);
-        let _cancel = scopeguard::guard((), |_| cancel());
+        let ctx = ctx.with_timeout(defaultContextTimeout); let cancel = ctx.clone();
+        let _cancel = scopeguard::guard((), |_| cancel.cancel());
         let ctx = &ctx;
 
         let mut err: Result<()> = Ok(());
@@ -215,7 +215,7 @@ impl IAMSys {
     // DeletePolicy - deletes a canned policy from backend. `notifyPeers` is true
     // whenever this is called via the API. It is false when called via a
     // notification from another peer. This is to avoid infinite loops.
-    pub async fn DeletePolicy(&self, ctx: &Context, policyName: &str, notifyPeers: bool) -> Result<()> {
+    pub async fn DeletePolicy(&self, ctx: &Ctx, policyName: &str, notifyPeers: bool) -> Result<()> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -280,7 +280,7 @@ impl IAMSys {
     }
 
     // ListPolicies - lists all canned policies.
-    pub async fn ListPolicies(&self, ctx: &Context, bucketName: &str) -> Result<HashMap<String, policy::Policy>> {
+    pub async fn ListPolicies(&self, ctx: &Ctx, bucketName: &str) -> Result<HashMap<String, policy::Policy>> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -289,7 +289,7 @@ impl IAMSys {
     }
 
     // ListPolicyDocs - lists all canned policy docs.
-    pub async fn ListPolicyDocs(&self, ctx: &Context, bucketName: &str) -> Result<HashMap<String, PolicyDoc>> {
+    pub async fn ListPolicyDocs(&self, ctx: &Ctx, bucketName: &str) -> Result<HashMap<String, PolicyDoc>> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -298,7 +298,7 @@ impl IAMSys {
     }
 
     // SetPolicy - sets a new named policy.
-    pub async fn SetPolicy(&self, ctx: &Context, policyName: &str, p: policy::Policy) -> Result<crate::domain::kernel::gotime::Time> {
+    pub async fn SetPolicy(&self, ctx: &Ctx, policyName: &str, p: policy::Policy) -> Result<crate::domain::kernel::gotime::Time> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -319,7 +319,7 @@ impl IAMSys {
 
     // RevokeTokens - revokes all STS tokens, or those of specified type, for a user
     // If `tokenRevokeType` is empty, all tokens are revoked.
-    pub async fn RevokeTokens(&self, ctx: &Context, accessKey: &str, tokenRevokeType: &str) -> Result<()> {
+    pub async fn RevokeTokens(&self, ctx: &Ctx, accessKey: &str, tokenRevokeType: &str) -> Result<()> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -343,7 +343,7 @@ impl IAMSys {
     }
 
     // DeleteUser - delete user (only for long-term users not STS users).
-    pub async fn DeleteUser(&self, ctx: &Context, accessKey: &str, notifyPeers: bool) -> Result<()> {
+    pub async fn DeleteUser(&self, ctx: &Ctx, accessKey: &str, notifyPeers: bool) -> Result<()> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -393,7 +393,7 @@ impl IAMSys {
         Ok(policies)
     }
 
-    pub async fn notifyForUser(&self, ctx: &Context, accessKey: &str, isTemp: bool) {
+    pub async fn notifyForUser(&self, ctx: &Ctx, accessKey: &str, isTemp: bool) {
         // Notify all other s3.lite peers to reload user.
         if !self.HasWatcher() {
             for nerr in globalNotificationSys.LoadUser(ctx, accessKey, isTemp).await.iter() {

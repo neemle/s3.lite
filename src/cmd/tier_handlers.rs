@@ -249,7 +249,7 @@ impl adminAPIHandlers {
         }
         let objAPI = objAPI.unwrap();
 
-        let dui = match loadDataUsageFromBackend(&ctx, objAPI.clone()).await {
+        let dui = match loadDataUsageFromBackend(&ctx.to_token(), objAPI.clone()).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);

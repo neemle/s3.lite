@@ -9,7 +9,7 @@
 use futures::future::BoxFuture;
 use s3lite::internal::grid::*;
 use s3lite::internal::http as xhttp;
-use s3lite::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use s3lite::vendor::net_http as nh;
 use s3lite::vendor::net_http::ResponseWriter;
 use std::sync::Arc;
@@ -56,7 +56,7 @@ async fn start(port: u16, h: nh::Handler) -> Arc<xhttp::Server> {
     let mut srv = xhttp::NewServer(vec![format!("127.0.0.1:{}", port)]);
     srv.UseHandler(h);
     let srv = Arc::new(srv);
-    let serve = srv.Init(&context::Background(), |addr: &str, err: &anyhow::Error| panic!("listen {}: {}", addr, err)).await.unwrap();
+    let serve = srv.Init(&Ctx::background(), |addr: &str, err: &anyhow::Error| panic!("listen {}: {}", addr, err)).await.unwrap();
     tokio::spawn(async move {
         let _ = serve().await;
     });
@@ -138,7 +138,7 @@ fn register_panicking(m: &Manager) {
         (Some(payload), None)
     });
     m.RegisterSingleHandler(handlerTest, single, &[]).unwrap();
-    let stream: StreamHandlerFn = Arc::new(|_ctx: Context, payload: Vec<u8>, _in: Option<mpsc::Receiver<Vec<u8>>>, resp: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
+    let stream: StreamHandlerFn = Arc::new(|_ctx: Ctx, payload: Vec<u8>, _in: Option<mpsc::Receiver<Vec<u8>>>, resp: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
         Box::pin(async move {
             if payload == b"panic" {
                 panic!("boom: grid stream handler");
@@ -157,24 +157,24 @@ async fn grid_handler_panics_are_answered_and_the_grid_keeps_serving() {
     register_panicking(&local);
     register_panicking(&remote);
     let conn = local.Connection(&grid.Hosts[1]).unwrap();
-    conn.WaitForConnect(Context::Background()).await.unwrap();
+    conn.WaitForConnect(Ctx::background()).await.unwrap();
     for _ in 0..3 {
-        let err = conn.Request(Context::Background(), handlerTest, b"panic").await.unwrap_err();
+        let err = conn.Request(Ctx::background(), handlerTest, b"panic").await.unwrap_err();
         assert!(err.to_string().contains("panic"), "{}", err);
-        let ok = conn.Request(Context::Background(), handlerTest, b"still alive").await.unwrap();
+        let ok = conn.Request(Ctx::background(), handlerTest, b"still alive").await.unwrap();
         assert_eq!(ok, b"still alive");
     }
     // a streaming handler that panics: the stream ends with an error, the connection stays up
     for _ in 0..2 {
-        let mut stream = conn.NewStream(Context::Background(), handlerTest2, b"panic").await.unwrap();
+        let mut stream = conn.NewStream(Ctx::background(), handlerTest2, b"panic").await.unwrap();
         let mut res = stream.responses.recv().await.unwrap();
         let err = res.Err.take().expect("error response");
         assert!(err.to_string().contains("panic"), "{}", err);
-        let mut stream = conn.NewStream(Context::Background(), handlerTest2, b"fine").await.unwrap();
+        let mut stream = conn.NewStream(Ctx::background(), handlerTest2, b"fine").await.unwrap();
         let res = stream.responses.recv().await.unwrap();
         assert_eq!(res.Msg.unwrap(), b"fine");
     }
-    let ok = conn.Request(Context::Background(), handlerTest, b"after streams").await.unwrap();
+    let ok = conn.Request(Ctx::background(), handlerTest, b"after streams").await.unwrap();
     assert_eq!(ok, b"after streams");
     grid.Cleanup();
 }

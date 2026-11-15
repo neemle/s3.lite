@@ -25,13 +25,13 @@ use crate::internal::logger;
 use crate::pkg::env;
 use crate::pkg::ldap;
 use crate::pkg::policy;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use super::*;
 
 impl IAMSys {
 
     // ListGroups - lists groups.
-    pub async fn ListGroups(&self, ctx: &Context) -> Result<Vec<String>> {
+    pub async fn ListGroups(&self, ctx: &Ctx) -> Result<Vec<String>> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -40,16 +40,16 @@ impl IAMSys {
             _ = self.configLoaded.cancelled() => {
                 self.store().ListGroups(ctx).await
             }
-            _ = ctx.Done().cancelled() => {
-                Err(ctx.Err().unwrap_or_else(|| anyhow::anyhow!("context canceled")))
-            }
+            _ = ctx.cancelled() => {
+                Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)))
+ .into()           }
         }
     }
 
     // PolicyDBSet - sets a policy for a user or group in the PolicyDB. This does
     // not validate if the user/group exists - that is the responsibility of the
     // caller.
-    pub async fn PolicyDBSet(&self, ctx: &Context, name: &str, policy: &str, userType: IAMUserType, isGroup: bool) -> Result<crate::domain::kernel::gotime::Time> {
+    pub async fn PolicyDBSet(&self, ctx: &Ctx, name: &str, policy: &str, userType: IAMUserType, isGroup: bool) -> Result<crate::domain::kernel::gotime::Time> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -71,7 +71,7 @@ impl IAMSys {
 
     // PolicyDBUpdateBuiltin - adds or removes policies from a user or a group
     // verified to be an internal IDP user.
-    pub async fn PolicyDBUpdateBuiltin(&self, ctx: &Context, isAttach: bool,
+    pub async fn PolicyDBUpdateBuiltin(&self, ctx: &Ctx, isAttach: bool,
         r: madmin::PolicyAssociationReq,
     ) -> Result<(crate::domain::kernel::gotime::Time, Vec<String>, Vec<String>)> {
         if !self.Initialized() {
@@ -146,7 +146,7 @@ impl IAMSys {
 
     // PolicyDBUpdateLDAP - adds or removes policies from a user or a group verified
     // to be in the LDAP directory.
-    pub async fn PolicyDBUpdateLDAP(&self, ctx: &Context, isAttach: bool,
+    pub async fn PolicyDBUpdateLDAP(&self, ctx: &Ctx, isAttach: bool,
         r: madmin::PolicyAssociationReq,
     ) -> Result<(crate::domain::kernel::gotime::Time, Vec<String>, Vec<String>)> {
         if !self.Initialized() {

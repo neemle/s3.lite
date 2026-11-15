@@ -3,7 +3,6 @@ use super::super::*;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use parking_lot::RwLock as PLRwLock;
-use crate::vendor::context::{self, Context};
 use crate::madmin;
 use super::*;
 

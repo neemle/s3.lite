@@ -19,7 +19,7 @@ use super::*;
 
 impl peerRESTClient {
     // MonitorBandwidth - send http trace request to peer nodes
-    pub async fn MonitorBandwidth(&self, ctx: &grid::Context, buckets: Vec<String>) -> Result<bandwidth::BucketBandwidthReport> {
+    pub async fn MonitorBandwidth(&self, ctx: &grid::Ctx, buckets: Vec<String>) -> Result<bandwidth::BucketBandwidthReport> {
         let values = grid::NewURLValuesWith(HashMap::from([
             (peerRESTBuckets.to_string(), buckets),
         ]));
@@ -27,7 +27,7 @@ impl peerRESTClient {
         getBandwidthRPC.Call(ctx.clone(), asRequester(&conn), values).await
     }
 
-    pub async fn GetResourceMetrics(&self, ctx: &grid::Context) -> Result<mpsc::Receiver<MetricV2>> {
+    pub async fn GetResourceMetrics(&self, ctx: &grid::Ctx) -> Result<mpsc::Receiver<MetricV2>> {
         let conn = (self.gridConn)();
         let mut resp = getResourceMetricsRPC.Call(ctx.clone(), asRequester(&conn), grid::NewMSS()).await?;
         let (ch, rx) = mpsc::channel::<MetricV2>(1);
@@ -51,7 +51,7 @@ impl peerRESTClient {
         Ok(rx)
     }
 
-    pub async fn GetPeerMetrics(&self, ctx: &grid::Context) -> Result<mpsc::Receiver<MetricV2>> {
+    pub async fn GetPeerMetrics(&self, ctx: &grid::Ctx) -> Result<mpsc::Receiver<MetricV2>> {
         let conn = (self.gridConn)();
         let mut resp = getPeerMetricsRPC.Call(ctx.clone(), asRequester(&conn), grid::NewMSS()).await?;
         let (ch, rx) = mpsc::channel::<MetricV2>(1);
@@ -75,7 +75,7 @@ impl peerRESTClient {
         Ok(rx)
     }
 
-    pub async fn GetPeerBucketMetrics(&self, ctx: &grid::Context) -> Result<mpsc::Receiver<MetricV2>> {
+    pub async fn GetPeerBucketMetrics(&self, ctx: &grid::Ctx) -> Result<mpsc::Receiver<MetricV2>> {
         let conn = (self.gridConn)();
         let mut resp = getPeerBucketMetricsRPC.Call(ctx.clone(), asRequester(&conn), grid::NewMSS()).await?;
         let (ch, rx) = mpsc::channel::<MetricV2>(1);
@@ -99,7 +99,7 @@ impl peerRESTClient {
         Ok(rx)
     }
 
-    pub async fn SpeedTest(&self, ctx: &grid::Context, opts: speedTestOpts) -> Result<SpeedTestResult> {
+    pub async fn SpeedTest(&self, ctx: &grid::Ctx, opts: speedTestOpts) -> Result<SpeedTestResult> {
         let mut values = url::Values::default();
         values.Set(peerRESTSize, &opts.objectSize.to_string());
         values.Set(peerRESTConcurrent, &opts.concurrency.to_string());
@@ -110,7 +110,7 @@ impl peerRESTClient {
         values.Set(peerRESTEnableMultipart, &opts.enableMultipart.to_string());
         values.Set(peerRESTAccessKey, &opts.creds.AccessKey);
 
-        let mut respBody = self.callWithContext(&grid::Context::default(), peerRESTMethodSpeedTest, Some(values), None, -1).await?;
+        let mut respBody = self.callWithContext(&grid::Ctx::default(), peerRESTMethodSpeedTest, Some(values), None, -1).await?;
         let waitReader = peerWaitForHTTPResponse(&mut respBody).await;
         let waitReader = match waitReader {
             Ok(r) => r,
@@ -129,7 +129,7 @@ impl peerRESTClient {
         Ok(result)
     }
 
-    pub async fn DriveSpeedTest(&self, ctx: &grid::Context, opts: madmin::DriveSpeedTestOpts) -> Result<madmin::DriveSpeedTestResult> {
+    pub async fn DriveSpeedTest(&self, ctx: &grid::Ctx, opts: madmin::DriveSpeedTestOpts) -> Result<madmin::DriveSpeedTestResult> {
         let mut queryVals = url::Values::default();
         if opts.Serial {
             queryVals.Set("serial", "true");
@@ -156,31 +156,31 @@ impl peerRESTClient {
         Ok(result)
     }
 
-    pub async fn GetLastDayTierStats(&self, ctx: &grid::Context) -> Result<DailyAllTierStats> {
+    pub async fn GetLastDayTierStats(&self, ctx: &grid::Ctx) -> Result<DailyAllTierStats> {
         let conn = (self.gridConn)();
         let resp = getLastDayTierStatsRPC.Call(ctx.clone(), asRequester(&conn), grid::NewMSS()).await?;
         Ok(resp)
     }
 
     // DevNull - Used by netperf to pump data to peer
-    pub async fn DevNull(&self, ctx: &grid::Context, r: rest::RequestBody) -> Result<()> {
+    pub async fn DevNull(&self, ctx: &grid::Ctx, r: rest::RequestBody) -> Result<()> {
         let respBody = self.callWithContext(ctx, peerRESTMethodDevNull, None, Some(r), -1).await?;
         xhttp::DrainBody(Some(respBody));
         Ok(())
     }
 
     // Netperf - To initiate netperf on peer
-    pub async fn Netperf(&self, ctx: &grid::Context, duration: Duration) -> Result<madmin::NetperfNodeResult> {
+    pub async fn Netperf(&self, ctx: &grid::Ctx, duration: Duration) -> Result<madmin::NetperfNodeResult> {
         let mut values = url::Values::default();
         values.Set(peerRESTDuration, &time::DurationString(duration));
-        let mut respBody = self.callWithContext(&grid::Context::default(), peerRESTMethodNetperf, Some(values), None, -1).await?;
+        let mut respBody = self.callWithContext(&grid::Ctx::default(), peerRESTMethodNetperf, Some(values), None, -1).await?;
         let result = gob::NewDecoder(&mut *respBody).Decode::<madmin::NetperfNodeResult>();
         xhttp::DrainBody(Some(respBody));
         result
     }
 
     // GetReplicationMRF - get replication MRF for bucket
-    pub async fn GetReplicationMRF(&self, ctx: &grid::Context, bucket: &str) -> Result<mpsc::Receiver<madmin::ReplicationMRF>> {
+    pub async fn GetReplicationMRF(&self, ctx: &grid::Ctx, bucket: &str) -> Result<mpsc::Receiver<madmin::ReplicationMRF>> {
         let mut values = url::Values::default();
         values.Set(peerRESTBucket, bucket);
 

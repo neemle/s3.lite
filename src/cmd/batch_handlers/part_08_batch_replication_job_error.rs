@@ -3,8 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use once_cell::sync::Lazy;
 use rand::Rng as _;
-use crate::vendor::context;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::vendor::net_http::Request;
 use crate::vendor::errors;
 use crate::vendor::net_http as http;
@@ -52,7 +51,7 @@ impl std::error::Error for batchReplicationJobError {}
 
 impl BatchJobReplicateV1 {
     // Validate validates the job definition input
-    pub async fn Validate(&mut self, ctx: &Context, job: &BatchJobRequest, o: &dyn ObjectLayer) -> Result<()> {
+    pub async fn Validate(&mut self, ctx: &Ctx, job: &BatchJobRequest, o: &dyn ObjectLayer) -> Result<()> {
         let r = self;
         // if r == nil { return nil } -- receiver is never nil in Rust
 
@@ -207,7 +206,7 @@ impl BatchJobRequest {
 
     // Validate validates the current job, used by 'save()' before
     // persisting the job request
-    pub async fn Validate(&mut self, ctx: &Context, o: &dyn ObjectLayer) -> Result<()> {
+    pub async fn Validate(&mut self, ctx: &Ctx, o: &dyn ObjectLayer) -> Result<()> {
         let job = self.clone();
         if self.Replicate.is_some() {
             return self.Replicate.as_mut().unwrap().Validate(ctx, &job, o).await;
@@ -219,7 +218,7 @@ impl BatchJobRequest {
         Err(RequestError::InvalidArgument.into())
     }
 
-    pub async fn delete(&self, ctx: &Context, api: &dyn ObjectLayer) -> Result<()> {
+    pub async fn delete(&self, ctx: &Ctx, api: &dyn ObjectLayer) -> Result<()> {
         let j = self;
         match deleteConfig(ctx, &api, &getJobPath(j)).await {
             Err(err) => {
@@ -247,7 +246,7 @@ impl BatchJobRequest {
         Ok(pathJoin(&[batchJobReportsPrefix, &j.ID, fileName]))
     }
 
-    pub async fn save(&mut self, ctx: &Context, api: &dyn ObjectLayer) -> Result<()> {
+    pub async fn save(&mut self, ctx: &Ctx, api: &dyn ObjectLayer) -> Result<()> {
         let j = self;
         if j.Replicate.is_none() && j.KeyRotate.is_none() && j.Expire.is_none() {
             return Err(RequestError::InvalidArgument.into());
@@ -264,7 +263,7 @@ impl BatchJobRequest {
         saveConfig(ctx, &api, &getJobPath(j), &job).await
     }
 
-    pub async fn load(&mut self, ctx: &Context, api: &dyn ObjectLayer, name: &str) -> Result<()> {
+    pub async fn load(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, name: &str) -> Result<()> {
         let j = self;
 
         let mut job = match readConfig(ctx, &api, name).await {
@@ -301,7 +300,7 @@ impl BatchJobRequest {
     }
 }
 
-pub async fn batchReplicationOpts(ctx: &Context, sc: &str, objInfo: &ObjectInfo) -> Result<(s3c::PutObjectOptions, bool)> {
+pub async fn batchReplicationOpts(ctx: &Ctx, sc: &str, objInfo: &ObjectInfo) -> Result<(s3c::PutObjectOptions, bool)> {
     // TODO: support custom storage class for remote replication
     let (mut putOpts, isMP) = putReplicationOpts(ctx, "", objInfo).await?;
     putOpts.Internal = s3c::AdvancedPutOptions {

@@ -2,7 +2,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::internal::bucket::replication;
 
@@ -40,7 +40,7 @@ impl erasureObjects {
     // Read quorum (or a synthesized NotFound) cannot acknowledge a write. Do not
     // delete here: unreadable minority copies may carry retention we cannot check.
     // The caller holds the object lock. This function never heals or enqueues work.
-    pub async fn confirmVersionAbsent(&self, ctx: &Context, bucket: &str, object: &str, versionID: &str) -> (bool, Option<Error>) {
+    pub async fn confirmVersionAbsent(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str) -> (bool, Option<Error>) {
         let er = self;
         let disks = er.getDisks();
         let (_, errs) = readAllFileInfo(ctx, &disks, "", bucket, object, versionID, false, false).await;
@@ -59,7 +59,7 @@ impl erasureObjects {
     }
 
     // checkPurgeAbsent schedules recovery explicitly, outside the read-only proof.
-    pub async fn checkPurgeAbsent(&self, ctx: &Context, bucket: &str, object: &str, versionID: &str) -> Result<()> {
+    pub async fn checkPurgeAbsent(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str) -> Result<()> {
         let er = self;
         let (allAbsent, err) = er.confirmVersionAbsent(ctx, bucket, object, versionID).await;
         if !allAbsent {
@@ -73,7 +73,7 @@ impl erasureObjects {
 }
 
 impl erasureServerPools {
-    pub async fn checkPurgeAbsent(&self, ctx: &Context, bucket: &str, object: &str, versionID: &str) -> Result<()> {
+    pub async fn checkPurgeAbsent(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str) -> Result<()> {
         let z = self;
         for pool in &z.serverPools {
             pool.getHashedSet(object).checkPurgeAbsent(ctx, bucket, object, versionID).await?;

@@ -11,6 +11,7 @@ publish = false
 s3lite-rt = { path = "../s3lite-rt" }
 s3lite-sysio = { path = "../s3lite-sysio" }
 s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
+s3lite-ctx = { path = "../s3lite-ctx" }
 
 anyhow = { workspace = true }
 arc-swap = { workspace = true }

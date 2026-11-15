@@ -1,7 +1,7 @@
 //! `http::Server` end to end over TCP on 127.0.0.1 with ephemeral ports: routing into the handler, keep-alive,
 //! the in-flight counter, shutdown semantics, listen errors, header limits and connection state callbacks.
 use crate::common::{get, get_raw, parse_reply, read_reply, reply, serve};
-use s3lite_gostd::vendor::context;
+use s3lite_ctx::Ctx;
 use s3lite_gostd::vendor::net_http as nh;
 use s3lite_http::internal::http as xhttp;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -159,7 +159,7 @@ async fn an_address_that_cannot_be_bound_is_reported_but_the_others_are_served()
     srv.UseHandler(echo_handler());
     let reported = Arc::new(parking_lot::Mutex::new(Vec::<String>::new()));
     let r = reported.clone();
-    let run = srv.Init(&context::Background(), move |addr: &str, _e: &anyhow::Error| r.lock().push(addr.to_string())).await;
+    let run = srv.Init(&Ctx::background(), move |addr: &str, _e: &anyhow::Error| r.lock().push(addr.to_string())).await;
     assert!(run.is_ok());
     assert_eq!(*reported.lock(), vec![taken_addr]);
 }
@@ -171,7 +171,7 @@ async fn init_fails_when_no_address_can_be_bound() {
     srv.UseHandler(echo_handler());
     let calls = Arc::new(AtomicUsize::new(0));
     let c = calls.clone();
-    let e = srv.Init(&context::Background(), move |_a: &str, _e: &anyhow::Error| { c.fetch_add(1, Ordering::SeqCst); }).await.err().expect("init must fail");
+    let e = srv.Init(&Ctx::background(), move |_a: &str, _e: &anyhow::Error| { c.fetch_add(1, Ordering::SeqCst); }).await.err().expect("init must fail");
     assert_eq!(e.to_string(), "no available interface found");
     assert_eq!(calls.load(Ordering::SeqCst), 1);
 }
@@ -181,7 +181,7 @@ async fn a_client_that_never_finishes_the_header_is_cut_off_by_the_read_header_t
     let mut srv = xhttp::NewServer(vec!["127.0.0.1:0".into()]);
     srv.UseHandler(echo_handler()).UseReadHeaderTimeout(Duration::from_millis(300));
     let srv = Arc::new(srv);
-    let run = srv.Init(&context::Background(), |_a: &str, _e: &anyhow::Error| {}).await.unwrap();
+    let run = srv.Init(&Ctx::background(), |_a: &str, _e: &anyhow::Error| {}).await.unwrap();
     tokio::spawn(async move {
         let _ = run().await;
     });
@@ -216,7 +216,7 @@ async fn connection_states_follow_new_active_idle_closed() {
     srv.UseHandler(echo_handler());
     srv.http_Server.get_mut().ConnState = Some(Arc::new(move |_c: &dyn std::any::Any, st| seen.lock().push(st)));
     let srv = Arc::new(srv);
-    let run = srv.Init(&context::Background(), |_a: &str, _e: &anyhow::Error| {}).await.unwrap();
+    let run = srv.Init(&Ctx::background(), |_a: &str, _e: &anyhow::Error| {}).await.unwrap();
     tokio::spawn(async move {
         let _ = run().await;
     });

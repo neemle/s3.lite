@@ -8,12 +8,12 @@ use crate::madmin;
 use crate::s3_client;
 use crate::s3_client::credentials;
 use tokio_util::sync::CancellationToken;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use super::*;
 
 impl BucketTargetSys {
     /// heartBeat performs liveness check on remote endpoints.
-    pub async fn heartBeat(&self, ctx: Context) {
+    pub async fn heartBeat(&self, ctx: Ctx) {
         let sys = self;
         let hcTimer = tokio::time::sleep(defaultHealthCheckDuration);
         tokio::pin!(hcTimer);
@@ -33,7 +33,7 @@ impl BucketTargetSys {
 
                     if eps.len() > 0 {
                         // context.WithTimeout(ctx, 30*time.Second)
-                        let cctx = ctx.child_token();
+                        let cctx = ctx.to_token();
                         let cc = cctx.clone();
                         let tmo = tokio::spawn(async move {
                             tokio::time::sleep(Duration::from_secs(30)).await;
@@ -100,7 +100,7 @@ impl BucketTargetSys {
 
     /// periodically rebuild the healthCheck map from list of targets to clear
     /// out stale endpoints
-    pub fn reloadHealthCheckers(&self, ctx: &Context) {
+    pub fn reloadHealthCheckers(&self, ctx: &Ctx) {
         let sys = self;
         let mut m: HashMap<String, epHealth> = HashMap::new();
         let tgts = sys.ListTargets(ctx, "", "");
@@ -144,7 +144,7 @@ impl BucketTargetSys {
 
     /// ListTargets lists bucket targets across tenant or for individual bucket, and returns
     /// results filtered by arnType
-    pub fn ListTargets(&self, ctx: &Context, bucket: &str, arnType: &str) -> Vec<madmin::BucketTarget> {
+    pub fn ListTargets(&self, ctx: &Ctx, bucket: &str, arnType: &str) -> Vec<madmin::BucketTarget> {
         let sys = self;
         let mut targets: Vec<madmin::BucketTarget> = Vec::new();
         let h = sys.healthStats();
@@ -193,7 +193,7 @@ impl BucketTargetSys {
     }
 
     /// ListBucketTargets - gets list of bucket targets for this bucket.
-    pub fn ListBucketTargets(&self, ctx: &Context, bucket: &str) -> Result<madmin::BucketTargets> {
+    pub fn ListBucketTargets(&self, ctx: &Ctx, bucket: &str) -> Result<madmin::BucketTargets> {
         let sys = self;
         let _g = sys.RLock();
 
@@ -220,7 +220,7 @@ impl BucketTargetSys {
     }
 
     /// SetTarget - sets a new S3 client target for this bucket.
-    pub async fn SetTarget(&self, ctx: &Context, bucket: &str, tgt: &madmin::BucketTarget, update: bool) -> Result<()> {
+    pub async fn SetTarget(&self, ctx: &Ctx, bucket: &str, tgt: &madmin::BucketTarget, update: bool) -> Result<()> {
         let sys = self;
         if !tgt.Type.IsValid() && !update {
             return Err(BucketRemoteArnTypeInvalid { Bucket: bucket.to_string(), ..Default::default() }.into());
@@ -267,7 +267,7 @@ impl BucketTargetSys {
 
         // Check if target is a s3.lite server and alive
         // context.WithTimeout(ctx, 3*time.Second)
-        let hcCtx = ctx.child_token();
+        let hcCtx = ctx.to_token();
         let hcc = hcCtx.clone();
         let tmo = tokio::spawn(async move {
             tokio::time::sleep(Duration::from_secs(3)).await;

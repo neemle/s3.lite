@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
-use crate::vendor::context;
+use s3lite_ctx::Ctx;
 use crate::vendor::json;
 use crate::vendor::net_url as url;
 use crate::madmin;
@@ -19,7 +19,7 @@ use super::*;
 
 impl peerRESTClient {
 
-    pub async fn ReloadPoolMeta(&self, ctx: &grid::Context) -> Result<()> {
+    pub async fn ReloadPoolMeta(&self, ctx: &grid::Ctx) -> Result<()> {
         let conn = (self.gridConn)();
         if conn.is_none() {
             return Ok(());
@@ -28,7 +28,7 @@ impl peerRESTClient {
         Ok(())
     }
 
-    pub async fn DeleteUploadID(&self, ctx: &grid::Context, uploadID: &str) -> Result<()> {
+    pub async fn DeleteUploadID(&self, ctx: &grid::Ctx, uploadID: &str) -> Result<()> {
         let conn = (self.gridConn)();
         if conn.is_none() {
             return Ok(());
@@ -39,7 +39,7 @@ impl peerRESTClient {
         Ok(())
     }
 
-    pub async fn StopRebalance(&self, ctx: &grid::Context) -> Result<()> {
+    pub async fn StopRebalance(&self, ctx: &grid::Ctx) -> Result<()> {
         let conn = (self.gridConn)();
         if conn.is_none() {
             return Ok(());
@@ -48,7 +48,7 @@ impl peerRESTClient {
         Ok(())
     }
 
-    pub async fn LoadRebalanceMeta(&self, ctx: &grid::Context, startRebalance: bool) -> Result<()> {
+    pub async fn LoadRebalanceMeta(&self, ctx: &grid::Ctx, startRebalance: bool) -> Result<()> {
         let conn = (self.gridConn)();
         if conn.is_none() {
             return Ok(());
@@ -59,7 +59,7 @@ impl peerRESTClient {
         Ok(())
     }
 
-    pub async fn LoadTransitionTierConfig(&self, ctx: &grid::Context) -> Result<()> {
+    pub async fn LoadTransitionTierConfig(&self, ctx: &grid::Ctx) -> Result<()> {
         let conn = (self.gridConn)();
         if conn.is_none() {
             return Ok(());
@@ -68,7 +68,7 @@ impl peerRESTClient {
         Ok(())
     }
 
-    pub async fn doTrace(&self, ctx: &grid::Context, traceCh: &mpsc::Sender<Vec<u8>>, traceOpts: madmin::ServiceTraceOpts) {
+    pub async fn doTrace(&self, ctx: &grid::Ctx, traceCh: &mpsc::Sender<Vec<u8>>, traceOpts: madmin::ServiceTraceOpts) {
         let gridConn = (self.gridConn)();
         if gridConn.is_none() {
             return;
@@ -77,7 +77,7 @@ impl peerRESTClient {
         let payload = match json::Marshal(&traceOpts) {
             Ok(p) => p,
             Err(err) => {
-                bugLogIf(&context::Background(), Some(&err), &[]);
+                bugLogIf(&Ctx::background(), Some(&err), &[]);
                 return;
             }
         };
@@ -101,7 +101,7 @@ impl peerRESTClient {
         }).await;
     }
 
-    pub async fn doListen(&self, ctx: &grid::Context, listenCh: &mpsc::Sender<Vec<u8>>, v: url::Values) {
+    pub async fn doListen(&self, ctx: &grid::Ctx, listenCh: &mpsc::Sender<Vec<u8>>, v: url::Values) {
         let conn = (self.gridConn)();
         if conn.is_none() {
             return;
@@ -126,7 +126,7 @@ impl peerRESTClient {
     }
 
     // Listen - listen on peers.
-    pub fn Listen(self: &Arc<Self>, ctx: grid::Context, listenCh: mpsc::Sender<Vec<u8>>, v: url::Values) {
+    pub fn Listen(self: &Arc<Self>, ctx: grid::Ctx, listenCh: mpsc::Sender<Vec<u8>>, v: url::Values) {
         let client = self.clone();
         tokio::spawn(async move {
             loop {
@@ -141,7 +141,7 @@ impl peerRESTClient {
     }
 
     // Trace - send http trace request to peer nodes
-    pub fn Trace(self: &Arc<Self>, ctx: grid::Context, traceCh: mpsc::Sender<Vec<u8>>, traceOpts: madmin::ServiceTraceOpts) {
+    pub fn Trace(self: &Arc<Self>, ctx: grid::Ctx, traceCh: mpsc::Sender<Vec<u8>>, traceOpts: madmin::ServiceTraceOpts) {
         let client = self.clone();
         tokio::spawn(async move {
             loop {
@@ -156,7 +156,7 @@ impl peerRESTClient {
         });
     }
 
-    pub async fn doConsoleLog(&self, ctx: &grid::Context, kind: madmin::LogMask, logCh: &mpsc::Sender<Vec<u8>>) {
+    pub async fn doConsoleLog(&self, ctx: &grid::Ctx, kind: madmin::LogMask, logCh: &mpsc::Sender<Vec<u8>>) {
         let conn = (self.gridConn)();
         let st = consoleLogRPC.Call(ctx.clone(), asStreamer(&conn), grid::NewMSSWith(HashMap::from([
             (peerRESTLogMask.to_string(), (kind.0 as isize).to_string()),
@@ -180,7 +180,7 @@ impl peerRESTClient {
     }
 
     // ConsoleLog - sends request to peer nodes to get console logs
-    pub fn ConsoleLog(self: &Arc<Self>, ctx: grid::Context, kind: madmin::LogMask, logCh: mpsc::Sender<Vec<u8>>) {
+    pub fn ConsoleLog(self: &Arc<Self>, ctx: grid::Ctx, kind: madmin::LogMask, logCh: mpsc::Sender<Vec<u8>>) {
         let client = self.clone();
         tokio::spawn(async move {
             loop {
@@ -217,7 +217,7 @@ pub fn newPeerRestClients(endpoints: &EndpointServerPools) -> (Vec<Arc<peerRESTC
         remote.push(all[i].clone().unwrap());
     }
     if all.len() != remote.len() + 1 {
-        peersLogIf(&context::Background(), Some(&anyhow!("Expected number of all hosts ({}) to be remote +1 ({})", all.len(), remote.len())), &[logger::WarningKind]);
+        peersLogIf(&Ctx::background(), Some(&anyhow!("Expected number of all hosts ({}) to be remote +1 ({})", all.len(), remote.len())), &[logger::WarningKind]);
     }
     (remote, all)
 }

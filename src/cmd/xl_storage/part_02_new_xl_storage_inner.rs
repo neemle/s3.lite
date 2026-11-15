@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc;
 use uuid::Uuid;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::os;
 use crate::domain::kernel::pathx;
@@ -93,7 +93,7 @@ pub(super) fn newXLStorageInner(s: &mut xlStorage, ep: &Endpoint, cleanUp: bool)
         let (m, n) = findDiskIndexByDiskID(&format, &format.Erasure.This)?;
         let diskID = format.Erasure.This.clone();
         if (m as i64) != ep.SetIdx || (n as i64) != ep.DiskIdx {
-            storageLogOnceIf(&context::Background(),
+            storageLogOnceIf(&Ctx::background(),
                 Some(&anyhow!("unexpected drive ordering on pool: {}: found drive at (set={}, drive={}), expected at (set={}, drive={}): {}({}): {}",
                     units::ordinal(ep.PoolIdx + 1), units::ordinal(m + 1), units::ordinal(n + 1), units::ordinal(ep.SetIdx + 1), units::ordinal(ep.DiskIdx + 1),
                     s.String(), s.RWMutex.get_mut().diskID, StorageError::InconsistentDisk)), "drive-order-format-json", &[]);
@@ -233,7 +233,7 @@ impl xlStorage {
 
     pub fn Close(&self) -> Result<()> {
         let s = self;
-        (s.immediatePurgeCancel)();
+        (s.immediatePurgeCancel).cancel();
         Ok(())
     }
 
@@ -315,10 +315,10 @@ impl xlStorage {
     }
 
     // readsMetadata and returns disk mTime information for xl.meta
-    pub fn readMetadataWithDMTime(&self, ctx: &Context, itemPath: &str) -> Result<(Vec<u8>, time::Time)> {
+    pub fn readMetadataWithDMTime(&self, ctx: &Ctx, itemPath: &str) -> Result<(Vec<u8>, time::Time)> {
         let s = self;
         if contextCanceled(ctx) {
-            return Err(ctx.Err().unwrap_or_else(|| anyhow!("context canceled")));
+            return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
         }
 
         checkPathLength(itemPath)?;
@@ -342,7 +342,7 @@ impl xlStorage {
         Ok((buf, stat.ModTime().UTC()))
     }
 
-    pub async fn readMetadata(&self, ctx: &Context, itemPath: &str) -> Result<Vec<u8>> {
+    pub async fn readMetadata(&self, ctx: &Ctx, itemPath: &str) -> Result<Vec<u8>> {
         let s = self;
         let itemPath = itemPath.to_string();
         let maxTimeout = globalDriveConfig.read().GetMaxTimeout();
@@ -355,9 +355,9 @@ impl xlStorage {
 
 // withDeadlineBorrowed is xioutil.WithDeadline for work that borrows from the caller (so it cannot be 'static):
 // the work future is raced against the timeout instead of being spawned.
-pub async fn withDeadlineBorrowed<V, Fut, F>(ctx: &Context, timeout: Duration, work: F) -> Result<V>
+pub async fn withDeadlineBorrowed<V, Fut, F>(ctx: &Ctx, timeout: Duration, work: F) -> Result<V>
 where
-    F: FnOnce(Context) -> Fut,
+    F: FnOnce(Ctx) -> Fut,
     Fut: std::future::Future<Output = Result<V>>,
 {
     match tokio::time::timeout(timeout, work(ctx.clone())).await {

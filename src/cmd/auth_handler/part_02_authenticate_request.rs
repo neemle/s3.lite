@@ -13,12 +13,12 @@ use crate::internal::jwt as xjwt;
 use crate::internal::logger;
 use crate::internal::mcontext;
 use crate::pkg::policy;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::vendor::io as ioutil;
 use crate::vendor::net_http as http;
 use super::*;
 
-pub async fn authenticateRequest(ctx: &Context, r: &mut http::Request, action: policy::Action) -> APIErrorCode {
+pub async fn authenticateRequest(ctx: &Ctx, r: &mut http::Request, action: policy::Action) -> APIErrorCode {
     if logger::GetReqInfo(ctx).is_none() {
         bugLogIf(ctx, anyhow!("unexpected context.Context does not have a logger.ReqInfo"), &[logger::ErrorKind]);
         return ErrAccessDenied;
@@ -90,13 +90,13 @@ pub async fn authenticateRequest(ctx: &Context, r: &mut http::Request, action: p
     s3Err
 }
 
-pub async fn authorizeRequest(ctx: &Context, r: &http::Request, action: policy::Action) -> APIErrorCode {
+pub async fn authorizeRequest(ctx: &Ctx, r: &http::Request, action: policy::Action) -> APIErrorCode {
     authorizeRequestWithExistingTags(ctx, r, action, "").await
 }
 
 // authorizeBucketRequest authorizes a bucket action, such as s3:ListBucket,
 // on the bucket of a request made for one of its objects.
-pub async fn authorizeBucketRequest(ctx: &Context, r: &http::Request, action: policy::Action) -> APIErrorCode {
+pub async fn authorizeBucketRequest(ctx: &Ctx, r: &http::Request, action: policy::Action) -> APIErrorCode {
     let reqInfo = logger::GetReqInfo(ctx);
     if reqInfo.is_none() {
         return ErrAccessDenied;
@@ -128,11 +128,11 @@ pub fn actionUsesObjectVersion(action: policy::Action) -> bool {
     }
 }
 
-pub async fn authorizeRequestWithExistingTags(ctx: &Context, r: &http::Request, action: policy::Action, existingTags: &str) -> APIErrorCode {
+pub async fn authorizeRequestWithExistingTags(ctx: &Ctx, r: &http::Request, action: policy::Action, existingTags: &str) -> APIErrorCode {
     authorizeRequestWithTags(ctx, r, action, existingTags, None).await
 }
 
-pub async fn authorizeRequestWithTags(ctx: &Context, r: &http::Request, action: policy::Action, existingTags: &str, requestTags: Option<&str>) -> APIErrorCode {
+pub async fn authorizeRequestWithTags(ctx: &Ctx, r: &http::Request, action: policy::Action, existingTags: &str, requestTags: Option<&str>) -> APIErrorCode {
     let reqInfo = logger::GetReqInfo(ctx);
     if reqInfo.is_none() {
         return ErrAccessDenied;
@@ -236,7 +236,7 @@ pub async fn authorizeRequestWithTags(ctx: &Context, r: &http::Request, action: 
 // contract for trusted replication: DeleteObject and ReplicateDelete must be
 // allowed, while an explicit DeleteObjectVersion deny still blocks a named
 // version. Ordinary S3 requests never use this compatibility path.
-pub async fn authorizeReplicationDelete(ctx: &Context, r: &http::Request) -> APIErrorCode {
+pub async fn authorizeReplicationDelete(ctx: &Ctx, r: &http::Request) -> APIErrorCode {
     let s3Err = authorizeRequest(ctx, r, policy::DeleteObjectAction).await;
     if s3Err != ErrNone {
         return s3Err;
@@ -276,7 +276,7 @@ pub async fn authorizeReplicationDelete(ctx: &Context, r: &http::Request) -> API
 //
 // returns APIErrorCode if any to be replied to the client.
 // Additionally returns the accessKey used in the request, and if this request is by an admin.
-pub async fn checkRequestAuthTypeCredential(ctx: &Context, r: &mut http::Request, action: policy::Action) -> (auth::Credentials, bool, APIErrorCode) {
+pub async fn checkRequestAuthTypeCredential(ctx: &Ctx, r: &mut http::Request, action: policy::Action) -> (auth::Credentials, bool, APIErrorCode) {
     let s3Err = authenticateRequest(ctx, r, action).await;
     let reqInfo = logger::GetReqInfo(ctx);
     if reqInfo.is_none() {
@@ -314,7 +314,7 @@ pub async fn reqSignatureV4Verify(r: &http::Request, region: &str, stype: servic
 }
 
 // Verify if request has valid AWS Signature Version '4'.
-pub async fn isReqAuthenticated(ctx: &Context, r: &mut http::Request, region: &str, stype: serviceType) -> APIErrorCode {
+pub async fn isReqAuthenticated(ctx: &Ctx, r: &mut http::Request, region: &str, stype: serviceType) -> APIErrorCode {
     let errCode = reqSignatureV4Verify(r, region, stype).await;
     if errCode != ErrNone {
         return errCode;

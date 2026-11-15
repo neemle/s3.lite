@@ -7,7 +7,7 @@ use std::io::{Read, Write as IoWrite};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::task::{Context as TaskContext, Poll};
-use super::super::context::{self, Context};
+use s3lite_ctx::Ctx;
 use super::super::net_textproto::{self as textproto, MIMEHeader};
 use super::super::net_url as url;
 use super::*;
@@ -256,7 +256,7 @@ pub struct Request {
     pub RequestURI: String,
     pub TLS: Option<super::super::crypto_tls::ConnectionState>,
     pub Pattern: String,
-    pub ctx: Option<Context>,
+    pub ctx: Option<Ctx>,
     /// Path variables set by `mux::Router` (see `mux::Vars`).
     pub muxVars: StdHashMap<String, String>,
     pub muxRoute: String,
@@ -264,35 +264,35 @@ pub struct Request {
 
 /// Anything that can supply a request context to NewRequestWithContext / WithContext.
 pub trait IntoRequestContext {
-    fn into_request_context(self) -> Option<Context>;
+    fn into_request_context(self) -> Option<Ctx>;
 }
-impl IntoRequestContext for Context {
-    fn into_request_context(self) -> Option<Context> {
+impl IntoRequestContext for Ctx {
+    fn into_request_context(self) -> Option<Ctx> {
         Some(self)
     }
 }
-impl IntoRequestContext for &Context {
-    fn into_request_context(self) -> Option<Context> {
+impl IntoRequestContext for &Ctx {
+    fn into_request_context(self) -> Option<Ctx> {
         Some(self.clone())
     }
 }
-impl IntoRequestContext for &&Context {
-    fn into_request_context(self) -> Option<Context> {
+impl IntoRequestContext for &&Ctx {
+    fn into_request_context(self) -> Option<Ctx> {
         Some((*self).clone())
     }
 }
-impl IntoRequestContext for Option<Context> {
-    fn into_request_context(self) -> Option<Context> {
+impl IntoRequestContext for Option<Ctx> {
+    fn into_request_context(self) -> Option<Ctx> {
         self
     }
 }
 impl IntoRequestContext for tokio_util::sync::CancellationToken {
-    fn into_request_context(self) -> Option<Context> {
+    fn into_request_context(self) -> Option<Ctx> {
         None
     }
 }
 impl IntoRequestContext for &tokio_util::sync::CancellationToken {
-    fn into_request_context(self) -> Option<Context> {
+    fn into_request_context(self) -> Option<Ctx> {
         None
     }
 }
@@ -354,7 +354,7 @@ pub(super) fn validMethod(method: &str) -> bool {
 
 /// NewRequest wraps NewRequestWithContext using the background context.
 pub fn NewRequest<B: Into<BodyArg>>(method: &str, urlStr: &str, body: B) -> Result<Request> {
-    NewRequestWithContext(None::<Context>, method, urlStr, body)
+    NewRequestWithContext(None::<Ctx>, method, urlStr, body)
 }
 
 /// NewRequestWithContext returns a new Request given a method, URL, and optional body.

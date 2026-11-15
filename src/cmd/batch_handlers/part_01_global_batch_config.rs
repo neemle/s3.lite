@@ -3,8 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use once_cell::sync::Lazy;
 use rand::Rng as _;
-use crate::vendor::context;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::vendor::net_http::Request;
 use crate::vendor::net_http as http;
 use crate::madmin;
@@ -62,7 +61,7 @@ pub struct BatchJobRequest {
     #[serde(skip)]
     pub Submitter: Option<Arc<batchJobSubmitter>>,
     #[serde(skip)] // msg:"-"
-    pub ctx: Context,
+    pub ctx: Ctx,
 }
 
 impl BatchJobRequest {
@@ -98,14 +97,14 @@ impl BatchJobRequest {
     }
 }
 
-pub async fn notifyEndpoint(ctx: &Context, ri: &batchJobInfo, endpoint: &str, token: &str) -> Result<()> {
+pub async fn notifyEndpoint(ctx: &Ctx, ri: &batchJobInfo, endpoint: &str, token: &str) -> Result<()> {
     if endpoint == "" {
         return Ok(());
     }
 
     let buf = batchJobInfoJSON(ri)?;
 
-    let (ctx, cancel) = context::WithTimeout(ctx, Duration::from_secs(10));
+    let ctx = ctx.with_timeout(Duration::from_secs(10));
 
     let res: Result<()> = async {
         let mut req = http::NewRequestWithContext(&ctx, http::MethodPost, endpoint, buf)?;
@@ -126,13 +125,13 @@ pub async fn notifyEndpoint(ctx: &Context, ri: &batchJobInfo, endpoint: &str, to
         Ok(())
     }
     .await;
-    cancel();
+    ctx.cancel();
     res
 }
 
 impl BatchJobReplicateV1 {
     // Notify notifies notification endpoint if configured regarding job failure or success.
-    pub async fn Notify(&self, ctx: &Context, ri: &batchJobInfo) -> Result<()> {
+    pub async fn Notify(&self, ctx: &Ctx, ri: &batchJobInfo) -> Result<()> {
         notifyEndpoint(ctx, ri, &self.Flags.Notify.Endpoint, &self.Flags.Notify.Token).await
     }
 }

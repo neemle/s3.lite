@@ -5065,6 +5065,7 @@ dependencies = [
  "s3lite-bucket-rules",
  "s3lite-config",
  "s3lite-crypto",
+ "s3lite-ctx",
  "s3lite-dsync",
  "s3lite-errkit",
  "s3lite-etcd",
@@ -5233,6 +5234,7 @@ dependencies = [
  "reqwest",
  "rustls-pemfile",
  "s3lite-config",
+ "s3lite-ctx",
  "s3lite-gostd",
  "s3lite-http",
  "s3lite-kernel",
@@ -5246,6 +5248,16 @@ dependencies = [
  "tokio",
  "tokio-util",
  "x509-parser 0.16.0",
+]
+
+[[package]]
+name = "s3lite-ctx"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "thiserror 1.0.69",
+ "tokio",
+ "tokio-util",
 ]
 
 [[package]]
@@ -5288,6 +5300,7 @@ dependencies = [
  "reqwest",
  "rustls 0.23.46",
  "s3lite-config",
+ "s3lite-ctx",
  "s3lite-errkit",
  "s3lite-gostd",
  "s3lite-http",
@@ -5356,6 +5369,7 @@ dependencies = [
  "russh",
  "rustls 0.23.46",
  "rustls-pemfile",
+ "s3lite-ctx",
  "s3lite-errkit",
  "s3lite-rt",
  "s3lite-sysio",
@@ -5394,6 +5408,7 @@ dependencies = [
  "hmac 0.12.1",
  "md-5 0.10.6",
  "parking_lot 0.12.5",
+ "s3lite-ctx",
  "s3lite-gostd",
  "s3lite-kernel",
  "s3lite-rt",
@@ -5428,6 +5443,7 @@ dependencies = [
  "rustls 0.23.46",
  "rustls-pemfile",
  "s3lite-config",
+ "s3lite-ctx",
  "s3lite-gostd",
  "s3lite-kernel",
  "s3lite-rt",
@@ -5467,6 +5483,7 @@ dependencies = [
  "rustls-pemfile",
  "s3lite-auth",
  "s3lite-config",
+ "s3lite-ctx",
  "s3lite-gostd",
  "s3lite-kernel",
  "s3lite-ldap",
@@ -5506,6 +5523,7 @@ dependencies = [
  "rand 0.8.8",
  "regex",
  "reqwest",
+ "s3lite-ctx",
  "s3lite-gostd",
  "s3lite-rt",
  "s3lite-sysio",
@@ -5552,6 +5570,7 @@ dependencies = [
  "parking_lot 0.12.5",
  "regex",
  "s3lite-auth",
+ "s3lite-ctx",
  "s3lite-gostd",
  "s3lite-kernel",
  "s3lite-madmin",
@@ -5576,6 +5595,7 @@ dependencies = [
  "once_cell",
  "parking_lot 0.12.5",
  "s3lite-config",
+ "s3lite-ctx",
  "s3lite-gostd",
  "s3lite-kernel",
  "s3lite-logger",
@@ -5650,6 +5670,7 @@ dependencies = [
  "rustls-pemfile",
  "s3lite-bucket-rules",
  "s3lite-config",
+ "s3lite-ctx",
  "s3lite-gostd",
  "s3lite-http",
  "s3lite-kernel",
@@ -5841,6 +5862,7 @@ dependencies = [
  "s3lite-bucket-rules",
  "s3lite-config",
  "s3lite-crypto",
+ "s3lite-ctx",
  "s3lite-errkit",
  "s3lite-gostd",
  "s3lite-hash",

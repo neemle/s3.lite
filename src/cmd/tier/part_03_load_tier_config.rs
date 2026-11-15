@@ -8,12 +8,12 @@ use crate::internal::crypto;
 use crate::internal::hash;
 use crate::internal::kms;
 use crate::madmin;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use base64::Engine;
 use super::*;
 
 // loadTierConfig loads remote tier configuration from objAPI.
-pub async fn loadTierConfig(ctx: &Context, objAPI: &dyn ObjectLayer) -> Result<TierConfigMgr> {
+pub async fn loadTierConfig(ctx: &Ctx, objAPI: &dyn ObjectLayer) -> Result<TierConfigMgr> {
     // if objAPI == nil { return nil, PeerError::ServerNotInitialized } -- &dyn is never nil in Rust
 
     let data = readConfig(ctx, &objAPI, &tierConfigPath).await?;

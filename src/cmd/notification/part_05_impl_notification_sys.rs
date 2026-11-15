@@ -12,13 +12,13 @@ use crate::madmin;
 use crate::pkg::net as xnet;
 use crate::pkg::sync::errgroup;
 use crate::pkg::workers;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use super::*;
 
 impl NotificationSys {
 
     // GetNetInfo - Network information
-    pub async fn GetNetInfo(&self, ctx: &Context) -> Vec<madmin::NetInfo> {
+    pub async fn GetNetInfo(&self, ctx: &Ctx) -> Vec<madmin::NetInfo> {
         let sys = self;
         let reply: Arc<Mutex<Vec<madmin::NetInfo>>> = Arc::new(Mutex::new((0..sys.peerClients.len()).map(|_| madmin::NetInfo::default()).collect()));
 
@@ -45,7 +45,7 @@ impl NotificationSys {
     }
 
     // GetPartitions - Disk partition information
-    pub async fn GetPartitions(&self, ctx: &Context) -> Vec<madmin::Partitions> {
+    pub async fn GetPartitions(&self, ctx: &Ctx) -> Vec<madmin::Partitions> {
         let sys = self;
         let reply: Arc<Mutex<Vec<madmin::Partitions>>> = Arc::new(Mutex::new((0..sys.peerClients.len()).map(|_| madmin::Partitions::default()).collect()));
 
@@ -72,7 +72,7 @@ impl NotificationSys {
     }
 
     // GetOSInfo - Get operating system's information
-    pub async fn GetOSInfo(&self, ctx: &Context) -> Vec<madmin::OSInfo> {
+    pub async fn GetOSInfo(&self, ctx: &Ctx) -> Vec<madmin::OSInfo> {
         let sys = self;
         let reply: Arc<Mutex<Vec<madmin::OSInfo>>> = Arc::new(Mutex::new((0..sys.peerClients.len()).map(|_| madmin::OSInfo::default()).collect()));
 
@@ -99,7 +99,7 @@ impl NotificationSys {
     }
 
     // getMetrics - Get metrics from all peers.
-    pub async fn getMetrics(&self, ctx: &Context, t: madmin::MetricType, opts: collectMetricsOpts) -> Vec<realtimeMetrics> {
+    pub async fn getMetrics(&self, ctx: &Ctx, t: madmin::MetricType, opts: collectMetricsOpts) -> Vec<realtimeMetrics> {
         let sys = self;
         let reply: Arc<Mutex<Vec<realtimeMetrics>>> = Arc::new(Mutex::new((0..sys.peerClients.len()).map(|_| realtimeMetrics::default()).collect()));
 
@@ -133,7 +133,7 @@ impl NotificationSys {
     }
 
     // GetResourceMetrics - gets the resource metrics from all nodes excluding self.
-    pub async fn GetResourceMetrics(&self, ctx: &Context) -> Option<mpsc::Receiver<MetricV2>> {
+    pub async fn GetResourceMetrics(&self, ctx: &Ctx) -> Option<mpsc::Receiver<MetricV2>> {
         let sys = self;
         // TODO(port): `if sys == nil { return nil }` -- &self cannot be nil
         let g = errgroup::WithNErrs(sys.peerClients.len());
@@ -155,7 +155,7 @@ impl NotificationSys {
 
     // GetSysConfig - Get information about system config
     // (only the config that are of concern to s3.lite)
-    pub async fn GetSysConfig(&self, ctx: &Context) -> Vec<madmin::SysConfig> {
+    pub async fn GetSysConfig(&self, ctx: &Ctx) -> Vec<madmin::SysConfig> {
         let sys = self;
         let reply: Arc<Mutex<Vec<madmin::SysConfig>>> = Arc::new(Mutex::new((0..sys.peerClients.len()).map(|_| madmin::SysConfig::default()).collect()));
 
@@ -183,7 +183,7 @@ impl NotificationSys {
 
     // GetSysServices - Get information about system services
     // (only the services that are of concern to s3.lite)
-    pub async fn GetSysServices(&self, ctx: &Context) -> Vec<madmin::SysServices> {
+    pub async fn GetSysServices(&self, ctx: &Ctx) -> Vec<madmin::SysServices> {
         let sys = self;
         let reply: Arc<Mutex<Vec<madmin::SysServices>>> = Arc::new(Mutex::new((0..sys.peerClients.len()).map(|_| madmin::SysServices::default()).collect()));
 
@@ -220,7 +220,7 @@ impl NotificationSys {
     }
 
     // GetSysErrors - Memory information
-    pub async fn GetSysErrors(&self, ctx: &Context) -> Vec<madmin::SysErrors> {
+    pub async fn GetSysErrors(&self, ctx: &Ctx) -> Vec<madmin::SysErrors> {
         let sys = self;
         let reply: Arc<Mutex<Vec<madmin::SysErrors>>> = Arc::new(Mutex::new((0..sys.peerClients.len()).map(|_| madmin::SysErrors::default()).collect()));
 
@@ -247,7 +247,7 @@ impl NotificationSys {
     }
 
     // GetMemInfo - Memory information
-    pub async fn GetMemInfo(&self, ctx: &Context) -> Vec<madmin::MemInfo> {
+    pub async fn GetMemInfo(&self, ctx: &Ctx) -> Vec<madmin::MemInfo> {
         let sys = self;
         let reply: Arc<Mutex<Vec<madmin::MemInfo>>> = Arc::new(Mutex::new((0..sys.peerClients.len()).map(|_| madmin::MemInfo::default()).collect()));
 
@@ -274,7 +274,7 @@ impl NotificationSys {
     }
 
     // GetProcInfo - Process information
-    pub async fn GetProcInfo(&self, ctx: &Context) -> Vec<madmin::ProcInfo> {
+    pub async fn GetProcInfo(&self, ctx: &Ctx) -> Vec<madmin::ProcInfo> {
         let sys = self;
         let reply: Arc<Mutex<Vec<madmin::ProcInfo>>> = Arc::new(Mutex::new((0..sys.peerClients.len()).map(|_| madmin::ProcInfo::default()).collect()));
 

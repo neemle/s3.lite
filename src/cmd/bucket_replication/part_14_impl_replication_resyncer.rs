@@ -6,7 +6,7 @@ use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
 use tokio_util::sync::CancellationToken;
 use base64::Engine as _;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::madmin;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::encrypt;
@@ -29,7 +29,7 @@ use super::*;
 impl replicationResyncer {
     /// resyncBucket resyncs all qualifying objects as per replication rules for the target
     /// ARN
-    pub async fn resyncBucket(self: &Arc<Self>, ctx: &Context, objectAPI: Arc<dyn ObjectLayer>, heal: bool, opts: resyncOpts) {
+    pub async fn resyncBucket(self: &Arc<Self>, ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, heal: bool, opts: resyncOpts) {
         let s = self;
         let (ctx, cancel) = match s.registerResync(ctx, &opts).await {
             None => return,
@@ -43,8 +43,8 @@ impl replicationResyncer {
             _ = async { workerRx.lock().await.recv().await } => {
                 true
             }
-            _ = ctx.Done() => {
-                if context::Cause(&ctx).map_or(false, |e| e.is::<errResyncCanceled>()) {
+            _ = ctx.cancelled() => {
+                if ctx.cause().map_or(false, |e| e.is::<errResyncCanceled>()) {
                     let status = s.markStatus(ResyncCanceled, &opts, objectAPI.clone()).await;
                     globalSiteResyncMetrics.incBucket(&opts, status);
                 }
@@ -136,7 +136,7 @@ impl replicationResyncer {
                     let resultsCh = resultsCh.clone();
                     wg.push(tokio::spawn(async move {
                         while let Some(mut roi) = wrx.recv().await {
-                            if ctx.Err().is_some() {
+                            if ctx.err().is_some() {
                                 return;
                             }
                             let traceFn = s.trace(&tgt.ResetID, &format!("{}/{} ({})", opts.bucket, roi.Name, roi.VersionID));
@@ -197,7 +197,7 @@ impl replicationResyncer {
                 loop {
                     let res: itemOrErr<ObjectInfo>;
                     tokio::select! {
-                        _ = ctx.Done() => {
+                        _ = ctx.cancelled() => {
                             return;
                         }
                         item = objInfoCh.recv() => {
@@ -230,7 +230,7 @@ impl replicationResyncer {
                     let h = xxhash_rust::xxh3::xxh3_64(format!("{}{}", roi.Bucket, roi.Name).as_bytes());
                     let wtx = workers[(h % resyncParallelRoutines as u64) as usize].clone().unwrap();
                     tokio::select! {
-                        _ = ctx.Done() => {
+                        _ = ctx.cancelled() => {
                             return;
                         }
                         _ = wtx.send(roi) => {}
@@ -242,7 +242,7 @@ impl replicationResyncer {
             // deferred #3 (registered last, runs first)
             if let Some(mut results) = results {
                 if resyncStatus != ResyncCompleted {
-                    cancel(None);
+                    cancel.cancel();
                 }
                 // Exactly one finish: success drains with a live context; errors stop
                 // blocked workers first. Both drain counts before persisting status.
@@ -250,19 +250,19 @@ impl replicationResyncer {
             }
             // deferred #2
             // Runs after workers/results drain and before our own deferred cancel.
-            resyncStatus = finalResyncStatus(resyncStatus, context::Cause(&ctx).as_ref());
+            resyncStatus = finalResyncStatus(resyncStatus, ctx.cause().as_deref());
             resyncStatus = s.markStatus(resyncStatus, &opts, objectAPI.clone()).await;
             globalSiteResyncMetrics.incBucket(&opts, resyncStatus);
             let _ = s.workerCh.send(()).await;
         }
         // deferred #1
-        cancel(None);
+        cancel.cancel();
         let _g = s.RWMutex.write().await;
         s.cancelResyncs.lock().remove(&opts);
     }
 
     /// start replication resync for the remote target ARN specified
-    pub async fn start(self: &Arc<Self>, ctx: &Context, objAPI: Arc<dyn ObjectLayer>, opts: resyncOpts) -> Result<()> {
+    pub async fn start(self: &Arc<Self>, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, opts: resyncOpts) -> Result<()> {
         let s = self;
         if opts.bucket == "" {
             return Err(anyhow!("bucket name is empty"));

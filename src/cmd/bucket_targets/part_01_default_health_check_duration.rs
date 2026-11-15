@@ -8,7 +8,6 @@ use crate::madmin;
 use crate::s3_client;
 use crate::s3_client::credentials;
 use tokio_util::sync::CancellationToken;
-use crate::vendor::context::Context;
 use super::*;
 
 pub const defaultHealthCheckDuration: Duration = Duration::from_secs(5);

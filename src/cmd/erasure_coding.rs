@@ -2,7 +2,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::reedsolomon; // github.com/klauspost/reedsolomon (could be backed by reed-solomon-erasure)
 use crate::internal::logger;
 use xxhash_rust::xxh64::Xxh64;
@@ -17,7 +17,7 @@ pub struct Erasure {
 }
 
 // NewErasure creates a new ErasureStorage.
-pub fn NewErasure(ctx: &Context, dataBlocks: usize, parityBlocks: usize, blockSize: i64) -> Result<Erasure> {
+pub fn NewErasure(ctx: &Ctx, dataBlocks: usize, parityBlocks: usize, blockSize: i64) -> Result<Erasure> {
     // Check the parameters for sanity now.
     if dataBlocks == 0 {
         return Err(reedsolomon::ErrInvShardNum.clone().into());
@@ -68,7 +68,7 @@ impl Erasure {
 
     // EncodeData encodes the given data and returns the erasure-coded data.
     // It returns an error if the erasure coding failed.
-    pub fn EncodeData(&self, ctx: &Context, data: &[u8]) -> Result<Vec<Vec<u8>>> {
+    pub fn EncodeData(&self, ctx: &Ctx, data: &[u8]) -> Result<Vec<Vec<u8>>> {
         if data.len() == 0 {
             return Ok(vec![Vec::new(); self.dataBlocks + self.parityBlocks]);
         }
@@ -97,7 +97,7 @@ impl Erasure {
 
     // DecodeDataAndParityBlocks decodes the given erasure-coded data and verifies it.
     // It returns an error if the decoding failed.
-    pub fn DecodeDataAndParityBlocks(&self, ctx: &Context, data: &mut [Vec<u8>]) -> Result<()> {
+    pub fn DecodeDataAndParityBlocks(&self, ctx: &Ctx, data: &mut [Vec<u8>]) -> Result<()> {
         self.encoder().Reconstruct(data)
     }
 
@@ -191,7 +191,7 @@ pub fn erasureSelfTest() {
                     logger::Fatal(errSelfTestFailure.clone_err(), format!("{}: error on self-test [d:{},p:{}]: {}. Unsafe to start server.\n", algo, conf[0], conf[1], err), &[]);
                 }
             };
-            let e = NewErasure(&context::Background(), conf[0] as usize, conf[1] as usize, blockSizeV2);
+            let e = NewErasure(&Ctx::background(), conf[0] as usize, conf[1] as usize, blockSizeV2);
             let e = match e {
                 Ok(e) => e,
                 Err(err) => {

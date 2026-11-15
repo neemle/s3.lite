@@ -2,7 +2,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::etcd; // go.etcd.io/etcd/client/v3
 use once_cell::sync::Lazy;
@@ -15,16 +15,16 @@ pub fn etcdErrToErr(err: Option<Error>, etcdEndpoints: &[String]) -> Result<()> 
         Some(e) => e,
     };
     // TODO(port): switch err { case context.DeadlineExceeded } -- compared by message
-    if err.to_string() == context::DeadlineExceeded.to_string() {
+    if err.to_string() == s3lite_ctx::CtxError::DeadlineExceeded.to_string() {
         Err(anyhow!("{} {:?}", *errEtcdUnreachable, etcdEndpoints))
     } else {
         Err(anyhow!("unexpected error {} from etcd, please check your endpoints {:?}", err, etcdEndpoints))
     }
 }
 
-pub async fn saveKeyEtcdWithTTL(ctx: &Context, client: &etcd::Client, key: &str, data: &[u8], ttl: i64) -> Result<()> {
-    let (timeoutCtx, cancel) = context::WithTimeout(ctx, defaultContextTimeout);
-    let _cancel = scopeguard::guard((), |_| cancel());
+pub async fn saveKeyEtcdWithTTL(ctx: &Ctx, client: &etcd::Client, key: &str, data: &[u8], ttl: i64) -> Result<()> {
+    let timeoutCtx = ctx.with_timeout(defaultContextTimeout);
+    let _cancel = scopeguard::guard((), |_| timeoutCtx.cancel());
     let lease = match client.Grant(&timeoutCtx, ttl).await {
         Ok(l) => l,
         Err(err) => return etcdErrToErr(Some(err), &client.Endpoints()),
@@ -35,9 +35,9 @@ pub async fn saveKeyEtcdWithTTL(ctx: &Context, client: &etcd::Client, key: &str,
     etcdErrToErr(err, &client.Endpoints())
 }
 
-pub async fn saveKeyEtcd(ctx: &Context, client: &etcd::Client, key: &str, data: &[u8], opts: &[options]) -> Result<()> {
-    let (timeoutCtx, cancel) = context::WithTimeout(ctx, defaultContextTimeout);
-    let _cancel = scopeguard::guard((), |_| cancel());
+pub async fn saveKeyEtcd(ctx: &Ctx, client: &etcd::Client, key: &str, data: &[u8], opts: &[options]) -> Result<()> {
+    let timeoutCtx = ctx.with_timeout(defaultContextTimeout);
+    let _cancel = scopeguard::guard((), |_| timeoutCtx.cancel());
     if opts.len() > 0 {
         return saveKeyEtcdWithTTL(ctx, client, key, data, opts[0].ttl).await;
     }
@@ -47,9 +47,9 @@ pub async fn saveKeyEtcd(ctx: &Context, client: &etcd::Client, key: &str, data: 
     etcdErrToErr(err, &client.Endpoints())
 }
 
-pub async fn deleteKeyEtcd(ctx: &Context, client: &etcd::Client, key: &str) -> Result<()> {
-    let (timeoutCtx, cancel) = context::WithTimeout(ctx, defaultContextTimeout);
-    let _cancel = scopeguard::guard((), |_| cancel());
+pub async fn deleteKeyEtcd(ctx: &Ctx, client: &etcd::Client, key: &str) -> Result<()> {
+    let timeoutCtx = ctx.with_timeout(defaultContextTimeout);
+    let _cancel = scopeguard::guard((), |_| timeoutCtx.cancel());
 
     let res = client.Delete(&timeoutCtx, key, ()).await;
     let err = res.err();
@@ -57,9 +57,9 @@ pub async fn deleteKeyEtcd(ctx: &Context, client: &etcd::Client, key: &str) -> R
     etcdErrToErr(err, &client.Endpoints())
 }
 
-pub async fn readKeyEtcd(ctx: &Context, client: &etcd::Client, key: &str) -> Result<Vec<u8>> {
-    let (timeoutCtx, cancel) = context::WithTimeout(ctx, defaultContextTimeout);
-    let _cancel = scopeguard::guard((), |_| cancel());
+pub async fn readKeyEtcd(ctx: &Ctx, client: &etcd::Client, key: &str) -> Result<Vec<u8>> {
+    let timeoutCtx = ctx.with_timeout(defaultContextTimeout);
+    let _cancel = scopeguard::guard((), |_| timeoutCtx.cancel());
     let resp = match client.Get(&timeoutCtx, key, ()).await {
         Ok(r) => r,
         Err(err) => {

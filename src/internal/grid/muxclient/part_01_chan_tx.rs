@@ -112,8 +112,8 @@ pub struct muxClient {
     pub RecvSeq: AtomicU32,
     pub LastPong: AtomicI64,
     pub BaseFlags: Flags,
-    pub ctx: Context,
-    pub cancelFn: CancelCauseFunc,
+    pub ctx: Ctx,
+    pub cancelFn: Ctx,
     pub parent: Arc<Connection>,
     pub respMu: parking_lot::Mutex<muxClientResp>, // guards respWait + closed
     pub singleResp: AtomicBool,
@@ -139,9 +139,9 @@ impl Default for Response {
     }
 }
 
-pub fn newMuxClient(ctx: Context, muxID: u64, parent: Arc<Connection>) -> Arc<muxClient> {
-    let (ctx, cancelFn) = ctx.WithCancelCause();
-    let cancelFn: CancelCauseFunc = Arc::from(cancelFn);
+pub fn newMuxClient(ctx: Ctx, muxID: u64, parent: Arc<Connection>) -> Arc<muxClient> {
+    let ctx = ctx.child();
+    let cancelFn = ctx.clone();
     let cpi = parent.connMu.lock().clientPingInterval;
     Arc::new(muxClient {
         MuxID: AtomicU64::new(muxID),
@@ -168,7 +168,7 @@ pub fn newMuxClient(ctx: Context, muxID: u64, parent: Arc<Connection>) -> Arc<mu
 impl Connection {
     // Non-blocking enqueue used while a muxClient lock is held (Go blocks on the channel instead).
     // TODO(port): ordering is not guaranteed once the out queue is full.
-    pub fn sendSync(&self, ctx: &Context, msg: Vec<u8>) -> Result<()> {
+    pub fn sendSync(&self, ctx: &Ctx, msg: Vec<u8>) -> Result<()> {
         if ctx.is_cancelled() {
             // Returning error here is too noisy.
             return Ok(());

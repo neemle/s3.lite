@@ -6,7 +6,7 @@ use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
 use tokio_util::sync::CancellationToken;
 use base64::Engine as _;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::madmin;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::encrypt;
@@ -33,7 +33,7 @@ use super::*;
 /// replication may ignore the return value; the resync path uses it to classify
 /// success/failure per target rather than inferring it from the mere existence
 /// of the target version.
-pub async fn replicateObject(ctx: &Context, mut ri: ReplicateObjectInfo, objectAPI: Arc<dyn ObjectLayer>) -> replicatedInfos {
+pub async fn replicateObject(ctx: &Ctx, mut ri: ReplicateObjectInfo, objectAPI: Arc<dyn ObjectLayer>) -> replicatedInfos {
     let mut ctx = ctx.clone();
     let mut replicationStatus_ = replication::StatusType::default();
     // TODO(port): Go `defer func(){...}()` emulated by running the body in an async block and running the deferred code after it.
@@ -202,7 +202,7 @@ pub async fn replicateObject(ctx: &Context, mut ri: ReplicateObjectInfo, objectA
         // on disk.
         replicationStatus_ = ri.ReplicationStatus.clone();
     }
-    auditLogInternal(ctx.clone(), AuditLogOptions {
+    auditLogInternal(&ctx.clone(), AuditLogOptions {
         Event: ri.EventType.clone(),
         APIName: ReplicateObjectAPI.to_string(),
         Bucket: ri.Bucket.clone(),

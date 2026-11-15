@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 
 pub const notificationCurrentSendInProgress: &str = "current_send_in_progress";
@@ -17,7 +17,7 @@ pub static notificationEventsSentTotalMD: LazyLock<MetricDescriptor> = LazyLock:
 pub static notificationEventsSkippedTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(notificationEventsSkippedTotal, "Events that were skipped to be sent to the targets due to the in-memory queue being full", &[]));
 
 /// loadClusterNotificationMetrics - `MetricsLoaderFn` for cluster notification metrics.
-pub fn loadClusterNotificationMetrics(_: &Context, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
+pub fn loadClusterNotificationMetrics(_: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
     let notifier = match globalEventNotifier.read().clone() {
         None => return Ok(()),
         Some(n) => n,

@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc;
 use uuid::Uuid;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::os;
 use crate::domain::kernel::pathx;
@@ -37,7 +37,7 @@ impl sendFileReader {
 
 impl xlStorage {
     // ReadFileStream - Returns the read stream of the file.
-    pub async fn ReadFileStream(&self, ctx: &Context, volume: &str, path: &str, offset: i64, length: i64) -> Result<Box<dyn std::io::Read + Send>> {
+    pub async fn ReadFileStream(&self, ctx: &Ctx, volume: &str, path: &str, offset: i64, length: i64) -> Result<Box<dyn std::io::Read + Send>> {
         let s = self;
         if offset < 0 {
             return Err(RequestError::InvalidArgument.into());
@@ -113,7 +113,7 @@ impl xlStorage {
     }
 
     // CreateFile - creates the file.
-    pub async fn CreateFile(&self, ctx: &Context, origvolume: &str, volume: &str, path: &str, fileSize: i64, r: &mut (dyn std::io::Read + Send)) -> Result<()> {
+    pub async fn CreateFile(&self, ctx: &Ctx, origvolume: &str, volume: &str, path: &str, fileSize: i64, r: &mut (dyn std::io::Read + Send)) -> Result<()> {
         let s = self;
         if origvolume != "" {
             let origvolumeDir = s.getVolDir(origvolume)?;
@@ -144,10 +144,10 @@ impl xlStorage {
         err
     }
 
-    pub fn writeAllDirect(&self, ctx: &Context, filePath: &str, fileSize: i64, r: &mut dyn std::io::Read, flags: i32, skipParent: &str, truncate: bool) -> Result<()> {
+    pub fn writeAllDirect(&self, ctx: &Ctx, filePath: &str, fileSize: i64, r: &mut dyn std::io::Read, flags: i32, skipParent: &str, truncate: bool) -> Result<()> {
         let s = self;
         if contextCanceled(ctx) {
-            return Err(ctx.Err().unwrap_or_else(|| anyhow!("context canceled")));
+            return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
         }
 
         let mut skipParent = skipParent.to_string();
@@ -222,10 +222,10 @@ impl xlStorage {
     }
 
     // writeAllMeta - writes all metadata to a temp file and then links it to the final destination.
-    pub async fn writeAllMeta(&self, ctx: &Context, volume: &str, path: &str, b: &[u8], sync: bool) -> Result<()> {
+    pub async fn writeAllMeta(&self, ctx: &Ctx, volume: &str, path: &str, b: &[u8], sync: bool) -> Result<()> {
         let s = self;
         if contextCanceled(ctx) {
-            return Err(ctx.Err().unwrap_or_else(|| anyhow!("context canceled")));
+            return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
         }
 
         let volumeDir = s.getVolDir(volume)?;
@@ -249,7 +249,7 @@ impl xlStorage {
     }
 
     // Create or truncate an existing file before writing
-    pub fn writeAllInternal(&self, ctx: &Context, filePath: &str, b: &[u8], sync: bool, skipParent: &str) -> Result<()> {
+    pub fn writeAllInternal(&self, ctx: &Ctx, filePath: &str, b: &[u8], sync: bool, skipParent: &str) -> Result<()> {
         let s = self;
         let flags = (os::O_CREATE | os::O_WRONLY | os::O_TRUNC) as i32;
 
@@ -286,10 +286,10 @@ impl xlStorage {
         w.Close()
     }
 
-    pub async fn writeAll(&self, ctx: &Context, volume: &str, path: &str, b: &[u8], sync: bool, skipParent: &str) -> Result<()> {
+    pub async fn writeAll(&self, ctx: &Ctx, volume: &str, path: &str, b: &[u8], sync: bool, skipParent: &str) -> Result<()> {
         let s = self;
         if contextCanceled(ctx) {
-            return Err(ctx.Err().unwrap_or_else(|| anyhow!("context canceled")));
+            return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
         }
 
         let volumeDir = s.getVolDir(volume)?;
@@ -300,7 +300,7 @@ impl xlStorage {
         s.writeAllInternal(ctx, &filePath, b, sync, skipParent)
     }
 
-    pub async fn WriteAll(&self, ctx: &Context, volume: &str, path: &str, b: Vec<u8>) -> Result<()> {
+    pub async fn WriteAll(&self, ctx: &Ctx, volume: &str, path: &str, b: Vec<u8>) -> Result<()> {
         let s = self;
         // Specific optimization to avoid re-read from the drives for `format.json`
         // in-case the caller is a network operation.
@@ -316,7 +316,7 @@ impl xlStorage {
 
     // AppendFile - append a byte array at path, if file doesn't exist at
     // path this call explicitly creates it.
-    pub async fn AppendFile(&self, ctx: &Context, volume: &str, path: &str, buf: Vec<u8>) -> Result<()> {
+    pub async fn AppendFile(&self, ctx: &Ctx, volume: &str, path: &str, buf: Vec<u8>) -> Result<()> {
         let s = self;
         let volumeDir = s.getVolDir(volume)?;
 

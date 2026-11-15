@@ -143,7 +143,7 @@ impl objectAPIHandlers {
                             buf.push(b'\n');
                             let _ = mergeChTx.send(buf).await;
                         }
-                        _ = ctx.token.cancelled() => {
+                        _ = ctx.cancelled() => {
                             return;
                         }
                     }
@@ -152,7 +152,7 @@ impl objectAPIHandlers {
         }
         let (peers, _) = newPeerRestClients(&globalEndpoints.read());
         let bucketNameF = bucketName.clone();
-        let err = globalHTTPListen.Subscribe(mask, localChTx, ctx.token.clone(), Some(Arc::new(move |ev: &event::Event| -> bool {
+        let err = globalHTTPListen.Subscribe(mask, localChTx, ctx.to_token().clone(), Some(Arc::new(move |ev: &event::Event| -> bool {
             if ev.S3.Bucket.Name != "" && bucketNameF != "" {
                 if ev.S3.Bucket.Name != bucketNameF {
                     return false;
@@ -225,7 +225,7 @@ impl objectAPIHandlers {
                     }
                     xhttp::Flush(w);
                 }
-                _ = ctx.token.cancelled() => {
+                _ = ctx.cancelled() => {
                     return;
                 }
             }

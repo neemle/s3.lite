@@ -131,8 +131,7 @@ pub struct Reader {
 // If the provided etag is not nil the returned
 // Reader compares the etag with the computed
 // MD5 sum once the r returns io.EOF.
-pub fn NewReader(ctx: impl crate::vendor::context::AsCtx, r: IoReader, etag: ETag, forceMD5: &[u8]) -> Reader {
-        let ctx: tokio_util::sync::CancellationToken = crate::vendor::context::AsCtx::as_ctx(&ctx).token.clone();
+pub fn NewReader(ctx: CancellationToken, r: IoReader, etag: ETag, forceMD5: &[u8]) -> Reader {
     // TODO(port): `if er, ok := r.(*Reader); ok { if er.readN == 0 && Equal(etag, er.checksum) { return er } }`
     // needs a downcast of the boxed reader; skipped (pure optimization).
     if forceMD5.len() != 0 {

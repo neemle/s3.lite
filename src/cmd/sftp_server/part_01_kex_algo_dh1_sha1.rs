@@ -4,7 +4,7 @@ use crate::prelude::*;
 use once_cell::sync::Lazy;
 use parking_lot::RwLock as PLRwLock;
 use subtle::ConstantTimeEq;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::ssh;
 use crate::madmin;
@@ -170,7 +170,7 @@ pub async fn authenticateSSHConnection(c: &dyn ssh::ConnMetadata, key: Option<Ar
 
     // internalAuth:
     let iamSys = globalIAMSys.read().clone().unwrap();
-    let (ui, ok) = iamSys.GetUser(&context::Background(), &user).await;
+    let (ui, ok) = iamSys.GetUser(&Ctx::background(), &user).await;
     if !ok {
         return Err(IamError::NoSuchUser.into());
     }
@@ -214,7 +214,7 @@ pub async fn processLDAPAuthentication(key: Option<Arc<dyn ssh::PublicKey>>, pas
     }
 
     if let Some(pass) = pass {
-        match globalIAMSys.read().clone().unwrap().getServiceAccount(&context::Background(), user).await {
+        match globalIAMSys.read().clone().unwrap().getServiceAccount(&Ctx::background(), user).await {
             Ok((sa, _)) => {
                 if subtle_ConstantTimeCompare(sa.Credentials.SecretKey.as_bytes(), pass) != 1 {
                     return Err(AuthTokenError::Authentication.into());
@@ -304,7 +304,7 @@ pub async fn processLDAPAuthentication(key: Option<Arc<dyn ssh::PublicKey>>, pas
     // Set the newly generated credentials, policyName is empty on purpose
     // LDAP policies are applied automatically using their ldapUser, ldapGroups
     // mapping.
-    let updatedAt = globalIAMSys.read().clone().unwrap().SetTempUser(&context::Background(), &cred.AccessKey, cred.clone(), "").await?;
+    let updatedAt = globalIAMSys.read().clone().unwrap().SetTempUser(&Ctx::background(), &cred.AccessKey, cred.clone(), "").await?;
 
     let r = globalSiteReplicationSys.IAMChangeHook(madmin::SRIAMItem {
         Type: madmin::SRIAMItemSTSAcc.to_string(),
@@ -317,7 +317,7 @@ pub async fn processLDAPAuthentication(key: Option<Arc<dyn ssh::PublicKey>>, pas
         UpdatedAt: updatedAt,
         ..Default::default()
     }).await;
-    replLogIf(&context::Background(), r.as_ref().err(), &[]);
+    replLogIf(&Ctx::background(), r.as_ref().err(), &[]);
 
     Ok(Arc::new(ssh::Permissions {
         CriticalOptions: HashMap::from([
@@ -373,16 +373,16 @@ impl xsftp::Logger for sftpLogger {
     fn Error(&self, tag: xsftp::LogType, err: &Error) {
         match tag {
             xsftp::AcceptNetworkError => {
-                sftpLogOnceIf(&context::Background(), Some(err), "accept-limit-sftp", &[]);
+                sftpLogOnceIf(&Ctx::background(), Some(err), "accept-limit-sftp", &[]);
             }
             xsftp::AcceptChannelError => {
-                sftpLogOnceIf(&context::Background(), Some(err), "accept-channel-sftp", &[]);
+                sftpLogOnceIf(&Ctx::background(), Some(err), "accept-channel-sftp", &[]);
             }
             xsftp::SSHKeyExchangeError => {
-                sftpLogOnceIf(&context::Background(), Some(err), "key-exchange-sftp", &[]);
+                sftpLogOnceIf(&Ctx::background(), Some(err), "key-exchange-sftp", &[]);
             }
             _ => {
-                sftpLogOnceIf(&context::Background(), Some(err), "unknown-error-sftp", &[]);
+                sftpLogOnceIf(&Ctx::background(), Some(err), "unknown-error-sftp", &[]);
             }
         }
     }

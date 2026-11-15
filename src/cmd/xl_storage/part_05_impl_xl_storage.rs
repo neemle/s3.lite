@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc;
 use uuid::Uuid;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::domain::kernel::pathx;
 use crate::madmin;
@@ -21,7 +21,7 @@ use super::*;
 
 impl xlStorage {
     // StatVol - get volume info.
-    pub async fn StatVol(&self, ctx: &Context, volume: &str) -> Result<VolInfo> {
+    pub async fn StatVol(&self, ctx: &Ctx, volume: &str) -> Result<VolInfo> {
         let s = self;
         // Verify if volume is valid and it exists.
         let volumeDir = s.getVolDir(volume)?;
@@ -51,7 +51,7 @@ impl xlStorage {
     }
 
     // DeleteVol - delete a volume.
-    pub async fn DeleteVol(&self, ctx: &Context, volume: &str, forceDelete: bool) -> Result<()> {
+    pub async fn DeleteVol(&self, ctx: &Ctx, volume: &str, forceDelete: bool) -> Result<()> {
         let s = self;
         // Verify if volume is valid and it exists.
         let volumeDir = s.getVolDir(volume)?;
@@ -83,10 +83,10 @@ impl xlStorage {
 
     // ListDir - return all the entries at the given directory path.
     // If an entry is a directory it will be returned with a trailing SlashSeparator.
-    pub async fn ListDir(&self, ctx: &Context, origvolume: &str, volume: &str, dirPath: &str, count: isize) -> Result<Vec<String>> {
+    pub async fn ListDir(&self, ctx: &Ctx, origvolume: &str, volume: &str, dirPath: &str, count: isize) -> Result<Vec<String>> {
         let s = self;
         if contextCanceled(ctx) {
-            return Err(ctx.Err().unwrap_or_else(|| anyhow!("context canceled")));
+            return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
         }
 
         if origvolume != "" {
@@ -123,7 +123,7 @@ impl xlStorage {
         Ok(entries)
     }
 
-    pub async fn deleteVersions(&self, ctx: &Context, volume: &str, path: &str, fis: &[FileInfo]) -> Result<()> {
+    pub async fn deleteVersions(&self, ctx: &Ctx, volume: &str, path: &str, fis: &[FileInfo]) -> Result<()> {
         let s = self;
         let volumeDir = s.getVolDir(volume)?;
 
@@ -230,7 +230,7 @@ impl xlStorage {
 
     // DeleteVersions deletes slice of versions, it can be same object
     // or multiple objects.
-    pub async fn DeleteVersions(&self, ctx: &Context, volume: &str, versions: Vec<FileInfoVersions>, opts: DeleteOptions) -> Vec<Option<Error>> {
+    pub async fn DeleteVersions(&self, ctx: &Ctx, volume: &str, versions: Vec<FileInfoVersions>, opts: DeleteOptions) -> Vec<Option<Error>> {
         let s = self;
         let mut errs: Vec<Option<Error>> = Vec::with_capacity(versions.len());
         for _ in 0..versions.len() {
@@ -239,7 +239,7 @@ impl xlStorage {
 
         for (i, fiv) in versions.iter().enumerate() {
             if contextCanceled(ctx) {
-                errs[i] = Some(ctx.Err().unwrap_or_else(|| anyhow!("context canceled")));
+                errs[i] = Some(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
                 continue;
             }
             errs[i] = s.deleteVersions(ctx, volume, &fiv.Name, &fiv.Versions).await.err();
@@ -249,7 +249,7 @@ impl xlStorage {
         errs
     }
 
-    pub async fn cleanupTrashImmediateCallers(&self, ctx: &Context) {
+    pub async fn cleanupTrashImmediateCallers(&self, ctx: &Ctx) {
         let s = self;
         let mut rx = match s.immediatePurgeRx.lock().take() {
             Some(rx) => rx,
@@ -257,7 +257,7 @@ impl xlStorage {
         };
         loop {
             tokio::select! {
-                _ = ctx.Done() => {
+                _ = ctx.cancelled() => {
                     return;
                 }
                 entry = rx.recv() => {
@@ -345,7 +345,7 @@ impl xlStorage {
         Ok(())
     }
 
-    pub async fn readAllData(&self, ctx: &Context, volume: &str, volumeDir: &str, filePath: &str) -> Result<Vec<u8>> {
+    pub async fn readAllData(&self, ctx: &Ctx, volume: &str, volumeDir: &str, filePath: &str) -> Result<Vec<u8>> {
         let s = self;
         let maxTimeout = globalDriveConfig.read().GetMaxTimeout();
         withDeadlineBorrowed(ctx, maxTimeout, |ctx| async move {

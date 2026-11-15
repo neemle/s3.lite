@@ -4,7 +4,7 @@ use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use rand::Rng;
 use tokio::io::AsyncReadExt;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::madmin;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock as objectlock;
@@ -33,7 +33,7 @@ impl erasureServerPools {
         false
     }
 
-    pub async fn decommissionObject(&self, ctx: &Context, idx: usize, bucket: &str, gr: &mut GetObjectReader) -> Result<()> {
+    pub async fn decommissionObject(&self, ctx: &Ctx, idx: usize, bucket: &str, gr: &mut GetObjectReader) -> Result<()> {
         let objInfo = gr.ObjInfo.clone();
 
         let err: Result<()> = async {
@@ -169,7 +169,7 @@ fn wrapErr(msg: String, err: Error) -> Error {
 }
 
 impl erasureObjects {
-    pub async fn listObjectsToDecommission(&self, ctx: &Context, bi: &decomBucketInfo, fn_: Arc<dyn Fn(metaCacheEntry) -> futures::future::BoxFuture<'static, ()> + Send + Sync>) -> Result<()> {
+    pub async fn listObjectsToDecommission(&self, ctx: &Ctx, bi: &decomBucketInfo, fn_: Arc<dyn Fn(metaCacheEntry) -> futures::future::BoxFuture<'static, ()> + Send + Sync>) -> Result<()> {
         let set = self;
         let (disks, _) = set.getOnlineDisksWithHealing(false).await;
         if disks.len() == 0 {
@@ -226,7 +226,7 @@ impl erasureServerPools {
     // source versions, so each pass moves the keys that the previous one
     // uncovered. Each repeat needs a version removed from the pool, which takes
     // no new writes, so the repeats end.
-    pub async fn decommissionPool(&self, ctx: &Context, idx: usize, pool: &Arc<erasureSets>, bi: &decomBucketInfo) -> Result<()> {
+    pub async fn decommissionPool(&self, ctx: &Ctx, idx: usize, pool: &Arc<erasureSets>, bi: &decomBucketInfo) -> Result<()> {
         loop {
             if let Some(err) = ctx_Err(ctx) {
                 return Err(err);

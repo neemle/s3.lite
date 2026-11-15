@@ -4,8 +4,7 @@ use crate::prelude::*;
 use once_cell::sync::Lazy;
 use chrono::{DateTime, Utc};
 use sha2::{Digest, Sha256};
-use crate::vendor::context::Context;
-use crate::vendor::context;
+use s3lite_ctx::Ctx;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock as objectlock;
 use crate::internal::bucket::replication;
@@ -77,7 +76,7 @@ impl erasureServerPools {
     // still applies to object with the versions it has in all pools, see
     // lifecycleAllPools.expiryApplies, and the Object Lock state with which it
     // approved the expiry of a version.
-    pub async fn checkExpiryAllPools(&self, ctx: &Context, bucket: &str, object: &str, opts: &ObjectOptions) -> Result<objectLockState> {
+    pub async fn checkExpiryAllPools(&self, ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions) -> Result<objectLockState> {
         let mut all = lifecycleAllPools::default();
         let (versions, events, err) = self.lifecycleEventsAllPools(ctx, bucket, object).await;
         all.versions = versions;
@@ -174,7 +173,7 @@ impl erasureServerPools {
 // expiry as skipped by why, as the scanner reports an expiry it did not
 // complete: the history could not be read, or the rule no longer applies
 // with the versions in all pools. Leave response metadata intact.
-pub async fn recheckReadExpiry(ctx: &Context, objectAPI: &Arc<dyn ObjectLayer>, oi: ObjectInfo, evt: lifecycle::Event) -> (ObjectInfo, lifecycle::Event) {
+pub async fn recheckReadExpiry(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, oi: ObjectInfo, evt: lifecycle::Event) -> (ObjectInfo, lifecycle::Event) {
     let z = objectAPI.as_any().downcast_ref::<erasureServerPools>();
     if z.is_none() || !evt.Action.Delete() || evt.Action.DeleteRestored() || !z.unwrap().expiryNeedsAllPools(&ObjectOptions {
         Expiration: ExpirationOptions { Expire: true, ..Default::default() },
@@ -235,7 +234,7 @@ impl erasureServerPools {
     // expiry, which reads the history again under the object lock before it
     // deletes anything. A read error is kept, so every due version of that key
     // moves.
-    pub async fn migrationExpiryApplies(&self, ctx: &Context, oi: &ObjectInfo, evt: &lifecycle::Event, h: &mut migrationHistory) -> bool {
+    pub async fn migrationExpiryApplies(&self, ctx: &Ctx, oi: &ObjectInfo, evt: &lifecycle::Event, h: &mut migrationHistory) -> bool {
         // The options the expiry deletes with, see
         // applyExpiryOnNonTransitionedObjects and expireTransitionedObject.
         let mut opts = ObjectOptions {
@@ -294,7 +293,7 @@ impl migrationHistory {
     // Load before moving the first version: moving a hot version can overwrite a
     // minority tier revision in the destination, turning it into a free record.
     // That must not change the whole-key expiry decision halfway through a walk.
-    pub async fn loadTier(&mut self, ctx: &Context, z: &erasureServerPools, bucket: &str, object: &str) {
+    pub async fn loadTier(&mut self, ctx: &Ctx, z: &erasureServerPools, bucket: &str, object: &str) {
         if self.tierLoaded {
             return;
         }

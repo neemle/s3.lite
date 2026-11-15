@@ -13,7 +13,7 @@ use crate::internal::jwt;
 use crate::pkg::env;
 use crate::pkg::policy;
 use crate::pkg::sync::errgroup;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::domain::kernel::pathx;
 use crate::vendor::time;
@@ -22,7 +22,7 @@ use super::*;
 
 impl IAMStoreSys {
     // RemoveUsersFromGroup - removes users from group, deleting it if it is empty.
-    pub async fn RemoveUsersFromGroup(&self, ctx: &Context, group: &str, members: Vec<String>) -> Result<time::Time> {
+    pub async fn RemoveUsersFromGroup(&self, ctx: &Ctx, group: &str, members: Vec<String>) -> Result<time::Time> {
         let mut updatedAt = time::Time::default();
         if group == "" {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
@@ -97,7 +97,7 @@ impl IAMStoreSys {
     }
 
     // SetGroupStatus - updates group status
-    pub async fn SetGroupStatus(&self, ctx: &Context, group: &str, enabled: bool) -> Result<time::Time> {
+    pub async fn SetGroupStatus(&self, ctx: &Ctx, group: &str, enabled: bool) -> Result<time::Time> {
         if group == "" {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
@@ -115,7 +115,7 @@ impl IAMStoreSys {
             gi.Status = statusDisabled.to_string();
         }
         gi.UpdatedAt = UTCNow();
-        self.saveGroupInfo(&context::WithValue(ctx, iamGroupMutationKey {}, iamGroupMutation { StatusOnly: true, ..Default::default() }), &mut cache, group, &mut gi).await?;
+        self.saveGroupInfo(&ctx.with_value(iamGroupMutation { StatusOnly: true, ..Default::default() }), &mut cache, group, &mut gi).await?;
 
         cache.iamGroupsMap.insert(group.to_string(), gi.clone());
         cache.updatedAt = time::Now();
@@ -145,7 +145,7 @@ impl IAMStoreSys {
             None => {
                 // policyDBGet found the group in the store but could not memoize it into the (shared) cache.
                 let mut loaded: HashMap<String, GroupInfo> = HashMap::new();
-                self.loadGroup(&context::Background(), group, &mut loaded).await?;
+                self.loadGroup(&Ctx::background(), group, &mut loaded).await?;
                 match loaded.get(group) {
                     None => return Err(anyhow::Error::new(IamError::NoSuchGroup)),
                     Some(gi) => gi.clone(),
@@ -163,7 +163,7 @@ impl IAMStoreSys {
     }
 
     // updateGroups updates the group from the persistent store, and also related policy mapping if any.
-    pub async fn updateGroups(&self, ctx: &Context, cache: &mut iamCache) -> Result<Vec<String>> {
+    pub async fn updateGroups(&self, ctx: &Ctx, cache: &mut iamCache) -> Result<Vec<String>> {
         let mut groupSet = set::NewStringSet();
         if let Some(iamOS) = self.IAMStorageAPI.as_any().downcast_ref::<IAMObjectStore>() {
             let listedConfigItems = iamOS.listAllIAMConfigItems(ctx).await?;
@@ -223,14 +223,14 @@ impl IAMStoreSys {
 
     // ListGroups - lists groups. Since this is not going to be a frequent
     // operation, we fetch this info from storage, and refresh the cache as well.
-    pub async fn ListGroups(&self, ctx: &Context) -> Result<Vec<String>> {
+    pub async fn ListGroups(&self, ctx: &Ctx) -> Result<Vec<String>> {
         let mut cache = self.lock();
 
         self.updateGroups(ctx, &mut cache).await
     }
 
     // listGroups - lists groups - fetch groups from cache
-    pub async fn listGroups(&self, ctx: &Context) -> Result<Vec<String>> {
+    pub async fn listGroups(&self, ctx: &Ctx) -> Result<Vec<String>> {
         let cache = self.rlock();
 
         let mut res: Vec<String> = Vec::new();
@@ -251,7 +251,7 @@ impl IAMStoreSys {
 
     // PolicyDBUpdate - adds or removes given policies to/from the user or group's
     // policy associations.
-    pub async fn PolicyDBUpdate(&self, ctx: &Context, name: &str, isGroup: bool,
+    pub async fn PolicyDBUpdate(&self, ctx: &Ctx, name: &str, isGroup: bool,
         userType: IAMUserType, policies: Vec<String>, isAttach: bool) -> Result<(time::Time, Vec<String>, Vec<String>)> {
         if name == "" {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
@@ -266,7 +266,7 @@ impl IAMStoreSys {
                 let stsMap = xsync::NewMapOf::<String, MappedPolicy>();
 
                 // Attempt to load parent user mapping for STS accounts
-                let _ = self.loadMappedPolicy(&context::TODO(), name, stsUser, false, &stsMap).await;
+                let _ = self.loadMappedPolicy(&Ctx::background(), name, stsUser, false, &stsMap).await;
 
                 (mp, _) = stsMap.Load(name);
             } else {

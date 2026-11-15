@@ -2,7 +2,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::internal::config;
 use crate::internal::kms;
 use crate::madmin;
@@ -19,7 +19,7 @@ pub const sysConfigHistoryPrefix: &str = const_format::concatcp!(sysConfigPrefix
 // s3.lite configuration file.
 pub const sysConfigFile: &str = "config.json";
 
-pub async fn listServerConfigHistory(ctx: &Context, objAPI: &dyn ObjectLayer, withData: bool, count: i32) -> Result<Vec<madmin::ConfigHistoryEntry>> {
+pub async fn listServerConfigHistory(ctx: &Ctx, objAPI: &dyn ObjectLayer, withData: bool, count: i32) -> Result<Vec<madmin::ConfigHistoryEntry>> {
     let mut count = count;
     let mut configHistory: Vec<madmin::ConfigHistoryEntry> = Vec::new();
 
@@ -68,7 +68,7 @@ pub async fn listServerConfigHistory(ctx: &Context, objAPI: &dyn ObjectLayer, wi
     Ok(configHistory)
 }
 
-pub async fn delServerConfigHistory(ctx: &Context, objAPI: &dyn ObjectLayer, uuidKV: &str) -> Result<()> {
+pub async fn delServerConfigHistory(ctx: &Ctx, objAPI: &dyn ObjectLayer, uuidKV: &str) -> Result<()> {
     let historyFile = pathJoin(&[sysConfigHistoryPrefix, &format!("{}{}", uuidKV, kvPrefix)]);
     objAPI.DeleteObject(ctx, sysMetaBucket, &historyFile, ObjectOptions {
         DeletePrefix: true,
@@ -78,14 +78,14 @@ pub async fn delServerConfigHistory(ctx: &Context, objAPI: &dyn ObjectLayer, uui
     Ok(())
 }
 
-pub async fn readServerConfigHistory(ctx: &Context, objAPI: &dyn ObjectLayer, uuidKV: &str) -> Result<Vec<u8>> {
+pub async fn readServerConfigHistory(ctx: &Ctx, objAPI: &dyn ObjectLayer, uuidKV: &str) -> Result<Vec<u8>> {
     let historyFile = pathJoin(&[sysConfigHistoryPrefix, &format!("{}{}", uuidKV, kvPrefix)]);
     let data = readConfig(ctx, &objAPI, &historyFile).await?;
 
     decryptData(ctx, &data, &historyFile).await
 }
 
-pub async fn saveServerConfigHistory(ctx: &Context, objAPI: &dyn ObjectLayer, kv: Vec<u8>) -> Result<()> {
+pub async fn saveServerConfigHistory(ctx: &Ctx, objAPI: &dyn ObjectLayer, kv: Vec<u8>) -> Result<()> {
     let mut kv = kv;
     let uuidKV = format!("{}{}", mustGetUUID(), kvPrefix);
     let historyFile = pathJoin(&[sysConfigHistoryPrefix, &uuidKV]);
@@ -98,7 +98,7 @@ pub async fn saveServerConfigHistory(ctx: &Context, objAPI: &dyn ObjectLayer, kv
     saveConfig(ctx, &objAPI, &historyFile, &kv).await
 }
 
-pub async fn saveServerConfig<T: Serialize + ?Sized>(ctx: &Context, objAPI: &dyn ObjectLayer, cfg: &T) -> Result<()> {
+pub async fn saveServerConfig<T: Serialize + ?Sized>(ctx: &Ctx, objAPI: &dyn ObjectLayer, cfg: &T) -> Result<()> {
     let mut data = serde_json::to_vec(cfg)?;
 
     let configFile = pathx::join(&[sysConfigPrefix, sysConfigFile]);
@@ -111,7 +111,7 @@ pub async fn saveServerConfig<T: Serialize + ?Sized>(ctx: &Context, objAPI: &dyn
 }
 
 /// data is optional. If nil it will be loaded from backend.
-pub async fn readServerConfig(ctx: &Context, objAPI: &dyn ObjectLayer, data: &[u8]) -> Result<config::Config> {
+pub async fn readServerConfig(ctx: &Ctx, objAPI: &dyn ObjectLayer, data: &[u8]) -> Result<config::Config> {
     let mut srvCfg = config::New();
     let mut data: Vec<u8> = data.to_vec();
     if data.len() == 0 {

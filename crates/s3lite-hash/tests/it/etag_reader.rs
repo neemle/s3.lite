@@ -15,7 +15,7 @@ async fn drain(mut r: impl tokio::io::AsyncRead + Unpin) -> std::io::Result<Vec<
 
 #[tokio::test]
 async fn computes_the_md5_of_everything_read() {
-    let mut r = etag::NewReader(ctx(), boxed(DIGITS), ETag(Vec::new()), &[]);
+    let mut r = etag::NewReader(ctx().to_token(), boxed(DIGITS), ETag(Vec::new()), &[]);
     assert_eq!(r.ETag().String(), EMPTY_MD5, "nothing read yet");
     let mut buf = [0u8; 4];
     r.read_exact(&mut buf).await.unwrap();
@@ -30,9 +30,9 @@ async fn computes_the_md5_of_everything_read() {
 #[tokio::test]
 async fn matching_expected_etag_passes_and_wrong_one_fails_at_eof() {
     let want = etag::Parse(DIGITS_MD5).unwrap();
-    assert_eq!(drain(etag::NewReader(ctx(), boxed(DIGITS), want, &[])).await.unwrap(), DIGITS);
+    assert_eq!(drain(etag::NewReader(ctx().to_token(), boxed(DIGITS), want, &[])).await.unwrap(), DIGITS);
     let wrong = etag::Parse(HELLO_MD5).unwrap();
-    let err = drain(etag::NewReader(ctx(), boxed(DIGITS), wrong, &[])).await.expect_err("mismatch");
+    let err = drain(etag::NewReader(ctx().to_token(), boxed(DIGITS), wrong, &[])).await.expect_err("mismatch");
     let v = cause::<VerifyError>(&err).expect("typed cause");
     assert_eq!(v.Expected.String(), HELLO_MD5);
     assert_eq!(v.Computed.String(), DIGITS_MD5);
@@ -42,18 +42,18 @@ async fn matching_expected_etag_passes_and_wrong_one_fails_at_eof() {
 #[tokio::test]
 async fn truncated_content_is_detected_as_a_mismatch() {
     let want = etag::Parse(DIGITS_MD5).unwrap();
-    let err = drain(etag::NewReader(ctx(), boxed(&DIGITS[..6]), want, &[])).await.expect_err("short stream");
+    let err = drain(etag::NewReader(ctx().to_token(), boxed(&DIGITS[..6]), want, &[])).await.expect_err("short stream");
     assert!(cause::<VerifyError>(&err).is_some());
 }
 
 #[tokio::test]
 async fn forced_md5_replaces_the_computed_digest() {
     let forced = hex::decode(HELLO_MD5).unwrap();
-    let mut r = etag::NewReader(ctx(), boxed(DIGITS), ETag(Vec::new()), &forced);
+    let mut r = etag::NewReader(ctx().to_token(), boxed(DIGITS), ETag(Vec::new()), &forced);
     assert_eq!(drain(&mut r).await.unwrap(), DIGITS);
     assert_eq!(r.ETag().String(), HELLO_MD5);
     let expected_forced = etag::Parse(HELLO_MD5).unwrap();
-    let mut verified = etag::NewReader(ctx(), boxed(DIGITS), expected_forced, &forced);
+    let mut verified = etag::NewReader(ctx().to_token(), boxed(DIGITS), expected_forced, &forced);
     assert!(drain(&mut verified).await.is_ok(), "the forced value is what gets compared");
 }
 

@@ -195,7 +195,7 @@ pub fn getCfgVal(envName: &str, key: &str, defaultValue: &str) -> String {
     env::Get(&envName, defaultValue)
 }
 
-pub fn lookupLegacyConfigForSubSys(ctx: &Context, subSys: &str) -> Config {
+pub fn lookupLegacyConfigForSubSys(ctx: &Ctx, subSys: &str) -> Config {
     let mut cfg = NewConfig();
     if subSys == config::LoggerWebhookSubSys {
         let mut loggerTargets: Vec<String> = Vec::new();

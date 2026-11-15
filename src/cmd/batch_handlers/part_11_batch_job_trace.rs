@@ -3,8 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use once_cell::sync::Lazy;
 use rand::Rng as _;
-use crate::vendor::context;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::vendor::net_http::Request;
 use crate::vendor::errors;
 use crate::domain::kernel::units;
@@ -130,7 +129,7 @@ impl batchJobMetrics {
 
         loop {
             tokio::select! {
-                _ = GlobalContext.Done() => {
+                _ = GlobalContext.cancelled() => {
                     return;
                 }
                 _ = t.tick() => {
@@ -156,20 +155,20 @@ impl batchJobMetrics {
     }
 
     // load metrics from disk on startup
-    pub async fn init(&self, ctx: &Context, objectAPI: &dyn ObjectLayer) -> Result<()> {
+    pub async fn init(&self, ctx: &Ctx, objectAPI: &dyn ObjectLayer) -> Result<()> {
         let (resultTx, mut resultCh) = tokio::sync::mpsc::channel::<itemOrErr<ObjectInfo>>(1);
 
-        let (ctx, cancel) = context::WithCancel(ctx);
+        let ctx = ctx.child();
         // defer cancel()
 
         if let Err(err) = objectAPI.Walk(&ctx, BucketPrefix::new(sysMetaBucket, batchJobReportsPrefix), resultTx, WalkOptions::default()).await {
-            cancel();
+            ctx.cancel();
             return Err(err);
         }
 
         while let Some(result) = resultCh.recv().await {
             if let Some(err) = result.Err {
-                cancel();
+                ctx.cancel();
                 return Err(err);
             }
             let mut ri = batchJobInfo::default();
@@ -181,7 +180,7 @@ impl batchJobMetrics {
             }
             self.metrics.write().insert(ri.JobID.clone(), ri);
         }
-        cancel();
+        ctx.cancel();
         Ok(())
     }
 

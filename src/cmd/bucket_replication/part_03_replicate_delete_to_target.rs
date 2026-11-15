@@ -6,7 +6,7 @@ use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
 use tokio_util::sync::CancellationToken;
 use base64::Engine as _;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
 use crate::madmin;
 use crate::s3_client as s3c;
@@ -27,7 +27,7 @@ use crate::internal::logger;
 use crate::internal::once;
 use super::*;
 
-pub async fn replicateDeleteToTarget(ctx: &Context, dobj: &DeletedObjectReplicationInfo, tgt: &TargetClient) -> replicatedTargetInfo {
+pub async fn replicateDeleteToTarget(ctx: &Ctx, dobj: &DeletedObjectReplicationInfo, tgt: &TargetClient) -> replicatedTargetInfo {
     let isPurge = dobj.isVersionPurge();
     let mut versionID = dobj.DeletedObject.DeleteMarkerVersionID.clone();
     if versionID == "" {
@@ -252,7 +252,7 @@ pub fn replicationTaggingTimestamp(objInfo: &ObjectInfo) -> Result<crate::domain
     Ok(crate::domain::kernel::gotime::Time::default())
 }
 
-pub async fn putReplicationOpts(ctx: &Context, sc: &str, objInfo: &ObjectInfo) -> Result<(s3c::PutObjectOptions, bool)> {
+pub async fn putReplicationOpts(ctx: &Ctx, sc: &str, objInfo: &ObjectInfo) -> Result<(s3c::PutObjectOptions, bool)> {
     let mut sc = sc.to_string();
     let mut meta: HashMap<String, String> = HashMap::new();
     let isSSEC = crypto::SSEC.IsEncrypted(&objInfo.UserDefined);

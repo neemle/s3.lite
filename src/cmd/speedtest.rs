@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/speedtest.go (308 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_ctx::Ctx;
 use super::*;
 use crate::prelude::*;
 
@@ -28,8 +29,8 @@ pub struct speedTestOpts {
 }
 
 // Get the max throughput and iops numbers.
-pub fn objectSpeedTest(ctx: impl crate::vendor::context::AsCtx, opts: speedTestOpts) -> mpsc::Receiver<madmin::SpeedTestResult> {
-        let ctx: tokio_util::sync::CancellationToken = crate::vendor::context::AsCtx::as_ctx(&ctx).token.clone();
+pub fn objectSpeedTest(ctx: &Ctx, opts: speedTestOpts) -> mpsc::Receiver<madmin::SpeedTestResult> {
+        let ctx: tokio_util::sync::CancellationToken = ctx.to_token();
     let (ch, rx) = mpsc::channel::<madmin::SpeedTestResult>(1);
     tokio::spawn(async move {
         // defer xioutil.SafeClose(ch) -- sender dropped at end of task
@@ -167,7 +168,7 @@ pub fn objectSpeedTest(ctx: impl crate::vendor::context::AsCtx, opts: speedTestO
                 ..Default::default()
             };
 
-            let mut results = globalNotificationSys.SpeedTest(&crate::vendor::context::Context::from(&ctx), sopts).await;
+            let mut results = globalNotificationSys.SpeedTest(&Ctx::from(&ctx), sopts).await;
             results.sort_by(|a, b| a.Endpoint.cmp(&b.Endpoint));
 
             let mut totalPut = 0u64;
@@ -302,8 +303,8 @@ async fn drivePerfRun(ctx: &CancellationToken, drives: Vec<(String, String)>, op
     (results, if ctx.is_cancelled() { "context canceled".to_string() } else { String::new() })
 }
 
-pub async fn driveSpeedTest(ctx: impl crate::vendor::context::AsCtx, opts: madmin::DriveSpeedTestOpts) -> madmin::DriveSpeedTestResult {
-    let ctx: CancellationToken = crate::vendor::context::AsCtx::as_ctx(&ctx).token.clone();
+pub async fn driveSpeedTest(ctx: &Ctx, opts: madmin::DriveSpeedTestOpts) -> madmin::DriveSpeedTestResult {
+    let ctx: CancellationToken = ctx.to_token();
     let mut drives: Vec<(String, String)> = Vec::new();
     let mut ignoredPaths: Vec<String> = Vec::new();
     for lp in globalEndpoints.read().LocalDisksPaths().iter() {

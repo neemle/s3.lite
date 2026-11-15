@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering;
 use once_cell::sync::Lazy;
 use parking_lot::{Mutex as PLMutex, RwLock as PLRwLock};
 use sha2::{Digest, Sha256};
-use crate::vendor::context::{self, Context, CancelFunc};
+use s3lite_ctx::Ctx;
 use crate::madmin;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::credentials;
@@ -26,6 +26,6 @@ use crate::pkg::env;
 use super::*;
 
 // Initialize object layer with the supplied disks, objectLayer is nil upon any error.
-pub async fn newObjectLayer(ctx: &Context, endpointServerPools: EndpointServerPools) -> Result<Arc<dyn ObjectLayer>> {
+pub async fn newObjectLayer(ctx: &Ctx, endpointServerPools: EndpointServerPools) -> Result<Arc<dyn ObjectLayer>> {
     newErasureServerPools(ctx, endpointServerPools).await
 }

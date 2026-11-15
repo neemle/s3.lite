@@ -4,7 +4,7 @@ use crate::prelude::*;
 use std::any::Any;
 use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
 use tokio::sync::mpsc;
-use crate::vendor::context;
+use s3lite_ctx::Ctx;
 use crate::vendor::xml;
 use crate::vendor::io;
 use crate::vendor::net_http as http;
@@ -48,7 +48,7 @@ pub async fn enqueueTransitionImmediate(obj: ObjectInfo, src: lcEventSrc) {
 //
 // 1. when a restored (via PostRestoreObject API) object expires.
 // 2. when a transitioned object expires (based on an ILM rule).
-pub async fn expireTransitionedObject(ctx: &context::Context, objectAPI: Arc<dyn ObjectLayer>, oi: &ObjectInfo, lcEvent: lifecycle::Event, src: lcEventSrc) -> Result<()> {
+pub async fn expireTransitionedObject(ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, oi: &ObjectInfo, lcEvent: lifecycle::Event, src: lcEventSrc) -> Result<()> {
     let traceFn = globalLifecycleSys.trace(oi.clone());
     let mut opts = ObjectOptions {
         Versioned: globalBucketVersioningSys.PrefixEnabled(&oi.Bucket, &oi.Name).await,
@@ -160,7 +160,7 @@ pub fn genTransitionObjName(bucket: &str) -> Result<String> {
 // storage specified by the transition ARN, the metadata is left behind on source cluster and original content
 // is moved to the transition tier. Note that in the case of encrypted objects, entire encrypted stream is moved
 // to the transition tier without decrypting or re-encrypting.
-pub async fn transitionObject(ctx: &context::Context, objectAPI: Arc<dyn ObjectLayer>, oi: &ObjectInfo, lae: lcAuditEvent) -> Result<()> {
+pub async fn transitionObject(ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, oi: &ObjectInfo, lae: lcAuditEvent) -> Result<()> {
     let timeILM = globalScannerMetrics.timeILM(lae.Event.Action);
     let opts = ObjectOptions {
         Transition: TransitionOptions {
@@ -205,7 +205,7 @@ impl auditTierOp {
     }
 }
 
-pub fn auditTierActions(ctx: &context::Context, tier: &str, bytes: i64) -> Box<dyn Fn(Option<&Error>) + Send + Sync> {
+pub fn auditTierActions(ctx: &Ctx, tier: &str, bytes: i64) -> Box<dyn Fn(Option<&Error>) + Send + Sync> {
     let startTime = time::Now();
     let ctx = ctx.clone();
     let tier = tier.to_string();
@@ -236,7 +236,7 @@ pub fn auditTierActions(ctx: &context::Context, tier: &str, bytes: i64) -> Box<d
 }
 
 // getTransitionedObjectReader returns a reader from the transitioned tier.
-pub async fn getTransitionedObjectReader(ctx: &context::Context, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, h: &http::Header, oi: &ObjectInfo, opts: ObjectOptions) -> Result<GetObjectReader> {
+pub async fn getTransitionedObjectReader(ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, h: &http::Header, oi: &ObjectInfo, opts: ObjectOptions) -> Result<GetObjectReader> {
     let tgtClient = match globalTierConfigMgr.getDriver(ctx, &oi.TransitionedObject.Tier).await {
         Ok(c) => c,
         Err(err) => return Err(anyhow!("transition storage class not configured: {}", err)),

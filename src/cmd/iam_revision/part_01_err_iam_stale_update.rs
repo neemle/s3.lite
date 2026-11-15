@@ -7,7 +7,7 @@ use once_cell::sync::Lazy;
 use sha2::{Digest, Sha256};
 use crate::madmin;
 use crate::internal::auth;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::time;
 use crate::vendor::etcd::concurrency;
@@ -84,15 +84,16 @@ impl std::fmt::Display for iamCommittedCleanupError {
 
 impl std::error::Error for iamCommittedCleanupError {}
 
-#[derive(Default, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct iamReplicationTimeKey {}
+/// Context value: the replication time of the IAM item being applied.
+#[derive(Clone)]
+pub struct iamReplicationAt(pub time::Time);
 
-pub fn withIAMReplicationTime(ctx: &Context, at: time::Time) -> Context {
-    context::WithValue(ctx, iamReplicationTimeKey {}, at)
+pub fn withIAMReplicationTime(ctx: &Ctx, at: time::Time) -> Ctx {
+    ctx.with_value(iamReplicationAt(at))
 }
 
-pub fn iamReplicationTime(ctx: &Context) -> (time::Time, bool) {
-    match ctx.Value::<time::Time>(&iamReplicationTimeKey {}) {
+pub fn iamReplicationTime(ctx: &Ctx) -> (time::Time, bool) {
+    match ctx.value::<iamReplicationAt>().map(|v| v.0) {
         Some(at) => (at, true),
         None => (time::Time::default(), false),
     }
@@ -108,7 +109,7 @@ pub fn iamReplicationError(err: Error) -> Option<Error> {
 
 pub use s3lite_types::reloc::iam::iamRevision;
 
-pub async fn loadIAMRevision(ctx: &Context, store: &dyn IAMStorageAPI, path: &str) -> Result<iamRevision> {
+pub async fn loadIAMRevision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str) -> Result<iamRevision> {
     let mut r = iamRevision::default();
     let mut err = store.loadIAMConfig(ctx, &mut r, path).await;
     if let Err(e) = &err {
@@ -120,7 +121,7 @@ pub async fn loadIAMRevision(ctx: &Context, store: &dyn IAMStorageAPI, path: &st
 }
 
 impl IAMStoreSys {
-    pub async fn checkIAMRevision(&self, ctx: &Context, cache: &mut iamWriteGuard<'_>, path: &str, deleting: bool) -> Result<()> {
+    pub async fn checkIAMRevision(&self, ctx: &Ctx, cache: &mut iamWriteGuard<'_>, path: &str, deleting: bool) -> Result<()> {
         let (at, replicated) = iamReplicationTime(ctx);
         if !replicated {
             return Ok(());
@@ -140,7 +141,7 @@ impl IAMStoreSys {
 // It travels in the existing service-account Claims and STS SessionToken fields.
 pub const iamParentRevocationClaim: &str = "siloParentRevocation";
 
-pub async fn setIAMParentRevocationClaim(ctx: &Context, store: &dyn IAMStorageAPI, parent: &str, claims: &mut HashMap<String, serde_json::Value>) -> Result<()> {
+pub async fn setIAMParentRevocationClaim(ctx: &Ctx, store: &dyn IAMStorageAPI, parent: &str, claims: &mut HashMap<String, serde_json::Value>) -> Result<()> {
     claims.remove(iamParentRevocationClaim);
     if parent == "" || parent == globalActiveCred.read().AccessKey {
         return Ok(());
@@ -168,7 +169,7 @@ pub fn iamCredentialSurvivesRevocation(cred: &auth::Credentials, at: time::Time)
 
 // Parent revocations delete old children even if an offline peer has edited
 // them later. Preserve children that prove issuance after this revocation.
-pub fn iamChildDeletionContext(ctx: Context, child: &UserIdentity) -> (Context, bool) {
+pub fn iamChildDeletionContext(ctx: Ctx, child: &UserIdentity) -> (Ctx, bool) {
     let mut ctx = ctx;
     let (at, replicated) = iamReplicationTime(&ctx);
     if replicated {
@@ -184,7 +185,7 @@ pub fn iamChildDeletionContext(ctx: Context, child: &UserIdentity) -> (Context, 
 
 // A delayed service account or STS event must not outlive deletion of its
 // built-in parent. The caller must populate Claims from the verified token.
-pub async fn checkIAMParentRevision(ctx: &Context, store: &dyn IAMStorageAPI, cred: &auth::Credentials) -> Result<()> {
+pub async fn checkIAMParentRevision(ctx: &Ctx, store: &dyn IAMStorageAPI, cred: &auth::Credentials) -> Result<()> {
     let parent = cred.ParentUser.clone();
     if parent == "" || parent == globalActiveCred.read().AccessKey {
         return Ok(());
@@ -208,26 +209,26 @@ impl IAMStoreSys {
     // allowing cached authentication reads throughout storage and lock waits: the cache lock is released
     // for the storage call (`cache` is borrowed mutably, so the caller cannot touch the cache meanwhile)
     // and taken back afterwards.
-    pub async fn withIAMStorage<F, Fut>(&self, ctx: &Context, cache: &mut iamWriteGuard<'_>, fn_: F) -> Result<()>
+    pub async fn withIAMStorage<F, Fut>(&self, ctx: &Ctx, cache: &mut iamWriteGuard<'_>, fn_: F) -> Result<()>
     where
-        F: FnOnce(Context) -> Fut,
+        F: FnOnce(Ctx) -> Fut,
         Fut: std::future::Future<Output = Result<()>>,
     {
         cache.unlockCache();
-        let (ctx, cancel) = context::WithTimeout(ctx, defaultContextTimeout);
-        let res = fn_(ctx).await;
-        cancel();
+        let ctx = ctx.with_timeout(defaultContextTimeout);
+        let res = fn_(ctx.clone()).await;
+        ctx.cancel();
         cache.relockCache();
         res
     }
 
-    pub async fn saveIAMRevision(&self, ctx: &Context, cache: &mut iamWriteGuard<'_>, target: iamRevisionTarget<'_>, item: &mut (dyn Any + Send + Sync)) -> Result<()> {
+    pub async fn saveIAMRevision(&self, ctx: &Ctx, cache: &mut iamWriteGuard<'_>, target: iamRevisionTarget<'_>, item: &mut (dyn Any + Send + Sync)) -> Result<()> {
         self.withIAMStorage(ctx, cache, |ctx| async move {
             saveIAMRevision(&ctx, self.IAMStorageAPI.as_ref(), target.path, item, target.opts).await
         }).await
     }
 
-    pub async fn checkIAMParentRevision(&self, ctx: &Context, cache: &mut iamWriteGuard<'_>, cred: &auth::Credentials) -> Result<()> {
+    pub async fn checkIAMParentRevision(&self, ctx: &Ctx, cache: &mut iamWriteGuard<'_>, cred: &auth::Credentials) -> Result<()> {
         self.withIAMStorage(ctx, cache, |ctx| async move {
             checkIAMParentRevision(&ctx, self.IAMStorageAPI.as_ref(), cred).await
         }).await

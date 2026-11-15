@@ -1,5 +1,6 @@
 //! PORT OF go-src/internal/logger/target/testlogger/testlogger.go (170 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_ctx::Ctx;
 use super::*;
 use crate::prelude::*;
 
@@ -38,7 +39,7 @@ pub static T: once_cell::sync::Lazy<Arc<testLogger>> = once_cell::sync::Lazy::ne
 
 // func init() — Go runs this automatically at package load; call testlogger::init() from test setup.
 pub async fn init() {
-    let _ = logger::AddSystemTarget(tokio_util::sync::CancellationToken::new(), T.clone()).await;
+    let _ = logger::AddSystemTarget(&Ctx::background(), T.clone()).await;
 }
 
 #[derive(Default)]
@@ -92,8 +93,8 @@ impl testLogger {
         types::TargetStats::default()
     }
 
-    pub async fn Init(&self, ctx: &crate::vendor::context::Context) -> Result<()> {
-        let ctx: tokio_util::sync::CancellationToken = ctx.token.clone();
+    pub async fn Init(&self, ctx: &Ctx) -> Result<()> {
+        let ctx: tokio_util::sync::CancellationToken = ctx.to_token().clone();
         Ok(())
     }
 
@@ -189,17 +190,17 @@ impl crate::internal::logger::Target for testLogger {
     fn Stats(&self) -> types::TargetStats {
         testLogger::Stats(self)
     }
-    async fn Init(&self, ctx: &crate::vendor::context::Context) -> Result<()> {
+    async fn Init(&self, ctx: &Ctx) -> Result<()> {
         testLogger::Init(self, ctx).await
     }
-    fn IsOnline(&self, ctx: &crate::vendor::context::Context) -> bool {
-        testLogger::IsOnline(self, ctx.token.clone())
+    fn IsOnline(&self, ctx: &Ctx) -> bool {
+        testLogger::IsOnline(self, ctx.to_token().clone())
     }
     fn Cancel(&self) {
         testLogger::Cancel(self)
     }
-    fn Send(&self, ctx: &crate::vendor::context::Context, entry: &dyn std::any::Any) -> Result<()> {
-        testLogger::Send(self, ctx.token.clone(), entry)
+    fn Send(&self, ctx: &Ctx, entry: &dyn std::any::Any) -> Result<()> {
+        testLogger::Send(self, ctx.to_token().clone(), entry)
     }
     fn Type(&self) -> types::TargetType {
         testLogger::Type(self)

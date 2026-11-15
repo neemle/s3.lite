@@ -4,7 +4,7 @@ use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use rand::Rng;
 use tokio::io::AsyncReadExt;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::madmin;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock as objectlock;
@@ -26,7 +26,7 @@ impl erasureServerPools {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
-        let mut info = self.serverPools[idx as usize].StorageInfo(&context::Background()).await;
+        let mut info = self.serverPools[idx as usize].StorageInfo(&Ctx::background()).await;
         info.Backend = self.BackendInfo();
 
         let usableTotal = GetTotalUsableCapacity(&info.Disks, &info) as i64;
@@ -38,7 +38,7 @@ impl erasureServerPools {
         })
     }
 
-    pub async fn Status(&self, ctx: &Context, idx: i32) -> Result<PoolStatus> {
+    pub async fn Status(&self, ctx: &Ctx, idx: i32) -> Result<PoolStatus> {
         if idx < 0 {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
@@ -61,7 +61,7 @@ impl erasureServerPools {
         Ok(poolInfo)
     }
 
-    pub async fn ReloadPoolMeta(&self, ctx: &Context) -> Result<()> {
+    pub async fn ReloadPoolMeta(&self, ctx: &Ctx) -> Result<()> {
         let mut meta = poolMeta::default();
 
         meta.load(ctx, &self.serverPools[0], &self.serverPools).await?;
@@ -72,7 +72,7 @@ impl erasureServerPools {
         Ok(())
     }
 
-    pub async fn DecommissionCancel(&self, ctx: &Context, idx: i32) -> Result<()> {
+    pub async fn DecommissionCancel(&self, ctx: &Ctx, idx: i32) -> Result<()> {
         if idx < 0 {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
@@ -104,7 +104,7 @@ impl erasureServerPools {
         res
     }
 
-    pub async fn DecommissionFailed(&self, ctx: &Context, idx: i32) -> Result<()> {
+    pub async fn DecommissionFailed(&self, ctx: &Ctx, idx: i32) -> Result<()> {
         if idx < 0 {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
@@ -133,7 +133,7 @@ impl erasureServerPools {
         Ok(())
     }
 
-    pub async fn CompleteDecommission(&self, ctx: &Context, idx: i32) -> Result<()> {
+    pub async fn CompleteDecommission(&self, ctx: &Ctx, idx: i32) -> Result<()> {
         if idx < 0 {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
@@ -162,7 +162,7 @@ impl erasureServerPools {
         Ok(())
     }
 
-    pub async fn getBucketsToDecommission(&self, ctx: &Context) -> Result<Vec<decomBucketInfo>> {
+    pub async fn getBucketsToDecommission(&self, ctx: &Ctx) -> Result<Vec<decomBucketInfo>> {
         let buckets = self.ListBuckets(ctx, BucketOptions::default()).await?;
 
         let mut decomBuckets: Vec<decomBucketInfo> = Vec::with_capacity(buckets.len());
@@ -190,7 +190,7 @@ impl erasureServerPools {
         Ok(decomMetaBuckets)
     }
 
-    pub async fn StartDecommission(&self, ctx: &Context, indices: &[i32]) -> Result<()> {
+    pub async fn StartDecommission(&self, ctx: &Ctx, indices: &[i32]) -> Result<()> {
         if indices.len() == 0 {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
@@ -238,7 +238,7 @@ impl erasureServerPools {
     }
 }
 
-pub async fn auditLogDecom(ctx: &Context, apiName: &str, bucket: &str, object: &str, versionID: &str, err: Option<&Error>) {
+pub async fn auditLogDecom(ctx: &Ctx, apiName: &str, bucket: &str, object: &str, versionID: &str, err: Option<&Error>) {
     let mut errStr = String::new();
     if let Some(err) = err {
         errStr = err.to_string();

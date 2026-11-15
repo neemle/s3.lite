@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 use chrono::{DateTime, Utc};
 use futures::future::join_all;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::madmin;
 use crate::s3_client::pkg::set;
 use crate::s3_client::pkg::tags;
@@ -25,7 +25,7 @@ impl erasureServerPools {
     // provides if write access exists across sets, additionally
     // can be used to query scenarios if health may be lost
     // if this node is taken down by an external orchestrator.
-    pub async fn Health(&self, ctx: &Context, opts: HealthOptions) -> HealthResult {
+    pub async fn Health(&self, ctx: &Ctx, opts: HealthOptions) -> HealthResult {
         let reqInfo = Arc::new(logger::ReqInfo::default());
         reqInfo.AppendTags("maintenance", &opts.Maintenance.to_string());
 
@@ -162,7 +162,7 @@ impl erasureServerPools {
     }
 
     // PutObjectMetadata - replace or add tags to an existing object
-    pub async fn PutObjectMetadata(&self, ctx: &Context, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+    pub async fn PutObjectMetadata(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
         let mut ctx = ctx.clone();
         let object = encodeDirObject(object);
         if self.SinglePool() {
@@ -186,7 +186,7 @@ impl erasureServerPools {
     }
 
     // PutObjectTags - replace or add tags to an existing object
-    pub async fn PutObjectTags(&self, ctx: &Context, bucket: &str, object: &str, tags: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+    pub async fn PutObjectTags(&self, ctx: &Ctx, bucket: &str, object: &str, tags: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
         let mut ctx = ctx.clone();
         let object = encodeDirObject(object);
         if self.SinglePool() {
@@ -210,7 +210,7 @@ impl erasureServerPools {
     }
 
     // body of PutObjectTags after the (deferred) object lock was taken
-    pub(super) async fn PutObjectTags_locked(&self, ctx: &Context, bucket: &str, object: &str, tags: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+    pub(super) async fn PutObjectTags_locked(&self, ctx: &Ctx, bucket: &str, object: &str, tags: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
         let mut opts = opts;
         let copies = self.metadataPoolInfos(ctx, bucket, object, opts.clone()).await?;
         // Ordinary reads and replication can return any owning pool. Persist one
@@ -240,12 +240,12 @@ impl erasureServerPools {
     }
 
     // DeleteObjectTags - delete object tags from an existing object
-    pub async fn DeleteObjectTags(&self, ctx: &Context, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+    pub async fn DeleteObjectTags(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
         self.PutObjectTags(ctx, bucket, object, "", opts).await
     }
 
     // GetObjectTags - get object tags from an existing object
-    pub async fn GetObjectTags(&self, ctx: &Context, bucket: &str, object: &str, opts: ObjectOptions) -> Result<tags::Tags> {
+    pub async fn GetObjectTags(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<tags::Tags> {
         let object = encodeDirObject(object);
         if self.SinglePool() {
             return self.serverPools[0].GetObjectTags(ctx, bucket, &object, opts).await;
@@ -257,7 +257,7 @@ impl erasureServerPools {
     }
 
     // TransitionObject - transition object content to target tier.
-    pub async fn TransitionObject(&self, ctx: &Context, bucket: &str, object: &str, opts: ObjectOptions) -> Result<()> {
+    pub async fn TransitionObject(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<()> {
         let mut ctx = ctx.clone();
         let mut opts = opts;
         let object = encodeDirObject(object);
@@ -288,7 +288,7 @@ impl erasureServerPools {
         res
     }
 
-    pub async fn CheckAbandonedParts(&self, ctx: &Context, bucket: &str, object: &str, opts: madmin::HealOpts) -> Result<()> {
+    pub async fn CheckAbandonedParts(&self, ctx: &Ctx, bucket: &str, object: &str, opts: madmin::HealOpts) -> Result<()> {
         let mut ctx = ctx.clone();
         let mut opts = opts;
         let object = encodeDirObject(object);
@@ -343,7 +343,7 @@ impl erasureServerPools {
     }
 
     // DecomTieredObject - moves tiered object to another pool during decommissioning.
-    pub async fn DecomTieredObject(&self, ctx: &Context, bucket: &str, object: &str, fi: FileInfo, opts: ObjectOptions) -> Result<()> {
+    pub async fn DecomTieredObject(&self, ctx: &Ctx, bucket: &str, object: &str, fi: FileInfo, opts: ObjectOptions) -> Result<()> {
         let mut ctx = ctx.clone();
         let mut opts = opts;
         let object = encodeDirObject(object);

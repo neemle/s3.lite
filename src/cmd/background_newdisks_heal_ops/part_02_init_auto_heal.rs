@@ -6,7 +6,7 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
 use tokio_util::sync::CancellationToken;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::madmin;
 use crate::s3_client::pkg::set;
 use crate::internal::config;
@@ -15,7 +15,7 @@ use crate::domain::kernel::units;
 use s3lite_rt::supervisor::spawn_supervised;
 use super::*;
 
-pub async fn initAutoHeal(ctx: &Context, objAPI: Arc<dyn ObjectLayer>) {
+pub async fn initAutoHeal(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) {
     let z = match objAPI.as_any().downcast_ref::<erasureServerPools>() {
         Some(z) => z,
         None => return,
@@ -25,15 +25,15 @@ pub async fn initAutoHeal(ctx: &Context, objAPI: Arc<dyn ObjectLayer>) {
     if env::Get("_MINIO_AUTO_DRIVE_HEALING", config::EnableOn) == config::EnableOn {
         globalBackgroundHealState.pushHealLocalDisks(&getLocalDisksToHeal().await);
         let (c, z) = (ctx.clone(), objAPI.clone());
-        spawn_supervised("monitor local disks and heal", ctx.token.clone(), move || {
+        spawn_supervised("monitor local disks and heal", ctx.to_token().clone(), move || {
             let (c, z) = (c.clone(), z.clone());
             async move { monitorLocalDisksAndHeal(&c, z.as_any().downcast_ref::<erasureServerPools>().unwrap()).await }
         });
     }
 
-    spawn_supervised("MRF persistence", ctx.token.clone(), || async { globalMRFState.startMRFPersistence().await });
+    spawn_supervised("MRF persistence", ctx.to_token().clone(), || async { globalMRFState.startMRFPersistence().await });
     let z = objAPI.clone();
-    spawn_supervised("MRF heal routine", ctx.token.clone(), move || {
+    spawn_supervised("MRF heal routine", ctx.to_token().clone(), move || {
         let z = z.clone();
         async move { globalMRFState.healRoutine(z.as_any().downcast_ref::<erasureServerPools>().unwrap()).await }
     });
@@ -46,7 +46,7 @@ pub async fn getLocalDisksToHeal() -> Endpoints {
         cloneDrives(&globalLocalDrivesMap)
     };
     for disk in localDrives.iter().flatten() {
-        let res = disk.DiskInfo(&Context::default(), DiskInfoOptions::default()).await;
+        let res = disk.DiskInfo(&Ctx::default(), DiskInfoOptions::default()).await;
         if let Err(err) = res {
             if err.chain().any(|e| e.to_string() == StorageError::UnformattedDisk.to_string()) {
                 disksToHeal.push(disk.Endpoint());
@@ -71,7 +71,7 @@ pub static newDiskHealingTimeout: Lazy<Arc<dynamicTimeout>> = Lazy::new(|| newDy
 
 pub static errRetryHealing: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("some items failed to heal, we will retry healing this drive again");
 
-pub async fn healFreshDisk(ctx: &Context, z: &erasureServerPools, endpoint: Endpoint) -> Result<()> {
+pub async fn healFreshDisk(ctx: &Ctx, z: &erasureServerPools, endpoint: Endpoint) -> Result<()> {
     let (poolIdx, setIdx) = (endpoint.PoolIdx, endpoint.SetIdx);
     let disk = getStorageViaEndpoint(&endpoint);
     if disk.is_none() {
@@ -143,7 +143,7 @@ pub async fn healFreshDisk(ctx: &Context, z: &erasureServerPools, endpoint: Endp
 
     // Load bucket totals
     let mut cache = dataUsageCache::default();
-    if let Ok(()) = cache.load(ctx, z.serverPools[poolIdx as usize].sets[setIdx as usize].clone(), dataUsageCacheName).await {
+    if let Ok(()) = cache.load(&ctx.to_token(), z.serverPools[poolIdx as usize].sets[setIdx as usize].clone(), dataUsageCacheName).await {
         let dataUsageInfo = cache.dui(dataUsageRoot, &[]);
         tracker.ObjectsTotalCount = dataUsageInfo.ObjectsTotalCount;
         tracker.ObjectsTotalSize = dataUsageInfo.ObjectsTotalSize;
@@ -228,7 +228,7 @@ pub async fn healFreshDisk(ctx: &Context, z: &erasureServerPools, endpoint: Endp
 // monitorLocalDisksAndHeal - ensures that detected new disks are healed
 //  1. Only the concerned erasure set will be listed and healed
 //  2. Only the node hosting the disk is responsible to perform the heal
-pub async fn monitorLocalDisksAndHeal(ctx: &Context, z: &erasureServerPools) {
+pub async fn monitorLocalDisksAndHeal(ctx: &Ctx, z: &erasureServerPools) {
     // Perform automatic disk healing when a disk is replaced locally.
     // (Go timer Reset after each fire == sleep per loop iteration)
     loop {
@@ -244,7 +244,7 @@ pub async fn monitorLocalDisksAndHeal(ctx: &Context, z: &erasureServerPools) {
                 }
 
                 // Reformat disks immediately
-                if let Err(err) = z.HealFormat(&Context::default(), false).await {
+                if let Err(err) = z.HealFormat(&Ctx::default(), false).await {
                     if !err.chain().any(|e| e.to_string() == ErasureError::NoHealRequired.to_string()) {
                         healingLogIf(ctx, err, &[]);
                         // Reset for next interval.

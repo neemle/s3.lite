@@ -4,7 +4,7 @@ use super::*;
 use crate::prelude::*;
 use futures::future::BoxFuture;
 use sha2::Digest;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
 use crate::internal::crypto;
 use crate::internal::hash::sha256;
@@ -14,7 +14,7 @@ use crate::internal::ioutil as xioutil;
 pub type replicaContentOpenFn = Arc<dyn Fn() -> BoxFuture<'static, Result<GetObjectReader>> + Send + Sync>;
 
 // type replicaContentGuardFn func(context.Context, string, string, ObjectInfo, func() (*GetObjectReader, error)) error
-pub type replicaContentGuardFn = Arc<dyn Fn(Context, String, String, ObjectInfo, replicaContentOpenFn) -> BoxFuture<'static, Result<()>> + Send + Sync>;
+pub type replicaContentGuardFn = Arc<dyn Fn(Ctx, String, String, ObjectInfo, replicaContentOpenFn) -> BoxFuture<'static, Result<()>> + Send + Sync>;
 
 // io.Copy(sha256, r): the size and SHA-256 of everything r yields.
 async fn hashReplicaContent(r: &mut dyn crate::vendor::io::Reader) -> Result<(u64, Vec<u8>)> {
@@ -53,7 +53,7 @@ impl crate::vendor::io::Reader for sharedPipeReader {
 // verifyLockedReplica compares the actual data, never a sender's ETag or
 // checksum assertion. A peer may retransmit a protected version to update its
 // metadata, but may not replace its content. Call under the object write lock.
-pub async fn verifyLockedReplica(ctx: &Context, incoming: &ObjectInfo, stored: &ObjectInfo, openIncoming: replicaContentOpenFn, openStored: replicaContentOpenFn) -> Result<()> {
+pub async fn verifyLockedReplica(ctx: &Ctx, incoming: &ObjectInfo, stored: &ObjectInfo, openIncoming: replicaContentOpenFn, openStored: replicaContentOpenFn) -> Result<()> {
     if !enforceRetentionForDeletion(ctx, stored) {
         return Ok(());
     }
@@ -121,7 +121,7 @@ pub async fn verifyLockedReplica(ctx: &Context, incoming: &ObjectInfo, stored: &
 }
 
 impl erasureObjects {
-    pub async fn guardReplicaContent(&self, ctx: &Context, bucket: &str, object: &str, incoming: ObjectInfo, openIncoming: replicaContentOpenFn) -> Result<()> {
+    pub async fn guardReplicaContent(&self, ctx: &Ctx, bucket: &str, object: &str, incoming: ObjectInfo, openIncoming: replicaContentOpenFn) -> Result<()> {
         let er = self;
         let mut opts = ObjectOptions { VersionID: incoming.VersionID.clone(), NoLock: true, NoAuditLog: true, ReplicationRequest: true, ..Default::default() };
         if opts.VersionID == "" {
@@ -154,7 +154,7 @@ impl erasureObjects {
 }
 
 impl erasureServerPools {
-    pub async fn guardReplicaContent(&self, ctx: &Context, bucket: &str, object: &str, incoming: ObjectInfo, openIncoming: replicaContentOpenFn) -> Result<()> {
+    pub async fn guardReplicaContent(&self, ctx: &Ctx, bucket: &str, object: &str, incoming: ObjectInfo, openIncoming: replicaContentOpenFn) -> Result<()> {
         let z = self;
         let mut opts = ObjectOptions { VersionID: incoming.VersionID.clone(), NoLock: true, NoAuditLog: true, ReplicationRequest: true, ..Default::default() };
         if opts.VersionID == "" {
@@ -215,7 +215,7 @@ impl erasureObjects {
             Some(g) => g,
             None => {
                 let er = er.clone();
-                Arc::new(move |ctx: Context, bucket: String, object: String, incoming: ObjectInfo, openIncoming: replicaContentOpenFn| {
+                Arc::new(move |ctx: Ctx, bucket: String, object: String, incoming: ObjectInfo, openIncoming: replicaContentOpenFn| {
                     let er = er.clone();
                     Box::pin(async move { er.guardReplicaContent(&ctx, &bucket, &object, incoming, openIncoming).await })
                 })

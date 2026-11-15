@@ -6,7 +6,7 @@ use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
 use tokio_util::sync::CancellationToken;
 use base64::Engine as _;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
 use crate::vendor::net_url as url;
 use crate::vendor::errors;
@@ -37,7 +37,7 @@ pub(super) fn tIsZero(t: &crate::domain::kernel::gotime::Time) -> bool {
 }
 
 /// gets replication config associated to a given bucket name.
-pub async fn getReplicationConfig(ctx: &Context, bucketName: &str) -> Result<Option<replication::Config>> {
+pub async fn getReplicationConfig(ctx: &Ctx, bucketName: &str) -> Result<Option<replication::Config>> {
     let (rCfg, _) = match globalBucketMetadataSys.GetReplicationConfig(ctx, bucketName).await {
         Ok(v) => v,
         Err(err) => {
@@ -52,7 +52,7 @@ pub async fn getReplicationConfig(ctx: &Context, bucketName: &str) -> Result<Opt
 
 /// validateReplicationDestination returns error if replication destination bucket missing or not configured
 /// It also returns true if replication destination is same as this server.
-pub async fn validateReplicationDestination(ctx: &Context, bucket: &str, rCfg: &replication::Config, opts: Option<&validateReplicationDestinationOptions>) -> (bool, APIError) {
+pub async fn validateReplicationDestination(ctx: &Ctx, bucket: &str, rCfg: &replication::Config, opts: Option<&validateReplicationDestinationOptions>) -> (bool, APIError) {
     let default_opts = validateReplicationDestinationOptions::default();
     let opts = match opts {
         None => &default_opts,
@@ -151,7 +151,7 @@ pub async fn validateReplicationDestination(ctx: &Context, bucket: &str, rCfg: &
 /// performs a http request to remote endpoint to check if deployment id of remote endpoint is same as
 /// local cluster deployment id. This is to prevent replication to self, especially in case of a loadbalancer
 /// in front of s3.lite.
-pub async fn checkRemoteEndpoint(ctx: &Context, epURL: &url::URL) -> Result<()> {
+pub async fn checkRemoteEndpoint(ctx: &Ctx, epURL: &url::URL) -> Result<()> {
     let reqURL = url::URL {
         Scheme: epURL.Scheme.clone(),
         Host: epURL.Host.clone(),
@@ -232,7 +232,7 @@ pub fn getMustReplicateOptions(userDefined: &HashMap<String, String>, userTags: 
 
 /// mustReplicate returns 2 booleans - true if object meets replication criteria and true if replication is to be done in
 /// a synchronous manner.
-pub async fn mustReplicate(ctx: &Context, bucket: &str, object: &str, mopts: mustReplicateOptions) -> ReplicateDecision {
+pub async fn mustReplicate(ctx: &Ctx, bucket: &str, object: &str, mopts: mustReplicateOptions) -> ReplicateDecision {
     let mut dsc = ReplicateDecision::default();
     // object layer not initialized we return with no decision.
     if newObjectLayerFn().is_none() {
@@ -310,7 +310,7 @@ pub static standardHeaders: Lazy<Vec<&'static str>> = Lazy::new(|| vec![
 ]);
 
 /// returns true if any of the objects being deleted qualifies for replication.
-pub async fn hasReplicationRules(ctx: &Context, bucket: &str, objects: &[ObjectToDelete]) -> bool {
+pub async fn hasReplicationRules(ctx: &Ctx, bucket: &str, objects: &[ObjectToDelete]) -> bool {
     let c = match getReplicationConfig(ctx, bucket).await {
         Err(err) => {
             replLogOnceIf(ctx, err, bucket, &[]);

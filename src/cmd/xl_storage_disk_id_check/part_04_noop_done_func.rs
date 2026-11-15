@@ -7,7 +7,7 @@ use arc_swap::{ArcSwap, ArcSwapOption};
 use rand::{Rng, SeedableRng};
 use once_cell::sync::Lazy;
 use crate::madmin;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::io;
 use crate::internal::cachevalue;
@@ -28,7 +28,7 @@ impl xlStorageDiskIDCheck {
     /// is either nil or io.EOF the disk is considered good.
     /// So if unsure if the disk status is ok, return nil as a parameter to done.
     /// Shadowing will work as long as return error is named: https://go.dev/play/p/sauq86SsTN2
-    pub async fn TrackDiskHealth(&self, ctx: &Context, s: storageMetric, paths: &[&str]) -> Result<(Context, DoneFunc<'_>)> {
+    pub async fn TrackDiskHealth(&self, ctx: &Ctx, s: storageMetric, paths: &[&str]) -> Result<(Ctx, DoneFunc<'_>)> {
         let p = self;
         // done = noopDoneFunc (returned alongside errors in Go; callers drop it on error)
         if contextCanceled(ctx) {
@@ -45,7 +45,7 @@ impl xlStorageDiskIDCheck {
         p.checkDiskStale()?;
 
         // Disallow recursive tracking to avoid deadlocks.
-        if ctx.Value::<Arc<healthDiskCtxValue>>(&healthDiskCtxKey).is_some() {
+        if ctx.value::<Arc<healthDiskCtxValue>>().is_some() {
             let done = p.updateStorageMetrics(s, paths);
             return Ok((ctx.clone(), done));
         }
@@ -57,7 +57,7 @@ impl xlStorageDiskIDCheck {
         p.health.lastStarted.store(nowNano(), Ordering::SeqCst);
         p.health.waiting.fetch_add(1, Ordering::SeqCst);
 
-        let ctx = ctx.WithValue(healthDiskCtxKey, Arc::new(healthDiskCtxValue { lastSuccess: p.health.lastSuccess.clone() }));
+        let ctx = ctx.with_value(Arc::new(healthDiskCtxValue { lastSuccess: p.health.lastSuccess.clone() }));
         let si = p.updateStorageMetrics(s, paths);
         let once = std::sync::Once::new();
         Ok((ctx, Box::new(move |sz: i64, errp: &mut Option<Error>| {
@@ -98,7 +98,7 @@ impl xlStorageDiskIDCheck {
                 return;
             }
 
-            let bg = Context::Background();
+            let bg = Ctx::background();
             let err = p.storage.WriteAll(&bg, sysMetaTmpBucket, &fn_, (*toWrite).clone()).await;
             if err.is_err() {
                 continue;
@@ -116,7 +116,7 @@ impl xlStorageDiskIDCheck {
             }).await;
 
             if err.is_ok() {
-                logger::Event(&Context::Background(), "healthcheck",
+                logger::Event(&Ctx::background(), "healthcheck",
                     &format!("node({}): Read/Write/Delete successful, bringing drive {} online", *globalLocalNodeName.read(), p.storage.String()), &[]);
                 p.health.status.store(diskHealthOK, Ordering::SeqCst);
                 p.health.waiting.fetch_sub(1, Ordering::SeqCst);
@@ -127,7 +127,7 @@ impl xlStorageDiskIDCheck {
 
     /// monitorDiskStatus should be called once when a drive has been marked offline.
     /// Once the disk has been deemed ok, it will return to online status.
-    pub async fn monitorDiskWritable(self: Arc<Self>, ctx: Context) {
+    pub async fn monitorDiskWritable(self: Arc<Self>, ctx: Ctx) {
         let p = self;
         // We check every 15 seconds if the disk is writable and we can read back.
         let mut checkEvery = Duration::from_secs(15);
@@ -197,7 +197,7 @@ impl xlStorageDiskIDCheck {
                         let jitter: u64 = rng.gen_range(0..1_000_000_000u64);
                         tokio::time::sleep(Duration::from_nanos(jitter)).await;
 
-                        let (dctx, dcancel) = ctx.WithCancel();
+                        let dctx = ctx.child(); let dcancel = dctx.clone();
                         let started = std::time::Instant::now();
                         {
                             let dctx = dctx.clone();
@@ -222,27 +222,27 @@ impl xlStorageDiskIDCheck {
                                 if fe.map_or(false, |e| e.to_string() == StorageError::FaultyDisk.to_string()) {
                                     goOffline(anyhow!("unable to write: {}", err), Duration::ZERO);
                                 }
-                                dcancel();
+                                dcancel.cancel();
                                 return;
                             }
-                            let rd = p.storage.ReadAll(&Context::Background(), sysMetaTmpBucket, &fn_).await;
+                            let rd = p.storage.ReadAll(&Ctx::background(), sysMetaTmpBucket, &fn_).await;
                             match rd {
                                 Err(err) => {
                                     let fe = osErrToFileErr(Some(OwnedErr(&err)));
                                     if fe.map_or(false, |e| e.to_string() == StorageError::FaultyDisk.to_string()) {
                                         goOffline(anyhow!("unable to read: {}", err), Duration::ZERO);
                                     }
-                                    dcancel();
+                                    dcancel.cancel();
                                     return;
                                 }
                                 Ok(b) if b.len() != toWrite.len() => {
                                     // err == nil here, osErrToFileErr(nil) != StorageError::FaultyDisk
-                                    dcancel();
+                                    dcancel.cancel();
                                     return;
                                 }
                                 Ok(_) => {}
                             }
-                            dcancel();
+                            dcancel.cancel();
                         }.await;
 
                         // Continue to monitor
@@ -274,9 +274,9 @@ impl xlStorageDiskIDCheck {
 /// and update disk status if good.
 /// For convenience a bool is returned to indicate any error state
 /// that is not io.EOF.
-pub fn diskHealthCheckOK(ctx: &Context, err: Option<&Error>) -> bool {
+pub fn diskHealthCheckOK(ctx: &Ctx, err: Option<&Error>) -> bool {
     // Check if context has a disk health check.
-    let tracker = match ctx.Value::<Arc<healthDiskCtxValue>>(&healthDiskCtxKey) {
+    let tracker = match ctx.value::<Arc<healthDiskCtxValue>>() {
         Some(t) => t,
         None => {
             // No tracker, return
@@ -345,9 +345,9 @@ impl std::io::Write for diskHealthWrapper {
 /// ctx, on every successful read.
 /// This should only be used directly at the os/syscall level,
 /// otherwise buffered operations may return false health checks.
-pub fn diskHealthReader(ctx: &Context, r: Box<dyn std::io::Read + Send>) -> Box<dyn std::io::Read + Send> {
+pub fn diskHealthReader(ctx: &Ctx, r: Box<dyn std::io::Read + Send>) -> Box<dyn std::io::Read + Send> {
     // Check if context has a disk health check.
-    let tracker = match ctx.Value::<Arc<healthDiskCtxValue>>(&healthDiskCtxKey) {
+    let tracker = match ctx.value::<Arc<healthDiskCtxValue>>() {
         Some(t) => t,
         None => {
             // No need to wrap
@@ -361,9 +361,9 @@ pub fn diskHealthReader(ctx: &Context, r: Box<dyn std::io::Read + Send>) -> Box<
 /// ctx, on every successful write.
 /// This should only be used directly at the os/syscall level,
 /// otherwise buffered operations may return false health checks.
-pub fn diskHealthWriter(ctx: &Context, w: Box<dyn std::io::Write + Send>) -> Box<dyn std::io::Write + Send> {
+pub fn diskHealthWriter(ctx: &Ctx, w: Box<dyn std::io::Write + Send>) -> Box<dyn std::io::Write + Send> {
     // Check if context has a disk health check.
-    let tracker = match ctx.Value::<Arc<healthDiskCtxValue>>(&healthDiskCtxKey) {
+    let tracker = match ctx.value::<Arc<healthDiskCtxValue>>() {
         Some(t) => t,
         None => {
             // No need to wrap
@@ -414,136 +414,136 @@ impl crate::cmd::storage_interface::StorageAPI for xlStorageDiskIDCheck {
         Some(self)
     }
 
-    async fn WalkDir(&self, ctx: &Context, opts: WalkDirOptions, wr: &mut (dyn tokio::io::AsyncWrite + Unpin + Send)) -> Result<()> {
+    async fn WalkDir(&self, ctx: &Ctx, opts: WalkDirOptions, wr: &mut (dyn tokio::io::AsyncWrite + Unpin + Send)) -> Result<()> {
         self.WalkDir(ctx, opts, crate::cmd::storage_rest_client::erase_writer_lifetime(wr)).await
     }
-    async fn DiskInfo(&self, ctx: &Context, opts: DiskInfoOptions) -> Result<DiskInfo> {
+    async fn DiskInfo(&self, ctx: &Ctx, opts: DiskInfoOptions) -> Result<DiskInfo> {
         self.DiskInfo(ctx, opts).await
     }
-    async fn NSScanner(&self, ctx: &Context, cache: dataUsageCache, opts: NSScannerOpts) -> Result<dataUsageCache> {
+    async fn NSScanner(&self, ctx: &Ctx, cache: dataUsageCache, opts: NSScannerOpts) -> Result<dataUsageCache> {
         let updates = opts.updates;
         let scanMode = opts.scanMode;
         let shouldSleep = opts.shouldSleep;
         self.NSScanner(ctx, cache, updates, scanMode, shouldSleep).await
     }
-    async fn MakeVol(&self, ctx: &Context, volume: String) -> Result<()> {
+    async fn MakeVol(&self, ctx: &Ctx, volume: String) -> Result<()> {
         self.MakeVol(ctx, &volume).await
     }
-    async fn MakeVolBulk(&self, ctx: &Context, volumes: Vec<String>) -> Result<()> {
+    async fn MakeVolBulk(&self, ctx: &Ctx, volumes: Vec<String>) -> Result<()> {
         self.MakeVolBulk(ctx, &volumes).await
     }
-    async fn ListVols(&self, ctx: &Context) -> Result<Vec<VolInfo>> {
+    async fn ListVols(&self, ctx: &Ctx) -> Result<Vec<VolInfo>> {
         self.ListVols(ctx).await
     }
-    async fn StatVol(&self, ctx: &Context, volume: String) -> Result<VolInfo> {
+    async fn StatVol(&self, ctx: &Ctx, volume: String) -> Result<VolInfo> {
         self.StatVol(ctx, &volume).await
     }
-    async fn DeleteVol(&self, ctx: &Context, volume: String, forceDelete: bool) -> Result<()> {
+    async fn DeleteVol(&self, ctx: &Ctx, volume: String, forceDelete: bool) -> Result<()> {
         self.DeleteVol(ctx, &volume, forceDelete).await
     }
-    async fn DeleteVersion(&self, ctx: &Context, p: StoragePath, fi: FileInfo, del: DeleteVersionOpts) -> Result<()> {
+    async fn DeleteVersion(&self, ctx: &Ctx, p: StoragePath, fi: FileInfo, del: DeleteVersionOpts) -> Result<()> {
         let volume = p.volume;
         let path = p.path;
         let forceDelMarker = del.forceDelMarker;
         let opts = del.opts;
         self.DeleteVersion(ctx, &volume, &path, fi, forceDelMarker, opts).await
     }
-    async fn DeleteVersions(&self, ctx: &Context, volume: String, versions: Vec<FileInfoVersions>, opts: DeleteOptions) -> Vec<Option<anyhow::Error>> {
+    async fn DeleteVersions(&self, ctx: &Ctx, volume: String, versions: Vec<FileInfoVersions>, opts: DeleteOptions) -> Vec<Option<anyhow::Error>> {
         self.DeleteVersions(ctx, &volume, versions, opts).await
     }
-    async fn DeleteBulk(&self, ctx: &Context, volume: String, paths: Vec<String>) -> Result<()> {
+    async fn DeleteBulk(&self, ctx: &Ctx, volume: String, paths: Vec<String>) -> Result<()> {
         self.DeleteBulk(ctx, &volume, &paths).await
     }
-    async fn WriteMetadata(&self, ctx: &Context, origvolume: String, p: StoragePath, fi: FileInfo) -> Result<()> {
+    async fn WriteMetadata(&self, ctx: &Ctx, origvolume: String, p: StoragePath, fi: FileInfo) -> Result<()> {
         let volume = p.volume;
         let path = p.path;
         self.WriteMetadata(ctx, &origvolume, &volume, &path, fi).await
     }
-    async fn UpdateMetadata(&self, ctx: &Context, p: StoragePath, fi: FileInfo, opts: UpdateMetadataOpts) -> Result<()> {
+    async fn UpdateMetadata(&self, ctx: &Ctx, p: StoragePath, fi: FileInfo, opts: UpdateMetadataOpts) -> Result<()> {
         let volume = p.volume;
         let path = p.path;
         self.UpdateMetadata(ctx, &volume, &path, fi, opts).await
     }
-    async fn ReadVersion(&self, ctx: &Context, loc: VersionLoc, opts: ReadOptions) -> Result<FileInfo> {
+    async fn ReadVersion(&self, ctx: &Ctx, loc: VersionLoc, opts: ReadOptions) -> Result<FileInfo> {
         let origvolume = loc.origvolume;
         let volume = loc.path.volume;
         let path = loc.path.path;
         let versionID = loc.versionID;
         self.ReadVersion(ctx, &origvolume, &volume, &path, &versionID, opts).await
     }
-    async fn ReadXL(&self, ctx: &Context, volume: String, path: String, readData: bool) -> Result<RawFileInfo> {
+    async fn ReadXL(&self, ctx: &Ctx, volume: String, path: String, readData: bool) -> Result<RawFileInfo> {
         self.ReadXL(ctx, &volume, &path, readData).await
     }
-    async fn RenameData(&self, ctx: &Context, mv: RenameMove, fi: FileInfo, opts: RenameOptions) -> Result<RenameDataResp> {
+    async fn RenameData(&self, ctx: &Ctx, mv: RenameMove, fi: FileInfo, opts: RenameOptions) -> Result<RenameDataResp> {
         let srcVolume = mv.src.volume;
         let srcPath = mv.src.path;
         let dstVolume = mv.dst.volume;
         let dstPath = mv.dst.path;
         self.RenameData(ctx, &srcVolume, &srcPath, fi, &dstVolume, &dstPath, opts).await
     }
-    async fn ListDir(&self, ctx: &Context, origvolume: String, dir: StoragePath, count: isize) -> Result<Vec<String>> {
+    async fn ListDir(&self, ctx: &Ctx, origvolume: String, dir: StoragePath, count: isize) -> Result<Vec<String>> {
         let volume = dir.volume;
         let dirPath = dir.path;
         self.ListDir(ctx, &origvolume, &volume, &dirPath, count).await
     }
-    async fn ReadFile(&self, ctx: &Context, p: StoragePath, dst: FileSlice<'_>, verifier: Option<&mut BitrotVerifier>) -> Result<i64> {
+    async fn ReadFile(&self, ctx: &Ctx, p: StoragePath, dst: FileSlice<'_>, verifier: Option<&mut BitrotVerifier>) -> Result<i64> {
         let volume = p.volume;
         let path = p.path;
         let offset = dst.offset;
         let buf = dst.buf;
         self.ReadFile(ctx, &volume, &path, offset, buf, verifier).await
     }
-    async fn AppendFile(&self, ctx: &Context, volume: String, path: String, buf: Vec<u8>) -> Result<()> {
+    async fn AppendFile(&self, ctx: &Ctx, volume: String, path: String, buf: Vec<u8>) -> Result<()> {
         self.AppendFile(ctx, &volume, &path, &buf).await
     }
-    async fn CreateFile(&self, ctx: &Context, origvolume: String, p: StoragePath, src: FileSource<'_>) -> Result<()> {
+    async fn CreateFile(&self, ctx: &Ctx, origvolume: String, p: StoragePath, src: FileSource<'_>) -> Result<()> {
         let olume = p.volume;
         let path = p.path;
         let size = src.size;
         let reader = src.reader;
         self.CreateFile(ctx, &origvolume, &olume, &path, size, reader).await
     }
-    async fn ReadFileStream(&self, ctx: &Context, p: StoragePath, offset: i64, length: i64) -> Result<Box<dyn tokio::io::AsyncRead + Unpin + Send>> {
+    async fn ReadFileStream(&self, ctx: &Ctx, p: StoragePath, offset: i64, length: i64) -> Result<Box<dyn tokio::io::AsyncRead + Unpin + Send>> {
         let volume = p.volume;
         let path = p.path;
         self.ReadFileStream(ctx, &volume, &path, offset, length).await
     }
-    async fn RenameFile(&self, ctx: &Context, mv: RenameMove) -> Result<()> {
+    async fn RenameFile(&self, ctx: &Ctx, mv: RenameMove) -> Result<()> {
         let srcVolume = mv.src.volume;
         let srcPath = mv.src.path;
         let dstVolume = mv.dst.volume;
         let dstPath = mv.dst.path;
         self.RenameFile(ctx, &srcVolume, &srcPath, &dstVolume, &dstPath).await
     }
-    async fn RenamePart(&self, ctx: &Context, mv: RenameMove, meta: Vec<u8>, skipParent: String) -> Result<()> {
+    async fn RenamePart(&self, ctx: &Ctx, mv: RenameMove, meta: Vec<u8>, skipParent: String) -> Result<()> {
         let srcVolume = mv.src.volume;
         let srcPath = mv.src.path;
         let dstVolume = mv.dst.volume;
         let dstPath = mv.dst.path;
         self.RenamePart(ctx, &srcVolume, &srcPath, &dstVolume, &dstPath, &meta, &skipParent).await
     }
-    async fn CheckParts(&self, ctx: &Context, volume: String, path: String, fi: FileInfo) -> Result<Box<CheckPartsResp>> {
+    async fn CheckParts(&self, ctx: &Ctx, volume: String, path: String, fi: FileInfo) -> Result<Box<CheckPartsResp>> {
         self.CheckParts(ctx, &volume, &path, fi).await
     }
-    async fn Delete(&self, ctx: &Context, volume: String, path: String, opts: DeleteOptions) -> Result<()> {
+    async fn Delete(&self, ctx: &Ctx, volume: String, path: String, opts: DeleteOptions) -> Result<()> {
         self.Delete(ctx, &volume, &path, opts).await
     }
-    async fn VerifyFile(&self, ctx: &Context, volume: String, path: String, fi: FileInfo) -> Result<Box<CheckPartsResp>> {
+    async fn VerifyFile(&self, ctx: &Ctx, volume: String, path: String, fi: FileInfo) -> Result<Box<CheckPartsResp>> {
         self.VerifyFile(ctx, &volume, &path, fi).await
     }
-    async fn StatInfoFile(&self, ctx: &Context, volume: String, path: String, glob: bool) -> Result<Vec<StatInfo>> {
+    async fn StatInfoFile(&self, ctx: &Ctx, volume: String, path: String, glob: bool) -> Result<Vec<StatInfo>> {
         self.StatInfoFile(ctx, &volume, &path, glob).await
     }
-    async fn ReadParts(&self, ctx: &Context, bucket: String, partMetaPaths: Vec<String>) -> Result<Vec<Option<Box<ObjectPartInfo>>>> {
+    async fn ReadParts(&self, ctx: &Ctx, bucket: String, partMetaPaths: Vec<String>) -> Result<Vec<Option<Box<ObjectPartInfo>>>> {
         self.ReadParts(ctx, &bucket, &partMetaPaths).await
     }
-    async fn CleanAbandonedData(&self, ctx: &Context, volume: String, path: String) -> Result<()> {
+    async fn CleanAbandonedData(&self, ctx: &Ctx, volume: String, path: String) -> Result<()> {
         self.CleanAbandonedData(ctx, &volume, &path).await
     }
-    async fn WriteAll(&self, ctx: &Context, volume: String, path: String, b: Vec<u8>) -> Result<()> {
+    async fn WriteAll(&self, ctx: &Ctx, volume: String, path: String, b: Vec<u8>) -> Result<()> {
         self.WriteAll(ctx, &volume, &path, &b).await
     }
-    async fn ReadAll(&self, ctx: &Context, volume: String, path: String) -> Result<Vec<u8>> {
+    async fn ReadAll(&self, ctx: &Ctx, volume: String, path: String) -> Result<Vec<u8>> {
         self.ReadAll(ctx, &volume, &path).await
     }
 }

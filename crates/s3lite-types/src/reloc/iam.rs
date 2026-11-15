@@ -4,7 +4,7 @@ use crate::prelude::*;
 use const_format::concatcp;
 use parking_lot::RwLock as PLRwLock;
 use s3lite_auth::auth;
-use s3lite_gostd::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use s3lite_gostd::vendor::time;
 use s3lite_gostd::vendor::xsync;
 use s3lite_kernel::domain::kernel::gotime;
@@ -325,7 +325,7 @@ pub const statusDisabled: &str = "disabled";
 // iamStorageWatcher is implemented by `IAMStorageAPI` implementers that
 // additionally support watching storage for changes.
 pub trait iamStorageWatcher {
-    fn watch(&self, ctx: &Context, keyPath: &str) -> tokio::sync::mpsc::Receiver<iamWatchEvent>;
+    fn watch(&self, ctx: &Ctx, keyPath: &str) -> tokio::sync::mpsc::Receiver<iamWatchEvent>;
 }
 
 // Deletions occupy the original IAM config path. They contain no secret or

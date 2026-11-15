@@ -10,20 +10,20 @@ use crate::internal::hash;
 use crate::internal::http as xhttp;
 use crate::internal::logger;
 use crate::pkg::policy;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
 use crate::vendor::net_url as url;
 use super::*;
 
-pub fn writeErrorResponseString(ctx: &Context, w: &mut dyn http::ResponseWriter, err: APIError, reqURL: &url::URL) {
+pub fn writeErrorResponseString(ctx: &Ctx, w: &mut dyn http::ResponseWriter, err: APIError, reqURL: &url::URL) {
     // Generate string error response.
     writeResponse(w, err.HTTPStatusCode, err.Description.as_bytes(), mimeNone);
 }
 
 // writeErrorResponseJSON - writes error response in JSON format;
 // useful for admin APIs.
-pub fn writeErrorResponseJSON(ctx: impl crate::vendor::context::AsCtx, w: &mut dyn http::ResponseWriter, err: APIError, reqURL: &url::URL) {
-    let ctx = crate::vendor::context::AsCtx::as_ctx(&ctx);
+pub fn writeErrorResponseJSON(ctx: &Ctx, w: &mut dyn http::ResponseWriter, err: APIError, reqURL: &url::URL) {
+    let ctx = ctx.clone();
     let ctx = &ctx;
     // Generate error response.
     let reqID = w.Header().Get(xhttp::AmzRequestID);
@@ -36,7 +36,7 @@ pub fn writeErrorResponseJSON(ctx: impl crate::vendor::context::AsCtx, w: &mut d
 // writeCustomErrorResponseJSON - similar to writeErrorResponseJSON,
 // but accepts the error message directly (this allows messages to be
 // dynamically generated.)
-pub fn writeCustomErrorResponseJSON(ctx: &Context, w: &mut dyn http::ResponseWriter, err: APIError,
+pub fn writeCustomErrorResponseJSON(ctx: &Ctx, w: &mut dyn http::ResponseWriter, err: APIError,
     errBody: &str, reqURL: &url::URL,
 ) {
     let reqInfo = logger::GetReqInfo(ctx).unwrap_or_default();

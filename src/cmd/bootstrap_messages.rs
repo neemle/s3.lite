@@ -4,7 +4,7 @@ use super::*;
 use crate::prelude::*;
 use once_cell::sync::Lazy;
 use crate::madmin;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::internal::pubsub;
 
 pub const bootstrapTraceLimit: usize = 4 << 10;
@@ -37,11 +37,11 @@ impl bootstrapTracer {
         traceInfo
     }
 
-    pub fn Publish(&self, ctx: &Context, trace: &pubsub::PubSub<madmin::TraceInfo, madmin::TraceType>) {
+    pub fn Publish(&self, ctx: &Ctx, trace: &pubsub::PubSub<madmin::TraceInfo, madmin::TraceType>) {
         for bsEvent in self.Events() {
             if bsEvent.Message != "" {
                 // select { case <-ctx.Done(): default: trace.Publish(bsEvent) }
-                if ctx.Err().is_some() {
+                if ctx.err().is_some() {
                 } else {
                     trace.Publish(bsEvent);
                 }

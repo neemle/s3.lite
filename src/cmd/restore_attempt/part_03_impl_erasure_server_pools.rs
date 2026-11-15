@@ -4,7 +4,7 @@ use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
 use const_format::concatcp;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::internal::bucket::lifecycle;
 use crate::internal::http as xhttp;
@@ -25,7 +25,7 @@ impl erasureServerPools {
     // show the version ongoing, and a retryable timeout otherwise, such as while
     // another POST of the version registers. ctx must outlive the request: a new
     // attempt keeps R in the returned status.
-    pub async fn restoreRequest(&self, ctx: &Context, bucket: &str, object: &str, opts: ObjectOptions, target: &ObjectInfo) -> Result<restoreRequestStatus> {
+    pub async fn restoreRequest(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions, target: &ObjectInfo) -> Result<restoreRequestStatus> {
         let z = self;
         let object = encodeDirObject(object);
         let object = object.as_str();
@@ -53,7 +53,7 @@ impl erasureServerPools {
     }
 
     // body of restoreRequest after the restore lock R is taken
-    pub(super) async fn restoreRequestLocked(&self, ctx: &Context, bucket: &str, object: &str, opts: ObjectOptions, target: &ObjectInfo, versionID: &str, owner: Arc<restoreOwner>) -> Result<restoreRequestStatus> {
+    pub(super) async fn restoreRequestLocked(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions, target: &ObjectInfo, versionID: &str, owner: Arc<restoreOwner>) -> Result<restoreRequestStatus> {
         let z = self;
         let lk = z.restoreLock(bucket, object);
         let lkctx = lk.GetLock(&owner.ctx, &globalOperationTimeout).await?;
@@ -128,9 +128,9 @@ impl erasureServerPools {
     // restoreRunning reports, without the object lock and within the takeover
     // wait, whether the drives show a restore of the version ongoing in a pool.
     // An error means that this cannot be told.
-    pub async fn restoreRunning(&self, ctx: &Context, bucket: &str, object: &str, versionID: &str) -> Result<bool> {
+    pub async fn restoreRunning(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str) -> Result<bool> {
         let z = self;
-        let (ctx, cancel) = context::WithTimeout(ctx, restoreTakeoverWait);
+        let ctx = ctx.with_timeout(restoreTakeoverWait);
         let res: Result<bool> = async {
             for pool in z.serverPools.iter() {
                 let gen = pool.getHashedSet(object).readRestoreGeneration(&ctx, bucket, object, versionID).await;
@@ -160,13 +160,13 @@ impl erasureServerPools {
             }
             Ok(false)
         }.await;
-        cancel();
+        ctx.cancel();
         res
     }
 
     // restorePoolIdx returns the pool whose copy the restore rehydrates: the one
     // POST marked for its attempt, or for a direct caller the existing version.
-    pub async fn restorePoolIdx(&self, ctx: &Context, bucket: &str, object: &str, opts: &ObjectOptions) -> (i64, Option<Error>) {
+    pub async fn restorePoolIdx(&self, ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions) -> (i64, Option<Error>) {
         let z = self;
         let a = opts.Transition.attempt.clone();
         let a = match a {
@@ -237,13 +237,13 @@ impl erasureServerPools {
     // resetRestoreStatus is one try of recoverRestoreStatus.
     pub async fn resetRestoreStatus(&self, bucket: &str, object: &str, opts: &ObjectOptions) -> Result<()> {
         let z = self;
-        let (ctx, cancel) = context::WithTimeout(&GlobalContext, restoreCleanupTimeout);
+        let ctx = GlobalContext.with_timeout(restoreCleanupTimeout);
         let res = z.resetRestoreStatusWithContext(&ctx, bucket, object, opts).await;
-        cancel();
+        ctx.cancel();
         res
     }
 
-    pub async fn resetRestoreStatusWithContext(&self, ctx: &Context, bucket: &str, object: &str, opts: &ObjectOptions) -> Result<()> {
+    pub async fn resetRestoreStatusWithContext(&self, ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions) -> Result<()> {
         let z = self;
         let lk = z.restoreLock(bucket, object);
         let lkctx = lk.GetLock(ctx, &globalOperationTimeout).await?;

@@ -1,13 +1,12 @@
 //! PORT OF go-src/internal/grid/stream.go (114 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_ctx::Ctx;
 use super::*;
 use crate::prelude::*;
 
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
-// context.CancelCauseFunc, clonable (the vendor alias is a non-clonable Box).
-pub type CancelCauseFunc = Arc<dyn Fn(Option<Error>) + Send + Sync>;
 
 // A Stream is a two-way stream.
 // All responses *must* be read by the caller.
@@ -19,7 +18,7 @@ pub struct Stream {
     // All responses *must* be read by the caller until either an error is returned or the channel is closed.
     // Canceling the context will cause the context cancellation error to be returned.
     pub responses: mpsc::Receiver<Response>,
-    pub cancel: Option<CancelCauseFunc>, // context.CancelCauseFunc
+    pub cancel: Option<Ctx>, // context.Ctx
 
     // Requests sent to the server.
     // If the handler is defined with 0 incoming capacity this will be nil.
@@ -29,7 +28,7 @@ pub struct Stream {
     pub Requests: Option<mpsc::Sender<Vec<u8>>>,
 
     pub muxID: u64,
-    pub ctx: crate::vendor::context::Context,
+    pub ctx: Ctx,
 }
 
 impl Stream {
@@ -54,7 +53,7 @@ impl Stream {
 
     // context.Cause(s.ctx)
     fn Cause(&self) -> Error {
-        self.ctx.Cause().unwrap_or_else(|| anyhow!("context canceled"))
+        self.ctx.cause_err().unwrap_or_else(|| anyhow!("context canceled"))
     }
 
     // Results returns the results from the remote server one by one.
@@ -90,12 +89,12 @@ impl Stream {
                             Some(r) => r,
                         };
                         if let Some(rerr) = resp.Err {
-                            if let Some(cancel) = &self.cancel { cancel(Some(crate::internal::ioutil::OwnedError(&rerr))); }
+                            if let Some(cancel) = &self.cancel { cancel.cancel_with_cause(Some(crate::internal::ioutil::OwnedError(&rerr))); }
                             return Err(rerr);
                         }
                         let e = next(resp.Msg.unwrap_or_default()).await;
                         if let Err(e) = e {
-                            if let Some(cancel) = &self.cancel { cancel(Some(crate::internal::ioutil::OwnedError(&e))); }
+                            if let Some(cancel) = &self.cancel { cancel.cancel_with_cause(Some(crate::internal::ioutil::OwnedError(&e))); }
                             return Err(e);
                         }
                     }
@@ -107,7 +106,7 @@ impl Stream {
             err = Some(crate::internal::ioutil::OwnedError(e));
         }
         if let Some(cancel) = &self.cancel {
-            cancel(err);
+            cancel.cancel_with_cause(err);
         }
 
         if !done {
@@ -120,12 +119,12 @@ impl Stream {
     // Done will return a channel that will be closed when the stream is done.
     // This mirrors context.Done().
     pub fn Done(&self) -> CancellationToken {
-        self.ctx.token.clone()
+        self.ctx.to_token().clone()
     }
 
     // Err will return the error that caused the stream to end.
     // This mirrors context.Err().
     pub fn Err(&self) -> Option<Error> {
-        self.ctx.Err()
+        self.ctx.err().map(Into::into)
     }
 }

@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 
 /// Go `time.Duration(f)`: float64 -> int64 conversion on x86-64 (CVTTSD2SI) yields the "integer indefinite" value
 /// math.MinInt64 for NaN and for values outside the int64 range, where a Rust `as` cast saturates (and maps NaN to 0).
@@ -61,7 +61,7 @@ fn timeIsZero(t: &crate::domain::kernel::gotime::Time) -> bool {
     t.IsZero()
 }
 
-pub async fn rebalanceStatus(ctx: &Context, z: &erasureServerPools) -> Result<rebalanceAdminStatus> {
+pub async fn rebalanceStatus(ctx: &Ctx, z: &erasureServerPools) -> Result<rebalanceAdminStatus> {
     let mut r = rebalanceAdminStatus::default();
     // Load latest rebalance status
     let mut meta = rebalanceMeta::default();

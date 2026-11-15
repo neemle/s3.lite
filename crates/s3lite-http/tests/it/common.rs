@@ -1,5 +1,5 @@
 //! Shared helpers: an in-process server on an ephemeral port and a minimal raw HTTP/1.1 client.
-use s3lite_gostd::vendor::context;
+use s3lite_ctx::Ctx;
 use s3lite_gostd::vendor::net_http as nh;
 use s3lite_http::internal::http as xhttp;
 use std::net::SocketAddr;
@@ -12,7 +12,7 @@ pub async fn serve(h: nh::Handler) -> (Arc<xhttp::Server>, SocketAddr) {
     let mut srv = xhttp::NewServer(vec!["127.0.0.1:0".to_string()]);
     srv.UseHandler(h);
     let srv = Arc::new(srv);
-    let run = srv.Init(&context::Background(), |addr: &str, err: &anyhow::Error| panic!("listen {addr}: {err}")).await.unwrap();
+    let run = srv.Init(&Ctx::background(), |addr: &str, err: &anyhow::Error| panic!("listen {addr}: {err}")).await.unwrap();
     tokio::spawn(async move {
         let _ = run().await;
     });

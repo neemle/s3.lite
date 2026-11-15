@@ -3,8 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use once_cell::sync::Lazy;
 use rand::Rng as _;
-use crate::vendor::context;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::vendor::net_http::Request;
 use crate::domain::kernel::units;
 use crate::vendor::net_url as url;
@@ -28,7 +27,7 @@ use super::*;
 
 impl BatchJobReplicateV1 {
     // Start start the batch replication job, resumes if there was a pending job via "job.ID"
-    pub async fn Start(&self, ctx: &Context, apiArc: Arc<dyn ObjectLayer>, job: BatchJobRequest) -> Result<()> {
+    pub async fn Start(&self, ctx: &Ctx, apiArc: Arc<dyn ObjectLayer>, job: BatchJobRequest) -> Result<()> {
         let api: &dyn ObjectLayer = &*apiArc;
         let r = Arc::new(self.clone());
         let mut riBox = Box::new(batchJobInfo {
@@ -155,15 +154,15 @@ impl BatchJobReplicateV1 {
         for attempts in 1..=retryAttempts {
             let (walkTx, walkRx) = tokio::sync::mpsc::channel::<itemOrErr<ObjectInfo>>(100);
             let (slowTx, slowRx) = tokio::sync::mpsc::channel::<itemOrErr<ObjectInfo>>(100);
-            let (ctx, cancelCause) = context::WithCancelCause(ctx);
-            let cancelCause: Arc<dyn Fn(Option<Error>) + Send + Sync> = Arc::new(cancelCause);
+            let ctx = ctx.child();
+            let cancelCause = ctx.clone();
             let stop = {
                 let cancelCause = cancelCause.clone();
                 Arc::new(move |err: Error| {
                     if isBatchJobAuthzError(&err) {
                         ri.get().refuse(&err);
                     }
-                    cancelCause(Some(err));
+                    cancelCause.cancel_with_cause(Some(err));
                 })
             };
 
@@ -217,7 +216,7 @@ impl BatchJobReplicateV1 {
                                             stop(err);
                                             return;
                                         }
-                                        if ctx.Err().is_some() {
+                                        if ctx.err().is_some() {
                                             return;
                                         }
                                         batchLogOnceIf(&ctx, Some(&err), &format!("{}writeAsArchive", job.ID), &[]);
@@ -237,7 +236,7 @@ impl BatchJobReplicateV1 {
                         }
                     };
                     while let Some(obj) = walkCh.recv().await {
-                        if context::Cause(&ctx).is_some() {
+                        if ctx.cause_err().is_some() {
                             continue;
                         }
                         if obj.Err.is_some() || obj.Item.DeleteMarker || !obj.Item.VersionPurgeStatus.Empty() || obj.Item.Size >= smallerThan as i64 {
@@ -253,7 +252,7 @@ impl BatchJobReplicateV1 {
                         writeFn(batch.clone()).await;
                         batch.clear();
                     }
-                    if context::Cause(&ctx).is_none() {
+                    if ctx.cause_err().is_none() {
                         writeFn(batch.clone()).await;
                     }
                     drop(slowTx); // xioutil.SafeClose(slowCh)
@@ -293,7 +292,7 @@ impl BatchJobReplicateV1 {
                             .Walk(&ctx, BucketPrefix::new(&r.Source.Bucket, &prefix), prefixWalkTx, WalkOptions { Filter: Some(selectObj.clone()), AskDisks: walkQuorum.clone(), ..Default::default() })
                             .await
                         {
-                            cancelCause(batchListingError(err));
+                            cancelCause.cancel_with_cause(batchListingError(err));
                             drop(walkTx); // xioutil.SafeClose(walkCh)
                             return;
                         }
@@ -309,12 +308,12 @@ impl BatchJobReplicateV1 {
 
             let mut skipReplicate = false;
             while let Some(res) = slowCh.recv().await {
-                if context::Cause(&ctx).is_some() {
+                if ctx.cause_err().is_some() {
                     // Refused or canceled: schedule nothing more.
                     continue;
                 }
                 if let Some(err) = res.Err {
-                    cancelCause(batchListingError(OwnedErr(&err)));
+                    cancelCause.cancel_with_cause(batchListingError(OwnedErr(&err)));
                     batchLogOnceIf(&ctx, Some(&err), &format!("{}res.Err", job.ID), &[]);
                     continue;
                 }
@@ -346,7 +345,7 @@ impl BatchJobReplicateV1 {
                                 wk.Give();
                                 return;
                             }
-                            if ctx.Err().is_some() {
+                            if ctx.err().is_some() {
                                 wk.Give();
                                 return;
                             }
@@ -383,7 +382,7 @@ impl BatchJobReplicateV1 {
             }
             wk.Wait().await;
             if ri.get().refused() {
-                cancelCause(None);
+                cancelCause.cancel_with_cause(None);
                 globalBatchJobsMetrics.save(&job.ID, ri.get());
                 let e = ri.get().updateAfter(&GlobalContext, api, Duration::from_secs(0), &job).await.err();
                 batchLogOnceIf(&ctx, e.as_ref(), &format!("{}updateAfter3", job.ID), &[]);
@@ -392,8 +391,8 @@ impl BatchJobReplicateV1 {
                 }
                 return Ok(());
             }
-            if let Some(cause) = context::Cause(&ctx) {
-                cancelCause(None);
+            if let Some(cause) = ctx.cause_err() {
+                cancelCause.cancel_with_cause(None);
                 if isBatchJobUnavailable(&cause) {
                     ri.get().resetReplicationAttempt();
                     return ri.get().savePaused(&ctx, api, &job, cause).await;
@@ -413,7 +412,7 @@ impl BatchJobReplicateV1 {
                 batchLogOnceIf(&ctx, Some(&anyhow!("unable to notify {}", err)), &format!("{}notify", job.ID), &[]);
             }
 
-            cancelCause(None);
+            cancelCause.cancel_with_cause(None);
             if ri.get().Failed {
                 ri.get().resetReplicationAttempt();
                 retry = true; // indicate we are retrying..

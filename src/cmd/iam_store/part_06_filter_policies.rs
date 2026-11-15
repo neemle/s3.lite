@@ -13,7 +13,7 @@ use crate::internal::jwt;
 use crate::pkg::env;
 use crate::pkg::policy;
 use crate::pkg::sync::errgroup;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::time;
 use crate::vendor::xsync;
@@ -79,13 +79,13 @@ impl IAMStoreSys {
                     p = found.clone();
                 }
                 None => {
-                    let (ctx, cancel) = context::WithTimeout(&context::Background(), 5 * time::Second);
+                    let ctx = Ctx::background().with_timeout(5 * time::Second);
                     // Retain writeMu to serialize cache revisions, but let cached
                     // authorization readers proceed while storage is unavailable.
                     cache.unlockCache();
                     let err: Result<()> = self.loadPolicyDoc(&ctx, name, &mut loaded).await;
                     cache.relockCache();
-                    cancel();
+                    ctx.cancel();
                     if let Err(e) = &err {
                         if s3lite_errkit::has(e, &IamError::NoSuchPolicy) {
                             continue;
@@ -237,7 +237,7 @@ impl IAMStoreSys {
             }
             if !ok {
                 // Attempt to load parent user mapping for STS accounts
-                let _ = self.loadMappedPolicy(&context::TODO(), name, stsUser, false, &cache.iamSTSPolicyMap).await;
+                let _ = self.loadMappedPolicy(&Ctx::background(), name, stsUser, false, &cache.iamSTSPolicyMap).await;
                 (mappedPolicy, ok) = cache.cachedMappedPolicy(name, stsUser, false);
                 if !ok {
                     return Err(anyhow::Error::new(IamError::NoSuchUser));
@@ -276,7 +276,7 @@ impl IAMStoreSys {
     }
 
     // PolicyMappingNotificationHandler - handles updating a policy mapping from storage.
-    pub async fn PolicyMappingNotificationHandler(&self, ctx: &Context, userOrGroup: &str, isGroup: bool, userType: IAMUserType) -> Result<()> {
+    pub async fn PolicyMappingNotificationHandler(&self, ctx: &Ctx, userOrGroup: &str, isGroup: bool, userType: IAMUserType) -> Result<()> {
         if userOrGroup == "" {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
@@ -308,7 +308,7 @@ impl IAMStoreSys {
     // UserDeletionNotificationHandler refreshes all cached state affected by a
     // parent deletion. Reloading only a recreated parent would retain the older
     // children, policy, and group memberships in this node's cache.
-    pub async fn UserDeletionNotificationHandler(&self, ctx: &Context, accessKey: &str) -> Result<()> {
+    pub async fn UserDeletionNotificationHandler(&self, ctx: &Ctx, accessKey: &str) -> Result<()> {
         if accessKey == "" {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }

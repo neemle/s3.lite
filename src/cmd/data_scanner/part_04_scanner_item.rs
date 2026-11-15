@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, 
 use chrono::{DateTime, Utc};
 use rand::Rng;
 use tokio_util::sync::CancellationToken;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use tokio::sync::mpsc;
 use crate::madmin;
 use crate::internal::bucket::lifecycle;
@@ -61,7 +61,7 @@ impl scannerItem {
 pub static applyActionsLogPrefix: once_cell::sync::Lazy<String> = once_cell::sync::Lazy::new(|| color::Green("applyActions:"));
 
 impl scannerItem {
-    pub async fn applyHealing(&self, ctx: &Context, o: Arc<dyn ObjectLayer>, oi: ObjectInfo) -> i64 {
+    pub async fn applyHealing(&self, ctx: &Ctx, o: Arc<dyn ObjectLayer>, oi: ObjectInfo) -> i64 {
         let i = self;
         if i.debug {
             if oi.VersionID != "" {
@@ -104,7 +104,7 @@ impl scannerItem {
             });
 
             auditLogInternal(
-                Context::default(),
+                &Ctx::default(),
                 AuditLogOptions {
                     Event: "scanner:manyversions".to_string(),
                     APIName: "Scanner".to_string(),
@@ -136,7 +136,7 @@ impl scannerItem {
             });
 
             auditLogInternal(
-                Context::default(),
+                &Ctx::default(),
                 AuditLogOptions {
                     Event: "scanner:largeversions".to_string(),
                     APIName: "Scanner".to_string(),
@@ -160,14 +160,14 @@ impl scannerItem {
     // The resulting size on disk will always be returned.
     // The metadata will be compared to consensus on the object layer before any changes are applied.
     // If no metadata is supplied, -1 is returned if no action is taken.
-    pub async fn applyActions(&self, ctx: &Context, objAPI: Arc<dyn ObjectLayer>, objInfos: Vec<ObjectInfo>, lr: lock::Retention, sizeS: &mut sizeSummary, fn_: Option<actionsAccountingFn>) {
+    pub async fn applyActions(&self, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, objInfos: Vec<ObjectInfo>, lr: lock::Retention, sizeS: &mut sizeSummary, fn_: Option<actionsAccountingFn>) {
         let i = self;
         if objInfos.len() == 0 {
             return;
         }
 
         // healActions := func(oi ObjectInfo, actualSz int64) int64 { ... }
-        async fn healActions(i: &scannerItem, ctx: &Context, objAPI: Arc<dyn ObjectLayer>, sizeS: &mut sizeSummary, oi: ObjectInfo, actualSz: i64) -> i64 {
+        async fn healActions(i: &scannerItem, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, sizeS: &mut sizeSummary, oi: ObjectInfo, actualSz: i64) -> i64 {
             let mut size = actualSz;
             if i.heal.enabled {
                 let done = globalScannerMetrics.time(scannerMetricHealCheck);

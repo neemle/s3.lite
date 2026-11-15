@@ -7,7 +7,7 @@ use crate::vendor::net_http as http;
 use crate::madmin;
 use crate::internal::disk;
 use crate::internal::net;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::gopsutil::cpu as c;
 use crate::vendor::gopsutil::load;
 
@@ -220,7 +220,7 @@ pub async fn collectLocalDisksMetrics(disks: &HashSet<String>) -> HashMap<String
     metrics
 }
 
-pub async fn collectRemoteMetrics(ctx: &Context, types: madmin::MetricType, opts: &collectMetricsOpts) -> realtimeMetrics {
+pub async fn collectRemoteMetrics(ctx: &Ctx, types: madmin::MetricType, opts: &collectMetricsOpts) -> realtimeMetrics {
     let mut m = realtimeMetrics::default();
     if !globalIsDistErasure.load(std::sync::atomic::Ordering::SeqCst) {
         return m;

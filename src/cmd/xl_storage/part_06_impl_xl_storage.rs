@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc;
 use uuid::Uuid;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::time;
 use crate::madmin;
@@ -23,7 +23,7 @@ impl xlStorage {
 
     // DeleteVersion - deletes FileInfo metadata for path at `xl.meta`. forceDelMarker
     // will force creating a new `xl.meta` to create a new delete marker
-    pub async fn DeleteVersion(&self, ctx: &Context, volume: &str, path: &str, fi: FileInfo, forceDelMarker: bool, opts: DeleteOptions) -> Result<()> {
+    pub async fn DeleteVersion(&self, ctx: &Ctx, volume: &str, path: &str, fi: FileInfo, forceDelMarker: bool, opts: DeleteOptions) -> Result<()> {
         let s = self;
         if HasSuffix(path, SlashSeparator) {
             return s.Delete(ctx, volume, path, DeleteOptions {
@@ -133,7 +133,7 @@ impl xlStorage {
     }
 
     // Updates only metadata for a given version.
-    pub async fn UpdateMetadata(&self, ctx: &Context, volume: &str, path: &str, fi: FileInfo, opts: UpdateMetadataOpts) -> Result<()> {
+    pub async fn UpdateMetadata(&self, ctx: &Ctx, volume: &str, path: &str, fi: FileInfo, opts: UpdateMetadataOpts) -> Result<()> {
         let s = self;
         if fi.Metadata.len() == 0 {
             return Err(RequestError::InvalidArgument.into());
@@ -175,7 +175,7 @@ impl xlStorage {
     }
 
     // WriteMetadata - writes FileInfo metadata for path at `xl.meta`
-    pub async fn WriteMetadata(&self, ctx: &Context, origvolume: &str, volume: &str, path: &str, fi: FileInfo) -> Result<()> {
+    pub async fn WriteMetadata(&self, ctx: &Ctx, origvolume: &str, volume: &str, path: &str, fi: FileInfo) -> Result<()> {
         let s = self;
         if fi.Fresh {
             if origvolume != "" {
@@ -287,7 +287,7 @@ impl xlStorage {
         err
     }
 
-    pub fn readRaw(&self, ctx: &Context, volume: &str, volumeDir: &str, filePath: &str, readData: bool) -> Result<(Vec<u8>, time::Time)> {
+    pub fn readRaw(&self, ctx: &Ctx, volume: &str, volumeDir: &str, filePath: &str, readData: bool) -> Result<(Vec<u8>, time::Time)> {
         let s = self;
         if filePath == "" {
             return Err(StorageError::FileNotFound.into());
@@ -341,7 +341,7 @@ impl xlStorage {
 
     // ReadXL reads from path/xl.meta, does not interpret the data it read. This
     // is a raw call equivalent of ReadVersion().
-    pub async fn ReadXL(&self, ctx: &Context, volume: &str, path: &str, readData: bool) -> Result<RawFileInfo> {
+    pub async fn ReadXL(&self, ctx: &Ctx, volume: &str, path: &str, readData: bool) -> Result<RawFileInfo> {
         let s = self;
         let volumeDir = s.getVolDir(volume)?;
 

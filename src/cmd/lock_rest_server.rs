@@ -146,7 +146,7 @@ pub fn registerLockRESTHandlers(gm: &grid::Manager) {
 
     *globalLockServer.write() = Some(lockServer.ll.clone());
 
-    spawn_supervised("lock maintenance", GlobalContext.token.clone(), || lockMaintenance(GlobalContext.token.clone()));
+    spawn_supervised("lock maintenance", GlobalContext.to_token().clone(), || lockMaintenance(GlobalContext.to_token().clone()));
 }
 
 impl lockRESTServer {

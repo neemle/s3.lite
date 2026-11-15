@@ -12,7 +12,7 @@ use parking_lot::{Mutex, RwLock};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader, ReadBuf};
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::internal::config;
 use crate::internal::grid;
 use crate::internal::http as xhttp;
@@ -106,7 +106,7 @@ impl storageRESTServer {
         if !self.checkID(&opts.DiskID) {
             return (None, grid::NewRemoteErr(Some(&anyhow::Error::from(StorageError::DiskNotFound))));
         }
-        let mut info = match self.getStorage().unwrap().DiskInfo(&Context::default(), *opts).await {
+        let mut info = match self.getStorage().unwrap().DiskInfo(&Ctx::default(), *opts).await {
             Ok(info) => info,
             Err(err) => {
                 let mut info = DiskInfo::default();
@@ -117,7 +117,7 @@ impl storageRESTServer {
         (Some(Box::new(info)), None)
     }
 
-    pub async fn NSScannerHandler(&self, ctx: Context, params: Box<nsScannerOptions>, out: mpsc::Sender<Box<nsScannerResp>>) -> Option<grid::RemoteErr> {
+    pub async fn NSScannerHandler(&self, ctx: Ctx, params: Box<nsScannerOptions>, out: mpsc::Sender<Box<nsScannerResp>>) -> Option<grid::RemoteErr> {
         if !self.checkID(&params.DiskID) {
             return grid::NewRemoteErr(Some(&anyhow::Error::from(StorageError::DiskNotFound)));
         }
@@ -186,7 +186,7 @@ impl storageRESTServer {
         if !self.checkID(&params.Get(storageRESTDiskID)) {
             return (None, grid::NewRemoteErr(Some(&anyhow::Error::from(StorageError::DiskNotFound))));
         }
-        match self.getStorage().unwrap().StatVol(&Context::default(), params.Get(storageRESTVolume)).await {
+        match self.getStorage().unwrap().StatVol(&Ctx::default(), params.Get(storageRESTVolume)).await {
             Err(err) => (None, grid::NewRemoteErr(Some(&err))),
             Ok(info) => (Some(Box::new(info)), None),
         }
@@ -274,7 +274,7 @@ impl storageRESTServer {
         let err = self
             .getStorage()
             .unwrap()
-            .DeleteVersion(&Context::default(), volume, filePath, p.FI.clone(), forceDelMarker, p.Opts.clone())
+            .DeleteVersion(&Ctx::default(), volume, filePath, p.FI.clone(), forceDelMarker, p.Opts.clone())
             .await;
         (np, grid::NewRemoteErr(err.as_ref().err()))
     }
@@ -303,7 +303,7 @@ impl storageRESTServer {
             .getStorage()
             .unwrap()
             .ReadVersion(
-                &Context::default(),
+                &Ctx::default(),
                 origvolume,
                 volume,
                 filePath,
@@ -375,7 +375,7 @@ impl storageRESTServer {
         let filePath = p.FilePath.clone();
         let origvolume = p.OrigVolume.clone();
 
-        let err = self.getStorage().unwrap().WriteMetadata(&Context::default(), origvolume, volume, filePath, p.FI.clone()).await;
+        let err = self.getStorage().unwrap().WriteMetadata(&Ctx::default(), origvolume, volume, filePath, p.FI.clone()).await;
         (grid::NoPayload::default(), grid::NewRemoteErr(err.as_ref().err()))
     }
 
@@ -390,7 +390,7 @@ impl storageRESTServer {
         grid::NewNPErr(
             self.getStorage()
                 .unwrap()
-                .UpdateMetadata(&Context::default(), volume, filePath, p.FI.clone(), p.UpdateOpts.clone())
+                .UpdateMetadata(&Ctx::default(), volume, filePath, p.FI.clone(), p.UpdateOpts.clone())
                 .await
                 .as_ref()
                 .err(),

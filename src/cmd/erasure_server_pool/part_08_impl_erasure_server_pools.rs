@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 use chrono::{DateTime, Utc};
 use futures::future::join_all;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::io as vio;
 use crate::madmin;
@@ -23,7 +23,7 @@ use crate::pkg::workers;
 use super::*;
 
 impl erasureServerPools {
-    pub async fn CopyObject(&self, ctx: &Context, srcBucket: &str, srcObject: &str, dstBucket: &str, dstObject: &str, srcInfo: ObjectInfo, srcOpts: ObjectOptions, dstOpts: ObjectOptions) -> Result<ObjectInfo> {
+    pub async fn CopyObject(&self, ctx: &Ctx, srcBucket: &str, srcObject: &str, dstBucket: &str, dstObject: &str, srcInfo: ObjectInfo, srcOpts: ObjectOptions, dstOpts: ObjectOptions) -> Result<ObjectInfo> {
         let mut ctx = ctx.clone();
         let mut dstOpts = dstOpts;
         checkCopyObjArgs(&ctx, srcBucket, srcObject)?;
@@ -53,7 +53,7 @@ impl erasureServerPools {
     }
 
     // body of CopyObject after the (deferred) destination lock was taken
-    pub(super) async fn CopyObject_locked(&self, ctx: &Context, srcBucket: &str, srcObject: &str, dstBucket: &str, dstObject: &str, srcInfo: ObjectInfo, srcOpts: ObjectOptions, dstOpts: ObjectOptions, cpSrcDstSame: bool) -> Result<ObjectInfo> {
+    pub(super) async fn CopyObject_locked(&self, ctx: &Ctx, srcBucket: &str, srcObject: &str, dstBucket: &str, dstObject: &str, srcInfo: ObjectInfo, srcOpts: ObjectOptions, dstOpts: ObjectOptions, cpSrcDstSame: bool) -> Result<ObjectInfo> {
         let mut srcInfo = srcInfo;
         let mut dstOpts = dstOpts;
         if dstOpts.copyPlan.is_none() {
@@ -99,7 +99,7 @@ impl erasureServerPools {
         res
     }
 
-    pub(super) async fn CopyObject_tail(&self, ctx: &Context, srcBucket: &str, srcObject: &str, dstBucket: &str, dstObject: &str, srcInfo: &mut ObjectInfo, srcOpts: ObjectOptions, dstOpts: ObjectOptions, cpSrcDstSame: bool, poolIdx: i32) -> Result<ObjectInfo> {
+    pub(super) async fn CopyObject_tail(&self, ctx: &Ctx, srcBucket: &str, srcObject: &str, dstBucket: &str, dstObject: &str, srcInfo: &mut ObjectInfo, srcOpts: ObjectOptions, dstOpts: ObjectOptions, cpSrcDstSame: bool, poolIdx: i32) -> Result<ObjectInfo> {
         if cpSrcDstSame && !copyRewritesObjectData(srcInfo.metadataOnly && !srcInfo.Legacy, &srcOpts, &dstOpts) {
             // Version ID is set for the destination and source == destination version ID.
             if dstOpts.VersionID != "" && srcOpts.VersionID == dstOpts.VersionID {
@@ -157,11 +157,11 @@ impl erasureServerPools {
         self.serverPools[poolIdx as usize].PutObject(ctx, dstBucket, dstObject, prData, putOpts).await
     }
 
-    pub async fn ListObjects(&self, ctx: &Context, bucket: &str, prefix: &str, marker: &str, delimiter: &str, maxKeys: i32) -> Result<ListObjectsInfo> {
+    pub async fn ListObjects(&self, ctx: &Ctx, bucket: &str, prefix: &str, marker: &str, delimiter: &str, maxKeys: i32) -> Result<ListObjectsInfo> {
         self.listObjectsGeneric(ctx, bucket, prefix, marker, delimiter, maxKeys, true).await
     }
 
-    pub async fn ListObjectsV2(&self, ctx: &Context, bucket: &str, prefix: &str, continuationToken: &str, delimiter: &str, maxKeys: i32, fetchOwner: bool, startAfter: &str) -> Result<ListObjectsV2Info> {
+    pub async fn ListObjectsV2(&self, ctx: &Ctx, bucket: &str, prefix: &str, continuationToken: &str, delimiter: &str, maxKeys: i32, fetchOwner: bool, startAfter: &str) -> Result<ListObjectsV2Info> {
         let mut marker = continuationToken;
         if marker == "" {
             marker = startAfter;
@@ -180,7 +180,7 @@ impl erasureServerPools {
         Ok(listObjectsV2Info)
     }
 
-    pub async fn ListObjectVersions(&self, ctx: &Context, bucket: &str, prefix: &str, marker: &str, versionMarker: &str, delimiter: &str, maxKeys: i32) -> Result<ListObjectVersionsInfo> {
+    pub async fn ListObjectVersions(&self, ctx: &Ctx, bucket: &str, prefix: &str, marker: &str, versionMarker: &str, delimiter: &str, maxKeys: i32) -> Result<ListObjectVersionsInfo> {
         let mut loi = ListObjectVersionsInfo::default();
         if marker == "" && versionMarker != "" {
             return Err(NotImplemented::default().into());
@@ -222,7 +222,7 @@ impl erasureServerPools {
         // defer merged.truncate(0) // Release when returning
         let res: Result<ListObjectVersionsInfo> = async {
             if contextCanceled(ctx) {
-                return Err(context::Canceled.clone_err());
+                return Err(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
             }
 
             if versionMarker == "" {

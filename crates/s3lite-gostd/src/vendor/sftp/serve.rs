@@ -3,6 +3,7 @@
 //! responses are written back in the order of the requests. Every open handle keeps the state of its request
 //! (reader / writer / lister) until it is closed.
 #![allow(non_snake_case, non_camel_case_types, non_upper_case_globals)]
+use s3lite_ctx::Ctx;
 use super::ls;
 use super::wire::{self, NameEntry, Op, Pkt, Resp};
 use super::*;
@@ -31,14 +32,14 @@ struct State {
 // an open handle: the request that created it plus its reader / writer / lister
 struct Open {
     req: Request,
-    cancel: context::CancelFunc,
+    cancel: Ctx,
     st: Mutex<State>,
 }
 
 pub(super) struct Shared {
     handlers: Handlers,
     max_tx: u32,
-    ctx: Context,
+    ctx: Ctx,
     count: AtomicUsize,
     open: Mutex<HashMap<String, Arc<Open>>>,
 }
@@ -153,7 +154,7 @@ impl Open {
             let e2 = r.Close().await;
             err = err.or(e2.err());
         }
-        (self.cancel)();
+        self.cancel.cancel();
         err.map_or(Ok(()), Err)
     }
 
@@ -215,7 +216,7 @@ fn handle_of(op: &Op) -> Option<&str> {
 }
 
 impl Shared {
-    pub(super) fn new(handlers: Handlers, opts: &RequestServerOption, ctx: Context) -> Shared {
+    pub(super) fn new(handlers: Handlers, opts: &RequestServerOption, ctx: Ctx) -> Shared {
         let max_tx = if opts.maxTxPacket >= DEFAULT_MAX_TX_PACKET {
             opts.maxTxPacket
         } else {
@@ -236,7 +237,7 @@ impl Shared {
 
     // the RequestServer.nextRequest + requestFromPacket of an Open / Opendir packet
     fn register(&self, path: &str, flags: u32, attrs: Vec<u8>) -> (String, Arc<Open>) {
-        let (ctx, cancel) = context::WithCancel(&self.ctx);
+        let ctx = self.ctx.child(); let cancel = ctx.clone();
         let mut req = Request::new("", &cleanPathWithBase("/", path));
         req.Flags = flags;
         req.Attrs = attrs;
@@ -370,10 +371,10 @@ impl Shared {
     }
 
     async fn path_op(&self, id: u32, mut req: Request) -> Resp {
-        let (ctx, cancel) = context::WithCancel(&self.ctx);
+        let ctx = self.ctx.child(); let cancel = ctx.clone();
         req.ctx = Some(ctx);
         let resp = self.call(id, &req).await;
-        cancel();
+        cancel.cancel();
         resp
     }
 
@@ -570,15 +571,15 @@ impl RequestServer {
             .take()
             .ok_or_else(|| anyhow!("sftp: the request server was already served"))?;
         let (rd, wr) = tokio::io::split(io);
-        let (ctx, cancel) = context::WithCancel(context::Background());
-        let shared = Arc::new(Shared::new(self.handlers.clone(), &self.opts, ctx));
+        let ctx = Ctx::background().child();
+        let shared = Arc::new(Shared::new(self.handlers.clone(), &self.opts, ctx.clone()));
         let (tx, rx) = mpsc::channel(2 * WORKERS as usize);
         let writer = tokio::spawn(write_loop(wr, rx));
         let err = read_loop(&shared, rd, tx, &self.closed).await;
         let _ = writer.await;
         // make sure all open requests are properly closed (eg. possible on dropped connections, client crashes, etc.)
         shared.abort_all(err.as_ref().err()).await;
-        cancel();
+        ctx.cancel();
         err
     }
 }

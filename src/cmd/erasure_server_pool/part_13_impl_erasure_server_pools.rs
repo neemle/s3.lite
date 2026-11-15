@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 use chrono::{DateTime, Utc};
 use futures::future::join_all;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::madmin;
 use crate::s3_client::pkg::set;
 use crate::s3_client::pkg::tags;
@@ -22,8 +22,8 @@ use super::*;
 
 impl erasureServerPools {
     // List a prefix or a single object versions and heal
-    pub async fn HealObjects(&self, ctx: &Context, bucket: &str, prefix: &str, opts: madmin::HealOpts, healObjectFn: HealObjectFn) -> Result<()> {
-        let (ctx, _cancelFn) = context::WithCancel(ctx); // context.WithCancel(ctx)
+    pub async fn HealObjects(&self, ctx: &Ctx, bucket: &str, prefix: &str, opts: madmin::HealOpts, healObjectFn: HealObjectFn) -> Result<()> {
+        let ctx = ctx.child(); // context.WithCancel(ctx)
         let cancel = ctx.clone();
         // defer cancel() -- see the end of the function
 
@@ -129,7 +129,7 @@ impl erasureServerPools {
         Ok(())
     }
 
-    pub async fn HealObject(&self, ctx: &Context, bucket: &str, object: &str, versionID: &str, opts: madmin::HealOpts) -> (madmin::HealResultItem, Option<Error>) {
+    pub async fn HealObject(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str, opts: madmin::HealOpts) -> (madmin::HealResultItem, Option<Error>) {
         let object = encodeDirObject(object);
 
         let mut errs: Vec<Option<Error>> = (0..self.serverPools.len()).map(|_| None).collect();

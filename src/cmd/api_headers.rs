@@ -8,7 +8,7 @@ use crate::internal::http as xhttp;
 use crate::s3_client::pkg::tags;
 use crate::vendor::xxml;
 use crate::vendor::mime;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
 use crate::vendor::xml as xml;
 use chrono::{DateTime, Utc};
@@ -125,7 +125,7 @@ pub fn setPartsCountHeaders(w: &mut dyn xhttp::ResponseWriter, objInfo: &ObjectI
 }
 
 // Write object header
-pub async fn setObjectHeaders(ctx: &Context, w: &mut dyn xhttp::ResponseWriter, objInfo: ObjectInfo, rs: Option<HTTPRangeSpec>, opts: ObjectOptions) -> Result<()> {
+pub async fn setObjectHeaders(ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter, objInfo: ObjectInfo, rs: Option<HTTPRangeSpec>, opts: ObjectOptions) -> Result<()> {
     let mut rs = rs;
     // set common headers
     setCommonHeaders(w);

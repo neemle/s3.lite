@@ -6,7 +6,6 @@ use crate::internal::bucket::cors as bktcors;
 use crate::internal::http as xhttp;
 use crate::pkg::wildcard;
 use crate::vendor::console_api as consoleapi;
-use crate::vendor::context::{self, Context};
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::{Handler, HandlerFunc};
 use super::*;
@@ -23,8 +22,9 @@ macro_rules! mv {
     }};
 }
 
-#[derive(Debug, Clone, Default)]
-pub struct bucketCorsAppliedKey {}
+/// Context marker: the bucket CORS rules were applied to this request.
+#[derive(Debug, Clone)]
+pub struct bucketCorsApplied;
 
 pub fn newHTTPServerFn() -> Option<Arc<xhttp::Server>> {
     let _g = globalObjLayerMutex.read();

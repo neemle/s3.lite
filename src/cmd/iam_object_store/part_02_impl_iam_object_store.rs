@@ -8,7 +8,7 @@ use crate::internal::ioutil as xioutil;
 use crate::internal::kms;
 use crate::internal::logger;
 use crate::pkg::sync::errgroup;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::jsoniter;
 use crate::domain::kernel::pathx;
@@ -27,7 +27,7 @@ impl IAMObjectStore {
         return self.usersSysType.clone();
     }
 
-    pub async fn saveIAMConfig(&self, ctx: &Context, item: &(dyn Any + Send + Sync), objPath: &str, opts: Vec<options>) -> Result<()> {
+    pub async fn saveIAMConfig(&self, ctx: &Ctx, item: &(dyn Any + Send + Sync), objPath: &str, opts: Vec<options>) -> Result<()> {
         let iamOS = self;
         if iamConfigNameUnstorable(objPath) {
             // What a single drive reports for the same key.
@@ -47,7 +47,7 @@ impl IAMObjectStore {
         return Ok(());
     }
 
-    pub async fn loadIAMConfigBytesWithMetadata(&self, ctx: &Context, objPath: &str) -> (Vec<u8>, ObjectInfo, Result<()>) {
+    pub async fn loadIAMConfigBytesWithMetadata(&self, ctx: &Ctx, objPath: &str) -> (Vec<u8>, ObjectInfo, Result<()>) {
         let iamOS = self;
         if iamConfigNameUnstorable(objPath) {
             // A missing record, not a storage failure: lookups of the
@@ -66,7 +66,7 @@ impl IAMObjectStore {
         return (data, meta, Ok(()));
     }
 
-    pub async fn loadIAMConfig(&self, ctx: &Context, item: &mut (dyn Any + Send + Sync), objPath: &str) -> Result<()> {
+    pub async fn loadIAMConfig(&self, ctx: &Ctx, item: &mut (dyn Any + Send + Sync), objPath: &str) -> Result<()> {
         let iamOS = self;
         let (data, _, err) = iamOS.loadIAMConfigBytesWithMetadata(ctx, objPath).await;
         err?;
@@ -74,14 +74,14 @@ impl IAMObjectStore {
         return jsoniter::UnmarshalAny(&data, item); // jsoniter.ConfigCompatibleWithStandardLibrary
     }
 
-    pub async fn deleteIAMConfig(&self, ctx: &Context, path: &str) -> Result<()> {
+    pub async fn deleteIAMConfig(&self, ctx: &Ctx, path: &str) -> Result<()> {
         let iamOS = self;
         deleteConfig(ctx, &iamOS.api(), path).await?;
         iamOS.index.forget(path);
         return Ok(());
     }
 
-    pub async fn loadPolicyDocWithRetry(&self, ctx: &Context, policy: &str, m: &mut HashMap<String, PolicyDoc>, mut retries: i64) -> Result<()> {
+    pub async fn loadPolicyDocWithRetry(&self, ctx: &Ctx, policy: &str, m: &mut HashMap<String, PolicyDoc>, mut retries: i64) -> Result<()> {
         let iamOS = self;
         loop {
             // retry:
@@ -118,7 +118,7 @@ impl IAMObjectStore {
         }
     }
 
-    pub async fn loadPolicy(&self, ctx: &Context, policy: &str) -> (PolicyDoc, Result<()>) {
+    pub async fn loadPolicy(&self, ctx: &Ctx, policy: &str) -> (PolicyDoc, Result<()>) {
         let iamOS = self;
         let mut p = PolicyDoc::default();
 
@@ -149,7 +149,7 @@ impl IAMObjectStore {
         return (p, Ok(()));
     }
 
-    pub async fn loadPolicyDoc(&self, ctx: &Context, policy: &str, m: &mut HashMap<String, PolicyDoc>) -> Result<()> {
+    pub async fn loadPolicyDoc(&self, ctx: &Ctx, policy: &str, m: &mut HashMap<String, PolicyDoc>) -> Result<()> {
         let iamOS = self;
         let (p, err) = iamOS.loadPolicy(ctx, policy).await;
         err?;
@@ -157,18 +157,18 @@ impl IAMObjectStore {
         return Ok(());
     }
 
-    pub async fn loadPolicyDocs(&self, ctx: &Context, m: &mut HashMap<String, PolicyDoc>) -> Result<()> {
+    pub async fn loadPolicyDocs(&self, ctx: &Ctx, m: &mut HashMap<String, PolicyDoc>) -> Result<()> {
         let iamOS = self;
-        let (ctx, cancel) = context::WithCancel(ctx);
-        let _cancel = scopeguard::guard((), |_| cancel());
+        let ctx = ctx.child();
+        let _cancel = scopeguard::guard((), |_| ctx.cancel());
         let mut items = listIAMConfigItems(&ctx, iamOS.objAPI.clone().unwrap(), iamConfigPoliciesPrefix);
         while let Some(item) = items.recv().await {
             if let Some(err) = item.Err {
                 return Err(err);
             }
 
-            if let Some(err) = ctx.Err() {
-                return Err(err);
+            if let Some(err) = ctx.err() {
+                return Err(err.into());
             }
             let policyName = pathx::dir(&item.Item);
             if let Err(err) = iamOS.loadPolicyDoc(&ctx, &policyName, m).await {
@@ -177,10 +177,10 @@ impl IAMObjectStore {
                 }
             }
         }
-        return match ctx.Err() { Some(e) => Err(e), None => Ok(()) };
+        return match ctx.err() { Some(e) => Err(e.into()), None => Ok(()) };
     }
 
-    pub async fn loadSecretKey(&self, ctx: &Context, user: &str, userType: IAMUserType) -> Result<String> {
+    pub async fn loadSecretKey(&self, ctx: &Ctx, user: &str, userType: IAMUserType) -> Result<String> {
         let iamOS = self;
         let mut u = UserIdentity::default();
         if let Err(err) = iamOS.loadIAMConfig(ctx, &mut u, &getUserIdentityPath(user, userType)).await {
@@ -195,7 +195,7 @@ impl IAMObjectStore {
         return Ok(u.Credentials.SecretKey.clone());
     }
 
-    pub async fn loadUserIdentity(&self, ctx: &Context, user: &str, userType: IAMUserType) -> (UserIdentity, Result<()>) {
+    pub async fn loadUserIdentity(&self, ctx: &Ctx, user: &str, userType: IAMUserType) -> (UserIdentity, Result<()>) {
         let iamOS = self;
         let mut u = UserIdentity::default();
         if let Err(err) = iamOS.loadIAMConfig(ctx, &mut u, &getUserIdentityPath(user, userType)).await {
@@ -247,7 +247,7 @@ impl IAMObjectStore {
     }
 
     // NOTE(port): errgroup.WithNErrs + g.Go(closure, index) replaced with join_all over the per-index futures.
-    pub async fn loadUserConcurrent(&self, ctx: &Context, userType: IAMUserType, users: &[String]) -> (Vec<UserIdentity>, Result<()>) {
+    pub async fn loadUserConcurrent(&self, ctx: &Ctx, userType: IAMUserType, users: &[String]) -> (Vec<UserIdentity>, Result<()>) {
         let iamOS = self;
         let mut userIdentities: Vec<UserIdentity> = vec![UserIdentity::default(); users.len()];
 
@@ -273,7 +273,7 @@ impl IAMObjectStore {
         return (userIdentities, match err { Some(e) => Err(e), None => Ok(()) });
     }
 
-    pub async fn loadUser(&self, ctx: &Context, user: &str, userType: IAMUserType, m: &mut HashMap<String, UserIdentity>) -> Result<()> {
+    pub async fn loadUser(&self, ctx: &Ctx, user: &str, userType: IAMUserType, m: &mut HashMap<String, UserIdentity>) -> Result<()> {
         let iamOS = self;
         let (u, err) = iamOS.loadUserIdentity(ctx, user, userType).await;
         err?;
@@ -281,7 +281,7 @@ impl IAMObjectStore {
         return Ok(());
     }
 
-    pub async fn loadUsers(&self, ctx: &Context, userType: IAMUserType, m: &mut HashMap<String, UserIdentity>) -> Result<()> {
+    pub async fn loadUsers(&self, ctx: &Ctx, userType: IAMUserType, m: &mut HashMap<String, UserIdentity>) -> Result<()> {
         let iamOS = self;
         let ctx = withIAMExpirationCleanup(ctx);
         let basePrefix: &str;
@@ -293,8 +293,8 @@ impl IAMObjectStore {
             basePrefix = iamConfigUsersPrefix;
         }
 
-        let (ctx, cancel) = context::WithCancel(&ctx);
-        let _cancel = scopeguard::guard((), |_| cancel());
+        let ctx = ctx.child();
+        let _cancel = scopeguard::guard((), |_| ctx.cancel());
         let mut items = listIAMConfigItems(&ctx, iamOS.objAPI.clone().unwrap(), basePrefix);
         while let Some(item) = items.recv().await {
             if let Some(err) = item.Err {
@@ -311,7 +311,7 @@ impl IAMObjectStore {
         return Ok(());
     }
 
-    pub async fn loadGroup(&self, ctx: &Context, group: &str, m: &mut HashMap<String, GroupInfo>) -> Result<()> {
+    pub async fn loadGroup(&self, ctx: &Ctx, group: &str, m: &mut HashMap<String, GroupInfo>) -> Result<()> {
         let iamOS = self;
         let mut g = GroupInfo::default();
         if let Err(err) = iamOS.loadIAMConfig(ctx, &mut g, &getGroupInfoPath(group)).await {
@@ -327,10 +327,10 @@ impl IAMObjectStore {
         return Ok(());
     }
 
-    pub async fn loadGroups(&self, ctx: &Context, m: &mut HashMap<String, GroupInfo>) -> Result<()> {
+    pub async fn loadGroups(&self, ctx: &Ctx, m: &mut HashMap<String, GroupInfo>) -> Result<()> {
         let iamOS = self;
-        let (ctx, cancel) = context::WithCancel(ctx);
-        let _cancel = scopeguard::guard((), |_| cancel());
+        let ctx = ctx.child();
+        let _cancel = scopeguard::guard((), |_| ctx.cancel());
         let mut items = listIAMConfigItems(&ctx, iamOS.objAPI.clone().unwrap(), iamConfigGroupsPrefix);
         while let Some(item) = items.recv().await {
             if let Some(err) = item.Err {
@@ -347,7 +347,7 @@ impl IAMObjectStore {
         return Ok(());
     }
 
-    pub async fn loadMappedPolicyWithRetry(&self, ctx: &Context, name: &str, userType: IAMUserType, isGroup: bool, m: &xsync::MapOf<String, MappedPolicy>, mut retries: i64) -> Result<()> {
+    pub async fn loadMappedPolicyWithRetry(&self, ctx: &Ctx, name: &str, userType: IAMUserType, isGroup: bool, m: &xsync::MapOf<String, MappedPolicy>, mut retries: i64) -> Result<()> {
         let iamOS = self;
         loop {
             // retry:

@@ -10,7 +10,7 @@ use once_cell::sync::Lazy;
 use sha2::Sha256;
 use subtle::ConstantTimeEq;
 use tokio_util::sync::CancellationToken;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::s3_client::pkg::tags;
 use crate::internal::arn;
 use crate::internal::auth;
@@ -40,7 +40,7 @@ impl batchJobInfo {
     // returns done for a job that must not run now: one refused before, which
     // stays refused, or one refused now, which is persisted as failed first.
     // An error that is not a decision leaves the job to a later start.
-    pub async fn startAuthorized(&mut self, ctx: &Context, api: &dyn ObjectLayer, job: &BatchJobRequest) -> (bool, Option<Error>) {
+    pub async fn startAuthorized(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, job: &BatchJobRequest) -> (bool, Option<Error>) {
         if !self.refused() {
             let reqs = job.startAuthzRequests();
             let mut err: Option<Error> = job.Submitter.authorize(ctx, &reqs).await.err();

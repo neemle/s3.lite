@@ -2,7 +2,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use crate::vendor::context::CancelFunc;
+use s3lite_ctx::Ctx;
 
 // Copyright (c) 2015-2023 MinIO, Inc.
 //
@@ -50,7 +50,7 @@ pub struct TestGrid {
     pub Mux: Vec<MuxRouter>,
     pub Hosts: Vec<String>,
     pub cleanupOnce: std::sync::Once,
-    pub cancel: CancelFunc,
+    pub cancel: Ctx,
 }
 
 // httptest.Server: a plain HTTP/1.1 listener dispatching to the MuxRouter by path.
@@ -87,8 +87,8 @@ pub async fn SetupTestGrid(n: usize) -> Result<TestGrid> {
     // dialer := &net.Dialer{ Timeout: 5 * time.Second }
     let dialer = NetDialer { Timeout: Duration::from_secs(5) };
     let ready = tokio::sync::watch::channel(false);
-    let ctx = Context::Background();
-    let (ctx, cancel) = ctx.WithCancel();
+    let ctx = Ctx::background();
+    let ctx = ctx.child(); let cancel = ctx.clone();
     let mut res = TestGrid {
         Servers: vec![],
         Listeners: vec![],
@@ -134,7 +134,7 @@ pub async fn SetupTestGrid(n: usize) -> Result<TestGrid> {
 impl TestGrid {
     // Cleanup will clean up the test grid.
     pub fn Cleanup(&self) {
-        (self.cancel)();
+        self.cancel.cancel();
         self.cleanupOnce.call_once(|| {
             for manager in &self.Managers {
                 manager.debugMsg(debugShutdown, &[]);
@@ -149,7 +149,7 @@ impl TestGrid {
     }
 
     // WaitAllConnect will wait for all connections to be established.
-    pub async fn WaitAllConnect(&self, ctx: Context) {
+    pub async fn WaitAllConnect(&self, ctx: Ctx) {
         for manager in &self.Managers {
             for remote in manager.Targets() {
                 if manager.HostName() == remote {
@@ -236,7 +236,7 @@ pub fn startHTTPServer(listener: std::net::TcpListener, handler: &MuxRouter) -> 
                             URL: req.uri().to_string(),
                             RemoteAddr: remote.to_string(),
                             Header: header,
-                            ctx: Context::Background(),
+                            ctx: Ctx::background(),
                             ProtoMajor: 1,
                             ProtoMinor: 1,
                             Host: req.headers().get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string(),
@@ -278,7 +278,7 @@ impl NetDialer {
     // (*net.Dialer).DialContext as a ContextDialer
     pub fn DialContext(&self) -> ContextDialer {
         let timeout = self.Timeout;
-        ContextDialer(Arc::new(move |ctx: Context, network: String, address: String| {
+        ContextDialer(Arc::new(move |ctx: Ctx, network: String, address: String| {
             Box::pin(async move {
                 // TODO(port): honour ctx cancellation, network ("tcp"/"tcp4"/"tcp6")
                 let s = tokio::time::timeout(timeout, tokio::net::TcpStream::connect(address)).await??;

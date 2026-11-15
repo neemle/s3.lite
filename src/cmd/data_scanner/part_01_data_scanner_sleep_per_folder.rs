@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, 
 use chrono::{DateTime, Utc};
 use rand::Rng;
 use tokio_util::sync::CancellationToken;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use tokio::sync::mpsc;
 use crate::madmin;
 use crate::vendor::errors;
@@ -59,9 +59,9 @@ pub static scannerExcessObjectVersionsTotalSize: AtomicI64 = AtomicI64::new(1024
 pub static scannerExcessFolders: AtomicI64 = AtomicI64::new(50000);
 
 // initDataScanner will start the scanner in the background.
-pub fn initDataScanner(ctx: Context, objAPI: Arc<dyn ObjectLayer>) {
+pub fn initDataScanner(ctx: Ctx, objAPI: Arc<dyn ObjectLayer>) {
     // Supervised: a panic inside a scanner cycle restarts the loop (Go would crash the process).
-    spawn_supervised("data scanner", ctx.token.clone(), move || {
+    spawn_supervised("data scanner", ctx.to_token().clone(), move || {
         let (ctx, objAPI) = (ctx.clone(), objAPI.clone());
         async move {
             // Run the data scanner in a loop
@@ -110,7 +110,7 @@ pub struct backgroundHealInfo {
     pub CurrentScanMode: madmin::HealScanMode,
 }
 
-pub async fn readBackgroundHealInfo(ctx: &Context, objAPI: Arc<dyn ObjectLayer>) -> backgroundHealInfo {
+pub async fn readBackgroundHealInfo(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) -> backgroundHealInfo {
     if globalIsErasureSD.load(std::sync::atomic::Ordering::SeqCst) {
         return backgroundHealInfo::default();
     }
@@ -135,7 +135,7 @@ pub async fn readBackgroundHealInfo(ctx: &Context, objAPI: Arc<dyn ObjectLayer>)
     info
 }
 
-pub async fn saveBackgroundHealInfo(ctx: &Context, objAPI: Arc<dyn ObjectLayer>, info: backgroundHealInfo) {
+pub async fn saveBackgroundHealInfo(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, info: backgroundHealInfo) {
     if globalIsErasureSD.load(std::sync::atomic::Ordering::SeqCst) {
         return;
     }
@@ -157,9 +157,10 @@ pub async fn saveBackgroundHealInfo(ctx: &Context, objAPI: Arc<dyn ObjectLayer>,
 // runDataScanner will start a data scanner.
 // The function will block until the context is canceled.
 // There should only ever be one scanner running per cluster.
-pub async fn runDataScanner(ctx: Context, objAPI: Arc<dyn ObjectLayer>) {
-    let (ctx, cancel) = globalLeaderLock.GetLock(&ctx).await;
-    scopeguard::defer! { cancel(); }
+pub async fn runDataScanner(ctx: Ctx, objAPI: Arc<dyn ObjectLayer>) {
+    let ctx = globalLeaderLock.GetLock(&ctx).await;
+    let cancel = ctx.clone();
+    scopeguard::defer! { cancel.cancel(); }
 
     // Load current bloom cycle
     let mut cycleInfo = currentScannerCycle::default();
@@ -215,7 +216,7 @@ pub async fn runDataScanner(ctx: Context, objAPI: Arc<dyn ObjectLayer>) {
                 {
                     let ctx = ctx.clone();
                     let objAPI = objAPI.clone();
-                    tokio::spawn(async move { storeDataUsageInBackend(&ctx, objAPI, results_rx).await });
+                    tokio::spawn(async move { storeDataUsageInBackend(&ctx.to_token(), objAPI, results_rx).await });
                 }
                 let mut err = objAPI.NSScanner(&ctx, results_tx, cycleInfo.current as u32, scanMode).await;
                 if let Err(e) = &err {

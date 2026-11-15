@@ -3,7 +3,7 @@
 pub use crate::cmd::NsObjects;
 use crate::cmd::*;
 use crate::prelude::*;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use async_trait::async_trait;
 use tokio_util::sync::CancellationToken;
 
@@ -13,8 +13,8 @@ pub use crate::internal::dsync::NetLocker;
 /// RWLocker - locker interface to introduce GetRLock, RUnlock.
 #[async_trait]
 pub trait RWLocker: Send + Sync {
-    async fn GetLock(&self, ctx: &Context, timeout: &dynamicTimeout) -> Result<LockContext>;
+    async fn GetLock(&self, ctx: &Ctx, timeout: &dynamicTimeout) -> Result<LockContext>;
     fn Unlock(&self, lkCtx: LockContext);
-    async fn GetRLock(&self, ctx: &Context, timeout: &dynamicTimeout) -> Result<LockContext>;
+    async fn GetRLock(&self, ctx: &Ctx, timeout: &dynamicTimeout) -> Result<LockContext>;
     fn RUnlock(&self, lkCtx: LockContext);
 }

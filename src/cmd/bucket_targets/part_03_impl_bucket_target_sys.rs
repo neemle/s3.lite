@@ -9,13 +9,13 @@ use crate::madmin;
 use crate::s3_client;
 use crate::s3_client::credentials;
 use tokio_util::sync::CancellationToken;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use super::*;
 
 impl BucketTargetSys {
 
     /// RemoveTarget - removes a remote bucket target for this source bucket.
-    pub async fn RemoveTarget(&self, ctx: &Context, bucket: &str, arnStr: &str) -> Result<()> {
+    pub async fn RemoveTarget(&self, ctx: &Ctx, bucket: &str, arnStr: &str) -> Result<()> {
         let sys = self;
         if arnStr == "" {
             return Err(BucketRemoteArnInvalid { Bucket: bucket.to_string(), ..Default::default() }.into());
@@ -160,7 +160,7 @@ impl BucketTargetSys {
     }
 
     /// GetRemoteBucketTargetByArn returns BucketTarget for a ARN
-    pub fn GetRemoteBucketTargetByArn(&self, ctx: &Context, bucket: &str, arn: &str) -> madmin::BucketTarget {
+    pub fn GetRemoteBucketTargetByArn(&self, ctx: &Ctx, bucket: &str, arn: &str) -> madmin::BucketTarget {
         let sys = self;
         let _g = sys.RLock();
         let mut tgt = madmin::BucketTarget::default();
@@ -178,7 +178,7 @@ impl BucketTargetSys {
 }
 
 /// NewBucketTargetSys - creates new replication system.
-pub fn NewBucketTargetSys(ctx: Context) -> Arc<BucketTargetSys> {
+pub fn NewBucketTargetSys(ctx: Ctx) -> Arc<BucketTargetSys> {
     let sys = Arc::new(BucketTargetSys {
         RWMutex: parking_lot::RwLock::new(()),
         arnRemotesMap: parking_lot::Mutex::new(HashMap::new()),
@@ -195,7 +195,7 @@ pub fn NewBucketTargetSys(ctx: Context) -> Arc<BucketTargetSys> {
 }
 
 /// Reloads the healthCheck endpoints map periodically (removes stale endpoints).
-async fn reloadHealthCheckersLoop(sys: Arc<BucketTargetSys>, ctx: Context) {
+async fn reloadHealthCheckersLoop(sys: Arc<BucketTargetSys>, ctx: Ctx) {
     let rTimer = tokio::time::sleep(defaultHealthCheckReloadDuration);
     tokio::pin!(rTimer);
     loop {
@@ -212,13 +212,13 @@ async fn reloadHealthCheckersLoop(sys: Arc<BucketTargetSys>, ctx: Context) {
 }
 
 /// The two long-lived routines of the target system, supervised: a panic restarts the routine.
-fn spawnHealthRoutines(sys: &Arc<BucketTargetSys>, ctx: &Context) {
+fn spawnHealthRoutines(sys: &Arc<BucketTargetSys>, ctx: &Ctx) {
     let (s, c) = (sys.clone(), ctx.clone());
-    spawn_supervised("bucket target health reload", ctx.token.clone(), move || {
+    spawn_supervised("bucket target health reload", ctx.to_token().clone(), move || {
         reloadHealthCheckersLoop(s.clone(), c.clone())
     });
     let (s, c) = (sys.clone(), ctx.clone());
-    spawn_supervised("bucket target heartbeat", ctx.token.clone(), move || {
+    spawn_supervised("bucket target heartbeat", ctx.to_token().clone(), move || {
         let (s, c) = (s.clone(), c.clone());
         async move { s.heartBeat(c).await }
     });

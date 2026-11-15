@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use base64::Engine as _;
-use crate::vendor::context;
+use s3lite_ctx::Ctx;
 use crate::vendor::mime;
 use crate::vendor::multipart;
 use crate::vendor::net_http as http;
@@ -139,7 +139,7 @@ impl objectAPIHandlers {
 
                         if let Err(err) = globalDNSConfig.Put(&bucket).await {
                             // Go ignores the rollback result.
-                            let _ = objectAPI.DeleteBucket(&context::Background(), &bucket, DeleteBucketOptions {
+                            let _ = objectAPI.DeleteBucket(&Ctx::background(), &bucket, DeleteBucketOptions {
                                 Force: true,
                                 SRDeleteOp: getSRBucketDeleteOp(globalSiteReplicationSys.isEnabled()),
                                 ..Default::default()

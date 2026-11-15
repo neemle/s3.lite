@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc;
 use uuid::Uuid;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::time;
 use crate::madmin;
 use crate::internal::bucket::lifecycle;
@@ -20,7 +20,7 @@ use super::*;
 
 impl xlStorage {
 
-    pub async fn NSScanner(self: &Arc<Self>, ctx: &Context, cache: dataUsageCache, updates: Option<mpsc::Sender<dataUsageEntry>>, scanMode: madmin::HealScanMode, weSleep: Arc<dyn Fn() -> bool + Send + Sync>) -> Result<dataUsageCache> {
+    pub async fn NSScanner(self: &Arc<Self>, ctx: &Ctx, cache: dataUsageCache, updates: Option<mpsc::Sender<dataUsageEntry>>, scanMode: madmin::HealScanMode, weSleep: Arc<dyn Fn() -> bool + Send + Sync>) -> Result<dataUsageCache> {
         let s = self;
         let mut cache = cache;
         s.scanning.fetch_add(1, Ordering::SeqCst);
@@ -323,7 +323,7 @@ impl xlStorage {
 
     // DiskInfo provides current information about disk space usage,
     // total free inodes and underlying filesystem.
-    pub async fn DiskInfo(&self, ctx: &Context, _: DiskInfoOptions) -> Result<DiskInfo> {
+    pub async fn DiskInfo(&self, ctx: &Ctx, _: DiskInfoOptions) -> Result<DiskInfo> {
         let s = self;
         let (mut info, err) = match s.diskInfoCache.GetWithCtx() {
             Ok(i) => (i, None),

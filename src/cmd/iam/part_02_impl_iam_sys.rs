@@ -26,7 +26,7 @@ use crate::internal::logger;
 use crate::pkg::env;
 use crate::pkg::ldap;
 use crate::pkg::policy;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::etcd;
 use crate::vendor::singleflight;
 use super::*;
@@ -37,7 +37,7 @@ impl IAMSys {
     // storage, it is removed from in-memory maps as well - this
     // simplifies the implementation for group removal. This is called
     // only via IAM notifications.
-    pub async fn LoadGroup(&self, ctx: &Context, objAPI: &dyn ObjectLayer, group: &str) -> Result<()> {
+    pub async fn LoadGroup(&self, ctx: &Ctx, objAPI: &dyn ObjectLayer, group: &str) -> Result<()> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -46,7 +46,7 @@ impl IAMSys {
     }
 
     // LoadPolicy - reloads a specific canned policy from backend disks or etcd.
-    pub async fn LoadPolicy(&self, ctx: &Context, objAPI: &dyn ObjectLayer, policyName: &str) -> Result<()> {
+    pub async fn LoadPolicy(&self, ctx: &Ctx, objAPI: &dyn ObjectLayer, policyName: &str) -> Result<()> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -56,7 +56,7 @@ impl IAMSys {
 
     // LoadPolicyMapping - loads the mapped policy for a user or group
     // from storage into server memory.
-    pub async fn LoadPolicyMapping(&self, ctx: &Context, objAPI: &dyn ObjectLayer, userOrGroup: &str, userType: IAMUserType, isGroup: bool) -> Result<()> {
+    pub async fn LoadPolicyMapping(&self, ctx: &Ctx, objAPI: &dyn ObjectLayer, userOrGroup: &str, userType: IAMUserType, isGroup: bool) -> Result<()> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -65,7 +65,7 @@ impl IAMSys {
     }
 
     // LoadUser - reloads a specific user from backend disks or etcd.
-    pub async fn LoadUser(&self, ctx: &Context, objAPI: &dyn ObjectLayer, accessKey: &str, userType: IAMUserType) -> Result<()> {
+    pub async fn LoadUser(&self, ctx: &Ctx, objAPI: &dyn ObjectLayer, accessKey: &str, userType: IAMUserType) -> Result<()> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -75,7 +75,7 @@ impl IAMSys {
 
     // LoadUserAfterDelete reloads a parent's identity and cached dependents after a
     // sibling committed a deletion. Each record may already have been recreated.
-    pub async fn LoadUserAfterDelete(&self, ctx: &Context, accessKey: &str) -> Result<()> {
+    pub async fn LoadUserAfterDelete(&self, ctx: &Ctx, accessKey: &str) -> Result<()> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -83,7 +83,7 @@ impl IAMSys {
     }
 
     // LoadServiceAccount - reloads a specific service account from backend disks or etcd.
-    pub async fn LoadServiceAccount(&self, ctx: &Context, accessKey: &str) -> Result<()> {
+    pub async fn LoadServiceAccount(&self, ctx: &Ctx, accessKey: &str) -> Result<()> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -125,7 +125,7 @@ impl IAMSys {
     }
 
     // Load - loads all credentials, policies and policy mappings.
-    pub async fn Load(&self, ctx: &Context, firstTime: bool) -> Result<()> {
+    pub async fn Load(&self, ctx: &Ctx, firstTime: bool) -> Result<()> {
         let loadStartTime = std::time::Instant::now();
         let loadStartWall = SystemTime::now();
         let err = self.store().LoadIAMCache(ctx, firstTime).await;
@@ -160,7 +160,7 @@ impl IAMSys {
     }
 
     // Init - initializes config system by reading entries from config/iam
-    pub async fn Init(self: &Arc<Self>, ctx: &Context, objAPI: Arc<dyn ObjectLayer>, etcdClient: Option<Arc<etcd::Client>>, iamRefreshInterval: Duration) {
+    pub async fn Init(self: &Arc<Self>, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, etcdClient: Option<Arc<etcd::Client>>, iamRefreshInterval: Duration) {
         bootstrapTraceMsg("IAM initialization started");
         let mut s = {
             let _g = globalServerConfigMu.read();
@@ -233,7 +233,7 @@ impl IAMSys {
                     }
                     Ok(()) => {
                         authNInit = true;
-                        setGlobalAuthNPlugin(idplugin::New(GlobalContext.token.clone(), authNPluginCfg));
+                        setGlobalAuthNPlugin(idplugin::New(GlobalContext.to_token().clone(), authNPluginCfg));
                     }
                 }
             }
@@ -315,10 +315,10 @@ impl IAMSys {
             self.printIAMRoles();
         }
 
-        let (retryCtx, cancel) = context::WithCancel(ctx);
+        let retryCtx = ctx.child();
 
         // Indicate to our routine to exit cleanly upon return.
-        let _cancel = scopeguard::guard((), |_| cancel());
+        let _cancel = scopeguard::guard((), |_| retryCtx.cancel());
 
         // Migrate storage format if needed.
         loop {

@@ -10,7 +10,7 @@ use once_cell::sync::Lazy;
 use sha2::Sha256;
 use subtle::ConstantTimeEq;
 use tokio_util::sync::CancellationToken;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::s3_client::pkg::tags;
 use crate::internal::arn;
 use crate::internal::auth;
@@ -221,7 +221,7 @@ pub fn newBatchJobSubmitter(cred: &auth::Credentials) -> Result<batchJobSubmitte
 // batchJobPrincipal is a submitter resolved against current IAM state.
 #[derive(Clone, Default)]
 pub struct batchJobPrincipal {
-    pub ctx: Option<Context>,
+    pub ctx: Option<Ctx>,
     pub typ: String,
     pub accessKey: String,
     pub parentUser: String,
@@ -235,15 +235,15 @@ pub struct batchJobPrincipal {
 // Go methods with a pointer receiver that may be nil (`(*batchJobSubmitter)(nil).principal`)
 // are implemented on Option<batchJobSubmitter>.
 pub trait batchJobSubmitterPtr {
-    fn principal(&self, ctx: &Context) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<batchJobPrincipal>> + Send + '_>>;
-    fn authorize<'a>(&'a self, ctx: &'a Context, reqs: &'a [batchAuthzRequest]) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + 'a>>;
+    fn principal(&self, ctx: &Ctx) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<batchJobPrincipal>> + Send + '_>>;
+    fn authorize<'a>(&'a self, ctx: &'a Ctx, reqs: &'a [batchAuthzRequest]) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + 'a>>;
 }
 
 impl batchJobSubmitterPtr for Option<batchJobSubmitter> {
     // principal resolves the binding against current IAM state. It fails if the
     // credential no longer exists, is no longer valid, or is no longer the one
     // that was bound.
-    fn principal(&self, ctx: &Context) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<batchJobPrincipal>> + Send + '_>> {
+    fn principal(&self, ctx: &Ctx) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<batchJobPrincipal>> + Send + '_>> {
         let ctx = ctx.clone();
         Box::pin(async move {
             let s = match self {
@@ -338,7 +338,7 @@ impl batchJobSubmitterPtr for Option<batchJobSubmitter> {
     }
 
     // authorize resolves the submitter and evaluates each request.
-    fn authorize<'a>(&'a self, ctx: &'a Context, reqs: &'a [batchAuthzRequest]) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + 'a>> {
+    fn authorize<'a>(&'a self, ctx: &'a Ctx, reqs: &'a [batchAuthzRequest]) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + 'a>> {
         Box::pin(async move {
             let p = self.principal(ctx).await?;
             for req in reqs.iter() {
@@ -352,33 +352,33 @@ impl batchJobSubmitterPtr for Option<batchJobSubmitter> {
 // The same methods for the other pointer shapes Go call sites hold: *batchJobSubmitter held as a
 // value, behind an Arc, or as an optional Arc (nil-able field).
 impl batchJobSubmitterPtr for batchJobSubmitter {
-    fn principal(&self, ctx: &Context) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<batchJobPrincipal>> + Send + '_>> {
+    fn principal(&self, ctx: &Ctx) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<batchJobPrincipal>> + Send + '_>> {
         let ctx = ctx.clone();
         let o = Some(self.clone());
         Box::pin(async move { o.principal(&ctx).await })
     }
-    fn authorize<'a>(&'a self, ctx: &'a Context, reqs: &'a [batchAuthzRequest]) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + 'a>> {
+    fn authorize<'a>(&'a self, ctx: &'a Ctx, reqs: &'a [batchAuthzRequest]) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + 'a>> {
         let o = Some(self.clone());
         Box::pin(async move { o.authorize(ctx, reqs).await })
     }
 }
 
 impl batchJobSubmitterPtr for Arc<batchJobSubmitter> {
-    fn principal(&self, ctx: &Context) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<batchJobPrincipal>> + Send + '_>> {
+    fn principal(&self, ctx: &Ctx) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<batchJobPrincipal>> + Send + '_>> {
         (**self).principal(ctx)
     }
-    fn authorize<'a>(&'a self, ctx: &'a Context, reqs: &'a [batchAuthzRequest]) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + 'a>> {
+    fn authorize<'a>(&'a self, ctx: &'a Ctx, reqs: &'a [batchAuthzRequest]) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + 'a>> {
         (**self).authorize(ctx, reqs)
     }
 }
 
 impl batchJobSubmitterPtr for Option<Arc<batchJobSubmitter>> {
-    fn principal(&self, ctx: &Context) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<batchJobPrincipal>> + Send + '_>> {
+    fn principal(&self, ctx: &Ctx) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<batchJobPrincipal>> + Send + '_>> {
         let ctx = ctx.clone();
         let o: Option<batchJobSubmitter> = self.as_ref().map(|a| (**a).clone());
         Box::pin(async move { o.principal(&ctx).await })
     }
-    fn authorize<'a>(&'a self, ctx: &'a Context, reqs: &'a [batchAuthzRequest]) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + 'a>> {
+    fn authorize<'a>(&'a self, ctx: &'a Ctx, reqs: &'a [batchAuthzRequest]) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + 'a>> {
         let o: Option<batchJobSubmitter> = self.as_ref().map(|a| (**a).clone());
         Box::pin(async move { o.authorize(ctx, reqs).await })
     }

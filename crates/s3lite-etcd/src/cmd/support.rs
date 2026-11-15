@@ -2,7 +2,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 #![warn(unused_must_use)]
 use crate::prelude::*;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use s3lite_logger::internal::logger;
 
 /// defaultContextTimeout - timeout of one etcd request (Go `cmd/iam-etcd-store.go`).
@@ -15,12 +15,12 @@ pub struct options {
 }
 
 /// etcdLogIf - logs `err` under the subsystem "etcd" (Go `cmd/logging.go`).
-pub fn etcdLogIf(ctx: &Context, err: impl logger::AsLogErr, errKind: &[&str]) {
+pub fn etcdLogIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str]) {
     logger::SubsysLogIf(ctx, logger::Subsys::ETCD, err, errKind);
 }
 
 /// etcdLogOnceIf - like `etcdLogIf`, once per (id, error) pair.
-pub fn etcdLogOnceIf(ctx: &Context, err: impl logger::AsLogErr, id: &str, errKind: &[&str]) {
+pub fn etcdLogOnceIf(ctx: &Ctx, err: impl logger::AsLogErr, id: &str, errKind: &[&str]) {
     logger::SubsysLogOnceIf(ctx, logger::Subsys::ETCD, err, id, errKind);
 }
 

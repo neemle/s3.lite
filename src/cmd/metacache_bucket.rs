@@ -8,7 +8,7 @@ use parking_lot::RwLock as PLRwLock;
 
 use crate::internal::logger;
 use crate::pkg::console;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use super::metacache::metacache;
 
 // a bucketMetacache keeps track of all caches generated
@@ -49,7 +49,7 @@ pub async fn newBucketMetacache(bucket: &str, cleanup: bool) -> bucketMetacache 
             // TODO(port): Go type assertion objAPI.(deleteAllStorager); assumes ObjectLayer exposes as_deleteAllStorager()
             let ez = objAPI.as_any().downcast_ref::<erasureServerPools>();
             if let Some(ez) = ez {
-                let ctx = Context::Background();
+                let ctx = Ctx::background();
                 ez.deleteAll(&ctx, sysMetaBucket, &metacachePrefixForID(bucket, slashSeparator)).await;
             }
         }
@@ -202,7 +202,7 @@ impl bucketMetacache {
     // deleteAll will delete all on disk data for ALL caches.
     // Deletes are performed concurrently.
     pub async fn deleteAll(&self) {
-        let ctx = Context::Background();
+        let ctx = Ctx::background();
 
         let objAPI = newObjectLayerFn();
         let objAPI = match objAPI {
@@ -252,7 +252,7 @@ impl bucketMetacache {
             c
         };
         if let Some(c) = c {
-            c.delete(&Context::Background()).await;
+            c.delete(&Ctx::background()).await;
         }
     }
 }

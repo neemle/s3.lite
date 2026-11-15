@@ -25,7 +25,6 @@ use crate::internal::logger;
 use crate::pkg::env;
 use crate::pkg::ldap;
 use crate::pkg::policy;
-use crate::vendor::context::{self, Context};
 use super::*;
 
 impl IAMSys {

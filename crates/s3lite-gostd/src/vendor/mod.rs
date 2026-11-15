@@ -7,7 +7,6 @@ pub mod azcore;
 pub mod azidentity;
 pub mod cli;
 pub mod client_model;
-pub mod context;
 pub mod cors;
 pub mod crypto_tls;
 pub mod crypto_x509;

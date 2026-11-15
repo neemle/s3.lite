@@ -9,7 +9,7 @@ use crate::internal::crypto;
 use crate::internal::hash;
 use crate::internal::kms;
 use crate::madmin;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use base64::Engine;
 use super::*;
@@ -40,7 +40,7 @@ impl TierConfigMgr {
     }
 
     // Add adds tier to config if it passes all validations.
-    pub async fn Add(&self, ctx: &Context, tier: madmin::TierConfig, ignoreInUse: bool) -> Result<()> {
+    pub async fn Add(&self, ctx: &Ctx, tier: madmin::TierConfig, ignoreInUse: bool) -> Result<()> {
         // TODO(port): config.Lock() held for the whole call in Go; parking_lot guard can't cross await
 
         // check if tier name is in all caps
@@ -72,7 +72,7 @@ impl TierConfigMgr {
     }
 
     // Remove removes tier if it is empty.
-    pub async fn Remove(&self, ctx: &Context, tier: &str, force: bool) -> Result<()> {
+    pub async fn Remove(&self, ctx: &Ctx, tier: &str, force: bool) -> Result<()> {
         let d = match self.getDriver(ctx, tier).await {
             Ok(d) => d,
             Err(err) => {
@@ -100,7 +100,7 @@ impl TierConfigMgr {
 
     // Verify verifies if tier's config is valid by performing all supported
     // operations on the corresponding warmbackend.
-    pub async fn Verify(&self, ctx: &Context, tier: &str) -> Result<()> {
+    pub async fn Verify(&self, ctx: &Ctx, tier: &str) -> Result<()> {
         let d = self.getDriver(ctx, tier).await?;
         checkWarmBackend(&*d).await
     }
@@ -140,7 +140,7 @@ impl TierConfigMgr {
     }
 
     // Edit replaces the credentials of the remote tier specified by tierName with creds.
-    pub async fn Edit(&self, ctx: &Context, tierName: &str, creds: madmin::TierCreds) -> Result<()> {
+    pub async fn Edit(&self, ctx: &Ctx, tierName: &str, creds: madmin::TierCreds) -> Result<()> {
         // TODO(port): config.Lock() held for the whole call in Go; parking_lot guard can't cross await
 
         // check if tier by this name exists
@@ -217,7 +217,7 @@ impl TierConfigMgr {
     }
 
     // getDriver returns a warmBackend interface object initialized with remote tier config matching tierName
-    pub async fn getDriver(&self, ctx: &Context, tierName: &str) -> Result<Arc<dyn WarmBackend>> {
+    pub async fn getDriver(&self, ctx: &Ctx, tierName: &str) -> Result<Arc<dyn WarmBackend>> {
         // TODO(port): config.Lock() held for the whole call in Go; parking_lot guard can't cross await
 
         // Lookup in-memory drivercache
@@ -241,12 +241,12 @@ impl TierConfigMgr {
     // using a PutObject API. PutObjReader encrypts json encoded tier configurations
     // if KMS is enabled, otherwise simply yields the json encoded bytes as is.
     // Similarly, ObjectOptions value depends on KMS' status.
-    pub async fn configReader(&self, ctx: &Context) -> Result<(PutObjReader, ObjectOptions)> {
+    pub async fn configReader(&self, ctx: &Ctx) -> Result<(PutObjReader, ObjectOptions)> {
         let b = self.Bytes()?;
 
         let payloadSize = b.len() as i64;
         let br = std::io::Cursor::new(b);
-        let hr = Arc::new(hash::NewReader(ctx.clone(), Box::new(hash::PlainReader(Box::new(br))), payloadSize, "", "", payloadSize)?);
+        let hr = Arc::new(hash::NewReader(&ctx.clone(), Box::new(hash::PlainReader(Box::new(br))), payloadSize, "", "", payloadSize)?);
         if GlobalKMS.read().is_none() {
             return Ok((NewPutObjReader(hr), ObjectOptions { MaxParity: true, ..Default::default() }));
         }
@@ -257,14 +257,14 @@ impl TierConfigMgr {
 
         // Encrypt json encoded tier configurations
         let mut metadata: HashMap<String, String> = HashMap::new();
-        let (encBr, oek) = newEncryptReader(&GlobalContext, Box::new(hash::ArcReaderIo(hr.clone())), Some(&crypto::S3 as &'static dyn crypto::Type), "", &[], sysMetaBucket, &tierConfigPath, &mut metadata, kms::Context::default()).await?;
+        let (encBr, oek) = newEncryptReader(&GlobalContext.to_token(), Box::new(hash::ArcReaderIo(hr.clone())), Some(&crypto::S3 as &'static dyn crypto::Type), "", &[], sysMetaBucket, &tierConfigPath, &mut metadata, kms::Context::default()).await?;
 
         let info = ObjectInfo {
             Size: payloadSize,
             ..Default::default()
         };
         let encSize = info.EncryptedSize();
-        let encHr = Arc::new(hash::NewReader(ctx.clone(), Box::new(hash::PlainReader(encBr)), encSize, "", "", encSize)?);
+        let encHr = Arc::new(hash::NewReader(&ctx.clone(), Box::new(hash::PlainReader(encBr)), encSize, "", "", encSize)?);
 
         let mut pReader = NewPutObjReader(hr);
         pReader.WithEncryption(encHr, &oek)?;
@@ -279,7 +279,7 @@ impl TierConfigMgr {
     }
 
     // Reload updates config by reloading remote tier config from config store.
-    pub async fn Reload(&self, ctx: &Context, objAPI: &dyn ObjectLayer) -> Result<()> {
+    pub async fn Reload(&self, ctx: &Ctx, objAPI: &dyn ObjectLayer) -> Result<()> {
         let newConfig = loadTierConfig(ctx, objAPI).await;
 
         let _g = self.RWMutex.write();
@@ -311,7 +311,7 @@ impl TierConfigMgr {
     }
 
     // Save saves tier configuration onto objAPI
-    pub async fn Save(&self, ctx: &Context, objAPI: &dyn ObjectLayer) -> Result<()> {
+    pub async fn Save(&self, ctx: &Ctx, objAPI: &dyn ObjectLayer) -> Result<()> {
         // if objAPI == nil { return PeerError::ServerNotInitialized } -- &dyn is never nil in Rust
 
         let (pr, opts) = globalTierConfigMgr.configReader(ctx).await?;
@@ -320,7 +320,7 @@ impl TierConfigMgr {
         Ok(())
     }
 
-    pub async fn refreshTierConfig(&self, ctx: &Context, objAPI: &dyn ObjectLayer) {
+    pub async fn refreshTierConfig(&self, ctx: &Ctx, objAPI: &dyn ObjectLayer) {
         const tierCfgRefresh: Duration = Duration::from_secs(15 * 60);
         let randInterval = || -> Duration {
             Duration::from_secs_f64(rand::random::<f64>() * 5.0)
@@ -346,7 +346,7 @@ impl TierConfigMgr {
     }
 
     // Init initializes tier configuration reading from objAPI
-    pub async fn Init(self: &Arc<Self>, ctx: &Context, objAPI: Arc<dyn ObjectLayer>) -> Result<()> {
+    pub async fn Init(self: &Arc<Self>, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) -> Result<()> {
         let err = self.Reload(ctx, &*objAPI).await;
         if globalIsDistErasure.load(std::sync::atomic::Ordering::SeqCst) {
             self.spawnRefresh(ctx, objAPI);
@@ -355,9 +355,9 @@ impl TierConfigMgr {
     }
 
     /// The periodic refresh of the tier config of a distributed setup, supervised: a panic restarts it.
-    fn spawnRefresh(self: &Arc<Self>, ctx: &Context, objAPI: Arc<dyn ObjectLayer>) {
+    fn spawnRefresh(self: &Arc<Self>, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) {
         let (config, c) = (self.clone(), ctx.clone());
-        spawn_supervised("tier config refresh", ctx.token.clone(), move || {
+        spawn_supervised("tier config refresh", ctx.to_token().clone(), move || {
             let (config, c, objAPI) = (config.clone(), c.clone(), objAPI.clone());
             async move { config.refreshTierConfig(&c, &*objAPI).await }
         });

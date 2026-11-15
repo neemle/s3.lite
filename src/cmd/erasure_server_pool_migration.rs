@@ -2,16 +2,15 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::vendor::errors; // Go stdlib errors: Is
-use crate::vendor::context;
 use crate::internal::http as xhttp;
 use crate::pkg::sync::errgroup;
 
 // Go ctx.Err(): the context here is a CancellationToken
-fn ctx_Err(ctx: &Context) -> Option<Error> {
+fn ctx_Err(ctx: &Ctx) -> Option<Error> {
     if ctx.is_cancelled() {
-        Some(context::Canceled.clone_err())
+        Some(anyhow::Error::from(s3lite_ctx::CtxError::Canceled))
     } else {
         None
     }
@@ -41,7 +40,7 @@ impl erasureObjects {
     // the ordinary read path can return it for inconsistent metadata. Only readable
     // per-drive metadata (or physical absence) proves progress for another walk.
     // The caller holds the object's writer lock while checking the source.
-    pub async fn countAbsentMigrationVersions(&self, ctx: &Context, bucket: &str, object: &str, versions: &[FileInfo]) -> Result<usize> {
+    pub async fn countAbsentMigrationVersions(&self, ctx: &Ctx, bucket: &str, object: &str, versions: &[FileInfo]) -> Result<usize> {
         if let Some(err) = ctx_Err(ctx) {
             return Err(err);
         }
@@ -162,7 +161,7 @@ impl erasureObjects {
 impl erasureServerPools {
     // countAbsentMigrationVersions checks ignored walk entries without authorizing
     // their deletion. A concurrent client delete may have uncovered child keys.
-    pub async fn countAbsentMigrationVersions(&self, ctx: &Context, bucket: &str, object: &str, source: usize, versions: &[FileInfo]) -> Result<usize> {
+    pub async fn countAbsentMigrationVersions(&self, ctx: &Ctx, bucket: &str, object: &str, source: usize, versions: &[FileInfo]) -> Result<usize> {
         if let Some(err) = ctx_Err(ctx) {
             return Err(err);
         }

@@ -13,7 +13,7 @@ use crate::internal::jwt as xjwt;
 use crate::internal::logger;
 use crate::internal::mcontext;
 use crate::pkg::policy;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
 use super::*;
 
@@ -95,11 +95,11 @@ pub fn setAuthMiddleware(h: http::Handler) -> http::Handler {
 // isPutActionAllowed - check if PUT operation is allowed on the resource, this
 // call verifies bucket policies and IAM policies, supports multi user
 // checks etc.
-pub async fn isPutActionAllowed(ctx: &Context, atype: authType, bucketName: &str, objectName: &str, r: &http::Request, action: policy::Action) -> APIErrorCode {
+pub async fn isPutActionAllowed(ctx: &Ctx, atype: authType, bucketName: &str, objectName: &str, r: &http::Request, action: policy::Action) -> APIErrorCode {
     isPutActionAllowedWithRequestTags(ctx, atype, bucketName, objectName, r, action, None).await
 }
 
-pub async fn isPutActionAllowedWithRequestTags(ctx: &Context, atype: authType, bucketName: &str, objectName: &str, r: &http::Request, action: policy::Action, requestTags: Option<&str>) -> APIErrorCode {
+pub async fn isPutActionAllowedWithRequestTags(ctx: &Ctx, atype: authType, bucketName: &str, objectName: &str, r: &http::Request, action: policy::Action, requestTags: Option<&str>) -> APIErrorCode {
     let mut cred = auth::Credentials::default();
     let mut owner = false;
     let mut s3Err = ErrNone;

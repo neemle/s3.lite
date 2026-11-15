@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use once_cell::sync::Lazy;
 use std::sync::atomic::Ordering;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::net_http as http;
 use crate::madmin;
@@ -179,7 +179,7 @@ pub fn getHostName(r: &http::Request) -> String {
 }
 
 // Proxy any request to an endpoint.
-pub async fn proxyRequest(ctx: &Context, w: &mut dyn xhttp::ResponseWriter, r: &mut http::Request, ep: ProxyEndpoint, returnErr: bool) -> bool {
+pub async fn proxyRequest(ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter, r: &mut http::Request, ep: ProxyEndpoint, returnErr: bool) -> bool {
     // Make sure we remove any existing headers before
     // proxying the request to another node.
     let keys: Vec<String> = w.Header().keys().cloned().collect();
@@ -226,7 +226,7 @@ pub async fn proxyRequest(ctx: &Context, w: &mut dyn xhttp::ResponseWriter, r: &
             return true;
         }
         Err(err) => {
-            if !errors::Is(&err, &context::Canceled) {
+            if !s3lite_ctx::is_canceled(&err) {
                 proxyLogIf(&GlobalContext, &err, &[]);
             }
             if returnErr {

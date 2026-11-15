@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 
 pub const sysCPUAvgIdle: &str = "avg_idle";
@@ -25,7 +25,7 @@ pub static sysCPUSystemMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaug
 pub static sysCPUUserMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(sysCPUUser, "CPU user time", &[]));
 
 /// loadCPUMetrics - `MetricsLoaderFn` for system CPU metrics.
-pub fn loadCPUMetrics(ctx: &Context, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
+pub fn loadCPUMetrics(ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
     let cpuMetrics = c.cpuMetrics.Get().unwrap_or_default();
 
     if let Some(LoadStat) = &cpuMetrics.LoadStat {

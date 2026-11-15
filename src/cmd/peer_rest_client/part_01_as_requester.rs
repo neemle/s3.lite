@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
-use crate::vendor::context;
+use s3lite_ctx::Ctx;
 use crate::vendor::net_url as url;
 use crate::madmin;
 use crate::internal::bucket::bandwidth;
@@ -80,9 +80,9 @@ pub fn newPeerRESTClient(peer: &xnet::Host, gridHost: &str) -> peerRESTClient {
     restClient.HealthCheckFn = Some(Arc::new(move || -> futures::future::BoxFuture<'static, bool> {
         let hc = healthClient.clone();
         Box::pin(async move {
-            let (ctx, cancel) = context::WithTimeout(&context::Background(), healthCheckTimeout);
-            let _defer = scopeguard::guard((), |_| cancel());
-            let (respBody, err) = match hc.Call(&ctx, peerRESTMethodHealth, &HashMap::new(), None, -1).await {
+            let ctx = Ctx::background().with_timeout(healthCheckTimeout);
+            let _defer = scopeguard::guard((), |_| ctx.cancel());
+            let (respBody, err) = match hc.Call(&ctx.to_token(), peerRESTMethodHealth, &HashMap::new(), None, -1).await {
                 Ok(b) => (Some(b), None),
                 Err(e) => (None, Some(e)),
             };
@@ -103,7 +103,7 @@ pub fn newPeerRESTClient(peer: &xnet::Host, gridHost: &str) -> peerRESTClient {
             // Lazy initialization of grid connection.
             // When we create this peer client, the grid connection is likely not yet initialized.
             if gridHostC == "" {
-                bugLogIf(&context::Background(), Some(&anyhow!("gridHost is empty for peer {}", peerStr)), &[&(peerStr.clone() + ":gridHost")]);
+                bugLogIf(&Ctx::background(), Some(&anyhow!("gridHost is empty for peer {}", peerStr)), &[&(peerStr.clone() + ":gridHost")]);
                 return None;
             }
             let gc = gridConn.load_full();
@@ -117,7 +117,7 @@ pub fn newPeerRESTClient(peer: &xnet::Host, gridHost: &str) -> peerRESTClient {
             let gm = gm.unwrap();
             let gc = gm.Connection(&gridHostC);
             if gc.is_none() {
-                bugLogIf(&context::Background(), Some(&anyhow!("gridHost {:?} not found for peer {}", gridHostC, peerStr)), &[&(peerStr.clone() + ":gridHost")]);
+                bugLogIf(&Ctx::background(), Some(&anyhow!("gridHost {:?} not found for peer {}", gridHostC, peerStr)), &[&(peerStr.clone() + ":gridHost")]);
                 return None;
             }
             gridConn.store(gc.clone());

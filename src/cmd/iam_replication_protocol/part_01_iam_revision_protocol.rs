@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 use crate::madmin;
 use crate::internal::http as xhttp;
 use crate::pkg::policy;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::net_http as http;
 use crate::vendor::net_url as url;
@@ -155,7 +155,7 @@ impl IAMStoreSys {
     }
 }
 
-pub async fn executeIAMRevisionRequest(ctx: &Context, client: &madmin::AdminClient, method: &str, batch: Option<&iamRevisionBatch>) -> (iamRevisionStatus, Result<()>) {
+pub async fn executeIAMRevisionRequest(ctx: &Ctx, client: &madmin::AdminClient, method: &str, batch: Option<&iamRevisionBatch>) -> (iamRevisionStatus, Result<()>) {
     let mut status = iamRevisionStatus::default();
     let mut content: Vec<u8> = Vec::new();
     if let Some(batch) = batch {
@@ -194,14 +194,16 @@ pub async fn executeIAMRevisionRequest(ctx: &Context, client: &madmin::AdminClie
     return (status, Ok(()));
 }
 
-#[derive(Default, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct iamRecordBoundaryKey {}
+/// Context value: records older than this boundary are revoked on apply.
+#[derive(Clone)]
+pub struct iamRecordBoundary(pub time::Time);
 
-#[derive(Default, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct iamGroupSnapshotKey {}
+/// Context marker: the group item is a full snapshot.
+#[derive(Clone, Copy)]
+pub struct iamGroupSnapshot;
 
 impl SiteReplicationSys {
-    pub async fn replicationItem(&self, ctx: &Context, item: madmin::SRIAMItem) -> (iamReplicationItem, Result<()>) {
+    pub async fn replicationItem(&self, ctx: &Ctx, item: madmin::SRIAMItem) -> (iamReplicationItem, Result<()>) {
         let c = self;
         let mut out = iamReplicationItem { SRIAMItem: item.clone(), ..Default::default() };
         let store = globalIAMSys.read().as_ref().unwrap().store();
@@ -321,11 +323,11 @@ impl SiteReplicationSys {
     }
 }
 
-pub async fn applyIAMReplicationItem(ctx: &Context, item: iamReplicationItem) -> Result<()> {
+pub async fn applyIAMReplicationItem(ctx: &Ctx, item: iamReplicationItem) -> Result<()> {
     let mut ctx = ctx.clone();
     if item.GroupInfo.is_some() {
         if item.GroupSnapshot {
-            ctx = context::WithValue(&ctx, iamGroupSnapshotKey {}, true);
+            ctx = ctx.with_value(iamGroupSnapshot);
         }
         // A nil map also explicitly denotes unknown legacy grants. Do not
         // turn an unrelated group edit into a new grant after a revocation.
@@ -335,7 +337,7 @@ pub async fn applyIAMReplicationItem(ctx: &Context, item: iamReplicationItem) ->
         if item.RevokedBefore.After(&item.UpdatedAt) {
             return Err(errSRInvalidRequest(anyhow::Error::new(RequestError::InvalidArgument)));
         }
-        ctx = context::WithValue(&ctx, iamRecordBoundaryKey {}, item.RevokedBefore.clone());
+        ctx = ctx.with_value(iamRecordBoundary(item.RevokedBefore.clone()));
     }
     let iamSys = globalIAMSys.read().as_ref().unwrap().clone();
     let ty = item.Type.as_str();

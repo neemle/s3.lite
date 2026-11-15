@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use s3lite_rt::supervisor::spawn_supervised;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::pkg::set;
 use crate::madmin;
@@ -20,7 +20,7 @@ use std::hash::Hasher;
 use super::*;
 
 // Initialize new set of erasure coded sets.
-pub async fn newErasureSets(ctx: &Context, endpoints: PoolEndpoints, storageDisks: Vec<Option<Arc<dyn StorageAPI>>>, format: formatErasureV3, defaultParityCount: usize, poolIdx: usize) -> Result<Arc<erasureSets>> {
+pub async fn newErasureSets(ctx: &Ctx, endpoints: PoolEndpoints, storageDisks: Vec<Option<Arc<dyn StorageAPI>>>, format: formatErasureV3, defaultParityCount: usize, poolIdx: usize) -> Result<Arc<erasureSets>> {
     let setCount = format.Erasure.Sets.len();
     let setDriveCount = format.Erasure.Sets[0].len();
 
@@ -152,7 +152,7 @@ pub async fn newErasureSets(ctx: &Context, endpoints: PoolEndpoints, storageDisk
     {
         let s = s.clone();
         let ctx = ctx.clone();
-        spawn_supervised("stale uploads cleanup", ctx.token.clone(), move || {
+        spawn_supervised("stale uploads cleanup", ctx.to_token().clone(), move || {
             let (s, ctx) = (s.clone(), ctx.clone());
             async move { s.cleanupStaleUploads(&ctx).await }
         });
@@ -162,7 +162,7 @@ pub async fn newErasureSets(ctx: &Context, endpoints: PoolEndpoints, storageDisk
     {
         let s = s.clone();
         let ctx = ctx.clone();
-        spawn_supervised("deleted objects cleanup", ctx.token.clone(), move || {
+        spawn_supervised("deleted objects cleanup", ctx.to_token().clone(), move || {
             let (s, ctx) = (s.clone(), ctx.clone());
             async move { s.cleanupDeletedObjects(&ctx).await }
         });
@@ -172,7 +172,7 @@ pub async fn newErasureSets(ctx: &Context, endpoints: PoolEndpoints, storageDisk
     if !globalIsTesting.load(std::sync::atomic::Ordering::SeqCst) {
         let s = s.clone();
         let ctx = ctx.clone();
-        spawn_supervised("monitor and connect endpoints", ctx.token.clone(), move || {
+        spawn_supervised("monitor and connect endpoints", ctx.to_token().clone(), move || {
             let (s, ctx) = (s.clone(), ctx.clone());
             s.monitorAndConnectEndpoints(ctx, defaultMonitorConnectEndpointInterval)
         });
@@ -185,13 +185,13 @@ impl erasureSets {
     // cleanup ".trash/" folder every 5m minutes with sufficient sleep cycles, between each
     // deletes a dynamic sleeper is used with a factor of 10 ratio with max delay between
     // deletes to be 2 seconds.
-    pub async fn cleanupDeletedObjects(&self, ctx: &Context) {
+    pub async fn cleanupDeletedObjects(&self, ctx: &Ctx) {
         let s = self;
         let mut timer = Box::pin(tokio::time::sleep(globalAPIConfig.getDeleteCleanupInterval()));
 
         loop {
             tokio::select! {
-                _ = ctx.Done() => {
+                _ = ctx.cancelled() => {
                     return;
                 }
                 _ = &mut timer => {
@@ -212,7 +212,7 @@ impl erasureSets {
         }
     }
 
-    pub async fn cleanupStaleUploads(&self, ctx: &Context) {
+    pub async fn cleanupStaleUploads(&self, ctx: &Ctx) {
         let s = self;
         let mut timer = Box::pin(tokio::time::sleep(globalAPIConfig.getStaleUploadsCleanupInterval()));
         let changed = staleUploadsCleanupIntervalChangedCh.1.clone();
@@ -220,7 +220,7 @@ impl erasureSets {
         loop {
             let mut rx = changed.lock().await;
             tokio::select! {
-                _ = ctx.Done() => {
+                _ = ctx.cancelled() => {
                     return;
                 }
                 _ = &mut timer => {
@@ -263,7 +263,7 @@ impl auditObjectOp {
 }
 
 // Add erasure set information to the current context
-pub fn auditObjectErasureSet(ctx: &Context, api: &str, object: &str, set: &erasureObjects) {
+pub fn auditObjectErasureSet(ctx: &Ctx, api: &str, object: &str, set: &erasureObjects) {
     if logger::AuditTargets().len() == 0 {
         return;
     }
@@ -298,7 +298,7 @@ impl erasureSets {
     }
 
     // StorageInfo - combines output of StorageInfo across all erasure coded object sets.
-    pub async fn StorageInfo(&self, ctx: &Context) -> StorageInfo {
+    pub async fn StorageInfo(&self, ctx: &Ctx) -> StorageInfo {
         let s = self;
         let mut storageInfo = madmin::StorageInfo::default();
 
@@ -313,7 +313,7 @@ impl erasureSets {
     }
 
     // StorageInfo - combines output of StorageInfo across all erasure coded object sets.
-    pub async fn LocalStorageInfo(&self, ctx: &Context, metrics: bool) -> StorageInfo {
+    pub async fn LocalStorageInfo(&self, ctx: &Ctx, metrics: bool) -> StorageInfo {
         let s = self;
         let mut storageInfo = StorageInfo::default();
 
@@ -329,7 +329,7 @@ impl erasureSets {
 
     // Shutdown shutsdown all erasure coded sets in parallel
     // returns error upon first error.
-    pub async fn Shutdown(&self, ctx: &Context) -> Result<()> {
+    pub async fn Shutdown(&self, ctx: &Ctx) -> Result<()> {
         let s = self;
         let futs = s.sets.iter().map(|set| async move { set.Shutdown(ctx).await });
         let errs: Vec<Result<()>> = futures::future::join_all(futs).await;

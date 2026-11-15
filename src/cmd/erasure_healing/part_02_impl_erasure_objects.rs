@@ -4,7 +4,7 @@ use crate::prelude::*;
 use once_cell::sync::Lazy;
 use chrono::{DateTime, Utc};
 use crate::madmin;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::io;
 use crate::internal::grid;
 use crate::internal::logger;
@@ -13,7 +13,7 @@ use super::*;
 
 impl erasureObjects {
     // Heals an object by re-writing corrupt/missing erasure blocks.
-    pub async fn healObject(&self, ctx: &Context, bucket: &str, object: &str, versionID: &str, opts: madmin::HealOpts) -> (madmin::HealResultItem, Option<Error>) {
+    pub async fn healObject(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str, opts: madmin::HealOpts) -> (madmin::HealResultItem, Option<Error>) {
         let mut opts = opts;
         let dryRun = opts.DryRun;
         let scanMode = opts.ScanMode;
@@ -41,7 +41,7 @@ impl erasureObjects {
         let mut lockHeld: Option<(Arc<dyn RWLocker>, LockContext)> = None; // lk / lkctx for the deferred Unlock
         let mut deferTmpID: Option<String> = None; // deferred er.deleteAll(.., tmpID)
         let mut deferredErr: Option<Error> = None;
-        let mut lockedCtx: Context = ctx.clone();
+        let mut lockedCtx: Ctx = ctx.clone();
         let mut lockFailed: Option<Error> = None;
 
         if !opts.NoLock {

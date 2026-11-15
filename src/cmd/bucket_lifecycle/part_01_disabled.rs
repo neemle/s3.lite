@@ -4,7 +4,7 @@ use crate::prelude::*;
 use std::any::Any;
 use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
 use tokio::sync::mpsc;
-use crate::vendor::context;
+use s3lite_ctx::Ctx;
 use crate::vendor::time;
 use xxhash_rust::xxh3::xxh3_64;
 use crate::madmin;
@@ -206,7 +206,7 @@ pub struct expiryState {
     // receivers are handed to Worker at creation time; the channel length is
     // computed from the sender capacity.
 
-    pub ctx: context::Context,
+    pub ctx: Ctx,
     pub objAPI: Arc<dyn ObjectLayer>,
 
     pub stats: expiryStats,
@@ -237,7 +237,7 @@ impl expiryState {
         }
         let wrkr = wrkr.unwrap();
         // select { case <-GlobalContext.Done(): case wrkr <- je: default: ... }
-        if GlobalContext.IsDone() {
+        if GlobalContext.is_cancelled() {
         } else if wrkr.try_send(Some(Box::new(je))).is_err() {
             self.stats.missedTierJournalTasks.fetch_add(1, Ordering::SeqCst);
         }
@@ -252,7 +252,7 @@ impl expiryState {
             return;
         }
         let wrkr = wrkr.unwrap();
-        if GlobalContext.IsDone() {
+        if GlobalContext.is_cancelled() {
         } else if wrkr.try_send(Some(Box::new(task))).is_err() {
             self.stats.missedFreeVersTasks.fetch_add(1, Ordering::SeqCst);
         }
@@ -267,7 +267,7 @@ impl expiryState {
             return;
         }
         let wrkr = wrkr.unwrap();
-        if GlobalContext.IsDone() {
+        if GlobalContext.is_cancelled() {
         } else if wrkr.try_send(Some(Box::new(task))).is_err() {
             self.stats.missedExpiryTasks.fetch_add(1, Ordering::SeqCst);
         }
@@ -289,7 +289,7 @@ impl expiryState {
             return;
         }
         let wrkr = wrkr.unwrap();
-        if GlobalContext.IsDone() {
+        if GlobalContext.is_cancelled() {
         } else if wrkr.try_send(Some(Box::new(task))).is_err() {
             self.stats.missedExpiryTasks.fetch_add(1, Ordering::SeqCst);
         }
@@ -302,7 +302,7 @@ pub static globalExpiryState: once_cell::sync::Lazy<parking_lot::RwLock<Option<A
 
 // newExpiryState creates an expiryState with buffered channels allocated for
 // each ILM expiry task type.
-pub fn newExpiryState(ctx: context::Context, objAPI: Arc<dyn ObjectLayer>, n: i32) -> Arc<expiryState> {
+pub fn newExpiryState(ctx: Ctx, objAPI: Arc<dyn ObjectLayer>, n: i32) -> Arc<expiryState> {
     let es = Arc::new(expiryState {
         mu: parking_lot::RwLock::new(()),
         workers: parking_lot::RwLock::new(None),

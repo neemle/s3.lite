@@ -6,7 +6,7 @@ use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
 use tokio_util::sync::CancellationToken;
 use base64::Engine as _;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
 use crate::madmin;
 use crate::s3_client as s3c;
@@ -60,7 +60,7 @@ impl ReplicationPool {
                     saveMRFToDisk(&p, &mut entries).await;
                     mTimer.set(tokio::time::sleep(mrfSaveInterval));
                 }
-                _ = p.ctx.Done() => {
+                _ = p.ctx.cancelled() => {
                     let _ = p.mrfStopCh.try_send(());
                     saveRx.lock().await.close(); // xioutil.SafeClose(p.mrfSaveCh)
                     // We try to save if possible, but we don't care beyond that.
@@ -96,7 +96,7 @@ impl ReplicationPool {
         }
 
         // select { case <-GlobalContext.Done(): return; case <-p.mrfStopCh: return; default: ... }
-        if GlobalContext.Err().is_some() {
+        if GlobalContext.err().is_some() {
             return;
         }
         if let Ok(mut rx) = p.mrfStopChRx.try_lock() {
@@ -111,7 +111,7 @@ impl ReplicationPool {
         }
     }
 
-    pub async fn persistToDrive(&self, ctx: &Context, v: MRFReplicateEntries) {
+    pub async fn persistToDrive(&self, ctx: &Ctx, v: MRFReplicateEntries) {
         // TODO(port): io.Pipe + msgp.Writer goroutine replaced by an in-memory buffer (4-byte header + msgpack body).
         let newReader = || -> std::io::Cursor<Vec<u8>> {
             // Initialize MRF meta header.
@@ -138,7 +138,7 @@ impl ReplicationPool {
     }
 
     /// save mrf entries to nodenamehex.bin
-    pub async fn saveMRFEntries(&self, ctx: &Context, entries: &HashMap<String, MRFReplicateEntry>) {
+    pub async fn saveMRFEntries(&self, ctx: &Ctx, entries: &HashMap<String, MRFReplicateEntry>) {
         let p = self;
         if !p.initialized() {
             return;
@@ -248,7 +248,7 @@ impl ReplicationPool {
                     }
                     pTimer.set(tokio::time::sleep(mrfQueueInterval));
                 }
-                _ = p.ctx.Done() => {
+                _ = p.ctx.cancelled() => {
                     return;
                 }
             }
@@ -271,13 +271,13 @@ impl ReplicationPool {
         tokio::spawn(async move {
             let p = p2;
             for (vID, e) in mrfRec.Entries.iter() {
-                let (ctx, cancel) = context::WithTimeout(&p.ctx, Duration::from_secs(1)); // Do not waste more than a second on this.
+                let ctx = p.ctx.with_timeout(Duration::from_secs(1)); // Do not waste more than a second on this.
 
                 let res = p.objLayer.GetObjectInfo(&ctx, &e.Bucket, &e.Object, ObjectOptions {
                     VersionID: vID.clone(),
                     ..Default::default()
                 }).await;
-                cancel();
+                ctx.cancel();
                 // TODO(port): Go returns the populated ObjectInfo together with the 405 error; Result<ObjectInfo> cannot carry both.
                 let (oi, err) = match res {
                     Ok(oi) => (oi, None),
@@ -305,7 +305,7 @@ impl ReplicationPool {
     }
 
     /// getMRF returns MRF entries for this node.
-    pub async fn getMRF(&self, ctx: &Context, bucket: &str) -> Result<tokio::sync::mpsc::Receiver<madmin::ReplicationMRF>> {
+    pub async fn getMRF(&self, ctx: &Ctx, bucket: &str) -> Result<tokio::sync::mpsc::Receiver<madmin::ReplicationMRF>> {
         let mrfRec = self.loadMRF().await?;
 
         let (mrfCh, mrfRx) = tokio::sync::mpsc::channel::<madmin::ReplicationMRF>(100);
@@ -326,7 +326,7 @@ impl ReplicationPool {
                         RetryCount: e.RetryCount,
                         ..Default::default()
                     }) => {}
-                    _ = ctx.Done() => {
+                    _ = ctx.cancelled() => {
                         return;
                     }
                 }

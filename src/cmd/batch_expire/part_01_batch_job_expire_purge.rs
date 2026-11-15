@@ -9,7 +9,7 @@ use futures::future::BoxFuture;
 use once_cell::sync::Lazy;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use crate::s3_client::pkg::tags;
 use crate::internal::bucket::versioning;
 use crate::vendor::net_http as http;
@@ -186,7 +186,7 @@ impl BatchJobExpireFilter {
             }
         } else {
             // we should never come here, Validate should have caught this.
-            batchLogOnceIf(&Context::default(), anyhow!("invalid filter type: {}", self.Type), &self.Type, &[]);
+            batchLogOnceIf(&Ctx::default(), anyhow!("invalid filter type: {}", self.Type), &self.Type, &[]);
             return false;
         }
 
@@ -333,7 +333,7 @@ impl BatchJobExpire {
     }
 
     // Notify notifies notification endpoint if configured regarding job failure or success.
-    pub async fn Notify(&self, ctx: &Context, body: Vec<u8>) -> Result<()> {
+    pub async fn Notify(&self, ctx: &Ctx, body: Vec<u8>) -> Result<()> {
         if self.NotificationCfg.Endpoint == "" {
             return Ok(());
         }

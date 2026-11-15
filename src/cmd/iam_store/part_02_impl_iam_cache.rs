@@ -13,7 +13,7 @@ use crate::internal::jwt;
 use crate::pkg::env;
 use crate::pkg::policy;
 use crate::pkg::sync::errgroup;
-use crate::vendor::context::{self, Context};
+use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::time;
 use crate::vendor::xsync;
@@ -74,8 +74,8 @@ impl iamCache {
 #[async_trait::async_trait]
 pub trait iamMappingLoader: Send + Sync {
     fn getUsersSysType(&self) -> UsersSysType;
-    async fn loadGroup(&self, ctx: &Context, group: &str, m: &mut HashMap<String, GroupInfo>) -> Result<()>;
-    async fn loadMappedPolicy(&self, ctx: &Context, name: &str, userType: IAMUserType, isGroup: bool, m: &xsync::MapOf<String, MappedPolicy>) -> Result<()>;
+    async fn loadGroup(&self, ctx: &Ctx, group: &str, m: &mut HashMap<String, GroupInfo>) -> Result<()>;
+    async fn loadMappedPolicy(&self, ctx: &Ctx, name: &str, userType: IAMUserType, isGroup: bool, m: &xsync::MapOf<String, MappedPolicy>) -> Result<()>;
 }
 
 impl iamCache {
@@ -119,7 +119,7 @@ impl iamCache {
         use futures::StreamExt;
         let this = self;
         let results: Vec<Result<Vec<String>>> = futures::stream::iter(0..groups.len()).map(move |index| async move {
-            let err = store.loadMappedPolicy(&context::TODO(), &groups[index], regUser, true, &this.iamGroupPolicyMap).await;
+            let err = store.loadMappedPolicy(&Ctx::background(), &groups[index], regUser, true, &this.iamGroupPolicyMap).await;
             if let Err(e) = &err {
                 if !s3lite_errkit::has(e, &IamError::NoSuchPolicy) {
                     return err.map(|_| Vec::new());
@@ -167,7 +167,7 @@ impl iamCache {
                     // shared (immutable) under the read lock, so the group is loaded into a scratch map instead and
                     // is not memoized; the next cache reload picks it up.
                     let mut loaded: HashMap<String, GroupInfo> = HashMap::new();
-                    store.loadGroup(&context::Background(), name, &mut loaded).await?;
+                    store.loadGroup(&Ctx::background(), name, &mut loaded).await?;
                     g = loaded.get(name).cloned();
                     if g.is_none() {
                         return Err(anyhow::Error::new(IamError::NoSuchGroup));
@@ -186,7 +186,7 @@ impl iamCache {
                 return Ok((policy.toSlice(), policy.UpdatedAt.clone()));
             }
             if !policyPresent {
-                if let Err(err) = store.loadMappedPolicy(&context::TODO(), name, regUser, true, &self.iamGroupPolicyMap).await {
+                if let Err(err) = store.loadMappedPolicy(&Ctx::background(), name, regUser, true, &self.iamGroupPolicyMap).await {
                     if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                         return Err(err);
                     }
@@ -207,7 +207,7 @@ impl iamCache {
             let (mut mp, ok) = self.cachedMappedPolicy(name, stsUser, false);
             if !ok {
                 // Attempt to load parent user mapping for STS accounts
-                if let Err(err) = store.loadMappedPolicy(&context::TODO(), name, stsUser, false, &self.iamSTSPolicyMap).await {
+                if let Err(err) = store.loadMappedPolicy(&Ctx::background(), name, stsUser, false, &self.iamSTSPolicyMap).await {
                     if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                         return Err(err);
                     }
@@ -236,7 +236,7 @@ impl iamCache {
             // passed here and we lookup the mapping in iamSTSPolicyMap.
             let (mut mp, mut ok) = self.cachedMappedPolicy(name, regUser, false);
             if !ok {
-                if let Err(err) = store.loadMappedPolicy(&context::TODO(), name, regUser, false, &self.iamUserPolicyMap).await {
+                if let Err(err) = store.loadMappedPolicy(&Ctx::background(), name, regUser, false, &self.iamUserPolicyMap).await {
                     if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                         return Err(err);
                     }
@@ -248,7 +248,7 @@ impl iamCache {
                     (mp, ok) = self.cachedMappedPolicy(name, stsUser, false);
                     if !ok {
                         // Attempt to load parent user mapping for STS accounts
-                        if let Err(err) = store.loadMappedPolicy(&context::TODO(), name, stsUser, false, &self.iamSTSPolicyMap).await {
+                        if let Err(err) = store.loadMappedPolicy(&Ctx::background(), name, stsUser, false, &self.iamSTSPolicyMap).await {
                             if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                                 return Err(err);
                             }
@@ -270,7 +270,7 @@ impl iamCache {
 
                 let (mut policy, ok) = self.cachedMappedPolicy(group, regUser, true);
                 if !ok {
-                    if let Err(err) = store.loadMappedPolicy(&context::TODO(), group, regUser, true, &self.iamGroupPolicyMap).await {
+                    if let Err(err) = store.loadMappedPolicy(&Ctx::background(), group, regUser, true, &self.iamGroupPolicyMap).await {
                         if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                             return Err(err);
                         }
@@ -298,7 +298,7 @@ impl iamCache {
 
             let (mut policy, ok) = self.cachedMappedPolicy(&group, regUser, true);
             if !ok {
-                if let Err(err) = store.loadMappedPolicy(&context::TODO(), &group, regUser, true, &self.iamGroupPolicyMap).await {
+                if let Err(err) = store.loadMappedPolicy(&Ctx::background(), &group, regUser, true, &self.iamGroupPolicyMap).await {
                     if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                         return Err(err);
                     }

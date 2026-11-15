@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 
-use crate::vendor::context::Context;
+use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 
 pub const memTotal: &str = "total";
@@ -25,7 +25,7 @@ pub static memSharedMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD
 pub static memAvailableMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(memAvailable, "Available memory on the node", &[]));
 
 /// loadMemoryMetrics - `MetricsLoaderFn` for node memory metrics.
-pub fn loadMemoryMetrics(ctx: &Context, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
+pub fn loadMemoryMetrics(ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
     let memMetrics = match c.memoryMetrics.Get() {
         Err(err) => {
             metricsLogIf(ctx, Some(&err), &[]);
