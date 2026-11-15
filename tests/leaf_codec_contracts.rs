@@ -5,7 +5,6 @@
 use std::io::{Read, Write};
 
 use s3lite::cmd::*;
-use s3lite::vendor::hash::Hash as _;
 
 fn hex_of(b: &[u8]) -> String {
     b.iter().map(|x| format!("{:02x}", x)).collect()

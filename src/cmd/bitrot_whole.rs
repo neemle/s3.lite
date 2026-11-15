@@ -3,7 +3,6 @@
 use super::*;
 use crate::prelude::*;
 use crate::vendor::context;
-use crate::vendor::hash;
 use crate::vendor::io;
 
 // Implementation to calculate bitrot for the whole file.
@@ -12,7 +11,7 @@ pub struct wholeBitrotWriter {
     pub volume: String,
     pub filePath: String,
     pub shardSize: i64, // This is the shard size of the erasure logic
-    pub Hash: Box<dyn hash::Hash>, // For bitrot hash (embedded hash.Hash)
+    pub Hash: BitrotHash, // For bitrot hash (embedded hash.Hash)
 }
 
 impl wholeBitrotWriter {

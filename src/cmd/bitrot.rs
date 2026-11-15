@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 use once_cell::sync::Lazy;
-use crate::vendor::hash;
+use digest::DynDigest;
 use crate::vendor::io;
 use crate::internal::hash::sha256;
 use crate::internal::ioutil as xioutil;
@@ -29,26 +29,78 @@ impl HighwayBitrot {
     }
 }
 
-impl hash::Hash for HighwayBitrot {
-    fn Write(&mut self, p: &[u8]) -> Result<usize> {
-        highway::HighwayHash::append(&mut self.h, p);
-        Ok(p.len())
+impl DynDigest for HighwayBitrot {
+    fn update(&mut self, data: &[u8]) {
+        highway::HighwayHash::append(&mut self.h, data);
     }
-    fn Sum(&self, b: &[u8]) -> Vec<u8> {
-        let mut out = b.to_vec();
-        for w in highway::HighwayHash::finalize256(self.h.clone()) {
-            out.extend_from_slice(&w.to_le_bytes());
+    fn finalize_into(self, buf: &mut [u8]) -> std::result::Result<(), digest::InvalidBufferSize> {
+        let mut me = self;
+        me.finalize_into_reset(buf)
+    }
+    fn finalize_into_reset(&mut self, out: &mut [u8]) -> std::result::Result<(), digest::InvalidBufferSize> {
+        if out.len() != 32 {
+            return Err(digest::InvalidBufferSize);
         }
-        out
+        for (chunk, w) in out.chunks_exact_mut(8).zip(highway::HighwayHash::finalize256(self.h.clone())) {
+            chunk.copy_from_slice(&w.to_le_bytes());
+        }
+        *self = HighwayBitrot::new();
+        Ok(())
     }
-    fn Reset(&mut self) {
+    fn reset(&mut self) {
         *self = HighwayBitrot::new();
     }
-    fn Size(&self) -> usize {
+    fn output_size(&self) -> usize {
         32
     }
-    fn BlockSize(&self) -> usize {
-        32
+    fn box_clone(&self) -> Box<dyn DynDigest> {
+        Box::new(self.clone())
+    }
+}
+
+/// BitrotHash is the streaming checksum of one bitrot algorithm. `Sum` leaves the running state untouched; the
+/// block size is only needed by the bitrot self test.
+pub struct BitrotHash {
+    digest: Box<dyn DynDigest + Send>,
+    blockSize: usize,
+}
+
+impl BitrotHash {
+    fn new(digest: Box<dyn DynDigest + Send>, blockSize: usize) -> Self {
+        BitrotHash { digest, blockSize }
+    }
+
+    /// Write adds more data to the running hash. It never fails.
+    pub fn Write(&mut self, p: &[u8]) -> Result<usize> {
+        self.digest.update(p);
+        Ok(p.len())
+    }
+
+    /// Sum appends the current hash to b and returns the resulting slice.
+    pub fn Sum(&self, b: &[u8]) -> Vec<u8> {
+        let mut out = b.to_vec();
+        out.extend_from_slice(&self.digest.box_clone().finalize());
+        out
+    }
+
+    pub fn Reset(&mut self) {
+        self.digest.reset();
+    }
+
+    pub fn Size(&self) -> usize {
+        self.digest.output_size()
+    }
+
+    pub fn BlockSize(&self) -> usize {
+        self.blockSize
+    }
+}
+
+// The hash is an io.Writer, so it can be the destination of io::Copy.
+#[async_trait::async_trait]
+impl io::Writer for BitrotHash {
+    async fn Write(&mut self, p: &[u8]) -> Result<usize> {
+        BitrotHash::Write(self, p)
     }
 }
 
@@ -63,16 +115,16 @@ pub static bitrotAlgorithms: Lazy<HashMap<BitrotAlgorithm, &'static str>> = Lazy
 
 impl BitrotAlgorithm {
     // New returns a new hash.Hash calculating the given bitrot algorithm.
-    pub fn New(&self) -> Box<dyn hash::Hash> {
+    pub fn New(&self) -> BitrotHash {
         let a = *self;
         if a == SHA256 {
-            Box::new(hash::DigestHash::<sha2::Sha256>::new(64))
+            BitrotHash::new(Box::new(sha2::Sha256::default()), 64)
         } else if a == BLAKE2b512 {
-            Box::new(hash::DigestHash::<blake2::Blake2b512>::new(128))
+            BitrotHash::new(Box::new(blake2::Blake2b512::default()), 128)
         } else if a == HighwayHash256 {
-            Box::new(HighwayBitrot::new())
+            BitrotHash::new(Box::new(HighwayBitrot::new()), 32)
         } else if a == HighwayHash256S {
-            Box::new(HighwayBitrot::new())
+            BitrotHash::new(Box::new(HighwayBitrot::new()), 32)
         } else {
             logger::CriticalIf(&GlobalContext, Some(anyhow!("Unsupported bitrot algorithm")), &[]);
             unreachable!() // Go returns nil here
@@ -196,7 +248,7 @@ pub fn bitrotShardFileSize(size: i64, shardSize: i64, algo: BitrotAlgorithm) -> 
 pub async fn bitrotVerify(r: &mut dyn io::Reader, wantSize: i64, partSize: i64, algo: BitrotAlgorithm, want: &[u8], mut shardSize: i64) -> Result<()> {
     if algo != HighwayHash256S {
         let mut h = algo.New();
-        match io::Copy(&mut *h, r).await {
+        match io::Copy(&mut h, r).await {
             Ok(n) if n == wantSize => {}
             _ => {
                 // Premature failure in reading the object, file is corrupt.
@@ -238,7 +290,7 @@ pub async fn bitrotVerify(r: &mut dyn io::Reader, wantSize: i64, partSize: i64, 
                 shardSize = left;
             }
 
-            let read = match io::CopyBuffer(&mut *h, &mut io::LimitReader(&mut *r, shardSize), &mut *bufp).await {
+            let read = match io::CopyBuffer(&mut h, &mut io::LimitReader(&mut *r, shardSize), &mut *bufp).await {
                 Ok(read) => read,
                 Err(_) => {
                     // Read's failed for object with right size, at different offsets.

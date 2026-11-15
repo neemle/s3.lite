@@ -25,7 +25,6 @@ pub mod gob;
 pub mod googleapi;
 pub mod gopsutil;
 pub mod gzhttp;
-pub mod hash;
 #[cfg(feature = "httptest")]
 pub mod httptest;
 pub mod io;

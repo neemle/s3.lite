@@ -332,14 +332,6 @@ impl Reader for (dyn std::io::Read + Send + Sync) {
     }
 }
 
-// hash.Hash is an io.Writer.
-#[async_trait]
-impl Writer for dyn super::super::hash::Hash {
-    async fn Write(&mut self, p: &[u8]) -> Result<usize> {
-        super::super::hash::Hash::Write(self, p)
-    }
-}
-
 #[async_trait]
 impl Writer for dyn super::super::net_http::ResponseWriter {
     async fn Write(&mut self, p: &[u8]) -> Result<usize> {

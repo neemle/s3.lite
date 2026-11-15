@@ -3,7 +3,6 @@
 use super::*;
 use crate::prelude::*;
 use crate::vendor::context;
-use crate::vendor::hash;
 use crate::vendor::io;
 use crate::vendor::sync::WaitGroup;
 use crate::internal::http as xhttp;
@@ -14,7 +13,7 @@ use crate::internal::ringbuffer;
 pub struct streamingBitrotWriter {
     pub iow: Box<dyn io::WriteCloser>,
     pub closeWithErr: Box<dyn Fn(Error) + Send + Sync>,
-    pub h: Box<dyn hash::Hash>,
+    pub h: BitrotHash,
     pub shardSize: i64,
     pub canClose: Option<Arc<WaitGroup>>,
     pub byteBuf: Option<Vec<u8>>,
@@ -163,7 +162,7 @@ pub struct streamingBitrotReader {
     pub filePath: String,
     pub tillOffset: i64,
     pub currOffset: i64,
-    pub h: Box<dyn hash::Hash>,
+    pub h: BitrotHash,
     pub shardSize: i64,
     pub hashBytes: Vec<u8>,
 }
