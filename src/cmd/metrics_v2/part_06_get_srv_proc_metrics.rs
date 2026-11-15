@@ -20,7 +20,6 @@ use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
 use crate::internal::mcontext;
 use crate::internal::rest;
-use crate::vendor::runtime;
 use crate::vendor::prometheus;
 use crate::vendor::client_model as dto;
 use crate::vendor::procfs;
@@ -33,7 +32,7 @@ pub fn getSrvProcMetrics() -> Arc<MetricsGroupV2> {
     };
     mg.RegisterRead(|ctx: crate::vendor::context::Context| async move {
         let mut metrics: Vec<MetricV2> = Vec::new();
-        if runtime::GOOS == globalWindowsOSName || runtime::GOOS == globalMacOSName {
+        if std::env::consts::OS == globalWindowsOSName || std::env::consts::OS == globalMacOSName {
             return metrics;
         }
 
@@ -184,7 +183,7 @@ pub fn getGoMetrics() -> Arc<MetricsGroupV2> {
         let mut metrics: Vec<MetricV2> = Vec::new();
         metrics.push(MetricV2 {
             Description: getSrvGORoutineCountMD(),
-            Value: runtime::NumGoroutine() as f64,
+            Value: tokio::runtime::Handle::try_current().map_or(1, |h| h.metrics().num_alive_tasks() + 1) as f64,
             ..Default::default()
         });
         return metrics;

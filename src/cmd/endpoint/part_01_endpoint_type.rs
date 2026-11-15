@@ -13,8 +13,6 @@ use crate::vendor::net;
 use crate::vendor::net_http as http;
 use crate::vendor::net_url as url;
 use crate::domain::kernel::pathx;
-use crate::vendor::runtime;
-use crate::vendor::strconv;
 use super::*;
 
 // EndpointType - enum for endpoint type.
@@ -204,7 +202,7 @@ pub fn NewEndpoint(arg: &str) -> Result<Endpoint> {
             }
             Ok((h, port)) => {
                 host = h;
-                let p = match strconv::Atoi(&port) {
+                let p = match port.parse::<isize>() {
                     Err(_) => return Err(anyhow!("invalid URL endpoint format: invalid port number")),
                     Ok(p) => p,
                 };
@@ -242,7 +240,7 @@ pub fn NewEndpoint(arg: &str) -> Result<Endpoint> {
         //
         // Another additional benefit here is that this style also
         // supports providing \\host\share support as well.
-        if runtime::GOOS == globalWindowsOSName {
+        if std::env::consts::OS == globalWindowsOSName {
             if pathx::volume_name(&u.Path[1..]) != "" {
                 u.Path = u.Path[1..].to_string();
             }

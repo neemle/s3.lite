@@ -10,8 +10,6 @@ use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
 use crate::vendor::os;
 use crate::domain::kernel::pathx;
-use crate::vendor::runtime;
-use crate::vendor::strings;
 use crate::vendor::jsoniter;
 use crate::madmin;
 use crate::internal::bucket::lifecycle;
@@ -81,7 +79,7 @@ impl xlStorage {
                     // for example such as someone is trying to
                     // upload an object such as `prefix/object/xl.meta`
                     // where `prefix/object` is already an object
-                    if isSysErrNotDir(&err) && runtime::GOOS != globalWindowsOSName {
+                    if isSysErrNotDir(&err) && std::env::consts::OS != globalWindowsOSName {
                         // NOTE: On windows the error happens at
                         // next line and returns appropriate error.
                         return Err(errFileAccessDenied.into());
@@ -160,10 +158,10 @@ impl xlStorage {
                         }
                     };
                     for entry in entries.iter() {
-                        if entry == xlStorageFormatFile || strings::HasSuffix(entry, slashSeparator) {
+                        if entry == xlStorageFormatFile || entry.ends_with(slashSeparator) {
                             continue;
                         }
-                        if strings::HasPrefix(entry, "part.") {
+                        if entry.starts_with("part.") {
                             legacyPreserved = true;
                             legacyEntries = entries.clone();
                             break;
@@ -189,7 +187,7 @@ impl xlStorage {
                         }
                         for entry in legacyEntries.iter() {
                             // Skip xl.meta renames further, also ignore any directories such as `legacyDataDir`
-                            if entry == xlStorageFormatFile || strings::HasSuffix(entry, slashSeparator) {
+                            if entry == xlStorageFormatFile || entry.ends_with(slashSeparator) {
                                 continue;
                             }
 

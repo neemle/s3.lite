@@ -9,9 +9,7 @@ use uuid::Uuid;
 use crate::vendor::context::{self, Context};
 use crate::vendor::os;
 use crate::domain::kernel::pathx;
-use crate::vendor::runtime;
-use crate::vendor::strings;
-use crate::vendor::humanize;
+use crate::domain::kernel::units;
 use crate::vendor::time;
 use crate::madmin;
 use crate::internal::bucket::lifecycle;
@@ -26,13 +24,13 @@ use super::*;
 pub const nullVersionID: &str = "null";
 
 // Small file threshold below which data accompanies metadata from storage layer.
-pub const smallFileThreshold: i64 = 128 * humanize::KiByte; // Optimized for NVMe/SSDs
+pub const smallFileThreshold: i64 = 128 * units::KIB; // Optimized for NVMe/SSDs
 
 // For hardrives it is possible to set this to a lower value to avoid any
 // spike in latency. But currently we are simply keeping it optimal for SSDs.
 
 // bigFileThreshold is the point where we add readahead to put operations.
-pub const bigFileThreshold: i64 = 128 * humanize::MiByte;
+pub const bigFileThreshold: i64 = 128 * units::MIB;
 
 // XL metadata file carries per object metadata.
 pub const xlStorageFormatFile: &str = "xl.meta";
@@ -57,9 +55,9 @@ pub fn isValidVolname(volname: &str) -> bool {
         return false;
     }
 
-    if runtime::GOOS == "windows" {
+    if std::env::consts::OS == "windows" {
         // Volname shouldn't have reserved characters in Windows.
-        return !strings::ContainsAny(volname, "\\:*?\\\"<>|");
+        return !volname.contains(['\\', ':', '*', '?', '"', '<', '>', '|']);
     }
 
     true
@@ -123,13 +121,13 @@ impl xlStorage {
 // checkPathLength - returns error if given path name length more than 255
 pub fn checkPathLength(pathName: &str) -> Result<()> {
     // Apple OS X path length is limited to 1016
-    if runtime::GOOS == "darwin" && pathName.len() > 1016 {
+    if std::env::consts::OS == globalMacOSName && pathName.len() > 1016 {
         return Err(errFileNameTooLong.into());
     }
 
     // Disallow more than 1024 characters on windows, there
     // are no known name_max limits on Windows.
-    if runtime::GOOS == "windows" && pathName.len() > 1024 {
+    if std::env::consts::OS == "windows" && pathName.len() > 1024 {
         return Err(errFileNameTooLong.into());
     }
 
@@ -148,7 +146,7 @@ pub fn checkPathLength(pathName: &str) -> Result<()> {
                 count = 0; // Reset
             }
             '\\' => {
-                if runtime::GOOS == globalWindowsOSName {
+                if std::env::consts::OS == globalWindowsOSName {
                     count = 0;
                 }
             }

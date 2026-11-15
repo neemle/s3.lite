@@ -14,7 +14,6 @@ use crate::vendor::net_http as http;
 use crate::vendor::context;
 use crate::vendor::net_url as url;
 use crate::domain::kernel::pathx;
-use crate::vendor::runtime;
 use crate::madmin;
 use crate::madmin::estream;
 use crate::madmin::logger::log;
@@ -107,7 +106,7 @@ impl adminAPIHandlers {
         let mode = getSrvMode();
         if updateURL == "" {
             updateURL = srvReleaseInfoURL.to_string();
-            if runtime::GOOS == globalWindowsOSName {
+            if std::env::consts::OS == globalWindowsOSName {
                 updateURL = srvReleaseWindowsInfoURL.to_string();
             }
         }

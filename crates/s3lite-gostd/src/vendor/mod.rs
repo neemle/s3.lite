@@ -57,7 +57,6 @@ pub mod prometheus;
 pub mod readahead;
 #[cfg(feature = "reedsolomon")]
 pub mod reedsolomon;
-pub mod runtime;
 pub mod s2;
 pub mod sarama;
 pub mod scram;

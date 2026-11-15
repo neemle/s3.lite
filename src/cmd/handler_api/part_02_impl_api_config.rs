@@ -2,7 +2,6 @@
 use super::super::*;
 use crate::prelude::*;
 use parking_lot::RwLock as PLRwLock;
-use crate::vendor::runtime;
 use crate::vendor::gopsutil::mem;
 use crate::internal::config::api;
 use crate::internal::http as xhttp;
@@ -34,7 +33,7 @@ impl apiConfig {
         let t = self.mu.read();
 
         if t.transitionWorkers <= 0 {
-            return runtime::GOMAXPROCS(0) / 2;
+            return (std::thread::available_parallelism().map_or(1, |n| n.get()) / 2) as isize;
         }
 
         return t.transitionWorkers as isize;

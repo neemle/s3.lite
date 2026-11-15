@@ -9,8 +9,6 @@ use uuid::Uuid;
 use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
 use crate::domain::kernel::pathx;
-use crate::vendor::runtime;
-use crate::vendor::strings;
 use crate::madmin;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::replication;
@@ -63,7 +61,7 @@ impl xlStorage {
 
         let bp = pathx::clean(basePath); // do not override basepath / or deletePath /
         let dp = pathx::clean(deletePath);
-        if !strings::HasPrefix(&dp, &bp) || dp == bp {
+        if !dp.starts_with(&bp) || dp == bp {
             return Ok(());
         }
 
@@ -81,7 +79,7 @@ impl xlStorage {
                     return Err(errFileNotFound.into());
                 }
                 // if we have .DS_Store only on macOS
-                if runtime::GOOS == globalMacOSName {
+                if std::env::consts::OS == globalMacOSName {
                     let storeFilePath = pathJoin(&[deletePath, ".DS_Store"]);
                     let err = Stat(&storeFilePath);
                     // .DS_Store exists
@@ -170,5 +168,5 @@ impl xlStorage {
 }
 
 pub fn skipAccessChecks(volume: &str) -> bool {
-    strings::HasPrefix(volume, sysMetaBucket)
+    volume.starts_with(sysMetaBucket)
 }

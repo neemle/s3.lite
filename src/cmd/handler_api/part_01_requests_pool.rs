@@ -3,8 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use parking_lot::RwLock as PLRwLock;
 use crate::vendor::net_http as http;
-use crate::vendor::humanize;
-use crate::vendor::runtime;
+use crate::domain::kernel::units;
 use crate::vendor::gopsutil::mem;
 use crate::internal::config::api;
 use crate::pkg::time::SignedDuration;
@@ -85,7 +84,7 @@ pub fn cgroupMemLimit() -> u64 {
             return 0;
         }
     };
-    if limit >= (100 * humanize::TiByte) as u64 {
+    if limit >= (100 * units::TIB) as u64 {
         // No limit set, or unreasonably high. Ignore
         return 0;
     }
@@ -95,7 +94,7 @@ pub fn cgroupMemLimit() -> u64 {
 pub fn availableMemory() -> u64 {
     let mut available: u64 = 2048 * (blockSizeV2 as u64) * 2; // Default to 4 GiB when we can't find the limits.
 
-    if runtime::GOOS == "linux" {
+    if std::env::consts::OS == "linux" {
         // Honor cgroup limits if set.
         let limit = cgroupMemLimit();
         if limit > 0 {
