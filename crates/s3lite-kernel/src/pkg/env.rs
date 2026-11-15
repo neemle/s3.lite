@@ -76,7 +76,7 @@ pub fn GetDuration(key: &str, defaultValue: Duration) -> Result<Duration> {
     if v.is_empty() {
         return Ok(defaultValue);
     }
-    use crate::domain::kernel::goduration::{parse_duration_go, LIMIT_STD};
+    use s3lite_time::go_syntax::{parse_duration_go, LIMIT_STD};
     let ns = parse_duration_go(&v, LIMIT_STD, false, "time: ").map_err(|e| anyhow!("{}", e))?;
     if ns < 0 {
         return Err(anyhow!("time: negative duration {:?} is not representable", v));

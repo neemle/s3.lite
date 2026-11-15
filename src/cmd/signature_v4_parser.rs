@@ -250,14 +250,14 @@ pub fn parsePreSignV4(query: &url::Values, region: &str, stype: serviceType) -> 
 
     // Save expires in native time.Duration.
     let expiresStr = query.Get(xhttp::AmzExpires) + "s";
-    let expires = match crate::pkg::time::ParseSignedDuration(&expiresStr) {
+    let expires = match s3lite_time::parse_signed_duration(&expiresStr) {
         Ok(d) => d,
         Err(_) => return (psv, ErrMalformedExpires),
     };
-    if expires.IsNegative() {
+    if expires.is_negative() {
         return (psv, ErrNegativeExpires);
     }
-    preSignV4Values.Expires = expires.Std();
+    preSignV4Values.Expires = expires.to_std();
 
     // Check if Expiry time is less than 7 days (value in seconds).
     if preSignV4Values.Expires.as_secs_f64() > 604800.0 {

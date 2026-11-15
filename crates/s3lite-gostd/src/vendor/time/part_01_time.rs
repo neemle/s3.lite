@@ -194,11 +194,6 @@ pub trait GoDuration: DurationLike {
 impl GoDuration for std::time::Duration {}
 impl GoDuration for chrono::Duration {}
 
-/// Duration.String() -- `1h2m3.5s`, `1.5ms`, `0s`, ...  Accepts std/chrono durations or i64 nanoseconds.
-pub fn DurationString<D: DurationLike>(d: D) -> String {
-    duration_string_nanos(d.to_nanos())
-}
-
 pub(super) fn duration_string_nanos(n: i128) -> String {
     let neg = n < 0;
     let u: u128 = n.unsigned_abs();
@@ -258,15 +253,6 @@ pub(super) fn fmt_frac(v: u128, div: u128) -> String {
     };
     let f = format!("{:0width$}", rem, width = digits);
     format!("{}.{}", whole, f.trim_end_matches('0'))
-}
-
-/// time.ParseDuration (exact port, see go_parse_duration). std::time::Duration is unsigned: a negative result is an error.
-pub fn ParseDuration(s: &str) -> Result<Duration> {
-    let ns = crate::domain::kernel::goduration::parse_duration_go(s, crate::domain::kernel::goduration::LIMIT_STD, false, "time: ").map_err(|e| anyhow!("{}", e))?;
-    if ns < 0 {
-        return Err(anyhow!("time: negative duration {:?} is not representable", s));
-    }
-    Ok(Duration::new((ns / 1_000_000_000) as u64, (ns % 1_000_000_000) as u32))
 }
 
 /// time.Duration.Round as a free function (`time::Round(d, m)`).

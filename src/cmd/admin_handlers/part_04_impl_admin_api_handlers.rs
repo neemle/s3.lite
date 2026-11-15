@@ -242,9 +242,9 @@ impl adminAPIHandlers {
         let mut duration = Duration::from_secs(60);
         let dstr = r.Form.Get("duration");
         if dstr != "" {
-            match crate::pkg::time::ParseSignedDuration(&dstr) {
+            match s3lite_time::parse_signed_duration(&dstr) {
                 // Go takes a negative duration as it is; as std duration it is "no time", like zero
-                Ok(d) => duration = d.Std(),
+                Ok(d) => duration = d.to_std(),
                 Err(err) => {
                     writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrInvalidRequest), &r.URL);
                     return;

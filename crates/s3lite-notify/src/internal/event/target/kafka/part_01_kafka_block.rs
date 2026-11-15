@@ -183,7 +183,7 @@ pub struct KafkaArgs {
     pub Version: String,
     #[serde(rename = "batchSize")]
     pub BatchSize: u32,
-    #[serde(rename = "batchCommitTimeout", with = "crate::vendor::time::go_duration")]
+    #[serde(rename = "batchCommitTimeout", with = "s3lite_time::go_duration")]
     pub BatchCommitTimeout: Duration,
     #[serde(rename = "tls")]
     pub TLS: KafkaArgsTLS,

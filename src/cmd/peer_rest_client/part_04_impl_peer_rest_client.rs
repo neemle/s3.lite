@@ -103,7 +103,7 @@ impl peerRESTClient {
         let mut values = url::Values::default();
         values.Set(peerRESTSize, &opts.objectSize.to_string());
         values.Set(peerRESTConcurrent, &opts.concurrency.to_string());
-        values.Set(peerRESTDuration, &time::DurationString(opts.duration));
+        values.Set(peerRESTDuration, &s3lite_time::duration_string(opts.duration));
         values.Set(peerRESTStorageClass, &opts.storageClass);
         values.Set(peerRESTBucket, &opts.bucketName);
         values.Set(peerRESTEnableSha256, &opts.enableSha256.to_string());
@@ -172,7 +172,7 @@ impl peerRESTClient {
     // Netperf - To initiate netperf on peer
     pub async fn Netperf(&self, ctx: &grid::Ctx, duration: Duration) -> Result<madmin::NetperfNodeResult> {
         let mut values = url::Values::default();
-        values.Set(peerRESTDuration, &time::DurationString(duration));
+        values.Set(peerRESTDuration, &s3lite_time::duration_string(duration));
         let mut respBody = self.callWithContext(&grid::Ctx::default(), peerRESTMethodNetperf, Some(values), None, -1).await?;
         let result = gob::NewDecoder(&mut *respBody).Decode::<madmin::NetperfNodeResult>();
         xhttp::DrainBody(Some(respBody));

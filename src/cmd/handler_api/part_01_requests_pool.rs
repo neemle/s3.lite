@@ -6,7 +6,7 @@ use crate::vendor::net_http as http;
 use crate::domain::kernel::units;
 use crate::vendor::gopsutil::mem;
 use crate::internal::config::api;
-use crate::pkg::time::SignedDuration;
+use s3lite_time::SignedDuration;
 use crate::internal::http as xhttp;
 use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
@@ -254,7 +254,7 @@ impl apiConfig {
         }
 
         // a negative interval is a timer that fires at once, like the zero std duration
-        return t.staleUploadsCleanupInterval.Std();
+        return t.staleUploadsCleanupInterval.to_std();
     }
 
     pub fn getStaleUploadsExpiry(&self) -> Duration {
@@ -265,7 +265,7 @@ impl apiConfig {
         }
 
         // every age is above a negative expiry, as it is above the zero std duration
-        return t.staleUploadsExpiry.Std();
+        return t.staleUploadsExpiry.to_std();
     }
 
     pub fn getDeleteCleanupInterval(&self) -> Duration {
@@ -275,7 +275,7 @@ impl apiConfig {
             return Duration::from_secs(5 * 60); // every 5 minutes
         }
 
-        return t.deleteCleanupInterval.Std();
+        return t.deleteCleanupInterval.to_std();
     }
 
     pub fn getClusterDeadline(&self) -> Duration {
@@ -286,7 +286,7 @@ impl apiConfig {
         }
 
         // a negative deadline is already over
-        return t.clusterDeadline.StdDeadline();
+        return t.clusterDeadline.to_std_deadline();
     }
 
     pub fn getRequestsPoolCapacity(&self) -> isize {

@@ -183,7 +183,7 @@ fn durations_match_go() {
                 }
             }
         };
-        if let Some(m) = norm(gotime::ParseDuration(s), &r["std"]) {
+        if let Some(m) = norm(s3lite_time::parse_duration(s), &r["std"]) {
             bad.push(format!("time.ParseDuration({:?}): {}", s, m));
         }
         if let Some(m) = norm(xtime::ParseDuration(s).map(|d| d.D()), &r["xt"]) {
@@ -193,7 +193,7 @@ fn durations_match_go() {
     for r in fx["string"].as_array().unwrap() {
         let n = r[0].as_i64().unwrap() as u64;
         let d = std::time::Duration::from_nanos(n);
-        let got = gotime::DurationString(d);
+        let got = s3lite_time::duration_string(d);
         if got != r[1].as_str().unwrap() {
             bad.push(format!("Duration({}).String(): rust {} go {}", n, got, r[1]));
         }

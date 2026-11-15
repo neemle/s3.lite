@@ -1,0 +1,18 @@
+[package]
+name = "s3lite-time"
+description = "Go-syntax durations (ParseDuration text, signed arithmetic) and the serde forms Go wrote on disk; rank R0"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+anyhow = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

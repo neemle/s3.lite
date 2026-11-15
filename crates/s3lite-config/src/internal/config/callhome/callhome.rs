@@ -4,7 +4,7 @@ use super::*;
 use crate::prelude::*;
 use crate::internal::config;
 use crate::pkg::env;
-use crate::pkg::time::{ParseSignedDuration, SignedDuration};
+use s3lite_time::{parse_signed_duration, SignedDuration};
 
 // Callhome related keys
 pub const Enable: &str = "enable";
@@ -60,7 +60,7 @@ impl Config {
         }
 
         // a negative frequency is a timer that fires at once, as is zero for the std duration
-        self.Frequency.Std()
+        self.Frequency.to_std()
     }
 
     // Update updates new callhome frequency
@@ -80,7 +80,7 @@ pub fn LookupConfig(kvs: &config::KVS) -> Result<Config> {
 
     cfg.Enable = env::Get(config::EnvSrvCallhomeEnable,
         &kvs.GetWithDefault(Enable, &DefaultKVS)) == config::EnableOn;
-    cfg.Frequency = ParseSignedDuration(&env::Get(config::EnvSrvCallhomeFrequency,
+    cfg.Frequency = parse_signed_duration(&env::Get(config::EnvSrvCallhomeFrequency,
         &kvs.GetWithDefault(Frequency, &DefaultKVS)))?;
     Ok(cfg)
 }

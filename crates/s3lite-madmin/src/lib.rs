@@ -52,7 +52,7 @@ pub(crate) mod internal {
     pub use s3lite_kernel::internal::ioutil;
 }
 pub(crate) mod pkg {
-    pub use s3lite_kernel::domain::kernel::{set, time};
+    pub use s3lite_kernel::domain::kernel::set;
 }
 mod prelude;
 

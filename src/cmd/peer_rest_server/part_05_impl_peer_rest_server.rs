@@ -178,8 +178,8 @@ impl peerRESTServer {
             Err(_) => 32,
         };
 
-        let duration = match crate::pkg::time::ParseSignedDuration(&durationStr) {
-            Ok(v) => v.Std(),
+        let duration = match s3lite_time::parse_signed_duration(&durationStr) {
+            Ok(v) => v.to_std(),
             Err(_) => Duration::from_secs(10),
         };
 
@@ -332,8 +332,8 @@ impl peerRESTServer {
         }
 
         let durationStr = r.Form.Get(peerRESTDuration);
-        let mut duration = match crate::pkg::time::ParseSignedDuration(&durationStr) {
-            Ok(v) if v.Seconds() != 0.0 => v.Std(),
+        let mut duration = match s3lite_time::parse_signed_duration(&durationStr) {
+            Ok(v) if v.as_secs_f64() != 0.0 => v.to_std(),
             _ => Duration::from_secs(10),
         };
         let result = netperf(&r.Context(), time::Round(duration, Duration::from_secs(1))).await;

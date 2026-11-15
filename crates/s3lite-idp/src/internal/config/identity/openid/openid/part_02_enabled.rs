@@ -122,8 +122,8 @@ impl Config {
 pub fn GetDefaultExpiration(dsecs: &str) -> Result<Duration> {
     let timeout = env::Get(config::EnvSrvStsDuration, "");
     // a negative duration is below MinExpiration like zero, the range check below rejects both
-    let mut defaultExpiryDuration = match crate::pkg::time::ParseSignedDuration(&timeout) {
-        Ok(d) => d.Std(),
+    let mut defaultExpiryDuration = match s3lite_time::parse_signed_duration(&timeout) {
+        Ok(d) => d.to_std(),
         Err(_) => Duration::from_secs(3600), // time.Hour
     };
     if timeout == "" && dsecs != "" {

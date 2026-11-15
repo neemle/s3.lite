@@ -24,7 +24,7 @@ pub mod trie;
 pub mod words;
 pub mod xtime;
 // Go time shims live in s3lite-gostd (R0); the old paths keep resolving.
-pub use s3lite_gostd::domain::kernel::{goduration, gotime, time};
+pub use s3lite_gostd::domain::kernel::gotime;
 pub mod ellipses;
 pub mod workers;
 pub mod randreader;

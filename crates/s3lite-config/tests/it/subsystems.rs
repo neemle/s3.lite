@@ -1,7 +1,7 @@
 //! `callhome`, `compress`, `drive`, `heal`, `ilm`, `scanner`, `subnet` and `server`: defaults, overrides and errors.
 use crate::common::{clean, env_with, kvs};
 use s3lite_config::internal::config::{self, callhome, compress, drive, heal, ilm, scanner, subnet, KVS};
-use s3lite_gostd::domain::kernel::time::SignedDuration;
+use s3lite_time::SignedDuration;
 use std::time::Duration;
 
 fn with(base: &KVS, pairs: &[(&str, &str)]) -> KVS {

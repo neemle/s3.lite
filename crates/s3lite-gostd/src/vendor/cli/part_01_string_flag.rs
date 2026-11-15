@@ -145,7 +145,7 @@ impl Flag {
             }),
             Flag::Duration(_) | Flag::DurationFlag(_) => {
                 // flag.durationValue.Set: every ParseDuration error is "parse error"
-                FlagValue::Dur(ParseDuration(s).map_err(|_| anyhow!("invalid value {} for flag -{}: parse error", crate::domain::kernel::time::GoQuote(s), self.GetName()))?)
+                FlagValue::Dur(ParseDuration(s).map_err(|_| anyhow!("invalid value {} for flag -{}: parse error", s3lite_time::go_syntax::quote(s), self.GetName()))?)
             }
             Flag::StringSlice(_) | Flag::StringSliceFlag(_) => {
                 let mut v = match prev {
@@ -178,7 +178,7 @@ impl std::fmt::Display for Flag {
 /// value is a duration like any other (a timeout that is already over, which std durations cannot hold: the smallest positive
 /// one stands for it).
 pub fn ParseDuration(s: &str) -> Result<Duration> {
-    crate::domain::kernel::time::ParseSignedDuration(s).map(|d| d.StdDeadline())
+    s3lite_time::parse_signed_duration(s).map(|d| d.to_std_deadline())
 }
 
 // ---------------------------------------------------------------------------------------------

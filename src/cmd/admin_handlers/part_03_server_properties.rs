@@ -146,7 +146,7 @@ impl adminAPIHandlers {
         }
         const defaultMetricsInterval: Duration = Duration::from_secs(1);
 
-        let mut interval = match time::ParseDuration(&r.Form.Get("interval")) {
+        let mut interval = match s3lite_time::parse_duration(&r.Form.Get("interval")) {
             Ok(i) if i >= Duration::from_secs(1) => i,
             _ => defaultMetricsInterval,
         };

@@ -5086,6 +5086,7 @@ dependencies = [
  "s3lite-s3select",
  "s3lite-sio",
  "s3lite-sysio",
+ "s3lite-time",
  "s3lite-types",
  "scopeguard",
  "sd-notify",
@@ -5200,6 +5201,7 @@ dependencies = [
  "s3lite-rt",
  "s3lite-s3client",
  "s3lite-testkit",
+ "s3lite-time",
  "serde",
  "serde_json",
  "serde_yaml",
@@ -5374,6 +5376,7 @@ dependencies = [
  "s3lite-rt",
  "s3lite-sysio",
  "s3lite-testkit",
+ "s3lite-time",
  "serde",
  "serde_json",
  "serde_yaml",
@@ -5492,6 +5495,7 @@ dependencies = [
  "s3lite-policy",
  "s3lite-s3client",
  "s3lite-testkit",
+ "s3lite-time",
  "serde",
  "serde_json",
  "sha1 0.10.7",
@@ -5528,6 +5532,7 @@ dependencies = [
  "s3lite-rt",
  "s3lite-sysio",
  "s3lite-testkit",
+ "s3lite-time",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -5602,6 +5607,7 @@ dependencies = [
  "s3lite-madmin",
  "s3lite-rt",
  "s3lite-testkit",
+ "s3lite-time",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -5633,6 +5639,7 @@ dependencies = [
  "s3lite-s3client",
  "s3lite-sio",
  "s3lite-testkit",
+ "s3lite-time",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -5677,6 +5684,7 @@ dependencies = [
  "s3lite-logger",
  "s3lite-rt",
  "s3lite-testkit",
+ "s3lite-time",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -5834,6 +5842,15 @@ name = "s3lite-testkit"
 version = "0.0.1"
 
 [[package]]
+name = "s3lite-time"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "s3lite-types"
 version = "0.0.1"
 dependencies = [
@@ -5877,6 +5894,7 @@ dependencies = [
  "s3lite-sio",
  "s3lite-sysio",
  "s3lite-testkit",
+ "s3lite-time",
  "serde",
  "serde-big-array",
  "serde_json",

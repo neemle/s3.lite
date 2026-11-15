@@ -98,7 +98,7 @@ pub fn objectSpeedTest(ctx: &Ctx, opts: speedTestOpts) -> mpsc::Receiver<madmin:
                     if throughputHighestResults[i].Downloads == 0 && opts.concurrencyStart == concurrency {
                         errStr = format!(
                             "no results for downloads upon first attempt, concurrency {} and duration {}",
-                            opts.concurrencyStart, crate::domain::kernel::time::DurationString(opts.duration)
+                            opts.concurrencyStart, s3lite_time::duration_string(opts.duration)
                         );
                     }
 
@@ -106,7 +106,7 @@ pub fn objectSpeedTest(ctx: &Ctx, opts: speedTestOpts) -> mpsc::Receiver<madmin:
                     if throughputHighestResults[i].Uploads == 0 && opts.concurrencyStart == concurrency {
                         errStr = format!(
                             "no results for uploads upon first attempt, concurrency {} and duration {}",
-                            opts.concurrencyStart, crate::domain::kernel::time::DurationString(opts.duration)
+                            opts.concurrencyStart, s3lite_time::duration_string(opts.duration)
                         );
                     }
 

@@ -1,7 +1,7 @@
 //! `api`, `batch` and `browser` sub-systems: defaults, KV overrides, env overrides, validation errors.
 use crate::common::{clean, env_with, kvs};
 use s3lite_config::internal::config::{api, batch, browser, KVS};
-use s3lite_gostd::domain::kernel::time::SignedDuration;
+use s3lite_time::SignedDuration;
 use std::time::Duration;
 
 fn with(base: &KVS, pairs: &[(&str, &str)]) -> KVS {

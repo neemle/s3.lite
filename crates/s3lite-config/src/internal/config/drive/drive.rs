@@ -65,7 +65,7 @@ pub fn LookupConfig(kvs: &config::KVS) -> Result<Config> {
     if d == "" {
         cfg.MaxTimeout = Duration::from_secs(30);
     } else {
-        let dur = crate::pkg::time::ParseDuration(&d).unwrap_or(Duration::ZERO);
+        let dur = s3lite_time::parse_duration(&d).unwrap_or(Duration::ZERO);
         if dur < Duration::from_secs(1) {
             cfg.MaxTimeout = Duration::from_secs(30);
         } else {
@@ -84,7 +84,7 @@ pub fn getMaxTimeout(t: Duration) -> Duration {
     if d == "" {
         return Duration::from_secs(30);
     }
-    let dur = crate::pkg::time::ParseDuration(&d).unwrap_or(Duration::ZERO);
+    let dur = s3lite_time::parse_duration(&d).unwrap_or(Duration::ZERO);
     if dur < Duration::from_secs(1) {
         return Duration::from_secs(30);
     }

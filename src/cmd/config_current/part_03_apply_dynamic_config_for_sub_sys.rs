@@ -79,7 +79,7 @@ pub async fn applyDynamicConfigForSubSys(ctx: &Ctx, objAPI: Option<&dyn ObjectLa
             };
 
             globalAPIConfig.init(apiConfig.clone(), &setDriveCounts.iter().map(|x| *x as isize).collect::<Vec<isize>>(), objAPI.Legacy());
-            setRemoteInstanceTransport(Arc::new(NewHTTPTransportWithTimeout(apiConfig.RemoteTransportDeadline.StdDeadline())));
+            setRemoteInstanceTransport(Arc::new(NewHTTPTransportWithTimeout(apiConfig.RemoteTransportDeadline.to_std_deadline())));
         }
         config::CompressionSubSys => {
             let cmpCfg = match compress::LookupConfig(s.kv(config::CompressionSubSys, config::Default)) {

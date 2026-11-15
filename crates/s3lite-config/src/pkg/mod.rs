@@ -4,5 +4,5 @@
 
 pub mod console;
 pub mod quick;
-pub(crate) use s3lite_kernel::domain::kernel::{net, time};
+pub(crate) use s3lite_kernel::domain::kernel::net;
 pub(crate) use s3lite_kernel::pkg::env;

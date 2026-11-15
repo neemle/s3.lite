@@ -1,4 +1,4 @@
-//! serde adapter for a Go `time.Duration` JSON field (`#[serde(with = "crate::vendor::time::go_duration")]`).
+//! serde adapter for a Go `time.Duration` JSON field (`#[serde(with = "s3lite_time::go_duration")]`).
 //!
 //! Go marshals a time.Duration as an integer count of nanoseconds (the pre-KV config.json of old releases holds the Kafka
 //! batch commit timeout and the MQTT reconnect / keep alive intervals this way). std's Duration is a {secs, nanos}

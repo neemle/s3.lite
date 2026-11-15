@@ -24,6 +24,7 @@ nsq = []
 [dependencies]
 s3lite-rt = { path = "../s3lite-rt" }
 s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
+s3lite-time = { path = "../s3lite-time" }
 s3lite-ctx = { path = "../s3lite-ctx" }
 s3lite-kernel = { path = "../s3lite-kernel" }
 s3lite-config = { path = "../s3lite-config" }

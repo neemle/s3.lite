@@ -272,7 +272,7 @@ impl Connection {
         }
         if gotState != StateConnecting {
             // Don't print error on first attempt, and after that only once per hour.
-            let sleepText = crate::domain::kernel::time::DurationString(Duration::from_millis(sleep.as_secs_f64().mul_add(1000.0, 0.5) as u64));
+            let sleepText = s3lite_time::duration_string(Duration::from_millis(sleep.as_secs_f64().mul_add(1000.0, 0.5) as u64));
             let errType = crate::internal::http::goErrType(&err);
             gridLogOnceIf(&self.ctx, anyhow!("grid: {} re-connecting to {}: {} ({}) Sleeping {} ({})", self.Local, self.Remote, err, errType, sleepText, gotState), &self.Remote);
         }

@@ -52,9 +52,9 @@ pub struct MQTTArgs {
     pub User: String,
     #[serde(rename = "password")]
     pub Password: String,
-    #[serde(rename = "reconnectInterval", with = "crate::vendor::time::go_duration")]
+    #[serde(rename = "reconnectInterval", with = "s3lite_time::go_duration")]
     pub MaxReconnectInterval: Duration,
-    #[serde(rename = "keepAliveInterval", with = "crate::vendor::time::go_duration")]
+    #[serde(rename = "keepAliveInterval", with = "s3lite_time::go_duration")]
     pub KeepAlive: Duration,
     #[serde(skip)] // json:"-"
     pub RootCAs: Option<Vec<u8>>, // *x509.CertPool (PEM)

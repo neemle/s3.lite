@@ -37,8 +37,8 @@ impl objectAPIHandlers {
         // time.Duration in nanoseconds
         let mut days: i64 = 0;
         if durationStr != "" {
-            match crate::pkg::time::ParseSignedDuration(&durationStr) {
-                Ok(d) => days = d.Nanoseconds(),
+            match s3lite_time::parse_signed_duration(&durationStr) {
+                Ok(d) => days = d.as_nanos(),
                 Err(err) => {
                     writeErrorResponse(&ctx, w, toAPIError(&ctx, anyhow::Error::from(InvalidArgument {
                         Bucket: bucket.clone(),

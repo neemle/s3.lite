@@ -97,8 +97,8 @@ impl adminAPIHandlers {
         let mut deadline = Duration::from_secs(10); // Default deadline is 10secs for health diagnostics.
         let dstr = query.Get("deadline");
         if dstr != "" {
-            match crate::pkg::time::ParseSignedDuration(&dstr) {
-                Ok(d) => deadline = d.Std(),
+            match s3lite_time::parse_signed_duration(&dstr) {
+                Ok(d) => deadline = d.to_std(),
                 Err(err) => {
                     errResp!(err);
                     return;

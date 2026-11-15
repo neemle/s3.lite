@@ -7,7 +7,7 @@ use crate::internal::config::{KV, KVS};
 use crate::internal::logger::target::http;
 use crate::internal::logger::target::kafka;
 use crate::pkg::env;
-use crate::pkg::time::{ParseSignedDuration, SignedDuration};
+use s3lite_time::{parse_signed_duration, SignedDuration};
 use crate::pkg::net as xnet;
 use super::*;
 
@@ -52,13 +52,13 @@ pub fn lookupLoggerWebhookConfig(scfg: &config::Config, mut cfg: Config) -> Resu
             return Err(anyhow!("invalid {} max_retry", maxRetryCfgVal));
         }
         let retryIntervalCfgVal = getCfgVal(EnvLoggerWebhookRetryInterval, &k, &kv.Get(RetryInterval));
-        let retryInterval = ParseSignedDuration(&retryIntervalCfgVal)?;
+        let retryInterval = parse_signed_duration(&retryIntervalCfgVal)?;
         if retryInterval > SignedDuration(60_000_000_000) {
             return Err(anyhow!("maximum allowed value for retry interval is '1m': {}", retryIntervalCfgVal));
         }
 
         let httpTimeoutCfgVal = getCfgVal(EnvLoggerWebhookHTTPTimeout, &k, &kv.Get(httpTimeout));
-        let httpTimeoutVal = ParseSignedDuration(&httpTimeoutCfgVal)?;
+        let httpTimeoutVal = parse_signed_duration(&httpTimeoutCfgVal)?;
         if httpTimeoutVal < SignedDuration(1_000_000_000) {
             return Err(anyhow!("minimum value allowed for http_timeout is '1s': {}", httpTimeoutVal));
         }
@@ -66,7 +66,7 @@ pub fn lookupLoggerWebhookConfig(scfg: &config::Config, mut cfg: Config) -> Resu
         cfg.HTTP.insert(
             k.clone(),
             http::Config {
-                HTTPTimeout: httpTimeoutVal.Std(),
+                HTTPTimeout: httpTimeoutVal.to_std(),
                 Enabled: true,
                 Endpoint: Some(url),
                 AuthToken: getCfgVal(EnvLoggerWebhookAuthToken, &k, &kv.Get(AuthToken)),
@@ -77,7 +77,7 @@ pub fn lookupLoggerWebhookConfig(scfg: &config::Config, mut cfg: Config) -> Resu
                 QueueSize: queueSize as _,
                 QueueDir: getCfgVal(EnvLoggerWebhookQueueDir, &k, &kv.Get(QueueDir)),
                 MaxRetry: maxRetry as _,
-                RetryIntvl: retryInterval.Std(),
+                RetryIntvl: retryInterval.to_std(),
                 Name: loggerTargetNamePrefix.to_string() + &k,
                 ..Default::default()
             },
@@ -127,13 +127,13 @@ pub fn lookupAuditWebhookConfig(scfg: &config::Config, mut cfg: Config) -> Resul
         }
 
         let retryIntervalCfgVal = getCfgVal(EnvAuditWebhookRetryInterval, &k, &kv.Get(RetryInterval));
-        let retryInterval = ParseSignedDuration(&retryIntervalCfgVal)?;
+        let retryInterval = parse_signed_duration(&retryIntervalCfgVal)?;
         if retryInterval > SignedDuration(60_000_000_000) {
             return Err(anyhow!("maximum allowed value for retry interval is '1m': {}", retryIntervalCfgVal));
         }
 
         let httpTimeoutCfgVal = getCfgVal(EnvAuditWebhookHTTPTimeout, &k, &kv.Get(httpTimeout));
-        let httpTimeoutVal = ParseSignedDuration(&httpTimeoutCfgVal)?;
+        let httpTimeoutVal = parse_signed_duration(&httpTimeoutCfgVal)?;
         if httpTimeoutVal < SignedDuration(1_000_000_000) {
             return Err(anyhow!("minimum value allowed for http_timeout is '1s': {}", httpTimeoutVal));
         }
@@ -141,7 +141,7 @@ pub fn lookupAuditWebhookConfig(scfg: &config::Config, mut cfg: Config) -> Resul
         cfg.AuditWebhook.insert(
             k.clone(),
             http::Config {
-                HTTPTimeout: httpTimeoutVal.Std(),
+                HTTPTimeout: httpTimeoutVal.to_std(),
                 Enabled: true,
                 Endpoint: Some(url),
                 AuthToken: getCfgVal(EnvAuditWebhookAuthToken, &k, &kv.Get(AuthToken)),
@@ -151,7 +151,7 @@ pub fn lookupAuditWebhookConfig(scfg: &config::Config, mut cfg: Config) -> Resul
                 QueueSize: queueSize as _,
                 QueueDir: getCfgVal(EnvAuditWebhookQueueDir, &k, &kv.Get(QueueDir)),
                 MaxRetry: maxRetry as _,
-                RetryIntvl: retryInterval.Std(),
+                RetryIntvl: retryInterval.to_std(),
                 Name: auditTargetNamePrefix.to_string() + &k,
                 ..Default::default()
             },

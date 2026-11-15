@@ -3,7 +3,6 @@ pub use crate::domain::policy;
 pub use s3lite_kernel::pkg::env;
 pub use crate::domain::kernel::net;
 pub use s3lite_kernel::pkg::sync;
-pub use crate::domain::kernel::time;
 pub use crate::domain::kernel::wildcard;
 pub use s3lite_kernel::pkg::os;
 pub use crate::domain::kernel::url;

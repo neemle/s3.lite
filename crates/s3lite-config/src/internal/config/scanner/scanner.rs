@@ -170,11 +170,11 @@ pub fn lookupDeprecatedScannerConfig(kvs: &config::KVS, cfg: &mut Config) -> Res
         maxWait = env::Get(EnvMaxWait, &kvs.GetWithDefault(MaxWait, &DefaultKVS));
     }
     // time.ParseDuration: a negative wait is no wait (the callers compare with zero)
-    cfg.MaxWait = crate::pkg::time::ParseSignedDuration(&maxWait)?.Std();
+    cfg.MaxWait = s3lite_time::parse_signed_duration(&maxWait)?.to_std();
     let mut cycle = env::Get(EnvCycle, &kvs.GetWithDefault(Cycle, &DefaultKVS));
     if cycle == "" {
         cycle = "1m".to_string();
     }
-    cfg.Cycle = crate::pkg::time::ParseSignedDuration(&cycle)?.Std();
+    cfg.Cycle = s3lite_time::parse_signed_duration(&cycle)?.to_std();
     Ok(())
 }

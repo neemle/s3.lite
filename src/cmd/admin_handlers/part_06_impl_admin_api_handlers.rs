@@ -79,7 +79,7 @@ impl adminAPIHandlers {
         let _unlock = scopeguard::guard(lkctx.clone(), |lk| { nsLock.Unlock(lk); });
 
         let durationStr = r.Form.Get(peerRESTDuration);
-        let mut duration = match time::ParseDuration(&durationStr) {
+        let mut duration = match s3lite_time::parse_duration(&durationStr) {
             Ok(d) => d,
             Err(_) => globalNetPerfMinDuration,
         };
@@ -210,7 +210,7 @@ impl adminAPIHandlers {
         }
 
         let durationStr = r.Form.Get(peerRESTDuration);
-        let mut duration = match time::ParseDuration(&durationStr) {
+        let mut duration = match s3lite_time::parse_duration(&durationStr) {
             Ok(d) => d,
             Err(_) => globalNetPerfMinDuration,
         };

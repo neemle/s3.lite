@@ -4,7 +4,7 @@ use super::*;
 use crate::prelude::*;
 use crate::internal::config;
 use crate::pkg::env;
-use crate::pkg::time::{ParseSignedDuration, SignedDuration};
+use s3lite_time::{parse_signed_duration, SignedDuration};
 
 // API sub-system constants
 pub const apiRequestsMax: &str = "requests_max";
@@ -254,10 +254,10 @@ pub fn LookupConfig(kvs: &config::KVS) -> Result<Config> {
         return Err(anyhow!("invalid API max requests value"));
     }
 
-    let clusterDeadline = ParseSignedDuration(&env::Get(EnvAPIClusterDeadline, &kvs.GetWithDefault(apiClusterDeadline, &DefaultKVS)))?;
+    let clusterDeadline = parse_signed_duration(&env::Get(EnvAPIClusterDeadline, &kvs.GetWithDefault(apiClusterDeadline, &DefaultKVS)))?;
     cfg.ClusterDeadline = clusterDeadline;
 
-    let remoteTransportDeadline = ParseSignedDuration(&env::Get(EnvAPIRemoteTransportDeadline, &kvs.GetWithDefault(apiRemoteTransportDeadline, &DefaultKVS)))?;
+    let remoteTransportDeadline = parse_signed_duration(&env::Get(EnvAPIRemoteTransportDeadline, &kvs.GetWithDefault(apiRemoteTransportDeadline, &DefaultKVS)))?;
     cfg.RemoteTransportDeadline = remoteTransportDeadline;
 
     let listQuorum = env::Get(EnvAPIListQuorum, &kvs.GetWithDefault(apiListQuorum, &DefaultKVS));
@@ -298,13 +298,13 @@ pub fn LookupConfig(kvs: &config::KVS) -> Result<Config> {
         v = env::Get(EnvDeleteCleanupInterval, &kvs.GetWithDefault(apiDeleteCleanupInterval, &DefaultKVS));
     }
 
-    let deleteCleanupInterval = ParseSignedDuration(&v)?;
+    let deleteCleanupInterval = parse_signed_duration(&v)?;
     cfg.DeleteCleanupInterval = deleteCleanupInterval;
 
-    let staleUploadsCleanupInterval = ParseSignedDuration(&env::Get(EnvAPIStaleUploadsCleanupInterval, &kvs.GetWithDefault(apiStaleUploadsCleanupInterval, &DefaultKVS)))?;
+    let staleUploadsCleanupInterval = parse_signed_duration(&env::Get(EnvAPIStaleUploadsCleanupInterval, &kvs.GetWithDefault(apiStaleUploadsCleanupInterval, &DefaultKVS)))?;
     cfg.StaleUploadsCleanupInterval = staleUploadsCleanupInterval;
 
-    let staleUploadsExpiry = ParseSignedDuration(&env::Get(EnvAPIStaleUploadsExpiry, &kvs.GetWithDefault(apiStaleUploadsExpiry, &DefaultKVS)))?;
+    let staleUploadsExpiry = parse_signed_duration(&env::Get(EnvAPIStaleUploadsExpiry, &kvs.GetWithDefault(apiStaleUploadsExpiry, &DefaultKVS)))?;
     cfg.StaleUploadsExpiry = staleUploadsExpiry;
 
     cfg.SyncEvents = env::Get(EnvAPISyncEvents, &kvs.Get(apiSyncEvents)) == config::EnableOn;

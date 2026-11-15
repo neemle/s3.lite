@@ -349,7 +349,7 @@ impl adminAPIHandlers {
     // [POST] /minio/admin/v3/site-replication/netperf
     pub async fn SiteReplicationNetPerf(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let durationStr = r.Form.Get(peerRESTDuration);
-        let mut duration = gotime::ParseDuration(&durationStr).unwrap_or_default();
+        let mut duration = s3lite_time::parse_duration(&durationStr).unwrap_or_default();
         if duration < globalNetPerfMinDuration {
             duration = globalNetPerfMinDuration;
         }

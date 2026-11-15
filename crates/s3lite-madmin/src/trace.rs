@@ -415,7 +415,7 @@ impl ServiceTraceOpts {
 
         let th = r.Form.Get("threshold");
         if th != "" {
-            self.Threshold = crate::pkg::time::ParseSignedDuration(&th)?.Std();
+            self.Threshold = s3lite_time::parse_signed_duration(&th)?.to_std();
         }
         Ok(())
     }

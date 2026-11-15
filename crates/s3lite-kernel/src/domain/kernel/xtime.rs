@@ -41,7 +41,7 @@ impl Duration {
     }
 
     pub fn String(&self) -> String {
-        super::time::DurationString(self.0)
+        s3lite_time::duration_string(self.0)
     }
 
     pub fn IsZero(&self) -> bool {
@@ -77,7 +77,7 @@ impl Duration {
 /// fails, the same grammar with the additional units "d" (24h) and "w" (7d) (there is no "y" unit). The error is the one
 /// of the second parser (no "time: " prefix). std durations are unsigned, a negative result is an error.
 pub fn ParseDuration(s: &str) -> Result<Duration> {
-    use super::goduration::{parse_duration_go, LIMIT_INT64, LIMIT_STD};
+    use s3lite_time::go_syntax::{parse_duration_go, LIMIT_INT64, LIMIT_STD};
     let ns = match parse_duration_go(s, LIMIT_STD, false, "time: ") {
         Ok(ns) => ns,
         Err(_) => parse_duration_go(s, LIMIT_INT64, true, "").map_err(|e| anyhow!("{}", e))?,

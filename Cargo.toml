@@ -143,6 +143,7 @@ s3lite-sysio = { path = "crates/s3lite-sysio" }
 s3lite-rt = { path = "crates/s3lite-rt" }
 s3lite-errkit = { path = "crates/s3lite-errkit" }
 s3lite-ctx = { path = "crates/s3lite-ctx" }
+s3lite-time = { path = "crates/s3lite-time" }
 s3lite-sio = { path = "crates/s3lite-sio" }
 s3lite-gostd = { path = "crates/s3lite-gostd" }
 s3lite-kernel = { path = "crates/s3lite-kernel" }

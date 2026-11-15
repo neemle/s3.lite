@@ -1,10 +1,10 @@
-//! The signed `time.Duration` of the port (s3.lite::pkg::time::SignedDuration) against the real Go `time` package (DOS-83).
-//! crates/s3lite-gostd/tests/fixtures/go_duration/cases.json is produced by scripts/gen_go_duration.sh (tests/fixtures/go_duration/gen/main.go): what
+//! The signed `time.Duration` of the port (s3lite_time::SignedDuration) against the real Go `time` package (DOS-83).
+//! crates/s3lite-time/tests/fixtures/go_duration/cases.json is produced by scripts/gen_go_duration.sh (tests/fixtures/go_duration/gen/main.go): what
 //! time.ParseDuration makes of ~470 strings (negative values, signs, fractions, every unit, the int64 overflow edges and the
 //! error texts) and what String / Seconds / Minutes / Hours / Milliseconds / Microseconds / Abs / Truncate / Round give for a
 //! table of int64 nanosecond counts. Every line must be identical.
 use serde_json::Value;
-use s3lite_gostd::domain::kernel::time::{ParseSignedDuration, SignedDuration};
+use s3lite_time::{parse_signed_duration, SignedDuration};
 
 const FIXTURE: &str = include_str!("../fixtures/go_duration/cases.json");
 
@@ -26,13 +26,13 @@ fn parse_duration_matches_go_including_negative_values() {
     let mut negatives = 0;
     for c in cases {
         let input = c["in"].as_str().unwrap();
-        let got = ParseSignedDuration(input);
+        let got = parse_signed_duration(input);
         if c["ok"].as_bool().unwrap() {
             let want: i64 = c["ns"].as_str().unwrap().parse().unwrap();
             negatives += (want < 0) as usize;
             match got {
-                Ok(d) if d.Nanoseconds() == want && d.String() == c["str"].as_str().unwrap() => {}
-                other => bad.push(format!("{:?}: go {} ({}) rust {:?}", input, want, c["str"], other.map(|d| (d.0, d.String())))),
+                Ok(d) if d.as_nanos() == want && d.to_string() == c["str"].as_str().unwrap() => {}
+                other => bad.push(format!("{:?}: go {} ({}) rust {:?}", input, want, c["str"], other.map(|d| (d.0, d.to_string())))),
             }
         } else {
             match got {
@@ -53,19 +53,19 @@ fn duration_methods_match_go() {
         let ns: i64 = c["ns"].as_str().unwrap().parse().unwrap();
         let d = SignedDuration(ns);
         let mut got = vec![
-            ("String", d.String(), c["str"].as_str().unwrap().to_string()),
-            ("Seconds", go_float(d.Seconds()), c["sec"].as_str().unwrap().to_string()),
-            ("Minutes", go_float(d.Minutes()), c["min"].as_str().unwrap().to_string()),
-            ("Hours", go_float(d.Hours()), c["hour"].as_str().unwrap().to_string()),
-            ("Milliseconds", d.Milliseconds().to_string(), c["ms"].as_str().unwrap().to_string()),
-            ("Microseconds", d.Microseconds().to_string(), c["us"].as_str().unwrap().to_string()),
-            ("Abs", d.Abs().0.to_string(), c["abs"].as_str().unwrap().to_string()),
+            ("String", d.to_string(), c["str"].as_str().unwrap().to_string()),
+            ("Seconds", go_float(d.as_secs_f64()), c["sec"].as_str().unwrap().to_string()),
+            ("Minutes", go_float(d.as_mins_f64()), c["min"].as_str().unwrap().to_string()),
+            ("Hours", go_float(d.as_hours_f64()), c["hour"].as_str().unwrap().to_string()),
+            ("Milliseconds", d.as_millis().to_string(), c["ms"].as_str().unwrap().to_string()),
+            ("Microseconds", d.as_micros().to_string(), c["us"].as_str().unwrap().to_string()),
+            ("Abs", d.abs().0.to_string(), c["abs"].as_str().unwrap().to_string()),
         ];
         for (m, want) in c["trunc"].as_object().unwrap() {
-            got.push(("Truncate", d.Truncate(SignedDuration(m.parse().unwrap())).0.to_string(), want.as_str().unwrap().to_string()));
+            got.push(("Truncate", d.truncate(SignedDuration(m.parse().unwrap())).0.to_string(), want.as_str().unwrap().to_string()));
         }
         for (m, want) in c["round"].as_object().unwrap() {
-            got.push(("Round", d.Round(SignedDuration(m.parse().unwrap())).0.to_string(), want.as_str().unwrap().to_string()));
+            got.push(("Round", d.round(SignedDuration(m.parse().unwrap())).0.to_string(), want.as_str().unwrap().to_string()));
         }
         for (what, g, w) in got {
             if g != w {
@@ -78,10 +78,10 @@ fn duration_methods_match_go() {
 
 #[test]
 fn std_view_of_a_negative_duration_is_zero() {
-    let d = ParseSignedDuration("-5s").unwrap();
-    assert!(d.IsNegative());
-    assert_eq!(d.TryStd(), None);
-    assert_eq!(d.Std(), std::time::Duration::ZERO);
-    assert_eq!(ParseSignedDuration("5s").unwrap().TryStd(), Some(std::time::Duration::from_secs(5)));
+    let d = parse_signed_duration("-5s").unwrap();
+    assert!(d.is_negative());
+    assert_eq!(d.try_std(), None);
+    assert_eq!(d.to_std(), std::time::Duration::ZERO);
+    assert_eq!(parse_signed_duration("5s").unwrap().try_std(), Some(std::time::Duration::from_secs(5)));
     assert_eq!(SignedDuration::from(std::time::Duration::from_secs(u64::MAX)), SignedDuration::MAX);
 }

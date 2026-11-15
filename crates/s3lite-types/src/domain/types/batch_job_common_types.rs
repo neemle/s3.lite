@@ -153,7 +153,7 @@ pub mod go_duration_ns {
                 if let Ok(i) = t.parse::<i64>() {
                     return Ok(i);
                 }
-                crate::domain::kernel::time::ParseDurationNanos(t)
+                s3lite_time::parse_duration_nanos(t)
                     .map(|n| n as i64)
                     .map_err(|e| serde::de::Error::custom(e.to_string()))
             }

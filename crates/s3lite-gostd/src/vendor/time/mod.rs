@@ -15,7 +15,6 @@ mod part_01_time;
 mod part_02_impl_time_arg_instant;
 mod part_03_tokenize;
 mod part_04_parse;
-pub mod go_duration;
 pub mod go_json;
 pub use crate::domain::kernel::gotime::*;
 pub use part_01_time::*;
