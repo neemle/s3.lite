@@ -18,9 +18,28 @@ pub type logger = crate::internal::logger::LogOnce;
 // (errors.New("not connected to target server/service"))
 pub static ErrNotConnected: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("not connected to target server/service");
 
-pub use crate::ports::events::StoreTarget as Target;
+// Target - store target interface
+pub trait StoreTarget: Send + Sync {
+    fn Name(&self) -> String;
+    fn SendFromStore(&self, key: Key) -> Result<()>;
+}
 
-pub use crate::ports::events::Store;
+pub use StoreTarget as Target;
+
+// Store - Used to persist items.
+pub trait Store<I>: Send + Sync {
+    fn Put(&self, item: I) -> Result<Key>;
+    fn PutMultiple(&self, item: Vec<I>) -> Result<Key>;
+    fn Get(&self, key: &Key) -> Result<I>;
+    fn GetMultiple(&self, key: &Key) -> Result<Vec<I>>;
+    fn GetRaw(&self, key: &Key) -> Result<Vec<u8>>;
+    fn PutRaw(&self, b: Vec<u8>) -> Result<Key>;
+    fn Len(&self) -> i32;
+    fn List(&self) -> Vec<Key>;
+    fn Del(&self, key: &Key) -> Result<()>;
+    fn Open(&self) -> Result<()>;
+    fn Delete(&self) -> Result<()>;
+}
 
 // Key denotes the key present in the store.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

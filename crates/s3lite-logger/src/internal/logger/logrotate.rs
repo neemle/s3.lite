@@ -78,54 +78,59 @@ impl Writer {
         Ok(())
     }
 
+    // listen copies the pipe into the current file and rotates after every full file. It returns once the writer is
+    // closed (Go's listen keeps looping on the closed pipe and rotates forever; see `copyOne`).
     pub fn listen(&self) {
         loop {
-            let max = self.opts.lock().MaximumFileSize;
-            // var r io.Reader = w.pr; if max > 0 { r = io.LimitReader(w.pr, max) }
-            let mut remaining: i64 = if max > 0 { max } else { i64::MAX };
-            let mut buf = vec![0u8; 32 * 1024];
-            let cerr: Result<()> = (|| {
-                loop {
-                    if remaining <= 0 {
-                        return Ok(());
-                    }
-                    let want = std::cmp::min(buf.len() as i64, remaining) as usize;
-                    let n = self.pr.Read(&mut buf[..want])?;
-                    if n == 0 {
-                        return Ok(());
-                    }
-                    remaining -= n as i64;
-                    let mut f = self.f.lock();
-                    if let Some(lf) = f.as_mut() {
-                        if let Some(file) = lf.file.as_mut() {
-                            file.write_all(&buf[..n])?;
-                        }
-                    }
+            let closed = match self.copyOne() {
+                Ok(closed) => closed,
+                Err(err) => {
+                    self.reportErr("write to", &err);
+                    false
                 }
-            })();
-            if let Err(err) = cerr {
-                let name = self.f.lock().as_ref().map(|lf| lf.name.clone()).unwrap_or_default();
-                let msg = format!("unable to write to log file {}: {}", name, err);
-                stdErrEnc_Encode(&log::Entry {
-                    Level: ErrorKind.to_string(),
-                    Message: msg.clone(),
-                    Time: crate::domain::kernel::gotime::Now(),
-                    Trace: Some(log::Trace { Message: msg, ..Default::default() }),
-                    ..Default::default()
-                });
+            };
+            if closed {
+                return;
             }
             if let Err(err) = self.rotate() {
-                let name = self.f.lock().as_ref().map(|lf| lf.name.clone()).unwrap_or_default();
-                let msg = format!("unable to rotate log file {}: {}", name, err);
-                stdErrEnc_Encode(&log::Entry {
-                    Level: ErrorKind.to_string(),
-                    Message: msg.clone(),
-                    Time: crate::domain::kernel::gotime::Now(),
-                    Trace: Some(log::Trace { Message: msg, ..Default::default() }),
-                    ..Default::default()
-                });
+                self.reportErr("rotate", &err);
             }
         }
+    }
+
+    // copyOne copies up to MaximumFileSize bytes from the pipe into the current file. Returns true when the pipe was
+    // closed before the file was full (nothing is left to read, so there is nothing to rotate for).
+    fn copyOne(&self) -> Result<bool> {
+        let max = self.opts.lock().MaximumFileSize;
+        // var r io.Reader = w.pr; if max > 0 { r = io.LimitReader(w.pr, max) }
+        let mut remaining: i64 = if max > 0 { max } else { i64::MAX };
+        let mut buf = vec![0u8; 32 * 1024];
+        while remaining > 0 {
+            let want = std::cmp::min(buf.len() as i64, remaining) as usize;
+            let n = self.pr.Read(&mut buf[..want])?;
+            if n == 0 {
+                return Ok(true);
+            }
+            remaining -= n as i64;
+            let mut f = self.f.lock();
+            if let Some(file) = f.as_mut().and_then(|lf| lf.file.as_mut()) {
+                file.write_all(&buf[..n])?;
+            }
+        }
+        Ok(false)
+    }
+
+    // reportErr writes an error entry in JSON form to stderr (the log file itself is what failed).
+    fn reportErr(&self, what: &str, err: &Error) {
+        let name = self.f.lock().as_ref().map(|lf| lf.name.clone()).unwrap_or_default();
+        let msg = format!("unable to {} log file {}: {}", what, name, err);
+        stdErrEnc_Encode(&log::Entry {
+            Level: ErrorKind.to_string(),
+            Message: msg.clone(),
+            Time: crate::domain::kernel::gotime::Now(),
+            Trace: Some(log::Trace { Message: msg, ..Default::default() }),
+            ..Default::default()
+        });
     }
 
     pub fn closeCurrentFile(&self) -> Result<()> {

@@ -55,15 +55,20 @@ impl<I: Clone + Send + 'static> Batch<I> {
     }
 
     fn commit(&self, items: &mut Vec<I>) -> Result<()> {
+        // a batch without a store is memory only: nothing to persist (Go dereferences the nil store and panics)
+        let store = match &self.store {
+            Some(store) => store,
+            None => return Ok(()),
+        };
         match items.len() {
             0 => return Ok(()),
             1 => {
                 // _, err := b.store.Put(b.items[0]); return err
-                return self.store.as_ref().unwrap().Put(items[0].clone()).map(|_| ());
+                return store.Put(items[0].clone()).map(|_| ());
             }
             _ => {}
         }
-        self.store.as_ref().unwrap().PutMultiple(std::mem::take(items))?;
+        store.PutMultiple(std::mem::take(items))?;
         *items = Vec::with_capacity(self.limit as usize);
         Ok(())
     }

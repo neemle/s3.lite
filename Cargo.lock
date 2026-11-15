@@ -5072,6 +5072,7 @@ dependencies = [
  "s3lite-gostd",
  "s3lite-kernel",
  "s3lite-ldap",
+ "s3lite-logger",
  "s3lite-madmin",
  "s3lite-policy",
  "s3lite-s3client",
@@ -5311,6 +5312,34 @@ dependencies = [
  "s3lite-kernel",
  "s3lite-testkit",
  "serde_json",
+]
+
+[[package]]
+name = "s3lite-logger"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "base64 0.22.1",
+ "bytes",
+ "chrono",
+ "flate2",
+ "hex",
+ "highway",
+ "libc",
+ "once_cell",
+ "parking_lot 0.12.5",
+ "regex",
+ "s3lite-auth",
+ "s3lite-gostd",
+ "s3lite-kernel",
+ "s3lite-madmin",
+ "s3lite-testkit",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-util",
+ "uuid",
 ]
 
 [[package]]

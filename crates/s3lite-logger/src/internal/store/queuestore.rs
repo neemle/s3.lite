@@ -272,8 +272,8 @@ impl<I: Serialize + DeserializeOwned + Send + Sync> Store<I> for QueueStore<I> {
 
     // Get - gets an item from the store.
     fn Get(&self, key: &Key) -> Result<I> {
-        let mut items = self.GetMultiple(key)?;
-        Ok(items.remove(0))
+        // a file without any value (e.g. only blanks) is an error, Go would index out of range here
+        self.GetMultiple(key)?.into_iter().next().ok_or_else(|| anyhow!("no item in store entry {}", key.String()))
     }
 
     // GetMultiple will read the multi payload file and fetch the items

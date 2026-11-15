@@ -1,0 +1,39 @@
+[package]
+name = "s3lite-logger"
+description = "Logger facade (log_if, logonce, audit, ReqInfo, console/trace pubsub), the LogSink port and the retrying queue store; rank R3"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
+s3lite-kernel = { path = "../s3lite-kernel" }
+s3lite-auth = { path = "../s3lite-auth" }
+s3lite-madmin = { path = "../s3lite-madmin" }
+
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+base64 = { workspace = true }
+bytes = { workspace = true }
+chrono = { workspace = true, features = ["serde"] }
+flate2 = { workspace = true }
+hex = { workspace = true }
+highway = { workspace = true }
+libc = { workspace = true }
+once_cell = { workspace = true }
+regex = { workspace = true }
+parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
+serde = { workspace = true, features = ["derive", "rc"] }
+serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
+tokio = { workspace = true, features = ["rt", "sync", "time", "macros"] }
+tokio-util = { workspace = true }
+uuid = { workspace = true, features = ["v4"] }
+
+[dev-dependencies]
+s3lite-testkit = { path = "../s3lite-testkit" }
+tokio = { workspace = true, features = ["full", "test-util"] }
+
+[lints]
+workspace = true

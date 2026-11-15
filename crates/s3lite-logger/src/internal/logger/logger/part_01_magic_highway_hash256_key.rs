@@ -8,7 +8,6 @@ use once_cell::sync::Lazy;
 use crate::madmin;
 use crate::madmin::logger::log;
 use crate::internal::color;
-use crate::internal::http as xhttp;
 use super::*;
 
 // HighwayHash key for logging in anonymous mode

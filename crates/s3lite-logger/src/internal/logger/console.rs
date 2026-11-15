@@ -18,6 +18,12 @@ pub const ConsoleLoggerTgt: &str = "console+http";
 pub static ExitFunc: Lazy<parking_lot::RwLock<Arc<dyn Fn(i32) + Send + Sync>>> =
     Lazy::new(|| parking_lot::RwLock::new(Arc::new(|code: i32| std::process::exit(code))));
 
+// exitProcess calls ExitFunc without holding its lock (an exit callback may replace it).
+fn exitProcess(code: i32) {
+    let exit = ExitFunc.read().clone();
+    exit(code);
+}
+
 // fmt.Fprint(Output, ...) / fmt.Fprintln(Output, ...) helpers
 pub fn Fprint(s: &str) {
     let _ = Output.lock().write_all(s.as_bytes());
@@ -119,7 +125,7 @@ impl Logger for fatalMsg {
             Err(err) => panic!("{}", err),
         };
         Fprintln(&logJSON);
-        (ExitFunc.read().clone())(1);
+        exitProcess(1);
     }
 
     fn quiet(&self, msg: &str, args: &[&dyn std::fmt::Display]) {
@@ -162,7 +168,7 @@ impl Logger for fatalMsg {
         }
 
         // Exit because this is a fatal error message
-        (ExitFunc.read().clone())(1);
+        exitProcess(1);
     }
 }
 

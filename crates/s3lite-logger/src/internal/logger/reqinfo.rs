@@ -191,22 +191,12 @@ impl ReqInfo {
     }
 
     // SetTags - sets key/val to ReqInfo.tags
+    // (Go ranges over a copy of the tag, so an existing key keeps its old value there; the stored tag is updated here.)
     pub fn SetTags(&self, key: &str, val: &str) -> Option<&ReqInfo> {
         let mut tags = self.Lock();
-        // Search of tag key already exists in tags
-        let mut updated = false;
-        for tag in tags.iter() {
-            if tag.Key == key {
-                // NOTE: Go ranges over a copy here, so the stored tag is not modified (kept 1:1).
-                let mut tag = tag.clone();
-                tag.Val = val.to_string();
-                updated = true;
-                break;
-            }
-        }
-        if !updated {
-            // Append to the end of tags list
-            tags.push(KeyVal { Key: key.to_string(), Val: val.to_string() });
+        match tags.iter_mut().find(|tag| tag.Key == key) {
+            Some(tag) => tag.Val = val.to_string(),
+            None => tags.push(KeyVal { Key: key.to_string(), Val: val.to_string() }),
         }
         drop(tags);
         Some(self)

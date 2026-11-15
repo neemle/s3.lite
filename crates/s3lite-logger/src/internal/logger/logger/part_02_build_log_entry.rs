@@ -8,7 +8,6 @@ use once_cell::sync::Lazy;
 use crate::madmin;
 use crate::madmin::logger::log;
 use crate::internal::color;
-use crate::internal::http as xhttp;
 use super::*;
 
 pub fn buildLogEntry(ctx: &Context, subsystem: &str, message: &str, trace: Option<Vec<String>>, errKind: &[&str]) -> log::Entry {
@@ -44,7 +43,7 @@ pub fn buildLogEntry(ctx: &Context, subsystem: &str, message: &str, trace: Optio
     // Get the cause for the Error
     let mut deploymentID = req.DeploymentID.clone();
     if req.DeploymentID == "" {
-        deploymentID = xhttp::GlobalDeploymentID.read().clone();
+        deploymentID = DeploymentID();
     }
 
     let mut objects: Vec<log::ObjectVersion> = Vec::with_capacity(req.Objects.len());
