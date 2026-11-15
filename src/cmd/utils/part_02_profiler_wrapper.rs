@@ -24,13 +24,7 @@ use crate::s3_client::pkg::policy as s3clientpolicy;
 use crate::pkg::certs;
 use crate::pkg::env;
 use crate::pkg::net as xnet;
-use crate::vendor::fgprof;
-use crate::vendor::filepath;
 use crate::vendor::net_http as http;
-use crate::vendor::os;
-use crate::vendor::pprof;
-use crate::vendor::runtime;
-use crate::vendor::trace;
 use super::*;
 
 // profilerWrapper is created because pkg/profiler doesn't
@@ -42,19 +36,6 @@ pub struct profilerWrapper {
     pub records: HashMap<String, Vec<u8>>,
     pub stopFn: Option<Box<dyn Fn() -> Result<Vec<u8>> + Send + Sync>>,
     pub ext: String,
-}
-
-impl profilerWrapper {
-    // record will record the profile and store it as the base.
-    pub fn record(&mut self, profileType: &str, debug: i32, recordName: &str) {
-        let mut buf: Vec<u8> = Vec::new();
-        // if p.records == nil { p.records = make(...) } -- always initialised in Rust
-        let err = pprof::Lookup(profileType).WriteTo(&mut buf, debug);
-        if err.is_err() {
-            return;
-        }
-        self.records.insert(recordName.to_string(), buf);
-    }
 }
 
 // srvProfiler - s3.lite profiler interface.
@@ -112,135 +93,24 @@ pub fn getProfileData() -> Result<HashMap<String, Vec<u8>>> {
     Ok(dst)
 }
 
-pub fn setDefaultProfilerRates() {
-    runtime::SetMemProfileRate(128 << 10); // 512KB -> 128K - Must be constant throughout application lifetime.
-    runtime::SetMutexProfileFraction(0); // Disable until needed
-    runtime::SetBlockProfileRate(0); // Disable until needed
-}
-
-// Starts a profiler returns nil if profiler is not enabled, caller needs to handle this.
-// TODO(port): runtime/pprof, runtime/trace and fgprof have no direct Rust equivalent (vendor placeholders)
+// Starts a profiler. The Go runtime profilers (runtime/pprof, fgprof, runtime/trace) have no Rust counterpart, so
+// every known profiler type is refused here; the admin handlers report the error per host.
 pub fn startProfiler(profilerType: &str) -> Result<Box<dyn srvProfiler>> {
-    let mut prof = profilerWrapper::default();
-    prof.ext = "pprof".to_string();
-    // Enable profiler and set the name of the file that pkg/pprof
-    // library creates to store profiling data.
     let pt = madmin::ProfilerType::from(profilerType);
-    if pt == madmin::ProfilerCPU {
-        let dirPath = os::MkdirTemp("", "profile")?;
-        let fn_ = filepath::Join(&[&dirPath, "cpu.out"]);
-        let f = Create(&fn_)?;
-        pprof::StartCPUProfile(&f)?;
-        let f = parking_lot::Mutex::new(Some(f));
-        prof.stopFn = Some(Box::new(move || {
-            pprof::StopCPUProfile();
-            let f = f.lock().take();
-            if let Some(f) = f {
-                f.Close()?;
-            }
-            let _defer = scopeguard::guard((), |_| {
-                let _ = RemoveAll(&dirPath); // Go ignores the returned error
-            });
-            ioutilx::ReadFile(&fn_)
-        }));
-    } else if pt == madmin::ProfilerCPUIO {
-        // at 10k or more goroutines fgprof is likely to become
-        // unable to maintain its sampling rate and to significantly
-        // degrade the performance of your application
-        // https://github.com/felixge/fgprof#fgprof
-        let n = runtime::NumGoroutine();
-        if n > 10000 && !globalIsCICD.load(std::sync::atomic::Ordering::SeqCst) {
-            return Err(anyhow!("unable to perform CPU IO profile with {} goroutines", n));
-        }
-        let dirPath = os::MkdirTemp("", "profile")?;
-        let fn_ = filepath::Join(&[&dirPath, "cpuio.out"]);
-        let f = Create(&fn_)?;
-        let stop = fgprof::Start(&f, fgprof::FormatPprof);
-        let startedAt = std::time::Instant::now();
-        let f = parking_lot::Mutex::new(Some(f));
-        prof.stopFn = Some(Box::new(move || {
-            let elapsed = startedAt.elapsed();
-            if elapsed < Duration::from_millis(100) {
-                // Light hack around https://github.com/felixge/fgprof/pull/34
-                std::thread::sleep(Duration::from_millis(100) - elapsed);
-            }
-            stop()?;
-            let f = f.lock().take();
-            if let Some(f) = f {
-                f.Close()?;
-            }
-            let _defer = scopeguard::guard((), |_| {
-                let _ = RemoveAll(&dirPath); // Go ignores the returned error
-            });
-            ioutilx::ReadFile(&fn_)
-        }));
-    } else if pt == madmin::ProfilerMEM {
-        runtime::GC();
-        prof.record("heap", 0, "before");
-        prof.stopFn = Some(Box::new(|| {
-            runtime::GC();
-            let mut buf: Vec<u8> = Vec::new();
-            pprof::Lookup("heap").WriteTo(&mut buf, 0)?;
-            Ok(buf)
-        }));
-    } else if pt == madmin::ProfilerBlock {
-        runtime::SetBlockProfileRate(100);
-        prof.stopFn = Some(Box::new(|| {
-            let mut buf: Vec<u8> = Vec::new();
-            let err = pprof::Lookup("block").WriteTo(&mut buf, 0);
-            runtime::SetBlockProfileRate(0);
-            err?;
-            Ok(buf)
-        }));
-    } else if pt == madmin::ProfilerMutex {
-        prof.record("mutex", 0, "before");
-        runtime::SetMutexProfileFraction(1);
-        prof.stopFn = Some(Box::new(|| {
-            let mut buf: Vec<u8> = Vec::new();
-            let err = pprof::Lookup("mutex").WriteTo(&mut buf, 0);
-            runtime::SetMutexProfileFraction(0);
-            err?;
-            Ok(buf)
-        }));
-    } else if pt == madmin::ProfilerThreads {
-        prof.record("threadcreate", 0, "before");
-        prof.stopFn = Some(Box::new(|| {
-            let mut buf: Vec<u8> = Vec::new();
-            pprof::Lookup("threadcreate").WriteTo(&mut buf, 0)?;
-            Ok(buf)
-        }));
-    } else if pt == madmin::ProfilerGoroutines {
-        prof.ext = "txt".to_string();
-        prof.record("goroutine", 1, "before");
-        prof.record("goroutine", 2, "before,debug=2");
-        prof.stopFn = Some(Box::new(|| {
-            let mut buf: Vec<u8> = Vec::new();
-            pprof::Lookup("goroutine").WriteTo(&mut buf, 1)?;
-            Ok(buf)
-        }));
-    } else if pt == madmin::ProfilerTrace {
-        let dirPath = os::MkdirTemp("", "profile")?;
-        let fn_ = filepath::Join(&[&dirPath, "trace.out"]);
-        let f = Create(&fn_)?;
-        trace::Start(&f)?;
-        prof.ext = "trace".to_string();
-        let f = parking_lot::Mutex::new(Some(f));
-        prof.stopFn = Some(Box::new(move || {
-            trace::Stop();
-            let f = f.lock().take();
-            if let Some(f) = f {
-                f.Close()?;
-            }
-            let _defer = scopeguard::guard((), |_| {
-                let _ = RemoveAll(&dirPath); // Go ignores the returned error
-            });
-            ioutilx::ReadFile(&fn_)
-        }));
-    } else {
+    let known = [
+        &madmin::ProfilerCPU,
+        &madmin::ProfilerCPUIO,
+        &madmin::ProfilerMEM,
+        &madmin::ProfilerBlock,
+        &madmin::ProfilerMutex,
+        &madmin::ProfilerThreads,
+        &madmin::ProfilerGoroutines,
+        &madmin::ProfilerTrace,
+    ];
+    if !known.iter().any(|k| pt == **k) {
         return Err(anyhow!("profiler type unknown"));
     }
-
-    Ok(Box::new(prof))
+    Err(anyhow!("profiler {} is not supported by this server", profilerType))
 }
 
 // Global profiler to be used by service go-routine.

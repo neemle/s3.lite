@@ -73,8 +73,6 @@ pub async fn serverMain(ctx: &cli::Context) {
 
     spawn_supervised("signal handler", GlobalContext.token.clone(), || handleSignals());
 
-    setDefaultProfilerRates();
-
     // Initialize globalConsoleSys system
     bootstrapTrace("newConsoleLogger", async {
         let output = initializeLogRotate(ctx);
