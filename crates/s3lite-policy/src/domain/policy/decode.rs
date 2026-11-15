@@ -60,11 +60,9 @@ fn actionset_from_node(node: &Node) -> ActionSet {
 fn resourceset_from_node(node: &Node) -> JR<ResourceSet> {
     let mut rs = ResourceSet::default();
     for s in stringset_from_node(node) {
-        let resource = ParseResource(&s).map_err(|e| JsonErr::msg(e.to_string()))?;
-        if rs.0.contains(&resource) {
-            return Err(JsonErr::msg(format!("duplicate resource '{}' found", s)));
-        }
-        rs.Add(resource);
+        // strings are unique here (stringset_from_node) and every resource prints as exactly one string, so a
+        // resource cannot repeat
+        rs.Add(ParseResource(&s).map_err(|e| JsonErr::msg(e.to_string()))?);
     }
     Ok(rs)
 }

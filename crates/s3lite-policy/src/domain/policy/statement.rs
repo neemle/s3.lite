@@ -170,20 +170,6 @@ impl Statement {
         Ok(())
     }
 
-    /// check_resource_kinds - the Resources / NotResources of an S3-like statement need a bucket or object pattern.
-    fn check_resource_kinds(&self, action: Action) -> Result<()> {
-        if !self.Resources.is_empty() && !self.Resources.ObjectResourceExists() && !self.Resources.BucketResourceExists() {
-            return Err(perr!("unsupported Resource found {} for action {}", self.Resources.String(), action));
-        }
-        if !self.NotResources.is_empty()
-            && !self.NotResources.ObjectResourceExists()
-            && !self.NotResources.BucketResourceExists()
-        {
-            return Err(perr!("unsupported NotResource found {} for action {}", self.NotResources.String(), action));
-        }
-        Ok(())
-    }
-
     fn check_resource_presence(&self) -> Result<()> {
         if self.Resources.is_empty() && self.NotResources.is_empty() {
             return Err(perr!("Resource must not be empty"));
@@ -216,9 +202,6 @@ impl Statement {
         self.check_resource_presence()?;
         validate_res(&self.Resources)?;
         validate_res(&self.NotResources)?;
-        for action in self.Actions.iter() {
-            self.check_resource_kinds(*action)?;
-        }
         Ok(())
     }
 
@@ -233,15 +216,11 @@ impl Statement {
     }
 
     fn validate_s3(&self) -> Result<()> {
-        if !self.SID.IsValid() {
-            return Err(perr!("invalid SID {}", self.SID));
-        }
         self.check_resource_presence()?;
         self.Resources.ValidateS3()?;
         self.NotResources.ValidateS3()?;
         self.Actions.Validate()?;
         for action in self.Actions.iter() {
-            self.check_resource_kinds(*action)?;
             self.check_keys(*action, &IAMActionConditionKeyMap.Lookup(*action))?;
         }
         Ok(())

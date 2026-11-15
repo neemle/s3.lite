@@ -134,11 +134,9 @@ impl IpNet {
     }
 }
 
-/// go_ipv6_string - net.IP.String() of a 16 byte address (IPv4-mapped addresses print as dotted quads).
+/// go_ipv6_string - net.IP.String() of a 16 byte address (callers pass addresses that are not IPv4-mapped: those
+/// have been reduced to their four byte form by `number_and_mask`).
 fn go_ipv6_string(a: &[u8; 16]) -> String {
-    if let Some(v4) = to4(a) {
-        return format!("{}.{}.{}.{}", v4[0], v4[1], v4[2], v4[3]);
-    }
     std::net::Ipv6Addr::from(*a).to_string()
 }
 

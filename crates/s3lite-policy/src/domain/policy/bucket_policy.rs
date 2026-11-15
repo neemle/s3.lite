@@ -220,11 +220,7 @@ impl BucketPolicy {
 /// ParseBucketPolicyConfig - parses data in given reader to Policy.
 pub fn ParseBucketPolicyConfig<R: Read>(reader: R, bucketName: &str) -> Result<BucketPolicy> {
     let buf = readAll(reader)?;
-    let data: &[u8] = trim_space(&buf);
-    if data.is_empty() || data[0] != b'{' || !valid(data) {
-        return Err(perr!("bucket policy document must be a JSON object"));
-    }
-    let (node, _) = decode_first(data).map_err(|e| perr!("{}", e))?;
+    let (node, data) = object_document(&buf, "bucket policy")?;
     let mut dec = Dec::new("subPolicy", true);
     let policy = decode_bucket_policy(&mut dec, &node, data);
     let mut policy = dec.finish(policy).map_err(|e| perr!("{}", e.text()))?;

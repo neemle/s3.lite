@@ -323,7 +323,11 @@ impl Policy {
 
 /// MergePolicies merges all the given policies into a single policy dropping any duplicate statements.
 pub fn MergePolicies<P: AsRef<[Policy]>>(inputs: P) -> Policy {
-    let inputs = inputs.as_ref();
+    merge_policies(inputs.as_ref())
+}
+
+/// merge_policies - MergePolicies on a slice (one instantiation of the logic for every input type).
+fn merge_policies(inputs: &[Policy]) -> Policy {
     if inputs.is_empty() {
         return Policy::default();
     }
@@ -367,17 +371,23 @@ pub fn ParseConfig<R: Read>(reader: R) -> Result<Policy> {
 /// values, trailing tokens, and unknown fields that Policy.UnmarshalJSON would otherwise ignore.
 pub fn ParseConfigStrict<R: Read>(reader: R) -> Result<Policy> {
     let buf = readAll(reader)?;
-    let data: &[u8] = trim_space(&buf);
-    if data.is_empty() || data[0] != b'{' || !valid(data) {
-        return Err(perr!("policy document must be a JSON object"));
-    }
-    let (node, _) = decode_first(data).map_err(|e| perr!("{}", e))?;
+    let (node, data) = object_document(&buf, "policy")?;
     let mut dec = Dec::new("subPolicy", true);
     let policy = decode_policy(&mut dec, &node, data);
     let mut policy = dec.finish(policy).map_err(|e| perr!("{}", e.text()))?;
     policy.dropDuplicateStatements();
     policy.ValidateStrict()?;
     Ok(policy)
+}
+
+/// object_document - the node of a strict policy document: `buf` (surrounding space trimmed) has to be exactly one
+/// JSON object; `what` names the document in the error.
+pub(super) fn object_document<'a>(buf: &'a [u8], what: &str) -> Result<(Node, &'a [u8])> {
+    let data = trim_space(buf);
+    match unmarshal_node(data) {
+        Ok(node) if data.first() == Some(&b'{') => Ok((node, data)),
+        _ => Err(perr!("{} document must be a JSON object", what)),
+    }
 }
 
 /// trim_space - bytes.TrimSpace for ASCII spaces (the JSON whitespace set plus the other ASCII spaces).
