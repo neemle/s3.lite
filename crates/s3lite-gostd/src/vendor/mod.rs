@@ -6,7 +6,6 @@ pub mod util;
 pub mod azcore;
 #[cfg(feature = "cloud")]
 pub mod azidentity;
-pub mod blake2b;
 pub mod bufio;
 pub mod bytebufferpool;
 pub mod bytes;
@@ -39,7 +38,6 @@ pub mod gzhttp;
 pub mod gzip;
 pub mod hash;
 pub mod hex;
-pub mod highwayhash;
 #[cfg(feature = "httptest")]
 pub mod httptest;
 pub mod humanize;

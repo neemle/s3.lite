@@ -34,7 +34,6 @@ sha2 = { workspace = true, features = ["oid"] }
 hmac = { workspace = true }
 crc32fast = { workspace = true }
 crc32c = { workspace = true }
-highway = { workspace = true }
 aes-gcm = { workspace = true }
 chacha20poly1305 = { workspace = true }
 rand = { workspace = true }

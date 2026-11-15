@@ -5,14 +5,52 @@ use crate::prelude::*;
 use once_cell::sync::Lazy;
 use crate::vendor::hash;
 use crate::vendor::io;
-use crate::vendor::highwayhash;
-use crate::vendor::blake2b;
 use crate::internal::hash::sha256;
 use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
 
 // magic HH-256 key as HH-256 hash of the first 100 decimals of π as utf-8 string with a zero key.
 pub static magicHighwayHash256Key: &[u8] = b"\x4b\xe7\x34\xfa\x8e\x23\x8a\xcd\x26\x3e\x83\xe6\xbb\x96\x85\x52\x04\x0f\x93\x5d\xa3\x9f\x44\x14\x97\xe0\x9d\x13\x22\xde\x36\xa0";
+
+/// HighwayHash-256 keyed with `magicHighwayHash256Key`; the sum is the four little endian u64 words
+/// (the on-disk bitrot contract, pinned by `bitrotSelfTest`).
+#[derive(Clone)]
+struct HighwayBitrot {
+    h: highway::HighwayHasher,
+}
+
+impl HighwayBitrot {
+    fn new() -> Self {
+        let mut words = [0u64; 4];
+        for (w, chunk) in words.iter_mut().zip(magicHighwayHash256Key.chunks_exact(8)) {
+            *w = u64::from_le_bytes(chunk.try_into().unwrap());
+        }
+        HighwayBitrot { h: highway::HighwayHasher::new(highway::Key(words)) }
+    }
+}
+
+impl hash::Hash for HighwayBitrot {
+    fn Write(&mut self, p: &[u8]) -> Result<usize> {
+        highway::HighwayHash::append(&mut self.h, p);
+        Ok(p.len())
+    }
+    fn Sum(&self, b: &[u8]) -> Vec<u8> {
+        let mut out = b.to_vec();
+        for w in highway::HighwayHash::finalize256(self.h.clone()) {
+            out.extend_from_slice(&w.to_le_bytes());
+        }
+        out
+    }
+    fn Reset(&mut self) {
+        *self = HighwayBitrot::new();
+    }
+    fn Size(&self) -> usize {
+        32
+    }
+    fn BlockSize(&self) -> usize {
+        32
+    }
+}
 
 pub static bitrotAlgorithms: Lazy<HashMap<BitrotAlgorithm, &'static str>> = Lazy::new(|| {
     let mut m = HashMap::new();
@@ -30,14 +68,11 @@ impl BitrotAlgorithm {
         if a == SHA256 {
             Box::new(hash::DigestHash::<sha2::Sha256>::new(64))
         } else if a == BLAKE2b512 {
-            let b2 = blake2b::New512(None).unwrap(); // New512 never returns an error if the key is nil
-            b2
+            Box::new(hash::DigestHash::<blake2::Blake2b512>::new(128))
         } else if a == HighwayHash256 {
-            let hh = highwayhash::New(magicHighwayHash256Key).unwrap(); // New will never return error since key is 256 bit
-            hh
+            Box::new(HighwayBitrot::new())
         } else if a == HighwayHash256S {
-            let hh = highwayhash::New(magicHighwayHash256Key).unwrap(); // New will never return error since key is 256 bit
-            hh
+            Box::new(HighwayBitrot::new())
         } else {
             logger::CriticalIf(&GlobalContext, Some(anyhow!("Unsupported bitrot algorithm")), &[]);
             unreachable!() // Go returns nil here
