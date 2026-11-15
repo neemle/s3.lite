@@ -1,0 +1,187 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-http",
+ "gate": null,
+ "lines": {
+  "covered": 3348,
+  "total": 4177,
+  "percent": 80.1532,
+  "uncovered": 829
+ },
+ "functions": {
+  "covered": 417,
+  "total": 551,
+  "percent": 75.6806,
+  "uncovered": 134
+ },
+ "regions": {
+  "covered": 1976,
+  "total": 2681,
+  "percent": 73.7038,
+  "uncovered": 705
+ },
+ "branches": {
+  "covered": 0,
+  "total": 0,
+  "percent": null,
+  "uncovered": 0
+ },
+ "files": {
+  "crates/s3lite-http/src/internal/deadlineconn/deadlineconn.rs": {
+   "lines": [134, 137],
+   "functions": [17, 17],
+   "regions": [59, 63],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-http/src/internal/handlers/forwarder.rs": {
+   "lines": [200, 213],
+   "functions": [20, 20],
+   "regions": [112, 132],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-http/src/internal/handlers/proxy/part_01_x_forwarded_for.rs": {
+   "lines": [161, 175],
+   "functions": [20, 21],
+   "regions": [102, 114],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-http/src/internal/handlers/proxy/part_02_forwarded_source_ip.rs": {
+   "lines": [102, 110],
+   "functions": [11, 11],
+   "regions": [79, 85],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-http/src/internal/http/check_port_linux.rs": {
+   "lines": [27, 32],
+   "functions": [2, 3],
+   "regions": [22, 33],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-http/src/internal/http/close.rs": {
+   "lines": [11, 11],
+   "functions": [1, 1],
+   "regions": [5, 6],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-http/src/internal/http/dial_dnscache.rs": {
+   "lines": [103, 115],
+   "functions": [14, 18],
+   "regions": [105, 123],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-http/src/internal/http/dial_linux.rs": {
+   "lines": [99, 126],
+   "functions": [6, 7],
+   "regions": [30, 48],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-http/src/internal/http/flush.rs": {
+   "lines": [0, 5],
+   "functions": [0, 1],
+   "regions": [0, 6],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-http/src/internal/http/listener.rs": {
+   "lines": [238, 253],
+   "functions": [30, 33],
+   "regions": [147, 168],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-http/src/internal/http/request_recorder.rs": {
+   "lines": [44, 47],
+   "functions": [11, 12],
+   "regions": [21, 23],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-http/src/internal/http/response_recorder.rs": {
+   "lines": [165, 197],
+   "functions": [24, 34],
+   "regions": [67, 80],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-http/src/internal/http/server.rs": {
+   "lines": [561, 687],
+   "functions": [70, 93],
+   "regions": [348, 463],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-http/src/internal/http/tlsconf.rs": {
+   "lines": [131, 207],
+   "functions": [18, 42],
+   "regions": [104, 176],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-http/src/internal/http/tlsverify.rs": {
+   "lines": [135, 188],
+   "functions": [26, 30],
+   "regions": [102, 162],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-http/src/internal/http/transports.rs": {
+   "lines": [383, 554],
+   "functions": [45, 71],
+   "regions": [179, 292],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-http/src/internal/mcontext/ctxt.rs": {
+   "lines": [19, 19],
+   "functions": [4, 4],
+   "regions": [9, 9],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-http/src/internal/rest/client/part_01_log_subsys.rs": {
+   "lines": [121, 189],
+   "functions": [18, 31],
+   "regions": [69, 107],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-http/src/internal/rest/client/part_02_resp_body_monitor.rs": {
+   "lines": [280, 379],
+   "functions": [25, 31],
+   "regions": [144, 233],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-http/src/internal/rest/client/part_03_impl_client.rs": {
+   "lines": [50, 50],
+   "functions": [6, 6],
+   "regions": [23, 24],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-http/src/internal/rest/log_hook.rs": {
+   "lines": [28, 29],
+   "functions": [5, 5],
+   "regions": [17, 18],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-http/src/internal/rest/reqwest_transport.rs": {
+   "lines": [22, 22],
+   "functions": [2, 2],
+   "regions": [4, 5],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-http/src/internal/rest/rpc_stats.rs": {
+   "lines": [42, 73],
+   "functions": [3, 8],
+   "regions": [12, 27],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-http/src/pkg/certs/part_01_cert_pool.rs": {
+   "lines": [206, 244],
+   "functions": [28, 37],
+   "regions": [144, 174],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-http/src/pkg/certs/part_02_impl_manager.rs": {
+   "lines": [86, 115],
+   "functions": [11, 13],
+   "regions": [72, 110],
+   "branches": [0, 0]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 1,
+ "unwrap_expect": 25,
+ "tool": "cargo-llvm-cov 0.9.1 (stable)",
+ "mode": "pkg",
+ "measured": "2026-11-15"
+}

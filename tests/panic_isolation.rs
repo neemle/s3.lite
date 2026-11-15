@@ -93,10 +93,7 @@ async fn panics_keep_the_server_up(port: u16, h: nh::Handler) {
     }
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn http_server_survives_handler_panics() {
-    panics_keep_the_server_up(19710, handler()).await;
-}
+// The bare-handler variants (the server itself answers 500 and keeps serving) live in s3lite-http: tests/it/panics.rs.
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn critical_error_handler_answers_500_and_survives() {

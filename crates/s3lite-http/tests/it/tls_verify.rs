@@ -3,12 +3,12 @@
 //! `scripts/mixed_cluster_smoke.sh --tls --phases tls-expired,tls-san,tls-wrong-ca,tls-plain` as the cause of
 //! `grid: <local> re-connecting to <remote>: <text> (<type>) Sleeping <d> (3)`.
 //! Certificates (tests/fixtures/go_tls, EC P-256): ca1 signs valid / expired (2020) / san (other.example); ca2 signs ca2leaf.
-use s3lite::internal::http::{acceptTls, goErrType, goTlsConnectError, RootsClientConfig};
+use s3lite_http::internal::http::{acceptTls, goErrType, goTlsConnectError, RootsClientConfig};
 use std::sync::Arc;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-const CA1: &[u8] = include_bytes!("fixtures/go_tls/ca1.pem");
-const CA2: &[u8] = include_bytes!("fixtures/go_tls/ca2.pem");
+const CA1: &[u8] = include_bytes!("../fixtures/go_tls/ca1.pem");
+const CA2: &[u8] = include_bytes!("../fixtures/go_tls/ca2.pem");
 
 fn roots(ca: &[u8]) -> rustls::RootCertStore {
     let mut r = rustls::RootCertStore::empty();
@@ -42,7 +42,7 @@ async fn handshake(srv: Arc<rustls::ServerConfig>, host: &str, ca: &[u8]) -> any
 
 macro_rules! leaf {
     ($n:literal) => {
-        server(include_bytes!(concat!("fixtures/go_tls/", $n, ".crt")), include_bytes!(concat!("fixtures/go_tls/", $n, ".key")))
+        server(include_bytes!(concat!("../fixtures/go_tls/", $n, ".crt")), include_bytes!(concat!("../fixtures/go_tls/", $n, ".key")))
     };
 }
 

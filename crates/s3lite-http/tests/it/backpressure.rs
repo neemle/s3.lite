@@ -7,9 +7,8 @@
 //! on a current_thread runtime (where a thread-blocking wait can never finish), check that other requests are served
 //! while the stream is stalled, that every byte arrives in order, and that a client that goes away fails the Write.
 #![allow(non_snake_case, non_upper_case_globals)]
-use s3lite::internal::http as xhttp;
-use s3lite::vendor::context;
-use s3lite::vendor::net_http as nh;
+use s3lite_gostd::vendor::net_http as nh;
+use s3lite_http::internal::http as xhttp;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -63,15 +62,9 @@ fn handler() -> nh::Handler {
     })
 }
 
-async fn start(port: u16) -> Arc<xhttp::Server> {
-    let mut srv = xhttp::NewServer(vec![format!("127.0.0.1:{}", port)]);
-    srv.UseHandler(handler());
-    let srv = Arc::new(srv);
-    let serve = srv.Init(&context::Background(), |addr: &str, err: &anyhow::Error| panic!("listen {}: {}", addr, err)).await.unwrap();
-    tokio::spawn(async move {
-        let _ = serve().await;
-    });
-    srv
+async fn start() -> (Arc<xhttp::Server>, u16) {
+    let (srv, addr) = crate::common::serve(handler()).await;
+    (srv, addr.port())
 }
 
 async fn request(port: u16, path: &str) -> tokio::net::TcpStream {
@@ -116,8 +109,8 @@ fn assertInOrder(body: &[u8]) {
     }
 }
 
-async fn slowConsumerGetsEverything(port: u16) {
-    let _srv = start(port).await;
+async fn slowConsumerGetsEverything() {
+    let (_srv, port) = start().await;
     assertInOrder(&slowRead(port, "/async").await);
     // sync Write callers queue behind the channel (and wait only past the queue limit): same bytes, same order
     assertInOrder(&slowRead(port, "/sync").await);
@@ -125,21 +118,19 @@ async fn slowConsumerGetsEverything(port: u16) {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
 async fn one_worker_slow_consumer_large_response() {
-    slowConsumerGetsEverything(20200).await;
+    slowConsumerGetsEverything().await;
 }
 
 #[tokio::test(flavor = "current_thread")]
 async fn current_thread_slow_consumer_async_write_does_not_deadlock() {
     // only the async path: a thread-blocking wait on this runtime could never be satisfied (the reader is a task too)
-    let port = 20201;
-    let _srv = start(port).await;
+    let (_srv, port) = start().await;
     assertInOrder(&slowRead(port, "/async").await);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
 async fn vanished_client_fails_the_async_write() {
-    let port = 20202;
-    let _srv = start(port).await;
+    let (_srv, port) = start().await;
     asyncWriteFailed.store(false, Ordering::SeqCst);
     let mut s = request(port, "/endless").await;
     let mut buf = vec![0u8; chunkLen];
