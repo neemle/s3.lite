@@ -2,7 +2,6 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use crate::vendor::bytes as bytes_pkg;
 use crate::vendor::context;
 use crate::vendor::json; // encoding/json
 use crate::vendor::time;
@@ -64,7 +63,7 @@ pub fn bucketConfigUpdateOnly(file: &str) -> bool {
 // event and the document Save actually writes have the same comparison key.
 pub fn effectiveBucketVersioning(data: &[u8], lockEnabled: bool) -> Vec<u8> {
     if lockEnabled {
-        match versioning::ParseConfig(&mut bytes_pkg::NewReader(data)) {
+        match versioning::ParseConfig(&mut std::io::Cursor::new(data)) {
             Err(_) => return enabledBucketVersioningConfig.to_vec(),
             Ok(config) => {
                 if !config.Enabled() || config.PrefixesExcluded() {
@@ -80,7 +79,7 @@ pub fn effectiveBucketVersioning(data: &[u8], lockEnabled: bool) -> Vec<u8> {
 // order. Sort every set array recursively, including statements and conditions.
 // RawMessage keeps integer values intact; decoding through float64 would not.
 pub fn canonicalBucketPolicyJSON(data: &[u8]) -> Result<Option<Vec<u8>>> {
-    let data = bytes_pkg::TrimSpace(data);
+    let data = data.trim_ascii();
     if data.len() == 0 {
         return Ok(None);
     }
@@ -103,13 +102,13 @@ pub fn canonicalBucketPolicyJSON(data: &[u8]) -> Result<Option<Vec<u8>>> {
                 let v = canonicalBucketPolicyJSON(&arr[i].clone())?;
                 arr[i] = json::RawMessage(v.unwrap_or_default());
             }
-            arr.sort_by(|a, b| bytes_pkg::Compare(a, b).cmp(&0));
+            arr.sort_by(|a, b| a.cmp(b));
             return Ok(Some(json::Marshal(&arr)?));
         }
         _ => {
-            let mut compact = bytes_pkg::Buffer::default();
-            json::Compact(&mut compact, &data)?;
-            return Ok(Some(compact.Bytes()));
+            let mut compact: Vec<u8> = Vec::new();
+            json::Compact(&mut compact, data)?;
+            return Ok(Some(compact));
         }
     }
 }
@@ -168,7 +167,7 @@ pub fn bucketConfigPayload(bucket: &str, file: &str, data: Vec<u8>, lockEnabled:
         bucketPolicyConfig => {
             // Replication uses explicit null as a tombstone; ordinary policy PUTs
             // validate their JSON before entering this metadata path.
-            if bytes_pkg::Equal(&bytes_pkg::TrimSpace(&data), b"null") {
+            if data.trim_ascii() == b"null" {
                 return Ok((Vec::new(), Vec::new()));
             }
             let cfg = parseBucketPolicyStrictBytes(&data, bucket)?;
@@ -182,18 +181,18 @@ pub fn bucketConfigPayload(bucket: &str, file: &str, data: Vec<u8>, lockEnabled:
             key = json::Marshal(&cfg)?;
         }
         bucketTaggingConfig => {
-            tags::ParseBucketXML(&mut bytes_pkg::NewReader(&data))?;
+            tags::ParseBucketXML(&mut std::io::Cursor::new(&data))?;
         }
         bucketSSEConfig => {
-            bucketsse::ParseBucketSSEConfig(&mut bytes_pkg::NewReader(&data))?;
+            bucketsse::ParseBucketSSEConfig(&mut std::io::Cursor::new(&data))?;
         }
         objectLockConfig => {
-            objectlock::ParseObjectLockConfig(&mut bytes_pkg::NewReader(&data))?;
+            objectlock::ParseObjectLockConfig(&mut std::io::Cursor::new(&data))?;
         }
         bucketVersioningConfig => {
             data = effectiveBucketVersioning(&data, lockEnabled);
             key = data.clone();
-            versioning::ParseConfig(&mut bytes_pkg::NewReader(&data))?;
+            versioning::ParseConfig(&mut std::io::Cursor::new(&data))?;
         }
         _ => {}
     }
@@ -255,7 +254,7 @@ pub fn compareBucketConfigStates(a: &bucketConfigState, b: &bucketConfigState) -
             return -1;
         }
     }
-    return bytes_pkg::Compare(&a.key, &b.key);
+    return a.key.cmp(&b.key) as i32;
 }
 
 pub fn localBucketConfigUpdatedAt(meta: impl std::borrow::Borrow<BucketMetadata>, file: &str, now: time::Time) -> time::Time {

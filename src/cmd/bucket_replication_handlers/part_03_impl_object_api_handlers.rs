@@ -2,7 +2,6 @@
 use super::super::*;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
-use crate::vendor::bytes as bytes_pkg;
 use crate::vendor::errors;
 use crate::vendor::mux;
 use crate::vendor::net_http as http;
@@ -82,7 +81,7 @@ impl objectAPIHandlers {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErrWithErr(ErrReplicationValidationError, Some(&err)), &r.URL);
             return;
         }
-        let buf: Vec<u8> = bytes_pkg::Repeat(b"a", 8);
+        let buf: Vec<u8> = b"a".repeat(8);
         for rule in replicationConfig.Rules.iter() {
             if rule.Status == replication::Disabled {
                 continue;

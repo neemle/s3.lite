@@ -7,7 +7,6 @@ pub mod azcore;
 #[cfg(feature = "cloud")]
 pub mod azidentity;
 pub mod bufio;
-pub mod bytes;
 pub mod bytes_pkg;
 pub mod cli;
 pub mod client_model;
