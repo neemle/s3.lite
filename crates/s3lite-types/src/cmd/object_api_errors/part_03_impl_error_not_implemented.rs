@@ -27,17 +27,17 @@ pub fn isErrBucketNotFound(err: &Error) -> bool {
         return true;
     }
 
-    errors::As::<BucketNotFound>(err).is_some()
+    s3lite_errkit::find::<_, BucketNotFound>(err).is_some()
 }
 
 // isErrReadQuorum check if the error type is InsufficientReadQuorum
 pub fn isErrReadQuorum(err: &Error) -> bool {
-    errors::As::<InsufficientReadQuorum>(err).is_some()
+    s3lite_errkit::find::<_, InsufficientReadQuorum>(err).is_some()
 }
 
 // isErrWriteQuorum check if the error type is InsufficientWriteQuorum
 pub fn isErrWriteQuorum(err: &Error) -> bool {
-    errors::As::<InsufficientWriteQuorum>(err).is_some()
+    s3lite_errkit::find::<_, InsufficientWriteQuorum>(err).is_some()
 }
 
 // isErrObjectNotFound - Check if error type is ObjectNotFound.
@@ -46,7 +46,7 @@ pub fn isErrObjectNotFound(err: &Error) -> bool {
         return true;
     }
 
-    errors::As::<ObjectNotFound>(err).is_some()
+    s3lite_errkit::find::<_, ObjectNotFound>(err).is_some()
 }
 
 // isErrVersionNotFound - Check if error type is VersionNotFound.
@@ -55,12 +55,12 @@ pub fn isErrVersionNotFound(err: &Error) -> bool {
         return true;
     }
 
-    errors::As::<VersionNotFound>(err).is_some()
+    s3lite_errkit::find::<_, VersionNotFound>(err).is_some()
 }
 
 // isErrSignatureDoesNotMatch - Check if error type is SignatureDoesNotMatch.
 pub fn isErrSignatureDoesNotMatch(err: &Error) -> bool {
-    errors::As::<SignatureDoesNotMatch>(err).is_some()
+    s3lite_errkit::find::<_, SignatureDoesNotMatch>(err).is_some()
 }
 
 // PreConditionFailed - Check if copy precondition failed
@@ -83,7 +83,7 @@ pub fn isErrPreconditionFailed(err: &Error) -> bool {
 
 // isErrMethodNotAllowed - Check if error type is MethodNotAllowed.
 pub fn isErrMethodNotAllowed(err: &Error) -> bool {
-    errors::As::<MethodNotAllowed>(err).is_some()
+    s3lite_errkit::find::<_, MethodNotAllowed>(err).is_some()
 }
 
 pub fn isErrInvalidRange(err: &Error) -> bool {
@@ -126,14 +126,14 @@ genericErrorType!(DataMovementOverwriteErr, |de| {
 });
 
 pub fn isDataMovementOverWriteErr(err: &Error) -> bool {
-    errors::As::<DataMovementOverwriteErr>(err).is_some()
+    s3lite_errkit::find::<_, DataMovementOverwriteErr>(err).is_some()
 }
 
 // isDataMovementSuperseded reports a version that was not moved because
 // another pool already holds a newer copy, which reads return. The source copy
 // is a stale duplicate: the move is complete, and the source may be removed.
 pub fn isDataMovementSuperseded(err: &Error) -> bool {
-    match errors::As::<DataMovementOverwriteErr>(err) {
+    match s3lite_errkit::find::<_, DataMovementOverwriteErr>(err) {
         Some(de) => de.Err.as_ref().map(|e| e.to_string() == errDataMovementSuperseded.to_string()).unwrap_or(false),
         None => false,
     }

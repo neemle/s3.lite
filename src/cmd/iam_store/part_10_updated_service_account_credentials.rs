@@ -55,7 +55,7 @@ pub fn updatedServiceAccountCredentials(ctx: &Context, accessKey: &str, cr: auth
     } else if opts.status == auth::AccountOn || opts.status == auth::AccountOff {
         cr.Status = opts.status.clone();
     } else {
-        return Err(errors::New("unknown account status value"));
+        return Err(anyhow::Error::msg("unknown account status value"));
     }
 
     let mut m = match getClaimsFromTokenWithSecret(&cr.SessionToken, &currentSecretKey) {

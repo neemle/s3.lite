@@ -76,43 +76,6 @@ pub fn Is<E: ErrSource + ?Sized, T: fmt::Debug + ?Sized>(err: &E, target: &T) ->
     err.visit_chain(&mut |c| format!("{:?}", c) == want)
 }
 
-// ---------------------------------------------------------------------------------------------
-// As
-// ---------------------------------------------------------------------------------------------
-
-pub(super) fn find_as<'a, T: StdError + 'static>(e: &'a (dyn StdError + 'static)) -> Option<&'a T> {
-    let mut cur: Option<&'a (dyn StdError + 'static)> = Some(e);
-    while let Some(c) = cur {
-        if let Some(t) = c.downcast_ref::<T>() {
-            return Some(t);
-        }
-        if let Some(j) = c.downcast_ref::<JoinedError>() {
-            for child in j.errs.iter() {
-                let ce: &'a (dyn StdError + 'static) = &**child;
-                if let Some(t) = find_as::<T>(ce) {
-                    return Some(t);
-                }
-            }
-        }
-        cur = c.source();
-    }
-    None
-}
-
-/// errors.As(err, &target) -- finds the first error in the chain of type `T`.
-pub fn As<T: StdError + Send + Sync + 'static>(err: &Error) -> Option<&T> {
-    if let Some(t) = err.downcast_ref::<T>() {
-        return Some(t);
-    }
-    let top: &(dyn StdError + Send + Sync + 'static) = &**err;
-    find_as::<T>(top)
-}
-
-/// errors.As over a plain `std::error::Error` reference.
-pub fn AsStd<'a, T: StdError + 'static>(err: &'a (dyn StdError + 'static)) -> Option<&'a T> {
-    find_as::<T>(err)
-}
-
 /// Accepts `Error`, `&Error` (lossy re-wrap, message chain only) wherever Go passes an `error` by value.
 pub trait IntoOwnedErr {
     fn into_owned_err(self) -> Error;

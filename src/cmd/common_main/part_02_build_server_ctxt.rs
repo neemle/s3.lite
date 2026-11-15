@@ -149,7 +149,7 @@ pub fn handleCommonArgs(ctxt: serverCtxt) {
         }
 
         if consoleAddr == addr {
-            logger::Fatal(&errors::New("--console-address cannot be same as --address"), "Unable to start the server", &[]);
+            logger::Fatal(&anyhow::Error::msg("--console-address cannot be same as --address"), "Unable to start the server", &[]);
         }
     }
 
@@ -177,7 +177,7 @@ pub fn handleCommonArgs(ctxt: serverCtxt) {
     }
 
     if *globalSrvPort.read() == *globalSrvConsolePort.read() {
-        logger::Fatal(&errors::New("--console-address port cannot be same as --address port"), "Unable to start the server", &[]);
+        logger::Fatal(&anyhow::Error::msg("--console-address port cannot be same as --address port"), "Unable to start the server", &[]);
     }
 
     *globalSrvAddr.write() = addr.clone();

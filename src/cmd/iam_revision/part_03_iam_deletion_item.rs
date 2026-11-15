@@ -229,7 +229,7 @@ impl SiteReplicationSys {
                 let (r, res) = executeIAMRevisionRequest(&peerCtx, &client, http::MethodPut, Some(&iamRevisionBatch { Version: iamRevisionProtocol, Items: batch.clone() })).await;
                 match res {
                     Err(err) => {
-                        if errors::As::<iamRevisionBatchError>(&err).is_none() {
+                        if s3lite_errkit::find::<_, iamRevisionBatchError>(&err).is_none() {
                             failures.push(Some(err));
                             let r = errors::Join(failures);
                             this.iamRevisionProgress.lock().insert(id.clone(), progress.clone());

@@ -115,7 +115,7 @@ pub fn enforceRetentionForDeletion(ctx: &Context, objInfo: &ObjectInfo) -> bool 
 // Objects in "Compliance" mode can be overwritten only if retention date is past.
 pub async fn enforceRetentionBypassForDelete(ctx: &Context, r: &Request, bucket: &str, object: &ObjectToDelete, oi: &ObjectInfo, gerr: Option<&Error>) -> Result<()> {
     if let Some(gerr) = gerr { // error from GetObjectInfo
-        if errors::As::<MethodNotAllowed>(&gerr).is_some() {
+        if s3lite_errkit::find::<_, MethodNotAllowed>(&gerr).is_some() {
             // This happens usually for a delete marker
             if oi.DeleteMarker || !oi.VersionPurgeStatus.Empty() {
                 // Delete marker should be present and valid.
@@ -304,7 +304,7 @@ pub async fn checkObjectLockedForOverwrite(ctx: &Context, bucket: &str, object: 
     }).await {
         Ok(oi) => oi,
         Err(err) => {
-            if isErrObjectNotFound(&err) || isErrVersionNotFound(&err) || errors::As::<MethodNotAllowed>(&err).is_some() {
+            if isErrObjectNotFound(&err) || isErrVersionNotFound(&err) || s3lite_errkit::find::<_, MethodNotAllowed>(&err).is_some() {
                 return Ok(());
             }
             return Err(err);
@@ -351,7 +351,7 @@ pub async fn checkVersionLockedForOverwrite(ctx: &Context, bucket: &str, object:
         Ok(oi) => oi,
         Err(err) => {
             // A delete marker is not protected.
-            if isErrObjectNotFound(&err) || isErrVersionNotFound(&err) || errors::As::<MethodNotAllowed>(&err).is_some() {
+            if isErrObjectNotFound(&err) || isErrVersionNotFound(&err) || s3lite_errkit::find::<_, MethodNotAllowed>(&err).is_some() {
                 return Ok(());
             }
             return Err(err);
@@ -369,7 +369,7 @@ pub async fn checkVersionLockedForOverwrite(ctx: &Context, bucket: &str, object:
 // marker, is allowed.
 pub fn refuseLockedMarkerOverwrite(ctx: &Context, bucket: &str, object: &str, versionID: &str, goi: &ObjectInfo, gerr: Option<&Error>) -> Result<()> {
     if let Some(gerr) = gerr {
-        if isErrObjectNotFound(gerr) || isErrVersionNotFound(gerr) || errors::As::<MethodNotAllowed>(&gerr).is_some() {
+        if isErrObjectNotFound(gerr) || isErrVersionNotFound(gerr) || s3lite_errkit::find::<_, MethodNotAllowed>(&gerr).is_some() {
             return Ok(());
         }
         return Err(OwnedErr(&gerr));

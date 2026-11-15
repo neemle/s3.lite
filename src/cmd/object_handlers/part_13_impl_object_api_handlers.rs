@@ -169,7 +169,7 @@ impl objectAPIHandlers {
                         writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrObjectRestoreAlreadyInProgress), &r.URL);
                         return;
                     }
-                    if err.downcast_ref::<InvalidObjectState>().is_some() || errors::As::<MethodNotAllowed>(&err).is_some() {
+                    if err.downcast_ref::<InvalidObjectState>().is_some() || s3lite_errkit::find::<_, MethodNotAllowed>(&err).is_some() {
                         writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrInvalidObjectState), &r.URL);
                         return;
                     }

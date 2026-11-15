@@ -64,7 +64,7 @@ pub async fn checkPutObjectLockAllowed(ctx: &Context, rq: &Request, bucket: &str
     if opts.VersionID != "" && !replicaTrusted {
         match getObjectInfoFn(ctx.clone(), bucket.to_string(), object.to_string(), opts.clone()).await {
             Err(err) => {
-                if !isErrObjectNotFound(&err) && !isErrVersionNotFound(&err) && errors::As::<MethodNotAllowed>(&err).is_none() {
+                if !isErrObjectNotFound(&err) && !isErrVersionNotFound(&err) && s3lite_errkit::find::<_, MethodNotAllowed>(&err).is_none() {
                     return (mode, retainDate, legalHold, toAPIErrorCode(ctx, err));
                 }
             }

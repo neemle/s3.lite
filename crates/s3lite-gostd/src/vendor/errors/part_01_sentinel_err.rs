@@ -88,47 +88,8 @@ impl From<&SentinelErr> for Error {
 pub static ErrUnsupported: SentinelErr = SentinelErr::new("unsupported operation");
 
 // ---------------------------------------------------------------------------------------------
-// New / Errorf-style helpers
-// ---------------------------------------------------------------------------------------------
-
-/// errors.New
-pub fn New(text: impl AsRef<str>) -> Error {
-    anyhow::Error::msg(text.as_ref().to_string())
-}
-
-// ---------------------------------------------------------------------------------------------
 // Join
 // ---------------------------------------------------------------------------------------------
-
-/// The error returned by `errors.Join`.
-pub struct JoinedError {
-    pub errs: Vec<Error>,
-}
-
-impl fmt::Display for JoinedError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        for (i, e) in self.errs.iter().enumerate() {
-            if i > 0 {
-                f.write_str("\n")?;
-            }
-            write!(f, "{}", e)?;
-        }
-        Ok(())
-    }
-}
-impl fmt::Debug for JoinedError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_list().entries(self.errs.iter().map(|e| e.to_string())).finish()
-    }
-}
-impl StdError for JoinedError {}
-
-impl JoinedError {
-    /// `Unwrap() []error`
-    pub fn Unwrap(&self) -> &[Error] {
-        &self.errs
-    }
-}
 
 /// Anything that can be an element of `errors.Join(...)`: `Option<Error>`, `Error`, `&Option<Error>`, `&Error`.
 pub trait JoinItem {
@@ -171,12 +132,7 @@ where
     I: IntoIterator,
     I::Item: JoinItem,
 {
-    let v: Vec<Error> = errs.into_iter().filter_map(|e| e.into_join_item()).collect();
-    if v.is_empty() {
-        None
-    } else {
-        Some(anyhow::Error::new(JoinedError { errs: v }))
-    }
+    s3lite_errkit::ErrorSet::join(errs.into_iter().map(|e| e.into_join_item()))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -302,15 +258,15 @@ pub fn Unwrap<A: UnwrapArg>(err: A) -> Option<Error> {
 
 pub type ErrVisitor<'a> = &'a mut dyn FnMut(&(dyn StdError + 'static)) -> bool;
 
-/// Walk `e` and its `source()` chain (descending into `JoinedError`s). Returns true as soon as `f` does.
+/// Walk `e` and its `source()` chain (descending into `ErrorSet`s). Returns true as soon as `f` does.
 pub(super) fn walk(e: &(dyn StdError + 'static), f: ErrVisitor<'_>) -> bool {
     let mut cur: Option<&(dyn StdError + 'static)> = Some(e);
     while let Some(c) = cur {
         if f(c) {
             return true;
         }
-        if let Some(j) = c.downcast_ref::<JoinedError>() {
-            for child in j.errs.iter() {
+        if let Some(set) = c.downcast_ref::<s3lite_errkit::ErrorSet>() {
+            for child in set.members() {
                 if walk(&**child, &mut *f) {
                     return true;
                 }

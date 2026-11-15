@@ -319,7 +319,7 @@ impl IAMStoreSys {
             }
             let res = match val.and_then(|v| v.downcast::<Vec<String>>().ok()) {
                 Some(r) => *r,
-                None => return Err(errors::New("unexpected policy type")),
+                None => return Err(anyhow::Error::msg("unexpected policy type")),
             };
             return Ok(res);
         }

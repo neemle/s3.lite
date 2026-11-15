@@ -92,7 +92,7 @@ impl std::error::Error for ObjectInfoError {
 
 // withObjectInfo attaches info to err (only when there is something to attach).
 pub fn withObjectInfo(info: ObjectInfo, err: Error) -> Error {
-    if info.Name == "" || errors::As::<ObjectInfoError>(&err).is_some() {
+    if info.Name == "" || s3lite_errkit::find::<_, ObjectInfoError>(&err).is_some() {
         return err;
     }
     Error::new(ObjectInfoError { Info: Box::new(info), Err: err })
@@ -100,7 +100,7 @@ pub fn withObjectInfo(info: ObjectInfo, err: Error) -> Error {
 
 // objectInfoOfErr returns the ObjectInfo that an object layer returned together with err, if any.
 pub fn objectInfoOfErr(err: &Error) -> Option<ObjectInfo> {
-    errors::As::<ObjectInfoError>(err).map(|e| (*e.Info).clone())
+    s3lite_errkit::find::<_, ObjectInfoError>(err).map(|e| (*e.Info).clone())
 }
 
 // Converts underlying storage error. Convenience function written to
