@@ -22,85 +22,19 @@ use crate::pkg::policy;
 use crate::vendor::context::{self, Context};
 use super::*;
 
-pub const ErrParseInvalidContextForWildcardInSelectList: APIErrorCode = APIErrorCode(296);
-pub const ErrIncorrectSQLFunctionArgumentType: APIErrorCode = APIErrorCode(297);
-pub const ErrValueParseFailure: APIErrorCode = APIErrorCode(298);
-pub const ErrEvaluatorInvalidArguments: APIErrorCode = APIErrorCode(299);
-pub const ErrIntegerOverflow: APIErrorCode = APIErrorCode(300);
-pub const ErrLikeInvalidInputs: APIErrorCode = APIErrorCode(301);
-pub const ErrCastFailed: APIErrorCode = APIErrorCode(302);
-pub const ErrInvalidCast: APIErrorCode = APIErrorCode(303);
-pub const ErrEvaluatorInvalidTimestampFormatPattern: APIErrorCode = APIErrorCode(304);
-pub const ErrEvaluatorInvalidTimestampFormatPatternSymbolForParsing: APIErrorCode = APIErrorCode(305);
-pub const ErrEvaluatorTimestampFormatPatternDuplicateFields: APIErrorCode = APIErrorCode(306);
-pub const ErrEvaluatorTimestampFormatPatternHourClockAmPmMismatch: APIErrorCode = APIErrorCode(307);
-pub const ErrEvaluatorUnterminatedTimestampFormatPatternToken: APIErrorCode = APIErrorCode(308);
-pub const ErrEvaluatorInvalidTimestampFormatPatternToken: APIErrorCode = APIErrorCode(309);
-pub const ErrEvaluatorInvalidTimestampFormatPatternSymbol: APIErrorCode = APIErrorCode(310);
-pub const ErrEvaluatorBindingDoesNotExist: APIErrorCode = APIErrorCode(311);
-pub const ErrMissingHeaders: APIErrorCode = APIErrorCode(312);
-pub const ErrInvalidColumnIndex: APIErrorCode = APIErrorCode(313);
-
-pub const ErrAdminConfigNotificationTargetsFailed: APIErrorCode = APIErrorCode(314);
-pub const ErrAdminProfilerNotEnabled: APIErrorCode = APIErrorCode(315);
-pub const ErrInvalidDecompressedSize: APIErrorCode = APIErrorCode(316);
-pub const ErrAddUserInvalidArgument: APIErrorCode = APIErrorCode(317);
-pub const ErrAddUserValidUTF: APIErrorCode = APIErrorCode(318);
-pub const ErrAdminResourceInvalidArgument: APIErrorCode = APIErrorCode(319);
-pub const ErrAdminAccountNotEligible: APIErrorCode = APIErrorCode(320);
-pub const ErrAccountNotEligible: APIErrorCode = APIErrorCode(321);
-pub const ErrAdminServiceAccountNotFound: APIErrorCode = APIErrorCode(322);
-pub const ErrPostPolicyConditionInvalidFormat: APIErrorCode = APIErrorCode(323);
-
-pub const ErrInvalidChecksum: APIErrorCode = APIErrorCode(324);
-
-    // Lambda functions
-pub const ErrLambdaARNInvalid: APIErrorCode = APIErrorCode(325);
-pub const ErrLambdaARNNotFound: APIErrorCode = APIErrorCode(326);
-
-    // New Codes for GetObjectAttributes and GetObjectVersionAttributes
-pub const ErrInvalidAttributeName: APIErrorCode = APIErrorCode(327);
-
-pub const ErrAdminNoAccessKey: APIErrorCode = APIErrorCode(328);
-pub const ErrAdminNoSecretKey: APIErrorCode = APIErrorCode(329);
-
-pub const ErrIAMNotInitialized: APIErrorCode = APIErrorCode(330);
-pub const ErrMultipartListingLegacy: APIErrorCode = APIErrorCode(331); // Reserved: legacy uploads no longer block listing.
-pub const ErrMultipartListingIdentity: APIErrorCode = APIErrorCode(332);
-pub const ErrSlowDown: APIErrorCode = APIErrorCode(333);
-
-pub const apiErrCodeEnd: APIErrorCode = APIErrorCode(334); // This is used only for the testing code
-
-#[derive(Debug, Clone, Default)]
-pub struct errorCodeMap(pub HashMap<APIErrorCode, APIError>);
-
-impl std::ops::Deref for errorCodeMap {
-    type Target = HashMap<APIErrorCode, APIError>;
-    fn deref(&self) -> &Self::Target {
-        &self.0
-    }
+// The region-dependent lookups of the `errorCodes` table (the table and its pure lookup live in s3lite-types).
+pub trait errorCodeMapExt {
+    fn ToAPIErrWithErr(&self, errCode: APIErrorCode, err: Option<&Error>) -> APIError;
+    fn ToAPIErr(&self, errCode: APIErrorCode) -> APIError;
 }
 
-impl errorCodeMap {
-    pub fn ToAPIErrWithErr(&self, errCode: APIErrorCode, err: Option<&Error>) -> APIError {
-        let mut apiErr = match self.get(&errCode) {
-            Some(a) => a.clone(),
-            None => self.get(&ErrInternalError).cloned().unwrap_or_default(),
-        };
-        if let Some(err) = err {
-            apiErr.Description = format!("{} ({})", apiErr.Description, err);
-        }
+impl errorCodeMapExt for errorCodeMap {
+    fn ToAPIErrWithErr(&self, errCode: APIErrorCode, err: Option<&Error>) -> APIError {
         let region = globalSite.read().Region();
-        if region != "" {
-            if errCode == ErrAuthorizationHeaderMalformed {
-                apiErr.Description = format!("The authorization header is malformed; the region is wrong; expecting '{}'.", region);
-                return apiErr;
-            }
-        }
-        apiErr
+        self.ToAPIErrWithRegion(errCode, err, &region)
     }
 
-    pub fn ToAPIErr(&self, errCode: APIErrorCode) -> APIError {
+    fn ToAPIErr(&self, errCode: APIErrorCode) -> APIError {
         self.ToAPIErrWithErr(errCode, None)
     }
 }

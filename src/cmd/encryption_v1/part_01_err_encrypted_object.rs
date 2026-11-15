@@ -41,7 +41,7 @@ pub static errKMSNotConfigured: crate::vendor::errors::SentinelErr = crate::vend
 pub static errKMSKeyNotFound: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("Unknown KMS key ID");
 pub static errKMSDefaultKeyAlreadyConfigured: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("A default encryption already exists on KMS");
 // Additional s3.lite errors for SSE-C requests.
-pub static errObjectTampered: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("The requested object was modified and may be compromised");
+pub use s3lite_types::reloc::api_errors::errObjectTampered; // R8 (W3): the ErrObjectTampered text in s3lite-types needs it
 // error returned when invalid encryption parameters are specified
 pub static errInvalidEncryptionParameters: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("The encryption parameters are not applicable to this object");
 pub static errInvalidEncryptionParametersSSEC: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("SSE-C encryption parameters are not supported on this bucket");

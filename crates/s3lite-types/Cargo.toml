@@ -10,8 +10,10 @@ publish = false
 [dependencies]
 s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
 s3lite-kernel = { path = "../s3lite-kernel" }
+s3lite-madmin = { path = "../s3lite-madmin" }
 
 anyhow = { workspace = true }
+once_cell = { workspace = true }
 serde = { workspace = true, features = ["derive", "rc"] }
 
 [dev-dependencies]

@@ -62,7 +62,7 @@ use super::*;
 
 
 
-pub const maxEConfigJSONSize: usize = 262272;
+pub use s3lite_types::reloc::api_errors::maxEConfigJSONSize; // R8 (W3): the ErrAdminConfigTooLarge text in s3lite-types needs it
 pub const kubernetesVersionEndpoint: &str = "https://kubernetes.default.svc/version";
 pub const anonymizeParam: &str = "anonymize";
 pub const anonymizeStrict: &str = "strict";
