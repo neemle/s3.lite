@@ -175,8 +175,8 @@ paths = []
 
 [crates.s3lite-xl-storage]
 wave = "W4"
-status = "provisional"
-paths = ["src/cmd/xl_storage*", "src/cmd/os_dirent*"]
+status = "extracted"
+paths = []
 
 [crates.s3lite-erasure]
 wave = "W4"
