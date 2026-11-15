@@ -64,7 +64,6 @@ pub mod oidc;
 pub mod option;
 pub mod os;
 pub mod path;
-pub mod pb;
 pub mod pprof;
 pub mod procfs;
 pub mod prometheus;

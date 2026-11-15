@@ -14,7 +14,6 @@ use crate::prelude::*;
 // "internal/color"
 use crate::internal::color;
 use crate::vendor::humanize;
-use crate::vendor::pb;
 
 // prepareUpdateMessage - prepares the update message, only if a
 // newer version is available.
@@ -56,10 +55,7 @@ pub fn colorizeUpdateMessage(updateString: &str, newerThan: &str) -> String {
 
     // termWidth is set to a default one to use when we are
     // not able to calculate terminal width via OS syscalls
-    let mut termWidth: usize = 25;
-    if let Ok(width) = pb::GetTerminalWidth() {
-        termWidth = width as usize;
-    }
+    let termWidth: usize = terminal_size::terminal_size().map_or(25, |(width, _)| width.0 as usize);
 
     // Box cannot be printed if terminal width is small than maxContentWidth
     if maxContentWidth > termWidth {
