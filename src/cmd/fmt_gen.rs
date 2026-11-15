@@ -5,7 +5,6 @@ use crate::prelude::*;
 use crate::vendor::cli; // cli
 use crate::vendor::klauspost_zip as zip; // github.com/klauspost/compress/zip
 use crate::vendor::json; // encoding/json
-use crate::vendor::log; // stdlib log
 use once_cell::sync::Lazy;
 use std::path::PathBuf;
 
@@ -61,27 +60,31 @@ EXAMPLES:
     ..Default::default()
 });
 
+// fatal prints the message to stderr and exits with status 1 (Go log.Fatal).
+fn fatal(msg: impl std::fmt::Display) -> ! {
+    eprintln!("{}", msg);
+    std::process::exit(1)
+}
+
 pub fn fmtGenMain(ctxt: &cli::Context) {
     let deploymentID = ctxt.String("deployment-id");
     // TODO(port): globalServerCtxt is a mutable global (Go passes &globalServerCtxt)
     let err = buildServerCtxt(ctxt, &mut globalServerCtxt.write());
     if let Err(err) = err {
-        log::Fatalln(err);
+        fatal(err);
     }
     handleCommonArgs(globalServerCtxt.read().clone());
     let (pools, _) = match createServerEndpoints(&globalSrvAddr.read(), &globalServerCtxt.read().Layout.pools, globalServerCtxt.read().Layout.legacy) {
         Ok(v) => v,
         Err(err) => {
-            log::Fatalln(err);
-            return;
+            fatal(err);
         }
     };
 
     let zipFile = match std::fs::File::create("format.json.zip") {
         Ok(f) => f,
         Err(err) => {
-            log::Fatalf(&format!("failed to create format.json.zip: {}", err));
-            return;
+            fatal(format!("failed to create format.json.zip: {}", err));
         }
     };
     // defer zipFile.Close()  -- dropped at end of scope
@@ -104,8 +107,7 @@ pub fn fmtGenMain(ctxt: &cli::Context) {
                     Ok(b) => b,
                     Err(err) => {
                         //nolint:gocritic
-                        log::Fatalf(&format!("failed to marshal format.json for {}: {}", drive.String(), err));
-                        return;
+                        fatal(format!("failed to marshal format.json for {}: {}", drive.String(), err));
                     }
                 };
                 let fmtJSON = PathBuf::from(&drive.Host).join(&drive.Path).join(sysMetaBucket).join("format.json");
