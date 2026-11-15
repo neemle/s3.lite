@@ -5319,7 +5319,6 @@ dependencies = [
  "ed25519-dalek 2.2.0",
  "flate2",
  "futures",
- "glob",
  "hex",
  "hmac 0.12.1",
  "http",

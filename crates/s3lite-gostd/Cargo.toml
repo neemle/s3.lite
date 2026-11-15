@@ -50,7 +50,6 @@ zstd = { workspace = true, optional = true }
 flate2 = { workspace = true }
 libc = { workspace = true }
 indexmap = { workspace = true, features = ["serde"] }
-glob = { workspace = true }
 dyn-clone = { workspace = true }
 dirs = { workspace = true }
 num_cpus = { workspace = true }

@@ -11,7 +11,6 @@ use crate::vendor::errors;
 use crate::vendor::os;
 use crate::vendor::path as pathutil;
 use crate::vendor::filepath;
-use crate::vendor::filepathx;
 use crate::madmin;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::replication;
@@ -309,7 +308,7 @@ impl xlStorage {
 
         let mut files: Vec<String> = vec![pathJoin(&[&volumeDir, path])];
         if glob {
-            files = filepathx::Glob(&filepath::Join(&[&volumeDir, path]))?;
+            files = globStar(&filepath::Join(&[&volumeDir, path]))?;
         }
         for filePath in files.iter() {
             checkPathLength(filePath)?;
@@ -352,3 +351,50 @@ impl std::io::Read for StdReaderAdapter {
 }
 
 crate::impl_io_Reader_std!(StdReaderAdapter);
+
+// globPaths expands a shell pattern (`*`, `?`, `[...]`); unreadable entries are skipped like filepath.Glob does.
+fn globPaths(pattern: &str) -> Result<Vec<String>> {
+    if pattern.is_empty() {
+        return Ok(Vec::new());
+    }
+    let opts = ::glob::MatchOptions { case_sensitive: true, require_literal_separator: true, require_literal_leading_dot: false };
+    let paths = ::glob::glob_with(pattern, opts).map_err(|e| anyhow!("syntax error in pattern: {}", e))?;
+    Ok(paths.flatten().map(|p| p.to_string_lossy().to_string()).collect())
+}
+
+// treePaths appends `root` and everything below it (children in lexical order, symlinks are not followed).
+fn treePaths(root: &std::path::Path, out: &mut Vec<String>) {
+    let Ok(md) = std::fs::symlink_metadata(root) else { return };
+    out.push(root.to_string_lossy().to_string());
+    if !md.is_dir() {
+        return;
+    }
+    let Ok(rd) = std::fs::read_dir(root) else { return };
+    let mut names: Vec<_> = rd.flatten().map(|e| e.file_name()).collect();
+    names.sort();
+    for n in names {
+        treePaths(&root.join(n), out);
+    }
+}
+
+// globStar is filepath.Glob with `**` support (github.com/klauspost/filepathx semantics): the pattern is split at
+// every `**`, each part is globbed below the previous matches and a match brings in the whole tree under it.
+fn globStar(pattern: &str) -> Result<Vec<String>> {
+    if !pattern.contains("**") {
+        return globPaths(pattern);
+    }
+    let mut matches: Vec<String> = vec![String::new()];
+    for part in pattern.split("**") {
+        let mut hits: Vec<String> = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        for m in &matches {
+            let mut tree = Vec::new();
+            for p in globPaths(&format!("{}{}", m, part))? {
+                treePaths(std::path::Path::new(&p), &mut tree);
+            }
+            hits.extend(tree.into_iter().filter(|t| seen.insert(t.clone())));
+        }
+        matches = hits;
+    }
+    Ok(matches)
+}
