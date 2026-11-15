@@ -1,0 +1,193 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-policy",
+ "gate": null,
+ "lines": {
+  "covered": 4051,
+  "total": 4051,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "functions": {
+  "covered": 803,
+  "total": 803,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "regions": {
+  "covered": 3184,
+  "total": 3244,
+  "percent": 98.1504,
+  "uncovered": 60
+ },
+ "branches": {
+  "covered": 0,
+  "total": 0,
+  "percent": null,
+  "uncovered": 0
+ },
+ "files": {
+  "crates/s3lite-policy/src/domain/policy/action.rs": {
+   "lines": [157, 157],
+   "functions": [53, 53],
+   "regions": [113, 113],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-policy/src/domain/policy/actionset.rs": {
+   "lines": [144, 144],
+   "functions": [40, 40],
+   "regions": [101, 101],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-policy/src/domain/policy/bucket_policy.rs": {
+   "lines": [158, 158],
+   "functions": [24, 24],
+   "regions": [160, 162],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-policy/src/domain/policy/condition/boolnull.rs": {
+   "lines": [73, 73],
+   "functions": [11, 11],
+   "regions": [58, 59],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-policy/src/domain/policy/condition/datefunc.rs": {
+   "lines": [59, 59],
+   "functions": [12, 12],
+   "regions": [41, 42],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-policy/src/domain/policy/condition/decode.rs": {
+   "lines": [100, 100],
+   "functions": [13, 13],
+   "regions": [93, 93],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-policy/src/domain/policy/condition/func.rs": {
+   "lines": [175, 175],
+   "functions": [38, 38],
+   "regions": [128, 129],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-policy/src/domain/policy/condition/ipfunc.rs": {
+   "lines": [169, 169],
+   "functions": [34, 34],
+   "regions": [165, 166],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-policy/src/domain/policy/condition/key.rs": {
+   "lines": [96, 96],
+   "functions": [29, 29],
+   "regions": [53, 53],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-policy/src/domain/policy/condition/keyname.rs": {
+   "lines": [39, 39],
+   "functions": [12, 12],
+   "regions": [23, 23],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-policy/src/domain/policy/condition/keynames_gen.rs": {
+   "lines": [193, 193],
+   "functions": [5, 5],
+   "regions": [5, 5],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-policy/src/domain/policy/condition/mod.rs": {
+   "lines": [3, 3],
+   "functions": [1, 1],
+   "regions": [1, 1],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-policy/src/domain/policy/condition/name.rs": {
+   "lines": [29, 29],
+   "functions": [5, 5],
+   "regions": [21, 21],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-policy/src/domain/policy/condition/numfunc.rs": {
+   "lines": [97, 97],
+   "functions": [25, 25],
+   "regions": [60, 61],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-policy/src/domain/policy/condition/stringfunc.rs": {
+   "lines": [269, 269],
+   "functions": [42, 42],
+   "regions": [242, 242],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-policy/src/domain/policy/condition/timefmt.rs": {
+   "lines": [210, 210],
+   "functions": [27, 27],
+   "regions": [185, 186],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-policy/src/domain/policy/condition/value.rs": {
+   "lines": [130, 130],
+   "functions": [31, 31],
+   "regions": [92, 95],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-policy/src/domain/policy/constants_gen.rs": {
+   "lines": [42, 42],
+   "functions": [14, 14],
+   "regions": [14, 14],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-policy/src/domain/policy/decode.rs": {
+   "lines": [240, 240],
+   "functions": [49, 49],
+   "regions": [226, 234],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-policy/src/domain/policy/encode.rs": {
+   "lines": [140, 140],
+   "functions": [40, 40],
+   "regions": [125, 140],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-policy/src/domain/policy/gojson.rs": {
+   "lines": [503, 503],
+   "functions": [76, 76],
+   "regions": [476, 479],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-policy/src/domain/policy/policy.rs": {
+   "lines": [256, 256],
+   "functions": [50, 50],
+   "regions": [235, 249],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-policy/src/domain/policy/principal.rs": {
+   "lines": [52, 52],
+   "functions": [16, 16],
+   "regions": [29, 29],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-policy/src/domain/policy/resource.rs": {
+   "lines": [289, 289],
+   "functions": [70, 70],
+   "regions": [206, 207],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-policy/src/domain/policy/statement.rs": {
+   "lines": [265, 265],
+   "functions": [46, 46],
+   "regions": [229, 236],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-policy/src/domain/policy/types.rs": {
+   "lines": [163, 163],
+   "functions": [40, 40],
+   "regions": [103, 104],
+   "branches": [0, 0]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 0,
+ "unwrap_expect": 2,
+ "tool": "cargo-llvm-cov 0.9.1 (stable)",
+ "mode": "pkg",
+ "measured": "2026-11-15"
+}
