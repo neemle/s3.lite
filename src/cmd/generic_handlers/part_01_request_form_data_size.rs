@@ -140,9 +140,8 @@ pub fn setRequestLimitMiddleware(h: http::Handler) -> http::Handler {
     }).into()
 }
 
-// Reserved bucket.
-pub const sysReservedBucket: &str = "minio";
-pub const sysReservedBucketPath: &str = "/minio"; // SlashSeparator + sysReservedBucket
+// Reserved bucket (moved down into the kernel for s3lite-rpc-proto).
+pub use crate::domain::kernel::objnames::{sysReservedBucket, sysReservedBucketPath};
 
 pub const loginPathPrefix: &str = "/login"; // SlashSeparator + "login"
 

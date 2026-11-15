@@ -3,6 +3,7 @@
 
 pub mod once;
 pub mod global_context;
+pub mod objnames;
 pub mod cachevalue;
 pub mod color;
 pub mod amztime;

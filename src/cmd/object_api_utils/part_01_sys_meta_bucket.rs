@@ -190,11 +190,8 @@ pub fn checkObjectNameForLengthAndSlash(bucket: &str, object: &str) -> Result<()
     Ok(())
 }
 
-// SlashSeparator - slash separator.
-pub const SlashSeparator: &str = "/";
-
-// SlashSeparatorChar - slash separator.
-pub const SlashSeparatorChar: u8 = b'/';
+// SlashSeparator / SlashSeparatorChar - slash separator (moved down into the kernel for s3lite-rpc-proto).
+pub use crate::domain::kernel::objnames::{SlashSeparator, SlashSeparatorChar};
 
 // retainSlash - retains slash from a path.
 pub fn retainSlash(s: &str) -> String {
