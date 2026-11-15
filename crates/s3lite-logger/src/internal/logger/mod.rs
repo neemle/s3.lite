@@ -17,6 +17,8 @@ mod logrotate;
 pub use logrotate::*;
 mod reqinfo;
 pub use reqinfo::*;
+mod subsys;
+pub use subsys::*;
 mod targets;
 pub use targets::*;
 mod utils;

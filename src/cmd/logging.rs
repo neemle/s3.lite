@@ -94,8 +94,7 @@ pub fn peersLogOnceIf(ctx: &Context, err: impl logger::AsLogErr, id: &str, errKi
 }
 
 pub fn bugLogIf(ctx: &Context, err: impl logger::AsLogErr, errKind: &[&str]) {
-    let err = err.as_log_err();
-    logger::LogIf(ctx, "internal", err, errKind);
+    logger::SubsysLogIf(ctx, logger::Subsys::INTERNAL, err, errKind);
 }
 
 pub fn healingLogIf(ctx: &Context, err: impl logger::AsLogErr, errKind: &[&str]) {
@@ -123,13 +122,11 @@ pub fn batchLogOnceIf(ctx: &Context, err: impl logger::AsLogErr, id: &str, errKi
 }
 
 pub fn bootLogIf(ctx: &Context, err: impl logger::AsLogErr, errKind: &[&str]) {
-    let err = err.as_log_err();
-    logger::LogIf(ctx, "bootstrap", err, errKind);
+    logger::SubsysLogIf(ctx, logger::Subsys::BOOTSTRAP, err, errKind);
 }
 
 pub fn bootLogOnceIf(ctx: &Context, err: impl logger::AsLogErr, id: &str, errKind: &[&str]) {
-    let err = err.as_log_err();
-    logger::LogOnceIf(ctx, "bootstrap", err, id, errKind);
+    logger::SubsysLogOnceIf(ctx, logger::Subsys::BOOTSTRAP, err, id, errKind);
 }
 
 pub fn dnsLogIf(ctx: &Context, err: impl logger::AsLogErr, errKind: &[&str]) {
@@ -138,13 +135,11 @@ pub fn dnsLogIf(ctx: &Context, err: impl logger::AsLogErr, errKind: &[&str]) {
 }
 
 pub fn internalLogIf(ctx: &Context, err: impl logger::AsLogErr, errKind: &[&str]) {
-    let err = err.as_log_err();
-    logger::LogIf(ctx, "internal", err, errKind);
+    logger::SubsysLogIf(ctx, logger::Subsys::INTERNAL, err, errKind);
 }
 
 pub fn internalLogOnceIf(ctx: &Context, err: impl logger::AsLogErr, id: &str, errKind: &[&str]) {
-    let err = err.as_log_err();
-    logger::LogOnceIf(ctx, "internal", err, id, errKind);
+    logger::SubsysLogOnceIf(ctx, logger::Subsys::INTERNAL, err, id, errKind);
 }
 
 pub fn transitionLogIf(ctx: &Context, err: impl logger::AsLogErr, errKind: &[&str]) {
@@ -183,28 +178,23 @@ pub fn ilmLogOnceIf(ctx: &Context, err: impl logger::AsLogErr, id: &str, errKind
 }
 
 pub fn encLogIf(ctx: &Context, err: impl logger::AsLogErr, errKind: &[&str]) {
-    let err = err.as_log_err();
-    logger::LogIf(ctx, "encryption", err, errKind);
+    logger::SubsysLogIf(ctx, logger::Subsys::ENCRYPTION, err, errKind);
 }
 
 pub fn encLogOnceIf(ctx: &Context, err: impl logger::AsLogErr, id: &str, errKind: &[&str]) {
-    let err = err.as_log_err();
-    logger::LogOnceIf(ctx, "encryption", err, id, errKind);
+    logger::SubsysLogOnceIf(ctx, logger::Subsys::ENCRYPTION, err, id, errKind);
 }
 
 pub fn storageLogIf(ctx: &Context, err: impl logger::AsLogErr, errKind: &[&str]) {
-    let err = err.as_log_err();
-    logger::LogIf(ctx, "storage", err, errKind);
+    logger::SubsysLogIf(ctx, logger::Subsys::STORAGE, err, errKind);
 }
 
 pub fn storageLogAlwaysIf(ctx: &Context, err: impl logger::AsLogErr, errKind: &[&str]) {
-    let err = err.as_log_err();
-    logger::LogAlwaysIf(ctx, "storage", err, errKind);
+    logger::SubsysLogAlwaysIf(ctx, logger::Subsys::STORAGE, err, errKind);
 }
 
 pub fn storageLogOnceIf(ctx: &Context, err: impl logger::AsLogErr, id: &str, errKind: &[&str]) {
-    let err = err.as_log_err();
-    logger::LogOnceIf(ctx, "storage", err, id, errKind);
+    logger::SubsysLogOnceIf(ctx, logger::Subsys::STORAGE, err, id, errKind);
 }
 
 pub fn decomLogIf(ctx: &Context, err: impl logger::AsLogErr, errKind: &[&str]) {

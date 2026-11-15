@@ -13,4 +13,5 @@ mod panics;
 mod reqinfo;
 mod rotate;
 mod store;
+mod subsys;
 mod targets;

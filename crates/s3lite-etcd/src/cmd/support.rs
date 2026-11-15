@@ -20,12 +20,10 @@ pub struct options {
 
 /// etcdLogIf - logs `err` under the subsystem "etcd" (Go `cmd/logging.go`).
 pub fn etcdLogIf(ctx: &Context, err: impl logger::AsLogErr, errKind: &[&str]) {
-    let err = err.as_log_err();
-    logger::LogIf(ctx, "etcd", err, errKind);
+    logger::SubsysLogIf(ctx, logger::Subsys::ETCD, err, errKind);
 }
 
 /// etcdLogOnceIf - like `etcdLogIf`, once per (id, error) pair.
 pub fn etcdLogOnceIf(ctx: &Context, err: impl logger::AsLogErr, id: &str, errKind: &[&str]) {
-    let err = err.as_log_err();
-    logger::LogOnceIf(ctx, "etcd", err, id, errKind);
+    logger::SubsysLogOnceIf(ctx, logger::Subsys::ETCD, err, id, errKind);
 }
