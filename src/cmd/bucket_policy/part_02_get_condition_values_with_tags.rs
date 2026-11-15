@@ -7,7 +7,6 @@ use crate::vendor::json;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
 use crate::vendor::net_url as url;
-use crate::vendor::strconv;
 use crate::vendor::time;
 use crate::vendor::jsoniter;
 use crate::s3_client::pkg::policy as s3clientpolicy;
@@ -83,8 +82,8 @@ pub fn getConditionValuesWithTags(r: &Request, lc: &str, cred: &auth::Credential
 
     let mut args: HashMap<String, Vec<String>> = HashMap::new();
     args.insert("CurrentTime".to_string(), vec![currTime.to_rfc3339_opts(SecondsFormat::Secs, true)]);
-    args.insert("EpochTime".to_string(), vec![strconv::FormatInt(currTime.timestamp(), 10)]);
-    args.insert("SecureTransport".to_string(), vec![strconv::FormatBool(r.TLS.is_some())]);
+    args.insert("EpochTime".to_string(), vec![currTime.timestamp().to_string()]);
+    args.insert("SecureTransport".to_string(), vec![r.TLS.is_some().to_string()]);
     args.insert("SourceIp".to_string(), vec![handlers::GetSourceIPRaw(r)]);
     args.insert("UserAgent".to_string(), vec![r.UserAgent()]);
     args.insert("Referer".to_string(), vec![r.Referer()]);
@@ -120,7 +119,7 @@ pub fn getConditionValuesWithTags(r: &Request, lc: &str, cred: &auth::Credential
     // verifier rejects the request as ErrMalformedPresignedDate.
     if authType == authTypePresigned {
         if let Ok(signedDate) = time::Parse(iso8601Format, &r.Form.Get(xhttp::AmzDate)) {
-            args.insert("signatureAge".to_string(), vec![strconv::FormatInt((currTime - signedDate).num_milliseconds(), 10)]);
+            args.insert("signatureAge".to_string(), vec![(currTime - signedDate).num_milliseconds().to_string()]);
         }
     }
 

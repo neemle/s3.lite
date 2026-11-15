@@ -5,7 +5,6 @@ use base64::Engine as _;
 use crate::vendor::xml;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
-use crate::vendor::strconv;
 use crate::vendor::mux;
 use crate::madmin;
 use crate::s3_client as s3c;
@@ -160,7 +159,7 @@ impl objectAPIHandlers {
         let mut forceDelete = false;
         let value = r.Header.Get(xhttp::SrvForceDelete);
         if value != "" {
-            match strconv::ParseBool(&value) {
+            match crate::domain::kernel::parse::parse_bool(&value) {
                 Ok(b) => { forceDelete = b; }
                 Err(err) => {
                     let mut apiErr = errorCodes.ToAPIErr(ErrInvalidRequest);

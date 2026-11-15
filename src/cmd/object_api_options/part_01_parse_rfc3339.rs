@@ -7,7 +7,6 @@ use crate::internal::http as xhttp;
 use crate::s3_client::pkg::encrypt;
 use crate::vendor::context::{self, Context};
 use crate::vendor::net_http as http;
-use crate::vendor::strconv;
 use chrono::{DateTime, Utc};
 use super::*;
 
@@ -284,9 +283,9 @@ pub async fn delOpts(ctx: &Context, r: &http::Request, bucket: &str, object: &st
     let mut deletePrefix = false;
     let d = r.Header.Get(xhttp::SrvForceDelete);
     if d != "" {
-        match strconv::ParseBool(&d) {
+        match crate::domain::kernel::parse::parse_bool(&d) {
             Ok(b) => deletePrefix = b,
-            Err(err) => return Err(err),
+            Err(err) => return Err(err.into()),
         }
     }
 

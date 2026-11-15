@@ -5,8 +5,6 @@ use crate::prelude::*;
 use crate::vendor::context;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request; // net/http (http.Request); w is `&mut dyn xhttp::ResponseWriter`
-use crate::vendor::strconv;
-use crate::vendor::strings;
 use crate::internal::http as xhttp;
 use crate::internal::logger;
 use crate::vendor::mux;
@@ -26,7 +24,7 @@ pub fn validateListObjectsArgs(prefix: &str, marker: &str, delimiter: &str, enco
 
     if encodingType != "" {
         // AWS S3 spec only supports 'url' encoding type
-        if !strings::EqualFold(encodingType, "url") {
+        if !encodingType.eq_ignore_ascii_case("url") {
             return ErrInvalidEncodingMethod;
         }
     }
@@ -208,7 +206,7 @@ impl objectAPIHandlers {
 
         let listObjectsV2Info: Result<ListObjectsV2Info>;
 
-        if r.Header.Get(xSrvExtract) == "true" && strings::Contains(&prefix, archivePattern) {
+        if r.Header.Get(xSrvExtract) == "true" && prefix.contains(archivePattern) {
             // Initiate a list objects operation inside a zip file based in the input params
             listObjectsV2Info = listObjectsV2InArchive(&ctx, objectAPI.clone(), &bucket, &prefix, &token, &delimiter, maxKeys as i32, &startAfter, r).await;
         } else {
@@ -307,15 +305,15 @@ pub fn parseRequestToken(token: &str) -> (String, i32) {
     if token == "" {
         return (token.to_string(), -1);
     }
-    let i = strings::Index(token, &getKeySeparator());
-    if i < 0 {
+    let sep = getKeySeparator();
+    let Some(i) = token.find(&sep) else {
         return (token.to_string(), -1);
-    }
-    let nodeIndex = match strconv::Atoi(&token[(i as usize + 1)..]) {
+    };
+    let nodeIndex = match token[(i + sep.len())..].parse::<isize>() {
         Ok(n) => n,
         Err(_) => return (token.to_string(), -1),
     };
-    let subToken = token[..(i as usize)].to_string();
+    let subToken = token[..i].to_string();
     return (subToken, nodeIndex as i32);
 }
 

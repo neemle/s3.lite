@@ -9,12 +9,11 @@ use tokio::sync::mpsc;
 use crate::vendor::context;
 use crate::vendor::errors;
 use crate::vendor::gob;
-use crate::vendor::humanize;
+use crate::domain::kernel::units;
 use crate::vendor::io;
 use crate::vendor::mux;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
-use crate::vendor::strconv;
 use crate::vendor::time;
 use crate::madmin;
 use crate::madmin::logger::log;
@@ -50,7 +49,7 @@ impl peerRESTServer {
 
     // ConsoleLogHandler sends console logs of this node back to peer rest client
     pub async fn ConsoleLogHandler(&self, ctx: grid::Context, params: grid::MSS, out: mpsc::Sender<grid::Bytes>) -> Option<grid::RemoteErr> {
-        let mask = match strconv::Atoi(&params.Get(peerRESTLogMask)) {
+        let mask = match params.Get(peerRESTLogMask).parse::<isize>() {
             Ok(v) => v,
             Err(_) => madmin::LogMaskAll.0 as i64 as isize,
         };
@@ -169,12 +168,12 @@ impl peerRESTServer {
             return;
         }
 
-        let size = match strconv::Atoi(&sizeStr) {
+        let size = match sizeStr.parse::<isize>() {
             Ok(v) => v,
-            Err(_) => (64 * humanize::MiByte) as isize,
+            Err(_) => (64 * units::MIB) as isize,
         };
 
-        let concurrent = match strconv::Atoi(&concurrentStr) {
+        let concurrent = match concurrentStr.parse::<isize>() {
             Ok(v) => v,
             Err(_) => 32,
         };
@@ -236,14 +235,14 @@ impl peerRESTServer {
         let blockSizeStr = r.Form.Get("blocksize");
         let fileSizeStr = r.Form.Get("filesize");
 
-        let blockSize = match strconv::ParseUint(&blockSizeStr, 10, 64) {
+        let blockSize = match blockSizeStr.parse::<u64>() {
             Ok(v) => v,
-            Err(_) => (4 * humanize::MiByte) as u64, // default value
+            Err(_) => (4 * units::MIB) as u64, // default value
         };
 
-        let fileSize = match strconv::ParseUint(&fileSizeStr, 10, 64) {
+        let fileSize = match fileSizeStr.parse::<u64>() {
             Ok(v) => v,
-            Err(_) => (1 * humanize::GiByte) as u64, // default value
+            Err(_) => (1 * units::GIB) as u64, // default value
         };
 
         let opts = madmin::DriveSpeedTestOpts {
@@ -308,7 +307,7 @@ impl peerRESTServer {
         let ctx = newContext(r, w, "DevNull");
         let mut sink = xioutil::Discard;
         loop {
-            let (n, err) = io::CopyN(&mut sink, &mut r.Body, 128 * humanize::KiByte as i64).await;
+            let (n, err) = io::CopyN(&mut sink, &mut r.Body, 128 * units::KIB as i64).await;
             globalNetPerfRX.RX.fetch_add(n as u64, Ordering::SeqCst);
             if let Some(err) = &err {
                 if !errors::Is(err, &io::EOF) {

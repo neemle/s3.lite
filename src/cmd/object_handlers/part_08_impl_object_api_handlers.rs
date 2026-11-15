@@ -6,8 +6,6 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU64, Ordering};
 use crate::vendor::tar;
 use crate::vendor::io;
 use crate::vendor::os;
-use crate::vendor::strconv;
-use crate::vendor::strings;
 use crate::vendor::net_http::{self as http, Request};
 use crate::vendor::mux;
 use crate::s3_client as s3client;
@@ -104,10 +102,10 @@ impl objectAPIHandlers {
                     writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrMissingContentLength), &r.URL);
                     return;
                 }
-                size = match strconv::ParseInt(&sizeStr[0], 10, 64) {
+                size = match sizeStr[0].parse::<i64>() {
                     Ok(s) => s,
                     Err(err) => {
-                        writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
+                        writeErrorResponse(&ctx, w, toAPIError(&ctx, &anyhow::Error::from(err)), &r.URL);
                         return;
                     }
                 };
@@ -136,8 +134,8 @@ impl objectAPIHandlers {
         // putObject := objectAPI.PutObject
 
         let mut opts = untarOptions::default();
-        opts.ignoreDirs = strings::EqualFold(&r.Header.Get(xhttp::SrvSnowballIgnoreDirs), "true");
-        opts.ignoreErrs = strings::EqualFold(&r.Header.Get(xhttp::SrvSnowballIgnoreErrors), "true");
+        opts.ignoreDirs = r.Header.Get(xhttp::SrvSnowballIgnoreDirs).eq_ignore_ascii_case("true");
+        opts.ignoreErrs = r.Header.Get(xhttp::SrvSnowballIgnoreErrors).eq_ignore_ascii_case("true");
         opts.prefixAll = r.Header.Get(xhttp::SrvSnowballPrefix);
         if opts.prefixAll != "" {
             opts.prefixAll = trimLeadingSlash(&pathJoin(&[&opts.prefixAll, slashSeparator]));
@@ -325,7 +323,7 @@ impl objectAPIHandlers {
                     if isCompressible(&entryReq.Header, &object) && size > minCompressibleSize {
                         // Storing the compression metadata.
                         metadata.insert(format!("{}compression", ReservedMetadataPrefix), compressionAlgorithmV2.to_string());
-                        metadata.insert(format!("{}actual-size", ReservedMetadataPrefix), strconv::FormatInt(size, 10));
+                        metadata.insert(format!("{}actual-size", ReservedMetadataPrefix), size.to_string());
 
                         let actualReader = Arc::new(hash::NewReader(&ctx, reader.boxed(), size, "", "", actualSize)?);
 

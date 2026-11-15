@@ -4,7 +4,6 @@ use crate::prelude::*;
 use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
 use crate::vendor::gob;
-use crate::vendor::strconv;
 use crate::vendor::time;
 use crate::vendor::net_url as url;
 use crate::madmin;
@@ -102,13 +101,13 @@ impl peerRESTClient {
 
     pub async fn SpeedTest(&self, ctx: &grid::Context, opts: speedTestOpts) -> Result<SpeedTestResult> {
         let mut values = url::Values::default();
-        values.Set(peerRESTSize, &strconv::Itoa(opts.objectSize));
-        values.Set(peerRESTConcurrent, &strconv::Itoa(opts.concurrency));
+        values.Set(peerRESTSize, &opts.objectSize.to_string());
+        values.Set(peerRESTConcurrent, &opts.concurrency.to_string());
         values.Set(peerRESTDuration, &time::DurationString(opts.duration));
         values.Set(peerRESTStorageClass, &opts.storageClass);
         values.Set(peerRESTBucket, &opts.bucketName);
-        values.Set(peerRESTEnableSha256, &strconv::FormatBool(opts.enableSha256));
-        values.Set(peerRESTEnableMultipart, &strconv::FormatBool(opts.enableMultipart));
+        values.Set(peerRESTEnableSha256, &opts.enableSha256.to_string());
+        values.Set(peerRESTEnableMultipart, &opts.enableMultipart.to_string());
         values.Set(peerRESTAccessKey, &opts.creds.AccessKey);
 
         let mut respBody = self.callWithContext(&grid::Context::default(), peerRESTMethodSpeedTest, Some(values), None, -1).await?;
@@ -135,8 +134,8 @@ impl peerRESTClient {
         if opts.Serial {
             queryVals.Set("serial", "true");
         }
-        queryVals.Set("blocksize", &strconv::FormatUint(opts.BlockSize, 10));
-        queryVals.Set("filesize", &strconv::FormatUint(opts.FileSize, 10));
+        queryVals.Set("blocksize", &opts.BlockSize.to_string());
+        queryVals.Set("filesize", &opts.FileSize.to_string());
 
         let mut respBody = self.callWithContext(ctx, peerRESTMethodDriveSpeedTest, Some(queryVals), None, -1).await?;
         let waitReader = peerWaitForHTTPResponse(&mut respBody).await;

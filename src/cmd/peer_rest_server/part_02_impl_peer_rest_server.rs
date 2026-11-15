@@ -11,7 +11,6 @@ use crate::vendor::gob;
 use crate::vendor::mux;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
-use crate::vendor::strconv;
 use crate::madmin;
 use crate::madmin::logger::log;
 use crate::internal::bucket::bandwidth;
@@ -87,7 +86,7 @@ impl peerRESTServer {
             return (np, grid::NewRemoteErr(Some(&anyhow!("user-or-group is missing"))));
         }
 
-        let userType = match strconv::Atoi(&mss.Get(peerRESTUserType)) {
+        let userType = match mss.Get(peerRESTUserType).parse::<isize>() {
             Ok(v) => v,
             Err(err) => {
                 return (np, grid::NewRemoteErr(Some(&anyhow!("user-type `{}` is invalid: {}", mss.Get(peerRESTUserType), err))));
@@ -185,10 +184,10 @@ impl peerRESTServer {
             return (np, grid::NewRemoteErr(Some(&anyhow!("username is missing"))));
         }
 
-        let temp = match strconv::ParseBool(&mss.Get(peerRESTUserTemp)) {
+        let temp = match crate::domain::kernel::parse::parse_bool(&mss.Get(peerRESTUserTemp)) {
             Ok(v) => v,
             Err(err) => {
-                return (np, grid::NewRemoteErr(Some(&err)));
+                return (np, grid::NewRemoteErr(Some(&anyhow::Error::from(err))));
             }
         };
 
@@ -296,10 +295,10 @@ impl peerRESTServer {
         }
         let objLayer = objLayer.unwrap();
 
-        let metrics = match strconv::ParseBool(&mss.Get(peerRESTMetrics)) {
+        let metrics = match crate::domain::kernel::parse::parse_bool(&mss.Get(peerRESTMetrics)) {
             Ok(v) => v,
             Err(err) => {
-                return (madminStorageInfo.NewJSON(), grid::NewRemoteErr(Some(&err)));
+                return (madminStorageInfo.NewJSON(), grid::NewRemoteErr(Some(&anyhow::Error::from(err))));
             }
         };
         let info = objLayer.LocalStorageInfo(&context::Background(), metrics).await;
@@ -309,10 +308,10 @@ impl peerRESTServer {
     // ServerInfoHandler - returns Server Info
     pub async fn ServerInfoHandler(&self, params: &mut grid::MSS) -> (grid::JSON<madmin::ServerProperties>, Option<grid::RemoteErr>) {
         let r = Request { Host: globalLocalNodeName.read().clone(), ..Default::default() };
-        let metrics = match strconv::ParseBool(&params.Get(peerRESTMetrics)) {
+        let metrics = match crate::domain::kernel::parse::parse_bool(&params.Get(peerRESTMetrics)) {
             Ok(v) => v,
             Err(err) => {
-                return (madminServerProperties.NewJSON(), grid::NewRemoteErr(Some(&err)));
+                return (madminServerProperties.NewJSON(), grid::NewRemoteErr(Some(&anyhow::Error::from(err))));
             }
         };
         let info = getLocalServerProperty(globalEndpoints.read().clone(), Some(&r), metrics).await;
@@ -359,7 +358,7 @@ impl peerRESTServer {
     pub async fn GetMetricsHandler(&self, v: &mut grid::URLValues) -> (grid::JSON<realtimeMetrics>, Option<grid::RemoteErr>) {
         let values = v.Values();
         let types: madmin::MetricType;
-        let t = strconv::ParseUint(&values.Get(peerRESTMetricsTypes), 10, 64).unwrap_or(0);
+        let t = values.Get(peerRESTMetricsTypes).parse::<u64>().unwrap_or(0);
         if t != 0 {
             types = madmin::MetricType(t);
         } else {

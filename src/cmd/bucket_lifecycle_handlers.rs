@@ -4,7 +4,6 @@ use super::*;
 use crate::prelude::*;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request; // net/http (http.Request); w is `&mut dyn xhttp::ResponseWriter`
-use crate::vendor::strconv;
 use crate::vendor::time;
 use crate::internal::bucket::lifecycle;
 use crate::internal::http as xhttp;
@@ -150,7 +149,7 @@ impl objectAPIHandlers {
         let mut withUpdatedAt: bool = false;
         let updatedAtStr = r.Form.Get("withUpdatedAt");
         if updatedAtStr != "" {
-            match strconv::ParseBool(&updatedAtStr) {
+            match crate::domain::kernel::parse::parse_bool(&updatedAtStr) {
                 Ok(b) => { withUpdatedAt = b; }
                 Err(err) => {
                     writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrInvalidLifecycleQueryParameter), &r.URL);

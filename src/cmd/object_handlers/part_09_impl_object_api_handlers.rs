@@ -4,7 +4,6 @@ use crate::prelude::*;
 use crate::vendor::context::Context;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU64, Ordering};
 use crate::vendor::errors;
-use crate::vendor::strconv;
 use crate::vendor::net_http::{self as http, Request};
 use crate::vendor::mux;
 use crate::s3_client as s3client;
@@ -110,7 +109,7 @@ impl objectAPIHandlers {
 
         // Check before delOpts reads bucket versioning: unavailable bucket metadata
         // must fail the request before a force-delete can reach the object layer.
-        let forceDelete = strconv::ParseBool(&r.Header.Get(xhttp::SrvForceDelete)).unwrap_or(false);
+        let forceDelete = crate::domain::kernel::parse::parse_bool(&r.Header.Get(xhttp::SrvForceDelete)).unwrap_or(false);
         if forceDelete {
             let rcfg = match globalBucketObjectLockSys.Get(&bucket).await {
                 Ok(v) => v,

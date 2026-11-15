@@ -7,8 +7,6 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc;
 use uuid::Uuid;
 use crate::vendor::context::{self, Context};
-use crate::vendor::strconv;
-use crate::vendor::strings;
 use crate::vendor::time;
 use crate::madmin;
 use crate::internal::bucket::lifecycle;
@@ -129,8 +127,8 @@ impl xlStorage {
             let ctx = &ctxc;
             let objAPI = objAPIc.clone();
             // Look for `xl.meta/xl.json' at the leaf.
-            if !strings::HasSuffix(&item.Path, &(SlashSeparator.to_string() + xlStorageFormatFile)) &&
-                !strings::HasSuffix(&item.Path, &(SlashSeparator.to_string() + xlStorageFormatFileV1)) {
+            if !item.Path.ends_with(&(SlashSeparator.to_string() + xlStorageFormatFile)) &&
+                !item.Path.ends_with(&(SlashSeparator.to_string() + xlStorageFormatFileV1)) {
                 // if no xl.meta/xl.json found, skip the file.
                 return Err(errSkipFile.into());
             }
@@ -149,7 +147,7 @@ impl xlStorage {
                 Err(e) => (Vec::new(), Some(e)),
             };
             doneSz(buf.len() as i32);
-            res.borrow_mut().insert("metasize".to_string(), strconv::Itoa(buf.len() as i64));
+            res.borrow_mut().insert("metasize".to_string(), (buf.len() as i64).to_string());
             if let Some(err) = rerr {
                 res.borrow_mut().insert("err".to_string(), err.to_string());
                 return Err(errSkipFile.into());
@@ -232,16 +230,16 @@ impl xlStorage {
             if globalTrace.NumSubscribers(madmin::TraceScanner) > 0 {
                 let mut res = res.borrow_mut();
                 if fivs.FreeVersions.len() > 0 {
-                    res.insert("free-versions".to_string(), strconv::Itoa(fivs.FreeVersions.len() as i64));
+                    res.insert("free-versions".to_string(), (fivs.FreeVersions.len() as i64).to_string());
                 }
 
                 if sizeS.versions > 0 {
-                    res.insert("versions".to_string(), strconv::FormatUint(sizeS.versions, 10));
+                    res.insert("versions".to_string(), sizeS.versions.to_string());
                 }
-                res.insert("size".to_string(), strconv::FormatInt(sizeS.totalSize, 10));
+                res.insert("size".to_string(), sizeS.totalSize.to_string());
                 for (name, tier) in sizeS.tiers.iter() {
-                    res.insert(format!("tier-size-{}", name), strconv::FormatUint(tier.TotalSize, 10));
-                    res.insert(format!("tier-versions-{}", name), strconv::Itoa(tier.NumVersions as i64));
+                    res.insert(format!("tier-size-{}", name), tier.TotalSize.to_string());
+                    res.insert(format!("tier-versions-{}", name), (tier.NumVersions as i64).to_string());
                 }
                 if sizeS.failedCount > 0 {
                     res.insert("repl-failed".to_string(), format!("{} versions, {} bytes", sizeS.failedCount, sizeS.failedSize));
@@ -250,8 +248,8 @@ impl xlStorage {
                     res.insert("repl-pending".to_string(), format!("{} versions, {} bytes", sizeS.pendingCount, sizeS.pendingSize));
                 }
                 for (tgt, st) in sizeS.replTargetStats.iter() {
-                    res.insert(format!("repl-size-{}", tgt), strconv::FormatInt(st.replicatedSize, 10));
-                    res.insert(format!("repl-count-{}", tgt), strconv::FormatInt(st.replicatedCount, 10));
+                    res.insert(format!("repl-size-{}", tgt), st.replicatedSize.to_string());
+                    res.insert(format!("repl-count-{}", tgt), st.replicatedCount.to_string());
                     if st.failedCount > 0 {
                         res.insert(format!("repl-failed-{}", tgt), format!("{} versions, {} bytes", st.failedCount, st.failedSize));
                     }

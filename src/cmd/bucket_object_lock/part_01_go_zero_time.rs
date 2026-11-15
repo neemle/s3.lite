@@ -6,7 +6,6 @@ use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
-use crate::vendor::strconv;
 use crate::internal::amztime;
 use crate::internal::auth;
 use crate::internal::bucket::object::lock as objectlock;
@@ -228,7 +227,7 @@ pub async fn isRetentionActionAllowed(action: policy::Action, bucket: &str, obje
             days += 1;
         }
     }
-    conditions.insert("object-lock-remaining-retention-days".to_string(), vec![strconv::Itoa(days)]);
+    conditions.insert("object-lock-remaining-retention-days".to_string(), vec![days.to_string()]);
     globalIAMSys.IsAllowed(policy::Args {
         AccountName: cred.AccessKey.clone(),
         Groups: cred.Groups.clone(),

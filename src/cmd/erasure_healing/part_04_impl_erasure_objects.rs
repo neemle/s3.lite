@@ -6,7 +6,6 @@ use chrono::{DateTime, Utc};
 use crate::madmin;
 use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
-use crate::vendor::strconv;
 use crate::internal::grid;
 use crate::internal::logger;
 use crate::pkg::sync::errgroup;
@@ -93,7 +92,7 @@ pub fn healTrace(funcName: healingMetric, startTime: crate::domain::kernel::goti
         tr.Custom = custom;
         if let Some(result) = result {
             tr.Custom.insert("version-id".to_string(), result.VersionID.clone());
-            tr.Custom.insert("disks".to_string(), strconv::Itoa(result.DiskCount as i64));
+            tr.Custom.insert("disks".to_string(), (result.DiskCount as i64).to_string());
             tr.Bytes = result.ObjectSize;
         }
     }

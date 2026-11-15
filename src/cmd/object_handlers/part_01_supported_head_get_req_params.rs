@@ -4,7 +4,6 @@ use crate::prelude::*;
 use crate::vendor::context::Context;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU64, Ordering};
 use crate::vendor::errors;
-use crate::vendor::strconv;
 use crate::vendor::net_http::{self as http, Request};
 use crate::vendor::net_url as url;
 use crate::vendor::mux;
@@ -267,7 +266,7 @@ impl objectAPIHandlers {
                 let objInfo = ObjectInfo::default();
                 if objInfo.VersionID != "" && objInfo.DeleteMarker {
                     w.Header().insert(xhttp::AmzVersionID.to_string(), vec![objInfo.VersionID.clone()]);
-                    w.Header().insert(xhttp::AmzDeleteMarker.to_string(), vec![strconv::FormatBool(objInfo.DeleteMarker)]);
+                    w.Header().insert(xhttp::AmzDeleteMarker.to_string(), vec![objInfo.DeleteMarker.to_string()]);
                 }
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
                 return;

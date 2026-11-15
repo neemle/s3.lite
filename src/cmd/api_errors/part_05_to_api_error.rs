@@ -31,6 +31,14 @@ use super::*;
 // toAPIError - Converts embedded errors. Convenience
 // function written to handle all cases where we have known types of
 // errors returned by underlying layers.
+// isRangeError reports whether err carries an integer that does not fit its type (Go strconv.ErrRange).
+fn isRangeError(err: &Error) -> bool {
+    use std::num::IntErrorKind::{NegOverflow, PosOverflow};
+    err.chain()
+        .filter_map(|e| e.downcast_ref::<std::num::ParseIntError>())
+        .any(|e| matches!(e.kind(), PosOverflow | NegOverflow))
+}
+
 pub fn toAPIError(ctx: &Context, err: impl std::borrow::Borrow<Error>) -> APIError {
     let err: &Error = std::borrow::Borrow::borrow(&err);
     // TODO(port): `if err == nil { return noError }` -- err is never nil in Rust
@@ -199,7 +207,7 @@ pub fn toAPIError(ctx: &Context, err: impl std::borrow::Borrow<Error>) -> APIErr
                 // Add more other SDK related errors here if any in future.
             } else {
                 //nolint:gocritic
-                if errors::Is(err, &errMalformedEncoding) || errors::Is(err, &errChunkTooBig) || errors::Is(err, &crate::vendor::strconv::ErrRange) {
+                if errors::Is(err, &errMalformedEncoding) || errors::Is(err, &errChunkTooBig) || isRangeError(err) {
                     apiErr = APIError {
                         Code: "BadRequest".to_string(),
                         Description: err.to_string(),

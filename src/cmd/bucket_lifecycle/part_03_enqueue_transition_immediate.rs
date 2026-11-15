@@ -8,7 +8,6 @@ use crate::vendor::context;
 use crate::vendor::xml;
 use crate::vendor::io;
 use crate::vendor::net_http as http;
-use crate::vendor::strconv;
 use crate::vendor::time;
 use xxhash_rust::xxh3::xxh3_64;
 use crate::madmin;
@@ -151,7 +150,7 @@ pub fn genTransitionObjName(bucket: &str) -> Result<String> {
     let u = uuid::Uuid::new_v4();
     let us = u.to_string();
     let hash = xxh3_64(pathJoin(&[&globalDeploymentID(), bucket]).as_bytes());
-    let obj = format!("{}/{}/{}/{}", strconv::FormatUint(hash, 16), &us[0..2], &us[2..4], us);
+    let obj = format!("{}/{}/{}/{}", format!("{:x}", hash), &us[0..2], &us[2..4], us);
     return Ok(obj);
 }
 

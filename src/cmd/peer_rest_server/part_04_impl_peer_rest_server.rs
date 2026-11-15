@@ -9,7 +9,6 @@ use tokio::sync::mpsc;
 use crate::vendor::context;
 use crate::vendor::json;
 use crate::vendor::net_http::Request;
-use crate::vendor::strconv;
 use crate::vendor::sync;
 use crate::vendor::time;
 use crate::madmin;
@@ -31,10 +30,10 @@ impl peerRESTServer {
         if signalString == "" {
             return (np, grid::NewRemoteErrString("signal name is missing"));
         }
-        let si = match strconv::Atoi(&signalString) {
+        let si = match signalString.parse::<isize>() {
             Ok(v) => v,
             Err(err) => {
-                return (np, grid::NewRemoteErr(Some(&err)));
+                return (np, grid::NewRemoteErr(Some(&anyhow::Error::from(err))));
             }
         };
 
@@ -350,10 +349,10 @@ impl peerRESTServer {
         }
         let pools = pools.unwrap();
 
-        let startRebalance = match strconv::ParseBool(&mss.Get(peerRESTStartRebalance)) {
+        let startRebalance = match crate::domain::kernel::parse::parse_bool(&mss.Get(peerRESTStartRebalance)) {
             Ok(v) => v,
             Err(err) => {
-                return (np, grid::NewRemoteErr(Some(&err)));
+                return (np, grid::NewRemoteErr(Some(&anyhow::Error::from(err))));
             }
         };
 

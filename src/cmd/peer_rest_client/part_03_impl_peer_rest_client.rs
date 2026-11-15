@@ -5,7 +5,6 @@ use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
 use crate::vendor::context;
 use crate::vendor::json;
-use crate::vendor::strconv;
 use crate::vendor::net_url as url;
 use crate::madmin;
 use crate::internal::bucket::bandwidth;
@@ -55,7 +54,7 @@ impl peerRESTClient {
             return Ok(());
         }
         loadRebalanceMetaRPC.Call(ctx.clone(), asRequester(&conn), grid::NewMSSWith(HashMap::from([
-            (peerRESTStartRebalance.to_string(), strconv::FormatBool(startRebalance)),
+            (peerRESTStartRebalance.to_string(), startRebalance.to_string()),
         ]))).await?;
         Ok(())
     }
@@ -160,7 +159,7 @@ impl peerRESTClient {
     pub async fn doConsoleLog(&self, ctx: &grid::Context, kind: madmin::LogMask, logCh: &mpsc::Sender<Vec<u8>>) {
         let conn = (self.gridConn)();
         let st = consoleLogRPC.Call(ctx.clone(), asStreamer(&conn), grid::NewMSSWith(HashMap::from([
-            (peerRESTLogMask.to_string(), strconv::Itoa(kind.0 as isize)),
+            (peerRESTLogMask.to_string(), (kind.0 as isize).to_string()),
         ]))).await;
         let mut st = match st {
             Ok(s) => s,
