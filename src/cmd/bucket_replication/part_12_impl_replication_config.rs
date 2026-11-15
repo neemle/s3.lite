@@ -102,9 +102,7 @@ impl replicationConfig {
     }
 }
 
-pub fn targetResetHeader(arn: &str) -> String {
-    format!("{}{}-{}", ReservedMetadataPrefixLower, ReplicationReset, arn)
-}
+pub use s3lite_types::reloc::replication::targetResetHeader;
 
 pub fn resyncTarget(oi: &ObjectInfo, arn: &str, resetID: &str, resetBeforeDate: crate::domain::kernel::gotime::Time, tgtStatus: &replication::StatusType) -> ResyncTargetDecision {
     let mut rd = ResyncTargetDecision {

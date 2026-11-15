@@ -15,6 +15,7 @@ use s3lite_kernel::domain::kernel::{gotime, units};
 use s3lite_bucket_rules::domain::bucket_rules::replication;
 use s3lite_madmin as madmin;
 use s3lite_s3client as s3c;
+use crate::reloc::reserved::ReservedMetadataPrefixLower;
 
 mod msgp_gen;
 mod timed;
@@ -654,3 +655,7 @@ impl SMA {
 }
 
 pub const defaultWindowSize: usize = 10;
+
+pub fn targetResetHeader(arn: &str) -> String {
+    format!("{}{}-{}", ReservedMetadataPrefixLower, ReplicationReset, arn)
+}
