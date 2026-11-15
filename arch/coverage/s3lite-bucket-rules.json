@@ -1,0 +1,283 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-bucket-rules",
+ "gate": null,
+ "lines": {
+  "covered": 3151,
+  "total": 4044,
+  "percent": 77.9179,
+  "uncovered": 893
+ },
+ "functions": {
+  "covered": 379,
+  "total": 484,
+  "percent": 78.3058,
+  "uncovered": 105
+ },
+ "regions": {
+  "covered": 2235,
+  "total": 3089,
+  "percent": 72.3535,
+  "uncovered": 854
+ },
+ "branches": {
+  "covered": 0,
+  "total": 0,
+  "percent": null,
+  "uncovered": 0
+ },
+ "files": {
+  "crates/s3lite-bucket-rules/src/domain/bucket_rules/cors/cors/part_01_max_cors_rules.rs": {
+   "lines": [251, 269],
+   "functions": [20, 20],
+   "regions": [199, 217],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-rules/src/domain/bucket_rules/cors/cors/part_02_impl_rule.rs": {
+   "lines": [64, 66],
+   "functions": [6, 6],
+   "regions": [56, 58],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-rules/src/domain/bucket_rules/replication/and.rs": {
+   "lines": [3, 21],
+   "functions": [1, 3],
+   "regions": [3, 20],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-rules/src/domain/bucket_rules/replication/datatypes.rs": {
+   "lines": [15, 29],
+   "functions": [9, 17],
+   "regions": [11, 19],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-rules/src/domain/bucket_rules/replication/destination.rs": {
+   "lines": [45, 75],
+   "functions": [7, 12],
+   "regions": [37, 67],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-rules/src/domain/bucket_rules/replication/error.rs": {
+   "lines": [14, 22],
+   "functions": [4, 7],
+   "regions": [6, 11],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-rules/src/domain/bucket_rules/replication/filter.rs": {
+   "lines": [56, 70],
+   "functions": [8, 9],
+   "regions": [39, 58],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-rules/src/domain/bucket_rules/replication/replication.rs": {
+   "lines": [188, 203],
+   "functions": [18, 18],
+   "regions": [137, 154],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-rules/src/domain/bucket_rules/replication/rule.rs": {
+   "lines": [95, 137],
+   "functions": [14, 18],
+   "regions": [63, 111],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-rules/src/domain/bucket_rules/replication/sourceselectioncriteria.rs": {
+   "lines": [26, 39],
+   "functions": [4, 5],
+   "regions": [24, 42],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-rules/src/domain/bucket_rules/replication/tag.rs": {
+   "lines": [13, 18],
+   "functions": [2, 3],
+   "regions": [6, 9],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-rules/src/domain/bucket_rules/versioning/error.rs": {
+   "lines": [14, 22],
+   "functions": [4, 7],
+   "regions": [6, 11],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-rules/src/domain/bucket_rules/versioning/versioning.rs": {
+   "lines": [78, 79],
+   "functions": [9, 9],
+   "regions": [54, 55],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/encryption/bucket_sse_config.rs": {
+   "lines": [74, 83],
+   "functions": [9, 10],
+   "regions": [64, 72],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/action_string.rs": {
+   "lines": [0, 12],
+   "functions": [0, 2],
+   "regions": [0, 6],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/and.rs": {
+   "lines": [66, 80],
+   "functions": [6, 7],
+   "regions": [55, 84],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/delmarker_expiration.rs": {
+   "lines": [26, 40],
+   "functions": [4, 5],
+   "regions": [16, 30],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/error/part_01_error.rs": {
+   "lines": [166, 224],
+   "functions": [24, 32],
+   "regions": [100, 151],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/error/part_02_impl_xml_marshaler_i64.rs": {
+   "lines": [8, 14],
+   "functions": [2, 4],
+   "regions": [4, 7],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/evaluator.rs": {
+   "lines": [40, 98],
+   "functions": [4, 9],
+   "regions": [26, 69],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/expiration.rs": {
+   "lines": [123, 150],
+   "functions": [19, 24],
+   "regions": [83, 112],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/filter.rs": {
+   "lines": [120, 168],
+   "functions": [7, 8],
+   "regions": [91, 138],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/lifecycle/part_01_err_lifecycle_too_many_rules.rs": {
+   "lines": [187, 221],
+   "functions": [23, 24],
+   "regions": [142, 182],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/lifecycle/part_02_impl_default_event.rs": {
+   "lines": [201, 225],
+   "functions": [6, 7],
+   "regions": [109, 122],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/noncurrentversion.rs": {
+   "lines": [84, 101],
+   "functions": [10, 10],
+   "regions": [55, 87],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/prefix.rs": {
+   "lines": [15, 18],
+   "functions": [3, 4],
+   "regions": [8, 10],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/rule.rs": {
+   "lines": [120, 155],
+   "functions": [13, 17],
+   "regions": [89, 134],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/tag.rs": {
+   "lines": [47, 72],
+   "functions": [5, 10],
+   "regions": [31, 49],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/transition.rs": {
+   "lines": [82, 120],
+   "functions": [12, 17],
+   "regions": [46, 89],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/object/lock/lock/part_01_log_subsys.rs": {
+   "lines": [216, 266],
+   "functions": [29, 37],
+   "regions": [149, 205],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/object/lock/lock/part_02_impl_deserialize_retention_date.rs": {
+   "lines": [114, 195],
+   "functions": [13, 21],
+   "regions": [93, 153],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-rules/src/internal/event/arn.rs": {
+   "lines": [47, 48],
+   "functions": [7, 7],
+   "regions": [28, 30],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-rules/src/internal/event/config.rs": {
+   "lines": [132, 196],
+   "functions": [13, 19],
+   "regions": [113, 169],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-rules/src/internal/event/errors.rs": {
+   "lines": [91, 111],
+   "functions": [21, 23],
+   "regions": [37, 49],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-rules/src/internal/event/event.rs": {
+   "lines": [0, 12],
+   "functions": [0, 4],
+   "regions": [0, 4],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-rules/src/internal/event/name.rs": {
+   "lines": [132, 172],
+   "functions": [11, 12],
+   "regions": [127, 170],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-rules/src/internal/event/rules.rs": {
+   "lines": [71, 74],
+   "functions": [9, 10],
+   "regions": [48, 49],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-rules/src/internal/event/rulesmap.rs": {
+   "lines": [56, 59],
+   "functions": [9, 10],
+   "regions": [32, 33],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-rules/src/internal/event/targetid.rs": {
+   "lines": [33, 36],
+   "functions": [7, 8],
+   "regions": [23, 26],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-rules/src/internal/event/targetidset.rs": {
+   "lines": [35, 38],
+   "functions": [6, 7],
+   "regions": [24, 25],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-rules/src/internal/event/targetlookup.rs": {
+   "lines": [3, 6],
+   "functions": [1, 2],
+   "regions": [1, 2],
+   "branches": [0, 0]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 1,
+ "unwrap_expect": 6,
+ "tool": "cargo-llvm-cov 0.9.1 (stable)",
+ "mode": "pkg",
+ "measured": "2026-11-15"
+}

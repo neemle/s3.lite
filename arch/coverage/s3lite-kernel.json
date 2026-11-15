@@ -3,22 +3,22 @@
  "crate": "s3lite-kernel",
  "gate": null,
  "lines": {
-  "covered": 3996,
-  "total": 3996,
-  "percent": 100.0,
-  "uncovered": 0
+  "covered": 4235,
+  "total": 4286,
+  "percent": 98.8101,
+  "uncovered": 51
  },
  "functions": {
-  "covered": 587,
-  "total": 587,
-  "percent": 100.0,
-  "uncovered": 0
+  "covered": 619,
+  "total": 629,
+  "percent": 98.4102,
+  "uncovered": 10
  },
  "regions": {
-  "covered": 2715,
-  "total": 2720,
-  "percent": 99.8162,
-  "uncovered": 5
+  "covered": 2823,
+  "total": 2867,
+  "percent": 98.4653,
+  "uncovered": 44
  },
  "branches": {
   "covered": 0,
@@ -81,6 +81,12 @@
    "regions": [133, 133],
    "branches": [0, 0]
   },
+  "crates/s3lite-kernel/src/domain/kernel/global_context.rs": {
+   "lines": [0, 5],
+   "functions": [0, 3],
+   "regions": [0, 3],
+   "branches": [0, 0]
+  },
   "crates/s3lite-kernel/src/domain/kernel/lsync/lrwmutex.rs": {
    "lines": [143, 143],
    "functions": [20, 20],
@@ -109,6 +115,12 @@
    "lines": [214, 214],
    "functions": [20, 20],
    "regions": [211, 211],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-kernel/src/domain/kernel/objnames.rs": {
+   "lines": [4, 4],
+   "functions": [1, 1],
+   "regions": [3, 3],
    "branches": [0, 0]
   },
   "crates/s3lite-kernel/src/domain/kernel/once/init.rs": {
@@ -199,6 +211,24 @@
    "lines": [58, 58],
    "functions": [15, 15],
    "regions": [46, 46],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-kernel/src/internal/bucket/bandwidth/measurement.rs": {
+   "lines": [42, 43],
+   "functions": [5, 5],
+   "regions": [13, 14],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-kernel/src/internal/bucket/bandwidth/monitor.rs": {
+   "lines": [139, 171],
+   "functions": [23, 29],
+   "regions": [63, 91],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-kernel/src/internal/bucket/bandwidth/reader.rs": {
+   "lines": [54, 67],
+   "functions": [3, 4],
+   "regions": [29, 36],
    "branches": [0, 0]
   },
   "crates/s3lite-kernel/src/internal/init/init.rs": {
@@ -300,8 +330,8 @@
    "reason": "macOS x86_64 only (cfg target_os macos + x86_64): not compiled on Linux"
   }
  ],
- "inline_test_modules": 0,
- "unwrap_expect": 26,
+ "inline_test_modules": 1,
+ "unwrap_expect": 27,
  "tool": "cargo-llvm-cov 0.9.1 (stable)",
  "mode": "pkg",
  "measured": "2026-11-15"

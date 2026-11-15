@@ -2,6 +2,7 @@
 #![allow(clippy::cognitive_complexity)] // assertion tables: every assert! macro counts as a branch
 mod amztime;
 mod arn_wildcard;
+mod bandwidth;
 mod bpool;
 mod cachevalue;
 mod ellipses;
