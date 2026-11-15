@@ -44,7 +44,6 @@ pub mod jsoniter;
 pub mod jwtgo;
 pub mod jwtreq;
 pub mod klauspost_zip;
-pub mod loads;
 pub mod mime;
 pub mod mousetrap;
 pub mod msgp;

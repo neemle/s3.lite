@@ -6,7 +6,6 @@ use std::io::{BufRead, IsTerminal};
 use std::sync::atomic::Ordering;
 use once_cell::sync::Lazy;
 use parking_lot::RwLock as PLRwLock;
-use crate::vendor::loads;
 use crate::vendor::mousetrap;
 use crate::vendor::consoleapi;
 use crate::vendor::console_operations as operations;
@@ -307,7 +306,7 @@ pub fn initConsoleServer() -> Result<consoleapi::Server> {
     *consoleapi::GlobalPublicCerts.write() = globalPublicCerts.read().clone();
     *consoleapi::GlobalTLSCertsManager.write() = globalTLSCerts.read().clone();
 
-    let swaggerSpec = loads::Embedded(consoleapi::SwaggerJSON, consoleapi::FlatSwaggerJSON)?;
+    let swaggerSpec = consoleapi::FlatSwaggerJSON;
 
     let mut api = operations::NewConsoleAPI(swaggerSpec);
 
