@@ -4,7 +4,6 @@ use crate::prelude::*;
 use once_cell::sync::Lazy;
 use chrono::{DateTime, Utc};
 use crate::madmin;
-use crate::vendor::bytes_pkg as bytes;
 use crate::vendor::context::{self, Context};
 use crate::vendor::io;
 use crate::internal::grid;
@@ -314,7 +313,7 @@ impl erasureObjects {
                     dstDataDir = migrateDataDir.clone();
                 }
 
-                let mut inlineBuffers: Vec<Option<bytes::Buffer>> = Vec::new();
+                let mut inlineBuffers: Vec<Option<Arc<std::sync::Mutex<Vec<u8>>>>> = Vec::new();
                 if !latestMeta.Deleted && !latestMeta.IsRemote() {
                     if latestMeta.InlineData() {
                         inlineBuffers = (0..outDatedDisks.len()).map(|_| None).collect();
@@ -357,10 +356,10 @@ impl erasureObjects {
                             if inlineBuffers.len() > 0 {
                                 let mut buf = grid::GetByteBufferCap(erasure.ShardFileSize(latestMeta.Size) as usize + 64);
                                 buf.clear();
-                                inlineBuffers[i] = Some(bytes::NewBuffer(buf));
+                                inlineBuffers[i] = Some(Arc::new(std::sync::Mutex::new(buf.into())));
                                 // TODO(port): Go defers grid.PutByteBuffer(buf) here (buffer aliases bytes.Buffer)
 
-                                writers[i] = Some(newStreamingBitrotWriterBuffer(Box::new(inlineBuffers[i].clone().unwrap()), DefaultBitrotAlgorithm, erasure.ShardSize()));
+                                writers[i] = Some(newStreamingBitrotWriterBuffer(Box::new(g14SharedBufWriter(inlineBuffers[i].clone().unwrap())), DefaultBitrotAlgorithm, erasure.ShardSize()));
                             } else {
                                 writers[i] = Some(newBitrotWriter(disk.clone(), bucket, sysMetaTmpBucket, &partPath,
                                     tillOffset, DefaultBitrotAlgorithm, erasure.ShardSize()));
@@ -403,7 +402,7 @@ impl erasureObjects {
                             partsMetadata[i].DataDir = dstDataDir.clone();
                             partsMetadata[i].AddObjectPart(partNumber as i64, "", partSize, partActualSize, partModTime.clone(), partIdx.clone(), partChecksums.clone().unwrap_or_default());
                             if inlineBuffers.len() > 0 && inlineBuffers[i].is_some() {
-                                partsMetadata[i].Data = Some(inlineBuffers[i].as_ref().unwrap().Bytes());
+                                partsMetadata[i].Data = Some(inlineBuffers[i].as_ref().unwrap().lock().unwrap().clone());
                                 partsMetadata[i].SetInlineData();
                             } else {
                                 partsMetadata[i].Data = None;

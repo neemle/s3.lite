@@ -3,7 +3,6 @@ use super::super::*;
 use crate::prelude::*;
 use once_cell::sync::Lazy;
 use chrono::{DateTime, Utc};
-use crate::vendor::bytes_pkg as bytes;
 use crate::vendor::context::{self, Context};
 use crate::madmin;
 use super::*;
@@ -122,7 +121,7 @@ pub async fn checkObjectWithAllParts(ctx: &Context, onlineDisks: &mut Vec<Option
         let metaData: &[u8] = meta.Data.as_deref().unwrap_or(&[]);
         if (metaData.len() > 0 || meta.Size == 0) && meta.Parts.len() > 0 {
             let checksumInfo = meta.Erasure.GetChecksumInfo(meta.Parts[0].Number as i64);
-            let mut rd = bytes::NewReader(metaData);
+            let mut rd = std::io::Cursor::new(metaData);
             let verifyErr = bitrotVerify(&mut rd,
                 metaData.len() as i64,
                 meta.Erasure.ShardFileSize(meta.Size),

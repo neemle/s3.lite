@@ -6,7 +6,6 @@ pub mod util;
 pub mod azcore;
 #[cfg(feature = "cloud")]
 pub mod azidentity;
-pub mod bytes_pkg;
 pub mod cli;
 pub mod client_model;
 pub mod context;

@@ -2,7 +2,6 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use crate::vendor::bytes_pkg as bytes;
 use crate::vendor::context::{self, Context};
 use crate::vendor::reedsolomon; // github.com/klauspost/reedsolomon (could be backed by reed-solomon-erasure)
 use crate::internal::logger;
@@ -229,7 +228,7 @@ pub fn erasureSelfTest() {
             encoded[0] = Vec::new();
             failOnErr(e.DecodeDataBlocks(&mut encoded).err());
             let (a, b) = (&first, &encoded[0]);
-            if !bytes::Equal(a, b) {
+            if a != b {
                 eprintln!("{}: error on self-test [d:{},p:{}]: want {:?}, got {:?}", algo, conf[0], conf[1], hex::encode(a), hex::encode(b));
                 ok = false;
                 continue;

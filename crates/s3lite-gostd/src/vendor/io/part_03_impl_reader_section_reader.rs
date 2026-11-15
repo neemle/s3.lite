@@ -302,15 +302,10 @@ impl Closer for PipeWriter {
 
 impl_io_Reader_std!(
     crate::vendor::multipart::Part,
-    crate::vendor::bytes_pkg::Buffer,
-    crate::vendor::bytes_pkg::Reader,
 );
 impl_io_Reader_async!(
     crate::vendor::net_http::Body,
     dyn tokio::io::AsyncRead + Send + Unpin,
-);
-impl_io_Writer_std!(
-    crate::vendor::bytes_pkg::Buffer,
 );
 
 #[async_trait]
