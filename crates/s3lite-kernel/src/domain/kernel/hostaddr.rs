@@ -31,6 +31,14 @@ pub fn ipTo4(ip: &IpAddr) -> Option<[u8; 4]> {
 /// localhost/loopback address to be not preferred as the
 /// first ip on the list. Subsequently this list helps us print
 /// a user friendly message with appropriate values.
+/// Last byte of the address (IPv4 or IPv6): the sort key of `sortIPs`.
+fn lastOctet(ip: &IpAddr) -> u8 {
+    match ip {
+        IpAddr::V4(v4) => v4.octets()[3],
+        IpAddr::V6(v6) => v6.octets()[15],
+    }
+}
+
 pub fn sortIPs(ipList: Vec<String>) -> Vec<String> {
     if ipList.len() == 1 {
         return ipList;
@@ -58,7 +66,7 @@ pub fn sortIPs(ipList: Vec<String>) -> Vec<String> {
         if b.is_loopback() {
             return true;
         }
-        ipTo4(a).unwrap()[3] > ipTo4(b).unwrap()[3]
+        lastOctet(a) > lastOctet(b)
     };
     ipV4s.sort_by(|a, b| {
         if less(a, b) {
@@ -120,12 +128,9 @@ mod tests {
         assert_eq!(got, vec!["node-a", "10.0.0.9", "10.0.0.1"]);
     }
 
-    // Known bug (inherited from the Go port): the comparison unwraps `ipTo4`, which is `None` for a native IPv6
-    // address, so `sortIPs` panics when two or more native IPv6 addresses are sorted. Callers only pass `localIP4`.
-    // This test pins today's behaviour; fixing it must flip the test.
     #[test]
-    #[should_panic]
-    fn sort_ips_panics_on_native_ipv6_addresses_known_bug() {
-        let _ = sortIPs(vec!["2001:db8::1".into(), "2001:db8::2".into()]);
+    fn sort_ips_orders_native_ipv6_addresses_by_last_byte_instead_of_panicking() {
+        let got = sortIPs(vec!["2001:db8::1".into(), "2001:db8::2".into(), "::1".into()]);
+        assert_eq!(got, vec!["2001:db8::2", "2001:db8::1", "::1"]);
     }
 }
