@@ -315,12 +315,9 @@ impl Parser {
 
         // Perform validation
         token.Signature = parts[2].clone();
-        if let Some(method) = token.Method.clone() {
-            let signingString = format!("{}.{}", parts[0], parts[1]);
-            if let Err(err) = method.Verify(&signingString, &token.Signature, &key as &dyn Any) {
-                vErrOut.Inner = Some(err);
-                vErrOut.Errors |= ValidationErrorSignatureInvalid;
-            }
+        if let Some(err) = signature_error(&token, &parts, &key) {
+            vErrOut.Inner = Some(err);
+            vErrOut.Errors |= ValidationErrorSignatureInvalid;
         }
 
         if vErrOut.valid() {
@@ -386,6 +383,13 @@ impl Parser {
 
         Ok((token, parts))
     }
+}
+
+/// signature_error - why the token's signature does not verify with `key`; None when it does.
+fn signature_error(token: &Token, parts: &[String], key: &dyn Any) -> Option<anyhow::Error> {
+    let method = token.Method.as_ref()?;
+    let signingString = format!("{}.{}", parts[0], parts[1]);
+    method.Verify(&signingString, &token.Signature, key).err()
 }
 
 /// malformed - wraps a decoding error into a "malformed" validation error.

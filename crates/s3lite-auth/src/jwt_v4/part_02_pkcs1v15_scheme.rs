@@ -141,6 +141,18 @@ fn strip_leading_zeros(v: &[u8]) -> &[u8] {
     &v[i..]
 }
 
+/// padded_rs - `r || s` with both integers left padded to `fs` bytes; None when either does not fit (r or s >= N).
+fn padded_rs(r: &[u8], s: &[u8], fs: usize) -> Option<Vec<u8>> {
+    let (r, s) = (strip_leading_zeros(r), strip_leading_zeros(s));
+    if r.len() > fs || s.len() > fs {
+        return None;
+    }
+    let mut raw = vec![0u8; 2 * fs];
+    raw[fs - r.len()..fs].copy_from_slice(r);
+    raw[2 * fs - s.len()..].copy_from_slice(s);
+    Some(raw)
+}
+
 impl EcdsaPublicKey {
     /// FromXY builds the key of the named curve (JWK `crv`) from affine X/Y (big-endian, any length).
     pub fn FromXY(curve: &str, x: &[u8], y: &[u8]) -> EcdsaPublicKey {
@@ -175,25 +187,21 @@ impl EcdsaPublicKey {
         }
     }
 
-    /// verify_prehash checks (r, s) over an already hashed message like Go's ecdsa.Verify; false on any failure.
+    /// verify_prehash checks (r, s) over an already hashed message like Go's ecdsa.Verify; false on any failure
+    /// (an invalid key, or an r or s that does not fit the curve).
     fn verify_prehash(&self, hashed: &[u8], r: &[u8], s: &[u8]) -> bool {
         use p256::ecdsa::signature::hazmat::PrehashVerifier;
-        let fs = self.field_size();
-        if fs == 0 {
-            return false;
-        }
-        let (r, s) = (strip_leading_zeros(r), strip_leading_zeros(s));
-        if r.len() > fs || s.len() > fs {
-            return false; // r or s >= N
-        }
-        let mut raw = vec![0u8; 2 * fs];
-        raw[fs - r.len()..fs].copy_from_slice(r);
-        raw[2 * fs - s.len()..].copy_from_slice(s);
-        match self {
-            EcdsaPublicKey::P256(k) => p256::ecdsa::Signature::from_slice(&raw).map_or(false, |sig| k.verify_prehash(hashed, &sig).is_ok()),
-            EcdsaPublicKey::P384(k) => p384::ecdsa::Signature::from_slice(&raw).map_or(false, |sig| k.verify_prehash(hashed, &sig).is_ok()),
-            EcdsaPublicKey::P521(k) => p521::ecdsa::Signature::from_slice(&raw).map_or(false, |sig| k.verify_prehash(hashed, &sig).is_ok()),
-            EcdsaPublicKey::Invalid => false,
+        match (self, padded_rs(r, s, self.field_size())) {
+            (EcdsaPublicKey::P256(k), Some(raw)) => {
+                p256::ecdsa::Signature::from_slice(&raw).map_or(false, |sig| k.verify_prehash(hashed, &sig).is_ok())
+            }
+            (EcdsaPublicKey::P384(k), Some(raw)) => {
+                p384::ecdsa::Signature::from_slice(&raw).map_or(false, |sig| k.verify_prehash(hashed, &sig).is_ok())
+            }
+            (EcdsaPublicKey::P521(k), Some(raw)) => {
+                p521::ecdsa::Signature::from_slice(&raw).map_or(false, |sig| k.verify_prehash(hashed, &sig).is_ok())
+            }
+            _ => false,
         }
     }
 }

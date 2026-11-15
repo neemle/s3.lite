@@ -106,14 +106,13 @@ pub mod jwtgo {
         if errs == 0 {
             return Ok(());
         }
+        // only the three time flags can be set here; the last one is the remaining case
         let text = if errs & ValidationErrorExpired != 0 {
             "Token is expired"
         } else if errs & ValidationErrorIssuedAt != 0 {
             "Token used before issued"
-        } else if errs & ValidationErrorNotValidYet != 0 {
-            "Token is not valid yet"
         } else {
-            ""
+            "Token is not valid yet"
         };
         Err(anyhow::Error::new(NewValidationError(text, errs)))
     }
