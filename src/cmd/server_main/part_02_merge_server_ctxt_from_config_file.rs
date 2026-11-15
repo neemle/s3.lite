@@ -138,7 +138,7 @@ pub fn serverHandleCmdArgs(ctxt: serverCtxt) {
     }
     globalIsErasureSD.store(setupType == ErasureSDSetupType, Ordering::SeqCst);
     if globalDynamicAPIPort.load(Ordering::SeqCst) && globalIsDistErasure.load(Ordering::SeqCst) {
-        logger::FatalIf(Some(&errInvalidArgument.clone_err()), "Invalid --address=\"%s\", port '0' is not allowed in a distributed erasure coded setup", &[&ctxt.Addr]);
+        logger::FatalIf(Some(&anyhow::Error::new(RequestError::InvalidArgument)), "Invalid --address=\"%s\", port '0' is not allowed in a distributed erasure coded setup", &[&ctxt.Addr]);
     }
 
     *globalLocalNodeName.write() = GetLocalPeer(&globalEndpoints.read(), &globalSrvHost.read(), &globalSrvPort.read());
@@ -245,7 +245,7 @@ pub fn configRetriableErrors(err: Option<&Error>) -> bool {
     };
 
     let notInitialized = err.to_string().contains("Server not initialized, please try again") ||
-        logger::errors_Is(err, &errServerNotInitialized);
+        s3lite_errkit::has(err, &PeerError::ServerNotInitialized);
 
     // Initializing sub-systems needs a retry mechanism for
     // the following reasons:
@@ -256,10 +256,10 @@ pub fn configRetriableErrors(err: Option<&Error>) -> bool {
 
     // One of these retriable errors shall be retried.
     logger::errors_Is_msg(err, &StorageError::DiskNotFound.to_string()) ||
-        logger::errors_Is_msg(err, &errConfigNotFound.to_string()) ||
+        logger::errors_Is_msg(err, &ConfigError::NotFound.to_string()) ||
         logger::errors_Is_msg(err, "context deadline exceeded") ||
-        logger::errors_Is_msg(err, &errErasureWriteQuorum.to_string()) ||
-        logger::errors_Is_msg(err, &errErasureReadQuorum.to_string()) ||
+        logger::errors_Is_msg(err, &ErasureError::WriteQuorum.to_string()) ||
+        logger::errors_Is_msg(err, &ErasureError::ReadQuorum.to_string()) ||
         logger::errors_Is_msg(err, "unexpected EOF") ||
         err.downcast_ref::<InsufficientReadQuorum>().is_some() ||
         err.downcast_ref::<InsufficientWriteQuorum>().is_some() ||

@@ -65,7 +65,7 @@ impl erasureServerPools {
                 let (mut disks, infos, _) = set.getOnlineDisksWithHealingAndInfo(true).await;
                 if disks.len() == 0 {
                     drop(results); // xioutil.SafeClose(results)
-                    let err = anyhow!("Walk: no online disks found in (set:{} pool:{}) {}", setIdx, poolIdx, *errErasureReadQuorum);
+                    let err = anyhow!("Walk: no online disks found in (set:{} pool:{}) {}", setIdx, poolIdx, ErasureError::ReadQuorum);
                     cancelCause(Some(err.clone_err()));
                     return Err(err);
                 }

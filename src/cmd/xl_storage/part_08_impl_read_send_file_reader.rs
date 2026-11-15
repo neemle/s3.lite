@@ -40,7 +40,7 @@ impl xlStorage {
     pub async fn ReadFileStream(&self, ctx: &Context, volume: &str, path: &str, offset: i64, length: i64) -> Result<Box<dyn std::io::Read + Send>> {
         let s = self;
         if offset < 0 {
-            return Err(errInvalidArgument.into());
+            return Err(RequestError::InvalidArgument.into());
         }
 
         let volumeDir = s.getVolDir(volume)?;

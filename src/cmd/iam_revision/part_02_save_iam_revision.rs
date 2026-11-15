@@ -99,13 +99,13 @@ pub async fn saveIAMRevision(ctx: &Context, store: &dyn IAMStorageAPI, path: &st
             let err = store.loadIAMConfig(&ctx, &mut current, path).await;
             match err {
                 Ok(()) if !current.Deleted => {
-                    return Err(anyhow!("{}: access key already exists in storage", errIAMServiceAccountNotAllowed.to_string()));
+                    return Err(anyhow!("{}: access key already exists in storage", IamError::IAMServiceAccountNotAllowed.to_string()));
                 }
                 Ok(()) => {
                     // A tombstone or an absent record can be recreated. The
                     // existing revision path below retains its revocation boundary.
                 }
-                Err(e) if errors::Is(&e, &errConfigNotFound) => {}
+                Err(e) if s3lite_errkit::has(&e, &ConfigError::NotFound) => {}
                 Err(e) => {
                     return Err(e);
                 }
@@ -118,8 +118,8 @@ pub async fn saveIAMRevision(ctx: &Context, store: &dyn IAMStorageAPI, path: &st
         let mut current = UserIdentity::default();
         let err = store.loadIAMConfig(&ctx, &mut current, path).await;
         if let Err(e) = &err {
-            if errors::Is(e, &errConfigNotFound) {
-                return Err(errIAMIdentityGone.clone_err());
+            if s3lite_errkit::has(e, &ConfigError::NotFound) {
+                return Err(anyhow::Error::new(IamRevisionError::IdentityGone));
             }
         }
         err?;
@@ -127,9 +127,9 @@ pub async fn saveIAMRevision(ctx: &Context, store: &dyn IAMStorageAPI, path: &st
             let (origin, replicated) = iamReplicationTime(&ctx);
             if replicated && !origin.After(&previous.timestamp()) {
                 // A peer's edit from before this deletion: acknowledged.
-                return Err(errIAMStaleUpdate.clone_err());
+                return Err(anyhow::Error::new(IamRevisionError::StaleUpdate));
             }
-            return Err(errIAMIdentityGone.clone_err());
+            return Err(anyhow::Error::new(IamRevisionError::IdentityGone));
         }
         // Normalize the record as the identity loaders do: the path names the
         // access key, the claims are the token's, and a deprecated comment
@@ -145,7 +145,7 @@ pub async fn saveIAMRevision(ctx: &Context, store: &dyn IAMStorageAPI, path: &st
             current.Credentials.Description = current.Credentials.Comment.clone();
         }
         if let Err(err) = (op.edit)(&mut current) {
-            if errors::Is(&err, &errIAMIdentityUnchanged) {
+            if s3lite_errkit::has(&err, &IamRevisionError::IdentityUnchanged) {
                 op.UserIdentity = current;
                 op.unchanged = true;
                 return Ok(());
@@ -187,7 +187,7 @@ pub async fn saveIAMRevision(ctx: &Context, store: &dyn IAMStorageAPI, path: &st
         let (origin, replicated) = iamReplicationTime(&ctx);
         if replicated && previous.timestamp().After(&origin) {
             if previous.Deleted || !origin.After(&previous.RevokedBefore) {
-                return Err(errIAMStaleUpdate.clone_err());
+                return Err(anyhow::Error::new(IamRevisionError::StaleUpdate));
             }
             op.retained = true;
             op.UserIdentity = UserIdentity { Version: 1, Credentials: previous.Credentials.clone(), UpdatedAt: previous.timestamp(), RevokedBefore: origin.clone(), ..Default::default() };
@@ -201,7 +201,7 @@ pub async fn saveIAMRevision(ctx: &Context, store: &dyn IAMStorageAPI, path: &st
         groupRevocation = Some(RevSendPtr(op as *mut iamGroupRevocation));
         let mut group = GroupInfo::default();
         if let Err(err) = store.loadIAMConfig(&ctx, &mut group, path).await {
-            if !errors::Is(&err, &errConfigNotFound) {
+            if !s3lite_errkit::has(&err, &ConfigError::NotFound) {
                 return Err(err);
             }
         }
@@ -210,7 +210,7 @@ pub async fn saveIAMRevision(ctx: &Context, store: &dyn IAMStorageAPI, path: &st
                 let r = store.revisionIndex().get(&getUserIdentityPath(member, regUser));
                 let at = group.MemberGrants.get(member).cloned().unwrap_or_default();
                 if !r.Deleted && (r.RevokedBefore.IsZero() || at.After(&r.RevokedBefore)) && (group.RevokedBefore.IsZero() || at.After(&group.RevokedBefore)) {
-                    return Err(errGroupNotEmpty.clone_err());
+                    return Err(anyhow::Error::new(IamError::GroupNotEmpty));
                 }
             }
         }
@@ -218,7 +218,7 @@ pub async fn saveIAMRevision(ctx: &Context, store: &dyn IAMStorageAPI, path: &st
         let (origin, replicated) = iamReplicationTime(&ctx);
         if replicated && previous.timestamp().After(&origin) {
             if previous.Deleted || !origin.After(&previous.RevokedBefore) {
-                return Err(errIAMStaleUpdate.clone_err());
+                return Err(anyhow::Error::new(IamRevisionError::StaleUpdate));
             }
             op.retained = true;
             op.GroupInfo = group;
@@ -250,7 +250,7 @@ pub async fn saveIAMRevision(ctx: &Context, store: &dyn IAMStorageAPI, path: &st
         if !deleted {
             let mut group = GroupInfo::default();
             if let Err(err) = store.loadIAMConfig(&ctx, &mut group, path).await {
-                if !errors::Is(&err, &errConfigNotFound) {
+                if !s3lite_errkit::has(&err, &ConfigError::NotFound) {
                     return Err(err);
                 }
             }
@@ -267,11 +267,11 @@ pub async fn saveIAMRevision(ctx: &Context, store: &dyn IAMStorageAPI, path: &st
         at = v.UpdateDate.clone();
         deleted = v.Deleted;
     } else {
-        return Err(errInvalidArgument.clone_err());
+        return Err(anyhow::Error::new(RequestError::InvalidArgument));
     }
     if path.starts_with(iamConfigSTSPrefix) && previous.Deleted && !deleted {
         // STS access keys identify immutable tokens, not reusable user names.
-        return Err(errIAMStaleUpdate.clone_err());
+        return Err(anyhow::Error::new(IamRevisionError::StaleUpdate));
     }
     if path.starts_with(iamConfigSTSPrefix) && deleted {
         // STS keys are immutable. A delayed revocation must also defeat a
@@ -286,7 +286,7 @@ pub async fn saveIAMRevision(ctx: &Context, store: &dyn IAMStorageAPI, path: &st
         at = origin.clone();
         setIAMRecordUpdatedAt(item, &at);
         if previous.timestamp().After(&origin) || (previous.Deleted && !deleted && !origin.After(&previous.timestamp())) {
-            return Err(errIAMStaleUpdate.clone_err());
+            return Err(anyhow::Error::new(IamRevisionError::StaleUpdate));
         }
         if path.starts_with(iamConfigServiceAccountsPrefix) && !deleted && previous.Credentials.AccessKey != "" && previous.timestamp().Equal(&origin) {
             // Duplicate service snapshots are acknowledgements, not new creates
@@ -366,12 +366,12 @@ pub async fn saveIAMRevision(ctx: &Context, store: &dyn IAMStorageAPI, path: &st
         if parentPath != "" {
             let parent = loadIAMRevision(&ctx, store, &parentPath).await?;
             if parent.Deleted {
-                return Err(errIAMStaleUpdate.clone_err());
+                return Err(anyhow::Error::new(IamRevisionError::StaleUpdate));
             }
             if !parent.RevokedBefore.IsZero() && !at.After(&parent.RevokedBefore) {
                 let (_, replicated) = iamReplicationTime(&ctx);
                 if replicated {
-                    return Err(errIAMStaleUpdate.clone_err());
+                    return Err(anyhow::Error::new(IamRevisionError::StaleUpdate));
                 }
                 at = parent.RevokedBefore.Add(time::Nanosecond);
                 setIAMRecordUpdatedAt(item, &at);
@@ -382,12 +382,12 @@ pub async fn saveIAMRevision(ctx: &Context, store: &dyn IAMStorageAPI, path: &st
     if let Some(revocation) = revocation {
         // SAFETY: TODO(port) aliasing with `item`
         if unsafe { (*revocation.0).retained } {
-            return Err(errIAMRevocationRetained.clone_err());
+            return Err(anyhow::Error::new(IamRevisionError::RevocationRetained));
         }
     }
     if let Some(groupRevocation) = groupRevocation {
         if unsafe { (*groupRevocation.0).retained } {
-            return Err(errIAMRevocationRetained.clone_err());
+            return Err(anyhow::Error::new(IamRevisionError::RevocationRetained));
         }
     }
     Ok(())

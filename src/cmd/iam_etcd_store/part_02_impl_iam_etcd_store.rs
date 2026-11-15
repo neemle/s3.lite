@@ -73,8 +73,8 @@ impl IAMEtcdStore {
         let data = match self.loadIAMConfigBytes(ctx, &getPolicyDocPath(policy)).await {
             Ok(d) => d,
             Err(err) => {
-                if errors::Is(&err, &errConfigNotFound) {
-                    return Err(errNoSuchPolicy.clone_err());
+                if s3lite_errkit::has(&err, &ConfigError::NotFound) {
+                    return Err(anyhow::Error::new(IamError::NoSuchPolicy));
                 }
                 return Err(err);
             }
@@ -84,7 +84,7 @@ impl IAMEtcdStore {
         p.parseJSON(&data)?;
 
         if p.Deleted {
-            return Err(errNoSuchPolicy.clone_err());
+            return Err(anyhow::Error::new(IamError::NoSuchPolicy));
         }
         m.insert(policy.to_string(), p);
         return Ok(());
@@ -95,8 +95,8 @@ impl IAMEtcdStore {
         let data = match decryptData(ctx, &kvs.Value, &key).await {
             Ok(d) => d,
             Err(err) => {
-                if errors::Is(&err, &errConfigNotFound) {
-                    return Err(errNoSuchPolicy.clone_err());
+                if s3lite_errkit::has(&err, &ConfigError::NotFound) {
+                    return Err(anyhow::Error::new(IamError::NoSuchPolicy));
                 }
                 return Err(err);
             }
@@ -108,7 +108,7 @@ impl IAMEtcdStore {
         self.index.observe(&key, &data);
         let policy = extractPathPrefixAndSuffix(&key, iamConfigPoliciesPrefix, &pathx::base(&key));
         if p.Deleted {
-            return Err(errNoSuchPolicy.clone_err());
+            return Err(anyhow::Error::new(IamError::NoSuchPolicy));
         }
         m.insert(policy, p);
         return Ok(());
@@ -128,7 +128,7 @@ impl IAMEtcdStore {
                 return Err(err);
             }
             if let Err(err) = self.getPolicyDocKV(ctx, kvs, m).await {
-                if !errors::Is(&err, &errNoSuchPolicy) {
+                if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                     return Err(err);
                 }
             }
@@ -140,8 +140,8 @@ impl IAMEtcdStore {
         let mut u = UserIdentity::default();
         let key = String::from_utf8_lossy(&userkv.Key).to_string();
         if let Err(err) = self.decodeIAMConfig(ctx, &mut u, &userkv.Value, &key).await {
-            if errors::Is(&err, &errConfigNotFound) {
-                return Err(errNoSuchUser.clone_err());
+            if s3lite_errkit::has(&err, &ConfigError::NotFound) {
+                return Err(anyhow::Error::new(IamError::NoSuchUser));
             }
             return Err(err);
         }
@@ -154,7 +154,7 @@ impl IAMEtcdStore {
             if userType == stsUser && !u.ExpiresAt.IsZero() && UTCNow().After(&u.ExpiresAt) {
                 bestEffortIAMExpiration(ctx, self, &getUserIdentityPath(user, userType)).await;
             }
-            return Err(errNoSuchUser.clone_err());
+            return Err(anyhow::Error::new(IamError::NoSuchUser));
         }
         if u.Credentials.IsExpired() {
             bestEffortIAMExpiration(ctx, self, &getUserIdentityPath(user, userType)).await;
@@ -174,8 +174,8 @@ impl IAMEtcdStore {
             u.Credentials.Claims = jwtClaims.Map().into_iter().collect();
         }
         if let Err(err) = checkIAMParentRevision(ctx, self, &u.Credentials).await {
-            if errors::Is(&err, &errIAMStaleUpdate) {
-                return Err(errNoSuchUser.clone_err());
+            if s3lite_errkit::has(&err, &IamRevisionError::StaleUpdate) {
+                return Err(anyhow::Error::new(IamError::NoSuchUser));
             }
             return Err(err);
         }
@@ -190,13 +190,13 @@ impl IAMEtcdStore {
     pub async fn loadSecretKey(&self, ctx: &Context, user: &str, userType: IAMUserType) -> Result<String> {
         let mut u = UserIdentity::default();
         if let Err(err) = self.loadIAMConfig(ctx, &mut u, &getUserIdentityPath(user, userType)).await {
-            if errors::Is(&err, &errConfigNotFound) {
-                return Err(errNoSuchUser.clone_err());
+            if s3lite_errkit::has(&err, &ConfigError::NotFound) {
+                return Err(anyhow::Error::new(IamError::NoSuchUser));
             }
             return Err(err);
         }
         if u.Deleted {
-            return Err(errNoSuchUser.clone_err());
+            return Err(anyhow::Error::new(IamError::NoSuchUser));
         }
         return Ok(u.Credentials.SecretKey.clone());
     }
@@ -204,8 +204,8 @@ impl IAMEtcdStore {
     pub async fn loadUser(&self, ctx: &Context, user: &str, userType: IAMUserType, m: &mut HashMap<String, UserIdentity>) -> Result<()> {
         let mut u = UserIdentity::default();
         if let Err(err) = self.loadIAMConfig(ctx, &mut u, &getUserIdentityPath(user, userType)).await {
-            if errors::Is(&err, &errConfigNotFound) {
-                return Err(errNoSuchUser.clone_err());
+            if s3lite_errkit::has(&err, &ConfigError::NotFound) {
+                return Err(anyhow::Error::new(IamError::NoSuchUser));
             }
             return Err(err);
         }
@@ -233,7 +233,7 @@ impl IAMEtcdStore {
         // Parse all users values to create the proper data model
         for userKv in r.Kvs.iter() {
             if let Err(err) = self.getUserKV(&ctx, userKv, userType, m, basePrefix).await {
-                if !errors::Is(&err, &errNoSuchUser) { // err != errNoSuchUser
+                if !s3lite_errkit::has(&err, &IamError::NoSuchUser) { // err != IamError::NoSuchUser
                     return Err(err);
                 }
             }
@@ -244,13 +244,13 @@ impl IAMEtcdStore {
     pub async fn loadGroup(&self, ctx: &Context, group: &str, m: &mut HashMap<String, GroupInfo>) -> Result<()> {
         let mut gi = GroupInfo::default();
         if let Err(err) = self.loadIAMConfig(ctx, &mut gi, &getGroupInfoPath(group)).await {
-            if errors::Is(&err, &errConfigNotFound) {
-                return Err(errNoSuchGroup.clone_err());
+            if s3lite_errkit::has(&err, &ConfigError::NotFound) {
+                return Err(anyhow::Error::new(IamError::NoSuchGroup));
             }
             return Err(err);
         }
         if gi.Deleted {
-            return Err(errNoSuchGroup.clone_err());
+            return Err(anyhow::Error::new(IamError::NoSuchGroup));
         }
         m.insert(group.to_string(), gi);
         return Ok(());
@@ -267,7 +267,7 @@ impl IAMEtcdStore {
         // Reload config for all groups.
         for group in groups.ToSlice() {
             if let Err(err) = self.loadGroup(ctx, &group, m).await {
-                if !errors::Is(&err, &errNoSuchGroup) { // err != errNoSuchGroup
+                if !s3lite_errkit::has(&err, &IamError::NoSuchGroup) { // err != IamError::NoSuchGroup
                     return Err(err);
                 }
             }
@@ -282,13 +282,13 @@ impl IAMEtcdStore {
     pub async fn loadMappedPolicy(&self, ctx: &Context, name: &str, userType: IAMUserType, isGroup: bool, m: &xsync::MapOf<String, MappedPolicy>) -> Result<()> {
         let mut p = MappedPolicy::default();
         if let Err(err) = self.loadIAMConfig(ctx, &mut p, &getMappedPolicyPath(name, userType, isGroup)).await {
-            if errors::Is(&err, &errConfigNotFound) {
-                return Err(errNoSuchPolicy.clone_err());
+            if s3lite_errkit::has(&err, &ConfigError::NotFound) {
+                return Err(anyhow::Error::new(IamError::NoSuchPolicy));
             }
             return Err(err);
         }
         if !self.index.mappingAllowed(&getMappedPolicyPath(name, userType, isGroup), &p) {
-            return Err(errNoSuchPolicy.clone_err());
+            return Err(anyhow::Error::new(IamError::NoSuchPolicy));
         }
         m.Store(name.to_string(), p);
         return Ok(());
@@ -298,14 +298,14 @@ impl IAMEtcdStore {
         let mut p = MappedPolicy::default();
         let key = String::from_utf8_lossy(&kv.Key).to_string();
         if let Err(err) = self.decodeIAMConfig(ctx, &mut p, &kv.Value, &key).await {
-            if errors::Is(&err, &errConfigNotFound) {
-                return Err(errNoSuchPolicy.clone_err());
+            if s3lite_errkit::has(&err, &ConfigError::NotFound) {
+                return Err(anyhow::Error::new(IamError::NoSuchPolicy));
             }
             return Err(err);
         }
         let name = extractPathPrefixAndSuffix(&key, basePrefix, ".json");
         if !self.index.mappingAllowed(&key, &p) {
-            return Err(errNoSuchPolicy.clone_err());
+            return Err(anyhow::Error::new(IamError::NoSuchPolicy));
         }
         m.Store(name, p);
         return Ok(());
@@ -333,7 +333,7 @@ impl IAMEtcdStore {
         // Parse all policies mapping to create the proper data model
         for kv in r.Kvs.iter() {
             if let Err(err) = self.getMappedPolicy(ctx, kv, m, basePrefix).await {
-                if !errors::Is(&err, &errNoSuchPolicy) {
+                if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                     return Err(err);
                 }
             }

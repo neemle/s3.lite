@@ -261,7 +261,7 @@ impl ReplicationPool {
         let _g = p.mrfMU.lock().await;
 
         if !p.initialized() {
-            return Err(errServerNotInitialized.clone_err());
+            return Err(anyhow::Error::new(PeerError::ServerNotInitialized));
         }
 
         let mrfRec = p.loadMRF().await?;

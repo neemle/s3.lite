@@ -53,7 +53,7 @@ pub async fn saveIAMFormat(ctx: &Context, store: &dyn IAMStorageAPI) -> Result<(
     let mut iamFmt = iamFormat::default();
     let path = getIAMFormatFilePath();
     if let Err(err) = store.loadIAMConfig(ctx, &mut iamFmt, &path).await {
-        if !errors::Is(&err, &errConfigNotFound) {
+        if !s3lite_errkit::has(&err, &ConfigError::NotFound) {
             // if IAM format
             return Err(err);
         }

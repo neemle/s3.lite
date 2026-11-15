@@ -22,32 +22,32 @@ pub async fn getUserWithProvider(ctx: &Context, userProvider: &str, user: &str, 
         if validate {
             let (_, ok) = globalIAMSys.GetUser(ctx, user).await;
             if !ok {
-                return Err(errNoSuchUser.clone_err());
+                return Err(anyhow::Error::new(IamError::NoSuchUser));
             }
         }
         Ok(user.to_string())
     } else if userProvider == madmin::LDAPProvider {
         if globalIAMSys.GetUsersSysType() != LDAPUsersSysType {
-            return Err(errIAMActionNotAllowed.clone_err());
+            return Err(anyhow::Error::new(IamError::IAMActionNotAllowed));
         }
         let (res, mut err) = match globalIAMSys.LDAPConfig.read().GetValidatedDNForUsername(user) {
             Ok(res) => (res, None),
             Err(e) => (None, Some(e)),
         };
         if res.is_none() {
-            err = Some(errNoSuchUser.clone_err());
+            err = Some(anyhow::Error::new(IamError::NoSuchUser));
         }
         if let Some(err) = err {
             if validate {
                 return Err(err);
             }
             if !globalIAMSys.LDAPConfig.read().ParsesAsDN(user) {
-                return Err(errNoSuchUser.clone_err());
+                return Err(anyhow::Error::new(IamError::NoSuchUser));
             }
         }
         Ok(res.unwrap().NormDN.clone())
     } else {
-        Err(errIAMActionNotAllowed.clone_err())
+        Err(anyhow::Error::new(IamError::IAMActionNotAllowed))
     }
 }
 

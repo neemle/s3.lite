@@ -38,7 +38,7 @@ impl SiteReplicationSys {
     pub async fn PeerIAMUserChangeHandler(&self, change: Option<madmin::SRIAMUser>, updatedAt: crate::domain::kernel::gotime::Time) -> Result<()> {
         let ctx = withIAMReplicationTime(&GlobalContext, updatedAt);
         let change = match change {
-            None => return Err(errSRInvalidRequest(sentinel!(errInvalidArgument)).into()),
+            None => return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument)).into()),
             Some(c) => c,
         };
         // skip overwrite of local update if peer sent stale info
@@ -55,7 +55,7 @@ impl SiteReplicationSys {
             err = globalIAMSys.DeleteUser(&ctx, &change.AccessKey, true).await;
         } else {
             let userReq = match &change.UserReq {
-                None => return Err(errSRInvalidRequest(sentinel!(errInvalidArgument)).into()),
+                None => return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument)).into()),
                 Some(u) => u.clone(),
             };
             if userReq.Status != "" && userReq.SecretKey == "" {
@@ -66,7 +66,7 @@ impl SiteReplicationSys {
                 // We don't allow internal user creation with LDAP enabled for now
                 // (both sites must have LDAP disabled).
                 if globalIAMSys.LDAPConfig.read().Enabled() {
-                    err = Err(sentinel!(errIAMActionNotAllowed));
+                    err = Err(sentinel!(IamError::IAMActionNotAllowed));
                 } else {
                     err = globalIAMSys.CreateUser(&ctx, &change.AccessKey, userReq).await.map(|_| ());
                 }
@@ -82,7 +82,7 @@ impl SiteReplicationSys {
     pub async fn PeerGroupInfoChangeHandler(&self, change: Option<madmin::SRGroupInfo>, updatedAt: crate::domain::kernel::gotime::Time) -> Result<()> {
         let ctx = withIAMReplicationTime(&GlobalContext, updatedAt);
         let change = match change {
-            None => return Err(errSRInvalidRequest(sentinel!(errInvalidArgument)).into()),
+            None => return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument)).into()),
             Some(c) => c,
         };
         let updReq = change.UpdateReq.clone();
@@ -108,7 +108,7 @@ impl SiteReplicationSys {
                 if globalIAMSys.LDAPConfig.read().Enabled() {
                     // We don't allow internal group manipulation in this API when
                     // LDAP is enabled for now (both sites must have LDAP disabled).
-                    err = Err(sentinel!(errIAMActionNotAllowed));
+                    err = Err(sentinel!(IamError::IAMActionNotAllowed));
                 } else {
                     err = globalIAMSys.AddUsersToGroup(&ctx, &updReq.Group, updReq.Members.clone()).await.map(|_| ());
                 }
@@ -118,7 +118,7 @@ impl SiteReplicationSys {
             }
         }
         if let Err(err) = err {
-            if !errors_Is(&err, &errNoSuchGroup) {
+            if !errors_Is(&err, &IamError::NoSuchGroup) {
                 return iamReplicationResult(err);
             }
         }
@@ -129,7 +129,7 @@ impl SiteReplicationSys {
     pub async fn PeerSvcAccChangeHandler(&self, change: Option<madmin::SRSvcAccChange>, updatedAt: crate::domain::kernel::gotime::Time) -> Result<()> {
         let ctx = withIAMReplicationTime(&GlobalContext, updatedAt);
         let change = match change {
-            None => return Err(errSRInvalidRequest(sentinel!(errInvalidArgument)).into()),
+            None => return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument)).into()),
             Some(c) => c,
         };
         if let Some(create) = &change.Create {
@@ -219,7 +219,7 @@ impl SiteReplicationSys {
     pub async fn PeerPolicyMappingHandler(&self, mapping: Option<madmin::SRPolicyMapping>, updatedAt: crate::domain::kernel::gotime::Time) -> Result<()> {
         let ctx = withIAMReplicationTime(&GlobalContext, updatedAt);
         let mapping = match mapping {
-            None => return Err(errSRInvalidRequest(sentinel!(errInvalidArgument)).into()),
+            None => return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument)).into()),
             Some(m) => m,
         };
         // When LDAP is enabled, we verify that the user or group exists in LDAP and
@@ -243,7 +243,7 @@ impl SiteReplicationSys {
                             Some(f) if underBaseDN => {
                                 entityName = f.NormDN.clone();
                             }
-                            _ => return Err(wrapSRErr(sentinel!(errNoSuchGroup)).into()),
+                            _ => return Err(wrapSRErr(sentinel!(IamError::NoSuchGroup)).into()),
                         }
                     }
                 }
@@ -253,7 +253,7 @@ impl SiteReplicationSys {
                         iamLogIf(&ctx, e, &[]);
                         // TODO(port): Go dereferences the nil result here (foundUserDN.NormDN) after logging
                     }
-                    Ok(None) => return Err(wrapSRErr(sentinel!(errNoSuchUser)).into()),
+                    Ok(None) => return Err(wrapSRErr(sentinel!(IamError::NoSuchUser)).into()),
                     Ok(Some(f)) => {
                         entityName = f.NormDN.clone();
                     }
@@ -274,7 +274,7 @@ impl SiteReplicationSys {
     pub async fn PeerSTSAccHandler(&self, stsCred: Option<madmin::SRSTSCredential>, updatedAt: crate::domain::kernel::gotime::Time) -> Result<()> {
         let ctx = withIAMReplicationTime(&GlobalContext, updatedAt);
         let stsCred = match stsCred {
-            None => return Err(errSRInvalidRequest(sentinel!(errInvalidArgument)).into()),
+            None => return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument)).into()),
             Some(s) => s,
         };
         // skip overwrite of local update if peer sent stale info

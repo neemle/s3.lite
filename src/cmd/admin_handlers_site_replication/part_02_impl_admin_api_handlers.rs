@@ -279,7 +279,7 @@ impl adminAPIHandlers {
         } else if op == madmin::SiteResyncCancel {
             res = globalSiteReplicationSys.cancelResync(&objectAPI, peerSite).await;
         } else {
-            res = Err(errSRInvalidRequest(errInvalidArgument.clone_err()));
+            res = Err(errSRInvalidRequest(anyhow::Error::new(RequestError::InvalidArgument)));
         }
         let status = match res {
             Ok(s) => s,

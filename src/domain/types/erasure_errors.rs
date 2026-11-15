@@ -5,14 +5,32 @@ use crate::prelude::*;
 use crate::vendor::errors;
 use once_cell::sync::Lazy;
 
-// errErasureReadQuorum - did not meet read quorum.
-pub static errErasureReadQuorum: crate::vendor::errors::SentinelErr =
-    crate::vendor::errors::SentinelErr::new("Read failed. Insufficient number of drives online");
+// ErasureError - an erasure-coded operation that cannot meet its quorum or has nothing to do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum ErasureError {
+    /// did not meet read quorum.
+    #[error("Read failed. Insufficient number of drives online")]
+    ReadQuorum,
+    /// did not meet write quorum.
+    #[error("Write failed. Insufficient number of drives online")]
+    WriteQuorum,
+    /// returned when healing is attempted on a previously healed disks.
+    #[error("No healing is required")]
+    NoHealRequired,
+}
 
-// errErasureWriteQuorum - did not meet write quorum.
-pub static errErasureWriteQuorum: crate::vendor::errors::SentinelErr =
-    crate::vendor::errors::SentinelErr::new("Write failed. Insufficient number of drives online");
+impl ErasureError {
+    /// The shared `anyhow` form of the error, for APIs that hand out `&Error` (the quorum reducers).
+    pub fn shared(self) -> &'static anyhow::Error {
+        static READ: std::sync::LazyLock<anyhow::Error> = std::sync::LazyLock::new(|| anyhow::Error::new(ErasureError::ReadQuorum));
+        static WRITE: std::sync::LazyLock<anyhow::Error> = std::sync::LazyLock::new(|| anyhow::Error::new(ErasureError::WriteQuorum));
+        static HEAL: std::sync::LazyLock<anyhow::Error> = std::sync::LazyLock::new(|| anyhow::Error::new(ErasureError::NoHealRequired));
+        match self {
+            ErasureError::ReadQuorum => &READ,
+            ErasureError::WriteQuorum => &WRITE,
+            ErasureError::NoHealRequired => &HEAL,
+        }
+    }
+}
 
-// errNoHealRequired - returned when healing is attempted on a previously healed disks.
-pub static errNoHealRequired: crate::vendor::errors::SentinelErr =
-    crate::vendor::errors::SentinelErr::new("No healing is required");
+s3lite_gostd::typed_error_copy!(ErasureError);

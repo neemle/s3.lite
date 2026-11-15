@@ -360,7 +360,7 @@ impl erasureObjects {
     }
 
     // getObjectInfoFull - same as Go getObjectInfo: ObjectInfo is returned together with the error
-    // (a delete marker yields its ObjectInfo with StorageError::FileNotFound / errMethodNotAllowed).
+    // (a delete marker yields its ObjectInfo with StorageError::FileNotFound / RequestError::MethodNotAllowed).
     pub async fn getObjectInfoFull(&self, bucket: &str, object: &str, opts: &ObjectOptions) -> (ObjectInfo, Option<Error>) {
         let (fi, _, _) = match self.getObjectFileInfo(bucket, object, opts, false).await {
             Ok(v) => v,
@@ -372,7 +372,7 @@ impl erasureObjects {
                 return (objInfo, Some(toObjectErr(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object])));
             }
             // Make sure to return object info to provide extra information.
-            return (objInfo, Some(toObjectErr(errMethodNotAllowed.clone_err(), &[bucket, object])));
+            return (objInfo, Some(toObjectErr(anyhow::Error::new(RequestError::MethodNotAllowed), &[bucket, object])));
         }
 
         (objInfo, None)
@@ -391,7 +391,7 @@ impl erasureObjects {
         objInfo = fi.ToObjectInfo(bucket, object, opts.Versioned || opts.VersionSuspended);
         if !fi.VersionPurgeStatus().Empty() && opts.VersionID != "" {
             // Make sure to return object info to provide extra information.
-            return (objInfo, wquorum, Some(toObjectErr(errMethodNotAllowed.clone_err(), &[bucket, object])));
+            return (objInfo, wquorum, Some(toObjectErr(anyhow::Error::new(RequestError::MethodNotAllowed), &[bucket, object])));
         }
 
         if fi.Deleted {
@@ -399,7 +399,7 @@ impl erasureObjects {
                 return (objInfo, wquorum, Some(toObjectErr(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object])));
             }
             // Make sure to return object info to provide extra information.
-            return (objInfo, wquorum, Some(toObjectErr(errMethodNotAllowed.clone_err(), &[bucket, object])));
+            return (objInfo, wquorum, Some(toObjectErr(anyhow::Error::new(RequestError::MethodNotAllowed), &[bucket, object])));
         }
 
         (objInfo, wquorum, None)

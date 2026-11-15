@@ -21,13 +21,13 @@ impl IAMObjectStore {
         let iamOS = self;
         let mut p = MappedPolicy::default();
         if let Err(err) = iamOS.loadIAMConfig(ctx, &mut p, &getMappedPolicyPath(name, userType, isGroup)).await {
-            if errors::Is(&err, &errConfigNotFound) {
-                return (p, Err(errNoSuchPolicy.clone_err()));
+            if s3lite_errkit::has(&err, &ConfigError::NotFound) {
+                return (p, Err(anyhow::Error::new(IamError::NoSuchPolicy)));
             }
             return (p, Err(err));
         }
         if !iamOS.index.mappingAllowed(&getMappedPolicyPath(name, userType, isGroup), &p) {
-            return (MappedPolicy::default(), Err(errNoSuchPolicy.clone_err()));
+            return (MappedPolicy::default(), Err(anyhow::Error::new(IamError::NoSuchPolicy)));
         }
         return (p, Ok(()));
     }
@@ -41,7 +41,7 @@ impl IAMObjectStore {
             let userName = users[index].strip_suffix(".json").unwrap_or(&users[index]).to_string();
             let (userMP, err) = iamOS.loadMappedPolicyInternal(ctx, &userName, userType, isGroup).await;
             if let Err(err) = err {
-                if !errors::Is(&err, &errNoSuchPolicy) {
+                if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                     return (index, userMP, Some(err.context(format!("unable to load the user policy map `{}`", userName))));
                 }
             }
@@ -92,7 +92,7 @@ impl IAMObjectStore {
             let policyFile = item.Item;
             let userOrGroupName = policyFile.strip_suffix(".json").unwrap_or(&policyFile).to_string();
             if let Err(err) = iamOS.loadMappedPolicy(&ctx, &userOrGroupName, userType, isGroup, m).await {
-                if !errors::Is(&err, &errNoSuchPolicy) {
+                if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                     return Err(err);
                 }
             }

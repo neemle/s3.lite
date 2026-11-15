@@ -32,14 +32,14 @@ impl IAMSys {
     // GetTemporaryAccount - wrapper method to get information about a temporary account
     pub async fn GetTemporaryAccount(&self, ctx: &Context, accessKey: &str) -> Result<(auth::Credentials, Option<policy::Policy>)> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
         let (mut tmpAcc, embeddedPolicy) = match self.getTempAccount(ctx, accessKey).await {
             Ok(v) => v,
             Err(err) => {
                 let mut r = Err(err);
                 if let Err(e) = &r {
-                    if e.to_string() == errNoSuchTempAccount.to_string() {
+                    if e.to_string() == IamError::NoSuchTempAccount.to_string() {
                         let _ = self.store().LoadUser(ctx, accessKey).await; // Go ignores the returned error
                         r = self.getTempAccount(ctx, accessKey).await;
                     }
@@ -58,14 +58,14 @@ impl IAMSys {
         let (tmpAcc, claims) = match self.getAccountWithClaims(ctx, accessKey).await {
             Ok(v) => v,
             Err(err) => {
-                if err.to_string() == errNoSuchAccount.to_string() {
-                    return Err(errNoSuchTempAccount.clone().into());
+                if err.to_string() == IamError::NoSuchAccount.to_string() {
+                    return Err(IamError::NoSuchTempAccount.into());
                 }
                 return Err(err);
             }
         };
         if !tmpAcc.Credentials.IsTemp() {
-            return Err(errNoSuchTempAccount.clone().into());
+            return Err(IamError::NoSuchTempAccount.into());
         }
 
         let mut embeddedPolicy: Option<policy::Policy> = None;
@@ -82,12 +82,12 @@ impl IAMSys {
     // getAccountWithClaims - gets information about an account with claims
     pub async fn getAccountWithClaims(&self, ctx: &Context, accessKey: &str) -> Result<(UserIdentity, jwt::MapClaims)> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         let (acc, ok) = self.store().GetUser(accessKey);
         if !ok {
-            return Err(errNoSuchAccount.clone().into());
+            return Err(IamError::NoSuchAccount.into());
         }
 
         let jwtClaims = extractJWTClaims(&acc)?;
@@ -98,7 +98,7 @@ impl IAMSys {
     // DeleteServiceAccount - delete a service account
     pub async fn DeleteServiceAccount(&self, ctx: &Context, accessKey: &str, notifyPeers: bool) -> Result<()> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         let (sa, ok) = self.store().GetUser(accessKey);
@@ -125,7 +125,7 @@ impl IAMSys {
     // they shall be rewritten with new inputs.
     pub async fn CreateUser(&self, ctx: &Context, accessKey: &str, ureq: madmin::AddOrUpdateUserReq) -> Result<crate::domain::kernel::gotime::Time> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         if !auth::IsAccessKeyValid(accessKey) {
@@ -149,11 +149,11 @@ impl IAMSys {
     // SetUserSecretKey - sets user secret key
     pub async fn SetUserSecretKey(&self, ctx: &Context, accessKey: &str, secretKey: &str) -> Result<()> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         if *self.usersSysType.read() != SrvUsersSysType {
-            return Err(errIAMActionNotAllowed.clone().into());
+            return Err(IamError::IAMActionNotAllowed.into());
         }
 
         if !auth::IsAccessKeyValid(accessKey) {

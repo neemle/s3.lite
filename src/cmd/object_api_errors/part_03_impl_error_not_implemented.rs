@@ -87,7 +87,7 @@ pub fn isErrMethodNotAllowed(err: &Error) -> bool {
 }
 
 pub fn isErrInvalidRange(err: &Error) -> bool {
-    if errors::Is(err, &errInvalidRange) {
+    if s3lite_errkit::has(err, &RequestError::InvalidRange) {
         return true;
     }
     err.downcast_ref::<InvalidRange>().is_some()

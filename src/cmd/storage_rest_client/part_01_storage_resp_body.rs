@@ -136,6 +136,9 @@ pub fn toStorageErr(err: anyhow::Error) -> anyhow::Error {
 
 // The sentinels of other layers that a storage peer answers with (still text identical on both sides).
 fn restoreForeignSentinel(s: &str) -> Option<anyhow::Error> {
+    if let Some(known) = PeerError::from_wire(s) {
+        return Some(known.into());
+    }
     macro_rules! restore {
         ($($e:expr),+) => {
             $(if s == $e.to_string() {
@@ -143,7 +146,7 @@ fn restoreForeignSentinel(s: &str) -> Option<anyhow::Error> {
             })+
         };
     }
-    restore!(errUploadIDNotFound, errInvalidAccessKeyID, errAuthentication, errRPCAPIVersionUnsupported, errServerTimeMismatch);
+    restore!(errInvalidAccessKeyID, errAuthentication);
     None
 }
 

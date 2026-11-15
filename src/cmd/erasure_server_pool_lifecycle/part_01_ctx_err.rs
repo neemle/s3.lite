@@ -104,7 +104,7 @@ impl erasureObjects {
         }
         // Without an unknown drive the history is complete, also on one drive.
         if unknown > 0 && unknown >= disks.len() / 2 {
-            let err = toObjectErr(errErasureReadQuorum.clone_err(), &[bucket, object]);
+            let err = toObjectErr(anyhow::Error::new(ErasureError::ReadQuorum), &[bucket, object]);
             if undecodable {
                 return Err(Error::new(undecodableHistory { ids: shallowVersionIDs(&metas), err }));
             }

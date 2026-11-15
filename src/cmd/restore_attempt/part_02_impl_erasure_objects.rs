@@ -108,7 +108,7 @@ impl erasureObjects {
                 if absent >= majority {
                     return Err(StorageError::FileVersionNotFound.into());
                 }
-                return Err(errErasureReadQuorum.clone().into());
+                return Err(ErasureError::ReadQuorum.into());
             }
             keys = neutral;
             gen.split = true;
@@ -136,7 +136,7 @@ impl erasureObjects {
             }
         }
         if !gen.fi.IsValid() && !gen.fi.Deleted {
-            return Err(errErasureReadQuorum.clone().into());
+            return Err(ErasureError::ReadQuorum.into());
         }
         if gen.split {
             for k in restoreFieldKeys.iter() {
@@ -164,7 +164,7 @@ impl erasureObjects {
         let mut fi = gen.fi.clone();
         let oi = fi.ToObjectInfo(bucket, object, false);
         if fi.Deleted {
-            return (oi, Some(toObjectErr(errMethodNotAllowed.clone().into(), &[bucket, object])));
+            return (oi, Some(toObjectErr(RequestError::MethodNotAllowed.into(), &[bucket, object])));
         }
         let mut ongoing = gen.ongoing.clone();
         if !gen.split && oi.RestoreOngoing {

@@ -33,7 +33,7 @@ impl IAMStoreSys {
     // from storage.
     pub async fn UserNotificationHandler(&self, ctx: &Context, accessKey: &str, userType: IAMUserType) -> Result<()> {
         if accessKey == "" {
-            return Err(errInvalidArgument.clone_err());
+            return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
         let mut cache = self.lock();
@@ -46,7 +46,7 @@ impl IAMStoreSys {
         let mut err = self.loadUser(ctx, accessKey, userType, m).await;
 
         if let Err(e) = &err {
-            if errors::Is(e, &errNoSuchUser) {
+            if s3lite_errkit::has(e, &IamError::NoSuchUser) {
                 // User was deleted - we update the cache.
                 m.remove(accessKey);
 
@@ -60,7 +60,7 @@ impl IAMStoreSys {
                     for group in &memberOf {
                         let mut removeErr = removeMembersFromGroup(ctx, self, &mut cache, group, &[accessKey.to_string()], true).await.err();
                         if let Some(e) = &removeErr {
-                            if errors::Is(e, &errNoSuchGroup) {
+                            if s3lite_errkit::has(e, &IamError::NoSuchGroup) {
                                 removeErr = None;
                             }
                         }
@@ -131,7 +131,7 @@ impl IAMStoreSys {
         }
         // Ignore policy not mapped error
         if let Err(e) = err {
-            if !errors::Is(&e, &errNoSuchPolicy) {
+            if !s3lite_errkit::has(&e, &IamError::NoSuchPolicy) {
                 return Err(e);
             }
         }
@@ -143,7 +143,7 @@ impl IAMStoreSys {
     // long-term users and service accounts, not STS.
     pub async fn DeleteUser(&self, ctx: &Context, accessKey: &str, userType: IAMUserType) -> Result<()> {
         if accessKey == "" {
-            return Err(errInvalidArgument.clone_err());
+            return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
         let mut cache = self.lock();
 
@@ -156,7 +156,7 @@ impl IAMStoreSys {
             let mut op = iamUserRevocation::default();
             err = self.saveIAMRevision(ctx, &mut cache, iamRevisionTarget { path: &getUserIdentityPath(accessKey, userType), opts: vec![] }, &mut op).await;
             retained = match &err {
-                Err(e) => errors::Is(e, &errIAMRevocationRetained),
+                Err(e) => s3lite_errkit::has(e, &IamRevisionError::RevocationRetained),
                 Ok(_) => false,
             };
             identity = op.UserIdentity.clone();
@@ -210,7 +210,7 @@ impl IAMStoreSys {
                     if child.Credentials.IsServiceAccount() {
                         let (childCtx, _) = iamChildDeletionContext(cleanupCtx.clone(), &child);
                         if let Err(err) = self.deleteUserIdentity(&childCtx, &mut cache, &key, svcUser).await {
-                            if !errors::Is(&err, &errIAMStaleUpdate) {
+                            if !s3lite_errkit::has(&err, &IamRevisionError::StaleUpdate) {
                                 cleanupErrors.push(Some(err));
                             }
                         }
@@ -222,7 +222,7 @@ impl IAMStoreSys {
         if userType != stsUser {
             // STS policies belong to the parent, not each random token key.
             if let Err(err) = self.deleteMappedPolicy(&cleanupCtx, &mut cache, MappedPolicyKey { name: accessKey, userType: userType, isGroup: false }).await {
-                if !errors::Is(&err, &errIAMStaleUpdate) {
+                if !s3lite_errkit::has(&err, &IamRevisionError::StaleUpdate) {
                     cleanupErrors.push(Some(err));
                 }
             }
@@ -235,7 +235,7 @@ impl IAMStoreSys {
             return Err(iamCommittedCleanupError { err: err, retained: retained }.into());
         }
         if retained {
-            return Err(errIAMRevocationRetained.clone_err());
+            return Err(anyhow::Error::new(IamRevisionError::RevocationRetained));
         }
         Ok(())
     }
@@ -245,7 +245,7 @@ impl IAMStoreSys {
     // credential.
     pub async fn SetTempUser(&self, ctx: &Context, accessKey: &str, cred: auth::Credentials, policyName: &str) -> Result<time::Time> {
         if accessKey == "" || !cred.IsTemp() || cred.IsExpired() || cred.ParentUser == "" {
-            return Err(errInvalidArgument.clone_err());
+            return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
         let ttl = cred.Expiration.Sub(&UTCNow()).Seconds() as i64;
@@ -263,7 +263,7 @@ impl IAMStoreSys {
             let (_, combinedPolicyStmt) = filterPolicies(&cache, &mp.Policies, "");
 
             if combinedPolicyStmt.IsEmpty() {
-                return Err(anyhow!("specified policy {}, not found {}", policyName, errNoSuchPolicy.to_string()));
+                return Err(anyhow!("specified policy {}, not found {}", policyName, IamError::NoSuchPolicy.to_string()));
             }
 
             self.saveMappedPolicy(ctx, &mut cache, MappedPolicyKey { name: &cred.ParentUser, userType: stsUser, isGroup: false }, &mut mp, vec![options { ttl: ttl }]).await?;
@@ -283,7 +283,7 @@ impl IAMStoreSys {
     // associated with the parent user.
     pub async fn RevokeTokens(&self, ctx: &Context, parentUser: &str, tokenRevokeType: &str) -> Result<Vec<String>> {
         if parentUser == "" {
-            return Err(errInvalidArgument.clone_err());
+            return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
         let before = UTCNow();
         let mut cache = self.lock();
@@ -370,7 +370,7 @@ impl IAMStoreSys {
             // External-IDP disablement is an early revocation, not natural token
             // expiration. Preserve the credential's durable ordering boundary.
             if let Err(err) = self.DeleteUser(ctx, key, *typ).await {
-                if !errors::Is(&err, &errIAMRevocationRetained) {
+                if !s3lite_errkit::has(&err, &IamRevisionError::RevocationRetained) {
                     failures.push(Some(err));
                 }
             }

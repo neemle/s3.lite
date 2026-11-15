@@ -33,7 +33,7 @@ impl IAMSys {
     // ListGroups - lists groups.
     pub async fn ListGroups(&self, ctx: &Context) -> Result<Vec<String>> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         tokio::select! {
@@ -51,7 +51,7 @@ impl IAMSys {
     // caller.
     pub async fn PolicyDBSet(&self, ctx: &Context, name: &str, policy: &str, userType: IAMUserType, isGroup: bool) -> Result<crate::domain::kernel::gotime::Time> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         let updatedAt = self.store().PolicyDBSet(ctx, name, policy, userType, isGroup).await?;
@@ -75,7 +75,7 @@ impl IAMSys {
         r: madmin::PolicyAssociationReq,
     ) -> Result<(crate::domain::kernel::gotime::Time, Vec<String>, Vec<String>)> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         let mut userOrGroup = r.User.clone();
@@ -92,25 +92,25 @@ impl IAMSys {
             match self.IsTempUser(&userOrGroup) {
                 Ok((t, _)) => isTemp = t,
                 Err(err) => {
-                    if err.to_string() != errNoSuchUser.to_string() {
+                    if err.to_string() != IamError::NoSuchUser.to_string() {
                         return Err(err);
                     }
                 }
             }
             if isTemp {
-                return Err(errIAMActionNotAllowed.clone().into());
+                return Err(IamError::IAMActionNotAllowed.into());
             }
 
             // When the user is root credential you are not allowed to
             // add policies for root user.
             if userOrGroup == globalActiveCred.read().AccessKey {
-                return Err(errIAMActionNotAllowed.clone().into());
+                return Err(IamError::IAMActionNotAllowed.into());
             }
 
             // Validate that user exists.
             let (_, userExists) = self.GetUser(ctx, &userOrGroup).await;
             if !userExists {
-                return Err(errNoSuchUser.clone().into());
+                return Err(IamError::NoSuchUser.into());
             }
         }
 
@@ -150,7 +150,7 @@ impl IAMSys {
         r: madmin::PolicyAssociationReq,
     ) -> Result<(crate::domain::kernel::gotime::Time, Vec<String>, Vec<String>)> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         let dn: String;
@@ -169,7 +169,7 @@ impl IAMSys {
                     if !isAttach && self.LDAPConfig.read().IsLDAPUserDN(&r.User) {
                         dn = self.LDAPConfig.read().QuickNormalizeDN(&r.User);
                     } else {
-                        return Err(errNoSuchUser.clone().into());
+                        return Err(IamError::NoSuchUser.into());
                     }
                 }
                 Some(dnResult) => {
@@ -195,7 +195,7 @@ impl IAMSys {
                     if !isAttach {
                         dn = self.LDAPConfig.read().QuickNormalizeDN(&r.Group);
                     } else {
-                        return Err(errNoSuchGroup.clone().into());
+                        return Err(IamError::NoSuchGroup.into());
                     }
                 }
             }
@@ -245,7 +245,7 @@ impl IAMSys {
     // given, policies associated with them are included as well.
     pub async fn PolicyDBGet(&self, name: &str, groups: &[String]) -> Result<Vec<String>> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         self.store().PolicyDBGet(name, groups).await

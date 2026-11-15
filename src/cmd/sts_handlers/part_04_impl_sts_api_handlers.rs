@@ -87,7 +87,7 @@ impl stsAPIHandlers {
         }
 
         if !globalIAMSys.Initialized() {
-            sts_err!(ctx, w, ErrSTSIAMNotInitialized, errIAMNotInitialized.clone_err());
+            sts_err!(ctx, w, ErrSTSIAMNotInitialized, anyhow::Error::new(IamError::IAMNotInitialized));
             return false;
         }
 

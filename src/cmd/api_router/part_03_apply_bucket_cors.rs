@@ -171,7 +171,7 @@ pub fn corsHandler(handler: Handler) -> Handler {
                         return;
                     }
                     Err(err) => {
-                        if !errors::Is(&err, &errConfigNotFound) {
+                        if !s3lite_errkit::has(&err, &ConfigError::NotFound) {
                             internalLogOnceIf(&r.Context(), err, "bucket-cors-metadata", &[]);
                             { let w2: &mut dyn xhttp::ResponseWriter = &mut *w; handler.ServeHTTP(w2, r); }
                             return;

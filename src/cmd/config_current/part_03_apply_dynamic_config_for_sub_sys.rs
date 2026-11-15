@@ -62,7 +62,7 @@ fn helpLookup(h: &config::HelpKVS, key: &str) -> Option<config::HelpKV> {
 
 pub async fn applyDynamicConfigForSubSys(ctx: &Context, objAPI: Option<&dyn ObjectLayer>, s: &config::Config, subSys: &str) -> Result<()> {
     let objAPI = match objAPI {
-        None => return Err(errServerNotInitialized.clone().into()),
+        None => return Err(PeerError::ServerNotInitialized.into()),
         Some(o) => o,
     };
 

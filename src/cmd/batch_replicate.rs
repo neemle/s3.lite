@@ -86,7 +86,7 @@ impl BatchJobReplicateResourceType {
         if *self == BatchJobReplicateResourceRemote {
         } else if *self == BatchJobReplicateResourceS3 {
         } else {
-            return Err(errInvalidArgument.clone().into());
+            return Err(RequestError::InvalidArgument.into());
         }
         Ok(())
     }
@@ -125,7 +125,7 @@ impl BatchJobReplicateCredentials {
     // Validate validates if credentials are valid
     pub fn Validate(&self) -> Result<()> {
         if !auth::IsAccessKeyValid(&self.AccessKey) || !auth::IsSecretKeyValid(&self.SecretKey) {
-            return Err(errInvalidArgument.clone().into());
+            return Err(RequestError::InvalidArgument.into());
         }
         Ok(())
     }

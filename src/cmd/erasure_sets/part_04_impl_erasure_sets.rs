@@ -70,7 +70,7 @@ impl erasureSets {
         }
 
         if countErrs(&sErrs, Some(&StorageError::UnformattedDisk)) == 0 {
-            return (res, Some(errNoHealRequired.clone().into()));
+            return (res, Some(ErasureError::NoHealRequired.into()));
         }
 
         // !reflect.DeepEqual(s.format, refFormat)

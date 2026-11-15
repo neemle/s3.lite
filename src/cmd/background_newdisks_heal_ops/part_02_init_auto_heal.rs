@@ -245,7 +245,7 @@ pub async fn monitorLocalDisksAndHeal(ctx: &Context, z: &erasureServerPools) {
 
                 // Reformat disks immediately
                 if let Err(err) = z.HealFormat(&Context::default(), false).await {
-                    if !err.chain().any(|e| e.to_string() == errNoHealRequired.to_string()) {
+                    if !err.chain().any(|e| e.to_string() == ErasureError::NoHealRequired.to_string()) {
                         healingLogIf(ctx, err, &[]);
                         // Reset for next interval.
                         continue;

@@ -258,7 +258,7 @@ impl parallelReader {
         }
 
         // If we cannot decode, just return read quorum error.
-        // fmt.Errorf("%w (offline-disks=%d/%d)", errErasureReadQuorum, ...): the sentinel stays reachable (errors.Is)
-        (Vec::new(), Some(anyhow::Error::new(wrappedErr { msg: format!("{} (offline-disks={}/{})", *errErasureReadQuorum, disksNotFound, self.readers.len()), err: Some(OwnedErr(&errErasureReadQuorum)) })))
+        // fmt.Errorf("%w (offline-disks=%d/%d)", ErasureError::ReadQuorum, ...): the sentinel stays reachable (errors.Is)
+        (Vec::new(), Some(anyhow::Error::new(wrappedErr { msg: format!("{} (offline-disks={}/{})", ErasureError::ReadQuorum, disksNotFound, self.readers.len()), err: Some(OwnedErr(&ErasureError::ReadQuorum)) })))
     }
 }

@@ -121,7 +121,7 @@ pub fn possibleSetCountsWithSymmetry(setCounts: &[u64], argPatterns: &[ellipses:
 // indexes (total sets)
 pub fn getSetIndexes(args: &[String], totalSizes: &[u64], setDriveCount: u64, argPatterns: &[ellipses::ArgPattern]) -> Result<Vec<Vec<u64>>> {
     if totalSizes.len() == 0 || args.len() == 0 {
-        return Err(errInvalidArgument.clone_err());
+        return Err(anyhow::Error::new(RequestError::InvalidArgument));
     }
 
     let mut setIndexes: Vec<Vec<u64>> = vec![Vec::new(); totalSizes.len()];

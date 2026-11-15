@@ -119,7 +119,7 @@ impl s3ChunkedReader {
         sha2::Digest::update(&mut self.chunkSHA256Writer, &self.buffer);
         let newSignature = self.getChunkSignature();
         if !compareSignatureV4(&String::from_utf8_lossy(&signature[16..]), &newSignature) {
-            fail!(n, errSignatureMismatch.into());
+            fail!(n, RequestError::SignatureMismatch.into());
         }
         self.seedSignature = newSignature;
         sha2::Digest::reset(&mut self.chunkSHA256Writer);
@@ -246,7 +246,7 @@ impl s3ChunkedReader {
             if self.debug {
                 println!("signature, want: {:?}, got {:?}\nSignature buffer: {:?}", wantSig, sigStr, String::from_utf8_lossy(&valueBuffer));
             }
-            return Err(errSignatureMismatch.into());
+            return Err(RequestError::SignatureMismatch.into());
         }
 
         // Parse trailers.

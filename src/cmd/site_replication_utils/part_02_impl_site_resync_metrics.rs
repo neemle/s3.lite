@@ -54,7 +54,7 @@ impl siteResyncMetrics {
         match loadSiteResyncMetadata(objAPI, dID).await {
             Ok(rs) => Ok(rs),
             Err(err) => {
-                if err.to_string() == errConfigNotFound.to_string() {
+                if err.to_string() == ConfigError::NotFound.to_string() {
                     return Ok(SiteResyncStatus::default());
                 }
                 Err(err)

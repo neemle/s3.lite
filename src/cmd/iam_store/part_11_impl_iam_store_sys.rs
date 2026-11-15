@@ -32,7 +32,7 @@ impl IAMStoreSys {
             // Check for service account first
             let mut err = store.loadUser(ctx, accessKey, svcUser, &mut newCache.iamUsersMap).await.err();
             if let Some(e) = &err {
-                if !errors::Is(e, &errNoSuchUser) && !errors::Is(e, &errConfigNotFound) {
+                if !s3lite_errkit::has(e, &IamError::NoSuchUser) && !s3lite_errkit::has(e, &ConfigError::NotFound) {
                     return (None, err);
                 }
             }
@@ -55,7 +55,7 @@ impl IAMStoreSys {
             if !found {
                 err = store.loadUser(ctx, accessKey, regUser, &mut newCache.iamUsersMap).await.err();
                 if let Some(e) = &err {
-                    if !errors::Is(e, &errNoSuchUser) && !errors::Is(e, &errConfigNotFound) {
+                    if !s3lite_errkit::has(e, &IamError::NoSuchUser) && !s3lite_errkit::has(e, &ConfigError::NotFound) {
                         return (None, err);
                     }
                 }
@@ -183,7 +183,7 @@ impl IAMStoreSys {
             err = load(self, accessKey, groupLoad, ctx).await;
         }
         if let Err(e) = &err {
-            if errors::Is(e, &errNoSuchUser) || errors::Is(e, &errConfigNotFound) {
+            if s3lite_errkit::has(e, &IamError::NoSuchUser) || s3lite_errkit::has(e, &ConfigError::NotFound) {
                 return Ok(());
             }
         }

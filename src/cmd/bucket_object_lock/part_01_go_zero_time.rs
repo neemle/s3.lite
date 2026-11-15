@@ -69,7 +69,7 @@ impl BucketObjectLockSys {
                 if errors::Is(&err, &BucketObjectLockConfigNotFound { Bucket: bucketName.to_string(), ..Default::default() }) {
                     return Ok(r);
                 }
-                if errors::Is(&err, &errInvalidArgument) {
+                if s3lite_errkit::has(&err, &RequestError::InvalidArgument) {
                     return Err(err);
                 }
                 return Err(err);

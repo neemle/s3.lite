@@ -90,7 +90,7 @@ impl erasureObjects {
             };
 
             if fi.Deleted {
-                return Err(toObjectErr(errMethodNotAllowed.clone_err(), &[bucket, object]));
+                return Err(toObjectErr(anyhow::Error::new(RequestError::MethodNotAllowed), &[bucket, object]));
             }
 
             filterOnlineDisksInplace(&fi, &metaArr, &mut onlineDisks);
@@ -180,7 +180,7 @@ impl erasureObjects {
                 if opts.VersionID == "" {
                     return Err(toObjectErr(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object]));
                 }
-                return Err(toObjectErr(errMethodNotAllowed.clone_err(), &[bucket, object]));
+                return Err(toObjectErr(anyhow::Error::new(RequestError::MethodNotAllowed), &[bucket, object]));
             }
 
             filterOnlineDisksInplace(&fi, &metaArr, &mut onlineDisks);
@@ -273,7 +273,7 @@ impl erasureObjects {
                     return Err(toObjectErr(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object]));
                 }
                 // Make sure to return object info to provide extra information.
-                return Err(toObjectErr(errMethodNotAllowed.clone_err(), &[bucket, object]));
+                return Err(toObjectErr(anyhow::Error::new(RequestError::MethodNotAllowed), &[bucket, object]));
             }
             // verify that the object queued for transition is identical to that on disk.
             if opts.MTime != fi.ModTime || !opts.Transition.ETag.eq_ignore_ascii_case(&extractETag(&fi.Metadata)) {

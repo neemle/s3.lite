@@ -110,7 +110,7 @@ impl HTTPRangeSpecMethods for Option<HTTPRangeSpec> {
         let mut end = (h.End as isize).to_string();
         if h.Start >= 0 && h.End >= 0 {
             if h.Start > h.End {
-                return Err(errInvalidRange.clone_err());
+                return Err(anyhow::Error::new(RequestError::InvalidRange));
             }
         } else if h.IsSuffixLength {
             end = ((h.Start * -1) as isize).to_string();
@@ -174,14 +174,14 @@ pub fn parseRequestRangeSpec(rangeString: &str) -> Result<HTTPRangeSpec> {
 
     if offsetBegin > -1 && offsetEnd > -1 {
         if offsetBegin > offsetEnd {
-            return Err(errInvalidRange.clone_err());
+            return Err(anyhow::Error::new(RequestError::InvalidRange));
         }
         return Ok(HTTPRangeSpec { IsSuffixLength: false, Start: offsetBegin, End: offsetEnd });
     } else if offsetBegin > -1 {
         return Ok(HTTPRangeSpec { IsSuffixLength: false, Start: offsetBegin, End: -1 });
     } else if offsetEnd > -1 {
         if offsetEnd == 0 {
-            return Err(errInvalidRange.clone_err());
+            return Err(anyhow::Error::new(RequestError::InvalidRange));
         }
         return Ok(HTTPRangeSpec { IsSuffixLength: true, Start: -offsetEnd, End: -1 });
     } else {

@@ -273,7 +273,7 @@ pub async fn NewGetObjectReader(
 
             // Reply back invalid range if the input offset and length fall out of range.
             if decOff > actualSize || decOff + decLength > actualSize {
-                return Err(OwnedErr(&errInvalidRange));
+                return Err(OwnedErr(&RequestError::InvalidRange));
             }
         }
         let oi = oi.clone();

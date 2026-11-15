@@ -79,7 +79,7 @@ pub fn batchKeyRotateContext(encoded: &str) -> Result<kms::Context> {
     // Saving the context replaces invalid UTF-8 and can collapse distinct
     // keys, changing the associated data required to decrypt the object.
     if std::str::from_utf8(&b).is_err() {
-        return Err(Error::from(errInvalidArgument.clone()).context("KMS context must be valid UTF-8"));
+        return Err(Error::from(RequestError::InvalidArgument).context("KMS context must be valid UTF-8"));
     }
     // jsoniter.ConfigCompatibleWithStandardLibrary.Unmarshal(b, &ctx)
     let m: Option<HashMap<String, String>> = serde_json::from_slice(&b)?;
@@ -100,7 +100,7 @@ impl BatchJobKeyRotateEncryption {
     pub async fn validate(&self) -> Result<kms::Context> {
         let e = self;
         if e.Type != sses3 && e.Type != ssekms {
-            return Err(errInvalidArgument.clone().into());
+            return Err(RequestError::InvalidArgument.into());
         }
         let spaces = e.Key.starts_with(' ') || e.Key.ends_with(' ');
         if e.Type == ssekms && spaces {

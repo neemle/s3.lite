@@ -314,7 +314,7 @@ impl IAMStoreSys {
 pub async fn expireIAMSTSConfig(ctx: &Context, store: &dyn IAMStorageAPI, path: &str) -> Result<()> {
     let key = trimIAMKey(path, iamConfigSTSPrefix, &format!("/{}", iamIdentityFile));
     if let Err(err) = store.deleteIAMConfig(ctx, &getMappedPolicyPath(&key, stsUser, false)).await {
-        if !errors::Is(&err, &errConfigNotFound) {
+        if !s3lite_errkit::has(&err, &ConfigError::NotFound) {
             return Err(err);
         }
     }

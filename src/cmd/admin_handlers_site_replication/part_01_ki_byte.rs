@@ -138,7 +138,7 @@ impl adminAPIHandlers {
         } else if operation == madmin::PurgeDeletedBucketOp {
             globalSiteReplicationSys.purgeDeletedBucket(&objectAPI, &bucket).await;
         } else {
-            err = Some(errSRInvalidRequest(errInvalidArgument.clone_err()));
+            err = Some(errSRInvalidRequest(anyhow::Error::new(RequestError::InvalidArgument)));
         }
         if let Some(err) = err {
             adminLogIf(&ctx, &err, &[]);
@@ -192,7 +192,7 @@ impl adminAPIHandlers {
         } else if item.Type == madmin::SRIAMItemGroupInfo {
             err = globalSiteReplicationSys.PeerGroupInfoChangeHandler(item.GroupInfo.clone(), item.UpdatedAt).await.err();
         } else {
-            err = Some(errSRInvalidRequest(errInvalidArgument.clone_err()));
+            err = Some(errSRInvalidRequest(anyhow::Error::new(RequestError::InvalidArgument)));
         }
         if let Some(err) = err {
             adminLogIf(&ctx, &err, &[]);
@@ -218,7 +218,7 @@ impl adminAPIHandlers {
         }
 
         if item.Bucket == "" {
-            writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, errSRInvalidRequest(errInvalidArgument.clone_err())), &r.URL);
+            writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, errSRInvalidRequest(anyhow::Error::new(RequestError::InvalidArgument))), &r.URL);
             return;
         }
 

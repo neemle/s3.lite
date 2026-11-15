@@ -139,7 +139,7 @@ impl SiteReplicationSys {
         let mut secretKey: String;
         let svcCred: auth::Credentials;
         match globalIAMSys.getServiceAccount(&GlobalContext, siteReplicatorSvcAcc).await {
-            Err(err) if err_eq(&err, &errNoSuchServiceAccount) => {
+            Err(err) if err_eq(&err, &IamError::NoSuchServiceAccount) => {
                 let (_, sk) = match auth::GenerateCredentials() {
                     Ok(v) => v,
                     Err(err) => return Err(errSRServiceAccount(anyhow!("unable to create local service account: {}", err)).into()),
@@ -301,7 +301,7 @@ impl SiteReplicationSys {
 
         let mut r = globalIAMSys.GetServiceAccount(&GlobalContext, &arg.SvcAcctAccessKey).await;
         if let Err(e) = &r {
-            if err_eq(e, &errNoSuchServiceAccount) {
+            if err_eq(e, &IamError::NoSuchServiceAccount) {
                 r = globalIAMSys
                     .NewServiceAccount(
                         &GlobalContext,

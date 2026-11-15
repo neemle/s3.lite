@@ -57,19 +57,19 @@ impl BatchJobReplicateV1 {
         // if r == nil { return nil } -- receiver is never nil in Rust
 
         if r.APIVersion != batchReplJobAPIVersion {
-            return Err(errInvalidArgument.clone().into());
+            return Err(RequestError::InvalidArgument.into());
         }
 
         if r.Source.Endpoint != "" && r.Target.Endpoint != "" {
-            return Err(errInvalidArgument.clone().into());
+            return Err(RequestError::InvalidArgument.into());
         }
 
         if r.Source.Creds.Empty() && r.Target.Creds.Empty() {
-            return Err(errInvalidArgument.clone().into());
+            return Err(RequestError::InvalidArgument.into());
         }
 
         if r.Source.Bucket == "" || r.Target.Bucket == "" {
-            return Err(errInvalidArgument.clone().into());
+            return Err(RequestError::InvalidArgument.into());
         }
 
         let mut isRemoteToLocal = false;
@@ -101,19 +101,19 @@ impl BatchJobReplicateV1 {
             r.Source.Creds.Validate()?;
         }
         if r.Target.Endpoint == "" && !r.Target.Creds.Empty() {
-            return Err(errInvalidArgument.clone().into());
+            return Err(RequestError::InvalidArgument.into());
         }
 
         if r.Source.Endpoint == "" && !r.Source.Creds.Empty() {
-            return Err(errInvalidArgument.clone().into());
+            return Err(RequestError::InvalidArgument.into());
         }
 
         if r.Source.Endpoint != "" && !r.Source.Type.isSrv() && !r.Source.ValidPath() {
-            return Err(errInvalidArgument.clone().into());
+            return Err(RequestError::InvalidArgument.into());
         }
 
         if r.Target.Endpoint != "" && !r.Target.Type.isSrv() && !r.Target.ValidPath() {
-            return Err(errInvalidArgument.clone().into());
+            return Err(RequestError::InvalidArgument.into());
         }
 
         if !r.Target.Creds.Empty() {
@@ -216,14 +216,14 @@ impl BatchJobRequest {
         } else if self.Expire.is_some() {
             return self.Expire.as_ref().unwrap().Validate(ctx, &job, o).await;
         }
-        Err(errInvalidArgument.clone().into())
+        Err(RequestError::InvalidArgument.into())
     }
 
     pub async fn delete(&self, ctx: &Context, api: &dyn ObjectLayer) -> Result<()> {
         let j = self;
         match deleteConfig(ctx, &api, &getJobPath(j)).await {
             Err(err) => {
-                if errors::Is(&err, &errConfigNotFound) {
+                if s3lite_errkit::has(&err, &ConfigError::NotFound) {
                     return Ok(());
                 }
                 Err(err)
@@ -250,7 +250,7 @@ impl BatchJobRequest {
     pub async fn save(&mut self, ctx: &Context, api: &dyn ObjectLayer) -> Result<()> {
         let j = self;
         if j.Replicate.is_none() && j.KeyRotate.is_none() && j.Expire.is_none() {
-            return Err(errInvalidArgument.clone().into());
+            return Err(RequestError::InvalidArgument.into());
         }
 
         j.Validate(ctx, api).await?;
@@ -270,7 +270,7 @@ impl BatchJobRequest {
         let mut job = match readConfig(ctx, &api, name).await {
             Ok(job) => job,
             Err(err) => {
-                if errors::Is(&err, &errConfigNotFound) || isErrObjectNotFound(&err) {
+                if s3lite_errkit::has(&err, &ConfigError::NotFound) || isErrObjectNotFound(&err) {
                     return Err(errNoSuchJob.clone().into());
                 }
                 return Err(err);

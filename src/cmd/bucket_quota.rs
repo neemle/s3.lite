@@ -52,7 +52,7 @@ impl BucketQuotaSys {
                 let objAPI = objAPI.clone();
                 Box::pin(async move {
                     if objAPI.is_none() {
-                        return Err(errServerNotInitialized.clone().into());
+                        return Err(PeerError::ServerNotInitialized.into());
                     }
                     let objAPI = objAPI.unwrap();
                     let ctx = context::Background();

@@ -72,7 +72,7 @@ pub async fn selfSpeedTest(ctx: &Context, opts: speedTestOpts) -> Result<SpeedTe
     let mut res = SpeedTestResult::default();
     let objAPI = newObjectLayerFn();
     if objAPI.is_none() {
-        return Err(errServerNotInitialized.clone().into());
+        return Err(PeerError::ServerNotInitialized.into());
     }
 
     let mut wg: Vec<tokio::task::JoinHandle<()>> = Vec::new();

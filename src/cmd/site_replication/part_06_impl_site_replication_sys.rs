@@ -35,7 +35,7 @@ impl SiteReplicationSys {
         };
 
         if item.Bucket == "" || timeIsZero(&item.UpdatedAt) {
-            return Err(wrapSRErr(sentinel!(errInvalidArgument)).into());
+            return Err(wrapSRErr(sentinel!(RequestError::InvalidArgument)).into());
         }
 
         let mut corsConfigData: Option<Vec<u8>> = None;
@@ -286,7 +286,7 @@ pub fn decodeCORSReplicationPayload(encoded: Option<&str>) -> Result<Option<Vec<
         Err(err) => return Err(anyhow!("invalid CORS replication payload: {}", err)),
     };
     if payload.len() == 0 || base64::engine::general_purpose::STANDARD.encode(&payload) != encoded {
-        return Err(anyhow!("invalid CORS replication payload: {}", errInvalidArgument));
+        return Err(anyhow!("invalid CORS replication payload: {}", RequestError::InvalidArgument));
     }
     Ok(Some(payload))
 }
@@ -298,10 +298,10 @@ pub fn validateCORSReplicationPayload(payload: Option<&[u8]>) -> Result<()> {
     };
     let config = match cors::ParseBucketCorsConfig(payload) {
         Ok(c) => c,
-        Err(_) => return Err(anyhow!("invalid CORS replication payload: {}", errInvalidArgument)),
+        Err(_) => return Err(anyhow!("invalid CORS replication payload: {}", RequestError::InvalidArgument)),
     };
     if let Err(err) = config.Validate() {
-        return Err(anyhow!("invalid CORS replication payload: {}: {}", errInvalidArgument, err));
+        return Err(anyhow!("invalid CORS replication payload: {}: {}", RequestError::InvalidArgument, err));
     }
     Ok(())
 }
@@ -310,7 +310,7 @@ pub fn corsReplicationStateFromInfo(info: &madmin::SRBucketInfo) -> Result<corsR
     let payload = decodeCORSReplicationPayload(info.CorsConfig.as_deref())?;
     validateCORSReplicationPayload(payload.as_deref())?;
     if info.CorsConfig.is_some() && timeIsZero(&info.CorsConfigUpdatedAt) {
-        return Err(anyhow!("live CORS replication payload has no source timestamp: {}", errInvalidArgument));
+        return Err(anyhow!("live CORS replication payload has no source timestamp: {}", RequestError::InvalidArgument));
     }
     Ok(newCORSReplicationState(payload.as_deref().unwrap_or(&[]), info.CorsConfigUpdatedAt))
 }

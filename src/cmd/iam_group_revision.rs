@@ -124,7 +124,7 @@ impl iamCache {
                 if versioned {
                     at = grants.get(member).cloned().unwrap_or_default();
                     if at.After(&origin) {
-                        return (gi, Err(errInvalidArgument.clone_err()));
+                        return (gi, Err(anyhow::Error::new(RequestError::InvalidArgument)));
                     }
                 } else if !r.RevokedBefore.IsZero() || r.Deleted || !gi.RevokedBefore.IsZero() {
                     // Legacy snapshots cannot prove a post-revocation grant.
@@ -154,11 +154,11 @@ impl iamCache {
                 }
             }
             let u = match c.iamUsersMap.get(member) {
-                None => return (gi, Err(errNoSuchUser.clone_err())),
+                None => return (gi, Err(anyhow::Error::new(IamError::NoSuchUser))),
                 Some(u) => u,
             };
             if u.Credentials.IsTemp() || u.Credentials.IsServiceAccount() {
-                return (gi, Err(errIAMActionNotAllowed.clone_err()));
+                return (gi, Err(anyhow::Error::new(IamError::IAMActionNotAllowed)));
             }
             let previous = gi.MemberGrants.get(member).cloned().unwrap_or_default();
             if previous.After(&at) {

@@ -92,7 +92,7 @@ impl batchJobInfo {
         let data = match readConfig(ctx, &api, path).await {
             Ok(d) => d,
             Err(err) => {
-                if errors::Is(&err, &errConfigNotFound) || isErrObjectNotFound(&err) {
+                if s3lite_errkit::has(&err, &ConfigError::NotFound) || isErrObjectNotFound(&err) {
                     return Err(errNoSuchJob.clone().into());
                 }
                 return Err(err);
@@ -210,7 +210,7 @@ impl batchJobInfo {
                 ri.Version = batchExpireVersionV1 as i64;
             } else {
                 drop(g);
-                return Err(errInvalidArgument.clone().into());
+                return Err(RequestError::InvalidArgument.into());
             }
             if *serverDebugLog {
                 console::Debugf(&format!("{}: persisting info on drive: threshold:{:?}, {}:{:?}\n", jobTyp, now - ri.LastUpdate, jobTyp, ri));

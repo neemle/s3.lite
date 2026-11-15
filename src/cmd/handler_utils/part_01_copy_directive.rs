@@ -229,8 +229,8 @@ pub fn extractMetadata(ctx: &Context, mimesHeader: &[&textproto::MIMEHeader]) ->
 pub fn extractMetadataFromMime(ctx: &Context, v: Option<&textproto::MIMEHeader>, m: &mut HashMap<String, String>) -> Result<()> {
     let v = match v {
         None => {
-            bugLogIf(ctx, errInvalidArgument.clone_err(), &[]);
-            return Err(errInvalidArgument.clone_err());
+            bugLogIf(ctx, anyhow::Error::new(RequestError::InvalidArgument), &[]);
+            return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
         Some(v) => v,
     };
@@ -271,8 +271,8 @@ pub fn extractMetadataFromMime(ctx: &Context, v: Option<&textproto::MIMEHeader>,
 pub fn extractReplicationMetadataFromMime(ctx: &Context, v: Option<&textproto::MIMEHeader>, m: &mut HashMap<String, String>) -> Result<()> {
     let v = match v {
         None => {
-            bugLogIf(ctx, errInvalidArgument.clone_err(), &[]);
-            return Err(errInvalidArgument.clone_err());
+            bugLogIf(ctx, anyhow::Error::new(RequestError::InvalidArgument), &[]);
+            return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
         Some(v) => v,
     };

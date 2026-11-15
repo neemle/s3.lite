@@ -234,7 +234,7 @@ impl erasureServerPools {
             for fi in versions {
                 if time_IsZero(&fi.ModTime) {
                     // A write that cannot be ordered cannot be deleted in order.
-                    return Err(toObjectErr(errErasureReadQuorum.clone_err(), &[bucket, object]));
+                    return Err(toObjectErr(anyhow::Error::new(ErasureError::ReadQuorum), &[bucket, object]));
                 }
                 all.push(deleteAllCopy { pool, fi: fi.clone() });
             }

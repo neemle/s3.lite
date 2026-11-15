@@ -11,7 +11,7 @@ use super::*;
 pub fn buildDisksLayoutFromConfFile(pools: &[poolArgs]) -> Result<disksLayout> {
     let mut layout = disksLayout::default();
     if pools.len() == 0 {
-        return Err(errInvalidArgument.clone_err());
+        return Err(anyhow::Error::new(RequestError::InvalidArgument));
     }
 
     for list in pools.iter() {
@@ -87,7 +87,7 @@ pub fn buildDisksLayoutFromConfFile(pools: &[poolArgs]) -> Result<disksLayout> {
 // mergeDisksLayoutFromArgs supports with and without ellipses transparently.
 pub fn mergeDisksLayoutFromArgs(args: &[String], ctxt: &mut serverCtxt) -> Result<()> {
     if args.len() == 0 {
-        return Err(errInvalidArgument.clone_err());
+        return Err(anyhow::Error::new(RequestError::InvalidArgument));
     }
 
     let mut ok = true;
@@ -115,7 +115,7 @@ pub fn mergeDisksLayoutFromArgs(args: &[String], ctxt: &mut serverCtxt) -> Resul
             // TODO: support SNSD deployments to be decommissioned in future
             return Err(anyhow!(
                 "all args must have ellipses for pool expansion ({}) args: {}",
-                errInvalidArgument,
+                RequestError::InvalidArgument,
                 fmtSliceS(args)
             ));
         }
@@ -134,7 +134,7 @@ pub fn createServerEndpoints(
 ) -> Result<(EndpointServerPools, SetupType)> {
     let mut endpointServerPools = EndpointServerPools::default();
     if poolArgs.len() == 0 {
-        return Err(errInvalidArgument.clone_err());
+        return Err(anyhow::Error::new(RequestError::InvalidArgument));
     }
 
     let (poolEndpoints, setupType) = CreatePoolEndpoints(serverAddr, poolArgs)?;

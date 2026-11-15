@@ -217,7 +217,7 @@ impl IAMSys {
     // notification from another peer. This is to avoid infinite loops.
     pub async fn DeletePolicy(&self, ctx: &Context, policyName: &str, notifyPeers: bool) -> Result<()> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         let (_, replicated) = iamReplicationTime(ctx);
@@ -233,7 +233,7 @@ impl IAMSys {
                         err = self.store().loadIAMConfig(ctx, &mut r, &getPolicyDocPath(policyName)).await;
                     }
                     if let Err(e) = &err {
-                        if errors::Is(e, &errConfigNotFound) {
+                        if s3lite_errkit::has(e, &ConfigError::NotFound) {
                             return Err(anyhow!("inbuilt policy `{}` not allowed to be deleted", policyName));
                         }
                     }
@@ -264,7 +264,7 @@ impl IAMSys {
     // InfoPolicy - returns the policy definition with some metadata.
     pub fn InfoPolicy(&self, policyName: &str) -> Result<madmin::PolicyInfo> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         let d = self.store().GetPolicyDoc(policyName)?;
@@ -282,7 +282,7 @@ impl IAMSys {
     // ListPolicies - lists all canned policies.
     pub async fn ListPolicies(&self, ctx: &Context, bucketName: &str) -> Result<HashMap<String, policy::Policy>> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         self.store().ListPolicies(ctx, bucketName).await
@@ -291,7 +291,7 @@ impl IAMSys {
     // ListPolicyDocs - lists all canned policy docs.
     pub async fn ListPolicyDocs(&self, ctx: &Context, bucketName: &str) -> Result<HashMap<String, PolicyDoc>> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         self.store().ListPolicyDocs(ctx, bucketName).await
@@ -300,7 +300,7 @@ impl IAMSys {
     // SetPolicy - sets a new named policy.
     pub async fn SetPolicy(&self, ctx: &Context, policyName: &str, p: policy::Policy) -> Result<crate::domain::kernel::gotime::Time> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         let updatedAt = self.store().SetPolicy(ctx, policyName, p).await?;
@@ -321,7 +321,7 @@ impl IAMSys {
     // If `tokenRevokeType` is empty, all tokens are revoked.
     pub async fn RevokeTokens(&self, ctx: &Context, accessKey: &str, tokenRevokeType: &str) -> Result<()> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         // TODO(compile): store.RevokeTokens returns Result<Vec<String>>, so the committed keys of a partially failed revocation are not available.
@@ -345,13 +345,13 @@ impl IAMSys {
     // DeleteUser - delete user (only for long-term users not STS users).
     pub async fn DeleteUser(&self, ctx: &Context, accessKey: &str, notifyPeers: bool) -> Result<()> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         let err = self.store().DeleteUser(ctx, accessKey, regUser).await;
         let mut hasCleanupErr = false;
         let mut retained = match &err {
-            Err(e) => errors::Is(e, &errIAMRevocationRetained),
+            Err(e) => s3lite_errkit::has(e, &IamRevisionError::RevocationRetained),
             Ok(_) => false,
         };
         if let Err(e) = &err {
@@ -386,7 +386,7 @@ impl IAMSys {
     // policies which exist on s3.lite corresponding to the input.
     pub async fn CurrentPolicies(&self, policyName: &str) -> Result<String> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         let (policies, _) = self.store().MergePolicies(policyName).await?;

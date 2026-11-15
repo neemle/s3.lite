@@ -210,19 +210,19 @@ impl IAMStoreSys {
     // SetUserStatus - sets current user status.
     pub async fn SetUserStatus(&self, ctx: &Context, accessKey: &str, status: madmin::AccountStatus) -> Result<time::Time> {
         if accessKey != "" && status != madmin::AccountEnabled && status != madmin::AccountDisabled {
-            return Err(errInvalidArgument.clone_err());
+            return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
         let mut cache = self.lock();
 
         if let Some(ui) = cache.iamUsersMap.get(accessKey) {
             if ui.Credentials.IsTemp() || ui.Credentials.IsServiceAccount() {
-                return Err(errIAMActionNotAllowed.clone_err());
+                return Err(anyhow::Error::new(IamError::IAMActionNotAllowed));
             }
         }
         let r = self.editStoredIdentity(ctx, &mut cache, accessKey, regUser, Box::new(move |stored: &mut UserIdentity| -> Result<()> {
             if stored.Credentials.IsTemp() || stored.Credentials.IsServiceAccount() {
-                return Err(errIAMActionNotAllowed.clone_err());
+                return Err(anyhow::Error::new(IamError::IAMActionNotAllowed));
             }
             stored.Credentials.Status = auth::AccountOff.to_string();
             if status == madmin::AccountEnabled {
@@ -232,8 +232,8 @@ impl IAMStoreSys {
         })).await;
         match r {
             Err(err) => {
-                if errors::Is(&err, &errIAMIdentityGone) {
-                    return Err(errNoSuchUser.clone_err());
+                if s3lite_errkit::has(&err, &IamRevisionError::IdentityGone) {
+                    return Err(anyhow::Error::new(IamError::NoSuchUser));
                 }
                 Err(err)
             }
@@ -256,19 +256,19 @@ impl IAMStoreSys {
             let scred = &su.Credentials;
             if !replicated || !scred.IsServiceAccount() {
                 if scred.ParentUser != parentUser {
-                    return Err(anyhow!("{}: the service account access key is taken by another user", errIAMServiceAccountNotAllowed.to_string()));
+                    return Err(anyhow!("{}: the service account access key is taken by another user", IamError::IAMServiceAccountNotAllowed.to_string()));
                 }
-                return Err(anyhow!("{}: the service account access key already taken", errIAMServiceAccountNotAllowed.to_string()));
+                return Err(anyhow!("{}: the service account access key already taken", IamError::IAMServiceAccountNotAllowed.to_string()));
             }
         }
         if cache.iamSTSAccountsMap.contains_key(&accessKey) {
-            return Err(anyhow!("{}: the service account access key is taken by a temporary credential", errIAMServiceAccountNotAllowed.to_string()));
+            return Err(anyhow!("{}: the service account access key is taken by a temporary credential", IamError::IAMServiceAccountNotAllowed.to_string()));
         }
 
         // Parent user must not be a service account.
         if let Some(u) = cache.iamUsersMap.get(&parentUser) {
             if u.Credentials.IsServiceAccount() {
-                return Err(anyhow!("{}: unable to create a service account for another service account", errIAMServiceAccountNotAllowed.to_string()));
+                return Err(anyhow!("{}: unable to create a service account for another service account", IamError::IAMServiceAccountNotAllowed.to_string()));
             }
         }
 
@@ -296,12 +296,12 @@ impl IAMStoreSys {
         let accessKey2 = accessKey.to_string();
         let r = self.editStoredIdentity(ctx, &mut cache, accessKey, svcUser, Box::new(move |stored: &mut UserIdentity| -> Result<()> {
             if !stored.Credentials.IsServiceAccount() {
-                return Err(errIAMIdentityGone.clone_err());
+                return Err(anyhow::Error::new(IamRevisionError::IdentityGone));
             }
             if opts.parentUser != "" && stored.Credentials.ParentUser != opts.parentUser {
                 // Not the account the caller was authorized for: it was
                 // deleted and created again for another parent meanwhile.
-                return Err(errIAMIdentityGone.clone_err());
+                return Err(anyhow::Error::new(IamRevisionError::IdentityGone));
             }
             let cr = updatedServiceAccountCredentials(&ctx2, &accessKey2, stored.Credentials.clone(), &opts)?;
             stored.Credentials = cr;
@@ -309,8 +309,8 @@ impl IAMStoreSys {
         })).await;
         match r {
             Err(err) => {
-                if errors::Is(&err, &errIAMIdentityGone) {
-                    return Err(errNoSuchServiceAccount.clone_err());
+                if s3lite_errkit::has(&err, &IamRevisionError::IdentityGone) {
+                    return Err(anyhow::Error::new(IamError::NoSuchServiceAccount));
                 }
                 Err(err)
             }

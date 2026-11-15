@@ -1,7 +1,7 @@
 //! `cmd` etcd stem: the key helpers used by the IAM and config stores, and the four items the stem brought along.
 use crate::common::cfg_for;
 use crate::gateway::Gateway;
-use s3lite_etcd::cmd::{self, errConfigNotFound, options};
+use s3lite_etcd::cmd::{self, options, ConfigError};
 use s3lite_etcd::internal::config::etcd::{self as config_etcd, Config};
 use s3lite_gostd::vendor::context::Background;
 use s3lite_gostd::vendor::errors;
@@ -21,7 +21,7 @@ fn the_relocated_items_keep_their_values() {
     assert_eq!(cmd::defaultContextTimeout.as_secs(), 30);
     assert_eq!(options::default().ttl, 0);
     assert_eq!(options { ttl: 7 }.clone().ttl, 7);
-    assert_eq!(errConfigNotFound.to_string(), "config file not found");
+    assert_eq!(ConfigError::NotFound.to_string(), "config file not found");
     assert_eq!(
         cmd::errEtcdUnreachable.to_string(),
         "etcd is unreachable, please check your endpoints"
@@ -89,7 +89,7 @@ async fn reading_a_missing_key_is_the_config_not_found_sentinel() {
     let gw = Gateway::start().await;
     let c = plain_client(&gw).await;
     let err = cmd::readKeyEtcd(&Background(), &c, "nope").await.unwrap_err();
-    assert!(errors::Is(&err, &errConfigNotFound), "{err}");
+    assert!(s3lite_errkit::has(&err, &ConfigError::NotFound), "{err}");
     assert_eq!(err.to_string(), "config file not found");
 }
 
@@ -100,7 +100,7 @@ async fn an_answer_for_another_key_counts_as_not_found() {
     gw.put("k", "v");
     gw.state.lock().wrong_key = true;
     let err = cmd::readKeyEtcd(&Background(), &c, "k").await.unwrap_err();
-    assert!(errors::Is(&err, &errConfigNotFound), "{err}");
+    assert!(s3lite_errkit::has(&err, &ConfigError::NotFound), "{err}");
 }
 
 #[tokio::test]

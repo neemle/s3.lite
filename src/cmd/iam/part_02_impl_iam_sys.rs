@@ -39,7 +39,7 @@ impl IAMSys {
     // only via IAM notifications.
     pub async fn LoadGroup(&self, ctx: &Context, objAPI: &dyn ObjectLayer, group: &str) -> Result<()> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         self.store().GroupNotificationHandler(ctx, group).await
@@ -48,7 +48,7 @@ impl IAMSys {
     // LoadPolicy - reloads a specific canned policy from backend disks or etcd.
     pub async fn LoadPolicy(&self, ctx: &Context, objAPI: &dyn ObjectLayer, policyName: &str) -> Result<()> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         self.store().PolicyNotificationHandler(ctx, policyName).await
@@ -58,7 +58,7 @@ impl IAMSys {
     // from storage into server memory.
     pub async fn LoadPolicyMapping(&self, ctx: &Context, objAPI: &dyn ObjectLayer, userOrGroup: &str, userType: IAMUserType, isGroup: bool) -> Result<()> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         self.store().PolicyMappingNotificationHandler(ctx, userOrGroup, isGroup, userType).await
@@ -67,7 +67,7 @@ impl IAMSys {
     // LoadUser - reloads a specific user from backend disks or etcd.
     pub async fn LoadUser(&self, ctx: &Context, objAPI: &dyn ObjectLayer, accessKey: &str, userType: IAMUserType) -> Result<()> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         self.store().UserNotificationHandler(ctx, accessKey, userType).await
@@ -77,7 +77,7 @@ impl IAMSys {
     // sibling committed a deletion. Each record may already have been recreated.
     pub async fn LoadUserAfterDelete(&self, ctx: &Context, accessKey: &str) -> Result<()> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
         self.store().UserDeletionNotificationHandler(ctx, accessKey).await
     }
@@ -85,7 +85,7 @@ impl IAMSys {
     // LoadServiceAccount - reloads a specific service account from backend disks or etcd.
     pub async fn LoadServiceAccount(&self, ctx: &Context, accessKey: &str) -> Result<()> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         self.store().UserNotificationHandler(ctx, accessKey, svcUser).await

@@ -231,14 +231,14 @@ impl erasureObjects {
         // Restore and restored-copy cleanup must preserve the version on read
         // failure, including lookups and failure cleanup that reread metadata.
         if opts.Transition.ExpireRestored || opts.Transition.RestoreRequest.is_some() {
-            return Err(errErasureReadQuorum.clone_err());
+            return Err(anyhow::Error::new(ErasureError::ReadQuorum));
         }
         let dataErrsUsize: HashMap<usize, Vec<i32>> = dataErrsByPart.map(|d| d.iter().map(|(k, v)| (*k as usize, v.clone())).collect()).unwrap_or_default();
         let (m, ok) = isObjectDangling(metaArr, errs, &dataErrsUsize);
         if !ok {
             // We only come here if we cannot figure out if the object
             // can be deleted safely, in such a scenario return ReadQuorum error.
-            return Err(errErasureReadQuorum.clone_err());
+            return Err(anyhow::Error::new(ErasureError::ReadQuorum));
         }
         let mut tags: HashMap<String, String> = HashMap::with_capacity(16);
         tags.insert("set".to_string(), self.setIndex.to_string());

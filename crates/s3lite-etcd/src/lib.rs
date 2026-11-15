@@ -47,11 +47,11 @@
 //!
 //! ## `cmd` (the etcd stem of the `cmd` package)
 //! `saveKeyEtcd` (with an optional `options { ttl }`: a lease is granted and the key bound to it),
-//! `saveKeyEtcdWithTTL`, `readKeyEtcd` (a missing key, or an answer for another key, is `errConfigNotFound`),
+//! `saveKeyEtcdWithTTL`, `readKeyEtcd` (a missing key, or an answer for another key, is `ConfigError::NotFound`),
 //! `deleteKeyEtcd`, `etcdErrToErr` ("etcd is unreachable ..." for a deadline, "unexpected error ..." otherwise),
 //! `errEtcdUnreachable`. Four items of other `cmd` stems live here to cut the back edge, and `cmd` re-exports
 //! them: `defaultContextTimeout` (30 s), `etcdLogIf` / `etcdLogOnceIf` (the `etcd` log subsystem),
-//! `errConfigNotFound`, `options`.
+//! `ConfigError::NotFound`, `options`.
 //!
 //! ## Known quirks kept for Go parity (pinned by tests)
 //! * `parseEndpoints` rejects `http` after `https` but accepts `https` after `http`.

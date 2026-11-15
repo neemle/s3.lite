@@ -137,7 +137,7 @@ impl erasureServerPools {
     pub async fn checkDataMovementCopies(&self, ctx: &Context, bucket: &str, object: &str, opts: ObjectOptions) -> Result<GetObjectInfoFn> {
         if time_IsZero(&opts.MTime) {
             // The set layer would stamp the moved copy as the newest one.
-            return Err(errInvalidArgument.clone_err());
+            return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
         let mut ctx_owned: Context = ctx.clone();
         let mut held: Option<(Arc<dyn RWLocker>, LockContext)> = None;

@@ -57,7 +57,7 @@ impl erasureObjects {
 
     // checkUploadIDExists - verify if a given uploadID exists and is valid.
     pub async fn checkUploadIDExists(&self, bucket: &str, object: &str, uploadID: &str, write: bool) -> Result<(FileInfo, Vec<FileInfo>)> {
-        // defer: map StorageError::FileNotFound -> errUploadIDNotFound
+        // defer: map StorageError::FileNotFound -> PeerError::UploadIDNotFound
         let res: Result<(FileInfo, Vec<FileInfo>)> = async {
             let uploadIDPath = self.getUploadIDDir(bucket, object, uploadID);
 
@@ -70,11 +70,11 @@ impl erasureObjects {
             let (readQuorum, writeQuorum) = objectQuorumFromMeta(&GlobalContext, &partsMetadata, &errs, self.defaultParityCount as i64)?;
 
             if readQuorum < 0 {
-                return Err(errErasureReadQuorum.clone_err());
+                return Err(anyhow::Error::new(ErasureError::ReadQuorum));
             }
 
             if writeQuorum < 0 {
-                return Err(errErasureWriteQuorum.clone_err());
+                return Err(anyhow::Error::new(ErasureError::WriteQuorum));
             }
 
             let mut quorum = readQuorum;
@@ -99,7 +99,7 @@ impl erasureObjects {
             Ok((fi, partsMetadata))
         }.await;
         match res {
-            Err(e) if s3lite_errkit::has(&e, &StorageError::FileNotFound) => Err(errUploadIDNotFound.clone_err()),
+            Err(e) if s3lite_errkit::has(&e, &StorageError::FileNotFound) => Err(anyhow::Error::new(PeerError::UploadIDNotFound)),
             r => r,
         }
     }

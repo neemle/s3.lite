@@ -209,7 +209,7 @@ pub async fn healDiskFormat(ctx: &Context, objAPI: Arc<dyn ObjectLayer>, opts: m
     // already healed.
     match res {
         Err(err) => {
-            if err.to_string() != errNoHealRequired.to_string() {
+            if err.to_string() != ErasureError::NoHealRequired.to_string() {
                 return Err(err);
             }
             Ok(madmin::HealResultItem::default())

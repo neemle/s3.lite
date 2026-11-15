@@ -79,7 +79,7 @@ impl EventNotifier {
     pub async fn InitBucketTargets(&self, ctx: &Context, objAPI: Option<Arc<dyn ObjectLayer>>) -> Result<()> {
         let evnot = self;
         if objAPI.is_none() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         evnot.targetList.Add(globalNotifyTargetList.Targets())?;

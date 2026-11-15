@@ -9,10 +9,10 @@ use crate::vendor::context::Context;
 
 /// Writes S3 compatible copy part range error.
 pub fn writeCopyPartErr(ctx: &Context, w: &mut dyn xhttp::ResponseWriter, err: &Error, url: &url::URL) {
-    if errors::Is(err, &errInvalidRange) {
+    if s3lite_errkit::has(err, &RequestError::InvalidRange) {
         writeErrorResponse(ctx, w, errorCodes.ToAPIErr(ErrInvalidCopyPartRange), url);
         return;
-    } else if errors::Is(err, &errInvalidRangeSource) {
+    } else if s3lite_errkit::has(err, &RequestError::InvalidRangeSource) {
         writeErrorResponse(ctx, w, errorCodes.ToAPIErr(ErrInvalidCopyPartRangeSource), url);
         return;
     } else {
@@ -35,7 +35,7 @@ pub fn parseCopyPartRangeSpec(rangeString: &str) -> Result<Option<HTTPRangeSpec>
     // NOTE: Go dereferences hrange unconditionally here
     let h = &hrange;
     if h.IsSuffixLength || h.Start < 0 || h.End < 0 {
-        return Err(errInvalidRange.clone().into());
+        return Err(RequestError::InvalidRange.into());
     }
     Ok(Some(hrange))
 }
@@ -49,7 +49,7 @@ pub fn checkCopyPartRangeWithSize(rs: Option<&HTTPRangeSpec>, resourceSize: i64)
         Some(rs) => rs,
     };
     if rs.IsSuffixLength || rs.Start >= resourceSize || rs.End >= resourceSize {
-        return Err(errInvalidRangeSource.clone().into());
+        return Err(RequestError::InvalidRangeSource.into());
     }
     Ok(())
 }

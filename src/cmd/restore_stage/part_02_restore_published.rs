@@ -85,7 +85,7 @@ impl erasureObjects {
             Ok(g) => g,
         };
         if gen.fi.Deleted {
-            return (None, Some(toObjectErr(errMethodNotAllowed.clone().into(), &[bucket, object])));
+            return (None, Some(toObjectErr(RequestError::MethodNotAllowed.into(), &[bucket, object])));
         }
         let a = opts.Transition.attempt.clone();
         if let Some(a) = &a {
@@ -163,7 +163,7 @@ impl erasureObjects {
         }
         if countOnlineDisks(&targets) < writeQuorum {
             // Nothing is published.
-            return (None, Some(toObjectErr(errErasureWriteQuorum.clone().into(), &[bucket, object])));
+            return (None, Some(toObjectErr(ErasureError::WriteQuorum.into(), &[bucket, object])));
         }
 
         let mut errs: Vec<Option<Error>> = (0..n).map(|_| None).collect();
@@ -199,7 +199,7 @@ impl erasureObjects {
         }
 
         if countErrs(&errs, None) < writeQuorum {
-            return (Some(pubn), Some(toObjectErr(errErasureWriteQuorum.clone().into(), &[bucket, object])));
+            return (Some(pubn), Some(toObjectErr(ErasureError::WriteQuorum.into(), &[bucket, object])));
         }
         // The data directory of the replaced entry, which held a former restored
         // copy, goes only when every drive that published reports the same one:
@@ -332,7 +332,7 @@ impl erasureObjects {
             return (restoreConverged, None);
         }
         let werr = match werr {
-            None => errErasureWriteQuorum.clone().into(),
+            None => ErasureError::WriteQuorum.into(),
             Some(e) => e,
         };
         (restoreIncomplete, Some(werr))

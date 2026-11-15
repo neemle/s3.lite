@@ -50,7 +50,7 @@ impl IAMObjectStore {
             let policyName = pathx::dir(&policies[index]);
             let (policyDoc, err) = iamOS.loadPolicy(ctx, &policyName).await;
             if let Err(err) = err {
-                if !errors::Is(&err, &errNoSuchPolicy) {
+                if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                     return (index, policyDoc, Some(err.context(format!("unable to load the policy doc `{}`", policyName))));
                 }
             }
@@ -78,7 +78,7 @@ impl IAMObjectStore {
         };
 
         if iamOS.objAPI.is_none() {
-            return Err(errServerNotInitialized.clone_err());
+            return Err(anyhow::Error::new(PeerError::ServerNotInitialized));
         }
 
         bootstrapTraceMsgFirstTime("loading all IAM items");
@@ -181,7 +181,7 @@ impl IAMObjectStore {
             for item in groupsList.iter() {
                 let group = pathx::dir(item);
                 if let Err(err) = iamOS.loadGroup(ctx, &group, &mut cache.iamGroupsMap).await {
-                    if !errors::Is(&err, &errNoSuchGroup) { // err != errNoSuchGroup
+                    if !s3lite_errkit::has(&err, &IamError::NoSuchGroup) { // err != IamError::NoSuchGroup
                         return Err(err.context("unable to load the group"));
                     }
                 }
@@ -234,7 +234,7 @@ impl IAMObjectStore {
         for item in groupPolicyMappingsList.iter() {
             let groupName = item.strip_suffix(".json").unwrap_or(item);
             if let Err(err) = iamOS.loadMappedPolicy(ctx, groupName, regUser, true, &cache.iamGroupPolicyMap).await {
-                if !errors::Is(&err, &errNoSuchPolicy) {
+                if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                     return Err(err.context("unable to load the policy mapping for the group"));
                 }
             }
@@ -251,7 +251,7 @@ impl IAMObjectStore {
         for item in svcAccList.iter() {
             let userName = pathx::dir(item);
             if let Err(err) = iamOS.loadUser(ctx, &userName, svcUser, &mut svcUsersMap).await {
-                if !errors::Is(&err, &errNoSuchUser) { // err != errNoSuchUser
+                if !s3lite_errkit::has(&err, &IamError::NoSuchUser) { // err != IamError::NoSuchUser
                     return Err(err.context("unable to load the service account"));
                 }
             }
@@ -282,7 +282,7 @@ impl IAMObjectStore {
                 // not have a policy mapped via its parent (for e.g. in
                 // OIDC/AssumeRoleWithCustomToken/AssumeRoleWithCertificate).
                 if let Err(err) = iamOS.loadMappedPolicy(ctx, &svcParent, stsUser, false, &cache.iamSTSPolicyMap).await {
-                    if !errors::Is(&err, &errNoSuchPolicy) {
+                    if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                         return Err(err.context("unable to load the policy mapping for the STS user"));
                     }
                 }
@@ -311,7 +311,7 @@ impl IAMObjectStore {
             let userName = pathx::dir(item);
             // loadUser() will delete expired user during the load.
             if let Err(err) = iamOS.loadUser(ctx, &userName, stsUser, &mut stsAccountsFromStore).await {
-                if !errors::Is(&err, &errNoSuchUser) {
+                if !s3lite_errkit::has(&err, &IamError::NoSuchUser) {
                     iamLogIf(ctx, Some(&err), &[]);
                 }
             }
@@ -323,7 +323,7 @@ impl IAMObjectStore {
         for item in listedConfigItems.get(policyDBSTSUsersListKey).cloned().unwrap_or_default().iter() {
             let stsName = item.strip_suffix(".json").unwrap_or(item);
             if let Err(err) = iamOS.loadMappedPolicy(ctx, stsName, stsUser, false, &stsAccPoliciesFromStore).await {
-                if !errors::Is(&err, &errNoSuchPolicy) {
+                if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                     iamLogIf(ctx, Some(&err), &[]);
                 }
             }

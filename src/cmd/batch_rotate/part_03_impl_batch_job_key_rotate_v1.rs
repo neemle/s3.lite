@@ -341,11 +341,11 @@ impl BatchJobKeyRotateV1 {
         // if r == nil { return nil } -- receiver is never nil in Rust
 
         if r.APIVersion != batchKeyRotateAPIVersion {
-            return Err(errInvalidArgument.clone().into());
+            return Err(RequestError::InvalidArgument.into());
         }
 
         if r.Bucket == "" {
-            return Err(errInvalidArgument.clone().into());
+            return Err(RequestError::InvalidArgument.into());
         }
 
         if let Err(err) = o.GetBucketInfo(ctx, &r.Bucket, BucketOptions::default()).await {

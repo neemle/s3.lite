@@ -44,7 +44,7 @@ impl erasureServerPools {
             let loadErr = r.loadWithOpts(ctx, self.serverPools[0].as_ref(), noLockOpts.clone()).await;
             let mut notFound = false;
             if let Err(err) = &loadErr {
-                if !errors::Is(err, &errConfigNotFound) {
+                if !s3lite_errkit::has(err, &ConfigError::NotFound) {
                     return Err(loadErr.unwrap_err());
                 }
                 notFound = true;

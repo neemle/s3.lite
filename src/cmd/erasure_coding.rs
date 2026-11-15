@@ -31,7 +31,7 @@ pub fn NewErasure(ctx: &Context, dataBlocks: usize, parityBlocks: usize, blockSi
     // erasure-decode.go) as an integer divide-by-zero. Reject at the single
     // point where every Erasure value in the process is constructed.
     if blockSize <= 0 {
-        return Err(errInvalidArgument.clone().into());
+        return Err(RequestError::InvalidArgument.into());
     }
 
     if dataBlocks + parityBlocks > 256 {

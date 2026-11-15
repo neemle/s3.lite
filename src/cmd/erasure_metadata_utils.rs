@@ -157,13 +157,13 @@ pub fn reduceQuorumErrs(ctx: &Context, errs: &[Option<Error>], ignoredErrs: &[&d
 // reduceReadQuorumErrs behaves like reduceErrs but only for returning
 // values of maximally occurring errors validated against readQuorum.
 pub fn reduceReadQuorumErrs(ctx: &Context, errs: &[Option<Error>], ignoredErrs: &[&dyn crate::vendor::errors::ErrTarget], readQuorum: i64) -> Option<Error> {
-    reduceQuorumErrs(ctx, errs, ignoredErrs, readQuorum, &errErasureReadQuorum)
+    reduceQuorumErrs(ctx, errs, ignoredErrs, readQuorum, ErasureError::ReadQuorum.shared())
 }
 
 // reduceWriteQuorumErrs behaves like reduceErrs but only for returning
 // values of maximally occurring errors validated against writeQuorum.
 pub fn reduceWriteQuorumErrs(ctx: &Context, errs: &[Option<Error>], ignoredErrs: &[&dyn crate::vendor::errors::ErrTarget], writeQuorum: i64) -> Option<Error> {
-    reduceQuorumErrs(ctx, errs, ignoredErrs, writeQuorum, &errErasureWriteQuorum)
+    reduceQuorumErrs(ctx, errs, ignoredErrs, writeQuorum, ErasureError::WriteQuorum.shared())
 }
 
 // Similar to 'len(slice)' but returns the actual elements count
@@ -351,7 +351,7 @@ pub static errPartSizeIndex: crate::vendor::errors::SentinelErr = crate::vendor:
 pub fn calculatePartSizeFromIdx(ctx: &Context, totalSize: i64, partSize: i64, partIndex: i64) -> Result<i64> {
     let mut currPartSize: i64 = 0;
     if totalSize < -1 {
-        return Err(errInvalidArgument.clone().into());
+        return Err(RequestError::InvalidArgument.into());
     }
     if partSize == 0 {
         return Err(OwnedErr(&errPartSizeZero));

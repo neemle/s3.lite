@@ -244,8 +244,8 @@ pub fn objPartToPartErr(part: &ObjectPartInfo) -> Error {
     if part.Error.contains("Specified part could not be found") {
         return InvalidPart { PartNumber: part.Number as i32, ..Default::default() }.into();
     }
-    if part.Error.contains(&errErasureReadQuorum.clone_err().to_string()) {
-        return errErasureReadQuorum.clone_err();
+    if part.Error.contains(&anyhow::Error::new(ErasureError::ReadQuorum).to_string()) {
+        return anyhow::Error::new(ErasureError::ReadQuorum);
     }
     anyhow!("{}", part.Error)
 }

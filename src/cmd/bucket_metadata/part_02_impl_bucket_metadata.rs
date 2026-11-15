@@ -158,7 +158,7 @@ impl BucketMetadata {
                         // files in this folder with `.minio.sys/buckets/bucket/configFile`
                         continue;
                     }
-                    if errors::Is(&err, &errConfigNotFound) {
+                    if s3lite_errkit::has(&err, &ConfigError::NotFound) {
                         // legacy file config not found, proceed to look for new metadata.
                         continue;
                     }
@@ -217,7 +217,7 @@ impl BucketMetadata {
         for legacyFile in configs.keys() {
             let configFile = pathx::join(&[bucketMetaPrefix, &b.Name, legacyFile]);
             if let Err(err) = deleteConfig(ctx, objectAPI, &configFile).await {
-                if !errors::Is(&err, &errConfigNotFound) {
+                if !s3lite_errkit::has(&err, &ConfigError::NotFound) {
                     internalLogIf(ctx, err, &[logger::WarningKind]);
                 }
             }

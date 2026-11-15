@@ -101,8 +101,8 @@ impl xlStorage {
         // object layer not initialized, return.
         let objAPI = match objAPI {
             None => {
-                finish(&Some(errServerNotInitialized.clone().into()));
-                return Err(errServerNotInitialized.clone().into());
+                finish(&Some(PeerError::ServerNotInitialized.into()));
+                return Err(PeerError::ServerNotInitialized.into());
             }
             Some(o) => o,
         };

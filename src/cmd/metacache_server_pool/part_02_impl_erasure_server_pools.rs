@@ -22,7 +22,7 @@ impl erasureServerPools {
             }
         }
         if source.is_none() {
-            return Err(errInvalidArgument.clone_err());
+            return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
         let source = source.unwrap();
         let name = group[0].name.clone();

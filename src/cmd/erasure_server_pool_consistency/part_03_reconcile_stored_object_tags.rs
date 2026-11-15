@@ -127,7 +127,7 @@ impl erasureServerPools {
             if logical.DeleteMarker {
                 // Markers can be deleted by version ID. Match the set layer's
                 // callback inputs instead of rejecting them as metadata updates.
-                gerr = Some(toObjectErr(errMethodNotAllowed.clone_err(), &[bucket, object]));
+                gerr = Some(toObjectErr(anyhow::Error::new(RequestError::MethodNotAllowed), &[bucket, object]));
                 if opts.VersionID == "" || opts.DeleteMarker {
                     gerr = Some(toObjectErr(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object]));
                 }

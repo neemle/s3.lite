@@ -71,11 +71,11 @@ impl adminAPIHandlers {
         let (updatedAt, addedOrRemoved) = match globalIAMSys.PolicyDBUpdateBuiltin(&ctx, isAttach, par).await {
             Ok((updatedAt, addedOrRemoved, _)) => (updatedAt, addedOrRemoved),
             Err(err) => {
-                if err_eq!(err, errNoSuchUser) || err_eq!(err, errNoSuchGroup) {
+                if err_eq!(err, IamError::NoSuchUser) || err_eq!(err, IamError::NoSuchGroup) {
                     if globalIAMSys.LDAPConfig.read().Enabled() {
                         // When LDAP is enabled, warn user that they are using the wrong
-                        // API. FIXME: error can be no such group as well - fix errNoSuchUserLDAPWarn
-                        writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &errNoSuchUserLDAPWarn), r.URL());
+                        // API. FIXME: error can be no such group as well - fix IamError::NoSuchUserLDAPWarn
+                        writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &IamError::NoSuchUserLDAPWarn), r.URL());
                         return;
                     }
                 }
@@ -269,8 +269,8 @@ impl adminAPIHandlers {
                 }
             }
             if let Some(e) = &err {
-                if err_eq!(e, errNoSuchTempAccount) {
-                    err = Some(OwnedErr(&errNoSuchAccessKey));
+                if err_eq!(e, IamError::NoSuchTempAccount) {
+                    err = Some(OwnedErr(&IamError::NoSuchAccessKey));
                 }
             }
         } else if targetCred.IsServiceAccount() {
@@ -282,13 +282,13 @@ impl adminAPIHandlers {
                 }
             }
             if let Some(e) = &err {
-                if err_eq!(e, errNoSuchServiceAccount) {
-                    err = Some(OwnedErr(&errNoSuchAccessKey));
+                if err_eq!(e, IamError::NoSuchServiceAccount) {
+                    err = Some(OwnedErr(&IamError::NoSuchAccessKey));
                 }
             }
         } else {
             userType = String::new();
-            err = Some(OwnedErr(&errNoSuchAccessKey));
+            err = Some(OwnedErr(&IamError::NoSuchAccessKey));
         }
         if let Some(err) = err {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());

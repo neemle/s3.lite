@@ -130,7 +130,7 @@ pub fn toAdminAPIErr(ctx: &Context, err: impl crate::vendor::errors::IntoOwnedEr
             ..Default::default()
         };
     } else {
-        if errors::Is(&err, &errTooManyPolicies) {
+        if s3lite_errkit::has(&err, &IamError::TooManyPolicies) {
             apiErr = APIError {
                 Code: "XMinioAdminInvalidRequest".to_string(),
                 Description: err.to_string(),
@@ -165,42 +165,42 @@ pub fn toAdminAPIErr(ctx: &Context, err: impl crate::vendor::errors::IntoOwnedEr
                 HTTPStatusCode: StatusBadRequest,
                 ..Default::default()
             };
-        } else if errors::Is(&err, &errConfigNotFound) {
+        } else if s3lite_errkit::has(&err, &ConfigError::NotFound) {
             apiErr = APIError {
                 Code: "XMinioConfigError".to_string(),
                 Description: err.to_string(),
                 HTTPStatusCode: StatusNotFound,
                 ..Default::default()
             };
-        } else if errors::Is(&err, &errIAMActionNotAllowed) {
+        } else if s3lite_errkit::has(&err, &IamError::IAMActionNotAllowed) {
             apiErr = APIError {
                 Code: "XMinioIAMActionNotAllowed".to_string(),
                 Description: err.to_string(),
                 HTTPStatusCode: StatusForbidden,
                 ..Default::default()
             };
-        } else if errors::Is(&err, &errIAMServiceAccountNotAllowed) {
+        } else if s3lite_errkit::has(&err, &IamError::IAMServiceAccountNotAllowed) {
             apiErr = APIError {
                 Code: "XMinioIAMServiceAccountNotAllowed".to_string(),
                 Description: err.to_string(),
                 HTTPStatusCode: StatusBadRequest,
                 ..Default::default()
             };
-        } else if errors::Is(&err, &errIAMNotInitialized) {
+        } else if s3lite_errkit::has(&err, &IamError::IAMNotInitialized) {
             apiErr = APIError {
                 Code: "XMinioIAMNotInitialized".to_string(),
                 Description: err.to_string(),
                 HTTPStatusCode: StatusServiceUnavailable,
                 ..Default::default()
             };
-        } else if errors::Is(&err, &errPolicyInUse) {
+        } else if s3lite_errkit::has(&err, &IamError::PolicyInUse) {
             apiErr = APIError {
                 Code: "XMinioIAMPolicyInUse".to_string(),
                 Description: "The policy cannot be removed, as it is in use".to_string(),
                 HTTPStatusCode: StatusBadRequest,
                 ..Default::default()
             };
-        } else if errors::Is(&err, &errSessionPolicyTooLarge) {
+        } else if s3lite_errkit::has(&err, &IamError::SessionPolicyTooLarge) {
             apiErr = APIError {
                 Code: "XMinioIAMServiceAccountSessionPolicyTooLarge".to_string(),
                 Description: err.to_string(),
@@ -265,10 +265,10 @@ pub fn toAdminAPIErr(ctx: &Context, err: impl crate::vendor::errors::IntoOwnedEr
     apiErr
 }
 
-// toAdminAPIErrCode - converts errErasureWriteQuorum error to admin API
+// toAdminAPIErrCode - converts ErasureError::WriteQuorum error to admin API
 // specific error.
 pub fn toAdminAPIErrCode(ctx: &Context, err: &Error) -> APIErrorCode {
-    if errors::Is(err, &errErasureWriteQuorum) {
+    if s3lite_errkit::has(err, &ErasureError::WriteQuorum) {
         return ErrAdminConfigNoQuorum;
     }
     toAPIErrorCode(ctx, err)

@@ -78,7 +78,7 @@ impl adminAPIHandlers {
                     bucketMap.insert(bucket.to_string(), meta);
                 }
                 Some(err) => {
-                    if !errors::Is(&err, &errConfigNotFound) {
+                    if !s3lite_errkit::has(&err, &ConfigError::NotFound) {
                         rpt.SetStatus(bucket, "", Some(&err));
                         blockedBuckets.insert(bucket.to_string(), ());
                     }

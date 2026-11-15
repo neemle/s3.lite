@@ -22,7 +22,7 @@ impl stsAPIHandlers {
 
     pub(super) async fn AssumeRoleWithCertificate_body(&self, ctx: Context, w: &mut dyn xhttp::ResponseWriter, r: &mut Request, claims: &mut stsClaims) {
         if !globalIAMSys.Initialized() {
-            sts_err!(ctx, w, ErrSTSIAMNotInitialized, errIAMNotInitialized.clone_err());
+            sts_err!(ctx, w, ErrSTSIAMNotInitialized, anyhow::Error::new(IamError::IAMNotInitialized));
             return;
         }
 

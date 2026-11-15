@@ -75,7 +75,7 @@ pub fn pickLatestQuorumFilesInfo(rawFileInfos: &Vec<RawFileInfo>, errs: &mut Vec
                 if errs[i].is_none() {
                     errs[i] = Some(OwnedErr(&err)); // TODO(port): err is shared (not Clone) in Go
                     if partial && hasVersion(metadataArray[i].as_ref(), inclFreeVers) {
-                        errs[i] = Some(errErasureReadQuorum.clone_err());
+                        errs[i] = Some(anyhow::Error::new(ErasureError::ReadQuorum));
                     }
                 }
             }
@@ -174,7 +174,7 @@ pub fn shouldCheckForDangling(err: &Error, errs: &Vec<Option<Error>>, bucket: &s
         return false;
     }
     // Check if we have a read quorum issue
-    if errors::Is(err, &errErasureReadQuorum) {
+    if s3lite_errkit::has(err, &ErasureError::ReadQuorum) {
         return true;
     }
     // Check if the object is non-existent on most disks but not all of them
@@ -246,5 +246,5 @@ impl erasureObjects {
 }
 
 pub fn listingReadQuorumError(bucket: &str, object: &str) -> Error {
-    InsufficientReadQuorum { Bucket: bucket.to_string(), Object: decodeDirObject(object), Err: Some(errErasureReadQuorum.clone_err()), Type: RQInconsistentMeta }.into()
+    InsufficientReadQuorum { Bucket: bucket.to_string(), Object: decodeDirObject(object), Err: Some(anyhow::Error::new(ErasureError::ReadQuorum)), Type: RQInconsistentMeta }.into()
 }

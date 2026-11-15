@@ -227,7 +227,7 @@ impl erasureServerPools {
                 match loadBucketMetadataParse(&ctx, &objAPI, bucket, true).await {
                     Ok(existing) => meta = existing,
                     Err(err) => {
-                        if !errors::Is(&err, &errConfigNotFound) {
+                        if !s3lite_errkit::has(&err, &ConfigError::NotFound) {
                             return Err(err);
                         }
                     }
@@ -305,7 +305,7 @@ impl erasureServerPools {
                     return Err(withObjectInfo(objInfo.clone(), toObjectErr(anyhow::Error::new(StorageError::FileNotFound), &[bucket, &object])));
                 }
                 // Make sure to return object info to provide extra information.
-                return Err(withObjectInfo(objInfo.clone(), toObjectErr(errMethodNotAllowed.clone_err(), &[bucket, &object])));
+                return Err(withObjectInfo(objInfo.clone(), toObjectErr(anyhow::Error::new(RequestError::MethodNotAllowed), &[bucket, &object])));
             }
             return Err(err);
         }

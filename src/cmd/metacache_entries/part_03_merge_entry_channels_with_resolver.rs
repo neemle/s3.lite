@@ -57,7 +57,7 @@ pub async fn mergeEntryChannelsWithResolver<'r>(
             }
             if v.listingSet.is_some() {
                 if resolve.is_none() {
-                    return Err(errInvalidArgument.clone_err());
+                    return Err(anyhow::Error::new(RequestError::InvalidArgument));
                 }
                 tokio::select! {
                     _ = ctx.Done() => {
@@ -186,7 +186,7 @@ pub async fn mergeEntryChannelsWithResolver<'r>(
         }
         if pending {
             if resolve.is_none() {
-                return Err(errInvalidArgument.clone_err());
+                return Err(anyhow::Error::new(RequestError::InvalidArgument));
             }
             let mut group: Vec<metaCacheEntry> = Vec::with_capacity(toMerge.len() + 1);
             group.push(top[bestIdx].as_ref().unwrap().clone());

@@ -73,10 +73,10 @@ pub async fn getOpts(ctx: &Context, r: &http::Request, bucket: &str, object: &st
     if pn != "" {
         partNumber = pn.parse::<i32>()?;
         if isMaxPartID(partNumber) {
-            return Err(errInvalidMaxParts.clone_err());
+            return Err(anyhow::Error::new(RequestError::InvalidMaxParts));
         }
         if partNumber <= 0 {
-            return Err(errInvalidArgument.clone_err());
+            return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
     }
 

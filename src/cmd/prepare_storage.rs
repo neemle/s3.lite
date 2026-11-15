@@ -170,7 +170,7 @@ pub async fn connectLoadInitFormats(verboseLogging: bool, firstDisk: bool, stora
                     if globalEndpoints.read().NEndpoints() > 1 {
                         logger::Info("Unable to use the drive %s: %v, will be retried", &[&endpoints[i].String(), err]);
                     } else {
-                        logger::Fatal(&errInvalidArgument.clone_err(), "Unable to use the drive %s: %v", &[&endpoints[i].String(), err]);
+                        logger::Fatal(&anyhow::Error::new(RequestError::InvalidArgument), "Unable to use the drive %s: %v", &[&endpoints[i].String(), err]);
                     }
                 }
             }
@@ -199,13 +199,13 @@ pub async fn connectLoadInitFormats(verboseLogging: bool, firstDisk: bool, stora
     // waiting for first server to be online.
     let unformattedDisks = quorumUnformattedDisks(&sErrs);
     if unformattedDisks && !firstDisk {
-        return Err(OwnedErr(&errNotFirstDisk));
+        return Err(OwnedErr(&PeerError::NotFirstDisk));
     }
 
     // Return error when quorum unformatted disks but waiting for rest
     // of the servers to be online.
     if unformattedDisks && firstDisk {
-        return Err(OwnedErr(&errFirstDiskWait));
+        return Err(OwnedErr(&PeerError::FirstDiskWait));
     }
 
     let format = match getFormatErasureInQuorum(&formatConfigs) {
@@ -217,7 +217,7 @@ pub async fn connectLoadInitFormats(verboseLogging: bool, firstDisk: bool, stora
                 }
                 drivesNotFound += 1;
             }
-            // fmt.Errorf("%w (offline-drives=%d/%d)", err, ...): `err` (errErasureReadQuorum ...) must stay in the chain, or
+            // fmt.Errorf("%w (offline-drives=%d/%d)", err, ...): `err` (ErasureError::ReadQuorum ...) must stay in the chain, or
             // waitForFormatErasure / configRetriableErrors treat a node that starts before its peers as FATAL instead of
             // waiting (seen in the 4 node mixed run: Rust node started while 3 peers were still booting, exit 1).
             let msg = format!("{} (offline-drives={}/{})", err, drivesNotFound, formatConfigs.len());
@@ -236,7 +236,7 @@ pub async fn connectLoadInitFormats(verboseLogging: bool, firstDisk: bool, stora
 // Format disks before initialization of object layer.
 pub async fn waitForFormatErasure(firstDisk: bool, endpoints: &Endpoints, poolCount: usize, setCount: usize, setDriveCount: usize, deploymentID: &str) -> Result<(Vec<Option<Arc<dyn StorageAPI>>>, formatErasureV3)> {
     if endpoints.len() == 0 || setCount == 0 || setDriveCount == 0 {
-        return Err(OwnedErr(&errInvalidArgument));
+        return Err(OwnedErr(&RequestError::InvalidArgument));
     }
 
     // prepare getElapsedTime() to calculate elapsed time since we started trying formatting disks.
@@ -287,17 +287,17 @@ pub async fn waitForFormatErasure(firstDisk: bool, endpoints: &Endpoints, poolCo
             }
 
             tries += 1;
-            if errors::Is(&err, &errNotFirstDisk) {
+            if s3lite_errkit::has(&err, &PeerError::NotFirstDisk) {
                 // Fresh setup, wait for first server to be up.
                 logger::Info("Waiting for the first server to format the drives (elapsed %s)\n", &[&getElapsedTime()]);
-            } else if errors::Is(&err, &errFirstDiskWait) {
+            } else if s3lite_errkit::has(&err, &PeerError::FirstDiskWait) {
                 // Fresh setup, wait for other servers to come up.
                 logger::Info("Waiting for all other servers to be online to format the drives (elapses %s)\n", &[&getElapsedTime()]);
-            } else if errors::Is(&err, &errErasureReadQuorum) {
+            } else if s3lite_errkit::has(&err, &ErasureError::ReadQuorum) {
                 // no quorum available continue to wait for minimum number of servers.
                 logger::Info("Waiting for a minimum of %d drives to come online (elapsed %s)\n",
                     &[&(endpoints.len() / 2), &getElapsedTime()]);
-            } else if errors::Is(&err, &errErasureWriteQuorum) {
+            } else if s3lite_errkit::has(&err, &ErasureError::WriteQuorum) {
                 // no quorum available continue to wait for minimum number of servers.
                 logger::Info("Waiting for a minimum of %d drives to come online (elapsed %s)\n",
                     &[&((endpoints.len() / 2) + 1), &getElapsedTime()]);

@@ -187,7 +187,7 @@ impl adminAPIHandlers {
                         if let Err(gerr) = globalIAMSys.GetGroupDescription(group).await {
                             // If group does not exist, then check if the group has beginning and end space characters
                             // we will reject such group names.
-                            if err_eq!(gerr, errNoSuchGroup) && hasSpaceBE(group) {
+                            if err_eq!(gerr, IamError::NoSuchGroup) && hasSpaceBE(group) {
                                 writeErrorResponseJSON(&ctx, w, importErrorWithAPIErr(&ctx, ErrAdminResourceInvalidArgument, &gerr, allGroupsFile, group), r.URL());
                                 return;
                             }
@@ -273,7 +273,7 @@ impl adminAPIHandlers {
                         }
                         let mut updateReq = true;
                         if let Err(err) = globalIAMSys.GetServiceAccount(&ctx, &svcAcctReq.AccessKey).await {
-                            if !err_eq!(err, errNoSuchServiceAccount) {
+                            if !err_eq!(err, IamError::NoSuchServiceAccount) {
                                 writeErrorResponseJSON(&ctx, w, importError(&ctx, &err, allSvcAcctsFile, user), r.URL());
                                 return;
                             }
@@ -341,7 +341,7 @@ impl adminAPIHandlers {
                         let ok = match globalIAMSys.IsTempUser(u) {
                             Ok((ok, _)) => ok,
                             Err(err) => {
-                                if !err_eq!(err, errNoSuchUser) {
+                                if !err_eq!(err, IamError::NoSuchUser) {
                                     writeErrorResponseJSON(&ctx, w, importError(&ctx, &err, userPolicyMappingsFile, u), r.URL());
                                     return;
                                 }
@@ -349,7 +349,7 @@ impl adminAPIHandlers {
                             }
                         };
                         if ok {
-                            writeErrorResponseJSON(&ctx, w, importError(&ctx, &errIAMActionNotAllowed, userPolicyMappingsFile, u), r.URL());
+                            writeErrorResponseJSON(&ctx, w, importError(&ctx, &IamError::IAMActionNotAllowed, userPolicyMappingsFile, u), r.URL());
                             return;
                         }
                         if let Err(err) = globalIAMSys.PolicyDBSet(&ctx, u, &pm.Policies, regUser, false).await {
@@ -467,7 +467,7 @@ impl adminAPIHandlers {
                         let ok = match globalIAMSys.IsTempUser(u) {
                             Ok((ok, _)) => ok,
                             Err(err) => {
-                                if !err_eq!(err, errNoSuchUser) {
+                                if !err_eq!(err, IamError::NoSuchUser) {
                                     writeErrorResponseJSON(&ctx, w, importError(&ctx, &err, stsUserPolicyMappingsFile, u), r.URL());
                                     return;
                                 }
@@ -475,7 +475,7 @@ impl adminAPIHandlers {
                             }
                         };
                         if ok {
-                            writeErrorResponseJSON(&ctx, w, importError(&ctx, &errIAMActionNotAllowed, stsUserPolicyMappingsFile, u), r.URL());
+                            writeErrorResponseJSON(&ctx, w, importError(&ctx, &IamError::IAMActionNotAllowed, stsUserPolicyMappingsFile, u), r.URL());
                             return;
                         }
 

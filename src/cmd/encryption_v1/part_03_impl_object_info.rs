@@ -303,7 +303,7 @@ pub async fn DecryptObjectInfo(info: &mut ObjectInfo, r: Option<&Request>) -> (b
         return (false, None);
     }
     if r.is_none() {
-        return (false, Some(errInvalidArgument.clone_err()));
+        return (false, Some(anyhow::Error::new(RequestError::InvalidArgument)));
     }
     let r = r.unwrap();
 

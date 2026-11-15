@@ -25,7 +25,7 @@ impl IAMStoreSys {
     pub async fn RemoveUsersFromGroup(&self, ctx: &Context, group: &str, members: Vec<String>) -> Result<time::Time> {
         let mut updatedAt = time::Time::default();
         if group == "" {
-            return Err(errInvalidArgument.clone_err());
+            return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
         let mut cache = self.lock();
@@ -38,12 +38,12 @@ impl IAMStoreSys {
         // Validate that all members exist.
         for member in &members {
             let u = match cache.iamUsersMap.get(member) {
-                None => return Err(errNoSuchUser.clone_err()),
+                None => return Err(anyhow::Error::new(IamError::NoSuchUser)),
                 Some(u) => u,
             };
             let cr = &u.Credentials;
             if cr.IsTemp() || cr.IsServiceAccount() {
-                return Err(errIAMActionNotAllowed.clone_err());
+                return Err(anyhow::Error::new(IamError::IAMActionNotAllowed));
             }
         }
 
@@ -51,12 +51,12 @@ impl IAMStoreSys {
         let ok = gi.is_some();
         let gi = gi.unwrap_or_default();
         if !ok && (!replicated || members.len() != 0) {
-            return Err(errNoSuchGroup.clone_err());
+            return Err(anyhow::Error::new(IamError::NoSuchGroup));
         }
 
         // Check if attempting to delete a non-empty group.
         if !replicated && members.len() == 0 && cache.effectiveGroupMembers(&gi).len() != 0 {
-            return Err(errGroupNotEmpty.clone_err());
+            return Err(anyhow::Error::new(IamError::GroupNotEmpty));
         }
 
         if members.len() == 0 {
@@ -65,7 +65,7 @@ impl IAMStoreSys {
             let mut op = iamGroupRevocation { requireEmpty: !replicated, ..Default::default() };
             let err = self.saveIAMRevision(ctx, &mut cache, iamRevisionTarget { path: &getGroupInfoPath(group), opts: vec![] }, &mut op).await;
             let retained = match &err {
-                Err(e) => errors::Is(e, &errIAMRevocationRetained),
+                Err(e) => s3lite_errkit::has(e, &IamRevisionError::RevocationRetained),
                 Ok(_) => false,
             };
             if err.is_err() && !retained {
@@ -86,7 +86,7 @@ impl IAMStoreSys {
                 cache.iamGroupPolicyMap.Delete(group);
             }
             if let Err(cleanupErr) = cleanupErr {
-                if !errors::Is(&cleanupErr, &errIAMStaleUpdate) {
+                if !s3lite_errkit::has(&cleanupErr, &IamRevisionError::StaleUpdate) {
                     return Err(iamCommittedCleanupError { err: cleanupErr, retained: retained }.into());
                 }
             }
@@ -99,13 +99,13 @@ impl IAMStoreSys {
     // SetGroupStatus - updates group status
     pub async fn SetGroupStatus(&self, ctx: &Context, group: &str, enabled: bool) -> Result<time::Time> {
         if group == "" {
-            return Err(errInvalidArgument.clone_err());
+            return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
         let mut cache = self.lock();
 
         let mut gi = match cache.iamGroupsMap.get(group) {
-            None => return Err(errNoSuchGroup.clone_err()),
+            None => return Err(anyhow::Error::new(IamError::NoSuchGroup)),
             Some(gi) => gi.clone(),
         };
 
@@ -147,7 +147,7 @@ impl IAMStoreSys {
                 let mut loaded: HashMap<String, GroupInfo> = HashMap::new();
                 self.loadGroup(&context::Background(), group, &mut loaded).await?;
                 match loaded.get(group) {
-                    None => return Err(errNoSuchGroup.clone_err()),
+                    None => return Err(anyhow::Error::new(IamError::NoSuchGroup)),
                     Some(gi) => gi.clone(),
                 }
             }
@@ -173,12 +173,12 @@ impl IAMStoreSys {
                     let group = pathx::dir(item);
                     let err = iamOS.loadGroup(ctx, &group, &mut cache.iamGroupsMap).await;
                     if let Err(e) = &err {
-                        if !errors::Is(e, &errNoSuchGroup) {
+                        if !s3lite_errkit::has(e, &IamError::NoSuchGroup) {
                             return Err(anyhow!("unable to load the group: {}", e));
                         }
                     }
                     if let Err(e) = &err {
-                        if errors::Is(e, &errNoSuchGroup) {
+                        if s3lite_errkit::has(e, &IamError::NoSuchGroup) {
                             cache.iamGroupsMap.remove(&group);
                             continue;
                         }
@@ -192,12 +192,12 @@ impl IAMStoreSys {
                 let group = item.strip_suffix(".json").unwrap_or(item);
                 let err = iamOS.loadMappedPolicy(ctx, &group, regUser, true, &cache.iamGroupPolicyMap).await;
                 if let Err(e) = &err {
-                    if !errors::Is(e, &errNoSuchPolicy) {
+                    if !s3lite_errkit::has(e, &IamError::NoSuchPolicy) {
                         return Err(anyhow!("unable to load the policy mapping for the group: {}", e));
                     }
                 }
                 if let Err(e) = &err {
-                    if errors::Is(e, &errNoSuchPolicy) {
+                    if s3lite_errkit::has(e, &IamError::NoSuchPolicy) {
                         cache.iamGroupPolicyMap.Delete(group);
                         continue;
                     }
@@ -254,7 +254,7 @@ impl IAMStoreSys {
     pub async fn PolicyDBUpdate(&self, ctx: &Context, name: &str, isGroup: bool,
         userType: IAMUserType, policies: Vec<String>, isAttach: bool) -> Result<(time::Time, Vec<String>, Vec<String>)> {
         if name == "" {
-            return Err(errInvalidArgument.clone_err());
+            return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
         let mut cache = self.lock();
@@ -275,12 +275,12 @@ impl IAMStoreSys {
         } else {
             if self.getUsersSysType() == SrvUsersSysType {
                 let g = match cache.iamGroupsMap.get(name) {
-                    None => return Err(errNoSuchGroup.clone_err()),
+                    None => return Err(anyhow::Error::new(IamError::NoSuchGroup)),
                     Some(g) => g,
                 };
 
                 if g.Status == statusDisabled {
-                    return Err(errGroupDisabled.clone_err());
+                    return Err(anyhow::Error::new(IamError::GroupDisabled));
                 }
             }
             (mp, _) = cache.iamGroupPolicyMap.Load(name);
@@ -297,7 +297,7 @@ impl IAMStoreSys {
             // validate that new policies to add are defined.
             for p in policiesToUpdate.ToSlice() {
                 if !cache.iamPolicyDocsMap.contains_key(&p) {
-                    return Err(errNoSuchPolicy.clone_err());
+                    return Err(anyhow::Error::new(IamError::NoSuchPolicy));
                 }
             }
             newPolicySet = existingPolicySet.Union(policiesToUpdate.clone());
@@ -308,7 +308,7 @@ impl IAMStoreSys {
         }
         // We return an error if the requested policy update will have no effect.
         if policiesToUpdate.IsEmpty() {
-            return Err(errNoPolicyToAttachOrDetach.clone_err());
+            return Err(anyhow::Error::new(IamError::NoPolicyToAttachOrDetach));
         }
 
         let newPolicies = newPolicySet.ToSlice();
@@ -321,7 +321,7 @@ impl IAMStoreSys {
         if newPolicies.len() == 0 {
             newPolicyMapping.Deleted = true;
             if let Err(err) = self.saveMappedPolicy(ctx, &mut cache, MappedPolicyKey { name: name, userType: userType, isGroup: isGroup }, &mut newPolicyMapping, vec![]).await {
-                if !errors::Is(&err, &errNoSuchPolicy) {
+                if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                     return Err(err);
                 }
             }

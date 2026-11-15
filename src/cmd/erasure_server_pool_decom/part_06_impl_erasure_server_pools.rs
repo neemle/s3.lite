@@ -20,10 +20,10 @@ use super::*;
 impl erasureServerPools {
     pub async fn getDecommissionPoolSpaceInfo(&self, idx: i32) -> Result<poolSpaceInfo> {
         if idx < 0 {
-            return Err(errInvalidArgument.clone_err());
+            return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
         if idx as usize + 1 > self.serverPools.len() {
-            return Err(errInvalidArgument.clone_err());
+            return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
         let mut info = self.serverPools[idx as usize].StorageInfo(&context::Background()).await;
@@ -40,7 +40,7 @@ impl erasureServerPools {
 
     pub async fn Status(&self, ctx: &Context, idx: i32) -> Result<PoolStatus> {
         if idx < 0 {
-            return Err(errInvalidArgument.clone_err());
+            return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
         let pi = self.getDecommissionPoolSpaceInfo(idx).await?;
@@ -74,11 +74,11 @@ impl erasureServerPools {
 
     pub async fn DecommissionCancel(&self, ctx: &Context, idx: i32) -> Result<()> {
         if idx < 0 {
-            return Err(errInvalidArgument.clone_err());
+            return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
         if self.SinglePool() {
-            return Err(errInvalidArgument.clone_err());
+            return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
         let _g = self.poolMetaMutex.write().await;
@@ -106,11 +106,11 @@ impl erasureServerPools {
 
     pub async fn DecommissionFailed(&self, ctx: &Context, idx: i32) -> Result<()> {
         if idx < 0 {
-            return Err(errInvalidArgument.clone_err());
+            return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
         if self.SinglePool() {
-            return Err(errInvalidArgument.clone_err());
+            return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
         let _g = self.poolMetaMutex.write().await;
@@ -135,11 +135,11 @@ impl erasureServerPools {
 
     pub async fn CompleteDecommission(&self, ctx: &Context, idx: i32) -> Result<()> {
         if idx < 0 {
-            return Err(errInvalidArgument.clone_err());
+            return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
         if self.SinglePool() {
-            return Err(errInvalidArgument.clone_err());
+            return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
         let _g = self.poolMetaMutex.write().await;
@@ -192,11 +192,11 @@ impl erasureServerPools {
 
     pub async fn StartDecommission(&self, ctx: &Context, indices: &[i32]) -> Result<()> {
         if indices.len() == 0 {
-            return Err(errInvalidArgument.clone_err());
+            return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
         if self.SinglePool() {
-            return Err(errInvalidArgument.clone_err());
+            return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
         let decomBuckets = self.getBucketsToDecommission(ctx).await?;

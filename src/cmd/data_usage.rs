@@ -116,7 +116,7 @@ pub async fn loadDataUsageFromBackend(ctx: &CancellationToken, objAPI: Arc<dyn O
     if buf.is_err() {
         buf = readConfig(&cctx, &objAPI, &format!("{}.bkp", dataUsageObjNamePath)).await;
         if let Err(err) = &buf {
-            if errors::Is(err, &errConfigNotFound) {
+            if s3lite_errkit::has(err, &ConfigError::NotFound) {
                 return Ok(DataUsageInfo::default());
             }
             return Err(toObjectErr(buf.unwrap_err(), &[sysMetaBucket, dataUsageObjNamePath]));

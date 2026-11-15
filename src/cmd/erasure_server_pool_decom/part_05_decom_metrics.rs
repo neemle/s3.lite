@@ -203,7 +203,7 @@ impl erasureServerPools {
         for set in &self.serverPools[idx].sets {
             let disks = set.getDisks();
             if disks.len() == 0 {
-                return Err(toObjectErr(errErasureReadQuorum.clone_err(), &[&bi.Name]));
+                return Err(toObjectErr(anyhow::Error::new(ErasureError::ReadQuorum), &[&bi.Name]));
             }
             let readQuorum = set.migrationReadQuorum(disks.len());
             let mut onlineCount = 0;
@@ -258,7 +258,7 @@ impl erasureServerPools {
                 onlineCount += 1;
             }
             if onlineCount < readQuorum {
-                return Err(toObjectErr(errErasureReadQuorum.clone_err(), &[&bi.Name]));
+                return Err(toObjectErr(anyhow::Error::new(ErasureError::ReadQuorum), &[&bi.Name]));
             }
         }
         match ctx_Err(ctx) {
@@ -328,11 +328,11 @@ impl erasureServerPools {
     // Decommission - start decommission session.
     pub async fn Decommission(&self, ctx: &Context, indices: &[i32]) -> Result<()> {
         if indices.len() == 0 {
-            return Err(errInvalidArgument.clone_err());
+            return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
         if self.SinglePool() {
-            return Err(errInvalidArgument.clone_err());
+            return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
         // Make pool unwritable before decommissioning.

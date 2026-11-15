@@ -87,7 +87,7 @@ impl IAMStoreSys {
                     cache.relockCache();
                     cancel();
                     if let Err(e) = &err {
-                        if errors::Is(e, &errNoSuchPolicy) {
+                        if s3lite_errkit::has(e, &IamError::NoSuchPolicy) {
                             continue;
                         }
                     }
@@ -121,7 +121,7 @@ impl IAMStoreSys {
     // the bucket is disabled.
     pub fn GetBucketUsers(&self, bucket: &str) -> Result<HashMap<String, madmin::UserInfo>> {
         if bucket == "" {
-            return Err(errInvalidArgument.clone_err());
+            return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
         let cache = self.rlock();
@@ -210,7 +210,7 @@ impl IAMStoreSys {
     // GetUserInfo - get info on a user.
     pub async fn GetUserInfo(&self, name: &str) -> Result<madmin::UserInfo> {
         if name == "" {
-            return Err(errInvalidArgument.clone_err());
+            return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
         let cache = self.rlock();
@@ -240,7 +240,7 @@ impl IAMStoreSys {
                 let _ = self.loadMappedPolicy(&context::TODO(), name, stsUser, false, &cache.iamSTSPolicyMap).await;
                 (mappedPolicy, ok) = cache.cachedMappedPolicy(name, stsUser, false);
                 if !ok {
-                    return Err(errNoSuchUser.clone_err());
+                    return Err(anyhow::Error::new(IamError::NoSuchUser));
                 }
             }
 
@@ -253,12 +253,12 @@ impl IAMStoreSys {
         }
 
         let ui = match cache.iamUsersMap.get(name) {
-            None => return Err(errNoSuchUser.clone_err()),
+            None => return Err(anyhow::Error::new(IamError::NoSuchUser)),
             Some(ui) => ui,
         };
         let cred = &ui.Credentials;
         if cred.IsTemp() || cred.IsServiceAccount() {
-            return Err(errIAMActionNotAllowed.clone_err());
+            return Err(anyhow::Error::new(IamError::IAMActionNotAllowed));
         }
         let (pl, _) = cache.cachedMappedPolicy(name, regUser, false);
         Ok(madmin::UserInfo {
@@ -278,7 +278,7 @@ impl IAMStoreSys {
     // PolicyMappingNotificationHandler - handles updating a policy mapping from storage.
     pub async fn PolicyMappingNotificationHandler(&self, ctx: &Context, userOrGroup: &str, isGroup: bool, userType: IAMUserType) -> Result<()> {
         if userOrGroup == "" {
-            return Err(errInvalidArgument.clone_err());
+            return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
         let mut cache = self.lock();
@@ -293,7 +293,7 @@ impl IAMStoreSys {
         }
         let mut err = self.loadMappedPolicy(ctx, userOrGroup, userType, isGroup, &m).await;
         if let Err(e) = &err {
-            if errors::Is(e, &errNoSuchPolicy) {
+            if s3lite_errkit::has(e, &IamError::NoSuchPolicy) {
                 // This means that the policy mapping was deleted, so we update
                 // the cache.
                 m.Delete(userOrGroup);
@@ -310,7 +310,7 @@ impl IAMStoreSys {
     // children, policy, and group memberships in this node's cache.
     pub async fn UserDeletionNotificationHandler(&self, ctx: &Context, accessKey: &str) -> Result<()> {
         if accessKey == "" {
-            return Err(errInvalidArgument.clone_err());
+            return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
         let cache = self.rlock();
         let groups = cache.iamUserGroupMemberships.get(accessKey).cloned().unwrap_or_default().ToSlice();

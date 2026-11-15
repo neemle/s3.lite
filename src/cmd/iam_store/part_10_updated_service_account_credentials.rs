@@ -119,7 +119,7 @@ impl IAMStoreSys {
         }
 
         if !userExists {
-            return Err(errNoSuchUser.clone_err());
+            return Err(anyhow::Error::new(IamError::NoSuchUser));
         }
 
         Ok(tempAccounts)
@@ -197,7 +197,7 @@ impl IAMStoreSys {
         // It is not possible to update an STS account.
         if let Some(ui) = &ui {
             if ui.Credentials.IsTemp() {
-                return Err(errIAMActionNotAllowed.clone_err());
+                return Err(anyhow::Error::new(IamError::IAMActionNotAllowed));
             }
         }
 
@@ -230,8 +230,8 @@ impl IAMStoreSys {
             Ok(())
         })).await;
         if let Err(err) = r {
-            if errors::Is(&err, &errIAMIdentityGone) {
-                return Err(errNoSuchUser.clone_err());
+            if s3lite_errkit::has(&err, &IamRevisionError::IdentityGone) {
+                return Err(anyhow::Error::new(IamError::NoSuchUser));
             }
             return Err(err);
         }
@@ -272,7 +272,7 @@ impl IAMStoreSys {
         let mut userType = svcUser;
         if !cred.IsServiceAccount() {
             if !cred.IsTemp() {
-                return Err(errInvalidArgument.clone_err());
+                return Err(anyhow::Error::new(RequestError::InvalidArgument));
             }
             userType = stsUser;
         }
@@ -280,17 +280,17 @@ impl IAMStoreSys {
         let groups2 = groups.clone();
         let r = self.editStoredIdentity(ctx, &mut cache, &cred.AccessKey, userType, Box::new(move |stored: &mut UserIdentity| -> Result<()> {
             if stored.Credentials.ParentUser != parentUser || stored.Credentials.IsExpired() {
-                return Err(errIAMIdentityGone.clone_err());
+                return Err(anyhow::Error::new(IamRevisionError::IdentityGone));
             }
             if set::CreateStringSet(stored.Credentials.Groups.clone()).Equals(set::CreateStringSet(groups2.clone())) {
-                return Err(errIAMIdentityUnchanged.clone_err());
+                return Err(anyhow::Error::new(IamRevisionError::IdentityUnchanged));
             }
             stored.Credentials.Groups = groups2.clone();
             Ok(())
         })).await;
         match r {
             Err(err) => {
-                if errors::Is(&err, &errIAMIdentityGone) || errors::Is(&err, &errIAMStaleUpdate) {
+                if s3lite_errkit::has(&err, &IamRevisionError::IdentityGone) || s3lite_errkit::has(&err, &IamRevisionError::StaleUpdate) {
                     return Ok(false);
                 }
                 Err(err)
@@ -302,16 +302,16 @@ impl IAMStoreSys {
     // editStoredIdentity applies edit to identity accessKey of userType as it
     // is stored now, under its revision lock (see iamIdentityEdit), and caches
     // the result. The caller holds the cache lock. When the identity is absent
-    // or deleted in storage, or edit returns errIAMIdentityGone because it is
-    // no longer the identity the edit addressed, errIAMIdentityGone is
+    // or deleted in storage, or edit returns IamRevisionError::IdentityGone because it is
+    // no longer the identity the edit addressed, IamRevisionError::IdentityGone is
     // returned; a replicated edit older than what is stored returns
-    // errIAMStaleUpdate. Either way storage holds something else than the
+    // IamRevisionError::StaleUpdate. Either way storage holds something else than the
     // cached copy, which is dropped, so a lookup loads what is stored.
     pub async fn editStoredIdentity(&self, ctx: &Context, cache: &mut iamWriteGuard<'_>, accessKey: &str, userType: IAMUserType, edit: Box<dyn Fn(&mut UserIdentity) -> Result<()> + Send + Sync>) -> Result<(UserIdentity, bool)> {
         let mut op = iamIdentityEdit { UserIdentity: UserIdentity::default(), accessKey: accessKey.to_string(), edit: edit, unchanged: false };
         let err = self.saveIAMRevision(ctx, cache, iamRevisionTarget { path: &getUserIdentityPath(accessKey, userType), opts: vec![] }, &mut op).await;
         if let Err(e) = &err {
-            if errors::Is(e, &errIAMIdentityGone) || errors::Is(e, &errIAMStaleUpdate) {
+            if s3lite_errkit::has(e, &IamRevisionError::IdentityGone) || s3lite_errkit::has(e, &IamRevisionError::StaleUpdate) {
                 // Storage holds something else than the cached copy: drop it.
                 self.forgetCachedIdentity(cache, accessKey, userType);
             }

@@ -174,7 +174,7 @@ impl objectAPIHandlers {
             // is empty for 'x-amz-copy-source-range'
             let ok = r.Header.contains_key(xhttp::AmzCopySourceRange);
             if ok {
-                parseRangeErr = Some(errInvalidRange.clone_err());
+                parseRangeErr = Some(anyhow::Error::new(RequestError::InvalidRange));
             }
         }
 

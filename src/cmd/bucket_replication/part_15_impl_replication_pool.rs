@@ -46,7 +46,7 @@ impl ReplicationPool {
     pub fn initResync(self: &Arc<Self>, ctx: &Context, buckets: Vec<String>, objAPI: Option<Arc<dyn ObjectLayer>>) -> Result<()> {
         let p = self;
         let objAPI = match objAPI {
-            None => return Err(errServerNotInitialized.clone_err()),
+            None => return Err(anyhow::Error::new(PeerError::ServerNotInitialized)),
             Some(o) => o,
         };
         // Load bucket metadata sys in background
@@ -137,7 +137,7 @@ pub async fn loadBucketResyncMetadata(ctx: &Context, bucket: &str, objAPI: Arc<d
     let data = match readConfig(&GlobalContext, &objAPI, &pathJoin(&[&resyncDirPath, resyncFileName])).await {
         Ok(data) => data,
         Err(err) => {
-            if !errors::Is(&err, &errConfigNotFound) {
+            if !s3lite_errkit::has(&err, &ConfigError::NotFound) {
                 return Err(err);
             }
             Vec::new()

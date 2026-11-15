@@ -45,7 +45,7 @@ impl xlMetaV2 {
             let htype = x.versions[i].header.Type;
             if htype == LegacyType || htype == DeleteType {
                 if x.versions[i].header.VersionID == uv {
-                    return Err(errMethodNotAllowed.clone().into());
+                    return Err(RequestError::MethodNotAllowed.into());
                 }
             } else if htype == ObjectType {
                 if x.versions[i].header.VersionID == uv {

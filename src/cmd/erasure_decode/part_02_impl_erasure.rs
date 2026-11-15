@@ -15,10 +15,10 @@ impl Erasure {
     pub async fn Decode(&self, ctx: &Context, writer: &mut dyn io::Writer, readers: Vec<Option<ReaderAtShared>>, offset: i64, length: i64, totalLength: i64, prefer: &[bool]) -> (i64, Option<Error>) {
         let mut derr: Option<Error> = None;
         if offset < 0 || length < 0 {
-            return (-1, Some(errInvalidArgument.clone().into()));
+            return (-1, Some(RequestError::InvalidArgument.into()));
         }
         if offset + length > totalLength {
-            return (-1, Some(errInvalidArgument.clone().into()));
+            return (-1, Some(RequestError::InvalidArgument.into()));
         }
 
         if length == 0 {
@@ -109,7 +109,7 @@ impl Erasure {
     pub async fn Heal(&self, ctx: &Context, writers: &mut Vec<Option<Box<dyn io::Writer>>>, readers: Vec<Option<ReaderAtShared>>, totalLength: i64, prefer: &[bool]) -> Result<()> {
         let mut derr: Option<Error> = None;
         if writers.len() != self.parityBlocks + self.dataBlocks {
-            return Err(errInvalidArgument.clone().into());
+            return Err(RequestError::InvalidArgument.into());
         }
 
         let nreaders = readers.len();

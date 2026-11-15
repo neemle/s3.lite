@@ -287,7 +287,7 @@ impl TierConfigMgr {
         let newConfig = match newConfig {
             Ok(c) => c,
             Err(err) => {
-                if errors::Is(&err, &errConfigNotFound) {
+                if s3lite_errkit::has(&err, &ConfigError::NotFound) {
                     // nothing to reload
                     // To maintain the invariance that lastRefreshedAt records the
                     // timestamp of last successful refresh
@@ -312,7 +312,7 @@ impl TierConfigMgr {
 
     // Save saves tier configuration onto objAPI
     pub async fn Save(&self, ctx: &Context, objAPI: &dyn ObjectLayer) -> Result<()> {
-        // if objAPI == nil { return errServerNotInitialized } -- &dyn is never nil in Rust
+        // if objAPI == nil { return PeerError::ServerNotInitialized } -- &dyn is never nil in Rust
 
         let (pr, opts) = globalTierConfigMgr.configReader(ctx).await?;
 

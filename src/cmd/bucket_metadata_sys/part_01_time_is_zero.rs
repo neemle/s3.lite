@@ -147,12 +147,12 @@ impl BucketMetadataSys {
         let mut result = bucketMetadataUpdate::default();
         let objAPI = newObjectLayerFn();
         if objAPI.is_none() {
-            return (result, Some(errServerNotInitialized.clone().into()));
+            return (result, Some(PeerError::ServerNotInitialized.into()));
         }
         let objAPI = objAPI.unwrap();
 
         if isSysMetaBucketName(bucket) {
-            return (result, Some(errInvalidArgument.clone().into()));
+            return (result, Some(RequestError::InvalidArgument.into()));
         }
         // Load deletions without parsed caches (notably quota), and compare the
         // six replicated fields against the raw document under the same lock.
@@ -255,12 +255,12 @@ impl BucketMetadataSys {
     pub async fn save(&self, ctx: &Context, mut meta: BucketMetadata) -> Result<()> {
         let objAPI = newObjectLayerFn();
         if objAPI.is_none() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
         let objAPI = objAPI.unwrap();
 
         if isSysMetaBucketName(&meta.Name) {
-            return Err(errInvalidArgument.clone().into());
+            return Err(RequestError::InvalidArgument.into());
         }
 
         self.saveMetadata(ctx, &objAPI, &mut meta).await?;

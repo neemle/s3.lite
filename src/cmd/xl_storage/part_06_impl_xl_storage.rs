@@ -136,7 +136,7 @@ impl xlStorage {
     pub async fn UpdateMetadata(&self, ctx: &Context, volume: &str, path: &str, fi: FileInfo, opts: UpdateMetadataOpts) -> Result<()> {
         let s = self;
         if fi.Metadata.len() == 0 {
-            return Err(errInvalidArgument.into());
+            return Err(RequestError::InvalidArgument.into());
         }
 
         let volumeDir = s.getVolDir(volume)?;

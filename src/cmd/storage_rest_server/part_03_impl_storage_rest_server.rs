@@ -162,7 +162,7 @@ impl storageRESTServer {
             Ok(n) => n,
         };
         if offset < 0 || length < 0 {
-            self.writeErrorResponse(&w, errInvalidArgument.into());
+            self.writeErrorResponse(&w, RequestError::InvalidArgument.into());
             return;
         }
         let mut verifier: Option<BitrotVerifier> = None;
@@ -184,7 +184,7 @@ impl storageRESTServer {
         // ceiling is provably not a real read. This bounds the reservation at what
         // normal operation already reaches; it does not make GiB-scale reads free.
         if (length as i64) > maxReadFileLength {
-            self.writeErrorResponse(&w, errInvalidArgument.into());
+            self.writeErrorResponse(&w, RequestError::InvalidArgument.into());
             return;
         }
 
@@ -309,7 +309,7 @@ impl storageRESTServer {
         };
 
         if totalVersions < 0 {
-            self.writeErrorResponse(&w, errInvalidArgument.into());
+            self.writeErrorResponse(&w, RequestError::InvalidArgument.into());
             return;
         }
 

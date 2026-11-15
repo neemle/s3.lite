@@ -10,7 +10,7 @@ use crate::domain::kernel::pathx;
 // create in between we can simply retry the operation.
 pub fn removeAll(dirPath: &str) -> Result<()> {
     if dirPath == "" {
-        return Err(errInvalidArgument.clone_err());
+        return Err(anyhow::Error::new(RequestError::InvalidArgument));
     }
 
     checkPathLength(dirPath)?;
@@ -57,7 +57,7 @@ pub fn reliableRemoveAll(dirPath: &str) -> Result<()> {
 // delete in between we can simply retry the operation.
 pub fn mkdirAll(dirPath: &str, mode: FileMode, baseDir: &str) -> Result<()> {
     if dirPath == "" {
-        return Err(errInvalidArgument.clone_err());
+        return Err(anyhow::Error::new(RequestError::InvalidArgument));
     }
 
     checkPathLength(dirPath)?;
@@ -159,7 +159,7 @@ pub fn reliableMkdirAll(dirPath: &str, mode: FileMode, baseDir: &str) -> Result<
 // the operation.
 pub fn renameAll(srcFilePath: &str, dstFilePath: &str, baseDir: &str) -> Result<()> {
     if srcFilePath == "" || dstFilePath == "" {
-        return Err(errInvalidArgument.clone_err());
+        return Err(anyhow::Error::new(RequestError::InvalidArgument));
     }
 
     checkPathLength(srcFilePath)?;

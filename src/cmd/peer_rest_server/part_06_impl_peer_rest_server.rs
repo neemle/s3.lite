@@ -28,7 +28,7 @@ impl peerRESTServer {
         let info = VolInfo::default();
         let bucket = mss.Get(peerS3Bucket);
         if isSysMetaBucket(&bucket) {
-            return (info, grid::NewRemoteErr(Some(&errInvalidArgument.clone_err())));
+            return (info, grid::NewRemoteErr(Some(&anyhow::Error::new(RequestError::InvalidArgument))));
         }
 
         let bucketDeleted = mss.Get(peerS3BucketDeleted) == "true";
@@ -56,7 +56,7 @@ impl peerRESTServer {
         let np = grid::NoPayload::default();
         let bucket = mss.Get(peerS3Bucket);
         if isSysMetaBucket(&bucket) {
-            return (np, grid::NewRemoteErr(Some(&errInvalidArgument.clone_err())));
+            return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(RequestError::InvalidArgument))));
         }
 
         let forceDelete = mss.Get(peerS3BucketForceDelete) == "true";
@@ -76,7 +76,7 @@ impl peerRESTServer {
         let np = grid::NoPayload::default();
         let bucket = mss.Get(peerS3Bucket);
         if isSysMetaBucket(&bucket) {
-            return (np, grid::NewRemoteErr(Some(&errInvalidArgument.clone_err())));
+            return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(RequestError::InvalidArgument))));
         }
 
         let forceCreate = mss.Get(peerS3BucketForceCreate) == "true";

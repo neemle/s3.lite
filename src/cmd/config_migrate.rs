@@ -77,7 +77,7 @@ pub async fn readConfigWithoutMigrate(ctx: &Context, objAPI: &dyn ObjectLayer) -
             Ok(d) => d,
             Err(e) => {
                 // when config.json is not found, then we freshly initialize.
-                if errors::Is(&e, &errConfigNotFound) {
+                if s3lite_errkit::has(&e, &ConfigError::NotFound) {
                     newServerCfg!();
                 }
                 return Err(e);

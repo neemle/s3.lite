@@ -30,14 +30,14 @@ use super::*;
 pub async fn getPoolsInfo(ctx: &Context, allDisks: &[madmin::Disk]) -> Result<HashMap<i64, HashMap<i64, madmin::ErasureSetInfo>>> {
     let objectAPI = newObjectLayerFn();
     if objectAPI.is_none() {
-        return Err(OwnedErr(&errServerNotInitialized));
+        return Err(OwnedErr(&PeerError::ServerNotInitialized));
     }
     let objectAPI = objectAPI.unwrap();
 
     // TODO(port): type assertion objectAPI.(*erasureServerPools)
     let z = objectAPI.as_any().downcast_ref::<erasureServerPools>();
     if z.is_none() {
-        return Err(OwnedErr(&errServerNotInitialized));
+        return Err(OwnedErr(&PeerError::ServerNotInitialized));
     }
     let z = z.unwrap();
 

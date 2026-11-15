@@ -256,3 +256,26 @@ pub fn OwnedErr<T: ErrCopy + ?Sized>(e: &T) -> Error {
 pub fn OwnedErrOpt<T: ErrCopy>(e: &Option<T>) -> Option<Error> {
     e.as_ref().map(|e| e.copy_err())
 }
+
+/// Makes a typed (cloneable) error enum usable where Go passes `error` values around: `OwnedErr(&e)`, `copy_err`,
+/// and `toAdminAPIErr(&e)` keep the concrete type, so `s3lite_errkit::has` still finds it on the copy.
+#[macro_export]
+macro_rules! typed_error_copy {
+    ($($t:ty),+ $(,)?) => {$(
+        impl $crate::vendor::errors::ErrCopy for $t {
+            fn copy_err(&self) -> $crate::prelude::Error {
+                $crate::prelude::Error::new(self.clone())
+            }
+        }
+        impl $crate::vendor::errors::IntoOwnedErr for $t {
+            fn into_owned_err(self) -> $crate::prelude::Error {
+                $crate::prelude::Error::new(self)
+            }
+        }
+        impl $crate::vendor::errors::IntoOwnedErr for &$t {
+            fn into_owned_err(self) -> $crate::prelude::Error {
+                $crate::prelude::Error::new(self.clone())
+            }
+        }
+    )+};
+}

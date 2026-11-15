@@ -161,11 +161,11 @@ impl iamMappingLoader for unreadTagMappings {
     }
 
     async fn loadMappedPolicy(&self, _ctx: &Context, _name: &str, _userType: IAMUserType, _isGroup: bool, _m: &xsync::MapOf<String, MappedPolicy>) -> Result<()> {
-        Err(errNoSuchPolicy.clone().into())
+        Err(IamError::NoSuchPolicy.into())
     }
 
     async fn loadGroup(&self, _ctx: &Context, _name: &str, _m: &mut HashMap<String, GroupInfo>) -> Result<()> {
-        Err(errNoSuchGroup.clone().into())
+        Err(IamError::NoSuchGroup.into())
     }
 }
 

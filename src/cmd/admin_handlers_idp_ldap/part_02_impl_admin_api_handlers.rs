@@ -74,7 +74,7 @@ impl adminAPIHandlers {
             }
         };
         if dnResult.is_none() {
-            writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, errNoSuchUser.clone_err()), &r.URL);
+            writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, anyhow::Error::new(IamError::NoSuchUser)), &r.URL);
             return;
         }
         let dnResult = dnResult.unwrap();

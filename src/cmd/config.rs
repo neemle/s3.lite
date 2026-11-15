@@ -119,7 +119,7 @@ pub async fn readServerConfig(ctx: &Context, objAPI: &dyn ObjectLayer, data: &[u
         data = match readConfig(ctx, &objAPI, &configFile).await {
             Ok(d) => d,
             Err(err) => {
-                if errors::Is(&err, &errConfigNotFound) {
+                if s3lite_errkit::has(&err, &ConfigError::NotFound) {
                     lookupConfigs(&mut srvCfg, Some(objAPI)).await;
                     return Ok(srvCfg);
                 }
@@ -151,7 +151,7 @@ impl ConfigSys {
     /// Init - initializes config system from config.json.
     pub async fn Init(&self, objAPI: Option<&dyn ObjectLayer>) -> Result<()> {
         let objAPI = match objAPI {
-            None => return Err(errInvalidArgument.clone().into()),
+            None => return Err(RequestError::InvalidArgument.into()),
             Some(o) => o,
         };
 
@@ -169,7 +169,7 @@ pub async fn initConfig(objAPI: Option<&dyn ObjectLayer>) -> Result<()> {
     bootstrapTraceMsg("load the configuration");
     let res: Result<()> = async {
         let objAPI = match objAPI {
-            None => return Err(errServerNotInitialized.clone().into()),
+            None => return Err(PeerError::ServerNotInitialized.into()),
             Some(o) => o,
         };
 

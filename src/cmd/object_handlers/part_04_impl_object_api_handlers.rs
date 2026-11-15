@@ -125,10 +125,10 @@ impl objectAPIHandlers {
                 Ok(v) => { rs = Some(v); }
                 Err(err) => {
                     rs = None;
-                    // Handle only errInvalidRange. Ignore other
+                    // Handle only RequestError::InvalidRange. Ignore other
                     // parse error and treat it as regular Get
                     // request like Amazon S3.
-                    if errors::Is(&err, &errInvalidRange) {
+                    if s3lite_errkit::has(&err, &RequestError::InvalidRange) {
                         writeErrorResponseHeadersOnly(w, errorCodes.ToAPIErr(ErrInvalidRange));
                         return;
                     }

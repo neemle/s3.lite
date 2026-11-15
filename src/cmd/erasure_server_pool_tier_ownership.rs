@@ -51,7 +51,7 @@ pub fn tierOwnershipUnavailable(bucket: &str, object: &str, err: Error) -> Error
         InsufficientReadQuorum {
             Bucket: bucket.to_string(),
             Object: decodeDirObject(object),
-            Err: Some(errErasureReadQuorum.clone_err()),
+            Err: Some(anyhow::Error::new(ErasureError::ReadQuorum)),
             Type: RQInconsistentMeta,
         }
     )

@@ -45,7 +45,7 @@ pub fn marshalServiceAccountPolicy(sp: Option<&policy::Policy>) -> Result<Option
     }
     let buf = serde_json::to_vec(&p)?;
     if buf.len() > maxSVCSessionPolicySize {
-        return Err(errSessionPolicyTooLarge.clone().into());
+        return Err(IamError::SessionPolicyTooLarge.into());
     }
     Ok(Some(buf))
 }
@@ -55,11 +55,11 @@ impl IAMSys {
     pub async fn NewServiceAccount(&self, ctx: &Context, parentUser: &str, groups: Vec<String>, opts: newServiceAccountOpts) -> Result<(auth::Credentials, crate::domain::kernel::gotime::Time)> {
         use base64::Engine;
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         if parentUser == "" {
-            return Err(errInvalidArgument.clone().into());
+            return Err(RequestError::InvalidArgument.into());
         }
 
         if opts.accessKey.len() > 0 && opts.secretKey.len() == 0 {
@@ -74,10 +74,10 @@ impl IAMSys {
         // found newly requested service account, to be same as
         // parentUser, reject such operations.
         if parentUser == opts.accessKey {
-            return Err(errIAMActionNotAllowed.clone().into());
+            return Err(IamError::IAMActionNotAllowed.into());
         }
         if siteReplicatorSvcAcc == opts.accessKey && !opts.allowSiteReplicatorAccount {
-            return Err(errIAMActionNotAllowed.clone().into());
+            return Err(IamError::IAMActionNotAllowed.into());
         }
         let mut m: serde_json::Map<String, serde_json::Value> = serde_json::Map::new();
         m.insert(parentClaim.to_string(), serde_json::Value::String(parentUser.to_string()));
@@ -149,7 +149,7 @@ impl IAMSys {
         } else if opts.status == auth::AccountOff || opts.status == madmin::AccountDisabled.to_string() {
             cred.Status = auth::AccountOff.to_string();
         } else {
-            return Err(errInvalidArgument.clone().into());
+            return Err(RequestError::InvalidArgument.into());
         }
         cred.Name = opts.name.clone();
         cred.Description = opts.description.clone();
@@ -184,7 +184,7 @@ impl IAMSys {
     // UpdateServiceAccount - edit a service account
     pub async fn UpdateServiceAccount(&self, ctx: &Context, accessKey: &str, opts: updateServiceAccountOpts) -> Result<crate::domain::kernel::gotime::Time> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         let updatedAt = self.store().UpdateServiceAccount(ctx, accessKey, opts).await?;
@@ -196,7 +196,7 @@ impl IAMSys {
     // ListServiceAccounts - lists all service accounts associated to a specific user
     pub async fn ListServiceAccounts(&self, ctx: &Context, accessKey: &str) -> Result<Vec<auth::Credentials>> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         tokio::select! {
@@ -212,7 +212,7 @@ impl IAMSys {
     // ListTempAccounts - lists all temporary service accounts associated to a specific user
     pub async fn ListTempAccounts(&self, ctx: &Context, accessKey: &str) -> Result<Vec<UserIdentity>> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         tokio::select! {
@@ -228,7 +228,7 @@ impl IAMSys {
     // ListSTSAccounts - lists all STS accounts associated to a specific user
     pub async fn ListSTSAccounts(&self, ctx: &Context, accessKey: &str) -> Result<Vec<auth::Credentials>> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         tokio::select! {
@@ -244,7 +244,7 @@ impl IAMSys {
     // ListAllAccessKeys - lists all access keys (sts/service accounts)
     pub async fn ListAllAccessKeys(&self, ctx: &Context) -> Result<Vec<auth::Credentials>> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         tokio::select! {
@@ -270,14 +270,14 @@ impl IAMSys {
         let (sa, jwtClaims) = match self.getAccountWithClaims(ctx, accessKey).await {
             Ok(v) => v,
             Err(err) => {
-                if err.to_string() == errNoSuchAccount.to_string() {
-                    return Err(errNoSuchServiceAccount.clone().into());
+                if err.to_string() == IamError::NoSuchAccount.to_string() {
+                    return Err(IamError::NoSuchServiceAccount.into());
                 }
                 return Err(err);
             }
         };
         if !sa.Credentials.IsServiceAccount() {
-            return Err(errNoSuchServiceAccount.clone().into());
+            return Err(IamError::NoSuchServiceAccount.into());
         }
 
         let embeddedPolicy = embeddedServiceAccountPolicy(&jwtClaims)?;

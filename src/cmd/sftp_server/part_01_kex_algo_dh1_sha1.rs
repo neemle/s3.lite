@@ -172,7 +172,7 @@ pub async fn authenticateSSHConnection(c: &dyn ssh::ConnMetadata, key: Option<Ar
     let iamSys = globalIAMSys.read().clone().unwrap();
     let (ui, ok) = iamSys.GetUser(&context::Background(), &user).await;
     if !ok {
-        return Err(errNoSuchUser.clone().into());
+        return Err(IamError::NoSuchUser.into());
     }
 
     if globalSFTPTrustedCAPubkey.read().is_some() && pass.is_none() {
@@ -230,7 +230,7 @@ pub async fn processLDAPAuthentication(key: Option<Arc<dyn ssh::PublicKey>>, pas
                 }));
             }
             Err(err) => {
-                if !errors::Is(&err, &errNoSuchServiceAccount) {
+                if !s3lite_errkit::has(&err, &IamError::NoSuchServiceAccount) {
                     return Err(err);
                 }
             }
@@ -247,7 +247,7 @@ pub async fn processLDAPAuthentication(key: Option<Arc<dyn ssh::PublicKey>>, pas
 
     let lookupResult = match lookupResult {
         Some(l) => l,
-        None => return Err(errNoSuchUser.clone().into()),
+        None => return Err(IamError::NoSuchUser.into()),
     };
 
     let ldapPolicies = globalIAMSys.read().clone().unwrap().PolicyDBGet(&lookupResult.NormDN, &targetGroups).await?;
@@ -341,14 +341,14 @@ pub fn validateClientKeyIsTrusted(c: &dyn ssh::ConnMetadata, clientKey: Arc<dyn 
     let cert = match clientKey.as_certificate() {
         Some(cert) => cert,
         None => {
-            return Err(errSftpPublicKeyWithoutCert.clone().into());
+            return Err(SftpAuthError::SftpPublicKeyWithoutCert.into());
         }
     };
 
     // ssh.CheckCert called by ssh.Authenticate accepts certificates
     // with empty principles list so we block those in here.
     if cert.ValidPrincipals.len() == 0 {
-        return Err(errSftpCertWithoutPrincipals.clone().into());
+        return Err(SftpAuthError::SftpCertWithoutPrincipals.into());
     }
 
     // Verify that certificate provided by user is issued by trusted CA,

@@ -33,7 +33,7 @@ pub async fn applyBucketCORSMetadata(
     local: bool,
 ) -> Result<crate::domain::kernel::gotime::Time> {
     if bucket == "" || (configData.is_some() && configData.as_ref().unwrap().len() == 0) {
-        return Err(sentinel!(errInvalidArgument));
+        return Err(sentinel!(RequestError::InvalidArgument));
     }
     validateCORSReplicationPayload(configData.as_deref())?;
 
@@ -96,7 +96,7 @@ impl SiteReplicationSys {
         };
 
         if bucket == "" || timeIsZero(&updatedAt) {
-            return Err(wrapSRErr(sentinel!(errInvalidArgument)).into());
+            return Err(wrapSRErr(sentinel!(RequestError::InvalidArgument)).into());
         }
 
         let configData = match decodeCORSReplicationPayload(corsConfig.as_deref()) {

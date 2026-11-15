@@ -230,7 +230,7 @@ impl SiteReplicationSys {
                 // this one.
                 let mut stored: HashMap<String, UserIdentity> = HashMap::with_capacity(1);
                 if let Err(err) = store.IAMStorageAPI.loadUser(ctx, &key, svcUser, &mut stored).await {
-                    if !errors::Is(&err, &errNoSuchUser) {
+                    if !s3lite_errkit::has(&err, &IamError::NoSuchUser) {
                         return (out, Err(err));
                     }
                 }
@@ -247,11 +247,11 @@ impl SiteReplicationSys {
                             err = extractJWTClaims(&raw).map(|_| ());
                         }
                         if let Err(err) = err {
-                            if !errors::Is(&err, &errConfigNotFound) {
+                            if !s3lite_errkit::has(&err, &ConfigError::NotFound) {
                                 return (out, Err(err));
                             }
                         }
-                        return (out, Err(errIAMStaleUpdate.clone_err()));
+                        return (out, Err(anyhow::Error::new(IamRevisionError::StaleUpdate)));
                     }
                 };
                 let snapshot = match serviceAccountSnapshot(u.clone()) {
@@ -273,7 +273,7 @@ impl SiteReplicationSys {
             // The matching persisted snapshot carries member grant times. If a
             // later write won before sending, propagate that whole newer state.
             if gi.Deleted {
-                return (out, Err(errIAMStaleUpdate.clone_err()));
+                return (out, Err(anyhow::Error::new(IamRevisionError::StaleUpdate)));
             }
             out.UpdatedAt = gi.UpdatedAt.clone();
             out.RevokedBefore = gi.RevokedBefore.clone();
@@ -312,7 +312,7 @@ impl SiteReplicationSys {
                 out.UpdatedAt = r.RevokedBefore.clone();
             } else if !iamUser.IsDeleteReq {
                 if r.Deleted || r.timestamp().After(&item.UpdatedAt) {
-                    return (out, Err(errIAMStaleUpdate.clone_err()));
+                    return (out, Err(anyhow::Error::new(IamRevisionError::StaleUpdate)));
                 }
                 out.RevokedBefore = r.RevokedBefore.clone();
             }
@@ -333,7 +333,7 @@ pub async fn applyIAMReplicationItem(ctx: &Context, item: iamReplicationItem) ->
     }
     if !item.RevokedBefore.IsZero() {
         if item.RevokedBefore.After(&item.UpdatedAt) {
-            return Err(errSRInvalidRequest(errInvalidArgument.clone_err()));
+            return Err(errSRInvalidRequest(anyhow::Error::new(RequestError::InvalidArgument)));
         }
         ctx = context::WithValue(&ctx, iamRecordBoundaryKey {}, item.RevokedBefore.clone());
     }
@@ -341,7 +341,7 @@ pub async fn applyIAMReplicationItem(ctx: &Context, item: iamReplicationItem) ->
     let ty = item.Type.as_str();
     if ty == iamSTSDeleteType {
         if item.Name == "" || item.Name.contains(|c| c == '/' || c == '\\') || item.UpdatedAt.IsZero() {
-            return Err(errSRInvalidRequest(errInvalidArgument.clone_err()));
+            return Err(errSRInvalidRequest(anyhow::Error::new(RequestError::InvalidArgument)));
         }
         if let Err(err) = iamSys.store().revokeTempUser(&withIAMReplicationTime(&ctx, item.UpdatedAt.clone()), &item.Name, item.STSExpiresAt.clone()).await {
             return Err(iamReplicationError(err).unwrap_or_else(|| anyhow!(""))); // TODO(port): Go returns nil when iamReplicationError yields nil
@@ -350,7 +350,7 @@ pub async fn applyIAMReplicationItem(ctx: &Context, item: iamReplicationItem) ->
         return Ok(());
     } else if ty == iamUserBoundaryType {
         if item.UserRevocation.is_none() || item.UserRevocation.as_ref().unwrap().User == "" || item.UserRevocation.as_ref().unwrap().Before.IsZero() {
-            return Err(errSRInvalidRequest(errInvalidArgument.clone_err()));
+            return Err(errSRInvalidRequest(anyhow::Error::new(RequestError::InvalidArgument)));
         }
         let ur = item.UserRevocation.as_ref().unwrap();
         return match iamSys.DeleteUser(&withIAMReplicationTime(&ctx, ur.Before.clone()), &ur.User, true).await {
@@ -359,7 +359,7 @@ pub async fn applyIAMReplicationItem(ctx: &Context, item: iamReplicationItem) ->
         };
     } else if ty == iamGroupBoundaryType {
         if item.GroupRevocation.is_none() || item.GroupRevocation.as_ref().unwrap().Group == "" || item.GroupRevocation.as_ref().unwrap().Before.IsZero() {
-            return Err(errSRInvalidRequest(errInvalidArgument.clone_err()));
+            return Err(errSRInvalidRequest(anyhow::Error::new(RequestError::InvalidArgument)));
         }
         let gr = item.GroupRevocation.as_ref().unwrap();
         return match iamSys.RemoveUsersFromGroup(&withIAMReplicationTime(&ctx, gr.Before.clone()), &gr.Group, Vec::new()).await.1 {
@@ -386,6 +386,6 @@ pub async fn applyIAMReplicationItem(ctx: &Context, item: iamReplicationItem) ->
     } else if ty == madmin::SRIAMItemGroupInfo {
         return globalSiteReplicationSys.PeerGroupInfoChangeHandler(item.GroupInfo.clone(), item.UpdatedAt.clone()).await;
     } else {
-        return Err(errSRInvalidRequest(errInvalidArgument.clone_err()));
+        return Err(errSRInvalidRequest(anyhow::Error::new(RequestError::InvalidArgument)));
     }
 }

@@ -72,7 +72,7 @@ impl IAMSys {
     // (because the policy association is made via policy-set API).
     pub async fn SetTempUser(&self, ctx: &Context, accessKey: &str, cred: auth::Credentials, policyName: &str) -> Result<crate::domain::kernel::gotime::Time> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         let mut policyName = policyName.to_string();
@@ -91,7 +91,7 @@ impl IAMSys {
     // ListBucketUsers - list all users who can access this 'bucket'
     pub async fn ListBucketUsers(&self, ctx: &Context, bucket: &str) -> Result<HashMap<String, madmin::UserInfo>> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         tokio::select! {
@@ -107,7 +107,7 @@ impl IAMSys {
     // ListUsers - list all users.
     pub async fn ListUsers(&self, ctx: &Context) -> Result<HashMap<String, madmin::UserInfo>> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
         tokio::select! {
             _ = self.configLoaded.cancelled() => {
@@ -122,11 +122,11 @@ impl IAMSys {
     // ListLDAPUsers - list LDAP users which has
     pub async fn ListLDAPUsers(&self, ctx: &Context) -> Result<HashMap<String, madmin::UserInfo>> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         if *self.usersSysType.read() != LDAPUsersSysType {
-            return Err(errIAMActionNotAllowed.clone().into());
+            return Err(IamError::IAMActionNotAllowed.into());
         }
 
         tokio::select! {
@@ -209,11 +209,11 @@ impl IAMSys {
     // QueryLDAPPolicyEntities - queries policy associations for LDAP users/groups/policies.
     pub async fn QueryLDAPPolicyEntities(&self, ctx: &Context, q: madmin::PolicyEntitiesQuery) -> Result<madmin::PolicyEntitiesResult> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         if !self.LDAPConfig.read().Enabled() {
-            return Err(errIAMActionNotAllowed.clone().into());
+            return Err(IamError::IAMActionNotAllowed.into());
         }
 
         tokio::select! {
@@ -235,12 +235,12 @@ impl IAMSys {
     // IsTempUser - returns if given key is a temporary user and parent user.
     pub fn IsTempUser(&self, name: &str) -> Result<(bool, String)> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         let (u, found) = self.store().GetUser(name);
         if !found {
-            return Err(errNoSuchUser.clone().into());
+            return Err(IamError::NoSuchUser.into());
         }
         let cred = u.Credentials;
         if cred.IsTemp() {
@@ -253,12 +253,12 @@ impl IAMSys {
     // IsServiceAccount - returns if given key is a service account
     pub fn IsServiceAccount(&self, name: &str) -> Result<(bool, String)> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         let (u, found) = self.store().GetUser(name);
         if !found {
-            return Err(errNoSuchUser.clone().into());
+            return Err(IamError::NoSuchUser.into());
         }
         let cred = u.Credentials;
         if cred.IsServiceAccount() {
@@ -271,7 +271,7 @@ impl IAMSys {
     // GetUserInfo - get info on a user.
     pub async fn GetUserInfo(&self, ctx: &Context, name: &str) -> Result<madmin::UserInfo> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         let mut loadUserCalled = false;
@@ -282,7 +282,7 @@ impl IAMSys {
 
         let mut userInfo = self.store().GetUserInfo(name).await;
         if let Err(e) = &userInfo {
-            if errors::Is(e, &errNoSuchUser) && !loadUserCalled {
+            if s3lite_errkit::has(e, &IamError::NoSuchUser) && !loadUserCalled {
                 let _ = self.store().LoadUser(ctx, name).await; // Go ignores the returned error
                 userInfo = self.store().GetUserInfo(name).await;
             }
@@ -293,7 +293,7 @@ impl IAMSys {
     // QueryPolicyEntities - queries policy associations for builtin users/groups/policies.
     pub async fn QueryPolicyEntities(&self, ctx: &Context, q: madmin::PolicyEntitiesQuery) -> Result<madmin::PolicyEntitiesResult> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         tokio::select! {
@@ -317,11 +317,11 @@ impl IAMSys {
     // SetUserStatus - sets current user status, supports disabled or enabled.
     pub async fn SetUserStatus(&self, ctx: &Context, accessKey: &str, status: madmin::AccountStatus) -> Result<crate::domain::kernel::gotime::Time> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         if *self.usersSysType.read() != SrvUsersSysType {
-            return Err(errIAMActionNotAllowed.clone().into());
+            return Err(IamError::IAMActionNotAllowed.into());
         }
 
         let updatedAt = self.store().SetUserStatus(ctx, accessKey, status).await?;

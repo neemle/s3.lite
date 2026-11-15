@@ -110,7 +110,7 @@ impl adminAPIHandlers {
 
         let jobID = r.Form.Get("jobId");
         if jobID == "" {
-            writeErrorResponseJSON(&ctx, w, toAPIError(&ctx, &errInvalidArgument.clone().into()), &r.URL);
+            writeErrorResponseJSON(&ctx, w, toAPIError(&ctx, &RequestError::InvalidArgument.into()), &r.URL);
             return;
         }
 
@@ -173,7 +173,7 @@ impl adminAPIHandlers {
 
         let jobID = r.Form.Get("jobId");
         if jobID == "" {
-            writeErrorResponseJSON(&ctx, w, toAPIError(&ctx, &errInvalidArgument.clone().into()), &r.URL);
+            writeErrorResponseJSON(&ctx, w, toAPIError(&ctx, &RequestError::InvalidArgument.into()), &r.URL);
             return;
         }
 
@@ -308,7 +308,7 @@ impl adminAPIHandlers {
 
         let queued = match globalBatchJobPool.load_full() {
             Some(pool) => pool.queueJob(job.clone()),
-            None => Err(errInvalidArgument.clone().into()),
+            None => Err(RequestError::InvalidArgument.into()),
         };
         if let Err(err) = queued {
             // Admission failed (normally shutdown). Do not leave an unacknowledged
@@ -349,7 +349,7 @@ impl adminAPIHandlers {
 
         let jobID = r.Form.Get("id");
         if jobID == "" {
-            writeErrorResponseJSON(&ctx, w, toAPIError(&ctx, &errInvalidArgument.clone().into()), &r.URL);
+            writeErrorResponseJSON(&ctx, w, toAPIError(&ctx, &RequestError::InvalidArgument.into()), &r.URL);
             return;
         }
 
@@ -360,7 +360,7 @@ impl adminAPIHandlers {
 
         let canceled = match globalBatchJobPool.load_full() {
             Some(pool) => pool.canceler(&jobID, true),
-            None => Err(errInvalidArgument.clone().into()),
+            None => Err(RequestError::InvalidArgument.into()),
         };
         if let Err(err) = canceled {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErrWithErr(ErrInvalidRequest, Some(&err)), &r.URL);

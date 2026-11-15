@@ -7,14 +7,14 @@ use crate::vendor::context::Context;
 use crate::vendor::io;
 use crate::vendor::net_http as http;
 
-// errConfigNotFound lives in crate s3lite-etcd (re-exported by cmd::etcd).
+// ConfigError::NotFound lives in crate s3lite-etcd (re-exported by cmd::etcd).
 
 pub async fn readConfigWithMetadata(ctx: &Context, store: &dyn objectIO, configFile: &str, opts: ObjectOptions) -> Result<(Vec<u8>, ObjectInfo)> {
     let mut r = match store.GetObjectNInfo(ctx, sysMetaBucket, configFile, None, http::Header::default(), opts).await {
         Ok(r) => r,
         Err(err) => {
             if isErrObjectNotFound(&err) {
-                return Err(anyhow!("config file not found"));
+                return Err(anyhow::Error::new(ConfigError::NotFound));
             }
 
             return Err(err);
@@ -30,7 +30,7 @@ pub async fn readConfigWithMetadata(ctx: &Context, store: &dyn objectIO, configF
     };
     if buf.len() == 0 {
         let _ = r.Close(); // Go ignores the returned error
-        return Err(anyhow!("config file not found"));
+        return Err(anyhow::Error::new(ConfigError::NotFound));
     }
     let oi = r.ObjInfo.clone();
     let _ = r.Close(); // Go ignores the returned error
@@ -81,7 +81,7 @@ pub async fn deleteConfig(ctx: &Context, objAPI: &dyn objectDeleter, configFile:
     }).await;
     if let Err(err) = r {
         if isErrObjectNotFound(&err) {
-            return Err(anyhow!("config file not found"));
+            return Err(anyhow::Error::new(ConfigError::NotFound));
         }
         return Err(err);
     }
@@ -104,7 +104,7 @@ pub async fn checkConfig(ctx: &Context, objAPI: &dyn ObjectLayer, configFile: &s
     if let Err(err) = objAPI.GetObjectInfo(ctx, sysMetaBucket, configFile, ObjectOptions::default()).await {
         // Treat object not found as config not found.
         if isErrObjectNotFound(&err) {
-            return Err(anyhow!("config file not found"));
+            return Err(anyhow::Error::new(ConfigError::NotFound));
         }
 
         return Err(err);

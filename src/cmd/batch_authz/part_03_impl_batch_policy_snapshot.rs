@@ -120,7 +120,7 @@ impl IAMSys {
                         let mut loaded: HashMap<String, PolicyDoc> = HashMap::new();
                         let err = snap.loadPolicyDoc(name, &mut loaded).await;
                         if let Err(err) = err {
-                            if err.chain().any(|e| e.to_string() == errNoSuchPolicy.to_string()) {
+                            if err.chain().any(|e| e.to_string() == IamError::NoSuchPolicy.to_string()) {
                                 // Confirmed absent, as when a mapping still names a
                                 // deleted policy: it takes no part in the decision, as
                                 // in MergePolicies. Any other failure could hide a Deny.

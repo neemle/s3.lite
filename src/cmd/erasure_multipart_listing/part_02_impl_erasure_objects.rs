@@ -161,7 +161,7 @@ impl erasureObjects {
             // A successful scan must intersect every metadata read quorum, including
             // records left with R copies by a partially failed cancellation.
             if report.ScannedDrives < (self.setDriveCount as i64) / 2 + 1 && resultErr.is_none() {
-                resultErr = Some(toObjectErr(errErasureReadQuorum.into(), &[bucket]));
+                resultErr = Some(toObjectErr(ErasureError::ReadQuorum.into(), &[bucket]));
             }
             if resultErr.is_some() {
                 break 'body;

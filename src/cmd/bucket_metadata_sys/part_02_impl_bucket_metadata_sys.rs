@@ -43,12 +43,12 @@ impl BucketMetadataSys {
     pub async fn UpdateExpiryLCConfig(&self, ctx: &Context, bucket: &str, expLCConfig: Option<&str>, updatedAt: crate::domain::kernel::gotime::Time) -> Result<()> {
         let objAPI = newObjectLayerFn();
         if objAPI.is_none() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
         let objAPI = objAPI.unwrap();
 
         if isSysMetaBucketName(bucket) {
-            return Err(errInvalidArgument.clone().into());
+            return Err(RequestError::InvalidArgument.into());
         }
 
         let notifyCtx = ctx.clone();
@@ -78,7 +78,7 @@ impl BucketMetadataSys {
     }
 
     // Get metadata for a bucket.
-    // If no metadata exists errConfigNotFound is returned and a new metadata is returned.
+    // If no metadata exists ConfigError::NotFound is returned and a new metadata is returned.
     // Only a shallow copy is returned, so referenced data should not be modified,
     // but can be replaced atomically.
     //
@@ -90,14 +90,14 @@ impl BucketMetadataSys {
     // TODO(port): Go returns (meta, err) with both set; Rust returns (meta, Result<()>).
     pub fn Get(&self, bucket: &str) -> (BucketMetadata, Result<()>) {
         if isSysMetaBucketName(bucket) {
-            return (newBucketMetadata(bucket), Err(errConfigNotFound.clone().into()));
+            return (newBucketMetadata(bucket), Err(ConfigError::NotFound.into()));
         }
 
         let sys = self.RWMutex.read();
 
         let meta = sys.metadataMap.get(bucket);
         if meta.is_none() {
-            return (newBucketMetadata(bucket), Err(errConfigNotFound.clone().into()));
+            return (newBucketMetadata(bucket), Err(ConfigError::NotFound.into()));
         }
 
         (meta.unwrap().clone(), Ok(()))
@@ -108,7 +108,7 @@ impl BucketMetadataSys {
     pub async fn GetVersioningConfig(&self, bucket: &str) -> Result<(Option<Arc<versioning::Versioning>>, crate::domain::kernel::gotime::Time)> {
         let (meta, _, err) = self.GetConfig(&GlobalContext, bucket).await;
         if let Err(err) = err {
-            if errors::Is(&err, &errConfigNotFound) {
+            if s3lite_errkit::has(&err, &ConfigError::NotFound) {
                 return Ok((Some(Arc::new(versioning::Versioning { XMLNS: "http://s3.amazonaws.com/doc/2006-03-01/".to_string(), ..Default::default() })), meta.Created));
             }
             return Err(err);
@@ -120,7 +120,7 @@ impl BucketMetadataSys {
     pub async fn GetBucketPolicy(&self, bucket: &str) -> Result<(Arc<policy::BucketPolicy>, crate::domain::kernel::gotime::Time)> {
         let (meta, _, err) = self.GetConfig(&GlobalContext, bucket).await;
         if let Err(err) = err {
-            if errors::Is(&err, &errConfigNotFound) {
+            if s3lite_errkit::has(&err, &ConfigError::NotFound) {
                 return Err(BucketPolicyNotFound { Bucket: bucket.to_string(), ..Default::default() }.into());
             }
             return Err(err);
@@ -136,7 +136,7 @@ impl BucketMetadataSys {
     pub async fn GetTaggingConfig(&self, bucket: &str) -> Result<(Arc<tags::Tags>, crate::domain::kernel::gotime::Time)> {
         let (meta, _, err) = self.GetConfig(&GlobalContext, bucket).await;
         if let Err(err) = err {
-            if errors::Is(&err, &errConfigNotFound) {
+            if s3lite_errkit::has(&err, &ConfigError::NotFound) {
                 return Err(BucketTaggingNotFound { Bucket: bucket.to_string(), ..Default::default() }.into());
             }
             return Err(err);
@@ -152,7 +152,7 @@ impl BucketMetadataSys {
     pub async fn GetObjectLockConfig(&self, bucket: &str) -> Result<(Arc<objectlock::Config>, crate::domain::kernel::gotime::Time)> {
         let (meta, _, err) = self.GetConfig(&GlobalContext, bucket).await;
         if let Err(err) = err {
-            if errors::Is(&err, &errConfigNotFound) {
+            if s3lite_errkit::has(&err, &ConfigError::NotFound) {
                 return Err(BucketObjectLockConfigNotFound { Bucket: bucket.to_string(), ..Default::default() }.into());
             }
             return Err(err);
@@ -168,7 +168,7 @@ impl BucketMetadataSys {
     pub async fn GetLifecycleConfig(&self, bucket: &str) -> Result<(Arc<lifecycle::Lifecycle>, crate::domain::kernel::gotime::Time)> {
         let (meta, _, err) = self.GetConfig(&GlobalContext, bucket).await;
         if let Err(err) = err {
-            if errors::Is(&err, &errConfigNotFound) {
+            if s3lite_errkit::has(&err, &ConfigError::NotFound) {
                 return Err(BucketLifecycleNotFound { Bucket: bucket.to_string(), ..Default::default() }.into());
             }
             return Err(err);
@@ -195,7 +195,7 @@ impl BucketMetadataSys {
     pub async fn GetSSEConfig(&self, bucket: &str) -> Result<(Arc<bucketsse::BucketSSEConfig>, crate::domain::kernel::gotime::Time)> {
         let (meta, _, err) = self.GetConfig(&GlobalContext, bucket).await;
         if let Err(err) = err {
-            if errors::Is(&err, &errConfigNotFound) {
+            if s3lite_errkit::has(&err, &ConfigError::NotFound) {
                 return Err(BucketSSEConfigNotFound { Bucket: bucket.to_string(), ..Default::default() }.into());
             }
             return Err(err);
@@ -214,11 +214,11 @@ impl BucketMetadataSys {
     // and afterwards when it is a real bucket whose metadata failed to load: a
     // presigned URL is authenticated on its own, so the bucket's CORS document is
     // the only origin boundary a browser enforces for it. Any other non-resident
-    // name reports errConfigNotFound and the caller applies the global CORS
+    // name reports ConfigError::NotFound and the caller applies the global CORS
     // policy exactly as releases without per-bucket CORS did.
     pub fn GetResidentCorsConfig(&self, bucket: &str) -> Result<(Arc<cors::Config>, crate::domain::kernel::gotime::Time)> {
         if isReservedOrInvalidBucket(bucket, true) {
-            return Err(errConfigNotFound.clone().into());
+            return Err(ConfigError::NotFound.into());
         }
         let sys = self.RWMutex.read();
         let meta = sys.metadataMap.get(bucket).cloned();
@@ -229,7 +229,7 @@ impl BucketMetadataSys {
             if !initialized || failed {
                 return Err(errBucketMetadataNotInitialized.clone().into());
             }
-            return Err(errConfigNotFound.clone().into());
+            return Err(ConfigError::NotFound.into());
         }
         let meta = meta.unwrap();
         if let Some(e) = &meta.corsConfigErr {
@@ -237,7 +237,7 @@ impl BucketMetadataSys {
             return Err(OwnedErr(&e));
         }
         if meta.corsConfig.is_none() {
-            return Err(errConfigNotFound.clone().into());
+            return Err(ConfigError::NotFound.into());
         }
         Ok((meta.corsConfig.clone().unwrap(), meta.CorsConfigUpdatedAt))
     }
@@ -253,7 +253,7 @@ impl BucketMetadataSys {
             return Err(OwnedErr(&e));
         }
         if meta.CorsConfigXML.len() == 0 {
-            return Err(errConfigNotFound.clone().into());
+            return Err(ConfigError::NotFound.into());
         }
         Ok((meta.CorsConfigXML.clone(), meta.CorsConfigUpdatedAt))
     }
@@ -270,7 +270,7 @@ impl BucketMetadataSys {
     pub async fn GetPolicyConfig(&self, bucket: &str) -> Result<(Arc<policy::BucketPolicy>, crate::domain::kernel::gotime::Time)> {
         let (meta, _, err) = self.GetConfig(&GlobalContext, bucket).await;
         if let Err(err) = err {
-            if errors::Is(&err, &errConfigNotFound) {
+            if s3lite_errkit::has(&err, &ConfigError::NotFound) {
                 return Err(BucketPolicyNotFound { Bucket: bucket.to_string(), ..Default::default() }.into());
             }
             return Err(err);
@@ -286,7 +286,7 @@ impl BucketMetadataSys {
     pub async fn GetQuotaConfig(&self, ctx: &Context, bucket: &str) -> Result<(Option<Arc<madmin::BucketQuota>>, crate::domain::kernel::gotime::Time)> {
         let (meta, _, err) = self.GetConfig(ctx, bucket).await;
         if let Err(err) = err {
-            if errors::Is(&err, &errConfigNotFound) {
+            if s3lite_errkit::has(&err, &ConfigError::NotFound) {
                 return Err(BucketQuotaConfigNotFound { Bucket: bucket.to_string(), ..Default::default() }.into());
             }
             return Err(err);
@@ -299,7 +299,7 @@ impl BucketMetadataSys {
     pub async fn GetReplicationConfig(&self, ctx: &Context, bucket: &str) -> Result<(Arc<replication::Config>, crate::domain::kernel::gotime::Time)> {
         let (meta, reloaded, err) = self.GetConfig(ctx, bucket).await;
         if let Err(err) = err {
-            if errors::Is(&err, &errConfigNotFound) {
+            if s3lite_errkit::has(&err, &ConfigError::NotFound) {
                 return Err(BucketReplicationConfigNotFound { Bucket: bucket.to_string(), ..Default::default() }.into());
             }
             return Err(err);
@@ -319,7 +319,7 @@ impl BucketMetadataSys {
     pub async fn GetBucketTargetsConfig(&self, bucket: &str) -> Result<Arc<madmin::BucketTargets>> {
         let (meta, reloaded, err) = self.GetConfig(&GlobalContext, bucket).await;
         if let Err(err) = err {
-            if errors::Is(&err, &errConfigNotFound) {
+            if s3lite_errkit::has(&err, &ConfigError::NotFound) {
                 return Err(BucketRemoteTargetNotFound { Bucket: bucket.to_string(), ..Default::default() }.into());
             }
             return Err(err);
@@ -338,13 +338,13 @@ impl BucketMetadataSys {
         let objAPI = newObjectLayerFn();
         if objAPI.is_none() {
             // TODO(port): Go also returns newBucketMetadata(bucket) with the error
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
         let objAPI = objAPI.unwrap();
 
         if isSysMetaBucketName(bucket) {
             // TODO(port): Go also returns newBucketMetadata(bucket) with the error
-            return Err(errInvalidArgument.clone().into());
+            return Err(RequestError::InvalidArgument.into());
         }
 
         loadBucketMetadata(ctx, &objAPI, bucket).await

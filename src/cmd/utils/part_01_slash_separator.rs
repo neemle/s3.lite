@@ -232,7 +232,7 @@ pub fn ErrorRespToObjectError(err: impl crate::vendor::errors::IntoOwnedErr, par
 
     if srvErr.StatusCode == 405 {
         // http.StatusMethodNotAllowed
-        err = toObjectErr(errMethodNotAllowed.clone_err(), &[bucket, object]);
+        err = toObjectErr(anyhow::Error::new(RequestError::MethodNotAllowed), &[bucket, object]);
     }
     err
 }

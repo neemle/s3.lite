@@ -121,12 +121,12 @@ impl iamCache {
         let results: Vec<Result<Vec<String>>> = futures::stream::iter(0..groups.len()).map(move |index| async move {
             let err = store.loadMappedPolicy(&context::TODO(), &groups[index], regUser, true, &this.iamGroupPolicyMap).await;
             if let Err(e) = &err {
-                if !errors::Is(e, &errNoSuchPolicy) {
+                if !s3lite_errkit::has(e, &IamError::NoSuchPolicy) {
                     return err.map(|_| Vec::new());
                 }
             }
             if let Err(e) = &err {
-                if errors::Is(e, &errNoSuchPolicy) {
+                if s3lite_errkit::has(e, &IamError::NoSuchPolicy) {
                     return Ok(Vec::new());
                 }
             }
@@ -170,7 +170,7 @@ impl iamCache {
                     store.loadGroup(&context::Background(), name, &mut loaded).await?;
                     g = loaded.get(name).cloned();
                     if g.is_none() {
-                        return Err(errNoSuchGroup.clone_err());
+                        return Err(anyhow::Error::new(IamError::NoSuchGroup));
                     }
                 }
 
@@ -187,7 +187,7 @@ impl iamCache {
             }
             if !policyPresent {
                 if let Err(err) = store.loadMappedPolicy(&context::TODO(), name, regUser, true, &self.iamGroupPolicyMap).await {
-                    if !errors::Is(&err, &errNoSuchPolicy) {
+                    if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                         return Err(err);
                     }
                 }
@@ -208,7 +208,7 @@ impl iamCache {
             if !ok {
                 // Attempt to load parent user mapping for STS accounts
                 if let Err(err) = store.loadMappedPolicy(&context::TODO(), name, stsUser, false, &self.iamSTSPolicyMap).await {
-                    if !errors::Is(&err, &errNoSuchPolicy) {
+                    if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                         return Err(err);
                     }
                 }
@@ -237,7 +237,7 @@ impl iamCache {
             let (mut mp, mut ok) = self.cachedMappedPolicy(name, regUser, false);
             if !ok {
                 if let Err(err) = store.loadMappedPolicy(&context::TODO(), name, regUser, false, &self.iamUserPolicyMap).await {
-                    if !errors::Is(&err, &errNoSuchPolicy) {
+                    if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                         return Err(err);
                     }
                 }
@@ -249,7 +249,7 @@ impl iamCache {
                     if !ok {
                         // Attempt to load parent user mapping for STS accounts
                         if let Err(err) = store.loadMappedPolicy(&context::TODO(), name, stsUser, false, &self.iamSTSPolicyMap).await {
-                            if !errors::Is(&err, &errNoSuchPolicy) {
+                            if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                                 return Err(err);
                             }
                         }
@@ -271,7 +271,7 @@ impl iamCache {
                 let (mut policy, ok) = self.cachedMappedPolicy(group, regUser, true);
                 if !ok {
                     if let Err(err) = store.loadMappedPolicy(&context::TODO(), group, regUser, true, &self.iamGroupPolicyMap).await {
-                        if !errors::Is(&err, &errNoSuchPolicy) {
+                        if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                             return Err(err);
                         }
                     }
@@ -299,7 +299,7 @@ impl iamCache {
             let (mut policy, ok) = self.cachedMappedPolicy(&group, regUser, true);
             if !ok {
                 if let Err(err) = store.loadMappedPolicy(&context::TODO(), &group, regUser, true, &self.iamGroupPolicyMap).await {
-                    if !errors::Is(&err, &errNoSuchPolicy) {
+                    if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                         return Err(err);
                     }
                 }

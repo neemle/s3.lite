@@ -119,7 +119,7 @@ impl objectAPIHandlers {
                 }
             };
             if rcfg.LockEnabled {
-                let mut apiErr = toAPIError(&ctx, &*errInvalidArgument);
+                let mut apiErr = toAPIError(&ctx, &anyhow::Error::new(RequestError::InvalidArgument));
                 apiErr.Description = "force-delete is forbidden on Object Locking enabled buckets".to_string();
                 writeErrorResponse(&ctx, w, apiErr, &r.URL);
                 return;

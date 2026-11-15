@@ -163,7 +163,7 @@ impl xlStorage {
     pub async fn MakeVol(&self, ctx: &Context, volume: &str) -> Result<()> {
         let s = self;
         if !isValidVolname(volume) {
-            return Err(errInvalidArgument.into());
+            return Err(RequestError::InvalidArgument.into());
         }
 
         let volumeDir = s.getVolDir(volume)?;

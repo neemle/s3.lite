@@ -100,7 +100,7 @@ impl IAMSys {
             match cache.policyDBGet(&*store, &name, false, false).await {
                 Ok((n, _)) => names = n,
                 Err(err) => {
-                    if err.to_string() != errNoSuchPolicy.to_string() {
+                    if err.to_string() != IamError::NoSuchPolicy.to_string() {
                         return Vec::new();
                     }
                 }
@@ -108,7 +108,7 @@ impl IAMSys {
             let groups = match cache.policyDBGetGroups(&*store, names.len() > 0, &cred.Groups).await {
                 Ok(g) => g,
                 Err(gerr) => {
-                    if gerr.to_string() != errNoSuchPolicy.to_string() {
+                    if gerr.to_string() != IamError::NoSuchPolicy.to_string() {
                         return Vec::new();
                     }
                     Vec::new()

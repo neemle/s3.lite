@@ -123,7 +123,7 @@ impl erasureServerPools {
         }
 
         if srcInfo.PutObjReader.is_none() {
-            return Err(errInvalidArgument.clone_err());
+            return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
         let putOpts = ObjectOptions {

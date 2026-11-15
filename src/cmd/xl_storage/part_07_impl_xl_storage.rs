@@ -247,7 +247,7 @@ impl xlStorage {
     pub async fn ReadFile(&self, ctx: &Context, volume: &str, path: &str, offset: i64, buffer: &mut [u8], verifier: Option<&mut BitrotVerifier>) -> Result<i64> {
         let s = self;
         if offset < 0 {
-            return Err(errInvalidArgument.into());
+            return Err(RequestError::InvalidArgument.into());
         }
 
         let volumeDir = s.getVolDir(volume)?;

@@ -200,7 +200,7 @@ impl erasureObjects {
                     return Err(toObjectErr(anyhow::Error::new(StorageError::FileNotFound), &[srcBucket, srcObject]));
                 }
                 // TODO(port): Go returns both the ObjectInfo and the error here
-                return Err(toObjectErr(errMethodNotAllowed.clone_err(), &[srcBucket, srcObject]));
+                return Err(toObjectErr(anyhow::Error::new(RequestError::MethodNotAllowed), &[srcBucket, srcObject]));
             }
 
             if dstOpts.ReplicaLockReconcile {
@@ -362,7 +362,7 @@ impl erasureObjects {
                     return Err(withObjectInfo(objInfo.clone(), toObjectErr(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object])));
                 }
                 // Make sure to return object info to provide extra information.
-                return Err(withObjectInfo(objInfo.clone(), toObjectErr(errMethodNotAllowed.clone_err(), &[bucket, object])));
+                return Err(withObjectInfo(objInfo.clone(), toObjectErr(anyhow::Error::new(RequestError::MethodNotAllowed), &[bucket, object])));
             }
 
             // Set NoDecryption for SSE-C objects and if replication request

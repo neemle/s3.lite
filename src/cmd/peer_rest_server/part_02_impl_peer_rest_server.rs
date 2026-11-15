@@ -35,7 +35,7 @@ impl peerRESTServer {
         let nerr: Option<grid::RemoteErr> = None;
         let objAPI = newObjectLayerFn();
         if objAPI.is_none() {
-            return (np, grid::NewRemoteErr(Some(&errServerNotInitialized.clone_err())));
+            return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
 
         let policyName = mss.Get(peerRESTPolicy);
@@ -56,7 +56,7 @@ impl peerRESTServer {
         let nerr: Option<grid::RemoteErr> = None;
         let objAPI = newObjectLayerFn();
         if objAPI.is_none() {
-            return (np, grid::NewRemoteErr(Some(&errServerNotInitialized.clone_err())));
+            return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
         let objAPI = objAPI.unwrap();
 
@@ -78,7 +78,7 @@ impl peerRESTServer {
         let nerr: Option<grid::RemoteErr> = None;
         let objAPI = newObjectLayerFn();
         if objAPI.is_none() {
-            return (np, grid::NewRemoteErr(Some(&errServerNotInitialized.clone_err())));
+            return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
         let objAPI = objAPI.unwrap();
         let userOrGroup = mss.Get(peerRESTUserOrGroup);
@@ -107,7 +107,7 @@ impl peerRESTServer {
         let nerr: Option<grid::RemoteErr> = None;
         let objAPI = newObjectLayerFn();
         if objAPI.is_none() {
-            return (np, grid::NewRemoteErr(Some(&errServerNotInitialized.clone_err())));
+            return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
 
         let accessKey = mss.Get(peerRESTUser);
@@ -130,7 +130,7 @@ impl peerRESTServer {
         let nerr: Option<grid::RemoteErr> = None;
         let objAPI = newObjectLayerFn();
         if objAPI.is_none() {
-            return (np, grid::NewRemoteErr(Some(&errServerNotInitialized.clone_err())));
+            return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
 
         let accessKey = mss.Get(peerRESTUser);
@@ -152,7 +152,7 @@ impl peerRESTServer {
         let nerr: Option<grid::RemoteErr> = None;
         let objAPI = newObjectLayerFn();
         if objAPI.is_none() {
-            return (np, grid::NewRemoteErr(Some(&errServerNotInitialized.clone_err())));
+            return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
 
         let accessKey = mss.Get(peerRESTUser);
@@ -175,7 +175,7 @@ impl peerRESTServer {
         let nerr: Option<grid::RemoteErr> = None;
         let objAPI = newObjectLayerFn();
         if objAPI.is_none() {
-            return (np, grid::NewRemoteErr(Some(&errServerNotInitialized.clone_err())));
+            return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
         let objAPI = objAPI.unwrap();
 
@@ -211,7 +211,7 @@ impl peerRESTServer {
         let nerr: Option<grid::RemoteErr> = None;
         let objAPI = newObjectLayerFn();
         if objAPI.is_none() {
-            return (np, grid::NewRemoteErr(Some(&errServerNotInitialized.clone_err())));
+            return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
         let objAPI = objAPI.unwrap();
 
@@ -291,7 +291,7 @@ impl peerRESTServer {
     pub async fn LocalStorageInfoHandler(&self, mss: &mut grid::MSS) -> (grid::JSON<madmin::StorageInfo>, Option<grid::RemoteErr>) {
         let objLayer = newObjectLayerFn();
         if objLayer.is_none() {
-            return (madminStorageInfo.NewJSON(), grid::NewRemoteErr(Some(&errServerNotInitialized.clone_err())));
+            return (madminStorageInfo.NewJSON(), grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
         let objLayer = objLayer.unwrap();
 

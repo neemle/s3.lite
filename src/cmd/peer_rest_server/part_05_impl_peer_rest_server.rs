@@ -33,7 +33,7 @@ impl peerRESTServer {
         let nerr: Option<grid::RemoteErr> = None;
         let objAPI = newObjectLayerFn();
         if objAPI.is_none() {
-            return (np, grid::NewRemoteErr(Some(&errServerNotInitialized.clone_err())));
+            return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
 
         let objAPI = objAPI.unwrap();
@@ -150,7 +150,7 @@ impl peerRESTServer {
 
         let objAPI = newObjectLayerFn();
         if objAPI.is_none() {
-            self.writeErrorResponse(w, &errServerNotInitialized.clone_err());
+            self.writeErrorResponse(w, &anyhow::Error::new(PeerError::ServerNotInitialized));
             return;
         }
 
@@ -212,7 +212,7 @@ impl peerRESTServer {
     pub async fn GetLastDayTierStatsHandler(&self, _: &mut grid::MSS) -> (DailyAllTierStats, Option<grid::RemoteErr>) {
         let objAPI = newObjectLayerFn();
         if objAPI.is_none() || globalTransitionState.read().is_none() {
-            return (DailyAllTierStats::default(), grid::NewRemoteErr(Some(&errServerNotInitialized.clone_err())));
+            return (DailyAllTierStats::default(), grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
 
         let result = globalTransitionState.read().as_ref().unwrap().getDailyAllTierStats();
@@ -227,7 +227,7 @@ impl peerRESTServer {
 
         let objAPI = newObjectLayerFn();
         if objAPI.is_none() {
-            self.writeErrorResponse(w, &errServerNotInitialized.clone_err());
+            self.writeErrorResponse(w, &anyhow::Error::new(PeerError::ServerNotInitialized));
             return;
         }
 
@@ -344,7 +344,7 @@ impl peerRESTServer {
         let np = madminHealResultItem.NewJSON();
         let bucket = mss.Get(peerS3Bucket);
         if isSysMetaBucket(&bucket) {
-            return (np, grid::NewRemoteErr(Some(&errInvalidArgument.clone_err())));
+            return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(RequestError::InvalidArgument))));
         }
 
         let bucketDeleted = mss.Get(peerS3BucketDeleted) == "true";

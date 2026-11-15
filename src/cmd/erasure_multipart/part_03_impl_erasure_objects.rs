@@ -204,7 +204,7 @@ impl erasureObjects {
                     // if offline drives are more than 50% of the drives
                     // we have no quorum, we shouldn't proceed just
                     // fail at that point.
-                    return Err(toObjectErr(errErasureWriteQuorum.clone_err(), &[bucket, object]));
+                    return Err(toObjectErr(anyhow::Error::new(ErasureError::WriteQuorum), &[bucket, object]));
                 }
 
                 if parityDrives >= onlineDisks.len() as i32 / 2 {

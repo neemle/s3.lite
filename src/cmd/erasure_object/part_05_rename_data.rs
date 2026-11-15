@@ -83,7 +83,7 @@ pub async fn renameData(disks: &Vec<Option<Arc<dyn StorageAPI>>>, srcBucket: &st
         // Commit metadata went missing on a quorum of drives; the write
         // did not commit. Return a 503 class error so clients retry
         // instead of treating the object as absent (404).
-        err = Some(errErasureWriteQuorum.clone_err());
+        err = Some(anyhow::Error::new(ErasureError::WriteQuorum));
     }
     let diskVersions = diskVersions.lock().unwrap().clone();
     let dataDirs = dataDirs.lock().unwrap().clone();
@@ -161,8 +161,8 @@ impl erasureObjects {
 
         // Validate input data size and it can never be less than zero.
         if data.Size() < -1 {
-            bugLogIf(&GlobalContext, errInvalidArgument.clone_err(), &[]);
-            return Err(toObjectErr(errInvalidArgument.clone_err(), &[]));
+            bugLogIf(&GlobalContext, anyhow::Error::new(RequestError::InvalidArgument), &[]);
+            return Err(toObjectErr(anyhow::Error::new(RequestError::InvalidArgument), &[]));
         }
 
         // Initialize parts metadata

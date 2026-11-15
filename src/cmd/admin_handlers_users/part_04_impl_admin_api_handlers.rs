@@ -47,7 +47,7 @@ impl adminAPIHandlers {
             // It could be a regular user account or the root account.
             let (_, isRegularUser) = globalIAMSys.GetUser(&ctx, &targetUser).await;
             if !isRegularUser && targetUser != globalActiveCred.read().AccessKey {
-                let mut apiErr = toAdminAPIErr(&ctx, errNoSuchUser.clone_err());
+                let mut apiErr = toAdminAPIErr(&ctx, anyhow::Error::new(IamError::NoSuchUser));
                 apiErr.Description = format!("Specified target user {} does not exist", targetUser);
                 writeErrorResponseJSON(&ctx, w, apiErr, r.URL());
                 return;

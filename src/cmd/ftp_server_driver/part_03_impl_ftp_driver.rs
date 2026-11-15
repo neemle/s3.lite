@@ -25,7 +25,7 @@ impl ftpDriver {
         }
         let (ui, ok) = globalIAMSys.GetUser(&context::Background(), &ctx.Sess.LoginUser()).await;
         if !ok && !globalIAMSys.LDAPConfig.read().Enabled() {
-            return Err(errNoSuchUser.clone().into());
+            return Err(IamError::NoSuchUser.into());
         }
         if !ok && globalIAMSys.LDAPConfig.read().Enabled() {
             let saRes = globalIAMSys.getServiceAccount(&context::Background(), &ctx.Sess.LoginUser()).await;
@@ -34,7 +34,7 @@ impl ftpDriver {
             match saRes {
                 Ok((s, _)) => { sa = Some(s); }
                 Err(err) => {
-                    if !errors::Is(&err, &errNoSuchServiceAccount) {
+                    if !s3lite_errkit::has(&err, &IamError::NoSuchServiceAccount) {
                         return Err(err);
                     }
                     isNoSuchSA = true;

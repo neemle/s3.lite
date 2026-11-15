@@ -187,7 +187,7 @@ pub async fn veeamSOSAPIGetObject(ctx: &Context, bucket: &str, object: &str, rs:
         capacityXMLObject => {
             let objAPI = newObjectLayerFn();
             if objAPI.is_none() {
-                return Err(errServerNotInitialized.clone_err());
+                return Err(anyhow::Error::new(PeerError::ServerNotInitialized));
             }
             let objAPI = objAPI.unwrap();
 

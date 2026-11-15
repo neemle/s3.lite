@@ -282,7 +282,7 @@ impl adminAPIHandlers {
         let name = mux::Vars(r).get("name").cloned().unwrap_or_default();
         let policies = newMappedPolicy(&name).toSlice();
         if policies.len() != 1 {
-            writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, errTooManyPolicies.clone_err()), r.URL());
+            writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, anyhow::Error::new(IamError::TooManyPolicies)), r.URL());
             return;
         }
         setReqInfoPolicyName(&ctx, &name);

@@ -208,7 +208,7 @@ impl erasureSets {
         }
 
         if srcInfo.PutObjReader.is_none() {
-            return Err(errInvalidArgument.clone().into());
+            return Err(RequestError::InvalidArgument.into());
         }
 
         let putOpts = ObjectOptions {

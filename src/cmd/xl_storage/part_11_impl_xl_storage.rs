@@ -73,7 +73,7 @@ impl xlStorage {
             }
             let err = osErrToFileErr(Some(err)).unwrap();
             if s3lite_errkit::has(&err, &StorageError::FileNotFound) || s3lite_errkit::has(&err, &StorageError::FileAccessDenied) {
-                return Err(errUploadIDNotFound.into());
+                return Err(PeerError::UploadIDNotFound.into());
             }
             return Err(err);
         }

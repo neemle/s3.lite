@@ -156,7 +156,7 @@ impl adminAPIHandlers {
             let ok = match globalIAMSys.IsTempUser(&entityName) {
                 Ok((ok, _)) => ok,
                 Err(err) => {
-                    if !err_eq!(err, errNoSuchUser) {
+                    if !err_eq!(err, IamError::NoSuchUser) {
                         writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
                         return;
                     }
@@ -164,13 +164,13 @@ impl adminAPIHandlers {
                 }
             };
             if ok {
-                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &errIAMActionNotAllowed), r.URL());
+                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &IamError::IAMActionNotAllowed), r.URL());
                 return;
             }
             // When the user is root credential you are not allowed to
             // add policies for root user.
             if entityName == globalActiveCred.read().AccessKey {
-                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &errIAMActionNotAllowed), r.URL());
+                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &IamError::IAMActionNotAllowed), r.URL());
                 return;
             }
         }
@@ -180,7 +180,7 @@ impl adminAPIHandlers {
             if globalIAMSys.GetUsersSysType() == SrvUsersSysType {
                 let (_, ok) = globalIAMSys.GetUser(&ctx, &entityName).await;
                 if !ok {
-                    writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &errNoSuchUser), r.URL());
+                    writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &IamError::NoSuchUser), r.URL());
                     return;
                 }
             }
@@ -207,7 +207,7 @@ impl adminAPIHandlers {
                     }
                     Ok((foundGroupDN, underBaseDN)) => {
                         if foundGroupDN.is_none() || !underBaseDN {
-                            err = Some(OwnedErr(&errNoSuchGroup));
+                            err = Some(OwnedErr(&IamError::NoSuchGroup));
                         } else {
                             entityName = foundGroupDN.unwrap().NormDN.clone();
                         }
@@ -222,7 +222,7 @@ impl adminAPIHandlers {
                     }
                     Ok(foundUserDN) => {
                         if foundUserDN.is_none() {
-                            err = Some(OwnedErr(&errNoSuchUser));
+                            err = Some(OwnedErr(&IamError::NoSuchUser));
                         } else {
                             entityName = foundUserDN.unwrap().NormDN.clone();
                         }

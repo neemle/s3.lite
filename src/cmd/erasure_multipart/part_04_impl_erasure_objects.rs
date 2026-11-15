@@ -32,8 +32,8 @@ impl erasureObjects {
         let data = r.Reader.clone();
         // Validate input data size and it can never be less than zero.
         if data.Size() < -1 {
-            bugLogIf(&GlobalContext, errInvalidArgument.clone_err(), &[logger::ErrorKind]);
-            return Err(toObjectErr(errInvalidArgument.clone_err(), &[]));
+            bugLogIf(&GlobalContext, anyhow::Error::new(RequestError::InvalidArgument), &[logger::ErrorKind]);
+            return Err(toObjectErr(anyhow::Error::new(RequestError::InvalidArgument), &[]));
         }
 
         let uploadIDPath = self.getUploadIDDir(bucket, object, uploadID);
@@ -242,8 +242,8 @@ impl erasureObjects {
             uploadIDRLock.RUnlock(rlkctx);
             partIDLock.Unlock(plkctx);
             if let Err(err) = renameErr {
-                if crate::vendor::errors::Is(&err, &errUploadIDNotFound) {
-                    return Err(toObjectErr(errUploadIDNotFound.clone_err(), &[bucket, object, uploadID]));
+                if s3lite_errkit::has(&err, &PeerError::UploadIDNotFound) {
+                    return Err(toObjectErr(anyhow::Error::new(PeerError::UploadIDNotFound), &[bucket, object, uploadID]));
                 }
                 if s3lite_errkit::has(&err, &StorageError::FileNotFound) {
                     // An in-quorum StorageError::FileNotFound means that client stream

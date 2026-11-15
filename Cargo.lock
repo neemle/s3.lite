@@ -5288,6 +5288,7 @@ dependencies = [
  "reqwest",
  "rustls 0.23.46",
  "s3lite-config",
+ "s3lite-errkit",
  "s3lite-gostd",
  "s3lite-http",
  "s3lite-kernel",
@@ -5297,6 +5298,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "thiserror 1.0.69",
  "tokio",
  "url",
 ]

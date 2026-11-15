@@ -188,7 +188,7 @@ impl stsClaims {
         // The plain text that you use for both inline and managed session
         // policies shouldn't exceed maxSTSSessionPolicySize characters.
         if policyBuf.len() > maxSTSSessionPolicySize {
-            return Err(errSessionPolicyTooLarge.clone_err());
+            return Err(anyhow::Error::new(IamError::SessionPolicyTooLarge));
         }
 
         use base64::Engine;

@@ -30,7 +30,7 @@ pub fn readDirFn(dirPath: &str, mut filter: impl FnMut(String, FileMode) -> Resu
     }
     let globAllP = match syscall::UTF16PtrFromString(&globAll) {
         Ok(p) => p,
-        Err(_) => return Err(errInvalidArgument.clone_err()),
+        Err(_) => return Err(anyhow::Error::new(RequestError::InvalidArgument)),
     };
     let mut data = syscall::Win32finddata::default();
     let handle = match syscall::FindFirstFile(globAllP, &mut data) {
@@ -125,7 +125,7 @@ pub fn readDirWithOpts(dirPath: &str, opts: readDirOpts) -> Result<Vec<String>> 
     }
     let globAllP = match syscall::UTF16PtrFromString(&globAll) {
         Ok(p) => p,
-        Err(_) => return Err(errInvalidArgument.clone_err()),
+        Err(_) => return Err(anyhow::Error::new(RequestError::InvalidArgument)),
     };
     let mut data = syscall::Win32finddata::default();
     let handle = match syscall::FindFirstFile(globAllP, &mut data) {

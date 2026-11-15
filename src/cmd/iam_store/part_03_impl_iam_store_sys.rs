@@ -257,7 +257,7 @@ impl IAMStoreSys {
 
         let err = self.loadGroup(ctx, group, &mut cache.iamGroupsMap).await;
         let isNoSuchGroup = match &err {
-            Err(e) => errors::Is(e, &errNoSuchGroup),
+            Err(e) => s3lite_errkit::has(e, &IamError::NoSuchGroup),
             Ok(_) => false,
         };
         if err.is_err() && !isNoSuchGroup {
@@ -293,7 +293,7 @@ impl IAMStoreSys {
     // additional groups if provided.
     pub async fn PolicyDBGet(&self, name: &str, groups: &[String]) -> Result<Vec<String>> {
         if name == "" {
-            return Err(errInvalidArgument.clone_err());
+            return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
         let cache = self.rlock();
@@ -329,7 +329,7 @@ impl IAMStoreSys {
     // AddUsersToGroup - adds users to group, creating the group if needed.
     pub async fn AddUsersToGroup(&self, ctx: &Context, group: &str, members: Vec<String>) -> Result<time::Time> {
         if group == "" {
-            return Err(errInvalidArgument.clone_err());
+            return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
         let mut cache = self.lock();
@@ -368,7 +368,7 @@ impl IAMStoreSys {
 // updateCacheOnly is set.
 pub async fn removeMembersFromGroup(ctx: &Context, store: &IAMStoreSys, cache: &mut iamWriteGuard<'_>, group: &str, members: &[String], updateCacheOnly: bool) -> Result<time::Time> {
     let mut gi = match cache.iamGroupsMap.get(group) {
-        None => return Err(errNoSuchGroup.clone_err()),
+        None => return Err(anyhow::Error::new(IamError::NoSuchGroup)),
         Some(gi) => gi.clone(),
     };
 

@@ -8,6 +8,8 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+thiserror = { workspace = true }
+s3lite-errkit = { path = "../s3lite-errkit" }
 s3lite-kernel = { path = "../s3lite-kernel" }
 s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
 s3lite-config = { path = "../s3lite-config" }

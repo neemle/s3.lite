@@ -76,7 +76,7 @@ impl peerRESTServer {
         } else if signal == serviceReloadDynamic as i64 {
             let objAPI = newObjectLayerFn();
             if objAPI.is_none() {
-                return (np, grid::NewRemoteErr(Some(&errServerNotInitialized.clone_err())));
+                return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
             }
             let objAPI = objAPI.unwrap();
             let srvCfg = match getValidConfig(&*objAPI).await {
@@ -250,7 +250,7 @@ impl peerRESTServer {
     pub async fn BackgroundHealStatusHandler(&self, _: &mut grid::MSS) -> (grid::JSON<madmin::BgHealState>, Option<grid::RemoteErr>) {
         let (state, ok) = getLocalBackgroundHealStatus(&context::Background(), newObjectLayerFn()).await;
         if !ok {
-            return (madminBgHealState.NewJSON(), grid::NewRemoteErr(Some(&errServerNotInitialized.clone_err())));
+            return (madminBgHealState.NewJSON(), grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
         (madminBgHealState.NewJSONWith(Box::new(state)), None)
     }
@@ -261,7 +261,7 @@ impl peerRESTServer {
         let nerr: Option<grid::RemoteErr> = None;
         let objAPI = newObjectLayerFn();
         if objAPI.is_none() {
-            return (np, grid::NewRemoteErr(Some(&errServerNotInitialized.clone_err())));
+            return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
         let objAPI = objAPI.unwrap();
 
@@ -274,7 +274,7 @@ impl peerRESTServer {
         let nerr: Option<grid::RemoteErr> = None;
         let objAPI = newObjectLayerFn();
         if objAPI.is_none() {
-            return (np, grid::NewRemoteErr(Some(&errServerNotInitialized.clone_err())));
+            return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
         let objAPI = objAPI.unwrap();
 
@@ -296,7 +296,7 @@ impl peerRESTServer {
         let nerr: Option<grid::RemoteErr> = None;
         let objAPI = newObjectLayerFn();
         if objAPI.is_none() {
-            return (np, grid::NewRemoteErr(Some(&errServerNotInitialized.clone_err())));
+            return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
         let objAPI = objAPI.unwrap();
 
@@ -320,7 +320,7 @@ impl peerRESTServer {
         let nerr: Option<grid::RemoteErr> = None;
         let objAPI = newObjectLayerFn();
         if objAPI.is_none() {
-            return (np, grid::NewRemoteErr(Some(&errServerNotInitialized.clone_err())));
+            return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
         let objAPI = objAPI.unwrap();
 
@@ -339,7 +339,7 @@ impl peerRESTServer {
         let nerr: Option<grid::RemoteErr> = None;
         let objAPI = newObjectLayerFn();
         if objAPI.is_none() {
-            return (np, grid::NewRemoteErr(Some(&errServerNotInitialized.clone_err())));
+            return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
         let objAPI = objAPI.unwrap();
 

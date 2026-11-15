@@ -119,7 +119,7 @@ pub async fn readBackgroundHealInfo(ctx: &Context, objAPI: Arc<dyn ObjectLayer>)
     let buf = match readConfig(ctx, &objAPI, backgroundHealInfoPath).await {
         Ok(b) => b,
         Err(err) => {
-            if !errors::Is(&err, &errConfigNotFound) {
+            if !s3lite_errkit::has(&err, &ConfigError::NotFound) {
                 internalLogOnceIf(ctx, err, backgroundHealInfoPath, &[]);
             }
             return backgroundHealInfo::default();

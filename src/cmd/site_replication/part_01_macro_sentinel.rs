@@ -266,7 +266,7 @@ impl SiteReplicationSys {
             let err = self.loadFromDisk(&objAPI).await;
             match err {
                 Err(e) => {
-                    if err_eq(&e, &errConfigNotFound) {
+                    if err_eq(&e, &ConfigError::NotFound) {
                         return Ok(());
                     }
                     replLogOnceIf(&GlobalContext, anyhow!("unable to initialize site replication subsystem: ({})", e), "site-relication-init", &[]);
@@ -293,7 +293,7 @@ impl SiteReplicationSys {
         let buf = match readConfig(&GlobalContext, objAPI, &getSRStateFilePath()).await {
             Ok(b) => b,
             Err(err) => {
-                if errors_Is(&err, &errConfigNotFound) {
+                if errors_Is(&err, &ConfigError::NotFound) {
                     let _g = self.Lock();
                     *self.state.write() = srState::default();
                     *self.enabled.write() = false;
@@ -331,7 +331,7 @@ impl SiteReplicationSys {
 
         let objAPI = match newObjectLayerFn() {
             Some(o) => o,
-            None => return Err(sentinel!(errServerNotInitialized)),
+            None => return Err(sentinel!(PeerError::ServerNotInitialized)),
         };
 
         saveConfig(&GlobalContext, &objAPI, &getSRStateFilePath(), &buf).await?;
@@ -349,7 +349,7 @@ impl SiteReplicationSys {
     pub async fn removeFromDisk(&self) -> Result<()> {
         let objAPI = match newObjectLayerFn() {
             Some(o) => o,
-            None => return Err(sentinel!(errServerNotInitialized)),
+            None => return Err(sentinel!(PeerError::ServerNotInitialized)),
         };
 
         deleteConfig(&GlobalContext, &objAPI, &getSRStateFilePath()).await?;

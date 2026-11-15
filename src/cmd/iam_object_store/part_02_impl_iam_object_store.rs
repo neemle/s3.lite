@@ -52,7 +52,7 @@ impl IAMObjectStore {
         if iamConfigNameUnstorable(objPath) {
             // A missing record, not a storage failure: lookups of the
             // identity proceed, while saving its record still fails.
-            return (Vec::new(), ObjectInfo::default(), Err(errConfigNotFound.clone_err()));
+            return (Vec::new(), ObjectInfo::default(), Err(anyhow::Error::new(ConfigError::NotFound)));
         }
         let (data, meta) = match readConfigWithMetadata(ctx, &iamOS.api(), objPath, ObjectOptions::default()).await {
             Ok(v) => v,
@@ -87,8 +87,8 @@ impl IAMObjectStore {
             // retry:
             let (data, objInfo, err) = iamOS.loadIAMConfigBytesWithMetadata(ctx, &getPolicyDocPath(policy)).await;
             if let Err(err) = err {
-                if errors::Is(&err, &errConfigNotFound) {
-                    return Err(errNoSuchPolicy.clone_err());
+                if s3lite_errkit::has(&err, &ConfigError::NotFound) {
+                    return Err(anyhow::Error::new(IamError::NoSuchPolicy));
                 }
                 retries -= 1;
                 if retries <= 0 {
@@ -102,7 +102,7 @@ impl IAMObjectStore {
             p.parseJSON(&data)?;
 
             if p.Deleted {
-                return Err(errNoSuchPolicy.clone_err());
+                return Err(anyhow::Error::new(IamError::NoSuchPolicy));
             }
 
             if p.Version == 0 {
@@ -124,8 +124,8 @@ impl IAMObjectStore {
 
         let (data, objInfo, err) = iamOS.loadIAMConfigBytesWithMetadata(ctx, &getPolicyDocPath(policy)).await;
         if let Err(err) = err {
-            if errors::Is(&err, &errConfigNotFound) {
-                return (p, Err(errNoSuchPolicy.clone_err()));
+            if s3lite_errkit::has(&err, &ConfigError::NotFound) {
+                return (p, Err(anyhow::Error::new(IamError::NoSuchPolicy)));
             }
             return (p, Err(err));
         }
@@ -135,7 +135,7 @@ impl IAMObjectStore {
         }
 
         if p.Deleted {
-            return (PolicyDoc::default(), Err(errNoSuchPolicy.clone_err()));
+            return (PolicyDoc::default(), Err(anyhow::Error::new(IamError::NoSuchPolicy)));
         }
 
         if p.Version == 0 {
@@ -172,7 +172,7 @@ impl IAMObjectStore {
             }
             let policyName = pathx::dir(&item.Item);
             if let Err(err) = iamOS.loadPolicyDoc(&ctx, &policyName, m).await {
-                if !errors::Is(&err, &errNoSuchPolicy) {
+                if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                     return Err(err);
                 }
             }
@@ -184,13 +184,13 @@ impl IAMObjectStore {
         let iamOS = self;
         let mut u = UserIdentity::default();
         if let Err(err) = iamOS.loadIAMConfig(ctx, &mut u, &getUserIdentityPath(user, userType)).await {
-            if errors::Is(&err, &errConfigNotFound) {
-                return Err(errNoSuchUser.clone_err());
+            if s3lite_errkit::has(&err, &ConfigError::NotFound) {
+                return Err(anyhow::Error::new(IamError::NoSuchUser));
             }
             return Err(err);
         }
         if u.Deleted {
-            return Err(errNoSuchUser.clone_err());
+            return Err(anyhow::Error::new(IamError::NoSuchUser));
         }
         return Ok(u.Credentials.SecretKey.clone());
     }
@@ -199,8 +199,8 @@ impl IAMObjectStore {
         let iamOS = self;
         let mut u = UserIdentity::default();
         if let Err(err) = iamOS.loadIAMConfig(ctx, &mut u, &getUserIdentityPath(user, userType)).await {
-            if errors::Is(&err, &errConfigNotFound) {
-                return (u, Err(errNoSuchUser.clone_err()));
+            if s3lite_errkit::has(&err, &ConfigError::NotFound) {
+                return (u, Err(anyhow::Error::new(IamError::NoSuchUser)));
             }
             return (u, Err(err));
         }
@@ -209,12 +209,12 @@ impl IAMObjectStore {
             if userType == stsUser && !u.ExpiresAt.IsZero() && UTCNow().After(&u.ExpiresAt) {
                 bestEffortIAMExpiration(ctx, iamOS, &getUserIdentityPath(user, userType)).await;
             }
-            return (UserIdentity::default(), Err(errNoSuchUser.clone_err()));
+            return (UserIdentity::default(), Err(anyhow::Error::new(IamError::NoSuchUser)));
         }
 
         if u.Credentials.IsExpired() {
             bestEffortIAMExpiration(ctx, iamOS, &getUserIdentityPath(user, userType)).await;
-            return (u, Err(errNoSuchUser.clone_err()));
+            return (u, Err(anyhow::Error::new(IamError::NoSuchUser)));
         }
 
         if u.Credentials.AccessKey == "" {
@@ -227,14 +227,14 @@ impl IAMObjectStore {
                 Err(_) => {
                     // During startup the site signing key may not be available yet.
                     // Reject this load without deleting a credential that has not expired.
-                    return (UserIdentity::default(), Err(errNoSuchUser.clone_err()));
+                    return (UserIdentity::default(), Err(anyhow::Error::new(IamError::NoSuchUser)));
                 }
             };
             u.Credentials.Claims = jwtClaims.Map().into_iter().collect();
         }
         if let Err(err) = checkIAMParentRevision(ctx, iamOS, &u.Credentials).await {
-            if errors::Is(&err, &errIAMStaleUpdate) {
-                return (UserIdentity::default(), Err(errNoSuchUser.clone_err()));
+            if s3lite_errkit::has(&err, &IamRevisionError::StaleUpdate) {
+                return (UserIdentity::default(), Err(anyhow::Error::new(IamError::NoSuchUser)));
             }
             return (UserIdentity::default(), Err(err));
         }
@@ -255,7 +255,7 @@ impl IAMObjectStore {
             let userName = pathx::dir(&users[index]);
             let (user, err) = iamOS.loadUserIdentity(ctx, &userName, userType).await;
             if let Err(err) = err {
-                if !errors::Is(&err, &errNoSuchUser) {
+                if !s3lite_errkit::has(&err, &IamError::NoSuchUser) {
                     return (index, user, Some(err.context(format!("unable to load the user `{}`", userName))));
                 }
             }
@@ -303,7 +303,7 @@ impl IAMObjectStore {
 
             let userName = pathx::dir(&item.Item);
             if let Err(err) = iamOS.loadUser(&ctx, &userName, userType, m).await {
-                if !errors::Is(&err, &errNoSuchUser) { // err != errNoSuchUser
+                if !s3lite_errkit::has(&err, &IamError::NoSuchUser) { // err != IamError::NoSuchUser
                     return Err(err);
                 }
             }
@@ -315,13 +315,13 @@ impl IAMObjectStore {
         let iamOS = self;
         let mut g = GroupInfo::default();
         if let Err(err) = iamOS.loadIAMConfig(ctx, &mut g, &getGroupInfoPath(group)).await {
-            if errors::Is(&err, &errConfigNotFound) {
-                return Err(errNoSuchGroup.clone_err());
+            if s3lite_errkit::has(&err, &ConfigError::NotFound) {
+                return Err(anyhow::Error::new(IamError::NoSuchGroup));
             }
             return Err(err);
         }
         if g.Deleted {
-            return Err(errNoSuchGroup.clone_err());
+            return Err(anyhow::Error::new(IamError::NoSuchGroup));
         }
         m.insert(group.to_string(), g);
         return Ok(());
@@ -339,7 +339,7 @@ impl IAMObjectStore {
 
             let group = pathx::dir(&item.Item);
             if let Err(err) = iamOS.loadGroup(&ctx, &group, m).await {
-                if !errors::Is(&err, &errNoSuchGroup) { // err != errNoSuchGroup
+                if !s3lite_errkit::has(&err, &IamError::NoSuchGroup) { // err != IamError::NoSuchGroup
                     return Err(err);
                 }
             }
@@ -353,8 +353,8 @@ impl IAMObjectStore {
             // retry:
             let mut p = MappedPolicy::default();
             if let Err(err) = iamOS.loadIAMConfig(ctx, &mut p, &getMappedPolicyPath(name, userType, isGroup)).await {
-                if errors::Is(&err, &errConfigNotFound) {
-                    return Err(errNoSuchPolicy.clone_err());
+                if s3lite_errkit::has(&err, &ConfigError::NotFound) {
+                    return Err(anyhow::Error::new(IamError::NoSuchPolicy));
                 }
                 retries -= 1;
                 if retries <= 0 {
@@ -365,7 +365,7 @@ impl IAMObjectStore {
             }
 
             if !iamOS.index.mappingAllowed(&getMappedPolicyPath(name, userType, isGroup), &p) {
-                return Err(errNoSuchPolicy.clone_err());
+                return Err(anyhow::Error::new(IamError::NoSuchPolicy));
             }
             m.Store(name.to_string(), p);
             return Ok(());

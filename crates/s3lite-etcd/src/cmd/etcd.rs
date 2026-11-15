@@ -68,12 +68,12 @@ pub async fn readKeyEtcd(ctx: &Context, client: &etcd::Client, key: &str) -> Res
         }
     };
     if resp.Count == 0 {
-        return Err(errConfigNotFound.clone().into());
+        return Err(ConfigError::NotFound.into());
     }
     for ev in &resp.Kvs {
         if String::from_utf8_lossy(&ev.Key) == key {
             return Ok(ev.Value.clone());
         }
     }
-    Err(errConfigNotFound.clone().into())
+    Err(ConfigError::NotFound.into())
 }

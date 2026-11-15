@@ -272,7 +272,7 @@ impl NotificationSys {
         let sys = self;
         let objAPI = newObjectLayerFn();
         let Some(objAPI) = objAPI else {
-            internalLogIf(ctx, Some(&errServerNotInitialized.clone_err()), &[]);
+            internalLogIf(ctx, Some(&anyhow::Error::new(PeerError::ServerNotInitialized)), &[]);
             return;
         };
 

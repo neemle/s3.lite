@@ -65,6 +65,26 @@ fn to_storage_err_restores_the_typed_error_from_its_text() {
     assert!(has(&stale, &StorageError::DiskNotFound), "a stale drive is an offline drive for the caller");
 }
 
+/// The answers of a peer besides the storage errors, restored by `toStorageErr` as well.
+const PEER_WIRE: &[(&str, PeerError)] = &[
+    ("Specified Upload ID is not found", PeerError::UploadIDNotFound),
+    ("Unsupported rpc API version", PeerError::RPCAPIVersionUnsupported),
+    ("Server times are too far apart", PeerError::ServerTimeMismatch),
+    ("Server not initialized, please try again", PeerError::ServerNotInitialized),
+    ("Not first drive", PeerError::NotFirstDisk),
+    ("Waiting on other drives", PeerError::FirstDiskWait),
+];
+
+#[test]
+fn every_peer_error_has_its_frozen_wire_text_and_is_restored() {
+    assert_eq!(PEER_WIRE.len(), PeerError::ALL.len(), "a variant without a row in the contract table");
+    for (text, variant) in PEER_WIRE {
+        assert_eq!(&variant.to_string(), text, "wire text of {variant:?}");
+        let got = toStorageErr(anyhow::anyhow!("{text}"));
+        assert!(has(&got, variant), "{variant:?} was not restored from {text:?}");
+    }
+}
+
 #[test]
 fn to_storage_err_keeps_a_text_that_is_not_a_sentinel() {
     let got = toStorageErr(anyhow::anyhow!("some other failure"));

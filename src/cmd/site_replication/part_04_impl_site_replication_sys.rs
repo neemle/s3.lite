@@ -30,7 +30,7 @@ impl SiteReplicationSys {
     pub async fn PeerBucketMakeWithVersioningHandler(&self, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
         let objAPI = match newObjectLayerFn() {
             Some(o) => o,
-            None => return Err(sentinel!(errServerNotInitialized)),
+            None => return Err(sentinel!(PeerError::ServerNotInitialized)),
         };
 
         if let Err(err) = objAPI.MakeBucket(&GlobalContext, bucket, opts.clone()).await {
@@ -281,7 +281,7 @@ impl SiteReplicationSys {
 
         let objAPI = match newObjectLayerFn() {
             Some(o) => o,
-            None => return Err(sentinel!(errServerNotInitialized)),
+            None => return Err(sentinel!(PeerError::ServerNotInitialized)),
         };
 
         if let Some(dns) = globalDNSConfig.as_ref() {
@@ -343,7 +343,7 @@ impl SiteReplicationSys {
 
         let (versioned, replItemErr) = self.replicationItem(&GlobalContext, item).await;
         if let Err(err) = replItemErr {
-            if errors_Is(&err, &errIAMStaleUpdate) {
+            if errors_Is(&err, &IamRevisionError::StaleUpdate) {
                 return Ok(());
             }
             return Err(err);

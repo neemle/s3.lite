@@ -37,7 +37,7 @@ impl erasureObjects {
         let healBuckets: Vec<String> = buckets.to_vec();
 
         let objAPI = match newObjectLayerFn() {
-            None => return Err(errServerNotInitialized.clone().into()),
+            None => return Err(PeerError::ServerNotInitialized.into()),
             Some(o) => o,
         };
         let mut healInPool: Arc<dyn Fn(Context, String, String, String, madmin::HealOpts) -> BoxFuture<'static, Result<madmin::HealResultItem>> + Send + Sync> = {

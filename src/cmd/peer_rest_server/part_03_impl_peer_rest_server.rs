@@ -103,7 +103,7 @@ impl peerRESTServer {
     pub async fn GetSRMetricsHandler(&self, mss: &mut grid::MSS) -> (SRMetricsSummary, Option<grid::RemoteErr>) {
         let objAPI = newObjectLayerFn();
         if objAPI.is_none() {
-            return (SRMetricsSummary::default(), grid::NewRemoteErr(Some(&errServerNotInitialized.clone_err())));
+            return (SRMetricsSummary::default(), grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
         if let Some(st) = globalReplicationStats.load_full() {
             let sm = st.getSRMetricsForNode();
@@ -123,7 +123,7 @@ impl peerRESTServer {
 
         let objAPI = newObjectLayerFn();
         if objAPI.is_none() {
-            return (np, grid::NewRemoteErr(Some(&errServerNotInitialized.clone_err())));
+            return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
         let objAPI = objAPI.unwrap();
 
@@ -189,7 +189,7 @@ impl peerRESTServer {
 
         let mut rulesMap: event::RulesMap = Default::default();
         if r.ContentLength < 0 {
-            self.writeErrorResponse(w, &errInvalidArgument.clone_err());
+            self.writeErrorResponse(w, &anyhow::Error::new(RequestError::InvalidArgument));
             return;
         }
 
@@ -219,7 +219,7 @@ impl peerRESTServer {
         }
 
         if r.ContentLength < 0 {
-            self.writeErrorResponse(w, &errInvalidArgument.clone_err());
+            self.writeErrorResponse(w, &anyhow::Error::new(RequestError::InvalidArgument));
             return;
         }
 

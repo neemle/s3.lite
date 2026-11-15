@@ -14,7 +14,7 @@ use super::*;
 
 // loadTierConfig loads remote tier configuration from objAPI.
 pub async fn loadTierConfig(ctx: &Context, objAPI: &dyn ObjectLayer) -> Result<TierConfigMgr> {
-    // if objAPI == nil { return nil, errServerNotInitialized } -- &dyn is never nil in Rust
+    // if objAPI == nil { return nil, PeerError::ServerNotInitialized } -- &dyn is never nil in Rust
 
     let data = readConfig(ctx, &objAPI, &tierConfigPath).await?;
 

@@ -207,11 +207,11 @@ impl erasureServerPools {
         for pool in self.serverPools.iter() {
             let (result, err) = pool.HealFormat(&ctx, dryRun).await;
             if let Some(err) = err {
-                if !errors::Is(&err, &errNoHealRequired) {
+                if !s3lite_errkit::has(&err, &ErasureError::NoHealRequired) {
                     healingLogOnceIf(&ctx, Some(&err), &["erasure-heal-format"]);
                     continue;
                 }
-                // Count errNoHealRequired across all serverPools,
+                // Count ErasureError::NoHealRequired across all serverPools,
                 // to return appropriate error to the caller
                 countNoHeal += 1;
             }
@@ -221,11 +221,11 @@ impl erasureServerPools {
             r.After.Drives.extend(result.After.Drives.iter().cloned());
         }
 
-        // No heal returned by all serverPools, return errNoHealRequired
+        // No heal returned by all serverPools, return ErasureError::NoHealRequired
         if countNoHeal == self.serverPools.len() {
             formatLock.Unlock(lkctx);
-            // TODO(port): Go returns r together with errNoHealRequired
-            return Err(errNoHealRequired.clone_err());
+            // TODO(port): Go returns r together with ErasureError::NoHealRequired
+            return Err(anyhow::Error::new(ErasureError::NoHealRequired));
         }
 
         formatLock.Unlock(lkctx);

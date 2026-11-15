@@ -54,7 +54,7 @@ impl erasureObjects {
         }
         let disks = self.getDisks();
         if disks.len() == 0 {
-            return Err(toObjectErr(errErasureReadQuorum.clone_err(), &[bucket, object]));
+            return Err(toObjectErr(anyhow::Error::new(ErasureError::ReadQuorum), &[bucket, object]));
         }
         let readQuorum = self.migrationReadQuorum(disks.len());
         let mut offline: Vec<bool> = vec![false; disks.len()];
@@ -150,7 +150,7 @@ impl erasureObjects {
             }
         }
         if disks.len() - offlineCount < readQuorum {
-            return Err(toObjectErr(errErasureReadQuorum.clone_err(), &[bucket, object]));
+            return Err(toObjectErr(anyhow::Error::new(ErasureError::ReadQuorum), &[bucket, object]));
         }
         if let Some(err) = ctx_Err(ctx) {
             return Err(err);

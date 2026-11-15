@@ -168,7 +168,7 @@ impl IAMSys {
     // identityRecord returns the stored identity of a non-root access key.
     pub fn identityRecord(&self, accessKey: &str) -> Result<(UserIdentity, bool)> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
         let (u, ok) = self.store().GetUser(accessKey);
         Ok((u, ok))
@@ -255,7 +255,7 @@ impl batchJobSubmitterPtr for Option<batchJobSubmitter> {
                 return Err(batchJobAuthzError { reason: format!("unsupported batch job submitter version {}; submit the job again", s.Version) }.into());
             }
             if !batchIAMReady() {
-                return Err(batchUnavailable("IAM is not initialized", Some(errServerNotInitialized.clone().into())).unwrap());
+                return Err(batchUnavailable("IAM is not initialized", Some(PeerError::ServerNotInitialized.into())).unwrap());
             }
             let root = globalActiveCred.read().clone();
             if s.Type == batchSubmitterRoot {

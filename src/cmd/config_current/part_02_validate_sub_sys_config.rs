@@ -75,7 +75,7 @@ pub async fn validateSubSysConfig(ctx: &Context, s: &config::Config, subSys: &st
         }
         config::StorageClassSubSys => {
             let objAPI = match objAPI {
-                None => return Err(errServerNotInitialized.clone().into()),
+                None => return Err(PeerError::ServerNotInitialized.into()),
                 Some(o) => o,
             };
             for setDriveCount in objAPI.SetDriveCounts() {

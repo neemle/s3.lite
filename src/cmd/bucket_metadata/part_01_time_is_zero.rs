@@ -214,7 +214,7 @@ impl BucketMetadata {
 pub async fn readBucketMetadata(ctx: &Context, api: &Arc<dyn ObjectLayer>, name: &str) -> (BucketMetadata, Option<Error>) {
     if name == "" {
         internalLogIf(ctx, anyhow!("bucket name cannot be empty"), &[logger::WarningKind]);
-        return (BucketMetadata::default(), Some(errInvalidArgument.clone().into()));
+        return (BucketMetadata::default(), Some(RequestError::InvalidArgument.into()));
     }
     let mut b = newBucketMetadata(name);
     let configFile = pathx::join(&[bucketMetaPrefix, name, bucketMetadataFile]);
@@ -250,7 +250,7 @@ pub async fn loadBucketMetadataParse(ctx: &Context, objectAPI: &Arc<dyn ObjectLa
     let (mut b, err) = readBucketMetadata(ctx, objectAPI, bucket).await;
     b.Name = bucket.to_string(); // in-case parsing failed for some reason, make sure bucket name is not empty.
     if let Some(err) = &err {
-        if !errors::Is(err, &errConfigNotFound) {
+        if !s3lite_errkit::has(err, &ConfigError::NotFound) {
             return Err(OwnedErr(err));
         }
     }

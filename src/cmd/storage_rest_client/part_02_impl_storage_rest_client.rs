@@ -240,19 +240,19 @@ impl storageRESTClient {
     // MakeVolBulk - create multiple volumes in a bulk operation.
     pub async fn MakeVolBulk(&self, ctx: &Context, volumes: Vec<String>) -> Result<()> {
         let ctx: Context = ctx.clone();
-        Err(errInvalidArgument.into())
+        Err(RequestError::InvalidArgument.into())
     }
 
     // MakeVol - create a volume on a remote disk.
     pub async fn MakeVol(&self, ctx: &Context, volume: String) -> Result<()> {
         let ctx: Context = ctx.clone();
-        Err(errInvalidArgument.into())
+        Err(RequestError::InvalidArgument.into())
     }
 
     // ListVols - List all volumes on a remote disk.
     pub async fn ListVols(&self, ctx: &Context) -> Result<Vec<VolInfo>> {
         let ctx: Context = ctx.clone();
-        Err(errInvalidArgument.into())
+        Err(RequestError::InvalidArgument.into())
     }
 
     // StatVol - get volume info over the network.
@@ -281,7 +281,7 @@ impl storageRESTClient {
     // DeleteVol - Deletes a volume over the network.
     pub async fn DeleteVol(&self, ctx: &Context, volume: String, forceDelete: bool) -> Result<()> {
         let ctx: Context = ctx.clone();
-        Err(errInvalidArgument.into())
+        Err(RequestError::InvalidArgument.into())
     }
 
     // AppendFile - append to a file.

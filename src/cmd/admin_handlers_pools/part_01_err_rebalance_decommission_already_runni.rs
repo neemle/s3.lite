@@ -69,7 +69,7 @@ impl adminAPIHandlers {
                     Ok(i) => idx = i,
                     Err(err) => {
                         // We didn't find any matching pools, invalid input
-                        writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, errInvalidArgument.clone_err()), &r.URL);
+                        writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, anyhow::Error::new(RequestError::InvalidArgument)), &r.URL);
                         return;
                     }
                 }
@@ -77,7 +77,7 @@ impl adminAPIHandlers {
                 idx = globalEndpoints.read().GetPoolIdx(pool) as i32;
                 if idx == -1 {
                     // We didn't find any matching pools, invalid input
-                    writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, errInvalidArgument.clone_err()), &r.URL);
+                    writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, anyhow::Error::new(RequestError::InvalidArgument)), &r.URL);
                     return;
                 }
             }
@@ -90,7 +90,7 @@ impl adminAPIHandlers {
             }
             if pool.is_none() {
                 // We didn't find any matching pools, invalid input
-                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, errInvalidArgument.clone_err()), &r.URL);
+                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, anyhow::Error::new(RequestError::InvalidArgument)), &r.URL);
                 return;
             }
 
@@ -145,7 +145,7 @@ impl adminAPIHandlers {
 
         if idx == -1 {
             // We didn't find any matching pools, invalid input
-            writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, errInvalidArgument.clone_err()), &r.URL);
+            writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, anyhow::Error::new(RequestError::InvalidArgument)), &r.URL);
             return;
         }
 
@@ -196,7 +196,7 @@ impl adminAPIHandlers {
         }
 
         if idx == -1 {
-            let mut apiErr = toAdminAPIErr(&ctx, errInvalidArgument.clone_err());
+            let mut apiErr = toAdminAPIErr(&ctx, anyhow::Error::new(RequestError::InvalidArgument));
             apiErr.Description = format!("specified pool '{}' not found, please specify a valid pool", v);
             // We didn't find any matching pools, invalid input
             writeErrorResponseJSON(&ctx, w, apiErr, &r.URL);
@@ -376,7 +376,7 @@ impl adminAPIHandlers {
         let rs = match rebalanceStatus(&ctx, pools).await {
             Ok(rs) => rs,
             Err(err) => {
-                if errors::Is(&err, &errRebalanceNotStarted) || errors::Is(&err, &errConfigNotFound) {
+                if errors::Is(&err, &errRebalanceNotStarted) || s3lite_errkit::has(&err, &ConfigError::NotFound) {
                     writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrAdminRebalanceNotStarted), &r.URL);
                     return;
                 }

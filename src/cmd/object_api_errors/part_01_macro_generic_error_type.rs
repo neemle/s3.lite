@@ -65,7 +65,7 @@ pub(super) fn anyhowSource(e: &Error) -> &(dyn std::error::Error + 'static) {
 }
 
 // ObjectInfoError - Go object layers return `(ObjectInfo, error)`: the ObjectInfo of a delete marker (name, version id,
-// replication state, mod time) travels together with StorageError::FileNotFound / errMethodNotAllowed. Rust results carry one
+// replication state, mod time) travels together with StorageError::FileNotFound / RequestError::MethodNotAllowed. Rust results carry one
 // value, so the info rides on the error instead: this wrapper is transparent (same message, `source()` is the original
 // typed error, so errors::Is / errors::As and toAPIError see the inner error) and objectInfoOfErr() recovers the info.
 #[derive(Debug)]
@@ -173,7 +173,7 @@ pub fn toObjectErr(oerr: Error, params: &[&str]) -> Error {
             apiErr.VersionID = params[2].to_string();
         }
         return Error::new(apiErr);
-    } else if errStr == errMethodNotAllowed.to_string() {
+    } else if errStr == RequestError::MethodNotAllowed.to_string() {
         let mut apiErr = MethodNotAllowed::default();
         if params.len() >= 1 {
             apiErr.Bucket = params[0].to_string();
@@ -191,7 +191,7 @@ pub fn toObjectErr(oerr: Error, params: &[&str]) -> Error {
             apiErr.Object = decodeDirObject(params[1]);
         }
         return Error::new(apiErr);
-    } else if errStr == errUploadIDNotFound.to_string() {
+    } else if errStr == PeerError::UploadIDNotFound.to_string() {
         let mut apiErr = InvalidUploadID::default();
         if params.len() >= 1 {
             apiErr.Bucket = params[0].to_string();
@@ -212,7 +212,7 @@ pub fn toObjectErr(oerr: Error, params: &[&str]) -> Error {
             apiErr.Object = decodeDirObject(params[1]);
         }
         return Error::new(apiErr);
-    } else if errStr == errDataTooLarge.to_string() {
+    } else if errStr == RequestError::DataTooLarge.to_string() {
         let mut apiErr = ObjectTooLarge::default();
         if params.len() >= 1 {
             apiErr.Bucket = params[0].to_string();
@@ -221,7 +221,7 @@ pub fn toObjectErr(oerr: Error, params: &[&str]) -> Error {
             apiErr.Object = decodeDirObject(params[1]);
         }
         return Error::new(apiErr);
-    } else if errStr == errDataTooSmall.to_string() {
+    } else if errStr == RequestError::DataTooSmall.to_string() {
         let mut apiErr = ObjectTooSmall::default();
         if params.len() >= 1 {
             apiErr.Bucket = params[0].to_string();
@@ -230,7 +230,7 @@ pub fn toObjectErr(oerr: Error, params: &[&str]) -> Error {
             apiErr.Object = decodeDirObject(params[1]);
         }
         return Error::new(apiErr);
-    } else if errStr == errErasureReadQuorum.to_string() {
+    } else if errStr == ErasureError::ReadQuorum.to_string() {
         let mut apiErr = InsufficientReadQuorum::default();
         if params.len() >= 1 {
             apiErr.Bucket = params[0].to_string();
@@ -242,7 +242,7 @@ pub fn toObjectErr(oerr: Error, params: &[&str]) -> Error {
             apiErr.Type = v.Type;
         }
         return Error::new(apiErr);
-    } else if errStr == errErasureWriteQuorum.to_string() || errStr == StorageError::CommitMetaMissing.to_string() {
+    } else if errStr == ErasureError::WriteQuorum.to_string() || errStr == StorageError::CommitMetaMissing.to_string() {
         let mut apiErr = InsufficientWriteQuorum::default();
         if params.len() >= 1 {
             apiErr.Bucket = params[0].to_string();
@@ -366,7 +366,7 @@ impl InsufficientReadQuorum {
 
     // Unwrap the error.
     pub fn Unwrap(&self) -> &Error {
-        &errErasureReadQuorum
+        ErasureError::ReadQuorum.shared()
     }
 }
 impl std::fmt::Display for InsufficientReadQuorum {
@@ -385,10 +385,10 @@ genericErrorType!(InsufficientWriteQuorum, |e| "Storage resources are insufficie
 impl InsufficientWriteQuorum {
     // Unwrap the error.
     pub fn UnwrapQuorum(&self) -> &Error {
-        &errErasureWriteQuorum
+        ErasureError::WriteQuorum.shared()
     }
 }
-// TODO(port): Go's InsufficientWriteQuorum.Unwrap() returns errErasureWriteQuorum (not GenericError.Err);
+// TODO(port): Go's InsufficientWriteQuorum.Unwrap() returns ErasureError::WriteQuorum (not GenericError.Err);
 // std::error::Error::source above is generated from GenericError.Err, errors::Is must special-case it.
 
 // GenericError - generic object layer error.

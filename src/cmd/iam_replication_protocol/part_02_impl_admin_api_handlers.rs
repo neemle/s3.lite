@@ -29,7 +29,7 @@ impl adminAPIHandlers {
                 return;
             }
             if batch.Version != iamRevisionProtocol || batch.Items.len() == 0 || batch.Items.len() > maxIAMRevisionBatch {
-                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, errSRInvalidRequest(errInvalidArgument.clone_err())), &r.URL);
+                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, errSRInvalidRequest(anyhow::Error::new(RequestError::InvalidArgument))), &r.URL);
                 return;
             }
             for (i, item) in batch.Items.iter().enumerate() {

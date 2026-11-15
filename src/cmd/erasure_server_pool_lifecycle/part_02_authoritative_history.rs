@@ -17,7 +17,7 @@ use super::*;
 // the drives that answered, as merged newest first, when every version
 // that is not a free version has a revision that at least majority drives
 // and its readQuorum hold. It returns no versions when none is live,
-// errErasureReadQuorum when the drives cannot tell the history, and the
+// ErasureError::ReadQuorum when the drives cannot tell the history, and the
 // error of ctx once it ends. metaVs are the metadata versions of metas,
 // metaV the one the merged result is decoded with.
 pub fn authoritativeHistory(ctx: &Context, metas: &[Vec<xlMetaV2ShallowVersion>], metaVs: &[u8], metaV: u8, majority: usize, readQuorum: &dyn Fn(&xlMetaV2ShallowVersion, u8) -> usize) -> Result<Option<Vec<xlMetaV2ShallowVersion>>> {
@@ -68,7 +68,7 @@ pub fn authoritativeHistory(ctx: &Context, metas: &[Vec<xlMetaV2ShallowVersion>]
         }
         // Only one revision can hold more than half of the drives.
         if best.is_none() || best.unwrap().count < majority || best.unwrap().count < readQuorum(&best.unwrap().ver, best.unwrap().metaV) {
-            return Err(errErasureReadQuorum.clone_err());
+            return Err(anyhow::Error::new(ErasureError::ReadQuorum));
         }
         accepted.insert(*id, bestKey.unwrap().clone());
     }
@@ -108,12 +108,12 @@ pub fn authoritativeHistory(ctx: &Context, metas: &[Vec<xlMetaV2ShallowVersion>]
         let id = ver.header.VersionID;
         match accepted.get(&id) {
             Some(key) if !emitted.get(&id).copied().unwrap_or(false) && versionRevision(ver, metaV) == *key => {}
-            _ => return Err(errErasureReadQuorum.clone_err()),
+            _ => return Err(anyhow::Error::new(ErasureError::ReadQuorum)),
         }
         emitted.insert(id, true);
     }
     if emitted.len() != accepted.len() {
-        return Err(errErasureReadQuorum.clone_err());
+        return Err(anyhow::Error::new(ErasureError::ReadQuorum));
     }
     if accepted.len() == 0 {
         return Ok(None);

@@ -122,11 +122,11 @@ impl objectAPIHandlers {
                 Ok(v) => { rs = Some(v); }
                 Err(e) => { rangeErr = Some(e); }
             }
-            // Handle only errInvalidRange. Ignore other
+            // Handle only RequestError::InvalidRange. Ignore other
             // parse error and treat it as regular Get
             // request like Amazon S3.
             if let Some(e) = rangeErr.as_ref() {
-                if errors::Is(e, &errInvalidRange) {
+                if s3lite_errkit::has(e, &RequestError::InvalidRange) {
                     writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrInvalidRange), &r.URL);
                     return;
                 }

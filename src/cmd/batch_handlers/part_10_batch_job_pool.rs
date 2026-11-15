@@ -324,7 +324,7 @@ impl BatchJobPool {
     pub fn queueJob(&self, mut req: BatchJobRequest) -> Result<()> {
         let j = self;
         if req.ID == "" {
-            return Err(errInvalidArgument.clone().into());
+            return Err(RequestError::InvalidArgument.into());
         }
         let mut st = j.jmu.lock();
         if let Some(err) = j.ctx.Err() {

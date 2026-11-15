@@ -169,7 +169,7 @@ impl erasureObjects {
     pub async fn stageRestore(&self, ctx: &Context, bucket: &str, object: &str, opts: &ObjectOptions) -> Result<restoreStage> {
         let er = self;
         let rreq = match &opts.Transition.RestoreRequest {
-            None => return Err(errInvalidArgument.to_string()).map_err(|e| anyhow!(e)),
+            None => return Err(RequestError::InvalidArgument.to_string()).map_err(|e| anyhow!(e)),
             Some(r) => r.clone(),
         };
         let gen = match er.readRestoreGeneration(ctx, bucket, object, &opts.VersionID).await {
@@ -178,7 +178,7 @@ impl erasureObjects {
         };
         let fi = gen.fi.clone();
         if fi.Deleted {
-            return Err(toObjectErr(errMethodNotAllowed.clone().into(), &[bucket, object]));
+            return Err(toObjectErr(RequestError::MethodNotAllowed.into(), &[bucket, object]));
         }
         if let Some(a) = &opts.Transition.attempt {
             if !a.ownsGeneration(&gen, bucket, object) {
@@ -268,7 +268,7 @@ impl erasureObjects {
                             }
                         }
                         if countOnlineDisks(&slots) < writeQuorum {
-                            return Err(toObjectErr(errErasureWriteQuorum.clone().into(), &[bucket, object]));
+                            return Err(toObjectErr(ErasureError::WriteQuorum.into(), &[bucket, object]));
                         }
                     }
                     // The tier copy must end with the last part.
@@ -312,7 +312,7 @@ impl erasureObjects {
                         }
                     }
                     if count < writeQuorum {
-                        return Err(toObjectErr(errErasureWriteQuorum.clone().into(), &[bucket, object]));
+                        return Err(toObjectErr(ErasureError::WriteQuorum.into(), &[bucket, object]));
                     }
                     staged = true;
                     Ok(())

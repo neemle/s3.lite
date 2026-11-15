@@ -30,7 +30,7 @@ impl adminAPIHandlers {
         let res: Result<crate::domain::kernel::gotime::Time> = match status.as_str() {
             s if s == statusEnabled => globalIAMSys.SetGroupStatus(&ctx, &group, true).await,
             s if s == statusDisabled => globalIAMSys.SetGroupStatus(&ctx, &group, false).await,
-            _ => Err(errInvalidArgument.clone_err()),
+            _ => Err(anyhow::Error::new(RequestError::InvalidArgument)),
         };
         let updatedAt = match res {
             Ok(t) => t,
@@ -85,7 +85,7 @@ impl adminAPIHandlers {
 
         // you cannot enable or disable yourself.
         if accessKey == creds.AccessKey {
-            writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &OwnedErr(&errInvalidArgument)), r.URL());
+            writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &OwnedErr(&RequestError::InvalidArgument)), r.URL());
             return;
         }
 
@@ -217,7 +217,7 @@ impl adminAPIHandlers {
 
         // We don't allow internal user creation with LDAP enabled for now.
         if globalIAMSys.LDAPConfig.read().Enabled() {
-            writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, errIAMActionNotAllowed.clone_err()), r.URL());
+            writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, anyhow::Error::new(IamError::IAMActionNotAllowed)), r.URL());
             return;
         }
 

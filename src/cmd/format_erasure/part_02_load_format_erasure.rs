@@ -100,11 +100,11 @@ pub fn getFormatErasureInQuorum(formats: &[Option<formatErasureV3>]) -> Result<f
     }
 
     if maxDrives == 0 {
-        return Err(errErasureReadQuorum.clone().into());
+        return Err(ErasureError::ReadQuorum.into());
     }
 
     if maxCount < formats.len() / 2 {
-        return Err(errErasureReadQuorum.clone().into());
+        return Err(ErasureError::ReadQuorum.into());
     }
 
     for (i, format) in formats.iter().enumerate() {
@@ -119,7 +119,7 @@ pub fn getFormatErasureInQuorum(formats: &[Option<formatErasureV3>]) -> Result<f
         }
     }
 
-    Err(errErasureReadQuorum.clone().into())
+    Err(ErasureError::ReadQuorum.into())
 }
 
 pub fn formatErasureV3Check(reference: &formatErasureV3, format: &formatErasureV3) -> Result<()> {

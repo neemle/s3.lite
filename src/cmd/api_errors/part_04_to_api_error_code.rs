@@ -54,35 +54,35 @@ pub fn toAPIErrorCode(ctx: &Context, err: impl std::borrow::Borrow<Error>) -> AP
             apiErr = ErrBadDigest;
         } else if errors::Is(&err, &errMissingPartChecksum) {
             apiErr = ErrInvalidRequest;
-        } else if errors::Is(&err, &errInvalidArgument) {
+        } else if s3lite_errkit::has(&err, &RequestError::InvalidArgument) {
             apiErr = ErrAdminInvalidArgument;
-        } else if errors::Is(&err, &errNoSuchPolicy) {
+        } else if s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
             apiErr = ErrAdminNoSuchPolicy;
-        } else if errors::Is(&err, &errNoSuchUser) {
+        } else if s3lite_errkit::has(&err, &IamError::NoSuchUser) {
             apiErr = ErrAdminNoSuchUser;
-        } else if errors::Is(&err, &errNoSuchUserLDAPWarn) {
+        } else if s3lite_errkit::has(&err, &IamError::NoSuchUserLDAPWarn) {
             apiErr = ErrAdminNoSuchUserLDAPWarn;
-        } else if errors::Is(&err, &errNoSuchServiceAccount) {
+        } else if s3lite_errkit::has(&err, &IamError::NoSuchServiceAccount) {
             apiErr = ErrAdminServiceAccountNotFound;
-        } else if errors::Is(&err, &errNoSuchAccessKey) {
+        } else if s3lite_errkit::has(&err, &IamError::NoSuchAccessKey) {
             apiErr = ErrAdminNoSuchAccessKey;
-        } else if errors::Is(&err, &errNoSuchGroup) {
+        } else if s3lite_errkit::has(&err, &IamError::NoSuchGroup) {
             apiErr = ErrAdminNoSuchGroup;
-        } else if errors::Is(&err, &errGroupNotEmpty) {
+        } else if s3lite_errkit::has(&err, &IamError::GroupNotEmpty) {
             apiErr = ErrAdminGroupNotEmpty;
-        } else if errors::Is(&err, &errGroupNameContainsReservedChars) {
+        } else if s3lite_errkit::has(&err, &IamError::GroupNameContainsReservedChars) {
             apiErr = ErrAdminInvalidGroupName;
         } else if errors::Is(&err, &errNoSuchJob) {
             apiErr = ErrAdminNoSuchJob;
-        } else if errors::Is(&err, &errNoPolicyToAttachOrDetach) {
+        } else if s3lite_errkit::has(&err, &IamError::NoPolicyToAttachOrDetach) {
             apiErr = ErrAdminPolicyChangeAlreadyApplied;
-        } else if errors::Is(&err, &errSignatureMismatch) {
+        } else if s3lite_errkit::has(&err, &RequestError::SignatureMismatch) {
             apiErr = ErrSignatureDoesNotMatch;
-        } else if errors::Is(&err, &errInvalidRange) {
+        } else if s3lite_errkit::has(&err, &RequestError::InvalidRange) {
             apiErr = ErrInvalidRange;
-        } else if errors::Is(&err, &errDataTooLarge) {
+        } else if s3lite_errkit::has(&err, &RequestError::DataTooLarge) {
             apiErr = ErrEntityTooLarge;
-        } else if errors::Is(&err, &errDataTooSmall) {
+        } else if s3lite_errkit::has(&err, &RequestError::DataTooSmall) {
             apiErr = ErrEntityTooSmall;
         } else if errors::Is(&err, &errAuthentication) {
             apiErr = ErrAccessDenied;
@@ -98,9 +98,9 @@ pub fn toAPIErrorCode(ctx: &Context, err: impl std::borrow::Borrow<Error>) -> AP
             apiErr = ErrAdminNoSecretKey;
         } else if errors::Is(&err, &errInvalidStorageClass) {
             apiErr = ErrInvalidStorageClass;
-        } else if errors::Is(&err, &errErasureReadQuorum) {
+        } else if s3lite_errkit::has(&err, &ErasureError::ReadQuorum) {
             apiErr = ErrSlowDownRead;
-        } else if errors::Is(&err, &errErasureWriteQuorum) {
+        } else if s3lite_errkit::has(&err, &ErasureError::WriteQuorum) {
             apiErr = ErrSlowDownWrite;
         } else if s3lite_errkit::has(&err, &StorageError::MaxVersionsExceeded) {
             apiErr = ErrMaxVersionsExceeded;
@@ -151,11 +151,11 @@ pub fn toAPIErrorCode(ctx: &Context, err: impl std::borrow::Borrow<Error>) -> AP
             apiErr = ErrObjectLockInvalidHeaders;
         } else if errors::Is(&err, &objectlock::ErrMalformedXML) {
             apiErr = ErrMalformedXML;
-        } else if errors::Is(&err, &errInvalidMaxParts) {
+        } else if s3lite_errkit::has(&err, &RequestError::InvalidMaxParts) {
             apiErr = ErrInvalidMaxParts;
         } else if errors::Is(&err, &ioutil::ErrOverread) {
             apiErr = ErrExcessData;
-        } else if errors::Is(&err, &errServerNotInitialized) {
+        } else if s3lite_errkit::has(&err, &PeerError::ServerNotInitialized) {
             apiErr = ErrServerNotInitialized;
         } else if errors::Is(&err, &errBucketMetadataNotInitialized) {
             apiErr = ErrBucketMetadataNotInitialized;
@@ -164,7 +164,7 @@ pub fn toAPIErrorCode(ctx: &Context, err: impl std::borrow::Borrow<Error>) -> AP
         }
 
     // Compression errors
-    if errors::Is(&err, &errInvalidDecompressedSize) {
+    if s3lite_errkit::has(&err, &RequestError::InvalidDecompressedSize) {
         apiErr = ErrInvalidDecompressedSize;
     }
 

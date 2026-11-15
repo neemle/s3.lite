@@ -118,7 +118,7 @@ impl poolMeta {
         let data = match readConfig(ctx, pool.as_ref(), poolMetaName).await {
             Ok(data) => data,
             Err(err) => {
-                if errors::Is(&err, &errConfigNotFound) || isErrObjectNotFound(&err) {
+                if s3lite_errkit::has(&err, &ConfigError::NotFound) || isErrObjectNotFound(&err) {
                     return Ok(());
                 }
                 return Err(err);
@@ -172,7 +172,7 @@ impl poolMeta {
 
     pub async fn updateAfter(&mut self, ctx: &Context, idx: usize, pools: &[Arc<erasureSets>], duration: Duration) -> Result<bool> {
         if self.Pools[idx].Decommission.is_none() {
-            return Err(errInvalidArgument.clone_err());
+            return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
         let now = UTCNow();
         if (now - self.Pools[idx].LastUpdate).to_std().unwrap_or_default() >= duration {

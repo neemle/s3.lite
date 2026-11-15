@@ -301,7 +301,7 @@ impl IAMSys {
             iamLogOnceIf(ctx, err.as_ref(), accessKey, &[]);
 
             // return 503 to application
-            return Err(errIAMNotInitialized.clone().into());
+            return Err(IamError::IAMNotInitialized.into());
         }
 
         let valid = ok && u.Credentials.IsValid();
@@ -332,11 +332,11 @@ impl IAMSys {
     // needed. No error if user(s) already are in the group.
     pub async fn AddUsersToGroup(&self, ctx: &Context, group: &str, members: Vec<String>) -> Result<crate::domain::kernel::gotime::Time> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         if auth::ContainsReservedChars(group) {
-            return Err(errGroupNameContainsReservedChars.clone().into());
+            return Err(IamError::GroupNameContainsReservedChars.into());
         }
 
         let updatedAt = self.store().AddUsersToGroup(ctx, group, members).await?;
@@ -349,11 +349,11 @@ impl IAMSys {
     // given, and the group is empty, deletes the group as well.
     pub async fn RemoveUsersFromGroup(&self, ctx: &Context, group: &str, members: Vec<String>) -> (crate::domain::kernel::gotime::Time, Result<()>) {
         if !self.Initialized() {
-            return (zeroTime(), Err(errServerNotInitialized.clone().into()));
+            return (zeroTime(), Err(PeerError::ServerNotInitialized.into()));
         }
 
         if *self.usersSysType.read() != SrvUsersSysType {
-            return (zeroTime(), Err(errIAMActionNotAllowed.clone().into()));
+            return (zeroTime(), Err(IamError::IAMActionNotAllowed.into()));
         }
 
         let res = self.store().RemoveUsersFromGroup(ctx, group, members).await;
@@ -371,11 +371,11 @@ impl IAMSys {
     // SetGroupStatus - enable/disabled a group
     pub async fn SetGroupStatus(&self, ctx: &Context, group: &str, enabled: bool) -> Result<crate::domain::kernel::gotime::Time> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         if *self.usersSysType.read() != SrvUsersSysType {
-            return Err(errIAMActionNotAllowed.clone().into());
+            return Err(IamError::IAMActionNotAllowed.into());
         }
 
         let updatedAt = self.store().SetGroupStatus(ctx, group, enabled).await?;
@@ -387,7 +387,7 @@ impl IAMSys {
     // GetGroupDescription - builds up group description
     pub async fn GetGroupDescription(&self, group: &str) -> Result<madmin::GroupDesc> {
         if !self.Initialized() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         self.store().GetGroupDescription(group).await

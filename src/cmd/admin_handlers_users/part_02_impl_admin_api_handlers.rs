@@ -35,7 +35,7 @@ impl adminAPIHandlers {
             }
         };
         if ok {
-            writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, errIAMActionNotAllowed.clone_err()), r.URL());
+            writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, anyhow::Error::new(IamError::IAMActionNotAllowed)), r.URL());
             return;
         }
 
@@ -48,14 +48,14 @@ impl adminAPIHandlers {
             }
         };
         if ok {
-            writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, errIAMActionNotAllowed.clone_err()), r.URL());
+            writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, anyhow::Error::new(IamError::IAMActionNotAllowed)), r.URL());
             return;
         }
 
         // When the user is root credential you are not allowed to
         // remove the root user. Also you cannot delete yourself.
         if accessKey == globalActiveCred.read().AccessKey || accessKey == cred.AccessKey {
-            writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, errIAMActionNotAllowed.clone_err()), r.URL());
+            writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, anyhow::Error::new(IamError::IAMActionNotAllowed)), r.URL());
             return;
         }
 
@@ -145,7 +145,7 @@ impl adminAPIHandlers {
         let ldapUsers = match globalIAMSys.ListLDAPUsers(&ctx).await {
             Ok(v) => v,
             Err(err) => {
-                if !err_eq!(err, errIAMActionNotAllowed) {
+                if !err_eq!(err, IamError::IAMActionNotAllowed) {
                     writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
                     return;
                 }
@@ -259,7 +259,7 @@ impl adminAPIHandlers {
             let ok = match globalIAMSys.IsTempUser(member) {
                 Ok((ok, _)) => ok,
                 Err(err) => {
-                    if !err_eq!(err, errNoSuchUser) {
+                    if !err_eq!(err, IamError::NoSuchUser) {
                         writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
                         return;
                     }
@@ -267,13 +267,13 @@ impl adminAPIHandlers {
                 }
             };
             if ok {
-                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, errIAMActionNotAllowed.clone_err()), r.URL());
+                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, anyhow::Error::new(IamError::IAMActionNotAllowed)), r.URL());
                 return;
             }
             // When the user is root credential you are not allowed to
             // add policies for root user.
             if *member == globalActiveCred.read().AccessKey {
-                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, errIAMActionNotAllowed.clone_err()), r.URL());
+                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, anyhow::Error::new(IamError::IAMActionNotAllowed)), r.URL());
                 return;
             }
         }
@@ -291,7 +291,7 @@ impl adminAPIHandlers {
             if let Err(gerr) = globalIAMSys.GetGroupDescription(&updReq.Group).await {
                 // If group does not exist, then check if the group has beginning and end space characters
                 // we will reject such group names.
-                if err_eq!(gerr, errNoSuchGroup) && hasSpaceBE(&updReq.Group) {
+                if err_eq!(gerr, IamError::NoSuchGroup) && hasSpaceBE(&updReq.Group) {
                     writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrAdminResourceInvalidArgument), r.URL());
                     return;
                 }
@@ -300,7 +300,7 @@ impl adminAPIHandlers {
             if globalIAMSys.LDAPConfig.read().Enabled() {
                 // We don't allow internal group manipulation in this API when LDAP
                 // is enabled for now.
-                err = Some(errIAMActionNotAllowed.clone_err());
+                err = Some(anyhow::Error::new(IamError::IAMActionNotAllowed));
             } else {
                 match globalIAMSys.AddUsersToGroup(&ctx, &updReq.Group, updReq.Members.clone()).await {
                     Ok(t) => updatedAt = t,

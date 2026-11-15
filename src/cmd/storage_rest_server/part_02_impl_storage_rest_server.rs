@@ -201,7 +201,7 @@ impl storageRESTServer {
         let filePath = r.Form.Get(storageRESTFilePath);
 
         if r.ContentLength < 0 {
-            self.writeErrorResponse(&w, errInvalidArgument.into());
+            self.writeErrorResponse(&w, RequestError::InvalidArgument.into());
             return;
         }
 

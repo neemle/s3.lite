@@ -144,14 +144,14 @@ impl ftp::Driver for ftpDriver {
             let sa = match sa {
                 Ok((sa, _)) => Some(sa),
                 Err(err) => {
-                    if !errors::Is(&err, &errNoSuchServiceAccount) {
+                    if !s3lite_errkit::has(&err, &IamError::NoSuchServiceAccount) {
                         return Err(err);
                     }
                     None
                 }
             };
             if sa.is_none() {
-                // errors.Is(err, errNoSuchServiceAccount)
+                // errors.Is(err, IamError::NoSuchServiceAccount)
                 let (lookupRes, groupDistNames) = globalIAMSys.LDAPConfig.read().Bind(username, password)?;
                 let ldapPolicies = globalIAMSys.PolicyDBGet(&lookupRes.NormDN, &groupDistNames).await?;
                 return Ok(ldapPolicies.len() > 0);

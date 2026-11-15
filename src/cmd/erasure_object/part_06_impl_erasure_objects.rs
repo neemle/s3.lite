@@ -116,8 +116,8 @@ impl erasureObjects {
 
             // Validate input data size and it can never be less than -1.
             if data.Size() < -1 {
-                bugLogIf(&GlobalContext, errInvalidArgument.clone_err(), &[]);
-                return Err(toObjectErr(errInvalidArgument.clone_err(), &[]));
+                bugLogIf(&GlobalContext, anyhow::Error::new(RequestError::InvalidArgument), &[]);
+                return Err(toObjectErr(anyhow::Error::new(RequestError::InvalidArgument), &[]));
             }
 
             let mut userDefined = cloneMSS(&opts.UserDefined);
@@ -149,7 +149,7 @@ impl erasureObjects {
                     // if offline drives are more than 50% of the drives
                     // we have no quorum, we shouldn't proceed just
                     // fail at that point.
-                    return Err(toObjectErr(errErasureWriteQuorum.clone_err(), &[bucket, object]));
+                    return Err(toObjectErr(anyhow::Error::new(ErasureError::WriteQuorum), &[bucket, object]));
                 }
 
                 if parityDrives >= storageDisks.len() as isize / 2 {

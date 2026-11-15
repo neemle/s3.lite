@@ -33,12 +33,12 @@ impl BucketMetadataSys {
         let mut reloaded = false;
         let objAPI = newObjectLayerFn();
         if objAPI.is_none() {
-            return (newBucketMetadata(bucket), reloaded, Err(errServerNotInitialized.clone().into()));
+            return (newBucketMetadata(bucket), reloaded, Err(PeerError::ServerNotInitialized.into()));
         }
         let objAPI = objAPI.unwrap();
 
         if isSysMetaBucketName(bucket) {
-            return (newBucketMetadata(bucket), reloaded, Err(errInvalidArgument.clone().into()));
+            return (newBucketMetadata(bucket), reloaded, Err(RequestError::InvalidArgument.into()));
         }
 
         {
@@ -79,7 +79,7 @@ impl BucketMetadataSys {
     // Init - initializes bucket metadata system for all buckets.
     pub async fn Init(&self, ctx: &Context, buckets: Vec<String>, objAPI: Option<Arc<dyn ObjectLayer>>) -> Result<()> {
         if objAPI.is_none() {
-            return Err(errServerNotInitialized.clone().into());
+            return Err(PeerError::ServerNotInitialized.into());
         }
 
         *self.objAPI.write() = objAPI;

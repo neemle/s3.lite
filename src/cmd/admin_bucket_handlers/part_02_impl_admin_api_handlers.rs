@@ -220,7 +220,7 @@ impl adminAPIHandlers {
                         let configData = match globalBucketMetadataSys.GetCorsConfigXML(&bucket).await {
                             Ok((configData, _)) => configData,
                             Err(err) => {
-                                if errors::Is(&err, &errConfigNotFound) {
+                                if s3lite_errkit::has(&err, &ConfigError::NotFound) {
                                     continue;
                                 }
                                 writeErrorResponse(&ctx, w, exportError(&ctx, err, cfgFile, &bucket), &r.URL);

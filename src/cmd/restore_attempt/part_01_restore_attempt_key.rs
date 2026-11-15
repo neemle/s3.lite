@@ -202,7 +202,7 @@ pub fn restoreHealMeta(metas: &[FileInfo], latest: FileInfo, quorum: usize) -> (
         }
     }
     if bestCount < quorum {
-        return (latest, Some(errErasureReadQuorum.clone().into()));
+        return (latest, Some(ErasureError::ReadQuorum.into()));
     }
     for k in restoreFieldKeys.iter() {
         latest.Metadata.remove(*k);

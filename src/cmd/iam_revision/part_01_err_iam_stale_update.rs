@@ -13,12 +13,6 @@ use crate::vendor::time;
 use crate::vendor::etcd::concurrency;
 use super::*;
 
-pub static errIAMStaleUpdate: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("IAM update predates a stored revision or revocation");
-
-// The parent is still live; callers must not broadcast a user deletion when
-// only its revocation boundary was retained.
-pub static errIAMRevocationRetained: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("IAM revocation recorded without deleting the record");
-
 // A revocation advances the boundary even when a newer identity already
 // exists. Keep this operation distinct from replacing/deleting that identity.
 #[derive(Default, Clone)]
@@ -45,9 +39,9 @@ pub struct iamExpireIdentity {}
 // whole would undo a rotation or an edit made meanwhile through this or
 // another server, whose notification this one may have missed, and bring
 // back an identity deleted meanwhile. edit receives the stored record and
-// changes it in place; it returns errIAMIdentityUnchanged to write nothing,
+// changes it in place; it returns IamRevisionError::IdentityUnchanged to write nothing,
 // or any other error to refuse. An identity that is absent or deleted is
-// refused with errIAMIdentityGone.
+// refused with IamRevisionError::IdentityGone.
 pub struct iamIdentityEdit {
     pub UserIdentity: UserIdentity, // the record written, or found unchanged
     pub accessKey: String,
@@ -64,9 +58,6 @@ pub struct iamIdentityEdit {
 pub struct iamIdentityCreate {
     pub UserIdentity: UserIdentity, // embedded
 }
-
-pub static errIAMIdentityGone: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("IAM identity is absent or deleted in storage");
-pub static errIAMIdentityUnchanged: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("IAM identity edit changes nothing");
 
 // The authoritative revocation is durable even if dependent cleanup fails.
 // Callers must publish it to sibling caches before returning the error.
@@ -108,7 +99,7 @@ pub fn iamReplicationTime(ctx: &Context) -> (time::Time, bool) {
 }
 
 pub fn iamReplicationError(err: Error) -> Option<Error> {
-    if errors::Is(&err, &errIAMStaleUpdate) {
+    if s3lite_errkit::has(&err, &IamRevisionError::StaleUpdate) {
         // Retrying an obsolete event cannot change the result.
         return None;
     }
@@ -121,7 +112,7 @@ pub async fn loadIAMRevision(ctx: &Context, store: &dyn IAMStorageAPI, path: &st
     let mut r = iamRevision::default();
     let mut err = store.loadIAMConfig(ctx, &mut r, path).await;
     if let Err(e) = &err {
-        if errors::Is(e, &errConfigNotFound) {
+        if s3lite_errkit::has(e, &ConfigError::NotFound) {
             err = Ok(());
         }
     }
@@ -137,7 +128,7 @@ impl IAMStoreSys {
         self.withIAMStorage(ctx, cache, |ctx| async move {
             let r = loadIAMRevision(&ctx, self.IAMStorageAPI.as_ref(), path).await?;
             if r.timestamp().After(&at) || (r.Deleted && !deleting && !at.After(&r.timestamp())) {
-                return Err(errIAMStaleUpdate.clone_err());
+                return Err(anyhow::Error::new(IamRevisionError::StaleUpdate));
             }
             Ok(())
         }).await
@@ -156,7 +147,7 @@ pub async fn setIAMParentRevocationClaim(ctx: &Context, store: &dyn IAMStorageAP
     }
     let r = loadIAMRevision(ctx, store, &getUserIdentityPath(parent, regUser)).await?;
     if r.Deleted {
-        return Err(errIAMStaleUpdate.clone_err());
+        return Err(anyhow::Error::new(IamRevisionError::StaleUpdate));
     }
     if !r.RevokedBefore.IsZero() {
         claims.insert(iamParentRevocationClaim.to_string(), serde_json::Value::String(r.RevokedBefore.Format(time::RFC3339Nano)));
@@ -200,7 +191,7 @@ pub async fn checkIAMParentRevision(ctx: &Context, store: &dyn IAMStorageAPI, cr
     }
     let r = loadIAMRevision(ctx, store, &getUserIdentityPath(&parent, regUser)).await?;
     if r.Deleted || !iamCredentialSurvivesRevocation(cred, r.RevokedBefore.clone()) {
-        return Err(errIAMStaleUpdate.clone_err());
+        return Err(anyhow::Error::new(IamRevisionError::StaleUpdate));
     }
     Ok(())
 }
@@ -242,3 +233,20 @@ impl IAMStoreSys {
         }).await
     }
 }
+
+// IamRevisionError - outcomes of a revision-checked IAM write.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum IamRevisionError {
+    #[error("IAM update predates a stored revision or revocation")]
+    StaleUpdate,
+    #[error("IAM identity is absent or deleted in storage")]
+    IdentityGone,
+    #[error("IAM identity edit changes nothing")]
+    IdentityUnchanged,
+    /// The parent is still live; callers must not broadcast a user deletion when
+    /// only its revocation boundary was retained.
+    #[error("IAM revocation recorded without deleting the record")]
+    RevocationRetained,
+}
+
+s3lite_gostd::typed_error_copy!(IamRevisionError);

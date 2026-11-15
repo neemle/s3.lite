@@ -164,7 +164,7 @@ pub fn checkPathLength(pathName: &str) -> Result<()> {
 
 pub fn getValidPath(path: &str) -> Result<String> {
     if path == "" {
-        return Err(errInvalidArgument.into());
+        return Err(RequestError::InvalidArgument.into());
     }
 
     // Disallow relative paths, figure out absolute paths.
