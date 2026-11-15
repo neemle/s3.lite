@@ -298,8 +298,12 @@ pub fn Skip(b: &[u8]) -> Result<&[u8]> {
     skip_depth(b, 0)
 }
 
+/// Maximum nesting `Skip` follows before it fails with `RecursionError` (a hostile peer must not be able to abort the node).
+pub const MAX_SKIP_DEPTH: usize = 1_000;
+
 pub(super) fn skip_depth(b: &[u8], depth: usize) -> Result<&[u8]> {
-    if depth > 100_000 {
+    // Legitimate messages nest a handful of levels; the Go limit (100k) overflows a Rust thread stack on hostile input.
+    if depth > MAX_SKIP_DEPTH {
         return Err(Error::new(RecursionError));
     }
     need(b, 1)?;
