@@ -332,11 +332,7 @@ impl iamCache {
 
 pub use crate::ports::iam::{IAMStorageAPI, MappedPolicyKey};
 
-// iamStorageWatcher is implemented by `IAMStorageAPI` implementers that
-// additionally support watching storage for changes.
-pub trait iamStorageWatcher {
-    fn watch(&self, ctx: &Context, keyPath: &str) -> tokio::sync::mpsc::Receiver<iamWatchEvent>;
-}
+pub use s3lite_types::reloc::iam::iamStorageWatcher;
 
 // Set default canned policies only if not already overridden by users.
 pub fn setDefaultCannedPolicies(policies: &mut HashMap<String, PolicyDoc>) {

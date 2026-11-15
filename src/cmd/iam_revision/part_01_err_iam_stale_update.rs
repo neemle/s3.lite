@@ -115,35 +115,7 @@ pub fn iamReplicationError(err: Error) -> Option<Error> {
     Some(wrapSRErr(err).into())
 }
 
-// Deletions occupy the original IAM config path. They contain no secret or
-// grant and are hidden by the normal loaders, but remain available to heal
-// and to timestamp comparisons after a restart. Do not age them out: a peer
-// can be offline indefinitely.
-#[derive(Default, Clone, Serialize, Deserialize)]
-#[serde(default)] // records of other kinds carry only some of these fields
-pub struct iamRevision {
-    #[serde(rename = "updatedAt")]
-    pub UpdatedAt: time::Time,
-    #[serde(rename = "UpdateDate")]
-    pub UpdateDate: time::Time,
-    #[serde(rename = "deleted")]
-    pub Deleted: bool,
-    #[serde(rename = "revokedBefore")]
-    pub RevokedBefore: time::Time,
-    #[serde(rename = "expiresAt", skip_serializing_if = "time::Time::IsZero")] // omitempty
-    pub ExpiresAt: time::Time,
-    #[serde(rename = "credentials")]
-    pub Credentials: auth::Credentials,
-}
-
-impl iamRevision {
-    pub fn timestamp(&self) -> time::Time {
-        if self.UpdateDate.After(&self.UpdatedAt) {
-            return self.UpdateDate.clone();
-        }
-        self.UpdatedAt.clone()
-    }
-}
+pub use s3lite_types::reloc::iam::iamRevision;
 
 pub async fn loadIAMRevision(ctx: &Context, store: &dyn IAMStorageAPI, path: &str) -> Result<iamRevision> {
     let mut r = iamRevision::default();

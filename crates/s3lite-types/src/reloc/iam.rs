@@ -1,3 +1,540 @@
 //! Relocation step: see `reloc/mod.rs`.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
+use const_format::concatcp;
+use parking_lot::RwLock as PLRwLock;
+use s3lite_auth::auth;
+use s3lite_gostd::vendor::context::{self, Context};
+use s3lite_gostd::vendor::time;
+use s3lite_gostd::vendor::xsync;
+use s3lite_kernel::domain::kernel::gotime;
+use s3lite_kernel::domain::kernel::pathjoin::pathJoin;
+use s3lite_policy::domain::policy;
+use s3lite_s3client::pkg::set;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::sync::Arc;
+
+// `cmd::config::sysConfigPrefix` (not part of this crate yet): the config prefix inside the meta bucket.
+const sysConfigPrefix: &str = "config";
+
+// cmd::UTCNow: the current time in UTC.
+fn UTCNow() -> gotime::Time {
+    gotime::Now()
+}
+
+#[derive(Default, Clone)]
+pub struct iamWatchEvent {
+    pub isCreated: bool, // !isCreated implies a delete event.
+    pub keyPath: String,
+}
+
+pub fn getGroupInfoPath(group: &str) -> String {
+    pathJoin(&[iamConfigGroupsPrefix, group, iamGroupMembersFile])
+}
+
+pub fn getPolicyDocPath(name: &str) -> String {
+    pathJoin(&[iamConfigPoliciesPrefix, name, iamPolicyFile])
+}
+
+pub fn getMappedPolicyPath(name: &str, userType: IAMUserType, isGroup: bool) -> String {
+    if isGroup {
+        return pathJoin(&[iamConfigPolicyDBGroupsPrefix, &(name.to_string() + ".json")]);
+    }
+    match userType {
+        svcUser => pathJoin(&[iamConfigPolicyDBServiceAccountsPrefix, &(name.to_string() + ".json")]),
+        stsUser => pathJoin(&[iamConfigPolicyDBSTSUsersPrefix, &(name.to_string() + ".json")]),
+        _ => pathJoin(&[iamConfigPolicyDBUsersPrefix, &(name.to_string() + ".json")]),
+    }
+}
+
+// Go time.Time / nil slice spellings for the persisted IAM documents: an unset time is written as
+// 0001-01-01T00:00:00Z (the port keeps the Unix epoch internally, see vendor::time::go_json) and a nil
+// slice is read from `null`.
+mod go_time_map {
+    use super::*;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    #[derive(Serialize, Deserialize)]
+    struct W(#[serde(with = "s3lite_gostd::vendor::time::go_json")] time::Time);
+
+    pub fn serialize<S: Serializer>(m: &HashMap<String, time::Time>, s: S) -> std::result::Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut sorted: Vec<(&String, &time::Time)> = m.iter().collect();
+        sorted.sort_by(|a, b| a.0.cmp(b.0)); // encoding/json sorts map keys
+        let mut out = s.serialize_map(Some(sorted.len()))?;
+        for (k, v) in sorted {
+            out.serialize_entry(k, &W(*v))?;
+        }
+        out.end()
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<HashMap<String, time::Time>, D::Error> {
+        let m: Option<HashMap<String, W>> = Option::deserialize(d)?;
+        Ok(m.unwrap_or_default().into_iter().map(|(k, v)| (k, v.0)).collect())
+    }
+}
+
+fn go_null_vec<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Vec<String>, D::Error> {
+    use serde::Deserialize;
+    Ok(Option::<Vec<String>>::deserialize(d)?.unwrap_or_default())
+}
+
+// UserIdentity represents a user's secret key and their status
+#[derive(Default, Clone, Serialize, Deserialize)]
+pub struct UserIdentity {
+    #[serde(rename = "deleted", default, skip_serializing_if = "std::ops::Not::not")]
+    pub Deleted: bool,
+    #[serde(rename = "revokedBefore", default, with = "s3lite_gostd::vendor::time::go_json")]
+    pub RevokedBefore: time::Time,
+    #[serde(rename = "expiresAt", default, with = "s3lite_gostd::vendor::time::go_json")]
+    pub ExpiresAt: time::Time,
+    #[serde(rename = "version", default)]
+    pub Version: i64,
+    #[serde(rename = "credentials", default)]
+    pub Credentials: auth::Credentials,
+    #[serde(rename = "updatedAt", default, with = "s3lite_gostd::vendor::time::go_json")]
+    pub UpdatedAt: time::Time,
+}
+
+pub fn newUserIdentity(cred: auth::Credentials) -> UserIdentity {
+    UserIdentity { Version: 1, Credentials: cred, UpdatedAt: UTCNow(), ..Default::default() }
+}
+
+// GroupInfo contains info about a group
+#[derive(Default, Clone, Serialize, Deserialize)]
+pub struct GroupInfo {
+    #[serde(rename = "revokedBefore", default, with = "s3lite_gostd::vendor::time::go_json")]
+    pub RevokedBefore: time::Time,
+    #[serde(rename = "memberGrants", default, skip_serializing_if = "HashMap::is_empty", with = "go_time_map")]
+    pub MemberGrants: HashMap<String, time::Time>,
+    #[serde(rename = "deleted", default, skip_serializing_if = "std::ops::Not::not")]
+    pub Deleted: bool,
+    #[serde(rename = "version", default)]
+    pub Version: i64,
+    #[serde(rename = "status", default)]
+    pub Status: String,
+    #[serde(rename = "members", default, deserialize_with = "go_null_vec")]
+    pub Members: Vec<String>,
+    #[serde(rename = "updatedAt", default, with = "s3lite_gostd::vendor::time::go_json")]
+    pub UpdatedAt: time::Time,
+}
+
+pub fn newGroupInfo(members: Vec<String>) -> GroupInfo {
+    GroupInfo { Version: 1, Status: statusEnabled.to_string(), Members: members, UpdatedAt: UTCNow(), ..Default::default() }
+}
+
+// MappedPolicy represents a policy name mapped to a user or group
+#[derive(Default, Clone, Serialize, Deserialize)]
+pub struct MappedPolicy {
+    #[serde(rename = "deleted", default, skip_serializing_if = "std::ops::Not::not")]
+    pub Deleted: bool,
+    #[serde(rename = "version", default)]
+    pub Version: i64,
+    #[serde(rename = "policy", default)]
+    pub Policies: String,
+    #[serde(rename = "updatedAt", default, with = "s3lite_gostd::vendor::time::go_json")]
+    pub UpdatedAt: time::Time,
+}
+
+// mappedPoliciesToMap copies the map of mapped policies to a regular map.
+pub fn mappedPoliciesToMap(m: &xsync::MapOf<String, MappedPolicy>) -> HashMap<String, MappedPolicy> {
+    let mut policies: HashMap<String, MappedPolicy> = HashMap::with_capacity(m.Size());
+    m.Range(|k: String, v: MappedPolicy| -> bool {
+        policies.insert(k, v);
+        true
+    });
+    policies
+}
+
+impl MappedPolicy {
+    // converts a mapped policy into a slice of distinct policies
+    pub fn toSlice(&self) -> Vec<String> {
+        let mut policies: Vec<String> = Vec::new();
+        for policy in self.Policies.split(',') {
+            if policy.trim() == "" {
+                continue;
+            }
+            policies.push(policy.to_string());
+        }
+        policies
+    }
+
+    pub fn policySet(&self) -> set::StringSet {
+        set::CreateStringSet(self.toSlice())
+    }
+}
+
+pub fn newMappedPolicy(policy: &str) -> MappedPolicy {
+    MappedPolicy { Version: 1, Policies: policy.to_string(), UpdatedAt: UTCNow(), ..Default::default() }
+}
+
+// PolicyDoc represents an IAM policy with some metadata.
+#[derive(Default, Clone, Serialize, Deserialize)]
+pub struct PolicyDoc {
+    #[serde(rename = "deleted", default, skip_serializing_if = "std::ops::Not::not")]
+    pub Deleted: bool,
+    #[serde(rename = "Version", default, skip_serializing_if = "iam_store_is_zero")] // json:",omitempty"
+    pub Version: i64,
+    #[serde(rename = "Policy", default)]
+    pub Policy: policy::Policy,
+    #[serde(rename = "CreateDate", default, with = "s3lite_gostd::vendor::time::go_json")]
+    pub CreateDate: time::Time,
+    #[serde(rename = "UpdateDate", default, with = "s3lite_gostd::vendor::time::go_json")]
+    pub UpdateDate: time::Time,
+}
+
+pub(super) fn iam_store_is_zero(v: &i64) -> bool {
+    *v == 0
+}
+
+pub fn newPolicyDoc(p: policy::Policy) -> PolicyDoc {
+    let now = UTCNow().Round(time::Millisecond);
+    PolicyDoc {
+        Version: 1,
+        Policy: p,
+        CreateDate: now.clone(),
+        UpdateDate: now,
+        ..Default::default()
+    }
+}
+
+// defaultPolicyDoc - used to wrap a default policy as PolicyDoc.
+pub fn defaultPolicyDoc(p: policy::Policy) -> PolicyDoc {
+    PolicyDoc {
+        Version: 1,
+        Policy: p,
+        ..Default::default()
+    }
+}
+
+impl PolicyDoc {
+    pub fn update(&mut self, p: policy::Policy) {
+        let now = UTCNow().Round(time::Millisecond);
+        self.UpdateDate = now.clone();
+        if self.CreateDate.IsZero() {
+            self.CreateDate = now;
+        }
+        self.Policy = p;
+    }
+
+    // parseJSON parses both the old and the new format for storing policy
+    // definitions.
+    //
+    // The on-disk format of policy definitions has changed (around early 12/2021)
+    // from policy.Policy to PolicyDoc. To avoid a migration, loading supports
+    // both the old and the new formats.
+    pub fn parseJSON(&mut self, data: &[u8]) -> Result<()> {
+        // json := jsoniter.ConfigCompatibleWithStandardLibrary
+        let mut doc = PolicyDoc::default();
+        match serde_json::from_slice::<PolicyDoc>(data) {
+            Err(err) => {
+                match serde_json::from_slice::<policy::Policy>(data) {
+                    Err(_err2) => {
+                        // Just return the first error.
+                        return Err(err.into());
+                    }
+                    Ok(p) => {
+                        doc.Policy = p;
+                    }
+                }
+                self.Policy = doc.Policy;
+                Ok(())
+            }
+            Ok(d) => {
+                *self = d;
+                Ok(())
+            }
+        }
+    }
+}
+
+pub fn getUserIdentityPath(user: &str, userType: IAMUserType) -> String {
+    let basePath: &str;
+    match userType {
+        svcUser => {
+            basePath = iamConfigServiceAccountsPrefix;
+        }
+        stsUser => {
+            basePath = iamConfigSTSPrefix;
+        }
+        _ => {
+            basePath = iamConfigUsersPrefix;
+        }
+    }
+    pathJoin(&[basePath, user, iamIdentityFile])
+}
+
+// IAM configuration directory.
+pub const iamConfigPrefix: &str = concatcp!(sysConfigPrefix, "/iam");
+
+// IAM users directory.
+pub const iamConfigUsersPrefix: &str = concatcp!(iamConfigPrefix, "/users/");
+
+// IAM service accounts directory.
+pub const iamConfigServiceAccountsPrefix: &str = concatcp!(iamConfigPrefix, "/service-accounts/");
+
+// IAM groups directory.
+pub const iamConfigGroupsPrefix: &str = concatcp!(iamConfigPrefix, "/groups/");
+
+// IAM policies directory.
+pub const iamConfigPoliciesPrefix: &str = concatcp!(iamConfigPrefix, "/policies/");
+
+// IAM sts directory.
+pub const iamConfigSTSPrefix: &str = concatcp!(iamConfigPrefix, "/sts/");
+
+// IAM Policy DB prefixes.
+pub const iamConfigPolicyDBPrefix: &str = concatcp!(iamConfigPrefix, "/policydb/");
+pub const iamConfigPolicyDBUsersPrefix: &str = concatcp!(iamConfigPolicyDBPrefix, "users/");
+pub const iamConfigPolicyDBSTSUsersPrefix: &str = concatcp!(iamConfigPolicyDBPrefix, "sts-users/");
+pub const iamConfigPolicyDBServiceAccountsPrefix: &str = concatcp!(iamConfigPolicyDBPrefix, "service-accounts/");
+pub const iamConfigPolicyDBGroupsPrefix: &str = concatcp!(iamConfigPolicyDBPrefix, "groups/");
+
+// IAM identity file which captures identity credentials.
+pub const iamIdentityFile: &str = "identity.json";
+
+// IAM policy file which provides policies for each users.
+pub const iamPolicyFile: &str = "policy.json";
+
+// IAM group members file
+pub const iamGroupMembersFile: &str = "members.json";
+
+// IAMUserType represents a user type inside s3.lite server
+pub type IAMUserType = i64;
+
+pub const unknownIAMUserType: IAMUserType = -1;
+pub const regUser: IAMUserType = 0;
+pub const stsUser: IAMUserType = 1;
+pub const svcUser: IAMUserType = 2;
+
+// UsersSysType - defines the type of users and groups system that is
+// active on the server.
+pub type UsersSysType = String;
+
+// Types of users configured in the server.
+// This mode uses the internal users system in s3.lite.
+pub const SrvUsersSysType: &str = "MinIOUsersSys";
+
+// This mode uses users and groups from a configured LDAP
+// server.
+pub const LDAPUsersSysType: &str = "LDAPUsersSys";
+
+pub const statusEnabled: &str = "enabled";
+pub const statusDisabled: &str = "disabled";
+
+// iamStorageWatcher is implemented by `IAMStorageAPI` implementers that
+// additionally support watching storage for changes.
+pub trait iamStorageWatcher {
+    fn watch(&self, ctx: &Context, keyPath: &str) -> tokio::sync::mpsc::Receiver<iamWatchEvent>;
+}
+
+// Deletions occupy the original IAM config path. They contain no secret or
+// grant and are hidden by the normal loaders, but remain available to heal
+// and to timestamp comparisons after a restart. Do not age them out: a peer
+// can be offline indefinitely.
+#[derive(Default, Clone, Serialize, Deserialize)]
+#[serde(default)] // records of other kinds carry only some of these fields
+pub struct iamRevision {
+    #[serde(rename = "updatedAt")]
+    pub UpdatedAt: time::Time,
+    #[serde(rename = "UpdateDate")]
+    pub UpdateDate: time::Time,
+    #[serde(rename = "deleted")]
+    pub Deleted: bool,
+    #[serde(rename = "revokedBefore")]
+    pub RevokedBefore: time::Time,
+    #[serde(rename = "expiresAt", skip_serializing_if = "time::Time::IsZero")] // omitempty
+    pub ExpiresAt: time::Time,
+    #[serde(rename = "credentials")]
+    pub Credentials: auth::Credentials,
+}
+
+impl iamRevision {
+    pub fn timestamp(&self) -> time::Time {
+        if self.UpdateDate.After(&self.UpdatedAt) {
+            return self.UpdateDate.clone();
+        }
+        self.UpdatedAt.clone()
+    }
+}
+
+impl iamRevisionIndex {
+    pub fn parentRevision(&self, user: &str) -> iamRevision {
+        // if idx == nil { return iamRevision{} } -- receiver is never nil in Rust
+        let st = self.mu.read();
+        let p = st.parents.get(user).cloned().unwrap_or_default();
+        drop(st);
+        return iamRevision { Deleted: p.deleted, RevokedBefore: p.before, ..Default::default() };
+    }
+}
+
+pub fn iamMappingParentPath(path: &str) -> String {
+    let t = path.strip_prefix(iamConfigPolicyDBPrefix).unwrap_or(path);
+    // strings.Cut(t, "/")
+    let (kind, name) = match t.split_once('/') {
+        Some((k, n)) => (k, n),
+        None => return String::new(),
+    };
+    let name = name.strip_suffix(".json").unwrap_or(name);
+    match kind {
+        "users" | "sts-users" => return getUserIdentityPath(name, regUser),
+        "service-accounts" => return getUserIdentityPath(name, svcUser),
+        "groups" => return getGroupInfoPath(name),
+        _ => {}
+    }
+    return String::new();
+}
+
+impl iamRevisionIndex {
+    pub fn mappingAllowed(&self, path: &str, mp: &MappedPolicy) -> bool {
+        let idx = self;
+        if mp.Deleted || idx.get(path).Deleted {
+            return false;
+        }
+        let r = idx.get(&iamMappingParentPath(path));
+        return !r.Deleted && (r.RevokedBefore.IsZero() || mp.UpdatedAt.After(&r.RevokedBefore));
+    }
+}
+
+// It is an optimization of the durable records, never a reason to delete them.
+// This index is rebuilt by the existing IAM loaders and updated by successful
+// storage operations. It avoids a second full IAM walk during every heal pass.
+// It is an optimization of the durable records, never a reason to delete them.
+// The index contains no secrets or grants.
+#[derive(Debug, Clone, Default)]
+pub struct iamParentRevision {
+    pub deleted: bool,
+    pub before: time::Time,
+}
+
+// NOTE(port): fields guarded by `mu` live in iamRevisionIndexState.
+#[derive(Default)]
+pub struct iamRevisionIndexState {
+    pub items: HashMap<String, iamRevision>,
+    pub parents: HashMap<String, iamParentRevision>,
+    pub floors: HashMap<String, time::Time>,
+    pub generation: u64,
+}
+
+#[derive(Default)]
+pub struct iamRevisionIndex {
+    pub mu: PLRwLock<iamRevisionIndexState>,
+}
+
+impl iamRevisionIndex {
+    pub fn observe(&self, path: &str, data: &[u8]) {
+        let idx = self;
+        if !path.starts_with(&format!("{}/", iamConfigPrefix)) {
+            return;
+        }
+        let mut r: iamRevision = match serde_json::from_slice(data) {
+            Ok(r) => r,
+            Err(_) => return, // The caller reports malformed data using its normal decoder.
+        };
+        r.Credentials = auth::Credentials { ParentUser: r.Credentials.ParentUser.clone(), Expiration: r.Credentials.Expiration.clone(), ..Default::default() };
+        let mut st = idx.mu.write();
+        // NOTE(port): Go defers the `parents` update (runs at function exit, before Unlock) when path is under
+        // iamConfigUsersPrefix; here the body runs in observeLocked and the deferred part runs right after it.
+        Self::observeLocked(&mut st, path, r);
+        if path.starts_with(iamConfigUsersPrefix) {
+            // Keep a compact name-keyed view for the authentication hot path;
+            // constructing a config path on every S3 request allocates needlessly.
+            let t = path.strip_prefix(iamConfigUsersPrefix).unwrap_or(path);
+            let name = t.strip_suffix(&format!("/{}", iamIdentityFile)).unwrap_or(t).to_string();
+            if let Some(current) = st.items.get(path).cloned() {
+                st.parents.insert(name, iamParentRevision { deleted: current.Deleted, before: current.RevokedBefore.clone() });
+            } else {
+                st.parents.remove(&name);
+            }
+        }
+    }
+
+    fn observeLocked(st: &mut iamRevisionIndexState, path: &str, mut r: iamRevision) {
+        if let Some(floor) = st.floors.get(path) {
+            if r.timestamp().Before(floor) {
+                return;
+            }
+        }
+        if let Some(previous) = st.items.get(path) {
+            // A concurrent read that began before a write must not roll it back.
+            if previous.timestamp().After(&r.timestamp()) || (previous.Deleted && !r.Deleted && !r.timestamp().After(&previous.timestamp())) {
+                return;
+            }
+            if previous.RevokedBefore.After(&r.RevokedBefore) {
+                r.RevokedBefore = previous.RevokedBefore.clone();
+            }
+            if previous.timestamp().Equal(&r.timestamp()) && previous.Deleted == r.Deleted && previous.RevokedBefore.Equal(&r.RevokedBefore) {
+                return;
+            }
+        }
+        if r.Deleted && !r.ExpiresAt.IsZero() && UTCNow().After(&r.ExpiresAt) {
+            if st.items.contains_key(path) {
+                st.items.remove(path);
+                st.generation += 1;
+            }
+            st.floors.remove(path);
+            return;
+        }
+        if !r.Deleted && r.RevokedBefore.IsZero() {
+            let tracked = st.items.contains_key(path);
+            let hasFloor = st.floors.contains_key(path);
+            if tracked || hasFloor {
+                st.floors.insert(path.to_string(), r.timestamp());
+            }
+            if tracked {
+                st.items.remove(path);
+                st.generation += 1;
+            }
+            return;
+        }
+        st.items.insert(path.to_string(), r);
+        st.floors.remove(path);
+        st.generation += 1;
+    }
+
+    pub fn get(&self, path: &str) -> iamRevision {
+        // if idx == nil { return iamRevision{} } -- receiver is never nil in Rust
+        let st = self.mu.read();
+        return st.items.get(path).cloned().unwrap_or_default();
+    }
+
+    pub fn snapshot(&self) -> HashMap<String, iamRevision> {
+        let mut st = self.mu.write();
+        let paths: Vec<String> = st.items.keys().cloned().collect();
+        for path in paths {
+            let r = st.items.get(&path).unwrap();
+            if r.Deleted && !r.ExpiresAt.IsZero() && UTCNow().After(&r.ExpiresAt) {
+                st.items.remove(&path);
+                st.floors.remove(&path);
+                st.generation += 1;
+            }
+        }
+        return st.items.clone();
+    }
+
+    pub fn count(&self) -> usize {
+        let st = self.mu.read();
+        return st.items.len();
+    }
+
+    // A process-local generation plus the protocol's instance ID is sufficient
+    // for acknowledgements. Avoid hashing the entire index on every IAM write.
+    pub fn digest(&self) -> String {
+        let st = self.mu.read();
+        return format!("{:x}:{:x}", st.generation, st.items.len());
+    }
+
+    pub fn forget(&self, path: &str) {
+        let mut st = self.mu.write();
+        if st.items.contains_key(path) {
+            st.items.remove(path);
+            st.generation += 1;
+        }
+        st.floors.remove(path);
+        if path.starts_with(iamConfigUsersPrefix) {
+            let t = path.strip_prefix(iamConfigUsersPrefix).unwrap_or(path);
+            let name = t.strip_suffix(&format!("/{}", iamIdentityFile)).unwrap_or(t);
+            st.parents.remove(name);
+        }
+    }
+}

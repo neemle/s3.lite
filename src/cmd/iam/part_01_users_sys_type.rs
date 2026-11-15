@@ -32,20 +32,7 @@ use super::*;
 
  // golang.org/x/sync/singleflight
 
-// UsersSysType - defines the type of users and groups system that is
-// active on the server.
-pub type UsersSysType = String;
-
-// Types of users configured in the server.
-// This mode uses the internal users system in s3.lite.
-pub const SrvUsersSysType: &str = "MinIOUsersSys";
-
-// This mode uses users and groups from a configured LDAP
-// server.
-pub const LDAPUsersSysType: &str = "LDAPUsersSys";
-
-pub const statusEnabled: &str = "enabled";
-pub const statusDisabled: &str = "disabled";
+pub use s3lite_types::reloc::iam::{statusDisabled, statusEnabled, LDAPUsersSysType, SrvUsersSysType, UsersSysType};
 
 pub const embeddedPolicyType: &str = "embedded-policy";
 pub const inheritedPolicyType: &str = "inherited-policy";
@@ -94,10 +81,4 @@ impl IAMSys {
     }
 }
 
-// IAMUserType represents a user type inside s3.lite server
-pub type IAMUserType = i64;
-
-pub const unknownIAMUserType: IAMUserType = -1;
-pub const regUser: IAMUserType = 0;
-pub const stsUser: IAMUserType = 1;
-pub const svcUser: IAMUserType = 2;
+pub use s3lite_types::reloc::iam::{regUser, stsUser, svcUser, unknownIAMUserType, IAMUserType};
