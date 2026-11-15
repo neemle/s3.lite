@@ -327,5 +327,4 @@ impl erasureServerPools {
     }
 }
 
-// HealObjectFn closure function heals the object.
-pub type HealObjectFn = Arc<dyn Fn(String, String, String, madmin::HealScanMode) -> futures::future::BoxFuture<'static, Result<()>> + Send + Sync>;
+pub use s3lite_types::reloc::erasure::HealObjectFn;

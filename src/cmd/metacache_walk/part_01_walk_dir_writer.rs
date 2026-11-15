@@ -24,35 +24,7 @@ pub type WalkDirWriter = Box<dyn tokio::io::AsyncWrite + Unpin + Send>;
 
 //go:generate msgp -file $GOFILE
 
-// WalkDirOptions provides options for WalkDir operations.
-#[derive(Clone, Default, Serialize, Deserialize)]
-pub struct WalkDirOptions {
-    // Bucket to scanner
-    pub Bucket: String,
-
-    // Directory inside the bucket.
-    pub BaseDir: String,
-
-    // Do a full recursive scan.
-    pub Recursive: bool,
-
-    // ReportNotFound will return errFileNotFound if all disks reports the BaseDir cannot be found.
-    pub ReportNotFound: bool,
-
-    // FilterPrefix will only return results with given prefix within folder.
-    // Should never contain a slash.
-    pub FilterPrefix: String,
-
-    // ForwardTo will forward to the given object path.
-    pub ForwardTo: String,
-
-    // Limit the number of returned objects if > 0.
-    pub Limit: i32,
-
-    // DiskID contains the disk ID of the disk.
-    // Leave empty to not check disk ID.
-    pub DiskID: String,
-}
+pub use s3lite_types::reloc::erasure::WalkDirOptions;
 
 // supported FS for Nlink optimization in readdir.
 pub const xfs: &str = "XFS";

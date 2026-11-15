@@ -21,7 +21,7 @@ pub(super) fn time_IsZero(t: &crate::domain::kernel::gotime::Time) -> bool {
 // Object was stored with additional erasure codes due to degraded system at upload time
 pub const s3liteErasureUpgraded: &str = "x-minio-internal-erasure-upgraded";
 
-pub const erasureAlgorithm: &str = "rs-vandermonde";
+pub use s3lite_types::reloc::erasure::erasureAlgorithm;
 
 impl ErasureInfo {
     // GetChecksumInfo - get checksum of a part.

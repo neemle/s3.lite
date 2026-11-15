@@ -295,7 +295,7 @@ pub const rebalanceMetricRebalanceRemoveObject: rebalanceMetric = rebalanceMetri
 pub const rebalanceMetricSaveMetadata: rebalanceMetric = rebalanceMetric(4);
 
 pub static errDataMovementSrcDstPoolSame: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("source and destination pool are the same");
-pub static errDataMovementSuperseded: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("another pool holds a newer copy");
+pub use s3lite_types::reloc::erasure::errDataMovementSuperseded;
 
 pub fn rebalanceTrace(r: rebalanceMetric, poolIdx: usize, startTime: crate::domain::kernel::gotime::Time, duration: Duration, err: Option<&Error>, path: &str, sz: i64) -> madmin::TraceInfo {
     let mut errStr = String::new();

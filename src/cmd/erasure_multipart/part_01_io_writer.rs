@@ -278,38 +278,7 @@ pub fn multipartUploadInfo(bucket: &str, object: &str, uploadUUID: &str, fallbac
     }
 }
 
-// multipartUploadTime is shared by stored records and continuation markers.
-// The time is part of the immutable upload ID, so a removed marker still
-// identifies the same ordering boundary.
-pub fn multipartUploadTime(uploadUUID: &str) -> Option<crate::domain::kernel::gotime::Time> {
-    if uploadUUID.len() < 38 || uploadUUID.as_bytes()[36] != b'x' {
-        return None;
-    }
-    if !uploadUUID.is_char_boundary(36) || !uploadUUID.is_char_boundary(37) {
-        return None;
-    }
-    if uuid::Uuid::parse_str(&uploadUUID[..36]).is_err() {
-        return None;
-    }
-    let ns = match uploadUUID[37..].parse::<i64>() {
-        Ok(ns) => ns,
-        Err(_) => return None,
-    };
-    if ns <= 0 || ns.to_string() != uploadUUID[37..] {
-        return None;
-    }
-    Some(crate::domain::kernel::gotime::Time(Utc.timestamp_nanos(ns)))
-}
-
-pub fn multipartMarkerTime(uploadID: &str) -> Option<crate::domain::kernel::gotime::Time> {
-    let b = match RawURLEncoding.decode(uploadID) {
-        Ok(b) => b,
-        Err(_) => return None,
-    };
-    let s = String::from_utf8_lossy(&b).to_string();
-    let (_, uploadUUID) = s.split_once('.')?;
-    multipartUploadTime(uploadUUID)
-}
+pub use s3lite_types::reloc::erasure::{multipartMarkerTime, multipartUploadTime};
 
 pub struct multipartListEntry {
     pub upload: Option<MultipartInfo>,

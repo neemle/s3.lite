@@ -179,27 +179,7 @@ pub fn diskCount(disks: &[Option<Arc<dyn StorageAPI>>]) -> usize {
     diskCount
 }
 
-// hashOrder - hashes input key to return consistent
-// hashed integer slice. Returned integer order is salted
-// with an input key. This results in consistent order.
-// NOTE: collisions are fine, we are not looking for uniqueness
-// in the slices returned.
-pub fn hashOrder(key: &str, cardinality: i64) -> Vec<usize> {
-    if cardinality <= 0 {
-        // Returns an empty int slice for cardinality < 0.
-        return Vec::new();
-    }
-
-    let cardinality = cardinality as usize;
-    let mut nums: Vec<usize> = vec![0; cardinality];
-    let keyCrc = crc32fast::hash(key.as_bytes()); // crc32.Checksum(.., crc32.IEEETable)
-
-    let start = (keyCrc % (cardinality as u32)) as usize;
-    for i in 1..=cardinality {
-        nums[i - 1] = 1 + ((start + i) % cardinality);
-    }
-    nums
-}
+pub use s3lite_types::reloc::erasure::hashOrder;
 
 // Reads all `xl.meta` metadata as a FileInfo slice.
 // Returns error slice indicating the failed metadata reads.

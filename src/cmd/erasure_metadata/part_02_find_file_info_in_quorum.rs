@@ -294,9 +294,7 @@ pub fn objectQuorumFromMeta(ctx: &Context, partsMetaData: &[FileInfo], errs: &[O
     Ok((dataBlocks, writeQuorum))
 }
 
-pub const tierFVID: &str = "tier-free-versionID";
-pub const tierFVMarker: &str = "tier-free-marker";
-pub const tierSkipFVID: &str = "tier-skip-fvid";
+pub use s3lite_types::reloc::erasure::{tierFVID, tierFVMarker, tierSkipFVID};
 
 impl FileInfo {
     // SetTierFreeVersionID sets free-version's versionID. This method is used by

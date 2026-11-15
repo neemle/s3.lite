@@ -209,13 +209,7 @@ impl erasureServerPools {
     }
 }
 
-// copyObjectPlan fixes placement before a caller prepares encrypted or compressed
-// bytes. A reference can only be made in the pool holding the source version.
-#[derive(Clone, Debug, Default)]
-pub struct copyObjectPlan {
-    pub poolIdx: i32,
-    pub rewrite: bool,
-}
+pub use s3lite_types::reloc::erasure::copyObjectPlan;
 
 impl erasureServerPools {
     // prepareCopyObject requires the same source/destination locks as CopyObject.

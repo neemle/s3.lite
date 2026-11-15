@@ -120,7 +120,7 @@ pub fn commonETag(etags: &[String], quorum: i64) -> String {
 
 // Beginning of unix time is treated as sentinel value here.
 pub static timeSentinel: Lazy<crate::domain::kernel::gotime::Time> = Lazy::new(|| crate::domain::kernel::gotime::Time::epoch());
-pub static timeSentinel1970: Lazy<crate::domain::kernel::gotime::Time> = Lazy::new(|| crate::domain::kernel::gotime::Time::from_unix(0, 1).unwrap_or_default()); // 1970 used for special cases when xlmeta.version == 0
+pub use s3lite_types::reloc::erasure::timeSentinel1970;
 
 // Boot modTimes up to disk count, setting the value to time sentinel.
 pub fn bootModtimes(diskCount: usize) -> Vec<crate::domain::kernel::gotime::Time> {

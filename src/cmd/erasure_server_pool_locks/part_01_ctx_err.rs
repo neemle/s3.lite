@@ -72,13 +72,7 @@ impl erasureServerPools {
     }
 }
 
-// objectLockRequest is one object lock that lockObjects takes.
-#[derive(Clone, Default)]
-pub struct objectLockRequest {
-    pub bucket: String,
-    pub object: String,
-    pub write: bool,
-}
+pub use s3lite_types::reloc::erasure::objectLockRequest;
 
 impl erasureServerPools {
     // lockObjects takes the locks of several objects, such as the source and
