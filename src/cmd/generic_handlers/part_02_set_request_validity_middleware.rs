@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use crate::vendor::net_http as http;
-use crate::vendor::s3utils;
+use crate::s3_client::pkg::s3utils;
 use crate::pkg::set;
 use crate::vendor::debug;
 use crate::internal::grid;

@@ -72,7 +72,6 @@ pub mod readahead;
 pub mod reedsolomon;
 pub mod runtime;
 pub mod s2;
-pub mod s3utils;
 pub mod sarama;
 pub mod scram;
 #[cfg(feature = "cloud")]
