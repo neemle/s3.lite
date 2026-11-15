@@ -33,6 +33,8 @@ pub fn init_all() {
     INIT_ALL.call_once(|| {
         install_panic_hook();
         crate::vendor::util::supervisor::set_log_sink(|msg| crate::internal::logger::Error("%s", &[&msg]));
+        // s3lite-config cannot see the logger (it sits above it): hand it the "log once" sink.
+        crate::internal::config::install_hooks();
         // Rust-only: rustls 0.23 cannot pick a process-level CryptoProvider when both `ring` and
         // `aws-lc-rs` are compiled in (reqwest + tokio-rustls), so install one explicitly.
         let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();

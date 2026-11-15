@@ -6,7 +6,7 @@ use once_cell::sync::Lazy;
 use parking_lot::RwLock;
 use regex::Regex;
 use crate::madmin;
-use crate::s3_client::pkg::set;
+use s3lite_s3client::set;
 use crate::internal::auth;
 use crate::pkg::env;
 use super::*;
@@ -72,6 +72,12 @@ impl Config {
     /// missing values for default configs,
     /// returns a config.
     pub fn Merge(&self) -> Config {
+        self.MergeWith(&renamedSubsys, &deletedSubSysKeys)
+    }
+
+    /// MergeWith - Merge with explicit rename and deleted-key tables (the tables of this release are
+    /// `renamedSubsys` and `deletedSubSysKeys`).
+    pub fn MergeWith(&self, renames: &HashMap<String, String>, deletedKeys: &HashMap<String, Vec<String>>) -> Config {
         let c = self;
         let mut cp = New();
         for (subSys0, tgtKV) in c.iter() {
@@ -87,7 +93,7 @@ impl Config {
                     }
                 }
                 if !cp.contains_key(&subSys) {
-                    let rnSubSys = match renamedSubsys.get(&subSys) {
+                    let rnSubSys = match renames.get(&subSys) {
                         Some(r) => r.clone(),
                         None => {
                             // A config subsystem was removed or server was downgraded.
@@ -106,7 +112,7 @@ impl Config {
                     subSys = rnSubSys;
                 }
                 // Delete deprecated keys for subsystem if any
-                if let Some(keys) = deletedSubSysKeys.get(&subSys) {
+                if let Some(keys) = deletedKeys.get(&subSys) {
                     for key in keys.iter() {
                         ckvs.Delete(key);
                     }
@@ -152,9 +158,6 @@ impl Config {
             return Err(Errorf(format!("invalid number of arguments {}", s)).into());
         }
         let subSystemValue: Vec<String> = inputs[0].splitn(2, SubSystemSeparator).map(|x| x.to_string()).collect();
-        if subSystemValue.len() == 0 {
-            return Err(Errorf(format!("invalid number of arguments {}", s)).into());
-        }
         let mut found = SubSystems.Contains(&subSystemValue[0]);
         if !found {
             // Check for sub-prefix only if the input value is only a

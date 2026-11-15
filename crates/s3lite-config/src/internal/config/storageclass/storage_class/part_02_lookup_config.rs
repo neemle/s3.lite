@@ -2,7 +2,6 @@
 use super::super::*;
 use crate::prelude::*;
 use crate::internal::config;
-use crate::internal::logger;
 use once_cell::sync::Lazy;
 use crate::pkg::env;
 use super::*;
@@ -58,6 +57,21 @@ pub fn LookupConfig(kvs: &config::KVS, setDriveCount: i32) -> Result<Config> {
     Ok(cfg)
 }
 
+/// Sink that routes the "log once" messages of this module to the process logger. The logger sits above this crate
+/// in the dependency graph, so the root installs it at start-up (`bootstrap::init_all`).
+pub type LogOnceFn = fn(err: Error, id: &str);
+
+static LOG_ONCE_HOOK: std::sync::OnceLock<LogOnceFn> = std::sync::OnceLock::new();
+
+/// Installs the sink; the first call wins and later calls return false.
+pub fn SetLogOnceHook(f: LogOnceFn) -> bool {
+    LOG_ONCE_HOOK.set(f).is_ok()
+}
+
+/// Reports `err` once per `id` through the installed sink; stderr when none is installed.
 pub fn configLogOnceIf(err: Error, id: &str) {
-    logger::LogOnceIf(&crate::vendor::context::Background(), "config", err, id, &[]);
+    match LOG_ONCE_HOOK.get() {
+        Some(sink) => sink(err, id),
+        None => eprintln!("config: {id}: {err}"),
+    }
 }

@@ -1,0 +1,47 @@
+[package]
+name = "s3lite-config"
+description = "Server configuration core: KV/KVS model, parse/serialize, help, env overrides and the plain sub-systems (api, batch, browser, callhome, compress, drive, heal, ilm, scanner, server, storage_class, subnet) plus pkg::{quick, console}; rank R2"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+s3lite-kernel = { path = "../s3lite-kernel" }
+s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
+# `set::StringSet` is part of the public config API (SubSystems, ...), so the type must be the s3client one
+s3lite-s3client = { path = "../s3lite-s3client" }
+
+aes = { workspace = true }
+anyhow = { workspace = true }
+base64 = { workspace = true }
+bytes = { workspace = true }
+bytesize = { workspace = true }
+cbc = { workspace = true, features = ["alloc"] }
+chrono = { workspace = true, features = ["serde"] }
+des = { workspace = true }
+hex = { workspace = true }
+ipnet = { workspace = true }
+libc = { workspace = true }
+md-5 = { workspace = true }
+once_cell = { workspace = true }
+pem = { workspace = true }
+parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
+regex = { workspace = true }
+reqwest = { workspace = true, features = ["rustls-tls"] }
+rustls = { workspace = true }
+rustls-pemfile = { workspace = true }
+serde = { workspace = true, features = ["derive", "rc"] }
+serde_yaml = { workspace = true }
+serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
+sha2 = { workspace = true, features = ["oid"] }
+uuid = { workspace = true, features = ["v4"] }
+x509-parser = { workspace = true, features = ["verify"] }
+
+[dev-dependencies]
+s3lite-testkit = { path = "../s3lite-testkit" }
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "io-util", "time", "macros"] }
+
+[lints]
+workspace = true

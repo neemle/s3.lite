@@ -6,7 +6,7 @@ use once_cell::sync::Lazy;
 use parking_lot::RwLock;
 use regex::Regex;
 use crate::madmin;
-use crate::s3_client::pkg::set;
+use s3lite_s3client::set;
 use crate::internal::auth;
 use crate::pkg::env;
 use super::*;
@@ -349,7 +349,7 @@ pub fn LookupSite(siteKV: &KVS, regionKV: &KVS) -> Result<Site> {
     CheckValidKeys(SiteSubSys, siteKV, &DefaultSiteKVS, &[])?;
     let mut region = env::Get(EnvRegion, "");
     if region == "" {
-        env::Get(EnvRegionName, "");
+        region = env::Get(EnvRegionName, "");
     }
     if region == "" {
         region = env::Get(EnvSiteRegion, &siteKV.Get(RegionKey));

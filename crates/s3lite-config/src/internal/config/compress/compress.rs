@@ -121,7 +121,7 @@ pub fn LookupConfig(kvs: &config::KVS) -> Result<Config> {
     }
 
     if compressExtensionsLegacy != "" {
-        let extensions = match parseCompressIncludes(&compressExtensions) {
+        let extensions = match parseCompressIncludes(&compressExtensionsLegacy) {
             Ok(v) => v,
             Err(err) => return Err(anyhow!("{}: Invalid MINIO_COMPRESS_EXTENSIONS value (`{:?}`)", err, Vec::<String>::new())),
         };

@@ -70,10 +70,15 @@ pub fn SetColor<C: IntoColor>(key: &str, value: C) {
     Theme.write().insert(key.to_string(), value.into_prefix());
 }
 
-/// Colorize - applies the color of theme key to the data.
+/// Colorize - applies the color of theme key to the data when color output is on.
 pub fn Colorize(key: &str, data: impl Display) -> String {
+    ColorizeIf(key, data, IsColorOn())
+}
+
+/// ColorizeIf - applies the color of theme key to the data when `on` is true (an unknown or uncolored key leaves it).
+pub fn ColorizeIf(key: &str, data: impl Display, on: bool) -> String {
     let s = data.to_string();
-    if !IsColorOn() {
+    if !on {
         return s;
     }
     match Theme.read().get(key) {
@@ -90,26 +95,31 @@ pub fn ProgramName() -> String {
 
 // colorizeFor - like Colorize but for the stream the message goes to (Go checks the tty of that stream).
 fn colorizeFor(key: &str, s: String, tty: bool) -> String {
-    if !tty || std::env::var_os("NO_COLOR").is_some() {
-        return s;
-    }
-    match Theme.read().get(key) {
-        Some(p) if !p.is_empty() => format!("{}{}{}", p, s, ansiReset),
-        _ => s,
+    ColorizeIf(key, s, tty && std::env::var_os("NO_COLOR").is_none())
+}
+
+/// TaggedLine - the line a tagged message prints and where it goes (true = stdout): Info -> stdout "prog: msg",
+/// Error / Fatal -> stderr "prog: <ERROR> msg", Debug -> stderr "prog: <DEBUG> msg". `tty` is whether that stream is
+/// a terminal (only terminals get colors).
+pub fn TaggedLine(tag: &str, text: &str, tty: bool) -> (bool, String) {
+    let prog = ProgramName();
+    match tag {
+        "Info" => (true, colorizeFor(tag, format!("{}: {}", prog, text), tty)),
+        "Debug" => (false, colorizeFor(tag, format!("{}: <DEBUG> {}", prog, text), tty)),
+        _ => (false, colorizeFor(tag, format!("{}: <ERROR> {}", prog, text), tty)),
     }
 }
 
-// consolePrint for the tagged kinds: Info -> stdout "prog: msg", Error / Fatal -> stderr "prog: <ERROR> msg",
-// Debug -> stderr "prog: <DEBUG> msg". Without arguments (empty text for the *ln forms) Go prints nothing.
+// emitTagged prints the tagged kinds. Without arguments (empty text for the *ln forms) Go prints nothing.
 fn emitTagged(tag: &str, text: String, nargs: usize) {
     if nargs == 0 {
         return;
     }
-    let prog = ProgramName();
-    match tag {
-        "Info" => out(&colorizeFor(tag, format!("{}: {}", prog, text), std::io::stdout().is_terminal())),
-        "Debug" => errOut(&colorizeFor(tag, format!("{}: <DEBUG> {}", prog, text), std::io::stderr().is_terminal())),
-        _ => errOut(&colorizeFor(tag, format!("{}: <ERROR> {}", prog, text), std::io::stderr().is_terminal())),
+    let to_stdout = tag == "Info";
+    let tty = if to_stdout { std::io::stdout().is_terminal() } else { std::io::stderr().is_terminal() };
+    match TaggedLine(tag, &text, tty) {
+        (true, line) => out(&line),
+        (false, line) => errOut(&line),
     }
 }
 

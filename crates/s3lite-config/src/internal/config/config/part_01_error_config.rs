@@ -6,7 +6,7 @@ use once_cell::sync::Lazy;
 use parking_lot::RwLock;
 use regex::Regex;
 use crate::madmin;
-use crate::s3_client::pkg::set;
+use s3lite_s3client::set;
 use crate::internal::auth;
 use crate::pkg::env;
 use super::*;

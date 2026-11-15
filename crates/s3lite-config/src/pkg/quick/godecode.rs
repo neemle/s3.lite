@@ -56,7 +56,7 @@ impl Names {
     }
 }
 
-fn kindOf(v: &Value) -> &'static str {
+pub fn kindOf(v: &Value) -> &'static str {
     match v {
         Value::Null => "null",
         Value::Bool(_) => "bool",
@@ -71,12 +71,8 @@ fn kindOf(v: &Value) -> &'static str {
 fn wanted<F: FnOnce(Probe<'_>)>(names: &Names, ask: F) -> String {
     let out = RefCell::new(String::new());
     ask(Probe { out: &out, names });
-    let s = out.into_inner();
-    if s.is_empty() {
-        "interface {}".to_string()
-    } else {
-        s
-    }
+    // every Probe entry point that the callers use records a name before it fails
+    out.into_inner()
 }
 
 fn typeErr(value: &str, ty: &str) -> DeErr {
@@ -360,7 +356,7 @@ struct Probe<'a> {
 }
 
 impl<'a> Probe<'a> {
-    fn say(self, ty: &str) -> Result<(), DeErr> {
+    fn say<T>(self, ty: &str) -> Result<T, DeErr> {
         *self.out.borrow_mut() = ty.to_string();
         Err(DeErr("probe".to_string()))
     }
@@ -369,7 +365,7 @@ impl<'a> Probe<'a> {
 macro_rules! probes {
     ($($method:ident => $go:expr),* $(,)?) => {$(
         fn $method<V: Visitor<'de>>(self, _visitor: V) -> Result<V::Value, DeErr> {
-            self.say($go).map(|_| unreachable!())
+            self.say($go)
         }
     )*};
 }
@@ -394,7 +390,7 @@ impl<'de, 'a> Deserializer<'de> for Probe<'a> {
 
     fn deserialize_unit_struct<V: Visitor<'de>>(self, name: &'static str, _visitor: V) -> Result<V::Value, DeErr> {
         let ty = format!("{}.{}", self.names.pkg, name);
-        self.say(&ty).map(|_| unreachable!())
+        self.say(&ty)
     }
 
     fn deserialize_newtype_struct<V: Visitor<'de>>(self, _name: &'static str, visitor: V) -> Result<V::Value, DeErr> {
@@ -406,7 +402,7 @@ impl<'de, 'a> Deserializer<'de> for Probe<'a> {
         let elem = RefCell::new(String::new());
         let _ = visitor.visit_seq(ProbeSeq { elem: &elem, names: self.names });
         let e = elem.into_inner();
-        self.say(&format!("[]{}", if e.is_empty() { "interface {}" } else { &e })).map(|_| unreachable!())
+        self.say(&format!("[]{}", if e.is_empty() { "interface {}" } else { &e }))
     }
 
     fn deserialize_tuple<V: Visitor<'de>>(self, _len: usize, visitor: V) -> Result<V::Value, DeErr> {
@@ -421,16 +417,16 @@ impl<'de, 'a> Deserializer<'de> for Probe<'a> {
         let val = RefCell::new(String::new());
         let _ = visitor.visit_map(ProbeMap { val: &val, names: self.names, keyDone: false });
         let v = val.into_inner();
-        self.say(&format!("map[string]{}", if v.is_empty() { "interface {}" } else { &v })).map(|_| unreachable!())
+        self.say(&format!("map[string]{}", if v.is_empty() { "interface {}" } else { &v }))
     }
 
     fn deserialize_struct<V: Visitor<'de>>(self, name: &'static str, _fields: &'static [&'static str], _visitor: V) -> Result<V::Value, DeErr> {
         let ty = format!("{}.{}", self.names.pkg, name);
-        self.say(&ty).map(|_| unreachable!())
+        self.say(&ty)
     }
 
     fn deserialize_enum<V: Visitor<'de>>(self, _name: &'static str, _variants: &'static [&'static str], _visitor: V) -> Result<V::Value, DeErr> {
-        self.say("interface {}").map(|_| unreachable!())
+        self.say("interface {}")
     }
 }
 

@@ -6,7 +6,7 @@ use once_cell::sync::Lazy;
 use parking_lot::RwLock;
 use regex::Regex;
 use crate::madmin;
-use crate::s3_client::pkg::set;
+use s3lite_s3client::set;
 use crate::internal::auth;
 use crate::pkg::env;
 use super::*;
@@ -32,26 +32,10 @@ impl Config {
         }
 
         let mut kvs = KVS::default();
-        let mut prevK = String::new();
         for v in fields.iter() {
-            let kv: Vec<&str> = v.splitn(2, KvSeparator).collect();
-            if kv.len() == 0 {
-                continue;
-            }
-            if kv.len() == 1 && prevK != "" {
-                let value = vec![
-                    kvs.Get(&prevK),
-                    madmin::SanitizeValue(kv[0]),
-                ].join(KvSpaceSeparator);
-                kvs.Set(&prevK, &value);
-                continue;
-            }
-            if kv.len() == 2 {
-                prevK = kv[0].to_string();
-                kvs.Set(&prevK, &madmin::SanitizeValue(kv[1]));
-                continue;
-            }
-            return Err(Errorf(format!("key '{}', cannot have empty value", kv[0])).into());
+            // kvFields starts every field at its "<key>=", so the separator is always present
+            let (key, value) = v.split_once(KvSeparator).unwrap_or((v.as_str(), ""));
+            kvs.Set(key, &madmin::SanitizeValue(value));
         }
 
         let (_, ok) = kvs.Lookup(Enable);

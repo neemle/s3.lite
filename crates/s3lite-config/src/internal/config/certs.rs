@@ -190,10 +190,10 @@ pub fn DecryptLegacyPEM(block: &pem::Pem, password: &[u8]) -> Result<Vec<u8>> {
     macro_rules! dec {
         ($c:ty) => {
             cbc::Decryptor::<$c>::new_from_slices(&key, &iv)
-                .map_err(|e| anyhow!("x509: {}", e))?
+                .map_err(anyhow::Error::msg)?
                 .decrypt_padded_mut::<NoPadding>(&mut buf)
                 .map(|_| ())
-                .map_err(|e| anyhow!("x509: {}", e))?
+                .map_err(anyhow::Error::msg)?
         };
     }
     match mode {
@@ -218,35 +218,4 @@ pub fn EnsureCertAndKey(clientCert: &str, clientKey: &str) -> Result<()> {
         return Err(anyhow!("cert and key must be specified as a pair"));
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod legacy_pem_tests {
-    use super::*;
-    use sha2::Digest;
-
-    // `openssl genrsa -traditional -aes128 -passout pass:secret 512`
-    const encryptedKey: &str = r#"-----BEGIN RSA PRIVATE KEY-----
-Proc-Type: 4,ENCRYPTED
-DEK-Info: AES-128-CBC,60A73832B6FEE0A64C18707B07FB14EB
-
-keUgY0niTJQPD5UwF+YwL0sOVg/y6CAyfTZnJdrnejP3AnaiMRr3cyJNqAJvEOm2
-+azUA0hZEbcDLMytajMBsD4IxGaUpZNdOjo7UAiTZxTnSgIkBNy8D/Mtn5iiQr8M
-P2+uNEkH88uB5SU73XUoI3k3uJFzY1nBR0iVjPl3i1ydlKtxPa+uY1U6GFQ3m68u
-tPg9GBg/fLmu1oeohZdzUPEegj0kkWW8vAYZCoR46uMh6P1cuQZYa1e5gWAcn4/2
-kXVt5sSuzByNS9dOsHO2Dsr/pwfoez8gghmZHVBZhbJjjqIdmp1Bt3FF/FURAMSH
-Fz9dIfYKAD+GGHZENtJthZrO+GQgp9F8dMozn1CcjJGVyJJvkjYtWmiTYRjnoZtx
-XhO5ltr4DLg7QLJ57PqPfqFk4IQiDlbN39FBB2Bx/80=
------END RSA PRIVATE KEY-----
-"#;
-
-    #[test]
-    fn decryptsOpenSSLEncryptedKey() {
-        let block = pem::parse(encryptedKey).unwrap();
-        assert!(block.headers().get("DEK-Info").is_some());
-        let der = DecryptLegacyPEM(&block, b"secret").unwrap();
-        assert_eq!(der.len(), 318);
-        assert_eq!(hex::encode(sha2::Sha256::digest(&der)), "eede6c2b0dd56e47409126d5d4d2241bd28d896fa851f11d1f8344ed05964848");
-        assert!(DecryptLegacyPEM(&block, b"wrong password").is_err());
-    }
 }

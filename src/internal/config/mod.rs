@@ -1,44 +1,20 @@
-//! Go package `internal/config`. Files are glob re-exported to mimic Go's package-wide namespace.
+//! Go package `internal/config`. The core (KV/KVS model, parse/help, plain sub-systems) lives in crate `s3lite-config`
+//! and is re-exported here under the old paths; only the sub-trees that need higher crates (logger, http, kms, event,
+//! etcd) are still modules of this crate.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 
-pub mod api;
-pub mod batch;
-pub mod browser;
-pub mod callhome;
-pub mod compress;
+pub use s3lite_config::internal::config::*;
+
 pub mod dns;
-pub mod drive;
 pub mod etcd;
-pub mod heal;
 pub mod identity;
-pub mod ilm;
 pub mod lambda;
 pub mod notify;
 pub mod policy;
-pub mod scanner;
-pub mod storageclass;
-pub mod subnet;
-mod bool_flag;
-pub use bool_flag::*;
-mod certs;
-pub use certs::*;
-mod certsinfo;
-pub use certsinfo::*;
-mod config;
-pub use config::*;
-mod constants;
-pub use constants::*;
 mod crypto;
 pub use crypto::*;
-mod errors_utils;
-pub use errors_utils::*;
-mod errors;
-pub use errors::*;
-mod help;
-pub use help::*;
-mod legacy;
-pub use legacy::*;
-mod server;
-pub use server::*;
-mod trustedproxies;
-pub use trustedproxies::*;
+
+/// s3lite-config sits below the logger: hand it the "log once" sink (called once from `bootstrap::init_all`).
+pub fn install_hooks() {
+    storageclass::SetLogOnceHook(|err, id| crate::internal::logger::LogOnceIf(&crate::vendor::context::Background(), "config", err, id, &[]));
+}

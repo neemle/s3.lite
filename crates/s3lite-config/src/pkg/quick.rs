@@ -216,7 +216,7 @@ fn terminalWidth() -> Option<i64> {
     let mut ws = libc::winsize { ws_row: 0, ws_col: 0, ws_xpixel: 0, ws_ypixel: 0 };
     // SAFETY: ws is a valid out pointer for TIOCGWINSZ.
     let rc = unsafe { libc::ioctl(1, libc::TIOCGWINSZ, &mut ws) };
-    (rc == 0 && ws.ws_col > 0).then(|| ws.ws_col as i64)
+    (rc == 0 && ws.ws_col > 0).then_some(ws.ws_col as i64)
 }
 
 #[cfg(not(unix))]
@@ -229,10 +229,19 @@ fn errorLine(n: usize, line: &str) -> String {
     format!("{:>5}: {}  <<<<", n, line)
 }
 
+/// JSONKind - the JSON kind a value has in the type errors ("object", "array", "string", "number", "bool", "null").
+pub fn JSONKind(v: &serde_json::Value) -> &'static str {
+    godecode::kindOf(v)
+}
+
 /// FormatJSONSyntaxError - the highlighted line of the input around the JSON syntax error at `offset`.
 pub fn FormatJSONSyntaxError(data: &[u8], offset: i64) -> String {
-    // termWidth defaults to 25 when the terminal width cannot be determined
-    let termWidth: i64 = terminalWidth().unwrap_or(25);
+    FormatJSONSyntaxErrorWidth(data, offset, terminalWidth())
+}
+
+/// FormatJSONSyntaxErrorWidth - FormatJSONSyntaxError for a terminal of `termWidth` columns (25 when unknown).
+pub fn FormatJSONSyntaxErrorWidth(data: &[u8], offset: i64, termWidth: Option<i64>) -> String {
+    let termWidth: i64 = termWidth.unwrap_or(25);
     let errorShift = errorLine(1, "").len() as i64;
     let (readLine, errLine) = readErrorLine(data, offset);
     let lineLen = readLine.len() as i64;
@@ -269,22 +278,16 @@ fn jsonOffset(b: &[u8], e: &serde_json::Error) -> i64 {
     if e.is_eof() {
         return b.len() as i64;
     }
-    let mut off = 0usize;
-    for (i, line) in b.split(|c| *c == b'\n').enumerate() {
-        if i + 1 == e.line() {
-            return (off + e.column().min(line.len() + 1)) as i64;
-        }
-        off += line.len() + 1;
-    }
-    b.len() as i64
+    let lines: Vec<&[u8]> = b.split(|c| *c == b'\n').collect();
+    let before: usize = lines.iter().take(e.line().saturating_sub(1)).map(|l| l.len() + 1).sum();
+    let width = lines.get(e.line().saturating_sub(1)).map_or(0, |l| l.len());
+    (before + e.column().min(width + 1)) as i64
 }
 
-/// goJSONError - jsonEncoding.Unmarshal's error texts for a serde_json failure on `b`.
+/// goJSONError - jsonEncoding.Unmarshal's error text for a serde_json failure on `b`. Parsing into a `Value` fails
+/// only with syntax errors (type errors come later, from godecode).
 fn goJSONError(b: &[u8], e: serde_json::Error) -> Error {
-    if e.is_syntax() || e.is_eof() {
-        return anyhow!("unable to parse JSON schema due to a syntax error at '{}'", FormatJSONSyntaxError(b, jsonOffset(b, &e)));
-    }
-    anyhow!("{}", e)
+    anyhow!("unable to parse JSON schema due to a syntax error at '{}'", FormatJSONSyntaxError(b, jsonOffset(b, &e)))
 }
 
 // dropNulls - json.Unmarshal treats a null as "leave the field alone": remove the object members that are null
@@ -309,7 +312,7 @@ fn unmarshalFor<T: DeserializeOwned>(filename: &str, b: &[u8], top: Option<&str>
         return Ok(None);
     }
     // encoding/json fills the value: case insensitive field names, Go's type errors
-    godecode::decode(v, &godecode::Names::forType::<T>(top)).map(Some).map_err(|e| anyhow!("{}", e.0))
+    godecode::decode(v, &godecode::Names::forType::<T>(top)).map(Some).map_err(|e| anyhow!("{}", e))
 }
 
 impl Config {
@@ -388,17 +391,11 @@ fn writeFile(filename: &str, data: &[u8]) -> Result<()> {
     }
     let base = Path::new(filename).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default();
     let tmp = Path::new(filename).with_file_name(format!("$tmpfile.{}.{}", base, uuid::Uuid::new_v4().simple()));
-    let mut f = createPrivate(&tmp)?;
-    if let Err(e) = f.write_all(data) {
+    let done = createPrivate(&tmp).and_then(|mut f| f.write_all(data)).and_then(|_| std::fs::rename(&tmp, filename));
+    if done.is_err() {
         let _ = std::fs::remove_file(&tmp);
-        return Err(e.into());
     }
-    drop(f);
-    if let Err(e) = std::fs::rename(&tmp, filename) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(e.into());
-    }
-    Ok(())
+    Ok(done?)
 }
 
 fn mkdirAll0700(dir: &Path) -> std::io::Result<()> {
@@ -417,19 +414,34 @@ fn createPrivate(path: &Path) -> std::io::Result<std::fs::File> {
     o.open(path)
 }
 
-fn saveFileConfig(filename: &str, data: &[u8]) -> Result<()> {
-    #[cfg(windows)]
-    {
-        // Windows readers expect CRLF.
-        let s = String::from_utf8_lossy(data).replace('\n', "\r\n");
-        return writeFile(filename, s.as_bytes());
-    }
-    #[cfg(not(windows))]
-    writeFile(filename, data)
+// Windows readers expect CRLF, on disk and in etcd.
+#[cfg(windows)]
+fn toNative(data: &[u8]) -> Vec<u8> {
+    String::from_utf8_lossy(data).replace('\n', "\r\n").into_bytes()
 }
 
-// goOpenError - os.ReadFile's error: "open <path>: <strerror in lower case>" (the io::ErrorKind is kept for IsNotExist)
-fn goOpenError(filename: &str, e: std::io::Error) -> Error {
+#[cfg(not(windows))]
+fn toNative(data: &[u8]) -> Vec<u8> {
+    data.to_vec()
+}
+
+// Remove carriage returns on Windows.
+#[cfg(windows)]
+fn fromNative(b: Vec<u8>) -> Vec<u8> {
+    String::from_utf8_lossy(&b).replace("\r\n", "\n").into_bytes()
+}
+
+#[cfg(not(windows))]
+fn fromNative(b: Vec<u8>) -> Vec<u8> {
+    b
+}
+
+fn saveFileConfig(filename: &str, data: &[u8]) -> Result<()> {
+    writeFile(filename, &toNative(data))
+}
+
+/// GoOpenError - os.ReadFile's error: "open <path>: <strerror in lower case>" (the io::ErrorKind is kept for IsNotExist).
+pub fn GoOpenError(filename: &str, e: std::io::Error) -> Error {
     let msg = match e.kind() {
         std::io::ErrorKind::NotFound => "no such file or directory".to_string(),
         std::io::ErrorKind::PermissionDenied => "permission denied".to_string(),
@@ -444,18 +456,18 @@ fn goOpenError(filename: &str, e: std::io::Error) -> Error {
 }
 
 fn loadFileConfig(filename: &str) -> Result<Vec<u8>> {
-    let mut b = std::fs::read(filename).map_err(|e| goOpenError(filename, e))?;
-    #[cfg(windows)]
-    {
-        // Remove carriage returns on Windows.
-        b = String::from_utf8_lossy(&b).replace("\r\n", "\n").into_bytes();
-    }
-    Ok(b)
+    Ok(fromNative(std::fs::read(filename).map_err(|e| GoOpenError(filename, e))?))
 }
 
-// etcdError - the texts of encoding.go for a failed etcd call; `Endpoints()` prints like a Go []string
+// etcdError - the texts of encoding.go for a failed etcd call
 fn etcdError(clnt: &Arc<etcd::Client>, err: Error) -> Error {
-    let endpoints = format!("[{}]", clnt.Endpoints().join(" "));
+    EtcdErrorFor(&clnt.Endpoints(), err)
+}
+
+/// EtcdErrorFor - the error Load/Save report for a failed etcd call; `endpoints` print like a Go []string. A deadline
+/// error means no endpoint answered.
+pub fn EtcdErrorFor(endpoints: &[String], err: Error) -> Error {
+    let endpoints = format!("[{}]", endpoints.join(" "));
     if err.to_string() == "context deadline exceeded" {
         return anyhow!("etcd setup is unreachable, please check your endpoints {}", endpoints);
     }
@@ -463,7 +475,7 @@ fn etcdError(clnt: &Arc<etcd::Client>, err: Error) -> Error {
 }
 
 fn saveFileConfigEtcd(filename: &str, clnt: &Arc<etcd::Client>, data: &[u8]) -> Result<()> {
-    let data = if cfg!(windows) { String::from_utf8_lossy(data).replace('\n', "\r\n").into_bytes() } else { data.to_vec() };
+    let data = toNative(data);
     let s = std::str::from_utf8(&data)?;
     block_on(clnt.PutKey(&(), filename, s)).map_err(|e| etcdError(clnt, e))?;
     Ok(())
@@ -476,8 +488,7 @@ fn loadFileConfigEtcd(filename: &str, clnt: &Arc<etcd::Client>) -> Result<Vec<u8
     }
     for kv in &resp.Kvs {
         if kv.Key == filename.as_bytes() {
-            let v = kv.Value.clone();
-            return Ok(if cfg!(windows) { String::from_utf8_lossy(&v).replace("\r\n", "\n").into_bytes() } else { v });
+            return Ok(fromNative(kv.Value.clone()));
         }
     }
     Err(std::io::Error::new(std::io::ErrorKind::NotFound, "file does not exist").into())

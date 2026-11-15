@@ -2,7 +2,6 @@
 use super::super::*;
 use crate::prelude::*;
 use crate::internal::config;
-use crate::internal::logger;
 use once_cell::sync::Lazy;
 use crate::pkg::env;
 use super::*;
@@ -213,13 +212,7 @@ pub fn parseStorageClass(storageClassEnv: &str) -> Result<StorageClass> {
 
 // ValidateParity validate standard storage class parity.
 pub fn ValidateParity(ssParity: i32, setDriveCount: i32) -> Result<()> {
-    // SS parity drives should be greater than or equal to minParityDrives.
-    // Parity below minParityDrives is not supported.
-    if ssParity > 0 && ssParity < minParityDrives {
-        return Err(anyhow!("parity {} should be greater than or equal to {}",
-            ssParity, minParityDrives));
-    }
-
+    // minParityDrives is 0, so a parity below it cannot occur.
     if ssParity > setDriveCount / 2 {
         return Err(anyhow!("parity {} should be less than or equal to {}", ssParity, setDriveCount / 2));
     }
@@ -229,19 +222,7 @@ pub fn ValidateParity(ssParity: i32, setDriveCount: i32) -> Result<()> {
 
 // Validates the parity drives.
 pub fn validateParity(ssParity: i32, rrsParity: i32, setDriveCount: i32) -> Result<()> {
-    // SS parity drives should be greater than or equal to minParityDrives.
-    // Parity below minParityDrives is not supported.
-    if ssParity > 0 && ssParity < minParityDrives {
-        return Err(anyhow!("Standard storage class parity {} should be greater than or equal to {}",
-            ssParity, minParityDrives));
-    }
-
-    // RRS parity drives should be greater than or equal to minParityDrives.
-    // Parity below minParityDrives is not supported.
-    if rrsParity > 0 && rrsParity < minParityDrives {
-        return Err(anyhow!("Reduced redundancy storage class parity {} should be greater than or equal to {}", rrsParity, minParityDrives));
-    }
-
+    // minParityDrives is 0, so a parity below it cannot occur.
     if setDriveCount > 2 {
         if ssParity > setDriveCount / 2 {
             return Err(anyhow!("Standard storage class parity {} should be less than or equal to {}", ssParity, setDriveCount / 2));

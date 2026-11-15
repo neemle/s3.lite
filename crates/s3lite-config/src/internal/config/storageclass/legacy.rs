@@ -10,7 +10,7 @@ pub fn SetStorageClass(s: &mut config::Config, cfg: &Config) {
         // Do not enable storage-class if no settings found.
         return;
     }
-    s.get_mut(config::StorageClassSubSys).unwrap().insert(
+    s.entry(config::StorageClassSubSys.to_string()).or_default().insert(
         config::Default.to_string(),
         config::KVS(vec![
             config::KV {
