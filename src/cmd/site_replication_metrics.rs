@@ -10,6 +10,8 @@ use parking_lot::RwLock as PLRwLock;
 use crate::s3_client as s3c;
 use crate::madmin;
 
+pub use s3lite_types::reloc::replication::{RStat, RTimedMetrics};
+
 // Copyright (c) 2015-2022 MinIO, Inc.
 //
 // This file is part of the s3.lite object storage server
@@ -28,92 +30,6 @@ use crate::madmin;
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 //go:generate msgp -file $GOFILE
-
-// RStat has replication error stats
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct RStat {
-    #[serde(rename = "count")]
-    pub Count: i64,
-    #[serde(rename = "bytes")]
-    pub Bytes: i64,
-}
-
-// RTimedMetrics has replication error stats for various time windows
-#[derive(Clone, Default, Serialize, Deserialize)]
-pub struct RTimedMetrics {
-    #[serde(rename = "lastHour")]
-    pub LastHour: ReplicationLastHour,
-    #[serde(rename = "sinceUptime")]
-    pub SinceUptime: RStat,
-    pub LastMinute: ReplicationLastMinute,
-    // Error counts
-    #[serde(rename = "errCounts")]
-    pub ErrCounts: HashMap<String, i32>, // Count of credential errors
-}
-
-impl RTimedMetrics {
-    pub fn String(&self) -> String {
-        let rt = self;
-        let s = rt.toMetric();
-        format!("Errors in LastMinute: {}, LastHour: {}, SinceUptime: {}", s.LastMinute.Count, s.LastHour.Count, s.Totals.Count)
-    }
-
-    pub fn toMetric(&self) -> madmin::TimedErrStats {
-        let rt = self;
-        // (rt == nil is not representable)
-        let mut errCounts: HashMap<String, i32> = HashMap::new();
-        errCounts.extend(rt.ErrCounts.iter().map(|(k, v)| (k.clone(), *v)));
-        let minuteTotals = rt.LastMinute.getTotal();
-        let hourTotals = rt.LastHour.getTotal();
-        madmin::TimedErrStats {
-            LastMinute: madmin::RStat {
-                Count: minuteTotals.N as f64,
-                Bytes: minuteTotals.Size,
-            },
-            LastHour: madmin::RStat {
-                Count: hourTotals.N as f64,
-                Bytes: hourTotals.Size,
-            },
-            Totals: madmin::RStat {
-                Count: rt.SinceUptime.Count as f64,
-                Bytes: rt.SinceUptime.Bytes,
-            },
-            ErrCounts: errCounts,
-        }
-    }
-
-    pub fn addsize(&mut self, size: i64, err: Option<&Error>) {
-        let rt = self;
-        // failures seen since uptime
-        rt.SinceUptime.Bytes += size; // atomic.AddInt64
-        rt.SinceUptime.Count += 1; // atomic.AddInt64
-        rt.LastMinute.addsize(size);
-        rt.LastHour.addsize(size);
-        if let Some(err) = err {
-            if s3c::ToErrorResponse(err).Code == "AccessDenied" {
-                *rt.ErrCounts.entry("AccessDenied".to_string()).or_insert(0) += 1;
-            }
-        }
-    }
-
-    pub fn merge(&self, o: &RTimedMetrics) -> RTimedMetrics {
-        let rt = self;
-        let mut n = RTimedMetrics::default();
-        n.SinceUptime.Bytes = rt.SinceUptime.Bytes + o.SinceUptime.Bytes;
-        n.SinceUptime.Count = rt.SinceUptime.Count + o.SinceUptime.Count;
-
-        n.LastMinute = n.LastMinute.merge(&rt.LastMinute);
-        n.LastMinute = n.LastMinute.merge(&o.LastMinute);
-        n.LastHour = n.LastHour.merge(&rt.LastHour);
-        n.LastHour = n.LastHour.merge(&o.LastHour);
-        n.ErrCounts = HashMap::new();
-        n.ErrCounts.extend(rt.ErrCounts.iter().map(|(k, v)| (k.clone(), *v)));
-        for (k, v) in o.ErrCounts.iter() {
-            *n.ErrCounts.entry(k.clone()).or_insert(0) += *v;
-        }
-        n
-    }
-}
 
 // SRStats has replication stats at site level
 // NOTE(port): not serde-derived (holds Arc<lock>); the shared fields are Arcs so a handle can be

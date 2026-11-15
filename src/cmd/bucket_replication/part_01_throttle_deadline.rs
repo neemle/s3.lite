@@ -30,27 +30,7 @@ use crate::internal::once;
 use super::*;
 
 pub const throttleDeadline: Duration = Duration::from_secs(3600);
-/// ReplicationReset has reset id and timestamp of last reset operation
-pub const ReplicationReset: &str = "replication-reset";
-/// ReplicationStatus has internal replication status - stringified representation of target's replication status for all replication
-/// activity initiated from this cluster
-pub const ReplicationStatus: &str = "replication-status";
-/// ReplicationTimestamp - the last time replication was initiated on this cluster for this object version
-pub const ReplicationTimestamp: &str = "replication-timestamp";
-/// ReplicaStatus - this header is present if a replica was received by this cluster for this object version
-pub const ReplicaStatus: &str = "replica-status";
-/// ReplicaTimestamp - the last time a replica was received by this cluster for this object version
-pub const ReplicaTimestamp: &str = "replica-timestamp";
-/// TaggingTimestamp - the last time a tag metadata modification happened on this cluster for this object version
-pub const TaggingTimestamp: &str = "tagging-timestamp";
-/// ObjectLockRetentionTimestamp - the last time a object lock metadata modification happened on this cluster for this object version
-pub const ObjectLockRetentionTimestamp: &str = "objectlock-retention-timestamp";
-/// ObjectLockLegalHoldTimestamp - the last time a legal hold metadata modification happened on this cluster for this object version
-pub const ObjectLockLegalHoldTimestamp: &str = "objectlock-legalhold-timestamp";
-
-/// ReplicationSsecChecksumHeader - the encrypted checksum of the SSE-C encrypted object.
-pub const ReplicationSsecChecksumHeader: &str = "X-Minio-Replication-Ssec-Crc";
-
+pub use s3lite_types::reloc::replication::{ObjectLockLegalHoldTimestamp, ObjectLockRetentionTimestamp, ReplicaStatus, ReplicaTimestamp, ReplicationReset, ReplicationSsecChecksumHeader, ReplicationStatus, ReplicationTimestamp, TaggingTimestamp};
 // time.Time zero value is crate::domain::kernel::gotime::Time::default() (year 1) in this port.
 pub(super) fn tIsZero(t: &crate::domain::kernel::gotime::Time) -> bool {
     t.IsZero()

@@ -12,6 +12,8 @@ use crate::internal::crypto;
 use crate::internal::http as xhttp;
 use super::*;
 
+pub use s3lite_types::reloc::replication::{replStatusRegex, replicateTargetDecision, newReplicateTargetDecision, ReplicateDecision, ResyncDecision, ResyncTargetDecision, ReplicationState};
+
 // time.Time zero value is crate::domain::kernel::gotime::Time::default() (year 1) in this port.
 pub(super) fn tIsZero(t: &crate::domain::kernel::gotime::Time) -> bool {
     t.IsZero()
@@ -151,8 +153,6 @@ impl replicatedInfos {
     }
 }
 
-pub static replStatusRegex: Lazy<Regex> = Lazy::new(|| Regex::new(r"([^=].*?)=([^,].*?);").unwrap());
-
 impl ReplicateObjectInfo {
     /// TargetReplicationStatus - returns replication status of a target
     pub fn TargetReplicationStatus(&self, arn: &str) -> replication::StatusType {
@@ -185,130 +185,6 @@ impl ObjectInfo {
     }
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct replicateTargetDecision {
-    pub Replicate: bool,     // Replicate to this target
-    pub Synchronous: bool,   // Synchronous replication configured.
-    pub Arn: String,         // ARN of replication target
-    pub ID: String,
-}
-
-impl replicateTargetDecision {
-    pub fn String(&self) -> String {
-        format!("{};{};{};{}", self.Replicate, self.Synchronous, self.Arn, self.ID)
-    }
-}
-
-pub fn newReplicateTargetDecision(arn: &str, replicate: bool, sync: bool) -> replicateTargetDecision {
-    let d = replicateTargetDecision {
-        Replicate: replicate,
-        Synchronous: sync,
-        Arn: arn.to_string(),
-        ..Default::default()
-    };
-    d
-}
-
-/// ReplicateDecision represents replication decision for each target
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ReplicateDecision {
-    pub targetsMap: HashMap<String, replicateTargetDecision>,
-}
-
-impl ReplicateDecision {
-    /// ReplicateAny returns true if at least one target qualifies for replication
-    pub fn ReplicateAny(&self) -> bool {
-        for t in self.targetsMap.values() {
-            if t.Replicate {
-                return true;
-            }
-        }
-        false
-    }
-
-    /// Synchronous returns true if at least one target qualifies for synchronous replication
-    pub fn Synchronous(&self) -> bool {
-        for t in self.targetsMap.values() {
-            if t.Synchronous {
-                return true;
-            }
-        }
-        false
-    }
-
-    pub fn String(&self) -> String {
-        let mut b = String::new();
-        for (key, value) in self.targetsMap.iter() {
-            b.push_str(&format!("{}={},", key, value.String()));
-        }
-        match b.strip_suffix(',') {
-            Some(s) => s.to_string(),
-            None => b,
-        }
-    }
-
-    /// Set updates ReplicateDecision with target's replication decision
-    pub fn Set(&mut self, t: replicateTargetDecision) {
-        // (Go: nil map check; HashMap is always initialised)
-        self.targetsMap.insert(t.Arn.clone(), t);
-    }
-
-    /// PendingStatus returns a stringified representation of internal replication status with all targets marked as `PENDING`
-    pub fn PendingStatus(&self) -> String {
-        let mut b = String::new();
-        for k in self.targetsMap.values() {
-            if k.Replicate {
-                b.push_str(&format!("{}={};", k.Arn, replication::Pending.String()));
-            }
-        }
-        b
-    }
-}
-
-/// ResyncDecision is a struct representing a map with target's individual resync decisions
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ResyncDecision {
-    pub targets: Option<HashMap<String, ResyncTargetDecision>>, // None == nil map
-}
-
-impl ResyncDecision {
-    /// Empty returns true if no targets with resync decision present
-    pub fn Empty(&self) -> bool {
-        self.targets.is_none()
-    }
-
-    pub fn mustResync(&self) -> bool {
-        if let Some(targets) = &self.targets {
-            for v in targets.values() {
-                if v.Replicate {
-                    return true;
-                }
-            }
-        }
-        false
-    }
-
-    pub fn mustResyncTarget(&self, tgtArn: &str) -> bool {
-        let targets = match &self.targets {
-            None => return false,
-            Some(t) => t,
-        };
-        let v = targets.get(tgtArn);
-        match v {
-            Some(v) => v.Replicate,
-            None => false,
-        }
-    }
-}
-
-/// ResyncTargetDecision is struct that represents resync decision for this target
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ResyncTargetDecision {
-    pub Replicate: bool,
-    pub ResetID: String,
-    pub ResetBeforeDate: crate::domain::kernel::gotime::Time,
-}
-
 pub static errInvalidReplicateDecisionFormat: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("ReplicateDecision has invalid format");
 
 /// parse k-v pairs of target ARN to stringified ReplicateTargetDecision delimited by ',' into a
@@ -337,20 +213,4 @@ pub fn parseReplicateDecision(ctx: &Context, bucket: &str, s: &str) -> (Replicat
         r.targetsMap.insert(slc[0].to_string(), replicateTargetDecision { Replicate: tgt[0] == "true", Synchronous: tgt[1] == "true", Arn: tgt[2].to_string(), ID: tgt[3].to_string() });
     }
     (r, None)
-}
-
-/// ReplicationState represents internal replication state
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ReplicationState {
-    pub ReplicaTimeStamp: crate::domain::kernel::gotime::Time,         // timestamp when last replica update was received
-    pub ReplicaStatus: replication::StatusType,  // replica statusstringis
-    pub DeleteMarker: bool,                      // represents DeleteMarker replication state
-    pub ReplicationTimeStamp: crate::domain::kernel::gotime::Time,     // timestamp when last replication activity happened
-    pub ReplicationStatusInternal: String,       // stringified representation of all replication activity
-    // VersionPurgeStatusInternal is internally in the format "arn1=PENDING;arn2=COMPLETED;"
-    pub VersionPurgeStatusInternal: String,                      // stringified representation of all version purge statuses
-    pub ReplicateDecisionStr: String,                            // stringified representation of replication decision for each target
-    pub Targets: HashMap<String, replication::StatusType>,       // map of ARN->replication status for ongoing replication activity
-    pub PurgeTargets: HashMap<String, VersionPurgeStatusType>,   // map of ARN->VersionPurgeStatus for all the targets
-    pub ResetStatusesMap: HashMap<String, String>,               // map of ARN-> stringified reset id and timestamp for all the targets
 }

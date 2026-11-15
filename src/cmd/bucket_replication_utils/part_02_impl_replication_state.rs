@@ -12,54 +12,17 @@ use crate::internal::crypto;
 use crate::internal::http as xhttp;
 use super::*;
 
-impl ReplicationState {
-    /// Equal returns true if replication state is identical for version purge statuses and (replica)tion statuses.
-    pub fn Equal(&self, o: &ReplicationState) -> bool {
-        self.ReplicaStatus == o.ReplicaStatus &&
-            self.ReplicationStatusInternal == o.ReplicationStatusInternal &&
-            self.VersionPurgeStatusInternal == o.VersionPurgeStatusInternal
-    }
+pub use s3lite_types::reloc::replication::{replicationStatusesMap, versionPurgeStatusesMap, getCompositeReplicationStatus, getCompositeVersionPurgeStatus, VersionPurgeStatusType};
 
-    /// CompositeReplicationStatus returns overall replication status for the object version being replicated.
-    pub fn CompositeReplicationStatus(&self) -> replication::StatusType {
-        let st = replication::StatusType::default();
-        if self.ReplicationStatusInternal != "" {
-            let cur = replication::StatusType(self.ReplicationStatusInternal.clone());
-            if cur == *replication::Pending || cur == *replication::Completed || cur == *replication::Failed || cur == *replication::Replica {
-                // for backward compatibility
-                return replication::StatusType(self.ReplicationStatusInternal.clone());
-            } else {
-                let replStatus = getCompositeReplicationStatus(&self.Targets);
-                // return REPLICA status if replica received timestamp is later than replication timestamp
-                // provided object replication completed for all targets.
-                if self.ReplicaTimeStamp == *timeSentinel || tIsZero(&self.ReplicaTimeStamp) {
-                    return replStatus;
-                }
-                if replStatus == *replication::Completed && self.ReplicaTimeStamp > self.ReplicationTimeStamp {
-                    return self.ReplicaStatus.clone();
-                }
-                return replStatus.clone();
-            }
-        } else if !self.ReplicaStatus.Empty() {
-            return self.ReplicaStatus.clone();
-        } else {
-            return st;
-        }
-    }
-
-    /// CompositeVersionPurgeStatus returns overall replication purge status for the permanent delete being replicated.
-    pub fn CompositeVersionPurgeStatus(&self) -> VersionPurgeStatusType {
-        let cur = replication::VersionPurgeStatusType(self.VersionPurgeStatusInternal.clone());
-        if cur == *replication::VersionPurgePending || cur == *replication::VersionPurgeComplete || cur == *replication::VersionPurgeFailed {
-            // for backward compatibility
-            replication::VersionPurgeStatusType(self.VersionPurgeStatusInternal.clone())
-        } else {
-            getCompositeVersionPurgeStatus(&self.PurgeTargets)
-        }
-    }
-
+/// `targetState` builds a `replicatedTargetInfo` (it stays in the root with the replication workers), so it cannot be an
+/// inherent method of `ReplicationState`, which lives in `s3lite-types`; the extension trait keeps the call syntax.
+pub trait ReplicationStateTargetState {
     /// TargetState returns replicatedInfos struct initialized with the previous state of replication
-    pub fn targetState(&self, arn: &str) -> replicatedTargetInfo {
+    fn targetState(&self, arn: &str) -> replicatedTargetInfo;
+}
+
+impl ReplicationStateTargetState for ReplicationState {
+    fn targetState(&self, arn: &str) -> replicatedTargetInfo {
         replicatedTargetInfo {
             Arn: arn.to_string(),
             PrevReplicationStatus: self.Targets.get(arn).cloned().unwrap_or_default(),
@@ -97,69 +60,6 @@ pub fn getReplicationState(rinfos: &replicatedInfos, prevState: &ReplicationStat
         }
     }
     rs
-}
-
-/// constructs a replication status map from string representation
-pub fn replicationStatusesMap(s: &str) -> HashMap<String, replication::StatusType> {
-    let mut targets: HashMap<String, replication::StatusType> = HashMap::new();
-    for repStatMatch in replStatusRegex.captures_iter(s) {
-        if repStatMatch.len() != 3 {
-            continue;
-        }
-        let status = replication::StatusType(repStatMatch[2].to_string());
-        targets.insert(repStatMatch[1].to_string(), status);
-    }
-    targets
-}
-
-/// constructs a version purge status map from string representation
-pub fn versionPurgeStatusesMap(s: &str) -> HashMap<String, VersionPurgeStatusType> {
-    let mut targets: HashMap<String, VersionPurgeStatusType> = HashMap::new();
-    for purgeStatusMatch in replStatusRegex.captures_iter(s) {
-        if purgeStatusMatch.len() != 3 {
-            continue;
-        }
-        targets.insert(purgeStatusMatch[1].to_string(), replication::VersionPurgeStatusType(purgeStatusMatch[2].to_string()));
-    }
-    targets
-}
-
-/// return the overall replication status for all the targets
-pub fn getCompositeReplicationStatus(m: &HashMap<String, replication::StatusType>) -> replication::StatusType {
-    if m.len() == 0 {
-        return replication::StatusType("".to_string());
-    }
-    let mut completed = 0;
-    for v in m.values() {
-        if *v == *replication::Failed {
-            return replication::Failed.clone();
-        } else if *v == *replication::Completed {
-            completed += 1;
-        }
-    }
-    if completed == m.len() {
-        return replication::Completed.clone();
-    }
-    replication::Pending.clone()
-}
-
-/// return the overall version purge status for all the targets
-pub fn getCompositeVersionPurgeStatus(m: &HashMap<String, VersionPurgeStatusType>) -> VersionPurgeStatusType {
-    if m.len() == 0 {
-        return replication::VersionPurgeStatusType("".to_string());
-    }
-    let mut completed = 0;
-    for v in m.values() {
-        if *v == *replication::VersionPurgeFailed {
-            return replication::VersionPurgeFailed.clone();
-        } else if *v == *replication::VersionPurgeComplete {
-            completed += 1;
-        }
-    }
-    if completed == m.len() {
-        return replication::VersionPurgeComplete.clone();
-    }
-    replication::VersionPurgePending.clone()
 }
 
 /// getHealReplicateObjectInfo returns info needed by heal replication in ReplicateObjectInfo
@@ -336,9 +236,6 @@ pub struct ResyncTarget {
     #[serde(rename = "object", default, skip_serializing_if = "String::is_empty")]
     pub Object: String,
 }
-
-/// VersionPurgeStatusType represents status of a versioned delete or permanent delete w.r.t bucket replication
-pub type VersionPurgeStatusType = replication::VersionPurgeStatusType;
 
 pub struct replicationResyncer {
     /// map of bucket to their resync status

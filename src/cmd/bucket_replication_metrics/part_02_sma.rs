@@ -6,63 +6,7 @@ use parking_lot::{Mutex, RwLock as RWMutex};
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use super::*;
 
-// SMA struct for calculating simple moving average
-#[derive(Default, Clone, Serialize, Deserialize)]
-pub struct SMA {
-    pub buf: Vec<f64>,
-    pub window: usize, // len of buf
-    pub idx: usize, // current index in buf
-    pub CAvg: f64, // cumulative average
-    pub prevSMA: f64,
-    pub filledBuf: bool,
-}
-
-pub fn newSMA(ln: i64) -> SMA {
-    let mut ln = ln;
-    if ln <= 0 {
-        ln = defaultWindowSize as i64;
-    }
-    SMA {
-        buf: vec![0.0; ln as usize],
-        window: ln as usize,
-        idx: 0,
-        ..Default::default()
-    }
-}
-
-impl SMA {
-    pub fn addSample(&mut self, next: f64) {
-        let s = self;
-        let prev = s.buf[s.idx];
-        s.buf[s.idx] = next;
-
-        if s.filledBuf {
-            s.prevSMA += (next - prev) / s.window as f64;
-            s.CAvg += (next - s.CAvg) / s.window as f64;
-        } else {
-            s.CAvg = s.simpleMovingAvg();
-            s.prevSMA = s.CAvg;
-        }
-        if s.idx == s.window - 1 {
-            s.filledBuf = true;
-        }
-        s.idx = (s.idx + 1) % s.window;
-    }
-
-    pub fn simpleMovingAvg(&self) -> f64 {
-        let s = self;
-        if s.filledBuf {
-            return s.prevSMA;
-        }
-        let mut tot: f64 = 0.0;
-        for r in s.buf.iter() {
-            tot += *r;
-        }
-        tot / (s.idx + 1) as f64
-    }
-}
-
-pub const defaultWindowSize: usize = 10;
+pub use s3lite_types::reloc::replication::{SMA, newSMA, defaultWindowSize};
 
 // proxyStatsCacheData is the part of proxyStatsCache guarded by the embedded sync.RWMutex.
 // TODO(port): Go embeds sync.RWMutex next to the fields and uses sync/atomic on the counters;

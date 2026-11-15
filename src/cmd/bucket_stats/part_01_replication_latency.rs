@@ -5,6 +5,8 @@ use crate::madmin;
 use std::sync::atomic::Ordering;
 use super::*;
 
+pub use s3lite_types::reloc::replication::{ReplicationLastMinute, ReplicationLastHour};
+
 // go:generate msgp -file $GOFILE
 
 /// ReplicationLatency holds information of bucket operations latency, such us uploads
@@ -37,126 +39,6 @@ impl ReplicationLatency {
     /// Update replication upload latency with a new value
     pub fn update(&mut self, size: i64, duration: Duration) {
         self.UploadHistogram.Add(size, duration);
-    }
-}
-
-/// ReplicationLastMinute has last minute replication counters
-#[derive(Clone, Default, Serialize, Deserialize)]
-pub struct ReplicationLastMinute {
-    pub LastMinute: lastMinuteLatency,
-}
-
-impl ReplicationLastMinute {
-    pub fn merge(&self, other: &ReplicationLastMinute) -> ReplicationLastMinute {
-        let nl = ReplicationLastMinute { LastMinute: self.LastMinute.merge(other.LastMinute) };
-        nl
-    }
-
-    pub fn addsize(&mut self, n: i64) {
-        let t = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_secs() as i64;
-        self.LastMinute.addAll(t - 1, AccElem { Total: t - 1, Size: n, N: 1 });
-    }
-
-    pub fn String(&self) -> String {
-        let t = self.getTotal();
-        format!("ReplicationLastMinute sz= {}, n={} , dur={}", t.Size, t.N, t.Total)
-    }
-
-    pub fn getTotal(&self) -> AccElem {
-        let mut lm = self.LastMinute; // lastMinuteLatency is Copy; getTotal forwards the window
-        lm.getTotal()
-    }
-}
-
-/// ReplicationLastHour keeps track of replication counts over the last hour
-#[derive(Clone, Serialize, Deserialize)]
-pub struct ReplicationLastHour {
-    #[serde(with = "serde_big_array::BigArray")]
-    pub Totals: [AccElem; 60],
-    pub LastMin: i64,
-}
-
-impl Default for ReplicationLastHour {
-    fn default() -> Self {
-        ReplicationLastHour {
-            Totals: std::array::from_fn(|_| AccElem::default()),
-            LastMin: 0,
-        }
-    }
-}
-
-impl ReplicationLastHour {
-    /// Merge data of two ReplicationLastHour structure
-    pub fn merge(&self, o: &ReplicationLastHour) -> ReplicationLastHour {
-        // value receivers in Go: work on copies
-        let mut l = self.clone();
-        let mut o = o.clone();
-        let mut merged = ReplicationLastHour::default();
-        if l.LastMin > o.LastMin {
-            o.forwardTo(l.LastMin);
-            merged.LastMin = l.LastMin;
-        } else {
-            l.forwardTo(o.LastMin);
-            merged.LastMin = o.LastMin;
-        }
-
-        for i in 0..merged.Totals.len() {
-            merged.Totals[i] = AccElem {
-                Total: l.Totals[i].Total + o.Totals[i].Total,
-                N: l.Totals[i].N + o.Totals[i].N,
-                Size: l.Totals[i].Size + o.Totals[i].Size,
-            };
-        }
-        merged
-    }
-
-    /// Add  a new duration data
-    pub fn addsize(&mut self, sz: i64) {
-        let minutes = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_secs() as i64
-            / 60;
-        self.forwardTo(minutes);
-        let winIdx = minutes % 60;
-        self.Totals[winIdx as usize].merge(AccElem { Total: minutes, Size: sz, N: 1 });
-        self.LastMin = minutes;
-    }
-
-    /// Merge all recorded counts of last hour into one
-    pub fn getTotal(&self) -> AccElem {
-        let mut l = self.clone();
-        let mut res = AccElem::default();
-        let minutes = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_secs() as i64
-            / 60;
-        l.forwardTo(minutes);
-        for elem in l.Totals[..].iter() {
-            res.merge(elem.clone());
-        }
-        res
-    }
-
-    /// forwardTo time t, clearing any entries in between.
-    pub fn forwardTo(&mut self, t: i64) {
-        if self.LastMin >= t {
-            return;
-        }
-        if t - self.LastMin >= 60 {
-            self.Totals = std::array::from_fn(|_| AccElem::default());
-            return;
-        }
-        while self.LastMin != t {
-            // Clear next element.
-            let idx = (self.LastMin + 1) % 60;
-            self.Totals[idx as usize] = AccElem::default();
-            self.LastMin += 1;
-        }
     }
 }
 
@@ -379,4 +261,16 @@ pub struct ReplQNodeStats {
     pub QStats: InQueueMetric,
     #[serde(rename = "mrfStats")]
     pub MRFStats: ReplicationMRFStats,
+}
+
+impl BucketReplicationStats {
+    pub fn hasReplicationUsage(&self) -> bool {
+        let b = self;
+        for (_, s) in b.Stats.iter() {
+            if s.hasReplicationUsage() {
+                return true;
+            }
+        }
+        false
+    }
 }

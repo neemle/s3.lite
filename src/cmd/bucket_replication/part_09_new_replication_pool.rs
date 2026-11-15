@@ -369,4 +369,4 @@ impl ReplicationPool {
 /// Receiver of one worker queue, shared between the restarts of a supervised worker.
 pub type ReplWorkerRx = Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<Box<dyn ReplicationWorkerOperation>>>>;
 
-pub const minLargeObjSize: i64 = 128 * units::MIB as i64; // 128MiB
+pub use s3lite_types::reloc::replication::minLargeObjSize;

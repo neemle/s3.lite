@@ -28,16 +28,7 @@ use super::*;
 
 pub const replicateNone: replicationAction = replicationAction("none");
 pub const replicateAll: replicationAction = replicationAction("all");
-
-/// matches k1 with all keys, returns 'true' if one of them matches
-pub fn equals(k1: &str, keys: &[&str]) -> bool {
-    for k2 in keys.iter() {
-        if k1.eq_ignore_ascii_case(k2) {
-            return true;
-        }
-    }
-    false
-}
+pub use s3lite_types::reloc::replication::equals;
 
 /// nullVersionExcludedFromResync reports the exclusion at the head of getReplicationAction, kept
 /// verbatim from upstream: an existing object resync leaves a null version alone when the source

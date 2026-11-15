@@ -9,6 +9,22 @@ use super::*;
 
  // github.com/rcrowley/go-metrics
 
+pub use s3lite_types::reloc::replication::{beta, rateMeasurementData, rateMeasurement, newRateMeasurement, exponentialMovingAverage, ActiveWorkerStat, QStat, InQueueMetric, XferStats, newXferStats, calcAvg, ReplicationMRFStats};
+
+/// `update` reads the replication pool (a global), so it is an extension of `ActiveWorkerStat`, which lives in
+/// `s3lite-types`; the pure part is `ActiveWorkerStat::update_from`.
+pub trait ActiveWorkerStatUpdate {
+    /// update curr and max workers;
+    fn update(&mut self);
+}
+
+impl ActiveWorkerStatUpdate for ActiveWorkerStat {
+    fn update(&mut self) {
+        let curr = globalReplicationPool.GetNonBlocking().map(|pool| pool.ActiveWorkers() as i32).unwrap_or(0);
+        self.update_from(curr);
+    }
+}
+
 // time.Time.IsZero(): only year 1 (Go zero value); the unix epoch is a real time.
 pub(super) fn time_IsZero(t: &crate::domain::kernel::gotime::Time) -> bool {
     t.IsZero()
@@ -16,94 +32,8 @@ pub(super) fn time_IsZero(t: &crate::domain::kernel::gotime::Time) -> bool {
 
 //go:generate msgp -file $GOFILE
 
-// beta is the weight used to calculate exponential moving average
-pub const beta: f64 = 0.1; // Number of averages considered = 1/(1-beta)
-
-// rateMeasurementData is the part of rateMeasurement guarded by `lock`.
-// TODO(port): Go keeps these fields next to the mutex; Rust folds them into the lock.
-pub struct rateMeasurementData {
-    pub startTime: crate::domain::kernel::gotime::Time, // Start time for window
-    pub expMovingAvg: f64, // Previously calculated exponential moving average
-}
-
 // rateMeasurement captures the transfer details for one bucket/target
 //msgp:ignore rateMeasurement
-
-pub struct rateMeasurement {
-    pub lock: Mutex<rateMeasurementData>,
-    pub bytesSinceLastWindow: AtomicU64, // Total bytes since last window was processed
-}
-
-// newRateMeasurement creates a new instance of the measurement with the initial start time.
-pub fn newRateMeasurement(initTime: crate::domain::kernel::gotime::Time) -> Arc<rateMeasurement> {
-    Arc::new(rateMeasurement {
-        lock: Mutex::new(rateMeasurementData { startTime: initTime, expMovingAvg: 0.0 }),
-        bytesSinceLastWindow: AtomicU64::new(0),
-    })
-}
-
-impl rateMeasurement {
-    // incrementBytes add bytes reported for a bucket/target.
-    pub fn incrementBytes(&self, bytes: u64) {
-        self.bytesSinceLastWindow.fetch_add(bytes, Ordering::SeqCst);
-    }
-
-    // updateExponentialMovingAverage processes the measurements captured so far.
-    pub fn updateExponentialMovingAverage(&self, endTime: crate::domain::kernel::gotime::Time) {
-        // Calculate aggregate avg bandwidth and exp window avg
-        let mut m = self.lock.lock();
-        // defer: m.startTime = endTime; m.lock.Unlock()
-        let _g = scopeguard::guard((), |_| {});
-        let r: () = (|| {
-            if time_IsZero(&m.startTime) {
-                return;
-            }
-
-            if endTime < m.startTime {
-                return;
-            }
-
-            let d = endTime - m.startTime;
-            let duration = d.num_nanoseconds().unwrap_or(i64::MAX) as f64 / 1e9;
-
-            let bytesSinceLastWindow = self.bytesSinceLastWindow.swap(0, Ordering::SeqCst);
-
-            if m.expMovingAvg == 0.0 {
-                // Should address initial calculation and should be fine for resuming from 0
-                m.expMovingAvg = bytesSinceLastWindow as f64 / duration;
-                return;
-            }
-
-            let increment = bytesSinceLastWindow as f64 / duration;
-            m.expMovingAvg = exponentialMovingAverage(beta, m.expMovingAvg, increment);
-        })();
-        m.startTime = endTime;
-    }
-
-    // getExpMovingAvgBytesPerSecond returns the exponential moving average for the bucket/target in bytes
-    pub fn getExpMovingAvgBytesPerSecond(&self) -> f64 {
-        let m = self.lock.lock();
-        m.expMovingAvg
-    }
-}
-
-// exponentialMovingAverage calculates the exponential moving average
-pub fn exponentialMovingAverage(beta_: f64, previousAvg: f64, incrementAvg: f64) -> f64 {
-    (1.0 - beta_) * incrementAvg + beta_ * previousAvg
-}
-
-// ActiveWorkerStat is stat for active replication workers
-#[derive(Default, Clone, Serialize, Deserialize)]
-pub struct ActiveWorkerStat {
-    #[serde(rename = "curr")]
-    pub Curr: i32,
-    #[serde(rename = "avg")]
-    pub Avg: f32,
-    #[serde(rename = "max")]
-    pub Max: i32,
-    #[serde(skip)]
-    pub hist: metrics::Histogram,
-}
 
 pub fn newActiveWorkerStat(r: &metrics::Registry) -> ActiveWorkerStat {
     let h = metrics::NewHistogram(metrics::NewUniformSample(100));
@@ -111,74 +41,6 @@ pub fn newActiveWorkerStat(r: &metrics::Registry) -> ActiveWorkerStat {
     ActiveWorkerStat {
         hist: h,
         ..Default::default()
-    }
-}
-
-impl ActiveWorkerStat {
-    // update curr and max workers;
-    pub fn update(&mut self) {
-        let a = self;
-        a.Curr = 0;
-        if let Some(pool) = globalReplicationPool.GetNonBlocking() {
-            a.Curr = pool.ActiveWorkers() as i32;
-        }
-        a.hist.Update(a.Curr as i64);
-        a.Avg = a.hist.Mean() as f32;
-        a.Max = a.hist.Max() as i32;
-    }
-
-    pub fn get(&self) -> ActiveWorkerStat {
-        let a = self;
-        let w = ActiveWorkerStat {
-            Curr: a.Curr,
-            Avg: a.Avg,
-            Max: a.Max,
-            ..Default::default()
-        };
-        w
-    }
-}
-
-// QStat holds queue stats for replication
-#[derive(Default, Clone, Copy, Serialize, Deserialize)]
-pub struct QStat {
-    #[serde(rename = "count", serialize_with = "ser_go_float")]
-    pub Count: f64,
-    #[serde(rename = "bytes", serialize_with = "ser_go_float")]
-    pub Bytes: f64,
-}
-
-/// Go marshals an integral float64 as `12`, not `12.0`.
-fn ser_go_float<S: serde::Serializer>(v: &f64, s: S) -> std::result::Result<S::Ok, S::Error> {
-    if v.fract() == 0.0 && v.abs() < 1e15 { s.serialize_i64(*v as i64) } else { s.serialize_f64(*v) }
-}
-
-impl QStat {
-    pub fn add(&self, o: QStat) -> QStat {
-        QStat { Bytes: self.Bytes + o.Bytes, Count: self.Count + o.Count }
-    }
-}
-
-// InQueueMetric holds queue stats for replication
-// TODO(port): msgp short names (cq/aq/pq) are accepted as aliases only
-#[derive(Default, Clone, Copy, Serialize, Deserialize)]
-pub struct InQueueMetric {
-    #[serde(rename = "curr", alias = "cq")]
-    pub Curr: QStat,
-    #[serde(rename = "avg", alias = "aq")]
-    pub Avg: QStat,
-    #[serde(rename = "max", alias = "pq")]
-    pub Max: QStat,
-}
-
-impl InQueueMetric {
-    pub fn merge(&self, o: InQueueMetric) -> InQueueMetric {
-        let qm = self;
-        InQueueMetric {
-            Curr: qm.Curr.add(o.Curr),
-            Avg: qm.Avg.add(o.Avg),
-            Max: qm.Max.add(o.Max),
-        }
     }
 }
 
@@ -264,136 +126,4 @@ impl InQueueStats {
         q.histBytes.Update(q.nowBytes.load(Ordering::SeqCst));
         q.histCounts.Update(q.nowCount.load(Ordering::SeqCst));
     }
-}
-
-// XferStats has transfer stats for replication
-#[derive(Default, Serialize, Deserialize)]
-pub struct XferStats {
-    #[serde(rename = "currRate", alias = "cr")]
-    pub Curr: f64,
-    #[serde(rename = "avgRate", alias = "av")]
-    pub Avg: f64,
-    #[serde(rename = "peakRate", alias = "p")]
-    pub Peak: f64,
-    #[serde(rename = "n")]
-    pub N: i64,
-    #[serde(skip)]
-    pub measure: Option<Arc<rateMeasurement>>,
-    #[serde(skip)]
-    pub sma: Option<SMA>,
-}
-
-impl Clone for XferStats {
-    fn clone(&self) -> XferStats {
-        XferStats::Clone(self)
-    }
-}
-
-impl XferStats {
-    // Clone returns a copy of XferStats
-    pub fn Clone(&self) -> XferStats {
-        let rx = self;
-        let curr = rx.curr();
-        let mut peak = rx.Peak;
-        if curr > peak {
-            peak = curr;
-        }
-        XferStats {
-            Curr: curr,
-            Avg: rx.Avg,
-            Peak: peak,
-            N: rx.N,
-            measure: rx.measure.clone(),
-            sma: None,
-        }
-    }
-}
-
-pub fn newXferStats() -> XferStats {
-    XferStats {
-        measure: Some(newRateMeasurement(crate::domain::kernel::gotime::Now())),
-        sma: Some(newSMA(50)),
-        ..Default::default()
-    }
-}
-
-impl XferStats {
-    pub fn String(&self) -> String {
-        let rx = self;
-        format!("curr={:.6} avg={:.6}, peak={:.6}", rx.curr(), rx.Avg, rx.Peak)
-    }
-
-    pub fn curr(&self) -> f64 {
-        let rx = self;
-        if rx.measure.is_none() {
-            return 0.0;
-        }
-        rx.measure.as_ref().unwrap().getExpMovingAvgBytesPerSecond()
-    }
-
-    pub fn merge(&self, o: &XferStats) -> XferStats {
-        let rx = self;
-        let curr = calcAvg(rx.curr(), o.curr(), rx.N, o.N);
-        let mut peak = rx.Peak;
-        if o.Peak > peak {
-            peak = o.Peak;
-        }
-        if curr > peak {
-            peak = curr;
-        }
-        XferStats {
-            Avg: calcAvg(rx.Avg, o.Avg, rx.N, o.N),
-            Peak: peak,
-            Curr: curr,
-            measure: rx.measure.clone(),
-            N: rx.N + o.N,
-            sma: None,
-        }
-    }
-}
-
-impl std::fmt::Display for XferStats {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.String())
-    }
-}
-
-pub fn calcAvg(x: f64, y: f64, n1: i64, n2: i64) -> f64 {
-    if n1 + n2 == 0 {
-        return 0.0;
-    }
-    let avg = (x * n1 as f64 + y * n2 as f64) / (n1 + n2) as f64;
-    avg
-}
-
-impl XferStats {
-    // Add a new transfer
-    pub fn addSize(&mut self, sz: i64, t: Duration) {
-        let rx = self;
-        if rx.measure.is_none() {
-            rx.measure = Some(newRateMeasurement(crate::domain::kernel::gotime::Now()));
-        }
-        rx.measure.as_ref().unwrap().incrementBytes(sz as u64);
-        rx.Curr = rx.measure.as_ref().unwrap().getExpMovingAvgBytesPerSecond();
-        rx.sma.as_mut().unwrap().addSample(rx.Curr);
-        rx.Avg = rx.sma.as_ref().unwrap().simpleMovingAvg();
-        if rx.Curr > rx.Peak {
-            rx.Peak = rx.Curr;
-        }
-        rx.N += 1;
-    }
-}
-
-// ReplicationMRFStats holds stats of MRF backlog saved to disk in the last 5 minutes
-// and number of entries that failed replication after 3 retries
-#[derive(Default, Clone, Serialize, Deserialize)]
-pub struct ReplicationMRFStats {
-    #[serde(rename = "failedCount_last5min")]
-    pub LastFailedCount: u64,
-    // Count of unreplicated entries that were dropped after MRF retry limit reached since cluster start.
-    #[serde(rename = "droppedCount_since_uptime")]
-    pub TotalDroppedCount: u64,
-    // Bytes of unreplicated entries that were dropped after MRF retry limit reached since cluster start.
-    #[serde(rename = "droppedBytes_since_uptime")]
-    pub TotalDroppedBytes: u64,
 }

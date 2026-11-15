@@ -19,18 +19,6 @@ pub(super) fn cloneErr<E: std::fmt::Display>(e: &Option<E>) -> Option<Error> {
     e.as_ref().map(|e| anyhow!("{}", e))
 }
 
-impl BucketReplicationStats {
-    pub fn hasReplicationUsage(&self) -> bool {
-        let b = self;
-        for (_, s) in b.Stats.iter() {
-            if s.hasReplicationUsage() {
-                return true;
-            }
-        }
-        false
-    }
-}
-
 // replicationMRFCounters are the live (atomically updated, Go: atomic.AddUint64) counters behind
 // ReplicationMRFStats; Snapshot() returns the plain-value view.
 #[derive(Default)]
