@@ -15,7 +15,7 @@ use crate::internal::hash;
 use crate::internal::http as xhttp;
 use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
-use crate::s3_client::s3utils;
+use crate::domain::kernel::bucketname;
 use crate::pkg::trie;
 use crate::pkg::wildcard;
 use crate::sio;
@@ -84,11 +84,11 @@ pub fn isReservedOrInvalidBucket(bucketEntry: &str, strict: bool) -> bool {
 
     let bucketEntry = bucketEntry.strip_suffix(SlashSeparator).unwrap_or(bucketEntry);
     if strict {
-        if let Err(_) = s3utils::CheckValidBucketNameStrict(bucketEntry) {
+        if let Err(_) = bucketname::validate_strict(bucketEntry) {
             return true;
         }
     } else {
-        if let Err(_) = s3utils::CheckValidBucketName(bucketEntry) {
+        if let Err(_) = bucketname::validate(bucketEntry) {
             return true;
         }
     }

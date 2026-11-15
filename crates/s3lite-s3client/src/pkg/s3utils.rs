@@ -4,10 +4,6 @@ use crate::prelude::*;
 use once_cell::sync::Lazy;
 use regex::Regex;
 
-// Sentinel value for 'null' s3 error codes etc.
-static ipAddress: Lazy<Regex> = Lazy::new(|| Regex::new(r"^(\d+\.){3}\d+$").unwrap());
-static validBucketName: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[A-Za-z0-9][A-Za-z0-9\.\-_:]{1,61}[A-Za-z0-9]$").unwrap());
-static validBucketNameStrict: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[a-z0-9][a-z0-9\.\-]{1,61}[a-z0-9]$").unwrap());
 static reservedObjectNames: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[a-zA-Z0-9\-_.~/]+$").unwrap());
 static amazonS3Host: Lazy<Regex> = Lazy::new(|| Regex::new(r"^s3[.-]?(.*?)\.amazonaws\.com$").unwrap());
 static amazonS3ChinaHost: Lazy<Regex> = Lazy::new(|| Regex::new(r"^s3\.(cn.*?)\.amazonaws\.com\.cn$").unwrap());
@@ -143,57 +139,11 @@ pub fn QueryEscape(s: &str) -> String {
     EncodePath(s).replace('/', "%2F")
 }
 
-// if object matches reserved string, no need to encode them
-// (Go: s3utils.IsValidBucketName)
-pub fn IsValidBucketName(bucketName: &str) -> bool {
-    CheckValidBucketName(bucketName).is_ok()
-}
-
-// IsValidBucketNameStrict - verifies if bucket name is valid (strict, no uppercase).
-pub fn IsValidBucketNameStrict(bucketName: &str) -> bool {
-    CheckValidBucketNameStrict(bucketName).is_ok()
-}
-
-// Common checker for both stricter and basic validation.
-fn checkBucketNameCommon(bucketName: &str, strict: bool) -> Result<()> {
-    if bucketName.trim() == "" {
-        return Err(anyhow!("Bucket name cannot be empty"));
-    }
-    if bucketName.len() < 3 {
-        return Err(anyhow!("Bucket name cannot be shorter than 3 characters"));
-    }
-    if bucketName.len() > 63 {
-        return Err(anyhow!("Bucket name cannot be longer than 63 characters"));
-    }
-    if ipAddress.is_match(bucketName) {
-        return Err(anyhow!("Bucket name cannot be an ip address"));
-    }
-    if bucketName.contains("..") || bucketName.contains(".-") || bucketName.contains("-.") {
-        return Err(anyhow!("Bucket name contains invalid characters"));
-    }
-    if strict {
-        if !validBucketNameStrict.is_match(bucketName) {
-            return Err(anyhow!("Bucket name contains invalid characters"));
-        }
-        return Ok(());
-    }
-    if !validBucketName.is_match(bucketName) {
-        return Err(anyhow!("Bucket name contains invalid characters"));
-    }
-    Ok(())
-}
-
-// CheckValidBucketName - checks if we have a valid input bucket name.
-pub fn CheckValidBucketName(bucketName: &str) -> Result<()> {
-    checkBucketNameCommon(bucketName, false)
-}
-
-// CheckValidBucketNameStrict - checks if we have a valid input bucket name.
-// This is a stricter version.
-// - http://docs.aws.amazon.com/AmazonS3/latest/dev/UsingBucket.html
-pub fn CheckValidBucketNameStrict(bucketName: &str) -> Result<()> {
-    checkBucketNameCommon(bucketName, true)
-}
+// Bucket-name validation lives in s3lite-kernel (domain::kernel::bucketname) so that callers below the S3 client
+// (object layer, HTTP middleware) need not depend on this crate; the Go spellings stay reachable from here.
+pub use s3lite_kernel::domain::kernel::bucketname::{
+    CheckValidBucketName, CheckValidBucketNameStrict, IsValidBucketName, IsValidBucketNameStrict,
+};
 
 // CheckValidObjectNamePrefix - checks if we have a valid input object name prefix.
 //   - http://docs.aws.amazon.com/AmazonS3/latest/dev/UsingMetadata.html

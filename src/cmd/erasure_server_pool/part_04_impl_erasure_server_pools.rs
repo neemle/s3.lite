@@ -8,7 +8,7 @@ use futures::future::join_all;
 use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
 use crate::madmin;
-use crate::s3_client::pkg::s3utils;
+use crate::domain::kernel::bucketname;
 use crate::s3_client::pkg::set;
 use crate::s3_client::pkg::tags;
 use crate::internal::bpool;
@@ -171,7 +171,7 @@ impl erasureServerPools {
         let mut lock: Option<(Arc<dyn RWLocker>, LockContext)> = None;
         // Verify if bucket is valid.
         if !isSysMetaBucketName(bucket) {
-            if let Err(_) = s3utils::CheckValidBucketNameStrict(bucket) {
+            if let Err(_) = bucketname::validate_strict(bucket) {
                 return Err(BucketNameInvalid { Bucket: bucket.to_string(), ..Default::default() }.into());
             }
 

@@ -5701,6 +5701,7 @@ dependencies = [
  "reqwest",
  "rustls-pemfile",
  "s3lite-gostd",
+ "s3lite-kernel",
  "s3lite-testkit",
  "serde",
  "serde_json",

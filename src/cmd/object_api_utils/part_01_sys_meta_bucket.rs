@@ -15,7 +15,6 @@ use crate::internal::hash;
 use crate::internal::http as xhttp;
 use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
-use crate::s3_client::s3utils;
 use crate::pkg::trie;
 use crate::pkg::wildcard;
 use crate::sio;

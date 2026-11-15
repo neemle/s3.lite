@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use crate::vendor::net_http as http;
-use crate::s3_client::pkg::s3utils;
+use crate::domain::kernel::bucketname;
 use crate::pkg::set;
 use crate::internal::grid;
 use crate::pkg::net as xnet;
@@ -94,7 +94,7 @@ pub fn setRequestValidityMiddleware(h: http::Handler) -> http::Handler {
             }
         } else {
             // Validate bucket names if it is not empty
-            if bucketName != "" && s3utils::CheckValidBucketNameStrict(&bucketName).is_err() {
+            if bucketName != "" && bucketname::validate_strict(&bucketName).is_err() {
                 if ok {
                     setTraceFuncName(tc.as_ref().unwrap(), "handler.ValidRequest", true);
                 }

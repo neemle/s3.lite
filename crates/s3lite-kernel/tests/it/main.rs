@@ -4,6 +4,7 @@ mod amztime;
 mod arn_wildcard;
 mod bandwidth;
 mod bpool;
+mod bucketname;
 mod cachevalue;
 mod ellipses;
 mod go_diff;

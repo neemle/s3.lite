@@ -1,6 +1,6 @@
 //! s3lite-s3client: the S3 client and request signer used for everything that talks to a remote
 //! S3 endpoint (bucket replication targets, tiering, batch jobs, health probes, tests). Rank R1: the
-//! crate depends only on `s3lite-gostd` (and on no other s3lite crate).
+//! crate depends only on `s3lite-gostd` and `s3lite-kernel` (bucket-name validation), and on no other s3lite crate.
 //!
 //! The client signs and sends its own requests (Signature V4 and V2, streaming `aws-chunked` payload
 //! signatures, presigned URLs) on top of `reqwest`; there is no AWS SDK dependency.
@@ -37,7 +37,7 @@
 //! The crate re-exports nothing from `s3lite-gostd`; the frozen shim types in signatures (`Time`, `Reader`,
 //! `Header`) are the `s3lite_gostd::vendor` ones.
 // The frozen public names keep their upstream spelling (`PutObject`, `StatObject`, `AK`, ...).
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 #![warn(unused_must_use)]
 
 pub(crate) use s3lite_gostd::{domain, vendor};

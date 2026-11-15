@@ -1,6 +1,6 @@
 [package]
 name = "s3lite-s3client"
-description = "S3 client and Signature V2/V4 signer, credential providers, S3 helper packages; rank R1"
+description = "S3 client and Signature V2/V4 signer, credential providers, S3 helper packages; rank R1 (depends on R0 crates and on s3lite-kernel, which is listed before it in R1)"
 license.workspace = true
 version.workspace = true
 edition.workspace = true
@@ -9,6 +9,7 @@ publish = false
 
 [dependencies]
 s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
+s3lite-kernel = { path = "../s3lite-kernel" }
 
 anyhow = { workspace = true }
 async-trait = { workspace = true }
