@@ -94,7 +94,6 @@ pub mod tar;
 pub mod time;
 pub mod trace;
 pub mod x509;
-pub mod xattr;
 pub mod xml;
 pub mod xsync;
 pub mod xxml;

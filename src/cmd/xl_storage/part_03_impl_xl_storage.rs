@@ -9,7 +9,6 @@ use uuid::Uuid;
 use crate::vendor::context::{self, Context};
 use crate::vendor::strconv;
 use crate::vendor::strings;
-use crate::vendor::xattr;
 use crate::vendor::time;
 use crate::madmin;
 use crate::internal::bucket::lifecycle;
@@ -290,12 +289,10 @@ impl xlStorage {
     pub fn getDeleteAttribute(&self) -> u64 {
         let s = self;
         let attr = "user.total_deletes";
-        let buf = match xattr::LGet(&s.formatFile, attr) {
-            Ok(b) => b,
-            Err(_) => {
-                // We start off with '0' if we can read the attributes
-                return 0;
-            }
+        let buf = match xattr::get(&s.formatFile, attr) {
+            Ok(Some(b)) => b,
+            // We start off with '0' if we can read the attributes
+            Ok(None) | Err(_) => return 0,
         };
         u64::from_le_bytes(buf[..8].try_into().unwrap())
     }
@@ -303,12 +300,10 @@ impl xlStorage {
     pub fn getWriteAttribute(&self) -> u64 {
         let s = self;
         let attr = "user.total_writes";
-        let buf = match xattr::LGet(&s.formatFile, attr) {
-            Ok(b) => b,
-            Err(_) => {
-                // We start off with '0' if we can read the attributes
-                return 0;
-            }
+        let buf = match xattr::get(&s.formatFile, attr) {
+            Ok(Some(b)) => b,
+            // We start off with '0' if we can read the attributes
+            Ok(None) | Err(_) => return 0,
         };
 
         u64::from_le_bytes(buf[..8].try_into().unwrap())
@@ -318,16 +313,14 @@ impl xlStorage {
         let s = self;
         let attr = "user.total_deletes";
 
-        let data = deleteCount.to_le_bytes().to_vec();
-        xattr::LSet(&s.formatFile, attr, &data)
+        Ok(xattr::set(&s.formatFile, attr, &deleteCount.to_le_bytes())?)
     }
 
     pub fn setWriteAttribute(&self, writeCount: u64) -> Result<()> {
         let s = self;
         let attr = "user.total_writes";
 
-        let data = writeCount.to_le_bytes().to_vec();
-        xattr::LSet(&s.formatFile, attr, &data)
+        Ok(xattr::set(&s.formatFile, attr, &writeCount.to_le_bytes())?)
     }
 
     // DiskInfo provides current information about disk space usage,
