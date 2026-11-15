@@ -11,3 +11,6 @@ pub use part_02_impl_debug_config::*;
 // pkg::certs). The explicit re-export shadows the Go-shaped `ClientHelloInfo` of part_01 as before.
 mod certs_types;
 pub use certs_types::{ClientHelloInfo, GetCertificateFunc, GetClientCertificateFunc, TlsCertificate};
+// The server's cipher suite lists (Go internal/crypto.TLSCiphers*); the crypto crate re-exports them.
+mod ciphers;
+pub use ciphers::{TLSCiphers, TLSCiphersBackwardCompatible};
