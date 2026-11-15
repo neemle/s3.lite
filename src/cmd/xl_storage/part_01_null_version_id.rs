@@ -21,7 +21,8 @@ use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
 use super::*;
 
-pub const nullVersionID: &str = "null";
+// nullVersionID / ReadOptions (moved down into s3lite-types, W3 relocation R6).
+pub use s3lite_types::reloc::xl_consts::{ReadOptions, nullVersionID};
 
 // Small file threshold below which data accompanies metadata from storage layer.
 pub const smallFileThreshold: i64 = 128 * units::KIB; // Optimized for NVMe/SSDs

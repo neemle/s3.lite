@@ -173,21 +173,6 @@ pub(super) async fn mockOpenIDTestUserInteraction_inner(ctx: &Context, pro: Open
     Ok(rawIDToken)
 }
 
-// unwrapAll will unwrap the returned error completely.
-pub fn unwrapAll(err: impl crate::vendor::errors::IntoOwnedErr) -> Error {
-    let err = crate::vendor::errors::IntoOwnedErr::into_owned_err(err);
-    let mut err = err;
-    loop {
-        let werr = errors::Unwrap(&err);
-        match werr {
-            None => return err,
-            Some(werr) => {
-                err = werr;
-            }
-        }
-    }
-}
-
 // stringsHasPrefixFold tests whether the string s begins with prefix ignoring case.
 pub fn stringsHasPrefixFold(s: &str, prefix: &str) -> bool {
     // Test match with case first.
@@ -208,12 +193,6 @@ pub async fn sleepContext(ctx: &Context, d: Duration) -> Result<()> {
         _ = tokio::time::sleep(d) => {}
     }
     Ok(())
-}
-
-// helper type to return either item or error.
-pub struct itemOrErr<V> {
-    pub Item: V,
-    pub Err: Option<Error>,
 }
 
 pub fn filterStorageClass(ctx: &Context, s: &str) -> String {

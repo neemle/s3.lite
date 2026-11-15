@@ -107,24 +107,10 @@ pub async fn getCompressedOffsets(
     (compressedOffset, partSkip, firstPartIdx, decryptSkip, seqNum)
 }
 
-// GetObjectReader is a type that wraps a reader with a lock to
-// provide a ReadCloser interface that unlocks on Close()
-pub struct GetObjectReader {
-    // embedded io.Reader
-    pub Reader: Box<dyn io::Reader>,
-    pub ObjInfo: ObjectInfo,
-    pub cleanUpFns: Vec<Box<dyn FnOnce() + Send>>,
-    pub once: std::sync::Once,
-}
-
-impl GetObjectReader {
-    // WithCleanupFuncs sets additional cleanup functions to be called when closing
-    // the GetObjectReader.
-    pub fn WithCleanupFuncs(&mut self, fns: Vec<Box<dyn FnOnce() + Send>>) -> &mut Self {
-        self.cleanUpFns.extend(fns);
-        self
-    }
-}
+// GetObjectReader / PutObjReader (moved down into s3lite-types, W3 relocation R2). The reader is generic over the
+// object-info type there; here it is instantiated with ObjectInfo so every `GetObjectReader` path keeps its meaning.
+pub type GetObjectReader = s3lite_types::reloc::readers::GetObjectReader<ObjectInfo>;
+pub use s3lite_types::reloc::readers::{NewPutObjReader, PutObjReader, SealMD5CurrFn, sealETag, sealETagFn};
 
 // NewGetObjectReaderFromReader sets up a GetObjectReader with a given
 // reader. This ignores any object properties.

@@ -11,3 +11,5 @@ pub mod iam; // R9: IAM vocabulary used by ports
 pub mod erasure; // R10: erasure / heal / pool vocabulary
 pub mod usage; // R12: data-usage cache types, ObjectToDelete, DeletedObject, OwnedErr, LockContext
 pub mod layout; // R13: poolDisksLayout, disksLayout, serverCtxt
+pub mod hostnet; // R1: local host / IP helpers of cmd::net (need logger, config, StringSet)
+pub mod readers; // R2: PutObjReader, GetObjectReader

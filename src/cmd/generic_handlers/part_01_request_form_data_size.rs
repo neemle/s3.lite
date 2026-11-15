@@ -49,10 +49,8 @@ pub const maxUserDataSize: usize = 2 * 1024;
 // maxBuckets upto 500000 for any s3.lite deployment.
 pub const maxBuckets: usize = 500 * 1000;
 
-// ReservedMetadataPrefix is the prefix of a metadata key which
-// is reserved and for internal use only.
-pub const ReservedMetadataPrefix: &str = "X-Minio-Internal-";
-pub const ReservedMetadataPrefixLower: &str = "x-minio-internal-";
+// ReservedMetadataPrefix / ReservedMetadataPrefixLower (moved down into s3lite-types, W3 relocation R3).
+pub use s3lite_types::reloc::reserved::{ReservedMetadataPrefix, ReservedMetadataPrefixLower};
 
 // TraceCtxt stored in the request context by the HTTP tracer (Go: `r.Context().Value(mcontext.ContextTraceKey).(*mcontext.TraceCtxt)`).
 pub fn traceCtxtOf(r: &http::Request) -> Option<Arc<mcontext::TraceCtxt>> {
@@ -142,6 +140,9 @@ pub fn setRequestLimitMiddleware(h: http::Handler) -> http::Handler {
 
 // Reserved bucket (moved down into the kernel for s3lite-rpc-proto).
 pub use crate::domain::kernel::objnames::{sysReservedBucket, sysReservedBucketPath};
+
+// hasBadPathComponent (moved down into the kernel `objnames` together with IsValidObjectPrefix, W3 relocation R2).
+pub use crate::domain::kernel::objnames::hasBadPathComponent;
 
 pub const loginPathPrefix: &str = "/login"; // SlashSeparator + "login"
 
@@ -304,48 +305,6 @@ pub fn hasBadHost(host: &str) -> Result<()> {
     }
     xnet::ParseHost(host)?;
     Ok(())
-}
-
-// Check if the incoming path has bad path components,
-// such as ".." and "."
-pub fn hasBadPathComponent(path: &str) -> bool {
-    let path = path.as_bytes();
-    let n = path.len();
-    if n > 32 << 10 {
-        // At 32K we are beyond reasonable.
-        return true;
-    }
-    let mut i = 0;
-    // Skip leading slashes (for sake of Windows \ is included as well)
-    while i < n && (path[i] == SlashSeparatorChar || path[i] == b'\\') {
-        i += 1;
-    }
-
-    while i < n {
-        // Find the next segment
-        let start = i;
-        while i < n && path[i] != SlashSeparatorChar && path[i] != b'\\' {
-            i += 1;
-        }
-
-        // Trim whitespace of segment
-        let (mut segmentStart, mut segmentEnd) = (start, i);
-        while segmentStart < segmentEnd && (path[segmentStart] as char).is_whitespace() { // unicode.IsSpace(rune(path[i]))
-            segmentStart += 1;
-        }
-        while segmentEnd > segmentStart && (path[segmentEnd - 1] as char).is_whitespace() {
-            segmentEnd -= 1;
-        }
-
-        // Check for ".." or "."
-        if segmentEnd - segmentStart == 2 && path[segmentStart] == b'.' && path[segmentStart + 1] == b'.' {
-            return true;
-        } else if segmentEnd - segmentStart == 1 && path[segmentStart] == b'.' {
-            return true;
-        }
-        i += 1;
-    }
-    false
 }
 
 // Check if client is sending a malicious request.

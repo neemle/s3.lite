@@ -99,8 +99,6 @@ use super::*;
 
 
 
-pub const slashSeparator: &str = "/";
-
 // BucketAccessPolicy - Collection of canned bucket policy at a given prefix.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct BucketAccessPolicy {
@@ -412,11 +410,12 @@ pub fn validateLengthAndChecksum(r: &mut http::Request) -> bool {
 pub const globalMaxObjectSize: i64 = 5 * units::TIB;
 
 // Minimum Part size for multipart upload is 5MiB
+// slashSeparator / globalMaxPartID moved down into the kernel `objnames`.
+pub use crate::domain::kernel::objnames::{globalMaxPartID, slashSeparator};
+// Directory-object / part-id helpers and the small pure helpers (moved down into the kernel, W3 relocation R1).
+pub use crate::domain::kernel::miscutil::{UTCNow, ceilFrac, itemOrErr, unwrapAll};
+pub use crate::domain::kernel::objnames::{decodeDirObject, encodeDirObject, isDirObject, isMaxPartID};
 pub const globalMinPartSize: i64 = 5 * units::MIB;
-
-// Maximum Part ID for multipart upload is 10000
-// (Acceptable values range from 1 to 10000 inclusive)
-pub const globalMaxPartID: i32 = 10000;
 
 // isMaxObjectSize - verify if max object size
 pub fn isMaxObjectSize(size: i64) -> bool {
@@ -426,9 +425,4 @@ pub fn isMaxObjectSize(size: i64) -> bool {
 // Check if part size is more than or equal to minimum allowed size.
 pub fn isMinAllowedPartSize(size: i64) -> bool {
     size >= globalMinPartSize
-}
-
-// isMaxPartNumber - Check if part ID is greater than the maximum allowed ID.
-pub fn isMaxPartID(partID: i32) -> bool {
-    partID > globalMaxPartID
 }

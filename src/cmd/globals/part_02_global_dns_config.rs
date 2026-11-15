@@ -86,12 +86,8 @@ pub static globalInternodeTransport: Svc<dyn crate::internal::http::RoundTripper
 
 pub static globalRemoteTargetTransport: Svc<dyn crate::vendor::net_http::RoundTripper> = Svc::new(); // http.RoundTripper
 
-pub static globalDNSCache: Lazy<Arc<crate::vendor::dnscache::Resolver>> = Lazy::new(|| {
-    Arc::new(crate::vendor::dnscache::Resolver {
-        Timeout: Duration::from_secs(5),
-        ..Default::default()
-    })
-});
+// The process-wide DNS cache moved down into the kernel (self-contained, no other global): s3lite-types needs it for getHostIP.
+pub use crate::domain::kernel::hostaddr::globalDNSCache;
 
 pub static globalForwarder: Svc<handlers::Forwarder> = Svc::new();
 

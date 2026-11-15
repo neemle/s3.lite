@@ -157,11 +157,6 @@ pub fn isFile(path: &str) -> bool {
     false
 }
 
-// UTCNow - returns current UTC time.
-pub fn UTCNow() -> crate::domain::kernel::gotime::Time {
-    crate::domain::kernel::gotime::Now()
-}
-
 // GenETag - generate UUID based ETag
 pub fn GenETag() -> String {
     ToS3ETag(&getMD5Hash(mustGetUUID().as_bytes()))

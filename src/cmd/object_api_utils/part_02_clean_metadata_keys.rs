@@ -58,16 +58,6 @@ pub fn HasPrefix(s: &str, prefix: &str) -> bool {
     s.starts_with(prefix)
 }
 
-// HasSuffix - Suffix matcher string matches suffix in a platform specific way.
-// For example on windows since its case insensitive we are supposed
-// to do case insensitive checks.
-pub fn HasSuffix(s: &str, suffix: &str) -> bool {
-    if std::env::consts::OS == globalWindowsOSName {
-        return s.to_lowercase().ends_with(&suffix.to_lowercase());
-    }
-    s.ends_with(suffix)
-}
-
 // Validates if two strings are equal.
 pub fn isStringEqual(s1: &str, s2: &str) -> bool {
     if std::env::consts::OS == globalWindowsOSName {

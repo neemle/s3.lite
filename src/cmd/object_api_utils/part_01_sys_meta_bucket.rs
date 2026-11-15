@@ -21,8 +21,8 @@ use crate::sio;
 use crate::domain::kernel::pathx;
 use super::*;
 
-// s3.lite meta bucket.
-pub const sysMetaBucket: &str = ".minio.sys";
+// s3.lite meta bucket (moved down into the kernel `objnames`).
+pub use crate::domain::kernel::objnames::sysMetaBucket;
 // Multipart meta prefix.
 pub const mpartMetaPrefix: &str = "multipart";
 // s3.lite Multipart meta prefix.
@@ -55,12 +55,6 @@ pub fn getKeySeparator() -> String {
         return "_".to_string();
     }
     ":".to_string()
-}
-
-// isSrvBucket returns true if given bucket is a s3.lite internal
-// bucket and false otherwise.
-pub fn isSysMetaBucketName(bucket: &str) -> bool {
-    bucket.starts_with(sysMetaBucket)
 }
 
 // IsValidBucketName verifies that a bucket name is in accordance with
@@ -111,51 +105,6 @@ pub fn IsValidBucketName(bucket: &str) -> bool {
     pieces.len() != 4 || !allNumbers
 }
 
-// IsValidObjectName verifies an object name in accordance with Amazon's
-// requirements. It cannot exceed 1024 characters and must be a valid UTF8
-// string.
-//
-// See:
-// http://docs.aws.amazon.com/AmazonS3/latest/dev/UsingMetadata.html
-//
-// You should avoid the following characters in a key name because of
-// significant special handling for consistency across all
-// applications.
-//
-// Rejects strings with following characters.
-//
-// - Backslash ("\")
-//
-// additionally s3.lite does not support object names with trailing SlashSeparator.
-pub fn IsValidObjectName(object: &str) -> bool {
-    if object.len() == 0 {
-        return false;
-    }
-    if HasSuffix(object, SlashSeparator) {
-        return false;
-    }
-    IsValidObjectPrefix(object)
-}
-
-// IsValidObjectPrefix verifies whether the prefix is a valid object name.
-// Its valid to have a empty prefix.
-pub fn IsValidObjectPrefix(object: &str) -> bool {
-    if hasBadPathComponent(object) {
-        return false;
-    }
-    if std::str::from_utf8(object.as_bytes()).is_err() {
-        return false;
-    }
-    if object.contains("//") {
-        return false;
-    }
-    // This is valid for AWS S3 but it will never
-    // work with file systems, we will reject here
-    // to return object name invalid rather than
-    // a cryptic error from the file system.
-    !object.contains('\0')
-}
-
 // checkObjectNameForLengthAndSlash -check for the validity of object name length and prefis as slash
 pub fn checkObjectNameForLengthAndSlash(bucket: &str, object: &str) -> Result<()> {
     // Check for the length of object name
@@ -190,6 +139,9 @@ pub fn checkObjectNameForLengthAndSlash(bucket: &str, object: &str) -> Result<()
 
 // SlashSeparator / SlashSeparatorChar - slash separator (moved down into the kernel for s3lite-rpc-proto).
 pub use crate::domain::kernel::objnames::{SlashSeparator, SlashSeparatorChar};
+
+// Object-name helpers (moved down into the kernel `objnames`, W3 relocation R2).
+pub use crate::domain::kernel::objnames::{HasSuffix, IsValidObjectName, IsValidObjectPrefix, isSysMetaBucketName};
 
 // retainSlash - retains slash from a path.
 pub fn retainSlash(s: &str) -> String {

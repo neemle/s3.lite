@@ -103,11 +103,3 @@ pub fn hasSpaceFor(di: &[Option<DiskInfo>], mut size: i64) -> Result<bool> {
     let wantLeft = ((totalSz as f64) * (1.0 - diskFillFraction as f64)) as u64;
     Ok(available > wantLeft)
 }
-
-// GetObjectReader embeds an io.Reader: it is an io.Reader itself.
-#[async_trait::async_trait]
-impl crate::vendor::io::Reader for GetObjectReader {
-    async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        self.Reader.Read(p).await
-    }
-}

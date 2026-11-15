@@ -17,8 +17,8 @@ use super::*;
 
 pub const copyDirective: &str = "COPY";
 pub const replaceDirective: &str = "REPLACE";
-pub const accessDirective: &str = "ACCESS";
-
+// accessDirective (moved down into s3lite-types, W3 relocation R3).
+pub use s3lite_types::reloc::reserved::accessDirective;
 // Parses location constraint from the incoming reader.
 pub fn parseLocationConstraint(r: &mut http::Request) -> (String, APIErrorCode) {
     let mut location: String;

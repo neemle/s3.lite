@@ -7,6 +7,8 @@ pub mod parse;
 pub mod units;
 pub mod global_context;
 pub mod objnames;
+pub mod miscutil;
+pub mod hostaddr;
 pub mod bucketname;
 pub mod cachevalue;
 pub mod color;

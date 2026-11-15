@@ -356,10 +356,3 @@ impl xlStorage {
     }
 }
 
-// ReadOptions optional inputs for ReadVersion
-#[derive(Clone, Debug, Default)]
-pub struct ReadOptions {
-    pub InclFreeVersions: bool,
-    pub ReadData: bool,
-    pub Healing: bool,
-}

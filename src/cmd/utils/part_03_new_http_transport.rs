@@ -68,27 +68,6 @@ pub fn NewRemoteTargetHTTPTransport(insecure: bool) -> Box<dyn Fn() -> Arc<xhttp
     .NewRemoteTargetHTTPTransport(insecure)
 }
 
-// ceilFrac takes a numerator and denominator representing a fraction
-// and returns its ceiling. If denominator is 0, it returns 0 instead
-// of crashing.
-pub fn ceilFrac(mut numerator: i64, mut denominator: i64) -> i64 {
-    let mut ceil: i64 = 0;
-    if denominator == 0 {
-        // do nothing on invalid input
-        return ceil;
-    }
-    // Make denominator positive
-    if denominator < 0 {
-        numerator = -numerator;
-        denominator = -denominator;
-    }
-    ceil = numerator / denominator;
-    if numerator > 0 && numerator % denominator != 0 {
-        ceil += 1;
-    }
-    ceil
-}
-
 // cleanSrvInternalMetadataKeys removes X-Amz-Meta- prefix from s3.lite internal
 // encryption metadata.
 pub fn cleanSrvInternalMetadataKeys(metadata: &HashMap<String, String>) -> HashMap<String, String> {
@@ -286,32 +265,6 @@ pub fn iamPolicyClaimNameOpenID() -> String {
 
 pub fn iamPolicyClaimNameSA() -> String {
     "sa-policy".to_string()
-}
-
-// On s3.lite a directory object is stored as a regular object with "__XLDIR__" suffix.
-// For ex. "prefix/" is stored as "prefix__XLDIR__"
-pub fn encodeDirObject(object: &str) -> String {
-    if HasSuffix(object, slashSeparator) {
-        return object.strip_suffix(slashSeparator).unwrap().to_string() + globalDirSuffix;
-    }
-    object.to_string()
-}
-
-// Reverse process of encodeDirObject()
-pub fn decodeDirObject(object: &str) -> String {
-    if HasSuffix(object, globalDirSuffix) {
-        return object.strip_suffix(globalDirSuffix).unwrap().to_string() + slashSeparator;
-    }
-    object.to_string()
-}
-
-pub fn isDirObject(object: &str) -> bool {
-    let mut object = object.to_string();
-    let obj = encodeDirObject(&object);
-    if obj != object {
-        object = obj;
-    }
-    HasSuffix(&object, globalDirSuffix)
 }
 
 // Helper method to return total number of nodes in cluster
