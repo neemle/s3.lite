@@ -15,6 +15,14 @@
 # that matches nothing, or that reaches only a glob seam listed in meta.exact, is an `unmapped`
 # error: every new file/stem must be added here (that is the "frozen" part).
 #
+# Workspace crates (W0-W2): most lower-stack modules now live in crates/s3lite-* and reach the root crate through
+# re-export seams (`pub use s3lite_x::...` in src/{lib,internal/mod,pkg/mod,vendor/mod,domain/mod}.rs), so the old
+# `crate::internal::x` / `crate::vendor::y` paths still resolve and archlint still sees them.  An identity that has no
+# file under src/ and no edge from any file is stale and is deleted (modules deleted by the gostd rewrite, paths that
+# moved into a crate and are no longer used).  `cargo = "<crate>"` on a [crates.*] entry names the real workspace crate
+# that holds its modules; [cargo.owns] lists, per real crate, the identities it physically contains (checked against
+# the declared modules).  Real crate edges are checked by `archlint --cargo` against [cargo.ranks].
+#
 # Edge semantics (see [zones.*]): a module may depend only on the zones listed in
 # may_depend_on.  `same_crate_only` zones are allowed only inside one crate (application
 # contexts never import each other; adapters never import sibling adapters).
@@ -130,30 +138,35 @@ description = "migration shims; usable by anyone, always flagged; own outgoing e
 # Cross-crate order inside Z0 (spec 1.1): policy < types < bucket-rules/auth/config; madmin and kernel at the bottom.
 # Crates not listed here are governed by the zone rule only.
 [crate_edges]
+# Real workspace dependencies between the domain-zone crates (crates/*/Cargo.toml; `archlint --cargo` checks the rank
+# order of the real graph).  Exceptions that keep the planned (wider) lists: s3lite-types is not extracted yet, and
+# s3lite-auth / s3lite-config still own cmd stems (signature_*, jwt, config*) in the root package that use the types,
+# policy, madmin and hash modules.
 s3lite-madmin = [
-  "s3lite-kernel",
+  "s3lite-kernel", "s3lite-dare",
 ]
 s3lite-policy = [
-  "s3lite-kernel", "s3lite-madmin",
-]
-s3lite-types = [
-  "s3lite-kernel", "s3lite-madmin", "s3lite-policy",
-]
-s3lite-bucket-rules = [
-  "s3lite-kernel", "s3lite-madmin", "s3lite-policy", "s3lite-types",
-]
-s3lite-auth = [
-  "s3lite-kernel", "s3lite-madmin", "s3lite-policy", "s3lite-types",
-]
-s3lite-config = [
-  "s3lite-kernel", "s3lite-madmin", "s3lite-policy", "s3lite-types",
-]
-s3lite-s3select = [
-  "s3lite-kernel", "s3lite-madmin", "s3lite-policy", "s3lite-types",
-]
-s3lite-dare = [
   "s3lite-kernel",
 ]
+s3lite-hash = [
+  "s3lite-kernel",
+]
+s3lite-types = [
+  "s3lite-kernel", "s3lite-madmin", "s3lite-policy", "s3lite-hash",
+]
+s3lite-bucket-rules = [
+  "s3lite-kernel", "s3lite-madmin",
+]
+s3lite-auth = [
+  "s3lite-kernel", "s3lite-madmin", "s3lite-policy", "s3lite-types", "s3lite-hash",
+]
+s3lite-config = [
+  "s3lite-kernel", "s3lite-madmin", "s3lite-policy", "s3lite-types", "s3lite-hash",
+]
+s3lite-s3select = [
+  "s3lite-kernel", "s3lite-config",
+]
+s3lite-dare = []
 
 # Layer order inside a context (201.1): Presentation -> Validation -> Business Logic -> Persistence.
 # Presentation must not reach Persistence directly; edges against the direction are `layer` violations.
@@ -166,27 +179,35 @@ persistence = ["persistence"]
 # ------------------------------------------------------------------ crates (target crate = group of modules)
 [crates.s3lite-kernel]
 zone = "kernel"
+cargo = "s3lite-kernel"
 description = "prelude helpers, small utils, ids, pubsub, bpool, ring buffers; process env/os/time helpers"
 modules = [
-  "cmd::dynamic_timeouts", "cmd::net", "cmd::utils", "internal::amztime", "internal::arn", "internal::bpool",
-  "internal::cachevalue", "internal::color", "internal::init", "internal::ioutil", "internal::lsync",
-  "internal::mcontext", "internal::net", "internal::once", "internal::pubsub", "internal::ringbuffer",
-  "s3_client::pkg::set", "pkg::ellipses", "pkg::env", "pkg::mimedb", "pkg::net", "pkg::quick",
-  "pkg::randreader", "pkg::set", "pkg::sync", "pkg::time", "pkg::trie", "pkg::url", "pkg::wildcard",
-  "pkg::words", "pkg::workers", "pkg::xtime", "vendor::util",
+  "cmd::net", "cmd::utils", "internal::amztime", "internal::arn", "internal::bpool", "internal::cachevalue",
+  "internal::color", "internal::init", "internal::ioutil", "internal::lsync", "internal::mcontext",
+  "internal::net", "internal::once", "internal::pubsub", "internal::ringbuffer", "s3_client::pkg::set",
+  "pkg::ellipses", "pkg::env", "pkg::mimedb", "pkg::net", "pkg::quick", "pkg::randreader", "pkg::set",
+  "pkg::sync", "pkg::time", "pkg::trie", "pkg::wildcard", "pkg::words", "pkg::workers", "pkg::xtime",
+  "vendor::util",
   # M1.4(a): physically moved to src/domain/kernel (old paths stay valid through re-export seams)
-  "domain", "domain::kernel", "domain::kernel::amztime", "domain::kernel::arn", "domain::kernel::bpool", "domain::kernel::cachevalue", "domain::kernel::color", "domain::kernel::dynamic_timeouts", "domain::kernel::ellipses", "domain::kernel::lsync", "domain::kernel::mimedb", "domain::kernel::net", "domain::kernel::once", "domain::kernel::pubsub", "domain::kernel::randreader", "domain::kernel::ringbuffer", "domain::kernel::set", "domain::kernel::time", "domain::kernel::trie", "domain::kernel::url", "domain::kernel::wildcard", "domain::kernel::words", "domain::kernel::workers", "domain::kernel::xtime",
+  "domain", "domain::kernel", "domain::kernel::amztime", "domain::kernel::arn", "domain::kernel::bpool",
+  "domain::kernel::cachevalue", "domain::kernel::color", "domain::kernel::dynamic_timeouts",
+  "domain::kernel::ellipses", "domain::kernel::lsync", "domain::kernel::mimedb", "domain::kernel::net",
+  "domain::kernel::once", "domain::kernel::pubsub", "domain::kernel::randreader", "domain::kernel::ringbuffer",
+  "domain::kernel::set", "domain::kernel::time", "domain::kernel::trie", "domain::kernel::url",
+  "domain::kernel::wildcard", "domain::kernel::words", "domain::kernel::workers", "domain::kernel::xtime",
 ]
 
 [crates.s3lite-madmin]
 zone = "domain"
-description = "admin wire DTOs only (JSON tags are a contract with mc admin); madmin/client.rs is split out to s3lite-adapter-admin-client"
+cargo = "s3lite-madmin"
+description = "admin wire DTOs only (JSON tags are a contract with mc admin); the madmin client lives in the same crate (crates/s3lite-madmin)"
 modules = [
   "madmin",
 ]
 
 [crates.s3lite-policy]
 zone = "domain"
+cargo = "s3lite-policy"
 description = "IAM/bucket policy engine"
 modules = [
   "s3_client::pkg::policy", "pkg::policy",
@@ -196,47 +217,56 @@ modules = [
 
 [crates.s3lite-types]
 zone = "domain"
-description = "object/storage/topology vocabulary, xl.meta format types, errors, hash/etag"
+description = "object/storage/topology vocabulary, xl.meta format types, errors"
 modules = [
-  "cmd::batch_job_common_types", "cmd::batch_job_common_types_gen", "cmd::bucket_stats",
-  "cmd::bucket_stats_gen", "cmd::data_usage_utils", "cmd::endpoint", "cmd::endpoint_ellipses",
-  "cmd::erasure_errors", "cmd::format_meta", "cmd::format_string", "cmd::hasher", "cmd::httprange",
-  "cmd::last_minute", "cmd::last_minute_gen", "cmd::object_api_datatypes", "cmd::object_api_datatypes_gen",
-  "cmd::object_api_errors", "cmd::object_api_input_checks", "cmd::object_api_options", "cmd::setup_type",
-  "cmd::storage_datatypes", "cmd::storage_datatypes_gen", "cmd::storage_errors", "cmd::typed_errors",
-  "cmd::xl_storage_delete_marker", "cmd::xl_storage_errors", "cmd::xl_storage_format_utils",
-  "cmd::xl_storage_format_v1", "cmd::xl_storage_format_v1_gen", "cmd::xl_storage_format_v2",
-  "cmd::xl_storage_format_v2_gen", "cmd::xl_storage_format_v2_legacy", "cmd::xl_storage_format_v2_string",
-  "cmd::xl_storage_free_version", "cmd::xl_storage_meta_inline", "internal::etag", "internal::hash",
+  "cmd::bucket_stats", "cmd::bucket_stats_gen", "cmd::data_usage_utils", "cmd::endpoint",
+  "cmd::endpoint_ellipses", "cmd::format_string", "cmd::httprange", "cmd::object_api_datatypes",
+  "cmd::object_api_datatypes_gen", "cmd::object_api_errors", "cmd::object_api_input_checks",
+  "cmd::object_api_options", "cmd::setup_type", "cmd::storage_datatypes", "cmd::storage_datatypes_gen",
+  "cmd::storage_errors", "cmd::xl_storage_delete_marker", "cmd::xl_storage_errors",
+  "cmd::xl_storage_format_utils", "cmd::xl_storage_format_v1", "cmd::xl_storage_format_v1_gen",
+  "cmd::xl_storage_format_v2", "cmd::xl_storage_format_v2_gen", "cmd::xl_storage_format_v2_legacy",
+  "cmd::xl_storage_format_v2_string", "cmd::xl_storage_free_version", "cmd::xl_storage_meta_inline",
   "s3_client::pkg::tags",
   # M1.4(c): physically moved to src/domain/types (cmd::* stay re-export seams)
-  "domain::types", "domain::types::batch_job_common_types", "domain::types::batch_job_common_types_gen", "domain::types::erasure_errors", "domain::types::format_meta", "domain::types::hasher", "domain::types::last_minute", "domain::types::last_minute_gen", "domain::types::typed_errors",
+  "domain::types", "domain::types::batch_job_common_types", "domain::types::batch_job_common_types_gen",
+  "domain::types::erasure_errors", "domain::types::format_meta", "domain::types::hasher",
+  "domain::types::last_minute", "domain::types::last_minute_gen", "domain::types::typed_errors",
+]
+
+[crates.s3lite-hash]
+zone = "domain"
+cargo = "s3lite-hash"
+description = "hash::Reader, bitrot/etag helpers (crates/s3lite-hash); the old internal::{hash,etag} paths are seams"
+modules = [
+  "internal::etag", "internal::hash",
 ]
 
 [crates.s3lite-bucket-rules]
 zone = "domain"
+cargo = "s3lite-bucket-rules"
 description = "lifecycle/replication/versioning/object-lock/cors/encryption rule engines + event names/rules"
 modules = [
-  "internal::bucket", "internal::bucket::cors", "internal::bucket::encryption",
-  "internal::bucket::lifecycle", "internal::bucket::object", "internal::bucket::replication",
-  "internal::bucket::versioning", "internal::event",
+  "internal::bucket", "internal::bucket::cors", "internal::bucket::encryption", "internal::bucket::lifecycle",
+  "internal::bucket::object", "internal::bucket::replication", "internal::bucket::versioning",
+  "internal::event",
   # M1.4(d): physically moved to src/domain/bucket_rules (internal::bucket::* stay re-export seams)
-  "domain::bucket_rules", "domain::bucket_rules::replication", "domain::bucket_rules::versioning", "domain::bucket_rules::cors",
 ]
 
 [crates.s3lite-auth]
 zone = "domain"
+cargo = "s3lite-auth"
 description = "credentials, JWT, SigV2/SigV4 verification primitives"
 modules = [
-  "cmd::jwt", "cmd::signature_v2", "cmd::signature_v4", "cmd::signature_v4_parser",
-  "cmd::signature_v4_utils", "cmd::streaming_signature_v4", "cmd::streaming_v4_unsigned", "internal::auth",
-  "internal::jwt", "internal::jwt_v4",
+  "cmd::jwt", "cmd::signature_v2", "cmd::signature_v4", "cmd::signature_v4_parser", "cmd::signature_v4_utils",
+  "cmd::streaming_signature_v4", "cmd::streaming_v4_unsigned", "internal::auth", "internal::jwt",
   # M1.4(e): physically moved to src/domain/auth (internal::{auth,jwt,jwt_v4} stay re-export seams)
-  "domain::auth", "domain::auth::auth", "domain::auth::jwt", "domain::auth::jwt_v4",
+  "domain::auth::auth", "domain::auth::jwt", "domain::auth::jwt_v4",
 ]
 
 [crates.s3lite-config]
 zone = "domain"
+cargo = "s3lite-config"
 description = "server-config model, KV parsing, migrations, dynamic ConfigHandle<T>"
 modules = [
   "cmd::config", "cmd::config_common", "cmd::config_current", "cmd::config_migrate", "cmd::config_versions",
@@ -245,6 +275,7 @@ modules = [
 
 [crates.s3lite-s3select]
 zone = "domain"
+cargo = "s3lite-s3select"
 description = "S3 Select engine (library)"
 modules = [
   "internal::s3select",
@@ -252,6 +283,7 @@ modules = [
 
 [crates.s3lite-dare]
 zone = "domain"
+cargo = "s3lite-sio"
 description = "DARE (sio) encryption library, used by s3lite-crypto"
 modules = [
   "sio",
@@ -261,9 +293,8 @@ modules = [
 zone = "ports"
 description = "traits the core owns; today: the files that define them (trait parts to be moved by M1.3)"
 modules = [
-  "cmd::object_api_interface", "cmd::object_api_interface_gen", "cmd::storage_interface",
-  "cmd::warm_backend", "internal::dsync::locker", "internal::kms", "internal::kms::conn",
-  "internal::kms::kms", "internal::logger::targets", "internal::store", "ports",
+  "cmd::object_api_interface", "cmd::object_api_interface_gen", "cmd::storage_interface", "cmd::warm_backend",
+  "internal::kms", "internal::store", "ports",
 ]
 
 [crates.s3lite-objsvc]
@@ -275,6 +306,7 @@ modules = [
 
 [crates.s3lite-crypto]
 zone = "application"
+cargo = "s3lite-crypto"
 description = "SSE-S3/KMS/C sealing, auto-encryption"
 modules = [
   "cmd::encryption_v1", "internal::crypto",
@@ -302,7 +334,7 @@ modules = [
 zone = "application"
 description = "EventNotifier, TargetList, listen"
 modules = [
-  "cmd::event_notification", "cmd::notification_summary", "internal::event::targetlist",
+  "cmd::event_notification", "cmd::notification_summary",
 ]
 
 [crates.s3lite-replication]
@@ -374,6 +406,7 @@ modules = [
 
 [crates.s3lite-dsync]
 zone = "application"
+cargo = "s3lite-dsync"
 description = "DRWMutex algorithm, LocalLocker, NamespaceLocker impls"
 modules = [
   "cmd::local_locker", "cmd::local_locker_gen", "cmd::namespace_lock", "cmd::shared_lock", "internal::dsync",
@@ -474,6 +507,7 @@ modules = [
 
 [crates.s3lite-http]
 zone = "infra"
+cargo = "s3lite-http"
 description = "server, listener, transports, deadline conn"
 modules = [
   "internal::deadlineconn", "internal::http",
@@ -488,6 +522,7 @@ modules = [
 
 [crates.s3lite-rpc-proto]
 zone = "infra"
+cargo = "s3lite-rpc-proto"
 description = "shared request/response messages of storage/peer/lock REST"
 modules = [
   "cmd::lock_rest_server_common", "cmd::peer_rest_common", "cmd::storage_rest_common",
@@ -496,11 +531,10 @@ modules = [
 
 [crates.s3lite-sysio]
 zone = "infra"
+cargo = "s3lite-sysio"
 description = "OS file primitives (directio, fdatasync, noatime, file lock, rename, readdir)"
 modules = [
-  "internal::disk", "internal::ioutil::append_file_nix", "internal::ioutil::append_file_windows",
-  "internal::ioutil::read_file_noatime_notsupported", "internal::ioutil::read_file_noatime_supported",
-  "internal::lock", "pkg::os",
+  "internal::disk",
 ]
 
 [crates.s3lite-xl-storage]
@@ -553,16 +587,17 @@ modules = [
 
 [crates.s3lite-adapter-etcd]
 zone = "outbound"
+cargo = "s3lite-etcd"
 description = "etcd client, ConfigStore(etcd), DnsStore"
 modules = [
-  "cmd::etcd", "internal::config::dns", "internal::config::etcd", "pkg::etcd",
+  "cmd::etcd", "internal::config::dns", "internal::config::etcd",
 ]
 
 [crates.s3lite-adapter-kms]
 zone = "outbound"
+cargo = "s3lite-crypto"
 description = "MinKMS, KES, static key, stub"
 modules = [
-  "internal::kms::config", "internal::kms::kes", "internal::kms::secret_key", "internal::kms::stub",
   "kms_go",
 ]
 
@@ -575,14 +610,15 @@ modules = [
 
 [crates.s3lite-adapter-notify]
 zone = "outbound"
+cargo = "s3lite-notify"
 description = "webhook amqp kafka mqtt ... targets, lambda webhook, FS queue store"
 modules = [
   "internal::config::lambda", "internal::config::notify", "internal::event::target",
-  "internal::store::batch", "internal::store::queuestore",
 ]
 
 [crates.s3lite-adapter-logsink]
 zone = "outbound"
+cargo = "s3lite-logsink"
 description = "http / kafka / console log targets"
 modules = [
   "internal::logger::target",
@@ -590,29 +626,33 @@ modules = [
 
 [crates.s3lite-adapter-idp]
 zone = "outbound"
+cargo = "s3lite-idp"
 description = "LDAP, OpenID, AuthN/AuthZ plugins"
 modules = [
   "internal::config::identity::ldap", "internal::config::identity::openid",
   "internal::config::identity::plugin", "internal::config::identity::tls", "internal::config::policy::opa",
-  "internal::config::policy::plugin", "pkg::go_ldap", "pkg::ldap",
+  "internal::config::policy::plugin",
+]
+
+[crates.s3lite-ldap]
+zone = "outbound"
+cargo = "s3lite-ldap"
+description = "LDAP client library (pkg::ldap, pkg::go_ldap); the directory-backed identity provider lives in s3lite-idp"
+modules = [
+  "pkg::ldap",
 ]
 
 [crates.s3lite-adapter-s3client]
 zone = "outbound"
+cargo = "s3lite-s3client"
 description = "SigV4 S3 client, RemoteTarget impl, internal client"
 modules = [
   "s3_client",
 ]
 
-[crates.s3lite-adapter-admin-client]
-zone = "outbound"
-description = "madmin AdminClient (site replication peers)"
-modules = [
-  "madmin::client",
-]
-
 [crates.s3lite-adapter-sysinfo]
 zone = "outbound"
+cargo = "s3lite-sysio"
 description = "cpu/mem/net/drive/cgroup, mountinfo, perf probes"
 modules = [
   "internal::mountinfo", "pkg::sys",
@@ -620,9 +660,10 @@ modules = [
 
 [crates.s3lite-adapter-tls]
 zone = "outbound"
+cargo = "s3lite-http"
 description = "cert manager / hot reload, root CAs"
 modules = [
-  "internal::config::certs", "internal::config::certsinfo", "pkg::certs",
+  "pkg::certs",
 ]
 
 [crates.s3lite-adapter-metrics-prom]
@@ -632,6 +673,7 @@ modules = []
 
 [crates.s3lite-logger]
 zone = "horizontal"
+cargo = "s3lite-logger"
 description = "logger facade, reqinfo, audit message, logonce, logrotate"
 modules = [
   "cmd::logging", "internal::logger",
@@ -650,9 +692,8 @@ modules = [
 zone = "shim"
 description = "deleted outright (spec 5): in-place update is permanently disabled, profilers behind a feature"
 modules = [
-  "cmd::fmt_gen", "cmd::update", "cmd::update_notifier", "pkg::console", "pkg::sftp", "vendor::debug",
-  "vendor::fgprof", "vendor::loads", "vendor::mousetrap", "vendor::pb", "vendor::pprof",
-  "vendor::selfupdate", "vendor::sio_go", "vendor::trace",
+  "cmd::fmt_gen", "cmd::update", "cmd::update_notifier", "pkg::console", "pkg::sftp", "vendor::selfupdate",
+  "vendor::sio_go",
 ]
 
 [crates.shim-prelude]
@@ -666,40 +707,33 @@ modules = [
 zone = "shim"
 description = "Go stdlib mimics: delete by rewriting call sites to Rust idioms"
 modules = [
-  "vendor::base64", "vendor::bufio", "vendor::bytes", "vendor::bytes_pkg", "vendor::crc32",
-  "vendor::crypto_sha512", "vendor::crypto_tls", "vendor::crypto_x509", "vendor::encoding_xml",
-  "vendor::filepath", "vendor::filepathx", "vendor::fmt", "vendor::gob", "vendor::hash", "vendor::hex",
-  "vendor::httptest", "vendor::io", "vendor::iterator", "vendor::json", "vendor::log", "vendor::maps",
-  "vendor::md5", "vendor::mime", "vendor::multipart", "vendor::net", "vendor::option", "vendor::os",
-  "vendor::path", "vendor::runtime", "vendor::set", "vendor::sort", "vendor::subtle", "vendor::sync",
-  "vendor::sync_atomic", "vendor::syscall", "vendor::testing", "vendor::textproto", "vendor::time",
-  "vendor::tls", "vendor::x509", "vendor::xml", "vendor::xxml",
+  "vendor::crypto_tls", "vendor::crypto_x509", "vendor::gob", "vendor::httptest", "vendor::io",
+  "vendor::iterator", "vendor::json", "vendor::mime", "vendor::multipart", "vendor::option", "vendor::os",
+  "vendor::sync", "vendor::syscall", "vendor::time", "vendor::x509", "vendor::xml", "vendor::xxml",
 ]
 
 [crates.shim-kernel-helper]
 zone = "shim"
 description = "Go stdlib/utility mimics that become s3lite-kernel helpers first, then removed (context -> kernel::Context)"
 modules = [
-  "vendor::context", "vendor::errors", "vendor::fcolor", "vendor::humanize", "vendor::strconv",
-  "vendor::strings", "vendor::tags",
+  "vendor::context", "vendor::errors",
 ]
 
 [crates.shim-web]
 zone = "shim"
 description = "net/http, mux, url, gzip, dns mimics -> http+url crates behind s3lite-web / s3lite-http"
 modules = [
-  "vendor::dns2", "vendor::dnscache", "vendor::gzhttp", "vendor::gzip", "vendor::http", "vendor::mux",
-  "vendor::net_http", "vendor::net_textproto", "vendor::net_url", "vendor::url",
+  "vendor::dnscache", "vendor::gzhttp", "vendor::mux", "vendor::net_http", "vendor::net_textproto",
+  "vendor::net_url",
 ]
 
 [crates.shim-real-crate]
 zone = "shim"
 description = "equivalents of real crates already in Cargo.toml: delete, use the crate"
 modules = [
-  "vendor::blake2b", "vendor::bytebufferpool", "vendor::cors", "vendor::highwayhash",
-  "vendor::klauspost_zip", "vendor::msgp", "vendor::pbzip2", "vendor::readahead", "vendor::reedsolomon",
-  "vendor::s2", "vendor::shortuuid", "vendor::singleflight", "vendor::tar", "vendor::uuid", "vendor::xsync",
-  "vendor::xxh3", "vendor::yaml", "vendor::zip", "vendor::zipindex", "vendor::zstd",
+  "vendor::cors", "vendor::klauspost_zip", "vendor::msgp", "vendor::readahead", "vendor::reedsolomon",
+  "vendor::s2", "vendor::singleflight", "vendor::tar", "vendor::xsync", "vendor::yaml", "vendor::zip",
+  "vendor::zipindex",
 ]
 
 [crates.shim-sdk-tier]
@@ -713,7 +747,7 @@ modules = [
 zone = "shim"
 description = "third-party SDK shims that move into the notify adapter/crate"
 modules = [
-  "vendor::go_metrics", "vendor::sarama", "vendor::sarama_tls", "vendor::scram",
+  "vendor::go_metrics",
 ]
 
 [crates.shim-sdk-etcd]
@@ -721,13 +755,6 @@ zone = "shim"
 description = "third-party SDK shims that move into the etcd adapter/crate"
 modules = [
   "vendor::etcd",
-]
-
-[crates.shim-sdk-kms]
-zone = "shim"
-description = "third-party SDK shims that move into the kms adapter/crate"
-modules = [
-  "vendor::kes",
 ]
 
 [crates.shim-sdk-idp]
@@ -741,7 +768,7 @@ modules = [
 zone = "shim"
 description = "third-party SDK shims that move into the sysinfo adapter/crate"
 modules = [
-  "vendor::dperf", "vendor::gopsutil", "vendor::procfs",
+  "vendor::gopsutil", "vendor::procfs",
 ]
 
 [crates.shim-sdk-metrics-prom]
@@ -770,7 +797,7 @@ modules = [
 zone = "shim"
 description = "third-party SDK shims that move into the s3select adapter/crate"
 modules = [
-  "vendor::csvparser", "vendor::jsoniter", "vendor::parquetgo", "vendor::participle", "vendor::simdjson",
+  "vendor::jsoniter",
 ]
 
 [crates.shim-sdk-app]
@@ -778,20 +805,6 @@ zone = "shim"
 description = "third-party SDK shims that move into the app adapter/crate"
 modules = [
   "vendor::cli",
-]
-
-[crates.shim-sdk-s3client]
-zone = "shim"
-description = "third-party SDK shims that move into the s3client adapter/crate"
-modules = [
-  "vendor::s3utils",
-]
-
-[crates.shim-sdk-sysio]
-zone = "shim"
-description = "third-party SDK shims that move into the sysio adapter/crate"
-modules = [
-  "vendor::xattr",
 ]
 
 [crates.shim-glob-seams]
@@ -987,10 +1000,10 @@ crates = [
 presentation = []
 validation = []
 logic = [
-  "cmd::event_notification", "cmd::notification_summary", "internal::event::targetlist",
+  "cmd::event_notification", "cmd::notification_summary",
 ]
 persistence = [
-  "internal::event::target", "internal::store::queuestore", "internal::store::batch",
+  "internal::event::target",
 ]
 
 [contexts.batch]
@@ -1379,3 +1392,97 @@ R6 = ["s3lite-xl-storage", "s3lite-grid", "s3lite-rpc-client", "s3lite-erasure"]
 R7 = ["s3lite-services", "s3lite-iam", "s3lite-bucket-meta", "s3lite-notify-svc", "s3lite-replication", "s3lite-site-repl", "s3lite-ilm", "s3lite-tier", "s3lite-scanner", "s3lite-heal", "s3lite-batch", "s3lite-cluster", "s3lite-telemetry", "s3lite-objsvc"]
 R8 = ["s3lite-api", "s3lite-web", "s3lite-s3-api", "s3lite-admin-api", "s3lite-sts-api", "s3lite-internode-api", "s3lite-metrics-api", "s3lite-health-api", "s3lite-gateway", "s3lite-console"]
 R9 = ["s3lite"]
+
+# Physical location: the identities (module paths as the root crate sees them through its seams) each real crate
+# contains.  Identities not listed here (cmd::*, console, ports, bootstrap, domain::types, internal::grid, vendor::console*,
+# vendor::zip, vendor::crypto_tls, pkg::sftp, prelude) are still files of the root package.
+[cargo.owns]
+s3lite-auth = [
+  "domain::auth::auth", "domain::auth::jwt", "domain::auth::jwt_v4", "internal::auth", "internal::jwt",
+]
+s3lite-bucket-rules = [
+  "internal::bucket", "internal::bucket::cors", "internal::bucket::encryption", "internal::bucket::lifecycle",
+  "internal::bucket::object", "internal::bucket::replication", "internal::bucket::versioning",
+  "internal::event",
+]
+s3lite-config = [
+  "internal::config", "pkg::console", "pkg::quick",
+]
+s3lite-crypto = [
+  "internal::crypto", "internal::kms", "kms_go",
+]
+s3lite-dsync = [
+  "internal::dsync",
+]
+s3lite-etcd = [
+  "internal::config::dns", "internal::config::etcd",
+]
+s3lite-gostd = [
+  "domain::kernel::time", "pkg::time", "vendor::azblob", "vendor::azcore", "vendor::azidentity", "vendor::cli",
+  "vendor::client_model", "vendor::context", "vendor::cors", "vendor::crypto_tls", "vendor::crypto_x509",
+  "vendor::dnscache", "vendor::errors", "vendor::etcd", "vendor::expfmt", "vendor::ftp", "vendor::go_metrics",
+  "vendor::gob", "vendor::googleapi", "vendor::gopsutil", "vendor::gzhttp", "vendor::httptest", "vendor::io",
+  "vendor::iterator", "vendor::json", "vendor::jsoniter", "vendor::jwtgo", "vendor::jwtreq",
+  "vendor::klauspost_zip", "vendor::mime", "vendor::msgp", "vendor::multipart", "vendor::mux",
+  "vendor::net_http", "vendor::net_textproto", "vendor::net_url", "vendor::oauth2", "vendor::oidc",
+  "vendor::option", "vendor::os", "vendor::procfs", "vendor::prometheus", "vendor::readahead",
+  "vendor::reedsolomon", "vendor::s2", "vendor::selfupdate", "vendor::sftp", "vendor::singleflight",
+  "vendor::sio_go", "vendor::ssh", "vendor::storage", "vendor::sync", "vendor::syscall", "vendor::tar",
+  "vendor::time", "vendor::util", "vendor::x509", "vendor::xml", "vendor::xsync", "vendor::xxml",
+  "vendor::yaml", "vendor::zip", "vendor::zipindex",
+]
+s3lite-hash = [
+  "internal::etag", "internal::hash",
+]
+s3lite-http = [
+  "internal::deadlineconn", "internal::handlers", "internal::http", "internal::mcontext", "internal::rest",
+  "pkg::certs",
+]
+s3lite-idp = [
+  "internal::config::identity::ldap", "internal::config::identity::openid",
+  "internal::config::identity::plugin", "internal::config::identity::tls", "internal::config::policy::opa",
+  "internal::config::policy::plugin",
+]
+s3lite-kernel = [
+  "domain::kernel", "domain::kernel::amztime", "domain::kernel::arn", "domain::kernel::bpool",
+  "domain::kernel::cachevalue", "domain::kernel::color", "domain::kernel::dynamic_timeouts",
+  "domain::kernel::ellipses", "domain::kernel::lsync", "domain::kernel::mimedb", "domain::kernel::net",
+  "domain::kernel::once", "domain::kernel::pubsub", "domain::kernel::randreader", "domain::kernel::ringbuffer",
+  "domain::kernel::set", "domain::kernel::trie", "domain::kernel::url", "domain::kernel::wildcard",
+  "domain::kernel::words", "domain::kernel::workers", "domain::kernel::xtime", "internal::amztime",
+  "internal::arn", "internal::bpool", "internal::bucket::bandwidth", "internal::cachevalue", "internal::color",
+  "internal::init", "internal::ioutil", "internal::lsync", "internal::net", "internal::once",
+  "internal::pubsub", "internal::ringbuffer", "pkg::ellipses", "pkg::env", "pkg::mimedb", "pkg::net",
+  "pkg::randreader", "pkg::set", "pkg::sync", "pkg::trie", "pkg::wildcard", "pkg::words", "pkg::workers",
+  "pkg::xtime",
+]
+s3lite-ldap = [
+  "pkg::ldap",
+]
+s3lite-logger = [
+  "internal::logger", "internal::store",
+]
+s3lite-logsink = [
+  "internal::logger::target",
+]
+s3lite-madmin = [
+  "madmin",
+]
+s3lite-notify = [
+  "internal::config::lambda", "internal::config::notify", "internal::event::target",
+]
+s3lite-policy = [
+  "domain::policy", "pkg::policy",
+]
+s3lite-s3client = [
+  "s3_client", "s3_client::pkg::policy", "s3_client::pkg::set", "s3_client::pkg::tags",
+]
+s3lite-s3select = [
+  "internal::s3select",
+]
+s3lite-sio = [
+  "sio",
+]
+s3lite-sysio = [
+  "internal::disk", "internal::mountinfo", "pkg::sys",
+]

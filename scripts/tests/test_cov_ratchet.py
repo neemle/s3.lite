@@ -1,6 +1,7 @@
 """Unit tests of scripts/cov_lib.py and scripts/cov_ratchet.py:  python -m unittest discover -s scripts/tests"""
 import io
 import json
+import glob
 import os
 import sys
 import tempfile
@@ -90,12 +91,22 @@ class TomlTest(unittest.TestCase):
 
     def test_real_crate_map_parses(self):
         cmap = cov_lib.CrateMap.load()
-        self.assertEqual(cmap.crate_of("src/sio/part_01_version20.rs"), "s3lite-sio")
+        self.assertEqual(cmap.crate_of("crates/s3lite-sio/src/lib.rs"), "s3lite-sio")
         self.assertEqual(cmap.crate_of("src/vendor/console_api.rs"), "s3lite-console")
-        self.assertEqual(cmap.crate_of("src/vendor/http.rs"), "s3lite-gostd")
+        self.assertEqual(cmap.crate_of("src/domain/types/hasher.rs"), "s3lite-types")
+        self.assertEqual(cmap.crate_of("src/cmd/erasure_sets.rs"), "s3lite-erasure")
+        self.assertEqual(cmap.crate_of("src/vendor/zip.rs"), "s3lite")  # seam/leftover files fall back to the root
         for name, ent in cmap.crates.items():
-            self.assertTrue(ent["paths"], name)
-            self.assertIn(ent["status"], ("mapped", "provisional"), name)
+            self.assertIn(ent["status"], ("extracted", "mapped", "provisional"), name)
+            if ent["status"] == "extracted":
+                # extracted crates live in crates/<name>/ and need no path stems; the directory must exist
+                self.assertEqual(ent["paths"], [], name)
+                self.assertTrue(os.path.isdir(os.path.join(cov_lib.ROOT, "crates", name)), name)
+            else:
+                self.assertTrue(ent["paths"], name)
+                for stem in ent["paths"]:
+                    base = os.path.join(cov_lib.ROOT, stem.rstrip("*"))
+                    self.assertTrue(os.path.exists(base) or os.path.exists(base + ".rs") or glob.glob(base + "*"), stem)
 
 
 class CrateMapTest(unittest.TestCase):

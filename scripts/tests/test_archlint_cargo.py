@@ -65,6 +65,39 @@ class RulesTest(unittest.TestCase):
         self.assertIn("s3lite-testkit", rules.dev_only)
 
 
+class OwnsTest(unittest.TestCase):
+    """`cargo = ".."` on a [crates.*] entry and the [cargo.owns] table are validated by the module model."""
+
+    def model(self, crate_extra="", owns=""):
+        lines = [
+            "[meta]", "exact = []",
+            "[zones.z]", "rank = 0", 'may_depend_on = ["z"]', "same_crate_only = []", "waived = false",
+            "[crates.c1]", 'zone = "z"', crate_extra, 'modules = ["a::b", "a::c"]',
+            "[cargo]", "[cargo.ranks]", 'R0 = ["real1", "real2"]', owns,
+        ]
+        return A.Model(A._mini_toml(chr(10).join(lines)))
+
+    def test_valid_declarations(self):
+        self.assertEqual(self.model('cargo = "real1"', "[cargo.owns]" + chr(10) + 'real2 = ["a::b"]').errors, [])
+
+    def test_unknown_cargo_crate_is_an_error(self):
+        errs = self.model('cargo = "nope"').errors
+        self.assertEqual(len(errs), 1)
+        self.assertIn("not a ranked workspace crate", errs[0])
+
+    def test_owns_must_name_ranked_crates_and_declared_modules(self):
+        owns = chr(10).join(["[cargo.owns]", 'ghost = ["a::b"]', 'real1 = ["a::zzz"]'])
+        errs = self.model("", owns).errors
+        self.assertEqual(len(errs), 2)
+        self.assertTrue(any("cargo.owns.ghost" in e for e in errs))
+        self.assertTrue(any("undeclared module a::zzz" in e for e in errs))
+
+    def test_real_modules_toml_declarations_are_consistent(self):
+        cfg = A.load_toml(os.path.join(HERE, "..", "..", "arch", "modules.toml"))
+        self.assertEqual(A.Model(cfg).errors, [])
+        self.assertIn("domain::kernel", cfg["cargo"]["owns"]["s3lite-kernel"])
+
+
 class EdgesTest(unittest.TestCase):
     def test_external_and_self_edges_are_ignored(self):
         members, edges = A.cargo_edges(meta(a=[("serde", None), ("a", None), ("b", None)], b=[]))

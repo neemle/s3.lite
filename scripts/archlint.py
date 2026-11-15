@@ -234,6 +234,22 @@ class Model:
                 self.errors.append("interfaces.%s: no such context" % ctx)
         self.layer_edges = cfg.get("layer_edges", {})
         self.crate_edges = cfg.get("crate_edges", {})
+        # real workspace crates: `cargo = "<crate>"` on a [crates.*] entry and the [cargo.owns] table must name ranked
+        # crates (and owns lists must name declared modules), so a rename or a typo cannot go unnoticed
+        ranked = set()
+        for names in (cfg.get("cargo", {}).get("ranks") or {}).values():
+            ranked.update(names)
+        ranked.update(cfg.get("cargo", {}).get("dev_only", []))
+        if ranked:
+            for cname, c in cfg["crates"].items():
+                if "cargo" in c and c["cargo"] not in ranked:
+                    self.errors.append("crate %s: cargo = %s is not a ranked workspace crate" % (cname, c["cargo"]))
+            for rc, mods in (cfg.get("cargo", {}).get("owns") or {}).items():
+                if rc not in ranked:
+                    self.errors.append("cargo.owns.%s: not a ranked workspace crate" % rc)
+                for m in mods:
+                    if m not in self.module_crate:
+                        self.errors.append("cargo.owns.%s: undeclared module %s" % (rc, m))
 
     def identity(self, path):
         """Longest declared identity that is a prefix of `path` (tuple of segments); exact seams

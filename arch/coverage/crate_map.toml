@@ -1,139 +1,151 @@
-# arch/coverage/crate_map.toml - module path prefix -> future workspace crate (DOS-78, rulebook 702.1).
+# arch/coverage/crate_map.toml - module path prefix -> workspace crate (DOS-78, rulebook 702.1).
 #
 # Source: spec "Workspace split plan" (c5998d3e), section 3 (lower-stack crate table) and section 5 (waves).
-# Consumed by scripts/cov_lib.py (cov_ratchet.py, cov_slice.py, cov_run.sh).  Purpose: while the code is still one
-# crate, attribute llvm-cov per-file results to the crate each file will live in, so a baseline
-# arch/coverage/<crate>.json exists before the split and survives it unchanged.
+# Consumed by scripts/cov_lib.py (cov_ratchet.py, cov_slice.py, cov_run.sh).  Purpose: attribute llvm-cov per-file
+# results to the crate each file lives in (or will live in), so a baseline arch/coverage/<crate>.json exists before the
+# split and survives it unchanged.
 #
 # Format (TOML subset):  [crates.<name>]  paths = [..]  wave = ".."  status = ".."
+#   status  "extracted"   the crate exists as crates/<name>/; a file under crates/<name>/ maps to it automatically
+#                         (CrateMap.crate_of), `paths` is empty and the crate is measured directly (cargo llvm-cov -p).
+#           "mapped"      still inside the root package and path-separable today (`paths` lists the source stems).
+#           "provisional" cmd stems: ownership is decided by the W3/W5/W6 moves.
 #   paths   source stems relative to the repo root.  A stem "src/x/y" owns the file src/x/y.rs and everything under
 #           src/x/y/.  A trailing * makes it a string prefix ("src/cmd/erasure*" = every stem starting with erasure).
 #           The LONGEST matching stem wins (so src/vendor/console* beats src/vendor).
-#   wave    split wave (W0..W7) in which the crate is extracted.
-#   status  "mapped" (path-separable today) or "provisional" (cmd stems: ownership is decided by the W3/W5/W6 moves).
+#   wave    split wave (W0..W7) in which the crate is (to be) extracted.
 #   slice_extra  (optional) module paths ("domain::kernel::set") mounted additionally in a slice build so the module
 #           compiles alone; their files are NOT attributed to this crate (they belong to another entry).
 #   slice_deps   (optional) extra root dependency names for the slice Cargo.toml (auto-detection covers `name::` uses).
 #   test_filter  (optional) libtest name filter for a whole-crate `--lib` run (cov_run.sh lib).
-# After the split a file under crates/<name>/ maps to <name> automatically (no entry needed).
-# Files that match no stem fall back to meta.fallback.
+# Files that match no stem fall back to meta.fallback: the root package (src/cmd stems not yet assigned, bootstrap/,
+# main.rs, lib.rs, prelude.rs) and the thin re-export seams that keep the old module paths alive (src/internal/*,
+# src/pkg/*, src/domain/mod.rs, src/vendor/{mod,zip,crypto_tls}.rs, src/cmd/{etcd,storage_rest_common*,...}.rs).
 
 [meta]
 version = 1
 schema = "cov-crate-map/1"
 fallback = "s3lite"
 
-# ----------------------------------------------------------------------------- W0 (R0)
+# ----------------------------------------------------------------------------- extracted: W0 (R0)
+
 [crates.s3lite-sysio]
 wave = "W0"
-status = "mapped"
-paths = ["src/internal/disk", "src/internal/lock", "src/internal/mountinfo", "src/pkg/sys"]
+status = "extracted"
+paths = []
 
 [crates.s3lite-sio]
 wave = "W0"
-status = "mapped"
-paths = ["src/sio"]
-test_filter = "sio::"
+status = "extracted"
+paths = []
 
 [crates.s3lite-gostd]
 wave = "W0"
-status = "mapped"
-# All of vendor/ except the families below, plus the Go time shims of domain::kernel.
-paths = ["src/vendor", "src/domain/kernel/gotime", "src/domain/kernel/goduration", "src/domain/kernel/time"]
+status = "extracted"
+paths = []
 
-# ----------------------------------------------------------------------------- W1 (R1, R2)
+# ----------------------------------------------------------------------------- extracted: W1 (R1, R2)
+
 [crates.s3lite-kernel]
 wave = "W1"
-status = "mapped"
-paths = ["src/domain/kernel", "src/internal/ioutil", "src/internal/init", "src/internal/net", "src/pkg/env", "src/pkg/os", "src/pkg/sync"]
+status = "extracted"
+paths = []
 
 [crates.s3lite-s3client]
 wave = "W1"
-status = "mapped"
-paths = ["src/s3_client"]
+status = "extracted"
+paths = []
 
 [crates.s3lite-policy]
 wave = "W1"
-status = "mapped"
-paths = ["src/domain/policy"]
+status = "extracted"
+paths = []
 
 [crates.s3lite-ldap]
 wave = "W1"
-status = "mapped"
-paths = ["src/pkg/ldap", "src/pkg/go_ldap"]
+status = "extracted"
+paths = []
 
 [crates.s3lite-auth]
 wave = "W1"
-status = "mapped"
-paths = ["src/domain/auth"]
+status = "extracted"
+paths = []
 
 [crates.s3lite-config]
 wave = "W1"
-status = "mapped"
-paths = ["src/internal/config", "src/pkg/quick", "src/pkg/console"]
+status = "extracted"
+paths = []
 
 [crates.s3lite-dsync]
 wave = "W1"
-status = "mapped"
-paths = ["src/internal/dsync"]
+status = "extracted"
+paths = []
 
 [crates.s3lite-madmin]
 wave = "W1"
-status = "mapped"
-paths = ["src/madmin"]
+status = "extracted"
+paths = []
 
-# ----------------------------------------------------------------------------- W2 (R3, R4)
+# ----------------------------------------------------------------------------- extracted: W2 (R3, R4)
+
 [crates.s3lite-http]
 wave = "W2"
-status = "mapped"
-paths = ["src/internal/http", "src/internal/rest", "src/internal/mcontext", "src/internal/handlers", "src/internal/deadlineconn", "src/pkg/certs"]
+status = "extracted"
+paths = []
 
 [crates.s3lite-logger]
 wave = "W2"
-status = "mapped"
-paths = ["src/internal/logger", "src/internal/store"]
+status = "extracted"
+paths = []
 
 [crates.s3lite-logsink]
 wave = "W2"
-status = "mapped"
-paths = ["src/internal/logger/target", "src/internal/logger/config", "src/internal/logger/targets", "src/internal/logger/legacy", "src/internal/logger/help"]
+status = "extracted"
+paths = []
 
 [crates.s3lite-hash]
 wave = "W2"
-status = "mapped"
-paths = ["src/internal/hash", "src/internal/etag"]
+status = "extracted"
+paths = []
 
 [crates.s3lite-crypto]
 wave = "W2"
-status = "mapped"
-paths = ["src/internal/crypto", "src/internal/kms", "src/kms_go"]
+status = "extracted"
+paths = []
 
 [crates.s3lite-bucket-rules]
 wave = "W2"
-status = "mapped"
-paths = ["src/domain/bucket_rules", "src/internal/bucket", "src/internal/event/arn", "src/internal/event/config", "src/internal/event/errors", "src/internal/event/event", "src/internal/event/name", "src/internal/event/rules", "src/internal/event/rulesmap", "src/internal/event/targetid", "src/internal/event/targetidset"]
+status = "extracted"
+paths = []
 
 [crates.s3lite-etcd]
 wave = "W2"
-status = "mapped"
-paths = ["src/pkg/etcd", "src/internal/config/dns", "src/internal/config/etcd", "src/cmd/etcd"]
+status = "extracted"
+paths = []
 
 [crates.s3lite-idp]
 wave = "W2"
-status = "mapped"
-paths = ["src/internal/config/identity", "src/vendor/oidc", "src/vendor/oauth2", "src/vendor/jwtreq"]
+status = "extracted"
+paths = []
 
 [crates.s3lite-notify]
 wave = "W2"
-status = "mapped"
-paths = ["src/internal/event/target", "src/internal/event/targetlist", "src/internal/config/notify", "src/internal/config/lambda", "src/vendor/sarama*", "src/vendor/scram"]
+status = "extracted"
+paths = []
 
 [crates.s3lite-s3select]
 wave = "W2"
-status = "mapped"
-paths = ["src/internal/s3select", "src/vendor/participle", "src/vendor/simdjson", "src/vendor/parquetgo"]
+status = "extracted"
+paths = []
 
-# ----------------------------------------------------------------------------- W3 (R5) and W4 (R6)
+# ----------------------------------------------------------------------------- extracted: W3 (R5)
+
+[crates.s3lite-rpc-proto]
+wave = "W3"
+status = "extracted"
+paths = []
+
+# ----------------------------------------------------------------------------- not extracted yet (W3..W4)
 [crates.s3lite-types]
 wave = "W3"
 status = "mapped"
@@ -143,11 +155,6 @@ paths = ["src/domain/types"]
 wave = "W3"
 status = "mapped"
 paths = ["src/ports"]
-
-[crates.s3lite-rpc-proto]
-wave = "W3"
-status = "provisional"
-paths = ["src/cmd/storage_rest_common", "src/cmd/peer_rest_common", "src/cmd/lock_rest_server_common"]
 
 [crates.s3lite-grid]
 wave = "W4"
@@ -172,4 +179,5 @@ paths = ["src/console", "src/vendor/console*"]
 # ----------------------------------------------------------------------------- W5..W7: not path-separable yet
 # The remaining src/cmd stems (application contexts, inbound adapters) and bootstrap/, main.rs, lib.rs, prelude.rs
 # stay in the root package (meta.fallback) until W5/W6 assign them; their per-stem split lands as new entries here.
-# Not yet owned by any crate in the plan (fall back to the root): src/pkg/sftp, src/pkg/mod.rs.
+# Not owned by any crate in the plan (fall back to the root): src/pkg/sftp, src/internal/config/crypto (config/crypto
+# glue stays in the root until it can move to s3lite-crypto), src/vendor/{zip,crypto_tls}, the seam modules.

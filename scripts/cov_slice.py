@@ -127,6 +127,8 @@ def build_slice(crate, repo_root, out_dir, src_root="/work", cmap=None, extra_de
     ent = cmap.crates.get(crate)
     if ent is None:
         raise SystemExit("unknown crate %s (arch/coverage/crate_map.toml)" % crate)
+    if ent.get("status") == "extracted":
+        raise SystemExit("%s is extracted (crates/%s): measure it directly with cargo llvm-cov -p, no slice needed" % (crate, crate))
     stems = [s for s in ent.get("paths", [])]
     if any(s.endswith("*") for s in stems):
         raise SystemExit("%s has glob stems (cmd stems): not sliceable until the W3+ moves" % crate)
