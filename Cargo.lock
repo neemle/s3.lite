@@ -6202,6 +6202,7 @@ dependencies = [
  "s3lite-rt",
  "s3lite-sysio",
  "s3lite-testkit",
+ "s3lite-time",
  "s3lite-types",
  "scopeguard",
  "serde",
