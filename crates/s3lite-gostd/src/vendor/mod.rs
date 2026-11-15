@@ -18,7 +18,6 @@ pub mod crypto_x509;
 pub mod csvparser;
 pub mod debug;
 pub mod dnscache;
-pub mod dperf;
 pub mod errors;
 pub mod etcd;
 pub mod expfmt;

@@ -10,8 +10,6 @@ use tokio_util::sync::CancellationToken;
 use crate::internal::auth;
 use crate::internal::ioutil as xioutil;
 use crate::madmin;
-// TODO(port): dperf/pkg/dperf -> crate::vendor::dperf
-use crate::vendor::dperf;
 
 pub const speedTest: &str = "speedtest";
 
@@ -232,71 +230,98 @@ pub fn objectSpeedTest(ctx: impl crate::vendor::context::AsCtx, opts: speedTestO
     rx
 }
 
-pub async fn driveSpeedTest(ctx: impl crate::vendor::context::AsCtx, opts: madmin::DriveSpeedTestOpts) -> madmin::DriveSpeedTestResult {
-        let ctx: tokio_util::sync::CancellationToken = crate::vendor::context::AsCtx::as_ctx(&ctx).token.clone();
-    let perf = dperf::DrivePerf {
-        Serial: opts.Serial,
-        BlockSize: opts.BlockSize,
-        FileSize: opts.FileSize,
-    };
+// drivePerfWrite writes `size` bytes in `block` sized writes to `file`, syncs it and returns the bytes per second.
+fn drivePerfWrite(file: &std::path::Path, block: usize, size: u64) -> std::io::Result<u64> {
+    use std::io::Write;
+    let buf = vec![0xa5u8; block];
+    let start = std::time::Instant::now();
+    let mut f = std::fs::File::create(file)?;
+    let mut written: u64 = 0;
+    while written < size {
+        let n = std::cmp::min(block as u64, size - written) as usize;
+        f.write_all(&buf[..n])?;
+        written += n as u64;
+    }
+    f.sync_all()?;
+    Ok((size as f64 / start.elapsed().as_secs_f64().max(1e-9)) as u64)
+}
 
-    let localPaths = globalEndpoints.read().LocalDisksPaths();
-    let mut ignoredPaths: Vec<String> = Vec::new();
-    let paths = (|| -> Vec<String> {
-        let mut tmpPaths: Vec<String> = Vec::new();
-        for lp in localPaths.iter() {
-            if Lstat(&pathJoin(&[lp.as_str(), sysMetaBucket, formatConfigFile])).is_ok() {
-                tmpPaths.push(pathJoin(&[lp.as_str(), sysMetaTmpBucket]));
-            } else {
-                // Use dperf on only formatted drives.
-                ignoredPaths.push(lp.clone());
-            }
+// drivePerfRead reads `file` back in `block` sized reads and returns the bytes per second.
+fn drivePerfRead(file: &std::path::Path, block: usize, size: u64) -> std::io::Result<u64> {
+    use std::io::Read;
+    let mut buf = vec![0u8; block];
+    let start = std::time::Instant::now();
+    let mut f = std::fs::File::open(file)?;
+    while f.read(&mut buf)? != 0 {}
+    Ok((size as f64 / start.elapsed().as_secs_f64().max(1e-9)) as u64)
+}
+
+// drivePerfOne benchmarks one drive: a temporary file below `dir` is written, read back and removed.
+fn drivePerfOne(path: String, dir: String, block: usize, size: u64) -> madmin::DrivePerf {
+    let file = std::path::Path::new(&dir).join(format!("dperf-{}", uuid::Uuid::new_v4()));
+    let outcome = drivePerfWrite(&file, block, size).and_then(|w| drivePerfRead(&file, block, size).map(|r| (w, r)));
+    let _ = std::fs::remove_file(&file);
+    let mut res = madmin::DrivePerf { Path: path, ..Default::default() };
+    match outcome {
+        Ok((w, r)) => {
+            res.WriteThroughput = w;
+            res.ReadThroughput = r;
         }
-        tmpPaths
-    })();
+        Err(e) => res.Error = e.to_string(),
+    }
+    res
+}
 
-    let mut scheme = "http";
-    if globalIsTLS.load(std::sync::atomic::Ordering::SeqCst) {
-        scheme = "https";
+// drivePerfRun benchmarks the (drive path, temp dir) pairs, one after the other when opts.Serial is set; the
+// results keep the input order. The string is the run error ("" when there is none).
+async fn drivePerfRun(ctx: &CancellationToken, drives: Vec<(String, String)>, opts: &madmin::DriveSpeedTestOpts) -> (Vec<madmin::DrivePerf>, String) {
+    let block = (if opts.BlockSize == 0 { 4 << 20 } else { opts.BlockSize }) as usize;
+    let size = if opts.FileSize == 0 { 1 << 30 } else { opts.FileSize };
+    let mut results = Vec::with_capacity(drives.len());
+    let mut pending = Vec::with_capacity(drives.len());
+    for (path, dir) in drives {
+        if ctx.is_cancelled() {
+            return (results, "context canceled".to_string());
+        }
+        let task = tokio::task::spawn_blocking(move || drivePerfOne(path, dir, block, size));
+        if !opts.Serial {
+            pending.push(task);
+            continue;
+        }
+        match task.await {
+            Ok(r) => results.push(r),
+            Err(e) => return (results, e.to_string()),
+        }
+    }
+    for task in pending {
+        match task.await {
+            Ok(r) => results.push(r),
+            Err(e) => return (results, e.to_string()),
+        }
+    }
+    (results, if ctx.is_cancelled() { "context canceled".to_string() } else { String::new() })
+}
+
+pub async fn driveSpeedTest(ctx: impl crate::vendor::context::AsCtx, opts: madmin::DriveSpeedTestOpts) -> madmin::DriveSpeedTestResult {
+    let ctx: CancellationToken = crate::vendor::context::AsCtx::as_ctx(&ctx).token.clone();
+    let mut drives: Vec<(String, String)> = Vec::new();
+    let mut ignoredPaths: Vec<String> = Vec::new();
+    for lp in globalEndpoints.read().LocalDisksPaths().iter() {
+        if Lstat(&pathJoin(&[lp.as_str(), sysMetaBucket, formatConfigFile])).is_ok() {
+            drives.push((lp.clone(), pathJoin(&[lp.as_str(), sysMetaTmpBucket])));
+        } else {
+            // Benchmark only formatted drives.
+            ignoredPaths.push(lp.clone());
+        }
     }
 
+    let scheme = if globalIsTLS.load(std::sync::atomic::Ordering::SeqCst) { "https" } else { "http" };
     // Go: (&url.URL{Scheme: scheme, Host: globalLocalNodeName}).String() -- no path, so no trailing slash
     let endpoint = format!("{}://{}", scheme, globalLocalNodeName.read());
 
-    let (perfs, err) = perf.Run(ctx, paths).await;
-    madmin::DriveSpeedTestResult {
-        Endpoint: endpoint,
-        Version: Version.to_string(),
-        DrivePerf: (|| -> Vec<madmin::DrivePerf> {
-            let mut results: Vec<madmin::DrivePerf> = Vec::new();
-            for (idx, r) in perfs.iter().enumerate() {
-                let result = madmin::DrivePerf {
-                    Path: localPaths[idx].clone(),
-                    ReadThroughput: r.ReadThroughput,
-                    WriteThroughput: r.WriteThroughput,
-                    Error: (|| -> String {
-                        if let Some(e) = &r.Error {
-                            return e.to_string();
-                        }
-                        String::new()
-                    })(),
-                };
-                results.push(result);
-            }
-            for inp in ignoredPaths.iter() {
-                results.push(madmin::DrivePerf {
-                    Path: inp.clone(),
-                    Error: errFaultyDisk.to_string(),
-                    ..Default::default()
-                });
-            }
-            results
-        })(),
-        Error: (|| -> String {
-            if let Some(e) = &err {
-                return e.to_string();
-            }
-            String::new()
-        })(),
+    let (mut results, err) = drivePerfRun(&ctx, drives, &opts).await;
+    for inp in ignoredPaths {
+        results.push(madmin::DrivePerf { Path: inp, Error: errFaultyDisk.to_string(), ..Default::default() });
     }
+    madmin::DriveSpeedTestResult { Endpoint: endpoint, Version: Version.to_string(), DrivePerf: results, Error: err }
 }
