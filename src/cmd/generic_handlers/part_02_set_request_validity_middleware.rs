@@ -4,7 +4,6 @@ use crate::prelude::*;
 use crate::vendor::net_http as http;
 use crate::s3_client::pkg::s3utils;
 use crate::pkg::set;
-use crate::vendor::debug;
 use crate::internal::grid;
 use crate::pkg::net as xnet;
 use crate::internal::amztime;
@@ -261,7 +260,7 @@ async fn serveRecovering(h: http::Handler, w: http::ResponseWriterHandle, r: htt
 // answerPanickedRequest logs the recovered panic (`critical` for logger.ErrCritical, `panic` otherwise) and answers 500
 // InternalError; upstream may already have written the header, then only the log line is useful.
 fn answerPanickedRequest(w: &mut http::ResponseWriterHandle, r: &http::Request, rec: &(dyn std::any::Any + Send)) {
-    let stack = debug::Stack();
+    let stack = std::backtrace::Backtrace::force_capture();
     let critical = logger::ErrCritical.to_string();
     let recStr = rec.downcast_ref::<String>().cloned().or_else(|| rec.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
     let label = if recStr == critical { "critical" } else { "panic" };

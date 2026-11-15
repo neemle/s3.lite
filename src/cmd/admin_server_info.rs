@@ -7,8 +7,13 @@ use crate::internal::config;
 use crate::internal::kms;
 use crate::pkg::net as xnet;
 use crate::vendor::net_http as http;
-use crate::vendor::runtime;
-use crate::vendor::debug;
+
+// residentSetBytes is the resident set size of the process (0 where /proc is unavailable).
+fn residentSetBytes() -> u64 {
+    let statm = std::fs::read_to_string("/proc/self/statm").unwrap_or_default();
+    let pages = statm.split_whitespace().nth(1).and_then(|p| p.parse::<u64>().ok());
+    pages.map_or(0, |p| p * 4096)
+}
 
 // getLocalServerProperty - returns madmin.ServerProperties for only the
 // local endpoints from given list of endpoints
@@ -54,27 +59,9 @@ pub async fn getLocalServerProperty(endpointServerPools: EndpointServerPools, r:
         }
     }
 
-    // TODO(port): runtime.MemStats / runtime.ReadMemStats have no Rust equivalent
-    let mut memstats = runtime::MemStats::default();
-    runtime::ReadMemStats(&mut memstats);
-
-    // TODO(port): debug.GCStats / debug.ReadGCStats have no Rust equivalent
-    let mut gcStats = debug::GCStats {
-        // If stats.PauseQuantiles is non-empty, ReadGCStats fills
-        // it with quantiles summarizing the distribution of pause time.
-        // For example, if len(stats.PauseQuantiles) is 5, it will be
-        // filled with the minimum, 25%, 50%, 75%, and maximum pause times.
-        PauseQuantiles: vec![Duration::default(); 5],
-        ..Default::default()
-    };
-    debug::ReadGCStats(&mut gcStats);
-    // Truncate GC stats to max 5 entries.
-    if gcStats.PauseEnd.len() > 5 {
-        gcStats.PauseEnd = gcStats.PauseEnd[gcStats.PauseEnd.len() - 5..].to_vec();
-    }
-    if gcStats.Pause.len() > 5 {
-        gcStats.Pause = gcStats.Pause[gcStats.Pause.len() - 5..].to_vec();
-    }
+    // Rust has no allocator statistics like Go's MemStats: report the resident set size.
+    let resident = residentSetBytes();
+    let cpus = std::thread::available_parallelism().map_or(1, |n| n.get() as isize);
 
     let mut props = madmin::ServerProperties {
         Endpoint: addr.clone(),
@@ -83,22 +70,17 @@ pub async fn getLocalServerProperty(endpointServerPools: EndpointServerPools, r:
         CommitID: CommitID.to_string(),
         Network: network,
         MemStats: madmin::MemStats {
-            Alloc: memstats.Alloc,
-            TotalAlloc: memstats.TotalAlloc,
-            Mallocs: memstats.Mallocs,
-            Frees: memstats.Frees,
-            HeapAlloc: memstats.HeapAlloc,
+            Alloc: resident,
+            TotalAlloc: 0,
+            Mallocs: 0,
+            Frees: 0,
+            HeapAlloc: resident,
         },
-        GoMaxProcs: runtime::GOMAXPROCS(0),
-        NumCPU: runtime::NumCPU(),
-        RuntimeVersion: runtime::Version(),
-        GCStats: Some(madmin::GCStats {
-            LastGC: gcStats.LastGC,
-            NumGC: gcStats.NumGC,
-            PauseTotal: gcStats.PauseTotal,
-            Pause: gcStats.Pause.clone(),
-            PauseEnd: gcStats.PauseEnd.clone(),
-        }),
+        GoMaxProcs: cpus,
+        NumCPU: cpus,
+        RuntimeVersion: format!("rustc/{}", option_env!("CARGO_PKG_RUST_VERSION").unwrap_or("unknown")),
+        // Rust has no garbage collector: report an empty GC history.
+        GCStats: Some(madmin::GCStats::default()),
         SrvEnvVars: HashMap::with_capacity(10),
         ..Default::default()
     };
