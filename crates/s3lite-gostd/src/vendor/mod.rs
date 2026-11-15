@@ -54,7 +54,6 @@ pub mod jwtreq;
 pub mod klauspost_zip;
 pub mod loads;
 pub mod log;
-pub mod maps;
 pub mod md5;
 pub mod mime;
 pub mod mousetrap;

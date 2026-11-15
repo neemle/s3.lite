@@ -5,9 +5,7 @@ use std::any::Any;
 use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
 use tokio::sync::mpsc;
 use crate::vendor::context;
-use crate::vendor::maps;
 use crate::vendor::net_http as http;
-use crate::vendor::strings;
 use crate::vendor::time;
 use crate::madmin;
 use crate::s3_client::pkg::tags;
@@ -65,7 +63,7 @@ pub async fn postRestoreOpts(ctx: &context::Context, r: &http::Request, bucket: 
     let mut opts = ObjectOptions::default();
     let versioned = globalBucketVersioningSys.PrefixEnabled(bucket, object).await;
     let versionSuspended = globalBucketVersioningSys.PrefixSuspended(bucket, object).await;
-    let vid = strings::TrimSpace(&r.Form.Get(xhttp::VersionID)).to_string();
+    let vid = r.Form.Get(xhttp::VersionID).trim().to_string();
     if vid != "" && vid != nullVersionID {
         if let Err(err) = uuid::Uuid::parse_str(&vid) {
             s3LogIf(ctx, Err::<(), Error>(anyhow!("{}", err)), &[]);
@@ -100,7 +98,7 @@ pub fn putRestoreOpts(rreq: &RestoreObjectRequest, objInfo: &ObjectInfo, opts: &
     if sc == "" {
         sc = objInfo.StorageClass.clone();
     }
-    meta.insert(strings::ToLower(xhttp::AmzStorageClass), sc);
+    meta.insert(xhttp::AmzStorageClass.to_lowercase(), sc);
 
     if rreq.Type == SelectRestoreRequest {
         for v in rreq.OutputLocation.S3.UserMetadata.iter() {
@@ -124,7 +122,7 @@ pub fn putRestoreOpts(rreq: &RestoreObjectRequest, objInfo: &ObjectInfo, opts: &
             ..Default::default()
         };
     }
-    maps::Copy(&mut meta, &objInfo.UserDefined);
+    meta.extend(objInfo.UserDefined.iter().map(|(k, v)| (k.clone(), v.clone())));
     if objInfo.UserTags.len() != 0 {
         meta.insert(xhttp::AmzObjectTagging.to_string(), objInfo.UserTags.clone());
     }
@@ -250,16 +248,16 @@ impl restoreObjStatus {
 // restoreObjStatus value with the status and expiry (if any). Otherwise returns
 // the empty value and an error indicating the parse failure.
 pub fn parseRestoreObjStatus(restoreHdr: &str) -> Result<restoreObjStatus> {
-    let tokens = strings::SplitN(restoreHdr, ",", 2);
-    let progressTokens = strings::SplitN(&tokens[0], "=", 2);
+    let tokens = restoreHdr.splitn(2, ",").collect::<Vec<_>>();
+    let progressTokens = tokens[0].splitn(2, "=").collect::<Vec<_>>();
     if progressTokens.len() != 2 {
         return Err(anyhow!("x-amz-restore header malformed"));
     }
-    if strings::TrimSpace(&progressTokens[0]) != "ongoing-request" {
+    if progressTokens[0].trim() != "ongoing-request" {
         return Err(anyhow!("x-amz-restore header malformed"));
     }
 
-    match progressTokens[1].as_str() {
+    match progressTokens[1] {
         "true" | "\"true\"" => { // true without double quotes is deprecated in Feb 2022
             if tokens.len() == 1 {
                 return Ok(ongoingRestoreObj());
@@ -269,14 +267,14 @@ pub fn parseRestoreObjStatus(restoreHdr: &str) -> Result<restoreObjStatus> {
             if tokens.len() != 2 {
                 return Err(anyhow!("x-amz-restore header malformed"));
             }
-            let expiryTokens = strings::SplitN(&tokens[1], "=", 2);
+            let expiryTokens = tokens[1].splitn(2, "=").collect::<Vec<_>>();
             if expiryTokens.len() != 2 {
                 return Err(anyhow!("x-amz-restore header malformed"));
             }
-            if strings::TrimSpace(&expiryTokens[0]) != "expiry-date" {
+            if expiryTokens[0].trim() != "expiry-date" {
                 return Err(anyhow!("x-amz-restore header malformed"));
             }
-            let expiry = match amztime::ParseHeader(&strings::Trim(&expiryTokens[1], "\"")) {
+            let expiry = match amztime::ParseHeader(&expiryTokens[1].trim_matches('"')) {
                 Ok(e) => e,
                 Err(_) => return Err(anyhow!("x-amz-restore header malformed")),
             };
