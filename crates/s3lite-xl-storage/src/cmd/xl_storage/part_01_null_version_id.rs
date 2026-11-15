@@ -33,8 +33,8 @@ pub const smallFileThreshold: i64 = 128 * units::KIB; // Optimized for NVMe/SSDs
 // bigFileThreshold is the point where we add readahead to put operations.
 pub const bigFileThreshold: i64 = 128 * units::MIB;
 
-// XL metadata file carries per object metadata.
-pub const xlStorageFormatFile: &str = "xl.meta";
+// XL metadata file carries per object metadata (defined in s3lite-types, the erasure layer reads it too).
+pub use s3lite_types::reloc::xl_consts::xlStorageFormatFile;
 
 // XL metadata file backup file carries previous per object metadata.
 pub const xlStorageFormatFileBackup: &str = "xl.meta.bkp";

@@ -1,0 +1,238 @@
+//! The data path: `Erasure::Encode` through bitrot writers onto real drives, `Decode` through bitrot readers (windows,
+//! lost and corrupted shards) and `Heal` of a lost shard.
+use crate::common::*;
+use s3lite_erasure::cmd::{
+    closeBitrotReaders, closeBitrotWriters, newBitrotReader, newBitrotWriter, Erasure, NewErasure, ReaderAtShared,
+};
+use s3lite_gostd::vendor::io;
+use s3lite_types::reloc::erasure::HighwayHash256S;
+use std::sync::Arc;
+
+const BUCKET: &str = "bucket";
+const FILE: &str = "obj/part.1";
+const BLOCK: i64 = 128;
+const DATA: usize = 4;
+const PARITY: usize = 2;
+
+type Writers = Vec<Option<Box<dyn io::Writer>>>;
+
+fn payload(n: usize) -> Vec<u8> {
+    (0..n).map(|i| ((i * 7 + i / 3) % 251) as u8).collect()
+}
+
+fn erasure() -> Erasure {
+    NewErasure(&ctx(), DATA, PARITY, BLOCK).unwrap()
+}
+
+async fn drives() -> Vec<Drive> {
+    let ds = open_drives("pipe", DATA + PARITY);
+    for d in &ds {
+        d.api().MakeVol(&ctx(), BUCKET.to_string()).await.unwrap();
+    }
+    ds
+}
+
+fn writers(ds: &[Drive], e: &Erasure, total: i64, skip: &[usize]) -> Writers {
+    ds.iter()
+        .enumerate()
+        .map(|(i, d)| {
+            if skip.contains(&i) {
+                return None;
+            }
+            Some(newBitrotWriter(
+                d.api(),
+                BUCKET,
+                BUCKET,
+                FILE,
+                e.ShardFileSize(total),
+                HighwayHash256S,
+                e.ShardSize(),
+            ))
+        })
+        .collect()
+}
+
+async fn encode(ds: &[Drive], e: &Erasure, data: &[u8], skip: &[usize], quorum: i64) -> anyhow::Result<i64> {
+    let total = data.len() as i64;
+    let mut ws = writers(ds, e, total, skip);
+    let mut src = io::NewBytesReader(data.to_vec());
+    let mut buf = vec![0u8; BLOCK as usize];
+    let res = e.Encode(&ctx(), &mut src, &mut ws, &mut buf, quorum).await;
+    closeBitrotWriters(&mut ws).await;
+    res
+}
+
+fn readers(ds: &[Drive], e: &Erasure, off: i64, len: i64, total: i64, skip: &[usize]) -> Vec<Option<ReaderAtShared>> {
+    let till = e.ShardFileOffset(off, len, total);
+    ds.iter()
+        .enumerate()
+        .map(|(i, d)| {
+            if skip.contains(&i) {
+                return None;
+            }
+            let r = newBitrotReader(
+                d.api(),
+                Vec::new(),
+                BUCKET,
+                FILE,
+                till,
+                HighwayHash256S,
+                Vec::new(),
+                e.ShardSize(),
+            );
+            Some(Arc::new(tokio::sync::Mutex::new(r)))
+        })
+        .collect()
+}
+
+async fn decode(
+    ds: &[Drive],
+    e: &Erasure,
+    off: i64,
+    len: i64,
+    total: i64,
+    skip: &[usize],
+) -> (Vec<u8>, Option<anyhow::Error>) {
+    let rs = readers(ds, e, off, len, total, skip);
+    let mut out: Vec<u8> = Vec::new();
+    let prefer = vec![false; ds.len()];
+    let (n, err) = e.Decode(&ctx(), &mut out, rs.clone(), off, len, total, &prefer).await;
+    assert!(
+        err.is_some() || n as usize == out.len(),
+        "the count matches what was written"
+    );
+    (out, err)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn encode_writes_equal_shard_files_and_decode_returns_the_payload() {
+    let ds = drives().await;
+    let e = erasure();
+    let data = payload(1000);
+    assert_eq!(encode(&ds, &e, &data, &[], 5).await.unwrap(), 1000);
+    let want = (e.ShardFileSize(1000) + 32 * ((e.ShardFileSize(1000) + e.ShardSize() - 1) / e.ShardSize())) as u64;
+    for d in &ds {
+        assert_eq!(
+            std::fs::metadata(d.path("bucket/obj/part.1")).unwrap().len(),
+            want,
+            "shard file incl. hashes"
+        );
+    }
+    let (out, err) = decode(&ds, &e, 0, 1000, 1000, &[]).await;
+    assert!(err.is_none(), "{err:?}");
+    assert_eq!(out, data);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn decode_serves_arbitrary_windows() {
+    let ds = drives().await;
+    let e = erasure();
+    let data = payload(1000);
+    encode(&ds, &e, &data, &[], 5).await.unwrap();
+    for (off, len) in [
+        (0i64, 1i64),
+        (127, 2),
+        (128, 128),
+        (500, 333),
+        (999, 1),
+        (0, 1000),
+        (130, 0),
+    ] {
+        let (out, err) = decode(&ds, &e, off, len, 1000, &[]).await;
+        assert!(err.is_none(), "window {off}+{len}: {err:?}");
+        assert_eq!(out, data[off as usize..(off + len) as usize], "window {off}+{len}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn decode_survives_parity_many_lost_or_corrupted_shards() {
+    let ds = drives().await;
+    let e = erasure();
+    let data = payload(777);
+    encode(&ds, &e, &data, &[], 5).await.unwrap();
+
+    // two drives answer nothing
+    let (out, err) = decode(&ds, &e, 0, 777, 777, &[0, 3]).await;
+    assert!(err.is_none(), "{err:?}");
+    assert_eq!(out, data);
+
+    // one drive is gone, another holds a flipped byte in its second block: bitrot demotes it, the payload is still
+    // served from the other shards and the error asks the caller to heal (as the Go decoder does)
+    let p = ds[1].path("bucket/obj/part.1");
+    let mut raw = std::fs::read(&p).unwrap();
+    raw[32 + e.ShardSize() as usize + 32 + 2] ^= 0x10;
+    std::fs::write(&p, raw).unwrap();
+    let (out, err) = decode(&ds, &e, 0, 777, 777, &[5]).await;
+    assert_eq!(out, data);
+    assert!(s3lite_errkit::has(
+        &err.expect("bitrot is reported for healing"),
+        &s3lite_types::cmd::StorageError::FileCorrupt
+    ));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn decode_with_too_few_shards_reports_an_error() {
+    let ds = drives().await;
+    let e = erasure();
+    let data = payload(500);
+    encode(&ds, &e, &data, &[], 5).await.unwrap();
+    let (_, err) = decode(&ds, &e, 0, 500, 500, &[0, 1, 2]).await;
+    assert!(err.is_some());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn encode_honours_the_write_quorum() {
+    let ds = drives().await;
+    let e = erasure();
+    let data = payload(300);
+    assert_eq!(
+        encode(&ds, &e, &data, &[4], 5).await.unwrap(),
+        300,
+        "one missing writer is within quorum 5 of 6"
+    );
+    let ds2 = drives().await;
+    assert!(
+        encode(&ds2, &e, &data, &[3, 4, 5], 4).await.is_err(),
+        "3 missing writers lose quorum 4"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn heal_rewrites_a_lost_shard_identically() {
+    let ds = drives().await;
+    let e = erasure();
+    let data = payload(900);
+    encode(&ds, &e, &data, &[], 5).await.unwrap();
+    let path = ds[2].path("bucket/obj/part.1");
+    let original = std::fs::read(&path).unwrap();
+    std::fs::remove_file(&path).unwrap();
+
+    let rs = readers(&ds, &e, 0, 900, 900, &[2]);
+    let mut ws: Writers = (0..ds.len()).map(|_| None).collect();
+    ws[2] = Some(newBitrotWriter(
+        ds[2].api(),
+        BUCKET,
+        BUCKET,
+        FILE,
+        e.ShardFileSize(900),
+        HighwayHash256S,
+        e.ShardSize(),
+    ));
+    let prefer = vec![false; ds.len()];
+    e.Heal(&ctx(), &mut ws, rs, 900, &prefer).await.unwrap();
+    closeBitrotWriters(&mut ws).await;
+    assert_eq!(
+        std::fs::read(&path).unwrap(),
+        original,
+        "the healed shard equals the original byte for byte"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_empty_object_encodes_to_nothing() {
+    let ds = drives().await;
+    let e = erasure();
+    assert_eq!(encode(&ds, &e, &[], &[], 5).await.unwrap(), 0);
+    let (out, err) = decode(&ds, &e, 0, 0, 0, &[]).await;
+    assert!(err.is_none() && out.is_empty());
+}

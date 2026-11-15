@@ -230,7 +230,7 @@ pub static globalBucketMetadataSys: Svc<BucketMetadataSys> = Svc::new();
 pub static globalBucketMonitor: Svc<bandwidth::Monitor> = Svc::new();
 pub static globalPolicySys: Svc<PolicySys> = Svc::new();
 pub static globalIAMSys: Svc<IAMSys> = Svc::new();
-pub static globalBytePoolCap: AtomicPointer<bpool::BytePoolCap> = AtomicPointer::new();
+// globalBytePoolCap lives in s3lite-erasure (cmd::erasure_coding): only the engine reads and fills it.
 
 pub static globalLifecycleSys: Svc<LifecycleSys> = Svc::new();
 pub static globalBucketSSEConfigSys: Svc<BucketSSEConfigSys> = Svc::new();

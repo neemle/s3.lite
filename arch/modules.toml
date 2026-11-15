@@ -554,6 +554,7 @@ modules = [
 
 [crates.s3lite-erasure]
 zone = "outbound"
+cargo = "s3lite-erasure"
 description = "ObjectLayer over sets/pools"
 modules = [
   "cmd::bitrot", "cmd::bitrot_streaming", "cmd::bitrot_whole", "cmd::decommetric_string", "cmd::erasure",

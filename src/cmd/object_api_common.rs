@@ -35,14 +35,12 @@ pub static globalObjLayerMutex: parking_lot::RwLock<()> = parking_lot::RwLock::n
 pub static globalObjectAPI: once_cell::sync::Lazy<parking_lot::RwLock<Option<Arc<dyn ObjectLayer>>>> =
     once_cell::sync::Lazy::new(|| parking_lot::RwLock::new(None));
 
-#[derive(Clone, Debug, Default)]
-pub struct storageOpts {
-    pub cleanUp: bool,
-    pub healthCheck: bool,
-}
+// storageOpts lives in s3lite-erasure (the engine opens its drives through the environment hook).
+pub use s3lite_erasure::env::storageOpts;
 
 // Depending on the disk type network or local, initialize storage API.
-pub fn newStorageAPI(endpoint: Endpoint, opts: storageOpts) -> Result<Arc<dyn StorageAPI>> {
+/// The adapters behind `newStorageAPI` (the engine calls this through `EngineEnv::new_storage_api`).
+pub fn newStorageAPIImpl(endpoint: Endpoint, opts: storageOpts) -> Result<Arc<dyn StorageAPI>> {
     if endpoint.IsLocal {
         let storage = newXLStorage(endpoint, opts.cleanUp)?;
         return Ok(newXLStorageDiskIDCheck(storage, opts.healthCheck));
@@ -51,4 +49,8 @@ pub fn newStorageAPI(endpoint: Endpoint, opts: storageOpts) -> Result<Arc<dyn St
     let gm = globalGrid.load();
     newStorageRESTClient(endpoint, opts.healthCheck, gm.as_deref().expect("grid manager not initialized"))
         .map(|c| Arc::new(c) as Arc<dyn StorageAPI>)
+}
+
+pub fn newStorageAPI(endpoint: Endpoint, opts: storageOpts) -> Result<Arc<dyn StorageAPI>> {
+    newStorageAPIImpl(endpoint, opts)
 }

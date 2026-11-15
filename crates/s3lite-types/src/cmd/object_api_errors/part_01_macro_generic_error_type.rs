@@ -525,6 +525,9 @@ pub fn registerErrorCloners() {
     errors::RegisterCloneable::<crate::s3_client::ErrorResponse>();
     // storage-layer sentinels (`errors.Is(err, StorageError::FileNotFound)` compares the Debug repr of the typed value).
     errors::RegisterCloneable::<StorageError>();
+    // erasure quorum sentinels: the quorum reducers hand out copies of the shared ReadQuorum / WriteQuorum values, which must
+    // stay `errors.Is`-comparable (the copy used to degrade to a bare message).
+    errors::RegisterCloneable::<crate::domain::types::ErasureError>();
 
     // internal/hash reader errors
     errors::RegisterCloneable::<crate::internal::hash::SHA256Mismatch>();

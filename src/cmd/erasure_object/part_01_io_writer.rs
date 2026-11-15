@@ -93,31 +93,7 @@ impl crate::vendor::io::Reader for SharedPipeReader {
 }
 
 
-// list all errors which can be ignored in object operations.
-pub struct IgnoredErrsList(Vec<&'static dyn crate::vendor::errors::ErrTarget>);
-// SAFETY: the elements are leaked, immutable `anyhow::Error` values (Send + Sync).
-unsafe impl Sync for IgnoredErrsList {}
-unsafe impl Send for IgnoredErrsList {}
-impl std::ops::Deref for IgnoredErrsList {
-    type Target = [&'static dyn crate::vendor::errors::ErrTarget];
-    fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
-
-pub static objectOpIgnoredErrs: std::sync::LazyLock<IgnoredErrsList> = std::sync::LazyLock::new(|| {
-    let mut v: Vec<&'static dyn crate::vendor::errors::ErrTarget> = Vec::new();
-    for e in baseIgnoredErrs.iter() {
-        let b: &'static Error = Box::leak(Box::new(OwnedErr(&e)));
-        v.push(b);
-    }
-    let extra: [Error; 3] = [anyhow::Error::new(StorageError::DiskAccessDenied), anyhow::Error::new(StorageError::UnformattedDisk), anyhow::Error::new(StorageError::DiskOngoingReq)];
-    for e in extra {
-        let b: &'static Error = Box::leak(Box::new(e));
-        v.push(b);
-    }
-    IgnoredErrsList(v)
-});
+// objectOpIgnoredErrs (the list of errors object operations ignore) lives in s3lite-erasure (cmd::erasure_metadata_utils).
 
 // Object Operations
 

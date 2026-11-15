@@ -5,6 +5,9 @@ use crate::prelude::*;
 /// Version id of an object written without versioning ("null version").
 pub const nullVersionID: &str = "null";
 
+/// XL metadata file carries per object metadata.
+pub const xlStorageFormatFile: &str = "xl.meta";
+
 /// ReadOptions optional inputs for ReadVersion.
 #[derive(Clone, Debug, Default)]
 pub struct ReadOptions {

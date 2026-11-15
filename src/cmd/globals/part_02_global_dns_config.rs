@@ -173,4 +173,4 @@ pub fn setGlobalAuthZPlugin(authz: Option<Arc<polplugin::AuthZPlugin>>) {
     *globalAuthZPlugin.write() = authz;
 }
 
-pub static errSelfTestFailure: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("self test failed. unsafe to start server");
+// errSelfTestFailure lives in s3lite-erasure (cmd::erasure_coding).
