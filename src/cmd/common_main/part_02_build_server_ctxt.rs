@@ -14,7 +14,7 @@ use crate::vendor::console_operations as operations;
 use crate::vendor::consoleoauth2;
 use crate::vendor::consolecerts;
 use crate::vendor::errors;
-use crate::vendor::net;
+use crate::domain::kernel::net;
 use crate::madmin;
 use crate::s3_client as s3c;
 use crate::internal::auth;
@@ -132,9 +132,6 @@ pub fn handleCommonArgs(ctxt: serverCtxt) {
     let certsDir_ = ctxt.CertsDir.clone();
     let certsSet = ctxt.certsDirSet;
 
-    // defer l.Close() -- held until the end of the function
-    let mut _holdPort: Option<std::net::TcpListener> = None;
-
     if globalBrowserEnabled.load(Ordering::SeqCst) {
         if consoleAddr == "" {
             let p = match xnet::GetFreePort() {
@@ -144,15 +141,10 @@ pub fn handleCommonArgs(ctxt: serverCtxt) {
                     unreachable!()
                 }
             };
-            // hold the port
-            // NOTE: Go passes "TCP" (upper case) as network here, which is unsupported and fails; mirrored literally.
-            if let Ok(l) = net::Listen("TCP", &format!(":{}", p.String())) {
-                _holdPort = Some(l);
-            }
-            consoleAddr = net::JoinHostPort("", &p.String());
+            consoleAddr = net::join_host_port("", &p.String());
         }
 
-        if let Err(err) = net::SplitHostPort(&consoleAddr) {
+        if let Err(err) = net::split_host_port(&consoleAddr) {
             logger::Fatal(&err, "Unable to start listening on console port", &[]);
         }
 

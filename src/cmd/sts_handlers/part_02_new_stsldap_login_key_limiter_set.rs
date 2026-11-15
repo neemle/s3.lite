@@ -13,7 +13,7 @@ use crate::internal::logger;
 use crate::madmin;
 use crate::pkg::policy;
 use crate::pkg::wildcard;
-use crate::vendor::net as gonet;
+use crate::domain::kernel::net as gonet;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
 use super::*;
@@ -257,7 +257,7 @@ pub fn getSTSLDAPTrustedProxySourceIP(r: &Request) -> String {
 }
 
 pub fn getSTSLDAPLoginPeerAddr(remoteAddr: &str) -> String {
-    match gonet::SplitHostPort(remoteAddr) {
+    match gonet::split_host_port(remoteAddr) {
         Ok((sourceIP, _)) => sourceIP,
         Err(_) => remoteAddr.to_string(),
     }

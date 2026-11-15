@@ -9,5 +9,5 @@ use crate::prelude::*;
 // os.LinkError, which asPathErr (isSysErrPathNotFound) likewise never treats as a PathError.
 #[cfg(target_os = "linux")]
 pub fn RenameSys(src: &str, dst: &str) -> Result<()> {
-    crate::vendor::os::Rename(src, dst)
+    s3lite_sysio::fsops::rename(src, dst).map_err(Into::into)
 }

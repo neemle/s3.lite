@@ -39,7 +39,6 @@ pub mod mime;
 pub mod msgp;
 pub mod multipart;
 pub mod mux;
-pub mod net;
 pub mod net_http;
 pub mod net_textproto;
 pub mod net_url;

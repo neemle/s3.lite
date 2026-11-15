@@ -196,7 +196,7 @@ pub fn getRedirectLocation(r: &http::Request) -> Option<xnet::URL> {
             Err(_) => return None,
         };
         return Some(xnet::URL {
-            Host: crate::vendor::net::JoinHostPort(&xhost.Name, &globalSrvConsolePort.read()),
+            Host: crate::domain::kernel::net::join_host_port(&xhost.Name, &globalSrvConsolePort.read()),
             Scheme: (|| -> String {
                 let mut scheme = "http";
                 if r.TLS.is_some() {

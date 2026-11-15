@@ -9,7 +9,7 @@ use crate::internal::logger;
 use crate::internal::mountinfo;
 use crate::pkg::env;
 use crate::pkg::net as xnet;
-use crate::vendor::net;
+use crate::domain::kernel::net;
 use crate::vendor::net_url as url;
 use super::*;
 
@@ -125,7 +125,7 @@ impl EndpointServerPools {
         if host == "" {
             host = sortIPs(localIP4.ToSlice())[0].clone();
         }
-        format!("{}://{}", getURLScheme(globalIsTLS.load(std::sync::atomic::Ordering::SeqCst)), net::JoinHostPort(&host, &globalSrvPort.read()))
+        format!("{}://{}", getURLScheme(globalIsTLS.load(std::sync::atomic::Ordering::SeqCst)), net::join_host_port(&host, &globalSrvPort.read()))
     }
 
     // LocalDisksPaths returns the disk paths of the local disks
@@ -380,7 +380,7 @@ pub fn hostResolveToLocalhost(endpoint: &Endpoint) -> bool {
     };
     let mut loopback = 0;
     for hostIP in hostIPs.ToSlice() {
-        if net::ParseIP(&hostIP).map_or(false, |ip| ip.is_loopback()) {
+        if hostIP.parse::<std::net::IpAddr>().ok().map_or(false, |ip| ip.is_loopback()) {
             loopback += 1;
         }
     }

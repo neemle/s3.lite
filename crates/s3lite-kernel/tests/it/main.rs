@@ -7,6 +7,7 @@ mod bpool;
 mod cachevalue;
 mod ellipses;
 mod go_diff;
+mod host_port;
 mod env;
 mod ioutil;
 mod lsync;

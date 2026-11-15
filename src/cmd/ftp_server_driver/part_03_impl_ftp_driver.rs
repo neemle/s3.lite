@@ -20,7 +20,7 @@ impl ftpDriver {
     pub async fn getSrvClient(&self, ctx: &ftp::Context) -> Result<Arc<s3_client::Client>> {
         let driver = self;
         let mut tr: Arc<dyn http::RoundTripper> = http::RoundTripper_from(globalRemoteFTPClientTransport.clone());
-        if let Ok((host, _)) = crate::vendor::net::SplitHostPort(&ctx.Sess.RemoteAddr().String()) {
+        if let Ok((host, _)) = crate::domain::kernel::net::split_host_port(&ctx.Sess.RemoteAddr().String()) {
             tr = Arc::new(forwardForTransport { tr: tr, fwd: host });
         }
         let (ui, ok) = globalIAMSys.GetUser(&context::Background(), &ctx.Sess.LoginUser()).await;

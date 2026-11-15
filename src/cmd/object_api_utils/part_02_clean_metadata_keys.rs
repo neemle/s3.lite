@@ -19,7 +19,7 @@ use crate::s3_client::s3utils;
 use crate::pkg::trie;
 use crate::pkg::wildcard;
 use crate::sio;
-use crate::vendor::net;
+use crate::domain::kernel::net;
 use super::*;
 
 // cleanMetadataKeys takes keyNames to be filtered
@@ -110,7 +110,7 @@ pub fn getHostsSlice(records: &[dns::SrvRecord]) -> Vec<String> {
     let mut hosts: Vec<String> = vec![String::new(); records.len()];
     for (i, r) in records.iter().enumerate() {
         // NOTE: Go does string(r.Port) (rune conversion); we use the decimal port.
-        hosts[i] = net::JoinHostPort(&r.Host, &r.Port.as_ref().map(|p| p.to_string()).unwrap_or_default());
+        hosts[i] = net::join_host_port(&r.Host, &r.Port.as_ref().map(|p| p.to_string()).unwrap_or_default());
     }
     hosts
 }

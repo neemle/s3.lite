@@ -68,7 +68,7 @@ pub(super) fn newXLStorageInner(s: &mut xlStorage, ep: &Endpoint, cleanUp: bool)
             s.RWMutex.get_mut().formatFileInfo = os::Lstat(&pathJoin(&[&s.drivePath, sysMetaBucket, formatConfigFile])).ok();
         }
         Err(err) => {
-            if !errors::Is(&err, &os::ErrNotExist) {
+            if !osIsNotExist(&err) {
                 if os::IsPermission(&err) {
                     return Err(errDiskAccessDenied.into());
                 } else if isSysErrIO(&err) {
@@ -262,7 +262,7 @@ impl xlStorage {
             Ok(b) => b,
             Err(err) => {
                 let err: Error = err.into();
-                if !errors::Is(&err, &os::ErrNotExist) {
+                if !osIsNotExist(&err) {
                     internalLogIf(&GlobalContext, Some(&anyhow!("unable to read {}: {}", healingFile, err)), &[]);
                 }
                 return None;

@@ -394,7 +394,7 @@ pub trait Flusher {
 
 /// A Hijacker is implemented by ResponseWriters that allow a handler to take over the connection.
 pub trait Hijacker {
-    fn Hijack(&mut self) -> Result<(Box<dyn super::super::net::Conn>, Vec<u8>)>;
+    fn Hijack(&mut self) -> Result<(Box<dyn UpgradedIo>, Vec<u8>)>;
 }
 
 /// Async byte stream of a connection that was taken over from the HTTP server (Go: the net.Conn of Hijack).
@@ -409,8 +409,7 @@ pub struct UpgradedConn {
 }
 
 /// Rust-only. `http.Hijacker` for protocol switches. hyper only gives the connection up once the `101 Switching
-/// Protocols` reply has been written, so the hand-over is a future (and `vendor::net::Conn` is a blocking interface,
-/// which a tokio connection cannot honour).
+/// Protocols` reply has been written, so the hand-over is a future (a blocking stream cannot be backed by a tokio connection).
 pub trait ConnUpgrader {
     /// Writes the reply head (status 101 and the headers set so far) and returns the future that resolves to the
     /// connection once the reply is on the wire. Fails when the writer cannot hand the connection over (HTTP/2).

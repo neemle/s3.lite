@@ -335,7 +335,7 @@ impl xlStorage {
                     return Err(errFaultyDisk.into());
                 } else if isSysErrNotDir(&err) {
                     return Err(errDiskNotDir.into());
-                } else if os::IsNotExist(&err) {
+                } else if osIsNotExist(&err) {
                     return Err(errDiskNotFound.into());
                 }
                 // Go falls through here returning (w, nil) with a nil file.

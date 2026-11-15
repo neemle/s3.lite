@@ -47,6 +47,7 @@
 //! cannot be compiled or run there; they are listed as exempt (with reasons) in `arch/coverage/s3lite-sysio.json`.
 
 pub mod disk;
+pub mod fsops;
 pub mod lock;
 pub mod mountinfo;
 mod prelude;

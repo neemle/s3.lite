@@ -8,7 +8,7 @@ use crate::pkg::wildcard;
 use crate::vendor::console_api as consoleapi;
 use crate::vendor::context::{self, Context};
 use crate::vendor::mux;
-use crate::vendor::net;
+use crate::domain::kernel::net;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::{Handler, HandlerFunc};
 use super::*;
@@ -28,7 +28,7 @@ pub fn registerAPIRouter(router: &mux::Router) {
         if IsKubernetes() {
             let domainNameC = domainName.clone();
             routers.push(apiRouter.MatcherFunc(move |r: &http::Request, m: &mut mux::RouteMatch| -> bool {
-                let host = match net::SplitHostPort(&getHost(r)) {
+                let host = match net::split_host_port(&getHost(r)) {
                     Ok((host, _)) => host,
                     Err(_) => r.Host.clone(),
                 };

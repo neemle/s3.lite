@@ -52,7 +52,6 @@ indexmap = { workspace = true, features = ["serde"] }
 dyn-clone = { workspace = true }
 dirs = { workspace = true }
 num_cpus = { workspace = true }
-if-addrs = { workspace = true }
 subtle = { workspace = true }
 digest = { workspace = true }
 rsa = { workspace = true, optional = true }

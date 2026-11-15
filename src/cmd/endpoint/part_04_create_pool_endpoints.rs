@@ -9,7 +9,7 @@ use crate::internal::logger;
 use crate::internal::mountinfo;
 use crate::pkg::env;
 use crate::pkg::net as xnet;
-use crate::vendor::net;
+use crate::domain::kernel::net;
 use crate::vendor::net_http as http;
 use super::*;
 
@@ -103,7 +103,7 @@ pub fn CreatePoolEndpoints(serverAddr: &str, poolsLayout: &[poolDisksLayout]) ->
             if endpoint.IsLocal && endpoint.URL.Host != "" {
                 localServerHostSet.Add(endpoint.URL.Hostname());
 
-                let port = match net::SplitHostPort(&endpoint.URL.Host) {
+                let port = match net::split_host_port(&endpoint.URL.Host) {
                     Ok((_, port)) => port,
                     Err(_) => serverAddrPort.clone(),
                 };
@@ -165,9 +165,9 @@ pub fn CreatePoolEndpoints(serverAddr: &str, poolsLayout: &[poolDisksLayout]) ->
         // Add missing port in all endpoints.
         for i in 0..endpoints.len() {
             if endpoints[i].URL.Host != "" {
-                match net::SplitHostPort(&endpoints[i].URL.Host) {
+                match net::split_host_port(&endpoints[i].URL.Host) {
                     Err(_) => {
-                        endpoints[i].URL.Host = net::JoinHostPort(&endpoints[i].URL.Host, &serverAddrPort);
+                        endpoints[i].URL.Host = net::join_host_port(&endpoints[i].URL.Host, &serverAddrPort);
                     }
                     Ok((_, port)) => {
                         if endpoints[i].IsLocal && serverAddrPort != port {
@@ -197,7 +197,7 @@ pub fn CreatePoolEndpoints(serverAddr: &str, poolsLayout: &[poolDisksLayout]) ->
             if endpoint.URL.Host != "" {
                 uniqueArgs.Add(endpoint.URL.Host.clone());
             } else {
-                uniqueArgs.Add(net::JoinHostPort("localhost", &serverAddrPort));
+                uniqueArgs.Add(net::join_host_port("localhost", &serverAddrPort));
             }
         }
 
@@ -251,10 +251,10 @@ pub fn GetLocalPeer(endpointServerPools: &EndpointServerPools, host: &str, port:
         // Local peer can be empty in FS or Erasure coded mode.
         // If so, return globalSrvHost + globalSrvPort value.
         if host != "" {
-            return net::JoinHostPort(host, port);
+            return net::join_host_port(host, port);
         }
 
-        return net::JoinHostPort("127.0.0.1", port);
+        return net::join_host_port("127.0.0.1", port);
     }
     peerSet.ToSlice()[0].clone()
 }
@@ -301,7 +301,7 @@ pub fn updateDomainIPs(endPoints: set::StringSet) {
     for e in endPoints.ToSlice() {
         let host: String;
         let port: String;
-        match net::SplitHostPort(&e) {
+        match net::split_host_port(&e) {
             Err(err) => {
                 if err.to_string().contains("missing port in address") {
                     host = e.clone();
@@ -316,27 +316,27 @@ pub fn updateDomainIPs(endPoints: set::StringSet) {
             }
         }
 
-        if net::ParseIP(&host).is_none() {
+        if host.parse::<std::net::IpAddr>().is_err() {
             let IPs = match getHostIP(&host) {
                 Ok(ips) => ips,
                 Err(_) => continue,
             };
 
             let IPsWithPort = IPs.ApplyFunc(|ip: &str| -> String {
-                net::JoinHostPort(ip, &port)
+                net::join_host_port(ip, &port)
             });
 
             ipList = ipList.Union(IPsWithPort);
         }
 
-        ipList.Add(net::JoinHostPort(&host, &port));
+        ipList.Add(net::join_host_port(&host, &port));
     }
 
     *globalDomainIPs.write() = crate::pkg::set::CreateStringSet(ipList.FuncMatch(|ip: &str, matchString: &str| -> bool {
-        let host = match net::SplitHostPort(ip) {
+        let host = match net::split_host_port(ip) {
             Ok((h, _)) => h,
             Err(_) => ip.to_string(),
         };
-        !net::ParseIP(&host).map_or(false, |ip| ip.is_loopback()) && host != "localhost"
+        !host.parse::<std::net::IpAddr>().ok().map_or(false, |ip| ip.is_loopback()) && host != "localhost"
     }, "").ToSlice());
 }

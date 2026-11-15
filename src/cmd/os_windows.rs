@@ -14,7 +14,7 @@ pub fn access(name: &str) -> Result<()> {
 
 pub fn osMkdirAll(dirPath: &str, perm: os::FileMode, _: &str) -> Result<()> {
     // baseDir is not honored in windows platform
-    os::MkdirAll(dirPath, perm)
+    s3lite_sysio::fsops::mkdir_all(dirPath, perm.0).map_err(Into::into)
 }
 
 // readDirFn applies the fn() function on each entries at dirPath, doesn't recurse into

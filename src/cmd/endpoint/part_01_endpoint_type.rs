@@ -9,7 +9,7 @@ use crate::internal::logger;
 use crate::internal::mountinfo;
 use crate::pkg::env;
 use crate::pkg::net as xnet;
-use crate::vendor::net;
+use crate::domain::kernel::net;
 use crate::vendor::net_http as http;
 use crate::vendor::net_url as url;
 use crate::domain::kernel::pathx;
@@ -192,7 +192,7 @@ pub fn NewEndpoint(arg: &str) -> Result<Endpoint> {
             return Err(anyhow!("invalid URL endpoint format"));
         }
 
-        match net::SplitHostPort(&u.Host) {
+        match net::split_host_port(&u.Host) {
             Err(err) => {
                 if !err.to_string().contains("missing port in address") {
                     return Err(anyhow!("invalid URL endpoint format: {}", err));

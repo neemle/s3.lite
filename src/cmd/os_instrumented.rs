@@ -5,6 +5,7 @@ use crate::prelude::*;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::LazyLock;
 use crate::vendor::os;
+use s3lite_sysio::fsops;
 use crate::vendor::time;
 use crate::madmin;
 use crate::internal::disk;
@@ -123,13 +124,13 @@ pub fn updateOSMetrics(s: osMetric, paths: &[&str]) -> Box<dyn FnOnce(Option<&Er
 // RemoveAll captures time taken to call the underlying os.RemoveAll
 pub fn RemoveAll(dirPath: &str) -> Result<()> {
     let _defer = scopeguard::guard(updateOSMetrics(osMetricRemoveAll, &[dirPath]), |f| f(None));
-    os::RemoveAll(dirPath)
+    fsops::remove_all(dirPath).map_err(Into::into)
 }
 
 // Mkdir captures time taken to call os.Mkdir
 pub fn Mkdir(dirPath: &str, mode: os::FileMode) -> Result<()> {
     let _defer = scopeguard::guard(updateOSMetrics(osMetricMkdir, &[dirPath]), |f| f(None));
-    os::Mkdir(dirPath, mode)
+    fsops::mkdir(dirPath, mode.0).map_err(Into::into)
 }
 
 // MkdirAll captures time taken to call os.MkdirAll
@@ -180,7 +181,7 @@ pub fn Lstat(name: &str) -> Result<os::FileInfo> {
 // Remove captures time taken to call os.Remove
 pub fn Remove(deletePath: &str) -> Result<()> {
     let _defer = scopeguard::guard(updateOSMetrics(osMetricRemove, &[deletePath]), |f| f(None));
-    os::Remove(deletePath)
+    fsops::remove(deletePath).map_err(Into::into)
 }
 
 // Stat captures time taken to call os.Stat

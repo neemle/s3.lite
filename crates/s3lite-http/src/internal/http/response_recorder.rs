@@ -140,7 +140,7 @@ impl ResponseRecorder {
     }
 
     // Hijack - hijacks the underlying connection
-    pub fn Hijack(&mut self) -> Result<(Box<dyn crate::vendor::net::Conn>, Vec<u8>)> {
+    pub fn Hijack(&mut self) -> Result<(Box<dyn crate::vendor::net_http::UpgradedIo>, Vec<u8>)> {
         match self.ResponseWriter.as_hijacker() {
             Some(hj) => hj.Hijack(),
             None => Err(anyhow!("response writer does not support hijacking. Type is {}", "dyn ResponseWriter")),
@@ -319,7 +319,7 @@ impl Flusher for ResponseRecorder {
 }
 
 impl Hijacker for ResponseRecorder {
-    fn Hijack(&mut self) -> Result<(Box<dyn crate::vendor::net::Conn>, Vec<u8>)> {
+    fn Hijack(&mut self) -> Result<(Box<dyn crate::vendor::net_http::UpgradedIo>, Vec<u8>)> {
         ResponseRecorder::Hijack(self)
     }
 }

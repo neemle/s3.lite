@@ -7,7 +7,7 @@ use crate::internal::config;
 use crate::internal::logger;
 use crate::s3_client::pkg::set;
 use crate::pkg::net as xnet;
-use crate::vendor::net;
+use crate::domain::kernel::net;
 use crate::vendor::net_url as url;
 use once_cell::sync::Lazy;
 use std::net::IpAddr;
@@ -183,7 +183,7 @@ pub fn getConsoleEndpoints() -> Vec<String> {
 
     let mut consoleEndpoints: Vec<String> = Vec::with_capacity(ipList.len());
     for ip in &ipList {
-        consoleEndpoints.push(getURLScheme(globalIsTLS.load(std::sync::atomic::Ordering::SeqCst)) + "://" + &net::JoinHostPort(ip, &globalSrvConsolePort.read()));
+        consoleEndpoints.push(getURLScheme(globalIsTLS.load(std::sync::atomic::Ordering::SeqCst)) + "://" + &net::join_host_port(ip, &globalSrvConsolePort.read()));
     }
 
     consoleEndpoints
@@ -204,7 +204,7 @@ pub fn getAPIEndpoints() -> Vec<String> {
 
     let mut apiEndpoints: Vec<String> = Vec::with_capacity(ipList.len());
     for ip in &ipList {
-        apiEndpoints.push(getURLScheme(globalIsTLS.load(std::sync::atomic::Ordering::SeqCst)) + "://" + &net::JoinHostPort(ip, &globalSrvPort.read()));
+        apiEndpoints.push(getURLScheme(globalIsTLS.load(std::sync::atomic::Ordering::SeqCst)) + "://" + &net::join_host_port(ip, &globalSrvPort.read()));
     }
 
     apiEndpoints
@@ -212,7 +212,7 @@ pub fn getAPIEndpoints() -> Vec<String> {
 
 /// isHostIP - helper for validating if the provided arg is an ip address.
 pub fn isHostIP(ipAddress: &str) -> bool {
-    let mut host = match net::SplitHostPort(ipAddress) {
+    let mut host = match net::split_host_port(ipAddress) {
         Ok((host, _)) => host,
         Err(_) => ipAddress.to_string(),
     };
@@ -259,7 +259,7 @@ pub fn extractHostPort(hostAddr: &str) -> Result<(String, String)> {
 
     let host: String;
     let port: String;
-    match net::SplitHostPort(&addr) {
+    match net::split_host_port(&addr) {
         Ok((h, p)) => {
             host = h;
             port = p;

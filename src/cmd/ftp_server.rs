@@ -68,7 +68,7 @@ pub async fn startFTPServer(args: Vec<String>) {
         }
         match tokens[0] {
             "address" => {
-                let (host, portStr) = match crate::vendor::net::SplitHostPort(tokens[1]) {
+                let (host, portStr) = match crate::domain::kernel::net::split_host_port(tokens[1]) {
                     Ok(v) => v,
                     Err(err) => {
                         logger::Fatal(anyhow!("invalid arguments passed to --ftp={} ({})", arg, err), "unable to start FTP server", &[]);
@@ -164,7 +164,7 @@ pub async fn startFTPServer(args: Vec<String>) {
         }
     };
 
-    logger::Info(&format!("{} listening on {}", name, crate::vendor::net::JoinHostPort(&publicIP, &port.to_string())), &[]);
+    logger::Info(&format!("{} listening on {}", name, crate::domain::kernel::net::join_host_port(&publicIP, &port.to_string())), &[]);
 
     if let Err(err) = ftpServer.ListenAndServe().await {
         logger::Fatal(err, "unable to start FTP server", &[]);

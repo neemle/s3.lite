@@ -56,13 +56,13 @@ pub fn osMkdirAll(dirPath: &str, perm: os::FileMode, baseDir: &str) -> Result<()
     // Slow path: make sure parent exists and then call Mkdir for path.
     let db = dirPath.as_bytes();
     let mut i = db.len();
-    while i > 0 && os::IsPathSeparator(db[i - 1]) {
+    while i > 0 && db[i - 1] == b'/' {
         // Skip trailing path separator.
         i -= 1;
     }
 
     let mut j = i;
-    while j > 0 && !os::IsPathSeparator(db[j - 1]) {
+    while j > 0 && !db[j - 1] == b'/' {
         // Scan backward over element.
         j -= 1;
     }

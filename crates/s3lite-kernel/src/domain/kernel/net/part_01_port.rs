@@ -78,68 +78,16 @@ pub fn MustGetFreePort() -> Port {
 // Go net.SplitHostPort / JoinHostPort
 // ------------------------------------------------------------------------------------------------
 
-pub(super) fn addrError(why: &str, addr: &str) -> Error {
-    anyhow!("address {}: {}", addr, why)
-}
-
-/// SplitHostPort splits a network address of the form "host:port", "host%zone:port",
-/// "[host]:port" or "[host%zone]:port" into host or host%zone and port. (Go semantics.)
+/// SplitHostPort splits "host:port", "host%zone:port", "[host]:port" or "[host%zone]:port" into host and port; see
+/// `split_host_port` (this is the owning, anyhow flavoured wrapper kept for the Go-named call sites).
 pub fn SplitHostPort(hostport: &str) -> Result<(String, String)> {
-    let Some(i) = hostport.rfind(':') else {
-        return Err(addrError(MISSING_PORT, hostport));
-    };
-    let (host, j, k) = if hostport.as_bytes()[0] == b'[' {
-        splitBracketedHost(hostport, i)?
-    } else {
-        let host = &hostport[..i];
-        if host.contains(':') {
-            return Err(addrError(TOO_MANY_COLONS, hostport));
-        }
-        (host, 0, 0)
-    };
-    if hostport[j..].contains('[') {
-        return Err(addrError("unexpected '[' in address", hostport));
-    }
-    if hostport[k..].contains(']') {
-        return Err(addrError("unexpected ']' in address", hostport));
-    }
-    let port = &hostport[i + 1..];
+    let (host, port) = split_host_port(hostport)?;
     Ok((host.to_string(), port.to_string()))
 }
 
-const MISSING_PORT: &str = "missing port in address";
-const TOO_MANY_COLONS: &str = "too many colons in address";
-
-/// splitBracketedHost - the "[host]:port" form; `i` is the index of the last ':'. Returns the host and the
-/// positions behind which there can't be a '[' resp. ']'.
-fn splitBracketedHost(hostport: &str, i: usize) -> Result<(&str, usize, usize)> {
-    let b = hostport.as_bytes();
-    // Expect the first ']' just before the last ':'.
-    let Some(end) = hostport.find(']') else {
-        return Err(addrError("missing ']' in address", hostport));
-    };
-    if end + 1 == b.len() {
-        // There can't be a ':' behind the ']' now.
-        return Err(addrError(MISSING_PORT, hostport));
-    }
-    if end + 1 != i {
-        // Either ']' isn't followed by a colon, or it is
-        // followed by a colon that is not the last one.
-        if b[end + 1] == b':' {
-            return Err(addrError(TOO_MANY_COLONS, hostport));
-        }
-        return Err(addrError(MISSING_PORT, hostport));
-    }
-    Ok((&hostport[1..end], 1, end + 1))
-}
-
-/// JoinHostPort combines host and port into a network address of the form "host:port".
-/// If host contains a colon, as found in literal IPv6 addresses, then JoinHostPort returns "[host]:port".
+/// JoinHostPort combines host and port into "host:port" (an IPv6 host gets brackets); see `join_host_port`.
 pub fn JoinHostPort(host: &str, port: &str) -> String {
-    if host.contains(':') {
-        return format!("[{}]:{}", host, port);
-    }
-    format!("{}:{}", host, port)
+    join_host_port(host, port)
 }
 
 // ------------------------------------------------------------------------------------------------
