@@ -6,7 +6,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use base64::Engine as _;
 use serde_json::{json, Value};
-use s3lite::kms_go::kes;
+use s3lite_crypto::kms_go::kes;
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
@@ -22,7 +22,7 @@ fn err(status: StatusCode, msg: &str) -> (StatusCode, Json<Value>) {
     (status, Json(json!({ "message": msg })))
 }
 
-async fn start_mock() -> String {
+pub async fn start_mock() -> String {
     let keys: Keys = Arc::new(Mutex::new(HashSet::new()));
     let app = Router::new()
         .route("/version", get(|| async { Json(json!({ "version": "mock-1", "commit": "abc" })) }))
@@ -77,7 +77,7 @@ async fn start_mock() -> String {
     format!("http://{}", addr)
 }
 
-fn api_key() -> String {
+pub fn api_key() -> String {
     use ed25519_dalek::SigningKey;
     let sk = SigningKey::from_bytes(&[42u8; 32]);
     let mut raw = vec![0u8];
@@ -126,10 +126,10 @@ async fn kes_client_against_mock() {
 }
 
 #[test]
-fn api_key_certificate_is_a_valid_self_signed_ed25519_cert() {
+pub fn api_key_certificate_is_a_valid_self_signed_ed25519_cert() {
     use x509_parser::prelude::*;
     let key = kes::ParseAPIKey(&api_key()).unwrap();
-    let cert: s3lite::internal::kms::tls::Certificate = kes::GenerateCertificate(&key).unwrap();
+    let cert: s3lite_crypto::internal::kms::tls::Certificate = kes::GenerateCertificate(&key).unwrap();
     assert_eq!(cert.Certificate.len(), 1);
     let (rest, x509) = parse_x509_certificate(&cert.Certificate[0]).expect("parse generated certificate");
     assert!(rest.is_empty());

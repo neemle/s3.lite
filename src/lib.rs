@@ -9,7 +9,7 @@ pub mod pkg;
 pub use s3lite_madmin as madmin;
 pub use s3lite_s3client as s3_client;
 pub use s3lite_sio as sio;
-pub mod kms_go;
+pub use s3lite_crypto::kms_go;
 pub mod ports;
 pub mod domain;
 pub mod bootstrap;

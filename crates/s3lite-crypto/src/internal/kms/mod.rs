@@ -3,8 +3,11 @@
 
 mod config;
 pub use config::*;
-mod conn;
+/// `conn` is the connection trait of the KMS implementations (also exported as `Kms`); the module is public so the trait
+/// stays nameable as `kms::conn::conn`.
+pub mod conn;
 pub use conn::*;
+pub use conn::conn as Kms;
 mod context;
 pub use context::*;
 mod errors;
