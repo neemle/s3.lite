@@ -42,30 +42,7 @@ pub(super) fn asStreamer(conn: &Option<Arc<grid::Connection>>) -> Option<&dyn gr
     conn.as_ref().map(|c| &**c as &dyn grid::Streamer)
 }
 
-// rest::RoundTripper over a reqwest client (the internode transport). The response body is buffered.
-#[async_trait::async_trait]
-impl rest::RoundTripper for reqwest::Client {
-    async fn RoundTrip(&self, req: rest::HttpRequest) -> Result<rest::HttpResponse> {
-        use std::io::Read;
-        let method = reqwest::Method::from_bytes(req.Method.as_bytes())?;
-        let mut b = self.request(method, req.URL.clone()).headers(req.Header.clone());
-        if let Some(mut body) = req.Body {
-            let mut buf = Vec::new();
-            body.read_to_end(&mut buf)?;
-            b = b.body(buf);
-        }
-        let resp = b.send().await?;
-        let status = resp.status();
-        let header = resp.headers().clone();
-        let data = resp.bytes().await?;
-        Ok(rest::HttpResponse {
-            Status: status.to_string(),
-            StatusCode: status.as_u16(),
-            Header: header,
-            Body: Box::new(rest::NopCloser(std::io::Cursor::new(data))),
-        })
-    }
-}
+// rest::RoundTripper over a reqwest client (the internode transport): the impl lives next to the trait, in s3lite-http.
 
 // client to talk to peer Nodes.
 pub struct peerRESTClient {

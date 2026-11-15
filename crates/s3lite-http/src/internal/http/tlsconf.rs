@@ -297,7 +297,7 @@ pub fn NewClientConfig(cfg: &TlsConfig, h2: bool) -> Result<rustls::ClientConfig
     } else {
         let roots = match &cfg.RootCAs {
             Some(r) => r.clone(),
-            None => tls::GetRootCAs("").unwrap_or_default().to_root_cert_store(),
+            None => crate::pkg::certs::GetRootCAs("").unwrap_or_default().to_root_cert_store(),
         };
         withGoVerifier(builder, roots, &p)
     };

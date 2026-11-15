@@ -7,7 +7,6 @@ use rand::{Rng, SeedableRng};
 use tokio_util::sync::CancellationToken;
 use crate::internal::http as xhttp;
 use crate::internal::ioutil::{IoCloser, IoReadCloser};
-use crate::internal::logger;
 use crate::internal::mcontext;
 use crate::pkg::net as xnet;
 use super::*;

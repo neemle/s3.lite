@@ -7,10 +7,17 @@ use rand::{Rng, SeedableRng};
 use tokio_util::sync::CancellationToken;
 use crate::internal::http as xhttp;
 use crate::internal::ioutil::{IoCloser, IoReadCloser};
-use crate::internal::logger;
 use crate::internal::mcontext;
 use crate::pkg::net as xnet;
 use super::*;
+
+// probeHealth runs one HealthCheckFn call. A panic inside the callback counts as a failed probe: in Go the process
+// would die, here the reconnect task must not end silently, because the client would then stay offline forever.
+async fn probeHealth(c: &Arc<Client>) -> bool {
+    use futures::FutureExt;
+    let check = c.HealthCheckFn.as_ref().unwrap().clone();
+    std::panic::AssertUnwindSafe(async move { check().await }).catch_unwind().await.unwrap_or(false)
+}
 
 impl Client {
     pub fn runHealthCheck(self: &Arc<Self>) -> bool {
@@ -30,11 +37,11 @@ impl Client {
                     if c.connected.load(Ordering::SeqCst) == closed {
                         return;
                     }
-                    if (c.HealthCheckFn.as_ref().unwrap())().await {
+                    if probeHealth(&c).await {
                         if c.connected.compare_exchange(offline, online, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
                             let now = SystemTime::now();
                             let disconnected = now.duration_since(c.LastConn()).unwrap_or_default();
-                            logger::Event(&crate::vendor::context::Context::Background(), "healthcheck", "Client '%s' re-connected in %s", &[&c.url.to_string(), &format!("{:?}", disconnected)]);
+                            restLogEvent(&crate::vendor::context::Context::Background(), "healthcheck", "Client '%s' re-connected in %s", &[&c.url.to_string(), &format!("{:?}", disconnected)]);
                             c.lastConn.store(unixNano(now), Ordering::SeqCst);
                         }
                         return;

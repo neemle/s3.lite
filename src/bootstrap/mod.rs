@@ -35,6 +35,9 @@ pub fn init_all() {
         crate::vendor::util::supervisor::set_log_sink(|msg| crate::internal::logger::Error("%s", &[&msg]));
         // s3lite-config cannot see the logger (it sits above it): hand it the "log once" sink.
         crate::internal::config::install_hooks();
+        // s3lite-http sits below the logger: hand its REST client the "log once" and event sinks.
+        s3lite_http::internal::rest::SetLogOnceHook(|ctx, subsystem, err, id| crate::internal::logger::LogOnceIf(ctx, subsystem, err, id, &[]));
+        s3lite_http::internal::rest::SetLogEventHook(crate::internal::logger::Event);
         // s3lite-hash sits at the logger's rank: hand it the sink for its internal errors.
         crate::internal::hash::SetLogIfHook(|err| crate::internal::logger::Error("%s", &[&format!("hash: {err:#}")]));
         // s3lite-logger cannot see the HTTP layer: hand it the deployment ID, source IP and response statistics readers.

@@ -229,7 +229,8 @@ pub struct acceptResult {
 // httpListener - HTTP listener capable of handling multiple server addresses.
 pub struct httpListener {
     pub opts: TCPOptions,
-    pub listeners: Vec<Arc<tokio::net::TcpListener>>, // underlying TCP listeners.
+    pub listeners: parking_lot::Mutex<Vec<Arc<tokio::net::TcpListener>>>, // underlying TCP listeners (released by Close).
+    pub addrs: Vec<std::net::SocketAddr>, // local addresses of `listeners`, kept for Addr/Addrs after Close.
     pub acceptCh_tx: mpsc::Sender<acceptResult>,       // channel where all TCP listeners write accepted connection.
     pub acceptCh: tokio::sync::Mutex<mpsc::Receiver<acceptResult>>,
     pub ctxDoneCh: CancellationToken,
@@ -267,8 +268,9 @@ impl httpListener {
         };
 
         // Start separate goroutine for each listener to handle connection.
-        for (idx, ln) in self.listeners.iter().enumerate() {
-            tokio::spawn(handleListener(idx, ln.clone(), self.acceptCh_tx.clone(), self.ctxDoneCh.clone()));
+        let listeners: Vec<Arc<tokio::net::TcpListener>> = self.listeners.lock().clone();
+        for (idx, ln) in listeners.into_iter().enumerate() {
+            tokio::spawn(handleListener(idx, ln, self.acceptCh_tx.clone(), self.ctxDoneCh.clone()));
         }
     }
 
@@ -306,15 +308,17 @@ impl httpListener {
         self.ctxCanceler.cancel();
 
         // for i := range listener.listeners { listener.listeners[i].Close() }
-        // TODO(port): tokio TcpListener has no explicit Close; accept tasks exit on ctx cancel and drop their Arc.
+        // tokio TcpListener has no explicit Close: the accept tasks exit on ctx cancel and drop their Arc, and the
+        // Arcs held here go now, so the sockets are really closed and new connections are refused.
+        self.listeners.lock().clear();
 
         Ok(())
     }
 
     // Addr - net.Listener interface compatible method returns net.Addr.  In case of multiple TCP listeners, it returns '0.0.0.0' as IP address.
     pub fn Addr(&self) -> std::net::SocketAddr {
-        let addr = self.listeners[0].local_addr().unwrap();
-        if self.listeners.len() == 1 {
+        let addr = self.addrs[0];
+        if self.addrs.len() == 1 {
             return addr;
         }
 
@@ -325,12 +329,7 @@ impl httpListener {
 
     // Addrs - returns all address information of TCP listeners.
     pub fn Addrs(&self) -> Vec<std::net::SocketAddr> {
-        let mut addrs: Vec<std::net::SocketAddr> = Vec::with_capacity(self.listeners.len());
-        for i in 0..self.listeners.len() {
-            addrs.push(self.listeners[i].local_addr().unwrap());
-        }
-
-        addrs
+        self.addrs.clone()
     }
 }
 
@@ -404,8 +403,10 @@ pub async fn newHTTPListener(ctx: CancellationToken, serverAddrs: &[String], mut
     let ctx = ctx.child_token(); // ctx, cancel := context.WithCancel(ctx)
     let (tx, rx) = mpsc::channel(listeners.len());
     let n = listeners.len();
+    let addrs: Vec<std::net::SocketAddr> = listeners.iter().map(|l| l.local_addr().unwrap()).collect();
     let listener = Arc::new(httpListener {
-        listeners,
+        listeners: parking_lot::Mutex::new(listeners),
+        addrs,
         acceptCh_tx: tx,
         acceptCh: tokio::sync::Mutex::new(rx),
         opts: opts.clone(),

@@ -7,7 +7,6 @@ use rand::{Rng, SeedableRng};
 use tokio_util::sync::CancellationToken;
 use crate::internal::http as xhttp;
 use crate::internal::ioutil::{IoCloser, IoReadCloser};
-use crate::internal::logger;
 use crate::internal::mcontext;
 use crate::pkg::net as xnet;
 use super::*;
@@ -318,7 +317,7 @@ impl Client {
                         globalStats.errs.fetch_add(1, Ordering::SeqCst);
                     }
                     if c.MarkOffline(&err) {
-                        logger::LogOnceIf(&crate::vendor::context::Context::from(ctx), logSubsys, &anyhow!("Marking {} offline temporarily; caused by {}", host, err), &host, &[]);
+                        restLogOnceIf(&crate::vendor::context::Context::from(ctx), logSubsys, &anyhow!("Marking {} offline temporarily; caused by {}", host, err), &host);
                     }
                 }
                 return Err(NetworkError { Err: err }.into());
@@ -344,7 +343,7 @@ impl Client {
             // instead, see cmd/storage-rest-server.go for ideas.
             if c.HealthCheckFn.is_some() && resp.StatusCode == StatusPreconditionFailed {
                 let err = anyhow!("Marking {} offline temporarily; caused by PreconditionFailed with drive ID mismatch", host);
-                logger::LogOnceIf(&crate::vendor::context::Context::from(ctx), logSubsys, &err, &host, &[]);
+                restLogOnceIf(&crate::vendor::context::Context::from(ctx), logSubsys, &err, &host);
                 c.MarkOffline(&err);
             }
             // Limit the ReadAll(), just in case, because of a bug, the server responds with large data.
@@ -360,7 +359,7 @@ impl Client {
                         globalStats.errs.fetch_add(1, Ordering::SeqCst);
                     }
                     if c.MarkOffline(&err) {
-                        logger::LogOnceIf(&crate::vendor::context::Context::from(ctx), logSubsys, &anyhow!("Marking {} offline temporarily; caused by {}", host, err), &host, &[]);
+                        restLogOnceIf(&crate::vendor::context::Context::from(ctx), logSubsys, &anyhow!("Marking {} offline temporarily; caused by {}", host, err), &host);
                     }
                 }
                 return Err(err);

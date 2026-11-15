@@ -10,7 +10,7 @@ pub use crate::domain::kernel::url;
 pub use crate::domain::kernel::workers;
 pub use s3lite_ldap::pkg::ldap;
 pub use s3lite_ldap::pkg::go_ldap;
-pub mod certs;
+pub use s3lite_http::pkg::certs;
 pub use crate::domain::kernel::mimedb;
 pub mod etcd;
 pub use crate::domain::kernel::xtime;

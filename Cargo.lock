@@ -5071,6 +5071,7 @@ dependencies = [
  "s3lite-dsync",
  "s3lite-gostd",
  "s3lite-hash",
+ "s3lite-http",
  "s3lite-kernel",
  "s3lite-ldap",
  "s3lite-logger",
@@ -5295,6 +5296,42 @@ dependencies = [
  "sha2 0.10.9",
  "tokio",
  "tokio-util",
+]
+
+[[package]]
+name = "s3lite-http"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "base64 0.22.1",
+ "bytes",
+ "chrono",
+ "flate2",
+ "futures",
+ "http",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "libc",
+ "parking_lot 0.12.5",
+ "rand 0.8.8",
+ "regex",
+ "reqwest",
+ "rustls 0.23.46",
+ "rustls-pemfile",
+ "s3lite-config",
+ "s3lite-gostd",
+ "s3lite-kernel",
+ "s3lite-testkit",
+ "serde",
+ "socket2 0.5.10",
+ "tokio",
+ "tokio-rustls 0.26.6",
+ "tokio-util",
+ "tower",
+ "url",
+ "x509-parser 0.16.0",
 ]
 
 [[package]]
