@@ -1,7 +1,7 @@
 //! Cipher suite lists of the server (Go `internal/crypto.TLSCiphers` / `TLSCiphersBackwardCompatible`). They are
 //! plain lists of `crypto/tls` cipher suite IDs, so they live next to the constants of this shim and every crate that
 //! builds a `tls.Config` (etcd, idp, the HTTP transports, the grid) can use them without depending on the crypto crate.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 
 /// TLSCiphers returns a list of supported TLS transport cipher suite IDs.

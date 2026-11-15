@@ -44,7 +44,7 @@
 //! A source that panics unwinds through the reader to the caller; the reader's state lock is released (no
 //! poisoning), so the same reader may be read again. Malformed stored checksum bytes (`ReadCheckSums`,
 //! `ReadPartCheckSums`, `ChecksumFromBytes`) are rejected without overflow or allocation driven by the stored count.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 #![warn(unused_must_use)]
 
 pub(crate) use s3lite_gostd::vendor;

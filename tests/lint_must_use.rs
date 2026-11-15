@@ -18,8 +18,16 @@ fn rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
 #[test]
 fn unused_must_use_stays_enabled() {
     let mut files = Vec::new();
-    rs_files(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut files);
-    assert!(files.len() > 1000, "src walk found only {} files", files.len());
+    // the root facade plus every extracted crate (crates/*/src): the lint must hold wherever the code lives
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    rs_files(&root.join("src"), &mut files);
+    for e in std::fs::read_dir(root.join("crates")).unwrap() {
+        let src = e.unwrap().path().join("src");
+        if src.is_dir() {
+            rs_files(&src, &mut files);
+        }
+    }
+    assert!(files.len() > 1500, "src walk found only {} files", files.len());
     let mut bad = Vec::new();
     for f in files {
         let text = std::fs::read_to_string(&f).unwrap();

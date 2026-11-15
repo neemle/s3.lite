@@ -76,7 +76,7 @@
 //! `internal::s3select`, `vendor::{participle, simdjson, parquetgo}` and the five Go-parity tests with their
 //! fixtures. The two names of `internal::http` the framing needs (`ResponseWriter`, `Flush`) are local to this
 //! crate (`internal/mod.rs`), so it does not depend on the HTTP crate.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 #![warn(unused_must_use)]
 
 pub(crate) use s3lite_kernel::domain;

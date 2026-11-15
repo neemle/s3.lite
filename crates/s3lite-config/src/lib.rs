@@ -68,7 +68,7 @@
 //! The deprecated scanner settings (`delay`, `max_wait`, `cycle`) are validated but the speed preset that follows
 //! overwrites them; `MINIO_DELETE_CLEANUP_INTERVAL` and `_MINIO_OBJECT_MAX_VERSIONS` are read only when the key has
 //! no value in the stored KVS; std `Duration` fields of `Config` structs serialize as `{secs, nanos}`.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 #![warn(unused_must_use)]
 
 pub mod internal;

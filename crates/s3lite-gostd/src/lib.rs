@@ -23,7 +23,7 @@
 //!   and friends. When a shim loses its last consumer it is removed here together with its tests.
 //! * Back references to the application are forbidden: items the shims need from application types live next to
 //!   the type (see the root facade modules above) and are bound through traits owned by this crate.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 #![warn(unused_must_use)]
 
 pub mod prelude;

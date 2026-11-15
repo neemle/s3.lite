@@ -2,7 +2,7 @@
 //! `enable`/`comment` keys, `SanitizeValue` and `HasSpace`. Private on purpose: the public names are the
 //! `config::Default`, `config::SubSystems`, ... items that re-export them. The values are the contract with `mc admin
 //! config`; a root test (`tests/config_madmin_parity.rs`) pins every one of them against `s3lite-madmin`.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 #![warn(unused_must_use)]
 use s3lite_s3client::set;
 pub(crate) const SubSystemSeparator: &str = ":";
