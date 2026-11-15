@@ -1,0 +1,67 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-dsync",
+ "gate": null,
+ "lines": {
+  "covered": 738,
+  "total": 738,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "functions": {
+  "covered": 59,
+  "total": 59,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "regions": {
+  "covered": 310,
+  "total": 311,
+  "percent": 99.6785,
+  "uncovered": 1
+ },
+ "branches": {
+  "covered": 0,
+  "total": 0,
+  "percent": null,
+  "uncovered": 0
+ },
+ "files": {
+  "crates/s3lite-dsync/src/drwmutex/part_01_cancel_func.rs": {
+   "lines": [72, 72],
+   "functions": [15, 15],
+   "regions": [31, 31],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-dsync/src/drwmutex/part_02_impl_drw_mutex.rs": {
+   "lines": [306, 306],
+   "functions": [21, 21],
+   "regions": [109, 110],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-dsync/src/drwmutex/part_03_refresh_lock.rs": {
+   "lines": [310, 310],
+   "functions": [14, 14],
+   "regions": [155, 155],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-dsync/src/locked_rand.rs": {
+   "lines": [30, 30],
+   "functions": [7, 7],
+   "regions": [7, 7],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-dsync/src/utils.rs": {
+   "lines": [20, 20],
+   "functions": [2, 2],
+   "regions": [8, 8],
+   "branches": [0, 0]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 0,
+ "unwrap_expect": 0,
+ "tool": "cargo-llvm-cov 0.9.1 (stable)",
+ "mode": "pkg",
+ "measured": "2026-11-15"
+}
