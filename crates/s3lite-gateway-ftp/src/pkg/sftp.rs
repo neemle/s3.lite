@@ -197,10 +197,19 @@ impl Server {
             None => return Ok(()),
         };
         let listener = tokio::net::TcpListener::from_std(std_l)?;
+        // One `Notified` for the whole loop, enabled before the `closed` check: `notify_waiters` only wakes futures that
+        // exist, so a ShutDown that lands between two loop iterations (right after an accept) must not be lost, or
+        // Listen would wait in accept forever.
+        let shutdown = self.shutdown.notified();
+        tokio::pin!(shutdown);
         loop {
+            shutdown.as_mut().enable();
+            if self.closed.load(Ordering::SeqCst) {
+                return Ok(());
+            }
             let accepted = tokio::select! {
                 r = listener.accept() => r,
-                _ = self.shutdown.notified() => return Ok(()),
+                _ = shutdown.as_mut() => return Ok(()),
             };
             if !self.admit(&accepted) {
                 continue;

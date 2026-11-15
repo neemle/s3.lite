@@ -78,3 +78,38 @@ async fn listener_is_bound_by_new_server_and_logs_the_start() {
     assert!(h.await.unwrap().is_ok());
     assert_eq!(rec.0.lock().unwrap()[0], "info server-started SFTP Server listening on 127.0.0.1:19691");
 }
+
+fn free_port() -> i32 {
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    l.local_addr().unwrap().port() as i32
+}
+
+/// Regression: `ShutDown` right after an accept used to be lost (`notify_waiters` only wakes futures that exist), and
+/// `Listen` then waited in `accept` for ever (the rare hang of `listener_is_bound_by_new_server_and_logs_the_start`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn shutdown_right_after_an_accept_always_ends_listen() {
+    for round in 0..300 {
+        let port = free_port();
+        let (o, _) = opts(port);
+        let server = Arc::new(sftp::NewServer(o).expect("bind"));
+        let s2 = server.clone();
+        let listen = tokio::spawn(async move { s2.Listen().await });
+        let connect = tokio::spawn(async move { tokio::net::TcpStream::connect(("127.0.0.1", port as u16)).await });
+        // no sleep: ShutDown lands anywhere between the accept and the next loop iteration
+        tokio::task::yield_now().await;
+        server.ShutDown().unwrap();
+        let ended = tokio::time::timeout(std::time::Duration::from_secs(5), listen).await;
+        assert!(matches!(ended, Ok(Ok(Ok(())))), "round {round}: Listen did not end after ShutDown: {ended:?}");
+        let _ = connect.await;
+    }
+}
+
+#[tokio::test]
+async fn shutdown_before_listen_makes_listen_return_at_once() {
+    let (o, rec) = opts(free_port());
+    let server = sftp::NewServer(o).expect("bind");
+    server.ShutDown().unwrap();
+    let r = tokio::time::timeout(std::time::Duration::from_secs(5), server.Listen()).await;
+    assert!(matches!(r, Ok(Ok(()))), "{r:?}");
+    assert_eq!(rec.0.lock().unwrap().len(), 1, "only the start line is logged");
+}
