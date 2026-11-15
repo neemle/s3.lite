@@ -17,7 +17,6 @@ use crate::pkg::workers;
 use crate::madmin;
 use crate::vendor::errors;
 use crate::vendor::context;
-use crate::vendor::shortuuid;
 use super::*;
 
 // go:generate msgp -file $GOFILE -unexported
@@ -181,7 +180,7 @@ impl erasureServerPools {
     pub async fn initRebalanceMeta(&self, ctx: &Context, buckets: &[String]) -> Result<String> {
         let arn = String::new();
         let mut r = rebalanceMeta {
-            ID: shortuuid::New(),
+            ID: crate::domain::kernel::ids::short_uuid(),
             PoolStats: vec![None; self.serverPools.len()],
             ..Default::default()
         };

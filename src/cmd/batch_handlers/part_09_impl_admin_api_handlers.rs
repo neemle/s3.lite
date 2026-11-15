@@ -7,10 +7,9 @@ use crate::vendor::context;
 use crate::vendor::context::Context;
 use crate::vendor::net_http::Request;
 use crate::vendor::errors;
-use crate::vendor::humanize;
+use crate::domain::kernel::units;
 use crate::vendor::io;
 use crate::vendor::net_http as http;
-use crate::vendor::shortuuid;
 use crate::madmin;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::credentials;
@@ -220,7 +219,7 @@ impl adminAPIHandlers {
             Some(o) => o,
         };
 
-        let buf = match io::ReadAllSync(xioutil::HardLimitReader(Box::new(r.Body.clone()), humanize::MiByte * 4)) {
+        let buf = match io::ReadAllSync(xioutil::HardLimitReader(Box::new(r.Body.clone()), units::MIB * 4)) {
             Ok(buf) => buf,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAPIError(&ctx, &err), &r.URL);
@@ -298,7 +297,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        job.ID = format!("{}-{}{}{}", job.Type(), shortuuid::New(), getKeySeparator(), GetProxyEndpointLocalIndex(&globalProxyEndpoints.read()));
+        job.ID = format!("{}-{}{}{}", job.Type(), crate::domain::kernel::ids::short_uuid(), getKeySeparator(), GetProxyEndpointLocalIndex(&globalProxyEndpoints.read()));
         job.User = user;
         job.Started = crate::domain::kernel::gotime::Now();
 

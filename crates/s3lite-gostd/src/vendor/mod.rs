@@ -86,7 +86,6 @@ pub mod scram;
 #[cfg(feature = "cloud")]
 pub mod selfupdate;
 pub mod sftp;
-pub mod shortuuid;
 pub mod singleflight;
 pub mod sio_go;
 #[cfg(feature = "ssh")]

@@ -12,7 +12,6 @@ use crate::s3_client::pkg::credentials;
 use crate::pkg::policy;
 use crate::vendor::mux;
 use crate::vendor::gzhttp; // github.com/klauspost/compress/gzhttp
-use crate::vendor::shortuuid; // github.com/lithammer/shortuuid/v4
 use crate::vendor::net_http::{self as http, Request};
 use crate::vendor::net_url as url;
 
@@ -59,7 +58,7 @@ pub fn getLambdaEventData(bucket: &str, object: &str, cred: auth::Credentials, r
     let eventData = levent::Event {
         GetObjectContext: Some(levent::GetObjectContext {
             InputS3URL: u.String(),
-            OutputRoute: shortuuid::New(),
+            OutputRoute: crate::domain::kernel::ids::short_uuid(),
             OutputToken: hex::encode(&ckSum[..]),
             ..Default::default()
         }),
@@ -182,7 +181,8 @@ impl objectAPIHandlers {
             return;
         }
 
-        if !subtle::ConstantTimeCompare(respHeader.Get(xhttp::AmzRequestToken).as_bytes(), eventData.GetObjectContext.as_ref().unwrap().OutputToken.as_bytes()) {
+        let tokenMatches = respHeader.Get(xhttp::AmzRequestToken).as_bytes().ct_eq(eventData.GetObjectContext.as_ref().unwrap().OutputToken.as_bytes());
+        if !bool::from(tokenMatches) {
             let mut tokenErr = errorCodes.ToAPIErr(ErrInvalidToken);
             tokenErr.Description = "The request token included in the request is invalid".to_string();
             writeErrorResponse(&ctx, w, tokenErr, &r.URL);
@@ -225,4 +225,4 @@ impl objectAPIHandlers {
     }
 }
 
-use crate::vendor::subtle; // crypto/subtle
+use subtle::ConstantTimeEq;
