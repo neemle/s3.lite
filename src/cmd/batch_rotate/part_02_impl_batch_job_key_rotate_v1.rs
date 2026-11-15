@@ -277,7 +277,7 @@ impl std::io::Read for batchRotateSrcReader {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         use crate::vendor::io::Reader as _;
         let inner = &mut self.0.Reader;
-        let res = crate::vendor::util::block_on(inner.Read(buf));
+        let res = s3lite_rt::block_on(inner.Read(buf));
         match res {
             Ok(n) => Ok(n),
             Err(e) if crate::vendor::io::IsEOF(&e) => Ok(0),

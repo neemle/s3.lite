@@ -13,7 +13,6 @@ use crate::internal::logger::target::loggertypes as types;
 use crate::internal::once;
 use crate::internal::store;
 use crate::pkg::net as xnet;
-use crate::vendor::sync::WaitGroup;
 use super::*;
 
 impl Target {
@@ -31,7 +30,7 @@ impl Target {
 
         self.workers.fetch_add(1, Ordering::SeqCst);
 
-        self.wg.Add(1);
+        let _tracked = self.tracker.token();
 
         let mut entries: Vec<Value> = Vec::new();
         let name = self.Name();
@@ -237,7 +236,6 @@ impl Target {
             }
         }
 
-        self.wg.Done();
         self.workers.fetch_add(-1, Ordering::SeqCst);
     }
 
@@ -320,7 +318,7 @@ impl Target {
         }
 
         // Wait for messages to be sent...
-        drop(self.wg.Wait()); // blocking wg.Wait(): the handle blocks until the counter reaches zero when dropped
+        s3lite_rt::close_and_wait(&self.tracker);
 
         // Set logch to nil and close it.
         // This will block all Send operations,

@@ -61,7 +61,7 @@ impl<T: tokio::io::AsyncRead + Send + Unpin> Read for SyncAdapter<T> {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         let mut rb = tokio::io::ReadBuf::new(buf);
         let inner = &mut self.0;
-        crate::vendor::util::block_on(futures::future::poll_fn(|cx| std::pin::Pin::new(&mut *inner).poll_read(cx, &mut rb)))?;
+        s3lite_rt::block_on(futures::future::poll_fn(|cx| std::pin::Pin::new(&mut *inner).poll_read(cx, &mut rb)))?;
         Ok(rb.filled().len())
     }
 }
@@ -72,7 +72,7 @@ impl Read for EtagWrapReader {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         let mut rb = tokio::io::ReadBuf::new(buf);
         let inner = &mut self.0;
-        crate::vendor::util::block_on(futures::future::poll_fn(|cx| std::pin::Pin::new(&mut *inner).poll_read(cx, &mut rb)))?;
+        s3lite_rt::block_on(futures::future::poll_fn(|cx| std::pin::Pin::new(&mut *inner).poll_read(cx, &mut rb)))?;
         Ok(rb.filled().len())
     }
 }
@@ -91,7 +91,7 @@ impl Read for EtagReader {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         let mut rb = tokio::io::ReadBuf::new(buf);
         let inner = &mut self.0;
-        crate::vendor::util::block_on(futures::future::poll_fn(|cx| std::pin::Pin::new(&mut *inner).poll_read(cx, &mut rb)))?;
+        s3lite_rt::block_on(futures::future::poll_fn(|cx| std::pin::Pin::new(&mut *inner).poll_read(cx, &mut rb)))?;
         Ok(rb.filled().len())
     }
 }

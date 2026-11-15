@@ -118,7 +118,7 @@ pub async fn scanDataFolder(
                 return false;
             }
             // TODO(port): drive.DiskInfo is async in Rust; blocking call from sync closure
-            let di = crate::vendor::util::block_on(drive.DiskInfo(&ctx, DiskInfoOptions::default())).unwrap_or_default();
+            let di = s3lite_rt::block_on(drive.DiskInfo(&ctx, DiskInfoOptions::default())).unwrap_or_default();
             if di.Healing {
                 skipHeal.store(true, Ordering::SeqCst);
                 return false;

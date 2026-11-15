@@ -209,7 +209,7 @@ impl erasureObjects {
                     let pathUUID = mustGetUUID();
                     let targetPath = pathJoin(&[&drivePath, sysMetaTmpDeletedBucket, &pathUUID]);
                     let _ = renameAll(&pathJoin(&[&drivePath, sysMetaMultipartBucket, &uploadIDPath]), &targetPath, &pathJoin(&[&drivePath, sysMetaBucket]));
-                    crate::vendor::util::block_on(wait);
+                    s3lite_rt::block_on(wait);
                     Ok(())
                 }).await;
             }
@@ -223,7 +223,7 @@ impl erasureObjects {
                 // Removing an upload updates the parent's mtime. Remove the parent
                 // immediately if it is empty; other uploads keep it in place.
                 let _ = Remove(&pathJoin(&[&drivePath, sysMetaMultipartBucket, &shaDir]));
-                crate::vendor::util::block_on(wait);
+                s3lite_rt::block_on(wait);
                 Ok(())
             }).await;
         }
@@ -247,7 +247,7 @@ impl erasureObjects {
 
                     let _ = renameAll(&pathJoin(&[&drivePath, sysMetaTmpBucket, &tmpDir]), &targetPath, &pathJoin(&[&drivePath, sysMetaBucket]));
                 }
-                crate::vendor::util::block_on(wait);
+                s3lite_rt::block_on(wait);
                 Ok(())
             }).await;
         }

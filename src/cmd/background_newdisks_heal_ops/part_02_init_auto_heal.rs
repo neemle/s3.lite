@@ -12,7 +12,7 @@ use crate::s3_client::pkg::set;
 use crate::internal::config;
 use crate::pkg::env;
 use crate::domain::kernel::units;
-use crate::vendor::util::supervisor::spawn_supervised;
+use s3lite_rt::supervisor::spawn_supervised;
 use super::*;
 
 pub async fn initAutoHeal(ctx: &Context, objAPI: Arc<dyn ObjectLayer>) {

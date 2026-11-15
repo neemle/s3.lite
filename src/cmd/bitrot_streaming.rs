@@ -4,7 +4,7 @@ use super::*;
 use crate::prelude::*;
 use crate::vendor::context;
 use crate::vendor::io;
-use crate::vendor::sync::WaitGroup;
+use tokio_util::task::TaskTracker;
 use crate::internal::http as xhttp;
 use crate::internal::ioutil;
 use crate::internal::ringbuffer;
@@ -15,7 +15,7 @@ pub struct streamingBitrotWriter {
     pub closeWithErr: Box<dyn Fn(Error) + Send + Sync>,
     pub h: BitrotHash,
     pub shardSize: i64,
-    pub canClose: Option<Arc<WaitGroup>>,
+    pub canClose: Option<TaskTracker>,
     pub byteBuf: Option<Vec<u8>>,
     pub finished: bool,
 }
@@ -69,7 +69,8 @@ impl streamingBitrotWriter {
         // Now pipe.Close() can return before the data is read on the other end of the pipe and written to the disk
         // Hence an immediate Read() on the file can return incorrect data.
         if let Some(canClose) = &self.canClose {
-            canClose.Wait().await;
+            canClose.close();
+            canClose.wait().await;
         }
 
         // Recycle the buffer.
@@ -121,7 +122,7 @@ pub fn newStreamingBitrotWriter(disk: Arc<dyn StorageAPI>, origvolume: &str, vol
     let rb = ringbuffer::NewBuffer(buf.clone() /* buf[:cap(buf)] */).SetBlocking(true);
 
     let rbClose = rb.clone();
-    let canClose = Arc::new(WaitGroup::default());
+    let canClose = TaskTracker::new();
     let hsize = h.Size();
     let bw = streamingBitrotWriter {
         iow: Box::new(bitrotDeadlineWriter(ioutil::NewDeadlineWriter(rb.WriteCloser(), globalDriveConfig.read().GetMaxTimeout()))),
@@ -132,14 +133,11 @@ pub fn newStreamingBitrotWriter(disk: Arc<dyn StorageAPI>, origvolume: &str, vol
         byteBuf: Some(buf),
         finished: false,
     };
-    bw.canClose.as_ref().unwrap().Add(1);
     let origvolume = origvolume.to_string();
     let volume = volume.to_string();
     let filePath = filePath.to_string();
     let disk = disk.clone();
-    tokio::spawn(async move {
-        // defer bw.canClose.Done()
-
+    canClose.spawn(async move {
         let mut totalFileSize = -1i64; // For compressed objects length will be unknown (represented by length=-1)
         if length != -1 {
             let bitrotSumsTotalSize = ceilFrac(length, shardSize) * (hsize as i64); // Size used for storing bitrot checksums.
@@ -148,7 +146,6 @@ pub fn newStreamingBitrotWriter(disk: Arc<dyn StorageAPI>, origvolume: &str, vol
         let mut rbr = bitrotRingReader(rb.clone());
         let res = disk.CreateFile(&context::TODO(), origvolume.to_string(), StoragePath::new(volume.to_string(), filePath.to_string()), FileSource { size: totalFileSize, reader: &mut rbr }).await;
         rb.CloseWithError(res.err().map(|e| ringbuffer::RbErr::Other(e.to_string())));
-        canClose.Done();
     });
     bw
 }
@@ -311,7 +308,7 @@ impl tokio::io::AsyncRead for bitrotRingReader {
         let this = self.get_mut();
         let rb = this.0.clone();
         let dst = buf.initialize_unfilled();
-        let (n, err) = crate::vendor::util::blocking(|| rb.Read(dst));
+        let (n, err) = s3lite_rt::blocking(|| rb.Read(dst));
         if n > 0 {
             buf.advance(n);
             return std::task::Poll::Ready(Ok(()));

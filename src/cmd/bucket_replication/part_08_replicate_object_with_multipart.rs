@@ -395,7 +395,7 @@ impl std::io::Read for PartReader {
         }
         let max = std::cmp::min(buf.len() as i64, self.remaining) as usize;
         let r: &mut dyn io::Reader = unsafe { &mut *self.r };
-        match crate::vendor::util::block_on(io::Reader::Read(r, &mut buf[..max])) {
+        match s3lite_rt::block_on(io::Reader::Read(r, &mut buf[..max])) {
             Ok(n) => {
                 self.remaining -= n as i64;
                 Ok(n)

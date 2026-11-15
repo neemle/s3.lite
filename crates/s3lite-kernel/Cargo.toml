@@ -8,6 +8,7 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+s3lite-rt = { path = "../s3lite-rt" }
 s3lite-sysio = { path = "../s3lite-sysio" }
 s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
 
@@ -31,7 +32,7 @@ serde = { workspace = true, features = ["derive", "rc"] }
 serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
 sha2 = { workspace = true, features = ["oid"] }
 tokio = { workspace = true, features = ["rt", "rt-multi-thread", "sync", "time", "macros", "io-util", "fs"] }
-tokio-util = { workspace = true, features = ["io", "codec"] }
+tokio-util = { workspace = true, features = ["io", "codec", "rt"] }
 url = { workspace = true }
 uuid = { workspace = true, features = ["v4"] }
 

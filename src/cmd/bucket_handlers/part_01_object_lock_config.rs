@@ -3,7 +3,6 @@ use super::super::*;
 use crate::prelude::*;
 use base64::Engine as _;
 use crate::vendor::net_http::Request;
-use crate::vendor::sync;
 use crate::madmin;
 use crate::s3_client as s3c;
 use crate::pkg::set;
@@ -179,7 +178,7 @@ pub async fn initFederatorBackend(buckets: Vec<String>, objLayer: Arc<dyn Object
         dnsLogIf(&ctx, anyhow!("Unable to add bucket DNS entry for bucket {}, an entry exists for the same bucket by a different tenant. This local bucket will be ignored. Bucket names are globally unique in federated deployments. Use path style requests on following addresses '{:?}' to access this bucket", bucket, globalDomainIPs.read().ToSlice()), &[]);
     }
 
-    let mut wg = sync::WaitGroup::default();
+    let tasks = tokio_util::task::TaskTracker::new();
     // Remove buckets that are in DNS for this server, but aren't local
     if let Some(dnsBuckets) = &dnsBuckets {
         for (bucket, records) in dnsBuckets.iter() {
@@ -192,11 +191,8 @@ pub async fn initFederatorBackend(buckets: Vec<String>, objLayer: Arc<dyn Object
                 continue;
             }
 
-            wg.Add(1);
             let bucket = bucket.clone();
-            let wg2 = wg.clone();
-            tokio::spawn(async move {
-                scopeguard::defer! { wg2.Done(); }
+            tasks.spawn(async move {
                 // We go to here, so we know the bucket no longer exists,
                 // but is registered in DNS to this server
                 if let Err(err) = globalDNSConfig.Delete(&bucket).await {
@@ -206,5 +202,6 @@ pub async fn initFederatorBackend(buckets: Vec<String>, objLayer: Arc<dyn Object
             });
         }
     }
-    wg.Wait().await;
+    tasks.close();
+    tasks.wait().await;
 }

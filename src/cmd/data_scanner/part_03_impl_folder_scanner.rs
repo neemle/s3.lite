@@ -141,7 +141,7 @@ impl folderScanner {
                     };
                     let isIgnore = err.as_ref().map(|e| errors::Is(e, &errIgnoreFileContrib)).unwrap_or(false);
                     if err.is_some() && !isIgnore {
-                        crate::vendor::util::block_on(wait); // wait to proceed to next entry. (readDirFn's callback is synchronous)
+                        s3lite_rt::block_on(wait); // wait to proceed to next entry. (readDirFn's callback is synchronous)
                         if !errors::Is(err.as_ref().unwrap(), &errSkipFile) && f.dataUsageScannerDebug {
                             console::Debugf(&format!("{} getSize \"{}/{}\" returned err: {}\n", scannerLogPrefix, bucket, item.objectPath(), err.as_ref().unwrap()));
                         }
@@ -163,7 +163,7 @@ impl folderScanner {
                         into.Objects += 1;
                     }
 
-                    crate::vendor::util::block_on(wait); // wait to proceed to next entry. (readDirFn's callback is synchronous)
+                    s3lite_rt::block_on(wait); // wait to proceed to next entry. (readDirFn's callback is synchronous)
 
                     Ok(())
                 });

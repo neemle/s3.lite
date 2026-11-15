@@ -51,7 +51,7 @@ impl std::io::Read for SyncReqBody {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         // TODO(compile): blocks on the runtime; requires a multi-thread tokio runtime.
         let r = &mut self.0;
-        crate::vendor::util::block_on(r.read(buf))
+        s3lite_rt::block_on(r.read(buf))
     }
 }
 

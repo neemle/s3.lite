@@ -30,7 +30,7 @@ fn handler() -> nh::Handler {
         match r.URL.Path.as_str() {
             "/panic-async" => panic!("boom: async handler"),
             "/panic-block-on" => {
-                s3lite::vendor::util::block_on(async { panic!("boom: inside the sync-over-async bridge") });
+                s3lite_rt::block_on(async { panic!("boom: inside the sync-over-async bridge") });
             }
             "/panic-late" => {
                 reply(&mut w, 200, "partial body");

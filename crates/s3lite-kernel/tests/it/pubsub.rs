@@ -1,4 +1,4 @@
-use s3lite_gostd::vendor::sync::WaitGroup;
+use tokio_util::task::TaskTracker;
 use s3lite_kernel::domain::kernel::pubsub::*;
 use serde::Serialize;
 use std::sync::Arc;
@@ -155,7 +155,7 @@ async fn the_subscriber_limit_is_enforced_and_released() {
     assert_eq!(ps.Subscribers(), 1, "a refused subscription does not leak a slot");
     let (txj, _rxj) = mpsc::channel(1);
     let err = ps
-        .SubscribeJSON(MaskAll, txj, CancellationToken::new(), SubscribeJSONOpts { filter: None, wg: None })
+        .SubscribeJSON(MaskAll, txj, CancellationToken::new(), SubscribeJSONOpts { filter: None, tracker: None })
         .unwrap_err();
     assert!(err.to_string().contains("limit"));
     done.cancel();
@@ -165,13 +165,13 @@ async fn the_subscriber_limit_is_enforced_and_released() {
 }
 
 #[tokio::test]
-async fn subscribe_json_pumps_newline_terminated_json_and_signals_the_wait_group() {
+async fn subscribe_json_pumps_newline_terminated_json_and_releases_the_tracker() {
     let ps = New::<Ev, Mask>(0);
     let (tx, mut rx) = mpsc::channel(8);
     let done = CancellationToken::new();
-    let wg = Arc::new(WaitGroup::new());
+    let tracker = TaskTracker::new();
     let filter: SubFilter<Ev> = Some(Arc::new(|e: &Ev| e.msg != "skip"));
-    ps.SubscribeJSON(Mask(1), tx, done.clone(), SubscribeJSONOpts { filter, wg: Some(wg.clone()) }).unwrap();
+    ps.SubscribeJSON(Mask(1), tx, done.clone(), SubscribeJSONOpts { filter, tracker: Some(tracker.clone()) }).unwrap();
     assert_eq!(ps.Subscribers(), 1);
     ps.Publish(ev(1, "skip"));
     ps.Publish(ev(2, "other type"));
@@ -180,9 +180,10 @@ async fn subscribe_json_pumps_newline_terminated_json_and_signals_the_wait_group
     assert_eq!(String::from_utf8(line).unwrap(), "{\"kind\":1,\"msg\":\"hello\"}\n");
     done.cancel();
     eventually("pump stopped", || ps.Subscribers() == 0).await;
-    // wg.Add(1) at subscribe time was matched by Done() at cleanup, so Wait returns at once
-    wg.WaitAsync().await;
-    assert_eq!(wg.Count(), 0);
+    // the token taken at subscribe time was released at cleanup, so the closed tracker drains at once
+    tracker.close();
+    tracker.wait().await;
+    assert!(tracker.is_empty());
 }
 
 #[tokio::test]
@@ -192,7 +193,7 @@ async fn subscribe_json_uses_the_configurable_buffer_source() {
     let done = CancellationToken::new();
     let old = *GetByteBuffer.read();
     *GetByteBuffer.write() = || Vec::with_capacity(16 * 1024);
-    ps.SubscribeJSON(MaskAll, tx, done.clone(), SubscribeJSONOpts { filter: None, wg: None }).unwrap();
+    ps.SubscribeJSON(MaskAll, tx, done.clone(), SubscribeJSONOpts { filter: None, tracker: None }).unwrap();
     ps.Publish(ev(1, "x"));
     let line = rx.recv().await.unwrap();
     *GetByteBuffer.write() = old;
@@ -205,13 +206,14 @@ async fn subscribe_json_uses_the_configurable_buffer_source() {
 async fn subscribe_json_stops_when_an_item_cannot_be_serialized() {
     let ps = New::<Ev, Mask>(0);
     let (tx, mut rx) = mpsc::channel(8);
-    let wg = Arc::new(WaitGroup::new());
-    ps.SubscribeJSON(MaskAll, tx, CancellationToken::new(), SubscribeJSONOpts { filter: None, wg: Some(wg.clone()) }).unwrap();
+    let tracker = TaskTracker::new();
+    ps.SubscribeJSON(MaskAll, tx, CancellationToken::new(), SubscribeJSONOpts { filter: None, tracker: Some(tracker.clone()) }).unwrap();
     ps.Publish(ev(1, "poison"));
     eventually("pump gave up", || ps.Subscribers() == 0).await;
     assert!(rx.try_recv().is_err());
-    wg.WaitAsync().await;
-    assert_eq!(wg.Count(), 0);
+    tracker.close();
+    tracker.wait().await;
+    assert!(tracker.is_empty());
 }
 
 #[tokio::test]
@@ -219,7 +221,7 @@ async fn subscribe_json_stops_when_done_fires_while_the_output_is_blocked() {
     let ps = New::<Ev, Mask>(0);
     let (tx, _rx_kept_full) = mpsc::channel(1);
     let done = CancellationToken::new();
-    ps.SubscribeJSON(MaskAll, tx, done.clone(), SubscribeJSONOpts { filter: None, wg: None }).unwrap();
+    ps.SubscribeJSON(MaskAll, tx, done.clone(), SubscribeJSONOpts { filter: None, tracker: None }).unwrap();
     // the first line fills the one-slot output, the second one blocks inside send
     ps.Publish(ev(1, "a"));
     ps.Publish(ev(1, "b"));

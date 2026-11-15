@@ -274,7 +274,7 @@ impl siteResyncMetrics {
                     None => return Err(OwnedErr(&errServerNotInitialized)),
                 };
                 let s2 = s.clone();
-                return crate::vendor::util::block_on(saveSiteResyncMetadata(&s2, &objAPI));
+                return s3lite_rt::block_on(saveSiteResyncMetadata(&s2, &objAPI));
             }
             _ => {}
         }

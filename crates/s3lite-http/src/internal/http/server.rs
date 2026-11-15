@@ -488,7 +488,7 @@ impl chanResponseWriter {
         let over = self.spill.bytes + chunk.len() > maxSpillBytes;
         self.spill.push_back(chunk);
         if over {
-            return crate::vendor::util::block_on(self.drainSpilled());
+            return s3lite_rt::block_on(self.drainSpilled());
         }
         Ok(())
     }

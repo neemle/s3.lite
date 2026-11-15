@@ -181,7 +181,7 @@ pub(super) async fn listPathRaw_inner(ctx: &Context, mut opts: listPathRawOption
                     continue;
                 }
                 let r = &mut readers[i];
-                let mut entry = match crate::vendor::util::blocking(|| r.peek()) {
+                let mut entry = match s3lite_rt::blocking(|| r.peek()) {
                     Ok(entry) => entry,
                     Err(err) => {
                         if errors::Is(&err, &*io::EOF) {
@@ -273,7 +273,7 @@ pub(super) async fn listPathRaw_inner(ctx: &Context, mut opts: listPathRawOption
             if agree == readers.len() as i32 {
                 // Everybody agreed
                 for r in readers.iter_mut() {
-                    let _ = crate::vendor::util::blocking(|| r.skip(1));
+                    let _ = s3lite_rt::blocking(|| r.skip(1));
                 }
                 if let Some(agreed) = opts.agreed.as_mut() {
                     agreed(current).await;
@@ -286,7 +286,7 @@ pub(super) async fn listPathRaw_inner(ctx: &Context, mut opts: listPathRawOption
             // Skip the inputs we used.
             for (i, r) in readers.iter_mut().enumerate() {
                 if topEntries[i].name != "" {
-                    let _ = crate::vendor::util::blocking(|| r.skip(1));
+                    let _ = s3lite_rt::blocking(|| r.skip(1));
                 }
             }
         }

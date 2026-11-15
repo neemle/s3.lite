@@ -32,7 +32,6 @@ use crate::internal::ioutil as xioutil;
 use crate::internal::kms;
 use crate::internal::logger;
 use crate::internal::s3select;
-use crate::vendor::sync;
 use crate::vendor::time;
 use super::*;
 
@@ -47,7 +46,7 @@ use super::*;
 
 /// Run a future to completion from sync code (works inside and outside a tokio runtime).
 pub fn g23_block_on<F: std::future::Future>(f: F) -> F::Output {
-    crate::vendor::util::block_on(f)
+    s3lite_rt::block_on(f)
 }
 
 /// Raw handles on the handler's `w` / `r`, for Go-style closures that capture them by reference.
@@ -506,7 +505,13 @@ impl objectAPIHandlers {
                 return;
             }
         };
-        let unlockCopy = sync::OnceFunc(unlock);
+        // the early unlock below and the scope-exit unlock must release the namespace lock exactly once
+        let unlock = std::sync::Mutex::new(Some(unlock));
+        let unlockCopy = || {
+            if let Some(release) = unlock.lock().unwrap().take() {
+                release();
+            }
+        };
         scopeguard::defer! { unlockCopy(); }
         let s2cHolder: Arc<Mutex<Option<Arc<dyn io::ReadCloser>>>> = Arc::new(Mutex::new(None));
         let s2cHolderGuard = s2cHolder.clone();

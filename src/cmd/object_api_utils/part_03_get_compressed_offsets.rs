@@ -148,7 +148,7 @@ pub type ObjReaderFn = Box<
 
 // block_on_sync drives a future to completion from sync code (sync-over-async bridge).
 pub fn block_on_sync<F: std::future::Future>(f: F) -> F::Output {
-    crate::vendor::util::block_on(f)
+    s3lite_rt::block_on(f)
 }
 
 // SyncIoReader adapts an async io::Reader to a blocking std::io::Read (the DARE

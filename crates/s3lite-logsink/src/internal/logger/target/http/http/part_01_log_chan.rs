@@ -15,7 +15,7 @@ use crate::internal::once;
 use crate::internal::store;
 use crate::pkg::net as xnet;
 use crate::vendor::net_http as http;
-use crate::vendor::sync::WaitGroup;
+use tokio_util::task::TaskTracker;
 use super::*;
 
 // Header names of the webhook request (the http crate owns the full header tables; the values are wire contract).
@@ -39,7 +39,7 @@ pub type LogOnceFn = Arc<dyn Fn(CancellationToken, Error, &str) + Send + Sync>;
 
 // run a future to completion from a blocking (processor) thread.
 pub(super) fn block_on<F: std::future::Future>(f: F) -> F::Output {
-    crate::vendor::util::block_on(f)
+    s3lite_rt::block_on(f)
 }
 
 // os.IsNotExist
@@ -123,7 +123,7 @@ pub struct Target {
     // workerStartMu sync.Mutex
     pub(super) lastStarted: parking_lot::Mutex<Instant>,
 
-    pub(super) wg: WaitGroup,
+    pub(super) tracker: TaskTracker, // one token per running worker; Cancel waits for all of them
 
     // Channel of log entries.
     // Reading logCh must hold read lock on logChMu (to avoid read race)

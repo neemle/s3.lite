@@ -5079,6 +5079,7 @@ dependencies = [
  "s3lite-notify",
  "s3lite-policy",
  "s3lite-rpc-proto",
+ "s3lite-rt",
  "s3lite-s3client",
  "s3lite-s3select",
  "s3lite-sio",
@@ -5194,6 +5195,7 @@ dependencies = [
  "rustls-pemfile",
  "s3lite-gostd",
  "s3lite-kernel",
+ "s3lite-rt",
  "s3lite-s3client",
  "s3lite-testkit",
  "serde",
@@ -5343,6 +5345,7 @@ dependencies = [
  "russh",
  "rustls 0.23.46",
  "rustls-pemfile",
+ "s3lite-rt",
  "s3lite-sysio",
  "s3lite-testkit",
  "serde",
@@ -5381,6 +5384,7 @@ dependencies = [
  "parking_lot 0.12.5",
  "s3lite-gostd",
  "s3lite-kernel",
+ "s3lite-rt",
  "s3lite-testkit",
  "serde",
  "sha1 0.10.7",
@@ -5414,6 +5418,7 @@ dependencies = [
  "s3lite-config",
  "s3lite-gostd",
  "s3lite-kernel",
+ "s3lite-rt",
  "s3lite-testkit",
  "serde",
  "socket2 0.5.10",
@@ -5490,6 +5495,7 @@ dependencies = [
  "regex",
  "reqwest",
  "s3lite-gostd",
+ "s3lite-rt",
  "s3lite-sysio",
  "s3lite-testkit",
  "serde",
@@ -5562,6 +5568,7 @@ dependencies = [
  "s3lite-kernel",
  "s3lite-logger",
  "s3lite-madmin",
+ "s3lite-rt",
  "s3lite-testkit",
  "serde",
  "serde_json",
@@ -5635,6 +5642,7 @@ dependencies = [
  "s3lite-http",
  "s3lite-kernel",
  "s3lite-logger",
+ "s3lite-rt",
  "s3lite-testkit",
  "serde",
  "serde_json",
@@ -5676,6 +5684,16 @@ dependencies = [
  "s3lite-types",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "s3lite-rt"
+version = "0.0.1"
+dependencies = [
+ "futures",
+ "parking_lot 0.12.5",
+ "tokio",
+ "tokio-util",
 ]
 
 [[package]]
@@ -5811,6 +5829,7 @@ dependencies = [
  "s3lite-logger",
  "s3lite-madmin",
  "s3lite-policy",
+ "s3lite-rt",
  "s3lite-s3client",
  "s3lite-s3select",
  "s3lite-testkit",
@@ -6758,6 +6777,7 @@ dependencies = [
  "bytes",
  "futures-core",
  "futures-sink",
+ "futures-util",
  "libc",
  "pin-project-lite",
  "tokio",

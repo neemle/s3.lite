@@ -23,7 +23,7 @@ pub fn storageMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
         Some(o) => o,
     };
 
-    let server = crate::vendor::util::block_on(getLocalServerProperty(
+    let server = s3lite_rt::block_on(getLocalServerProperty(
         globalEndpoints.read().clone(),
         Some(&http::Request { Host: globalLocalNodeName.read().clone(), ..Default::default() }),
         true,
@@ -52,7 +52,7 @@ pub fn storageMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
         &[],
     ));
 
-    let sinfo = crate::vendor::util::block_on(objLayer.StorageInfo(&GlobalContext, true));
+    let sinfo = s3lite_rt::block_on(objLayer.StorageInfo(&GlobalContext, true));
 
     // Report total usable capacity
     let _ = ch.send(constMetric(

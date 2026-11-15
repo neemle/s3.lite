@@ -83,7 +83,7 @@ pub(super) fn newXLStorageInner(s: &mut xlStorage, ep: &Endpoint, cleanUp: bool)
     s.formatFile = pathJoin(&[&s.drivePath, sysMetaBucket, formatConfigFile]);
 
     // Create all necessary bucket folders if possible.
-    crate::vendor::util::block_on(makeFormatErasureMetaVolumes(Some(&*s)))?;
+    s3lite_rt::block_on(makeFormatErasureMetaVolumes(Some(&*s)))?;
 
     if s.RWMutex.get_mut().formatData.len() > 0 {
         let mut format: formatErasureV3 = match jsoniter::ConfigCompatibleWithStandardLibrary.Unmarshal(&s.RWMutex.get_mut().formatData) {

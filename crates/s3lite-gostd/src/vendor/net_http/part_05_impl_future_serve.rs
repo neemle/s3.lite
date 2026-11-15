@@ -37,7 +37,7 @@ impl<'a> Drop for Serve<'a> {
             if let Some(f) = self.fut.take() {
                 // BRIDGE: statement-style `next.ServeHTTP(w, r);` drops the Serve future unpolled. Inside a tokio
                 // runtime futures::executor::block_on panics (EnterError), so run it via the runtime instead.
-                crate::vendor::util::block_on(f);
+                s3lite_rt::block_on(f);
             }
         }
     }

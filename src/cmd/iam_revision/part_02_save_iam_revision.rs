@@ -79,7 +79,7 @@ pub async fn saveIAMRevision(ctx: &Context, store: &dyn IAMStorageAPI, path: &st
                 Ok(h) => {
                     h.spawn(revoke);
                 }
-                Err(_) => crate::vendor::util::block_on(revoke),
+                Err(_) => s3lite_rt::block_on(revoke),
             }
         })));
         let sum = Sha256::digest(path.as_bytes());

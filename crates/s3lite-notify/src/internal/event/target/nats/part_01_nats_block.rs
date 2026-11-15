@@ -18,7 +18,7 @@ use super::*;
 // Go blocking calls -> async async-nats; bridge with block_on.
 #[cfg(feature = "nats")]
 pub(super) fn natsBlock<F: std::future::IntoFuture>(f: F) -> F::Output {
-    crate::vendor::util::block_on(f.into_future())
+    s3lite_rt::block_on(f.into_future())
 }
 
 #[cfg(feature = "nats")]

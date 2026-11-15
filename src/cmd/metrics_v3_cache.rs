@@ -85,7 +85,7 @@ pub fn newDataUsageInfoCache() -> Arc<cachevalue::Cache<DataUsageInfo>> {
         };
 
         // Collect cluster level object metrics.
-        crate::vendor::util::block_on(loadDataUsageFromBackend(&GlobalContext, objLayer))
+        s3lite_rt::block_on(loadDataUsageFromBackend(&GlobalContext, objLayer))
     };
     cachevalue::NewFromFunc(
         Duration::from_secs(60),
@@ -103,7 +103,7 @@ pub fn newESetHealthResultCache() -> Arc<cachevalue::Cache<HealthResult>> {
             Some(o) => o,
         };
 
-        let r = crate::vendor::util::block_on(objLayer.Health(&GlobalContext, HealthOptions::default()));
+        let r = s3lite_rt::block_on(objLayer.Health(&GlobalContext, HealthOptions::default()));
         Ok(r)
     };
     cachevalue::NewFromFunc(
@@ -163,7 +163,7 @@ pub fn newDriveMetricsCache() -> Arc<cachevalue::Cache<storageMetrics>> {
             Some(o) => o,
         };
 
-        let storageInfo = crate::vendor::util::block_on(objLayer.LocalStorageInfo(&GlobalContext, true));
+        let storageInfo = s3lite_rt::block_on(objLayer.LocalStorageInfo(&GlobalContext, true));
         let (onlineDrives, offlineDrives) = getOnlineOfflineDisksStats(&storageInfo.Disks);
         let totalDrives = onlineDrives.Merge(&offlineDrives);
 
@@ -274,7 +274,7 @@ pub fn newClusterStorageInfoCache() -> Arc<cachevalue::Cache<storageMetrics>> {
             None => return Ok(storageMetrics::default()),
             Some(o) => o,
         };
-        let storageInfo = crate::vendor::util::block_on(objLayer.StorageInfo(&GlobalContext, true));
+        let storageInfo = s3lite_rt::block_on(objLayer.StorageInfo(&GlobalContext, true));
         let (onlineDrives, offlineDrives) = getOnlineOfflineDisksStats(&storageInfo.Disks);
         let totalDrives = onlineDrives.Merge(&offlineDrives);
         let v = storageMetrics {

@@ -187,7 +187,6 @@ modules = [
   "internal::net", "internal::once", "internal::pubsub", "internal::ringbuffer", "s3_client::pkg::set",
   "pkg::ellipses", "pkg::env", "pkg::mimedb", "pkg::net", "pkg::quick", "pkg::randreader", "pkg::set",
   "pkg::sync", "pkg::time", "pkg::trie", "pkg::wildcard", "pkg::words", "pkg::workers", "pkg::xtime",
-  "vendor::util",
   # M1.4(a): physically moved to src/domain/kernel (old paths stay valid through re-export seams)
   "domain", "domain::kernel", "domain::kernel::amztime", "domain::kernel::arn", "domain::kernel::bpool",
   "domain::kernel::cachevalue", "domain::kernel::color", "domain::kernel::dynamic_timeouts",
@@ -709,7 +708,7 @@ description = "Go stdlib mimics: delete by rewriting call sites to Rust idioms"
 modules = [
   "vendor::crypto_tls", "vendor::crypto_x509", "vendor::gob", "vendor::httptest", "vendor::io",
   "vendor::iterator", "vendor::json", "vendor::mime", "vendor::multipart", "vendor::option", "vendor::os",
-  "vendor::sync", "vendor::syscall", "vendor::time", "vendor::x509", "vendor::xml", "vendor::xxml",
+  "vendor::syscall", "vendor::time", "vendor::x509", "vendor::xml", "vendor::xxml",
 ]
 
 [crates.shim-kernel-helper]
@@ -1382,7 +1381,7 @@ no_lateral = ["R7", "R8"]
 dev_only = ["s3lite-testkit"]
 
 [cargo.ranks]
-R0 = ["s3lite-sysio", "s3lite-sio", "s3lite-gostd"]
+R0 = ["s3lite-sysio", "s3lite-sio", "s3lite-rt", "s3lite-gostd"]
 R1 = ["s3lite-kernel", "s3lite-s3client"]
 R2 = ["s3lite-policy", "s3lite-ldap", "s3lite-auth", "s3lite-config", "s3lite-dsync", "s3lite-madmin"]
 R3 = ["s3lite-http", "s3lite-logger", "s3lite-hash", "s3lite-s3select"]
@@ -1427,8 +1426,8 @@ s3lite-gostd = [
   "vendor::net_http", "vendor::net_textproto", "vendor::net_url", "vendor::oauth2", "vendor::oidc",
   "vendor::option", "vendor::os", "vendor::procfs", "vendor::prometheus", "vendor::readahead",
   "vendor::reedsolomon", "vendor::s2", "vendor::selfupdate", "vendor::sftp", "vendor::singleflight",
-  "vendor::sio_go", "vendor::ssh", "vendor::storage", "vendor::sync", "vendor::syscall", "vendor::tar",
-  "vendor::time", "vendor::util", "vendor::x509", "vendor::xml", "vendor::xsync", "vendor::xxml",
+  "vendor::sio_go", "vendor::ssh", "vendor::storage", "vendor::syscall", "vendor::tar",
+  "vendor::time", "vendor::x509", "vendor::xml", "vendor::xsync", "vendor::xxml",
   "vendor::yaml", "vendor::zip", "vendor::zipindex",
 ]
 s3lite-hash = [

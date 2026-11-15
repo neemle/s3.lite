@@ -8,6 +8,7 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+s3lite-rt = { path = "../s3lite-rt" }
 s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
 s3lite-kernel = { path = "../s3lite-kernel" }
 s3lite-bucket-rules = { path = "../s3lite-bucket-rules" }

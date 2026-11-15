@@ -9,7 +9,7 @@ use crate::vendor::context::{self, Context};
 use crate::vendor::os;
 use crate::domain::kernel::pathx;
 use crate::vendor::sftp;
-use crate::vendor::sync::WaitGroup;
+use tokio_util::task::TaskTracker;
 use crate::madmin;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::credentials;
@@ -49,19 +49,19 @@ impl sftp::FileWriter for sftpDriver {
                 buffer: PLMutex::new(HashMap::new()),
                 w: pw,
                 r: pr.clone(),
-                wg: Arc::new(WaitGroup::default()),
+                upload: TaskTracker::new(),
                 err: PLMutex::new(None),
                 nextOffset: PLMutex::new(0),
                 m: PLMutex::new(()),
             });
-            wa.wg.Add(1);
             {
                 let wa = wa.clone();
                 let clnt = clnt.clone();
                 let rctx = r.Context();
                 let stopFn = stopFn.clone();
                 let pr = pr.clone();
-                tokio::spawn(async move {
+                let upload = wa.upload.clone();
+                upload.spawn(async move {
                     let oi = clnt.PutObject(&rctx, &bucket, &object, Box::new(sftpPipeReader(pr.clone())), -1, s3c::PutObjectOptions {
                         ContentType: mimedb::TypeByExtension(&pathx::ext(&object)),
                         DisableContentSha256: true,
@@ -74,7 +74,6 @@ impl sftp::FileWriter for sftpDriver {
                     };
                     stopFn(size, err.as_ref());
                     let _ = pr.CloseWithError(err);
-                    wa.wg.Done();
                 });
             }
             Ok(wa)

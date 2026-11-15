@@ -186,10 +186,10 @@ impl WebhookTarget {
 
         req = req.header("Content-Type", "application/json");
 
-        let resp = crate::vendor::util::block_on(req.send())?;
+        let resp = s3lite_rt::block_on(req.send())?;
         let status = resp.status();
         let statusStr = status.to_string();
-        let _ = crate::vendor::util::block_on(resp.bytes());
+        let _ = s3lite_rt::block_on(resp.bytes());
 
         if status.as_u16() >= 200 && status.as_u16() <= 299 {
             // accepted HTTP status codes.

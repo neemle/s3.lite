@@ -141,7 +141,7 @@ impl xlStorage {
             });
 
             let doneSz = globalScannerMetrics.timeSize(scannerMetricReadMetadata);
-            let rd = crate::vendor::util::block_on(s.readMetadata(ctx, &item.Path));
+            let rd = s3lite_rt::block_on(s.readMetadata(ctx, &item.Path));
             let (buf, rerr) = match rd {
                 Ok(b) => (b, None),
                 Err(e) => (Vec::new(), Some(e)),
@@ -187,7 +187,7 @@ impl xlStorage {
 
             let objPresent = Arc::new(AtomicBool::new(false));
             let objPresentC = objPresent.clone();
-            crate::vendor::util::block_on(item.applyActions(ctx, objAPI, objInfos, lr.clone(), &mut sizeS, Some(Arc::new(move |oi: ObjectInfo, sz: i64, actualSz: i64, sizeS: &mut sizeSummary| {
+            s3lite_rt::block_on(item.applyActions(ctx, objAPI, objInfos, lr.clone(), &mut sizeS, Some(Arc::new(move |oi: ObjectInfo, sz: i64, actualSz: i64, sizeS: &mut sizeSummary| {
                 objPresentC.store(true, Ordering::SeqCst);
                 if oi.DeleteMarker {
                     sizeS.deleteMarkers += 1;

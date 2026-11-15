@@ -14,7 +14,7 @@ use crate::internal::once;
 use crate::internal::store;
 use crate::pkg::net as xnet;
 use crate::vendor::net_http as http;
-use crate::vendor::sync::WaitGroup;
+use tokio_util::task::TaskTracker;
 use super::*;
 
 // CreateOrAdjustGlobalBuffer will create or adjust the global log entry buffers
@@ -80,7 +80,7 @@ pub fn New(config: Config) -> Result<Arc<Target>> {
         workers: AtomicI64::new(0),
         maxWorkers: maxWorkersN,
         lastStarted: parking_lot::Mutex::new(Instant::now()),
-        wg: WaitGroup::default(),
+        tracker: TaskTracker::new(),
         logCh: parking_lot::RwLock::new(Some(logCh)),
         migrateTarget: parking_lot::Mutex::new(None),
         batchSize,

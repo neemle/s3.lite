@@ -296,7 +296,7 @@ impl<T: Clone + Send + Sync + 'static> Cache<T> {
         // A cache initialised with InitOnceAsync read through the sync API: drive the async update to completion.
         let updated = match (updateFn, asyncUpdateFn) {
             (Some(f), _) => f(),
-            (None, Some(af)) => s3lite_gostd::vendor::util::block_on(af()),
+            (None, Some(af)) => s3lite_rt::block_on(af()),
             (None, None) => panic!("cachevalue: updateFn not set"),
         };
         let val = match updated {

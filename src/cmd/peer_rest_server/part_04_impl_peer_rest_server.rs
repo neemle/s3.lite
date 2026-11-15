@@ -9,7 +9,6 @@ use tokio::sync::mpsc;
 use crate::vendor::context;
 use crate::vendor::json;
 use crate::vendor::net_http::Request;
-use crate::vendor::sync;
 use crate::vendor::time;
 use crate::madmin;
 use crate::madmin::logger::log;
@@ -221,14 +220,14 @@ impl peerRESTServer {
                 return grid::NewRemoteErr(Some(&err));
             }
         };
-        let wg = Arc::new(sync::WaitGroup::default());
+        let tracker = tokio_util::task::TaskTracker::new();
 
         // Trace Publisher uses nonblocking publish and hence does not wait for slow subscribers.
         // Use buffered channel to take care of burst sends or slow w.Write()
         let opts2 = traceOpts.clone();
         let err = globalTrace.SubscribeJSON(traceOpts.TraceTypes(), out, ctx.token.clone(), crate::internal::pubsub::SubscribeJSONOpts {
             filter: Some(Arc::new(move |entry: &madmin::TraceInfo| -> bool { shouldTrace(entry, &opts2) })),
-            wg: Some(wg.clone()),
+            tracker: Some(tracker.clone()),
         });
         if let Err(err) = err {
             return grid::NewRemoteErr(Some(&err));
@@ -243,7 +242,8 @@ impl peerRESTServer {
         }
 
         // Wait for remote to cancel and SubscribeJSON to exit.
-        wg.Wait().await;
+        tracker.close();
+        tracker.wait().await;
         None
     }
 

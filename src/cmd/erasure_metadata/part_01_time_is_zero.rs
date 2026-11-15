@@ -195,7 +195,7 @@ impl FileInfo {
         }
         objInfo.Checksum = fi.Checksum.clone().unwrap_or_default();
         // TODO(compile): decryptPartsChecksums is async (Go: sync); with a nil header it only awaits a ready future.
-        crate::vendor::util::block_on(objInfo.decryptPartsChecksums(&crate::vendor::net_http::Header::new()));
+        s3lite_rt::block_on(objInfo.decryptPartsChecksums(&crate::vendor::net_http::Header::new()));
         objInfo.Inlined = fi.InlineData();
         // Success.
         objInfo

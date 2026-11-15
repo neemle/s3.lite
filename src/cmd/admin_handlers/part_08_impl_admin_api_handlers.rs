@@ -56,7 +56,7 @@ impl adminAPIHandlers {
         let traceOpts2 = traceOpts.clone();
         if let Err(err) = globalTrace.SubscribeJSON(traceOpts.TraceTypes(), traceTx.clone(), ctx.token.clone(), crate::internal::pubsub::SubscribeJSONOpts {
             filter: Some(Arc::new(move |entry: &madmin::TraceInfo| -> bool { shouldTrace(entry, &traceOpts2) })),
-            wg: None,
+            tracker: None,
         }) {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
             return;

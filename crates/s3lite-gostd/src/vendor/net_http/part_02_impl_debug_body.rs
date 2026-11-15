@@ -147,7 +147,7 @@ impl Read for Body {
             BodyInner::Async(r) => {
                 use tokio::io::AsyncReadExt;
                 // BRIDGE: sync Read over an async body; nested futures block_on panics under tokio, util::block_on uses the runtime.
-                crate::vendor::util::block_on(r.as_mut().read(buf))
+                s3lite_rt::block_on(r.as_mut().read(buf))
             }
         }
     }

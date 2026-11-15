@@ -6,8 +6,8 @@ use crate::prelude::*;
 use std::sync::atomic::{AtomicI32, AtomicU64, Ordering};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
-
-use s3lite_gostd::vendor::sync::WaitGroup;
+use tokio_util::task::task_tracker::TaskTrackerToken;
+use tokio_util::task::TaskTracker;
 
 // GetByteBuffer returns a byte buffer from the pool.
 pub static GetByteBuffer: parking_lot::RwLock<fn() -> Vec<u8>> = parking_lot::RwLock::new(|| Vec::with_capacity(4096));
@@ -22,11 +22,11 @@ pub struct Sub<T: Maskable> {
 // SubFilter - optional per-subscriber filter applied before an item is delivered.
 pub type SubFilter<T> = Option<Arc<dyn Fn(&T) -> bool + Send + Sync>>;
 
-// SubscribeJSONOpts - the optional parts of a SubscribeJSON subscription: an item filter and a wait group
-// that is released once the subscriber has been de-registered.
+// SubscribeJSONOpts - the optional parts of a SubscribeJSON subscription: an item filter and a task tracker
+// that stays non-empty until the subscriber has been de-registered (`close()` + `wait()` waits for it).
 pub struct SubscribeJSONOpts<T> {
     pub filter: SubFilter<T>,
-    pub wg: Option<Arc<WaitGroup>>,
+    pub tracker: Option<TaskTracker>,
 }
 
 // JSONPump - the task state of one SubscribeJSON subscriber: reads items, writes them JSON encoded.
@@ -36,7 +36,8 @@ struct JSONPump<T: Maskable, M: Maskable> {
     rx: mpsc::Receiver<T>,
     out: mpsc::Sender<Vec<u8>>,
     done: CancellationToken,
-    wg: Option<Arc<WaitGroup>>,
+    // dropped with the pump, after the subscriber is removed: releases `SubscribeJSONOpts::tracker`
+    _tracked: Option<TaskTrackerToken>,
 }
 
 impl<T: Maskable + Clone + Send + Sync + Serialize + 'static, M: Maskable + 'static> JSONPump<T, M> {
@@ -77,9 +78,6 @@ impl<T: Maskable + Clone + Send + Sync + Serialize + 'static, M: Maskable + 'sta
 
     // defer func() { ... }(): clean up and de-register the subscriber
     fn cleanup(&self) {
-        if let Some(wg) = &self.wg {
-            wg.Done();
-        }
         self.ps.removeSub(&self.sub);
     }
 }
@@ -142,16 +140,14 @@ impl<T: Maskable + Clone + Send + Sync + 'static, M: Maskable + 'static> PubSub<
     {
         let (subChTx, subChT) = mpsc::channel::<T>(10000);
         let sub = self.addSub(&mask, subChTx, opts.filter)?;
-        if let Some(wg) = &opts.wg {
-            wg.Add(1);
-        }
+        let tracked = opts.tracker.as_ref().map(TaskTracker::token);
         let pump = JSONPump {
             ps: self.clone(),
             sub,
             rx: subChT,
             out: subCh,
             done: doneCh,
-            wg: opts.wg,
+            _tracked: tracked,
         };
         tokio::spawn(pump.run());
 

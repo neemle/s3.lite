@@ -6,8 +6,6 @@ use crate::prelude::*;
 use rand::Rng;
 use tokio_util::sync::CancellationToken;
 
-use s3lite_gostd::vendor::sync::Locker;
-
 // State guarded by LRWMutex.mu (Go keeps these as plain fields next to mu).
 #[derive(Default)]
 pub struct lrwState {
@@ -208,24 +206,5 @@ impl LRWMutex {
 
         lm.r#ref = 0;
         lm.isWriteLock = false;
-    }
-
-    // DRLocker returns a sync.Locker interface that implements
-    // the Lock and Unlock methods by calling drw.RLock and drw.RUnlock.
-    pub fn DRLocker(self: &Arc<Self>) -> Box<dyn Locker> {
-        Box::new(drlocker(self.clone()))
-    }
-}
-
-// type drlocker LRWMutex
-pub struct drlocker(Arc<LRWMutex>);
-
-impl Locker for drlocker {
-    fn Lock(&self) {
-        // TODO(port): sync bridge over async RLock
-        s3lite_gostd::vendor::util::block_on(self.0.RLock())
-    }
-    fn Unlock(&self) {
-        self.0.RUnlock()
     }
 }

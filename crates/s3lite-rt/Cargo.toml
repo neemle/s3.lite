@@ -1,0 +1,20 @@
+[package]
+name = "s3lite-rt"
+description = "Runtime helpers: sync-to-async bridge (block_on, blocking) and the supervised background-loop spawner; rank R0, no dependencies on other s3lite crates"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "time", "macros"] }
+tokio-util = { workspace = true, features = ["rt"] }
+futures = { workspace = true }
+
+[dev-dependencies]
+parking_lot = { workspace = true }
+tokio = { workspace = true, features = ["full", "test-util"] }
+
+[lints]
+workspace = true

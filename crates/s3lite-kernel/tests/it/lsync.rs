@@ -118,21 +118,6 @@ async fn force_unlock_clears_any_state() {
     m.Unlock();
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn drlocker_takes_the_read_side() {
-    let m = Arc::new(NewLRWMutex());
-    let l = m.DRLocker();
-    let l2 = m.DRLocker();
-    tokio::task::block_in_place(move || {
-        l.Lock();
-        l2.Lock(); // readers share
-        l.Unlock();
-        l2.Unlock();
-    });
-    assert!(m.GetLock(CancellationToken::new(), "x", "y", SHORT).await, "all readers released");
-    m.Unlock();
-}
-
 /// ten read-modify-write rounds under the write lock (the yield between read and write would lose updates without it)
 async fn bump(m: Arc<LRWMutex>, counter: Arc<parking_lot::Mutex<u32>>) {
     for _ in 0..10 {

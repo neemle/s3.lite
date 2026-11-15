@@ -51,7 +51,7 @@ fn close_runs_cleanups_in_reverse_order_exactly_once() {
 fn get_object_reader_reads_through_to_the_inner_reader() {
     let mut r = reader_with((), Box::new(Fixed(b"hello".to_vec())));
     let mut buf = [0u8; 8];
-    let n = s3lite_gostd::vendor::util::block_on(io::Reader::Read(&mut r, &mut buf)).unwrap();
+    let n = s3lite_rt::block_on(io::Reader::Read(&mut r, &mut buf)).unwrap();
     assert_eq!(&buf[..n], b"hello");
 }
 

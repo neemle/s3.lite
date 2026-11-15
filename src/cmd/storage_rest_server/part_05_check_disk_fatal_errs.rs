@@ -226,7 +226,7 @@ where
 {
     Arc::new(move |p: &mut Req| {
         let req = Box::new(std::mem::take(p));
-        let (resp, err) = crate::vendor::util::block_on(f(req));
+        let (resp, err) = s3lite_rt::block_on(f(req));
         (resp.into_grid_resp(), err)
     })
 }
@@ -402,7 +402,7 @@ pub fn registerStorageRESTHandlers(router: &mut mux::Router, endpointServerPools
             }
 
             // NOTE(port): createStorage is async (storage layer is async); first attempt is blocking-run.
-            if crate::vendor::util::block_on(createStorage(endpoint.clone())) {
+            if s3lite_rt::block_on(createStorage(endpoint.clone())) {
                 continue;
             }
 

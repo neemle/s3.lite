@@ -318,7 +318,7 @@ impl Connection {
             }
             debugWaitForExit => {
                 std::mem::forget(self.reconnectMu.lock());
-                crate::vendor::util::block_on(self.handleMsgWg.Wait());
+                s3lite_rt::block_on(self.handleMsgWg.Wait());
                 unsafe {
                     self.reconnectMu.force_unlock();
                 }

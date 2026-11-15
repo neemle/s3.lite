@@ -8,7 +8,7 @@ use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 use crate::vendor::sarama;
 use crate::vendor::crypto_tls as tls;
-use crate::vendor::sync::WaitGroup;
+use tokio_util::task::TaskTracker;
 use crate::internal::ioutil as xioutil;
 use crate::internal::logger::target::loggertypes as types;
 use crate::internal::once;
@@ -100,7 +100,7 @@ pub struct Target {
     pub(super) totalMessages: AtomicI64,
     pub(super) failedMessages: AtomicI64,
 
-    pub(super) wg: WaitGroup,
+    pub(super) tracker: TaskTracker, // one token per running logger loop; Cancel waits for it
 
     // Channel of log entries.
     // Reading logCh must hold read lock on logChMu (to avoid read race)

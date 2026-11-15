@@ -330,7 +330,7 @@ pub fn getTokenSigningKey() -> Result<String> {
     if globalSiteReplicationSys.isEnabled() {
         // globalSiteReplicatorCred.Get is async while getTokenSigningKey has ~12 sync callers (IAM store, JWT
         // claim extraction, a batch_authz trait impl): bridged with the shared helper.
-        let secretKey = crate::vendor::util::block_on(globalSiteReplicatorCred.Get())?;
+        let secretKey = s3lite_rt::block_on(globalSiteReplicatorCred.Get())?;
         return Ok(secretKey);
     }
     Ok(secret)

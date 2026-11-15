@@ -16,7 +16,7 @@ use super::*;
 // Go's sarama.Config is mirrored by SaramaConfig below (only the fields kafka.go touches).
 // Go blocking calls -> async rdkafka; bridge with block_on.
 pub(super) fn kafkaBlock<F: std::future::Future>(f: F) -> F::Output {
-    crate::vendor::util::block_on(f)
+    s3lite_rt::block_on(f)
 }
 
 // Kafka input constants

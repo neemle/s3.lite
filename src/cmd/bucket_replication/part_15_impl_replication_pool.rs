@@ -8,7 +8,7 @@ use tokio_util::sync::CancellationToken;
 use base64::Engine as _;
 use crate::vendor::context::{self, Context};
 use crate::domain::kernel::pathx;
-use crate::vendor::util::supervisor::spawn_supervised;
+use s3lite_rt::supervisor::spawn_supervised;
 use crate::vendor::errors;
 use crate::madmin;
 use crate::s3_client as s3c;

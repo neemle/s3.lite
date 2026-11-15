@@ -231,7 +231,7 @@ pub static serverCmd: Lazy<cli::Command> = Lazy::new(|| cli::Command {
     Flags: { let mut f = ServerFlags.clone(); f.extend(GlobalFlags.iter().cloned()); f },
     // serverMain is async in the Rust port; run it to completion from the (sync) cli action.
     Action: Some(Box::new(|ctx: &cli::Context| {
-        crate::vendor::util::block_on(serverMain(ctx))
+        s3lite_rt::block_on(serverMain(ctx))
     })),
     CustomHelpTemplate: r#"NAME:
   {{.HelpName}} - {{.Usage}}

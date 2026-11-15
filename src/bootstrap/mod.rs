@@ -24,7 +24,7 @@ fn install_panic_hook() {
         if std::env::var_os("RUST_BACKTRACE").is_none() {
             eprintln!("stack of the panic above:\n{backtrace}");
         }
-        crate::vendor::util::supervisor::note_panic_backtrace(backtrace);
+        s3lite_rt::supervisor::note_panic_backtrace(backtrace);
     }));
 }
 
@@ -32,7 +32,7 @@ fn install_panic_hook() {
 pub fn init_all() {
     INIT_ALL.call_once(|| {
         install_panic_hook();
-        crate::vendor::util::supervisor::set_log_sink(|msg| crate::internal::logger::Error("%s", &[&msg]));
+        s3lite_rt::supervisor::set_log_sink(|msg| crate::internal::logger::Error("%s", &[&msg]));
         // s3lite-config cannot see the logger (it sits above it): hand it the "log once" sink.
         crate::internal::config::install_hooks();
         // s3lite-http sits below the logger: hand its REST client the "log once" and event sinks.

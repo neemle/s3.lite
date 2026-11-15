@@ -10,7 +10,7 @@ use crate::vendor::net_http as http;
 use crate::vendor::os;
 use crate::vendor::sftp;
 use crate::vendor::ssh;
-use crate::vendor::sync::WaitGroup;
+use tokio_util::task::TaskTracker;
 use crate::madmin;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::credentials;
@@ -303,7 +303,7 @@ impl writerAt {
             err = w.w.Close().err();
         }
         w.buffer.lock().clear();
-        drop(w.wg.Wait()); // blocking wg.Wait(): the handle blocks until the counter reaches zero when dropped
+        s3lite_rt::close_and_wait(&w.upload);
         match err {
             Some(e) => Err(e),
             None => Ok(()),
@@ -314,7 +314,7 @@ impl writerAt {
 pub struct writerAt {
     pub w: io_PipeWriter,
     pub r: Arc<io_PipeReader>,
-    pub wg: Arc<WaitGroup>,
+    pub upload: TaskTracker, // tracks the one task that streams the pipe into PutObject
     pub buffer: PLMutex<HashMap<i64, Vec<u8>>>,
     pub err: PLMutex<Option<Error>>,
 

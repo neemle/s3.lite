@@ -314,7 +314,7 @@ pub fn bucketUsageMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
         Some(o) => o,
     };
 
-    let dataUsageInfo = match crate::vendor::util::block_on(loadDataUsageFromBackend(&GlobalContext, objLayer)) {
+    let dataUsageInfo = match s3lite_rt::block_on(loadDataUsageFromBackend(&GlobalContext, objLayer)) {
         Err(err) => return,
         Ok(d) => d,
     };
@@ -324,7 +324,7 @@ pub fn bucketUsageMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
     }
 
     for (bucket, usageInfo) in &dataUsageInfo.BucketsUsage {
-        let stat = crate::vendor::util::block_on(globalReplicationStats.load_full().unwrap().getLatestReplicationStats(bucket));
+        let stat = s3lite_rt::block_on(globalReplicationStats.load_full().unwrap().getLatestReplicationStats(bucket));
         // Total space used by bucket
         let _ = ch.send(constMetric(
             bucketNamespace, "usage", "size",

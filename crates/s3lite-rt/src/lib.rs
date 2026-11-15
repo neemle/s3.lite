@@ -1,13 +1,15 @@
-//! Shared sync->async bridge for the ported Go code.
-//! Go code calls blocking helpers from anywhere; in Rust `futures::executor::block_on` panics (EnterError) or
-//! deadlocks when called on a tokio worker. This runs the future on the current tokio runtime via
+//! Runtime helpers shared by the server crates: the sync->async bridge (`block_on`, `blocking`) and the
+//! supervised spawner for long-lived background loops (`supervisor`).
+//!
+//! Synchronous callbacks (std::io adapters, sync callback types, std::thread workers, Drop) must sometimes drive a
+//! future; `futures::executor::block_on` panics (EnterError) or deadlocks when called on a tokio worker. This runs the future on the current tokio runtime via
 //! `block_in_place` (multi-thread runtime) and never panics when called outside a runtime or on a
 //! `current_thread` runtime (see `block_on`).
 //!
 //! Policy: this bridge is for code that is *forced* to be synchronous (std::io::Read/Write adapters, sync
 //! callback types, std::thread workers, Drop). Code that already runs inside an `async fn` must `.await`
 //! instead; the classification of the remaining call sites lives in the DOS-79 block_on audit.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 
 use std::future::Future;
 use std::sync::Arc;
@@ -103,9 +105,16 @@ pub fn blocking<R>(f: impl FnOnce() -> R) -> R {
     }
 }
 
+/// Closes `tracker` and blocks the calling thread until every task and token of it is gone (the synchronous twin
+/// of `tracker.close(); tracker.wait().await`, for `Drop`/`Close` paths that cannot be async).
+pub fn close_and_wait(tracker: &tokio_util::task::TaskTracker) {
+    tracker.close();
+    block_on(tracker.wait());
+}
+
 #[cfg(test)]
 mod tests {
-    use super::block_on;
+    use super::{block_on, close_and_wait};
     use std::time::Duration;
 
     // A future that needs the tokio timer driver: proves the work really runs on the runtime.
@@ -132,6 +141,19 @@ mod tests {
             let on_thread = std::thread::spawn(|| block_on(slow_value(11))).join().unwrap();
             assert_eq!(on_thread, 11);
         });
+
+        // a tracker drains once its token is released, from a plain thread as well
+        let tracker = tokio_util::task::TaskTracker::new();
+        let token = tracker.token();
+        let waiter = {
+            let tracker = tracker.clone();
+            std::thread::spawn(move || close_and_wait(&tracker))
+        };
+        std::thread::sleep(Duration::from_millis(20));
+        assert!(!waiter.is_finished());
+        drop(token);
+        waiter.join().unwrap();
+        assert!(tracker.is_empty());
 
         // current_thread runtime: must not panic (block_in_place would).
         let ct = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();

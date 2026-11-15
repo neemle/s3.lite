@@ -814,7 +814,7 @@ pub struct g07PostSrcReader(pub Box<dyn io::Reader>);
 impl std::io::Read for g07PostSrcReader {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         let inner = &mut self.0;
-        let res = crate::vendor::util::block_on(inner.Read(buf));
+        let res = s3lite_rt::block_on(inner.Read(buf));
         match res {
             Ok(n) => Ok(n),
             Err(e) if io::IsEOF(&e) => Ok(0),

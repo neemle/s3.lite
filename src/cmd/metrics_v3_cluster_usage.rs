@@ -151,7 +151,7 @@ pub fn loadClusterUsageBucketMetrics(ctx: &Context, m: &mut MetricValues, c: &me
     m.Set(usageSinceLastUpdateSeconds, (crate::domain::kernel::gotime::Now() - dataUsageInfo.LastUpdate).to_std().unwrap_or_default().as_nanos() as f64, &[]);
 
     for (bucket, usage) in &dataUsageInfo.BucketsUsage {
-        let quota = match crate::vendor::util::block_on(globalBucketQuotaSys.Get(ctx, bucket)) {
+        let quota = match s3lite_rt::block_on(globalBucketQuotaSys.Get(ctx, bucket)) {
             Err(err) => {
                 // Log and continue if we are unable to retrieve metrics for this
                 // bucket.

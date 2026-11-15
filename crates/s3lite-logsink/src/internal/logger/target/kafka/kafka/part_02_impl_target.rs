@@ -8,7 +8,7 @@ use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 use crate::vendor::sarama;
 use crate::vendor::crypto_tls as tls;
-use crate::vendor::sync::WaitGroup;
+use tokio_util::task::TaskTracker;
 use crate::internal::ioutil as xioutil;
 use crate::internal::logger::target::loggertypes as types;
 use crate::internal::once;
@@ -102,14 +102,12 @@ impl Target {
 
     // Blocking worker (Go goroutine); run it via spawn_blocking.
     pub fn startKafkaLogger(self: &Arc<Self>) {
-        let logCh: Option<Receiver<Value>> = {
+        let (logCh, _tracked) = {
             let g = self.logCh.read();
-            let logCh = g.as_ref().map(|(_, rx)| rx.clone());
-            if logCh.is_some() {
-                // We are not allowed to add when logCh is nil
-                self.wg.Add(1);
-            }
-            logCh
+            let logCh: Option<Receiver<Value>> = g.as_ref().map(|(_, rx)| rx.clone());
+            // We are not allowed to track when logCh is nil
+            let tracked = logCh.is_some().then(|| self.tracker.token());
+            (logCh, tracked)
         };
 
         let logCh = match logCh {
@@ -123,8 +121,6 @@ impl Target {
             self.logEntry(entry);
         }
 
-        // defer h.wg.Done()
-        self.wg.Done();
     }
 
     pub fn logEntry(&self, entry: Value) {
@@ -305,7 +301,7 @@ impl Target {
         }
 
         // Wait for messages to be sent...
-        drop(self.wg.Wait()); // blocking wg.Wait(): the handle blocks until the counter reaches zero when dropped
+        s3lite_rt::close_and_wait(&self.tracker);
     }
 
     // Type - returns type of the target
@@ -330,7 +326,7 @@ pub fn New(config: Config) -> Arc<Target> {
         status: AtomicI32::new(statusOffline),
         totalMessages: AtomicI64::new(0),
         failedMessages: AtomicI64::new(0),
-        wg: WaitGroup::default(),
+        tracker: TaskTracker::new(),
         logCh: parking_lot::RwLock::new(Some(bounded::<Value>(config.QueueSize.max(0) as usize))),
         store: parking_lot::RwLock::new(None),
         storeCtxCancel: parking_lot::Mutex::new(None),

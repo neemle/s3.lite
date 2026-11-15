@@ -2,7 +2,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use crate::vendor::util::supervisor::spawn_supervised;
+use s3lite_rt::supervisor::spawn_supervised;
 
 use tokio::sync::mpsc;
 use once_cell::sync::Lazy;

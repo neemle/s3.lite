@@ -92,7 +92,7 @@ impl MetricsGroupV2 {
                             return Ok(vec![]);
                         }
                     }
-                    Ok(crate::vendor::util::block_on(read(GlobalContext.clone())))
+                    Ok(s3lite_rt::block_on(read(GlobalContext.clone())))
                 }
             }),
         ));

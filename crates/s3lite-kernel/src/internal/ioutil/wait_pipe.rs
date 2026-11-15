@@ -11,7 +11,7 @@ use std::sync::{Condvar, Mutex as StdMutex};
 // the worker's queue (including the LIFO slot, where `tokio::spawn` puts the task this wait may depend on) to
 // another thread; a plain Condvar wait would deadlock when the awaited task sits behind the blocked worker.
 fn blocking<R>(f: impl FnOnce() -> R) -> R {
-    s3lite_gostd::vendor::util::blocking(f)
+    s3lite_rt::blocking(f)
 }
 
 // sync_WaitGroup - stand-in for sync.WaitGroup

@@ -17,7 +17,7 @@ use crate::internal::config::heal;
 use crate::internal::event;
 use crate::internal::ioutil as xioutil;
 use crate::pkg::console;
-use crate::vendor::util::supervisor::spawn_supervised;
+use s3lite_rt::supervisor::spawn_supervised;
 use super::*;
 
  // Go stdlib errors: Is / Join
