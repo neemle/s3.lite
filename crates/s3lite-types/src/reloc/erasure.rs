@@ -1,6 +1,18 @@
 //! Relocation step: see `reloc/mod.rs`.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
+use digest::DynDigest;
+use s3lite_gostd::vendor::io;
+use s3lite_kernel::domain::kernel::global_context::GlobalContext;
+use s3lite_logger::internal::logger;
+use crate::reloc::replication::{
+    equals, replicationStatusesMap, versionPurgeStatusesMap, ReplicaStatus, ReplicaTimestamp, ReplicationReset,
+    ReplicationState, ReplicationStatus, ReplicationTimestamp,
+};
+use crate::reloc::reserved::{ReservedMetadataPrefix, ReservedMetadataPrefixLower};
+use const_format::concatcp;
+use s3lite_bucket_rules::internal::bucket::replication;
+use s3lite_kernel::domain::kernel::amztime;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as RawURLEncoding;
 use base64::Engine as _;
 use chrono::{TimeZone, Utc};
@@ -8,6 +20,7 @@ use once_cell::sync::Lazy;
 use s3lite_gostd::vendor::msgp;
 use s3lite_madmin as madmin;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 pub const tierFVID: &str = "tier-free-versionID";
@@ -261,5 +274,235 @@ impl WalkDirOptions {
             }
         }
         Ok(bts)
+    }
+}
+
+pub static xSrvHealing: Lazy<String> = Lazy::new(|| format!("{}{}", ReservedMetadataPrefix, "healing"));
+pub static xSrvDataMov: Lazy<String> = Lazy::new(|| format!("{}{}", ReservedMetadataPrefix, "data-mov"));
+
+
+// getInternalReplicationState fetches internal replication state from the map m
+pub fn getInternalReplicationState(m: &HashMap<String, String>) -> ReplicationState {
+    let mut d = ReplicationState::default();
+    for (k, v) in m.iter() {
+        if equals(k, &[&format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp)]) {
+            d.ReplicaTimeStamp = amztime::ParseReplicationTS(v).unwrap_or_default();
+        } else if equals(k, &[&format!("{}{}", ReservedMetadataPrefixLower, ReplicaTimestamp)]) {
+            d.ReplicaTimeStamp = amztime::ParseReplicationTS(v).unwrap_or_default();
+        } else if equals(k, &[&format!("{}{}", ReservedMetadataPrefixLower, ReplicaStatus)]) {
+            d.ReplicaStatus = replication::StatusType(v.clone());
+        } else if equals(k, &[&format!("{}{}", ReservedMetadataPrefixLower, ReplicationStatus)]) {
+            d.ReplicationStatusInternal = v.clone();
+            d.Targets = replicationStatusesMap(v);
+        } else if equals(k, &[VersionPurgeStatusKey]) {
+            d.VersionPurgeStatusInternal = v.clone();
+            d.PurgeTargets = versionPurgeStatusesMap(v);
+        } else if k.starts_with(&format!("{}{}", ReservedMetadataPrefixLower, ReplicationReset)) {
+            let arn = k.strip_prefix(&format!("{}-", format!("{}{}", ReservedMetadataPrefixLower, ReplicationReset))).unwrap_or(k);
+            d.ResetStatusesMap.insert(arn.to_string(), v.clone());
+        }
+    }
+    d
+}
+
+// VersionPurgeStatusKey denotes purge status in metadata
+pub const VersionPurgeStatusKey: &str = concatcp!(ReservedMetadataPrefixLower, "purgestatus");
+
+// magic HH-256 key as HH-256 hash of the first 100 decimals of π as utf-8 string with a zero key.
+pub static magicHighwayHash256Key: &[u8] = b"\x4b\xe7\x34\xfa\x8e\x23\x8a\xcd\x26\x3e\x83\xe6\xbb\x96\x85\x52\x04\x0f\x93\x5d\xa3\x9f\x44\x14\x97\xe0\x9d\x13\x22\xde\x36\xa0";
+
+/// HighwayHash-256 keyed with `magicHighwayHash256Key`; the sum is the four little endian u64 words
+/// (the on-disk bitrot contract, pinned by `bitrotSelfTest`).
+#[derive(Clone)]
+struct HighwayBitrot {
+    h: highway::HighwayHasher,
+}
+
+impl HighwayBitrot {
+    fn new() -> Self {
+        let mut words = [0u64; 4];
+        for (w, chunk) in words.iter_mut().zip(magicHighwayHash256Key.chunks_exact(8)) {
+            *w = u64::from_le_bytes(chunk.try_into().unwrap());
+        }
+        HighwayBitrot { h: highway::HighwayHasher::new(highway::Key(words)) }
+    }
+}
+
+impl DynDigest for HighwayBitrot {
+    fn update(&mut self, data: &[u8]) {
+        highway::HighwayHash::append(&mut self.h, data);
+    }
+    fn finalize_into(self, buf: &mut [u8]) -> std::result::Result<(), digest::InvalidBufferSize> {
+        let mut me = self;
+        me.finalize_into_reset(buf)
+    }
+    fn finalize_into_reset(&mut self, out: &mut [u8]) -> std::result::Result<(), digest::InvalidBufferSize> {
+        if out.len() != 32 {
+            return Err(digest::InvalidBufferSize);
+        }
+        for (chunk, w) in out.chunks_exact_mut(8).zip(highway::HighwayHash::finalize256(self.h.clone())) {
+            chunk.copy_from_slice(&w.to_le_bytes());
+        }
+        *self = HighwayBitrot::new();
+        Ok(())
+    }
+    fn reset(&mut self) {
+        *self = HighwayBitrot::new();
+    }
+    fn output_size(&self) -> usize {
+        32
+    }
+    fn box_clone(&self) -> Box<dyn DynDigest> {
+        Box::new(self.clone())
+    }
+}
+
+/// BitrotHash is the streaming checksum of one bitrot algorithm. `Sum` leaves the running state untouched; the
+/// block size is only needed by the bitrot self test.
+pub struct BitrotHash {
+    digest: Box<dyn DynDigest + Send>,
+    blockSize: usize,
+}
+
+impl BitrotHash {
+    fn new(digest: Box<dyn DynDigest + Send>, blockSize: usize) -> Self {
+        BitrotHash { digest, blockSize }
+    }
+
+    /// Write adds more data to the running hash. It never fails.
+    pub fn Write(&mut self, p: &[u8]) -> Result<usize> {
+        self.digest.update(p);
+        Ok(p.len())
+    }
+
+    /// Sum appends the current hash to b and returns the resulting slice.
+    pub fn Sum(&self, b: &[u8]) -> Vec<u8> {
+        let mut out = b.to_vec();
+        out.extend_from_slice(&self.digest.box_clone().finalize());
+        out
+    }
+
+    pub fn Reset(&mut self) {
+        self.digest.reset();
+    }
+
+    pub fn Size(&self) -> usize {
+        self.digest.output_size()
+    }
+
+    pub fn BlockSize(&self) -> usize {
+        self.blockSize
+    }
+}
+
+// The hash is an io.Writer, so it can be the destination of io::Copy.
+#[async_trait::async_trait]
+impl io::Writer for BitrotHash {
+    async fn Write(&mut self, p: &[u8]) -> Result<usize> {
+        BitrotHash::Write(self, p)
+    }
+}
+
+pub static bitrotAlgorithms: Lazy<HashMap<BitrotAlgorithm, &'static str>> = Lazy::new(|| {
+    let mut m = HashMap::new();
+    m.insert(SHA256, "sha256");
+    m.insert(BLAKE2b512, "blake2b");
+    m.insert(HighwayHash256, "highwayhash256");
+    m.insert(HighwayHash256S, "highwayhash256S");
+    m
+});
+
+impl BitrotAlgorithm {
+    // New returns a new hash.Hash calculating the given bitrot algorithm.
+    pub fn New(&self) -> BitrotHash {
+        let a = *self;
+        if a == SHA256 {
+            BitrotHash::new(Box::new(sha2::Sha256::default()), 64)
+        } else if a == BLAKE2b512 {
+            BitrotHash::new(Box::new(blake2::Blake2b512::default()), 128)
+        } else if a == HighwayHash256 {
+            BitrotHash::new(Box::new(HighwayBitrot::new()), 32)
+        } else if a == HighwayHash256S {
+            BitrotHash::new(Box::new(HighwayBitrot::new()), 32)
+        } else {
+            logger::CriticalIf(&GlobalContext, Some(anyhow!("Unsupported bitrot algorithm")), &[]);
+            unreachable!() // Go returns nil here
+        }
+    }
+
+    // Available reports whether the given algorithm is available.
+    pub fn Available(&self) -> bool {
+        bitrotAlgorithms.contains_key(self)
+    }
+
+    // String returns the string identifier for a given bitrot algorithm.
+    // If the algorithm is not supported String panics.
+    pub fn String(&self) -> String {
+        match bitrotAlgorithms.get(self) {
+            Some(name) => name.to_string(),
+            None => {
+                logger::CriticalIf(&GlobalContext, Some(anyhow!("Unsupported bitrot algorithm")), &[]);
+                String::new()
+            }
+        }
+    }
+}
+
+impl std::fmt::Display for BitrotAlgorithm {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.String())
+    }
+}
+
+// NewBitrotVerifier returns a new BitrotVerifier implementing the given algorithm.
+pub fn NewBitrotVerifier(algorithm: BitrotAlgorithm, checksum: Vec<u8>) -> BitrotVerifier {
+    BitrotVerifier { algorithm: algorithm, sum: checksum }
+}
+
+// BitrotVerifier can be used to verify protected data.
+#[derive(Clone, Debug, Default)]
+pub struct BitrotVerifier {
+    pub algorithm: BitrotAlgorithm,
+    pub sum: Vec<u8>,
+}
+
+// BitrotAlgorithmFromString returns a bitrot algorithm from the given string representation.
+// It returns 0 if the string representation does not match any supported algorithm.
+// The zero value of a bitrot algorithm is never supported.
+pub fn BitrotAlgorithmFromString(s: &str) -> BitrotAlgorithm {
+    let a = BitrotAlgorithm::default();
+    for (alg, name) in bitrotAlgorithms.iter() {
+        if *name == s {
+            return *alg;
+        }
+    }
+    a
+}
+
+/// BitrotAlgorithm specifies a algorithm used for bitrot protection.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct BitrotAlgorithm(pub u32);
+
+// SHA256 represents the SHA-256 hash function
+pub const SHA256: BitrotAlgorithm = BitrotAlgorithm(1 + 0);
+// HighwayHash256 represents the HighwayHash-256 hash function
+pub const HighwayHash256: BitrotAlgorithm = BitrotAlgorithm(1 + 1);
+// HighwayHash256S represents the Streaming HighwayHash-256 hash function
+pub const HighwayHash256S: BitrotAlgorithm = BitrotAlgorithm(1 + 2);
+// BLAKE2b512 represents the BLAKE2b-512 hash function
+pub const BLAKE2b512: BitrotAlgorithm = BitrotAlgorithm(1 + 3);
+
+// DefaultBitrotAlgorithm is the default algorithm used for bitrot protection.
+pub const DefaultBitrotAlgorithm: BitrotAlgorithm = HighwayHash256S;
+
+impl BitrotAlgorithm {
+    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(msgp::AppendUint(b, self.0 as u64))
+    }
+
+    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+        let (v, rest) = msgp::Wrap(msgp::ReadUintBytes(bts), &[])?;
+        self.0 = v as u32;
+        Ok(rest)
     }
 }

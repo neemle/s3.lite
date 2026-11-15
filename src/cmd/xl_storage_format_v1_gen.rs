@@ -6,17 +6,7 @@
 use super::*;
 use crate::prelude::*;
 
-impl BitrotAlgorithm {
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        Ok(msgp::AppendUint(b, self.0 as u64))
-    }
-
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        let (v, rest) = msgp::Wrap(msgp::ReadUintBytes(bts), &[])?;
-        self.0 = v as u32;
-        Ok(rest)
-    }
-}
+// BitrotAlgorithm's msgp codec lives with the type (s3lite-types reloc::erasure).
 
 impl ChecksumInfo {
     pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {

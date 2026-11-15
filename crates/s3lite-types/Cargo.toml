@@ -27,12 +27,16 @@ base64 = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
 const_format = { workspace = true }
 crc32fast = { workspace = true }
+digest = { workspace = true }
 futures = { workspace = true }
 async-trait = { workspace = true }
 if-addrs = { workspace = true }
 once_cell = { workspace = true }
 rand = { workspace = true }
+blake2 = { workspace = true }
 hex = { workspace = true }
+highway = { workspace = true }
+sha2 = { workspace = true }
 serde = { workspace = true, features = ["derive", "rc"] }
 serde-big-array = { workspace = true }
 regex = { workspace = true }

@@ -157,21 +157,7 @@ impl ErasureInfo {
     }
 }
 
-/// BitrotAlgorithm specifies a algorithm used for bitrot protection.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub struct BitrotAlgorithm(pub u32);
-
-// SHA256 represents the SHA-256 hash function
-pub const SHA256: BitrotAlgorithm = BitrotAlgorithm(1 + 0);
-// HighwayHash256 represents the HighwayHash-256 hash function
-pub const HighwayHash256: BitrotAlgorithm = BitrotAlgorithm(1 + 1);
-// HighwayHash256S represents the Streaming HighwayHash-256 hash function
-pub const HighwayHash256S: BitrotAlgorithm = BitrotAlgorithm(1 + 2);
-// BLAKE2b512 represents the BLAKE2b-512 hash function
-pub const BLAKE2b512: BitrotAlgorithm = BitrotAlgorithm(1 + 3);
-
-// DefaultBitrotAlgorithm is the default algorithm used for bitrot protection.
-pub const DefaultBitrotAlgorithm: BitrotAlgorithm = HighwayHash256S;
+pub use s3lite_types::reloc::erasure::{BitrotAlgorithm, DefaultBitrotAlgorithm, BLAKE2b512, HighwayHash256, HighwayHash256S, SHA256};
 
 /// ObjectPartInfo Info of each part kept in the multipart metadata
 /// file after CompleteMultipartUpload() is called.

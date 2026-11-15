@@ -118,8 +118,7 @@ impl FileInfo {
     }
 }
 
-// VersionPurgeStatusKey denotes purge status in metadata
-pub const VersionPurgeStatusKey: &str = concatcp!(ReservedMetadataPrefixLower, "purgestatus");
+pub use s3lite_types::reloc::erasure::VersionPurgeStatusKey;
 
 // newFileInfo - initializes new FileInfo, allocates a fresh erasure info.
 pub fn newFileInfo(object: &str, dataBlocks: isize, parityBlocks: isize) -> FileInfo {

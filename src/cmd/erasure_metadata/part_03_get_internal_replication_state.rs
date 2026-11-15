@@ -12,27 +12,4 @@ use crate::internal::hash::sha256;
 use crate::internal::http as xhttp;
 use crate::pkg::sync::errgroup;
 use super::*;
-
-// getInternalReplicationState fetches internal replication state from the map m
-pub fn getInternalReplicationState(m: &HashMap<String, String>) -> ReplicationState {
-    let mut d = ReplicationState::default();
-    for (k, v) in m.iter() {
-        if equals(k, &[&format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp)]) {
-            d.ReplicaTimeStamp = amztime::ParseReplicationTS(v).unwrap_or_default();
-        } else if equals(k, &[&format!("{}{}", ReservedMetadataPrefixLower, ReplicaTimestamp)]) {
-            d.ReplicaTimeStamp = amztime::ParseReplicationTS(v).unwrap_or_default();
-        } else if equals(k, &[&format!("{}{}", ReservedMetadataPrefixLower, ReplicaStatus)]) {
-            d.ReplicaStatus = replication::StatusType(v.clone());
-        } else if equals(k, &[&format!("{}{}", ReservedMetadataPrefixLower, ReplicationStatus)]) {
-            d.ReplicationStatusInternal = v.clone();
-            d.Targets = replicationStatusesMap(v);
-        } else if equals(k, &[VersionPurgeStatusKey]) {
-            d.VersionPurgeStatusInternal = v.clone();
-            d.PurgeTargets = versionPurgeStatusesMap(v);
-        } else if k.starts_with(&format!("{}{}", ReservedMetadataPrefixLower, ReplicationReset)) {
-            let arn = k.strip_prefix(&format!("{}-", format!("{}{}", ReservedMetadataPrefixLower, ReplicationReset))).unwrap_or(k);
-            d.ResetStatusesMap.insert(arn.to_string(), v.clone());
-        }
-    }
-    d
-}
+pub use s3lite_types::reloc::erasure::getInternalReplicationState;

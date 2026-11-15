@@ -229,8 +229,7 @@ pub fn shouldHealObjectOnDisk(erErr: Option<&Error>, partsErrs: &[i32], meta: &F
     (false, false, erErr.map(|e| OwnedErr(&e)))
 }
 
-pub static xSrvHealing: Lazy<String> = Lazy::new(|| format!("{}{}", ReservedMetadataPrefix, "healing"));
-pub static xSrvDataMov: Lazy<String> = Lazy::new(|| format!("{}{}", ReservedMetadataPrefix, "data-mov"));
+pub use s3lite_types::reloc::erasure::{xSrvDataMov, xSrvHealing};
 
 impl FileInfo {
     // SetHealing marks object (version) as being healed.
