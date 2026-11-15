@@ -60,7 +60,7 @@ L01 ## .* ## MinIO, Inc\. ## "Copyright (c) 2015-20xx MinIO, Inc." notices and t
 L02 ## ^(?:NOTICE|LICENSE|web/(?:NOTICE|LICENSE|CREDITS|SOURCE\.txt))$ ## (?i:minio|silo) ## attribution files, whole file allowed
 
 # ---------------------------------------------------------------- EXEMPT: not scanned
-EXEMPT ## ^(?:crates/s3lite-(?:kernel|auth)/)?tests/fixtures/go_(?:oracle|legacy|xml|pkgdiff|iam|jwtclaims)/[^/]+\.json$ ## - ## recorded output of the Go reference build (golden vectors and manifests), bit-identical by design
+EXEMPT ## ^(?:crates/s3lite-kernel/)?tests/fixtures/go_(?:oracle|legacy|xml|pkgdiff|iam|jwtclaims)/[^/]+\.json$ ## - ## recorded output of the Go reference build (golden vectors and manifests), bit-identical by design
 EXEMPT ## ^go-src/ ## - ## git-ignored Go reference tree
 EXEMPT ## ^scripts/(?:go_oracle/go|go_policy|sftp_diff/admtool)/.*\.go$ ## - ## Go programs compiled against go-src: they name its identifiers, packages and json tags
 EXEMPT ## ^(?:\.git|\.check|target[A-Za-z0-9_]*|node_modules|web/ng/\.angular)/ ## - ## build output and tool state
