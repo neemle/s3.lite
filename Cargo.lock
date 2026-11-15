@@ -5075,6 +5075,7 @@ dependencies = [
  "s3lite-kernel",
  "s3lite-ldap",
  "s3lite-logger",
+ "s3lite-logsink",
  "s3lite-madmin",
  "s3lite-policy",
  "s3lite-s3client",
@@ -5406,6 +5407,32 @@ dependencies = [
  "tokio",
  "tokio-util",
  "uuid",
+]
+
+[[package]]
+name = "s3lite-logsink"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "base64 0.22.1",
+ "bytes",
+ "chrono",
+ "crossbeam-channel",
+ "once_cell",
+ "parking_lot 0.12.5",
+ "s3lite-config",
+ "s3lite-gostd",
+ "s3lite-kernel",
+ "s3lite-logger",
+ "s3lite-madmin",
+ "s3lite-testkit",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
+ "tokio-util",
+ "url",
 ]
 
 [[package]]

@@ -8,7 +8,6 @@ use crossbeam_channel::{bounded, select, tick, Receiver, Sender, TryRecvError, T
 use once_cell::sync::Lazy;
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
-use crate::internal::http as xhttp;
 use crate::internal::ioutil as xioutil;
 use crate::internal::logger::target::loggertypes as types;
 use crate::internal::once;
@@ -39,9 +38,13 @@ impl Target {
 
         // globalBuffer is always created or adjusted
         // before this method is launched.
+        // The first target of a name has no global buffer (only a re-configuration creates one, see
+        // CreateOrAdjustGlobalBuffer): Go then selects on a nil channel, which never fires. A channel that is never
+        // written to (its sender stays alive here) does the same.
+        let neverWritten: LogChan = bounded(0);
         let globalBuffer: LogChan = {
             let _l = logChLock.lock();
-            logChBuffers.lock().get(&name).cloned().unwrap()
+            logChBuffers.lock().get(&name).cloned().unwrap_or_else(|| neverWritten.clone())
         };
 
         {

@@ -1,21 +1,10 @@
-//! Go package `internal/logger`. The facade, registry, audit and request-info core live in crate `s3lite-logger`
-//! (re-exported here under the old paths); the sinks and their configuration (`config`, `help`, `legacy`, `targets`,
-//! `target::{console,http,kafka,testlogger}`) are still modules of this crate until `s3lite-logsink` takes them.
+//! Go package `internal/logger`. The facade, registry, audit and request-info core live in crate `s3lite-logger`, the
+//! sinks (console, http, kafka, test) and their configuration (`config`, `help`, `legacy`, `targets`) in crate
+//! `s3lite-logsink`; `s3lite_logsink::internal::logger` re-exports the core, so this one glob keeps every old path
+//! (`logger::LogIf`, `logger::target::http::New`, `logger::Config`, ...) alive.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 
-pub use s3lite_logger::internal::logger::*;
-pub mod message {
-    pub use s3lite_logger::internal::logger::message::*;
-}
-pub mod target;
-mod config;
-pub use config::*;
-mod help;
-pub use help::*;
-mod legacy;
-pub use legacy::*;
-mod targets;
-pub use targets::*;
+pub use s3lite_logsink::internal::logger::*;
 
 /// s3lite-logger cannot see the HTTP layer (it sits beside it): hand it the deployment ID, source IP and response
 /// statistics readers (called once from `bootstrap::init_all`).

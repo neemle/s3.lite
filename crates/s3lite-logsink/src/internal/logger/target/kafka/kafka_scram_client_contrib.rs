@@ -5,7 +5,6 @@ use crate::prelude::*;
 
 use crate::vendor::sarama;
 use crate::vendor::scram;
-use crate::internal::hash::sha256;
 
 pub fn initScramClient(cfg: &Config, config: &mut sarama::Config) {
     match cfg.SASL.Mechanism.to_lowercase().as_str() {
