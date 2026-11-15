@@ -18,18 +18,25 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::mpsc::{Receiver, Sender};
 use super::*;
 
+// streamState holds the variables captured by the closures in streamMetadataParts.
+pub(super) struct streamState {
+    pub(super) retries: i32,
+    pub(super) lastStateCheck: Option<std::time::Instant>,
+    pub(super) nextProbeDisk: usize,
+}
+
 impl erasureObjects {
     pub async fn streamMetadataParts(&self, ctx: &Ctx, o: listPathOptions) -> (metaCacheEntriesSorted, Option<Error>) {
         let er = self;
         let mut entries = metaCacheEntriesSorted::default();
-        let rpc = globalNotificationSys.restClientFromHash(&pathJoin(&[&o.Bucket, &o.Prefix]));
+        let rpc = metacachePeer(globalNotificationSys.restClientFromHash(&pathJoin(&[&o.Bucket, &o.Prefix])));
 
         const retryDelay: Duration = Duration::from_millis(50);
         const retryDelay250: Duration = Duration::from_millis(250);
         let mut st = streamState { retries: 0, lastStateCheck: None, nextProbeDisk: 0 };
 
         // retryWait (closure in Go)
-        async fn retryWait(st: &mut streamState, ctx: &Ctx, o: &listPathOptions, rpc: &Option<Arc<peerRESTClient>>) -> Result<()> {
+        async fn retryWait(st: &mut streamState, ctx: &Ctx, o: &listPathOptions, rpc: &MetacachePeerRef) -> Result<()> {
             if contextCanceled(ctx) {
                 return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
             }

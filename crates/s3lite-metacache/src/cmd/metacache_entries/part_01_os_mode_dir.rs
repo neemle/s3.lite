@@ -10,6 +10,10 @@ use super::*;
 // os.ModeDir
 pub(super) const os_ModeDir: u32 = 1u32 << 31;
 
+// ListingSet is the handle of the set that produced an unresolved walk entry. The cache only tests it for presence;
+// the engine that created it (`erasureObjects`) downcasts it back with `Arc::downcast`.
+pub type ListingSet = Arc<dyn std::any::Any + Send + Sync>;
+
 // metaCacheEntry is an object or a directory within an unknown bucket.
 #[derive(Clone, Default)]
 pub struct metaCacheEntry {
@@ -21,7 +25,8 @@ pub struct metaCacheEntry {
 
     // listingSet marks an eligible unresolved walk entry. It is consumed by the
     // pool merger before any cache serialization or downstream filtering.
-    pub listingSet: Option<Arc<erasureObjects>>,
+    // The engine's erasure set is opaque to the cache (an `Arc<erasureObjects>` in the root crate, see [`ListingSet`]).
+    pub listingSet: Option<ListingSet>,
 
     // cached contains the metadata if decoded.
     pub cached: Option<Box<xlMetaV2>>,

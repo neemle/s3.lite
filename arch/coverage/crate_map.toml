@@ -157,6 +157,11 @@ wave = "W4"
 status = "extracted"
 paths = []
 
+[crates.s3lite-metacache]
+wave = "W4"
+status = "extracted"
+paths = []
+
 # ----------------------------------------------------------------------------- not extracted yet (W3..W4)
 [crates.s3lite-types]
 wave = "W3"
@@ -176,7 +181,7 @@ paths = ["src/cmd/xl_storage*", "src/cmd/os_dirent*"]
 [crates.s3lite-erasure]
 wave = "W4"
 status = "provisional"
-paths = ["src/cmd/erasure*", "src/cmd/metacache*", "src/cmd/bitrot*", "src/cmd/format_erasure*"]
+paths = ["src/cmd/erasure*", "src/cmd/metacache_server_pool", "src/cmd/metacache_set", "src/cmd/metacache_walk*", "src/cmd/bitrot*", "src/cmd/format_erasure*"]
 
 [crates.s3lite-console]
 wave = "W4"

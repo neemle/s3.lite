@@ -563,11 +563,22 @@ modules = [
   "cmd::erasure_server_pool_locks", "cmd::erasure_server_pool_migration",
   "cmd::erasure_server_pool_rebalance", "cmd::erasure_server_pool_rebalance_gen",
   "cmd::erasure_server_pool_tier_ownership", "cmd::erasure_sets", "cmd::erasure_utils",
-  "cmd::erasure_version_purge", "cmd::format_erasure", "cmd::metacache", "cmd::metacache_bucket",
-  "cmd::metacache_entries", "cmd::metacache_gen", "cmd::metacache_manager", "cmd::metacache_marker",
-  "cmd::metacache_server_pool", "cmd::metacache_set", "cmd::metacache_set_gen", "cmd::metacache_stream",
+  "cmd::erasure_version_purge", "cmd::format_erasure", "cmd::metacache_server_pool", "cmd::metacache_set",
   "cmd::metacache_walk", "cmd::metacache_walk_gen", "cmd::prepare_storage", "cmd::rebalancemetric_string",
   "cmd::rebalstatus_string",
+]
+
+# The listing cache (W4): data half of the listing engine, below the erasure engine. The root stems `metacache_set`
+# (impl erasureObjects: listPath, streamMetadataParts, saveMetaCacheStream; its data parts live in the crate) and
+# `metacache_server_pool` (impl erasureServerPools) stay with the engine; `metacache_walk` is `impl xlStorage` (goes with
+# xl-storage).
+[crates.s3lite-metacache]
+zone = "infra"
+cargo = "s3lite-metacache"
+description = "object-listing cache: list options and markers, sorted entries and k-way merge, msgp cache stream, bucket cache index and manager"
+modules = [
+  "cmd::metacache", "cmd::metacache_bucket", "cmd::metacache_entries", "cmd::metacache_gen",
+  "cmd::metacache_manager", "cmd::metacache_marker", "cmd::metacache_set_gen", "cmd::metacache_stream",
 ]
 
 [crates.s3lite-rpc-client]
@@ -575,8 +586,8 @@ zone = "outbound"
 cargo = "s3lite-rpc-client"
 description = "remote StorageAPI/NetLocker, PeerClient, PeerS3Client, bootstrap client"
 modules = [
-  "cmd::lock_rest_client", "cmd::peer_rest_client", "cmd::peer_s3_client", "cmd::storage_rest_client",
-  "internal::rest",
+  "cmd::lock_rest_client", "cmd::metacache_peer", "cmd::peer_rest_client", "cmd::peer_s3_client",
+  "cmd::storage_rest_client", "internal::rest",
 ]
 
 [crates.s3lite-adapter-iam-store]
@@ -1040,9 +1051,8 @@ logic = [
   "cmd::erasure_server_pool_delete_all", "cmd::erasure_server_pool_lifecycle",
   "cmd::erasure_server_pool_locks", "cmd::erasure_server_pool_migration",
   "cmd::erasure_server_pool_rebalance", "cmd::erasure_server_pool_tier_ownership", "cmd::erasure_utils",
-  "cmd::erasure_version_purge", "cmd::metacache", "cmd::metacache_bucket", "cmd::metacache_entries",
-  "cmd::metacache_manager", "cmd::metacache_marker", "cmd::metacache_server_pool", "cmd::metacache_set",
-  "cmd::metacache_stream", "cmd::metacache_walk", "cmd::rebalancemetric_string", "cmd::rebalstatus_string",
+  "cmd::erasure_version_purge", "cmd::metacache_server_pool", "cmd::metacache_set",
+  "cmd::metacache_walk", "cmd::rebalancemetric_string", "cmd::rebalstatus_string",
 ]
 persistence = [
   "cmd::erasure_sets", "cmd::format_erasure", "cmd::prepare_storage",
@@ -1079,7 +1089,9 @@ presentation = [
   "cmd::storage_rest_client", "cmd::lock_rest_client", "cmd::peer_rest_client", "cmd::peer_s3_client",
 ]
 validation = []
-logic = []
+logic = [
+  "cmd::metacache_peer",
+]
 persistence = [
   "internal::rest",
 ]
@@ -1106,6 +1118,7 @@ s3lite-heal = "single module"
 s3lite-web = "single module; infra"
 s3lite-http = "single module; infra"
 s3lite-rpc-proto = "single module; messages only"
+s3lite-metacache = "single module; listing cache engine"
 s3lite-metrics-api = "single module"
 s3lite-health-api = "single module"
 s3lite-gateway-ftp = "single module"
@@ -1389,7 +1402,7 @@ R2 = ["s3lite-policy", "s3lite-ldap", "s3lite-auth", "s3lite-config", "s3lite-ds
 R3 = ["s3lite-http", "s3lite-logger", "s3lite-hash", "s3lite-s3select"]
 R4 = ["s3lite-logsink", "s3lite-crypto", "s3lite-bucket-rules", "s3lite-etcd", "s3lite-idp", "s3lite-notify"]
 R5 = ["s3lite-types", "s3lite-ports", "s3lite-rpc-proto"]
-R6 = ["s3lite-xl-storage", "s3lite-grid", "s3lite-rpc-client", "s3lite-erasure"]
+R6 = ["s3lite-metacache", "s3lite-xl-storage", "s3lite-grid", "s3lite-rpc-client", "s3lite-erasure"]
 R7 = ["s3lite-services", "s3lite-iam", "s3lite-bucket-meta", "s3lite-notify-svc", "s3lite-replication", "s3lite-site-repl", "s3lite-ilm", "s3lite-tier", "s3lite-scanner", "s3lite-heal", "s3lite-batch", "s3lite-cluster", "s3lite-telemetry", "s3lite-objsvc"]
 R8 = ["s3lite-api", "s3lite-web", "s3lite-s3-api", "s3lite-admin-api", "s3lite-sts-api", "s3lite-internode-api", "s3lite-metrics-api", "s3lite-health-api", "s3lite-gateway", "s3lite-console"]
 R9 = ["s3lite"]

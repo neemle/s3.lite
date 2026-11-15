@@ -124,21 +124,12 @@ impl std::fmt::Display for listPathOptions {
 
 impl listPathOptions {
     pub async fn setBucketMeta(&mut self, ctx: &Ctx) {
-        let lc = globalLifecycleSys.Get(&self.Bucket).await.ok().map(Arc::new);
-        let vc = globalBucketVersioningSys.Get(&self.Bucket).await.ok();
-
-        // Check if bucket is object locked.
-        let rcfg = globalBucketObjectLockSys.Get(&self.Bucket).await.ok();
-        let replCfg = globalBucketMetadataSys.GetReplicationConfig(ctx, &self.Bucket).await.ok().map(|r| (*r.0).clone());
-        let tgts = globalBucketTargetSys.ListBucketTargets(ctx, &self.Bucket).ok();
-        self.Lifecycle = lc;
-        self.Versioning = vc;
-        self.Replication = replicationConfig {
-            Config: replCfg,
-            remotes: tgts,
-            ..Default::default()
-        };
-        self.Retention = rcfg.unwrap_or_default();
+        // The lifecycle, versioning, object-lock (retention) and replication configuration of the bucket, from the env.
+        let meta = env().bucket_listing_meta(ctx, &self.Bucket).await;
+        self.Lifecycle = meta.lifecycle;
+        self.Versioning = meta.versioning;
+        self.Replication = meta.replication;
+        self.Retention = meta.retention;
     }
 
     // newMetacache constructs a new metacache from the options.
@@ -161,13 +152,13 @@ impl listPathOptions {
     }
 
     pub fn debugf(&self, format: &str, data: &[&dyn std::fmt::Display]) {
-        if *serverDebugLog {
+        if env().debug_log() {
             console::Debugf_(&(format.to_string() + "\n"), data);
         }
     }
 
     pub fn debugln(&self, data: &[&dyn std::fmt::Display]) {
-        if *serverDebugLog {
+        if env().debug_log() {
             console::Debugln(data);
         }
     }
@@ -198,7 +189,7 @@ impl listPathOptions {
             return true;
         }
         if o.Lifecycle.is_some() || o.Replication.Config.is_some() {
-            return triggerExpiryAndRepl(ctx, o, entry);
+            return env().trigger_expiry_and_repl(ctx, o, entry);
         }
         false
     }
@@ -331,10 +322,10 @@ impl listPathOptions {
     }
 
     // updateMetacacheListing will update the metacache listing.
-    pub async fn updateMetacacheListing(&self, m: metacache, rpc: &Option<Arc<peerRESTClient>>) -> Result<metacache> {
+    pub async fn updateMetacacheListing(&self, m: metacache, rpc: &MetacachePeerRef) -> Result<metacache> {
         match rpc {
             None => localMetacacheMgr.updateCacheEntry(m).await,
-            Some(rpc) => peerRESTClient::UpdateMetacacheListing(Some(rpc.as_ref()), &Ctx::background(), m).await,
+            Some(rpc) => rpc.UpdateMetacacheListing(&Ctx::background(), m).await,
         }
     }
 }

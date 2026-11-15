@@ -5079,6 +5079,7 @@ dependencies = [
  "s3lite-logger",
  "s3lite-logsink",
  "s3lite-madmin",
+ "s3lite-metacache",
  "s3lite-notify",
  "s3lite-policy",
  "s3lite-ports",
@@ -5701,6 +5702,44 @@ dependencies = [
  "tokio",
  "tokio-util",
  "url",
+]
+
+[[package]]
+name = "s3lite-metacache"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "base64 0.22.1",
+ "bytes",
+ "chrono",
+ "futures",
+ "once_cell",
+ "parking_lot 0.12.5",
+ "rand 0.8.8",
+ "rmp",
+ "rmpv",
+ "s3lite-bucket-rules",
+ "s3lite-config",
+ "s3lite-crypto",
+ "s3lite-ctx",
+ "s3lite-errkit",
+ "s3lite-gostd",
+ "s3lite-hash",
+ "s3lite-http",
+ "s3lite-kernel",
+ "s3lite-logger",
+ "s3lite-madmin",
+ "s3lite-ports",
+ "s3lite-rt",
+ "s3lite-s3client",
+ "s3lite-testkit",
+ "s3lite-types",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-util",
+ "uuid",
 ]
 
 [[package]]

@@ -155,7 +155,7 @@ pub async fn mergeEntryChannelsWithResolver<'r>(
                 if !dirMatches {
                     // We have an object `name` or 'name/' and a directory `name/`.
                     if top[otherIdx].as_ref().unwrap().isDir() {
-                        if *serverDebugLog {
+                        if env().debug_log() {
                             console::Debugln(&["mergeEntryChannels: discarding directory", &other_name, "for object", &best_name]);
                         }
                         // A pending object can resolve to absence. Keep the
@@ -164,7 +164,7 @@ pub async fn mergeEntryChannelsWithResolver<'r>(
                         continue;
                     }
                     // Replace directory with object.
-                    if *serverDebugLog {
+                    if env().debug_log() {
                         console::Debugln(&["mergeEntryChannels: discarding directory", &best_name, "for object", &other_name]);
                     }
                     toMerge.clear();
@@ -291,7 +291,7 @@ pub async fn mergeEntryChannelsWithResolver<'r>(
                     last = best_name.clone();
                 }
             }
-        } else if *serverDebugLog {
+        } else if env().debug_log() {
             console::Debugln(&["mergeEntryChannels: discarding duplicate", &best_name, "<=", &last]);
         }
         // Replace entry we just sent.

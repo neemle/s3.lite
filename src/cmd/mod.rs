@@ -362,6 +362,8 @@ mod metacache_marker;
 pub use metacache_marker::*;
 mod metacache_server_pool;
 pub use metacache_server_pool::*;
+mod metacache_peer;
+pub use metacache_peer::*;
 mod metacache_set;
 pub use metacache_set::*;
 mod metacache_set_gen;

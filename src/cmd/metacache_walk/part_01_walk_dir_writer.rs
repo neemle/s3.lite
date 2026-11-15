@@ -19,8 +19,7 @@ use super::*;
 
 
 
-// TODO(port): Go io.Writer is mapped to an owned boxed AsyncWrite so the metacache writer task can own it.
-pub type WalkDirWriter = Box<dyn tokio::io::AsyncWrite + Unpin + Send>;
+// WalkDirWriter (a boxed AsyncWrite) moved to s3lite-metacache with the stream writer that consumes it.
 
 //go:generate msgp -file $GOFILE
 

@@ -213,9 +213,4 @@ impl crate::vendor::io::Writer for PipeWriter {
     fn as_any_mut(&mut self) -> &mut dyn std::any::Any { self }
 }
 
-// streamState holds the variables captured by the closures in streamMetadataParts.
-pub(super) struct streamState {
-    pub(super) retries: i32,
-    pub(super) lastStateCheck: Option<std::time::Instant>,
-    pub(super) nextProbeDisk: usize,
-}
+// (streamState, the closure state of streamMetadataParts, moved to the root with the erasureObjects half of this file.)

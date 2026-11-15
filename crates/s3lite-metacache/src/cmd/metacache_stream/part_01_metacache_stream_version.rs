@@ -3,6 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use crate::vendor::errors;
 use crate::vendor::io;
+use crate::vendor::s2;
 use crate::internal::bpool;
 use crate::internal::ioutil as xioutil;
 use futures::future::BoxFuture;
@@ -67,6 +68,24 @@ pub(super) fn mcs_vre(e: rmp::decode::ValueReadError) -> Error {
 pub(super) fn mcs_vwe(e: rmp::encode::ValueWriteError) -> Error {
     anyhow!(e.to_string())
 }
+
+// S2 streams outside object data (persisted listings / metacache streams, cmd/metacache-stream.go) go
+// through the same codec; these aliases and constructors keep vendor::s2 referenced from one place.
+pub type S2StreamWriter = s2::Writer;
+pub type S2StreamReader<R> = s2::ReaderSync<R>;
+
+// newS2StreamWriter is s2.NewWriter(w, s2.WriterBlockSize(blockSize), s2.WriterConcurrency(2)).
+pub fn newS2StreamWriter<W: io::Writer + 'static>(w: W, blockSize: usize) -> S2StreamWriter {
+    s2::NewWriter(w, vec![s2::WriterBlockSize(blockSize), s2::WriterConcurrency(2)])
+}
+
+// newS2StreamReader is s2.NewReader(r) over a blocking reader.
+pub fn newS2StreamReader<R: std::io::Read>(r: R) -> S2StreamReader<R> {
+    s2::NewReaderSync(r)
+}
+
+// TODO(port): Go io.Writer is mapped to an owned boxed AsyncWrite so the metacache writer task can own it.
+pub type WalkDirWriter = Box<dyn tokio::io::AsyncWrite + Unpin + Send>;
 
 // bytesBufferWriter is a shared in-memory io.Writer (stand-in for bytebufferpool.ByteBuffer as writer).
 #[derive(Clone, Default)]

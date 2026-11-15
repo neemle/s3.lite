@@ -40,7 +40,7 @@ impl erasureServerPools {
         let meta = Arc::new(metaCacheRPC {
             o: o.clone(),
             mu: tokio::sync::Mutex::new(mc),
-            rpc: globalNotificationSys.restClientFromHash(&pathJoin(&[&o.Bucket, &o.Prefix])),
+            rpc: metacachePeer(globalNotificationSys.restClientFromHash(&pathJoin(&[&o.Bucket, &o.Prefix]))),
             cancel: cancel.clone(),
         });
 

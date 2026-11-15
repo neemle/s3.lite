@@ -197,8 +197,7 @@ impl metacacheReader {
                     return Err(self.setErr(err));
                 }
             };
-            tmp.resize(sz as usize, 0);
-            if let Err(err) = self.mr.R_ReadFull(&mut tmp) {
+            if let Err(err) = self.mr.R_ReadFullCapped(&mut tmp, sz as usize) {
                 return Err(self.setErr(err));
             }
             if tmp.as_slice() >= s.as_bytes() {

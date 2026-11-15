@@ -28,9 +28,29 @@ impl metacacheMsgpReader {
 
     pub fn ReadString(&mut self) -> Result<String> {
         let sz = self.ReadStringHeader()?;
-        let mut tmp = vec![0u8; sz as usize];
-        self.R_ReadFull(&mut tmp)?;
+        let mut tmp = Vec::new();
+        self.R_ReadFullCapped(&mut tmp, sz as usize)?;
         Ok(String::from_utf8_lossy(&tmp).to_string())
+    }
+
+    // R_ReadFullCapped reads exactly `sz` bytes into `buf` (replacing its content) without trusting the declared size
+    // for the allocation: a corrupt or hostile header ("a 4 GiB string") on a short stream fails with an unexpected EOF at
+    // the end of the data instead of reserving the declared size up front.
+    pub fn R_ReadFullCapped(&mut self, buf: &mut Vec<u8>, sz: usize) -> Result<()> {
+        const STEP: usize = 1 << 20;
+        buf.clear();
+        let mut left = sz;
+        while left > 0 {
+            let step = left.min(STEP);
+            let start = buf.len();
+            buf.resize(start + step, 0);
+            if let Err(e) = self.R.read_exact(&mut buf[start..]) {
+                buf.clear();
+                return Err(mcs_ioErr(&e));
+            }
+            left -= step;
+        }
+        Ok(())
     }
 
     pub fn ReadStringHeader(&mut self) -> Result<u32> {
@@ -45,10 +65,8 @@ impl metacacheMsgpReader {
             Ok(sz) => sz,
             Err(e) => return (scratch, Some(mcs_vre(e))),
         };
-        scratch.resize(sz as usize, 0);
-        if let Err(e) = self.R.read_exact(&mut scratch) {
-            scratch.clear();
-            return (scratch, Some(mcs_ioErr(&e)));
+        if let Err(e) = self.R_ReadFullCapped(&mut scratch, sz as usize) {
+            return (scratch, Some(e));
         }
         (scratch, None)
     }
@@ -69,8 +87,8 @@ impl metacacheMsgpReader {
 
     // r.mr.R.Skip
     pub fn R_Skip(&mut self, n: usize) -> Result<()> {
-        let mut tmp = vec![0u8; n];
-        self.R.read_exact(&mut tmp).map_err(|e| mcs_ioErr(&e))
+        let mut tmp = Vec::new();
+        self.R_ReadFullCapped(&mut tmp, n)
     }
 }
 

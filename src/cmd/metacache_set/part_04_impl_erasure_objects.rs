@@ -167,7 +167,7 @@ impl erasureObjects {
 pub struct metaCacheRPC {
     pub o: listPathOptions,
     pub mu: tokio::sync::Mutex<metacache>,
-    pub rpc: Option<Arc<peerRESTClient>>,
+    pub rpc: MetacachePeerRef,
     pub cancel: Ctx,
 }
 
@@ -227,7 +227,7 @@ impl erasureObjects {
         res
     }
 
-    pub(super) async fn saveMetaCacheStream_inner(self: &Arc<Self>, ctx: &Ctx, mc: &Arc<metaCacheRPC>, entries: Receiver<metaCacheEntry>, o: &listPathOptions, rpc: &Option<Arc<peerRESTClient>>, cancel: &Ctx) -> Result<()> {
+    pub(super) async fn saveMetaCacheStream_inner(self: &Arc<Self>, ctx: &Ctx, mc: &Arc<metaCacheRPC>, entries: Receiver<metaCacheEntry>, o: &listPathOptions, rpc: &MetacachePeerRef, cancel: &Ctx) -> Result<()> {
         let er = self;
         // Save continuous updates
         {

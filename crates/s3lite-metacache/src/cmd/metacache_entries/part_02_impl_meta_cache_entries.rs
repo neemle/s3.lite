@@ -85,6 +85,11 @@ impl metaCacheEntries {
                 return (Some((*selected).clone()), true);
             }
 
+            // Nothing readable was selected (quorum 0 and no directory or decodable entry): Go dereferences a nil pointer here.
+            if selected.is_null() {
+                return (None, false);
+            }
+
             // If cached is nil we shall skip the entry.
             if (*selected).cached.is_none() {
                 return (None, false);
@@ -171,7 +176,7 @@ impl metaCacheEntriesSorted {
         let mut afterV = afterV.to_string();
         let mut versions: Vec<ObjectInfo> = Vec::with_capacity(self.len());
         let mut prevPrefix = String::new();
-        let vcfg = globalBucketVersioningSys.Get(bucket).await.ok();
+        let vcfg = env().bucket_versioning(bucket).await;
 
         for entry in self.o.0.iter_mut() {
             if entry.isObject() {
@@ -252,7 +257,7 @@ impl metaCacheEntriesSorted {
         let mut objects: Vec<ObjectInfo> = Vec::with_capacity(self.len());
         let mut prevPrefix = String::new();
 
-        let vcfg = globalBucketVersioningSys.Get(bucket).await.ok();
+        let vcfg = env().bucket_versioning(bucket).await;
 
         for entry in self.o.0.iter_mut() {
             if entry.isObject() {

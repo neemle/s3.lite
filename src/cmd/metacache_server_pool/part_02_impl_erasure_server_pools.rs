@@ -11,13 +11,18 @@ use tokio::sync::mpsc::{Receiver, Sender};
 use tokio_util::sync::CancellationToken;
 use super::*;
 
+// listingSetOf recovers the erasure set a walk entry came from: the listing cache keeps it as an opaque handle.
+pub fn listingSetOf(ls: &ListingSet) -> Option<Arc<erasureObjects>> {
+    ls.clone().downcast::<erasureObjects>().ok()
+}
+
 impl erasureServerPools {
 
     pub(super) async fn resolveListingGroup_inner(&self, ctx: &Ctx, bucket: &str, group: &mut Vec<metaCacheEntry>) -> Result<Option<metaCacheEntry>> {
         let mut source: Option<Arc<erasureObjects>> = None;
         for entry in group.iter() {
-            if entry.listingSet.is_some() {
-                source = entry.listingSet.clone();
+            if let Some(ls) = &entry.listingSet {
+                source = listingSetOf(ls);
                 break;
             }
         }
@@ -30,8 +35,8 @@ impl erasureServerPools {
         if self.SinglePool() {
             let target = self.serverPools[0].getHashedSet(&object);
             for entry in group.iter() {
-                if let Some(ls) = &entry.listingSet {
-                    if !Arc::ptr_eq(ls, &target) {
+                if let Some(ls) = entry.listingSet.as_ref().and_then(listingSetOf) {
+                    if !Arc::ptr_eq(&ls, &target) {
                         // Unexpected placement is not evidence of absence at the
                         // current write target. Do not extend recovery to arbitrary sets.
                         return Err(listingReadQuorumError(bucket, &object));
@@ -77,11 +82,11 @@ impl erasureServerPools {
             };
             let body: Result<()> = async {
                 for entry in group.iter() {
-                    let set = match &entry.listingSet {
+                    let set = match entry.listingSet.as_ref().and_then(listingSetOf) {
                         None => continue,
                         Some(s) => s,
                     };
-                    let result = read(&mut reads, &lkctx.Context(), bucket, &object, set).await?;
+                    let result = read(&mut reads, &lkctx.Context(), bucket, &object, &set).await?;
                     currentOnly = currentOnly || result.absent;
                 }
                 if !currentOnly {
@@ -145,8 +150,8 @@ impl erasureServerPools {
         }
         let mut versions: Vec<Vec<xlMetaV2ShallowVersion>> = Vec::with_capacity(group.len());
         for entry in group.iter_mut() {
-            if let Some(ls) = &entry.listingSet {
-                let fi = reads[&(Arc::as_ptr(ls) as usize)].fi.clone();
+            if let Some(ls) = entry.listingSet.as_ref().and_then(listingSetOf) {
+                let fi = reads[&(Arc::as_ptr(&ls) as usize)].fi.clone();
                 let mut xl = xlMetaV2::default();
                 if let Err(_) = xl.AddVersion(fi) {
                     return Err(listingReadQuorumError(bucket, &object));

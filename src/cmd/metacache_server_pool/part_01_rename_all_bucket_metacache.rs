@@ -156,7 +156,7 @@ impl erasureServerPools {
                     // Continue listing
                     o.ID = c.id.clone();
                     let ctx2 = ctx.clone();
-                    let rpc2 = rpc.clone();
+                    let rpc2 = metacachePeer(rpc.clone());
                     tokio::spawn(async move {
                         c.keepAlive(&ctx2, rpc2).await;
                     });
