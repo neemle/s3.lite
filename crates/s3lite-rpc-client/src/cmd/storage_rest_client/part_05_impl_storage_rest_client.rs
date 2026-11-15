@@ -150,7 +150,7 @@ impl storageRESTClient {
     }
 }
 
-pub const emptyDiskID: &str = "";
+pub use s3lite_types::reloc::misc::emptyDiskID; // moved down: shared by the local and the remote drive
 
 // Returns a storage rest client.
 pub fn newStorageRESTClient(endpoint: Endpoint, healthCheck: bool, gm: &grid::Manager) -> Result<storageRESTClient> {

@@ -68,79 +68,8 @@ pub fn bitrotWriterSum(w: &mut dyn io::Writer) -> Option<Vec<u8>> {
     None
 }
 
-// Returns the size of the file with bitrot protection
-pub fn bitrotShardFileSize(size: i64, shardSize: i64, algo: BitrotAlgorithm) -> i64 {
-    if algo != HighwayHash256S {
-        return size;
-    }
-    ceilFrac(size, shardSize) * (algo.New().Size() as i64) + size
-}
-
-// bitrotVerify a single stream of data.
-pub async fn bitrotVerify(r: &mut dyn io::Reader, wantSize: i64, partSize: i64, algo: BitrotAlgorithm, want: &[u8], mut shardSize: i64) -> Result<()> {
-    if algo != HighwayHash256S {
-        let mut h = algo.New();
-        match io::Copy(&mut h, r).await {
-            Ok(n) if n == wantSize => {}
-            _ => {
-                // Premature failure in reading the object, file is corrupt.
-                return Err(StorageError::FileCorrupt.into());
-            }
-        }
-        if h.Sum(&[]) != want {
-            return Err(StorageError::FileCorrupt.into());
-        }
-        return Ok(());
-    }
-
-    let mut h = algo.New();
-    let mut hashBuf = vec![0u8; h.Size()];
-    let mut left = wantSize;
-
-    // Calculate the size of the bitrot file and compare
-    // it with the actual file size.
-    if left != bitrotShardFileSize(partSize, shardSize, algo) {
-        return Err(StorageError::FileCorrupt.into());
-    }
-
-    let mut bufp = xioutil::ODirectPoolSmall.Get();
-    // defer xioutil.ODirectPoolSmall.Put(bufp)
-    let res = async {
-        while left > 0 {
-            // Read expected hash...
-            h.Reset();
-            let n = match io::ReadFull(r, &mut hashBuf).await {
-                Ok(n) => n,
-                Err(err) => {
-                    // Read's failed for object with right size, file is corrupt.
-                    return Err(err);
-                }
-            };
-            // Subtract hash length..
-            left -= n as i64;
-            if left < shardSize {
-                shardSize = left;
-            }
-
-            let read = match io::CopyBuffer(&mut h, &mut io::LimitReader(&mut *r, shardSize), &mut *bufp).await {
-                Ok(read) => read,
-                Err(_) => {
-                    // Read's failed for object with right size, at different offsets.
-                    return Err(StorageError::FileCorrupt.into());
-                }
-            };
-
-            left -= read;
-            if h.Sum(&[]) != hashBuf[..n] {
-                return Err(StorageError::FileCorrupt.into());
-            }
-        }
-        Ok(())
-    }
-    .await;
-    xioutil::ODirectPoolSmall.Put(bufp);
-    res
-}
+// bitrotShardFileSize / bitrotVerify moved down into s3lite-types (reloc::erasure): the local drive verifies parts with them.
+pub use s3lite_types::reloc::erasure::{bitrotShardFileSize, bitrotVerify};
 
 // bitrotSelfTest performs a self-test to ensure that bitrot
 // algorithms compute correct checksums. If any algorithm

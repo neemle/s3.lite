@@ -245,27 +245,8 @@ pub fn listOnlineDisks(disks: &[Option<Arc<dyn StorageAPI>>], partsMetadata: &[F
     (onlineDisks, modTime, String::new())
 }
 
-// Convert verify or check parts returned error to integer representation
-pub fn convPartErrToInt(err: Option<Error>) -> i32 {
-    let err = err.map(|e| unwrapAll(e));
-    match err {
-        None => checkPartSuccess,
-        Some(err) => {
-            let s = err.to_string();
-            if s == StorageError::FileNotFound.to_string() || s == StorageError::FileVersionNotFound.to_string() {
-                checkPartFileNotFound
-            } else if s == StorageError::FileCorrupt.to_string() {
-                checkPartFileCorrupt
-            } else if s == StorageError::VolumeNotFound.to_string() {
-                checkPartVolumeNotFound
-            } else if s == StorageError::DiskNotFound.to_string() {
-                checkPartDiskNotFound
-            } else {
-                checkPartUnknown
-            }
-        }
-    }
-}
+// convPartErrToInt moved down into s3lite-types (reloc::erasure): the local drive's CheckParts returns its result.
+pub use s3lite_types::reloc::erasure::convPartErrToInt;
 
 pub fn partNeedsHealing(partErrs: &[i32]) -> bool {
     partErrs.iter().position(|i| *i != checkPartSuccess && *i != checkPartUnknown).map_or(-1, |p| p as i64) > -1

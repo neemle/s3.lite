@@ -109,7 +109,7 @@ pub const globalSrvDefaultRegion: &str = "";
 pub const globalSrvDefaultOwnerID: &str = "02d6176db174dc93cb1b899f7c6078f08654445fe8cf1b6ce98d8855f66bdbf4";
 // moved down into the kernel `objnames` (R1/R2: the path helpers there need them).
 pub use crate::domain::kernel::objnames::{globalDirSuffix, globalWindowsOSName};
-pub const globalMacOSName: &str = "macos"; // std::env::consts::OS spelling
+pub use s3lite_types::reloc::misc::globalMacOSName; // std::env::consts::OS spelling (moved down with the local drive)
 pub use s3lite_types::cmd::setup_type::{globalSrvModeDistErasure, globalSrvModeErasure, globalSrvModeErasureSD, globalSrvModeFS};
 pub const globalDirSuffixWithSlash: &str = "__XLDIR__/"; // globalDirSuffix + slashSeparator
 

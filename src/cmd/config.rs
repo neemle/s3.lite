@@ -9,8 +9,8 @@ use crate::madmin;
 use crate::vendor::errors; // Go stdlib errors: Is / Join
 use crate::domain::kernel::pathx;
 
-pub const sysConfigPrefix: &str = "config";
-pub const sysConfigBucket: &str = const_format::concatcp!(sysMetaBucket, SlashSeparator, sysConfigPrefix);
+// moved down into s3lite-types `reloc::misc` (the local drive creates the config volume)
+pub use s3lite_types::reloc::misc::{sysConfigBucket, sysConfigPrefix};
 pub const kvPrefix: &str = ".kv";
 
 // Captures all the previous SetKV operations and allows rollback.

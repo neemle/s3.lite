@@ -23,14 +23,8 @@ use super::*;
 
 // s3.lite meta bucket (moved down into the kernel `objnames`).
 pub use crate::domain::kernel::objnames::sysMetaBucket;
-// Multipart meta prefix.
-pub const mpartMetaPrefix: &str = "multipart";
-// s3.lite Multipart meta prefix.
-pub const sysMetaMultipartBucket: &str = concatcp!(sysMetaBucket, SlashSeparator, mpartMetaPrefix);
-// s3.lite tmp meta prefix.
-pub const sysMetaTmpBucket: &str = concatcp!(sysMetaBucket, "/tmp");
-// s3.lite tmp meta prefix for deleted objects.
-pub const sysMetaTmpDeletedBucket: &str = concatcp!(sysMetaTmpBucket, "/.trash");
+// Multipart / tmp meta prefixes (moved down into s3lite-types `reloc::misc`: the local drive creates these volumes).
+pub use s3lite_types::reloc::misc::{mpartMetaPrefix, sysMetaMultipartBucket, sysMetaTmpBucket, sysMetaTmpDeletedBucket};
 
 // DNS separator (period), used for bucket name validation.
 pub const dnsDelimiter: &str = ".";

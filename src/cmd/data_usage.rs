@@ -8,7 +8,7 @@ use crate::vendor::errors;
 use tokio_util::sync::CancellationToken;
 
 pub use s3lite_types::reloc::usage_cache::dataUsageRoot;
-pub const dataUsageBucket: &str = const_format::concatcp!(sysMetaBucket, SlashSeparator, bucketMetaPrefix);
+pub use s3lite_types::reloc::misc::dataUsageBucket; // moved down: the local drive creates the volume
 
 pub const dataUsageObjName: &str = ".usage.json";
 pub const dataUsageObjNamePath: &str = const_format::concatcp!(bucketMetaPrefix, SlashSeparator, dataUsageObjName);

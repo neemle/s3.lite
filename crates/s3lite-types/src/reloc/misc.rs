@@ -133,3 +133,24 @@ pub fn mustGetUUID() -> String {
 
 // Buckets meta prefix.
 pub const bucketMetaPrefix: &str = "buckets";
+
+// ---- meta-bucket layout names (moved from cmd::object_api_utils / config / data_usage / globals / storage_rest_client:
+// the local drive creates these volumes and the engine addresses them) ----
+
+// Multipart meta prefix.
+pub const mpartMetaPrefix: &str = "multipart";
+// s3.lite Multipart meta prefix.
+pub const sysMetaMultipartBucket: &str = concatcp!(s3lite_kernel::domain::kernel::objnames::sysMetaBucket, "/", mpartMetaPrefix);
+// s3.lite tmp meta prefix.
+pub const sysMetaTmpBucket: &str = concatcp!(s3lite_kernel::domain::kernel::objnames::sysMetaBucket, "/tmp");
+// s3.lite tmp meta prefix for deleted objects.
+pub const sysMetaTmpDeletedBucket: &str = concatcp!(sysMetaTmpBucket, "/.trash");
+// Configuration prefix and volume below the meta bucket.
+pub const sysConfigPrefix: &str = "config";
+pub const sysConfigBucket: &str = concatcp!(s3lite_kernel::domain::kernel::objnames::sysMetaBucket, "/", sysConfigPrefix);
+// Data usage volume below the meta bucket.
+pub const dataUsageBucket: &str = concatcp!(s3lite_kernel::domain::kernel::objnames::sysMetaBucket, "/", bucketMetaPrefix);
+// Disk ID of a drive that has no format yet.
+pub const emptyDiskID: &str = "";
+// `std::env::consts::OS` spelling of macOS.
+pub const globalMacOSName: &str = "macos";
