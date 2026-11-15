@@ -21,7 +21,7 @@ use crate::internal::jwt as xjwt;
 use crate::internal::logger;
 use crate::madmin;
 use crate::pkg::net as xnet;
-use crate::vendor::http as nethttp;
+use crate::vendor::net_http as nethttp;
 use crate::vendor::mux;
 use super::*;
 

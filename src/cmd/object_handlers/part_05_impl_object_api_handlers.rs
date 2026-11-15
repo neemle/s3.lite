@@ -4,8 +4,7 @@ use crate::prelude::*;
 use crate::vendor::context::Context;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU64, Ordering};
 use crate::vendor::errors;
-use crate::vendor::strings;
-use crate::vendor::textproto;
+use crate::vendor::net_textproto as textproto;
 use crate::vendor::net_http::{self as http, Request};
 use crate::vendor::mux;
 use crate::s3_client as s3client;
@@ -60,7 +59,7 @@ impl objectAPIHandlers {
             }
         };
 
-        if r.Header.Get(xSrvExtract) == "true" && strings::Contains(&object, archivePattern) {
+        if r.Header.Get(xSrvExtract) == "true" && object.contains(archivePattern) {
             self.headObjectInArchiveFileHandler(&ctx, objectAPI, &bucket, &object, w, r).await;
         } else {
             self.headObjectHandler(&ctx, objectAPI, &bucket, &object, w, r).await;

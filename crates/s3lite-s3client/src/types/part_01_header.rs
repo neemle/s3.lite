@@ -350,8 +350,8 @@ impl URL {
     }
 
     /// Converts to the vendored net/url URL (Go: the same *url.URL type).
-    pub fn to_net_url(&self) -> crate::vendor::url::URL {
-        crate::vendor::url::URL {
+    pub fn to_net_url(&self) -> crate::vendor::net_url::URL {
+        crate::vendor::net_url::URL {
             Scheme: self.Scheme.clone(),
             Host: self.Host.clone(),
             Path: self.Path.clone(),
@@ -361,7 +361,7 @@ impl URL {
     }
 }
 
-impl From<&URL> for crate::vendor::url::URL {
+impl From<&URL> for crate::vendor::net_url::URL {
     fn from(u: &URL) -> Self {
         u.to_net_url()
     }

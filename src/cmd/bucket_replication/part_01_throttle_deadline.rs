@@ -8,7 +8,7 @@ use tokio_util::sync::CancellationToken;
 use base64::Engine as _;
 use crate::vendor::context::{self, Context};
 use crate::vendor::net_http as http;
-use crate::vendor::url;
+use crate::vendor::net_url as url;
 use crate::vendor::errors;
 use crate::madmin;
 use crate::s3_client as s3c;

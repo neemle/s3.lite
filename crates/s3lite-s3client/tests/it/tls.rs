@@ -1,7 +1,7 @@
 //! https endpoints: trust configuration, unsigned payloads and presigning against a TLS listener.
 use crate::common::*;
 use crate::memstore::MemS3;
-use s3lite_gostd::vendor::url::Values;
+use s3lite_gostd::vendor::net_url::Values;
 use s3lite_s3client::{credentials, GetObjectOptions, Options, PutObjectOptions};
 use tokio::io::AsyncReadExt;
 

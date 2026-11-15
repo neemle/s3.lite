@@ -6,7 +6,7 @@ use tokio::sync::mpsc;
 use crate::vendor::gob;
 use crate::vendor::strconv;
 use crate::vendor::time;
-use crate::vendor::url;
+use crate::vendor::net_url as url;
 use crate::madmin;
 use crate::internal::bucket::bandwidth;
 use crate::internal::grid;

@@ -11,7 +11,7 @@ use crate::internal::bucket::replication;
 use crate::internal::crypto;
 use crate::internal::http as xhttp;
 use crate::vendor::net_http as http;
-use crate::vendor::url;
+use crate::vendor::net_url as url;
 use super::*;
 
 impl ResyncStatusType {

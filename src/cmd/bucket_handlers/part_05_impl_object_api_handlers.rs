@@ -2,21 +2,16 @@
 use super::super::*;
 use crate::prelude::*;
 use base64::Engine as _;
-use crate::vendor::bytes as bytes_pkg;
 use crate::vendor::context;
-use crate::vendor::md5;
-use crate::vendor::hex;
+use md5::{Digest as _, Md5};
 use crate::vendor::json;
 use crate::vendor::io;
 use crate::vendor::multipart;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
-use crate::vendor::textproto;
-use crate::vendor::url;
+use crate::vendor::net_textproto as textproto;
+use crate::vendor::net_url as url;
 use crate::vendor::path;
-use crate::vendor::runtime;
-use crate::vendor::strings;
-use crate::vendor::bytebufferpool;
 use crate::vendor::mux;
 use crate::madmin;
 use crate::s3_client as s3c;
@@ -176,12 +171,10 @@ impl objectAPIHandlers {
                     continue;
                 }
 
-                let mut buf = bytebufferpool::Get();
+                let mut buf: Vec<u8> = Vec::new();
                 // value, store as string in memory
                 let (n, err) = io::CopyN(&mut buf, &mut part, maxMemoryBytes + 1).await;
-                let value = buf.String();
-                buf.Reset();
-                bytebufferpool::Put(buf);
+                let value = String::from_utf8_lossy(&buf).into_owned();
                 let _ = part.Close(); // Go ignores the returned error
 
                 if let Some(err) = &err {
@@ -218,7 +211,7 @@ impl objectAPIHandlers {
 
             let possibleShardSize = r.ContentLength - headerLen;
             if globalStorageClass.read().ShouldInline(possibleShardSize, false) { // keep versioned false for this check
-                let mut b = bytes_pkg::Buffer::default();
+                let mut b: Vec<u8> = Vec::new();
                 match io::Copy(&mut b, &mut rd).await {
                     Err(err) => {
                         let mut apiErr = errorCodes.ToAPIErr(ErrMalformedPOSTRequest);
@@ -227,7 +220,7 @@ impl objectAPIHandlers {
                         return;
                     }
                     Ok(n) => {
-                        rd = Box::new(b);
+                        rd = Box::new(std::io::Cursor::new(b));
                         actualSize = n;
                     }
                 }
@@ -286,10 +279,10 @@ impl objectAPIHandlers {
         }
 
         formValues.Set("Bucket", &bucket);
-        if fileName != "" && strings::Contains(&formValues.Get("Key"), "${filename}") {
+        if fileName != "" && formValues.Get("Key").contains("${filename}") {
             // S3 feature to replace ${filename} found in Key form field
             // by the filename attribute passed in multipart
-            formValues.Set("Key", &strings::ReplaceAll(&formValues.Get("Key"), "${filename}", &fileName));
+            formValues.Set("Key", &formValues.Get("Key").replace("${filename}", &fileName));
         }
         let object = trimLeadingSlash(&formValues.Get("Key"));
 
@@ -399,7 +392,7 @@ impl objectAPIHandlers {
 
         // Handle policy if it is set.
         if policyBytes.len() > 0 {
-            let postPolicyForm = match parsePostPolicyForm(&mut bytes_pkg::NewReader(&policyBytes)) {
+            let postPolicyForm = match parsePostPolicyForm(&mut std::io::Cursor::new(&policyBytes)) {
                 Ok(p) => p,
                 Err(err) => {
                     let mut errAPI = errorCodes.ToAPIErr(ErrPostPolicyConditionInvalidFormat);
@@ -555,12 +548,9 @@ impl objectAPIHandlers {
             // wrote to disk - since that amounts to "copying" from a "copy"
             // instead of "copying" from source, we need the stream to be seekable
             // to ensure that we can make fan-out calls concurrently.
-            let mut buf = scopeguard::guard(bytebufferpool::Get(), |mut b| {
-                b.Reset();
-                bytebufferpool::Put(b);
-            });
+            let mut buf: Vec<u8> = Vec::new();
 
-            let mut md5w = md5::New();
+            let mut md5w = Md5::new();
 
             // Maximum allowed fan-out object size.
             const maxFanOutSize: i64 = 16 << 20;
@@ -574,8 +564,8 @@ impl objectAPIHandlers {
                     match std::io::Read::read(&mut limited, &mut tmp) {
                         Ok(0) => break,
                         Ok(k) => {
-                            let _ = buf.Write(&tmp[..k]);
-                            let _ = md5w.Write(&tmp[..k]);
+                            buf.extend_from_slice(&tmp[..k]);
+                            md5w.update(&tmp[..k]);
                             total += k as i64;
                         }
                         Err(err) => {
@@ -588,9 +578,9 @@ impl objectAPIHandlers {
             };
 
             // Set the correct hex md5sum for the fan-out stream.
-            fanOutOpts.MD5Hex = hex::EncodeToString(&md5w.Sum(None));
+            fanOutOpts.MD5Hex = hex::encode(md5w.finalize().as_slice());
 
-            let concurrentSize = std::cmp::min(runtime::GOMAXPROCS(0), 100) as usize;
+            let concurrentSize = std::cmp::min(std::thread::available_parallelism().map_or(1, |n| n.get()), 100);
 
             let mut fanOutResp: Vec<s3c::PutObjectFanOutResponse> = Vec::with_capacity(fanOutEntries.len());
             let mut eventArgsList: Vec<eventArgs> = Vec::with_capacity(fanOutEntries.len());
@@ -600,10 +590,10 @@ impl objectAPIHandlers {
 
                 let mut done = false;
                 if fanOutEntries.len() < concurrentSize {
-                    (objInfos, errs) = fanOutPutObject(&ctx, &bucket, objectAPI.clone(), &fanOutEntries, &buf.Bytes()[..n as usize], &fanOutOpts).await;
+                    (objInfos, errs) = fanOutPutObject(&ctx, &bucket, objectAPI.clone(), &fanOutEntries, &buf[..n as usize], &fanOutOpts).await;
                     done = true;
                 } else {
-                    (objInfos, errs) = fanOutPutObject(&ctx, &bucket, objectAPI.clone(), &fanOutEntries[..concurrentSize], &buf.Bytes()[..n as usize], &fanOutOpts).await;
+                    (objInfos, errs) = fanOutPutObject(&ctx, &bucket, objectAPI.clone(), &fanOutEntries[..concurrentSize], &buf[..n as usize], &fanOutOpts).await;
                     fanOutEntries = fanOutEntries[concurrentSize..].to_vec();
                 }
 
@@ -697,7 +687,7 @@ impl objectAPIHandlers {
             opts.UserDefined.insert(k.clone(), v.clone());
         }
         if formValues.Get(postPolicyBucketTagging) != "" {
-            let tags = match tags::ParseObjectXML(&mut strings::NewReader(&formValues.Get(postPolicyBucketTagging))) {
+            let tags = match tags::ParseObjectXML(&mut std::io::Cursor::new(&formValues.Get(postPolicyBucketTagging))) {
                 Ok(t) => t,
                 Err(err) => {
                     writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrMalformedPOSTRequest), &r.URL);

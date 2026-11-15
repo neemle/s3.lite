@@ -20,7 +20,7 @@ use crate::s3_client as s3c;
 use crate::s3_client::pkg::tags;
 use crate::pkg::policy;
 use crate::vendor::context::{self, Context};
-use crate::vendor::encoding_xml as xml;
+use crate::vendor::xml as xml;
 use super::*;
 
 // APIError structure

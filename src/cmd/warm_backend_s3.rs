@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use crate::madmin;
 use crate::s3_client;
 use crate::s3_client::pkg::credentials;
-use crate::vendor::http as nethttp;
+use crate::vendor::net_http as nethttp;
 
 pub struct warmBackendS3 {
     pub client: s3_client::Client,

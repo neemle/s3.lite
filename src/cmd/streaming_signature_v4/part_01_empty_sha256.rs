@@ -9,7 +9,7 @@ use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, BufReader};
 use crate::internal::auth;
 use crate::internal::hash::sha256;
 use crate::internal::http as xhttp;
-use crate::vendor::http as nethttp;
+use crate::vendor::net_http as nethttp;
 use super::*;
 
 // Package cmd This file implements helper functions to validate Streaming AWS

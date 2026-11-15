@@ -16,7 +16,7 @@ use crate::pkg::policy;
 use crate::vendor::context::Context;
 use crate::vendor::mime;
 use crate::vendor::net_http as http;
-use crate::vendor::url;
+use crate::vendor::net_url as url;
 use super::*;
 
 // Copyright (c) 2015-2021 MinIO, Inc.

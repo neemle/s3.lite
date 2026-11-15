@@ -157,7 +157,7 @@ async fn s3_client_smoke() {
     assert_eq!(ci.ETag, ui_etag(&c, &bucket, "dir/small.bin").await);
 
     // ---- presign
-    let u = c.PresignedGetObject(&ctx, &bucket, "dir/small.bin", std::time::Duration::from_secs(60), &s3lite_gostd::vendor::url::Values::default()).expect("presign");
+    let u = c.PresignedGetObject(&ctx, &bucket, "dir/small.bin", std::time::Duration::from_secs(60), &s3lite_gostd::vendor::net_url::Values::default()).expect("presign");
     let body = reqwest::get(u.String()).await.expect("presigned get").bytes().await.unwrap();
     assert_eq!(body.to_vec(), small);
     println!("presign ok");

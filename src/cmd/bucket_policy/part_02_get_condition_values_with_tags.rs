@@ -6,7 +6,7 @@ use once_cell::sync::Lazy;
 use crate::vendor::json;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
-use crate::vendor::url;
+use crate::vendor::net_url as url;
 use crate::vendor::strconv;
 use crate::vendor::time;
 use crate::vendor::jsoniter;

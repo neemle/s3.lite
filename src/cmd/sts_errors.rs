@@ -12,7 +12,7 @@ use tokio_util::sync::CancellationToken;
 use crate::internal::http as xhttp;
 use crate::internal::logger;
 // TODO(port): net/http, encoding/xml placeholders
-use crate::vendor::http as nethttp;
+use crate::vendor::net_http as nethttp;
 use crate::vendor::xml;
 
 // writeSTSErrorResponse writes error headers

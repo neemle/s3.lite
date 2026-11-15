@@ -9,7 +9,7 @@ use s3lite::cmd::*;
 use s3lite::internal::bucket::{encryption, lifecycle, object::lock as objectlock, replication, versioning};
 use s3lite::internal::event;
 use s3lite::s3_client::pkg::tags;
-use s3lite::vendor::encoding_xml as xml;
+use s3lite::vendor::xml as xml;
 use std::collections::HashMap;
 
 const FIXTURE: &str = include_str!("fixtures/go_xml/go_xml.json");

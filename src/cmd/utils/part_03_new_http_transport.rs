@@ -28,7 +28,7 @@ use crate::vendor::mux;
 use crate::vendor::net_http as http;
 use crate::vendor::net_url as url;
 use crate::vendor::path;
-use crate::vendor::tls;
+use crate::vendor::crypto_tls as tls;
 use super::*;
 
 // NewHTTPTransport returns a new http configuration

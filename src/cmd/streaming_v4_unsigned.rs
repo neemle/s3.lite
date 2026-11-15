@@ -10,7 +10,7 @@ use tokio::io::{AsyncRead, AsyncReadExt, BufReader};
 
 use crate::internal::http as xhttp;
 // TODO(port): net/http placeholder
-use crate::vendor::http as nethttp;
+use crate::vendor::net_http as nethttp;
 
 // newUnsignedV4ChunkedReader returns a new s3UnsignedChunkedReader that translates
 // the data read from r out of HTTP "chunked" format before returning it.

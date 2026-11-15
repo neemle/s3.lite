@@ -10,7 +10,7 @@ use crate::vendor::xxml;
 use crate::vendor::mime;
 use crate::vendor::context::{self, Context};
 use crate::vendor::net_http as http;
-use crate::vendor::encoding_xml as xml;
+use crate::vendor::xml as xml;
 use chrono::{DateTime, Utc};
 
 // Returns a hexadecimal representation of time at the
