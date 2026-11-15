@@ -215,7 +215,7 @@ impl Queue {
     }
 
     // Validate - checks whether queue has valid values or not.
-    pub fn Validate(&self, region: &str, targetList: &TargetList) -> Result<()> {
+    pub fn Validate<L: TargetLookup + ?Sized>(&self, region: &str, targetList: &L) -> Result<()> {
         if self.ARN.region == "" {
             if !targetList.Exists(&self.ARN.TargetID) {
                 return Err(ErrARNNotFound { ARN: self.ARN.clone() }.into());
@@ -340,7 +340,7 @@ impl Config {
     }
 
     // Validate - checks whether config has valid values or not.
-    pub fn Validate(&self, region: &str, targetList: &TargetList) -> Result<()> {
+    pub fn Validate<L: TargetLookup + ?Sized>(&self, region: &str, targetList: &L) -> Result<()> {
         for queue in self.QueueList.iter() {
             queue.Validate(region, targetList)?;
         }
@@ -368,7 +368,7 @@ impl Config {
 }
 
 // ParseConfig - parses data in reader to notification configuration.
-pub fn ParseConfig<R: std::io::Read>(mut reader: R, region: &str, targetList: &TargetList) -> Result<Config> {
+pub fn ParseConfig<R: std::io::Read, L: TargetLookup + ?Sized>(mut reader: R, region: &str, targetList: &L) -> Result<Config> {
     let mut config: Config = Config::default();
 
     let mut buf = String::new();

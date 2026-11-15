@@ -8,7 +8,7 @@ use crate::internal::amztime;
 use crate::internal::logger;
 use crate::pkg::env;
 use super::*;
-use crate::cmd::GlobalContext;
+use crate::domain::kernel::global_context::GlobalContext;
 
 pub const logSubsys: &str = "locking";
 

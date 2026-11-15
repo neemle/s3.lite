@@ -162,6 +162,12 @@ impl TargetList {
     }
 }
 
+impl TargetLookup for TargetList {
+    fn Exists(&self, id: &TargetID) -> bool {
+        TargetList::Exists(self, id)
+    }
+}
+
 // TargetIDResult returns result of Remove/Send operation, sets err if
 // any for the associated TargetID
 pub struct TargetIDResult {

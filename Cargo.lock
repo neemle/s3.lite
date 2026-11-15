@@ -5067,6 +5067,7 @@ dependencies = [
  "rustls-native-certs 0.8.5",
  "rustls-pemfile",
  "s3lite-auth",
+ "s3lite-bucket-rules",
  "s3lite-config",
  "s3lite-crypto",
  "s3lite-dsync",
@@ -5144,6 +5145,30 @@ dependencies = [
  "sha2 0.10.9",
  "sha3 0.10.8",
  "subtle",
+]
+
+[[package]]
+name = "s3lite-bucket-rules"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "bytes",
+ "chrono",
+ "once_cell",
+ "quick-xml",
+ "s3lite-crypto",
+ "s3lite-gostd",
+ "s3lite-http",
+ "s3lite-kernel",
+ "s3lite-logger",
+ "s3lite-madmin",
+ "s3lite-s3client",
+ "s3lite-testkit",
+ "serde",
+ "serde_json",
+ "url",
+ "uuid",
 ]
 
 [[package]]
