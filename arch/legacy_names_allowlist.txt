@@ -32,7 +32,7 @@ K14 ## ^src/cmd/metrics ## "minio(?:_[a-z0-9_]*)?"|\bminio_(?:bucket|cache|clust
 K14c ## ^(?:src|tools|examples|crates/s3lite-notify/src)/ ## \bminio_(?:bucket|cache|cluster|events|heal|inter_node|master_key|node|notify|resource_stats|s3|stats|system|usage|version|software|audit|scanner|ilm|replication|kms|iam|logger|api|process|drive|cpu|mem|net|http)[a-z0-9_]* ## metric names mentioned in comments and strings of the sources
 K14d ## ^tests/ ## Namespace: (?:Cow::Borrowed\()?"minio" ## Prometheus namespace value in metric description goldens
 K15 ## ^src/(?:madmin/(?:tier|logger)|cmd/tier_gen)\.rs$|^src/madmin/info/|^tests/golden_iam_volume\.rs$|^crates/s3lite-madmin/(?:src/(?:tier|tier_msgp|logger)\.rs|src/info/|tests/it/(?:helpers|msgp)\.rs$) ## "(?:Minio|MinIO|minio|MINIO)" ## tier type "minio", madmin LogKind, msgp/JSON field "MinIO"; go-src madmin-go, cmd/tier*.go
-K16 ## ^src/cmd/xl_storage_format_v1(?:_gen)?\.rs$ ## "(?:Minio|minio)" ## xl.json (v1) field "minio"; go-src cmd/xl-storage-format-v1.go json:"minio" and its msgp codec
+K16 ## ^crates/s3lite-types/src/cmd/xl_storage_format_v1(?:_gen)?\.rs$ ## "(?:Minio|minio)" ## xl.json (v1) field "minio"; go-src cmd/xl-storage-format-v1.go json:"minio" and its msgp codec
 K16b ## ^tests/(?:admin_streams_parity|golden_legacy)\.rs$ ## \\?"minio\\?" ## JSON key of the xl.json v1 section / madmin health section in wire samples
 K17 ## ^crates/s3lite-kernel/(?:src/domain/kernel/arn/arn|tests/it/arn_wildcard)\.rs$ ## "minio" ## ARN partition; go-src internal/arn/arn.go
 K18 ## ^crates/s3lite-notify/src/internal/event/target/mqtt\.rs$ ## "minio" ## on-disk queue-store prefix; go-src internal/event/target/mqtt.go

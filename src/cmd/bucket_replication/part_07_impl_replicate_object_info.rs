@@ -27,12 +27,18 @@ use crate::internal::logger;
 use crate::internal::once;
 use super::*;
 
-impl ReplicateObjectInfo {
+#[async_trait::async_trait]
+pub trait ReplicateObjectInfoAll {
+    async fn replicateAll(&self, ctx: &Context, objectAPI: Arc<dyn ObjectLayer>, tgt: &TargetClient) -> replicatedTargetInfo;
+}
+
+#[async_trait::async_trait]
+impl ReplicateObjectInfoAll for ReplicateObjectInfo {
 
     /// replicateAll replicates metadata for specified version of the object to destination bucket
     /// if the destination version is missing it automatically does fully copy as well.
     /// The source object is then updated to reflect the replication status.
-    pub async fn replicateAll(&self, ctx: &Context, objectAPI: Arc<dyn ObjectLayer>, tgt: &TargetClient) -> replicatedTargetInfo {
+    async fn replicateAll(&self, ctx: &Context, objectAPI: Arc<dyn ObjectLayer>, tgt: &TargetClient) -> replicatedTargetInfo {
         let ri = self;
         let startTime = std::time::Instant::now();
         let bucket = ri.Bucket.clone();

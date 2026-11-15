@@ -9,8 +9,11 @@ publish = false
 
 [dependencies]
 s3lite-rt = { path = "../s3lite-rt" }
+s3lite-errkit = { path = "../s3lite-errkit" }
 s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
 s3lite-kernel = { path = "../s3lite-kernel" }
+s3lite-sysio = { path = "../s3lite-sysio" }
+s3lite-sio = { path = "../s3lite-sio" }
 s3lite-bucket-rules = { path = "../s3lite-bucket-rules" }
 s3lite-madmin = { path = "../s3lite-madmin" }
 s3lite-auth = { path = "../s3lite-auth" }
@@ -48,6 +51,11 @@ tokio-util = { workspace = true }
 xxhash-rust = { workspace = true, features = ["xxh64"] }
 zstd = { workspace = true }
 uuid = { workspace = true, features = ["v4", "v7", "serde"] }
+libc = { workspace = true }
+thiserror = { workspace = true }
+indexmap = { workspace = true, features = ["serde"] }
+md-5 = { workspace = true }
+bytes = { workspace = true }
 
 [dev-dependencies]
 s3lite-testkit = { path = "../s3lite-testkit" }

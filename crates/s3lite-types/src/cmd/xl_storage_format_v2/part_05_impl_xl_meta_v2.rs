@@ -187,7 +187,7 @@ impl xlMetaV2 {
                     ModTime: fi.ModTime.UnixNano(),
                     MetaSys: msgp::Nilable::make(),
                 })),
-                WrittenByVersion: globalVersionUnix.load(Ordering::SeqCst),
+                WrittenByVersion: serverEnv().version_unix(),
                 ..Default::default()
             };
             if !ventry.Valid() {

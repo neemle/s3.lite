@@ -22,32 +22,6 @@ use crate::sio;
 use crate::domain::kernel::net;
 use super::*;
 
-// cleanMetadataKeys takes keyNames to be filtered
-// and returns a new map with all the entries with keyNames removed.
-pub fn cleanMetadataKeys(metadata: HashMap<String, String>, keyNames: &[&str]) -> HashMap<String, String> {
-    let mut newMeta: HashMap<String, String> = HashMap::with_capacity(metadata.len());
-    for (k, v) in metadata.into_iter() {
-        if keyNames.contains(&k.as_str()) {
-            continue;
-        }
-        newMeta.insert(k, v);
-    }
-    newMeta
-}
-
-// Extracts etag value from the metadata.
-pub fn extractETag(metadata: &HashMap<String, String>) -> String {
-    let etag = match metadata.get("etag") {
-        Some(etag) => etag.clone(),
-        None => {
-            // md5Sum tag is kept for backward compatibility.
-            metadata.get("md5Sum").cloned().unwrap_or_default()
-        }
-    };
-    // Success.
-    etag
-}
-
 // HasPrefix - Prefix matcher string matches prefix in a platform specific way.
 // For example on windows since its case insensitive we are supposed
 // to do case insensitive checks.
@@ -136,76 +110,6 @@ pub async fn getHostFromSrv(records: &[dns::SrvRecord]) -> String {
     }
 
     host
-}
-
-impl ObjectInfo {
-    // IsCompressed returns true if the object is marked as compressed.
-    pub fn IsCompressed(&self) -> bool {
-        self.UserDefined.contains_key(&format!("{}compression", ReservedMetadataPrefix))
-    }
-
-    // IsCompressedOK returns whether the object is compressed and can be decompressed.
-    pub fn IsCompressedOK(&self) -> Result<bool> {
-        let scheme = match self.UserDefined.get(&format!("{}compression", ReservedMetadataPrefix)) {
-            None => return Ok(false),
-            Some(scheme) => scheme,
-        };
-        if scheme == compressionAlgorithmV1 || scheme == compressionAlgorithmV2 {
-            return Ok(true);
-        }
-        // returns (true, error) in Go
-        Err(anyhow::anyhow!("unknown compression scheme: {}", scheme))
-    }
-
-    // GetActualSize - returns the actual size of the stored object
-    pub fn GetActualSize(&self) -> Result<i64> {
-        if let Some(actualSize) = self.ActualSize {
-            return Ok(actualSize);
-        }
-        if self.IsCompressed() {
-            let sizeStr = self
-                .UserDefined
-                .get(&format!("{}actual-size", ReservedMetadataPrefix))
-                .cloned()
-                .unwrap_or_default();
-            if sizeStr != "" {
-                return match sizeStr.parse::<i64>() {
-                    Err(_) => Err(OwnedErr(&RequestError::InvalidDecompressedSize)),
-                    Ok(size) => Ok(size),
-                };
-            }
-            let mut actualSize: i64 = 0;
-            for part in self.Parts.iter() {
-                actualSize += part.ActualSize;
-            }
-            if (actualSize == 0) && (actualSize != self.Size) {
-                return Err(OwnedErr(&RequestError::InvalidDecompressedSize));
-            }
-            return Ok(actualSize);
-        }
-        if let (_, true) = crypto::IsEncrypted(&self.UserDefined) {
-            let sizeStr = self
-                .UserDefined
-                .get(&format!("{}actual-size", ReservedMetadataPrefix))
-                .cloned()
-                .unwrap_or_default();
-            if sizeStr != "" {
-                return match sizeStr.parse::<i64>() {
-                    Err(_) => Err(OwnedErr(&errObjectTampered)),
-                    Ok(size) => Ok(size),
-                };
-            }
-            let (actualSize, derr) = self.DecryptedSize();
-            if let Some(e) = derr {
-                return Err(e);
-            }
-            if (actualSize == 0) && (actualSize != self.Size) {
-                return Err(OwnedErr(&errObjectTampered));
-            }
-            return Ok(actualSize);
-        }
-        Ok(self.Size)
-    }
 }
 
 // Disabling compression for encrypted enabled requests.
@@ -335,3 +239,4 @@ pub fn partNumberToRangeSpec(oi: &ObjectInfo, partNumber: i32) -> Result<Option<
 
     Ok(Some(HTTPRangeSpec { Start: start, End: end, ..Default::default() }))
 }
+pub use s3lite_types::reloc::misc::{cleanMetadataKeys, extractETag};

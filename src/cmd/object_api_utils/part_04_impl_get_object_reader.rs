@@ -39,9 +39,15 @@ pub fn compressionIndexEncrypter(
     })
 }
 
-impl ObjectInfo {
+#[async_trait::async_trait]
+pub trait ObjectInfoCompressionIndex {
+    async fn compressionIndexDecrypt(&self, input: &[u8], h: &HeaderMap) -> Result<Vec<u8>>;
+}
+
+#[async_trait::async_trait]
+impl ObjectInfoCompressionIndex for ObjectInfo {
     // compressionIndexDecrypt reverses compressionIndexEncrypter.
-    pub async fn compressionIndexDecrypt(&self, input: &[u8], h: &HeaderMap) -> Result<Vec<u8>> {
+    async fn compressionIndexDecrypt(&self, input: &[u8], h: &HeaderMap) -> Result<Vec<u8>> {
         self.metadataDecrypter(h)("compression-index".to_string(), input.to_vec()).await
     }
 }

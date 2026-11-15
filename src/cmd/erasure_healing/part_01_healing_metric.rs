@@ -231,31 +231,6 @@ pub fn shouldHealObjectOnDisk(erErr: Option<&Error>, partsErrs: &[i32], meta: &F
 
 pub use s3lite_types::reloc::erasure::{xSrvDataMov, xSrvHealing};
 
-impl FileInfo {
-    // SetHealing marks object (version) as being healed.
-    // Note: this is to be used only from healObject
-    pub fn SetHealing(&mut self) {
-        self.Metadata.insert(xSrvHealing.clone(), "true".to_string());
-    }
-
-    // Healing returns true if object is being healed (i.e fi is being passed down
-    // from healObject)
-    pub fn Healing(&self) -> bool {
-        self.Metadata.contains_key(&*xSrvHealing)
-    }
-
-    // SetDataMov marks object (version) as being currently
-    // in movement, such as decommissioning or rebalance.
-    pub fn SetDataMov(&mut self) {
-        self.Metadata.insert(xSrvDataMov.clone(), "true".to_string());
-    }
-
-    // DataMov returns true if object is being in movement
-    pub fn DataMov(&self) -> bool {
-        self.Metadata.contains_key(&*xSrvDataMov)
-    }
-}
-
 impl erasureObjects {
     pub fn auditHealObject(&self, ctx: &Context, bucket: &str, object: &str, versionID: &str, result: &madmin::HealResultItem, err: Option<&Error>) {
         if logger::AuditTargets().len() == 0 {

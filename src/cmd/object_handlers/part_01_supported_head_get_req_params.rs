@@ -86,9 +86,6 @@ pub static supportedHeadGetReqParams: once_cell::sync::Lazy<HashMap<String, Stri
     m
 });
 
-pub const compressionAlgorithmV1: &str = "golang/snappy/LZ77";
-pub const compressionAlgorithmV2: &str = "klauspost/compress/s2";
-
 // When an upload exceeds encryptBufferThreshold ...
 pub const encryptBufferThreshold: i64 = 1 << 20;
 // add an input buffer of this size.
@@ -413,3 +410,4 @@ impl objectAPIHandlers {
         });
     }
 }
+pub use s3lite_types::reloc::misc::{compressionAlgorithmV1, compressionAlgorithmV2};

@@ -289,7 +289,7 @@ impl xlMetaV2 {
         let encoded = ver.MarshalMsg(Vec::new())?;
 
         // returns error if we have exceeded configured object max versions
-        if (x.versions.len() + 1) as i64 > globalAPIConfig.getObjectMaxVersions() {
+        if (x.versions.len() + 1) as i64 > serverEnv().object_max_versions() {
             return Err(StorageError::MaxVersionsExceeded.into());
         }
 

@@ -162,16 +162,3 @@ pub struct MRFReplicateEntries {
     #[serde(rename = "version", alias = "v")]
     pub Version: i32,
 }
-
-impl ReplicateObjectInfo {
-    /// ToMRFEntry returns the relevant info needed by MRF
-    pub fn ToMRFEntry(&self) -> MRFReplicateEntry {
-        MRFReplicateEntry {
-            Bucket: self.Bucket.clone(),
-            Object: self.Name.clone(),
-            versionID: self.VersionID.clone(),
-            sz: self.Size,
-            RetryCount: self.RetryCount as i32,
-        }
-    }
-}

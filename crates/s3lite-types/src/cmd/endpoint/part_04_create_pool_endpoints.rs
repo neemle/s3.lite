@@ -116,7 +116,7 @@ pub fn CreatePoolEndpoints(serverAddr: &str, poolsLayout: &[poolDisksLayout]) ->
         let reverseProxy = (env::Get("_MINIO_REVERSE_PROXY", "") != "") && ((env::Get("MINIO_CI_CD", "") != "") || (env::Get("CI", "") != ""));
         // If not orchestrated
         // and not setup in reverse proxy
-        if !*orchestrated && !reverseProxy {
+        if !serverEnv().orchestrated() && !reverseProxy {
             // Check whether same path is not used in endpoints of a host on different port.
             // Only verify this on baremetal setups, DNS is not available in orchestrated
             // environments so we can't do much here.
@@ -305,7 +305,7 @@ pub fn updateDomainIPs(endPoints: set::StringSet) {
             Err(err) => {
                 if err.to_string().contains("missing port in address") {
                     host = e.clone();
-                    port = globalSrvPort.read().to_string();
+                    port = serverEnv().srv_port();
                 } else {
                     continue;
                 }
@@ -332,11 +332,11 @@ pub fn updateDomainIPs(endPoints: set::StringSet) {
         ipList.Add(net::join_host_port(&host, &port));
     }
 
-    *globalDomainIPs.write() = crate::pkg::set::CreateStringSet(ipList.FuncMatch(|ip: &str, matchString: &str| -> bool {
+    serverEnv().set_domain_ips(crate::pkg::set::CreateStringSet(ipList.FuncMatch(|ip: &str, matchString: &str| -> bool {
         let host = match net::split_host_port(ip) {
             Ok((h, _)) => h.to_string(),
             Err(_) => ip.to_string(),
         };
         !host.parse::<std::net::IpAddr>().ok().map_or(false, |ip| ip.is_loopback()) && host != "localhost"
-    }, "").ToSlice());
+    }, "").ToSlice()));
 }

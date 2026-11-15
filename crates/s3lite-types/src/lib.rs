@@ -10,3 +10,25 @@
 pub mod prelude;
 pub mod domain;
 pub mod reloc;
+pub mod cmd;
+
+// Layered seam (technique E1 of the split plan): the moved stems keep their `crate::vendor::..`, `crate::internal::..`,
+// `crate::pkg::..`, `crate::madmin`, `crate::s3_client` paths; these private re-exports resolve them to the lower crates.
+pub(crate) use s3lite_gostd::vendor;
+pub(crate) use s3lite_madmin as madmin;
+pub(crate) use s3lite_s3client as s3_client;
+pub(crate) mod internal {
+    pub use s3lite_bucket_rules::internal::bucket;
+    pub use s3lite_config::internal::config;
+    pub use s3lite_crypto::internal::crypto;
+    pub use s3lite_hash::internal::hash;
+    pub use s3lite_http::internal::http;
+    pub use s3lite_kernel::domain::kernel::bpool;
+    pub use s3lite_kernel::internal::ioutil;
+    pub use s3lite_logger::internal::logger;
+    pub use s3lite_sysio::mountinfo;
+}
+pub(crate) mod pkg {
+    pub use s3lite_kernel::domain::kernel::{ellipses, net, set, wildcard};
+    pub use s3lite_kernel::pkg::env;
+}

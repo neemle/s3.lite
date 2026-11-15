@@ -79,38 +79,6 @@ pub(super) fn constantTimeEq(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && bool::from(a.ct_eq(b))
 }
 
-impl ObjectInfo {
-    // KMSKeyID returns in AWS compatible KMS KeyID() format.
-    pub fn KMSKeyID(&self) -> String {
-        kmsKeyIDFromMetadata(&self.UserDefined)
-    }
-}
-
-impl MultipartInfo {
-    // KMSKeyID returns in AWS compatible KMS KeyID() format.
-    pub fn KMSKeyID(&self) -> String {
-        kmsKeyIDFromMetadata(&self.UserDefined)
-    }
-}
-
-// kmsKeyIDFromMetadata returns any AWS S3 KMS key ID in the
-// metadata, if any. It returns an empty ID if no key ID is
-// present.
-pub fn kmsKeyIDFromMetadata(metadata: &HashMap<String, String>) -> String {
-    const ARNPrefix: &str = crypto::ARNPrefix;
-    if metadata.len() == 0 {
-        return String::new();
-    }
-    let kmsID = match metadata.get(crypto::MetaKeyID) {
-        Some(v) => v,
-        None => return String::new(),
-    };
-    if kmsID.starts_with(ARNPrefix) {
-        return kmsID.clone();
-    }
-    format!("{}{}", ARNPrefix, kmsID)
-}
-
 // DecryptETags decryptes the ETag of all ObjectInfos using the KMS.
 //
 // It adjusts the size of all encrypted objects since encrypted
@@ -200,32 +168,6 @@ pub async fn DecryptETags(ctx: &CancellationToken, k: Option<&kms::KMS>, objects
         objects = rest;
     }
     Ok(())
-}
-
-impl ObjectInfo {
-    // isMultipart returns true if the current object is
-    // uploaded by the user using multipart mechanism:
-    // initiate new multipart, upload part, complete upload
-    pub fn isMultipart(&self) -> bool {
-        let o = self;
-        let (_, encrypted) = crypto::IsEncrypted(&o.UserDefined);
-        if encrypted {
-            if !crypto::IsMultiPart(&o.UserDefined) {
-                return false;
-            }
-            for part in o.Parts.iter() {
-                let r = sio::DecryptedSize(part.Size as u64);
-                if r.is_err() {
-                    return false;
-                }
-            }
-        }
-
-        // Further check if this object is uploaded using multipart mechanism
-        // by the user and it is not about Erasure internally splitting the
-        // object into parts in PutObject()
-        o.ETag.len() != 32
-    }
 }
 
 // ParseSSECopyCustomerRequest parses the SSE-C header fields of the provided request.
@@ -383,3 +325,4 @@ pub async fn rotateKeyWithTarget(ctx: impl crate::vendor::context::AsCtx, oldKey
         Err(errInvalidEncryptionParameters.clone_err())
     }
 }
+pub use s3lite_types::reloc::misc::kmsKeyIDFromMetadata;

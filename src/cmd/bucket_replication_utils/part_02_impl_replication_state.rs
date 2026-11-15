@@ -144,31 +144,6 @@ pub async fn getHealReplicateObjectInfo(mut oi: ObjectInfo, rcfg: &replicationCo
     r
 }
 
-impl ObjectInfo {
-    /// ReplicationState - returns replication state using other internal replication metadata in ObjectInfo
-    pub fn ReplicationState(&self) -> ReplicationState {
-        let mut rs = ReplicationState {
-            ReplicationStatusInternal: self.ReplicationStatusInternal.clone(),
-            VersionPurgeStatusInternal: self.VersionPurgeStatusInternal.clone(),
-            ReplicateDecisionStr: self.replicationDecision.clone(),
-            Targets: HashMap::new(),
-            PurgeTargets: HashMap::new(),
-            ResetStatusesMap: HashMap::new(),
-            ..Default::default()
-        };
-        rs.Targets = replicationStatusesMap(&self.ReplicationStatusInternal);
-        rs.PurgeTargets = versionPurgeStatusesMap(&self.VersionPurgeStatusInternal);
-        for (k, v) in self.UserDefined.iter() {
-            if k.starts_with(&format!("{}{}", ReservedMetadataPrefixLower, ReplicationReset)) {
-                let pfx = format!("{}-", format!("{}{}", ReservedMetadataPrefixLower, ReplicationReset));
-                let arn = k.strip_prefix(pfx.as_str()).unwrap_or(k.as_str()).to_string();
-                rs.ResetStatusesMap.insert(arn, v.clone());
-            }
-        }
-        rs
-    }
-}
-
 // The inherent impls of ObjectToDelete and DeletedObject moved with the types (s3lite-types reloc::usage).
 
 /// ResyncTargetsInfo holds a slice of targets with resync info per target

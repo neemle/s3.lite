@@ -25,7 +25,7 @@ pub type StorageInfo = madmin::StorageInfo;
 
 // objectHistogramInterval is an interval that will be
 // used to report the histogram of objects data sizes
-pub use s3lite_types::reloc::usage_cache::{dataUsageBucketLen, dataUsageBucketLenV1, dataUsageVersionLen, objectHistogramInterval, ObjectsHistogramIntervals, ObjectsHistogramIntervalsV1, ObjectsVersionCountIntervals};
+pub use crate::reloc::usage_cache::{dataUsageBucketLen, dataUsageBucketLenV1, dataUsageVersionLen, objectHistogramInterval, ObjectsHistogramIntervals, ObjectsHistogramIntervalsV1, ObjectsVersionCountIntervals};
 
 // BucketInfo - represents bucket metadata.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -177,34 +177,6 @@ impl ObjectInfo {
             expires = o.Expires.with_timezone(&Utc).format("%a, %d %b %Y %H:%M:%S GMT").to_string();
         }
         expires
-    }
-
-    // ArchiveInfo returns any saved zip archive meta information.
-    // It will be decrypted if needed.
-    pub async fn ArchiveInfo(&self, h: &http::Header) -> Option<Vec<u8>> {
-        let o = self;
-        if o.UserDefined.len() == 0 {
-            return None;
-        }
-        let z = match o.UserDefined.get(archiveInfoMetadataKey) {
-            Some(z) => z,
-            None => return None,
-        };
-        let mut data = z.as_bytes().to_vec();
-        if let Some(v) = o.UserDefined.get(archiveTypeMetadataKey) {
-            if v == archiveTypeEnc {
-                match (o.metadataDecrypter(h))(archiveTypeEnc.to_string(), data.clone()).await {
-                    Ok(decrypted) => {
-                        data = decrypted;
-                    }
-                    Err(err) => {
-                        encLogIf(&GlobalContext, err, &[]);
-                        return None;
-                    }
-                }
-            }
-        }
-        Some(data)
     }
 
     // Clone - Returns a cloned copy of current objectInfo

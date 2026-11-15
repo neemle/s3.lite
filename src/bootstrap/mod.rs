@@ -10,6 +10,7 @@ use std::sync::Once;
 pub mod env_apply;
 pub mod env_server;
 pub mod env_spec;
+pub mod types_env;
 
 static INIT_ALL: Once = Once::new();
 
@@ -47,7 +48,11 @@ pub fn init_all() {
         let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 
         // Typed errors that must survive &Error -> Error re-wrapping (anyhow::Error is not Clone).
+        // s3lite-types reads the process-wide server state (port, host, TLS, pools, ...) through a hook.
+        types_env::install_server_env();
         crate::cmd::registerErrorCloners();
+        // site-replication errors (the type lives in the root, the registry in s3lite-types).
+        crate::cmd::registerCloneableTyped::<crate::cmd::SRError>();
         register_typed_error_cloners();
         // batch replicate: lets the S3 client snowball writer read the object readers of the job (was never registered, small objects were dropped).
         crate::cmd::registerSnowballContentResolver();

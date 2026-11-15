@@ -153,38 +153,6 @@ impl replicatedInfos {
     }
 }
 
-impl ReplicateObjectInfo {
-    /// TargetReplicationStatus - returns replication status of a target
-    pub fn TargetReplicationStatus(&self, arn: &str) -> replication::StatusType {
-        let mut status = replication::StatusType::default();
-        for repStatMatch in replStatusRegex.captures_iter(&self.ReplicationStatusInternal) {
-            if repStatMatch.len() != 3 {
-                return status;
-            }
-            if &repStatMatch[1] == arn {
-                return replication::StatusType(repStatMatch[2].to_string());
-            }
-        }
-        status
-    }
-}
-
-impl ObjectInfo {
-    /// TargetReplicationStatus - returns replication status of a target
-    pub fn TargetReplicationStatus(&self, arn: &str) -> replication::StatusType {
-        let mut status = replication::StatusType::default();
-        for repStatMatch in replStatusRegex.captures_iter(&self.ReplicationStatusInternal) {
-            if repStatMatch.len() != 3 {
-                return status;
-            }
-            if &repStatMatch[1] == arn {
-                return replication::StatusType(repStatMatch[2].to_string());
-            }
-        }
-        status
-    }
-}
-
 pub static errInvalidReplicateDecisionFormat: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("ReplicateDecision has invalid format");
 
 /// parse k-v pairs of target ARN to stringified ReplicateTargetDecision delimited by ',' into a

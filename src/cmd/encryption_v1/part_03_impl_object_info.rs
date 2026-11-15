@@ -20,36 +20,6 @@ use crate::internal::kms;
 use crate::internal::logger;
 use super::*;
 
-impl ObjectInfo {
-    // DecryptedSize returns the size of the object after decryption in bytes.
-    // It returns an error if the object is not encrypted or marked as encrypted
-    // but has an invalid size.
-    pub fn DecryptedSize(&self) -> (i64, Option<Error>) {
-        let o = self;
-        let (_, ok) = crypto::IsEncrypted(&o.UserDefined);
-        if !ok {
-            return (-1, Some(anyhow!("Cannot compute decrypted size of an unencrypted object")));
-        }
-
-        if !o.isMultipart() {
-            return match sio::DecryptedSize(o.Size as u64) {
-                Ok(size) => (size as i64, None),
-                Err(_) => (0, Some(errObjectTampered.clone_err())), // assign correct error type
-            };
-        }
-
-        let mut size: i64 = 0;
-        for part in o.Parts.iter() {
-            let partSize = match sio::DecryptedSize(part.Size as u64) {
-                Ok(s) => s,
-                Err(_) => return (-1, Some(errObjectTampered.clone_err())),
-            };
-            size += partSize as i64;
-        }
-        (size, None)
-    }
-}
-
 // DecryptETag decrypts the ETag that is part of given object
 // with the given object encryption key.
 //
@@ -144,7 +114,12 @@ pub fn tryDecryptETag(key: &[u8], encryptedETag: &str, isSSES3: bool) -> String 
     hex::encode(etagBytes)
 }
 
-impl ObjectInfo {
+pub trait ObjectInfoEncRange {
+    fn GetDecryptedRange(&self, rs: Option<&HTTPRangeSpec>) -> (i64, i64, i64, u32, usize, Option<Error>);
+    fn EncryptedSize(&self) -> i64;
+}
+
+impl ObjectInfoEncRange for ObjectInfo {
     // GetDecryptedRange - To decrypt the range (off, length) of the
     // decrypted object stream, we need to read the range (encOff,
     // encLength) of the encrypted object stream to decrypt it, and
@@ -155,7 +130,7 @@ impl ObjectInfo {
     // requested range starts, along with the DARE sequence number within
     // that part. For single part objects, the partStart will be 0.
     // Returns (encOff, encLength, skipLen, seqNumber, partStart, err)
-    pub fn GetDecryptedRange(&self, rs: Option<&HTTPRangeSpec>) -> (i64, i64, i64, u32, usize, Option<Error>) {
+    fn GetDecryptedRange(&self, rs: Option<&HTTPRangeSpec>) -> (i64, i64, i64, u32, usize, Option<Error>) {
         let o = self;
         let (mut encOff, mut encLength, mut skipLen, mut seqNumber, mut partStart): (i64, i64, i64, u32, usize) = (0, 0, 0, 0, 0);
         let (_, ok) = crypto::IsEncrypted(&o.UserDefined);
@@ -272,7 +247,7 @@ impl ObjectInfo {
     // EncryptedSize returns the size of the object after encryption.
     // An encrypted object is always larger than a plain object
     // except for zero size objects.
-    pub fn EncryptedSize(&self) -> i64 {
+    fn EncryptedSize(&self) -> i64 {
         let o = self;
         let (size, err) = match sio::EncryptedSize(o.Size as u64) {
             Ok(s) => (s, None),

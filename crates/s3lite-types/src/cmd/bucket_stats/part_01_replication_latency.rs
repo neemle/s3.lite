@@ -5,7 +5,7 @@ use crate::madmin;
 use std::sync::atomic::Ordering;
 use super::*;
 
-pub use s3lite_types::reloc::replication::{ReplicationLastMinute, ReplicationLastHour};
+pub use crate::reloc::replication::{ReplicationLastMinute, ReplicationLastHour};
 
 // go:generate msgp -file $GOFILE
 

@@ -20,9 +20,19 @@ use crate::internal::kms;
 use crate::internal::logger;
 use super::*;
 
-impl ObjectInfo {
+#[async_trait::async_trait]
+pub trait ObjectInfoMetaCrypt {
+    fn metadataDecrypter(&self, h: &http::Header) -> objectMetaDecryptFn;
+    async fn decryptPartsChecksums(&mut self, h: &http::Header);
+    async fn decryptChecksum(&self, h: &http::Header) -> Result<Vec<u8>>;
+    async fn metadataEncryptFn(&self, headers: &http::Header) -> Result<Option<objectMetaEncryptFn>>;
+    async fn decryptChecksums(&self, part: i32, h: &http::Header) -> (Option<HashMap<String, String>>, bool);
+}
+
+#[async_trait::async_trait]
+impl ObjectInfoMetaCrypt for ObjectInfo {
     // metadataDecrypter reverses metadataEncrypter.
-    pub fn metadataDecrypter(&self, h: &http::Header) -> objectMetaDecryptFn {
+    fn metadataDecrypter(&self, h: &http::Header) -> objectMetaDecryptFn {
         let o = self.clone();
         let h = h.clone();
         Arc::new(move |baseKey: String, input: Vec<u8>| {
@@ -51,7 +61,7 @@ impl ObjectInfo {
     // decryptPartsChecksums will attempt to decrypt and decode part checksums, and save
     // only the decrypted part checksum values on ObjectInfo directly.
     // if part > 0, and we have the checksum for the part that will be returned.
-    pub async fn decryptPartsChecksums(&mut self, h: &http::Header) {
+    async fn decryptPartsChecksums(&mut self, h: &http::Header) {
         let o = self;
         let mut data = o.Checksum.clone();
         if data.len() == 0 {
@@ -80,7 +90,7 @@ impl ObjectInfo {
 
     // decryptChecksum will attempt to decrypt the ObjectInfo.Checksum, returns the decrypted value
     // An error is only returned if it was encrypted and the decryption failed.
-    pub async fn decryptChecksum(&self, h: &http::Header) -> Result<Vec<u8>> {
+    async fn decryptChecksum(&self, h: &http::Header) -> Result<Vec<u8>> {
         let o = self;
         let mut data = o.Checksum.clone();
         if data.len() == 0 {
@@ -96,7 +106,7 @@ impl ObjectInfo {
 
     // metadataEncryptFn provides an encryption function for metadata.
     // Will return nil, nil if unencrypted.
-    pub async fn metadataEncryptFn(&self, headers: &http::Header) -> Result<Option<objectMetaEncryptFn>> {
+    async fn metadataEncryptFn(&self, headers: &http::Header) -> Result<Option<objectMetaEncryptFn>> {
         let o = self;
         let (kind, _) = crypto::IsEncrypted(&o.UserDefined);
         if kindIs(kind, &crypto::SSEC) {
@@ -126,7 +136,7 @@ impl ObjectInfo {
     // decryptChecksums will attempt to decode checksums and return it/them if set.
     // if part > 0, and we have the checksum for the part that will be returned.
     // Returns whether the checksum (main part 0) is a multipart checksum.
-    pub async fn decryptChecksums(&self, part: i32, h: &http::Header) -> (Option<HashMap<String, String>>, bool) {
+    async fn decryptChecksums(&self, part: i32, h: &http::Header) -> (Option<HashMap<String, String>>, bool) {
         let o = self;
         let mut data = o.Checksum.clone();
         if data.len() == 0 {
@@ -155,4 +165,49 @@ impl ObjectInfo {
         }
         hash::ReadCheckSums(&data, part as i64)
     }
+}
+
+// ObjectInfoArchive: `ArchiveInfo` needs the object-metadata decrypter, so it is an extension of the type that lives in
+// `s3lite-types` (the decrypter is part of this stem).
+#[async_trait::async_trait]
+pub trait ObjectInfoArchive {
+    async fn ArchiveInfo(&self, h: &http::Header) -> Option<Vec<u8>>;
+}
+
+#[async_trait::async_trait]
+impl ObjectInfoArchive for ObjectInfo {
+    // ArchiveInfo returns any saved zip archive meta information.
+    // It will be decrypted if needed.
+    async fn ArchiveInfo(&self, h: &http::Header) -> Option<Vec<u8>> {
+        let o = self;
+        if o.UserDefined.len() == 0 {
+            return None;
+        }
+        let z = match o.UserDefined.get(archiveInfoMetadataKey) {
+            Some(z) => z,
+            None => return None,
+        };
+        let mut data = z.as_bytes().to_vec();
+        if let Some(v) = o.UserDefined.get(archiveTypeMetadataKey) {
+            if v == archiveTypeEnc {
+                match (o.metadataDecrypter(h))(archiveTypeEnc.to_string(), data.clone()).await {
+                    Ok(decrypted) => {
+                        data = decrypted;
+                    }
+                    Err(err) => {
+                        encLogIf(&GlobalContext, err, &[]);
+                        return None;
+                    }
+                }
+            }
+        }
+        Some(data)
+    }
+}
+
+// decryptObjectMetaNoHeader: `ObjectInfo::metadataDecrypter` for a request without headers, run to completion (the hook
+// `ServerEnv::decrypt_object_meta` of s3lite-types is synchronous, see `ObjectInfo::decryptStoredPartsChecksums`).
+pub fn decryptObjectMetaNoHeader(oi: &ObjectInfo, baseKey: &str, input: Vec<u8>) -> Result<Vec<u8>> {
+    let decrypt = oi.metadataDecrypter(&http::Header::new());
+    s3lite_rt::block_on(decrypt(baseKey.to_string(), input))
 }

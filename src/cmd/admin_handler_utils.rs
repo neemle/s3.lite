@@ -23,9 +23,6 @@ impl CloneErr for Error {
 
 pub use s3lite_types::reloc::usage::OwnedErr;
 
-impl errors::ErrCopy for StorageError {
-    fn copy_err(&self) -> Error { Error::new(*self) }
-}
 
 impl errors::ErrCopy for SRError {
     fn copy_err(&self) -> Error { Error::new(self.clone()) }

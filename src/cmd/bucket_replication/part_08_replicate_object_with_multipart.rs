@@ -333,8 +333,15 @@ pub trait ReplicationWorkerOperation: Send + Sync {
 }
 
 impl ReplicationWorkerOperation for ReplicateObjectInfo {
+    // ToMRFEntry returns the relevant info needed by MRF
     fn ToMRFEntry(&self) -> MRFReplicateEntry {
-        ReplicateObjectInfo::ToMRFEntry(self)
+        MRFReplicateEntry {
+            Bucket: self.Bucket.clone(),
+            Object: self.Name.clone(),
+            versionID: self.VersionID.clone(),
+            sz: self.Size,
+            RetryCount: self.RetryCount as i32,
+        }
     }
     fn as_any(&self) -> &dyn std::any::Any {
         self

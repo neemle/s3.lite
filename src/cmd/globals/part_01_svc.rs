@@ -107,14 +107,10 @@ pub const globalSrvDefaultRegion: &str = "";
 // ```
 // http://docs.aws.amazon.com/AmazonS3/latest/dev/example-walkthroughs-managing-access-example4.html
 pub const globalSrvDefaultOwnerID: &str = "02d6176db174dc93cb1b899f7c6078f08654445fe8cf1b6ce98d8855f66bdbf4";
-pub const globalSrvDefaultStorageClass: &str = "STANDARD";
 // moved down into the kernel `objnames` (R1/R2: the path helpers there need them).
 pub use crate::domain::kernel::objnames::{globalDirSuffix, globalWindowsOSName};
 pub const globalMacOSName: &str = "macos"; // std::env::consts::OS spelling
-pub const globalSrvModeFS: &str = "mode-server-fs";
-pub const globalSrvModeErasureSD: &str = "mode-server-xl-single";
-pub const globalSrvModeErasure: &str = "mode-server-xl";
-pub const globalSrvModeDistErasure: &str = "mode-server-distributed-xl";
+pub use s3lite_types::cmd::setup_type::{globalSrvModeDistErasure, globalSrvModeErasure, globalSrvModeErasureSD, globalSrvModeFS};
 pub const globalDirSuffixWithSlash: &str = "__XLDIR__/"; // globalDirSuffix + slashSeparator
 
 // Add new global values here.
@@ -353,3 +349,4 @@ pub static globalSiteResyncMetrics: Svc<siteResyncMetrics> = Svc::new();
 // Is set to true when Bucket federation is requested
 // and is 'true' when etcdConfig.PathPrefix is empty
 pub static globalBucketFederation: AtomicBool = AtomicBool::new(false);
+pub use s3lite_types::reloc::misc::globalSrvDefaultStorageClass;

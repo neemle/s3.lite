@@ -57,8 +57,8 @@ impl EndpointServerPools {
 
     // GetPoolIdx return pool index
     pub fn GetPoolIdx(&self, pool: &str) -> i64 {
-        for (id, ep) in globalEndpoints.read().iter().enumerate() {
-            if ep.CmdLine != pool {
+        for (id, cmdLine) in serverEnv().pool_cmd_lines().iter().enumerate() {
+            if cmdLine != pool {
                 continue;
             }
             return id as i64;
@@ -121,11 +121,11 @@ impl EndpointServerPools {
                 }
             }
         }
-        let mut host = globalSrvHost.read().clone();
+        let mut host = serverEnv().srv_host();
         if host == "" {
             host = sortIPs(localIP4.ToSlice())[0].clone();
         }
-        format!("{}://{}", getURLScheme(globalIsTLS.load(std::sync::atomic::Ordering::SeqCst)), net::join_host_port(&host, &globalSrvPort.read()))
+        format!("{}://{}", getURLScheme(serverEnv().is_tls()), net::join_host_port(&host, &serverEnv().srv_port()))
     }
 
     // LocalDisksPaths returns the disk paths of the local disks
@@ -317,7 +317,7 @@ impl EndpointServerPools {
                 let peer = endpoint.URL.Host.clone();
                 if endpoint.IsLocal {
                     let (_, port) = mustSplitHostPort(&peer);
-                    if port == *globalSrvPort.read() {
+                    if port == serverEnv().srv_port() {
                         if local == "" {
                             local = peer.clone();
                         }

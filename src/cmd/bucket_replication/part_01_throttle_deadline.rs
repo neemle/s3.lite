@@ -206,8 +206,12 @@ impl mustReplicateOptions {
     }
 }
 
-impl ObjectInfo {
-    pub fn getMustReplicateOptions(&self, op: replication::Type, opts: &ObjectOptions) -> mustReplicateOptions {
+pub trait ObjectInfoMustReplicate {
+    fn getMustReplicateOptions(&self, op: replication::Type, opts: &ObjectOptions) -> mustReplicateOptions;
+}
+
+impl ObjectInfoMustReplicate for ObjectInfo {
+    fn getMustReplicateOptions(&self, op: replication::Type, opts: &ObjectOptions) -> mustReplicateOptions {
         getMustReplicateOptions(&self.UserDefined, &self.UserTags, self.ReplicationStatus.clone(), op, opts)
     }
 }

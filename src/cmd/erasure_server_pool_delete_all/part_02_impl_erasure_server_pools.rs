@@ -195,29 +195,6 @@ impl deleteAllWritesAdd for Option<deleteAllWrites> {
     }
 }
 
-// tierRefusesDeleteAll reports whether a version with these transition
-// fields makes the purge refuse its key: any version that is not a free
-// version and is transitioned, being transitioned, or restored. A free
-// version only records a remote object for the tier cleanup.
-pub fn tierRefusesDeleteAll(isFreeVersion: bool, status: &str, tier: &str, remote: &str) -> bool {
-    !isFreeVersion && (status != "" || tier != "" || remote != "")
-}
-
-impl FileInfo {
-    // deleteAllTierRefuses: see tierRefusesDeleteAll.
-    pub fn deleteAllTierRefuses(&self) -> bool {
-        tierRefusesDeleteAll(self.TierFreeVersion(), &self.TransitionStatus, &self.TransitionTier, &self.TransitionedObjName)
-    }
-}
-
-impl ObjectInfo {
-    // deleteAllTierRefuses: see tierRefusesDeleteAll.
-    pub fn deleteAllTierRefuses(&self) -> bool {
-        let t = &self.TransitionedObject;
-        tierRefusesDeleteAll(t.FreeVersion, &t.Status, &t.Tier, &t.Name)
-    }
-}
-
 // deleteAllRefuses returns why the purge must keep the key that holds the
 // revision fi of an approved version: it is transitioned, whose remote
 // object a later release hands to the tier cleanup, or, with Object Lock,
@@ -377,3 +354,4 @@ impl erasureObjects {
         Ok(())
     }
 }
+pub use s3lite_types::cmd::erasure_metadata_impls::tierRefusesDeleteAll;

@@ -213,25 +213,4 @@ pub fn getCompleteMultipartMD5(parts: &[CompletePart]) -> String {
     s3MD5
 }
 
-// Keep metadata written by pre-release builds out of public object metadata.
-pub const rollbackIDKey: &str = concatcp!(ReservedMetadataPrefixLower, "rollback-id");
-
-// Clean unwanted fields from metadata.
-pub fn cleanMetadata(metadata: HashMap<String, String>) -> HashMap<String, String> {
-    // Remove STANDARD StorageClass
-    let metadata = removeStandardStorageClass(metadata);
-    // Clean meta etag keys 'md5Sum', 'etag', "expires", "x-amz-tagging".
-    cleanMetadataKeys(
-        metadata,
-        &["md5Sum", "etag", "expires", xhttp::AmzObjectTagging, "last-modified", VersionPurgeStatusKey, rollbackIDKey],
-    )
-}
-
-// Filter X-Amz-Storage-Class field only if it is set to STANDARD.
-// This is done since AWS S3 doesn't return STANDARD Storage class as response header.
-pub fn removeStandardStorageClass(mut metadata: HashMap<String, String>) -> HashMap<String, String> {
-    if metadata.get(xhttp::AmzStorageClass).map(|s| s.as_str()).unwrap_or("") == storageclass::STANDARD {
-        metadata.remove(xhttp::AmzStorageClass);
-    }
-    metadata
-}
+pub use s3lite_types::reloc::misc::{cleanMetadata, removeStandardStorageClass, rollbackIDKey};

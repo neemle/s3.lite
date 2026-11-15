@@ -27,10 +27,16 @@ use crate::internal::logger;
 use crate::internal::once;
 use super::*;
 
-impl ReplicateObjectInfo {
+#[async_trait::async_trait]
+pub trait ReplicateObjectInfoObject {
+    async fn replicateObject(&self, ctx: &Context, objectAPI: Arc<dyn ObjectLayer>, tgt: &TargetClient) -> replicatedTargetInfo;
+}
+
+#[async_trait::async_trait]
+impl ReplicateObjectInfoObject for ReplicateObjectInfo {
     /// replicateObject replicates object data for specified version of the object to destination bucket
     /// The source object is then updated to reflect the replication status.
-    pub async fn replicateObject(&self, ctx: &Context, objectAPI: Arc<dyn ObjectLayer>, tgt: &TargetClient) -> replicatedTargetInfo {
+    async fn replicateObject(&self, ctx: &Context, objectAPI: Arc<dyn ObjectLayer>, tgt: &TargetClient) -> replicatedTargetInfo {
         let ri = self;
         let startTime = std::time::Instant::now();
         let bucket = ri.Bucket.clone();

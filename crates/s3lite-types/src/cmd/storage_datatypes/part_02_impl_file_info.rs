@@ -6,7 +6,6 @@ use chrono::{DateTime, Utc};
 use const_format::concatcp;
 use serde::{Deserialize, Serialize};
 use crate::internal::crypto;
-use crate::internal::grid;
 use crate::internal::ioutil as xioutil;
 use super::*;
 
@@ -118,7 +117,7 @@ impl FileInfo {
     }
 }
 
-pub use s3lite_types::reloc::erasure::VersionPurgeStatusKey;
+pub use crate::reloc::erasure::VersionPurgeStatusKey;
 
 // newFileInfo - initializes new FileInfo, allocates a fresh erasure info.
 pub fn newFileInfo(object: &str, dataBlocks: isize, parityBlocks: isize) -> FileInfo {
@@ -228,7 +227,7 @@ pub struct RenameDataInlineHandlerParams {
 }
 
 pub fn newRenameDataInlineHandlerParams() -> Box<RenameDataInlineHandlerParams> {
-    let buf = grid::GetByteBufferCap(32 + (16 << 10));
+    let buf = serverEnv().get_byte_buffer(32 + (16 << 10));
     let mut fi = FileInfo::default();
     fi.Data = Some(buf[..0].to_vec());
     Box::new(RenameDataInlineHandlerParams {
@@ -242,7 +241,7 @@ impl RenameDataInlineHandlerParams {
         let fi = &mut self.RenameDataHandlerParams.FI;
         if let Some(d) = &fi.Data {
             if d.capacity() >= xioutil::SmallBlock {
-                grid::PutByteBuffer(fi.Data.take().unwrap());
+                serverEnv().put_byte_buffer(fi.Data.take().unwrap());
                 fi.Data = None;
             }
         }
