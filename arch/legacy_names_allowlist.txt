@@ -67,3 +67,4 @@ EXEMPT ## ^(?:\.git|\.check|target[A-Za-z0-9_]*|node_modules|web/ng/\.angular)/ 
 EXEMPT ## ^arch/legacy_names_(?:allowlist\.txt|baseline\.json)$|^tests/no_legacy_names\.rs$ ## - ## the guard itself
 EXEMPT ## ^tests/fixtures/go_[a-z0-9_]+/gen/ ## - ## Go generator programs compiled against go-src (use upstream package names); revisit if the generators are re-aliased
 EXEMPT ## ^web/app/ ## - ## T: vendored upstream React console used only as a reference (OpenMaxIO tag, see web/SOURCE.txt); delete the tree or move it under a git-ignored path, then drop this rule
+K35 ## ^crates/s3lite-metacache/(?:src|tests)/ ## minio_cache ## continuation-marker tag `[minio_cache:v2,id:..,p:..,s:..]` that S3 clients carry between list pages and that Go nodes write and parse (go-src cmd/metacache-marker.go markerTagVersion); documented in the crate doc and pinned by tests/it/markers.rs

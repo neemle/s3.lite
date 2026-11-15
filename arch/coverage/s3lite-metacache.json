@@ -1,0 +1,151 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-metacache",
+ "gate": null,
+ "lines": {
+  "covered": 2437,
+  "total": 3018,
+  "percent": 80.7488,
+  "uncovered": 581
+ },
+ "functions": {
+  "covered": 215,
+  "total": 251,
+  "percent": 85.6574,
+  "uncovered": 36
+ },
+ "regions": {
+  "covered": 1715,
+  "total": 2212,
+  "percent": 77.5316,
+  "uncovered": 497
+ },
+ "branches": {
+  "covered": 0,
+  "total": 0,
+  "percent": null,
+  "uncovered": 0
+ },
+ "files": {
+  "crates/s3lite-metacache/src/cmd/metacache.rs": {
+   "lines": [95, 100],
+   "functions": [8, 8],
+   "regions": [77, 82],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metacache/src/cmd/metacache_bucket.rs": {
+   "lines": [158, 166],
+   "functions": [13, 13],
+   "regions": [88, 96],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metacache/src/cmd/metacache_entries/part_01_os_mode_dir.rs": {
+   "lines": [165, 244],
+   "functions": [21, 24],
+   "regions": [106, 163],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metacache/src/cmd/metacache_entries/part_02_impl_meta_cache_entries.rs": {
+   "lines": [270, 307],
+   "functions": [17, 18],
+   "regions": [167, 190],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metacache/src/cmd/metacache_entries/part_03_merge_entry_channels_with_resolver.rs": {
+   "lines": [207, 228],
+   "functions": [4, 4],
+   "regions": [156, 187],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metacache/src/cmd/metacache_entries/part_04_impl_meta_cache_entries_sorted.rs": {
+   "lines": [77, 81],
+   "functions": [10, 10],
+   "regions": [56, 59],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metacache/src/cmd/metacache_gen.rs": {
+   "lines": [106, 109],
+   "functions": [9, 9],
+   "regions": [87, 89],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metacache/src/cmd/metacache_manager.rs": {
+   "lines": [119, 158],
+   "functions": [13, 17],
+   "regions": [92, 129],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metacache/src/cmd/metacache_marker.rs": {
+   "lines": [57, 57],
+   "functions": [4, 4],
+   "regions": [50, 50],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metacache/src/cmd/metacache_set/part_01_list_path_options.rs": {
+   "lines": [201, 211],
+   "functions": [18, 19],
+   "regions": [128, 141],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metacache/src/cmd/metacache_set/part_02_impl_metacache_reader.rs": {
+   "lines": [127, 139],
+   "functions": [9, 13],
+   "regions": [86, 95],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metacache/src/cmd/metacache_set/part_05_list_path_raw_options.rs": {
+   "lines": [0, 213],
+   "functions": [0, 13],
+   "regions": [0, 154],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metacache/src/cmd/metacache_set_gen.rs": {
+   "lines": [131, 131],
+   "functions": [2, 2],
+   "regions": [108, 109],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metacache/src/cmd/metacache_stream/part_01_metacache_stream_version.rs": {
+   "lines": [222, 257],
+   "functions": [38, 43],
+   "regions": [173, 222],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metacache/src/cmd/metacache_stream/part_02_impl_metacache_msgp_reader.rs": {
+   "lines": [70, 76],
+   "functions": [11, 13],
+   "regions": [47, 55],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metacache/src/cmd/metacache_stream/part_03_impl_metacache_reader.rs": {
+   "lines": [237, 301],
+   "functions": [13, 15],
+   "regions": [173, 232],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metacache/src/cmd/metacache_stream/part_04_impl_metacache_reader.rs": {
+   "lines": [158, 200],
+   "functions": [12, 12],
+   "regions": [105, 142],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metacache/src/cmd/support.rs": {
+   "lines": [9, 12],
+   "functions": [3, 4],
+   "regions": [3, 4],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metacache/src/env.rs": {
+   "lines": [28, 28],
+   "functions": [10, 10],
+   "regions": [13, 13],
+   "branches": [0, 0]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 1,
+ "unwrap_expect": 58,
+ "tool": "cargo-llvm-cov 0.9.1 (stable)",
+ "mode": "pkg",
+ "measured": "2026-11-15"
+}

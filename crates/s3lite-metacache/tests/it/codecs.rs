@@ -1,6 +1,5 @@
 //! Wire formats of the cache types: the msgp maps of `metacache` and `listPathOptions` (they travel between nodes) and the
 //! JSON names of the cache state. Key sets, order, round trips, truncation and corruption.
-use super::common::*;
 use s3lite_gostd::prelude::GoTime as _;
 use s3lite_gostd::vendor::time;
 use s3lite_metacache::cmd::metacache::metacache;
