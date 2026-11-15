@@ -7,8 +7,8 @@ use std::path::PathBuf;
 
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use s3lite::internal::ioutil::IoCloser;
-use s3lite::internal::s3select::{newProgressReader, progressReaderHandle, s2Type, snappyType, CompressionType};
+use s3lite_kernel::internal::ioutil::IoCloser;
+use s3lite_s3select::internal::s3select::{newProgressReader, progressReaderHandle, s2Type, snappyType, CompressionType};
 
 struct Mem(Cursor<Vec<u8>>);
 
@@ -25,7 +25,7 @@ impl IoCloser for Mem {
 }
 
 fn dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/go_s2")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("..").join("tests").join("fixtures").join("go_s2")
 }
 
 fn manifest() -> Vec<Value> {

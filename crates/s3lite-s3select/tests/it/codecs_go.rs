@@ -5,15 +5,15 @@
 //! bytes, their crc32, the number of bytes taken from the source and the text of the error must be the same.
 use base64::Engine;
 use serde_json::Value;
-use s3lite::internal::s3select::{gzipNewReader, Bzip2Reader, CompErr, Lz4Reader, ZstdReader};
+use s3lite_s3select::internal::s3select::{gzipNewReader, Bzip2Reader, CompErr, Lz4Reader, ZstdReader};
 use std::io::Read;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
-const FIXTURE: &str = include_str!("fixtures/go_s3select_e2e/cases.json");
-const ANSWERS: &str = include_str!("fixtures/go_s3select_codecs/answers.tsv");
-const FUZZ: &str = include_str!("fixtures/go_s3select_codecs/fuzz.json");
-const GAPS: &str = include_str!("fixtures/go_s3select_codecs/zstd_text_gaps.txt");
+const FIXTURE: &str = include_str!("../fixtures/go_s3select_e2e/cases.json");
+const ANSWERS: &str = include_str!("../fixtures/go_s3select_codecs/answers.tsv");
+const FUZZ: &str = include_str!("../fixtures/go_s3select_codecs/fuzz.json");
+const GAPS: &str = include_str!("../fixtures/go_s3select_codecs/zstd_text_gaps.txt");
 
 struct Counter<R> {
     r: R,

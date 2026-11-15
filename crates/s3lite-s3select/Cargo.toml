@@ -1,0 +1,46 @@
+[package]
+name = "s3lite-s3select"
+description = "S3 Select: SQL subset over CSV, JSON and Parquet objects, event-stream response framing; rank R3"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
+s3lite-kernel = { path = "../s3lite-kernel" }
+s3lite-config = { path = "../s3lite-config" }
+
+anyhow = { workspace = true }
+base64 = { workspace = true }
+bytes = { workspace = true }
+chrono = { workspace = true, features = ["serde"] }
+crc32fast = { workspace = true }
+crossbeam-channel = { workspace = true }
+csv = { workspace = true }
+flate2 = { workspace = true }
+http = { workspace = true }
+once_cell = { workspace = true }
+parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
+parquet = { workspace = true, features = ["snap", "zstd", "flate2"], optional = true }
+regex = { workspace = true }
+serde = { workspace = true, features = ["derive", "rc"] }
+serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
+tokio = { workspace = true, features = ["rt", "io-util", "sync"] }
+tokio-util = { workspace = true, features = ["io", "codec"] }
+xxhash-rust = { workspace = true, features = ["xxh64", "xxh3"] }
+zstd = { workspace = true }
+
+[dev-dependencies]
+sha2 = { workspace = true, features = ["oid"] }
+s3lite-testkit = { path = "../s3lite-testkit" }
+tokio = { workspace = true, features = ["full", "test-util"] }
+
+[features]
+# `parquet` (default on) compiles the Parquet reader and its vendor shim; without it a Parquet request is rejected.
+default = ["parquet"]
+parquet = ["dep:parquet"]
+
+[lints]
+workspace = true

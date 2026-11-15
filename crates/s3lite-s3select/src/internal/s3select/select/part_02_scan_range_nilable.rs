@@ -312,9 +312,9 @@ impl S3Select {
                     // Offsets do not make sense in parquet files.
                     return Err(anyhow!("parquet format does not support offsets"));
                 }
-                match parquet::NewParquetReader(rsc, Some(&self.Input.ParquetArgs)) {
+                match newParquetReader(rsc, &self.Input.ParquetArgs) {
                     Ok(r) => {
-                        self.recordReader = Some(PMutex::new(Box::new(r)));
+                        self.recordReader = Some(PMutex::new(r));
                         Ok(())
                     }
                     Err(err) => {

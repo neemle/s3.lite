@@ -3,10 +3,10 @@
 //! plain decoder error) Go gives for 280 request bodies: repeated elements, number and entity errors, comments / CDATA /
 //! directives, declarations, name spaces, attributes, bytes the decoder refuses. The Rust decoder (the encoding/xml token
 //! stream of internal::s3select::xmldecode) must give the same code and text for every one of them.
-use s3lite::internal::s3select::{AsSelectError, NewS3Select};
+use s3lite_s3select::internal::s3select::{AsSelectError, NewS3Select};
 use std::io::Cursor;
 
-const FIXTURE: &str = include_str!("fixtures/go_s3select_req/cases.json");
+const FIXTURE: &str = include_str!("../fixtures/go_s3select_req/cases.json");
 
 fn verdict(xml: &str) -> (bool, String, String) {
     let mut r = Cursor::new(xml.as_bytes().to_vec());

@@ -2,9 +2,9 @@
 //! was run over 2791 valid, malformed and mutated queries by `scripts/gen_go_sqlparse.sh`
 //! (tests/fixtures/go_sqlparse/gen/main.go -> cases.json). The Rust port must reach the same verdict, the same S3 error
 //! code and the same error message for every one of them.
-use s3lite::internal::s3select::sql;
+use s3lite_s3select::internal::s3select::sql;
 
-const FIXTURE: &str = include_str!("fixtures/go_sqlparse/cases.json");
+const FIXTURE: &str = include_str!("../fixtures/go_sqlparse/cases.json");
 
 fn verdict(q: &str) -> (bool, String, String) {
     match sql::ParseSelectStatement(q) {

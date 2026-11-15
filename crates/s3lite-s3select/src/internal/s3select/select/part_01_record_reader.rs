@@ -72,6 +72,7 @@ impl recordReader for json::PReader {
     }
 }
 
+#[cfg(feature = "parquet")]
 impl recordReader for parquet::Reader {
     fn Read(&mut self, dst: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
         parquet::Reader::Read(self, dst)
@@ -80,6 +81,17 @@ impl recordReader for parquet::Reader {
     fn Close(&mut self) -> Result<()> {
         parquet::Reader::Close(self)
     }
+}
+
+// newParquetReader opens the Parquet input; builds without the `parquet` feature reject it.
+#[cfg(feature = "parquet")]
+pub(crate) fn newParquetReader(rsc: Box<dyn crate::vendor::io::ReadSeekCloser>, args: &parquet::ReaderArgs) -> Result<Box<dyn recordReader>> {
+    Ok(Box::new(parquet::NewParquetReader(rsc, Some(args))?))
+}
+
+#[cfg(not(feature = "parquet"))]
+pub(crate) fn newParquetReader(_: Box<dyn crate::vendor::io::ReadSeekCloser>, _: &parquet::ReaderArgs) -> Result<Box<dyn recordReader>> {
+    Err(anyhow!("parquet format parsing is not compiled into this build"))
 }
 
 pub const csvFormat: &str = "csv";
@@ -103,7 +115,7 @@ pub const maxRecordSize: usize = 1 << 20; // 1 MiB
 
 pub static parquetSupport: LazyLock<bool> = LazyLock::new(|| {
     // func init()
-    env::Get("MINIO_API_SELECT_PARQUET", config::EnableOff) == config::EnableOn
+    cfg!(feature = "parquet") && env::Get("MINIO_API_SELECT_PARQUET", config::EnableOff) == config::EnableOn
 });
 
 pub static bufPool: LazyLock<bpool::Pool<BytesBuffer>> = LazyLock::new(|| bpool::Pool {

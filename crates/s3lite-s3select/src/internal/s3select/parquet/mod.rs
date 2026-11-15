@@ -5,5 +5,7 @@ mod args;
 pub use args::*;
 mod errors;
 pub use errors::*;
+#[cfg(feature = "parquet")]
 mod reader;
+#[cfg(feature = "parquet")]
 pub use reader::*;

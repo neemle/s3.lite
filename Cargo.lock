@@ -5080,6 +5080,7 @@ dependencies = [
  "s3lite-madmin",
  "s3lite-policy",
  "s3lite-s3client",
+ "s3lite-s3select",
  "s3lite-sio",
  "s3lite-sysio",
  "scopeguard",
@@ -5558,6 +5559,36 @@ dependencies = [
  "tokio-rustls 0.26.6",
  "url",
  "uuid",
+]
+
+[[package]]
+name = "s3lite-s3select"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "bytes",
+ "chrono",
+ "crc32fast",
+ "crossbeam-channel",
+ "csv",
+ "flate2",
+ "http",
+ "once_cell",
+ "parking_lot 0.12.5",
+ "parquet",
+ "regex",
+ "s3lite-config",
+ "s3lite-gostd",
+ "s3lite-kernel",
+ "s3lite-testkit",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
+ "tokio-util",
+ "xxhash-rust",
+ "zstd",
 ]
 
 [[package]]
