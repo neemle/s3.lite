@@ -23,8 +23,13 @@ pub fn read(p: &Path) -> Vec<u8> {
 pub struct TempDir(pub PathBuf);
 
 impl TempDir {
+    /// A fresh directory that no other `TempDir` of this process (or of a concurrent test process) shares: the name
+    /// carries the process id and a process-wide counter, so tests running in parallel threads that use the same `tag`
+    /// (one `extract()` helper called from several tests) can never delete each other's extracted drives.
     pub fn new(tag: &str) -> TempDir {
-        let base = std::env::temp_dir().join(format!("s3lite-golden-{}-{}", tag, std::process::id()));
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let base = std::env::temp_dir().join(format!("s3lite-golden-{}-{}-{}", tag, std::process::id(), n));
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(&base).unwrap();
         TempDir(base)

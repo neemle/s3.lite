@@ -14,3 +14,8 @@ web/ng/.angular/
 /vendor-owners.json
 /go-src/
 /web/app/build/
+
+# Test fixtures are committed on purpose (throw-away TLS CAs/keys, golden logs, captured wire dumps): the generic
+# *.pem / *.key / *.log / *.tmp rules above must never hide a file a test reads from a clean checkout.
+!tests/fixtures/**
+!crates/*/tests/fixtures/**
