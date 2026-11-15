@@ -23,6 +23,32 @@ GO = os.path.join(ROOT, 'go-src')
 SRC = os.path.join(ROOT, 'src')
 
 
+def walk_src():
+    """os.walk over the root package sources and over crates/*/src (generated codecs move with their types into member crates)."""
+    yield from os.walk(SRC)
+    cr = os.path.join(ROOT, 'crates')
+    if os.path.isdir(cr):
+        for name in sorted(os.listdir(cr)):
+            d = os.path.join(cr, name, 'src')
+            if os.path.isdir(d):
+                yield from os.walk(d)
+
+
+def stub_hits(rsname):
+    """Paths of the Rust file `rsname`; the one-line facades of the root (`pub use s3lite_<crate>::...`) are not stubs."""
+    hits = [os.path.join(dp, rsname) for dp, _, fs in walk_src() if rsname in fs]
+    real = []
+    for h in hits:
+        try:
+            body = open(h, encoding='utf8').read()
+        except Exception:
+            continue
+        if 'pub use s3lite_' in body and len(body) < 400:
+            continue
+        real.append(h)
+    return real
+
+
 # --------------------------------------------------------------------------- Go side
 
 class GoField:
@@ -139,7 +165,7 @@ def rust_index():
     """Map struct/newtype name -> {'kind': 'struct'|'newtype', 'fields': {name: type}, 'file': path}."""
     if _rust_cache:
         return _rust_cache
-    for dp, _, fs in os.walk(SRC):
+    for dp, _, fs in walk_src():
         for f in fs:
             if not f.endswith('.rs'):
                 continue
@@ -699,7 +725,7 @@ def status(gens, verified):
         names, _ = gen_type_names(gp)
         base = os.path.basename(gp)
         rsname = EXTRA_INTO.get(base, base.replace('-', '_').replace('.go', '.rs'))
-        hits = [os.path.join(dp, rsname) for dp, _, fs in os.walk(SRC) if rsname in fs]
+        hits = stub_hits(rsname)
         body = open(hits[0], encoding='utf8').read() if hits else ''
         for n in names:
             if n in verified:
@@ -833,7 +859,7 @@ def main():
     for rsname, parts in outputs.items():
         dest = os.path.join(outdir, rsname)
         if a.install:
-            hits = [os.path.join(dp, rsname) for dp, _, fs in os.walk(SRC) if rsname in fs]
+            hits = stub_hits(rsname)
             if len(hits) != 1:
                 print('  cannot install %s: %d candidate stubs' % (rsname, len(hits)), file=sys.stderr)
                 continue
