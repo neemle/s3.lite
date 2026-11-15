@@ -1,0 +1,23 @@
+[package]
+name = "s3lite-rpc-proto"
+description = "Request/response vocabulary of the inter-node storage, peer and lock REST/grid calls: route constants, query keys, sentinel errors, msgp scanner messages; rank R5"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
+s3lite-kernel = { path = "../s3lite-kernel" }
+
+anyhow = { workspace = true }
+const_format = { workspace = true }
+serde = { workspace = true, features = ["derive", "rc"] }
+
+[dev-dependencies]
+s3lite-testkit = { path = "../s3lite-testkit" }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

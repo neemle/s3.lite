@@ -5079,6 +5079,7 @@ dependencies = [
  "s3lite-logsink",
  "s3lite-madmin",
  "s3lite-policy",
+ "s3lite-rpc-proto",
  "s3lite-s3client",
  "s3lite-s3select",
  "s3lite-sio",
@@ -5523,6 +5524,19 @@ dependencies = [
  "serde",
  "serde_json",
  "zstd",
+]
+
+[[package]]
+name = "s3lite-rpc-proto"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "const_format",
+ "s3lite-gostd",
+ "s3lite-kernel",
+ "s3lite-testkit",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

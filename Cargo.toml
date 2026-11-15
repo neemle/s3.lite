@@ -154,6 +154,7 @@ s3lite-logsink = { path = "crates/s3lite-logsink" }
 s3lite-http = { path = "crates/s3lite-http" }
 s3lite-crypto = { path = "crates/s3lite-crypto" }
 s3lite-s3select = { path = "crates/s3lite-s3select" }
+s3lite-rpc-proto = { path = "crates/s3lite-rpc-proto" }
 
 tokio = { workspace = true, features = ["full"] }
 tokio-util = { workspace = true, features = ["io", "codec"] }
