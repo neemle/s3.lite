@@ -177,14 +177,13 @@ impl<'a> P<'a> {
         }
         let hold = self.value;
         let b = hold.as_bytes();
-        if b.len() < 6 || b[3] != b':' {
+        // a multi-byte character inside the offset is no digit: report it instead of slicing through it
+        let (Some(hour), Some(min), Some(rest)) = (hold.get(1..3), hold.get(4..6), hold.get(6..)) else {
+            return Err(self.bad(hold, "Z07:00"));
+        };
+        if b[3] != b':' {
             return Err(self.bad(hold, "Z07:00"));
         }
-        // a multi-byte character inside the offset is no digit: report it instead of slicing through it
-        let (hour, min, rest) = match (hold.get(1..3), hold.get(4..6), hold.get(6..)) {
-            (Some(h), Some(m), Some(r)) => (h, m, r),
-            _ => return Err(self.bad(hold, "Z07:00")),
-        };
         let sign = b[0];
         self.value = rest;
         let hr = getnum(hour, true);
