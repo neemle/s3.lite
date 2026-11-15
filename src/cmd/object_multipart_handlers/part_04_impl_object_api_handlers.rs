@@ -3,13 +3,10 @@ use super::super::*;
 use crate::prelude::*;
 use std::sync::atomic::Ordering;
 use futures::FutureExt;
-use crate::vendor::bufio;
 use crate::vendor::io;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
 use crate::vendor::mux;
-use crate::vendor::strconv;
-use crate::vendor::strings;
 use crate::s3_client as s3client;
 use crate::s3_client::pkg::encrypt;
 use crate::s3_client::pkg::tags;
@@ -86,10 +83,10 @@ impl objectAPIHandlers {
                     writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrMissingContentLength), &r.URL);
                     return;
                 }
-                size = match strconv::ParseInt(&sizeStr[0], 10, 64) {
+                size = match sizeStr[0].parse::<i64>() {
                     Ok(v) => v,
                     Err(err) => {
-                        writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
+                        writeErrorResponse(&ctx, w, toAPIError(&ctx, &anyhow::Error::from(err)), &r.URL);
                         return;
                     }
                 };
@@ -108,7 +105,7 @@ impl objectAPIHandlers {
         let uploadID = r.Form.Get(xhttp::UploadID);
         let partIDString = r.Form.Get(xhttp::PartNumber);
 
-        let partID = match strconv::Atoi(&partIDString) {
+        let partID = match partIDString.parse::<isize>() {
             Ok(v) if v > 0 => v,
             _ => {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrInvalidPart), &r.URL);
@@ -338,7 +335,7 @@ impl objectAPIHandlers {
                 if size > encryptBufferThreshold {
                     // The encryption reads in blocks of 64KB.
                     // We add a buffer on bigger files to reduce the number of syscalls upstream.
-                    in_ = Box::new(bufio::NewReaderSize(ArcHashRead(hashReader.clone()), encryptBufferSize as usize));
+                    in_ = Box::new(std::io::BufReader::with_capacity(encryptBufferSize as usize, ArcHashRead(hashReader.clone())));
                 }
 
                 let mut nonce = [0u8; 12];
@@ -409,7 +406,7 @@ impl objectAPIHandlers {
                 if let Some(kmsCtx) = mi.UserDefined.get(crypto::MetaContext) {
                     w.Header().Set(xhttp::AmzServerSideEncryptionKmsContext, kmsCtx);
                 }
-                if etag.len() >= 32 && strings::Count(&etag, "-") != 1 {
+                if etag.len() >= 32 && etag.matches("-").count() != 1 {
                     etag = etag[etag.len() - 32..].to_string();
                 }
             } else if kind == crypto::S3 {
@@ -419,7 +416,7 @@ impl objectAPIHandlers {
                 w.Header().Set(xhttp::AmzServerSideEncryptionCustomerAlgorithm, &r.Header.Get(xhttp::AmzServerSideEncryptionCustomerAlgorithm));
                 w.Header().Set(xhttp::AmzServerSideEncryptionCustomerKeyMD5, &r.Header.Get(xhttp::AmzServerSideEncryptionCustomerKeyMD5));
 
-                if etag.len() >= 32 && strings::Count(&etag, "-") != 1 {
+                if etag.len() >= 32 && etag.matches("-").count() != 1 {
                     etag = etag[etag.len() - 32..].to_string();
                 }
             }

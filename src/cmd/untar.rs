@@ -19,7 +19,6 @@ use std::sync::LazyLock;
 // xioutil "internal/ioutil"
 // "github.com/pierrec/lz4/v4"
 use crate::internal::ioutil as xioutil;
-use crate::vendor::bufio;
 use crate::vendor::errors;
 use crate::vendor::io;
 use crate::vendor::os;
@@ -29,17 +28,31 @@ use crate::vendor::tar;
 use crate::vendor::context::Context;
 
 
-pub fn detect(r: &mut bufio::Reader) -> format {
-    let z = match r.Peek(4) {
-        Ok(z) => z,
-        Err(err) => return format::formatUnknown,
-    };
+// detect reports the compression format announced by the magic bytes at the start of a stream.
+pub fn detect(head: &[u8]) -> format {
+    if head.len() < 4 {
+        return format::formatUnknown;
+    }
     for f in magicHeaders.iter() {
-        if f.header == &z[..f.header.len()] {
+        if f.header == &head[..f.header.len()] {
             return f.f;
         }
     }
     format::formatUnknown
+}
+
+// peekMagic reads up to four leading bytes (fewer at end of stream) and returns them together with a reader
+// that replays them in front of the rest of the stream.
+fn peekMagic(mut r: Box<dyn Read + Send>) -> std::io::Result<(format, impl Read + Send)> {
+    let mut head = [0u8; 4];
+    let mut n = 0;
+    while n < head.len() {
+        match r.read(&mut head[n..])? {
+            0 => break,
+            k => n += k,
+        }
+    }
+    Ok((detect(&head[..n]), std::io::Cursor::new(head[..n].to_vec()).chain(r)))
 }
 
 //go:generate stringer -type=format -trimprefix=format $GOFILE
@@ -155,8 +168,7 @@ impl Read for tarBody {
 pub type untarPutObjectFn = Arc<dyn Fn(Box<dyn Read + Send>, os::FileInfo, String) -> futures::future::BoxFuture<'static, Result<()>> + Send + Sync>;
 
 pub async fn untar(ctx: &Context, r: Box<dyn Read + Send>, putObject: untarPutObjectFn, o: untarOptions) -> Result<()> {
-    let mut bf = bufio::NewReader(r);
-    let f = detect(&mut bf);
+    let (f, bf) = peekMagic(r)?;
     let ctx = ctx.clone();
     let r: Box<dyn Read + Send> = match f {
         format::formatGzip => {
