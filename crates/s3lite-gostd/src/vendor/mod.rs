@@ -94,7 +94,6 @@ pub mod ssh;
 pub mod storage;
 pub mod strconv;
 pub mod strings;
-pub mod subtle;
 pub mod sync;
 pub mod sync_atomic;
 pub mod syscall;
