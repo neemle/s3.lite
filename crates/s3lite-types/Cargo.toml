@@ -1,0 +1,22 @@
+[package]
+name = "s3lite-types"
+description = "Storage vocabulary of the object store: object/file/disk/bucket info, xl.meta formats, endpoint and setup types, storage and object errors, API error codes, XML list shapes, replication status vocabulary; rank R5"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
+s3lite-kernel = { path = "../s3lite-kernel" }
+
+anyhow = { workspace = true }
+serde = { workspace = true, features = ["derive", "rc"] }
+
+[dev-dependencies]
+s3lite-testkit = { path = "../s3lite-testkit" }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

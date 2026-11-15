@@ -5083,6 +5083,7 @@ dependencies = [
  "s3lite-s3select",
  "s3lite-sio",
  "s3lite-sysio",
+ "s3lite-types",
  "scopeguard",
  "sd-notify",
  "serde",
@@ -5777,6 +5778,18 @@ dependencies = [
 [[package]]
 name = "s3lite-testkit"
 version = "0.0.1"
+
+[[package]]
+name = "s3lite-types"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "s3lite-gostd",
+ "s3lite-kernel",
+ "s3lite-testkit",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "salsa20"
