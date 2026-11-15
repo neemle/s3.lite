@@ -45,19 +45,20 @@ pub static dsyncLog: Lazy<bool> =
     Lazy::new(|| std::env::var("_MINIO_DSYNC_TRACE").unwrap_or_else(|_| "0".to_string()) == "1");
 
 // Retry unit interval
-pub static lockRetryMinInterval: Lazy<Duration> = Lazy::new(|| {
-    // init(): lockRetryMinInterval = 250 * time.Millisecond
-    let mut d = Duration::from_millis(250);
-    let lri = std::env::var("_MINIO_LOCK_RETRY_INTERVAL").unwrap_or_default();
-    if lri != "" {
-        let v: u64 = match lri.parse() {
-            Ok(v) => v,
-            Err(err) => panic!("{}", err),
-        };
-        d = Duration::from_millis(v);
+pub static lockRetryMinInterval: Lazy<Duration> =
+    Lazy::new(|| retryIntervalFromEnv(&std::env::var("_MINIO_LOCK_RETRY_INTERVAL").unwrap_or_default()));
+
+// init(): lockRetryMinInterval = 250 * time.Millisecond, overridden by a millisecond count in the environment.
+// Panics (like Go's init) when the value is not an unsigned integer.
+pub fn retryIntervalFromEnv(lri: &str) -> Duration {
+    if lri.is_empty() {
+        return Duration::from_millis(250);
     }
-    d
-});
+    match lri.parse::<u64>() {
+        Ok(v) => Duration::from_millis(v),
+        Err(err) => panic!("{}", err),
+    }
+}
 
 pub static lockRetryBackOff: Lazy<Box<dyn Fn(&mut dyn rand::RngCore, u32) -> Duration + Send + Sync>> = Lazy::new(|| {
     backoffWait(
@@ -69,9 +70,13 @@ pub static lockRetryBackOff: Lazy<Box<dyn Fn(&mut dyn rand::RngCore, u32) -> Dur
 
 // log(format string, data ...any): callers pass an already formatted String.
 pub fn log(s: String) {
-    if *dsyncLog {
-        // console.Printf
-        print!("{}", s);
+    logTo(*dsyncLog, &mut std::io::stdout(), s);
+}
+
+// logTo writes `s` to `w` when tracing is `enabled` (console.Printf).
+pub fn logTo(enabled: bool, w: &mut dyn std::io::Write, s: String) {
+    if enabled {
+        let _ = w.write_all(s.as_bytes());
     }
 }
 

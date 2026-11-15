@@ -1,0 +1,28 @@
+[package]
+name = "s3lite-dsync"
+description = "Distributed read/write mutex over quorum lockers (dsync): DRWMutex, NetLocker trait, lock wire args; rank R2"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+futures = { workspace = true }
+once_cell = { workspace = true }
+parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
+rand = { workspace = true }
+serde = { workspace = true, features = ["derive", "rc"] }
+tokio = { workspace = true, features = ["rt", "sync", "time", "macros"] }
+tokio-util = { workspace = true }
+
+[dev-dependencies]
+s3lite-testkit = { path = "../s3lite-testkit" }
+rmp-serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["full", "test-util"] }
+
+[lints]
+workspace = true

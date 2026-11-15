@@ -12,7 +12,7 @@ pub mod config;
 pub mod crypto;
 pub mod deadlineconn;
 pub use s3lite_sysio::disk;
-pub mod dsync;
+pub use s3lite_dsync as dsync;
 pub mod etag;
 pub mod event;
 pub mod grid;

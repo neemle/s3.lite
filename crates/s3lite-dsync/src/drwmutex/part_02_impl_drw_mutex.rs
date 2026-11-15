@@ -267,7 +267,7 @@ impl DRWMutex {
         let tolerance: isize = (restClnts.len() / 2) as isize;
 
         let isReadLock = false;
-        let started = std::time::Instant::now();
+        let started = tokio::time::Instant::now(); // tokio clock: follows a paused test clock
         let clnt = self.clnt.clone();
         let names = self.Names.clone();
         let rng = self.rng.clone();
@@ -321,7 +321,7 @@ impl DRWMutex {
         // Tolerance is not set, defaults to half of the locker clients.
         let tolerance: isize = (restClnts.len() / 2) as isize;
         let isReadLock = true;
-        let started = std::time::Instant::now();
+        let started = tokio::time::Instant::now(); // tokio clock: follows a paused test clock
         let clnt = self.clnt.clone();
         let names = self.Names.clone();
         let rng = self.rng.clone();

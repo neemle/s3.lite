@@ -46,7 +46,9 @@ pub async fn refreshLock(ctx: &CancellationToken, ds: &Arc<Dsync>, id: &str, sou
                 }
                 Ok(refreshed) => {
                     let _ = tx.send(refreshResult { offline: false, refreshed });
-                    log(format!("dsync: Refresh returned false for {:?} at {}\n", args, c.String()));
+                    if !refreshed {
+                        log(format!("dsync: Refresh returned false for {:?} at {}\n", args, c.String()));
+                    }
                 }
             }
         });

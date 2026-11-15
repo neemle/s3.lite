@@ -142,6 +142,7 @@ s3lite-sio = { path = "crates/s3lite-sio" }
 s3lite-gostd = { path = "crates/s3lite-gostd" }
 s3lite-kernel = { path = "crates/s3lite-kernel" }
 s3lite-s3client = { path = "crates/s3lite-s3client" }
+s3lite-dsync = { path = "crates/s3lite-dsync" }
 s3lite-ldap = { path = "crates/s3lite-ldap" }
 s3lite-auth = { path = "crates/s3lite-auth" }
 

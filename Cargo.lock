@@ -5067,6 +5067,7 @@ dependencies = [
  "rustls-native-certs 0.8.5",
  "rustls-pemfile",
  "s3lite-auth",
+ "s3lite-dsync",
  "s3lite-gostd",
  "s3lite-kernel",
  "s3lite-ldap",
@@ -5131,6 +5132,24 @@ dependencies = [
  "sha2 0.10.9",
  "sha3 0.10.8",
  "subtle",
+]
+
+[[package]]
+name = "s3lite-dsync"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "futures",
+ "once_cell",
+ "parking_lot 0.12.5",
+ "rand 0.8.8",
+ "rmp-serde",
+ "s3lite-testkit",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-util",
 ]
 
 [[package]]
