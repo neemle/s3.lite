@@ -143,7 +143,7 @@ impl erasureObjects {
                 let drivePath = disk.Endpoint().Path.clone();
                 // readDirFn's filter is synchronous: collect the entries, then run the (async) deadline workers.
                 let mut ddirs: Vec<String> = Vec::new();
-                let _ = readDirFn(&pathJoin(&[&drivePath, sysMetaTmpDeletedBucket]), |ddir: String, typ: crate::vendor::os::FileMode| -> Result<()> {
+                let _ = readDirFn(&pathJoin(&[&drivePath, sysMetaTmpDeletedBucket]), |ddir: String, typ: FileMode| -> Result<()> {
                     ddirs.push(ddir);
                     Ok(())
                 });

@@ -213,7 +213,7 @@ pub fn getAPIEndpoints() -> Vec<String> {
 /// isHostIP - helper for validating if the provided arg is an ip address.
 pub fn isHostIP(ipAddress: &str) -> bool {
     let mut host = match net::split_host_port(ipAddress) {
-        Ok((host, _)) => host,
+        Ok((host, _)) => host.to_string(),
         Err(_) => ipAddress.to_string(),
     };
     // Strip off IPv6 zone information.
@@ -261,12 +261,12 @@ pub fn extractHostPort(hostAddr: &str) -> Result<(String, String)> {
     let port: String;
     match net::split_host_port(&addr) {
         Ok((h, p)) => {
-            host = h;
-            port = p;
+            host = h.to_string();
+            port = p.to_string();
         }
         Err(err) => {
             if !err.to_string().contains("missing port in address") {
-                return Err(err);
+                return Err(err.into());
             }
 
             host = addr.clone();

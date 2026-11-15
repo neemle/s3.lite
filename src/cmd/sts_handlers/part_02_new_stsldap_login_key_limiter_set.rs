@@ -258,7 +258,7 @@ pub fn getSTSLDAPTrustedProxySourceIP(r: &Request) -> String {
 
 pub fn getSTSLDAPLoginPeerAddr(remoteAddr: &str) -> String {
     match gonet::split_host_port(remoteAddr) {
-        Ok((sourceIP, _)) => sourceIP,
+        Ok((sourceIP, _)) => sourceIP.to_string(),
         Err(_) => remoteAddr.to_string(),
     }
 }

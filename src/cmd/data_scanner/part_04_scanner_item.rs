@@ -28,7 +28,7 @@ pub struct scannerItem {
     pub objectName: String, // Only the object name without prefixes.
     pub replication: replicationConfig,
     pub lifeCycle: Option<Arc<lifecycle::Lifecycle>>,
-    pub Typ: os::FileMode,
+    pub Typ: FileMode,
     pub heal: scannerItemHeal, // Has the object been selected for heal check?
     pub debug: bool,
 }

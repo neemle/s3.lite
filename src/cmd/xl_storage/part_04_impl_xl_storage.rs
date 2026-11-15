@@ -173,7 +173,7 @@ impl xlStorage {
             let mut res: Result<()> = Err(OwnedErr(&err));
             if osIsNotExist(&err) {
                 // Make a volume entry, with mode 0777 mkdir honors system umask.
-                res = mkdirAll(&volumeDir, os::FileMode(0o777), &s.drivePath);
+                res = mkdirAll(&volumeDir, FileMode(0o777), &s.drivePath);
             }
             if let Err(e) = &res {
                 if osIsPermission(e) {

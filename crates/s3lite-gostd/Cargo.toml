@@ -52,6 +52,7 @@ indexmap = { workspace = true, features = ["serde"] }
 dyn-clone = { workspace = true }
 dirs = { workspace = true }
 num_cpus = { workspace = true }
+s3lite-sysio = { path = "../s3lite-sysio" }
 subtle = { workspace = true }
 digest = { workspace = true }
 rsa = { workspace = true, optional = true }

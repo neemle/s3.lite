@@ -257,7 +257,7 @@ impl erasureObjects {
 // readDirNames lists the entries of dirPath (Go: readDirFn(dirPath, func(name string, typ os.FileMode) error)).
 fn readDirNames(dirPath: &str) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
-    let _ = readDirFn(dirPath, |name: String, typ: crate::vendor::os::FileMode| -> Result<()> {
+    let _ = readDirFn(dirPath, |name: String, typ: FileMode| -> Result<()> {
         names.push(name);
         Ok(())
     });

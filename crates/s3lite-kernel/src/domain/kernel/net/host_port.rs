@@ -40,6 +40,9 @@ pub struct HostPortError {
 
 impl fmt::Display for HostPortError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.addr.is_empty() {
+            return f.write_str(self.problem.text()); // the reference leaves out the address part for an empty address
+        }
         write!(f, "address {}: {}", self.addr, self.problem.text())
     }
 }

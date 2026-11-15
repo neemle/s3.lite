@@ -4,7 +4,7 @@
 //!
 //! # Public contract
 //!
-//! A downstream crate may import exactly the four modules below. The item names keep the Go spelling of the
+//! A downstream crate may import exactly the modules below. The item names keep the Go spelling of the
 //! ported packages (`GetInfo`, `LockedOpenFile`, ...), because the callers are still ports of Go code.
 //! Fallible functions return `anyhow::Result`; there are no traits and no global state (apart from the
 //! Windows-only mount-point cache).
@@ -30,6 +30,10 @@
 //!   parser items (`mountInfo`, `mountInfos`, `readProcMounts`, `parseMountFrom`, `checkCrossDevice`,
 //!   `procMountsPath`) are public as in the Go package namespace, but only the two functions above are the
 //!   contract.
+//! * [`fsops`]: named file system operations whose exact semantics the disk layout relies on (`mkdir`, `mkdir_all`,
+//!   `remove`, `remove_all`, `rename`), snake_case, raw `io::Error`.
+//! * [`fsmode`]: [`fsmode::FileMode`], a file's type and permission bits in the bit layout of Go's `os.FileMode`
+//!   (a wire format: `StatInfo.Mode`, FTP/SFTP listings).
 //! * [`sys`] (Go `pkg/sys`): [`sys::GetMaxOpenFileLimit`] / [`sys::SetMaxOpenFileLimit`],
 //!   [`sys::GetMaxMemoryLimit`] / [`sys::SetMaxMemoryLimit`] (`(current, max)` pairs, `(0, 0)` and no-ops on
 //!   Windows) and [`sys::GetMaxThreads`] (Linux only, an error elsewhere).
@@ -47,6 +51,7 @@
 //! cannot be compiled or run there; they are listed as exempt (with reasons) in `arch/coverage/s3lite-sysio.json`.
 
 pub mod disk;
+pub mod fsmode;
 pub mod fsops;
 pub mod lock;
 pub mod mountinfo;

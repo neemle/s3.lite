@@ -180,7 +180,7 @@ impl xlStorage {
 
                     if legacyEntries.len() > 0 {
                         // legacy data dir means its old content, honor system umask.
-                        if let Err(err) = mkdirAll(&legacyDataPath, os::FileMode(0o777), &dstVolumeDir) {
+                        if let Err(err) = mkdirAll(&legacyDataPath, FileMode(0o777), &dstVolumeDir) {
                             // any failed mkdir-calls delete them.
                             let _ = s.deleteFile(&dstVolumeDir, &legacyDataPath, true, false).await;
                             return Err(osErrToFileErr(Some(err)).unwrap());

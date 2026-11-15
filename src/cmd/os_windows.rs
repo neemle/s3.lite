@@ -12,7 +12,7 @@ pub fn access(name: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn osMkdirAll(dirPath: &str, perm: os::FileMode, _: &str) -> Result<()> {
+pub fn osMkdirAll(dirPath: &str, perm: FileMode, _: &str) -> Result<()> {
     // baseDir is not honored in windows platform
     s3lite_sysio::fsops::mkdir_all(dirPath, perm.0).map_err(Into::into)
 }
@@ -20,7 +20,7 @@ pub fn osMkdirAll(dirPath: &str, perm: os::FileMode, _: &str) -> Result<()> {
 // readDirFn applies the fn() function on each entries at dirPath, doesn't recurse into
 // the directory itself, if the dirPath doesn't exist this function doesn't return
 // an error.
-pub fn readDirFn(dirPath: &str, mut filter: impl FnMut(String, os::FileMode) -> Result<()>) -> Result<()> {
+pub fn readDirFn(dirPath: &str, mut filter: impl FnMut(String, FileMode) -> Result<()>) -> Result<()> {
     // Ensure we don't pick up files as directories.
     let mut globAll = pathx::clean_os(dirPath) + "\\*";
     // Go's os package rewrites long paths (fixLongPath), but syscall.FindFirstFile does not: past MAX_PATH
@@ -73,7 +73,7 @@ pub fn readDirFn(dirPath: &str, mut filter: impl FnMut(String, os::FileMode) -> 
             continue;
         }
 
-        let mut typ: os::FileMode = os::FileMode(0); // regular file
+        let mut typ: FileMode = FileMode(0); // regular file
         if data.FileAttributes & syscall::FILE_ATTRIBUTE_REPARSE_POINT != 0 {
             // Reparse point is a symlink
             let fi = match os::Stat(&pathJoin(&[dirPath, &name])) {
@@ -98,7 +98,7 @@ pub fn readDirFn(dirPath: &str, mut filter: impl FnMut(String, os::FileMode) -> 
 
             typ = fi.Mode();
         } else if data.FileAttributes & syscall::FILE_ATTRIBUTE_DIRECTORY != 0 {
-            typ = os::ModeDir;
+            typ = FileMode::DIR;
         }
 
         if let Err(e) = filter(name, typ) {

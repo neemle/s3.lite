@@ -132,7 +132,7 @@ impl xlStorage {
             return Err(ctx.Err().unwrap_or_else(|| anyhow!("context canceled")));
         }
 
-        let mut f = match OpenFile(filePath, readMode, os::FileMode(0o666)) {
+        let mut f = match OpenFile(filePath, readMode, FileMode(0o666)) {
             Ok(f) => f,
             Err(err) => {
                 if osIsNotExist(&err) {
@@ -266,7 +266,7 @@ impl xlStorage {
         checkPathLength(&filePath)?;
 
         // Open the file for reading.
-        let mut file = match OpenFile(&filePath, readMode, os::FileMode(0o666)) {
+        let mut file = match OpenFile(&filePath, readMode, FileMode(0o666)) {
             Ok(f) => f,
             Err(err) => {
                 if osIsNotExist(&err) {
@@ -292,7 +292,7 @@ impl xlStorage {
 
         // Verify it is a regular file, otherwise subsequent Seek is
         // undefined.
-        if !st.Mode().IsRegular() {
+        if !st.Mode().is_regular() {
             return Err(errIsNotRegular.into());
         }
 
@@ -325,7 +325,7 @@ impl xlStorage {
 
     pub fn openFileDirect(&self, path: &str, mode: i32) -> Result<os::File> {
         let s = self;
-        match OpenFileDirectIO(path, mode, os::FileMode(0o666)) {
+        match OpenFileDirectIO(path, mode, FileMode(0o666)) {
             Err(err) => {
                 if isSysErrInvalidArg(&err) {
                     return Err(errUnsupportedDisk.into());

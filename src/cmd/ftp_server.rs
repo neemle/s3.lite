@@ -85,7 +85,7 @@ pub async fn startFTPServer(args: Vec<String>) {
                 if port < 1 || port > 65535 {
                     logger::Fatal(anyhow!("invalid arguments passed to --ftp={}, (port number must be between 1 to 65535)", arg), "unable to start FTP server", &[]);
                 }
-                publicIP = host;
+                publicIP = host.to_string();
             }
             "passive-port-range" => {
                 portRange = tokens[1].to_string();

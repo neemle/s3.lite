@@ -104,7 +104,7 @@ pub fn CreatePoolEndpoints(serverAddr: &str, poolsLayout: &[poolDisksLayout]) ->
                 localServerHostSet.Add(endpoint.URL.Hostname());
 
                 let port = match net::split_host_port(&endpoint.URL.Host) {
-                    Ok((_, port)) => port,
+                    Ok((_, port)) => port.to_string(),
                     Err(_) => serverAddrPort.clone(),
                 };
                 localPortSet.Add(port);
@@ -311,8 +311,8 @@ pub fn updateDomainIPs(endPoints: set::StringSet) {
                 }
             }
             Ok((h, p)) => {
-                host = h;
-                port = p;
+                host = h.to_string();
+                port = p.to_string();
             }
         }
 
@@ -334,7 +334,7 @@ pub fn updateDomainIPs(endPoints: set::StringSet) {
 
     *globalDomainIPs.write() = crate::pkg::set::CreateStringSet(ipList.FuncMatch(|ip: &str, matchString: &str| -> bool {
         let host = match net::split_host_port(ip) {
-            Ok((h, _)) => h,
+            Ok((h, _)) => h.to_string(),
             Err(_) => ip.to_string(),
         };
         !host.parse::<std::net::IpAddr>().ok().map_or(false, |ip| ip.is_loopback()) && host != "localhost"

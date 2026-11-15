@@ -21,7 +21,7 @@ impl ftpDriver {
         let driver = self;
         let mut tr: Arc<dyn http::RoundTripper> = http::RoundTripper_from(globalRemoteFTPClientTransport.clone());
         if let Ok((host, _)) = crate::domain::kernel::net::split_host_port(&ctx.Sess.RemoteAddr().String()) {
-            tr = Arc::new(forwardForTransport { tr: tr, fwd: host });
+            tr = Arc::new(forwardForTransport { tr: tr, fwd: host.to_string() });
         }
         let (ui, ok) = globalIAMSys.GetUser(&context::Background(), &ctx.Sess.LoginUser()).await;
         if !ok && !globalIAMSys.LDAPConfig.read().Enabled() {
@@ -138,7 +138,7 @@ impl crate::vendor::ftp::FileInfo for srvFileInfo {
     fn Size(&self) -> i64 {
         srvFileInfo::Size(self)
     }
-    fn Mode(&self) -> crate::vendor::os::FileMode {
+    fn Mode(&self) -> FileMode {
         srvFileInfo::Mode(self)
     }
     fn ModTime(&self) -> crate::domain::kernel::gotime::Time {

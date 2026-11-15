@@ -201,7 +201,7 @@ pub fn NewEndpoint(arg: &str) -> Result<Endpoint> {
                 host = u.Host.clone();
             }
             Ok((h, port)) => {
-                host = h;
+                host = h.to_string();
                 let p = match port.parse::<isize>() {
                     Err(_) => return Err(anyhow!("invalid URL endpoint format: invalid port number")),
                     Ok(p) => p,

@@ -70,12 +70,12 @@ impl srvFileInfo {
         m.info.Size
     }
 
-    pub fn Mode(&self) -> crate::vendor::os::FileMode {
+    pub fn Mode(&self) -> FileMode {
         let m = self;
         if m.isDir {
-            return crate::vendor::os::ModeDir;
+            return FileMode::DIR;
         }
-        crate::vendor::os::ModePerm
+        FileMode::PERM
     }
 }
 

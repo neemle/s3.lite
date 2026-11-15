@@ -2,7 +2,8 @@
 //! of pkg/sftp, for the `os::FileInfo` values a FileLister hands out.
 #![allow(non_snake_case, non_camel_case_types, non_upper_case_globals)]
 use super::*;
-use os::{FileInfo, FileMode};
+use os::FileInfo;
+use s3lite_sysio::fsmode::FileMode;
 
 pub const ATTR_SIZE: u32 = 0x1;
 pub const ATTR_UIDGID: u32 = 0x2;
@@ -21,15 +22,15 @@ const S_IFSOCK: u32 = 0xC000;
 /// fromFileMode converts a Go os.FileMode into the SFTP (POSIX st_mode) representation.
 pub fn fromFileMode(mode: FileMode) -> u32 {
     let m = mode.0;
-    let mut ret = m & os::ModePerm.0;
-    ret |= match m & os::ModeType.0 {
-        t if t == os::ModeDevice.0 | os::ModeCharDevice.0 => S_IFCHR,
-        t if t == os::ModeDevice.0 => S_IFBLK,
-        t if t == os::ModeDir.0 => S_IFDIR,
-        t if t == os::ModeNamedPipe.0 => S_IFIFO,
-        t if t == os::ModeSymlink.0 => S_IFLNK,
+    let mut ret = m & FileMode::PERM.0;
+    ret |= match m & FileMode::TYPE.0 {
+        t if t == FileMode::DEVICE.0 | FileMode::CHAR_DEVICE.0 => S_IFCHR,
+        t if t == FileMode::DEVICE.0 => S_IFBLK,
+        t if t == FileMode::DIR.0 => S_IFDIR,
+        t if t == FileMode::NAMED_PIPE.0 => S_IFIFO,
+        t if t == FileMode::SYMLINK.0 => S_IFLNK,
         0 => S_IFREG,
-        t if t == os::ModeSocket.0 => S_IFSOCK,
+        t if t == FileMode::SOCKET.0 => S_IFSOCK,
         _ => 0,
     };
     ret | special_bits(m)
@@ -37,13 +38,13 @@ pub fn fromFileMode(mode: FileMode) -> u32 {
 
 fn special_bits(m: u32) -> u32 {
     let mut r = 0;
-    if m & os::ModeSetuid.0 != 0 {
+    if m & FileMode::SETUID.0 != 0 {
         r |= 0o4000;
     }
-    if m & os::ModeSetgid.0 != 0 {
+    if m & FileMode::SETGID.0 != 0 {
         r |= 0o2000;
     }
-    if m & os::ModeSticky.0 != 0 {
+    if m & FileMode::STICKY.0 != 0 {
         r |= 0o1000;
     }
     r
@@ -140,17 +141,17 @@ mod tests {
 
     #[test]
     fn mode_strings_match_pkg_sftp() {
-        assert_eq!(modeString(fromFileMode(os::ModeDir)), "d---------");
-        assert_eq!(modeString(fromFileMode(os::ModePerm)), "-rwxrwxrwx");
-        assert_eq!(fromFileMode(os::ModeDir), 0x4000);
-        assert_eq!(fromFileMode(os::ModePerm), 0x81ff);
+        assert_eq!(modeString(fromFileMode(FileMode::DIR)), "d---------");
+        assert_eq!(modeString(fromFileMode(FileMode::PERM)), "-rwxrwxrwx");
+        assert_eq!(fromFileMode(FileMode::DIR), 0x4000);
+        assert_eq!(fromFileMode(FileMode::PERM), 0x81ff);
         assert_eq!(modeString(0x4000 | 0o4755), "drwsr-xr-x");
         assert_eq!(modeString(0x8000 | 0o1644), "-rw-r--r-T");
     }
 
     #[test]
     fn attrs_have_size_perm_and_times() {
-        let fi = FileInfo::new("a", 5, os::ModePerm, os::Time::default(), false);
+        let fi = FileInfo::new("a", 5, FileMode::PERM, os::Time::default(), false);
         let a = marshalFileInfo(&fi);
         assert_eq!(a.len(), 4 + 8 + 4 + 8);
         assert_eq!(&a[..4], &[0, 0, 0, 0x0d]);

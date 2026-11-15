@@ -128,13 +128,13 @@ pub fn RemoveAll(dirPath: &str) -> Result<()> {
 }
 
 // Mkdir captures time taken to call os.Mkdir
-pub fn Mkdir(dirPath: &str, mode: os::FileMode) -> Result<()> {
+pub fn Mkdir(dirPath: &str, mode: FileMode) -> Result<()> {
     let _defer = scopeguard::guard(updateOSMetrics(osMetricMkdir, &[dirPath]), |f| f(None));
     fsops::mkdir(dirPath, mode.0).map_err(Into::into)
 }
 
 // MkdirAll captures time taken to call os.MkdirAll
-pub fn MkdirAll(dirPath: &str, mode: os::FileMode, baseDir: &str) -> Result<()> {
+pub fn MkdirAll(dirPath: &str, mode: FileMode, baseDir: &str) -> Result<()> {
     let _defer = scopeguard::guard(updateOSMetrics(osMetricMkdirAll, &[dirPath]), |f| f(None));
     osMkdirAll(dirPath, mode, baseDir)
 }
@@ -146,7 +146,7 @@ pub fn Rename(src: &str, dst: &str) -> Result<()> {
 }
 
 // OpenFile captures time taken to call os.OpenFile
-pub fn OpenFile(name: &str, flag: i32, perm: os::FileMode) -> Result<os::File> {
+pub fn OpenFile(name: &str, flag: i32, perm: FileMode) -> Result<os::File> {
     let metric = if flag & writeMode == writeMode { osMetricOpenFileW } else { osMetricOpenFileR };
     let _defer = scopeguard::guard(updateOSMetrics(metric, &[name]), |f| f(None));
     os::OpenFile(name, flag, perm)
@@ -167,7 +167,7 @@ pub fn Open(name: &str) -> Result<os::File> {
 }
 
 // OpenFileDirectIO captures time taken to call disk.OpenFileDirectIO
-pub fn OpenFileDirectIO(name: &str, flag: i32, perm: os::FileMode) -> Result<os::File> {
+pub fn OpenFileDirectIO(name: &str, flag: i32, perm: FileMode) -> Result<os::File> {
     let _defer = scopeguard::guard(updateOSMetrics(osMetricOpenFileDirectIO, &[name]), |f| f(None));
     Ok(os::File::from_std(disk::OpenFileDirectIO(name, flag, perm.0)?, name))
 }

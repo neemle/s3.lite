@@ -4,6 +4,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 use async_trait::async_trait;
+use s3lite_sysio::fsmode::FileMode;
 use super::*;
 
 /// Logger is the interface the FTP server uses to log (goftp `Logger`).
@@ -81,7 +82,7 @@ pub struct Context {
 pub trait FileInfo: Send + Sync {
     fn Name(&self) -> String;
     fn Size(&self) -> i64;
-    fn Mode(&self) -> super::os::FileMode;
+    fn Mode(&self) -> FileMode;
     fn ModTime(&self) -> crate::domain::kernel::gotime::Time;
     fn IsDir(&self) -> bool;
     fn Sys(&self) -> Option<Box<dyn std::any::Any>>;
@@ -132,10 +133,10 @@ pub trait Driver: Send + Sync {
 pub trait Perm: Send + Sync {
     fn GetOwner(&self, path: &str) -> Result<String>;
     fn GetGroup(&self, path: &str) -> Result<String>;
-    fn GetMode(&self, path: &str) -> Result<super::os::FileMode>;
+    fn GetMode(&self, path: &str) -> Result<FileMode>;
     fn ChOwner(&self, path: &str, owner: &str) -> Result<()>;
     fn ChGroup(&self, path: &str, group: &str) -> Result<()>;
-    fn ChMode(&self, path: &str, mode: super::os::FileMode) -> Result<()>;
+    fn ChMode(&self, path: &str, mode: FileMode) -> Result<()>;
 }
 
 /// SimplePerm tells the FTP server to use fixed owner/group for every file.
@@ -157,9 +158,9 @@ impl Perm for SimplePerm {
     fn GetGroup(&self, path: &str) -> Result<String> {
         Ok(self.group.clone())
     }
-    fn GetMode(&self, path: &str) -> Result<super::os::FileMode> {
+    fn GetMode(&self, path: &str) -> Result<FileMode> {
         // goftp: os.ModePerm (0777)
-        Ok(os::FileMode(0o777))
+        Ok(FileMode(0o777))
     }
     fn ChOwner(&self, path: &str, owner: &str) -> Result<()> {
         Ok(())
@@ -167,7 +168,7 @@ impl Perm for SimplePerm {
     fn ChGroup(&self, path: &str, group: &str) -> Result<()> {
         Ok(())
     }
-    fn ChMode(&self, path: &str, mode: super::os::FileMode) -> Result<()> {
+    fn ChMode(&self, path: &str, mode: FileMode) -> Result<()> {
         Ok(())
     }
 }
@@ -816,7 +817,7 @@ impl FtpSession {
                     let t = fi.ModTime();
                     // like ls: recent files show the time, older ones the year
                     let date = if now.signed_duration_since(*t).num_days().abs() < 180 { t.format("%b %e %H:%M") } else { t.format("%b %e  %Y") };
-                    out.push_str(&format!("{} 1 {} {} {:>12} {} {}\r\n", fi.Mode().String(), owner, group, fi.Size(), date, fi.Name()));
+                    out.push_str(&format!("{} 1 {} {} {:>12} {} {}\r\n", fi.Mode().to_string(), owner, group, fi.Size(), date, fi.Name()));
                 }
             }
         }
@@ -942,8 +943,8 @@ mod server_tests {
         fn Size(&self) -> i64 {
             self.size
         }
-        fn Mode(&self) -> os::FileMode {
-            os::FileMode(if self.dir { (1u32 << 31) | 0o777 } else { 0o777 })
+        fn Mode(&self) -> FileMode {
+            FileMode(if self.dir { (1u32 << 31) | 0o777 } else { 0o777 })
         }
         fn ModTime(&self) -> crate::domain::kernel::gotime::Time {
             crate::domain::kernel::gotime::Now()

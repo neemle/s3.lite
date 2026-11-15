@@ -153,7 +153,7 @@ impl Read for disconnectReader {
 // shares the tar reader between the loop and the (sync) putObject reader
 // tarHeaderFileInfo converts tar's headerFileInfo (fs.FileInfo of a tar header) into os::FileInfo.
 fn tarHeaderFileInfo(h: tar::headerFileInfo) -> os::FileInfo {
-    os::FileInfo::new(&h.Name(), h.Size(), os::FileMode(h.Mode()), h.ModTime(), h.IsDir())
+    os::FileInfo::new(&h.Name(), h.Size(), FileMode(h.Mode()), h.ModTime(), h.IsDir())
 }
 
 struct tarBody(Arc<parking_lot::Mutex<tar::Reader>>);

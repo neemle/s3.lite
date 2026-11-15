@@ -49,7 +49,7 @@ impl xlStorage {
         let filePath = pathJoin(&[&volumeDir, path]);
         checkPathLength(&filePath)?;
 
-        let mut file = match OpenFile(&filePath, readMode, os::FileMode(0o666)) {
+        let mut file = match OpenFile(&filePath, readMode, FileMode(0o666)) {
             Ok(f) => f,
             Err(err) => {
                 if osIsNotExist(&err) {
@@ -91,7 +91,7 @@ impl xlStorage {
 
         // Verify it is a regular file, otherwise subsequent Seek is
         // undefined.
-        if !st.Mode().IsRegular() {
+        if !st.Mode().is_regular() {
             let _ = file.Close(); // Go ignores the returned error
             return Err(errIsNotRegular.into());
         }
@@ -373,7 +373,7 @@ impl xlStorage {
                 return resp;
             }
         };
-        if st.Mode().IsDir() {
+        if st.Mode().is_dir() {
             resp = checkPartFileNotFound;
             return resp;
         }

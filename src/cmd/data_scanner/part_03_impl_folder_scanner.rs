@@ -68,7 +68,7 @@ impl folderScanner {
                 let mut existingFolders: Vec<cachedFolder> = Vec::new();
                 let mut newFolders: Vec<cachedFolder> = Vec::new();
                 let mut foundObjects = false;
-                let err = readDirFn(&pathJoin(&[&f.root, &folder.name]), |entName: String, typ: os::FileMode| -> Result<()> {
+                let err = readDirFn(&pathJoin(&[&f.root, &folder.name]), |entName: String, typ: FileMode| -> Result<()> {
                     // Parse
                     let entName = pathClean(&pathJoin(&[&folder.name, &entName]));
                     if entName == "" || entName == folder.name {
@@ -96,7 +96,7 @@ impl folderScanner {
                         return Err(errDoneForNow.clone_err());
                     }
 
-                    if typ & os::ModeDir != 0 {
+                    if typ.is_dir() {
                         let h = hashPath(&entName);
                         let exists = f.oldCache.Cache.contains_key(&h.Key());
                         if h == thisHash {

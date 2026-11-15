@@ -29,7 +29,7 @@ pub fn registerAPIRouter(router: &mux::Router) {
             let domainNameC = domainName.clone();
             routers.push(apiRouter.MatcherFunc(move |r: &http::Request, m: &mut mux::RouteMatch| -> bool {
                 let host = match net::split_host_port(&getHost(r)) {
-                    Ok((host, _)) => host,
+                    Ok((host, _)) => host.to_string(),
                     Err(_) => r.Host.clone(),
                 };
                 // Make sure to skip matching s3.lite.<domain>` this is

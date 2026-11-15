@@ -314,7 +314,7 @@ pub async fn fetchLoggerInfo(ctx: &Context) -> (Vec<madmin::Logger>, Vec<madmin:
     (loggerInfo, auditloggerInfo)
 }
 
-pub fn embedFileInZip(zipWriter: &mut zip::Writer, name: &str, data: &[u8], fileMode: os::FileMode) -> Result<()> {
+pub fn embedFileInZip(zipWriter: &mut zip::Writer, name: &str, data: &[u8], fileMode: FileMode) -> Result<()> {
     // Send profiling data to zip as file
     let mut header = zip::FileInfoHeader(&dummyFileInfo {
         name: name.to_string(),

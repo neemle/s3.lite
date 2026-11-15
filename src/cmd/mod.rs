@@ -1,6 +1,8 @@
 //! Go package `cmd`. Files are glob re-exported to mimic Go's package-wide namespace.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 
+pub use s3lite_sysio::fsmode::FileMode;
+
 mod acl_handlers;
 pub use acl_handlers::*;
 mod admin_bucket_handlers;

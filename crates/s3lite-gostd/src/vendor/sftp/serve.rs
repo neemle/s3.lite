@@ -7,6 +7,7 @@ use super::ls;
 use super::wire::{self, NameEntry, Op, Pkt, Resp};
 use super::*;
 use parking_lot::Mutex;
+use s3lite_sysio::fsmode::FileMode;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, ReadHalf, WriteHalf};
 use tokio::sync::{mpsc, oneshot, Semaphore};
@@ -133,7 +134,7 @@ async fn offload<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> R
 }
 
 fn blank_info() -> Arc<os::FileInfo> {
-    Arc::new(os::FileInfo::new("", 0, os::FileMode(0), Default::default(), false))
+    Arc::new(os::FileInfo::new("", 0, FileMode(0), Default::default(), false))
 }
 
 impl Open {

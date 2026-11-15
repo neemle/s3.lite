@@ -77,7 +77,7 @@ pub async fn startSFTPServer(args: Vec<String>) {
                 if port < 1 || port > 65535 {
                     logger::Fatal(&anyhow!("invalid arguments passed to --sftp={}, (port number must be between 1 to 65535)", arg), "unable to start SFTP server", &[]);
                 }
-                publicIP = host;
+                publicIP = host.to_string();
             }
             "ssh-private-key" => {
                 sshPrivateKey = tokens[1].to_string();
@@ -201,7 +201,7 @@ async fn serveSFTPSession(channel: ssh::Channel, sconn: Arc<ssh::ServerConn>) {
     let mut remoteIP = String::new();
 
     if let Ok((host, _)) = net::split_host_port(&sconn.RemoteAddr().String()) {
-        remoteIP = host;
+        remoteIP = host.to_string();
     }
     let driver = NewSFTPDriver(sconn.Permissions.clone(), &remoteIP);
     let server = sftp::NewRequestServer(channel, driver, sftp::WithRSAllocator());

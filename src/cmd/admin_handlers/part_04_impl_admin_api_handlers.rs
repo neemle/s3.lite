@@ -319,7 +319,7 @@ impl adminAPIHandlers {
 pub struct dummyFileInfo {
     pub name: String,
     pub size: i64,
-    pub mode: os::FileMode,
+    pub mode: FileMode,
     pub modTime: crate::domain::kernel::gotime::Time,
     pub isDir: bool,
     pub sys: Option<Arc<dyn std::any::Any + Send + Sync>>,
@@ -328,7 +328,7 @@ pub struct dummyFileInfo {
 impl dummyFileInfo {
     pub fn Name(&self) -> String { self.name.clone() }
     pub fn Size(&self) -> i64 { self.size }
-    pub fn Mode(&self) -> os::FileMode { self.mode.clone() }
+    pub fn Mode(&self) -> FileMode { self.mode.clone() }
     pub fn ModTime(&self) -> crate::domain::kernel::gotime::Time { self.modTime }
     pub fn IsDir(&self) -> bool { self.isDir }
     pub fn Sys(&self) -> Option<Arc<dyn std::any::Any + Send + Sync>> { self.sys.clone() }

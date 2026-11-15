@@ -225,7 +225,7 @@ impl NotificationSys {
             // Start by embedding cluster info.
             let b = getClusterMetaInfo(ctx).await;
             if b.len() > 0 {
-                let e = embedFileInZip(&mut *zipWriter.lock().unwrap(), "cluster.info", &b, crate::vendor::os::FileMode(0o600));
+                let e = embedFileInZip(&mut *zipWriter.lock().unwrap(), "cluster.info", &b, FileMode(0o600));
                 internalLogIf(ctx, e.as_ref().err(), &[]);
             }
 
@@ -260,7 +260,7 @@ impl NotificationSys {
                             let err = {
                                 let _g = writeMu.lock().unwrap();
                                 profilingDataFound.store(true, std::sync::atomic::Ordering::SeqCst);
-                                embedFileInZip(&mut *zipWriter.lock().unwrap(), &format!("profile-{}-{}", client.host.String(), typ), data, crate::vendor::os::FileMode(0o600))
+                                embedFileInZip(&mut *zipWriter.lock().unwrap(), &format!("profile-{}-{}", client.host.String(), typ), data, FileMode(0o600))
                             };
                             if let Err(err) = err {
                                 let reqInfo = { let r = logger::ReqInfo::default(); r.AppendTags("peerAddress", &client.host.String()); r };
@@ -301,7 +301,7 @@ impl NotificationSys {
 
             // Send profiling data to zip as file
             for (typ, data) in data.iter() {
-                let err = embedFileInZip(&mut *zipWriter.lock().unwrap(), &format!("profile-{}-{}", thisAddr.String(), typ), data, crate::vendor::os::FileMode(0o600));
+                let err = embedFileInZip(&mut *zipWriter.lock().unwrap(), &format!("profile-{}-{}", thisAddr.String(), typ), data, FileMode(0o600));
                 internalLogIf(ctx, err.as_ref().err(), &[]);
             }
 

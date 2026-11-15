@@ -173,7 +173,7 @@ impl adminAPIHandlers {
 
             let b = getClusterMetaInfo(&ctx).await;
             if b.len() > 0 {
-                if let Err(e) = embedFileInZip(&mut inspectZipW, "cluster.info", &b, crate::vendor::os::FileMode(0o600)) {
+                if let Err(e) = embedFileInZip(&mut inspectZipW, "cluster.info", &b, FileMode(0o600)) {
                     adminLogIf(&ctx, &e, &[]);
                 }
             }
@@ -208,7 +208,7 @@ impl adminAPIHandlers {
                 let mut header = match zip::FileInfoHeader(&dummyFileInfo {
                     name: filename,
                     size: si.Size,
-                    mode: os::FileMode(si.Mode),
+                    mode: FileMode(si.Mode),
                     modTime: si.ModTime,
                     isDir: si.Dir,
                     sys: None,
@@ -246,7 +246,7 @@ impl adminAPIHandlers {
                 sb += &pool.CmdLine;
             }
             sb += "\n";
-            if let Err(e) = embedFileInZip(&mut inspectZipW, "inspect-input.txt", sb.as_bytes(), crate::vendor::os::FileMode(0o600)) {
+            if let Err(e) = embedFileInZip(&mut inspectZipW, "inspect-input.txt", sb.as_bytes(), FileMode(0o600)) {
                 adminLogIf(&ctx, &e, &[]);
             }
 
@@ -257,7 +257,7 @@ impl adminAPIHandlers {
                     addErrMsg = Some("GetRawData: No files matched the given pattern".to_string());
                     break 'body;
                 }
-                let _ = embedFileInZip(&mut inspectZipW, "GetRawData-err.txt", e.to_string().as_bytes(), crate::vendor::os::FileMode(0o600));
+                let _ = embedFileInZip(&mut inspectZipW, "GetRawData-err.txt", e.to_string().as_bytes(), FileMode(0o600));
                 adminLogIf(&ctx, e, &[]);
             }
 
@@ -302,7 +302,7 @@ function main() {{
 }}
 
 main "$@""#, scheme);
-            if let Err(e) = embedFileInZip(&mut inspectZipW, "start-s3lite.sh", scrb.as_bytes(), crate::vendor::os::FileMode(0o755)) {
+            if let Err(e) = embedFileInZip(&mut inspectZipW, "start-s3lite.sh", scrb.as_bytes(), FileMode(0o755)) {
                 adminLogIf(&ctx, &e, &[]);
             }
         }

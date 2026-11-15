@@ -74,7 +74,7 @@ pub fn bgFormatErasureCleanupTmp(diskPath: &str) {
         }
     }
 
-    if let Err(err) = mkdirAll(&pathJoin(&[diskPath, sysMetaTmpDeletedBucket]), crate::vendor::os::FileMode(0o777), diskPath) {
+    if let Err(err) = mkdirAll(&pathJoin(&[diskPath, sysMetaTmpDeletedBucket]), FileMode(0o777), diskPath) {
         storageLogIf(&GlobalContext, Some(&anyhow!("unable to create ({}) {}, drive may be faulty, please investigate",
             pathJoin(&[diskPath, sysMetaTmpBucket]),
             err)), &[]);

@@ -55,7 +55,7 @@ pub fn reliableRemoveAll(dirPath: &str) -> Result<()> {
 // Wrapper functions to os.MkdirAll, which calls reliableMkdirAll
 // this is to ensure that if there is a racy parent directory
 // delete in between we can simply retry the operation.
-pub fn mkdirAll(dirPath: &str, mode: os::FileMode, baseDir: &str) -> Result<()> {
+pub fn mkdirAll(dirPath: &str, mode: FileMode, baseDir: &str) -> Result<()> {
     if dirPath == "" {
         return Err(errInvalidArgument.clone_err());
     }
@@ -99,7 +99,7 @@ pub fn openFileAll(filePath: &str, flags: i32, direct: bool, baseDir: &str) -> R
     loop {
         // Create top level directories if they don't exist.
         // with mode 0777 mkdir honors system umask.
-        if let Err(err) = reliableMkdirAll(&parentDir, os::FileMode(0o777), baseDir) {
+        if let Err(err) = reliableMkdirAll(&parentDir, FileMode(0o777), baseDir) {
             if retries > 0 && osIsNotExist(&err) {
                 retries -= 1;
                 continue;
@@ -108,9 +108,9 @@ pub fn openFileAll(filePath: &str, flags: i32, direct: bool, baseDir: &str) -> R
         }
         let r: Result<os::File>;
         if direct {
-            r = OpenFileDirectIO(filePath, flags, os::FileMode(0o666));
+            r = OpenFileDirectIO(filePath, flags, FileMode(0o666));
         } else {
-            r = OpenFile(filePath, flags, os::FileMode(0o666));
+            r = OpenFile(filePath, flags, FileMode(0o666));
         }
         if let Err(err) = &r {
             if retries > 0 && osIsNotExist(err) && flags & (os::O_CREATE as i32) != 0 {
@@ -124,7 +124,7 @@ pub fn openFileAll(filePath: &str, flags: i32, direct: bool, baseDir: &str) -> R
 
 // Reliably retries os.MkdirAll if for some reason os.MkdirAll returns
 // syscall.ENOENT (parent does not exist).
-pub fn reliableMkdirAll(dirPath: &str, mode: os::FileMode, baseDir: &str) -> Result<()> {
+pub fn reliableMkdirAll(dirPath: &str, mode: FileMode, baseDir: &str) -> Result<()> {
     let mut baseDir = baseDir.to_string();
     let mut i = 0;
     let mut err: Result<()>;
@@ -226,7 +226,7 @@ pub fn retriesAgainstCleanup(filePath: &str, baseDir: &str) -> isize {
 pub fn reliableRename(srcFilePath: &str, dstFilePath: &str, baseDir: &str) -> Result<()> {
     let mut retries = retriesAgainstCleanup(dstFilePath, baseDir);
     loop {
-        let mut err = reliableMkdirAll(&pathx::dir(dstFilePath), os::FileMode(0o777), baseDir);
+        let mut err = reliableMkdirAll(&pathx::dir(dstFilePath), FileMode(0o777), baseDir);
         if err.is_ok() {
             // After a successful parent directory create attempt a rename.
             err = Rename(srcFilePath, dstFilePath);

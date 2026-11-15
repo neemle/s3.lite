@@ -171,7 +171,7 @@ impl xlStorage {
     pub async fn bitrotVerify(&self, ctx: &Context, partPath: &str, partSize: i64, algo: BitrotAlgorithm, sum: &[u8], shardSize: i64) -> Result<()> {
         let s = self;
         // Open the file for reading.
-        let file = match OpenFile(partPath, readMode, os::FileMode(0o666)) {
+        let file = match OpenFile(partPath, readMode, FileMode(0o666)) {
             Ok(f) => f,
             Err(err) => return Err(osErrToFileErr(Some(err)).unwrap()),
         };

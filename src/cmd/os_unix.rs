@@ -24,7 +24,7 @@ pub fn access(name: &str) -> Result<()> {
 }
 
 // openFileWithFD return 'fd' based file descriptor
-pub fn openFileWithFD(name: &str, flag: i32, perm: os::FileMode) -> Result<i32> {
+pub fn openFileWithFD(name: &str, flag: i32, perm: FileMode) -> Result<i32> {
     // NOTE: Go's `defer updateOSMetrics(..)(err)` evaluates err at the defer statement (nil).
     let metric = if flag & writeMode == writeMode { osMetricOpenFileWFd } else { osMetricOpenFileRFd };
     let _defer = scopeguard::guard(updateOSMetrics(metric, &[name]), |f: Box<dyn FnOnce(Option<&Error>) + Send>| f(None));
@@ -46,7 +46,7 @@ pub fn openFileWithFD(name: &str, flag: i32, perm: os::FileMode) -> Result<i32> 
 // directories that MkdirAll creates.
 // If path is already a directory, MkdirAll does nothing
 // and returns nil.
-pub fn osMkdirAll(dirPath: &str, perm: os::FileMode, baseDir: &str) -> Result<()> {
+pub fn osMkdirAll(dirPath: &str, perm: FileMode, baseDir: &str) -> Result<()> {
     if baseDir != "" {
         if baseDir.starts_with(dirPath) {
             return Ok(());
@@ -104,12 +104,12 @@ pub static direntNamePool: LazyLock<bpool::Pool<Vec<u8>>> = LazyLock::new(|| {
 
 // unexpectedFileMode is a sentinel (and bogus) os.FileMode
 // value used to represent a syscall.DT_UNKNOWN Dirent.Type.
-pub const unexpectedFileMode: os::FileMode = os::FileMode(os::ModeNamedPipe.0 | os::ModeSocket.0 | os::ModeDevice.0);
+pub const unexpectedFileMode: FileMode = FileMode(FileMode::NAMED_PIPE.0 | FileMode::SOCKET.0 | FileMode::DEVICE.0);
 
-pub fn parseDirEnt(buf: &[u8]) -> Result<(usize, Vec<u8>, os::FileMode)> {
+pub fn parseDirEnt(buf: &[u8]) -> Result<(usize, Vec<u8>, FileMode)> {
     let mut consumed: usize = 0;
     let mut name: Vec<u8> = Vec::new();
-    let mut typ: os::FileMode = os::FileMode(0);
+    let mut typ: FileMode = FileMode(0);
     // golang.org/issue/15653
     let dirent: &libc::dirent = unsafe { &*(buf.as_ptr() as *const libc::dirent) };
     let v = std::mem::offset_of!(libc::dirent, d_reclen) + std::mem::size_of::<u16>();
@@ -126,13 +126,13 @@ pub fn parseDirEnt(buf: &[u8]) -> Result<(usize, Vec<u8>, os::FileMode)> {
     }
     match dirent.d_type {
         libc::DT_REG => {
-            typ = os::FileMode(0);
+            typ = FileMode(0);
         }
         libc::DT_DIR => {
-            typ = os::ModeDir;
+            typ = FileMode::DIR;
         }
         libc::DT_LNK => {
-            typ = os::ModeSymlink;
+            typ = FileMode::SYMLINK;
         }
         _ => {
             // Skip all other file types. Revisit if/when this code needs
@@ -153,8 +153,8 @@ pub fn parseDirEnt(buf: &[u8]) -> Result<(usize, Vec<u8>, os::FileMode)> {
 // readDirFn applies the fn() function on each entries at dirPath, doesn't recurse into
 // the directory itself, if the dirPath doesn't exist this function doesn't return
 // an error.
-pub fn readDirFn(dirPath: &str, mut f: impl FnMut(String, os::FileMode) -> Result<()>) -> Result<()> {
-    let mut fd = match openFileWithFD(dirPath, readMode, os::FileMode(0o666)) {
+pub fn readDirFn(dirPath: &str, mut f: impl FnMut(String, FileMode) -> Result<()>) -> Result<()> {
+    let mut fd = match openFileWithFD(dirPath, readMode, FileMode(0o666)) {
         Ok(fd) => fd,
         Err(err) => {
             if errors::Is(&osErrToFileErr(err.clone_err()), &errFileNotFound) {
@@ -166,7 +166,7 @@ pub fn readDirFn(dirPath: &str, mut f: impl FnMut(String, os::FileMode) -> Resul
             // There may be permission error when dirPath
             // is at the root of the disk mount that may
             // not have the permissions to avoid 'noatime'
-            match openFileWithFD(dirPath, os::O_RDONLY as i32, os::FileMode(0o666)) {
+            match openFileWithFD(dirPath, os::O_RDONLY as i32, FileMode(0o666)) {
                 Ok(fd) => fd,
                 Err(err) => {
                     if errors::Is(&osErrToFileErr(err.clone_err()), &errFileNotFound) {
@@ -221,7 +221,7 @@ pub fn readDirFn(dirPath: &str, mut f: impl FnMut(String, os::FileMode) -> Resul
         // Fallback for filesystems (like old XFS) that don't
         // support Dirent.Type and have DT_UNKNOWN (0) there
         // instead.
-        if typ == unexpectedFileMode || typ.0 & os::ModeSymlink.0 == os::ModeSymlink.0 {
+        if typ == unexpectedFileMode || typ.0 & FileMode::SYMLINK.0 == FileMode::SYMLINK.0 {
             let fi = match Stat(&pathJoin(&[dirPath, &String::from_utf8_lossy(&name)])) {
                 Ok(fi) => fi,
                 Err(err) => {
@@ -236,11 +236,11 @@ pub fn readDirFn(dirPath: &str, mut f: impl FnMut(String, os::FileMode) -> Resul
             };
 
             // Ignore symlinked directories.
-            if typ.0 & os::ModeSymlink.0 == os::ModeSymlink.0 && fi.IsDir() {
+            if typ.0 & FileMode::SYMLINK.0 == FileMode::SYMLINK.0 && fi.IsDir() {
                 continue;
             }
 
-            typ = os::FileMode(fi.Mode().0 & os::ModeType.0);
+            typ = FileMode(fi.Mode().0 & FileMode::TYPE.0);
         }
         if let Err(err) = f(String::from_utf8_lossy(&name).to_string(), typ) {
             if errors::Is(&err, &errDoneForNow) {
@@ -257,7 +257,7 @@ pub fn readDirFn(dirPath: &str, mut f: impl FnMut(String, os::FileMode) -> Resul
 // if count is set to -1
 pub fn readDirWithOpts(dirPath: &str, opts: readDirOpts) -> Result<Vec<String>> {
     let mut entries: Vec<String> = Vec::new();
-    let fd = match openFileWithFD(dirPath, readMode, os::FileMode(0o666)) {
+    let fd = match openFileWithFD(dirPath, readMode, FileMode(0o666)) {
         Ok(fd) => fd,
         Err(err) => {
             if !osIsPermission(&err) {
@@ -266,7 +266,7 @@ pub fn readDirWithOpts(dirPath: &str, opts: readDirOpts) -> Result<Vec<String>> 
             // There may be permission error when dirPath
             // is at the root of the disk mount that may
             // not have the permissions to avoid 'noatime'
-            match openFileWithFD(dirPath, os::O_RDONLY as i32, os::FileMode(0o666)) {
+            match openFileWithFD(dirPath, os::O_RDONLY as i32, FileMode(0o666)) {
                 Ok(fd) => fd,
                 Err(err) => {
                     return Err(osErrToFileErr(err).unwrap());
@@ -319,7 +319,7 @@ pub fn readDirWithOpts(dirPath: &str, opts: readDirOpts) -> Result<Vec<String>> 
         // Fallback for filesystems (like old XFS) that don't
         // support Dirent.Type and have DT_UNKNOWN (0) there
         // instead.
-        if typ == unexpectedFileMode || typ.0 & os::ModeSymlink.0 == os::ModeSymlink.0 {
+        if typ == unexpectedFileMode || typ.0 & FileMode::SYMLINK.0 == FileMode::SYMLINK.0 {
             let fi = match Stat(&pathJoin(&[dirPath, &String::from_utf8_lossy(&name)])) {
                 Ok(fi) => fi,
                 Err(err) => {
@@ -334,17 +334,17 @@ pub fn readDirWithOpts(dirPath: &str, opts: readDirOpts) -> Result<Vec<String>> 
             };
 
             // Ignore symlinked directories.
-            if !opts.followDirSymlink && typ.0 & os::ModeSymlink.0 == os::ModeSymlink.0 && fi.IsDir() {
+            if !opts.followDirSymlink && typ.0 & FileMode::SYMLINK.0 == FileMode::SYMLINK.0 && fi.IsDir() {
                 continue;
             }
 
-            typ = os::FileMode(fi.Mode().0 & os::ModeType.0);
+            typ = FileMode(fi.Mode().0 & FileMode::TYPE.0);
         }
 
         let mut nameStr = String::new();
-        if typ.IsRegular() {
+        if typ.is_regular() {
             nameStr = String::from_utf8_lossy(&name).to_string();
-        } else if typ.IsDir() {
+        } else if typ.is_dir() {
             // Use temp buffer to append a slash to avoid string concat.
             tmp.truncate(0);
             tmp.extend_from_slice(&name);

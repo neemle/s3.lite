@@ -178,7 +178,7 @@ pub fn getValidPath(path: &str) -> Result<String> {
     if let Err(err) = &fi {
         if osIsNotExist(err) {
             // Disk not found create it.
-            mkdirAll(&path, os::FileMode(0o777), "")?;
+            mkdirAll(&path, FileMode(0o777), "")?;
         }
     }
     if let Ok(fi) = &fi {

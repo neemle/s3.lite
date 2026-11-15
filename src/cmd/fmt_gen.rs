@@ -111,7 +111,7 @@ pub fn fmtGenMain(ctxt: &cli::Context) {
                     }
                 };
                 let fmtJSON = PathBuf::from(&drive.Host).join(&drive.Path).join(sysMetaBucket).join("format.json");
-                let _ = embedFileInZip(&mut fmtZipW, &fmtJSON.to_string_lossy(), &fmtBytes, crate::vendor::os::FileMode(0o600)); // Go ignores the returned error
+                let _ = embedFileInZip(&mut fmtZipW, &fmtJSON.to_string_lossy(), &fmtBytes, FileMode(0o600)); // Go ignores the returned error
             }
         }
     }

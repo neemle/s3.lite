@@ -79,7 +79,7 @@ impl xlStorage {
                     Err(_) => {
                         let sterr = Lstat(&pathJoin(&[&volumeDir, &opts.BaseDir, xlStorageFormatFile]));
                         if let Ok(stt) = sterr {
-                            if stt.Mode().IsRegular() {
+                            if stt.Mode().is_regular() {
                                 return Err(errFileNotFound.clone_err());
                             }
                         }

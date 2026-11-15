@@ -145,7 +145,7 @@ pub fn handleCommonArgs(ctxt: serverCtxt) {
         }
 
         if let Err(err) = net::split_host_port(&consoleAddr) {
-            logger::Fatal(&err, "Unable to start listening on console port", &[]);
+            logger::Fatal(&anyhow::Error::from(err), "Unable to start listening on console port", &[]);
         }
 
         if consoleAddr == addr {

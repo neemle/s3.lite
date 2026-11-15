@@ -42,8 +42,8 @@ impl xlStorage {
         let mut xl = xlMetaV2::default();
         xl.LoadOrConvert(&buf)?;
         let mut foundDirs: HashSet<String> = HashSet::with_capacity(xl.versions.len());
-        readDirFn(&baseDir, |name: String, typ: os::FileMode| -> Result<()> {
-            if !typ.IsDir() {
+        readDirFn(&baseDir, |name: String, typ: FileMode| -> Result<()> {
+            if !typ.is_dir() {
                 return Ok(());
             }
             // See if directory has a UUID name.

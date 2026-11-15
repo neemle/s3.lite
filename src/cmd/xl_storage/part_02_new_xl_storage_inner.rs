@@ -301,7 +301,7 @@ impl xlStorage {
 
         // Create top level directories if they don't exist.
         // with mode 0o777 mkdir honors system umask.
-        let _ = mkdirAll(&pathx::dir(&filePath), os::FileMode(0o777), &s.drivePath); // don't need to fail here
+        let _ = mkdirAll(&pathx::dir(&filePath), FileMode(0o777), &s.drivePath); // don't need to fail here
 
         let mut w = s.openFileDirect(&filePath, (os::O_CREATE | os::O_WRONLY | os::O_EXCL) as i32)?;
         let mut err = w.Write(&alignedBuf).map(|_| ());
@@ -323,7 +323,7 @@ impl xlStorage {
 
         checkPathLength(itemPath)?;
 
-        let mut f = OpenFile(itemPath, readMode, os::FileMode(0o666))?;
+        let mut f = OpenFile(itemPath, readMode, FileMode(0o666))?;
         // defer f.Close()
         let stat = f.Stat()?;
         if stat.IsDir() {
