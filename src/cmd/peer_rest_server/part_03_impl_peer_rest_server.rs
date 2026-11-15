@@ -9,11 +9,13 @@ use tokio::sync::mpsc;
 use crate::vendor::context;
 use crate::vendor::errors;
 use crate::vendor::gob;
+use crate::vendor::hex;
 use crate::vendor::mux;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
 use crate::vendor::time;
 use crate::vendor::net_url as url;
+use crate::vendor::zstd;
 use crate::madmin;
 use crate::madmin::logger::log;
 use crate::internal::bucket::bandwidth;
@@ -56,7 +58,7 @@ impl peerRESTServer {
             return (np, grid::NewRemoteErr(Some(&anyhow!("Bucket name is missing"))));
         }
 
-        currentReplicationStats().Delete(&bucketName);
+        globalReplicationStats.Load().Delete(&bucketName);
         globalBucketMetadataSys.Remove(&[bucketName.clone()]);
         globalBucketTargetSys.Delete(&bucketName);
         globalEventNotifier.RemoveNotification(&bucketName);
@@ -69,12 +71,12 @@ impl peerRESTServer {
 
     // GetAllBucketStatsHandler - fetches bucket replication stats for all buckets from this peer.
     pub async fn GetAllBucketStatsHandler(&self, mss: &mut grid::MSS) -> (BucketStatsMap, Option<grid::RemoteErr>) {
-        let replicationStats = currentReplicationStats().GetAll();
+        let replicationStats = globalReplicationStats.Load().GetAll();
         let mut bucketStatsMap: HashMap<String, BucketStats> = HashMap::with_capacity(replicationStats.len());
         for (k, v) in replicationStats.iter() {
             bucketStatsMap.insert(k.clone(), BucketStats {
                 ReplicationStats: v.clone(),
-                ProxyStats: currentReplicationStats().getProxyStats(k),
+                ProxyStats: globalReplicationStats.Load().getProxyStats(k),
                 ..Default::default()
             });
         }
@@ -88,9 +90,11 @@ impl peerRESTServer {
         if bucketName == "" {
             return (BucketStats::default(), grid::NewRemoteErrString("Bucket name is missing"));
         }
-        let Some(st) = globalReplicationStats.load_full() else {
+        let st = globalReplicationStats.Load();
+        if st.is_none() {
             return (BucketStats::default(), None);
-        };
+        }
+        let st = st.unwrap();
         let bs = BucketStats {
             ReplicationStats: st.Get(&bucketName),
             QueueStats: ReplicationQueueStats { Nodes: vec![st.getNodeQueueStats(&bucketName)], ..Default::default() },
@@ -105,7 +109,7 @@ impl peerRESTServer {
         if objAPI.is_none() {
             return (SRMetricsSummary::default(), grid::NewRemoteErr(Some(&errServerNotInitialized.clone_err())));
         }
-        if let Some(st) = globalReplicationStats.load_full() {
+        if let Some(st) = globalReplicationStats.Load().into_option() {
             let sm = st.getSRMetricsForNode();
             return (sm, None);
         }
@@ -231,10 +235,10 @@ impl peerRESTServer {
             }
         };
 
-        let sha256Sum = match hex::decode(r.Form.Get(peerRESTSha256Sum)) {
+        let sha256Sum = match hex::DecodeString(&r.Form.Get(peerRESTSha256Sum)) {
             Ok(v) => v,
             Err(err) => {
-                self.writeErrorResponse(w, &anyhow::Error::new(err));
+                self.writeErrorResponse(w, &err);
                 return;
             }
         };
@@ -253,15 +257,16 @@ impl peerRESTServer {
             return;
         }
 
-        let mut zr = match zstd::stream::read::Decoder::new(&mut r.Body) {
+        let zr = match zstd::NewReader(&mut r.Body) {
             Ok(v) => v,
             Err(err) => {
-                self.writeErrorResponse(w, &anyhow::Error::from(err));
+                self.writeErrorResponse(w, &err);
                 return;
             }
         };
+        let mut zr = scopeguard::guard(zr, |mut zr| zr.Close()); // defer zr.Close()
 
-        if let Err(err) = verifyBinary(&u, &sha256Sum, &releaseInfo, getSrvMode(), &mut zr).await {
+        if let Err(err) = verifyBinary(&u, &sha256Sum, &releaseInfo, getSrvMode(), &mut *zr).await {
             self.writeErrorResponse(w, &err);
             return;
         }

@@ -4,6 +4,7 @@ use crate::prelude::*;
 use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
 use crate::vendor::gob;
+use crate::vendor::hex;
 use crate::vendor::strconv;
 use crate::vendor::time;
 use crate::vendor::net_url as url;
@@ -336,7 +337,7 @@ impl peerRESTClient {
     pub async fn VerifyBinary(&self, ctx: &grid::Context, u: &url::URL, sha256Sum: &[u8], releaseInfo: &str, reader: rest::RequestBody) -> Result<()> {
         let mut values = url::Values::default();
         values.Set(peerRESTURL, &u.String());
-        values.Set(peerRESTSha256Sum, &hex::encode(sha256Sum));
+        values.Set(peerRESTSha256Sum, &hex::EncodeToString(sha256Sum));
         values.Set(peerRESTReleaseInfo, releaseInfo);
 
         let respBody = self.callWithContext(ctx, peerRESTMethodVerifyBinary, Some(values), Some(reader), -1).await?;
