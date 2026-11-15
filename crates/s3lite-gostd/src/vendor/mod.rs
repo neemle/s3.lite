@@ -102,5 +102,3 @@ pub mod yaml;
 pub mod zip;
 #[cfg(feature = "zstd")]
 pub mod zipindex;
-#[cfg(feature = "zstd")]
-pub mod zstd;

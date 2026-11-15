@@ -15,7 +15,6 @@ use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
 use crate::vendor::time;
 use crate::vendor::net_url as url;
-use crate::vendor::zstd;
 use crate::madmin;
 use crate::madmin::logger::log;
 use crate::internal::bucket::bandwidth;
@@ -257,16 +256,15 @@ impl peerRESTServer {
             return;
         }
 
-        let zr = match zstd::NewReader(&mut r.Body) {
+        let mut zr = match zstd::stream::read::Decoder::new(&mut r.Body) {
             Ok(v) => v,
             Err(err) => {
-                self.writeErrorResponse(w, &err);
+                self.writeErrorResponse(w, &anyhow::Error::from(err));
                 return;
             }
         };
-        let mut zr = scopeguard::guard(zr, |mut zr| zr.Close()); // defer zr.Close()
 
-        if let Err(err) = verifyBinary(&u, &sha256Sum, &releaseInfo, getSrvMode(), &mut *zr).await {
+        if let Err(err) = verifyBinary(&u, &sha256Sum, &releaseInfo, getSrvMode(), &mut zr).await {
             self.writeErrorResponse(w, &err);
             return;
         }
