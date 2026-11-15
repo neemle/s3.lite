@@ -93,9 +93,15 @@ pub fn logged_stub(records: Vec<Rec>, rcode: u8) -> (String, Arc<Mutex<Vec<Strin
 
 /// UDP answers with the TC bit set, the full answer is served over TCP on the same port.
 pub fn truncating_stub(records: Vec<Rec>) -> String {
-    let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
+    // the UDP and the TCP side need the same port number: draw until both are free
+    let (sock, tcp) = (0..100)
+        .find_map(|_| {
+            let sock = UdpSocket::bind("127.0.0.1:0").ok()?;
+            let tcp = TcpListener::bind(sock.local_addr().ok()?).ok()?;
+            Some((sock, tcp))
+        })
+        .expect("a port that is free for UDP and TCP");
     let addr = sock.local_addr().unwrap();
-    let tcp = TcpListener::bind(addr).unwrap();
     std::thread::spawn(move || {
         let mut buf = [0u8; 512];
         while let Ok((n, from)) = sock.recv_from(&mut buf) {
@@ -126,4 +132,14 @@ pub fn truncating_stub(records: Vec<Rec>) -> String {
 /// A free UDP port nobody listens on (datagrams to it are answered with ICMP port unreachable).
 pub fn dead_udp_server() -> String {
     UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().to_string()
+}
+
+/// A UDP socket on a port where nothing listens on TCP (a TCP connect there is refused).
+pub fn udp_socket_without_tcp() -> UdpSocket {
+    (0..100)
+        .find_map(|_| {
+            let sock = UdpSocket::bind("127.0.0.1:0").ok()?;
+            std::net::TcpStream::connect(sock.local_addr().ok()?).is_err().then_some(sock)
+        })
+        .expect("a port that is free for TCP")
 }

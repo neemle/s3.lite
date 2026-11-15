@@ -151,10 +151,8 @@ pub fn SetResolverConf(conf: Option<DnsConf>) {
 
 // resolverConf - the override when one is set, otherwise the system configuration.
 fn resolverConf() -> DnsConf {
-    if let Ok(slot) = RESOLVER_OVERRIDE.read() {
-        if let Some(c) = slot.as_ref() {
-            return c.clone();
-        }
+    if let Some(c) = RESOLVER_OVERRIDE.read().ok().and_then(|slot| slot.clone()) {
+        return c;
     }
     let text = std::fs::read_to_string("/etc/resolv.conf").unwrap_or_default();
     let host = std::fs::read_to_string("/proc/sys/kernel/hostname").unwrap_or_default();

@@ -282,6 +282,41 @@ fn lookup_username_finds_the_user_and_the_requested_attributes() {
 }
 
 #[test]
+fn lookup_dn_checks_one_entry_with_base_scope() {
+    let srv = Server::dir(testdir::standard());
+    let mut conn = cfg(&srv).Connect().unwrap();
+    let r = ldap::LookupDN(&mut conn, "UID=Alice, OU=People, DC=Example, DC=Org", &["cn".to_string(), "mail".to_string()]).unwrap().expect("found");
+    assert_eq!((r.NormDN.as_str(), r.ActualDN.as_str()), (ALICE, ALICE), "the server's spelling of the DN");
+    assert_eq!(r.Attributes.get("cn"), Some(&vec!["Alice A".to_string()]));
+    assert_eq!(r.Attributes.len(), 2);
+    match srv.searches().last().unwrap() {
+        Op::Search { base, scope, filter, attrs, .. } => {
+            assert_eq!((base.as_str(), *scope, filter.to_string()), ("UID=Alice, OU=People, DC=Example, DC=Org", 0, "(objectClass=*)".to_string()));
+            assert_eq!(attrs, &vec!["cn".to_string(), "mail".to_string()]);
+        }
+        other => panic!("{:?}", other),
+    }
+    assert!(ldap::LookupDN(&mut conn, "uid=nobody,ou=people,dc=example,dc=org", &[]).unwrap().is_none(), "no such object is no error");
+    let e = ldap::LookupDN(&mut conn, "garbage", &[]);
+    assert!(e.unwrap().is_none(), "the directory does not know it either");
+}
+
+#[test]
+fn lookup_dn_reports_other_failures() {
+    let srv = Server::dir(testdir::standard().fail_search(ALICE, 0, 53));
+    let mut conn = cfg(&srv).Connect().unwrap();
+    let e = ldap::LookupDN(&mut conn, ALICE, &[]).unwrap_err();
+    assert_eq!(e.to_string(), "ldap client: LDAP Result Code 53 \"Unwilling To Perform\": search failed");
+    let two = Server::plain(|r| vec![entry(r.id, ALICE, &[]), entry(r.id, BOB, &[]), done(r.id, 0, "")]);
+    let mut conn = cfg(&two).Connect().unwrap();
+    let e = ldap::LookupDN(&mut conn, ALICE, &[]).unwrap_err();
+    assert!(e.to_string().starts_with("multiple DNs found for"), "{}", e);
+    let none = Server::plain(|r| vec![done(r.id, 0, "")]);
+    let mut conn = cfg(&none).Connect().unwrap();
+    assert!(ldap::LookupDN(&mut conn, ALICE, &[]).is_err(), "a base search that finds nothing is not a valid answer");
+}
+
+#[test]
 fn lookup_username_without_attributes_asks_for_none() {
     let srv = Server::dir(testdir::standard());
     let mut c = cfg(&srv);

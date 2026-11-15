@@ -39,6 +39,14 @@ fn msg(id: i64, op: Vec<u8>) -> Vec<u8> {
     message(id, op, vec![])
 }
 
+// A control the client cannot send (it is no ControlString): it is skipped.
+struct Opaque;
+impl g::Control for Opaque {
+    fn GetControlType(&self) -> String {
+        "9.9.9".into()
+    }
+}
+
 // ------------------------------------------------------------------------------------------------
 // bind and search
 // ------------------------------------------------------------------------------------------------
@@ -145,12 +153,13 @@ fn controls_are_sent_and_response_controls_are_returned() {
     let mut c = dial(&srv);
     let ctl: Vec<Box<dyn g::Control>> = vec![
         Box::new(g::ControlString { ControlType: "1.2.3.4".into(), Criticality: true, ControlValue: "payload".into() }),
+        Box::new(Opaque),
         Box::new(g::ControlString { ControlType: "1.2.3.5".into(), Criticality: false, ControlValue: String::new() }),
     ];
     let req = g::NewSearchRequest(BASE, 2, 0, 0, 0, false, "(a=b)", vec![], Some(ctl));
     let res = c.Search(&req).unwrap();
     let sent = &srv.requests()[0].controls;
-    assert_eq!(sent.len(), 2);
+    assert_eq!(sent.len(), 2, "the opaque control between them is not sent");
     assert_eq!((sent[0].oid.as_str(), sent[0].critical, sent[0].value.as_slice()), ("1.2.3.4", true, &b"payload"[..]));
     assert_eq!((sent[1].oid.as_str(), sent[1].critical, sent[1].value.len()), ("1.2.3.5", false, 0));
     assert_eq!(res.Controls.len(), 1);
@@ -158,6 +167,8 @@ fn controls_are_sent_and_response_controls_are_returned() {
     let cs = res.Controls[0].as_control_string().unwrap();
     assert!(!cs.Criticality);
     assert_eq!(cs.ControlValue.as_bytes(), seq(&[int(0x02, 0), oct(0x04, b"cookie")]).as_slice());
+    let dbg = format!("{:?}", res);
+    assert_eq!(dbg, format!("SearchResult {{ Entries: [], Referrals: [], Controls: [{:?}] }}", g::ControlTypePaging));
 }
 
 #[test]

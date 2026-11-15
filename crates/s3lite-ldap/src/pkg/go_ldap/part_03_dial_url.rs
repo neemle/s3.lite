@@ -85,8 +85,7 @@ impl ServerCertVerifier for noVerify {
 fn insecureTLSConfig() -> Result<Arc<rustls::ClientConfig>> {
     let p = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let cfg = rustls::ClientConfig::builder_with_provider(p.clone())
-        .with_safe_default_protocol_versions()
-        .map_err(|e| NewError(ErrorNetwork, e))?
+        .with_safe_default_protocol_versions()?
         .dangerous()
         .with_custom_certificate_verifier(Arc::new(noVerify(p.signature_verification_algorithms)))
         .with_no_client_auth();
@@ -101,8 +100,7 @@ fn defaultTLSConfig() -> Result<Arc<rustls::ClientConfig>> {
         let _ = roots.add(c);
     }
     let cfg = rustls::ClientConfig::builder_with_provider(p)
-        .with_safe_default_protocol_versions()
-        .map_err(|e| NewError(ErrorNetwork, e))?
+        .with_safe_default_protocol_versions()?
         .with_root_certificates(roots)
         .with_no_client_auth();
     Ok(Arc::new(cfg))
@@ -177,7 +175,7 @@ fn takePlain(stream: Option<ConnStream>) -> Result<TcpStream> {
 
 fn tlsWrap(tcp: TcpStream, host: &str, cfg: Arc<rustls::ClientConfig>) -> Result<ConnStream> {
     let name = ServerName::try_from(host.to_string()).map_err(|e| NewError(ErrorNetwork, format!("ldap: invalid TLS server name {:?}: {}", host, e)))?;
-    let conn = rustls::ClientConnection::new(cfg, name).map_err(|e| NewError(ErrorNetwork, e))?;
+    let conn = rustls::ClientConnection::new(cfg, name)?;
     let mut s = rustls::StreamOwned::new(conn, tcp);
     // complete the handshake eagerly so certificate errors surface from Dial / StartTLS
     while s.conn.is_handshaking() {

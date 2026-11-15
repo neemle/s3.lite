@@ -145,25 +145,19 @@ const FilterPresent: u8 = 7;
 const FilterApproxMatch: u8 = 8;
 const FilterExtensibleMatch: u8 = 9;
 
-// A BER element under construction: identifier octet, children (constructed) or content (primitive).
+// A constructed BER element under construction: identifier octet and children.
 #[derive(Clone)]
 struct Pkt {
     id: u8,
     kids: Vec<Vec<u8>>,
-    content: Vec<u8>,
-    primitive: bool,
 }
 
 impl Pkt {
     fn ctx(tag: u8) -> Pkt {
-        Pkt { id: 0xa0 | tag, kids: Vec::new(), content: Vec::new(), primitive: false }
+        Pkt { id: 0xa0 | tag, kids: Vec::new() }
     }
     fn encode(&self) -> Vec<u8> {
-        if self.primitive {
-            tlv(self.id, &self.content)
-        } else {
-            tlv(self.id, &concat(&self.kids))
-        }
+        tlv(self.id, &concat(&self.kids))
     }
 }
 

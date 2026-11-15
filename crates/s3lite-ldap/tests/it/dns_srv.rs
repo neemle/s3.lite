@@ -140,7 +140,7 @@ fn truncated_udp_answers_are_repeated_over_tcp() {
     assert_eq!(cname, "_ldap._tcp.example.com.");
     assert_eq!(addrs, vec![SRV { Target: "ldap1.example.com.".into(), Port: 389, Priority: 1, Weight: 1 }]);
     // the TCP side is gone: the connection error is reported
-    let udp = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let udp = udp_socket_without_tcp();
     let addr = udp.local_addr().unwrap().to_string();
     std::thread::spawn(move || {
         let mut buf = [0u8; 512];
