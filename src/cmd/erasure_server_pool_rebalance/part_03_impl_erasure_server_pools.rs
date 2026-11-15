@@ -17,7 +17,7 @@ use crate::pkg::workers;
 use crate::madmin;
 use crate::vendor::errors;
 use crate::vendor::context;
-use crate::vendor::humanize;
+use crate::domain::kernel::units;
 use super::*;
 
 impl erasureServerPools {
@@ -333,7 +333,7 @@ impl erasureServerPools {
                             return;
                         }
                         Err(err) => {
-                            let setN = humanize::Ordinal(setIdx + 1);
+                            let setN = units::ordinal(setIdx + 1);
                             rebalanceLogIf(&ctx, Some(&anyhow!("listing objects from {} set failed with {}", setN, err)), &[&format!("rebalance-listing-failed{}", setN)]);
                         }
                     }

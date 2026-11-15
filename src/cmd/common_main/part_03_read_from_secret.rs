@@ -6,7 +6,7 @@ use std::io::{BufRead, IsTerminal};
 use std::sync::atomic::Ordering;
 use once_cell::sync::Lazy;
 use parking_lot::RwLock as PLRwLock;
-use crate::vendor::humanize;
+use crate::domain::kernel::units;
 use crate::vendor::consoleapi;
 use crate::vendor::console_operations as operations;
 use crate::vendor::consoleoauth2;
@@ -194,7 +194,7 @@ pub async fn serverHandleEnvVars() {
         rootDiskSize = env::Get(config::EnvRootDiskThresholdSize, "");
     }
     if rootDiskSize != "" {
-        match humanize::ParseBytes(&rootDiskSize) {
+        match units::parse_bytes(&rootDiskSize) {
             Ok(size) => globalRootDiskThreshold.store(size, Ordering::SeqCst),
             Err(err) => {
                 logger::Fatal(&err, &format!("Invalid {} value in root drive threshold environment variable", rootDiskSize), &[]);

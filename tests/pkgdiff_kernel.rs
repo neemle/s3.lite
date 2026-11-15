@@ -15,64 +15,6 @@ fn report(what: &str, bad: Vec<String>) {
 }
 
 #[test]
-fn humanize_matches_go() {
-    use chrono::{Duration as CD, TimeZone, Utc};
-    use s3lite::vendor::humanize as h;
-    let fx = fixture(include_str!("fixtures/go_pkgdiff/humanize.json"));
-    let bad = std::cell::RefCell::new(Vec::new());
-    let chk = |what: String, got: String, want: &Value| {
-        if want.as_str().unwrap() != got {
-            bad.borrow_mut().push(format!("{}: rust {:?} go {}", what, got, want));
-        }
-    };
-    for r in fx["bytes"].as_array().unwrap() {
-        let v = r[0].as_u64().unwrap();
-        chk(format!("Bytes({})", v), h::Bytes(v), &r[1]);
-        chk(format!("IBytes({})", v), h::IBytes(v), &r[2]);
-    }
-    for r in fx["commas"].as_array().unwrap() {
-        let v = r[0].as_i64().unwrap();
-        chk(format!("Comma({})", v), h::Comma(v), &r[1]);
-    }
-    for r in fx["ords"].as_array().unwrap() {
-        let v = r[0].as_i64().unwrap();
-        chk(format!("Ordinal({})", v), h::Ordinal(v), &r[1]);
-    }
-    for r in fx["floats"].as_array().unwrap() {
-        let v = r[0].as_f64().unwrap();
-        chk(format!("Commaf({})", v), h::Commaf(v), &r[1]);
-        chk(format!("Ftoa({})", v), h::Ftoa(v), &r[2]);
-        chk(format!("FtoaWithDigits({},0)", v), h::FtoaWithDigits(v, 0), &r[3]);
-        chk(format!("FtoaWithDigits({},3)", v), h::FtoaWithDigits(v, 3), &r[4]);
-        chk(format!("SI({})", v), h::SI(v, "B"), &r[5]);
-        let (c, p) = h::ComputeSI(v);
-        chk(format!("ComputeSI({}).prefix", v), p, &r[7]);
-        let want = r[6].as_f64().unwrap();
-        if (c - want).abs() > want.abs() * 1e-12 {
-            bad.borrow_mut().push(format!("ComputeSI({}).value: rust {} go {}", v, c, want));
-        }
-    }
-    for r in fx["parse"].as_array().unwrap() {
-        let s = r[0].as_str().unwrap();
-        let got = match h::ParseBytes(s) {
-            Ok(v) => serde_json::json!([s, "ok", v]),
-            Err(e) => serde_json::json!([s, "err", e.to_string()]),
-        };
-        if got != *r {
-            bad.borrow_mut().push(format!("ParseBytes({:?}): rust {} go {}", s, got, r));
-        }
-    }
-    let base = Utc.with_ymd_and_hms(2024, 3, 5, 12, 0, 0).unwrap();
-    for r in fx["rel"].as_array().unwrap() {
-        let o = r[0].as_i64().unwrap();
-        let b2 = base + CD::nanoseconds(o);
-        chk(format!("RelTime(base, base+{})", o), h::RelTime(base, b2, "ago", "from now"), &r[1]);
-        chk(format!("RelTime(base+{}, base)", o), h::RelTime(b2, base, "ago", "from now"), &r[2]);
-    }
-    report("humanize", bad.into_inner());
-}
-
-#[test]
 fn reedsolomon_parity_matches_klauspost() {
     use sha2::{Digest, Sha256};
     use s3lite::vendor::reedsolomon as rs;

@@ -13,7 +13,7 @@ use crate::prelude::*;
 // humanize "github.com/dustin/go-humanize"
 // "internal/color"
 use crate::internal::color;
-use crate::vendor::humanize;
+use crate::domain::kernel::units;
 
 // prepareUpdateMessage - prepares the update message, only if a
 // newer version is available.
@@ -25,8 +25,7 @@ pub fn prepareUpdateMessage(downloadURL: &str, older: Duration) -> String {
 
     // Compute friendly duration string to indicate time
     // difference between newer and current release.
-    let t = crate::domain::kernel::gotime::Time::default(); // time.Time{}
-    let newerThan = humanize::RelTime(*t, *(t + chrono::Duration::from_std(older).unwrap_or_default()), "before the latest release", "");
+    let newerThan = units::duration_text(older, "before the latest release");
 
     if globalServerCtxt.read().JSON {
         return format!("You are running an older version of s3.lite released {}, update: {}", newerThan, downloadURL);

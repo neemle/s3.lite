@@ -16,7 +16,7 @@ use crate::internal::logger;
 use crate::pkg::console;
 use crate::pkg::env;
 use crate::pkg::workers;
-use crate::vendor::humanize;
+use crate::domain::kernel::units;
 use crate::vendor::errors;
 use super::*;
 
@@ -92,7 +92,7 @@ impl poolMeta {
             }
             if let Some(pi) = pi {
                 if pi.completed {
-                    logger::LogIf(&GlobalContext, "decommission", anyhow!("pool({}) = {} is decommissioned, please remove from server command line", humanize::Ordinal((pi.position + 1) as i64), k), &[]);
+                    logger::LogIf(&GlobalContext, "decommission", anyhow!("pool({}) = {} is decommissioned, please remove from server command line", units::ordinal((pi.position + 1) as i64), k), &[]);
                 }
             }
         }

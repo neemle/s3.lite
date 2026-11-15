@@ -5,7 +5,7 @@ use crate::prelude::*;
 use once_cell::sync::Lazy;
 use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
-use crate::vendor::humanize; // github.com/dustin/go-humanize
+use crate::domain::kernel::units;
 use crate::vendor::net_http as http;
 use crate::vendor::net_url as url;
 use crate::internal::http as xhttp;
@@ -187,7 +187,7 @@ pub async fn connectLoadInitFormats(verboseLogging: bool, firstDisk: bool, stora
     // All disks report unformatted we should initialized everyone.
     if shouldInitErasureDisks(&sErrs) && firstDisk {
         logger::Info("Formatting %s pool, %v set(s), %v drives per set.",
-            &[&humanize::Ordinal(poolCount as i64), &setCount, &setDriveCount]);
+            &[&units::ordinal(poolCount as i64), &setCount, &setDriveCount]);
 
         // Initialize erasure code format on disks
         let format = initFormatErasure(&GlobalContext, storageDisks, setCount, setDriveCount, deploymentID, &sErrs).await?;

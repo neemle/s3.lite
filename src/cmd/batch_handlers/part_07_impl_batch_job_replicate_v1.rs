@@ -6,7 +6,7 @@ use rand::Rng as _;
 use crate::vendor::context;
 use crate::vendor::context::Context;
 use crate::vendor::net_http::Request;
-use crate::vendor::humanize;
+use crate::domain::kernel::units;
 use crate::vendor::net_url as url;
 use crate::madmin;
 use crate::s3_client as s3c;
@@ -197,7 +197,7 @@ impl BatchJobReplicateV1 {
                     };
 
                     // Already validated before arriving here
-                    let smallerThan = humanize::ParseBytes(r.Source.Snowball.SmallerThan.as_ref().unwrap()).unwrap_or(0);
+                    let smallerThan = units::parse_bytes(r.Source.Snowball.SmallerThan.as_ref().unwrap()).unwrap_or(0);
 
                     let snowballBatch = *r.Source.Snowball.Batch.as_ref().unwrap() as usize;
                     let mut batch: Vec<ObjectInfo> = Vec::with_capacity(snowballBatch);

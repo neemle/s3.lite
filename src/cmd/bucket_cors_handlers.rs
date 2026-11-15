@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 use base64::Engine as _;
-use crate::vendor::humanize;
+use crate::domain::kernel::units;
 use crate::madmin;
 use crate::internal::bucket::cors;
 use crate::internal::hash as hashpkg;
@@ -17,7 +17,7 @@ use crate::vendor::errors;
 use crate::pkg::policy;
 
 // maxBucketCorsSize is the maximum allowed size of a CORS configuration document.
-pub const maxBucketCorsSize: i64 = 64 * humanize::KiByte;
+pub const maxBucketCorsSize: i64 = 64 * units::KIB;
 
 impl objectAPIHandlers {
     // PutBucketCorsHandler - PUT bucket cors.

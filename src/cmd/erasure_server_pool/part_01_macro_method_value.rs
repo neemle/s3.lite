@@ -20,7 +20,7 @@ use crate::internal::logger;
 use crate::pkg::sync::errgroup;
 use crate::pkg::wildcard;
 use crate::pkg::workers;
-use crate::vendor::humanize;
+use crate::domain::kernel::units;
 use super::*;
 
 // Go method values (e.g. `opts.replicaObjectInfo = z.replicaObjectInfo`) are bound
@@ -123,7 +123,7 @@ pub async fn newErasureServerPools(ctx: &Context, endpointServerPools: EndpointS
         }
 
         if let Err(e) = storageclass::ValidateParity(commonParityDrives as i32, ep.DrivesPerSet as i32) {
-            return Err(anyhow!("parity validation returned an error: {} <- ({}, {}), for pool({})", e, commonParityDrives, ep.DrivesPerSet, humanize::Ordinal(i + 1)));
+            return Err(anyhow!("parity validation returned an error: {} <- ({}, {}), for pool({})", e, commonParityDrives, ep.DrivesPerSet, units::ordinal(i + 1)));
         }
 
         let r = bootstrapTrace("waitForFormatErasure: loading disks", async {
@@ -144,10 +144,10 @@ pub async fn newErasureServerPools(ctx: &Context, endpointServerPools: EndpointS
 
         // Validate if users brought different DeploymentID pools.
         if deploymentID != formats[i].as_ref().unwrap().ID {
-            return Err(anyhow!("all pools must have same deployment ID - expected {}, got {} for pool({})", deploymentID, formats[i].as_ref().unwrap().ID, humanize::Ordinal(i + 1)));
+            return Err(anyhow!("all pools must have same deployment ID - expected {}, got {} for pool({})", deploymentID, formats[i].as_ref().unwrap().ID, units::ordinal(i + 1)));
         }
 
-        let r = bootstrapTrace(&format!("newErasureSets: initializing {} pool", humanize::Ordinal(i + 1)), async {
+        let r = bootstrapTrace(&format!("newErasureSets: initializing {} pool", units::ordinal(i + 1)), async {
             newErasureSets(ctx, ep.clone(), storageDisks[i].clone(), formats[i].clone().unwrap(), commonParityDrives, i).await
         }).await;
         serverPools[i] = Some(r?);
@@ -358,7 +358,7 @@ impl erasureServerPools {
         if poolIdx < self.serverPools.len() && setIdx < self.serverPools[poolIdx].sets.len() {
             return Ok(self.serverPools[poolIdx].sets[setIdx].getDisks());
         }
-        Err(anyhow!("Matching pool {}, set {} not found", humanize::Ordinal(poolIdx + 1), humanize::Ordinal(setIdx + 1)))
+        Err(anyhow!("Matching pool {}, set {} not found", units::ordinal(poolIdx + 1), units::ordinal(setIdx + 1)))
     }
 
     // Return the count of disks in each pool

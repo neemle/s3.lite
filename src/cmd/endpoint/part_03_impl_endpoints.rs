@@ -10,7 +10,7 @@ use crate::internal::mountinfo;
 use crate::pkg::env;
 use crate::pkg::net as xnet;
 use crate::domain::kernel::pathx;
-use crate::vendor::humanize;
+use crate::domain::kernel::units;
 use super::*;
 
 impl Endpoints {
@@ -62,10 +62,7 @@ impl Endpoints {
                         // log error only if more than a second has elapsed
                         if timeElapsed > chrono::Duration::seconds(1) {
                             reqInfo.AppendTags("elapsedTime",
-                                &humanize::RelTime(*startTime,
-                                    *(startTime + timeElapsed),
-                                    "elapsed",
-                                    ""));
+                                &units::duration_text(timeElapsed.to_std().unwrap_or_default(), "elapsed"));
                             let ctx = logger::SetReqInfo(&GlobalContext,
                                 reqInfo.clone());
                             bootLogOnceIf(&ctx, Some(&anyhow!("{} resolves to localhost in a containerized deployment, waiting for it to resolve to a valid IP",
@@ -92,10 +89,7 @@ impl Endpoints {
                             // log error only if more than a second has elapsed
                             if timeElapsed > chrono::Duration::seconds(1) {
                                 reqInfo.AppendTags("elapsedTime",
-                                    &humanize::RelTime(*startTime,
-                                        *(startTime + timeElapsed),
-                                        "elapsed",
-                                        ""));
+                                    &units::duration_text(timeElapsed.to_std().unwrap_or_default(), "elapsed"));
                                 let ctx = logger::SetReqInfo(&GlobalContext,
                                     reqInfo.clone());
                                 bootLogOnceIf(&ctx, Some(&err), &self[i].URL.Hostname(), &[logger::ErrorKind]);
@@ -271,10 +265,7 @@ impl PoolEndpointList {
                             // log error only if more than a second has elapsed
                             if timeElapsed > chrono::Duration::seconds(1) {
                                 reqInfo.AppendTags("elapsedTime",
-                                    &humanize::RelTime(*startTime,
-                                        *(startTime + timeElapsed),
-                                        "elapsed",
-                                        ""));
+                                    &units::duration_text(timeElapsed.to_std().unwrap_or_default(), "elapsed"));
                                 let ctx = logger::SetReqInfo(&GlobalContext,
                                     reqInfo.clone());
                                 bootLogOnceIf(&ctx, Some(&anyhow!("{} resolves to localhost in a containerized deployment, waiting for it to resolve to a valid IP",
@@ -300,10 +291,7 @@ impl PoolEndpointList {
                                 // log error only if more than a second has elapsed
                                 if timeElapsed > chrono::Duration::seconds(1) {
                                     reqInfo.AppendTags("elapsedTime",
-                                        &humanize::RelTime(*startTime,
-                                            *(startTime + timeElapsed),
-                                            "elapsed",
-                                            ""));
+                                        &units::duration_text(timeElapsed.to_std().unwrap_or_default(), "elapsed"));
                                     let ctx = logger::SetReqInfo(&GlobalContext,
                                         reqInfo.clone());
                                     bootLogOnceIf(&ctx, Some(&anyhow!("Unable to resolve DNS for {}: {}", endpoint.String(), err)), &endpoint.URL.Hostname(), &[logger::ErrorKind]);

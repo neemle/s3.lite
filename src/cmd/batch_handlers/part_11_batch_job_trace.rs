@@ -7,7 +7,7 @@ use crate::vendor::context;
 use crate::vendor::context::Context;
 use crate::vendor::net_http::Request;
 use crate::vendor::errors;
-use crate::vendor::humanize;
+use crate::domain::kernel::units;
 use crate::vendor::yaml;
 use crate::madmin;
 use crate::s3_client as s3c;
@@ -40,7 +40,7 @@ pub fn batchJobTrace(d: batchJobMetric, job: &str, startTime: std::time::SystemT
     }
     let mut funcName = format!("{}() (job-name={})", d.String(), job);
     if attempts > 0 {
-        funcName = format!("{}() (job-name={},attempts={})", d.String(), job, humanize::Ordinal(attempts));
+        funcName = format!("{}() (job-name={},attempts={})", d.String(), job, units::ordinal(attempts));
     }
     madmin::TraceInfo {
         TraceType: traceType,

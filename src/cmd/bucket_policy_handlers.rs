@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 use crate::vendor::io;
-use crate::vendor::humanize;
+use crate::domain::kernel::units;
 use crate::vendor::mux;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request; // net/http (http.Request); w is `&mut dyn xhttp::ResponseWriter`
@@ -13,7 +13,7 @@ use crate::internal::logger;
 use crate::pkg::policy;
 
 // As per AWS S3 specification, 20KiB policy JSON data is allowed.
-pub const maxBucketPolicySize: i64 = 20 * humanize::KiByte;
+pub const maxBucketPolicySize: i64 = 20 * units::KIB;
 
 // Policy configuration file.
 pub const bucketPolicyConfig: &str = "policy.json";

@@ -6,7 +6,7 @@ use rand::Rng as _;
 use crate::vendor::context;
 use crate::vendor::context::Context;
 use crate::vendor::net_http::Request;
-use crate::vendor::humanize;
+use crate::domain::kernel::units;
 use crate::vendor::io;
 use crate::madmin;
 use crate::s3_client as s3c;
@@ -192,7 +192,7 @@ impl BatchJobReplicateV1 {
                     ctx,
                     Some(&anyhow!(
                         "trying {}: Unable to cleanup failed multipart replication {} on remote {}/{}: {} - this may consume space on remote cluster",
-                        humanize::Ordinal(attempts),
+                        units::ordinal(attempts),
                         res.UploadID,
                         tgtBucket,
                         tgtObject,

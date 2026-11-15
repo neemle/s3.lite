@@ -10,7 +10,7 @@ use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
 use crate::vendor::os;
 use crate::domain::kernel::pathx;
-use crate::vendor::humanize;
+use crate::domain::kernel::units;
 use crate::vendor::jsoniter;
 use crate::vendor::time;
 use crate::madmin;
@@ -123,7 +123,7 @@ impl xlStorage {
         if (m as i64) != ep.SetIdx || (n as i64) != ep.DiskIdx {
             storageLogOnceIf(&GlobalContext,
                 Some(&anyhow!("unexpected drive ordering on pool: {}: found drive at (set={}, drive={}), expected at (set={}, drive={}): {}({}): {}",
-                    humanize::Ordinal(ep.PoolIdx + 1), humanize::Ordinal(m + 1), humanize::Ordinal(n + 1), humanize::Ordinal(ep.SetIdx + 1), humanize::Ordinal(ep.DiskIdx + 1),
+                    units::ordinal(ep.PoolIdx + 1), units::ordinal(m + 1), units::ordinal(n + 1), units::ordinal(ep.SetIdx + 1), units::ordinal(ep.DiskIdx + 1),
                     s.String(), cachedDiskID, errInconsistentDisk)), "drive-order-format-json", &[]);
             return Err(errInconsistentDisk.into());
         }

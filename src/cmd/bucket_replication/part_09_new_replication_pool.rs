@@ -8,7 +8,7 @@ use tokio_util::sync::CancellationToken;
 use base64::Engine as _;
 use crate::vendor::context::{self, Context};
 use crate::vendor::util::supervisor::spawn_supervised;
-use crate::vendor::humanize;
+use crate::domain::kernel::units;
 use crate::madmin;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::encrypt;
@@ -369,4 +369,4 @@ impl ReplicationPool {
 /// Receiver of one worker queue, shared between the restarts of a supervised worker.
 pub type ReplWorkerRx = Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<Box<dyn ReplicationWorkerOperation>>>>;
 
-pub const minLargeObjSize: i64 = 128 * humanize::MiByte as i64; // 128MiB
+pub const minLargeObjSize: i64 = 128 * units::MIB as i64; // 128MiB

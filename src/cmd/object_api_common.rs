@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 
-use crate::vendor::humanize;
+use crate::domain::kernel::units;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 
@@ -14,10 +14,10 @@ use crate::vendor::humanize;
 // so blockSizeV2 should be used for all future purposes.
 // this value is kept here to calculate the max API
 // requests based on RAM size for existing content.
-pub const blockSizeV1: i64 = 10 * humanize::MiByte;
+pub const blockSizeV1: i64 = 10 * units::MIB;
 
 // Block size used in erasure coding version 2.
-pub const blockSizeV2: i64 = 1 * humanize::MiByte;
+pub const blockSizeV2: i64 = 1 * units::MIB;
 
 // Buckets meta prefix.
 pub const bucketMetaPrefix: &str = "buckets";

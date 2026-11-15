@@ -28,7 +28,6 @@ pub mod gzhttp;
 pub mod hash;
 #[cfg(feature = "httptest")]
 pub mod httptest;
-pub mod humanize;
 pub mod io;
 pub mod iterator;
 pub mod json;

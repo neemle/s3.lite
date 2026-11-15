@@ -8,7 +8,7 @@ use parking_lot::{Mutex as PLMutex, RwLock as PLRwLock};
 use sha2::{Digest, Sha256};
 use crate::vendor::cli;
 use crate::vendor::context::{self, Context, CancelFunc};
-use crate::vendor::humanize;
+use crate::domain::kernel::units;
 use crate::madmin;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::credentials;
@@ -182,14 +182,14 @@ pub static ServerFlags: Lazy<Vec<cli::Flag>> = Lazy::new(|| vec![
     }),
     cli::Flag::IntFlag(cli::IntFlag {
         Name: "send-buf-size".to_string(),
-        Value: (4 * humanize::MiByte) as _,
+        Value: (4 * units::MIB) as _,
         EnvVar: "MINIO_SEND_BUF_SIZE".to_string(),
         Hidden: true,
         ..Default::default()
     }),
     cli::Flag::IntFlag(cli::IntFlag {
         Name: "recv-buf-size".to_string(),
-        Value: (4 * humanize::MiByte) as _,
+        Value: (4 * units::MIB) as _,
         EnvVar: "MINIO_RECV_BUF_SIZE".to_string(),
         Hidden: true,
         ..Default::default()
@@ -204,7 +204,7 @@ pub static ServerFlags: Lazy<Vec<cli::Flag>> = Lazy::new(|| vec![
     cli::Flag::IntFlag(cli::IntFlag {
         Name: "log-size".to_string(),
         Usage: "specify the maximum server log file size in bytes before its rotated".to_string(),
-        Value: (10 * humanize::MiByte) as _,
+        Value: (10 * units::MIB) as _,
         EnvVar: "MINIO_LOG_SIZE".to_string(),
         Hidden: true,
         ..Default::default()

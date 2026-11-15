@@ -8,7 +8,7 @@ use crate::internal::http as xhttp;
 use crate::internal::logger;
 use crate::madmin;
 use crate::pkg::policy;
-use crate::vendor::humanize; // github.com/dustin/go-humanize
+use crate::domain::kernel::units;
 use crate::vendor::mux;
 use crate::vendor::net_http::{Request, StatusBadRequest};
 use crate::vendor::xml; // encoding/xml
@@ -16,7 +16,7 @@ use crate::vendor::xml; // encoding/xml
 pub const bucketVersioningConfig: &str = "versioning.xml";
 
 // Maximum size of bucket versioning configuration payload sent to the PutBucketVersioningHandler.
-pub const maxBucketVersioningConfigSize: i64 = 1 * humanize::MiByte;
+pub const maxBucketVersioningConfigSize: i64 = 1 * units::MIB;
 
 impl objectAPIHandlers {
     // PutBucketVersioningHandler - PUT Bucket Versioning.

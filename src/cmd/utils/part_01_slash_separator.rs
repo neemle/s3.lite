@@ -26,7 +26,7 @@ use crate::pkg::certs;
 use crate::pkg::env;
 use crate::pkg::net as xnet;
 use crate::vendor::errors;
-use crate::vendor::humanize;
+use crate::domain::kernel::units;
 use crate::vendor::net_http as http;
 use crate::vendor::xml;
 use super::*;
@@ -409,10 +409,10 @@ pub fn validateLengthAndChecksum(r: &mut http::Request) -> bool {
 // This is a divergence from S3 limit on purpose to support
 // use cases where users are going to upload large files
 // using 'curl' and presigned URL.
-pub const globalMaxObjectSize: i64 = 5 * humanize::TiByte;
+pub const globalMaxObjectSize: i64 = 5 * units::TIB;
 
 // Minimum Part size for multipart upload is 5MiB
-pub const globalMinPartSize: i64 = 5 * humanize::MiByte;
+pub const globalMinPartSize: i64 = 5 * units::MIB;
 
 // Maximum Part ID for multipart upload is 10000
 // (Acceptable values range from 1 to 10000 inclusive)

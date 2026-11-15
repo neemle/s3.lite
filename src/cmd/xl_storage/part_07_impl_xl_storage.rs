@@ -9,7 +9,7 @@ use uuid::Uuid;
 use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
 use crate::vendor::os;
-use crate::vendor::humanize;
+use crate::domain::kernel::units;
 use crate::vendor::time;
 use crate::madmin;
 use crate::internal::bucket::lifecycle;
@@ -105,7 +105,7 @@ impl xlStorage {
             if attemptInline {
                 let mut inlineBlock = globalStorageClass.read().InlineBlock();
                 if inlineBlock <= 0 {
-                    inlineBlock = 128 * humanize::KiByte;
+                    inlineBlock = 128 * units::KIB;
                 }
 
                 let canInline = fi.ShardFileSize(fi.Parts[0].ActualSize) <= inlineBlock;

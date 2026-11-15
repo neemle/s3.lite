@@ -13,7 +13,7 @@ use crate::vendor::net_http as http;
 use crate::vendor::time;
 use crate::vendor::io;
 use crate::vendor::context;
-use crate::vendor::humanize;
+use crate::domain::kernel::units;
 use crate::madmin;
 use crate::madmin::estream;
 use crate::madmin::logger::log;
@@ -154,7 +154,7 @@ impl adminAPIHandlers {
         let mut totalRx: i64 = 0;
         let connectTime = std::time::Instant::now();
         loop {
-            let (n, err) = io::CopyN(&mut io::Discard, &mut r.Body, 128 * humanize::KiByte).await;
+            let (n, err) = io::CopyN(&mut io::Discard, &mut r.Body, 128 * units::KIB).await;
             if let Some(e) = &err {
                 if !io::IsEOF(e) && !io::IsErrUnexpectedEOF(e) {
                     // would mean the network is not stable. Logging here will help in debugging network issues.
@@ -164,7 +164,7 @@ impl adminAPIHandlers {
                 }
             }
             totalRx += n;
-            if err.is_some() || ctx.Err().is_some() || totalRx > 100 * humanize::GiByte {
+            if err.is_some() || ctx.Err().is_some() || totalRx > 100 * units::GIB {
                 break;
             }
         }

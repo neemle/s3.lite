@@ -9,7 +9,7 @@ use tokio_util::sync::CancellationToken;
 use tokio::sync::mpsc;
 use crate::vendor::context::Context;
 use crate::madmin;
-use crate::vendor::humanize;
+use crate::domain::kernel::units;
 use crate::internal::bucket::lifecycle;
 use super::*;
 
@@ -52,10 +52,10 @@ impl sizeHistogram {
         let mut splCount: u64 = 0;
         for (i, count) in h.0.iter().copied().enumerate() {
             let szInt = &ObjectsHistogramIntervals[i];
-            if humanize::KiByte as i64 == szInt.start && szInt.end == humanize::MiByte as i64 - 1 {
+            if units::KIB as i64 == szInt.start && szInt.end == units::MIB as i64 - 1 {
                 // spl interval: [1024B, 1MiB)
                 res.insert(szInt.name.to_string(), splCount);
-            } else if humanize::KiByte as i64 <= szInt.start && szInt.end <= humanize::MiByte as i64 - 1 {
+            } else if units::KIB as i64 <= szInt.start && szInt.end <= units::MIB as i64 - 1 {
                 // intervals that fall within the spl interval above; they
                 // appear earlier in this array of intervals, see
                 // ObjectsHistogramIntervals

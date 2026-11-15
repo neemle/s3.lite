@@ -7,7 +7,7 @@ use std::io::{BufRead, IsTerminal};
 use std::sync::atomic::Ordering;
 use once_cell::sync::Lazy;
 use parking_lot::RwLock as PLRwLock;
-use crate::vendor::humanize;
+use crate::domain::kernel::units;
 use crate::vendor::cli;
 use crate::vendor::consoleapi;
 use crate::vendor::console_operations as operations;
@@ -80,11 +80,11 @@ pub fn buildServerCtxt(ctx: &cli::Context, ctxt: &mut serverCtxt) -> Result<()> 
         if memlimit == "" {
             memlimit = ctx.GlobalString("memlimit");
         }
-        let mlimit = humanize::ParseBytes(&memlimit)?;
+        let mlimit = units::parse_bytes(&memlimit)?;
         if mlimit > memAvail {
             logger::Info(
                 "WARNING: maximum memory available (%s) smaller than specified --memlimit=%s, ignoring --memlimit value",
-                &[&humanize::IBytes(memAvail), &memlimit],
+                &[&units::ibytes(memAvail), &memlimit],
             );
         }
         ctxt.MemLimit = mlimit;

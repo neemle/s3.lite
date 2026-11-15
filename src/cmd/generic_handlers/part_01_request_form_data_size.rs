@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use crate::vendor::net_http as http;
-use crate::vendor::humanize;
+use crate::domain::kernel::units;
 use crate::domain::kernel::pathx;
 use crate::internal::grid;
 use crate::pkg::net as xnet;
@@ -34,7 +34,7 @@ use super::*;
 
 // Maximum allowed form data field values. 64MiB is a guessed practical value
 // which is more than enough to accommodate any form data fields and headers.
-pub const requestFormDataSize: i64 = 64 * humanize::MiByte;
+pub const requestFormDataSize: i64 = 64 * units::MIB;
 
 // For any HTTP request, request body should be not more than 16GiB + requestFormDataSize
 // where, 16GiB is the maximum allowed object size for object upload.

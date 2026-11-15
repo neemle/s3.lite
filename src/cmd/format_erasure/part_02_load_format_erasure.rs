@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
-use crate::vendor::humanize;
+use crate::domain::kernel::units;
 use crate::vendor::json;
 use crate::internal::color;
 use crate::internal::config;
@@ -70,7 +70,7 @@ pub fn checkFormatErasureValues(formats: &[Option<formatErasureV3>], disks: &[Op
         let diskStr = disks[i].as_ref().map(|d| d.String()).unwrap_or_else(|| "<nil>".to_string());
         if formats.len() != formatErasure.Erasure.Sets.len() * formatErasure.Erasure.Sets[0].len() {
             return Err(anyhow!("{} drive is already being used in another erasure deployment. (Number of drives specified: {} but the number of drives found in the {} drive's format.json: {})",
-                diskStr, formats.len(), humanize::Ordinal((i + 1) as i64), formatErasure.Erasure.Sets.len() * formatErasure.Erasure.Sets[0].len()));
+                diskStr, formats.len(), units::ordinal((i + 1) as i64), formatErasure.Erasure.Sets.len() * formatErasure.Erasure.Sets[0].len()));
         }
         if formatErasure.Erasure.Sets[0].len() != setDriveCount {
             return Err(anyhow!("{} drive is already formatted with {} drives per erasure set. This cannot be changed to {}", diskStr, formatErasure.Erasure.Sets[0].len(), setDriveCount));

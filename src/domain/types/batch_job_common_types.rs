@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 use crate::pkg::wildcard;
-use crate::vendor::humanize;
+use crate::domain::kernel::units;
 use crate::vendor::yaml;
 
 //go:generate msgp -file $GOFILE
@@ -267,7 +267,7 @@ impl BatchJobSnowball {
             }
             .into());
         }
-        if let Err(err) = humanize::ParseBytes(self.SmallerThan.as_ref().unwrap()) {
+        if let Err(err) = units::parse_bytes(self.SmallerThan.as_ref().unwrap()) {
             return Err(BatchJobYamlErr {
                 line: self.line,
                 col: self.col,
@@ -341,7 +341,7 @@ impl BatchJobSize {
     // UnmarshalYAML to parse humanized byte values
     pub fn UnmarshalYAML(&mut self, unmarshal: &dyn Fn() -> Result<String>) -> Result<()> {
         let batchExpireSz: String = unmarshal()?;
-        let sz = humanize::ParseBytes(&batchExpireSz)?;
+        let sz = units::parse_bytes(&batchExpireSz)?;
         *self = BatchJobSize(sz as i64);
         Ok(())
     }
@@ -357,7 +357,7 @@ impl<'de> Deserialize<'de> for BatchJobSize {
             I(i64),
         }
         match Raw::deserialize(d)? {
-            Raw::S(s) => humanize::ParseBytes(&s)
+            Raw::S(s) => units::parse_bytes(&s)
                 .map(|v| BatchJobSize(v as i64))
                 .map_err(serde::de::Error::custom),
             Raw::I(i) => Ok(BatchJobSize(i)),

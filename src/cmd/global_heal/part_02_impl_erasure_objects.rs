@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
-use crate::vendor::humanize;
+use crate::domain::kernel::units;
 use crate::madmin;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock as objectlock;
@@ -250,7 +250,7 @@ impl erasureObjects {
 
                 if *serverDebugLog {
                     console::Debugf(&(color::Green("healDrive:") + &format!(" healing bucket {} content on {} erasure set\n",
-                        bucket, humanize::Ordinal((er.setIndex + 1) as i64))));
+                        bucket, units::ordinal((er.setIndex + 1) as i64))));
                 }
 
                 let (mut disks, _, healing) = er.getOnlineDisksWithHealingAndInfo(true).await;

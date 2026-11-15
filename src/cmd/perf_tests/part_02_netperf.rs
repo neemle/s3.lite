@@ -8,7 +8,7 @@ use chrono::{DateTime, Utc};
 use rand::RngCore;
 use crate::vendor::context::{self, Context};
 use crate::vendor::gob;
-use crate::vendor::humanize;
+use crate::domain::kernel::units;
 use crate::vendor::net_http as http;
 use crate::vendor::net_url as url;
 use crate::madmin;
@@ -21,7 +21,7 @@ use super::*;
 
 pub async fn netperf(ctx: &Context, duration: Duration) -> madmin::NetperfNodeResult {
     let mut r = netperfReader { n: AtomicU64::new(0), eof: tokio_util::sync::CancellationToken::new(), buf: Vec::new() };
-    r.buf = vec![0u8; 128 * humanize::KiByte as usize];
+    r.buf = vec![0u8; 128 * units::KIB as usize];
     rand::thread_rng().fill_bytes(&mut r.buf);
     let r = Arc::new(r);
 
@@ -81,7 +81,7 @@ pub async fn netperf(ctx: &Context, duration: Duration) -> madmin::NetperfNodeRe
 
 pub async fn siteNetperf(ctx: &Context, duration: Duration) -> madmin::SiteNetPerfNodeResult {
     let mut r = netperfReader { n: AtomicU64::new(0), eof: tokio_util::sync::CancellationToken::new(), buf: Vec::new() };
-    r.buf = vec![0u8; 128 * humanize::KiByte as usize];
+    r.buf = vec![0u8; 128 * units::KIB as usize];
     rand::thread_rng().fill_bytes(&mut r.buf);
     let r = Arc::new(r);
 

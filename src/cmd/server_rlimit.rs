@@ -6,7 +6,7 @@ use crate::prelude::*;
 use crate::internal::logger;
 use crate::madmin::kernel;
 use crate::pkg::sys;
-use crate::vendor::humanize;
+use crate::domain::kernel::units;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //
@@ -63,9 +63,9 @@ pub fn setMaxResources(ctx: &serverCtxt) -> Result<()> {
 
     let (_, vssLimit) = sys::GetMaxMemoryLimit()?;
 
-    if vssLimit > 0 && vssLimit < humanize::GiByte as u64 {
+    if vssLimit > 0 && vssLimit < units::GIB as u64 {
         logger::Info(&format!("WARNING: maximum virtual memory limit ({}) is too small for 'go runtime', please consider setting `ulimit -v` to unlimited",
-            humanize::IBytes(vssLimit)), &[]);
+            units::ibytes(vssLimit)), &[]);
     }
 
     if ctx.MemLimit > 0 {

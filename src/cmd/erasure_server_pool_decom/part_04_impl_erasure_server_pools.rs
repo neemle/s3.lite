@@ -15,7 +15,7 @@ use crate::internal::logger;
 use crate::pkg::console;
 use crate::pkg::env;
 use crate::pkg::workers;
-use crate::vendor::humanize;
+use crate::domain::kernel::units;
 use crate::vendor::errors;
 use super::*;
 
@@ -415,7 +415,7 @@ impl erasureServerPools {
                             Ok(()) => break,
                             Err(err) if errors::Is(&err, &context::Canceled) || errors::Is(&err, &errVolumeNotFound) => break,
                             Err(err) => {
-                                let setN = humanize::Ordinal((setIdx + 1) as i64);
+                                let setN = units::ordinal((setIdx + 1) as i64);
                                 let retryDur = Duration::from_secs_f64(rand::thread_rng().gen::<f64>() * 5.0);
                                 decomLogOnceIf(&ctx, Some(&anyhow!("listing objects from {} set failed with {}, retrying in {:?}", setN, err, retryDur)), &format!("decom-listing-failed{}", setN), &[]);
                                 tokio::select! {

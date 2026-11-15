@@ -11,7 +11,7 @@ use tokio::sync::mpsc;
 use crate::vendor::net_http::Request;
 use crate::vendor::net_http as http;
 use crate::vendor::context;
-use crate::vendor::humanize;
+use crate::domain::kernel::units;
 use crate::madmin;
 use crate::madmin::estream;
 use crate::madmin::logger::log;
@@ -66,7 +66,7 @@ impl adminAPIHandlers {
         let enableSha256 = r.Form.Get("enableSha256") == "true";
         let enableMultipart = r.Form.Get("enableMultipart") == "true";
 
-        let size: i64 = sizeStr.parse::<i64>().unwrap_or(64 * humanize::MiByte);
+        let size: i64 = sizeStr.parse::<i64>().unwrap_or(64 * units::MIB);
 
         let concurrent: i64 = concurrentStr.parse::<i64>().unwrap_or(32);
 
@@ -232,7 +232,7 @@ pub fn validateObjPerfOptions(ctx: &Context, storageInfo: &madmin::StorageInfo, 
 
     if capacity < capacityNeeded {
         return (false, false, format!("not enough usable space available to perform speedtest - expected {}, got {}",
-            humanize::IBytes(capacityNeeded), humanize::IBytes(capacity)));
+            units::ibytes(capacityNeeded), units::ibytes(capacity)));
     }
 
     // Verify if we can employ autotune without running out of capacity,
@@ -277,9 +277,9 @@ impl adminAPIHandlers {
         let blockSizeStr = r.Form.Get("blocksize");
         let fileSizeStr = r.Form.Get("filesize");
 
-        let blockSize: u64 = blockSizeStr.parse::<u64>().unwrap_or(4 * humanize::MiByte as u64); // default value
+        let blockSize: u64 = blockSizeStr.parse::<u64>().unwrap_or(4 * units::MIB as u64); // default value
 
-        let fileSize: u64 = fileSizeStr.parse::<u64>().unwrap_or(1 * humanize::GiByte as u64); // default value
+        let fileSize: u64 = fileSizeStr.parse::<u64>().unwrap_or(1 * units::GIB as u64); // default value
 
         let opts = madmin::DriveSpeedTestOpts {
             Serial: serial,

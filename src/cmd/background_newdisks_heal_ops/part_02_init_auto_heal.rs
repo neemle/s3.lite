@@ -11,7 +11,7 @@ use crate::madmin;
 use crate::s3_client::pkg::set;
 use crate::internal::config;
 use crate::pkg::env;
-use crate::vendor::humanize;
+use crate::domain::kernel::units;
 use crate::vendor::util::supervisor::spawn_supervised;
 use super::*;
 
@@ -95,7 +95,7 @@ pub async fn healFreshDisk(ctx: &Context, z: &erasureServerPools, endpoint: Endp
         Ok(l) => l,
         Err(err) => {
             return Err(anyhow!("Healing of drive '{}' on {} pool, belonging to {} erasure set already in progress: {}",
-                disk, humanize::Ordinal(poolIdx + 1), humanize::Ordinal(setIdx + 1), err));
+                disk, units::ordinal(poolIdx + 1), units::ordinal(setIdx + 1), err));
         }
     };
     let ctx = &lkctx.Context();
@@ -170,7 +170,7 @@ pub async fn healFreshDisk(ctx: &Context, z: &erasureServerPools, endpoint: Endp
         tracker.RetryAttempts += 1;
 
         healingLogEvent(ctx, &format!("Healing of drive '{}' is incomplete, retrying {} time (healed: {}, skipped: {}, failed: {}).", disk,
-            humanize::Ordinal(tracker.RetryAttempts as i64), tracker.ItemsHealed, tracker.ItemsSkipped, tracker.ItemsFailed), &[]);
+            units::ordinal(tracker.RetryAttempts as i64), tracker.ItemsHealed, tracker.ItemsSkipped, tracker.ItemsFailed), &[]);
 
         tracker.resetHealing();
         if let Err(e) = tracker.update(ctx).await { bugLogIf(ctx, e, &[]); }
