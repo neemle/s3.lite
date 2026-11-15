@@ -4,6 +4,7 @@ use chrono::{DateTime, Utc};
 use std::time::Duration as StdDuration;
 use super::super::misc::TargetIDStatus;
 use super::*;
+use super::sysroot::p;
 
 /// SysConfig - system config info
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -342,9 +343,13 @@ impl_node_info!(NetInfo);
 
 /// GetCPUs returns system's all CPU information (gopsutil cpu.Info on linux: /proc/cpuinfo, one entry per physical id).
 pub async fn GetCPUs<C: ?Sized>(ctx: &C, addr: &str) -> CPUs {
+    cpus(addr)
+}
+
+fn cpus(addr: &str) -> CPUs {
     let mut c = CPUs::default();
     c.NodeCommon.Addr = addr.to_string();
-    let text = match std::fs::read_to_string("/proc/cpuinfo") {
+    let text = match std::fs::read_to_string(p("/proc/cpuinfo")) {
         Ok(t) => t,
         Err(e) => {
             c.NodeCommon.Error = e.to_string();
@@ -397,10 +402,14 @@ pub async fn GetCPUs<C: ?Sized>(ctx: &C, addr: &str) -> CPUs {
 
 /// GetOSInfo returns linux only operating system's information (gopsutil host.Info).
 pub async fn GetOSInfo<C: ?Sized>(ctx: &C, addr: &str) -> OSInfo {
+    os_info(addr)
+}
+
+fn os_info(addr: &str) -> OSInfo {
     let mut o = OSInfo::default();
     o.NodeCommon.Addr = addr.to_string();
-    let rd = |f: &str| std::fs::read_to_string(f).map(|x| x.trim().to_string()).unwrap_or_default();
-    let osr: HashMap<String, String> = std::fs::read_to_string("/etc/os-release")
+    let rd = |f: &str| std::fs::read_to_string(p(f)).map(|x| x.trim().to_string()).unwrap_or_default();
+    let osr: HashMap<String, String> = std::fs::read_to_string(p("/etc/os-release"))
         .unwrap_or_default()
         .lines()
         .filter_map(|l| l.split_once('='))
@@ -417,11 +426,11 @@ pub async fn GetOSInfo<C: ?Sized>(ctx: &C, addr: &str) -> OSInfo {
         _ => "",
     };
     let uptime = rd("/proc/uptime").split_whitespace().next().and_then(|x| x.parse::<f64>().ok()).unwrap_or(0.0) as u64;
-    let boot = std::fs::read_to_string("/proc/stat").unwrap_or_default().lines().find(|l| l.starts_with("btime ")).and_then(|l| l[6..].trim().parse::<u64>().ok()).unwrap_or(0);
-    let procs = std::fs::read_dir("/proc").map(|d| d.filter_map(|e| e.ok()).filter(|e| e.file_name().to_string_lossy().bytes().all(|b| b.is_ascii_digit())).count() as u64).unwrap_or(0);
+    let boot = std::fs::read_to_string(p("/proc/stat")).unwrap_or_default().lines().find(|l| l.starts_with("btime ")).and_then(|l| l[6..].trim().parse::<u64>().ok()).unwrap_or(0);
+    let procs = std::fs::read_dir(p("/proc")).map(|d| d.filter_map(|e| e.ok()).filter(|e| e.file_name().to_string_lossy().bytes().all(|b| b.is_ascii_digit())).count() as u64).unwrap_or(0);
     let mut uts: libc::utsname = unsafe { std::mem::zeroed() };
     let arch = if unsafe { libc::uname(&mut uts) } == 0 { unsafe { std::ffi::CStr::from_ptr(uts.machine.as_ptr()) }.to_string_lossy().to_string() } else { String::new() };
-    let (vsys, vrole) = if std::path::Path::new("/.dockerenv").exists() { ("docker", "guest") } else { ("", "") };
+    let (vsys, vrole) = if std::path::Path::new(&p("/.dockerenv")).exists() { ("docker", "guest") } else { ("", "") };
     let mut hostID = rd("/sys/class/dmi/id/product_uuid");
     if hostID.is_empty() {
         hostID = rd("/etc/machine-id");
@@ -446,10 +455,14 @@ pub async fn GetOSInfo<C: ?Sized>(ctx: &C, addr: &str) -> OSInfo {
 
 /// GetMemInfo returns system's RAM and swap information.
 pub async fn GetMemInfo<C: ?Sized>(ctx: &C, addr: &str) -> MemInfo {
+    mem_info(addr)
+}
+
+fn mem_info(addr: &str) -> MemInfo {
     let mut m = MemInfo::default();
     m.NodeCommon.Addr = addr.to_string();
     // gopsutil mem.VirtualMemory / mem.SwapMemory on linux: /proc/meminfo (values in kB)
-    let text = match std::fs::read_to_string("/proc/meminfo") {
+    let text = match std::fs::read_to_string(p("/proc/meminfo")) {
         Ok(t) => t,
         Err(e) => {
             m.NodeCommon.Error = e.to_string();
@@ -483,7 +496,7 @@ pub async fn GetMemInfo<C: ?Sized>(ctx: &C, addr: &str) -> MemInfo {
     // Limit stores the cgroup limit when configured and smaller than Total, otherwise Total
     m.Limit = total;
     for f in ["/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"] {
-        if let Ok(t) = std::fs::read_to_string(f) {
+        if let Ok(t) = std::fs::read_to_string(p(f)) {
             if let Ok(lim) = t.trim().parse::<u64>() {
                 if lim < m.Limit {
                     m.Limit = lim;
@@ -494,3 +507,7 @@ pub async fn GetMemInfo<C: ?Sized>(ctx: &C, addr: &str) -> MemInfo {
     }
     m
 }
+
+#[cfg(test)]
+#[path = "os_tests.rs"]
+mod tests;

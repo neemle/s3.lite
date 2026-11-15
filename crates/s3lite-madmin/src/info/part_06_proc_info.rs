@@ -1,6 +1,7 @@
 // madmin-go health.go GetProcInfo on top of gopsutil process (linux):
 // /proc/<pid>/{stat,status,statm,io,smaps_rollup,fd}.
 use super::*;
+use super::sysroot::p;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -122,7 +123,7 @@ pub struct PageFaultsStat {
 }
 
 fn proc_path(pid: i32, file: &str) -> String {
-    format!("/proc/{}/{}", pid, file)
+    p(&format!("/proc/{}/{}", pid, file))
 }
 
 fn read_proc(pid: i32, file: &str) -> Res<String> {
@@ -152,7 +153,7 @@ fn status_map(pid: i32) -> Res<HashMap<String, String>> {
 }
 
 fn boot_time() -> u64 {
-    let t = std::fs::read_to_string("/proc/stat").unwrap_or_default();
+    let t = std::fs::read_to_string(p("/proc/stat")).unwrap_or_default();
     t.lines().find_map(|l| l.strip_prefix("btime ")).and_then(|v| v.trim().parse().ok()).unwrap_or(0)
 }
 
@@ -191,7 +192,7 @@ fn cpu_percent(pid: i32) -> Res<f64> {
 }
 
 fn children_of(pid: i32) -> Vec<i32> {
-    let mut out: Vec<i32> = std::fs::read_dir("/proc")
+    let mut out: Vec<i32> = std::fs::read_dir(p("/proc"))
         .into_iter()
         .flatten()
         .flatten()
@@ -218,7 +219,7 @@ fn num_connections(pid: i32) -> usize {
     let inodes = socket_inodes(pid);
     let mut n = 0;
     for f in ["tcp", "tcp6", "udp", "udp6"] {
-        let t = std::fs::read_to_string(format!("/proc/net/{}", f)).unwrap_or_default();
+        let t = std::fs::read_to_string(p(&format!("/proc/net/{}", f))).unwrap_or_default();
         n += t.lines().skip(1).filter(|l| l.split_whitespace().nth(9).map_or(false, |i| inodes.contains(i))).count();
     }
     n
@@ -283,7 +284,7 @@ fn memory_maps(pid: i32) -> Res<Vec<MemoryMapsStat>> {
 }
 
 fn mem_total() -> u64 {
-    let t = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
+    let t = std::fs::read_to_string(p("/proc/meminfo")).unwrap_or_default();
     let line = t.lines().find_map(|l| l.strip_prefix("MemTotal:"));
     let kb = line.and_then(|v| v.trim().trim_end_matches("kB").trim().parse::<u64>().ok());
     kb.unwrap_or(0) * 1024
@@ -311,7 +312,7 @@ fn status_name(state: &str) -> String {
 }
 
 fn user_name(uid: i32) -> String {
-    let passwd = std::fs::read_to_string("/etc/passwd").unwrap_or_default();
+    let passwd = std::fs::read_to_string(p("/etc/passwd")).unwrap_or_default();
     for l in passwd.lines() {
         let f: Vec<&str> = l.split(':').collect();
         if f.len() > 2 && f[2].parse::<i32>().ok() == Some(uid) {
@@ -382,6 +383,10 @@ fn fill_proc_owner(pid: i32, p: &mut ProcInfo) -> Res<()> {
 
 /// GetProcInfo returns current s3.lite process information.
 pub async fn GetProcInfo<C: ?Sized>(ctx: &C, addr: &str) -> ProcInfo {
+    proc_info(addr)
+}
+
+fn proc_info(addr: &str) -> ProcInfo {
     let pid = std::process::id() as i32;
     let mut p = ProcInfo::default();
     p.NodeCommon.Addr = addr.to_string();
@@ -396,3 +401,7 @@ pub async fn GetProcInfo<C: ?Sized>(ctx: &C, addr: &str) -> ProcInfo {
     }
     p
 }
+
+#[cfg(test)]
+#[path = "proc_tests.rs"]
+mod tests;

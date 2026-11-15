@@ -2,6 +2,7 @@
 // and the cpufreq part of GetCPUs): the same sources as Go (procfs, sysfs, ethtool ioctl, gopsutil), the same
 // JSON shape.
 use super::*;
+use super::sysroot::p;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -26,11 +27,11 @@ pub fn go_errno_text(e: &io::Error) -> String {
 }
 
 fn read_text(path: &str) -> Res<String> {
-    std::fs::read_to_string(path).map_err(|e| go_io_err("open", path, &e))
+    std::fs::read_to_string(p(path)).map_err(|e| go_io_err("open", path, &e))
 }
 
 fn read_trim(path: &str) -> Option<String> {
-    std::fs::read_to_string(path).ok().map(|s| s.trim().to_string())
+    std::fs::read_to_string(p(path)).ok().map(|s| s.trim().to_string())
 }
 
 fn skip_missing(e: &io::Error) -> bool {
@@ -56,7 +57,7 @@ fn parse_cpu_range(line: &str) -> Res<Vec<u32>> {
 
 /// filepath.Glob("devices/system/cpu/cpu[0-9]*"): lexical order.
 fn glob_cpus() -> Vec<String> {
-    let mut v: Vec<String> = std::fs::read_dir(SYS_CPU)
+    let mut v: Vec<String> = std::fs::read_dir(p(SYS_CPU))
         .map(|d| d.filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().to_string()).collect())
         .unwrap_or_default();
     v.retain(|n| n.strip_prefix("cpu").map_or(false, |r| r.starts_with(|c: char| c.is_ascii_digit())));
@@ -65,7 +66,7 @@ fn glob_cpus() -> Vec<String> {
 }
 
 fn read_uint_opt(path: &str) -> Res<Option<u64>> {
-    match std::fs::read_to_string(path) {
+    match std::fs::read_to_string(p(path)) {
         Ok(t) => t.trim().parse::<u64>().map(Some).map_err(|e| format!("strconv.ParseUint: {}", e)),
         Err(e) if skip_missing(&e) => Ok(None),
         Err(e) => Err(go_io_err("open", path, &e)),
@@ -74,7 +75,7 @@ fn read_uint_opt(path: &str) -> Res<Option<u64>> {
 
 /// util.SysReadFile: any error (also a missing file) is an error.
 fn sys_read(path: &str) -> Res<String> {
-    std::fs::read_to_string(path).map(|s| s.trim().to_string()).map_err(|e| go_io_err("open", path, &e))
+    std::fs::read_to_string(p(path)).map(|s| s.trim().to_string()).map_err(|e| go_io_err("open", path, &e))
 }
 
 fn parse_cpufreq(dir: &str) -> Res<CPUFreqStats> {
@@ -108,7 +109,7 @@ pub fn getCPUFreqStats() -> Res<Vec<CPUFreqStats>> {
     let mut out = vec![CPUFreqStats::default(); cpus.len()];
     for (i, cpu) in cpus.iter().enumerate() {
         let dir = format!("{}/{}/cpufreq", SYS_CPU, cpu);
-        if !Path::new(&dir).exists() {
+        if !Path::new(&p(&dir)).exists() {
             continue;
         }
         out[i] = parse_cpufreq(&dir)?;
@@ -138,7 +139,7 @@ fn open_files_soft_limit() -> Res<u64> {
 }
 
 fn capture_thp(configs: &mut serde_json::Map<String, serde_json::Value>, path: &str, name: &str) {
-    match std::fs::read_to_string(path) {
+    match std::fs::read_to_string(p(path)) {
         Ok(t) => configs.insert(name.to_string(), t.trim().into()),
         Err(e) => configs.insert(format!("{}_error", name), go_io_err("open", path, &e).into()),
     };
@@ -155,7 +156,7 @@ fn thp_configs() -> serde_json::Value {
 /// filepath.Glob("/sys/fs/xfs/*/error/metadata/*/max_retries")
 fn xfs_max_retries_files() -> Vec<String> {
     let mut files: Vec<String> = Vec::new();
-    for fs in std::fs::read_dir("/sys/fs/xfs").into_iter().flatten().flatten() {
+    for fs in std::fs::read_dir(p("/sys/fs/xfs")).into_iter().flatten().flatten() {
         let meta = fs.path().join("error/metadata");
         for kind in std::fs::read_dir(meta).into_iter().flatten().flatten() {
             files.push(kind.path().join("max_retries").to_string_lossy().to_string());
@@ -191,9 +192,13 @@ fn xfs_error_configs() -> Option<serde_json::Value> {
     Some(o.into())
 }
 
+/// The time zone name: `$TZ`, UTC when unset or empty.
+fn zone_name(tz: Option<String>) -> String {
+    tz.filter(|z| !z.is_empty()).unwrap_or_else(|| "UTC".to_string())
+}
+
 fn time_info() -> serde_json::Value {
-    let zone = std::env::var("TZ").ok().filter(|z| !z.is_empty()).unwrap_or_else(|| "UTC".to_string());
-    let ti = TimeInfo { CurrentTime: crate::domain::kernel::gotime::Now(), RoundtripDuration: 0, TimeZone: zone };
+    let ti = TimeInfo { CurrentTime: crate::domain::kernel::gotime::Now(), RoundtripDuration: 0, TimeZone: zone_name(std::env::var("TZ").ok()) };
     serde_json::to_value(ti).unwrap_or_default()
 }
 
@@ -207,6 +212,10 @@ fn append_err(cur: &mut String, msg: String) {
 
 /// GetSysConfig returns config values from the system (only those affecting s3.lite performance)
 pub async fn GetSysConfig<C: ?Sized>(ctx: &C, addr: &str) -> SysConfig {
+    sys_config(addr)
+}
+
+fn sys_config(addr: &str) -> SysConfig {
     let mut sc = SysConfig::default();
     sc.NodeCommon.Addr = addr.to_string();
     match open_files_soft_limit() {
@@ -227,7 +236,7 @@ pub async fn GetSysConfig<C: ?Sized>(ctx: &C, addr: &str) -> SysConfig {
 
 fn selinux_service() -> Res<SysService> {
     let mut ss = SysService { Name: SrvSELinux.to_string(), ..Default::default() };
-    let text = match std::fs::read_to_string("/etc/selinux/config") {
+    let text = match std::fs::read_to_string(p("/etc/selinux/config")) {
         Ok(t) => t,
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
             ss.Status = SrvNotInstalled.to_string();
@@ -246,6 +255,10 @@ fn selinux_service() -> Res<SysService> {
 
 /// GetSysServices returns info of sys services that affect s3.lite
 pub async fn GetSysServices<C: ?Sized>(ctx: &C, addr: &str) -> SysServices {
+    sys_services(addr)
+}
+
+fn sys_services(addr: &str) -> SysServices {
     let mut ss = SysServices::default();
     ss.NodeCommon.Addr = addr.to_string();
     match selinux_service() {
@@ -256,7 +269,7 @@ pub async fn GetSysServices<C: ?Sized>(ctx: &C, addr: &str) -> SysServices {
 }
 
 fn kauditd_running() -> Res<bool> {
-    let dir = std::fs::read_dir("/proc").map_err(|e| go_io_err("open", "/proc", &e))?;
+    let dir = std::fs::read_dir(p("/proc")).map_err(|e| go_io_err("open", "/proc", &e))?;
     for e in dir.flatten() {
         let name = e.file_name().to_string_lossy().to_string();
         let comm = read_trim(&format!("/proc/{}/comm", name));
@@ -275,12 +288,18 @@ fn audit_enabled() -> Res<bool> {
     kauditd_running()
 }
 
-fn in_path(bin: &str) -> bool {
-    std::env::var("PATH").unwrap_or_default().split(':').any(|d| Path::new(d).join(bin).is_file())
+/// Whether `bin` is a file in one of the `:` separated directories.
+fn in_dirs(dirs: &str, bin: &str) -> bool {
+    dirs.split(':').any(|d| Path::new(d).join(bin).is_file())
 }
 
 /// GetSysErrors returns issues in system setup/config
 pub async fn GetSysErrors<C: ?Sized>(ctx: &C, addr: &str) -> SysErrors {
+    sys_errors(addr, &std::env::var("PATH").unwrap_or_default())
+}
+
+/// The system errors of a node whose executables are looked up in the `:` separated `path_dirs`.
+fn sys_errors(addr: &str, path_dirs: &str) -> SysErrors {
     let mut se = SysErrors::default();
     se.NodeCommon.Addr = addr.to_string();
     match audit_enabled() {
@@ -288,7 +307,7 @@ pub async fn GetSysErrors<C: ?Sized>(ctx: &C, addr: &str) -> SysErrors {
         Ok(true) => se.Errors.push(SysErrAuditEnabled.to_string()),
         Ok(false) => {}
     }
-    if in_path("updatedb") {
+    if in_dirs(path_dirs, "updatedb") {
         se.Errors.push(SysErrUpdatedbInstalled.to_string());
     }
     se
@@ -378,7 +397,7 @@ fn drive_hw_info(device: &str) -> DriveHw {
     let (maj, min) = mm.split_once(':').unwrap_or((&mm, ""));
     hw.major = maj.parse().unwrap_or(0);
     hw.minor = min.parse().unwrap_or(0);
-    let data = std::fs::read_to_string(format!("/run/udev/data/b{}", mm)).unwrap_or_default();
+    let data = std::fs::read_to_string(p(&format!("/run/udev/data/b{}", mm))).unwrap_or_default();
     for l in data.lines() {
         match l.split_once('=') {
             Some(("E:ID_MODEL", v)) => hw.model = v.to_string(),
@@ -422,6 +441,10 @@ fn partition_of(m: &MountEntry) -> Partition {
 
 /// GetPartitions returns all disk partitions information of a node running linux only operating system.
 pub async fn GetPartitions<C: ?Sized>(ctx: &C, addr: &str) -> Partitions {
+    partitions(addr)
+}
+
+fn partitions(addr: &str) -> Partitions {
     let mut p = Partitions::default();
     p.NodeCommon.Addr = addr.to_string();
     let parts = read_mounts().and_then(|m| physical_filesystems().map(|fs| (m, fs)));
@@ -511,35 +534,72 @@ fn cstr(b: &[u8]) -> String {
     String::from_utf8_lossy(&b[..end]).to_string()
 }
 
+/// The three ethtool queries of the collector: ioctls on a socket in production, canned answers in the tests.
+trait Ethtool {
+    fn drvinfo(&self, iface: &str) -> Res<EthtoolDrvinfo>;
+    fn ring(&self, iface: &str) -> Res<EthtoolRing>;
+    fn channels(&self, iface: &str) -> Res<EthtoolChannels>;
+}
+
+/// An AF_INET datagram socket the ethtool ioctls are issued on.
+struct IoctlSocket(i32);
+
+impl Ethtool for IoctlSocket {
+    fn drvinfo(&self, iface: &str) -> Res<EthtoolDrvinfo> {
+        let mut di: EthtoolDrvinfo = unsafe { std::mem::zeroed() };
+        di.cmd = ETHTOOL_GDRVINFO;
+        ethtool_ioctl(self.0, iface, &mut di)?;
+        Ok(di)
+    }
+
+    fn ring(&self, iface: &str) -> Res<EthtoolRing> {
+        let mut ring = EthtoolRing { cmd: ETHTOOL_GRINGPARAM, ..Default::default() };
+        ethtool_ioctl(self.0, iface, &mut ring).and(Ok(ring))
+    }
+
+    fn channels(&self, iface: &str) -> Res<EthtoolChannels> {
+        let mut ch = EthtoolChannels { cmd: ETHTOOL_GCHANNELS, ..Default::default() };
+        ethtool_ioctl(self.0, iface, &mut ch).and(Ok(ch))
+    }
+}
+
 /// GetNetInfo returns information of the given network interface
 pub fn GetNetInfo(addr: &str, iface: &str) -> NetInfo {
+    net_info(addr, iface, || unsafe { libc::socket(libc::AF_INET, libc::SOCK_DGRAM, 0) })
+}
+
+/// GetNetInfo with the socket opener of the ioctls injected (a negative descriptor is a failure).
+fn net_info(addr: &str, iface: &str, open_socket: impl FnOnce() -> i32) -> NetInfo {
     let mut ni = NetInfo::default();
     ni.NodeCommon.Addr = addr.to_string();
     ni.Interface = iface.to_string();
-    let fd = unsafe { libc::socket(libc::AF_INET, libc::SOCK_DGRAM, 0) };
+    let fd = open_socket();
     if fd < 0 {
         ni.NodeCommon.Error = go_errno_text(&io::Error::last_os_error());
         return ni;
     }
-    fill_net_info(fd, iface, &mut ni);
+    fill_net_info(&IoctlSocket(fd), iface, &mut ni);
     unsafe { libc::close(fd) };
     ni
 }
 
-fn fill_net_info(fd: i32, iface: &str, ni: &mut NetInfo) {
-    let mut di: EthtoolDrvinfo = unsafe { std::mem::zeroed() };
-    di.cmd = ETHTOOL_GDRVINFO;
-    if let Err(e) = ethtool_ioctl(fd, iface, &mut di) {
-        ni.NodeCommon.Error = format!("Error getting driver info for {}: {}", iface, e);
-        return;
-    }
+fn fill_net_info(et: &dyn Ethtool, iface: &str, ni: &mut NetInfo) {
+    let di = match et.drvinfo(iface) {
+        Ok(di) => di,
+        Err(e) => {
+            ni.NodeCommon.Error = format!("Error getting driver info for {}: {}", iface, e);
+            return;
+        }
+    };
     ni.Driver = cstr(&di.driver);
     ni.FirmwareVersion = cstr(&di.fw_version);
-    let mut ring = EthtoolRing { cmd: ETHTOOL_GRINGPARAM, ..Default::default() };
-    if let Err(e) = ethtool_ioctl(fd, iface, &mut ring) {
-        ni.NodeCommon.Error = format!("Error getting ring parameters for {}: {}", iface, e);
-        return;
-    }
+    let ring = match et.ring(iface) {
+        Ok(ring) => ring,
+        Err(e) => {
+            ni.NodeCommon.Error = format!("Error getting ring parameters for {}: {}", iface, e);
+            return;
+        }
+    };
     let mut s = NetSettings {
         RxMaxPending: ring.rx_max_pending,
         TxMaxPending: ring.tx_max_pending,
@@ -547,11 +607,15 @@ fn fill_net_info(fd: i32, iface: &str, ni: &mut NetInfo) {
         TxPending: ring.tx_pending,
         ..Default::default()
     };
-    let mut ch = EthtoolChannels { cmd: ETHTOOL_GCHANNELS, ..Default::default() };
-    if let Err(e) = ethtool_ioctl(fd, iface, &mut ch) {
+    let ch = et.channels(iface).unwrap_or_else(|e| {
         ni.NodeCommon.Error = format!("Error getting channels for {}: {}", iface, e);
-    }
+        EthtoolChannels::default()
+    });
     s.CombinedCount = ch.combined_count;
     s.MaxCombined = ch.max_combined;
     ni.Settings = Some(s);
 }
+
+#[cfg(test)]
+#[path = "collectors_tests.rs"]
+mod tests;

@@ -251,9 +251,9 @@ pub struct LDAP {
 #[serde(default)]
 pub struct Services {
     #[serde(rename = "kms")]
-    pub KMS: crate::madmin::kms::KMS, // deprecated july 2023
+    pub KMS: crate::kms::KMS, // deprecated july 2023
     #[serde(rename = "kmsStatus", skip_serializing_if = "Vec::is_empty")]
-    pub KMSStatus: Vec<crate::madmin::kms::KMS>,
+    pub KMSStatus: Vec<crate::kms::KMS>,
     #[serde(rename = "ldap")]
     pub LDAP: LDAP,
     #[serde(rename = "logger", skip_serializing_if = "Vec::is_empty")]
@@ -262,10 +262,6 @@ pub struct Services {
     pub Audit: Vec<Audit>,
     #[serde(rename = "notifications", skip_serializing_if = "Vec::is_empty")]
     pub Notifications: Vec<HashMap<String, Vec<TargetIDStatus>>>,
-}
-
-pub(super) fn is_default_kms(k: &crate::madmin::kms::KMS) -> bool {
-    *k == crate::madmin::kms::KMS::default()
 }
 
 // ---------------------------------------------------------------------------

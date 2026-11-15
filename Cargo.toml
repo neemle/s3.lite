@@ -146,6 +146,7 @@ s3lite-policy = { path = "crates/s3lite-policy" }
 s3lite-dsync = { path = "crates/s3lite-dsync" }
 s3lite-ldap = { path = "crates/s3lite-ldap" }
 s3lite-auth = { path = "crates/s3lite-auth" }
+s3lite-madmin = { path = "crates/s3lite-madmin" }
 
 tokio = { workspace = true, features = ["full"] }
 tokio-util = { workspace = true, features = ["io", "codec"] }

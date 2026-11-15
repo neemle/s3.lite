@@ -32,13 +32,6 @@ pub struct InfoAccessKeyResp {
     pub OpenIDSpecificInfo: OpenIDSpecificAccessKeyInfo,
 }
 
-pub(super) fn is_default_ldap_info(v: &LDAPSpecificAccessKeyInfo) -> bool {
-    *v == LDAPSpecificAccessKeyInfo::default()
-}
-pub(super) fn is_default_openid_info(v: &OpenIDSpecificAccessKeyInfo) -> bool {
-    *v == OpenIDSpecificAccessKeyInfo::default()
-}
-
 /// ListAccessKeysResp is the response body of the list access keys call.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -391,9 +384,3 @@ pub struct ImportIAMResult {
     pub Failed: IAMErrEntities,
 }
 
-pub(super) fn is_default_iam_entities(v: &IAMEntities) -> bool {
-    *v == IAMEntities::default()
-}
-pub(super) fn is_default_iam_err_entities(v: &IAMErrEntities) -> bool {
-    *v == IAMErrEntities::default()
-}

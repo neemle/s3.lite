@@ -506,3 +506,7 @@ pub struct DiskMetric {
     #[serde(rename = "iostats", default)]
     pub IOStats: DiskIOStats,
 }
+
+#[cfg(test)]
+#[path = "helpers_tests.rs"]
+mod tests;

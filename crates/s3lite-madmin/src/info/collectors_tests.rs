@@ -1,0 +1,324 @@
+//! Unit tests of the collectors of part 05 against fixture trees of /proc, /sys and /etc.
+use super::super::sysroot::{block_on, Fixture};
+use super::*;
+
+const CPUINFO: &str = "processor\t: 0\nvendor_id\t: GenuineIntel\ncpu family\t: 6\nmodel\t\t: 85\nmodel name\t: Fixture CPU\nstepping\t: 7\nmicrocode\t: 0x1\ncpu MHz\t\t: 2400.5\ncache size\t: 1024 KB\nphysical id\t: 0\nflags\t\t: fpu vme\n\nprocessor\t: 1\nphysical id\t: 0\n\nprocessor\t: 2\nvendor_id\t: AuthenticAMD\nphysical id\t: 1\ncache size\t: junk\n\nbogus block\n";
+
+fn cpufreq(fx: &Fixture, cpu: &str, with: &[(&str, &str)]) {
+    for (f, v) in with {
+        fx.write(&format!("/sys/devices/system/cpu/{}/cpufreq/{}", cpu, f), v);
+    }
+}
+
+const FREQ_FILES: [(&str, &str); 12] = [
+    ("cpuinfo_cur_freq", "100\n"),
+    ("cpuinfo_max_freq", "300\n"),
+    ("cpuinfo_min_freq", "50\n"),
+    ("cpuinfo_transition_latency", "7\n"),
+    ("scaling_cur_freq", "110\n"),
+    ("scaling_max_freq", "290\n"),
+    ("scaling_min_freq", "60\n"),
+    ("scaling_available_governors", "performance powersave\n"),
+    ("scaling_driver", "intel_pstate\n"),
+    ("scaling_governor", "powersave\n"),
+    ("related_cpus", "0\n"),
+    ("scaling_setspeed", "<unsupported>\n"),
+];
+
+#[test]
+fn cpu_ranges_expand_and_reject_garbage() {
+    assert_eq!(parse_cpu_range("0-2,5,7-8\n").unwrap(), vec![0, 1, 2, 5, 7, 8]);
+    assert_eq!(parse_cpu_range("").unwrap(), Vec::<u32>::new());
+    assert_eq!(parse_cpu_range("3,,4").unwrap(), vec![3, 4]);
+    for bad in ["x", "4-2", "1-", "-"] {
+        assert!(parse_cpu_range(bad).unwrap_err().contains("invalid CPU range"), "{}", bad);
+    }
+}
+
+#[test]
+fn cpufreq_stats_per_online_cpu() {
+    let fx = Fixture::new("cpufreq");
+    fx.write("/sys/devices/system/cpu/offline", "2\n").mkdir("/sys/devices/system/cpu/cpu2").mkdir("/sys/devices/system/cpu/cpufreq");
+    cpufreq(&fx, "cpu0", &FREQ_FILES);
+    fx.mkdir("/sys/devices/system/cpu/cpu1");
+    let stats = getCPUFreqStats().unwrap();
+    assert_eq!(stats.len(), 2);
+    assert_eq!(stats[0].Name, "0");
+    assert_eq!((stats[0].CpuinfoCurrentFrequency, stats[0].ScalingMaximumFrequency, stats[0].CpuinfoTransitionLatency), (Some(100), Some(290), Some(7)));
+    assert_eq!((stats[0].Governor.as_str(), stats[0].Driver.as_str(), stats[0].SetSpeed.as_str()), ("powersave", "intel_pstate", "<unsupported>"));
+    assert_eq!(stats[1], CPUFreqStats::default()); // no cpufreq directory: stays zero valued, like Go
+}
+
+#[test]
+fn cpufreq_errors() {
+    let fx = Fixture::new("cpufreq-err");
+    assert!(getCPUFreqStats().unwrap_err().starts_with("open /sys/devices/system/cpu/offline"));
+    fx.write("/sys/devices/system/cpu/offline", "");
+    assert_eq!(getCPUFreqStats().unwrap_err(), "could not find any cpufreq files: file does not exist");
+    fx.write("/sys/devices/system/cpu/offline", "bogus").mkdir("/sys/devices/system/cpu/cpu0");
+    assert!(getCPUFreqStats().unwrap_err().contains("invalid CPU range"));
+    fx.write("/sys/devices/system/cpu/offline", "");
+    cpufreq(&fx, "cpu0", &FREQ_FILES);
+    fx.write("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_cur_freq", "not a number");
+    assert!(getCPUFreqStats().unwrap_err().starts_with("strconv.ParseUint"));
+    fx.remove("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_cur_freq");
+    assert_eq!(getCPUFreqStats().unwrap()[0].CpuinfoCurrentFrequency, None); // optional counters may be missing
+    fx.remove("/sys/devices/system/cpu/cpu0/cpufreq/scaling_driver");
+    assert!(getCPUFreqStats().unwrap_err().contains("scaling_driver")); // required ones may not
+}
+
+#[test]
+fn cpus_group_processors_by_socket() {
+    let fx = Fixture::new("cpus");
+    fx.write("/proc/cpuinfo", CPUINFO).write("/sys/devices/system/cpu/offline", "").mkdir("/sys/devices/system/cpu/cpu0");
+    cpufreq(&fx, "cpu0", &FREQ_FILES);
+    let c = block_on(GetCPUs(&(), "n:9000"));
+    assert!(c.NodeCommon.Error.is_empty(), "{}", c.NodeCommon.Error);
+    assert_eq!(c.CPUs.len(), 2);
+    let first = &c.CPUs[0];
+    assert_eq!((first.VendorID.as_str(), first.ModelName.as_str(), first.Cores, first.CacheSize, first.Stepping), ("GenuineIntel", "Fixture CPU", 2, 1024, 7));
+    assert_eq!((first.Mhz, first.Flags.clone(), first.Microcode.as_str()), (2400.5, vec!["fpu".to_string(), "vme".to_string()], "0x1"));
+    assert_eq!((c.CPUs[1].VendorID.as_str(), c.CPUs[1].CacheSize, c.CPUs[1].Cores), ("AuthenticAMD", 0, 1));
+    assert_eq!(c.CPUFreqStats.len(), 1);
+    fx.remove("/sys/devices/system/cpu/offline");
+    assert!(!block_on(GetCPUs(&(), "n")).NodeCommon.Error.is_empty());
+    fx.remove("/proc/cpuinfo");
+    assert!(block_on(GetCPUs(&(), "n")).CPUs.is_empty());
+}
+
+#[test]
+fn open_file_limit_is_read_from_proc_self_limits() {
+    let fx = Fixture::new("limits");
+    assert!(open_files_soft_limit().unwrap_err().starts_with("open /proc/self/limits"));
+    let limits = |line: &str| format!("Limit  Soft Limit  Hard Limit  Units\n{}\nMax locked memory  8  8  bytes\n", line);
+    fx.write("/proc/self/limits", &limits("Max open files            1024                 4096                 files"));
+    assert_eq!(open_files_soft_limit().unwrap(), 1024);
+    fx.write("/proc/self/limits", &limits("Max open files            unlimited            unlimited            files"));
+    assert_eq!(open_files_soft_limit().unwrap(), u64::MAX);
+    fx.write("/proc/self/limits", &limits("Max open files            many                 4096                 files"));
+    assert!(open_files_soft_limit().unwrap_err().starts_with("strconv.ParseUint"));
+    fx.write("/proc/self/limits", "nothing useful\n");
+    assert_eq!(open_files_soft_limit().unwrap_err(), "couldn't parse limits");
+}
+
+#[test]
+fn system_config_collects_what_affects_performance() {
+    let fx = Fixture::new("sysconfig");
+    fx.write("/proc/self/limits", "Max open files  65536  65536  files\n").write("/proc/cmdline", "BOOT_IMAGE=/vmlinuz root=/dev/sda1  quiet\n");
+    fx.write("/sys/kernel/mm/transparent_hugepage/enabled", "always [madvise] never\n").write("/sys/kernel/mm/transparent_hugepage/defrag", "madvise\n");
+    fx.write("/sys/fs/xfs/sda1/error/metadata/EIO/max_retries", "-1\n").write("/sys/fs/xfs/sda1/error/metadata/ENOSPC/max_retries", "5\n");
+    fx.mkdir("/sys/fs/xfs/sda1/error/metadata/default");
+    let c = block_on(GetSysConfig(&(), "n"));
+    assert!(c.NodeCommon.Error.is_empty(), "{}", c.NodeCommon.Error);
+    assert_eq!(c.Config["rlimit-max"], 65536);
+    assert_eq!(c.Config["proc-cmdline"], serde_json::json!(["BOOT_IMAGE=/vmlinuz", "root=/dev/sda1", "quiet"]));
+    let thp = &c.Config["thp-config"];
+    assert_eq!((thp["enabled"].as_str(), thp["defrag"].as_str()), (Some("always [madvise] never"), Some("madvise")));
+    assert!(thp["max_ptes_none_error"].as_str().unwrap().starts_with("open /sys/kernel/mm/transparent_hugepage/khugepaged/max_ptes_none"));
+    let xfs = c.Config["xfs-error-config"]["configs"].as_array().unwrap();
+    assert_eq!(xfs.len(), 2);
+    assert_eq!(xfs[0]["max_retries"], -1);
+    assert!(c.Config["time-info"]["time_zone"].is_string() || c.Config["time-info"].is_object());
+}
+
+#[test]
+fn system_config_errors_are_reported_per_part() {
+    let fx = Fixture::new("sysconfig-err");
+    fx.write("/sys/fs/xfs/sda1/error/metadata/EIO/max_retries", "many\n");
+    let c = block_on(GetSysConfig(&(), "n"));
+    assert!(c.NodeCommon.Error.contains("rlimit: open /proc/self/limits"), "{}", c.NodeCommon.Error);
+    assert!(c.NodeCommon.Error.contains("proc-cmdline: open /proc/cmdline"), "{}", c.NodeCommon.Error);
+    assert!(c.Config["xfs-error-config"]["error"].as_str().unwrap().starts_with("strconv.Atoi"));
+    assert!(c.Config["xfs-error-config"].get("configs").is_none());
+    fx.remove("/sys/fs/xfs");
+    assert!(block_on(GetSysConfig(&(), "n")).Config.get("xfs-error-config").is_none());
+    assert_eq!(zone_name(None), "UTC");
+    assert_eq!(zone_name(Some(String::new())), "UTC");
+    assert_eq!(zone_name(Some("Europe/Berlin".into())), "Europe/Berlin");
+}
+
+#[test]
+fn selinux_state_comes_from_its_config() {
+    let fx = Fixture::new("selinux");
+    let s = block_on(GetSysServices(&(), "n"));
+    assert_eq!((s.Services[0].Name.as_str(), s.Services[0].Status.as_str()), (SrvSELinux, SrvNotInstalled));
+    fx.write("/etc/selinux/config", "# comment\nSELINUXTYPE=targeted\nSELINUX=enforcing\n");
+    assert_eq!(block_on(GetSysServices(&(), "n")).Services[0].Status, "enforcing");
+    fx.write("/etc/selinux/config", "SELINUXTYPE=targeted\n");
+    assert_eq!(block_on(GetSysServices(&(), "n")).Services[0].Status, "");
+    fx.remove("/etc/selinux/config").mkdir("/etc/selinux/config");
+    let s = block_on(GetSysServices(&(), "n"));
+    assert!(s.Services.is_empty() && s.NodeCommon.Error.starts_with("open /etc/selinux/config"), "{}", s.NodeCommon.Error);
+}
+
+#[test]
+fn audit_and_updatedb_are_reported_as_system_errors() {
+    let fx = Fixture::new("syserrors");
+    let e = block_on(GetSysErrors(&(), "n"));
+    assert!(e.NodeCommon.Error.starts_with("audit: open /proc/cmdline"), "{}", e.NodeCommon.Error);
+    fx.write("/proc/cmdline", "quiet audit=1");
+    assert_eq!(block_on(GetSysErrors(&(), "n")).Errors, vec![SysErrAuditEnabled.to_string()]);
+    fx.write("/proc/cmdline", "quiet").write("/proc/77/comm", "kauditd\n").write("/proc/78/comm", "bash\n").write("/proc/self/comm", "kauditd\n");
+    assert!(audit_enabled().unwrap());
+    fx.remove("/proc/77");
+    assert!(!audit_enabled().unwrap());
+    fx.remove("/proc");
+    fx.write("/proc/cmdline", "quiet");
+    fx.remove("/proc/self");
+    assert!(!audit_enabled().unwrap());
+    assert!(block_on(GetSysErrors(&(), "n")).Errors.iter().all(|m| m != SysErrAuditEnabled));
+    fx.write("/usr/bin/updatedb", "#!/bin/sh");
+    let dir = fx.root.join("usr/bin");
+    assert!(in_dirs(&format!("/nonexistent:{}", dir.display()), "updatedb"));
+    assert!(!in_dirs("/nonexistent", "updatedb") && !in_dirs("", "updatedb"));
+    assert!(sys_errors("n", &format!("/nonexistent:{}", dir.display())).Errors.contains(&SysErrUpdatedbInstalled.to_string()));
+    assert!(!sys_errors("n", "/nonexistent").Errors.contains(&SysErrUpdatedbInstalled.to_string()));
+}
+
+#[test]
+fn mount_table_lines_are_parsed_like_gopsutil() {
+    let line = "36 35 98:0 /mnt1 /mnt/with\\040space rw,noatime master:1 - ext4 /dev/sda1 rw,errors=remount-ro";
+    let m = parse_mountinfo(line).unwrap();
+    assert_eq!((m.device.as_str(), m.mountpoint.as_str(), m.fstype.as_str()), ("/dev/sda1", "/mnt/with space", "ext4"));
+    assert_eq!(m.opts, vec!["rw", "noatime", "bind"]);
+    let root = parse_mountinfo("1 0 8:1 / / rw - xfs /dev/vda1 rw").unwrap();
+    assert_eq!(root.opts, vec!["rw"]);
+    assert!(parse_mountinfo("no separator here").is_none());
+    assert!(parse_mountinfo("1 0 8:1 - xfs").is_none());
+    assert!(parse_mountinfo("1 0 8:1 / / rw - xfs").is_none());
+    assert_eq!(unescape_fstab("a\\040b\\011c\\012d\\134e"), "a b\tc\nd\\e");
+    assert_eq!(fs_type_name(0xef53), "ext2/ext3");
+    assert_eq!(fs_type_name(-12345), "");
+}
+
+#[test]
+fn partitions_combine_mounts_usage_and_drive_data() {
+    let fx = Fixture::new("partitions");
+    let mounts = format!(
+        "1 0 8:1 / / rw - ext4 /dev/sda1 rw\n2 1 0:5 / /missing/dir rw - ext4 /dev/sdb1 rw\n3 1 0:6 / /proc rw - proc none rw\n4 1 7:0 / {} rw - ext4 /dev/loop0 rw\n5 1 0:7 / /sys rw - sysfs sysfs rw\n",
+        std::env::temp_dir().display()
+    );
+    fx.write("/proc/1/mountinfo", &mounts).write("/proc/filesystems", "nodev\tsysfs\nnodev\tproc\n\text4\n");
+    fx.write("/sys/class/block/sda1/dev", "8:1\n").write("/run/udev/data/b8:1", "S:disk/by-id/x\nE:ID_MODEL=Fixture SSD\nE:ID_REVISION=1.0\nE:ID_OTHER=zzz\n");
+    let p = block_on(GetPartitions(&(), "n:9000"));
+    assert!(p.NodeCommon.Error.is_empty(), "{}", p.NodeCommon.Error);
+    let by_dev: HashMap<&str, &Partition> = p.Partitions.iter().map(|x| (x.Device.as_str(), x)).collect();
+    assert_eq!(by_dev.len(), 3, "{:?}", p.Partitions);
+    let root = by_dev["/dev/sda1"];
+    assert_eq!((root.Major, root.Minor, root.Model.as_str(), root.Revision.as_str()), (8, 1, "Fixture SSD", "1.0"));
+    assert_eq!((root.Mountpoint.as_str(), root.FSType.as_str()), ("/", "ext4"));
+    assert!(root.SpaceTotal > 0 && root.SpaceFree <= root.SpaceTotal && root.InodeTotal > 0 && root.Error.is_empty());
+    assert!(by_dev["/dev/sdb1"].Error.contains("no such file or directory"), "{}", by_dev["/dev/sdb1"].Error);
+    assert_eq!(by_dev["/dev/loop0"].Model, "");
+    fx.remove("/proc/1/mountinfo").write("/proc/self/mountinfo", "1 0 8:1 / / rw - ext4 /dev/sda1 rw\n");
+    assert_eq!(block_on(GetPartitions(&(), "n")).Partitions.len(), 1);
+    fx.remove("/proc/self/mountinfo");
+    assert!(!block_on(GetPartitions(&(), "n")).NodeCommon.Error.is_empty());
+    assert!(disk_usage("/\0").is_err());
+}
+
+#[test]
+fn drive_data_is_optional() {
+    let fx = Fixture::new("drivehw");
+    let hw = drive_hw_info("/dev/nvme0n1");
+    assert_eq!((hw.major, hw.minor, hw.model.as_str()), (0, 0, ""));
+    fx.write("/sys/class/block/nvme0n1/dev", "259:0\n");
+    let hw = drive_hw_info("/dev/nvme0n1");
+    assert_eq!((hw.major, hw.minor, hw.model.as_str(), hw.revision.as_str()), (259, 0, "", ""));
+    fx.write("/sys/class/block/odd/dev", "junk");
+    let odd = drive_hw_info("odd");
+    assert_eq!((odd.major, odd.minor), (0, 0));
+}
+
+#[test]
+fn text_helpers() {
+    assert_eq!(cstr(b"eth\0junk"), "eth");
+    assert_eq!(cstr(b"plain"), "plain");
+    assert_eq!(read_trim("/nonexistent/file"), None);
+    assert!(skip_missing(&io::Error::from(io::ErrorKind::PermissionDenied)));
+    assert!(!skip_missing(&io::Error::from(io::ErrorKind::InvalidData)));
+    let mut e = String::new();
+    append_err(&mut e, "a".into());
+    append_err(&mut e, "b".into());
+    assert_eq!(e, "a, b");
+    let fx = Fixture::new("uint");
+    fx.write("/sys/x/num", " 12 ").write("/sys/x/bad", "zz");
+    assert_eq!(read_uint_opt("/sys/x/num").unwrap(), Some(12));
+    assert_eq!(read_uint_opt("/sys/x/missing").unwrap(), None);
+    assert!(read_uint_opt("/sys/x/bad").is_err());
+    fx.mkdir("/sys/x/dir");
+    assert!(read_uint_opt("/sys/x/dir").unwrap_err().starts_with("open /sys/x/dir"));
+}
+
+struct FakeEthtool {
+    ring: bool,
+    channels: bool,
+    drv: bool,
+}
+
+impl Ethtool for FakeEthtool {
+    fn drvinfo(&self, _: &str) -> Res<EthtoolDrvinfo> {
+        if !self.drv {
+            return Err("operation not supported".into());
+        }
+        let mut di: EthtoolDrvinfo = unsafe { std::mem::zeroed() };
+        di.driver[..3].copy_from_slice(b"e1k");
+        di.fw_version[..2].copy_from_slice(b"v2");
+        Ok(di)
+    }
+
+    fn ring(&self, _: &str) -> Res<EthtoolRing> {
+        if !self.ring {
+            return Err("no ring".into());
+        }
+        Ok(EthtoolRing { rx_max_pending: 4096, tx_max_pending: 2048, rx_pending: 512, tx_pending: 256, ..Default::default() })
+    }
+
+    fn channels(&self, _: &str) -> Res<EthtoolChannels> {
+        if !self.channels {
+            return Err("no channels".into());
+        }
+        Ok(EthtoolChannels { max_combined: 8, combined_count: 4, ..Default::default() })
+    }
+}
+
+#[test]
+fn ethtool_answers_fill_the_interface_report() {
+    let mut ni = NetInfo::default();
+    fill_net_info(&FakeEthtool { drv: true, ring: true, channels: true }, "eth0", &mut ni);
+    assert!(ni.NodeCommon.Error.is_empty());
+    assert_eq!((ni.Driver.as_str(), ni.FirmwareVersion.as_str()), ("e1k", "v2"));
+    let s = ni.Settings.unwrap();
+    assert_eq!((s.RxMaxPending, s.TxMaxPending, s.RxPending, s.TxPending, s.MaxCombined, s.CombinedCount), (4096, 2048, 512, 256, 8, 4));
+    // missing channels are reported but keep the ring settings
+    let mut ni = NetInfo::default();
+    fill_net_info(&FakeEthtool { drv: true, ring: true, channels: false }, "eth0", &mut ni);
+    assert_eq!(ni.NodeCommon.Error, "Error getting channels for eth0: no channels");
+    assert_eq!(ni.Settings.unwrap().RxMaxPending, 4096);
+    let mut ni = NetInfo::default();
+    fill_net_info(&FakeEthtool { drv: true, ring: false, channels: true }, "eth0", &mut ni);
+    assert_eq!(ni.NodeCommon.Error, "Error getting ring parameters for eth0: no ring");
+    assert!(ni.Settings.is_none() && ni.Driver == "e1k");
+    let mut ni = NetInfo::default();
+    fill_net_info(&FakeEthtool { drv: false, ring: true, channels: true }, "eth0", &mut ni);
+    assert_eq!(ni.NodeCommon.Error, "Error getting driver info for eth0: operation not supported");
+}
+
+#[test]
+fn a_failing_socket_is_reported() {
+    let ni = net_info("n", "eth0", || -1);
+    assert!(!ni.NodeCommon.Error.is_empty());
+    assert_eq!((ni.Interface.as_str(), ni.NodeCommon.Addr.as_str()), ("eth0", "n"));
+}
+
+#[test]
+fn the_real_ioctls_fail_cleanly_where_a_driver_lacks_them() {
+    let fd = unsafe { libc::socket(libc::AF_INET, libc::SOCK_DGRAM, 0) };
+    assert!(fd >= 0);
+    let sock = IoctlSocket(fd);
+    assert!(sock.drvinfo("no-such-if0").is_err());
+    assert!(sock.ring("no-such-if0").is_err());
+    assert!(sock.channels("no-such-if0").is_err());
+    assert_eq!(sock.ring("a-name-that-is-too-long").err().unwrap(), "name too long");
+    unsafe { libc::close(fd) };
+}

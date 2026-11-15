@@ -332,19 +332,19 @@ pub struct MRFStatus {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct BgHealState {
     // List of offline endpoints with no background heal state info
-    #[serde(rename = "offline_nodes", default, serialize_with = "crate::madmin::users::ser_vec_nil", deserialize_with = "crate::madmin::users::de_vec_nil")]
+    #[serde(rename = "offline_nodes", default, serialize_with = "crate::users::ser_vec_nil", deserialize_with = "crate::users::de_vec_nil")]
     pub OfflineEndpoints: Vec<String>,
     // Total items scanned by the continuous background healing
     #[serde(rename = "ScannedItemsCount", default)]
     pub ScannedItemsCount: i64,
     // Disks currently in heal states
-    #[serde(rename = "HealDisks", default, serialize_with = "crate::madmin::users::ser_vec_nil", deserialize_with = "crate::madmin::users::de_vec_nil")]
+    #[serde(rename = "HealDisks", default, serialize_with = "crate::users::ser_vec_nil", deserialize_with = "crate::users::de_vec_nil")]
     pub HealDisks: Vec<String>,
     // SetStatus contains information for each set
     #[serde(rename = "sets", default)]
     pub Sets: Vec<SetStatus>,
     // Endpoint -> MRF Status
-    #[serde(rename = "mrf", default, serialize_with = "crate::madmin::users::ser_hmap_nil", deserialize_with = "crate::madmin::users::de_hmap_nil")]
+    #[serde(rename = "mrf", default, serialize_with = "crate::users::ser_hmap_nil", deserialize_with = "crate::users::de_hmap_nil")]
     pub MRF: HashMap<String, MRFStatus>,
     // Parity per storageclass
     #[serde(rename = "sc_parity", default)]

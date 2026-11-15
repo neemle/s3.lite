@@ -5071,6 +5071,7 @@ dependencies = [
  "s3lite-gostd",
  "s3lite-kernel",
  "s3lite-ldap",
+ "s3lite-madmin",
  "s3lite-policy",
  "s3lite-s3client",
  "s3lite-sio",
@@ -5273,6 +5274,37 @@ dependencies = [
  "s3lite-kernel",
  "s3lite-testkit",
  "serde_json",
+]
+
+[[package]]
+name = "s3lite-madmin"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "argon2 0.5.3",
+ "base64 0.22.1",
+ "bytes",
+ "chrono",
+ "hex",
+ "hmac 0.12.1",
+ "libc",
+ "once_cell",
+ "parking_lot 0.12.5",
+ "percent-encoding",
+ "rand 0.8.8",
+ "reqwest",
+ "rsa 0.9.10",
+ "s3lite-gostd",
+ "s3lite-kernel",
+ "s3lite-s3client",
+ "s3lite-sio",
+ "s3lite-testkit",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
+ "tokio-util",
+ "url",
 ]
 
 [[package]]

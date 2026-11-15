@@ -12,6 +12,7 @@ mod part_04_kubernetes_info;
 mod part_05_collectors;
 mod part_06_proc_info;
 mod part_07_fs_types;
+mod sysroot;
 pub use part_01_macro_static_str_newtype::*;
 pub use part_02_impl_timed_action::*;
 pub use part_03_sys_config::*;

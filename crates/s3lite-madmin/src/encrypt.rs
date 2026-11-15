@@ -65,13 +65,18 @@ fn pbkdf2IDKey(password: &[u8], salt: &[u8]) -> [u8; 32] {
     out
 }
 
+/// argonErr reports a failure of the key derivation (invalid parameters, salt too short).
+fn argonErr(e: argon2::Error) -> Error {
+    anyhow!("madmin: argon2: {}", e)
+}
+
 /// Derives a 32 byte key from the password and salt: argon2.IDKey(password, salt, 1, 64*1024, 4, 32).
 fn argon2IDKey(password: &[u8], salt: &[u8]) -> Result<[u8; 32]> {
     // argon2.IDKey(password, salt, time=1, memory=64*1024 KiB, threads=4, keyLen=32)
-    let params = argon2::Params::new(64 * 1024, 1, 4, Some(32)).map_err(|e| anyhow!("madmin: argon2: {}", e))?;
+    let params = argon2::Params::new(64 * 1024, 1, 4, Some(32)).map_err(argonErr)?;
     let a2 = argon2::Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, params);
     let mut key = [0u8; 32];
-    a2.hash_password_into(password, salt, &mut key).map_err(|e| anyhow!("madmin: argon2: {}", e))?;
+    a2.hash_password_into(password, salt, &mut key).map_err(argonErr)?;
     Ok(key)
 }
 
@@ -159,12 +164,20 @@ pub fn DecryptData(password: &str, mut data: impl Read) -> Result<Vec<u8>> {
     // Initialize a decryption reader
     let mut decReader = stream.DecryptReader(data, &nonce, None);
     let mut out = Vec::new();
-    decReader.read_to_end(&mut out).map_err(|e| {
-        if e.kind() == std::io::ErrorKind::InvalidData {
-            ErrMaliciousData()
-        } else {
-            anyhow::Error::new(e)
-        }
-    })?;
+    decReader.read_to_end(&mut out).map_err(decryptError)?;
     Ok(out)
 }
+
+/// decryptError maps the failure of the decrypting reader: authenticity failures (`InvalidData`) are malicious data,
+/// IO failures of the wrapped source pass through.
+fn decryptError(e: std::io::Error) -> Error {
+    if e.kind() == std::io::ErrorKind::InvalidData {
+        ErrMaliciousData()
+    } else {
+        anyhow::Error::new(e)
+    }
+}
+
+#[cfg(test)]
+#[path = "encrypt_tests.rs"]
+mod tests;

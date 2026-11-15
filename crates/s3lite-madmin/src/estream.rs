@@ -118,3 +118,7 @@ impl std::io::Write for EncryptedStream {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "estream_tests.rs"]
+mod tests;

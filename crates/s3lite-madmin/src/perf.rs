@@ -15,9 +15,6 @@ mod dur_ns {
     }
 }
 
-fn is_zero_u64(v: &u64) -> bool {
-    *v == 0
-}
 
 // ---------------------------------------------------------------------------
 // Client perf (client -> server "dev null" test)
@@ -142,11 +139,7 @@ impl TimeDurations {
         let stddev = StdDuration::from_secs_f64((sq / n as f64).sqrt());
 
         let pct = |p: f64| -> StdDuration {
-            let mut idx = (p * n as f64) as usize;
-            if idx >= n {
-                idx = n - 1;
-            }
-            d[idx]
+            d[((p * n as f64) as usize).min(n - 1)]
         };
 
         // average of the longest / shortest 5%
@@ -224,10 +217,6 @@ fn nil_when_empty<S: serde::Serializer>(v: &[SpeedTestStatServer], s: S) -> std:
 
 fn empty_when_nil<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Vec<SpeedTestStatServer>, D::Error> {
     Ok(Option::<Vec<SpeedTestStatServer>>::deserialize(d)?.unwrap_or_default())
-}
-
-fn is_default_timings(t: &Timings) -> bool {
-    *t == Timings::default()
 }
 
 /// SpeedTestResult - result of an object speedtest.

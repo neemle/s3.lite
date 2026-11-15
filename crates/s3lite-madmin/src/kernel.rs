@@ -21,11 +21,16 @@ pub fn VersionFromRelease(release: &str) -> u32 {
 pub fn CurrentKernelVersion() -> u32 {
     #[cfg(target_os = "linux")]
     {
-        if let Ok(s) = std::fs::read_to_string("/proc/sys/kernel/osrelease") {
-            return VersionFromRelease(s.trim());
-        }
+        return kernelVersionAt("/proc/sys/kernel/osrelease");
     }
+    #[cfg(not(target_os = "linux"))]
     0
+}
+
+// kernelVersionAt reads the kernel release from `path`; unreadable means unknown (0).
+#[cfg(target_os = "linux")]
+fn kernelVersionAt(path: &str) -> u32 {
+    std::fs::read_to_string(path).map_or(0, |s| VersionFromRelease(s.trim()))
 }
 
 // OldKernelVersion returns true when the running kernel is older than the given version string.
@@ -33,3 +38,7 @@ pub fn OldKernelVersion(release: &str) -> bool {
     let cur = CurrentKernelVersion();
     cur != 0 && cur < VersionFromRelease(release)
 }
+
+#[cfg(all(test, target_os = "linux"))]
+#[path = "kernel_tests.rs"]
+mod tests;

@@ -18,7 +18,7 @@ pub struct ReplDiffOpts {
 pub struct TgtDiffInfo {
     #[serde(rename = "rStatus", default, skip_serializing_if = "String::is_empty")]
     pub ReplicationStatus: String, // target replication status
-    #[serde(rename = "drStatus", skip_serializing_if = "String::is_empty")]
+    #[serde(rename = "drStatus", default, skip_serializing_if = "String::is_empty")]
     pub DeleteReplicationStatus: String, // target delete replication status
 }
 

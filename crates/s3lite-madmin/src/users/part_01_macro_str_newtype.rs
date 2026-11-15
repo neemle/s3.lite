@@ -177,10 +177,6 @@ pub(crate) fn de_hmap_nil<'de, V: serde::Deserialize<'de>, D: serde::Deserialize
     Ok(<Option<HashMap<String, V>> as serde::Deserialize>::deserialize(d)?.unwrap_or_default())
 }
 
-pub(crate) fn is_epoch(t: &crate::domain::kernel::gotime::Time) -> bool {
-    t.IsZero()
-}
-
 // Go marshals the zero time.Time as "0001-01-01T00:00:00Z" (omitempty never drops a struct); the port also keeps the unix
 // epoch (Default) for an unset time.
 pub(crate) fn ser_go_time<S: serde::Serializer>(t: &crate::domain::kernel::gotime::Time, s: S) -> std::result::Result<S::Ok, S::Error> {

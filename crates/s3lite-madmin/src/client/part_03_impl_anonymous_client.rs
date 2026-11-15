@@ -22,7 +22,11 @@ impl AnonymousClient {
     /// SetCustomTransport - set new custom transport. Accepts anything that can hold a reqwest client
     /// (`Arc<reqwest::Client>`, `Option<Arc<reqwest::Client>>`); other values are ignored.
     pub fn SetCustomTransport<T: std::any::Any>(&mut self, t: T) {
-        let a: &dyn std::any::Any = &t;
+        self.setTransport(&t);
+    }
+
+    // The non-generic body of SetCustomTransport (one instantiation to cover).
+    fn setTransport(&mut self, a: &dyn std::any::Any) {
         if let Some(c) = a.downcast_ref::<Arc<reqwest::Client>>() {
             self.httpClient = c.clone();
         } else if let Some(Some(c)) = a.downcast_ref::<Option<Arc<reqwest::Client>>>() {

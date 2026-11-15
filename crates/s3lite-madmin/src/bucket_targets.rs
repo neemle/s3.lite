@@ -2,7 +2,7 @@
 //! madmin-go v3 bucket-targets.go (remote replication targets, ARN) and bucket quota (quota-commands.go) types.
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
-use super::users::{is_epoch, ser_go_time, str_newtype};
+use super::users::{ser_go_time, str_newtype};
 use super::{Credentials, LatencyStat};
 
 /// serde adapter for Go `time.Duration` (int64 nanoseconds) held as std `Duration`.
@@ -337,10 +337,6 @@ pub struct BucketQuota {
     pub Requests: u64, // Indicates number of requests allowed per bucket
     #[serde(rename = "quotatype", skip_serializing_if = "QuotaType::is_empty")]
     pub Type: QuotaType,
-}
-
-fn is_zero_u64(v: &u64) -> bool {
-    *v == 0
 }
 
 impl BucketQuota {

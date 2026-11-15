@@ -189,43 +189,5 @@ pub const removeObjectTaggingAPI: replProxyAPI = "RemoveObjectTagging";
 pub const headObjectAPI: replProxyAPI = "HeadObject";
 pub const getObjectAPI: replProxyAPI = "GetObject";
 
-// ProxyMetric holds stats for replication proxying
-#[derive(Default, Clone, Serialize, Deserialize)]
-pub struct ProxyMetric {
-    #[serde(rename = "putTaggingProxyTotal", alias = "ptc")]
-    pub PutTagTotal: u64,
-    #[serde(rename = "getTaggingProxyTotal", alias = "gtc")]
-    pub GetTagTotal: u64,
-    #[serde(rename = "removeTaggingProxyTotal", alias = "rtc")]
-    pub RmvTagTotal: u64,
-    #[serde(rename = "getProxyTotal", alias = "gc")]
-    pub GetTotal: u64,
-    #[serde(rename = "headProxyTotal", alias = "hc")]
-    pub HeadTotal: u64,
-    #[serde(rename = "putTaggingProxyFailed", alias = "ptf")]
-    pub PutTagFailedTotal: u64,
-    #[serde(rename = "getTaggingProxyFailed", alias = "gtf")]
-    pub GetTagFailedTotal: u64,
-    #[serde(rename = "removeTaggingProxyFailed", alias = "rtf")]
-    pub RmvTagFailedTotal: u64,
-    #[serde(rename = "getProxyFailed", alias = "gf")]
-    pub GetFailedTotal: u64,
-    #[serde(rename = "headProxyFailed", alias = "hf")]
-    pub HeadFailedTotal: u64,
-}
-
-impl ProxyMetric {
-    pub fn add(&mut self, p2: ProxyMetric) {
-        let p = self;
-        p.GetTotal += p2.GetTotal;
-        p.HeadTotal += p2.HeadTotal;
-        p.GetTagTotal += p2.GetTagTotal;
-        p.PutTagTotal += p2.PutTagTotal;
-        p.RmvTagTotal += p2.RmvTagTotal;
-        p.GetFailedTotal += p2.GetFailedTotal;
-        p.HeadFailedTotal += p2.HeadFailedTotal;
-        p.GetTagFailedTotal += p2.GetTagFailedTotal;
-        p.PutTagFailedTotal += p2.PutTagFailedTotal;
-        p.RmvTagFailedTotal += p2.RmvTagFailedTotal;
-    }
-}
+// ProxyMetric lives in madmin (it is the wire shape of the site replication metrics); re-exported here.
+pub use crate::madmin::ProxyMetric;
