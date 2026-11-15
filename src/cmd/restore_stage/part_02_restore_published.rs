@@ -7,7 +7,6 @@ use futures::future::BoxFuture;
 use once_cell::sync::Lazy;
 use std::io::Read;
 use crate::vendor::context::{self, Context};
-use crate::vendor::uuid;
 use crate::internal::bucket::lifecycle;
 use crate::internal::http as xhttp;
 use crate::pkg::sync::errgroup;
@@ -122,9 +121,9 @@ impl erasureObjects {
             ..Default::default()
         };
         if st.versionID != nullVersionID {
-            let id = match uuid::Parse(&st.versionID) {
+            let id = match uuid::Uuid::parse_str(&st.versionID) {
                 Err(_) => return (None, Some(toObjectErr(errFileVersionNotFound.clone().into(), &[bucket, object, &st.versionID]))),
-                Ok(id) => id,
+                Ok(id) => *id.as_bytes(),
             };
             pubn.uv = id;
         }

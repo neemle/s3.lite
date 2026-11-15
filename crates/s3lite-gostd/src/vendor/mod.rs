@@ -102,7 +102,6 @@ pub mod syscall;
 pub mod tar;
 pub mod time;
 pub mod trace;
-pub mod uuid;
 pub mod x509;
 pub mod xattr;
 pub mod xml;

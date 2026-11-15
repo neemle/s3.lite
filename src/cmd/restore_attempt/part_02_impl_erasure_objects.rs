@@ -6,7 +6,6 @@ use once_cell::sync::Lazy;
 use const_format::concatcp;
 use crate::vendor::context::{self, Context};
 use crate::vendor::errors;
-use crate::vendor::uuid;
 use crate::internal::bucket::lifecycle;
 use crate::internal::http as xhttp;
 use super::*;
@@ -29,9 +28,9 @@ impl erasureObjects {
         }
         let mut uv: [u8; 16] = [0u8; 16];
         if versionID != nullVersionID {
-            let id = match uuid::Parse(&versionID) {
+            let id = match uuid::Uuid::parse_str(&versionID) {
                 Err(_) => return Err(errFileVersionNotFound.clone().into()),
-                Ok(id) => id,
+                Ok(id) => *id.as_bytes(),
             };
             uv = id;
         }

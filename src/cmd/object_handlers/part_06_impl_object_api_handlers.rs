@@ -5,10 +5,8 @@ use crate::vendor::context::Context;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU64, Ordering};
 use crate::vendor::errors;
 use crate::vendor::io;
-use crate::vendor::strconv;
 use crate::vendor::net_http::{self as http, Request};
 use crate::vendor::net_url as url;
-use crate::vendor::uuid;
 use crate::vendor::mux;
 use crate::s3_client as s3client;
 use crate::s3_client::pkg::credentials;
@@ -338,8 +336,7 @@ impl objectAPIHandlers {
         srcObject = trimLeadingSlash(&srcObject);
 
         if vid != "" && vid != nullVersionID {
-            let res = uuid::Parse(&vid);
-            if res.is_err() {
+            if uuid::Uuid::parse_str(&vid).is_err() {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &anyhow::Error::new(VersionNotFound {
                     Bucket: srcBucket.clone(),
                     Object: srcObject.clone(),
@@ -550,7 +547,7 @@ impl objectAPIHandlers {
             if let Some(gr) = gr.as_ref() {
                 if gr.ObjInfo.VersionID != "" && gr.ObjInfo.DeleteMarker {
                     w.Header().insert(xhttp::AmzVersionID.to_string(), vec![gr.ObjInfo.VersionID.clone()]);
-                    w.Header().insert(xhttp::AmzDeleteMarker.to_string(), vec![strconv::FormatBool(gr.ObjInfo.DeleteMarker)]);
+                    w.Header().insert(xhttp::AmzDeleteMarker.to_string(), vec![gr.ObjInfo.DeleteMarker.to_string()]);
                 }
             }
 
@@ -650,7 +647,7 @@ impl objectAPIHandlers {
             compressMetadata = HashMap::with_capacity(2);
             // Preserving the compression metadata.
             compressMetadata.insert(format!("{}compression", ReservedMetadataPrefix), compressionAlgorithmV2.to_string());
-            compressMetadata.insert(format!("{}actual-size", ReservedMetadataPrefix), strconv::FormatInt(actualSize, 10));
+            compressMetadata.insert(format!("{}actual-size", ReservedMetadataPrefix), actualSize.to_string());
 
             reader = g23_etag_new_reader(&lockCtx, reader);
         } else {

@@ -8,8 +8,6 @@ use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
 use crate::vendor::net_url as url;
 use crate::vendor::mux;
-use crate::vendor::strconv;
-use crate::vendor::uuid;
 use crate::s3_client as s3client;
 use crate::s3_client::pkg::encrypt;
 use crate::s3_client::pkg::tags;
@@ -85,8 +83,7 @@ impl objectAPIHandlers {
         }
 
         if vid != "" && vid != nullVersionID {
-            let res = uuid::Parse(&vid);
-            if res.is_err() {
+            if uuid::Uuid::parse_str(&vid).is_err() {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &anyhow::Error::new(VersionNotFound {
                     Bucket: srcBucket.clone(),
                     Object: srcObject.clone(),
@@ -118,7 +115,7 @@ impl objectAPIHandlers {
         let uploadID = r.Form.Get(xhttp::UploadID);
         let partIDString = r.Form.Get(xhttp::PartNumber);
 
-        let partID = match strconv::Atoi(&partIDString) {
+        let partID = match partIDString.parse::<isize>() {
             Ok(v) if v > 0 => v as i32,
             _ => {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrInvalidPart), &r.URL);
@@ -250,7 +247,7 @@ impl objectAPIHandlers {
                     // if present set the headers, no idea why AWS S3 sets these headers.
                     if gr.ObjInfo.VersionID != "" && gr.ObjInfo.DeleteMarker {
                         w.Header().insert(xhttp::AmzVersionID.to_string(), vec![gr.ObjInfo.VersionID.clone()]);
-                        w.Header().insert(xhttp::AmzDeleteMarker.to_string(), vec![strconv::FormatBool(gr.ObjInfo.DeleteMarker)]);
+                        w.Header().insert(xhttp::AmzDeleteMarker.to_string(), vec![gr.ObjInfo.DeleteMarker.to_string()]);
                     }
                 }
                 let reqInfo = logger::GetReqInfo(&ctx).unwrap();
