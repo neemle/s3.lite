@@ -22,14 +22,12 @@ impl ftp::Logger for srvLogger {
     }
 
     // Printf implement Logger
-    fn Printf(&self, sessionID: &str, format: &str, v: &[&dyn std::fmt::Display]) {
-        let log = self;
-        // TODO(port): Go fmt.Sprintf(format, v...) -- format string is passed through pre-rendered
+    fn Printf(&self, sessionID: &str, args: std::fmt::Arguments<'_>) {
         if *serverDebugLog {
             if sessionID != "" {
-                println!("{} {}", sessionID, crate::vendor::fmt::Sprintf(format, v));
+                println!("{} {}", sessionID, args);
             } else {
-                println!("{}", crate::vendor::fmt::Sprintf(format, v));
+                println!("{}", args);
             }
         }
     }
@@ -99,7 +97,7 @@ pub async fn startFTPServer(args: Vec<String>) {
                 tlsPublicCert = tokens[1].to_string();
             }
             "force-tls" => {
-                forceTLS = match crate::vendor::strconv::ParseBool(tokens[1]) {
+                forceTLS = match crate::domain::kernel::parse::parse_bool(tokens[1]) {
                     Ok(b) => b,
                     Err(err) => {
                         logger::Fatal(anyhow!("invalid arguments passed to --ftp={} ({})", arg, err), "unable to start FTP server", &[]);

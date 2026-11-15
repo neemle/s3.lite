@@ -29,7 +29,6 @@ pub mod expfmt;
 pub mod fgprof;
 pub mod filepath;
 pub mod filepathx;
-pub mod fmt;
 #[cfg(feature = "ftp")]
 pub mod ftp;
 pub mod go_metrics;

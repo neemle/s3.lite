@@ -9,7 +9,7 @@ use super::*;
 /// Logger is the interface the FTP server uses to log (goftp `Logger`).
 pub trait Logger: Send + Sync {
     fn Print(&self, sessionID: &str, message: &dyn std::fmt::Display);
-    fn Printf(&self, sessionID: &str, format: &str, v: &[&dyn std::fmt::Display]);
+    fn Printf(&self, sessionID: &str, args: std::fmt::Arguments<'_>);
     fn PrintCommand(&self, sessionID: &str, command: &str, params: &str);
     fn PrintResponse(&self, sessionID: &str, code: i32, message: &str);
 }
@@ -20,7 +20,7 @@ pub struct DiscardLogger {}
 
 impl Logger for DiscardLogger {
     fn Print(&self, sessionID: &str, message: &dyn std::fmt::Display) {}
-    fn Printf(&self, sessionID: &str, format: &str, v: &[&dyn std::fmt::Display]) {}
+    fn Printf(&self, sessionID: &str, args: std::fmt::Arguments<'_>) {}
     fn PrintCommand(&self, sessionID: &str, command: &str, params: &str) {}
     fn PrintResponse(&self, sessionID: &str, code: i32, message: &str) {}
 }
