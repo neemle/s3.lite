@@ -29,17 +29,30 @@ fn gctx() -> grid::Ctx {
 fn assert_defaults() {
     let e = env();
     assert!(!e.is_tls(), "plain http");
-    assert!(e.internode_transport().is_none(), "no transport before the server started");
+    assert!(
+        e.internode_transport().is_none(),
+        "no transport before the server started"
+    );
     assert_eq!((e.cached_auth_token())(), "", "no token");
-    assert_eq!(e.drive_max_timeout(), Duration::from_secs(30), "the config/drive default");
-    assert!(e.grid().is_none() && e.lock_grid().is_none(), "no grid before it started");
+    assert_eq!(
+        e.drive_max_timeout(),
+        Duration::from_secs(30),
+        "the config/drive default"
+    );
+    assert!(
+        e.grid().is_none() && e.lock_grid().is_none(),
+        "no grid before it started"
+    );
     assert!(!e.is_dist_erasure(), "single node");
 }
 
 async fn clients_without_environment_fail_with_errors_not_panics() {
     let peer = newPeerRESTClient(&s3lite_kernel::domain::kernel::net::MustParseHost("127.0.0.1:9"), "");
     let err = peer.CommitBinary(&gctx()).await.unwrap_err();
-    assert!(err.to_string().contains("internode transport is not initialized"), "{err}");
+    assert!(
+        err.to_string().contains("internode transport is not initialized"),
+        "{err}"
+    );
 
     let ep = s3lite_types::cmd::NewEndpoint("http://127.0.0.1:9/disk").unwrap();
     let lock = newlockRESTClient(ep);
@@ -52,7 +65,10 @@ fn install_is_write_once() {
     assert!(!set_env(Box::leak(Box::new(Other))), "a second install is refused");
     assert!(env().is_tls(), "and the first stays in force");
     assert_eq!(env().drive_max_timeout(), Duration::from_secs(7));
-    assert!(env().internode_transport().is_none(), "unset methods keep their default");
+    assert!(
+        env().internode_transport().is_none(),
+        "unset methods keep their default"
+    );
     let _: Arc<dyn RpcClientEnv> = Arc::new(Other);
 }
 

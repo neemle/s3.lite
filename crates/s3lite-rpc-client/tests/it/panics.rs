@@ -12,16 +12,28 @@ thread_local! {
 }
 
 fn block_on<F: std::future::Future>(f: F) -> F::Output {
-    tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(f)
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(f)
 }
 
 #[test]
 fn corrupt_or_truncated_msgp_payloads_are_errors_never_panics() {
     let valid = msgpMarshal(&FileInfo::default()).unwrap();
-    assert!(msgpDecodeBytes::<FileInfo>(&valid).is_ok(), "the round trip itself works");
+    assert!(
+        msgpDecodeBytes::<FileInfo>(&valid).is_ok(),
+        "the round trip itself works"
+    );
     for cut in 0..valid.len() {
         let r = catch_panic(|| msgpDecodeBytes::<FileInfo>(&valid[..cut]));
-        assert!(r.is_ok(), "a payload cut at {cut} of {} bytes panicked: {:?}", valid.len(), r.err());
+        assert!(
+            r.is_ok(),
+            "a payload cut at {cut} of {} bytes panicked: {:?}",
+            valid.len(),
+            r.err()
+        );
     }
 }
 
@@ -66,6 +78,8 @@ async fn a_panicking_token_function_unwinds_to_the_caller_and_leaves_the_client_
     PANIC_IN_TOKEN.with(|p| p.set(false));
     assert!(r.is_err(), "the panic of the user hook reaches the caller of the call");
 
-    c.AppendFile(&ctx, "v".into(), "p".into(), vec![1]).await.expect("the client is not poisoned");
+    c.AppendFile(&ctx, "v".into(), "p".into(), vec![1])
+        .await
+        .expect("the client is not poisoned");
     assert!(c.restClient.IsOnline());
 }

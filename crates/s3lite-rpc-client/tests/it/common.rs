@@ -4,8 +4,8 @@ use s3lite_ctx::Ctx;
 use s3lite_grid::internal::grid::{
     dummyNewToken, dummyTokenValidate, ConnectWS, Manager, ManagerOptions, NetDialer, NewManager, RoutePath,
 };
-use s3lite_rpc_client::cmd::{newStorageRESTClient, storageRESTClient};
 use s3lite_http::internal::http::{ConnSettings, RoundTripper};
+use s3lite_rpc_client::cmd::{newStorageRESTClient, storageRESTClient};
 use s3lite_rpc_client::{set_env, RpcClientEnv};
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -35,11 +35,17 @@ pub struct Reply {
 
 impl Reply {
     pub fn ok(body: &[u8]) -> Reply {
-        Reply { status: 200, body: body.to_vec() }
+        Reply {
+            status: 200,
+            body: body.to_vec(),
+        }
     }
 
     pub fn status(status: u16, body: &str) -> Reply {
-        Reply { status, body: body.as_bytes().to_vec() }
+        Reply {
+            status,
+            body: body.as_bytes().to_vec(),
+        }
     }
 }
 
@@ -91,7 +97,10 @@ impl FakeServer {
 
     /// The requests that are not health probes (nor grid upgrades).
     pub fn calls(&self) -> Vec<Seen> {
-        self.seen().into_iter().filter(|s| !s.path.ends_with("/health") && !s.path.contains("/grid/")).collect()
+        self.seen()
+            .into_iter()
+            .filter(|s| !s.path.ends_with("/health") && !s.path.contains("/grid/"))
+            .collect()
     }
 }
 
@@ -114,7 +123,11 @@ async fn handle(mut s: TcpStream, log: Arc<Mutex<Vec<Seen>>>, responder: Respond
     };
     let reply = responder(&seen);
     log.lock().unwrap().push(seen);
-    let head = format!("HTTP/1.1 {} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", reply.status, reply.body.len());
+    let head = format!(
+        "HTTP/1.1 {} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        reply.status,
+        reply.body.len()
+    );
     let _ = s.write_all(head.as_bytes()).await;
     let _ = s.write_all(&reply.body).await;
     let _ = s.shutdown().await;
@@ -144,10 +157,18 @@ async fn read_request(s: &mut TcpStream) -> Option<Seen> {
     let end = head_end(&buf)?;
     let mut seen = parse_head(&String::from_utf8_lossy(&buf[..end]));
     let rest = buf[end + 4..].to_vec();
-    seen.body = if seen.headers.get("transfer-encoding").map_or(false, |v| v.contains("chunked")) {
+    seen.body = if seen
+        .headers
+        .get("transfer-encoding")
+        .map_or(false, |v| v.contains("chunked"))
+    {
         read_chunked(s, rest).await
     } else {
-        let want: usize = seen.headers.get("content-length").and_then(|v| v.parse().ok()).unwrap_or(0);
+        let want: usize = seen
+            .headers
+            .get("content-length")
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0);
         let mut body = rest;
         fill(s, &mut body, |b| b.len() >= want).await;
         body
@@ -161,12 +182,20 @@ fn parse_head(head: &str) -> Seen {
     let method = first.next().unwrap_or("").to_string();
     let target = first.next().unwrap_or("");
     let (path, query) = target.split_once('?').unwrap_or((target, ""));
-    let query = url::form_urlencoded::parse(query.as_bytes()).map(|(k, v)| (k.to_string(), v.to_string())).collect();
+    let query = url::form_urlencoded::parse(query.as_bytes())
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
     let headers = lines
         .filter_map(|l| l.split_once(':'))
         .map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_string()))
         .collect();
-    Seen { method, path: path.to_string(), query, headers, body: Vec::new() }
+    Seen {
+        method,
+        path: path.to_string(),
+        query,
+        headers,
+        body: Vec::new(),
+    }
 }
 
 /// Decodes a chunked request body (the clients stream bodies of unknown length).
@@ -231,7 +260,10 @@ pub fn env() -> &'static TestEnv {
             grid: Mutex::new(None),
             lock_grid: Mutex::new(None),
         }));
-        assert!(set_env(e), "no other environment may be installed before the tests' one");
+        assert!(
+            set_env(e),
+            "no other environment may be installed before the tests' one"
+        );
         e
     })
 }
@@ -240,7 +272,10 @@ pub fn env() -> &'static TestEnv {
 pub async fn eventually(what: &str, secs: u64, mut f: impl FnMut() -> bool) {
     let start = tokio::time::Instant::now();
     while !f() {
-        assert!(start.elapsed() < Duration::from_secs(secs), "timed out waiting for: {what}");
+        assert!(
+            start.elapsed() < Duration::from_secs(secs),
+            "timed out waiting for: {what}"
+        );
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
 }
@@ -249,7 +284,9 @@ pub async fn eventually(what: &str, secs: u64, mut f: impl FnMut() -> bool) {
 /// connection object of the endpoint's grid host, not a websocket.
 pub fn manager_for(remote: &str) -> Arc<Manager> {
     let local = "http://127.0.0.1:1".to_string();
-    let dialer = NetDialer { Timeout: Duration::from_secs(1) };
+    let dialer = NetDialer {
+        Timeout: Duration::from_secs(1),
+    };
     let (never, blocked) = tokio::sync::watch::channel(false);
     Box::leak(Box::new(never)); // the sender must outlive the manager, or the block is lifted
     let opts = ManagerOptions {

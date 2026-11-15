@@ -64,8 +64,20 @@ async fn sends(
 async fn bucket_metadata_calls_carry_the_bucket() {
     let (g, c) = pair().await;
     let ctx = gctx();
-    sends(&g, &loadBucketMetadataRPC, c.LoadBucketMetadata(&ctx, "photos"), &[(peerRESTBucket, "photos")]).await;
-    sends(&g, &deleteBucketMetadataRPC, c.DeleteBucketMetadata(&ctx, "photos"), &[(peerRESTBucket, "photos")]).await;
+    sends(
+        &g,
+        &loadBucketMetadataRPC,
+        c.LoadBucketMetadata(&ctx, "photos"),
+        &[(peerRESTBucket, "photos")],
+    )
+    .await;
+    sends(
+        &g,
+        &deleteBucketMetadataRPC,
+        c.DeleteBucketMetadata(&ctx, "photos"),
+        &[(peerRESTBucket, "photos")],
+    )
+    .await;
     g.Cleanup();
 }
 
@@ -73,10 +85,32 @@ async fn bucket_metadata_calls_carry_the_bucket() {
 async fn policy_calls_carry_the_policy_name_and_the_mapping_call_its_user_type_and_group_flag() {
     let (g, c) = pair().await;
     let ctx = gctx();
-    sends(&g, &loadPolicyRPC, c.LoadPolicy(&ctx, "readonly"), &[(peerRESTPolicy, "readonly")]).await;
-    sends(&g, &deletePolicyRPC, c.DeletePolicy(&ctx, "readonly"), &[(peerRESTPolicy, "readonly")]).await;
-    let want = [(peerRESTUserOrGroup, "alice"), (peerRESTUserType, "1"), (peerRESTIsGroup, "false")];
-    sends(&g, &loadPolicyMappingRPC, c.LoadPolicyMapping(&ctx, "alice", stsUser, false), &want).await;
+    sends(
+        &g,
+        &loadPolicyRPC,
+        c.LoadPolicy(&ctx, "readonly"),
+        &[(peerRESTPolicy, "readonly")],
+    )
+    .await;
+    sends(
+        &g,
+        &deletePolicyRPC,
+        c.DeletePolicy(&ctx, "readonly"),
+        &[(peerRESTPolicy, "readonly")],
+    )
+    .await;
+    let want = [
+        (peerRESTUserOrGroup, "alice"),
+        (peerRESTUserType, "1"),
+        (peerRESTIsGroup, "false"),
+    ];
+    sends(
+        &g,
+        &loadPolicyMappingRPC,
+        c.LoadPolicyMapping(&ctx, "alice", stsUser, false),
+        &want,
+    )
+    .await;
     g.Cleanup();
 }
 
@@ -84,12 +118,36 @@ async fn policy_calls_carry_the_policy_name_and_the_mapping_call_its_user_type_a
 async fn user_calls_carry_the_access_key_and_the_temporary_flag() {
     let (g, c) = pair().await;
     let ctx = gctx();
-    sends(&g, &deleteUserRPC, c.DeleteUser(&ctx, "alice"), &[(peerRESTUser, "alice")]).await;
-    sends(&g, &deleteSvcActRPC, c.DeleteServiceAccount(&ctx, "svc1"), &[(peerRESTUser, "svc1")]).await;
-    sends(&g, &loadSvcActRPC, c.LoadServiceAccount(&ctx, "svc1"), &[(peerRESTUser, "svc1")]).await;
+    sends(
+        &g,
+        &deleteUserRPC,
+        c.DeleteUser(&ctx, "alice"),
+        &[(peerRESTUser, "alice")],
+    )
+    .await;
+    sends(
+        &g,
+        &deleteSvcActRPC,
+        c.DeleteServiceAccount(&ctx, "svc1"),
+        &[(peerRESTUser, "svc1")],
+    )
+    .await;
+    sends(
+        &g,
+        &loadSvcActRPC,
+        c.LoadServiceAccount(&ctx, "svc1"),
+        &[(peerRESTUser, "svc1")],
+    )
+    .await;
     let want = [(peerRESTUser, "alice"), (peerRESTUserTemp, "true")];
     sends(&g, &loadUserRPC, c.LoadUser(&ctx, "alice", true), &want).await;
-    sends(&g, &loadGroupRPC, c.LoadGroup(&ctx, "admins"), &[(peerRESTGroup, "admins")]).await;
+    sends(
+        &g,
+        &loadGroupRPC,
+        c.LoadGroup(&ctx, "admins"),
+        &[(peerRESTGroup, "admins")],
+    )
+    .await;
     g.Cleanup();
 }
 
@@ -100,8 +158,20 @@ async fn cluster_state_calls_carry_their_flags_or_nothing() {
     sends(&g, &reloadPoolMetaRPC, c.ReloadPoolMeta(&ctx), &[]).await;
     sends(&g, &stopRebalanceRPC, c.StopRebalance(&ctx), &[]).await;
     sends(&g, &loadTransitionTierConfigRPC, c.LoadTransitionTierConfig(&ctx), &[]).await;
-    sends(&g, &loadRebalanceMetaRPC, c.LoadRebalanceMeta(&ctx, true), &[(peerRESTStartRebalance, "true")]).await;
-    sends(&g, &cleanupUploadIDCacheMetaRPC, c.DeleteUploadID(&ctx, "up-1"), &[(peerRESTUploadID, "up-1")]).await;
+    sends(
+        &g,
+        &loadRebalanceMetaRPC,
+        c.LoadRebalanceMeta(&ctx, true),
+        &[(peerRESTStartRebalance, "true")],
+    )
+    .await;
+    sends(
+        &g,
+        &cleanupUploadIDCacheMetaRPC,
+        c.DeleteUploadID(&ctx, "up-1"),
+        &[(peerRESTUploadID, "up-1")],
+    )
+    .await;
     g.Cleanup();
 }
 
@@ -109,7 +179,11 @@ async fn cluster_state_calls_carry_their_flags_or_nothing() {
 async fn a_remote_error_text_is_returned_as_the_error_of_the_call() {
     let (g, c) = pair().await;
     loadUserRPC
-        .Register(&g.Managers[1], Arc::new(|_| (grid::NewNoPayload(), Some(grid::RemoteErr("no such user".into())))), &[])
+        .Register(
+            &g.Managers[1],
+            Arc::new(|_| (grid::NewNoPayload(), Some(grid::RemoteErr("no such user".into())))),
+            &[],
+        )
         .unwrap();
 
     let err = c.LoadUser(&gctx(), "ghost", false).await.unwrap_err();
@@ -138,7 +212,9 @@ async fn without_a_connection_the_state_changing_calls_do_nothing_and_succeed() 
     let ctx = gctx();
 
     assert!(!c.IsOnline());
-    c.DeleteBucketMetadata(&ctx, "b").await.expect("this handler ignores a missing connection");
+    c.DeleteBucketMetadata(&ctx, "b")
+        .await
+        .expect("this handler ignores a missing connection");
     c.ReloadPoolMeta(&ctx).await.unwrap();
     c.LoadTransitionTierConfig(&ctx).await.unwrap();
 }

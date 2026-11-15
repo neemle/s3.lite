@@ -3,9 +3,9 @@
 use crate::common::*;
 use s3lite_ctx::Ctx;
 use s3lite_grid::internal::grid::{self, RemoteErr, SetupTestGrid, TestGrid};
+use s3lite_ports::cmd::{DeleteBucketOptions, MakeBucketOptions};
 use s3lite_rpc_client::cmd::*;
 use s3lite_rpc_proto::cmd::*;
-use s3lite_ports::cmd::{DeleteBucketOptions, MakeBucketOptions};
 use s3lite_types::cmd::{BucketInfo, BucketOptions, Node, StorageError, VolInfo};
 use std::sync::{Arc, Mutex};
 
@@ -19,7 +19,13 @@ async fn pair() -> (TestGrid, remotePeerS3Client) {
 
 fn client_with(conn: Option<Arc<grid::Connection>>) -> remotePeerS3Client {
     remotePeerS3Client {
-        node: Node { URL: s3lite_gostd::vendor::net_url::URL { Host: "peer-1:9000".into(), ..Default::default() }, ..Default::default() },
+        node: Node {
+            URL: s3lite_gostd::vendor::net_url::URL {
+                Host: "peer-1:9000".into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
         pools: parking_lot::Mutex::new(Vec::new()),
         gridConn: Box::new(move || conn.clone()),
     }
@@ -35,10 +41,26 @@ async fn make_bucket_sends_the_bucket_and_the_force_flag() {
     let (g, c) = pair().await;
     let (log, seen) = recorded();
     makeBucketRPC
-        .Register(&g.Managers[1], Arc::new(move |m: &mut grid::MSS| { seen.lock().unwrap().push(m.clone()); (grid::NewNoPayload(), None) }), &[])
+        .Register(
+            &g.Managers[1],
+            Arc::new(move |m: &mut grid::MSS| {
+                seen.lock().unwrap().push(m.clone());
+                (grid::NewNoPayload(), None)
+            }),
+            &[],
+        )
         .unwrap();
 
-    c.MakeBucket(&Ctx::background(), "photos", MakeBucketOptions { ForceCreate: true, ..Default::default() }).await.unwrap();
+    c.MakeBucket(
+        &Ctx::background(),
+        "photos",
+        MakeBucketOptions {
+            ForceCreate: true,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
 
     let got = log.lock().unwrap();
     assert_eq!(got.len(), 1);
@@ -63,9 +85,23 @@ async fn delete_bucket_sends_the_force_flag_and_maps_the_remote_error() {
         )
         .unwrap();
 
-    let err = c.DeleteBucket(&Ctx::background(), "photos", DeleteBucketOptions { Force: true, ..Default::default() }).await.unwrap_err();
+    let err = c
+        .DeleteBucket(
+            &Ctx::background(),
+            "photos",
+            DeleteBucketOptions {
+                Force: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap_err();
 
-    assert_eq!(err.downcast_ref::<StorageError>(), Some(&StorageError::VolumeNotEmpty), "{err:?}");
+    assert_eq!(
+        err.downcast_ref::<StorageError>(),
+        Some(&StorageError::VolumeNotEmpty),
+        "{err:?}"
+    );
     assert_eq!(log.lock().unwrap()[0].Get(peerS3BucketForceDelete), "true");
     g.Cleanup();
 }
@@ -79,17 +115,36 @@ async fn get_bucket_info_keeps_name_created_and_deleted_of_the_peer_answer() {
             &g.Managers[1],
             Arc::new(move |m: &mut grid::MSS| {
                 seen.lock().unwrap().push(m.clone());
-                (VolInfo { Name: "photos".into(), ..Default::default() }, None)
+                (
+                    VolInfo {
+                        Name: "photos".into(),
+                        ..Default::default()
+                    },
+                    None,
+                )
             }),
             &[],
         )
         .unwrap();
 
-    let bi = c.GetBucketInfo(&Ctx::background(), "photos", BucketOptions { Deleted: true, ..Default::default() }).await.unwrap();
+    let bi = c
+        .GetBucketInfo(
+            &Ctx::background(),
+            "photos",
+            BucketOptions {
+                Deleted: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
 
     assert_eq!(bi.Name, "photos");
     let got = log.lock().unwrap();
-    assert_eq!((got[0].Get(peerS3Bucket), got[0].Get(peerS3BucketDeleted)), ("photos".to_string(), "true".to_string()));
+    assert_eq!(
+        (got[0].Get(peerS3Bucket), got[0].Get(peerS3BucketDeleted)),
+        ("photos".to_string(), "true".to_string())
+    );
     g.Cleanup();
 }
 
@@ -101,15 +156,32 @@ async fn list_buckets_returns_every_bucket_of_the_peer() {
             &g.Managers[1],
             Arc::new(|_: &mut BucketOptions| {
                 let names = ["a", "b", "c"];
-                (aoBucketInfo.NewWith(names.iter().map(|n| BucketInfo { Name: n.to_string(), ..Default::default() }).collect()), None)
+                (
+                    aoBucketInfo.NewWith(
+                        names
+                            .iter()
+                            .map(|n| BucketInfo {
+                                Name: n.to_string(),
+                                ..Default::default()
+                            })
+                            .collect(),
+                    ),
+                    None,
+                )
             }),
             &[],
         )
         .unwrap();
 
-    let list = c.ListBuckets(&Ctx::background(), BucketOptions::default()).await.unwrap();
+    let list = c
+        .ListBuckets(&Ctx::background(), BucketOptions::default())
+        .await
+        .unwrap();
 
-    assert_eq!(list.iter().map(|b| b.Name.as_str()).collect::<Vec<_>>(), ["a", "b", "c"]);
+    assert_eq!(
+        list.iter().map(|b| b.Name.as_str()).collect::<Vec<_>>(),
+        ["a", "b", "c"]
+    );
     g.Cleanup();
 }
 
@@ -121,10 +193,16 @@ async fn while_the_grid_connection_is_not_up_the_mutating_calls_succeed_and_the_
 
     c.MakeBucket(&ctx, "b", MakeBucketOptions::default()).await.unwrap();
     c.DeleteBucket(&ctx, "b", DeleteBucketOptions::default()).await.unwrap();
-    assert_eq!(c.GetBucketInfo(&ctx, "b", BucketOptions::default()).await.unwrap().Name, "");
+    assert_eq!(
+        c.GetBucketInfo(&ctx, "b", BucketOptions::default()).await.unwrap().Name,
+        ""
+    );
     assert_eq!(c.HealBucket(&ctx, "b", Default::default()).await.unwrap().Bucket, "");
     let err = c.ListBuckets(&ctx, BucketOptions::default()).await.unwrap_err();
-    assert!(err.downcast_ref::<StorageError>().is_some() || !err.to_string().is_empty(), "{err:?}");
+    assert!(
+        err.downcast_ref::<StorageError>().is_some() || !err.to_string().is_empty(),
+        "{err:?}"
+    );
 }
 
 #[test]

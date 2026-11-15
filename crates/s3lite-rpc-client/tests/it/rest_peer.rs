@@ -29,8 +29,15 @@ async fn commit_binary_is_a_post_to_the_versioned_peer_route_with_the_node_token
     assert_eq!(calls.len(), 1, "{calls:?}");
     assert_eq!(calls[0].method, "POST");
     assert_eq!(calls[0].path, format!("{peerRESTPath}{peerRESTMethodCommitBinary}"));
-    assert_eq!((peerRESTVersion, peerRESTMethodCommitBinary), ("v39", "/commitbinary"), "the wire version of the route");
-    assert_eq!(calls[0].headers.get("authorization").map(String::as_str), Some(&*format!("Bearer {TOKEN}")));
+    assert_eq!(
+        (peerRESTVersion, peerRESTMethodCommitBinary),
+        ("v39", "/commitbinary"),
+        "the wire version of the route"
+    );
+    assert_eq!(
+        calls[0].headers.get("authorization").map(String::as_str),
+        Some(&*format!("Bearer {TOKEN}"))
+    );
 }
 
 #[tokio::test]
@@ -40,7 +47,10 @@ async fn start_profiling_carries_the_profiler_as_a_query_key() {
 
     c.StartProfiling(&gctx(), "cpu,mem").await.unwrap();
 
-    assert_eq!(srv.calls()[0].query.get(peerRESTProfiler).map(String::as_str), Some("cpu,mem"));
+    assert_eq!(
+        srv.calls()[0].query.get(peerRESTProfiler).map(String::as_str),
+        Some("cpu,mem")
+    );
 }
 
 #[tokio::test]
@@ -50,12 +60,20 @@ async fn verify_binary_sends_url_hex_sum_release_info_and_the_body() {
     let u = s3lite_gostd::vendor::net_url::Parse("https://dl.example.test/s3lite").unwrap();
     let body = s3lite_http::internal::rest::RequestBody::Buffer(bytes::Bytes::from_static(b"binary-bytes"));
 
-    c.VerifyBinary(&gctx(), &u, &[0xab, 0xcd], "release-1", body).await.unwrap();
+    c.VerifyBinary(&gctx(), &u, &[0xab, 0xcd], "release-1", body)
+        .await
+        .unwrap();
 
     let req = &srv.calls()[0];
-    assert_eq!(req.query.get(peerRESTURL).map(String::as_str), Some("https://dl.example.test/s3lite"));
+    assert_eq!(
+        req.query.get(peerRESTURL).map(String::as_str),
+        Some("https://dl.example.test/s3lite")
+    );
     assert_eq!(req.query.get(peerRESTSha256Sum).map(String::as_str), Some("abcd"));
-    assert_eq!(req.query.get(peerRESTReleaseInfo).map(String::as_str), Some("release-1"));
+    assert_eq!(
+        req.query.get(peerRESTReleaseInfo).map(String::as_str),
+        Some("release-1")
+    );
     assert_eq!(req.body, b"binary-bytes");
 }
 
@@ -80,7 +98,10 @@ async fn a_refused_connection_is_reported_as_peer_not_reachable() {
 
 #[tokio::test]
 async fn a_missing_client_is_not_reachable_either() {
-    let err = peerRESTClient::callWithContextOpt(None, &gctx(), peerRESTMethodHealth, None, None, -1).await.err().unwrap();
+    let err = peerRESTClient::callWithContextOpt(None, &gctx(), peerRESTMethodHealth, None, None, -1)
+        .await
+        .err()
+        .unwrap();
 
     assert_eq!(err.to_string(), errPeerNotReachable.to_string());
 }
@@ -95,7 +116,10 @@ async fn without_a_grid_host_the_peer_is_offline_and_grid_calls_are_skipped() {
     c.StopRebalance(&gctx()).await.unwrap();
     c.DeleteUploadID(&gctx(), "up-1").await.unwrap();
     c.LoadRebalanceMeta(&gctx(), true).await.unwrap();
-    assert!(srv.calls().is_empty(), "the state-changing grid calls are no-ops while the grid is not up");
+    assert!(
+        srv.calls().is_empty(),
+        "the state-changing grid calls are no-ops while the grid is not up"
+    );
 }
 
 #[tokio::test]

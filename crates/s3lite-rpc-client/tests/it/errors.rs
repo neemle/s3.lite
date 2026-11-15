@@ -13,14 +13,21 @@ fn plain(text: &str) -> anyhow::Error {
 
 fn refused() -> anyhow::Error {
     let io = std::io::Error::from(std::io::ErrorKind::ConnectionRefused);
-    NetworkError { Err: anyhow::Error::new(io) }.into()
+    NetworkError {
+        Err: anyhow::Error::new(io),
+    }
+    .into()
 }
 
 #[test]
 fn every_storage_error_text_maps_back_to_its_variant() {
     for want in StorageError::ALL {
         let got = toStorageErr(plain(&want.to_string()));
-        let expect = if *want == StorageError::DiskStale { StorageError::DiskNotFound } else { *want };
+        let expect = if *want == StorageError::DiskStale {
+            StorageError::DiskNotFound
+        } else {
+            *want
+        };
         assert_eq!(got.downcast_ref::<StorageError>(), Some(&expect), "text of {want:?}");
     }
 }
@@ -40,17 +47,25 @@ fn the_other_layers_sentinels_that_a_storage_peer_answers_with_keep_their_type()
 #[test]
 fn transport_failures_become_a_missing_drive() {
     let refused = toStorageErr(refused());
-    assert_eq!(refused.downcast_ref::<StorageError>(), Some(&StorageError::DiskNotFound));
+    assert_eq!(
+        refused.downcast_ref::<StorageError>(),
+        Some(&StorageError::DiskNotFound)
+    );
     let down = toStorageErr(plain(&grid::errDisconnected().to_string()));
     assert_eq!(down.downcast_ref::<StorageError>(), Some(&StorageError::DiskNotFound));
     let unknown_handler = toStorageErr(plain(&grid::ErrUnknownHandler.to_string()));
-    assert_eq!(unknown_handler.downcast_ref::<StorageError>(), Some(&StorageError::InconsistentDisk));
+    assert_eq!(
+        unknown_handler.downcast_ref::<StorageError>(),
+        Some(&StorageError::InconsistentDisk)
+    );
 }
 
 #[test]
 fn eof_texts_become_an_unexpected_eof_io_error() {
     for text in ["EOF", "unexpected EOF"] {
-        let io = toStorageErr(plain(text)).downcast::<std::io::Error>().expect("an io error");
+        let io = toStorageErr(plain(text))
+            .downcast::<std::io::Error>()
+            .expect("an io error");
         assert_eq!(io.kind(), std::io::ErrorKind::UnexpectedEof, "{text}");
     }
 }

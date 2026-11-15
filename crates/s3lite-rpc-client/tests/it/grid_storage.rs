@@ -16,7 +16,12 @@ async fn pair() -> (TestGrid, storageRESTClient) {
     let g = SetupTestGrid(2).await.unwrap();
     let ep = s3lite_types::cmd::NewEndpoint(&format!("{}{DISK}", g.Hosts[1])).unwrap();
     let c = newStorageRESTClient(ep, false, &g.Managers[0]).unwrap();
-    g.Managers[0].Connection(&g.Hosts[1]).unwrap().WaitForConnect(Ctx::background()).await.unwrap();
+    g.Managers[0]
+        .Connection(&g.Hosts[1])
+        .unwrap()
+        .WaitForConnect(Ctx::background())
+        .await
+        .unwrap();
     (g, c)
 }
 
@@ -35,7 +40,13 @@ async fn stat_vol_sends_the_disk_id_and_volume_and_returns_the_answer() {
             &g.Managers[1],
             Arc::new(move |mss: &mut grid::MSS| {
                 *seen.lock().unwrap() = Some((mss.Get(storageRESTDiskID), mss.Get(storageRESTVolume)));
-                (VolInfo { Name: "vol1".into(), ..Default::default() }, None)
+                (
+                    VolInfo {
+                        Name: "vol1".into(),
+                        ..Default::default()
+                    },
+                    None,
+                )
             }),
             &[DISK],
         )
@@ -44,7 +55,10 @@ async fn stat_vol_sends_the_disk_id_and_volume_and_returns_the_answer() {
     let vi = c.StatVol(&Ctx::background(), "vol1".into()).await.unwrap();
 
     assert_eq!(vi.Name, "vol1");
-    assert_eq!(got.lock().unwrap().clone(), Some(("disk-7".to_string(), "vol1".to_string())));
+    assert_eq!(
+        got.lock().unwrap().clone(),
+        Some(("disk-7".to_string(), "vol1".to_string()))
+    );
     g.Cleanup();
 }
 
@@ -53,7 +67,11 @@ async fn a_remote_error_text_comes_back_as_the_typed_storage_error() {
     let (g, c) = pair().await;
     let text = StorageError::VolumeNotFound.to_string();
     storageStatVolRPC
-        .Register(&g.Managers[1], Arc::new(move |_| (VolInfo::default(), Some(RemoteErr(text.clone())))), &[DISK])
+        .Register(
+            &g.Managers[1],
+            Arc::new(move |_| (VolInfo::default(), Some(RemoteErr(text.clone())))),
+            &[DISK],
+        )
         .unwrap();
 
     let err = c.StatVol(&Ctx::background(), "nope".into()).await.unwrap_err();
@@ -92,11 +110,17 @@ async fn read_all_returns_the_bytes_of_the_handler_and_sends_volume_and_path() {
         )
         .unwrap();
 
-    let data = c.ReadAll(&Ctx::background(), "vol".into(), "dir/xl.meta".into()).await.unwrap();
+    let data = c
+        .ReadAll(&Ctx::background(), "vol".into(), "dir/xl.meta".into())
+        .await
+        .unwrap();
 
     assert_eq!(data, b"file-content");
     let p = got.lock().unwrap().clone().expect("the handler ran");
-    assert_eq!((p.DiskID.as_str(), p.Volume.as_str(), p.FilePath.as_str()), ("d1", "vol", "dir/xl.meta"));
+    assert_eq!(
+        (p.DiskID.as_str(), p.Volume.as_str(), p.FilePath.as_str()),
+        ("d1", "vol", "dir/xl.meta")
+    );
     g.Cleanup();
 }
 
@@ -110,7 +134,13 @@ async fn disk_info_is_cached_for_a_second_unless_the_caller_asks_for_a_no_op_pro
             &g.Managers[1],
             Arc::new(move |o: &mut DiskInfoOptions| {
                 seen.lock().unwrap().push(o.NoOp);
-                (DiskInfo { ID: "disk-x".into(), ..Default::default() }, None)
+                (
+                    DiskInfo {
+                        ID: "disk-x".into(),
+                        ..Default::default()
+                    },
+                    None,
+                )
             }),
             &[DISK],
         )
@@ -119,10 +149,26 @@ async fn disk_info_is_cached_for_a_second_unless_the_caller_asks_for_a_no_op_pro
 
     let first = c.DiskInfo(&ctx, DiskInfoOptions::default()).await.unwrap();
     let second = c.DiskInfo(&ctx, DiskInfoOptions::default()).await.unwrap();
-    let probe = c.DiskInfo(&ctx, DiskInfoOptions { NoOp: true, ..Default::default() }).await.unwrap();
+    let probe = c
+        .DiskInfo(
+            &ctx,
+            DiskInfoOptions {
+                NoOp: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
 
-    assert_eq!((first.ID.as_str(), second.ID.as_str(), probe.ID.as_str()), ("disk-x", "disk-x", "disk-x"));
-    assert_eq!(*hits.lock().unwrap(), vec![false, true], "two cached reads are one request; the probe is its own");
+    assert_eq!(
+        (first.ID.as_str(), second.ID.as_str(), probe.ID.as_str()),
+        ("disk-x", "disk-x", "disk-x")
+    );
+    assert_eq!(
+        *hits.lock().unwrap(),
+        vec![false, true],
+        "two cached reads are one request; the probe is its own"
+    );
     g.Cleanup();
 }
 
@@ -133,12 +179,29 @@ async fn a_disk_info_error_field_becomes_the_typed_error() {
     storageDiskInfoRPC
         .Register(
             &g.Managers[1],
-            Arc::new(move |_| (DiskInfo { Error: text.clone(), ..Default::default() }, None)),
+            Arc::new(move |_| {
+                (
+                    DiskInfo {
+                        Error: text.clone(),
+                        ..Default::default()
+                    },
+                    None,
+                )
+            }),
             &[DISK],
         )
         .unwrap();
 
-    let err = c.DiskInfo(&Ctx::background(), DiskInfoOptions { NoOp: true, ..Default::default() }).await.unwrap_err();
+    let err = c
+        .DiskInfo(
+            &Ctx::background(),
+            DiskInfoOptions {
+                NoOp: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap_err();
 
     assert!(has(&err, &StorageError::FaultyDisk), "{err:?}");
     g.Cleanup();
@@ -155,7 +218,10 @@ async fn the_drive_is_online_while_the_grid_is_connected_and_a_missing_drive_aft
     eventually("the grid link to drop", 20, || !c.IsOnlineWS()).await;
 
     assert!(has(&c.GetDiskID().unwrap_err(), &StorageError::DiskNotFound));
-    let err = c.DiskInfo(&Ctx::background(), DiskInfoOptions::default()).await.unwrap_err();
+    let err = c
+        .DiskInfo(&Ctx::background(), DiskInfoOptions::default())
+        .await
+        .unwrap_err();
     assert!(has(&err, &StorageError::DiskNotFound), "{err:?}");
     g.Cleanup();
 }

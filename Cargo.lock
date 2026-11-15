@@ -5082,6 +5082,7 @@ dependencies = [
  "s3lite-notify",
  "s3lite-policy",
  "s3lite-ports",
+ "s3lite-rpc-client",
  "s3lite-rpc-proto",
  "s3lite-rt",
  "s3lite-s3client",
@@ -5804,6 +5805,46 @@ dependencies = [
  "tokio",
  "tokio-util",
  "uuid",
+]
+
+[[package]]
+name = "s3lite-rpc-client"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "arc-swap",
+ "async-trait",
+ "bytes",
+ "chrono",
+ "futures",
+ "hex",
+ "once_cell",
+ "parking_lot 0.12.5",
+ "s3lite-auth",
+ "s3lite-bucket-rules",
+ "s3lite-config",
+ "s3lite-ctx",
+ "s3lite-dsync",
+ "s3lite-errkit",
+ "s3lite-gostd",
+ "s3lite-grid",
+ "s3lite-http",
+ "s3lite-kernel",
+ "s3lite-logger",
+ "s3lite-madmin",
+ "s3lite-policy",
+ "s3lite-ports",
+ "s3lite-rpc-proto",
+ "s3lite-rt",
+ "s3lite-testkit",
+ "s3lite-time",
+ "s3lite-types",
+ "scopeguard",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-util",
+ "url",
 ]
 
 [[package]]

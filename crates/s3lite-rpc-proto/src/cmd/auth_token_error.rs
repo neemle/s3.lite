@@ -1,6 +1,6 @@
 //! Rejected internode/request credentials. The Display texts travel in peer answers and are mapped back by the clients
 //! (`toStorageErr` of `s3lite-rpc-client`), so they are part of the wire contract.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
 pub enum AuthTokenError {

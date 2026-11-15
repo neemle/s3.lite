@@ -19,7 +19,7 @@ pub const DEFAULT_DRIVE_MAX_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// What the clients ask of their host process.
 pub trait RpcClientEnv: Send + Sync + 'static {
-    /// `globalIsTLS`: peers are reached with `https` instead of `http` (only the peer REST client builds its URL from it).
+    /// `globalIsTLS`: peers are reached with `https` instead of `http` (the peer REST client builds its URL from it).
     fn is_tls(&self) -> bool {
         false
     }
@@ -87,7 +87,10 @@ struct NoTransport;
 
 #[async_trait::async_trait]
 impl crate::internal::rest::RoundTripper for NoTransport {
-    async fn RoundTrip(&self, _req: crate::internal::rest::HttpRequest) -> anyhow::Result<crate::internal::rest::HttpResponse> {
+    async fn RoundTrip(
+        &self,
+        _req: crate::internal::rest::HttpRequest,
+    ) -> anyhow::Result<crate::internal::rest::HttpResponse> {
         Err(anyhow::anyhow!("internode transport is not initialized"))
     }
 }

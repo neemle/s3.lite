@@ -16,18 +16,26 @@ async fn append_file_posts_the_buffer_with_disk_volume_and_path() {
     let c = storage_client(&srv, DISK, true).await;
     c.SetDiskID("disk-uuid-1");
 
-    c.AppendFile(&Ctx::background(), "vol".into(), "dir/obj".into(), b"payload".to_vec()).await.unwrap();
+    c.AppendFile(&Ctx::background(), "vol".into(), "dir/obj".into(), b"payload".to_vec())
+        .await
+        .unwrap();
 
     let calls = srv.calls();
     assert_eq!(calls.len(), 1, "one call is one request: {calls:?}");
     let r = &calls[0];
     assert_eq!(r.method, "POST");
-    assert_eq!(r.path, format!("{storageRESTPrefix}{DISK}/{storageRESTVersion}{storageRESTMethodAppendFile}"));
+    assert_eq!(
+        r.path,
+        format!("{storageRESTPrefix}{DISK}/{storageRESTVersion}{storageRESTMethodAppendFile}")
+    );
     assert_eq!(r.query.get(storageRESTDiskID).map(String::as_str), Some("disk-uuid-1"));
     assert_eq!(r.query.get(storageRESTVolume).map(String::as_str), Some("vol"));
     assert_eq!(r.query.get(storageRESTFilePath).map(String::as_str), Some("dir/obj"));
     assert_eq!(r.body, b"payload");
-    assert_eq!(r.headers.get("authorization").map(String::as_str), Some(&*format!("Bearer {TOKEN}")));
+    assert_eq!(
+        r.headers.get("authorization").map(String::as_str),
+        Some(&*format!("Bearer {TOKEN}"))
+    );
 }
 
 #[tokio::test]
@@ -35,14 +43,20 @@ async fn read_file_stream_is_a_get_with_offset_and_length() {
     let srv = FakeServer::start(|_| Reply::ok(b"0123456789")).await;
     let c = storage_client(&srv, DISK, true).await;
 
-    let mut r = c.ReadFileStream(&Ctx::background(), "vol".into(), "obj".into(), 4, 6).await.unwrap();
+    let mut r = c
+        .ReadFileStream(&Ctx::background(), "vol".into(), "obj".into(), 4, 6)
+        .await
+        .unwrap();
     let mut got = Vec::new();
     tokio::io::AsyncReadExt::read_to_end(&mut r, &mut got).await.unwrap();
 
     assert_eq!(got, b"0123456789", "the body is handed through untouched");
     let req = &srv.calls()[0];
     assert_eq!(req.method, "GET");
-    assert_eq!(req.path, format!("{storageRESTPrefix}{DISK}/{storageRESTVersion}{storageRESTMethodReadFileStream}"));
+    assert_eq!(
+        req.path,
+        format!("{storageRESTPrefix}{DISK}/{storageRESTVersion}{storageRESTMethodReadFileStream}")
+    );
     assert_eq!(req.query.get(storageRESTOffset).map(String::as_str), Some("4"));
     assert_eq!(req.query.get(storageRESTLength).map(String::as_str), Some("6"));
 }
@@ -53,11 +67,17 @@ async fn read_file_fills_the_buffer_and_sends_the_bitrot_keys_empty_without_a_ve
     let c = storage_client(&srv, DISK, true).await;
     let mut buf = [0u8; 4];
 
-    let n = c.ReadFile(&Ctx::background(), "vol".into(), "obj".into(), 0, &mut buf, None).await.unwrap();
+    let n = c
+        .ReadFile(&Ctx::background(), "vol".into(), "obj".into(), 0, &mut buf, None)
+        .await
+        .unwrap();
 
     assert_eq!((n, &buf), (4, b"abcd"));
     let req = &srv.calls()[0];
-    assert_eq!(req.path, format!("{storageRESTPrefix}{DISK}/{storageRESTVersion}{storageRESTMethodReadFile}"));
+    assert_eq!(
+        req.path,
+        format!("{storageRESTPrefix}{DISK}/{storageRESTVersion}{storageRESTMethodReadFile}")
+    );
     assert_eq!(req.query.get(storageRESTBitrotAlgo).map(String::as_str), Some(""));
     assert_eq!(req.query.get(storageRESTBitrotHash).map(String::as_str), Some(""));
 }
@@ -68,9 +88,14 @@ async fn read_file_with_a_short_body_is_an_unexpected_eof() {
     let c = storage_client(&srv, DISK, true).await;
     let mut buf = [0u8; 4];
 
-    let err = c.ReadFile(&Ctx::background(), "vol".into(), "obj".into(), 0, &mut buf, None).await.unwrap_err();
+    let err = c
+        .ReadFile(&Ctx::background(), "vol".into(), "obj".into(), 0, &mut buf, None)
+        .await
+        .unwrap_err();
 
-    let io = err.downcast_ref::<std::io::Error>().expect("an io error, as io.ReadFull answers");
+    let io = err
+        .downcast_ref::<std::io::Error>()
+        .expect("an io error, as io.ReadFull answers");
     assert_eq!(io.kind(), std::io::ErrorKind::UnexpectedEof);
 }
 
@@ -81,11 +106,16 @@ async fn create_file_sends_the_declared_length_and_waits_for_the_filler_protocol
     let c = storage_client(&srv, DISK, true).await;
     let body: Box<dyn tokio::io::AsyncRead + Unpin + Send> = Box::new(std::io::Cursor::new(b"hello world".to_vec()));
 
-    c.CreateFile(&Ctx::background(), "orig".into(), "vol".into(), "obj".into(), 11, body).await.unwrap();
+    c.CreateFile(&Ctx::background(), "orig".into(), "vol".into(), "obj".into(), 11, body)
+        .await
+        .unwrap();
 
     let req = &srv.calls()[0];
     assert_eq!(req.method, "POST");
-    assert_eq!(req.path, format!("{storageRESTPrefix}{DISK}/{storageRESTVersion}{storageRESTMethodCreateFile}"));
+    assert_eq!(
+        req.path,
+        format!("{storageRESTPrefix}{DISK}/{storageRESTVersion}{storageRESTMethodCreateFile}")
+    );
     assert_eq!(req.query.get(storageRESTLength).map(String::as_str), Some("11"));
     assert_eq!(req.query.get(storageRESTOrigVolume).map(String::as_str), Some("orig"));
     assert_eq!(req.body, b"hello world");
@@ -98,7 +128,10 @@ async fn create_file_maps_the_error_text_after_the_error_marker_to_the_typed_err
     let c = storage_client(&srv, DISK, true).await;
     let body: Box<dyn tokio::io::AsyncRead + Unpin + Send> = Box::new(std::io::Cursor::new(b"x".to_vec()));
 
-    let err = c.CreateFile(&Ctx::background(), String::new(), "vol".into(), "obj".into(), 1, body).await.unwrap_err();
+    let err = c
+        .CreateFile(&Ctx::background(), String::new(), "vol".into(), "obj".into(), 1, body)
+        .await
+        .unwrap_err();
 
     assert!(has(&err, &StorageError::DiskFull), "{err:?}");
 }
@@ -118,7 +151,10 @@ async fn an_error_answer_is_mapped_through_the_typed_wire_texts() {
         let c = storage_client(&srv, DISK, true).await;
         let mut buf = [0u8; 1];
 
-        let err = c.ReadFile(&Ctx::background(), "vol".into(), "obj".into(), 0, &mut buf, None).await.unwrap_err();
+        let err = c
+            .ReadFile(&Ctx::background(), "vol".into(), "obj".into(), 0, &mut buf, None)
+            .await
+            .unwrap_err();
 
         assert!(has(&err, &want), "{want:?} came back as {err:?}");
     }
@@ -129,7 +165,10 @@ async fn a_stale_drive_answer_is_reported_as_a_missing_drive() {
     let srv = FakeServer::start(|_| Reply::status(500, &StorageError::DiskStale.to_string())).await;
     let c = storage_client(&srv, DISK, true).await;
 
-    let err = c.AppendFile(&Ctx::background(), "v".into(), "p".into(), vec![1]).await.unwrap_err();
+    let err = c
+        .AppendFile(&Ctx::background(), "v".into(), "p".into(), vec![1])
+        .await
+        .unwrap_err();
 
     assert!(has(&err, &StorageError::DiskNotFound), "{err:?}");
 }
@@ -139,7 +178,10 @@ async fn an_unknown_error_text_stays_a_plain_error_with_its_text() {
     let srv = FakeServer::start(|_| Reply::status(500, "something nobody maps")).await;
     let c = storage_client(&srv, DISK, true).await;
 
-    let err = c.AppendFile(&Ctx::background(), "v".into(), "p".into(), vec![1]).await.unwrap_err();
+    let err = c
+        .AppendFile(&Ctx::background(), "v".into(), "p".into(), vec![1])
+        .await
+        .unwrap_err();
 
     assert!(err.downcast_ref::<StorageError>().is_none());
     assert!(err.to_string().contains("something nobody maps"), "{err}");
@@ -157,7 +199,11 @@ async fn the_volume_calls_the_remote_drive_does_not_offer_are_invalid_arguments(
         c.ListVols(&ctx).await.unwrap_err(),
         c.DeleteVol(&ctx, "v".into(), true).await.unwrap_err(),
     ] {
-        assert!(err.to_string().contains(&s3lite_types::domain::types::RequestError::InvalidArgument.to_string()), "{err}");
+        assert!(
+            err.to_string()
+                .contains(&s3lite_types::domain::types::RequestError::InvalidArgument.to_string()),
+            "{err}"
+        );
     }
     assert!(srv.calls().is_empty(), "no request leaves the client for them");
 }
@@ -170,7 +216,11 @@ async fn identity_accessors_do_not_touch_the_network() {
     assert!(!c.IsLocal());
     assert_eq!(c.Hostname(), srv.host());
     assert!(c.Healing().is_none(), "the healing tracker belongs to the local drive");
-    assert_eq!(c.GetDiskLoc(), (-1, -1, -1), "the pool, set and drive index of the endpoint (unset here)");
+    assert_eq!(
+        c.GetDiskLoc(),
+        (-1, -1, -1),
+        "the pool, set and drive index of the endpoint (unset here)"
+    );
     c.SetDiskID("abc");
     assert!(srv.calls().is_empty());
 }
