@@ -150,7 +150,7 @@ s3lite-madmin = { path = "crates/s3lite-madmin" }
 s3lite-config = { path = "crates/s3lite-config" }
 s3lite-hash = { path = "crates/s3lite-hash" }
 s3lite-logger = { path = "crates/s3lite-logger" }
-s3lite-idp = { path = \"crates/s3lite-idp\" }
+s3lite-idp = { path = "crates/s3lite-idp" }
 s3lite-logsink = { path = "crates/s3lite-logsink" }
 s3lite-http = { path = "crates/s3lite-http" }
 s3lite-crypto = { path = "crates/s3lite-crypto" }
