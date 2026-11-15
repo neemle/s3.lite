@@ -1,0 +1,141 @@
+//! `hash::NewReader`: MD5/SHA-256 computation and verification, size limits, truncated streams.
+use super::common::*;
+use s3lite_hash::internal::hash::{self, BadDigest, Options, SHA256Mismatch, SizeTooLarge, SizeTooSmall};
+use std::io::Read;
+
+fn reader(data: &[u8], size: i64, md5: &str, sha: &str) -> anyhow::Result<hash::Reader> {
+    hash::NewReader(ctx(), src(data), size, md5, sha, size)
+}
+
+#[test]
+fn computes_etag_and_passes_the_content_through() {
+    let mut r = reader(DIGITS, 9, "", "").unwrap();
+    assert_eq!(read_all(&mut r).unwrap(), DIGITS);
+    assert_eq!(r.ETag().String(), DIGITS_MD5);
+    assert_eq!(r.MD5Current(), hex::decode(DIGITS_MD5).unwrap());
+    assert_eq!((r.Size(), r.ActualSize()), (9, 9));
+}
+
+#[test]
+fn unknown_size_is_minus_one_and_still_hashes() {
+    let mut r = hash::NewReader(ctx(), src(DIGITS), -1, "", "", -1).unwrap();
+    assert_eq!(read_all(&mut r).unwrap(), DIGITS);
+    assert_eq!(r.ETag().String(), DIGITS_MD5);
+    assert_eq!((r.Size(), r.ActualSize()), (-1, -1));
+}
+
+#[test]
+fn empty_content_hashes_to_the_well_known_empty_digests() {
+    let mut r = reader(b"", 0, EMPTY_MD5, EMPTY_SHA256).unwrap();
+    assert!(read_all(&mut r).unwrap().is_empty());
+    assert_eq!(r.ETag().String(), EMPTY_MD5);
+    assert_eq!(r.SHA256HexString(), EMPTY_SHA256);
+}
+
+#[test]
+fn expected_md5_and_sha256_are_verified_at_eof() {
+    let mut r = reader(b"abc", 3, "900150983cd24fb0d6963f7d28e17f72", ABC_SHA256).unwrap();
+    assert_eq!(read_all(&mut r).unwrap(), b"abc");
+    assert_eq!(r.SHA256HexString(), ABC_SHA256);
+    assert_eq!(r.SHA256(), hex::decode(ABC_SHA256).unwrap());
+}
+
+#[test]
+fn md5_mismatch_reports_both_digests() {
+    let mut r = reader(DIGITS, 9, HELLO_MD5, "").unwrap();
+    let err = read_all(&mut r).expect_err("content differs");
+    let bad = cause::<BadDigest>(&err).expect("BadDigest");
+    assert_eq!((bad.ExpectedMD5.as_str(), bad.CalculatedMD5.as_str()), (HELLO_MD5, DIGITS_MD5));
+}
+
+#[test]
+fn sha256_mismatch_reports_both_digests() {
+    let mut r = reader(DIGITS, 9, "", ABC_SHA256).unwrap();
+    let err = read_all(&mut r).expect_err("content differs");
+    let bad = cause::<SHA256Mismatch>(&err).expect("SHA256Mismatch");
+    assert_eq!(bad.ExpectedSHA256, ABC_SHA256);
+    assert_eq!(bad.CalculatedSHA256.len(), 64);
+    assert_ne!(bad.CalculatedSHA256, ABC_SHA256);
+}
+
+#[test]
+fn truncated_stream_fails_md5_and_sha256_verification() {
+    let mut md5 = reader(&DIGITS[..4], 9, DIGITS_MD5, "").unwrap();
+    assert!(cause::<BadDigest>(&read_all(&mut md5).unwrap_err()).is_some());
+    let sha = "8b2d7a4e9f8e4a0c2b7c8b0d4b3c1e7a0d6f5b4a39281706f5e4d3c2b1a09f8e";
+    let mut sha256 = reader(&DIGITS[..4], 9, "", sha).unwrap();
+    assert!(cause::<SHA256Mismatch>(&read_all(&mut sha256).unwrap_err()).is_some());
+}
+
+#[test]
+fn invalid_hex_references_are_rejected_up_front() {
+    let md5 = reader(DIGITS, 9, "not-hex", "").map(|_| ()).unwrap_err();
+    assert_eq!(md5.downcast_ref::<BadDigest>().unwrap().ExpectedMD5, "not-hex");
+    let sha = reader(DIGITS, 9, "", "zz").map(|_| ()).unwrap_err();
+    assert_eq!(sha.downcast_ref::<SHA256Mismatch>().unwrap().ExpectedSHA256, "zz");
+}
+
+#[test]
+fn content_longer_than_the_declared_size_is_an_error() {
+    let mut r = reader(DIGITS, 4, "", "").unwrap();
+    let err = read_all(&mut r).expect_err("9 bytes behind a size of 4");
+    assert!(err.to_string().contains("more bytes"), "{err}");
+}
+
+#[test]
+fn expected_min_and_max_are_enforced_at_eof() {
+    let r = reader(DIGITS, -1, "", "").unwrap();
+    r.SetExpectedMin(10);
+    let err = read_all(&mut &r).expect_err("9 bytes < 10");
+    let e = cause::<SizeTooSmall>(&err).expect("SizeTooSmall");
+    assert_eq!((e.Want, e.Got), (10, 9));
+
+    let r = reader(DIGITS, -1, "", "").unwrap();
+    r.SetExpectedMax(5);
+    let err = read_all(&mut &r).expect_err("9 bytes > 5");
+    let e = cause::<SizeTooLarge>(&err).expect("SizeTooLarge");
+    assert_eq!((e.Want, e.Got), (5, 9));
+}
+
+#[test]
+fn expected_limits_inside_the_range_pass() {
+    let r = reader(DIGITS, -1, "", "").unwrap();
+    r.SetExpectedMin(9);
+    r.SetExpectedMax(9);
+    assert_eq!(read_all(&mut &r).unwrap(), DIGITS);
+}
+
+#[test]
+fn disabling_md5_keeps_the_declared_digest_and_computes_none() {
+    let opts = Options { MD5Hex: HELLO_MD5.to_string(), Size: 9, ActualSize: 9, DisableMD5: true, ..Default::default() };
+    let mut r = hash::NewReaderWithOpts(ctx(), src(DIGITS), opts).unwrap();
+    assert_eq!(read_all(&mut r).unwrap(), DIGITS, "no verification, the content passes");
+    assert!(r.ETag().0.is_empty(), "no md5 was computed");
+    assert_eq!(r.MD5Current(), hex::decode(HELLO_MD5).unwrap(), "the declared value is reported");
+}
+
+#[test]
+fn forced_md5_is_reported_as_the_etag() {
+    let opts = Options { Size: 9, ActualSize: 9, ForceMD5: hex::decode(HELLO_MD5).unwrap(), ..Default::default() };
+    let mut r = hash::NewReaderWithOpts(ctx(), src(DIGITS), opts).unwrap();
+    assert_eq!(read_all(&mut r).unwrap(), DIGITS);
+    assert_eq!(r.ETag().String(), HELLO_MD5);
+}
+
+#[test]
+fn reading_into_an_empty_buffer_is_not_eof() {
+    let mut r = reader(DIGITS, 9, "", "").unwrap();
+    assert_eq!(r.read(&mut []).unwrap(), 0);
+    assert_eq!(read_all(&mut r).unwrap(), DIGITS, "the content is still complete");
+}
+
+#[test]
+fn close_is_idempotent_and_an_arc_handle_reads_the_same_state() {
+    let r = std::sync::Arc::new(reader(DIGITS, 9, "", "").unwrap());
+    let io = hash::ArcReaderIo(r.clone());
+    let mut io = io;
+    assert_eq!(read_all(&mut io).unwrap(), DIGITS);
+    assert_eq!(r.ETag().String(), DIGITS_MD5);
+    r.Close().unwrap();
+    r.Close().unwrap();
+}
