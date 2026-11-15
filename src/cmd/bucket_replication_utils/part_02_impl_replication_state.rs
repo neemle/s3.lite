@@ -169,33 +169,7 @@ impl ObjectInfo {
     }
 }
 
-impl ObjectToDelete {
-    /// ReplicationState returns replication state using other internal replication metadata in ObjectToDelete
-    pub fn ReplicationState(&self) -> ReplicationState {
-        let mut r = ReplicationState {
-            ReplicationStatusInternal: self.DeleteMarkerReplicationStatus.clone(),
-            VersionPurgeStatusInternal: self.VersionPurgeStatuses.clone(),
-            ReplicateDecisionStr: self.ReplicateDecisionStr.clone(),
-            ..Default::default()
-        };
-
-        r.Targets = replicationStatusesMap(&self.DeleteMarkerReplicationStatus);
-        r.PurgeTargets = versionPurgeStatusesMap(&self.VersionPurgeStatuses);
-        r
-    }
-}
-
-impl DeletedObject {
-    /// VersionPurgeStatus returns a composite version purge status across targets
-    pub fn VersionPurgeStatus(&self) -> VersionPurgeStatusType {
-        self.ReplicationState.CompositeVersionPurgeStatus()
-    }
-
-    /// DeleteMarkerReplicationStatus return composite replication status of delete marker across targets
-    pub fn DeleteMarkerReplicationStatus(&self) -> replication::StatusType {
-        self.ReplicationState.CompositeReplicationStatus()
-    }
-}
+// The inherent impls of ObjectToDelete and DeletedObject moved with the types (s3lite-types reloc::usage).
 
 /// ResyncTargetsInfo holds a slice of targets with resync info per target
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
