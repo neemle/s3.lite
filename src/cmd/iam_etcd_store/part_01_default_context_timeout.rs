@@ -19,7 +19,7 @@ use super::*;
  // go.etcd.io/etcd/client/v3
  // go.etcd.io/etcd/api/v3/mvccpb
 
-pub const defaultContextTimeout: Duration = Duration::from_secs(30);
+// defaultContextTimeout lives in crate s3lite-etcd (re-exported by cmd::etcd).
 
 pub fn etcdKvsToSet(prefix: &str, kvs: &[mvccpb::KeyValue]) -> set::StringSet {
     let mut users = set::NewStringSet();

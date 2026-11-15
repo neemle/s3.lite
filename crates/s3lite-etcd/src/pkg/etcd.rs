@@ -81,8 +81,15 @@ pub mod clientv3 {
 
     impl Client {
         /// into_vendor - the underlying `crate::vendor::etcd::Client` (what `globalEtcdClient` stores).
+        ///
+        /// The namespaced KV/Lease/Watcher handles of this client (the `path_prefix` of the etcd sub-system) travel
+        /// with it: the plain `inner` handles have an empty prefix and would store every key outside the namespace.
         pub fn into_vendor(&self) -> v::Client {
-            self.inner.clone()
+            let mut c = self.inner.clone();
+            c.KV = self.KV.clone();
+            c.Lease = self.Lease.clone();
+            c.Watcher = self.Watcher.clone();
+            c
         }
 
         /// Endpoints - lists the registered endpoints for the client.
@@ -97,42 +104,42 @@ pub mod clientv3 {
 
         /// Get - retrieves keys.
         pub async fn Get(&self, key: &str, opts: impl IntoOps) -> Result<GetResponse> {
-            self.inner.Get(&(), key, opts).await
+            self.into_vendor().Get(&(), key, opts).await
         }
 
         /// Put - puts a key-value pair into etcd.
         pub async fn Put(&self, key: &str, val: &str, opts: impl IntoOps) -> Result<PutResponse> {
-            self.inner.Put(&(), key, val, opts).await
+            self.into_vendor().Put(&(), key, val, opts).await
         }
 
         /// Delete - deletes a key (or a range/prefix with options).
         pub async fn Delete(&self, key: &str, opts: impl IntoOps) -> Result<DeleteResponse> {
-            self.inner.Delete(&(), key, opts).await
+            self.into_vendor().Delete(&(), key, opts).await
         }
 
         /// Watch - watches on a key or prefix.
         pub fn Watch(&self, key: &str, opts: impl IntoOps) -> WatchChan {
-            self.inner.Watch(&(), key, opts)
+            self.into_vendor().Watch(&(), key, opts)
         }
 
         /// Grant - creates a new lease.
         pub async fn Grant(&self, ttl: i64) -> Result<LeaseGrantResponse> {
-            self.inner.Grant(&(), ttl).await
+            self.into_vendor().Grant(&(), ttl).await
         }
 
         /// Revoke - revokes the given lease.
         pub async fn Revoke(&self, id: LeaseID) -> Result<LeaseRevokeResponse> {
-            self.inner.Revoke(&(), id).await
+            self.into_vendor().Revoke(&(), id).await
         }
 
         /// KeepAliveOnce - renews the lease once.
         pub async fn KeepAliveOnce(&self, id: LeaseID) -> Result<LeaseKeepAliveResponse> {
-            self.inner.KeepAliveOnce(&(), id).await
+            self.into_vendor().KeepAliveOnce(&(), id).await
         }
 
         /// KeepAlive - keeps the given lease alive forever.
         pub async fn KeepAlive(&self, id: LeaseID) -> Result<tokio::sync::mpsc::Receiver<LeaseKeepAliveResponse>> {
-            self.inner.KeepAlive(&(), id).await
+            self.into_vendor().KeepAlive(&(), id).await
         }
     }
 }

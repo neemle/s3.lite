@@ -5,8 +5,7 @@
 
 pub use s3lite_config::internal::config::*;
 
-pub mod dns;
-pub mod etcd;
+pub use s3lite_etcd::internal::config::{dns, etcd};
 pub use s3lite_idp::internal::config::identity;
 pub mod lambda;
 pub mod notify;

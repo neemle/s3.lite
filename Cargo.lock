@@ -5070,6 +5070,7 @@ dependencies = [
  "s3lite-config",
  "s3lite-crypto",
  "s3lite-dsync",
+ "s3lite-etcd",
  "s3lite-gostd",
  "s3lite-hash",
  "s3lite-http",
@@ -5237,6 +5238,33 @@ dependencies = [
  "serde_json",
  "tokio",
  "tokio-util",
+]
+
+[[package]]
+name = "s3lite-etcd"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "base64 0.22.1",
+ "bytes",
+ "hmac 0.12.1",
+ "once_cell",
+ "parking_lot 0.12.5",
+ "reqwest",
+ "rustls 0.23.46",
+ "s3lite-config",
+ "s3lite-gostd",
+ "s3lite-http",
+ "s3lite-kernel",
+ "s3lite-logger",
+ "s3lite-testkit",
+ "scopeguard",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
+ "url",
 ]
 
 [[package]]

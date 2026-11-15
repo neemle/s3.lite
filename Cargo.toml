@@ -148,6 +148,7 @@ s3lite-auth = { path = "crates/s3lite-auth" }
 s3lite-policy = { path = "crates/s3lite-policy" }
 s3lite-madmin = { path = "crates/s3lite-madmin" }
 s3lite-config = { path = "crates/s3lite-config" }
+s3lite-etcd = { path = "crates/s3lite-etcd" }
 s3lite-hash = { path = "crates/s3lite-hash" }
 s3lite-logger = { path = "crates/s3lite-logger" }
 s3lite-idp = { path = "crates/s3lite-idp" }

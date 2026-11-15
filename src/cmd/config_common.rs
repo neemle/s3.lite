@@ -7,7 +7,7 @@ use crate::vendor::context::Context;
 use crate::vendor::io;
 use crate::vendor::net_http as http;
 
-pub static errConfigNotFound: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("config file not found");
+// errConfigNotFound lives in crate s3lite-etcd (re-exported by cmd::etcd).
 
 pub async fn readConfigWithMetadata(ctx: &Context, store: &dyn objectIO, configFile: &str, opts: ObjectOptions) -> Result<(Vec<u8>, ObjectInfo)> {
     let mut r = match store.GetObjectNInfo(ctx, sysMetaBucket, configFile, None, http::Header::default(), opts).await {

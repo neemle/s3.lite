@@ -3,7 +3,6 @@
 use super::*;
 use crate::prelude::*;
 use crate::internal::config;
-use crate::internal::http as xhttp;
 
 pub const defaultOperatorContextTimeout: Duration = Duration::from_secs(10);
 // ErrNotImplemented - Indicates the functionality which is not implemented
@@ -201,9 +200,8 @@ pub fn NewOperatorDNS(endpoint: &str, setters: Vec<OperatorOption>) -> Result<Ar
         .connect_timeout(Duration::from_secs(3))
         .tcp_keepalive(Duration::from_secs(5));
     if let Some(rootCAs) = &args.rootCAs {
-        let tlsCfg = rustls::ClientConfig::builder()
-            .with_root_certificates(rootCAs.clone())
-            .with_no_client_auth();
+        // an explicit crypto provider: `ClientConfig::builder()` panics when the process has not installed one
+        let tlsCfg = s3lite_http::internal::http::RootsClientConfig((**rootCAs).clone());
         builder = builder.use_preconfigured_tls(tlsCfg);
     }
     args.httpClient = builder.build()?;

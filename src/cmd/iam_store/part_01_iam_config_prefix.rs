@@ -335,11 +335,7 @@ impl PolicyDoc {
     }
 }
 
-// key options
-#[derive(Default, Clone)]
-pub struct options {
-    pub ttl: i64, // expiry in seconds
-}
+// key options: `options` lives in crate s3lite-etcd (re-exported by cmd::etcd).
 
 #[derive(Default, Clone)]
 pub struct iamWatchEvent {

@@ -221,15 +221,7 @@ pub fn decomLogEvent(ctx: &Context, msg: &str, args: &[&dyn std::fmt::Display]) 
     logger::Event(ctx, "decom", msg, args);
 }
 
-pub fn etcdLogIf(ctx: &Context, err: impl logger::AsLogErr, errKind: &[&str]) {
-    let err = err.as_log_err();
-    logger::LogIf(ctx, "etcd", err, errKind);
-}
-
-pub fn etcdLogOnceIf(ctx: &Context, err: impl logger::AsLogErr, id: &str, errKind: &[&str]) {
-    let err = err.as_log_err();
-    logger::LogOnceIf(ctx, "etcd", err, id, errKind);
-}
+// etcdLogIf / etcdLogOnceIf live in crate s3lite-etcd (re-exported by cmd::etcd).
 
 pub fn metricsLogIf(ctx: &Context, err: impl logger::AsLogErr, errKind: &[&str]) {
     let err = err.as_log_err();

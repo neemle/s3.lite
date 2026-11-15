@@ -1,0 +1,38 @@
+[package]
+name = "s3lite-etcd"
+description = "etcd access of the server: the clientv3 adapter, the etcd configuration sub-system, the DNS store (etcd/CoreDNS and operator) and the etcd key helpers of cmd; rank R4"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+s3lite-kernel = { path = "../s3lite-kernel" }
+s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
+s3lite-config = { path = "../s3lite-config" }
+s3lite-http = { path = "../s3lite-http" }
+s3lite-logger = { path = "../s3lite-logger" }
+
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+base64 = { workspace = true }
+bytes = { workspace = true }
+once_cell = { workspace = true }
+reqwest = { workspace = true, features = ["rustls-tls"] }
+rustls = { workspace = true }
+scopeguard = { workspace = true }
+serde = { workspace = true, features = ["derive", "rc"] }
+serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
+tokio = { workspace = true, features = ["rt", "sync", "time", "macros"] }
+url = { workspace = true }
+
+[dev-dependencies]
+s3lite-testkit = { path = "../s3lite-testkit" }
+hmac = { workspace = true }
+parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
+sha2 = { workspace = true }
+tokio = { workspace = true, features = ["full", "test-util"] }
+
+[lints]
+workspace = true

@@ -12,7 +12,7 @@ pub use s3lite_ldap::pkg::ldap;
 pub use s3lite_ldap::pkg::go_ldap;
 pub use s3lite_http::pkg::certs;
 pub use crate::domain::kernel::mimedb;
-pub mod etcd;
+pub use s3lite_etcd::pkg::etcd;
 pub use crate::domain::kernel::xtime;
 pub use crate::domain::kernel::trie;
 pub use s3lite_config::pkg::{console, quick};

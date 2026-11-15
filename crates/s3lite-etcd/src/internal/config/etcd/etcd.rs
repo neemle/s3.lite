@@ -3,7 +3,6 @@
 use super::*;
 use crate::prelude::*;
 use crate::internal::config;
-use crate::internal::crypto;
 use crate::pkg::env;
 use crate::pkg::net as xnet;
 // TODO(port): go.etcd.io/etcd/client/v3 -> assumed shim module `crate::pkg::etcd::clientv3` (e.g. wrapping the etcd-client crate)
@@ -130,7 +129,7 @@ pub fn LookupConfig(kvs: &config::KVS, rootCAs: Option<Arc<rustls::RootCertStore
         //   NextProtos: ["http/1.1","h2"], ClientSessionCache: tls.NewLRUClientSessionCache(64), CipherSuites: crypto.TLSCiphersBackwardCompatible()}
         let mut tlsCfg = crate::internal::http::TlsConfig {
             RootCAs: rootCAs.map(|r| (*r).clone()),
-            CipherSuites: crypto::TLSCiphersBackwardCompatible(),
+            CipherSuites: crate::vendor::crypto_tls::TLSCiphersBackwardCompatible(),
             ClientSessionCache: 64,
             ..Default::default()
         };
