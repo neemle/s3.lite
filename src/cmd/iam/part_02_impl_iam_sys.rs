@@ -239,7 +239,7 @@ impl IAMSys {
             }
 
             if !authZInit {
-                let (mut authZPluginCfg, err) = match polplugin::LookupConfig(&s, GetDefaultConnSettings(), drainRespFn()).await {
+                let (mut authZPluginCfg, err) = match polplugin::LookupConfig(&s, drainRespFn()).await {
                     Ok(c) => (c, None),
                     Err(e) => (polplugin::Args::default(), Some(e)),
                 };

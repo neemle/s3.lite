@@ -149,7 +149,7 @@ pub async fn validateSubSysConfig(ctx: &Context, s: &config::Config, subSys: &st
                 subSys = config::PolicyPluginSubSys;
                 // fallthrough
             }
-            let ppargs = polplugin::LookupConfig(s, GetDefaultConnSettings(), drainRespFn()).await?;
+            let ppargs = polplugin::LookupConfig(s, drainRespFn()).await?;
             if ppargs.URL.is_none() {
                 // Check if legacy opa is configured.
                 opa::LookupConfig(

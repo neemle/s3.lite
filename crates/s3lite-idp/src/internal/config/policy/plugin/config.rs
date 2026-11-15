@@ -3,7 +3,6 @@
 use super::*;
 use crate::prelude::*;
 use crate::internal::config;
-use crate::internal::http as xhttp;
 use once_cell::sync::Lazy;
 use crate::pkg::net as xnet;
 use crate::pkg::policy;
@@ -105,7 +104,7 @@ pub fn Enabled(kvs: &config::KVS) -> bool {
 }
 
 // LookupConfig lookup AuthZPlugin from config, override with any ENVs.
-pub async fn LookupConfig(s: &config::Config, mut httpSettings: xhttp::ConnSettings, closeRespFn: Option<Arc<dyn Fn(reqwest::Response) + Send + Sync>>) -> Result<Args> {
+pub async fn LookupConfig(s: &config::Config, closeRespFn: Option<Arc<dyn Fn(reqwest::Response) + Send + Sync>>) -> Result<Args> {
     let mut args = Args::default();
 
     s.CheckValidKeys(config::PolicyPluginSubSys, &[])?;
@@ -129,10 +128,10 @@ pub async fn LookupConfig(s: &config::Config, mut httpSettings: xhttp::ConnSetti
     if v != "" {
         enableHTTP2 = config::ParseBool(&v)?;
     }
-    httpSettings.EnableHTTP2 = enableHTTP2;
-    // TODO(port): xhttp::Transport cannot back a reqwest::Client yet; approximate the Go transport settings.
+    // Go starts from the server's default `ConnSettings` and overwrites `EnableHTTP2` from the config; the other
+    // settings do not back a reqwest client, so the caller does not pass them (cut of the config::policy -> http edge).
     let mut transportBuilder = reqwest::Client::builder().connect_timeout(Duration::from_secs(60));
-    if !httpSettings.EnableHTTP2 {
+    if !enableHTTP2 {
         transportBuilder = transportBuilder.http1_only();
     }
     let transport = transportBuilder.build()?;

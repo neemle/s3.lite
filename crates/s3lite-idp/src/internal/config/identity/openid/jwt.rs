@@ -52,7 +52,11 @@ impl publicKeys {
 impl Config {
     /// PopulatePublicKey - populates a new publickey from the JWKS URL.
     pub async fn PopulatePublicKey(&self, arn: arn::ARN) -> Result<()> {
-        let pCfg = self.arnProviderCfgsMap.get(&arn).cloned().unwrap();
+        // Go indexes the map and dereferences the nil result (a panic); an unknown role is an error here.
+        let pCfg = match self.arnProviderCfgsMap.get(&arn) {
+            Some(p) => p.clone(),
+            None => return Err(anyhow!("Role {} does not exist", arn)),
+        };
         if pCfg.JWKS.URL.is_none() || pCfg.JWKS.URL.as_ref().unwrap().String() == "" {
             return Ok(());
         }

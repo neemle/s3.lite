@@ -10,6 +10,5 @@ pub mod consoleapi;
 pub mod consolecerts;
 pub mod consoleoauth2;
 pub mod crypto_tls;
-pub mod jwtgo;
 pub use s3lite_s3select::vendor::{parquetgo, participle, simdjson};
 pub mod zip;

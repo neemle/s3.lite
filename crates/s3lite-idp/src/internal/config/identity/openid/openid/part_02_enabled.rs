@@ -74,8 +74,8 @@ impl Config {
         // Can safely ignore error here as empty or invalid ARNs will not be
         // mapped.
         let arnVal = arn::Parse(roleArn).unwrap_or_default();
-        if let Some(pCfg) = self.arnProviderCfgsMap.get(&arnVal) {
-            let prov = pCfg.provider.as_ref().unwrap();
+        // A role without a vendor provider has no user directory to ask (Go would call a nil interface).
+        if let Some((pCfg, prov)) = self.arnProviderCfgsMap.get(&arnVal).and_then(|p| p.provider.as_ref().map(|v| (p, v))) {
             match prov.LookupUser(userid).await {
                 Ok(user) => return Ok(user),
                 Err(err) => {

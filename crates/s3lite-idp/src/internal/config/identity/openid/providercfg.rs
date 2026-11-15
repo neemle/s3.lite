@@ -5,7 +5,6 @@ use crate::prelude::*;
 use crate::internal::arn;
 use crate::internal::config;
 use crate::internal::config::identity::openid::provider;
-use crate::internal::http as xhttp;
 use crate::internal::pkg::net as xnet; // pkg/net
 
 #[derive(Clone, Default)]

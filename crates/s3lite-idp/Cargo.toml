@@ -1,0 +1,54 @@
+[package]
+name = "s3lite-idp"
+description = "Identity providers and policy plugins: OpenID Connect (discovery, JWKS, JWT claims), LDAP identity, AuthN/AuthZ plugins, OPA and TLS identity settings; rank R4"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
+s3lite-kernel = { path = "../s3lite-kernel" }
+s3lite-s3client = { path = "../s3lite-s3client" }
+s3lite-auth = { path = "../s3lite-auth" }
+s3lite-ldap = { path = "../s3lite-ldap" }
+s3lite-policy = { path = "../s3lite-policy" }
+s3lite-madmin = { path = "../s3lite-madmin" }
+s3lite-config = { path = "../s3lite-config" }
+s3lite-logger = { path = "../s3lite-logger" }
+
+anyhow = { workspace = true }
+base64 = { workspace = true }
+bytes = { workspace = true }
+chrono = { workspace = true, features = ["serde"] }
+num-bigint = { workspace = true }
+num-traits = { workspace = true }
+once_cell = { workspace = true }
+parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
+regex = { workspace = true }
+reqwest = { workspace = true, features = ["rustls-tls", "json"] }
+rsa = { workspace = true }
+rustls = { workspace = true }
+serde = { workspace = true, features = ["derive", "rc"] }
+serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
+sha1 = { workspace = true }
+sha2 = { workspace = true, features = ["oid"] }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["rt", "sync", "time", "macros"] }
+tokio-util = { workspace = true }
+url = { workspace = true }
+async-trait = { workspace = true }
+
+[dev-dependencies]
+s3lite-testkit = { path = "../s3lite-testkit" }
+ed25519-dalek = { workspace = true }
+p256 = { workspace = true, features = ["ecdsa", "std"] }
+p384 = { workspace = true, features = ["ecdsa", "std"] }
+p521 = { workspace = true, features = ["ecdsa", "std", "getrandom"] }
+rand = { workspace = true }
+rustls-pemfile = { workspace = true }
+tokio = { workspace = true, features = ["full", "test-util"] }
+
+[lints]
+workspace = true

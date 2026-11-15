@@ -5073,6 +5073,7 @@ dependencies = [
  "s3lite-gostd",
  "s3lite-hash",
  "s3lite-http",
+ "s3lite-idp",
  "s3lite-kernel",
  "s3lite-ldap",
  "s3lite-logger",
@@ -5376,6 +5377,49 @@ dependencies = [
  "tower",
  "url",
  "x509-parser 0.16.0",
+]
+
+[[package]]
+name = "s3lite-idp"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "base64 0.22.1",
+ "bytes",
+ "chrono",
+ "ed25519-dalek 2.2.0",
+ "num-bigint",
+ "num-traits",
+ "once_cell",
+ "p256 0.13.2",
+ "p384 0.13.1",
+ "p521 0.13.3",
+ "parking_lot 0.12.5",
+ "rand 0.8.8",
+ "regex",
+ "reqwest",
+ "rsa 0.9.10",
+ "rustls 0.23.46",
+ "rustls-pemfile",
+ "s3lite-auth",
+ "s3lite-config",
+ "s3lite-gostd",
+ "s3lite-kernel",
+ "s3lite-ldap",
+ "s3lite-logger",
+ "s3lite-madmin",
+ "s3lite-policy",
+ "s3lite-s3client",
+ "s3lite-testkit",
+ "serde",
+ "serde_json",
+ "sha1 0.10.7",
+ "sha2 0.10.9",
+ "thiserror 1.0.69",
+ "tokio",
+ "tokio-util",
+ "url",
 ]
 
 [[package]]
