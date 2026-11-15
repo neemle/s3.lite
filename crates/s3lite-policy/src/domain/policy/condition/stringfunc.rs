@@ -4,14 +4,13 @@ use super::*;
 use crate::domain::kernel::set::StringSet;
 
 /// substitute - replaces the policy variables (${aws:username}, ${jwt:sub}, ...) of a condition value with the first
-/// request value of the key; empty values are not supported for policy variables. Like Go it indexes `rvalues[0]`.
+/// request value of the key; empty values are not supported for policy variables (Go indexes `rvalues[0]` and panics on an empty list;
+/// here an empty list means no replacement).
 pub fn substitute(v: &str, values: &HashMap<String, Vec<String>>) -> String {
     let mut v = v.to_string();
     for key in CommonKeys.iter() {
-        if let Some(rvalues) = values.get(&key.Name()) {
-            if rvalues[0] != "" {
-                v = v.replace(&key.VarName(), &rvalues[0]);
-            }
+        if let Some(first) = values.get(&key.Name()).and_then(|r| r.first()).filter(|f| !f.is_empty()) {
+            v = v.replace(&key.VarName(), first);
         }
     }
     v

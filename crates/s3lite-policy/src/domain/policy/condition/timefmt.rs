@@ -180,8 +180,13 @@ impl<'a> P<'a> {
         if b.len() < 6 || b[3] != b':' {
             return Err(self.bad(hold, "Z07:00"));
         }
-        let (sign, hour, min) = (b[0], &hold[1..3], &hold[4..6]);
-        self.value = &hold[6..];
+        // a multi-byte character inside the offset is no digit: report it instead of slicing through it
+        let (hour, min, rest) = match (hold.get(1..3), hold.get(4..6), hold.get(6..)) {
+            (Some(h), Some(m), Some(r)) => (h, m, r),
+            _ => return Err(self.bad(hold, "Z07:00")),
+        };
+        let sign = b[0];
+        self.value = rest;
         let hr = getnum(hour, true);
         let mm = hr.and_then(|_| getnum(min, true));
         let (hr, mm) = (hr.map(|v| v.0).unwrap_or(0), mm.map(|v| v.0).unwrap_or(0));

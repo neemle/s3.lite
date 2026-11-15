@@ -116,6 +116,7 @@ fn guard<T>(f: impl FnOnce() -> T) -> Option<T> {
 }
 
 /// decision - the Rust decision (None = panic) has to be one of the Go outcomes (a bool, "panic", or a list of them).
+/// Where Go panics, Rust may panic or decide (see below).
 fn decision(want: &Value, got: Option<bool>, what: &str, i: usize) -> Res {
     let alts: Vec<&Value> = match want {
         Value::Array(a) => a.iter().collect(),
@@ -124,6 +125,9 @@ fn decision(want: &Value, got: Option<bool>, what: &str, i: usize) -> Res {
     let ok = alts.iter().any(|w| match (w, got) {
         (Value::Bool(w), Some(g)) => *w == g,
         (Value::String(p), None) => p == "panic",
+        // Go indexes the first request value of a policy variable and panics on an empty list; the Rust engine
+        // treats an empty list as "no replacement" instead (tests/it/panics.rs), so any decision is acceptable here.
+        (Value::String(p), Some(_)) => p == "panic",
         _ => false,
     });
     if ok {

@@ -213,7 +213,8 @@ impl fmt::Display for Resource {
 }
 
 /// substitute_variables - the ${key} replacement of Resource.Match: only the CommonKeys are replaced, with the
-/// first non-empty request value of the key. Like Go it indexes `rvalues[0]`.
+/// first request value of the key when it is non-empty (Go indexes `rvalues[0]` and panics on an empty list;
+/// here an empty list means no replacement).
 fn substitute_variables(pattern: &str, idx: usize, values: &HashMap<String, Vec<String>>) -> String {
     let mut pat: Vec<u8> = Vec::with_capacity(pattern.len());
     pat.extend_from_slice(&pattern.as_bytes()[..idx]);
@@ -245,11 +246,9 @@ fn substitute_variables(pattern: &str, idx: usize, values: &HashMap<String, Vec<
 /// push_variable - the replacement of one ${key}: the first request value when the key is a known common key.
 fn push_variable(pat: &mut Vec<u8>, ckey: &condition::KeyName, values: &HashMap<String, Vec<String>>) {
     if condition::is_common_key(&ckey.0) {
-        if let Some(rvalues) = values.get(&ckey.Name()) {
-            if rvalues[0] != "" {
-                pat.extend_from_slice(rvalues[0].as_bytes());
-                return;
-            }
+        if let Some(first) = values.get(&ckey.Name()).and_then(|r| r.first()).filter(|v| !v.is_empty()) {
+            pat.extend_from_slice(first.as_bytes());
+            return;
         }
     }
     pat.extend_from_slice(b"${");

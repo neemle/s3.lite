@@ -61,10 +61,8 @@ type SR<T> = Result<T, ScanErr>;
 fn rune_at(b: &[u8], i: usize) -> (char, usize) {
     let rest = &b[i.min(b.len())..];
     for n in 1..=4.min(rest.len()) {
-        if let Ok(s) = std::str::from_utf8(&rest[..n]) {
-            if let Some(c) = s.chars().next() {
-                return (c, n);
-            }
+        if let Some(c) = std::str::from_utf8(&rest[..n]).ok().and_then(|s| s.chars().next()) {
+            return (c, n);
         }
     }
     ('\u{FFFD}', 1)
@@ -86,9 +84,14 @@ fn quote_rune_single(b: &[u8], i: usize) -> String {
     }
 }
 
-/// bad_at - InvalidTextError{"character", rune at b[i..], where}: "invalid character 'x' where".
+/// bad_msg - the text of InvalidTextError{"character", rune at b[i..], where}: "invalid character 'x' where".
+fn bad_msg(b: &[u8], i: usize, where_: &str) -> String {
+    format!("invalid character {} {}", quote_rune_single(b, i), where_)
+}
+
+/// bad_at - the syntax error of bad_msg.
 fn bad_at(b: &[u8], i: usize, where_: &str) -> ScanErr {
-    ScanErr::Syntax(format!("invalid character {} {}", quote_rune_single(b, i), where_))
+    ScanErr::Syntax(bad_msg(b, i, where_))
 }
 
 /// invalid_escape - InvalidTextError for an escape sequence (a surrogate pair when longer than 6 bytes).
@@ -96,9 +99,8 @@ fn invalid_escape(what: &[u8]) -> ScanErr {
     let label = if what.len() > 6 { "surrogate pair" } else { "escape sequence" };
     let text = go_string_from_bytes(what);
     let need_escape = text.chars().any(|r| r == '`' || r == '\u{FFFD}' || r.is_whitespace() || !is_print(r));
-    let shown = if text.chars().count() == 1 {
-        quote_rune_single(what, 0)
-    } else if need_escape {
+    // `what` always holds a backslash and at least one more byte, so it is never a single rune
+    let shown = if need_escape {
         go_quote(&text)
     } else {
         format!("`{}`", text)
@@ -111,8 +113,7 @@ fn has_escaped_utf16_prefix(b: &[u8]) -> bool {
     b.iter().enumerate().all(|(i, c)| match i {
         0 => *c == b'\\',
         1 => *c == b'u',
-        2..=5 => c.is_ascii_hexdigit(),
-        _ => true,
+        _ => c.is_ascii_hexdigit(),
     })
 }
 
@@ -126,7 +127,10 @@ struct Sc<'a> {
     i: usize,
 }
 
-const MAX_DEPTH: usize = 10000;
+/// MAX_DEPTH - the nesting limit of the scanner. Go allows 10000 levels; the decoded tree here is walked and dropped
+/// recursively, which at 5000 levels overflows the 2 MiB stack of a request worker (found by tests/it/panics.rs), so
+/// the limit is 1000: no policy document or condition value legitimately nests deeper than a handful of levels.
+const MAX_DEPTH: usize = 1000;
 
 impl<'a> Sc<'a> {
     fn skip_ws(&mut self) {
@@ -437,10 +441,7 @@ pub fn unmarshal_node(data: &[u8]) -> Result<Node, String> {
     if sc.peek().is_none() {
         return Ok(n);
     }
-    match bad_at(data, sc.i, "after top-level value") {
-        ScanErr::Syntax(m) => Err(m),
-        ScanErr::Eof => Err(eof_text()),
-    }
+    Err(bad_msg(data, sc.i, "after top-level value"))
 }
 
 /// decode_first - json.Decoder.Decode's first value: io.EOF for an empty stream, io.ErrUnexpectedEOF mid-value.
@@ -520,11 +521,9 @@ fn quote_rune(c: char, out: &mut String) {
         c if (c as u32) < 0x20 || c as u32 == 0x7f => {
             let _ = write!(out, "\\x{:02x}", c as u32);
         }
-        c if (c as u32) < 0x10000 => {
-            let _ = write!(out, "\\u{:04x}", c as u32);
-        }
+        // no character above U+FFFF is unprintable by `is_print`, so the long form is only a safeguard
         c => {
-            let _ = write!(out, "\\U{:08x}", c as u32);
+            let _ = if (c as u32) < 0x10000 { write!(out, "\\u{:04x}", c as u32) } else { write!(out, "\\U{:08x}", c as u32) };
         }
     }
 }
