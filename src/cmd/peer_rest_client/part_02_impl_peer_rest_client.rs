@@ -4,8 +4,6 @@ use crate::prelude::*;
 use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
 use crate::vendor::gob;
-use crate::vendor::hex;
-use crate::vendor::strconv;
 use crate::vendor::time;
 use crate::vendor::net_url as url;
 use crate::madmin;
@@ -83,7 +81,7 @@ impl peerRESTClient {
     pub async fn LocalStorageInfo(&self, ctx: &grid::Context, metrics: bool) -> Result<StorageInfo> {
         let conn = (self.gridConn)();
         let resp = localStorageInfoRPC.Call(ctx.clone(), asRequester(&conn), grid::NewMSSWith(HashMap::from([
-            (peerRESTMetrics.to_string(), strconv::FormatBool(metrics)),
+            (peerRESTMetrics.to_string(), metrics.to_string()),
         ]))).await?;
         Ok(resp.ValueOrZero())
     }
@@ -91,7 +89,7 @@ impl peerRESTClient {
     // ServerInfo - fetch server information for a remote node.
     pub async fn ServerInfo(&self, ctx: &grid::Context, metrics: bool) -> Result<madmin::ServerProperties> {
         let conn = (self.gridConn)();
-        let resp = serverInfoRPC.Call(ctx.clone(), asRequester(&conn), grid::NewMSSWith(HashMap::from([(peerRESTMetrics.to_string(), strconv::FormatBool(metrics))]))).await?;
+        let resp = serverInfoRPC.Call(ctx.clone(), asRequester(&conn), grid::NewMSSWith(HashMap::from([(peerRESTMetrics.to_string(), metrics.to_string())]))).await?;
         Ok(resp.ValueOrZero())
     }
 
@@ -169,7 +167,7 @@ impl peerRESTClient {
     // GetMetrics - fetch metrics from a remote node.
     pub async fn GetMetrics(&self, ctx: &grid::Context, t: madmin::MetricType, opts: collectMetricsOpts) -> Result<realtimeMetrics> {
         let mut values = url::Values::default();
-        values.Set(peerRESTMetricsTypes, &strconv::FormatUint(t.0 as u64, 10));
+        values.Set(peerRESTMetricsTypes, &(t.0 as u64).to_string());
         for disk in opts.disks.iter() {
             values.Add(peerRESTDisk, disk);
         }
@@ -271,8 +269,8 @@ impl peerRESTClient {
         let conn = (self.gridConn)();
         loadPolicyMappingRPC.Call(ctx.clone(), asRequester(&conn), grid::NewMSSWith(HashMap::from([
             (peerRESTUserOrGroup.to_string(), userOrGroup.to_string()),
-            (peerRESTUserType.to_string(), strconv::Itoa(userType as isize)),
-            (peerRESTIsGroup.to_string(), strconv::FormatBool(isGroup)),
+            (peerRESTUserType.to_string(), (userType as isize).to_string()),
+            (peerRESTIsGroup.to_string(), isGroup.to_string()),
         ]))).await?;
         Ok(())
     }
@@ -300,7 +298,7 @@ impl peerRESTClient {
         let conn = (self.gridConn)();
         loadUserRPC.Call(ctx.clone(), asRequester(&conn), grid::NewMSSWith(HashMap::from([
             (peerRESTUser.to_string(), accessKey.to_string()),
-            (peerRESTUserTemp.to_string(), strconv::FormatBool(temp)),
+            (peerRESTUserTemp.to_string(), temp.to_string()),
         ]))).await?;
         Ok(())
     }
@@ -337,7 +335,7 @@ impl peerRESTClient {
     pub async fn VerifyBinary(&self, ctx: &grid::Context, u: &url::URL, sha256Sum: &[u8], releaseInfo: &str, reader: rest::RequestBody) -> Result<()> {
         let mut values = url::Values::default();
         values.Set(peerRESTURL, &u.String());
-        values.Set(peerRESTSha256Sum, &hex::EncodeToString(sha256Sum));
+        values.Set(peerRESTSha256Sum, &hex::encode(sha256Sum));
         values.Set(peerRESTReleaseInfo, releaseInfo);
 
         let respBody = self.callWithContext(ctx, peerRESTMethodVerifyBinary, Some(values), Some(reader), -1).await?;
@@ -355,8 +353,8 @@ impl peerRESTClient {
     // SignalService - sends signal to peer nodes.
     pub async fn SignalService(&self, sig: serviceSignal, subSys: &str, dryRun: bool, execAt: Option<&time::Time>) -> Result<()> {
         let mut values = grid::NewMSS();
-        values.Set(peerRESTSignal, &strconv::Itoa(sig as isize));
-        values.Set(peerRESTDryRun, &strconv::FormatBool(dryRun));
+        values.Set(peerRESTSignal, &(sig as isize).to_string());
+        values.Set(peerRESTDryRun, &dryRun.to_string());
         values.Set(peerRESTSubSys, subSys);
         if let Some(execAt) = execAt {
             values.Set(peerRESTExecAt, &execAt.Format(time::RFC3339Nano));

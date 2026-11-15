@@ -29,7 +29,6 @@ pub mod googleapi;
 pub mod gopsutil;
 pub mod gzhttp;
 pub mod hash;
-pub mod hex;
 #[cfg(feature = "httptest")]
 pub mod httptest;
 pub mod humanize;
