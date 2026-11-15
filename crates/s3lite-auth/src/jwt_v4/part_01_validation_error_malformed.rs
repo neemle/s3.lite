@@ -364,24 +364,20 @@ pub static SigningMethodHS512: Lazy<SigningMethodHMAC> = Lazy::new(|| SigningMet
     Hash: crypto::SHA512,
 });
 
+/// mac_of - the HMAC of `data` under `key` with the MAC type `M`.
+fn mac_of<M: hmac::Mac + hmac::digest::KeyInit>(key: &[u8], data: &[u8]) -> Vec<u8> {
+    // HMAC accepts keys of any length: new_from_slice cannot fail.
+    let mut m = <M as hmac::Mac>::new_from_slice(key).expect("HMAC accepts keys of any length");
+    m.update(data);
+    m.finalize().into_bytes().to_vec()
+}
+
 pub(super) fn hmacSum(hash: crypto::Hash, key: &[u8], data: &[u8]) -> Result<Vec<u8>> {
-    use hmac::{Hmac, Mac};
+    use hmac::Hmac;
     match hash {
-        crypto::SHA256 => {
-            let mut m = Hmac::<sha2::Sha256>::new_from_slice(key).map_err(|_| anyhow::Error::new(ErrInvalidKey))?;
-            m.update(data);
-            Ok(m.finalize().into_bytes().to_vec())
-        }
-        crypto::SHA384 => {
-            let mut m = Hmac::<sha2::Sha384>::new_from_slice(key).map_err(|_| anyhow::Error::new(ErrInvalidKey))?;
-            m.update(data);
-            Ok(m.finalize().into_bytes().to_vec())
-        }
-        crypto::SHA512 => {
-            let mut m = Hmac::<sha2::Sha512>::new_from_slice(key).map_err(|_| anyhow::Error::new(ErrInvalidKey))?;
-            m.update(data);
-            Ok(m.finalize().into_bytes().to_vec())
-        }
+        crypto::SHA256 => Ok(mac_of::<Hmac<sha2::Sha256>>(key, data)),
+        crypto::SHA384 => Ok(mac_of::<Hmac<sha2::Sha384>>(key, data)),
+        crypto::SHA512 => Ok(mac_of::<Hmac<sha2::Sha512>>(key, data)),
         _ => Err(anyhow::Error::new(ErrHashUnavailable)),
     }
 }

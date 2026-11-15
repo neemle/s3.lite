@@ -1,0 +1,40 @@
+[package]
+name = "s3lite-auth"
+description = "Credentials, access/secret key validation and JWT (HS*/RS* signing and verification); rank R2"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
+s3lite-kernel = { path = "../s3lite-kernel" }
+
+anyhow = { workspace = true }
+base64 = { workspace = true }
+bytes = { workspace = true }
+chrono = { workspace = true, features = ["serde"] }
+digest = { workspace = true, features = ["alloc"] }
+ed25519-dalek = { workspace = true }
+hmac = { workspace = true }
+once_cell = { workspace = true }
+p256 = { workspace = true, features = ["ecdsa", "std"] }
+p384 = { workspace = true, features = ["ecdsa", "std"] }
+p521 = { workspace = true, features = ["ecdsa", "std", "getrandom"] }
+parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
+rand = { workspace = true }
+rsa = { workspace = true }
+serde = { workspace = true, features = ["derive", "rc"] }
+serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
+sha1 = { workspace = true }
+sha2 = { workspace = true, features = ["oid"] }
+sha3 = { workspace = true }
+subtle = { workspace = true }
+
+[dev-dependencies]
+s3lite-testkit = { path = "../s3lite-testkit" }
+hex = { workspace = true }
+
+[lints]
+workspace = true

@@ -5,5 +5,5 @@
 pub use s3lite_kernel::domain::kernel;
 pub mod policy;
 pub mod bucket_rules;
-pub mod auth;
+pub use s3lite_auth as auth;
 pub mod types;

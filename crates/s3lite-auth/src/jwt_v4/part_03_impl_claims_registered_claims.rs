@@ -7,6 +7,16 @@ use once_cell::sync::Lazy;
 use serde_json::{Map, Value};
 use std::any::Any;
 
+/// decode_claims - decodes a JSON object into a claims struct. Anything but an object is an error: serde would
+/// otherwise accept a JSON array and fill the fields by position (Go's `json.Unmarshal` rejects it).
+fn decode_claims<T: serde::de::DeserializeOwned>(data: &[u8]) -> Result<T> {
+    let value: Value = serde_json::from_slice(data)?;
+    if !value.is_object() {
+        bail!("json: cannot unmarshal a non-object into the claims");
+    }
+    Ok(T::deserialize(value)?)
+}
+
 impl Claims for RegisteredClaims {
     // Valid validates time based claims "exp, iat, nbf". There is no accounting for clock skew.
     fn Valid(&self) -> Result<()> {
@@ -36,7 +46,7 @@ impl Claims for RegisteredClaims {
     }
 
     fn FromJSON(&mut self, data: &[u8]) -> Result<()> {
-        *self = serde_json::from_slice(data)?;
+        *self = decode_claims(data)?;
         Ok(())
     }
 }
@@ -134,7 +144,7 @@ impl Claims for StandardClaims {
     }
 
     fn FromJSON(&mut self, data: &[u8]) -> Result<()> {
-        *self = serde_json::from_slice(data)?;
+        *self = decode_claims(data)?;
         Ok(())
     }
 }

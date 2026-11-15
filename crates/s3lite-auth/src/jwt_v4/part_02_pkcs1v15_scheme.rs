@@ -7,6 +7,16 @@ use once_cell::sync::Lazy;
 use serde_json::{Map, Value};
 use std::any::Any;
 
+/// digest_of - the digest of `data` under `hash`; a hash that is not linked in is ErrHashUnavailable.
+pub(super) fn digest_of(hash: crypto::Hash, data: &[u8]) -> Result<Vec<u8>> {
+    hash.Sum(data).ok_or_else(|| anyhow::Error::new(ErrHashUnavailable))
+}
+
+/// sign_err - a failed ECDSA prehash signature (the digest is shorter than half the field size).
+fn sign_err(e: p256::ecdsa::signature::Error) -> anyhow::Error {
+    anyhow!("{}", e)
+}
+
 pub(super) fn pkcs1v15Scheme(hash: crypto::Hash) -> Option<rsa::Pkcs1v15Sign> {
     // DER encoded DigestInfo prefixes (RFC 8017, section 9.2 note 1)
     let (prefix, len): (Vec<u8>, usize) = if hash == crypto::SHA256 {
@@ -53,10 +63,7 @@ impl SigningMethod for SigningMethodRSA {
             Some(s) => s,
             None => return Err(anyhow::Error::new(ErrHashUnavailable)),
         };
-        let hashed = self
-            .Hash
-            .Sum(signingString.as_bytes())
-            .ok_or_else(|| anyhow::Error::new(ErrHashUnavailable))?;
+        let hashed = digest_of(self.Hash, signingString.as_bytes())?;
         // Verify the signature
         // golang-jwt v4 returns rsa.VerifyPKCS1v15's error as is
         pubkey
@@ -73,10 +80,7 @@ impl SigningMethod for SigningMethodRSA {
             Some(s) => s,
             None => return Err(anyhow::Error::new(ErrHashUnavailable)),
         };
-        let hashed = self
-            .Hash
-            .Sum(signingString.as_bytes())
-            .ok_or_else(|| anyhow::Error::new(ErrHashUnavailable))?;
+        let hashed = digest_of(self.Hash, signingString.as_bytes())?;
         let sigBytes = privkey.sign(scheme, &hashed).map_err(|e| anyhow!("{}", e))?;
         Ok(EncodeSegment(&sigBytes))
     }
@@ -248,13 +252,7 @@ impl SigningMethod for SigningMethodECDSA {
         }
         let (r, s) = sig.split_at(self.KeySize);
         // Create hasher
-        if !self.Hash.Available() {
-            return Err(anyhow::Error::new(ErrHashUnavailable));
-        }
-        let hashed = self
-            .Hash
-            .Sum(signingString.as_bytes())
-            .ok_or_else(|| anyhow::Error::new(ErrHashUnavailable))?;
+        let hashed = digest_of(self.Hash, signingString.as_bytes())?;
         // Verify the signature
         if ecdsaKey.verify_prehash(&hashed, r, s) {
             Ok(())
@@ -269,25 +267,19 @@ impl SigningMethod for SigningMethodECDSA {
             Some(k) => k,
             None => return Err(anyhow::Error::new(ErrInvalidKeyType)),
         };
-        if !self.Hash.Available() {
-            return Err(anyhow::Error::new(ErrHashUnavailable));
-        }
-        let hashed = self
-            .Hash
-            .Sum(signingString.as_bytes())
-            .ok_or_else(|| anyhow::Error::new(ErrHashUnavailable))?;
+        let hashed = digest_of(self.Hash, signingString.as_bytes())?;
         // r || s, each left padded to the curve size (the curve must match the method, like Go's CurveBits check).
         let raw: Vec<u8> = match ecdsaKey {
             EcdsaPrivateKey::P256(k) => {
-                let sig: p256::ecdsa::Signature = k.sign_prehash(&hashed).map_err(|e| anyhow!("{}", e))?;
+                let sig: p256::ecdsa::Signature = k.sign_prehash(&hashed).map_err(sign_err)?;
                 sig.to_bytes().to_vec()
             }
             EcdsaPrivateKey::P384(k) => {
-                let sig: p384::ecdsa::Signature = k.sign_prehash(&hashed).map_err(|e| anyhow!("{}", e))?;
+                let sig: p384::ecdsa::Signature = k.sign_prehash(&hashed).map_err(sign_err)?;
                 sig.to_bytes().to_vec()
             }
             EcdsaPrivateKey::P521(k) => {
-                let sig: p521::ecdsa::Signature = k.sign_prehash(&hashed).map_err(|e| anyhow!("{}", e))?;
+                let sig: p521::ecdsa::Signature = k.sign_prehash(&hashed).map_err(sign_err)?;
                 sig.to_bytes().to_vec()
             }
         };

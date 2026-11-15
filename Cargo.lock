@@ -5066,6 +5066,7 @@ dependencies = [
  "rustls 0.23.46",
  "rustls-native-certs 0.8.5",
  "rustls-pemfile",
+ "s3lite-auth",
  "s3lite-gostd",
  "s3lite-kernel",
  "s3lite-s3client",
@@ -5099,6 +5100,36 @@ dependencies = [
  "x509-parser 0.16.0",
  "xxhash-rust",
  "zstd",
+]
+
+[[package]]
+name = "s3lite-auth"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "bytes",
+ "chrono",
+ "digest 0.10.7",
+ "ed25519-dalek 2.2.0",
+ "hex",
+ "hmac 0.12.1",
+ "once_cell",
+ "p256 0.13.2",
+ "p384 0.13.1",
+ "p521 0.13.3",
+ "parking_lot 0.12.5",
+ "rand 0.8.8",
+ "rsa 0.9.10",
+ "s3lite-gostd",
+ "s3lite-kernel",
+ "s3lite-testkit",
+ "serde",
+ "serde_json",
+ "sha1 0.10.7",
+ "sha2 0.10.9",
+ "sha3 0.10.8",
+ "subtle",
 ]
 
 [[package]]
