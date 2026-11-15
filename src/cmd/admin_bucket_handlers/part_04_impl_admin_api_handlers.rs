@@ -372,7 +372,7 @@ impl adminAPIHandlers {
                             ..Default::default()
                         }).await {
                             if errors::Is(&err, &kes::ErrKeyNotFound) {
-                                rpt.SetStatus(bucket, fileName, Some(&errKMSKeyNotFound));
+                                rpt.SetStatus(bucket, fileName, Some(&anyhow::Error::new(EncryptionError::KMSKeyNotFound)));
                                 continue;
                             }
                             rpt.SetStatus(bucket, fileName, Some(&err));

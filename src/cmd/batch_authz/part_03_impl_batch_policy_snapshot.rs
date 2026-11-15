@@ -146,7 +146,7 @@ impl IAMSys {
             if let Some(sp) = p.claims.get(&*sessionPolicyNameExtracted) {
                 let s = match sp.as_str() {
                     Some(s) => s,
-                    None => return Err(errAuthentication.clone().into()),
+                    None => return Err(AuthTokenError::Authentication.into()),
                 };
                 let parsed = policy::ParseConfig(&mut std::io::Cursor::new(s.as_bytes()))?;
                 session = Some(parsed);

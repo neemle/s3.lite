@@ -26,26 +26,8 @@ use super::*;
  // net/http
  // net/http (http.Request)
 
-
-
-
-
-
-
-
-
-// AWS errors for invalid SSE-C requests.
-pub static errEncryptedObject: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("The object was stored using a form of SSE");
-pub static errInvalidSSEParameters: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("The SSE-C key for key-rotation is not correct"); // special access denied
-pub static errKMSNotConfigured: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("KMS not configured for a server side encrypted objects");
-pub static errKMSKeyNotFound: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("Unknown KMS key ID");
-pub static errKMSDefaultKeyAlreadyConfigured: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("A default encryption already exists on KMS");
 // Additional s3.lite errors for SSE-C requests.
-pub use s3lite_types::reloc::api_errors::errObjectTampered; // R8 (W3): the ErrObjectTampered text in s3lite-types needs it
-// error returned when invalid encryption parameters are specified
-pub static errInvalidEncryptionParameters: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("The encryption parameters are not applicable to this object");
-pub static errInvalidEncryptionParametersSSEC: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("SSE-C encryption parameters are not supported on this bucket");
-
+pub use s3lite_types::reloc::api_errors::errObjectTampered; 
 // SSECustomerKeySize is the size of valid client provided encryption keys in bytes.
 // Currently AWS supports only AES256. So the SSE-C key size is fixed to 32 bytes.
 pub const SSECustomerKeySize: usize = 32;
@@ -218,7 +200,7 @@ pub async fn rotateKeyWithTarget(ctx: impl crate::vendor::context::AsCtx, oldKey
     let mut objectKey = crypto::ObjectKey([0u8; 32]);
     if kindIs(kind, &crypto::S3) {
         if GlobalKMS.is_none() {
-            return Err(errKMSNotConfigured.clone_err());
+            return Err(anyhow::Error::new(EncryptionError::KMSNotConfigured));
         }
         let (keyID, kmsKey, sealedKey) = crypto::S3.ParseMetadata(metadata)?;
         let unsealKey = GlobalKMS
@@ -236,7 +218,7 @@ pub async fn rotateKeyWithTarget(ctx: impl crate::vendor::context::AsCtx, oldKey
         objectKey.Unseal(&unsealKey, &sealedKey, &crypto::S3.String(), bucket, object)?;
     } else if kindIs(kind, &crypto::S3KMS) {
         if GlobalKMS.is_none() {
-            return Err(errKMSNotConfigured.clone_err());
+            return Err(anyhow::Error::new(EncryptionError::KMSNotConfigured));
         }
         objectKey = crypto::S3KMS.UnsealObjectKey(GlobalKMS.as_ref().as_deref(), metadata, bucket, object).await?;
         if kindIs(targetKind, &crypto::S3KMS) && !replaceContext && cryptoCtx.len() == 0 {
@@ -248,7 +230,7 @@ pub async fn rotateKeyWithTarget(ctx: impl crate::vendor::context::AsCtx, oldKey
 
         if let Err(_) = objectKey.Unseal(oldKey, &sealedKey, &crypto::SSEC.String(), bucket, object) {
             if constantTimeEq(oldKey, newKey) {
-                return Err(errInvalidSSEParameters.clone_err()); // AWS returns special error for equal but invalid keys.
+                return Err(anyhow::Error::new(EncryptionError::InvalidSSEParameters)); // AWS returns special error for equal but invalid keys.
             }
             return Err(crypto::ErrInvalidCustomerKey.clone_err()); // To provide strict AWS S3 compatibility we return: access denied.
         }
@@ -309,7 +291,7 @@ pub async fn rotateKeyWithTarget(ctx: impl crate::vendor::context::AsCtx, oldKey
             Ok(g) => g,
             Err(err) => {
                 if errors::Is(&err, &kes::ErrKeyNotFound) {
-                    return Err(errKMSKeyNotFound.clone_err());
+                    return Err(anyhow::Error::new(EncryptionError::KMSKeyNotFound));
                 }
                 return Err(err);
             }
@@ -322,7 +304,31 @@ pub async fn rotateKeyWithTarget(ctx: impl crate::vendor::context::AsCtx, oldKey
         *metadata = crypto::S3KMS.CreateMetadata(Some(std::mem::take(metadata)), &genKey.KeyID, &genKey.Ciphertext, &sealedKey, &cryptoCtx);
         Ok(())
     } else {
-        Err(errInvalidEncryptionParameters.clone_err())
+        Err(anyhow::Error::new(EncryptionError::InvalidEncryptionParameters))
     }
 }
 pub use s3lite_types::reloc::misc::kmsKeyIDFromMetadata;
+
+// EncryptionError - server-side encryption request and key failures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum EncryptionError {
+    /// AWS errors for invalid SSE-C requests.
+    #[error("The object was stored using a form of SSE")]
+    EncryptedObject,
+    /// R8 (W3): the ErrObjectTampered text in s3lite-types needs it
+    /// error returned when invalid encryption parameters are specified
+    #[error("The encryption parameters are not applicable to this object")]
+    InvalidEncryptionParameters,
+    #[error("SSE-C encryption parameters are not supported on this bucket")]
+    InvalidEncryptionParametersSSEC,
+    #[error("The SSE-C key for key-rotation is not correct")]
+    InvalidSSEParameters,
+    #[error("A default encryption already exists on KMS")]
+    KMSDefaultKeyAlreadyConfigured,
+    #[error("Unknown KMS key ID")]
+    KMSKeyNotFound,
+    #[error("KMS not configured for a server side encrypted objects")]
+    KMSNotConfigured,
+}
+
+s3lite_gostd::typed_error_copy!(EncryptionError);

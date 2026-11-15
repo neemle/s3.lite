@@ -25,7 +25,7 @@ pub async fn newEncryptMetadata(ctx: &CancellationToken, kind: Option<&'static d
     let sealedKey: crypto::SealedKey;
     if kindIs(kind, &crypto::S3) {
         if GlobalKMS.is_none() {
-            return Err(errKMSNotConfigured.clone_err());
+            return Err(anyhow::Error::new(EncryptionError::KMSNotConfigured));
         }
         let key = GlobalKMS
             .as_ref()
@@ -44,7 +44,7 @@ pub async fn newEncryptMetadata(ctx: &CancellationToken, kind: Option<&'static d
         Ok(objectKey)
     } else if kindIs(kind, &crypto::S3KMS) {
         if GlobalKMS.is_none() {
-            return Err(errKMSNotConfigured.clone_err());
+            return Err(anyhow::Error::new(EncryptionError::KMSNotConfigured));
         }
 
         // If the context does not contain the bucket key
@@ -73,7 +73,7 @@ pub async fn newEncryptMetadata(ctx: &CancellationToken, kind: Option<&'static d
             Ok(k) => k,
             Err(err) => {
                 if errors::Is(&err, &kes::ErrKeyNotFound) {
-                    return Err(errKMSKeyNotFound.clone_err());
+                    return Err(anyhow::Error::new(EncryptionError::KMSKeyNotFound));
                 }
                 return Err(err);
             }
@@ -152,13 +152,13 @@ pub async fn decryptObjectMeta(key: &[u8], bucket: &str, object: &str, metadata:
     let (kind, _) = crypto::IsEncrypted(metadata);
     if kindIs(kind, &crypto::S3) {
         if GlobalKMS.is_none() {
-            return Err(errKMSNotConfigured.clone_err());
+            return Err(anyhow::Error::new(EncryptionError::KMSNotConfigured));
         }
         let objectKey = crypto::S3.UnsealObjectKey(GlobalKMS.as_ref().as_deref(), metadata, bucket, object).await?;
         Ok(objectKey.0[..].to_vec())
     } else if kindIs(kind, &crypto::S3KMS) {
         if GlobalKMS.is_none() {
-            return Err(errKMSNotConfigured.clone_err());
+            return Err(anyhow::Error::new(EncryptionError::KMSNotConfigured));
         }
         let objectKey = crypto::S3KMS.UnsealObjectKey(GlobalKMS.as_ref().as_deref(), metadata, bucket, object).await?;
         Ok(objectKey.0[..].to_vec())

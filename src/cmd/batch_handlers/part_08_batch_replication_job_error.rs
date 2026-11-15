@@ -271,7 +271,7 @@ impl BatchJobRequest {
             Ok(job) => job,
             Err(err) => {
                 if s3lite_errkit::has(&err, &ConfigError::NotFound) || isErrObjectNotFound(&err) {
-                    return Err(errNoSuchJob.clone().into());
+                    return Err(BatchError::NoSuchJob.into());
                 }
                 return Err(err);
             }
@@ -279,7 +279,7 @@ impl BatchJobRequest {
 
         if job.starts_with(b"SILO-BATCH") {
             if !job.starts_with(batchJobEnvelope.as_bytes()) {
-                return Err(Error::from(errInvalidBatchJobManifest.clone()).context(format!("{}: unsupported batch job envelope version", errInvalidBatchJobManifest)));
+                return Err(Error::from(BatchError::InvalidBatchJobManifest).context(format!("{}: unsupported batch job envelope version", BatchError::InvalidBatchJobManifest)));
             }
             job = job[batchJobEnvelope.len()..].to_vec();
         }
@@ -291,11 +291,11 @@ impl BatchJobRequest {
                 j.ctx = ctx0;
             }
             Err(err) => {
-                return Err(Error::from(errInvalidBatchJobManifest.clone()).context(format!("{}: {}", errInvalidBatchJobManifest, err)));
+                return Err(Error::from(BatchError::InvalidBatchJobManifest).context(format!("{}: {}", BatchError::InvalidBatchJobManifest, err)));
             }
         }
         if j.ID == "" {
-            return Err(Error::from(errInvalidBatchJobManifest.clone()).context(format!("{}: missing job ID", errInvalidBatchJobManifest)));
+            return Err(Error::from(BatchError::InvalidBatchJobManifest).context(format!("{}: missing job ID", BatchError::InvalidBatchJobManifest)));
         }
         Ok(())
     }

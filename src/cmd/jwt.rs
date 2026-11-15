@@ -20,13 +20,6 @@ pub const defaultJWTExpiry: Duration = Duration::from_secs(24 * 60 * 60);
 // Inter-node JWT token expiry is 100 years approx.
 pub const defaultInterNodeJWTExpiry: Duration = Duration::from_secs(100 * 365 * 24 * 60 * 60);
 
-pub static errInvalidAccessKeyID: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("The access key ID you provided does not exist in our records");
-pub static errAccessKeyDisabled: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("The access key you provided is disabled");
-pub static errAuthentication: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("Authentication failed, check your access credentials");
-pub static errNoAuthToken: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("JWT token missing");
-pub static errSkewedAuthTime: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("Skewed authentication date/time");
-pub static errMalformedAuth: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("Malformed authentication input");
-
 pub fn authenticateNode(accessKey: &str, secretKey: &str) -> Result<String> {
     let mut claims = xjwt::NewStandardClaims();
     claims.SetExpiry(std::time::SystemTime::now() + defaultInterNodeJWTExpiry);
@@ -38,7 +31,7 @@ pub fn authenticateNode(accessKey: &str, secretKey: &str) -> Result<String> {
 
 // metricsSigningKey - the secret a metrics bearer token has to be signed with: the root secret for the root access key,
 // else the (enabled, unexpired) credentials of the user the token names. A token that does not parse gets an error
-// here and the parser rejects it (the answer is errAuthentication either way).
+// here and the parser rejects it (the answer is AuthTokenError::Authentication either way).
 async fn metricsSigningKey(token: &str, req: &http::Request) -> Result<Vec<u8>> {
     let mut peek = xjwt::NewMapClaims();
     let mut buf = vec![0u8; xjwt::base64BufferSize];
@@ -50,31 +43,31 @@ async fn metricsSigningKey(token: &str, req: &http::Request) -> Result<Vec<u8>> 
     if accessKey == globalActiveCred.read().AccessKey {
         if !globalAPIConfig.permitRootAccess() {
             // if root access is disabled, fail this request.
-            return Err(errAccessKeyDisabled.into());
+            return Err(AuthTokenError::AccessKeyDisabled.into());
         }
         return Ok(globalActiveCred.read().SecretKey.clone().into_bytes());
     }
     let (u, ok) = globalIAMSys.GetUser(&req.Context(), &accessKey).await;
     if !ok {
         // Credentials will be invalid but for disabled return a different error in such a scenario.
-        return Err(if u.Credentials.Status == auth::AccountOff { errAccessKeyDisabled.into() } else { errInvalidAccessKeyID.into() });
+        return Err(if u.Credentials.Status == auth::AccountOff { AuthTokenError::AccessKeyDisabled.into() } else { AuthTokenError::InvalidAccessKeyID.into() });
     }
     let cred = u.Credentials;
     if cred.IsTemp() && cred.IsExpired() {
-        return Err(errInvalidAccessKeyID.into()); // expired credentials
+        return Err(AuthTokenError::InvalidAccessKeyID.into()); // expired credentials
     }
     Ok(cred.SecretKey.into_bytes())
 }
 
 // Check if the request is authenticated.
-// Returns nil if the request is authenticated. errNoAuthToken if token missing.
-// Returns errAuthentication for all other errors.
+// Returns nil if the request is authenticated. AuthTokenError::NoAuthToken if token missing.
+// Returns AuthTokenError::Authentication for all other errors.
 pub async fn metricsRequestAuthenticate(req: &http::Request) -> Result<(Option<xjwt::MapClaims>, Vec<String>, bool)> {
     let token = match jwtreq::AuthorizationHeaderExtractor.ExtractToken(req) {
         Ok(token) => token,
         Err(err) => {
             if jwtreq::is_ErrNoTokenInRequest(&err) {
-                return Err(errNoAuthToken.into());
+                return Err(AuthTokenError::NoAuthToken.into());
             }
             return Err(err);
         }
@@ -84,9 +77,9 @@ pub async fn metricsRequestAuthenticate(req: &http::Request) -> Result<(Option<x
     // key, and the callback hands its result over. The signature is still checked with that key.
     let lookedUp = parking_lot::Mutex::new(Some(metricsSigningKey(&token, req).await));
     if let Err(err) = xjwt::ParseWithClaims(&token, &mut claims, Some(&|_claims: &xjwt::MapClaims| -> Result<Vec<u8>> {
-        lookedUp.lock().take().unwrap_or_else(|| Err(errAuthentication.into()))
+        lookedUp.lock().take().unwrap_or_else(|| Err(AuthTokenError::Authentication.into()))
     })) {
-        return Err(errAuthentication.into());
+        return Err(AuthTokenError::Authentication.into());
     }
     let mut owner = true;
     let mut groups: Vec<String> = Vec::new();
@@ -94,13 +87,13 @@ pub async fn metricsRequestAuthenticate(req: &http::Request) -> Result<(Option<x
         // Check if the access key is part of users credentials.
         let (u, ok) = globalIAMSys.GetUser(&req.Context(), &claims.AccessKey).await;
         if !ok {
-            return Err(errInvalidAccessKeyID.into());
+            return Err(AuthTokenError::InvalidAccessKeyID.into());
         }
         let ucred = u.Credentials;
         // get embedded claims
         let (eclaims, s3Err) = checkClaimsFromToken(req, &ucred);
         if s3Err != ErrNone {
-            return Err(errAuthentication.into());
+            return Err(AuthTokenError::Authentication.into());
         }
 
         // maps.Copy(claims.MapClaims, eclaims)
@@ -110,7 +103,7 @@ pub async fn metricsRequestAuthenticate(req: &http::Request) -> Result<(Option<x
 
         // if root access is disabled, disable all its service accounts and temporary credentials.
         if ucred.ParentUser == globalActiveCred.read().AccessKey && !globalAPIConfig.permitRootAccess() {
-            return Err(errAccessKeyDisabled.into());
+            return Err(AuthTokenError::AccessKeyDisabled.into());
         }
 
         // Now check if we have a sessionPolicy.
@@ -130,3 +123,33 @@ pub async fn metricsRequestAuthenticate(req: &http::Request) -> Result<(Option<x
 pub fn newCachedAuthToken() -> Box<dyn Fn() -> String + Send + Sync> {
     Box::new(|| globalNodeAuthToken.read().clone())
 }
+
+// AuthTokenError - rejected internode/request credentials; the Display text travels in peer answers (`toStorageErr`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum AuthTokenError {
+    #[error("The access key ID you provided does not exist in our records")]
+    InvalidAccessKeyID,
+    #[error("The access key you provided is disabled")]
+    AccessKeyDisabled,
+    #[error("Authentication failed, check your access credentials")]
+    Authentication,
+    #[error("JWT token missing")]
+    NoAuthToken,
+    #[error("Skewed authentication date/time")]
+    SkewedAuthTime,
+    #[error("Malformed authentication input")]
+    MalformedAuth,
+}
+
+impl s3lite_errkit::WireCode for AuthTokenError {
+    const ALL: &'static [AuthTokenError] = &[
+        AuthTokenError::InvalidAccessKeyID,
+        AuthTokenError::AccessKeyDisabled,
+        AuthTokenError::Authentication,
+        AuthTokenError::NoAuthToken,
+        AuthTokenError::SkewedAuthTime,
+        AuthTokenError::MalformedAuth,
+    ];
+}
+
+s3lite_gostd::typed_error_copy!(AuthTokenError);

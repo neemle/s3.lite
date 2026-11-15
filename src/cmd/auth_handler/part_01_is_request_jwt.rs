@@ -251,11 +251,11 @@ pub fn getClaimsFromTokenWithSecret(token: &str, secret: &str) -> Result<xjwt::M
         Err(err) => {
             use subtle::ConstantTimeEq;
             if secret.as_bytes().ct_eq(globalActiveCred.read().SecretKey.as_bytes()).unwrap_u8() == 1 {
-                return Err(errAuthentication.clone().into());
+                return Err(AuthTokenError::Authentication.into());
             }
             match auth::ExtractClaims(token, &globalActiveCred.read().SecretKey) {
                 Ok(c) => c,
-                Err(err) => return Err(errAuthentication.clone().into()),
+                Err(err) => return Err(AuthTokenError::Authentication.into()),
             }
         }
     };
@@ -277,7 +277,7 @@ pub fn getClaimsFromTokenWithSecret(token: &str, secret: &str) -> Result<xjwt::M
                 // Base64 decoding fails, we should log to indicate
                 // something is malforming the request sent by client.
                 authNLogIf(&GlobalContext, anyhow::Error::from(err), &[logger::ErrorKind]);
-                return Err(errAuthentication.clone().into());
+                return Err(AuthTokenError::Authentication.into());
             }
         };
         claims.MapClaims.insert(sessionPolicyNameExtracted.to_string(), serde_json::Value::String(String::from_utf8_lossy(&spBytes).to_string()));
@@ -318,7 +318,7 @@ pub fn checkClaimsFromToken(r: &http::Request, cred: &auth::Credentials) -> (Opt
 
     // Expired credentials must return error right away.
     if cred.IsTemp() && cred.IsExpired() {
-        return (None, toAPIErrorCode(&r.Context(), errInvalidAccessKeyID.clone_err()));
+        return (None, toAPIErrorCode(&r.Context(), anyhow::Error::new(AuthTokenError::InvalidAccessKeyID)));
     }
     let mut secret = globalActiveCred.read().SecretKey.clone();
     if globalSiteReplicationSys.isEnabled() && cred.AccessKey != siteReplicatorSvcAcc {

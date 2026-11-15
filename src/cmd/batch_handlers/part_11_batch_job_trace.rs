@@ -174,7 +174,7 @@ impl batchJobMetrics {
             }
             let mut ri = batchJobInfo::default();
             if let Err(err) = ri.loadByPath(&ctx, objectAPI, &result.Item.Name).await {
-                if !errors::Is(&err, &errNoSuchJob) {
+                if !s3lite_errkit::has(&err, &BatchError::NoSuchJob) {
                     batchLogIf(&ctx, Some(&err), &[]);
                 }
                 continue;

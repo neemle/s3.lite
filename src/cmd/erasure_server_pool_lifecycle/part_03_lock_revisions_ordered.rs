@@ -142,12 +142,12 @@ impl lifecycleAllPools {
                 if self.events[i as usize].Action == lifecycle::DeleteVersionAction {
                     return Ok(());
                 }
-                return Err(errLifecycleNotApplicable.clone_err());
+                return Err(anyhow::Error::new(LifecycleError::LifecycleNotApplicable));
             }
             return Err(Error::new(VersionNotFound { Bucket: bucket.to_string(), Object: name, VersionID: opts.VersionID.clone(), ..Default::default() }));
         }
         if self.versions.len() > 0 {
-            return Err(errLifecycleNotApplicable.clone_err());
+            return Err(anyhow::Error::new(LifecycleError::LifecycleNotApplicable));
         }
         Err(Error::new(ObjectNotFound { Bucket: bucket.to_string(), Object: name, ..Default::default() }))
     }

@@ -280,12 +280,6 @@ impl std::fmt::Display for InvalidPart {
 }
 impl std::error::Error for InvalidPart {}
 
-// TODO(port): Go uses errors.New + %w wrapping; here the sentinels are plain anyhow
-// errors and the wrapped errors below carry "sentinel: description" as message.
-pub static errCompleteMultipartChecksumMismatch: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("complete multipart checksum mismatch");
-pub static errCompleteMultipartChecksumTypeMismatch: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("complete multipart checksum type mismatch");
-pub static errMissingPartChecksum: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("missing multipart part checksum");
-
 // completeMultipartChecksumMismatch reports an object checksum mismatch
 // detected while completing a multipart upload. It is distinct from
 // hash.ChecksumMismatch because AWS maps completion failures to BadDigest,
@@ -296,15 +290,15 @@ pub fn completeMultipartChecksumMismatch(algorithm: &str) -> Error {
     if algorithm != "" {
         description = format!("The {} you specified did not match the calculated checksum.", algorithm);
     }
-    anyhow!("{}: {}", *errCompleteMultipartChecksumMismatch, description)
+    anyhow!("{}: {}", MultipartChecksumError::CompleteMultipartChecksumMismatch, description)
 }
 
 // completeMultipartChecksumTypeMismatch reports an explicit checksum type that
 // differs from the type selected when the multipart upload was initiated.
 pub fn completeMultipartChecksumTypeMismatch(providedType: &str, expectedType: &str) -> Error {
     let description = format!("The checksum type {} does not match the multipart upload checksum type {}.", providedType, expectedType);
-    // fmt.Errorf("%w: %s", errCompleteMultipartChecksumTypeMismatch, description): the sentinel stays reachable (errors.Is)
-    anyhow::Error::new(sentinelWrap { msg: format!("{}: {}", *errCompleteMultipartChecksumTypeMismatch, description), err: errCompleteMultipartChecksumTypeMismatch.clone() })
+    // fmt.Errorf("%w: %s", MultipartChecksumError::CompleteMultipartChecksumTypeMismatch, description): the sentinel stays reachable (errors.Is)
+    anyhow::Error::new(sentinelWrap { msg: format!("{}: {}", MultipartChecksumError::CompleteMultipartChecksumTypeMismatch, description), err: anyhow::Error::new(MultipartChecksumError::CompleteMultipartChecksumTypeMismatch) })
 }
 
 // sentinelWrap is the error `fmt.Errorf("%w: %s", sentinel, description)` returns: shows `msg`, errors.Is finds the sentinel.
@@ -335,8 +329,8 @@ pub fn missingPartChecksum(algorithm: &str, partNumber: i32) -> Error {
         algorithm.to_lowercase(),
         partNumber
     );
-    // fmt.Errorf("%w: %s", errMissingPartChecksum, description): the sentinel stays reachable (errors.Is)
-    anyhow::Error::new(sentinelWrap { msg: format!("{}: {}", *errMissingPartChecksum, description), err: errMissingPartChecksum.clone() })
+    // fmt.Errorf("%w: %s", MultipartChecksumError::MissingPartChecksum, description): the sentinel stays reachable (errors.Is)
+    anyhow::Error::new(sentinelWrap { msg: format!("{}: {}", MultipartChecksumError::MissingPartChecksum, description), err: anyhow::Error::new(MultipartChecksumError::MissingPartChecksum) })
 }
 
 // PartTooSmall - error if part size is less than 5MB.
@@ -418,3 +412,18 @@ impl NotImplemented {
 impl std::fmt::Display for NotImplemented {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.Error()) }
 }
+
+// MultipartChecksumError - complete-multipart checksum failures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum MultipartChecksumError {
+    /// TODO(port): Go uses errors.New + %w wrapping; here the sentinels are plain anyhow
+    /// errors and the wrapped errors below carry "sentinel: description" as message.
+    #[error("complete multipart checksum mismatch")]
+    CompleteMultipartChecksumMismatch,
+    #[error("complete multipart checksum type mismatch")]
+    CompleteMultipartChecksumTypeMismatch,
+    #[error("missing multipart part checksum")]
+    MissingPartChecksum,
+}
+
+s3lite_gostd::typed_error_copy!(MultipartChecksumError);

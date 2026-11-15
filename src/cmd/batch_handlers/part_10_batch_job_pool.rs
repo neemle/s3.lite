@@ -227,12 +227,12 @@ impl BatchJobPool {
             }
             let mut req = BatchJobRequest::default();
             if let Err(err) = req.load(&ctx, &*j.objLayer, &result.Item.Name).await {
-                if !errors::Is(&err, &errNoSuchJob) {
+                if !s3lite_errkit::has(&err, &BatchError::NoSuchJob) {
                     batchLogIf(&ctx, Some(&err), &[]);
                     // Unsupported or malformed definitions cannot recover through
                     // another storage read. Keep them on disk for inspection, but
                     // do not let one prevent discovery and report cleanup finishing.
-                    if !errors::Is(&err, &errInvalidBatchJobManifest) {
+                    if !s3lite_errkit::has(&err, &BatchError::InvalidBatchJobManifest) {
                         incomplete = true;
                     }
                 }

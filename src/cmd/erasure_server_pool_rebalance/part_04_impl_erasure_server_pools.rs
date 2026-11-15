@@ -58,7 +58,7 @@ impl erasureServerPools {
                 match self.rebalMeta.read().as_ref() {
                     None => {
                         // No rebalance has run, e.g. a rebalance stop without one.
-                        return Err(errRebalanceNotStarted.clone_err());
+                        return Err(anyhow::Error::new(PoolOpError::RebalanceNotStarted));
                     }
                     Some(m) => {
                         r = m.clone();

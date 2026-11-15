@@ -151,7 +151,7 @@ impl erasureObjects {
     // readRestoreGeneration, patches only the restore fields onto exactly that
     // generation, keeping every other field and its ModTime, and writes it back
     // only to the drives that hold it. The caller holds the object lock. update
-    // edits the metadata in place, or returns an error, errRestoreUnchanged to
+    // edits the metadata in place, or returns an error, RestoreError::RestoreUnchanged to
     // write nothing; ongoing names the attempts whose ongoing marker the
     // generation holds. A failed read never removes the version, and a failed
     // write puts the generation it read back.
@@ -197,14 +197,14 @@ impl erasureObjects {
             if let Some(a) = a {
                 id = a.ID.clone();
                 if !a.targets(oi) {
-                    return Err(OwnedErr(&errRestoreUnchanged));
+                    return Err(OwnedErr(&RestoreError::RestoreUnchanged));
                 }
             }
             // Clear only this attempt's marker. Where drives disagree, another
             // attempt's marker may be the acknowledged one: leave that to it,
             // or to a later POST, which takes it over under the lock.
             if !ongoing.get(&id).copied().unwrap_or(false) || ongoing.len() != 1 {
-                return Err(OwnedErr(&errRestoreUnchanged));
+                return Err(OwnedErr(&RestoreError::RestoreUnchanged));
             }
             meta.remove(xhttp::AmzRestore);
             meta.remove(xhttp::AmzRestoreExpiryDays);
@@ -214,7 +214,7 @@ impl erasureObjects {
         }).await;
         match err {
             Some(err) => {
-                if errors::Is(&err, &errRestoreUnchanged) {
+                if s3lite_errkit::has(&err, &RestoreError::RestoreUnchanged) {
                     return Ok(());
                 }
                 Err(err)

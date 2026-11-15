@@ -27,7 +27,7 @@ impl erasureObjects {
     // DeleteObject - deletes an object, this call doesn't necessary reply
     // any error as it is not necessary for the handler to reply back a
     // response to the client request.
-    // TODO(port): Go returns objInfo alongside several error paths (e.g. `return goi, errLifecycleNotApplicable`); only the error is returned here.
+    // TODO(port): Go returns objInfo alongside several error paths (e.g. `return goi, LifecycleError::LifecycleNotApplicable`); only the error is returned here.
     pub async fn DeleteObject(&self, bucket: &str, object: &str, mut opts: ObjectOptions) -> Result<ObjectInfo> {
         if opts.DeleteAllVersions {
             return Err(errDeleteAllUnsupported.clone_err());
@@ -57,7 +57,7 @@ impl erasureObjects {
         // rules shall be rejected.
         if lc.is_none() && opts.Expiration.Expire {
             if !opts.Transition.ExpireRestored {
-                return Err(errLifecycleNotApplicable.clone_err());
+                return Err(anyhow::Error::new(LifecycleError::LifecycleNotApplicable));
             }
             if opts.VersionID != "" {
                 return Err(VersionNotFound {
@@ -105,7 +105,7 @@ impl erasureObjects {
                     }
                     if isErr {
                         if !opts.Transition.ExpireRestored {
-                            return Err(errLifecycleNotApplicable.clone_err());
+                            return Err(anyhow::Error::new(LifecycleError::LifecycleNotApplicable));
                         }
                         if goi.VersionID != "" {
                             return Err(VersionNotFound {
@@ -177,10 +177,10 @@ impl erasureObjects {
             let gen = self.readRestoreGeneration(&GlobalContext, bucket, object, &opts.VersionID).await;
             let gen = match gen {
                 Ok(g) if !g.split && !g.fi.Deleted && lc.is_some() => g,
-                _ => return Err(errLifecycleNotApplicable.clone_err()),
+                _ => return Err(anyhow::Error::new(LifecycleError::LifecycleNotApplicable)),
             };
             if !restoredCopyExpires(&GlobalContext, lc.as_ref().unwrap(), rcfg.clone(), replcfg.as_ref(), &gen.fi.ToObjectInfo(bucket, object, opts.Versioned || opts.VersionSuspended)).await {
-                return Err(errLifecycleNotApplicable.clone_err());
+                return Err(anyhow::Error::new(LifecycleError::LifecycleNotApplicable));
             }
         }
 
@@ -237,7 +237,7 @@ impl erasureObjects {
                 }
                 if isErr {
                     if !opts.Transition.ExpireRestored {
-                        return Err(errLifecycleNotApplicable.clone_err());
+                        return Err(anyhow::Error::new(LifecycleError::LifecycleNotApplicable));
                     }
                     if goi.VersionID != "" {
                         return Err(VersionNotFound {
@@ -254,7 +254,7 @@ impl erasureObjects {
                 }
             }
         } else if checkedExpiry && checkedExpiryRefused(lc.as_ref().unwrap(), &rcfg, &replcfg, &goi, &opts.Expiration.ApprovedProtection) {
-            return Err(errLifecycleNotApplicable.clone_err());
+            return Err(anyhow::Error::new(LifecycleError::LifecycleNotApplicable));
         }
 
         //  Determine whether to mark object deleted for replication

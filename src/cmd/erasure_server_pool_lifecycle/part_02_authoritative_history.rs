@@ -156,7 +156,7 @@ impl erasureServerPools {
             Ok(lc) => lc,
             Err(err) => {
                 if errors::Is(&err, &BucketLifecycleNotFound { Bucket: bucket.to_string(), ..Default::default() }) {
-                    return (Vec::new(), Vec::new(), Some(errLifecycleNotApplicable.clone_err()));
+                    return (Vec::new(), Vec::new(), Some(anyhow::Error::new(LifecycleError::LifecycleNotApplicable)));
                 }
                 return (Vec::new(), Vec::new(), Some(err));
             }
@@ -238,7 +238,7 @@ impl erasureServerPools {
             for older in &copies[newest..] {
                 let opts = older.ObjInfo.ToLifecycleOpts();
                 if e.IsObjectLocked(&opts) || e.IsPendingReplication(&opts) {
-                    return (Vec::new(), Vec::new(), Some(errLifecycleNotApplicable.clone_err()));
+                    return (Vec::new(), Vec::new(), Some(anyhow::Error::new(LifecycleError::LifecycleNotApplicable)));
                 }
             }
             copies.truncate(newest);
@@ -247,7 +247,7 @@ impl erasureServerPools {
                 // The copies must tell which protection is the newest, and no
                 // copy may carry replication state that the merge would drop.
                 if !lockRevisionsOrdered(&copies) || !replicationStatesAgree(&copies) {
-                    return (Vec::new(), Vec::new(), Some(errLifecycleNotApplicable.clone_err()));
+                    return (Vec::new(), Vec::new(), Some(anyhow::Error::new(LifecycleError::LifecycleNotApplicable)));
                 }
                 // Count the version once, but retain independently ordered lock
                 // and tag revisions, including explicit removals, from every copy.

@@ -46,7 +46,7 @@ impl batchJobInfo {
         let ri = self;
         let err = ri.load(ctx, api, job).await;
         if let Err(e) = &err {
-            if errors::Is(e, &errNoSuchJob) {
+            if s3lite_errkit::has(e, &BatchError::NoSuchJob) {
                 if job.Replicate.is_some() {
                     ri.Version = batchReplVersionV1 as i64;
                 } else if job.KeyRotate.is_some() {
@@ -93,7 +93,7 @@ impl batchJobInfo {
             Ok(d) => d,
             Err(err) => {
                 if s3lite_errkit::has(&err, &ConfigError::NotFound) || isErrObjectNotFound(&err) {
-                    return Err(errNoSuchJob.clone().into());
+                    return Err(BatchError::NoSuchJob.into());
                 }
                 return Err(err);
             }

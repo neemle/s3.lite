@@ -154,7 +154,7 @@ impl erasureServerPools {
             let stopFn = globalRebalanceMetrics.log(rebalanceMetricRebalanceBucket, poolIdx, &[bucket.clone()]);
             if let Err(err) = z.rebalanceBucket(ctx, &bucket, poolIdx).await {
                 stopFn(0, Some(&err));
-                if s3lite_errkit::has(&err, &PeerError::ServerNotInitialized) || errors::Is(&err, &errBucketMetadataNotInitialized) {
+                if s3lite_errkit::has(&err, &PeerError::ServerNotInitialized) || s3lite_errkit::has(&err, &BucketMetadataError::BucketMetadataNotInitialized) {
                     continue;
                 }
                 rebalanceLogIf(&GlobalContext, Some(&err), &[]);

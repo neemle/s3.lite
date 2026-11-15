@@ -85,13 +85,13 @@ pub fn ilmExpiryNotDone(err: Option<&Error>) -> (String, bool) {
     };
     if isErrObjectNotFound(err) || isErrVersionNotFound(err) {
         return ("".to_string(), false);
-    } else if crate::vendor::errors::Is(err, &errDeleteAllTiered) {
+    } else if s3lite_errkit::has(err, &DeleteAllError::DeleteAllTiered) {
         return (ilmIncompleteTierUnsupported.to_string(), true);
-    } else if crate::vendor::errors::Is(err, &errDeleteAllChanged) {
+    } else if s3lite_errkit::has(err, &DeleteAllError::DeleteAllChanged) {
         return (ilmIncompleteChanged.to_string(), true);
-    } else if crate::vendor::errors::Is(err, &errDeleteAllBudget) {
+    } else if s3lite_errkit::has(err, &DeleteAllError::DeleteAllBudget) {
         return (ilmIncompleteBudget.to_string(), true);
-    } else if crate::vendor::errors::Is(err, &errLifecycleNotApplicable) {
+    } else if s3lite_errkit::has(err, &LifecycleError::LifecycleNotApplicable) {
         return (ilmIncompleteNotApplicable.to_string(), true);
     }
     if err.downcast_ref::<ObjectLocked>().is_some() {

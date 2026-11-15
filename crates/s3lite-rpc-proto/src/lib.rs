@@ -21,8 +21,8 @@
 //! * [`cmd::peer_rest_common`]: `peerRESTVersion` (`"v39"`), `peerRESTVersionPrefix`, `peerRESTPrefix`
 //!   (`"/minio/peer"`), `peerRESTPath` (`"/minio/peer/v39"`), the `peerRESTMethod*` routes, the `peerREST*` query keys
 //!   (`peerRESTBucket` and `peerRESTListenBucket` are both `"bucket"`, as in Go) and `restartUpdateDelay` (250 ms).
-//! * [`cmd::lock_rest_server_common`]: the sentinel errors `errLockConflict` ("lock conflict"),
-//!   `errLockNotInitialized` ("lock not initialized") and `errLockNotFound` ("lock not found"); their texts travel to
+//! * [`cmd::lock_rest_server_common`]: the sentinel errors `LockError::Conflict` ("lock conflict"),
+//!   `LockError::NotInitialized` ("lock not initialized") and `LockError::NotFound` ("lock not found"); their texts travel to
 //!   the peer as error strings.
 //! * [`UsageMsgp`]: the codec seam for the usage-cache payload of the scanner messages. The two messages are generic
 //!   over the payload types (`nsScannerOptions<C>`, `nsScannerResp<E, C>`) because `dataUsageCache` / `dataUsageEntry`

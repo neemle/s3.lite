@@ -65,7 +65,7 @@ impl adminAPIHandlers {
             }
             let mut req = BatchJobRequest::default();
             if let Err(err) = req.load(&ctx, &objectAPI, &result.Item.Name).await {
-                if !errors::Is(&err, &errNoSuchJob) {
+                if !s3lite_errkit::has(&err, &BatchError::NoSuchJob) {
                     batchLogIf(&ctx, Some(&err), &[]);
                 }
                 continue;
@@ -133,7 +133,7 @@ impl adminAPIHandlers {
 
         let mut ri = batchJobInfo::default();
         if let Err(err) = ri.load(&ctx, &objectAPI, &req).await {
-            if !errors::Is(&err, &errNoSuchJob) {
+            if !s3lite_errkit::has(&err, &BatchError::NoSuchJob) {
                 batchLogIf(&ctx, Some(&err), &[]);
             }
             writeErrorResponseJSON(&ctx, w, toAPIError(&ctx, &err), &r.URL);
@@ -154,12 +154,6 @@ impl adminAPIHandlers {
     }
 }
 
-// Go `errors.New(..)` sentinels: SentinelErr matches by message through errors::Is, also after the error was re-wrapped
-// from a borrowed copy (a plain unit struct would only match while it is still the original typed value).
-pub static errNoSuchJob: errors::SentinelErr = errors::SentinelErr::new("no such job");
-
-pub static errInvalidBatchJobManifest: errors::SentinelErr = errors::SentinelErr::new("invalid batch job manifest");
-
 impl adminAPIHandlers {
     // DescribeBatchJob returns the currently active batch job definition
     pub async fn DescribeBatchJob(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
@@ -179,7 +173,7 @@ impl adminAPIHandlers {
 
         let mut req = BatchJobRequest::default();
         if let Err(err) = req.load(&ctx, &objectAPI, &pathJoin(&[batchJobPrefix, &jobID])).await {
-            if !errors::Is(&err, &errNoSuchJob) {
+            if !s3lite_errkit::has(&err, &BatchError::NoSuchJob) {
                 batchLogIf(&ctx, Some(&err), &[]);
             }
 
@@ -385,3 +379,16 @@ pub struct batchJobPoolState {
     pub jobOwners: HashMap<String, batchJobOwner>,
     pub discoveryDone: bool,
 }
+
+// BatchError - batch job lookup and manifest failures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum BatchError {
+    #[error("invalid batch job manifest")]
+    InvalidBatchJobManifest,
+    /// Go `errors.New(..)` sentinels: SentinelErr matches by message through errors::Is, also after the error was re-wrapped
+    /// from a borrowed copy (a plain unit struct would only match while it is still the original typed value).
+    #[error("no such job")]
+    NoSuchJob,
+}
+
+s3lite_gostd::typed_error_copy!(BatchError);

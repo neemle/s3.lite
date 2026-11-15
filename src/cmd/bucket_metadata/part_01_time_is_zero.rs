@@ -273,7 +273,7 @@ pub async fn loadBucketMetadataParse(ctx: &Context, objectAPI: &Arc<dyn ObjectLa
                         return Ok(migrated);
                     }
                     Err(lockErr) => {
-                        if !errors::Is(&lockErr, &errBucketMetadataMigrationLockUnavailable) {
+                        if !s3lite_errkit::has(&lockErr, &BucketMetadataError::BucketMetadataMigrationLockUnavailable) {
                             return Err(lockErr);
                         }
                         internalLogOnceIf(ctx, anyhow!("unable to persist bucket metadata migration for {}, using the legacy configuration in memory: {}", bucket, lockErr), &("bucket-metadata-migration-lock-".to_string() + bucket), &[]);
@@ -304,7 +304,7 @@ pub async fn loadBucketMetadataParse(ctx: &Context, objectAPI: &Arc<dyn ObjectLa
                 return Ok(migrated);
             }
             Err(lockErr) => {
-                if !errors::Is(&lockErr, &errBucketMetadataMigrationLockUnavailable) {
+                if !s3lite_errkit::has(&lockErr, &BucketMetadataError::BucketMetadataMigrationLockUnavailable) {
                     return Err(lockErr);
                 }
                 internalLogOnceIf(ctx, anyhow!("unable to persist encrypted bucket target metadata for {}, using the existing configuration in memory: {}", bucket, lockErr), &("bucket-metadata-migration-lock-".to_string() + bucket), &[]);
@@ -321,8 +321,8 @@ pub async fn loadBucketMetadataParseUnderLock(ctx: &Context, objectAPI: &Arc<dyn
     let (ctx, unlock) = match lockBucketMetadataWithTimeout(ctx, objectAPI, bucket, &bucketMetadataMigrationTimeout).await {
         Ok(v) => v,
         Err(err) => {
-            // TODO(port): Go wraps with %w: errors.Is(err, errBucketMetadataMigrationLockUnavailable) must hold
-            return Err(anyhow!("{}: {}", errBucketMetadataMigrationLockUnavailable.to_string(), err));
+            // TODO(port): Go wraps with %w: errors.Is(err, BucketMetadataError::BucketMetadataMigrationLockUnavailable) must hold
+            return Err(anyhow!("{}: {}", BucketMetadataError::BucketMetadataMigrationLockUnavailable.to_string(), err));
         }
     };
     let _unlock = scopeguard::guard(unlock, |u| u());
@@ -331,9 +331,19 @@ pub async fn loadBucketMetadataParseUnderLock(ctx: &Context, objectAPI: &Arc<dyn
 }
 
 pub static bucketMetadataMigrationTimeout: Lazy<Arc<dynamicTimeout>> = Lazy::new(|| newDynamicTimeout(Duration::from_secs(5), Duration::from_secs(1)));
-pub static errBucketMetadataMigrationLockUnavailable: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("bucket metadata migration lock unavailable");
 
 // loadBucketMetadata loads and migrates to bucket metadata.
 pub async fn loadBucketMetadata(ctx: &Context, objectAPI: &Arc<dyn ObjectLayer>, bucket: &str) -> Result<BucketMetadata> {
     loadBucketMetadataParse(ctx, objectAPI, bucket, true).await
 }
+
+// BucketMetadataError - the bucket metadata system cannot answer yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum BucketMetadataError {
+    #[error("bucket metadata migration lock unavailable")]
+    BucketMetadataMigrationLockUnavailable,
+    #[error("bucket metadata not initialized yet")]
+    BucketMetadataNotInitialized,
+}
+
+s3lite_gostd::typed_error_copy!(BucketMetadataError);

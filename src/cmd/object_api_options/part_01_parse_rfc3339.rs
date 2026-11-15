@@ -339,7 +339,7 @@ pub async fn putOpts(ctx: &Context, bucket: &str, object: &str, vid: &str, hdrs:
     // A caller-chosen version ID writes that version in place. Only trusted
     // replication may recreate a source version under its original ID.
     if vid != "" && !trustedReplication {
-        return Err(errAuthentication.clone_err());
+        return Err(anyhow::Error::new(AuthTokenError::Authentication));
     }
     if vid != "" && vid != nullVersionID {
         if let Err(_) = uuid::Uuid::parse_str(&vid) {

@@ -50,9 +50,9 @@ pub fn toAPIErrorCode(ctx: &Context, err: impl std::borrow::Borrow<Error>) -> AP
     // switch err { ... }
         if errors::Is(&err, &errMultipartListingIdentity) {
             apiErr = ErrMultipartListingIdentity;
-        } else if errors::Is(&err, &errCompleteMultipartChecksumMismatch) || errors::Is(&err, &errCompleteMultipartChecksumTypeMismatch) {
+        } else if s3lite_errkit::has(&err, &MultipartChecksumError::CompleteMultipartChecksumMismatch) || s3lite_errkit::has(&err, &MultipartChecksumError::CompleteMultipartChecksumTypeMismatch) {
             apiErr = ErrBadDigest;
-        } else if errors::Is(&err, &errMissingPartChecksum) {
+        } else if s3lite_errkit::has(&err, &MultipartChecksumError::MissingPartChecksum) {
             apiErr = ErrInvalidRequest;
         } else if s3lite_errkit::has(&err, &RequestError::InvalidArgument) {
             apiErr = ErrAdminInvalidArgument;
@@ -72,7 +72,7 @@ pub fn toAPIErrorCode(ctx: &Context, err: impl std::borrow::Borrow<Error>) -> AP
             apiErr = ErrAdminGroupNotEmpty;
         } else if s3lite_errkit::has(&err, &IamError::GroupNameContainsReservedChars) {
             apiErr = ErrAdminInvalidGroupName;
-        } else if errors::Is(&err, &errNoSuchJob) {
+        } else if s3lite_errkit::has(&err, &BatchError::NoSuchJob) {
             apiErr = ErrAdminNoSuchJob;
         } else if s3lite_errkit::has(&err, &IamError::NoPolicyToAttachOrDetach) {
             apiErr = ErrAdminPolicyChangeAlreadyApplied;
@@ -84,7 +84,7 @@ pub fn toAPIErrorCode(ctx: &Context, err: impl std::borrow::Borrow<Error>) -> AP
             apiErr = ErrEntityTooLarge;
         } else if s3lite_errkit::has(&err, &RequestError::DataTooSmall) {
             apiErr = ErrEntityTooSmall;
-        } else if errors::Is(&err, &errAuthentication) {
+        } else if s3lite_errkit::has(&err, &AuthTokenError::Authentication) {
             apiErr = ErrAccessDenied;
         } else if errors::Is(&err, &auth::ErrContainsReservedChars) {
             apiErr = ErrAdminInvalidAccessKey;
@@ -96,7 +96,7 @@ pub fn toAPIErrorCode(ctx: &Context, err: impl std::borrow::Borrow<Error>) -> AP
             apiErr = ErrAdminNoAccessKey;
         } else if errors::Is(&err, &auth::ErrNoSecretKeyWithAccessKey) {
             apiErr = ErrAdminNoSecretKey;
-        } else if errors::Is(&err, &errInvalidStorageClass) {
+        } else if s3lite_errkit::has(&err, &LifecycleError::InvalidStorageClass) {
             apiErr = ErrInvalidStorageClass;
         } else if s3lite_errkit::has(&err, &ErasureError::ReadQuorum) {
             apiErr = ErrSlowDownRead;
@@ -105,9 +105,9 @@ pub fn toAPIErrorCode(ctx: &Context, err: impl std::borrow::Borrow<Error>) -> AP
         } else if s3lite_errkit::has(&err, &StorageError::MaxVersionsExceeded) {
             apiErr = ErrMaxVersionsExceeded;
         // SSE errors
-        } else if errors::Is(&err, &errInvalidEncryptionParameters) {
+        } else if s3lite_errkit::has(&err, &EncryptionError::InvalidEncryptionParameters) {
             apiErr = ErrInvalidEncryptionParameters;
-        } else if errors::Is(&err, &errInvalidEncryptionParametersSSEC) {
+        } else if s3lite_errkit::has(&err, &EncryptionError::InvalidEncryptionParametersSSEC) {
             apiErr = ErrInvalidEncryptionParametersSSEC;
         } else if errors::Is(&err, &crypto::ErrInvalidEncryptionMethod) {
             apiErr = ErrInvalidEncryptionMethod;
@@ -123,19 +123,19 @@ pub fn toAPIErrorCode(ctx: &Context, err: impl std::borrow::Borrow<Error>) -> AP
             apiErr = ErrSSECustomerKeyMD5Mismatch;
         } else if errors::Is(&err, &errObjectTampered) {
             apiErr = ErrObjectTampered;
-        } else if errors::Is(&err, &errEncryptedObject) {
+        } else if s3lite_errkit::has(&err, &EncryptionError::EncryptedObject) {
             apiErr = ErrSSEEncryptedObject;
-        } else if errors::Is(&err, &errInvalidSSEParameters) {
+        } else if s3lite_errkit::has(&err, &EncryptionError::InvalidSSEParameters) {
             apiErr = ErrInvalidSSECustomerParameters;
         } else if errors::Is(&err, &crypto::ErrInvalidCustomerKey) || errors::Is(&err, &crypto::ErrSecretKeyMismatch) {
             apiErr = ErrAccessDenied; // no access without correct key
         } else if errors::Is(&err, &crypto::ErrIncompatibleEncryptionMethod) {
             apiErr = ErrIncompatibleEncryptionMethod;
-        } else if errors::Is(&err, &errKMSNotConfigured) {
+        } else if s3lite_errkit::has(&err, &EncryptionError::KMSNotConfigured) {
             apiErr = ErrKMSNotConfigured;
-        } else if errors::Is(&err, &errKMSKeyNotFound) {
+        } else if s3lite_errkit::has(&err, &EncryptionError::KMSKeyNotFound) {
             apiErr = ErrKMSKeyNotFoundException;
-        } else if errors::Is(&err, &errKMSDefaultKeyAlreadyConfigured) {
+        } else if s3lite_errkit::has(&err, &EncryptionError::KMSDefaultKeyAlreadyConfigured) {
             apiErr = ErrKMSDefaultKeyAlreadyConfigured;
         } else if errors::Is(&err, &context::Canceled) {
             apiErr = ErrClientDisconnected;
@@ -157,7 +157,7 @@ pub fn toAPIErrorCode(ctx: &Context, err: impl std::borrow::Borrow<Error>) -> AP
             apiErr = ErrExcessData;
         } else if s3lite_errkit::has(&err, &PeerError::ServerNotInitialized) {
             apiErr = ErrServerNotInitialized;
-        } else if errors::Is(&err, &errBucketMetadataNotInitialized) {
+        } else if s3lite_errkit::has(&err, &BucketMetadataError::BucketMetadataNotInitialized) {
             apiErr = ErrBucketMetadataNotInitialized;
         } else if errors::Is(&err, &hash::ErrInvalidChecksum) {
             apiErr = ErrInvalidChecksum;

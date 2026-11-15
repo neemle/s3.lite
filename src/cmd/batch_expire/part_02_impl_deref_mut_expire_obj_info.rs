@@ -224,15 +224,15 @@ impl BatchJobExpire {
                 Err(err) => {
                     if isBatchJobStopped(&err) {
                         return Err(err);
-                    } else if errorsIs(&err, &errDeleteAllChanged) {
+                    } else if errorsIs(&err, &DeleteAllError::DeleteAllChanged) {
                         // Changed since the walk matched it: not expired.
                         return Ok(());
-                    } else if isErrObjectLocked(&err) || errorsIs(&err, &errDeleteAllTiered) {
+                    } else if isErrObjectLocked(&err) || errorsIs(&err, &DeleteAllError::DeleteAllTiered) {
                         // Refused as a whole: nothing removed, not retried and not a
                         // failure. A later run of the job checks the key again.
                         res.keysRefused += 1;
                         return Ok(());
-                    } else if errorsIs(&err, &errDeleteAllBudget) && purge.Removed > 0 {
+                    } else if errorsIs(&err, &DeleteAllError::DeleteAllBudget) && purge.Removed > 0 {
                         // progress
                         continue;
                     }

@@ -105,7 +105,7 @@ impl objectAPIHandlers {
 
         if crypto::Requested(&r.Header) {
             if crypto::SSECopy.IsRequested(&r.Header) {
-                writeErrorResponse(&ctx, w, toAPIError(&ctx, &errInvalidEncryptionParameters.clone_err()), &r.URL);
+                writeErrorResponse(&ctx, w, toAPIError(&ctx, &anyhow::Error::new(EncryptionError::InvalidEncryptionParameters)), &r.URL);
                 return;
             }
 

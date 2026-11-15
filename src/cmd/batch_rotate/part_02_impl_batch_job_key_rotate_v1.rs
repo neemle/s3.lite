@@ -59,11 +59,11 @@ impl BatchJobKeyRotateV1 {
         let sseS3 = crypto::S3.IsEncrypted(&objInfo.UserDefined);
         if !sseKMS && !sseS3 {
             // neither sse-s3 nor sse-kms disallowed
-            return Err(errInvalidEncryptionParameters.clone().into());
+            return Err(EncryptionError::InvalidEncryptionParameters.into());
         }
         if sseKMS && r.Encryption.Type == sses3 {
             // previously encrypted with sse-kms, now sse-s3 disallowed
-            return Err(errInvalidEncryptionParameters.clone().into());
+            return Err(EncryptionError::InvalidEncryptionParameters.into());
         }
         let versioned = globalBucketVersioningSys.PrefixEnabled(&srcBucket, &srcObject).await;
         let versionSuspended = globalBucketVersioningSys.PrefixSuspended(&srcBucket, &srcObject).await;

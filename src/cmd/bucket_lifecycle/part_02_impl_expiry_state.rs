@@ -367,20 +367,19 @@ impl transitionState {
     }
 }
 
-pub static errInvalidStorageClass: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("invalid storage class");
 
 pub async fn validateTransitionTier(lc: &lifecycle::Lifecycle) -> Result<()> {
     for rule in lc.Rules.iter() {
         if rule.Transition.StorageClass != "" {
             let valid = globalTierConfigMgr.IsTierValid(&rule.Transition.StorageClass);
             if !valid {
-                return Err(anyhow!("invalid storage class"));
+                return Err(LifecycleError::InvalidStorageClass.into());
             }
         }
         if rule.NoncurrentVersionTransition.StorageClass != "" {
             let valid = globalTierConfigMgr.IsTierValid(&rule.NoncurrentVersionTransition.StorageClass);
             if !valid {
-                return Err(anyhow!("invalid storage class"));
+                return Err(LifecycleError::InvalidStorageClass.into());
             }
         }
     }

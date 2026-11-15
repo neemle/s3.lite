@@ -395,11 +395,11 @@ pub fn decodeBatchSessionPolicy(claims: &mut HashMap<String, serde_json::Value>)
     };
     let s = match sp.as_str() {
         Some(s) => s.to_string(),
-        None => return Err(errAuthentication.clone().into()),
+        None => return Err(AuthTokenError::Authentication.into()),
     };
     let b = match base64::engine::general_purpose::STANDARD.decode(&s) {
         Ok(b) => b,
-        Err(err) => return Err(errAuthentication.clone().into()),
+        Err(err) => return Err(AuthTokenError::Authentication.into()),
     };
     claims.insert(sessionPolicyNameExtracted.to_string(), serde_json::Value::String(String::from_utf8_lossy(&b).to_string()));
     Ok(())

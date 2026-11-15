@@ -409,7 +409,7 @@ impl objectAPIHandlers {
         // explicit public SSE header alongside a source seal must not re-encrypt.
         if !rawSSECReplica && crypto::Requested(&r.Header) {
             if crypto::SSECopy.IsRequested(&r.Header) {
-                writeErrorResponse(&ctx, w, toAPIError(&ctx, errInvalidEncryptionParameters.clone_err()), &r.URL);
+                writeErrorResponse(&ctx, w, toAPIError(&ctx, anyhow::Error::new(EncryptionError::InvalidEncryptionParameters)), &r.URL);
                 return;
             }
 

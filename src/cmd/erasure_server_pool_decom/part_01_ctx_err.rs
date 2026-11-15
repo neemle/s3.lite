@@ -353,6 +353,3 @@ impl poolMeta {
     }
 }
 
-pub static errDecommissionAlreadyRunning: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("decommission is already in progress");
-pub static errDecommissionComplete: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("decommission is complete, please remove the servers from command-line");
-pub static errDecommissionNotStarted: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("decommission is not in progress");

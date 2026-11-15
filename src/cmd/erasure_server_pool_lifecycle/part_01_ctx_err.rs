@@ -15,19 +15,10 @@ use super::*;
 
  // Go stdlib errors: Is
 
-
-
-
-
-
-
-
-
 // Go ctx.Err(): the context here is a CancellationToken
 pub(super) fn ctx_Err(ctx: &Context) -> Option<Error> {
     ctx.Err()
 }
-
 
 // time.Time.IsZero(): year 1, Jan 1 00:00:00 UTC
 pub(super) fn time_IsZero(t: &crate::domain::kernel::gotime::Time) -> bool {
@@ -38,10 +29,6 @@ pub(super) fn time_IsZero(t: &crate::domain::kernel::gotime::Time) -> bool {
 pub(super) fn time_Zero() -> crate::domain::kernel::gotime::Time {
     crate::domain::kernel::gotime::Time(DateTime::<Utc>::from_timestamp(-62135596800, 0).unwrap())
 }
-
-// An ordinary ILM rejection is not evidence that the version is absent. In
-// particular it must not acknowledge a pending replication purge.
-pub static errLifecycleNotApplicable: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("lifecycle expiry no longer applies");
 
 // ILM decides on the versions of an object that one pool holds: the scanner
 // and the drive heal read the drives of one set, decommission and rebalance
@@ -314,3 +301,16 @@ pub fn versionRevision(ver: &xlMetaV2ShallowVersion, metaV: u8) -> revisionKey {
     key.digest.copy_from_slice(&h.clone().finalize());
     key
 }
+
+// LifecycleError - a lifecycle action that does not apply.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum LifecycleError {
+    /// An ordinary ILM rejection is not evidence that the version is absent. In
+    /// particular it must not acknowledge a pending replication purge.
+    #[error("lifecycle expiry no longer applies")]
+    LifecycleNotApplicable,
+    #[error("invalid storage class")]
+    InvalidStorageClass,
+}
+
+s3lite_gostd::typed_error_copy!(LifecycleError);

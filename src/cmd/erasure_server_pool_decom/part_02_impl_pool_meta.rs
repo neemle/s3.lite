@@ -28,7 +28,7 @@ impl poolMeta {
             !self.Pools[idx].Decommission.as_ref().unwrap().Complete &&
             !self.Pools[idx].Decommission.as_ref().unwrap().Failed &&
             !self.Pools[idx].Decommission.as_ref().unwrap().Canceled {
-            return Err(errDecommissionAlreadyRunning.clone_err());
+            return Err(anyhow::Error::new(PoolOpError::DecommissionAlreadyRunning));
         }
 
         let now = UTCNow();
@@ -291,7 +291,7 @@ impl erasureServerPools {
                 }
                 loop {
                     if let Err(err) = z.Decommission(&ctx, &poolIndices).await {
-                        if errors::Is(&err, &errDecommissionAlreadyRunning) {
+                        if s3lite_errkit::has(&err, &PoolOpError::DecommissionAlreadyRunning) {
                             // A previous decommission running found restart it.
                             for idx in &poolIndices {
                                 z.doDecommissionInRoutine(&ctx, *idx as usize).await;

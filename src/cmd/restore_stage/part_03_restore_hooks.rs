@@ -84,7 +84,7 @@ impl erasureObjects {
 // tier rather than from the version, and the clear checks the marker's owner
 // and finds nothing to do for a version that is gone, so it runs then too.
 pub fn restoreAbandon(err: Error, h: &restoreHooks) -> Result<()> {
-    if errors::Is(&err, &errRestoreSuperseded) {
+    if s3lite_errkit::has(&err, &RestoreError::RestoreSuperseded) {
         return Err(err);
     }
     if let Some(clear) = &h.clear {
@@ -320,7 +320,7 @@ impl erasureServerPools {
                         };
                     }
                     if got != idx {
-                        return Err(OwnedErr(&errRestoreMoved));
+                        return Err(OwnedErr(&RestoreError::RestoreMoved));
                     }
                     Ok(())
                 })

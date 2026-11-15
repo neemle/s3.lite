@@ -178,15 +178,15 @@ pub async fn authenticateSSHConnection(c: &dyn ssh::ConnMetadata, key: Option<Ar
     if globalSFTPTrustedCAPubkey.read().is_some() && pass.is_none() {
         let err = validateClientKeyIsTrusted(c, key.clone().unwrap());
         if err.is_err() {
-            return Err(errAuthentication.clone().into());
+            return Err(AuthTokenError::Authentication.into());
         }
     } else {
         // Temporary credentials are not allowed.
         if ui.Credentials.IsTemp() {
-            return Err(errAuthentication.clone().into());
+            return Err(AuthTokenError::Authentication.into());
         }
         if subtle_ConstantTimeCompare(ui.Credentials.SecretKey.as_bytes(), pass.unwrap_or(&[])) != 1 {
-            return Err(errAuthentication.clone().into());
+            return Err(AuthTokenError::Authentication.into());
         }
     }
 
@@ -210,14 +210,14 @@ pub async fn processLDAPAuthentication(key: Option<Arc<dyn ssh::PublicKey>>, pas
     let mut targetGroups: Vec<String> = Vec::new();
 
     if pass.is_none() && key.is_none() {
-        return Err(errAuthentication.clone().into());
+        return Err(AuthTokenError::Authentication.into());
     }
 
     if let Some(pass) = pass {
         match globalIAMSys.read().clone().unwrap().getServiceAccount(&context::Background(), user).await {
             Ok((sa, _)) => {
                 if subtle_ConstantTimeCompare(sa.Credentials.SecretKey.as_bytes(), pass) != 1 {
-                    return Err(errAuthentication.clone().into());
+                    return Err(AuthTokenError::Authentication.into());
                 }
 
                 return Ok(Arc::new(ssh::Permissions {
@@ -270,7 +270,7 @@ pub async fn processLDAPAuthentication(key: Option<Arc<dyn ssh::PublicKey>>, pas
             };
 
             if subtle_ConstantTimeCompare(&key2.Marshal(), &key.as_ref().unwrap().Marshal()) != 1 {
-                return Err(errAuthentication.clone().into());
+                return Err(AuthTokenError::Authentication.into());
             }
         }
         // Save each attribute to claims.
@@ -281,7 +281,7 @@ pub async fn processLDAPAuthentication(key: Option<Arc<dyn ssh::PublicKey>>, pas
         // If a key was provided, we expect the user to have an sshPublicKey
         // attribute.
         if !claims.contains_key(&format!("{}{}", ldapAttribPrefix, "sshPublicKey")) {
-            return Err(errAuthentication.clone().into());
+            return Err(AuthTokenError::Authentication.into());
         }
     }
 

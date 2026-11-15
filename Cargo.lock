@@ -5689,12 +5689,14 @@ version = "0.0.1"
 dependencies = [
  "anyhow",
  "const_format",
+ "s3lite-errkit",
  "s3lite-gostd",
  "s3lite-kernel",
  "s3lite-testkit",
  "s3lite-types",
  "serde",
  "serde_json",
+ "thiserror 1.0.69",
 ]
 
 [[package]]

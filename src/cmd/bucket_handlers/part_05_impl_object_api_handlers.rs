@@ -458,7 +458,7 @@ impl objectAPIHandlers {
         let mut fanOutOpts = fanOutOptions { Checksum: checksum.clone(), ..Default::default() };
         if crypto::Requested(&formValues) {
             if crypto::SSECopy.IsRequested(&r.Header) {
-                writeErrorResponse(&ctx, w, toAPIError(&ctx, OwnedErr(&errInvalidEncryptionParameters)), &r.URL);
+                writeErrorResponse(&ctx, w, toAPIError(&ctx, OwnedErr(&EncryptionError::InvalidEncryptionParameters)), &r.URL);
                 return;
             }
 

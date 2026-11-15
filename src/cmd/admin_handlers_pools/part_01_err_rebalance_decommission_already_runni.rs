@@ -15,12 +15,6 @@ use super::*;
 
  // net/http (http.Request); w is `&mut dyn xhttp::ResponseWriter`
 
-
-
-
-pub static errRebalanceDecommissionAlreadyRunning: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("Rebalance cannot be started, decommission is already in progress");
-pub static errDecommissionRebalanceAlreadyRunning: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("Decommission cannot be started, rebalance is already in progress");
-
 impl adminAPIHandlers {
     pub async fn StartDecommission(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = r.Context();
@@ -46,7 +40,7 @@ impl adminAPIHandlers {
         let z = z.unwrap();
 
         if z.IsDecommissionRunning() {
-            writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, errDecommissionAlreadyRunning.clone_err()), &r.URL);
+            writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, anyhow::Error::new(PoolOpError::DecommissionAlreadyRunning)), &r.URL);
             return;
         }
 
@@ -293,7 +287,7 @@ impl adminAPIHandlers {
         let pools = pools.unwrap();
 
         if pools.IsDecommissionRunning() {
-            writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, errRebalanceDecommissionAlreadyRunning.clone_err()), &r.URL);
+            writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, anyhow::Error::new(PoolOpError::RebalanceDecommissionAlreadyRunning)), &r.URL);
             return;
         }
 
@@ -376,7 +370,7 @@ impl adminAPIHandlers {
         let rs = match rebalanceStatus(&ctx, pools).await {
             Ok(rs) => rs,
             Err(err) => {
-                if errors::Is(&err, &errRebalanceNotStarted) || s3lite_errkit::has(&err, &ConfigError::NotFound) {
+                if s3lite_errkit::has(&err, &PoolOpError::RebalanceNotStarted) || s3lite_errkit::has(&err, &ConfigError::NotFound) {
                     writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrAdminRebalanceNotStarted), &r.URL);
                     return;
                 }
@@ -392,3 +386,22 @@ impl adminAPIHandlers {
         }
     }
 }
+
+// PoolOpError - why a decommission or rebalance request is refused or stops.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum PoolOpError {
+    #[error("Decommission cannot be started, rebalance is already in progress")]
+    DecommissionRebalanceAlreadyRunning,
+    #[error("Rebalance cannot be started, decommission is already in progress")]
+    RebalanceDecommissionAlreadyRunning,
+    #[error("decommission is already in progress")]
+    DecommissionAlreadyRunning,
+    #[error("decommission is complete, please remove the servers from command-line")]
+    DecommissionComplete,
+    #[error("decommission is not in progress")]
+    DecommissionNotStarted,
+    #[error("rebalance not started")]
+    RebalanceNotStarted,
+}
+
+s3lite_gostd::typed_error_copy!(PoolOpError);

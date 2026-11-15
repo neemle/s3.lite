@@ -210,7 +210,7 @@ impl BucketMetadataSys {
     // metadata is already resident in memory. It runs before authentication for
     // every Origin-bearing request with a client-supplied path segment, so it
     // never loads or caches metadata. A non-resident name gets no CORS answer
-    // (errBucketMetadataNotInitialized) while startup loading is still running,
+    // (BucketMetadataError::BucketMetadataNotInitialized) while startup loading is still running,
     // and afterwards when it is a real bucket whose metadata failed to load: a
     // presigned URL is authenticated on its own, so the bucket's CORS document is
     // the only origin boundary a browser enforces for it. Any other non-resident
@@ -227,7 +227,7 @@ impl BucketMetadataSys {
         drop(sys);
         if meta.is_none() {
             if !initialized || failed {
-                return Err(errBucketMetadataNotInitialized.clone().into());
+                return Err(BucketMetadataError::BucketMetadataNotInitialized.into());
             }
             return Err(ConfigError::NotFound.into());
         }
@@ -351,4 +351,3 @@ impl BucketMetadataSys {
     }
 }
 
-pub static errBucketMetadataNotInitialized: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("bucket metadata not initialized yet");

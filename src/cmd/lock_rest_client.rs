@@ -44,7 +44,7 @@ impl lockRESTClient {
                 // no error
             }
             dsync::RespLockNotInitialized => {
-                err = Err(errLockNotInitialized.into());
+                err = Err(LockError::NotInitialized.into());
             }
             _ => {
                 err = Err(anyhow!("{}", r.Err));

@@ -165,7 +165,7 @@ impl objectAPIHandlers {
             let status = match objectAPI.restoreRequest(&GlobalContext, ObjectRef::new(&bucket, &object), statusOpts, objInfo.clone()).await {
                 Ok(s) => s,
                 Err(err) => {
-                    if errors::Is(&err, &errRestoreInProgress) {
+                    if s3lite_errkit::has(&err, &RestoreError::RestoreInProgress) {
                         writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrObjectRestoreAlreadyInProgress), &r.URL);
                         return;
                     }

@@ -46,7 +46,7 @@ impl ftpDriver {
                 let (lookupResult, targetGroups) = globalIAMSys.LDAPConfig.read().LookupUserDN(&ctx.Sess.LoginUser())?;
                 let ldapPolicies = globalIAMSys.PolicyDBGet(&lookupResult.NormDN, &targetGroups).await?;
                 if ldapPolicies.len() == 0 {
-                    return Err(errAuthentication.clone().into());
+                    return Err(AuthTokenError::Authentication.into());
                 }
                 let expiryDur = globalIAMSys.LDAPConfig.read().GetExpiryDuration("")?;
                 let mut claims: serde_json::Map<String, serde_json::Value> = serde_json::Map::new();
@@ -113,7 +113,7 @@ impl ftpDriver {
 
         if ui.Credentials.IsTemp() {
             // Temporary credentials are not allowed.
-            return Err(errAuthentication.clone().into());
+            return Err(AuthTokenError::Authentication.into());
         }
 
         s3_client::New(&driver.endpoint, s3_client::Options {

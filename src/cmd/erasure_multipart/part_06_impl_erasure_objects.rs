@@ -492,10 +492,10 @@ impl erasureObjects {
                         let gres = getObjectInfo(GlobalContext.clone(), bucket.to_string(), object.to_string(), gopts).await;
                         match gres {
                             Ok(_) => {
-                                return Err(toObjectErr(errAuthentication.clone_err(), &[bucket, object]));
+                                return Err(toObjectErr(anyhow::Error::new(AuthTokenError::Authentication), &[bucket, object]));
                             }
                             Err(gerr) if isErrMethodNotAllowed(&gerr) => {
-                                return Err(toObjectErr(errAuthentication.clone_err(), &[bucket, object]));
+                                return Err(toObjectErr(anyhow::Error::new(AuthTokenError::Authentication), &[bucket, object]));
                             }
                             Err(gerr) if isErrVersionNotFound(&gerr) || isErrObjectNotFound(&gerr) => {}
                             Err(gerr) => {

@@ -55,7 +55,7 @@ impl BucketMetadataSys {
                 Err(err) => {
                     if !self.Initialized() {
                         // bucket metadata not yet initialized
-                        return (newBucketMetadata(bucket), Some(errBucketMetadataNotInitialized.into()));
+                        return (newBucketMetadata(bucket), Some(BucketMetadataError::BucketMetadataNotInitialized.into()));
                     }
                     (newBucketMetadata(bucket), Some(err))
                 }

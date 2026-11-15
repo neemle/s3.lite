@@ -12,8 +12,6 @@ use super::*;
 
  // github.com/google/uuid
 
-
-
 // The version that POST marks ongoing names the native restore attempt that
 // owns the marker. Clients cannot set it: requests with reserved metadata are
 // refused, and it is never extracted from headers.
@@ -36,14 +34,6 @@ pub const restoreCleanupTimeout: Duration = Duration::from_secs(60);
 pub static restoreRecoveryDelays: Lazy<Vec<Duration>> = Lazy::new(|| {
     vec![Duration::ZERO, Duration::from_millis(100), Duration::from_secs(1), Duration::from_secs(5), Duration::from_secs(30), Duration::from_secs(2 * 60)]
 });
-
-// errRestoreSuperseded: the version no longer belongs to this attempt.
-// The attempt must not rehydrate, complete or reset anything.
-pub static errRestoreSuperseded: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("restore attempt superseded");
-// errRestoreInProgress: a restore holds the restore lock of the version.
-pub static errRestoreInProgress: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("restore already in progress");
-// errRestoreUnchanged: a restore status update found nothing to write.
-pub static errRestoreUnchanged: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("restore status unchanged");
 
 // restoreResetError marks a failed restore that may have left its ongoing
 // marker behind. The pools layer hands it to recoverRestoreStatus.
@@ -239,3 +229,28 @@ pub(super) struct revision {
     pub(super) metaV: u8,
     pub(super) count: usize,
 }
+
+// RestoreError - outcomes of a restore attempt that is not a plain success.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum RestoreError {
+    /// RestoreError::RestoreInProgress: a restore holds the restore lock of the version.
+    #[error("restore already in progress")]
+    RestoreInProgress,
+    /// RestoreError::RestoreSuperseded: the version no longer belongs to this attempt.
+    /// The attempt must not rehydrate, complete or reset anything.
+    #[error("restore attempt superseded")]
+    RestoreSuperseded,
+    /// RestoreError::RestoreUnchanged: a restore status update found nothing to write.
+    #[error("restore status unchanged")]
+    RestoreUnchanged,
+    /// RestoreError::RestoreMoved: the version moved to another pool after the restore
+    /// staged its copy in this one.
+    #[error("restored version moved to another pool")]
+    RestoreMoved,
+    /// RestoreError::RestoreNotConverged: a publication that reached some drives but not
+    /// a write quorum could not be brought back to the unrestored version yet.
+    #[error("restore publication did not converge")]
+    RestoreNotConverged,
+}
+
+s3lite_gostd::typed_error_copy!(RestoreError);

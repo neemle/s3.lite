@@ -44,12 +44,12 @@ pub fn toAPIError(ctx: &Context, err: impl std::borrow::Borrow<Error>) -> APIErr
     // TODO(port): `if err == nil { return noError }` -- err is never nil in Rust
 
     let mut apiErr = errorCodes.ToAPIErr(toAPIErrorCode(ctx, err));
-    if errors::Is(err, &errCompleteMultipartChecksumMismatch) {
-        apiErr.Description = err.to_string().trim_start_matches(&format!("{}: ", errCompleteMultipartChecksumMismatch.to_string())).to_string();
-    } else if errors::Is(err, &errCompleteMultipartChecksumTypeMismatch) {
-        apiErr.Description = err.to_string().trim_start_matches(&format!("{}: ", errCompleteMultipartChecksumTypeMismatch.to_string())).to_string();
-    } else if errors::Is(err, &errMissingPartChecksum) {
-        apiErr.Description = err.to_string().trim_start_matches(&format!("{}: ", errMissingPartChecksum.to_string())).to_string();
+    if s3lite_errkit::has(err, &MultipartChecksumError::CompleteMultipartChecksumMismatch) {
+        apiErr.Description = err.to_string().trim_start_matches(&format!("{}: ", MultipartChecksumError::CompleteMultipartChecksumMismatch.to_string())).to_string();
+    } else if s3lite_errkit::has(err, &MultipartChecksumError::CompleteMultipartChecksumTypeMismatch) {
+        apiErr.Description = err.to_string().trim_start_matches(&format!("{}: ", MultipartChecksumError::CompleteMultipartChecksumTypeMismatch.to_string())).to_string();
+    } else if s3lite_errkit::has(err, &MultipartChecksumError::MissingPartChecksum) {
+        apiErr.Description = err.to_string().trim_start_matches(&format!("{}: ", MultipartChecksumError::MissingPartChecksum.to_string())).to_string();
     }
     // PutObject/UploadPart checksum mismatches name the algorithm in the
     // message, matching S3 (e.g. "The CRC32 you specified did not match the

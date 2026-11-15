@@ -32,7 +32,7 @@ impl adminAPIHandlers {
         globalNotificationSys.StopRebalance(&r.Context()).await;
         writeSuccessResponseHeadersOnly(w);
         if let Err(err) = pools.saveRebalanceStats(&GlobalContext, 0, rebalSaveStoppedAt).await {
-            if !errors::Is(&err, &errRebalanceNotStarted) {
+            if !s3lite_errkit::has(&err, &PoolOpError::RebalanceNotStarted) {
                 adminLogIf(&ctx, &err, &[]);
             }
         }

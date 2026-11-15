@@ -134,28 +134,28 @@ pub fn toAdminAPIErr(ctx: &Context, err: impl crate::vendor::errors::IntoOwnedEr
                 HTTPStatusCode: StatusBadRequest,
                 ..Default::default()
             };
-        } else if errors::Is(&err, &errDecommissionAlreadyRunning) {
+        } else if s3lite_errkit::has(&err, &PoolOpError::DecommissionAlreadyRunning) {
             apiErr = APIError {
                 Code: "XMinioDecommissionNotAllowed".to_string(),
                 Description: err.to_string(),
                 HTTPStatusCode: StatusBadRequest,
                 ..Default::default()
             };
-        } else if errors::Is(&err, &errDecommissionComplete) {
+        } else if s3lite_errkit::has(&err, &PoolOpError::DecommissionComplete) {
             apiErr = APIError {
                 Code: "XMinioDecommissionNotAllowed".to_string(),
                 Description: err.to_string(),
                 HTTPStatusCode: StatusBadRequest,
                 ..Default::default()
             };
-        } else if errors::Is(&err, &errDecommissionRebalanceAlreadyRunning) {
+        } else if s3lite_errkit::has(&err, &PoolOpError::DecommissionRebalanceAlreadyRunning) {
             apiErr = APIError {
                 Code: "XMinioDecommissionNotAllowed".to_string(),
                 Description: err.to_string(),
                 HTTPStatusCode: StatusBadRequest,
                 ..Default::default()
             };
-        } else if errors::Is(&err, &errRebalanceDecommissionAlreadyRunning) {
+        } else if s3lite_errkit::has(&err, &PoolOpError::RebalanceDecommissionAlreadyRunning) {
             apiErr = APIError {
                 Code: "XMinioRebalanceNotAllowed".to_string(),
                 Description: err.to_string(),

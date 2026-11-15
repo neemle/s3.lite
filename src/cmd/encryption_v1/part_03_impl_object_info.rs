@@ -287,33 +287,33 @@ pub async fn DecryptObjectInfo(info: &mut ObjectInfo, r: Option<&Request>) -> (b
     // disallow X-Amz-Server-Side-Encryption header on HEAD and GET
     if r.Method == http::MethodGet || r.Method == http::MethodHead {
         if crypto::S3.IsRequested(headers) || crypto::S3KMS.IsRequested(headers) {
-            return (false, Some(errInvalidEncryptionParameters.clone_err()));
+            return (false, Some(anyhow::Error::new(EncryptionError::InvalidEncryptionParameters)));
         }
     }
 
     let (_, encrypted) = crypto::IsEncrypted(&info.UserDefined);
     if !encrypted && crypto::SSEC.IsRequested(headers) && r.Header.Get(xhttp::AmzCopySource) == "" {
-        return (false, Some(errInvalidEncryptionParameters.clone_err()));
+        return (false, Some(anyhow::Error::new(EncryptionError::InvalidEncryptionParameters)));
     }
 
     if encrypted {
         if crypto::SSEC.IsEncrypted(&info.UserDefined) {
             if !crypto::SSEC.IsRequested(headers) && !crypto::SSECopy.IsRequested(headers) {
                 if !isReplicaTrusted(&r.Context()) {
-                    return (encrypted, Some(errEncryptedObject.clone_err()));
+                    return (encrypted, Some(anyhow::Error::new(EncryptionError::EncryptedObject)));
                 }
             }
         }
 
         if crypto::S3.IsEncrypted(&info.UserDefined) && r.Header.Get(xhttp::AmzCopySource) == "" {
             if crypto::SSEC.IsRequested(headers) || crypto::SSECopy.IsRequested(headers) {
-                return (encrypted, Some(errEncryptedObject.clone_err()));
+                return (encrypted, Some(anyhow::Error::new(EncryptionError::EncryptedObject)));
             }
         }
 
         if crypto::S3KMS.IsEncrypted(&info.UserDefined) && r.Header.Get(xhttp::AmzCopySource) == "" {
             if crypto::SSEC.IsRequested(headers) || crypto::SSECopy.IsRequested(headers) {
-                return (encrypted, Some(errEncryptedObject.clone_err()));
+                return (encrypted, Some(anyhow::Error::new(EncryptionError::EncryptedObject)));
             }
         }
 

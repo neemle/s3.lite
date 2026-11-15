@@ -86,7 +86,7 @@ impl erasureServerPools {
         let fn_ = self.decommissionCancelers.lock()[idx as usize].clone();
         if fn_.is_none() {
             // canceling a decommission before it started return an error.
-            return Err(errDecommissionNotStarted.clone_err());
+            return Err(anyhow::Error::new(PoolOpError::DecommissionNotStarted));
         }
         let fn_ = fn_.unwrap();
 

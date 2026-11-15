@@ -41,12 +41,6 @@ pub static restorePublicationDelays: Lazy<Vec<Duration>> = Lazy::new(|| {
     vec![Duration::from_millis(100), Duration::from_secs(1), Duration::from_secs(5), Duration::from_secs(30), Duration::from_secs(2 * 60)]
 });
 
-// errRestoreMoved: the version moved to another pool after the restore
-// staged its copy in this one.
-pub static errRestoreMoved: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("restored version moved to another pool");
-// errRestoreNotConverged: a publication that reached some drives but not
-// a write quorum could not be brought back to the unrestored version yet.
-pub static errRestoreNotConverged: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("restore publication did not converge");
 
 // restoreOwner is the restore lock R of one version, held by a POST that
 // registers an attempt and then by the worker that runs it. ctx ends when the
@@ -183,7 +177,7 @@ impl erasureObjects {
         if let Some(a) = &opts.Transition.attempt {
             if !a.ownsGeneration(&gen, bucket, object) {
                 // A later POST took the version over, or it was replaced.
-                return Err(OwnedErr(&errRestoreSuperseded));
+                return Err(OwnedErr(&RestoreError::RestoreSuperseded));
             }
         }
         let disks = er.getDisks();

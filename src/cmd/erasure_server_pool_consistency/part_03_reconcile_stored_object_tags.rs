@@ -362,7 +362,7 @@ impl erasureServerPools {
             }
             let r = self.deleteObjectReconciled(ctx, bucket, &obj.ObjectName, deleteOpts).await;
             if let Err(err) = &r {
-                if errors::Is(err, &errLifecycleNotApplicable) {
+                if s3lite_errkit::has(err, &LifecycleError::LifecycleNotApplicable) {
                     // A later lifecycle rejection did not commit a local purge. Do
                     // not let the worker replicate the request's pending decision.
                     deleted[i].ReplicationState = ReplicationState::default();

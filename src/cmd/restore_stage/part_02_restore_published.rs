@@ -90,7 +90,7 @@ impl erasureObjects {
         let a = opts.Transition.attempt.clone();
         if let Some(a) = &a {
             if !a.ownsGeneration(&gen, bucket, object) {
-                return (None, Some(OwnedErr(&errRestoreSuperseded)));
+                return (None, Some(OwnedErr(&RestoreError::RestoreSuperseded)));
             }
         }
         if !restoreSameContent(&st.fi, &gen.fi) {
@@ -278,7 +278,7 @@ impl restorePublication {
                 } else if pubn.before[s].is_some() && *pubn.before[s].as_ref().unwrap() == key {
                 } else if pubn.before[s].is_none() && pubn.anyBefore.contains(&key) {
                 } else {
-                    return Err(OwnedErr(&errRestoreSuperseded));
+                    return Err(OwnedErr(&RestoreError::RestoreSuperseded));
                 }
                 held[s] = true;
                 break;
@@ -345,7 +345,7 @@ impl erasureObjects {
     pub fn recoverRestorePublication(&self, pubn: restorePublication, lock: Arc<dyn Fn(Context) -> BoxFuture<'static, Result<(LockContext, Box<dyn FnOnce() + Send>)>> + Send + Sync>) {
         let er = self.clone();
         tokio::spawn(async move {
-            let mut err: Option<Error> = Some(OwnedErr(&errRestoreNotConverged));
+            let mut err: Option<Error> = Some(OwnedErr(&RestoreError::RestoreNotConverged));
             'outer: for delay in restorePublicationDelays.iter() {
                 tokio::select! {
                     _ = GlobalContext.cancelled() => {
@@ -384,7 +384,7 @@ impl erasureObjects {
             attempt = a.ID.clone();
         }
         storageLogIf(&GlobalContext, Some(&anyhow!("{}: {}/{}({}), attempt {:?}, data dir {}: {}",
-            *errRestoreNotConverged, pubn.bucket, pubn.object, pubn.versionID, attempt, pubn.dataDir,
+            RestoreError::RestoreNotConverged, pubn.bucket, pubn.object, pubn.versionID, attempt, pubn.dataDir,
             err.map(|e| e.to_string()).unwrap_or_else(|| "<nil>".to_string()))), &[]);
     }
 }

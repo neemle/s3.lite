@@ -11,11 +11,6 @@ use super::*;
 
  // Go stdlib errors: Is, As
 
-
-
-
-
-
 // Go ctx.Err(): the context here is a CancellationToken
 pub(super) fn ctx_Err(ctx: &Context) -> Option<Error> {
     if ctx.is_cancelled() {
@@ -24,7 +19,6 @@ pub(super) fn ctx_Err(ctx: &Context) -> Option<Error> {
         None
     }
 }
-
 
 // An expiry of all versions of a key (ExpiredObjectAllVersions,
 // DelMarkerExpiration, a batch expiry that keeps no versions) removes the
@@ -54,16 +48,6 @@ pub(super) fn ctx_Err(ctx: &Context) -> Option<Error> {
 //     stops early keeps the latest version, so it never exposes an older
 //     one, and the next expiry continues on a fresh history.
 
-// errDeleteAllChanged: the version a batch expiry matched is no longer
-// the latest version of the key.
-pub static errDeleteAllChanged: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("lifecycle expiry no longer applies: the latest version changed");
-// errDeleteAllTiered: a version of the key is in a remote tier. Removing
-// all versions is left to a later release, which hands the remote
-// objects to the tier cleanup.
-pub static errDeleteAllTiered: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("lifecycle expiry no longer applies: a version is transitioned");
-// errDeleteAllBudget: the purge stopped at its budget, before the
-// latest version.
-pub static errDeleteAllBudget: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("purge of all versions stopped at its budget");
 // errDeleteAllHistoryUnavailable: a drive that may hold a revision of
 // an approved version could not be read or decoded. Callers see a
 // write quorum error.
@@ -280,3 +264,23 @@ pub fn deleteAllApproved(history: &[deleteAllVersion], approved: &[ObjectInfo]) 
     }
     true
 }
+
+// DeleteAllError - why a purge of all versions of an object stops.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum DeleteAllError {
+    /// DeleteAllError::DeleteAllBudget: the purge stopped at its budget, before the
+    /// latest version.
+    #[error("purge of all versions stopped at its budget")]
+    DeleteAllBudget,
+    /// DeleteAllError::DeleteAllChanged: the version a batch expiry matched is no longer
+    /// the latest version of the key.
+    #[error("lifecycle expiry no longer applies: the latest version changed")]
+    DeleteAllChanged,
+    /// DeleteAllError::DeleteAllTiered: a version of the key is in a remote tier. Removing
+    /// all versions is left to a later release, which hands the remote
+    /// objects to the tier cleanup.
+    #[error("lifecycle expiry no longer applies: a version is transitioned")]
+    DeleteAllTiered,
+}
+
+s3lite_gostd::typed_error_copy!(DeleteAllError);

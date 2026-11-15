@@ -92,9 +92,37 @@ fn to_storage_err_keeps_a_text_that_is_not_a_sentinel() {
     assert!(!has(&got, &StorageError::DiskNotFound));
 }
 
+/// Lock REST answers: the lock client compares these texts, a peer of another version sends them.
+const LOCK_WIRE: &[(&str, LockError)] = &[
+    ("lock conflict", LockError::Conflict),
+    ("lock not initialized", LockError::NotInitialized),
+    ("lock not found", LockError::NotFound),
+];
+
+/// Credential failures a peer answers with (`toStorageErr` restores them).
+const AUTH_WIRE: &[(&str, AuthTokenError)] = &[
+    ("The access key ID you provided does not exist in our records", AuthTokenError::InvalidAccessKeyID),
+    ("The access key you provided is disabled", AuthTokenError::AccessKeyDisabled),
+    ("Authentication failed, check your access credentials", AuthTokenError::Authentication),
+    ("JWT token missing", AuthTokenError::NoAuthToken),
+    ("Skewed authentication date/time", AuthTokenError::SkewedAuthTime),
+    ("Malformed authentication input", AuthTokenError::MalformedAuth),
+];
+
 #[test]
 fn lock_rest_texts_are_frozen() {
-    assert_eq!(errLockConflict.to_string(), "lock conflict");
-    assert_eq!(errLockNotInitialized.to_string(), "lock not initialized");
-    assert_eq!(errLockNotFound.to_string(), "lock not found");
+    assert_eq!(LOCK_WIRE.len(), LockError::ALL.len());
+    for (text, variant) in LOCK_WIRE {
+        assert_eq!(&variant.to_string(), text);
+        assert_eq!(LockError::from_wire(text), Some(*variant));
+    }
+}
+
+#[test]
+fn auth_texts_are_frozen_and_restored() {
+    assert_eq!(AUTH_WIRE.len(), AuthTokenError::ALL.len());
+    for (text, variant) in AUTH_WIRE {
+        assert_eq!(&variant.to_string(), text);
+        assert!(has(&toStorageErr(anyhow::anyhow!("{text}")), variant), "{variant:?} not restored");
+    }
 }

@@ -89,7 +89,7 @@ impl erasureServerPools {
         }
         if let Some(latest) = &opts.DeleteAllLatest {
             if !latest.matches(&history[0].copies[0].fi) {
-                return Err(fail(errDeleteAllChanged.clone_err()));
+                return Err(fail(anyhow::Error::new(DeleteAllError::DeleteAllChanged)));
             }
         }
         {
@@ -147,7 +147,7 @@ impl erasureServerPools {
                 return Err(fail(err));
             }
             if res.lock().Removed >= deleteAllBudget.versions || start.elapsed() >= deleteAllBudget.duration {
-                return Err(fail(errDeleteAllBudget.clone_err()));
+                return Err(fail(anyhow::Error::new(DeleteAllError::DeleteAllBudget)));
             }
             res.lock().Started = true;
             if let Err(err) = self.deleteAllCopies(ctx, bucket, object, &history[i], &drives).await {
@@ -201,7 +201,7 @@ impl deleteAllWritesAdd for Option<deleteAllWrites> {
 // protected by retention or a legal hold.
 pub fn deleteAllRefuses(ctx: &Context, bucket: &str, object: &str, fi: &FileInfo, lockEnabled: bool) -> Result<()> {
     if fi.deleteAllTierRefuses() {
-        return Err(errDeleteAllTiered.clone_err());
+        return Err(anyhow::Error::new(DeleteAllError::DeleteAllTiered));
     }
     if lockEnabled && enforceRetentionForDeletion(ctx, &fi.ToObjectInfo(bucket, object, true)) {
         return Err(Error::new(ObjectLocked { Bucket: bucket.to_string(), Object: decodeDirObject(object), VersionID: deleteAllVersionID(&fi.VersionID), ..Default::default() }));
@@ -253,7 +253,7 @@ impl erasureObjects {
                 // A minority-drive or other-pool revision can be hidden by the
                 // logical history merge. It still owns its remote object.
                 if tierRefusesDeleteAll(fi.TierFreeVersion(), &fi.TransitionStatus, &fi.TransitionTier, &fi.TransitionedObjName) {
-                    return Err(errDeleteAllTiered.clone_err());
+                    return Err(anyhow::Error::new(DeleteAllError::DeleteAllTiered));
                 }
                 if fi.TierFreeVersion() || !ids.get(&deleteAllVersionID(&fi.VersionID)).copied().unwrap_or(false) {
                     continue;

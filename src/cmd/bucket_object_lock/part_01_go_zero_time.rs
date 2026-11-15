@@ -190,7 +190,7 @@ pub async fn enforceRetentionBypassForDelete(ctx: &Context, r: &Request, bucket:
                 reqInfo.set_object_name(object.ObjectName.clone());
             }
             if authorizeRequest(ctx, r, policy::BypassGovernanceRetentionAction).await != ErrNone {
-                return Err(errAuthentication.clone().into());
+                return Err(AuthTokenError::Authentication.into());
             }
         }.clone().clone()
     }
@@ -275,7 +275,7 @@ pub async fn enforceRetentionBypassForPut(ctx: &Context, r: &Request, oi: &Objec
             return Err(ObjectLocked { Bucket: oi.Bucket.clone(), Object: oi.Name.clone(), VersionID: oi.VersionID.clone(), ..Default::default() }.into());
         }
         if !isRetentionActionAllowed(policy::BypassGovernanceRetentionAction, &oi.Bucket, &oi.Name, objRetention, r, cred, owner).await {
-            return Err(errAuthentication.clone().into());
+            return Err(AuthTokenError::Authentication.into());
         }
         Ok(())
     } else {

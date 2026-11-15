@@ -113,7 +113,6 @@ pub(super) fn rebal_time_is_zero(t: &crate::domain::kernel::gotime::Time) -> boo
     t.IsZero()
 }
 
-pub static errRebalanceNotStarted: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("rebalance not started");
 
 impl erasureServerPools {
     pub async fn loadRebalanceMeta(&self, ctx: &Context) -> Result<()> {

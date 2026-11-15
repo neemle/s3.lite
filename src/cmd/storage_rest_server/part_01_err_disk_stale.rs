@@ -166,7 +166,7 @@ impl storageRESTServer {
             w.WriteHeader(nethttp::StatusPreconditionFailed);
         } else if is(&StorageError::FileNotFound) || is(&StorageError::FileVersionNotFound) {
             w.WriteHeader(nethttp::StatusNotFound);
-        } else if is(&errInvalidAccessKeyID) || is(&errAccessKeyDisabled) || is(&errNoAuthToken) || is(&errMalformedAuth) || is(&errAuthentication) || is(&errSkewedAuthTime) {
+        } else if is(&AuthTokenError::InvalidAccessKeyID) || is(&AuthTokenError::AccessKeyDisabled) || is(&AuthTokenError::NoAuthToken) || is(&AuthTokenError::MalformedAuth) || is(&AuthTokenError::Authentication) || is(&AuthTokenError::SkewedAuthTime) {
             w.WriteHeader(nethttp::StatusUnauthorized);
         } else if es == "context canceled" || es == "context deadline exceeded" {
             // context.Canceled, context.DeadlineExceeded
@@ -185,12 +185,12 @@ pub const DefaultSkewTime: Duration = Duration::from_secs(15 * 60);
 pub fn validateStorageRequestToken(token: &str) -> Result<()> {
     let mut claims = xjwt::NewStandardClaims();
     if let Err(_) = xjwt::ParseWithStandardClaims(token, &mut claims, Some(globalActiveCred.read().SecretKey.as_bytes())) {
-        return Err(errAuthentication.into());
+        return Err(AuthTokenError::Authentication.into());
     }
 
     let owner = claims.AccessKey == globalActiveCred.read().AccessKey || claims.StandardClaims.Subject == globalActiveCred.read().AccessKey;
     if !owner {
-        return Err(errAuthentication.into());
+        return Err(AuthTokenError::Authentication.into());
     }
 
     Ok(())
@@ -201,9 +201,9 @@ pub fn storageServerRequestValidate(r: &nethttp::Request) -> Result<()> {
     let token = match jwtreq::AuthorizationHeaderExtractor.ExtractToken(r) {
         Err(err) => {
             if err.to_string() == jwtreq::ErrNoTokenInRequest.to_string() {
-                return Err(errNoAuthToken.into());
+                return Err(AuthTokenError::NoAuthToken.into());
             }
-            return Err(errMalformedAuth.into());
+            return Err(AuthTokenError::MalformedAuth.into());
         }
         Ok(t) => t,
     };
@@ -211,7 +211,7 @@ pub fn storageServerRequestValidate(r: &nethttp::Request) -> Result<()> {
     validateStorageRequestToken(&token)?;
 
     let nanoTime: i64 = match r.Header.Get("X-Minio-Time").parse::<i64>() {
-        Err(_) => return Err(errMalformedAuth.into()),
+        Err(_) => return Err(AuthTokenError::MalformedAuth.into()),
         Ok(n) => n,
     };
 
@@ -224,7 +224,7 @@ pub fn storageServerRequestValidate(r: &nethttp::Request) -> Result<()> {
     }
 
     if delta.to_std().unwrap_or(Duration::MAX) > DefaultSkewTime {
-        return Err(errSkewedAuthTime.into());
+        return Err(AuthTokenError::SkewedAuthTime.into());
     }
 
     Ok(())

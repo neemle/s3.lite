@@ -191,7 +191,7 @@ impl batchJobPrincipal {
             Ok(r) => r,
             Err(err) => {
                 let is = |target: &Error| err.chain().any(|e| e.to_string() == target.to_string());
-                if is(&IamError::NoSuchPolicy.into()) || is(&errAuthentication.clone().into()) || is(&IamError::NoSuchUser.into()) || is(&IamError::NoSuchGroup.into()) {
+                if is(&IamError::NoSuchPolicy.into()) || is(&AuthTokenError::Authentication.into()) || is(&IamError::NoSuchUser.into()) || is(&IamError::NoSuchGroup.into()) {
                     return Err(denied.into());
                 }
                 return Err(batchUnavailable("IAM policy lookup", Some(err)).unwrap());

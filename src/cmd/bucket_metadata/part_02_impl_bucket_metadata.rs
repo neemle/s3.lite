@@ -338,7 +338,7 @@ pub async fn encryptBucketMetadata(ctx: &Context, bucket: &str, input: &[u8], km
 // decrypt bucket metadata if kms is configured.
 pub async fn decryptBucketMetadata(input: &[u8], bucket: &str, meta: &HashMap<String, String>, kmsContext: kms::Context) -> Result<Vec<u8>> {
     if GlobalKMS.is_none() {
-        return Err(errKMSNotConfigured.clone().into());
+        return Err(EncryptionError::KMSNotConfigured.into());
     }
     let (keyID, kmsKey, sealedKey) = crypto::S3.ParseMetadata(meta)?;
     let extKey = GlobalKMS.as_ref().unwrap().Decrypt(&kms::DecryptRequest {

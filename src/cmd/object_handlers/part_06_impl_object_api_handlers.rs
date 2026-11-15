@@ -675,7 +675,7 @@ impl objectAPIHandlers {
         // Encryption parameters not applicable for this object.
         let (_, ok) = crypto::IsEncrypted(&srcInfo.UserDefined);
         if !ok && crypto::SSECopy.IsRequested(&r.Header) {
-            writeErrorResponse(&ctx, w, toAPIError(&ctx, errInvalidEncryptionParameters.clone_err()), &r.URL);
+            writeErrorResponse(&ctx, w, toAPIError(&ctx, anyhow::Error::new(EncryptionError::InvalidEncryptionParameters)), &r.URL);
             return;
         }
         // Encryption parameters not present for this object.

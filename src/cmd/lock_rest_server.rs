@@ -42,7 +42,7 @@ impl lockRESTServer {
             Err(err) => return self.makeResp(resp, Some(err)),
         };
         if !refreshed {
-            return self.makeResp(resp, Some(errLockNotFound.into()));
+            return self.makeResp(resp, Some(LockError::NotFound.into()));
         }
         self.makeResp(resp, None)
     }
@@ -54,7 +54,7 @@ impl lockRESTServer {
         let resp = lockRPCLock.NewResponse();
         let r = self.ll.Lock(ctx, args.clone()).await;
         if let Ok(false) = r {
-            return self.makeResp(resp, Some(errLockConflict.into()));
+            return self.makeResp(resp, Some(LockError::Conflict.into()));
         }
         self.makeResp(resp, r.err())
     }
@@ -77,7 +77,7 @@ impl lockRESTServer {
         match self.ll.RLock(ctx, args.clone()).await {
             Ok(success) => {
                 if !success {
-                    err = Some(errLockConflict.into());
+                    err = Some(LockError::Conflict.into());
                 }
             }
             Err(e) => err = Some(e),
@@ -156,11 +156,11 @@ impl lockRESTServer {
             None => {}
             Some(err) => {
                 let msg = err.to_string();
-                if msg == errLockNotInitialized.to_string() {
+                if msg == LockError::NotInitialized.to_string() {
                     dst.Code = dsync::RespLockNotInitialized;
-                } else if msg == errLockConflict.to_string() {
+                } else if msg == LockError::Conflict.to_string() {
                     dst.Code = dsync::RespLockConflict;
-                } else if msg == errLockNotFound.to_string() {
+                } else if msg == LockError::NotFound.to_string() {
                     dst.Code = dsync::RespLockNotFound;
                 } else {
                     dst.Code = dsync::RespErr;

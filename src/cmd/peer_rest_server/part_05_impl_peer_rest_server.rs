@@ -164,7 +164,7 @@ impl peerRESTServer {
 
         let (u, uok) = globalIAMSys.GetUser(&r.Context(), &r.Form.Get(peerRESTAccessKey)).await;
         if !uok {
-            self.writeErrorResponse(w, &errAuthentication.clone_err());
+            self.writeErrorResponse(w, &anyhow::Error::new(AuthTokenError::Authentication));
             return;
         }
 

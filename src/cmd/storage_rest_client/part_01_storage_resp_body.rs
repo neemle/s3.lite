@@ -136,18 +136,7 @@ pub fn toStorageErr(err: anyhow::Error) -> anyhow::Error {
 
 // The sentinels of other layers that a storage peer answers with (still text identical on both sides).
 fn restoreForeignSentinel(s: &str) -> Option<anyhow::Error> {
-    if let Some(known) = PeerError::from_wire(s) {
-        return Some(known.into());
-    }
-    macro_rules! restore {
-        ($($e:expr),+) => {
-            $(if s == $e.to_string() {
-                return Some(anyhow::Error::from($e));
-            })+
-        };
-    }
-    restore!(errInvalidAccessKeyID, errAuthentication);
-    None
+    PeerError::from_wire(s).map(anyhow::Error::from).or_else(|| AuthTokenError::from_wire(s).map(anyhow::Error::from))
 }
 
 // io.EOF / io.ErrUnexpectedEOF and the grid transport errors of a drive that went away.

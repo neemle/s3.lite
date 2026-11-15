@@ -242,13 +242,13 @@ pub async fn deleteAllNotCompleted(
         trace.insert("result".to_string(), "partial".to_string());
         trace.insert("reason".to_string(), reason.clone());
         traceFn(ILMExpiry, Some(trace), Some(&err));
-        if errors::Is(&err, &errDeleteAllBudget) {
+        if s3lite_errkit::has(&err, &DeleteAllError::DeleteAllBudget) {
             return false; // a long history; the next expiry continues
         }
         // Assume it is still there.
         ilmLogOnceIf(ctx, anyhow!("ILM expiry of all versions of {}/{} stopped after it removed {}: {}", obj.Bucket, obj.Name, purge.Removed, err), &logID, &[]);
         return false;
-    } else if errors::Is(&err, &errDeleteAllTiered) {
+    } else if s3lite_errkit::has(&err, &DeleteAllError::DeleteAllTiered) {
         // Kept until tiered versions can be purged; see deleteAllVersions.
         ilmLogOnceIf(ctx, anyhow!("ILM expiry of all versions of {}/{} refused: a version is in a remote tier, and a purge of all versions does not remove tiered versions yet", obj.Bucket, obj.Name), &logID, &[]);
     }

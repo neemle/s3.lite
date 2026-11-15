@@ -360,7 +360,7 @@ impl BatchJobKeyRotateV1 {
             return Err(err);
         }
         if GlobalKMS.is_none() {
-            return Err(errKMSNotConfigured.clone().into());
+            return Err(EncryptionError::KMSNotConfigured.into());
         }
         r.Encryption.Validate().await?;
 

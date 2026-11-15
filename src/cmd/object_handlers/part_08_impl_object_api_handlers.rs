@@ -414,7 +414,7 @@ impl objectAPIHandlers {
                     let mut objectEncryptionKey = crypto::ObjectKey::default();
                     if crypto::Requested(&entryReq.Header) {
                         if crypto::SSECopy.IsRequested(&entryReq.Header) {
-                            return Err(errInvalidEncryptionParameters.clone());
+                            return Err(EncryptionError::InvalidEncryptionParameters.into());
                         }
 
                         let encReader: Box<dyn std::io::Read + Send>;
