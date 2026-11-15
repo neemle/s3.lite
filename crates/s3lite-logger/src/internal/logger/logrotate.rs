@@ -55,6 +55,9 @@ pub struct Writer {
 
     pub pw: xioutil::PipeWriter,
     pub pr: xioutil::PipeReader,
+
+    // the thread running `listen`; Close joins it so that every accepted write reaches the file first
+    pub listener: parking_lot::Mutex<Option<std::thread::JoinHandle<()>>>,
 }
 
 impl Writer {
@@ -70,6 +73,13 @@ impl Writer {
     // Once Close() exits, files are synchronized to disk.
     pub fn Close(&self) -> Result<()> {
         let _ = self.pw.CloseWithError(None);
+
+        // Go closes the file right away, so bytes the listener has read but not written yet were lost. The listener
+        // ends on its own once it reads the end of the closed pipe: wait for it.
+        let listener = self.listener.lock().take();
+        if let Some(listener) = listener {
+            let _ = listener.join();
+        }
 
         if self.f.lock().is_some() {
             self.closeCurrentFile()?;
@@ -237,6 +247,7 @@ pub fn NewDir(opts: Options) -> Result<Arc<Writer>> {
         f: parking_lot::Mutex::new(None),
         pw,
         pr,
+        listener: parking_lot::Mutex::new(None),
     });
 
     if w.f.lock().is_none() {
@@ -246,7 +257,7 @@ pub fn NewDir(opts: Options) -> Result<Arc<Writer>> {
     }
 
     let w2 = w.clone();
-    std::thread::spawn(move || w2.listen()); // go w.listen()
+    *w.listener.lock() = Some(std::thread::spawn(move || w2.listen())); // go w.listen()
 
     Ok(w)
 }
