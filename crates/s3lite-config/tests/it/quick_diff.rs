@@ -1,51 +1,20 @@
-//! `pkg::quick` against the real pkg/quick (DOS-83). tests/fixtures/go_quick/cases.json is produced by
-//! scripts/gen_go_quick.sh (tests/fixtures/go_quick/gen/main.go): LoadConfig / GetVersion on valid, malformed and mistyped
+//! `pkg::quick` against the real pkg/quick (DOS-83). tests/fixtures/go_quick/cases.json was produced once by a Go program
+//! (the oracle is not kept in the tree): LoadConfig / GetVersion on valid, malformed and mistyped
 //! JSON (the error texts, including the highlighted line of FormatJSONSyntaxError), SaveConfig on structs (tab indented
 //! bytes, HTML escaping, the `.old` backup, 0600 files in 0700 directories) and the values CheckData rejects.
 //!
 //! Known, documented difference (not asserted): a document that starts with a byte order mark (Go reports the syntax error at a
 //! different byte offset). Field names are matched case insensitively, a JSON array is no struct, and the Go type named in a
 //! type error (`int`, `main.Cfg`, `[]string`, `map[string]string`, `struct { Version string }`) are asserted.
-use serde::{Deserialize, Serialize};
-use s3lite::pkg::quick;
-use s3lite::vendor::etcd;
+use crate::{BadVer, Cfg, Inner, NoVer};
+use s3lite_config::pkg::quick;
+use s3lite_gostd::vendor::etcd;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-const FIXTURE: &str = include_str!("fixtures/go_quick/cases.json");
+const FIXTURE: &str = include_str!("../fixtures/go_quick/cases.json");
 
 type NoEtcd = Option<Arc<etcd::Client>>;
-
-#[derive(Serialize, Deserialize, Default, Clone, Debug)]
-#[serde(default)]
-struct Inner {
-    a: i64,
-    b: Option<Vec<String>>,
-}
-
-#[derive(Serialize, Deserialize, Default, Clone, Debug)]
-#[serde(default)]
-struct Cfg {
-    version: String,
-    name: String,
-    count: i64,
-    ratio: f64,
-    on: bool,
-    tags: Option<Vec<String>>,
-    #[serde(rename = "in")]
-    inner: Inner,
-    m: Option<BTreeMap<String, String>>,
-}
-
-#[derive(Serialize, Default)]
-struct NoVer {
-    name: String,
-}
-
-#[derive(Serialize, Default)]
-struct BadVer {
-    version: i64,
-}
 
 fn fixture() -> serde_json::Value {
     serde_json::from_str(FIXTURE).unwrap()
@@ -116,7 +85,7 @@ fn load_config_matches_go() {
 fn missing_file_is_not_exist() {
     let mut cfg = Cfg::default();
     let e = quick::LoadConfig("/nonexistent-dir-zz/c.json", &NoEtcd::None, &mut cfg).unwrap_err();
-    assert!(s3lite::pkg::os::IsNotExist(&e));
+    assert!(s3lite_kernel::pkg::os::IsNotExist(&e));
     assert_eq!(e.to_string(), "open /nonexistent-dir-zz/c.json: no such file or directory");
 }
 

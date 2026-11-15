@@ -1,0 +1,53 @@
+//! Integration tests of s3lite-config: public contract only (`s3lite_config::{internal::config, pkg}`).
+//!
+//! The test types of the Go-diff test live here, at the root of the test crate, because `pkg::quick` names the Go
+//! package of a type from its Rust path (`it::Cfg` is `main.Cfg`).
+#![allow(clippy::cognitive_complexity)] // assertion tables: every assert! macro counts as a branch
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+mod api_batch_browser;
+mod certs;
+mod common;
+mod godecode;
+mod console;
+mod kvs;
+mod misc;
+mod more;
+mod panics;
+mod quick_diff;
+mod quick_ext;
+mod setkvs;
+mod storageclass;
+mod subsystems;
+
+#[derive(Serialize, Deserialize, Default, Clone, Debug)]
+#[serde(default)]
+pub struct Inner {
+    pub a: i64,
+    pub b: Option<Vec<String>>,
+}
+
+#[derive(Serialize, Deserialize, Default, Clone, Debug)]
+#[serde(default)]
+pub struct Cfg {
+    pub version: String,
+    pub name: String,
+    pub count: i64,
+    pub ratio: f64,
+    pub on: bool,
+    pub tags: Option<Vec<String>>,
+    #[serde(rename = "in")]
+    pub inner: Inner,
+    pub m: Option<BTreeMap<String, String>>,
+}
+
+#[derive(Serialize, Default)]
+pub struct NoVer {
+    pub name: String,
+}
+
+#[derive(Serialize, Default)]
+pub struct BadVer {
+    pub version: i64,
+}
