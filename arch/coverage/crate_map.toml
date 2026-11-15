@@ -145,16 +145,16 @@ wave = "W3"
 status = "extracted"
 paths = []
 
+[crates.s3lite-ports]
+wave = "W3"
+status = "extracted"
+paths = []
+
 # ----------------------------------------------------------------------------- not extracted yet (W3..W4)
 [crates.s3lite-types]
 wave = "W3"
 status = "mapped"
 paths = ["src/domain/types"]
-
-[crates.s3lite-ports]
-wave = "W3"
-status = "mapped"
-paths = ["src/ports"]
 
 [crates.s3lite-grid]
 wave = "W4"

@@ -1,0 +1,109 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-ports",
+ "gate": null,
+ "lines": {
+  "covered": 1131,
+  "total": 1520,
+  "percent": 74.4079,
+  "uncovered": 389
+ },
+ "functions": {
+  "covered": 126,
+  "total": 197,
+  "percent": 63.9594,
+  "uncovered": 71
+ },
+ "regions": {
+  "covered": 718,
+  "total": 976,
+  "percent": 73.5656,
+  "uncovered": 258
+ },
+ "branches": {
+  "covered": 0,
+  "total": 0,
+  "percent": null,
+  "uncovered": 0
+ },
+ "files": {
+  "crates/s3lite-ports/src/cmd/background_newdisks_heal_ops_gen.rs": {
+   "lines": [212, 213],
+   "functions": [2, 2],
+   "regions": [180, 183],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-ports/src/cmd/engine_vocab.rs": {
+   "lines": [25, 25],
+   "functions": [7, 7],
+   "regions": [15, 15],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-ports/src/cmd/healing_tracker.rs": {
+   "lines": [200, 203],
+   "functions": [22, 22],
+   "regions": [61, 63],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-ports/src/cmd/iam_cache.rs": {
+   "lines": [192, 386],
+   "functions": [15, 25],
+   "regions": [150, 331],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-ports/src/cmd/object_api_interface.rs": {
+   "lines": [195, 382],
+   "functions": [49, 110],
+   "regions": [78, 141],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-ports/src/cmd/object_api_interface_gen.rs": {
+   "lines": [151, 154],
+   "functions": [10, 10],
+   "regions": [127, 134],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-ports/src/cmd/object_options_impls.rs": {
+   "lines": [54, 55],
+   "functions": [3, 3],
+   "regions": [61, 63],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-ports/src/cmd/storage_interface.rs": {
+   "lines": [3, 3],
+   "functions": [1, 1],
+   "regions": [1, 1],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-ports/src/cmd/warm_backend.rs": {
+   "lines": [74, 74],
+   "functions": [11, 11],
+   "regions": [39, 39],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-ports/src/ports/iam.rs": {
+   "lines": [3, 3],
+   "functions": [1, 1],
+   "regions": [1, 1],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-ports/src/ports/object.rs": {
+   "lines": [13, 13],
+   "functions": [3, 3],
+   "regions": [3, 3],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-ports/src/ports/storage.rs": {
+   "lines": [9, 9],
+   "functions": [2, 2],
+   "regions": [2, 2],
+   "branches": [0, 0]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 0,
+ "unwrap_expect": 5,
+ "tool": "cargo-llvm-cov 0.9.1 (stable)",
+ "mode": "pkg",
+ "measured": "2026-11-15"
+}
