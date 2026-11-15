@@ -353,8 +353,4 @@ pub fn scheduleReplicationDelete(ctx: &Context, dv: DeletedObjectReplicationInfo
     }
 }
 
-#[derive(Debug, Clone, Default)]
-pub struct replicationConfig {
-    pub Config: Option<replication::Config>,
-    pub remotes: Option<madmin::BucketTargets>,
-}
+pub use s3lite_types::reloc::usage_cache::replicationConfig;

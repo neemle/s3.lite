@@ -26,17 +26,17 @@ use crate::internal::logger;
 use crate::internal::once;
 use super::*;
 
-impl replicationConfig {
-    pub fn Empty(&self) -> bool {
-        self.Config.is_none()
-    }
+/// Resync decisions of a bucket replication config (the pure part of the impl lives with the type in s3lite-types).
+#[async_trait::async_trait]
+pub trait replicationConfigResync {
+    async fn Resync(&self, ctx: &Context, oi: &ObjectInfo, dsc: &ReplicateDecision, tgtStatuses: &HashMap<String, replication::StatusType>) -> ResyncDecision;
+    fn resync(&self, oi: &ObjectInfo, dsc: &ReplicateDecision, tgtStatuses: &HashMap<String, replication::StatusType>) -> ResyncDecision;
+}
 
-    pub fn Replicate(&self, opts: &replication::ObjectOpts) -> bool {
-        self.Config.as_ref().unwrap().Replicate(opts)
-    }
-
+#[async_trait::async_trait]
+impl replicationConfigResync for replicationConfig {
     /// Resync returns true if replication reset is requested
-    pub async fn Resync(&self, ctx: &Context, oi: &ObjectInfo, dsc: &ReplicateDecision, tgtStatuses: &HashMap<String, replication::StatusType>) -> ResyncDecision {
+    async fn Resync(&self, ctx: &Context, oi: &ObjectInfo, dsc: &ReplicateDecision, tgtStatuses: &HashMap<String, replication::StatusType>) -> ResyncDecision {
         let c = self;
         let mut dsc = dsc.clone();
         let r = ResyncDecision::default();
@@ -79,7 +79,7 @@ impl replicationConfig {
     /// wrapper function for testability. Returns true if a new reset is requested on
     /// already replicated objects OR object qualifies for existing object replication
     /// and no reset requested.
-    pub fn resync(&self, oi: &ObjectInfo, dsc: &ReplicateDecision, tgtStatuses: &HashMap<String, replication::StatusType>) -> ResyncDecision {
+    fn resync(&self, oi: &ObjectInfo, dsc: &ReplicateDecision, tgtStatuses: &HashMap<String, replication::StatusType>) -> ResyncDecision {
         let c = self;
         let mut r = ResyncDecision {
             targets: Some(HashMap::with_capacity(dsc.targetsMap.len())),

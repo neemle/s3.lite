@@ -39,33 +39,7 @@ pub struct scannerItemHeal {
     pub bitrot: bool,
 }
 
-#[derive(Debug, Clone, Default)]
-pub struct sizeSummary {
-    pub totalSize: i64,
-    pub versions: u64,
-    pub deleteMarkers: u64,
-    pub replicatedSize: i64,
-    pub replicatedCount: i64,
-    pub pendingSize: i64,
-    pub failedSize: i64,
-    pub replicaSize: i64,
-    pub replicaCount: i64,
-    pub pendingCount: u64,
-    pub failedCount: u64,
-    pub replTargetStats: HashMap<String, replTargetSizeSummary>,
-    pub tiers: HashMap<String, tierStats>,
-}
-
-// replTargetSizeSummary holds summary of replication stats by target
-#[derive(Debug, Clone, Default)]
-pub struct replTargetSizeSummary {
-    pub replicatedSize: i64,
-    pub replicatedCount: i64,
-    pub pendingSize: i64,
-    pub failedSize: i64,
-    pub pendingCount: u64,
-    pub failedCount: u64,
-}
+pub use s3lite_types::reloc::usage_cache::{replTargetSizeSummary, sizeSummary};
 
 pub type getSizeFn = Arc<dyn Fn(scannerItem) -> Result<sizeSummary> + Send + Sync>;
 

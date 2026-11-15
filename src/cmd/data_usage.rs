@@ -6,7 +6,7 @@ use crate::internal::cachevalue;
 use crate::vendor::errors;
 use tokio_util::sync::CancellationToken;
 
-pub const dataUsageRoot: &str = SlashSeparator;
+pub use s3lite_types::reloc::usage_cache::dataUsageRoot;
 pub const dataUsageBucket: &str = const_format::concatcp!(sysMetaBucket, SlashSeparator, bucketMetaPrefix);
 
 pub const dataUsageObjName: &str = ".usage.json";

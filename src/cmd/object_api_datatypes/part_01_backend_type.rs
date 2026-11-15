@@ -25,59 +25,7 @@ pub type StorageInfo = madmin::StorageInfo;
 
 // objectHistogramInterval is an interval that will be
 // used to report the histogram of objects data sizes
-#[derive(Clone, Debug, Default)]
-pub struct objectHistogramInterval {
-    pub name: &'static str,
-    pub start: i64,
-    pub end: i64,
-}
-
-// dataUsageBucketLenV1 must be length of ObjectsHistogramIntervalsV1
-pub const dataUsageBucketLenV1: usize = 7;
-// dataUsageBucketLen must be length of ObjectsHistogramIntervals
-pub const dataUsageBucketLen: usize = 11;
-pub const dataUsageVersionLen: usize = 7;
-
-// ObjectsHistogramIntervalsV1 is the list of all intervals
-// of object sizes to be included in objects histogram(V1).
-pub const ObjectsHistogramIntervalsV1: [objectHistogramInterval; dataUsageBucketLenV1] = [
-    objectHistogramInterval { name: "LESS_THAN_1024_B", start: 0, end: units::KIB - 1 },
-    objectHistogramInterval { name: "BETWEEN_1024B_AND_1_MB", start: units::KIB, end: units::MIB - 1 },
-    objectHistogramInterval { name: "BETWEEN_1_MB_AND_10_MB", start: units::MIB, end: units::MIB * 10 - 1 },
-    objectHistogramInterval { name: "BETWEEN_10_MB_AND_64_MB", start: units::MIB * 10, end: units::MIB * 64 - 1 },
-    objectHistogramInterval { name: "BETWEEN_64_MB_AND_128_MB", start: units::MIB * 64, end: units::MIB * 128 - 1 },
-    objectHistogramInterval { name: "BETWEEN_128_MB_AND_512_MB", start: units::MIB * 128, end: units::MIB * 512 - 1 },
-    objectHistogramInterval { name: "GREATER_THAN_512_MB", start: units::MIB * 512, end: i64::MAX },
-];
-
-// ObjectsHistogramIntervals is the list of all intervals
-// of object sizes to be included in objects histogram.
-// Note: this histogram expands 1024B-1MB to incl. 1024B-64KB, 64KB-256KB, 256KB-512KB and 512KB-1MiB
-pub const ObjectsHistogramIntervals: [objectHistogramInterval; dataUsageBucketLen] = [
-    objectHistogramInterval { name: "LESS_THAN_1024_B", start: 0, end: units::KIB - 1 },
-    objectHistogramInterval { name: "BETWEEN_1024_B_AND_64_KB", start: units::KIB, end: 64 * units::KIB - 1 }, // not exported, for support use only
-    objectHistogramInterval { name: "BETWEEN_64_KB_AND_256_KB", start: 64 * units::KIB, end: 256 * units::KIB - 1 }, // not exported, for support use only
-    objectHistogramInterval { name: "BETWEEN_256_KB_AND_512_KB", start: 256 * units::KIB, end: 512 * units::KIB - 1 }, // not exported, for support use only
-    objectHistogramInterval { name: "BETWEEN_512_KB_AND_1_MB", start: 512 * units::KIB, end: units::MIB - 1 }, // not exported, for support use only
-    objectHistogramInterval { name: "BETWEEN_1024B_AND_1_MB", start: units::KIB, end: units::MIB - 1 },
-    objectHistogramInterval { name: "BETWEEN_1_MB_AND_10_MB", start: units::MIB, end: units::MIB * 10 - 1 },
-    objectHistogramInterval { name: "BETWEEN_10_MB_AND_64_MB", start: units::MIB * 10, end: units::MIB * 64 - 1 },
-    objectHistogramInterval { name: "BETWEEN_64_MB_AND_128_MB", start: units::MIB * 64, end: units::MIB * 128 - 1 },
-    objectHistogramInterval { name: "BETWEEN_128_MB_AND_512_MB", start: units::MIB * 128, end: units::MIB * 512 - 1 },
-    objectHistogramInterval { name: "GREATER_THAN_512_MB", start: units::MIB * 512, end: i64::MAX },
-];
-
-// ObjectsVersionCountIntervals is the list of all intervals
-// of object version count to be included in objects histogram.
-pub const ObjectsVersionCountIntervals: [objectHistogramInterval; dataUsageVersionLen] = [
-    objectHistogramInterval { name: "UNVERSIONED", start: 0, end: 0 },
-    objectHistogramInterval { name: "SINGLE_VERSION", start: 1, end: 1 },
-    objectHistogramInterval { name: "BETWEEN_2_AND_10", start: 2, end: 9 },
-    objectHistogramInterval { name: "BETWEEN_10_AND_100", start: 10, end: 99 },
-    objectHistogramInterval { name: "BETWEEN_100_AND_1000", start: 100, end: 999 },
-    objectHistogramInterval { name: "BETWEEN_1000_AND_10000", start: 1000, end: 9999 },
-    objectHistogramInterval { name: "GREATER_THAN_10000", start: 10000, end: i64::MAX },
-];
+pub use s3lite_types::reloc::usage_cache::{dataUsageBucketLen, dataUsageBucketLenV1, dataUsageVersionLen, objectHistogramInterval, ObjectsHistogramIntervals, ObjectsHistogramIntervalsV1, ObjectsVersionCountIntervals};
 
 // BucketInfo - represents bucket metadata.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

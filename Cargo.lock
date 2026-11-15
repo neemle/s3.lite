@@ -5673,6 +5673,7 @@ dependencies = [
  "s3lite-gostd",
  "s3lite-kernel",
  "s3lite-testkit",
+ "s3lite-types",
  "serde",
  "serde_json",
 ]
@@ -5818,7 +5819,10 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "tokio",
+ "tokio-util",
  "uuid",
+ "xxhash-rust",
+ "zstd",
 ]
 
 [[package]]

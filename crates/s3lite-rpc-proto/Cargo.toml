@@ -10,6 +10,7 @@ publish = false
 [dependencies]
 s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
 s3lite-kernel = { path = "../s3lite-kernel" }
+s3lite-types = { path = "../s3lite-types" }
 
 anyhow = { workspace = true }
 const_format = { workspace = true }

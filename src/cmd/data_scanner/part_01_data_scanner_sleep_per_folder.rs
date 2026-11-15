@@ -37,7 +37,7 @@ pub const dataUsageUpdateDirCycles: usize = 16; // Visit all folders every n cyc
 pub const dataScannerCompactLeastObject: usize = 500; // Compact when there is less than this many objects in a branch.
 pub const dataScannerCompactAtChildren: usize = 10000; // Compact when there are this many children in a branch.
 pub const dataScannerCompactAtFolders: usize = dataScannerCompactAtChildren / 4; // Compact when this many subfolders in a single folder.
-pub const dataScannerForceCompactAtFolders: usize = 250_000; // Compact when this many subfolders in a single folder (even top level).
+pub use s3lite_types::reloc::usage_cache::dataScannerForceCompactAtFolders;
 pub const dataScannerStartDelay: Duration = Duration::from_secs(60); // Time to wait on startup and between cycles.
 
 pub const healDeleteDangling: bool = true;
