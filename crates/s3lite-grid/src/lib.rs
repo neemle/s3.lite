@@ -99,8 +99,9 @@
 //! Back edges into `cmd` of the monolith and how each was resolved: the 23 payload types of `s3lite-types` and
 //! `s3lite-rpc-proto` are named by their crate paths (the grid ranks above both); `BucketOptions` moved from
 //! `s3lite-ports` into `s3lite-types` (pure data: three bools and its msgp codec); `lockRequesterInfo`,
-//! `ServerSystemConfig`, `MetricV2`, `SRMetricsSummary`, `DailyAllTierStats`, `listPathOptions` and `realtimeMetrics`
-//! stay in the root crate and are registered there with the exported macros (inversion, `cmd::grid`); `LockArgs` /
+//! `ServerSystemConfig`, `MetricV2`, `SRMetricsSummary`, `DailyAllTierStats` and `realtimeMetrics` stay in the root
+//! crate and are registered there with the exported macros (inversion, `cmd::grid`); `listPathOptions` and the listing
+//! cache state `metacache` live in `s3lite-metacache` (R6, left of the grid) and are registered here; `LockArgs` /
 //! `LockResp` (dsync), `BucketBandwidthReport` (kernel) and the madmin DTOs are lower crates and named directly.
 //!
 //! # Seams

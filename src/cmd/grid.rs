@@ -162,7 +162,6 @@ crate::impl_RoundTripper_msgp!(
     MetricV2,
     SRMetricsSummary,
     DailyAllTierStats,
-    listPathOptions,
 );
 
 // realtimeMetrics is not ported to a Go-compatible msgp codec yet: rmp-serde named maps (fine between Rust nodes;

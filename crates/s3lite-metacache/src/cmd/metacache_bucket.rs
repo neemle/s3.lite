@@ -153,7 +153,7 @@ impl bucketMetacache {
                 // Keep first metacacheMaxEntries...
                 for cache in remainCaches[metacacheMaxEntries as usize..].iter() {
                     // time.Since(cache.lastHandout) > metacacheMaxClientWait
-                    if (crate::domain::kernel::gotime::Now() - cache.lastHandout).to_std().unwrap_or_default() > metacacheMaxClientWait {
+                    if (Timestamp::now() - cache.lastHandout).to_std().unwrap_or_default() > metacacheMaxClientWait {
                         remove.insert(cache.id.clone());
                     }
                 }

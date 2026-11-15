@@ -20,6 +20,7 @@ s3lite-logger = { path = "../s3lite-logger" }
 s3lite-hash = { path = "../s3lite-hash" }
 s3lite-types = { path = "../s3lite-types" }
 s3lite-rpc-proto = { path = "../s3lite-rpc-proto" }
+s3lite-metacache = { path = "../s3lite-metacache" }
 
 anyhow = { workspace = true }
 arc-swap = { workspace = true }

@@ -183,6 +183,7 @@ impl_RoundTripper_msgp!(
     s3lite_types::cmd::WriteAllHandlerParams,
     s3lite_rpc_proto::cmd::nsScannerOptions,
     s3lite_rpc_proto::cmd::nsScannerResp,
+    s3lite_metacache::cmd::listPathOptions,
 );
 
 // Types whose msgp codec is not ported yet: rmp-serde named maps. LockArgs / LockResp are plain map(5) / map(2)
@@ -192,6 +193,7 @@ impl_RoundTripper_msgp!(
 impl_RoundTripper_serde!(
     crate::internal::dsync::LockArgs,
     crate::internal::dsync::LockResp,
+    s3lite_metacache::cmd::metacache::metacache,
 );
 
 // bandwidth.BucketBandwidthReport: the msgp code generator cannot write a map keyed by a struct, so the generated Go

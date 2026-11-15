@@ -19,8 +19,6 @@ impl MetacachePeer for peerRESTClient {
     }
 }
 
-crate::impl_RoundTripper_serde!(metacache);
-
 // metacachePeer is the remote peer a listing cache entry is kept alive on (`None`: the local node).
 pub fn metacachePeer(client: Option<Arc<peerRESTClient>>) -> MetacachePeerRef {
     client.map(|c| c as Arc<dyn MetacachePeer>)
