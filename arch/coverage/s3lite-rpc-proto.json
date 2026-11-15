@@ -1,0 +1,43 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-rpc-proto",
+ "gate": null,
+ "lines": {
+  "covered": 82,
+  "total": 82,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "functions": {
+  "covered": 4,
+  "total": 4,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "regions": {
+  "covered": 76,
+  "total": 82,
+  "percent": 92.6829,
+  "uncovered": 6
+ },
+ "branches": {
+  "covered": 0,
+  "total": 0,
+  "percent": null,
+  "uncovered": 0
+ },
+ "files": {
+  "crates/s3lite-rpc-proto/src/cmd/storage_rest_common_gen.rs": {
+   "lines": [82, 82],
+   "functions": [4, 4],
+   "regions": [76, 82],
+   "branches": [0, 0]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 0,
+ "unwrap_expect": 0,
+ "tool": "cargo-llvm-cov 0.9.1 (stable)",
+ "mode": "pkg",
+ "measured": "2026-11-15"
+}
