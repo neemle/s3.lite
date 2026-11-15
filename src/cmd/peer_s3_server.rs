@@ -14,11 +14,8 @@ fn cloneErr(e: &Option<Error>) -> Option<Error> {
     e.as_ref().map(|e| OwnedErr(&e))
 }
 
-pub const peerS3Bucket: &str = "bucket";
-pub const peerS3BucketDeleted: &str = "bucket-deleted";
-pub const peerS3BucketDryRun: &str = "dry-run";
-pub const peerS3BucketForceCreate: &str = "force-create";
-pub const peerS3BucketForceDelete: &str = "force-delete";
+// peerS3Bucket* query keys live in s3lite-rpc-proto (inter-node wire vocabulary shared with the clients).
+pub use s3lite_rpc_proto::cmd::peer_s3_common::*;
 
 pub async fn healBucketLocal(ctx: &Ctx, bucket: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
     let localDrives = {

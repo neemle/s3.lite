@@ -124,32 +124,5 @@ pub fn newCachedAuthToken() -> Box<dyn Fn() -> String + Send + Sync> {
     Box::new(|| globalNodeAuthToken.read().clone())
 }
 
-// AuthTokenError - rejected internode/request credentials; the Display text travels in peer answers (`toStorageErr`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum AuthTokenError {
-    #[error("The access key ID you provided does not exist in our records")]
-    InvalidAccessKeyID,
-    #[error("The access key you provided is disabled")]
-    AccessKeyDisabled,
-    #[error("Authentication failed, check your access credentials")]
-    Authentication,
-    #[error("JWT token missing")]
-    NoAuthToken,
-    #[error("Skewed authentication date/time")]
-    SkewedAuthTime,
-    #[error("Malformed authentication input")]
-    MalformedAuth,
-}
-
-impl s3lite_errkit::WireCode for AuthTokenError {
-    const ALL: &'static [AuthTokenError] = &[
-        AuthTokenError::InvalidAccessKeyID,
-        AuthTokenError::AccessKeyDisabled,
-        AuthTokenError::Authentication,
-        AuthTokenError::NoAuthToken,
-        AuthTokenError::SkewedAuthTime,
-        AuthTokenError::MalformedAuth,
-    ];
-}
-
-s3lite_gostd::typed_error_copy!(AuthTokenError);
+// AuthTokenError lives in s3lite-rpc-proto (its texts are inter-node wire vocabulary).
+pub use s3lite_rpc_proto::cmd::auth_token_error::*;
