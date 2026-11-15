@@ -61,14 +61,7 @@ pub static globalServiceSignalCh: Lazy<serviceSignalCh> = Lazy::new(|| {
     serviceSignalCh { tx, rx: tokio::sync::Mutex::new(rx) }
 });
 
-// GlobalContext context that is canceled when server is requested to shut down.
-// cancelGlobalContext can be used to indicate server shutdown.
-static _globalContextPair: Lazy<(Context, CancelFunc)> = Lazy::new(|| context::WithCancel(&context::Background()));
-pub static GlobalContext: Lazy<Context> = Lazy::new(|| _globalContextPair.0.clone());
-
-pub fn cancelGlobalContext() {
-    (_globalContextPair.1)()
-}
+pub use crate::domain::kernel::global_context::{cancelGlobalContext, GlobalContext};
 
 // restartProcess starts a new process passing it the active fd's. It
 // doesn't fork, but starts a new process using the same environment and
