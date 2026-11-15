@@ -443,6 +443,13 @@ pub struct SearchResult {
     pub Controls: Vec<Box<dyn Control>>,
 }
 
+impl fmt::Debug for SearchResult {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let controls: Vec<String> = self.Controls.iter().map(|c| c.GetControlType()).collect();
+        f.debug_struct("SearchResult").field("Entries", &self.Entries).field("Referrals", &self.Referrals).field("Controls", &controls).finish()
+    }
+}
+
 // ------------------------------------------------------------------------------------------------
 // Connection (network client: stubbed)
 // ------------------------------------------------------------------------------------------------

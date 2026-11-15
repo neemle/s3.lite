@@ -5069,6 +5069,7 @@ dependencies = [
  "s3lite-auth",
  "s3lite-gostd",
  "s3lite-kernel",
+ "s3lite-ldap",
  "s3lite-s3client",
  "s3lite-sio",
  "s3lite-sysio",
@@ -5236,6 +5237,22 @@ dependencies = [
  "tokio",
  "tokio-util",
  "url",
+]
+
+[[package]]
+name = "s3lite-ldap"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "once_cell",
+ "rand 0.8.8",
+ "regex",
+ "rustls 0.23.46",
+ "rustls-native-certs 0.8.5",
+ "rustls-pemfile",
+ "s3lite-kernel",
+ "s3lite-testkit",
+ "serde_json",
 ]
 
 [[package]]

@@ -23,7 +23,7 @@ impl Config {
             // We need to fix up the ServerName in the TLS config to match the host name to which we are actually
             // connecting - this may be different from the originally configured host name if this ldapAddr was
             // derived from an SRV lookup.
-            let (host, _) = crate::pkg::net::SplitHostPort(ldapAddr)?;
+            let (host, _) = crate::domain::kernel::net::SplitHostPort(ldapAddr)?;
             // A Config that leaves TLS unset uses an empty tls.Config.
             let mut tlsConfig = self.TLS.clone().unwrap_or_default();
             tlsConfig.ServerName = host;
@@ -64,10 +64,10 @@ impl Config {
         if srvName == "" {
             // No SRV Record lookup case.
             let mut ldapAddr = self.ServerAddr.clone();
-            if let Err(err) = crate::pkg::net::SplitHostPort(&ldapAddr) {
+            if let Err(err) = crate::domain::kernel::net::SplitHostPort(&ldapAddr) {
                 if err.to_string().contains("missing port in address") {
                     // Use default LDAP port if none specified "636"
-                    ldapAddr = crate::pkg::net::JoinHostPort(&ldapAddr, "636");
+                    ldapAddr = crate::domain::kernel::net::JoinHostPort(&ldapAddr, "636");
                 } else {
                     return Err(err);
                 }
@@ -88,11 +88,13 @@ impl Config {
         let (_, addrs) = super::dns_srv::LookupSRV(srvService, srvProto, srvName)
             .map_err(|err| anyhow!("DNS SRV Record lookup error: {}", err))?;
 
-        let mut errs: Vec<Error> = Vec::new();
+        let mut errs: Vec<anyhow::Error> = Vec::new();
 
         // Return a connection to the first server to which we could connect.
         for addr in &addrs {
-            match self.connect(&format!("{}:{}", addr.Target, addr.Port)) {
+            // SRV targets are rooted ("ldap1.example.com."); dial and verify the TLS name without the root dot, as written
+            // in certificates and in the hosts file.
+            match self.connect(&format!("{}:{}", addr.Target.trim_end_matches('.'), addr.Port)) {
                 Ok(conn) => return Ok(conn),
                 Err(err) => errs.push(err),
             }
@@ -561,10 +563,8 @@ fn validateAndParseBaseDNList(conn: &mut goldap::Conn, baseDNList: &[String]) ->
             return Err(anyhow!("base DN `{}` not found in the LDAP server", dn));
         };
         let serverDN = lookupResult.NormDN;
-        let parsed = match goldap::ParseDN(&serverDN) {
-            Ok(p) => p,
-            Err(err) => return Err(anyhow!("unexpectedly failed to parse DN `{}`: {}", serverDN, err)),
-        };
+        // NormDN is the output of ParseDN().String(), so it parses again.
+        let parsed = goldap::ParseDN(&serverDN)?;
         res.push(BaseDNInfo { Original: dn.clone(), ServerDN: serverDN, Parsed: parsed });
     }
     Ok(res)

@@ -1,0 +1,26 @@
+[package]
+name = "s3lite-ldap"
+description = "LDAP client (hand-written BER over TCP/rustls), DN parsing/normalisation, AD/LDAP server configuration and DNS SRV lookup; rank R2"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+s3lite-kernel = { path = "../s3lite-kernel" }
+
+anyhow = { workspace = true }
+once_cell = { workspace = true }
+rand = { workspace = true }
+regex = { workspace = true }
+rustls = { workspace = true }
+rustls-native-certs = { workspace = true }
+
+[dev-dependencies]
+s3lite-testkit = { path = "../s3lite-testkit" }
+rustls-pemfile = { workspace = true }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

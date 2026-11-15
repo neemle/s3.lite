@@ -123,9 +123,6 @@ pub fn CompileFilter(filter: &str) -> Result<Vec<u8>> {
         return Err(NewError(ErrorFilterCompile, "ldap: filter does not start with an '('"));
     }
     let (packet, pos) = compileFilter(filter, 1)?;
-    if pos > filter.len() {
-        return Err(NewError(ErrorFilterCompile, "ldap: unexpected end of filter"));
-    }
     if pos < filter.len() {
         // Go: filter[pos:] is a byte slice of the string
         return Err(NewError(ErrorFilterCompile, format!("ldap: finished compiling filter with extra at end: {}", String::from_utf8_lossy(&filter.as_bytes()[pos..]))));
@@ -194,13 +191,9 @@ fn compileFilterSet(filter: &str, mut pos: usize, parent: &mut Pkt) -> Result<us
     Ok(pos + 1)
 }
 
-// compileFilter returns the encoded element and the position after it. Like Go, `pos` may point past the end only
-// through the recovered-panic path, which yields an empty result at position 0.
+// compileFilter returns the encoded element and the position after it (`pos` never points past the end: every
+// caller advances by the width of a rune it has just read).
 fn compileFilter(filter: &str, pos: usize) -> Result<(Vec<u8>, usize)> {
-    if pos > filter.len() {
-        // slicing filter[pos:] panics in Go; the recover() leaves the (nil, 0, nil) results
-        return Ok((Vec::new(), 0));
-    }
     let b = filter.as_bytes();
     let mut newPos = pos;
     let (cur, width) = decodeRune(filter, newPos);
@@ -237,7 +230,7 @@ fn compileFilter(filter: &str, pos: usize) -> Result<(Vec<u8>, usize)> {
             let mut attribute = String::new();
             let mut extensibleDNAttributes = false;
             let mut extensibleMatchingRule = String::new();
-            let mut condition: Vec<u8> = Vec::new();
+            let mut condition = String::new();
             let (mut cur, mut width) = (cur, width);
             while newPos < b.len() {
                 let remaining = &filter[newPos..];
@@ -301,8 +294,7 @@ fn compileFilter(filter: &str, pos: usize) -> Result<(Vec<u8>, usize)> {
                         }
                     }
                     _ => {
-                        let mut buf = [0u8; 4];
-                        condition.extend_from_slice(cur.encode_utf8(&mut buf).as_bytes());
+                        condition.push(cur);
                         newPos += width;
                     }
                 }
@@ -330,13 +322,13 @@ fn compileFilter(filter: &str, pos: usize) -> Result<(Vec<u8>, usize)> {
                     packet.kids.push(tlv(0x84, &[0xff]));
                 }
                 out = packet.encode();
-            } else if packet.id == (0xa0 | FilterEqualityMatch) && condition == b"*" {
+            } else if packet.id == (0xa0 | FilterEqualityMatch) && condition == "*" {
                 out = encOctets(0x80 | FilterPresent, attribute.as_bytes());
-            } else if packet.id == (0xa0 | FilterEqualityMatch) && condition.contains(&b'*') {
+            } else if packet.id == (0xa0 | FilterEqualityMatch) && condition.contains('*') {
                 packet.kids.push(encOctets(TAG_OCTET_STRING, attribute.as_bytes()));
                 packet.id = 0xa0 | FilterSubstrings;
                 let mut seq: Vec<Vec<u8>> = Vec::new();
-                let parts: Vec<&[u8]> = condition.split(|c| *c == b'*').collect();
+                let parts: Vec<&str> = condition.split('*').collect();
                 let last = parts.len() - 1;
                 for (i, part) in parts.iter().enumerate() {
                     if part.is_empty() {
@@ -365,55 +357,41 @@ fn compileFilter(filter: &str, pos: usize) -> Result<(Vec<u8>, usize)> {
     }
 }
 
-// decodeEscapedSymbols: "\xx" hex escapes (s3.lite/go-ldap: exact error texts).
-fn decodeEscapedSymbols(src: &[u8]) -> Result<Vec<u8>> {
-    let mut buffer: Vec<u8> = Vec::new();
-    let s = match std::str::from_utf8(src) {
-        Ok(s) => s,
-        Err(_) => return Err(filterErr("ldap: error reading rune at position 0")),
-    };
-    let mut offset = 0usize;
-    let mut it = s.char_indices().peekable();
-    while let Some((idx, c)) = it.next() {
-        let _ = idx;
-        if c == '\u{fffd}' {
-            return Err(filterErr(format!("ldap: error reading rune at position {}", offset)));
-        }
-        if c == '\\' {
-            // io.ReadFull(reader, byteHex[2]) reads BYTES
-            let rest = &src[offset + 1..];
-            if rest.len() < 2 {
-                if rest.is_empty() {
-                    return Err(filterErr("ldap: invalid characters for escape in filter: EOF"));
-                }
-                return Err(filterErr("ldap: missing characters for escape in filter"));
-            }
-            let (h, l) = (rest[0], rest[1]);
-            let hv = |b: u8| -> std::result::Result<u8, u8> {
-                match b {
-                    b'0'..=b'9' => Ok(b - b'0'),
-                    b'a'..=b'f' => Ok(b - b'a' + 10),
-                    b'A'..=b'F' => Ok(b - b'A' + 10),
-                    _ => Err(b),
-                }
-            };
-            match (hv(h), hv(l)) {
-                (Ok(a), Ok(b)) => buffer.push(a << 4 | b),
-                (Err(bad), _) | (_, Err(bad)) => {
-                    let ch = bad as char;
-                    let shown = if (0x20..0x7f).contains(&bad) { format!("U+{:04X} '{}'", bad, ch) } else { format!("U+{:04X}", bad) };
-                    return Err(filterErr(format!("ldap: invalid characters for escape in filter: encoding/hex: invalid byte: {}", shown)));
-                }
-            }
-            // skip the two escape bytes (they are ASCII for valid input)
-            it.next();
-            it.next();
-            offset += 3;
+// decodeEscapedSymbols: "\xx" hex escapes (go-ldap filter.go decodeEscapedSymbols). Everything else is copied bytewise.
+fn decodeEscapedSymbols(src: &str) -> Result<Vec<u8>> {
+    let b = src.as_bytes();
+    let mut buffer: Vec<u8> = Vec::with_capacity(b.len());
+    let mut i = 0usize;
+    while i < b.len() {
+        if b[i] != b'\\' {
+            buffer.push(b[i]);
+            i += 1;
             continue;
         }
-        let mut buf = [0u8; 4];
-        buffer.extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
-        offset += c.len_utf8();
+        // io.ReadFull(reader, byteHex[2]) reads BYTES
+        let rest = &b[i + 1..];
+        match rest.len() {
+            0 => return Err(filterErr("ldap: invalid characters for escape in filter: EOF")),
+            1 => return Err(filterErr("ldap: missing characters for escape in filter")),
+            _ => buffer.push(hexPair(rest[0], rest[1])?),
+        }
+        i += 3;
     }
     Ok(buffer)
 }
+
+// hexPair - the byte of two hex digits, or the hex.InvalidByteError text of the first bad one.
+fn hexPair(h: u8, l: u8) -> Result<u8> {
+    match (hexval(h), hexval(l)) {
+        (Some(a), Some(b)) => Ok(a << 4 | b),
+        (a, _) => {
+            let bad = if a.is_none() { h } else { l };
+            let shown = if (0x20..0x7f).contains(&bad) { format!("U+{:04X} '{}'", bad, bad as char) } else { format!("U+{:04X}", bad) };
+            Err(filterErr(format!("ldap: invalid characters for escape in filter: encoding/hex: invalid byte: {}", shown)))
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "part_04_ber_tests.rs"]
+mod tests;

@@ -8,7 +8,8 @@
 use anyhow::{anyhow, Result};
 use std::time::Duration;
 use std::io::{Read, Write};
-use std::net::{TcpStream, ToSocketAddrs, UdpSocket};
+use std::sync::RwLock;
+use std::net::{SocketAddr, TcpStream, ToSocketAddrs, UdpSocket};
 
 /// SRV - an SRV record (net.SRV).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -137,12 +138,33 @@ fn ensureRooted(s: &str) -> String {
     }
 }
 
-/// LookupSRV - net.LookupSRV with the system resolver configuration: the cname of the first record and the records
-/// ordered by priority (random by weight within a priority).
-pub fn LookupSRV(service: &str, proto: &str, name: &str) -> Result<(String, Vec<SRV>)> {
+static RESOLVER_OVERRIDE: RwLock<Option<DnsConf>> = RwLock::new(None);
+
+/// SetResolverConf replaces the resolver configuration `LookupSRV` uses (`None` restores the system one,
+/// /etc/resolv.conf). Process-wide; meant for hermetic setups (tests, containers without a usable resolv.conf).
+pub fn SetResolverConf(conf: Option<DnsConf>) {
+    // the lock is only held for a plain assignment or clone, so it can't be poisoned
+    if let Ok(mut slot) = RESOLVER_OVERRIDE.write() {
+        *slot = conf;
+    }
+}
+
+// resolverConf - the override when one is set, otherwise the system configuration.
+fn resolverConf() -> DnsConf {
+    if let Ok(slot) = RESOLVER_OVERRIDE.read() {
+        if let Some(c) = slot.as_ref() {
+            return c.clone();
+        }
+    }
     let text = std::fs::read_to_string("/etc/resolv.conf").unwrap_or_default();
     let host = std::fs::read_to_string("/proc/sys/kernel/hostname").unwrap_or_default();
-    LookupSRVWith(&DnsConf::parse(&text, host.trim()), service, proto, name)
+    DnsConf::parse(&text, host.trim())
+}
+
+/// LookupSRV - net.LookupSRV with the resolver configuration (see `SetResolverConf`): the cname of the first record
+/// and the records ordered by priority (random by weight within a priority).
+pub fn LookupSRV(service: &str, proto: &str, name: &str) -> Result<(String, Vec<SRV>)> {
+    LookupSRVWith(&resolverConf(), service, proto, name)
 }
 
 /// LookupSRVWith - LookupSRV with an explicit resolver configuration.
@@ -215,8 +237,16 @@ fn ioMessage(e: &std::io::Error, _server: &str) -> String {
     }
 }
 
+// firstAddr - the first address of a resolved server name.
+fn firstAddr(addrs: &mut dyn Iterator<Item = SocketAddr>) -> std::io::Result<SocketAddr> {
+    match addrs.next() {
+        Some(a) => Ok(a),
+        None => Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "bad server")),
+    }
+}
+
 fn udpExchange(conf: &DnsConf, server: &str, q: &[u8]) -> std::io::Result<Vec<u8>> {
-    let addr = server.to_socket_addrs()?.next().ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "bad server"))?;
+    let addr = firstAddr(&mut server.to_socket_addrs()?)?;
     let sock = UdpSocket::bind(if addr.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" })?;
     sock.set_read_timeout(Some(conf.timeout))?;
     sock.connect(addr)?;
@@ -228,7 +258,7 @@ fn udpExchange(conf: &DnsConf, server: &str, q: &[u8]) -> std::io::Result<Vec<u8
 }
 
 fn tcpExchange(conf: &DnsConf, server: &str, q: &[u8]) -> std::io::Result<Vec<u8>> {
-    let addr = server.to_socket_addrs()?.next().ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "bad server"))?;
+    let addr = firstAddr(&mut server.to_socket_addrs()?)?;
     let mut s = TcpStream::connect_timeout(&addr, conf.timeout)?;
     s.set_read_timeout(Some(conf.timeout))?;
     let mut msg = (q.len() as u16).to_be_bytes().to_vec();
@@ -405,3 +435,7 @@ fn shuffleByWeight(g: &mut [SRV]) {
         sum -= g[i].Weight as u32;
     }
 }
+
+#[cfg(test)]
+#[path = "dns_srv_tests.rs"]
+mod tests;

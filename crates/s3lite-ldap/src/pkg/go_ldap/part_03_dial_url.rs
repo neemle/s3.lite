@@ -2,7 +2,7 @@
 use crate::prelude::*;
 use std::fmt;
 use std::io::{Read, Write};
-use std::net::{TcpStream, ToSocketAddrs};
+use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use super::*;
 use super::part_04_ber::*;
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
@@ -143,11 +143,16 @@ fn splitURL(addr: &str) -> Result<(String, String, u16)> {
 }
 
 fn tcpConnect(host: &str, port: u16, timeout: Option<Duration>) -> Result<TcpStream> {
-    let addrs: Vec<_> = (host, port).to_socket_addrs().map_err(|e| NewError(LDAPResultConnectError, e))?.collect();
-    let mut last: Option<std::io::Error> = None;
+    let addrs: Vec<SocketAddr> = (host, port).to_socket_addrs().map_err(|e| NewError(LDAPResultConnectError, e))?.collect();
+    connectAny(&addrs, timeout)
+}
+
+// connectAny - the first address that accepts the connection; the last failure otherwise.
+fn connectAny(addrs: &[SocketAddr], timeout: Option<Duration>) -> Result<TcpStream> {
+    let mut last = "no address resolved".to_string();
     for a in addrs {
         let r = match timeout {
-            Some(t) => TcpStream::connect_timeout(&a, t),
+            Some(t) => TcpStream::connect_timeout(a, t),
             None => TcpStream::connect(a),
         };
         match r {
@@ -155,10 +160,19 @@ fn tcpConnect(host: &str, port: u16, timeout: Option<Duration>) -> Result<TcpStr
                 let _ = s.set_nodelay(true);
                 return Ok(s);
             }
-            Err(e) => last = Some(e),
+            Err(e) => last = e.to_string(),
         }
     }
-    Err(NewError(LDAPResultConnectError, last.map(|e| e.to_string()).unwrap_or_else(|| "no address resolved".to_string())))
+    Err(NewError(LDAPResultConnectError, last))
+}
+
+// takePlain - the TCP socket of a connection that is not encrypted yet.
+fn takePlain(stream: Option<ConnStream>) -> Result<TcpStream> {
+    match stream {
+        Some(ConnStream::Plain(t)) => Ok(t),
+        Some(ConnStream::Tls(_)) => Err(NewError(ErrorNetwork, "ldap: already encrypted")),
+        None => Err(NewError(ErrorNetwork, "ldap: connection closed")),
+    }
 }
 
 fn tlsWrap(tcp: TcpStream, host: &str, cfg: Arc<rustls::ClientConfig>) -> Result<ConnStream> {
@@ -435,14 +449,7 @@ impl Conn {
         let res = LDAPResult::parse(&Elem { tag: m.opTag, content: &m.opContent })?;
         res.check()?;
         let cfg = if self.insecureSkipVerify { insecureTLSConfig()? } else { config };
-        let tcp = match self.stream.take() {
-            Some(ConnStream::Plain(t)) => t,
-            Some(other) => {
-                self.stream = Some(other);
-                return Err(NewError(ErrorNetwork, "ldap: already encrypted"));
-            }
-            None => return Err(NewError(ErrorNetwork, "ldap: connection closed")),
-        };
+        let tcp = takePlain(self.stream.take())?;
         let host = self.host.clone();
         self.stream = Some(tlsWrap(tcp, &host, cfg)?);
         self.isTLS = true;
@@ -596,238 +603,5 @@ impl fmt::Display for LDAPResult {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::net::TcpListener;
-
-    fn hex(b: &[u8]) -> String {
-        b.iter().map(|x| format!("{:02x}", x)).collect()
-    }
-
-    #[test]
-    fn filterCompile() {
-        // (cn=foo) -> equalityMatch(cn, foo)
-        assert_eq!(hex(&CompileFilter("(cn=foo)").unwrap()), "a3090402636e0403666f6f");
-        // (uid=*) -> present
-        assert_eq!(hex(&CompileFilter("(uid=*)").unwrap()), "8703756964");
-        // (&(a=b)(!(c=d)))
-        let f = CompileFilter("(&(a=b)(!(c=d)))").unwrap();
-        assert_eq!(f[0], 0xa0);
-        // substrings, extensible, escapes
-        assert_eq!(CompileFilter("(cn=a*b*c)").unwrap()[0], 0xa4);
-        assert_eq!(CompileFilter("(member:1.2.840.113556.1.4.1941:=cn=x)").unwrap()[0], 0xa9);
-        assert_eq!(hex(&CompileFilter("(a=\\28x\\29)").unwrap()), "a3080401610403287829");
-        assert!(CompileFilter("cn=foo").is_err());
-        assert!(CompileFilter("(cn=foo").is_err());
-        assert!(CompileFilter("(cn=fo\\zz)").is_err());
-    }
-
-    #[test]
-    fn urlSplit() {
-        assert_eq!(splitURL("ldap://h").unwrap(), ("ldap".to_string(), "h".to_string(), 389));
-        assert_eq!(splitURL("ldaps://h:1636").unwrap(), ("ldaps".to_string(), "h".to_string(), 1636));
-        assert_eq!(splitURL("ldap://[::1]:3890").unwrap().2, 3890);
-        assert!(splitURL("http://h").is_err());
-        assert!(splitURL("h:389").is_err());
-    }
-
-    // Reads one LDAPMessage from the mock-server socket; returns (id, op tag, op contents).
-    fn srvRead<S: Read>(s: &mut S) -> Option<(i32, u8, Vec<u8>)> {
-        let mut h = [0u8; 2];
-        s.read_exact(&mut h).ok()?;
-        let mut raw = h.to_vec();
-        let len = if h[1] & 0x80 == 0 {
-            h[1] as usize
-        } else {
-            let n = (h[1] & 0x7f) as usize;
-            let mut b = vec![0u8; n];
-            s.read_exact(&mut b).ok()?;
-            raw.extend_from_slice(&b);
-            b.iter().fold(0usize, |a, x| (a << 8) | *x as usize)
-        };
-        let hl = raw.len();
-        raw.resize(hl + len, 0);
-        s.read_exact(&mut raw[hl..]).ok()?;
-        let (top, _) = decodeElem(&raw).ok()?;
-        let k = top.children().ok()?;
-        Some((k[0].int().ok()? as i32, k[1].tag, k[1].content.to_vec()))
-    }
-
-    fn srvMsg(id: i32, op: Vec<u8>, ctl: Vec<u8>) -> Vec<u8> {
-        tlv(TAG_SEQUENCE, &concat(&[encInt(TAG_INTEGER, id as i64), op, ctl]))
-    }
-
-    fn ldapResult(tag: u8, code: i64, msg: &str) -> Vec<u8> {
-        tlv(tag, &concat(&[encInt(TAG_ENUMERATED, code), encOctets(TAG_OCTET_STRING, b""), encOctets(TAG_OCTET_STRING, msg.as_bytes())]))
-    }
-
-    // A tiny LDAP server: bind succeeds for cn=admin/secret, search returns two entries over two pages.
-    fn mockServer() -> u16 {
-        let l = TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = l.local_addr().unwrap().port();
-        std::thread::spawn(move || {
-            let (mut s, _) = l.accept().unwrap();
-            let mut page = 0;
-            while let Some((id, tag, content)) = srvRead(&mut s) {
-                match tag {
-                    ApplicationBindRequest => {
-                        let k = (Elem { tag, content: &content }).children().unwrap();
-                        let ok = k[1].string() == "cn=admin" && k[2].content == b"secret";
-                        let resp = if ok { ldapResult(ApplicationBindResponse, 0, "") } else { ldapResult(ApplicationBindResponse, 49, "bad creds") };
-                        s.write_all(&srvMsg(id, resp, vec![])).unwrap();
-                    }
-                    ApplicationSearchRequest => {
-                        let k = (Elem { tag, content: &content }).children().unwrap();
-                        assert_eq!(k[0].string(), "dc=example,dc=org");
-                        assert_eq!(k[6].tag, 0x87); // (uid=*) presence filter
-                        let dn = if page == 0 { "uid=a,dc=example,dc=org" } else { "uid=b,dc=example,dc=org" };
-                        let attr = tlv(TAG_SEQUENCE, &concat(&[encOctets(TAG_OCTET_STRING, b"cn"), tlv(TAG_SET, &encOctets(TAG_OCTET_STRING, b"Name"))]));
-                        let entry = tlv(ApplicationSearchResultEntry, &concat(&[encOctets(TAG_OCTET_STRING, dn.as_bytes()), tlv(TAG_SEQUENCE, &attr)]));
-                        s.write_all(&srvMsg(id, entry, vec![])).unwrap();
-                        let cookie: &[u8] = if page == 0 { b"next" } else { b"" };
-                        let pv = tlv(TAG_SEQUENCE, &concat(&[encInt(TAG_INTEGER, 0), encOctets(TAG_OCTET_STRING, cookie)]));
-                        let ctl = tlv(0xa0, &tlv(TAG_SEQUENCE, &concat(&[encOctets(TAG_OCTET_STRING, ControlTypePaging.as_bytes()), encOctets(TAG_OCTET_STRING, &pv)])));
-                        s.write_all(&srvMsg(id, ldapResult(ApplicationSearchResultDone, 0, ""), ctl)).unwrap();
-                        page += 1;
-                    }
-                    ApplicationUnbindRequest => return,
-                    _ => return,
-                }
-            }
-        });
-        port
-    }
-
-    #[test]
-    fn bindSearchPaging() {
-        let port = mockServer();
-        let mut c = DialURL(&format!("ldap://127.0.0.1:{}", port), vec![DialOpt::Timeout(Duration::from_secs(5))]).unwrap();
-        c.SetTimeout(Duration::from_secs(5));
-        assert!(GetLDAPError(&c.Bind("cn=admin", "").unwrap_err()).unwrap().ResultCode == ErrorEmptyPassword);
-        let e = c.Bind("cn=admin", "wrong").unwrap_err();
-        assert!(IsErrorWithCode(&e, LDAPResultInvalidCredentials), "{}", e);
-        c.Bind("cn=admin", "secret").unwrap();
-        let req = NewSearchRequest("dc=example,dc=org", ScopeWholeSubtree, NeverDerefAliases, 0, 0, false, "(uid=*)", vec!["cn".to_string()], None);
-        let r = c.SearchWithPaging(&req, 1).unwrap();
-        assert_eq!(r.Entries.len(), 2);
-        assert_eq!(r.Entries[0].DN, "uid=a,dc=example,dc=org");
-        assert_eq!(r.Entries[1].GetAttributeValue("cn"), "Name");
-        c.Close().unwrap();
-        assert!(c.IsClosing());
-    }
-
-    // ---- TLS: ldaps:// and StartTLS against a mock server using the repository test certificate (SAN 127.0.0.1 / localhost) ----
-
-    const certDir: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/go-src/internal/event/target/testdata/contrib/certs/");
-
-    fn serverTLSConfig() -> Option<Arc<rustls::ServerConfig>> {
-        let cert = std::fs::read(format!("{}nats_server_cert.pem", certDir)).ok()?;
-        let key = std::fs::read(format!("{}nats_server_key.pem", certDir)).ok()?;
-        let certs = rustls_pemfile::certs(&mut &cert[..]).collect::<std::result::Result<Vec<_>, _>>().ok()?;
-        let key = rustls_pemfile::private_key(&mut &key[..]).ok()??;
-        let cfg = rustls::ServerConfig::builder_with_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
-            .with_safe_default_protocol_versions()
-            .ok()?
-            .with_no_client_auth()
-            .with_single_cert(certs, key)
-            .ok()?;
-        Some(Arc::new(cfg))
-    }
-
-    fn rootStore() -> Option<rustls::RootCertStore> {
-        let ca = std::fs::read(format!("{}root_ca_cert.pem", certDir)).ok()?;
-        let mut roots = rustls::RootCertStore::empty();
-        for c in rustls_pemfile::certs(&mut &ca[..]) {
-            roots.add(c.ok()?).ok()?;
-        }
-        Some(roots)
-    }
-
-    // Answers simple binds (password "secret" only) until the peer goes away.
-    fn serveBinds<S: Read + Write>(s: &mut S) {
-        while let Some((id, tag, content)) = srvRead(s) {
-            if tag != ApplicationBindRequest {
-                return;
-            }
-            let k = (Elem { tag, content: &content }).children().unwrap();
-            let resp = if k[2].content == b"secret" { ldapResult(ApplicationBindResponse, 0, "") } else { ldapResult(ApplicationBindResponse, 49, "bad creds") };
-            if s.write_all(&srvMsg(id, resp, vec![])).is_err() {
-                return;
-            }
-        }
-    }
-
-    // implicit = ldaps (TLS from the first byte), otherwise StartTLS is expected first.
-    fn tlsServer(cfg: Arc<rustls::ServerConfig>, implicit: bool) -> u16 {
-        let l = TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = l.local_addr().unwrap().port();
-        std::thread::spawn(move || {
-            let (mut tcp, _) = l.accept().unwrap();
-            if !implicit {
-                let (id, tag, content) = srvRead(&mut tcp).unwrap();
-                assert_eq!(tag, ApplicationExtendedRequest);
-                let k = (Elem { tag, content: &content }).children().unwrap();
-                assert_eq!(k[0].string(), StartTLSOID);
-                tcp.write_all(&srvMsg(id, ldapResult(ApplicationExtendedResponse, 0, ""), vec![])).unwrap();
-            }
-            let mut tls = rustls::StreamOwned::new(rustls::ServerConnection::new(cfg).unwrap(), tcp);
-            serveBinds(&mut tls);
-        });
-        port
-    }
-
-    #[test]
-    fn ldapsWithCertificateVerification() {
-        let (cfg, roots) = match (serverTLSConfig(), rootStore()) {
-            (Some(c), Some(r)) => (c, r),
-            _ => return, // test certificates not available
-        };
-        let port = tlsServer(cfg, true);
-        let client = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
-            .with_safe_default_protocol_versions()
-            .unwrap()
-            .with_root_certificates(roots)
-            .with_no_client_auth();
-        let mut c = DialURL(&format!("ldaps://localhost:{}", port), vec![DialOpt::TLSConfig(Arc::new(client)), DialOpt::Timeout(Duration::from_secs(5))]).unwrap();
-        c.SetTimeout(Duration::from_secs(5));
-        c.Bind("cn=admin", "secret").unwrap();
-        assert!(IsErrorWithCode(&c.Bind("cn=admin", "nope").unwrap_err(), LDAPResultInvalidCredentials));
-    }
-
-    #[test]
-    fn ldapsRejectsUntrustedCertificate() {
-        let cfg = match serverTLSConfig() {
-            Some(c) => c,
-            None => return,
-        };
-        let port = tlsServer(cfg, true);
-        // an empty trust store: the handshake must fail unless InsecureSkipVerify is set
-        let client = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
-            .with_safe_default_protocol_versions()
-            .unwrap()
-            .with_root_certificates(rustls::RootCertStore::empty())
-            .with_no_client_auth();
-        assert!(DialURL(&format!("ldaps://127.0.0.1:{}", port), vec![DialOpt::TLSConfig(Arc::new(client))]).is_err());
-    }
-
-    #[test]
-    fn startTLSInsecureSkipVerify() {
-        let cfg = match serverTLSConfig() {
-            Some(c) => c,
-            None => return,
-        };
-        let port = tlsServer(cfg, false);
-        let mut c = DialURL(&format!("ldap://127.0.0.1:{}", port), vec![DialOpt::InsecureSkipVerify(true), DialOpt::Timeout(Duration::from_secs(5))]).unwrap();
-        c.SetTimeout(Duration::from_secs(5));
-        // the config handed to StartTLS is ignored when the dial asked to skip verification (like Config.Connect does)
-        let unused = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
-            .with_safe_default_protocol_versions()
-            .unwrap()
-            .with_root_certificates(rustls::RootCertStore::empty())
-            .with_no_client_auth();
-        c.StartTLS(Arc::new(unused)).unwrap();
-        assert!(c.isTLS);
-        c.Bind("cn=admin", "secret").unwrap();
-        assert!(c.StartTLS(insecureTLSConfig().unwrap()).is_err()); // already encrypted
-    }
-}
+#[path = "part_03_dial_url_tests.rs"]
+mod tests;
