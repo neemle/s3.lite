@@ -1654,7 +1654,7 @@ pub static errorCodes: Lazy<errorCodeMap> = Lazy::new(|| {
     });
     m.insert(ErrAdminConfigInvalidIDPType, APIError {
         Code: "XMinioAdminConfigInvalidIDPType".to_string(),
-        Description: format!("Invalid IDP configuration type - must be one of {:?}", s3lite_madmin::ValidIDPConfigTypes),
+        Description: format!("Invalid IDP configuration type - must be one of {}", &*s3lite_madmin::ValidIDPConfigTypes),
         HTTPStatusCode: http::StatusBadRequest,
         ..Default::default()
     });

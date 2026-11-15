@@ -150,11 +150,9 @@ fn error_response_body_has_the_s3_field_names_and_omits_empty_optionals() {
 }
 
 #[test]
-fn idp_type_error_description_prints_the_lazy_static_not_the_set() {
+fn idp_type_error_description_lists_the_valid_types() {
     let d = &errorCodes[&ErrAdminConfigInvalidIDPType].Description;
     assert!(d.starts_with("Invalid IDP configuration type - must be one of "));
-    // BUG (pinned, behaviour kept by the relocation): the text is built with `{:?}` of the lazy static itself, so a client
-    // sees the debug form of the not yet initialised `Lazy` instead of Go's `map[ldap:{} openid:{}]`. The fix is to
-    // format the set (`**ValidIDPConfigTypes`); then this assertion changes to the two type names.
-    assert!(d.ends_with(r#"Lazy { cell: OnceCell(Uninit), init: ".." }"#), "{d}");
+    assert!(d.contains("ldap") && d.contains("openid"), "{d}");
+    assert!(!d.contains("Lazy"), "{d}");
 }
