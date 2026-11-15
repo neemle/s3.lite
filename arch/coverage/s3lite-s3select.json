@@ -1,0 +1,547 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-s3select",
+ "gate": null,
+ "lines": {
+  "covered": 9565,
+  "total": 12836,
+  "percent": 74.517,
+  "uncovered": 3271
+ },
+ "functions": {
+  "covered": 1017,
+  "total": 1345,
+  "percent": 75.6134,
+  "uncovered": 328
+ },
+ "regions": {
+  "covered": 7040,
+  "total": 9544,
+  "percent": 73.7636,
+  "uncovered": 2504
+ },
+ "branches": {
+  "covered": 0,
+  "total": 0,
+  "percent": null,
+  "uncovered": 0
+ },
+ "files": {
+  "crates/s3lite-s3select/src/internal/mod.rs": {
+   "lines": [4, 5],
+   "functions": [1, 1],
+   "regions": [4, 6],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/bzip2pb/bitstream.rs": {
+   "lines": [102, 145],
+   "functions": [9, 13],
+   "regions": [66, 87],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/bzip2pb/block.rs": {
+   "lines": [381, 388],
+   "functions": [42, 43],
+   "regions": [240, 253],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/bzip2pb/mod.rs": {
+   "lines": [80, 97],
+   "functions": [8, 8],
+   "regions": [52, 60],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/bzip2pb/scanner.rs": {
+   "lines": [187, 217],
+   "functions": [15, 15],
+   "regions": [98, 115],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/comperr.rs": {
+   "lines": [22, 26],
+   "functions": [5, 5],
+   "regions": [24, 28],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/csv/args.rs": {
+   "lines": [106, 208],
+   "functions": [8, 14],
+   "regions": [94, 211],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/csv/errors.rs": {
+   "lines": [31, 45],
+   "functions": [7, 10],
+   "regions": [7, 10],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/csv/reader/part_01_io_eof.rs": {
+   "lines": [111, 121],
+   "functions": [11, 11],
+   "regions": [64, 74],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/csv/reader/part_02_impl_reader.rs": {
+   "lines": [296, 317],
+   "functions": [14, 14],
+   "regions": [150, 171],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/csv/record.rs": {
+   "lines": [88, 97],
+   "functions": [9, 10],
+   "regions": [52, 66],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/csv/recordtransform.rs": {
+   "lines": [45, 74],
+   "functions": [3, 3],
+   "regions": [28, 42],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/errors.rs": {
+   "lines": [114, 139],
+   "functions": [16, 24],
+   "regions": [40, 50],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/flate.rs": {
+   "lines": [524, 546],
+   "functions": [56, 56],
+   "regions": [342, 364],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/genmessage.rs": {
+   "lines": [0, 136],
+   "functions": [0, 7],
+   "regions": [0, 8],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/gzipreader.rs": {
+   "lines": [137, 160],
+   "functions": [12, 15],
+   "regions": [91, 121],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/json/args.rs": {
+   "lines": [50, 67],
+   "functions": [6, 8],
+   "regions": [32, 56],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/json/errors.rs": {
+   "lines": [28, 45],
+   "functions": [6, 10],
+   "regions": [6, 10],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/json/preader.rs": {
+   "lines": [174, 222],
+   "functions": [12, 14],
+   "regions": [91, 129],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/json/reader.rs": {
+   "lines": [63, 71],
+   "functions": [6, 6],
+   "regions": [29, 34],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/json/record.rs": {
+   "lines": [134, 163],
+   "functions": [14, 17],
+   "regions": [100, 139],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/jstream/decoder/part_01_value_type.rs": {
+   "lines": [134, 156],
+   "functions": [18, 22],
+   "regions": [80, 101],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/jstream/decoder/part_02_impl_decoder_core.rs": {
+   "lines": [237, 266],
+   "functions": [8, 8],
+   "regions": [142, 170],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/jstream/decoder/part_03_impl_decoder_core.rs": {
+   "lines": [88, 188],
+   "functions": [4, 5],
+   "regions": [45, 89],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/jstream/errors.rs": {
+   "lines": [0, 44],
+   "functions": [0, 5],
+   "regions": [0, 32],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/jstream/scanner.rs": {
+   "lines": [108, 112],
+   "functions": [7, 7],
+   "regions": [36, 40],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/jstream/scratch.rs": {
+   "lines": [20, 28],
+   "functions": [4, 5],
+   "regions": [8, 11],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/lz4frame.rs": {
+   "lines": [456, 507],
+   "functions": [49, 50],
+   "regions": [317, 360],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/message/part_01_bytes_buffer.rs": {
+   "lines": [82, 99],
+   "functions": [15, 19],
+   "regions": [15, 19],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/message/part_02_impl_message_writer.rs": {
+   "lines": [166, 190],
+   "functions": [13, 13],
+   "regions": [78, 102],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/parquet/args.rs": {
+   "lines": [10, 14],
+   "functions": [3, 4],
+   "regions": [6, 11],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/parquet/errors.rs": {
+   "lines": [20, 26],
+   "functions": [5, 7],
+   "regions": [5, 7],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/parquet/reader.rs": {
+   "lines": [58, 102],
+   "functions": [5, 6],
+   "regions": [46, 81],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/progress.rs": {
+   "lines": [113, 126],
+   "functions": [14, 17],
+   "regions": [64, 74],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/rawbytes.rs": {
+   "lines": [55, 57],
+   "functions": [9, 9],
+   "regions": [38, 39],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/select/part_01_record_reader.rs": {
+   "lines": [152, 204],
+   "functions": [23, 34],
+   "regions": [75, 127],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/select/part_02_scan_range_nilable.rs": {
+   "lines": [217, 268],
+   "functions": [13, 17],
+   "regions": [134, 171],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/select/part_03_impl_s3_select.rs": {
+   "lines": [235, 266],
+   "functions": [16, 17],
+   "regions": [158, 190],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/select/part_04_impl_read_object_read_seek_closer.rs": {
+   "lines": [25, 27],
+   "functions": [4, 4],
+   "regions": [16, 19],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/select/request_xml.rs": {
+   "lines": [98, 101],
+   "functions": [25, 25],
+   "regions": [127, 132],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/simdj/errors.rs": {
+   "lines": [0, 26],
+   "functions": [0, 7],
+   "regions": [0, 7],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/simdj/reader.rs": {
+   "lines": [0, 181],
+   "functions": [0, 15],
+   "regions": [0, 109],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/simdj/record.rs": {
+   "lines": [0, 134],
+   "functions": [0, 23],
+   "regions": [0, 125],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/sql/aggregation.rs": {
+   "lines": [129, 192],
+   "functions": [14, 16],
+   "regions": [105, 158],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/sql/analysis.rs": {
+   "lines": [252, 266],
+   "functions": [18, 19],
+   "regions": [183, 192],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/sql/errors.rs": {
+   "lines": [65, 74],
+   "functions": [10, 13],
+   "regions": [10, 13],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/sql/evaluate/part_01_err_invalid_ast_node.rs": {
+   "lines": [215, 237],
+   "functions": [19, 21],
+   "regions": [210, 245],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/sql/evaluate/part_02_json_to_value.rs": {
+   "lines": [58, 74],
+   "functions": [4, 4],
+   "regions": [68, 89],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/sql/funceval/part_01_func_name.rs": {
+   "lines": [204, 238],
+   "functions": [19, 19],
+   "regions": [218, 261],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/sql/funceval/part_02_int_cast.rs": {
+   "lines": [66, 82],
+   "functions": [7, 7],
+   "regions": [42, 61],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/sql/jsonpath.rs": {
+   "lines": [43, 70],
+   "functions": [2, 7],
+   "regions": [42, 72],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/sql/parser/part_01_boolean.rs": {
+   "lines": [21, 30],
+   "functions": [3, 5],
+   "regions": [3, 6],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/sql/parser/part_02_sql_lexer.rs": {
+   "lines": [28, 29],
+   "functions": [3, 4],
+   "regions": [5, 6],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/sql/parser/part_03_grammar.rs": {
+   "lines": [0, 6],
+   "functions": [0, 2],
+   "regions": [0, 2],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/sql/record.rs": {
+   "lines": [40, 94],
+   "functions": [2, 4],
+   "regions": [42, 117],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/sql/statement.rs": {
+   "lines": [185, 211],
+   "functions": [16, 18],
+   "regions": [173, 225],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/sql/stringfuncs.rs": {
+   "lines": [121, 141],
+   "functions": [7, 9],
+   "regions": [69, 95],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/sql/timestampfuncs.rs": {
+   "lines": [122, 206],
+   "functions": [8, 12],
+   "regions": [102, 206],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/sql/utils.rs": {
+   "lines": [92, 94],
+   "functions": [8, 8],
+   "regions": [61, 62],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/sql/value/part_01_err_arith_mismatched_types.rs": {
+   "lines": [104, 145],
+   "functions": [18, 20],
+   "regions": [62, 112],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/sql/value/part_02_impl_value.rs": {
+   "lines": [182, 248],
+   "functions": [20, 25],
+   "regions": [126, 182],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/sql/value/part_03_infer_types_for_cmp.rs": {
+   "lines": [160, 292],
+   "functions": [15, 17],
+   "regions": [147, 241],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/sql/value/part_04_int_arith_op.rs": {
+   "lines": [26, 41],
+   "functions": [2, 2],
+   "regions": [24, 32],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/sql/value_contrib.rs": {
+   "lines": [0, 13],
+   "functions": [0, 1],
+   "regions": [0, 16],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/unused_errors/part_01_err_expression_too_long.rs": {
+   "lines": [0, 320],
+   "functions": [0, 40],
+   "regions": [0, 40],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/unused_errors/part_02_err_parse_expected_left_paren_value_cons.rs": {
+   "lines": [0, 216],
+   "functions": [0, 27],
+   "regions": [0, 27],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/xmldecode/decoder.rs": {
+   "lines": [146, 159],
+   "functions": [17, 19],
+   "regions": [112, 126],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/xmldecode/lexer.rs": {
+   "lines": [222, 230],
+   "functions": [20, 20],
+   "regions": [194, 208],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/xmldecode/names.rs": {
+   "lines": [23, 25],
+   "functions": [6, 6],
+   "regions": [33, 36],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/xmldecode/numparse.rs": {
+   "lines": [32, 42],
+   "functions": [6, 6],
+   "regions": [43, 57],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/xmldecode/rawtoken.rs": {
+   "lines": [232, 245],
+   "functions": [24, 33],
+   "regions": [243, 266],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/xmldecode/unmarshal.rs": {
+   "lines": [63, 65],
+   "functions": [8, 8],
+   "regions": [57, 64],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/internal/s3select/zstdframe.rs": {
+   "lines": [264, 284],
+   "functions": [30, 33],
+   "regions": [234, 266],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/vendor/parquetgo.rs": {
+   "lines": [70, 175],
+   "functions": [12, 32],
+   "regions": [55, 151],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/vendor/participle/engine/build.rs": {
+   "lines": [136, 148],
+   "functions": [18, 21],
+   "regions": [131, 160],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/vendor/participle/engine/goquote.rs": {
+   "lines": [58, 65],
+   "functions": [8, 8],
+   "regions": [65, 72],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/vendor/participle/engine/run.rs": {
+   "lines": [292, 301],
+   "functions": [38, 38],
+   "regions": [241, 253],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/vendor/participle/engine/stringer.rs": {
+   "lines": [78, 89],
+   "functions": [7, 8],
+   "regions": [69, 81],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/vendor/participle/engine/tags.rs": {
+   "lines": [35, 40],
+   "functions": [2, 2],
+   "regions": [25, 29],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/vendor/participle/part_01_lexer.rs": {
+   "lines": [115, 141],
+   "functions": [15, 21],
+   "regions": [104, 123],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/vendor/participle/part_02_impl_ctx.rs": {
+   "lines": [358, 365],
+   "functions": [59, 60],
+   "regions": [359, 386],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/vendor/participle/part_03_impl_ctx.rs": {
+   "lines": [276, 282],
+   "functions": [41, 41],
+   "regions": [303, 358],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/vendor/simdjson/part_01_type.rs": {
+   "lines": [29, 157],
+   "functions": [6, 21],
+   "regions": [29, 135],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/vendor/simdjson/part_02_impl_iter.rs": {
+   "lines": [54, 257],
+   "functions": [9, 38],
+   "regions": [42, 240],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-s3select/src/vendor/simdjson/part_03_impl_array.rs": {
+   "lines": [18, 36],
+   "functions": [1, 7],
+   "regions": [9, 23],
+   "branches": [0, 0]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 1,
+ "unwrap_expect": 319,
+ "tool": "cargo-llvm-cov 0.9.1 (stable)",
+ "mode": "pkg",
+ "measured": "2026-11-15"
+}
