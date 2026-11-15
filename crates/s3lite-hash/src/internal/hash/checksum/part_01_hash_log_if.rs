@@ -5,12 +5,25 @@ use base64::Engine as _;
 use sha2::digest::{DynDigest, InvalidBufferSize};
 use tokio_util::sync::CancellationToken;
 use crate::internal::hash::sha256;
-use crate::internal::http as xhttp;
-use crate::internal::logger;
+use crate::internal::headers as xhttp;
 use super::*;
 
+/// Sink for internal errors of this crate (Go `logger.LogIf(ctx, "hash", err)`). The logger sits at the same
+/// rank, so the root installs it with [`SetLogIfHook`] during start-up.
+pub type LogIfFn = fn(Error);
+
+static LOG_IF_HOOK: std::sync::OnceLock<LogIfFn> = std::sync::OnceLock::new();
+
+/// Installs the sink for internal errors; only the first call wins and reports `true`.
+pub fn SetLogIfHook(f: LogIfFn) -> bool {
+    LOG_IF_HOOK.set(f).is_ok()
+}
+
 pub fn hashLogIf(ctx: CancellationToken, err: Error) {
-    logger::LogIf(&crate::vendor::context::Context::from(ctx), "hash", err, &[]);
+    match LOG_IF_HOOK.get() {
+        Some(hook) => hook(err),
+        None => eprintln!("hash: {err:#}"),
+    }
 }
 
 // SrvMultipartChecksum is as metadata on multipart uploads to indicate checksum type.

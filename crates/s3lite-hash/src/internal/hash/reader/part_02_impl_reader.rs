@@ -391,3 +391,6 @@ impl tokio::io::AsyncRead for ArcReaderIo {
         std::task::Poll::Ready(Ok(()))
     }
 }
+
+// Go-style `io::Reader` adapter (the trait lives in the gostd crate, so the impl must sit next to the type).
+s3lite_gostd::impl_io_Reader_std!(Reader);

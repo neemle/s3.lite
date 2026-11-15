@@ -5,8 +5,7 @@ use base64::Engine as _;
 use sha2::digest::{DynDigest, InvalidBufferSize};
 use tokio_util::sync::CancellationToken;
 use crate::internal::hash::sha256;
-use crate::internal::http as xhttp;
-use crate::internal::logger;
+use crate::internal::headers as xhttp;
 use super::*;
 
 // GetContentChecksum returns content checksum.

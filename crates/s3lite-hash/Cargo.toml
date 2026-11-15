@@ -1,0 +1,39 @@
+[package]
+name = "s3lite-hash"
+description = "Checksumming object readers (MD5/SHA-256/CRC32/CRC32C/CRC64-NVMe/SHA-1 verification) and S3 ETag handling; rank R3"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
+s3lite-kernel = { path = "../s3lite-kernel" }
+
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+base64 = { workspace = true }
+bytes = { workspace = true }
+crc32c = { workspace = true }
+crc32fast = { workspace = true }
+crc64fast-nvme = { workspace = true }
+futures = { workspace = true }
+hex = { workspace = true }
+hmac = { workspace = true }
+aes-gcm = { workspace = true }
+chacha20poly1305 = { workspace = true }
+md-5 = { workspace = true }
+parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
+serde = { workspace = true, features = ["derive", "rc"] }
+sha1 = { workspace = true }
+sha2 = { workspace = true, features = ["oid"] }
+tokio = { workspace = true, features = ["rt", "io-util", "sync"] }
+tokio-util = { workspace = true, features = ["io", "codec"] }
+
+[dev-dependencies]
+s3lite-testkit = { path = "../s3lite-testkit" }
+tokio = { workspace = true, features = ["rt", "macros", "io-util", "sync"] }
+
+[lints]
+workspace = true

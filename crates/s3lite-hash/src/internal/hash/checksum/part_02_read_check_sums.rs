@@ -5,8 +5,7 @@ use base64::Engine as _;
 use sha2::digest::{DynDigest, InvalidBufferSize};
 use tokio_util::sync::CancellationToken;
 use crate::internal::hash::sha256;
-use crate::internal::http as xhttp;
-use crate::internal::logger;
+use crate::internal::headers as xhttp;
 use super::*;
 
 // ReadCheckSums will read checksums from b and return them.
@@ -44,10 +43,11 @@ pub fn ReadCheckSums(b: &[u8], part: i64) -> (Option<HashMap<String, String>>, b
                 cs = String::new();
             }
             if typ.Is(ChecksumIncludesMultipart) {
-                let wantLen = (t as usize) * length;
-                if b.len() < wantLen {
-                    break;
-                }
+                // A corrupt count must not overflow the multiplication.
+                let wantLen = match (t as usize).checked_mul(length) {
+                    Some(n) if n <= b.len() => n,
+                    _ => break,
+                };
                 // Read part checksum
                 if part > 0 && (part as u64) <= t {
                     let offset = (part as usize - 1) * length;
@@ -100,13 +100,17 @@ pub fn ReadPartCheckSums(b: &[u8]) -> Vec<Option<HashMap<String, String>>> {
             continue;
         }
 
-        if res.len() == 0 {
-            res = vec![None; parts as usize];
-        }
         b = &b[n as usize..];
+        if res.len() == 0 {
+            // Never trust the stored count for the allocation: at most one digest per remaining `length` bytes.
+            res = vec![None; (parts as usize).min(b.len() / length)];
+        }
         for part in 0..(parts as i64) as usize {
             if b.len() < length {
                 break;
+            }
+            while res.len() <= part {
+                res.push(None);
             }
             // Read part checksum
             let cs = base64::engine::general_purpose::STANDARD.encode(&b[..length]);
@@ -302,9 +306,10 @@ pub fn ChecksumFromBytes(b: &[u8]) -> Option<Checksum> {
         c.WantParts = parts as i64;
 
         if typ.Is(ChecksumIncludesMultipart) {
-            let wantLen = (parts as i64 as usize).wrapping_mul(length);
-            if b.len() < wantLen {
-                return None;
+            // A corrupt count must not wrap around to a small length.
+            match (parts as usize).checked_mul(length) {
+                Some(wantLen) if wantLen <= b.len() => {}
+                _ => return None,
             }
         }
     }

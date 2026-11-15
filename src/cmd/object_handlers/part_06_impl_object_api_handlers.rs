@@ -90,7 +90,8 @@ impl std::io::Read for IoToStd {
 }
 
 // io::Reader adapters for the reader types handed to s3_client PutObject / PutObjectPart.
-crate::impl_io_Reader_std!(crate::internal::hash::Reader, ArcHashRead);
+crate::impl_io_Reader_std!(ArcHashRead);
+// (`io::Reader for hash::Reader` lives in the s3lite-hash crate next to the type.)
 // (`io::Reader for dyn AsyncRead + Send + Unpin` lives in the gostd crate: neither trait nor type are local here.)
 
 /// A shared `*hash.Reader` as a blocking `std::io::Read`.

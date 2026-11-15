@@ -35,6 +35,8 @@ pub fn init_all() {
         crate::vendor::util::supervisor::set_log_sink(|msg| crate::internal::logger::Error("%s", &[&msg]));
         // s3lite-config cannot see the logger (it sits above it): hand it the "log once" sink.
         crate::internal::config::install_hooks();
+        // s3lite-hash sits at the logger's rank: hand it the sink for its internal errors.
+        crate::internal::hash::SetLogIfHook(|err| crate::internal::logger::Error("%s", &[&format!("hash: {err:#}")]));
         // s3lite-logger cannot see the HTTP layer: hand it the deployment ID, source IP and response statistics readers.
         crate::internal::logger::install_hooks();
         // Rust-only: rustls 0.23 cannot pick a process-level CryptoProvider when both `ring` and

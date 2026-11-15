@@ -177,7 +177,7 @@ pub fn FromContentMD5(h: &crate::vendor::net_http::Header) -> Result<ETag> {
 
 // ContentMD5Requested - for http.request.header is not request Content-Md5
 pub fn ContentMD5Requested(h: &crate::vendor::net_http::Header) -> bool {
-    h.contains_key(crate::internal::http::ContentMD5)
+    h.contains_key(crate::internal::headers::ContentMD5)
 }
 
 // Multipart computes an S3 multipart ETag given a list of
@@ -405,7 +405,7 @@ pub fn parse(s: &str, strict: bool) -> Result<ETag> {
     // An S3 ETag may be a double-quoted string.
     // Therefore, we remove double quotes at the
     // start and end, if any.
-    if s.starts_with('"') && s.ends_with('"') {
+    if s.len() >= 2 && s.starts_with('"') && s.ends_with('"') {
         s = &s[1..s.len() - 1];
     }
 

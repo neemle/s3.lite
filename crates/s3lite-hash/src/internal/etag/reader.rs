@@ -257,4 +257,4 @@ pub fn NewUUIDHash(uuid: Vec<u8>) -> UUIDHash {
 }
 
 // Go-style io.Reader adapters (kept here: the trait lives in the gostd crate, the types in this one).
-crate::impl_io_Reader_async!(wrapReader, Reader);
+s3lite_gostd::impl_io_Reader_async!(wrapReader, Reader);
