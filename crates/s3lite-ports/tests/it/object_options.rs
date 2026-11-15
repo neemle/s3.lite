@@ -1,4 +1,5 @@
 //! The option structs of the object layer and the helper logic they carry.
+use s3lite_time::Timestamp;
 use crate::common::*;
 use s3lite_bucket_rules::internal::bucket::replication;
 use s3lite_ports::cmd::engine_vocab::{
@@ -180,7 +181,7 @@ fn transition_options_are_zero_only_when_every_field_is() {
         Box::new(|t| t.ETag = "e".to_string()),
         Box::new(|t| t.ExpireRestored = true),
         Box::new(|t| t.restoreDate = "d".to_string()),
-        Box::new(|t| t.RestoreExpiry = s3lite_kernel::domain::kernel::gotime::Now()),
+        Box::new(|t| t.RestoreExpiry = Timestamp::now()),
         Box::new(|t| t.RestoreRequest = Some(Arc::new(Default::default()))),
         Box::new(|t| t.attempt = Some(Arc::new(Default::default()))),
     ];
@@ -211,8 +212,7 @@ async fn a_synchronous_metadata_evaluation_becomes_an_async_callback() {
 
 #[test]
 fn delete_all_match_compares_null_version_and_mod_time() {
-    use s3lite_kernel::domain::kernel::gotime;
-    let t = gotime::Now();
+    let t = Timestamp::now();
     let m = deleteAllMatch { VersionID: String::new(), ModTime: t };
     let null_fi = FileInfo { VersionID: nullVersionID.to_string(), ModTime: t, ..Default::default() };
     assert!(m.matches(&null_fi), "the empty id and the literal null version are the same version");
@@ -220,7 +220,7 @@ fn delete_all_match_compares_null_version_and_mod_time() {
     assert!(m.matches(&empty_fi));
     let other_version = FileInfo { VersionID: "v2".to_string(), ModTime: t, ..Default::default() };
     assert!(!m.matches(&other_version));
-    let other_time = FileInfo { VersionID: String::new(), ModTime: gotime::Time::default(), ..Default::default() };
+    let other_time = FileInfo { VersionID: String::new(), ModTime: Timestamp::default(), ..Default::default() };
     assert!(!m.matches(&other_time));
     assert_eq!(deleteAllVersionID(""), nullVersionID);
     assert_eq!(deleteAllVersionID("abc"), "abc");

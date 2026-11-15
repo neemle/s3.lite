@@ -6,11 +6,16 @@
 //! * [`SignedDuration`]: Go's `time.Duration` (an `i64` nanosecond count, JSON as that integer) for the settings where the
 //!   sign is part of the behaviour; [`duration_string`] prints a std duration like `Duration.String()`.
 //! * [`go_duration`]: serde adapter for fields Go wrote as an integer nanosecond count.
+//! * [`Timestamp`]: Go's `time.Time` value semantics on chrono (year-1 zero value, RFC3339Nano text without trailing
+//!   zeros); [`go_json`] is the serde adapter for fields that name it explicitly.
 //!
 //! Rank R0: the crate depends on no other s3lite crate.
 
 pub mod duration;
 pub mod go_duration;
+pub mod go_json;
 pub mod go_syntax;
+pub mod timestamp;
 
+pub use timestamp::{Timestamp, ZERO_TIME_UNIX};
 pub use duration::{duration_string, parse_duration, parse_duration_nanos, parse_signed_duration, SignedDuration};

@@ -1,15 +1,15 @@
 //! `auth::Credentials`, key validation and generation.
 use s3lite_auth::auth::*;
-use s3lite_gostd::domain::kernel::gotime::{self, Time};
+use s3lite_time::Timestamp;
 use serde_json::{json, Value};
 use std::io::Read;
 
-fn future() -> Time {
-    Time::from_unix(gotime::Now().timestamp() + 3600, 0).unwrap()
+fn future() -> Timestamp {
+    Timestamp::from_unix(Timestamp::now().timestamp() + 3600, 0).unwrap()
 }
 
-fn past() -> Time {
-    Time::from_unix(gotime::Now().timestamp() - 3600, 0).unwrap()
+fn past() -> Timestamp {
+    Timestamp::from_unix(Timestamp::now().timestamp() - 3600, 0).unwrap()
 }
 
 fn valid_creds() -> Credentials {
@@ -100,7 +100,7 @@ fn string_joins_keys_token_and_expiry() {
     assert_eq!(c.String(), "AKEY:secretkey");
     c.SessionToken = "tok".into();
     assert_eq!(c.String(), "AKEY:secretkey\ntok");
-    c.Expiration = Time::from_unix(1_700_000_000, 0).unwrap();
+    c.Expiration = Timestamp::from_unix(1_700_000_000, 0).unwrap();
     assert_eq!(c.to_string(), format!("AKEY:secretkey\ntok\n{}", c.Expiration));
     assert!(c.to_string().ends_with("2023-11-14 22:13:20 UTC"));
     c.Expiration = timeSentinel();
@@ -185,7 +185,7 @@ fn equal_compares_keys_and_tokens_and_requires_a_valid_argument() {
 #[test]
 fn json_uses_the_frozen_wire_names_and_omits_empty_values() {
     let mut c = valid_creds();
-    c.Expiration = Time::from_unix(1_700_000_000, 0).unwrap();
+    c.Expiration = Timestamp::from_unix(1_700_000_000, 0).unwrap();
     c.Status = "on".into();
     c.Groups = vec!["g1".into()];
     c.Claims.insert("k".into(), json!(1));
@@ -223,7 +223,7 @@ fn exp_to_int64_converts_every_spelling() {
     assert_eq!(ExpToInt64(ExpAny::Uint(10)).unwrap(), 10);
     assert_eq!(ExpToInt64(ExpAny::JsonNumber("11".into())).unwrap(), 11);
     assert_eq!(ExpToInt64(ExpAny::Nil).unwrap(), 0);
-    let now = gotime::Now().timestamp();
+    let now = Timestamp::now().timestamp();
     let d = ExpToInt64(ExpAny::Duration(std::time::Duration::from_secs(60))).unwrap();
     assert!((now + 60..=now + 62).contains(&d), "{d} vs {now}");
 }
@@ -384,7 +384,7 @@ fn metadata_credentials_enforce_the_maximum_lengths_too() {
 
 #[test]
 fn metadata_credentials_with_token_secret_carry_a_session_token() {
-    let exp = gotime::Now().timestamp() + 600;
+    let exp = Timestamp::now().timestamp() + 600;
     let mut m = serde_json::Map::new();
     m.insert("exp".into(), json!(exp));
     m.insert("parent".into(), json!("root"));
@@ -434,7 +434,7 @@ fn an_expiry_beyond_the_calendar_is_an_error_not_a_panic() {
 #[test]
 fn get_new_credentials_with_metadata_generates_keys_and_a_token() {
     let mut m = serde_json::Map::new();
-    m.insert("exp".into(), json!(gotime::Now().timestamp() + 60));
+    m.insert("exp".into(), json!(Timestamp::now().timestamp() + 60));
     let c = GetNewCredentialsWithMetadata(&mut m, "secret").unwrap();
     assert_eq!((c.AccessKey.len(), c.SecretKey.len()), (20, 40));
     assert_eq!(ExtractClaims(&c.SessionToken, "secret").unwrap().AccessKey, c.AccessKey);

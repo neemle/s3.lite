@@ -1,6 +1,7 @@
 //! s3.lite extensions of the client: PutObjectsSnowball (tar upload with auto extract) and
 //! PutObjectFanOut (post-policy multipart form, `x-minio-fanout-list`).
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use super::base::*;
 use base64::Engine as _;
 use chrono::{DateTime, Utc};
@@ -201,7 +202,7 @@ pub(super) async fn putObjectsSnowball(client: &Client, bucketName: &str, opts: 
             for k in keys {
                 records.push((format!("minio.metadata.{}", k), headers[k].join(",")));
             }
-            let mtime = if modTime.is_go_zero() { crate::domain::kernel::gotime::Now().timestamp() } else { modTime.timestamp() };
+            let mtime = if modTime.is_go_zero() { Timestamp::now().timestamp() } else { modTime.timestamp() };
             tarAppend(&mut tar, &key, &data, mtime, &records);
             Ok(())
         }
@@ -248,7 +249,7 @@ pub(super) async fn putObjectFanOut<R: IoReader>(client: &Client, bucketName: &s
         return Err(errInvalidArgument("Presigned operations are not supported for anonymous credentials"));
     }
     let region = c.bucketRegion(bucketName).await?;
-    let now = crate::domain::kernel::gotime::Now();
+    let now = Timestamp::now();
     let key = format!("{:x}", now.timestamp_nanos_opt().unwrap_or(0));
     let expiration = (now + chrono::Duration::minutes(15)).format("%Y-%m-%dT%H:%M:%S.000Z").to_string();
     let credential = format!("{}/{}", creds.AccessKeyID, signer::getScope(&region, &now, "s3"));

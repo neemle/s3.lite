@@ -1,5 +1,6 @@
 //! PORT OF go-src/internal/logger/message/audit/entry.go (79 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 
@@ -18,7 +19,7 @@ pub fn NewEntry(deploymentID: &str) -> audit::Entry {
     audit::Entry {
         Version: Version.to_string(),
         DeploymentID: deploymentID.to_string(),
-        Time: crate::domain::kernel::gotime::Now(),
+        Time: Timestamp::now(),
         ..Default::default()
     }
 }

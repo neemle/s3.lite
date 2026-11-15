@@ -1,10 +1,10 @@
 //! Public data types: option headers, checksum types, URL helpers and the XML helpers.
-use s3lite_gostd::domain::kernel::gotime;
+use s3lite_time::Timestamp;
 use s3lite_s3client::xml;
 use s3lite_s3client::*;
 
-fn t(s: &str) -> gotime::Time {
-    gotime::Time(chrono::DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&chrono::Utc))
+fn t(s: &str) -> Timestamp {
+    Timestamp(chrono::DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&chrono::Utc))
 }
 
 fn first(h: &std::collections::HashMap<String, Vec<String>>, k: &str) -> Option<String> {

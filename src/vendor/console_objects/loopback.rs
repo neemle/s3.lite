@@ -1,6 +1,7 @@
 //! ServerApi implemented as signed HTTP requests to the server's own listener: the same path the Go console takes
 //! through its madmin / S3 clients, so the server authorizes and executes every console operation.
 //! The composition root injects the listener address (this adapter reads no globals).
+use s3lite_time::Timestamp;
 use crate::console::backend::{BackendError, BackendResult};
 use crate::console::iam_port::Identity;
 use crate::console::server_port::{Plane, PresignReq, ServerApi, ServerReq, ServerResp, ServerStream, Target};
@@ -124,7 +125,7 @@ fn signed(ep: &Endpoint, req: &ServerReq) -> (String, Vec<(String, String)>) {
         let md5 = Md5::digest(&req.body);
         sr.set_header("Content-Md5", &base64::engine::general_purpose::STANDARD.encode(md5));
     }
-    let now = crate::domain::kernel::gotime::Now();
+    let now = Timestamp::now();
     signer::SignV4(&mut sr, &ep.access_key, &ep.secret_key, "", &ep.region, &payload, now);
     let scheme = if ep.secure { "https" } else { "http" };
     let q = signer::canonicalQuery(&req.query);
@@ -209,7 +210,7 @@ impl ServerApi for Loopback {
             query,
             headers: vec![],
         };
-        let now = crate::domain::kernel::gotime::Now();
+        let now = Timestamp::now();
         let q = signer::PreSignV4(&sr, &ep.access_key, &ep.secret_key, "", &ep.region, req.expires_secs as i64, now);
         let scheme = if ep.secure { "https" } else { "http" };
         Ok(format!("{}://{}{}?{}", scheme, ep.host_port, path, signer::canonicalQuery(&q)))

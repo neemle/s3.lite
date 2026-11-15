@@ -1,5 +1,6 @@
 //! vendor shim `oauth2` (owner: G2) -- stand-in for golang.org/x/oauth2 (Config, Endpoint, Token, AuthCodeURL, Exchange).
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use crate::prelude::*;
 
 /// AuthStyle represents how requests for tokens are authenticated to the server.
@@ -63,7 +64,7 @@ pub struct Token {
     pub AccessToken: String,
     pub TokenType: String,
     pub RefreshToken: String,
-    pub Expiry: Option<crate::domain::kernel::gotime::Time>,
+    pub Expiry: Option<Timestamp>,
     raw: serde_json::Value,
 }
 
@@ -102,7 +103,7 @@ impl Token {
         match self.Expiry {
             None => false,
             // expiryDelta = 10s
-            Some(e) => e - chrono::Duration::seconds(10) < crate::domain::kernel::gotime::Now(),
+            Some(e) => e - chrono::Duration::seconds(10) < Timestamp::now(),
         }
     }
 
@@ -245,7 +246,7 @@ impl Config {
             _ => 0,
         };
         if exp != 0 {
-            t.Expiry = Some(crate::domain::kernel::gotime::Now() + chrono::Duration::seconds(exp));
+            t.Expiry = Some(Timestamp::now() + chrono::Duration::seconds(exp));
         }
         if t.AccessToken.is_empty() {
             bail!("oauth2: server response missing access_token");

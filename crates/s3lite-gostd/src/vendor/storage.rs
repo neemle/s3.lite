@@ -5,6 +5,7 @@
 //! listing, and writes (multipart upload for small objects, resumable upload in 8MiB chunks for
 //! larger ones). `option::WithEndpoint` / `WithoutAuthentication` allow emulators.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use crate::prelude::*;
 use std::collections::HashMap;
 use std::pin::Pin;
@@ -81,7 +82,7 @@ impl GcsInner {
             Auth::ServiceAccount { email, key, tokenURI } => {
                 use base64::Engine as _;
                 use rsa::signature::{SignatureEncoding, Signer};
-                let now = crate::domain::kernel::gotime::Now().timestamp();
+                let now = Timestamp::now().timestamp();
                 let enc = |v: &serde_json::Value| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(v.to_string());
                 let header = enc(&serde_json::json!({ "alg": "RS256", "typ": "JWT" }));
                 let claims = enc(&serde_json::json!({ "iss": email, "scope": self.scopes.join(" "), "aud": tokenURI, "iat": now, "exp": now + 3600 }));
@@ -315,7 +316,7 @@ impl ObjectHandle {
 fn attrsFromJSON(v: &serde_json::Value) -> ObjectAttrs {
     use base64::Engine as _;
     let s = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
-    let time = |k: &str| v.get(k).and_then(|x| x.as_str()).and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok()).map(|t| crate::domain::kernel::gotime::Time(t.with_timezone(&chrono::Utc)));
+    let time = |k: &str| v.get(k).and_then(|x| x.as_str()).and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok()).map(|t| Timestamp(t.with_timezone(&chrono::Utc)));
     let mut meta = HashMap::new();
     if let Some(m) = v.get("metadata").and_then(|x| x.as_object()) {
         for (k, val) in m {
@@ -543,8 +544,8 @@ pub struct ObjectAttrs {
     pub Metadata: HashMap<String, String>,
     pub Generation: i64,
     pub StorageClass: String,
-    pub Created: Option<crate::domain::kernel::gotime::Time>,
-    pub Updated: Option<crate::domain::kernel::gotime::Time>,
+    pub Created: Option<Timestamp>,
+    pub Updated: Option<Timestamp>,
     pub Etag: String,
     /// Prefix is set only for ObjectAttrs which represent synthetic "directory
     /// entries" when iterating over buckets using Query.Delimiter.

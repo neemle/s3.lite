@@ -1,5 +1,6 @@
 //! PORT OF go-src/internal/bucket/lifecycle/delmarker-expiration.go (74 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
@@ -69,7 +70,7 @@ impl xml_Marshaler for DelMarkerExpiration {
 impl DelMarkerExpiration {
     /// NextDue returns upcoming DelMarkerExpiration date for obj if
     /// applicable, returns false otherwise.
-    pub fn NextDue(&self, obj: &ObjectOpts) -> (crate::domain::kernel::gotime::Time, bool) {
+    pub fn NextDue(&self, obj: &ObjectOpts) -> (Timestamp, bool) {
         if !obj.IsLatest || !obj.DeleteMarker {
             return (zeroTime(), false);
         }

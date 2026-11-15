@@ -1,12 +1,12 @@
 //! Shared fixtures: fixed instants and a fake target list.
 use chrono::{TimeZone, Utc};
 use s3lite_bucket_rules::internal::event::{TargetID, TargetLookup};
-use s3lite_kernel::domain::kernel::gotime::Time;
+use s3lite_time::Timestamp;
 use std::collections::HashSet;
 
 /// A UTC instant with minute resolution.
-pub fn at(y: i32, mo: u32, d: u32, h: u32, mi: u32) -> Time {
-    Time(Utc.with_ymd_and_hms(y, mo, d, h, mi, 0).unwrap())
+pub fn at(y: i32, mo: u32, d: u32, h: u32, mi: u32) -> Timestamp {
+    Timestamp(Utc.with_ymd_and_hms(y, mo, d, h, mi, 0).unwrap())
 }
 
 pub fn tid(id: &str, name: &str) -> TargetID {

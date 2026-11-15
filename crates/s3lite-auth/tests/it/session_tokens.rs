@@ -1,7 +1,7 @@
 //! Session tokens: `JWTSignWithAccessKey` / `ExtractClaims` and the expiry arithmetic around them.
+use s3lite_time::Timestamp;
 use base64::Engine as _;
 use s3lite_auth::auth::{ExpAny, ExpToInt64, ExtractClaims, JWTSignWithAccessKey};
-use s3lite_gostd::domain::kernel::gotime;
 use serde_json::json;
 
 fn payload_of(token: &str) -> String {
@@ -21,7 +21,7 @@ fn extract_claims_requires_a_token_and_a_secret() {
 #[test]
 fn extract_claims_rejects_wrong_secrets_and_expired_tokens() {
     let mut m = serde_json::Map::new();
-    m.insert("exp".into(), json!(gotime::Now().timestamp() - 10));
+    m.insert("exp".into(), json!(Timestamp::now().timestamp() - 10));
     let expired = JWTSignWithAccessKey("AKEY", &mut m, "the-secret").unwrap();
     assert_eq!(
         ExtractClaims(&expired, "the-secret").unwrap_err().to_string(),

@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/tier-last-day-stats.go (120 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 use chrono::{DateTime, Duration as ChronoDuration, TimeZone, Timelike, Utc};
@@ -14,13 +15,13 @@ use chrono::{DateTime, Duration as ChronoDuration, TimeZone, Timelike, Utc};
 use crate::madmin;
 
 // time.Time.IsZero(): year 1, Jan 1 00:00:00 UTC
-fn time_IsZero(t: &crate::domain::kernel::gotime::Time) -> bool {
+fn time_IsZero(t: &Timestamp) -> bool {
     t.IsZero()
 }
 
 // zero time.Time{}
-fn time_Zero() -> crate::domain::kernel::gotime::Time {
-    crate::domain::kernel::gotime::Time(Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 0).unwrap())
+fn time_Zero() -> Timestamp {
+    Timestamp(Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 0).unwrap())
 }
 
 //go:generate msgp -file=$GOFILE -unexported
@@ -28,7 +29,7 @@ fn time_Zero() -> crate::domain::kernel::gotime::Time {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct lastDayTierStats {
     pub Bins: [tierStats; 24],
-    pub UpdatedAt: crate::domain::kernel::gotime::Time,
+    pub UpdatedAt: Timestamp,
 }
 
 impl Default for lastDayTierStats {
@@ -42,7 +43,7 @@ impl Default for lastDayTierStats {
 
 impl lastDayTierStats {
     pub fn addStats(&mut self, ts: tierStats) {
-        let now = crate::domain::kernel::gotime::Now();
+        let now = Timestamp::now();
         self.forwardTo(now);
 
         let nowIdx = now.hour() as usize;
@@ -50,9 +51,9 @@ impl lastDayTierStats {
     }
 
     // forwardTo moves time to t, clearing entries between last update and t.
-    pub fn forwardTo(&mut self, mut t: crate::domain::kernel::gotime::Time) {
+    pub fn forwardTo(&mut self, mut t: Timestamp) {
         if time_IsZero(&t) {
-            t = crate::domain::kernel::gotime::Now();
+            t = Timestamp::now();
         }
 
         let since = (t - self.UpdatedAt).num_milliseconds() as f64 / 3_600_000.0; // t.Sub(l.UpdatedAt).Hours()

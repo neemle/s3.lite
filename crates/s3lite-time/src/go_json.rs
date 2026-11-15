@@ -1,18 +1,16 @@
-//! serde adapter for a Go `time.Time` JSON field (`#[serde(with = "crate::vendor::time::go_json")]`).
+//! serde adapter for a Go `time.Timestamp` JSON field (`#[serde(with = "s3lite_time::go_json")]`).
 //!
-//! `Time` already (de)serializes like Go's `json.Marshal` (RFC 3339, trailing zeros of the fraction trimmed, the
+//! `Timestamp` already (de)serializes like Go's `json.Marshal` (RFC 3339, trailing zeros of the fraction trimmed, the
 //! zero time as `0001-01-01T00:00:00Z`), so the adapter only exists for fields that name it explicitly.
-use super::Time;
+use crate::Timestamp;
 use serde::{Deserializer, Serializer};
 
-pub use super::goRFC3339Nano;
-
-pub fn serialize<S: Serializer>(t: &Time, s: S) -> Result<S::Ok, S::Error> {
+pub fn serialize<S: Serializer>(t: &Timestamp, s: S) -> Result<S::Ok, S::Error> {
     serde::Serialize::serialize(t, s)
 }
 
-pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Time, D::Error> {
-    <Time as serde::Deserialize>::deserialize(d)
+pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Timestamp, D::Error> {
+    <Timestamp as serde::Deserialize>::deserialize(d)
 }
 
 #[cfg(test)]
@@ -23,7 +21,7 @@ mod tests {
     #[derive(serde::Serialize, serde::Deserialize, Default, PartialEq, Debug)]
     struct W {
         #[serde(with = "super")]
-        t: Time,
+        t: Timestamp,
     }
 
     #[test]
@@ -36,11 +34,11 @@ mod tests {
 
     #[test]
     fn real_times_use_go_spelling() {
-        let w = W { t: Time(Utc.timestamp_opt(1_700_000_000, 120_000_000).unwrap()) };
+        let w = W { t: Timestamp(Utc.timestamp_opt(1_700_000_000, 120_000_000).unwrap()) };
         assert_eq!(serde_json::to_string(&w).unwrap(), r#"{"t":"2023-11-14T22:13:20.12Z"}"#);
-        let w = W { t: Time(Utc.timestamp_opt(1_700_000_000, 0).unwrap()) };
+        let w = W { t: Timestamp(Utc.timestamp_opt(1_700_000_000, 0).unwrap()) };
         assert_eq!(serde_json::to_string(&w).unwrap(), r#"{"t":"2023-11-14T22:13:20Z"}"#);
-        let w = W { t: Time::epoch() };
+        let w = W { t: Timestamp::epoch() };
         assert_eq!(serde_json::to_string(&w).unwrap(), r#"{"t":"1970-01-01T00:00:00Z"}"#);
     }
 }

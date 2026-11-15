@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/api-headers.go (277 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 
@@ -15,7 +16,7 @@ use chrono::{DateTime, Utc};
 
 // Returns a hexadecimal representation of time at the
 // time response is sent to the client.
-pub fn mustGetRequestID(t: crate::domain::kernel::gotime::Time) -> String {
+pub fn mustGetRequestID(t: Timestamp) -> String {
     format!("{:X}", t.timestamp_nanos_opt().unwrap_or(0))
 }
 

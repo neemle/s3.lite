@@ -2,6 +2,7 @@
 //! The FTP server (RFC 959 subset with passive / active data connections, FEAT, SIZE, MDTM, REST, MLSD and
 //! explicit / implicit FTPS via rustls) is implemented on top of the Driver trait.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use crate::prelude::*;
 use async_trait::async_trait;
 use s3lite_sysio::fsmode::FileMode;
@@ -83,7 +84,7 @@ pub trait FileInfo: Send + Sync {
     fn Name(&self) -> String;
     fn Size(&self) -> i64;
     fn Mode(&self) -> FileMode;
-    fn ModTime(&self) -> crate::domain::kernel::gotime::Time;
+    fn ModTime(&self) -> Timestamp;
     fn IsDir(&self) -> bool;
     fn Sys(&self) -> Option<Box<dyn std::any::Any>>;
 }
@@ -801,7 +802,7 @@ impl FtpSession {
         }
         let owner = self.opts.Perm.GetOwner(&path).unwrap_or_else(|_| "nobody".to_string());
         let group = self.opts.Perm.GetGroup(&path).unwrap_or_else(|_| "nobody".to_string());
-        let now = crate::domain::kernel::gotime::Now();
+        let now = Timestamp::now();
         let mut out = String::new();
         for fi in &infos {
             match cmd {
@@ -946,8 +947,8 @@ mod server_tests {
         fn Mode(&self) -> FileMode {
             FileMode(if self.dir { (1u32 << 31) | 0o777 } else { 0o777 })
         }
-        fn ModTime(&self) -> crate::domain::kernel::gotime::Time {
-            crate::domain::kernel::gotime::Now()
+        fn ModTime(&self) -> Timestamp {
+            Timestamp::now()
         }
         fn IsDir(&self) -> bool {
             self.dir

@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/untar.go (278 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 use std::io::Read;
@@ -301,7 +302,7 @@ pub async fn untar(ctx: &Ctx, r: Box<dyn Read + Send>, putObject: untarPutObject
         // If zero or earlier modtime, set to current.
         // Otherwise the resulting objects will be invalid.
         if header.ModTime.timestamp_nanos_opt().unwrap_or(0) <= 0 {
-            header.ModTime = crate::domain::kernel::gotime::Now();
+            header.ModTime = Timestamp::now();
         }
 
         // Sync upload.

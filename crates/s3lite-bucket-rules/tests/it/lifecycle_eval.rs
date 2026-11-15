@@ -4,7 +4,7 @@ use super::common::*;
 use s3lite_bucket_rules::internal::bucket::lifecycle::*;
 use s3lite_bucket_rules::internal::bucket::object::lock;
 use s3lite_gostd::vendor::net_http::{Header, ResponseWriter};
-use s3lite_kernel::domain::kernel::gotime::Time;
+use s3lite_time::Timestamp;
 
 fn lifecycle(rules: &str) -> Lifecycle {
     let doc = s3_doc("LifecycleConfiguration", rules);
@@ -42,7 +42,7 @@ fn expire_days(days: u32) -> String {
     rule("exp", "<Prefix>logs/</Prefix>", "Enabled", &format!("<Expiration><Days>{days}</Days></Expiration>"))
 }
 
-fn check(lc: &Lifecycle, obj: &ObjectOpts, now: Time, remaining: isize) -> Event {
+fn check(lc: &Lifecycle, obj: &ObjectOpts, now: Timestamp, remaining: isize) -> Event {
     lc.eval(obj, now, remaining)
 }
 
@@ -213,7 +213,7 @@ fn action_predicates_classify_every_action() {
     assert!(!DeleteAction.DeleteAll());
 }
 
-fn version(id: &str, mod_time: Time, successor: Option<Time>) -> ObjectOpts {
+fn version(id: &str, mod_time: Timestamp, successor: Option<Timestamp>) -> ObjectOpts {
     let base = ObjectOpts { VersionID: id.into(), ModTime: mod_time, NumVersions: 3, ..latest() };
     match successor {
         Some(s) => ObjectOpts { IsLatest: false, SuccessorModTime: s, ..base },

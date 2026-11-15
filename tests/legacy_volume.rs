@@ -7,6 +7,7 @@
 //!   * format.json V1 -> V2 -> V3 migration (formatErasureMigrate), including what it refuses (the "fs" backend);
 //! plus the Rust side of the legacy xl.json file layout (readers for a volume whose format.json has the CRCMOD algorithm are
 //! covered end to end by scripts/go_oracle/oracle_run.sh legacy-ops / rust-on-go, which need Docker).
+use s3lite_time::Timestamp;
 use chrono::DateTime;
 use serde_json::Value;
 use s3lite::cmd::*;
@@ -22,7 +23,7 @@ fn s<'a>(v: &'a Value, k: &str) -> &'a str {
     v[k].as_str().unwrap_or_else(|| panic!("{} is not a string in {}", k, v))
 }
 
-fn time_eq(rust: &s3lite::vendor::time::Time, go: &str) -> bool {
+fn time_eq(rust: &Timestamp, go: &str) -> bool {
     *rust == DateTime::parse_from_rfc3339(go).unwrap().with_timezone(&chrono::Utc)
 }
 

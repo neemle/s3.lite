@@ -3,6 +3,7 @@
 //! Hand written, operating on a small [`SignRequest`] description (method, url pieces and
 //! headers) instead of `*http.Request`.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use chrono::{DateTime, Utc};
 use hmac::{Hmac, Mac};
 use sha2::{Digest, Sha256};
@@ -118,18 +119,18 @@ fn canonicalHeaders(req: &SignRequest, extra: &[(String, String)], ignoredHeader
     (canon, signed.join(";"))
 }
 
-pub fn getScope(location: &str, t: &crate::domain::kernel::gotime::Time, serviceType: &str) -> String {
+pub fn getScope(location: &str, t: &Timestamp, serviceType: &str) -> String {
     format!("{}/{}/{}/aws4_request", t.format(yyyymmdd), location, serviceType)
 }
 
-pub fn getSigningKey(secret: &str, loc: &str, t: &crate::domain::kernel::gotime::Time, serviceType: &str) -> Vec<u8> {
+pub fn getSigningKey(secret: &str, loc: &str, t: &Timestamp, serviceType: &str) -> Vec<u8> {
     let date = sumHMAC(format!("AWS4{}", secret).as_bytes(), t.format(yyyymmdd).to_string().as_bytes());
     let location = sumHMAC(&date, loc.as_bytes());
     let service = sumHMAC(&location, serviceType.as_bytes());
     sumHMAC(&service, b"aws4_request")
 }
 
-pub fn getStringToSignV4(t: &crate::domain::kernel::gotime::Time, location: &str, canonicalRequest: &str, serviceType: &str) -> String {
+pub fn getStringToSignV4(t: &Timestamp, location: &str, canonicalRequest: &str, serviceType: &str) -> String {
     let mut s = format!("{}\n{}\n", signV4Algorithm, t.format(iso8601DateFormat));
     s.push_str(&getScope(location, t, serviceType));
     s.push('\n');
@@ -145,11 +146,11 @@ fn canonicalRequest(req: &SignRequest, canonHeaders: &str, signedHeaders: &str, 
 /// SignV4 signs the request (adds Authorization, X-Amz-Date, X-Amz-Security-Token headers).
 /// `req` must already carry the `X-Amz-Content-Sha256` header when payload hashing is wanted;
 /// `payloadHash` is its value.
-pub fn SignV4(req: &mut SignRequest, accessKeyID: &str, secretAccessKey: &str, sessionToken: &str, location: &str, payloadHash: &str, t: crate::domain::kernel::gotime::Time) {
+pub fn SignV4(req: &mut SignRequest, accessKeyID: &str, secretAccessKey: &str, sessionToken: &str, location: &str, payloadHash: &str, t: Timestamp) {
     signV4(req, accessKeyID, secretAccessKey, sessionToken, location, "s3", payloadHash, t)
 }
 
-pub fn signV4(req: &mut SignRequest, accessKeyID: &str, secretAccessKey: &str, sessionToken: &str, location: &str, serviceType: &str, payloadHash: &str, t: crate::domain::kernel::gotime::Time) {
+pub fn signV4(req: &mut SignRequest, accessKeyID: &str, secretAccessKey: &str, sessionToken: &str, location: &str, serviceType: &str, payloadHash: &str, t: Timestamp) {
     if accessKeyID.is_empty() || secretAccessKey.is_empty() {
         return;
     }
@@ -175,7 +176,7 @@ pub fn signV4(req: &mut SignRequest, accessKeyID: &str, secretAccessKey: &str, s
 
 /// PreSignV4 presigns the request; returns the full query (including the signature) to append.
 /// `extraHeaders` are additionally signed (and must be sent by the user of the URL).
-pub fn PreSignV4(req: &SignRequest, accessKeyID: &str, secretAccessKey: &str, sessionToken: &str, location: &str, expires: i64, t: crate::domain::kernel::gotime::Time) -> Vec<(String, String)> {
+pub fn PreSignV4(req: &SignRequest, accessKeyID: &str, secretAccessKey: &str, sessionToken: &str, location: &str, expires: i64, t: Timestamp) -> Vec<(String, String)> {
     if accessKeyID.is_empty() || secretAccessKey.is_empty() {
         return req.query.clone();
     }
@@ -201,7 +202,7 @@ pub fn PreSignV4(req: &SignRequest, accessKeyID: &str, secretAccessKey: &str, se
 
 /// Seed signature of a streaming (aws-chunked) request: signs the headers with the streaming
 /// payload marker and returns the seed signature.
-pub fn StreamingSignV4(req: &mut SignRequest, accessKeyID: &str, secretAccessKey: &str, sessionToken: &str, location: &str, t: crate::domain::kernel::gotime::Time) -> String {
+pub fn StreamingSignV4(req: &mut SignRequest, accessKeyID: &str, secretAccessKey: &str, sessionToken: &str, location: &str, t: Timestamp) -> String {
     req.set_header("X-Amz-Content-Sha256", streamingSignAlgorithm);
     signV4(req, accessKeyID, secretAccessKey, sessionToken, location, "s3", streamingSignAlgorithm, t);
     let auth = req.header("Authorization").unwrap_or("").to_string();
@@ -212,12 +213,12 @@ pub fn StreamingSignV4(req: &mut SignRequest, accessKeyID: &str, secretAccessKey
 pub struct StreamingChunker {
     secret: String,
     location: String,
-    t: crate::domain::kernel::gotime::Time,
+    t: Timestamp,
     prevSignature: String,
 }
 
 impl StreamingChunker {
-    pub fn new(secret: &str, location: &str, t: crate::domain::kernel::gotime::Time, seedSignature: &str) -> StreamingChunker {
+    pub fn new(secret: &str, location: &str, t: Timestamp, seedSignature: &str) -> StreamingChunker {
         StreamingChunker { secret: secret.to_string(), location: location.to_string(), t, prevSignature: seedSignature.to_string() }
     }
 
@@ -317,7 +318,7 @@ fn stringToSignV2(req: &SignRequest, bucketPath: &str, expiresOrDate: &str) -> S
 /// SignV2 signs the request with signature V2 (adds Date and Authorization).
 /// `req.path` must be the *resource* path: for virtual hosted style requests it must already
 /// have the bucket prepended (callers pass `resourcePath`).
-pub fn SignV2(req: &mut SignRequest, resourcePath: &str, accessKeyID: &str, secretAccessKey: &str, t: crate::domain::kernel::gotime::Time) {
+pub fn SignV2(req: &mut SignRequest, resourcePath: &str, accessKeyID: &str, secretAccessKey: &str, t: Timestamp) {
     if accessKeyID.is_empty() || secretAccessKey.is_empty() {
         return;
     }

@@ -1,5 +1,6 @@
 //! PORT OF go-src/internal/grid/trace.go (153 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 
@@ -65,11 +66,11 @@ impl muxClient {
         let remote = t.Remote.trim_start_matches(httpsScheme);
         let remote = remote.trim_start_matches(httpScheme).to_string();
 
-        let start = crate::domain::kernel::gotime::Now();
+        let start = Timestamp::now();
         let start_i = std::time::Instant::now();
         let body = bytesOrLength(&req);
         let resp = self.roundtrip(h, req.clone()).await;
-        let end = crate::domain::kernel::gotime::Now();
+        let end = Timestamp::now();
         let dur = start_i.elapsed();
         let mut status = 200; // http.StatusOK
         let mut errString = String::new();

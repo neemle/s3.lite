@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/data-usage-utils.go (169 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 use crate::madmin;
@@ -84,8 +85,8 @@ pub struct DataUsageInfo {
 
     // LastUpdate is the timestamp of when the data usage info was last updated.
     // This does not indicate a full scan.
-    #[serde(rename = "lastUpdate", default, with = "crate::vendor::time::go_json")]
-    pub LastUpdate: crate::domain::kernel::gotime::Time,
+    #[serde(rename = "lastUpdate", default, with = "s3lite_time::go_json")]
+    pub LastUpdate: Timestamp,
 
     // Objects total count across all buckets
     #[serde(rename = "objectsCount", default)]

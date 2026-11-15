@@ -3,6 +3,7 @@
 //! `Arc<dyn StorageAPI>`); the parts that publish to the process-wide heal state (`update`, `save`) stay in the root
 //! crate as the extension trait `healingTrackerPersist`.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 use crate::madmin;
@@ -25,8 +26,8 @@ pub struct healingTracker {
     pub DiskIndex: i64,
     pub Path: String,
     pub Endpoint: String,
-    pub Started: crate::domain::kernel::gotime::Time,
-    pub LastUpdate: crate::domain::kernel::gotime::Time,
+    pub Started: Timestamp,
+    pub LastUpdate: Timestamp,
 
     pub ObjectsTotalCount: u64,
     pub ObjectsTotalSize: u64,
@@ -109,7 +110,7 @@ pub fn initHealingTracker(disk: Arc<dyn StorageAPI>, healID: &str) -> healingTra
     h.HealID = healID.to_string();
     h.Path = disk.String();
     h.Endpoint = disk.Endpoint().String();
-    h.Started = crate::domain::kernel::gotime::Now();
+    h.Started = Timestamp::now();
     let (poolIdx, setIdx, diskIdx) = disk.GetDiskLoc();
     (h.PoolIndex, h.SetIndex, h.DiskIndex) = (poolIdx as i64, setIdx as i64, diskIdx as i64);
     h
@@ -136,7 +137,7 @@ impl healingTracker {
         self.Bucket = String::new();
     }
 
-    pub fn getLastUpdate(&self) -> crate::domain::kernel::gotime::Time {
+    pub fn getLastUpdate(&self) -> Timestamp {
         let _g = self.mu.read();
 
         self.LastUpdate

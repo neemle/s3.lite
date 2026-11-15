@@ -1,5 +1,6 @@
 //! PORT OF go-src/internal/logger/logrotate.go (239 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 
@@ -11,7 +12,7 @@ use crate::madmin::logger::log;
 use crate::internal::ioutil as xioutil;
 
 pub fn defaultFilenameFunc() -> String {
-    format!("s3lite-{}.log", format!("{:X}", crate::domain::kernel::gotime::Now().timestamp_nanos_opt().unwrap_or(0)))
+    format!("s3lite-{}.log", format!("{:X}", Timestamp::now().timestamp_nanos_opt().unwrap_or(0)))
 }
 
 // Options define configuration options for Writer
@@ -137,7 +138,7 @@ impl Writer {
         stdErrEnc_Encode(&log::Entry {
             Level: ErrorKind.to_string(),
             Message: msg.clone(),
-            Time: crate::domain::kernel::gotime::Now(),
+            Time: Timestamp::now(),
             Trace: Some(log::Trace { Message: msg, ..Default::default() }),
             ..Default::default()
         });
@@ -199,7 +200,7 @@ impl Writer {
                 stdErrEnc_Encode(&log::Entry {
                     Level: ErrorKind.to_string(),
                     Message: msg.clone(),
-                    Time: crate::domain::kernel::gotime::Now(),
+                    Time: Timestamp::now(),
                     Trace: Some(log::Trace { Message: msg, ..Default::default() }),
                     ..Default::default()
                 });

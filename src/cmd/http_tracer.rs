@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/http-tracer.go (200 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 use once_cell::sync::Lazy;
@@ -77,10 +78,10 @@ pub fn httpTracerMiddleware(h: http::Handler) -> http::Handler {
 
             r = r.WithContext(r.Context().with_value(tc.clone()));
 
-            let reqStartTime = crate::domain::kernel::gotime::Now();
+            let reqStartTime = Timestamp::now();
             let mut sw = respRecorder;
             h.ServeHTTP(&mut sw, r.clone()).await;
-            let reqEndTime = crate::domain::kernel::gotime::Now();
+            let reqEndTime = Timestamp::now();
 
             if globalTrace.NumSubscribers(madmin::TraceS3 | madmin::TraceInternal) == 0 {
                 // no subscribers nothing to trace.

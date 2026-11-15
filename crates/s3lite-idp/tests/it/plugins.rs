@@ -1,11 +1,12 @@
 //! The AuthN plugin (`identity::plugin`), the AuthZ plugin and the OPA connector (`policy::{plugin,opa}`) against a
 //! fake endpoint, plus the STS TLS identity settings.
+use s3lite_time::Timestamp;
 use crate::common::{cfg, clean, client, env_with};
 use crate::http::{HttpServer, Resp};
 use s3lite_config::internal::config;
 use s3lite_idp::internal::config::identity::{plugin as authn, tls};
 use s3lite_idp::internal::config::policy::{opa, plugin as authz};
-use s3lite_kernel::domain::kernel::{arn, gotime};
+use s3lite_kernel::domain::kernel::{arn};
 use s3lite_policy::domain::policy;
 use serde_json::json;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -181,8 +182,8 @@ async fn authn_authenticate_checks_the_role_arn_and_reports_the_role_policy() {
 async fn authn_request_statistics_cover_the_last_whole_minute() {
     let _e = clean();
     let a = authn_plugin(|_| Resp::empty(200), "").await;
-    let now = gotime::Now();
-    let ago = |s: i64| gotime::Time(now.0 - chrono::Duration::seconds(s));
+    let now = Timestamp::now();
+    let ago = |s: i64| Timestamp(now.0 - chrono::Duration::seconds(s));
     let m = &a.plugin.serviceMetrics;
     m.accumRequestRTT(ago(130), 10.0, true);
     m.accumRequestRTT(ago(130), 30.0, true);

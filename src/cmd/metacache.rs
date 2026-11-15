@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/metacache.go (200 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
@@ -39,13 +40,13 @@ pub struct metacache {
     // space - if you do so please run https://github.com/orijtech/structslop
     // and verify if your changes are optimal.
     #[serde(rename = "end")]
-    pub ended: time::Time,
+    pub ended: Timestamp,
     #[serde(rename = "st")]
-    pub started: time::Time,
+    pub started: Timestamp,
     #[serde(rename = "lh")]
-    pub lastHandout: time::Time,
+    pub lastHandout: Timestamp,
     #[serde(rename = "u")]
-    pub lastUpdate: time::Time,
+    pub lastUpdate: Timestamp,
     #[serde(rename = "b")]
     pub bucket: String,
     #[serde(rename = "flt")]
@@ -102,7 +103,7 @@ impl metacache {
                     return;
                 }
                 _ = t.tick() => {
-                    m.lastHandout = time::Now();
+                    m.lastHandout = Timestamp::now();
 
                     let upd = match &rpc {
                         Some(rpc) => peerRESTClient::UpdateMetacacheListing(Some(rpc.as_ref()), ctx, m.clone()).await,
@@ -112,18 +113,18 @@ impl metacache {
                         Ok(m2) => {
                             if m2.status != scanStateStarted {
                                 if *serverDebugLog {
-                                    console::Debugln(&["returning", &m.id, "due to scan state", &m2.status.to_string(), &time::Now().Format(time::RFC3339)]);
+                                    console::Debugln(&["returning", &m.id, "due to scan state", &m2.status.to_string(), &Timestamp::now().Format(time::RFC3339)]);
                                 }
                                 return;
                             }
                             m = m2;
                             if *serverDebugLog {
-                                console::Debugln(&["refreshed", &m.id, &time::Now().Format(time::RFC3339)]);
+                                console::Debugln(&["refreshed", &m.id, &Timestamp::now().Format(time::RFC3339)]);
                             }
                         }
                         Err(_) => {
                             if *serverDebugLog {
-                                console::Debugln(&["error refreshing", &m.id, &time::Now().Format(time::RFC3339)]);
+                                console::Debugln(&["error refreshing", &m.id, &Timestamp::now().Format(time::RFC3339)]);
                             }
                         }
                     }

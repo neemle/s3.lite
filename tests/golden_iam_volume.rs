@@ -9,6 +9,7 @@
 //! Rust writes), msgp files byte identical or canonically equal.
 mod golden_common;
 
+use s3lite_time::Timestamp;
 use golden_common::{gunzip, read, untar, TempDir};
 use serde_json::Value;
 use s3lite::cmd::*;
@@ -426,7 +427,7 @@ fn lifecycle_from_go_evaluates_like_go() {
     bm.UnmarshalMsg(&data[4..]).unwrap();
     eprintln!("lifecycle xml: {}", String::from_utf8_lossy(&bm.LifecycleConfigXML));
     let l = lc::ParseLifecycleConfig(std::io::Cursor::new(bm.LifecycleConfigXML.clone())).expect("lifecycle parse");
-    let now = s3lite::vendor::time::Now();
+    let now = Timestamp::now();
     let hour_ago = now - chrono::Duration::hours(1);
     let mut o = lc::ObjectOpts::default();
     o.Name = "a/one.txt".to_string();

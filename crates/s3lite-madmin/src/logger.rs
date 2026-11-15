@@ -2,6 +2,7 @@
 //! madmin-go v3 `logger` package: `logger/log` (console/server log entries) and `logger/audit`
 //! (audit log entries), plus the `LogKind` / `LogMask` helpers from the madmin root package
 //! (re-exported from `info.rs` so `madmin::LogMask` resolves through the glob re-exports).
+use s3lite_time::Timestamp;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
 
@@ -198,7 +199,7 @@ pub mod log {
         #[serde(rename = "errKind", skip_serializing_if = "String::is_empty")]
         pub LogKind: String,
         #[serde(rename = "time")]
-        pub Time: crate::domain::kernel::gotime::Time,
+        pub Time: Timestamp,
         #[serde(rename = "api", skip_serializing_if = "Option::is_none")]
         pub API: Option<API>,
         #[serde(rename = "remotehost", skip_serializing_if = "String::is_empty")]
@@ -228,7 +229,7 @@ pub mod log {
                 DeploymentID: String::new(),
                 Level: String::new(),
                 LogKind: String::new(),
-                Time: crate::domain::kernel::gotime::Time::default(),
+                Time: Timestamp::default(),
                 API: None,
                 RemoteHost: String::new(),
                 Host: String::new(),
@@ -344,7 +345,7 @@ pub mod audit {
         #[serde(rename = "siteName", skip_serializing_if = "String::is_empty")]
         pub SiteName: String,
         #[serde(rename = "time")]
-        pub Time: crate::domain::kernel::gotime::Time,
+        pub Time: Timestamp,
         #[serde(rename = "event")]
         pub Event: String,
         // Class of audit message - S3, admin ops, bucket management
@@ -389,7 +390,7 @@ pub mod audit {
                 Version: String::new(),
                 DeploymentID: String::new(),
                 SiteName: String::new(),
-                Time: crate::domain::kernel::gotime::Time::default(),
+                Time: Timestamp::default(),
                 Event: String::new(),
                 Type: String::new(),
                 Trigger: String::new(),

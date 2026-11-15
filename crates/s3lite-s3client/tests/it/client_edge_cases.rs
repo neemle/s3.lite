@@ -1,4 +1,5 @@
 //! Less common client paths: early rejections, truncated bodies, unusual headers, idle health checks.
+use s3lite_time::Timestamp;
 use crate::common::*;
 use crate::fake::{Fake, Resp};
 use crate::memstore::MemS3;
@@ -146,7 +147,7 @@ trait ZeroTime {
     fn is_zero_time(&self) -> bool;
 }
 
-impl ZeroTime for s3lite_gostd::domain::kernel::gotime::Time {
+impl ZeroTime for Timestamp {
     fn is_zero_time(&self) -> bool {
         s3lite_gostd::vendor::time::GoTime::IsZero(self)
     }

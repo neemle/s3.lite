@@ -1,5 +1,6 @@
 // Go value semantics that the generated msgp code relies on and that Rust containers do not model.
 // Not part of tinylib/msgp itself: helpers shared by the 1:1 ports of the *_gen.go bodies.
+use s3lite_time::Timestamp;
 use super::*;
 use anyhow::Result;
 use chrono::{DateTime, TimeZone, Utc};
@@ -8,26 +9,26 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 /// Seconds between the unix epoch and Go's zero time (0001-01-01T00:00:00Z).
-pub const GoZeroTimeUnix: i64 = crate::domain::kernel::gotime::ZeroTimeUnix;
+pub const GoZeroTimeUnix: i64 = s3lite_time::ZERO_TIME_UNIX;
 
 /// goZeroTime returns Go's `time.Time{}` (year 1), the value msgp writes for an unset time.Time.
-pub fn goZeroTime() -> crate::domain::kernel::gotime::Time {
-    crate::domain::kernel::gotime::Time::zero()
+pub fn goZeroTime() -> Timestamp {
+    Timestamp::zero()
 }
 
 /// timeIsGoZero reports `t.IsZero()`: only year 1 is zero, the unix epoch is a real instant.
-pub fn timeIsGoZero(t: &crate::domain::kernel::gotime::Time) -> bool {
+pub fn timeIsGoZero(t: &Timestamp) -> bool {
     t.is_go_zero()
 }
 
 /// AppendGoTime is AppendTime for a Go `time.Time` field. `Time::default()` is Go's zero time, so the
 /// encoding (12 byte ext, sec = -62135596800) is what Go writes for `time.Time{}`.
-pub fn AppendGoTime(b: Vec<u8>, t: crate::domain::kernel::gotime::Time) -> Vec<u8> {
+pub fn AppendGoTime(b: Vec<u8>, t: Timestamp) -> Vec<u8> {
     AppendTime(b, t)
 }
 
 /// ReadGoTimeBytes is ReadTimeBytes for a Go `time.Time` field (kept for the generated code).
-pub fn ReadGoTimeBytes(b: &[u8]) -> Result<(crate::domain::kernel::gotime::Time, &[u8])> {
+pub fn ReadGoTimeBytes(b: &[u8]) -> Result<(Timestamp, &[u8])> {
     ReadTimeBytes(b)
 }
 

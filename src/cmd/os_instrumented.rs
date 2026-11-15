@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/os-instrumented.go (237 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -70,7 +71,7 @@ impl Default for osMetrics {
 impl osMetrics {
     // time an os action.
     pub fn time(&self, s: osMetric) -> Box<dyn FnOnce() + Send + '_> {
-        let startTime = time::Now();
+        let startTime = Timestamp::now();
         Box::new(move || {
             let duration = time::Since(startTime);
 
@@ -86,7 +87,7 @@ impl osMetrics {
     }
 }
 
-pub fn osTrace(s: osMetric, startTime: time::Time, duration: Duration, path: &str, err: Option<&Error>) -> madmin::TraceInfo {
+pub fn osTrace(s: osMetric, startTime: Timestamp, duration: Duration, path: &str, err: Option<&Error>) -> madmin::TraceInfo {
     let mut errStr = String::new();
     if let Some(err) = err {
         errStr = err.to_string();
@@ -109,7 +110,7 @@ pub fn updateOSMetrics(s: osMetric, paths: &[&str]) -> Box<dyn FnOnce(Option<&Er
         return Box::new(move |err: Option<&Error>| osAction());
     }
 
-    let startTime = time::Now();
+    let startTime = Timestamp::now();
     let paths: Vec<String> = paths.iter().map(|p| p.to_string()).collect();
     Box::new(move |err: Option<&Error>| {
         let duration = time::Since(startTime);
@@ -213,7 +214,7 @@ impl osMetrics {
     // report returns all os metrics.
     pub fn report(&self) -> madmin::OSMetrics {
         let mut m = madmin::OSMetrics::default();
-        m.CollectedAt = time::Now();
+        m.CollectedAt = Timestamp::now();
         m.LifeTimeOps = Some(HashMap::with_capacity(osMetricLast.0 as usize));
         for i in 0..osMetricLast.0 {
             let i = osMetric(i);

@@ -1,5 +1,6 @@
 //! Relocation step: see `reloc/mod.rs`.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use crate::prelude::*;
 use digest::DynDigest;
 use s3lite_gostd::vendor::io;
@@ -29,7 +30,7 @@ pub const tierSkipFVID: &str = "tier-skip-fvid";
 
 pub const erasureAlgorithm: &str = "rs-vandermonde";
 
-pub static timeSentinel1970: Lazy<s3lite_kernel::domain::kernel::gotime::Time> = Lazy::new(|| s3lite_kernel::domain::kernel::gotime::Time::from_unix(0, 1).unwrap_or_default()); // 1970 used for special cases when xlmeta.version == 0
+pub static timeSentinel1970: Lazy<Timestamp> = Lazy::new(|| Timestamp::from_unix(0, 1).unwrap_or_default()); // 1970 used for special cases when xlmeta.version == 0
 
 pub static errDataMovementSuperseded: s3lite_gostd::vendor::errors::SentinelErr = s3lite_gostd::vendor::errors::SentinelErr::new("another pool holds a newer copy");
 
@@ -134,7 +135,7 @@ pub struct copyObjectPlan {
 // multipartUploadTime is shared by stored records and continuation markers.
 // The time is part of the immutable upload ID, so a removed marker still
 // identifies the same ordering boundary.
-pub fn multipartUploadTime(uploadUUID: &str) -> Option<s3lite_kernel::domain::kernel::gotime::Time> {
+pub fn multipartUploadTime(uploadUUID: &str) -> Option<Timestamp> {
     if uploadUUID.len() < 38 || uploadUUID.as_bytes()[36] != b'x' {
         return None;
     }
@@ -151,10 +152,10 @@ pub fn multipartUploadTime(uploadUUID: &str) -> Option<s3lite_kernel::domain::ke
     if ns <= 0 || ns.to_string() != uploadUUID[37..] {
         return None;
     }
-    Some(s3lite_kernel::domain::kernel::gotime::Time(Utc.timestamp_nanos(ns)))
+    Some(Timestamp(Utc.timestamp_nanos(ns)))
 }
 
-pub fn multipartMarkerTime(uploadID: &str) -> Option<s3lite_kernel::domain::kernel::gotime::Time> {
+pub fn multipartMarkerTime(uploadID: &str) -> Option<Timestamp> {
     let b = match RawURLEncoding.decode(uploadID) {
         Ok(b) => b,
         Err(_) => return None,

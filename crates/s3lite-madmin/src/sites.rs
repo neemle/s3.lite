@@ -1,5 +1,6 @@
 //! madmin-go shim: replication diff / MRF types (replication.go) -- site/bucket replication helpers
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use super::*;
@@ -39,9 +40,9 @@ pub struct DiffInfo {
     #[serde(rename = "dStatus", default, skip_serializing_if = "String::is_empty")]
     pub DeleteReplicationStatus: String, // overall delete replication status
     #[serde(rename = "replTimestamp", default)]
-    pub ReplicationTimestamp: crate::domain::kernel::gotime::Time,
+    pub ReplicationTimestamp: Timestamp,
     #[serde(rename = "lastModified", default)]
-    pub LastModified: crate::domain::kernel::gotime::Time,
+    pub LastModified: Timestamp,
     #[serde(rename = "deletemarker", default)]
     pub IsDeleteMarker: bool,
 }

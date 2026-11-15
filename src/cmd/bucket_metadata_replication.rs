@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/bucket-metadata-replication.go (335 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
@@ -19,7 +20,7 @@ pub static replicatedBucketConfigs: [&str; 6] = [
     bucketTaggingConfig, bucketSSEConfig, bucketQuotaConfigFile,
 ];
 
-pub fn replicatedBucketConfig<'a>(meta: &'a mut BucketMetadata, file: &str) -> (Option<&'a mut Vec<u8>>, Option<&'a mut time::Time>) {
+pub fn replicatedBucketConfig<'a>(meta: &'a mut BucketMetadata, file: &str) -> (Option<&'a mut Vec<u8>>, Option<&'a mut Timestamp>) {
     match file {
         bucketPolicyConfig => {
             return (Some(&mut meta.PolicyConfigJSON), Some(&mut meta.PolicyConfigUpdatedAt));
@@ -203,12 +204,12 @@ pub fn bucketConfigPayload(bucket: &str, file: &str, data: Vec<u8>, lockEnabled:
 pub struct bucketConfigState {
     pub data: Vec<u8>,
     pub key: Vec<u8>,
-    pub at: time::Time,
+    pub at: Timestamp,
     pub real: bool,
     pub valid: bool,
 }
 
-pub fn newBucketConfigState(bucket: &str, file: &str, data: Vec<u8>, at: time::Time, created: time::Time, lockEnabled: bool) -> Result<bucketConfigState> {
+pub fn newBucketConfigState(bucket: &str, file: &str, data: Vec<u8>, at: Timestamp, created: Timestamp, lockEnabled: bool) -> Result<bucketConfigState> {
     let (data, key) = bucketConfigPayload(bucket, file, data, lockEnabled)?;
     let mut at = at;
     if at.IsZero() {
@@ -257,7 +258,7 @@ pub fn compareBucketConfigStates(a: &bucketConfigState, b: &bucketConfigState) -
     return a.key.cmp(&b.key) as i32;
 }
 
-pub fn localBucketConfigUpdatedAt(meta: impl std::borrow::Borrow<BucketMetadata>, file: &str, now: time::Time) -> time::Time {
+pub fn localBucketConfigUpdatedAt(meta: impl std::borrow::Borrow<BucketMetadata>, file: &str, now: Timestamp) -> Timestamp {
     let mut meta: BucketMetadata = meta.borrow().clone();
     let created = meta.Created;
     let (_, at) = replicatedBucketConfig(&mut meta, file);
@@ -297,7 +298,7 @@ pub async fn ensureBucketMetadataCreated(ctx: &Ctx, obj: &(impl AsObjLayer + ?Si
 
 // applyBucketConfig runs under metadata.lock, on freshly loaded metadata. It
 // changes only the selected field; the caller persists once after all checks.
-pub fn applyBucketConfig(meta: &mut BucketMetadata, file: &str, data: impl AsRef<[u8]>, at: time::Time) -> Result<bool> {
+pub fn applyBucketConfig(meta: &mut BucketMetadata, file: &str, data: impl AsRef<[u8]>, at: Timestamp) -> Result<bool> {
     let data: Vec<u8> = data.as_ref().to_vec();
     if bucketConfigUpdateOnly(file) && data.len() == 0 {
         return Ok(false);
@@ -321,7 +322,7 @@ pub fn applyBucketConfig(meta: &mut BucketMetadata, file: &str, data: impl AsRef
     return Ok(true);
 }
 
-pub fn rebaseBucketConfigDefaults(meta: &mut BucketMetadata, oldCreated: time::Time) {
+pub fn rebaseBucketConfigDefaults(meta: &mut BucketMetadata, oldCreated: Timestamp) {
     if meta.Created.Equal(oldCreated) {
         return;
     }

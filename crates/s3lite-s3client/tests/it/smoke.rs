@@ -5,6 +5,7 @@
 //!
 //! `S3LITE_SMOKE_ENDPOINT` (default `127.0.0.1:39000`), `S3LITE_SMOKE_ACCESS` / `S3LITE_SMOKE_SECRET`
 //! (default minioadmin) select the server. Without a reachable server the test is skipped.
+use s3lite_time::Timestamp;
 use crate::common::rd;
 use s3lite_s3client::{self as s3_client, credentials};
 
@@ -192,7 +193,7 @@ async fn s3_client_smoke() {
     // ---- snowball (tar with auto extract) and fan-out
     let (tx, rx) = tokio::sync::mpsc::channel(4);
     for (k, body) in [("snow/a.txt", b"hello".to_vec()), ("snow/dir/b.txt", b"xyz".to_vec())] {
-        tx.send(s3_client::SnowballObject { Key: k.into(), Size: body.len() as i64, ModTime: s3lite_gostd::vendor::time::Now(), Content: Box::new(body), ..Default::default() }).await.unwrap();
+        tx.send(s3_client::SnowballObject { Key: k.into(), Size: body.len() as i64, ModTime: Timestamp::now(), Content: Box::new(body), ..Default::default() }).await.unwrap();
     }
     drop(tx);
     c.PutObjectsSnowball(&ctx, &bucket, s3_client::SnowballOptions { Opts: po(), ..Default::default() }, rx).await.expect("snowball");

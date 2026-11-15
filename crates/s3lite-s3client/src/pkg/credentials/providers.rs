@@ -4,6 +4,7 @@
 //! `Provider::Retrieve` is synchronous, so HTTP is executed on a short lived helper thread with
 //! its own runtime (safe to call from inside a tokio worker).
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use crate::base::*;
 use chrono::{DateTime, Utc};
 use parking_lot::Mutex;
@@ -22,7 +23,7 @@ const stsVersion: &str = "2011-06-15";
 
 /// Expiry (Go: credentials.Expiry) -- when the cached credentials expire.
 #[derive(Debug, Default)]
-pub struct Expiry(Mutex<Option<crate::domain::kernel::gotime::Time>>);
+pub struct Expiry(Mutex<Option<Timestamp>>);
 
 impl Clone for Expiry {
     fn clone(&self) -> Self {
@@ -33,8 +34,8 @@ impl Clone for Expiry {
 impl Expiry {
     /// SetExpiration sets the expiration IsExpired will check. Window is used to compute the
     /// expiry (a fraction of the remaining lifetime).
-    pub fn SetExpiration(&self, expiration: crate::domain::kernel::gotime::Time, window: f64) {
-        let now = crate::domain::kernel::gotime::Now();
+    pub fn SetExpiration(&self, expiration: Timestamp, window: f64) {
+        let now = Timestamp::now();
         let life = expiration.signed_duration_since(*now);
         let adj = chrono::Duration::milliseconds((life.num_milliseconds() as f64 * window) as i64);
         *self.0.lock() = Some(now + adj);
@@ -43,7 +44,7 @@ impl Expiry {
     /// IsExpired returns if the credentials are expired.
     pub fn IsExpired(&self) -> bool {
         match *self.0.lock() {
-            Some(t) => crate::domain::kernel::gotime::Now() >= t,
+            Some(t) => Timestamp::now() >= t,
             None => true,
         }
     }
@@ -135,13 +136,13 @@ fn find<'a>(n: &'a xml::Node, name: &str) -> Option<&'a xml::Node> {
 }
 
 /// Parses the `Credentials` element of an STS response.
-fn parseSTSCredentials(body: &[u8]) -> Result<(Value, crate::domain::kernel::gotime::Time)> {
+fn parseSTSCredentials(body: &[u8]) -> Result<(Value, Timestamp)> {
     let root = xml::parse(body).map_err(|e| anyhow!(e))?;
     let c = find(&root, "Credentials").ok_or_else(|| anyhow!("STS response without Credentials"))?;
-    let exp = DateTime::parse_from_rfc3339(c.text_of("Expiration").trim()).map(|t| t.with_timezone(&Utc)).unwrap_or_else(|_| *(crate::domain::kernel::gotime::Now() + chrono::Duration::hours(1)));
+    let exp = DateTime::parse_from_rfc3339(c.text_of("Expiration").trim()).map(|t| t.with_timezone(&Utc)).unwrap_or_else(|_| *(Timestamp::now() + chrono::Duration::hours(1)));
     Ok((
         Value { AccessKeyID: c.text_of("AccessKeyId"), SecretAccessKey: c.text_of("SecretAccessKey"), SessionToken: c.text_of("SessionToken"), SignerType: SignatureV4 },
-        crate::domain::kernel::gotime::Time(exp),
+        Timestamp(exp),
     ))
 }
 
@@ -207,7 +208,7 @@ impl Provider for STSAssumeRole {
             query: Vec::new(),
             headers: vec![("Content-Type".into(), "application/x-www-form-urlencoded".into()), ("X-Amz-Content-Sha256".into(), payload.clone())],
         };
-        signer::signV4(&mut req, &o.AccessKey, &o.SecretKey, "", &region, "sts", &payload, crate::domain::kernel::gotime::Now());
+        signer::signV4(&mut req, &o.AccessKey, &o.SecretKey, "", &region, "sts", &payload, Timestamp::now());
         let resp = blockingHTTP("POST", &self.STSEndpoint, req.headers, body, Duration::from_secs(30))?;
         if resp.status != 200 {
             return Err(stsError(resp.status, &resp.body));
@@ -268,7 +269,7 @@ impl std::fmt::Debug for STSWebIdentity {
     }
 }
 
-fn stsTokenRequest(endpoint: &str, pairs: Vec<(&str, String)>, secretInBody: bool) -> Result<(Value, crate::domain::kernel::gotime::Time)> {
+fn stsTokenRequest(endpoint: &str, pairs: Vec<(&str, String)>, secretInBody: bool) -> Result<(Value, Timestamp)> {
     let enc = urlEncode(&pairs);
     let (url, body, headers) = if secretInBody {
         (endpoint.to_string(), enc.into_bytes(), vec![("Content-Type".to_string(), "application/x-www-form-urlencoded".to_string())])
@@ -293,7 +294,7 @@ impl Provider for STSWebIdentity {
         }
         if self.RoleARN != "" {
             pairs.push(("RoleArn", self.RoleARN.clone()));
-            let name = if self.roleSessionName != "" { self.roleSessionName.clone() } else { format!("{}", crate::domain::kernel::gotime::Now().timestamp_nanos_opt().unwrap_or(0)) };
+            let name = if self.roleSessionName != "" { self.roleSessionName.clone() } else { format!("{}", Timestamp::now().timestamp_nanos_opt().unwrap_or(0)) };
             pairs.push(("RoleSessionName", name));
         }
         if self.Policy != "" {
@@ -458,7 +459,7 @@ impl<C: Default> Default for IAM<C> {
     }
 }
 
-fn jsonCredentials(body: &[u8]) -> Result<(Value, crate::domain::kernel::gotime::Time)> {
+fn jsonCredentials(body: &[u8]) -> Result<(Value, Timestamp)> {
     let j: serde_json::Value = serde_json::from_slice(body)?;
     let s = |k: &str| j.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
     if let Some(code) = j.get("Code").and_then(|v| v.as_str()) {
@@ -467,8 +468,8 @@ fn jsonCredentials(body: &[u8]) -> Result<(Value, crate::domain::kernel::gotime:
         }
     }
     let token = if s("Token") != "" { s("Token") } else { s("SessionToken") };
-    let exp = DateTime::parse_from_rfc3339(&s("Expiration")).map(|t| t.with_timezone(&Utc)).unwrap_or_else(|_| *(crate::domain::kernel::gotime::Now() + chrono::Duration::hours(1)));
-    Ok((Value { AccessKeyID: s("AccessKeyId"), SecretAccessKey: s("SecretAccessKey"), SessionToken: token, SignerType: SignatureV4 }, crate::domain::kernel::gotime::Time(exp)))
+    let exp = DateTime::parse_from_rfc3339(&s("Expiration")).map(|t| t.with_timezone(&Utc)).unwrap_or_else(|_| *(Timestamp::now() + chrono::Duration::hours(1)));
+    Ok((Value { AccessKeyID: s("AccessKeyId"), SecretAccessKey: s("SecretAccessKey"), SessionToken: token, SignerType: SignatureV4 }, Timestamp(exp)))
 }
 
 impl<C: Send + Sync> IAM<C> {
@@ -483,9 +484,9 @@ impl<C: Send + Sync> IAM<C> {
         }
     }
 
-    fn retrieveEKS(&self, tokenFile: &str, roleARN: &str, sessionName: &str) -> Result<(Value, crate::domain::kernel::gotime::Time)> {
+    fn retrieveEKS(&self, tokenFile: &str, roleARN: &str, sessionName: &str) -> Result<(Value, Timestamp)> {
         let token = std::fs::read_to_string(tokenFile)?;
-        let name = if sessionName != "" { sessionName.to_string() } else { format!("{}", crate::domain::kernel::gotime::Now().timestamp_nanos_opt().unwrap_or(0)) };
+        let name = if sessionName != "" { sessionName.to_string() } else { format!("{}", Timestamp::now().timestamp_nanos_opt().unwrap_or(0)) };
         let pairs: Vec<(&str, String)> = vec![
             ("Action", "AssumeRoleWithWebIdentity".into()),
             ("Version", stsVersion.into()),
@@ -496,7 +497,7 @@ impl<C: Send + Sync> IAM<C> {
         stsTokenRequest(&self.stsEndpoint(), pairs, false)
     }
 
-    fn retrieveContainer(&self) -> Result<(Value, crate::domain::kernel::gotime::Time)> {
+    fn retrieveContainer(&self) -> Result<(Value, Timestamp)> {
         let c = &self.Container;
         let rel = if c.CredentialsRelativeURI != "" { c.CredentialsRelativeURI.clone() } else { std::env::var("AWS_CONTAINER_CREDENTIALS_RELATIVE_URI").unwrap_or_default() };
         let full = if c.CredentialsFullURI != "" { c.CredentialsFullURI.clone() } else { std::env::var("AWS_CONTAINER_CREDENTIALS_FULL_URI").unwrap_or_default() };
@@ -517,7 +518,7 @@ impl<C: Send + Sync> IAM<C> {
         jsonCredentials(&resp.body)
     }
 
-    fn retrieveEC2(&self) -> Result<(Value, crate::domain::kernel::gotime::Time)> {
+    fn retrieveEC2(&self) -> Result<(Value, Timestamp)> {
         let endpoint = if self.Endpoint != "" { self.Endpoint.trim_end_matches('/').to_string() } else { "http://169.254.169.254".to_string() };
         // IMDSv2 token; fall back to IMDSv1 when unavailable.
         let mut hdrs: Vec<(String, String)> = Vec::new();

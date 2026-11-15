@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/erasure-metadata-utils.go (381 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 use once_cell::sync::Lazy;
@@ -9,7 +10,7 @@ use crate::pkg::sync::errgroup;
 use chrono::{DateTime, Utc};
 
 // time.Time.IsZero() (only year 1; the unix epoch is timeSentinel, a real time)
-fn time_IsZero(t: &crate::domain::kernel::gotime::Time) -> bool {
+fn time_IsZero(t: &Timestamp) -> bool {
     t.IsZero()
 }
 

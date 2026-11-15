@@ -1,9 +1,9 @@
 //! Uploads: single PUT (streaming signature, unsigned, buffered), multipart, unknown size and the low level Core API.
+use s3lite_time::Timestamp;
 use crate::common::*;
 use crate::fake::{Fake, Req, Resp};
 use crate::memstore::{md5_hex, MemS3};
 use base64::Engine as _;
-use s3lite_gostd::domain::kernel::gotime;
 use s3lite_s3client::signer::{StreamingChunker, StreamingSize};
 use s3lite_s3client::{encrypt, ChecksumCRC32, ChecksumCRC32C, ChecksumCRC64NVME, ChecksumFullObjectCRC32, ChecksumSHA1, ChecksumSHA256, CompletePart, PutObjectOptions, PutObjectPartOptions, ToErrorResponse};
 
@@ -19,9 +19,9 @@ fn signature_of(req: &Req) -> String {
     req.header("authorization").unwrap().split("Signature=").nth(1).unwrap().to_string()
 }
 
-fn time_of(req: &Req) -> gotime::Time {
+fn time_of(req: &Req) -> Timestamp {
     let d = chrono::NaiveDateTime::parse_from_str(req.header("x-amz-date").unwrap(), "%Y%m%dT%H%M%SZ").unwrap();
-    gotime::Time(chrono::DateTime::<chrono::Utc>::from_naive_utc_and_offset(d, chrono::Utc))
+    Timestamp(chrono::DateTime::<chrono::Utc>::from_naive_utc_and_offset(d, chrono::Utc))
 }
 
 /// Rebuilds the aws-chunked framing with the signature chain of the request and compares byte by byte.

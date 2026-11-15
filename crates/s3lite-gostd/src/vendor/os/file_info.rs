@@ -1,9 +1,10 @@
+use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use s3lite_sysio::fsmode::FileMode;
 
-pub type Time = crate::domain::kernel::gotime::Time;
+pub type Time = Timestamp;
 
 /// A FileInfo describes a file (Go: interface; a concrete struct here).
 #[derive(Clone, Debug)]
@@ -69,7 +70,7 @@ fn baseName(name: &str) -> String {
 
 pub(super) fn fileInfoFromMetadata(name: &str, md: std::fs::Metadata) -> FileInfo {
     let mode = FileMode::from_metadata(&md);
-    let modTime: Time = crate::domain::kernel::gotime::Time(md.modified().map(|t| DateTime::<Utc>::from(t)).unwrap_or_default());
+    let modTime: Time = Timestamp(md.modified().map(|t| DateTime::<Utc>::from(t)).unwrap_or_default());
     FileInfo { name: baseName(name), size: md.len() as i64, mode, modTime, isDir: md.is_dir(), sys: None, md: Some(md) }
 }
 

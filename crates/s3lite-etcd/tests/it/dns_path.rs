@@ -1,7 +1,7 @@
 //! `internal::config::dns`: the key layout (`msgPath`/`msgUnPath`), the record type and the error types. The key
 //! layout is the CoreDNS/SkyDNS data contract: records written by one release must be found by the next.
+use s3lite_time::Timestamp;
 use s3lite_etcd::internal::config::dns::{self, SrvRecord};
-use s3lite_kernel::domain::kernel::gotime;
 
 #[test]
 fn msg_path_reverses_the_labels_below_the_prefix() {
@@ -83,7 +83,7 @@ fn the_constants_keep_their_documented_values() {
 
 #[test]
 fn a_core_dns_message_is_the_skydns_json_record() {
-    let msg = dns::newCoreDNSMsg("10.0.0.1", "9000", 30, gotime::Now()).unwrap();
+    let msg = dns::newCoreDNSMsg("10.0.0.1", "9000", 30, Timestamp::now()).unwrap();
     let v: serde_json::Value = serde_json::from_slice(&msg).unwrap();
     assert_eq!(v["host"], "10.0.0.1");
     assert_eq!(v["port"], 9000, "the port is a JSON number, not a string");
@@ -96,8 +96,8 @@ fn a_core_dns_message_is_the_skydns_json_record() {
 
 #[test]
 fn a_core_dns_message_needs_a_numeric_port() {
-    assert!(dns::newCoreDNSMsg("10.0.0.1", "http", 30, gotime::Now()).is_err());
-    assert!(dns::newCoreDNSMsg("10.0.0.1", "", 30, gotime::Now()).is_err());
+    assert!(dns::newCoreDNSMsg("10.0.0.1", "http", 30, Timestamp::now()).is_err());
+    assert!(dns::newCoreDNSMsg("10.0.0.1", "", 30, Timestamp::now()).is_err());
 }
 
 #[test]

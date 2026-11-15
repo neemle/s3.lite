@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/metrics-v3-cluster-usage.go (182 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 
@@ -79,7 +80,7 @@ pub fn loadClusterUsageObjectMetrics(ctx: &Ctx, m: &mut MetricValues, c: &metric
         }
     }
 
-    m.Set(usageSinceLastUpdateSeconds, (crate::domain::kernel::gotime::Now() - dataUsageInfo.LastUpdate).to_std().unwrap_or_default().as_secs_f64(), &[]);
+    m.Set(usageSinceLastUpdateSeconds, (Timestamp::now() - dataUsageInfo.LastUpdate).to_std().unwrap_or_default().as_secs_f64(), &[]);
     m.Set(usageTotalBytes, clusterSize as f64, &[]);
     m.Set(usageObjectsCount, clusterObjectsCount as f64, &[]);
     m.Set(usageVersionsCount, clusterVersionsCount as f64, &[]);
@@ -148,7 +149,7 @@ pub fn loadClusterUsageBucketMetrics(ctx: &Ctx, m: &mut MetricValues, c: &metric
     }
 
     // NOTE: Go converts time.Duration (nanoseconds) straight to float64.
-    m.Set(usageSinceLastUpdateSeconds, (crate::domain::kernel::gotime::Now() - dataUsageInfo.LastUpdate).to_std().unwrap_or_default().as_nanos() as f64, &[]);
+    m.Set(usageSinceLastUpdateSeconds, (Timestamp::now() - dataUsageInfo.LastUpdate).to_std().unwrap_or_default().as_nanos() as f64, &[]);
 
     for (bucket, usage) in &dataUsageInfo.BucketsUsage {
         let quota = match s3lite_rt::block_on(globalBucketQuotaSys.Get(ctx, bucket)) {

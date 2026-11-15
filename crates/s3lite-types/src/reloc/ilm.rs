@@ -1,5 +1,6 @@
 //! Relocation step: see `reloc/mod.rs`.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use crate::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -186,7 +187,7 @@ pub fn parseRestoreRequest(reader: impl std::io::Read) -> Result<RestoreObjectRe
 #[derive(Debug, Clone, Default)]
 pub struct restoreObjStatus {
     pub ongoing: bool,
-    pub expiry: time::Time,
+    pub expiry: Timestamp,
 }
 
 // ongoingRestoreObj constructs restoreObjStatus for an ongoing restore-object.
@@ -198,7 +199,7 @@ pub fn ongoingRestoreObj() -> restoreObjStatus {
 }
 
 // completedRestoreObj constructs restoreObjStatus for a completed restore-object with given expiry.
-pub fn completedRestoreObj(expiry: time::Time) -> restoreObjStatus {
+pub fn completedRestoreObj(expiry: Timestamp) -> restoreObjStatus {
     return restoreObjStatus {
         ongoing: false,
         expiry: expiry.UTC(),
@@ -216,9 +217,9 @@ impl restoreObjStatus {
 
     // Expiry returns expiry of restored object and true if restore-object has completed.
     // Otherwise returns zero value of time.Time and false.
-    pub fn Expiry(&self) -> (time::Time, bool) {
+    pub fn Expiry(&self) -> (Timestamp, bool) {
         if self.Ongoing() {
-            return (time::Time::default(), false);
+            return (Timestamp::default(), false);
         }
         return (self.expiry, true);
     }
@@ -235,7 +236,7 @@ impl restoreObjStatus {
     // - completed but expired (again, no content on s3.lite's disks)
     pub fn OnDisk(&self) -> bool {
         let (expiry, ok) = self.Expiry();
-        if ok && time::Now().UTC().Before(expiry) {
+        if ok && Timestamp::now().UTC().Before(expiry) {
             // completed
             return true;
         }

@@ -7,7 +7,7 @@ pub use serde::{Serialize, Deserialize};
 pub use anyhow::{anyhow, bail, Result as AResult};
 pub type Error = anyhow::Error;
 pub type Result<T> = std::result::Result<T, Error>;
-// Go `time.Time` methods (IsZero, After, UTC, Format, ...) on `crate::domain::kernel::gotime::Time`.
+// Go `time.Time` methods (IsZero, After, UTC, Format, ...) on `s3lite_time::Timestamp`.
 pub use crate::vendor::time::GoTime;
 // crypto::Type (SSEC / S3 / S3KMS: IsRequested, IsEncrypted, String) trait methods in scope everywhere.
 pub use crate::internal::crypto::Type as _;

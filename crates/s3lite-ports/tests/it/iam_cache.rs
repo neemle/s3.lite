@@ -1,4 +1,5 @@
 //! `iamCache`: the in-memory IAM data behind `IAMStorageAPI::cacheLock`, its membership maps and policy resolution.
+use s3lite_time::Timestamp;
 use crate::common::*;
 use s3lite_auth::jwt::MapClaims;
 use s3lite_gostd::prelude::GoTime;
@@ -55,7 +56,7 @@ fn the_membership_map_is_built_from_the_groups() {
 #[test]
 fn a_member_granted_before_the_group_boundary_is_not_a_member() {
     let mut c = newIamCache();
-    let boundary = s3lite_kernel::domain::kernel::gotime::Now();
+    let boundary = Timestamp::now();
     let later = boundary.Add(std::time::Duration::from_secs(60));
     let mut g = group(&["old", "new"]);
     g.RevokedBefore = boundary;
@@ -108,7 +109,7 @@ fn a_temporary_user_gets_its_claims_from_the_injected_extractor_and_lands_in_the
     };
     let mut u = user("tmp-key");
     u.Credentials.SessionToken = "tok".to_string();
-    u.Credentials.Expiration = s3lite_kernel::domain::kernel::gotime::Now().Add(std::time::Duration::from_secs(3600));
+    u.Credentials.Expiration = Timestamp::now().Add(std::time::Duration::from_secs(3600));
     c.updateUserWithClaims("tmp-key", u, &extract).unwrap();
     assert_eq!(*seen.lock().unwrap(), vec!["tmp-key"]);
     assert!(c.iamSTSAccountsMap.contains_key("tmp-key"));

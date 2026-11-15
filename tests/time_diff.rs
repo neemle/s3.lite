@@ -7,7 +7,8 @@
 //! Not compared: zone-preserving output of non-UTC times (the port's `Time` is a UTC instant; the table converts to UTC),
 //! and `Sub` below zero (std durations are unsigned, the port saturates at 0).
 use s3lite::vendor::msgp;
-use s3lite::vendor::time::{self as time, GoTime, Time};
+use s3lite_time::Timestamp;
+use s3lite::vendor::time::{self as time, GoTime};
 
 const FIXTURE: &str = include_str!("fixtures/go_time/cases.json");
 
@@ -15,16 +16,16 @@ fn fixture() -> serde_json::Value {
     serde_json::from_str(FIXTURE).unwrap()
 }
 
-fn build(spec: &serde_json::Value) -> Time {
+fn build(spec: &serde_json::Value) -> Timestamp {
     match spec["kind"].as_str().unwrap() {
-        "zero" => Time::default(),
+        "zero" => Timestamp::default(),
         "unix" => time::Unix(spec["sec"].as_i64().unwrap_or(0), spec["nsec"].as_i64().unwrap_or(0)),
         "rfc3339" => time::Parse(time::RFC3339Nano, spec["text"].as_str().unwrap()).unwrap().UTC(),
         k => panic!("kind {}", k),
     }
 }
 
-fn pair(t: Time) -> (i64, i64) {
+fn pair(t: Timestamp) -> (i64, i64) {
     (t.Unix(), t.Nanosecond() as i64)
 }
 
@@ -36,7 +37,7 @@ fn want_pair(v: &serde_json::Value) -> (i64, i64) {
 #[serde(rename = "X")]
 struct XmlDoc {
     #[serde(rename = "T")]
-    t: Time,
+    t: Timestamp,
 }
 
 #[test]
@@ -69,7 +70,7 @@ fn table_matches_go() {
             // serde (what the structs use) writes Go's json.Marshal spelling too
             chk("serde_json", serde_json::to_string(&t).unwrap(), c["json"].as_str().unwrap().to_string());
             chk("xml", quick_xml::se::to_string(&XmlDoc { t }).unwrap(), c["xml"].as_str().unwrap().to_string());
-            let back: Time = serde_json::from_str(c["json"].as_str().unwrap()).unwrap();
+            let back: Timestamp = serde_json::from_str(c["json"].as_str().unwrap()).unwrap();
             chk("serde_json_back", format!("{:?}", pair(back)), format!("{:?}", pair(t)));
         }
         chk("String", t.String(), c["string"].as_str().unwrap().to_string());
@@ -86,7 +87,7 @@ fn table_matches_go() {
         chk("Date", format!("[{},{},{}]", y, m, d), c["date"].to_string().replace(' ', ""));
         let (h, mi, s) = t.Clock();
         chk("Clock", format!("[{},{},{}]", h, mi, s), c["clock"].to_string().replace(' ', ""));
-        let ops: Vec<(&str, Time)> = vec![
+        let ops: Vec<(&str, Timestamp)> = vec![
             ("add_1h", t.Add(time::Hour)),
             ("add_neg1h", t.Add(-3_600_000_000_000i64)),
             ("add_1ns", t.Add(time::Nanosecond)),
@@ -140,7 +141,7 @@ fn parse_matches_go() {
 
 #[test]
 fn zero_and_epoch_are_different_instants() {
-    let zero = Time::default();
+    let zero = Timestamp::default();
     let epoch = time::Unix(0, 0);
     assert!(zero.IsZero());
     assert!(!epoch.IsZero());
@@ -150,9 +151,9 @@ fn zero_and_epoch_are_different_instants() {
     assert!(zero.Before(epoch));
     assert_eq!(zero.Format(time::RFC3339), "0001-01-01T00:00:00Z");
     assert_eq!(epoch.Format(time::RFC3339), "1970-01-01T00:00:00Z");
-    assert_eq!(Time::zero(), zero);
-    assert_eq!(Time::epoch(), epoch);
-    assert!(Option::<Time>::None.unwrap_or_default().IsZero());
+    assert_eq!(Timestamp::zero(), zero);
+    assert_eq!(Timestamp::epoch(), epoch);
+    assert!(Option::<Timestamp>::None.unwrap_or_default().IsZero());
     // the zero time is exactly what Go's msgp writes: ext 5, sec = -62135596800, nsec = 0
     assert_eq!(hex::encode(msgp::AppendTime(Vec::new(), zero)), "c70c05fffffff1886e090000000000");
     assert_eq!(hex::encode(msgp::AppendGoTime(Vec::new(), epoch)), "c70c05000000000000000000000000");
@@ -161,7 +162,7 @@ fn zero_and_epoch_are_different_instants() {
 #[test]
 fn since_zero_saturates_like_go() {
     // time.Since(time.Time{}) is maxDuration in Go
-    assert_eq!(time::Since(Time::default()).as_nanos(), i64::MAX as u128);
+    assert_eq!(time::Since(Timestamp::default()).as_nanos(), i64::MAX as u128);
 }
 
 // ---- structs that derive Default carry Go's zero time, not the Unix epoch ----

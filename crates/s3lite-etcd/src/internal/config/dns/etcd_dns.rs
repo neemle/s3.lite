@@ -1,5 +1,6 @@
 //! PORT OF go-src/internal/config/dns/etcd_dns.go (291 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 // TODO(port): go.etcd.io/etcd/client/v3 -> assumed shim module `crate::pkg::etcd::clientv3` (async API, Get/Put/Delete with option vec)
@@ -22,7 +23,7 @@ async fn withDefaultTimeout<T>(fut: impl std::future::Future<Output = Result<T>>
 }
 
 // create a new coredns service record for the bucket.
-pub fn newCoreDNSMsg(ip: &str, port: &str, ttl: u32, t: crate::domain::kernel::gotime::Time) -> Result<Vec<u8>> {
+pub fn newCoreDNSMsg(ip: &str, port: &str, ttl: u32, t: Timestamp) -> Result<Vec<u8>> {
     Ok(serde_json::to_vec(&SrvRecord {
         Host: ip.to_string(),
         Port: Some(port.parse::<serde_json::Number>()?),
@@ -137,7 +138,7 @@ impl Store for CoreDNS {
         let _ = self.Delete(bucket).await; // delete any existing entries.
 
         let etcdClient = self.etcdClient.as_ref().ok_or_else(|| anyhow!("etcd client is nil"))?;
-        let t = crate::domain::kernel::gotime::Now();
+        let t = Timestamp::now();
         for ip in &self.domainIPs {
             let bucketMsg = newCoreDNSMsg(ip, &self.domainPort, defaultTTL, t)?;
             for domainName in &self.domainNames {

@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/mrf.go (290 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use s3lite_ctx::Ctx;
 use super::*;
 use crate::prelude::*;
@@ -30,7 +31,7 @@ pub struct PartialOperation {
     pub Versions: Vec<u8>,
     pub SetIndex: isize,
     pub PoolIndex: isize,
-    pub Queued: crate::domain::kernel::gotime::Time,
+    pub Queued: Timestamp,
     pub BitrotScan: bool,
 }
 
@@ -254,7 +255,7 @@ impl mrfState {
                 }
             }
 
-            let now = crate::domain::kernel::gotime::Now();
+            let now = Timestamp::now();
             if (now - u.Queued).to_std().unwrap_or_default() < Duration::from_secs(1) {
                 // let recently failed networks to reconnect
                 // making MRF wait for 1s before retrying,

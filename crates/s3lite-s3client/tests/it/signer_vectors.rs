@@ -1,11 +1,12 @@
 //! More signer conformance vectors (AWS documentation examples) and signer helper behaviour.
+use s3lite_time::Timestamp;
 use chrono::{DateTime, Utc};
 use s3lite_s3client::signer::*;
 
 const AK: &str = "AKIAIOSFODNN7EXAMPLE";
 const SK: &str = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY";
 
-fn t() -> s3lite_gostd::vendor::time::Time {
+fn t() -> Timestamp {
     DateTime::parse_from_rfc3339("2013-05-24T00:00:00Z").unwrap().with_timezone(&Utc).into()
 }
 

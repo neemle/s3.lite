@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/site-replication-metadata.go (191 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 
@@ -30,7 +31,7 @@ use crate::internal::logger;
 // Read once at startup. Enable only after every participating node is fixed.
 pub static globalSiteReplicationMetadataTombstones: AtomicBool = AtomicBool::new(false);
 
-pub fn logBucketConfigReplication(ctx: &Ctx, bucket: &str, file: &str, reason: &str, at: time::Time, created: time::Time, detail: &str) {
+pub fn logBucketConfigReplication(ctx: &Ctx, bucket: &str, file: &str, reason: &str, at: Timestamp, created: Timestamp, detail: &str) {
     // LogOnceIf compares error text as well as its key. Keep both stable; changing
     // times and peer errors belong in ReqInfo, not in the error's message.
     let req = logger::ReqInfo { API: "SiteReplicationMetadata".to_string(), BucketName: bucket.to_string().into(), ..Default::default() };
@@ -56,7 +57,7 @@ pub fn initialBucketConfigReplicationEvent(mut meta: BucketMetadata, file: &str)
 
 pub fn bucketConfigStateFromInfo(bucket: &str, file: &str, meta: &madmin::SRBucketInfo) -> Result<bucketConfigState> {
     let mut payload: Option<String> = None;
-    let mut at = time::Time::default();
+    let mut at = Timestamp::default();
     match file {
         bucketPolicyConfig => {
             return newBucketConfigState(bucket, file, meta.Policy.clone(), meta.PolicyUpdatedAt.clone(), meta.CreatedAt.clone(), false);
@@ -164,7 +165,7 @@ impl SiteReplicationSys {
             for (id, _) in info.Sites.iter() {
                 let present = info.BucketStats.get(bucket).map_or(false, |m| m.contains_key(id));
                 if !present {
-                    logBucketConfigReplication(ctx, bucket, file, "unreachable", latest.at.clone(), time::Time::default(), &("peer ".to_string() + id + " did not report"));
+                    logBucketConfigReplication(ctx, bucket, file, "unreachable", latest.at.clone(), Timestamp::default(), &("peer ".to_string() + id + " did not report"));
                 }
             }
         }

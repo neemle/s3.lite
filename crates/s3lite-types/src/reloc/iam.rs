@@ -1,5 +1,6 @@
 //! Relocation step: see `reloc/mod.rs`.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use crate::prelude::*;
 use const_format::concatcp;
 use parking_lot::RwLock as PLRwLock;
@@ -7,7 +8,6 @@ use s3lite_auth::auth;
 use s3lite_ctx::Ctx;
 use s3lite_gostd::vendor::time;
 use s3lite_gostd::vendor::xsync;
-use s3lite_kernel::domain::kernel::gotime;
 use s3lite_kernel::domain::kernel::pathjoin::pathJoin;
 use s3lite_policy::domain::policy;
 use s3lite_s3client::pkg::set;
@@ -19,8 +19,8 @@ use std::sync::Arc;
 const sysConfigPrefix: &str = "config";
 
 // cmd::UTCNow: the current time in UTC.
-fn UTCNow() -> gotime::Time {
-    gotime::Now()
+fn UTCNow() -> Timestamp {
+    Timestamp::now()
 }
 
 #[derive(Default, Clone)]
@@ -56,11 +56,11 @@ mod go_time_map {
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
     #[derive(Serialize, Deserialize)]
-    struct W(#[serde(with = "s3lite_gostd::vendor::time::go_json")] time::Time);
+    struct W(#[serde(with = "s3lite_time::go_json")] Timestamp);
 
-    pub fn serialize<S: Serializer>(m: &HashMap<String, time::Time>, s: S) -> std::result::Result<S::Ok, S::Error> {
+    pub fn serialize<S: Serializer>(m: &HashMap<String, Timestamp>, s: S) -> std::result::Result<S::Ok, S::Error> {
         use serde::ser::SerializeMap;
-        let mut sorted: Vec<(&String, &time::Time)> = m.iter().collect();
+        let mut sorted: Vec<(&String, &Timestamp)> = m.iter().collect();
         sorted.sort_by(|a, b| a.0.cmp(b.0)); // encoding/json sorts map keys
         let mut out = s.serialize_map(Some(sorted.len()))?;
         for (k, v) in sorted {
@@ -69,7 +69,7 @@ mod go_time_map {
         out.end()
     }
 
-    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<HashMap<String, time::Time>, D::Error> {
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<HashMap<String, Timestamp>, D::Error> {
         let m: Option<HashMap<String, W>> = Option::deserialize(d)?;
         Ok(m.unwrap_or_default().into_iter().map(|(k, v)| (k, v.0)).collect())
     }
@@ -85,16 +85,16 @@ fn go_null_vec<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Ve
 pub struct UserIdentity {
     #[serde(rename = "deleted", default, skip_serializing_if = "std::ops::Not::not")]
     pub Deleted: bool,
-    #[serde(rename = "revokedBefore", default, with = "s3lite_gostd::vendor::time::go_json")]
-    pub RevokedBefore: time::Time,
-    #[serde(rename = "expiresAt", default, with = "s3lite_gostd::vendor::time::go_json")]
-    pub ExpiresAt: time::Time,
+    #[serde(rename = "revokedBefore", default, with = "s3lite_time::go_json")]
+    pub RevokedBefore: Timestamp,
+    #[serde(rename = "expiresAt", default, with = "s3lite_time::go_json")]
+    pub ExpiresAt: Timestamp,
     #[serde(rename = "version", default)]
     pub Version: i64,
     #[serde(rename = "credentials", default)]
     pub Credentials: auth::Credentials,
-    #[serde(rename = "updatedAt", default, with = "s3lite_gostd::vendor::time::go_json")]
-    pub UpdatedAt: time::Time,
+    #[serde(rename = "updatedAt", default, with = "s3lite_time::go_json")]
+    pub UpdatedAt: Timestamp,
 }
 
 pub fn newUserIdentity(cred: auth::Credentials) -> UserIdentity {
@@ -104,10 +104,10 @@ pub fn newUserIdentity(cred: auth::Credentials) -> UserIdentity {
 // GroupInfo contains info about a group
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub struct GroupInfo {
-    #[serde(rename = "revokedBefore", default, with = "s3lite_gostd::vendor::time::go_json")]
-    pub RevokedBefore: time::Time,
+    #[serde(rename = "revokedBefore", default, with = "s3lite_time::go_json")]
+    pub RevokedBefore: Timestamp,
     #[serde(rename = "memberGrants", default, skip_serializing_if = "HashMap::is_empty", with = "go_time_map")]
-    pub MemberGrants: HashMap<String, time::Time>,
+    pub MemberGrants: HashMap<String, Timestamp>,
     #[serde(rename = "deleted", default, skip_serializing_if = "std::ops::Not::not")]
     pub Deleted: bool,
     #[serde(rename = "version", default)]
@@ -116,8 +116,8 @@ pub struct GroupInfo {
     pub Status: String,
     #[serde(rename = "members", default, deserialize_with = "go_null_vec")]
     pub Members: Vec<String>,
-    #[serde(rename = "updatedAt", default, with = "s3lite_gostd::vendor::time::go_json")]
-    pub UpdatedAt: time::Time,
+    #[serde(rename = "updatedAt", default, with = "s3lite_time::go_json")]
+    pub UpdatedAt: Timestamp,
 }
 
 pub fn newGroupInfo(members: Vec<String>) -> GroupInfo {
@@ -133,8 +133,8 @@ pub struct MappedPolicy {
     pub Version: i64,
     #[serde(rename = "policy", default)]
     pub Policies: String,
-    #[serde(rename = "updatedAt", default, with = "s3lite_gostd::vendor::time::go_json")]
-    pub UpdatedAt: time::Time,
+    #[serde(rename = "updatedAt", default, with = "s3lite_time::go_json")]
+    pub UpdatedAt: Timestamp,
 }
 
 // mappedPoliciesToMap copies the map of mapped policies to a regular map.
@@ -178,10 +178,10 @@ pub struct PolicyDoc {
     pub Version: i64,
     #[serde(rename = "Policy", default)]
     pub Policy: policy::Policy,
-    #[serde(rename = "CreateDate", default, with = "s3lite_gostd::vendor::time::go_json")]
-    pub CreateDate: time::Time,
-    #[serde(rename = "UpdateDate", default, with = "s3lite_gostd::vendor::time::go_json")]
-    pub UpdateDate: time::Time,
+    #[serde(rename = "CreateDate", default, with = "s3lite_time::go_json")]
+    pub CreateDate: Timestamp,
+    #[serde(rename = "UpdateDate", default, with = "s3lite_time::go_json")]
+    pub UpdateDate: Timestamp,
 }
 
 pub(super) fn iam_store_is_zero(v: &i64) -> bool {
@@ -336,21 +336,21 @@ pub trait iamStorageWatcher {
 #[serde(default)] // records of other kinds carry only some of these fields
 pub struct iamRevision {
     #[serde(rename = "updatedAt")]
-    pub UpdatedAt: time::Time,
+    pub UpdatedAt: Timestamp,
     #[serde(rename = "UpdateDate")]
-    pub UpdateDate: time::Time,
+    pub UpdateDate: Timestamp,
     #[serde(rename = "deleted")]
     pub Deleted: bool,
     #[serde(rename = "revokedBefore")]
-    pub RevokedBefore: time::Time,
+    pub RevokedBefore: Timestamp,
     #[serde(rename = "expiresAt", skip_serializing_if = "time::Time::IsZero")] // omitempty
-    pub ExpiresAt: time::Time,
+    pub ExpiresAt: Timestamp,
     #[serde(rename = "credentials")]
     pub Credentials: auth::Credentials,
 }
 
 impl iamRevision {
-    pub fn timestamp(&self) -> time::Time {
+    pub fn timestamp(&self) -> Timestamp {
         if self.UpdateDate.After(&self.UpdatedAt) {
             return self.UpdateDate.clone();
         }
@@ -404,7 +404,7 @@ impl iamRevisionIndex {
 #[derive(Debug, Clone, Default)]
 pub struct iamParentRevision {
     pub deleted: bool,
-    pub before: time::Time,
+    pub before: Timestamp,
 }
 
 // NOTE(port): fields guarded by `mu` live in iamRevisionIndexState.
@@ -412,7 +412,7 @@ pub struct iamParentRevision {
 pub struct iamRevisionIndexState {
     pub items: HashMap<String, iamRevision>,
     pub parents: HashMap<String, iamParentRevision>,
-    pub floors: HashMap<String, time::Time>,
+    pub floors: HashMap<String, Timestamp>,
     pub generation: u64,
 }
 

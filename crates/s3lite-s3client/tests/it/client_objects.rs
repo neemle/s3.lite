@@ -1,8 +1,8 @@
 //! Object calls: stat, get (lazy reader, ranges, seeking), remove, copy, tagging, retention.
+use s3lite_time::Timestamp;
 use crate::common::*;
 use crate::fake::{Fake, Resp};
 use crate::memstore::MemS3;
-use s3lite_gostd::domain::kernel::gotime;
 use s3lite_s3client::{encrypt, tags, CopySrcOptions, GetObjectOptions, LegalHoldStatus, PutObjectOptions, RemoveObjectOptions, RetentionMode, ToErrorResponse};
 use tokio::io::AsyncReadExt;
 
@@ -148,9 +148,9 @@ fn get_option_helpers_validate_ranges_and_times() {
         let er = ToErrorResponse(&err);
         assert_eq!((er.Code.as_str(), er.StatusCode), ("InvalidRange", 416), "{}-{}", s, e);
     }
-    assert!(o.SetModified(gotime::Time::default()).is_err());
-    assert!(o.SetUnmodified(gotime::Time::default()).is_err());
-    let t = gotime::Time(chrono::DateTime::parse_from_rfc3339("2024-01-02T03:04:05Z").unwrap().with_timezone(&chrono::Utc));
+    assert!(o.SetModified(Timestamp::default()).is_err());
+    assert!(o.SetUnmodified(Timestamp::default()).is_err());
+    let t = Timestamp(chrono::DateTime::parse_from_rfc3339("2024-01-02T03:04:05Z").unwrap().with_timezone(&chrono::Utc));
     o.SetModified(t).unwrap();
     o.SetUnmodified(t).unwrap();
     o.SetMatchETagExcept("zz").unwrap();
@@ -285,7 +285,7 @@ async fn remove_object_sends_options_as_headers() {
     o.Internal.ReplicationStatus = s3lite_s3client::ReplicationStatusPending;
     o.Internal.ReplicationRequest = true;
     o.Internal.ReplicationValidityCheck = true;
-    o.Internal.ReplicationMTime = gotime::Time(chrono::DateTime::parse_from_rfc3339("2024-01-02T03:04:05Z").unwrap().with_timezone(&chrono::Utc));
+    o.Internal.ReplicationMTime = Timestamp(chrono::DateTime::parse_from_rfc3339("2024-01-02T03:04:05Z").unwrap().with_timezone(&chrono::Utc));
     c.RemoveObject(&(), "bucket", "o", o).await.unwrap();
     let r = fake.last();
     assert_eq!(r.q("versionId"), Some("v9"));
@@ -314,7 +314,7 @@ async fn copy_object_server_side() {
     dst.Internal.ReplicationRequest = true;
     dst.Internal.ReplicationValidityCheck = true;
     dst.Internal.ReplicationStatus = s3lite_s3client::ReplicationStatusReplica;
-    let t = gotime::Time(chrono::DateTime::parse_from_rfc3339("2024-01-02T03:04:05Z").unwrap().with_timezone(&chrono::Utc));
+    let t = Timestamp(chrono::DateTime::parse_from_rfc3339("2024-01-02T03:04:05Z").unwrap().with_timezone(&chrono::Utc));
     dst.Internal.SourceMTime = t;
     dst.Internal.LegalholdTimestamp = t;
     dst.Internal.RetentionTimestamp = t;
@@ -451,7 +451,7 @@ async fn retention_and_legal_hold() {
     assert_eq!(mode, Some(RetentionMode::from("COMPLIANCE")));
     assert_eq!(until.unwrap().timestamp(), chrono::DateTime::parse_from_rfc3339("2030-05-06T07:08:09Z").unwrap().timestamp());
     assert_eq!(fake.last().q("versionId"), Some("ver"));
-    let until = gotime::Time(chrono::DateTime::parse_from_rfc3339("2030-05-06T07:08:09Z").unwrap().with_timezone(&chrono::Utc));
+    let until = Timestamp(chrono::DateTime::parse_from_rfc3339("2030-05-06T07:08:09Z").unwrap().with_timezone(&chrono::Utc));
     c.PutObjectRetention(&(), "bucket", "o", "ver", Some("GOVERNANCE".into()), Some(until), true).await.unwrap();
     let r = fake.last();
     assert!(r.body_str().contains("<Mode>GOVERNANCE</Mode><RetainUntilDate>2030-05-06T07:08:09Z</RetainUntilDate>"), "{}", r.body_str());

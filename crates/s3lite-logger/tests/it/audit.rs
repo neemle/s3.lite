@@ -1,8 +1,8 @@
 //! Audit logging: entry construction from a request/response pair, filtering, delivery and the defer guard.
+use s3lite_time::Timestamp;
 use crate::common::{audit_targets, ctx, env, system, MemSink, Mode};
 use anyhow::Result;
 use s3lite_gostd::vendor::net_http::{self as http, Header, NewRequest, Request, ResponseWriter};
-use s3lite_kernel::domain::kernel::gotime;
 use s3lite_logger::internal::logger::message::audit as message;
 use s3lite_logger::internal::logger::{self as logger, HttpHooks, NewReqInfo, ResponseInfo, SetReqInfo};
 use std::collections::HashMap;
@@ -46,7 +46,7 @@ fn hooks() {
                 StatusCode: 404,
                 OutputBytes: 120,
                 HeaderBytes: 30,
-                StartTime: gotime::Now(),
+                StartTime: Timestamp::now(),
                 TTFB: Duration::from_millis(2),
             })
         },

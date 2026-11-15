@@ -2,12 +2,13 @@
 //! item-or-error channel payload. Moved down from the root `cmd::utils` stem (W3 relocation R1) so that the vocabulary
 //! crates above the kernel can use them without depending on the root crate.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use crate::prelude::*;
 use crate::vendor::errors;
 
 // UTCNow - returns current UTC time.
-pub fn UTCNow() -> crate::domain::kernel::gotime::Time {
-    crate::domain::kernel::gotime::Now()
+pub fn UTCNow() -> Timestamp {
+    Timestamp::now()
 }
 
 // ceilFrac takes a numerator and denominator representing a fraction
@@ -77,7 +78,7 @@ mod tests {
     #[test]
     fn utc_now_is_close_to_system_time() {
         let a = UTCNow();
-        let b = crate::domain::kernel::gotime::Now();
+        let b = Timestamp::now();
         assert!(!a.IsZero() && !b.IsZero());
     }
 }

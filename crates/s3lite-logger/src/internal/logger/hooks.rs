@@ -5,10 +5,10 @@
 //! then the defaults apply (empty deployment ID and version, the request's `RemoteAddr`, no response statistics).
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 
-use crate::domain::kernel::gotime;
 use crate::vendor::net_http as http;
 use once_cell::sync::Lazy;
 
@@ -18,7 +18,7 @@ pub struct ResponseInfo {
     pub StatusCode: u16,
     pub OutputBytes: i64,
     pub HeaderBytes: i64,
-    pub StartTime: gotime::Time,
+    pub StartTime: Timestamp,
     pub TTFB: Duration,
 }
 

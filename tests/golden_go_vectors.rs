@@ -5,6 +5,7 @@
 //!   * decode(Go bytes) -> encode must give the same bytes (the decoder accepts what Go writes and the encoder is canonical);
 //!   * the same value built in Rust must encode to exactly the Go bytes (the encoder is what Go would write).
 //! Maps in the vectors have at most one entry because Go map iteration (and therefore msgp output) is unordered.
+use s3lite_time::Timestamp;
 use chrono::{DateTime, TimeZone, Utc};
 use indexmap::IndexMap;
 use s3lite::cmd::*;
@@ -27,7 +28,7 @@ fn uid(s: &str) -> [u8; 16] {
     hex::decode(h).unwrap().try_into().unwrap()
 }
 
-fn mt() -> s3lite::vendor::time::Time {
+fn mt() -> Timestamp {
     Utc.timestamp_opt(1_700_000_000, 123_456_789).unwrap().into()
 }
 
@@ -339,7 +340,7 @@ fn go_vectors_xl_meta_containers() {
     let vid3 = "01234567-89ab-cdef-0123-456789abcdef";
     let dd1 = "fedcba98-7654-3210-fedc-ba9876543210";
     let dd2 = "0f0e0d0c-0b0a-0908-0706-050403020100";
-    let mkfi = |vid: &str, dd: &str, size: i64, modt: s3lite::vendor::time::Time, data: Option<&[u8]>, parts: Vec<ObjectPartInfo>, meta: (&str, &str)| FileInfo {
+    let mkfi = |vid: &str, dd: &str, size: i64, modt: Timestamp, data: Option<&[u8]>, parts: Vec<ObjectPartInfo>, meta: (&str, &str)| FileInfo {
         Volume: "bucket".into(),
         Name: "obj".into(),
         VersionID: if vid == "null" { String::new() } else { vid.into() },

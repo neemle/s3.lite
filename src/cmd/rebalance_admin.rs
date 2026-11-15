@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/rebalance-admin.go (113 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
@@ -52,12 +53,12 @@ pub struct rebalanceAdminStatus {
     pub ID: String, // identifies the ongoing rebalance operation by a uuid
     #[serde(rename = "pools")]
     pub Pools: Vec<rebalancePoolStatus>, // contains all pools, including inactive
-    #[serde(rename = "stoppedAt", default, with = "crate::vendor::time::go_json")]
-    pub StoppedAt: crate::domain::kernel::gotime::Time,
+    #[serde(rename = "stoppedAt", default, with = "s3lite_time::go_json")]
+    pub StoppedAt: Timestamp,
 }
 
 // time.Time.IsZero
-fn timeIsZero(t: &crate::domain::kernel::gotime::Time) -> bool {
+fn timeIsZero(t: &Timestamp) -> bool {
     t.IsZero()
 }
 
@@ -107,7 +108,7 @@ pub async fn rebalanceStatus(ctx: &Ctx, z: &erasureServerPools) -> Result<rebala
         // pf_c - percentage free space across pools, f_i - ith pool's free space, c_i - ith pool's capacity
         // i.e. x = c_i*pfc -f_i
         let totalBytesToRebal = ps.InitCapacity as f64 * meta.PercentFreeGoal - ps.InitFreeSpace as f64;
-        let mut elapsed: i64 = (crate::domain::kernel::gotime::Now() - ps.Info.StartTime).num_nanoseconds().unwrap_or(0);
+        let mut elapsed: i64 = (Timestamp::now() - ps.Info.StartTime).num_nanoseconds().unwrap_or(0);
         let mut eta: i64 = goFloatToDuration(totalBytesToRebal * elapsed as f64 / ps.Bytes as f64);
         if !timeIsZero(&ps.Info.EndTime) {
             stopTime = ps.Info.EndTime;

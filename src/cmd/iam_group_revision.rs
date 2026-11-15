@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/iam-group-revision.go (164 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 use crate::s3_client::pkg::set;
@@ -21,7 +22,7 @@ pub fn mergeIAMGroupMutation(ctx: &Ctx, previous: &GroupInfo, next: &mut GroupIn
         _ => return,
     };
     let mut members = set::CreateStringSet(&previous.Members);
-    let mut grants: HashMap<String, time::Time> = previous.MemberGrants.clone(); // maps.Clone (nil stays empty)
+    let mut grants: HashMap<String, Timestamp> = previous.MemberGrants.clone(); // maps.Clone (nil stays empty)
     if op.StatusOnly {
         // Only the status changes.
     } else if op.Remove {
@@ -52,7 +53,7 @@ pub fn mergeIAMGroupMutation(ctx: &Ctx, previous: &GroupInfo, next: &mut GroupIn
 
 // A non-nil map is supplied by the versioned peer envelope, including for
 // snapshots. Missing times are unknown, never the snapshot's newer timestamp.
-pub fn withIAMGroupGrants(ctx: &Ctx, grants: HashMap<String, time::Time>) -> Ctx {
+pub fn withIAMGroupGrants(ctx: &Ctx, grants: HashMap<String, Timestamp>) -> Ctx {
     return ctx.with_value(iamGroupGrants(grants));
 }
 pub use s3lite_ports::cmd::iam_cache::iamGroupGrants;

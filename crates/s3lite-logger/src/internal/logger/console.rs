@@ -1,5 +1,6 @@
 //! PORT OF go-src/internal/logger/console.go (324 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 
@@ -112,7 +113,7 @@ impl Logger for fatalMsg {
         let logJSON = serde_json::to_string(&log::Entry {
             Level: FatalKind.to_string(),
             Message: message.clone(),
-            Time: crate::domain::kernel::gotime::Now(),
+            Time: Timestamp::now(),
             Trace: Some(log::Trace {
                 Message: message.clone(),
                 Source: vec![getSource(6)],
@@ -192,7 +193,7 @@ impl Logger for infoMsg {
         let logJSON = serde_json::to_string(&log::Entry {
             Level: InfoKind.to_string(),
             Message: message,
-            Time: crate::domain::kernel::gotime::Now(),
+            Time: Timestamp::now(),
             ..Default::default()
         });
         let logJSON = match logJSON {
@@ -228,7 +229,7 @@ impl Logger for errorMsg {
         let logJSON = serde_json::to_string(&log::Entry {
             Level: ErrorKind.to_string(),
             Message: message.clone(),
-            Time: crate::domain::kernel::gotime::Now(),
+            Time: Timestamp::now(),
             Trace: Some(log::Trace {
                 Message: message.clone(),
                 Source: vec![getSource(6)],
@@ -295,7 +296,7 @@ impl Logger for startupMsg {
         let logJSON = serde_json::to_string(&log::Entry {
             Level: InfoKind.to_string(),
             Message: message,
-            Time: crate::domain::kernel::gotime::Now(),
+            Time: Timestamp::now(),
             ..Default::default()
         });
         let logJSON = match logJSON {
@@ -331,7 +332,7 @@ impl Logger for warningMsg {
         let logJSON = serde_json::to_string(&log::Entry {
             Level: WarningKind.to_string(),
             Message: message.clone(),
-            Time: crate::domain::kernel::gotime::Now(),
+            Time: Timestamp::now(),
             Trace: Some(log::Trace {
                 Message: message.clone(),
                 Source: vec![getSource(6)],

@@ -1,4 +1,5 @@
 //! The HTTP hooks: defaults and replacement.
+use s3lite_time::Timestamp;
 use crate::common::env;
 use s3lite_gostd::vendor::net_http::Request;
 use s3lite_logger::internal::logger::{self as logger, HttpHooks, ResponseInfo};
@@ -31,7 +32,7 @@ fn replaced_hooks_are_used_by_the_accessors() {
                 StatusCode: 204,
                 OutputBytes: 5,
                 HeaderBytes: 6,
-                StartTime: s3lite_kernel::domain::kernel::gotime::Now(),
+                StartTime: Timestamp::now(),
                 TTFB: Duration::from_millis(3),
             })
         },

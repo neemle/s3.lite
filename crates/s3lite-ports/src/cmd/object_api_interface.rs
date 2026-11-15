@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/object-api-interface.go (397 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 
@@ -63,8 +64,8 @@ pub struct ObjectOptions {
     pub VersionSuspended: bool, // indicates if the bucket was previously versioned but is currently suspended.
     pub Versioned: bool,        // indicates if the bucket is versioned
     pub VersionID: String,      // Specifies the versionID which needs to be overwritten or read
-    pub MTime: crate::domain::kernel::gotime::Time,   // Is only set in POST/PUT operations
-    pub Expires: crate::domain::kernel::gotime::Time, // Is only used in POST/PUT operations
+    pub MTime: Timestamp,   // Is only set in POST/PUT operations
+    pub Expires: Timestamp, // Is only used in POST/PUT operations
 
     pub DeleteMarker: bool,            // Is only set in DELETE operations for delete marker replication
     pub CheckDMReplicationReady: bool, // Is delete marker ready to be replicated - set only during HEAD
@@ -95,9 +96,9 @@ pub struct ObjectOptions {
     pub ProxyRequest: bool,                                 // only set for GET/HEAD in active-active replication scenario
     pub ProxyHeaderSet: bool,                               // only set for GET/HEAD in active-active replication scenario
     pub ReplicationRequest: bool,                           // true only if replication request
-    pub ReplicationSourceTaggingTimestamp: crate::domain::kernel::gotime::Time,   // set if SrvSourceTaggingTimestamp received
-    pub ReplicationSourceLegalholdTimestamp: crate::domain::kernel::gotime::Time, // set if SrvSourceObjectLegalholdTimestamp received
-    pub ReplicationSourceRetentionTimestamp: crate::domain::kernel::gotime::Time, // set if SrvSourceObjectRetentionTimestamp received
+    pub ReplicationSourceTaggingTimestamp: Timestamp,   // set if SrvSourceTaggingTimestamp received
+    pub ReplicationSourceLegalholdTimestamp: Timestamp, // set if SrvSourceObjectLegalholdTimestamp received
+    pub ReplicationSourceRetentionTimestamp: Timestamp, // set if SrvSourceObjectRetentionTimestamp received
     pub ReplicaLockReconcile: bool,                         // re-order a trusted replica write against the destination version under the object write lock
     pub DeletePrefix: bool,                                 // set true to enforce a prefix deletion, only application for DeleteObject API,
     pub DeletePrefixObject: bool,                           // set true when object's erasure set is resolvable by object name (using getHashedSetIndex)
@@ -206,7 +207,7 @@ pub struct TransitionOptions {
     pub Tier: String,
     pub ETag: String,
     pub RestoreRequest: Option<Arc<RestoreObjectRequest>>,
-    pub RestoreExpiry: crate::domain::kernel::gotime::Time,
+    pub RestoreExpiry: Timestamp,
     pub ExpireRestored: bool,
 
     // attempt is the native restore a call belongs to: the attempt that
@@ -225,7 +226,7 @@ pub struct MakeBucketOptions {
     pub LockEnabled: bool,
     pub VersioningEnabled: bool,
     pub ForceCreate: bool,          // Create buckets even if they are already created.
-    pub CreatedAt: crate::domain::kernel::gotime::Time,   // only for site replication
+    pub CreatedAt: Timestamp,   // only for site replication
     pub NoLock: bool,               // does not lock the make bucket call if set to 'true'
 }
 

@@ -1,15 +1,15 @@
 use chrono::{TimeZone, Utc};
 use s3lite_kernel::domain::kernel::amztime::*;
-use s3lite_kernel::domain::kernel::gotime::Time;
+use s3lite_time::Timestamp;
 
-fn t((y, mo, d): (i32, u32, u32), (h, mi, s): (u32, u32, u32)) -> Time {
-    Time(Utc.with_ymd_and_hms(y, mo, d, h, mi, s).unwrap())
+fn t((y, mo, d): (i32, u32, u32), (h, mi, s): (u32, u32, u32)) -> Timestamp {
+    Timestamp(Utc.with_ymd_and_hms(y, mo, d, h, mi, s).unwrap())
 }
 
 #[test]
 fn iso8601_format_pads_milliseconds_and_ends_with_z() {
     assert_eq!(ISO8601Format(t((2014, 4, 29), (18, 30, 38))), "2014-04-29T18:30:38.000Z");
-    let with_ms = Time(Utc.with_ymd_and_hms(2024, 1, 2, 3, 4, 5).unwrap() + chrono::Duration::milliseconds(7));
+    let with_ms = Timestamp(Utc.with_ymd_and_hms(2024, 1, 2, 3, 4, 5).unwrap() + chrono::Duration::milliseconds(7));
     assert_eq!(ISO8601Format(with_ms), "2024-01-02T03:04:05.007Z");
 }
 

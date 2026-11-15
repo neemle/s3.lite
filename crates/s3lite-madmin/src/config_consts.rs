@@ -1,5 +1,6 @@
 //! madmin-go shim: config constants (config-commands / constants)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
 
@@ -133,7 +134,7 @@ pub struct ConfigHistoryEntry {
     #[serde(rename = "restoreId", default)]
     pub RestoreID: String,
     #[serde(rename = "createTime", default)]
-    pub CreateTime: crate::domain::kernel::gotime::Time,
+    pub CreateTime: Timestamp,
     #[serde(rename = "data", default)]
     pub Data: String,
 }

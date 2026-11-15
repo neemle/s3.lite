@@ -1,6 +1,7 @@
 //! Implementation of the KES client wire protocol (kms-go/kes): mTLS HTTP client,
 //! API key certificate generation (self-signed Ed25519) and the JSON request / response helpers.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use anyhow::{anyhow, Result};
 use base64::Engine as _;
 use parking_lot::Mutex;
@@ -69,7 +70,7 @@ fn spki(pubKey: &[u8; 32]) -> Vec<u8> {
     der(0x30, &c)
 }
 
-fn utcTime(t: crate::domain::kernel::gotime::Time) -> Vec<u8> {
+fn utcTime(t: Timestamp) -> Vec<u8> {
     der(0x17, t.format("%y%m%d%H%M%SZ").to_string().as_bytes())
 }
 
@@ -85,7 +86,7 @@ pub(super) fn generateCertificate(raw: &str) -> Result<(Vec<Vec<u8>>, Vec<u8>)> 
     use rand::RngCore;
     let sk = signingKey(raw)?;
     let pubKey = *sk.verifying_key().as_bytes();
-    let now = crate::domain::kernel::gotime::Now();
+    let now = Timestamp::now();
     let mut serial = [0u8; 8];
     rand::thread_rng().fill_bytes(&mut serial);
     serial[0] &= 0x7f;

@@ -1,5 +1,6 @@
 //! PORT OF go-src/internal/http/response-recorder.go (196 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 use std::io::{Read, Write};
@@ -31,7 +32,7 @@ pub struct ResponseRecorder {
 
 // ResponseStats is the part of a ResponseRecorder that is shared with the trace context.
 pub struct ResponseStats {
-    pub StartTime: crate::domain::kernel::gotime::Time,
+    pub StartTime: Timestamp,
     st: parking_lot::Mutex<ResponseState>,
 }
 
@@ -174,7 +175,7 @@ impl ResponseRecorder {
         let mut st = self.stats.st.lock();
         st.bytesWritten += n;
         if st.ttfbBody == Duration::ZERO {
-            st.ttfbBody = (crate::domain::kernel::gotime::Now() - self.stats.StartTime).to_std().unwrap_or_default();
+            st.ttfbBody = (Timestamp::now() - self.stats.StartTime).to_std().unwrap_or_default();
         }
 
         if (st.LogErrBody && st.StatusCode >= http::StatusCode::BAD_REQUEST.as_u16()) || st.LogAllBody {
@@ -202,7 +203,7 @@ impl ResponseRecorder {
             let hdr = self.ResponseWriter.Header().clone();
             {
                 let mut st = self.stats.st.lock();
-                st.ttfbHeader = (crate::domain::kernel::gotime::Now() - self.stats.StartTime).to_std().unwrap_or_default();
+                st.ttfbHeader = (Timestamp::now() - self.stats.StartTime).to_std().unwrap_or_default();
                 st.StatusCode = code as u16;
                 let mut headers = std::mem::take(&mut st.headers);
                 let hdrBytes = writeHeaders(&mut headers, code as u16, &hdr);
@@ -258,7 +259,7 @@ pub fn NewResponseRecorder(mut w: Box<dyn ResponseWriter>) -> ResponseRecorder {
         ResponseWriter: w,
         ReaderFrom: rf,
         stats: Arc::new(ResponseStats {
-            StartTime: crate::domain::kernel::gotime::Now(),
+            StartTime: Timestamp::now(),
             st: parking_lot::Mutex::new(ResponseState {
                 StatusCode: http::StatusCode::OK.as_u16(),
                 LogErrBody: false,

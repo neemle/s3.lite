@@ -2,11 +2,11 @@
 //! test does not need answers with a descriptive error (`unsupported`), so a test that wanders off the covered subset
 //! fails loudly instead of observing a made-up value.
 #![allow(dead_code, unused_imports, unused_variables, non_snake_case)]
+use s3lite_time::Timestamp;
 use anyhow::{anyhow, Result};
 use async_trait::async_trait;
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::dynamic_timeouts::dynamicTimeout;
-use s3lite_kernel::domain::kernel::gotime;
 use s3lite_kernel::domain::kernel::miscutil::itemOrErr;
 use s3lite_ports::cmd::engine_vocab::{objectLockState, restoreRequestStatus};
 use s3lite_ports::cmd::healing_tracker::healingTracker;
@@ -88,8 +88,8 @@ impl StorageAPI for FakeStorage {
     fn IsOnline(&self) -> bool {
         true
     }
-    fn LastConn(&self) -> gotime::Time {
-        gotime::Time::default()
+    fn LastConn(&self) -> Timestamp {
+        Timestamp::default()
     }
     fn IsLocal(&self) -> bool {
         true

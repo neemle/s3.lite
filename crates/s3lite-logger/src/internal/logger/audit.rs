@@ -1,5 +1,6 @@
 //! PORT OF go-src/internal/logger/audit.go (150 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 
@@ -20,7 +21,7 @@ pub fn GetAuditEntry(ctx: &Ctx) -> Option<Arc<audit::Entry>> {
     let r = audit::Entry {
         Version: internalAudit::Version.to_string(),
         DeploymentID: DeploymentID(),
-        Time: crate::domain::kernel::gotime::Now(),
+        Time: Timestamp::now(),
         ..Default::default()
     };
     Some(Arc::new(r))
@@ -62,7 +63,7 @@ pub fn AuditLog(ctx: &Ctx, w: Option<&dyn http::ResponseWriter>, r: Option<&http
             statusCode = rr.StatusCode as i32;
             outputBytes = rr.OutputBytes;
             headerBytes = rr.HeaderBytes;
-            timeToResponse = (crate::domain::kernel::gotime::Now() - rr.StartTime).num_nanoseconds().unwrap_or(0);
+            timeToResponse = (Timestamp::now() - rr.StartTime).num_nanoseconds().unwrap_or(0);
             timeToFirstByte = rr.TTFB;
         }
 

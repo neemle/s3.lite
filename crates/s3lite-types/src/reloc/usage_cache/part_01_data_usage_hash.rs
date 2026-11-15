@@ -1,3 +1,4 @@
+use s3lite_time::Timestamp;
 use crate::prelude::*;
 use std::io::{Read, Write};
 use chrono::{DateTime, Utc};
@@ -296,7 +297,7 @@ pub struct dataUsageCacheInfo {
     // Name of the bucket. Also root element.
     pub Name: String,
     pub NextCycle: u32,
-    pub LastUpdate: s3lite_kernel::domain::kernel::gotime::Time,
+    pub LastUpdate: Timestamp,
     // indicates if the disk is being healed and scanner
     // should skip healing the disk
     pub SkipHealing: bool,

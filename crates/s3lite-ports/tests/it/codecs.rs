@@ -1,5 +1,6 @@
 //! msgp codecs of the option structs and of the healing tracker: byte compatible with the Go build, never a panic on
 //! hostile input.
+use s3lite_time::Timestamp;
 use crate::common::*;
 use s3lite_ports::cmd::background_newdisks_heal_ops_gen as _;
 use s3lite_ports::cmd::healing_tracker::{initHealingTracker, newHealingTracker};
@@ -65,7 +66,7 @@ fn truncated_input_is_an_error_for_every_option_codec() {
 
 #[test]
 fn make_bucket_and_expiration_options_round_trip() {
-    let m = MakeBucketOptions { LockEnabled: true, VersioningEnabled: true, ForceCreate: false, CreatedAt: s3lite_kernel::domain::kernel::gotime::Now(), NoLock: true };
+    let m = MakeBucketOptions { LockEnabled: true, VersioningEnabled: true, ForceCreate: false, CreatedAt: Timestamp::now(), NoLock: true };
     let b = m.MarshalMsg(Vec::new()).unwrap();
     let mut back = MakeBucketOptions::default();
     assert!(back.UnmarshalMsg(&b).unwrap().is_empty());

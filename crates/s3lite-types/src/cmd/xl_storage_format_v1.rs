@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/xl-storage-format-v1.go (279 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 use std::collections::HashMap;
@@ -85,7 +86,7 @@ pub struct StatInfo {
     #[serde(rename = "size")]
     pub Size: i64, // Size of the object `xl.meta`.
     #[serde(rename = "modTime")]
-    pub ModTime: crate::domain::kernel::gotime::Time, // ModTime of the object `xl.meta`.
+    pub ModTime: Timestamp, // ModTime of the object `xl.meta`.
     #[serde(rename = "name")]
     pub Name: String,
     #[serde(rename = "dir")]
@@ -179,7 +180,7 @@ pub struct ObjectPartInfo {
     pub ActualSize: i64, // Original size of the part without compression or encryption bytes.
     // msg:"mt"
     #[serde(rename = "modTime", alias = "mt")]
-    pub ModTime: crate::domain::kernel::gotime::Time, // Date and time at which the part was uploaded.
+    pub ModTime: Timestamp, // Date and time at which the part was uploaded.
     // msg:"i,omitempty"
     #[serde(rename = "index", alias = "i", default, skip_serializing_if = "Vec::is_empty")]
     pub Index: Vec<u8>,

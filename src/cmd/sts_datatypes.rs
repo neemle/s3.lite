@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/sts-datatypes.go (218 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 
@@ -14,6 +15,7 @@ use crate::vendor::xml;
 // and `xml:"-"` for the rest in Go, while its serde names are the JSON ones (config store), so the STS
 // responses (de)serialise it through this view.
 pub mod xmlcreds {
+    use s3lite_time::Timestamp;
     use super::auth;
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
@@ -26,12 +28,12 @@ pub mod xmlcreds {
         #[serde(rename = "SessionToken", default)]
         session_token: String,
         // Go time.Time marshals as RFC3339Nano (fraction without trailing zeros), the zero time as year 1
-        #[serde(rename = "Expiration", default = "now", with = "crate::vendor::time::go_json")]
-        expiration: crate::domain::kernel::gotime::Time,
+        #[serde(rename = "Expiration", default = "now", with = "s3lite_time::go_json")]
+        expiration: Timestamp,
     }
 
-    fn now() -> crate::domain::kernel::gotime::Time {
-        crate::domain::kernel::gotime::Time::default()
+    fn now() -> Timestamp {
+        Timestamp::default()
     }
 
     pub fn serialize<S: Serializer>(c: &auth::Credentials, s: S) -> Result<S::Ok, S::Error> {

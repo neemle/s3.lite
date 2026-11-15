@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/metrics-batch.go (78 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 use crate::madmin;
@@ -99,7 +100,7 @@ pub struct realtimeMetricGroups {
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct batchJobMetricsReport {
     #[serde(rename = "collected")]
-    pub CollectedAt: crate::domain::kernel::gotime::Time,
+    pub CollectedAt: Timestamp,
     #[serde(serialize_with = "sorted_jobs")]
     pub Jobs: HashMap<String, batchJobStatusMetric>,
 }

@@ -1,10 +1,10 @@
 //! Snowball (tar archive upload) and fan-out PUT.
+use s3lite_time::Timestamp;
 use crate::common::*;
 use crate::fake::{Fake, Resp};
 use crate::memstore::MemS3;
 use base64::Engine as _;
 use bytes::Bytes;
-use s3lite_gostd::domain::kernel::gotime;
 use s3lite_s3client::{credentials, PutObjectFanOutEntry, Options, SetSnowballContentResolver, SnowballObject, SnowballOptions, ToErrorResponse};
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::Arc;
@@ -29,7 +29,7 @@ fn tar_entries(tar: &[u8]) -> Vec<(u8, String, Vec<u8>)> {
 }
 
 fn obj(key: &str, content: Box<dyn std::any::Any + Send>, size: i64) -> SnowballObject {
-    SnowballObject { Key: key.into(), Size: size, Content: content, ModTime: gotime::Time(chrono::DateTime::parse_from_rfc3339("2024-01-02T03:04:05Z").unwrap().with_timezone(&chrono::Utc)), ..Default::default() }
+    SnowballObject { Key: key.into(), Size: size, Content: content, ModTime: Timestamp(chrono::DateTime::parse_from_rfc3339("2024-01-02T03:04:05Z").unwrap().with_timezone(&chrono::Utc)), ..Default::default() }
 }
 
 async fn feed(objs: Vec<SnowballObject>) -> mpsc::Receiver<SnowballObject> {
@@ -217,7 +217,7 @@ async fn objects_without_a_mod_time_get_the_current_time() {
     let s3 = MemS3::start().await;
     let c = client(&s3.fake);
     let mut o = obj("now.txt", Box::new(b"n".to_vec()), 1);
-    o.ModTime = gotime::Time::default();
+    o.ModTime = Timestamp::default();
     let rx = feed(vec![o]).await;
     c.PutObjectsSnowball(&(), "bucket", SnowballOptions::default(), rx).await.unwrap();
     let name = s3.state.lock().unwrap().objects.keys().find(|k| k.contains("snowball-")).cloned().unwrap();

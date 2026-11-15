@@ -1,6 +1,7 @@
 // madmin-go health.go collectors (GetSysConfig, GetSysServices, GetSysErrors, GetProcInfo, GetNetInfo, GetPartitions
 // and the cpufreq part of GetCPUs): the same sources as Go (procfs, sysfs, ethtool ioctl, gopsutil), the same
 // JSON shape.
+use s3lite_time::Timestamp;
 use super::*;
 use super::sysroot::p;
 use serde::{Deserialize, Serialize};
@@ -198,7 +199,7 @@ fn zone_name(tz: Option<String>) -> String {
 }
 
 fn time_info() -> serde_json::Value {
-    let ti = TimeInfo { CurrentTime: crate::domain::kernel::gotime::Now(), RoundtripDuration: 0, TimeZone: zone_name(std::env::var("TZ").ok()) };
+    let ti = TimeInfo { CurrentTime: Timestamp::now(), RoundtripDuration: 0, TimeZone: zone_name(std::env::var("TZ").ok()) };
     serde_json::to_value(ti).unwrap_or_default()
 }
 

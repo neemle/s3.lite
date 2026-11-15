@@ -32,7 +32,7 @@
 //!   [`ringbuffer`](domain::kernel::ringbuffer) (blocking/non-blocking byte ring buffer),
 //!   [`dynamic_timeouts`](domain::kernel::dynamic_timeouts) (adaptive timeouts), [`randreader`](domain::kernel::randreader)
 //!   (infinite pseudo-random reader).
-//! * Time shims `goduration`, `gotime`, `time` are re-exported from `s3lite-gostd` (they live there).
+//! * `Timestamp` and the Go-syntax durations live in `s3lite-time` (R0).
 //!
 //! ## `internal`
 //! * [`ioutil`](internal::ioutil): the `io` stand-ins (`IoCloser`, `IoReadCloser`, `IoWriter`,

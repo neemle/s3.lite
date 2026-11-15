@@ -1,5 +1,6 @@
 //! Relocation step: see `reloc/mod.rs`.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use crate::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -11,7 +12,7 @@ use once_cell::sync::Lazy;
 use regex::Regex;
 use s3lite_gostd::vendor::time::GoTime as _;
 use s3lite_gostd::vendor::{go_metrics as metrics, msgp};
-use s3lite_kernel::domain::kernel::{gotime, units};
+use s3lite_kernel::domain::kernel::{units};
 use s3lite_bucket_rules::domain::bucket_rules::replication;
 use s3lite_madmin as madmin;
 use s3lite_s3client as s3c;
@@ -184,16 +185,16 @@ impl ResyncDecision {
 pub struct ResyncTargetDecision {
     pub Replicate: bool,
     pub ResetID: String,
-    pub ResetBeforeDate: gotime::Time,
+    pub ResetBeforeDate: Timestamp,
 }
 
 /// ReplicationState represents internal replication state
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ReplicationState {
-    pub ReplicaTimeStamp: gotime::Time,         // timestamp when last replica update was received
+    pub ReplicaTimeStamp: Timestamp,         // timestamp when last replica update was received
     pub ReplicaStatus: replication::StatusType,  // replica statusstringis
     pub DeleteMarker: bool,                      // represents DeleteMarker replication state
-    pub ReplicationTimeStamp: gotime::Time,     // timestamp when last replication activity happened
+    pub ReplicationTimeStamp: Timestamp,     // timestamp when last replication activity happened
     pub ReplicationStatusInternal: String,       // stringified representation of all replication activity
     // VersionPurgeStatusInternal is internally in the format "arn1=PENDING;arn2=COMPLETED;"
     pub VersionPurgeStatusInternal: String,                      // stringified representation of all version purge statuses
@@ -223,7 +224,7 @@ impl ReplicationState {
                 let replStatus = getCompositeReplicationStatus(&self.Targets);
                 // return REPLICA status if replica received timestamp is later than replication timestamp
                 // provided object replication completed for all targets.
-                if self.ReplicaTimeStamp == gotime::Time::epoch() || self.ReplicaTimeStamp.IsZero() {
+                if self.ReplicaTimeStamp == Timestamp::epoch() || self.ReplicaTimeStamp.IsZero() {
                     return replStatus;
                 }
                 if replStatus == *replication::Completed && self.ReplicaTimeStamp > self.ReplicationTimeStamp {
@@ -322,7 +323,7 @@ pub const beta: f64 = 0.1; // Number of averages considered = 1/(1-beta)
 // rateMeasurementData is the part of rateMeasurement guarded by `lock`.
 // TODO(port): Go keeps these fields next to the mutex; Rust folds them into the lock.
 pub struct rateMeasurementData {
-    pub startTime: gotime::Time, // Start time for window
+    pub startTime: Timestamp, // Start time for window
     pub expMovingAvg: f64, // Previously calculated exponential moving average
 }
 
@@ -332,7 +333,7 @@ pub struct rateMeasurement {
 }
 
 // newRateMeasurement creates a new instance of the measurement with the initial start time.
-pub fn newRateMeasurement(initTime: gotime::Time) -> Arc<rateMeasurement> {
+pub fn newRateMeasurement(initTime: Timestamp) -> Arc<rateMeasurement> {
     Arc::new(rateMeasurement {
         lock: Mutex::new(rateMeasurementData { startTime: initTime, expMovingAvg: 0.0 }),
         bytesSinceLastWindow: AtomicU64::new(0),
@@ -346,7 +347,7 @@ impl rateMeasurement {
     }
 
     // updateExponentialMovingAverage processes the measurements captured so far.
-    pub fn updateExponentialMovingAverage(&self, endTime: gotime::Time) {
+    pub fn updateExponentialMovingAverage(&self, endTime: Timestamp) {
         // Calculate aggregate avg bandwidth and exp window avg
         let mut m = self.lock.lock();
         // defer: m.startTime = endTime; m.lock.Unlock()
@@ -511,7 +512,7 @@ impl XferStats {
 
 pub fn newXferStats() -> XferStats {
     XferStats {
-        measure: Some(newRateMeasurement(gotime::Now())),
+        measure: Some(newRateMeasurement(Timestamp::now())),
         sma: Some(newSMA(50)),
         ..Default::default()
     }
@@ -571,7 +572,7 @@ impl XferStats {
     pub fn addSize(&mut self, sz: i64, t: Duration) {
         let rx = self;
         if rx.measure.is_none() {
-            rx.measure = Some(newRateMeasurement(gotime::Now()));
+            rx.measure = Some(newRateMeasurement(Timestamp::now()));
         }
         rx.measure.as_ref().unwrap().incrementBytes(sz as u64);
         rx.Curr = rx.measure.as_ref().unwrap().getExpMovingAvgBytesPerSecond();

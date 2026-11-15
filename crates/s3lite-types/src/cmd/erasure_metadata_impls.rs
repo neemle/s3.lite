@@ -2,6 +2,7 @@
 //! `cmd` (erasure_metadata, erasure_healing, bucket_lifecycle, bucket_replication_utils, object_api_utils, encryption_v1): an inherent
 //! impl must sit in the crate of its type (W3 phase 2). The stems they came from keep only what needs services or globals.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
@@ -17,7 +18,7 @@ use s3lite_kernel::domain::kernel::amztime;
 
 impl FileInfo {
     // AddObjectPart - add a new object part in order.
-    pub fn AddObjectPart(&mut self, partNumber: i64, partETag: &str, partSize: i64, actualSize: i64, modTime: crate::domain::kernel::gotime::Time, idx: Vec<u8>, checksums: HashMap<String, String>) {
+    pub fn AddObjectPart(&mut self, partNumber: i64, partETag: &str, partSize: i64, actualSize: i64, modTime: Timestamp, idx: Vec<u8>, checksums: HashMap<String, String>) {
         let partInfo = ObjectPartInfo {
             Number: partNumber as usize,
             ETag: partETag.to_string(),
@@ -138,7 +139,7 @@ impl FileInfo {
 
         if let Some(exp) = fi.Metadata.get("expires") {
             if let Ok(t) = amztime::ParseHeader(exp) {
-                objInfo.Expires = crate::domain::kernel::gotime::Time(t.with_timezone(&Utc));
+                objInfo.Expires = Timestamp(t.with_timezone(&Utc));
             }
         }
 

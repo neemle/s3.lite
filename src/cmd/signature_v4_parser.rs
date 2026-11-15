@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/signature-v4-parser.go (306 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 
@@ -30,7 +31,7 @@ use crate::internal::http as xhttp;
 // anonymous `scope struct { date time.Time; region, service, request string }` of credentialHeader
 #[derive(Debug, Clone, Default)]
 pub struct credentialHeaderScope {
-    pub date: crate::domain::kernel::gotime::Time,
+    pub date: Timestamp,
     pub region: String,
     pub service: String,
     pub request: String,
@@ -179,7 +180,7 @@ pub struct signValues {
 #[derive(Debug, Clone, Default)]
 pub struct preSignValues {
     pub signValues: signValues,
-    pub Date: crate::domain::kernel::gotime::Time,
+    pub Date: Timestamp,
     pub Expires: Duration,
 }
 

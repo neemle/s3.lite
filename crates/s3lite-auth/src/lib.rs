@@ -45,7 +45,7 @@
 //! [`jwt_v4::PublicKey`] wraps any public key. `IntoKey` converts the common spellings for signing.
 //!
 //! # Behaviour worth knowing
-//! * Time is read from `gotime::Now()`; there is no clock injection and no clock-skew allowance.
+//! * Time is read from `Timestamp::now()`; there is no clock injection and no clock-skew allowance.
 //! * `jwt::ParseWithClaims` and `ParseWithStandardClaims` borrow 64 KiB scratch buffers from a process
 //!   wide pool; tokens longer than that are truncated before parsing and then fail to verify.
 //! * Panics: nothing in the crate spawns tasks or catches panics. A panicking key callback or claims

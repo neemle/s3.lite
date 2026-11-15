@@ -1,5 +1,6 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 //! madmin-go v3 tier-commands.go / tier-config.go / tier-*.go: remote (warm) tier configuration and stats.
+use s3lite_time::Timestamp;
 use crate::prelude::*;
 use base64::Engine as _;
 use chrono::{DateTime, Utc};
@@ -405,7 +406,7 @@ pub struct DailyTierStats {
     #[serde(rename = "Bins")]
     pub Bins: [TierStats; 24],
     #[serde(rename = "UpdatedAt")]
-    pub UpdatedAt: crate::domain::kernel::gotime::Time,
+    pub UpdatedAt: Timestamp,
 }
 
 /// TierInfo contains tier name, type and statistics

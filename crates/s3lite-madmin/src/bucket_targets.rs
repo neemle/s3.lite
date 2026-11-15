@@ -1,5 +1,6 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 //! madmin-go v3 bucket-targets.go (remote replication targets, ARN) and bucket quota (quota-commands.go) types.
+use s3lite_time::Timestamp;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use super::users::{ser_go_time, str_newtype};
@@ -136,13 +137,13 @@ pub struct BucketTarget {
     #[serde(rename = "disableProxy")]
     pub DisableProxy: bool,
     #[serde(rename = "resetBeforeDate", serialize_with = "ser_go_time")]
-    pub ResetBeforeDate: crate::domain::kernel::gotime::Time,
+    pub ResetBeforeDate: Timestamp,
     #[serde(rename = "resetID", skip_serializing_if = "String::is_empty")]
     pub ResetID: String,
     #[serde(rename = "totalDowntime", with = "madmin_duration_ns")]
     pub TotalDowntime: Duration,
     #[serde(rename = "lastOnline")]
-    pub LastOnline: crate::domain::kernel::gotime::Time,
+    pub LastOnline: Timestamp,
     #[serde(rename = "isOnline")]
     pub Online: bool,
     #[serde(rename = "latency")]

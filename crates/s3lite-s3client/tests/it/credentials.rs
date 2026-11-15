@@ -1,5 +1,6 @@
 //! `pkg::credentials`: caching `Credentials`, static / env / chain providers and the network
 //! providers (STS flavours, IAM) against the scripted endpoint.
+use s3lite_time::Timestamp;
 use crate::fake::{Fake, Resp};
 use s3lite_s3client::credentials::*;
 use std::sync::atomic::{AtomicI32, Ordering};
@@ -165,7 +166,7 @@ fn environment_providers_read_aws_and_server_variables() {
 fn expiry_window_scales_the_remaining_lifetime() {
     let e = Expiry::default();
     assert!(e.IsExpired(), "unset expiry is expired");
-    let now = s3lite_gostd::domain::kernel::gotime::Now();
+    let now = Timestamp::now();
     e.SetExpiration(now + chrono::Duration::hours(10), 0.8);
     assert!(!e.IsExpired());
     let copy = e.clone();

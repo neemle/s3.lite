@@ -2,6 +2,7 @@
 //! what Go's kafka.go uses. Implemented: bootstrap + Metadata v1 (auto topic creation like sarama's default),
 //! Produce v3 with a RecordBatch (magic 2, none/gzip), the sarama hash partitioner (FNV-1a), TLS (rustls) and SASL
 //! PLAIN / SCRAM-SHA-256/512 (SaslHandshake v1 + SaslAuthenticate v0). No idempotence/transactions, as in Go.
+use s3lite_time::Timestamp;
 use super::*;
 use anyhow::{anyhow, Error, Result};
 use std::collections::HashMap;
@@ -455,7 +456,7 @@ impl KafkaWireClient {
             let c = dial(&addr, &self.cfg)?;
             st.leaders.insert(leader, c);
         }
-        let now = crate::domain::kernel::gotime::Now().timestamp_millis();
+        let now = Timestamp::now().timestamp_millis();
         let codec = self.cfg.Producer.Compression.0;
         let batch = recordBatch(key, value, now, codec)?;
         let mut b = Vec::new();

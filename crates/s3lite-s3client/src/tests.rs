@@ -1,4 +1,5 @@
 //! Unit tests of crate-private helpers (the public behaviour is covered by `tests/it`).
+use s3lite_time::Timestamp;
 use crate::client::*;
 use crate::pkg::credentials;
 use crate::request::*;
@@ -7,8 +8,8 @@ use crate::types::*;
 use crate::vendor::time::GoTime;
 use std::time::Duration;
 
-fn utc(s: &str) -> crate::domain::kernel::gotime::Time {
-    crate::domain::kernel::gotime::Time(chrono::DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&chrono::Utc))
+fn utc(s: &str) -> Timestamp {
+    Timestamp(chrono::DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&chrono::Utc))
 }
 
 #[test]

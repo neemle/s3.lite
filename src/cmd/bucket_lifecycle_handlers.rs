@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/bucket-lifecycle-handlers.go (230 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 use crate::vendor::net_http as http;
@@ -109,7 +110,7 @@ impl objectAPIHandlers {
         }
 
         if bucketLifecycle.HasExpiry() || expiryRuleRemoved {
-            let currtime = time::Now();
+            let currtime = Timestamp::now();
             bucketLifecycle.ExpiryUpdatedAt = Some(currtime);
         }
 

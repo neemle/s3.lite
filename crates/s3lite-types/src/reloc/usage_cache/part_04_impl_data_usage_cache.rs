@@ -1,3 +1,4 @@
+use s3lite_time::Timestamp;
 use crate::prelude::*;
 use std::io::{Read, Write};
 use chrono::{DateTime, Utc};
@@ -235,8 +236,8 @@ pub type dataUsageHashMap = HashSet<String>;
 pub struct currentScannerCycle {
     pub current: u64,
     pub next: u64,
-    pub started: s3lite_kernel::domain::kernel::gotime::Time,
-    pub cycleCompleted: Vec<s3lite_kernel::domain::kernel::gotime::Time>,
+    pub started: Timestamp,
+    pub cycleCompleted: Vec<Timestamp>,
 }
 
 impl currentScannerCycle {

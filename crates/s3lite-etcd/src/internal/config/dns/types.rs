@@ -1,5 +1,6 @@
 //! PORT OF go-src/internal/config/dns/types.go (57 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 
@@ -32,7 +33,7 @@ pub struct SrvRecord {
 
     // Holds info about when the entry was created first.
     #[serde(rename = "creationDate", default)]
-    pub CreationDate: crate::domain::kernel::gotime::Time,
+    pub CreationDate: Timestamp,
 
     // When a SRV record with a "Host: IP-address" is added, we synthesize
     // a srv.Target domain name.  Normally we convert the full Key where

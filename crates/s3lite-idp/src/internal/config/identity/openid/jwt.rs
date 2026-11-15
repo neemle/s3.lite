@@ -1,5 +1,6 @@
 //! PORT OF go-src/internal/config/identity/openid/jwt.go (283 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 use crate::internal::arn;
@@ -107,7 +108,7 @@ pub fn updateClaimsExpiry(dsecs: &str, claims: &mut serde_json::Map<String, serd
 
     // update with new expiry.
     claims.insert("exp".to_string(), serde_json::json!(
-        (crate::domain::kernel::gotime::Now() + chrono::Duration::from_std(defaultExpiryDuration)?).timestamp()
+        (Timestamp::now() + chrono::Duration::from_std(defaultExpiryDuration)?).timestamp()
     ));
     Ok(())
 }

@@ -1,11 +1,11 @@
 //! Realtime metrics: bit masks, merge rules of every metric family, ordered maps and Go time encodings.
-use s3lite_gostd::domain::kernel::gotime::Time;
+use s3lite_time::Timestamp;
 use s3lite_gostd::vendor::gopsutil::{cpu::TimesStat, load::AvgStat};
 use s3lite_madmin::*;
 use std::collections::HashMap;
 use std::time::{Duration, SystemTime};
 
-fn at(s: &str) -> Time {
+fn at(s: &str) -> Timestamp {
     serde_json::from_str(&format!("\"{}\"", s)).unwrap()
 }
 

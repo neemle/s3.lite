@@ -1,5 +1,6 @@
 //! PORT OF go-src/internal/bucket/lifecycle/evaluator.go (156 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
@@ -91,7 +92,7 @@ impl Evaluator {
     }
 
     /// eval will return a lifecycle event for each object in objs for a given time.
-    pub fn eval(&self, objs: &[ObjectOpts], now: crate::domain::kernel::gotime::Time) -> Vec<Event> {
+    pub fn eval(&self, objs: &[ObjectOpts], now: Timestamp) -> Vec<Event> {
         let mut events: Vec<Event> = vec![Event::default(); objs.len()];
         let mut newerNoncurrentVersions: isize = 0;
         'loop_: for (i, obj) in objs.iter().enumerate() {
@@ -150,6 +151,6 @@ impl Evaluator {
         if objs.len() as isize != objs[0].NumVersions {
             return Err(anyhow!("number of versions mismatch, expected {}, got {}", objs[0].NumVersions, objs.len()));
         }
-        Ok(self.eval(objs, crate::domain::kernel::gotime::Now()))
+        Ok(self.eval(objs, Timestamp::now()))
     }
 }

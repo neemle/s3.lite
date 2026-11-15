@@ -1,4 +1,5 @@
 //! Adapter core: a handle on the object layer port plus error/entry mapping shared by the layer_* files.
+use s3lite_time::Timestamp;
 use s3lite_ctx::Ctx;
 use crate::console::backend::{BackendError, BucketEntry, ObjectEntry};
 use crate::cmd::{toAPIError, BucketInfo, ObjectInfo};
@@ -25,7 +26,7 @@ impl Layer {
     }
 }
 
-fn rfc3339(t: &crate::domain::kernel::gotime::Time) -> String {
+fn rfc3339(t: &Timestamp) -> String {
     if t.timestamp() <= 0 {
         return String::new();
     }

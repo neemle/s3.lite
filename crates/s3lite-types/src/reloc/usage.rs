@@ -1,5 +1,6 @@
 //! Relocation step: see `reloc/mod.rs`.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use crate::prelude::*;
 use crate::reloc::replication::{ReplicationState, VersionPurgeStatusType};
 use chrono::SecondsFormat;
@@ -96,7 +97,7 @@ fn is_false_(b: &bool) -> bool {
 // DeleteMarkerMTime is an embedded type containing time.Time for XML marshal
 #[derive(Debug, Clone, Default)]
 pub struct DeleteMarkerMTime {
-    pub Time: Option<s3lite_kernel::domain::kernel::gotime::Time>, // embedded time.Time; None == zero time
+    pub Time: Option<Timestamp>, // embedded time.Time; None == zero time
 }
 
 impl DeleteMarkerMTime {

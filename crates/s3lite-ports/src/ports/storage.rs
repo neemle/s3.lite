@@ -1,4 +1,5 @@
 //! Storage port. Replaces Go `StorageAPI` (cmd/storage-interface.go).
+use s3lite_time::Timestamp;
 use crate::cmd::healing_tracker::healingTracker;
 use s3lite_types::cmd::{
     CheckPartsResp, DeleteOptions, DiskInfo, DiskInfoOptions, Endpoint, FileInfo, FileInfoVersions, ObjectPartInfo,
@@ -88,7 +89,7 @@ pub trait StorageAPI: Send + Sync {
     fn IsOnline(&self) -> bool;
 
     // Returns the last time this disk (re)-connected
-    fn LastConn(&self) -> crate::domain::kernel::gotime::Time;
+    fn LastConn(&self) -> Timestamp;
 
     // Indicates if disk is local or not.
     fn IsLocal(&self) -> bool;

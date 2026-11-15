@@ -1,11 +1,12 @@
 //! PORT OF go-src/cmd/xl-storage-format-v2-legacy.go (236 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 use crate::vendor::msgp;
 
 /// t.UTC().Format(time.RFC3339Nano): the fraction has no trailing zeros (chrono's AutoSi writes 0, 3, 6 or 9 digits)
-fn goRFC3339Nano(t: &crate::domain::kernel::gotime::Time) -> String {
+fn goRFC3339Nano(t: &Timestamp) -> String {
     let s = t.to_rfc3339_opts(chrono::SecondsFormat::Nanos, true);
     match s.find('.') {
         Some(dot) => {
@@ -118,13 +119,13 @@ impl xlMetaV2Version {
                 let key = format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp);
                 if let Some(val) = dm.MetaSys.get(&key).cloned() {
                     if let Ok(tm) = chrono::DateTime::parse_from_rfc3339(&String::from_utf8_lossy(&val)) {
-                        dm.MetaSys.insert(key, goRFC3339Nano(&crate::domain::kernel::gotime::Time(tm.with_timezone(&chrono::Utc))).into_bytes());
+                        dm.MetaSys.insert(key, goRFC3339Nano(&Timestamp(tm.with_timezone(&chrono::Utc))).into_bytes());
                     }
                 }
                 let key = format!("{}{}", ReservedMetadataPrefixLower, ReplicaTimestamp);
                 if let Some(val) = dm.MetaSys.get(&key).cloned() {
                     if let Ok(tm) = chrono::DateTime::parse_from_rfc3339(&String::from_utf8_lossy(&val)) {
-                        dm.MetaSys.insert(key, goRFC3339Nano(&crate::domain::kernel::gotime::Time(tm.with_timezone(&chrono::Utc))).into_bytes());
+                        dm.MetaSys.insert(key, goRFC3339Nano(&Timestamp(tm.with_timezone(&chrono::Utc))).into_bytes());
                     }
                 }
             }

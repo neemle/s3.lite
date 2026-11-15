@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/site-replication-metrics.go (288 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 use s3lite_rt::supervisor::spawn_supervised;
@@ -197,8 +198,8 @@ impl SRStats {
         let sr = self;
         let _l = sr.lock.write(); // defer sr.lock.Unlock()
         for (_, s) in sr.M.read().iter() {
-            s.XferRateLrg.as_ref().unwrap().measure.as_ref().unwrap().updateExponentialMovingAverage(crate::domain::kernel::gotime::Now());
-            s.XferRateSml.as_ref().unwrap().measure.as_ref().unwrap().updateExponentialMovingAverage(crate::domain::kernel::gotime::Now());
+            s.XferRateLrg.as_ref().unwrap().measure.as_ref().unwrap().updateExponentialMovingAverage(Timestamp::now());
+            s.XferRateSml.as_ref().unwrap().measure.as_ref().unwrap().updateExponentialMovingAverage(Timestamp::now());
         }
     }
 }
@@ -213,7 +214,7 @@ pub struct SRMetric {
     #[serde(rename = "totalDowntime")]
     pub TotalDowntime: Duration,
     #[serde(rename = "lastOnline")]
-    pub LastOnline: crate::domain::kernel::gotime::Time,
+    pub LastOnline: Timestamp,
     #[serde(rename = "isOnline")]
     pub Online: bool,
     #[serde(rename = "latency")]

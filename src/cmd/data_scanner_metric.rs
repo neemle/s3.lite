@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/data-scanner-metric.go (344 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -81,7 +82,7 @@ impl scannerMetrics {
     /// Use for s > scannerMetricStartTrace
     pub fn log<'a>(&'a self, s: scannerMetric, paths: &[&str]) -> Box<dyn FnOnce(HashMap<String, String>) + Send + 'a> {
         let p = self;
-        let startTime = crate::domain::kernel::gotime::Now();
+        let startTime = Timestamp::now();
         let startInstant = std::time::Instant::now();
         let paths: Vec<String> = paths.iter().map(|s| s.to_string()).collect();
         Box::new(move |custom: HashMap<String, String>| {
@@ -290,7 +291,7 @@ impl scannerMetrics {
             m.CyclesCompletedAt = cycle.cycleCompleted.clone();
             m.CurrentStarted = cycle.started;
         }
-        m.CollectedAt = crate::domain::kernel::gotime::Now();
+        m.CollectedAt = Timestamp::now();
         m.ActivePaths = p.getCurrentPaths();
         m.LifeTimeOps = HashMap::with_capacity(scannerMetricLast as usize);
         for i in 0..(scannerMetricLast as u8) {

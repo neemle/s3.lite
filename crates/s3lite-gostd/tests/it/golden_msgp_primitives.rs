@@ -1,6 +1,7 @@
 //! Byte-level vectors for vendor::msgp (DOS-83 M2.2). The expected bytes are what tinylib/msgp writes (smallest
 //! width, signed markers for `Int*`, unsigned markers for `Uint*`, bin vs str, str8/16/32 thresholds, map/array
 //! 16/32 headers, time extension 5), taken from the msgpack spec and from the Go golden files in go-src.
+use s3lite_time::Timestamp;
 use chrono::{TimeZone, Utc};
 use s3lite_gostd::vendor::msgp;
 
@@ -115,17 +116,17 @@ fn time_is_extension_5_with_go_zero_semantics() {
     // Go zero time: seconds -62135596800 = 0xFFFFFFF1886E0900, nanoseconds 0 (see the inventory / go-src fixtures).
     let zero = "c70c05fffffff1886e090000000000";
     assert_eq!(hex(&msgp::AppendTime(Vec::new(), msgp::goZeroTime())), zero);
-    let epoch: s3lite_gostd::vendor::time::Time = Utc.timestamp_opt(0, 0).unwrap().into();
+    let epoch: Timestamp = Utc.timestamp_opt(0, 0).unwrap().into();
     assert_eq!(hex(&msgp::AppendTime(Vec::new(), epoch)), format!("c70c05{}", "00".repeat(12)));
     // The default Time is Go's zero time: it is written as the zero time and the unix epoch stays a real time.
-    assert_eq!(hex(&msgp::AppendGoTime(Vec::new(), s3lite_gostd::vendor::time::Time::default())), zero);
+    assert_eq!(hex(&msgp::AppendGoTime(Vec::new(), Timestamp::default())), zero);
     assert_eq!(hex(&msgp::AppendGoTime(Vec::new(), epoch)), format!("c70c05{}", "00".repeat(12)));
     let zero_bytes = hex_to_bytes(zero);
     let (t, rest) = msgp::ReadGoTimeBytes(&zero_bytes).unwrap();
-    assert_eq!((t, rest.len()), (s3lite_gostd::vendor::time::Time::default(), 0));
+    assert_eq!((t, rest.len()), (Timestamp::default(), 0));
     assert_eq!(msgp::ReadTimeBytes(&hex_to_bytes(zero)).unwrap().0, msgp::goZeroTime());
     // a real timestamp keeps seconds and nanoseconds: 1_700_000_000 = 0x6553F100, 123_456_789 = 0x075BCD15
-    let ts: s3lite_gostd::vendor::time::Time = Utc.timestamp_opt(1_700_000_000, 123_456_789).unwrap().into();
+    let ts: Timestamp = Utc.timestamp_opt(1_700_000_000, 123_456_789).unwrap().into();
     let b = msgp::AppendGoTime(Vec::new(), ts);
     assert_eq!(hex(&b), "c70c0500000000" .to_string() + "6553f100" + "075bcd15");
     assert_eq!(msgp::ReadGoTimeBytes(&b).unwrap().0, ts);

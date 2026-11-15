@@ -1,4 +1,5 @@
 //! Service account (access key) operations of the IAM adapter.
+use s3lite_time::Timestamp;
 use super::iam::{root_access_key, IamSysBackend};
 use super::iam_authz::{policy_json, OWNER_POLICY};
 use crate::cmd::{globalIAMSys, hasSpaceBE, newServiceAccountOpts, parseSessionPolicyStrictBytes, updateServiceAccountOpts};
@@ -11,7 +12,7 @@ use chrono::{DateTime, SecondsFormat, Timelike, Utc};
 /// NO_EXPIRY is how the console reports an access key that never expires.
 const NO_EXPIRY: &str = "1970-01-01T00:00:00Z";
 
-fn expiry_text(t: &crate::domain::kernel::gotime::Time) -> String {
+fn expiry_text(t: &Timestamp) -> String {
     if t.timestamp() <= 0 {
         return NO_EXPIRY.to_string();
     }
@@ -19,13 +20,13 @@ fn expiry_text(t: &crate::domain::kernel::gotime::Time) -> String {
 }
 
 /// parse_expiry reads an RFC 3339 instant (empty = none; truncated to the second).
-fn parse_expiry(s: &str) -> BackendResult<Option<crate::domain::kernel::gotime::Time>> {
+fn parse_expiry(s: &str) -> BackendResult<Option<Timestamp>> {
     if s.trim().is_empty() {
         return Ok(None);
     }
     let t = DateTime::parse_from_rfc3339(s.trim()).map_err(|_| BackendError::bad_request("invalid expiry, an RFC 3339 date is required"))?;
     let t = t.with_timezone(&Utc);
-    Ok(Some(crate::domain::kernel::gotime::Time(t.with_nanosecond(0).unwrap_or(t))))
+    Ok(Some(Timestamp(t.with_nanosecond(0).unwrap_or(t))))
 }
 
 /// parse_session_policy parses a session policy document (empty/"null" = none).

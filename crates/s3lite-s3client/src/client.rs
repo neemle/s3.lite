@@ -7,6 +7,7 @@
 //! The network layer is real: hand written Signature V4/V2 (`signer.rs`), request building,
 //! retry and error decoding (`request.rs`), XML (de)serialisation (`xml.rs`) on top of reqwest.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use parking_lot::Mutex;
@@ -651,7 +652,7 @@ impl Client {
     }
 
     /// GetObjectRetention retrieves retention mode and until date of an object version.
-    pub async fn GetObjectRetention<C: ?Sized>(&self, ctx: &C, bucketName: &str, objectName: &str, versionID: &str) -> Result<(Option<RetentionMode>, Option<crate::domain::kernel::gotime::Time>)> {
+    pub async fn GetObjectRetention<C: ?Sized>(&self, ctx: &C, bucketName: &str, objectName: &str, versionID: &str) -> Result<(Option<RetentionMode>, Option<Timestamp>)> {
         checkBucket(bucketName)?;
         checkObject(objectName)?;
         let mut meta = ReqMeta::new(bucketName, objectName).q("retention", "");
@@ -667,7 +668,7 @@ impl Client {
     }
 
     /// PutObjectRetention sets retention mode and until date of an object version.
-    pub async fn PutObjectRetention<C: ?Sized>(&self, ctx: &C, bucketName: &str, objectName: &str, versionID: &str, mode: Option<RetentionMode>, retainUntil: Option<crate::domain::kernel::gotime::Time>, governanceBypass: bool) -> Result<()> {
+    pub async fn PutObjectRetention<C: ?Sized>(&self, ctx: &C, bucketName: &str, objectName: &str, versionID: &str, mode: Option<RetentionMode>, retainUntil: Option<Timestamp>, governanceBypass: bool) -> Result<()> {
         checkBucket(bucketName)?;
         checkObject(objectName)?;
         let mut body = format!("{}<Retention xmlns=\"{}\">", XML_HEADER, s3Namespace);
@@ -1572,7 +1573,7 @@ impl ClientInner {
     }
 }
 
-fn amzExpiration(s: &str) -> (crate::domain::kernel::gotime::Time, String) {
+fn amzExpiration(s: &str) -> (Timestamp, String) {
     let mut date = goTime0();
     let mut rule = String::new();
     if let Some(i) = s.find("expiry-date=\"") {

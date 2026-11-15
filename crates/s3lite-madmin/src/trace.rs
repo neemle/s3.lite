@@ -1,5 +1,6 @@
 //! madmin-go shim: trace.go (TraceType bitmask, TraceInfo and friends)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use crate::internal::pubsub::Maskable;
@@ -214,7 +215,7 @@ pub struct TraceInfo {
     #[serde(rename = "funcname", default)]
     pub FuncName: String,
     #[serde(rename = "time", default)]
-    pub Time: crate::domain::kernel::gotime::Time,
+    pub Time: Timestamp,
     #[serde(rename = "path", default)]
     pub Path: String,
     #[serde(rename = "dur", default, with = "go_duration")]
@@ -281,7 +282,7 @@ pub struct TraceCallStats {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct TraceRequestInfo {
     #[serde(rename = "time", default)]
-    pub Time: crate::domain::kernel::gotime::Time,
+    pub Time: Timestamp,
     #[serde(rename = "proto", default)]
     pub Proto: String,
     #[serde(rename = "method", default)]
@@ -302,7 +303,7 @@ pub struct TraceRequestInfo {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct TraceResponseInfo {
     #[serde(rename = "time", default)]
-    pub Time: crate::domain::kernel::gotime::Time,
+    pub Time: Timestamp,
     #[serde(rename = "headers", default, skip_serializing_if = "header_is_empty")]
     pub Headers: http::Header,
     #[serde(rename = "body", default, skip_serializing_if = "Vec::is_empty", with = "go_bytes")]

@@ -1,7 +1,7 @@
 //! `jwt_v4`: claims types (`MapClaims`, `RegisteredClaims`, `StandardClaims`), `NumericDate`, `ClaimStrings`.
 use crate::common::now;
 use s3lite_auth::jwt_v4::{self as jwt, ClaimStrings, Claims, MapClaims, MapClaimsExt, NumericDate};
-use s3lite_gostd::domain::kernel::gotime::Time;
+use s3lite_time::Timestamp;
 use serde_json::{json, Value};
 
 fn map(v: Value) -> MapClaims {
@@ -12,8 +12,8 @@ fn flags(r: anyhow::Result<()>) -> u32 {
     r.unwrap_err().downcast_ref::<jwt::ValidationError>().unwrap().Errors
 }
 
-fn at(secs: i64) -> Time {
-    Time::from_unix(secs, 0).unwrap()
+fn at(secs: i64) -> Timestamp {
+    Timestamp::from_unix(secs, 0).unwrap()
 }
 
 #[test]
@@ -96,7 +96,7 @@ fn numeric_dates_serialize_as_seconds() {
     let d = jwt::NewNumericDate(at(1_700_000_000));
     assert_eq!(serde_json::to_string(&d).unwrap(), "1700000000");
     assert_eq!(d.Time(), at(1_700_000_000));
-    let frac = NumericDate(Time::from_unix(10, 500_000_000).unwrap());
+    let frac = NumericDate(Timestamp::from_unix(10, 500_000_000).unwrap());
     assert_eq!(serde_json::to_string(&frac).unwrap(), "10.5");
 }
 
@@ -104,9 +104,9 @@ fn numeric_dates_serialize_as_seconds() {
 fn numeric_dates_deserialize_numbers_and_numeric_strings() {
     let parse = |s: &str| serde_json::from_str::<NumericDate>(s);
     assert_eq!(parse("1700000000").unwrap().Time(), at(1_700_000_000));
-    assert_eq!(parse("10.5").unwrap().Time(), Time::from_unix(10, 500_000_000).unwrap());
+    assert_eq!(parse("10.5").unwrap().Time(), Timestamp::from_unix(10, 500_000_000).unwrap());
     assert_eq!(parse(r#""12""#).unwrap().Time(), at(12));
-    assert_eq!(parse("-1.5").unwrap().Time(), Time::from_unix(-2, 500_000_000).unwrap());
+    assert_eq!(parse("-1.5").unwrap().Time(), Timestamp::from_unix(-2, 500_000_000).unwrap());
     assert!(parse("true").unwrap_err().to_string().contains("invalid numeric date"));
     assert!(parse(r#""soon""#).is_err());
     assert!(parse("1e20")

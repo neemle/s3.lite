@@ -4,6 +4,7 @@
 //! the generated MarshalMsg writes them, tinylib encodings of the values), they are not captured from a running
 //! Go server: no fixture of these types ships in go-src. The madmin types (TimedErrStats, RStat, LatencyStat,
 //! TierConfig) come from the madmin-go module, which is not in go-src: their wire names are UNVERIFIED.
+use s3lite_time::Timestamp;
 use s3lite::cmd::*;
 use s3lite::vendor::msgp;
 
@@ -411,8 +412,8 @@ fn non_utf8_user_metadata_survives_xl_meta() {
 
 #[derive(serde::Serialize, serde::Deserialize, Default, PartialEq, Debug)]
 struct GoTimeField {
-    #[serde(with = "s3lite::vendor::time::go_json")]
-    t: s3lite::vendor::time::Time,
+    #[serde(with = "s3lite_time::go_json")]
+    t: Timestamp,
 }
 
 #[test]
@@ -428,13 +429,13 @@ fn unset_time_reads_like_go_zero_time() {
     let w = GoTimeField { t: chrono::Utc.timestamp_opt(1_700_000_000, 0).unwrap().into() };
     assert_eq!(serde_json::to_string(&w).unwrap(), r#"{"t":"2023-11-14T22:13:20Z"}"#);
     // only year 1 is zero: the unix epoch (Go's timeSentinel) and the 1970 sentinel of xl.meta v0 are real times
-    assert!(msgp::timeIsGoZero(&s3lite::vendor::time::Time::default()));
+    assert!(msgp::timeIsGoZero(&Timestamp::default()));
     assert!(msgp::timeIsGoZero(&msgp::goZeroTime()));
-    assert!(!msgp::timeIsGoZero(&s3lite::vendor::time::Time::epoch()));
+    assert!(!msgp::timeIsGoZero(&Timestamp::epoch()));
     assert!(!msgp::timeIsGoZero(&chrono::Utc.timestamp_opt(0, 1).unwrap().into()));
     // Go-layout formatting of an unset time (the formatter every Format/String goes through)
     use s3lite::vendor::time::GoTime;
-    assert_eq!(s3lite::vendor::time::Time::default().Format("2006-01-02T15:04:05Z07:00"), "0001-01-01T00:00:00Z");
-    assert_eq!(s3lite::vendor::time::Time::epoch().Format("2006-01-02T15:04:05Z07:00"), "1970-01-01T00:00:00Z");
-    assert_eq!(s3lite::vendor::time::Time::from(chrono::Utc.timestamp_opt(1_700_000_000, 0).unwrap()).Format("2006-01-02T15:04:05Z07:00"), "2023-11-14T22:13:20Z");
+    assert_eq!(Timestamp::default().Format("2006-01-02T15:04:05Z07:00"), "0001-01-01T00:00:00Z");
+    assert_eq!(Timestamp::epoch().Format("2006-01-02T15:04:05Z07:00"), "1970-01-01T00:00:00Z");
+    assert_eq!(Timestamp::from(chrono::Utc.timestamp_opt(1_700_000_000, 0).unwrap()).Format("2006-01-02T15:04:05Z07:00"), "2023-11-14T22:13:20Z");
 }

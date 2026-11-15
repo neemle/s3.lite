@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/batch-replicate.go (184 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 use std::borrow::Cow;
@@ -53,9 +54,9 @@ pub struct BatchReplicateFilter {
     #[serde(rename = "olderThan", default)]
     pub OlderThan: xtime::Duration,
     #[serde(rename = "createdAfter", default)]
-    pub CreatedAfter: crate::domain::kernel::gotime::Time,
+    pub CreatedAfter: Timestamp,
     #[serde(rename = "createdBefore", default)]
-    pub CreatedBefore: crate::domain::kernel::gotime::Time,
+    pub CreatedBefore: Timestamp,
     #[serde(rename = "tags", default)]
     pub Tags: Vec<BatchJobKV>,
     #[serde(rename = "metadata", default)]

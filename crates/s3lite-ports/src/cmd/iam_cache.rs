@@ -3,6 +3,7 @@
 //! lives next to `IAMStorageAPI` (whose `cacheLock` hands it out) and moved with its four inherent impl blocks as one
 //! unit; the stores (object, etcd) and `IAMStoreSys` stay in the root crate.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 use crate::s3_client::pkg::set;
@@ -18,7 +19,7 @@ use s3lite_types::reloc::iam::{
 
 // iamCache contains in-memory cache of IAM data.
 pub struct iamCache {
-    pub updatedAt: time::Time,
+    pub updatedAt: Timestamp,
     pub revisions: Option<Arc<iamRevisionIndex>>,
 
     // map of policy names to policy definitions
@@ -45,7 +46,7 @@ pub struct iamCache {
 
 pub fn newIamCache() -> iamCache {
     iamCache {
-        updatedAt: time::Time::default(),
+        updatedAt: Timestamp::default(),
         revisions: None,
         iamPolicyDocsMap: HashMap::new(),
         iamUsersMap: HashMap::new(),
@@ -197,7 +198,7 @@ impl iamCache {
     // information in IAM (i.e sys.iam*Map) - this info is stored only in the STS
     // generated credentials. Thus we skip looking up group memberships, user map,
     // and group map and check the appropriate policy maps directly.
-    pub async fn policyDBGet(&self, store: &dyn iamMappingLoader, name: &str, isGroup: bool, policyPresent: bool) -> Result<(Vec<String>, time::Time)> {
+    pub async fn policyDBGet(&self, store: &dyn iamMappingLoader, name: &str, isGroup: bool, policyPresent: bool) -> Result<(Vec<String>, Timestamp)> {
         if isGroup {
             if store.getUsersSysType() == SrvUsersSysType {
                 let mut g = self.iamGroupsMap.get(name).cloned();
@@ -216,7 +217,7 @@ impl iamCache {
                 // Group is disabled, so we return no policy - this
                 // ensures the request is denied.
                 if g.unwrap().Status == statusDisabled {
-                    return Ok((Vec::new(), time::Time::default()));
+                    return Ok((Vec::new(), Timestamp::default()));
                 }
             }
 
@@ -233,12 +234,12 @@ impl iamCache {
                 (policy, _) = self.cachedMappedPolicy(name, regUser, true);
                 return Ok((policy.toSlice(), policy.UpdatedAt.clone()));
             }
-            return Ok((Vec::new(), time::Time::default()));
+            return Ok((Vec::new(), Timestamp::default()));
         }
 
         // returned policy could be empty, we use set to de-duplicate.
         let mut policies: set::StringSet;
-        let updatedAt: time::Time;
+        let updatedAt: Timestamp;
 
         if store.getUsersSysType() == LDAPUsersSysType {
             // For LDAP policy mapping is part of STS users, we only need to lookup
@@ -266,7 +267,7 @@ impl iamCache {
             let u = u.unwrap_or_default();
             if ok {
                 if !u.Credentials.IsValid() {
-                    return Ok((Vec::new(), time::Time::default()));
+                    return Ok((Vec::new(), Timestamp::default()));
                 }
             }
 
@@ -303,7 +304,7 @@ impl iamCache {
                     // Group is disabled, so we return no policy - this
                     // ensures the request is denied.
                     if g.Status == statusDisabled {
-                        return Ok((Vec::new(), time::Time::default()));
+                        return Ok((Vec::new(), Timestamp::default()));
                     }
                 }
 
@@ -330,7 +331,7 @@ impl iamCache {
                     // Group is disabled, so we return no policy - this
                     // ensures the request is denied.
                     if g.Status == statusDisabled {
-                        return Ok((Vec::new(), time::Time::default()));
+                        return Ok((Vec::new(), Timestamp::default()));
                     }
                 }
             }
@@ -365,14 +366,14 @@ impl iamCache {
         } else {
             self.iamUsersMap.insert(key.to_string(), u);
         }
-        self.updatedAt = time::Now();
+        self.updatedAt = Timestamp::now();
         Ok(())
     }
 }
 
 /// Context value: the member grants a group record is merged with.
 #[derive(Default, Clone)]
-pub struct iamGroupGrants(pub HashMap<String, time::Time>);
+pub struct iamGroupGrants(pub HashMap<String, Timestamp>);
 
 impl iamCache {
     pub fn effectiveGroupMembers(&self, gi: &GroupInfo) -> Vec<String> {
@@ -511,7 +512,7 @@ impl iamCache {
         }
     }
 
-    pub fn groupMemberAllowed(&self, member: &str, grantedAt: &time::Time, groupBoundary: &time::Time) -> bool {
+    pub fn groupMemberAllowed(&self, member: &str, grantedAt: &Timestamp, groupBoundary: &Timestamp) -> bool {
         let c = self;
         let r = c.userRevocation(member);
         return !r.Deleted && (r.RevokedBefore.IsZero() || grantedAt.After(&r.RevokedBefore)) && (groupBoundary.IsZero() || grantedAt.After(groupBoundary));
@@ -540,15 +541,15 @@ impl iamCache {
 
 /// Context value: records older than this boundary are revoked on apply.
 #[derive(Clone)]
-pub struct iamRecordBoundary(pub time::Time);
+pub struct iamRecordBoundary(pub Timestamp);
 
 /// Context value: the replication time of the IAM item being applied.
 #[derive(Clone)]
-pub struct iamReplicationAt(pub time::Time);
+pub struct iamReplicationAt(pub Timestamp);
 
-pub fn iamReplicationTime(ctx: &Ctx) -> (time::Time, bool) {
+pub fn iamReplicationTime(ctx: &Ctx) -> (Timestamp, bool) {
     match ctx.value::<iamReplicationAt>().map(|v| v.0) {
         Some(at) => (at, true),
-        None => (time::Time::default(), false),
+        None => (Timestamp::default(), false),
     }
 }

@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/postpolicyform.go (358 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 use std::io::Read;
@@ -112,13 +113,13 @@ pub struct PostPolicyFormConditions {
 // PostPolicyForm provides strict static type conversion and validation for Amazon S3's POST policy JSON string.
 #[derive(Debug, Clone)]
 pub struct PostPolicyForm {
-    pub Expiration: crate::domain::kernel::gotime::Time, // Expiration date and time of the POST policy.
+    pub Expiration: Timestamp, // Expiration date and time of the POST policy.
     pub Conditions: PostPolicyFormConditions, // Conditional policy structure.
 }
 
 impl Default for PostPolicyForm {
     fn default() -> Self {
-        PostPolicyForm { Expiration: crate::domain::kernel::gotime::Time::default(), Conditions: PostPolicyFormConditions::default() }
+        PostPolicyForm { Expiration: Timestamp::default(), Conditions: PostPolicyFormConditions::default() }
     }
 }
 
@@ -199,7 +200,7 @@ pub fn parsePostPolicyForm(r: &mut dyn Read) -> Result<PostPolicyForm> {
     if rawPolicy.Expiration.as_bytes().get(10) != Some(&b'T') {
         return Err(anyhow!("parsing time {:?} as \"2006-01-02T15:04:05.999999999Z07:00\": cannot parse as \"T\"", rawPolicy.Expiration));
     }
-    parsedPolicy.Expiration = crate::domain::kernel::gotime::Time(DateTime::parse_from_rfc3339(&rawPolicy.Expiration)?.with_timezone(&Utc));
+    parsedPolicy.Expiration = Timestamp(DateTime::parse_from_rfc3339(&rawPolicy.Expiration)?.with_timezone(&Utc));
 
     // Parse conditions.
     for val in rawPolicy.Conditions.iter() {
