@@ -43,9 +43,7 @@ impl ServerEnv for FixedEnv {
 
 static FIXED: FixedEnv = FixedEnv { domain_ips: Mutex::new(Vec::new()) };
 
-#[test]
-fn pre_start_defaults_then_install_once() {
-    // Phase 1: nothing installed, every method answers with the value the root static has before the server starts.
+fn pre_start_defaults() {
     let pre = serverEnv();
     assert_eq!(pre.srv_port(), "9000");
     assert_eq!(pre.srv_host(), "");
@@ -58,23 +56,34 @@ fn pre_start_defaults_then_install_once() {
     assert!(buf.is_empty() && buf.capacity() >= 10);
     pre.put_byte_buffer(buf);
     assert!(pre.decrypt_object_meta(&Default::default(), "k", vec![1]).is_err(), "no decrypter before install");
+}
 
-    // Phase 2: the first install wins, a second one is refused and changes nothing.
+fn install_once() {
     assert!(SetServerEnv(&FIXED));
-    assert!(!SetServerEnv(&FIXED));
+    assert!(!SetServerEnv(&FIXED), "the first install wins");
     let env = serverEnv();
     assert_eq!((env.srv_port().as_str(), env.srv_host().as_str(), env.is_tls()), ("9100", "node-1", true));
     assert_eq!((env.version_unix(), env.object_max_versions(), env.orchestrated()), (1_700_000_000, 3, true));
     assert!(env.get_byte_buffer(10).capacity() >= 64);
+}
 
-    // Phase 3: the endpoint helpers read the installed environment.
+fn endpoint_helpers_read_the_environment() {
     let pools = EndpointServerPools::default();
     assert_eq!(pools.GetPoolIdx("http://b/d{1...4}"), 1);
     assert_eq!(pools.GetPoolIdx("http://c/d{1...4}"), -1);
-    updateDomainIPs(CreateStringSet(vec!["10.1.2.3:9000".to_string(), "127.0.0.1:9000".to_string(), "[::1]:9000".to_string(), "192.168.0.9".to_string()]));
+    let ips = ["10.1.2.3:9000", "127.0.0.1:9000", "[::1]:9000", "192.168.0.9"].map(String::from).to_vec();
+    updateDomainIPs(CreateStringSet(ips));
     assert_eq!(
         *FIXED.domain_ips.lock().unwrap(),
         vec!["10.1.2.3:9000".to_string(), "192.168.0.9:9100".to_string()],
         "loopback addresses are dropped; a bare host gets the server port"
     );
+}
+
+#[test]
+fn pre_start_defaults_then_install_once() {
+    // Phases in order: the environment is a process-wide OnceCell.
+    pre_start_defaults();
+    install_once();
+    endpoint_helpers_read_the_environment();
 }
