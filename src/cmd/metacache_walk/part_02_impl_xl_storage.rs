@@ -29,7 +29,7 @@ impl xlStorage {
         if !skipAccessChecks(&opts.Bucket) {
             // Stat a volume entry.
             if let Err(err) = Access(&volumeDir) {
-                return Err(convertAccessError(err, errVolumeAccessDenied.clone_err()));
+                return Err(convertAccessError(err, anyhow::Error::new(StorageError::VolumeAccessDenied)));
             }
         }
 
@@ -80,7 +80,7 @@ impl xlStorage {
                         let sterr = Lstat(&pathJoin(&[&volumeDir, &opts.BaseDir, xlStorageFormatFile]));
                         if let Ok(stt) = sterr {
                             if stt.Mode().is_regular() {
-                                return Err(errFileNotFound.clone_err());
+                                return Err(anyhow::Error::new(StorageError::FileNotFound));
                             }
                         }
                     }
@@ -164,7 +164,7 @@ impl storageRESTServer {
         }
 
         if !s.checkID(&opts.DiskID) {
-            return grid::NewRemoteErr(Some(&errDiskNotFound.clone_err()));
+            return grid::NewRemoteErr(Some(&anyhow::Error::new(StorageError::DiskNotFound)));
         }
 
         let (ctx, cancel) = context::WithCancel(&ctx);
@@ -172,7 +172,7 @@ impl storageRESTServer {
         let mut w = w;
         let r = match s.getStorage() {
             Some(st) => st.WalkDir(&ctx, opts, &mut *w).await,
-            None => Err(errDiskNotFound.clone_err()),
+            None => Err(anyhow::Error::new(StorageError::DiskNotFound)),
         };
         cancel();
         grid::NewRemoteErr(r.as_ref().err())

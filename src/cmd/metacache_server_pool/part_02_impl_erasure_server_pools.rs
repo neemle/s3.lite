@@ -241,7 +241,7 @@ impl erasureServerPools {
         let errsv = errs.lock().unwrap();
         if isAllNotFound(&errsv) {
             if isAllVolumeNotFound(&errsv) {
-                return Err(errVolumeNotFound.clone_err());
+                return Err(anyhow::Error::new(StorageError::VolumeNotFound));
             }
             return Ok(());
         }

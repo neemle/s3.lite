@@ -87,7 +87,7 @@ impl erasureObjects {
         let mut undecodable = false;
         for (i, rf) in rawFileInfos.iter().enumerate() {
             if let Some(e) = &errs[i] {
-                if !errors::Is(e, &errFileNotFound) && !errors::Is(e, &errVolumeNotFound) {
+                if !s3lite_errkit::has(e, &StorageError::FileNotFound) && !s3lite_errkit::has(e, &StorageError::VolumeNotFound) {
                     unknown += 1;
                 }
                 continue;
@@ -254,7 +254,7 @@ pub fn versionRevision(ver: &xlMetaV2ShallowVersion, metaV: u8) -> revisionKey {
     let mut key = revisionKey { header: ver.header.clone(), digest: [0u8; 32] };
     let mut v = xlMetaV2Version::default();
     if let Ok(_) = v.unmarshalV(metaV, &ver.meta) {
-        let mut bts: Result<Vec<u8>> = Err(errFileCorrupt.clone_err());
+        let mut bts: Result<Vec<u8>> = Err(anyhow::Error::new(StorageError::FileCorrupt));
         versionRevision_section(&mut h, "type", 1);
         versionRevision_writeField(&mut h, &[v.Type.0 as u8]);
         if v.Type == ObjectType && v.ObjectV2.is_some() {

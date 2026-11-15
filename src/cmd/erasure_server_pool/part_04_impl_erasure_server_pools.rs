@@ -302,7 +302,7 @@ impl erasureServerPools {
             if objInfo.DeleteMarker {
                 if opts.VersionID == "" {
                     // Go returns (&GetObjectReader{ObjInfo: objInfo}, err): the info rides on the error
-                    return Err(withObjectInfo(objInfo.clone(), toObjectErr(errFileNotFound.clone_err(), &[bucket, &object])));
+                    return Err(withObjectInfo(objInfo.clone(), toObjectErr(anyhow::Error::new(StorageError::FileNotFound), &[bucket, &object])));
                 }
                 // Make sure to return object info to provide extra information.
                 return Err(withObjectInfo(objInfo.clone(), toObjectErr(errMethodNotAllowed.clone_err(), &[bucket, &object])));

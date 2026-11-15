@@ -36,7 +36,7 @@ impl xlStorageDiskIDCheck {
         }
 
         if p.health.status.load(Ordering::SeqCst) != diskHealthOK {
-            return Err(errFaultyDisk.clone().into());
+            return Err(StorageError::FaultyDisk.into());
         }
 
         // Verify if the disk is not stale
@@ -219,7 +219,7 @@ impl xlStorageDiskIDCheck {
                             let err = p.storage.WriteAll(&ctx, sysMetaTmpBucket, &fn_, (*toWrite).clone()).await;
                             if let Err(err) = err {
                                 let fe = osErrToFileErr(Some(OwnedErr(&err)));
-                                if fe.map_or(false, |e| e.to_string() == errFaultyDisk.to_string()) {
+                                if fe.map_or(false, |e| e.to_string() == StorageError::FaultyDisk.to_string()) {
                                     goOffline(anyhow!("unable to write: {}", err), Duration::ZERO);
                                 }
                                 dcancel();
@@ -229,14 +229,14 @@ impl xlStorageDiskIDCheck {
                             match rd {
                                 Err(err) => {
                                     let fe = osErrToFileErr(Some(OwnedErr(&err)));
-                                    if fe.map_or(false, |e| e.to_string() == errFaultyDisk.to_string()) {
+                                    if fe.map_or(false, |e| e.to_string() == StorageError::FaultyDisk.to_string()) {
                                         goOffline(anyhow!("unable to read: {}", err), Duration::ZERO);
                                     }
                                     dcancel();
                                     return;
                                 }
                                 Ok(b) if b.len() != toWrite.len() => {
-                                    // err == nil here, osErrToFileErr(nil) != errFaultyDisk
+                                    // err == nil here, osErrToFileErr(nil) != StorageError::FaultyDisk
                                     dcancel();
                                     return;
                                 }

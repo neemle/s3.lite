@@ -186,7 +186,7 @@ pub fn filterOnlineDisksInplace(fi: &FileInfo, partsMetadata: &[FileInfo], onlin
 // There are 5 possible states a disk could be in,
 // 1. __online__             - has the latest copy of xl.meta - returned by listOnlineDisks
 //
-// 2. __offline__            - err == errDiskNotFound
+// 2. __offline__            - err == StorageError::DiskNotFound
 //
 // 3. __availableWithParts__ - has the latest copy of xl.meta and has all
 //                             parts with checksums matching; returned by disksWithAllParts
@@ -194,7 +194,7 @@ pub fn filterOnlineDisksInplace(fi: &FileInfo, partsMetadata: &[FileInfo], onlin
 // 4. __outdated__           - returned by outDatedDisk, provided []StorageAPI
 //                             returned by diskWithAllParts is passed for latestDisks.
 //    - has an old copy of xl.meta
-//    - doesn't have xl.meta (errFileNotFound)
+//    - doesn't have xl.meta (StorageError::FileNotFound)
 //    - has the latest xl.meta but one or more parts are corrupt
 //
 // 5. __missingParts__       - has the latest copy of xl.meta but has some parts
@@ -252,13 +252,13 @@ pub fn convPartErrToInt(err: Option<Error>) -> i32 {
         None => checkPartSuccess,
         Some(err) => {
             let s = err.to_string();
-            if s == errFileNotFound.to_string() || s == errFileVersionNotFound.to_string() {
+            if s == StorageError::FileNotFound.to_string() || s == StorageError::FileVersionNotFound.to_string() {
                 checkPartFileNotFound
-            } else if s == errFileCorrupt.to_string() {
+            } else if s == StorageError::FileCorrupt.to_string() {
                 checkPartFileCorrupt
-            } else if s == errVolumeNotFound.to_string() {
+            } else if s == StorageError::VolumeNotFound.to_string() {
                 checkPartVolumeNotFound
-            } else if s == errDiskNotFound.to_string() {
+            } else if s == StorageError::DiskNotFound.to_string() {
                 checkPartDiskNotFound
             } else {
                 checkPartUnknown

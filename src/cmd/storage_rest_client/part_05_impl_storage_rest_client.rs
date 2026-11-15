@@ -177,7 +177,7 @@ pub fn newStorageRESTClient(endpoint: Endpoint, healthCheck: bool, gm: &grid::Ma
                 xhttp::DrainBody(respBody.map(|b| b as Box<dyn xioutil::IoReadCloser>));
                 match err {
                     None => true,
-                    Some(e) => toStorageErr(e).to_string() != errDiskNotFound.to_string(),
+                    Some(e) => toStorageErr(e).to_string() != StorageError::DiskNotFound.to_string(),
                 }
             })
         }));

@@ -46,7 +46,7 @@ pub async fn closeBitrotWriters(ws: &mut [Option<Box<dyn io::Writer>>]) -> Vec<O
     for (i, w) in ws.iter_mut().enumerate() {
         let w = match w {
             None => {
-                errs[i] = Some(errDiskNotFound.clone().into());
+                errs[i] = Some(StorageError::DiskNotFound.into());
                 continue;
             }
             Some(w) => w,
@@ -84,11 +84,11 @@ pub async fn bitrotVerify(r: &mut dyn io::Reader, wantSize: i64, partSize: i64, 
             Ok(n) if n == wantSize => {}
             _ => {
                 // Premature failure in reading the object, file is corrupt.
-                return Err(errFileCorrupt.clone().into());
+                return Err(StorageError::FileCorrupt.into());
             }
         }
         if h.Sum(&[]) != want {
-            return Err(errFileCorrupt.clone().into());
+            return Err(StorageError::FileCorrupt.into());
         }
         return Ok(());
     }
@@ -100,7 +100,7 @@ pub async fn bitrotVerify(r: &mut dyn io::Reader, wantSize: i64, partSize: i64, 
     // Calculate the size of the bitrot file and compare
     // it with the actual file size.
     if left != bitrotShardFileSize(partSize, shardSize, algo) {
-        return Err(errFileCorrupt.clone().into());
+        return Err(StorageError::FileCorrupt.into());
     }
 
     let mut bufp = xioutil::ODirectPoolSmall.Get();
@@ -126,13 +126,13 @@ pub async fn bitrotVerify(r: &mut dyn io::Reader, wantSize: i64, partSize: i64, 
                 Ok(read) => read,
                 Err(_) => {
                     // Read's failed for object with right size, at different offsets.
-                    return Err(errFileCorrupt.clone().into());
+                    return Err(StorageError::FileCorrupt.into());
                 }
             };
 
             left -= read;
             if h.Sum(&[]) != hashBuf[..n] {
-                return Err(errFileCorrupt.clone().into());
+                return Err(StorageError::FileCorrupt.into());
             }
         }
         Ok(())

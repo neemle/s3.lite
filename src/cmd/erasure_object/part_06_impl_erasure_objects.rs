@@ -437,8 +437,8 @@ impl erasureObjects {
                 let (od, versions, oldDataDir) = match renameData(&onlineDisks, sysMetaTmpBucket, &tempObj, &partsMetadata, bucket, object, writeQuorum).await {
                     Ok(v) => v,
                     Err(err) => {
-                        if errors::Is(&err, &errFileNotFound) {
-                            // An in-quorum errFileNotFound means that client stream
+                        if s3lite_errkit::has(&err, &StorageError::FileNotFound) {
+                            // An in-quorum StorageError::FileNotFound means that client stream
                             // prematurely closed and we do not find any xl.meta or
                             // part.1's - in such a scenario we must return as if client
                             // disconnected. This means that erasure.Encode() CreateFile()

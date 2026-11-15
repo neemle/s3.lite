@@ -70,7 +70,7 @@ pub fn pickLatestQuorumFilesInfo(rawFileInfos: &Vec<RawFileInfo>, errs: &mut Vec
         Err(err) => {
             // No version in quorum proves absence only when every drive answered.
             // Otherwise a drive holding a version keeps the read retryable.
-            let partial = errors::Is(&err, &errFileNotFound) && !allDrivesAnswered(errs);
+            let partial = s3lite_errkit::has(&err, &StorageError::FileNotFound) && !allDrivesAnswered(errs);
             for i in 0..errs.len() {
                 if errs[i].is_none() {
                     errs[i] = Some(OwnedErr(&err)); // TODO(port): err is shared (not Clone) in Go
@@ -85,7 +85,7 @@ pub fn pickLatestQuorumFilesInfo(rawFileInfos: &Vec<RawFileInfo>, errs: &mut Vec
     if !lfi.IsValid() {
         for i in 0..errs.len() {
             if errs[i].is_none() {
-                errs[i] = Some(errFileCorrupt.clone_err());
+                errs[i] = Some(anyhow::Error::new(StorageError::FileCorrupt));
             }
         }
         return metaFileInfos;
@@ -134,13 +134,13 @@ pub fn g14_ignoredTargets() -> Vec<&'static dyn crate::vendor::errors::ErrTarget
 }
 
 // allDrivesAnswered reports whether every drive returned its metadata or a
-// definitive answer that it has none. Offline drives keep errDiskOngoingReq
-// in getObjectFileInfo; unreachable ones return errDiskNotFound or a
+// definitive answer that it has none. Offline drives keep StorageError::DiskOngoingReq
+// in getObjectFileInfo; unreachable ones return StorageError::DiskNotFound or a
 // transport error.
 pub fn allDrivesAnswered(errs: &Vec<Option<Error>>) -> bool {
     for err in errs.iter() {
         if let Some(err) = err {
-            if !IsErr(err, &[&errFileNotFound, &errFileVersionNotFound, &errFileCorrupt, &errVolumeNotFound]) {
+            if !IsErr(err, &[&StorageError::FileNotFound, &StorageError::FileVersionNotFound, &StorageError::FileCorrupt, &StorageError::VolumeNotFound]) {
                 return false;
             }
         }
@@ -178,7 +178,7 @@ pub fn shouldCheckForDangling(err: &Error, errs: &Vec<Option<Error>>, bucket: &s
         return true;
     }
     // Check if the object is non-existent on most disks but not all of them
-    if (errors::Is(err, &errFileNotFound) || errors::Is(err, &errFileVersionNotFound)) && (countErrs(errs, None) > 0) {
+    if (s3lite_errkit::has(err, &StorageError::FileNotFound) || s3lite_errkit::has(err, &StorageError::FileVersionNotFound)) && (countErrs(errs, None) > 0) {
         return true;
     }
     false
@@ -214,7 +214,7 @@ impl erasureObjects {
         // TODO(port): ctx.Err() check dropped (no context)
         let mut absent = true;
         for err in errs.iter() {
-            absent = absent && err.as_ref().map(|e| errors::Is(e, &errFileNotFound) && e.to_string() == errFileNotFound.to_string()).unwrap_or(false);
+            absent = absent && err.as_ref().map(|e| s3lite_errkit::has(e, &StorageError::FileNotFound) && e.to_string() == StorageError::FileNotFound.to_string()).unwrap_or(false);
         }
         if absent {
             return Ok((FileInfo::default(), true));

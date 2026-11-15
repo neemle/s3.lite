@@ -66,10 +66,10 @@ impl s3ChunkedReader {
             } else if b >= b'A' && b <= b'F' {
                 size = size << 4 | (b - (b'A' - 10)) as usize;
             } else {
-                fail!(n, errMalformedEncoding.into());
+                fail!(n, ChunkedError::MalformedEncoding.into());
             }
             if size > maxChunkSize {
-                fail!(n, errChunkTooBig.into());
+                fail!(n, ChunkedError::ChunkTooBig.into());
             }
         }
 
@@ -83,21 +83,21 @@ impl s3ChunkedReader {
             fail!(n, sv4EofToUnexpected(e));
         }
         if !signature.starts_with(b"chunk-signature=") {
-            fail!(n, errMalformedEncoding.into());
+            fail!(n, ChunkedError::MalformedEncoding.into());
         }
         let b = match sv4ReadByte(&mut self.reader).await {
             Err(e) => fail!(n, sv4EofToUnexpected(e)),
             Ok(b) => b,
         };
         if b != b'\r' {
-            fail!(n, errMalformedEncoding.into());
+            fail!(n, ChunkedError::MalformedEncoding.into());
         }
         let b = match sv4ReadByte(&mut self.reader).await {
             Err(e) => fail!(n, sv4EofToUnexpected(e)),
             Ok(b) => b,
         };
         if b != b'\n' {
-            fail!(n, errMalformedEncoding.into());
+            fail!(n, ChunkedError::MalformedEncoding.into());
         }
 
         if self.buffer.capacity() < size {
@@ -149,7 +149,7 @@ impl s3ChunkedReader {
                 if self.debug {
                     println!("want {:?}, got {:?}", "\r", other);
                 }
-                fail!(n, errMalformedEncoding.into());
+                fail!(n, ChunkedError::MalformedEncoding.into());
             }
         }
         let b = match sv4ReadByte(&mut self.reader).await {
@@ -160,7 +160,7 @@ impl s3ChunkedReader {
             if self.debug {
                 println!("want {:?}, got {:?}", "\r", b as char);
             }
-            fail!(n, errMalformedEncoding.into());
+            fail!(n, ChunkedError::MalformedEncoding.into());
         }
 
         let c = std::cmp::min(buf.len(), self.buffer.len());
@@ -185,7 +185,7 @@ impl s3ChunkedReader {
             let v = sv4ReadByte(&mut self.reader).await.map_err(sv4EofToUnexpected)?;
             if v != b'\r' {
                 if valueBuffer.len() >= maxTrailerSize {
-                    return Err(errMalformedEncoding.into());
+                    return Err(ChunkedError::MalformedEncoding.into());
                 }
                 valueBuffer.push(v);
                 continue;
@@ -193,7 +193,7 @@ impl s3ChunkedReader {
             // End of buffer, do not add to value.
             let v = sv4ReadByte(&mut self.reader).await.map_err(sv4EofToUnexpected)?;
             if v != b'\n' {
-                return Err(errMalformedEncoding.into());
+                return Err(ChunkedError::MalformedEncoding.into());
             }
             break;
         }
@@ -204,7 +204,7 @@ impl s3ChunkedReader {
             let v = sv4ReadByte(&mut self.reader).await.map_err(sv4EofToUnexpected)?;
             if v != b'\r' {
                 if signatureBuffer.len() >= maxTrailerSize {
-                    return Err(errMalformedEncoding.into());
+                    return Err(ChunkedError::MalformedEncoding.into());
                 }
                 signatureBuffer.push(v);
                 continue;
@@ -215,7 +215,7 @@ impl s3ChunkedReader {
                 if self.debug {
                     println!("signature, want {:?}, got {:?}", "\n\r\n", String::from_utf8_lossy(&tmp));
                 }
-                return Err(errMalformedEncoding.into());
+                return Err(ChunkedError::MalformedEncoding.into());
             }
             // No need to write final newlines to buffer.
             break;
@@ -227,7 +227,7 @@ impl s3ChunkedReader {
             if self.debug {
                 println!("prefix, want prefix {:?}, got {:?}", "x-amz-trailer-signature:", String::from_utf8_lossy(sig));
             }
-            return Err(errMalformedEncoding.into());
+            return Err(ChunkedError::MalformedEncoding.into());
         }
 
         // TODO: It seems like we may have to be prepared to rewrite and sort trailing headers:
@@ -270,7 +270,7 @@ impl s3ChunkedReader {
                     if self.debug {
                         println!("index, ':' not found in {:?}", line);
                     }
-                    return Err(errMalformedEncoding.into());
+                    return Err(ChunkedError::MalformedEncoding.into());
                 }
             };
             let key = &line[..idx];
@@ -279,7 +279,7 @@ impl s3ChunkedReader {
                 if self.debug {
                     println!("{:?} not found in {:?}", key, trailers.lock().unwrap_or_else(|e| e.into_inner()).keys().collect::<Vec<_>>());
                 }
-                return Err(errMalformedEncoding.into());
+                return Err(ChunkedError::MalformedEncoding.into());
             }
             trailers.lock().unwrap_or_else(|e| e.into_inner()).Set(key, value);
             wantTrailers.remove(key);
@@ -299,7 +299,7 @@ pub async fn readCRLF<R: AsyncRead + Unpin>(reader: &mut R) -> Result<()> {
     let mut buf = vec![0u8; 2];
     sv4ReadFull(reader, &mut buf[..2]).await?;
     if buf[0] != b'\r' || buf[1] != b'\n' {
-        return Err(errMalformedEncoding.into());
+        return Err(ChunkedError::MalformedEncoding.into());
     }
     Ok(())
 }
@@ -319,13 +319,13 @@ pub async fn readChunkLine<R: AsyncRead + Unpin>(b: &mut BufReader<R>) -> (Vec<u
         // If the caller asked for a line, there should be a line.
         if buf.len() >= maxLineLength {
             // bufio.ErrBufferFull
-            return (Vec::new(), Vec::new(), Some(errLineTooLong.into()));
+            return (Vec::new(), Vec::new(), Some(ChunkedError::LineTooLong.into()));
         }
         // io.EOF
         return (Vec::new(), Vec::new(), Some(sv4IoErrUnexpectedEOF()));
     }
     if buf.len() >= maxLineLength {
-        return (Vec::new(), Vec::new(), Some(errLineTooLong.into()));
+        return (Vec::new(), Vec::new(), Some(ChunkedError::LineTooLong.into()));
     }
     // Parse s3 specific chunk extension and fetch the values.
     let (hexChunkSize, hexChunkSignature) = parseS3ChunkExtension(&buf);

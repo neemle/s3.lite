@@ -45,7 +45,7 @@ pub async fn healBucketLocal(ctx: &Context, bucket: &str, opts: madmin::HealOpts
                 None => {
                     beforeState.lock()[index] = madmin::DriveStateOffline.to_string();
                     afterState.lock()[index] = madmin::DriveStateOffline.to_string();
-                    return Err(errDiskNotFound.clone().into());
+                    return Err(StorageError::DiskNotFound.into());
                 }
                 Some(d) => d,
             };
@@ -59,12 +59,12 @@ pub async fn healBucketLocal(ctx: &Context, bucket: &str, opts: madmin::HealOpts
 
             let serr = localDrive.StatVol(&ctx, bucket.to_string()).await;
             if let Err(serr) = serr {
-                if errors::Is(&serr, &errDiskNotFound) {
+                if s3lite_errkit::has(&serr, &StorageError::DiskNotFound) {
                     beforeState.lock()[index] = madmin::DriveStateOffline.to_string();
                     afterState.lock()[index] = madmin::DriveStateOffline.to_string();
                     return Err(serr);
                 }
-                if !errors::Is(&serr, &errVolumeNotFound) {
+                if !s3lite_errkit::has(&serr, &StorageError::VolumeNotFound) {
                     beforeState.lock()[index] = madmin::DriveStateCorrupt.to_string();
                     afterState.lock()[index] = madmin::DriveStateCorrupt.to_string();
                     return Err(serr);
@@ -113,7 +113,7 @@ pub async fn healBucketLocal(ctx: &Context, bucket: &str, opts: madmin::HealOpts
             let bucket = bucket.to_string();
             g.Go(async move {
                 let localDrive = match localDrive {
-                    None => return Err(errDiskNotFound.clone().into()),
+                    None => return Err(StorageError::DiskNotFound.into()),
                     Some(d) => d,
                 };
                 let _ = localDrive.DeleteVol(&ctx, bucket.to_string(), false).await;
@@ -243,7 +243,7 @@ pub async fn getBucketInfoLocal(ctx: &Context, bucket: &str, opts: BucketOptions
         let bucketsInfo = bucketsInfo.clone();
         g.Go(async move {
             let localDrive = match localDrive {
-                None => return Err(errDiskNotFound.clone().into()),
+                None => return Err(StorageError::DiskNotFound.into()),
                 Some(d) => d,
             };
             let volInfo = match localDrive.StatVol(&ctx, bucket.to_string()).await {
@@ -302,7 +302,7 @@ pub async fn deleteBucketLocal(ctx: &Context, bucket: &str, opts: DeleteBucketOp
         let opts = opts.clone();
         g.Go(async move {
             let localDrive = match localDrive {
-                None => return Err(errDiskNotFound.clone().into()),
+                None => return Err(StorageError::DiskNotFound.into()),
                 Some(d) => d,
             };
             localDrive.DeleteVol(&ctx, bucket.to_string(), opts.Force).await
@@ -333,12 +333,12 @@ pub async fn makeBucketLocal(ctx: &Context, bucket: &str, opts: MakeBucketOption
         let opts = opts.clone();
         g.Go(async move {
             let localDrive = match localDrive {
-                None => return Err(errDiskNotFound.clone().into()),
+                None => return Err(StorageError::DiskNotFound.into()),
                 Some(d) => d,
             };
             let err = localDrive.MakeVol(&ctx, bucket.to_string()).await;
             if let Err(e) = &err {
-                if opts.ForceCreate && errors::Is(e, &errVolumeExists) {
+                if opts.ForceCreate && s3lite_errkit::has(e, &StorageError::VolumeExists) {
                     // No need to return error when force create was
                     // requested.
                     return Ok(());

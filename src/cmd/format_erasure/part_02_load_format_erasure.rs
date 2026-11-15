@@ -21,8 +21,8 @@ pub async fn loadFormatErasure(disk: &Arc<dyn StorageAPI>, heal: bool) -> Result
         Err(err) => {
             // 'file not found' and 'volume not found' as
             // same. 'volume not found' usually means its a fresh disk.
-            if errors::Is(&err, &errFileNotFound) || errors::Is(&err, &errVolumeNotFound) {
-                return Err(errUnformattedDisk.clone().into());
+            if s3lite_errkit::has(&err, &StorageError::FileNotFound) || s3lite_errkit::has(&err, &StorageError::VolumeNotFound) {
+                return Err(StorageError::UnformattedDisk.into());
             }
             return Err(err);
         }
@@ -139,7 +139,7 @@ pub fn formatErasureV3Check(reference: &formatErasureV3, format: &formatErasureV
         for j in 0..reference.Erasure.Sets[i].len() {
             if reference.Erasure.Sets[i][j] != format.Erasure.Sets[i][j] {
                 return Err(anyhow!("UUID on positions {}:{} do not match with, expected {} got {}: ({})",
-                    i, j, reference.Erasure.Sets[i][j], format.Erasure.Sets[i][j], errInconsistentDisk));
+                    i, j, reference.Erasure.Sets[i][j], format.Erasure.Sets[i][j], StorageError::InconsistentDisk));
             }
         }
     }
@@ -163,7 +163,7 @@ pub async fn saveFormatErasureAll(ctx: &Context, storageDisks: &[Option<Arc<dyn 
     // TODO(port): errgroup.WithNErrs + g.Go emulated with join_all
     let futs = (0..storageDisks.len()).map(|index| async move {
         if formats[index].is_none() {
-            return Some(Error::from(errDiskNotFound.clone()));
+            return Some(Error::from(StorageError::DiskNotFound));
         }
         saveFormatErasure(storageDisks[index].as_ref(), formats[index].as_ref(), "").await.err()
     });
@@ -342,7 +342,7 @@ pub fn newHealFormatSets(refFormat: &formatErasureV3, setCount: usize, setDriveC
     for i in 0..refFormat.Erasure.Sets.len() {
         for j in 0..refFormat.Erasure.Sets[i].len() {
             if let Some(e) = &errs[i * setDriveCount + j] {
-                if errors::Is(e, &errUnformattedDisk) {
+                if s3lite_errkit::has(e, &StorageError::UnformattedDisk) {
                     let mut nf = formatErasureV3::default();
                     nf.formatMetaV1.ID = refFormat.formatMetaV1.ID.clone();
                     nf.formatMetaV1.Format = refFormat.formatMetaV1.Format.clone();

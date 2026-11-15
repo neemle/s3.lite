@@ -87,7 +87,7 @@ impl ReplicationPool {
 
             let mut meta = match loadBucketResyncMetadata(&ctx, &bucket, objAPI.clone()).await {
                 Err(err) => {
-                    if !errors::Is(&err, &errVolumeNotFound) {
+                    if !s3lite_errkit::has(&err, &StorageError::VolumeNotFound) {
                         replLogIf(&ctx, err, &[]);
                     }
                     continue;

@@ -70,7 +70,7 @@ impl wholeBitrotReader {
         }
         let held = self.buf.as_mut().unwrap();
         if held.len() < buf.len() {
-            return Err(errLessData.clone().into());
+            return Err(StorageError::LessData.into());
         }
         let n = std::cmp::min(buf.len(), held.len());
         buf[..n].copy_from_slice(&held[..n]);

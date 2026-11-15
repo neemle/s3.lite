@@ -69,9 +69,9 @@ impl erasureObjects {
                         let derr = self.deleteIfDangling(bucket, object, &metaArr, &errs, None, &opts).await;
                         if derr.is_ok() {
                             if opts.VersionID != "" {
-                                err = errFileVersionNotFound.clone_err();
+                                err = anyhow::Error::new(StorageError::FileVersionNotFound);
                             } else {
-                                err = errFileNotFound.clone_err();
+                                err = anyhow::Error::new(StorageError::FileNotFound);
                             }
                         }
                     }
@@ -157,9 +157,9 @@ impl erasureObjects {
                         let derr = self.deleteIfDangling(bucket, object, &metaArr, &errs, None, &opts).await;
                         if derr.is_ok() {
                             if opts.VersionID != "" {
-                                err = errFileVersionNotFound.clone_err();
+                                err = anyhow::Error::new(StorageError::FileVersionNotFound);
                             } else {
-                                err = errFileNotFound.clone_err();
+                                err = anyhow::Error::new(StorageError::FileNotFound);
                             }
                         }
                     }
@@ -178,7 +178,7 @@ impl erasureObjects {
             };
             if fi.Deleted {
                 if opts.VersionID == "" {
-                    return Err(toObjectErr(errFileNotFound.clone_err(), &[bucket, object]));
+                    return Err(toObjectErr(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object]));
                 }
                 return Err(toObjectErr(errMethodNotAllowed.clone_err(), &[bucket, object]));
             }
@@ -219,7 +219,7 @@ impl erasureObjects {
             let (bucket, object, fi, opts) = (bucket.to_string(), object.to_string(), fi.clone(), opts.clone());
             g.Go(async move {
                 let Some(disk) = disk else {
-                    return Err(errDiskNotFound.clone_err());
+                    return Err(anyhow::Error::new(StorageError::DiskNotFound));
                 };
                 disk.UpdateMetadata(&GlobalContext, StoragePath::new(bucket, object), fi, opts).await
             }, index);
@@ -270,14 +270,14 @@ impl erasureObjects {
             };
             if fi.Deleted {
                 if opts.VersionID == "" {
-                    return Err(toObjectErr(errFileNotFound.clone_err(), &[bucket, object]));
+                    return Err(toObjectErr(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object]));
                 }
                 // Make sure to return object info to provide extra information.
                 return Err(toObjectErr(errMethodNotAllowed.clone_err(), &[bucket, object]));
             }
             // verify that the object queued for transition is identical to that on disk.
             if opts.MTime != fi.ModTime || !opts.Transition.ETag.eq_ignore_ascii_case(&extractETag(&fi.Metadata)) {
-                return Err(toObjectErr(errFileNotFound.clone_err(), &[bucket, object]));
+                return Err(toObjectErr(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object]));
             }
             // if object already transitioned, return
             if fi.TransitionStatus == lifecycle::TransitionComplete {

@@ -36,22 +36,22 @@ impl xlStorage {
             match Access(&s.drivePath) {
                 Ok(()) => {
                     // Disk is present but missing `format.json`
-                    return Err(errUnformattedDisk.into());
+                    return Err(StorageError::UnformattedDisk.into());
                 }
                 Err(e) => err = e,
             }
             if osIsNotExist(&err) {
-                return Err(errDiskNotFound.into());
+                return Err(StorageError::DiskNotFound.into());
             } else if osIsPermission(&err) {
-                return Err(errDiskAccessDenied.into());
+                return Err(StorageError::DiskAccessDenied.into());
             }
             storageLogOnceIf(&GlobalContext, Some(&err), "check-format-json", &[]); // log unexpected errors
-            return Err(errCorruptedBackend.into());
+            return Err(StorageError::CorruptedBackend.into());
         } else if osIsPermission(&err) {
-            return Err(errDiskAccessDenied.into());
+            return Err(StorageError::DiskAccessDenied.into());
         }
         storageLogOnceIf(&GlobalContext, Some(&err), "check-format-json", &[]); // log unexpected errors
-        Err(errCorruptedBackend.into())
+        Err(StorageError::CorruptedBackend.into())
     }
 
     // GetDiskID - returns the cached disk uuid
@@ -88,22 +88,22 @@ impl xlStorage {
                     match Access(&s.drivePath) {
                         Ok(()) => {
                             // Disk is present but missing `format.json`
-                            return Err(errUnformattedDisk.into());
+                            return Err(StorageError::UnformattedDisk.into());
                         }
                         Err(e2) => err = e2,
                     }
                     if osIsNotExist(&err) {
-                        return Err(errDiskNotFound.into());
+                        return Err(StorageError::DiskNotFound.into());
                     } else if osIsPermission(&err) {
-                        return Err(errDiskAccessDenied.into());
+                        return Err(StorageError::DiskAccessDenied.into());
                     }
                     storageLogOnceIf(&GlobalContext, Some(&err), "check-format-json", &[]); // log unexpected errors
-                    return Err(errCorruptedBackend.into());
+                    return Err(StorageError::CorruptedBackend.into());
                 } else if osIsPermission(&err) {
-                    return Err(errDiskAccessDenied.into());
+                    return Err(StorageError::DiskAccessDenied.into());
                 }
                 storageLogOnceIf(&GlobalContext, Some(&err), "check-format-json", &[]); // log unexpected errors
-                return Err(errCorruptedBackend.into());
+                return Err(StorageError::CorruptedBackend.into());
             }
         };
 
@@ -111,7 +111,7 @@ impl xlStorage {
             Ok(f) => f,
             Err(err) => {
                 bugLogIf(&GlobalContext, Some(&err), &[]); // log unexpected errors
-                return Err(errCorruptedFormat.into());
+                return Err(StorageError::CorruptedFormat.into());
             }
         };
 
@@ -124,8 +124,8 @@ impl xlStorage {
             storageLogOnceIf(&GlobalContext,
                 Some(&anyhow!("unexpected drive ordering on pool: {}: found drive at (set={}, drive={}), expected at (set={}, drive={}): {}({}): {}",
                     units::ordinal(ep.PoolIdx + 1), units::ordinal(m + 1), units::ordinal(n + 1), units::ordinal(ep.SetIdx + 1), units::ordinal(ep.DiskIdx + 1),
-                    s.String(), cachedDiskID, errInconsistentDisk)), "drive-order-format-json", &[]);
-            return Err(errInconsistentDisk.into());
+                    s.String(), cachedDiskID, StorageError::InconsistentDisk)), "drive-order-format-json", &[]);
+            return Err(StorageError::InconsistentDisk.into());
         }
         {
             let mut sm = s.Lock();
@@ -150,7 +150,7 @@ impl xlStorage {
         for volume in volumes.iter() {
             let r = s.MakeVol(ctx, volume).await;
             if let Err(err) = &r {
-                if !errors::Is(err, &errVolumeExists) {
+                if !s3lite_errkit::has(err, &StorageError::VolumeExists) {
                     return r;
                 }
             }
@@ -177,16 +177,16 @@ impl xlStorage {
             }
             if let Err(e) = &res {
                 if osIsPermission(e) {
-                    return Err(errDiskAccessDenied.into());
+                    return Err(StorageError::DiskAccessDenied.into());
                 } else if isSysErrIO(e) {
-                    return Err(errFaultyDisk.into());
+                    return Err(StorageError::FaultyDisk.into());
                 }
             }
             return res;
         }
 
-        // Stat succeeds we return errVolumeExists.
-        Err(errVolumeExists.into())
+        // Stat succeeds we return StorageError::VolumeExists.
+        Err(StorageError::VolumeExists.into())
     }
 
     // ListVols - list volumes.
@@ -202,10 +202,10 @@ pub fn listVols(ctx: &Context, dirPath: &str) -> Result<Vec<VolInfo>> {
     let entries = match readDir(dirPath) {
         Ok(e) => e,
         Err(err) => {
-            if errors::Is(&err, &errFileAccessDenied) {
-                return Err(errDiskAccessDenied.into());
-            } else if errors::Is(&err, &errFileNotFound) {
-                return Err(errDiskNotFound.into());
+            if s3lite_errkit::has(&err, &StorageError::FileAccessDenied) {
+                return Err(StorageError::DiskAccessDenied.into());
+            } else if s3lite_errkit::has(&err, &StorageError::FileNotFound) {
+                return Err(StorageError::DiskNotFound.into());
             }
             return Err(err);
         }

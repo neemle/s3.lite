@@ -20,7 +20,7 @@ pub fn renameAllBucketMetacache(epPath: &str) -> Result<()> {
         if typ == FileMode::DIR {
             let tmpMetacacheOld = pathx::join(&[epPath, sysMetaTmpDeletedBucket, &mustGetUUID()]);
             if let Err(err) = renameAll(&pathJoin(&[epPath, sysMetaBucket, &metacachePrefixForID(name, slashSeparator)]), &tmpMetacacheOld, epPath) {
-                if !errors::Is(&err, &errFileNotFound) {
+                if !s3lite_errkit::has(&err, &StorageError::FileNotFound) {
                     return Err(anyhow!(
                         "unable to rename ({} -> {}) {}",
                         pathJoin(&[epPath, &(sysMetaBucket.to_string() + &metacachePrefixForID(sysMetaBucket, slashSeparator))]),

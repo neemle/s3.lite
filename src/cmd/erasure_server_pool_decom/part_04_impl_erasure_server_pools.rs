@@ -413,7 +413,7 @@ impl erasureServerPools {
                         let err = set.listObjectsToDecommission(&ctx, &bi, cb.clone()).await;
                         match err {
                             Ok(()) => break,
-                            Err(err) if errors::Is(&err, &context::Canceled) || errors::Is(&err, &errVolumeNotFound) => break,
+                            Err(err) if errors::Is(&err, &context::Canceled) || s3lite_errkit::has(&err, &StorageError::VolumeNotFound) => break,
                             Err(err) => {
                                 let setN = units::ordinal((setIdx + 1) as i64);
                                 let retryDur = Duration::from_secs_f64(rand::thread_rng().gen::<f64>() * 5.0);

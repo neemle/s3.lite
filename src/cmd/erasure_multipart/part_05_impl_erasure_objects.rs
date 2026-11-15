@@ -71,7 +71,7 @@ impl erasureObjects {
             Err(err) => {
                 // This means that fi.DataDir, is not yet populated so we
                 // return an empty response.
-                if crate::vendor::errors::Is(&err, &errFileNotFound) {
+                if s3lite_errkit::has(&err, &StorageError::FileNotFound) {
                     return Ok(result);
                 }
                 return Err(toObjectErr(err, &[bucket, object, uploadID]));
@@ -156,7 +156,7 @@ pub async fn readParts(disks: &Vec<Option<Arc<dyn StorageAPI>>>, bucket: &str, p
         let partMetaPaths = partMetaPaths.clone();
         g.Go(async move {
             let Some(disk) = disk else {
-                return Err(errDiskNotFound.clone_err());
+                return Err(anyhow::Error::new(StorageError::DiskNotFound));
             };
             let v = disk.ReadParts(&GlobalContext, bucket, partMetaPaths).await?;
             objectPartInfos.lock().unwrap()[index] = v.into_iter().map(|o| o.map(|b| *b)).collect();

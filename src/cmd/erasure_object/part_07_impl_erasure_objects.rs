@@ -42,13 +42,13 @@ impl erasureObjects {
             let (bucket, object, fi) = (bucket.to_string(), object.to_string(), fi.clone());
             g.Go(async move {
                 let Some(disk) = disk else {
-                    return Err(errDiskNotFound.clone_err());
+                    return Err(anyhow::Error::new(StorageError::DiskNotFound));
                 };
                 let r = disk.DeleteVersion(&GlobalContext, StoragePath::new(bucket.clone(), object.clone()), fi.clone(), DeleteVersionOpts { forceDelMarker, opts: DeleteOptions::default() }).await;
                 // Physical removal and reliable already-absent replies are the same
                 // outcome. Creation and metadata updates must not use this quorum.
                 if let Err(err) = &r {
-                    if purge && (err.to_string() == errFileNotFound.clone_err().to_string() || err.to_string() == errFileVersionNotFound.clone_err().to_string()) {
+                    if purge && (err.to_string() == anyhow::Error::new(StorageError::FileNotFound).to_string() || err.to_string() == anyhow::Error::new(StorageError::FileVersionNotFound).to_string()) {
                         return Ok(());
                     }
                 }
@@ -189,7 +189,7 @@ impl erasureObjects {
                 let mut res: Vec<Option<Error>> = (0..objects.len()).map(|_| None).collect();
                 let Some(disk) = disk else {
                     for i in 0..objects.len() {
-                        res[i] = Some(errDiskNotFound.clone_err());
+                        res[i] = Some(anyhow::Error::new(StorageError::DiskNotFound));
                     }
                     return (index, res);
                 };
@@ -198,7 +198,7 @@ impl erasureObjects {
                     let Some(err) = err else {
                         continue;
                     };
-                    if errors::Is(&err, &errFileNotFound) || errors::Is(&err, &errFileVersionNotFound) {
+                    if s3lite_errkit::has(&err, &StorageError::FileNotFound) || s3lite_errkit::has(&err, &StorageError::FileVersionNotFound) {
                         // A retry after partial physical deletion may mix removals
                         // with already-absent replies. Both prove the desired outcome.
                         // Marker creation and replication-state updates still require

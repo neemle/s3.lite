@@ -1,0 +1,101 @@
+use std::error::Error as StdError;
+
+type DynErr<'a> = &'a (dyn StdError + 'static);
+
+/// Anything an error chain can be read from: `anyhow::Error`, `io::Error`, trait objects, references, boxes,
+/// and `Option`s of those (`None` has no chain).
+pub trait ErrSource {
+    fn root(&self) -> Option<DynErr<'_>>;
+}
+
+impl ErrSource for anyhow::Error {
+    fn root(&self) -> Option<DynErr<'_>> {
+        Some(&**self)
+    }
+}
+
+impl ErrSource for std::io::Error {
+    fn root(&self) -> Option<DynErr<'_>> {
+        Some(self)
+    }
+}
+
+impl ErrSource for dyn StdError + Send + Sync + 'static {
+    fn root(&self) -> Option<DynErr<'_>> {
+        Some(self)
+    }
+}
+
+impl ErrSource for dyn StdError + 'static {
+    fn root(&self) -> Option<DynErr<'_>> {
+        Some(self)
+    }
+}
+
+impl<T: ErrSource + ?Sized> ErrSource for &T {
+    fn root(&self) -> Option<DynErr<'_>> {
+        (**self).root()
+    }
+}
+
+impl<T: ErrSource + ?Sized> ErrSource for Box<T> {
+    fn root(&self) -> Option<DynErr<'_>> {
+        (**self).root()
+    }
+}
+
+impl<T: ErrSource> ErrSource for Option<T> {
+    fn root(&self) -> Option<DynErr<'_>> {
+        self.as_ref().and_then(|e| e.root())
+    }
+}
+
+/// Visits `root`, its `source()` chain, the members of every [`crate::ErrorSet`] and the payload of every
+/// `io::Error` met on the way (depth first); stops as soon as `visit` returns true.
+fn each<'a>(root: DynErr<'a>, visit: &mut dyn FnMut(DynErr<'a>) -> bool) -> bool {
+    let mut cur = Some(root);
+    while let Some(c) = cur {
+        if visit(c) {
+            return true;
+        }
+        if let Some(set) = c.downcast_ref::<crate::ErrorSet>() {
+            if set.members().iter().any(|m| each(&**m, visit)) {
+                return true;
+            }
+        }
+        let payload = c.downcast_ref::<std::io::Error>().and_then(|e| e.get_ref());
+        if payload.is_some_and(|p| each(p, visit)) {
+            return true;
+        }
+        cur = c.source();
+    }
+    false
+}
+
+/// The first error of type `T` on the chain of `err` (sources, set members, `io::Error` payloads), depth first.
+pub fn find<E: ErrSource + ?Sized, T: StdError + 'static>(err: &E) -> Option<&T> {
+    let mut found = None;
+    if let Some(root) = err.root() {
+        each(root, &mut |c| {
+            found = c.downcast_ref::<T>();
+            found.is_some()
+        });
+    }
+    found
+}
+
+/// Does the chain of `err` hold an error equal to `target` (same type, equal value)?
+pub fn has<E: ErrSource + ?Sized, T: StdError + PartialEq + 'static>(err: &E, target: &T) -> bool {
+    err.root().is_some_and(|root| each(root, &mut |c| c.downcast_ref::<T>() == Some(target)))
+}
+
+/// Object-safe form of [`has`] for lists of ignorable errors (`&[&dyn ErrMatch]`).
+pub trait ErrMatch: Send + Sync {
+    fn matches(&self, err: &anyhow::Error) -> bool;
+}
+
+impl<T: StdError + PartialEq + Send + Sync + 'static> ErrMatch for T {
+    fn matches(&self, err: &anyhow::Error) -> bool {
+        has(err, self)
+    }
+}

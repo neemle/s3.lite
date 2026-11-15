@@ -19,13 +19,13 @@ pub fn removeAll(dirPath: &str) -> Result<()> {
         if isSysErrNotDir(&err) {
             // File path cannot be verified since one of
             // the parents is a file.
-            return Err(errFileAccessDenied.clone_err());
+            return Err(anyhow::Error::new(StorageError::FileAccessDenied));
         } else if isSysErrPathNotFound(&err) {
             // This is a special case should be handled only for
             // windows, because windows API does not return "not a
             // directory" error message. Handle this specifically
             // here.
-            return Err(errFileAccessDenied.clone_err());
+            return Err(anyhow::Error::new(StorageError::FileAccessDenied));
         }
         return Err(err);
     }
@@ -73,12 +73,12 @@ pub fn mkdirAllErr(err: Result<()>) -> Result<()> {
         Err(err) => {
             if isSysErrNotDir(&err) {
                 // File path cannot be verified since one of the parents is a file.
-                Err(errFileAccessDenied.clone_err())
+                Err(anyhow::Error::new(StorageError::FileAccessDenied))
             } else if isSysErrPathNotFound(&err) {
                 // This is a special case should be handled only for
                 // windows, because windows API does not return "not a
                 // directory" error message. Handle this specifically here.
-                Err(errFileAccessDenied.clone_err())
+                Err(anyhow::Error::new(StorageError::FileAccessDenied))
             } else {
                 Err(osErrToFileErr(Some(err)).unwrap())
             }
@@ -177,22 +177,22 @@ pub fn renameAllErr(err: Result<()>, srcFilePath: &str, dstFilePath: &str) -> Re
             if isSysErrNotDir(&err) && !osIsNotExist(&err) {
                 // Windows can have both isSysErrNotDir(err) and osIsNotExist(err) returning
                 // true if the source file path contains an non-existent directory. In that case,
-                // we want to return errFileNotFound instead, which will honored in subsequent
+                // we want to return StorageError::FileNotFound instead, which will honored in subsequent
                 // switch cases
-                Err(errFileAccessDenied.clone_err())
+                Err(anyhow::Error::new(StorageError::FileAccessDenied))
             } else if isSysErrPathNotFound(&err) {
                 // This is a special case should be handled only for
                 // windows, because windows API does not return "not a
                 // directory" error message. Handle this specifically here.
-                Err(errFileAccessDenied.clone_err())
+                Err(anyhow::Error::new(StorageError::FileAccessDenied))
             } else if isSysErrCrossDevice(&err) {
-                Err(anyhow!("{} ({})->({})", errCrossDeviceLink, srcFilePath, dstFilePath))
+                Err(anyhow!("{} ({})->({})", StorageError::CrossDeviceLink, srcFilePath, dstFilePath))
             } else if osIsNotExist(&err) {
-                Err(errFileNotFound.clone_err())
+                Err(anyhow::Error::new(StorageError::FileNotFound))
             } else if osIsExist(&err) {
                 // This is returned only when destination is a directory and we
                 // are attempting a rename from file to directory.
-                Err(errIsNotRegular.clone_err())
+                Err(anyhow::Error::new(StorageError::IsNotRegular))
             } else {
                 Err(err)
             }

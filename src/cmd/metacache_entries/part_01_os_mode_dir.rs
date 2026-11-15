@@ -267,12 +267,12 @@ impl metaCacheEntry {
     // This should not be called on directories.
     pub fn xlmeta(&mut self) -> Result<&mut xlMetaV2> {
         if self.isDir() {
-            return Err(errFileNotFound.clone_err());
+            return Err(anyhow::Error::new(StorageError::FileNotFound));
         }
         if self.cached.is_none() {
             if self.metadata.len() == 0 {
                 // only happens if the entry is not found.
-                return Err(errFileNotFound.clone_err());
+                return Err(anyhow::Error::new(StorageError::FileNotFound));
             }
             let mut xl = xlMetaV2::default();
             xl.LoadOrConvert(&self.metadata)?;

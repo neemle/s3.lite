@@ -37,7 +37,7 @@ impl Erasure {
             Err(e) => return e,
             Ok(bytesWritten) => {
                 if bytesWritten != length {
-                    return (bytesWritten, Some(errLessData.clone().into()));
+                    return (bytesWritten, Some(StorageError::LessData.into()));
                 }
 
                 (bytesWritten, derr)
@@ -79,7 +79,7 @@ impl Erasure {
                 // Set only if there are be enough data for reconstruction.
                 // and only for expected errors, also set once.
                 if let Some(err) = err {
-                    if errors::Is(&err, &errFileNotFound) || errors::Is(&err, &errFileCorrupt) {
+                    if s3lite_errkit::has(&err, &StorageError::FileNotFound) || s3lite_errkit::has(&err, &StorageError::FileCorrupt) {
                         if derr.is_none() {
                             *derr = Some(err);
                         }
@@ -132,7 +132,7 @@ impl Erasure {
             bufs = b;
             if bufs.len() > 0 {
                 if let Some(err) = err {
-                    if errors::Is(&err, &errFileNotFound) || errors::Is(&err, &errFileCorrupt) {
+                    if s3lite_errkit::has(&err, &StorageError::FileNotFound) || s3lite_errkit::has(&err, &StorageError::FileCorrupt) {
                         if derr.is_none() {
                             derr = Some(err);
                         }
@@ -176,7 +176,7 @@ impl Erasure {
 async fn writeDataBlocksTo(ctx: &Context, dst: &mut dyn io::Writer, enBlocks: &[Vec<u8>], dataBlocks: usize, mut offset: i64, length: i64) -> Result<i64> {
     // Offset and out size cannot be negative.
     if offset < 0 || length < 0 {
-        return Err(errUnexpected.clone().into());
+        return Err(StorageError::Unexpected.into());
     }
 
     // Do we have enough blocks?

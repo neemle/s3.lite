@@ -1,0 +1,17 @@
+[package]
+name = "s3lite-errkit"
+description = "Typed error matching (has/find over error chains, ErrorSet, WireCode); rank R0, no dependencies on other s3lite crates"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+anyhow = { workspace = true }
+
+[dev-dependencies]
+thiserror = { workspace = true }
+
+[lints]
+workspace = true

@@ -103,10 +103,10 @@ impl erasureObjects {
             if err.is_none() {
                 hr.Before.Drives[i] = madmin::HealDriveInfo { Endpoint: drive.clone(), State: madmin::DriveStateOk.to_string(), ..Default::default() };
                 hr.After.Drives[i] = madmin::HealDriveInfo { Endpoint: drive.clone(), State: madmin::DriveStateOk.to_string(), ..Default::default() };
-            } else if errEq(err, &errDiskNotFound) {
+            } else if errEq(err, &StorageError::DiskNotFound) {
                 hr.Before.Drives[i] = madmin::HealDriveInfo { State: madmin::DriveStateOffline.to_string(), ..Default::default() };
                 hr.After.Drives[i] = madmin::HealDriveInfo { State: madmin::DriveStateOffline.to_string(), ..Default::default() };
-            } else if errEq(err, &errVolumeNotFound) || errEq(err, &errFileNotFound) {
+            } else if errEq(err, &StorageError::VolumeNotFound) || errEq(err, &StorageError::FileNotFound) {
                 // Bucket or prefix/directory not found
                 hr.Before.Drives[i] = madmin::HealDriveInfo { Endpoint: drive.clone(), State: madmin::DriveStateMissing.to_string(), ..Default::default() };
                 hr.After.Drives[i] = madmin::HealDriveInfo { Endpoint: drive.clone(), State: madmin::DriveStateMissing.to_string(), ..Default::default() };
@@ -117,7 +117,7 @@ impl erasureObjects {
         }
         if danglingObject || isAllNotFound(&errs) {
             // Nothing to do, file is already gone.
-            return (hr, Some(errFileNotFound.clone().into()));
+            return (hr, Some(StorageError::FileNotFound.into()));
         }
 
         if dryRun {
@@ -126,13 +126,13 @@ impl erasureObjects {
         }
 
         for (i, err) in errs.iter().enumerate() {
-            if errEq(err, &errVolumeNotFound) || errEq(err, &errFileNotFound) {
+            if errEq(err, &StorageError::VolumeNotFound) || errEq(err, &StorageError::FileNotFound) {
                 // Bucket or prefix/directory not found
                 let merr = storageDisks[i].as_ref().unwrap().MakeVol(ctx, (pathJoin(&[bucket, object])).to_string()).await;
                 let merr: Option<Error> = merr.err();
-                if merr.is_none() || errEq(&merr, &errVolumeExists) {
+                if merr.is_none() || errEq(&merr, &StorageError::VolumeExists) {
                     hr.After.Drives[i].State = madmin::DriveStateOk.to_string();
-                } else if errEq(&merr, &errDiskNotFound) {
+                } else if errEq(&merr, &StorageError::DiskNotFound) {
                     hr.After.Drives[i].State = madmin::DriveStateOffline.to_string();
                 } else {
                     hr.After.Drives[i].State = madmin::DriveStateCorrupt.to_string();
@@ -209,7 +209,7 @@ pub async fn statAllDirs(ctx: &Context, storageDisks: &[Option<Arc<dyn StorageAP
                 Err(err) => return Some(err),
             };
             if entries.len() > 0 {
-                return Some(errVolumeNotEmpty.clone().into());
+                return Some(StorageError::VolumeNotEmpty.into());
             }
             None
         });
@@ -219,17 +219,17 @@ pub async fn statAllDirs(ctx: &Context, storageDisks: &[Option<Arc<dyn StorageAP
 }
 
 pub fn isAllVolumeNotFound(errs: &[Option<Error>]) -> bool {
-    countErrs(errs, Some(&errVolumeNotFound)) as usize == errs.len()
+    countErrs(errs, Some(&StorageError::VolumeNotFound)) as usize == errs.len()
 }
 
 // isAllNotFound will return if any element of the error slice is not
-// errFileNotFound, errFileVersionNotFound or errVolumeNotFound.
+// StorageError::FileNotFound, StorageError::FileVersionNotFound or StorageError::VolumeNotFound.
 // A 0 length slice will always return false.
 pub fn isAllNotFound(errs: &[Option<Error>]) -> bool {
     for err in errs {
         if let Some(err) = err {
             let s = err.to_string();
-            if s == errFileNotFound.to_string() || s == errVolumeNotFound.to_string() || s == errFileVersionNotFound.to_string() {
+            if s == StorageError::FileNotFound.to_string() || s == StorageError::VolumeNotFound.to_string() || s == StorageError::FileVersionNotFound.to_string() {
                 continue;
             }
         }
@@ -238,8 +238,8 @@ pub fn isAllNotFound(errs: &[Option<Error>]) -> bool {
     errs.len() > 0
 }
 
-// isAllBucketsNotFound will return true if all the errors are either errFileNotFound
-// or errFileCorrupt
+// isAllBucketsNotFound will return true if all the errors are either StorageError::FileNotFound
+// or StorageError::FileCorrupt
 // A 0 length slice will always return false.
 pub fn isAllBucketsNotFound(errs: &[Option<Error>]) -> bool {
     if errs.len() == 0 {
@@ -248,7 +248,7 @@ pub fn isAllBucketsNotFound(errs: &[Option<Error>]) -> bool {
     let mut notFoundCount = 0;
     for err in errs {
         if let Some(err) = err {
-            if errors::Is(err, &errVolumeNotFound) {
+            if s3lite_errkit::has(err, &StorageError::VolumeNotFound) {
                 notFoundCount += 1;
             } else if isErrBucketNotFound(err) {
                 notFoundCount += 1;
@@ -270,9 +270,9 @@ pub fn isObjectDirDangling(errs: &[Option<Error>]) -> bool {
     for readErr in errs {
         if readErr.is_none() {
             found += 1;
-        } else if errEq(readErr, &errFileNotFound) || errEq(readErr, &errVolumeNotFound) {
+        } else if errEq(readErr, &StorageError::FileNotFound) || errEq(readErr, &StorageError::VolumeNotFound) {
             notFound += 1;
-        } else if errEq(readErr, &errVolumeNotEmpty) {
+        } else if errEq(readErr, &StorageError::VolumeNotEmpty) {
             foundNotEmpty += 1;
         } else {
             otherFound += 1;
@@ -290,7 +290,7 @@ pub fn danglingMetaErrsCount(cerrs: &[Option<Error>]) -> (i64, i64) {
             None => continue,
             Some(e) => e,
         };
-        if errors::Is(readErr, &errFileNotFound) || errors::Is(readErr, &errFileVersionNotFound) {
+        if s3lite_errkit::has(readErr, &StorageError::FileNotFound) || s3lite_errkit::has(readErr, &StorageError::FileVersionNotFound) {
             notFoundCount += 1;
         } else {
             // All other errors are non-actionable

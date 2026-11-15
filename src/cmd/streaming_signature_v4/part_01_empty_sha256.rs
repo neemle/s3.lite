@@ -231,15 +231,19 @@ pub async fn calculateSeedSignature(r: &mut nethttp::Request, trailers: bool) ->
 
 pub const maxLineLength: usize = 4 * 1024; // 4 * humanize.KiByte // assumed <= bufio.defaultBufSize 4KiB
 
-// lineTooLong is generated as chunk header is bigger than 4KiB.
-// NOTE(port): errors.New sentinels modelled with StorageErr (compare by message).
-pub const errLineTooLong: StorageErr = StorageErr("header line too long");
-
-// malformed encoding is generated when chunk header is wrongly formed.
-pub const errMalformedEncoding: StorageErr = StorageErr("malformed chunked encoding");
-
-// chunk is considered too big if its bigger than > 16MiB.
-pub const errChunkTooBig: StorageErr = StorageErr("chunk too big: choose chunk size <= 16MiB");
+// ChunkedError - the failures of the aws-chunked (streaming signature) body decoders.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum ChunkedError {
+    // generated as chunk header is bigger than 4KiB.
+    #[error("header line too long")]
+    LineTooLong,
+    // generated when chunk header is wrongly formed.
+    #[error("malformed chunked encoding")]
+    MalformedEncoding,
+    // a chunk is considered too big if its bigger than > 16MiB.
+    #[error("chunk too big: choose chunk size <= 16MiB")]
+    ChunkTooBig,
+}
 
 // newSignV4ChunkedReader returns a new s3ChunkedReader that translates the data read from r
 // out of HTTP "chunked" format before returning it.

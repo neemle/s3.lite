@@ -31,11 +31,11 @@ impl xlStorage {
             Ok(st) => st,
             Err(err) => {
                 if osIsNotExist(&err) {
-                    return Err(errVolumeNotFound.into());
+                    return Err(StorageError::VolumeNotFound.into());
                 } else if osIsPermission(&err) {
-                    return Err(errDiskAccessDenied.into());
+                    return Err(StorageError::DiskAccessDenied.into());
                 } else if isSysErrIO(&err) {
-                    return Err(errFaultyDisk.into());
+                    return Err(StorageError::FaultyDisk.into());
                 } else {
                     return Err(err);
                 }
@@ -64,16 +64,16 @@ impl xlStorage {
         }
 
         if let Err(err) = r {
-            if errors::Is(&err, &errFileNotFound) {
-                return Err(errVolumeNotFound.into());
+            if s3lite_errkit::has(&err, &StorageError::FileNotFound) {
+                return Err(StorageError::VolumeNotFound.into());
             } else if osIsNotExist(&err) {
-                return Err(errVolumeNotFound.into());
+                return Err(StorageError::VolumeNotFound.into());
             } else if isSysErrNotEmpty(&err) {
-                return Err(errVolumeNotEmpty.into());
+                return Err(StorageError::VolumeNotEmpty.into());
             } else if osIsPermission(&err) {
-                return Err(errDiskAccessDenied.into());
+                return Err(StorageError::DiskAccessDenied.into());
             } else if isSysErrIO(&err) {
-                return Err(errFaultyDisk.into());
+                return Err(StorageError::FaultyDisk.into());
             } else {
                 return Err(err);
             }
@@ -93,7 +93,7 @@ impl xlStorage {
             if !skipAccessChecks(origvolume) {
                 let origvolumeDir = s.getVolDir(origvolume)?;
                 if let Err(err) = Access(&origvolumeDir) {
-                    return Err(convertAccessError(err, errVolumeAccessDenied.into()));
+                    return Err(convertAccessError(err, StorageError::VolumeAccessDenied.into()));
                 }
             }
         }
@@ -111,9 +111,9 @@ impl xlStorage {
         let entries = match r {
             Ok(e) => e,
             Err(err) => {
-                if errors::Is(&err, &errFileNotFound) && !skipAccessChecks(volume) {
+                if s3lite_errkit::has(&err, &StorageError::FileNotFound) && !skipAccessChecks(volume) {
                     if let Err(ierr) = Access(&volumeDir) {
-                        return Err(convertAccessError(ierr, errVolumeAccessDenied.into()));
+                        return Err(convertAccessError(ierr, StorageError::VolumeAccessDenied.into()));
                     }
                 }
                 return Err(err);
@@ -142,12 +142,12 @@ impl xlStorage {
                 Err(e) => (Vec::new(), Some(e)),
             };
             if let Some(e) = &err {
-                if !errors::Is(e, &errFileNotFound) {
+                if !s3lite_errkit::has(e, &StorageError::FileNotFound) {
                     return Err(err.unwrap());
                 }
             }
 
-            if err.as_ref().map_or(false, |e| errors::Is(e, &errFileNotFound)) && legacy {
+            if err.as_ref().map_or(false, |e| s3lite_errkit::has(e, &StorageError::FileNotFound)) && legacy {
                 match s.readAllDataWithDMTime(&ctx, volume, &volumeDir, &pathJoin(&[&volumeDir, path, xlStorageFormatFileV1])) {
                     Ok((b, _)) => {
                         buf = b;
@@ -159,13 +159,13 @@ impl xlStorage {
             }
 
             if buf.len() == 0 {
-                if err.as_ref().map_or(false, |e| errors::Is(e, &errFileNotFound)) && !skipAccessChecks(volume) {
+                if err.as_ref().map_or(false, |e| s3lite_errkit::has(e, &StorageError::FileNotFound)) && !skipAccessChecks(volume) {
                     if let Err(aerr) = Access(&volumeDir) {
                         if osIsNotExist(&aerr) {
-                            return Err(errVolumeNotFound.into());
+                            return Err(StorageError::VolumeNotFound.into());
                         }
                     }
-                    return Err(errFileNotFound.into());
+                    return Err(StorageError::FileNotFound.into());
                 }
             }
             Ok(buf)
@@ -184,7 +184,7 @@ impl xlStorage {
             let dataDir = match xlMeta.DeleteVersion(fi.clone()) {
                 Ok(d) => d,
                 Err(err) => {
-                    if !fi.Deleted && (errors::Is(&err, &errFileNotFound) || errors::Is(&err, &errFileVersionNotFound)) {
+                    if !fi.Deleted && (s3lite_errkit::has(&err, &StorageError::FileNotFound) || s3lite_errkit::has(&err, &StorageError::FileVersionNotFound)) {
                         // Ignore these since they do not exist
                         continue;
                     }
@@ -209,7 +209,7 @@ impl xlStorage {
                 let filePath = pathJoin(&[&volumeDir, path, &dataDir]);
                 checkPathLength(&filePath)?;
                 if let Err(err) = s.moveToTrash(&filePath, true, false).await {
-                    if !errors::Is(&err, &errFileNotFound) {
+                    if !s3lite_errkit::has(&err, &StorageError::FileNotFound) {
                         return Err(err);
                     }
                 }
@@ -310,7 +310,7 @@ impl xlStorage {
 
         // ENOSPC is a valid error from rename(); remove instead of rename in that case
         if let Err(e) = &err {
-            if errors::Is(e, &errDiskFull) || isSysErrNoSpace(e) {
+            if s3lite_errkit::has(e, &StorageError::DiskFull) || isSysErrNoSpace(e) {
                 if recursive {
                     err = removeAll(filePath);
                 } else {

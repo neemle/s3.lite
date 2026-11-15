@@ -30,7 +30,7 @@ use super::*;
 
 
 
-pub const errDiskStale: StorageErr = StorageErr("drive stale");
+
 
 // maxAppendFilePrealloc bounds how much AppendFileHandler reserves up front
 // from the caller-declared Content-Length. It only affects pre-reservation:
@@ -162,9 +162,9 @@ impl storageRESTServer {
         let err = unwrapAll(err);
         let es = err.to_string();
         let is = |e: &dyn std::fmt::Display| es == e.to_string();
-        if is(&errDiskStale) {
+        if is(&StorageError::DiskStale) {
             w.WriteHeader(nethttp::StatusPreconditionFailed);
-        } else if is(&errFileNotFound) || is(&errFileVersionNotFound) {
+        } else if is(&StorageError::FileNotFound) || is(&StorageError::FileVersionNotFound) {
             w.WriteHeader(nethttp::StatusNotFound);
         } else if is(&errInvalidAccessKeyID) || is(&errAccessKeyDisabled) || is(&errNoAuthToken) || is(&errMalformedAuth) || is(&errAuthentication) || is(&errSkewedAuthTime) {
             w.WriteHeader(nethttp::StatusUnauthorized);

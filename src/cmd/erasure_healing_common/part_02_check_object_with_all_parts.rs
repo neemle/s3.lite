@@ -55,7 +55,7 @@ pub async fn checkObjectWithAllParts(ctx: &Context, onlineDisks: &mut Vec<Option
         }
         if onlineDisks[i].is_none() {
             // OfflineDisk
-            metaErrs[i] = Some(errDiskNotFound.clone().into());
+            metaErrs[i] = Some(StorageError::DiskNotFound.into());
             continue;
         }
 
@@ -68,7 +68,7 @@ pub async fn checkObjectWithAllParts(ctx: &Context, onlineDisks: &mut Vec<Option
         }
 
         if corrupted {
-            metaErrs[i] = Some(errFileCorrupt.clone().into());
+            metaErrs[i] = Some(StorageError::FileCorrupt.into());
             partsMetadata[i] = FileInfo::default();
             onlineDisks[i] = None;
             continue;
@@ -77,7 +77,7 @@ pub async fn checkObjectWithAllParts(ctx: &Context, onlineDisks: &mut Vec<Option
         if erasureDistributionReliable {
             if !meta.IsValid() {
                 partsMetadata[i] = FileInfo::default();
-                metaErrs[i] = Some(errFileCorrupt.clone().into());
+                metaErrs[i] = Some(StorageError::FileCorrupt.into());
                 onlineDisks[i] = None;
                 continue;
             }
@@ -88,7 +88,7 @@ pub async fn checkObjectWithAllParts(ctx: &Context, onlineDisks: &mut Vec<Option
                     // attempt a fix if possible, assuming other entries
                     // might have the right erasure distribution.
                     partsMetadata[i] = FileInfo::default();
-                    metaErrs[i] = Some(errFileCorrupt.clone().into());
+                    metaErrs[i] = Some(StorageError::FileCorrupt.into());
                     onlineDisks[i] = None;
                     continue;
                 }

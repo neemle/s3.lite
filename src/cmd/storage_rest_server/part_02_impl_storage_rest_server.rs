@@ -28,7 +28,7 @@ impl storageRESTServer {
     // IsAuthValid - To authenticate and verify the time difference.
     pub fn IsAuthValid(&self, w: &nethttp::ResponseWriterHandle, r: &nethttp::Request) -> bool {
         if self.getStorage().is_none() {
-            self.writeErrorResponse(w, errDiskNotFound.into());
+            self.writeErrorResponse(w, StorageError::DiskNotFound.into());
             return false;
         }
 
@@ -68,7 +68,7 @@ impl storageRESTServer {
         };
 
         if diskID != storedDiskID {
-            self.writeErrorResponse(w, errDiskStale.into());
+            self.writeErrorResponse(w, StorageError::DiskStale.into());
             return false;
         }
 
@@ -104,7 +104,7 @@ impl storageRESTServer {
     // DiskInfoHandler - returns disk info.
     pub async fn DiskInfoHandler(&self, opts: Box<DiskInfoOptions>) -> (Option<Box<DiskInfo>>, Option<grid::RemoteErr>) {
         if !self.checkID(&opts.DiskID) {
-            return (None, grid::NewRemoteErr(Some(&anyhow::Error::from(errDiskNotFound))));
+            return (None, grid::NewRemoteErr(Some(&anyhow::Error::from(StorageError::DiskNotFound))));
         }
         let mut info = match self.getStorage().unwrap().DiskInfo(&Context::default(), *opts).await {
             Ok(info) => info,
@@ -119,7 +119,7 @@ impl storageRESTServer {
 
     pub async fn NSScannerHandler(&self, ctx: Context, params: Box<nsScannerOptions>, out: mpsc::Sender<Box<nsScannerResp>>) -> Option<grid::RemoteErr> {
         if !self.checkID(&params.DiskID) {
-            return grid::NewRemoteErr(Some(&anyhow::Error::from(errDiskNotFound)));
+            return grid::NewRemoteErr(Some(&anyhow::Error::from(StorageError::DiskNotFound)));
         }
         let cache = match params.Cache {
             None => return grid::NewRemoteErrString("NSScannerHandler: provided cache is nil"),
@@ -184,7 +184,7 @@ impl storageRESTServer {
     // StatVolHandler - stat a volume.
     pub async fn StatVolHandler(&self, params: Box<grid::MSS>) -> (Option<Box<VolInfo>>, Option<grid::RemoteErr>) {
         if !self.checkID(&params.Get(storageRESTDiskID)) {
-            return (None, grid::NewRemoteErr(Some(&anyhow::Error::from(errDiskNotFound))));
+            return (None, grid::NewRemoteErr(Some(&anyhow::Error::from(StorageError::DiskNotFound))));
         }
         match self.getStorage().unwrap().StatVol(&Context::default(), params.Get(storageRESTVolume)).await {
             Err(err) => (None, grid::NewRemoteErr(Some(&err))),
@@ -265,7 +265,7 @@ impl storageRESTServer {
     pub async fn DeleteVersionHandler(&self, p: Box<DeleteVersionHandlerParams>) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         if !self.checkID(&p.DiskID) {
-            return (np, grid::NewRemoteErr(Some(&anyhow::Error::from(errDiskNotFound))));
+            return (np, grid::NewRemoteErr(Some(&anyhow::Error::from(StorageError::DiskNotFound))));
         }
         let volume = p.Volume.clone();
         let filePath = p.FilePath.clone();
@@ -282,7 +282,7 @@ impl storageRESTServer {
     // ReadVersionHandlerWS read metadata of versionID
     pub async fn ReadVersionHandlerWS(&self, params: Box<grid::MSS>) -> (Option<Box<FileInfo>>, Option<grid::RemoteErr>) {
         if !self.checkID(&params.Get(storageRESTDiskID)) {
-            return (None, grid::NewRemoteErr(Some(&anyhow::Error::from(errDiskNotFound))));
+            return (None, grid::NewRemoteErr(Some(&anyhow::Error::from(StorageError::DiskNotFound))));
         }
         let origvolume = params.Get(storageRESTOrigVolume);
         let volume = params.Get(storageRESTVolume);
@@ -368,7 +368,7 @@ impl storageRESTServer {
     // WriteMetadataHandler rpc handler to write new updated metadata.
     pub async fn WriteMetadataHandler(&self, p: Box<MetadataHandlerParams>) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         if !self.checkID(&p.DiskID) {
-            return grid::NewNPErr(Some(&anyhow::Error::from(errDiskNotFound)));
+            return grid::NewNPErr(Some(&anyhow::Error::from(StorageError::DiskNotFound)));
         }
 
         let volume = p.Volume.clone();
@@ -382,7 +382,7 @@ impl storageRESTServer {
     // UpdateMetadataHandler update new updated metadata.
     pub async fn UpdateMetadataHandler(&self, p: Box<MetadataHandlerParams>) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         if !self.checkID(&p.DiskID) {
-            return grid::NewNPErr(Some(&anyhow::Error::from(errDiskNotFound)));
+            return grid::NewNPErr(Some(&anyhow::Error::from(StorageError::DiskNotFound)));
         }
         let volume = p.Volume.clone();
         let filePath = p.FilePath.clone();

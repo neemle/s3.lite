@@ -101,7 +101,7 @@ impl metacacheManager {
         }
 
         // We should have either a trashed bucket or this
-        Err(errVolumeNotFound.clone_err())
+        Err(anyhow::Error::new(StorageError::VolumeNotFound))
     }
 
     // getBucket will get a bucket metacache or load it from disk if needed.
@@ -196,7 +196,7 @@ impl listPathOptions {
         let mut cache = c.clone();
 
         if cache.status == scanStateNone || cache.fileNotFound {
-            return Err(errFileNotFound.clone_err());
+            return Err(anyhow::Error::new(StorageError::FileNotFound));
         }
         if cache.status == scanStateSuccess || cache.status == scanStateStarted {
             if time::Since(cache.lastUpdate) > metacacheMaxRunningAge {

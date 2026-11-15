@@ -29,7 +29,7 @@ impl storageRESTServer {
     // CheckPartsHandler - check if a file parts exists.
     pub async fn CheckPartsHandler(&self, ctx: Context, p: Box<CheckPartsHandlerParams>, out: mpsc::Sender<Box<CheckPartsResp>>) -> Option<grid::RemoteErr> {
         if !self.checkID(&p.DiskID) {
-            return grid::NewRemoteErr(Some(&anyhow::Error::from(errDiskNotFound)));
+            return grid::NewRemoteErr(Some(&anyhow::Error::from(StorageError::DiskNotFound)));
         }
         let volume = p.Volume.clone();
         let filePath = p.FilePath.clone();
@@ -44,7 +44,7 @@ impl storageRESTServer {
 
     pub async fn WriteAllHandler(&self, p: Box<WriteAllHandlerParams>) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         if !self.checkID(&p.DiskID) {
-            return grid::NewNPErr(Some(&anyhow::Error::from(errDiskNotFound)));
+            return grid::NewNPErr(Some(&anyhow::Error::from(StorageError::DiskNotFound)));
         }
 
         let volume = p.Volume.clone();
@@ -56,7 +56,7 @@ impl storageRESTServer {
     // ReadAllHandler - read all the contents of a file.
     pub async fn ReadAllHandler(&self, p: Box<ReadAllHandlerParams>) -> (Option<Box<grid::Bytes>>, Option<grid::RemoteErr>) {
         if !self.checkID(&p.DiskID) {
-            return (None, grid::NewRemoteErr(Some(&anyhow::Error::from(errDiskNotFound))));
+            return (None, grid::NewRemoteErr(Some(&anyhow::Error::from(StorageError::DiskNotFound))));
         }
 
         let volume = p.Volume.clone();
@@ -91,7 +91,7 @@ impl storageRESTServer {
     // ReadXLHandlerWS - read xl.meta for an object at path.
     pub async fn ReadXLHandlerWS(&self, params: Box<grid::MSS>) -> (Option<Box<RawFileInfo>>, Option<grid::RemoteErr>) {
         if !self.checkID(&params.Get(storageRESTDiskID)) {
-            return (None, grid::NewRemoteErr(Some(&anyhow::Error::from(errDiskNotFound))));
+            return (None, grid::NewRemoteErr(Some(&anyhow::Error::from(StorageError::DiskNotFound))));
         }
 
         let volume = params.Get(storageRESTVolume);
@@ -260,7 +260,7 @@ impl storageRESTServer {
     // ListDirHandler - list a directory.
     pub async fn ListDirHandler(&self, ctx: Context, params: Box<grid::MSS>, out: mpsc::Sender<Box<ListDirResult>>) -> Option<grid::RemoteErr> {
         if !self.checkID(&params.Get(storageRESTDiskID)) {
-            return grid::NewRemoteErr(Some(&anyhow::Error::from(errDiskNotFound)));
+            return grid::NewRemoteErr(Some(&anyhow::Error::from(StorageError::DiskNotFound)));
         }
         let volume = params.Get(storageRESTVolume);
         let dirPath = params.Get(storageRESTDirPath);
@@ -281,7 +281,7 @@ impl storageRESTServer {
     // DeleteFileHandler - delete a file.
     pub async fn DeleteFileHandler(&self, p: Box<DeleteFileHandlerParams>) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         if !self.checkID(&p.DiskID) {
-            return grid::NewNPErr(Some(&anyhow::Error::from(errDiskNotFound)));
+            return grid::NewNPErr(Some(&anyhow::Error::from(StorageError::DiskNotFound)));
         }
         grid::NewNPErr(
             self.getStorage()
@@ -360,7 +360,7 @@ impl storageRESTServer {
     // RenameDataHandler - renames a meta object and data dir to destination.
     pub async fn RenameDataHandler(&self, p: &RenameDataHandlerParams) -> (Option<Box<RenameDataResp>>, Option<grid::RemoteErr>) {
         if !self.checkID(&p.DiskID) {
-            return (None, grid::NewRemoteErr(Some(&anyhow::Error::from(errDiskNotFound))));
+            return (None, grid::NewRemoteErr(Some(&anyhow::Error::from(StorageError::DiskNotFound))));
         }
 
         let resp = self
@@ -384,7 +384,7 @@ impl storageRESTServer {
     // RenameFileHandler - rename a file from source to destination
     pub async fn RenameFileHandler(&self, p: Box<RenameFileHandlerParams>) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         if !self.checkID(&p.DiskID) {
-            return grid::NewNPErr(Some(&anyhow::Error::from(errDiskNotFound)));
+            return grid::NewNPErr(Some(&anyhow::Error::from(StorageError::DiskNotFound)));
         }
         grid::NewNPErr(
             self.getStorage()

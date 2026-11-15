@@ -113,7 +113,7 @@ impl xlStorageDiskIDCheck {
             return Ok(());
         }
         // not the same disk we remember, take it offline.
-        Err(errDiskNotFound.clone().into())
+        Err(StorageError::DiskNotFound.into())
     }
 
     pub async fn DiskInfo(&self, ctx: &Context, opts: DiskInfoOptions) -> Result<DiskInfo> {
@@ -136,9 +136,9 @@ impl xlStorageDiskIDCheck {
             info.Metrics.TotalErrorsAvailability = p.totalErrsAvailability.load(Ordering::SeqCst);
             if p.health.isFaulty() {
                 // if disk is already faulty return faulty for 'mc admin info' output and prometheus alerts.
-                let mut err: Option<Error> = Some(errFaultyDisk.clone().into());
+                let mut err: Option<Error> = Some(StorageError::FaultyDisk.into());
                 si(0, &mut err);
-                return Err(errFaultyDisk.clone().into());
+                return Err(StorageError::FaultyDisk.into());
             }
             let mut err: Option<Error> = None;
             si(0, &mut err);
@@ -149,7 +149,7 @@ impl xlStorageDiskIDCheck {
         'body: {
             if p.health.isFaulty() {
                 // if disk is already faulty return faulty for 'mc admin info' output and prometheus alerts.
-                res = Err(errFaultyDisk.clone().into());
+                res = Err(StorageError::FaultyDisk.into());
                 break 'body;
             }
 
@@ -165,7 +165,7 @@ impl xlStorageDiskIDCheck {
             // only if its non-empty.
             let cachedID = (**p.diskID.load()).clone();
             if cachedID != "" && cachedID != info.ID {
-                res = Err(errDiskNotFound.clone().into());
+                res = Err(StorageError::DiskNotFound.into());
                 break 'body;
             }
         }

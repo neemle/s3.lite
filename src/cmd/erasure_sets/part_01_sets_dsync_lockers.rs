@@ -126,7 +126,7 @@ pub async fn connectEndpoint(endpoint: Endpoint) -> Result<(Arc<dyn StorageAPI>,
         Err(err) => {
             let _ = disk.Close(); // Go ignores the returned error
             // make sure to '%w' to wrap the error: anyhow context keeps `err` in the chain so that
-            // errors::Is(err, errUnformattedDisk) (heal trigger in connectDisks) still matches.
+            // errors::Is(err, StorageError::UnformattedDisk) (heal trigger in connectDisks) still matches.
             let msg = format!("Drive: {} returned {}", disk.String(), err);
             return Err(err.context(msg));
         }
@@ -148,7 +148,7 @@ pub async fn connectEndpoint(endpoint: Endpoint) -> Result<(Arc<dyn StorageAPI>,
 //   - j'th position is the disk index in the current set
 pub fn findDiskIndexByDiskID(refFormat: &formatErasureV3, diskID: &str) -> Result<(i32, i32)> {
     if diskID == "" {
-        return Err(errDiskNotFound.clone().into());
+        return Err(StorageError::DiskNotFound.into());
     }
     if diskID == offlineDiskUUID {
         return Err(anyhow!("DriveID: {} is offline", diskID));
@@ -235,9 +235,9 @@ impl erasureSets {
                 let (disk, format) = match connectEndpoint(endpoint.clone()).await {
                     Ok(v) => v,
                     Err(err) => {
-                        if endpoint.IsLocal && (errors::Is(&err, &errUnformattedDisk) || err.chain().any(|c| c.to_string() == errUnformattedDisk.to_string())) {
+                        if endpoint.IsLocal && (s3lite_errkit::has(&err, &StorageError::UnformattedDisk) || err.chain().any(|c| c.to_string() == StorageError::UnformattedDisk.to_string())) {
                             globalBackgroundHealState.pushHealLocalDisks(&[endpoint.clone()]);
-                        } else if !errors::Is(&err, &errDriveIsRoot) {
+                        } else if !s3lite_errkit::has(&err, &StorageError::DriveIsRoot) {
                             if log {
                                 printEndpointError(&endpoint, &err, true);
                             }

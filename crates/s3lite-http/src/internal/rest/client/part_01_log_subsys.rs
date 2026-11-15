@@ -139,7 +139,7 @@ pub(super) const StatusPreconditionFailed: u16 = 412;
 
 /// NetworkError - error type in case of errors related to http/transport
 /// for ex. connection refused, connection reset, dns resolution failure etc.
-/// All errors returned by storage-rest-server (ex errFileNotFound, errDiskNotFound) are not considered to be network errors.
+/// All errors returned by storage-rest-server (ex StorageError::FileNotFound, StorageError::DiskNotFound) are not considered to be network errors.
 #[derive(Debug)]
 pub struct NetworkError {
     pub Err: Error,

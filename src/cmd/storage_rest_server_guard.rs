@@ -118,12 +118,12 @@ pub fn guardErasureParams(fi: &FileInfo) -> Result<()> {
     // cope with metadata already on disk; keep the two from drifting apart by
     // asking the same predicate.
     if fi.HasNegativePartSize() {
-        return Err(errFileCorrupt.into());
+        return Err(StorageError::FileCorrupt.into());
     }
     let usable = fi.Erasure.BlockSize > 0 && fi.Erasure.DataBlocks > 0;
     for p in fi.Parts.iter() {
         if p.Size > 0 && !usable {
-            return Err(errFileCorrupt.into());
+            return Err(StorageError::FileCorrupt.into());
         }
     }
     Ok(())
@@ -140,7 +140,7 @@ pub fn guardErasureParams(fi: &FileInfo) -> Result<()> {
 pub fn guardPaths(paths: &[&str]) -> Result<()> {
     for p in paths.iter() {
         if hasBadPathComponent(p) {
-            return Err(errFileAccessDenied.into());
+            return Err(StorageError::FileAccessDenied.into());
         }
     }
     Ok(())
@@ -153,7 +153,7 @@ pub fn guardPaths(paths: &[&str]) -> Result<()> {
 pub fn guardObjectPaths(paths: &[&str]) -> Result<()> {
     for p in paths.iter() {
         if hasBadPathComponent(p) || isVolumeRootAlias(p) {
-            return Err(errFileAccessDenied.into());
+            return Err(StorageError::FileAccessDenied.into());
         }
     }
     Ok(())

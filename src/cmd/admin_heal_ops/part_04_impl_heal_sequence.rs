@@ -294,7 +294,7 @@ impl healSequence {
                 }
                 if !self.reportProgress {
                     if let Some(e) = &res.err {
-                        if errors_Is_(e, &anyhow::Error::from(errSkipFile)) { // this is only sent usually by nopHeal
+                        if errors_Is_(e, &anyhow::Error::from(StorageError::SkipFile)) { // this is only sent usually by nopHeal
                             return Ok(());
                         }
                     }

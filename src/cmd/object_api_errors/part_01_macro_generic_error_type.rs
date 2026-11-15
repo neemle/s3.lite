@@ -65,7 +65,7 @@ pub(super) fn anyhowSource(e: &Error) -> &(dyn std::error::Error + 'static) {
 }
 
 // ObjectInfoError - Go object layers return `(ObjectInfo, error)`: the ObjectInfo of a delete marker (name, version id,
-// replication state, mod time) travels together with errFileNotFound / errMethodNotAllowed. Rust results carry one
+// replication state, mod time) travels together with StorageError::FileNotFound / errMethodNotAllowed. Rust results carry one
 // value, so the info rides on the error instead: this wrapper is transparent (same message, `source()` is the original
 // typed error, so errors::Is / errors::As and toAPIError see the inner error) and objectInfoOfErr() recovers the info.
 #[derive(Debug)]
@@ -121,29 +121,29 @@ pub fn toObjectErr(oerr: Error, params: &[&str]) -> Error {
 
     let errStr = err.to_string();
     // switch err.Error() {
-    if errStr == errVolumeNotFound.to_string() {
+    if errStr == StorageError::VolumeNotFound.to_string() {
         let mut apiErr = BucketNotFound::default();
         if params.len() >= 1 {
             apiErr.Bucket = params[0].to_string();
         }
         return Error::new(apiErr);
-    } else if errStr == errVolumeNotEmpty.to_string() {
+    } else if errStr == StorageError::VolumeNotEmpty.to_string() {
         let mut apiErr = BucketNotEmpty::default();
         if params.len() >= 1 {
             apiErr.Bucket = params[0].to_string();
         }
         return Error::new(apiErr);
-    } else if errStr == errVolumeExists.to_string() {
+    } else if errStr == StorageError::VolumeExists.to_string() {
         let mut apiErr = BucketExists::default();
         if params.len() >= 1 {
             apiErr.Bucket = params[0].to_string();
         }
         return Error::new(apiErr);
-    } else if errStr == errDiskFull.to_string() {
+    } else if errStr == StorageError::DiskFull.to_string() {
         return Error::new(StorageFull {});
-    } else if errStr == errTooManyOpenFiles.to_string() {
+    } else if errStr == StorageError::TooManyOpenFiles.to_string() {
         return Error::new(SlowDown {});
-    } else if errStr == errFileAccessDenied.to_string() {
+    } else if errStr == StorageError::FileAccessDenied.to_string() {
         let mut apiErr = PrefixAccessDenied::default();
         if params.len() >= 1 {
             apiErr.Bucket = params[0].to_string();
@@ -152,7 +152,7 @@ pub fn toObjectErr(oerr: Error, params: &[&str]) -> Error {
             apiErr.Object = decodeDirObject(params[1]);
         }
         return Error::new(apiErr);
-    } else if errStr == errIsNotRegular.to_string() {
+    } else if errStr == StorageError::IsNotRegular.to_string() {
         let mut apiErr = ObjectExistsAsDirectory::default();
         if params.len() >= 1 {
             apiErr.Bucket = params[0].to_string();
@@ -161,7 +161,7 @@ pub fn toObjectErr(oerr: Error, params: &[&str]) -> Error {
             apiErr.Object = decodeDirObject(params[1]);
         }
         return Error::new(apiErr);
-    } else if errStr == errFileVersionNotFound.to_string() {
+    } else if errStr == StorageError::FileVersionNotFound.to_string() {
         let mut apiErr = VersionNotFound::default();
         if params.len() >= 1 {
             apiErr.Bucket = params[0].to_string();
@@ -182,7 +182,7 @@ pub fn toObjectErr(oerr: Error, params: &[&str]) -> Error {
             apiErr.Object = decodeDirObject(params[1]);
         }
         return Error::new(apiErr);
-    } else if errStr == errFileNotFound.to_string() {
+    } else if errStr == StorageError::FileNotFound.to_string() {
         let mut apiErr = ObjectNotFound::default();
         if params.len() >= 1 {
             apiErr.Bucket = params[0].to_string();
@@ -203,7 +203,7 @@ pub fn toObjectErr(oerr: Error, params: &[&str]) -> Error {
             apiErr.UploadID = params[2].to_string();
         }
         return Error::new(apiErr);
-    } else if errStr == errFileNameTooLong.to_string() {
+    } else if errStr == StorageError::FileNameTooLong.to_string() {
         let mut apiErr = ObjectNameInvalid::default();
         if params.len() >= 1 {
             apiErr.Bucket = params[0].to_string();
@@ -242,7 +242,7 @@ pub fn toObjectErr(oerr: Error, params: &[&str]) -> Error {
             apiErr.Type = v.Type;
         }
         return Error::new(apiErr);
-    } else if errStr == errErasureWriteQuorum.to_string() || errStr == errCommitMetaMissing.to_string() {
+    } else if errStr == errErasureWriteQuorum.to_string() || errStr == StorageError::CommitMetaMissing.to_string() {
         let mut apiErr = InsufficientWriteQuorum::default();
         if params.len() >= 1 {
             apiErr.Bucket = params[0].to_string();
@@ -524,8 +524,8 @@ pub fn registerErrorCloners() {
     // S3 client typed error: borrowed copies (`&Error` -> `Error`, e.g. ErrorRespToObjectError(&cerr, ..)) must keep it,
     // otherwise `s3c.ToErrorResponse` / the NoSuchKey / NoSuchVersion mapping of replication, tiering and batch stop matching.
     errors::RegisterCloneable::<crate::s3_client::ErrorResponse>();
-    // storage-layer sentinels (`errors.Is(err, errFileNotFound)` compares the Debug repr of the typed value).
-    errors::RegisterCloneable::<StorageErr>();
+    // storage-layer sentinels (`errors.Is(err, StorageError::FileNotFound)` compares the Debug repr of the typed value).
+    errors::RegisterCloneable::<StorageError>();
     errors::RegisterCloneable::<SRError>();
 
     // internal/hash reader errors

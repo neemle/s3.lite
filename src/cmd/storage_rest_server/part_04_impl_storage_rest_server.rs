@@ -29,7 +29,7 @@ impl storageRESTServer {
     // RenamePartHandler - rename a multipart part from source to destination
     pub async fn RenamePartHandler(&self, p: Box<RenamePartHandlerParams>) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         if !self.checkID(&p.DiskID) {
-            return grid::NewNPErr(Some(&errDiskNotFound.clone_err()));
+            return grid::NewNPErr(Some(&anyhow::Error::new(StorageError::DiskNotFound)));
         }
         let res = self.getStorage()
                 .unwrap()

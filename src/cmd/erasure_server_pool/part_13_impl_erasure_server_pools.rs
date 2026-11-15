@@ -166,8 +166,8 @@ impl erasureServerPools {
                 }
             }
         }
-        // fmt.Errorf("DriveID(%s) %w", id, errDiskNotFound): the sentinel stays in the chain (errors.Is)
-        Err(anyhow::Error::from(errDiskNotFound).context(format!("DriveID({}) {}", id, errDiskNotFound)))
+        // fmt.Errorf("DriveID(%s) %w", id, StorageError::DiskNotFound): the sentinel stays in the chain (errors.Is)
+        Err(anyhow::Error::from(StorageError::DiskNotFound).context(format!("DriveID({}) {}", id, StorageError::DiskNotFound)))
     }
 }
 

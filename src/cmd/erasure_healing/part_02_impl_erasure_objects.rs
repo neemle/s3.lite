@@ -66,9 +66,9 @@ impl erasureObjects {
                 // Re-read when we have lock...
                 let (mut partsMetadata, mut errs) = readAllFileInfo(ctx, &storageDisks, "", bucket, object, versionID, true, true).await;
                 if isAllNotFound(&errs) {
-                    let mut err: Error = errFileNotFound.clone().into();
+                    let mut err: Error = StorageError::FileNotFound.into();
                     if versionID != "" {
-                        err = errFileVersionNotFound.clone().into();
+                        err = StorageError::FileVersionNotFound.into();
                     }
                     // Nothing to do, file is already gone.
                     return (self.defaultHealResult(&FileInfo::default(), &storageDisks, &storageEndpoints,
@@ -92,9 +92,9 @@ impl erasureObjects {
                         };
                         errs = (0..errs.len()).map(|_| None).collect();
                         if derr.is_none() {
-                            let mut derr: Error = errFileNotFound.clone().into();
+                            let mut derr: Error = StorageError::FileNotFound.into();
                             if versionID != "" {
-                                derr = errFileVersionNotFound.clone().into();
+                                derr = StorageError::FileVersionNotFound.into();
                             }
                             // We did find a new danging object
                             return (self.defaultHealResult(&m, &storageDisks, &storageEndpoints,
@@ -218,9 +218,9 @@ impl erasureObjects {
                     };
                     errs = (0..errs.len()).map(|_| None).collect();
                     if err.is_none() {
-                        let mut err: Error = errFileNotFound.clone().into();
+                        let mut err: Error = StorageError::FileNotFound.into();
                         if versionID != "" {
-                            err = errFileVersionNotFound.clone().into();
+                            err = StorageError::FileVersionNotFound.into();
                         }
                         // We did find a new danging object
                         return (self.defaultHealResult(&m, &storageDisks, &storageEndpoints,

@@ -190,7 +190,7 @@ impl erasureObjects {
         let mut totalSize: i64 = 0;
         for p in fi.Parts.iter() {
             if p.Size < 0 {
-                return Err(toObjectErr(errFileCorrupt.clone().into(), &[bucket, object]));
+                return Err(toObjectErr(StorageError::FileCorrupt.into(), &[bucket, object]));
             }
             totalSize += p.Size;
         }
@@ -297,7 +297,7 @@ impl erasureObjects {
                             let resp = disk.CheckParts(&ctx, sysMetaTmpBucket.to_string(), tmpID, check).await?;
                             for result in resp.Results.iter() {
                                 if *result != checkPartSuccess {
-                                    return Err(errFileCorrupt.clone().into());
+                                    return Err(StorageError::FileCorrupt.into());
                                 }
                             }
                             Ok(())
@@ -344,7 +344,7 @@ pub fn fileInfoRevisions(fi: &FileInfo) -> Result<Vec<revisionKey>> {
     let mut y = xlMetaV2::default();
     y.Load(&buf)?;
     if y.versions.len() != 1 {
-        return Err(errFileCorrupt.clone().into());
+        return Err(StorageError::FileCorrupt.into());
     }
     let ver = &y.versions[0];
     Ok(vec![versionRevision(ver, y.metaV)])

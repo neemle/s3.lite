@@ -101,7 +101,7 @@ pub fn iamConfigNameUnstorable(objPath: &str) -> bool {
 
 // iamConfigNameTooLong identifies length errors for unstorable keys.
 pub fn iamConfigNameTooLong(objPath: &str, err: &Error) -> bool {
-    if !errors::Is(err, &errFileNameTooLong) && err.downcast_ref::<ObjectNameInvalid>().is_none() {
+    if !s3lite_errkit::has(err, &StorageError::FileNameTooLong) && err.downcast_ref::<ObjectNameInvalid>().is_none() {
         return false;
     }
     return iamConfigNameUnstorable(objPath);

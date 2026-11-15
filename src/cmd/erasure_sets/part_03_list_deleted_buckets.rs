@@ -33,7 +33,7 @@ pub async fn listDeletedBuckets(ctx: &Context, storageDisks: &[Option<Arc<dyn St
         let volsInfo = match disk.ListDir(ctx, "".to_string(), StoragePath::new(sysMetaBucket.to_string(), (pathJoin(&[bucketMetaPrefix, deletedBucketsPrefix])).to_string()), -1).await {
             Ok(v) => v,
             Err(err) => {
-                if errors::Is(&err, &errFileNotFound) {
+                if s3lite_errkit::has(&err, &StorageError::FileNotFound) {
                     return None;
                 }
                 return Some(err);
@@ -356,9 +356,9 @@ pub fn formatsToDrivesInfo(endpoints: &Endpoints, formats: &[Option<formatErasur
         let mut state = madmin::DriveStateCorrupt.to_string();
         if format.is_some() {
             state = madmin::DriveStateOk.to_string();
-        } else if sErrs[i].as_ref().map(|e| e.to_string() == errUnformattedDisk.to_string()).unwrap_or(false) {
+        } else if sErrs[i].as_ref().map(|e| e.to_string() == StorageError::UnformattedDisk.to_string()).unwrap_or(false) {
             state = madmin::DriveStateMissing.to_string();
-        } else if sErrs[i].as_ref().map(|e| e.to_string() == errDiskNotFound.to_string()).unwrap_or(false) {
+        } else if sErrs[i].as_ref().map(|e| e.to_string() == StorageError::DiskNotFound.to_string()).unwrap_or(false) {
             state = madmin::DriveStateOffline.to_string();
         }
         beforeDrives[i] = madmin::HealDriveInfo {

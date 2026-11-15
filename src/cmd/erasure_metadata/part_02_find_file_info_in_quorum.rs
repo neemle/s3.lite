@@ -139,7 +139,7 @@ pub async fn writeAllMetadataWithRevert(ctx: &Context, disks: &[Option<Arc<dyn S
     for index in 0..disks.len() {
         futs.push(async move {
             if disks[index].is_none() {
-                return Some(errDiskNotFound.clone().into());
+                return Some(StorageError::DiskNotFound.into());
             }
             // Pick one FileInfo for a disk at index.
             let mut fi = files[index].clone();
@@ -147,7 +147,7 @@ pub async fn writeAllMetadataWithRevert(ctx: &Context, disks: &[Option<Arc<dyn S
             if fi.IsValid() {
                 return disks[index].as_ref().unwrap().WriteMetadata(ctx, origbucket.to_string(), StoragePath::new(bucket.to_string(), prefix.to_string()), fi).await.err();
             }
-            Some(errFileCorrupt.clone().into())
+            Some(StorageError::FileCorrupt.into())
         });
     }
 
@@ -163,7 +163,7 @@ pub async fn writeAllMetadataWithRevert(ctx: &Context, disks: &[Option<Arc<dyn S
             }
             ng.push(async move {
                 if disks[index].is_none() {
-                    return Some(errDiskNotFound.clone().into());
+                    return Some(StorageError::DiskNotFound.into());
                 }
                 disks[index].as_ref().unwrap().Delete(ctx, bucket.to_string(), (pathJoin(&[prefix, xlStorageFormatFile])).to_string(), DeleteOptions {
                     Recursive: true,

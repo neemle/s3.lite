@@ -129,7 +129,7 @@ impl erasureServerPools {
                 // callback inputs instead of rejecting them as metadata updates.
                 gerr = Some(toObjectErr(errMethodNotAllowed.clone_err(), &[bucket, object]));
                 if opts.VersionID == "" || opts.DeleteMarker {
-                    gerr = Some(toObjectErr(errFileNotFound.clone_err(), &[bucket, object]));
+                    gerr = Some(toObjectErr(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object]));
                 }
             } else if opts.VersionID != "" {
                 // An addressed version already resolved every copy above.
@@ -143,7 +143,7 @@ impl erasureServerPools {
                 match self.objectPoolInfos(ctx, bucket, object, nullOpts).await {
                     Ok(nullCopies) => {
                         if nullCopies[0].ObjInfo.DeleteMarker {
-                            gerr = Some(toObjectErr(errFileNotFound.clone_err(), &[bucket, object]));
+                            gerr = Some(toObjectErr(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object]));
                             logical = nullCopies[0].ObjInfo.clone();
                         } else {
                             logical = mergedPoolObjectInfo(&nullCopies);
@@ -151,7 +151,7 @@ impl erasureServerPools {
                     }
                     Err(err) => {
                         if isErrObjectNotFound(&err) || isErrVersionNotFound(&err) {
-                            gerr = Some(toObjectErr(errFileNotFound.clone_err(), &[bucket, object]));
+                            gerr = Some(toObjectErr(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object]));
                         } else {
                             return Err(err);
                         }

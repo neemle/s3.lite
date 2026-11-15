@@ -68,7 +68,7 @@ pub async fn checkReplicateDelete(ctx: &Context, bucket: &str, dobj: &ObjectToDe
         opts.TargetArn = tgtArn.clone();
         replicate = rcfg.Replicate(&opts);
         // when incoming delete is removal of a delete marker(a.k.a versioned delete),
-        // GetObjectInfo returns extra information even though it returns errFileNotFound
+        // GetObjectInfo returns extra information even though it returns StorageError::FileNotFound
         if gerr.is_some() {
             let mut validReplStatus = false;
             let st = oi.TargetReplicationStatus(tgtArn);

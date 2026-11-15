@@ -66,7 +66,7 @@ pub fn bgFormatErasureCleanupTmp(diskPath: &str) {
     let tmpID = mustGetUUID();
     let tmpOld = pathJoin(&[diskPath, &(sysMetaTmpBucket.to_string() + "-old"), &tmpID]);
     if let Err(err) = renameAll(&pathJoin(&[diskPath, sysMetaTmpBucket]), &tmpOld, diskPath) {
-        if !errors::Is(&err, &errFileNotFound) {
+        if !s3lite_errkit::has(&err, &StorageError::FileNotFound) {
             storageLogIf(&GlobalContext, Some(&anyhow!("unable to rename ({} -> {}) {}, drive may be faulty, please investigate",
                 pathJoin(&[diskPath, sysMetaTmpBucket]),
                 tmpOld,
@@ -159,8 +159,8 @@ pub async fn connectLoadInitFormats(verboseLogging: bool, firstDisk: bool, stora
 
     for (i, err) in sErrs.iter().enumerate() {
         if let Some(err) = err {
-            if !errors::Is(err, &errXLBackend) && !errors::Is(err, &errUnformattedDisk) {
-                if errors::Is(err, &errDiskNotFound) && verboseLogging {
+            if !s3lite_errkit::has(err, &StorageError::XLBackend) && !s3lite_errkit::has(err, &StorageError::UnformattedDisk) {
+                if s3lite_errkit::has(err, &StorageError::DiskNotFound) && verboseLogging {
                     if globalEndpoints.read().NEndpoints() > 1 {
                         logger::Info("Unable to connect to %s: %v, will be retried", &[&endpoints[i].String(), &format!("{:?}", isServerResolvable(&endpoints[i], Duration::from_secs(1)).await.err())]);
                     } else {

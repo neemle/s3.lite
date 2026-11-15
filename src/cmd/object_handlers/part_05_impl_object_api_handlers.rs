@@ -246,7 +246,7 @@ pub async fn isRemoteCallRequired(ctx: &Context, bucket: &str, objAPI: Arc<dyn O
     if globalBucketFederation.load(std::sync::atomic::Ordering::SeqCst) {
         let res = objAPI.GetBucketInfo(ctx, bucket, BucketOptions::default()).await;
         return match res {
-            Err(err) => errors::Is(&err, &toObjectErr(errVolumeNotFound.clone_err(), &[bucket])),
+            Err(err) => errors::Is(&err, &toObjectErr(anyhow::Error::new(StorageError::VolumeNotFound), &[bucket])),
             Ok(_) => false,
         };
     }

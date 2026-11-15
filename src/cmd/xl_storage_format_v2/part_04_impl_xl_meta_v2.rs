@@ -27,7 +27,7 @@ impl xlMetaV2 {
 
         let xlMeta: xlMetaV1Object = match serde_json::from_slice(buf) {
             Ok(m) => m,
-            Err(_) => return Err(errFileCorrupt.clone().into()),
+            Err(_) => return Err(StorageError::FileCorrupt.into()),
         };
         if x.versions.len() > 0 {
             x.versions.truncate(0);
@@ -162,7 +162,7 @@ impl xlMetaV2 {
                                     buf = nbuf;
                                     let got = xxhash_rust::xxh64::xxh64(v, 0) as u32;
                                     if got != crc {
-                                        return Err(errFileCorrupt.clone().into());
+                                        return Err(StorageError::FileCorrupt.into());
                                     }
                                 }
                                 Err(err) => {
@@ -190,7 +190,7 @@ impl xlMetaV2 {
         }
         let allMeta = match allMeta {
             Some(a) => a,
-            None => return Err(errFileCorrupt.clone().into()),
+            None => return Err(StorageError::FileCorrupt.into()),
         };
         // bts will shrink as we decode.
         let mut bts: &[u8] = &allMeta;
@@ -225,7 +225,7 @@ impl xlMetaV2 {
                     }
                     // every version is a msgp map of at least one byte
                     if zb0002 as usize > bts.len() {
-                        return Err(errFileCorrupt.clone().into());
+                        return Err(StorageError::FileCorrupt.into());
                     }
                     if x.versions.capacity() >= zb0002 as usize {
                         x.versions.resize(zb0002 as usize, xlMetaV2ShallowVersion::default());
@@ -290,7 +290,7 @@ impl xlMetaV2 {
 
         // returns error if we have exceeded configured object max versions
         if (x.versions.len() + 1) as i64 > globalAPIConfig.getObjectMaxVersions() {
-            return Err(errMaxVersionsExceeded.clone().into());
+            return Err(StorageError::MaxVersionsExceeded.into());
         }
 
         // Add space at the end.

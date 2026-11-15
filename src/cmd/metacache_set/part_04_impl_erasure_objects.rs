@@ -344,7 +344,7 @@ impl erasureObjects {
                     };
                     if err.downcast_ref::<ObjectNotFound>().is_some() {
                         return Err(err);
-                    } else if err.downcast_ref::<StorageErr>().is_some() {
+                    } else if err.downcast_ref::<StorageError>().is_some() {
                         return Err(err);
                     } else if err.downcast_ref::<InsufficientReadQuorum>().is_some() {
                     } else {

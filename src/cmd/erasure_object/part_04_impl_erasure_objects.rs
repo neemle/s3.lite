@@ -29,7 +29,7 @@ impl erasureObjects {
         let setDriveCount = self.setDriveCount as usize;
         let mut errs0: Vec<Option<Error>> = Vec::with_capacity(setDriveCount);
         for _ in 0..setDriveCount {
-            errs0.push(Some(errDiskOngoingReq.clone_err()));
+            errs0.push(Some(anyhow::Error::new(StorageError::DiskOngoingReq)));
         }
         // rw guards (rawArr, metaArr, errs)
         let rw: Arc<std::sync::Mutex<(Vec<RawFileInfo>, Vec<FileInfo>, Vec<Option<Error>>)>> = Arc::new(std::sync::Mutex::new((
@@ -129,16 +129,16 @@ impl erasureObjects {
                     let errs = &g.2;
                     // if one of the disk is offline, return right here no need
                     // to attempt a heal on the object.
-                    if countErrs(errs, Some(&errDiskNotFound)) > 0 {
+                    if countErrs(errs, Some(&StorageError::DiskNotFound)) > 0 {
                         return;
                     }
 
                     let mut mb = 0;
                     for i in 0..errs.len() {
                         if errs[i].as_ref().map(|e| IsErr(e, &[
-                            &errFileNotFound,
-                            &errFileVersionNotFound,
-                            &errFileCorrupt,
+                            &StorageError::FileNotFound,
+                            &StorageError::FileVersionNotFound,
+                            &StorageError::FileCorrupt,
                         ])).unwrap_or(false) {
                             mb += 1;
                         }
@@ -222,12 +222,12 @@ impl erasureObjects {
                 let ok;
                 {
                     let g = rw.lock().unwrap();
-                    ok = countErrs(&g.2, Some(&errFileNotFound)) >= minDisks || countErrs(&g.2, Some(&errFileVersionNotFound)) >= minDisks;
+                    ok = countErrs(&g.2, Some(&StorageError::FileNotFound)) >= minDisks || countErrs(&g.2, Some(&StorageError::FileVersionNotFound)) >= minDisks;
                 }
                 if ok {
-                    err = Some(errFileNotFound.clone_err());
+                    err = Some(anyhow::Error::new(StorageError::FileNotFound));
                     if opts.VersionID != "" {
-                        err = Some(errFileVersionNotFound.clone_err());
+                        err = Some(anyhow::Error::new(StorageError::FileVersionNotFound));
                     }
                     break;
                 }
@@ -294,9 +294,9 @@ impl erasureObjects {
                 let derr = self.deleteIfDangling(bucket, object, &metaArr, &errs, None, opts).await;
                 if derr.is_ok() {
                     if opts.VersionID != "" {
-                        e = errFileVersionNotFound.clone_err();
+                        e = anyhow::Error::new(StorageError::FileVersionNotFound);
                     } else {
-                        e = errFileNotFound.clone_err();
+                        e = anyhow::Error::new(StorageError::FileNotFound);
                     }
                 }
             }
@@ -308,9 +308,9 @@ impl erasureObjects {
             if let Some(v) = e.downcast_ref::<InsufficientReadQuorum>() {
                 if v.Type == RQInconsistentMeta && allDrivesAnswered(&errs) {
                     if opts.VersionID != "" {
-                        e = errFileVersionNotFound.clone_err();
+                        e = anyhow::Error::new(StorageError::FileVersionNotFound);
                     } else {
-                        e = errFileNotFound.clone_err();
+                        e = anyhow::Error::new(StorageError::FileNotFound);
                     }
                 }
             }
@@ -360,7 +360,7 @@ impl erasureObjects {
     }
 
     // getObjectInfoFull - same as Go getObjectInfo: ObjectInfo is returned together with the error
-    // (a delete marker yields its ObjectInfo with errFileNotFound / errMethodNotAllowed).
+    // (a delete marker yields its ObjectInfo with StorageError::FileNotFound / errMethodNotAllowed).
     pub async fn getObjectInfoFull(&self, bucket: &str, object: &str, opts: &ObjectOptions) -> (ObjectInfo, Option<Error>) {
         let (fi, _, _) = match self.getObjectFileInfo(bucket, object, opts, false).await {
             Ok(v) => v,
@@ -369,7 +369,7 @@ impl erasureObjects {
         let objInfo = fi.ToObjectInfo(bucket, object, opts.Versioned || opts.VersionSuspended);
         if fi.Deleted {
             if opts.VersionID == "" || opts.DeleteMarker {
-                return (objInfo, Some(toObjectErr(errFileNotFound.clone_err(), &[bucket, object])));
+                return (objInfo, Some(toObjectErr(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object])));
             }
             // Make sure to return object info to provide extra information.
             return (objInfo, Some(toObjectErr(errMethodNotAllowed.clone_err(), &[bucket, object])));
@@ -396,7 +396,7 @@ impl erasureObjects {
 
         if fi.Deleted {
             if opts.VersionID == "" || opts.DeleteMarker {
-                return (objInfo, wquorum, Some(toObjectErr(errFileNotFound.clone_err(), &[bucket, object])));
+                return (objInfo, wquorum, Some(toObjectErr(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object])));
             }
             // Make sure to return object info to provide extra information.
             return (objInfo, wquorum, Some(toObjectErr(errMethodNotAllowed.clone_err(), &[bucket, object])));

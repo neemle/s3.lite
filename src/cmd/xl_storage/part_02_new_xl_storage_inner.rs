@@ -41,7 +41,7 @@ pub(super) fn newXLStorageInner(s: &mut xlStorage, ep: &Endpoint, cleanUp: bool)
     s.fsType = info.FSType.clone();
 
     if rootDrive {
-        return Err(errDriveIsRoot.into());
+        return Err(StorageError::DriveIsRoot.into());
     }
 
     // Sanitize before setting it
@@ -70,9 +70,9 @@ pub(super) fn newXLStorageInner(s: &mut xlStorage, ep: &Endpoint, cleanUp: bool)
         Err(err) => {
             if !osIsNotExist(&err) {
                 if os::IsPermission(&err) {
-                    return Err(errDiskAccessDenied.into());
+                    return Err(StorageError::DiskAccessDenied.into());
                 } else if isSysErrIO(&err) {
-                    return Err(errFaultyDisk.into());
+                    return Err(StorageError::FaultyDisk.into());
                 }
                 return Err(err);
             }
@@ -88,7 +88,7 @@ pub(super) fn newXLStorageInner(s: &mut xlStorage, ep: &Endpoint, cleanUp: bool)
     if s.RWMutex.get_mut().formatData.len() > 0 {
         let mut format: formatErasureV3 = match jsoniter::ConfigCompatibleWithStandardLibrary.Unmarshal(&s.RWMutex.get_mut().formatData) {
             Ok(f) => f,
-            Err(_) => return Err(errCorruptedFormat.into()),
+            Err(_) => return Err(StorageError::CorruptedFormat.into()),
         };
         let (m, n) = findDiskIndexByDiskID(&format, &format.Erasure.This)?;
         let diskID = format.Erasure.This.clone();
@@ -96,8 +96,8 @@ pub(super) fn newXLStorageInner(s: &mut xlStorage, ep: &Endpoint, cleanUp: bool)
             storageLogOnceIf(&context::Background(),
                 Some(&anyhow!("unexpected drive ordering on pool: {}: found drive at (set={}, drive={}), expected at (set={}, drive={}): {}({}): {}",
                     units::ordinal(ep.PoolIdx + 1), units::ordinal(m + 1), units::ordinal(n + 1), units::ordinal(ep.SetIdx + 1), units::ordinal(ep.DiskIdx + 1),
-                    s.String(), s.RWMutex.get_mut().diskID, errInconsistentDisk)), "drive-order-format-json", &[]);
-            return Err(errInconsistentDisk.into());
+                    s.String(), s.RWMutex.get_mut().diskID, StorageError::InconsistentDisk)), "drive-order-format-json", &[]);
+            return Err(StorageError::InconsistentDisk.into());
         }
         s.RWMutex.get_mut().diskID = diskID;
         s.RWMutex.get_mut().formatLastCheck = time::Now();
@@ -137,7 +137,7 @@ pub(super) fn newXLStorageDiskInfoCache(s: &Arc<xlStorage>) -> Result<()> {
             dcinfo.FreeInodes = di.Ffree;
             dcinfo.FSType = di.FSType.clone();
             if root {
-                return Err(errDriveIsRoot.into());
+                return Err(StorageError::DriveIsRoot.into());
             }
 
             let diskID = s.GetDiskID();
@@ -145,7 +145,7 @@ pub(super) fn newXLStorageDiskInfoCache(s: &Arc<xlStorage>) -> Result<()> {
             // - if we found an unformatted disk (no 'format.json')
             // - if we found healing tracker 'healing.bin'
             dcinfo.Healing = match &diskID {
-                Err(e) => errors::Is(e, &errUnformattedDisk),
+                Err(e) => s3lite_errkit::has(e, &StorageError::UnformattedDisk),
                 Ok(_) => false,
             };
             if !dcinfo.Healing {
@@ -200,11 +200,11 @@ pub fn getDiskInfo(drivePath: &str) -> Result<(disk::Info, bool)> {
 
     if let Some(e) = &err {
         if osIsNotExist(e) {
-            err = Some(errDiskNotFound.into());
+            err = Some(StorageError::DiskNotFound.into());
         } else if isSysErrTooLong(e) {
-            err = Some(errFileNameTooLong.into());
+            err = Some(StorageError::FileNameTooLong.into());
         } else if isSysErrIO(e) {
-            err = Some(errFaultyDisk.into());
+            err = Some(StorageError::FaultyDisk.into());
         }
     }
 
@@ -281,11 +281,11 @@ impl xlStorage {
 
     // checkODirectDiskSupport asks the disk to write some data
     // with O_DIRECT support, return an error if any and return
-    // errUnsupportedDisk if there is no O_DIRECT support
+    // StorageError::UnsupportedDisk if there is no O_DIRECT support
     pub fn checkODirectDiskSupport(&self, fsType: &str) -> Result<()> {
         let s = self;
         if !disk::ODirectPlatform {
-            return Err(errUnsupportedDisk.into());
+            return Err(StorageError::UnsupportedDisk.into());
         }
 
         // We know XFS already supports O_DIRECT no need to check.
@@ -308,7 +308,7 @@ impl xlStorage {
         let _ = w.Close();
         if let Err(e) = &err {
             if isSysErrInvalidArg(e) {
-                err = Err(errUnsupportedDisk.into());
+                err = Err(StorageError::UnsupportedDisk.into());
             }
         }
         err

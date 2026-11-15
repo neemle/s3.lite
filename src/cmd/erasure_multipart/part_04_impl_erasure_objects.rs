@@ -41,7 +41,7 @@ impl erasureObjects {
         let (fi, _) = match self.checkUploadIDExists(bucket, object, uploadID, true).await {
             Ok(v) => v,
             Err(err) => {
-                if crate::vendor::errors::Is(&err, &errVolumeNotFound) {
+                if s3lite_errkit::has(&err, &StorageError::VolumeNotFound) {
                     return Err(toObjectErr(err, &[bucket]));
                 }
                 return Err(toObjectErr(err, &[bucket, object, uploadID]));
@@ -245,8 +245,8 @@ impl erasureObjects {
                 if crate::vendor::errors::Is(&err, &errUploadIDNotFound) {
                     return Err(toObjectErr(errUploadIDNotFound.clone_err(), &[bucket, object, uploadID]));
                 }
-                if crate::vendor::errors::Is(&err, &errFileNotFound) {
-                    // An in-quorum errFileNotFound means that client stream
+                if s3lite_errkit::has(&err, &StorageError::FileNotFound) {
+                    // An in-quorum StorageError::FileNotFound means that client stream
                     // prematurely closed and we do not find any xl.meta or
                     // part.1's - in such a scenario we must return as if client
                     // disconnected. This means that erasure.Encode() CreateFile()
@@ -308,7 +308,7 @@ impl erasureObjects {
         let (fi, _) = match self.checkUploadIDExists(bucket, object, uploadID, false).await {
             Ok(v) => v,
             Err(err) => {
-                if crate::vendor::errors::Is(&err, &errVolumeNotFound) {
+                if s3lite_errkit::has(&err, &StorageError::VolumeNotFound) {
                     return Err(toObjectErr(err, &[bucket]));
                 }
                 return Err(toObjectErr(err, &[bucket, object, uploadID]));
@@ -330,7 +330,7 @@ impl erasureObjects {
             let partPath = partPath.to_string();
             g.Go(async move {
                 let Some(disk) = disk else {
-                    return Err(errDiskNotFound.clone_err());
+                    return Err(anyhow::Error::new(StorageError::DiskNotFound));
                 };
                 let v = disk.ListDir(&GlobalContext, sysMetaMultipartBucket.to_string(), StoragePath::new(sysMetaMultipartBucket.to_string(), partPath.clone()), -1).await?;
                 objectParts.lock().unwrap()[index] = v;

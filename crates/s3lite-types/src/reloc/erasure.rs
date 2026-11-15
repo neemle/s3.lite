@@ -176,7 +176,7 @@ pub struct WalkDirOptions {
     // Do a full recursive scan.
     pub Recursive: bool,
 
-    // ReportNotFound will return errFileNotFound if all disks reports the BaseDir cannot be found.
+    // ReportNotFound will return StorageError::FileNotFound if all disks reports the BaseDir cannot be found.
     pub ReportNotFound: bool,
 
     // FilterPrefix will only return results with given prefix within folder.

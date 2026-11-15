@@ -70,7 +70,7 @@ impl erasureObjects {
             let (mut fi, mut partsMetadata) = match self.checkUploadIDExists(bucket, object, uploadID, true).await {
                 Ok(v) => v,
                 Err(err) => {
-                    if crate::vendor::errors::Is(&err, &errVolumeNotFound) {
+                    if s3lite_errkit::has(&err, &StorageError::VolumeNotFound) {
                         return Err(toObjectErr(err, &[bucket]));
                     }
                     return Err(toObjectErr(err, &[bucket, object, uploadID]));

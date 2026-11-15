@@ -111,7 +111,7 @@ impl erasureServerPools {
             Err(e) => (Vec::new(), Some(e)),
         };
         if err.is_none() && copies[0].ObjInfo.DeleteMarker {
-            err = Some(toObjectErr(errFileNotFound.clone_err(), &[bucket, &decodeDirObject(object)]));
+            err = Some(toObjectErr(anyhow::Error::new(StorageError::FileNotFound), &[bucket, &decodeDirObject(object)]));
         }
         match err {
             None => {

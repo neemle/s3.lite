@@ -200,7 +200,7 @@ pub static errPartMissing: crate::vendor::errors::SentinelErr = crate::vendor::e
 // this list as and when we figure out more errors can be added to this list safely.
 pub fn shouldHealObjectOnDisk(erErr: Option<&Error>, partsErrs: &[i32], meta: &FileInfo, latestMeta: &FileInfo) -> (bool, bool, Option<Error>) {
     if let Some(e) = erErr {
-        if errors::Is(e, &errFileNotFound) || errors::Is(e, &errFileVersionNotFound) || errors::Is(e, &errFileCorrupt) {
+        if s3lite_errkit::has(e, &StorageError::FileNotFound) || s3lite_errkit::has(e, &StorageError::FileVersionNotFound) || s3lite_errkit::has(e, &StorageError::FileCorrupt) {
             return (true, true, Some(OwnedErr(&e)));
         }
     }
@@ -298,11 +298,11 @@ pub fn objectErrToDriveState(reason: Option<&Error>) -> String {
     match reason {
         None => madmin::DriveStateOk.to_string(),
         Some(reason) => {
-            if IsErr(reason, &[&errDiskNotFound]) {
+            if IsErr(reason, &[&StorageError::DiskNotFound]) {
                 madmin::DriveStateOffline.to_string()
-            } else if IsErr(reason, &[&errFileNotFound, &errFileVersionNotFound, &errVolumeNotFound, &errPartMissing, &errOutdatedXLMeta, &errLegacyXLMeta]) {
+            } else if IsErr(reason, &[&StorageError::FileNotFound, &StorageError::FileVersionNotFound, &StorageError::VolumeNotFound, &errPartMissing, &errOutdatedXLMeta, &errLegacyXLMeta]) {
                 madmin::DriveStateMissing.to_string()
-            } else if IsErr(reason, &[&errFileCorrupt, &errPartCorrupt]) {
+            } else if IsErr(reason, &[&StorageError::FileCorrupt, &errPartCorrupt]) {
                 madmin::DriveStateCorrupt.to_string()
             } else {
                 format!("{} ({})", madmin::DriveStateUnknown, reason.to_string())

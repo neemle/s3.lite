@@ -54,7 +54,7 @@ impl erasureObjects {
             let nativeID = multipartUploadTime(uploadUUID).is_some();
             for (i, err) in errs.iter().enumerate() {
                 if let Some(err) = err {
-                    if errors::Is(err, &errFileNotFound) || errors::Is(err, &errFileVersionNotFound) {
+                    if s3lite_errkit::has(err, &StorageError::FileNotFound) || s3lite_errkit::has(err, &StorageError::FileVersionNotFound) {
                         continue;
                     }
                     return Err(OwnedErr(&err));
@@ -128,7 +128,7 @@ impl erasureObjects {
             for (i, disk) in disks.iter().enumerate() {
                 futs.push(async move {
                     if disk.is_none() || !disk.as_ref().unwrap().IsOnline() {
-                        return (i, Some(errDiskNotFound.clone().into()), Vec::new());
+                        return (i, Some(StorageError::DiskNotFound.into()), Vec::new());
                     }
                     let paths = s.listUploadDirs(&**disk.as_ref().unwrap(), bucket).await;
                     match paths {
@@ -199,7 +199,7 @@ impl erasureObjects {
                             Err(e) => (MultipartInfo::default(), false, false, Some(e)),
                         };
                         if let Some(err) = &err {
-                            if errors::Is(err, &errFileNotFound) || errors::Is(err, &errFileVersionNotFound) {
+                            if s3lite_errkit::has(err, &StorageError::FileNotFound) || s3lite_errkit::has(err, &StorageError::FileVersionNotFound) {
                                 continue;
                             }
                         }

@@ -199,7 +199,7 @@ pub async fn readAllFileInfo(ctx: &Context, disks: &[Option<Arc<dyn StorageAPI>>
         let opts = opts.clone();
         futs.push(async move {
             if disks[index].is_none() {
-                return (FileInfo::default(), Some(errDiskNotFound.clone().into()));
+                return (FileInfo::default(), Some(StorageError::DiskNotFound.into()));
             }
             match disks[index].as_ref().unwrap().ReadVersion(ctx, VersionLoc { origvolume: origbucket.to_string(), path: StoragePath::new(bucket.to_string(), object.to_string()), versionID: versionID.to_string() }, opts).await {
                 Ok(fi) => (fi, None),

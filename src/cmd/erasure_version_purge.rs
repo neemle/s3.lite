@@ -47,7 +47,7 @@ impl erasureObjects {
         let mut absent = 0;
         for err in &errs {
             if let Some(err) = err {
-                if errors::Is(err, &errFileNotFound) || errors::Is(err, &errFileVersionNotFound) {
+                if s3lite_errkit::has(err, &StorageError::FileNotFound) || s3lite_errkit::has(err, &StorageError::FileVersionNotFound) {
                     absent += 1;
                 }
             }

@@ -23,7 +23,7 @@ impl erasureServerPools {
             o.Create = false;
             o.ID = String::new();
             o.Transient = true;
-            return (entries, Some(errDiskFull.clone_err()));
+            return (entries, Some(anyhow::Error::new(StorageError::DiskFull)));
         }
         o.set = z.serverPools[o.pool as usize].getHashedSetIndex(&o.ID) as i32;
         let saver = z.serverPools[o.pool as usize].sets[o.set as usize].clone();

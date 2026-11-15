@@ -138,7 +138,7 @@ impl erasureServerPools {
                 let mut genv: Option<restoreGeneration> = None;
                 match gen {
                     Err(e) => {
-                        if errors::Is(&e, &errFileVersionNotFound) || errors::Is(&e, &errFileNotFound) {
+                        if s3lite_errkit::has(&e, &StorageError::FileVersionNotFound) || s3lite_errkit::has(&e, &StorageError::FileNotFound) {
                             continue;
                         }
                         err = Some(e);
@@ -190,7 +190,7 @@ impl erasureServerPools {
         for (idx, pool) in z.serverPools.iter().enumerate() {
             let gen = match pool.getHashedSet(object).readRestoreGeneration(ctx, bucket, object, &a.VersionID).await {
                 Err(err) => {
-                    if errors::Is(&err, &errFileVersionNotFound) || errors::Is(&err, &errFileNotFound) {
+                    if s3lite_errkit::has(&err, &StorageError::FileVersionNotFound) || s3lite_errkit::has(&err, &StorageError::FileNotFound) {
                         continue;
                     }
                     return (-1, Some(restoreResetError { error: toObjectErr(err, &[bucket, object, &a.VersionID]) }.into()));

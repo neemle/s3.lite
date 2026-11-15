@@ -115,9 +115,9 @@ impl xlStorage {
 
 pub fn convertAccessError(err: Error, permErr: Error) -> Error {
     if osIsNotExist(&err) {
-        errVolumeNotFound.into()
+        StorageError::VolumeNotFound.into()
     } else if isSysErrIO(&err) {
-        errFaultyDisk.into()
+        StorageError::FaultyDisk.into()
     } else if osIsPermission(&err) {
         permErr
     } else {

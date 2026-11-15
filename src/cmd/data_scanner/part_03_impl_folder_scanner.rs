@@ -82,18 +82,18 @@ impl folderScanner {
                         if f.dataUsageScannerDebug {
                             console::Debugf(&format!("{} no bucket ({},{})\n", scannerLogPrefix, f.root, entName));
                         }
-                        return Err(errDoneForNow.clone_err());
+                        return Err(anyhow::Error::new(StorageError::DoneForNow));
                     }
 
                     if isReservedOrInvalidBucket(&bucket, false) {
                         if f.dataUsageScannerDebug {
                             console::Debugf(&format!("{} invalid bucket: {}, entry: {}\n", scannerLogPrefix, bucket, entName));
                         }
-                        return Err(errDoneForNow.clone_err());
+                        return Err(anyhow::Error::new(StorageError::DoneForNow));
                     }
 
                     if ctx.is_cancelled() {
-                        return Err(errDoneForNow.clone_err());
+                        return Err(anyhow::Error::new(StorageError::DoneForNow));
                     }
 
                     if typ.is_dir() {
@@ -139,10 +139,10 @@ impl folderScanner {
                         Ok(sz) => (sz, None),
                         Err(e) => (sizeSummary::default(), Some(e)),
                     };
-                    let isIgnore = err.as_ref().map(|e| errors::Is(e, &errIgnoreFileContrib)).unwrap_or(false);
+                    let isIgnore = err.as_ref().map(|e| s3lite_errkit::has(e, &StorageError::IgnoreFileContrib)).unwrap_or(false);
                     if err.is_some() && !isIgnore {
                         s3lite_rt::block_on(wait); // wait to proceed to next entry. (readDirFn's callback is synchronous)
-                        if !errors::Is(err.as_ref().unwrap(), &errSkipFile) && f.dataUsageScannerDebug {
+                        if !s3lite_errkit::has(err.as_ref().unwrap(), &StorageError::SkipFile) && f.dataUsageScannerDebug {
                             console::Debugf(&format!("{} getSize \"{}/{}\" returned err: {}\n", scannerLogPrefix, bucket, item.objectPath(), err.as_ref().unwrap()));
                         }
                         return Ok(());
@@ -523,7 +523,7 @@ impl folderScanner {
 
                     stopFn();
                     if let Err(e) = &err {
-                        if f.dataUsageScannerDebug && !errors::Is(e, &errFileNotFound) {
+                        if f.dataUsageScannerDebug && !s3lite_errkit::has(e, &StorageError::FileNotFound) {
                             console::Debugf(&format!("{} checking returned value {} ({:?})\n", healObjectsPrefix, e, e));
                         }
                     }

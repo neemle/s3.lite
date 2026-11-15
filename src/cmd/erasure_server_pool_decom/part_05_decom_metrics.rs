@@ -229,10 +229,10 @@ impl erasureServerPools {
                     let entries = match r {
                         Ok(entries) => entries,
                         Err(err) => {
-                            if errors::Is(&err, &errFileNotFound) || errors::Is(&err, &errVolumeNotFound) {
+                            if s3lite_errkit::has(&err, &StorageError::FileNotFound) || s3lite_errkit::has(&err, &StorageError::VolumeNotFound) {
                                 continue; // A concurrent deletion can remove the directory.
                             }
-                            if errors::Is(&err, &errDiskNotFound) {
+                            if s3lite_errkit::has(&err, &StorageError::DiskNotFound) {
                                 diskOffline = true;
                                 break;
                             }

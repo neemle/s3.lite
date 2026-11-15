@@ -239,8 +239,8 @@ impl ChecksumInfo {
         }
 
         if !c.Algorithm.Available() {
-            internalLogIf(&GlobalContext, Error::from(errBitrotHashAlgoInvalid.clone()), &[]);
-            return Err(errBitrotHashAlgoInvalid.clone().into());
+            internalLogIf(&GlobalContext, Error::from(StorageError::BitrotHashAlgoInvalid), &[]);
+            return Err(StorageError::BitrotHashAlgoInvalid.into());
         }
         Ok(())
     }
@@ -274,7 +274,7 @@ impl xlMetaV1Object {
     pub fn ToFileInfo(&self, volume: &str, path: &str) -> Result<FileInfo> {
         let m = self;
         if !m.valid() {
-            return Err(errFileCorrupt.clone().into());
+            return Err(StorageError::FileCorrupt.into());
         }
 
         let fi = FileInfo {

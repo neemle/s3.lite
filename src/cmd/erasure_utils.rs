@@ -22,7 +22,7 @@ pub fn getDataBlockLen(enBlocks: &[Vec<u8>], dataBlocks: usize) -> usize {
 pub async fn writeDataBlocks(ctx: &Context, dst: &mut (dyn AsyncWrite + Unpin + Send), enBlocks: &[Vec<u8>], dataBlocks: usize, mut offset: i64, length: i64) -> Result<i64> {
     // Offset and out size cannot be negative.
     if offset < 0 || length < 0 {
-        return Err(errUnexpected.clone().into());
+        return Err(StorageError::Unexpected.into());
     }
 
     // Do we have enough blocks?

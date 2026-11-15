@@ -272,7 +272,7 @@ pub fn readXLMetaNoData(r: &mut dyn std::io::Read, size: i64) -> Result<Vec<u8>>
                     readMore(&mut buf, r, hasFull, size, wantMax)?;
 
                     if (buf.len() as i64) < want {
-                        return Err(anyhow!("buffer shorter than expected (buflen: {}, want: {}): {}", buf.len(), want, errFileCorrupt));
+                        return Err(anyhow!("buffer shorter than expected (buflen: {}, want: {}): {}", buf.len(), want, StorageError::FileCorrupt));
                     }
 
                     let tmp = &buf[want as usize..];
@@ -316,14 +316,14 @@ pub fn decodeXLHeaders(buf: &[u8]) -> Result<(usize, u8, u8, &[u8])> {
     // satisfied by the bytes that follow. Go would try to allocate it; here it is a damaged xl.meta (the drive
     // is reported as corrupt for this object, never a panic or an allocation abort).
     if (versions as u64) > (buf.len() as u64) / 4 {
-        return Err(errFileCorrupt.clone().into());
+        return Err(StorageError::FileCorrupt.into());
     }
     Ok((versions as usize, hdrVer, metaVer, buf))
 }
 
 /// decodeVersions will decode a number of versions from a buffer
 /// and perform a callback for each version in order, newest first.
-/// Return errDoneForNow to stop processing and return nil.
+/// Return StorageError::DoneForNow to stop processing and return nil.
 /// Any non-nil error is returned.
 pub fn decodeVersions(buf: &[u8], versions: usize, mut fn_: impl FnMut(usize, &[u8], &[u8]) -> Result<()>) -> Result<()> {
     let mut buf = buf;
@@ -333,7 +333,7 @@ pub fn decodeVersions(buf: &[u8], versions: usize, mut fn_: impl FnMut(usize, &[
         let (tMeta, rest) = msgp::ReadBytesZC(buf)?;
         buf = rest;
         if let Err(err) = fn_(i, tHdr, tMeta) {
-            if err.to_string() == errDoneForNow.to_string() {
+            if err.to_string() == StorageError::DoneForNow.to_string() {
                 return Ok(());
             }
             return Err(err);
@@ -361,7 +361,7 @@ pub fn isIndexedMetaV2(buf: &[u8]) -> Result<(Option<xlMetaBuf>, xlMetaInlineDat
             if got != crc {
                 // Use the storage sentinel so corruption retains its classification
                 // across both local storage and storage RPC.
-                return Err(errFileCorrupt.clone().into());
+                return Err(StorageError::FileCorrupt.into());
             }
             nbuf
         }

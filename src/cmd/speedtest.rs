@@ -321,7 +321,7 @@ pub async fn driveSpeedTest(ctx: impl crate::vendor::context::AsCtx, opts: madmi
 
     let (mut results, err) = drivePerfRun(&ctx, drives, &opts).await;
     for inp in ignoredPaths {
-        results.push(madmin::DrivePerf { Path: inp, Error: errFaultyDisk.to_string(), ..Default::default() });
+        results.push(madmin::DrivePerf { Path: inp, Error: StorageError::FaultyDisk.to_string(), ..Default::default() });
     }
     madmin::DriveSpeedTestResult { Endpoint: endpoint, Version: Version.to_string(), DrivePerf: results, Error: err }
 }

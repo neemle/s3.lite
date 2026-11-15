@@ -68,7 +68,7 @@ impl xlMetaV2 {
             }
         }
 
-        Err(errFileVersionNotFound.clone().into())
+        Err(StorageError::FileVersionNotFound.into())
     }
 
     /// AddVersion adds a new version
@@ -79,7 +79,7 @@ impl xlMetaV2 {
         // single funnel every version write passes through, so rejecting here keeps
         // the poison off disk rather than relying on every reader to cope with it.
         if fi.HasNegativePartSize() {
-            return Err(errFileCorrupt.clone().into());
+            return Err(StorageError::FileCorrupt.into());
         }
 
         if fi.VersionID == "" {
@@ -281,7 +281,7 @@ impl xlMetaV2 {
         let x = self;
         let mut m = m;
         if !m.valid() {
-            return Err(errFileCorrupt.clone().into());
+            return Err(StorageError::FileCorrupt.into());
         }
         m.VersionID = nullVersionID.to_string();
 
@@ -299,7 +299,7 @@ impl xlMetaV2 {
                 Ok(v) => uv = *v.as_bytes(),
                 Err(_) => {
                     storageLogIf(&GlobalContext, Some(&anyhow!("invalid versionID specified {}", versionID)), &[]);
-                    return Err(errFileVersionNotFound.clone().into());
+                    return Err(StorageError::FileVersionNotFound.into());
                 }
             }
         }
@@ -318,7 +318,7 @@ impl xlMetaV2 {
                 // remember the latest free version; will return this FileInfo if no non-free version remain
                 let mut freeVer = xlMetaV2Version::default();
                 if inclFreeVers && !freeFound {
-                    // ignore unmarshalling errors, will return errFileNotFound in that case
+                    // ignore unmarshalling errors, will return StorageError::FileNotFound in that case
                     if freeVer.unmarshalV(x.metaV, &ver.meta).is_ok() {
                         if let Ok(f) = freeVer.ToFileInfo(volume, path, allParts) {
                             freeFi = f;
@@ -360,10 +360,10 @@ impl xlMetaV2 {
                         return Ok(freeFi);
                     }
                 }
-                return Err(errFileNotFound.clone().into());
+                return Err(StorageError::FileNotFound.into());
             }
 
-            return Err(errFileVersionNotFound.clone().into());
+            return Err(StorageError::FileVersionNotFound.into());
         }
         fi.NumVersions = nonFreeVersions;
         Ok(fi)

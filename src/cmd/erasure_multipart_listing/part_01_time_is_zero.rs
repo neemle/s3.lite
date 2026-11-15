@@ -116,7 +116,7 @@ impl multipartScan {
         let entries = disk.ListDir(&self.ctx, bucket.to_string(), StoragePath::new(sysMetaMultipartBucket.to_string(), dir.to_string()), remaining as isize + 1).await;
         let entries = match entries {
             Err(err) => {
-                if errors::Is(&err, &errFileNotFound) {
+                if s3lite_errkit::has(&err, &StorageError::FileNotFound) {
                     return Ok(Vec::new());
                 }
                 return Err(err);

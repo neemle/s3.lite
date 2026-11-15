@@ -48,7 +48,7 @@ pub async fn getLocalDisksToHeal() -> Endpoints {
     for disk in localDrives.iter().flatten() {
         let res = disk.DiskInfo(&Context::default(), DiskInfoOptions::default()).await;
         if let Err(err) = res {
-            if err.chain().any(|e| e.to_string() == errUnformattedDisk.to_string()) {
+            if err.chain().any(|e| e.to_string() == StorageError::UnformattedDisk.to_string()) {
                 disksToHeal.push(disk.Endpoint());
                 continue;
             }
@@ -80,11 +80,11 @@ pub async fn healFreshDisk(ctx: &Context, z: &erasureServerPools, endpoint: Endp
     let disk = disk.unwrap();
 
     if let Err(err) = disk.DiskInfo(ctx, DiskInfoOptions::default()).await {
-        if err.chain().any(|e| e.to_string() == errDriveIsRoot.to_string()) {
+        if err.chain().any(|e| e.to_string() == StorageError::DriveIsRoot.to_string()) {
             // This is a root drive, ignore and move on
             return Ok(());
         }
-        if !err.chain().any(|e| e.to_string() == errUnformattedDisk.to_string()) {
+        if !err.chain().any(|e| e.to_string() == StorageError::UnformattedDisk.to_string()) {
             return Err(err);
         }
     }
@@ -108,7 +108,7 @@ pub async fn healFreshDisk(ctx: &Context, z: &erasureServerPools, endpoint: Endp
             // A healing tracker may be deleted if another disk in the
             // same erasure set with same healing-id successfully finished
             // healing.
-            if err.chain().any(|e| e.to_string() == errFileNotFound.to_string()) {
+            if err.chain().any(|e| e.to_string() == StorageError::FileNotFound.to_string()) {
                 return Ok(());
             }
             healingLogIf(ctx, anyhow!("Unable to load healing tracker on '{}': {}, re-initializing..", disk, err), &[]);
@@ -210,7 +210,7 @@ pub async fn healFreshDisk(ctx: &Context, z: &erasureServerPools, endpoint: Endp
         let mut t = match loadHealingTracker(ctx, disk.clone()).await {
             Ok(t) => t,
             Err(err) => {
-                if !err.chain().any(|e| e.to_string() == errFileNotFound.to_string()) {
+                if !err.chain().any(|e| e.to_string() == StorageError::FileNotFound.to_string()) {
                     healingLogIf(ctx, err, &[]);
                 }
                 continue;

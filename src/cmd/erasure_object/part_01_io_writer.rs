@@ -109,7 +109,7 @@ pub static objectOpIgnoredErrs: std::sync::LazyLock<IgnoredErrsList> = std::sync
         let b: &'static Error = Box::leak(Box::new(OwnedErr(&e)));
         v.push(b);
     }
-    let extra: [Error; 3] = [errDiskAccessDenied.clone_err(), errUnformattedDisk.clone_err(), errDiskOngoingReq.clone_err()];
+    let extra: [Error; 3] = [anyhow::Error::new(StorageError::DiskAccessDenied), anyhow::Error::new(StorageError::UnformattedDisk), anyhow::Error::new(StorageError::DiskOngoingReq)];
     for e in extra {
         let b: &'static Error = Box::leak(Box::new(e));
         v.push(b);
@@ -177,9 +177,9 @@ impl erasureObjects {
                         let derr = self.deleteIfDangling(srcBucket, srcObject, &metaArr, &errs, None, &srcOpts).await;
                         if derr.is_ok() {
                             if srcOpts.VersionID != "" {
-                                err = errFileVersionNotFound.clone_err();
+                                err = anyhow::Error::new(StorageError::FileVersionNotFound);
                             } else {
-                                err = errFileNotFound.clone_err();
+                                err = anyhow::Error::new(StorageError::FileNotFound);
                             }
                         }
                     }
@@ -197,7 +197,7 @@ impl erasureObjects {
             };
             if fi.Deleted {
                 if srcOpts.VersionID == "" {
-                    return Err(toObjectErr(errFileNotFound.clone_err(), &[srcBucket, srcObject]));
+                    return Err(toObjectErr(anyhow::Error::new(StorageError::FileNotFound), &[srcBucket, srcObject]));
                 }
                 // TODO(port): Go returns both the ObjectInfo and the error here
                 return Err(toObjectErr(errMethodNotAllowed.clone_err(), &[srcBucket, srcObject]));
@@ -359,7 +359,7 @@ impl erasureObjects {
             if objInfo.DeleteMarker {
                 if opts.VersionID == "" {
                     // Go also returns &GetObjectReader{ObjInfo: objInfo}: the info rides on the error
-                    return Err(withObjectInfo(objInfo.clone(), toObjectErr(errFileNotFound.clone_err(), &[bucket, object])));
+                    return Err(withObjectInfo(objInfo.clone(), toObjectErr(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object])));
                 }
                 // Make sure to return object info to provide extra information.
                 return Err(withObjectInfo(objInfo.clone(), toObjectErr(errMethodNotAllowed.clone_err(), &[bucket, object])));

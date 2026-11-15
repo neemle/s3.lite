@@ -50,9 +50,9 @@ impl erasureObjects {
         // This allows to quickly check if all is ok or all are missing.
         let (_, errs) = readAllFileInfo(&healCtx, &storageDisks, "", bucket, object, &versionID, false, false).await;
         if isAllNotFound(&errs) {
-            let mut err: Error = errFileNotFound.clone().into();
+            let mut err: Error = StorageError::FileNotFound.into();
             if versionID != "" {
-                err = errFileVersionNotFound.clone().into();
+                err = StorageError::FileVersionNotFound.into();
             }
             // Nothing to do, file is already gone.
             return (self.defaultHealResult(&FileInfo::default(), &storageDisks, &storageEndpoints,
@@ -61,7 +61,7 @@ impl erasureObjects {
 
         // Heal the object.
         let (mut hr, mut err) = self.healObject(&healCtx, bucket, object, &versionID, opts.clone()).await;
-        if err.as_ref().map_or(false, |e| errors::Is(e, &errFileCorrupt)) && opts.ScanMode != madmin::HealDeepScan {
+        if err.as_ref().map_or(false, |e| s3lite_errkit::has(e, &StorageError::FileCorrupt)) && opts.ScanMode != madmin::HealDeepScan {
             // Instead of returning an error when a bitrot error is detected
             // during a normal heal scan, heal again with bitrot flag enabled.
             opts.ScanMode = madmin::HealDeepScan;

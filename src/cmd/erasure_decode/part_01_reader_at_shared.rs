@@ -150,11 +150,11 @@ impl parallelReader {
                         let _ = readTriggerCh_tx.send(true);
                     }
                     Some(Err(err)) => {
-                        if errors::Is(&err, &errFileNotFound) {
+                        if s3lite_errkit::has(&err, &StorageError::FileNotFound) {
                             missingPartsHeal = 1;
-                        } else if errors::Is(&err, &errFileCorrupt) {
+                        } else if s3lite_errkit::has(&err, &StorageError::FileCorrupt) {
                             bitrotHeal = 1;
-                        } else if errors::Is(&err, &errDiskNotFound) {
+                        } else if s3lite_errkit::has(&err, &StorageError::DiskNotFound) {
                             disksNotFound += 1;
                         }
 
@@ -250,9 +250,9 @@ impl parallelReader {
         if self.canDecode(&newBuf) {
             self.offset += self.shardSize;
             if missingPartsHeal == 1 {
-                return (newBuf, Some(errFileNotFound.clone().into()));
+                return (newBuf, Some(StorageError::FileNotFound.into()));
             } else if bitrotHeal == 1 {
-                return (newBuf, Some(errFileCorrupt.clone().into()));
+                return (newBuf, Some(StorageError::FileCorrupt.into()));
             }
             return (newBuf, None);
         }

@@ -44,7 +44,7 @@ impl xlStorage {
         match s.readAllData(ctx, volume, &volumeDir, &pathJoin(&[&filePath, xlStorageFormatFile])).await {
             Ok(b) => buf = b,
             Err(err) => {
-                if !errors::Is(&err, &errFileNotFound) {
+                if !s3lite_errkit::has(&err, &StorageError::FileNotFound) {
                     return Err(err);
                 }
                 buf = Vec::new();
@@ -62,8 +62,8 @@ impl xlStorage {
                     match s.ReadAll(ctx, volume, &pathJoin(&[path, xlStorageFormatFileV1])).await {
                         Ok(b) => buf = b,
                         Err(err) => {
-                            if errors::Is(&err, &errFileNotFound) && fi.VersionID != "" {
-                                return Err(errFileVersionNotFound.into());
+                            if s3lite_errkit::has(&err, &StorageError::FileNotFound) && fi.VersionID != "" {
+                                return Err(StorageError::FileVersionNotFound.into());
                             }
                             return Err(err);
                         }
@@ -75,9 +75,9 @@ impl xlStorage {
 
         if buf.len() == 0 {
             if fi.VersionID != "" {
-                return Err(errFileVersionNotFound.into());
+                return Err(StorageError::FileVersionNotFound.into());
             }
-            return Err(errFileNotFound.into());
+            return Err(StorageError::FileNotFound.into());
         }
 
         if legacyJSON {
@@ -110,7 +110,7 @@ impl xlStorage {
             let filePath = pathJoin(&[&volumeDir, path, &dataDir]);
             checkPathLength(&filePath)?;
             if let Err(err) = s.moveToTrash(&filePath, true, false).await {
-                if !errors::Is(&err, &errFileNotFound) {
+                if !s3lite_errkit::has(&err, &StorageError::FileNotFound) {
                     return Err(err);
                 }
             }
@@ -148,8 +148,8 @@ impl xlStorage {
         let buf = match s.ReadAll(ctx, volume, &pathJoin(&[path, xlStorageFormatFile])).await {
             Ok(b) => b,
             Err(err) => {
-                if errors::Is(&err, &errFileNotFound) && fi.VersionID != "" {
-                    return Err(errFileVersionNotFound.into());
+                if s3lite_errkit::has(&err, &StorageError::FileNotFound) && fi.VersionID != "" {
+                    return Err(StorageError::FileVersionNotFound.into());
                 }
                 return Err(err);
             }
@@ -157,7 +157,7 @@ impl xlStorage {
         // defer metaDataPoolPut(buf)
 
         if !isXL2V1Format(&buf) {
-            return Err(errFileVersionNotFound.into());
+            return Err(StorageError::FileVersionNotFound.into());
         }
 
         let mut xlMeta = xlMetaV2::default();
@@ -184,7 +184,7 @@ impl xlStorage {
                 if !skipAccessChecks(origvolume) {
                     // Stat a volume entry.
                     if let Err(err) = Access(&origvolumeDir) {
-                        return Err(convertAccessError(err, errVolumeAccessDenied.into()));
+                        return Err(convertAccessError(err, StorageError::VolumeAccessDenied.into()));
                     }
                 }
             }
@@ -205,7 +205,7 @@ impl xlStorage {
         let mut buf: Vec<u8> = match s.ReadAll(ctx, volume, &pathJoin(&[path, xlStorageFormatFile])).await {
             Ok(b) => b,
             Err(err) => {
-                if !errors::Is(&err, &errFileNotFound) {
+                if !s3lite_errkit::has(&err, &StorageError::FileNotFound) {
                     return Err(err);
                 }
                 Vec::new()
@@ -247,8 +247,8 @@ impl xlStorage {
         };
         if !legacy {
             // if its not a legacy backend then this function is
-            // a no-op always returns errFileNotFound
-            return Err(errFileNotFound.into());
+            // a no-op always returns StorageError::FileNotFound
+            return Err(StorageError::FileNotFound.into());
         }
 
         // Validate file path length, before reading.
@@ -262,17 +262,17 @@ impl xlStorage {
         let err: Result<()> = (|| {
             if let Err(err) = Rename(&srcFilePath, &dstFilePath) {
                 if isSysErrNotDir(&err) {
-                    return Err(errFileNotFound.into());
+                    return Err(StorageError::FileNotFound.into());
                 } else if isSysErrPathNotFound(&err) {
-                    return Err(errFileNotFound.into());
+                    return Err(StorageError::FileNotFound.into());
                 } else if isSysErrCrossDevice(&err) {
-                    return Err(anyhow!("{} ({})->({})", errCrossDeviceLink, srcFilePath, dstFilePath));
+                    return Err(anyhow!("{} ({})->({})", StorageError::CrossDeviceLink, srcFilePath, dstFilePath));
                 } else if osIsNotExist(&err) {
-                    return Err(errFileNotFound.into());
+                    return Err(StorageError::FileNotFound.into());
                 } else if osIsExist(&err) {
                     // This is returned only when destination is a directory and we
                     // are attempting a rename from file to directory.
-                    return Err(errIsNotRegular.into());
+                    return Err(StorageError::IsNotRegular.into());
                 } else {
                     return Err(err);
                 }
@@ -290,7 +290,7 @@ impl xlStorage {
     pub fn readRaw(&self, ctx: &Context, volume: &str, volumeDir: &str, filePath: &str, readData: bool) -> Result<(Vec<u8>, time::Time)> {
         let s = self;
         if filePath == "" {
-            return Err(errFileNotFound.into());
+            return Err(StorageError::FileNotFound.into());
         }
 
         let xlPath = pathJoin(&[filePath, xlStorageFormatFile]);
@@ -304,7 +304,7 @@ impl xlStorage {
                     if !skipAccessChecks(volume) {
                         if let Err(aerr) = Access(volumeDir) {
                             if osIsNotExist(&aerr) {
-                                return Err(errVolumeNotFound.into());
+                                return Err(StorageError::VolumeNotFound.into());
                             }
                         }
                     }
@@ -320,7 +320,7 @@ impl xlStorage {
         };
 
         if let Err(err) = &r {
-            if errors::Is(err, &errFileNotFound) && legacy {
+            if s3lite_errkit::has(err, &StorageError::FileNotFound) && legacy {
                 r = s.readAllDataWithDMTime(ctx, volume, volumeDir, &pathJoin(&[filePath, xlStorageFormatFileV1]));
                 if let Err(e) = r {
                     return Err(e);
@@ -333,7 +333,7 @@ impl xlStorage {
             Err(e) => return Err(e),
         };
         if buf.len() == 0 {
-            return Err(errFileNotFound.into());
+            return Err(StorageError::FileNotFound.into());
         }
 
         Ok((buf, dmTime))

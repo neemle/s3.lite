@@ -57,7 +57,7 @@ impl erasureObjects {
 
     // checkUploadIDExists - verify if a given uploadID exists and is valid.
     pub async fn checkUploadIDExists(&self, bucket: &str, object: &str, uploadID: &str, write: bool) -> Result<(FileInfo, Vec<FileInfo>)> {
-        // defer: map errFileNotFound -> errUploadIDNotFound
+        // defer: map StorageError::FileNotFound -> errUploadIDNotFound
         let res: Result<(FileInfo, Vec<FileInfo>)> = async {
             let uploadIDPath = self.getUploadIDDir(bucket, object, uploadID);
 
@@ -99,7 +99,7 @@ impl erasureObjects {
             Ok((fi, partsMetadata))
         }.await;
         match res {
-            Err(e) if crate::vendor::errors::Is(&e, &errFileNotFound) => Err(errUploadIDNotFound.clone_err()),
+            Err(e) if s3lite_errkit::has(&e, &StorageError::FileNotFound) => Err(errUploadIDNotFound.clone_err()),
             r => r,
         }
     }

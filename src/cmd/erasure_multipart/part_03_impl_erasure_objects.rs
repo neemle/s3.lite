@@ -53,10 +53,10 @@ impl erasureObjects {
                     uploadIDs = v;
                 }
                 Err(err) => {
-                    if crate::vendor::errors::Is(&err, &errDiskNotFound) {
+                    if s3lite_errkit::has(&err, &StorageError::DiskNotFound) {
                         continue;
                     }
-                    if crate::vendor::errors::Is(&err, &errFileNotFound) {
+                    if s3lite_errkit::has(&err, &StorageError::FileNotFound) {
                         return Ok(result);
                     }
                     return Err(toObjectErr(err, &[bucket, object]));
@@ -335,7 +335,7 @@ impl erasureObjects {
             let optsMeta = optsMeta.to_vec();
             g.Go(async move {
                 let Some(disk) = disk else {
-                    return Err(errDiskNotFound.clone_err());
+                    return Err(anyhow::Error::new(StorageError::DiskNotFound));
                 };
                 disk.RenamePart(&GlobalContext, RenameMove { src: StoragePath::new(srcBucket, srcEntry), dst: StoragePath::new(dstBucket, dstEntry) }, optsMeta, skipParent).await
             }, index);

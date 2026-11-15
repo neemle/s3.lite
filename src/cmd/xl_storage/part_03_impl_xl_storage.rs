@@ -130,7 +130,7 @@ impl xlStorage {
             if !item.Path.ends_with(&(SlashSeparator.to_string() + xlStorageFormatFile)) &&
                 !item.Path.ends_with(&(SlashSeparator.to_string() + xlStorageFormatFileV1)) {
                 // if no xl.meta/xl.json found, skip the file.
-                return Err(errSkipFile.into());
+                return Err(StorageError::SkipFile.into());
             }
             let stopFn = globalScannerMetrics.log(scannerMetricScanObject, &[&s.drivePath, &pathJoin(&[&item.bucket, &item.objectPath()])]);
             let mut res: HashMap<String, String> = HashMap::with_capacity(8);
@@ -150,7 +150,7 @@ impl xlStorage {
             res.borrow_mut().insert("metasize".to_string(), (buf.len() as i64).to_string());
             if let Some(err) = rerr {
                 res.borrow_mut().insert("err".to_string(), err.to_string());
-                return Err(errSkipFile.into());
+                return Err(StorageError::SkipFile.into());
             }
 
             // Remove filename which is the meta file.
@@ -162,7 +162,7 @@ impl xlStorage {
                 Ok(f) => f,
                 Err(err) => {
                     res.borrow_mut().insert("err".to_string(), err.to_string());
-                    return Err(errSkipFile.into());
+                    return Err(StorageError::SkipFile.into());
                 }
             };
 
@@ -259,10 +259,10 @@ impl xlStorage {
                 }
             }
             if !objPresent.load(Ordering::SeqCst) {
-                // we return errIgnoreFileContrib to signal this function's
+                // we return StorageError::IgnoreFileContrib to signal this function's
                 // callers to skip this object's contribution towards
                 // usage.
-                return Err(errIgnoreFileContrib.into());
+                return Err(StorageError::IgnoreFileContrib.into());
             }
             Ok(sizeS)
         });
@@ -347,7 +347,7 @@ impl xlStorage {
     pub fn getVolDir(&self, volume: &str) -> Result<String> {
         let s = self;
         if volume == "" || volume == "." || volume == ".." {
-            return Err(errVolumeNotFound.into());
+            return Err(StorageError::VolumeNotFound.into());
         }
         // Reject traversal smuggled inside the volume name itself, e.g. "../" or
         // "..\", which the equality checks above do not catch.
@@ -363,7 +363,7 @@ impl xlStorage {
         // (MakeBucket/HeadBucket/DeleteBucket/HealBucket), which drive
         // MakeVol/StatVol/DeleteVol straight off globalLocalDrivesMap.
         if hasBadPathComponent(volume) {
-            return Err(errVolumeNotFound.into());
+            return Err(StorageError::VolumeNotFound.into());
         }
         let volumeDir = pathJoin(&[&s.drivePath, volume]);
         Ok(volumeDir)

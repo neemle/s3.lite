@@ -252,7 +252,7 @@ impl adminAPIHandlers {
 
             let mut err = o.GetRawData(&ctx, &volume, &file, &mut rawDataFn).await;
             if let Err(e) = &err {
-                if errors::Is(e, &errFileNotFound) {
+                if s3lite_errkit::has(e, &StorageError::FileNotFound) {
                     // addErr("GetRawData: No files matched the given pattern")
                     addErrMsg = Some("GetRawData: No files matched the given pattern".to_string());
                     break 'body;
@@ -266,7 +266,7 @@ impl adminAPIHandlers {
                 err = o.GetRawData(&ctx, sysMetaBucket, formatConfigFile, &mut rawDataFn).await;
             }
             if let Err(e) = &err {
-                if !errors::Is(e, &errFileNotFound) {
+                if !s3lite_errkit::has(e, &StorageError::FileNotFound) {
                     adminLogIf(&ctx, e, &[]);
                 }
             }

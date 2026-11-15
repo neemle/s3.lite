@@ -272,7 +272,7 @@ pub fn formatErasureMigrateV2ToV3(data: &[u8], export: &str, version: &str) -> R
     if let Err(err) = renameAll(&pathJoin(&[export, sysMetaMultipartBucket]),
         &tmpOld, export)
     {
-        if err.to_string() != errFileNotFound.to_string() {
+        if err.to_string() != StorageError::FileNotFound.to_string() {
             bootLogIf(&GlobalContext, &anyhow!("unable to rename ({} -> {}) {}, drive may be faulty please investigate",
                 pathJoin(&[export, sysMetaMultipartBucket]),
                 tmpOld,
@@ -310,12 +310,12 @@ pub fn countErrs(errs: &[Option<Error>], err: Option<&dyn crate::vendor::errors:
 
 // Does all errors indicate we need to initialize all disks?.
 pub fn shouldInitErasureDisks(errs: &[Option<Error>]) -> bool {
-    countErrs(errs, Some(&errUnformattedDisk)) == errs.len()
+    countErrs(errs, Some(&StorageError::UnformattedDisk)) == errs.len()
 }
 
 // Check if unformatted disks are equal to 50%+1 of all the drives.
 pub fn quorumUnformattedDisks(errs: &[Option<Error>]) -> bool {
-    countErrs(errs, Some(&errUnformattedDisk)) >= (errs.len() / 2) + 1
+    countErrs(errs, Some(&StorageError::UnformattedDisk)) >= (errs.len() / 2) + 1
 }
 
 // loadFormatErasureAll - load all format config from all input disks in parallel.
@@ -326,7 +326,7 @@ pub async fn loadFormatErasureAll(storageDisks: &[Option<Arc<dyn StorageAPI>>], 
         let disk = storageDisks[index].clone();
         async move {
             let disk = match disk {
-                None => return (None, Some(errDiskNotFound.clone().into())),
+                None => return (None, Some(StorageError::DiskNotFound.into())),
                 Some(d) => d,
             };
             let format = match loadFormatErasure(&disk, heal).await {
@@ -357,7 +357,7 @@ pub async fn loadFormatErasureAll(storageDisks: &[Option<Arc<dyn StorageAPI>>], 
 
 pub async fn saveFormatErasure(disk: Option<&Arc<dyn StorageAPI>>, format: Option<&formatErasureV3>, healID: &str) -> Result<()> {
     if disk.is_none() || format.is_none() {
-        return Err(errDiskNotFound.clone().into());
+        return Err(StorageError::DiskNotFound.into());
     }
     let disk = disk.unwrap();
     let format = format.unwrap();

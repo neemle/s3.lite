@@ -36,12 +36,12 @@ pub fn checkDiskFatalErrs(errs: &[Option<anyhow::Error>]) -> Option<anyhow::Erro
             }
         };
     }
-    chk!(errUnsupportedDisk);
-    chk!(errDiskAccessDenied);
-    chk!(errFileAccessDenied);
-    chk!(errDiskNotDir);
-    chk!(errFaultyDisk);
-    chk!(errXLBackend);
+    chk!(StorageError::UnsupportedDisk);
+    chk!(StorageError::DiskAccessDenied);
+    chk!(StorageError::FileAccessDenied);
+    chk!(StorageError::DiskNotDir);
+    chk!(StorageError::FaultyDisk);
+    chk!(StorageError::XLBackend);
 
     None
 }
@@ -54,9 +54,9 @@ pub fn checkDiskFatalErrs(errs: &[Option<anyhow::Error>]) -> Option<anyhow::Erro
 // now, need to revisit the overall erroring structure here.
 // Do not like it :-(
 pub fn logFatalErrs(err: &anyhow::Error, endpoint: &Endpoint, exit: bool) {
-    if storageErrorsIs(err, &errXLBackend) {
+    if storageErrorsIs(err, &StorageError::XLBackend) {
         logger::Fatal(&anyhow::Error::from(config::ErrInvalidXLValue(Some(err))), "Unable to initialize backend", &[]);
-    } else if storageErrorsIs(err, &errUnsupportedDisk) {
+    } else if storageErrorsIs(err, &StorageError::UnsupportedDisk) {
         let hint: String;
         if (!endpoint.URL.Path.is_empty() || !endpoint.URL.Host.is_empty()) {
             hint = format!(
@@ -67,7 +67,7 @@ pub fn logFatalErrs(err: &anyhow::Error, endpoint: &Endpoint, exit: bool) {
             hint = "Drives do not support O_DIRECT flags, s3.lite erasure coding requires filesystems with O_DIRECT support".to_string();
         }
         logger::Fatal(&anyhow::Error::from(config::ErrUnsupportedBackend(Some(err)).Hint(hint.clone())), "Unable to initialize backend", &[]);
-    } else if storageErrorsIs(err, &errDiskNotDir) {
+    } else if storageErrorsIs(err, &StorageError::DiskNotDir) {
         let hint: String;
         if (!endpoint.URL.Path.is_empty() || !endpoint.URL.Host.is_empty()) {
             hint = format!("Drive '{}' is not a directory, s3.lite erasure coding needs a directory", endpoint.Path);
@@ -75,7 +75,7 @@ pub fn logFatalErrs(err: &anyhow::Error, endpoint: &Endpoint, exit: bool) {
             hint = "Drives are not directories, s3.lite erasure coding needs directories".to_string();
         }
         logger::Fatal(&anyhow::Error::from(config::ErrUnableToWriteInBackend(Some(err)).Hint(hint.clone())), "Unable to initialize backend", &[]);
-    } else if storageErrorsIs(err, &errDiskAccessDenied) {
+    } else if storageErrorsIs(err, &StorageError::DiskAccessDenied) {
         // Show a descriptive error with a hint about how to fix it.
         // TODO(port): os/user.Current() -> environment lookup
         let username: String = match std::env::var("USER").or_else(|_| std::env::var("USERNAME")) {
@@ -99,7 +99,7 @@ pub fn logFatalErrs(err: &anyhow::Error, endpoint: &Endpoint, exit: bool) {
         } else {
             logger::Fatal(&anyhow::Error::from(config::ErrUnableToWriteInBackend(Some(err)).Hint(hint.clone())), "Unable to initialize backend", &[]);
         }
-    } else if storageErrorsIs(err, &errFaultyDisk) {
+    } else if storageErrorsIs(err, &StorageError::FaultyDisk) {
         if !exit {
             storageLogOnceIf(
                 &GlobalContext,
@@ -109,7 +109,7 @@ pub fn logFatalErrs(err: &anyhow::Error, endpoint: &Endpoint, exit: bool) {
         } else {
             logger::Fatal(err, "Unable to initialize backend", &[]);
         }
-    } else if storageErrorsIs(err, &errDiskFull) {
+    } else if storageErrorsIs(err, &StorageError::DiskFull) {
         if !exit {
             storageLogOnceIf(
                 &GlobalContext,
@@ -119,7 +119,7 @@ pub fn logFatalErrs(err: &anyhow::Error, endpoint: &Endpoint, exit: bool) {
         } else {
             logger::Fatal(err, "Unable to initialize backend", &[]);
         }
-    } else if storageErrorsIs(err, &errInconsistentDisk) {
+    } else if storageErrorsIs(err, &StorageError::InconsistentDisk) {
         if exit {
             logger::Fatal(err, "Unable to initialize backend", &[]);
         }
@@ -383,7 +383,7 @@ pub fn registerStorageRESTHandlers(router: &mut mux::Router, endpointServerPools
                 if let Err(err) = &xl {
                     // if supported errors don't fail, we proceed to
                     // printing message and moving forward.
-                    // TODO(compile): Go also decorates errDriveIsRoot with xl.major/xl.minor; newXLStorage returns no xl on error here.
+                    // TODO(compile): Go also decorates StorageError::DriveIsRoot with xl.major/xl.minor; newXLStorage returns no xl on error here.
                     logFatalErrs(err, &endpoint, false);
                     return false;
                 }

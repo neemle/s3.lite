@@ -310,7 +310,7 @@ impl listPathOptions {
                 tmp = t;
             }
             if tmp.First == "" && tmp.Last == "" && tmp.EOS {
-                return (0, Some(errFileNotFound.clone_err()));
+                return (0, Some(anyhow::Error::new(StorageError::FileNotFound)));
             }
             if tmp.First >= search {
                 o.debugln(&[&"First >= search", v]);

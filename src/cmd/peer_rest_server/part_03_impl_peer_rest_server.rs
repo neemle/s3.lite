@@ -299,7 +299,7 @@ pub async fn waitingDrivesNode() -> HashMap<String, madmin::DiskMetrics> {
         let drive = match drive {
             Some(d) => d,
             None => {
-                errs[i] = Some(errDiskNotFound.clone_err());
+                errs[i] = Some(anyhow::Error::new(StorageError::DiskNotFound));
                 continue;
             }
         };
@@ -314,7 +314,7 @@ pub async fn waitingDrivesNode() -> HashMap<String, madmin::DiskMetrics> {
     }
     let mut infoMaps: HashMap<String, madmin::DiskMetrics> = HashMap::new();
     for i in 0..infos.len() {
-        if infos[i].Metrics.TotalWaiting >= 1 && errs[i].as_ref().map_or(false, |e| errors::Is(e, &errFaultyDisk)) {
+        if infos[i].Metrics.TotalWaiting >= 1 && errs[i].as_ref().map_or(false, |e| s3lite_errkit::has(e, &StorageError::FaultyDisk)) {
             infoMaps.insert(infos[i].Endpoint.clone(), madmin::DiskMetrics {
                 TotalWaiting: infos[i].Metrics.TotalWaiting,
                 ..Default::default()

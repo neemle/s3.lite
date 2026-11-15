@@ -255,7 +255,7 @@ pub fn configRetriableErrors(err: Option<&Error>) -> bool {
     //    version is needed, migration is needed etc.
 
     // One of these retriable errors shall be retried.
-    logger::errors_Is_msg(err, &errDiskNotFound.to_string()) ||
+    logger::errors_Is_msg(err, &StorageError::DiskNotFound.to_string()) ||
         logger::errors_Is_msg(err, &errConfigNotFound.to_string()) ||
         logger::errors_Is_msg(err, "context deadline exceeded") ||
         logger::errors_Is_msg(err, &errErasureWriteQuorum.to_string()) ||

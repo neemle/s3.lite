@@ -5066,6 +5066,7 @@ dependencies = [
  "s3lite-config",
  "s3lite-crypto",
  "s3lite-dsync",
+ "s3lite-errkit",
  "s3lite-etcd",
  "s3lite-gostd",
  "s3lite-hash",
@@ -5263,6 +5264,14 @@ dependencies = [
  "serde_json",
  "tokio",
  "tokio-util",
+]
+
+[[package]]
+name = "s3lite-errkit"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "thiserror 1.0.69",
 ]
 
 [[package]]

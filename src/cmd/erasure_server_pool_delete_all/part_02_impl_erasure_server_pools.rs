@@ -252,14 +252,14 @@ impl erasureObjects {
         }
         for i in 0..disks.len() {
             if let Some(e) = &errs[i] {
-                if errors::Is(e, &errFileNotFound) || errors::Is(e, &errVolumeNotFound) {
+                if s3lite_errkit::has(e, &StorageError::FileNotFound) || s3lite_errkit::has(e, &StorageError::VolumeNotFound) {
                     continue;
                 }
                 return Err(errDeleteAllHistoryUnavailable.clone_err());
             }
             let mut xl = xlMetaV2::default();
             if let Err(err) = xl.LoadOrConvert(raws[i].Buf.as_deref().unwrap_or_default()) {
-                if errors::Is(&err, &errFileCorrupt) {
+                if s3lite_errkit::has(&err, &StorageError::FileCorrupt) {
                     // The purge remains refused. Heal each approved version explicitly,
                     // including a noncurrent null version, before a later attempt retries.
                     for (id, _) in ids {
@@ -336,12 +336,12 @@ impl erasureObjects {
                 let fi = &fi;
                 async move {
                     if disks[index].is_none() {
-                        return Some(errDiskNotFound.clone_err());
+                        return Some(anyhow::Error::new(StorageError::DiskNotFound));
                     }
                     match disks[index].as_ref().unwrap().DeleteVersion(ctx, StoragePath::new(bucket.to_string(), object.to_string()), fi.clone(), DeleteVersionOpts { forceDelMarker: false, opts: DeleteOptions::default() }).await {
                         Ok(_) => None,
                         Err(err) => {
-                            if errors::Is(&err, &errFileNotFound) || errors::Is(&err, &errFileVersionNotFound) {
+                            if s3lite_errkit::has(&err, &StorageError::FileNotFound) || s3lite_errkit::has(&err, &StorageError::FileVersionNotFound) {
                                 return None;
                             }
                             Some(err)

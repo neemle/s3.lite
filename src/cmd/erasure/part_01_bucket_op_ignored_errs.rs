@@ -17,15 +17,15 @@ use super::*;
 // list all errors that can be ignore in a bucket operation.
 pub static bucketOpIgnoredErrs: Lazy<Vec<Error>> = Lazy::new(|| {
     let mut v: Vec<Error> = baseIgnoredErrs.iter().map(|e| e.clone().into()).collect();
-    v.push(errDiskAccessDenied.clone().into());
-    v.push(errUnformattedDisk.clone().into());
+    v.push(StorageError::DiskAccessDenied.into());
+    v.push(StorageError::UnformattedDisk.into());
     v
 });
 
 // list all errors that can be ignored in a bucket metadata operation.
 pub static bucketMetadataOpIgnoredErrs: Lazy<Vec<Error>> = Lazy::new(|| {
     let mut v: Vec<Error> = bucketOpIgnoredErrs.iter().map(|e| crate::vendor::errors::IntoOwnedErr::into_owned_err(e)).collect();
-    v.push(errVolumeNotFound.clone().into());
+    v.push(StorageError::VolumeNotFound.into());
     v
 });
 
@@ -116,22 +116,22 @@ impl erasureObjects {
 pub fn diskErrToDriveState(err: Option<&Error>) -> String {
     let state: String;
     match err {
-        Some(e) if errors::Is(e, &errDiskNotFound) || errors::Is(e, &context::DeadlineExceeded) => {
+        Some(e) if s3lite_errkit::has(e, &StorageError::DiskNotFound) || errors::Is(e, &context::DeadlineExceeded) => {
             state = madmin::DriveStateOffline.to_string();
         }
-        Some(e) if errors::Is(e, &errCorruptedFormat) || errors::Is(e, &errCorruptedBackend) => {
+        Some(e) if s3lite_errkit::has(e, &StorageError::CorruptedFormat) || s3lite_errkit::has(e, &StorageError::CorruptedBackend) => {
             state = madmin::DriveStateCorrupt.to_string();
         }
-        Some(e) if errors::Is(e, &errUnformattedDisk) => {
+        Some(e) if s3lite_errkit::has(e, &StorageError::UnformattedDisk) => {
             state = madmin::DriveStateUnformatted.to_string();
         }
-        Some(e) if errors::Is(e, &errDiskAccessDenied) => {
+        Some(e) if s3lite_errkit::has(e, &StorageError::DiskAccessDenied) => {
             state = madmin::DriveStatePermission.to_string();
         }
-        Some(e) if errors::Is(e, &errFaultyDisk) => {
+        Some(e) if s3lite_errkit::has(e, &StorageError::FaultyDisk) => {
             state = madmin::DriveStateFaulty.to_string();
         }
-        Some(e) if errors::Is(e, &errDriveIsRoot) => {
+        Some(e) if s3lite_errkit::has(e, &StorageError::DriveIsRoot) => {
             state = madmin::DriveStateRootMount.to_string();
         }
         None => {
@@ -214,7 +214,7 @@ pub async fn getDisksInfo(disks: &[Option<Arc<dyn StorageAPI>>], endpoints: &[En
                 ..Default::default()
             };
             if disk.is_none() { // disks[index] == OfflineDisk
-                di.State = diskErrToDriveState(Some(&errDiskNotFound.clone().into()));
+                di.State = diskErrToDriveState(Some(&StorageError::DiskNotFound.into()));
                 return di;
             }
             let disk = disk.unwrap();

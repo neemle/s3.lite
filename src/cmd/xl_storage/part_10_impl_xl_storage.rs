@@ -35,13 +35,13 @@ impl xlStorage {
             if !skipAccessChecks(srcVolume) {
                 // Stat a volume entry.
                 if let Err(err) = Access(&srcVolumeDir) {
-                    return Err(convertAccessError(err, errVolumeAccessDenied.into()));
+                    return Err(convertAccessError(err, StorageError::VolumeAccessDenied.into()));
                 }
             }
 
             if !skipAccessChecks(dstVolume) {
                 if let Err(err) = Access(&dstVolumeDir) {
-                    return Err(convertAccessError(err, errVolumeAccessDenied.into()));
+                    return Err(convertAccessError(err, StorageError::VolumeAccessDenied.into()));
                 }
             }
 
@@ -82,16 +82,16 @@ impl xlStorage {
                     if isSysErrNotDir(&err) && std::env::consts::OS != globalWindowsOSName {
                         // NOTE: On windows the error happens at
                         // next line and returns appropriate error.
-                        return Err(errFileAccessDenied.into());
+                        return Err(StorageError::FileAccessDenied.into());
                     }
                     if !osIsNotExist(&err) {
                         return Err(osErrToFileErr(Some(err)).unwrap());
                     }
                     if formatLegacy {
-                        // errFileNotFound comes here.
+                        // StorageError::FileNotFound comes here.
                         match s.renameLegacyMetadata(&dstVolumeDir, dstPath) {
                             Err(e) => {
-                                if !errors::Is(&e, &errFileNotFound) {
+                                if !s3lite_errkit::has(&e, &StorageError::FileNotFound) {
                                     return Err(e);
                                 }
                             }
@@ -151,7 +151,7 @@ impl xlStorage {
                     let entries = match readDir(&currentDataPath) {
                         Ok(e) => e,
                         Err(err) => {
-                            if !errors::Is(&err, &errFileNotFound) {
+                            if !s3lite_errkit::has(&err, &StorageError::FileNotFound) {
                                 return Err(osErrToFileErr(Some(err)).unwrap());
                             }
                             Vec::new()
@@ -283,7 +283,7 @@ impl xlStorage {
                     if legacyPreserved {
                         let _ = s.deleteFile(&dstVolumeDir, &legacyDataPath, true, false).await;
                     }
-                    return Err(errFileCorrupt.into());
+                    return Err(StorageError::FileCorrupt.into());
                 }
             };
             // defer metaDataPoolPut(newDstBuf) -- the buffer is simply dropped on error paths below
@@ -371,12 +371,12 @@ impl xlStorage {
                     // empty directory.
                     let _ = s.deleteFile(&dstVolumeDir, &(pathx::dir(&dstFilePath) + SlashSeparator), false, false).await;
                     let mut err = osErrToFileErr(Some(err)).unwrap();
-                    if errors::Is(&err, &errFileNotFound) {
+                    if s3lite_errkit::has(&err, &StorageError::FileNotFound) {
                         // The staged xl.meta disappeared between staging and commit.
                         // This is a write-quorum failure, not a missing object; use a
                         // dedicated error so the object layer returns 503 instead of
                         // mapping it to ObjectNotFound (404).
-                        err = errCommitMetaMissing.into();
+                        err = StorageError::CommitMetaMissing.into();
                     }
                     return Err(err);
                 }
@@ -397,16 +397,16 @@ impl xlStorage {
 
         // defer func() { ... }()
         if let Err(err) = &r {
-            let ignoredErrs: Vec<StorageErr> = vec![
-                errFileNotFound,
-                errVolumeNotFound,
-                errFileVersionNotFound,
-                errDiskNotFound,
-                errUnformattedDisk,
-                errMaxVersionsExceeded,
-                errFileAccessDenied,
+            let ignoredErrs: Vec<StorageError> = vec![
+                StorageError::FileNotFound,
+                StorageError::VolumeNotFound,
+                StorageError::FileVersionNotFound,
+                StorageError::DiskNotFound,
+                StorageError::UnformattedDisk,
+                StorageError::MaxVersionsExceeded,
+                StorageError::FileAccessDenied,
             ];
-            if !ignoredErrs.iter().any(|e| errors::Is(err, e)) && !contextCanceled(ctx) {
+            if !ignoredErrs.iter().any(|e| s3lite_errkit::has(err, e)) && !contextCanceled(ctx) {
                 // Only log these errors if context is not yet canceled.
                 storageLogOnceIf(ctx, Some(&anyhow!("drive:{}, srcVolume: {}, srcPath: {}, dstVolume: {}:, dstPath: {} - error {}",
                     s.drivePath,

@@ -22,7 +22,7 @@ impl xlMetaV2 {
         if key != "" {
             match uuid::Uuid::parse_str(key) {
                 Ok(v) => u = *v.as_bytes(),
-                Err(_) => return Err(errFileVersionNotFound.clone().into()),
+                Err(_) => return Err(StorageError::FileVersionNotFound.into()),
             }
         }
         x.findVersion(u)
@@ -36,13 +36,13 @@ impl xlMetaV2 {
                 return Ok((i as isize, obj));
             }
         }
-        Err(errFileVersionNotFound.clone().into())
+        Err(StorageError::FileVersionNotFound.into())
     }
 
     pub fn getIdx(&self, idx: isize) -> Result<xlMetaV2Version> {
         let x = self;
         if idx < 0 || idx as usize >= x.versions.len() {
-            return Err(errFileNotFound.clone().into());
+            return Err(StorageError::FileNotFound.into());
         }
         let mut dst = xlMetaV2Version::default();
         dst.unmarshalV(x.metaV, &x.versions[idx as usize].meta)?;
@@ -59,7 +59,7 @@ impl xlMetaV2 {
     pub fn setIdx(&mut self, idx: isize, ver: xlMetaV2Version) -> Result<()> {
         let x = self;
         if idx < 0 || idx as usize >= x.versions.len() {
-            return Err(errFileNotFound.clone().into());
+            return Err(StorageError::FileNotFound.into());
         }
         let idx = idx as usize;
         let prevMod = x.versions[idx].header.ModTime;
@@ -149,7 +149,7 @@ impl xlMetaV2 {
         if fi.VersionID != "" {
             match uuid::Uuid::parse_str(&fi.VersionID) {
                 Ok(v) => uv = *v.as_bytes(),
-                Err(_) => return Err(errFileVersionNotFound.clone().into()),
+                Err(_) => return Err(StorageError::FileVersionNotFound.into()),
             }
         }
 
@@ -159,7 +159,7 @@ impl xlMetaV2 {
                 bstr(&ver.DeleteMarker.as_ref().unwrap().MetaSys, metaTierName.as_str()) != fi.TransitionTier ||
                 bstr(&ver.DeleteMarker.as_ref().unwrap().MetaSys, metaTierObjName.as_str()) != fi.TransitionedObjName ||
                 bstr(&ver.DeleteMarker.as_ref().unwrap().MetaSys, metaTierVersionID.as_str()) != fi.TransitionVersionID {
-                return Err(errFileVersionNotFound.clone().into());
+                return Err(StorageError::FileVersionNotFound.into());
             }
         }
 
@@ -335,7 +335,7 @@ impl xlMetaV2 {
             x.addVersion(ventry)?;
             return Ok(String::new());
         }
-        Err(errFileVersionNotFound.clone().into())
+        Err(StorageError::FileVersionNotFound.into())
     }
 }
 

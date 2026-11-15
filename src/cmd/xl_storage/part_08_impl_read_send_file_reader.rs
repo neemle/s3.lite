@@ -56,21 +56,21 @@ impl xlStorage {
                     if !skipAccessChecks(volume) {
                         if let Err(err) = Access(&volumeDir) {
                             if osIsNotExist(&err) {
-                                return Err(errVolumeNotFound.into());
+                                return Err(StorageError::VolumeNotFound.into());
                             }
                         }
                     }
-                    return Err(errFileNotFound.into());
+                    return Err(StorageError::FileNotFound.into());
                 } else if osIsPermission(&err) {
-                    return Err(errFileAccessDenied.into());
+                    return Err(StorageError::FileAccessDenied.into());
                 } else if isSysErrNotDir(&err) {
-                    return Err(errFileAccessDenied.into());
+                    return Err(StorageError::FileAccessDenied.into());
                 } else if isSysErrIO(&err) {
-                    return Err(errFaultyDisk.into());
+                    return Err(StorageError::FaultyDisk.into());
                 } else if isSysErrTooManyFiles(&err) {
-                    return Err(errTooManyOpenFiles.into());
+                    return Err(StorageError::TooManyOpenFiles.into());
                 } else if isSysErrInvalidArg(&err) {
-                    return Err(errUnsupportedDisk.into());
+                    return Err(StorageError::UnsupportedDisk.into());
                 } else {
                     return Err(err);
                 }
@@ -93,14 +93,14 @@ impl xlStorage {
         // undefined.
         if !st.Mode().is_regular() {
             let _ = file.Close(); // Go ignores the returned error
-            return Err(errIsNotRegular.into());
+            return Err(StorageError::IsNotRegular.into());
         }
 
         if st.Size() < offset + length {
             // Expected size cannot be satisfied for
             // requested offset and length
             let _ = file.Close(); // Go ignores the returned error
-            return Err(errFileCorrupt.into());
+            return Err(StorageError::FileCorrupt.into());
         }
 
         if offset > 0 {
@@ -121,7 +121,7 @@ impl xlStorage {
             if !skipAccessChecks(origvolume) {
                 // Stat a volume entry.
                 if let Err(err) = Access(&origvolumeDir) {
-                    return Err(convertAccessError(err, errVolumeAccessDenied.into()));
+                    return Err(convertAccessError(err, StorageError::VolumeAccessDenied.into()));
                 }
             }
         }
@@ -187,13 +187,13 @@ impl xlStorage {
                     let _ = w.Truncate(0); // zero-in the file size to indicate that its unreadable
                 }
                 let _ = w.Close();
-                return Err(errLessData.into());
+                return Err(StorageError::LessData.into());
             } else if written > fileSize && fileSize >= 0 {
                 if truncate {
                     let _ = w.Truncate(0); // zero-in the file size to indicate that its unreadable
                 }
                 let _ = w.Close();
-                return Err(errMoreData.into());
+                return Err(StorageError::MoreData.into());
             }
 
             // Only interested in flushing the size_t not mtime/atime
@@ -323,7 +323,7 @@ impl xlStorage {
         if !skipAccessChecks(volume) {
             // Stat a volume entry.
             if let Err(err) = Access(&volumeDir) {
-                return Err(convertAccessError(err, errVolumeAccessDenied.into()));
+                return Err(convertAccessError(err, StorageError::VolumeAccessDenied.into()));
             }
         }
 
@@ -366,7 +366,7 @@ impl xlStorage {
                     }
                 }
                 if let Some(e) = osErrToFileErr(Some(err)) {
-                    if errors::Is(&e, &errFileNotFound) {
+                    if s3lite_errkit::has(&e, &StorageError::FileNotFound) {
                         resp = checkPartFileNotFound;
                     }
                 }

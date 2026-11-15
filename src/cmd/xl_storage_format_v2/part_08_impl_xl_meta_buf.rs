@@ -22,7 +22,7 @@ impl xlMetaBuf {
                 Ok(v) => uv = *v.as_bytes(),
                 Err(_) => {
                     storageLogIf(&GlobalContext, Some(&anyhow!("invalid versionID specified {}", versionID)), &[]);
-                    return Err(errFileVersionNotFound.clone().into());
+                    return Err(StorageError::FileVersionNotFound.into());
                 }
             }
         }
@@ -66,10 +66,10 @@ impl xlMetaBuf {
         });
         if !found {
             if versionID == "" {
-                return Err(errFileNotFound.clone().into());
+                return Err(StorageError::FileNotFound.into());
             }
 
-            return Err(errFileVersionNotFound.clone().into());
+            return Err(StorageError::FileVersionNotFound.into());
         }
         fi.NumVersions = nonFreeVersions;
         err?;
@@ -90,7 +90,7 @@ impl xlMetaBuf {
         decodeVersions(buf, vers, |idx: usize, hdr: &[u8], meta: &[u8]| -> Result<()> {
             xl.unmarshalV(metaV, meta)?;
             if !xl.Valid() {
-                return Err(errFileCorrupt.clone().into());
+                return Err(StorageError::FileCorrupt.into());
             }
             let mut fi = xl.ToFileInfo(volume, path, allParts)?;
             fi.IsLatest = isLatest;
@@ -123,13 +123,13 @@ impl xlMetaBuf {
             let mut xl = xlMetaV2VersionHeader::default();
             if xl.unmarshalV(headerV, hdr).is_err() {
                 isDeleteMarker = false;
-                return Err(errDoneForNow.clone().into());
+                return Err(StorageError::DoneForNow.into());
             }
             if xl.FreeVersion() {
                 return Ok(());
             }
             isDeleteMarker = xl.Type == DeleteType;
-            Err(errDoneForNow.clone().into())
+            Err(StorageError::DoneForNow.into())
         });
         isDeleteMarker
     }
@@ -150,14 +150,14 @@ impl xlMetaBuf {
         let mut xl = xlMetaV2VersionHeader::default();
         let _ = decodeVersions(buf, vers, |idx: usize, hdr: &[u8], _: &[u8]| -> Result<()> {
             if xl.unmarshalV(headerV, hdr).is_err() {
-                return Err(errDoneForNow.clone().into());
+                return Err(StorageError::DoneForNow.into());
             }
             if xl.FreeVersion() {
                 // Check next version
                 return Ok(());
             }
             hidden = topDeleteMarker && xl.Type == DeleteType;
-            Err(errDoneForNow.clone().into())
+            Err(StorageError::DoneForNow.into())
         });
         hidden
     }

@@ -75,11 +75,11 @@ impl erasureObjects {
                         Err(e) => (None, Some(e)),
                     };
                     if let Some(err) = &err {
-                        if errors::Is(err, &errDiskNotFound) {
+                        if s3lite_errkit::has(err, &StorageError::DiskNotFound) {
                             offline_i = true;
                             return None;
                         }
-                        if errors::Is(err, &errFileNotFound) {
+                        if s3lite_errkit::has(err, &StorageError::FileNotFound) {
                             // ReadXL also returns NotFound for an empty xl.meta, and may
                             // ignore legacy metadata. Confirm physical absence before using
                             // that result as progress. This does not descend into child keys.
@@ -89,24 +89,24 @@ impl erasureObjects {
                                 Err(e) => (Vec::new(), Some(e)),
                             };
                             if let Some(err) = &err {
-                                if errors::Is(err, &errDiskNotFound) {
+                                if s3lite_errkit::has(err, &StorageError::DiskNotFound) {
                                     offline_i = true;
                                     return None;
                                 }
                             }
                             if let Some(err) = err {
-                                if !errors::Is(&err, &errFileNotFound) && !errors::Is(&err, &errVolumeNotFound) {
+                                if !s3lite_errkit::has(&err, &StorageError::FileNotFound) && !s3lite_errkit::has(&err, &StorageError::VolumeNotFound) {
                                     return Some(err);
                                 }
                             }
                             for entry in &entries {
                                 if entry == xlStorageFormatFile || entry == xlStorageFormatFileV1 {
-                                    return Some(errFileCorrupt.clone_err());
+                                    return Some(anyhow::Error::new(StorageError::FileCorrupt));
                                 }
                             }
                             return None;
                         }
-                        if errors::Is(err, &errVolumeNotFound) {
+                        if s3lite_errkit::has(err, &StorageError::VolumeNotFound) {
                             return None;
                         }
                     }

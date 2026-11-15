@@ -115,7 +115,7 @@ impl erasureServerPools {
             // This is to ensure that the delete marker is replicated to the destination.
             return (defPool, noReadQuorumPools, None);
         }
-        (PoolObjInfo::default(), noReadQuorumPools, Some(toObjectErr(errFileNotFound.clone_err(), &[bucket, object])))
+        (PoolObjInfo::default(), noReadQuorumPools, Some(toObjectErr(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object])))
     }
 
     // return all pools with read quorum error or no error for an object with given opts.Note that this array is
@@ -169,7 +169,7 @@ impl erasureServerPools {
                 }
                 idx = self.getAvailablePoolIdx(ctx, bucket, object, size).await;
                 if idx < 0 {
-                    return Err(toObjectErr(errDiskFull.clone_err(), &[]));
+                    return Err(toObjectErr(anyhow::Error::new(StorageError::DiskFull), &[]));
                 }
             }
         }
@@ -205,7 +205,7 @@ impl erasureServerPools {
             // will generate a temp object
             idx = self.getAvailablePoolIdx(ctx, bucket, object, size).await;
             if idx < 0 {
-                return Err(toObjectErr(errDiskFull.clone_err(), &[]));
+                return Err(toObjectErr(anyhow::Error::new(StorageError::DiskFull), &[]));
             }
         }
 

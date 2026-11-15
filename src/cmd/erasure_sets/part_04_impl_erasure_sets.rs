@@ -69,7 +69,7 @@ impl erasureSets {
             res.After.Drives[k] = v.clone();
         }
 
-        if countErrs(&sErrs, Some(&errUnformattedDisk)) == 0 {
+        if countErrs(&sErrs, Some(&StorageError::UnformattedDisk)) == 0 {
             return (res, Some(errNoHealRequired.clone().into()));
         }
 
@@ -77,8 +77,8 @@ impl erasureSets {
         if serde_json::to_value(&s.format).ok() != serde_json::to_value(&refFormat).ok() {
             // Format is corrupted and unrecognized by the running instance.
             healingLogIf(ctx, &anyhow!("Unable to heal the newly replaced drives due to format.json inconsistencies; please report this to s3.lite maintainers at the s3.lite issue tracker: {}",
-                errCorruptedFormat), &[]);
-            return (res, Some(errCorruptedFormat.clone().into()));
+                StorageError::CorruptedFormat), &[]);
+            return (res, Some(StorageError::CorruptedFormat.into()));
         }
 
         let formatOpID = mustGetUUID();

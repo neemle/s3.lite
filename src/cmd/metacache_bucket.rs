@@ -174,7 +174,7 @@ impl bucketMetacache {
         let mut g = self.mu.write();
         let mut existing = match g.caches.get(&update.id) {
             Some(existing) => existing.clone(),
-            None => return Err(errFileNotFound.clone().into()),
+            None => return Err(StorageError::FileNotFound.into()),
         };
         existing.update(update.clone());
         g.caches.insert(update.id.clone(), existing.clone());

@@ -214,7 +214,7 @@ pub async fn veeamSOSAPIGetObject(ctx: &Context, bucket: &str, object: &str, rs:
             buf = encodeResponse(&ci);
         }
         _ => {
-            return Err(errFileNotFound.clone_err());
+            return Err(anyhow::Error::new(StorageError::FileNotFound));
         }
     }
 

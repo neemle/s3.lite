@@ -63,7 +63,7 @@ impl erasureObjects {
                 let mut info = DiskInfo::default();
                 let disk = match disk {
                     None => {
-                        info.Error = errDiskNotFound.to_string();
+                        info.Error = StorageError::DiskNotFound.to_string();
                         return (i, info);
                     }
                     Some(d) => d,

@@ -94,7 +94,7 @@ impl s3UnsignedChunkedReader {
                 if self.debug {
                     println!("mustread: want: {:?} got: {:?}", *want as char, got as char);
                 }
-                return Err(errMalformedEncoding.into());
+                return Err(ChunkedError::MalformedEncoding.into());
             }
         }
         Ok(())
@@ -153,10 +153,10 @@ impl s3UnsignedChunkedReader {
                 if self.debug {
                     println!("err size: {}", b as char);
                 }
-                fail!(n, errMalformedEncoding.into());
+                fail!(n, ChunkedError::MalformedEncoding.into());
             }
             if size > maxChunkSize {
-                fail!(n, errChunkTooBig.into());
+                fail!(n, ChunkedError::ChunkTooBig.into());
             }
         }
 
@@ -214,7 +214,7 @@ impl s3UnsignedChunkedReader {
             let v = sv4ReadByte(&mut self.reader).await.map_err(sv4EofToUnexpected)?;
             if v != b'\r' {
                 if valueBuffer.len() >= maxTrailerSize {
-                    return Err(errMalformedEncoding.into());
+                    return Err(ChunkedError::MalformedEncoding.into());
                 }
                 valueBuffer.push(v);
                 continue;
@@ -226,7 +226,7 @@ impl s3UnsignedChunkedReader {
                 if self.debug {
                     println!("got {:?}, want {:?}", String::from_utf8_lossy(&tmp), "\n\r\n");
                 }
-                return Err(errMalformedEncoding.into());
+                return Err(ChunkedError::MalformedEncoding.into());
             }
             break;
         }
@@ -252,7 +252,7 @@ impl s3UnsignedChunkedReader {
                     if self.debug {
                         println!("Could not find separator, got {:?}", line);
                     }
-                    return Err(errMalformedEncoding.into());
+                    return Err(ChunkedError::MalformedEncoding.into());
                 }
             };
             let key = line[..idx].to_lowercase();
@@ -261,7 +261,7 @@ impl s3UnsignedChunkedReader {
                 if self.debug {
                     println!("Unknown key {:?} - expected on of {:?}", key, trailers.lock().unwrap_or_else(|e| e.into_inner()).keys().collect::<Vec<_>>());
                 }
-                return Err(errMalformedEncoding.into());
+                return Err(ChunkedError::MalformedEncoding.into());
             }
             trailers.lock().unwrap_or_else(|e| e.into_inner()).Set(&key, value);
             wantTrailers.remove(&key);

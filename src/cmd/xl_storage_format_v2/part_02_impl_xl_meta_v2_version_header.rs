@@ -223,7 +223,7 @@ impl xlMetaV2Version {
     /// ToFileInfo returns FileInfo of the underlying type.
     pub fn ToFileInfo(&self, volume: &str, path: &str, allParts: bool) -> Result<FileInfo> {
         let j = self;
-        // if j == nil { return fi, errFileNotFound } -- not representable, receiver is never nil here
+        // if j == nil { return fi, StorageError::FileNotFound } -- not representable, receiver is never nil here
         let mut fi: FileInfo;
         let mut err: Option<Error> = None;
         if j.Type == ObjectType {
@@ -251,7 +251,7 @@ impl xlMetaV2Version {
                 }
             }
         } else {
-            return Err(errFileNotFound.clone().into());
+            return Err(StorageError::FileNotFound.into());
         }
         fi.WrittenByVersion = j.WrittenByVersion;
         match err {

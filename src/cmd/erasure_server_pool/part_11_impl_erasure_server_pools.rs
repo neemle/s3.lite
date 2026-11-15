@@ -80,7 +80,7 @@ impl erasureServerPools {
                                 s3LogIf(ctx, Some(&anyhow!("unable to verify if the bucket {} is empty: {}", bucket, rerr)), &[]);
                                 return Err(toObjectErr(rerr, &[bucket]));
                             }
-                            return Err(toObjectErr(errVolumeNotEmpty.clone_err(), &[bucket]));
+                            return Err(toObjectErr(anyhow::Error::new(StorageError::VolumeNotEmpty), &[bucket]));
                         }
                     }
                 }

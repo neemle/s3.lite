@@ -37,7 +37,7 @@ pub fn readDirFn(dirPath: &str, mut filter: impl FnMut(String, FileMode) -> Resu
         Ok(h) => h,
         Err(err) => {
             let err = syscallErrToFileErr(dirPath, Some(err)).unwrap();
-            if errors::Is(&err, &errFileNotFound) {
+            if s3lite_errkit::has(&err, &StorageError::FileNotFound) {
                 return Ok(());
             }
             return Err(err);
@@ -61,7 +61,7 @@ pub fn readDirFn(dirPath: &str, mut filter: impl FnMut(String, FileMode) -> Resu
                 Path: dirPath.to_string(),
                 Err: e,
             })).unwrap();
-            if errors::Is(&e, &errFileNotFound) {
+            if s3lite_errkit::has(&e, &StorageError::FileNotFound) {
                 return Ok(());
             }
             return Err(e);
@@ -102,7 +102,7 @@ pub fn readDirFn(dirPath: &str, mut filter: impl FnMut(String, FileMode) -> Resu
         }
 
         if let Err(e) = filter(name, typ) {
-            if errors::Is(&e, &errDoneForNow) {
+            if s3lite_errkit::has(&e, &StorageError::DoneForNow) {
                 // filtering requested to return by caller.
                 return Ok(());
             }
@@ -202,9 +202,9 @@ pub fn syscallErrToFileErr(dirPath: &str, err: Option<Error>) -> Option<Error> {
         None => None,
         Some(err) => {
             if errors::Is(&err, &syscall::ERROR_FILE_NOT_FOUND) {
-                Some(errFileNotFound.clone_err())
+                Some(anyhow::Error::new(StorageError::FileNotFound))
             } else if errors::Is(&err, &syscall::ERROR_ACCESS_DENIED) {
-                Some(errFileAccessDenied.clone_err())
+                Some(anyhow::Error::new(StorageError::FileAccessDenied))
             } else {
                 // Fails on file not found and when not a directory.
                 osErrToFileErr(anyhow::Error::from(os::PathError {

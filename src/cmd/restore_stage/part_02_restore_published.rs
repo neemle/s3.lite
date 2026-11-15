@@ -122,7 +122,7 @@ impl erasureObjects {
         };
         if st.versionID != nullVersionID {
             let id = match uuid::Uuid::parse_str(&st.versionID) {
-                Err(_) => return (None, Some(toObjectErr(errFileVersionNotFound.clone().into(), &[bucket, object, &st.versionID]))),
+                Err(_) => return (None, Some(toObjectErr(StorageError::FileVersionNotFound.into(), &[bucket, object, &st.versionID]))),
                 Ok(id) => *id.as_bytes(),
             };
             pubn.uv = id;
@@ -172,7 +172,7 @@ impl erasureObjects {
         for (s, disk) in targets.iter().enumerate() {
             let disk = match disk {
                 None => {
-                    errs[s] = Some(errDiskNotFound.clone().into());
+                    errs[s] = Some(StorageError::DiskNotFound.into());
                     continue;
                 }
                 Some(d) => d.clone(),

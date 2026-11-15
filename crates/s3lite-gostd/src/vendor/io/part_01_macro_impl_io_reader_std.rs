@@ -387,7 +387,7 @@ impl Writer for tokio::io::DuplexStream {
     async fn Write(&mut self, p: &[u8]) -> Result<usize> {
         use tokio::io::AsyncWriteExt;
         // io.Pipe semantics: Write blocks until every byte was consumed (a short write is an error for io.Writer users
-        // such as erasure Decode: the 64 KiB buffer of the duplex stream made multipart transitions fail with errLessData).
+        // such as erasure Decode: the 64 KiB buffer of the duplex stream made multipart transitions fail with StorageError::LessData).
         AsyncWriteExt::write_all(self, p).await?;
         Ok(p.len())
     }

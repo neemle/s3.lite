@@ -33,7 +33,7 @@ impl xlStorage {
             if !skipAccessChecks(origvolume) {
                 // Stat a volume entry.
                 if let Err(err) = Access(&origvolumeDir) {
-                    return Err(convertAccessError(err, errVolumeAccessDenied.into()));
+                    return Err(convertAccessError(err, StorageError::VolumeAccessDenied.into()));
                 }
             }
         }
@@ -49,9 +49,9 @@ impl xlStorage {
         let buf = match s.readRaw(ctx, volume, &volumeDir, &filePath, readData) {
             Ok((b, _)) => b,
             Err(err) => {
-                if errors::Is(&err, &errFileNotFound) {
+                if s3lite_errkit::has(&err, &StorageError::FileNotFound) {
                     if versionID != "" {
-                        return Err(errFileVersionNotFound.into());
+                        return Err(StorageError::FileVersionNotFound.into());
                     }
                 }
                 return Err(err);
@@ -125,7 +125,7 @@ impl xlStorage {
     pub fn readAllDataWithDMTime(&self, ctx: &Context, volume: &str, volumeDir: &str, filePath: &str) -> Result<(Vec<u8>, time::Time)> {
         let s = self;
         if filePath == "" {
-            return Err(errFileNotFound.into());
+            return Err(StorageError::FileNotFound.into());
         }
 
         if contextCanceled(ctx) {
@@ -141,22 +141,22 @@ impl xlStorage {
                     if !skipAccessChecks(volume) {
                         if let Err(err) = Access(volumeDir) {
                             if osIsNotExist(&err) {
-                                return Err(errVolumeNotFound.into());
+                                return Err(StorageError::VolumeNotFound.into());
                             }
                         }
                     }
-                    return Err(errFileNotFound.into());
+                    return Err(StorageError::FileNotFound.into());
                 } else if osIsPermission(&err) {
-                    return Err(errFileAccessDenied.into());
+                    return Err(StorageError::FileAccessDenied.into());
                 } else if isSysErrNotDir(&err) || isSysErrIsDir(&err) {
-                    return Err(errFileNotFound.into());
+                    return Err(StorageError::FileNotFound.into());
                 } else if isSysErrHandleInvalid(&err) {
                     // This case is special and needs to be handled for windows.
-                    return Err(errFileNotFound.into());
+                    return Err(StorageError::FileNotFound.into());
                 } else if isSysErrIO(&err) {
-                    return Err(errFaultyDisk.into());
+                    return Err(StorageError::FaultyDisk.into());
                 } else if isSysErrTooManyFiles(&err) {
-                    return Err(errTooManyOpenFiles.into());
+                    return Err(StorageError::TooManyOpenFiles.into());
                 } else if isSysErrInvalidArg(&err) {
                     let st = Lstat(filePath).ok();
                     if let Some(st) = st {
@@ -164,10 +164,10 @@ impl xlStorage {
                             // Linux returns InvalidArg for directory O_DIRECT
                             // we need to keep this fallback code to return correct
                             // errors upwards.
-                            return Err(errFileNotFound.into());
+                            return Err(StorageError::FileNotFound.into());
                         }
                     }
-                    return Err(errUnsupportedDisk.into());
+                    return Err(StorageError::UnsupportedDisk.into());
                 }
                 return Err(err);
             }
@@ -186,7 +186,7 @@ impl xlStorage {
             }
         };
         if stat.IsDir() {
-            return Err(errFileNotFound.into());
+            return Err(StorageError::FileNotFound.into());
         }
 
         // Read into appropriate buffer.
@@ -257,7 +257,7 @@ impl xlStorage {
         if !skipAccessChecks(volume) {
             // Stat a volume entry.
             if let Err(err) = Access(&volumeDir) {
-                return Err(convertAccessError(err, errFileAccessDenied.into()));
+                return Err(convertAccessError(err, StorageError::FileAccessDenied.into()));
             }
         }
 
@@ -270,15 +270,15 @@ impl xlStorage {
             Ok(f) => f,
             Err(err) => {
                 if osIsNotExist(&err) {
-                    return Err(errFileNotFound.into());
+                    return Err(StorageError::FileNotFound.into());
                 } else if osIsPermission(&err) {
-                    return Err(errFileAccessDenied.into());
+                    return Err(StorageError::FileAccessDenied.into());
                 } else if isSysErrNotDir(&err) {
-                    return Err(errFileAccessDenied.into());
+                    return Err(StorageError::FileAccessDenied.into());
                 } else if isSysErrIO(&err) {
-                    return Err(errFaultyDisk.into());
+                    return Err(StorageError::FaultyDisk.into());
                 } else if isSysErrTooManyFiles(&err) {
-                    return Err(errTooManyOpenFiles.into());
+                    return Err(StorageError::TooManyOpenFiles.into());
                 } else {
                     return Err(err);
                 }
@@ -293,7 +293,7 @@ impl xlStorage {
         // Verify it is a regular file, otherwise subsequent Seek is
         // undefined.
         if !st.Mode().is_regular() {
-            return Err(errIsNotRegular.into());
+            return Err(StorageError::IsNotRegular.into());
         }
 
         let verifier = match verifier {
@@ -317,7 +317,7 @@ impl xlStorage {
         crate::vendor::io::Copy(&mut h, &mut file).await?;
 
         if h.Sum(&[]) != verifier.sum {
-            return Err(errFileCorrupt.into());
+            return Err(StorageError::FileCorrupt.into());
         }
 
         Ok(buffer.len() as i64)
@@ -328,15 +328,15 @@ impl xlStorage {
         match OpenFileDirectIO(path, mode, FileMode(0o666)) {
             Err(err) => {
                 if isSysErrInvalidArg(&err) {
-                    return Err(errUnsupportedDisk.into());
+                    return Err(StorageError::UnsupportedDisk.into());
                 } else if osIsPermission(&err) {
-                    return Err(errDiskAccessDenied.into());
+                    return Err(StorageError::DiskAccessDenied.into());
                 } else if isSysErrIO(&err) {
-                    return Err(errFaultyDisk.into());
+                    return Err(StorageError::FaultyDisk.into());
                 } else if isSysErrNotDir(&err) {
-                    return Err(errDiskNotDir.into());
+                    return Err(StorageError::DiskNotDir.into());
                 } else if osIsNotExist(&err) {
-                    return Err(errDiskNotFound.into());
+                    return Err(StorageError::DiskNotFound.into());
                 }
                 // Go falls through here returning (w, nil) with a nil file.
                 Err(err)
@@ -361,15 +361,15 @@ impl xlStorage {
             Err(err) => {
                 // File path cannot be verified since one of the parents is a file.
                 if isSysErrIsDir(&err) {
-                    Err(errIsNotRegular.into())
+                    Err(StorageError::IsNotRegular.into())
                 } else if osIsPermission(&err) {
-                    Err(errFileAccessDenied.into())
+                    Err(StorageError::FileAccessDenied.into())
                 } else if isSysErrNotDir(&err) {
-                    Err(errFileAccessDenied.into())
+                    Err(StorageError::FileAccessDenied.into())
                 } else if isSysErrIO(&err) {
-                    Err(errFaultyDisk.into())
+                    Err(StorageError::FaultyDisk.into())
                 } else if isSysErrTooManyFiles(&err) {
-                    Err(errTooManyOpenFiles.into())
+                    Err(StorageError::TooManyOpenFiles.into())
                 } else {
                     Err(err)
                 }

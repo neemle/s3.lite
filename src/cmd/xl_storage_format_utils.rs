@@ -61,7 +61,7 @@ pub fn getFileInfoVersions(xlMetaBuf_: &[u8], volume: &str, path_: &str, inclFre
     Ok(fivs)
 }
 
-/// corruptGuard runs the decode of an xl.meta and turns a panic in it into errFileCorrupt. Metadata read from a
+/// corruptGuard runs the decode of an xl.meta and turns a panic in it into StorageError::FileCorrupt. Metadata read from a
 /// drive is untrusted: a damaged file must make that one drive a faulty candidate for the object (quorum and
 /// healing take it from there), it must not take the process down. Allocation sizes are bounded where the
 /// decoders read a count; this is the net for anything else (an unwrap on a missing variant, an index out of
@@ -69,7 +69,7 @@ pub fn getFileInfoVersions(xlMetaBuf_: &[u8], volume: &str, path_: &str, inclFre
 pub fn corruptGuard<T>(f: impl FnOnce() -> Result<T>) -> Result<T> {
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
         Ok(r) => r,
-        Err(_) => Err(errFileCorrupt.clone().into()),
+        Err(_) => Err(StorageError::FileCorrupt.into()),
     }
 }
 
@@ -134,7 +134,7 @@ fn getFileInfoUnguarded(xlMetaBuf_: &[u8], volume: &str, path_: &str, versionID:
                 fi = f;
             }
             Err(err) => {
-                if buf.0.len() != 0 && err.to_string() == errFileNotFound.to_string() {
+                if buf.0.len() != 0 && err.to_string() == StorageError::FileNotFound.to_string() {
                     // This special case is needed to handle len(xlMeta.versions) == 0
                     return Ok(FileInfo {
                         Volume: volume.to_string(),

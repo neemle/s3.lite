@@ -347,7 +347,7 @@ impl erasureServerPools {
             }
         }
         if found == 0 {
-            return Err(errFileNotFound.clone_err());
+            return Err(anyhow::Error::new(StorageError::FileNotFound));
         }
         Ok(())
     }

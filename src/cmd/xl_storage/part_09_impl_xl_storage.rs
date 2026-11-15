@@ -31,7 +31,7 @@ impl xlStorage {
         // Already-persisted metadata can carry this even though the boundary now
         // refuses it, so the check belongs here too, not only at the wire edge.
         if fi.HasNegativePartSize() {
-            return Err(errFileCorrupt.into());
+            return Err(StorageError::FileCorrupt.into());
         }
 
         let mut resp = CheckPartsResp {
@@ -76,7 +76,7 @@ impl xlStorage {
                 // if object is a directory, but if its not empty
                 // return FileNotFound to indicate its an empty prefix.
                 if HasSuffix(deletePath, SlashSeparator) {
-                    return Err(errFileNotFound.into());
+                    return Err(StorageError::FileNotFound.into());
                 }
                 // if we have .DS_Store only on macOS
                 if std::env::consts::OS == globalMacOSName {
@@ -96,12 +96,12 @@ impl xlStorage {
                 return Ok(());
             } else if osIsNotExist(&err) {
                 return Ok(());
-            } else if errors::Is(&err, &errFileNotFound) {
+            } else if s3lite_errkit::has(&err, &StorageError::FileNotFound) {
                 return Ok(());
             } else if osIsPermission(&err) {
-                return Err(errFileAccessDenied.into());
+                return Err(StorageError::FileAccessDenied.into());
             } else if isSysErrIO(&err) {
-                return Err(errFaultyDisk.into());
+                return Err(StorageError::FaultyDisk.into());
             } else {
                 return Err(err);
             }
@@ -129,7 +129,7 @@ impl xlStorage {
         if !skipAccessChecks(volume) {
             // Stat a volume entry.
             if let Err(err) = Access(&volumeDir) {
-                return Err(convertAccessError(err, errVolumeAccessDenied.into()));
+                return Err(convertAccessError(err, StorageError::VolumeAccessDenied.into()));
             }
         }
 
@@ -153,7 +153,7 @@ impl xlStorage {
         if !skipAccessChecks(volume) {
             // Stat a volume entry.
             if let Err(err) = Access(&volumeDir) {
-                return Err(convertAccessError(err, errVolumeAccessDenied.into()));
+                return Err(convertAccessError(err, StorageError::VolumeAccessDenied.into()));
             }
         }
 

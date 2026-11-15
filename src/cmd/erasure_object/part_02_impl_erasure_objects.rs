@@ -124,8 +124,8 @@ impl erasureObjects {
                 // - attempt a heal to successfully heal them for future calls.
                 if written == partLength {
                     let e = err.as_ref().unwrap();
-                    if errors::Is(e, &errFileNotFound) || errors::Is(e, &errFileCorrupt) {
-                        let bitrotScan = errors::Is(e, &errFileCorrupt);
+                    if s3lite_errkit::has(e, &StorageError::FileNotFound) || s3lite_errkit::has(e, &StorageError::FileCorrupt) {
+                        let bitrotScan = s3lite_errkit::has(e, &StorageError::FileCorrupt);
                         healOnce.call_once(|| {
                             globalMRFState.addPartialOp(PartialOperation {
                                 Bucket: bucket.to_string(),
@@ -258,7 +258,7 @@ impl erasureObjects {
         let mut offline = 0;
         for i in 0..errs.len() {
             let mut found = false;
-            if errs[i].as_ref().map(|e| errors::Is(e, &errDiskNotFound)).unwrap_or(false) {
+            if errs[i].as_ref().map(|e| s3lite_errkit::has(e, &StorageError::DiskNotFound)).unwrap_or(false) {
                 found = true;
             } else {
                 if let Some(d) = dataErrsByPart {
@@ -301,7 +301,7 @@ impl erasureObjects {
             let (bucket, object, fi) = (bucket.to_string(), object.to_string(), fi.clone());
             g.Go(async move {
                 let Some(disk) = disk else {
-                    return Err(errDiskNotFound.clone_err());
+                    return Err(anyhow::Error::new(StorageError::DiskNotFound));
                 };
                 disk.DeleteVersion(&GlobalContext, StoragePath::new(bucket, object), fi, DeleteVersionOpts { forceDelMarker: false, opts: DeleteOptions::default() }).await
             }, index);
@@ -339,7 +339,7 @@ pub async fn readAllRawFileInfo(disks: &Vec<Option<Arc<dyn StorageAPI>>>, bucket
         let (bucket, object) = (bucket.to_string(), object.to_string());
         g.Go(async move {
             let Some(disk) = disk else {
-                return Err(errDiskNotFound.clone_err());
+                return Err(anyhow::Error::new(StorageError::DiskNotFound));
             };
             let rf = disk.ReadXL(&GlobalContext, bucket, object, readData).await?;
             rawFileInfos.lock().unwrap()[index] = rf;

@@ -136,7 +136,7 @@ impl healRoutine {
             let mut res = madmin::HealResultItem::default();
             let mut err: Option<Error> = None;
             if task.bucket == nopHeal {
-                err = Some(errSkipFile.clone().into());
+                err = Some(StorageError::SkipFile.into());
             } else if task.bucket == SlashSeparator {
                 match healDiskFormat(ctx, objAPI.clone(), task.opts.clone()).await {
                     Ok(r) => res = r,

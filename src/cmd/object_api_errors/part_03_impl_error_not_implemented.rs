@@ -23,7 +23,7 @@ impl std::error::Error for UnsupportedMetadata {}
 
 // isErrBucketNotFound - Check if error type is BucketNotFound.
 pub fn isErrBucketNotFound(err: &Error) -> bool {
-    if errors::Is(err, &errVolumeNotFound) {
+    if s3lite_errkit::has(err, &StorageError::VolumeNotFound) {
         return true;
     }
 
@@ -42,7 +42,7 @@ pub fn isErrWriteQuorum(err: &Error) -> bool {
 
 // isErrObjectNotFound - Check if error type is ObjectNotFound.
 pub fn isErrObjectNotFound(err: &Error) -> bool {
-    if errors::Is(err, &errFileNotFound) {
+    if s3lite_errkit::has(err, &StorageError::FileNotFound) {
         return true;
     }
 
@@ -51,7 +51,7 @@ pub fn isErrObjectNotFound(err: &Error) -> bool {
 
 // isErrVersionNotFound - Check if error type is VersionNotFound.
 pub fn isErrVersionNotFound(err: &Error) -> bool {
-    if errors::Is(err, &errFileVersionNotFound) {
+    if s3lite_errkit::has(err, &StorageError::FileVersionNotFound) {
         return true;
     }
 

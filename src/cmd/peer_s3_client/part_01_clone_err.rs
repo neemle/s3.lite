@@ -373,6 +373,6 @@ impl S3PeerSys {
             }
         }
 
-        Err(toObjectErr(errVolumeNotFound.clone().into(), &[bucket]))
+        Err(toObjectErr(StorageError::VolumeNotFound.into(), &[bucket]))
     }
 }

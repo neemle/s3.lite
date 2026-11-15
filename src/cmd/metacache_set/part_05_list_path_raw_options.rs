@@ -86,7 +86,7 @@ pub(super) async fn listPathRaw_inner(ctx: &Context, mut opts: listPathRawOption
     // fallback (closure in Go)
     fn fallback(fds: &Arc<std::sync::Mutex<Vec<Option<Arc<dyn StorageAPI>>>>>, err: &Option<Error>) -> Option<Arc<dyn StorageAPI>> {
         if let Some(err) = err {
-            if err.downcast_ref::<StorageErr>().is_some() {
+            if err.downcast_ref::<StorageError>().is_some() {
                 // Attempt to grab a fallback disk
                 let mut g = fds.lock().unwrap();
                 if g.len() == 0 {
@@ -134,7 +134,7 @@ pub(super) async fn listPathRaw_inner(ctx: &Context, mut opts: listPathRawOption
             let mut werr: Option<Error>;
             match &d {
                 None => {
-                    werr = Some(errDiskNotFound.clone_err());
+                    werr = Some(anyhow::Error::new(StorageError::DiskNotFound));
                 }
                 Some(d) => {
                     let mut wc = w.clone();
@@ -189,11 +189,11 @@ pub(super) async fn listPathRaw_inner(ctx: &Context, mut opts: listPathRawOption
                             continue;
                         }
                         let es = err.to_string();
-                        if es == errFileNotFound.to_string() {
+                        if es == StorageError::FileNotFound.to_string() {
                             atEOF += 1;
                             fnf += 1;
                             continue;
-                        } else if es == errVolumeNotFound.to_string() {
+                        } else if es == StorageError::VolumeNotFound.to_string() {
                             atEOF += 1;
                             fnf += 1;
                             vnf += 1;
@@ -243,11 +243,11 @@ pub(super) async fn listPathRaw_inner(ctx: &Context, mut opts: listPathRawOption
 
             // Since minDisks is set to quorum, we return if we have enough.
             if vnf > 0 && vnf >= readers.len() as i32 - opts.minDisks {
-                return Err(errVolumeNotFound.clone_err());
+                return Err(anyhow::Error::new(StorageError::VolumeNotFound));
             }
             // Since minDisks is set to quorum, we return if we have enough.
             if fnf > 0 && fnf >= readers.len() as i32 - opts.minDisks {
-                return Err(errFileNotFound.clone_err());
+                return Err(anyhow::Error::new(StorageError::FileNotFound));
             }
 
             // Stop if we exceed number of bad disks.

@@ -1,0 +1,80 @@
+//! Tier-1 contract: the error texts that travel between nodes (storage REST, lock REST) stay byte-identical, and the
+//! receiving side maps them back to the same typed error (`toStorageErr`). Nodes of another version compare these
+//! strings, so a changed text is a wire break even when every in-process test still passes.
+use s3lite::cmd::*;
+use s3lite_errkit::{has, WireCode};
+
+/// (text on the wire, variant). One row per `StorageError` variant: the table is the frozen contract.
+const STORAGE_WIRE: &[(&str, StorageError)] = &[
+    ("maximum versions exceeded, please delete few versions to proceed", StorageError::MaxVersionsExceeded),
+    ("unexpected error, please report this issue at the s3.lite issue tracker", StorageError::Unexpected),
+    ("corrupted format", StorageError::CorruptedFormat),
+    ("corrupted backend", StorageError::CorruptedBackend),
+    ("unformatted drive found", StorageError::UnformattedDisk),
+    ("inconsistent drive found", StorageError::InconsistentDisk),
+    ("drive does not support O_DIRECT", StorageError::UnsupportedDisk),
+    ("drive path full", StorageError::DiskFull),
+    ("drive is not directory or mountpoint", StorageError::DiskNotDir),
+    ("drive not found", StorageError::DiskNotFound),
+    ("drive still did not complete the request", StorageError::DiskOngoingReq),
+    ("drive is part of root drive, will not be used", StorageError::DriveIsRoot),
+    ("remote drive is faulty", StorageError::FaultyRemoteDisk),
+    ("drive is faulty", StorageError::FaultyDisk),
+    ("drive access denied", StorageError::DiskAccessDenied),
+    ("file not found", StorageError::FileNotFound),
+    ("commit metadata is missing", StorageError::CommitMetaMissing),
+    ("file version not found", StorageError::FileVersionNotFound),
+    ("too many open files, please increase 'ulimit -n'", StorageError::TooManyOpenFiles),
+    ("file name too long", StorageError::FileNameTooLong),
+    ("volume already exists", StorageError::VolumeExists),
+    ("not of regular file type", StorageError::IsNotRegular),
+    ("path not found", StorageError::PathNotFound),
+    ("volume not found", StorageError::VolumeNotFound),
+    ("volume is not empty", StorageError::VolumeNotEmpty),
+    ("volume access denied", StorageError::VolumeAccessDenied),
+    ("file access denied", StorageError::FileAccessDenied),
+    ("file is corrupted", StorageError::FileCorrupt),
+    ("bit-rot hash algorithm is invalid", StorageError::BitrotHashAlgoInvalid),
+    ("Rename across devices not allowed, please fix your backend configuration", StorageError::CrossDeviceLink),
+    ("less data available than what was requested", StorageError::LessData),
+    ("more data was sent than what was advertised", StorageError::MoreData),
+    ("done for now", StorageError::DoneForNow),
+    ("skip this file", StorageError::SkipFile),
+    ("ignore this file's contribution toward data-usage", StorageError::IgnoreFileContrib),
+    ("XL backend requires fresh drive", StorageError::XLBackend),
+    ("drive stale", StorageError::DiskStale),
+];
+
+#[test]
+fn every_storage_error_has_its_frozen_wire_text() {
+    assert_eq!(STORAGE_WIRE.len(), StorageError::ALL.len(), "a variant without a row in the contract table");
+    for (text, variant) in STORAGE_WIRE {
+        assert_eq!(&variant.to_string(), text, "wire text of {variant:?}");
+        assert!(StorageError::ALL.contains(variant), "{variant:?} missing from ALL");
+        assert_eq!(StorageError::from_wire(text), Some(*variant));
+    }
+}
+
+#[test]
+fn to_storage_err_restores_the_typed_error_from_its_text() {
+    for want in StorageError::ALL.iter().filter(|v| **v != StorageError::DiskStale) {
+        let got = toStorageErr(anyhow::anyhow!("{want}"));
+        assert!(has(&got, want), "{want:?} was not restored from {:?}", want.to_string());
+    }
+    let stale = toStorageErr(anyhow::anyhow!("drive stale"));
+    assert!(has(&stale, &StorageError::DiskNotFound), "a stale drive is an offline drive for the caller");
+}
+
+#[test]
+fn to_storage_err_keeps_a_text_that_is_not_a_sentinel() {
+    let got = toStorageErr(anyhow::anyhow!("some other failure"));
+    assert_eq!(got.to_string(), "some other failure");
+    assert!(!has(&got, &StorageError::DiskNotFound));
+}
+
+#[test]
+fn lock_rest_texts_are_frozen() {
+    assert_eq!(errLockConflict.to_string(), "lock conflict");
+    assert_eq!(errLockNotInitialized.to_string(), "lock not initialized");
+    assert_eq!(errLockNotFound.to_string(), "lock not found");
+}

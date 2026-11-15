@@ -157,7 +157,7 @@ pub fn readDirFn(dirPath: &str, mut f: impl FnMut(String, FileMode) -> Result<()
     let mut fd = match openFileWithFD(dirPath, readMode, FileMode(0o666)) {
         Ok(fd) => fd,
         Err(err) => {
-            if errors::Is(&osErrToFileErr(err.clone_err()), &errFileNotFound) {
+            if s3lite_errkit::has(&osErrToFileErr(err.clone_err()), &StorageError::FileNotFound) {
                 return Ok(());
             }
             if !osIsPermission(&err) {
@@ -169,7 +169,7 @@ pub fn readDirFn(dirPath: &str, mut f: impl FnMut(String, FileMode) -> Result<()
             match openFileWithFD(dirPath, os::O_RDONLY as i32, FileMode(0o666)) {
                 Ok(fd) => fd,
                 Err(err) => {
-                    if errors::Is(&osErrToFileErr(err.clone_err()), &errFileNotFound) {
+                    if s3lite_errkit::has(&osErrToFileErr(err.clone_err()), &StorageError::FileNotFound) {
                         return Ok(());
                     }
                     return Err(osErrToFileErr(err).unwrap());
@@ -202,7 +202,7 @@ pub fn readDirFn(dirPath: &str, mut f: impl FnMut(String, FileMode) -> Result<()
                         return Ok(());
                     }
                     let err = osErrToFileErr(err).unwrap();
-                    if errors::Is(&err, &errFileNotFound) {
+                    if s3lite_errkit::has(&err, &StorageError::FileNotFound) {
                         return Ok(());
                     }
                     return Err(err);
@@ -243,7 +243,7 @@ pub fn readDirFn(dirPath: &str, mut f: impl FnMut(String, FileMode) -> Result<()
             typ = FileMode(fi.Mode().0 & FileMode::TYPE.0);
         }
         if let Err(err) = f(String::from_utf8_lossy(&name).to_string(), typ) {
-            if errors::Is(&err, &errDoneForNow) {
+            if s3lite_errkit::has(&err, &StorageError::DoneForNow) {
                 // fn() requested to return by caller.
                 return Ok(());
             }
@@ -301,7 +301,7 @@ pub fn readDirWithOpts(dirPath: &str, opts: readDirOpts) -> Result<Vec<String>> 
                 }
                 Err(err) => {
                     if isSysErrNotDir(&err) {
-                        return Err(errFileNotFound.clone_err());
+                        return Err(anyhow::Error::new(StorageError::FileNotFound));
                     }
                     return Err(osErrToFileErr(err).unwrap());
                 }

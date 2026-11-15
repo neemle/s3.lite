@@ -85,7 +85,7 @@ pub async fn newErasureSets(ctx: &Context, endpoints: PoolEndpoints, storageDisk
                 let diskID = match disk.GetDiskID() {
                     Ok(id) => id,
                     Err(err) => {
-                        if !errors::Is(&err, &errUnformattedDisk) {
+                        if !s3lite_errkit::has(&err, &StorageError::UnformattedDisk) {
                             bootLogIf(&ctx, &err, &[]);
                         }
                         return None;

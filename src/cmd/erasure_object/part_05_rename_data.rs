@@ -56,7 +56,7 @@ pub async fn renameData(disks: &Vec<Option<Arc<dyn StorageAPI>>>, srcBucket: &st
         let (srcBucket, srcEntry, dstBucket, dstEntry) = (srcBucket.to_string(), srcEntry.to_string(), dstBucket.to_string(), dstEntry.to_string());
         g.Go(async move {
             let Some(disk) = disk else {
-                return Err(errDiskNotFound.clone_err());
+                return Err(anyhow::Error::new(StorageError::DiskNotFound));
             };
 
             // Pick one FileInfo for a disk at index.
@@ -66,7 +66,7 @@ pub async fn renameData(disks: &Vec<Option<Arc<dyn StorageAPI>>>, srcBucket: &st
             }
 
             if !fi.IsValid() {
-                return Err(errFileCorrupt.clone_err());
+                return Err(anyhow::Error::new(StorageError::FileCorrupt));
             }
             let resp = disk.RenameData(&GlobalContext, RenameMove { src: StoragePath::new(srcBucket.clone(), srcEntry.clone()), dst: StoragePath::new(dstBucket.clone(), dstEntry.clone()) }, fi.clone(), RenameOptions::default()).await?;
             diskVersions.lock().unwrap()[index] = resp.Sign;
@@ -79,7 +79,7 @@ pub async fn renameData(disks: &Vec<Option<Arc<dyn StorageAPI>>>, srcBucket: &st
     let errs = g.Wait().await;
 
     let mut err = reduceWriteQuorumErrs(&GlobalContext, &errs, &g14_ignoredTargets(), writeQuorum);
-    if err.as_ref().map(|e| errors::Is(e, &errCommitMetaMissing)).unwrap_or(false) {
+    if err.as_ref().map(|e| s3lite_errkit::has(e, &StorageError::CommitMetaMissing)).unwrap_or(false) {
         // Commit metadata went missing on a quorum of drives; the write
         // did not commit. Return a 503 class error so clients retry
         // instead of treating the object as absent (404).

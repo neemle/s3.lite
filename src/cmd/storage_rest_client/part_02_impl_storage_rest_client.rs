@@ -167,7 +167,7 @@ impl storageRESTClient {
             // were attempted. This can lead to false success under certain conditions
             // - this change attempts to avoid stale information if the underlying
             // transport is already down.
-            return Err(errDiskNotFound.into());
+            return Err(StorageError::DiskNotFound.into());
         }
 
         // This call should never be over the network, this is always
@@ -190,7 +190,7 @@ impl storageRESTClient {
             // were attempted. This can lead to false success under certain conditions
             // - this change attempts to avoid stale information if the underlying
             // transport is already down.
-            return Err(errDiskNotFound.into());
+            return Err(StorageError::DiskNotFound.into());
         }
 
         // if 'NoOp' we do not cache the value.

@@ -137,7 +137,7 @@ impl DataUsageCacheIO for dataUsageCache {
                                     if err.downcast_ref::<ObjectNotFound>().is_some() || err.downcast_ref::<BucketNotFound>().is_some() {
                                         return Ok(false);
                                     }
-                                    if err.downcast_ref::<InsufficientReadQuorum>().is_some() || err.downcast_ref::<StorageErr>().is_some() {
+                                    if err.downcast_ref::<InsufficientReadQuorum>().is_some() || err.downcast_ref::<StorageError>().is_some() {
                                         return Ok(true);
                                     }
                                     return Err(err);
@@ -148,7 +148,7 @@ impl DataUsageCacheIO for dataUsageCache {
                             let _ = r.Close(); // Go ignores the returned error
                             return Ok(err.is_err());
                         }
-                        if err.downcast_ref::<InsufficientReadQuorum>().is_some() || err.downcast_ref::<StorageErr>().is_some() {
+                        if err.downcast_ref::<InsufficientReadQuorum>().is_some() || err.downcast_ref::<StorageError>().is_some() {
                             return Ok(true);
                         }
                         return Err(err);

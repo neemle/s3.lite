@@ -102,7 +102,7 @@ pub fn toAPIErrorCode(ctx: &Context, err: impl std::borrow::Borrow<Error>) -> AP
             apiErr = ErrSlowDownRead;
         } else if errors::Is(&err, &errErasureWriteQuorum) {
             apiErr = ErrSlowDownWrite;
-        } else if errors::Is(&err, &errMaxVersionsExceeded) {
+        } else if s3lite_errkit::has(&err, &StorageError::MaxVersionsExceeded) {
             apiErr = ErrMaxVersionsExceeded;
         // SSE errors
         } else if errors::Is(&err, &errInvalidEncryptionParameters) {

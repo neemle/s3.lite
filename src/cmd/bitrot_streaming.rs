@@ -189,7 +189,7 @@ impl streamingBitrotReader {
         if offset % self.shardSize != 0 {
             // Offset should always be aligned to b.shardSize
             // Can never happen unless there are programmer bugs
-            return Err(errUnexpected.clone().into());
+            return Err(StorageError::Unexpected.into());
         }
         if self.rc.is_none() {
             // For the first ReadAt() call we need to open the stream for reading.
@@ -203,7 +203,7 @@ impl streamingBitrotReader {
         }
         if offset != self.currOffset {
             // Can never happen unless there are programmer bugs
-            return Err(errUnexpected.clone().into());
+            return Err(StorageError::Unexpected.into());
         }
         self.h.Reset();
         let rc = self.rc.as_mut().unwrap();
@@ -211,7 +211,7 @@ impl streamingBitrotReader {
         io::ReadFull(&mut **rc, buf).await?;
         let _ = self.h.Write(buf); // Go ignores the returned error
         if self.h.Sum(&[]) != self.hashBytes {
-            return Err(errFileCorrupt.clone().into());
+            return Err(StorageError::FileCorrupt.into());
         }
         self.currOffset += buf.len() as i64;
         Ok(buf.len())

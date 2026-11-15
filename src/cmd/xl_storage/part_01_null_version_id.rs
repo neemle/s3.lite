@@ -123,18 +123,18 @@ impl xlStorage {
 pub fn checkPathLength(pathName: &str) -> Result<()> {
     // Apple OS X path length is limited to 1016
     if std::env::consts::OS == globalMacOSName && pathName.len() > 1016 {
-        return Err(errFileNameTooLong.into());
+        return Err(StorageError::FileNameTooLong.into());
     }
 
     // Disallow more than 1024 characters on windows, there
     // are no known name_max limits on Windows.
     if std::env::consts::OS == "windows" && pathName.len() > 1024 {
-        return Err(errFileNameTooLong.into());
+        return Err(StorageError::FileNameTooLong.into());
     }
 
     // On Unix we reject paths if they are just '.', '..' or '/'
     if pathName == "." || pathName == ".." || pathName == slashSeparator {
-        return Err(errFileAccessDenied.into());
+        return Err(StorageError::FileAccessDenied.into());
     }
 
     // Check each path segment length is > 255 on all Unix
@@ -154,7 +154,7 @@ pub fn checkPathLength(pathName: &str) -> Result<()> {
             _ => {
                 count += 1;
                 if count > 255 {
-                    return Err(errFileNameTooLong.into());
+                    return Err(StorageError::FileNameTooLong.into());
                 }
             }
         }
@@ -184,7 +184,7 @@ pub fn getValidPath(path: &str) -> Result<String> {
     }
     if let Ok(fi) = &fi {
         if !fi.IsDir() {
-            return Err(errDiskNotDir.into());
+            return Err(StorageError::DiskNotDir.into());
         }
     }
 
@@ -195,7 +195,7 @@ pub fn getValidPath(path: &str) -> Result<String> {
 pub async fn makeFormatErasureMetaVolumes(disk: Option<&xlStorage>) -> Result<()> {
     // TODO(port): Go takes the StorageAPI interface; only xlStorage is passed here.
     let disk = match disk {
-        None => return Err(errDiskNotFound.into()),
+        None => return Err(StorageError::DiskNotFound.into()),
         Some(d) => d,
     };
     let volumes: Vec<String> = vec![

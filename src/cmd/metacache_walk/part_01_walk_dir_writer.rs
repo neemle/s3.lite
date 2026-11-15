@@ -116,11 +116,11 @@ impl<'a> walkDirState<'a> {
             let mut entries: Vec<String> = match res {
                 Err(err) => {
                     // Folder could have gone away in-between
-                    if !errors::Is(&err, &errVolumeNotFound) && !errors::Is(&err, &errFileNotFound) {
+                    if !s3lite_errkit::has(&err, &StorageError::VolumeNotFound) && !s3lite_errkit::has(&err, &StorageError::FileNotFound) {
                         internalLogOnceIf(ctx, Some(&err), "metacache-walk-scan-dir", &[]);
                     }
-                    let ret: Option<Error> = if opts.ReportNotFound && errors::Is(&err, &errFileNotFound) && current == opts.BaseDir {
-                        Some(errFileNotFound.clone_err())
+                    let ret: Option<Error> = if opts.ReportNotFound && s3lite_errkit::has(&err, &StorageError::FileNotFound) && current == opts.BaseDir {
+                        Some(anyhow::Error::new(StorageError::FileNotFound))
                     } else {
                         None
                     };

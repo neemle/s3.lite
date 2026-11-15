@@ -29,7 +29,7 @@ impl erasureObjects {
         let mut uv: [u8; 16] = [0u8; 16];
         if versionID != nullVersionID {
             let id = match uuid::Uuid::parse_str(&versionID) {
-                Err(_) => return Err(errFileVersionNotFound.clone().into()),
+                Err(_) => return Err(StorageError::FileVersionNotFound.into()),
                 Ok(id) => *id.as_bytes(),
             };
             uv = id;
@@ -45,7 +45,7 @@ impl erasureObjects {
         let mut absent = 0usize;
         for i in 0..disks.len() {
             if let Some(e) = &errs[i] {
-                if errors::Is(e, &errFileNotFound) || errors::Is(e, &errVolumeNotFound) {
+                if s3lite_errkit::has(e, &StorageError::FileNotFound) || s3lite_errkit::has(e, &StorageError::VolumeNotFound) {
                     absent += 1;
                 }
                 continue;
@@ -106,7 +106,7 @@ impl erasureObjects {
             ok = o;
             if !ok {
                 if absent >= majority {
-                    return Err(errFileVersionNotFound.clone().into());
+                    return Err(StorageError::FileVersionNotFound.into());
                 }
                 return Err(errErasureReadQuorum.clone().into());
             }
