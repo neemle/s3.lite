@@ -182,20 +182,6 @@ pub fn concat(ss: &[&str]) -> String {
 
 pub use s3lite_kernel::domain::kernel::pathjoin::{hasSuffixByte, pathJoin, pathNeedsClean};
 
-// mustGetUUID - get a random UUID.
-pub fn mustGetUUID() -> String {
-    // uuid.NewRandom() cannot fail here; logger.CriticalIf(GlobalContext, err) not needed.
-    let u = uuid::Uuid::new_v4();
-
-    u.to_string()
-}
-
-// mustGetUUIDBytes - get a random UUID as 16 bytes unencoded.
-pub fn mustGetUUIDBytes() -> Vec<u8> {
-    let u = uuid::Uuid::new_v4();
-    u.as_bytes().to_vec()
-}
-
 // Create an s3 compatible MD5sum for complete multipart transaction.
 pub fn getCompleteMultipartMD5(parts: &[CompletePart]) -> String {
     let mut finalMD5Bytes: Vec<u8> = Vec::new();
@@ -214,3 +200,4 @@ pub fn getCompleteMultipartMD5(parts: &[CompletePart]) -> String {
 }
 
 pub use s3lite_types::reloc::misc::{cleanMetadata, removeStandardStorageClass, rollbackIDKey};
+pub use s3lite_types::reloc::misc::{mustGetUUID, mustGetUUIDBytes};

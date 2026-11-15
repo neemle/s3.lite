@@ -1,36 +1,26 @@
-//! Test double for the usage-cache payload: the scanner messages only need Go's `MarshalMsg` / `UnmarshalMsg` shape.
-use s3lite_gostd::vendor::msgp;
-use s3lite_rpc_proto::UsageMsgp;
+//! Helpers of the scanner message tests: hex codecs and the real nested payloads (`dataUsageCache`, `dataUsageEntry`).
+use s3lite_types::reloc::usage_cache::{dataUsageCache, dataUsageEntry};
 
-/// Encodes as the msgp map `{"k": <n>}` (0x81 0xa1 'k' <int>); decoding ignores unknown keys like generated codecs.
-#[derive(Clone, Default, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct Payload {
-    pub n: i64,
+/// A cache that is told apart from another by its bucket name.
+pub fn cache(name: &str) -> dataUsageCache {
+    let mut c = dataUsageCache::default();
+    c.Info.Name = name.to_string();
+    c
 }
 
-impl UsageMsgp for Payload {
-    fn MarshalMsg(&self, b: Vec<u8>) -> anyhow::Result<Vec<u8>> {
-        let o = msgp::AppendMapHeader(b, 1);
-        let o = msgp::AppendString(o, "k");
-        Ok(msgp::AppendInt64(o, self.n))
-    }
+/// An entry that is told apart from another by its object count.
+pub fn entry(objects: u64) -> dataUsageEntry {
+    dataUsageEntry { Objects: objects, ..Default::default() }
+}
 
-    fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> anyhow::Result<&'a [u8]> {
-        let (mut sz, mut bts) = msgp::ReadMapHeaderBytes(bts)?;
-        while sz > 0 {
-            sz -= 1;
-            let (key, rest) = msgp::ReadMapKeyZC(bts)?;
-            bts = rest;
-            if key != b"k" {
-                bts = msgp::Skip(bts)?;
-                continue;
-            }
-            let (v, rest) = msgp::ReadInt64Bytes(bts)?;
-            self.n = v;
-            bts = rest;
-        }
-        Ok(bts)
-    }
+/// The msgp bytes of a nested cache, as the real codec writes them.
+pub fn cache_hex(c: &dataUsageCache) -> String {
+    hex(&c.MarshalMsg(Vec::new()).unwrap())
+}
+
+/// The msgp bytes of a nested entry, as the real codec writes them.
+pub fn entry_hex(e: &dataUsageEntry) -> String {
+    hex(&e.MarshalMsg(Vec::new()).unwrap())
 }
 
 pub fn hex(b: &[u8]) -> String {

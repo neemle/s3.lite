@@ -72,3 +72,7 @@ pub mod erasure_metadata_impls;
 pub use erasure_metadata_impls::*;
 pub mod object_info_impls;
 pub use object_info_impls::*;
+pub mod data_usage_utils;
+pub use data_usage_utils::*;
+pub mod restore_attempt;
+pub use restore_attempt::*;

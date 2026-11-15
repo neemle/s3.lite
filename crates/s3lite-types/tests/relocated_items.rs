@@ -2,6 +2,7 @@
 use s3lite_gostd::vendor::context::Background;
 use s3lite_gostd::vendor::io;
 use s3lite_hash::internal::hash;
+use s3lite_types::cmd::ObjectInfo;
 use s3lite_types::reloc::hostnet;
 use s3lite_types::reloc::readers::{GetObjectReader, NewPutObjReader};
 use std::sync::{Arc, Mutex};
@@ -27,14 +28,14 @@ impl io::Reader for Fixed {
     }
 }
 
-fn reader_with<OI>(oi: OI, r: Box<dyn io::Reader>) -> GetObjectReader<OI> {
+fn reader_with(oi: ObjectInfo, r: Box<dyn io::Reader>) -> GetObjectReader {
     GetObjectReader { Reader: r, ObjInfo: oi, cleanUpFns: Vec::new(), once: std::sync::Once::new() }
 }
 
 #[test]
 fn close_runs_cleanups_in_reverse_order_exactly_once() {
     let log = Arc::new(Mutex::new(Vec::<u8>::new()));
-    let mut r = reader_with("info", Box::new(Empty));
+    let mut r = reader_with(ObjectInfo { Name: "info".into(), ..Default::default() }, Box::new(Empty));
     let fns: Vec<Box<dyn FnOnce() + Send>> = (1..=3u8)
         .map(|i| {
             let log = log.clone();
@@ -49,7 +50,7 @@ fn close_runs_cleanups_in_reverse_order_exactly_once() {
 
 #[test]
 fn get_object_reader_reads_through_to_the_inner_reader() {
-    let mut r = reader_with((), Box::new(Fixed(b"hello".to_vec())));
+    let mut r = reader_with(ObjectInfo::default(), Box::new(Fixed(b"hello".to_vec())));
     let mut buf = [0u8; 8];
     let n = s3lite_rt::block_on(io::Reader::Read(&mut r, &mut buf)).unwrap();
     assert_eq!(&buf[..n], b"hello");

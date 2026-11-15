@@ -1,10 +1,11 @@
 //! Golden test for the data-usage cache (DOS-83 M2.1): cmd/testdata/data-usage-v9 is a cache written by
 //! the Go scanner (`dataUsageCache.serializeTo`: version byte + zstd + msgp, including the retired `hts`
 //! key). Decoding must reproduce the Go scanner's expected cache (the sibling .json).
+#[path = "../../../tests/golden_common/files.rs"]
 mod golden_common;
 
 use golden_common::{read, testdata};
-use s3lite::cmd::*;
+use s3lite_types::reloc::usage_cache::*;
 
 #[test]
 fn golden_usage_cache_v9_decode() {

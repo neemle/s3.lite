@@ -1,14 +1,14 @@
 //! Byte-exact wire vectors of the namespace scanner messages. The expected bytes are the Go `msgp` encoding of
 //! `nsScannerOptions{id, m, c}` / `nsScannerResp{u, f}` (fixmap header, fixstr keys in struct order, nil = 0xc0), derived
 //! from the msgpack specification and the generated `MarshalMsg` of go-src cmd/storage-rest-common_gen.go.
-use super::common::{hex, unhex, Payload};
+use super::common::{cache, cache_hex, entry, entry_hex, hex, unhex};
 use s3lite_rpc_proto::cmd::{nsScannerOptions, nsScannerResp};
 
-type Opts = nsScannerOptions<Payload>;
-type Resp = nsScannerResp<Payload, Payload>;
+type Opts = nsScannerOptions;
+type Resp = nsScannerResp;
 
-fn opts(id: &str, mode: isize, cache: Option<i64>) -> Opts {
-    nsScannerOptions { DiskID: id.into(), ScanMode: mode, Cache: cache.map(|n| Box::new(Payload { n })) }
+fn opts(id: &str, mode: isize, cache_name: Option<&str>) -> Opts {
+    nsScannerOptions { DiskID: id.into(), ScanMode: mode, Cache: cache_name.map(|n| Box::new(cache(n))) }
 }
 
 #[test]
@@ -19,8 +19,8 @@ fn options_without_cache_encode_nil() {
 
 #[test]
 fn options_with_cache_embed_the_nested_message() {
-    let b = opts("d1", 2, Some(7)).MarshalMsg(Vec::new()).unwrap();
-    assert_eq!(hex(&b), "83a26964a26431a16d02a16381a16b07");
+    let b = opts("d1", 2, Some("bkt")).MarshalMsg(Vec::new()).unwrap();
+    assert_eq!(hex(&b), format!("83a26964a26431a16d02a163{}", cache_hex(&cache("bkt"))));
 }
 
 #[test]
@@ -39,9 +39,9 @@ fn response_without_payloads_encodes_two_nils() {
 
 #[test]
 fn response_with_both_payloads() {
-    let r: Resp = nsScannerResp { Update: Some(Box::new(Payload { n: 1 })), Final: Some(Box::new(Payload { n: -2 })) };
+    let r: Resp = nsScannerResp { Update: Some(Box::new(entry(1))), Final: Some(Box::new(cache("f"))) };
     let b = r.MarshalMsg(Vec::new()).unwrap();
-    assert_eq!(hex(&b), "82a17581a16b01a16681a16bfe");
+    assert_eq!(hex(&b), format!("82a175{}a166{}", entry_hex(&entry(1)), cache_hex(&cache("f"))));
 }
 
 #[test]
@@ -52,22 +52,22 @@ fn marshal_appends_to_the_given_buffer() {
 
 #[test]
 fn options_round_trip_and_leave_no_tail() {
-    let src = opts("disk-1", -7, Some(99));
+    let src = opts("disk-1", -7, Some("bkt-99"));
     let b = src.MarshalMsg(Vec::new()).unwrap();
     let mut back = Opts::default();
     let rest = back.UnmarshalMsg(&b).unwrap();
     assert!(rest.is_empty());
-    assert_eq!((back.DiskID.as_str(), back.ScanMode, back.Cache.map(|c| c.n)), ("disk-1", -7, Some(99)));
+    assert_eq!((back.DiskID.as_str(), back.ScanMode, back.Cache.map(|c| c.Info.Name)), ("disk-1", -7, Some("bkt-99".to_string())));
 }
 
 #[test]
 fn response_round_trip_keeps_nil_and_value() {
-    let src: Resp = nsScannerResp { Update: None, Final: Some(Box::new(Payload { n: 5 })) };
+    let src: Resp = nsScannerResp { Update: None, Final: Some(Box::new(cache("five"))) };
     let b = src.MarshalMsg(Vec::new()).unwrap();
     let mut back = Resp::default();
     assert!(back.UnmarshalMsg(&b).unwrap().is_empty());
     assert!(back.Update.is_none());
-    assert_eq!(back.Final.map(|c| c.n), Some(5));
+    assert_eq!(back.Final.map(|c| c.Info.Name), Some("five".to_string()));
 }
 
 #[test]
@@ -89,7 +89,7 @@ fn unmarshal_accepts_any_key_order_and_skips_unknown_keys() {
 
 #[test]
 fn absent_keys_keep_the_previous_value_and_nil_clears_a_pointer() {
-    let mut got = opts("keep", 9, Some(1));
+    let mut got = opts("keep", 9, Some("old"));
     assert!(got.UnmarshalMsg(&unhex("81a163c0")).unwrap().is_empty());
     assert_eq!((got.DiskID.as_str(), got.ScanMode, got.Cache.is_none()), ("keep", 9, true));
 }
@@ -102,7 +102,7 @@ fn serde_names_follow_the_wire_keys() {
 
 #[test]
 fn nil_pointers_in_a_response_clear_existing_values() {
-    let mut got: Resp = nsScannerResp { Update: Some(Box::new(Payload { n: 3 })), Final: Some(Box::new(Payload { n: 4 })) };
+    let mut got: Resp = nsScannerResp { Update: Some(Box::new(entry(3))), Final: Some(Box::new(cache("four"))) };
     assert!(got.UnmarshalMsg(&unhex("82a175c0a166c0")).unwrap().is_empty());
     assert!(got.Update.is_none() && got.Final.is_none());
 }

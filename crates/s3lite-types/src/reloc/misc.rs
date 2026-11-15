@@ -117,3 +117,17 @@ pub const compressionAlgorithmV2: &str = "klauspost/compress/s2";
 
 pub const globalSrvDefaultStorageClass: &str = "STANDARD";
 
+// mustGetUUIDBytes - get a random UUID as 16 bytes unencoded.
+pub fn mustGetUUIDBytes() -> Vec<u8> {
+    let u = uuid::Uuid::new_v4();
+    u.as_bytes().to_vec()
+}
+
+// mustGetUUID - get a random UUID.
+pub fn mustGetUUID() -> String {
+    // uuid.NewRandom() cannot fail here; logger.CriticalIf(GlobalContext, err) not needed.
+    let u = uuid::Uuid::new_v4();
+
+    u.to_string()
+}
+

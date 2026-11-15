@@ -1,20 +1,19 @@
 //! Panic paths and error paths of the scanner message decoders: truncated or corrupt msgp must return errors, never
 //! panic (the grid feeds these decoders with bytes from the network).
-use super::common::{unhex, Payload};
+use super::common::{cache, entry, unhex};
 use s3lite_rpc_proto::cmd::{nsScannerOptions, nsScannerResp};
-use s3lite_rpc_proto::UsageMsgp;
 use s3lite_testkit::catch_panic;
 
-type Opts = nsScannerOptions<Payload>;
-type Resp = nsScannerResp<Payload, Payload>;
+type Opts = nsScannerOptions;
+type Resp = nsScannerResp;
 
 fn valid_options() -> Vec<u8> {
-    let o: Opts = nsScannerOptions { DiskID: "disk".into(), ScanMode: 2, Cache: Some(Box::new(Payload { n: 7 })) };
+    let o: Opts = nsScannerOptions { DiskID: "disk".into(), ScanMode: 2, Cache: Some(Box::new(cache("seven"))) };
     o.MarshalMsg(Vec::new()).unwrap()
 }
 
 fn valid_response() -> Vec<u8> {
-    let r: Resp = nsScannerResp { Update: Some(Box::new(Payload { n: 1 })), Final: Some(Box::new(Payload { n: 2 })) };
+    let r: Resp = nsScannerResp { Update: Some(Box::new(entry(1))), Final: Some(Box::new(cache("two"))) };
     r.MarshalMsg(Vec::new()).unwrap()
 }
 
@@ -116,28 +115,6 @@ fn mutated_valid_messages_never_panic() {
             }
         }
     }
-}
-
-#[derive(Clone, Default)]
-struct Exploding;
-
-impl UsageMsgp for Exploding {
-    fn MarshalMsg(&self, _: Vec<u8>) -> anyhow::Result<Vec<u8>> {
-        panic!("marshal exploded")
-    }
-    fn UnmarshalMsg<'a>(&mut self, _: &'a [u8]) -> anyhow::Result<&'a [u8]> {
-        panic!("unmarshal exploded")
-    }
-}
-
-#[test]
-fn a_panicking_payload_codec_unwinds_to_the_caller() {
-    // Documented in the crate docs: the messages call the payload codec directly and do not catch its panics.
-    let m: nsScannerOptions<Exploding> = nsScannerOptions { DiskID: String::new(), ScanMode: 0, Cache: Some(Box::new(Exploding)) };
-    assert_eq!(catch_panic(|| m.MarshalMsg(Vec::new())).map(|_| ()), Err("marshal exploded".to_string()));
-    let b = unhex("81a163 81a16b01".replace(' ', "").as_str());
-    let got = catch_panic(|| nsScannerOptions::<Exploding>::default().UnmarshalMsg(&b).map(|_| ()));
-    assert_eq!(got.map(|_| ()), Err("unmarshal exploded".to_string()));
 }
 
 #[test]

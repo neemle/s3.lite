@@ -24,11 +24,8 @@
 //! * [`cmd::lock_rest_server_common`]: the sentinel errors `LockError::Conflict` ("lock conflict"),
 //!   `LockError::NotInitialized` ("lock not initialized") and `LockError::NotFound` ("lock not found"); their texts travel to
 //!   the peer as error strings.
-//! * [`UsageMsgp`]: the codec seam for the usage-cache payload of the scanner messages. The two messages are generic
-//!   over the payload types (`nsScannerOptions<C>`, `nsScannerResp<E, C>`) because `dataUsageCache` / `dataUsageEntry`
-//!   (the scanner's cache, relocation step R12) still live in the root crate; the root instantiates them with the real
-//!   types, so on-wire bytes are those of the Go build. A payload type only has to provide Go's `MarshalMsg` /
-//!   `UnmarshalMsg` shape.
+//! * The scanner messages carry the real `dataUsageCache` / `dataUsageEntry` of `s3lite-types` (nested msgp maps), so the
+//!   on-wire bytes are those of the Go build (pinned by the root's `golden_usage_cache` / `golden_codecs`).
 //!
 //! # Wire behaviour of the scanner messages
 //! `MarshalMsg` writes a fixmap with all keys in struct order (`id`, `m`, `c`; `u`, `f`); `UnmarshalMsg` accepts keys in
@@ -38,8 +35,7 @@
 //!
 //! # Panics
 //! The decoders of this crate return `Err` on any malformed input and never panic by themselves; constants cannot
-//! fail. Two documented limits: (1) a payload codec (`UsageMsgp`) that panics unwinds through `MarshalMsg` /
-//! `UnmarshalMsg` to the caller, nothing is caught here; (2) skipping an unknown key whose value nests arrays or maps
+//! fail. One documented limit: skipping an unknown key whose value nests arrays or maps
 //! about 100k levels deep overflows the thread stack inside `s3lite_gostd::vendor::msgp::Skip` (its recursion limit is
 //! 100000, far above what a 2 MiB stack can hold), so a hostile peer could abort the process; nesting up to a few
 //! thousand levels is fine. That limit belongs to `s3lite-gostd` (reported in the W3 rpc-proto result spec). The crate has no global state
@@ -51,4 +47,3 @@ pub(crate) use s3lite_kernel::domain;
 mod prelude;
 
 pub mod cmd;
-pub use cmd::UsageMsgp;

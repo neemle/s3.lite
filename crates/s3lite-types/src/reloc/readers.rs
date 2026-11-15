@@ -1,9 +1,9 @@
 //! `PutObjReader` and `GetObjectReader`: the readers an object PUT / GET passes between the S3 API layer and the object
 //! layer (W3 relocation R2, `cmd::object_api_utils` re-exports them).
 //!
-//! `GetObjectReader` carries the object info of what it reads; `ObjectInfo` still lives in the root crate, so the struct
-//! is generic over it (`GetObjectReader<OI>`) and the root names `GetObjectReader<ObjectInfo>` through a type alias.
+//! `GetObjectReader` carries the `ObjectInfo` of what it reads (the type lives in this crate since W3 phase 2).
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use crate::cmd::ObjectInfo;
 use crate::prelude::*;
 use rand::RngCore;
 use s3lite_crypto::internal::crypto;
@@ -14,17 +14,15 @@ use std::sync::Arc;
 
 // GetObjectReader is a type that wraps a reader with a lock to
 // provide a ReadCloser interface that unlocks on Close().
-// `OI` is the object-info type (the root crate instantiates it with `ObjectInfo`, see `cmd::GetObjectReader`; it can be
-// the plain type here once ObjectInfo lives in this crate).
-pub struct GetObjectReader<OI = ()> {
+pub struct GetObjectReader {
     // embedded io.Reader
     pub Reader: Box<dyn io::Reader>,
-    pub ObjInfo: OI,
+    pub ObjInfo: ObjectInfo,
     pub cleanUpFns: Vec<Box<dyn FnOnce() + Send>>,
     pub once: std::sync::Once,
 }
 
-impl<OI> GetObjectReader<OI> {
+impl GetObjectReader {
     // WithCleanupFuncs sets additional cleanup functions to be called when closing
     // the GetObjectReader.
     pub fn WithCleanupFuncs(&mut self, fns: Vec<Box<dyn FnOnce() + Send>>) -> &mut Self {
@@ -33,7 +31,7 @@ impl<OI> GetObjectReader<OI> {
     }
 }
 
-impl<OI> GetObjectReader<OI> {
+impl GetObjectReader {
     // Close - calls the cleanup actions in reverse order
     pub fn Close(&mut self) -> Result<()> {
         // sync.Once is used here to ensure that Close() is
@@ -196,7 +194,7 @@ pub fn sealETagFn(key: crypto::ObjectKey) -> SealMD5CurrFn {
 
 // GetObjectReader embeds an io.Reader: it is an io.Reader itself.
 #[async_trait::async_trait]
-impl<OI: Send> io::Reader for GetObjectReader<OI> {
+impl io::Reader for GetObjectReader {
     async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
         self.Reader.Read(p).await
     }

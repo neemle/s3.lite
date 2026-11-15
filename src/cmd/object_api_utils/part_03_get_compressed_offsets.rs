@@ -107,10 +107,8 @@ pub async fn getCompressedOffsets(
     (compressedOffset, partSkip, firstPartIdx, decryptSkip, seqNum)
 }
 
-// GetObjectReader / PutObjReader (moved down into s3lite-types, W3 relocation R2). The reader is generic over the
-// object-info type there; here it is instantiated with ObjectInfo so every `GetObjectReader` path keeps its meaning.
-pub type GetObjectReader = s3lite_types::reloc::readers::GetObjectReader<ObjectInfo>;
-pub use s3lite_types::reloc::readers::{NewPutObjReader, PutObjReader, SealMD5CurrFn, sealETag, sealETagFn};
+// GetObjectReader / PutObjReader (moved down into s3lite-types, W3 relocation R2).
+pub use s3lite_types::reloc::readers::{GetObjectReader, NewPutObjReader, PutObjReader, SealMD5CurrFn, sealETag, sealETagFn};
 
 // NewGetObjectReaderFromReader sets up a GetObjectReader with a given
 // reader. This ignores any object properties.

@@ -59,6 +59,7 @@ bytes = { workspace = true }
 
 [dev-dependencies]
 s3lite-testkit = { path = "../s3lite-testkit" }
+flate2 = { workspace = true }
 
 [lints]
 workspace = true

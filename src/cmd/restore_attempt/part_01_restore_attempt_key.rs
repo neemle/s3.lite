@@ -12,110 +12,20 @@ use super::*;
 
  // github.com/google/uuid
 
-// The version that POST marks ongoing names the native restore attempt that
-// owns the marker. Clients cannot set it: requests with reserved metadata are
-// refused, and it is never extracted from headers.
-pub const restoreAttemptKey: &str = concatcp!(ReservedMetadataPrefixLower, "restore-attempt");
 
-// restoreTakeoverWait bounds how long a POST waits for the restore lock
-// of its version. A running restore holds it for its whole run.
-pub const restoreTakeoverWait: Duration = Duration::from_secs(2);
-// restoreResetAttemptTimeout bounds the synchronous cleanup attempt made
-// after a restore fails. A caller whose context has ended must not wait for
-// another object operation to release the restore lock; the recovery loop
-// below retries the cleanup after this attempt gives up.
-pub const restoreResetAttemptTimeout: Duration = Duration::from_millis(100);
-// restoreCleanupTimeout bounds each status reset and convergence pass.
-pub const restoreCleanupTimeout: Duration = Duration::from_secs(60);
 
-// restoreRecoveryDelays are the in-memory retries that clear the ongoing
-// marker of a restore that failed before it could clear the marker itself.
-// A restart loses them; a later POST then takes the marker over.
-pub static restoreRecoveryDelays: Lazy<Vec<Duration>> = Lazy::new(|| {
-    vec![Duration::ZERO, Duration::from_millis(100), Duration::from_secs(1), Duration::from_secs(5), Duration::from_secs(30), Duration::from_secs(2 * 60)]
-});
+pub use s3lite_types::cmd::restore_attempt::*;
 
-// restoreResetError marks a failed restore that may have left its ongoing
-// marker behind. The pools layer hands it to recoverRestoreStatus.
-#[derive(Debug)]
-pub struct restoreResetError {
-    pub error: Error,
+pub trait RestoreAttemptGeneration {
+    fn ownsGeneration(&self, gen: &restoreGeneration, bucket: &str, object: &str) -> bool;
 }
 
-impl restoreResetError {
-    pub fn Unwrap(&self) -> &Error {
-        &self.error
-    }
-}
-
-impl std::fmt::Display for restoreResetError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.error)
-    }
-}
-
-impl std::error::Error for restoreResetError {}
-
-// restoreVersionID is the explicit version ID of a resolved restore target.
-pub fn restoreVersionID(versionID: &str) -> String {
-    if versionID == "" {
-        return nullVersionID.to_string();
-    }
-    versionID.to_string()
-}
-
-// restoreAttempt identifies one native restore of one stored version.
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct restoreAttempt {
-    #[serde(rename = "id")]
-    pub ID: String,
-    #[serde(rename = "v")]
-    pub VersionID: String, // "null" for the null version
-    #[serde(rename = "e")]
-    pub ETag: String,
-    #[serde(rename = "s")]
-    pub Size: i64,
-    #[serde(rename = "m")]
-    pub ModTime: crate::domain::kernel::gotime::Time,
-}
-
-pub fn newRestoreAttempt(oi: &ObjectInfo) -> restoreAttempt {
-    restoreAttempt {
-        ID: mustGetUUID(),
-        VersionID: restoreVersionID(&oi.VersionID),
-        ETag: oi.ETag.clone(),
-        Size: oi.Size,
-        ModTime: oi.ModTime,
-    }
-}
-
-impl restoreAttempt {
-    pub fn String(&self) -> String {
-        let a = self;
-        let b = serde_json::to_vec(a).unwrap_or_default();
-        String::from_utf8_lossy(&b).to_string()
-    }
-
-    // targets reports whether oi is still the version the attempt was made for.
-    // A replacement under the same version ID differs in ETag, size or ModTime.
-    pub fn targets(&self, oi: &ObjectInfo) -> bool {
-        let a = self;
-        !oi.DeleteMarker && restoreVersionID(&oi.VersionID) == a.VersionID &&
-            oi.ETag == a.ETag && oi.Size == a.Size && oi.ModTime == a.ModTime &&
-            oi.TransitionedObject.Status == lifecycle::TransitionComplete
-    }
-
-    // owns reports whether the version is ongoing under this attempt.
-    pub fn owns(&self, oi: &ObjectInfo) -> bool {
-        let a = self;
-        a.targets(oi) && oi.RestoreOngoing && oi.UserDefined.get(restoreAttemptKey).cloned().unwrap_or_default() == a.ID
-    }
-
+impl RestoreAttemptGeneration for restoreAttempt {
     // ownsGeneration reports whether the attempt owns the authoritative
     // generation of the version. Where the drives disagree only in their restore
     // fields, see restoreGeneration, it owns the version only when its marker is
     // the only ongoing marker there: holding one of several is not enough.
-    pub fn ownsGeneration(&self, gen: &restoreGeneration, bucket: &str, object: &str) -> bool {
+    fn ownsGeneration(&self, gen: &restoreGeneration, bucket: &str, object: &str) -> bool {
         let a = self;
         let oi = gen.fi.ToObjectInfo(bucket, object, false);
         if !gen.split {
@@ -229,28 +139,3 @@ pub(super) struct revision {
     pub(super) metaV: u8,
     pub(super) count: usize,
 }
-
-// RestoreError - outcomes of a restore attempt that is not a plain success.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum RestoreError {
-    /// RestoreError::RestoreInProgress: a restore holds the restore lock of the version.
-    #[error("restore already in progress")]
-    RestoreInProgress,
-    /// RestoreError::RestoreSuperseded: the version no longer belongs to this attempt.
-    /// The attempt must not rehydrate, complete or reset anything.
-    #[error("restore attempt superseded")]
-    RestoreSuperseded,
-    /// RestoreError::RestoreUnchanged: a restore status update found nothing to write.
-    #[error("restore status unchanged")]
-    RestoreUnchanged,
-    /// RestoreError::RestoreMoved: the version moved to another pool after the restore
-    /// staged its copy in this one.
-    #[error("restored version moved to another pool")]
-    RestoreMoved,
-    /// RestoreError::RestoreNotConverged: a publication that reached some drives but not
-    /// a write quorum could not be brought back to the unrestored version yet.
-    #[error("restore publication did not converge")]
-    RestoreNotConverged,
-}
-
-s3lite_gostd::typed_error_copy!(RestoreError);

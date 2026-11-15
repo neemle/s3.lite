@@ -12,7 +12,6 @@ pub mod lock_rest_server_common;
 pub mod peer_rest_common;
 pub mod storage_rest_common;
 pub mod storage_rest_common_gen;
-mod usage_payload;
 
 pub use lock_rest_server_common::*;
 pub use peer_rest_common::*;

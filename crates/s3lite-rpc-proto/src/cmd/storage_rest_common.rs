@@ -4,6 +4,7 @@ use super::*;
 use crate::prelude::*;
 
 use const_format::concatcp;
+use s3lite_types::reloc::usage_cache::{dataUsageCache, dataUsageEntry};
 use serde::{Deserialize, Serialize};
 
 //go:generate msgp -file $GOFILE -unexported
@@ -56,39 +57,22 @@ pub const storageRESTOrigVolume: &str = "ovol";
 pub const storageRESTInclFreeVersions: &str = "incl-fv";
 pub const storageRESTRange: &str = "rng";
 
-/// Codec seam for the usage-cache payloads of the namespace scanner messages.
-///
-/// The nested `dataUsageCache` / `dataUsageEntry` values are msgp maps of the data-scanner vocabulary, which still lives
-/// in the root crate (`cmd::data_usage_cache`, relocation step R12 of the split plan: it depends on `BucketInfo`,
-/// `sizeSummary`, lifecycle types). This crate must not depend on the root, so the two messages below are generic over
-/// the payload types and only need these two methods (the signatures of the Go msgp `Marshaler` / `Unmarshaler`). The
-/// root instantiates the messages with its real types (`pub type nsScannerOptions = ...<dataUsageCache>` in
-/// `cmd::storage_rest_common`), so the wire bytes are exactly those of the Go build. When the cache types move down,
-/// this trait and the type parameters can be deleted.
-pub trait UsageMsgp: Default + Clone {
-    /// MarshalMsg appends the msgp encoding of `self` to `b`.
-    fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>>;
-    /// UnmarshalMsg decodes one value from the front of `bts` and returns the unread rest.
-    fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]>;
-}
-
-/// nsScannerOptions: request of the NSScanner stream (map of 3: `id`, `m`, `c`). `C` is `dataUsageCache`.
+/// nsScannerOptions: request of the NSScanner stream (map of 3: `id`, `m`, `c`; `c` is the nested `dataUsageCache`).
 #[derive(Clone, Default, Serialize, Deserialize)]
-pub struct nsScannerOptions<C> {
+pub struct nsScannerOptions {
     #[serde(rename = "id")]
     pub DiskID: String,
     #[serde(rename = "m")]
     pub ScanMode: isize,
     #[serde(rename = "c")]
-    pub Cache: Option<Box<C>>,
+    pub Cache: Option<Box<dataUsageCache>>,
 }
 
-/// nsScannerResp: one message of the NSScanner response stream (map of 2: `u`, `f`). `E` is `dataUsageEntry`,
-/// `C` is `dataUsageCache`.
+/// nsScannerResp: one message of the NSScanner response stream (map of 2: `u` = `dataUsageEntry`, `f` = `dataUsageCache`).
 #[derive(Clone, Default, Serialize, Deserialize)]
-pub struct nsScannerResp<E, C> {
+pub struct nsScannerResp {
     #[serde(rename = "u")]
-    pub Update: Option<Box<E>>,
+    pub Update: Option<Box<dataUsageEntry>>,
     #[serde(rename = "f")]
-    pub Final: Option<Box<C>>,
+    pub Final: Option<Box<dataUsageCache>>,
 }
