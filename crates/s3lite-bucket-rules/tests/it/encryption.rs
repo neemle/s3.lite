@@ -1,0 +1,92 @@
+//! Bucket default encryption: `ServerSideEncryptionConfiguration` documents and applying them to PUT headers.
+use super::common::s3_doc;
+use s3lite_bucket_rules::internal::bucket::encryption::*;
+use s3lite_gostd::vendor::net_http::Header;
+
+fn rule(algo: &str, key: &str) -> String {
+    let key = if key.is_empty() { String::new() } else { format!("<KMSMasterKeyID>{key}</KMSMasterKeyID>") };
+    format!(
+        "<Rule><ApplyServerSideEncryptionByDefault><SSEAlgorithm>{algo}</SSEAlgorithm>{key}         </ApplyServerSideEncryptionByDefault></Rule>"
+    )
+}
+
+fn parse(body: &str) -> anyhow::Result<BucketSSEConfig> {
+    ParseBucketSSEConfig(s3_doc("ServerSideEncryptionConfiguration", body).as_bytes())
+}
+
+#[test]
+fn aes256_and_kms_documents_parse() {
+    let aes = parse(&rule("AES256", "")).unwrap();
+    assert_eq!((aes.Algo().String(), aes.KeyID().as_str()), ("AES256", ""));
+    assert_eq!(aes.XMLNS, "http://s3.amazonaws.com/doc/2006-03-01/");
+    let kms = parse(&rule("aws:kms", "arn:aws:kms:us-east-1:111122223333:key/my-key")).unwrap();
+    assert_eq!(kms.Algo().String(), "aws:kms");
+    assert_eq!(
+        kms.KeyID(),
+        "us-east-1:111122223333:key/my-key",
+        "the `arn:aws:kms:` prefix is cut, the rest is the key id"
+    );
+}
+
+#[test]
+fn the_key_id_drops_the_server_arn_prefix() {
+    let cfg = parse(&rule("aws:kms", "arn:aws:kms:my-key")).unwrap();
+    assert_eq!(cfg.KeyID(), "my-key");
+}
+
+#[test]
+fn invalid_documents_are_refused() {
+    let cases = [
+        ("two rules", format!("{}{}", rule("AES256", ""), rule("AES256", "")), "only one"),
+        ("no rule", String::new(), "only one"),
+        ("unknown algorithm", rule("DES", ""), "Unknown SSE algorithm"),
+        ("key with AES256", rule("AES256", "k"), "aws:kms only"),
+        ("kms without key", rule("aws:kms", ""), "missing"),
+    ];
+    for (name, body, needle) in cases {
+        let err = parse(&body).expect_err(name);
+        assert!(err.to_string().contains(needle), "{name}: {err}");
+    }
+}
+
+#[test]
+fn serialization_keeps_the_on_disk_root_element() {
+    let cfg = parse(&rule("aws:kms", "k1")).unwrap();
+    let xml = quick_xml::se::to_string(&cfg).unwrap();
+    assert!(xml.starts_with("<ServerSideEncryptionConfiguration"), "{xml}");
+    assert!(
+        xml.contains("<SSEAlgorithm>aws:kms</SSEAlgorithm>") && xml.contains("<KMSMasterKeyID>k1</KMSMasterKeyID>"),
+        "{xml}"
+    );
+    assert_eq!(ParseBucketSSEConfig(xml.as_bytes()).unwrap().KeyID(), "k1");
+}
+
+fn apply(cfg: Option<&BucketSSEConfig>, headers: &[(&str, &str)], auto: bool) -> Header {
+    let mut h = Header::default();
+    for (k, v) in headers {
+        h.Set(k, v);
+    }
+    BucketSSEConfig::Apply(cfg, &mut h, ApplyOptions { AutoEncrypt: auto });
+    h
+}
+
+#[test]
+fn apply_sets_the_default_headers_unless_the_request_asks_for_encryption() {
+    let aes = parse(&rule("AES256", "")).unwrap();
+    assert_eq!(apply(Some(&aes), &[], false).Get("X-Amz-Server-Side-Encryption"), "AES256");
+    let kms = parse(&rule("aws:kms", "k1")).unwrap();
+    let h = apply(Some(&kms), &[], false);
+    assert_eq!(h.Get("X-Amz-Server-Side-Encryption"), "aws:kms");
+    assert_eq!(h.Get("X-Amz-Server-Side-Encryption-Aws-Kms-Key-Id"), "k1");
+    let own = apply(Some(&kms), &[("X-Amz-Server-Side-Encryption", "AES256")], false);
+    assert_eq!(own.Get("X-Amz-Server-Side-Encryption"), "AES256", "an explicit request header is never overwritten");
+    assert_eq!(own.Get("X-Amz-Server-Side-Encryption-Aws-Kms-Key-Id"), "");
+}
+
+#[test]
+fn without_a_bucket_config_only_auto_encryption_adds_sse_kms() {
+    assert_eq!(apply(None, &[], false).Get("X-Amz-Server-Side-Encryption"), "");
+    let h = apply(None, &[], true);
+    assert_eq!(h.Get("X-Amz-Server-Side-Encryption"), "aws:kms");
+    assert_eq!(h.Get("X-Amz-Server-Side-Encryption-Aws-Kms-Key-Id"), "", "the server's default key is used");
+}
