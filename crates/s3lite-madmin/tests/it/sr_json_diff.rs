@@ -108,3 +108,13 @@ fn go_map_distinguishes_nil_from_empty_and_sorts_keys() {
     assert!(serde_json::from_str::<GoMap<String, i32>>("null").unwrap().is_nil());
     assert!(!serde_json::from_str::<GoMap<String, i32>>("{}").unwrap().is_nil());
 }
+
+// Live smoke: `mc admin replicate rm --all` sends Go's nil []string as `null`; the decode answered InternalError
+// ("invalid type: null, expected a sequence").
+#[test]
+fn remove_request_accepts_a_nil_site_list() {
+    let r: s3lite_madmin::SRRemoveReq = serde_json::from_str(r#"{"requestingDepID":"","sites":null,"all":true}"#).unwrap();
+    assert!(r.RemoveAll && r.SiteNames.is_empty());
+    let r: s3lite_madmin::SRRemoveReq = serde_json::from_str(r#"{"requestingDepID":"d","sites":["a","b"],"all":false}"#).unwrap();
+    assert_eq!(r.SiteNames, ["a", "b"]);
+}

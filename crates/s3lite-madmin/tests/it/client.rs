@@ -210,6 +210,10 @@ async fn site_replication_peer_calls_use_their_paths_and_bodies() {
     for (g, w) in reqs.iter().zip(want) {
         assert_eq!((g.method.as_str(), g.path.as_str(), g.query.as_str()), ("PUT", w, "api-version=1"));
     }
+    // the join body holds the service account secret: sealed with the caller's secret key (the peer handler opens it with that key)
+    assert!(serde_json::from_slice::<SRPeerJoinReq>(&reqs[0].body).is_err(), "join body must not be plain JSON");
+    let opened = s3lite_madmin::DecryptData(SK, &reqs[0].body[..]).expect("join body opens with the caller secret");
+    assert!(serde_json::from_slice::<SRPeerJoinReq>(&opened).is_ok());
     assert_eq!(serde_json::from_slice::<PeerInfo>(&reqs[3].body).unwrap().Name, "p1");
     assert_eq!(serde_json::from_slice::<SRRemoveReq>(&reqs[5].body).unwrap().RequestingDepID, "dep");
     auth_ok(&reqs[0], &sha256_hex(&reqs[0].body));

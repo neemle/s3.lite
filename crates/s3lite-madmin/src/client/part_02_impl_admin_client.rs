@@ -151,14 +151,23 @@ impl AdminClient {
         v
     }
 
+    /// sealWithSecret is EncryptData with the secret key of the client (madmin-go: EncryptData(adm.getSecretKey(), b)).
+    fn sealWithSecret(&self, b: &[u8]) -> Result<Vec<u8>> {
+        let secret = self.credsProvider.Get()?.SecretAccessKey;
+        super::super::EncryptData(&secret, b)
+    }
+
     /// SRPeerJoin - used only by s3lite server to send SR join requests to peer servers.
     pub async fn SRPeerJoin(&self, r: super::super::SRPeerJoinReq) -> Result<()> {
         let b = serde_json::to_vec(&r)?;
+        // The body carries the replicator service account secret: it is sealed with the caller's secret key, which is how the
+        // peer handler (parseJSONBody with the credentials of the request) opens it.
+        let enc = self.sealWithSecret(&b)?;
         self.executeBody(
             "PUT",
             RequestData {
                 RelPath: format!("{}/site-replication/peer/join", adminAPIPrefix),
-                Content: b,
+                Content: enc,
                 QueryValues: Self::srQuery(),
                 ..Default::default()
             },

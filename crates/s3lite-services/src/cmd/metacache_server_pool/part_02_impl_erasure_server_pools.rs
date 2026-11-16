@@ -184,7 +184,10 @@ impl erasureServerPools {
         let errs: Arc<std::sync::Mutex<Vec<Option<Error>>>> = Arc::new(std::sync::Mutex::new(Vec::new()));
         let allAtEOF: Arc<std::sync::Mutex<bool>> = Arc::new(std::sync::Mutex::new(true));
         let mut inputs: Vec<Receiver<metaCacheEntry>> = Vec::new();
-        let mut setFuts: Vec<BoxFuture<'_, ()>> = Vec::new();
+        // One task per set (Go: one goroutine per set). The set listing blocks its thread while it reads the drive pipes
+        // (`s3lite_rt::blocking`); polled in the merger's own task it left the merger parked on a wake-up that was never
+        // delivered, so a listing over two or more sets hung until the client gave up.
+        let mut setTasks: Vec<tokio::task::JoinHandle<()>> = Vec::new();
         // Ask all sets and merge entries.
         let listCtx = ctx.child();
         for pool in z.serverPools.iter() {
@@ -198,7 +201,7 @@ impl erasureServerPools {
                 let listCtx2 = listCtx.clone();
                 let o2 = o.clone();
                 let set2 = set.clone();
-                setFuts.push(Box::pin(async move {
+                setTasks.push(tokio::spawn(async move {
                     let err = set2.listPath(&listCtx2, o2, &innerTx).await;
                     {
                         if err.is_ok() {
@@ -239,8 +242,14 @@ impl erasureServerPools {
             listCtx.cancel();
             err
         };
-        let (err, _) = tokio::join!(mergeFut, futures::future::join_all(setFuts));
+        let (err, joined) = tokio::join!(mergeFut, futures::future::join_all(setTasks));
         listCtx.cancel();
+        for (i, j) in joined.into_iter().enumerate() {
+            if let Err(e) = j {
+                // A panicked set task has no error of its own; its ended stream must not read as "no more entries".
+                errs.lock().unwrap()[i] = Some(anyhow!("set listing task failed: {}", e));
+            }
+        }
 
         // we should return 'errs' from per disk
         let errsv = errs.lock().unwrap();
