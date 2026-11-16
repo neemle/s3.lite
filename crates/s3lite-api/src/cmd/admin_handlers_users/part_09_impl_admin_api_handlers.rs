@@ -68,11 +68,11 @@ impl adminAPIHandlers {
             return;
         }
 
-        let (updatedAt, addedOrRemoved) = match app().iam.iam_sys.PolicyDBUpdateBuiltin(&ctx, isAttach, par).await {
+        let (updatedAt, addedOrRemoved) = match self.app.iam.iam_sys.PolicyDBUpdateBuiltin(&ctx, isAttach, par).await {
             Ok((updatedAt, addedOrRemoved, _)) => (updatedAt, addedOrRemoved),
             Err(err) => {
                 if err_eq!(err, IamError::NoSuchUser) || err_eq!(err, IamError::NoSuchGroup) {
-                    if app().iam.iam_sys.LDAPConfig.read().Enabled() {
+                    if self.app.iam.iam_sys.LDAPConfig.read().Enabled() {
                         // When LDAP is enabled, warn user that they are using the wrong
                         // API. FIXME: error can be no such group as well - fix IamError::NoSuchUserLDAPWarn
                         writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &anyhow::Error::new(IamError::NoSuchUserLDAPWarn)), r.URL());
@@ -125,7 +125,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        let (cred, owner, s3Err) = validateAdminSignature(&ctx, r, "").await;
+        let (cred, owner, s3Err) = self.auth().validateAdminSignature(&ctx, r, "").await;
         if s3Err != ErrNone {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(s3Err), r.URL());
             return;
@@ -138,7 +138,7 @@ impl adminAPIHandlers {
         let fullRevoke = r.Form().Get("fullRevoke") == "true";
         let isTokenSelfRevoke = user == "";
         if !isTokenSelfRevoke {
-            user = match getUserWithProvider(&ctx, &userProvider, &user, false).await {
+            user = match self.auth().getUserWithProvider(&ctx, &userProvider, &user, false).await {
                 Ok(v) => v,
                 Err(err) => {
                     writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
@@ -158,6 +158,7 @@ impl adminAPIHandlers {
         }
         let isSelfTarget = isTokenSelfRevoke || user == parentUser;
         if !isAllowedServiceAccountAction(
+            &self.app.iam,
             &cred,
             policy::Args {
                 AccountName: cred.AccessKey.clone(),
@@ -176,7 +177,7 @@ impl adminAPIHandlers {
         if isSelfTarget {
             user = parentUser.clone();
         }
-        if newGlobalAuthZPluginFn().is_none() && user == app().iam.active_cred.read().AccessKey && !canManageRootCredentials(&cred) {
+        if self.app.iam.authz_plugin().is_none() && user == self.app.iam.active_cred.read().AccessKey && !canManageRootCredentials(&self.app.iam, &cred) {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrAccessDenied), r.URL());
             return;
         }
@@ -197,7 +198,7 @@ impl adminAPIHandlers {
             }
         }
 
-        if let Err(err) = app().iam.iam_sys.RevokeTokens(&ctx, &user, &tokenRevokeType).await {
+        if let Err(err) = self.app.iam.iam_sys.RevokeTokens(&ctx, &user, &tokenRevokeType).await {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
             return;
         }
@@ -216,7 +217,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        let (cred, owner, s3Err) = validateAdminSignature(&ctx, r, "").await;
+        let (cred, owner, s3Err) = self.auth().validateAdminSignature(&ctx, r, "").await;
         if s3Err != ErrNone {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(s3Err), r.URL());
             return;
@@ -227,7 +228,7 @@ impl adminAPIHandlers {
             accessKey = cred.AccessKey.clone();
         }
 
-        let (u, ok) = app().iam.iam_sys.GetUser(&ctx, &accessKey).await;
+        let (u, ok) = self.app.iam.iam_sys.GetUser(&ctx, &accessKey).await;
         let targetCred = u.Credentials.clone();
 
         let mut requestUser = cred.AccessKey.clone();
@@ -236,6 +237,7 @@ impl adminAPIHandlers {
         }
         let isSelf = ok && targetCred.ParentUser != "" && requestUser == targetCred.ParentUser;
         if !isAllowedServiceAccountAction(
+            &self.app.iam,
             &cred,
             policy::Args {
                 AccountName: cred.AccessKey.clone(),
@@ -262,7 +264,7 @@ impl adminAPIHandlers {
         let userType: String;
         if targetCred.IsTemp() {
             userType = "STS".to_string();
-            match app().iam.iam_sys.GetTemporaryAccount(&ctx, &accessKey).await {
+            match self.app.iam.iam_sys.GetTemporaryAccount(&ctx, &accessKey).await {
                 Ok((_, sp)) => sessionPolicy = sp,
                 Err(e) => {
                     err = Some(e);
@@ -275,7 +277,7 @@ impl adminAPIHandlers {
             }
         } else if targetCred.IsServiceAccount() {
             userType = "Service Account".to_string();
-            match app().iam.iam_sys.GetServiceAccount(&ctx, &accessKey).await {
+            match self.app.iam.iam_sys.GetServiceAccount(&ctx, &accessKey).await {
                 Ok((_, sp)) => sessionPolicy = sp,
                 Err(e) => {
                     err = Some(e);
@@ -306,14 +308,14 @@ impl adminAPIHandlers {
         if !impliedPolicy {
             svcAccountPolicy = sessionPolicy.clone().unwrap();
         } else {
-            let policiesNames = match app().iam.iam_sys.PolicyDBGet(&targetCred.ParentUser, &targetCred.Groups).await {
+            let policiesNames = match self.app.iam.iam_sys.PolicyDBGet(&targetCred.ParentUser, &targetCred.Groups).await {
                 Ok(v) => v,
                 Err(err) => {
                     writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
                     return;
                 }
             };
-            svcAccountPolicy = match app().iam.iam_sys.GetCombinedPolicy(&policiesNames).await {
+            svcAccountPolicy = match self.app.iam.iam_sys.GetCombinedPolicy(&policiesNames).await {
                 Ok(v) => v,
                 Err(err) => {
                     writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());

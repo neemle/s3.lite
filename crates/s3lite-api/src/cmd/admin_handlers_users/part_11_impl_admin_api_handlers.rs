@@ -87,10 +87,10 @@ impl adminAPIHandlers {
                     for (policyName, pol) in allPolicies.iter() {
                         let res: Result<()>;
                         if pol.IsEmpty() {
-                            res = app().iam.iam_sys.DeletePolicy(&ctx, policyName, true).await;
+                            res = self.app.iam.iam_sys.DeletePolicy(&ctx, policyName, true).await;
                             removed.Policies.push(policyName.clone());
                         } else {
-                            res = app().iam.iam_sys.SetPolicy(&ctx, policyName, pol.clone()).await.map(|_| ());
+                            res = self.app.iam.iam_sys.SetPolicy(&ctx, policyName, pol.clone()).await.map(|_| ());
                             added.Policies.push(policyName.clone());
                         }
                         if let Err(err) = res {
@@ -129,12 +129,12 @@ impl adminAPIHandlers {
                     let nilErr = anyhow!("<nil>");
                     for (accessKey, ureq) in userAccts.iter() {
                         // Not allowed to add a user with same access key as root credential
-                        if *accessKey == app().iam.active_cred.read().AccessKey {
+                        if *accessKey == self.app.iam.active_cred.read().AccessKey {
                             writeErrorResponseJSON(&ctx, w, importErrorWithAPIErr(&ctx, ErrAddUserInvalidArgument, &nilErr, allUsersFile, accessKey), r.URL());
                             return;
                         }
 
-                        let (user, exists) = app().iam.iam_sys.GetUser(&ctx, accessKey).await;
+                        let (user, exists) = self.app.iam.iam_sys.GetUser(&ctx, accessKey).await;
                         if exists && (user.Credentials.IsTemp() || user.Credentials.IsServiceAccount()) {
                             // Updating STS credential is not allowed, and this API does not
                             // support updating service accounts.
@@ -148,7 +148,7 @@ impl adminAPIHandlers {
                             return;
                         }
 
-                        if let Err(err) = app().iam.iam_sys.CreateUser(&ctx, accessKey, ureq.clone()).await {
+                        if let Err(err) = self.app.iam.iam_sys.CreateUser(&ctx, accessKey, ureq.clone()).await {
                             failed.Users.push(madmin::IAMErrEntity { Name: accessKey.clone(), Error: err, ..Default::default() });
                         } else {
                             added.Users.push(accessKey.clone());
@@ -183,7 +183,7 @@ impl adminAPIHandlers {
                     };
                     for (group, grpInfo) in grpInfos.iter() {
                         // Check if group already exists
-                        if let Err(gerr) = app().iam.iam_sys.GetGroupDescription(group).await {
+                        if let Err(gerr) = self.app.iam.iam_sys.GetGroupDescription(group).await {
                             // If group does not exist, then check if the group has beginning and end space characters
                             // we will reject such group names.
                             if err_eq!(gerr, IamError::NoSuchGroup) && hasSpaceBE(group) {
@@ -191,14 +191,14 @@ impl adminAPIHandlers {
                                 return;
                             }
                         }
-                        let mut gerr: Option<Error> = app().iam.iam_sys.AddUsersToGroup(&ctx, group, grpInfo.Members.clone()).await.err();
+                        let mut gerr: Option<Error> = self.app.iam.iam_sys.AddUsersToGroup(&ctx, group, grpInfo.Members.clone()).await.err();
                         if gerr.is_none() {
                             match grpInfo.Status.as_str() {
                                 statusDisabled => {
-                                    gerr = app().iam.iam_sys.SetGroupStatus(&ctx, group, false).await.err();
+                                    gerr = self.app.iam.iam_sys.SetGroupStatus(&ctx, group, false).await.err();
                                 }
                                 statusEnabled => {
-                                    gerr = app().iam.iam_sys.SetGroupStatus(&ctx, group, true).await.err();
+                                    gerr = self.app.iam.iam_sys.SetGroupStatus(&ctx, group, true).await.err();
                                 }
                                 _ => {}
                             }
@@ -238,8 +238,8 @@ impl adminAPIHandlers {
                     };
 
                     // Validations for LDAP enabled deployments.
-                    if app().iam.iam_sys.LDAPConfig.read().Enabled() {
-                        let (skippedAccessKeys, err) = app().iam.iam_sys.NormalizeLDAPAccessKeypairs(&ctx, &mut serviceAcctReqs).await;
+                    if self.app.iam.iam_sys.LDAPConfig.read().Enabled() {
+                        let (skippedAccessKeys, err) = self.app.iam.iam_sys.NormalizeLDAPAccessKeypairs(&ctx, &mut serviceAcctReqs).await;
                         skipped.ServiceAccounts.extend(skippedAccessKeys);
                         if let Some(err) = err {
                             writeErrorResponseJSON(&ctx, w, importError(&ctx, &err, allSvcAcctsFile, ""), r.URL());
@@ -271,7 +271,7 @@ impl adminAPIHandlers {
                             return;
                         }
                         let mut updateReq = true;
-                        if let Err(err) = app().iam.iam_sys.GetServiceAccount(&ctx, &svcAcctReq.AccessKey).await {
+                        if let Err(err) = self.app.iam.iam_sys.GetServiceAccount(&ctx, &svcAcctReq.AccessKey).await {
                             if !err_eq!(err, IamError::NoSuchServiceAccount) {
                                 writeErrorResponseJSON(&ctx, w, importError(&ctx, &err, allSvcAcctsFile, user), r.URL());
                                 return;
@@ -281,7 +281,7 @@ impl adminAPIHandlers {
                         if updateReq {
                             // If the service account exists, we remove it to ensure a
                             // clean import.
-                            if let Err(err) = app().iam.iam_sys.DeleteServiceAccount(&ctx, &svcAcctReq.AccessKey, true).await {
+                            if let Err(err) = self.app.iam.iam_sys.DeleteServiceAccount(&ctx, &svcAcctReq.AccessKey, true).await {
                                 let delErr = anyhow!("failed to delete existing service account ({}) before importing it: {}", svcAcctReq.AccessKey, err);
                                 writeErrorResponseJSON(&ctx, w, importError(&ctx, &delErr, allSvcAcctsFile, user), r.URL());
                                 return;
@@ -302,7 +302,7 @@ impl adminAPIHandlers {
                             ..Default::default()
                         };
 
-                        if let Err(err) = app().iam.iam_sys.NewServiceAccount(&ctx, &svcAcctReq.Parent, svcAcctReq.Groups.clone(), opts).await {
+                        if let Err(err) = self.app.iam.iam_sys.NewServiceAccount(&ctx, &svcAcctReq.Parent, svcAcctReq.Groups.clone(), opts).await {
                             failed.ServiceAccounts.push(madmin::IAMErrEntity { Name: user.clone(), Error: err, ..Default::default() });
                         } else {
                             added.ServiceAccounts.push(user.clone());
@@ -337,7 +337,7 @@ impl adminAPIHandlers {
                     };
                     for (u, pm) in userPolicyMap.iter() {
                         // disallow setting policy mapping if user is a temporary user
-                        let ok = match app().iam.iam_sys.IsTempUser(u) {
+                        let ok = match self.app.iam.iam_sys.IsTempUser(u) {
                             Ok((ok, _)) => ok,
                             Err(err) => {
                                 if !err_eq!(err, IamError::NoSuchUser) {
@@ -351,7 +351,7 @@ impl adminAPIHandlers {
                             writeErrorResponseJSON(&ctx, w, importError(&ctx, &IamError::IAMActionNotAllowed, userPolicyMappingsFile, u), r.URL());
                             return;
                         }
-                        if let Err(err) = app().iam.iam_sys.PolicyDBSet(&ctx, u, &pm.Policies, regUser, false).await {
+                        if let Err(err) = self.app.iam.iam_sys.PolicyDBSet(&ctx, u, &pm.Policies, regUser, false).await {
                             failed.UserPolicies.push(madmin::IAMErrPolicyEntity {
                                 Name: u.clone(),
                                 Policies: pm.Policies.split(",").map(|s| s.to_string()).collect(),
@@ -391,9 +391,9 @@ impl adminAPIHandlers {
                     };
 
                     // Validations for LDAP enabled deployments.
-                    if app().iam.iam_sys.LDAPConfig.read().Enabled() {
+                    if self.app.iam.iam_sys.LDAPConfig.read().Enabled() {
                         let isGroup = true;
-                        let skippedDN = match app().iam.iam_sys.NormalizeLDAPMappingImport(&ctx, isGroup, &mut grpPolicyMap).await {
+                        let skippedDN = match self.app.iam.iam_sys.NormalizeLDAPMappingImport(&ctx, isGroup, &mut grpPolicyMap).await {
                             Ok(v) => v,
                             Err(err) => {
                                 writeErrorResponseJSON(&ctx, w, importError(&ctx, &err, groupPolicyMappingsFile, ""), r.URL());
@@ -407,7 +407,7 @@ impl adminAPIHandlers {
                         if skipped.Groups.contains(g) {
                             continue;
                         }
-                        if let Err(err) = app().iam.iam_sys.PolicyDBSet(&ctx, g, &pm.Policies, unknownIAMUserType, true).await {
+                        if let Err(err) = self.app.iam.iam_sys.PolicyDBSet(&ctx, g, &pm.Policies, unknownIAMUserType, true).await {
                             failed.GroupPolicies.push(madmin::IAMErrPolicyEntity {
                                 Name: g.clone(),
                                 Policies: pm.Policies.split(",").map(|s| s.to_string()).collect(),
@@ -447,9 +447,9 @@ impl adminAPIHandlers {
                     };
 
                     // Validations for LDAP enabled deployments.
-                    if app().iam.iam_sys.LDAPConfig.read().Enabled() {
+                    if self.app.iam.iam_sys.LDAPConfig.read().Enabled() {
                         let isGroup = true;
-                        let skippedDN = match app().iam.iam_sys.NormalizeLDAPMappingImport(&ctx, !isGroup, &mut userPolicyMap).await {
+                        let skippedDN = match self.app.iam.iam_sys.NormalizeLDAPMappingImport(&ctx, !isGroup, &mut userPolicyMap).await {
                             Ok(v) => v,
                             Err(err) => {
                                 writeErrorResponseJSON(&ctx, w, importError(&ctx, &err, stsUserPolicyMappingsFile, ""), r.URL());
@@ -463,7 +463,7 @@ impl adminAPIHandlers {
                             continue;
                         }
                         // disallow setting policy mapping if user is a temporary user
-                        let ok = match app().iam.iam_sys.IsTempUser(u) {
+                        let ok = match self.app.iam.iam_sys.IsTempUser(u) {
                             Ok((ok, _)) => ok,
                             Err(err) => {
                                 if !err_eq!(err, IamError::NoSuchUser) {
@@ -478,7 +478,7 @@ impl adminAPIHandlers {
                             return;
                         }
 
-                        if let Err(err) = app().iam.iam_sys.PolicyDBSet(&ctx, u, &pm.Policies, stsUser, false).await {
+                        if let Err(err) = self.app.iam.iam_sys.PolicyDBSet(&ctx, u, &pm.Policies, stsUser, false).await {
                             failed.STSPolicies.push(madmin::IAMErrPolicyEntity {
                                 Name: u.clone(),
                                 Policies: pm.Policies.split(",").map(|s| s.to_string()).collect(),

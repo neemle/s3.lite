@@ -36,7 +36,7 @@ impl adminAPIHandlers {
         }
         let objectAPI = objectAPI.unwrap();
 
-        let cfg = app().cfg.server_config.read().clone().unwrap_or_default();
+        let cfg = self.app.cfg.server_config.read().clone().unwrap_or_default();
         let vars = mux::Vars(r);
         let key = vars.get("key").cloned().unwrap_or_default();
 
@@ -152,7 +152,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        if let Err(err) = validateConfig(&ctx, &cfg, "").await {
+        if let Err(err) = validateConfig(&self.app.cfg, &ctx, &cfg, "").await {
             writeCustomErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrAdminConfigBadJSON), &err.to_string(), &r.URL);
             return;
         }
@@ -277,7 +277,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        if let Err(err) = validateConfig(&ctx, &cfg, "").await {
+        if let Err(err) = validateConfig(&self.app.cfg, &ctx, &cfg, "").await {
             writeCustomErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrAdminConfigBadJSON), &err.to_string(), &r.URL);
             return;
         }
@@ -310,7 +310,7 @@ impl adminAPIHandlers {
         }
         let objectAPI = objectAPI.unwrap();
 
-        let cfg = app().cfg.server_config.read().clone().unwrap_or_default();
+        let cfg = self.app.cfg.server_config.read().clone().unwrap_or_default();
 
         let mut s = String::new();
         let hkvs = config::HelpSubSysMap.read().get("").cloned().unwrap_or_default();
@@ -337,7 +337,7 @@ impl adminAPIHandlers {
                         off = !xldap::Enabled(&item.Config);
                     }
                     config::IdentityTLSSubSys => {
-                        off = !app().iam.iam_sys.STSTLSConfig.read().Enabled;
+                        off = !self.app.iam.iam_sys.STSTLSConfig.read().Enabled;
                     }
                     config::IdentityPluginSubSys => {
                         off = !idplugin::Enabled(&item.Config);

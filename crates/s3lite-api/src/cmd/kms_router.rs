@@ -14,8 +14,18 @@ pub static kmsPathPrefix: Lazy<String> = Lazy::new(|| format!("{}{}", sysReserve
 pub const kmsAPIVersion: &str = "v1";
 pub static kmsAPIVersionPrefix: Lazy<String> = Lazy::new(|| format!("{}{}", SlashSeparator, kmsAPIVersion));
 
-#[derive(Clone, Copy, Default)]
-pub struct kmsAPIHandlers {}
+#[derive(Clone, Copy)]
+pub struct kmsAPIHandlers {
+    /// The process state the handlers read (an explicit dependency instead of the `app()` accessor).
+    pub app: &'static AppState,
+}
+
+impl kmsAPIHandlers {
+    /// What authentication and authorization read: the IAM and configuration state of this handler set.
+    pub fn auth(&self) -> AuthCtx<'static> {
+        AuthCtx::new(&self.app.iam, &self.app.cfg)
+    }
+}
 
 // h! turns a method value `kmsAPI.Name` into an http::HandlerFunc that remembers its name.
 macro_rules! h {
@@ -30,7 +40,7 @@ macro_rules! h {
 
 // registerKMSRouter - Registers KMS APIs
 pub fn registerKMSRouter(router: &mut mux::Router) {
-    let kmsAPI = kmsAPIHandlers {};
+    let kmsAPI = kmsAPIHandlers { app: app() };
     let mut kmsRouter = router.PathPrefix(&kmsPathPrefix).Subrouter();
 
     let KMSVersions: Vec<String> = vec![

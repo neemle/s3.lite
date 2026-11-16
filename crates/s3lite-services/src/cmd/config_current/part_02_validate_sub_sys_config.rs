@@ -61,7 +61,7 @@ pub fn drainRespFn() -> Option<Arc<dyn Fn(reqwest::Response) + Send + Sync>> {
     Some(Arc::new(|_resp: reqwest::Response| {}))
 }
 
-pub async fn validateSubSysConfig(ctx: &Ctx, s: &config::Config, subSys: &str, objAPI: Option<&dyn ObjectLayer>) -> Result<()> {
+pub async fn validateSubSysConfig(cfg: &ConfigState, ctx: &Ctx, s: &config::Config, subSys: &str, objAPI: Option<&dyn ObjectLayer>) -> Result<()> {
     let mut subSys = subSys;
     match subSys {
         config::SiteSubSys => {
@@ -101,7 +101,7 @@ pub async fn validateSubSysConfig(ctx: &Ctx, s: &config::Config, subSys: &str, o
         }
         config::IdentityOpenIDSubSys => {
             let mut sc = s.clone();
-            let region = app().cfg.site.read().Region();
+            let region = cfg.site.read().Region();
             openid::LookupConfig(
                 &mut sc,
                 cfgHTTPClient(),
@@ -124,7 +124,7 @@ pub async fn validateSubSysConfig(ctx: &Ctx, s: &config::Config, subSys: &str, o
             xtls::Lookup(s.kv(config::IdentityTLSSubSys, config::Default))?;
         }
         config::IdentityPluginSubSys => {
-            let region = app().cfg.site.read().Region();
+            let region = cfg.site.read().Region();
             let (_, perr) = idplugin::LookupConfig(
                 s.kv(config::IdentityPluginSubSys, config::Default),
                 cfgHTTPClient(),
@@ -181,7 +181,7 @@ pub async fn validateSubSysConfig(ctx: &Ctx, s: &config::Config, subSys: &str, o
     Ok(())
 }
 
-pub async fn validateConfig(ctx: &Ctx, s: &config::Config, subSys: &str) -> Result<()> {
+pub async fn validateConfig(cfg: &ConfigState, ctx: &Ctx, s: &config::Config, subSys: &str) -> Result<()> {
     let objAPI = newObjectLayerFn();
 
     // We must have a global lock for this so nobody else modifies env while we do.
@@ -193,148 +193,17 @@ pub async fn validateConfig(ctx: &Ctx, s: &config::Config, subSys: &str) -> Resu
     // Enable env values to validate KMS.
     scopeguard::defer! { env::SetEnvOn(); }
     if subSys != "" {
-        return validateSubSysConfig(ctx, s, subSys, objAPI.as_deref()).await;
+        return validateSubSysConfig(cfg, ctx, s, subSys, objAPI.as_deref()).await;
     }
 
     // No sub-system passed. Validate all of them.
     for ss in config::SubSystems.ToSlice() {
-        validateSubSysConfig(ctx, s, &ss, objAPI.as_deref()).await?;
+        validateSubSysConfig(cfg, ctx, s, &ss, objAPI.as_deref()).await?;
     }
 
     Ok(())
 }
 
 pub async fn lookupConfigs(s: &mut config::Config, objAPI: Option<&dyn ObjectLayer>) {
-    let ctx = &GlobalContext;
-
-    let (dnsURL, dnsUser, dnsPass, mut err) = match env::LookupEnv(config::EnvDNSWebhook) {
-        Ok((a, b, c)) => (a, b, c, None),
-        Err(e) => (String::new(), String::new(), String::new(), Some(e)),
-    };
-    if let Some(e) = &err {
-        configLogIf(ctx, Some(&anyhow!("Unable to initialize remote webhook DNS config {}", e)), &[]);
-    }
-    if err.is_none() && dnsURL != "" {
-        bootstrapTraceMsg("initialize remote bucket DNS store");
-        match dns::NewOperatorDNS(
-            &dnsURL,
-            {
-                let mut opts = vec![dns::Authentication(dnsUser.clone(), dnsPass.clone())];
-                if let Some(rc) = globalRootCertStore() {
-                    opts.push(dns::RootCAs(rc));
-                }
-                opts
-            },
-        ) {
-            Ok(store) => {
-                *app().cfg.dns_config.write() = Some(store);
-            }
-            Err(e) => {
-                *app().cfg.dns_config.write() = None;
-                configLogIf(ctx, Some(&anyhow!("Unable to initialize remote webhook DNS config {}", e)), &[]);
-            }
-        }
-    }
-
-    let etcdCfg = match etcd::LookupConfig(s.kv(config::EtcdSubSys, config::Default), globalRootCertStore()) {
-        Ok(c) => c,
-        Err(e) => {
-            configLogIf(ctx, Some(&anyhow!("Unable to initialize etcd config: {}", e)), &[]);
-            etcd::Config::default()
-        }
-    };
-
-    if etcdCfg.Enabled {
-        bootstrapTraceMsg("initialize etcd store");
-        match etcd::New(etcdCfg.clone()).await {
-            Ok(c) => {
-                *app().cfg.etcd_client.write() = c.map(|c| Arc::new(c.into_vendor()));
-            }
-            Err(e) => {
-                *app().cfg.etcd_client.write() = None;
-                configLogIf(ctx, Some(&anyhow!("Unable to initialize etcd config: {}", e)), &[]);
-            }
-        }
-
-        if app().rt.domain_names.read().len() != 0 && !app().rt.domain_i_ps.read().IsEmpty() && app().cfg.etcd_client.read().is_some() {
-            if app().cfg.dns_config.read().is_some() {
-                // if global DNS is already configured, indicate with a warning, in case
-                // users are confused.
-                configLogIf(ctx, Some(&anyhow!("DNS store is already configured with {:?}, etcd is not used for DNS store", app().cfg.dns_config.read().as_ref().map(|d| "<dns store>"))), &[]);
-            } else {
-                let domainNames = app().rt.domain_names.read().clone();
-                let domainIPs: std::collections::HashSet<String> = app().rt.domain_i_ps.read().iter().cloned().collect();
-                let srvPort = app().rt.srv_port.read().clone();
-                match dns::NewCoreDNS(
-                    etcdCfg.Config.clone(),
-                    vec![
-                        dns::DomainNames(domainNames.clone()),
-                        dns::DomainIPs(domainIPs),
-                        dns::DomainPort(srvPort),
-                        dns::CoreDNSPath(&etcdCfg.CoreDNSPath),
-                    ],
-                ).await {
-                    Ok(store) => {
-                        *app().cfg.dns_config.write() = Some(store);
-                    }
-                    Err(e) => {
-                        *app().cfg.dns_config.write() = None;
-                        configLogIf(ctx, Some(&anyhow!("Unable to initialize DNS config for {:?}: {}",
-                            domainNames, e)), &[]);
-                    }
-                }
-            }
-        }
-    }
-
-    // Bucket federation is 'true' only when IAM assets are not namespaced
-    // per tenant and all tenants interested in globally available users
-    // if namespace was requested such as specifying etcdPathPrefix then
-    // we assume that users are interested in global bucket support
-    // but not federation.
-    app().cfg.bucket_federation.store(etcdCfg.PathPrefix == "" && etcdCfg.Enabled, Ordering::SeqCst);
-
-    let siteCfg = match config::LookupSite(s.kv(config::SiteSubSys, config::Default), s.kv(config::RegionSubSys, config::Default)) {
-        Ok(c) => c,
-        Err(e) => {
-            configLogIf(ctx, Some(&anyhow!("Invalid site configuration: {}", e)), &[]);
-            Default::default()
-        }
-    };
-    app().cfg.site.write().Update(siteCfg);
-
-    app().cfg.auto_encryption.store(crypto::LookupAutoEncryption(), Ordering::SeqCst); // Enable auto-encryption if enabled
-    if app().cfg.auto_encryption.load(Ordering::SeqCst) && app().cfg.kms.read().is_none() {
-        logger::Fatal(&anyhow!("no KMS configured"), "MINIO_KMS_AUTO_ENCRYPTION requires a valid KMS configuration", &[]);
-    }
-
-    let transport = cfgHTTPClient();
-
-    bootstrapTraceMsg("initialize the event notification targets");
-    match notify::FetchEnabledTargets(&GlobalContext.to_token(), s, transport.clone()).await {
-        Ok(l) => {
-            *app().notify.notify_target_list.write() = Some(l);
-        }
-        Err(e) => {
-            *app().notify.notify_target_list.write() = None;
-            configLogIf(ctx, Some(&anyhow!("Unable to initialize notification target(s): {}", e)), &[]);
-        }
-    }
-
-    bootstrapTraceMsg("initialize the lambda targets");
-    match lambda::FetchEnabledTargets(&GlobalContext.to_token(), s, transport.clone()).await {
-        Ok(l) => {
-            *app().notify.lambda_target_list.write() = Some(Arc::new(l));
-        }
-        Err(e) => {
-            *app().notify.lambda_target_list.write() = None;
-            configLogIf(ctx, Some(&anyhow!("Unable to initialize lambda target(s): {}", e)), &[]);
-        }
-    }
-
-    bootstrapTraceMsg("applying the dynamic configuration");
-    // Apply dynamic config values
-    if let Err(err) = applyDynamicConfig(ctx, objAPI, s).await {
-        configLogIf(ctx, Some(&err), &[]);
-    }
+    ConfigApplier::global().lookupConfigs(s, objAPI).await
 }

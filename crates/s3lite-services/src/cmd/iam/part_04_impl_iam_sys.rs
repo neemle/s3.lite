@@ -77,7 +77,7 @@ impl IAMSys {
         }
 
         let mut policyName = policyName.to_string();
-        if newGlobalAuthZPluginFn().is_some() {
+        if self.auth.iam.authz_plugin().is_some() {
             // If OPA is set, we do not need to set a policy mapping.
             policyName = String::new();
         }

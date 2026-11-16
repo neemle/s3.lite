@@ -22,13 +22,13 @@ impl adminAPIHandlers {
             return;
         }
 
-        let (cred, owner, s3Err) = validateAdminSignature(&ctx, r, "").await;
+        let (cred, owner, s3Err) = self.auth().validateAdminSignature(&ctx, r, "").await;
         if s3Err != ErrNone {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(s3Err), &r.URL);
             return;
         }
 
-        if !app().iam.iam_sys.OpenIDConfig.read().Enabled {
+        if !self.app.iam.iam_sys.OpenIDConfig.read().Enabled {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrAdminOpenIDNotEnabled), &r.URL);
             return;
         }
@@ -50,7 +50,7 @@ impl adminAPIHandlers {
 
         // Empty DN list and not self, list access keys for all users
         if isAll {
-            if !app().iam.iam_sys.IsAllowed(policy::Args {
+            if !self.app.iam.iam_sys.IsAllowed(policy::Args {
                 AccountName: cred.AccessKey.clone(),
                 Groups: cred.Groups.clone(),
                 Action: policy::ListUsersAdminAction.into(),
@@ -66,7 +66,7 @@ impl adminAPIHandlers {
             selfOnly = true;
         }
 
-        if !app().iam.iam_sys.IsAllowed(policy::Args {
+        if !self.app.iam.iam_sys.IsAllowed(policy::Args {
             AccountName: cred.AccessKey.clone(),
             Groups: cred.Groups.clone(),
             Action: policy::ListServiceAccountsAdminAction.into(),
@@ -115,11 +115,11 @@ impl adminAPIHandlers {
             }
         }
 
-        let s = app().cfg.server_config.read().clone().unwrap_or_default();
+        let s = self.app.cfg.server_config.read().clone().unwrap_or_default();
         let mut roleArnMap: HashMap<String, String> = HashMap::new();
         // Map of configs to a map of users to their access keys
         let mut cfgToUsersMap: HashMap<String, HashMap<String, madmin::OpenIDUserAccessKeys>> = HashMap::new();
-        let configs = match app().iam.iam_sys.OpenIDConfig.read().GetConfigList(&s) {
+        let configs = match self.app.iam.iam_sys.OpenIDConfig.read().GetConfigList(&s) {
             Ok(c) => c,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
@@ -144,7 +144,7 @@ impl adminAPIHandlers {
         }
 
         let userSet = set::CreateStringSet(userList.clone());
-        let accessKeys = match app().iam.iam_sys.ListAllAccessKeys(&ctx).await {
+        let accessKeys = match self.app.iam.iam_sys.ListAllAccessKeys(&ctx).await {
             Ok(k) => k,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
@@ -180,7 +180,7 @@ impl adminAPIHandlers {
                 }
             };
             let mut id = String::new();
-            let idClaim = app().iam.iam_sys.OpenIDConfig.read().GetUserIDClaim(&matchingCfgName);
+            let idClaim = self.app.iam.iam_sys.OpenIDConfig.read().GetUserIDClaim(&matchingCfgName);
             if idClaim != "" {
                 id = accessKey.Claims.get(&idClaim).and_then(|v| v.as_str()).unwrap_or("").to_string();
             }
@@ -194,7 +194,7 @@ impl adminAPIHandlers {
                 Some(o) => o,
                 None => {
                     let mut readableClaim = String::new();
-                    let rc = app().iam.iam_sys.OpenIDConfig.read().GetUserReadableClaim(&matchingCfgName);
+                    let rc = self.app.iam.iam_sys.OpenIDConfig.read().GetUserReadableClaim(&matchingCfgName);
                     if rc != "" {
                         readableClaim = accessKey.Claims.get(&rc).and_then(|v| v.as_str()).unwrap_or("").to_string();
                     }

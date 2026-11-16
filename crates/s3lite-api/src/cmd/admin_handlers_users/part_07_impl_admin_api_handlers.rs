@@ -27,7 +27,7 @@ impl adminAPIHandlers {
         }
         let objectAPI = objectAPI.unwrap();
 
-        let (cred, owner, s3Err) = validateAdminSignature(&ctx, r, "").await;
+        let (cred, owner, s3Err) = self.auth().validateAdminSignature(&ctx, r, "").await;
         if s3Err != ErrNone {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(s3Err), r.URL());
             return;
@@ -45,7 +45,7 @@ impl adminAPIHandlers {
         let isAllowedAccess = async |bucketName: &str| -> (bool, bool) {
             let mut rd = false;
             let mut wr = false;
-            if app().iam.iam_sys.IsAllowed(policy::Args {
+            if self.app.iam.iam_sys.IsAllowed(policy::Args {
                 AccountName: cred.AccessKey.clone(),
                 Groups: cred.Groups.clone(),
                 Action: policy::ListBucketAction.into(),
@@ -59,7 +59,7 @@ impl adminAPIHandlers {
                 rd = true;
             }
 
-            if app().iam.iam_sys.IsAllowed(policy::Args {
+            if self.app.iam.iam_sys.IsAllowed(policy::Args {
                 AccountName: cred.AccessKey.clone(),
                 Groups: cred.Groups.clone(),
                 Action: policy::GetBucketLocationAction.into(),
@@ -73,7 +73,7 @@ impl adminAPIHandlers {
                 rd = true;
             }
 
-            if app().iam.iam_sys.IsAllowed(policy::Args {
+            if self.app.iam.iam_sys.IsAllowed(policy::Args {
                 AccountName: cred.AccessKey.clone(),
                 Groups: cred.Groups.clone(),
                 Action: policy::PutObjectAction.into(),
@@ -92,8 +92,8 @@ impl adminAPIHandlers {
 
         // If etcd, dns federation configured list buckets from etcd.
         let mut buckets: Vec<BucketInfo> = Vec::new();
-        if app().cfg.dns_config.is_some() && app().cfg.bucket_federation.load(std::sync::atomic::Ordering::SeqCst) {
-            let dnsBuckets = match app().cfg.dns_config.as_ref().unwrap().List().await {
+        if self.app.cfg.dns_config.is_some() && self.app.cfg.bucket_federation.load(std::sync::atomic::Ordering::SeqCst) {
+            let dnsBuckets = match self.app.cfg.dns_config.as_ref().unwrap().List().await {
                 Ok(v) => v,
                 Err(err) => {
                     if !IsErrIgnored(&err, &[&dns::DnsError::NoEntriesFound, &dns::DnsError::DomainMissing]) {
@@ -140,7 +140,7 @@ impl adminAPIHandlers {
         let mut policyErr: Option<Error> = None;
 
         let mut buf: Vec<u8>;
-        if accountName == app().iam.active_cred.read().AccessKey || newGlobalAuthZPluginFn().is_some() {
+        if accountName == self.app.iam.active_cred.read().AccessKey || self.app.iam.authz_plugin().is_some() {
             // For owner account and when plugin authZ is configured always set
             // effective policy as `consoleAdmin`.
             //
@@ -153,7 +153,7 @@ impl adminAPIHandlers {
                 }
             }
         } else if roleArn != "" {
-            let (_, rolePolicy) = match app().iam.iam_sys.GetRolePolicy(&roleArn) {
+            let (_, rolePolicy) = match self.app.iam.iam_sys.GetRolePolicy(&roleArn) {
                 Ok(v) => v,
                 Err(err) => {
                     writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
@@ -161,17 +161,17 @@ impl adminAPIHandlers {
                 }
             };
             let policySlice = newMappedPolicy(&rolePolicy).toSlice();
-            match app().iam.iam_sys.GetCombinedPolicy(&policySlice).await {
+            match self.app.iam.iam_sys.GetCombinedPolicy(&policySlice).await {
                 Ok(v) => effectivePolicy = v,
                 Err(e) => policyErr = Some(e),
             }
         } else if hasPolicyClaim {
-            match app().iam.iam_sys.GetCombinedPolicy(&policySetFromClaims.ToSlice()).await {
+            match self.app.iam.iam_sys.GetCombinedPolicy(&policySetFromClaims.ToSlice()).await {
                 Ok(v) => effectivePolicy = v,
                 Err(e) => policyErr = Some(e),
             }
         } else {
-            let policies = match app().iam.iam_sys.PolicyDBGet(&accountName, &cred.Groups).await {
+            let policies = match self.app.iam.iam_sys.PolicyDBGet(&accountName, &cred.Groups).await {
                 Ok(v) => v,
                 Err(err) => {
                     adminLogIf(&ctx, &err, &[]);
@@ -179,7 +179,7 @@ impl adminAPIHandlers {
                     return;
                 }
             };
-            match app().iam.iam_sys.GetCombinedPolicy(&policies).await {
+            match self.app.iam.iam_sys.GetCombinedPolicy(&policies).await {
                 Ok(v) => effectivePolicy = v,
                 Err(e) => policyErr = Some(e),
             }
@@ -286,7 +286,7 @@ impl adminAPIHandlers {
         }
         setReqInfoPolicyName(&ctx, &name);
 
-        let policyDoc = match app().iam.iam_sys.InfoPolicy(&name) {
+        let policyDoc = match self.app.iam.iam_sys.InfoPolicy(&name) {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
@@ -334,7 +334,7 @@ impl adminAPIHandlers {
         }
 
         let bucket = mux::Vars(r).get("bucket").cloned().unwrap_or_default();
-        let policies = match app().iam.iam_sys.ListPolicies(&ctx, &bucket).await {
+        let policies = match self.app.iam.iam_sys.ListPolicies(&ctx, &bucket).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
@@ -365,7 +365,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        let policies = match app().iam.iam_sys.ListPolicies(&ctx, "").await {
+        let policies = match self.app.iam.iam_sys.ListPolicies(&ctx, "").await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());

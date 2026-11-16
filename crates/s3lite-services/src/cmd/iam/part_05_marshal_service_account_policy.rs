@@ -128,7 +128,7 @@ impl IAMSys {
         if !replicated {
             let iamStore = self.store();
             let mut claimsMap: HashMap<String, serde_json::Value> = m.clone().into_iter().collect();
-            setIAMParentRevocationClaim(ctx, &*iamStore.IAMStorageAPI, parentUser, &mut claimsMap).await?;
+            setIAMParentRevocationClaim(&self.auth, ctx, &*iamStore.IAMStorageAPI, parentUser, &mut claimsMap).await?;
             m = claimsMap.into_iter().collect();
         }
 

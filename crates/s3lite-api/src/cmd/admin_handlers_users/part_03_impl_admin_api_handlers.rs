@@ -28,8 +28,8 @@ impl adminAPIHandlers {
         }
 
         let res: Result<Timestamp> = match status.as_str() {
-            s if s == statusEnabled => app().iam.iam_sys.SetGroupStatus(&ctx, &group, true).await,
-            s if s == statusDisabled => app().iam.iam_sys.SetGroupStatus(&ctx, &group, false).await,
+            s if s == statusEnabled => self.app.iam.iam_sys.SetGroupStatus(&ctx, &group, true).await,
+            s if s == statusDisabled => self.app.iam.iam_sys.SetGroupStatus(&ctx, &group, false).await,
             _ => Err(anyhow::Error::new(RequestError::InvalidArgument)),
         };
         let updatedAt = match res {
@@ -89,7 +89,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        let updatedAt = match app().iam.iam_sys.SetUserStatus(&ctx, &accessKey, madmin::AccountStatus::from(status.as_str())).await {
+        let updatedAt = match self.app.iam.iam_sys.SetUserStatus(&ctx, &accessKey, madmin::AccountStatus::from(status.as_str())).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
@@ -132,19 +132,19 @@ impl adminAPIHandlers {
             return;
         }
 
-        let (cred, owner, s3Err) = validateAdminSignature(&ctx, r, "").await;
+        let (cred, owner, s3Err) = self.auth().validateAdminSignature(&ctx, r, "").await;
         if s3Err != ErrNone {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(s3Err), r.URL());
             return;
         }
 
         // Not allowed to add a user with same access key as root credential
-        if accessKey == app().iam.active_cred.read().AccessKey {
+        if accessKey == self.app.iam.active_cred.read().AccessKey {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrAddUserInvalidArgument), r.URL());
             return;
         }
 
-        let (user, exists) = app().iam.iam_sys.GetUser(&ctx, &accessKey).await;
+        let (user, exists) = self.app.iam.iam_sys.GetUser(&ctx, &accessKey).await;
         if exists && (user.Credentials.IsTemp() || user.Credentials.IsServiceAccount()) {
             // Updating STS credential is not allowed, and this API does not
             // support updating service accounts.
@@ -176,7 +176,7 @@ impl adminAPIHandlers {
             action = policy::ChangeMyPasswordAdminAction.into();
         }
 
-        if !app().iam.iam_sys.IsAllowed(policy::Args {
+        if !self.app.iam.iam_sys.IsAllowed(policy::Args {
             AccountName: cred.AccessKey.clone(),
             Groups: cred.Groups.clone(),
             Action: action,
@@ -216,12 +216,12 @@ impl adminAPIHandlers {
         };
 
         // We don't allow internal user creation with LDAP enabled for now.
-        if app().iam.iam_sys.LDAPConfig.read().Enabled() {
+        if self.app.iam.iam_sys.LDAPConfig.read().Enabled() {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, anyhow::Error::new(IamError::IAMActionNotAllowed)), r.URL());
             return;
         }
 
-        let updatedAt = match app().iam.iam_sys.CreateUser(&ctx, &accessKey, ureq.clone()).await {
+        let updatedAt = match self.app.iam.iam_sys.CreateUser(&ctx, &accessKey, ureq.clone()).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
@@ -258,7 +258,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        let (cred, owner, s3Err) = validateAdminSignature(&ctx, r, "").await;
+        let (cred, owner, s3Err) = self.auth().validateAdminSignature(&ctx, r, "").await;
         if s3Err != ErrNone {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(s3Err), r.URL());
             return;
@@ -280,12 +280,12 @@ impl adminAPIHandlers {
             ..Default::default()
         };
 
-        if !app().iam.iam_sys.IsAllowed(args.clone()).await {
+        if !self.app.iam.iam_sys.IsAllowed(args.clone()).await {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrAccessDenied), r.URL());
             return;
         }
 
-        let (stsAccount, sessionPolicy) = match app().iam.iam_sys.GetTemporaryAccount(&ctx, &accessKey).await {
+        let (stsAccount, sessionPolicy) = match self.app.iam.iam_sys.GetTemporaryAccount(&ctx, &accessKey).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
@@ -298,7 +298,7 @@ impl adminAPIHandlers {
         if let Some(sessionPolicy) = &sessionPolicy {
             stsAccountPolicy = sessionPolicy.clone();
         } else {
-            let mut policiesNames = match app().iam.iam_sys.PolicyDBGet(&stsAccount.ParentUser, &stsAccount.Groups).await {
+            let mut policiesNames = match self.app.iam.iam_sys.PolicyDBGet(&stsAccount.ParentUser, &stsAccount.Groups).await {
                 Ok(v) => v,
                 Err(err) => {
                     writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
@@ -310,7 +310,7 @@ impl adminAPIHandlers {
                 policiesNames = policySet.ToSlice();
             }
 
-            stsAccountPolicy = match app().iam.iam_sys.GetCombinedPolicy(&policiesNames).await {
+            stsAccountPolicy = match self.app.iam.iam_sys.GetCombinedPolicy(&policiesNames).await {
                 Ok(v) => v,
                 Err(err) => {
                     writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());

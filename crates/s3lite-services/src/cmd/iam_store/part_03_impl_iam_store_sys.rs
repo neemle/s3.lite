@@ -138,6 +138,8 @@ pub struct IAMStoreSys {
 
     pub group: Option<Arc<singleflight::Group>>,
     pub policy: Option<Arc<singleflight::Group>>,
+
+    pub auth: AuthCtx<'static>,
 }
 
 // Go embeds IAMStorageAPI: promote its methods.

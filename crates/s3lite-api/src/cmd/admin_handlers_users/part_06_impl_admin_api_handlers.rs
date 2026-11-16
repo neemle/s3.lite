@@ -25,7 +25,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        let (cred, owner, s3Err) = validateAdminSignature(&ctx, r, "").await;
+        let (cred, owner, s3Err) = self.auth().validateAdminSignature(&ctx, r, "").await;
         if s3Err != ErrNone {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(s3Err), r.URL());
             return;
@@ -43,7 +43,7 @@ impl adminAPIHandlers {
 
         // Empty user list and not self, list access keys for all users
         if isAll {
-            if !app().iam.iam_sys.IsAllowed(policy::Args {
+            if !self.app.iam.iam_sys.IsAllowed(policy::Args {
                 AccountName: cred.AccessKey.clone(),
                 Groups: cred.Groups.clone(),
                 Action: policy::ListUsersAdminAction.into(),
@@ -62,6 +62,7 @@ impl adminAPIHandlers {
         }
 
         if !isAllowedServiceAccountAction(
+            &self.app.iam,
             &cred,
             policy::Args {
                 AccountName: cred.AccessKey.clone(),
@@ -88,7 +89,7 @@ impl adminAPIHandlers {
 
         let mut checkedUserList: Vec<String> = Vec::new();
         if isAll {
-            let users = match app().iam.iam_sys.ListUsers(&ctx).await {
+            let users = match self.app.iam.iam_sys.ListUsers(&ctx).await {
                 Ok(v) => v,
                 Err(err) => {
                     writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
@@ -98,11 +99,11 @@ impl adminAPIHandlers {
             for (user, _) in users.iter() {
                 checkedUserList.push(user.clone());
             }
-            checkedUserList.push(app().iam.active_cred.read().AccessKey.clone());
+            checkedUserList.push(self.app.iam.active_cred.read().AccessKey.clone());
         } else {
             for user in users.iter() {
                 // Validate the user
-                let (_, ok) = app().iam.iam_sys.GetUser(&ctx, user).await;
+                let (_, ok) = self.app.iam.iam_sys.GetUser(&ctx, user).await;
                 if !ok {
                     continue;
                 }
@@ -141,7 +142,7 @@ impl adminAPIHandlers {
         for user in checkedUserList.iter() {
             let mut accessKeys = madmin::ListAccessKeysResp::default();
             if listSTSKeys {
-                let stsKeys = match app().iam.iam_sys.ListSTSAccounts(&ctx, user).await {
+                let stsKeys = match self.app.iam.iam_sys.ListSTSAccounts(&ctx, user).await {
                     Ok(v) => v,
                     Err(err) => {
                         writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
@@ -162,7 +163,7 @@ impl adminAPIHandlers {
             }
 
             if listServiceAccounts {
-                let serviceAccounts = match app().iam.iam_sys.ListServiceAccounts(&ctx, user).await {
+                let serviceAccounts = match self.app.iam.iam_sys.ListServiceAccounts(&ctx, user).await {
                     Ok(v) => v,
                     Err(err) => {
                         writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());

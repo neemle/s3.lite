@@ -92,95 +92,113 @@ pub fn setAuthMiddleware(tele: &'static TeleState, h: http::Handler) -> http::Ha
     }).into()
 }
 
-// isPutActionAllowed - check if PUT operation is allowed on the resource, this
-// call verifies bucket policies and IAM policies, supports multi user
-// checks etc.
+impl AuthCtx<'_> {
+    // isPutActionAllowed - check if PUT operation is allowed on the resource, this
+    // call verifies bucket policies and IAM policies, supports multi user
+    // checks etc.
+    pub async fn isPutActionAllowed(&self, ctx: &Ctx, atype: authType, bucketName: &str, objectName: &str, r: &http::Request, action: policy::Action) -> APIErrorCode {
+        self.isPutActionAllowedWithRequestTags(ctx, atype, bucketName, objectName, r, action, None).await
+    }
+}
+
 pub async fn isPutActionAllowed(ctx: &Ctx, atype: authType, bucketName: &str, objectName: &str, r: &http::Request, action: policy::Action) -> APIErrorCode {
-    isPutActionAllowedWithRequestTags(ctx, atype, bucketName, objectName, r, action, None).await
+    AuthCtx::global().isPutActionAllowed(ctx, atype, bucketName, objectName, r, action).await
+}
+
+impl AuthCtx<'_> {
+    pub async fn isPutActionAllowedWithRequestTags(&self, ctx: &Ctx, atype: authType, bucketName: &str, objectName: &str, r: &http::Request, action: policy::Action, requestTags: Option<&str>) -> APIErrorCode {
+        let mut cred = auth::Credentials::default();
+        let mut owner = false;
+        let mut s3Err = ErrNone;
+        let region = self.cfg.site.read().Region();
+        match atype {
+            authTypeUnknown => {
+                return ErrSignatureVersionNotSupported;
+            }
+            authTypeSignedV2 | authTypePresignedV2 => {
+                (cred, owner, s3Err) = self.getReqAccessKeyV2(r).await;
+            }
+            authTypeStreamingSigned | authTypePresigned | authTypeSigned | authTypeStreamingSignedTrailer => {
+                (cred, owner, s3Err) = self.getReqAccessKeyV4(r, &region, serviceS3).await;
+            }
+            authTypeStreamingUnsignedTrailer => {
+                (cred, owner, s3Err) = self.getReqAccessKeyV4(r, &region, serviceS3).await;
+                if s3Err == ErrMissingFields {
+                    // Could be anonymous. cred + owner is zero value.
+                    s3Err = ErrNone;
+                }
+            }
+            _ => {}
+        }
+        if s3Err != ErrNone {
+            return s3Err;
+        }
+
+        let reqInfo = logger::GetReqInfo(ctx);
+        if reqInfo.is_none() {
+            return ErrAccessDenied;
+        }
+        let reqInfo = reqInfo.unwrap();
+        {
+            let _tagsGuard = reqInfo.Lock();
+            reqInfo.set_cred(cred.clone());
+            reqInfo.set_owner(owner);
+            reqInfo.set_region(region);
+        }
+
+        self.isPutActionAllowedWithCred(bucketName, objectName, r, action, requestTags, &cred, owner).await
+    }
 }
 
 pub async fn isPutActionAllowedWithRequestTags(ctx: &Ctx, atype: authType, bucketName: &str, objectName: &str, r: &http::Request, action: policy::Action, requestTags: Option<&str>) -> APIErrorCode {
-    let mut cred = auth::Credentials::default();
-    let mut owner = false;
-    let mut s3Err = ErrNone;
-    let region = app().cfg.site.read().Region();
-    match atype {
-        authTypeUnknown => {
-            return ErrSignatureVersionNotSupported;
-        }
-        authTypeSignedV2 | authTypePresignedV2 => {
-            (cred, owner, s3Err) = getReqAccessKeyV2(r).await;
-        }
-        authTypeStreamingSigned | authTypePresigned | authTypeSigned | authTypeStreamingSignedTrailer => {
-            (cred, owner, s3Err) = getReqAccessKeyV4(r, &region, serviceS3).await;
-        }
-        authTypeStreamingUnsignedTrailer => {
-            (cred, owner, s3Err) = getReqAccessKeyV4(r, &region, serviceS3).await;
-            if s3Err == ErrMissingFields {
-                // Could be anonymous. cred + owner is zero value.
-                s3Err = ErrNone;
-            }
-        }
-        _ => {}
-    }
-    if s3Err != ErrNone {
-        return s3Err;
-    }
-
-    let reqInfo = logger::GetReqInfo(ctx);
-    if reqInfo.is_none() {
-        return ErrAccessDenied;
-    }
-    let reqInfo = reqInfo.unwrap();
-    {
-        let _tagsGuard = reqInfo.Lock();
-        reqInfo.set_cred(cred.clone());
-        reqInfo.set_owner(owner);
-        reqInfo.set_region(region);
-    }
-
-    isPutActionAllowedWithCred(bucketName, objectName, r, action, requestTags, &cred, owner).await
+    AuthCtx::global().isPutActionAllowedWithRequestTags(ctx, atype, bucketName, objectName, r, action, requestTags).await
 }
 
-pub async fn isPutActionAllowedWithCred(bucketName: &str, objectName: &str, r: &http::Request, action: policy::Action, requestTags: Option<&str>, cred: &auth::Credentials, owner: bool) -> APIErrorCode {
-    // Do not check for PutObjectRetentionAction permission,
-    // if neither retention values nor a replica retention revision are set.
-    // Can happen when bucket has default lock config set
-    if action == policy::PutObjectRetentionAction &&
-        r.Header.Get(xhttp::AmzObjectLockMode) == "" &&
-        r.Header.Get(xhttp::AmzObjectLockRetainUntilDate) == "" &&
-        r.Header.Get(xhttp::SrvSourceObjectRetentionTimestamp) == "" {
-        return ErrNone;
-    }
+impl AuthCtx<'_> {
+    pub async fn isPutActionAllowedWithCred(&self, bucketName: &str, objectName: &str, r: &http::Request, action: policy::Action, requestTags: Option<&str>, cred: &auth::Credentials, owner: bool) -> APIErrorCode {
+        // Do not check for PutObjectRetentionAction permission,
+        // if neither retention values nor a replica retention revision are set.
+        // Can happen when bucket has default lock config set
+        if action == policy::PutObjectRetentionAction &&
+            r.Header.Get(xhttp::AmzObjectLockMode) == "" &&
+            r.Header.Get(xhttp::AmzObjectLockRetainUntilDate) == "" &&
+            r.Header.Get(xhttp::SrvSourceObjectRetentionTimestamp) == "" {
+            return ErrNone;
+        }
 
-    if cred.AccessKey == "" {
-        if app().buckets.policy_sys.IsAllowed(policy::BucketPolicyArgs {
+        if cred.AccessKey == "" {
+            if app().buckets.policy_sys.IsAllowed(policy::BucketPolicyArgs {
+                AccountName: cred.AccessKey.clone(),
+                Groups: cred.Groups.clone(),
+                Action: action,
+                BucketName: bucketName.to_string(),
+                ConditionValues: getConditionValuesWithTags(r, "", &auth::AnonymousCredentials(), "", requestTags),
+                IsOwner: false,
+                ObjectName: objectName.to_string(),
+                ..Default::default()
+            }).await {
+                return ErrNone;
+            }
+            return ErrAccessDenied;
+        }
+
+        if self.iam.iam_sys.IsAllowed(policy::Args {
             AccountName: cred.AccessKey.clone(),
             Groups: cred.Groups.clone(),
             Action: action,
             BucketName: bucketName.to_string(),
-            ConditionValues: getConditionValuesWithTags(r, "", &auth::AnonymousCredentials(), "", requestTags),
-            IsOwner: false,
+            ConditionValues: getConditionValuesWithTags(r, "", cred, "", requestTags),
             ObjectName: objectName.to_string(),
+            IsOwner: owner,
+            Claims: cred.Claims.clone(),
             ..Default::default()
         }).await {
             return ErrNone;
         }
-        return ErrAccessDenied;
+        ErrAccessDenied
     }
+}
 
-    if app().iam.iam_sys.IsAllowed(policy::Args {
-        AccountName: cred.AccessKey.clone(),
-        Groups: cred.Groups.clone(),
-        Action: action,
-        BucketName: bucketName.to_string(),
-        ConditionValues: getConditionValuesWithTags(r, "", cred, "", requestTags),
-        ObjectName: objectName.to_string(),
-        IsOwner: owner,
-        Claims: cred.Claims.clone(),
-        ..Default::default()
-    }).await {
-        return ErrNone;
-    }
-    ErrAccessDenied
+pub async fn isPutActionAllowedWithCred(bucketName: &str, objectName: &str, r: &http::Request, action: policy::Action, requestTags: Option<&str>, cred: &auth::Credentials, owner: bool) -> APIErrorCode {
+    AuthCtx::global().isPutActionAllowedWithCred(bucketName, objectName, r, action, requestTags, cred, owner).await
 }

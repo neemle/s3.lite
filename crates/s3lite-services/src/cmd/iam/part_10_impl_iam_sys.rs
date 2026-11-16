@@ -51,7 +51,7 @@ impl IAMSys {
     // IsAllowed - checks given policy args is allowed to continue the Rest API.
     pub async fn IsAllowed(&self, args: policy::Args) -> bool {
         // If opa is configured, use OPA always.
-        if let Some(authz) = newGlobalAuthZPluginFn() {
+        if let Some(authz) = self.auth.iam.authz_plugin() {
             let (ok, err) = match authz.IsAllowed(args.clone()).await {
                 Ok(ok) => (ok, None),
                 Err(e) => (false, Some(e)),
@@ -123,9 +123,15 @@ impl IAMSys {
     }
 }
 
-// NewIAMSys - creates new config system object.
+// NewIAMSys - creates new config system object over the process state.
 pub fn NewIAMSys() -> IAMSys {
+    NewIAMSysWith(AuthCtx::global())
+}
+
+// NewIAMSysWith - creates the IAM system over the given contexts (a test passes its own).
+pub fn NewIAMSysWith(auth: AuthCtx<'static>) -> IAMSys {
     IAMSys {
+        auth,
         LastRefreshTimeUnixNano: AtomicU64::new(0),
         LastRefreshDurationMilliseconds: AtomicU64::new(0),
         TotalRefreshSuccesses: AtomicU64::new(0),

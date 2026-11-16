@@ -60,12 +60,12 @@ impl stsAPIHandlers {
             return;
         }
 
-        if !app().iam.iam_sys.Initialized() {
+        if !self.app.iam.iam_sys.Initialized() {
             sts_err!(ctx, w, ErrSTSIAMNotInitialized, anyhow::Error::new(IamError::IAMNotInitialized));
             return;
         }
 
-        let loginReservation = reserveSTSLDAPLogin(r);
+        let loginReservation = reserveSTSLDAPLogin(&self.app.iam, r);
         let loginReservation = match loginReservation {
             None => {
                 writeSTSThrottledResponse(w);
@@ -76,7 +76,7 @@ impl stsAPIHandlers {
         // defer loginReservation.Cancel()
         let mut loginReservation = scopeguard::guard(loginReservation, |mut lr| lr.Cancel());
 
-        let bindRes = app().iam.iam_sys.LDAPConfig.read().Bind(&ldapUsername, &ldapPassword);
+        let bindRes = self.app.iam.iam_sys.LDAPConfig.read().Bind(&ldapUsername, &ldapPassword);
         let (lookupResult, groupDistNames) = match bindRes {
             Ok(v) => v,
             Err(err) => {
@@ -96,14 +96,14 @@ impl stsAPIHandlers {
         let ldapActualUserDN = lookupResult.ActualDN.clone();
 
         // Check if this user or their groups have a policy applied.
-        let ldapPolicies = match app().iam.iam_sys.PolicyDBGet(&ldapUserDN, &groupDistNames).await {
+        let ldapPolicies = match self.app.iam.iam_sys.PolicyDBGet(&ldapUserDN, &groupDistNames).await {
             Ok(p) => p,
             Err(err) => {
                 sts_err!(ctx, w, ErrSTSInternalError, err);
                 return;
             }
         };
-        if ldapPolicies.len() == 0 && newGlobalAuthZPluginFn().is_none() {
+        if ldapPolicies.len() == 0 && self.app.iam.authz_plugin().is_none() {
             sts_err!(
                 ctx,
                 w,
@@ -113,7 +113,7 @@ impl stsAPIHandlers {
             return;
         }
 
-        let expiryRes = app().iam.iam_sys.LDAPConfig.read().GetExpiryDuration(&r.Form.Get(stsDurationSeconds));
+        let expiryRes = self.app.iam.iam_sys.LDAPConfig.read().GetExpiryDuration(&r.Form.Get(stsDurationSeconds));
         let expiryDur = match expiryRes {
             Ok(d) => d,
             Err(err) => {
@@ -162,7 +162,7 @@ impl stsAPIHandlers {
         // Set the newly generated credentials, policyName is empty on purpose
         // LDAP policies are applied automatically using their ldapUser, ldapGroups
         // mapping.
-        let updatedAt = match app().iam.iam_sys.SetTempUser(&ctx, &cred.AccessKey, cred.clone(), "").await {
+        let updatedAt = match self.app.iam.iam_sys.SetTempUser(&ctx, &cred.AccessKey, cred.clone(), "").await {
             Ok(t) => t,
             Err(err) => {
                 sts_err!(ctx, w, ErrSTSInternalError, err);

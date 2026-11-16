@@ -187,13 +187,19 @@ pub fn getSignature(signingKey: &[u8], stringToSign: &str) -> String {
     hex::encode(sumHMAC(signingKey, stringToSign.as_bytes()))
 }
 
-// Check to see if Policy is signed correctly.
-pub async fn doesPolicySignatureMatch(formValues: &http::Header) -> (auth::Credentials, APIErrorCode) {
-    // For SignV2 - Signature field will be valid
-    if formValues.contains_key(xhttp::AmzSignatureV2) {
-        return doesPolicySignatureV2Match(formValues).await;
+impl AuthCtx<'_> {
+    // Check to see if Policy is signed correctly.
+    pub async fn doesPolicySignatureMatch(&self, formValues: &http::Header) -> (auth::Credentials, APIErrorCode) {
+        // For SignV2 - Signature field will be valid
+        if formValues.contains_key(xhttp::AmzSignatureV2) {
+            return self.doesPolicySignatureV2Match(formValues).await;
+        }
+        self.doesPolicySignatureV4Match(formValues).await
     }
-    doesPolicySignatureV4Match(formValues).await
+}
+
+pub async fn doesPolicySignatureMatch(formValues: &http::Header) -> (auth::Credentials, APIErrorCode) {
+    AuthCtx::global().doesPolicySignatureMatch(formValues).await
 }
 
 // compareSignatureV4 returns true if and only if both signatures
@@ -205,188 +211,200 @@ pub fn compareSignatureV4(sig1: &str, sig2: &str) -> bool {
     subtle_ConstantTimeCompare(sig1.as_bytes(), sig2.as_bytes()) == 1
 }
 
-// doesPolicySignatureMatch - Verify query headers with post policy
-//   - http://docs.aws.amazon.com/AmazonS3/latest/API/sigv4-HTTPPOSTConstructPolicy.html
-//
-// returns ErrNone if the signature matches.
-pub async fn doesPolicySignatureV4Match(formValues: &http::Header) -> (auth::Credentials, APIErrorCode) {
-    // Server region.
-    let region = app().cfg.site.read().Region();
+impl AuthCtx<'_> {
+    // doesPolicySignatureMatch - Verify query headers with post policy
+    //   - http://docs.aws.amazon.com/AmazonS3/latest/API/sigv4-HTTPPOSTConstructPolicy.html
+    //
+    // returns ErrNone if the signature matches.
+    pub async fn doesPolicySignatureV4Match(&self, formValues: &http::Header) -> (auth::Credentials, APIErrorCode) {
+        // Server region.
+        let region = self.cfg.site.read().Region();
 
-    // Parse credential tag.
-    let (credHeader, s3Err) = parseCredentialHeader(&("Credential=".to_string() + &formValues.Get(xhttp::AmzCredential)), &region, serviceS3);
-    if s3Err != ErrNone {
-        return (auth::Credentials::default(), s3Err);
-    }
+        // Parse credential tag.
+        let (credHeader, s3Err) = parseCredentialHeader(&("Credential=".to_string() + &formValues.Get(xhttp::AmzCredential)), &region, serviceS3);
+        if s3Err != ErrNone {
+            return (auth::Credentials::default(), s3Err);
+        }
 
-    let r = http::Request { Header: formValues.clone(), ..Default::default() };
-    let (cred, _, s3Err) = checkKeyValid(&r, &credHeader.accessKey).await;
-    if s3Err != ErrNone {
-        return (cred, s3Err);
-    }
+        let r = http::Request { Header: formValues.clone(), ..Default::default() };
+        let (cred, _, s3Err) = self.checkKeyValid(&r, &credHeader.accessKey).await;
+        if s3Err != ErrNone {
+            return (cred, s3Err);
+        }
 
-    let dateStr = formValues.Get(xhttp::AmzDate);
-    if dateStr != "" {
-        let t = match s3lite_time::Timestamp::parse_iso8601_basic(&dateStr) {
-            Ok(t) => t,
-            Err(_) => return (cred, ErrMalformedDate),
-        };
-        if credHeader.scope.date.to_date_stamp() != t.to_date_stamp() {
+        let dateStr = formValues.Get(xhttp::AmzDate);
+        if dateStr != "" {
+            let t = match s3lite_time::Timestamp::parse_iso8601_basic(&dateStr) {
+                Ok(t) => t,
+                Err(_) => return (cred, ErrMalformedDate),
+            };
+            if credHeader.scope.date.to_date_stamp() != t.to_date_stamp() {
+                return (cred, ErrSignatureDoesNotMatch);
+            }
+        }
+
+        // Get signing key.
+        let signingKey = getSigningKey(&cred.SecretKey, credHeader.scope.date, &credHeader.scope.region, serviceS3);
+
+        // Get signature.
+        let newSignature = getSignature(&signingKey, &formValues.Get("Policy"));
+
+        // Verify signature.
+        if !compareSignatureV4(&newSignature, &formValues.Get(xhttp::AmzSignature)) {
             return (cred, ErrSignatureDoesNotMatch);
         }
+
+        // Success.
+        (cred, ErrNone)
     }
-
-    // Get signing key.
-    let signingKey = getSigningKey(&cred.SecretKey, credHeader.scope.date, &credHeader.scope.region, serviceS3);
-
-    // Get signature.
-    let newSignature = getSignature(&signingKey, &formValues.Get("Policy"));
-
-    // Verify signature.
-    if !compareSignatureV4(&newSignature, &formValues.Get(xhttp::AmzSignature)) {
-        return (cred, ErrSignatureDoesNotMatch);
-    }
-
-    // Success.
-    (cred, ErrNone)
 }
 
-// doesPresignedSignatureMatch - Verify query headers with presigned signature
-//   - http://docs.aws.amazon.com/AmazonS3/latest/API/sigv4-query-string-auth.html
-//
-// returns ErrNone if the signature matches.
-pub async fn doesPresignedSignatureMatch(hashedPayload: &str, r: &http::Request, region: &str, stype: serviceType) -> APIErrorCode {
-    // Copy request
-    let req = r;
+pub async fn doesPolicySignatureV4Match(formValues: &http::Header) -> (auth::Credentials, APIErrorCode) {
+    AuthCtx::global().doesPolicySignatureV4Match(formValues).await
+}
 
-    // Parse request query string.
-    let (pSignValues, err) = parsePreSignV4(&req.Form, region, stype);
-    if err != ErrNone {
-        return err;
-    }
+impl AuthCtx<'_> {
+    // doesPresignedSignatureMatch - Verify query headers with presigned signature
+    //   - http://docs.aws.amazon.com/AmazonS3/latest/API/sigv4-query-string-auth.html
+    //
+    // returns ErrNone if the signature matches.
+    pub async fn doesPresignedSignatureMatch(&self, hashedPayload: &str, r: &http::Request, region: &str, stype: serviceType) -> APIErrorCode {
+        // Copy request
+        let req = r;
 
-    let (cred, _, s3Err) = checkKeyValid(r, &pSignValues.Credential.accessKey).await;
-    if s3Err != ErrNone {
-        return s3Err;
-    }
-
-    // Extract all the signed headers along with its values.
-    let (extractedSignedHeaders, errCode) = extractSignedHeaders(&pSignValues.SignedHeaders, r);
-    if errCode != ErrNone {
-        return errCode;
-    }
-    let extractedSignedHeaders = extractedSignedHeaders.unwrap();
-
-    // Reject any x-amz-* header that the client did not sign. Without this an
-    // unsigned header (e.g. x-amz-copy-source) could alter the request that the
-    // presigned URL actually authorized.
-    let errUnsigned = checkUnsignedHeaders(&extractedSignedHeaders, r);
-    if errUnsigned != ErrNone {
-        return errUnsigned;
-    }
-
-    // If the host which signed the request is slightly ahead in time (by less than globalMaxSkewTime) the
-    // request should still be allowed.
-    if pSignValues.Date > UTCNow() + chrono::Duration::from_std(globalMaxSkewTime).unwrap() {
-        return ErrRequestNotReadyYet;
-    }
-
-    if (UTCNow() - pSignValues.Date) > chrono::Duration::from_std(pSignValues.Expires).unwrap_or(chrono::Duration::MAX) {
-        return ErrExpiredPresignRequest;
-    }
-
-    // Save the date and expires.
-    let t = pSignValues.Date;
-    if pSignValues.Credential.scope.date.to_date_stamp() != t.to_date_stamp() {
-        return ErrSignatureDoesNotMatch;
-    }
-    let expireSeconds = pSignValues.Expires.as_secs() as i64;
-
-    // Construct new query.
-    let mut query = url::Values::default();
-    let clntHashedPayload = req.Form.Get(xhttp::AmzContentSha256);
-    if clntHashedPayload != "" {
-        query.Set(xhttp::AmzContentSha256, hashedPayload);
-    }
-
-    let token = req.Form.Get(xhttp::AmzSecurityToken);
-    if token != "" {
-        query.Set(xhttp::AmzSecurityToken, &cred.SessionToken);
-    }
-
-    query.Set(xhttp::AmzAlgorithm, signV4Algorithm);
-
-    // Construct the query.
-    query.Set(xhttp::AmzDate, &t.to_iso8601_basic());
-    query.Set(xhttp::AmzExpires, &expireSeconds.to_string());
-    query.Set(xhttp::AmzSignedHeaders, &pSignValues.SignedHeaders.join(";"));
-    query.Set(xhttp::AmzCredential, &(cred.AccessKey.clone() + SlashSeparator + &pSignValues.Credential.getScope()));
-
-    let defaultSigParams = set::CreateStringSet(&[
-        xhttp::AmzContentSha256,
-        xhttp::AmzSecurityToken,
-        xhttp::AmzAlgorithm,
-        xhttp::AmzDate,
-        xhttp::AmzExpires,
-        xhttp::AmzSignedHeaders,
-        xhttp::AmzCredential,
-        xhttp::AmzSignature,
-    ]);
-
-    // Add missing query parameters if any provided in the request URL
-    for (k, v) in req.Form.iter() {
-        if !defaultSigParams.Contains(k) {
-            query.insert(k.clone(), v.clone());
+        // Parse request query string.
+        let (pSignValues, err) = parsePreSignV4(&req.Form, region, stype);
+        if err != ErrNone {
+            return err;
         }
+
+        let (cred, _, s3Err) = self.checkKeyValid(r, &pSignValues.Credential.accessKey).await;
+        if s3Err != ErrNone {
+            return s3Err;
+        }
+
+        // Extract all the signed headers along with its values.
+        let (extractedSignedHeaders, errCode) = extractSignedHeaders(&pSignValues.SignedHeaders, r);
+        if errCode != ErrNone {
+            return errCode;
+        }
+        let extractedSignedHeaders = extractedSignedHeaders.unwrap();
+
+        // Reject any x-amz-* header that the client did not sign. Without this an
+        // unsigned header (e.g. x-amz-copy-source) could alter the request that the
+        // presigned URL actually authorized.
+        let errUnsigned = checkUnsignedHeaders(&extractedSignedHeaders, r);
+        if errUnsigned != ErrNone {
+            return errUnsigned;
+        }
+
+        // If the host which signed the request is slightly ahead in time (by less than globalMaxSkewTime) the
+        // request should still be allowed.
+        if pSignValues.Date > UTCNow() + chrono::Duration::from_std(globalMaxSkewTime).unwrap() {
+            return ErrRequestNotReadyYet;
+        }
+
+        if (UTCNow() - pSignValues.Date) > chrono::Duration::from_std(pSignValues.Expires).unwrap_or(chrono::Duration::MAX) {
+            return ErrExpiredPresignRequest;
+        }
+
+        // Save the date and expires.
+        let t = pSignValues.Date;
+        if pSignValues.Credential.scope.date.to_date_stamp() != t.to_date_stamp() {
+            return ErrSignatureDoesNotMatch;
+        }
+        let expireSeconds = pSignValues.Expires.as_secs() as i64;
+
+        // Construct new query.
+        let mut query = url::Values::default();
+        let clntHashedPayload = req.Form.Get(xhttp::AmzContentSha256);
+        if clntHashedPayload != "" {
+            query.Set(xhttp::AmzContentSha256, hashedPayload);
+        }
+
+        let token = req.Form.Get(xhttp::AmzSecurityToken);
+        if token != "" {
+            query.Set(xhttp::AmzSecurityToken, &cred.SessionToken);
+        }
+
+        query.Set(xhttp::AmzAlgorithm, signV4Algorithm);
+
+        // Construct the query.
+        query.Set(xhttp::AmzDate, &t.to_iso8601_basic());
+        query.Set(xhttp::AmzExpires, &expireSeconds.to_string());
+        query.Set(xhttp::AmzSignedHeaders, &pSignValues.SignedHeaders.join(";"));
+        query.Set(xhttp::AmzCredential, &(cred.AccessKey.clone() + SlashSeparator + &pSignValues.Credential.getScope()));
+
+        let defaultSigParams = set::CreateStringSet(&[
+            xhttp::AmzContentSha256,
+            xhttp::AmzSecurityToken,
+            xhttp::AmzAlgorithm,
+            xhttp::AmzDate,
+            xhttp::AmzExpires,
+            xhttp::AmzSignedHeaders,
+            xhttp::AmzCredential,
+            xhttp::AmzSignature,
+        ]);
+
+        // Add missing query parameters if any provided in the request URL
+        for (k, v) in req.Form.iter() {
+            if !defaultSigParams.Contains(k) {
+                query.insert(k.clone(), v.clone());
+            }
+        }
+
+        // Get the encoded query.
+        let encodedQuery = query.Encode();
+
+        // Verify if date query is same.
+        if req.Form.Get(xhttp::AmzDate) != query.Get(xhttp::AmzDate) {
+            return ErrSignatureDoesNotMatch;
+        }
+        // Verify if expires query is same.
+        if req.Form.Get(xhttp::AmzExpires) != query.Get(xhttp::AmzExpires) {
+            return ErrSignatureDoesNotMatch;
+        }
+        // Verify if signed headers query is same.
+        if req.Form.Get(xhttp::AmzSignedHeaders) != query.Get(xhttp::AmzSignedHeaders) {
+            return ErrSignatureDoesNotMatch;
+        }
+        // Verify if credential query is same.
+        if req.Form.Get(xhttp::AmzCredential) != query.Get(xhttp::AmzCredential) {
+            return ErrSignatureDoesNotMatch;
+        }
+        // Verify if sha256 payload query is same.
+        if clntHashedPayload != "" && clntHashedPayload != query.Get(xhttp::AmzContentSha256) {
+            return ErrContentSHA256Mismatch;
+        }
+        // Verify if security token is correct.
+        if token != "" && subtle_ConstantTimeCompare(token.as_bytes(), cred.SessionToken.as_bytes()) != 1 {
+            return ErrInvalidToken;
+        }
+
+        // Verify finally if signature is same.
+
+        // Get canonical request.
+        let presignedCanonicalReq = getCanonicalRequest(&extractedSignedHeaders, hashedPayload, &encodedQuery, &req.URL.Path, &req.Method);
+
+        // Get string to sign from canonical request.
+        let presignedStringToSign = getStringToSign(&presignedCanonicalReq, t, &pSignValues.Credential.getScope());
+
+        // Get hmac presigned signing key.
+        let presignedSigningKey = getSigningKey(&cred.SecretKey, pSignValues.Credential.scope.date,
+            &pSignValues.Credential.scope.region, stype);
+
+        // Get new signature.
+        let newSignature = getSignature(&presignedSigningKey, &presignedStringToSign);
+
+        // Verify signature.
+        if !compareSignatureV4(&req.Form.Get(xhttp::AmzSignature), &newSignature) {
+            return ErrSignatureDoesNotMatch;
+        }
+
+        ErrNone
     }
+}
 
-    // Get the encoded query.
-    let encodedQuery = query.Encode();
-
-    // Verify if date query is same.
-    if req.Form.Get(xhttp::AmzDate) != query.Get(xhttp::AmzDate) {
-        return ErrSignatureDoesNotMatch;
-    }
-    // Verify if expires query is same.
-    if req.Form.Get(xhttp::AmzExpires) != query.Get(xhttp::AmzExpires) {
-        return ErrSignatureDoesNotMatch;
-    }
-    // Verify if signed headers query is same.
-    if req.Form.Get(xhttp::AmzSignedHeaders) != query.Get(xhttp::AmzSignedHeaders) {
-        return ErrSignatureDoesNotMatch;
-    }
-    // Verify if credential query is same.
-    if req.Form.Get(xhttp::AmzCredential) != query.Get(xhttp::AmzCredential) {
-        return ErrSignatureDoesNotMatch;
-    }
-    // Verify if sha256 payload query is same.
-    if clntHashedPayload != "" && clntHashedPayload != query.Get(xhttp::AmzContentSha256) {
-        return ErrContentSHA256Mismatch;
-    }
-    // Verify if security token is correct.
-    if token != "" && subtle_ConstantTimeCompare(token.as_bytes(), cred.SessionToken.as_bytes()) != 1 {
-        return ErrInvalidToken;
-    }
-
-    // Verify finally if signature is same.
-
-    // Get canonical request.
-    let presignedCanonicalReq = getCanonicalRequest(&extractedSignedHeaders, hashedPayload, &encodedQuery, &req.URL.Path, &req.Method);
-
-    // Get string to sign from canonical request.
-    let presignedStringToSign = getStringToSign(&presignedCanonicalReq, t, &pSignValues.Credential.getScope());
-
-    // Get hmac presigned signing key.
-    let presignedSigningKey = getSigningKey(&cred.SecretKey, pSignValues.Credential.scope.date,
-        &pSignValues.Credential.scope.region, stype);
-
-    // Get new signature.
-    let newSignature = getSignature(&presignedSigningKey, &presignedStringToSign);
-
-    // Verify signature.
-    if !compareSignatureV4(&req.Form.Get(xhttp::AmzSignature), &newSignature) {
-        return ErrSignatureDoesNotMatch;
-    }
-
-    ErrNone
+pub async fn doesPresignedSignatureMatch(hashedPayload: &str, r: &http::Request, region: &str, stype: serviceType) -> APIErrorCode {
+    AuthCtx::global().doesPresignedSignatureMatch(hashedPayload, r, region, stype).await
 }

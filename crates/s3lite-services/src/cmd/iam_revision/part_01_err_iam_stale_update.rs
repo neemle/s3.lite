@@ -130,9 +130,9 @@ impl IAMStoreSys {
 // It travels in the existing service-account Claims and STS SessionToken fields.
 pub const iamParentRevocationClaim: &str = "siloParentRevocation";
 
-pub async fn setIAMParentRevocationClaim(ctx: &Ctx, store: &dyn IAMStorageAPI, parent: &str, claims: &mut HashMap<String, serde_json::Value>) -> Result<()> {
+pub async fn setIAMParentRevocationClaim(auth: &AuthCtx<'_>, ctx: &Ctx, store: &dyn IAMStorageAPI, parent: &str, claims: &mut HashMap<String, serde_json::Value>) -> Result<()> {
     claims.remove(iamParentRevocationClaim);
-    if parent == "" || parent == app().iam.active_cred.read().AccessKey {
+    if parent == "" || parent == auth.iam.active_cred.read().AccessKey {
         return Ok(());
     }
     let r = loadIAMRevision(ctx, store, &getUserIdentityPath(parent, regUser)).await?;
@@ -174,9 +174,9 @@ pub fn iamChildDeletionContext(ctx: Ctx, child: &UserIdentity) -> (Ctx, bool) {
 
 // A delayed service account or STS event must not outlive deletion of its
 // built-in parent. The caller must populate Claims from the verified token.
-pub async fn checkIAMParentRevision(ctx: &Ctx, store: &dyn IAMStorageAPI, cred: &auth::Credentials) -> Result<()> {
+pub async fn checkIAMParentRevision(auth: &AuthCtx<'_>, ctx: &Ctx, store: &dyn IAMStorageAPI, cred: &auth::Credentials) -> Result<()> {
     let parent = cred.ParentUser.clone();
-    if parent == "" || parent == app().iam.active_cred.read().AccessKey {
+    if parent == "" || parent == auth.iam.active_cred.read().AccessKey {
         return Ok(());
     }
     let r = loadIAMRevision(ctx, store, &getUserIdentityPath(&parent, regUser)).await?;
@@ -219,7 +219,7 @@ impl IAMStoreSys {
 
     pub async fn checkIAMParentRevision(&self, ctx: &Ctx, cache: &mut iamWriteGuard<'_>, cred: &auth::Credentials) -> Result<()> {
         self.withIAMStorage(ctx, cache, |ctx| async move {
-            checkIAMParentRevision(&ctx, self.IAMStorageAPI.as_ref(), cred).await
+            checkIAMParentRevision(&self.auth, &ctx, self.IAMStorageAPI.as_ref(), cred).await
         }).await
     }
 }

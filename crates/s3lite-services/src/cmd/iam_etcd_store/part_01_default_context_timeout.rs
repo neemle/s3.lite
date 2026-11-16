@@ -53,9 +53,11 @@ pub struct IAMEtcdStore {
     pub usersSysType: UsersSysType,
 
     pub client: Arc<etcd::Client>,
+
+    pub auth: AuthCtx<'static>,
 }
 
-pub fn newIAMEtcdStore(client: Arc<etcd::Client>, usersSysType: UsersSysType) -> IAMEtcdStore {
+pub fn newIAMEtcdStore(client: Arc<etcd::Client>, usersSysType: UsersSysType, auth: AuthCtx<'static>) -> IAMEtcdStore {
     let mut cache = newIamCache();
     let index = Arc::new(iamRevisionIndex::default());
     // store.revisions = &store.index
@@ -65,6 +67,7 @@ pub fn newIAMEtcdStore(client: Arc<etcd::Client>, usersSysType: UsersSysType) ->
         index: index,
         client: client,
         usersSysType: usersSysType,
+        auth,
     };
     return store;
 }

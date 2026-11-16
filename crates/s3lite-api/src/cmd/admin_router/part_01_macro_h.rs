@@ -134,3 +134,10 @@ pub struct adminAPIHandlers {
     /// The process state the admin handlers read (an explicit dependency instead of the `app()` accessor).
     pub app: &'static AppState,
 }
+
+impl adminAPIHandlers {
+    /// What authentication and authorization read: the IAM and configuration state of this handler set.
+    pub fn auth(&self) -> AuthCtx<'static> {
+        AuthCtx::new(&self.app.iam, &self.app.cfg)
+    }
+}

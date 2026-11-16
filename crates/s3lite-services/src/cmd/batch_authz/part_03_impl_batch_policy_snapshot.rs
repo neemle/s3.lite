@@ -90,7 +90,7 @@ impl IAMSys {
             let snap = snap.unwrap();
             let cache = snap.cache();
             let mut names: Vec<String> = Vec::new();
-            let ownerDerived = (p.temp || p.service) && p.parentUser == app().iam.active_cred.read().AccessKey;
+            let ownerDerived = (p.temp || p.service) && p.parentUser == self.auth.iam.active_cred.read().AccessKey;
             if p.typ == batchSubmitterRoot || ownerDerived {
             } else if p.temp || p.service {
                 let roleArn = args.GetRoleArn();

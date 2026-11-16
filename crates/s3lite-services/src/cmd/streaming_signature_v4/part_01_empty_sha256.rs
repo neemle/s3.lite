@@ -137,98 +137,104 @@ impl s3ChunkedReader {
     }
 }
 
-// calculateSeedSignature - Calculate seed signature in accordance with
-//   - http://docs.aws.amazon.com/AmazonS3/latest/API/sigv4-streaming.html
-//
-// returns signature, error otherwise if the signature mismatches or any other
-// error while parsing and validating.
-pub async fn calculateSeedSignature(r: &mut nethttp::Request, trailers: bool) -> (auth::Credentials, String, String, Timestamp, APIErrorCode) {
-    let epoch = Timestamp::default();
-    let mut cred = auth::Credentials::default();
+impl AuthCtx<'_> {
+    // calculateSeedSignature - Calculate seed signature in accordance with
+    //   - http://docs.aws.amazon.com/AmazonS3/latest/API/sigv4-streaming.html
+    //
+    // returns signature, error otherwise if the signature mismatches or any other
+    // error while parsing and validating.
+    pub async fn calculateSeedSignature(&self, r: &mut nethttp::Request, trailers: bool) -> (auth::Credentials, String, String, Timestamp, APIErrorCode) {
+        let epoch = Timestamp::default();
+        let mut cred = auth::Credentials::default();
 
-    // Copy request.
-    let req = &*r; // req := *r (shallow copy)
+        // Copy request.
+        let req = &*r; // req := *r (shallow copy)
 
-    // Save authorization header.
-    let v4Auth = req.Header.Get(xhttp::Authorization);
+        // Save authorization header.
+        let v4Auth = req.Header.Get(xhttp::Authorization);
 
-    // Parse signature version '4' header.
-    let (signV4Values, errCode) = parseSignV4(&v4Auth, &app().cfg.site.read().Region(), serviceS3);
-    if errCode != ErrNone {
-        return (cred, String::new(), String::new(), epoch, errCode);
-    }
-
-    // Payload streaming.
-    let mut payload = streamingContentSHA256;
-    if trailers {
-        payload = streamingContentSHA256Trailer;
-    }
-
-    // Payload for STREAMING signature should be 'STREAMING-AWS4-HMAC-SHA256-PAYLOAD'
-    if payload != req.Header.Get(xhttp::AmzContentSha256) {
-        return (cred, String::new(), String::new(), epoch, ErrContentSHA256Mismatch);
-    }
-
-    // Extract all the signed headers along with its values.
-    let (extractedSignedHeaders, errCode) = extractSignedHeaders(&signV4Values.SignedHeaders, r);
-    if errCode != ErrNone {
-        return (cred, String::new(), String::new(), epoch, errCode);
-    }
-    let extractedSignedHeaders = extractedSignedHeaders.unwrap_or_default();
-    let errCode = checkUnsignedHeaders(&extractedSignedHeaders, r);
-    if errCode != ErrNone {
-        return (cred, String::new(), String::new(), epoch, errCode);
-    }
-
-    let (c, _, errCode) = checkKeyValid(r, &signV4Values.Credential.accessKey).await;
-    cred = c;
-    if errCode != ErrNone {
-        return (cred, String::new(), String::new(), epoch, errCode);
-    }
-
-    // Verify if region is valid.
-    let region = signV4Values.Credential.scope.region.clone();
-
-    // Extract date, if not present throw error.
-    let mut dateStr = req.Header.Get("x-amz-date");
-    if dateStr == "" {
-        dateStr = r.Header.Get("Date");
-        if dateStr == "" {
-            return (cred, String::new(), String::new(), epoch, ErrMissingDateHeader);
+        // Parse signature version '4' header.
+        let (signV4Values, errCode) = parseSignV4(&v4Auth, &self.cfg.site.read().Region(), serviceS3);
+        if errCode != ErrNone {
+            return (cred, String::new(), String::new(), epoch, errCode);
         }
+
+        // Payload streaming.
+        let mut payload = streamingContentSHA256;
+        if trailers {
+            payload = streamingContentSHA256Trailer;
+        }
+
+        // Payload for STREAMING signature should be 'STREAMING-AWS4-HMAC-SHA256-PAYLOAD'
+        if payload != req.Header.Get(xhttp::AmzContentSha256) {
+            return (cred, String::new(), String::new(), epoch, ErrContentSHA256Mismatch);
+        }
+
+        // Extract all the signed headers along with its values.
+        let (extractedSignedHeaders, errCode) = extractSignedHeaders(&signV4Values.SignedHeaders, r);
+        if errCode != ErrNone {
+            return (cred, String::new(), String::new(), epoch, errCode);
+        }
+        let extractedSignedHeaders = extractedSignedHeaders.unwrap_or_default();
+        let errCode = checkUnsignedHeaders(&extractedSignedHeaders, r);
+        if errCode != ErrNone {
+            return (cred, String::new(), String::new(), epoch, errCode);
+        }
+
+        let (c, _, errCode) = self.checkKeyValid(r, &signV4Values.Credential.accessKey).await;
+        cred = c;
+        if errCode != ErrNone {
+            return (cred, String::new(), String::new(), epoch, errCode);
+        }
+
+        // Verify if region is valid.
+        let region = signV4Values.Credential.scope.region.clone();
+
+        // Extract date, if not present throw error.
+        let mut dateStr = req.Header.Get("x-amz-date");
+        if dateStr == "" {
+            dateStr = r.Header.Get("Date");
+            if dateStr == "" {
+                return (cred, String::new(), String::new(), epoch, ErrMissingDateHeader);
+            }
+        }
+
+        // Parse date header.
+        let date: Timestamp = match NaiveDateTime::parse_from_str(&dateStr, "%Y%m%dT%H%M%SZ") {
+            Err(_) => return (cred, String::new(), String::new(), epoch, ErrMalformedDate),
+            Ok(d) => Timestamp(d.and_utc()),
+        };
+        if signV4Values.Credential.scope.date.format("%Y%m%d").to_string() != date.format("%Y%m%d").to_string() {
+            return (cred, String::new(), String::new(), epoch, ErrSignatureDoesNotMatch);
+        }
+
+        // Query string.
+        let queryStr = req.Form.Encode();
+
+        // Get canonical request.
+        let canonicalRequest = getCanonicalRequest(&extractedSignedHeaders, payload, &queryStr, &req.URL.Path, &req.Method);
+
+        // Get string to sign from canonical request.
+        let stringToSign = getStringToSign(&canonicalRequest, date, &signV4Values.Credential.getScope());
+
+        // Get hmac signing key.
+        let signingKey = getSigningKey(&cred.SecretKey, signV4Values.Credential.scope.date, &region, serviceS3);
+
+        // Calculate signature.
+        let newSignature = getSignature(&signingKey, &stringToSign);
+
+        // Verify if signature match.
+        if !compareSignatureV4(&newSignature, &signV4Values.Signature) {
+            return (cred, String::new(), String::new(), epoch, ErrSignatureDoesNotMatch);
+        }
+
+        // Return calculated signature.
+        (cred, newSignature, region, date, ErrNone)
     }
+}
 
-    // Parse date header.
-    let date: Timestamp = match NaiveDateTime::parse_from_str(&dateStr, "%Y%m%dT%H%M%SZ") {
-        Err(_) => return (cred, String::new(), String::new(), epoch, ErrMalformedDate),
-        Ok(d) => Timestamp(d.and_utc()),
-    };
-    if signV4Values.Credential.scope.date.format("%Y%m%d").to_string() != date.format("%Y%m%d").to_string() {
-        return (cred, String::new(), String::new(), epoch, ErrSignatureDoesNotMatch);
-    }
-
-    // Query string.
-    let queryStr = req.Form.Encode();
-
-    // Get canonical request.
-    let canonicalRequest = getCanonicalRequest(&extractedSignedHeaders, payload, &queryStr, &req.URL.Path, &req.Method);
-
-    // Get string to sign from canonical request.
-    let stringToSign = getStringToSign(&canonicalRequest, date, &signV4Values.Credential.getScope());
-
-    // Get hmac signing key.
-    let signingKey = getSigningKey(&cred.SecretKey, signV4Values.Credential.scope.date, &region, serviceS3);
-
-    // Calculate signature.
-    let newSignature = getSignature(&signingKey, &stringToSign);
-
-    // Verify if signature match.
-    if !compareSignatureV4(&newSignature, &signV4Values.Signature) {
-        return (cred, String::new(), String::new(), epoch, ErrSignatureDoesNotMatch);
-    }
-
-    // Return calculated signature.
-    (cred, newSignature, region, date, ErrNone)
+pub async fn calculateSeedSignature(r: &mut nethttp::Request, trailers: bool) -> (auth::Credentials, String, String, Timestamp, APIErrorCode) {
+    AuthCtx::global().calculateSeedSignature(r, trailers).await
 }
 
 pub const maxLineLength: usize = 4 * 1024; // 4 * humanize.KiByte // assumed <= bufio.defaultBufSize 4KiB

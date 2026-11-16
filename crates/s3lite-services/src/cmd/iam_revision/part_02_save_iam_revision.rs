@@ -351,7 +351,7 @@ pub async fn saveIAMRevision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str, i
                 let claims = extractJWTClaims(v)?;
                 v.Credentials.Claims = claims.Map().into_iter().collect();
             }
-            checkIAMParentRevision(&ctx, store, &v.Credentials).await?;
+            checkIAMParentRevision(&AuthCtx::global(), &ctx, store, &v.Credentials).await?;
         }
     }
     if let Some(v) = item.downcast_mut::<GroupInfo>() {

@@ -181,10 +181,7 @@ pub async fn initConfig(objAPI: Option<&dyn ObjectLayer>) -> Result<()> {
         lookupConfigs(&mut srvCfg, Some(objAPI)).await;
 
         // hold the mutex lock before a new config is assigned.
-        {
-            let _g = app().cfg.server_config_mu.write();
-            *app().cfg.server_config.write() = Some(srvCfg);
-        }
+        ConfigApplier::global().setServerConfig(srvCfg);
 
         Ok(())
     }.await;

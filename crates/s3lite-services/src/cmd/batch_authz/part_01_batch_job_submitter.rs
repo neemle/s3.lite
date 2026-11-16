@@ -176,45 +176,51 @@ impl IAMSys {
     }
 }
 
-// newBatchJobSubmitter binds the credential that authenticated a
-// StartBatchJob request.
-pub fn newBatchJobSubmitter(cred: &auth::Credentials) -> Result<batchJobSubmitter> {
-    let root = app().iam.active_cred.read().clone();
-    if cred.AccessKey == "" {
-        return Err((*errBatchJobInvalid).clone().into());
-    }
-    if cred.AccessKey == root.AccessKey {
-        if !bool::from(cred.SecretKey.as_bytes().ct_eq(root.SecretKey.as_bytes())) {
+impl AuthCtx<'_> {
+    // newBatchJobSubmitter binds the credential that authenticated a
+    // StartBatchJob request.
+    pub fn newBatchJobSubmitter(&self, cred: &auth::Credentials) -> Result<batchJobSubmitter> {
+        let root = self.iam.active_cred.read().clone();
+        if cred.AccessKey == "" {
+            return Err((*errBatchJobInvalid).clone().into());
+        }
+        if cred.AccessKey == root.AccessKey {
+            if !bool::from(cred.SecretKey.as_bytes().ct_eq(root.SecretKey.as_bytes())) {
+                return Err((*errBatchJobChanged).clone().into());
+            }
+            return Ok(batchJobSubmitter {
+                Version: batchJobSubmitterVersion,
+                Type: batchSubmitterRoot.to_string(),
+                AccessKey: root.AccessKey.clone(),
+                Binding: batchSubmitterBinding(batchSubmitterRoot, &root),
+                ..Default::default()
+            });
+        }
+        let (u, ok) = match self.iam.iam_sys.identityRecord(&cred.AccessKey) {
+            Ok(r) => r,
+            Err(err) => return Err(batchUnavailable("IAM identity lookup", Some(err)).unwrap()),
+        };
+        // The record must be the one the request was authenticated with.
+        if !ok || u.Credentials.AccessKey != cred.AccessKey || u.Credentials.ParentUser != cred.ParentUser ||
+            !bool::from(u.Credentials.SecretKey.as_bytes().ct_eq(cred.SecretKey.as_bytes())) ||
+            !bool::from(u.Credentials.SessionToken.as_bytes().ct_eq(cred.SessionToken.as_bytes())) {
             return Err((*errBatchJobChanged).clone().into());
         }
-        return Ok(batchJobSubmitter {
+        let typ = batchSubmitterType(&u.Credentials);
+        Ok(batchJobSubmitter {
             Version: batchJobSubmitterVersion,
-            Type: batchSubmitterRoot.to_string(),
-            AccessKey: root.AccessKey.clone(),
-            Binding: batchSubmitterBinding(batchSubmitterRoot, &root),
-            ..Default::default()
-        });
+            Type: typ.clone(),
+            AccessKey: u.Credentials.AccessKey.clone(),
+            ParentUser: u.Credentials.ParentUser.clone(),
+            UpdatedAt: u.UpdatedAt,
+            RevokedBefore: u.RevokedBefore,
+            Binding: batchSubmitterBinding(&typ, &u.Credentials),
+        })
     }
-    let (u, ok) = match app().iam.iam_sys.identityRecord(&cred.AccessKey) {
-        Ok(r) => r,
-        Err(err) => return Err(batchUnavailable("IAM identity lookup", Some(err)).unwrap()),
-    };
-    // The record must be the one the request was authenticated with.
-    if !ok || u.Credentials.AccessKey != cred.AccessKey || u.Credentials.ParentUser != cred.ParentUser ||
-        !bool::from(u.Credentials.SecretKey.as_bytes().ct_eq(cred.SecretKey.as_bytes())) ||
-        !bool::from(u.Credentials.SessionToken.as_bytes().ct_eq(cred.SessionToken.as_bytes())) {
-        return Err((*errBatchJobChanged).clone().into());
-    }
-    let typ = batchSubmitterType(&u.Credentials);
-    Ok(batchJobSubmitter {
-        Version: batchJobSubmitterVersion,
-        Type: typ.clone(),
-        AccessKey: u.Credentials.AccessKey.clone(),
-        ParentUser: u.Credentials.ParentUser.clone(),
-        UpdatedAt: u.UpdatedAt,
-        RevokedBefore: u.RevokedBefore,
-        Binding: batchSubmitterBinding(&typ, &u.Credentials),
-    })
+}
+
+pub fn newBatchJobSubmitter(cred: &auth::Credentials) -> Result<batchJobSubmitter> {
+    AuthCtx::global().newBatchJobSubmitter(cred)
 }
 
 //msgp:ignore batchJobPrincipal batchAuthzRequest

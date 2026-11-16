@@ -28,7 +28,7 @@ use super::*;
 
 
 
-pub async fn addOrUpdateIDPHandler(ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter, r: &mut Request, isUpdate: bool) {
+pub async fn addOrUpdateIDPHandler(h: &adminAPIHandlers, ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter, r: &mut Request, isUpdate: bool) {
     let (objectAPI, cred) = validateAdminReq(ctx, w, r, policy::ConfigUpdateAdminAction).await;
     if objectAPI.is_none() {
         return;
@@ -89,8 +89,8 @@ pub async fn addOrUpdateIDPHandler(ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter,
     }
 
     // Check that this is a valid Create vs Update API call.
-    let s = app().cfg.server_config.read().clone().unwrap_or_default();
-    let apiErrCode = handleCreateUpdateValidation(&s, &subSys, &cfgTarget, isUpdate);
+    let s = h.app.cfg.server_config.read().clone().unwrap_or_default();
+    let apiErrCode = handleCreateUpdateValidation(&h.app.iam, &s, &subSys, &cfgTarget, isUpdate);
     if apiErrCode != ErrNone {
         writeErrorResponseJSON(ctx, w, errorCodes.ToAPIErr(apiErrCode), &r.URL);
         return;
@@ -127,7 +127,7 @@ pub async fn addOrUpdateIDPHandler(ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter,
         return;
     }
 
-    if let Err(err) = validateConfig(ctx, &cfg, &subSys).await {
+    if let Err(err) = validateConfig(&h.app.cfg, ctx, &cfg, &subSys).await {
         if let Some(validationErr) = s3lite_errkit::find::<_, ldap::Validation>(&err) {
             // If we got an LDAP validation error, we need to send appropriate
             // error message back to client (likely mc).
@@ -155,7 +155,7 @@ pub async fn addOrUpdateIDPHandler(ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter,
     writeSuccessResponseHeadersOnly(w);
 }
 
-pub fn handleCreateUpdateValidation(s: &config::Config, subSys: &str, cfgTarget: &str, isUpdate: bool) -> APIErrorCode {
+pub fn handleCreateUpdateValidation(iam: &IamState, s: &config::Config, subSys: &str, cfgTarget: &str, isUpdate: bool) -> APIErrorCode {
     if cfgTarget != madmin::Default {
         // This cannot give an error at this point.
         let subSysTargets = s.GetAvailableTargets(subSys).unwrap_or_default();
@@ -178,10 +178,10 @@ pub fn handleCreateUpdateValidation(s: &config::Config, subSys: &str, cfgTarget:
     let mut cfgInfos: Vec<madmin::IDPCfgInfo> = Vec::new();
     match subSys {
         madmin::IdentityOpenIDSubSys => {
-            cfgInfos = app().iam.iam_sys.OpenIDConfig.read().GetConfigInfo(s, cfgTarget).unwrap_or_default();
+            cfgInfos = iam.iam_sys.OpenIDConfig.read().GetConfigInfo(s, cfgTarget).unwrap_or_default();
         }
         madmin::IdentityLDAPSubSys => {
-            cfgInfos = app().iam.iam_sys.LDAPConfig.read().GetConfigInfo(s, cfgTarget).unwrap_or_default();
+            cfgInfos = iam.iam_sys.LDAPConfig.read().GetConfigInfo(s, cfgTarget).unwrap_or_default();
         }
         _ => {}
     }

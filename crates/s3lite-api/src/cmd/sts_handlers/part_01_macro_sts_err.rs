@@ -172,13 +172,23 @@ impl stsClaims {
 }
 
 // stsAPIHandlers implements and provides http handlers for AWS STS API.
-#[derive(Clone, Copy, Default)]
-pub struct stsAPIHandlers {}
+#[derive(Clone, Copy)]
+pub struct stsAPIHandlers {
+    /// The process state the handlers read (an explicit dependency instead of the `app()` accessor).
+    pub app: &'static AppState,
+}
+
+impl stsAPIHandlers {
+    /// What authentication and authorization read: the IAM and configuration state of this handler set.
+    pub fn auth(&self) -> AuthCtx<'static> {
+        AuthCtx::new(&self.app.iam, &self.app.cfg)
+    }
+}
 
 // registerSTSRouter - registers AWS STS compatible APIs.
 pub fn registerSTSRouter(router: &mut mux::Router) {
     // Initialize STS.
-    let sts = stsAPIHandlers {};
+    let sts = stsAPIHandlers { app: app() };
 
     // STS Router
     let mut stsRouter = router.NewRoute().PathPrefix(SlashSeparator).Subrouter();
@@ -255,18 +265,18 @@ pub fn apiToSTSError(authErr: APIErrorCode) -> STSErrorCode {
     ErrSTSAccessDenied
 }
 
-pub async fn checkAssumeRoleAuth(ctx: &Ctx, r: &mut Request) -> (auth::Credentials, APIErrorCode) {
+pub async fn checkAssumeRoleAuth(auth: &AuthCtx<'_>, ctx: &Ctx, r: &mut Request) -> (auth::Credentials, APIErrorCode) {
     if !isRequestSignatureV4(r) {
         return (auth::Credentials::default(), ErrAccessDenied);
     }
 
-    let siteRegion = app().cfg.site.read().Region();
-    let s3Err = isReqAuthenticated(ctx, r, &siteRegion, serviceSTS).await;
+    let siteRegion = auth.cfg.site.read().Region();
+    let s3Err = auth.isReqAuthenticated(ctx, r, &siteRegion, serviceSTS).await;
     if s3Err != ErrNone {
         return (auth::Credentials::default(), s3Err);
     }
 
-    let (user, _, s3Err) = getReqAccessKeyV4(r, &app().cfg.site.read().Region(), serviceSTS).await;
+    let (user, _, s3Err) = auth.getReqAccessKeyV4(r, &auth.cfg.site.read().Region(), serviceSTS).await;
     if s3Err != ErrNone {
         return (auth::Credentials::default(), s3Err);
     }

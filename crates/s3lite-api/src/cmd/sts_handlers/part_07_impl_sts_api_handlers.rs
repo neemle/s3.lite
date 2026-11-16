@@ -20,12 +20,12 @@ use super::*;
 impl stsAPIHandlers {
 
     pub(super) async fn AssumeRoleWithCustomToken_body(&self, ctx: Ctx, w: &mut dyn xhttp::ResponseWriter, r: &mut Request, claims: &mut stsClaims) {
-        if !app().iam.iam_sys.Initialized() {
+        if !self.app.iam.iam_sys.Initialized() {
             sts_err!(ctx, w, ErrSTSIAMNotInitialized, anyhow::Error::new(IamError::IAMNotInitialized));
             return;
         }
 
-        let authn = newGlobalAuthNPluginFn();
+        let authn = self.app.iam.authn_plugin();
         let authn = match authn {
             None => {
                 sts_err!(ctx, w, ErrSTSNotInitialized, anyhow!("STS API 'AssumeRoleWithCustomToken' is disabled"));
@@ -59,7 +59,7 @@ impl stsAPIHandlers {
         }
 
         let roleArnStr = r.Form.Get(stsRoleArn);
-        let roleArn = match app().iam.iam_sys.GetRolePolicy(&roleArnStr) {
+        let roleArn = match self.app.iam.iam_sys.GetRolePolicy(&roleArnStr) {
             Ok((ra, _)) => ra,
             Err(err) => {
                 sts_err!(ctx, w, ErrSTSInvalidParameterValue, anyhow!("Error processing parameter {}: {}", stsRoleArn, err));
@@ -67,7 +67,7 @@ impl stsAPIHandlers {
             }
         };
 
-        let policyName = match app().iam.iam_sys.GetRolePolicy(&roleArnStr) {
+        let policyName = match self.app.iam.iam_sys.GetRolePolicy(&roleArnStr) {
             Ok((_, p)) => p,
             Err(err) => {
                 sts_err!(ctx, w, ErrSTSAccessDenied, err);
@@ -75,9 +75,9 @@ impl stsAPIHandlers {
             }
         };
 
-        if newGlobalAuthZPluginFn().is_none() {
+        if self.app.iam.authz_plugin().is_none() {
             // if authZ is not set - we expect the policyname to be present.
-            let current = match app().iam.iam_sys.CurrentPolicies(&policyName).await {
+            let current = match self.app.iam.iam_sys.CurrentPolicies(&policyName).await {
                 Ok(c) => c,
                 Err(err) => {
                     sts_err!(ctx, w, ErrSTSInternalError, err);
@@ -155,7 +155,7 @@ impl stsAPIHandlers {
         };
 
         tmpCredentials.ParentUser = parentUser.clone();
-        let updatedAt = match app().iam.iam_sys.SetTempUser(&ctx, &tmpCredentials.AccessKey, tmpCredentials.clone(), "").await {
+        let updatedAt = match self.app.iam.iam_sys.SetTempUser(&ctx, &tmpCredentials.AccessKey, tmpCredentials.clone(), "").await {
             Ok(t) => t,
             Err(err) => {
                 sts_err!(ctx, w, ErrSTSInternalError, err);

@@ -18,95 +18,113 @@ use crate::vendor::io as ioutil;
 use crate::vendor::net_http as http;
 use super::*;
 
-pub async fn authenticateRequest(ctx: &Ctx, r: &mut http::Request, action: policy::Action) -> APIErrorCode {
-    if logger::GetReqInfo(ctx).is_none() {
-        bugLogIf(ctx, anyhow!("unexpected context.Context does not have a logger.ReqInfo"), &[logger::ErrorKind]);
-        return ErrAccessDenied;
-    }
+impl AuthCtx<'_> {
+    pub async fn authenticateRequest(&self, ctx: &Ctx, r: &mut http::Request, action: policy::Action) -> APIErrorCode {
+        if logger::GetReqInfo(ctx).is_none() {
+            bugLogIf(ctx, anyhow!("unexpected context.Context does not have a logger.ReqInfo"), &[logger::ErrorKind]);
+            return ErrAccessDenied;
+        }
 
-    let mut s3Err = ErrNone;
-    let mut cred = auth::Credentials::default();
-    let mut owner = false;
-    match getRequestAuthType(r) {
-        authTypeUnknown | authTypeStreamingSigned | authTypeStreamingSignedTrailer | authTypeStreamingUnsignedTrailer => {
-            return ErrSignatureVersionNotSupported;
-        }
-        authTypePresignedV2 | authTypeSignedV2 => {
-            s3Err = isReqAuthenticatedV2(r).await;
-            if s3Err != ErrNone {
-                return s3Err;
+        let mut s3Err = ErrNone;
+        let mut cred = auth::Credentials::default();
+        let mut owner = false;
+        match getRequestAuthType(r) {
+            authTypeUnknown | authTypeStreamingSigned | authTypeStreamingSignedTrailer | authTypeStreamingUnsignedTrailer => {
+                return ErrSignatureVersionNotSupported;
             }
-            (cred, owner, s3Err) = getReqAccessKeyV2(r).await;
-        }
-        authTypeSigned | authTypePresigned => {
-            let mut region = app().cfg.site.read().Region();
-            match action {
-                policy::GetBucketLocationAction | policy::ListAllMyBucketsAction => {
-                    region = String::new();
+            authTypePresignedV2 | authTypeSignedV2 => {
+                s3Err = self.isReqAuthenticatedV2(r).await;
+                if s3Err != ErrNone {
+                    return s3Err;
                 }
-                _ => {}
+                (cred, owner, s3Err) = self.getReqAccessKeyV2(r).await;
             }
-            s3Err = isReqAuthenticated(ctx, r, &region, serviceS3).await;
-            if s3Err != ErrNone {
-                return s3Err;
+            authTypeSigned | authTypePresigned => {
+                let mut region = self.cfg.site.read().Region();
+                match action {
+                    policy::GetBucketLocationAction | policy::ListAllMyBucketsAction => {
+                        region = String::new();
+                    }
+                    _ => {}
+                }
+                s3Err = self.isReqAuthenticated(ctx, r, &region, serviceS3).await;
+                if s3Err != ErrNone {
+                    return s3Err;
+                }
+                (cred, owner, s3Err) = self.getReqAccessKeyV4(r, &region, serviceS3).await;
             }
-            (cred, owner, s3Err) = getReqAccessKeyV4(r, &region, serviceS3).await;
+            _ => {}
         }
-        _ => {}
-    }
-    if s3Err != ErrNone {
-        return s3Err;
-    }
-
-    logger::GetReqInfo(ctx).unwrap().set_cred(cred.clone());
-    logger::GetReqInfo(ctx).unwrap().set_owner(owner);
-    logger::GetReqInfo(ctx).unwrap().set_region(app().cfg.site.read().Region());
-
-    // region is valid only for CreateBucketAction.
-    let mut region = String::new();
-    if action == policy::CreateBucketAction {
-        // To extract region from XML in request body, get copy of request body.
-        let mut payload = Vec::new();
-        match tokio::io::AsyncReadExt::read_to_end(&mut tokio::io::AsyncReadExt::take(&mut r.Body, maxLocationConstraintSize as u64), &mut payload).await {
-            Ok(_) => {}
-            Err(err) => {
-                authZLogIf(ctx, anyhow::Error::from(err), &[logger::ErrorKind]);
-                return ErrMalformedXML;
-            }
-        };
-
-        // Populate payload to extract location constraint.
-        r.Body = http::Body::from_bytes(payload.clone());
-        (region, s3Err) = parseLocationConstraint(r);
         if s3Err != ErrNone {
             return s3Err;
         }
 
-        // Populate payload again to handle it in HTTP handler.
-        r.Body = http::Body::from_bytes(payload);
+        logger::GetReqInfo(ctx).unwrap().set_cred(cred.clone());
+        logger::GetReqInfo(ctx).unwrap().set_owner(owner);
+        logger::GetReqInfo(ctx).unwrap().set_region(self.cfg.site.read().Region());
+
+        // region is valid only for CreateBucketAction.
+        let mut region = String::new();
+        if action == policy::CreateBucketAction {
+            // To extract region from XML in request body, get copy of request body.
+            let mut payload = Vec::new();
+            match tokio::io::AsyncReadExt::read_to_end(&mut tokio::io::AsyncReadExt::take(&mut r.Body, maxLocationConstraintSize as u64), &mut payload).await {
+                Ok(_) => {}
+                Err(err) => {
+                    authZLogIf(ctx, anyhow::Error::from(err), &[logger::ErrorKind]);
+                    return ErrMalformedXML;
+                }
+            };
+
+            // Populate payload to extract location constraint.
+            r.Body = http::Body::from_bytes(payload.clone());
+            (region, s3Err) = parseLocationConstraint(r);
+            if s3Err != ErrNone {
+                return s3Err;
+            }
+
+            // Populate payload again to handle it in HTTP handler.
+            r.Body = http::Body::from_bytes(payload);
+        }
+
+        logger::GetReqInfo(ctx).unwrap().set_region(region);
+
+        s3Err
     }
+}
 
-    logger::GetReqInfo(ctx).unwrap().set_region(region);
+pub async fn authenticateRequest(ctx: &Ctx, r: &mut http::Request, action: policy::Action) -> APIErrorCode {
+    AuthCtx::global().authenticateRequest(ctx, r, action).await
+}
 
-    s3Err
+impl AuthCtx<'_> {
+    pub async fn authorizeRequest(&self, ctx: &Ctx, r: &http::Request, action: policy::Action) -> APIErrorCode {
+        self.authorizeRequestWithExistingTags(ctx, r, action, "").await
+    }
 }
 
 pub async fn authorizeRequest(ctx: &Ctx, r: &http::Request, action: policy::Action) -> APIErrorCode {
-    authorizeRequestWithExistingTags(ctx, r, action, "").await
+    AuthCtx::global().authorizeRequest(ctx, r, action).await
 }
 
-// authorizeBucketRequest authorizes a bucket action, such as s3:ListBucket,
-// on the bucket of a request made for one of its objects.
-pub async fn authorizeBucketRequest(ctx: &Ctx, r: &http::Request, action: policy::Action) -> APIErrorCode {
-    let reqInfo = logger::GetReqInfo(ctx);
-    if reqInfo.is_none() {
-        return ErrAccessDenied;
+impl AuthCtx<'_> {
+    // authorizeBucketRequest authorizes a bucket action, such as s3:ListBucket,
+    // on the bucket of a request made for one of its objects.
+    pub async fn authorizeBucketRequest(&self, ctx: &Ctx, r: &http::Request, action: policy::Action) -> APIErrorCode {
+        let reqInfo = logger::GetReqInfo(ctx);
+        if reqInfo.is_none() {
+            return ErrAccessDenied;
+        }
+        let reqInfo = reqInfo.unwrap();
+        let objectName = reqInfo.ObjectName.get();
+        reqInfo.set_object_name(String::new());
+        scopeguard::defer! { reqInfo.set_object_name(objectName); }
+        self.authorizeRequest(ctx, r, action).await
     }
-    let reqInfo = reqInfo.unwrap();
-    let objectName = reqInfo.ObjectName.get();
-    reqInfo.set_object_name(String::new());
-    scopeguard::defer! { reqInfo.set_object_name(objectName); }
-    authorizeRequest(ctx, r, action).await
+}
+
+pub async fn authorizeBucketRequest(ctx: &Ctx, r: &http::Request, action: policy::Action) -> APIErrorCode {
+    AuthCtx::global().authorizeBucketRequest(ctx, r, action).await
 }
 
 pub fn deleteObjectAction(versionID: &str) -> policy::Action {
@@ -129,60 +147,50 @@ pub fn actionUsesObjectVersion(action: policy::Action) -> bool {
     }
 }
 
-pub async fn authorizeRequestWithExistingTags(ctx: &Ctx, r: &http::Request, action: policy::Action, existingTags: &str) -> APIErrorCode {
-    authorizeRequestWithTags(ctx, r, action, existingTags, None).await
+impl AuthCtx<'_> {
+    pub async fn authorizeRequestWithExistingTags(&self, ctx: &Ctx, r: &http::Request, action: policy::Action, existingTags: &str) -> APIErrorCode {
+        self.authorizeRequestWithTags(ctx, r, action, existingTags, None).await
+    }
 }
 
-pub async fn authorizeRequestWithTags(ctx: &Ctx, r: &http::Request, action: policy::Action, existingTags: &str, requestTags: Option<&str>) -> APIErrorCode {
-    let reqInfo = logger::GetReqInfo(ctx);
-    if reqInfo.is_none() {
-        return ErrAccessDenied;
-    }
-    let reqInfo = reqInfo.unwrap();
+pub async fn authorizeRequestWithExistingTags(ctx: &Ctx, r: &http::Request, action: policy::Action, existingTags: &str) -> APIErrorCode {
+    AuthCtx::global().authorizeRequestWithExistingTags(ctx, r, action, existingTags).await
+}
 
-    let cred = reqInfo.Cred.get();
-    let owner = reqInfo.Owner.get();
-    let region = reqInfo.Region.get();
-    let bucket = reqInfo.BucketName.get();
-    let object = reqInfo.ObjectName.get();
-    let versionID = reqInfo.VersionID.get();
-    let conditionValuesForAuth = |locationConstraint: &str, credentials: &auth::Credentials| -> HashMap<String, Vec<String>> {
-        let mut values = getConditionValuesWithTags(r, locationConstraint, credentials, existingTags, requestTags);
-        if actionUsesObjectVersion(action) {
-            // DeleteObjects carries the effective version ID in each XML object,
-            // not in the request query. Keep authorization scoped to that entry.
-            if versionID == "" {
-                values.remove("versionid");
-            } else {
-                values.insert("versionid".to_string(), vec![versionID.clone()]);
+impl AuthCtx<'_> {
+    pub async fn authorizeRequestWithTags(&self, ctx: &Ctx, r: &http::Request, action: policy::Action, existingTags: &str, requestTags: Option<&str>) -> APIErrorCode {
+        let reqInfo = logger::GetReqInfo(ctx);
+        if reqInfo.is_none() {
+            return ErrAccessDenied;
+        }
+        let reqInfo = reqInfo.unwrap();
+
+        let cred = reqInfo.Cred.get();
+        let owner = reqInfo.Owner.get();
+        let region = reqInfo.Region.get();
+        let bucket = reqInfo.BucketName.get();
+        let object = reqInfo.ObjectName.get();
+        let versionID = reqInfo.VersionID.get();
+        let conditionValuesForAuth = |locationConstraint: &str, credentials: &auth::Credentials| -> HashMap<String, Vec<String>> {
+            let mut values = getConditionValuesWithTags(r, locationConstraint, credentials, existingTags, requestTags);
+            if actionUsesObjectVersion(action) {
+                // DeleteObjects carries the effective version ID in each XML object,
+                // not in the request query. Keep authorization scoped to that entry.
+                if versionID == "" {
+                    values.remove("versionid");
+                } else {
+                    values.insert("versionid".to_string(), vec![versionID.clone()]);
+                }
             }
-        }
-        values
-    };
+            values
+        };
 
-    if action != policy::ListAllMyBucketsAction && cred.AccessKey == "" {
-        // Anonymous checks are not meant for ListAllBuckets action
-        if app().buckets.policy_sys.IsAllowed(policy::BucketPolicyArgs {
-            AccountName: cred.AccessKey.clone(),
-            Groups: cred.Groups.clone(),
-            Action: action,
-            BucketName: bucket.clone(),
-            ConditionValues: conditionValuesForAuth(&region, &auth::AnonymousCredentials()),
-            IsOwner: false,
-            ObjectName: object.clone(),
-            ..Default::default()
-        }).await {
-            // Request is allowed return the appropriate access key.
-            return ErrNone;
-        }
-
-        if action == policy::ListBucketVersionsAction {
-            // In AWS S3 s3:ListBucket permission is same as s3:ListBucketVersions permission
-            // verify as a fallback.
+        if action != policy::ListAllMyBucketsAction && cred.AccessKey == "" {
+            // Anonymous checks are not meant for ListAllBuckets action
             if app().buckets.policy_sys.IsAllowed(policy::BucketPolicyArgs {
                 AccountName: cred.AccessKey.clone(),
                 Groups: cred.Groups.clone(),
-                Action: policy::ListBucketAction,
+                Action: action,
                 BucketName: bucket.clone(),
                 ConditionValues: conditionValuesForAuth(&region, &auth::AnonymousCredentials()),
                 IsOwner: false,
@@ -192,32 +200,31 @@ pub async fn authorizeRequestWithTags(ctx: &Ctx, r: &http::Request, action: poli
                 // Request is allowed return the appropriate access key.
                 return ErrNone;
             }
+
+            if action == policy::ListBucketVersionsAction {
+                // In AWS S3 s3:ListBucket permission is same as s3:ListBucketVersions permission
+                // verify as a fallback.
+                if app().buckets.policy_sys.IsAllowed(policy::BucketPolicyArgs {
+                    AccountName: cred.AccessKey.clone(),
+                    Groups: cred.Groups.clone(),
+                    Action: policy::ListBucketAction,
+                    BucketName: bucket.clone(),
+                    ConditionValues: conditionValuesForAuth(&region, &auth::AnonymousCredentials()),
+                    IsOwner: false,
+                    ObjectName: object.clone(),
+                    ..Default::default()
+                }).await {
+                    // Request is allowed return the appropriate access key.
+                    return ErrNone;
+                }
+            }
+
+            return ErrAccessDenied;
         }
-
-        return ErrAccessDenied;
-    }
-    if app().iam.iam_sys.IsAllowed(policy::Args {
-        AccountName: cred.AccessKey.clone(),
-        Groups: cred.Groups.clone(),
-        Action: action,
-        BucketName: bucket.clone(),
-        ConditionValues: conditionValuesForAuth("", &cred),
-        ObjectName: object.clone(),
-        IsOwner: owner,
-        Claims: cred.Claims.clone(),
-        ..Default::default()
-    }).await {
-        // Request is allowed return the appropriate access key.
-        return ErrNone;
-    }
-
-    if action == policy::ListBucketVersionsAction {
-        // In AWS S3 s3:ListBucket permission is same as s3:ListBucketVersions permission
-        // verify as a fallback.
-        if app().iam.iam_sys.IsAllowed(policy::Args {
+        if self.iam.iam_sys.IsAllowed(policy::Args {
             AccountName: cred.AccessKey.clone(),
             Groups: cred.Groups.clone(),
-            Action: policy::ListBucketAction,
+            Action: action,
             BucketName: bucket.clone(),
             ConditionValues: conditionValuesForAuth("", &cred),
             ObjectName: object.clone(),
@@ -228,122 +235,175 @@ pub async fn authorizeRequestWithTags(ctx: &Ctx, r: &http::Request, action: poli
             // Request is allowed return the appropriate access key.
             return ErrNone;
         }
-    }
 
-    ErrAccessDenied
-}
+        if action == policy::ListBucketVersionsAction {
+            // In AWS S3 s3:ListBucket permission is same as s3:ListBucketVersions permission
+            // verify as a fallback.
+            if self.iam.iam_sys.IsAllowed(policy::Args {
+                AccountName: cred.AccessKey.clone(),
+                Groups: cred.Groups.clone(),
+                Action: policy::ListBucketAction,
+                BucketName: bucket.clone(),
+                ConditionValues: conditionValuesForAuth("", &cred),
+                ObjectName: object.clone(),
+                IsOwner: owner,
+                Claims: cred.Claims.clone(),
+                ..Default::default()
+            }).await {
+                // Request is allowed return the appropriate access key.
+                return ErrNone;
+            }
+        }
 
-// authorizeReplicationDelete preserves the established target-credential
-// contract for trusted replication: DeleteObject and ReplicateDelete must be
-// allowed, while an explicit DeleteObjectVersion deny still blocks a named
-// version. Ordinary S3 requests never use this compatibility path.
-pub async fn authorizeReplicationDelete(ctx: &Ctx, r: &http::Request) -> APIErrorCode {
-    let s3Err = authorizeRequest(ctx, r, policy::DeleteObjectAction).await;
-    if s3Err != ErrNone {
-        return s3Err;
-    }
-    let reqInfo = logger::GetReqInfo(ctx);
-    if reqInfo.is_none() {
-        return ErrAccessDenied;
-    }
-    let reqInfo = reqInfo.unwrap();
-    if reqInfo.VersionID.get() == "" {
-        return ErrNone;
-    }
-    let cred = reqInfo.Cred.get();
-    let mut values = getConditionValuesWithTags(r, "", &cred, "", None);
-    values.insert("versionid".to_string(), vec![reqInfo.VersionID.get()]);
-    if !app().iam.iam_sys.IsAllowed(policy::Args {
-        AccountName: cred.AccessKey.clone(),
-        Groups: cred.Groups.clone(),
-        Action: policy::DeleteObjectVersionAction,
-        BucketName: reqInfo.BucketName.get(),
-        ConditionValues: values,
-        ObjectName: reqInfo.ObjectName.get(),
-        IsOwner: reqInfo.Owner.get(),
-        Claims: cred.Claims.clone(),
-        DenyOnly: true,
-        ..Default::default()
-    }).await {
-        return ErrAccessDenied;
-    }
-    ErrNone
-}
-
-// Check request auth type verifies the incoming http request
-//   - validates the request signature
-//   - validates the policy action if anonymous tests bucket policies if any,
-//     for authenticated requests validates IAM policies.
-//
-// returns APIErrorCode if any to be replied to the client.
-// Additionally returns the accessKey used in the request, and if this request is by an admin.
-pub async fn checkRequestAuthTypeCredential(ctx: &Ctx, r: &mut http::Request, action: policy::Action) -> (auth::Credentials, bool, APIErrorCode) {
-    let s3Err = authenticateRequest(ctx, r, action).await;
-    let reqInfo = logger::GetReqInfo(ctx);
-    if reqInfo.is_none() {
-        return (auth::Credentials::default(), false, ErrAccessDenied);
-    }
-    let reqInfo = reqInfo.unwrap();
-
-    let cred = reqInfo.Cred.get();
-    let owner = reqInfo.Owner.get();
-    if s3Err != ErrNone {
-        return (cred, owner, s3Err);
-    }
-
-    let e = authorizeRequest(ctx, r, action).await;
-    (cred, owner, e)
-}
-
-// Verify if request has valid AWS Signature Version '2'.
-pub async fn isReqAuthenticatedV2(r: &http::Request) -> APIErrorCode {
-    if isRequestSignatureV2(r) {
-        return doesSignV2Match(r).await;
-    }
-    doesPresignV2SignatureMatch(r).await
-}
-
-pub async fn reqSignatureV4Verify(r: &http::Request, region: &str, stype: serviceType) -> APIErrorCode {
-    let sha256sum = getContentSha256Cksum(r, stype);
-    if isRequestSignatureV4(r) {
-        doesSignatureMatch(&sha256sum, r, region, stype).await
-    } else if isRequestPresignedSignatureV4(r) {
-        doesPresignedSignatureMatch(&sha256sum, r, region, stype).await
-    } else {
         ErrAccessDenied
     }
 }
 
-// Verify if request has valid AWS Signature Version '4'.
-pub async fn isReqAuthenticated(ctx: &Ctx, r: &mut http::Request, region: &str, stype: serviceType) -> APIErrorCode {
-    let errCode = reqSignatureV4Verify(r, region, stype).await;
-    if errCode != ErrNone {
-        return errCode;
+pub async fn authorizeRequestWithTags(ctx: &Ctx, r: &http::Request, action: policy::Action, existingTags: &str, requestTags: Option<&str>) -> APIErrorCode {
+    AuthCtx::global().authorizeRequestWithTags(ctx, r, action, existingTags, requestTags).await
+}
+
+impl AuthCtx<'_> {
+    // authorizeReplicationDelete preserves the established target-credential
+    // contract for trusted replication: DeleteObject and ReplicateDelete must be
+    // allowed, while an explicit DeleteObjectVersion deny still blocks a named
+    // version. Ordinary S3 requests never use this compatibility path.
+    pub async fn authorizeReplicationDelete(&self, ctx: &Ctx, r: &http::Request) -> APIErrorCode {
+        let s3Err = self.authorizeRequest(ctx, r, policy::DeleteObjectAction).await;
+        if s3Err != ErrNone {
+            return s3Err;
+        }
+        let reqInfo = logger::GetReqInfo(ctx);
+        if reqInfo.is_none() {
+            return ErrAccessDenied;
+        }
+        let reqInfo = reqInfo.unwrap();
+        if reqInfo.VersionID.get() == "" {
+            return ErrNone;
+        }
+        let cred = reqInfo.Cred.get();
+        let mut values = getConditionValuesWithTags(r, "", &cred, "", None);
+        values.insert("versionid".to_string(), vec![reqInfo.VersionID.get()]);
+        if !self.iam.iam_sys.IsAllowed(policy::Args {
+            AccountName: cred.AccessKey.clone(),
+            Groups: cred.Groups.clone(),
+            Action: policy::DeleteObjectVersionAction,
+            BucketName: reqInfo.BucketName.get(),
+            ConditionValues: values,
+            ObjectName: reqInfo.ObjectName.get(),
+            IsOwner: reqInfo.Owner.get(),
+            Claims: cred.Claims.clone(),
+            DenyOnly: true,
+            ..Default::default()
+        }).await {
+            return ErrAccessDenied;
+        }
+        ErrNone
     }
+}
 
-    let clientETag = match etag::FromContentMD5(&r.Header) {
-        Ok(e) => e,
-        Err(err) => return ErrInvalidDigest,
-    };
+pub async fn authorizeReplicationDelete(ctx: &Ctx, r: &http::Request) -> APIErrorCode {
+    AuthCtx::global().authorizeReplicationDelete(ctx, r).await
+}
 
-    // Honor the selected header/query checksum, including the header fallback
-    // for a presigned request. STS separately hashes its body for its signature.
-    let mut contentSHA256: Vec<u8> = Vec::new();
-    if !skipContentSha256Cksum(r) {
-        contentSHA256 = match hex::decode(getContentSha256Cksum(r, serviceS3)) {
-            Ok(c) if c.len() != 0 => c,
-            _ => return ErrContentSHA256Mismatch,
+impl AuthCtx<'_> {
+    // Check request auth type verifies the incoming http request
+    //   - validates the request signature
+    //   - validates the policy action if anonymous tests bucket policies if any,
+    //     for authenticated requests validates IAM policies.
+    //
+    // returns APIErrorCode if any to be replied to the client.
+    // Additionally returns the accessKey used in the request, and if this request is by an admin.
+    pub async fn checkRequestAuthTypeCredential(&self, ctx: &Ctx, r: &mut http::Request, action: policy::Action) -> (auth::Credentials, bool, APIErrorCode) {
+        let s3Err = self.authenticateRequest(ctx, r, action).await;
+        let reqInfo = logger::GetReqInfo(ctx);
+        if reqInfo.is_none() {
+            return (auth::Credentials::default(), false, ErrAccessDenied);
+        }
+        let reqInfo = reqInfo.unwrap();
+
+        let cred = reqInfo.Cred.get();
+        let owner = reqInfo.Owner.get();
+        if s3Err != ErrNone {
+            return (cred, owner, s3Err);
+        }
+
+        let e = self.authorizeRequest(ctx, r, action).await;
+        (cred, owner, e)
+    }
+}
+
+pub async fn checkRequestAuthTypeCredential(ctx: &Ctx, r: &mut http::Request, action: policy::Action) -> (auth::Credentials, bool, APIErrorCode) {
+    AuthCtx::global().checkRequestAuthTypeCredential(ctx, r, action).await
+}
+
+impl AuthCtx<'_> {
+    // Verify if request has valid AWS Signature Version '2'.
+    pub async fn isReqAuthenticatedV2(&self, r: &http::Request) -> APIErrorCode {
+        if isRequestSignatureV2(r) {
+            return self.doesSignV2Match(r).await;
+        }
+        self.doesPresignV2SignatureMatch(r).await
+    }
+}
+
+pub async fn isReqAuthenticatedV2(r: &http::Request) -> APIErrorCode {
+    AuthCtx::global().isReqAuthenticatedV2(r).await
+}
+
+impl AuthCtx<'_> {
+    pub async fn reqSignatureV4Verify(&self, r: &http::Request, region: &str, stype: serviceType) -> APIErrorCode {
+        let sha256sum = getContentSha256Cksum(r, stype);
+        if isRequestSignatureV4(r) {
+            self.doesSignatureMatch(&sha256sum, r, region, stype).await
+        } else if isRequestPresignedSignatureV4(r) {
+            self.doesPresignedSignatureMatch(&sha256sum, r, region, stype).await
+        } else {
+            ErrAccessDenied
+        }
+    }
+}
+
+pub async fn reqSignatureV4Verify(r: &http::Request, region: &str, stype: serviceType) -> APIErrorCode {
+    AuthCtx::global().reqSignatureV4Verify(r, region, stype).await
+}
+
+impl AuthCtx<'_> {
+    // Verify if request has valid AWS Signature Version '4'.
+    pub async fn isReqAuthenticated(&self, ctx: &Ctx, r: &mut http::Request, region: &str, stype: serviceType) -> APIErrorCode {
+        let errCode = self.reqSignatureV4Verify(r, region, stype).await;
+        if errCode != ErrNone {
+            return errCode;
+        }
+
+        let clientETag = match etag::FromContentMD5(&r.Header) {
+            Ok(e) => e,
+            Err(err) => return ErrInvalidDigest,
         };
-    }
 
-    // Verify 'Content-Md5' and/or 'X-Amz-Content-Sha256' if present.
-    // The verification happens implicit during reading.
-    let reader = match hash::NewReader(ctx, Box::new(hash::PlainReader(Box::new(r.Body.clone()))), -1, &clientETag.String(), &hex::encode(&contentSHA256), -1) {
-        Ok(reader) => reader,
-        Err(err) => return toAPIErrorCode(ctx, err),
-    };
-    r.Body = http::Body::from_reader(reader);
-    ErrNone
+        // Honor the selected header/query checksum, including the header fallback
+        // for a presigned request. STS separately hashes its body for its signature.
+        let mut contentSHA256: Vec<u8> = Vec::new();
+        if !skipContentSha256Cksum(r) {
+            contentSHA256 = match hex::decode(getContentSha256Cksum(r, serviceS3)) {
+                Ok(c) if c.len() != 0 => c,
+                _ => return ErrContentSHA256Mismatch,
+            };
+        }
+
+        // Verify 'Content-Md5' and/or 'X-Amz-Content-Sha256' if present.
+        // The verification happens implicit during reading.
+        let reader = match hash::NewReader(ctx, Box::new(hash::PlainReader(Box::new(r.Body.clone()))), -1, &clientETag.String(), &hex::encode(&contentSHA256), -1) {
+            Ok(reader) => reader,
+            Err(err) => return toAPIErrorCode(ctx, err),
+        };
+        r.Body = http::Body::from_reader(reader);
+        ErrNone
+    }
+}
+
+pub async fn isReqAuthenticated(ctx: &Ctx, r: &mut http::Request, region: &str, stype: serviceType) -> APIErrorCode {
+    AuthCtx::global().isReqAuthenticated(ctx, r, region, stype).await
 }
 
 // List of all support S3 auth types.

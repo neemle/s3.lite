@@ -206,15 +206,15 @@ impl stsLDAPLoginKeyReservation {
     }
 }
 
-pub fn getSTSLDAPLoginSourceIP(r: &Request) -> String {
+pub fn getSTSLDAPLoginSourceIP(iam: &IamState, r: &Request) -> String {
     let peerIP = getSTSLDAPLoginCanonicalIP(&r.RemoteAddr);
     let mut sourceIP = peerIP.clone();
     if sourceIP == "" {
         sourceIP = getSTSLDAPLoginPeerAddr(&r.RemoteAddr);
     }
     // globalIAMSys != nil -- always set once handlers are serving
-    if peerIP != "" && app().iam.iam_sys.LDAPConfig.read().IsSTSTrustedProxy(&peerIP) {
-        let forwardedIP = getSTSLDAPTrustedProxySourceIP(r);
+    if peerIP != "" && iam.iam_sys.LDAPConfig.read().IsSTSTrustedProxy(&peerIP) {
+        let forwardedIP = getSTSLDAPTrustedProxySourceIP(iam, r);
         if forwardedIP != "" {
             return forwardedIP;
         }
@@ -239,7 +239,7 @@ pub fn getSTSLDAPLoginSourceIP(r: &Request) -> String {
 //
 // The RFC 7239 Forwarded header is intentionally not honored here; such
 // deployments fall back to the safe peer-address bucket.
-pub fn getSTSLDAPTrustedProxySourceIP(r: &Request) -> String {
+pub fn getSTSLDAPTrustedProxySourceIP(iam: &IamState, r: &Request) -> String {
     let realIP = getSTSLDAPLoginCanonicalIP(&r.Header.Get("X-Real-IP"));
     if realIP != "" {
         return realIP;
@@ -248,7 +248,7 @@ pub fn getSTSLDAPTrustedProxySourceIP(r: &Request) -> String {
     let forwarded: Vec<String> = r.Header.Get("X-Forwarded-For").split(",").map(|s| s.to_string()).collect();
     for i in (0..forwarded.len()).rev() {
         let ip = getSTSLDAPLoginCanonicalIP(&forwarded[i]);
-        if ip == "" || app().iam.iam_sys.LDAPConfig.read().IsSTSTrustedProxy(&ip) {
+        if ip == "" || iam.iam_sys.LDAPConfig.read().IsSTSTrustedProxy(&ip) {
             continue;
         }
         return ip;
@@ -277,8 +277,8 @@ pub fn getSTSLDAPLoginCanonicalIP(addr: &str) -> String {
 // reserveSTSLDAPLogin acquires an immediate token from the per-source limiter
 // before contacting LDAP. Call Commit on auth failures and Cancel when the
 // attempt should not count as an authentication failure.
-pub fn reserveSTSLDAPLogin(r: &Request) -> Option<stsLDAPLoginReservation> {
-    globalSTSLDAPLoginRateLimiter.Reserve(&getSTSLDAPLoginSourceIP(r))
+pub fn reserveSTSLDAPLogin(iam: &IamState, r: &Request) -> Option<stsLDAPLoginReservation> {
+    globalSTSLDAPLoginRateLimiter.Reserve(&getSTSLDAPLoginSourceIP(iam, r))
 }
 
 pub fn ldapBindErrorToSTS(err: &Error) -> (STSErrorCode, Option<Error>) {

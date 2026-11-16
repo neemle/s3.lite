@@ -11,83 +11,89 @@ use crate::internal::hash::sha256;
 use crate::internal::http as xhttp;
 use super::*;
 
-// doesSignatureMatch - Verify authorization header with calculated header in accordance with
-//   - http://docs.aws.amazon.com/AmazonS3/latest/API/sig-v4-authenticating-requests.html
-//
-// returns ErrNone if signature matches.
-pub async fn doesSignatureMatch(hashedPayload: &str, r: &http::Request, region: &str, stype: serviceType) -> APIErrorCode {
-    // Copy request.
-    let req = r;
+impl AuthCtx<'_> {
+    // doesSignatureMatch - Verify authorization header with calculated header in accordance with
+    //   - http://docs.aws.amazon.com/AmazonS3/latest/API/sig-v4-authenticating-requests.html
+    //
+    // returns ErrNone if signature matches.
+    pub async fn doesSignatureMatch(&self, hashedPayload: &str, r: &http::Request, region: &str, stype: serviceType) -> APIErrorCode {
+        // Copy request.
+        let req = r;
 
-    // Save authorization header.
-    let v4Auth = req.Header.Get(xhttp::Authorization);
+        // Save authorization header.
+        let v4Auth = req.Header.Get(xhttp::Authorization);
 
-    // Parse signature version '4' header.
-    let (signV4Values, err) = parseSignV4(&v4Auth, region, stype);
-    if err != ErrNone {
-        return err;
-    }
-
-    // Extract all the signed headers along with its values.
-    let (extractedSignedHeaders, errCode) = extractSignedHeaders(&signV4Values.SignedHeaders, r);
-    if errCode != ErrNone {
-        return errCode;
-    }
-    let extractedSignedHeaders = extractedSignedHeaders.unwrap();
-
-    // Reject any x-amz-* header that the client did not sign. The Authorization
-    // header path shares extractSignedHeaders with the presigned path but, prior
-    // to this, never inspected the headers that actually arrived, so an unsigned
-    // x-amz-copy-source could redirect a signed PUT into a server-side copy.
-    let errUnsigned = checkUnsignedHeaders(&extractedSignedHeaders, r);
-    if errUnsigned != ErrNone {
-        return errUnsigned;
-    }
-
-    let (cred, _, s3Err) = checkKeyValid(r, &signV4Values.Credential.accessKey).await;
-    if s3Err != ErrNone {
-        return s3Err;
-    }
-
-    // Extract date, if not present throw error.
-    let mut date = req.Header.Get(xhttp::AmzDate);
-    if date == "" {
-        date = r.Header.Get(xhttp::Date);
-        if date == "" {
-            return ErrMissingDateHeader;
+        // Parse signature version '4' header.
+        let (signV4Values, err) = parseSignV4(&v4Auth, region, stype);
+        if err != ErrNone {
+            return err;
         }
+
+        // Extract all the signed headers along with its values.
+        let (extractedSignedHeaders, errCode) = extractSignedHeaders(&signV4Values.SignedHeaders, r);
+        if errCode != ErrNone {
+            return errCode;
+        }
+        let extractedSignedHeaders = extractedSignedHeaders.unwrap();
+
+        // Reject any x-amz-* header that the client did not sign. The Authorization
+        // header path shares extractSignedHeaders with the presigned path but, prior
+        // to this, never inspected the headers that actually arrived, so an unsigned
+        // x-amz-copy-source could redirect a signed PUT into a server-side copy.
+        let errUnsigned = checkUnsignedHeaders(&extractedSignedHeaders, r);
+        if errUnsigned != ErrNone {
+            return errUnsigned;
+        }
+
+        let (cred, _, s3Err) = self.checkKeyValid(r, &signV4Values.Credential.accessKey).await;
+        if s3Err != ErrNone {
+            return s3Err;
+        }
+
+        // Extract date, if not present throw error.
+        let mut date = req.Header.Get(xhttp::AmzDate);
+        if date == "" {
+            date = r.Header.Get(xhttp::Date);
+            if date == "" {
+                return ErrMissingDateHeader;
+            }
+        }
+
+        // Parse date header.
+        let t = match s3lite_time::Timestamp::parse_iso8601_basic(&date) {
+            Ok(t) => t,
+            Err(_) => return ErrMalformedDate,
+        };
+        if signV4Values.Credential.scope.date.to_date_stamp() != t.to_date_stamp() {
+            return ErrSignatureDoesNotMatch;
+        }
+
+        // Query string.
+        let queryStr = req.Form.Encode();
+
+        // Get canonical request.
+        let canonicalRequest = getCanonicalRequest(&extractedSignedHeaders, hashedPayload, &queryStr, &req.URL.Path, &req.Method);
+
+        // Get string to sign from canonical request.
+        let stringToSign = getStringToSign(&canonicalRequest, t, &signV4Values.Credential.getScope());
+
+        // Get hmac signing key.
+        let signingKey = getSigningKey(&cred.SecretKey, signV4Values.Credential.scope.date,
+            &signV4Values.Credential.scope.region, stype);
+
+        // Calculate signature.
+        let newSignature = getSignature(&signingKey, &stringToSign);
+
+        // Verify if signature match.
+        if !compareSignatureV4(&newSignature, &signV4Values.Signature) {
+            return ErrSignatureDoesNotMatch;
+        }
+
+        // Return error none.
+        ErrNone
     }
+}
 
-    // Parse date header.
-    let t = match s3lite_time::Timestamp::parse_iso8601_basic(&date) {
-        Ok(t) => t,
-        Err(_) => return ErrMalformedDate,
-    };
-    if signV4Values.Credential.scope.date.to_date_stamp() != t.to_date_stamp() {
-        return ErrSignatureDoesNotMatch;
-    }
-
-    // Query string.
-    let queryStr = req.Form.Encode();
-
-    // Get canonical request.
-    let canonicalRequest = getCanonicalRequest(&extractedSignedHeaders, hashedPayload, &queryStr, &req.URL.Path, &req.Method);
-
-    // Get string to sign from canonical request.
-    let stringToSign = getStringToSign(&canonicalRequest, t, &signV4Values.Credential.getScope());
-
-    // Get hmac signing key.
-    let signingKey = getSigningKey(&cred.SecretKey, signV4Values.Credential.scope.date,
-        &signV4Values.Credential.scope.region, stype);
-
-    // Calculate signature.
-    let newSignature = getSignature(&signingKey, &stringToSign);
-
-    // Verify if signature match.
-    if !compareSignatureV4(&newSignature, &signV4Values.Signature) {
-        return ErrSignatureDoesNotMatch;
-    }
-
-    // Return error none.
-    ErrNone
+pub async fn doesSignatureMatch(hashedPayload: &str, r: &http::Request, region: &str, stype: serviceType) -> APIErrorCode {
+    AuthCtx::global().doesSignatureMatch(hashedPayload, r, region, stype).await
 }

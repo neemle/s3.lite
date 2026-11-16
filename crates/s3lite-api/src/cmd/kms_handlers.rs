@@ -16,13 +16,13 @@ impl kmsAPIHandlers {
     // KMSStatusHandler - GET /minio/kms/v1/status
     pub async fn KMSStatusHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "KMSStatus");
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let a = self.auth(); move |r| a.mustGetClaimsFromToken(r) }, &[]);
         let (objectAPI, _) = validateAdminReq(&ctx, w, r, &[policy::KMSStatusAction]).await;
         if objectAPI.is_none() {
             return;
         }
 
-        let gkms = app().cfg.kms.read().clone();
+        let gkms = self.app.cfg.kms.read().clone();
         if gkms.is_none() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrKMSNotConfigured), &r.URL);
             return;
@@ -49,14 +49,14 @@ impl kmsAPIHandlers {
     // KMSMetricsHandler - GET /minio/kms/v1/metrics
     pub async fn KMSMetricsHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "KMSMetrics");
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let a = self.auth(); move |r| a.mustGetClaimsFromToken(r) }, &[]);
 
         let (objectAPI, _) = validateAdminReq(&ctx, w, r, &[policy::KMSMetricsAction]).await;
         if objectAPI.is_none() {
             return;
         }
 
-        let gkms = app().cfg.kms.read().clone();
+        let gkms = self.app.cfg.kms.read().clone();
         if gkms.is_none() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrKMSNotConfigured), &r.URL);
             return;
@@ -83,14 +83,14 @@ impl kmsAPIHandlers {
     // KMSAPIsHandler - GET /minio/kms/v1/apis
     pub async fn KMSAPIsHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "KMSAPIs");
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let a = self.auth(); move |r| a.mustGetClaimsFromToken(r) }, &[]);
 
         let (objectAPI, _) = validateAdminReq(&ctx, w, r, &[policy::KMSAPIAction]).await;
         if objectAPI.is_none() {
             return;
         }
 
-        let gkms = app().cfg.kms.read().clone();
+        let gkms = self.app.cfg.kms.read().clone();
         if gkms.is_none() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrKMSNotConfigured), &r.URL);
             return;
@@ -125,14 +125,14 @@ impl kmsAPIHandlers {
     // KMSVersionHandler - GET /minio/kms/v1/version
     pub async fn KMSVersionHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "KMSVersion");
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let a = self.auth(); move |r| a.mustGetClaimsFromToken(r) }, &[]);
 
         let (objectAPI, _) = validateAdminReq(&ctx, w, r, &[policy::KMSVersionAction]).await;
         if objectAPI.is_none() {
             return;
         }
 
-        let gkms = app().cfg.kms.read().clone();
+        let gkms = self.app.cfg.kms.read().clone();
         if gkms.is_none() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrKMSNotConfigured), &r.URL);
             return;
@@ -161,14 +161,14 @@ impl kmsAPIHandlers {
     pub async fn KMSCreateKeyHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         // If env variable MINIO_KMS_SECRET_KEY is populated, prevent creation of new keys
         let ctx = newContext(r, w, "KMSCreateKey");
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let a = self.auth(); move |r| a.mustGetClaimsFromToken(r) }, &[]);
 
         let (objectAPI, _) = validateAdminReq(&ctx, w, r, &[policy::KMSCreateKeyAction]).await;
         if objectAPI.is_none() {
             return;
         }
 
-        let gkms = app().cfg.kms.read().clone();
+        let gkms = self.app.cfg.kms.read().clone();
         if gkms.is_none() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrKMSNotConfigured), &r.URL);
             return;
@@ -178,12 +178,12 @@ impl kmsAPIHandlers {
         let keyID = r.Form.Get("key-id");
 
         // Ensure policy allows the user to create this key name
-        let (cred, owner, s3Err) = validateAdminSignature(&ctx, r, "").await;
+        let (cred, owner, s3Err) = self.auth().validateAdminSignature(&ctx, r, "").await;
         if s3Err != ErrNone {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(s3Err), &r.URL);
             return;
         }
-        if !checkKMSActionAllowed(r, owner, &cred, policy::KMSCreateKeyAction, &keyID).await {
+        if !self.checkKMSActionAllowed(r, owner, &cred, policy::KMSCreateKeyAction, &keyID).await {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrAccessDenied), &r.URL);
             return;
         }
@@ -198,7 +198,7 @@ impl kmsAPIHandlers {
     // KMSListKeysHandler - GET /minio/kms/v1/key/list?pattern=<pattern>
     pub async fn KMSListKeysHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "KMSListKeys");
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let a = self.auth(); move |r| a.mustGetClaimsFromToken(r) }, &[]);
 
         // This only checks if the action (kms:ListKeys) is allowed, it does not check
         // each key name against the policy's Resources. We check that below, once
@@ -208,7 +208,7 @@ impl kmsAPIHandlers {
             return;
         }
 
-        let gkms = app().cfg.kms.read().clone();
+        let gkms = self.app.cfg.kms.read().clone();
         if gkms.is_none() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrKMSNotConfigured), &r.URL);
             return;
@@ -226,7 +226,7 @@ impl kmsAPIHandlers {
         };
 
         // Get the cred and owner for checking authz below.
-        let (cred, owner, s3Err) = validateAdminSignature(&ctx, r, "").await;
+        let (cred, owner, s3Err) = self.auth().validateAdminSignature(&ctx, r, "").await;
         if s3Err != ErrNone {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(s3Err), &r.URL);
             return;
@@ -236,7 +236,7 @@ impl kmsAPIHandlers {
         // the user to list it. Filter in place to leave only allowed keys.
         let mut n = 0;
         for i in 0..allKeys.len() {
-            if checkKMSActionAllowed(r, owner, &cred, policy::KMSListKeysAction, &allKeys[i].Name).await {
+            if self.checkKMSActionAllowed(r, owner, &cred, policy::KMSListKeysAction, &allKeys[i].Name).await {
                 allKeys.swap(n, i);
                 n += 1;
             }
@@ -257,13 +257,13 @@ impl kmsAPIHandlers {
     pub async fn KMSKeyStatusHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "KMSKeyStatus");
 
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let a = self.auth(); move |r| a.mustGetClaimsFromToken(r) }, &[]);
         let (objectAPI, _) = validateAdminReq(&ctx, w, r, &[policy::KMSKeyStatusAction]).await;
         if objectAPI.is_none() {
             return;
         }
 
-        let gkms = app().cfg.kms.read().clone();
+        let gkms = self.app.cfg.kms.read().clone();
         if gkms.is_none() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrKMSNotConfigured), &r.URL);
             return;
@@ -280,12 +280,12 @@ impl kmsAPIHandlers {
         };
 
         // Ensure policy allows the user to get this key's status
-        let (cred, owner, s3Err) = validateAdminSignature(&ctx, r, "").await;
+        let (cred, owner, s3Err) = self.auth().validateAdminSignature(&ctx, r, "").await;
         if s3Err != ErrNone {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(s3Err), &r.URL);
             return;
         }
-        if !checkKMSActionAllowed(r, owner, &cred, policy::KMSKeyStatusAction, &keyID).await {
+        if !self.checkKMSActionAllowed(r, owner, &cred, policy::KMSKeyStatusAction, &keyID).await {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrAccessDenied), &r.URL);
             return;
         }
@@ -356,15 +356,17 @@ impl kmsAPIHandlers {
 }
 
 // checkKMSActionAllowed checks for authorization for a specific action on a resource.
-pub async fn checkKMSActionAllowed(r: &Request, owner: bool, cred: &auth::Credentials, action: policy::KMSAction, resource: &str) -> bool {
-    app().iam.iam_sys.IsAllowed(policy::Args {
-        AccountName: cred.AccessKey.clone(),
-        Groups: cred.Groups.clone(),
-        Action: policy::Action::from(action),
-        ConditionValues: getConditionValues(r, "", cred),
-        IsOwner: owner,
-        Claims: cred.Claims.clone(),
-        BucketName: resource.to_string(), // overloading BucketName as that's what the policy engine uses to assemble a Resource.
-        ..Default::default()
-    }).await
+impl kmsAPIHandlers {
+    pub async fn checkKMSActionAllowed(&self, r: &Request, owner: bool, cred: &auth::Credentials, action: policy::KMSAction, resource: &str) -> bool {
+        self.app.iam.iam_sys.IsAllowed(policy::Args {
+            AccountName: cred.AccessKey.clone(),
+            Groups: cred.Groups.clone(),
+            Action: policy::Action::from(action),
+            ConditionValues: getConditionValues(r, "", cred),
+            IsOwner: owner,
+            Claims: cred.Claims.clone(),
+            BucketName: resource.to_string(), // overloading BucketName as that's what the policy engine uses to assemble a Resource.
+            ..Default::default()
+        }).await
+    }
 }

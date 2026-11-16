@@ -36,7 +36,7 @@ impl IAMObjectStore {
         registerIamAnyTypes();
         let mut data = jsoniter::MarshalAny(item)?; // jsoniter.ConfigCompatibleWithStandardLibrary
         let plain = data.clone();
-        let gkms = app().cfg.kms.read().clone();
+        let gkms = self.auth.cfg.kms.read().clone();
         if let Some(gkms) = gkms {
             data = config::EncryptBytes(&gkms, &data, &kms::Context::from([
                 (sysMetaBucket.to_string(), pathx::join(&[sysMetaBucket, objPath])),
@@ -58,7 +58,7 @@ impl IAMObjectStore {
             Ok(v) => v,
             Err(err) => return (Vec::new(), ObjectInfo::default(), Err(err)),
         };
-        let data = match decryptData(ctx, &data, objPath).await {
+        let data = match iamOS.auth.decryptData(ctx, &data, objPath).await {
             Ok(d) => d,
             Err(err) => return (Vec::new(), meta, Err(err)),
         };
@@ -232,7 +232,7 @@ impl IAMObjectStore {
             };
             u.Credentials.Claims = jwtClaims.Map().into_iter().collect();
         }
-        if let Err(err) = checkIAMParentRevision(ctx, iamOS, &u.Credentials).await {
+        if let Err(err) = checkIAMParentRevision(&iamOS.auth, ctx, iamOS, &u.Credentials).await {
             if s3lite_errkit::has(&err, &IamRevisionError::StaleUpdate) {
                 return (UserIdentity::default(), Err(anyhow::Error::new(IamError::NoSuchUser)));
             }

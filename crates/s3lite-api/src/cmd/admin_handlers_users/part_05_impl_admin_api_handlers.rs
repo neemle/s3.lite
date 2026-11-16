@@ -27,7 +27,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        let (cred, owner, s3Err) = validateAdminSignature(&ctx, r, "").await;
+        let (cred, owner, s3Err) = self.auth().validateAdminSignature(&ctx, r, "").await;
         if s3Err != ErrNone {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(s3Err), r.URL());
             return;
@@ -39,7 +39,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        let (svcAccount, sessionPolicy) = match app().iam.iam_sys.GetServiceAccount(&ctx, &accessKey).await {
+        let (svcAccount, sessionPolicy) = match self.app.iam.iam_sys.GetServiceAccount(&ctx, &accessKey).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
@@ -52,6 +52,7 @@ impl adminAPIHandlers {
             requestUser = cred.ParentUser.clone();
         }
         if !isAllowedServiceAccountAction(
+            &self.app.iam,
             &cred,
             policy::Args {
                 AccountName: cred.AccessKey.clone(),
@@ -79,14 +80,14 @@ impl adminAPIHandlers {
         if !impliedPolicy {
             svcAccountPolicy = sessionPolicy.clone().unwrap();
         } else {
-            let policiesNames = match app().iam.iam_sys.PolicyDBGet(&svcAccount.ParentUser, &svcAccount.Groups).await {
+            let policiesNames = match self.app.iam.iam_sys.PolicyDBGet(&svcAccount.ParentUser, &svcAccount.Groups).await {
                 Ok(v) => v,
                 Err(err) => {
                     writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
                     return;
                 }
             };
-            svcAccountPolicy = match app().iam.iam_sys.GetCombinedPolicy(&policiesNames).await {
+            svcAccountPolicy = match self.app.iam.iam_sys.GetCombinedPolicy(&policiesNames).await {
                 Ok(v) => v,
                 Err(err) => {
                     writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
@@ -149,7 +150,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        let (cred, owner, s3Err) = validateAdminSignature(&ctx, r, "").await;
+        let (cred, owner, s3Err) = self.auth().validateAdminSignature(&ctx, r, "").await;
         if s3Err != ErrNone {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(s3Err), r.URL());
             return;
@@ -162,6 +163,7 @@ impl adminAPIHandlers {
         let user = r.Form().Get("user");
         let selfOnly = user == "" || user == cred.AccessKey || user == selfUser;
         if !isAllowedServiceAccountAction(
+            &self.app.iam,
             &cred,
             policy::Args {
                 AccountName: cred.AccessKey.clone(),
@@ -182,7 +184,7 @@ impl adminAPIHandlers {
             targetAccount = selfUser.clone();
         }
 
-        let serviceAccounts = match app().iam.iam_sys.ListServiceAccounts(&ctx, &targetAccount).await {
+        let serviceAccounts = match self.app.iam.iam_sys.ListServiceAccounts(&ctx, &targetAccount).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
@@ -236,12 +238,12 @@ impl adminAPIHandlers {
 
         // Get current object layer instance.
         let objectAPI = newObjectLayerFn();
-        if objectAPI.is_none() || app().notify.notification_sys.is_none() || !app().iam.iam_sys.Initialized() {
+        if objectAPI.is_none() || app().notify.notification_sys.is_none() || !self.app.iam.iam_sys.Initialized() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrServerNotInitialized), r.URL());
             return;
         }
 
-        let (cred, owner, s3Err) = validateAdminSignature(&ctx, r, "").await;
+        let (cred, owner, s3Err) = self.auth().validateAdminSignature(&ctx, r, "").await;
         if s3Err != ErrNone {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(s3Err), r.URL());
             return;
@@ -260,7 +262,7 @@ impl adminAPIHandlers {
         // Deletion needs the stored identity, not a valid token or session policy.
         // Keep disabled, expired and damaged service accounts removable, and retain
         // their parent for authorization and the site replication hook below.
-        let (u, ok) = app().iam.iam_sys.store().GetUser(&serviceAccount);
+        let (u, ok) = self.app.iam.iam_sys.store().GetUser(&serviceAccount);
         if !ok || !u.Credentials.IsServiceAccount() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrAdminServiceAccountNotFound), r.URL());
             return;
@@ -273,6 +275,7 @@ impl adminAPIHandlers {
         }
         let isSelf = parentUser == svcAccount.ParentUser;
         if !isAllowedServiceAccountAction(
+            &self.app.iam,
             &cred,
             policy::Args {
                 AccountName: cred.AccessKey.clone(),
@@ -293,18 +296,18 @@ impl adminAPIHandlers {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrAccessDenied), r.URL());
             return;
         }
-        if newGlobalAuthZPluginFn().is_none() && svcAccount.ParentUser == app().iam.active_cred.read().AccessKey && !canManageRootCredentials(&cred) {
+        if self.app.iam.authz_plugin().is_none() && svcAccount.ParentUser == self.app.iam.active_cred.read().AccessKey && !canManageRootCredentials(&self.app.iam, &cred) {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrAdminServiceAccountNotFound), r.URL());
             return;
         }
 
-        if let Err(err) = app().iam.iam_sys.DeleteServiceAccount(&ctx, &serviceAccount, true).await {
+        if let Err(err) = self.app.iam.iam_sys.DeleteServiceAccount(&ctx, &serviceAccount, true).await {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
             return;
         }
 
         // Call site replication hook - non-root user accounts are replicated.
-        if svcAccount.ParentUser != "" && svcAccount.ParentUser != app().iam.active_cred.read().AccessKey {
+        if svcAccount.ParentUser != "" && svcAccount.ParentUser != self.app.iam.active_cred.read().AccessKey {
             replLogIf(
                 &ctx,
                 app().repl.site_replication_sys.IAMChangeHook(

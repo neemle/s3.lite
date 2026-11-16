@@ -275,7 +275,7 @@ impl IAMSys {
                 if cred.IsServiceAccount() {
                     let mut r = auth::ExtractClaims(&cred.SessionToken, &cred.SecretKey);
                     if r.is_err() {
-                        r = auth::ExtractClaims(&cred.SessionToken, &app().iam.active_cred.read().SecretKey);
+                        r = auth::ExtractClaims(&cred.SessionToken, &self.auth.iam.active_cred.read().SecretKey);
                     }
                     jwtClaims = r;
                 } else {

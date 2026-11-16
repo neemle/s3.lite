@@ -24,7 +24,7 @@ impl adminAPIHandlers {
     pub async fn AddIdentityProviderCfg(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = r.Context();
 
-        addOrUpdateIDPHandler(&ctx, w, r, false).await;
+        addOrUpdateIDPHandler(self, &ctx, w, r, false).await;
     }
 
     // UpdateIdentityProviderCfg: updates an existing IDP config for openid/ldap.
@@ -35,7 +35,7 @@ impl adminAPIHandlers {
     pub async fn UpdateIdentityProviderCfg(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = r.Context();
 
-        addOrUpdateIDPHandler(&ctx, w, r, true).await;
+        addOrUpdateIDPHandler(self, &ctx, w, r, true).await;
     }
 
     // ListIdentityProviderCfg:
@@ -60,12 +60,12 @@ impl adminAPIHandlers {
         let cfgList: Result<Vec<madmin::IDPListItem>>;
         match idpCfgType.as_str() {
             madmin::OpenidIDPCfg => {
-                let cfg = app().cfg.server_config.read().clone().unwrap_or_default();
-                cfgList = app().iam.iam_sys.OpenIDConfig.read().GetConfigList(&cfg);
+                let cfg = self.app.cfg.server_config.read().clone().unwrap_or_default();
+                cfgList = self.app.iam.iam_sys.OpenIDConfig.read().GetConfigList(&cfg);
             }
             madmin::LDAPIDPCfg => {
-                let cfg = app().cfg.server_config.read().clone().unwrap_or_default();
-                cfgList = app().iam.iam_sys.LDAPConfig.read().GetConfigList(&cfg);
+                let cfg = self.app.cfg.server_config.read().clone().unwrap_or_default();
+                cfgList = self.app.iam.iam_sys.LDAPConfig.read().GetConfigList(&cfg);
             }
 
             _ => {
@@ -122,14 +122,14 @@ impl adminAPIHandlers {
             return;
         }
 
-        let cfg = app().cfg.server_config.read().clone().unwrap_or_default();
+        let cfg = self.app.cfg.server_config.read().clone().unwrap_or_default();
         let mut res: Result<Vec<madmin::IDPCfgInfo>> = Ok(Vec::new());
         match idpCfgType.as_str() {
             madmin::OpenidIDPCfg => {
-                res = app().iam.iam_sys.OpenIDConfig.read().GetConfigInfo(&cfg, &cfgName);
+                res = self.app.iam.iam_sys.OpenIDConfig.read().GetConfigInfo(&cfg, &cfgName);
             }
             madmin::LDAPIDPCfg => {
-                res = app().iam.iam_sys.LDAPConfig.read().GetConfigInfo(&cfg, &cfgName);
+                res = self.app.iam.iam_sys.LDAPConfig.read().GetConfigInfo(&cfg, &cfgName);
             }
             _ => {}
         }
@@ -189,12 +189,12 @@ impl adminAPIHandlers {
             return;
         }
 
-        let cfgCopy = app().cfg.server_config.read().clone().unwrap_or_default();
+        let cfgCopy = self.app.cfg.server_config.read().clone().unwrap_or_default();
         let mut subSys = String::new();
         match idpCfgType.as_str() {
             madmin::OpenidIDPCfg => {
                 subSys = config::IdentityOpenIDSubSys.to_string();
-                let cfgInfos = match app().iam.iam_sys.OpenIDConfig.read().GetConfigInfo(&cfgCopy, &cfgName) {
+                let cfgInfos = match self.app.iam.iam_sys.OpenIDConfig.read().GetConfigInfo(&cfgCopy, &cfgName) {
                     Ok(c) => c,
                     Err(err) => {
                         if s3lite_errkit::has(&err, &crate::internal::config::identity::ProviderConfigNotFound) {
@@ -222,7 +222,7 @@ impl adminAPIHandlers {
             }
             madmin::LDAPIDPCfg => {
                 subSys = config::IdentityLDAPSubSys.to_string();
-                let cfgInfos = match app().iam.iam_sys.LDAPConfig.read().GetConfigInfo(&cfgCopy, &cfgName) {
+                let cfgInfos = match self.app.iam.iam_sys.LDAPConfig.read().GetConfigInfo(&cfgCopy, &cfgName) {
                     Ok(c) => c,
                     Err(err) => {
                         if s3lite_errkit::has(&err, &crate::internal::config::identity::ProviderConfigNotFound) {
@@ -270,7 +270,7 @@ impl adminAPIHandlers {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
             return;
         }
-        if let Err(err) = validateConfig(&ctx, &cfg, &subSys).await {
+        if let Err(err) = validateConfig(&self.app.cfg, &ctx, &cfg, &subSys).await {
             if let Some(validationErr) = s3lite_errkit::find::<_, ldap::Validation>(&err) {
                 // If we got an LDAP validation error, we need to send appropriate
                 // error message back to client (likely mc).

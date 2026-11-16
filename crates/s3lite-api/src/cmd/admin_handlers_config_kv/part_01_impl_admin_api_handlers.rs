@@ -78,7 +78,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        if let Err(err) = validateConfig(&ctx, &cfg, &subSys).await {
+        if let Err(err) = validateConfig(&self.app.cfg, &ctx, &cfg, &subSys).await {
             writeCustomErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrAdminConfigBadJSON), &err.to_string(), &r.URL);
             return;
         }
@@ -189,7 +189,7 @@ impl adminAPIHandlers {
             }
         };
 
-        let result = match setConfigKV(&ctx, &*objectAPI, &kvBytes).await {
+        let result = match setConfigKV(&self.app.cfg, &ctx, &*objectAPI, &kvBytes).await {
             Ok(result) => result,
             Err(err) => {
                 if s3lite_errkit::find::<_, badConfigErr>(&err).is_some() {
@@ -214,7 +214,7 @@ impl adminAPIHandlers {
     }
 }
 
-pub async fn setConfigKV(ctx: &Ctx, objectAPI: &dyn ObjectLayer, kvBytes: &[u8]) -> Result<setConfigResult> {
+pub async fn setConfigKV(cfg: &ConfigState, ctx: &Ctx, objectAPI: &dyn ObjectLayer, kvBytes: &[u8]) -> Result<setConfigResult> {
     let mut ctx = ctx.clone();
     let mut result = setConfigResult::default();
     result.Cfg = readServerConfig(&ctx, objectAPI, &[]).await?;
@@ -229,7 +229,7 @@ pub async fn setConfigKV(ctx: &Ctx, objectAPI: &dyn ObjectLayer, kvBytes: &[u8])
 
     let tgts = config::ParseConfigTargetID(&mut std::io::Cursor::new(kvBytes))?;
     ctx = ctx.with_value(config::TargetsFromConfig(tgts));
-    if let Err(verr) = validateConfig(&ctx, &result.Cfg, &result.SubSys).await {
+    if let Err(verr) = validateConfig(cfg, &ctx, &result.Cfg, &result.SubSys).await {
         return Err(anyhow::Error::new(badConfigErr { Err: verr }));
     }
 

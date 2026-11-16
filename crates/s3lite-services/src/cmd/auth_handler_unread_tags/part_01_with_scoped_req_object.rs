@@ -87,7 +87,7 @@ impl IAMSys {
         let cache = store.rlock();
         let mut names: Vec<String> = Vec::new();
         let roleARN = (policy::Args { Claims: cred.Claims.clone(), ..Default::default() }).GetRoleArn();
-        if name == app().iam.active_cred.read().AccessKey {
+        if name == self.auth.iam.active_cred.read().AccessKey {
         } else if derived && roleARN != "" {
             let parsed = match arn::Parse(&roleARN) {
                 Ok(p) => p,
@@ -144,60 +144,77 @@ impl IAMSys {
     }
 }
 
-pub async fn isActionExplicitlyDenied(ctx: &Ctx, r: &Request, action: policy::Action, existingTags: &str, requestTags: Option<&str>) -> bool {
-    let reqInfo = logger::GetReqInfo(ctx);
-    if reqInfo.is_none() {
-        return true;
-    }
-    let reqInfo = reqInfo.unwrap();
-    if reqInfo.Owner.get() {
-        return false;
-    }
-    let cred = reqInfo.Cred.get();
-    let bucket = reqInfo.BucketName.get();
-    let object = reqInfo.ObjectName.get();
-    let versionID = reqInfo.VersionID.get();
-    let buildValues = |loc: &str, c: &auth::Credentials| -> HashMap<String, Vec<String>> {
-        let mut values = getConditionValuesWithTags(r, loc, c, existingTags, requestTags);
-        if actionUsesObjectVersion(action) {
-            if versionID == "" {
-                values.remove("versionid");
-            } else {
-                values.insert("versionid".to_string(), vec![versionID.clone()]);
-            }
+impl AuthCtx<'_> {
+    pub async fn isActionExplicitlyDenied(&self, ctx: &Ctx, r: &Request, action: policy::Action, existingTags: &str, requestTags: Option<&str>) -> bool {
+        let reqInfo = logger::GetReqInfo(ctx);
+        if reqInfo.is_none() {
+            return true;
         }
-        values
-    };
-
-    if cred.AccessKey == "" {
-        let p = match app().buckets.policy_sys.Get(&bucket).await {
-            Ok(p) => p,
-            Err(err) => return false,
-        };
-        let bArgs = policy::BucketPolicyArgs {
-            Action: action,
-            BucketName: bucket.clone(),
-            ObjectName: object.clone(),
-            ConditionValues: buildValues(&reqInfo.Region.get(), &auth::AnonymousCredentials()),
-            IsOwner: false,
-            ..Default::default()
-        };
-        for st in p.Statements.iter() {
-            if st.Effect != policy::Deny {
-                continue;
-            }
-            let mut probe = st.clone();
-            probe.Effect = policy::Allow;
-            if probe.IsAllowed(&bArgs) {
-                return true;
-            }
+        let reqInfo = reqInfo.unwrap();
+        if reqInfo.Owner.get() {
+            return false;
         }
-        return false;
-    }
+        let cred = reqInfo.Cred.get();
+        let bucket = reqInfo.BucketName.get();
+        let object = reqInfo.ObjectName.get();
+        let versionID = reqInfo.VersionID.get();
+        let buildValues = |loc: &str, c: &auth::Credentials| -> HashMap<String, Vec<String>> {
+            let mut values = getConditionValuesWithTags(r, loc, c, existingTags, requestTags);
+            if actionUsesObjectVersion(action) {
+                if versionID == "" {
+                    values.remove("versionid");
+                } else {
+                    values.insert("versionid".to_string(), vec![versionID.clone()]);
+                }
+            }
+            values
+        };
 
-    let values = buildValues("", &cred);
-    if newGlobalAuthZPluginFn().is_some() {
-        return !app().iam.iam_sys.IsAllowed(policy::Args {
+        if cred.AccessKey == "" {
+            let p = match app().buckets.policy_sys.Get(&bucket).await {
+                Ok(p) => p,
+                Err(err) => return false,
+            };
+            let bArgs = policy::BucketPolicyArgs {
+                Action: action,
+                BucketName: bucket.clone(),
+                ObjectName: object.clone(),
+                ConditionValues: buildValues(&reqInfo.Region.get(), &auth::AnonymousCredentials()),
+                IsOwner: false,
+                ..Default::default()
+            };
+            for st in p.Statements.iter() {
+                if st.Effect != policy::Deny {
+                    continue;
+                }
+                let mut probe = st.clone();
+                probe.Effect = policy::Allow;
+                if probe.IsAllowed(&bArgs) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        let values = buildValues("", &cred);
+        if self.iam.authz_plugin().is_some() {
+            return !self.iam.iam_sys.IsAllowed(policy::Args {
+                AccountName: cred.AccessKey.clone(),
+                Groups: cred.Groups.clone(),
+                Action: action,
+                BucketName: bucket.clone(),
+                ObjectName: object.clone(),
+                ConditionValues: values,
+                IsOwner: false,
+                Claims: cred.Claims.clone(),
+                DenyOnly: true,
+                ..Default::default()
+            }).await;
+        }
+        if !self.iam.iam_sys.Initialized() {
+            return false;
+        }
+        let args = policy::Args {
             AccountName: cred.AccessKey.clone(),
             Groups: cred.Groups.clone(),
             Action: action,
@@ -208,33 +225,22 @@ pub async fn isActionExplicitlyDenied(ctx: &Ctx, r: &Request, action: policy::Ac
             Claims: cred.Claims.clone(),
             DenyOnly: true,
             ..Default::default()
-        }).await;
-    }
-    if !app().iam.iam_sys.Initialized() {
-        return false;
-    }
-    let args = policy::Args {
-        AccountName: cred.AccessKey.clone(),
-        Groups: cred.Groups.clone(),
-        Action: action,
-        BucketName: bucket.clone(),
-        ObjectName: object.clone(),
-        ConditionValues: values,
-        IsOwner: false,
-        Claims: cred.Claims.clone(),
-        DenyOnly: true,
-        ..Default::default()
-    };
-    for policies in app().iam.iam_sys.policySetsForExplicitDeny(&cred).await {
-        if policies.len() == 0 {
-            continue;
+        };
+        for policies in self.iam.iam_sys.policySetsForExplicitDeny(&cred).await {
+            if policies.len() == 0 {
+                continue;
+            }
+            let merged = policy::MergePolicies(&policies);
+            if !merged.IsAllowed(&args) {
+                return true;
+            }
         }
-        let merged = policy::MergePolicies(&policies);
-        if !merged.IsAllowed(&args) {
-            return true;
-        }
+        false
     }
-    false
+}
+
+pub async fn isActionExplicitlyDenied(ctx: &Ctx, r: &Request, action: policy::Action, existingTags: &str, requestTags: Option<&str>) -> bool {
+    AuthCtx::global().isActionExplicitlyDenied(ctx, r, action, existingTags, requestTags).await
 }
 
 pub async fn authorizeVersionedRequestWithTags(ctx: &Ctx, r: &Request, baseAction: policy::Action, versionID: &str, existingTags: &str, requestTags: Option<&str>) -> APIErrorCode {
@@ -303,90 +309,96 @@ pub async fn authorizeVersionedRequestWithTagCandidates(ctx: &Ctx, r: &Request, 
     s3Err
 }
 
-// canPotentiallyAllowAction reports whether the authenticated caller has any
-// grant capable of allowing action on bucket/object once condition values
-// (such as copied source tags on CopyObject) are resolved.
-pub async fn canPotentiallyAllowAction(ctx: &Ctx, r: &Request, action: policy::Action, bucket: &str, object: &str) -> bool {
-    let reqInfo = logger::GetReqInfo(ctx);
-    if reqInfo.is_none() {
-        return false;
-    }
-    let reqInfo = reqInfo.unwrap();
-    let emptyTags = String::new();
-    // TODO(port): withScopedReqObject takes a sync closure; the async authorizeRequestWithTags is inlined here
-    let scoped = {
-        let prev = (reqInfo.BucketName.get(), reqInfo.ObjectName.get(), reqInfo.VersionID.get());
-        reqInfo.set_bucket_name(bucket.to_string());
-        reqInfo.set_object_name(object.to_string());
-        reqInfo.set_version_id(String::new());
-        let res = authorizeRequestWithTags(ctx, r, action, "", Some(&emptyTags)).await;
-        reqInfo.set_bucket_name(prev.0);
-        reqInfo.set_object_name(prev.1);
-        reqInfo.set_version_id(prev.2);
-        res
-    };
-    if scoped == ErrNone {
-        return true;
-    }
-    if reqInfo.Owner.get() {
-        return true;
-    }
-    let cred = reqInfo.Cred.get();
-    if cred.AccessKey == "" {
-        let p = match app().buckets.policy_sys.Get(bucket).await {
-            Ok(p) => p,
-            Err(err) => return false,
-        };
-        let values = getConditionValues(r, &reqInfo.Region.get(), &auth::AnonymousCredentials());
-        for st in p.Statements.iter() {
-            if st.Effect != policy::Allow {
-                continue;
-            }
-            let mut probe = st.clone();
-            probe.Conditions = Default::default();
-            if probe.IsAllowed(&policy::BucketPolicyArgs { Action: action, BucketName: bucket.to_string(), ObjectName: object.to_string(), ConditionValues: values.clone(), ..Default::default() }) {
-                return true;
-            }
+impl AuthCtx<'_> {
+    // canPotentiallyAllowAction reports whether the authenticated caller has any
+    // grant capable of allowing action on bucket/object once condition values
+    // (such as copied source tags on CopyObject) are resolved.
+    pub async fn canPotentiallyAllowAction(&self, ctx: &Ctx, r: &Request, action: policy::Action, bucket: &str, object: &str) -> bool {
+        let reqInfo = logger::GetReqInfo(ctx);
+        if reqInfo.is_none() {
+            return false;
         }
-        return false;
-    }
-    if newGlobalAuthZPluginFn().is_some() || !app().iam.iam_sys.Initialized() {
-        return true;
-    }
-    let values = getConditionValues(r, "", &cred);
-    for policies in app().iam.iam_sys.policySetsForExplicitDeny(&cred).await {
-        let mut setAllows = false;
-        for p in policies.iter() {
+        let reqInfo = reqInfo.unwrap();
+        let emptyTags = String::new();
+        // TODO(port): withScopedReqObject takes a sync closure; the async authorizeRequestWithTags is inlined here
+        let scoped = {
+            let prev = (reqInfo.BucketName.get(), reqInfo.ObjectName.get(), reqInfo.VersionID.get());
+            reqInfo.set_bucket_name(bucket.to_string());
+            reqInfo.set_object_name(object.to_string());
+            reqInfo.set_version_id(String::new());
+            let res = authorizeRequestWithTags(ctx, r, action, "", Some(&emptyTags)).await;
+            reqInfo.set_bucket_name(prev.0);
+            reqInfo.set_object_name(prev.1);
+            reqInfo.set_version_id(prev.2);
+            res
+        };
+        if scoped == ErrNone {
+            return true;
+        }
+        if reqInfo.Owner.get() {
+            return true;
+        }
+        let cred = reqInfo.Cred.get();
+        if cred.AccessKey == "" {
+            let p = match app().buckets.policy_sys.Get(bucket).await {
+                Ok(p) => p,
+                Err(err) => return false,
+            };
+            let values = getConditionValues(r, &reqInfo.Region.get(), &auth::AnonymousCredentials());
             for st in p.Statements.iter() {
                 if st.Effect != policy::Allow {
                     continue;
                 }
                 let mut probe = st.clone();
                 probe.Conditions = Default::default();
-                if probe.IsAllowed(&policy::Args {
-                    AccountName: cred.AccessKey.clone(),
-                    Groups: cred.Groups.clone(),
-                    Action: action,
-                    BucketName: bucket.to_string(),
-                    ObjectName: object.to_string(),
-                    ConditionValues: values.clone(),
-                    Claims: cred.Claims.clone(),
-                    ..Default::default()
-                }) {
-                    setAllows = true;
+                if probe.IsAllowed(&policy::BucketPolicyArgs { Action: action, BucketName: bucket.to_string(), ObjectName: object.to_string(), ConditionValues: values.clone(), ..Default::default() }) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        if self.iam.authz_plugin().is_some() || !self.iam.iam_sys.Initialized() {
+            return true;
+        }
+        let values = getConditionValues(r, "", &cred);
+        for policies in self.iam.iam_sys.policySetsForExplicitDeny(&cred).await {
+            let mut setAllows = false;
+            for p in policies.iter() {
+                for st in p.Statements.iter() {
+                    if st.Effect != policy::Allow {
+                        continue;
+                    }
+                    let mut probe = st.clone();
+                    probe.Conditions = Default::default();
+                    if probe.IsAllowed(&policy::Args {
+                        AccountName: cred.AccessKey.clone(),
+                        Groups: cred.Groups.clone(),
+                        Action: action,
+                        BucketName: bucket.to_string(),
+                        ObjectName: object.to_string(),
+                        ConditionValues: values.clone(),
+                        Claims: cred.Claims.clone(),
+                        ..Default::default()
+                    }) {
+                        setAllows = true;
+                        break;
+                    }
+                }
+                if setAllows {
                     break;
                 }
             }
-            if setAllows {
-                break;
+            if policies.len() > 0 && !setAllows {
+                return false;
+            }
+            if policies.len() == 0 && cred.ParentUser != self.iam.active_cred.read().AccessKey && cred.AccessKey != self.iam.active_cred.read().AccessKey {
+                return false;
             }
         }
-        if policies.len() > 0 && !setAllows {
-            return false;
-        }
-        if policies.len() == 0 && cred.ParentUser != app().iam.active_cred.read().AccessKey && cred.AccessKey != app().iam.active_cred.read().AccessKey {
-            return false;
-        }
+        true
     }
-    true
+}
+
+pub async fn canPotentiallyAllowAction(ctx: &Ctx, r: &Request, action: policy::Action, bucket: &str, object: &str) -> bool {
+    AuthCtx::global().canPotentiallyAllowAction(ctx, r, action, bucket, object).await
 }

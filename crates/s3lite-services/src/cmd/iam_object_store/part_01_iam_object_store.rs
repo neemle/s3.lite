@@ -28,9 +28,11 @@ pub struct IAMObjectStore {
     pub usersSysType: UsersSysType,
 
     pub objAPI: Option<Arc<dyn ObjectLayer>>,
+
+    pub auth: AuthCtx<'static>,
 }
 
-pub fn newIAMObjectStore(objAPI: Option<Arc<dyn ObjectLayer>>, usersSysType: UsersSysType) -> IAMObjectStore {
+pub fn newIAMObjectStore(objAPI: Option<Arc<dyn ObjectLayer>>, usersSysType: UsersSysType, auth: AuthCtx<'static>) -> IAMObjectStore {
     let mut cache = newIamCache();
     let index = Arc::new(iamRevisionIndex::default());
     // store.revisions = &store.index
@@ -40,43 +42,50 @@ pub fn newIAMObjectStore(objAPI: Option<Arc<dyn ObjectLayer>>, usersSysType: Use
         index: index,
         objAPI: objAPI,
         usersSysType: usersSysType,
+        auth,
     };
     return store;
 }
 
-// decryptData
-pub async fn decryptData(ctx: &Ctx, data: &[u8], objPath: &str) -> Result<Vec<u8>> {
-    if let Some(err) = ctx.err() {
-        return Err(err.into());
-    }
-    if std::str::from_utf8(data).is_ok() {
-        return Ok(data.to_vec());
-    }
-
-    let mut err = match madmin::DecryptData(&app().iam.active_cred.read().String(), std::io::Cursor::new(data.to_vec())) {
-        Ok(pdata) => return Ok(pdata),
-        Err(e) => e,
-    };
-    let gkms = app().cfg.kms.read().clone();
-    if let Some(gkms) = gkms {
-        match config::DecryptBytes(&gkms, data, &kms::Context::from([
-            (sysMetaBucket.to_string(), pathx::join(&[sysMetaBucket, objPath])),
-        ])).await {
-            Ok(pdata) => return Ok(pdata),
-            Err(e) => err = e,
-        }
-        // Cancellation must not trigger the legacy associated-data fallback.
+impl AuthCtx<'_> {
+    // decryptData
+    pub async fn decryptData(&self, ctx: &Ctx, data: &[u8], objPath: &str) -> Result<Vec<u8>> {
         if let Some(err) = ctx.err() {
             return Err(err.into());
         }
-        match config::DecryptBytes(&gkms, data, &kms::Context::from([
-            (sysMetaBucket.to_string(), objPath.to_string()),
-        ])).await {
-            Ok(pdata) => return Ok(pdata),
-            Err(e) => err = e,
+        if std::str::from_utf8(data).is_ok() {
+            return Ok(data.to_vec());
         }
+
+        let mut err = match madmin::DecryptData(&self.iam.active_cred.read().String(), std::io::Cursor::new(data.to_vec())) {
+            Ok(pdata) => return Ok(pdata),
+            Err(e) => e,
+        };
+        let gkms = self.cfg.kms.read().clone();
+        if let Some(gkms) = gkms {
+            match config::DecryptBytes(&gkms, data, &kms::Context::from([
+                (sysMetaBucket.to_string(), pathx::join(&[sysMetaBucket, objPath])),
+            ])).await {
+                Ok(pdata) => return Ok(pdata),
+                Err(e) => err = e,
+            }
+            // Cancellation must not trigger the legacy associated-data fallback.
+            if let Some(err) = ctx.err() {
+                return Err(err.into());
+            }
+            match config::DecryptBytes(&gkms, data, &kms::Context::from([
+                (sysMetaBucket.to_string(), objPath.to_string()),
+            ])).await {
+                Ok(pdata) => return Ok(pdata),
+                Err(e) => err = e,
+            }
+        }
+        return Err(err);
     }
-    return Err(err);
+}
+
+pub async fn decryptData(ctx: &Ctx, data: &[u8], objPath: &str) -> Result<Vec<u8>> {
+    AuthCtx::global().decryptData(ctx, data, objPath).await
 }
 
 // iamConfigNameUnstorable identifies valid keys with an ASCII component that

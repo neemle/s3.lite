@@ -22,12 +22,12 @@ use super::*;
 impl stsAPIHandlers {
 
     pub(super) async fn AssumeRoleWithCertificate_body(&self, ctx: Ctx, w: &mut dyn xhttp::ResponseWriter, r: &mut Request, claims: &mut stsClaims) {
-        if !app().iam.iam_sys.Initialized() {
+        if !self.app.iam.iam_sys.Initialized() {
             sts_err!(ctx, w, ErrSTSIAMNotInitialized, anyhow::Error::new(IamError::IAMNotInitialized));
             return;
         }
 
-        if !app().iam.iam_sys.STSTLSConfig.read().Enabled {
+        if !self.app.iam.iam_sys.STSTLSConfig.read().Enabled {
             sts_err!(ctx, w, ErrSTSNotInitialized, anyhow!("STS API 'AssumeRoleWithCertificate' is disabled"));
             return;
         }
@@ -80,7 +80,7 @@ impl stsAPIHandlers {
         }
 
         let certificate = r.TLS.as_ref().unwrap().PeerCertificates[0].clone();
-        if !app().iam.iam_sys.STSTLSConfig.read().InsecureSkipVerify {
+        if !self.app.iam.iam_sys.STSTLSConfig.read().InsecureSkipVerify {
             // Verify whether the client certificate has been issued by a trusted CA.
             let res = certificate.Verify(x509::VerifyOptions {
                 KeyUsages: vec![x509::ExtKeyUsageClientAuth],
@@ -130,7 +130,7 @@ impl stsAPIHandlers {
             return;
         }
 
-        let expiryStd = match app().iam.iam_sys.STSTLSConfig.read().GetExpiryDuration(&r.Form.Get(stsDurationSeconds)) {
+        let expiryStd = match self.app.iam.iam_sys.STSTLSConfig.read().GetExpiryDuration(&r.Form.Get(stsDurationSeconds)) {
             Ok(d) => d,
             Err(err) => {
                 sts_err!(ctx, w, ErrSTSMissingParameter, err);
@@ -178,7 +178,7 @@ impl stsAPIHandlers {
 
         tmpCredentials.ParentUser = parentUser.clone();
         let policyName = certificate.Subject.CommonName.clone();
-        let updatedAt = match app().iam.iam_sys.SetTempUser(&ctx, &tmpCredentials.AccessKey, tmpCredentials.clone(), &policyName).await {
+        let updatedAt = match self.app.iam.iam_sys.SetTempUser(&ctx, &tmpCredentials.AccessKey, tmpCredentials.clone(), &policyName).await {
             Ok(t) => t,
             Err(err) => {
                 sts_err!(ctx, w, ErrSTSInternalError, err);

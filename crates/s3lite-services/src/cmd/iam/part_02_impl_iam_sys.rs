@@ -106,14 +106,15 @@ impl IAMSys {
                     policy = Some(Arc::new(singleflight::Group::default()));
                 }
                 *self.store.write() = Some(Arc::new(IAMStoreSys {
-                    IAMStorageAPI: Arc::new(newIAMObjectStore(Some(objAPI), self.usersSysType.read().clone())),
+                    IAMStorageAPI: Arc::new(newIAMObjectStore(Some(objAPI), self.usersSysType.read().clone(), self.auth)),
                     writeMu: Default::default(),
                     group: group,
                     policy: policy,
+                    auth: self.auth,
                 }));
             }
             Some(etcdClient) => {
-                *self.store.write() = Some(Arc::new(IAMStoreSys { IAMStorageAPI: Arc::new(newIAMEtcdStore(etcdClient, self.usersSysType.read().clone())), writeMu: Default::default(), group: None, policy: None }));
+                *self.store.write() = Some(Arc::new(IAMStoreSys { IAMStorageAPI: Arc::new(newIAMEtcdStore(etcdClient, self.usersSysType.read().clone(), self.auth)), writeMu: Default::default(), group: None, policy: None, auth: self.auth }));
             }
         }
     }
@@ -163,8 +164,8 @@ impl IAMSys {
     pub async fn Init(self: &Arc<Self>, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, etcdClient: Option<Arc<etcd::Client>>, iamRefreshInterval: Duration) {
         bootstrapTraceMsg("IAM initialization started");
         let mut s = {
-            let _g = app().cfg.server_config_mu.read();
-            app().cfg.server_config.read().clone().unwrap_or_default()
+            let _g = self.auth.cfg.server_config_mu.read();
+            self.auth.cfg.server_config.read().clone().unwrap_or_default()
         };
 
         {
@@ -197,7 +198,7 @@ impl IAMSys {
             if !openidInit {
                 // TODO(compile): Go passes xhttp.WithUserAgent(NewHTTPTransport(), getUserAgent(mode)); the config lookups take a
                 // reqwest::Client, so cfgHTTPClient() (config_current) is used and the User-Agent is not applied.
-                let siteRegion = app().cfg.site.read().Region(); // do not hold the lock guard across the await
+                let siteRegion = self.auth.cfg.site.read().Region(); // do not hold the lock guard across the await
                 match openid::LookupConfig(&mut s,
                     cfgHTTPClient(), Some(Arc::new(|| {})), &siteRegion).await {
                     Err(err) => {
@@ -224,7 +225,7 @@ impl IAMSys {
             }
 
             if !authNInit {
-                let siteRegion = app().cfg.site.read().Region(); // do not hold the lock guard across the await
+                let siteRegion = self.auth.cfg.site.read().Region(); // do not hold the lock guard across the await
                 let (authNPluginCfg, perr) = idplugin::LookupConfig(s.kv(config::IdentityPluginSubSys, config::Default),
                     cfgHTTPClient(), drainRespFn(), &siteRegion).await;
                 match perr {
@@ -233,7 +234,7 @@ impl IAMSys {
                     }
                     Ok(()) => {
                         authNInit = true;
-                        setGlobalAuthNPlugin(idplugin::New(GlobalContext.to_token().clone(), authNPluginCfg));
+                        self.auth.iam.set_authn_plugin(idplugin::New(GlobalContext.to_token().clone(), authNPluginCfg));
                     }
                 }
             }
@@ -264,7 +265,7 @@ impl IAMSys {
                     }
                 }
                 if authZInit {
-                    setGlobalAuthZPlugin(polplugin::New(authZPluginCfg).map(Arc::new));
+                    self.auth.iam.set_authz_plugin(polplugin::New(authZPluginCfg).map(Arc::new));
                 }
             }
 
@@ -306,7 +307,7 @@ impl IAMSys {
             }
 
             // From AuthN plugin if enabled.
-            if let Some(authn) = newGlobalAuthNPluginFn() {
+            if let Some(authn) = self.auth.iam.authn_plugin() {
                 for (k, v) in authn.GetRoleInfo() {
                     self.rolesMap.write().insert(k, v);
                 }

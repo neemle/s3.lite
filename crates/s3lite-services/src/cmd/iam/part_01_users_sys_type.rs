@@ -66,6 +66,9 @@ pub struct IAMSys {
 
     // configLoaded will be closed and remain so after first load.
     pub configLoaded: CancellationToken,
+
+    // what the IAM system reads besides its own store: active credentials, site region, server config, KMS.
+    pub auth: AuthCtx<'static>,
 }
 
 impl IAMSys {
