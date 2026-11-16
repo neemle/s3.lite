@@ -78,7 +78,7 @@ pub fn applyTransitionRule(event: lifecycle::Event, src: lcEventSrc, obj: Object
 
 pub async fn applyExpiryOnTransitionedObject(ctx: &Ctx, objLayer: Arc<dyn ObjectLayer>, obj: ObjectInfo, lcEvent: lifecycle::Event, src: lcEventSrc) -> bool {
     let mut obj = obj;
-    let timeILM = globalScannerMetrics.timeILM(lcEvent.Action);
+    let timeILM = app().scanner.scanner_metrics.timeILM(lcEvent.Action);
     if let Err(err) = expireTransitionedObject(ctx, objLayer, &mut obj, lcEvent.clone(), src).await {
         reportILMExpiryNotDone(ctx, &obj, lcEvent.clone(), src, Some(&err), &format!("transition-expiry{}", obj.Name), &ilmTraceAdapter(&*app().ilm.lifecycle_sys.trace(obj.clone())));
         return false;
@@ -116,7 +116,7 @@ pub async fn applyExpiryOnNonTransitionedObjects(ctx: &Ctx, objLayer: Arc<dyn Ob
         };
     }
 
-    let timeILM = globalScannerMetrics.timeILM(lcEvent.Action);
+    let timeILM = app().scanner.scanner_metrics.timeILM(lcEvent.Action);
 
     // The Go function uses a deferred closure reading the named result `ok`;
     // the body is run as an inner async block and the defer is applied afterwards.

@@ -153,7 +153,7 @@ pub fn getScannerNodeMetrics() -> Arc<MetricsGroupV2> {
                     Help: "Total number of unique objects scanned since server uptime".to_string(),
                     Type: counterMetric,
                 },
-                Value: globalScannerMetrics.lifetime(scannerMetricScanObject) as f64,
+                Value: app().scanner.scanner_metrics.lifetime(scannerMetricScanObject) as f64,
                 ..Default::default()
             },
             MetricV2 {
@@ -164,7 +164,7 @@ pub fn getScannerNodeMetrics() -> Arc<MetricsGroupV2> {
                     Help: "Total number of object versions scanned since server uptime".to_string(),
                     Type: counterMetric,
                 },
-                Value: globalScannerMetrics.lifetime(scannerMetricApplyVersion) as f64,
+                Value: app().scanner.scanner_metrics.lifetime(scannerMetricApplyVersion) as f64,
                 ..Default::default()
             },
             MetricV2 {
@@ -175,7 +175,7 @@ pub fn getScannerNodeMetrics() -> Arc<MetricsGroupV2> {
                     Help: "Total number of directories scanned since server uptime".to_string(),
                     Type: counterMetric,
                 },
-                Value: globalScannerMetrics.lifetime(scannerMetricScanFolder) as f64,
+                Value: app().scanner.scanner_metrics.lifetime(scannerMetricScanFolder) as f64,
                 ..Default::default()
             },
             MetricV2 {
@@ -186,7 +186,7 @@ pub fn getScannerNodeMetrics() -> Arc<MetricsGroupV2> {
                     Help: "Total number of bucket scans started since server uptime".to_string(),
                     Type: counterMetric,
                 },
-                Value: (globalScannerMetrics.lifetime(scannerMetricScanBucketDrive) + globalScannerMetrics.activeDrives() as u64) as f64,
+                Value: (app().scanner.scanner_metrics.lifetime(scannerMetricScanBucketDrive) + app().scanner.scanner_metrics.activeDrives() as u64) as f64,
                 ..Default::default()
             },
             MetricV2 {
@@ -197,7 +197,7 @@ pub fn getScannerNodeMetrics() -> Arc<MetricsGroupV2> {
                     Help: "Total number of bucket scans finished since server uptime".to_string(),
                     Type: counterMetric,
                 },
-                Value: globalScannerMetrics.lifetime(scannerMetricScanBucketDrive) as f64,
+                Value: app().scanner.scanner_metrics.lifetime(scannerMetricScanBucketDrive) as f64,
                 ..Default::default()
             },
             MetricV2 {
@@ -208,13 +208,13 @@ pub fn getScannerNodeMetrics() -> Arc<MetricsGroupV2> {
                     Help: "Total number of object versions checked for ilm actions since server uptime".to_string(),
                     Type: counterMetric,
                 },
-                Value: globalScannerMetrics.lifetime(scannerMetricILM) as f64,
+                Value: app().scanner.scanner_metrics.lifetime(scannerMetricILM) as f64,
                 ..Default::default()
             },
         ];
-        for i in 0..globalScannerMetrics.actions.len() {
+        for i in 0..app().scanner.scanner_metrics.actions.len() {
             let action = lifecycle::Action(i as i32);
-            let v = globalScannerMetrics.lifetimeActions(action);
+            let v = app().scanner.scanner_metrics.lifetimeActions(action);
             if v == 0 {
                 continue;
             }

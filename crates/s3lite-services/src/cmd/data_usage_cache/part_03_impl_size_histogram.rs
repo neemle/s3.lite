@@ -101,9 +101,6 @@ pub trait DataUsageCacheIO {
     async fn save(&self, ctx: &CancellationToken, store: Arc<dyn objectIO>, name: &str) -> Result<()>;
 }
 
-// Maximum running concurrent saves on server.
-pub static maxConcurrentScannerSaves: once_cell::sync::Lazy<tokio::sync::Semaphore> =
-    once_cell::sync::Lazy::new(|| tokio::sync::Semaphore::new(4));
 
 #[async_trait]
 impl DataUsageCacheIO for dataUsageCache {
@@ -204,7 +201,7 @@ impl DataUsageCacheIO for dataUsageCache {
             _ = ctx.cancelled() => {
                 return Err(anyhow!("context canceled"));
             }
-            p = maxConcurrentScannerSaves.acquire() => p.unwrap(),
+            p = app().scanner.max_concurrent_scanner_saves.acquire() => p.unwrap(),
         };
 
         // bytebufferpool.Get() -> Vec<u8>

@@ -153,7 +153,7 @@ impl erasureObjects {
                     let ctx = ctx.clone();
                     let drivePath = drivePath.clone();
                     let _ = w.Run(move || -> Result<()> {
-                        let wait = deleteCleanupSleeper.Timer(&ctx);
+                        let wait = app().scanner.delete_cleanup_sleeper.Timer(&ctx);
                         let _ = removeAll(&pathJoin(&[&drivePath, sysMetaTmpDeletedBucket, &ddir]));
                         s3lite_rt::block_on(wait);
                         Ok(())

@@ -36,15 +36,15 @@ pub static scannerLastActivitySecondsMD: LazyLock<MetricDescriptor> = LazyLock::
 /// loadClusterScannerMetrics - `MetricsLoaderFn` for cluster webhook
 /// such as failed objects and directories scanned.
 pub fn loadClusterScannerMetrics(ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
-    m.Set(scannerBucketScansFinished, globalScannerMetrics.lifetime(scannerMetricScanBucketDrive) as f64, &[]);
+    m.Set(scannerBucketScansFinished, app().scanner.scanner_metrics.lifetime(scannerMetricScanBucketDrive) as f64, &[]);
     m.Set(
         scannerBucketScansStarted,
-        (globalScannerMetrics.lifetime(scannerMetricScanBucketDrive) + globalScannerMetrics.activeDrives() as u64) as f64,
+        (app().scanner.scanner_metrics.lifetime(scannerMetricScanBucketDrive) + app().scanner.scanner_metrics.activeDrives() as u64) as f64,
         &[],
     );
-    m.Set(scannerDirectoriesScanned, globalScannerMetrics.lifetime(scannerMetricScanFolder) as f64, &[]);
-    m.Set(scannerObjectsScanned, globalScannerMetrics.lifetime(scannerMetricScanObject) as f64, &[]);
-    m.Set(scannerVersionsScanned, globalScannerMetrics.lifetime(scannerMetricApplyVersion) as f64, &[]);
+    m.Set(scannerDirectoriesScanned, app().scanner.scanner_metrics.lifetime(scannerMetricScanFolder) as f64, &[]);
+    m.Set(scannerObjectsScanned, app().scanner.scanner_metrics.lifetime(scannerMetricScanObject) as f64, &[]);
+    m.Set(scannerVersionsScanned, app().scanner.scanner_metrics.lifetime(scannerMetricApplyVersion) as f64, &[]);
 
     match c.dataUsageInfo.Get() {
         Err(err) => {

@@ -653,7 +653,7 @@ impl objectAPIHandlers {
                 // Notify object created events.
                 sendEvent(eventArgsList[i].clone());
 
-                if eventArgsList[i].Object.NumVersions > scannerExcessObjectVersions.load(std::sync::atomic::Ordering::SeqCst) as i32 {
+                if eventArgsList[i].Object.NumVersions > app().scanner.scanner_excess_object_versions.load(std::sync::atomic::Ordering::SeqCst) as i32 {
                     // Send events for excessive versions.
                     sendEvent(eventArgs {
                         EventName: event::ObjectManyVersions,
@@ -742,7 +742,7 @@ impl objectAPIHandlers {
             sendEvent(createdEvent);
         }
 
-        if objInfo.NumVersions > scannerExcessObjectVersions.load(std::sync::atomic::Ordering::SeqCst) as i32 {
+        if objInfo.NumVersions > app().scanner.scanner_excess_object_versions.load(std::sync::atomic::Ordering::SeqCst) as i32 {
             let manyVersionsEvent = eventArgs {
                 EventName: event::ObjectManyVersions,
                 BucketName: objInfo.Bucket.clone(),

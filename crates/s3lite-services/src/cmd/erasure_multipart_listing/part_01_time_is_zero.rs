@@ -21,8 +21,6 @@ pub(super) fn time_IsZero(t: &Timestamp) -> bool {
 
 pub const multipartScanEntryLimit: i64 = 100_000;
 
-// multipartScanSlots = make(chan struct{}, 2): a counting semaphore, acquired by sending and released by receiving.
-pub static multipartScanSlots: Lazy<tokio::sync::Semaphore> = Lazy::new(|| tokio::sync::Semaphore::new(2));
 
 // One budget and admission slot cover the entire request, including all pools.
 // A slot is released only after the scan workers have actually stopped.
@@ -75,7 +73,7 @@ pub struct multipartPreflightReport {
 
 pub async fn startMultipartScan(ctx: &Ctx, preflight: bool) -> Result<Arc<multipartScan>> {
     // select { case multipartScanSlots <- struct{}{}: ... case <-ctx.Done(): ... default: ... }
-    match multipartScanSlots.try_acquire() {
+    match app().scanner.multipart_scan_slots.try_acquire() {
         Ok(permit) => permit.forget(),
         Err(_) => {
             if let Some(err) = ctx.err() {
@@ -100,7 +98,7 @@ pub async fn startMultipartScan(ctx: &Ctx, preflight: bool) -> Result<Arc<multip
 impl multipartScan {
     pub fn close(&self) {
         (self.cancel).cancel();
-        multipartScanSlots.add_permits(1); // <-multipartScanSlots
+        app().scanner.multipart_scan_slots.add_permits(1); // <-multipartScanSlots
     }
 
     pub async fn listDir(&self, disk: &dyn StorageAPI, bucket: &str, dir: &str) -> Result<Vec<String>> {

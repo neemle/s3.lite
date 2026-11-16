@@ -116,11 +116,11 @@ pub async fn applyDynamicConfigForSubSys(ctx: &Ctx, objAPI: Option<&dyn ObjectLa
                 }
                 Ok(scannerCfg) => {
                     // update dynamic scanner values.
-                    scannerIdleMode.store(scannerCfg.IdleMode as i32, Ordering::SeqCst);
-                    scannerCycle.store(scannerCfg.Cycle.as_nanos() as i64, Ordering::SeqCst);
-                    scannerExcessObjectVersions.store(scannerCfg.ExcessVersions as i64, Ordering::SeqCst);
-                    scannerExcessFolders.store(scannerCfg.ExcessFolders as i64, Ordering::SeqCst);
-                    configLogIf(ctx, scannerSleeper.Update(scannerCfg.Delay, scannerCfg.MaxWait).err().as_ref(), &[]);
+                    app().scanner.scanner_idle_mode.store(scannerCfg.IdleMode as i32, Ordering::SeqCst);
+                    app().scanner.scanner_cycle.store(scannerCfg.Cycle.as_nanos() as i64, Ordering::SeqCst);
+                    app().scanner.scanner_excess_object_versions.store(scannerCfg.ExcessVersions as i64, Ordering::SeqCst);
+                    app().scanner.scanner_excess_folders.store(scannerCfg.ExcessFolders as i64, Ordering::SeqCst);
+                    configLogIf(ctx, app().scanner.scanner_sleeper.Update(scannerCfg.Delay, scannerCfg.MaxWait).err().as_ref(), &[]);
                 }
             }
         }

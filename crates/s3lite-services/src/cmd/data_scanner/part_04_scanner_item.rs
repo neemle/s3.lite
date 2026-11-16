@@ -87,7 +87,7 @@ impl scannerItem {
 
     pub fn alertExcessiveVersions(&self, remainingVersions: usize, cumulativeSize: i64) {
         let i = self;
-        if remainingVersions >= scannerExcessObjectVersions.load(Ordering::SeqCst) as usize {
+        if remainingVersions >= app().scanner.scanner_excess_object_versions.load(Ordering::SeqCst) as usize {
             // Notify object accessed via a GET request.
             sendEvent(eventArgs {
                 EventName: event::ObjectManyVersions,
@@ -116,7 +116,7 @@ impl scannerItem {
         }
 
         // Check if the cumulative size of all versions of this object is high.
-        if cumulativeSize >= scannerExcessObjectVersionsTotalSize.load(Ordering::SeqCst) {
+        if cumulativeSize >= app().scanner.scanner_excess_object_versions_total_size.load(Ordering::SeqCst) {
             // Notify object accessed via a GET request.
             sendEvent(eventArgs {
                 EventName: event::ObjectLargeVersions,
@@ -169,12 +169,12 @@ impl scannerItem {
         async fn healActions(i: &scannerItem, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, sizeS: &mut sizeSummary, oi: ObjectInfo, actualSz: i64) -> i64 {
             let mut size = actualSz;
             if i.heal.enabled {
-                let done = globalScannerMetrics.time(scannerMetricHealCheck);
+                let done = app().scanner.scanner_metrics.time(scannerMetricHealCheck);
                 size = i.applyHealing(ctx, objAPI.clone(), oi.clone()).await;
                 done();
 
                 if healDeleteDangling {
-                    let done = globalScannerMetrics.time(scannerMetricCleanAbandoned);
+                    let done = app().scanner.scanner_metrics.time(scannerMetricCleanAbandoned);
                     let err = objAPI.CheckAbandonedParts(ctx, &i.bucket, &i.objectPath(), madmin::HealOpts { Remove: healDeleteDangling, ..Default::default() }).await;
                     done();
                     if let Err(err) = err {
@@ -184,7 +184,7 @@ impl scannerItem {
             }
 
             // replicate only if lifecycle rules are not applied.
-            let done = globalScannerMetrics.time(scannerMetricCheckReplication);
+            let done = app().scanner.scanner_metrics.time(scannerMetricCheckReplication);
             i.healReplication(ctx, oi.Clone(), sizeS).await;
             done();
             size
@@ -199,7 +199,7 @@ impl scannerItem {
         };
 
         // start ILM check timer
-        let done = globalScannerMetrics.timeN(scannerMetricILM);
+        let done = app().scanner.scanner_metrics.timeN(scannerMetricILM);
         if i.lifeCycle.is_none() {
             // no ILM configured, apply healing and replication checks
             let mut cumulativeSize: i64 = 0;

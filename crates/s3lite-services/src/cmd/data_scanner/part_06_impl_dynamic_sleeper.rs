@@ -59,14 +59,14 @@ impl dynamicSleeper {
                 _ = ctx.cancelled() => {
                     if timer.is_elapsed() {
                         if d.isScanner {
-                            globalScannerMetrics.incTime(scannerMetricYield, wantSleep);
+                            app().scanner.scanner_metrics.incTime(scannerMetricYield, wantSleep);
                         }
                     }
                     return;
                 }
                 _ = &mut timer => {
                     if d.isScanner {
-                        globalScannerMetrics.incTime(scannerMetricYield, wantSleep);
+                        app().scanner.scanner_metrics.incTime(scannerMetricYield, wantSleep);
                     }
                     return;
                 }
@@ -74,7 +74,7 @@ impl dynamicSleeper {
                     if timer.is_elapsed() {
                         // We expired.
                         if d.isScanner {
-                            globalScannerMetrics.incTime(scannerMetricYield, wantSleep);
+                            app().scanner.scanner_metrics.incTime(scannerMetricYield, wantSleep);
                         }
                         return;
                     }

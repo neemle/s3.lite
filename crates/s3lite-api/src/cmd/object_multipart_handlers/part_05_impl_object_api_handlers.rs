@@ -253,7 +253,7 @@ impl objectAPIHandlers {
         };
         sendEvent(evt.clone());
 
-        if objInfo.NumVersions > scannerExcessObjectVersions.load(Ordering::SeqCst) as i32 {
+        if objInfo.NumVersions > app().scanner.scanner_excess_object_versions.load(Ordering::SeqCst) as i32 {
             evt.EventName = event::ObjectManyVersions;
             sendEvent(evt.clone());
 

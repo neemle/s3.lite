@@ -30,7 +30,7 @@ pub fn loadILMMetrics(_: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Resul
         m.Set(transitionPendingTasks, trState.PendingTasks() as f64, &[]);
         m.Set(transitionMissedImmediateTasks, trState.MissedImmediateTasks() as f64, &[]);
     }
-    m.Set(versionsScanned, globalScannerMetrics.lifetime(scannerMetricILM) as f64, &[]);
+    m.Set(versionsScanned, app().scanner.scanner_metrics.lifetime(scannerMetricILM) as f64, &[]);
     for (reason, n) in app().ilm.ilm_incomplete.snapshot() {
         m.Set(expiryIncompleteTotal, n as f64, &["reason", &reason]);
     }

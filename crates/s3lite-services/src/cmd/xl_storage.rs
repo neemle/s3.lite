@@ -23,7 +23,7 @@ pub async fn xlStorageNSScanner(s: &Arc<xlStorage>, ctx: &Ctx, req: NsScanReques
     let mut cache = cache;
 
     let mut err: Option<Error> = None;
-    let stopFn = globalScannerMetrics.log(scannerMetricScanBucketDrive, &[&s.drivePath, &cache.Info.Name]);
+    let stopFn = app().scanner.scanner_metrics.log(scannerMetricScanBucketDrive, &[&s.drivePath, &cache.Info.Name]);
     // defer func() { res := ...; stopFn(res) }()
     // NOTE: err is reported through `finish` below on every return path.
     let finish = |err: &Option<Error>| {
@@ -126,7 +126,7 @@ pub async fn xlStorageNSScanner(s: &Arc<xlStorage>, ctx: &Ctx, req: NsScanReques
             // if no xl.meta/xl.json found, skip the file.
             return Err(StorageError::SkipFile.into());
         }
-        let stopFn = globalScannerMetrics.log(scannerMetricScanObject, &[&s.drivePath, &pathJoin(&[&item.bucket, &item.objectPath()])]);
+        let stopFn = app().scanner.scanner_metrics.log(scannerMetricScanObject, &[&s.drivePath, &pathJoin(&[&item.bucket, &item.objectPath()])]);
         let mut res: HashMap<String, String> = HashMap::with_capacity(8);
         // defer func() { stopFn(res) }()
         let res = std::cell::RefCell::new(res);
@@ -134,7 +134,7 @@ pub async fn xlStorageNSScanner(s: &Arc<xlStorage>, ctx: &Ctx, req: NsScanReques
             stopFn(res.borrow().clone());
         });
 
-        let doneSz = globalScannerMetrics.timeSize(scannerMetricReadMetadata);
+        let doneSz = app().scanner.scanner_metrics.timeSize(scannerMetricReadMetadata);
         let rd = s3lite_rt::block_on(s.readMetadata(ctx, &item.Path));
         let (buf, rerr) = match rd {
             Ok(b) => (b, None),
@@ -213,7 +213,7 @@ pub async fn xlStorageNSScanner(s: &Arc<xlStorage>, ctx: &Ctx, req: NsScanReques
         // apply tier sweep action on free versions
         for freeVer in fivs.FreeVersions.iter() {
             let oi = freeVer.ToObjectInfo(&item.bucket, &item.objectPath(), versioned);
-            let done = globalScannerMetrics.time(scannerMetricTierObjSweep);
+            let done = app().scanner.scanner_metrics.time(scannerMetricTierObjSweep);
             if let Some(es) = app().ilm.expiry_state.read().as_ref() {
                 es.enqueueFreeVersion(oi);
             }

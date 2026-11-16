@@ -14,6 +14,7 @@ mod repl;
 mod ilm;
 mod tiers;
 mod batch;
+mod scanner;
 mod heal;
 mod tele;
 mod life;
@@ -27,6 +28,7 @@ pub use repl::*;
 pub use ilm::*;
 pub use tiers::*;
 pub use batch::*;
+pub use scanner::*;
 pub use heal::*;
 pub use tele::*;
 pub use life::*;
@@ -41,6 +43,7 @@ pub struct AppState {
     pub ilm: IlmState,
     pub tiers: TiersState,
     pub batch: BatchState,
+    pub scanner: ScannerState,
     pub heal: HealState,
     pub tele: TeleState,
     pub life: LifeState,
@@ -59,6 +62,7 @@ impl AppState {
             ilm: IlmState::new(),
             tiers: TiersState::new(),
             batch: BatchState::new(),
+            scanner: ScannerState::new(),
             heal: HealState::new(),
             tele: TeleState::new(),
             life: LifeState::new(),

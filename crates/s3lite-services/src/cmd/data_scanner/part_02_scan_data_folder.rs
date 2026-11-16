@@ -77,7 +77,7 @@ pub async fn scanDataFolder(
         _ => {}
     }
     let basePath = drive.drivePath.clone();
-    let (updatePath, closeDisk) = globalScannerMetrics.currentPathUpdater(&basePath, &cache.Info.Name);
+    let (updatePath, closeDisk) = app().scanner.scanner_metrics.currentPathUpdater(&basePath, &cache.Info.Name);
     scopeguard::defer! { closeDisk(); }
 
     let mut s = folderScanner {

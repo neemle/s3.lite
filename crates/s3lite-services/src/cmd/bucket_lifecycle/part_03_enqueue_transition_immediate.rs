@@ -161,7 +161,7 @@ pub fn genTransitionObjName(bucket: &str) -> Result<String> {
 // is moved to the transition tier. Note that in the case of encrypted objects, entire encrypted stream is moved
 // to the transition tier without decrypting or re-encrypting.
 pub async fn transitionObject(ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, oi: &ObjectInfo, lae: lcAuditEvent) -> Result<()> {
-    let timeILM = globalScannerMetrics.timeILM(lae.Event.Action);
+    let timeILM = app().scanner.scanner_metrics.timeILM(lae.Event.Action);
     let opts = ObjectOptions {
         Transition: TransitionOptions {
             Status: lifecycle::TransitionPending.to_string(),

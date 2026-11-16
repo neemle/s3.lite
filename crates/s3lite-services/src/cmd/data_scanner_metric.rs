@@ -75,7 +75,6 @@ pub struct scannerMetrics {
     pub cycleInfo: parking_lot::Mutex<Option<currentScannerCycle>>,
 }
 
-pub static globalScannerMetrics: Lazy<scannerMetrics> = Lazy::new(|| scannerMetrics::default());
 
 impl scannerMetrics {
     /// log scanner action.

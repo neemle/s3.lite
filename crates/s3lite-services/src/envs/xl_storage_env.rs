@@ -65,7 +65,7 @@ impl XlStorageEnv for RootXlStorageEnv {
     }
 
     fn scanner_should_sleep(&self) -> bool {
-        scannerIdleMode.load(Ordering::SeqCst) == 0
+        app().scanner.scanner_idle_mode.load(Ordering::SeqCst) == 0
     }
 
     async fn ns_scanner(&self, disk: &Arc<xlStorage>, ctx: &Ctx, req: NsScanRequest) -> anyhow::Result<dataUsageCache> {

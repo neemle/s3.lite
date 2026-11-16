@@ -188,7 +188,7 @@ impl erasureObjects {
                 let mut modTime = extractModTimeFromUploadIDDir(&uploadIDDir);
                 // Fallback for older uploads without time in the ID.
                 if time_IsZero(&modTime) {
-                    let wait = deleteMultipartCleanupSleeper.Timer(&GlobalContext);
+                    let wait = app().scanner.delete_multipart_cleanup_sleeper.Timer(&GlobalContext);
                     let fi = match disk.ReadVersion(&GlobalContext, VersionLoc { origvolume: String::new(), path: StoragePath::new(sysMetaMultipartBucket.to_string(), uploadIDPath.clone()), versionID: String::new() }, ReadOptions::default()).await {
                         Ok(fi) => fi,
                         Err(err) => {
@@ -206,7 +206,7 @@ impl erasureObjects {
                 let w = xioutil::NewDeadlineWorker(app().cfg.drive_config.read().GetMaxTimeout());
                 let drivePath = drivePath.clone();
                 let _ = w.Run(move || -> Result<()> {
-                    let wait = deleteMultipartCleanupSleeper.Timer(&GlobalContext);
+                    let wait = app().scanner.delete_multipart_cleanup_sleeper.Timer(&GlobalContext);
                     let pathUUID = mustGetUUID();
                     let targetPath = pathJoin(&[&drivePath, sysMetaTmpDeletedBucket, &pathUUID]);
                     let _ = renameAll(&pathJoin(&[&drivePath, sysMetaMultipartBucket, &uploadIDPath]), &targetPath, &pathJoin(&[&drivePath, sysMetaBucket]));
@@ -220,7 +220,7 @@ impl erasureObjects {
             let w = xioutil::NewDeadlineWorker(app().cfg.drive_config.read().GetMaxTimeout());
             let drivePath = drivePath.clone();
             let _ = w.Run(move || -> Result<()> {
-                let wait = deleteMultipartCleanupSleeper.Timer(&GlobalContext);
+                let wait = app().scanner.delete_multipart_cleanup_sleeper.Timer(&GlobalContext);
                 // Removing an upload updates the parent's mtime. Remove the parent
                 // immediately if it is empty; other uploads keep it in place.
                 let _ = Remove(&pathJoin(&[&drivePath, sysMetaMultipartBucket, &shaDir]));
@@ -241,7 +241,7 @@ impl erasureObjects {
             let w = xioutil::NewDeadlineWorker(app().cfg.drive_config.read().GetMaxTimeout());
             let drivePath = drivePath.clone();
             let _ = w.Run(move || -> Result<()> {
-                let wait = deleteMultipartCleanupSleeper.Timer(&GlobalContext);
+                let wait = app().scanner.delete_multipart_cleanup_sleeper.Timer(&GlobalContext);
                 if time_Since(&vi.Created) > app().cfg.api_config.getStaleUploadsExpiry() {
                     let pathUUID = mustGetUUID();
                     let targetPath = pathJoin(&[&drivePath, sysMetaTmpDeletedBucket, &pathUUID]);

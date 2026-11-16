@@ -89,11 +89,7 @@ pub static globalObjectPerfUserMetadata: &str = "X-Amz-Meta-Minio-Object-Perf"; 
 
 
 
-// dynamic sleeper to avoid thundering herd for trash folder expunge routine
-pub static deleteCleanupSleeper: Lazy<Arc<dynamicSleeper>> = Lazy::new(|| newDynamicSleeper(5.0, Duration::from_millis(25), false));
 
-// dynamic sleeper for multipart expiration routine
-pub static deleteMultipartCleanupSleeper: Lazy<Arc<dynamicSleeper>> = Lazy::new(|| newDynamicSleeper(5.0, Duration::from_millis(25), false));
 
 
 // Contains NIC interface name used for internode communication

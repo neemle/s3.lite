@@ -56,7 +56,7 @@ pub async fn collectLocalMetrics(types: madmin::MetricType, opts: &collectMetric
     }
 
     if types.Contains(madmin::MetricsScanner) {
-        let metrics = globalScannerMetrics.report();
+        let metrics = app().scanner.scanner_metrics.report();
         m.Aggregated.Metrics.Scanner = Some(metrics);
     }
     if types.Contains(madmin::MetricsOS) {

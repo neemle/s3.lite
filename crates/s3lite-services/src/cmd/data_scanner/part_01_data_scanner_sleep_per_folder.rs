@@ -45,16 +45,6 @@ pub const healDeleteDangling: bool = true;
 pub const healObjectSelectProb: u32 = 1024; // Overall probability of a file being scanned; one in n.
 
 
-// Sleeper values are updated when config is loaded.
-// Keep defaults same as config defaults
-pub static scannerSleeper: once_cell::sync::Lazy<Arc<dynamicSleeper>> =
-    once_cell::sync::Lazy::new(|| newDynamicSleeper(2.0, Duration::from_secs(1), true));
-// uatomic.Duration -> AtomicI64 (nanoseconds)
-pub static scannerCycle: AtomicI64 = AtomicI64::new(60_000_000_000); // dataScannerStartDelay
-pub static scannerIdleMode: AtomicI32 = AtomicI32::new(0); // default is throttled when idle
-pub static scannerExcessObjectVersions: AtomicI64 = AtomicI64::new(100);
-pub static scannerExcessObjectVersionsTotalSize: AtomicI64 = AtomicI64::new(1024 * 1024 * 1024 * 1024); // 1 TB
-pub static scannerExcessFolders: AtomicI64 = AtomicI64::new(50000);
 
 // initDataScanner will start the scanner in the background.
 pub fn initDataScanner(ctx: Ctx, objAPI: Arc<dyn ObjectLayer>) {
@@ -68,7 +58,7 @@ pub fn initDataScanner(ctx: Ctx, objAPI: Arc<dyn ObjectLayer>) {
                 // ThreadRng is !Send: never keep it across an await.
                 let jitter: f64 = rand::thread_rng().gen::<f64>();
                 let duration = std::cmp::max(
-                    Duration::from_nanos((jitter * scannerCycle.load(Ordering::SeqCst) as f64) as u64),
+                    Duration::from_nanos((jitter * app().scanner.scanner_cycle.load(Ordering::SeqCst) as f64) as u64),
                     // Make sure to sleep at least a second to avoid high CPU ticks.
                     Duration::from_secs(1),
                 );
@@ -176,11 +166,11 @@ pub async fn runDataScanner(ctx: Ctx, objAPI: Arc<dyn ObjectLayer>) {
     }
 
     let mut scannerTimer = tokio::time::interval_at(
-        tokio::time::Instant::now() + Duration::from_nanos(scannerCycle.load(Ordering::SeqCst) as u64),
-        Duration::from_nanos(scannerCycle.load(Ordering::SeqCst) as u64),
+        tokio::time::Instant::now() + Duration::from_nanos(app().scanner.scanner_cycle.load(Ordering::SeqCst) as u64),
+        Duration::from_nanos(app().scanner.scanner_cycle.load(Ordering::SeqCst) as u64),
     );
     // defer scannerTimer.Stop()
-    scopeguard::defer! { globalScannerMetrics.setCycle(None); }
+    scopeguard::defer! { app().scanner.scanner_metrics.setCycle(None); }
 
     loop {
         tokio::select! {
@@ -190,12 +180,12 @@ pub async fn runDataScanner(ctx: Ctx, objAPI: Arc<dyn ObjectLayer>) {
             _ = scannerTimer.tick() => {
                 // Reset the timer for next cycle.
                 // If scanner takes longer we start at once.
-                scannerTimer.reset_after(Duration::from_nanos(scannerCycle.load(Ordering::SeqCst) as u64));
+                scannerTimer.reset_after(Duration::from_nanos(app().scanner.scanner_cycle.load(Ordering::SeqCst) as u64));
 
-                let stopFn = globalScannerMetrics.log(scannerMetricScanCycle, &[]);
+                let stopFn = app().scanner.scanner_metrics.log(scannerMetricScanCycle, &[]);
                 cycleInfo.current = cycleInfo.next;
                 cycleInfo.started = Timestamp::now();
-                globalScannerMetrics.setCycle(Some(&cycleInfo));
+                app().scanner.scanner_metrics.setCycle(Some(&cycleInfo));
 
                 let bgHealInfo = readBackgroundHealInfo(&ctx, objAPI.clone()).await;
                 let scanMode = getCycleScanMode(cycleInfo.current, bgHealInfo.BitrotStartCycle, bgHealInfo.BitrotStartTime);
@@ -234,7 +224,7 @@ pub async fn runDataScanner(ctx: Ctx, objAPI: Arc<dyn ObjectLayer>) {
                         let n = cycleInfo.cycleCompleted.len() - dataUsageUpdateDirCycles;
                         cycleInfo.cycleCompleted = cycleInfo.cycleCompleted[n..].to_vec();
                     }
-                    globalScannerMetrics.setCycle(Some(&cycleInfo));
+                    app().scanner.scanner_metrics.setCycle(Some(&cycleInfo));
                     let mut tmp: Vec<u8> = Vec::with_capacity(8 + cycleInfo.Msgsize());
                     tmp.resize(8, 0);
                     // Cycle for backward compat.
