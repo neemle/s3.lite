@@ -12,6 +12,7 @@ mod buckets;
 mod notify;
 mod ilm;
 mod tiers;
+mod batch;
 mod tele;
 mod life;
 
@@ -22,6 +23,7 @@ pub use buckets::*;
 pub use notify::*;
 pub use ilm::*;
 pub use tiers::*;
+pub use batch::*;
 pub use tele::*;
 pub use life::*;
 
@@ -33,6 +35,7 @@ pub struct AppState {
     pub notify: NotifyState,
     pub ilm: IlmState,
     pub tiers: TiersState,
+    pub batch: BatchState,
     pub tele: TeleState,
     pub life: LifeState,
 }
@@ -48,6 +51,7 @@ impl AppState {
             notify: NotifyState::new(),
             ilm: IlmState::new(),
             tiers: TiersState::new(),
+            batch: BatchState::new(),
             tele: TeleState::new(),
             life: LifeState::new(),
         }

@@ -38,7 +38,6 @@ pub struct BatchJobPool {
     pub workerSize: std::sync::atomic::AtomicI64,
 }
 
-pub static globalBatchJobPool: Lazy<arc_swap::ArcSwapOption<BatchJobPool>> = Lazy::new(|| arc_swap::ArcSwapOption::empty());
 
 // newBatchJobPool creates a pool of job manifest workers of specified size
 pub fn newBatchJobPool(ctx: Ctx, o: Arc<dyn ObjectLayer>, workers: i64) -> Arc<BatchJobPool> {

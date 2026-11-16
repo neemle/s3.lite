@@ -69,7 +69,7 @@ impl batchJobInfo {
             self.refuse(&err);
             batchLogIf(ctx, anyhow!("batch job {} refused: {}", job.ID, err), &[]);
         }
-        globalBatchJobsMetrics.save(&job.ID, self);
+        app().batch.batch_jobs_metrics.save(&job.ID, self);
         if let Err(err) = self.updateAfter(ctx, api, Duration::ZERO, job).await {
             return (true, batchUnavailable("saving job refusal", Some(err)));
         }

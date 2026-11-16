@@ -51,7 +51,7 @@ impl BatchJobExpire {
             };
         }
 
-        globalBatchJobsMetrics.save(&job.ID, ri.get());
+        app().batch.batch_jobs_metrics.save(&job.ID, ri.get());
         let lastObject = ri.get().Object.clone();
         let job = Arc::new(job.clone());
 
@@ -358,7 +358,7 @@ impl BatchJobExpire {
                 _ => {}
             }
             saveCtx.cancel();
-            globalBatchJobsMetrics.save(&job.ID, ri.get());
+            app().batch.batch_jobs_metrics.save(&job.ID, ri.get());
             return Err(cause);
         }
 
@@ -369,7 +369,7 @@ impl BatchJobExpire {
             ri.get().Complete = !refused && !failed && !itemsFailed;
             ri.get().Failed = refused || failed || itemsFailed;
         }
-        globalBatchJobsMetrics.save(&job.ID, ri.get());
+        app().batch.batch_jobs_metrics.save(&job.ID, ri.get());
         let saveCtx = Ctx::from(GlobalContext.to_token());
         match tokio::time::timeout(Duration::from_secs(30), ri.get().updateAfter(&saveCtx, &*api, Duration::ZERO, &job)).await {
             Ok(Err(e)) => batchLogIf(&saveCtx, e, &[]),

@@ -133,7 +133,7 @@ impl BatchJobExpire {
             if ctx.is_cancelled() {
                 return Err(anyhow!("context canceled"));
             }
-            let stopFn = globalBatchJobsMetrics.trace(batchJobMetricExpire, &ri.get().JobID, attempts);
+            let stopFn = app().batch.batch_jobs_metrics.trace(batchJobMetricExpire, &ri.get().JobID, attempts);
             let result = self.expireVersion(ctx, api.clone(), vc, job, exp).await;
             stopFn(exp, result.as_ref().err());
             match result {
@@ -195,7 +195,7 @@ impl BatchJobExpire {
             if ctx.is_cancelled() {
                 return Err(anyhow!("context canceled"));
             }
-            let stopFn = globalBatchJobsMetrics.trace(batchJobMetricExpire, &ri.get().JobID, attempts);
+            let stopFn = app().batch.batch_jobs_metrics.trace(batchJobMetricExpire, &ri.get().JobID, attempts);
             let latest = matched.clone();
             let purge = Arc::new(parking_lot::Mutex::new(deleteAllResult::default()));
             let mut result: Result<()> = Ok(());
@@ -303,7 +303,7 @@ pub async fn batchObjsForDelete(ctx: Ctx, refuse: Arc<dyn Fn(Error) + Send + Syn
         }
         let seq = progress.begin();
         if seq > 0 {
-            let wait = globalBatchConfig.read().ExpirationWait();
+            let wait = app().batch.batch_config.read().ExpirationWait();
             if wait > Duration::ZERO {
                 tokio::time::sleep(wait).await;
             }
@@ -325,7 +325,7 @@ pub async fn batchObjsForDelete(ctx: Ctx, refuse: Arc<dyn Fn(Error) + Send + Syn
                     if isBatchJobStopped(&err) {
                         refuse(err);
                     }
-                    globalBatchJobsMetrics.save(&ri.get().JobID, ri.get());
+                    app().batch.batch_jobs_metrics.save(&ri.get().JobID, ri.get());
                     failedOut = true;
                     break;
                 }
@@ -335,7 +335,7 @@ pub async fn batchObjsForDelete(ctx: Ctx, refuse: Arc<dyn Fn(Error) + Send + Syn
                 if n > 0 {
                     progress.done(seq, toExpire[n - 1].Name.clone(), res);
                 }
-                globalBatchJobsMetrics.save(&ri.get().JobID, ri.get());
+                app().batch.batch_jobs_metrics.save(&ri.get().JobID, ri.get());
             }
             wk.Give();
         });

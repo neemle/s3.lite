@@ -25,7 +25,6 @@ use crate::pkg::policy;
 use crate::pkg::workers;
 use super::*;
 
-pub static globalBatchConfig: Lazy<parking_lot::RwLock<batch::Config>> = Lazy::new(|| parking_lot::RwLock::new(batch::Config::default()));
 
 // Keep the completed/failed job stats 3 days before removing it
 pub const oldJobsExpiration: Duration = Duration::from_secs(3 * 24 * 60 * 60);

@@ -109,8 +109,6 @@ pub static globalInternodeInterfaceOnce: std::sync::Once = std::sync::Once::new(
 // Set last client perf extra time (get lock, and validate)
 pub static globalLastClientPerfExtraTime: AtomicI64 = AtomicI64::new(0);
 
-// Captures all batch jobs metrics globally
-pub static globalBatchJobsMetrics: Lazy<batchJobMetrics> = Lazy::new(|| Default::default());
 
 
 // Add new variable global values here.

@@ -506,14 +506,14 @@ pub async fn serverMain(ctx: &cli::Context) {
 
             // Initialize batch job pool.
             bootstrapTrace("newBatchJobPool", async {
-                globalBatchJobPool.store(Some(newBatchJobPool(GlobalContext.clone(), newObject.clone(), 100)));
-                *globalBatchJobsMetrics.metrics.write() = HashMap::new(); // globalBatchJobsMetrics = batchJobMetrics{metrics: make(map[string]*batchJobInfo)}
+                app().batch.batch_job_pool.store(Some(newBatchJobPool(GlobalContext.clone(), newObject.clone(), 100)));
+                *app().batch.batch_jobs_metrics.metrics.write() = HashMap::new(); // globalBatchJobsMetrics = batchJobMetrics{metrics: make(map[string]*batchJobInfo)}
                 {
                     let newObject = newObject.clone();
-                    tokio::spawn(async move { globalBatchJobsMetrics.init(&GlobalContext, &*newObject).await });
+                    tokio::spawn(async move { app().batch.batch_jobs_metrics.init(&GlobalContext, &*newObject).await });
                 }
                 spawn_supervised("batch job metrics purge", GlobalContext.to_token().clone(), || async {
-                    globalBatchJobsMetrics.purgeJobMetrics().await
+                    app().batch.batch_jobs_metrics.purgeJobMetrics().await
                 });
             }).await;
 

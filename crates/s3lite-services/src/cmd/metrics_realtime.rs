@@ -64,7 +64,7 @@ pub async fn collectLocalMetrics(types: madmin::MetricType, opts: &collectMetric
         m.Aggregated.Metrics.OS = Some(metrics);
     }
     if types.Contains(madmin::MetricsBatchJobs) {
-        m.Aggregated.BatchJobs = Some(globalBatchJobsMetrics.report(&opts.jobID));
+        m.Aggregated.BatchJobs = Some(app().batch.batch_jobs_metrics.report(&opts.jobID));
     }
     if types.Contains(madmin::MetricsSiteResync) {
         m.Aggregated.Metrics.SiteResync = globalSiteResyncMetrics.report(&opts.depID);

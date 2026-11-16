@@ -44,7 +44,7 @@ impl BatchJobKeyRotateV1 {
             return Ok(());
         }
 
-        globalBatchJobsMetrics.save(&job.ID, ri.get());
+        app().batch.batch_jobs_metrics.save(&job.ID, ri.get());
         let lastObject = ri.get().Object.clone();
 
         let mut retryAttempts = job.KeyRotate.as_ref().unwrap().Flags.Retry.Attempts;
@@ -202,7 +202,7 @@ impl BatchJobKeyRotateV1 {
                 let mut counts = batchCounts::default();
                 let mut attempts: i64 = 1;
                 while attempts <= retryAttempts {
-                    let stopFn = globalBatchJobsMetrics.trace(batchJobMetricKeyRotation, &job.ID, attempts);
+                    let stopFn = app().batch.batch_jobs_metrics.trace(batchJobMetricKeyRotation, &job.ID, attempts);
                     let mut err = r.KeyRotate(&ctx, &*apiArc, result.clone(), job.Submitter.as_ref().unwrap()).await.err();
                     if let Some(e) = &err {
                         if s3lite_errkit::has(e, &errBatchRotateMoving) {
@@ -254,13 +254,13 @@ impl BatchJobKeyRotateV1 {
                     attempts += 1;
                 }
                 progress.done(seq, result.Name.clone(), counts);
-                globalBatchJobsMetrics.save(&job.ID, ri.get());
+                app().batch.batch_jobs_metrics.save(&job.ID, ri.get());
                 // persist in-memory state to disk after every 10secs.
                 if let Err(e) = ri.get().updateAfter(&ctx, &*apiArc, Duration::from_secs(10), &job).await {
                     batchLogIf(&ctx, Some(&e), &[]);
                 }
 
-                let wait = globalBatchConfig.read().KeyRotationWait();
+                let wait = app().batch.batch_config.read().KeyRotationWait();
                 if wait > Duration::from_secs(0) {
                     tokio::time::sleep(wait).await;
                 }
@@ -281,7 +281,7 @@ impl BatchJobKeyRotateV1 {
                     return res;
                 }
                 // Stopped before the end: keep the work after the cursor pending.
-                globalBatchJobsMetrics.save(&job.ID, ri.get());
+                app().batch.batch_jobs_metrics.save(&job.ID, ri.get());
                 if let Err(e) = ri.get().updateAfter(&GlobalContext, api, Duration::from_secs(0), &job).await {
                     batchLogIf(&ctx, Some(&e), &[]);
                 }
@@ -297,7 +297,7 @@ impl BatchJobKeyRotateV1 {
             rin.Failed = failed || rin.ObjectsFailed > 0;
             drop(mu);
         }
-        globalBatchJobsMetrics.save(&job.ID, ri.get());
+        app().batch.batch_jobs_metrics.save(&job.ID, ri.get());
         // persist in-memory state to disk.
         if let Err(e) = ri.get().updateAfter(&GlobalContext, api, Duration::from_secs(0), &job).await {
             batchLogIf(&ctx, Some(&e), &[]);

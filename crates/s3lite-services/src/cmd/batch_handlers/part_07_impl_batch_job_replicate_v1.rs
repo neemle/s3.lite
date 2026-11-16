@@ -51,7 +51,7 @@ impl BatchJobReplicateV1 {
             return Ok(());
         }
         ri.get().resetReplicationAttempt();
-        globalBatchJobsMetrics.save(&job.ID, ri.get());
+        app().batch.batch_jobs_metrics.save(&job.ID, ri.get());
 
         let mut retryAttempts = job.Replicate.as_ref().unwrap().Flags.Retry.Attempts;
         if retryAttempts <= 0 {
@@ -226,7 +226,7 @@ impl BatchJobReplicateV1 {
                                     }
                                     Ok(()) => {
                                         ri.get().trackCurrentBucketBatch(&r.Source.Bucket, &batch);
-                                        globalBatchJobsMetrics.save(&job.ID, ri.get());
+                                        app().batch.batch_jobs_metrics.save(&job.ID, ri.get());
                                         // persist in-memory state to disk after every 10secs.
                                         let e = ri.get().updateAfter(&ctx, &*api, Duration::from_secs(10), &job).await.err();
                                         batchLogOnceIf(&ctx, e.as_ref(), &format!("{}updateAfter", job.ID), &[]);
@@ -336,7 +336,7 @@ impl BatchJobReplicateV1 {
                 tokio::spawn(async move {
                     // defer wk.Give() -- called at each exit below
 
-                    let stopFn = globalBatchJobsMetrics.trace(batchJobMetricReplication, &job.ID, attempts);
+                    let stopFn = app().batch.batch_jobs_metrics.trace(batchJobMetricReplication, &job.ID, attempts);
                     let mut success = true;
                     match r.ReplicateToTarget(&ctx, &*api, &c, result.clone(), retry, job.Submitter.as_ref().unwrap()).await {
                         Err(err) => {
@@ -368,12 +368,12 @@ impl BatchJobReplicateV1 {
                         }
                     }
                     ri.get().trackCurrentBucketObject(&r.Source.Bucket, &result, success);
-                    globalBatchJobsMetrics.save(&job.ID, ri.get());
+                    app().batch.batch_jobs_metrics.save(&job.ID, ri.get());
                     // persist in-memory state to disk after every 10secs.
                     let e = ri.get().updateAfter(&ctx, &*api, Duration::from_secs(10), &job).await.err();
                     batchLogOnceIf(&ctx, e.as_ref(), &format!("{}updateAfter2", job.ID), &[]);
 
-                    let wait = globalBatchConfig.read().ReplicationWait();
+                    let wait = app().batch.batch_config.read().ReplicationWait();
                     if wait > Duration::from_secs(0) {
                         tokio::time::sleep(wait).await;
                     }
@@ -383,7 +383,7 @@ impl BatchJobReplicateV1 {
             wk.Wait().await;
             if ri.get().refused() {
                 cancelCause.cancel_with_cause(None);
-                globalBatchJobsMetrics.save(&job.ID, ri.get());
+                app().batch.batch_jobs_metrics.save(&job.ID, ri.get());
                 let e = ri.get().updateAfter(&GlobalContext, api, Duration::from_secs(0), &job).await.err();
                 batchLogOnceIf(&ctx, e.as_ref(), &format!("{}updateAfter3", job.ID), &[]);
                 if let Err(err) = r.Notify(&GlobalContext, ri.get()).await {
@@ -403,7 +403,7 @@ impl BatchJobReplicateV1 {
             ri.get().Complete = ri.get().ObjectsFailed == 0 && ri.get().DeleteMarkersFailed == 0;
             ri.get().Failed = !ri.get().Complete;
 
-            globalBatchJobsMetrics.save(&job.ID, ri.get());
+            app().batch.batch_jobs_metrics.save(&job.ID, ri.get());
             // persist in-memory state to disk.
             let e = ri.get().updateAfter(&ctx, api, Duration::from_secs(0), &job).await.err();
             batchLogOnceIf(&ctx, e.as_ref(), &format!("{}updateAfter3", job.ID), &[]);

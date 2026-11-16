@@ -105,7 +105,7 @@ pub async fn applyDynamicConfigForSubSys(ctx: &Ctx, objAPI: Option<&dyn ObjectLa
                     errs.push(anyhow!("Unable to apply batch config: {}", err));
                 }
                 Ok(batchCfg) => {
-                    globalBatchConfig.write().Update(batchCfg);
+                    app().batch.batch_config.write().Update(batchCfg);
                 }
             }
         }

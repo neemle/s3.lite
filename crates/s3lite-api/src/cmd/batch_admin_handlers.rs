@@ -301,7 +301,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        let queued = match globalBatchJobPool.load_full() {
+        let queued = match app().batch.batch_job_pool.load_full() {
             Some(pool) => pool.queueJob(job.clone()),
             None => Err(RequestError::InvalidArgument.into()),
         };
@@ -353,7 +353,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        let canceled = match globalBatchJobPool.load_full() {
+        let canceled = match app().batch.batch_job_pool.load_full() {
             Some(pool) => pool.canceler(&jobID, true),
             None => Err(RequestError::InvalidArgument.into()),
         };

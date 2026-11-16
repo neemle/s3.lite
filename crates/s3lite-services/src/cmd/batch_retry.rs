@@ -80,7 +80,7 @@ impl batchJobInfo {
 
     pub async fn savePaused(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, job: &BatchJobRequest, err: Error) -> Result<()> {
         self.pause(&err);
-        globalBatchJobsMetrics.save(&job.ID, self);
+        app().batch.batch_jobs_metrics.save(&job.ID, self);
         let saveCtx = ctx.without_cancel().with_timeout(Duration::from_secs(30));
         let saveErr = self.updateAfter(&saveCtx, api, Duration::from_secs(0), job).await;
         saveCtx.cancel();
