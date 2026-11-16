@@ -59,13 +59,15 @@ pub async fn writeDataBlocks(ctx: &Ctx, dst: &mut (dyn AsyncWrite + Unpin + Send
 
         // We have written all the blocks, write the last remaining block.
         if write < block.len() as i64 {
-            let n = dst.write(&block[..write as usize]).await?;
-            totalWritten += n as i64;
+            // io.Writer contract: all of it or an error (AsyncWrite::write may take less; a bounded pipe does).
+            dst.write_all(&block[..write as usize]).await?;
+            totalWritten += write;
             break;
         }
 
         // Copy the block.
-        let n = dst.write(block).await?;
+        dst.write_all(block).await?;
+        let n = block.len();
 
         // Decrement output size.
         write -= n as i64;

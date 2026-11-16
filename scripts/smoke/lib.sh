@@ -63,7 +63,7 @@ sm_aws() { # run a bash script file inside the aws-cli image: sm_aws script.sh e
 
 sm_py_image() {
   docker image inspect "$SMOKE_PREFIX-py" >/dev/null 2>&1 && return 0
-  printf 'FROM python:3.12-slim\nRUN pip install -q --no-cache-dir boto3 requests crc32c\n' | docker build -q -t "$SMOKE_PREFIX-py" - >/dev/null
+  printf 'FROM python:3.12-slim\nRUN pip install -q --no-cache-dir boto3 requests crc32c paramiko pyjwt cryptography\n' | docker build -q -t "$SMOKE_PREFIX-py" - >/dev/null
 }
 
 sm_py() { # sm_py script.py endpoint [args...]
@@ -78,4 +78,34 @@ sm_cleanup() {
   docker volume ls -q --filter "name=$SMOKE_PREFIX-" | xargs -r docker volume rm -f >/dev/null 2>&1
   docker network rm "$SMOKE_NET" >/dev/null 2>&1
   true
+}
+
+# ---- wave 2 helpers -------------------------------------------------------------------------------------------------------
+# sm_w2 script.py endpoint [args...]: python client with the mc binary ($SMOKE_MC, a directory holding `mc`) mounted at /mcbin.
+# Extra docker run options: SM_PYENV array (e.g. -e K=V, -v vol:/mnt). Needs SMOKE_MC for every scenario that drives admin APIs.
+sm_w2() {
+  local script="$1" ep="$2"; shift 2
+  sm_py_image
+  docker run --rm --network "$SMOKE_NET" -v "$SMOKE_DIR_WIN:/smoke:ro" -v "${SMOKE_MC:?set SMOKE_MC to a directory holding the mc binary}:/mcbin:ro"     -e EP="$ep" -e AK=$SMOKE_USER -e SK=$SMOKE_PASS "${SM_PYENV[@]}" "$SMOKE_PREFIX-py" python -W ignore -u /smoke/"$script" "$@"
+}
+
+# sm_helper NAME script.py [-e K=V]...: a background python helper container (webhook receiver, fake OIDC provider)
+sm_helper() {
+  local name="$SMOKE_PREFIX-$1" script="$2"; shift 2
+  sm_py_image
+  docker rm -f "$name" >/dev/null 2>&1
+  docker run -d --name "$name" --network "$SMOKE_NET" -v "$SMOKE_DIR_WIN:/smoke:ro" -e HOST="$name" "$@" "$SMOKE_PREFIX-py" python -u /smoke/"$script" >/dev/null
+}
+
+# sm_wait_http URL [seconds]: wait until a plain http GET answers (any status) from inside the network
+sm_wait_http() {
+  local i; for i in $(seq 1 "${2:-60}"); do
+    docker run --rm --network "$SMOKE_NET" alpine wget -q -S -O /dev/null "$1" 2>&1 | grep -q 'HTTP/' && return 0
+    sleep 1; done; return 1
+}
+
+# sm_ready_api NAME [seconds]: sm_wait_ready + sm_wait_api, logs and a message on failure
+sm_ready_api() {
+  sm_wait_ready "$1" "${2:-120}" && sm_wait_api "$1" && return 0
+  sm_logs "$1" "wait_$1"; tail -20 "$SMOKE_OUT/wait_$1.log"; return 1
 }

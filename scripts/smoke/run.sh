@@ -2,6 +2,7 @@
 # Live smoke suite: boots the real s3lite binary in Docker and runs aws-cli v2 / boto3 against it.
 #   scripts/smoke/run.sh build                 build the debug binary into /cargo-target/$S3LITE_TARGET_SUBDIR (default smoke)
 #   scripts/smoke/run.sh single|chunked|tls|erasure|dist|stress|admin|all   run scenarios (output in .check/smoke_out/)
+#   scripts/smoke/run.sh core|repl|pools|bitrot|restart|interop|all2       wave 2 (needs SMOKE_MC=<dir with mc [and the Go minio binary for interop]>)
 #   scripts/smoke/run.sh clean                 remove containers, volumes and the network of the suite
 # env: S3LITE_TARGET_VOL (default silo-target-final), S3LITE_TARGET_SUBDIR (default smoke), SMOKE_PREFIX (default s3lite-smoke),
 #      SMOKE_RELEASE=1 uses the release binary, ROUNDS=<n> stress rounds, KEEP=1 keeps containers after a scenario.
@@ -137,11 +138,164 @@ scenario_chunked() {
   finish ck chunked
 }
 
+# ---- wave 2 scenarios -----------------------------------------------------------------------------------------------------
+# env: SMOKE_MC=<dir with an mc binary> (required), W2_CASES="case1 case2" limits the python cases of `core`.
+w2_summary() { summary "$1" "$2"; }
+
+scenario_core() {
+  echo "### core2: ILM expiry/transition, object lock, scanner usage + quota, webhook notify, STS, OIDC, SFTP/FTP, console, metrics, batch"
+  sm_net; SM_ENV=($KMS)
+  local host="$SMOKE_PREFIX-core" tier="$SMOKE_PREFIX-tier"
+  docker volume create "$SMOKE_PREFIX-cored" >/dev/null; docker volume create "$SMOKE_PREFIX-tierd" >/dev/null; docker volume create "$SMOKE_PREFIX-keys" >/dev/null
+  docker run --rm -v "$SMOKE_PREFIX-keys:/k" silo-dev sh -c 'ssh-keygen -q -t ed25519 -N "" -f /k/host_ed25519 && chmod 644 /k/host_ed25519 && ls /k' >/dev/null
+  sm_helper hook w2_hook.py; sm_helper oidc w2_oidc.py
+  SM_ENV=()
+  sm_server tier -v "$SMOKE_PREFIX-tierd:/data" -- server /data
+  SM_ENV=($KMS -e MINIO_SCANNER_SPEED=fastest -e MINIO_SCANNER_CYCLE=5s -e MINIO_PROMETHEUS_AUTH_TYPE=public
+    -e MINIO_NOTIFY_WEBHOOK_ENABLE_w1=on -e MINIO_NOTIFY_WEBHOOK_ENDPOINT_w1=http://$SMOKE_PREFIX-hook:8080/
+    -e MINIO_IDENTITY_OPENID_CONFIG_URL=http://$SMOKE_PREFIX-oidc:8080/.well-known/openid-configuration
+    -e MINIO_IDENTITY_OPENID_CLIENT_ID=smoke-client -e MINIO_IDENTITY_OPENID_CLAIM_NAME=policy)
+  sm_server core -v "$SMOKE_PREFIX-cored:/data" -v "$SMOKE_PREFIX-keys:/keys:ro" -- server /data --address :9000 --console-address :9001 \
+    --sftp=address=:8022 --sftp=ssh-private-key=/keys/host_ed25519 --ftp=address=:8021 --ftp=passive-port-range=30000-30010
+  sm_ready_api tier && sm_ready_api core && sm_wait_http "http://$SMOKE_PREFIX-hook:8080/" && sm_wait_http "http://$SMOKE_PREFIX-oidc:8080/jwks" \
+    || { FAILED=1; return; }
+  SM_PYENV=(-e TIER_EP=http://$tier:9000 -e TAK=$SMOKE_USER -e TSK=$SMOKE_PASS -e HOOK=http://$SMOKE_PREFIX-hook:8080
+            -e OIDC=http://$SMOKE_PREFIX-oidc:8080 -e HOSTN=$host)
+  sm_w2 w2_core.py "http://$host:9000" ${W2_CASES:-} > "$SMOKE_OUT/core_w2.txt" 2>&1; w2_summary "core2" "$SMOKE_OUT/core_w2.txt"
+  sm_logs core core2; sm_logs tier core2_tier; sm_logs hook core2_hook; sm_logs oidc core2_oidc
+  docker kill -s TERM "$host" "$tier" >/dev/null; timeout 60 docker wait "$host" "$tier" | sed 's/^/exit code on SIGTERM: /'
+  sm_logs core core2; sm_logs tier core2_tier
+  sm_scan "$SMOKE_OUT/core2.log" || FAILED=1; sm_scan "$SMOKE_OUT/core2_tier.log" || FAILED=1
+}
+
+scenario_repl() {
+  echo "### replication: bucket replication A -> B (existing objects, deletes, metadata, target down), then site replication C <-> D"
+  sm_net; SM_ENV=($KMS)
+  local ra="$SMOKE_PREFIX-ra" rb="$SMOKE_PREFIX-rb" rc="$SMOKE_PREFIX-rc" rd="$SMOKE_PREFIX-rd" n
+  for n in ra rb rc rd; do docker volume create "$SMOKE_PREFIX-${n}d" >/dev/null; sm_server $n -v "$SMOKE_PREFIX-${n}d:/data" -- server /data; done
+  for n in ra rb rc rd; do sm_ready_api $n || { FAILED=1; return; }; done
+  SM_PYENV=(-e BEP=http://$rb:9000 -e HOSTB=$rb)
+  sm_w2 w2_repl.py "http://$ra:9000" bucket_basic bucket_delete bucket_existing bucket_update bucket_status bucket_down_setup > "$SMOKE_OUT/repl_bucket.txt" 2>&1
+  summary "repl/bucket" "$SMOKE_OUT/repl_bucket.txt"
+  docker stop -t 10 "$rb" >/dev/null
+  sm_w2 w2_repl.py "http://$ra:9000" bucket_down_put > "$SMOKE_OUT/repl_down_put.txt" 2>&1; summary "repl/put-while-target-down" "$SMOKE_OUT/repl_down_put.txt"
+  docker start "$rb" >/dev/null; sm_ready_api rb || { FAILED=1; return; }
+  sm_w2 w2_repl.py "http://$ra:9000" bucket_down_verify > "$SMOKE_OUT/repl_down_verify.txt" 2>&1; summary "repl/target-back" "$SMOKE_OUT/repl_down_verify.txt"
+  SM_PYENV=(-e BEP=http://$rd:9000 -e HOSTB=$rd)
+  sm_w2 w2_repl.py "http://$rc:9000" site > "$SMOKE_OUT/repl_site.txt" 2>&1; summary "repl/site" "$SMOKE_OUT/repl_site.txt"
+  docker kill -s TERM "$ra" "$rb" "$rc" "$rd" >/dev/null; timeout 90 docker wait "$ra" "$rb" "$rc" "$rd" >/dev/null
+  for n in ra rb rc rd; do sm_logs $n repl_$n; sm_scan "$SMOKE_OUT/repl_$n.log" || FAILED=1; done
+}
+
+scenario_pools() {
+  echo "### two pools on one node: fill, rebalance, decommission of pool 1, restart"
+  sm_net; SM_ENV=($KMS)
+  local p="$SMOKE_PREFIX-p1" ep="http://$SMOKE_PREFIX-p1:9000" cnt='for d in $@; do find /data$d/poolb -name xl.meta 2>/dev/null; done | wc -l'
+  sm_server p1 $(drives_args pd 8) -- server '/data{1...4}' '/data{5...8}'
+  sm_ready_api p1 || { FAILED=1; return; }
+  sm_w2 w2_pools.py "$ep" fill > "$SMOKE_OUT/pools_fill.txt" 2>&1; summary "pools/fill" "$SMOKE_OUT/pools_fill.txt"
+  echo "   xl.meta per pool before: pool1 $(docker exec $p sh -c "$cnt" _ 1 2 3 4), pool2 $(docker exec $p sh -c "$cnt" _ 5 6 7 8)"
+  sm_w2 w2_pools.py "$ep" rebalance > "$SMOKE_OUT/pools_rebalance.txt" 2>&1; summary "pools/rebalance" "$SMOKE_OUT/pools_rebalance.txt"
+  echo "   xl.meta per pool after rebalance: pool1 $(docker exec $p sh -c "$cnt" _ 1 2 3 4), pool2 $(docker exec $p sh -c "$cnt" _ 5 6 7 8)"
+  sm_w2 w2_pools.py "$ep" decom > "$SMOKE_OUT/pools_decom.txt" 2>&1; summary "pools/decommission" "$SMOKE_OUT/pools_decom.txt"
+  local c1 c2; c1=$(docker exec $p sh -c "$cnt" _ 1 2 3 4); c2=$(docker exec $p sh -c "$cnt" _ 5 6 7 8)
+  echo "   xl.meta per pool after decommission: pool1 $c1, pool2 $c2"
+  if [ "$c1" = 0 ] && [ "$c2" -gt 0 ]; then echo "PASS pools-decommissioned-pool-is-empty"; else echo "FAIL pools-decommissioned-pool-is-empty :: pool1 $c1 pool2 $c2"; FAILED=1; fi
+  docker restart -t 20 "$p" >/dev/null; sm_ready_api p1 || { FAILED=1; return; }
+  sm_w2 w2_pools.py "$ep" verify-all > "$SMOKE_OUT/pools_restart.txt" 2>&1; summary "pools/restart" "$SMOKE_OUT/pools_restart.txt"
+  docker kill -s TERM "$p" >/dev/null; timeout 60 docker wait "$p" >/dev/null
+  finish p1 pools
+}
+
+BITFLIP='printf "\377\377\377\377\377\377\377\377" | dd of=$f bs=1 conv=notrunc 2>/dev/null'
+
+scenario_bitrot() {
+  echo "### 4-drive erasure: bitrot / missing shard / lost object dir / corrupt xl.meta, background + deep heal"
+  sm_net; SM_ENV=($KMS)
+  local c="$SMOKE_PREFIX-bt" ep="http://$SMOKE_PREFIX-bt:9000" i
+  sm_server bt $(drives_args bd 4) -- server '/data{1...4}'
+  sm_ready_api bt || { FAILED=1; return; }
+  local ex="docker exec $c sh -c"
+  sm_w2 w2_bitrot.py "$ep" prepare > "$SMOKE_OUT/bitrot_prepare.txt" 2>&1; summary "bitrot/prepare" "$SMOKE_OUT/bitrot_prepare.txt"
+  local snap='for d in 1 2 3 4; do for o in A B C; do for f in /data$d/bitb/$o/*/part.*; do sha256sum $f; done; done; done'
+  $ex "$snap" > "$SMOKE_OUT/bitrot_parts_before.txt"; echo "   part files before: $(wc -l < "$SMOKE_OUT/bitrot_parts_before.txt")"
+  $ex 'f=$(ls /data1/bitb/A/*/part.1); printf "\377\377\377\377\377\377\377\377" | dd of=$f bs=1 seek=5000 conv=notrunc 2>/dev/null; echo flipped $f'
+  $ex 'f=$(ls /data2/bitb/B/*/part.1); rm -f $f; echo removed $f'
+  $ex 'rm -rf /data3/bitb/C; echo removed object dir data3/C'
+  $ex 'f=/data4/bitb/D/xl.meta; sz=$(stat -c %s $f); printf "\377\377\377\377\377\377\377\377" | dd of=$f bs=1 seek=$((sz-2000)) conv=notrunc 2>/dev/null; echo flipped $f size $sz'
+  sm_w2 w2_bitrot.py "$ep" verify corrupted > "$SMOKE_OUT/bitrot_read1.txt" 2>&1; summary "bitrot/read-with-damage" "$SMOKE_OUT/bitrot_read1.txt"
+  for i in $(seq 1 12); do sleep 5; $ex "$snap" > "$SMOKE_OUT/bitrot_parts_now.txt" 2>/dev/null; cmp -s "$SMOKE_OUT/bitrot_parts_before.txt" "$SMOKE_OUT/bitrot_parts_now.txt" && break; done
+  if cmp -s "$SMOKE_OUT/bitrot_parts_before.txt" "$SMOKE_OUT/bitrot_parts_now.txt"; then echo "PASS bitrot-background-heal-restored-parts-after-read (${i}x5s)"
+  else echo "INFO bitrot-background-heal did not restore every part within 60 s (deep heal follows)"; fi
+  sm_w2 w2_bitrot.py "$ep" deep-heal > "$SMOKE_OUT/bitrot_heal.txt" 2>&1; summary "bitrot/deep-heal" "$SMOKE_OUT/bitrot_heal.txt"; grep 'heal output' "$SMOKE_OUT/bitrot_heal.txt"
+  $ex "$snap" > "$SMOKE_OUT/bitrot_parts_after.txt"
+  if cmp -s "$SMOKE_OUT/bitrot_parts_before.txt" "$SMOKE_OUT/bitrot_parts_after.txt"; then echo "PASS bitrot-heal-restored-every-part-byte-identical"
+  else echo "FAIL bitrot-heal-restored-every-part-byte-identical"; diff "$SMOKE_OUT/bitrot_parts_before.txt" "$SMOKE_OUT/bitrot_parts_after.txt" | head; FAILED=1; fi
+  for i in 1 2 3; do $ex "f=\$(ls /data$i/bitb/E/*/part.1); printf '\377\377\377\377\377\377\377\377' | dd of=\$f bs=1 seek=5000 conv=notrunc 2>/dev/null"; done
+  sm_w2 w2_bitrot.py "$ep" unreadable > "$SMOKE_OUT/bitrot_unreadable.txt" 2>&1; summary "bitrot/beyond-parity" "$SMOKE_OUT/bitrot_unreadable.txt"; grep 'error:' "$SMOKE_OUT/bitrot_unreadable.txt"
+  docker kill -s TERM "$c" >/dev/null; timeout 60 docker wait "$c" >/dev/null
+  finish bt bitrot
+}
+
+scenario_restart() {
+  echo "### kill -9 in the middle of PUTs, restart on the same drive, IAM / config / bucket metadata survive"
+  sm_net; SM_ENV=($KMS)
+  local c="$SMOKE_PREFIX-rs" ep="http://$SMOKE_PREFIX-rs:9000"
+  docker volume create "$SMOKE_PREFIX-rsd" >/dev/null; docker volume create "$SMOKE_PREFIX-rst" >/dev/null
+  sm_server rs -v "$SMOKE_PREFIX-rsd:/data" -- server /data
+  sm_ready_api rs || { FAILED=1; return; }
+  SM_PYENV=(-v "$SMOKE_PREFIX-rst:/state")
+  sm_w2 w2_restart.py "$ep" prepare > "$SMOKE_OUT/restart_prepare.txt" 2>&1; summary "restart/prepare" "$SMOKE_OUT/restart_prepare.txt"
+  sm_py_image
+  docker run -d --name "$SMOKE_PREFIX-rshammer" --network "$SMOKE_NET" -v "$SMOKE_DIR_WIN:/smoke:ro" -v "${SMOKE_MC:?}:/mcbin:ro" -v "$SMOKE_PREFIX-rst:/state" \
+    -e EP="$ep" -e AK=$SMOKE_USER -e SK=$SMOKE_PASS "$SMOKE_PREFIX-py" python -u /smoke/w2_restart.py hammer >/dev/null
+  sleep 8; echo "   hammer state files: $(docker run --rm -v "$SMOKE_PREFIX-rst:/s" alpine sh -c 'ls /s | wc -l')"
+  docker kill -s KILL "$c" >/dev/null; echo "   server killed with SIGKILL"
+  timeout 90 docker wait "$SMOKE_PREFIX-rshammer" >/dev/null; docker logs "$SMOKE_PREFIX-rshammer" 2>&1 | tail -2
+  docker start "$c" >/dev/null; sm_ready_api rs || { FAILED=1; return; }
+  docker exec "$c" sh -c 'echo "   .minio.sys/tmp entries after restart: $(ls -A /data/.minio.sys/tmp 2>/dev/null | wc -l); multipart dirs: $(ls -A /data/.minio.sys/multipart 2>/dev/null | wc -l)"'
+  sm_w2 w2_restart.py "$ep" verify > "$SMOKE_OUT/restart_verify.txt" 2>&1; summary "restart/verify" "$SMOKE_OUT/restart_verify.txt"; grep '^   ' "$SMOKE_OUT/restart_verify.txt"
+  docker kill -s KILL "$c" >/dev/null; docker start "$c" >/dev/null; sm_ready_api rs || { FAILED=1; return; }
+  sm_w2 w2_restart.py "$ep" verify > "$SMOKE_OUT/restart_verify2.txt" 2>&1; summary "restart/verify-after-second-kill" "$SMOKE_OUT/restart_verify2.txt"
+  docker kill -s TERM "$c" >/dev/null; timeout 60 docker wait "$c" >/dev/null
+  finish rs restart
+}
+
+sm_go_server() { # name [-v vol:/path]... -- server-args ; the Go reference binary ($SMOKE_MC/minio) in an alpine container
+  local name="$SMOKE_PREFIX-$1"; shift
+  local vols=()
+  while [ "$1" != "--" ]; do vols+=("$1" "$2"); shift 2; done; shift
+  docker rm -f "$name" >/dev/null 2>&1
+  docker run -d --name "$name" --network "$SMOKE_NET" "${vols[@]}" -v "${SMOKE_MC:?}:/mcbin:ro" -e MINIO_ROOT_USER=$SMOKE_USER \
+    -e MINIO_ROOT_PASSWORD=$SMOKE_PASS "${SM_ENV[@]}" alpine /mcbin/minio "$@" >/dev/null
+}
+
+scenario_interop() {
+  echo "### interop with the Go reference (upstream minio built by go install): replication both ways, admin and S3 behaviour side by side"
+  [ -x "$SMOKE_MC/minio" ] || [ -f "$SMOKE_MC/minio" ] || { echo "SKIP interop: no $SMOKE_MC/minio (go install github.com/minio/minio@latest)"; return; }
+  sm_net; SM_ENV=($KMS)
+  local rs="$SMOKE_PREFIX-ir" go="$SMOKE_PREFIX-ig"
+  docker volume create "$SMOKE_PREFIX-ird" >/dev/null; docker volume create "$SMOKE_PREFIX-igd" >/dev/null
+  sm_server ir -v "$SMOKE_PREFIX-ird:/data" -- server /data
+  SM_ENV=(); sm_go_server ig -v "$SMOKE_PREFIX-igd:/data" -- server /data --address :9000 --console-address :9001
+  sm_ready_api ir || { FAILED=1; return; }
+  local i; for i in $(seq 1 60); do sm_wait_http "http://$go:9000/minio/health/live" 2 && break; done
+  sm_wait_api ig || { docker logs "$go" 2>&1 | tail -5; FAILED=1; return; }
+  SM_PYENV=(-e BEP=http://$go:9000 -e HOSTB=$go)
+  sm_w2 w2_repl.py "http://$rs:9000" bucket_basic bucket_delete bucket_existing bucket_update > "$SMOKE_OUT/interop_rust_to_go.txt" 2>&1; summary "interop/rust->go replication" "$SMOKE_OUT/interop_rust_to_go.txt"
+  SM_PYENV=(-e BEP=http://$rs:9000 -e HOSTB=$rs)
+  sm_w2 w2_repl.py "http://$go:9000" bucket_basic bucket_delete bucket_existing bucket_update > "$SMOKE_OUT/interop_go_to_rust.txt" 2>&1; summary "interop/go->rust replication" "$SMOKE_OUT/interop_go_to_rust.txt"
+  docker kill -s TERM "$rs" "$go" >/dev/null; timeout 60 docker wait "$rs" "$go" >/dev/null
+  sm_logs ir interop_rust; sm_logs ig interop_go; sm_scan "$SMOKE_OUT/interop_rust.log" || FAILED=1
+}
+
 [ "${1:-}" = clean ] || sm_cleanup   # volumes of an earlier aborted run would keep their old format.json
 case "${1:-all}" in
   build) S3LITE_TARGET_VOL="$SMOKE_TARGET_VOL" S3LITE_TARGET_SUBDIR="$SMOKE_SUBDIR" scripts/dk.sh cargo build --bin s3lite ${SMOKE_RELEASE:+--release};;
   clean) sm_cleanup;;
+  core) scenario_core;; repl) scenario_repl;; pools) scenario_pools;; bitrot) scenario_bitrot;; restart) scenario_restart;; interop) scenario_interop;;
   single) scenario_single;; tls) scenario_tls;; chunked) scenario_chunked;; erasure) scenario_erasure;; dist) scenario_dist;; stress) scenario_stress;; admin) scenario_admin;;
+  all2) scenario_core; scenario_repl; scenario_pools; scenario_bitrot; scenario_restart; scenario_interop;;
   all) scenario_single; scenario_chunked; scenario_tls; scenario_erasure; scenario_dist; scenario_stress; scenario_admin;;
   *) sed -n 2,9p "$0"; exit 2;;
 esac

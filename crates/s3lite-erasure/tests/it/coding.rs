@@ -102,6 +102,27 @@ async fn write_data_blocks_writes_the_requested_window() {
     assert_eq!((n, out.as_slice()), (4, &[4u8, 5, 6, 7][..]));
 }
 
+// io.Writer contract: a bounded pipe (the ILM transition and replication pipes) takes fewer bytes than offered per
+// AsyncWrite::write; the block writer must keep going until all of the window is written (live smoke: every ILM transition
+// failed with LessData because a short write was counted as the whole block).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn write_data_blocks_survives_short_writes_of_a_bounded_pipe() {
+    use tokio::io::AsyncReadExt;
+    let blocks = vec![payload(40_000), payload(40_000), vec![9u8; 40_000]];
+    let (mut tx, mut rx) = tokio::io::duplex(7);
+    let reader = tokio::spawn(async move {
+        let mut got = Vec::new();
+        rx.read_to_end(&mut got).await.unwrap();
+        got
+    });
+    let n = writeDataBlocks(&ctx(), &mut tx, &blocks, 2, 100, 60_000).await.unwrap();
+    drop(tx);
+    let got = reader.await.unwrap();
+    let want: Vec<u8> = blocks[0].iter().chain(blocks[1].iter()).copied().skip(100).take(60_000).collect();
+    assert_eq!(n, 60_000);
+    assert!(got == want, "the pipe saw {} bytes, the window has {}", got.len(), want.len());
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn write_data_blocks_rejects_bad_arguments() {
     let blocks = vec![vec![1u8; 4], vec![2u8; 4]];
