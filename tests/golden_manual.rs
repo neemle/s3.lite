@@ -5,8 +5,11 @@
 //! Go server: no fixture of these types ships in go-src. The madmin types (TimedErrStats, RStat, LatencyStat,
 //! TierConfig) come from the madmin-go module, which is not in go-src: their wire names are UNVERIFIED.
 use s3lite_time::Timestamp;
-use s3lite::cmd::*;
-use s3lite::vendor::msgp;
+use s3lite_api::cmd::*;
+use s3lite_types::cmd::*;
+use s3lite_ports::cmd::*;
+use s3lite_metacache::cmd::*;
+use s3lite_api::vendor::msgp;
 
 /// msgp str
 fn s(v: &str) -> Vec<u8> {
@@ -279,11 +282,11 @@ fn metrics_v2_types() {
 #[test]
 fn tier_config_mgr_uses_the_go_key() {
     let mgr = NewTierConfigMgr();
-    let mut tc = s3lite::madmin::TierConfig::default();
+    let mut tc = s3lite_madmin::TierConfig::default();
     tc.Version = "v1".into();
-    tc.Type = s3lite::madmin::TierType(1);
+    tc.Type = s3lite_madmin::TierType(1);
     tc.Name = "WARM".into();
-    tc.S3 = Some(s3lite::madmin::TierS3 { Name: "WARM".into(), Endpoint: "https://s3.example".into(), Bucket: "b".into(), Prefix: "p".into(), ..Default::default() });
+    tc.S3 = Some(s3lite_madmin::TierS3 { Name: "WARM".into(), Endpoint: "https://s3.example".into(), Bucket: "b".into(), Prefix: "p".into(), ..Default::default() });
     mgr.Tiers.write().insert("WARM".into(), tc);
     let b = mgr.MarshalMsg(Vec::new()).unwrap();
     // map of 1, key "Tiers" (the previous stand-in wrote the json spelling "tiers")
@@ -374,8 +377,8 @@ fn go_string_bytes_roundtrip_for_any_bytes() {
         assert_eq!(dec, st);
         assert_eq!(msgp::AppendString(Vec::new(), &dec), enc, "re-encoded bytes differ for {:02x?}", v);
         // the HTTP header shim carries the same escape: an incoming header value and a stored value agree
-        assert_eq!(s3lite::vendor::net_textproto::HeaderValueString(&v), st);
-        assert_eq!(&s3lite::vendor::net_textproto::HeaderValueBytes(&st)[..], &v[..]);
+        assert_eq!(s3lite_api::vendor::net_textproto::HeaderValueString(&v), st);
+        assert_eq!(&s3lite_api::vendor::net_textproto::HeaderValueBytes(&st)[..], &v[..]);
     }
     // valid UTF-8 without the marker is untouched
     assert_eq!(msgp::GoStringFromBytes("plain é€".as_bytes()), "plain é€");
@@ -434,7 +437,7 @@ fn unset_time_reads_like_go_zero_time() {
     assert!(!msgp::timeIsGoZero(&Timestamp::epoch()));
     assert!(!msgp::timeIsGoZero(&chrono::Utc.timestamp_opt(0, 1).unwrap().into()));
     // Go-layout formatting of an unset time (the formatter every Format/String goes through)
-    use s3lite::vendor::time::GoTime;
+    use s3lite_api::vendor::time::GoTime;
     assert_eq!(Timestamp::default().Format("2006-01-02T15:04:05Z07:00"), "0001-01-01T00:00:00Z");
     assert_eq!(Timestamp::epoch().Format("2006-01-02T15:04:05Z07:00"), "1970-01-01T00:00:00Z");
     assert_eq!(Timestamp::from(chrono::Utc.timestamp_opt(1_700_000_000, 0).unwrap()).Format("2006-01-02T15:04:05Z07:00"), "2023-11-14T22:13:20Z");

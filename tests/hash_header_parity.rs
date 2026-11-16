@@ -1,6 +1,6 @@
 //! s3lite-hash keeps private copies of the header names it reads (it cannot depend on the HTTP crate, same rank).
 //! The copies must stay byte-identical to the originals in `internal::http`.
-use s3lite::internal::http as orig;
+use s3lite_api::internal::http as orig;
 use s3lite_hash::internal::headers as copy;
 
 #[test]

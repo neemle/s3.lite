@@ -7,8 +7,8 @@
 //! ToLifecycleOpts -> Evaluator) against fixed XML and objects.
 use s3lite_time::Timestamp;
 use chrono::{DateTime, Duration, Utc};
-use s3lite::cmd::*;
-use s3lite::internal::bucket::lifecycle::*;
+use s3lite_types::cmd::*;
+use s3lite_api::internal::bucket::lifecycle::*;
 
 fn parse(rules: &str) -> Lifecycle {
     let xml = format!(

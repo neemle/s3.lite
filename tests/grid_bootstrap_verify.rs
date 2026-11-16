@@ -3,7 +3,7 @@
 
 #[test]
 fn bootstrap_diff_accepts_identical_and_rejects_mixed_binaries() {
-    use s3lite::cmd::ServerSystemConfig;
+    use s3lite_api::cmd::ServerSystemConfig;
     let a = ServerSystemConfig { NEndpoints: 4, CmdLines: vec!["http://node{1...2}/data{1...2}".to_string()], SrvEnv: Default::default(), Checksum: "d41d8cd98f00b204e9800998ecf8427e".to_string() };
     assert!(a.Diff(&a.clone()).is_ok());
 

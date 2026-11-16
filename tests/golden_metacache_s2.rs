@@ -4,8 +4,8 @@
 mod golden_common;
 
 use golden_common::{read, testdata};
-use s3lite::cmd::*;
-use s3lite::vendor::s2;
+use s3lite_metacache::cmd::*;
+use s3lite_api::vendor::s2;
 
 fn read_all(b: Vec<u8>) -> Vec<(String, Vec<u8>)> {
     let mut r = newMetacacheReader(Box::new(std::io::Cursor::new(b)));

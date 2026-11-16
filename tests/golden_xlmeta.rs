@@ -3,7 +3,9 @@
 mod golden_common;
 
 use golden_common::{go_src, gunzip, read, testdata, untar, unzip, unzstd, walk, TempDir};
-use s3lite::cmd::*;
+use s3lite_types::cmd::*;
+use s3lite_types::reloc::erasure::*;
+use s3lite_erasure::cmd::*;
 use s3lite_ctx::Ctx;
 
 /// Reads the corpus object back from the five drives: bitrot-verify every shard block, Reed-Solomon

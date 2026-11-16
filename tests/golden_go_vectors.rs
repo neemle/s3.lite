@@ -8,8 +8,10 @@
 use s3lite_time::Timestamp;
 use chrono::{DateTime, TimeZone, Utc};
 use indexmap::IndexMap;
-use s3lite::cmd::*;
-use s3lite::vendor::msgp;
+use s3lite_api::cmd::*;
+use s3lite_types::cmd::*;
+use s3lite_erasure::cmd::*;
+use s3lite_api::vendor::msgp;
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 
@@ -221,14 +223,14 @@ fn file_info() -> FileInfo {
         MarkDeleted: true,
         ReplicationState: ReplicationState {
             ReplicaTimeStamp: mt(),
-            ReplicaStatus: s3lite::domain::bucket_rules::replication::StatusType("REPLICA".into()),
+            ReplicaStatus: s3lite_api::domain::bucket_rules::replication::StatusType("REPLICA".into()),
             DeleteMarker: true,
             ReplicationTimeStamp: mt(),
             ReplicationStatusInternal: "arn1=COMPLETED;".into(),
             VersionPurgeStatusInternal: "arn1=PENDING;".into(),
             ReplicateDecisionStr: "arn1=true;false;arn1;".into(),
-            Targets: HashMap::from([("arn1".to_string(), s3lite::domain::bucket_rules::replication::StatusType("COMPLETED".into()))]),
-            PurgeTargets: HashMap::from([("arn1".to_string(), s3lite::domain::bucket_rules::replication::VersionPurgeStatusType("PENDING".into()))]),
+            Targets: HashMap::from([("arn1".to_string(), s3lite_api::domain::bucket_rules::replication::StatusType("COMPLETED".into()))]),
+            PurgeTargets: HashMap::from([("arn1".to_string(), s3lite_api::domain::bucket_rules::replication::VersionPurgeStatusType("PENDING".into()))]),
             ResetStatusesMap: HashMap::from([("arn1".to_string(), "reset-id".to_string())]),
         },
         Data: Some(b"inline-data".to_vec()),
@@ -333,7 +335,7 @@ fn go_vectors_file_info_bucket_metadata_pool_meta() {
 #[test]
 fn go_vectors_xl_meta_containers() {
     // The xl.meta stems live in s3lite-types and read the version stamp through the server-environment hook.
-    s3lite::bootstrap::types_env::install_server_env();
+    s3lite_services::envs::types_env::install_server_env();
     globalVersionUnix.store(1_700_000_000, Ordering::SeqCst);
     let vid1 = "11111111-2222-3333-4444-555555555555";
     let vid2 = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";

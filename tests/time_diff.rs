@@ -6,9 +6,9 @@
 //! them. The Rust `Time` must give the same values, the same JSON / text / XML / msgp bytes and the same Format output.
 //! Not compared: zone-preserving output of non-UTC times (the port's `Time` is a UTC instant; the table converts to UTC),
 //! and `Sub` below zero (std durations are unsigned, the port saturates at 0).
-use s3lite::vendor::msgp;
+use s3lite_api::vendor::msgp;
 use s3lite_time::Timestamp;
-use s3lite::vendor::time::{self as time, GoTime};
+use s3lite_api::vendor::time::{self as time, GoTime};
 
 const FIXTURE: &str = include_str!("fixtures/go_time/cases.json");
 
@@ -184,7 +184,7 @@ fn json_times(v: &serde_json::Value, out: &mut Vec<(String, String)>) {
 
 #[test]
 fn default_object_info_and_file_info_are_go_zero() {
-    use s3lite::cmd::{FileInfo, ObjectInfo};
+    use s3lite_types::cmd::{FileInfo, ObjectInfo};
     let oi = ObjectInfo::default();
     assert!(oi.ModTime.is_zero() && oi.SuccessorModTime.is_zero() && oi.RestoreExpires.is_zero() && oi.Expires.is_zero());
     let mut times = Vec::new();
@@ -210,8 +210,8 @@ fn default_object_info_and_file_info_are_go_zero() {
 
 #[test]
 fn default_credentials_and_rebalance_info_are_go_zero() {
-    use s3lite::cmd::rebalanceInfo;
-    use s3lite::domain::auth::auth::Credentials;
+    use s3lite_api::cmd::rebalanceInfo;
+    use s3lite_api::domain::auth::auth::Credentials;
     let c = Credentials::default();
     assert!(c.Expiration.is_zero());
     let mut times = Vec::new();

@@ -5,11 +5,12 @@
 //! client document ("in") and the bytes Go's `xml.Marshal` writes after parsing it ("out"); for the S3 response types it
 //! holds the bytes of `encodeResponse` / `encodeResponseList` for a fixed value. Each test parses the same input (or builds the
 //! same value) with the Rust port, runs the same marshalling step the Rust handler runs and compares the bytes exactly.
-use s3lite::cmd::*;
-use s3lite::internal::bucket::{encryption, lifecycle, object::lock as objectlock, replication, versioning};
-use s3lite::internal::event;
-use s3lite::s3_client::pkg::tags;
-use s3lite::vendor::xml as xml;
+use s3lite_api::cmd::*;
+use s3lite_types::cmd::*;
+use s3lite_api::internal::bucket::{encryption, lifecycle, object::lock as objectlock, replication, versioning};
+use s3lite_api::internal::event;
+use s3lite_s3client::pkg::tags;
+use s3lite_api::vendor::xml as xml;
 use std::collections::HashMap;
 
 const FIXTURE: &str = include_str!("fixtures/go_xml/go_xml.json");
@@ -183,7 +184,7 @@ fn tagging_configs() {
 #[test]
 fn policy_json() {
     let (i, out) = go("policy_bucket");
-    let p = s3lite::pkg::policy::ParseBucketPolicyConfig(i.as_bytes(), "bkt").unwrap();
+    let p = s3lite_api::pkg::policy::ParseBucketPolicyConfig(i.as_bytes(), "bkt").unwrap();
     same("policy_bucket", &serde_json::to_vec(&p).unwrap(), &out);
 }
 
@@ -515,7 +516,7 @@ fn sts_responses() {
     use chrono::TimeZone;
     let (_, out) = go("sts_assume_role");
     let mut r = AssumeRoleResponse::default();
-    r.Result.Credentials = s3lite::internal::auth::Credentials {
+    r.Result.Credentials = s3lite_api::internal::auth::Credentials {
         AccessKey: "AK".into(),
         SecretKey: "SK".into(),
         SessionToken: "ST".into(),
@@ -534,7 +535,7 @@ fn mime_encoded_words() {
     let mut n = 0;
     for (name, (hex_in, out)) in all.iter().filter(|(k, _)| k.starts_with("mime_")) {
         let input = hex::decode(hex_in).unwrap();
-        let enc = if name.starts_with("mime_q_") { s3lite::vendor::mime::QEncoding } else { s3lite::vendor::mime::BEncoding };
+        let enc = if name.starts_with("mime_q_") { s3lite_api::vendor::mime::QEncoding } else { s3lite_api::vendor::mime::BEncoding };
         same(name, enc.EncodeBytes("UTF-8", &input).as_bytes(), out);
         n += 1;
     }
@@ -545,7 +546,7 @@ fn mime_encoded_words() {
 /// bytes, through the helper api_headers.rs uses.
 #[test]
 fn mime_through_header_escape() {
-    use s3lite::vendor::net_textproto::{HeaderValueBytes, HeaderValueString};
+    use s3lite_api::vendor::net_textproto::{HeaderValueBytes, HeaderValueString};
     let (hex_in, out) = go("mime_q_a");
     let raw = hex::decode(hex_in).unwrap();
     let escaped = HeaderValueString(&raw);
@@ -553,7 +554,7 @@ fn mime_through_header_escape() {
     let back = HeaderValueBytes(&escaped).into_owned();
     assert_eq!(back, raw);
     // api_headers.rs hands the escaped String to EncodeGoStr
-    same("mime_q_a via header escape", s3lite::vendor::mime::QEncoding.EncodeGoStr("UTF-8", &escaped).as_bytes(), &out);
+    same("mime_q_a via header escape", s3lite_api::vendor::mime::QEncoding.EncodeGoStr("UTF-8", &escaped).as_bytes(), &out);
 }
 
 #[test]

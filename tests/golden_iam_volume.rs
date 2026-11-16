@@ -12,9 +12,11 @@ mod golden_common;
 use s3lite_time::Timestamp;
 use golden_common::{gunzip, read, untar, TempDir};
 use serde_json::Value;
-use s3lite::cmd::*;
+use s3lite_api::cmd::*;
+use s3lite_types::cmd::*;
+use s3lite_erasure::cmd::*;
 use s3lite_ctx::Ctx;
-use s3lite::vendor::time::GoTime;
+use s3lite_api::vendor::time::GoTime;
 use std::path::{Path, PathBuf};
 
 struct Vol {
@@ -91,7 +93,7 @@ fn must_read(v: &Vol, rel: &str) -> Vec<u8> {
 
 /// iam_file returns the plaintext JSON of a config/iam file: Go encrypts with the KMS (static key) when one
 /// is configured, so on vol_kms the stored object is a config.EncryptBytes envelope.
-fn iam_file(v: &Vol, rel: &str, kms: Option<&s3lite::internal::kms::KMS>) -> Vec<u8> {
+fn iam_file(v: &Vol, rel: &str, kms: Option<&s3lite_api::internal::kms::KMS>) -> Vec<u8> {
     let raw = must_read(v, rel);
     match kms {
         None => {
@@ -100,16 +102,16 @@ fn iam_file(v: &Vol, rel: &str, kms: Option<&s3lite::internal::kms::KMS>) -> Vec
         }
         Some(k) => {
             assert!(std::str::from_utf8(&raw).is_err() || raw[0] == 1, "{} should be encrypted", rel);
-            let ctx = s3lite::internal::kms::Context::from([(".minio.sys".to_string(), format!(".minio.sys/{}", rel))]);
+            let ctx = s3lite_api::internal::kms::Context::from([(".minio.sys".to_string(), format!(".minio.sys/{}", rel))]);
             let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-            rt.block_on(s3lite::internal::config::DecryptBytes(k, &raw, &ctx)).unwrap_or_else(|e| panic!("decrypt {}: {:#}", rel, e))
+            rt.block_on(s3lite_api::internal::config::DecryptBytes(k, &raw, &ctx)).unwrap_or_else(|e| panic!("decrypt {}: {:#}", rel, e))
         }
     }
 }
 
-fn kms_for(name: &str) -> Option<Box<s3lite::internal::kms::KMS>> {
+fn kms_for(name: &str) -> Option<Box<s3lite_api::internal::kms::KMS>> {
     if name == "vol_kms" {
-        Some(s3lite::internal::kms::ParseSecretKey("iam-test-key:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=").unwrap())
+        Some(s3lite_api::internal::kms::ParseSecretKey("iam-test-key:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=").unwrap())
     } else {
         None
     }
@@ -191,7 +193,7 @@ fn format_json_v3() {
 #[test]
 fn iam_identity_and_policy_files() {
     // the IAM types are registered with the dynamic json registry by the iam stores; this test bypasses them
-    s3lite::cmd::registerIamAnyTypes();
+    s3lite_api::cmd::registerIamAnyTypes();
     for name in VOLS {
         let v = volume(name);
         let kms = kms_for(name);
@@ -205,13 +207,13 @@ fn iam_identity_and_policy_files() {
         for (user, rec) in v.manifest["users"].as_object().unwrap() {
             let raw = iam_file(&v, &format!("config/iam/users/{}/identity.json", user), k);
             let mut u = UserIdentity::default();
-            s3lite::vendor::jsoniter::UnmarshalAny(&raw, &mut u).unwrap_or_else(|e| panic!("{} {}: {}", name, user, e));
+            s3lite_api::vendor::jsoniter::UnmarshalAny(&raw, &mut u).unwrap_or_else(|e| panic!("{} {}: {}", name, user, e));
             assert_eq!(u.Credentials.AccessKey, *user);
             assert_eq!(u.Credentials.SecretKey, rec["secret"].as_str().unwrap());
             let want_status = if rec["status"] == "enabled" { "on" } else { "off" };
             assert_eq!(u.Credentials.Status, want_status, "{}", user);
             assert_eq!(u.Version, 1);
-            let again = s3lite::vendor::jsoniter::MarshalAny(&u).unwrap();
+            let again = s3lite_api::vendor::jsoniter::MarshalAny(&u).unwrap();
             same_json(&format!("{} identity.json re-encode", user), &raw, &again);
         }
 
@@ -220,7 +222,7 @@ fn iam_identity_and_policy_files() {
             let ak = sa["access"].as_str().unwrap();
             let raw = iam_file(&v, &format!("config/iam/service-accounts/{}/identity.json", ak), k);
             let mut u = UserIdentity::default();
-            s3lite::vendor::jsoniter::UnmarshalAny(&raw, &mut u).unwrap_or_else(|e| panic!("{} svc {}: {}", name, ak, e));
+            s3lite_api::vendor::jsoniter::UnmarshalAny(&raw, &mut u).unwrap_or_else(|e| panic!("{} svc {}: {}", name, ak, e));
             assert_eq!(u.Credentials.AccessKey, ak);
             assert_eq!(u.Credentials.SecretKey, sa["secret"].as_str().unwrap());
             assert_eq!(u.Credentials.ParentUser, sa["parent"].as_str().unwrap());
@@ -228,7 +230,7 @@ fn iam_identity_and_policy_files() {
             if sa["inlinePolicy"] == true {
                 assert!(!u.Credentials.IsImpliedPolicy());
             }
-            let again = s3lite::vendor::jsoniter::MarshalAny(&u).unwrap();
+            let again = s3lite_api::vendor::jsoniter::MarshalAny(&u).unwrap();
             same_json(&format!("{} svc identity.json re-encode", ak), &raw, &again);
         }
 
@@ -237,12 +239,12 @@ fn iam_identity_and_policy_files() {
             let ak = s["access"].as_str().unwrap();
             let raw = iam_file(&v, &format!("config/iam/sts/{}/identity.json", ak), k);
             let mut u = UserIdentity::default();
-            s3lite::vendor::jsoniter::UnmarshalAny(&raw, &mut u).unwrap_or_else(|e| panic!("{} sts {}: {}", name, ak, e));
+            s3lite_api::vendor::jsoniter::UnmarshalAny(&raw, &mut u).unwrap_or_else(|e| panic!("{} sts {}: {}", name, ak, e));
             assert_eq!(u.Credentials.AccessKey, ak);
             assert_eq!(u.Credentials.SessionToken, s["token"].as_str().unwrap());
             assert_eq!(u.Credentials.ParentUser, "alice");
             assert!(u.Credentials.IsTemp());
-            let again = s3lite::vendor::jsoniter::MarshalAny(&u).unwrap();
+            let again = s3lite_api::vendor::jsoniter::MarshalAny(&u).unwrap();
             same_json(&format!("{} sts identity.json re-encode", ak), &raw, &again);
         }
 
@@ -250,14 +252,14 @@ fn iam_identity_and_policy_files() {
         for (g, members) in v.manifest["groups"].as_object().unwrap() {
             let raw = iam_file(&v, &format!("config/iam/groups/{}/members.json", g), k);
             let mut gi = GroupInfo::default();
-            s3lite::vendor::jsoniter::UnmarshalAny(&raw, &mut gi).unwrap_or_else(|e| panic!("{} group {}: {}", name, g, e));
+            s3lite_api::vendor::jsoniter::UnmarshalAny(&raw, &mut gi).unwrap_or_else(|e| panic!("{} group {}: {}", name, g, e));
             let want: Vec<String> = members.as_array().unwrap().iter().map(|m| m.as_str().unwrap().to_string()).collect();
             let mut got = gi.Members.clone();
             got.sort();
             let mut w = want.clone();
             w.sort();
             assert_eq!(got, w, "{} members", g);
-            let again = s3lite::vendor::jsoniter::MarshalAny(&gi).unwrap();
+            let again = s3lite_api::vendor::jsoniter::MarshalAny(&gi).unwrap();
             same_json(&format!("{} members.json re-encode", g), &raw, &again);
         }
 
@@ -265,14 +267,14 @@ fn iam_identity_and_policy_files() {
         for (p, body) in v.manifest["policies"].as_object().unwrap() {
             let raw = iam_file(&v, &format!("config/iam/policies/{}/policy.json", p), k);
             let mut doc = PolicyDoc::default();
-            s3lite::vendor::jsoniter::UnmarshalAny(&raw, &mut doc).unwrap_or_else(|e| panic!("{} policy {}: {}", name, p, e));
+            s3lite_api::vendor::jsoniter::UnmarshalAny(&raw, &mut doc).unwrap_or_else(|e| panic!("{} policy {}: {}", name, p, e));
             assert_eq!(doc.Version, 1);
             assert!(!doc.Policy.Statements.is_empty());
             assert!(!doc.CreateDate.is_zero());
-            let again = s3lite::vendor::jsoniter::MarshalAny(&doc).unwrap();
+            let again = s3lite_api::vendor::jsoniter::MarshalAny(&doc).unwrap();
             same_json(&format!("{} policy.json re-encode", p), &raw, &again);
             // what the admin API stored must round trip through the policy parser as well
-            let parsed = s3lite::pkg::policy::ParseConfig(std::io::Cursor::new(body.as_str().unwrap().as_bytes().to_vec()));
+            let parsed = s3lite_api::pkg::policy::ParseConfig(std::io::Cursor::new(body.as_str().unwrap().as_bytes().to_vec()));
             assert!(parsed.is_ok(), "{}: {:?}", p, parsed.err());
         }
 
@@ -284,17 +286,17 @@ fn iam_identity_and_policy_files() {
             }
             let raw = iam_file(&v, &format!("config/iam/policydb/users/{}.json", user), k);
             let mut mp = MappedPolicy::default();
-            s3lite::vendor::jsoniter::UnmarshalAny(&raw, &mut mp).unwrap_or_else(|e| panic!("{} mapping {}: {}", name, user, e));
+            s3lite_api::vendor::jsoniter::UnmarshalAny(&raw, &mut mp).unwrap_or_else(|e| panic!("{} mapping {}: {}", name, user, e));
             let want: Vec<&str> = pols.iter().map(|p| p.as_str().unwrap()).collect();
             assert_eq!(mp.Policies, want.join(","));
-            let again = s3lite::vendor::jsoniter::MarshalAny(&mp).unwrap();
+            let again = s3lite_api::vendor::jsoniter::MarshalAny(&mp).unwrap();
             same_json(&format!("{} policydb re-encode", user), &raw, &again);
         }
         let raw = iam_file(&v, "config/iam/policydb/groups/devs.json", k);
         let mut mp = MappedPolicy::default();
-        s3lite::vendor::jsoniter::UnmarshalAny(&raw, &mut mp).unwrap();
+        s3lite_api::vendor::jsoniter::UnmarshalAny(&raw, &mut mp).unwrap();
         assert_eq!(mp.Policies, "writedata1");
-        let again = s3lite::vendor::jsoniter::MarshalAny(&mp).unwrap();
+        let again = s3lite_api::vendor::jsoniter::MarshalAny(&mp).unwrap();
         same_json("group policydb re-encode", &raw, &again);
     }
 }
@@ -306,7 +308,7 @@ fn server_config_and_history() {
         let kms = kms_for(name);
         let k = kms.as_deref();
         let raw = iam_file(&v, "config/config.json", k);
-        let cfg: s3lite::internal::config::Config = serde_json::from_slice(&raw).unwrap_or_else(|e| panic!("{} config.json: {}", name, e));
+        let cfg: s3lite_api::internal::config::Config = serde_json::from_slice(&raw).unwrap_or_else(|e| panic!("{} config.json: {}", name, e));
         // keys set through the admin API are persisted
         let sc = cfg.0.get("storage_class").expect("storage_class subsystem");
         let kvs = sc.get("_").expect("default target");
@@ -380,10 +382,10 @@ fn bucket_metadata_bin_from_go() {
             let meta: std::collections::HashMap<String, String> = serde_json::from_slice(&bm.BucketTargetsConfigMetaJSON).unwrap();
             assert!(meta.contains_key("X-Minio-Internal-Server-Side-Encryption-S3-Sealed-Key"));
             // and Rust can decrypt them with the same static key (DARE v2.0 payload, sealed key bound to the bucket)
-            let k = s3lite::internal::kms::ParseSecretKey("iam-test-key:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=").unwrap();
+            let k = s3lite_api::internal::kms::ParseSecretKey("iam-test-key:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=").unwrap();
             *GlobalKMS.write() = Some(std::sync::Arc::from(k));
             let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-            let dec = rt.block_on(decryptBucketMetadata(&bm.BucketTargetsConfigJSON, "data1", &meta, s3lite::internal::kms::Context::from([("data1".to_string(), "data1".to_string()), ("bucket-targets.json".to_string(), "bucket-targets.json".to_string())]))).expect("decrypt");
+            let dec = rt.block_on(decryptBucketMetadata(&bm.BucketTargetsConfigJSON, "data1", &meta, s3lite_api::internal::kms::Context::from([("data1".to_string(), "data1".to_string()), ("bucket-targets.json".to_string(), "bucket-targets.json".to_string())]))).expect("decrypt");
             eprintln!("decrypted targets: {}", String::from_utf8_lossy(&dec));
             let targets = rt
                 .block_on(parseBucketTargetConfig("data1", &bm.BucketTargetsConfigJSON, &bm.BucketTargetsConfigMetaJSON))
@@ -420,7 +422,7 @@ fn bucket_metadata_bin_from_go() {
 /// bucket whose lifecycle had a prefix-filtered rule).
 #[test]
 fn lifecycle_from_go_evaluates_like_go() {
-    use s3lite::internal::bucket::lifecycle as lc;
+    use s3lite_api::internal::bucket::lifecycle as lc;
     let v = volume("vol_plain");
     let data = must_read(&v, "buckets/data1/.metadata.bin");
     let mut bm = BucketMetadata::default();
@@ -461,11 +463,11 @@ fn tier_config_bin_from_go() {
             // with a KMS the tier config is an SSE-S3 encrypted object: sealed object key in the object
             // metadata, DARE v2 payload (cmd/tier.go configReader)
             assert!(meta.contains_key("X-Minio-Internal-Server-Side-Encryption-S3-Sealed-Key"), "{:?}", meta.keys().collect::<Vec<_>>());
-            let k = s3lite::internal::kms::ParseSecretKey("iam-test-key:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=").unwrap();
+            let k = s3lite_api::internal::kms::ParseSecretKey("iam-test-key:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=").unwrap();
             let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-            let key = rt.block_on(s3lite::internal::crypto::S3.UnsealObjectKey(Some(&*k), &meta, ".minio.sys", "config/tier-config.bin")).expect("unseal tier config key");
+            let key = rt.block_on(s3lite_api::internal::crypto::S3.UnsealObjectKey(Some(&*k), &meta, ".minio.sys", "config/tier-config.bin")).expect("unseal tier config key");
             let mut out = Vec::new();
-            s3lite::sio::Decrypt(&mut out, &mut std::io::Cursor::new(&data), s3lite::sio::Config { Key: key.0.to_vec(), MinVersion: s3lite::sio::Version20, ..Default::default() }).expect("DARE decrypt");
+            s3lite_sio::Decrypt(&mut out, &mut std::io::Cursor::new(&data), s3lite_sio::Config { Key: key.0.to_vec(), MinVersion: s3lite_sio::Version20, ..Default::default() }).expect("DARE decrypt");
             data = out;
         }
         eprintln!("{}: tier-config.bin {} bytes, head {:02x?}", name, data.len(), &data[..data.len().min(24)]);
@@ -521,7 +523,7 @@ fn site_replication_state_from_go() {
     let sa = want["serviceAccountAccessKey"].as_str().unwrap();
     let raw = must_read(&v, &format!("config/iam/service-accounts/{}/identity.json", sa));
     let mut u = UserIdentity::default();
-    s3lite::vendor::jsoniter::UnmarshalAny(&raw, &mut u).unwrap();
+    s3lite_api::vendor::jsoniter::UnmarshalAny(&raw, &mut u).unwrap();
     assert_eq!(u.Credentials.AccessKey, sa);
 }
 
@@ -580,23 +582,23 @@ fn legacy_layouts_written_by_old_releases() {
     assert_eq!(doc.Version, 0, "Version 0 marks the old format (Go then takes the mod time as create/update date)");
     let raw = must_read(&v, "config/iam/users/olduser/identity.json");
     let mut u = UserIdentity::default();
-    s3lite::vendor::jsoniter::UnmarshalAny(&raw, &mut u).unwrap();
+    s3lite_api::vendor::jsoniter::UnmarshalAny(&raw, &mut u).unwrap();
     assert_eq!(u.Credentials.SecretKey, "oldsecret123");
     assert!(u.ExpiresAt.is_zero() && u.RevokedBefore.is_zero());
     let raw = must_read(&v, "config/iam/policydb/users/olduser.json");
     let mut mp = MappedPolicy::default();
-    s3lite::vendor::jsoniter::UnmarshalAny(&raw, &mut mp).unwrap();
+    s3lite_api::vendor::jsoniter::UnmarshalAny(&raw, &mut mp).unwrap();
     assert_eq!(mp.Policies, "oldpolicy");
 
     // identity encrypted with madmin.EncryptData under the root credentials: decryptData tries that
     // first when the object is not valid UTF-8
     let raw = must_read(&v, "config/iam/users/encuser/identity.json");
     assert!(std::str::from_utf8(&raw).is_err());
-    *globalActiveCred.write() = s3lite::internal::auth::Credentials { AccessKey: "rootuser".into(), SecretKey: "rootsecret123".into(), ..Default::default() };
+    *globalActiveCred.write() = s3lite_api::internal::auth::Credentials { AccessKey: "rootuser".into(), SecretKey: "rootsecret123".into(), ..Default::default() };
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
     let plain = rt.block_on(decryptData(&Ctx::background(), &raw, "config/iam/users/encuser/identity.json")).expect("decryptData with root credentials");
     let mut u = UserIdentity::default();
-    s3lite::vendor::jsoniter::UnmarshalAny(&plain, &mut u).unwrap();
+    s3lite_api::vendor::jsoniter::UnmarshalAny(&plain, &mut u).unwrap();
     assert_eq!(u.Credentials.AccessKey, "encuser");
     assert_eq!(u.Credentials.SecretKey, "encsecret123");
 

@@ -3,7 +3,9 @@
 use super::*;
 use std::path::{Path, PathBuf};
 
-use s3lite::cmd::{xlMetaV2, FileInfo, NewErasure, HighwayHash256S};
+use s3lite_types::cmd::{xlMetaV2, FileInfo};
+use s3lite_erasure::cmd::NewErasure;
+use s3lite_types::reloc::erasure::HighwayHash256S;
 use s3lite_ctx::Ctx;
 
 /// read_erasure_object reads the latest version of one object from its per-drive directories (each holds

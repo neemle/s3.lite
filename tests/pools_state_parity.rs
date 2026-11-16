@@ -8,8 +8,8 @@
 //!  * pool_*_decom_p2_canceled.bin   pool.bin after the admin API canceled the pool 2 decommission half way;
 //!  * rebalance_*_ms_stopped.bin     rebalance.bin of 2 pools x 2 sets, rebalance stopped through the admin API.
 
-use s3lite::cmd::*;
-use s3lite::vendor::time::GoTime;
+use s3lite_api::cmd::*;
+use s3lite_api::vendor::time::GoTime;
 use std::path::PathBuf;
 
 fn fx(name: &str) -> Vec<u8> {

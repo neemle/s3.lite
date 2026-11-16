@@ -4,7 +4,10 @@
 //! reference for XXH3) and from the bitrot self test of the Go server (cmd/bitrot.go).
 use std::io::{Read, Write};
 
-use s3lite::cmd::*;
+use s3lite_kernel::domain::kernel::hostaddr::isDomainName;
+use s3lite_types::cmd::*;
+use s3lite_types::reloc::erasure::*;
+use s3lite_kernel::domain::kernel::pathjoin::*;
 
 fn hex_of(b: &[u8]) -> String {
     b.iter().map(|x| format!("{:02x}", x)).collect()

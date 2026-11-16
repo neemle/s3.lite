@@ -5,7 +5,8 @@
 //! writer from the msgp spec and the Go struct field order (`dataUsageEntryV2..V7`, `xlMetaV2VersionHeader`,
 //! `xlMetaV2DeleteMarker`, `AppendTo` of xl-storage-format-v2.go), and the expected signatures come from the
 //! xxh64 crate, not from the code under test.
-use s3lite::cmd::*;
+use s3lite_api::cmd::*;
+use s3lite_types::cmd::*;
 
 // ---- a minimal msgpack writer (independent of s3.lite::vendor::msgp) ----
 

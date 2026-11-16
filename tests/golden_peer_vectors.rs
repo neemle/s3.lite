@@ -5,9 +5,9 @@
 //!   * getResourceMetricsRPC / getPeerMetricsRPC  *grid.Array[*MetricV2] - msgp, nil array is msgp nil;
 //!   * getMetricsRPC     grid.JSON[realtimeMetrics] - the JSON text of the struct.
 use serde_json::Value;
-use s3lite::cmd::*;
-use s3lite::internal::bucket::bandwidth::{BucketBandwidthReport, BucketOptions, Details};
-use s3lite::internal::grid::{NewArrayOf, RoundTripper};
+use s3lite_api::cmd::*;
+use s3lite_api::internal::bucket::bandwidth::{BucketBandwidthReport, BucketOptions, Details};
+use s3lite_api::internal::grid::{NewArrayOf, RoundTripper};
 use std::borrow::Cow;
 use std::collections::HashMap;
 

@@ -1,7 +1,9 @@
 //! Tier-1 contract: the error texts that travel between nodes (storage REST, lock REST) stay byte-identical, and the
 //! receiving side maps them back to the same typed error (`toStorageErr`). Nodes of another version compare these
 //! strings, so a changed text is a wire break even when every in-process test still passes.
-use s3lite::cmd::*;
+use s3lite_api::cmd::*;
+use s3lite_types::cmd::*;
+use s3lite_rpc_proto::cmd::*;
 use s3lite_errkit::{has, WireCode};
 
 /// (text on the wire, variant). One row per `StorageError` variant: the table is the frozen contract.

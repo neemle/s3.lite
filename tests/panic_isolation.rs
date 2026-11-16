@@ -6,10 +6,10 @@
 //! row, in every shape the port uses (async handler, sync handler, a panic inside a sync-over-async bridge, the
 //! production `setCriticalErrorHandler` wrapper), and require that a normal request is still answered afterwards.
 //! The same for the grid (single and stream handlers that panic) lives in s3lite-grid: tests/panic_isolation.rs.
-use s3lite::internal::http as xhttp;
+use s3lite_api::internal::http as xhttp;
 use s3lite_ctx::Ctx;
-use s3lite::vendor::net_http as nh;
-use s3lite::vendor::net_http::ResponseWriter;
+use s3lite_api::vendor::net_http as nh;
+use s3lite_api::vendor::net_http::ResponseWriter;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -95,19 +95,19 @@ async fn panics_keep_the_server_up(port: u16, h: nh::Handler) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn critical_error_handler_answers_500_and_survives() {
     // the production stack: setCriticalErrorHandler is the outermost handler (server_main)
-    panics_keep_the_server_up(19711, s3lite::cmd::setCriticalErrorHandler(handler())).await;
+    panics_keep_the_server_up(19711, s3lite_api::cmd::setCriticalErrorHandler(handler())).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
 async fn single_worker_runtime_survives_repeated_panics() {
     // one worker thread: a panic that left the worker unusable would hang every later request
-    panics_keep_the_server_up(19712, s3lite::cmd::setCriticalErrorHandler(handler())).await;
+    panics_keep_the_server_up(19712, s3lite_api::cmd::setCriticalErrorHandler(handler())).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn concurrent_panics_do_not_stop_other_requests() {
     let port = 19713;
-    let _srv = start(port, s3lite::cmd::setCriticalErrorHandler(handler())).await;
+    let _srv = start(port, s3lite_api::cmd::setCriticalErrorHandler(handler())).await;
     let mut calls = Vec::new();
     for i in 0..24 {
         calls.push(tokio::spawn(async move {

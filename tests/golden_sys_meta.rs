@@ -5,7 +5,9 @@
 mod golden_common;
 
 use golden_common::{go_src, gunzip, read, testdata, untar, unzip, unzstd, walk, TempDir};
-use s3lite::cmd::*;
+use s3lite_api::cmd::*;
+use s3lite_types::cmd::*;
+use s3lite_erasure::cmd::*;
 use s3lite_ctx::Ctx;
 use std::path::{Path, PathBuf};
 

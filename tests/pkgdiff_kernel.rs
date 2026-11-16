@@ -17,7 +17,7 @@ fn report(what: &str, bad: Vec<String>) {
 #[test]
 fn reedsolomon_parity_matches_klauspost() {
     use sha2::{Digest, Sha256};
-    use s3lite::vendor::reedsolomon as rs;
+    use s3lite_api::vendor::reedsolomon as rs;
     let fx = fixture(include_str!("fixtures/go_pkgdiff/reedsolomon.json"));
     let mut bad = Vec::new();
     for r in fx.as_array().unwrap() {
@@ -64,9 +64,9 @@ fn reedsolomon_parity_matches_klauspost() {
 // recorded from the real mux v1.10.1.
 #[tokio::test]
 async fn mux_routing_matches_go() {
-    use s3lite::vendor::httptest;
-    use s3lite::vendor::mux;
-    use s3lite::vendor::net_http::{Handler, HandlerFunc, Request, ResponseWriter};
+    use s3lite_api::vendor::httptest;
+    use s3lite_api::vendor::mux;
+    use s3lite_api::vendor::net_http::{Handler, HandlerFunc, Request, ResponseWriter};
     let fx = fixture(include_str!("fixtures/go_pkgdiff/mux.json"));
 
     fn handler(name: String) -> Handler {
@@ -139,8 +139,8 @@ async fn mux_routing_matches_go() {
 
 #[test]
 fn time_format_and_parse_match_go() {
-    use s3lite::vendor::time as gotime;
-    use s3lite::vendor::time::GoTime;
+    use s3lite_api::vendor::time as gotime;
+    use s3lite_api::vendor::time::GoTime;
     let fx = fixture(include_str!("fixtures/go_pkgdiff/time.json"));
     let layouts: Vec<String> = fx["layouts"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect();
     let mut bad = Vec::new();

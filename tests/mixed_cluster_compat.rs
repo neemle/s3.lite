@@ -1,7 +1,7 @@
 //! Rules that a MIXED Go/Rust cluster depends on (DOS-83); found by running a Go node next to a Rust node
 //! (scripts/mixed_cluster_smoke.sh). Each one is a 1:1 behaviour of go-src that the port had wrong.
-use s3lite::cmd::*;
-use s3lite::pkg::ellipses;
+use s3lite_api::cmd::*;
+use s3lite_api::pkg::ellipses;
 
 fn expand(arg: &str) -> Vec<String> {
     ellipses::FindEllipsesPatterns(arg).unwrap().Expand().into_iter().map(|l| l.join("")).collect()
@@ -44,7 +44,7 @@ fn bootstrap_declared_checksum_env() {
     // the variable must not be part of the compared MINIO_* environment (SILO_X is an alias of MINIO_X)
     assert!(!bootstrapGoChecksumEnv.starts_with("MINIO_") && !bootstrapGoChecksumEnv.starts_with("SILO_"));
     std::env::set_var(bootstrapGoChecksumEnv, md5);
-    assert!(s3lite::pkg::env::List("MINIO_").iter().all(|k| !k.contains("BOOTSTRAP_GO_CHECKSUM")), "{:?}", s3lite::pkg::env::List("MINIO_"));
+    assert!(s3lite_api::pkg::env::List("MINIO_").iter().all(|k| !k.contains("BOOTSTRAP_GO_CHECKSUM")), "{:?}", s3lite_api::pkg::env::List("MINIO_"));
     std::env::remove_var(bootstrapGoChecksumEnv);
 }
 
