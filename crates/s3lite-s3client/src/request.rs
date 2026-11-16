@@ -64,6 +64,7 @@ pub(super) struct ClientInner {
     pub appName: Mutex<String>,
     pub appVersion: Mutex<String>,
     pub http: Mutex<reqwest::Client>,
+    pub custom: Mutex<Option<Arc<dyn crate::vendor::net_http::RoundTripper>>>,
     pub bucketLoc: Mutex<HashMap<String, String>>,
     pub healthStatus: AtomicI32,
     pub hcStop: Mutex<Option<Arc<AtomicBool>>>,
@@ -73,12 +74,14 @@ impl ClientInner {
     pub fn new(endpointURL: URL, opts: ClientOptions) -> Result<ClientInner> {
         let secure = endpointURL.Scheme == "https";
         let http = newHTTPClient(secure, &opts.TLS)?;
+        let custom = Mutex::new(opts.Transport.0.clone());
         Ok(ClientInner {
             endpointURL,
             opts,
             appName: Mutex::new(String::new()),
             appVersion: Mutex::new(String::new()),
             http: Mutex::new(http),
+            custom,
             bucketLoc: Mutex::new(HashMap::new()),
             healthStatus: AtomicI32::new(healthUnknown),
             hcStop: Mutex::new(None),
@@ -320,10 +323,17 @@ impl ClientInner {
     }
 
     pub async fn dispatch(&self, rb: reqwest::RequestBuilder) -> Result<reqwest::Response> {
-        match rb.send().await {
+        let custom = self.custom.lock().clone();
+        let sent = match custom {
+            None => rb.send().await.map_err(anyhow::Error::new),
+            Some(tr) => match rb.build() {
+                Ok(req) => crate::transport::roundTrip(&*tr, req).await,
+                Err(e) => Err(anyhow::Error::new(e)),
+            },
+        };
+        match sent {
             Ok(r) => Ok(r),
             Err(e) => {
-                let e = anyhow::Error::new(e);
                 if IsNetworkOrHostDown(&e, false) {
                     self.markOffline();
                 }

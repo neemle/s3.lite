@@ -6185,6 +6185,8 @@ dependencies = [
  "futures",
  "hex",
  "hmac 0.12.1",
+ "http",
+ "http-body-util",
  "md-5 0.10.6",
  "once_cell",
  "parking_lot 0.12.5",
@@ -6206,6 +6208,7 @@ dependencies = [
  "sha2 0.10.9",
  "tokio",
  "tokio-rustls 0.26.6",
+ "tokio-util",
  "url",
  "uuid",
 ]

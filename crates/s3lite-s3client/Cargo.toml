@@ -23,6 +23,8 @@ crc32c = { workspace = true }
 crc32fast = { workspace = true }
 crc64fast-nvme = { workspace = true }
 futures = { workspace = true }
+http = { workspace = true }
+http-body-util = { workspace = true }
 hex = { workspace = true }
 hmac = { workspace = true }
 md-5 = { workspace = true }
@@ -38,6 +40,7 @@ serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
 sha1 = { workspace = true }
 sha2 = { workspace = true, features = ["oid"] }
 tokio = { workspace = true, features = ["full"] }
+tokio-util = { workspace = true, features = ["io"] }
 url = { workspace = true }
 uuid = { workspace = true, features = ["v4", "v7", "serde"] }
 

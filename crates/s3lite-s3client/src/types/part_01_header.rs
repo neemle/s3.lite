@@ -430,6 +430,8 @@ pub struct ClientOptions {
     pub TrailingHeaders: bool,
     pub MaxRetries: i32,
     pub TLS: TlsOptions,
+    /// The custom HTTP transport (`Options::Transport`); the default reqwest stack when empty.
+    pub Transport: crate::transport::TransportHandle,
 }
 
 /// Accepts both `Options{..}` and `&Options{..}` (Go passes `*Options`).

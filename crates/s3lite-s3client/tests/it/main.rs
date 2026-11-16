@@ -8,6 +8,7 @@ mod client_misc;
 mod client_objects;
 mod client_put;
 mod client_retry;
+mod client_transport;
 mod client_snowball;
 mod common;
 mod credentials;

@@ -198,9 +198,9 @@ async fn requests_are_signed_with_the_session_credentials() {
     for s in &seen {
         assert_eq!(s.access_key, "svc-key", "{s:?}");
         assert_eq!(s.session_token, "tok-123", "{s:?}");
-        // BUG, pinned: `s3lite-s3client` ignores `Options.Transport`, so the X-Forwarded-For wrapper of the gateway never
-        // runs (see tests/it/ftp_driver.rs); this flips to "198.51.100.7" once the client honours the transport.
-        assert_eq!(s.forwarded_for, "", "{s:?}");
+        // The client honours `Options.Transport`, so the gateway's X-Forwarded-For wrapper runs (it was pinned to ""
+        // while `s3lite-s3client` dropped the transport).
+        assert_eq!(s.forwarded_for, "198.51.100.7", "{s:?}");
     }
 }
 

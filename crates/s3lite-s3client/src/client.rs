@@ -19,6 +19,7 @@ use super::pkg::credentials::Credentials;
 use super::pkg::tags::Tags;
 use super::request::*;
 use super::signer;
+use super::transport::IntoClientTransport;
 use super::types::*;
 use super::xml::{self, el, escape, XML_HEADER};
 
@@ -104,9 +105,10 @@ impl Client {
         }
     }
 
-    /// SetCustomTransport - set new custom transport. The transport type of the Go API cannot be
-    /// represented here; the call rebuilds the HTTP stack with the TLS options of the client (`Options::TLS`).
-    pub fn SetCustomTransport<T>(&self, customHTTPTransport: T) {
+    /// SetCustomTransport - set new custom transport (a `RoundTripper`). Without one (`()` or `None`) the client goes
+    /// back to its own HTTP stack, rebuilt with the TLS options of the client (`Options::TLS`).
+    pub fn SetCustomTransport<T: IntoClientTransport>(&self, customHTTPTransport: T) {
+        *self.inner.custom.lock() = customHTTPTransport.into_client_transport();
         if let Ok(c) = newHTTPClient(self.inner.secure(), &self.inner.opts.TLS) {
             *self.inner.http.lock() = c;
         }

@@ -49,6 +49,7 @@ mod types;
 mod client;
 mod object;
 mod request;
+mod transport;
 pub mod signer;
 mod snowball;
 pub mod xml;
@@ -57,6 +58,7 @@ pub use pkg::{credentials, encrypt, policy, replication, s3utils, set, tags};
 
 pub use types::*;
 pub use client::*;
+pub use transport::{IntoClientTransport, TransportHandle};
 pub use object::Object;
 pub use snowball::SnowballContentResolver;
 

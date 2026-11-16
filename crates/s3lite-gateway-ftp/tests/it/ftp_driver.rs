@@ -203,14 +203,12 @@ async fn s3_calls_are_signed_for_the_login_user() {
     for s in &seen {
         assert_eq!(s.access_key, USER, "{s:?}");
     }
-    // BUG, pinned (found while extracting the gateway): `s3lite-s3client` ignores `Options.Transport`, so the
-    // `forwardForTransport` wrapper that should add `X-Forwarded-For: <ftp client>` never runs and the server sees every
-    // FTP request as coming from 127.0.0.1 (audit / trace source IP, IP based policy conditions). When the client honours
-    // the transport this assertion flips to `forwarded_for == CLIENT_HOST`.
+    // The client honours `Options.Transport`: the `forwardForTransport` wrapper adds `X-Forwarded-For: <ftp client>`, so the
+    // server audits the real source (it was pinned to "" while `s3lite-s3client` dropped the transport and every FTP
+    // request looked like 127.0.0.1).
     for s in &seen {
-        assert_eq!(s.forwarded_for, "", "{s:?}");
+        assert_eq!(s.forwarded_for, CLIENT_HOST, "{s:?}");
     }
-    let _ = CLIENT_HOST;
 }
 
 #[tokio::test]
