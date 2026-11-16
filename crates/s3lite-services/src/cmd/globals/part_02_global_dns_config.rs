@@ -34,8 +34,6 @@ use super::*;
 
 
 
-// Common lock for various subsystems performing the leader tasks
-pub static globalLeaderLock: Svc<sharedLock> = Svc::new();
 
 
 
@@ -59,22 +57,16 @@ pub fn globalDeploymentID() -> String {
 
 
 
-pub static globalInternodeTransport: Svc<dyn crate::internal::http::RoundTripper> = Svc::new(); // http.RoundTripper (internal::http; adapt with xhttp::restAdapter / net_http::IntoRoundTripper)
 
 
 // The process-wide DNS cache moved down into the kernel (self-contained, no other global): s3lite-types needs it for getHostIP.
 pub use crate::domain::kernel::hostaddr::globalDNSCache;
 
-pub static globalForwarder: Svc<handlers::Forwarder> = Svc::new();
 
 
 
 
 
-// Map of local drives to this node, this is set during server startup,
-// disk reconnect and mutated by HealFormat. Hold globalLocalDrivesMu to access.
-pub static globalLocalDrivesMap: Lazy<PLRwLock<HashMap<String, Arc<dyn StorageAPI>>>> = Lazy::new(|| PLRwLock::new(HashMap::new()));
-pub static globalLocalDrivesMu: PLRwLock<()> = PLRwLock::new(());
 
 pub static globalDriveMonitoring: Lazy<bool> = Lazy::new(|| env::Get("_MINIO_DRIVE_ACTIVE_MONITORING", config::EnableOn) == config::EnableOn);
 
@@ -82,8 +74,6 @@ pub static globalDriveMonitoring: Lazy<bool> = Lazy::new(|| env::Get("_MINIO_DRI
 
 // Used for collecting stats for netperf
 pub static globalNetPerfMinDuration: Duration = Duration::from_secs(10);
-pub static globalNetPerfRX: Lazy<netPerfRX> = Lazy::new(|| Default::default());
-pub static globalSiteNetPerfRX: Lazy<netPerfRX> = Lazy::new(|| Default::default());
 pub static globalObjectPerfBucket: &str = "minio-perf-test-tmp-bucket";
 pub static globalObjectPerfUserMetadata: &str = "X-Amz-Meta-Minio-Object-Perf"; // Clients can set this to bypass S3 API service freeze. Used by object pref tests.
 
@@ -92,12 +82,7 @@ pub static globalObjectPerfUserMetadata: &str = "X-Amz-Meta-Minio-Object-Perf"; 
 
 
 
-// Contains NIC interface name used for internode communication
-pub static globalInternodeInterface: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new(String::new()));
-pub static globalInternodeInterfaceOnce: std::sync::Once = std::sync::Once::new();
 
-// Set last client perf extra time (get lock, and validate)
-pub static globalLastClientPerfExtraTime: AtomicI64 = AtomicI64::new(0);
 
 
 

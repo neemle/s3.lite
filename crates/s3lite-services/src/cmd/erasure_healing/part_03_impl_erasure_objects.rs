@@ -29,7 +29,7 @@ impl erasureObjects {
             let mut locked: Option<(Arc<dyn RWLocker>, LockContext)> = None;
             if !opts.NoLock {
                 let lk = self.NewNSLock(bucket, object);
-                let lkctx = lk.GetLock(&ctx, &globalOperationTimeout).await?;
+                let lkctx = lk.GetLock(&ctx, &app().infra.operation_timeout).await?;
                 ctx = lkctx.Context();
                 locked = Some((lk, lkctx));
             }

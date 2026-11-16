@@ -81,10 +81,6 @@ pub struct erasureSets {
     pub lastConnectDisksOpTime: parking_lot::Mutex<Option<Timestamp>>, // None == zero time
 }
 
-pub static staleUploadsCleanupIntervalChangedCh: Lazy<(mpsc::Sender<()>, Arc<tokio::sync::Mutex<mpsc::Receiver<()>>>)> = Lazy::new(|| {
-    let (tx, rx) = mpsc::channel::<()>(1);
-    (tx, Arc::new(tokio::sync::Mutex::new(rx)))
-});
 
 impl erasureSets {
     pub fn getDiskMap(&self) -> HashMap<Endpoint, Arc<dyn StorageAPI>> {
@@ -280,11 +276,11 @@ impl erasureSets {
                 erasureDisks[setIndex][diskIndex] = Some(disk.clone());
 
                 if disk.IsLocal() {
-                    let _lg = globalLocalDrivesMu.write();
+                    let _lg = app().infra.local_drives_mu.write();
                     if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-                        globalLocalSetDrives.write()[s.poolIndex][setIndex][diskIndex] = Some(disk.clone());
+                        app().infra.local_set_drives.write()[s.poolIndex][setIndex][diskIndex] = Some(disk.clone());
                     }
-                    globalLocalDrivesMap.write().insert(disk.Endpoint().String(), disk.clone());
+                    app().infra.local_drives_map.write().insert(disk.Endpoint().String(), disk.clone());
                 }
             }));
         }

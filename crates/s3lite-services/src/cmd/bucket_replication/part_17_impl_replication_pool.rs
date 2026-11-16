@@ -124,8 +124,8 @@ impl ReplicationPool {
         };
 
         let localDrives = {
-            let _g = globalLocalDrivesMu.read();
-            cloneDrives(&globalLocalDrivesMap)
+            let _g = app().infra.local_drives_mu.read();
+            cloneDrives(&app().infra.local_drives_map)
         };
 
         for localDrive in localDrives.iter().flatten() {
@@ -196,8 +196,8 @@ impl ReplicationPool {
         };
 
         let localDrives = {
-            let _g = globalLocalDrivesMu.read();
-            cloneDrives(&globalLocalDrivesMap)
+            let _g = app().infra.local_drives_mu.read();
+            cloneDrives(&app().infra.local_drives_map)
         };
 
         for localDrive in localDrives.iter().flatten() {

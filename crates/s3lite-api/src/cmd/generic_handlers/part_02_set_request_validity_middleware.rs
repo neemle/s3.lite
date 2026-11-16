@@ -357,7 +357,7 @@ pub async fn forwardRequest(w: &mut http::ResponseWriterHandle, r: &mut http::Re
             return;
         }
     };
-    let resp = globalForwarder.ServeHTTP(req).await;
+    let resp = app().infra.forwarder.ServeHTTP(req).await;
     let (parts, rbody) = resp.into_parts();
     for (k, v) in parts.headers.iter() {
         if let Ok(vs) = v.to_str() {

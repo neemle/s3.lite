@@ -146,7 +146,7 @@ pub async fn saveBackgroundHealInfo(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, inf
 // The function will block until the context is canceled.
 // There should only ever be one scanner running per cluster.
 pub async fn runDataScanner(ctx: Ctx, objAPI: Arc<dyn ObjectLayer>) {
-    let ctx = globalLeaderLock.GetLock(&ctx).await;
+    let ctx = app().infra.leader_lock.GetLock(&ctx).await;
     let cancel = ctx.clone();
     scopeguard::defer! { cancel.cancel(); }
 

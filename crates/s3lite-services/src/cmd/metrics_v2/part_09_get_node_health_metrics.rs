@@ -134,7 +134,7 @@ pub fn getDistLockMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
             return vec![];
         }
 
-        let st = globalLockServer.read().clone().unwrap().stats();
+        let st = app().infra.lock_server.read().clone().unwrap().stats();
 
         let mut metrics: Vec<MetricV2> = Vec::with_capacity(3);
         metrics.push(MetricV2 {

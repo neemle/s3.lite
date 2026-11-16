@@ -155,7 +155,7 @@ impl erasureSets {
                         }
                     } else {
                         let _ = disk.Close(); // Close the remote storage client, re-initialize with healthchecks.
-                        disk = match newStorageRESTClient(disk.Endpoint(), true, &globalGrid.load_full().expect("globalGrid not initialized")) {
+                        disk = match newStorageRESTClient(disk.Endpoint(), true, &app().infra.grid.load_full().expect("globalGrid not initialized")) {
                             Ok(d) => Arc::new(d),
                             Err(_) => continue,
                         };
@@ -164,11 +164,11 @@ impl erasureSets {
                     s.erasureDisks.write()[m][n] = Some(disk.clone());
 
                     if disk.IsLocal() {
-                        let _lg = globalLocalDrivesMu.write();
+                        let _lg = app().infra.local_drives_mu.write();
                         if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-                            globalLocalSetDrives.write()[s.poolIndex][m][n] = Some(disk.clone());
+                            app().infra.local_set_drives.write()[s.poolIndex][m][n] = Some(disk.clone());
                         }
-                        globalLocalDrivesMap.write().insert(disk.Endpoint().String(), disk.clone());
+                        app().infra.local_drives_map.write().insert(disk.Endpoint().String(), disk.clone());
                     }
                 }
             }

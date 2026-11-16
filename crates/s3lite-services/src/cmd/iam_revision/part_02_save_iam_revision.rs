@@ -44,7 +44,7 @@ pub async fn saveIAMRevision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str, i
     let mut _lockGuard: Option<Box<dyn Any + Send>> = None;
     if let Some(s) = store.as_any().downcast_ref::<IAMObjectStore>() {
         let lock = s.objAPI.as_ref().unwrap().NewNSLock(sysMetaBucket, &[&(path.to_string() + ".revision-lock")]);
-        let lc = lock.GetLock(&ctx, &globalOperationTimeout).await?;
+        let lc = lock.GetLock(&ctx, &app().infra.operation_timeout).await?;
         let lock2 = lock.clone();
         let lc2 = lc.clone();
         _lockGuard = Some(Box::new(scopeguard::guard((), move |_| {

@@ -69,7 +69,7 @@ impl BatchJobKeyRotateV1 {
 
         // Lock the name writers lock: the stored name of a directory object.
         let lock = api.NewObjectNSLock(&r.Bucket, &encodeDirObject(&objInfo.Name));
-        let lkctx = lock.GetLock(ctx, &globalOperationTimeout).await?;
+        let lkctx = lock.GetLock(ctx, &app().infra.operation_timeout).await?;
         let ctx = &lkctx.Context();
         // defer lock.Unlock(lkctx) -- done after the body below
 

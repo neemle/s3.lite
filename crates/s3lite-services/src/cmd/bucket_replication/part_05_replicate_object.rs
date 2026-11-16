@@ -67,7 +67,7 @@ pub async fn replicateObject(ctx: &Ctx, mut ri: ReplicateObjectInfo, objectAPI: 
         // Lock the object name before starting replication.
         // Use separate lock that doesn't collide with regular objects.
         let lk = objectAPI.NewNSLock(&bucket, &[&format!("/[replicate]/{}", object)]);
-        let lkctx = match lk.GetLock(&ctx, &globalOperationTimeout).await {
+        let lkctx = match lk.GetLock(&ctx, &app().infra.operation_timeout).await {
             Err(err) => {
                 sendEvent(eventArgs {
                     EventName: event::ObjectReplicationNotTracked,

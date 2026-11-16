@@ -219,7 +219,7 @@ impl objectAPIHandlers {
         // Take read lock on object, here so subsequent lower-level
         // calls do not need to.
         let lock = objectAPI.NewObjectNSLock(&bucket, &object);
-        let lkctx = match lock.GetRLock(&ctx, &globalOperationTimeout).await {
+        let lkctx = match lock.GetRLock(&ctx, &app().infra.operation_timeout).await {
             Ok(l) => l,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);

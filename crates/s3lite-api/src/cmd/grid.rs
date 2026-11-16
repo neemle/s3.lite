@@ -104,14 +104,14 @@ pub async fn initGlobalGrid(ctx: &Ctx, eps: &EndpointServerPools) -> Result<()> 
         Hosts: hosts,
         AuthToken: Some(Arc::new(validateStorageRequestToken)),
         AuthFn: Some(authFn),
-        BlockConnect: Some(gridBlockConnect(&globalGridStart)),
+        BlockConnect: Some(gridBlockConnect(&app().infra.grid_start)),
         // Record incoming and outgoing bytes.
         Incoming: Some(Arc::new(|n: i64| app().tele.conn_stats.incInternodeInputBytes(n))),
         Outgoing: Some(Arc::new(|n: i64| app().tele.conn_stats.incInternodeOutputBytes(n))),
         TraceTo: Some(Arc::clone(&app().tele.trace)),
         RoutePath: grid::RoutePath.to_string(),
     })?;
-    globalGrid.store(Some(g));
+    app().infra.grid.store(Some(g));
     return Ok(());
 }
 
@@ -132,14 +132,14 @@ pub async fn initGlobalLockGrid(ctx: &Ctx, eps: &EndpointServerPools) -> Result<
         Hosts: hosts,
         AuthToken: Some(Arc::new(validateStorageRequestToken)),
         AuthFn: Some(authFn),
-        BlockConnect: Some(gridBlockConnect(&globalLockGridStart)),
+        BlockConnect: Some(gridBlockConnect(&app().infra.lock_grid_start)),
         // Record incoming and outgoing bytes.
         Incoming: Some(Arc::new(|n: i64| app().tele.conn_stats.incInternodeInputBytes(n))),
         Outgoing: Some(Arc::new(|n: i64| app().tele.conn_stats.incInternodeOutputBytes(n))),
         TraceTo: Some(Arc::clone(&app().tele.trace)),
         RoutePath: grid::RouteLockPath.to_string(),
     })?;
-    globalLockGrid.store(Some(g));
+    app().infra.lock_grid.store(Some(g));
     return Ok(());
 }
 

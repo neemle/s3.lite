@@ -8,11 +8,11 @@ pub type ConsoleServer = s3lite_console::shims::console::api::Server;
 pub static globalConsoleSrv: Svc<ConsoleServer> = Svc::new();
 
 pub fn newConsoleServerFn() -> Option<Arc<ConsoleServer>> {
-    let _g = globalObjLayerMutex.read();
+    let _g = app().infra.obj_layer_mutex.read();
     globalConsoleSrv.read().clone()
 }
 
 pub fn setConsoleSrv(srv: Option<Arc<ConsoleServer>>) {
-    let _g = globalObjLayerMutex.write();
+    let _g = app().infra.obj_layer_mutex.write();
     *globalConsoleSrv.write() = srv;
 }

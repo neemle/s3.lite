@@ -41,7 +41,7 @@ impl erasureServerPools {
         if !opts.NoLock {
             // Lock the bucket name before creating.
             let lk = self.NewNSLock(sysMetaTmpBucket, &[&format!("{}.lck", bucket)]);
-            let lkctx = lk.GetLock(&ctx, &globalOperationTimeout).await?;
+            let lkctx = lk.GetLock(&ctx, &app().infra.operation_timeout).await?;
             ctx = lkctx.Context();
             lock = Some((lk, lkctx)); // defer lk.Unlock(lkctx)
         }
@@ -193,7 +193,7 @@ impl erasureServerPools {
     pub async fn HealFormat(&self, ctx: &Ctx, dryRun: bool) -> Result<madmin::HealResultItem> {
         // Acquire lock on format.json
         let formatLock = self.NewNSLock(sysMetaBucket, &[formatConfigFile]);
-        let lkctx = formatLock.GetLock(ctx, &globalOperationTimeout).await?;
+        let lkctx = formatLock.GetLock(ctx, &app().infra.operation_timeout).await?;
         let ctx = lkctx.Context();
         // defer formatLock.Unlock(lkctx)
 

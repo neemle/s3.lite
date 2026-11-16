@@ -11,7 +11,7 @@ pub fn newLockAPI(endpoint: Endpoint) -> Arc<dyn dsync::NetLocker> {
     if endpoint.IsLocal {
         // Go returns the (typed-nil in non-distributed mode) globalLockServer; Rust has no typed nil, so hand out
         // a private local locker when registerLockRESTHandlers never ran (single node, non-distributed).
-        let ll = globalLockServer.read().clone();
+        let ll = app().infra.lock_server.read().clone();
         return match ll {
             Some(ll) => ll,
             None => Arc::new(newLocker()),

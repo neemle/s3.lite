@@ -282,7 +282,7 @@ impl BucketMetadataSys {
 }
 
 pub async fn lockBucketMetadata(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, bucket: &str) -> Result<(Ctx, Box<dyn FnOnce() + Send>)> {
-    lockBucketMetadataWithTimeout(ctx, objectAPI, bucket, &globalOperationTimeout).await
+    lockBucketMetadataWithTimeout(ctx, objectAPI, bucket, &app().infra.operation_timeout).await
 }
 
 

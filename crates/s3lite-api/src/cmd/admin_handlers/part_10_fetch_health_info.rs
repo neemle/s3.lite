@@ -252,7 +252,7 @@ pub fn fetchHealthInfo(healthCtx: Ctx, objectAPI: Arc<dyn ObjectLayer>, query: u
 
         // getAndWriteNetInfo
         if query.Get(&madmin::HealthDataTypeSysNet.to_string()) == "true" {
-            let localNetInfo = madmin::GetNetInfo(&localNodeName, &globalInternodeInterface.read());
+            let localNetInfo = madmin::GetNetInfo(&localNodeName, &app().infra.internode_interface.read());
             healthInfo.Sys.NetInfo.push(localNetInfo);
 
             let peerNetInfos = app().notify.notification_sys.GetNetInfo(&healthCtx).await;

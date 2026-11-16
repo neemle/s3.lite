@@ -36,7 +36,7 @@ impl SiteReplicationSys {
                 _ = ctx.cancelled() => {
                     return;
                 }
-                l = async { globalLeaderLock.lockContextRx.lock().await.recv().await } => {
+                l = async { app().infra.leader_lock.lockContextRx.lock().await.recv().await } => {
                     match l {
                         Some(l) => leadership = l,
                         None => return,

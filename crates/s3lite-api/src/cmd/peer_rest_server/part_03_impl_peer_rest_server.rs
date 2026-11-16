@@ -287,8 +287,8 @@ impl peerRESTServer {
 
 pub async fn waitingDrivesNode() -> HashMap<String, madmin::DiskMetrics> {
     let localDrives = {
-        let _g = globalLocalDrivesMu.read();
-        cloneDrives(&globalLocalDrivesMap)
+        let _g = app().infra.local_drives_mu.read();
+        cloneDrives(&app().infra.local_drives_map)
     };
 
     let mut errs: Vec<Option<Error>> = (0..localDrives.len()).map(|_| None).collect();

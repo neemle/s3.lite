@@ -76,7 +76,7 @@ impl MetricsGroupV2 {
                         }
                     }
                     if metricsGroupOpts.dependGlobalLockServer {
-                        if globalLockServer.read().is_none() {
+                        if app().infra.lock_server.read().is_none() {
                             return Ok(vec![]);
                         }
                     }

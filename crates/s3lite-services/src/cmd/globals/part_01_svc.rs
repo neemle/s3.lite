@@ -156,10 +156,6 @@ pub static globalBootTime: Lazy<SystemTime> = Lazy::new(|| SystemTime::from(UTCN
 
 
 
-pub static globalOperationTimeout: Lazy<Arc<dynamicTimeout>> = Lazy::new(|| newDynamicTimeout(Duration::from_secs(10 * 60), Duration::from_secs(5 * 60))); // default timeout for general ops
-pub static globalDeleteOperationTimeout: Lazy<Arc<dynamicTimeout>> = Lazy::new(|| newDynamicTimeout(Duration::from_secs(5 * 60), Duration::from_secs(1 * 60))); // default time for delete ops
-// Listing recovery has its own failure history and a five-second caller budget.
-pub static globalListingOperationTimeout: Lazy<Arc<dynamicTimeout>> = Lazy::new(|| newDynamicTimeout(Duration::from_secs(5), Duration::from_secs(5)));
 
 
 

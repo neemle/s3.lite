@@ -10,8 +10,8 @@ use crate::internal::grid;
 
 // Composed function registering routers for only distributed Erasure setup.
 pub fn registerDistErasureRouters(router: &mut mux::Router, endpointServerPools: EndpointServerPools) {
-    let lockGrid = globalLockGrid.load_full();
-    let commonGrid = globalGrid.load_full();
+    let lockGrid = app().infra.lock_grid.load_full();
+    let commonGrid = app().infra.grid.load_full();
 
     // Register storage REST router only if its a distributed setup.
     registerStorageRESTHandlers(router, endpointServerPools, commonGrid.as_ref().unwrap());

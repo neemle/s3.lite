@@ -74,7 +74,7 @@ impl erasureServerPools {
         }
         // The placement of the approved versions. This read may only confirm
         // them: whatever differs from the approval refuses the key.
-        if let Some(f) = deleteAllBeforePlacement.read().as_ref() {
+        if let Some(f) = app().infra.delete_all_before_placement.read().as_ref() {
             f(bucket, object);
         }
         let history = match self.deleteAllHistory(ctx, bucket, object).await {

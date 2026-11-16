@@ -25,11 +25,6 @@ use s3lite_ctx::Ctx;
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-pub static sharedLockTimeout: Lazy<Arc<dynamicTimeout>> = Lazy::new(|| newDynamicTimeoutWithOpts(dynamicTimeoutOpts {
-    timeout: Duration::from_secs(30),
-    minimum: Duration::from_secs(10),
-    retryInterval: Duration::from_secs(60),
-}));
 
 pub struct sharedLock {
     // chan LockContext (Go unbuffered channel): sender half + receiver half
@@ -41,7 +36,7 @@ impl sharedLock {
     pub async fn backgroundRoutine(&self, ctx: Ctx, objAPI: Arc<dyn ObjectLayer>, lockName: String) {
         loop {
             let locker = objAPI.NewNSLock(sysMetaBucket, &[lockName.as_str()]);
-            let lkctx = match locker.GetLock(&ctx, &sharedLockTimeout).await {
+            let lkctx = match locker.GetLock(&ctx, &app().infra.shared_lock_timeout).await {
                 Ok(v) => v,
                 Err(_) => continue,
             };

@@ -13,8 +13,6 @@ use std::sync::atomic::{AtomicI32, Ordering};
 use tokio_util::sync::CancellationToken;
 use super::*;
 
-// local lock servers
-pub static globalLockServer: Svc<localLocker> = Svc::new();
 
 pub use crate::ports::locking::RWLocker;
 

@@ -235,9 +235,9 @@ where
 pub fn registerStorageRESTHandlers(router: &mut mux::Router, endpointServerPools: EndpointServerPools, gm: &grid::Manager) {
     let h = |f: nethttp::HandlerFunc| -> nethttp::HandlerFunc { collectInternodeStats(httpTraceHdrs(f)) };
 
-    *globalLocalDrivesMap.write() = HashMap::new();
+    *app().infra.local_drives_map.write() = HashMap::new();
     {
-        let mut sd = globalLocalSetDrives.write();
+        let mut sd = app().infra.local_set_drives.write();
         *sd = (0..endpointServerPools.len()).map(|_| Vec::new()).collect();
         for pool in 0..sd.len() {
             sd[pool] = (0..endpointServerPools[pool].SetCount).map(|_| Vec::new()).collect();
@@ -367,11 +367,11 @@ pub fn registerStorageRESTHandlers(router: &mut mux::Router, endpointServerPools
                 // We do not have to do SetFormatData() since 'xl'
                 // already captures formatData cached.
 
-                let _g = globalLocalDrivesMu.write();
+                let _g = app().infra.local_drives_mu.write();
 
                 let storage: Arc<dyn StorageAPI> = storage;
-                globalLocalDrivesMap.write().insert(endpoint.String(), storage.clone());
-                globalLocalSetDrives.write()[endpoint.PoolIdx as usize][endpoint.SetIdx as usize][endpoint.DiskIdx as usize] = Some(storage);
+                app().infra.local_drives_map.write().insert(endpoint.String(), storage.clone());
+                app().infra.local_set_drives.write()[endpoint.PoolIdx as usize][endpoint.SetIdx as usize][endpoint.DiskIdx as usize] = Some(storage);
                 true
             }
 

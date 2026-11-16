@@ -72,10 +72,10 @@ pub async fn collectLocalMetrics(types: madmin::MetricType, opts: &collectMetric
     if types.Contains(madmin::MetricNet) {
         m.Aggregated.Metrics.Net = Some(madmin::NetMetrics {
             CollectedAt: UTCNow(),
-            InterfaceName: globalInternodeInterface.read().clone(),
+            InterfaceName: app().infra.internode_interface.read().clone(),
             ..Default::default()
         });
-        match net::GetInterfaceNetStats(&globalInternodeInterface.read()) {
+        match net::GetInterfaceNetStats(&app().infra.internode_interface.read()) {
             Err(err) => {
                 m.RealtimeMetrics.Errors.push(format!("{}: {}  (nicstats)", byHostName, err.to_string()));
             }
@@ -128,7 +128,7 @@ pub async fn collectLocalMetrics(types: madmin::MetricType, opts: &collectMetric
         }
     }
     if types.Contains(madmin::MetricsRPC) {
-        let gr = globalGrid.load();
+        let gr = app().infra.grid.load();
         match &*gr {
             None => {
                 m.RealtimeMetrics.Errors.push(format!("{}: Grid not initialized", byHostName));

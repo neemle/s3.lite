@@ -160,11 +160,11 @@ pub fn serverHandleCmdArgs(ctxt: serverCtxt) {
     };
 
     // allow transport to be HTTP/1.1 for proxying.
-    *globalInternodeTransport.write() = Some(NewInternodeHTTPTransport(ctxt.MaxIdleConnsPerHost as i32)());
+    *app().infra.internode_transport.write() = Some(NewInternodeHTTPTransport(ctxt.MaxIdleConnsPerHost as i32)());
     *app().repl.remote_target_transport.write() = Some(NewRemoteTargetHTTPTransport(false)());
     *app().rt.proxy_endpoints.write() = GetProxyEndpoints(&app().rt.endpoints.read(), app().repl.remote_target_transport.read().clone());
 
-    *globalForwarder.write() = Some(Arc::new(handlers::NewForwarder(handlers::Forwarder {
+    *app().infra.forwarder.write() = Some(Arc::new(handlers::NewForwarder(handlers::Forwarder {
         PassHost: true,
         RoundTripper: None, // TODO(compile): Forwarder.RoundTripper is a reqwest::Client (defaults to a new client); should be globalRemoteTargetTransport
         Logger: Some(Arc::new(|err: &Error| {

@@ -25,7 +25,7 @@ use super::*;
 impl peerRESTServer {
     // GetLocksHandler - returns list of lock from the server.
     pub async fn GetLocksHandler(&self, _: &mut grid::MSS) -> (localLockMap, Option<grid::RemoteErr>) {
-        let res = globalLockServer.DupLockMap();
+        let res = app().infra.lock_server.DupLockMap();
         (res, None)
     }
 
@@ -326,7 +326,7 @@ impl peerRESTServer {
 
     // GetNetInfoHandler - returns network information.
     pub async fn GetNetInfoHandler(&self, _: &mut grid::MSS) -> (grid::JSON<madmin::NetInfo>, Option<grid::RemoteErr>) {
-        let info = madmin::GetNetInfo(&app().rt.local_node_name.read(), &globalInternodeInterface.read());
+        let info = madmin::GetNetInfo(&app().rt.local_node_name.read(), &app().infra.internode_interface.read());
         (madminNetInfo.NewJSONWith(Box::new(info)), None)
     }
 

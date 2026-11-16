@@ -73,7 +73,7 @@ impl erasureServerPools {
         checkListPartsArgs(ctx, bucket, object, uploadID)?;
 
         let uploadIDLock = self.uploadIDNSLock(bucket, object, uploadID);
-        let lkctx = uploadIDLock.GetRLock(ctx, &globalOperationTimeout).await?;
+        let lkctx = uploadIDLock.GetRLock(ctx, &app().infra.operation_timeout).await?;
         let ctx = lkctx.Context();
         let res = self.GetMultipartInfo_locked(&ctx, bucket, object, uploadID, opts).await;
         uploadIDLock.RUnlock(lkctx); // defer uploadIDLock.RUnlock(lkctx)
@@ -114,7 +114,7 @@ impl erasureServerPools {
         checkListPartsArgs(ctx, bucket, object, uploadID)?;
 
         let uploadIDLock = self.uploadIDNSLock(bucket, object, uploadID);
-        let lkctx = uploadIDLock.GetRLock(ctx, &globalOperationTimeout).await?;
+        let lkctx = uploadIDLock.GetRLock(ctx, &app().infra.operation_timeout).await?;
         let ctx = lkctx.Context();
         let res = self.ListObjectParts_locked(&ctx, bucket, object, uploadID, partNumberMarker, maxParts, opts).await;
         uploadIDLock.RUnlock(lkctx); // defer uploadIDLock.RUnlock(lkctx)
@@ -167,7 +167,7 @@ impl erasureServerPools {
 
     pub(super) async fn AbortMultipartUpload_locked(&self, ctx: &Ctx, bucket: &str, object: &str, uploadID: &str, opts: ObjectOptions) -> Result<()> {
         let lk = self.uploadIDNSLock(bucket, object, uploadID);
-        let lkctx = lk.GetLock(ctx, &globalOperationTimeout).await?;
+        let lkctx = lk.GetLock(ctx, &app().infra.operation_timeout).await?;
         let ctx = lkctx.Context();
         let res: Result<()> = async {
             for (idx, pool) in self.serverPools.iter().enumerate() {
@@ -214,7 +214,7 @@ impl erasureServerPools {
         // metadata, including when the source and destination are the same key.
         if !opts.NoLock {
             let lk = self.NewObjectNSLock(bucket, &encodeDirObject(object));
-            let lkctx = lk.GetLock(&ctx, &globalOperationTimeout).await?;
+            let lkctx = lk.GetLock(&ctx, &app().infra.operation_timeout).await?;
             ctx = lkctx.Context();
             locks.push((lk, lkctx)); // defer lk.Unlock(lkctx)
         }
@@ -258,7 +258,7 @@ impl erasureServerPools {
         // normal missing bucket/upload error instead.
         if uploadID != "" {
             let uploadIDLock = self.uploadIDNSLock(bucket, object, uploadID);
-            let wlkctx = uploadIDLock.GetLock(ctx, &globalOperationTimeout).await?;
+            let wlkctx = uploadIDLock.GetLock(ctx, &app().infra.operation_timeout).await?;
             *ctx = wlkctx.Context();
             locks.push((uploadIDLock, wlkctx)); // defer uploadIDLock.Unlock(wlkctx)
         }

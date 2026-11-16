@@ -66,7 +66,7 @@ impl adminAPIHandlers {
         }
 
         let nsLock = objectAPI.NewNSLock(sysMetaBucket, &["site-net-perf"]);
-        let lkctx = match nsLock.GetLock(&ctx, &globalOperationTimeout).await {
+        let lkctx = match nsLock.GetLock(&ctx, &app().infra.operation_timeout).await {
             Ok(l) => l,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(toAPIErrorCode(&ctx, err)), &r.URL);
@@ -113,7 +113,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        if let Ok(mut b) = serde_json::to_vec(&madmin::ClientPerfExtraTime { TimeSpent: globalLastClientPerfExtraTime.load(Ordering::SeqCst) }) {
+        if let Ok(mut b) = serde_json::to_vec(&madmin::ClientPerfExtraTime { TimeSpent: app().infra.last_client_perf_extra_time.load(Ordering::SeqCst) }) {
             b.push(b'\n');
             let _ = w.Write(&b);
         }
@@ -132,7 +132,7 @@ impl adminAPIHandlers {
         let objectAPI = objectAPI.unwrap();
 
         let nsLock = objectAPI.NewNSLock(sysMetaBucket, &["client-perf"]);
-        let lkctx = match nsLock.GetLock(&ctx, &globalOperationTimeout).await {
+        let lkctx = match nsLock.GetLock(&ctx, &app().infra.operation_timeout).await {
             Ok(l) => l,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(toAPIErrorCode(&ctx, err)), &r.URL);
@@ -144,7 +144,7 @@ impl adminAPIHandlers {
         let _unlock = scopeguard::guard(lkctx.clone(), |lk| { nsLock.Unlock(lk); });
         let timeEnd = std::time::Instant::now();
 
-        globalLastClientPerfExtraTime.swap((timeEnd - timeStart).as_nanos() as i64, Ordering::SeqCst);
+        app().infra.last_client_perf_extra_time.swap((timeEnd - timeStart).as_nanos() as i64, Ordering::SeqCst);
 
         let ctx = ctx.with_timeout(madmin::MaxClientPerfTimeout); let cancel = ctx.clone();
         let _cancel = scopeguard::guard((), |_| { cancel.cancel(); });
@@ -185,7 +185,7 @@ impl adminAPIHandlers {
         }
 
         let nsLock = objectAPI.NewNSLock(sysMetaBucket, &["netperf"]);
-        let lkctx = match nsLock.GetLock(&ctx, &globalOperationTimeout).await {
+        let lkctx = match nsLock.GetLock(&ctx, &app().infra.operation_timeout).await {
             Ok(l) => l,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(toAPIErrorCode(&ctx, err)), &r.URL);

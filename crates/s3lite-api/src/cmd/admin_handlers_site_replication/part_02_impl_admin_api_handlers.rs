@@ -301,8 +301,8 @@ impl adminAPIHandlers {
     pub async fn SiteReplicationDevNull(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = r.Context();
 
-        globalSiteNetPerfRX.Connect();
-        scopeguard::defer! { globalSiteNetPerfRX.Disconnect(); }
+        app().infra.site_net_perf_rx.Connect();
+        scopeguard::defer! { app().infra.site_net_perf_rx.Disconnect(); }
 
         let connectTime = std::time::Instant::now();
         loop {
@@ -322,7 +322,7 @@ impl adminAPIHandlers {
                     err = Some(e);
                 }
             }
-            globalSiteNetPerfRX.RX.fetch_add(n, Ordering::SeqCst);
+            app().infra.site_net_perf_rx.RX.fetch_add(n, Ordering::SeqCst);
             if let Some(e) = err.as_ref() {
                 // err != io.EOF && err != io.ErrUnexpectedEOF
                 if e.kind() != std::io::ErrorKind::UnexpectedEof {

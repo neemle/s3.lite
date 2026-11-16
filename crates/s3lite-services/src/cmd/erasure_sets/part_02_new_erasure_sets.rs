@@ -70,8 +70,8 @@ pub async fn newErasureSets(ctx: &Ctx, endpoints: PoolEndpoints, storageDisks: V
             }
 
             if disk.as_ref().unwrap().IsLocal() && app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-                let _lg = globalLocalDrivesMu.read();
-                let ldisk = globalLocalSetDrives.read()[poolIdx][i][j].clone();
+                let _lg = app().infra.local_drives_mu.read();
+                let ldisk = app().infra.local_set_drives.read()[poolIdx][i][j].clone();
                 if ldisk.is_none() {
                     continue;
                 }
@@ -215,7 +215,7 @@ impl erasureSets {
     pub async fn cleanupStaleUploads(&self, ctx: &Ctx) {
         let s = self;
         let mut timer = Box::pin(tokio::time::sleep(app().cfg.api_config.getStaleUploadsCleanupInterval()));
-        let changed = staleUploadsCleanupIntervalChangedCh.1.clone();
+        let changed = app().infra.stale_uploads_cleanup_interval_changed_ch.1.clone();
 
         loop {
             let mut rx = changed.lock().await;

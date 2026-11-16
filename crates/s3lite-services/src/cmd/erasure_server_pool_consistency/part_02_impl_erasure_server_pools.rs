@@ -147,7 +147,7 @@ impl erasureServerPools {
         }
         let object = encodeDirObject(object);
         let lk = self.NewNSLock(bucket, &object);
-        let lkctx = lk.GetLock(ctx, &globalOperationTimeout).await?;
+        let lkctx = lk.GetLock(ctx, &app().infra.operation_timeout).await?;
         let ctx = lkctx.Context();
         let ctx = &ctx;
         let res: Result<()> = async {
@@ -238,7 +238,7 @@ impl erasureServerPools {
         let mut opts = opts;
         if !self.SinglePool() && !opts.NoLock {
             let lk = self.NewNSLock(bucket, object);
-            let lkctx = match lk.GetLock(ctx, &globalOperationTimeout).await {
+            let lkctx = match lk.GetLock(ctx, &app().infra.operation_timeout).await {
                 Ok(lkctx) => lkctx,
                 Err(err) => return (madmin::HealResultItem::default(), Some(err)),
             };

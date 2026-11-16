@@ -221,8 +221,8 @@ pub async fn serverMain(ctx: &cli::Context) {
             }
         };
         // Allow grid to start after registering all services.
-        globalGridStart.cancel(); // close(globalGridStart)
-        globalLockGridStart.cancel(); // close(globalLockGridStart)
+        app().infra.grid_start.cancel(); // close(globalGridStart)
+        app().infra.lock_grid_start.cancel(); // close(globalLockGridStart)
 
         // The HTTP/1 listener preserves absolute header deadlines and renews the
         // body read/write idle limits, so transfers may outlast IdleTimeout.
@@ -268,7 +268,7 @@ pub async fn serverMain(ctx: &cli::Context) {
     if app().rt.is_dist_erasure.load(Ordering::SeqCst) {
         bootstrapTrace("verifying system configuration", async {
             // Additionally in distributed setup, validate the setup and configuration.
-            if let Err(err) = verifyServerSystemConfig(&GlobalContext, &app().rt.endpoints.read(), globalGrid.load_full().as_ref().unwrap()).await {
+            if let Err(err) = verifyServerSystemConfig(&GlobalContext, &app().rt.endpoints.read(), app().infra.grid.load_full().as_ref().unwrap()).await {
                 logger::Fatal(&err, "Unable to start the server", &[]);
             }
         }).await;

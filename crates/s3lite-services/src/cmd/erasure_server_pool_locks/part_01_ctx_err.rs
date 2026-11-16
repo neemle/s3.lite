@@ -126,7 +126,7 @@ impl erasureServerPools {
                 atomic: true,
             });
         }
-        getNSLocks(ctx, nsLocks, &globalOperationTimeout).await
+        getNSLocks(ctx, nsLocks, &app().infra.operation_timeout).await
     }
 }
 
@@ -150,13 +150,9 @@ pub const nsLockTryTimeout: Duration = Duration::from_secs(2);
 // nsLockRetryWait is the longest random pause before a new attempt.
 pub const nsLockRetryWait: Duration = Duration::from_millis(250);
 
-// getNSLocksEvent, when a test sets it, is told when getNSLocks gives up a
-// bounded wait ("bounded-timeout"), starts to wait for that lock alone
-// ("idle-wait") and got it ("idle-acquired"), with the index of the lock.
-pub static getNSLocksEvent: Lazy<arc_swap::ArcSwapOption<Box<dyn Fn(&str, usize) + Send + Sync>>> = Lazy::new(|| arc_swap::ArcSwapOption::empty());
 
 pub fn nsLocksEvent(event: &str, index: usize) {
-    if let Some(f) = getNSLocksEvent.load_full() {
+    if let Some(f) = app().infra.get_ns_locks_event.load_full() {
         (*f)(event, index);
     }
 }
@@ -386,4 +382,3 @@ impl erasureServerPools {
 // on at once; a test can lower it through deleteSetGroupsLimit.
 pub const deleteSetGroupsDefault: i32 = 16;
 
-pub static deleteSetGroupsLimit: AtomicI32 = AtomicI32::new(0);

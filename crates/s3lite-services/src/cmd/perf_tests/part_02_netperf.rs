@@ -57,17 +57,17 @@ pub async fn netperf(ctx: &Ctx, duration: Duration) -> madmin::NetperfNodeResult
     for h in wg.drain(..) {
         let _ = h.await;
     }
-    while globalNetPerfRX.ActiveConnections() != 0 {
+    while app().infra.net_perf_rx.ActiveConnections() != 0 {
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
-    let mut rx = globalNetPerfRX.RXSample.load(Ordering::SeqCst) as f64;
-    let delta = *globalNetPerfRX.firstToDisconnect.lock() - *globalNetPerfRX.lastToConnect.lock();
+    let mut rx = app().infra.net_perf_rx.RXSample.load(Ordering::SeqCst) as f64;
+    let delta = *app().infra.net_perf_rx.firstToDisconnect.lock() - *app().infra.net_perf_rx.lastToConnect.lock();
     if delta < chrono::Duration::zero() {
         rx = 0.0;
         *errStr.lock() = "network disconnection issues detected".to_string();
     }
 
-    globalNetPerfRX.Reset();
+    app().infra.net_perf_rx.Reset();
     let deltaSecs = delta.num_nanoseconds().unwrap_or(0) as f64 / 1e9;
     let errStrV = errStr.lock().clone();
     madmin::NetperfNodeResult {
@@ -125,18 +125,18 @@ pub async fn siteNetperf(ctx: &Ctx, duration: Duration) -> madmin::SiteNetPerfNo
     for h in wg.drain(..) {
         let _ = h.await;
     }
-    while globalSiteNetPerfRX.ActiveConnections() != 0 && !contextCanceled(ctx) {
+    while app().infra.site_net_perf_rx.ActiveConnections() != 0 && !contextCanceled(ctx) {
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
-    let mut rx = globalSiteNetPerfRX.RXSample.load(Ordering::SeqCst) as f64;
-    let delta = *globalSiteNetPerfRX.firstToDisconnect.lock() - *globalSiteNetPerfRX.lastToConnect.lock();
+    let mut rx = app().infra.site_net_perf_rx.RXSample.load(Ordering::SeqCst) as f64;
+    let delta = *app().infra.site_net_perf_rx.firstToDisconnect.lock() - *app().infra.site_net_perf_rx.lastToConnect.lock();
     // If the first disconnected before the last connected, we likely had a network issue.
     if delta <= chrono::Duration::zero() {
         rx = 0.0;
         errStr = "detected network disconnections, possibly an unstable network".to_string();
     }
 
-    globalSiteNetPerfRX.Reset();
+    app().infra.site_net_perf_rx.Reset();
     madmin::SiteNetPerfNodeResult {
         Endpoint: String::new(),
         TX: r.n.load(Ordering::SeqCst),

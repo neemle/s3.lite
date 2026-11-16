@@ -18,7 +18,7 @@ impl RpcClientEnv for RootRpcClientEnv {
     }
 
     fn internode_transport(&self) -> Option<Arc<dyn crate::internal::http::RoundTripper>> {
-        globalInternodeTransport.read().clone()
+        app().infra.internode_transport.read().clone()
     }
 
     fn cached_auth_token(&self) -> Box<dyn Fn() -> String + Send + Sync> {
@@ -30,11 +30,11 @@ impl RpcClientEnv for RootRpcClientEnv {
     }
 
     fn grid(&self) -> Option<Arc<crate::internal::grid::Manager>> {
-        globalGrid.load_full()
+        app().infra.grid.load_full()
     }
 
     fn lock_grid(&self) -> Option<Arc<crate::internal::grid::Manager>> {
-        globalLockGrid.load_full()
+        app().infra.lock_grid.load_full()
     }
 
     fn is_dist_erasure(&self) -> bool {

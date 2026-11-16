@@ -28,12 +28,7 @@ pub const deletedBucketsPrefix: &str = ".deleted";
 // ETag (hex encoded md5sum) of empty string.
 pub const emptyETag: &str = "d41d8cd98f00b204e9800998ecf8427e";
 
-// Global object layer mutex, used for safely updating object layer.
-pub static globalObjLayerMutex: parking_lot::RwLock<()> = parking_lot::RwLock::new(());
 
-// Global object layer, only accessed by globalObjectAPI.
-pub static globalObjectAPI: once_cell::sync::Lazy<parking_lot::RwLock<Option<Arc<dyn ObjectLayer>>>> =
-    once_cell::sync::Lazy::new(|| parking_lot::RwLock::new(None));
 
 // storageOpts lives in s3lite-erasure (the engine opens its drives through the environment hook).
 pub use s3lite_erasure::env::storageOpts;
@@ -46,7 +41,7 @@ pub fn newStorageAPIImpl(endpoint: Endpoint, opts: storageOpts) -> Result<Arc<dy
         return Ok(newXLStorageDiskIDCheck(storage, opts.healthCheck));
     }
 
-    let gm = globalGrid.load();
+    let gm = app().infra.grid.load();
     newStorageRESTClient(endpoint, opts.healthCheck, gm.as_deref().expect("grid manager not initialized"))
         .map(|c| Arc::new(c) as Arc<dyn StorageAPI>)
 }

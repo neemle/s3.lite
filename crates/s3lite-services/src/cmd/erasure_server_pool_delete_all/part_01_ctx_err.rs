@@ -71,11 +71,6 @@ pub static deleteAllBudget: deleteAllBudgetT = deleteAllBudgetT { versions: 1000
 // quorum is repeated on the drives that failed it.
 pub const deleteAllRetries: usize = 2;
 
-// deleteAllBeforePlacement, when a test sets it, runs after a purge approved
-// the versions of a key and before it reads their placement, with the bucket
-// and the encoded key: a write that reaches the key then, as one that
-// bypasses the object lock would, must refuse the purge.
-pub static deleteAllBeforePlacement: parking_lot::RwLock<Option<Box<dyn Fn(&str, &str) + Send + Sync>>> = parking_lot::const_rwlock(None);
 
 // time.Time.IsZero(): only Go's zero time (year 1, Jan 1 00:00:00 UTC) is zero; the 1970 epoch is a real time.
 pub(super) fn time_IsZero(t: &Timestamp) -> bool {

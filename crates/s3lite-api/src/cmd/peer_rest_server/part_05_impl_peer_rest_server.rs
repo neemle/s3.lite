@@ -300,15 +300,15 @@ impl peerRESTServer {
             return;
         }
 
-        globalNetPerfRX.Connect();
-        let _defer = scopeguard::guard((), |_| globalNetPerfRX.Disconnect());
+        app().infra.net_perf_rx.Connect();
+        let _defer = scopeguard::guard((), |_| app().infra.net_perf_rx.Disconnect());
 
         let connectTime = Timestamp::now();
         let ctx = newContext(r, w, "DevNull");
         let mut sink = tokio::io::sink();
         loop {
             let (n, err) = copy_n_end(&mut sink, &mut r.Body, 128 * units::KIB as i64).await;
-            globalNetPerfRX.RX.fetch_add(n as u64, Ordering::SeqCst);
+            app().infra.net_perf_rx.RX.fetch_add(n as u64, Ordering::SeqCst);
             if let Some(err) = &err {
                 if !s3lite_errkit::is_stream_end(err) {
                     // If there is a disconnection before globalNetPerfMinDuration (we give a margin of error of 1 sec)

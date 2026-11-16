@@ -42,8 +42,8 @@ pub async fn initAutoHeal(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) {
 pub async fn getLocalDisksToHeal() -> Endpoints {
     let mut disksToHeal: Vec<Endpoint> = Vec::new();
     let localDrives = {
-        let _g = globalLocalDrivesMu.read();
-        cloneDrives(&globalLocalDrivesMap)
+        let _g = app().infra.local_drives_mu.read();
+        cloneDrives(&app().infra.local_drives_map)
     };
     for disk in localDrives.iter().flatten() {
         let res = disk.DiskInfo(&Ctx::default(), DiskInfoOptions::default()).await;

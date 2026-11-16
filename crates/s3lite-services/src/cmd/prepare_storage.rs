@@ -117,7 +117,7 @@ pub async fn isServerResolvable(endpoint: &Endpoint, timeout: Duration) -> Resul
     };
 
     let httpClient = http::Client {
-        Transport: Some(xhttp::IntoNetRoundTripper::into_round_tripper(globalInternodeTransport.read().clone())),
+        Transport: Some(xhttp::IntoNetRoundTripper::into_round_tripper(app().infra.internode_transport.read().clone())),
         ..Default::default()
     };
 

@@ -268,7 +268,7 @@ impl erasureServerPools {
             h.all.events = events;
             h.all.err = err;
             h.loaded = true;
-            if let Some(f) = migrationHistoryLoaded.read().as_ref() {
+            if let Some(f) = app().infra.migration_history_loaded.read().as_ref() {
                 f(&oi.Name);
             }
         }
@@ -276,9 +276,6 @@ impl erasureServerPools {
     }
 }
 
-// migrationHistoryLoaded, when a test sets it, is told each time a migration
-// walk reads the history of a key.
-pub static migrationHistoryLoaded: parking_lot::RwLock<Option<Box<dyn Fn(&str) + Send + Sync>>> = parking_lot::const_rwlock(None);
 
 // migrationHistory is the history of one key in all pools, read once by a
 // decommission or rebalance walk for the prechecks of its versions.

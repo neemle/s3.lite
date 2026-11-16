@@ -29,7 +29,7 @@ fn wrapErr(msg: String, err: Error) -> Error {
 impl erasureServerPools {
     pub async fn saveRebalanceStats(&self, ctx: &Ctx, poolIdx: usize, opts: rebalSaveOpts) -> Result<()> {
         let lock = self.serverPools[0].NewNSLock(sysMetaBucket, &[rebalMetaName]);
-        let lkCtx = match lock.GetLock(ctx, &globalOperationTimeout).await {
+        let lkCtx = match lock.GetLock(ctx, &app().infra.operation_timeout).await {
             Ok(l) => l,
             Err(err) => {
                 rebalanceLogIf(ctx, Some(&anyhow!("failed to acquire write lock on {}/{}: {}", sysMetaBucket, rebalMetaName, err)), &[]);
@@ -281,7 +281,6 @@ impl erasureServerPools {
 #[derive(Default)]
 pub struct rebalanceMetrics {}
 
-pub static globalRebalanceMetrics: rebalanceMetrics = rebalanceMetrics {};
 
 // go:generate stringer -type=rebalanceMetric -trimprefix=rebalanceMetric $GOFILE
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -368,7 +367,7 @@ fn spawnRebalancePool(z: Arc<erasureServerPools>, ctx: Ctx, poolIdx: usize) {
     spawn_supervised("rebalance pool", ctx.to_token().clone(), move || {
         let (z, ctx) = (z.clone(), ctx.clone());
         async move {
-            let stopfn = globalRebalanceMetrics.log(rebalanceMetricRebalanceBuckets, poolIdx, &[]);
+            let stopfn = app().infra.rebalance_metrics.log(rebalanceMetricRebalanceBuckets, poolIdx, &[]);
             let err = z.rebalanceBuckets(&ctx, poolIdx).await;
             stopfn(0, err.as_ref().err());
         }

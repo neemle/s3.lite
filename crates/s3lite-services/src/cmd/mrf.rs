@@ -128,8 +128,8 @@ impl mrfState {
         };
 
         let localDrives = {
-            let _g = globalLocalDrivesMu.read();
-            cloneDrives(&globalLocalDrivesMap)
+            let _g = app().infra.local_drives_mu.read();
+            cloneDrives(&app().infra.local_drives_map)
         };
 
         for localDrive in localDrives {
@@ -180,8 +180,8 @@ impl mrfState {
         };
 
         let localDrives = {
-            let _g = globalLocalDrivesMu.read();
-            cloneDrives(&globalLocalDrivesMap)
+            let _g = app().infra.local_drives_mu.read();
+            cloneDrives(&app().infra.local_drives_map)
         };
 
         for localDrive in localDrives {

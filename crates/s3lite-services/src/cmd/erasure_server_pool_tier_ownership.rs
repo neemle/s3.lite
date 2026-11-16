@@ -158,7 +158,7 @@ impl erasureServerPools {
     pub async fn deleteTierTuple(&self, ctx: &Ctx, bucket: &str, object: &str, tuple: tierRemoteTuple) -> Result<()> {
         let object = encodeDirObject(object);
         let lk = self.NewObjectNSLock(bucket, &object);
-        let lkctx = lk.GetLock(ctx, &globalDeleteOperationTimeout).await?;
+        let lkctx = lk.GetLock(ctx, &app().infra.delete_operation_timeout).await?;
         let ctx = lkctx.Context();
         let res = self.deleteTierTupleLocked(&ctx, bucket, &object, tuple).await;
         lk.Unlock(lkctx); // defer lk.Unlock(lkctx)

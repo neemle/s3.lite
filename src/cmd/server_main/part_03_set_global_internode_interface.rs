@@ -28,9 +28,9 @@ use s3lite_api::pkg::env;
 use super::*;
 
 pub fn setGlobalInternodeInterface(interfaceName: &str) {
-    globalInternodeInterfaceOnce.call_once(|| {
+    app().infra.internode_interface_once.call_once(|| {
         if interfaceName != "" {
-            *globalInternodeInterface.write() = interfaceName.to_string();
+            *app().infra.internode_interface.write() = interfaceName.to_string();
             return;
         }
         let mut ip = "127.0.0.1".to_string();
@@ -53,7 +53,7 @@ pub fn setGlobalInternodeInterface(interfaceName: &str) {
         let ifs = if_addrs::get_if_addrs().unwrap_or_default();
         for interf in ifs.iter() {
             if interf.ip().to_string() == ip {
-                *globalInternodeInterface.write() = interf.name.clone();
+                *app().infra.internode_interface.write() = interf.name.clone();
             }
         }
     });

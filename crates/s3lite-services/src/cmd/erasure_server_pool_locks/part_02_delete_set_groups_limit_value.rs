@@ -9,7 +9,7 @@ use crate::s3_client::pkg::set;
 use super::*;
 
 pub fn deleteSetGroupsLimitValue() -> usize {
-    let n = deleteSetGroupsLimit.load(Ordering::SeqCst) as i32;
+    let n = app().infra.delete_set_groups_limit.load(Ordering::SeqCst) as i32;
     if n > 0 {
         return n as usize;
     }

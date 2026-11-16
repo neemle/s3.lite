@@ -23,7 +23,6 @@ use super::*;
 //msgp:ignore decomMetrics
 pub struct decomMetrics {}
 
-pub static globalDecommissionMetrics: decomMetrics = decomMetrics {};
 
 //msgp:ignore decomMetric
 //go:generate stringer -type=decomMetric -trimprefix=decomMetric $GOFILE
@@ -117,7 +116,7 @@ impl erasureServerPools {
             if *serverDebugLog {
                 console::Debugln(&format!("decommission: currently on bucket {}", bucket.Name));
             }
-            let stopFn = globalDecommissionMetrics.log(decomMetricDecommissionBucket, idx, &[bucket.Name.clone()]);
+            let stopFn = app().infra.decommission_metrics.log(decomMetricDecommissionBucket, idx, &[bucket.Name.clone()]);
             if let Err(err) = self.decommissionPool(ctx, idx, &pool, bucket).await {
                 stopFn(0, Some(&err));
                 if contextCanceled(ctx) {

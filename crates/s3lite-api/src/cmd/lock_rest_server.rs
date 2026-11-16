@@ -133,7 +133,7 @@ pub fn registerLockRESTHandlers(gm: &grid::Manager) {
     reg!(lockRPCRLock, RLockHandler);
     reg!(lockRPCRUnlock, RUnlockHandler);
 
-    *globalLockServer.write() = Some(lockServer.ll.clone());
+    *app().infra.lock_server.write() = Some(lockServer.ll.clone());
 
     spawn_supervised("lock maintenance", GlobalContext.to_token().clone(), || lockMaintenance(GlobalContext.to_token().clone()));
 }
@@ -185,7 +185,7 @@ pub async fn lockMaintenance(ctx: CancellationToken) {
                 return;
             }
             _ = &mut lkTimer => {
-                globalLockServer.read().clone().unwrap().expireOldLocks(lockValidityDuration);
+                app().infra.lock_server.read().clone().unwrap().expireOldLocks(lockValidityDuration);
 
                 // Reset the timer for next cycle.
                 lkTimer.as_mut().reset(tokio::time::Instant::now() + lockMaintenanceInterval);

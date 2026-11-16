@@ -144,7 +144,7 @@ impl erasureServerPools {
         let mut held: Option<(Arc<dyn RWLocker>, LockContext)> = None;
         if !opts.NoLock {
             let lk = self.NewNSLock(bucket, object);
-            let lkctx = lk.GetRLock(ctx, &globalOperationTimeout).await?;
+            let lkctx = lk.GetRLock(ctx, &app().infra.operation_timeout).await?;
             ctx_owned = lkctx.Context();
             held = Some((lk, lkctx));
         }

@@ -172,7 +172,7 @@ pub async fn replicateDelete(ctx: &Ctx, mut dobj: DeletedObjectReplicationInfo, 
         // Lock the object name before starting replication operation.
         // Use separate lock that doesn't collide with regular objects.
         let lk = objectAPI.NewNSLock(&bucket, &[&format!("/[replicate]/{}", dobj.DeletedObject.ObjectName)]);
-        let lkctx = match lk.GetLock(&ctx, &globalOperationTimeout).await {
+        let lkctx = match lk.GetLock(&ctx, &app().infra.operation_timeout).await {
             Err(err) => {
                 dobj.RetryCount += 1;
                 app().repl.replication_pool.Get().await.unwrap().queueMRFSave(dobj.ToMRFEntry());

@@ -179,7 +179,7 @@ impl erasureServerPools {
             if !opts.NoLock {
                 // Lock the bucket name before creating.
                 let lk = self.NewNSLock(sysMetaTmpBucket, &[&format!("{}.lck", bucket)]);
-                let lkctx = lk.GetLock(&ctx, &globalOperationTimeout).await?;
+                let lkctx = lk.GetLock(&ctx, &app().infra.operation_timeout).await?;
 
                 ctx = lkctx.Context();
                 lock = Some((lk, lkctx)); // defer lk.Unlock(lkctx)
@@ -285,7 +285,7 @@ impl erasureServerPools {
         // Acquire lock
         if !opts.NoLock {
             let lock = self.NewNSLock(bucket, &[&object]);
-            let lkctx = lock.GetRLock(&ctx, &globalOperationTimeout).await?;
+            let lkctx = lock.GetRLock(&ctx, &app().infra.operation_timeout).await?;
             ctx = lkctx.Context();
             let lock2 = lock.clone();
             nsUnlocker = Box::new(move || lock2.RUnlock(lkctx));

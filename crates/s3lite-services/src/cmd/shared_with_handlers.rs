@@ -140,13 +140,13 @@ use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 use xxhash_rust::xxh3::xxh3_64;
 pub fn newObjectLayerFn() -> Option<Arc<dyn ObjectLayer>> {
-    let _g = globalObjLayerMutex.read();
-    globalObjectAPI.read().clone()
+    let _g = app().infra.obj_layer_mutex.read();
+    app().infra.object_api.read().clone()
 }
 
 pub fn setObjectLayer(o: Option<Arc<dyn ObjectLayer>>) {
-    let _g = globalObjLayerMutex.write();
-    *globalObjectAPI.write() = o;
+    let _g = app().infra.obj_layer_mutex.write();
+    *app().infra.object_api.write() = o;
 }
 
 /// contextCanceled returns whether a context is canceled.
@@ -426,11 +426,6 @@ pub static errTierAlreadyExists: LazyLock<AdminError> = LazyLock::new(|| AdminEr
     StatusCode: 409, // http.StatusConflict
 });
 
-// globalLocalSetDrives is used for local drive as well as remote REST
-// API caller for other nodes to talk to this node.
-//
-// Any updates to this must be serialized via globalLocalDrivesMu (locker)
-pub static globalLocalSetDrives: LazyLock<RwLock<Vec<Vec<Vec<Option<Arc<dyn StorageAPI>>>>>>> = LazyLock::new(|| RwLock::new(Vec::new()));
 
 pub fn checkDiskFatalErrs(errs: &[Option<anyhow::Error>]) -> Option<anyhow::Error> {
     // This returns a common error if all errors are
@@ -458,11 +453,11 @@ pub fn checkDiskFatalErrs(errs: &[Option<anyhow::Error>]) -> Option<anyhow::Erro
 // remote peer must go through storageRESTServer.getStorage(), which wraps this
 // in guardedStorage to reject traversal in wire-supplied paths.
 pub fn getStorageViaEndpoint(endpoint: &Endpoint) -> Option<Arc<dyn StorageAPI>> {
-    let _g = globalLocalDrivesMu.read();
-    let setDrives = globalLocalSetDrives.read();
+    let _g = app().infra.local_drives_mu.read();
+    let setDrives = app().infra.local_set_drives.read();
     if setDrives.len() == 0 {
         // NOTE(port): globalLocalDrivesMap assumed to be a Mutex<HashMap<String, Arc<dyn StorageAPI>>>
-        return globalLocalDrivesMap.read().get(&endpoint.String()).cloned();
+        return app().infra.local_drives_map.read().get(&endpoint.String()).cloned();
     }
     setDrives[endpoint.PoolIdx as usize][endpoint.SetIdx as usize][endpoint.DiskIdx as usize].clone()
 }
@@ -783,8 +778,8 @@ pub const adminAPISiteReplicationDevNull: &str = "/site-replication/devnull";
 
 pub async fn listBucketsLocal(ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
     let localDrives = {
-        let _g = globalLocalDrivesMu.read();
-        cloneDrives(&globalLocalDrivesMap)
+        let _g = app().infra.local_drives_mu.read();
+        cloneDrives(&app().infra.local_drives_map)
     };
 
     let quorum = localDrives.len() / 2;
@@ -833,8 +828,8 @@ pub async fn listBucketsLocal(ctx: &Ctx, opts: BucketOptions) -> Result<Vec<Buck
 
 pub async fn healBucketLocal(ctx: &Ctx, bucket: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
     let localDrives = {
-        let _g = globalLocalDrivesMu.read();
-        cloneDrives(&globalLocalDrivesMap)
+        let _g = app().infra.local_drives_mu.read();
+        cloneDrives(&app().infra.local_drives_map)
     };
 
     // Initialize sync waitgroup.
@@ -979,8 +974,8 @@ pub async fn healBucketLocal(ctx: &Ctx, bucket: &str, opts: madmin::HealOpts) ->
 
 pub async fn getBucketInfoLocal(ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
     let localDrives = {
-        let _g = globalLocalDrivesMu.read();
-        cloneDrives(&globalLocalDrivesMap)
+        let _g = app().infra.local_drives_mu.read();
+        cloneDrives(&app().infra.local_drives_map)
     };
 
     let g = errgroup::WithNErrs(localDrives.len()).WithConcurrency(32);
@@ -1040,8 +1035,8 @@ pub async fn getBucketInfoLocal(ctx: &Ctx, bucket: &str, opts: BucketOptions) ->
 
 pub async fn makeBucketLocal(ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
     let localDrives = {
-        let _g = globalLocalDrivesMu.read();
-        cloneDrives(&globalLocalDrivesMap)
+        let _g = app().infra.local_drives_mu.read();
+        cloneDrives(&app().infra.local_drives_map)
     };
 
     let g = errgroup::WithNErrs(localDrives.len()).WithConcurrency(32);
@@ -1079,8 +1074,8 @@ pub async fn makeBucketLocal(ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -
 
 pub async fn deleteBucketLocal(ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
     let localDrives = {
-        let _g = globalLocalDrivesMu.read();
-        cloneDrives(&globalLocalDrivesMap)
+        let _g = app().infra.local_drives_mu.read();
+        cloneDrives(&app().infra.local_drives_map)
     };
 
     let g = errgroup::WithNErrs(localDrives.len()).WithConcurrency(32);
@@ -1109,12 +1104,12 @@ pub async fn deleteBucketLocal(ctx: &Ctx, bucket: &str, opts: DeleteBucketOption
 }
 
 pub fn newHTTPServerFn() -> Option<Arc<xhttp::Server>> {
-    let _g = globalObjLayerMutex.read();
+    let _g = app().infra.obj_layer_mutex.read();
     app().life.http_server.read().clone()
 }
 
 pub fn setHTTPServer(h: Option<Arc<xhttp::Server>>) {
-    let _g = globalObjLayerMutex.write();
+    let _g = app().infra.obj_layer_mutex.write();
     *app().life.http_server.write() = h;
 }
 
@@ -1268,17 +1263,9 @@ pub fn parseRequestToken(token: &str) -> (String, i32) {
     return (subToken, nodeIndex as i32);
 }
 
-// globalGrid is the global grid manager.
-pub static globalGrid: arc_swap::ArcSwapOption<grid::Manager> = arc_swap::ArcSwapOption::const_empty();
 
-// globalLockGrid is the global lock grid manager.
-pub static globalLockGrid: arc_swap::ArcSwapOption<grid::Manager> = arc_swap::ArcSwapOption::const_empty();
 
-// globalGridStart is a channel that will block startup of grid connections until closed.
-pub static globalGridStart: Lazy<tokio_util::sync::CancellationToken> = Lazy::new(|| tokio_util::sync::CancellationToken::new()); // make(chan struct{})
 
-// globalLockGridStart is a channel that will block startup of lock grid connections until closed.
-pub static globalLockGridStart: Lazy<tokio_util::sync::CancellationToken> = Lazy::new(|| tokio_util::sync::CancellationToken::new()); // make(chan struct{})
 
 
 // Supported Amz date headers.

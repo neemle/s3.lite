@@ -222,7 +222,7 @@ pub async fn batchAuthoritativeRead(ctx: &Ctx, api: &dyn ObjectLayer, bucket: &s
         _ => return Ok(obj),
     };
     let lk = z.NewNSLock(bucket, &encodeDirObject(object));
-    let lkctx = lk.GetRLock(ctx, &globalOperationTimeout).await?;
+    let lkctx = lk.GetRLock(ctx, &app().infra.operation_timeout).await?;
     let res = batchAuthoritativeVersion(&lkctx.Context(), api, bucket, object, obj).await;
     lk.RUnlock(lkctx);
     res

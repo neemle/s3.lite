@@ -56,7 +56,7 @@ impl erasureServerPools {
     pub(super) async fn restoreRequestLocked(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions, target: &ObjectInfo, versionID: &str, owner: Arc<restoreOwner>) -> Result<restoreRequestStatus> {
         let z = self;
         let lk = z.restoreLock(bucket, object);
-        let lkctx = lk.GetLock(&owner.ctx, &globalOperationTimeout).await?;
+        let lkctx = lk.GetLock(&owner.ctx, &app().infra.operation_timeout).await?;
         let ctx = lkctx.Context();
         // defer lk.Unlock(lkctx)
         let res: Result<restoreRequestStatus> = async {
@@ -246,7 +246,7 @@ impl erasureServerPools {
     pub async fn resetRestoreStatusWithContext(&self, ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions) -> Result<()> {
         let z = self;
         let lk = z.restoreLock(bucket, object);
-        let lkctx = lk.GetLock(ctx, &globalOperationTimeout).await?;
+        let lkctx = lk.GetLock(ctx, &app().infra.operation_timeout).await?;
         // defer lk.Unlock(lkctx)
         let ctx = lkctx.Context();
 

@@ -42,7 +42,7 @@ impl erasureObjects {
         if !opts.NoLock {
             // Lock the object before updating metadata.
             let lk = self.NewNSLock(bucket, object);
-            let lkctx = lk.GetLock(&GlobalContext, &globalOperationTimeout).await?;
+            let lkctx = lk.GetLock(&GlobalContext, &app().infra.operation_timeout).await?;
             held = Some((lk, lkctx)); // defer lk.Unlock(lkctx)
         }
         let res: Result<ObjectInfo> = async {
@@ -130,7 +130,7 @@ impl erasureObjects {
         if !opts.NoLock {
             // Lock the object before updating tags.
             let lk = self.NewNSLock(bucket, object);
-            let lkctx = lk.GetLock(&GlobalContext, &globalOperationTimeout).await?;
+            let lkctx = lk.GetLock(&GlobalContext, &app().infra.operation_timeout).await?;
             held = Some((lk, lkctx)); // defer lk.Unlock(lkctx)
         }
         let res: Result<ObjectInfo> = async {
@@ -260,7 +260,7 @@ impl erasureObjects {
         if !opts.NoLock {
             // Acquire write lock before starting to transition the object.
             let lk = self.NewNSLock(bucket, object);
-            let lkctx = lk.GetLock(&GlobalContext, &globalDeleteOperationTimeout).await?;
+            let lkctx = lk.GetLock(&GlobalContext, &app().infra.delete_operation_timeout).await?;
             held = Some((lk, lkctx)); // defer lk.Unlock(lkctx)
         }
         let res: Result<()> = async {

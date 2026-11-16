@@ -178,7 +178,7 @@ impl erasureObjects {
         if !opts.NoLock {
             // Lock the object before reading.
             let lk = self.NewNSLock(bucket, object);
-            let lkctx = match lk.GetRLock(&GlobalContext, &globalOperationTimeout).await {
+            let lkctx = match lk.GetRLock(&GlobalContext, &app().infra.operation_timeout).await {
                 Ok(c) => c,
                 Err(e) => return (ObjectInfo::default(), Some(e)),
             };

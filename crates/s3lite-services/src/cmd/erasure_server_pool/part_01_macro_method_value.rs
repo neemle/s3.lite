@@ -169,12 +169,12 @@ pub async fn newErasureServerPools(ctx: &Ctx, endpointServerPools: EndpointServe
     let serverPools: Vec<Arc<erasureSets>> = serverPools.into_iter().map(|p| p.unwrap()).collect();
 
     if !app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-        let _guard = globalLocalDrivesMu.write();
+        let _guard = app().infra.local_drives_mu.write();
         let mut m: HashMap<String, Arc<dyn StorageAPI>> = HashMap::with_capacity(localDrives.len());
         for drive in &localDrives {
             m.insert(drive.Endpoint().String(), drive.clone());
         }
-        *globalLocalDrivesMap.write() = m; // globalLocalDrivesMap
+        *app().infra.local_drives_map.write() = m; // globalLocalDrivesMap
     }
 
     let nPools = serverPools.len();
@@ -200,7 +200,7 @@ pub async fn newErasureServerPools(ctx: &Ctx, endpointServerPools: EndpointServe
     z.poolMeta.write().dontSave = true;
 
     bootstrapTrace("newSharedLock", async {
-        *globalLeaderLock.write() = Some(newSharedLock(GlobalContext.clone(), z.clone(), "leader.lock".to_string()));
+        *app().infra.leader_lock.write() = Some(newSharedLock(GlobalContext.clone(), z.clone(), "leader.lock".to_string()));
     }).await;
 
     // Start self healing after the object initialization

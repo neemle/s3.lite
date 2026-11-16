@@ -202,7 +202,7 @@ impl apiConfig {
 
             // signal that cleanup interval has changed
             // select { case ch <- struct{}{}: default: }
-            let _ = staleUploadsCleanupIntervalChangedCh.0.try_send(()); // in case the channel is blocked...
+            let _ = app().infra.stale_uploads_cleanup_interval_changed_ch.0.try_send(()); // in case the channel is blocked...
         }
     }
 
