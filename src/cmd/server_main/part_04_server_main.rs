@@ -433,7 +433,7 @@ pub async fn serverMain(ctx: &cli::Context) {
             }).await;
 
             bootstrapTrace("globalTransitionState.Init", async {
-                globalTransitionState.read().clone().unwrap().Init(newObject.clone());
+                app().ilm.transition_state.read().clone().unwrap().Init(newObject.clone());
             }).await;
 
             {

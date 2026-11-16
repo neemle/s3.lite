@@ -43,7 +43,7 @@ impl MetacacheEnv for RootMetacacheEnv {
     }
 
     async fn bucket_listing_meta(&self, ctx: &Ctx, bucket: &str) -> BucketListingMeta {
-        let lc = globalLifecycleSys.Get(bucket).await.ok().map(Arc::new);
+        let lc = app().ilm.lifecycle_sys.Get(bucket).await.ok().map(Arc::new);
         let vc = app().buckets.bucket_versioning_sys.Get(bucket).await.ok();
 
         // Check if bucket is object locked.

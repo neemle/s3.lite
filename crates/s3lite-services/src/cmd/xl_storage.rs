@@ -40,7 +40,7 @@ pub async fn xlStorageNSScanner(s: &Arc<xlStorage>, ctx: &Ctx, req: NsScanReques
 
     // Check if the current bucket has a configured lifecycle policy
     if true {
-        match globalLifecycleSys.Get(&cache.Info.Name).await {
+        match app().ilm.lifecycle_sys.Get(&cache.Info.Name).await {
             Ok(l) => {
                 let l = Arc::new(l);
                 err = None;
@@ -214,7 +214,7 @@ pub async fn xlStorageNSScanner(s: &Arc<xlStorage>, ctx: &Ctx, req: NsScanReques
         for freeVer in fivs.FreeVersions.iter() {
             let oi = freeVer.ToObjectInfo(&item.bucket, &item.objectPath(), versioned);
             let done = globalScannerMetrics.time(scannerMetricTierObjSweep);
-            if let Some(es) = globalExpiryState.read().as_ref() {
+            if let Some(es) = app().ilm.expiry_state.read().as_ref() {
                 es.enqueueFreeVersion(oi);
             }
             done();

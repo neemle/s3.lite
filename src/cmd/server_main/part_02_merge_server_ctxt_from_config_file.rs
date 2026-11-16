@@ -212,7 +212,7 @@ pub fn initAllSubsystems(ctx: Ctx) {
     *app().buckets.policy_sys.write() = Some(Arc::new(NewPolicySys()));
 
     // Create new lifecycle system.
-    *globalLifecycleSys.write() = Some(Arc::from(NewLifecycleSys()));
+    *app().ilm.lifecycle_sys.write() = Some(Arc::from(NewLifecycleSys()));
 
     // Create new bucket encryption subsystem
     *app().buckets.bucket_sse_config_sys.write() = Some(Arc::from(NewBucketSSEConfigSys()));
@@ -234,7 +234,7 @@ pub fn initAllSubsystems(ctx: Ctx) {
     // Create new ILM tier configuration subsystem
     *app().tiers.tier_config_mgr.write() = Some(Arc::new(NewTierConfigMgr()));
 
-    *globalTransitionState.write() = Some(newTransitionState(GlobalContext.clone()));
+    *app().ilm.transition_state.write() = Some(newTransitionState(GlobalContext.clone()));
     *globalSiteResyncMetrics.write() = Some(newSiteResyncMetrics(&GlobalContext));
 }
 

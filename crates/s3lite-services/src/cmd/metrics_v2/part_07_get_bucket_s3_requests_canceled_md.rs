@@ -97,14 +97,14 @@ pub fn getILMNodeMetrics() -> Arc<MetricsGroupV2> {
             Description: getTransitionMissedTasksMD(),
             ..Default::default()
         };
-        if let Some(expiryState) = globalExpiryState.read().clone() {
+        if let Some(expiryState) = app().ilm.expiry_state.read().clone() {
             expPendingTasks.Value = expiryState.PendingTasks() as f64;
             expMissedTasks.Value = expiryState.stats.MissedTasks() as f64;
             expMissedFreeVersions.Value = expiryState.stats.MissedFreeVersTasks() as f64;
             expMissedTierJournalTasks.Value = expiryState.stats.MissedTierJournalTasks() as f64;
             expNumWorkers.Value = expiryState.stats.NumWorkers() as f64;
         }
-        if let Some(transitionState) = globalTransitionState.read().clone() {
+        if let Some(transitionState) = app().ilm.transition_state.read().clone() {
             trPendingTasks.Value = transitionState.PendingTasks() as f64;
             trActiveTasks.Value = transitionState.ActiveTasks() as f64;
             trMissedTasks.Value = transitionState.MissedImmediateTasks() as f64;
@@ -119,7 +119,7 @@ pub fn getILMNodeMetrics() -> Arc<MetricsGroupV2> {
             trActiveTasks,
             trMissedTasks,
         ];
-        for (reason, n) in globalILMIncomplete.snapshot().iter() {
+        for (reason, n) in app().ilm.ilm_incomplete.snapshot().iter() {
             metrics.push(MetricV2 {
                 Description: MetricDescription {
                     Namespace: nodeMetricNamespace,

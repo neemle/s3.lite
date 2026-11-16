@@ -220,7 +220,7 @@ impl erasureObjects {
                         }
                     }
                     // Check if the current bucket has a configured lifecycle policy
-                    match globalLifecycleSys.Get(bucket).await {
+                    match app().ilm.lifecycle_sys.Get(bucket).await {
                         Ok(l) => { lc = Some(Arc::new(l)); }
                         Err(err) => {
                             if !s3lite_errkit::has(&err, &BucketLifecycleNotFound { Bucket: bucket.clone(), ..Default::default() }) {
@@ -302,7 +302,7 @@ impl erasureObjects {
                                 // refused. A skipped version would stay without this drive
                                 // for as long as it is refused. One that is deleted later
                                 // costs one heal.
-                                let expiryState = globalExpiryState.read().clone();
+                                let expiryState = app().ilm.expiry_state.read().clone();
                                 if let Some(es) = expiryState {
                                     es.enqueueByDays(objInfo.clone(), evt.clone(), lcEventSrc_Heal);
                                 }

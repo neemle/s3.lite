@@ -187,7 +187,7 @@ pub async fn recheckReadExpiry(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, oi: 
         return (oi, evt);
     }
     let z = z.unwrap();
-    let traceFn = globalLifecycleSys.trace(oi.clone());
+    let traceFn = app().ilm.lifecycle_sys.trace(oi.clone());
     let (versions, events, err) = z.lifecycleEventsAllPools(ctx, &oi.Bucket, &encodeDirObject(&oi.Name)).await;
     if err.is_none() {
         let mut versionID = oi.VersionID.clone();
@@ -211,7 +211,7 @@ pub async fn recheckReadExpiry(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, oi: 
     if !counted {
         reason = ilmIncompleteNotApplicable.to_string();
     }
-    globalILMIncomplete.add(&reason);
+    app().ilm.ilm_incomplete.add(&reason);
     let mut m: HashMap<String, String> = HashMap::new();
     m.insert("result".to_string(), "skipped".to_string());
     m.insert("reason".to_string(), reason.clone());

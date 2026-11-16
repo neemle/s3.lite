@@ -266,7 +266,7 @@ pub async fn setObjectHeaders(ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter, objI
         w.Header().insert(xhttp::AmzStorageClass.to_string(), vec![filterStorageClass(ctx, &objInfo.TransitionedObject.Tier)]);
     }
 
-    if let Ok(lc) = globalLifecycleSys.Get(&objInfo.Bucket).await {
+    if let Ok(lc) = app().ilm.lifecycle_sys.Get(&objInfo.Bucket).await {
         lc.SetPredictionHeaders(w, &objInfo.ToLifecycleOpts());
     }
 

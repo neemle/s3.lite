@@ -152,7 +152,7 @@ impl erasureServerPools {
     // leaves it, counts once, and so do other writes of its version ID.
     // (Go returns ([]ObjectInfo, []lifecycle.Event, error); the error is the Option here.)
     pub async fn lifecycleEventsAllPools(&self, ctx: &Ctx, bucket: &str, object: &str) -> (Vec<ObjectInfo>, Vec<lifecycle::Event>, Option<Error>) {
-        let lc = match globalLifecycleSys.Get(bucket).await {
+        let lc = match app().ilm.lifecycle_sys.Get(bucket).await {
             Ok(lc) => lc,
             Err(err) => {
                 if s3lite_errkit::has(&err, &BucketLifecycleNotFound { Bucket: bucket.to_string(), ..Default::default() }) {

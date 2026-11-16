@@ -70,7 +70,7 @@ pub fn applyTransitionRule(event: lifecycle::Event, src: lcEventSrc, obj: Object
     if obj.DeleteMarker || obj.IsDir {
         return false;
     }
-    if let Some(ts) = globalTransitionState.read().as_ref() {
+    if let Some(ts) = app().ilm.transition_state.read().as_ref() {
         ts.queueTransitionTask(obj, event, src);
     }
     true
@@ -80,7 +80,7 @@ pub async fn applyExpiryOnTransitionedObject(ctx: &Ctx, objLayer: Arc<dyn Object
     let mut obj = obj;
     let timeILM = globalScannerMetrics.timeILM(lcEvent.Action);
     if let Err(err) = expireTransitionedObject(ctx, objLayer, &mut obj, lcEvent.clone(), src).await {
-        reportILMExpiryNotDone(ctx, &obj, lcEvent.clone(), src, Some(&err), &format!("transition-expiry{}", obj.Name), &ilmTraceAdapter(&*globalLifecycleSys.trace(obj.clone())));
+        reportILMExpiryNotDone(ctx, &obj, lcEvent.clone(), src, Some(&err), &format!("transition-expiry{}", obj.Name), &ilmTraceAdapter(&*app().ilm.lifecycle_sys.trace(obj.clone())));
         return false;
     }
     timeILM(1);
@@ -90,7 +90,7 @@ pub async fn applyExpiryOnTransitionedObject(ctx: &Ctx, objLayer: Arc<dyn Object
 }
 
 pub async fn applyExpiryOnNonTransitionedObjects(ctx: &Ctx, objLayer: Arc<dyn ObjectLayer>, obj: ObjectInfo, lcEvent: lifecycle::Event, src: lcEventSrc) -> bool {
-    let traceFn: Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync> = Arc::from(globalLifecycleSys.trace(obj.clone()));
+    let traceFn: Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync> = Arc::from(app().ilm.lifecycle_sys.trace(obj.clone()));
     let mut opts = ObjectOptions {
         Expiration: ExpirationOptions { Expire: true, ..Default::default() },
         ..Default::default()
@@ -219,7 +219,7 @@ pub async fn deleteAllNotCompleted(
     let err = err.unwrap();
     if purge.Started {
         let (reason, _) = ilmExpiryNotDone(Some(&err));
-        globalILMIncomplete.add(&reason);
+        app().ilm.ilm_incomplete.add(&reason);
         let mut tags = newLifecycleAuditEvent(src, lcEvent.clone()).Tags();
         tags.insert("version-id".to_string(), purge.Latest.VersionID.clone());
         tags.insert(ilmVersionsRemoved.to_string(), purge.Removed.to_string());
@@ -260,7 +260,7 @@ pub async fn deleteAllNotCompleted(
 
 // Apply object, object version, restored object or restored object version action on the given object
 pub fn applyExpiryRule(event: lifecycle::Event, src: lcEventSrc, obj: ObjectInfo) {
-    if let Some(es) = globalExpiryState.read().as_ref() {
+    if let Some(es) = app().ilm.expiry_state.read().as_ref() {
         es.enqueueByDays(obj, event, src);
     }
 }

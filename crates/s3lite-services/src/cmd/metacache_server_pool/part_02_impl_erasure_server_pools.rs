@@ -319,7 +319,7 @@ pub fn triggerExpiryAndRepl(ctx: &Ctx, o: &listPathOptions, obj: &mut metaCacheE
         if let Some(lc) = &o.Lifecycle {
             let evt = triggerBlockOn(evalActionFromLifecycle(ctx, (**lc).clone(), o.Retention.clone(), o.Replication.Config.as_ref(), objInfo.clone()));
             if evt.Action.Delete() {
-                if let Some(es) = globalExpiryState.read().as_ref() {
+                if let Some(es) = app().ilm.expiry_state.read().as_ref() {
                     es.enqueueByDays(objInfo.clone(), evt.clone(), lcEventSrc_s3ListObjects);
                 }
                 if !evt.Action.DeleteRestored() {

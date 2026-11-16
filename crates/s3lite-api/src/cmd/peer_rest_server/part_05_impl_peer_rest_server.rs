@@ -211,11 +211,11 @@ impl peerRESTServer {
     // GetLastDayTierStatsHandler - returns per-tier stats in the last 24hrs for this server
     pub async fn GetLastDayTierStatsHandler(&self, _: &mut grid::MSS) -> (DailyAllTierStats, Option<grid::RemoteErr>) {
         let objAPI = newObjectLayerFn();
-        if objAPI.is_none() || globalTransitionState.read().is_none() {
+        if objAPI.is_none() || app().ilm.transition_state.read().is_none() {
             return (DailyAllTierStats::default(), grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
 
-        let result = globalTransitionState.read().as_ref().unwrap().getDailyAllTierStats();
+        let result = app().ilm.transition_state.read().as_ref().unwrap().getDailyAllTierStats();
         (result, None)
     }
 

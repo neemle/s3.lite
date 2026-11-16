@@ -22,16 +22,16 @@ pub static ilmExpiryIncompleteTotalMD: LazyLock<MetricDescriptor> = LazyLock::ne
 
 /// loadILMMetrics - `MetricsLoaderFn` for ILM metrics.
 pub fn loadILMMetrics(_: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
-    if let Some(expState) = globalExpiryState.read().as_ref() {
+    if let Some(expState) = app().ilm.expiry_state.read().as_ref() {
         m.Set(expiryPendingTasks, expState.PendingTasks() as f64, &[]);
     }
-    if let Some(trState) = globalTransitionState.read().as_ref() {
+    if let Some(trState) = app().ilm.transition_state.read().as_ref() {
         m.Set(transitionActiveTasks, trState.ActiveTasks() as f64, &[]);
         m.Set(transitionPendingTasks, trState.PendingTasks() as f64, &[]);
         m.Set(transitionMissedImmediateTasks, trState.MissedImmediateTasks() as f64, &[]);
     }
     m.Set(versionsScanned, globalScannerMetrics.lifetime(scannerMetricILM) as f64, &[]);
-    for (reason, n) in globalILMIncomplete.snapshot() {
+    for (reason, n) in app().ilm.ilm_incomplete.snapshot() {
         m.Set(expiryIncompleteTotal, n as f64, &["reason", &reason]);
     }
 

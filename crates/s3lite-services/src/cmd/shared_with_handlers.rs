@@ -519,7 +519,7 @@ pub async fn deleteObjectVersions(
                         VersionID: toDel[i].VersionID.clone(),
                         ..Default::default()
                     };
-                    let traceFn = globalLifecycleSys.trace(oi.clone());
+                    let traceFn = app().ilm.lifecycle_sys.trace(oi.clone());
                     reportILMExpiryNotDone(
                         &GlobalContext, &oi,
                         lcEvent[i].clone(),
@@ -537,7 +537,7 @@ pub async fn deleteObjectVersions(
                 VersionID: dobj.VersionID.clone(),
                 ..Default::default()
             };
-            let traceFn: Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync> = Arc::from(globalLifecycleSys.trace(oi.clone()));
+            let traceFn: Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync> = Arc::from(app().ilm.lifecycle_sys.trace(oi.clone()));
             let tags = newLifecycleAuditEvent(lcEventSrc_Scanner, lcEvent[i].clone()).Tags();
 
             // Send audit for the lifecycle delete operation

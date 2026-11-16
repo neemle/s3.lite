@@ -28,7 +28,7 @@ pub use s3lite_types::reloc::ilm::{RestoreRequestType, SelectRestoreRequest, Enc
 // enqueueTransitionImmediate enqueues obj for transition if eligible.
 // This is to be called after a successful upload of an object (version).
 pub async fn enqueueTransitionImmediate(obj: ObjectInfo, src: lcEventSrc) {
-    if let Ok(lc) = globalLifecycleSys.Get(&obj.Bucket).await {
+    if let Ok(lc) = app().ilm.lifecycle_sys.Get(&obj.Bucket).await {
         let event = lc.Eval(&obj.ToLifecycleOpts());
         match event.Action {
             lifecycle::TransitionAction | lifecycle::TransitionVersionAction => {
@@ -36,7 +36,7 @@ pub async fn enqueueTransitionImmediate(obj: ObjectInfo, src: lcEventSrc) {
                     // nothing to transition
                     return;
                 }
-                globalTransitionState.read().as_ref().unwrap().queueTransitionTask(obj, event, src);
+                app().ilm.transition_state.read().as_ref().unwrap().queueTransitionTask(obj, event, src);
             }
             _ => {}
         }
@@ -49,7 +49,7 @@ pub async fn enqueueTransitionImmediate(obj: ObjectInfo, src: lcEventSrc) {
 // 1. when a restored (via PostRestoreObject API) object expires.
 // 2. when a transitioned object expires (based on an ILM rule).
 pub async fn expireTransitionedObject(ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, oi: &ObjectInfo, lcEvent: lifecycle::Event, src: lcEventSrc) -> Result<()> {
-    let traceFn = globalLifecycleSys.trace(oi.clone());
+    let traceFn = app().ilm.lifecycle_sys.trace(oi.clone());
     let mut opts = ObjectOptions {
         Versioned: app().buckets.bucket_versioning_sys.PrefixEnabled(&oi.Bucket, &oi.Name).await,
         VersionSuspended: app().buckets.bucket_versioning_sys.PrefixSuspended(&oi.Bucket, &oi.Name).await,

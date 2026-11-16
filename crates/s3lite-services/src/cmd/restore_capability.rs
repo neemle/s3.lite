@@ -145,11 +145,6 @@ pub struct restoreCapabilityGate {
     pub state: parking_lot::Mutex<(Option<std::time::Instant>, Vec<String>)>, // checked, keys
 }
 
-pub static globalRestoreCapability: Lazy<restoreCapabilityGate> = Lazy::new(|| restoreCapabilityGate {
-    peers: Box::new(notificationRestorePeers),
-    turn: tokio::sync::Semaphore::new(1),
-    state: parking_lot::Mutex::new((None, Vec::new())),
-});
 
 pub fn notificationRestorePeers() -> Vec<Arc<dyn restoreCapabilityPeer>> {
     let sys = match app().notify.notification_sys.as_ref() {
@@ -167,7 +162,7 @@ pub fn notificationRestorePeers() -> Vec<Arc<dyn restoreCapabilityPeer>> {
 // errNativeRestoreUnavailable, and says why, unless every other server of
 // the cluster supports native restore.
 pub async fn nativeRestoreAvailable(ctx: &Ctx) -> Result<()> {
-    globalRestoreCapability.check(ctx).await
+    app().ilm.restore_capability.check(ctx).await
 }
 
 impl restoreCapabilityGate {

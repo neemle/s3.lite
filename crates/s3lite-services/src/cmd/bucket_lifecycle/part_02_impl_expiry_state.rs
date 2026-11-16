@@ -112,7 +112,7 @@ impl expiryState {
                         }).await, &[]);
                     } else if let Some(v) = v.as_any().downcast_ref::<freeVersionTask>() {
                         let oi = v.ObjectInfo.clone();
-                        let traceFn = globalLifecycleSys.trace(oi.clone());
+                        let traceFn = app().ilm.lifecycle_sys.trace(oi.clone());
                         if !oi.TransitionedObject.FreeVersion {
                             // nothing to be done
                             continue;
@@ -165,7 +165,7 @@ impl expiryState {
 }
 
 pub fn initBackgroundExpiry(ctx: Ctx, objectAPI: Arc<dyn ObjectLayer>) {
-    *globalExpiryState.write() = Some(newExpiryState(ctx, objectAPI, globalILMConfig.getExpirationWorkers() as i32));
+    *app().ilm.expiry_state.write() = Some(newExpiryState(ctx, objectAPI, app().ilm.ilm_config.getExpirationWorkers() as i32));
 }
 
 #[derive(Debug, Clone, Default)]
@@ -213,8 +213,6 @@ impl transitionState {
     }
 }
 
-pub static globalTransitionState: once_cell::sync::Lazy<parking_lot::RwLock<Option<Arc<transitionState>>>> =
-    once_cell::sync::Lazy::new(|| parking_lot::RwLock::new(None));
 
 // newTransitionState returns a transitionState object ready to be initialized
 // via its Init method.
@@ -243,7 +241,7 @@ impl transitionState {
     pub fn Init(self: &Arc<Self>, objAPI: Arc<dyn ObjectLayer>) {
         let mut n = app().cfg.api_config.getTransitionWorkers();
         // Prefer ilm.transition_workers over now deprecated api.transition_workers
-        let tw = globalILMConfig.getTransitionWorkers();
+        let tw = app().ilm.ilm_config.getTransitionWorkers();
         if tw > 0 {
             n = tw as isize;
         }

@@ -194,7 +194,7 @@ pub async fn setPutObjHeadersWithChecksum(
     }
 
     if objInfo.Bucket != "" && objInfo.Name != "" {
-        if let Ok(lc) = globalLifecycleSys.Get(&objInfo.Bucket).await {
+        if let Ok(lc) = app().ilm.lifecycle_sys.Get(&objInfo.Bucket).await {
             if !del {
                 lc.SetPredictionHeaders(w, &objInfo.ToLifecycleOpts());
             }

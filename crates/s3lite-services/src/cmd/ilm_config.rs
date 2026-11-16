@@ -8,14 +8,6 @@ use parking_lot::RwLock as PLRwLock;
 
 use crate::internal::config::ilm;
 
-pub static globalILMConfig: Lazy<ilmConfig> = Lazy::new(|| ilmConfig {
-    mu: PLRwLock::new(()),
-    cfg: PLRwLock::new(ilm::Config {
-        ExpirationWorkers: 100,
-        TransitionWorkers: 100,
-        ..Default::default()
-    }),
-});
 
 // NOTE: Go keeps `mu sync.RWMutex` next to `cfg`; here cfg is additionally wrapped for interior mutability.
 pub struct ilmConfig {

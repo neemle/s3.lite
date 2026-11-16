@@ -184,7 +184,7 @@ impl apiConfig {
         t.replicationMaxLWorkers = cfg.ReplicationMaxLWorkers;
 
         // N B api.transition_workers will be deprecated
-        if let Some(gts) = globalTransitionState.read().as_ref() {
+        if let Some(gts) = app().ilm.transition_state.read().as_ref() {
             gts.UpdateWorkers(cfg.TransitionWorkers as i32);
         }
         t.transitionWorkers = cfg.TransitionWorkers;

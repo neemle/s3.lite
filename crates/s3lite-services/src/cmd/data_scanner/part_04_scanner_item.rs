@@ -262,7 +262,7 @@ impl scannerItem {
                     // version takes the transitioned expiry, as before.
                     let refused = oi.TransitionedObject.Status == "" && objInfos.iter().any(|o| o.deleteAllTierRefuses());
                     if refused {
-                        globalILMIncomplete.add(ilmIncompleteTierSkipped);
+                        app().ilm.ilm_incomplete.add(ilmIncompleteTierSkipped);
                     } else {
                         remainingVersions = 0;
                         applyExpiryRule(event.clone(), lcEventSrc_Scanner, oi.clone());
@@ -325,7 +325,7 @@ impl scannerItem {
         }
 
         if toDel.len() > 0 {
-            if let Some(es) = globalExpiryState.read().as_ref() {
+            if let Some(es) = app().ilm.expiry_state.read().as_ref() {
                 es.enqueueNoncurrentVersions(&i.bucket, toDel, noncurrentEvents);
             }
         }

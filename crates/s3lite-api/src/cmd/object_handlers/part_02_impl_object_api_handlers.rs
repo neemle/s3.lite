@@ -270,7 +270,7 @@ impl objectAPIHandlers {
 
         if !proxy.Proxy { // apply lifecycle rules only for local requests
             // Automatically remove the object/version if an expiry lifecycle rule can be applied
-            if let Ok(lc) = globalLifecycleSys.Get(bucket).await {
+            if let Ok(lc) = app().ilm.lifecycle_sys.Get(bucket).await {
                 let rcfg = match app().buckets.bucket_object_lock_sys.Get(bucket).await {
                     Ok(v) => v,
                     Err(err) => {

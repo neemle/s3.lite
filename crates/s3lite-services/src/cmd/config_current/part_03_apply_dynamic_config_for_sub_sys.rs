@@ -258,13 +258,13 @@ pub async fn applyDynamicConfigForSubSys(ctx: &Ctx, objAPI: Option<&dyn ObjectLa
                     errs.push(anyhow!("Unable to apply ilm config: {}", err));
                 }
                 Ok(ilmCfg) => {
-                    if let Some(ts) = globalTransitionState.read().as_ref() {
+                    if let Some(ts) = app().ilm.transition_state.read().as_ref() {
                         ts.UpdateWorkers(ilmCfg.TransitionWorkers as i32);
                     }
-                    if let Some(es) = globalExpiryState.read().as_ref() {
+                    if let Some(es) = app().ilm.expiry_state.read().as_ref() {
                         es.ResizeWorkers(ilmCfg.ExpirationWorkers as i32);
                     }
-                    globalILMConfig.update(ilmCfg);
+                    app().ilm.ilm_config.update(ilmCfg);
                 }
             }
         }

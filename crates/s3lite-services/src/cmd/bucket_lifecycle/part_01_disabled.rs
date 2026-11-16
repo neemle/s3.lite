@@ -296,9 +296,6 @@ impl expiryState {
     }
 }
 
-// globalExpiryState is the per-node instance which manages all ILM expiry tasks.
-pub static globalExpiryState: once_cell::sync::Lazy<parking_lot::RwLock<Option<Arc<expiryState>>>> =
-    once_cell::sync::Lazy::new(|| parking_lot::RwLock::new(None));
 
 // newExpiryState creates an expiryState with buffered channels allocated for
 // each ILM expiry task type.

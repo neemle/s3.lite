@@ -73,8 +73,6 @@ impl ilmIncompleteStats {
     }
 }
 
-pub static globalILMIncomplete: once_cell::sync::Lazy<Box<ilmIncompleteStats>> =
-    once_cell::sync::Lazy::new(|| newILMIncompleteStats(ilmIncompleteReasons));
 
 // ilmExpiryNotDone classifies the error of an ILM expiry that did not remove
 // what it addressed. A version that is already gone is not counted.
@@ -123,7 +121,7 @@ pub fn reportILMExpiryNotDone(ctx: &Ctx, oi: &ObjectInfo, lcEvent: lifecycle::Ev
     if !counted {
         return false;
     }
-    globalILMIncomplete.add(&reason);
+    app().ilm.ilm_incomplete.add(&reason);
     if ilmExpiryRefused(&reason) {
         traceFn(ILMExpiry, HashMap::from([("result".to_string(), "refused".to_string()), ("reason".to_string(), reason.clone()), ("version-id".to_string(), oi.VersionID.clone())]), err);
         return true;

@@ -133,7 +133,7 @@ impl objSweeper {
     pub fn Sweep(&self) {
         let (je, ok) = self.shouldRemoveRemoteObject();
         if ok {
-            if let Some(es) = globalExpiryState.read().as_ref() {
+            if let Some(es) = app().ilm.expiry_state.read().as_ref() {
                 es.enqueueTierJournalEntry(je);
             }
         }

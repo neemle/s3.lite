@@ -10,6 +10,7 @@ mod cfg;
 mod iam;
 mod buckets;
 mod notify;
+mod ilm;
 mod tiers;
 mod tele;
 mod life;
@@ -19,6 +20,7 @@ pub use cfg::*;
 pub use iam::*;
 pub use buckets::*;
 pub use notify::*;
+pub use ilm::*;
 pub use tiers::*;
 pub use tele::*;
 pub use life::*;
@@ -29,6 +31,7 @@ pub struct AppState {
     pub iam: IamState,
     pub buckets: BucketsState,
     pub notify: NotifyState,
+    pub ilm: IlmState,
     pub tiers: TiersState,
     pub tele: TeleState,
     pub life: LifeState,
@@ -43,6 +46,7 @@ impl AppState {
             iam: IamState::new(),
             buckets: BucketsState::new(),
             notify: NotifyState::new(),
+            ilm: IlmState::new(),
             tiers: TiersState::new(),
             tele: TeleState::new(),
             life: LifeState::new(),

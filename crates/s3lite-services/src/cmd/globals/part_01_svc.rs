@@ -132,7 +132,6 @@ pub use s3lite_types::reloc::layout::{disksLayout, poolDisksLayout, serverCtxt};
 pub static globalBucketMonitor: Svc<bandwidth::Monitor> = Svc::new();
 // globalBytePoolCap lives in s3lite-erasure (cmd::erasure_coding): only the engine reads and fills it.
 
-pub static globalLifecycleSys: Svc<LifecycleSys> = Svc::new();
 pub static globalBucketTargetSys: Svc<BucketTargetSys> = Svc::new();
 
 
@@ -162,8 +161,6 @@ pub static globalSiteReplicatorCred: Lazy<siteReplicatorCred> = Lazy::new(|| Def
 
 pub static globalOperationTimeout: Lazy<Arc<dynamicTimeout>> = Lazy::new(|| newDynamicTimeout(Duration::from_secs(10 * 60), Duration::from_secs(5 * 60))); // default timeout for general ops
 pub static globalDeleteOperationTimeout: Lazy<Arc<dynamicTimeout>> = Lazy::new(|| newDynamicTimeout(Duration::from_secs(5 * 60), Duration::from_secs(1 * 60))); // default time for delete ops
-// Queued restores retry this wait; keep their failures out of delete timeouts.
-pub static globalRestoreLockTimeout: Lazy<Arc<dynamicTimeout>> = Lazy::new(|| newDynamicTimeout(Duration::from_secs(5 * 60), Duration::from_secs(1 * 60)));
 // Listing recovery has its own failure history and a five-second caller budget.
 pub static globalListingOperationTimeout: Lazy<Arc<dynamicTimeout>> = Lazy::new(|| newDynamicTimeout(Duration::from_secs(5), Duration::from_secs(5)));
 

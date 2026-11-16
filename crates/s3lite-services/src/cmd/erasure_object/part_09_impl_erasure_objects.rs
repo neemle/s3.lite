@@ -301,7 +301,7 @@ impl erasureObjects {
                     Err(err) => return Err(toObjectErr(err, &[bucket, object])),
                 }
             }
-            let traceFn = globalLifecycleSys.trace(fi.ToObjectInfo(bucket, object, opts.Versioned || opts.VersionSuspended));
+            let traceFn = app().ilm.lifecycle_sys.trace(fi.ToObjectInfo(bucket, object, opts.Versioned || opts.VersionSuspended));
 
             let destObj = match genTransitionObjName(bucket) {
                 Ok(d) => d,

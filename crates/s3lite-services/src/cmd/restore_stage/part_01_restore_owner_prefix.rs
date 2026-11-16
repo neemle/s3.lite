@@ -61,7 +61,7 @@ impl erasureServerPools {
             // background and could release a later try of the same instance.
             let lk = z.NewNSLock(sysMetaBucket, &[&restoreOwnerResource(bucket, object, versionID)]);
             let wait = match &timeout {
-                None => globalRestoreLockTimeout.clone(),
+                None => app().ilm.restore_lock_timeout.clone(),
                 Some(t) => t.clone(),
             };
             let lkctx = match lk.GetLock(ctx, &wait).await {

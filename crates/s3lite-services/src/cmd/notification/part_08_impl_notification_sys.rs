@@ -41,7 +41,7 @@ impl NotificationSys {
         }
 
         while wg.join_next().await.is_some() {}
-        let mut merged = globalTransitionState.read().as_ref().unwrap().getDailyAllTierStats();
+        let mut merged = app().ilm.transition_state.read().as_ref().unwrap().getDailyAllTierStats();
         let errs = std::mem::take(&mut *errs.lock().unwrap());
         let lastDayStats = std::mem::take(&mut *lastDayStats.lock().unwrap());
         for (i, stat) in lastDayStats.into_iter().enumerate() {
