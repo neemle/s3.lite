@@ -220,38 +220,34 @@ pub fn healBucketPeerMSS(bucket: &str, opts: &madmin::HealOpts) -> grid::MSS {
 
 // Returns a peer S3 client.
 pub fn newPeerS3Client(node: Node, host: Arc<dyn RpcClientHost>) -> Arc<dyn peerS3Client> {
-    let gridConn: Arc<arc_swap::ArcSwapOption<grid::Connection>> = Arc::new(arc_swap::ArcSwapOption::const_empty());
-
-    let nodeC = node.clone();
-    let gridHost = host.clone();
     Arc::new(remotePeerS3Client {
+        gridConn: lazyPeerGridConn(node.clone(), host.clone()),
         node,
         pools: parking_lot::Mutex::new(Vec::new()),
         host,
-        gridConn: Box::new(move || {
-            let node = &nodeC;
-            // Lazy initialization of grid connection.
-            // When we create this peer client, the grid connection is likely not yet initialized.
-            if node.GridHost == "" {
-                bugLogIf(&Ctx::default(), Some(&anyhow!("gridHost is empty for peer {}", node.Host)), &[&(node.Host.clone() + ":gridHost")]);
-                return None;
-            }
-            let gc = gridConn.load_full();
-            if gc.is_some() {
-                return gc;
-            }
-            let gm = gridHost.grid();
-            let gm = match gm {
-                None => return None,
-                Some(gm) => gm,
-            };
-            let gc = gm.Connection(&node.GridHost);
-            if gc.is_none() {
-                bugLogIf(&Ctx::default(), Some(&anyhow!("gridHost {} not found for peer {}", node.GridHost, node.Host)), &[&(node.Host.clone() + ":gridHost")]);
-                return None;
-            }
-            gridConn.store(gc.clone());
-            gc
-        }),
+    })
+}
+
+// lazyPeerGridConn returns the function that finds the grid connection of a peer when the grid is initialized.
+// When the peer client is created, the grid connection is likely not yet initialized.
+fn lazyPeerGridConn(node: Node, host: Arc<dyn RpcClientHost>) -> Box<dyn Fn() -> Option<Arc<grid::Connection>> + Send + Sync> {
+    let gridConn: Arc<arc_swap::ArcSwapOption<grid::Connection>> = Arc::new(arc_swap::ArcSwapOption::const_empty());
+    Box::new(move || {
+        if node.GridHost == "" {
+            bugLogIf(&Ctx::default(), Some(&anyhow!("gridHost is empty for peer {}", node.Host)), &[&(node.Host.clone() + ":gridHost")]);
+            return None;
+        }
+        let gc = gridConn.load_full();
+        if gc.is_some() {
+            return gc;
+        }
+        let gm = host.grid()?;
+        let gc = gm.Connection(&node.GridHost);
+        if gc.is_none() {
+            bugLogIf(&Ctx::default(), Some(&anyhow!("gridHost {} not found for peer {}", node.GridHost, node.Host)), &[&(node.Host.clone() + ":gridHost")]);
+            return None;
+        }
+        gridConn.store(gc.clone());
+        gc
     })
 }
