@@ -8,48 +8,27 @@ use crate::internal::mcontext;
 use crate::pkg::env;
 use crate::vendor::mux;
 use crate::vendor::net_http as http;
-use crate::vendor::prometheus;
-use crate::vendor::prometheus::promhttp;
-
-#[derive(Debug, Clone, Default)]
-pub struct promLogger {}
-
-impl promLogger {
-    pub fn Println(&self, v: &[&dyn std::fmt::Debug]) {
-        metricsLogIf(&GlobalContext, Some(&anyhow!("metrics handler error: {:?}", v)), &[]);
-    }
-}
-
-impl promhttp::Logger for promLogger {
-    fn Println(&self, v: &[&dyn std::fmt::Debug]) {
-        promLogger::Println(self, v)
-    }
-}
+use s3lite_promkit as prom;
 
 pub struct metricsV3Server {
-    pub registry: Arc<prometheus::Registry>,
-    pub opts: promhttp::HandlerOpts,
     pub auth: Arc<dyn Fn(http::Handler) -> http::Handler + Send + Sync>,
 
     pub metricsData: Arc<metricsV3Collection>,
 }
 
 pub fn newMetricsV3Server(app: &'static AppState, auth: Arc<dyn Fn(http::Handler) -> http::Handler + Send + Sync>) -> metricsV3Server {
-    let registry = Arc::new(prometheus::NewRegistry());
-    let metricGroups = Arc::new(newMetricGroups(app, &registry));
-    metricsV3Server {
-        registry: registry.clone(),
-        opts: promhttp::HandlerOpts {
-            ErrorLog: Arc::new(promLogger {}),
-            ErrorHandling: promhttp::ContinueOnError,
-            Registry: registry.clone(),
-            MaxRequestsInFlight: 2,
-            EnableOpenMetrics: env::Get(EnvPrometheusOpenMetrics, config::EnableOff) == config::EnableOn,
-            ProcessStartTime: *app.life.boot_time, ..Default::default()
-        },
-        auth: auth,
-        metricsData: metricGroups,
-    }
+    let metricGroups = Arc::new(newMetricGroups(app));
+    metricsV3Server { auth: auth, metricsData: metricGroups }
+}
+
+// promGatherHandler serves the merged metric families of the gatherers in the Prometheus text format.
+fn promGatherHandler(gatherers: Vec<Arc<prom::Registry>>) -> http::Handler {
+    http::HandlerFunc::new(move |mut w: http::ResponseWriterHandle, _r: http::Request| {
+        // Collecting runs the (blocking) metric loaders.
+        let mfs = s3lite_rt::blocking(|| prom::merge(gatherers.iter().map(|g| prom::Gather::gather(&**g)).collect()));
+        // a failed write is a client that disconnected, nothing to log
+        let _ = writeMetricFamilies(&mut w, &mfs);
+    })
 }
 
 /// metricDisplay - contains info on a metric for display purposes.
@@ -173,7 +152,7 @@ impl metricsV3Server {
         // paths).
 
         let mut deferred: Vec<Box<dyn FnOnce()>> = Vec::new();
-        let mut gatherers: Vec<Arc<dyn prometheus::Gatherer>> = Vec::new();
+        let mut gatherers: Vec<Arc<prom::Registry>> = Vec::new();
         for collectorPathV in &self.metricsData.collectorPaths {
             if collectorPathV.isDescendantOf(path) {
                 let gatherer = self.metricsData.mgGatherers.get(collectorPathV).cloned();
@@ -201,7 +180,7 @@ impl metricsV3Server {
             return notFoundHandler;
         }
 
-        let res = promhttp::HandlerFor(prometheus::Gatherers(gatherers), self.opts.clone());
+        let res = promGatherHandler(gatherers);
         for d in deferred.into_iter().rev() {
             d();
         }

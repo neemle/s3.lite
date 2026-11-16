@@ -14,6 +14,7 @@ s3lite-rt = { path = "../s3lite-rt" }
 s3lite-errkit = { path = "../s3lite-errkit" }
 s3lite-ctx = { path = "../s3lite-ctx" }
 s3lite-xmlio = { path = "../s3lite-xmlio" }
+s3lite-promkit = { path = "../s3lite-promkit" }
 s3lite-time = { path = "../s3lite-time" }
 s3lite-sio = { path = "../s3lite-sio" }
 s3lite-kernel = { path = "../s3lite-kernel" }

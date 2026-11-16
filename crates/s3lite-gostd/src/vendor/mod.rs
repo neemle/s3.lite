@@ -7,14 +7,12 @@ pub mod azcore;
 pub mod azidentity;
 pub mod bytesink;
 pub mod cli;
-pub mod client_model;
 pub mod cors;
 pub mod crypto_tls;
 pub mod crypto_x509;
 pub mod dnscache;
 pub mod errors;
 pub mod etcd;
-pub mod expfmt;
 #[cfg(feature = "ftp")]
 pub mod ftp;
 pub mod go_metrics;
@@ -42,7 +40,6 @@ pub mod oidc;
 #[cfg(feature = "cloud")]
 pub mod option;
 pub mod procfs;
-pub mod prometheus;
 pub mod readahead;
 #[cfg(feature = "reedsolomon")]
 pub mod reedsolomon;

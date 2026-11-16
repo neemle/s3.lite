@@ -21,7 +21,7 @@ use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
 use crate::internal::mcontext;
 use crate::internal::rest;
-use crate::vendor::prometheus;
+use s3lite_promkit as prom;
 use super::*;
 
 pub fn getClusterStorageMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
@@ -247,152 +247,93 @@ pub fn getKMSMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     Arc::new(mg)
 }
 
-pub async fn collectMetric(metric: MetricV2, labels: Vec<String>, values: Vec<String>, metricName: &str, out: &mpsc::Sender<prometheus::Metric>) {
-    if metric.Description.Type == histogramMetric {
-        if metric.Histogram.is_empty() {
-            // Go: metric.Histogram == nil
-            return;
+// collectMetric converts a v2 metric into const samples (one per histogram bucket for histograms).
+pub fn collectMetric(metric: MetricV2, labels: Vec<String>, values: Vec<String>, out: &mut Vec<prom::Sample>) {
+    let name = prom::fq_name(
+        &metric.Description.Namespace.to_string(),
+        &metric.Description.Subsystem.to_string(),
+        &metric.Description.Name.to_string(),
+    );
+    let mut push = |kind: prom::Kind, value: f64, labels: &[String], values: &[String]| {
+        let sample = prom::Sample::new(name.clone(), metric.Description.Help.clone(), kind, value)
+            .labels(labels, values)
+            .const_labels(&metric.StaticLabels);
+        match sample.validate() {
+            // Enable for debugging
+            Err(err) if *serverDebugLog => {
+                bugLogIf(&GlobalContext, anyhow!("unable to validate prometheus metric ({}) {:?}", err, values), &[]);
+            }
+            Err(_) => {}
+            Ok(()) => out.push(sample),
         }
+    };
+    if metric.Description.Type == histogramMetric {
         for (k, v) in metric.Histogram.iter() {
             let mut l2 = labels.clone();
             l2.push(metric.HistogramBucketLabel.clone());
             let mut v2 = values.clone();
             v2.push(k.clone());
-            let pmetric = prometheus::NewConstMetric(
-                prometheus::NewDesc(
-                    prometheus::BuildFQName(&metric.Description.Namespace.to_string(),
-                        &metric.Description.Subsystem.to_string(),
-                        &metric.Description.Name.to_string()),
-                    &metric.Description.Help,
-                    l2,
-                    metric.StaticLabels.clone(),
-                ),
-                prometheus::GaugeValue,
-                *v as f64,
-                v2);
-            match pmetric {
-                Err(err) => {
-                    // Enable for debugging
-                    if *serverDebugLog {
-                        bugLogIf(&GlobalContext, anyhow!("unable to validate prometheus metric ({}) {:?}+{:?}", err, values, metric.Histogram), &[]);
-                    }
-                }
-                Ok(pmetric) => {
-                    let _ = out.send(pmetric).await;
-                }
-            }
+            push(prom::Kind::Gauge, *v as f64, &l2, &v2);
         }
         return;
     }
-    let mut metricType = prometheus::GaugeValue;
-    if metric.Description.Type == counterMetric {
-        metricType = prometheus::CounterValue;
+    let kind = if metric.Description.Type == counterMetric { prom::Kind::Counter } else { prom::Kind::Gauge };
+    push(kind, metric.Value, &labels, &values);
+}
+
+// drainSamples converts the metrics received from the channel into samples.
+pub async fn drainSamples(rx: Option<mpsc::Receiver<MetricV2>>) -> Vec<prom::Sample> {
+    let mut out = Vec::new();
+    let Some(mut rx) = rx else { return out };
+    while let Some(metric) = rx.recv().await {
+        let (labels, values) = getOrderedLabelValueArrays(&metric.VariableLabels);
+        collectMetric(metric, labels, values, &mut out);
     }
-    let pmetric = prometheus::NewConstMetric(
-        prometheus::NewDesc(
-            prometheus::BuildFQName(&metric.Description.Namespace.to_string(),
-                &metric.Description.Subsystem.to_string(),
-                &metric.Description.Name.to_string()),
-            &metric.Description.Help,
-            labels.clone(),
-            metric.StaticLabels.clone(),
-        ),
-        metricType,
-        metric.Value,
-        values.clone());
-    match pmetric {
-        Err(err) => {
-            // Enable for debugging
-            if *serverDebugLog {
-                bugLogIf(&GlobalContext, anyhow!("unable to validate prometheus metric ({}) {:?}", err, values), &[]);
-            }
-        }
-        Ok(pmetric) => {
-            let _ = out.send(pmetric).await;
-        }
-    }
+    out
 }
 
 //msgp:ignore srvBucketCollector
 pub struct srvBucketCollector {
     pub metricsGroups: Vec<Arc<MetricsGroupV2>>,
-    pub desc: Arc<prometheus::Desc>,
 }
 
 pub fn newSrvBucketCollector(metricsGroups: Vec<Arc<MetricsGroupV2>>) -> Arc<srvBucketCollector> {
-    Arc::new(srvBucketCollector {
-        metricsGroups: metricsGroups,
-        desc: prometheus::NewDesc("minio_bucket_stats", "Statistics exposed by s3.lite server cluster wide per bucket", vec![], HashMap::new()),
-    })
+    Arc::new(srvBucketCollector { metricsGroups })
 }
 
 #[async_trait]
-impl prometheus::Collector for srvBucketCollector {
-    // Describe sends the super-set of all possible descriptors of metrics
-    async fn Describe(&self, ch: mpsc::Sender<Arc<prometheus::Desc>>) {
-        let _ = ch.send(self.desc.clone()).await;
-    }
-
-    // Collect is called by the Prometheus registry when collecting metrics.
-    async fn Collect(&self, out: mpsc::Sender<prometheus::Metric>) {
-        let publish = |rx: Option<mpsc::Receiver<MetricV2>>| {
-            let out = out.clone();
-            async move {
-                let Some(mut rx) = rx else { return };
-                while let Some(metric) = rx.recv().await {
-                    let (labels, values) = getOrderedLabelValueArrays(&metric.VariableLabels);
-                    collectMetric(metric, labels, values, "bucket", &out).await;
-                }
-            }
-        };
-
+impl prom::SampleSource for srvBucketCollector {
+    // samples is called on every scrape.
+    async fn samples(&self) -> Vec<prom::Sample> {
         // Call peer api to fetch metrics
         let notifSys = app().notify.notification_sys.read().clone().unwrap();
-        tokio::join!(
-            publish(Some(ReportMetrics(&GlobalContext.clone(), self.metricsGroups.clone()))),
-            publish(notifSys.GetBucketMetrics(&GlobalContext).await),
+        let (local, peers) = tokio::join!(
+            drainSamples(Some(ReportMetrics(&GlobalContext.clone(), self.metricsGroups.clone()))),
+            drainSamples(notifSys.GetBucketMetrics(&GlobalContext).await),
         );
+        [local, peers].concat()
     }
 }
 
 //msgp:ignore srvClusterCollector
 pub struct srvClusterCollector {
     pub metricsGroups: Vec<Arc<MetricsGroupV2>>,
-    pub desc: Arc<prometheus::Desc>,
 }
 
 pub fn newSrvClusterCollector(metricsGroups: Vec<Arc<MetricsGroupV2>>) -> Arc<srvClusterCollector> {
-    Arc::new(srvClusterCollector {
-        metricsGroups: metricsGroups,
-        desc: prometheus::NewDesc("minio_stats", "Statistics exposed by s3.lite server per cluster", vec![], HashMap::new()),
-    })
+    Arc::new(srvClusterCollector { metricsGroups })
 }
 
 #[async_trait]
-impl prometheus::Collector for srvClusterCollector {
-    // Describe sends the super-set of all possible descriptors of metrics
-    async fn Describe(&self, ch: mpsc::Sender<Arc<prometheus::Desc>>) {
-        let _ = ch.send(self.desc.clone()).await;
-    }
-
-    // Collect is called by the Prometheus registry when collecting metrics.
-    async fn Collect(&self, out: mpsc::Sender<prometheus::Metric>) {
-        let publish = |rx: Option<mpsc::Receiver<MetricV2>>| {
-            let out = out.clone();
-            async move {
-                let Some(mut rx) = rx else { return };
-                while let Some(metric) = rx.recv().await {
-                    let (labels, values) = getOrderedLabelValueArrays(&metric.VariableLabels);
-                    collectMetric(metric, labels, values, "cluster", &out).await;
-                }
-            }
-        };
-
+impl prom::SampleSource for srvClusterCollector {
+    // samples is called on every scrape.
+    async fn samples(&self) -> Vec<prom::Sample> {
         // Call peer api to fetch metrics
         let notifSys = app().notify.notification_sys.read().clone().unwrap();
-        tokio::join!(
-            publish(Some(ReportMetrics(&GlobalContext.clone(), self.metricsGroups.clone()))),
-            publish(notifSys.GetClusterMetrics(&GlobalContext).await),
+        let (local, peers) = tokio::join!(
+            drainSamples(Some(ReportMetrics(&GlobalContext.clone(), self.metricsGroups.clone()))),
+            drainSamples(notifSys.GetClusterMetrics(&GlobalContext).await),
         );
+        [local, peers].concat()
     }
 }

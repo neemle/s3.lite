@@ -4107,6 +4107,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "prometheus"
+version = "0.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3ca5326d8d0b950a9acd87e6a3f94745394f62e4dae1b1ee22b2bc0c394af43a"
+dependencies = [
+ "cfg-if",
+ "fnv",
+ "lazy_static",
+ "libc",
+ "memchr",
+ "parking_lot 0.12.5",
+ "procfs",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "quick-xml"
 version = "0.36.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4902,6 +4918,7 @@ dependencies = [
  "s3lite-metacache",
  "s3lite-msgp",
  "s3lite-ports",
+ "s3lite-promkit",
  "s3lite-rpc-client",
  "s3lite-rpc-proto",
  "s3lite-rt",
@@ -4913,6 +4930,7 @@ dependencies = [
  "s3lite-time",
  "s3lite-types",
  "s3lite-xl-storage",
+ "s3lite-xmlio",
  "scopeguard",
  "sd-notify",
  "serde",
@@ -4962,6 +4980,7 @@ dependencies = [
  "s3lite-madmin",
  "s3lite-metacache",
  "s3lite-ports",
+ "s3lite-promkit",
  "s3lite-rpc-client",
  "s3lite-rpc-proto",
  "s3lite-rt",
@@ -4972,6 +4991,7 @@ dependencies = [
  "s3lite-time",
  "s3lite-types",
  "s3lite-xl-storage",
+ "s3lite-xmlio",
  "scopeguard",
  "serde",
  "serde_json",
@@ -5944,6 +5964,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "s3lite-promkit"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "prometheus",
+]
+
+[[package]]
 name = "s3lite-rpc-client"
 version = "0.0.1"
 dependencies = [
@@ -6098,6 +6127,7 @@ dependencies = [
  "s3lite-s2",
  "s3lite-testkit",
  "s3lite-time",
+ "s3lite-xmlio",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -6167,6 +6197,7 @@ dependencies = [
  "s3lite-notify",
  "s3lite-policy",
  "s3lite-ports",
+ "s3lite-promkit",
  "s3lite-rpc-client",
  "s3lite-rpc-proto",
  "s3lite-rt",
@@ -6180,6 +6211,7 @@ dependencies = [
  "s3lite-time",
  "s3lite-types",
  "s3lite-xl-storage",
+ "s3lite-xmlio",
  "scopeguard",
  "serde",
  "serde_json",
@@ -6299,6 +6331,7 @@ dependencies = [
  "s3lite-sysio",
  "s3lite-testkit",
  "s3lite-time",
+ "s3lite-xmlio",
  "serde",
  "serde-big-array",
  "serde_json",
@@ -6345,10 +6378,20 @@ dependencies = [
  "s3lite-types",
  "scopeguard",
  "serde",
+ "serde_json",
  "tokio",
  "tokio-util",
  "uuid",
  "xattr",
+]
+
+[[package]]
+name = "s3lite-xmlio"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "quick-xml",
+ "serde",
 ]
 
 [[package]]

@@ -6,16 +6,13 @@ use crate::internal::logger;
 use crate::internal::mcontext;
 use crate::pkg::policy;
 use crate::vendor::net_http as http;
-use crate::vendor::prometheus;
-use crate::vendor::prometheus::expfmt;
-use crate::vendor::prometheus::Gatherer;
-use std::sync::mpsc::Sender;
+use s3lite_promkit as prom;
 use std::sync::LazyLock;
 use super::*;
 
 // collects storage metrics for s3.lite server in Prometheus specific format
 // and sends to given channel
-pub fn storageMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
+pub fn storageMetricsPrometheus(out: &mut Vec<prom::Sample>) {
     let objLayer = newObjectLayerFn();
     // Service not initialized yet
     let objLayer = match objLayer {
@@ -33,21 +30,21 @@ pub fn storageMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
     let totalDisks = offlineDisks.Merge(&onlineDisks);
 
     // Report total capacity
-    let _ = ch.send(constMetric(
+    out.push(constMetric(
         srvNamespace, "capacity_raw", "total",
         "Total capacity online in current s3.lite server instance",
         &[],
-        prometheus::GaugeValue,
+        prom::Kind::Gauge,
         GetTotalCapacity(&server.Disks) as f64,
         &[],
     ));
 
     // Report total capacity free
-    let _ = ch.send(constMetric(
+    out.push(constMetric(
         srvNamespace, "capacity_raw_free", "total",
         "Total free capacity online in current s3.lite server instance",
         &[],
-        prometheus::GaugeValue,
+        prom::Kind::Gauge,
         GetTotalCapacityFree(&server.Disks) as f64,
         &[],
     ));
@@ -55,72 +52,72 @@ pub fn storageMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
     let sinfo = s3lite_rt::block_on(objLayer.StorageInfo(&GlobalContext, true));
 
     // Report total usable capacity
-    let _ = ch.send(constMetric(
+    out.push(constMetric(
         srvNamespace, "capacity_usable", "total",
         "Total usable capacity online in current s3.lite server instance",
         &[],
-        prometheus::GaugeValue,
+        prom::Kind::Gauge,
         GetTotalUsableCapacity(&server.Disks, &sinfo) as f64,
         &[],
     ));
 
     // Report total usable capacity free
-    let _ = ch.send(constMetric(
+    out.push(constMetric(
         srvNamespace, "capacity_usable_free", "total",
         "Total free usable capacity online in current s3.lite server instance",
         &[],
-        prometheus::GaugeValue,
+        prom::Kind::Gauge,
         GetTotalUsableCapacityFree(&server.Disks, &sinfo) as f64,
         &[],
     ));
 
     // s3.lite Offline Disks per node
-    let _ = ch.send(constMetric(
+    out.push(constMetric(
         srvNamespace, "disks", "offline",
         "Total number of offline drives in current s3.lite server instance",
         &[],
-        prometheus::GaugeValue,
+        prom::Kind::Gauge,
         offlineDisks.Sum() as f64,
         &[],
     ));
 
     // s3.lite Total Disks per node
-    let _ = ch.send(constMetric(
+    out.push(constMetric(
         srvNamespace, "drives", "total",
         "Total number of drives for current s3.lite server instance",
         &[],
-        prometheus::GaugeValue,
+        prom::Kind::Gauge,
         totalDisks.Sum() as f64,
         &[],
     ));
 
     for disk in &server.Disks {
         // Total disk usage by the disk
-        let _ = ch.send(constMetric(
+        out.push(constMetric(
             diskNamespace, "storage", "used",
             "Total disk storage used on the drive",
             &["disk"],
-            prometheus::GaugeValue,
+            prom::Kind::Gauge,
             disk.UsedSpace as f64,
             &[&disk.DrivePath],
         ));
 
         // Total available space in the disk
-        let _ = ch.send(constMetric(
+        out.push(constMetric(
             diskNamespace, "storage", "available",
             "Total available space left on the drive",
             &["disk"],
-            prometheus::GaugeValue,
+            prom::Kind::Gauge,
             disk.AvailableSpace as f64,
             &[&disk.DrivePath],
         ));
 
         // Total storage space of the disk
-        let _ = ch.send(constMetric(
+        out.push(constMetric(
             diskNamespace, "storage", "total",
             "Total space on the drive",
             &["disk"],
-            prometheus::GaugeValue,
+            prom::Kind::Gauge,
             disk.TotalSpace as f64,
             &[&disk.DrivePath],
         ));
@@ -128,43 +125,26 @@ pub fn storageMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
 }
 
 pub fn metricsHandler(tele: &'static TeleState) -> http::Handler {
-    let registry = prometheus::NewRegistry();
-
-    logger::CriticalIf(&GlobalContext, registry.Register(Arc::new(srvVersionInfo.clone())).err().as_ref(), &[]);
-
-    logger::CriticalIf(&GlobalContext, registry.Register(Arc::new(newSrvCollector(tele))).err().as_ref(), &[]);
-
-    let gatherers = prometheus::Gatherers(vec![
-        prometheus::DefaultGatherer(),
-        Arc::new(registry),
-    ]);
-
+    // The legacy endpoint serves the default registry: init_metrics registered the server collector, the request
+    // duration histogram and the version info there, the registry adds the process collector.
+    let _ = tele;
     http::HandlerFunc::new(move |mut w: http::ResponseWriterHandle, r: http::Request| {
         if let Some(tc) = traceCtxtOf(&r) {
             setTraceFuncName(&tc, "handler.MetricsLegacy", true);
         }
 
-        let (mfs, err) = gatherers.Gather();
-        if let Some(err) = err {
-            if mfs.len() == 0 {
-                writeErrorResponseJSON(&r.Context(), &mut w, toAdminAPIErr(&r.Context(), err), &r.URL);
-                return;
-            }
-        }
-
-        let contentType = expfmt::Negotiate(&r.Header);
-        w.Header().Set("Content-Type", &contentType.to_string());
-
-        let mut enc = expfmt::NewEncoder(RespHandleWriter(&w), contentType);
-        for mf in &mfs {
-            if let Err(err) = enc.Encode(mf) {
-                // client may disconnect for any reasons
-                // we do not have to log this.
-                return;
-            }
-        }
-        let _ = enc.Close(); // Go ignores the returned error
+        let mfs = s3lite_rt::blocking(|| prom::prometheus::default_registry().gather());
+        // client may disconnect for any reasons, we do not have to log this.
+        let _ = writeMetricFamilies(&mut w, &mfs);
     })
+}
+
+// writeMetricFamilies writes the Prometheus text exposition (format 0.0.4) of the families to the response.
+pub fn writeMetricFamilies(w: &mut dyn http::ResponseWriter, mfs: &[prom::MetricFamily]) -> Result<()> {
+    let body = prom::encode_text(mfs)?;
+    w.Header().Set("Content-Type", prom::TEXT_CONTENT_TYPE);
+    w.Write(&body)?;
+    Ok(())
 }
 
 /// NoAuthMiddleware no auth middle ware.
@@ -222,13 +202,3 @@ pub fn AuthMiddleware(h: http::Handler) -> http::Handler {
     })
 }
 
-// io::Write adapter over a ResponseWriterHandle for the expfmt encoder.
-pub(super) struct RespHandleWriter<'a>(pub &'a http::ResponseWriterHandle);
-impl<'a> std::io::Write for RespHandleWriter<'a> {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        self.0.Write(buf).map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}

@@ -9,7 +9,6 @@ use parking_lot::RwLock as PLRwLock;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use crate::madmin;
-use crate::vendor::prometheus;
 use super::*;
 
  // github.com/prometheus/client_golang/prometheus
@@ -367,5 +366,4 @@ pub async fn startResourceMetricsCollection(tele: &TeleState) {
 // srvResourceCollector is the Collector for resource metrics
 pub struct srvResourceCollector {
     pub metricsGroups: Vec<Arc<MetricsGroupV2>>,
-    pub desc: Arc<prometheus::Desc>,
 }

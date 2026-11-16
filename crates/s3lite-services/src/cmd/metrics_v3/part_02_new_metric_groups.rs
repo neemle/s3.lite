@@ -2,11 +2,10 @@
 use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use crate::vendor::prometheus;
-use crate::vendor::prometheus::collectors;
+use s3lite_promkit as prom;
 use super::*;
 
-pub fn newMetricGroups(app: &'static AppState, r: &prometheus::Registry) -> metricsV3Collection {
+pub fn newMetricGroups(app: &'static AppState) -> metricsV3Collection {
     let tele = &app.tele;
     // Create all metric groups.
     let apiRequestsMG = NewMetricsGroup(
@@ -336,7 +335,7 @@ pub fn newMetricGroups(app: &'static AppState, r: &prometheus::Registry) -> metr
             auditTargetQueueLengthMD.clone(),
             auditTotalMessagesMD.clone(),
         ],
-        Arc::new(|ctx: &Ctx, m: &mut MetricValues, c: &metricsCache| crate::vendor::prometheus::block_on_any(loadAuditMetrics(&ctx.to_token(), m, c))),
+        Arc::new(|ctx: &Ctx, m: &mut MetricValues, c: &metricsCache| s3lite_rt::block_on(loadAuditMetrics(&ctx.to_token(), m, c))),
     );
 
     let ilmMG = NewMetricsGroup(
@@ -406,35 +405,14 @@ pub fn newMetricGroups(app: &'static AppState, r: &prometheus::Registry) -> metr
         }
     }
 
-    // Prepare to register the collectors. Other than `MetricGroup` collectors,
-    // we also have standard collectors like `GoCollector`.
-
-    // Create all Non-`MetricGroup` collectors here.
-    let mut collectors: HashMap<collectorPath, Arc<dyn prometheus::Collector>> = HashMap::from([
-        (debugGoCollectorPath, collectors::NewGoCollector()),
-    ]);
-
-    // Add all `MetricGroup` collectors to the map.
+    // Register the collectors, one registry per collector path, and create gatherers for them.
+    let mut gatherers: HashMap<collectorPath, Arc<prom::Registry>> = HashMap::with_capacity(allMetricGroups.len());
+    let mut collectorPaths: Vec<collectorPath> = Vec::with_capacity(allMetricGroups.len());
     for mg in &allMetricGroups {
-        collectors.insert(mg.CollectorPath, mg.clone() as Arc<dyn prometheus::Collector>);
-    }
-
-    // Helper function to register a collector and return a gatherer for it.
-    let mustRegister = |c: &[Arc<dyn prometheus::Collector>]| -> Arc<dyn prometheus::Gatherer> {
-        let subRegistry = Arc::new(prometheus::NewRegistry());
-        for col in c {
-            subRegistry.MustRegister(col.clone());
-        }
-        r.MustRegister(subRegistry.clone());
-        subRegistry
-    };
-
-    // Register all collectors and create gatherers for them.
-    let mut gatherers: HashMap<collectorPath, Arc<dyn prometheus::Gatherer>> = HashMap::with_capacity(collectors.len());
-    let mut collectorPaths: Vec<collectorPath> = Vec::with_capacity(collectors.len());
-    for (path, collector) in &collectors {
-        gatherers.insert(*path, mustRegister(&[collector.clone()]));
-        collectorPaths.push(*path);
+        let registry = prom::Registry::new();
+        registry.register(Box::new(prom::Shared(mg.clone()))).expect("register metrics group");
+        gatherers.insert(mg.CollectorPath, Arc::new(registry));
+        collectorPaths.push(mg.CollectorPath);
     }
     collectorPaths.sort();
     metricsV3Collection {

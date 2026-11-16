@@ -6,50 +6,29 @@ use crate::internal::auth;
 use crate::internal::logger;
 use crate::internal::mcontext;
 use crate::pkg::policy;
-use crate::vendor::prometheus;
-use crate::vendor::prometheus::expfmt;
-use std::sync::mpsc::Sender;
+use s3lite_promkit as prom;
 use std::sync::LazyLock;
 use super::*;
 
-pub static httpRequestsDuration: LazyLock<prometheus::HistogramVec> = LazyLock::new(|| {
-    prometheus::NewHistogramVec(
-        prometheus::HistogramOpts {
-            Name: "s3_ttfb_seconds".to_string(),
-            Help: "Time taken by requests served by current s3.lite server instance".to_string(),
-            Buckets: vec![0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0],
-            ..Default::default()
-        },
-        &["api"],
-    )
+pub static httpRequestsDuration: LazyLock<prom::HistogramVec> = LazyLock::new(|| {
+    ttfbHistogram("Time taken by requests served by current s3.lite server instance", &["api"])
 });
-pub static bucketHTTPRequestsDuration: LazyLock<prometheus::HistogramVec> = LazyLock::new(|| {
-    prometheus::NewHistogramVec(
-        prometheus::HistogramOpts {
-            Name: "s3_ttfb_seconds".to_string(),
-            Help: "Time taken by requests served by current s3.lite server instance per bucket".to_string(),
-            Buckets: vec![0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0],
-            ..Default::default()
-        },
-        &["api", "bucket"],
-    )
+pub static bucketHTTPRequestsDuration: LazyLock<prom::HistogramVec> = LazyLock::new(|| {
+    ttfbHistogram("Time taken by requests served by current s3.lite server instance per bucket", &["api", "bucket"])
 });
-pub static srvVersionInfo: LazyLock<prometheus::GaugeVec> = LazyLock::new(|| {
-    prometheus::NewGaugeVec(
-        prometheus::GaugeOpts {
-            Namespace: "minio".to_string(),
-            Name: "version_info".to_string(),
-            Help: "Version of current s3.lite server instance".to_string(),
-            ..Default::default()
-        },
-        &[
-            // current version
-            "version",
-            // commit-id of the current version
-            "commit",
-        ],
+pub static srvVersionInfo: LazyLock<prom::GaugeVec> = LazyLock::new(|| {
+    prom::GaugeVec::new(
+        prom::Opts::new("version_info", "Version of current s3.lite server instance").namespace("minio"),
+        // current version, commit-id of the current version
+        &["version", "commit"],
     )
+    .expect("version_info gauge")
 });
+
+fn ttfbHistogram(help: &str, labels: &[&str]) -> prom::HistogramVec {
+    let opts = prom::HistogramOpts::new("s3_ttfb_seconds", help).buckets(vec![0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0]);
+    prom::HistogramVec::new(opts, labels).expect("s3_ttfb_seconds histogram")
+}
 
 pub const healMetricsNamespace: &str = "self_heal";
 pub const cacheNamespace: &str = "cache";
@@ -61,99 +40,52 @@ pub const interNodeNamespace: &str = "internode";
 
 // Go `func init()` of metrics.go. TODO(port): must be called once at startup.
 pub fn init_metrics(tele: &'static TeleState) {
-    prometheus::MustRegister(Arc::new(httpRequestsDuration.clone()));
-    prometheus::MustRegister(Arc::new(newSrvCollector(tele)));
-    prometheus::MustRegister(Arc::new(srvVersionInfo.clone()));
+    let reg = prom::prometheus::default_registry();
+    reg.register(Box::new(httpRequestsDuration.clone())).expect("register s3_ttfb_seconds");
+    reg.register(Box::new(newSrvCollector(tele))).expect("register minio_stats");
+    reg.register(Box::new(srvVersionInfo.clone())).expect("register version_info");
 }
 
-// newSrvCollector describes the collector
-// and returns reference of srvCollector
-// It creates the Prometheus Description which is used
-// to define metric and  help string
-pub fn newSrvCollector(tele: &'static TeleState) -> srvCollector {
-    srvCollector {
-        tele,
-        desc: prometheus::NewDesc("minio_stats".to_string(), "Statistics exposed by s3.lite server".to_string(), vec![], HashMap::new()),
-    }
+// newSrvCollector describes the collector: one placeholder descriptor, the samples are produced on every scrape.
+pub fn newSrvCollector(tele: &'static TeleState) -> prom::Unchecked {
+    prom::Unchecked::new("minio_stats", "Statistics exposed by s3.lite server", move || srvSamples(tele)).expect("minio_stats descriptor")
 }
 
-// srvCollector is the Custom Collector
-pub struct srvCollector {
-    pub tele: &'static TeleState,
-    pub desc: Arc<prometheus::Desc>,
+// srvSamples is the Collect of the server collector.
+pub fn srvSamples(tele: &'static TeleState) -> Vec<prom::Sample> {
+    // Expose s3.lite's version information
+    srvVersionInfo.with_label_values(&[Version, CommitID]).set(1.0);
+
+    let mut out = Vec::new();
+    storageMetricsPrometheus(&mut out);
+    nodeHealthMetricsPrometheus(&mut out);
+    bucketUsageMetricsPrometheus(&mut out);
+    networkMetricsPrometheus(tele, &mut out);
+    httpMetricsPrometheus(tele, &mut out);
+    healingMetricsPrometheus(&mut out);
+    out
 }
 
-impl srvCollector {
-    // Describe sends the super-set of all possible descriptors of metrics
-    pub fn Describe(&self, ch: &Sender<Arc<prometheus::Desc>>) {
-        let _ = ch.send(self.desc.clone());
-    }
-
-    // Collect is called by the Prometheus registry when collecting metrics.
-    pub fn Collect(&self, ch: &Sender<prometheus::Metric>) {
-        // Expose s3.lite's version information
-        srvVersionInfo.WithLabelValues(&[Version, CommitID]).Set(1.0);
-
-        storageMetricsPrometheus(ch);
-        nodeHealthMetricsPrometheus(ch);
-        bucketUsageMetricsPrometheus(ch);
-        networkMetricsPrometheus(self.tele, ch);
-        httpMetricsPrometheus(self.tele, ch);
-        healingMetricsPrometheus(ch);
-    }
+// local shorthand for a const sample: fully qualified name, help, label names and values.
+pub(super) fn constMetric(ns: &str, sub: &str, name: &str, help: &str, labels: &[&str], vt: prom::Kind, v: f64, lv: &[&str]) -> prom::Sample {
+    prom::Sample::new(prom::fq_name(ns, sub, name), help, vt, v).labels(labels, lv)
 }
 
-// TODO(port): vendor::prometheus::Collector trait shape is a placeholder.
-#[async_trait::async_trait]
-impl prometheus::Collector for srvCollector {
-    async fn Describe(&self, ch: tokio::sync::mpsc::Sender<Arc<prometheus::Desc>>) {
-        let (tx, rx) = std::sync::mpsc::channel();
-        srvCollector::Describe(self, &tx);
-        drop(tx);
-        for d in rx {
-            let _ = ch.send(d).await;
-        }
-    }
-    async fn Collect(&self, ch: tokio::sync::mpsc::Sender<prometheus::Metric>) {
-        let (tx, rx) = std::sync::mpsc::channel();
-        srvCollector::Collect(self, &tx);
-        drop(tx);
-        for m in rx {
-            let _ = ch.send(m).await;
-        }
-    }
-}
-
-// local shorthand for `prometheus.MustNewConstMetric(prometheus.NewDesc(prometheus.BuildFQName(..), help, labels, nil), vt, v, lv...)`
-pub(super) fn constMetric(ns: &str, sub: &str, name: &str, help: &str, labels: &[&str], vt: prometheus::ValueType, v: f64, lv: &[&str]) -> prometheus::Metric {
-    prometheus::MustNewConstMetric(
-        prometheus::NewDesc(
-            prometheus::BuildFQName(ns, sub, name),
-            help.to_string(),
-            labels.iter().map(|s| s.to_string()).collect(),
-            HashMap::new(),
-        ),
-        vt,
-        v,
-        lv.iter().map(|s| s.to_string()).collect(),
-    )
-}
-
-pub fn nodeHealthMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
+pub fn nodeHealthMetricsPrometheus(out: &mut Vec<prom::Sample>) {
     let (nodesUp, nodesDown) = app().notify.notification_sys.GetPeerOnlineCount();
-    let _ = ch.send(constMetric(
+    out.push(constMetric(
         srvNamespace, "nodes", "online",
         "Total number of s3.lite nodes online",
         &[],
-        prometheus::GaugeValue,
+        prom::Kind::Gauge,
         nodesUp as f64,
         &[],
     ));
-    let _ = ch.send(constMetric(
+    out.push(constMetric(
         srvNamespace, "nodes", "offline",
         "Total number of s3.lite nodes offline",
         &[],
-        prometheus::GaugeValue,
+        prom::Kind::Gauge,
         nodesDown as f64,
         &[],
     ));
@@ -161,7 +93,7 @@ pub fn nodeHealthMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
 
 // collects healing specific metrics for s3.lite instance in Prometheus specific format
 // and sends to given channel
-pub fn healingMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
+pub fn healingMetricsPrometheus(out: &mut Vec<prom::Sample>) {
     let (bgSeq, exists) = app().heal.background_heal_state.getHealSequenceByToken(bgHealingUUID);
     if !exists {
         return;
@@ -173,40 +105,40 @@ pub fn healingMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
         dur = (Timestamp::now() - lastHealActivity).to_std().unwrap_or_default();
     }
 
-    let _ = ch.send(constMetric(
+    out.push(constMetric(
         healMetricsNamespace, "time", "since_last_activity",
         "Time elapsed (in nano seconds) since last self healing activity. This is set to -1 until initial self heal activity",
         &[],
-        prometheus::GaugeValue,
+        prom::Kind::Gauge,
         dur.as_nanos() as f64,
         &[],
     ));
     for (k, v) in bgSeq.getScannedItemsMap() {
-        let _ = ch.send(constMetric(
+        out.push(constMetric(
             healMetricsNamespace, "objects", "scanned",
             "Objects scanned since uptime",
             &["type"],
-            prometheus::CounterValue,
+            prom::Kind::Counter,
             v as f64,
             &[&k.to_string()],
         ));
     }
     for (k, v) in bgSeq.getHealedItemsMap() {
-        let _ = ch.send(constMetric(
+        out.push(constMetric(
             healMetricsNamespace, "objects", "healed",
             "Objects healed since uptime",
             &["type"],
-            prometheus::CounterValue,
+            prom::Kind::Counter,
             v as f64,
             &[&k.to_string()],
         ));
     }
     for (k, v) in bgSeq.getHealFailedItemsMap() {
-        let _ = ch.send(constMetric(
+        out.push(constMetric(
             healMetricsNamespace, "objects", "heal_failed",
             "Objects for which healing failed since uptime",
             &["type"],
-            prometheus::CounterValue,
+            prom::Kind::Counter,
             v as f64,
             &[&k.to_string()],
         ));
@@ -215,48 +147,48 @@ pub fn healingMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
 
 // collects http metrics for s3.lite server in Prometheus specific format
 // and sends to given channel
-pub fn httpMetricsPrometheus(tele: &TeleState, ch: &Sender<prometheus::Metric>) {
+pub fn httpMetricsPrometheus(tele: &TeleState, out: &mut Vec<prom::Sample>) {
     let httpStats = tele.http_stats.toServerHTTPStats(true);
 
     for (api, value) in &httpStats.CurrentS3Requests.APIStats {
-        let _ = ch.send(constMetric(
+        out.push(constMetric(
             s3Namespace, "requests", "current",
             "Total number of running s3 requests in current s3.lite server instance",
             &["api"],
-            prometheus::CounterValue,
+            prom::Kind::Counter,
             *value as f64,
             &[api],
         ));
     }
 
     for (api, value) in &httpStats.TotalS3Requests.APIStats {
-        let _ = ch.send(constMetric(
+        out.push(constMetric(
             s3Namespace, "requests", "total",
             "Total number of s3 requests in current s3.lite server instance",
             &["api"],
-            prometheus::CounterValue,
+            prom::Kind::Counter,
             *value as f64,
             &[api],
         ));
     }
 
     for (api, value) in &httpStats.TotalS3Errors.APIStats {
-        let _ = ch.send(constMetric(
+        out.push(constMetric(
             s3Namespace, "errors", "total",
             "Total number of s3 errors in current s3.lite server instance",
             &["api"],
-            prometheus::CounterValue,
+            prom::Kind::Counter,
             *value as f64,
             &[api],
         ));
     }
 
     for (api, value) in &httpStats.TotalS3Canceled.APIStats {
-        let _ = ch.send(constMetric(
+        out.push(constMetric(
             s3Namespace, "canceled", "total",
             "Total number of client canceled s3 request in current s3.lite server instance",
             &["api"],
-            prometheus::CounterValue,
+            prom::Kind::Counter,
             *value as f64,
             &[api],
         ));
@@ -265,43 +197,43 @@ pub fn httpMetricsPrometheus(tele: &TeleState, ch: &Sender<prometheus::Metric>) 
 
 // collects network metrics for s3.lite server in Prometheus specific format
 // and sends to given channel
-pub fn networkMetricsPrometheus(tele: &TeleState, ch: &Sender<prometheus::Metric>) {
+pub fn networkMetricsPrometheus(tele: &TeleState, out: &mut Vec<prom::Sample>) {
     let connStats = tele.conn_stats.toServerConnStats();
 
     // Network Sent/Received Bytes (internode)
-    let _ = ch.send(constMetric(
+    out.push(constMetric(
         interNodeNamespace, "tx", "bytes_total",
         "Total number of bytes sent to the other peer nodes by current s3.lite server instance",
         &[],
-        prometheus::CounterValue,
+        prom::Kind::Counter,
         connStats.internodeOutputBytes as f64,
         &[],
     ));
 
-    let _ = ch.send(constMetric(
+    out.push(constMetric(
         interNodeNamespace, "rx", "bytes_total",
         "Total number of internode bytes received by current s3.lite server instance",
         &[],
-        prometheus::CounterValue,
+        prom::Kind::Counter,
         connStats.internodeInputBytes as f64,
         &[],
     ));
 
     // Network Sent/Received Bytes (Outbound)
-    let _ = ch.send(constMetric(
+    out.push(constMetric(
         s3Namespace, "tx", "bytes_total",
         "Total number of s3 bytes sent by current s3.lite server instance",
         &[],
-        prometheus::CounterValue,
+        prom::Kind::Counter,
         connStats.s3OutputBytes as f64,
         &[],
     ));
 
-    let _ = ch.send(constMetric(
+    out.push(constMetric(
         s3Namespace, "rx", "bytes_total",
         "Total number of s3 bytes received by current s3.lite server instance",
         &[],
-        prometheus::CounterValue,
+        prom::Kind::Counter,
         connStats.s3InputBytes as f64,
         &[],
     ));
@@ -309,7 +241,7 @@ pub fn networkMetricsPrometheus(tele: &TeleState, ch: &Sender<prometheus::Metric
 
 // Populates prometheus with bucket usage metrics, this metrics
 // is only enabled if scanner is enabled.
-pub fn bucketUsageMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
+pub fn bucketUsageMetricsPrometheus(out: &mut Vec<prom::Sample>) {
     let objLayer = newObjectLayerFn();
     // Service not initialized yet
     let objLayer = match objLayer {
@@ -329,55 +261,55 @@ pub fn bucketUsageMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
     for (bucket, usageInfo) in &dataUsageInfo.BucketsUsage {
         let stat = s3lite_rt::block_on(app().repl.replication_stats.load_full().unwrap().getLatestReplicationStats(bucket));
         // Total space used by bucket
-        let _ = ch.send(constMetric(
+        out.push(constMetric(
             bucketNamespace, "usage", "size",
             "Total bucket size",
             &["bucket"],
-            prometheus::GaugeValue,
+            prom::Kind::Gauge,
             usageInfo.Size as f64,
             &[bucket],
         ));
-        let _ = ch.send(constMetric(
+        out.push(constMetric(
             bucketNamespace, "objects", "count",
             "Total number of objects in a bucket",
             &["bucket"],
-            prometheus::GaugeValue,
+            prom::Kind::Gauge,
             usageInfo.ObjectsCount as f64,
             &[bucket],
         ));
-        let _ = ch.send(constMetric(
+        out.push(constMetric(
             "bucket", "replication", "successful_size",
             "Total capacity replicated to destination",
             &["bucket"],
-            prometheus::GaugeValue,
+            prom::Kind::Gauge,
             stat.ReplicationStats.ReplicatedSize as f64,
             &[bucket],
         ));
-        let _ = ch.send(constMetric(
+        out.push(constMetric(
             "bucket", "replication", "received_size",
             "Total capacity replicated to this instance",
             &["bucket"],
-            prometheus::GaugeValue,
+            prom::Kind::Gauge,
             stat.ReplicationStats.ReplicaSize as f64,
             &[bucket],
         ));
 
         for (k, v) in &usageInfo.ObjectSizesHistogram {
-            let _ = ch.send(constMetric(
+            out.push(constMetric(
                 bucketNamespace, "objects", "histogram",
                 "Total number of objects of different sizes in a bucket",
                 &["bucket", "object_size"],
-                prometheus::GaugeValue,
+                prom::Kind::Gauge,
                 *v as f64,
                 &[bucket, k],
             ));
         }
         for (k, v) in &usageInfo.ObjectVersionsHistogram {
-            let _ = ch.send(constMetric(
+            out.push(constMetric(
                 bucketNamespace, "objects", "histogram",
                 "Total number of versions of objects in a bucket",
                 &["bucket", "object_versions"],
-                prometheus::GaugeValue,
+                prom::Kind::Gauge,
                 *v as f64,
                 &[bucket, k],
             ));

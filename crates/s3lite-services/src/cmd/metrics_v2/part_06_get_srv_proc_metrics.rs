@@ -21,8 +21,7 @@ use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
 use crate::internal::mcontext;
 use crate::internal::rest;
-use crate::vendor::prometheus;
-use crate::vendor::client_model as dto;
+use s3lite_promkit as prom;
 use crate::vendor::procfs;
 use super::*;
 
@@ -197,70 +196,31 @@ pub fn getGoMetrics() -> Arc<MetricsGroupV2> {
 //
 // The toLowerAPILabels parameter is added for compatibility,
 // if set, it lowercases the `api` label values.
-pub async fn getHistogramMetrics(hist: &prometheus::HistogramVec, desc: MetricDescription, toLowerAPILabels: bool, limitBuckets: bool) -> Vec<MetricV2> {
-    // Collects prometheus metrics from hist and sends it over ch
-    // (Go runs hist.Collect(ch) in a goroutine and closes ch afterwards)
-    let (tx, mut ch) = mpsc::unbounded_channel::<prometheus::Metric>();
-    hist.Collect(tx);
-
-    // Converts metrics received into internal []Metric type
+pub fn getHistogramMetrics(hist: &prom::HistogramVec, desc: MetricDescription, toLowerAPILabels: bool, limitBuckets: bool) -> Vec<MetricV2> {
+    // Converts the collected metrics into the internal []Metric type
     let mut metrics: Vec<MetricV2> = Vec::new();
     let mut buckets: HashMap<String, Vec<MetricV2>> = HashMap::with_capacity(v2MetricsMaxBuckets);
-    while let Some(promMetric) = ch.recv().await {
-        let mut dtoMetric = dto::Metric::default();
-        let err = promMetric.Write(&mut dtoMetric);
-        if let Err(err) = err {
-            // Log error and continue to receive other metric
-            // values
-            bugLogIf(&GlobalContext, err, &[]);
-            continue;
-        }
-
-        let h = dtoMetric.GetHistogram();
-        for b in h.Bucket.iter() {
-            let mut labels: HashMap<String, String> = HashMap::new();
-            for lp in dtoMetric.GetLabel().iter() {
-                if lp.GetName() == "api" && toLowerAPILabels {
-                    labels.insert(lp.GetName().to_string(), lp.GetValue().to_lowercase());
-                } else {
-                    labels.insert(lp.GetName().to_string(), lp.GetValue().to_string());
-                }
+    for dtoMetric in prom::Collector::collect(hist).iter().flat_map(|mf| mf.get_metric()) {
+        let labels: HashMap<String, String> = dtoMetric
+            .get_label()
+            .iter()
+            .map(|lp| {
+                let v = if lp.name() == "api" && toLowerAPILabels { lp.value().to_lowercase() } else { lp.value().to_string() };
+                (lp.name().to_string(), v)
+            })
+            .collect();
+        let h = dtoMetric.get_histogram();
+        // one value per bucket, then the +Inf bucket (Go: fmt.Sprintf("%.3f", math.Inf(+1)) == "+Inf")
+        let mut points: Vec<(String, f64)> = h.get_bucket().iter().map(|b| (format!("{:.3}", b.upper_bound()), b.cumulative_count() as f64)).collect();
+        points.push(("+Inf".to_string(), h.get_sample_count() as f64));
+        for (le, value) in points {
+            let mut labels = labels.clone();
+            labels.insert("le".to_string(), le);
+            let metric = MetricV2 { Description: desc.clone(), VariableLabels: labels.clone(), Value: value, ..Default::default() };
+            match labels.get("bucket").filter(|b| limitBuckets && !b.is_empty()) {
+                Some(bucket) => buckets.entry(bucket.clone()).or_default().push(metric),
+                None => metrics.push(metric),
             }
-            labels.insert("le".to_string(), format!("{:.3}", b.GetUpperBound()));
-            let metric = MetricV2 {
-                Description: desc.clone(),
-                VariableLabels: labels.clone(),
-                Value: b.GetCumulativeCount() as f64,
-                ..Default::default()
-            };
-            if limitBuckets && labels.get("bucket").map(|s| s.as_str()).unwrap_or("") != "" {
-                buckets.entry(labels["bucket"].clone()).or_default().push(metric);
-            } else {
-                metrics.push(metric);
-            }
-        }
-        // add metrics with +Inf label
-        let mut labels1: HashMap<String, String> = HashMap::new();
-        for lp in dtoMetric.GetLabel().iter() {
-            if lp.GetName() == "api" && toLowerAPILabels {
-                labels1.insert(lp.GetName().to_string(), lp.GetValue().to_lowercase());
-            } else {
-                labels1.insert(lp.GetName().to_string(), lp.GetValue().to_string());
-            }
-        }
-        // Go: fmt.Sprintf("%.3f", math.Inf(+1)) == "+Inf"
-        labels1.insert("le".to_string(), "+Inf".to_string());
-
-        let metric = MetricV2 {
-            Description: desc.clone(),
-            VariableLabels: labels1.clone(),
-            Value: dtoMetric.Histogram.GetSampleCount() as f64,
-            ..Default::default()
-        };
-        if limitBuckets && labels1.get("bucket").map(|s| s.as_str()).unwrap_or("") != "" {
-            buckets.entry(labels1["bucket"].clone()).or_default().push(metric);
-        } else {
-            metrics.push(metric);
         }
     }
 
@@ -282,7 +242,7 @@ pub fn getBucketTTFBMetric() -> Arc<MetricsGroupV2> {
     };
     mg.RegisterRead(|ctx: Ctx| async move {
         return getHistogramMetrics(&bucketHTTPRequestsDuration,
-            getBucketTTFBDistributionMD(), true, true).await;
+            getBucketTTFBDistributionMD(), true, true);
     });
     Arc::new(mg)
 }
@@ -294,7 +254,7 @@ pub fn getS3TTFBMetric() -> Arc<MetricsGroupV2> {
     };
     mg.RegisterRead(|ctx: Ctx| async move {
         return getHistogramMetrics(&httpRequestsDuration,
-            getS3TTFBDistributionMD(), true, true).await;
+            getS3TTFBDistributionMD(), true, true);
     });
     Arc::new(mg)
 }

@@ -4,7 +4,6 @@ use crate::prelude::*;
 use parking_lot::RwLock as PLRwLock;
 use std::sync::atomic::{AtomicI32, AtomicU64, Ordering};
 use crate::vendor::net_http as http;
-use crate::vendor::prometheus;
 use crate::internal::http as xhttp;
 use super::*;
 
@@ -59,7 +58,7 @@ impl HTTPStats {
         st.totalS3Requests.Inc(api);
 
         // Increment the prometheus http request response histogram with appropriate label
-        httpRequestsDuration.With(&prometheus::Labels::from([("api".to_string(), api.to_string())])).Observe(w.TTFB().as_secs_f64());
+        httpRequestsDuration.with_label_values(&[api]).observe(w.TTFB().as_secs_f64());
 
         let code = w.StatusCode() as i32;
 

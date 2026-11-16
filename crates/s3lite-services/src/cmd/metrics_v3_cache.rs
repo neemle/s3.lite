@@ -212,7 +212,7 @@ pub fn newCPUMetricsCache() -> Arc<cachevalue::Cache<madmin::CPUMetrics>> {
         let mut v = madmin::CPUMetrics::default();
         let types = madmin::MetricsCPU;
 
-        let m = crate::vendor::prometheus::block_on_any(collectLocalMetrics(
+        let m = s3lite_rt::block_on(collectLocalMetrics(
             types,
             &collectMetricsOpts {
                 hosts: HashSet::from([app().rt.local_node_name.read().clone()]),
@@ -242,7 +242,7 @@ pub fn newMemoryMetricsCache() -> Arc<cachevalue::Cache<madmin::MemInfo>> {
         let mut v = madmin::MemInfo::default();
         let types = madmin::MetricsMem;
 
-        let m = crate::vendor::prometheus::block_on_any(collectLocalMetrics(
+        let m = s3lite_rt::block_on(collectLocalMetrics(
             types,
             &collectMetricsOpts {
                 hosts: HashSet::from([app().rt.local_node_name.read().clone()]),

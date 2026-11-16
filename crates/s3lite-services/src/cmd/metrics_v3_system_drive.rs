@@ -118,7 +118,7 @@ pub static drivePercUtilMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
 
 pub fn getCurrentDriveIOStats() -> HashMap<String, madmin::DiskIOStats> {
     let types = madmin::MetricsDisk;
-    let driveRealtimeMetrics = crate::vendor::prometheus::block_on_any(collectLocalMetrics(
+    let driveRealtimeMetrics = s3lite_rt::block_on(collectLocalMetrics(
         types,
         &collectMetricsOpts {
             hosts: HashSet::from([app().rt.local_node_name.read().clone()]),
