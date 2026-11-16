@@ -12,6 +12,7 @@ use super::object_api_common::blockSizeV2;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use s3lite_erasure::env::{DefaultEngineHost, EngineHost};
+use s3lite_rpc_client::{DefaultRpcClientHost, RpcClientHost};
 use std::time::Duration;
 
 /// The shared handles of one object layer. Cloning shares them (every field is an `Arc`).
@@ -30,11 +31,21 @@ pub struct ObjectLayerDeps {
     /// What the erasure engine needs from its host: the drive timeout, the drive factory, the renamer and the healing
     /// tracker store (`s3lite_erasure::env::EngineHost`).
     pub engine: Arc<dyn EngineHost>,
+    /// What the inter-node clients (remote drives, lock clients) need from their host (`RpcClientHost`).
+    pub rpc: Arc<dyn RpcClientHost>,
 }
 
 /// The engine host of the running server: reads the live drive config and calls the storage adapters and the heal
 /// service (the engine cannot link them).
-pub struct RootEngineHost;
+pub struct RootEngineHost {
+    rpc: Arc<dyn RpcClientHost>,
+}
+
+impl RootEngineHost {
+    pub fn new() -> Self {
+        Self { rpc: rootRpcHost() }
+    }
+}
 
 #[async_trait::async_trait]
 impl EngineHost for RootEngineHost {
@@ -51,7 +62,7 @@ impl EngineHost for RootEngineHost {
     }
 
     fn new_storage_api(&self, endpoint: Endpoint, opts: storageOpts) -> Result<Arc<dyn StorageAPI>> {
-        newStorageAPIImpl(endpoint, opts)
+        newStorageAPIImpl(endpoint, opts, self.rpc.clone())
     }
 }
 
@@ -105,7 +116,8 @@ impl ObjectLayerDeps {
             delete_operation_timeout: app().infra.delete_operation_timeout.clone(),
             listing_operation_timeout: app().infra.listing_operation_timeout.clone(),
             byte_pool,
-            engine: Arc::new(RootEngineHost),
+            engine: Arc::new(RootEngineHost::new()),
+            rpc: rootRpcHost(),
         })
     }
 
@@ -119,6 +131,7 @@ impl ObjectLayerDeps {
             listing_operation_timeout: newListingOperationTimeout(),
             byte_pool: newShardBufferPool(256),
             engine: Arc::new(DefaultEngineHost),
+            rpc: Arc::new(DefaultRpcClientHost),
         })
     }
 }

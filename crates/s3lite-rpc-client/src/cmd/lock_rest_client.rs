@@ -121,8 +121,8 @@ impl dsync::NetLocker for lockRESTClient {
 }
 
 // Returns a lock rest client.
-pub fn newlockRESTClient(ep: Endpoint) -> lockRESTClient {
-    lockRESTClient { connection: env().lock_grid().and_then(|gm| gm.Connection(&ep.GridHost())) }
+pub fn newlockRESTClient(ep: Endpoint, host: &dyn RpcClientHost) -> lockRESTClient {
+    lockRESTClient { connection: host.lock_grid().and_then(|gm| gm.Connection(&ep.GridHost())) }
 }
 
 // Static lock handlers.

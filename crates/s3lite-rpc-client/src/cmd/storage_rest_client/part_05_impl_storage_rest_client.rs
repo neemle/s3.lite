@@ -27,7 +27,7 @@ impl storageRESTClient {
     // RenameFile - renames a file.
     pub async fn RenameFile(&self, ctx: &Ctx, srcVolume: String, srcPath: String, dstVolume: String, dstPath: String) -> Result<()> {
         let ctx: Ctx = ctx.clone();
-        let (ctx, cancel) = context_WithTimeout(&ctx, env().drive_max_timeout());
+        let (ctx, cancel) = context_WithTimeout(&ctx, self.host.drive_max_timeout());
 
         storageRenameFileRPC
             .Call(
@@ -153,16 +153,16 @@ impl storageRESTClient {
 pub use s3lite_types::reloc::misc::emptyDiskID; // moved down: shared by the local and the remote drive
 
 // Returns a storage rest client.
-pub fn newStorageRESTClient(endpoint: Endpoint, healthCheck: bool, gm: &grid::Manager) -> Result<storageRESTClient> {
+pub fn newStorageRESTClient(endpoint: Endpoint, healthCheck: bool, gm: &grid::Manager, host: Arc<dyn RpcClientHost>) -> Result<storageRESTClient> {
     let mut serverURL = url::Url::parse(&format!("{}://{}", endpoint.Scheme, endpoint.Host))?;
     // path.Join(storageRESTPrefix, endpoint.Path, storageRESTVersion)
     serverURL.set_path(&pathJoin(&[storageRESTPrefix, endpoint.Path.as_str(), storageRESTVersion]));
 
-    let transport: Arc<dyn rest::RoundTripper> = env().internode_transport().map(|t| Arc::new(xhttp::restAdapter(t)) as Arc<dyn rest::RoundTripper>).ok_or_else(|| anyhow::anyhow!("internode transport is not initialized"))?;
-    let mut restClient = rest::NewClient(&serverURL, transport.clone(), Some(Arc::from(env().cached_auth_token())));
+    let transport: Arc<dyn rest::RoundTripper> = host.internode_transport().map(|t| Arc::new(xhttp::restAdapter(t)) as Arc<dyn rest::RoundTripper>).ok_or_else(|| anyhow::anyhow!("internode transport is not initialized"))?;
+    let mut restClient = rest::NewClient(&serverURL, transport.clone(), Some(Arc::from(host.cached_auth_token())));
     if healthCheck {
         // Use a separate client to avoid recursive calls.
-        let mut healthClient = rest::NewClient(&serverURL, transport.clone(), Some(Arc::from(env().cached_auth_token())));
+        let mut healthClient = rest::NewClient(&serverURL, transport.clone(), Some(Arc::from(host.cached_auth_token())));
         healthClient.NoMetrics = true;
         let healthClient = Arc::new(healthClient);
         let timeout = restClient.HealthCheckTimeout;
@@ -199,6 +199,7 @@ pub fn newStorageRESTClient(endpoint: Endpoint, healthCheck: bool, gm: &grid::Ma
         gridConn: Arc::new(conn),
         diskID: Arc::new(RwLock::new(String::new())),
         diskInfoCache: cachevalue::New::<DiskInfo>(),
+        host,
     };
     client.SetDiskID(emptyDiskID.to_string());
     Ok(client)

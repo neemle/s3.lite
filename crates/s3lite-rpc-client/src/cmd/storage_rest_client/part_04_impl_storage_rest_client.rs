@@ -24,7 +24,7 @@ use super::*;
 impl storageRESTClient {
     pub async fn ReadVersion(&self, ctx: &Ctx, origvolume: String, volume: String, path: String, versionID: String, opts: ReadOptions) -> Result<FileInfo> {
         let ctx: Ctx = ctx.clone();
-        let (ctx, cancel) = context_WithTimeout(&ctx, env().drive_max_timeout());
+        let (ctx, cancel) = context_WithTimeout(&ctx, self.host.drive_max_timeout());
 
         // Use websocket when not reading data.
         if !opts.ReadData {
@@ -75,7 +75,7 @@ impl storageRESTClient {
     // ReadXL - reads all contents of xl.meta of a file.
     pub async fn ReadXL(&self, ctx: &Ctx, volume: String, path: String, readData: bool) -> Result<RawFileInfo> {
         let ctx: Ctx = ctx.clone();
-        let (ctx, cancel) = context_WithTimeout(&ctx, env().drive_max_timeout());
+        let (ctx, cancel) = context_WithTimeout(&ctx, self.host.drive_max_timeout());
 
         // Use websocket when not reading data.
         if !readData {
@@ -121,7 +121,7 @@ impl storageRESTClient {
     // ReadAll - reads all contents of a file.
     pub async fn ReadAll(&self, ctx: &Ctx, volume: String, path: String) -> Result<Vec<u8>> {
         let ctx: Ctx = ctx.clone();
-        let (ctx, cancel) = context_WithTimeout(&ctx, env().drive_max_timeout());
+        let (ctx, cancel) = context_WithTimeout(&ctx, self.host.drive_max_timeout());
 
         let mut gridBytes = match storageReadAllRPC
             .Call(
@@ -231,7 +231,7 @@ impl storageRESTClient {
         let mut _cancel: Option<CancelFunc> = None;
         if !deleteOpts.Immediate {
             // add deadlines for all non-immediate purges
-            let (c, cancel) = context_WithTimeout(&ctx, env().drive_max_timeout());
+            let (c, cancel) = context_WithTimeout(&ctx, self.host.drive_max_timeout());
             ctx = c;
             _cancel = Some(cancel);
         }
@@ -337,7 +337,7 @@ impl storageRESTClient {
     // RenamePart - renames multipart part file
     pub async fn RenamePart(&self, ctx: &Ctx, srcVolume: String, srcPath: String, dstVolume: String, dstPath: String, meta: Vec<u8>, skipParent: String) -> Result<()> {
         let ctx: Ctx = ctx.clone();
-        let (ctx, cancel) = context_WithTimeout(&ctx, env().drive_max_timeout());
+        let (ctx, cancel) = context_WithTimeout(&ctx, self.host.drive_max_timeout());
 
         storageRenamePartRPC
             .Call(

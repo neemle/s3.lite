@@ -57,12 +57,13 @@
 //! storage URL is `<scheme>://<host><storageRESTPrefix>/<drive path>/<storageRESTVersion>/<method>`, the peer URL `<scheme>://<host><peerRESTPath>/<method>` (prefixes: see `s3lite-rpc-proto`).
 //! The grid handler ids come from `s3lite-grid`.
 //!
-//! # Environment
+//! # Host
 //! No statics moved here. The globals of the Go clients (`globalIsTLS`, `globalInternodeTransport`, the cached node auth
-//! token, `globalDriveConfig`, `globalGrid`, `globalLockGrid`, `globalIsDistErasure`) are read through [`RpcClientEnv`];
-//! the root installs its implementation at bootstrap with [`set_env`] and tests install their own. Without an installed
-//! environment the clients behave like a node that has not started: no transport (calls fail with "internode transport is
-//! not initialized"), no grid (offline), `http`, 30 s timeout.
+//! token, `globalDriveConfig`, `globalGrid`, `globalLockGrid`, `globalIsDistErasure`) are read through [`RpcClientHost`],
+//! which the constructors of the clients take (`newStorageRESTClient`, `newPeerRESTClient`, `newPeerRestClients`,
+//! `newPeerS3Client`, `newlockRESTClient`) and the clients keep; the root passes its implementation, tests their own.
+//! With [`DefaultRpcClientHost`] the clients behave like a node that has not started: no transport (calls fail with
+//! "internode transport is not initialized"), no grid (offline), `http`, 30 s timeout.
 //!
 //! # What stays in the root crate (extension traits, call syntax unchanged)
 //! `newLockAPI` (needs the process-wide local locker), `localPeerS3Client`, `S3PeerSys` and `newPeerS3Clients` (they use the
@@ -81,7 +82,7 @@ pub mod env;
 pub mod logging;
 pub mod cmd;
 
-pub use env::{env, set_env, RpcClientEnv};
+pub use env::{DefaultRpcClientHost, RpcClientHost};
 
 pub(crate) use s3lite_gostd::vendor;
 pub(crate) use s3lite_madmin as madmin;

@@ -139,7 +139,7 @@ impl NotificationSys {
 
 // NewNotificationSys - creates new notification system object.
 pub fn NewNotificationSys(endpoints: EndpointServerPools) -> NotificationSys {
-    let (remote, all) = newPeerRestClients(&endpoints);
+    let (remote, all) = newPeerRestClients(&endpoints, rootRpcHost());
     NotificationSys {
         peerClients: remote.into_iter().map(Some).collect(),
         allPeerClients: all,

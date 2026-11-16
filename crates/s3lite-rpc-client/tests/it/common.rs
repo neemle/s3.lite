@@ -1,4 +1,4 @@
-//! Shared doubles: a fake HTTP/1.1 peer (one request per connection, `Connection: close`), the installed environment.
+//! Shared doubles: a fake HTTP/1.1 peer (one request per connection, `Connection: close`), the test host.
 #![allow(dead_code)]
 use s3lite_ctx::Ctx;
 use s3lite_grid::internal::grid::{
@@ -6,7 +6,7 @@ use s3lite_grid::internal::grid::{
 };
 use s3lite_http::internal::http::{ConnSettings, RoundTripper};
 use s3lite_rpc_client::cmd::{newStorageRESTClient, storageRESTClient};
-use s3lite_rpc_client::{set_env, RpcClientEnv};
+use s3lite_rpc_client::RpcClientHost;
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -216,14 +216,14 @@ async fn read_chunked(s: &mut TcpStream, mut raw: Vec<u8>) -> Vec<u8> {
     }
 }
 
-/// The environment the tests install: the real HTTP transport, a fixed token, the managers a test hands in.
+/// The host the tests hand to the clients: the real HTTP transport, a fixed token, the managers a test hands in.
 pub struct TestEnv {
     transport: Arc<dyn RoundTripper>,
     pub grid: Mutex<Option<Arc<Manager>>>,
     pub lock_grid: Mutex<Option<Arc<Manager>>>,
 }
 
-impl RpcClientEnv for TestEnv {
+impl RpcClientHost for TestEnv {
     fn internode_transport(&self) -> Option<Arc<dyn RoundTripper>> {
         Some(self.transport.clone())
     }
@@ -250,22 +250,22 @@ impl RpcClientEnv for TestEnv {
     }
 }
 
-/// Installs (once per test binary) and returns the test environment.
-pub fn env() -> &'static TestEnv {
-    static ENV: OnceLock<&'static TestEnv> = OnceLock::new();
+/// The test host of this test binary (created on first use; the grid managers a test registers are shared by all).
+pub fn env() -> &'static Arc<TestEnv> {
+    static ENV: OnceLock<Arc<TestEnv>> = OnceLock::new();
     ENV.get_or_init(|| {
         let transport: Arc<dyn RoundTripper> = Arc::new(ConnSettings::default().getDefaultTransport(4));
-        let e: &'static TestEnv = Box::leak(Box::new(TestEnv {
+        Arc::new(TestEnv {
             transport,
             grid: Mutex::new(None),
             lock_grid: Mutex::new(None),
-        }));
-        assert!(
-            set_env(e),
-            "no other environment may be installed before the tests' one"
-        );
-        e
+        })
     })
+}
+
+/// The test host as the clients take it.
+pub fn rpc_host() -> Arc<dyn RpcClientHost> {
+    env().clone()
 }
 
 /// Polls `f` every 20 ms until it holds or `secs` seconds passed.
@@ -311,5 +311,5 @@ pub async fn storage_client_at(host: &str, disk: &str, health_check: bool) -> st
     env();
     let remote = format!("http://{host}");
     let ep = s3lite_types::cmd::NewEndpoint(&format!("{remote}{disk}")).unwrap();
-    newStorageRESTClient(ep, health_check, &manager_for(&remote)).unwrap()
+    newStorageRESTClient(ep, health_check, &manager_for(&remote), rpc_host()).unwrap()
 }

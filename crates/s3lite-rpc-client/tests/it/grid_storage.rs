@@ -15,7 +15,7 @@ async fn pair() -> (TestGrid, storageRESTClient) {
     env();
     let g = SetupTestGrid(2).await.unwrap();
     let ep = s3lite_types::cmd::NewEndpoint(&format!("{}{DISK}", g.Hosts[1])).unwrap();
-    let c = newStorageRESTClient(ep, false, &g.Managers[0]).unwrap();
+    let c = newStorageRESTClient(ep, false, &g.Managers[0], rpc_host()).unwrap();
     g.Managers[0]
         .Connection(&g.Hosts[1])
         .unwrap()

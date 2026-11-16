@@ -50,7 +50,7 @@ impl adminAPIHandlers {
         // Keep 100k buffered channel.
         // If receiver cannot keep up with that we drop events.
         let (traceTx, mut traceCh) = mpsc::channel::<Vec<u8>>(100000);
-        let (peers, _) = newPeerRestClients(&self.app.rt.endpoints.read());
+        let (peers, _) = newPeerRestClients(&self.app.rt.endpoints.read(), rootRpcHost());
         let traceOpts2 = traceOpts.clone();
         if let Err(err) = self.app.tele.trace.SubscribeJSON(traceOpts.TraceTypes(), traceTx.clone(), ctx.to_token().clone(), crate::internal::pubsub::SubscribeJSONOpts {
             filter: Some(Arc::new(move |entry: &madmin::TraceInfo| -> bool { shouldTrace(entry, &traceOpts2) })),
@@ -129,7 +129,7 @@ impl adminAPIHandlers {
         setEventStreamHeaders(w);
 
         let (logTx, mut logCh) = mpsc::channel::<log::Info>(1000);
-        let (peers, _) = newPeerRestClients(&self.app.rt.endpoints.read());
+        let (peers, _) = newPeerRestClients(&self.app.rt.endpoints.read(), rootRpcHost());
         let (encodedTx, mut encodedCh) = mpsc::channel::<Vec<u8>>(1000 + peers.len() * 1000);
         if let Err(err) = self.app.tele.console_sys.as_ref().unwrap().Subscribe(logTx.clone(), ctx.to_token().clone(), &node, limitLines as i32, logKind, None).await {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);

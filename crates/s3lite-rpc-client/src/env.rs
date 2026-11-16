@@ -1,16 +1,15 @@
-//! Process-wide knobs of the inter-node clients (`RpcClientEnv`, hook seam of the W4 rpc-client extraction).
+//! What the inter-node clients ask of their host process (`RpcClientHost`).
 //!
 //! The Go clients read a handful of package-level variables of the server: `globalIsTLS`, `globalInternodeTransport`,
 //! the cached node auth token, `globalDriveConfig` (per-call drive timeout), the two grid managers (`globalGrid`,
 //! `globalLockGrid`), and `globalIsDistErasure`. Statics do not move into a library
-//! crate, so the clients reach them through this trait: the composition root installs one implementation at bootstrap
-//! ([`set_env`], the first install wins), tests install their own, and [`env`] answers with the defaults below when
-//! nothing is installed. Every method has a default that matches a node which has not started yet (no transport, no
-//! grid, plain HTTP, 30 s drive timeout), so a client built before bootstrap fails with an error instead of panicking.
+//! crate, so the clients reach them through this trait: the constructors of the clients take an `Arc<dyn RpcClientHost>`
+//! and the client keeps it, so there is no installer and two hosts can live in one process. [`DefaultRpcClientHost`]
+//! has the defaults of a node which has not started yet (no transport, no grid, plain HTTP, 30 s drive timeout), so a
+//! client built before bootstrap fails with an error instead of panicking.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::internal::grid;
 use crate::internal::http as xhttp;
-use once_cell::sync::OnceCell;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -18,7 +17,7 @@ use std::time::Duration;
 pub const DEFAULT_DRIVE_MAX_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// What the clients ask of their host process.
-pub trait RpcClientEnv: Send + Sync + 'static {
+pub trait RpcClientHost: Send + Sync + 'static {
     /// `globalIsTLS`: peers are reached with `https` instead of `http` (the peer REST client builds its URL from it).
     fn is_tls(&self) -> bool {
         false
@@ -55,29 +54,12 @@ pub trait RpcClientEnv: Send + Sync + 'static {
     }
 }
 
-struct DefaultRpcClientEnv;
-impl RpcClientEnv for DefaultRpcClientEnv {}
+/// The host of a node that has not started (and of library users and tests): every method is the default.
+pub struct DefaultRpcClientHost;
+impl RpcClientHost for DefaultRpcClientHost {}
 
-static RPC_CLIENT_ENV: OnceCell<&'static dyn RpcClientEnv> = OnceCell::new();
-static DEFAULT_ENV: DefaultRpcClientEnv = DefaultRpcClientEnv;
-
-/// Installs the environment of the clients; returns false (and keeps the first one) when one is already installed.
-pub fn set_env(env: &'static dyn RpcClientEnv) -> bool {
-    RPC_CLIENT_ENV.set(env).is_ok()
-}
-
-/// The installed environment, or the defaults.
-pub fn env() -> &'static dyn RpcClientEnv {
-    match RPC_CLIENT_ENV.get() {
-        Some(e) => *e,
-        None => &DEFAULT_ENV,
-    }
-}
-
-/// The REST transport of the peer clients: the installed internode transport, or one that answers every request with
-/// "internode transport is not initialized" (the Go build would dereference a nil transport here).
-pub fn internodeTransport() -> Arc<dyn crate::internal::rest::RoundTripper> {
-    match env().internode_transport() {
+pub fn internodeTransport(host: &dyn RpcClientHost) -> Arc<dyn crate::internal::rest::RoundTripper> {
+    match host.internode_transport() {
         Some(t) => Arc::new(xhttp::restAdapter(t)),
         None => Arc::new(NoTransport),
     }

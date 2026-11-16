@@ -1,7 +1,7 @@
 //! Layered `cmd` namespace of this crate (technique E3 of the workspace split plan).
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 
-use crate::env::{env, internodeTransport};
+use crate::env::{internodeTransport, RpcClientHost};
 use crate::logging::{bugLogIf, peersLogIf};
 use s3lite_ports::cmd::*;
 use s3lite_ports::ports::storage::*;

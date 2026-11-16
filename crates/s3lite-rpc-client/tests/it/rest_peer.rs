@@ -7,7 +7,7 @@ use s3lite_rpc_proto::cmd::*;
 
 fn peer(srv_host: &str) -> peerRESTClient {
     common_env();
-    newPeerRESTClient(&s3lite_kernel::domain::kernel::net::MustParseHost(srv_host), "")
+    newPeerRESTClient(&s3lite_kernel::domain::kernel::net::MustParseHost(srv_host), "", rpc_host())
 }
 
 fn common_env() {

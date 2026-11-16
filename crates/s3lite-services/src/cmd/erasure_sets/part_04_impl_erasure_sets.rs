@@ -155,7 +155,7 @@ impl erasureSets {
                         }
                     } else {
                         let _ = disk.Close(); // Close the remote storage client, re-initialize with healthchecks.
-                        disk = match newStorageRESTClient(disk.Endpoint(), true, &app().infra.grid.load_full().expect("globalGrid not initialized")) {
+                        disk = match newStorageRESTClient(disk.Endpoint(), true, &app().infra.grid.load_full().expect("globalGrid not initialized"), s.deps.rpc.clone()) {
                             Ok(d) => Arc::new(d),
                             Err(_) => continue,
                         };

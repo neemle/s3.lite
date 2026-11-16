@@ -28,6 +28,7 @@ fn client_with(conn: Option<Arc<grid::Connection>>) -> remotePeerS3Client {
         },
         pools: parking_lot::Mutex::new(Vec::new()),
         gridConn: Box::new(move || conn.clone()),
+        host: rpc_host(),
     }
 }
 

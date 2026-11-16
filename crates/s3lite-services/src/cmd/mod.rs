@@ -325,6 +325,8 @@ pub mod object_api_common;
 pub use object_api_common::*;
 pub mod object_layer_deps;
 pub use object_layer_deps::*;
+pub mod rpc_host;
+pub use rpc_host::*;
 pub mod object_api_input_checks;
 pub use object_api_input_checks::*;
 pub mod object_api_options;

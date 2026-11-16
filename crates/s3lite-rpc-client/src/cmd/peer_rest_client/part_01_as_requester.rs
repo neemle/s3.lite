@@ -42,9 +42,9 @@ pub struct peerRESTClient {
 }
 
 // Returns a peer rest client.
-pub fn newPeerRESTClient(peer: &xnet::Host, gridHost: &str) -> peerRESTClient {
+pub fn newPeerRESTClient(peer: &xnet::Host, gridHost: &str, host: Arc<dyn RpcClientHost>) -> peerRESTClient {
     let mut scheme = "http";
-    if env().is_tls() {
+    if host.is_tls() {
         scheme = "https";
     }
 
@@ -56,9 +56,9 @@ pub fn newPeerRESTClient(peer: &xnet::Host, gridHost: &str) -> peerRESTClient {
     };
 
     let restURL = ::url::Url::parse(&serverURL.String()).expect("valid peer URL");
-    let mut restClient = rest::NewClient(&restURL, internodeTransport(), Some(Arc::from(env().cached_auth_token())));
+    let mut restClient = rest::NewClient(&restURL, internodeTransport(host.as_ref()), Some(Arc::from(host.cached_auth_token())));
     // Use a separate client to avoid recursive calls.
-    let mut healthClient = rest::NewClient(&restURL, internodeTransport(), Some(Arc::from(env().cached_auth_token())));
+    let mut healthClient = rest::NewClient(&restURL, internodeTransport(host.as_ref()), Some(Arc::from(host.cached_auth_token())));
     healthClient.NoMetrics = true;
     let healthClient = Arc::new(healthClient);
 
@@ -97,7 +97,7 @@ pub fn newPeerRESTClient(peer: &xnet::Host, gridHost: &str) -> peerRESTClient {
             if gc.is_some() {
                 return gc;
             }
-            let gm = env().grid();
+            let gm = host.grid();
             if gm.is_none() {
                 return None;
             }

@@ -158,6 +158,9 @@ pub struct storageRESTClient {
     pub diskID: Arc<RwLock<String>>, // atomic.Pointer[string]
 
     pub diskInfoCache: Arc<cachevalue::Cache<DiskInfo>>,
+
+    // What the client asks of its host process (drive timeout).
+    pub host: Arc<dyn RpcClientHost>,
 }
 
 // waitForHTTPResponse will wait for responses where keepHTTPResponseAlive

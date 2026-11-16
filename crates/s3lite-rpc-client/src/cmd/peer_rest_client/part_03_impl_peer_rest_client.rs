@@ -198,8 +198,8 @@ impl peerRESTClient {
 // The two slices will point to the same clients,
 // but 'all' will contain nil entry for local client.
 // The 'all' slice will be in the same order across the cluster.
-pub fn newPeerRestClients(endpoints: &EndpointServerPools) -> (Vec<Arc<peerRESTClient>>, Vec<Option<Arc<peerRESTClient>>>) {
-    if !env().is_dist_erasure() {
+pub fn newPeerRestClients(endpoints: &EndpointServerPools, rpc: Arc<dyn RpcClientHost>) -> (Vec<Arc<peerRESTClient>>, Vec<Option<Arc<peerRESTClient>>>) {
+    if !rpc.is_dist_erasure() {
         // Only useful in distributed setups
         return (Vec::new(), Vec::new());
     }
@@ -212,7 +212,7 @@ pub fn newPeerRestClients(endpoints: &EndpointServerPools) -> (Vec<Arc<peerRESTC
             continue;
         }
         let host = host.as_ref().unwrap();
-        all[i] = Some(Arc::new(newPeerRESTClient(host, &endpoints.FindGridHostsFromPeer(Some(host)))));
+        all[i] = Some(Arc::new(newPeerRESTClient(host, &endpoints.FindGridHostsFromPeer(Some(host)), rpc.clone())));
         remote.push(all[i].clone().unwrap());
     }
     if all.len() != remote.len() + 1 {

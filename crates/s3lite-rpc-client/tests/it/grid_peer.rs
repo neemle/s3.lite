@@ -16,7 +16,7 @@ fn peer_with(conn: Option<Arc<grid::Connection>>) -> peerRESTClient {
     let url = url::Url::parse("http://127.0.0.1:9/peer-test").unwrap();
     peerRESTClient {
         host: s3lite_kernel::domain::kernel::net::MustParseHost("127.0.0.1:9"),
-        restClient: Arc::new(rest::NewClient(&url, internodeTransport(), None)),
+        restClient: Arc::new(rest::NewClient(&url, internodeTransport(&**env()), None)),
         gridHost: "http://127.0.0.1:9".into(),
         gridConn: Box::new(move || conn.clone()),
     }

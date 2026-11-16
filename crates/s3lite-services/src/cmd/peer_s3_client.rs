@@ -435,7 +435,7 @@ pub fn newPeerS3Clients(endpoints: &EndpointServerPools) -> Vec<Option<Arc<dyn p
         if node.IsLocal {
             peers.push(Some(Arc::new(localPeerS3Client { node: node.clone(), pools: parking_lot::Mutex::new(Vec::new()) })));
         } else {
-            peers.push(Some(newPeerS3Client(node.clone())));
+            peers.push(Some(newPeerS3Client(node.clone(), rootRpcHost())));
         }
         peers[i].as_ref().unwrap().SetPools(node.Pools.clone());
     }

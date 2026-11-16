@@ -3,6 +3,7 @@ use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
+use s3lite_erasure::env::EngineHost;
 use crate::vendor::errors;
 use crate::madmin;
 use crate::internal::dsync;
@@ -114,8 +115,8 @@ impl erasureSets {
 
 // Initializes a new StorageAPI from the endpoint argument, returns
 // StorageAPI and also `format` which exists on the disk.
-pub async fn connectEndpoint(endpoint: Endpoint) -> Result<(Arc<dyn StorageAPI>, formatErasureV3)> {
-    let disk = newStorageAPI(endpoint.clone(), storageOpts {
+pub async fn connectEndpoint(endpoint: Endpoint, host: &dyn EngineHost) -> Result<(Arc<dyn StorageAPI>, formatErasureV3)> {
+    let disk = host.new_storage_api(endpoint.clone(), storageOpts {
         cleanUp: false,
         healthCheck: false,
         ..Default::default()
@@ -133,7 +134,7 @@ pub async fn connectEndpoint(endpoint: Endpoint) -> Result<(Arc<dyn StorageAPI>,
     };
 
     let _ = disk.Close(); // Go ignores the returned error
-    let disk = newStorageAPI(endpoint, storageOpts {
+    let disk = host.new_storage_api(endpoint, storageOpts {
         cleanUp: true,
         healthCheck: true,
         ..Default::default()
@@ -232,7 +233,7 @@ impl erasureSets {
             let s = s.clone();
             let endpoint = endpoint.clone();
             handles.push(tokio::spawn(async move {
-                let (disk, format) = match connectEndpoint(endpoint.clone()).await {
+                let (disk, format) = match connectEndpoint(endpoint.clone(), s.deps.engine.as_ref()).await {
                     Ok(v) => v,
                     Err(err) => {
                         if endpoint.IsLocal && (s3lite_errkit::has(&err, &StorageError::UnformattedDisk) || err.chain().any(|c| c.to_string() == StorageError::UnformattedDisk.to_string())) {

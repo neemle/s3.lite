@@ -14,7 +14,7 @@ use super::*;
 impl remotePeerS3Client {
     pub async fn ListBuckets(&self, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
         let client = self;
-        let ctx = ctx.with_timeout(env().drive_max_timeout());
+        let ctx = ctx.with_timeout(self.host.drive_max_timeout());
 
         let gridConn = (client.gridConn)();
         let bi = listBucketsRPC
@@ -50,7 +50,7 @@ impl remotePeerS3Client {
 
         let mss = healBucketPeerMSS(bucket, &opts);
 
-        let ctx = ctx.with_timeout(env().drive_max_timeout());
+        let ctx = ctx.with_timeout(self.host.drive_max_timeout());
 
         let resp = healBucketRPC
             .Call(
@@ -79,7 +79,7 @@ impl remotePeerS3Client {
             (peerS3BucketDeleted.to_string(), opts.Deleted.to_string()),
         ]));
 
-        let ctx = ctx.with_timeout(env().drive_max_timeout());
+        let ctx = ctx.with_timeout(self.host.drive_max_timeout());
 
         let volInfo = headBucketRPC
             .Call(
@@ -115,7 +115,7 @@ impl remotePeerS3Client {
             (peerS3BucketForceCreate.to_string(), opts.ForceCreate.to_string()),
         ]));
 
-        let ctx = ctx.with_timeout(env().drive_max_timeout());
+        let ctx = ctx.with_timeout(self.host.drive_max_timeout());
 
         let r = makeBucketRPC
             .Call(
@@ -144,7 +144,7 @@ impl remotePeerS3Client {
             (peerS3BucketForceDelete.to_string(), opts.Force.to_string()),
         ]));
 
-        let ctx = ctx.with_timeout(env().drive_max_timeout());
+        let ctx = ctx.with_timeout(self.host.drive_max_timeout());
 
         let r = deleteBucketRPC
             .Call(
@@ -219,13 +219,15 @@ pub fn healBucketPeerMSS(bucket: &str, opts: &madmin::HealOpts) -> grid::MSS {
 
 
 // Returns a peer S3 client.
-pub fn newPeerS3Client(node: Node) -> Arc<dyn peerS3Client> {
+pub fn newPeerS3Client(node: Node, host: Arc<dyn RpcClientHost>) -> Arc<dyn peerS3Client> {
     let gridConn: Arc<arc_swap::ArcSwapOption<grid::Connection>> = Arc::new(arc_swap::ArcSwapOption::const_empty());
 
     let nodeC = node.clone();
+    let gridHost = host.clone();
     Arc::new(remotePeerS3Client {
         node,
         pools: parking_lot::Mutex::new(Vec::new()),
+        host,
         gridConn: Box::new(move || {
             let node = &nodeC;
             // Lazy initialization of grid connection.
@@ -238,7 +240,7 @@ pub fn newPeerS3Client(node: Node) -> Arc<dyn peerS3Client> {
             if gc.is_some() {
                 return gc;
             }
-            let gm = env().grid();
+            let gm = gridHost.grid();
             let gm = match gm {
                 None => return None,
                 Some(gm) => gm,

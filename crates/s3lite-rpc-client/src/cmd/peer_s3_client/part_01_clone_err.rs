@@ -27,6 +27,9 @@ pub struct remotePeerS3Client {
     // Function that returns the grid connection for this peer when initialized.
     // Will return nil if the grid connection is not initialized yet.
     pub gridConn: Box<dyn Fn() -> Option<Arc<grid::Connection>> + Send + Sync>,
+
+    // What the client asks of its host process (drive timeout, grid).
+    pub host: Arc<dyn RpcClientHost>,
 }
 
 // A peer that is marked offline.
