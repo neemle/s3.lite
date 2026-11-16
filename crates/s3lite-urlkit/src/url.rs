@@ -278,6 +278,19 @@ fn check_relative(rest: &str, via_request: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// Parses the "//authority" of `rest` into `u` and returns the path that follows it.
+fn split_authority<'a>(u: &mut URL, rest: &'a str, via_request: bool) -> Result<&'a str, String> {
+    let net_path = !u.Scheme.is_empty() || (!via_request && !rest.starts_with("///"));
+    if net_path && rest.starts_with("//") {
+        let r = &rest[2..];
+        let (authority, path) = r.split_at(r.find('/').unwrap_or(r.len()));
+        (u.User, u.Host) = parse_authority(authority)?;
+        return Ok(path);
+    }
+    u.OmitHost = !u.Scheme.is_empty() && rest.starts_with('/');
+    Ok(rest)
+}
+
 fn parse(raw: &str, via_request: bool) -> Result<URL, String> {
     if raw.bytes().any(|b| b < b' ' || b == 0x7f) {
         return Err("net/url: invalid control character in URL".to_string());
@@ -292,7 +305,7 @@ fn parse(raw: &str, via_request: bool) -> Result<URL, String> {
     }
     let (scheme, rest) = get_scheme(raw)?;
     u.Scheme = scheme.to_lowercase();
-    let mut rest = split_query(&mut u, rest);
+    let rest = split_query(&mut u, rest);
     if !rest.starts_with('/') {
         if !u.Scheme.is_empty() {
             u.Opaque = rest.to_string(); // rootless paths are opaque (RFC 3986)
@@ -300,15 +313,7 @@ fn parse(raw: &str, via_request: bool) -> Result<URL, String> {
         }
         check_relative(rest, via_request)?;
     }
-    let net_path = !u.Scheme.is_empty() || (!via_request && !rest.starts_with("///"));
-    if net_path && rest.starts_with("//") {
-        let r = &rest[2..];
-        let (authority, path) = r.split_at(r.find('/').unwrap_or(r.len()));
-        (u.User, u.Host) = parse_authority(authority)?;
-        rest = path;
-    } else if !u.Scheme.is_empty() && rest.starts_with('/') {
-        u.OmitHost = true;
-    }
+    let rest = split_authority(&mut u, rest, via_request)?;
     u.set_path(rest)?;
     Ok(u)
 }

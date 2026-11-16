@@ -5317,6 +5317,7 @@ dependencies = [
  "s3lite-testkit",
  "s3lite-time",
  "s3lite-types",
+ "s3lite-urlkit",
  "serde",
  "serde_json",
  "sha1 0.10.7",
