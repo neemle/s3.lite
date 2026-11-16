@@ -2,7 +2,7 @@
 # Live smoke suite: boots the real s3lite binary in Docker and runs aws-cli v2 / boto3 against it.
 #   scripts/smoke/run.sh build                 build the debug binary into /cargo-target/$S3LITE_TARGET_SUBDIR (default smoke)
 #   scripts/smoke/run.sh single|chunked|tls|erasure|dist|stress|admin|all   run scenarios (output in .check/smoke_out/)
-#   scripts/smoke/run.sh core|repl|pools|bitrot|restart|interop|all2       wave 2 (needs SMOKE_MC=<dir with mc [and the Go minio binary for interop]>)
+#   scripts/smoke/run.sh core|repl|pools|bitrot|restart|interop|mixed|all2      wave 2 (needs SMOKE_MC=<dir with mc [and the Go reference server binary for interop]>)
 #   scripts/smoke/run.sh clean                 remove containers, volumes and the network of the suite
 # env: S3LITE_TARGET_VOL (default silo-target-final), S3LITE_TARGET_SUBDIR (default smoke), SMOKE_PREFIX (default s3lite-smoke),
 #      SMOKE_RELEASE=1 uses the release binary, ROUNDS=<n> stress rounds, KEEP=1 keeps containers after a scenario.
@@ -172,6 +172,8 @@ scenario_repl() {
   echo "### replication: bucket replication A -> B (existing objects, deletes, metadata, target down), then site replication C <-> D"
   sm_net; SM_ENV=($KMS)
   local ra="$SMOKE_PREFIX-ra" rb="$SMOKE_PREFIX-rb" rc="$SMOKE_PREFIX-rc" rd="$SMOKE_PREFIX-rd" n
+  # existing objects and failed replications are picked up by the scanner (and the MRF queue): a short cycle keeps the waits small
+  SM_ENV=($KMS -e MINIO_SCANNER_SPEED=fastest -e MINIO_SCANNER_CYCLE=5s)
   for n in ra rb rc rd; do docker volume create "$SMOKE_PREFIX-${n}d" >/dev/null; sm_server $n -v "$SMOKE_PREFIX-${n}d:/data" -- server /data; done
   for n in ra rb rc rd; do sm_ready_api $n || { FAILED=1; return; }; done
   SM_PYENV=(-e BEP=http://$rb:9000 -e HOSTB=$rb)
@@ -271,7 +273,7 @@ sm_go_server() { # name [-v vol:/path]... -- server-args ; the Go reference bina
 }
 
 scenario_interop() {
-  echo "### interop with the Go reference (upstream minio built by go install): replication both ways, admin and S3 behaviour side by side"
+  echo "### interop with the Go reference (upstream server built by go install): replication both ways, admin and S3 behaviour side by side"
   [ -x "$SMOKE_MC/minio" ] || [ -f "$SMOKE_MC/minio" ] || { echo "SKIP interop: no $SMOKE_MC/minio (go install github.com/minio/minio@latest)"; return; }
   sm_net; SM_ENV=($KMS)
   local rs="$SMOKE_PREFIX-ir" go="$SMOKE_PREFIX-ig"
@@ -289,11 +291,29 @@ scenario_interop() {
   sm_logs ir interop_rust; sm_logs ig interop_go; sm_scan "$SMOKE_OUT/interop_rust.log" || FAILED=1
 }
 
+scenario_mixed() {
+  echo "### mixed cluster attempt: one Rust node and one Go node (upstream server from go install, not the Silo oracle binary) in ONE erasure set"
+  [ -f "$SMOKE_MC/minio" ] || { echo "SKIP mixed: no $SMOKE_MC/minio"; return; }
+  sm_net; SM_ENV=($KMS)
+  local n1="$SMOKE_PREFIX-m1" n2="$SMOKE_PREFIX-m2" args="http://$SMOKE_PREFIX-m{1...2}/data{1...2}"
+  docker volume create "$SMOKE_PREFIX-m1a" >/dev/null; docker volume create "$SMOKE_PREFIX-m1b" >/dev/null
+  docker volume create "$SMOKE_PREFIX-m2a" >/dev/null; docker volume create "$SMOKE_PREFIX-m2b" >/dev/null
+  sm_server m1 -v "$SMOKE_PREFIX-m1a:/data1" -v "$SMOKE_PREFIX-m1b:/data2" -- server "$args"
+  SM_ENV=(); sm_go_server m2 -v "$SMOKE_PREFIX-m2a:/data1" -v "$SMOKE_PREFIX-m2b:/data2" -- server "$args"
+  local i ok=0; for i in $(seq 1 60); do
+    docker run --rm --network "$SMOKE_NET" alpine wget -q -O /dev/null "http://$n1:9000/minio/health/ready" 2>/dev/null && docker run --rm --network "$SMOKE_NET" alpine wget -q -O /dev/null "http://$n2:9000/minio/health/ready" 2>/dev/null && { ok=1; break; }; sleep 2; done
+  echo "ready after $((i*2)) s: $ok"
+  sm_logs m1 mixed_rust; docker logs "$n2" > "$SMOKE_OUT/mixed_go.log" 2>&1
+  if [ $ok = 1 ]; then sm_w2 boto_cases.py "http://$n1:9000" presigned_put_get checksums > "$SMOKE_OUT/mixed_boto.txt" 2>&1; summary "mixed/boto3 via the Rust node" "$SMOKE_OUT/mixed_boto.txt"
+  else echo "RESULT-NOTE mixed cluster did not form: rust log tail:"; grep -v '^ ' "$SMOKE_OUT/mixed_rust.log" | tail -4 | cut -c1-200; echo "go log tail:"; tail -4 "$SMOKE_OUT/mixed_go.log" | cut -c1-200; fi
+  docker kill "$n1" "$n2" >/dev/null 2>&1
+}
+
 [ "${1:-}" = clean ] || sm_cleanup   # volumes of an earlier aborted run would keep their old format.json
 case "${1:-all}" in
   build) S3LITE_TARGET_VOL="$SMOKE_TARGET_VOL" S3LITE_TARGET_SUBDIR="$SMOKE_SUBDIR" scripts/dk.sh cargo build --bin s3lite ${SMOKE_RELEASE:+--release};;
   clean) sm_cleanup;;
-  core) scenario_core;; repl) scenario_repl;; pools) scenario_pools;; bitrot) scenario_bitrot;; restart) scenario_restart;; interop) scenario_interop;;
+  core) scenario_core;; repl) scenario_repl;; pools) scenario_pools;; bitrot) scenario_bitrot;; restart) scenario_restart;; interop) scenario_interop;; mixed) scenario_mixed;;
   single) scenario_single;; tls) scenario_tls;; chunked) scenario_chunked;; erasure) scenario_erasure;; dist) scenario_dist;; stress) scenario_stress;; admin) scenario_admin;;
   all2) scenario_core; scenario_repl; scenario_pools; scenario_bitrot; scenario_restart; scenario_interop;;
   all) scenario_single; scenario_chunked; scenario_tls; scenario_erasure; scenario_dist; scenario_stress; scenario_admin;;
