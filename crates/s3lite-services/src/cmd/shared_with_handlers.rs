@@ -181,6 +181,12 @@ impl<'a> From<&'a ObjectLayerDeps> for BootTrace<'a> {
     }
 }
 
+/// `bootstrapTraceMsg` over the process state, for the IAM stores that hold no state handle yet (the legacy accessor
+/// of step C).
+pub fn bootstrapTraceMsgLegacy(msg: &str) {
+    bootstrapTraceMsg(app(), msg)
+}
+
 pub fn bootstrapTraceMsg<'a>(bt: impl Into<BootTrace<'a>>, msg: &str) {
     let app = bt.into();
     let info = madmin::TraceInfo {

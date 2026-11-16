@@ -71,7 +71,7 @@ impl IAMObjectStore {
         let iamOS = self;
         let bootstrapTraceMsgFirstTime = |s: &str| {
             if firstTime {
-                bootstrapTraceMsg(app(), s);
+                bootstrapTraceMsgLegacy(s);
             }
         };
 
@@ -260,7 +260,7 @@ impl IAMObjectStore {
                 svcAccList.len(), svcAccList.len() as isize - svcUsersMap.len() as isize), &[]);
         }
 
-        bootstrapTraceMsg(app(), "loading STS account policy mapping");
+        bootstrapTraceMsgLegacy("loading STS account policy mapping");
         let stsPolicyMappingLoadStartTime = UTCNow();
         let mut stsPolicyMappingsCount: isize = 0;
         for (_, svcAcc) in svcUsersMap.iter() {
