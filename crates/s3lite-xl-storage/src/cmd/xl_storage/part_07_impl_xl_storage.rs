@@ -179,7 +179,8 @@ impl xlStorage {
         let stat = match f.metadata() {
             Ok(st) => st,
             Err(err) => {
-                let r = crate::vendor::io::ReadAllSync(&mut f);
+                let mut all = Vec::new();
+                let r = std::io::Read::read_to_end(&mut f, &mut all).map(|_| all).map_err(Error::from);
                 return match r {
                     Ok(buf) => Ok((buf, Timestamp::default())),
                     Err(e) => Err(osErrToFileErr(Some(e)).unwrap()),
@@ -201,9 +202,9 @@ impl xlStorage {
         }
 
         // Read file...
-        let r = crate::vendor::io::ReadFullSync(&mut f, &mut buf);
+        let r = std::io::Read::read_exact(&mut f, &mut buf);
 
-        if let Some(e) = osErrToFileErr(r.err()) {
+        if let Some(e) = osErrToFileErr(r.err().map(Error::from)) {
             return Err(e);
         }
         Ok((buf, modTime(&stat).UTC()))

@@ -97,71 +97,6 @@ pub async fn CopyN<W: Writer + ?Sized, R: Reader + ?Sized>(dst: &mut W, src: &mu
 
 // ---- blocking twins over std::io ----
 
-/// io.ReadFull over std::io::Read.
-pub fn ReadFullSync<R: std::io::Read + ?Sized>(r: &mut R, buf: &mut [u8]) -> Result<usize> {
-    let (n, err) = ReadFullSyncTuple(r, buf);
-    match err {
-        None => Ok(n),
-        Some(e) => Err(e),
-    }
-}
-
-pub fn ReadFullSyncTuple<R: std::io::Read + ?Sized>(r: &mut R, buf: &mut [u8]) -> (usize, Option<Error>) {
-    let mut n = 0usize;
-    let mut err: Option<Error> = None;
-    while n < buf.len() && err.is_none() {
-        match r.read(&mut buf[n..]) {
-            Ok(0) => err = Some(EOF.clone()),
-            Ok(nn) => n += nn,
-            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
-            Err(e) => err = Some(e.into()),
-        }
-    }
-    if n >= buf.len() {
-        err = None;
-    } else if n > 0 && err.as_ref().map(|e| IsEOF(e)).unwrap_or(false) {
-        err = Some(ErrUnexpectedEOF.clone());
-    }
-    (n, err)
-}
-
-/// io.ReadAll over std::io::Read.
-pub fn ReadAllSync<R: std::io::Read>(mut r: R) -> Result<Vec<u8>> {
-    let mut b = Vec::new();
-    r.read_to_end(&mut b)?;
-    Ok(b)
-}
-
-/// io.Copy over std::io.
-pub fn CopySync<W: std::io::Write + ?Sized, R: std::io::Read + ?Sized>(dst: &mut W, src: &mut R) -> Result<i64> {
-    let mut buf = vec![0u8; 32 * 1024];
-    let mut written: i64 = 0;
-    loop {
-        let nr = match src.read(&mut buf) {
-            Ok(0) => return Ok(written),
-            Ok(n) => n,
-            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
-            Err(e) => return Err(e.into()),
-        };
-        dst.write_all(&buf[..nr])?;
-        written += nr as i64;
-    }
-}
-
-/// io.CopyN over std::io.
-pub fn CopyNSync<W: std::io::Write + ?Sized, R: std::io::Read + ?Sized>(dst: &mut W, src: &mut R, n: i64) -> (i64, Option<Error>) {
-    let mut lr = std::io::Read::take(&mut *src, n.max(0) as u64);
-    let written = match CopySync(dst, &mut lr) {
-        Ok(w) => w,
-        Err(e) => return (0, Some(e)),
-    };
-    if written == n {
-        (n, None)
-    } else {
-        (written, Some(EOF.clone()))
-    }
-}
-
 // ---------------------------------------------------------------------------------------------
 // LimitReader
 // ---------------------------------------------------------------------------------------------
@@ -212,45 +147,8 @@ impl<R: std::io::Read> std::io::Read for LimitedReader<R> {
 }
 
 // ---------------------------------------------------------------------------------------------
-// MultiWriter / NopCloser
+// NopCloser
 // ---------------------------------------------------------------------------------------------
-
-/// io.MultiWriter (two writers; nest for more).
-pub struct MultiWriterT<A, B>(pub A, pub B);
-
-pub fn MultiWriter<A, B>(a: A, b: B) -> MultiWriterT<A, B> {
-    MultiWriterT(a, b)
-}
-
-#[async_trait]
-impl<A: Writer + 'static, B: Writer + 'static> Writer for MultiWriterT<A, B> {
-    async fn Write(&mut self, p: &[u8]) -> Result<usize> {
-        let n = self.0.Write(p).await?;
-        if n != p.len() {
-            return Err(ErrShortWrite.clone());
-        }
-        let n = self.1.Write(p).await?;
-        if n != p.len() {
-            return Err(ErrShortWrite.clone());
-        }
-        Ok(p.len())
-    }
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
-        self
-    }
-}
-
-impl<A: std::io::Write, B: std::io::Write> std::io::Write for MultiWriterT<A, B> {
-    fn write(&mut self, p: &[u8]) -> std::io::Result<usize> {
-        self.0.write_all(p)?;
-        self.1.write_all(p)?;
-        Ok(p.len())
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        self.0.flush()?;
-        self.1.flush()
-    }
-}
 
 /// io.NopCloser
 pub struct NopCloserT<R>(pub R);

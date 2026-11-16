@@ -212,7 +212,10 @@ impl adminAPIHandlers {
             Some(o) => o,
         };
 
-        let buf = match io::ReadAllSync(xioutil::HardLimitReader(Box::new(r.Body.clone()), units::MIB * 4)) {
+        let mut body = xioutil::HardLimitReader(Box::new(r.Body.clone()), units::MIB * 4);
+        let mut all = Vec::new();
+        let read = std::io::Read::read_to_end(&mut body, &mut all).map(|_| all).map_err(Error::from);
+        let buf = match read {
             Ok(buf) => buf,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAPIError(&ctx, &err), &r.URL);

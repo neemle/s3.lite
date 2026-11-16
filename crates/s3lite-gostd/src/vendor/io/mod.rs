@@ -8,8 +8,8 @@
 //! * End of stream is `Err(io::EOF)` (Go-like); helpers also accept `Ok(0)` as EOF so std-backed readers work.
 //! * Sentinels are `SentinelErr` statics: `&io::EOF`, `&*io::EOF` and `io::EOF.clone()` all work.
 //!   (simdj calls `io::EOF()` -- impossible next to the static; that call site must become `io::EOF.clone()`.)
-//! * `Copy` / `CopyN` / `CopyBuffer` / `ReadFull` / `ReadAll` are async; blocking twins carry a `Sync` suffix
-//!   (`CopySync`, `CopyNSync`, `ReadFullSync`, `ReadAllSync`) for `std::io::{Read,Write}` callers (xl_storage, peer_rest_server...).
+//! * `Copy` / `CopyN` / `CopyBuffer` / `ReadFull` / `ReadAll` are async; `std::io::{Read,Write}` callers use
+//!   `read_exact` / `read_to_end` / `io::copy` directly.
 //!   `CopyN` returns `(i64, Option<Error>)`, `ReadFull` returns `Result<usize>` (`ReadFullTuple` gives `(usize, Option<Error>)`).
 //! * Bare `io::Reader` used as a *type* (object_api_utils) is not expressible next to the trait; use `Box<dyn io::Reader>`.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]

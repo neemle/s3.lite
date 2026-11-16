@@ -65,7 +65,6 @@ pub static EOF: SentinelErr = SentinelErr::new("EOF");
 pub static ErrUnexpectedEOF: SentinelErr = SentinelErr::new("unexpected EOF");
 pub static ErrShortWrite: SentinelErr = SentinelErr::new("short write");
 pub static ErrShortBuffer: SentinelErr = SentinelErr::new("short buffer");
-pub static ErrNoProgress: SentinelErr = SentinelErr::new("multiple Read calls return no data or error");
 pub static ErrClosedPipe: SentinelErr = SentinelErr::new("io: read/write on closed pipe");
 
 /// errors.Is(err, io.EOF)
@@ -297,28 +296,6 @@ impl Writer for Vec<u8> {
 impl Closer for Box<dyn Closer> {
     async fn Close(&mut self) -> Result<()> {
         (**self).Close().await
-    }
-}
-
-/// Adapter: any `std::io::Write` as an `io::Writer`.
-pub struct StdWriter<W>(pub W);
-
-#[async_trait]
-impl<W: std::io::Write + Send + 'static> Writer for StdWriter<W> {
-    async fn Write(&mut self, p: &[u8]) -> Result<usize> {
-        Ok(self.0.write(p)?)
-    }
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
-        self
-    }
-}
-
-impl<W: std::io::Write> std::io::Write for StdWriter<W> {
-    fn write(&mut self, p: &[u8]) -> std::io::Result<usize> {
-        self.0.write(p)
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        self.0.flush()
     }
 }
 

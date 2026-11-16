@@ -37,24 +37,6 @@ impl<R: ReaderAt> Reader for SectionReader<R> {
 }
 
 // ---------------------------------------------------------------------------------------------
-// CloneReader
-// ---------------------------------------------------------------------------------------------
-
-/// CloneReader returns a reader sharing the underlying stream of `r`.
-// TODO(port): Go semantics (`io.Reader` interface values alias the same stream) need a shared reader handle.
-pub fn CloneReader<T: ?Sized>(r: &T) -> Box<dyn Reader> {
-    // A borrowed reader cannot be aliased in Rust: the returned reader reports that on every Read instead of panicking.
-    struct unsupportedClone;
-    #[async_trait::async_trait]
-    impl Reader for unsupportedClone {
-        async fn Read(&mut self, _p: &mut [u8]) -> Result<usize> {
-            Err(anyhow!("io::CloneReader: sharing the underlying reader is not supported"))
-        }
-    }
-    Box::new(unsupportedClone)
-}
-
-// ---------------------------------------------------------------------------------------------
 // Pipe
 // ---------------------------------------------------------------------------------------------
 
