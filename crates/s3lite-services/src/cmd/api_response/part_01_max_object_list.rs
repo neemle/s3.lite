@@ -10,8 +10,8 @@ use crate::internal::hash;
 use crate::internal::http as xhttp;
 use crate::internal::logger;
 use crate::pkg::policy;
-use crate::vendor::xml as xml;
-use crate::vendor::xxml;
+use s3lite_xmlio as xml;
+use s3lite_xmlio as xxml;
 use super::*;
 
 pub const maxObjectList: i64 = 1000; // Limit number of objects in a listObjectsResponse/listObjectsVersionsResponse.

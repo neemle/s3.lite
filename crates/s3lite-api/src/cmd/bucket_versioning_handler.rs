@@ -11,7 +11,7 @@ use crate::pkg::policy;
 use crate::domain::kernel::units;
 use crate::vendor::mux;
 use crate::vendor::net_http::{Request, StatusBadRequest};
-use crate::vendor::xml; // encoding/xml
+use s3lite_xmlio as xml; // encoding/xml
 
 
 // Maximum size of bucket versioning configuration payload sent to the PutBucketVersioningHandler.
@@ -82,7 +82,7 @@ impl objectAPIHandlers {
             }
         }
 
-        let configData = match xml::Marshal(&v) {
+        let configData = match xml::marshal(&v) {
             Ok(d) => d,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -150,7 +150,7 @@ impl objectAPIHandlers {
             }
         };
 
-        let configData = match xml::Marshal(&config) {
+        let configData = match xml::marshal(&config) {
             Ok(d) => d,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);

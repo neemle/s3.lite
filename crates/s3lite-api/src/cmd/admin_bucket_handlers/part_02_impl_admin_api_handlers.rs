@@ -7,7 +7,7 @@ use base64::Engine as _;
 use tokio::sync::mpsc;
 use crate::vendor::errors;
 use crate::vendor::net_http::Request;
-use crate::vendor::xml;
+use s3lite_xmlio as xml;
 use crate::vendor::klauspost_zip as zip;
 use crate::kms_go::kes;
 use crate::madmin;
@@ -125,7 +125,7 @@ impl adminAPIHandlers {
                                 return;
                             }
                         };
-                        let configData = match xml::Marshal(&config) {
+                        let configData = match xml::marshal(&config) {
                             Ok(d) => d,
                             Err(err) => {
                                 writeErrorResponse(&ctx, w, exportError(&ctx, err, cfgFile, &bucket), &r.URL);
@@ -146,7 +146,7 @@ impl adminAPIHandlers {
                                 return;
                             }
                         };
-                        let configData = match xml::Marshal(&config) {
+                        let configData = match xml::marshal(&config) {
                             Ok(d) => d,
                             Err(err) => {
                                 writeErrorResponse(&ctx, w, exportError(&ctx, err, cfgFile, &bucket), &r.URL);
@@ -186,7 +186,7 @@ impl adminAPIHandlers {
                                 return;
                             }
                         };
-                        let configData = match xml::Marshal(&config) {
+                        let configData = match xml::marshal(&config) {
                             Ok(d) => d,
                             Err(err) => {
                                 writeErrorResponse(&ctx, w, exportError(&ctx, err, cfgFile, &bucket), &r.URL);
@@ -206,7 +206,7 @@ impl adminAPIHandlers {
                                 return;
                             }
                         };
-                        let configData = match xml::Marshal(&config) {
+                        let configData = match xml::marshal(&config) {
                             Ok(d) => d,
                             Err(err) => {
                                 writeErrorResponse(&ctx, w, exportError(&ctx, err, cfgFile, &bucket), &r.URL);
@@ -243,7 +243,7 @@ impl adminAPIHandlers {
                             }
                         };
 
-                        let configData = match xml::Marshal(&config) {
+                        let configData = match xml::marshal(&config) {
                             Ok(d) => d,
                             Err(err) => {
                                 writeErrorResponse(&ctx, w, exportError(&ctx, err, cfgFile, &bucket), &r.URL);
@@ -264,7 +264,7 @@ impl adminAPIHandlers {
                         if config.Status != versioning::Enabled && config.Status != versioning::Suspended {
                             continue;
                         }
-                        let configData = match xml::Marshal(&config) {
+                        let configData = match xml::marshal(&config) {
                             Ok(d) => d,
                             Err(err) => {
                                 writeErrorResponse(&ctx, w, exportError(&ctx, err, cfgFile, &bucket), &r.URL);
@@ -284,7 +284,7 @@ impl adminAPIHandlers {
                                 return;
                             }
                         };
-                        let configData = match xml::Marshal(&config) {
+                        let configData = match xml::marshal(&config) {
                             Ok(d) => d,
                             Err(err) => {
                                 writeErrorResponse(&ctx, w, exportError(&ctx, err, cfgFile, &bucket), &r.URL);
@@ -305,7 +305,7 @@ impl adminAPIHandlers {
                                 return;
                             }
                         };
-                        let configData = match xml::Marshal(&config) {
+                        let configData = match xml::marshal(&config) {
                             Ok(d) => d,
                             Err(err) => {
                                 writeErrorResponse(&ctx, w, exportError(&ctx, err, cfgFile, &bucket), &r.URL);

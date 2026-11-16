@@ -10,7 +10,7 @@
 //! is the out-parameter form.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
-use super::xml::ByteSink;
+use super::bytesink::ByteSink;
 mod wire;
 use wire::{decode_value, encode_value, Decoder as GoDecoder, Encoder as GoEncoder};
 use serde::de::DeserializeOwned;

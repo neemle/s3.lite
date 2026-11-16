@@ -5,7 +5,8 @@ use crate::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
-use s3lite_gostd::vendor::{io, net_http as http, xml};
+use s3lite_gostd::vendor::{io, net_http as http};
+use s3lite_xmlio as xml;
 use s3lite_kernel::domain::kernel::amztime;
 use s3lite_bucket_rules::internal::bucket::{encryption as sse, lifecycle};
 use s3lite_http::internal::http as xhttp;
@@ -134,16 +135,6 @@ impl SelectParameters {
 pub static selectParamsXMLName: &str = "SelectParameters";
 
 impl SelectParameters {
-    // UnmarshalXML - decodes XML data.
-    pub fn UnmarshalXML(&mut self, d: &mut xml::Decoder, start: xml::StartElement) -> Result<()> {
-        let mut start = start;
-        // Essentially the same as S3Select barring the xml name.
-        if start.Name.Local == selectParamsXMLName {
-            start.Name = xml::Name { Space: "".to_string(), Local: "SelectRequest".to_string() };
-        }
-        let sel = Arc::get_mut(&mut self.S3Select).ok_or_else(|| anyhow!("SelectParameters is shared"))?;
-        return sel.UnmarshalXML(d, &mut start);
-    }
 }
 
 // RestoreObjectRequest - xml to restore a transitioned object
@@ -173,9 +164,9 @@ pub const maxRestoreObjectRequestSize: i64 = 2 << 20;
 
 // parseRestoreRequest parses RestoreObjectRequest from xml
 pub fn parseRestoreRequest(reader: impl std::io::Read) -> Result<RestoreObjectRequest> {
-    let mut req = RestoreObjectRequest::default();
-    xml::NewDecoder(std::io::Read::take(reader, maxRestoreObjectRequestSize as u64)).Decode(&mut req)?;
-    Ok(req)
+    let mut raw = Vec::new();
+    std::io::Read::read_to_end(&mut std::io::Read::take(reader, maxRestoreObjectRequestSize as u64), &mut raw)?;
+    xml::decode_first(&raw)
 }
 
 // restoreObjStatus represents a restore-object's status. It can be either

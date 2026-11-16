@@ -7,7 +7,7 @@ use base64::Engine as _;
 use tokio::sync::mpsc;
 use crate::vendor::errors;
 use crate::vendor::net_http::Request;
-use crate::vendor::xml;
+use s3lite_xmlio as xml;
 use crate::vendor::klauspost_zip as zip;
 use crate::kms_go::kes;
 use crate::madmin;
@@ -115,7 +115,7 @@ impl adminAPIHandlers {
                     }
                 };
 
-                let configData = match xml::Marshal(&config) {
+                let configData = match xml::marshal(&config) {
                     Ok(d) => d,
                     Err(err) => {
                         rpt.SetStatus(bucket, fileName, Some(&err));
@@ -197,7 +197,7 @@ impl adminAPIHandlers {
                     continue;
                 }
 
-                let configData = match xml::Marshal(&v) {
+                let configData = match xml::marshal(&v) {
                     Ok(d) => d,
                     Err(err) => {
                         rpt.SetStatus(bucket, fileName, Some(&anyhow!("{} ({})", errorCodes[&ErrMalformedXML].Description, err)));
@@ -256,7 +256,7 @@ impl adminAPIHandlers {
                         }
                     };
 
-                    let configData = match xml::Marshal(&config) {
+                    let configData = match xml::marshal(&config) {
                         Ok(d) => d,
                         Err(err) => {
                             rpt.SetStatus(bucket, fileName, Some(&err));
@@ -382,7 +382,7 @@ impl adminAPIHandlers {
                         }
                     }
 
-                    let configData = match xml::Marshal(&encConfig) {
+                    let configData = match xml::marshal(&encConfig) {
                         Ok(d) => d,
                         Err(err) => {
                             rpt.SetStatus(bucket, fileName, Some(&err));
@@ -404,7 +404,7 @@ impl adminAPIHandlers {
                         }
                     };
 
-                    let configData = match xml::Marshal(&tags) {
+                    let configData = match xml::marshal(&tags) {
                         Ok(d) => d,
                         Err(err) => {
                             rpt.SetStatus(bucket, fileName, Some(&err));

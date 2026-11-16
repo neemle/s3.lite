@@ -176,17 +176,6 @@ pub(super) fn stashS3Error(err: Error) -> String {
 }
 
 impl CompressionType {
-    /// UnmarshalXML - decodes XML data.
-    pub fn UnmarshalXML(&mut self, d: &mut crate::vendor::xml::Decoder, start: &crate::vendor::xml::StartElement) -> Result<()> {
-        let mut s = String::new();
-        if let Err(err) = d.DecodeElement(&mut s, start) {
-            return Err(errMalformedXML(Some(err)).into());
-        }
-
-        *self = CompressionType::fromString(&s)?;
-        Ok(())
-    }
-
     pub(super) fn fromString(s: &str) -> Result<CompressionType> {
         let upper = s.to_uppercase();
         let mut parsedType = CompressionType("");
@@ -252,17 +241,6 @@ impl InputSerialization {
     /// IsEmpty - returns whether input serialization is empty or not.
     pub fn IsEmpty(&self) -> bool {
         !self.unmarshaled
-    }
-
-    /// UnmarshalXML - decodes XML data.
-    pub fn UnmarshalXML(&mut self, d: &mut crate::vendor::xml::Decoder, start: &crate::vendor::xml::StartElement) -> Result<()> {
-        // Make subtype to avoid recursive UnmarshalXML().
-        let mut parsedInput = subInputSerialization::default();
-        if let Err(err) = d.DecodeElement(&mut parsedInput, start) {
-            return Err(errMalformedXML(Some(err)).into());
-        }
-
-        self.fromSub(parsedInput)
     }
 
     pub(super) fn fromSub(&mut self, mut parsedInput: subInputSerialization) -> Result<()> {
@@ -341,17 +319,6 @@ impl OutputSerialization {
     /// IsEmpty - returns whether output serialization is empty or not.
     pub fn IsEmpty(&self) -> bool {
         !self.unmarshaled
-    }
-
-    /// UnmarshalXML - decodes XML data.
-    pub fn UnmarshalXML(&mut self, d: &mut crate::vendor::xml::Decoder, start: &crate::vendor::xml::StartElement) -> Result<()> {
-        // Make subtype to avoid recursive UnmarshalXML().
-        let mut parsedOutput = subOutputSerialization::default();
-        if let Err(err) = d.DecodeElement(&mut parsedOutput, start) {
-            return Err(errMalformedXML(Some(err)).into());
-        }
-
-        self.fromSub(parsedOutput)
     }
 
     pub(super) fn fromSub(&mut self, mut parsedOutput: subOutputSerialization) -> Result<()> {

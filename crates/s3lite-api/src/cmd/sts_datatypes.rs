@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::internal::auth;
 // TODO(port): encoding/xml.Name placeholder (root element name/namespace is applied at encode time)
-use crate::vendor::xml;
+use s3lite_xmlio as xml;
 
 
 // auth.Credentials carries `xml:"AccessKeyId"`, `xml:"SecretAccessKey"`, `xml:"SessionToken"`, `xml:"Expiration"`

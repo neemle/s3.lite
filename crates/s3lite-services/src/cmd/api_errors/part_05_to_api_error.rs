@@ -21,7 +21,7 @@ use crate::s3_client::pkg::tags;
 use crate::pkg::policy;
 use crate::vendor::azcore;
 use s3lite_ctx::Ctx;
-use crate::vendor::xml as xml;
+use s3lite_xmlio as xml;
 use crate::vendor::errors;
 use crate::vendor::googleapi;
 use crate::vendor::net_http as http;

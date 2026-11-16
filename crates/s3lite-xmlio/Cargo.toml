@@ -1,0 +1,16 @@
+[package]
+name = "s3lite-xmlio"
+description = "S3 XML bytes: quick-xml serde output rewritten to the Go encoding/xml byte form, plus the read side helpers; rank R0"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+anyhow = { workspace = true }
+serde = { workspace = true }
+quick-xml = { workspace = true, features = ["serialize"] }
+
+[lints]
+workspace = true

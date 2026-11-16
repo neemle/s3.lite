@@ -27,7 +27,7 @@ use crate::pkg::net as xnet;
 use crate::vendor::errors;
 use crate::domain::kernel::units;
 use crate::vendor::net_http as http;
-use crate::vendor::xml;
+use s3lite_xmlio as xml;
 use super::*;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
@@ -272,12 +272,6 @@ pub fn cloneMSS(v: &HashMap<String, String>) -> HashMap<String, String> {
 pub const httpScheme: &str = "http";
 pub const httpsScheme: &str = "https";
 
-// nopCharsetConverter is a dummy charset convert which just copies input to output,
-// it is used to ignore custom encoding charset in S3 XML body.
-pub fn nopCharsetConverter<R>(label: &str, input: R) -> Result<R> {
-    Ok(input)
-}
-
 // xmlDecoder provide decoded value in xml.
 pub fn xmlDecoder<R: Read, T: serde::de::DeserializeOwned>(body: &mut R, v: &mut T, size: i64) -> Result<()> {
     let lbody: Box<dyn Read + '_> = if size > 0 {
@@ -285,21 +279,19 @@ pub fn xmlDecoder<R: Read, T: serde::de::DeserializeOwned>(body: &mut R, v: &mut
     } else {
         Box::new(body)
     };
-    let mut d = xml::NewDecoder(lbody);
-    // Ignore any encoding set in the XML body
-    d.CharsetReader = Some(Box::new(|label: &str, input: Box<dyn Read>| nopCharsetConverter(label, input)));
-    let err = d.Decode(v);
-    match err {
-        Err(err) => {
-            if s3lite_errkit::is_stream_end(&err) {
-                return Err(Error::new(xml::SyntaxError {
-                    Line: 0,
-                    Msg: err.to_string(),
-                }));
-            }
-            Err(err)
+    let mut lbody = lbody;
+    let mut raw = Vec::new();
+    lbody.read_to_end(&mut raw)?;
+    // The encoding named in the XML declaration is ignored (the body is read as UTF-8).
+    match xml::decode_first(&raw) {
+        Err(err) if s3lite_errkit::is_stream_end(&err) => {
+            Err(Error::new(xml::SyntaxError { line: 0, msg: err.to_string() }))
         }
-        Ok(()) => Ok(()),
+        Err(err) => Err(err),
+        Ok(decoded) => {
+            *v = decoded;
+            Ok(())
+        }
     }
 }
 
@@ -312,18 +304,9 @@ pub fn xmlDecoderRoot<R: Read, T: serde::de::DeserializeOwned>(body: &mut R, v: 
     } else {
         body.read_to_end(&mut raw)?;
     }
-    let mut d = xml::NewDecoder(std::io::Cursor::new(raw.clone()));
-    loop {
-        match d.Token() {
-            Ok(xml::Token::StartElement(se)) => {
-                if se.Name.Local != root {
-                    return Err(anyhow!("expected element type <{}> but have <{}>", root, se.Name.Local));
-                }
-                break;
-            }
-            Ok(_) => {}
-            Err(_) => break, // EOF or a syntax error: reported by the decoder below
-        }
+    // No root element or a syntax error before it: reported by the decoder below
+    if let Some(name) = xml::root_name(&raw).filter(|name| name != root) {
+        return Err(anyhow!("expected element type <{}> but have <{}>", root, name));
     }
     xmlDecoder(&mut std::io::Cursor::new(raw), v, 0)
 }

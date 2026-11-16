@@ -11,7 +11,7 @@ use crate::internal::http as xhttp;
 use crate::internal::logger;
 use crate::pkg::policy;
 use s3lite_ctx::Ctx;
-use crate::vendor::xml as xml;
+use s3lite_xmlio as xml;
 use crate::vendor::net_http as http;
 use crate::vendor::net_url as url;
 use crate::domain::kernel::pathx;

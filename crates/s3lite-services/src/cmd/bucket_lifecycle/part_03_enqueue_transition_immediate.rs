@@ -6,7 +6,7 @@ use std::any::Any;
 use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
 use tokio::sync::mpsc;
 use s3lite_ctx::Ctx;
-use crate::vendor::xml;
+use s3lite_xmlio as xml;
 use crate::vendor::io;
 use crate::vendor::net_http as http;
 use xxhash_rust::xxh3::xxh3_64;

@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use s3lite_kernel::domain::kernel::gojson;
-use crate::vendor::xml;
+use s3lite_xmlio as xml;
 use crate::vendor::io;
 use crate::vendor::mux;
 use crate::vendor::net_http as http;
@@ -89,7 +89,7 @@ impl objectAPIHandlers {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }
-        let configData = match xml::Marshal(&replicationConfig) {
+        let configData = match xml::marshal(&replicationConfig) {
             Ok(d) => d,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -142,7 +142,7 @@ impl objectAPIHandlers {
                 return;
             }
         };
-        let configData = match xml::Marshal(&*config) {
+        let configData = match xml::marshal(&*config) {
             Ok(d) => d,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);

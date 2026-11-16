@@ -8,7 +8,7 @@
 use crate::prelude::*;
 use once_cell::sync::Lazy;
 use s3lite_gostd::vendor::net_http as http;
-use s3lite_gostd::vendor::xml;
+use s3lite_xmlio as xml;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 

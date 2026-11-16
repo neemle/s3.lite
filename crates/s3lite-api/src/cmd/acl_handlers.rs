@@ -6,7 +6,7 @@ use crate::internal::http as xhttp;
 use crate::internal::logger;
 use crate::vendor::mux;
 use crate::vendor::net_http::Request; // net/http (http.Request); w is `&mut dyn xhttp::ResponseWriter`
-use crate::vendor::xml; // encoding/xml
+use s3lite_xmlio as xml; // encoding/xml
 use crate::pkg::policy;
 
 // Data types used for returning dummy access control
@@ -95,7 +95,7 @@ impl objectAPIHandlers {
             let mut acl = accessControlPolicy::default();
             if let Err(err) = xmlDecoder(&mut r.Body, &mut acl, r.ContentLength) {
                 if let Some(terr) = s3lite_errkit::find::<_, xml::SyntaxError>(&err) {
-                    if terr.Msg == "EOF" {
+                    if terr.msg == "EOF" {
                         writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrMalformedXML),
                             &r.URL);
                         return;
@@ -167,7 +167,7 @@ impl objectAPIHandlers {
             Permission: "FULL_CONTROL".to_string(),
         });
 
-        match xml::Marshal(&acl) {
+        match xml::marshal(&acl) {
             Ok(b) => {
                 // Go's net/http adds these two for a handler that writes a small body without setting them
                 w.Header().Set("Content-Type", "text/plain; charset=utf-8");
@@ -299,7 +299,7 @@ impl objectAPIHandlers {
             },
             Permission: "FULL_CONTROL".to_string(),
         });
-        match xml::Marshal(&acl) {
+        match xml::marshal(&acl) {
             Ok(b) => {
                 w.Header().Set("Content-Type", "text/plain; charset=utf-8");
                 w.Header().Set("Content-Length", &b.len().to_string());

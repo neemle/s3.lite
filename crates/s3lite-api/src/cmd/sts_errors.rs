@@ -14,7 +14,7 @@ use crate::internal::http as xhttp;
 use crate::internal::logger;
 // TODO(port): net/http, encoding/xml placeholders
 use crate::vendor::net_http as nethttp;
-use crate::vendor::xml;
+use s3lite_xmlio as xml;
 
 // writeSTSErrorResponse writes error headers
 pub fn writeSTSErrorResponse(ctx: &Ctx, w: &mut dyn nethttp::ResponseWriter, errCode: STSErrorCode, err: Option<&anyhow::Error>) {

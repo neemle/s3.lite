@@ -4,7 +4,7 @@ use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
 use s3lite_ctx::Ctx;
-use crate::vendor::xml;
+use s3lite_xmlio as xml;
 use s3lite_kernel::domain::kernel::gojson;
 use crate::vendor::errors;
 use crate::domain::kernel::pathx;
@@ -36,11 +36,7 @@ impl BucketMetadata {
         }
 
         if b.NotificationConfigXML.len() != 0 {
-            let mut nc: event::Config = match &b.notificationConfig {
-                Some(c) => (**c).clone(),
-                None => event::Config::default(),
-            };
-            xml::Unmarshal(&b.NotificationConfigXML, &mut nc)?;
+            let nc: event::Config = xml::unmarshal(&b.NotificationConfigXML)?;
             b.notificationConfig = Some(Arc::new(nc));
         }
 
@@ -55,7 +51,7 @@ impl BucketMetadata {
             // Rust builds before DOS-83 wrote the root element as <BucketSSEConfig>, which Go cannot load (rollback):
             // normalise the in-memory bytes so that the next metadata save writes <ServerSideEncryptionConfiguration>.
             if b.EncryptionConfigXML.starts_with(b"<BucketSSEConfig") {
-                if let Ok(fixed) = xml::Marshal(&sseConfig) {
+                if let Ok(fixed) = xml::marshal(&sseConfig) {
                     b.EncryptionConfigXML = fixed;
                 }
             }

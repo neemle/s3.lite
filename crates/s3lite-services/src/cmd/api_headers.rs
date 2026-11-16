@@ -7,11 +7,11 @@ use crate::prelude::*;
 use crate::internal::crypto;
 use crate::internal::http as xhttp;
 use crate::s3_client::pkg::tags;
-use crate::vendor::xxml;
+use s3lite_xmlio as xxml;
 use crate::vendor::mime;
 use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
-use crate::vendor::xml as xml;
+use s3lite_xmlio as xml;
 use chrono::{DateTime, Utc};
 
 // Returns a hexadecimal representation of time at the
@@ -47,9 +47,9 @@ pub fn setCommonHeaders(w: &mut dyn xhttp::ResponseWriter) {
 // Encodes the response headers into XML format.
 pub fn encodeResponse<T: Serialize>(response: &T) -> Vec<u8> {
     let mut buf: Vec<u8> = Vec::new();
-    buf.extend_from_slice(xml::Header.as_bytes());
+    buf.extend_from_slice(xml::HEADER.as_bytes());
     // xml.NewEncoder(&buf).Encode(response); xml::Marshal writes Go's byte form (vendor/xml/part_03_go_style.rs)
-    match xml::Marshal(response) {
+    match xml::marshal(response) {
         Ok(b) => buf.extend_from_slice(addS3XMLNS(&String::from_utf8_lossy(&b)).as_bytes()),
         Err(err) => {
             bugLogIf(&GlobalContext, err, &[]);
@@ -98,9 +98,9 @@ pub(crate) fn addS3XMLNS(s: &str) -> std::borrow::Cow<'_, str> {
 // this in other places.
 pub fn encodeResponseList<T: Serialize>(response: &T) -> Vec<u8> {
     let mut buf: Vec<u8> = Vec::new();
-    buf.extend_from_slice(xxml::Header.as_bytes());
+    buf.extend_from_slice(xxml::HEADER.as_bytes());
     // TODO(port): xxml.NewEncoder (xml encoder tolerating control chars)
-    match xxml::Marshal(response) {
+    match xxml::marshal_lenient(response) {
         Ok(b) => buf.extend_from_slice(addS3XMLNS(&String::from_utf8_lossy(&b)).as_bytes()),
         Err(err) => {
             bugLogIf(&GlobalContext, err, &[]);

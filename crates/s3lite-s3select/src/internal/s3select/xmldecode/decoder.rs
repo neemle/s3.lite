@@ -65,7 +65,7 @@ impl From<XmlErr> for anyhow::Error {
         match e {
             // io.EOF: errors.Is(err, io.EOF) compares the text
             XmlErr::Eof => anyhow::anyhow!("EOF"),
-            XmlErr::Syntax { msg, line } => anyhow::Error::new(crate::vendor::xml::SyntaxError { Msg: msg, Line: line }),
+            XmlErr::Syntax { msg, line } => anyhow::Error::new(s3lite_xmlio::SyntaxError { msg, line }),
             XmlErr::Other(m) => anyhow::anyhow!("{}", m),
         }
     }

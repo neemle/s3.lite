@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use base64::Engine as _;
-use crate::vendor::xml;
+use s3lite_xmlio as xml;
 use crate::vendor::io;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
@@ -70,7 +70,7 @@ impl objectAPIHandlers {
             }
         };
 
-        let configData = match xml::Marshal(&tags) {
+        let configData = match xml::marshal(&tags) {
             Ok(d) => d,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -135,7 +135,7 @@ impl objectAPIHandlers {
             }
         };
 
-        let configData = match xml::Marshal(&config) {
+        let configData = match xml::marshal(&config) {
             Ok(d) => d,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);

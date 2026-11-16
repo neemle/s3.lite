@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 use base64::Engine as _;
-use crate::vendor::xml; // encoding/xml
+use s3lite_xmlio as xml; // encoding/xml
 use crate::vendor::io;
 use crate::vendor::errors;
 use crate::kms_go::kes;
@@ -81,7 +81,7 @@ impl objectAPIHandlers {
             }
         }
 
-        let configData = match xml::Marshal(&encConfig) {
+        let configData = match xml::marshal(&encConfig) {
             Ok(d) => d,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -151,7 +151,7 @@ impl objectAPIHandlers {
             }
         };
 
-        let configData = match xml::Marshal(&config) {
+        let configData = match xml::marshal(&config) {
             Ok(d) => d,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);

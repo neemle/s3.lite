@@ -10,7 +10,7 @@ use s3lite_types::cmd::*;
 use s3lite_api::internal::bucket::{encryption, lifecycle, object::lock as objectlock, replication, versioning};
 use s3lite_api::internal::event;
 use s3lite_s3client::pkg::tags;
-use s3lite_api::vendor::xml as xml;
+use s3lite_xmlio as xml;
 use std::collections::HashMap;
 
 const FIXTURE: &str = include_str!("fixtures/go_xml/go_xml.json");
@@ -47,7 +47,7 @@ fn same(name: &str, rust: &[u8], go: &str) {
 }
 
 fn header(body: &[u8]) -> Vec<u8> {
-    let mut v = xml::Header.as_bytes().to_vec();
+    let mut v = xml::HEADER.as_bytes().to_vec();
     v.extend_from_slice(body);
     v
 }
@@ -69,7 +69,7 @@ macro_rules! config_case {
 fn versioning_xml(input: &str) -> Vec<u8> {
     let mut r = input.as_bytes();
     let v = versioning::ParseConfig(&mut r).unwrap();
-    xml::Marshal(&v).unwrap()
+    xml::marshal(&v).unwrap()
 }
 
 config_case!(versioning_enabled, "versioning_enabled", |i| versioning_xml(&i));
@@ -80,14 +80,14 @@ config_case!(versioning_excluded, "versioning_excluded", |i| versioning_xml(&i))
 fn versioning_unconfigured() {
     let (_, out) = go("versioning_none");
     let v = versioning::Versioning { XMLNS: "http://s3.amazonaws.com/doc/2006-03-01/".to_string(), ..Default::default() };
-    same("versioning_none", &xml::Marshal(&v).unwrap(), &out);
+    same("versioning_none", &xml::marshal(&v).unwrap(), &out);
     let (_, out) = go("versioning_zero");
-    same("versioning_zero", &xml::Marshal(&versioning::Versioning::default()).unwrap(), &out);
+    same("versioning_zero", &xml::marshal(&versioning::Versioning::default()).unwrap(), &out);
 }
 
 fn sse_xml(input: &str) -> Vec<u8> {
     let c = encryption::ParseBucketSSEConfig(input.as_bytes()).unwrap();
-    xml::Marshal(&c).unwrap()
+    xml::marshal(&c).unwrap()
 }
 
 config_case!(sse_aes256, "sse_aes256", |i| sse_xml(&i));
@@ -96,7 +96,7 @@ config_case!(sse_kms, "sse_kms", |i| sse_xml(&i));
 fn lock_xml(input: &str) -> Vec<u8> {
     let mut r = input.as_bytes();
     let c = objectlock::ParseObjectLockConfig(&mut r).unwrap();
-    xml::Marshal(&c).unwrap()
+    xml::marshal(&c).unwrap()
 }
 
 config_case!(lock_days, "lock_days", |i| lock_xml(&i));
@@ -136,7 +136,7 @@ config_case!(lc_size_only, "lc_size_only", |i| lc_xml(&i));
 fn repl_xml(input: &str) -> Vec<u8> {
     let mut r = input.as_bytes();
     let c = replication::ParseConfig(&mut r).unwrap();
-    xml::Marshal(&c).unwrap()
+    xml::marshal(&c).unwrap()
 }
 
 config_case!(repl_basic, "repl_basic", |i| repl_xml(&i));
@@ -149,33 +149,33 @@ fn notification_configs() {
     let mut c = event::Config::default();
     c.UnmarshalXML(&i).unwrap();
     c.SetRegion("");
-    same("notification_queue", &xml::Marshal(&c).unwrap(), &out);
+    same("notification_queue", &xml::marshal(&c).unwrap(), &out);
 
     let (i, out) = go("notification_nofilter");
     let mut c = event::Config::default();
     c.UnmarshalXML(&i).unwrap();
     c.SetRegion("us-east-1");
     c.XMLNS = "http://s3.amazonaws.com/doc/2006-03-01/".to_string();
-    same("notification_nofilter", &xml::Marshal(&c).unwrap(), &out);
+    same("notification_nofilter", &xml::marshal(&c).unwrap(), &out);
 
     let (_, out) = go("notification_empty");
-    same("notification_empty", &xml::Marshal(&event::Config::default()).unwrap(), &out);
+    same("notification_empty", &xml::marshal(&event::Config::default()).unwrap(), &out);
     let (_, out) = go("notification_empty_ns");
     let c = event::Config { XMLNS: "http://s3.amazonaws.com/doc/2006-03-01/".to_string(), ..Default::default() };
-    same("notification_empty_ns", &xml::Marshal(&c).unwrap(), &out);
+    same("notification_empty_ns", &xml::marshal(&c).unwrap(), &out);
 }
 
 #[test]
 fn tagging_configs() {
     let (i, out) = go("tagging_bucket");
     let t = tags::ParseBucketXML(i.as_bytes()).unwrap();
-    same("tagging_bucket", &xml::Marshal(&t).unwrap(), &out);
+    same("tagging_bucket", &xml::marshal(&t).unwrap(), &out);
     let (i, out) = go("tagging_object");
     let t = tags::ParseObjectXML(i.as_bytes()).unwrap();
-    same("tagging_object", &xml::Marshal(&t).unwrap(), &out);
+    same("tagging_object", &xml::marshal(&t).unwrap(), &out);
     let (i, out) = go("tagging_empty");
     let t = tags::ParseObjectXML(i.as_bytes()).unwrap();
-    same("tagging_empty", &xml::Marshal(&t).unwrap(), &out);
+    same("tagging_empty", &xml::marshal(&t).unwrap(), &out);
     let (_, out) = go("object_tagging_resp");
     let o = objectTagging { TagSet: Some(ObjectTagSet { Tags: vec![tags::Tag { Key: "a".into(), Value: "b".into() }] }), ..Default::default() };
     same("object_tagging_resp", &encodeResponse(&o), &out);
@@ -483,7 +483,7 @@ fn acl() {
         Permission: "FULL_CONTROL".into(),
     });
     // the ACL handlers use xml.NewEncoder(w).Encode(acl): no XML header
-    same("acl", &xml::Marshal(&a).unwrap(), &out);
+    same("acl", &xml::marshal(&a).unwrap(), &out);
 }
 
 #[test]

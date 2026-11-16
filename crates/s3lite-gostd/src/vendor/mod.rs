@@ -5,6 +5,7 @@ pub mod azblob;
 pub mod azcore;
 #[cfg(feature = "cloud")]
 pub mod azidentity;
+pub mod bytesink;
 pub mod cli;
 pub mod client_model;
 pub mod cors;
@@ -62,9 +63,7 @@ pub mod storage;
 pub mod syscall;
 pub mod tar;
 pub mod x509;
-pub mod xml;
 pub mod xsync;
-pub mod xxml;
 pub mod yaml;
 pub mod zip;
 #[cfg(feature = "zstd")]

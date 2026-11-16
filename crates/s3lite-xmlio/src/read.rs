@@ -1,0 +1,123 @@
+//! The read side: quick-xml serde with the entry points the handlers use.
+use crate::{syntax_error, SyntaxError};
+use anyhow::Result;
+use quick_xml::events::Event;
+use quick_xml::Reader;
+use serde::de::DeserializeOwned;
+use std::ops::Range;
+
+fn eof_error() -> anyhow::Error {
+    anyhow::Error::new(SyntaxError { msg: "EOF".to_string(), line: 0 })
+}
+
+fn strip_bom(d: &[u8]) -> &[u8] {
+    d.strip_prefix(&[0xEF, 0xBB, 0xBF][..]).unwrap_or(d)
+}
+
+fn from_slice<T: DeserializeOwned>(data: &[u8]) -> Result<T> {
+    let s = std::str::from_utf8(data).map_err(|e| syntax_error(format!("invalid UTF-8: {}", e)))?;
+    quick_xml::de::from_str::<T>(s).map_err(syntax_error)
+}
+
+/// Parse a whole XML document (a leading BOM is skipped, an empty input is an EOF syntax error).
+pub fn unmarshal<T: DeserializeOwned>(data: &[u8]) -> Result<T> {
+    let data = strip_bom(data);
+    if data.iter().all(|b| b.is_ascii_whitespace()) {
+        return Err(eof_error());
+    }
+    from_slice(data)
+}
+
+/// The byte range of the first element of the document (up to the end tag that closes it).
+fn first_element(data: &[u8]) -> Result<Range<usize>> {
+    let mut rd = Reader::from_reader(data);
+    let (mut start, mut depth, mut buf) = (None, 0i64, Vec::new());
+    loop {
+        buf.clear();
+        let before = rd.buffer_position() as usize;
+        match rd.read_event_into(&mut buf).map_err(syntax_error)? {
+            Event::Start(_) => {
+                start.get_or_insert(before);
+                depth += 1;
+            }
+            Event::Empty(_) if depth == 0 => return Ok(before..rd.buffer_position() as usize),
+            Event::End(_) => {
+                depth -= 1;
+                if depth <= 0 {
+                    return Ok(start.unwrap_or(before)..rd.buffer_position() as usize);
+                }
+            }
+            Event::Eof if start.is_none() => return Err(eof_error()),
+            Event::Eof => return Err(syntax_error("unexpected EOF")),
+            _ => {}
+        }
+    }
+}
+
+/// Decode the first element of the document and ignore what follows it (`xml.Decoder.Decode`).
+pub fn decode_first<T: DeserializeOwned>(data: &[u8]) -> Result<T> {
+    let data = strip_bom(data);
+    let span = first_element(data)?;
+    from_slice(&data[span])
+}
+
+/// The local name of the first element of the document; `None` when there is none or the document does not parse
+/// that far (the decoder reports those errors).
+pub fn root_name(data: &[u8]) -> Option<String> {
+    let mut rd = Reader::from_reader(strip_bom(data));
+    let mut buf = Vec::new();
+    loop {
+        buf.clear();
+        match rd.read_event_into(&mut buf).ok()? {
+            Event::Start(e) | Event::Empty(e) => {
+                let name = String::from_utf8_lossy(e.name().as_ref()).into_owned();
+                return Some(name.rsplit(':').next().unwrap_or(&name).to_string());
+            }
+            Event::Eof => return None,
+            _ => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde::Deserialize;
+
+    #[derive(Debug, Default, Deserialize, PartialEq)]
+    #[serde(rename = "Tagging")]
+    struct T {
+        #[serde(rename = "A", default)]
+        a: String,
+    }
+
+    #[test]
+    fn unmarshal_and_decode_first_agree() {
+        let doc = b"\xEF\xBB\xBF<?xml version=\"1.0\"?><!-- c --><Tagging><A>x</A></Tagging>";
+        assert_eq!(unmarshal::<T>(doc).unwrap().a, "x");
+        assert_eq!(decode_first::<T>(doc).unwrap().a, "x");
+    }
+
+    #[test]
+    fn decode_first_ignores_trailing_content() {
+        let doc = b"  <Tagging><A>x</A></Tagging><Other/>garbage";
+        assert_eq!(decode_first::<T>(doc).unwrap().a, "x");
+        assert_eq!(decode_first::<T>(b"<Tagging/>").unwrap(), T::default());
+    }
+
+    #[test]
+    fn empty_and_truncated_input() {
+        let e = decode_first::<T>(b"  ").unwrap_err();
+        assert_eq!(e.downcast_ref::<SyntaxError>().unwrap().msg, "EOF");
+        let e = unmarshal::<T>(b"").unwrap_err();
+        assert_eq!(e.downcast_ref::<SyntaxError>().unwrap().msg, "EOF");
+        assert!(decode_first::<T>(b"<Tagging><A>").is_err());
+    }
+
+    #[test]
+    fn root_name_skips_prolog_and_prefix() {
+        assert_eq!(root_name(b"<?xml version=\"1.0\"?><x:Tagging xmlns:x=\"u\"/>").as_deref(), Some("Tagging"));
+        assert_eq!(root_name(b"  "), None);
+        assert_eq!(root_name(b"<a><b></a>").as_deref(), Some("a"));
+    }
+}

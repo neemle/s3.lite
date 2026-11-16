@@ -93,7 +93,7 @@ impl ScanRange {
 /// https://docs.aws.amazon.com/AmazonS3/latest/API/RESTObjectSELECTContent.html.
 #[derive(Default)]
 pub struct S3Select {
-    pub XMLName: crate::vendor::xml::Name,
+    pub XMLName: s3lite_xmlio::Name,
     pub Expression: String,
     pub ExpressionType: String,
     pub Input: InputSerialization,
@@ -129,33 +129,6 @@ pub struct subS3Select {
 pub static legacyXMLName: &str = "SelectObjectContentRequest";
 
 impl S3Select {
-    /// UnmarshalXML - decodes XML data.
-    pub fn UnmarshalXML(&mut self, d: &mut crate::vendor::xml::Decoder, start: &mut crate::vendor::xml::StartElement) -> Result<()> {
-        // S3 also supports the older SelectObjectContentRequest tag,
-        // though it is no longer found in documentation. This is
-        // checked and renamed below to allow older clients to also
-        // work.
-        if start.Name.Local == legacyXMLName {
-            start.Name = crate::vendor::xml::Name { Space: String::new(), Local: "SelectRequest".to_string() };
-        }
-
-        // Make subtype to avoid recursive UnmarshalXML().
-        let mut parsedS3Select = subS3Select::default();
-        lastS3Error.with(|l| *l.borrow_mut() = None);
-        if let Err(err) = d.DecodeElement(&mut parsedS3Select, start) {
-            if s3lite_errkit::find::<_, s3Error>(&err).is_some() {
-                return Err(err);
-            }
-            if let Some(e) = lastS3Error.with(|l| l.borrow_mut().take()) {
-                return Err(e);
-            }
-
-            return Err(errMalformedXML(Some(err)).into());
-        }
-
-        self.fromSub(parsedS3Select)
-    }
-
     pub fn fromSub(&mut self, mut parsedS3Select: subS3Select) -> Result<()> {
         if let Err(err) = parsedS3Select.ScanRange.Validate() {
             return Err(errInvalidScanRangeParameter(Some(err)).into());
