@@ -802,7 +802,11 @@ async fn readFormField(part: &mut multer::Field<'static>, limit: i64) -> (Vec<u8
 }
 
 // readFanOutList reads the x-minio-fanout-list form field (a stream of concatenated JSON values) into `entries`.
-async fn readFanOutList(part: &mut multer::Field<'static>, limit: i64, entries: &mut Vec<s3c::PutObjectFanOutEntry>) -> Result<()> {
+async fn readFanOutList(
+    part: &mut multer::Field<'static>,
+    limit: i64,
+    entries: &mut Vec<s3c::PutObjectFanOutEntry>,
+) -> Result<()> {
     let (list, readErr) = readFormField(part, limit + 1).await;
     if let Some(err) = readErr {
         return Err(err);
