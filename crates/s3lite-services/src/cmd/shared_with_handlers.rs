@@ -286,7 +286,6 @@ pub enum PoolOpError {
     #[error("rebalance not started")]
     RebalanceNotStarted,
 }
-s3lite_gostd::typed_error_copy!(PoolOpError);
 
 // getTokenSigningKey returns secret key used to sign JWT session tokens
 pub fn getTokenSigningKey() -> Result<String> {

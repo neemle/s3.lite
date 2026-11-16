@@ -35,7 +35,7 @@ impl erasureServerPools {
                 if err.downcast_ref::<OperationTimedOut>().is_some() && !ctx.is_cancelled() {
                     match z.restoreRunning(ctx, bucket, object, &versionID).await {
                         Err(rerr) => return Err(rerr),
-                        Ok(true) => return Err(OwnedErr(&RestoreError::RestoreInProgress)),
+                        Ok(true) => return Err(anyhow::Error::new(RestoreError::RestoreInProgress)),
                         Ok(false) => {}
                     }
                 }
@@ -205,7 +205,7 @@ impl erasureServerPools {
         if !found {
             return (-1, Some(VersionNotFound { Bucket: bucket.to_string(), Object: decodeDirObject(object), VersionID: a.VersionID.clone(), ..Default::default() }.into()));
         }
-        (-1, Some(OwnedErr(&RestoreError::RestoreSuperseded)))
+        (-1, Some(anyhow::Error::new(RestoreError::RestoreSuperseded)))
     }
 
     // recoverRestoreStatus retries, in memory and for a bounded time, to clear the

@@ -197,14 +197,14 @@ impl erasureObjects {
             if let Some(a) = a {
                 id = a.ID.clone();
                 if !a.targets(oi) {
-                    return Err(OwnedErr(&RestoreError::RestoreUnchanged));
+                    return Err(anyhow::Error::new(RestoreError::RestoreUnchanged));
                 }
             }
             // Clear only this attempt's marker. Where drives disagree, another
             // attempt's marker may be the acknowledged one: leave that to it,
             // or to a later POST, which takes it over under the lock.
             if !ongoing.get(&id).copied().unwrap_or(false) || ongoing.len() != 1 {
-                return Err(OwnedErr(&RestoreError::RestoreUnchanged));
+                return Err(anyhow::Error::new(RestoreError::RestoreUnchanged));
             }
             meta.remove(xhttp::AmzRestore);
             meta.remove(xhttp::AmzRestoreExpiryDays);

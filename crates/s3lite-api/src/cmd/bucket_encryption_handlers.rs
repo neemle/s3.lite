@@ -73,7 +73,7 @@ impl objectAPIHandlers {
             let res = GlobalKMS.as_ref().unwrap().GenerateKey(&mut kms::GenerateKeyRequest { Name: kmsKey.clone(), AssociatedData: kmsContext, ..Default::default() }).await;
             if let Err(err) = res {
                 if s3lite_errkit::has(&err, &kes::ErrKeyNotFound) {
-                    writeErrorResponse(&ctx, w, toAPIError(&ctx, OwnedErr(&EncryptionError::KMSKeyNotFound)), &r.URL);
+                    writeErrorResponse(&ctx, w, toAPIError(&ctx, anyhow::Error::new(EncryptionError::KMSKeyNotFound)), &r.URL);
                     return;
                 }
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);

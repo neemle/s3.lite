@@ -248,7 +248,7 @@ impl scannerItem {
             let actualSz = oi.GetActualSize();
             if i.debug {
                 if let Err(e) = &actualSz {
-                    scannerLogIf(ctx, OwnedErr(&e), &[]);
+                    scannerLogIf(ctx, &e, &[]);
                 }
             }
             let actualSz = actualSz.unwrap_or_default();

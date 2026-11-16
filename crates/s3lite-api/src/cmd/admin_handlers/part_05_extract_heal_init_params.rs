@@ -281,7 +281,7 @@ pub async fn getAggregatedBackgroundHealState(ctx: &Ctx, o: Option<Arc<dyn Objec
     // Get local heal status first
     let (mut bgHealStates, ok) = getLocalBackgroundHealStatus(ctx, o).await;
     if !ok {
-        return (bgHealStates, Err(OwnedErr(&PeerError::ServerNotInitialized)));
+        return (bgHealStates, Err(anyhow::Error::new(PeerError::ServerNotInitialized)));
     }
 
     if globalIsDistErasure.load(std::sync::atomic::Ordering::SeqCst) {

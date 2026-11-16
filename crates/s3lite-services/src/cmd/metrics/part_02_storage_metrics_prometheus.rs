@@ -188,7 +188,7 @@ pub fn AuthMiddleware(h: http::Handler) -> http::Handler {
                 setTraceFuncName(tc, "handler.MetricsAuth", true);
             }
 
-            writeErrorResponseJSON(&r.Context(), &mut w, toAdminAPIErr(&r.Context(), AuthTokenError::Authentication), &r.URL);
+            writeErrorResponseJSON(&r.Context(), &mut w, toAdminAPIErr(&r.Context(), &anyhow::Error::new(AuthTokenError::Authentication)), &r.URL);
             return;
         }
         let claims = claims.unwrap();
@@ -214,7 +214,7 @@ pub fn AuthMiddleware(h: http::Handler) -> http::Handler {
                 setTraceFuncName(tc, "handler.MetricsAuth", true);
             }
 
-            writeErrorResponseJSON(&r.Context(), &mut w, toAdminAPIErr(&r.Context(), AuthTokenError::Authentication), &r.URL);
+            writeErrorResponseJSON(&r.Context(), &mut w, toAdminAPIErr(&r.Context(), &anyhow::Error::new(AuthTokenError::Authentication)), &r.URL);
             return;
         }
         h.ServeHTTP(w, r).await;

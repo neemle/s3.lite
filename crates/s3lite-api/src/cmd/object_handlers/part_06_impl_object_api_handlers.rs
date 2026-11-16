@@ -517,7 +517,7 @@ impl objectAPIHandlers {
                 })).await;
             } else {
                 s3Error = withScopedReqObject(&ctx, &srcBucket, &srcObject, &vid, || Box::pin(async {
-                    authorizeVersionedRequestWithUnreadTags(&ctx, r, policy::GetObjectAction, &vid, errors::IntoOwnedErr::into_owned_err(err)).await
+                    authorizeVersionedRequestWithUnreadTags(&ctx, r, policy::GetObjectAction, &vid, err).await
                 })).await;
             }
             if s3Error != ErrNone {

@@ -263,7 +263,7 @@ pub async fn authorizeVersionedRequestWithExistingTags(ctx: &Ctx, r: &Request, b
     authorizeVersionedRequestWithTags(ctx, r, baseAction, versionID, existingTags, None).await
 }
 
-pub async fn authorizeVersionedRequestWithUnreadTags(ctx: &Ctx, r: &Request, baseAction: policy::Action, versionID: &str, readErr: Error) -> APIErrorCode {
+pub async fn authorizeVersionedRequestWithUnreadTags(ctx: &Ctx, r: &Request, baseAction: policy::Action, versionID: &str, readErr: impl std::borrow::Borrow<Error>) -> APIErrorCode {
     let s3Err = authorizeVersionedRequestWithExistingTags(ctx, r, baseAction, versionID, "").await;
     if s3Err == ErrNone || toAPIError(ctx, readErr).HTTPStatusCode < http::StatusInternalServerError {
         return s3Err;

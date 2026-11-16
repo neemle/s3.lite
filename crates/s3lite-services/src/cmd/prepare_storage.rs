@@ -190,13 +190,13 @@ pub async fn connectLoadInitFormats(verboseLogging: bool, firstDisk: bool, stora
     // waiting for first server to be online.
     let unformattedDisks = quorumUnformattedDisks(&sErrs);
     if unformattedDisks && !firstDisk {
-        return Err(OwnedErr(&PeerError::NotFirstDisk));
+        return Err(anyhow::Error::new(PeerError::NotFirstDisk));
     }
 
     // Return error when quorum unformatted disks but waiting for rest
     // of the servers to be online.
     if unformattedDisks && firstDisk {
-        return Err(OwnedErr(&PeerError::FirstDiskWait));
+        return Err(anyhow::Error::new(PeerError::FirstDiskWait));
     }
 
     let format = match getFormatErasureInQuorum(&formatConfigs) {
@@ -227,7 +227,7 @@ pub async fn connectLoadInitFormats(verboseLogging: bool, firstDisk: bool, stora
 // Format disks before initialization of object layer.
 pub async fn waitForFormatErasure(firstDisk: bool, endpoints: &Endpoints, poolCount: usize, setCount: usize, setDriveCount: usize, deploymentID: &str) -> Result<(Vec<Option<Arc<dyn StorageAPI>>>, formatErasureV3)> {
     if endpoints.len() == 0 || setCount == 0 || setDriveCount == 0 {
-        return Err(OwnedErr(&RequestError::InvalidArgument));
+        return Err(anyhow::Error::new(RequestError::InvalidArgument));
     }
 
     // prepare getElapsedTime() to calculate elapsed time since we started trying formatting disks.

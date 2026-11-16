@@ -260,7 +260,7 @@ impl erasureObjects {
                 if !latestMeta.Deleted && latestMeta.Erasure.Distribution.len() != onlineDisks.len() {
                     let err = anyhow!("unexpected file distribution ({}) from online disks ({}), looks like backend disks have been manually modified refusing to heal {}/{}({})",
                         fmtDist(&latestMeta.Erasure.Distribution), fmtDisks(&onlineDisks), bucket, object, versionID);
-                    healingLogOnceIf(ctx, OwnedErr(&err), &["heal-object-online-disks"]);
+                    healingLogOnceIf(ctx, &err, &["heal-object-online-disks"]);
                     return (self.defaultHealResult(&latestMeta, &storageDisks, &storageEndpoints, &errs,
                         bucket, object, versionID), Some(err));
                 }
@@ -270,7 +270,7 @@ impl erasureObjects {
                 if !latestMeta.Deleted && latestMeta.Erasure.Distribution.len() != outDatedDisks.len() {
                     let err = anyhow!("unexpected file distribution ({}) from outdated disks ({}), looks like backend disks have been manually modified refusing to heal {}/{}({})",
                         fmtDist(&latestMeta.Erasure.Distribution), fmtDisks(&outDatedDisks), bucket, object, versionID);
-                    healingLogOnceIf(ctx, OwnedErr(&err), &["heal-object-outdated-disks"]);
+                    healingLogOnceIf(ctx, &err, &["heal-object-outdated-disks"]);
                     return (self.defaultHealResult(&latestMeta, &storageDisks, &storageEndpoints, &errs,
                         bucket, object, versionID), Some(err));
                 }
@@ -280,7 +280,7 @@ impl erasureObjects {
                 if !latestMeta.Deleted && latestMeta.Erasure.Distribution.len() != partsMetadata.len() {
                     let err = anyhow!("unexpected file distribution ({}) from metadata entries ({}), looks like backend disks have been manually modified refusing to heal {}/{}({})",
                         fmtDist(&latestMeta.Erasure.Distribution), partsMetadata.len(), bucket, object, versionID);
-                    healingLogOnceIf(ctx, OwnedErr(&err), &["heal-object-metadata-entries"]);
+                    healingLogOnceIf(ctx, &err, &["heal-object-metadata-entries"]);
                     return (self.defaultHealResult(&latestMeta, &storageDisks, &storageEndpoints, &errs,
                         bucket, object, versionID), Some(err));
                 }

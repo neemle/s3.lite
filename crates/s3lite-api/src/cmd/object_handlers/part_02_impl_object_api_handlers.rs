@@ -225,7 +225,7 @@ impl objectAPIHandlers {
                         authorizeBucketRequest(&ctx, r, policy::ListBucketAction).await == ErrNone {
                         s3Error = ErrNone;
                     } else {
-                        s3Error = authorizeVersionedRequestWithUnreadTags(&ctx, r, policy::GetObjectAction, &opts.VersionID, errors::IntoOwnedErr::into_owned_err(readErr)).await;
+                        s3Error = authorizeVersionedRequestWithUnreadTags(&ctx, r, policy::GetObjectAction, &opts.VersionID, readErr).await;
                     }
                 }
                 if s3Error != ErrNone {

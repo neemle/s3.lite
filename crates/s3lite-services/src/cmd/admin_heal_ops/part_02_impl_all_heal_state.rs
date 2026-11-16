@@ -219,7 +219,7 @@ impl allHealState {
             Ok(b) => (b, noError.clone(), "".to_string()),
             Err(err) => {
                 let err: Error = err.into();
-                bugLogIf(&h.ctx, OwnedErr(&err), &[]);
+                bugLogIf(&h.ctx, &err, &[]);
                 (Vec::new(), toAdminAPIErr(&h.ctx, err), "".to_string())
             }
         }

@@ -307,7 +307,7 @@ pub async fn listObjectsV2InArchive(ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, 
     let mut opts = ObjectOptions::default();
     let zipObjInfo = match objectAPI.GetObjectInfo(ctx, bucket, &zipPath, opts.clone()).await {
         Err(err) => {
-            let s3Error = authorizeVersionedRequestWithUnreadTags(ctx, r, policy::GetObjectAction, "", OwnedErr(&err)).await;
+            let s3Error = authorizeVersionedRequestWithUnreadTags(ctx, r, policy::GetObjectAction, "", &err).await;
             if s3Error != ErrNone {
                 return Err(PrefixAccessDenied { Bucket: bucket.to_string(), Object: zipPath.clone(), ..Default::default() }.into());
             }

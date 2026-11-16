@@ -147,4 +147,3 @@ pub enum SftpAuthError {
     SftpCertWithoutPrincipals,
 }
 
-s3lite_gostd::typed_error_copy!(IamError, RequestError, PeerError, SftpAuthError);

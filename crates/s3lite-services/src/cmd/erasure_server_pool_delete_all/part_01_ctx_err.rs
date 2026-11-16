@@ -214,5 +214,4 @@ pub enum DeleteAllError {
     DeleteAllTiered,
 }
 
-s3lite_gostd::typed_error_copy!(DeleteAllError);
 pub use s3lite_ports::cmd::engine_vocab::{deleteAllMatch, deleteAllResult, deleteAllVersionID};

@@ -466,7 +466,7 @@ impl folderScanner {
                                                 ).await;
                                                 if let Err(e) = &err {
                                                     if !isErrObjectNotFound(e) && !isErrVersionNotFound(e) {
-                                                        scannerLogIf(&ctx, OwnedErr(&e), &[]);
+                                                        scannerLogIf(&ctx, &e, &[]);
                                                     }
                                                 }
                                                 foundObjs.store(foundObjs.load(Ordering::SeqCst) || err.is_ok(), Ordering::SeqCst);

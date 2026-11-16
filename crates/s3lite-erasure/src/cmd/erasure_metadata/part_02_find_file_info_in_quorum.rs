@@ -17,7 +17,7 @@ use super::*;
 pub fn findFileInfoInQuorum(ctx: &Ctx, metaArr: &[FileInfo], modTime: &Timestamp, etag: &str, quorum: i64) -> Result<FileInfo> {
     // with less quorum return error.
     if quorum < 1 {
-        return Err(InsufficientReadQuorum { Err: Some(OwnedErr(&ErasureError::ReadQuorum)), Type: RQInsufficientOnlineDrives, ..Default::default() }.into());
+        return Err(InsufficientReadQuorum { Err: Some(anyhow::Error::new(ErasureError::ReadQuorum)), Type: RQInsufficientOnlineDrives, ..Default::default() }.into());
     }
     let mut metaHashes: Vec<String> = vec![String::new(); metaArr.len()];
     let mut h = Sha256::new(); // sha256.New()
@@ -84,7 +84,7 @@ pub fn findFileInfoInQuorum(ctx: &Ctx, metaArr: &[FileInfo], modTime: &Timestamp
     }
 
     if maxCount < quorum {
-        return Err(InsufficientReadQuorum { Err: Some(OwnedErr(&ErasureError::ReadQuorum)), Type: RQInconsistentMeta, ..Default::default() }.into());
+        return Err(InsufficientReadQuorum { Err: Some(anyhow::Error::new(ErasureError::ReadQuorum)), Type: RQInconsistentMeta, ..Default::default() }.into());
     }
 
     // objProps represents properties that go beyond a single version
@@ -124,7 +124,7 @@ pub fn findFileInfoInQuorum(ctx: &Ctx, metaArr: &[FileInfo], modTime: &Timestamp
         }
         return Ok(candidate);
     }
-    Err(InsufficientReadQuorum { Err: Some(OwnedErr(&ErasureError::ReadQuorum)), Type: RQInconsistentMeta, ..Default::default() }.into())
+    Err(InsufficientReadQuorum { Err: Some(anyhow::Error::new(ErasureError::ReadQuorum)), Type: RQInconsistentMeta, ..Default::default() }.into())
 }
 
 // pickValidFileInfo - picks one valid FileInfo content and returns from a
@@ -280,7 +280,7 @@ pub fn objectQuorumFromMeta(ctx: &Ctx, partsMetaData: &[FileInfo], errs: &[Optio
     let parities = listObjectParities(partsMetaData, errs);
     let parityBlocks = commonParity(&parities, defaultParityCount);
     if parityBlocks < 0 {
-        return Err(InsufficientReadQuorum { Err: Some(OwnedErr(&ErasureError::ReadQuorum)), Type: RQInsufficientOnlineDrives, ..Default::default() }.into());
+        return Err(InsufficientReadQuorum { Err: Some(anyhow::Error::new(ErasureError::ReadQuorum)), Type: RQInsufficientOnlineDrives, ..Default::default() }.into());
     }
 
     let dataBlocks = partsMetaData.len() as i64 - parityBlocks;

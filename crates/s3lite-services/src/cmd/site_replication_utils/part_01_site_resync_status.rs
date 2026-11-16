@@ -141,7 +141,7 @@ impl siteResyncMetrics {
     pub async fn load(&self, objAPI: Option<Arc<dyn ObjectLayer>>) -> Result<()> {
         let sm = self;
         let objAPI = match objAPI {
-            None => return Err(OwnedErr(&PeerError::ServerNotInitialized)),
+            None => return Err(anyhow::Error::new(PeerError::ServerNotInitialized)),
             Some(o) => o,
         };
         let info = globalSiteReplicationSys.GetClusterInfo().await?;
@@ -272,7 +272,7 @@ impl siteResyncMetrics {
                 // TODO(port): saveSiteResyncMetadata is async in Rust; blocking here to keep the Go call shape
                 let objAPI = match newObjectLayerFn() {
                     Some(o) => o,
-                    None => return Err(OwnedErr(&PeerError::ServerNotInitialized)),
+                    None => return Err(anyhow::Error::new(PeerError::ServerNotInitialized)),
                 };
                 let s2 = s.clone();
                 return s3lite_rt::block_on(saveSiteResyncMetadata(&s2, &objAPI));

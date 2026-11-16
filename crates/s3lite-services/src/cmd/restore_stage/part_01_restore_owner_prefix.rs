@@ -156,7 +156,7 @@ impl erasureObjects {
         if let Some(a) = &opts.Transition.attempt {
             if !a.ownsGeneration(&gen, bucket, object) {
                 // A later POST took the version over, or it was replaced.
-                return Err(OwnedErr(&RestoreError::RestoreSuperseded));
+                return Err(anyhow::Error::new(RestoreError::RestoreSuperseded));
             }
         }
         let disks = er.getDisks();

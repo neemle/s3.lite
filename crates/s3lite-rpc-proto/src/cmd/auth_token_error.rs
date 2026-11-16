@@ -29,4 +29,3 @@ impl s3lite_errkit::WireCode for AuthTokenError {
     ];
 }
 
-s3lite_gostd::typed_error_copy!(AuthTokenError);

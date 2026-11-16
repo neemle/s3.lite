@@ -192,14 +192,14 @@ pub async fn saveResyncStatus(ctx: &Ctx, bucket: &str, brs: &BucketReplicationRe
 pub async fn getReplicationDiff(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, bucket: &str, opts: madmin::ReplDiffOpts) -> Result<tokio::sync::mpsc::Receiver<madmin::DiffInfo>> {
     let cfg = match getReplicationConfig(ctx, bucket).await {
         Err(err) => {
-            replLogOnceIf(ctx, OwnedErr(&err), bucket, &[]);
+            replLogOnceIf(ctx, &err, bucket, &[]);
             return Err(err);
         }
         Ok(cfg) => cfg,
     };
     let tgts = match globalBucketTargetSys.ListBucketTargets(ctx, bucket) {
         Err(err) => {
-            replLogIf(ctx, OwnedErr(&err), &[]);
+            replLogIf(ctx, &err, &[]);
             return Err(err);
         }
         Ok(tgts) => tgts,
@@ -207,7 +207,7 @@ pub async fn getReplicationDiff(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, bucket:
 
     let (objInfoCh_tx, mut objInfoCh) = tokio::sync::mpsc::channel::<itemOrErr<ObjectInfo>>(10);
     if let Err(err) = objAPI.Walk(ctx, BucketPrefix::new(bucket, &opts.Prefix), objInfoCh_tx, WalkOptions::default()).await {
-        replLogIf(ctx, OwnedErr(&err), &[]);
+        replLogIf(ctx, &err, &[]);
         return Err(err);
     }
     let rcfg = replicationConfig {

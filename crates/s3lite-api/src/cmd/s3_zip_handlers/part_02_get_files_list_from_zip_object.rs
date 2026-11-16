@@ -199,7 +199,7 @@ pub async fn archiveReadError(ctx: &Ctx, r: &http::Request, bucket: &str, object
         authorizeBucketRequest(ctx, r, policy::ListBucketAction).await == ErrNone {
         return err;
     }
-    if authorizeVersionedRequestWithUnreadTags(ctx, r, policy::GetObjectAction, versionID, OwnedErr(&err)).await != ErrNone {
+    if authorizeVersionedRequestWithUnreadTags(ctx, r, policy::GetObjectAction, versionID, &err).await != ErrNone {
         return PrefixAccessDenied { Bucket: bucket.to_string(), Object: object.to_string(), ..Default::default() }.into();
     }
     err

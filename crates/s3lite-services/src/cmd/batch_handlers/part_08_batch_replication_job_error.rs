@@ -330,4 +330,3 @@ pub enum BatchError {
     NoSuchJob,
 }
 
-s3lite_gostd::typed_error_copy!(BatchError);

@@ -239,5 +239,4 @@ pub enum IamRevisionError {
     RevocationRetained,
 }
 
-s3lite_gostd::typed_error_copy!(IamRevisionError);
 pub use s3lite_ports::cmd::iam_cache::{iamReplicationAt, iamReplicationTime};

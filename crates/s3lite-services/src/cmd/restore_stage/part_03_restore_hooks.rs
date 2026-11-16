@@ -320,7 +320,7 @@ impl erasureServerPools {
                         };
                     }
                     if got != idx {
-                        return Err(OwnedErr(&RestoreError::RestoreMoved));
+                        return Err(anyhow::Error::new(RestoreError::RestoreMoved));
                     }
                     Ok(())
                 })

@@ -23,4 +23,3 @@ impl s3lite_errkit::WireCode for LockError {
     ];
 }
 
-s3lite_gostd::typed_error_copy!(LockError);

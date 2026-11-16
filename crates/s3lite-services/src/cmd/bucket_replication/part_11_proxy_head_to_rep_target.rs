@@ -189,7 +189,7 @@ pub struct taggingProxyTarget {
 async fn authorizeTaggingProxy(ctx: &Ctx, r: &http::Request, action: crate::pkg::policy::Action, versionID: &str, existingTags: &str, readErr: Option<&Error>) -> APIErrorCode {
     if let Some(readErr) = readErr {
         if !isRemoteTaggingNotFound(Some(readErr)) {
-            return authorizeVersionedRequestWithUnreadTags(ctx, r, action, versionID, errors::IntoOwnedErr::into_owned_err(readErr)).await;
+            return authorizeVersionedRequestWithUnreadTags(ctx, r, action, versionID, readErr).await;
         }
     }
     authorizeVersionedRequestWithExistingTags(ctx, r, action, versionID, existingTags).await

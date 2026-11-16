@@ -135,4 +135,3 @@ pub enum RestoreError {
     RestoreNotConverged,
 }
 
-s3lite_gostd::typed_error_copy!(RestoreError);

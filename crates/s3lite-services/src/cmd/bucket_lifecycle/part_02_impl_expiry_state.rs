@@ -146,7 +146,7 @@ impl expiryState {
                         let ignored = ignoreNotFoundErr(err);
                         if ignored.is_some() {
                             let e = ignored.unwrap();
-                            transitionLogIf(&es.ctx, Err::<(), Error>(OwnedErr(&e)), &[]);
+                            transitionLogIf(&es.ctx, &e, &[]);
                             traceFn(ILMFreeVersionDelete, None, Some(&e));
                             continue;
                         }

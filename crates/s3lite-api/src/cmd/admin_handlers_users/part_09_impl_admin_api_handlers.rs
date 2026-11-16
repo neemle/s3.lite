@@ -75,7 +75,7 @@ impl adminAPIHandlers {
                     if globalIAMSys.LDAPConfig.read().Enabled() {
                         // When LDAP is enabled, warn user that they are using the wrong
                         // API. FIXME: error can be no such group as well - fix IamError::NoSuchUserLDAPWarn
-                        writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &IamError::NoSuchUserLDAPWarn), r.URL());
+                        writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &anyhow::Error::new(IamError::NoSuchUserLDAPWarn)), r.URL());
                         return;
                     }
                 }
@@ -270,7 +270,7 @@ impl adminAPIHandlers {
             }
             if let Some(e) = &err {
                 if err_eq!(e, IamError::NoSuchTempAccount) {
-                    err = Some(OwnedErr(&IamError::NoSuchAccessKey));
+                    err = Some(anyhow::Error::new(IamError::NoSuchAccessKey));
                 }
             }
         } else if targetCred.IsServiceAccount() {
@@ -283,12 +283,12 @@ impl adminAPIHandlers {
             }
             if let Some(e) = &err {
                 if err_eq!(e, IamError::NoSuchServiceAccount) {
-                    err = Some(OwnedErr(&IamError::NoSuchAccessKey));
+                    err = Some(anyhow::Error::new(IamError::NoSuchAccessKey));
                 }
             }
         } else {
             userType = String::new();
-            err = Some(OwnedErr(&IamError::NoSuchAccessKey));
+            err = Some(anyhow::Error::new(IamError::NoSuchAccessKey));
         }
         if let Some(err) = err {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());

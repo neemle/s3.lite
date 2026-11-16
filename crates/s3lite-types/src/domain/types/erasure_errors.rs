@@ -33,4 +33,3 @@ impl ErasureError {
     }
 }
 
-s3lite_gostd::typed_error_copy!(ErasureError);

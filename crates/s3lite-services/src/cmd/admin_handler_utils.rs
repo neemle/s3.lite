@@ -85,8 +85,8 @@ pub async fn validateAdminReq(ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter, r: &
 
 pub use s3lite_types::reloc::usage::AdminError;
 
-pub fn toAdminAPIErr(ctx: &Ctx, err: impl crate::vendor::errors::IntoOwnedErr) -> APIError {
-    let err = crate::vendor::errors::IntoOwnedErr::into_owned_err(err);
+pub fn toAdminAPIErr(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIError {
+    let err: &Error = err.borrow();
     // (err == nil case is unrepresentable here; see toAdminAPIErrOpt)
     let apiErr: APIError;
     if let Some(e) = err.downcast_ref::<policy::Error>() {

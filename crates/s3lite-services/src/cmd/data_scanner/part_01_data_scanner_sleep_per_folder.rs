@@ -221,7 +221,7 @@ pub async fn runDataScanner(ctx: Ctx, objAPI: Arc<dyn ObjectLayer>) {
                 }
                 let mut err = objAPI.NSScanner(&ctx, results_tx, cycleInfo.current as u32, scanMode).await;
                 if let Err(e) = &err {
-                    scannerLogIf(&ctx, OwnedErr(&e), &[]);
+                    scannerLogIf(&ctx, &e, &[]);
                 }
                 let mut res: HashMap<String, String> = HashMap::from([("cycle".to_string(), cycleInfo.current.to_string())]);
                 if let Err(e) = &err {

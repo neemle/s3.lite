@@ -85,7 +85,7 @@ impl adminAPIHandlers {
 
         // you cannot enable or disable yourself.
         if accessKey == creds.AccessKey {
-            writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &OwnedErr(&RequestError::InvalidArgument)), r.URL());
+            writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &anyhow::Error::new(RequestError::InvalidArgument)), r.URL());
             return;
         }
 

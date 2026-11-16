@@ -13,7 +13,7 @@ use crate::internal::ringbuffer;
 // Calculates bitrot in chunks and writes the hash into the stream.
 pub struct streamingBitrotWriter {
     pub iow: Box<dyn io::WriteCloser>,
-    pub closeWithErr: Box<dyn Fn(Error) + Send + Sync>,
+    pub closeWithErr: Box<dyn Fn(&Error) + Send + Sync>,
     pub h: BitrotHash,
     pub shardSize: i64,
     pub canClose: Option<TaskTracker>,
@@ -39,19 +39,19 @@ impl streamingBitrotWriter {
         let _ = self.h.Write(p); // Go ignores the returned error
         let hashBytes = self.h.Sum(&[]);
         if let Err(err) = self.iow.Write(&hashBytes).await {
-            (self.closeWithErr)(OwnedErr(&err));
+            (self.closeWithErr)(&err);
             return Err(err);
         }
         let n = match self.iow.Write(p).await {
             Ok(n) => n,
             Err(err) => {
-                (self.closeWithErr)(OwnedErr(&err));
+                (self.closeWithErr)(&err);
                 return Err(err);
             }
         };
         if n != p.len() {
             let err = anyhow::Error::new(s3lite_errkit::short_write());
-            (self.closeWithErr)(OwnedErr(&err));
+            (self.closeWithErr)(&err);
             return Err(err);
         }
         Ok(n)
@@ -110,7 +110,7 @@ pub fn newStreamingBitrotWriterBuffer(w: Box<dyn io::Writer>, algo: BitrotAlgori
         h: algo.New(),
         shardSize: shardSize,
         canClose: None,
-        closeWithErr: Box::new(|err: Error| {}),
+        closeWithErr: Box::new(|_: &Error| {}),
         byteBuf: None,
         finished: false,
     })
@@ -127,7 +127,7 @@ pub fn newStreamingBitrotWriter(disk: Arc<dyn StorageAPI>, origvolume: &str, vol
     let hsize = h.Size();
     let bw = streamingBitrotWriter {
         iow: Box::new(bitrotDeadlineWriter(ioutil::NewDeadlineWriter(rb.WriteCloser(), env().drive_max_timeout()))),
-        closeWithErr: Box::new(move |err: Error| rbClose.CloseWithError(Some(ringbuffer::RbErr::Other(err.to_string())))),
+        closeWithErr: Box::new(move |err: &Error| rbClose.CloseWithError(Some(ringbuffer::RbErr::Other(err.to_string())))),
         h: h,
         shardSize: shardSize,
         canClose: Some(canClose.clone()),

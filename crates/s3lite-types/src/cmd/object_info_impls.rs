@@ -145,7 +145,7 @@ impl ObjectInfo {
                 .unwrap_or_default();
             if sizeStr != "" {
                 return match sizeStr.parse::<i64>() {
-                    Err(_) => Err(OwnedErr(&RequestError::InvalidDecompressedSize)),
+                    Err(_) => Err(anyhow::Error::new(RequestError::InvalidDecompressedSize)),
                     Ok(size) => Ok(size),
                 };
             }
@@ -154,7 +154,7 @@ impl ObjectInfo {
                 actualSize += part.ActualSize;
             }
             if (actualSize == 0) && (actualSize != self.Size) {
-                return Err(OwnedErr(&RequestError::InvalidDecompressedSize));
+                return Err(anyhow::Error::new(RequestError::InvalidDecompressedSize));
             }
             return Ok(actualSize);
         }

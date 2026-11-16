@@ -32,4 +32,3 @@ pub enum ConfigError {
     NotFound,
 }
 
-s3lite_gostd::typed_error_copy!(ConfigError);

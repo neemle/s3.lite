@@ -332,4 +332,3 @@ pub enum EncryptionError {
     KMSNotConfigured,
 }
 
-s3lite_gostd::typed_error_copy!(EncryptionError);

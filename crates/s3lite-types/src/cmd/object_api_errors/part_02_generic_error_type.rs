@@ -425,4 +425,3 @@ pub enum MultipartChecksumError {
     MissingPartChecksum,
 }
 
-s3lite_gostd::typed_error_copy!(MultipartChecksumError);

@@ -346,4 +346,3 @@ pub enum BucketMetadataError {
     BucketMetadataNotInitialized,
 }
 
-s3lite_gostd::typed_error_copy!(BucketMetadataError);
