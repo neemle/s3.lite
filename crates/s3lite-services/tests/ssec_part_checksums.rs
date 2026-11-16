@@ -44,7 +44,7 @@ fn part_crc(oi: &ObjectInfo, i: usize) -> Option<String> {
 
 #[test]
 fn the_header_less_conversion_keeps_the_checksum_sealed_for_the_request_path() {
-    install_server_env();
+    install_server_env(app());
     let s = ssec_object();
     let oi = s.fi.ToObjectInfo(BUCKET, OBJECT, false);
     assert_eq!(part_crc(&oi, 0), None, "no customer key: nothing to show");
@@ -54,7 +54,7 @@ fn the_header_less_conversion_keeps_the_checksum_sealed_for_the_request_path() {
 
 #[test]
 fn a_caller_with_the_customer_key_gets_the_part_checksums() {
-    install_server_env();
+    install_server_env(app());
     let s = ssec_object();
     let oi = s.fi.ToObjectInfoWithKey(BUCKET, OBJECT, false, &s.customerKey);
     let b64 = |b: &[u8]| base64::Engine::encode(&base64::engine::general_purpose::STANDARD, b);
@@ -64,7 +64,7 @@ fn a_caller_with_the_customer_key_gets_the_part_checksums() {
 
 #[test]
 fn a_wrong_customer_key_shows_nothing_and_does_not_panic() {
-    install_server_env();
+    install_server_env(app());
     let s = ssec_object();
     let oi = s.fi.ToObjectInfoWithKey(BUCKET, OBJECT, false, &[0x13u8; 32]);
     assert_eq!(part_crc(&oi, 0), None);
