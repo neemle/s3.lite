@@ -4,7 +4,7 @@ use super::super::*;
 use crate::prelude::*;
 use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
-use crate::vendor::gob;
+use crate::gob;
 use crate::vendor::net_url as url;
 use crate::madmin;
 use crate::internal::bucket::bandwidth;

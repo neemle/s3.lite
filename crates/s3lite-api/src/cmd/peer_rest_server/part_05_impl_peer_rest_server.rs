@@ -9,7 +9,7 @@ use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
-use crate::vendor::gob;
+use s3lite_rpc_client::gob;
 use crate::domain::kernel::units;
 use crate::vendor::io;
 use crate::vendor::mux;
@@ -206,7 +206,7 @@ impl peerRESTServer {
         }
 
         done.call(None).await;
-        peersLogIf(&r.Context(), gob::NewEncoder(w).Encode(&result).err().as_ref(), &[]);
+        peersLogIf(&r.Context(), gob::NewEncoder(ResponseIo(&mut *w)).Encode(&result).err().as_ref(), &[]);
     }
 
     // GetLastDayTierStatsHandler - returns per-tier stats in the last 24hrs for this server
@@ -257,7 +257,7 @@ impl peerRESTServer {
         let result = driveSpeedTest(&r.Context(), opts).await;
         done.call(None).await;
 
-        peersLogIf(&r.Context(), gob::NewEncoder(w).Encode(&result).err().as_ref(), &[]);
+        peersLogIf(&r.Context(), gob::NewEncoder(ResponseIo(&mut *w)).Encode(&result).err().as_ref(), &[]);
     }
 
     // GetReplicationMRFHandler - returns replication MRF for bucket
@@ -280,7 +280,7 @@ impl peerRESTServer {
         let mut encErr: Option<Error> = None;
         {
             let wr: &mut dyn xhttp::ResponseWriter = &mut *w;
-            let mut enc = gob::NewEncoder(wr);
+            let mut enc = gob::NewEncoder(ResponseIo(&mut *wr));
             while let Some(m) = re.recv().await {
                 if let Err(err) = enc.Encode(&m) {
                     encErr = Some(err);
@@ -338,7 +338,7 @@ impl peerRESTServer {
             _ => Duration::from_secs(10),
         };
         let result = netperf(&r.Context(), Duration::from_secs(duration.as_secs_f64().round() as u64)).await;
-        peersLogIf(&r.Context(), gob::NewEncoder(w).Encode(&result).err().as_ref(), &[]);
+        peersLogIf(&r.Context(), gob::NewEncoder(ResponseIo(&mut *w)).Encode(&result).err().as_ref(), &[]);
     }
 
     pub async fn HealBucketHandler(&self, mss: &mut grid::MSS) -> (grid::JSON<madmin::HealResultItem>, Option<grid::RemoteErr>) {

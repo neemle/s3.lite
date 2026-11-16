@@ -144,6 +144,7 @@ s3lite-time = { path = "crates/s3lite-time" }
 s3lite-xmlio = { path = "crates/s3lite-xmlio" }
 s3lite-sio = { path = "crates/s3lite-sio" }
 s3lite-gostd = { path = "crates/s3lite-gostd" }
+s3lite-s2 = { path = "crates/s3lite-s2" }
 s3lite-msgp = { path = "crates/s3lite-msgp" }
 s3lite-kernel = { path = "crates/s3lite-kernel" }
 s3lite-s3client = { path = "crates/s3lite-s3client" }

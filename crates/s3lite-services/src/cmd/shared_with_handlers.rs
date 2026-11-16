@@ -85,7 +85,6 @@ use crate::vendor::net_url as url;
 use s3lite_xmlio as xml;
 use crate::vendor::xsync;
 use crate::vendor::yaml;
-use crate::vendor::zipindex;
 use crate::vendor::gopsutil::cpu as gopsutilcpu;
 use crate::vendor::net_http::Handler;
 use crate::vendor::net_http::HandlerFunc;

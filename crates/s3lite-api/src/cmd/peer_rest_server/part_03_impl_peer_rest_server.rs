@@ -9,7 +9,7 @@ use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
-use crate::vendor::gob;
+use s3lite_rpc_client::gob;
 use crate::vendor::mux;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;

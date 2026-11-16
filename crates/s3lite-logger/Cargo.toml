@@ -11,6 +11,7 @@ publish = false
 s3lite-errkit = { path = "../s3lite-errkit" }
 thiserror = { workspace = true }
 s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
+s3lite-s2 = { path = "../s3lite-s2" }
 s3lite-time = { path = "../s3lite-time" }
 s3lite-ctx = { path = "../s3lite-ctx" }
 s3lite-kernel = { path = "../s3lite-kernel" }

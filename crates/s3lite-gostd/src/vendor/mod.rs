@@ -11,7 +11,6 @@ pub mod client_model;
 pub mod cors;
 pub mod crypto_tls;
 pub mod crypto_x509;
-pub mod csvparser;
 pub mod dnscache;
 pub mod errors;
 pub mod etcd;
@@ -19,7 +18,6 @@ pub mod expfmt;
 #[cfg(feature = "ftp")]
 pub mod ftp;
 pub mod go_metrics;
-pub mod gob;
 #[cfg(feature = "cloud")]
 pub mod googleapi;
 pub mod gopsutil;
@@ -48,7 +46,6 @@ pub mod prometheus;
 pub mod readahead;
 #[cfg(feature = "reedsolomon")]
 pub mod reedsolomon;
-pub mod s2;
 pub mod sarama;
 pub mod scram;
 #[cfg(feature = "cloud")]
@@ -66,5 +63,3 @@ pub mod x509;
 pub mod xsync;
 pub mod yaml;
 pub mod zip;
-#[cfg(feature = "zstd")]
-pub mod zipindex;

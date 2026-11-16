@@ -1,4 +1,4 @@
-//! vendor shim `gob` (owner: G3) -- stand-in for encoding/gob.
+//! gob: the Go `encoding/gob` wire subset of the peer REST results (owner: the inter-node client, `s3lite-rpc-client`).
 //!
 //! The real gob wire format is implemented for the types of `gobwire` only: the peer REST results that Go nodes
 //! read and write (speedtest, netperf, replication MRF, profiling data). Every other value is exchanged between
@@ -9,8 +9,8 @@
 //! `Decode(&mut v)`. `Decode<T>() -> Result<T>` is the primary form; `DecodeInto(&mut v)`
 //! is the out-parameter form.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
-use crate::prelude::*;
-use super::bytesink::ByteSink;
+use anyhow::{anyhow, Error, Result};
+use std::collections::HashMap;
 mod wire;
 use wire::{decode_value, encode_value, Decoder as GoDecoder, Encoder as GoEncoder};
 use serde::de::DeserializeOwned;
@@ -20,21 +20,21 @@ const maxFrame: usize = 1 << 30;
 
 /// An Encoder manages the transmission of type and data information to the other side of a connection.
 /// The types of `vendor::gobwire` (the peer REST results exchanged with Go nodes) are written in the real gob format.
-pub struct Encoder<W: ByteSink> {
+pub struct Encoder<W: std::io::Write> {
     w: W,
     go: GoEncoder,
 }
 
 /// NewEncoder returns a new encoder that will transmit on the writer.
-pub fn NewEncoder<W: ByteSink>(w: W) -> Encoder<W> {
+pub fn NewEncoder<W: std::io::Write>(w: W) -> Encoder<W> {
     Encoder { w, go: GoEncoder::new() }
 }
 
-impl<W: ByteSink> Encoder<W> {
+impl<W: std::io::Write> Encoder<W> {
     /// Encode transmits the data item represented by the argument.
     pub fn Encode<T: serde::Serialize + ?Sized>(&mut self, v: &T) -> Result<()> {
         if let Some(bytes) = encode_value(&mut self.go, v) {
-            return self.w.sink_write(&bytes?);
+            return Ok(self.w.write_all(&bytes?)?);
         }
         let body = rmp_serde::to_vec_named(v).map_err(|e| anyhow!("gob: encode: {}", e))?;
         if body.len() > maxFrame {
@@ -43,7 +43,7 @@ impl<W: ByteSink> Encoder<W> {
         let mut frame = Vec::with_capacity(body.len() + 4);
         frame.extend_from_slice(&(body.len() as u32).to_be_bytes());
         frame.extend_from_slice(&body);
-        self.w.sink_write(&frame)
+        Ok(self.w.write_all(&frame)?)
     }
 
     /// EncodeValue is Encode.

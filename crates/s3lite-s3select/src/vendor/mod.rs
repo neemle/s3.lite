@@ -6,6 +6,7 @@
 pub use s3lite_gostd::vendor::*;
 #[cfg(feature = "parquet")]
 pub mod parquetgo;
+pub mod csvparser;
 pub mod participle;
 pub mod simdjson;
 pub mod time;

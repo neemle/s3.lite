@@ -1,4 +1,4 @@
-//! vendor shim `zipindex` (owner: G3) -- stand-in for zipindex.
+//! zipindex: the zip central-directory index read from the tail of an archive object (owner: the s3-zip handlers).
 //!
 //! * `ReadDir(tail, zipSize, filter)` parses the zip central directory from the tail of an archive
 //!   (supports zip64) and returns `Files`; if more of the tail is needed it fails with `ErrNeedMoreData`.

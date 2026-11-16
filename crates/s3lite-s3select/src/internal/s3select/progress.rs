@@ -10,7 +10,7 @@ use parking_lot::Mutex as PMutex;
 use tokio_util::sync::CancellationToken;
 
 use crate::internal::ioutil::{IoCloser, IoReadCloser};
-use crate::vendor::s2;
+use s3lite_s2 as s2;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //

@@ -4905,6 +4905,7 @@ dependencies = [
  "s3lite-rpc-client",
  "s3lite-rpc-proto",
  "s3lite-rt",
+ "s3lite-s2",
  "s3lite-s3client",
  "s3lite-services",
  "s3lite-sio",
@@ -5466,7 +5467,6 @@ dependencies = [
  "uuid",
  "windows-sys 0.59.0",
  "x509-parser 0.16.0",
- "zstd",
 ]
 
 [[package]]
@@ -5711,6 +5711,7 @@ dependencies = [
  "s3lite-gostd",
  "s3lite-kernel",
  "s3lite-madmin",
+ "s3lite-s2",
  "s3lite-testkit",
  "s3lite-time",
  "serde",
@@ -5813,6 +5814,7 @@ dependencies = [
  "s3lite-msgp",
  "s3lite-ports",
  "s3lite-rt",
+ "s3lite-s2",
  "s3lite-s3client",
  "s3lite-testkit",
  "s3lite-time",
@@ -5954,6 +5956,7 @@ dependencies = [
  "hex",
  "once_cell",
  "parking_lot 0.12.5",
+ "rmp-serde",
  "s3lite-auth",
  "s3lite-bucket-rules",
  "s3lite-config",
@@ -6009,6 +6012,24 @@ dependencies = [
  "parking_lot 0.12.5",
  "tokio",
  "tokio-util",
+]
+
+[[package]]
+name = "s3lite-s2"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "crc32c",
+ "flate2",
+ "hex",
+ "rand 0.8.8",
+ "s3lite-errkit",
+ "s3lite-rt",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
+ "zstd",
 ]
 
 [[package]]
@@ -6074,6 +6095,7 @@ dependencies = [
  "s3lite-gostd",
  "s3lite-kernel",
  "s3lite-msgp",
+ "s3lite-s2",
  "s3lite-testkit",
  "s3lite-time",
  "serde",
@@ -6148,6 +6170,7 @@ dependencies = [
  "s3lite-rpc-client",
  "s3lite-rpc-proto",
  "s3lite-rt",
+ "s3lite-s2",
  "s3lite-s3client",
  "s3lite-s3select",
  "s3lite-sio",

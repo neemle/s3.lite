@@ -7,7 +7,7 @@ use futures::FutureExt;
 use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
 use s3lite_ctx::Ctx;
-use crate::vendor::gob;
+use s3lite_rpc_client::gob;
 use crate::vendor::mux;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
@@ -285,7 +285,7 @@ impl peerRESTServer {
                 return;
             }
         };
-        peersLogIf(&ctx, gob::NewEncoder(w).Encode(&profileData).err().as_ref(), &[]);
+        peersLogIf(&ctx, gob::NewEncoder(ResponseIo(&mut *w)).Encode(&profileData).err().as_ref(), &[]);
     }
 
     pub async fn LocalStorageInfoHandler(&self, mss: &mut grid::MSS) -> (grid::JSON<madmin::StorageInfo>, Option<grid::RemoteErr>) {
@@ -382,5 +382,17 @@ impl peerRESTServer {
             depID: values.Get(peerRESTDepID),
         }).await;
         (madminRealtimeMetrics.NewJSONWith(Box::new(info)), None)
+    }
+}
+
+/// `std::io::Write` view of a response writer: the destination of the gob encoder.
+pub struct ResponseIo<'a>(pub &'a mut dyn xhttp::ResponseWriter);
+
+impl std::io::Write for ResponseIo<'_> {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        self.0.Write(b).map_err(std::io::Error::other)
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
     }
 }

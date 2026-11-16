@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use std::io::Read;
 use std::sync::atomic::Ordering;
-use crate::vendor::gob;
+use s3lite_rpc_client::gob;
 use crate::vendor::mux;
 use crate::vendor::net_http::{self, Request};
 use crate::madmin;
@@ -355,7 +355,7 @@ impl adminAPIHandlers {
         let result = siteNetperf(&r.Context(), duration).await;
         // adminLogIf(r.Context(), gob.NewEncoder(w).Encode(result), &[])
         // TODO(port): encoding/gob has no Rust equivalent; wire format kept behind crate::vendor::gob
-        if let Err(err) = gob::NewEncoder(w).Encode(&result) {
+        if let Err(err) = gob::NewEncoder(super::super::peer_rest_server::ResponseIo(&mut *w)).Encode(&result) {
             adminLogIf(&r.Context(), &err, &[]);
         }
     }

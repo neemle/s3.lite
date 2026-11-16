@@ -7,7 +7,7 @@ use std::time::Instant;
 use chrono::{DateTime, Utc};
 use rand::RngCore;
 use s3lite_ctx::Ctx;
-use crate::vendor::gob;
+use s3lite_rpc_client::gob;
 use crate::domain::kernel::units;
 use crate::vendor::net_http as http;
 use crate::vendor::net_url as url;

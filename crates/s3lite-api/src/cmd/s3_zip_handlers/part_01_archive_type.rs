@@ -5,7 +5,6 @@ use std::io::Read;
 use s3lite_ctx::Ctx;
 use crate::vendor::mime;
 use crate::vendor::net_http as http;
-use crate::vendor::zipindex;
 use crate::internal::crypto;
 use crate::internal::http as xhttp;
 use crate::internal::ioutil as xioutil;

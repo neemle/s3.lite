@@ -20,7 +20,7 @@ use crate::pkg::wildcard;
 use crate::sio;
 use crate::vendor::io;
 use crate::vendor::readahead;
-use crate::vendor::s2;
+use s3lite_s2 as s2;
 use super::*;
 
 // Returns the compressed offset which should be skipped.
