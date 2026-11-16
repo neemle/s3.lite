@@ -114,7 +114,7 @@ pub async fn checkReplicateDelete(ctx: &Ctx, bucket: &str, dobj: &ObjectToDelete
 /// that only trigger replication may ignore the return value; the resync path
 /// uses it to classify success/failure per target rather than inferring it from
 /// the mere presence or absence of the target version.
-pub async fn replicateDelete(ctx: &Ctx, mut dobj: DeletedObjectReplicationInfo, objectAPI: Arc<dyn ObjectLayer>) -> replicatedInfos {
+pub async fn replicateDelete(repl: &ReplState, ctx: &Ctx, mut dobj: DeletedObjectReplicationInfo, objectAPI: Arc<dyn ObjectLayer>) -> replicatedInfos {
     let mut ctx = ctx.clone();
     let mut replicationStatus_ = replication::StatusType::default();
     let isPurge = dobj.isVersionPurge();
@@ -175,7 +175,7 @@ pub async fn replicateDelete(ctx: &Ctx, mut dobj: DeletedObjectReplicationInfo, 
         let lkctx = match lk.GetLock(&ctx, &app().infra.operation_timeout).await {
             Err(err) => {
                 dobj.RetryCount += 1;
-                app().repl.replication_pool.Get().await.unwrap().queueMRFSave(dobj.ToMRFEntry());
+                repl.replication_pool.Get().await.unwrap().queueMRFSave(dobj.ToMRFEntry());
                 sendEvent(eventArgs {
                     BucketName: bucket.clone(),
                     Object: ObjectInfo {
@@ -211,7 +211,7 @@ pub async fn replicateDelete(ctx: &Ctx, mut dobj: DeletedObjectReplicationInfo, 
                 return replicatedInfos::default();
             } else if st == creationUnverified {
                 dobj.RetryCount += 1;
-                app().repl.replication_pool.Get().await.unwrap().queueMRFSave(dobj.ToMRFEntry());
+                repl.replication_pool.Get().await.unwrap().queueMRFSave(dobj.ToMRFEntry());
                 sendEvent(eventArgs {
                     BucketName: bucket.clone(),
                     Object: ObjectInfo {
@@ -242,7 +242,7 @@ pub async fn replicateDelete(ctx: &Ctx, mut dobj: DeletedObjectReplicationInfo, 
             if dobj.TargetArn != "" && dobj.TargetArn != tgtEntry.Arn {
                 continue;
             }
-            let tgtClnt = app().repl.bucket_target_sys.GetRemoteTargetClient(&bucket, &tgtEntry.Arn);
+            let tgtClnt = repl.bucket_target_sys.GetRemoteTargetClient(&bucket, &tgtEntry.Arn);
             let tgtClnt = match tgtClnt {
                 None => {
                     // Skip stale targets if any and log them to be missing at least once.
@@ -268,7 +268,7 @@ pub async fn replicateDelete(ctx: &Ctx, mut dobj: DeletedObjectReplicationInfo, 
             let ctx_ref = &ctx;
             let dobj_ref = &dobj;
             futs.push(async move {
-                let tgtInfo = replicateDeleteToTarget(ctx_ref, dobj_ref, &tgtClnt).await;
+                let tgtInfo = replicateDeleteToTarget(repl, ctx_ref, dobj_ref, &tgtClnt).await;
                 tgtInfo
             });
         }
@@ -298,7 +298,7 @@ pub async fn replicateDelete(ctx: &Ctx, mut dobj: DeletedObjectReplicationInfo, 
         if replicationStatus_ == *replication::Failed {
             eventName = event::ObjectReplicationFailed;
             dobj.RetryCount += 1;
-            app().repl.replication_pool.Get().await.unwrap().queueMRFSave(dobj.ToMRFEntry());
+            repl.replication_pool.Get().await.unwrap().queueMRFSave(dobj.ToMRFEntry());
         }
         let mut drs = getReplicationState(&rinfos, &dobj.DeletedObject.ReplicationState, &dobj.DeletedObject.VersionID);
         if isPurge {

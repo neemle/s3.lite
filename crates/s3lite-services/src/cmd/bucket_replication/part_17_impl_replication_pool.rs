@@ -225,9 +225,9 @@ impl ReplicationPool {
                 _ = &mut pTimer => {
                     // skip healing if all targets are offline
                     let mut offlineCnt = 0;
-                    let tgts = app().repl.bucket_target_sys.ListTargets(&p.ctx, "", "");
+                    let tgts = p.repl.bucket_target_sys.ListTargets(&p.ctx, "", "");
                     for tgt in tgts.iter() {
-                        if app().repl.bucket_target_sys.isOffline(&tgt.URL()) {
+                        if p.repl.bucket_target_sys.isOffline(&tgt.URL()) {
                             offlineCnt += 1;
                         }
                     }

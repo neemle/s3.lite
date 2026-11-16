@@ -216,8 +216,9 @@ pub struct replicationPoolOpts {
 
 pub fn initBackgroundReplication(ctx: Ctx, objectAPI: Arc<dyn ObjectLayer>) {
     let stats = NewReplicationStats(&ctx, objectAPI.clone());
-    app().repl.replication_pool.Set(Some(NewReplicationPool(ctx.clone(), objectAPI, app().cfg.api_config.getReplicationOpts(), stats.clone())));
-    app().repl.replication_stats.store(Some(stats.clone()));
+    let repl = &app().repl;
+    repl.replication_pool.Set(Some(NewReplicationPool(ctx.clone(), objectAPI, app().cfg.api_config.getReplicationOpts(), stats.clone(), repl)));
+    repl.replication_stats.store(Some(stats.clone()));
     spawn_supervised("replication stats EWMA", ctx.to_token().clone(), move || {
         let stats = stats.clone();
         async move { stats.trackEWMA().await }

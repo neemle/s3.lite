@@ -69,10 +69,10 @@ pub async fn getPoolsInfo(ctx: &Ctx, allDisks: &[madmin::Disk]) -> Result<HashMa
     Ok(poolsInfo)
 }
 
-pub async fn getServerInfo(ctx: &Ctx, pools: bool, metrics: bool, r: Option<&Request>) -> madmin::InfoMessage {
+pub async fn getServerInfo(app: &'static AppState, ctx: &Ctx, pools: bool, metrics: bool, r: Option<&Request>) -> madmin::InfoMessage {
     const operationTimeout: Duration = Duration::from_secs(10);
     let mut ldap = madmin::LDAP::default();
-    let ldapCfg = app().iam.iam_sys.LDAPConfig.read().clone();
+    let ldapCfg = app.iam.iam_sys.LDAPConfig.read().clone();
     if ldapCfg.Enabled() {
         match ldapCfg.LDAP.Connect() {
             Err(err) => {
@@ -93,11 +93,11 @@ pub async fn getServerInfo(ctx: &Ctx, pools: bool, metrics: bool, r: Option<&Req
     let (log, audit) = fetchLoggerInfo(ctx).await;
 
     // Get the notification target info
-    let notifyTarget = fetchLambdaInfo();
+    let notifyTarget = fetchLambdaInfo(app);
 
-    let endpointsSnap = app().rt.endpoints.read().clone();
+    let endpointsSnap = app.rt.endpoints.read().clone();
     let local = getLocalServerProperty(endpointsSnap, r, metrics).await;
-    let mut servers = app().notify.notification_sys.ServerInfo(ctx, metrics).await;
+    let mut servers = app.notify.notification_sys.ServerInfo(ctx, metrics).await;
     servers.push(local);
 
     let mut poolsInfo: HashMap<i64, HashMap<i64, madmin::ErasureSetInfo>> = HashMap::new();
@@ -162,7 +162,7 @@ pub async fn getServerInfo(ctx: &Ctx, pools: bool, metrics: bool, r: Option<&Req
         }
     }
 
-    let domain = app().rt.domain_names.read().clone();
+    let domain = app.rt.domain_names.read().clone();
     let mut services = madmin::Services {
         LDAP: ldap,
         Logger: log,
@@ -172,15 +172,15 @@ pub async fn getServerInfo(ctx: &Ctx, pools: bool, metrics: bool, r: Option<&Req
     };
     {
         let ctx2 = ctx.with_timeout(operationTimeout);
-        services.KMSStatus = fetchKMSStatus(&ctx2).await;
+        services.KMSStatus = fetchKMSStatus(app, &ctx2).await;
         ctx2.cancel();
     }
 
     madmin::InfoMessage {
         Mode: mode.to_string(),
         Domain: domain,
-        Region: app().cfg.site.read().Region(),
-        SQSARN: app().notify.event_notifier.GetARNList(),
+        Region: app.cfg.site.read().Region(),
+        SQSARN: app.notify.event_notifier.GetARNList(),
         DeploymentID: globalDeploymentID(),
         Buckets: buckets,
         Objects: objects,

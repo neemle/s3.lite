@@ -30,7 +30,7 @@ use crate::madmin::gomap::GoMap;
 
 impl SiteReplicationSys {
     /// SiteReplicationMetaInfo returns the metadata info on buckets, policies etc for the replicated site
-    pub async fn SiteReplicationMetaInfo(&self, objAPI: &Arc<dyn ObjectLayer>, opts: madmin::SRStatusOptions) -> Result<madmin::SRInfo> {
+    pub async fn SiteReplicationMetaInfo(&self, repl: &ReplState, objAPI: &Arc<dyn ObjectLayer>, opts: madmin::SRStatusOptions) -> Result<madmin::SRInfo> {
         let mut info = madmin::SRInfo::default();
         {
             let _g = self.RLock();
@@ -98,7 +98,7 @@ impl SiteReplicationSys {
                     let tagCfgStr = base64::engine::general_purpose::STANDARD.encode(&meta.TaggingConfigXML);
                     bms.Tags = Some(tagCfgStr);
                     bms.TagConfigUpdatedAt = meta.TaggingConfigUpdatedAt;
-                } else if app().repl.site_replication_metadata_tombstones.load(std::sync::atomic::Ordering::SeqCst) && !timeIsZero(&meta.Created) && meta.TaggingConfigUpdatedAt > meta.Created {
+                } else if repl.site_replication_metadata_tombstones.load(std::sync::atomic::Ordering::SeqCst) && !timeIsZero(&meta.Created) && meta.TaggingConfigUpdatedAt > meta.Created {
                     bms.TagConfigUpdatedAt = meta.TaggingConfigUpdatedAt;
                 }
 
@@ -118,7 +118,7 @@ impl SiteReplicationSys {
                     let quotaConfigStr = base64::engine::general_purpose::STANDARD.encode(&meta.QuotaConfigJSON);
                     bms.QuotaConfig = Some(quotaConfigStr);
                     bms.QuotaConfigUpdatedAt = meta.QuotaConfigUpdatedAt;
-                } else if app().repl.site_replication_metadata_tombstones.load(std::sync::atomic::Ordering::SeqCst) && !timeIsZero(&meta.Created) && meta.QuotaConfigUpdatedAt > meta.Created {
+                } else if repl.site_replication_metadata_tombstones.load(std::sync::atomic::Ordering::SeqCst) && !timeIsZero(&meta.Created) && meta.QuotaConfigUpdatedAt > meta.Created {
                     bms.QuotaConfigUpdatedAt = meta.QuotaConfigUpdatedAt;
                 }
 
@@ -126,7 +126,7 @@ impl SiteReplicationSys {
                     let sseConfigStr = base64::engine::general_purpose::STANDARD.encode(&meta.EncryptionConfigXML);
                     bms.SSEConfig = Some(sseConfigStr);
                     bms.SSEConfigUpdatedAt = meta.EncryptionConfigUpdatedAt;
-                } else if app().repl.site_replication_metadata_tombstones.load(std::sync::atomic::Ordering::SeqCst) && !timeIsZero(&meta.Created) && meta.EncryptionConfigUpdatedAt > meta.Created {
+                } else if repl.site_replication_metadata_tombstones.load(std::sync::atomic::Ordering::SeqCst) && !timeIsZero(&meta.Created) && meta.EncryptionConfigUpdatedAt > meta.Created {
                     bms.SSEConfigUpdatedAt = meta.EncryptionConfigUpdatedAt;
                 }
 

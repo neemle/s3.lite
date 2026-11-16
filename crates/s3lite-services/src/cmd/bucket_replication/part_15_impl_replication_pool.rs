@@ -39,7 +39,7 @@ impl ReplicationPool {
             p.resyncer.statusMap.lock().remove(bucket);
         }
 
-        app().repl.site_resync_metrics.deleteBucket(bucket);
+        self.repl.site_resync_metrics.deleteBucket(self.repl, bucket);
     }
 
     /// initResync - initializes bucket replication resync for all buckets.

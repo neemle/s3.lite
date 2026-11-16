@@ -75,7 +75,7 @@ impl SiteReplicationSys {
 
     /// PeerBucketConfigureReplHandler - configures replication remote and
     /// replication rules to all other peers for the local bucket.
-    pub async fn PeerBucketConfigureReplHandler(&self, bucket: &str) -> Result<()> {
+    pub async fn PeerBucketConfigureReplHandler(&self, repl: &ReplState, bucket: &str) -> Result<()> {
         let state = self.cloneState();
         let creds = match state.getPeerCreds() {
             Ok(c) => c,
@@ -84,191 +84,13 @@ impl SiteReplicationSys {
 
         // The following function, creates a bucket remote and sets up a bucket
         // replication rule for the given peer.
-        async fn configurePeerFn(state: &srState, creds: &auth::Credentials, bucket: &str, d: &str, peer: &madmin::PeerInfo) -> Result<()> {
-            // Create bucket replication rule to this peer.
-
-            // To add the bucket replication rule, we fetch the current
-            // server configuration, and convert it to S3 client's
-            // replication configuration type (by converting to xml and
-            // parsing it back), use S3 client's add rule function, and
-            // finally convert it back to the server type (again via xml).
-            // This is needed as there is no add-rule function in the server
-            // yet.
-
-            // Though we do not check if the rule already exists, this is
-            // not a problem as we are always using the same replication
-            // rule ID - if the rule already exists, it is just replaced.
-            let replicationConfigS = match app().buckets.bucket_metadata_sys.GetReplicationConfig(&GlobalContext, bucket).await {
-                Ok((c, _)) => Some(c),
-                Err(err) => {
-                    let ok = s3lite_errkit::find::<_, BucketReplicationConfigNotFound>(&err).is_some();
-                    if !ok {
-                        return Err(err);
-                    }
-                    None
-                }
-            };
-            let mut replicationConfig = replication::Config::default();
-            if let Some(replicationConfigS) = &replicationConfigS {
-                let replCfgSBytes = xml_Marshal(replicationConfigS)?;
-                replicationConfig = xml_Unmarshal(&replCfgSBytes)?;
-            }
-            let ruleID = format!("site-repl-{}", d);
-            let mut hasRule = false;
-            let mut ruleARN = String::new();
-            for r in replicationConfig.Rules.iter() {
-                if r.ID == ruleID {
-                    hasRule = true;
-                    ruleARN = r.Destination.Bucket.clone();
-                }
-            }
-
-            let ep = url::Url::parse(&peer.Endpoint).unwrap();
-            let mut targets: Vec<madmin::BucketTarget> = Vec::new();
-            if let Ok(targetsPtr) = app().repl.bucket_target_sys.ListBucketTargets(&GlobalContext, bucket) {
-                targets = targetsPtr.Targets.clone();
-            }
-            let mut targetARN = String::new();
-            let mut updateTgt = false;
-            let mut updateBW = false;
-            let mut targetToUpdate = madmin::BucketTarget::default();
-            for target in targets.iter() {
-                if target.Arn == ruleARN {
-                    targetARN = ruleARN.clone();
-                    updateBW = peer.DefaultBandwidth.Limit != 0 && target.BandwidthLimit == 0;
-                    if (target.URL().to_string() != peer.Endpoint) || updateBW {
-                        updateTgt = true;
-                        targetToUpdate = target.clone();
-                    }
-                    break;
-                }
-            }
-            // replication config had a stale target ARN - update the endpoint
-            if updateTgt {
-                targetToUpdate.Endpoint = urlHost(&ep);
-                targetToUpdate.Secure = ep.scheme() == "https";
-                targetToUpdate.Credentials = madmin::Credentials {
-                    AccessKey: creds.AccessKey.clone(),
-                    SecretKey: creds.SecretKey.clone(), ..Default::default()
-                };
-                if !peer.SyncState.Empty() {
-                    targetToUpdate.ReplicationSync = peer.SyncState == madmin::SyncEnabled;
-                }
-                if updateBW {
-                    targetToUpdate.BandwidthLimit = peer.DefaultBandwidth.Limit as i64;
-                }
-                if let Err(err) = app().repl.bucket_target_sys.SetTarget(&GlobalContext, bucket, &targetToUpdate, true).await {
-                    return state.annotatePeerErr(&peer.Name, "Bucket target update error", Err(err));
-                }
-                let targets = match app().repl.bucket_target_sys.ListBucketTargets(&GlobalContext, bucket) {
-                    Ok(t) => t,
-                    Err(err) => return Err(wrapSRErr(err).into()),
-                };
-                let tgtBytes = match serde_json::to_vec(&targets) {
-                    Ok(t) => t,
-                    Err(err) => return Err(wrapSRErr(err).into()),
-                };
-                if let Err(err) = app().buckets.bucket_metadata_sys.Update(&GlobalContext, bucket, bucketTargetsFile, tgtBytes).await {
-                    return Err(wrapSRErr(err).into());
-                }
-            }
-            // no replication rule for this peer or target ARN missing in bucket targets
-            if targetARN == "" {
-                let mut bucketTarget = madmin::BucketTarget {
-                    SourceBucket: bucket.to_string(),
-                    Endpoint: urlHost(&ep),
-                    Credentials: madmin::Credentials {
-                        AccessKey: creds.AccessKey.clone(),
-                        SecretKey: creds.SecretKey.clone(), ..Default::default()
-                    },
-                    TargetBucket: bucket.to_string(),
-                    Secure: ep.scheme() == "https",
-                    API: "s3v4".to_string(),
-                    Type: madmin::ReplicationService,
-                    Region: "".to_string(),
-                    ReplicationSync: peer.SyncState == madmin::SyncEnabled,
-                    DeploymentID: d.to_string(),
-                    BandwidthLimit: peer.DefaultBandwidth.Limit as i64,
-                    ..Default::default()
-                };
-                let exists: bool; // true if ARN already exists
-                (bucketTarget.Arn, exists) = app().repl.bucket_target_sys.getRemoteARN(bucket, Some(&bucketTarget), &peer.DeploymentID);
-                if !exists {
-                    // persist newly generated ARN to targets and metadata on disk
-                    if let Err(err) = app().repl.bucket_target_sys.SetTarget(&GlobalContext, bucket, &bucketTarget, false).await {
-                        return state.annotatePeerErr(&peer.Name, "Bucket target creation error", Err(err));
-                    }
-                    let targets = app().repl.bucket_target_sys.ListBucketTargets(&GlobalContext, bucket)?;
-                    let tgtBytes = serde_json::to_vec(&targets)?;
-                    app().buckets.bucket_metadata_sys.Update(&GlobalContext, bucket, bucketTargetsFile, tgtBytes).await?;
-                }
-                targetARN = bucketTarget.Arn.clone();
-            }
-            let opts = replication::Options {
-                // Set the ID so we can identify the rule as being
-                // created for site-replication and include the
-                // destination cluster's deployment ID.
-                ID: ruleID.clone(),
-
-                // Use a helper to generate unique priority numbers.
-                Priority: format!("{}", getPriorityHelper(&replicationConfig)),
-
-                Op: replication::AddOption,
-                RuleStatus: "enable".to_string(),
-                DestBucket: targetARN.clone(),
-                // Replicate everything!
-                ReplicateDeletes: "enable".to_string(),
-                ReplicateDeleteMarkers: "enable".to_string(),
-                ReplicaSync: "enable".to_string(),
-                ExistingObjectReplicate: "enable".to_string(),
-                ..Default::default()
-            };
-
-            let mut err: Result<()> = Ok(());
-            if hasRule {
-                if ruleARN != opts.DestBucket {
-                    // remove stale replication rule and replace rule with correct target ARN
-                    if replicationConfig.Rules.len() > 1 {
-                        err = replicationConfig.RemoveRule(&opts);
-                    } else {
-                        replicationConfig = replication::Config::default();
-                    }
-                    if err.is_ok() {
-                        err = replicationConfig.AddRule(&opts);
-                    }
-                } else {
-                    err = replicationConfig.EditRule(&opts);
-                }
-            } else {
-                err = replicationConfig.AddRule(&opts);
-            }
-            if let Err(err) = err {
-                return state.annotatePeerErr(&peer.Name, "Error adding bucket replication rule", Err(err));
-            }
-
-            // Now convert the configuration back to server's type so we can
-            // do some validation.
-            let newReplCfgBytes = xml_Marshal(&replicationConfig)?;
-            let mut newReplCfgReader: &[u8] = &newReplCfgBytes[..];
-            let newReplicationConfig = sreplication::ParseConfig(&mut newReplCfgReader)?;
-            let (sameTarget, apiErr) = validateReplicationDestination(&GlobalContext, bucket, &newReplicationConfig, Some(&validateReplicationDestinationOptions { CheckRemoteBucket: true, ..Default::default() })).await;
-            if apiErr != *noError {
-                return Err(anyhow!("bucket replication config validation error: {:?}", apiErr));
-            }
-            newReplicationConfig.Validate(bucket, sameTarget)?;
-            // Config looks good, so we save it.
-            let replCfgData = xml_Marshal(&newReplicationConfig)?;
-
-            let r = app().buckets.bucket_metadata_sys.Update(&GlobalContext, bucket, bucketReplicationConfig, replCfgData).await.map(|_| ());
-            state.annotatePeerErr(&peer.Name, "Error updating replication configuration", r)
-        }
 
         let mut errMap: HashMap<String, Result<()>> = HashMap::with_capacity(state.Peers.len());
         for (d, peer) in state.Peers.iter() {
             if *d == globalDeploymentID() {
                 continue;
             }
-            errMap.insert(d.clone(), configurePeerFn(&state, &creds, bucket, d, peer).await);
+            errMap.insert(d.clone(), configurePeerCtx { repl, state: &state, creds: &creds }.configurePeerFn(bucket, d, peer).await);
         }
         state.toErrorFromErrMap(&errMap, configureReplication)
     }
@@ -407,4 +229,192 @@ impl SiteReplicationSys {
         }
         Ok(())
     }
+}
+
+// Per-peer replication configuration step of PeerBucketConfigureReplHandler (the replication context is an explicit field).
+struct configurePeerCtx<'a> {
+    repl: &'a ReplState,
+    state: &'a srState,
+    creds: &'a auth::Credentials,
+}
+impl configurePeerCtx<'_> {
+async fn configurePeerFn(&self, bucket: &str, d: &str, peer: &madmin::PeerInfo) -> Result<()> {
+    let (repl, state, creds) = (self.repl, self.state, self.creds);
+    // Create bucket replication rule to this peer.
+
+    // To add the bucket replication rule, we fetch the current
+    // server configuration, and convert it to S3 client's
+    // replication configuration type (by converting to xml and
+    // parsing it back), use S3 client's add rule function, and
+    // finally convert it back to the server type (again via xml).
+    // This is needed as there is no add-rule function in the server
+    // yet.
+
+    // Though we do not check if the rule already exists, this is
+    // not a problem as we are always using the same replication
+    // rule ID - if the rule already exists, it is just replaced.
+    let replicationConfigS = match app().buckets.bucket_metadata_sys.GetReplicationConfig(&GlobalContext, bucket).await {
+        Ok((c, _)) => Some(c),
+        Err(err) => {
+            let ok = s3lite_errkit::find::<_, BucketReplicationConfigNotFound>(&err).is_some();
+            if !ok {
+                return Err(err);
+            }
+            None
+        }
+    };
+    let mut replicationConfig = replication::Config::default();
+    if let Some(replicationConfigS) = &replicationConfigS {
+        let replCfgSBytes = xml_Marshal(replicationConfigS)?;
+        replicationConfig = xml_Unmarshal(&replCfgSBytes)?;
+    }
+    let ruleID = format!("site-repl-{}", d);
+    let mut hasRule = false;
+    let mut ruleARN = String::new();
+    for r in replicationConfig.Rules.iter() {
+        if r.ID == ruleID {
+            hasRule = true;
+            ruleARN = r.Destination.Bucket.clone();
+        }
+    }
+
+    let ep = url::Url::parse(&peer.Endpoint).unwrap();
+    let mut targets: Vec<madmin::BucketTarget> = Vec::new();
+    if let Ok(targetsPtr) = repl.bucket_target_sys.ListBucketTargets(&GlobalContext, bucket) {
+        targets = targetsPtr.Targets.clone();
+    }
+    let mut targetARN = String::new();
+    let mut updateTgt = false;
+    let mut updateBW = false;
+    let mut targetToUpdate = madmin::BucketTarget::default();
+    for target in targets.iter() {
+        if target.Arn == ruleARN {
+            targetARN = ruleARN.clone();
+            updateBW = peer.DefaultBandwidth.Limit != 0 && target.BandwidthLimit == 0;
+            if (target.URL().to_string() != peer.Endpoint) || updateBW {
+                updateTgt = true;
+                targetToUpdate = target.clone();
+            }
+            break;
+        }
+    }
+    // replication config had a stale target ARN - update the endpoint
+    if updateTgt {
+        targetToUpdate.Endpoint = urlHost(&ep);
+        targetToUpdate.Secure = ep.scheme() == "https";
+        targetToUpdate.Credentials = madmin::Credentials {
+            AccessKey: creds.AccessKey.clone(),
+            SecretKey: creds.SecretKey.clone(), ..Default::default()
+        };
+        if !peer.SyncState.Empty() {
+            targetToUpdate.ReplicationSync = peer.SyncState == madmin::SyncEnabled;
+        }
+        if updateBW {
+            targetToUpdate.BandwidthLimit = peer.DefaultBandwidth.Limit as i64;
+        }
+        if let Err(err) = repl.bucket_target_sys.SetTarget(&GlobalContext, bucket, &targetToUpdate, true).await {
+            return state.annotatePeerErr(&peer.Name, "Bucket target update error", Err(err));
+        }
+        let targets = match repl.bucket_target_sys.ListBucketTargets(&GlobalContext, bucket) {
+            Ok(t) => t,
+            Err(err) => return Err(wrapSRErr(err).into()),
+        };
+        let tgtBytes = match serde_json::to_vec(&targets) {
+            Ok(t) => t,
+            Err(err) => return Err(wrapSRErr(err).into()),
+        };
+        if let Err(err) = app().buckets.bucket_metadata_sys.Update(&GlobalContext, bucket, bucketTargetsFile, tgtBytes).await {
+            return Err(wrapSRErr(err).into());
+        }
+    }
+    // no replication rule for this peer or target ARN missing in bucket targets
+    if targetARN == "" {
+        let mut bucketTarget = madmin::BucketTarget {
+            SourceBucket: bucket.to_string(),
+            Endpoint: urlHost(&ep),
+            Credentials: madmin::Credentials {
+                AccessKey: creds.AccessKey.clone(),
+                SecretKey: creds.SecretKey.clone(), ..Default::default()
+            },
+            TargetBucket: bucket.to_string(),
+            Secure: ep.scheme() == "https",
+            API: "s3v4".to_string(),
+            Type: madmin::ReplicationService,
+            Region: "".to_string(),
+            ReplicationSync: peer.SyncState == madmin::SyncEnabled,
+            DeploymentID: d.to_string(),
+            BandwidthLimit: peer.DefaultBandwidth.Limit as i64,
+            ..Default::default()
+        };
+        let exists: bool; // true if ARN already exists
+        (bucketTarget.Arn, exists) = repl.bucket_target_sys.getRemoteARN(bucket, Some(&bucketTarget), &peer.DeploymentID);
+        if !exists {
+            // persist newly generated ARN to targets and metadata on disk
+            if let Err(err) = repl.bucket_target_sys.SetTarget(&GlobalContext, bucket, &bucketTarget, false).await {
+                return state.annotatePeerErr(&peer.Name, "Bucket target creation error", Err(err));
+            }
+            let targets = repl.bucket_target_sys.ListBucketTargets(&GlobalContext, bucket)?;
+            let tgtBytes = serde_json::to_vec(&targets)?;
+            app().buckets.bucket_metadata_sys.Update(&GlobalContext, bucket, bucketTargetsFile, tgtBytes).await?;
+        }
+        targetARN = bucketTarget.Arn.clone();
+    }
+    let opts = replication::Options {
+        // Set the ID so we can identify the rule as being
+        // created for site-replication and include the
+        // destination cluster's deployment ID.
+        ID: ruleID.clone(),
+
+        // Use a helper to generate unique priority numbers.
+        Priority: format!("{}", getPriorityHelper(&replicationConfig)),
+
+        Op: replication::AddOption,
+        RuleStatus: "enable".to_string(),
+        DestBucket: targetARN.clone(),
+        // Replicate everything!
+        ReplicateDeletes: "enable".to_string(),
+        ReplicateDeleteMarkers: "enable".to_string(),
+        ReplicaSync: "enable".to_string(),
+        ExistingObjectReplicate: "enable".to_string(),
+        ..Default::default()
+    };
+
+    let mut err: Result<()> = Ok(());
+    if hasRule {
+        if ruleARN != opts.DestBucket {
+            // remove stale replication rule and replace rule with correct target ARN
+            if replicationConfig.Rules.len() > 1 {
+                err = replicationConfig.RemoveRule(&opts);
+            } else {
+                replicationConfig = replication::Config::default();
+            }
+            if err.is_ok() {
+                err = replicationConfig.AddRule(&opts);
+            }
+        } else {
+            err = replicationConfig.EditRule(&opts);
+        }
+    } else {
+        err = replicationConfig.AddRule(&opts);
+    }
+    if let Err(err) = err {
+        return state.annotatePeerErr(&peer.Name, "Error adding bucket replication rule", Err(err));
+    }
+
+    // Now convert the configuration back to server's type so we can
+    // do some validation.
+    let newReplCfgBytes = xml_Marshal(&replicationConfig)?;
+    let mut newReplCfgReader: &[u8] = &newReplCfgBytes[..];
+    let newReplicationConfig = sreplication::ParseConfig(&mut newReplCfgReader)?;
+    let (sameTarget, apiErr) = validateReplicationDestination(repl, &GlobalContext, bucket, &newReplicationConfig, Some(&validateReplicationDestinationOptions { CheckRemoteBucket: true, ..Default::default() })).await;
+    if apiErr != *noError {
+        return Err(anyhow!("bucket replication config validation error: {:?}", apiErr));
+    }
+    newReplicationConfig.Validate(bucket, sameTarget)?;
+    // Config looks good, so we save it.
+    let replCfgData = xml_Marshal(&newReplicationConfig)?;
+
+    let r = app().buckets.bucket_metadata_sys.Update(&GlobalContext, bucket, bucketReplicationConfig, replCfgData).await.map(|_| ());
+    state.annotatePeerErr(&peer.Name, "Error updating replication configuration", r)
+}
 }

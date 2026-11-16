@@ -260,7 +260,7 @@ impl SiteReplicationSys {
             let cx = ctx.clone();
             self.healOnce.call_once(move || {
                 spawn_supervised("site replication heal", cx.clone(), move || {
-                    c.clone().startHealRoutine(cx.clone(), o.clone())
+                    c.clone().startHealRoutine(&app().repl, cx.clone(), o.clone())
                 });
             });
         }

@@ -283,9 +283,9 @@ impl siteResyncMetrics {
     }
 
     // increment SyncedBuckets count
-    pub fn incBucket(&self, o: &resyncOpts, bktStatus: ResyncStatusType) {
+    pub fn incBucket(&self, repl: &ReplState, o: &resyncOpts, bktStatus: ResyncStatusType) {
         let sm = self;
-        if !app().repl.site_replication_sys.isEnabled() {
+        if !repl.site_replication_sys.isEnabled() {
             return;
         }
         let mut g = sm.RWMutex.write(); // defer sm.Unlock()
@@ -318,9 +318,9 @@ impl siteResyncMetrics {
     }
 
     // remove deleted bucket from active resync tracking
-    pub fn deleteBucket(&self, b: &str) {
+    pub fn deleteBucket(&self, repl: &ReplState, b: &str) {
         let sm = self;
-        if !app().repl.site_replication_sys.isEnabled() {
+        if !repl.site_replication_sys.isEnabled() {
             return;
         }
         let mut g = sm.RWMutex.write(); // defer sm.Unlock()

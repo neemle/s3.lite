@@ -29,6 +29,7 @@ use super::*;
 /// queueReplicationHeal enqueues objects that failed replication OR eligible for resyncing through
 /// an ongoing resync operation or via existing objects replication configuration setting.
 pub async fn queueReplicationHeal(ctx: &Ctx, bucket: &str, oi: ObjectInfo, rcfg: replicationConfig, retryCount: i32) -> ReplicateObjectInfo {
+    let repl = &app().repl;
     let mut roi = ReplicateObjectInfo::default();
     // ignore modtime zero objects
     if tIsZero(&oi.ModTime) {
@@ -81,7 +82,7 @@ pub async fn queueReplicationHeal(ctx: &Ctx, bucket: &str, oi: ObjectInfo, rcfg:
         if roi.ReplicationStatus == *replication::Pending ||
             roi.ReplicationStatus == *replication::Failed ||
             roi.VersionPurgeStatus == *replication::VersionPurgeFailed || roi.VersionPurgeStatus == *replication::VersionPurgePending {
-            app().repl.replication_pool.Get().await.unwrap().queueReplicaDeleteTask(dv);
+            repl.replication_pool.Get().await.unwrap().queueReplicaDeleteTask(dv);
             return roi;
         }
         // if replication status is Complete on DeleteMarker and existing object resync required
@@ -96,12 +97,12 @@ pub async fn queueReplicationHeal(ctx: &Ctx, bucket: &str, oi: ObjectInfo, rcfg:
     }
     if roi.ReplicationStatus == *replication::Pending || roi.ReplicationStatus == *replication::Failed {
         roi.EventType = ReplicateHeal.to_string();
-        app().repl.replication_pool.Get().await.unwrap().queueReplicaTask(roi.clone());
+        repl.replication_pool.Get().await.unwrap().queueReplicaTask(roi.clone());
         return roi;
     }
     if roi.ExistingObjResync.mustResync() {
         roi.EventType = ReplicateExisting.to_string();
-        app().repl.replication_pool.Get().await.unwrap().queueReplicaTask(roi.clone());
+        repl.replication_pool.Get().await.unwrap().queueReplicaTask(roi.clone());
     }
     roi
 }

@@ -53,7 +53,7 @@ pub async fn getReplicationConfig(ctx: &Ctx, bucketName: &str) -> Result<Option<
 
 /// validateReplicationDestination returns error if replication destination bucket missing or not configured
 /// It also returns true if replication destination is same as this server.
-pub async fn validateReplicationDestination(ctx: &Ctx, bucket: &str, rCfg: &replication::Config, opts: Option<&validateReplicationDestinationOptions>) -> (bool, APIError) {
+pub async fn validateReplicationDestination(repl: &ReplState, ctx: &Ctx, bucket: &str, rCfg: &replication::Config, opts: Option<&validateReplicationDestinationOptions>) -> (bool, APIError) {
     let default_opts = validateReplicationDestinationOptions::default();
     let opts = match opts {
         None => &default_opts,
@@ -78,7 +78,7 @@ pub async fn validateReplicationDestination(ctx: &Ctx, bucket: &str, rCfg: &repl
         if arn.Type != madmin::ReplicationService {
             return (sameTarget, toAPIError(ctx, &anyhow::Error::new(BucketRemoteArnTypeInvalid { Bucket: bucket.to_string(), ..Default::default() })));
         }
-        let clnt = app().repl.bucket_target_sys.GetRemoteTargetClient(bucket, arnStr);
+        let clnt = repl.bucket_target_sys.GetRemoteTargetClient(bucket, arnStr);
         let clnt = match clnt {
             None => {
                 return (sameTarget, toAPIError(ctx, &anyhow::Error::new(BucketRemoteTargetNotFound { Bucket: bucket.to_string(), ..Default::default() })));
@@ -116,7 +116,7 @@ pub async fn validateReplicationDestination(ctx: &Ctx, bucket: &str, rCfg: &repl
             let endpoint = clnt.EndpointURL().String();
             match opts.checkReadyErr.get(&endpoint) {
                 None => {
-                    err = checkRemoteEndpoint(ctx, &clnt.EndpointURL().to_net_url()).await.err().map(Arc::new);
+                    err = checkRemoteEndpoint(repl, ctx, &clnt.EndpointURL().to_net_url()).await.err().map(Arc::new);
                     opts.checkReadyErr.insert(endpoint.clone(), err.clone());
                 }
                 Some(errInt) => {
@@ -152,7 +152,7 @@ pub async fn validateReplicationDestination(ctx: &Ctx, bucket: &str, rCfg: &repl
 /// performs a http request to remote endpoint to check if deployment id of remote endpoint is same as
 /// local cluster deployment id. This is to prevent replication to self, especially in case of a loadbalancer
 /// in front of s3.lite.
-pub async fn checkRemoteEndpoint(ctx: &Ctx, epURL: &url::URL) -> Result<()> {
+pub async fn checkRemoteEndpoint(repl: &ReplState, ctx: &Ctx, epURL: &url::URL) -> Result<()> {
     let reqURL = url::URL {
         Scheme: epURL.Scheme.clone(),
         Host: epURL.Host.clone(),
@@ -163,7 +163,7 @@ pub async fn checkRemoteEndpoint(ctx: &Ctx, epURL: &url::URL) -> Result<()> {
     let req = http::NewRequestWithContext(ctx, http::MethodGet, &reqURL.String(), None)?;
 
     let client = http::Client {
-        Transport: app().repl.remote_target_transport.clone(),
+        Transport: repl.remote_target_transport.clone(),
         Timeout: Duration::from_secs(10),
         ..Default::default()
     };

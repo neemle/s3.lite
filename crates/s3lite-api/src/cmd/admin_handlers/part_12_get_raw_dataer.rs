@@ -336,9 +336,9 @@ pub fn addInspectDataKey(stream: &mut estream::Writer, publicKey: &rsa::RsaPubli
     w.Close()
 }
 
-pub fn createHostAnonymizerForFSMode() -> HashMap<String, String> {
+pub fn createHostAnonymizerForFSMode(app: &'static AppState) -> HashMap<String, String> {
     let mut hostAnonymizer: HashMap<String, String> = HashMap::from([
-        (app().rt.local_node_name.read().clone(), "server1".to_string()),
+        (app.rt.local_node_name.read().clone(), "server1".to_string()),
     ]);
 
     let apiEndpoints = getAPIEndpoints();

@@ -26,8 +26,9 @@ use crate::pkg::net as xnet;
 use crate::pkg::policy;
 use super::*;
 
-pub fn fetchHealthInfo(healthCtx: Ctx, objectAPI: Arc<dyn ObjectLayer>, query: url::Values, healthInfoCh: mpsc::Sender<madmin::HealthInfo>, healthInfo: madmin::HealthInfo) {
-    let hostAnonymizer = createHostAnonymizer();
+pub fn fetchHealthInfo(app: &'static AppState, healthCtx: Ctx, objectAPI: Arc<dyn ObjectLayer>, query: url::Values, out: (mpsc::Sender<madmin::HealthInfo>, madmin::HealthInfo)) {
+    let (healthInfoCh, healthInfo) = out;
+    let hostAnonymizer = createHostAnonymizer(app);
 
     let anonParam = query.Get(anonymizeParam);
     // anonAddr - Anonymizes hosts in given input string
@@ -105,11 +106,11 @@ pub fn fetchHealthInfo(healthCtx: Ctx, objectAPI: Arc<dyn ObjectLayer>, query: u
                 return cmdLine.to_string();
             }
 
-            if !app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+            if !app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
                 // FS mode - single server - hard code to `server1`
-                let mut anonCmdLine = cmdLine.replace(app().rt.local_node_name.read().as_str(), "server1");
-                if app().rt.srv_console_host.read().len() > 0 {
-                    anonCmdLine = anonCmdLine.replace(app().rt.srv_console_host.read().as_str(), "server1");
+                let mut anonCmdLine = cmdLine.replace(app.rt.local_node_name.read().as_str(), "server1");
+                if app.rt.srv_console_host.read().len() > 0 {
+                    anonCmdLine = anonCmdLine.replace(app.rt.srv_console_host.read().as_str(), "server1");
                 }
                 return anonCmdLine;
             }
@@ -210,7 +211,7 @@ pub fn fetchHealthInfo(healthCtx: Ctx, objectAPI: Arc<dyn ObjectLayer>, query: u
     tokio::spawn(async move {
         let mut healthInfo = healthInfo;
         // Snapshot the node name so no (non-Send) lock guard is held across await points.
-        let localNodeName = app().rt.local_node_name.read().clone();
+        let localNodeName = app.rt.local_node_name.read().clone();
         // defer xioutil.SafeClose(healthInfoCh) -- channel is closed when the sender is dropped at task end
 
         partialWrite(&healthInfoCh, &healthCtx, healthInfo.clone()).await; // Write first message with only version and deployment id populated
@@ -227,7 +228,7 @@ pub fn fetchHealthInfo(healthCtx: Ctx, objectAPI: Arc<dyn ObjectLayer>, query: u
             anonymizeAddr(&mut localCPUInfo);
             healthInfo.Sys.CPUInfo.push(localCPUInfo);
 
-            let peerCPUInfo = app().notify.notification_sys.GetCPUs(&healthCtx).await;
+            let peerCPUInfo = app.notify.notification_sys.GetCPUs(&healthCtx).await;
             for mut cpuInfo in peerCPUInfo {
                 anonymizeAddr(&mut cpuInfo);
                 healthInfo.Sys.CPUInfo.push(cpuInfo);
@@ -242,7 +243,7 @@ pub fn fetchHealthInfo(healthCtx: Ctx, objectAPI: Arc<dyn ObjectLayer>, query: u
             anonymizeAddr(&mut localPartitions);
             healthInfo.Sys.Partitions.push(localPartitions);
 
-            let peerPartitions = app().notify.notification_sys.GetPartitions(&healthCtx).await;
+            let peerPartitions = app.notify.notification_sys.GetPartitions(&healthCtx).await;
             for mut p in peerPartitions {
                 anonymizeAddr(&mut p);
                 healthInfo.Sys.Partitions.push(p);
@@ -252,10 +253,10 @@ pub fn fetchHealthInfo(healthCtx: Ctx, objectAPI: Arc<dyn ObjectLayer>, query: u
 
         // getAndWriteNetInfo
         if query.Get(&madmin::HealthDataTypeSysNet.to_string()) == "true" {
-            let localNetInfo = madmin::GetNetInfo(&localNodeName, &app().infra.internode_interface.read());
+            let localNetInfo = madmin::GetNetInfo(&localNodeName, &app.infra.internode_interface.read());
             healthInfo.Sys.NetInfo.push(localNetInfo);
 
-            let peerNetInfos = app().notify.notification_sys.GetNetInfo(&healthCtx).await;
+            let peerNetInfos = app.notify.notification_sys.GetNetInfo(&healthCtx).await;
             for mut n in peerNetInfos {
                 anonymizeAddr(&mut n);
                 healthInfo.Sys.NetInfo.push(n);
@@ -269,7 +270,7 @@ pub fn fetchHealthInfo(healthCtx: Ctx, objectAPI: Arc<dyn ObjectLayer>, query: u
             anonymizeAddr(&mut localOSInfo);
             healthInfo.Sys.OSInfo.push(localOSInfo);
 
-            let peerOSInfos = app().notify.notification_sys.GetOSInfo(&healthCtx).await;
+            let peerOSInfos = app.notify.notification_sys.GetOSInfo(&healthCtx).await;
             for mut o in peerOSInfos {
                 anonymizeAddr(&mut o);
                 healthInfo.Sys.OSInfo.push(o);
@@ -283,7 +284,7 @@ pub fn fetchHealthInfo(healthCtx: Ctx, objectAPI: Arc<dyn ObjectLayer>, query: u
             anonymizeAddr(&mut localMemInfo);
             healthInfo.Sys.MemInfo.push(localMemInfo);
 
-            let peerMemInfos = app().notify.notification_sys.GetMemInfo(&healthCtx).await;
+            let peerMemInfos = app.notify.notification_sys.GetMemInfo(&healthCtx).await;
             for mut m in peerMemInfos {
                 anonymizeAddr(&mut m);
                 healthInfo.Sys.MemInfo.push(m);
@@ -296,7 +297,7 @@ pub fn fetchHealthInfo(healthCtx: Ctx, objectAPI: Arc<dyn ObjectLayer>, query: u
             let mut localProcInfo = madmin::GetProcInfo(&healthCtx, &localNodeName).await;
             anonymizeProcInfo(&mut localProcInfo);
             healthInfo.Sys.ProcInfo.push(localProcInfo);
-            let peerProcInfos = app().notify.notification_sys.GetProcInfo(&healthCtx).await;
+            let peerProcInfos = app.notify.notification_sys.GetProcInfo(&healthCtx).await;
             for mut p in peerProcInfos {
                 anonymizeProcInfo(&mut p);
                 healthInfo.Sys.ProcInfo.push(p);
@@ -330,7 +331,7 @@ pub fn fetchHealthInfo(healthCtx: Ctx, objectAPI: Arc<dyn ObjectLayer>, query: u
             healthInfo.Sys.SysErrs.push(localSysErrors);
             partialWrite(&healthInfoCh, &healthCtx, healthInfo.clone()).await;
 
-            let peerSysErrs = app().notify.notification_sys.GetSysErrors(&healthCtx).await;
+            let peerSysErrs = app.notify.notification_sys.GetSysErrors(&healthCtx).await;
             for mut se in peerSysErrs {
                 anonymizeAddr(&mut se);
                 healthInfo.Sys.SysErrs.push(se);
@@ -345,7 +346,7 @@ pub fn fetchHealthInfo(healthCtx: Ctx, objectAPI: Arc<dyn ObjectLayer>, query: u
             healthInfo.Sys.SysServices.push(localSysServices);
             partialWrite(&healthInfoCh, &healthCtx, healthInfo.clone()).await;
 
-            let peerSysServices = app().notify.notification_sys.GetSysServices(&healthCtx).await;
+            let peerSysServices = app.notify.notification_sys.GetSysServices(&healthCtx).await;
             for mut ss in peerSysServices {
                 anonymizeAddr(&mut ss);
                 healthInfo.Sys.SysServices.push(ss);
@@ -360,7 +361,7 @@ pub fn fetchHealthInfo(healthCtx: Ctx, objectAPI: Arc<dyn ObjectLayer>, query: u
             healthInfo.Sys.SysConfig.push(localSysConfig);
             partialWrite(&healthInfoCh, &healthCtx, healthInfo.clone()).await;
 
-            let peerSysConfig = app().notify.notification_sys.GetSysConfig(&healthCtx).await;
+            let peerSysConfig = app.notify.notification_sys.GetSysConfig(&healthCtx).await;
             for mut sc in peerSysConfig {
                 anonymizeAddr(&mut sc);
                 healthInfo.Sys.SysConfig.push(sc);
@@ -369,7 +370,7 @@ pub fn fetchHealthInfo(healthCtx: Ctx, objectAPI: Arc<dyn ObjectLayer>, query: u
         }
 
         if query.Get("minioinfo") == "true" {
-            let infoMessage = getServerInfo(&healthCtx, false, true, None).await;
+            let infoMessage = getServerInfo(app, &healthCtx, false, true, None).await;
             let mut servers: Vec<madmin::ServerInfo> = Vec::with_capacity(infoMessage.Servers.len());
             for server in infoMessage.Servers.iter() {
                 let anonEndpoint = anonAddr(&server.Endpoint);
@@ -404,7 +405,7 @@ pub fn fetchHealthInfo(healthCtx: Ctx, objectAPI: Arc<dyn ObjectLayer>, query: u
                 });
             }
 
-            let tls = getTLSInfo();
+            let tls = getTLSInfo(app);
             let isK8s = IsKubernetes();
             let isDocker = IsDocker();
             healthInfo.Srv.Info = madmin::SrvInfo {

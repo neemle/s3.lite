@@ -206,7 +206,7 @@ pub const resyncWorkerCnt: usize = 10;
 /// number of parallel resync ops per bucket
 pub const resyncParallelRoutines: usize = 10;
 
-pub fn newresyncer() -> replicationResyncer {
+pub fn newresyncer(repl: &'static ReplState) -> replicationResyncer {
     let (workerCh, workerChRx) = tokio::sync::mpsc::channel::<()>(resyncWorkerCnt);
     let rs = replicationResyncer {
         statusMap: parking_lot::Mutex::new(HashMap::new()),
@@ -215,6 +215,7 @@ pub fn newresyncer() -> replicationResyncer {
         workerCh: workerCh,
         workerChRx: Arc::new(tokio::sync::Mutex::new(workerChRx)),
         RWMutex: tokio::sync::RwLock::new(()),
+        repl: repl,
     };
     for i in 0..rs.workerSize {
         let _ = rs.workerCh.try_send(());
@@ -339,13 +340,14 @@ impl replicationResyncer {
     /// result into the bucket's resync status.
     pub fn newResyncResults(self: &Arc<Self>, opts: &resyncOpts) -> resyncResults {
         let s = self.clone();
+        let repl = self.repl;
         let opts = opts.clone();
         startResyncResults(Arc::new(move |r: TargetReplicationResyncStatus| {
             let s = s.clone();
             let opts = opts.clone();
             Box::pin(async move {
                 if s.incStats(&r, &opts).await {
-                    app().repl.site_resync_metrics.updateMetric(&r, &opts.resyncID);
+                    repl.site_resync_metrics.updateMetric(repl, &r, &opts.resyncID);
                 }
             })
         }))

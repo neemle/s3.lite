@@ -43,7 +43,7 @@ impl adminAPIHandlers {
         }
 
         let opts = getSRAddOptions(r);
-        let status = match self.app.repl.site_replication_sys.AddPeerClusters(sites, opts).await {
+        let status = match self.app.repl.site_replication_sys.AddPeerClusters(&self.app.repl, sites, opts).await {
             Ok(s) => s,
             Err(err) => {
                 adminLogIf(&ctx, &err, &[]);
@@ -90,7 +90,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        if let Err(err) = self.app.repl.site_replication_sys.PeerJoinReq(joinArg).await {
+        if let Err(err) = self.app.repl.site_replication_sys.PeerJoinReq(&self.app.repl, joinArg).await {
             adminLogIf(&ctx, &err, &[]);
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
             return;
@@ -127,7 +127,7 @@ impl adminAPIHandlers {
             };
             err = self.app.repl.site_replication_sys.PeerBucketMakeWithVersioningHandler(&bucket, opts).await.err();
         } else if operation == madmin::ConfigureReplBktOp {
-            err = self.app.repl.site_replication_sys.PeerBucketConfigureReplHandler(&bucket).await.err();
+            err = self.app.repl.site_replication_sys.PeerBucketConfigureReplHandler(&self.app.repl, &bucket).await.err();
         } else if operation == madmin::DeleteBucketBktOp || operation == madmin::ForceDeleteBucketBktOp {
             err = self.app.repl.site_replication_sys.PeerBucketDeleteHandler(&bucket, DeleteBucketOptions {
                 Force: operation == madmin::ForceDeleteBucketBktOp,

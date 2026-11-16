@@ -36,7 +36,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        let (aggregateHealStateResult, err) = getAggregatedBackgroundHealState(&r.Context(), objectAPI).await;
+        let (aggregateHealStateResult, err) = getAggregatedBackgroundHealState(self.app, &r.Context(), objectAPI).await;
         if let Err(err) = err {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
             return;
@@ -230,8 +230,8 @@ impl adminAPIHandlers {
     }
 }
 
-pub async fn isAllowedRWAccess(r: &mut Request, cred: &auth::Credentials, bucketName: &str) -> (bool, bool) {
-    let owner = cred.AccessKey == app().iam.active_cred.read().AccessKey;
+pub async fn isAllowedRWAccess(app: &'static AppState, r: &mut Request, cred: &auth::Credentials, bucketName: &str) -> (bool, bool) {
+    let owner = cred.AccessKey == app.iam.active_cred.read().AccessKey;
 
     // Set prefix value for "s3:prefix" policy conditionals.
     r.Header.Set("prefix", "");
@@ -242,7 +242,7 @@ pub async fn isAllowedRWAccess(r: &mut Request, cred: &auth::Credentials, bucket
     let isAllowedAccess = async |bucketName: &str| -> (bool, bool) {
         let mut rd = false;
         let mut wr = false;
-        if app().iam.iam_sys.IsAllowed(policy::Args {
+        if app.iam.iam_sys.IsAllowed(policy::Args {
             AccountName: cred.AccessKey.clone(),
             Groups: cred.Groups.clone(),
             Action: policy::GetObjectAction,
@@ -256,7 +256,7 @@ pub async fn isAllowedRWAccess(r: &mut Request, cred: &auth::Credentials, bucket
             rd = true;
         }
 
-        if app().iam.iam_sys.IsAllowed(policy::Args {
+        if app.iam.iam_sys.IsAllowed(policy::Args {
             AccountName: cred.AccessKey.clone(),
             Groups: cred.Groups.clone(),
             Action: policy::PutObjectAction,

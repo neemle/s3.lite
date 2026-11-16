@@ -39,6 +39,7 @@ impl objectAPIHandlers {
     // ----------
     // Add a replication configuration on the specified bucket as specified in https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutBucketReplication.html
     pub async fn PutBucketReplicationConfigHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
+        let repl = &app().repl;
         let ctx = newContext(r, w, "PutBucketReplicationConfig");
         let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
 
@@ -60,7 +61,7 @@ impl objectAPIHandlers {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }
-        if app().repl.site_replication_sys.isEnabled() && logger::GetReqInfo(&ctx).unwrap().Cred.read().AccessKey != app().iam.active_cred.read().AccessKey {
+        if repl.site_replication_sys.isEnabled() && logger::GetReqInfo(&ctx).unwrap().Cred.read().AccessKey != app().iam.active_cred.read().AccessKey {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrReplicationDenyEditError), &r.URL);
             return;
         }
@@ -78,7 +79,7 @@ impl objectAPIHandlers {
                 return;
             }
         };
-        let (sameTarget, apiErr) = validateReplicationDestination(&ctx, &bucket, &replicationConfig, Some(&validateReplicationDestinationOptions { CheckRemoteBucket: true, ..Default::default() })).await;
+        let (sameTarget, apiErr) = validateReplicationDestination(&repl, &ctx, &bucket, &replicationConfig, Some(&validateReplicationDestinationOptions { CheckRemoteBucket: true, ..Default::default() })).await;
         if apiErr != *noError {
             writeErrorResponse(&ctx, w, apiErr, &r.URL);
             return;
@@ -156,6 +157,7 @@ impl objectAPIHandlers {
     // DeleteBucketReplicationConfigHandler - DELETE Bucket replication config.
     // ----------
     pub async fn DeleteBucketReplicationConfigHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
+        let repl = &app().repl;
         let ctx = newContext(r, w, "DeleteBucketReplicationConfig");
         let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
         let vars = mux::Vars(r);
@@ -178,7 +180,7 @@ impl objectAPIHandlers {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }
-        if app().repl.site_replication_sys.isEnabled() {
+        if repl.site_replication_sys.isEnabled() {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrReplicationDenyEditError), &r.URL);
             return;
         }
@@ -187,7 +189,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let targets = match app().repl.bucket_target_sys.ListBucketTargets(&ctx, &bucket) {
+        let targets = match repl.bucket_target_sys.ListBucketTargets(&ctx, &bucket) {
             Ok(t) => t,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -195,7 +197,7 @@ impl objectAPIHandlers {
             }
         };
         for tgt in targets.Targets.iter() {
-            if let Err(err) = app().repl.bucket_target_sys.RemoveTarget(&ctx, &bucket, &tgt.Arn).await {
+            if let Err(err) = repl.bucket_target_sys.RemoveTarget(&ctx, &bucket, &tgt.Arn).await {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
                 return;
             }

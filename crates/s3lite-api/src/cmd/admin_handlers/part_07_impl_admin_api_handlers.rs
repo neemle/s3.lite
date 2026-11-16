@@ -43,7 +43,7 @@ impl adminAPIHandlers {
         let objectAPI = objectAPI.unwrap();
 
         if !self.app.cfg.api_config.permitRootAccess() {
-            let (rd, wr) = isAllowedRWAccess(r, &creds, &globalObjectPerfBucket).await;
+            let (rd, wr) = isAllowedRWAccess(self.app, r, &creds, &globalObjectPerfBucket).await;
             if !rd || !wr {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, anyhow::Error::from(AdminError {
                     Code: "XMinioSpeedtestInsufficientPermissions".to_string(),
@@ -93,7 +93,7 @@ impl adminAPIHandlers {
         if customBucket == "" {
             customBucket = globalObjectPerfBucket.to_string();
 
-            let bucketExists = match makeObjectPerfBucket(&ctx, &*objectAPI, &customBucket).await {
+            let bucketExists = match makeObjectPerfBucket(self.app, &ctx, &*objectAPI, &customBucket).await {
                 Ok(b) => b,
                 Err(err) => {
                     writeErrorResponseJSON(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -109,6 +109,7 @@ impl adminAPIHandlers {
         let _deferCleanup = {
             let objectAPI2 = objectAPI.clone();
             let customBucket2 = customBucket.clone();
+            let app = self.app;
             scopeguard::guard((), move |_| {
                 tokio::spawn(async move {
                     if !noClear {
@@ -119,7 +120,7 @@ impl adminAPIHandlers {
                         }).await;
                     }
                     if dropPerfBucket {
-                        deleteObjectPerfBucket(&*objectAPI2).await;
+                        deleteObjectPerfBucket(app, &*objectAPI2).await;
                     }
                 });
             })
@@ -197,9 +198,10 @@ impl adminAPIHandlers {
     }
 }
 
-pub async fn makeObjectPerfBucket(ctx: &Ctx, objectAPI: &dyn ObjectLayer, bucketName: &str) -> Result<bool> {
+pub async fn makeObjectPerfBucket(app: &'static AppState, ctx: &Ctx, objectAPI: &dyn ObjectLayer, bucketName: &str) -> Result<bool> {
+    let repl = &app.repl;
     let mut bucketExists = false;
-    if let Err(err) = objectAPI.MakeBucket(ctx, bucketName, MakeBucketOptions { VersioningEnabled: app().repl.site_replication_sys.isEnabled(), ..Default::default() }).await {
+    if let Err(err) = objectAPI.MakeBucket(ctx, bucketName, MakeBucketOptions { VersioningEnabled: repl.site_replication_sys.isEnabled(), ..Default::default() }).await {
         if s3lite_errkit::find::<_, BucketExists>(&err).is_none() {
             // Only BucketExists error can be ignored.
             return Err(err);
@@ -207,9 +209,9 @@ pub async fn makeObjectPerfBucket(ctx: &Ctx, objectAPI: &dyn ObjectLayer, bucket
         bucketExists = true;
     }
 
-    if app().repl.site_replication_sys.isEnabled() {
+    if repl.site_replication_sys.isEnabled() {
         let configData = br#"<VersioningConfiguration><Status>Enabled</Status><ExcludedPrefixes><Prefix>speedtest/*</Prefix></ExcludedPrefixes></VersioningConfiguration>"#.to_vec();
-        if let Err(err) = app().buckets.bucket_metadata_sys.Update(ctx, bucketName, bucketVersioningConfig, configData).await {
+        if let Err(err) = app.buckets.bucket_metadata_sys.Update(ctx, bucketName, bucketVersioningConfig, configData).await {
             return Err(err);
         }
     }
@@ -217,11 +219,11 @@ pub async fn makeObjectPerfBucket(ctx: &Ctx, objectAPI: &dyn ObjectLayer, bucket
     Ok(bucketExists)
 }
 
-pub async fn deleteObjectPerfBucket(objectAPI: &dyn ObjectLayer) {
+pub async fn deleteObjectPerfBucket(app: &'static AppState, objectAPI: &dyn ObjectLayer) {
     // Go ignores the DeleteBucket result here.
     let _ = objectAPI.DeleteBucket(&Ctx::background(), &globalObjectPerfBucket, DeleteBucketOptions {
         Force: true,
-        SRDeleteOp: getSRBucketDeleteOp(app().repl.site_replication_sys.isEnabled()),
+        SRDeleteOp: getSRBucketDeleteOp(app.repl.site_replication_sys.isEnabled()),
         ..Default::default()
     }).await;
 }

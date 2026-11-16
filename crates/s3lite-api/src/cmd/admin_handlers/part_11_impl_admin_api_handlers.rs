@@ -119,7 +119,7 @@ impl adminAPIHandlers {
         let healthCtx = lkctx.Context().with_timeout(deadline);
         let _healthCancel = scopeguard::guard((), |_| { healthCtx.cancel(); });
 
-        fetchHealthInfo(healthCtx.clone(), objectAPI.clone(), query.clone(), healthInfoTx, healthInfo.clone());
+        fetchHealthInfo(self.app, healthCtx.clone(), objectAPI.clone(), query.clone(), (healthInfoTx, healthInfo.clone()));
 
         setCommonHeaders(w);
         setEventStreamHeaders(w);
@@ -163,15 +163,15 @@ impl adminAPIHandlers {
     }
 }
 
-pub fn getTLSInfo() -> madmin::TLSInfo {
+pub fn getTLSInfo(app: &'static AppState) -> madmin::TLSInfo {
     let mut tlsInfo = madmin::TLSInfo {
-        TLSEnabled: app().rt.is_tls.load(std::sync::atomic::Ordering::SeqCst),
+        TLSEnabled: app.rt.is_tls.load(std::sync::atomic::Ordering::SeqCst),
         Certs: Vec::new(),
         ..Default::default()
     };
 
-    if app().rt.is_tls.load(std::sync::atomic::Ordering::SeqCst) {
-        for der in app().rt.public_certs.read().iter() {
+    if app.rt.is_tls.load(std::sync::atomic::Ordering::SeqCst) {
+        for der in app.rt.public_certs.read().iter() {
             let c = match crate::vendor::crypto_x509::ParseCertificate(der) {
                 Ok(c) => c,
                 Err(_) => continue,
@@ -219,7 +219,7 @@ impl adminAPIHandlers {
         let metrics = r.Form.Get(peerRESTMetrics) == "true";
 
         // Marshal API response
-        let jsonBytes = match serde_json::to_vec(&getServerInfo(&ctx, true, metrics, Some(&*r)).await) {
+        let jsonBytes = match serde_json::to_vec(&getServerInfo(self.app, &ctx, true, metrics, Some(&*r)).await) {
             Ok(b) => b,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, anyhow::Error::from(err)), &r.URL);
@@ -233,10 +233,10 @@ impl adminAPIHandlers {
     }
 }
 
-pub fn fetchLambdaInfo() -> Vec<HashMap<String, Vec<madmin::TargetIDStatus>>> {
+pub fn fetchLambdaInfo(app: &'static AppState) -> Vec<HashMap<String, Vec<madmin::TargetIDStatus>>> {
     let mut lambdaMap: HashMap<String, Vec<madmin::TargetIDStatus>> = HashMap::new();
 
-    for tgt in app().notify.event_notifier.Targets().iter() {
+    for tgt in app.notify.event_notifier.Targets().iter() {
         let mut targetIDStatus: HashMap<String, madmin::Status> = HashMap::new();
         let active = tgt.IsActive().unwrap_or(false);
         let tgtID = tgt.ID();
@@ -262,12 +262,12 @@ pub fn fetchLambdaInfo() -> Vec<HashMap<String, Vec<madmin::TargetIDStatus>>> {
 }
 
 // fetchKMSStatus fetches KMS-related status information for all instances
-pub async fn fetchKMSStatus(ctx: &Ctx) -> Vec<madmin::KMS> {
-    if app().cfg.kms.read().is_none() {
+pub async fn fetchKMSStatus(app: &'static AppState, ctx: &Ctx) -> Vec<madmin::KMS> {
+    if app.cfg.kms.read().is_none() {
         return Vec::new();
     }
 
-    let kms = app().cfg.kms.read().clone().unwrap();
+    let kms = app.cfg.kms.read().clone().unwrap();
     let stat = match kms.Status().await {
         Ok(s) => s,
         Err(err) => {

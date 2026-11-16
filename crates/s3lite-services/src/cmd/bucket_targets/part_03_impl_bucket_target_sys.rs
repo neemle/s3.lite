@@ -126,6 +126,7 @@ impl BucketTargetSys {
 
     /// GetRemoteTargetClient returns S3 client for replication target instance
     pub fn GetRemoteTargetClient(&self, bucket: &str, arn: &str) -> Option<Arc<TargetClient>> {
+        let repl = &app().repl;
         let sys = self;
         let tgt: arnTarget;
         {
@@ -149,9 +150,9 @@ impl BucketTargetSys {
             let (bucket, arn) = (bucket.to_string(), arn.to_string());
             tokio::spawn(async move {
                 if let Ok(tgts) = app().buckets.bucket_metadata_sys.GetBucketTargetsConfig(&bucket).await {
-                    app().repl.bucket_target_sys.UpdateAllTargets(&bucket, Some(&*tgts));
+                    repl.bucket_target_sys.UpdateAllTargets(&bucket, Some(&*tgts));
                 }
-                app().repl.bucket_target_sys.markRefreshDone(&bucket, &arn);
+                repl.bucket_target_sys.markRefreshDone(&bucket, &arn);
             });
         }
         sys.incTargetErr(bucket, arn);

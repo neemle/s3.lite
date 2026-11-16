@@ -28,7 +28,7 @@ use futures::FutureExt;
 use super::*;
 
 impl SiteReplicationSys {
-    pub async fn startHealRoutine(self: Arc<Self>, ctx: tokio_util::sync::CancellationToken, objAPI: Arc<dyn ObjectLayer>) {
+    pub async fn startHealRoutine(self: Arc<Self>, repl: &ReplState, ctx: tokio_util::sync::CancellationToken, objAPI: Arc<dyn ObjectLayer>) {
         while !ctx.is_cancelled() {
             let leadership: LockContext;
             // TODO(port): globalLeaderLock.lockContext is a Go channel of LockContext
@@ -48,14 +48,14 @@ impl SiteReplicationSys {
             }
             let leaderCtx = mergeContext(&leadership.Context(), &Ctx::from(&ctx));
     let cancel = leaderCtx.clone();
-            self.healWithLeadership(&leaderCtx, objAPI.clone()).await;
+            self.healWithLeadership(repl, &leaderCtx, objAPI.clone()).await;
             cancel.cancel();
             // Quorum loss cancels a leadership lease, not the subsystem. Wait
             // for a new lease so revocations can still reach offline sites.
         }
     }
 
-    pub async fn healWithLeadership(&self, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) {
+    pub async fn healWithLeadership(&self, repl: &ReplState, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) {
         let ctx: tokio_util::sync::CancellationToken = ctx.to_token();
         let mut healTimer = Box::pin(tokio::time::sleep(siteHealTimeInterval));
 
@@ -70,7 +70,7 @@ impl SiteReplicationSys {
                     };
                     if enabled {
                         let refreshStart = std::time::Instant::now();
-                        let _ = self.healIAMSystem(&objAPI).await; // heal IAM system first
+                        let _ = self.healIAMSystem(repl, &objAPI).await; // heal IAM system first
                         let _ = self.healBuckets(&objAPI).await;   // heal buckets subsequently
 
                         let took = refreshStart.elapsed().as_secs_f64();
@@ -280,13 +280,14 @@ impl SiteReplicationSys {
     }
 
     pub async fn healBuckets(&self, objAPI: &Arc<dyn ObjectLayer>) -> Result<()> {
+        let repl = &app().repl;
         let buckets = self.listBuckets().await?;
         let mut ilmExpiryCfgHealed = false;
         let opts = validateReplicationDestinationOptions { CheckReady: true, ..Default::default() };
         for bi in buckets.iter() {
             let bucket = bi.Name.clone();
             let info = self
-                .siteReplicationStatus(
+                .siteReplicationStatus(&repl,
                     objAPI,
                     madmin::SRStatusOptions {
                         Entity: madmin::SRBucketEntity,

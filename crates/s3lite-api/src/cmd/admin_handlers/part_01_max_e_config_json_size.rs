@@ -123,7 +123,7 @@ impl adminAPIHandlers {
             }
         };
 
-        let content = match downloadReleaseURL(&u, updateTimeout, &mode).await {
+        let content = match downloadReleaseURL(self.app, &u, updateTimeout, &mode).await {
             Ok(c) => c,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
@@ -179,7 +179,7 @@ impl adminAPIHandlers {
 
         u.Path = pathx::dir(&u.Path) + SlashSeparator + &releaseInfo;
         // Download Binary Once
-        let (binC, bin) = match downloadBinary(&u, &mode).await {
+        let (binC, bin) = match downloadBinary(self.app, &u, &mode).await {
             Ok(v) => v,
             Err(err) => {
                 adminLogIf(&ctx, &anyhow!("server update failed with {}", err), &[]);
@@ -210,7 +210,7 @@ impl adminAPIHandlers {
             }
         }
 
-        if let Err(err) = verifyBinary(&u, &sha256Sum, &releaseInfo, &mode, std::io::Cursor::new(bin)).await {
+        if let Err(err) = verifyBinary(self.app, &u, (&sha256Sum, &releaseInfo), &mode, std::io::Cursor::new(bin)).await {
             peerResults.insert(local.clone(), madmin::ServerPeerUpdateStatus {
                 Host: local.clone(),
                 Err: err.to_string(),
@@ -267,7 +267,7 @@ impl adminAPIHandlers {
             }
             let mut prs = peerResults.get(&local).cloned().unwrap_or_default();
             if prs.Err == "" {
-                if let Err(err) = commitBinary() {
+                if let Err(err) = commitBinary(self.app) {
                     prs.Err = err.to_string();
                 }
                 peerResults.insert(local.clone(), prs);

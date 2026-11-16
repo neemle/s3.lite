@@ -46,7 +46,7 @@ impl adminAPIHandlers {
         let mut storageInfo = objectAPI.StorageInfo(&ctx, true).await;
 
         // Collect any disk healing.
-        let (healing, _) = getAggregatedBackgroundHealState(&ctx, None).await;
+        let (healing, _) = getAggregatedBackgroundHealState(self.app, &ctx, None).await;
         let mut healDisks: HashSet<String> = HashSet::with_capacity(healing.HealDisks.len());
         for disk in healing.HealDisks.iter() {
             healDisks.insert(disk.clone());

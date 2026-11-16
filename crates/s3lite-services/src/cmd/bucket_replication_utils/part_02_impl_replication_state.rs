@@ -195,6 +195,8 @@ pub struct replicationResyncer {
     pub workerCh: tokio::sync::mpsc::Sender<()>, // chan struct{} (sender half)
     pub workerChRx: Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<()>>>, // chan struct{} (shared receiver half)
     pub RWMutex: tokio::sync::RwLock<()>,         // embedded sync.RWMutex guarding statusMap / cancelResyncs
+    /// The replication context the resync workers run against (explicit dependency instead of `app()`).
+    pub repl: &'static ReplState,
 }
 
 pub const replicationDir: &str = ".replication";

@@ -21,6 +21,7 @@ impl objectAPIHandlers {
     // ValidateBucketReplicationCredsHandler - validate replication credentials for a bucket.
     // ----------
     pub async fn ValidateBucketReplicationCredsHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
+        let repl = &app().repl;
         let ctx = newContext(r, w, "ValidateBucketReplicationCreds");
         let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
 
@@ -71,7 +72,7 @@ impl objectAPIHandlers {
             lockEnabled = lcfg.Enabled();
         }
 
-        let (sameTarget, apiErr) = validateReplicationDestination(&ctx, &bucket, &replicationConfig, Some(&validateReplicationDestinationOptions { CheckRemoteBucket: true, ..Default::default() })).await;
+        let (sameTarget, apiErr) = validateReplicationDestination(&repl, &ctx, &bucket, &replicationConfig, Some(&validateReplicationDestinationOptions { CheckRemoteBucket: true, ..Default::default() })).await;
         if apiErr != *noError {
             writeErrorResponse(&ctx, w, apiErr, &r.URL);
             return;
@@ -87,7 +88,7 @@ impl objectAPIHandlers {
             if rule.Status == replication::Disabled {
                 continue;
             }
-            let clnt = app().repl.bucket_target_sys.GetRemoteTargetClient(&bucket, &rule.Destination.Bucket);
+            let clnt = repl.bucket_target_sys.GetRemoteTargetClient(&bucket, &rule.Destination.Bucket);
             if clnt.is_none() {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErrWithErr(ErrRemoteTargetNotFoundError, Some(&anyhow!("replication config with rule ID {} has a stale target", rule.ID))), &r.URL);
                 return;

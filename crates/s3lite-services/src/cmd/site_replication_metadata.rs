@@ -40,13 +40,13 @@ pub fn logBucketConfigReplication(ctx: &Ctx, bucket: &str, file: &str, reason: &
         &("bucket-metadata/".to_string() + bucket + "/" + file + "/" + reason), &[logger::WarningKind]);
 }
 
-pub fn initialBucketConfigReplicationEvent(mut meta: BucketMetadata, file: &str) -> Result<(madmin::SRBucketMeta, bool)> {
+pub fn initialBucketConfigReplicationEvent(repl: &ReplState, mut meta: BucketMetadata, file: &str) -> Result<(madmin::SRBucketMeta, bool)> {
     let name = meta.Name.clone();
     let created = meta.Created.clone();
     let lockEnabled = meta.ObjectLockConfigXML.len() != 0;
     let (data, at) = replicatedBucketConfig(&mut meta, file);
     let state = newBucketConfigState(&name, file, data.unwrap().clone(), at.unwrap().clone(), created, lockEnabled)?;
-    if !state.candidate() || (state.data.len() == 0 && !app().repl.site_replication_metadata_tombstones.load(Ordering::SeqCst)) {
+    if !state.candidate() || (state.data.len() == 0 && !repl.site_replication_metadata_tombstones.load(Ordering::SeqCst)) {
         return Ok((madmin::SRBucketMeta::default(), false));
     }
     Ok((newBucketConfigReplicationEvent(&name, file, &state), true))

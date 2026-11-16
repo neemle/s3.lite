@@ -28,7 +28,7 @@ use super::*;
 
 impl SiteReplicationSys {
     /// getSiteStatuses gathers more info on the sites being added
-    pub async fn getSiteStatuses(&self, sites: &[madmin::PeerSite]) -> (Vec<PeerSiteInfo>, Result<()>) {
+    pub async fn getSiteStatuses(&self, repl: &ReplState, sites: &[madmin::PeerSite]) -> (Vec<PeerSiteInfo>, Result<()>) {
         let mut psi: Vec<PeerSiteInfo> = Vec::with_capacity(sites.len());
         for v in sites {
             let admClient = match getAdminClient(&v.Endpoint, &v.AccessKey, &v.SecretKey) {
@@ -41,7 +41,7 @@ impl SiteReplicationSys {
                 Err(err) => return (psi, Err(errSRPeerResp(anyhow!("unable to fetch server info for {}: {}", v.Name, err)).into())),
             };
 
-            let s3Client = match getS3Client(v) {
+            let s3Client = match getS3Client(repl, v) {
                 Ok(c) => c,
                 Err(err) => return (psi, Err(errSRPeerResp(anyhow!("unable to create s3 client for {}: {}", v.Name, err)).into())),
             };
@@ -63,8 +63,8 @@ impl SiteReplicationSys {
     }
 
     /// AddPeerClusters - add cluster sites for replication configuration.
-    pub async fn AddPeerClusters(&self, psites: Vec<madmin::PeerSite>, opts: madmin::SRAddOptions) -> Result<madmin::ReplicateAddStatus> {
-        let (sites, serr) = self.getSiteStatuses(&psites).await;
+    pub async fn AddPeerClusters(&self, repl: &ReplState, psites: Vec<madmin::PeerSite>, opts: madmin::SRAddOptions) -> Result<madmin::ReplicateAddStatus> {
+        let (sites, serr) = self.getSiteStatuses(repl, &psites).await;
         if let Err(serr) = serr {
             return Err(serr);
         }
@@ -271,8 +271,8 @@ impl SiteReplicationSys {
             });
         }
 
-        if !app().repl.site_replicator_cred.IsValid() {
-            app().repl.site_replicator_cred.Set(&svcCred.SecretKey);
+        if !repl.site_replicator_cred.IsValid() {
+            repl.site_replicator_cred.Set(&svcCred.SecretKey);
         }
         let mut result = madmin::ReplicateAddStatus {
             Success: true,
@@ -280,7 +280,7 @@ impl SiteReplicationSys {
             ..Default::default()
         };
 
-        if let Err(err) = self.syncToAllPeers(opts).await {
+        if let Err(err) = self.syncToAllPeers(repl, opts).await {
             result.InitialSyncErrorMessage = err.to_string();
         }
 
@@ -288,7 +288,7 @@ impl SiteReplicationSys {
     }
 
     /// PeerJoinReq - internal API handler to respond to a peer cluster's request to join.
-    pub async fn PeerJoinReq(&self, arg: madmin::SRPeerJoinReq) -> Result<()> {
+    pub async fn PeerJoinReq(&self, repl: &ReplState, arg: madmin::SRPeerJoinReq) -> Result<()> {
         let mut ourName = String::new();
         for (d, p) in arg.Peers.iter() {
             if *d == globalDeploymentID() {
@@ -346,8 +346,8 @@ impl SiteReplicationSys {
         if let Err(err) = self.saveToDisk(state).await {
             return Err(errSRBackendIssue(anyhow!("unable to save cluster-replication state to drive on {}: {}", ourName, err)).into());
         }
-        if !app().repl.site_replicator_cred.IsValid() {
-            app().repl.site_replicator_cred.Set(&sa.SecretKey);
+        if !repl.site_replicator_cred.IsValid() {
+            repl.site_replicator_cred.Set(&sa.SecretKey);
         }
 
         Ok(())

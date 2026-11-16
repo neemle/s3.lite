@@ -8,9 +8,9 @@ use super::*;
 
 impl siteResyncMetrics {
     // update resync metrics per object
-    pub fn updateMetric(&self, r: &TargetReplicationResyncStatus, resyncID: &str) {
+    pub fn updateMetric(&self, repl: &ReplState, r: &TargetReplicationResyncStatus, resyncID: &str) {
         let sm = self;
-        if !app().repl.site_replication_sys.isEnabled() {
+        if !repl.site_replication_sys.isEnabled() {
             return;
         }
         let mut g = sm.RWMutex.write(); // defer sm.Unlock()
@@ -40,9 +40,9 @@ impl siteResyncMetrics {
     }
 
     // Status returns latest resync status for this deployment
-    pub async fn siteStatus(&self, objAPI: &Arc<dyn ObjectLayer>, dID: &str) -> Result<SiteResyncStatus> {
+    pub async fn siteStatus(&self, repl: &ReplState, objAPI: &Arc<dyn ObjectLayer>, dID: &str) -> Result<SiteResyncStatus> {
         let sm = self;
-        if !app().repl.site_replication_sys.isEnabled() {
+        if !repl.site_replication_sys.isEnabled() {
             return Err(OwnedErr(&errSRNotEnabled));
         }
         // check in-memory status

@@ -29,6 +29,7 @@ use crate::internal::once;
 use super::*;
 
 pub async fn proxyHeadToRepTarget(ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, opts: &ObjectOptions, proxyTargets: &madmin::BucketTargets) -> (Option<Arc<TargetClient>>, ObjectInfo, proxyResult) {
+    let repl = &app().repl;
     let mut oi = ObjectInfo::default();
     let mut proxy = proxyResult::default();
     // this option is set when active-active replication is in place between site A -> B,
@@ -39,11 +40,11 @@ pub async fn proxyHeadToRepTarget(ctx: &Ctx, bucket: &str, object: &str, rs: Opt
     }
     let mut perr: Option<Arc<Error>> = None;
     for t in proxyTargets.Targets.iter() {
-        let tgt = app().repl.bucket_target_sys.GetRemoteTargetClient(bucket, &t.Arn);
+        let tgt = repl.bucket_target_sys.GetRemoteTargetClient(bucket, &t.Arn);
         let tgt = match tgt {
             None => continue,
             Some(tgt) => {
-                if app().repl.bucket_target_sys.isOffline(&tgt.EndpointURL()) {
+                if repl.bucket_target_sys.isOffline(&tgt.EndpointURL()) {
                     continue;
                 }
                 tgt
@@ -135,6 +136,7 @@ pub async fn proxyHeadToReplicationTarget(ctx: &Ctx, bucket: &str, object: &str,
 }
 
 pub async fn scheduleReplication(ctx: &Ctx, oi: ObjectInfo, o: Arc<dyn ObjectLayer>, dsc: ReplicateDecision, opType: replication::Type) {
+    let repl = &app().repl;
     let tgtStatuses = replicationStatusesMap(&oi.ReplicationStatusInternal);
     let purgeStatuses = versionPurgeStatusesMap(&oi.VersionPurgeStatusInternal);
     let tm = parseRFC3339Nano(oi.UserDefined.get(&format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp)).map(|s| s.as_str()).unwrap_or("")).unwrap_or_default();
@@ -170,9 +172,9 @@ pub async fn scheduleReplication(ctx: &Ctx, oi: ObjectInfo, o: Arc<dyn ObjectLay
         ri.Checksum = oi.Checksum.clone();
     }
     if dsc.Synchronous() {
-        replicateObject(ctx, ri, o).await;
+        replicateObject(&repl, ctx, ri, o).await;
     } else {
-        app().repl.replication_pool.Get().await.unwrap().queueReplicaTask(ri);
+        repl.replication_pool.Get().await.unwrap().queueReplicaTask(ri);
     }
 }
 
@@ -199,11 +201,12 @@ async fn authorizeTaggingProxy(ctx: &Ctx, r: &http::Request, action: crate::pkg:
 /// tags or allowing any mutation. Missing replicas may simply lag replication;
 /// unreadable replicas must still fail closed.
 pub async fn readTaggingProxyTargets(ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions, proxyTargets: &madmin::BucketTargets, r: &http::Request, action: crate::pkg::policy::Action) -> (Vec<taggingProxyTarget>, proxyResult, APIErrorCode) {
+    let repl = &app().repl;
     let mut targets: Vec<taggingProxyTarget> = Vec::new();
     for target in proxyTargets.Targets.iter() {
-        let tgt = app().repl.bucket_target_sys.GetRemoteTargetClient(bucket, &target.Arn);
+        let tgt = repl.bucket_target_sys.GetRemoteTargetClient(bucket, &target.Arn);
         let tgt = match tgt {
-            Some(tgt) if !app().repl.bucket_target_sys.isOffline(&tgt.EndpointURL()) && !tgt.disableProxy => tgt,
+            Some(tgt) if !repl.bucket_target_sys.isOffline(&tgt.EndpointURL()) && !tgt.disableProxy => tgt,
             _ => continue,
         };
         targets.push(taggingProxyTarget { client: tgt, tags: None });
@@ -338,11 +341,12 @@ pub async fn proxyGetTaggingToRepTarget(ctx: &Ctx, bucket: &str, object: &str, o
 }
 
 pub fn scheduleReplicationDelete(ctx: &Ctx, dv: DeletedObjectReplicationInfo, o: Arc<dyn ObjectLayer>) {
-    if let Some(pool) = app().repl.replication_pool.GetNonBlocking() {
+    let repl = &app().repl;
+    if let Some(pool) = repl.replication_pool.GetNonBlocking() {
         pool.queueReplicaDeleteTask(dv.clone());
     }
     // ReplicationStats.Update is async in the port (site replication stats); this function is not, so the updates run as a task.
-    if let Some(stats) = app().repl.replication_stats.load_full() {
+    if let Some(stats) = repl.replication_stats.load_full() {
         let bucket = dv.Bucket.clone();
         let infos: Vec<replicatedTargetInfo> = dv.DeletedObject.ReplicationState.Targets.keys().map(|arn| replicatedTargetInfo { Arn: arn.clone(), Size: 0, Duration: Duration::from_secs(0), OpType: replication::DeleteReplicationType, ..Default::default() }).collect();
         tokio::spawn(async move {

@@ -340,12 +340,13 @@ impl BucketTargetSys {
     }
 
     pub fn updateBandwidthLimit(&self, bucket: &str, arn: &str, limit: i64) {
+        let repl = &app().repl;
         if limit == 0 {
-            app().repl.bucket_monitor.DeleteBucketThrottle(bucket, arn);
+            repl.bucket_monitor.DeleteBucketThrottle(bucket, arn);
             return;
         }
         // Setup bandwidth throttling
 
-        app().repl.bucket_monitor.SetBandwidthLimit(bucket, arn, limit);
+        repl.bucket_monitor.SetBandwidthLimit(bucket, arn, limit);
     }
 }

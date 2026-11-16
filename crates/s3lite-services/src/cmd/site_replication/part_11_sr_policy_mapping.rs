@@ -76,8 +76,8 @@ impl std::ops::Deref for srILMExpiryRule {
 
 impl SiteReplicationSys {
     /// SiteReplicationStatus returns the site replication status across clusters participating in site replication.
-    pub async fn SiteReplicationStatus(&self, objAPI: &Arc<dyn ObjectLayer>, opts: madmin::SRStatusOptions) -> Result<madmin::SRStatusInfo> {
-        let sinfo = self.siteReplicationStatus(objAPI, opts.clone()).await?;
+    pub async fn SiteReplicationStatus(&self, repl: &ReplState, objAPI: &Arc<dyn ObjectLayer>, opts: madmin::SRStatusOptions) -> Result<madmin::SRStatusInfo> {
+        let sinfo = self.siteReplicationStatus(repl, objAPI, opts.clone()).await?;
         let mut info = madmin::SRStatusInfo {
             Enabled: sinfo.Enabled,
             MaxBuckets: sinfo.MaxBuckets,

@@ -61,7 +61,7 @@ impl SiteReplicationSys {
     /// Netperf for site-replication net perf
     pub async fn Netperf(&self, duration: Duration) -> Result<madmin::SiteNetPerfResult> {
         let mut results = madmin::SiteNetPerfResult::default();
-        let infos = app().repl.site_replication_sys.GetClusterInfo().await?;
+        let infos = self.GetClusterInfo().await?;
         let resultsMu: tokio::sync::Mutex<Vec<madmin::SiteNetPerfNodeResult>> = tokio::sync::Mutex::new(Vec::new());
         let mut wg = Vec::new();
         for info in infos.Sites.iter() {
@@ -69,7 +69,7 @@ impl SiteReplicationSys {
             if globalDeploymentID() == info.DeploymentID {
                 wg.push(Box::pin(async {
                     let mut result = madmin::SiteNetPerfNodeResult::default();
-                    match app().repl.site_replication_sys.getAdminClient(&info.DeploymentID).await {
+                    match self.getAdminClient(&info.DeploymentID).await {
                         Err(err) => {
                             result.Error = err.to_string();
                         }
@@ -240,7 +240,7 @@ impl SiteReplicationSys {
         let makeRemotesConcErr = state
             .concDo(
                 Some(Box::new(|| {
-                    async { state.annotateErr(configureReplication, self.PeerBucketConfigureReplHandler(bucket).await) }.boxed()
+                    async { state.annotateErr(configureReplication, self.PeerBucketConfigureReplHandler(&app().repl, bucket).await) }.boxed()
                 })),
                 Box::new(|deploymentID: String, p: madmin::PeerInfo| {
                     async move {

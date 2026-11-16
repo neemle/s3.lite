@@ -27,7 +27,7 @@ use super::*;
 
 impl SiteReplicationSys {
     /// siteReplicationStatus returns the site replication status across clusters participating in site replication.
-    pub async fn siteReplicationStatus(&self, objAPI: &Arc<dyn ObjectLayer>, opts: madmin::SRStatusOptions) -> Result<srStatusInfo> {
+    pub async fn siteReplicationStatus(&self, repl: &ReplState, objAPI: &Arc<dyn ObjectLayer>, opts: madmin::SRStatusOptions) -> Result<srStatusInfo> {
         let mut info = srStatusInfo::default();
         let (state, ok) = self.stateSnapshot();
         if !ok {
@@ -49,7 +49,7 @@ impl SiteReplicationSys {
             .concDo(
                 Some(Box::new(|| {
                     async {
-                        let srInfo = self.SiteReplicationMetaInfo(objAPI, opts.clone()).await?;
+                        let srInfo = self.SiteReplicationMetaInfo(repl, objAPI, opts.clone()).await?;
                         sris.lock()[depIdx[&globalDeploymentID()]] = srInfo;
                         Ok::<(), anyhow::Error>(())
                     }
@@ -674,7 +674,7 @@ impl SiteReplicationSys {
         }
 
         if opts.Metrics {
-            let m = app().repl.site_replication_sys.getSiteMetrics().await?;
+            let m = repl.site_replication_sys.getSiteMetrics().await?;
             info.Metrics = m;
         }
 

@@ -33,7 +33,7 @@ use super::*;
 /// replication may ignore the return value; the resync path uses it to classify
 /// success/failure per target rather than inferring it from the mere existence
 /// of the target version.
-pub async fn replicateObject(ctx: &Ctx, mut ri: ReplicateObjectInfo, objectAPI: Arc<dyn ObjectLayer>) -> replicatedInfos {
+pub async fn replicateObject(repl: &ReplState, ctx: &Ctx, mut ri: ReplicateObjectInfo, objectAPI: Arc<dyn ObjectLayer>) -> replicatedInfos {
     let mut ctx = ctx.clone();
     let mut replicationStatus_ = replication::StatusType::default();
     // TODO(port): Go `defer func(){...}()` emulated by running the body in an async block and running the deferred code after it.
@@ -77,7 +77,7 @@ pub async fn replicateObject(ctx: &Ctx, mut ri: ReplicateObjectInfo, objectAPI: 
                     Host: app().rt.local_node_name.read().clone(),
                     ..Default::default()
                 });
-                app().repl.replication_pool.Get().await.unwrap().queueMRFSave(ri.ToMRFEntry());
+                repl.replication_pool.Get().await.unwrap().queueMRFSave(ri.ToMRFEntry());
                 return replicatedInfos::default();
             }
             Ok(l) => l,
@@ -89,7 +89,7 @@ pub async fn replicateObject(ctx: &Ctx, mut ri: ReplicateObjectInfo, objectAPI: 
         // var wg sync.WaitGroup / var mu sync.Mutex -> futures::future::join_all
         let mut futs = Vec::new();
         for tgtArn in tgtArns.iter() {
-            let tgt = app().repl.bucket_target_sys.GetRemoteTargetClient(&bucket, tgtArn);
+            let tgt = repl.bucket_target_sys.GetRemoteTargetClient(&bucket, tgtArn);
             let tgt = match tgt {
                 None => {
                     replLogOnceIf(&ctx, anyhow!("failed to get target for bucket:{} arn:{}", bucket, tgtArn), tgtArn, &[]);
@@ -112,9 +112,9 @@ pub async fn replicateObject(ctx: &Ctx, mut ri: ReplicateObjectInfo, objectAPI: 
                 let tgtInfo: replicatedTargetInfo;
                 if ri_ref.OpType == replication::ObjectReplicationType {
                     // all incoming calls go through optimized path.
-                    tgtInfo = ri_ref.replicateObject(ctx_ref, objectAPI, &tgt).await;
+                    tgtInfo = ri_ref.replicateObject(repl, ctx_ref, objectAPI, &tgt).await;
                 } else {
-                    tgtInfo = ri_ref.replicateAll(ctx_ref, objectAPI, &tgt).await;
+                    tgtInfo = ri_ref.replicateAll(repl, ctx_ref, objectAPI, &tgt).await;
                 }
                 tgtInfo
             });
@@ -188,7 +188,7 @@ pub async fn replicateObject(ctx: &Ctx, mut ri: ReplicateObjectInfo, objectAPI: 
             ri.EventType = ReplicateMRF.to_string();
             ri.ReplicationStatusInternal = rinfos.ReplicationStatusInternal();
             ri.RetryCount += 1;
-            app().repl.replication_pool.Get().await.unwrap().queueMRFSave(ri.ToMRFEntry());
+            repl.replication_pool.Get().await.unwrap().queueMRFSave(ri.ToMRFEntry());
         }
         lk.Unlock(lkctx.clone());
         rinfos

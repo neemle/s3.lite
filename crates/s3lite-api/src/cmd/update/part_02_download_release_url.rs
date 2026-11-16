@@ -16,8 +16,8 @@ use crate::domain::kernel::pathx;
 use crate::vendor::selfupdate;
 use super::*;
 
-pub async fn downloadReleaseURL(u: &url::URL, timeout: Duration, mode: &str) -> Result<String> {
-    let client = getUpdateTransport(timeout);
+pub async fn downloadReleaseURL(app: &'static AppState, u: &url::URL, timeout: Duration, mode: &str) -> Result<String> {
+    let client = getUpdateTransport(app, timeout);
     let req = match client.get(u.String()).header("User-Agent", getUserAgent(mode)).build() {
         Ok(req) => req,
         Err(err) => {
@@ -120,7 +120,7 @@ pub fn parseReleaseData(data: &str) -> Result<(Vec<u8>, Timestamp, String)> {
     })
 }
 
-pub fn getUpdateTransport(timeout: Duration) -> reqwest::Client {
+pub fn getUpdateTransport(app: &'static AppState, timeout: Duration) -> reqwest::Client {
     // TODO(port): xhttp.NewInternodeDialContext(timeout, globalTCPOptions), TLS client session cache,
     // ExpectContinueTimeout; only the portable subset is mapped onto reqwest.
     let mut b = reqwest::Client::builder()
@@ -129,7 +129,7 @@ pub fn getUpdateTransport(timeout: Duration) -> reqwest::Client {
         .no_gzip()
         .no_brotli()
         .no_deflate();
-    if let Some(cas) = app().rt.root_c_as.read().as_ref() {
+    if let Some(cas) = app.rt.root_c_as.read().as_ref() {
         for der in cas.iter() {
             if let Ok(c) = reqwest::Certificate::from_der(der) {
                 b = b.add_root_certificate(c);
@@ -209,8 +209,8 @@ pub async fn getUpdateReaderFromURL(u: &url::URL, transport: reqwest::Client, mo
 }
 
 // Function to get the reader from an architecture
-pub async fn downloadBinary(u: &url::URL, mode: &str) -> Result<(Vec<u8>, Vec<u8>)> {
-    let transport = getUpdateTransport(Duration::from_secs(30));
+pub async fn downloadBinary(app: &'static AppState, u: &url::URL, mode: &str) -> Result<(Vec<u8>, Vec<u8>)> {
+    let transport = getUpdateTransport(app, Duration::from_secs(30));
     let reader: reqwest::Response;
     if u.Scheme == "https" || u.Scheme == "http" {
         reader = getUpdateReaderFromURL(u, transport, mode).await?;
@@ -229,19 +229,20 @@ pub async fn downloadBinary(u: &url::URL, mode: &str) -> Result<(Vec<u8>, Vec<u8
 // recognized by inherited code but cannot re-enable the disabled updater.
 pub const defaultMinisignPubkey: &str = "";
 
-pub async fn verifyBinary(u: &url::URL, sha256Sum: &[u8], releaseInfo: &str, mode: impl AsRef<str>, reader: impl Read + Send) -> Result<()> {
+pub async fn verifyBinary(app: &'static AppState, u: &url::URL, expected: (&[u8], &str), mode: impl AsRef<str>, reader: impl Read + Send) -> Result<()> {
+    let (sha256Sum, releaseInfo) = expected;
     let mode: &str = mode.as_ref();
-    if app().rt.inplace_update_disabled.load(Ordering::SeqCst) {
+    if app.rt.inplace_update_disabled.load(Ordering::SeqCst) {
         return Err(anyhow::Error::new(UpdateError::InplaceDisabled));
     }
-    if app().life.update_in_progress.compare_exchange(0, 1, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+    if app.life.update_in_progress.compare_exchange(0, 1, Ordering::SeqCst, Ordering::SeqCst).is_err() {
         return Err(anyhow!("update already in progress"));
     }
     // defer updateInProgress.Store(0)
     let _guard = scopeGuardStore0();
 
     let mut u = u.clone();
-    let transport = getUpdateTransport(Duration::from_secs(30));
+    let transport = getUpdateTransport(app, Duration::from_secs(30));
     // TODO(port): selfupdate (selfupdate) has no crate mapping; vendor placeholder
     let mut opts = selfupdate::Options {
         Hash: selfupdate::SHA256,
@@ -308,11 +309,11 @@ impl Drop for scopeGuardStore0Guard {
     }
 }
 
-pub fn commitBinary() -> Result<()> {
-    if app().rt.inplace_update_disabled.load(Ordering::SeqCst) {
+pub fn commitBinary(app: &'static AppState) -> Result<()> {
+    if app.rt.inplace_update_disabled.load(Ordering::SeqCst) {
         return Err(anyhow::Error::new(UpdateError::InplaceDisabled));
     }
-    if app().life.update_in_progress.compare_exchange(0, 1, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+    if app.life.update_in_progress.compare_exchange(0, 1, Ordering::SeqCst, Ordering::SeqCst).is_err() {
         return Err(anyhow!("update already in progress"));
     }
     // defer updateInProgress.Store(0)

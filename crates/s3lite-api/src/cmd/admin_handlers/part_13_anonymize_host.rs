@@ -76,16 +76,16 @@ pub fn anonymizeHost(hostAnonymizer: &mut HashMap<String, String>, endpoint: &En
 }
 
 // createHostAnonymizer - Creates a map of various strings to corresponding anonymized names
-pub fn createHostAnonymizer() -> HashMap<String, String> {
-    if !app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-        return createHostAnonymizerForFSMode();
+pub fn createHostAnonymizer(app: &'static AppState) -> HashMap<String, String> {
+    if !app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+        return createHostAnonymizerForFSMode(app);
     }
 
     let mut hostAnonymizer: HashMap<String, String> = HashMap::new();
     let mut hosts = set::NewStringSet();
     let mut srvrIdx = 0;
 
-    for (poolIdx, pool) in app().rt.endpoints.read().iter().enumerate() {
+    for (poolIdx, pool) in app.rt.endpoints.read().iter().enumerate() {
         for endpoint in pool.Endpoints.iter() {
             if !hosts.Contains(&endpoint.Host) {
                 hosts.Add(&endpoint.Host);

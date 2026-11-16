@@ -87,6 +87,7 @@ impl srState {
     /// cluster and peerActionFn is run for each peer replication cluster. The state
     /// must be a snapshot or remain protected by the caller throughout the call.
     pub async fn concDo(&self, selfActionFn: Option<SelfActionFn<'_>>, peerActionFn: PeerActionFn<'_>, actionName: &str) -> Result<()> {
+        let repl = &app().repl;
         let mut depIDs: Vec<String> = Vec::with_capacity(self.Peers.len());
         for (d, _) in self.Peers.iter() {
             depIDs.push(d.clone());
@@ -113,8 +114,8 @@ impl srState {
                 if s3_client::IsNetworkOrHostDown(e, true) {
                     let ep = self.Peers[depID].Endpoint.clone();
                     if let Ok(epURL) = url::Url::parse(&ep) {
-                        if !app().repl.bucket_target_sys.isOffline(&epURL) {
-                            app().repl.bucket_target_sys.markOffline(&epURL);
+                        if !repl.bucket_target_sys.isOffline(&epURL) {
+                            repl.bucket_target_sys.markOffline(&epURL);
                         }
                     }
                 }

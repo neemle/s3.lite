@@ -42,7 +42,7 @@ impl SiteReplicationSys {
 
     /// syncToAllPeers is used for syncing local data to all remote peers, it is
     /// called once during initial "AddPeerClusters" request.
-    pub async fn syncToAllPeers(&self, addOpts: madmin::SRAddOptions) -> Result<()> {
+    pub async fn syncToAllPeers(&self, repl: &ReplState, addOpts: madmin::SRAddOptions) -> Result<()> {
         let objAPI = match newObjectLayerFn() {
             Some(o) => o,
             None => return Err(errSRObjectLayerNotReady.clone().into()),
@@ -82,7 +82,7 @@ impl SiteReplicationSys {
             // Versioning is bootstrapped by MakeBucketHook and then reconciled by
             // heal. Preserve the existing initial-sync fields during rolling upgrades.
             for file in [bucketPolicyConfig, bucketTaggingConfig, objectLockConfig, bucketSSEConfig, bucketQuotaConfigFile] {
-                let (event, send) = match initialBucketConfigReplicationEvent(meta.clone(), file) {
+                let (event, send) = match initialBucketConfigReplicationEvent(repl, meta.clone(), file) {
                     Ok(v) => v,
                     Err(err) => return Err(errSRBucketMetaError(err).into()),
                 };

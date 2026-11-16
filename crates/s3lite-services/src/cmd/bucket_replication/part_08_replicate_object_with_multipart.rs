@@ -303,6 +303,8 @@ pub struct ReplicationPool {
     pub maxWorkers: AtomicUsize,
     pub maxLWorkers: AtomicUsize,
     pub stats: Arc<ReplicationStats>,
+    /// The replication context this pool works against (an explicit dependency instead of the `app()` accessor).
+    pub repl: &'static ReplState,
 
     pub mu: parking_lot::RwLock<()>,
     pub mrfMU: tokio::sync::Mutex<()>,

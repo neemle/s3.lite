@@ -287,11 +287,12 @@ pub enum PoolOpError {
 
 // getTokenSigningKey returns secret key used to sign JWT session tokens
 pub fn getTokenSigningKey() -> Result<String> {
+    let repl = &app().repl;
     let secret = app().iam.active_cred.read().SecretKey.clone();
-    if app().repl.site_replication_sys.isEnabled() {
+    if repl.site_replication_sys.isEnabled() {
         // globalSiteReplicatorCred.Get is async while getTokenSigningKey has ~12 sync callers (IAM store, JWT
         // claim extraction, a batch_authz trait impl): bridged with the shared helper.
-        let secretKey = s3lite_rt::block_on(app().repl.site_replicator_cred.Get())?;
+        let secretKey = s3lite_rt::block_on(repl.site_replicator_cred.Get())?;
         return Ok(secretKey);
     }
     Ok(secret)

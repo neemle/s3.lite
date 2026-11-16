@@ -279,16 +279,16 @@ impl adminAPIHandlers {
 
 // getAggregatedBackgroundHealState returns the heal state of disks.
 // If no ObjectLayer is provided no set status is returned.
-pub async fn getAggregatedBackgroundHealState(ctx: &Ctx, o: Option<Arc<dyn ObjectLayer>>) -> (madmin::BgHealState, Result<()>) {
+pub async fn getAggregatedBackgroundHealState(app: &'static AppState, ctx: &Ctx, o: Option<Arc<dyn ObjectLayer>>) -> (madmin::BgHealState, Result<()>) {
     // Get local heal status first
     let (mut bgHealStates, ok) = getLocalBackgroundHealStatus(ctx, o).await;
     if !ok {
         return (bgHealStates, Err(anyhow::Error::new(PeerError::ServerNotInitialized)));
     }
 
-    if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+    if app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
         // Get heal status from other peers
-        let (peersHealStates, nerrs) = app().notify.notification_sys.BackgroundHealStatus(ctx).await;
+        let (peersHealStates, nerrs) = app.notify.notification_sys.BackgroundHealStatus(ctx).await;
         let mut errCount = 0;
         for nerr in nerrs.iter() {
             if let Some(e) = &nerr.Err {

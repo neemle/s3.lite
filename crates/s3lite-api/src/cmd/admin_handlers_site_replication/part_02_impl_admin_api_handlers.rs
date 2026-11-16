@@ -32,7 +32,7 @@ impl adminAPIHandlers {
             opts.Groups = true;
             opts.ILMExpiryRules = true;
         }
-        let mut info = match self.app.repl.site_replication_sys.SiteReplicationStatus(&objectAPI, opts).await {
+        let mut info = match self.app.repl.site_replication_sys.SiteReplicationStatus(&self.app.repl, &objectAPI, opts).await {
             Ok(i) => i,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
@@ -70,7 +70,7 @@ impl adminAPIHandlers {
         let objectAPI = objectAPI.unwrap();
 
         let opts = getSRStatusOptions(r);
-        let info = match self.app.repl.site_replication_sys.SiteReplicationMetaInfo(&objectAPI, opts).await {
+        let info = match self.app.repl.site_replication_sys.SiteReplicationMetaInfo(&self.app.repl, &objectAPI, opts).await {
             Ok(i) => i,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
@@ -101,7 +101,7 @@ impl adminAPIHandlers {
         }
 
         let opts = getSREditOptions(r);
-        let status = match self.app.repl.site_replication_sys.EditPeerCluster(site, opts).await {
+        let status = match self.app.repl.site_replication_sys.EditPeerCluster(&self.app.repl, site, opts).await {
             Ok(s) => s,
             Err(err) => {
                 adminLogIf(&ctx, &err, &[]);
@@ -210,7 +210,7 @@ impl adminAPIHandlers {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
             return;
         }
-        let status = match self.app.repl.site_replication_sys.RemovePeerCluster(&objectAPI, rreq).await {
+        let status = match self.app.repl.site_replication_sys.RemovePeerCluster(&self.app.repl, &objectAPI, rreq).await {
             Ok(s) => s,
             Err(err) => {
                 adminLogIf(&ctx, &err, &[]);
@@ -247,7 +247,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        if let Err(err) = self.app.repl.site_replication_sys.InternalRemoveReq(&objectAPI, req).await {
+        if let Err(err) = self.app.repl.site_replication_sys.InternalRemoveReq(&self.app.repl, &objectAPI, req).await {
             adminLogIf(&ctx, &err, &[]);
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
             return;
@@ -273,9 +273,9 @@ impl adminAPIHandlers {
         let op = madmin::SiteResyncOp::from(vars.get("operation").cloned().unwrap_or_default());
         let res: Result<madmin::SRResyncOpStatus>;
         if op == madmin::SiteResyncStart {
-            res = self.app.repl.site_replication_sys.startResync(&objectAPI, peerSite).await;
+            res = self.app.repl.site_replication_sys.startResync(&self.app.repl, &objectAPI, peerSite).await;
         } else if op == madmin::SiteResyncCancel {
-            res = self.app.repl.site_replication_sys.cancelResync(&objectAPI, peerSite).await;
+            res = self.app.repl.site_replication_sys.cancelResync(&self.app.repl, &objectAPI, peerSite).await;
         } else {
             res = Err(errSRInvalidRequest(anyhow::Error::new(RequestError::InvalidArgument)));
         }

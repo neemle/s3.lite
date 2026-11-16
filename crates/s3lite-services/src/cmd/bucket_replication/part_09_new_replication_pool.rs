@@ -29,7 +29,7 @@ use crate::internal::once;
 use super::*;
 
 /// NewReplicationPool creates a pool of replication workers of specified size
-pub fn NewReplicationPool(ctx: Ctx, o: Arc<dyn ObjectLayer>, opts: replicationPoolOpts, stats: Arc<ReplicationStats>) -> Arc<ReplicationPool> {
+pub fn NewReplicationPool(ctx: Ctx, o: Arc<dyn ObjectLayer>, opts: replicationPoolOpts, stats: Arc<ReplicationStats>, repl: &'static ReplState) -> Arc<ReplicationPool> {
     let mut workers: usize;
     let mut failedWorkers: usize;
     let mut priority = "auto".to_string();
@@ -79,7 +79,7 @@ pub fn NewReplicationPool(ctx: Ctx, o: Arc<dyn ObjectLayer>, opts: replicationPo
         mrfReplicaChRx: Arc::new(tokio::sync::Mutex::new(mrfReplicaChRx)),
         mrfWorkerKillCh: mrfWorkerKillCh,
         mrfWorkerKillChRx: Arc::new(tokio::sync::Mutex::new(mrfWorkerKillChRx)),
-        resyncer: Arc::new(newresyncer()),
+        resyncer: Arc::new(newresyncer(repl)),
         mrfSaveCh: mrfSaveCh,
         mrfSaveChRx: Arc::new(tokio::sync::Mutex::new(mrfSaveChRx)),
         mrfStopCh: mrfStopCh,
@@ -87,6 +87,7 @@ pub fn NewReplicationPool(ctx: Ctx, o: Arc<dyn ObjectLayer>, opts: replicationPo
         ctx: ctx.clone(),
         objLayer: o.clone(),
         stats: stats,
+        repl: repl,
         priority: parking_lot::RwLock::new(priority),
         maxWorkers: AtomicUsize::new(maxWorkers),
         maxLWorkers: AtomicUsize::new(maxLWorkers),
@@ -135,7 +136,7 @@ impl ReplicationPool {
                     if let Some(v) = oi.as_any().downcast_ref::<ReplicateObjectInfo>() {
                         p.stats.incQ(&v.Bucket, v.Size, v.DeleteMarker, v.OpType);
                         p.activeMRFWorkers.fetch_add(1, Ordering::SeqCst);
-                        replicateObject(&p.ctx, v.clone(), p.objLayer.clone()).await;
+                        replicateObject(p.repl, &p.ctx, v.clone(), p.objLayer.clone()).await;
                         p.activeMRFWorkers.fetch_add(-1, Ordering::SeqCst);
                         p.stats.decQ(&v.Bucket, v.Size, v.DeleteMarker, v.OpType);
                     } else {
@@ -169,7 +170,7 @@ impl ReplicationPool {
                             t.fetch_add(1, Ordering::SeqCst);
                         }
                         p.stats.incQ(&v.Bucket, v.Size, v.DeleteMarker, v.OpType);
-                        replicateObject(&p.ctx, v.clone(), p.objLayer.clone()).await;
+                        replicateObject(p.repl, &p.ctx, v.clone(), p.objLayer.clone()).await;
                         p.stats.decQ(&v.Bucket, v.Size, v.DeleteMarker, v.OpType);
                         if let Some(t) = &opTracker {
                             t.fetch_add(-1, Ordering::SeqCst);
@@ -180,7 +181,7 @@ impl ReplicationPool {
                         }
                         p.stats.incQ(&v.Bucket, 0, true, v.OpType);
 
-                        replicateDelete(&p.ctx, v.clone(), p.objLayer.clone()).await;
+                        replicateDelete(p.repl, &p.ctx, v.clone(), p.objLayer.clone()).await;
                         p.stats.decQ(&v.Bucket, 0, true, v.OpType);
 
                         if let Some(t) = &opTracker {
@@ -212,7 +213,7 @@ impl ReplicationPool {
                             t.fetch_add(1, Ordering::SeqCst);
                         }
                         p.stats.incQ(&v.Bucket, v.Size, v.DeleteMarker, v.OpType);
-                        replicateObject(&p.ctx, v.clone(), p.objLayer.clone()).await;
+                        replicateObject(p.repl, &p.ctx, v.clone(), p.objLayer.clone()).await;
                         p.stats.decQ(&v.Bucket, v.Size, v.DeleteMarker, v.OpType);
                         if let Some(t) = &opTracker {
                             t.fetch_add(-1, Ordering::SeqCst);
@@ -221,7 +222,7 @@ impl ReplicationPool {
                         if let Some(t) = &opTracker {
                             t.fetch_add(1, Ordering::SeqCst);
                         }
-                        replicateDelete(&p.ctx, v.clone(), p.objLayer.clone()).await;
+                        replicateDelete(p.repl, &p.ctx, v.clone(), p.objLayer.clone()).await;
                         if let Some(t) = &opTracker {
                             t.fetch_add(-1, Ordering::SeqCst);
                         }

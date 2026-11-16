@@ -196,7 +196,7 @@ impl SiteReplicationSys {
             }
             if missingB.len() > 0 {
                 // configure replication from current cluster to other clusters
-                if let Err(err) = self.PeerBucketConfigureReplHandler(bucket).await {
+                if let Err(err) = self.PeerBucketConfigureReplHandler(&app().repl, bucket).await {
                     return state.annotateErr(configureReplication, Err(err));
                 }
             }
@@ -244,6 +244,7 @@ impl SiteReplicationSys {
     }
 
     pub async fn healBucketReplicationConfig(&self, objAPI: &Arc<dyn ObjectLayer>, bucket: &str, info: &srStatusInfo, opts: &validateReplicationDestinationOptions) -> Result<()> {
+        let repl = &app().repl;
         let empty: HashMap<String, srBucketStatsSummary> = HashMap::new();
         let bs = info.BucketStats.get(bucket).unwrap_or(&empty);
 
@@ -273,7 +274,7 @@ impl SiteReplicationSys {
 
         let mut epDeplIDMap: HashMap<String, String> = HashMap::new();
         let mut arnTgtMap: HashMap<String, madmin::BucketTarget> = HashMap::new();
-        if let Ok(targetsPtr) = app().repl.bucket_target_sys.ListBucketTargets(&GlobalContext, bucket) {
+        if let Ok(targetsPtr) = repl.bucket_target_sys.ListBucketTargets(&GlobalContext, bucket) {
             for t in targetsPtr.Targets.iter() {
                 arnTgtMap.insert(t.Arn.clone(), t.clone());
             }
@@ -300,7 +301,7 @@ impl SiteReplicationSys {
         if let Some(rcfg) = &rcfg {
             if !replMismatch {
                 // validate remote targets on current cluster for this bucket
-                let (_, apiErr) = validateReplicationDestination(&GlobalContext, bucket, rcfg, Some(opts)).await;
+                let (_, apiErr) = validateReplicationDestination(repl, &GlobalContext, bucket, rcfg, Some(opts)).await;
                 if apiErr != *noError {
                     replMismatch = true;
                 }
@@ -308,19 +309,19 @@ impl SiteReplicationSys {
         }
 
         if replMismatch {
-            if let Err(e) = state.annotateErr(configureReplication, self.PeerBucketConfigureReplHandler(bucket).await) {
+            if let Err(e) = state.annotateErr(configureReplication, self.PeerBucketConfigureReplHandler(repl, bucket).await) {
                 replLogOnceIf(&GlobalContext, e, "heal-bucket-relication-config", &[]);
             }
         }
         Ok(())
     }
 
-    pub async fn healIAMSystem(&self, objAPI: &Arc<dyn ObjectLayer>) -> Result<()> {
+    pub async fn healIAMSystem(&self, repl: &ReplState, objAPI: &Arc<dyn ObjectLayer>) -> Result<()> {
         // A peer rejecting a deletion must not stop unrelated live updates from
         // reaching healthy peers. Retain and report the error for the next retry.
         let deletionErr = self.healIAMDeletions(&GlobalContext).await;
         let info = match self
-            .siteReplicationStatus(
+            .siteReplicationStatus(repl,
                 objAPI,
                 madmin::SRStatusOptions {
                     Users: true,

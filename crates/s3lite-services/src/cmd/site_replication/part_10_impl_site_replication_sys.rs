@@ -27,7 +27,7 @@ use super::*;
 
 impl SiteReplicationSys {
     /// RemovePeerCluster - removes one or more clusters from site replication configuration.
-    pub async fn RemovePeerCluster(&self, objectAPI: &Arc<dyn ObjectLayer>, rreq: madmin::SRRemoveReq) -> Result<madmin::ReplicateRemoveStatus> {
+    pub async fn RemovePeerCluster(&self, repl: &ReplState, objectAPI: &Arc<dyn ObjectLayer>, rreq: madmin::SRRemoveReq) -> Result<madmin::ReplicateRemoveStatus> {
         // NOTE: Go returns (st, err) where both may be set; here a returned Err drops the status.
         let mut st = madmin::ReplicateRemoveStatus::default();
         if !self.isEnabled() {
@@ -67,7 +67,7 @@ impl SiteReplicationSys {
                 let rmvEndpoints = &rmvEndpoints;
                 wg.push(
                     async move {
-                        let err = self.RemoveRemoteTargetsForEndpoint(objectAPI, rmvEndpoints, false).await;
+                        let err = self.RemoveRemoteTargetsForEndpoint(repl, objectAPI, rmvEndpoints, false).await;
                         Some((globalDeploymentID(), err))
                     }
                     .boxed(),
@@ -173,7 +173,7 @@ impl SiteReplicationSys {
 
     /// InternalRemoveReq - sends an unlink request to peer cluster to remove one or more sites
     /// from the site replication configuration.
-    pub async fn InternalRemoveReq(&self, objectAPI: &Arc<dyn ObjectLayer>, rreq: madmin::SRRemoveReq) -> Result<()> {
+    pub async fn InternalRemoveReq(&self, repl: &ReplState, objectAPI: &Arc<dyn ObjectLayer>, rreq: madmin::SRRemoveReq) -> Result<()> {
         let (snapshot, ok) = self.stateSnapshot();
         if !ok {
             return Err(errSRNotEnabled.clone().into());
@@ -222,7 +222,7 @@ impl SiteReplicationSys {
             updatedPeers.remove(&info.DeploymentID);
             rmvEndpoints.push(info.Endpoint.clone());
         }
-        self.RemoveRemoteTargetsForEndpoint(objectAPI, &rmvEndpoints, unlinkSelf).await?;
+        self.RemoveRemoteTargetsForEndpoint(repl, objectAPI, &rmvEndpoints, unlinkSelf).await?;
         let mut state = srState::default();
         if !unlinkSelf {
             state = srState {
@@ -240,8 +240,8 @@ impl SiteReplicationSys {
     }
 
     /// RemoveRemoteTargetsForEndpoint removes replication targets corresponding to endpoint
-    pub async fn RemoveRemoteTargetsForEndpoint(&self, objectAPI: &Arc<dyn ObjectLayer>, endpoints: &[String], unlinkSelf: bool) -> Result<()> {
-        let targets = app().repl.bucket_target_sys.ListTargets(&GlobalContext, "", &madmin::ReplicationService.to_string());
+    pub async fn RemoveRemoteTargetsForEndpoint(&self, repl: &ReplState, objectAPI: &Arc<dyn ObjectLayer>, endpoints: &[String], unlinkSelf: bool) -> Result<()> {
+        let targets = repl.bucket_target_sys.ListTargets(&GlobalContext, "", &madmin::ReplicationService.to_string());
         let mut m: HashMap<String, madmin::BucketTarget> = HashMap::new();
         for t in targets.iter() {
             for endpoint in endpoints.iter() {
@@ -287,7 +287,7 @@ impl SiteReplicationSys {
             }
         }
         for (arn, t) in m.iter() {
-            if let Err(err) = app().repl.bucket_target_sys.RemoveTarget(&GlobalContext, &t.SourceBucket, arn).await {
+            if let Err(err) = repl.bucket_target_sys.RemoveTarget(&GlobalContext, &t.SourceBucket, arn).await {
                 if let Some(e) = s3lite_errkit::find::<_, BucketRemoteTargetNotFound>(&err) {
                     if e.Bucket == t.SourceBucket {
                         continue;
@@ -295,7 +295,7 @@ impl SiteReplicationSys {
                 }
                 return Err(err);
             }
-            let targets = app().repl.bucket_target_sys.ListBucketTargets(&GlobalContext, &t.SourceBucket)?;
+            let targets = repl.bucket_target_sys.ListBucketTargets(&GlobalContext, &t.SourceBucket)?;
             let tgtBytes = serde_json::to_vec(&targets)?;
             app().buckets.bucket_metadata_sys.Update(&GlobalContext, &t.SourceBucket, bucketTargetsFile, tgtBytes).await?;
         }
@@ -325,9 +325,9 @@ pub fn getAdminClient(endpoint: &str, accessKey: &str, secretKey: &str) -> Resul
     )
 }
 
-pub fn getS3Client(pc: &madmin::PeerSite) -> Result<s3_client::Client> {
+pub fn getS3Client(repl: &ReplState, pc: &madmin::PeerSite) -> Result<s3_client::Client> {
     let ep = url::Url::parse(&pc.Endpoint)?;
-    if app().repl.bucket_target_sys.isOffline(&ep) {
+    if repl.bucket_target_sys.isOffline(&ep) {
         return Err(RemoteTargetConnectionErr {
             Endpoint: ep.to_string(),
             Err: Some(anyhow!("remote target is offline for endpoint {}", ep)), ..Default::default()

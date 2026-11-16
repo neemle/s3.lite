@@ -28,7 +28,7 @@ use crate::internal::logger;
 use crate::internal::once;
 use super::*;
 
-pub async fn replicateDeleteToTarget(ctx: &Ctx, dobj: &DeletedObjectReplicationInfo, tgt: &TargetClient) -> replicatedTargetInfo {
+pub async fn replicateDeleteToTarget(repl: &ReplState, ctx: &Ctx, dobj: &DeletedObjectReplicationInfo, tgt: &TargetClient) -> replicatedTargetInfo {
     let isPurge = dobj.isVersionPurge();
     let mut versionID = dobj.DeletedObject.DeleteMarkerVersionID.clone();
     if versionID == "" {
@@ -51,7 +51,7 @@ pub async fn replicateDeleteToTarget(ctx: &Ctx, dobj: &DeletedObjectReplicationI
         if isPurge && rinfo.VersionPurgeStatus == *replication::VersionPurgeComplete {
             return;
         }
-        if app().repl.bucket_target_sys.isOffline(&tgt.EndpointURL()) {
+        if repl.bucket_target_sys.isOffline(&tgt.EndpointURL()) {
             let e = anyhow!("remote target is offline for bucket:{} arn:{}", dobj.Bucket, tgt.ARN);
             rinfo.Err = Some(Arc::new(OwnedErr(&e)));
             replLogOnceIf(ctx, e, &format!("replication-target-offline-delete-{}", tgt.ARN), &[]);
@@ -100,8 +100,8 @@ pub async fn replicateDeleteToTarget(ctx: &Ctx, dobj: &DeletedObjectReplicationI
                 // destination has some quorum issues, perform removeObject() anyways
                 // to complete the operation.
             } else {
-                if err.is_some() && s3c::IsNetworkOrHostDown(err.as_ref().unwrap(), true) && !app().repl.bucket_target_sys.isOffline(&tgt.EndpointURL()) {
-                    app().repl.bucket_target_sys.markOffline(&tgt.EndpointURL());
+                if err.is_some() && s3c::IsNetworkOrHostDown(err.as_ref().unwrap(), true) && !repl.bucket_target_sys.isOffline(&tgt.EndpointURL()) {
+                    repl.bucket_target_sys.markOffline(&tgt.EndpointURL());
                 }
                 // mark delete marker replication as failed if target cluster not ready to receive
                 // this request yet (object version not replicated yet)
@@ -130,8 +130,8 @@ pub async fn replicateDeleteToTarget(ctx: &Ctx, dobj: &DeletedObjectReplicationI
                 rinfo.ReplicationStatus = replication::Failed.clone();
             }
             replLogIf(ctx, anyhow!("unable to replicate delete marker to {}: {}/{}({}): {}", tgt.EndpointURL(), tgt.Bucket, dobj.DeletedObject.ObjectName, versionID, rmErr), &[]);
-            if s3c::IsNetworkOrHostDown(&rmErr, true) && !app().repl.bucket_target_sys.isOffline(&tgt.EndpointURL()) {
-                app().repl.bucket_target_sys.markOffline(&tgt.EndpointURL());
+            if s3c::IsNetworkOrHostDown(&rmErr, true) && !repl.bucket_target_sys.isOffline(&tgt.EndpointURL()) {
+                repl.bucket_target_sys.markOffline(&tgt.EndpointURL());
             }
             rinfo.Err = Some(Arc::new(rmErr));
         } else {

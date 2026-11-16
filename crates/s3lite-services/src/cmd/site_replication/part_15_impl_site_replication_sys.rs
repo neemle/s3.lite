@@ -29,7 +29,7 @@ use super::*;
 impl SiteReplicationSys {
 
     /// EditPeerCluster - edits replication configuration and updates peer endpoint.
-    pub async fn EditPeerCluster(&self, peer: madmin::PeerInfo, opts: madmin::SREditOptions) -> Result<madmin::ReplicateEditStatus> {
+    pub async fn EditPeerCluster(&self, repl: &ReplState, peer: madmin::PeerInfo, opts: madmin::SREditOptions) -> Result<madmin::ReplicateEditStatus> {
         let sites = match self.GetClusterInfo().await {
             Ok(s) => s,
             Err(err) => return Err(errSRBackendIssue(err).into()),
@@ -202,7 +202,7 @@ impl SiteReplicationSys {
         }
 
         if peer.DeploymentID != "" {
-            if let Err(err) = self.updateTargetEndpoints(&prevPeerInfo, &pi).await {
+            if let Err(err) = self.updateTargetEndpoints(repl, &prevPeerInfo, &pi).await {
                 return Ok(madmin::ReplicateEditStatus {
                     Status: madmin::ReplicateAddStatusPartial.to_string(),
                     ErrDetail: format!("unable to update peer targets on local: {}", err),
@@ -223,7 +223,7 @@ impl SiteReplicationSys {
         Ok(result)
     }
 
-    pub async fn updateTargetEndpoints(&self, prevInfo: &madmin::PeerInfo, peer: &madmin::PeerInfo) -> Result<()> {
+    pub async fn updateTargetEndpoints(&self, repl: &ReplState, prevInfo: &madmin::PeerInfo, peer: &madmin::PeerInfo) -> Result<()> {
         let objAPI = match newObjectLayerFn() {
             Some(o) => o,
             None => return Err(errSRObjectLayerNotReady.clone().into()),
@@ -235,7 +235,7 @@ impl SiteReplicationSys {
             let bucket = bucketInfo.Name.clone();
             let ep = url::Url::parse(&peer.Endpoint).unwrap();
             let prevEp = url::Url::parse(&prevInfo.Endpoint).unwrap();
-            let targets = match app().repl.bucket_target_sys.ListBucketTargets(&GlobalContext, &bucket) {
+            let targets = match repl.bucket_target_sys.ListBucketTargets(&GlobalContext, &bucket) {
                 Ok(t) => t,
                 Err(_) => continue, // site healing will take care of configuring new targets
             };
@@ -255,13 +255,13 @@ impl SiteReplicationSys {
                     if !peer.SyncState.Empty() {
                         bucketTarget.ReplicationSync = peer.SyncState == madmin::SyncEnabled;
                     }
-                    if let Err(err) = app().repl.bucket_target_sys.SetTarget(&GlobalContext, &bucket, &bucketTarget, true).await {
+                    if let Err(err) = repl.bucket_target_sys.SetTarget(&GlobalContext, &bucket, &bucketTarget, true).await {
                         if let Err(e) = self.annotatePeerErr(&peer.Name, "Bucket target creation error", Err(err)) {
                             replLogIf(&GlobalContext, e, &[]);
                         }
                         continue;
                     }
-                    let targets = match app().repl.bucket_target_sys.ListBucketTargets(&GlobalContext, &bucket) {
+                    let targets = match repl.bucket_target_sys.ListBucketTargets(&GlobalContext, &bucket) {
                         Ok(t) => t,
                         Err(err) => {
                             replLogIf(&GlobalContext, err, &[]);
