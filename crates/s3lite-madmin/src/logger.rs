@@ -263,7 +263,7 @@ pub mod log {
         /// SendLog returns true if log pertains to node specified in args.
         pub fn SendLog(&self, node: &str, logKind: LogMask) -> bool {
             if logKind.Contains(LogKind(self.Entry.Level.clone()).LogMask()) {
-                return node.is_empty() || (self.NodeName.eq_ignore_ascii_case(node) && !self.Entry.Time.IsZero());
+                return node.is_empty() || (self.NodeName.eq_ignore_ascii_case(node) && !self.Entry.Time.is_zero());
             }
             false
         }

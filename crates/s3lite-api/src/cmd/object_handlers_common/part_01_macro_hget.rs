@@ -77,8 +77,8 @@ impl federatedWriteTransport {
 }
 
 pub fn setFederatedWriteTime(w: &mut dyn net_http::ResponseWriter, r: &net_http::Request, modified: Timestamp) {
-    if isFederatedInternalRequest(&r.UserAgent()) && !modified.IsZero() {
-        hset!(w.Header(), federatedLastModified, modified.UTC().Format(time::RFC3339Nano));
+    if isFederatedInternalRequest(&r.UserAgent()) && !modified.is_zero() {
+        hset!(w.Header(), federatedLastModified, modified.Format(time::RFC3339Nano));
     }
 }
 
@@ -116,7 +116,7 @@ pub fn checkCopyObjectPreconditions(
     // If the object doesn't have a modtime (IsZero), or the modtime
     // is obviously garbage (Unix time == 0), then ignore modtimes
     // and don't process the If-Modified-Since header.
-    if objInfo.ModTime.IsZero() || objInfo.ModTime.Equal(time::Unix(0, 0)) {
+    if objInfo.ModTime.is_zero() || objInfo.ModTime.is_equal(time::Unix(0, 0)) {
         return false;
     }
 
@@ -126,7 +126,7 @@ pub fn checkCopyObjectPreconditions(
         setCommonHeaders(w);
 
         // set object-related metadata headers
-        hset!(w.Header(), xhttp::LastModified, objInfo.ModTime.UTC().Format(net_http::TimeFormat));
+        hset!(w.Header(), xhttp::LastModified, objInfo.ModTime.Format(net_http::TimeFormat));
 
         if objInfo.ETag != "" {
             hset!(w.Header(), xhttp::ETag, format!("\"{}\"", objInfo.ETag));
@@ -205,7 +205,7 @@ pub fn checkPreconditionsPUT(
     // If the object doesn't have a modtime (IsZero), or the modtime
     // is obviously garbage (Unix time == 0), then ignore modtimes
     // and don't process the If-Modified-Since header.
-    if objInfo.ModTime.IsZero() || objInfo.ModTime.Equal(time::Unix(0, 0)) {
+    if objInfo.ModTime.is_zero() || objInfo.ModTime.is_equal(time::Unix(0, 0)) {
         return false;
     }
 
@@ -220,7 +220,7 @@ pub fn checkPreconditionsPUT(
         setCommonHeaders(w);
 
         // set object-related metadata headers
-        hset!(w.Header(), xhttp::LastModified, objInfo.ModTime.UTC().Format(net_http::TimeFormat));
+        hset!(w.Header(), xhttp::LastModified, objInfo.ModTime.Format(net_http::TimeFormat));
 
         if objInfo.ETag != "" {
             hset!(w.Header(), xhttp::ETag, format!("\"{}\"", objInfo.ETag));
@@ -288,7 +288,7 @@ pub fn writeHeadersPrecondition(w: &mut dyn net_http::ResponseWriter, objInfo: &
     setCommonHeaders(w);
 
     // set object-related metadata headers
-    hset!(w.Header(), xhttp::LastModified, objInfo.ModTime.UTC().Format(net_http::TimeFormat));
+    hset!(w.Header(), xhttp::LastModified, objInfo.ModTime.Format(net_http::TimeFormat));
 
     if objInfo.ETag != "" {
         hset!(w.Header(), xhttp::ETag, format!("\"{}\"", objInfo.ETag));
@@ -298,8 +298,8 @@ pub fn writeHeadersPrecondition(w: &mut dyn net_http::ResponseWriter, objInfo: &
         hset!(w.Header(), xhttp::AmzVersionID, objInfo.VersionID);
     }
 
-    if !objInfo.Expires.IsZero() {
-        hset!(w.Header(), xhttp::Expires, objInfo.Expires.UTC().Format(net_http::TimeFormat));
+    if !objInfo.Expires.is_zero() {
+        hset!(w.Header(), xhttp::Expires, objInfo.Expires.Format(net_http::TimeFormat));
     }
 
     if objInfo.CacheControl != "" {

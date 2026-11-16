@@ -320,7 +320,7 @@ pub fn bucketUsageMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
         Ok(d) => d,
     };
     // data usage has not captured any data yet.
-    if dataUsageInfo.LastUpdate.IsZero() {
+    if dataUsageInfo.LastUpdate.is_zero() {
         return;
     }
 

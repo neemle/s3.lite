@@ -183,7 +183,7 @@ pub fn generateListBucketsResponse(buckets: &[BucketInfo]) -> ListBucketsRespons
     for bucket in buckets.iter() {
         listbuckets.push(Bucket {
             Name: bucket.Name.clone(),
-            CreationDate: amztime::ISO8601Format(bucket.Created.UTC()),
+            CreationDate: amztime::ISO8601Format(bucket.Created),
         });
     }
 
@@ -254,7 +254,7 @@ pub async fn generateListVersionsResponse(ctx: &Ctx, bucket: &str, prefix: &str,
         }
         let mut content = ObjectVersion::default();
         content.Object.Key = s3EncodeName(&object.Name, encodingType);
-        content.Object.LastModified = amztime::ISO8601Format(object.ModTime.UTC());
+        content.Object.LastModified = amztime::ISO8601Format(object.ModTime);
         if object.ETag != "" {
             content.Object.ETag = format!("\"{}\"", object.ETag);
         }

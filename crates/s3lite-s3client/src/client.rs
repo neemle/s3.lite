@@ -526,7 +526,7 @@ impl Client {
         if i.ReplicationDeleteMarker {
             meta = meta.h("X-Minio-Source-DeleteMarker", "true");
         }
-        if !i.ReplicationMTime.IsZero() {
+        if !i.ReplicationMTime.is_zero() {
             meta = meta.h("X-Minio-Source-Mtime", &formatRFC3339Nano(&i.ReplicationMTime));
         }
         if i.ReplicationStatus.0 != "" {
@@ -791,7 +791,7 @@ impl Core {
         if i.ReplicationStatus.0 != "" {
             meta = meta.h("X-Amz-Replication-Status", &i.ReplicationStatus.0);
         }
-        if !i.SourceMTime.IsZero() {
+        if !i.SourceMTime.is_zero() {
             meta = meta.h("X-Minio-Source-Mtime", &formatRFC3339Nano(&i.SourceMTime));
         }
         if i.SourceETag != "" {
@@ -803,13 +803,13 @@ impl Core {
         if i.ReplicationValidityCheck {
             meta = meta.h("X-Minio-Source-Replication-Check", "true");
         }
-        if !i.LegalholdTimestamp.IsZero() {
+        if !i.LegalholdTimestamp.is_zero() {
             meta = meta.h("X-Minio-Source-Replication-LegalHold-Timestamp", &formatRFC3339Nano(&i.LegalholdTimestamp));
         }
-        if !i.RetentionTimestamp.IsZero() {
+        if !i.RetentionTimestamp.is_zero() {
             meta = meta.h("X-Minio-Source-Replication-Retention-Timestamp", &formatRFC3339Nano(&i.RetentionTimestamp));
         }
-        if !i.TaggingTimestamp.IsZero() {
+        if !i.TaggingTimestamp.is_zero() {
             meta = meta.h("X-Minio-Source-Replication-Tagging-Timestamp", &formatRFC3339Nano(&i.TaggingTimestamp));
         }
         if !dstOpts.UserTags.is_empty() {

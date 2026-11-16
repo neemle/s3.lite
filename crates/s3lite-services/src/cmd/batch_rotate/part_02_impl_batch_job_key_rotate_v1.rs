@@ -187,7 +187,7 @@ impl BatchJobKeyRotateV1 {
             if oi.UserTags != "" {
                 oi.UserDefined.insert(xhttp::AmzObjectTagging.to_string(), oi.UserTags.clone());
             }
-            if !oi.Expires.IsZero() {
+            if !oi.Expires.is_zero() {
                 oi.UserDefined.insert("expires".to_string(), oi.ExpiresStr());
             }
             match api.as_any().downcast_ref::<erasureServerPools>() {

@@ -43,7 +43,7 @@ impl adminAPIHandlers {
         }
 
         let curReleaseTime = *currentReleaseTime.read();
-        if globalInplaceUpdateDisabled.load(std::sync::atomic::Ordering::SeqCst) || curReleaseTime.IsZero() {
+        if globalInplaceUpdateDisabled.load(std::sync::atomic::Ordering::SeqCst) || curReleaseTime.is_zero() {
             // MINIO_UPDATE is retained, but s3.lite permanently disables in-place updates.
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrMethodNotAllowed), &r.URL);
             return;

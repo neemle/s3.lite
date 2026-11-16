@@ -126,7 +126,7 @@ pub async fn saveIAMRevision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str, i
         err?;
         if current.Deleted {
             let (origin, replicated) = iamReplicationTime(&ctx);
-            if replicated && !origin.After(&previous.timestamp()) {
+            if replicated && !origin.is_after(&previous.timestamp()) {
                 // A peer's edit from before this deletion: acknowledged.
                 return Err(anyhow::Error::new(IamRevisionError::StaleUpdate));
             }
@@ -164,12 +164,12 @@ pub async fn saveIAMRevision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str, i
     if item.is::<iamExpireIdentity>() {
         let sts = path.starts_with(iamConfigSTSPrefix);
         if previous.Deleted {
-            if sts && !previous.ExpiresAt.IsZero() && UTCNow().After(&previous.ExpiresAt) {
+            if sts && !previous.ExpiresAt.is_zero() && UTCNow().is_after(&previous.ExpiresAt) {
                 return expireIAMSTSConfig(&ctx, store, path).await;
             }
             return Ok(());
         }
-        if previous.timestamp().IsZero() || !previous.Credentials.IsExpired() {
+        if previous.timestamp().is_zero() || !previous.Credentials.IsExpired() {
             return Ok(());
         }
         if sts {
@@ -186,8 +186,8 @@ pub async fn saveIAMRevision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str, i
         revocation = Some(RevSendPtr(op as *mut iamUserRevocation));
         op.UserIdentity = UserIdentity { Version: 1, Deleted: true, ..Default::default() };
         let (origin, replicated) = iamReplicationTime(&ctx);
-        if replicated && previous.timestamp().After(&origin) {
-            if previous.Deleted || !origin.After(&previous.RevokedBefore) {
+        if replicated && previous.timestamp().is_after(&origin) {
+            if previous.Deleted || !origin.is_after(&previous.RevokedBefore) {
                 return Err(anyhow::Error::new(IamRevisionError::StaleUpdate));
             }
             op.retained = true;
@@ -210,15 +210,15 @@ pub async fn saveIAMRevision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str, i
             for member in &group.Members {
                 let r = store.revisionIndex().get(&getUserIdentityPath(member, regUser));
                 let at = group.MemberGrants.get(member).cloned().unwrap_or_default();
-                if !r.Deleted && (r.RevokedBefore.IsZero() || at.After(&r.RevokedBefore)) && (group.RevokedBefore.IsZero() || at.After(&group.RevokedBefore)) {
+                if !r.Deleted && (r.RevokedBefore.is_zero() || at.is_after(&r.RevokedBefore)) && (group.RevokedBefore.is_zero() || at.is_after(&group.RevokedBefore)) {
                     return Err(anyhow::Error::new(IamError::GroupNotEmpty));
                 }
             }
         }
         op.GroupInfo = GroupInfo { Version: 1, Deleted: true, ..Default::default() };
         let (origin, replicated) = iamReplicationTime(&ctx);
-        if replicated && previous.timestamp().After(&origin) {
-            if previous.Deleted || !origin.After(&previous.RevokedBefore) {
+        if replicated && previous.timestamp().is_after(&origin) {
+            if previous.Deleted || !origin.is_after(&previous.RevokedBefore) {
                 return Err(anyhow::Error::new(IamRevisionError::StaleUpdate));
             }
             op.retained = true;
@@ -234,17 +234,17 @@ pub async fn saveIAMRevision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str, i
         at = v.UpdatedAt.clone();
         deleted = v.Deleted;
         if let Some(boundary) = ctx.value::<iamRecordBoundary>().map(|v| v.0) {
-            if boundary.After(&v.RevokedBefore) {
+            if boundary.is_after(&v.RevokedBefore) {
                 v.RevokedBefore = boundary;
             }
         }
-        if previous.RevokedBefore.After(&v.RevokedBefore) {
+        if previous.RevokedBefore.is_after(&v.RevokedBefore) {
             v.RevokedBefore = previous.RevokedBefore.clone();
         }
     } else if let Some(v) = item.downcast_mut::<GroupInfo>() {
         deleted = v.Deleted;
         if let Some(boundary) = ctx.value::<iamRecordBoundary>().map(|v| v.0) {
-            if boundary.After(&v.RevokedBefore) {
+            if boundary.is_after(&v.RevokedBefore) {
                 v.RevokedBefore = boundary;
             }
         }
@@ -257,7 +257,7 @@ pub async fn saveIAMRevision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str, i
             }
             mergeIAMGroupMutation(&ctx, &group, v);
         }
-        if previous.RevokedBefore.After(&v.RevokedBefore) {
+        if previous.RevokedBefore.is_after(&v.RevokedBefore) {
             v.RevokedBefore = previous.RevokedBefore.clone();
         }
         at = v.UpdatedAt.clone();
@@ -278,7 +278,7 @@ pub async fn saveIAMRevision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str, i
         // STS keys are immutable. A delayed revocation must also defeat a
         // replayed creation that was recorded with a newer event timestamp.
         let (origin, replicated) = iamReplicationTime(&ctx);
-        if replicated && previous.timestamp().After(&origin) {
+        if replicated && previous.timestamp().is_after(&origin) {
             ctx = withIAMReplicationTime(&ctx, previous.timestamp());
         }
     }
@@ -286,16 +286,16 @@ pub async fn saveIAMRevision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str, i
     if replicated {
         at = origin.clone();
         setIAMRecordUpdatedAt(item, &at);
-        if previous.timestamp().After(&origin) || (previous.Deleted && !deleted && !origin.After(&previous.timestamp())) {
+        if previous.timestamp().is_after(&origin) || (previous.Deleted && !deleted && !origin.is_after(&previous.timestamp())) {
             return Err(anyhow::Error::new(IamRevisionError::StaleUpdate));
         }
-        if path.starts_with(iamConfigServiceAccountsPrefix) && !deleted && previous.Credentials.AccessKey != "" && previous.timestamp().Equal(&origin) {
+        if path.starts_with(iamConfigServiceAccountsPrefix) && !deleted && previous.Credentials.AccessKey != "" && previous.timestamp().is_equal(&origin) {
             // Duplicate service snapshots are acknowledgements, not new creates
             // or edits. Reload the winner without writing, so even a stale
             // sibling cache is refreshed by the retry before acknowledging it.
             return store.loadIAMConfig(&ctx, item, path).await;
         }
-        if previous.Deleted && deleted && !origin.After(&previous.timestamp()) {
+        if previous.Deleted && deleted && !origin.is_after(&previous.timestamp()) {
             // An already-applied tombstone needs no further persistent write.
             if let Some(v) = item.downcast_mut::<UserIdentity>() {
                 v.RevokedBefore = previous.RevokedBefore.clone();
@@ -319,11 +319,11 @@ pub async fn saveIAMRevision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str, i
             }
             return Ok(());
         }
-        if at.IsZero() {
+        if at.is_zero() {
             at = UTCNow();
             setIAMRecordUpdatedAt(item, &at);
         }
-        if !at.After(&previous.timestamp()) {
+        if !at.is_after(&previous.timestamp()) {
             at = previous.timestamp().Add(time::Nanosecond);
             setIAMRecordUpdatedAt(item, &at);
         }
@@ -337,13 +337,13 @@ pub async fn saveIAMRevision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str, i
                 // Carry expiry when a revocation arrives before the token itself.
                 // It is safe to forget this key only after its signed lifetime.
                 let expiration = previous.Credentials.Expiration.clone();
-                if !expiration.IsZero() && !expiration.Equal(&*timeSentinel) && expiration.Add(globalMaxSkewTime).After(&v.ExpiresAt) {
+                if !expiration.is_zero() && !expiration.is_equal(&*timeSentinel) && expiration.Add(globalMaxSkewTime).is_after(&v.ExpiresAt) {
                     v.ExpiresAt = expiration.Add(globalMaxSkewTime);
                 }
-                if previous.ExpiresAt.After(&v.ExpiresAt) {
+                if previous.ExpiresAt.is_after(&v.ExpiresAt) {
                     v.ExpiresAt = previous.ExpiresAt.clone();
                 }
-                if !v.ExpiresAt.IsZero() {
+                if !v.ExpiresAt.is_zero() {
                     opts = vec![options { ttl: std::cmp::max(1, time::Until(&v.ExpiresAt).Seconds() as i64 + 1) }];
                 }
             }
@@ -369,7 +369,7 @@ pub async fn saveIAMRevision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str, i
             if parent.Deleted {
                 return Err(anyhow::Error::new(IamRevisionError::StaleUpdate));
             }
-            if !parent.RevokedBefore.IsZero() && !at.After(&parent.RevokedBefore) {
+            if !parent.RevokedBefore.is_zero() && !at.is_after(&parent.RevokedBefore) {
                 let (_, replicated) = iamReplicationTime(&ctx);
                 if replicated {
                     return Err(anyhow::Error::new(IamRevisionError::StaleUpdate));

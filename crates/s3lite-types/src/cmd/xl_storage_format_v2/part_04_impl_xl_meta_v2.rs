@@ -283,7 +283,7 @@ impl xlMetaV2 {
 
     pub fn addVersion(&mut self, ver: xlMetaV2Version) -> Result<()> {
         let x = self;
-        let modTime = ver.getModTime().UnixNano();
+        let modTime = ver.getModTime().unix_nanos();
         if !ver.Valid() {
             return Err(anyhow!("attempted to add invalid version"));
         }

@@ -102,7 +102,7 @@ fn http_dates_parse_in_the_three_http_formats_and_iso() {
     assert_eq!(formatHTTPTime(&want), "Sun, 06 Nov 1994 08:49:37 GMT");
     assert_eq!(formatRFC3339Nano(&utc("2024-01-02T03:04:05Z")), "2024-01-02T03:04:05Z");
     assert_eq!(formatRFC3339Nano(&utc("2024-01-02T03:04:05.123456789Z")), "2024-01-02T03:04:05.123456789Z");
-    assert!(goTime0().IsZero());
+    assert!(goTime0().is_zero());
 }
 
 #[test]
@@ -140,7 +140,7 @@ fn object_info_rejects_a_bad_content_length() {
     // no headers at all: size is unknown
     let i = toObjectInfo("b", "o", &reqwest::header::HeaderMap::new()).unwrap();
     assert_eq!(i.Size, -1);
-    assert!(i.LastModified.IsZero());
+    assert!(i.LastModified.is_zero());
     assert!(i.Restore.is_none());
     let hm = headerMapOf(&h);
     assert_eq!(hm.Get("Content-Length"), "12x");

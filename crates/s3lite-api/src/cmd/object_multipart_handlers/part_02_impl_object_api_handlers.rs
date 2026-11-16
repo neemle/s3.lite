@@ -228,8 +228,8 @@ impl objectAPIHandlers {
             }
         };
         // Completion orders the upload's persisted tag state under the object lock.
-        if opts.ReplicationRequest && !opts.ReplicationSourceTaggingTimestamp.IsZero() {
-            let v = opts.ReplicationSourceTaggingTimestamp.UTC().Format(time::RFC3339Nano);
+        if opts.ReplicationRequest && !opts.ReplicationSourceTaggingTimestamp.is_zero() {
+            let v = opts.ReplicationSourceTaggingTimestamp.Format(time::RFC3339Nano);
             metadata.insert(format!("{}{}", ReservedMetadataPrefixLower, TaggingTimestamp), v.clone());
             opts.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, TaggingTimestamp), v);
         }

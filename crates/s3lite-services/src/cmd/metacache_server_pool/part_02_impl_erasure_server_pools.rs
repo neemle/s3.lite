@@ -106,7 +106,7 @@ impl erasureServerPools {
                         continue;
                     }
                     // Match latest GET: newest ModTime, then lowest pool index.
-                    if current.is_none() || result.fi.ModTime.After(current.as_ref().unwrap().ModTime) {
+                    if current.is_none() || result.fi.ModTime.is_after(current.as_ref().unwrap().ModTime) {
                         let fi = result.fi;
                         current = Some(fi);
                     }

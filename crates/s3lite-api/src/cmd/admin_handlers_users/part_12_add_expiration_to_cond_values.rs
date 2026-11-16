@@ -262,7 +262,7 @@ pub(super) fn utf8_ValidString(s: &str) -> bool {
 
 // time.Time.IsZero(): year 1, Jan 1 00:00:00 UTC
 pub(super) fn time_IsZero(t: &Timestamp) -> bool {
-    t.IsZero()
+    t.is_zero()
 }
 
 // errors.Is(err, os.ErrNotExist)

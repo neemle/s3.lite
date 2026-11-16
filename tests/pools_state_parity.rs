@@ -135,7 +135,7 @@ fn pool_bin_of_a_canceled_decommission_is_read_and_rewritten_identically() {
         assert!(pm.Pools[0].Decommission.is_none(), "{}", name);
         let d = pm.Pools[1].Decommission.as_ref().unwrap_or_else(|| panic!("{}: no decommission info", name));
         assert!(d.Canceled && !d.Complete && !d.Failed, "{}: canceled only", name);
-        assert!(d.StartTime.IsZero(), "{}: cancel resets the start time", name);
+        assert!(d.StartTime.is_zero(), "{}: cancel resets the start time", name);
         assert!(!d.QueuedBuckets.is_empty(), "{}: the bucket queue is kept", name);
         assert!(pm.returnResumablePools().is_empty(), "{}: a canceled decommission is not resumed at startup", name);
         assert_eq!(pm.MarshalMsg(Vec::new()).unwrap(), body, "{}: re-encode must be byte identical", name);
@@ -157,7 +157,7 @@ fn canceling_a_killed_decommission_gives_the_state_both_sides_wrote() {
         let (mut pm, _) = pool_meta(name);
         assert!(pm.DecommissionCancel(1), "{}", name);
         let d = pm.Pools[1].Decommission.as_ref().unwrap();
-        assert!(d.Canceled && !d.Complete && !d.Failed && d.StartTime.IsZero(), "{}", name);
+        assert!(d.Canceled && !d.Complete && !d.Failed && d.StartTime.is_zero(), "{}", name);
         assert!(!pm.DecommissionCancel(1), "{}: a second cancel changes nothing", name);
         assert!(!pm.DecommissionCancel(0), "{}: pool 1 has no decommission to cancel", name);
         assert_eq!(shape(&value(&pm.MarshalMsg(Vec::new()).unwrap())), shape(&value(&pool_meta("pool_go_decom_p2_canceled.bin").1)));
@@ -168,11 +168,11 @@ fn canceling_a_killed_decommission_gives_the_state_both_sides_wrote() {
 fn rebalance_bin_of_a_stopped_multi_set_rebalance_is_read_and_rewritten_identically() {
     for name in ["rebalance_go_ms_stopped.bin", "rebalance_rust_ms_stopped.bin"] {
         let (rm, body) = rebal(name);
-        assert!(!rm.StoppedAt.IsZero(), "{}: stop time", name);
+        assert!(!rm.StoppedAt.is_zero(), "{}: stop time", name);
         assert_eq!(rm.PoolStats.len(), 2, "{}", name);
         let p1 = rm.PoolStats[0].as_ref().unwrap_or_else(|| panic!("{}: pool 1 stats", name));
         assert!(p1.Participating && p1.Info.Status == rebalStopped, "{}: pool 1 stopped", name);
-        assert!(!p1.Info.StartTime.IsZero() && !p1.Info.EndTime.IsZero(), "{}", name);
+        assert!(!p1.Info.StartTime.is_zero() && !p1.Info.EndTime.is_zero(), "{}", name);
         let p2 = rm.PoolStats[1].as_ref().unwrap_or_else(|| panic!("{}: pool 2 stats", name));
         assert!(!p2.Participating && p2.Info.Status == rebalNone, "{}: pool 2 takes no part", name);
         assert_eq!(rm.MarshalMsg(Vec::new()).unwrap(), body, "{}: re-encode must be byte identical", name);

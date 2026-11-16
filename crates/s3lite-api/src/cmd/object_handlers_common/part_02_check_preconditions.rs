@@ -38,7 +38,7 @@ pub fn checkPreconditions(
     // If the object doesn't have a modtime (IsZero), or the modtime
     // is obviously garbage (Unix time == 0), then ignore modtimes
     // and don't process the If-Modified-Since header.
-    if objInfo.ModTime.IsZero() || objInfo.ModTime.Equal(time::Unix(0, 0)) {
+    if objInfo.ModTime.is_zero() || objInfo.ModTime.is_equal(time::Unix(0, 0)) {
         return false;
     }
 
@@ -126,7 +126,7 @@ pub fn checkPreconditions(
 pub fn ifModifiedSince(objTime: Timestamp, givenTime: Timestamp) -> bool {
     // The Date-Modified header truncates sub-second precision, so
     // use mtime < t+1s instead of mtime <= t to check for unmodified.
-    !objTime.Before(givenTime.Add(1 * time::Second))
+    !objTime.is_before(givenTime.Add(1 * time::Second))
 }
 
 

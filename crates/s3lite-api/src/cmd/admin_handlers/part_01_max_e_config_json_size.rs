@@ -91,7 +91,7 @@ impl adminAPIHandlers {
         }
 
         let curReleaseTime = *currentReleaseTime.read();
-        if curReleaseTime.IsZero() || curReleaseTime.Equal(&*timeSentinel) {
+        if curReleaseTime.is_zero() || curReleaseTime.is_equal(&*timeSentinel) {
             let mut apiErr = errorCodes.ToAPIErr(ErrMethodNotAllowed);
             apiErr.Description = format!("unable to perform in-place update, release time is unrecognized: {}", curReleaseTime);
             writeErrorResponseJSON(&ctx, w, apiErr, &r.URL);

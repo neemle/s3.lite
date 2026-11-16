@@ -79,6 +79,6 @@ mod tests {
     fn utc_now_is_close_to_system_time() {
         let a = UTCNow();
         let b = Timestamp::now();
-        assert!(!a.IsZero() && !b.IsZero());
+        assert!(!a.is_zero() && !b.is_zero());
     }
 }

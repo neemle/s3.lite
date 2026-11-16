@@ -206,7 +206,7 @@ impl IAMObjectStore {
         }
 
         if u.Deleted {
-            if userType == stsUser && !u.ExpiresAt.IsZero() && UTCNow().After(&u.ExpiresAt) {
+            if userType == stsUser && !u.ExpiresAt.is_zero() && UTCNow().is_after(&u.ExpiresAt) {
                 bestEffortIAMExpiration(ctx, iamOS, &getUserIdentityPath(user, userType)).await;
             }
             return (UserIdentity::default(), Err(anyhow::Error::new(IamError::NoSuchUser)));

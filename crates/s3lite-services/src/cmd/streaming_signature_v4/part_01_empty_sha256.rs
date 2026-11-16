@@ -202,7 +202,7 @@ pub async fn calculateSeedSignature(r: &mut nethttp::Request, trailers: bool) ->
         Err(_) => return (cred, String::new(), String::new(), epoch, ErrMalformedDate),
         Ok(d) => Timestamp(d.and_utc()),
     };
-    if signV4Values.Credential.scope.date.Format(yyyymmdd) != date.UTC().Format(yyyymmdd) {
+    if signV4Values.Credential.scope.date.Format(yyyymmdd) != date.Format(yyyymmdd) {
         return (cred, String::new(), String::new(), epoch, ErrSignatureDoesNotMatch);
     }
 

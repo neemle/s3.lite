@@ -41,7 +41,7 @@ pub fn updatedServiceAccountCredentials(ctx: &Ctx, accessKey: &str, cr: auth::Cr
     }
 
     if let Some(expiration) = &opts.expiration {
-        let expirationInUTC = expiration.UTC();
+        let expirationInUTC = *expiration;
         validateSvcExpirationInUTC(ctx, expirationInUTC.clone())?;
         cr.Expiration = expirationInUTC;
     }

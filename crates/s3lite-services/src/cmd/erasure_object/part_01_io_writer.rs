@@ -35,7 +35,7 @@ pub(super) type ioWriter = Box<dyn tokio::io::AsyncWrite + Send + Unpin>;
 pub type getObjectInfoFn = GetObjectInfoFn;
 
 pub(super) fn time_IsZero(t: &Timestamp) -> bool {
-    t.IsZero()
+    t.is_zero()
 }
 
 pub(super) fn time_Since(t: &Timestamp) -> Duration {

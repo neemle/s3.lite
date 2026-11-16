@@ -117,7 +117,7 @@ fn the_hand_out_time_moves_forward_but_never_past_now() {
     u.lastHandout = ago(10);
     u.lastUpdate = ago(10);
     c.update(u);
-    assert!(c.lastHandout.After(ago(30)), "moved to the newer hand-out (its last update time)");
+    assert!(c.lastHandout.is_after(ago(30)), "moved to the newer hand-out (its last update time)");
 
     let mut c = started("i", "b");
     c.lastHandout = ago(10);
@@ -125,7 +125,7 @@ fn the_hand_out_time_moves_forward_but_never_past_now() {
     u.lastHandout = ago(100);
     u.lastUpdate = ago(100);
     c.update(u);
-    assert!(!c.lastHandout.Before(ago(30)), "an older hand-out never moves it back");
+    assert!(!c.lastHandout.is_before(ago(30)), "an older hand-out never moves it back");
 }
 
 #[test]
@@ -202,7 +202,7 @@ async fn find_cache_returns_a_status_none_cache_unless_asked_to_create() {
     o.Create = false;
     let again = b.findCache(o);
     assert_eq!(again.status, scanStateStarted);
-    assert!(!again.lastHandout.Before(before));
+    assert!(!again.lastHandout.is_before(before));
     assert_eq!(b.mu.read().cachesRoot["dir/"].len(), 1, "no second root entry");
 }
 

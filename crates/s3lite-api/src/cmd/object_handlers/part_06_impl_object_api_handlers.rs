@@ -969,10 +969,10 @@ impl objectAPIHandlers {
 
         if dstOpts.ReplicationRequest {
             let srcTimestamp = dstOpts.ReplicationSourceTaggingTimestamp.clone();
-            if !srcTimestamp.IsZero() {
+            if !srcTimestamp.is_zero() {
                 // An empty value with a timestamp is an ordered deletion. Recheck
                 // the captured state even if metadata REPLACE rebuilt the map.
-                srcInfo.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, TaggingTimestamp), srcTimestamp.UTC().Format(time::RFC3339Nano));
+                srcInfo.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, TaggingTimestamp), srcTimestamp.Format(time::RFC3339Nano));
                 srcInfo.UserDefined.insert(xhttp::AmzObjectTagging.to_string(), objTags.clone());
                 reconcileStoredObjectTags(&mut srcInfo.UserDefined, &storedInfo.UserTags, &storedTagTimestamp);
             } else {

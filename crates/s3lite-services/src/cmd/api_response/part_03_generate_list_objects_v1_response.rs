@@ -30,7 +30,7 @@ pub fn generateListObjectsV1Response(ctx: &Ctx, bucket: &str, prefix: &str, mark
             continue;
         }
         content.Key = s3EncodeName(&object.Name, encodingType);
-        content.LastModified = amztime::ISO8601Format(object.ModTime.UTC());
+        content.LastModified = amztime::ISO8601Format(object.ModTime);
         if object.ETag != "" {
             content.ETag = format!("\"{}\"", object.ETag);
         }
@@ -83,7 +83,7 @@ pub async fn generateListObjectsV2Response(ctx: &Ctx, bucket: &str, prefix: &str
             continue;
         }
         content.Key = s3EncodeName(&object.Name, encodingType);
-        content.LastModified = amztime::ISO8601Format(object.ModTime.UTC());
+        content.LastModified = amztime::ISO8601Format(object.ModTime);
         if object.ETag != "" {
             content.ETag = format!("\"{}\"", object.ETag);
         }
@@ -159,7 +159,7 @@ pub fn generateCopyObjectResponse(oi: &ObjectInfo, cs: &HashMap<String, String>)
     let get = |k: &str| cs.get(k).cloned().unwrap_or_default();
     CopyObjectResponse {
         ETag: format!("\"{}\"", oi.ETag),
-        LastModified: amztime::ISO8601Format(oi.ModTime.UTC()),
+        LastModified: amztime::ISO8601Format(oi.ModTime),
         ChecksumCRC32: get(&hash::ChecksumCRC32.String()),
         ChecksumCRC32C: get(&hash::ChecksumCRC32C.String()),
         ChecksumSHA1: get(&hash::ChecksumSHA1.String()),
@@ -174,7 +174,7 @@ pub fn generateCopyObjectResponse(oi: &ObjectInfo, cs: &HashMap<String, String>)
 pub fn generateCopyObjectPartResponse(partInfo: &PartInfo) -> CopyObjectPartResponse {
     CopyObjectPartResponse {
         ETag: format!("\"{}\"", partInfo.ETag),
-        LastModified: amztime::ISO8601Format(partInfo.LastModified.UTC()),
+        LastModified: amztime::ISO8601Format(partInfo.LastModified),
         ChecksumCRC32: partInfo.ChecksumCRC32.clone(),
         ChecksumCRC32C: partInfo.ChecksumCRC32C.clone(),
         ChecksumSHA1: partInfo.ChecksumSHA1.clone(),
@@ -247,7 +247,7 @@ pub fn generateListPartsResponse(partsInfo: &ListPartsInfo, encodingType: &str) 
         newPart.PartNumber = part.PartNumber as i64;
         newPart.ETag = format!("\"{}\"", part.ETag);
         newPart.Size = part.Size;
-        newPart.LastModified = amztime::ISO8601Format(part.LastModified.UTC());
+        newPart.LastModified = amztime::ISO8601Format(part.LastModified);
         newPart.ChecksumCRC32 = part.ChecksumCRC32.clone();
         newPart.ChecksumCRC32C = part.ChecksumCRC32C.clone();
         newPart.ChecksumSHA1 = part.ChecksumSHA1.clone();
@@ -282,7 +282,7 @@ pub fn generateListMultipartUploadsResponse(bucket: &str, multipartsInfo: &ListM
         let mut newUpload = Upload::default();
         newUpload.UploadID = upload.UploadID.clone();
         newUpload.Key = s3EncodeName(&upload.Object, encodingType);
-        newUpload.Initiated = amztime::ISO8601Format(upload.Initiated.UTC());
+        newUpload.Initiated = amztime::ISO8601Format(upload.Initiated);
         listMultipartUploadsResponse.Uploads[index] = newUpload;
     }
     listMultipartUploadsResponse

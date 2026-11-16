@@ -168,7 +168,7 @@ impl xlMetaV2Version {
         }
         xlMetaV2VersionHeader {
             VersionID: j.getVersionID(),
-            ModTime: j.getModTime().UnixNano(),
+            ModTime: j.getModTime().unix_nanos(),
             Signature: j.getSignature(),
             Type: j.Type,
             Flags: flags,

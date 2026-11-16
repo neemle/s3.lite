@@ -200,7 +200,7 @@ impl adminAPIHandlers {
                     // Not, set it to default.
                     si.Mode = 0o600;
                 }
-                if si.ModTime.IsZero() {
+                if si.ModTime.is_zero() {
                     // Set time to now.
                     si.ModTime = Timestamp::now();
                 }

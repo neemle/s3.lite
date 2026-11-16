@@ -251,8 +251,8 @@ impl objectAPIHandlers {
                 return;
             }
         };
-        if opts.ReplicationRequest && !opts.ReplicationSourceTaggingTimestamp.IsZero() {
-            metadata.insert(format!("{}{}", ReservedMetadataPrefixLower, TaggingTimestamp), opts.ReplicationSourceTaggingTimestamp.UTC().Format(time::RFC3339Nano));
+        if opts.ReplicationRequest && !opts.ReplicationSourceTaggingTimestamp.is_zero() {
+            metadata.insert(format!("{}{}", ReservedMetadataPrefixLower, TaggingTimestamp), opts.ReplicationSourceTaggingTimestamp.Format(time::RFC3339Nano));
         }
 
         let actualSize = size;

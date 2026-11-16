@@ -25,7 +25,7 @@ use super::*;
 
 // time.Time.IsZero(): only year 1 (Go zero value); the unix epoch is a real time.
 pub(super) fn time_IsZero(t: &Timestamp) -> bool {
-    t.IsZero()
+    t.is_zero()
 }
 
 pub const legacyBucketObjectLockEnabledConfigFile: &str = "object-lock-enabled.json";

@@ -78,7 +78,7 @@ impl erasureObjects {
         }
 
         let mut started = tracker.Started();
-        if started.IsZero() || started == *timeSentinel {
+        if started.is_zero() || started == *timeSentinel {
             healingLogIf(ctx, &anyhow!("unexpected tracker healing start time found: {:?}", started), &[]);
             started = Timestamp::default();
         }
@@ -424,7 +424,7 @@ impl erasureObjects {
                                 // healing started. filterLifecycle only schedules the ILM
                                 // action due for the version; it reports false for every
                                 // version, also one it expires.
-                                if (!started.IsZero() && version.ModTime > started) || filterLifecycle(bucket.clone(), version.Name.clone(), version.clone()).await {
+                                if (!started.is_zero() && version.ModTime > started) || filterLifecycle(bucket.clone(), version.Name.clone(), version.clone()).await {
                                     versionNotFound += 1;
                                     if !send(healEntrySkipped(version.Size as u64)).await {
                                         return;

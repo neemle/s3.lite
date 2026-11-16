@@ -54,7 +54,7 @@ pub fn loadClusterUsageObjectMetrics(ctx: &Ctx, m: &mut MetricValues, c: &metric
     };
 
     // data usage has not captured any data yet.
-    if dataUsageInfo.LastUpdate.IsZero() {
+    if dataUsageInfo.LastUpdate.is_zero() {
         return Ok(());
     }
 
@@ -144,7 +144,7 @@ pub fn loadClusterUsageBucketMetrics(ctx: &Ctx, m: &mut MetricValues, c: &metric
     };
 
     // data usage has not been captured yet.
-    if dataUsageInfo.LastUpdate.IsZero() {
+    if dataUsageInfo.LastUpdate.is_zero() {
         return Ok(());
     }
 

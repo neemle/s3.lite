@@ -61,8 +61,8 @@ fn a_new_cache_copies_the_listing_identity_and_starts_scanning() {
     assert!(!m.recursive);
     assert_eq!(m.status, scanStateStarted);
     assert_eq!(m.dataVersion, metacacheStreamVersion);
-    assert!(m.ended.IsZero(), "a running cache has not ended");
-    assert!(!m.started.IsZero() && !m.lastHandout.IsZero() && !m.lastUpdate.IsZero());
+    assert!(m.ended.is_zero(), "a running cache has not ended");
+    assert!(!m.started.is_zero() && !m.lastHandout.is_zero() && !m.lastUpdate.is_zero());
     assert_eq!(m.error, "");
 }
 

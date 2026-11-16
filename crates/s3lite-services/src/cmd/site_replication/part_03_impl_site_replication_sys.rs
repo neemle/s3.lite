@@ -168,7 +168,7 @@ pub(super) fn xml_Unmarshal<T: serde::de::DeserializeOwned>(b: &[u8]) -> Result<
     Ok(quick_xml::de::from_str(std::str::from_utf8(b)?)?)
 }
 pub(super) fn timeIsZero(t: &Timestamp) -> bool {
-    t.IsZero()
+    t.is_zero()
 }
 pub(super) fn urlHost(u: &url::Url) -> String {
     match u.port() {

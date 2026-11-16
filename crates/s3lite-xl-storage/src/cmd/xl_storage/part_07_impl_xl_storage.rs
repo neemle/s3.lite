@@ -207,7 +207,7 @@ impl xlStorage {
         if let Some(e) = osErrToFileErr(r.err().map(Error::from)) {
             return Err(e);
         }
-        Ok((buf, modTime(&stat).UTC()))
+        Ok((buf, modTime(&stat)))
     }
 
     // ReadAll is a raw call, reads content at any path and returns the buffer.

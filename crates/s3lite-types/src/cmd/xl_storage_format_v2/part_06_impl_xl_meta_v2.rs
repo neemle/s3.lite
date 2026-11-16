@@ -59,8 +59,8 @@ impl xlMetaV2 {
                                 o2.MetaUser.insert(k.clone(), v.clone());
                             }
                         }
-                        if !fi.ModTime.IsZero() {
-                            o2.ModTime = fi.ModTime.UnixNano();
+                        if !fi.ModTime.is_zero() {
+                            o2.ModTime = fi.ModTime.unix_nanos();
                         }
                     }
                     return x.setIdx(i as isize, ver);
@@ -108,7 +108,7 @@ impl xlMetaV2 {
             ventry.Type = DeleteType;
             ventry.DeleteMarker = Some(Box::new(xlMetaV2DeleteMarker {
                 VersionID: uv,
-                ModTime: fi.ModTime.UnixNano(),
+                ModTime: fi.ModTime.unix_nanos(),
                 MetaSys: msgp::Nilable::new(deleteMarkerMetadata(fi.clone()).into_iter().collect()),
             }));
         } else {
@@ -117,7 +117,7 @@ impl xlMetaV2 {
                 VersionID: uv,
                 DataDir: dd,
                 Size: fi.Size,
-                ModTime: fi.ModTime.UnixNano(),
+                ModTime: fi.ModTime.unix_nanos(),
                 ErasureAlgorithm: ReedSolomon,
                 ErasureM: fi.Erasure.DataBlocks,
                 ErasureN: fi.Erasure.ParityBlocks,

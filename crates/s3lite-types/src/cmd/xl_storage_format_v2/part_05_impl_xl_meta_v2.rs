@@ -184,7 +184,7 @@ impl xlMetaV2 {
                 Type: DeleteType,
                 DeleteMarker: Some(Box::new(xlMetaV2DeleteMarker {
                     VersionID: uv,
-                    ModTime: fi.ModTime.UnixNano(),
+                    ModTime: fi.ModTime.unix_nanos(),
                     MetaSys: msgp::Nilable::make(),
                 })),
                 WrittenByVersion: serverEnv().version_unix(),

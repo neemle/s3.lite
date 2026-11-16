@@ -120,7 +120,7 @@ impl realtimeMetrics {
             }
             let jobs = metrics.Aggregated.BatchJobs.as_mut().unwrap();
             let otherJobs = other.Aggregated.BatchJobs.as_ref().unwrap();
-            if otherJobs.CollectedAt.After(jobs.CollectedAt) {
+            if otherJobs.CollectedAt.is_after(jobs.CollectedAt) {
                 jobs.CollectedAt = otherJobs.CollectedAt;
             }
             for (id, job) in otherJobs.Jobs.iter() {

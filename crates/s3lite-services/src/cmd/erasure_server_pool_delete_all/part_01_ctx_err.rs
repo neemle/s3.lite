@@ -79,7 +79,7 @@ pub static deleteAllBeforePlacement: parking_lot::RwLock<Option<Box<dyn Fn(&str,
 
 // time.Time.IsZero(): only Go's zero time (year 1, Jan 1 00:00:00 UTC) is zero; the 1970 epoch is a real time.
 pub(super) fn time_IsZero(t: &Timestamp) -> bool {
-    t.IsZero()
+    t.is_zero()
 }
 
 #[cfg(test)]

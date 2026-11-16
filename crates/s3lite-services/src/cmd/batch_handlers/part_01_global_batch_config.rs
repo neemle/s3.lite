@@ -39,7 +39,7 @@ pub fn batchTimeSince(t: Timestamp) -> Duration {
 
 // time.Time.IsZero()
 pub(super) fn batchTimeIsZero(t: &Timestamp) -> bool {
-    t.IsZero()
+    t.is_zero()
 }
 
 // BatchJobRequest this is an internal data structure not for external consumption.

@@ -20,13 +20,13 @@ fn build(spec: &serde_json::Value) -> Timestamp {
     match spec["kind"].as_str().unwrap() {
         "zero" => Timestamp::default(),
         "unix" => time::Unix(spec["sec"].as_i64().unwrap_or(0), spec["nsec"].as_i64().unwrap_or(0)),
-        "rfc3339" => time::Parse(time::RFC3339Nano, spec["text"].as_str().unwrap()).unwrap().UTC(),
+        "rfc3339" => time::Parse(time::RFC3339Nano, spec["text"].as_str().unwrap()).unwrap(),
         k => panic!("kind {}", k),
     }
 }
 
 fn pair(t: Timestamp) -> (i64, i64) {
-    (t.Unix(), t.Nanosecond() as i64)
+    (t.unix(), t.Nanosecond() as i64)
 }
 
 fn want_pair(v: &serde_json::Value) -> (i64, i64) {
@@ -53,11 +53,11 @@ fn table_matches_go() {
                 bad.push(format!("{} {}: rust {:?} go {:?}", name, what, got, want));
             }
         };
-        chk("isZero", t.IsZero().to_string(), c["isZero"].to_string());
-        chk("Unix", t.Unix().to_string(), c["unix"].to_string());
-        chk("UnixMilli", t.UnixMilli().to_string(), c["unixMilli"].to_string());
-        chk("UnixMicro", t.UnixMicro().to_string(), c["unixMicro"].to_string());
-        chk("UnixNano", t.UnixNano().to_string(), c["unixNano"].to_string());
+        chk("isZero", t.is_zero().to_string(), c["isZero"].to_string());
+        chk("Unix", t.unix().to_string(), c["unix"].to_string());
+        chk("UnixMilli", t.unix_millis().to_string(), c["unixMilli"].to_string());
+        chk("UnixMicro", t.unix_micros().to_string(), c["unixMicro"].to_string());
+        chk("UnixNano", t.unix_nanos().to_string(), c["unixNano"].to_string());
         match t.MarshalJSON() {
             Ok(b) => chk("json", String::from_utf8(b).unwrap(), c["json"].as_str().unwrap().to_string()),
             Err(_) => chk("jsonErr", "true".into(), c["jsonErr"].to_string()),
@@ -106,9 +106,9 @@ fn table_matches_go() {
         let sat = |ns: i64| ns.max(0) as u128;
         chk("Sub(ref)", t.Sub(ref_t).as_nanos().to_string(), sat(c["subRef"].as_i64().unwrap()).to_string());
         chk("ref.Sub", ref_t.Sub(t).as_nanos().to_string(), sat(c["refSub"].as_i64().unwrap()).to_string());
-        chk("Before", t.Before(ref_t).to_string(), c["beforeRef"].to_string());
-        chk("After", t.After(ref_t).to_string(), c["afterRef"].to_string());
-        chk("Equal(Unix(0,0))", t.Equal(time::Unix(0, 0)).to_string(), c["equalEpoch"].to_string());
+        chk("Before", t.is_before(ref_t).to_string(), c["beforeRef"].to_string());
+        chk("After", t.is_after(ref_t).to_string(), c["afterRef"].to_string());
+        chk("Equal(Unix(0,0))", t.is_equal(time::Unix(0, 0)).to_string(), c["equalEpoch"].to_string());
         chk("Compare", t.Compare(ref_t).to_string(), c["compareRef"].to_string());
     }
     assert!(bad.is_empty(), "{} differences from Go:\n{}", bad.len(), bad.join("\n"));
@@ -125,8 +125,8 @@ fn parse_matches_go() {
         match (got, ok) {
             (Ok(t), true) => {
                 let want = (p["sec"].as_i64().unwrap(), p["nsec"].as_i64().unwrap());
-                if pair(t.UTC()) != want || t.IsZero() != p["isZero"].as_bool().unwrap() {
-                    bad.push(format!("Parse({:?}, {:?}) = {:?} zero={} go {:?} zero={}", layout, value, pair(t), t.IsZero(), want, p["isZero"]));
+                if pair(t) != want || t.is_zero() != p["isZero"].as_bool().unwrap() {
+                    bad.push(format!("Parse({:?}, {:?}) = {:?} zero={} go {:?} zero={}", layout, value, pair(t), t.is_zero(), want, p["isZero"]));
                 }
             }
             (Err(_), false) => {}
@@ -143,17 +143,17 @@ fn parse_matches_go() {
 fn zero_and_epoch_are_different_instants() {
     let zero = Timestamp::default();
     let epoch = time::Unix(0, 0);
-    assert!(zero.IsZero());
-    assert!(!epoch.IsZero());
-    assert_eq!(zero.Unix(), -62135596800);
-    assert_eq!(epoch.Unix(), 0);
+    assert!(zero.is_zero());
+    assert!(!epoch.is_zero());
+    assert_eq!(zero.unix(), -62135596800);
+    assert_eq!(epoch.unix(), 0);
     assert_ne!(zero, epoch);
-    assert!(zero.Before(epoch));
+    assert!(zero.is_before(epoch));
     assert_eq!(zero.Format(time::RFC3339), "0001-01-01T00:00:00Z");
     assert_eq!(epoch.Format(time::RFC3339), "1970-01-01T00:00:00Z");
     assert_eq!(Timestamp::zero(), zero);
     assert_eq!(Timestamp::epoch(), epoch);
-    assert!(Option::<Timestamp>::None.unwrap_or_default().IsZero());
+    assert!(Option::<Timestamp>::None.unwrap_or_default().is_zero());
     // the zero time is exactly what Go's msgp writes: ext 5, sec = -62135596800, nsec = 0
     assert_eq!(hex::encode(msgp::AppendTime(Vec::new(), zero)), "c70c05fffffff1886e090000000000");
     assert_eq!(hex::encode(msgp::AppendGoTime(Vec::new(), epoch)), "c70c05000000000000000000000000");
@@ -186,7 +186,7 @@ fn json_times(v: &serde_json::Value, out: &mut Vec<(String, String)>) {
 fn default_object_info_and_file_info_are_go_zero() {
     use s3lite::cmd::{FileInfo, ObjectInfo};
     let oi = ObjectInfo::default();
-    assert!(oi.ModTime.IsZero() && oi.SuccessorModTime.IsZero() && oi.RestoreExpires.IsZero() && oi.Expires.IsZero());
+    assert!(oi.ModTime.is_zero() && oi.SuccessorModTime.is_zero() && oi.RestoreExpires.is_zero() && oi.Expires.is_zero());
     let mut times = Vec::new();
     json_times(&serde_json::to_value(&oi).unwrap(), &mut times);
     assert!(!times.is_empty());
@@ -194,7 +194,7 @@ fn default_object_info_and_file_info_are_go_zero() {
         assert_eq!(v, GO_ZERO_JSON, "ObjectInfo.{}", k);
     }
     let fi = FileInfo::default();
-    assert!(fi.ModTime.IsZero() && fi.SuccessorModTime.IsZero());
+    assert!(fi.ModTime.is_zero() && fi.SuccessorModTime.is_zero());
     let b = hex::encode(fi.MarshalMsg(Vec::new()).unwrap());
     assert!(b.contains(GO_ZERO_MSGP) && !b.contains(EPOCH_MSGP), "FileInfo zero msgp: {}", b);
     // a FileInfo that really is at the epoch keeps it
@@ -204,8 +204,8 @@ fn default_object_info_and_file_info_are_go_zero() {
     assert!(b.contains(EPOCH_MSGP), "{}", b);
     let mut back = FileInfo::default();
     back.UnmarshalMsg(&hex::decode(&b).unwrap()).unwrap();
-    assert!(!back.ModTime.IsZero());
-    assert_eq!(back.ModTime.Unix(), 0);
+    assert!(!back.ModTime.is_zero());
+    assert_eq!(back.ModTime.unix(), 0);
 }
 
 #[test]
@@ -213,12 +213,12 @@ fn default_credentials_and_rebalance_info_are_go_zero() {
     use s3lite::cmd::rebalanceInfo;
     use s3lite::domain::auth::auth::Credentials;
     let c = Credentials::default();
-    assert!(c.Expiration.IsZero());
+    assert!(c.Expiration.is_zero());
     let mut times = Vec::new();
     json_times(&serde_json::to_value(&c).unwrap(), &mut times);
     assert_eq!(times, vec![("expiration".to_string(), GO_ZERO_JSON.to_string())]);
     let r = rebalanceInfo::default();
-    assert!(r.StartTime.IsZero() && r.EndTime.IsZero());
+    assert!(r.StartTime.is_zero() && r.EndTime.is_zero());
     let mut times = Vec::new();
     json_times(&serde_json::to_value(&r).unwrap(), &mut times);
     assert_eq!(times.len(), 2);

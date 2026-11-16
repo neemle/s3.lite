@@ -402,7 +402,7 @@ impl iamCache {
                 Some(rev) => rev.get(&getGroupInfoPath(&group)),
                 None => iamRevision::default(),
             };
-            if r.RevokedBefore.After(&gi.RevokedBefore) {
+            if r.RevokedBefore.is_after(&gi.RevokedBefore) {
                 gi.RevokedBefore = r.RevokedBefore.clone();
             }
             if ok && !r.Deleted && c.groupMemberAllowed(user, &gi.MemberGrants.get(user).cloned().unwrap_or_default(), &gi.RevokedBefore) {
@@ -418,7 +418,7 @@ impl iamCache {
         let versioned = grantsOpt.is_some();
         let grants = grantsOpt.unwrap_or_default();
         if let Some(boundary) = ctx.value::<iamRecordBoundary>().map(|v| v.0) {
-            if boundary.After(&gi.RevokedBefore) {
+            if boundary.is_after(&gi.RevokedBefore) {
                 gi.RevokedBefore = boundary;
             }
         }
@@ -436,10 +436,10 @@ impl iamCache {
             if replicated {
                 if versioned {
                     at = grants.get(member).cloned().unwrap_or_default();
-                    if at.After(&origin) {
+                    if at.is_after(&origin) {
                         return (gi, Err(anyhow::Error::new(RequestError::InvalidArgument)));
                     }
-                } else if !r.RevokedBefore.IsZero() || r.Deleted || !gi.RevokedBefore.IsZero() {
+                } else if !r.RevokedBefore.is_zero() || r.Deleted || !gi.RevokedBefore.is_zero() {
                     // Legacy snapshots cannot prove a post-revocation grant.
                     continue;
                 } else if current.Contains(member) {
@@ -452,17 +452,17 @@ impl iamCache {
                 if current.Contains(member) && c.groupMemberAllowed(member, &gi.MemberGrants.get(member).cloned().unwrap_or_default(), &gi.RevokedBefore) {
                     continue; // Editing the group is not reissuing every grant.
                 }
-                if !at.After(&gi.RevokedBefore) {
+                if !at.is_after(&gi.RevokedBefore) {
                     at = gi.RevokedBefore.Add(Duration::from_nanos(1));
                 }
-                if !at.After(&r.RevokedBefore) {
+                if !at.is_after(&r.RevokedBefore) {
                     at = r.RevokedBefore.Add(Duration::from_nanos(1));
                 }
                 let prevGrant = gi.MemberGrants.get(member).cloned().unwrap_or_default();
-                if !at.After(&prevGrant) {
+                if !at.is_after(&prevGrant) {
                     at = prevGrant.Add(Duration::from_nanos(1));
                 }
-                if at.After(&gi.UpdatedAt) {
+                if at.is_after(&gi.UpdatedAt) {
                     gi.UpdatedAt = at.clone();
                 }
             }
@@ -474,7 +474,7 @@ impl iamCache {
                 return (gi, Err(anyhow::Error::new(IamError::IAMActionNotAllowed)));
             }
             let previous = gi.MemberGrants.get(member).cloned().unwrap_or_default();
-            if previous.After(&at) {
+            if previous.is_after(&at) {
                 continue;
             }
             current.Add(member);
@@ -494,7 +494,7 @@ impl iamCache {
             None => iamRevision::default(), // nil *iamRevisionIndex
         };
         if let Some(u) = c.iamUsersMap.get(user) {
-            if u.RevokedBefore.After(&r.RevokedBefore) {
+            if u.RevokedBefore.is_after(&r.RevokedBefore) {
                 r.RevokedBefore = u.RevokedBefore.clone();
             }
         }
@@ -515,7 +515,7 @@ impl iamCache {
     pub fn groupMemberAllowed(&self, member: &str, grantedAt: &Timestamp, groupBoundary: &Timestamp) -> bool {
         let c = self;
         let r = c.userRevocation(member);
-        return !r.Deleted && (r.RevokedBefore.IsZero() || grantedAt.After(&r.RevokedBefore)) && (groupBoundary.IsZero() || grantedAt.After(groupBoundary));
+        return !r.Deleted && (r.RevokedBefore.is_zero() || grantedAt.is_after(&r.RevokedBefore)) && (groupBoundary.is_zero() || grantedAt.is_after(groupBoundary));
     }
 }
 

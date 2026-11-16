@@ -84,7 +84,7 @@ pub static minFileDate: Lazy<Timestamp> = Lazy::new(|| Timestamp(chrono::TimeZon
 impl srvFileInfo {
     pub fn ModTime(&self) -> Timestamp {
         let m = self;
-        if !m.info.LastModified.IsZero() {
+        if !m.info.LastModified.is_zero() {
             return m.info.LastModified;
         }
         *minFileDate

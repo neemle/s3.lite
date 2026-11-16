@@ -265,7 +265,7 @@ pub fn parsePreSignV4(query: &url::Values, region: &str, stype: serviceType) -> 
         return (psv, ErrMaximumExpires);
     }
 
-    if preSignV4Values.Date.IsZero() || preSignV4Values.Date == *timeSentinel {
+    if preSignV4Values.Date.is_zero() || preSignV4Values.Date == *timeSentinel {
         return (psv, ErrMalformedPresignedDate);
     }
 

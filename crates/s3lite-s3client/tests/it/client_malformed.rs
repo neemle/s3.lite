@@ -41,9 +41,9 @@ async fn lifecycle_headers_are_read_piece_by_piece() {
         let c = client(&fake);
         let i = c.StatObject(&(), "bucket", "o", GetObjectOptions::default()).await.unwrap();
         assert_eq!(i.ExpirationRuleID, rule, "{}", expiration);
-        assert_eq!(i.Expiration.IsZero(), date_zero);
+        assert_eq!(i.Expiration.is_zero(), date_zero);
         let r = i.Restore.unwrap();
-        assert!(r.OngoingRestore && r.ExpiryTime.IsZero());
+        assert!(r.OngoingRestore && r.ExpiryTime.is_zero());
         // the same header on an upload response
         let up = client(&fake).PutObject(&(), "bucket", "o", rd(b"x".to_vec()), 1, PutObjectOptions::default()).await.unwrap();
         assert_eq!(up.ExpirationRuleID, rule, "{}", expiration);

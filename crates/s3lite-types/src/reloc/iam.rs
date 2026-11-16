@@ -212,7 +212,7 @@ impl PolicyDoc {
     pub fn update(&mut self, p: policy::Policy) {
         let now = UTCNow().Round(time::Millisecond);
         self.UpdateDate = now.clone();
-        if self.CreateDate.IsZero() {
+        if self.CreateDate.is_zero() {
             self.CreateDate = now;
         }
         self.Policy = p;
@@ -343,7 +343,7 @@ pub struct iamRevision {
     pub Deleted: bool,
     #[serde(rename = "revokedBefore")]
     pub RevokedBefore: Timestamp,
-    #[serde(rename = "expiresAt", skip_serializing_if = "time::Time::IsZero")] // omitempty
+    #[serde(rename = "expiresAt", skip_serializing_if = "s3lite_time::Timestamp::is_zero")] // omitempty
     pub ExpiresAt: Timestamp,
     #[serde(rename = "credentials")]
     pub Credentials: auth::Credentials,
@@ -351,7 +351,7 @@ pub struct iamRevision {
 
 impl iamRevision {
     pub fn timestamp(&self) -> Timestamp {
-        if self.UpdateDate.After(&self.UpdatedAt) {
+        if self.UpdateDate.is_after(&self.UpdatedAt) {
             return self.UpdateDate.clone();
         }
         self.UpdatedAt.clone()
@@ -392,7 +392,7 @@ impl iamRevisionIndex {
             return false;
         }
         let r = idx.get(&iamMappingParentPath(path));
-        return !r.Deleted && (r.RevokedBefore.IsZero() || mp.UpdatedAt.After(&r.RevokedBefore));
+        return !r.Deleted && (r.RevokedBefore.is_zero() || mp.UpdatedAt.is_after(&r.RevokedBefore));
     }
 }
 
@@ -451,23 +451,23 @@ impl iamRevisionIndex {
 
     fn observeLocked(st: &mut iamRevisionIndexState, path: &str, mut r: iamRevision) {
         if let Some(floor) = st.floors.get(path) {
-            if r.timestamp().Before(floor) {
+            if r.timestamp().is_before(floor) {
                 return;
             }
         }
         if let Some(previous) = st.items.get(path) {
             // A concurrent read that began before a write must not roll it back.
-            if previous.timestamp().After(&r.timestamp()) || (previous.Deleted && !r.Deleted && !r.timestamp().After(&previous.timestamp())) {
+            if previous.timestamp().is_after(&r.timestamp()) || (previous.Deleted && !r.Deleted && !r.timestamp().is_after(&previous.timestamp())) {
                 return;
             }
-            if previous.RevokedBefore.After(&r.RevokedBefore) {
+            if previous.RevokedBefore.is_after(&r.RevokedBefore) {
                 r.RevokedBefore = previous.RevokedBefore.clone();
             }
-            if previous.timestamp().Equal(&r.timestamp()) && previous.Deleted == r.Deleted && previous.RevokedBefore.Equal(&r.RevokedBefore) {
+            if previous.timestamp().is_equal(&r.timestamp()) && previous.Deleted == r.Deleted && previous.RevokedBefore.is_equal(&r.RevokedBefore) {
                 return;
             }
         }
-        if r.Deleted && !r.ExpiresAt.IsZero() && UTCNow().After(&r.ExpiresAt) {
+        if r.Deleted && !r.ExpiresAt.is_zero() && UTCNow().is_after(&r.ExpiresAt) {
             if st.items.contains_key(path) {
                 st.items.remove(path);
                 st.generation += 1;
@@ -475,7 +475,7 @@ impl iamRevisionIndex {
             st.floors.remove(path);
             return;
         }
-        if !r.Deleted && r.RevokedBefore.IsZero() {
+        if !r.Deleted && r.RevokedBefore.is_zero() {
             let tracked = st.items.contains_key(path);
             let hasFloor = st.floors.contains_key(path);
             if tracked || hasFloor {
@@ -503,7 +503,7 @@ impl iamRevisionIndex {
         let paths: Vec<String> = st.items.keys().cloned().collect();
         for path in paths {
             let r = st.items.get(&path).unwrap();
-            if r.Deleted && !r.ExpiresAt.IsZero() && UTCNow().After(&r.ExpiresAt) {
+            if r.Deleted && !r.ExpiresAt.is_zero() && UTCNow().is_after(&r.ExpiresAt) {
                 st.items.remove(&path);
                 st.floors.remove(&path);
                 st.generation += 1;

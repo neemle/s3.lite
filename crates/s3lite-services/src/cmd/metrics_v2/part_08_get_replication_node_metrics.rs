@@ -186,7 +186,7 @@ pub fn getReplicationNodeMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> 
                 ..Default::default()
             };
             let mut currDowntime = Duration::from_secs(0);
-            if !health.Online && !health.lastOnline.IsZero() {
+            if !health.Online && !health.lastOnline.is_zero() {
                 currDowntime = (UTCNow() - health.lastOnline).to_std().unwrap_or_default();
             }
             offlineDuration.Value = currDowntime.as_secs() as f64;

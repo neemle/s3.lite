@@ -132,7 +132,7 @@ pub async fn setObjectHeaders(ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter, objI
     setCommonHeaders(w);
 
     // Set last modified time.
-    let lastModified = objInfo.ModTime.UTC().Format(http::TimeFormat);
+    let lastModified = objInfo.ModTime.Format(http::TimeFormat);
     w.Header().Set(xhttp::LastModified, &lastModified);
 
     // Set Etag if available.
@@ -148,8 +148,8 @@ pub async fn setObjectHeaders(ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter, objI
         w.Header().Set(xhttp::ContentEncoding, &objInfo.ContentEncoding);
     }
 
-    if !objInfo.Expires.IsZero() {
-        w.Header().Set(xhttp::Expires, &objInfo.Expires.UTC().Format(http::TimeFormat));
+    if !objInfo.Expires.is_zero() {
+        w.Header().Set(xhttp::Expires, &objInfo.Expires.Format(http::TimeFormat));
     }
 
     // Both the count and the optional values require permission to read tags.

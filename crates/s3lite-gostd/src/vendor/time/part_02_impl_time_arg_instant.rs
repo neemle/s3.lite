@@ -125,19 +125,10 @@ pub(super) fn time_from_nanos(n: i128) -> Time {
 
 /// Go `time.Time` methods on `chrono::DateTime<Utc>`.
 pub trait GoTime {
-    fn IsZero(&self) -> bool;
-    fn Equal<T: TimeArg>(&self, u: T) -> bool;
-    fn Before<T: TimeArg>(&self, u: T) -> bool;
-    fn After<T: TimeArg>(&self, u: T) -> bool;
     fn Compare<T: TimeArg>(&self, u: T) -> i32;
     fn Add<D: DurationLike>(&self, d: D) -> Time;
     fn Sub<T: TimeArg>(&self, u: T) -> Duration;
-    fn UTC(&self) -> Time;
     fn Local(&self) -> Time;
-    fn Unix(&self) -> i64;
-    fn UnixNano(&self) -> i64;
-    fn UnixMilli(&self) -> i64;
-    fn UnixMicro(&self) -> i64;
     fn Format(&self, layout: &str) -> String;
     fn String(&self) -> String;
     fn Truncate<D: DurationLike>(&self, d: D) -> Time;
@@ -161,18 +152,6 @@ pub trait GoTime {
 }
 
 impl GoTime for Time {
-    fn IsZero(&self) -> bool {
-        self.is_go_zero()
-    }
-    fn Equal<T: TimeArg>(&self, u: T) -> bool {
-        *self == u.as_time()
-    }
-    fn Before<T: TimeArg>(&self, u: T) -> bool {
-        *self < u.as_time()
-    }
-    fn After<T: TimeArg>(&self, u: T) -> bool {
-        *self > u.as_time()
-    }
     fn Compare<T: TimeArg>(&self, u: T) -> i32 {
         match self.cmp(&u.as_time()) {
             std::cmp::Ordering::Less => -1,
@@ -188,24 +167,8 @@ impl GoTime for Time {
         let d = (nanos_since_epoch(self) - nanos_since_epoch(&u.as_time())).clamp(i64::MIN as i128, i64::MAX as i128);
         <Duration as DurationLike>::from_nanos_i128(d)
     }
-    fn UTC(&self) -> Time {
-        *self
-    }
     fn Local(&self) -> Time {
         *self
-    }
-    fn Unix(&self) -> i64 {
-        self.0.timestamp()
-    }
-    fn UnixNano(&self) -> i64 {
-        // Go: sec*1e9 + nsec, wrapping (undefined outside 1678..2262; the zero time wraps to a fixed value).
-        self.0.timestamp().wrapping_mul(1_000_000_000).wrapping_add(self.0.timestamp_subsec_nanos() as i64)
-    }
-    fn UnixMilli(&self) -> i64 {
-        self.0.timestamp().wrapping_mul(1000).wrapping_add((self.0.timestamp_subsec_nanos() / 1_000_000) as i64)
-    }
-    fn UnixMicro(&self) -> i64 {
-        self.0.timestamp().wrapping_mul(1_000_000).wrapping_add((self.0.timestamp_subsec_nanos() / 1_000) as i64)
     }
     fn Format(&self, layout: &str) -> String {
         format_time(self, layout)

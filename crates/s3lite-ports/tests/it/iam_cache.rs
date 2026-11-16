@@ -92,11 +92,11 @@ fn claims_for(access: &str) -> MapClaims {
 fn a_user_without_a_session_token_is_stored_without_asking_for_claims() {
     let mut c = newIamCache();
     let never: &dyn Fn(&UserIdentity) -> anyhow::Result<MapClaims> = &|_| panic!("claims must not be extracted for a plain user");
-    assert!(c.updatedAt.IsZero());
+    assert!(c.updatedAt.is_zero());
     c.updateUserWithClaims("alice", user("alice"), never).unwrap();
     assert!(c.iamUsersMap.contains_key("alice"));
     assert!(c.iamSTSAccountsMap.is_empty());
-    assert!(!c.updatedAt.IsZero(), "the cache records when it changed");
+    assert!(!c.updatedAt.is_zero(), "the cache records when it changed");
 }
 
 #[test]
@@ -126,7 +126,7 @@ fn an_extractor_failure_leaves_the_cache_untouched() {
     let err = c.updateUserWithClaims("svc", u, &failing).unwrap_err();
     assert_eq!(err.to_string(), "token signing key unavailable");
     assert!(c.iamUsersMap.is_empty() && c.iamSTSAccountsMap.is_empty());
-    assert!(c.updatedAt.IsZero());
+    assert!(c.updatedAt.is_zero());
 }
 
 // ----------------------------------------------------------------------------------------------------------------
@@ -194,7 +194,7 @@ async fn a_group_resolves_to_its_cached_mapping_or_loads_it_once() {
     let c = with_index();
     let (policies, updated) = c.policyDBGet(&loader, "devs", true, false).await.unwrap();
     assert_eq!(policies, vec!["readwrite", "diag"]);
-    assert!(!updated.IsZero());
+    assert!(!updated.is_zero());
     assert_eq!(*loader.loads.lock().unwrap(), vec!["group devs", "policy devs group=true type=0"]);
     // the mapping is cached now: no further policy load
     let (again, _) = c.policyDBGet(&loader, "devs", true, false).await.unwrap();
@@ -215,7 +215,7 @@ async fn an_unknown_group_is_an_error_and_a_disabled_group_has_no_policy() {
     c.iamGroupsMap.insert("off".to_string(), g);
     c.iamGroupPolicyMap.Store("off".to_string(), newMappedPolicy("readwrite"));
     let (policies, updated) = c.policyDBGet(&loader, "off", true, false).await.unwrap();
-    assert!(policies.is_empty() && updated.IsZero(), "denied: a disabled group contributes nothing");
+    assert!(policies.is_empty() && updated.is_zero(), "denied: a disabled group contributes nothing");
 }
 
 #[tokio::test]
@@ -278,7 +278,7 @@ async fn ldap_users_resolve_through_the_sts_mapping_only() {
     let c = with_index();
     let (policies, updated) = c.policyDBGet(&loader, "uid=bob", false, false).await.unwrap();
     assert_eq!(policies, vec!["consoleAdmin"]);
-    assert!(!updated.IsZero());
+    assert!(!updated.is_zero());
     assert_eq!(*loader.loads.lock().unwrap(), vec!["policy uid=bob group=false type=1"]);
 }
 

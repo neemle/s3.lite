@@ -151,7 +151,7 @@ impl IAMEtcdStore {
 
     pub async fn addUser(&self, ctx: &Ctx, user: &str, userType: IAMUserType, mut u: UserIdentity, m: &mut HashMap<String, UserIdentity>) -> Result<()> {
         if u.Deleted {
-            if userType == stsUser && !u.ExpiresAt.IsZero() && UTCNow().After(&u.ExpiresAt) {
+            if userType == stsUser && !u.ExpiresAt.is_zero() && UTCNow().is_after(&u.ExpiresAt) {
                 bestEffortIAMExpiration(ctx, self, &getUserIdentityPath(user, userType)).await;
             }
             return Err(anyhow::Error::new(IamError::NoSuchUser));

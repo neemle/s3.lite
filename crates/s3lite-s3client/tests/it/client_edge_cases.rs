@@ -149,7 +149,7 @@ trait ZeroTime {
 
 impl ZeroTime for Timestamp {
     fn is_zero_time(&self) -> bool {
-        s3lite_gostd::vendor::time::GoTime::IsZero(self)
+        self.is_zero()
     }
 }
 

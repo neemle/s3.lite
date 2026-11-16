@@ -157,5 +157,5 @@ fn a_panicking_writer_does_not_poison_the_console_target() {
     assert_eq!(catch_panic(|| t.Send(&e)).unwrap_err(), "tty vanished");
     armed.store(false, Ordering::SeqCst);
     t.Send(&e).unwrap();
-    let _ = Timestamp::now().IsZero();
+    let _ = Timestamp::now().is_zero();
 }

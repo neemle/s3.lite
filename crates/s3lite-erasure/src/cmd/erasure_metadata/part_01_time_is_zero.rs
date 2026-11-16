@@ -15,7 +15,7 @@ use super::*;
 
 // time.Time.IsZero() (only year 1; the unix epoch is timeSentinel, a real time)
 pub(super) fn time_IsZero(t: &Timestamp) -> bool {
-    t.IsZero()
+    t.is_zero()
 }
 
 // Object was stored with additional erasure codes due to degraded system at upload time

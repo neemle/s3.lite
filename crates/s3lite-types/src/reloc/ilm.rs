@@ -202,7 +202,7 @@ pub fn ongoingRestoreObj() -> restoreObjStatus {
 pub fn completedRestoreObj(expiry: Timestamp) -> restoreObjStatus {
     return restoreObjStatus {
         ongoing: false,
-        expiry: expiry.UTC(),
+        expiry: expiry,
     };
 }
 
@@ -236,7 +236,7 @@ impl restoreObjStatus {
     // - completed but expired (again, no content on s3.lite's disks)
     pub fn OnDisk(&self) -> bool {
         let (expiry, ok) = self.Expiry();
-        if ok && Timestamp::now().UTC().Before(expiry) {
+        if ok && Timestamp::now().is_before(expiry) {
             // completed
             return true;
         }
@@ -358,7 +358,7 @@ impl lcAuditEvent {
         tags.insert(ilmAction.to_string(), event.Action.String());
         tags.insert(ilmRuleID.to_string(), event.RuleID.clone());
 
-        if !event.Due.IsZero() {
+        if !event.Due.is_zero() {
             tags.insert(ilmDue.to_string(), event.Due.Format(iso8601Format));
         }
 

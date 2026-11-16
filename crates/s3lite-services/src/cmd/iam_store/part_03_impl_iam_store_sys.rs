@@ -93,7 +93,7 @@ impl IAMStoreSys {
         // An in-memory cache must be replaced only if we know for sure that the
         // values loaded from disk are not stale. They might be stale if the
         // cached.updatedAt is more recent than the refresh cycle began.
-        if cache.updatedAt.Before(&loadedAt) || firstTime {
+        if cache.updatedAt.is_before(&loadedAt) || firstTime {
             // No one has updated anything since the config was loaded,
             // so we just replace whatever is on the disk into memory.
             cache.iamGroupPolicyMap = newCache.iamGroupPolicyMap.clone();
@@ -346,7 +346,7 @@ impl IAMStoreSys {
             }
         };
         let r = self.revisionIndex().get(&getGroupInfoPath(group));
-        if r.RevokedBefore.After(&gi.RevokedBefore) {
+        if r.RevokedBefore.is_after(&gi.RevokedBefore) {
             gi.RevokedBefore = r.RevokedBefore.clone();
         }
         let (ngi, aerr) = cache.addGroupMembers(ctx, gi, &members);

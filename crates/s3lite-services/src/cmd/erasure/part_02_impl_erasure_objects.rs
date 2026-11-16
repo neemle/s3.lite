@@ -342,7 +342,7 @@ impl erasureObjects {
                     };
                     cache = newCache;
                     if let Some(err) = err {
-                        if !cache.Info.LastUpdate.IsZero() && cache.Info.LastUpdate > before {
+                        if !cache.Info.LastUpdate.is_zero() && cache.Info.LastUpdate > before {
                             scannerLogIf(&ctx, cache.save(&ctx.to_token(), er.clone(), &cacheName).await.err().as_ref(), &[]);
                         } else {
                             scannerLogIf(&ctx, Some(&err), &[]);

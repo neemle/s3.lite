@@ -268,7 +268,7 @@ fn iam_identity_and_policy_files() {
             s3lite::vendor::jsoniter::UnmarshalAny(&raw, &mut doc).unwrap_or_else(|e| panic!("{} policy {}: {}", name, p, e));
             assert_eq!(doc.Version, 1);
             assert!(!doc.Policy.Statements.is_empty());
-            assert!(!doc.CreateDate.IsZero());
+            assert!(!doc.CreateDate.is_zero());
             let again = s3lite::vendor::jsoniter::MarshalAny(&doc).unwrap();
             same_json(&format!("{} policy.json re-encode", p), &raw, &again);
             // what the admin API stored must round trip through the policy parser as well
@@ -582,7 +582,7 @@ fn legacy_layouts_written_by_old_releases() {
     let mut u = UserIdentity::default();
     s3lite::vendor::jsoniter::UnmarshalAny(&raw, &mut u).unwrap();
     assert_eq!(u.Credentials.SecretKey, "oldsecret123");
-    assert!(u.ExpiresAt.IsZero() && u.RevokedBefore.IsZero());
+    assert!(u.ExpiresAt.is_zero() && u.RevokedBefore.is_zero());
     let raw = must_read(&v, "config/iam/policydb/users/olduser.json");
     let mut mp = MappedPolicy::default();
     s3lite::vendor::jsoniter::UnmarshalAny(&raw, &mut mp).unwrap();

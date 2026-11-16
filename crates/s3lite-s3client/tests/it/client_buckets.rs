@@ -80,7 +80,7 @@ async fn remove_bucket_and_list_buckets() {
     assert_eq!(list[0].Name, "a");
     assert_eq!(list[0].CreationDate.timestamp(), 1704164645);
     assert_eq!(list[1].Name, "b");
-    assert!(list[1].CreationDate.IsZero(), "an unparsable date reads as the zero time");
+    assert!(list[1].CreationDate.is_zero(), "an unparsable date reads as the zero time");
     assert_eq!(fake.last().path, "/");
     // an empty or non xml answer
     let none = constant(Resp::xml(200, "<ListAllMyBucketsResult/>")).await;

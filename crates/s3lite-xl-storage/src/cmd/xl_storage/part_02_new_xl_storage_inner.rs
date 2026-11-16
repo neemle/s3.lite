@@ -335,7 +335,7 @@ impl xlStorage {
                 return Err(anyhow!("{} -> {}", err, itemPath));
             }
         };
-        Ok((buf, modTime(&stat).UTC()))
+        Ok((buf, modTime(&stat)))
     }
 
     pub async fn readMetadata(&self, ctx: &Ctx, itemPath: &str) -> Result<Vec<u8>> {

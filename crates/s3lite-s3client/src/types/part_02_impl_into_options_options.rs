@@ -140,7 +140,7 @@ impl GetObjectOptions {
 
     /// SetUnmodified - set unmodified time since.
     pub fn SetUnmodified(&mut self, modTime: Timestamp) -> Result<()> {
-        if modTime.IsZero() {
+        if modTime.is_zero() {
             return Err(anyhow!("Modified since cannot be empty."));
         }
         self.Set("If-Unmodified-Since", &modTime.format("%a, %d %b %Y %H:%M:%S GMT").to_string());
@@ -149,7 +149,7 @@ impl GetObjectOptions {
 
     /// SetModified - set modified time since.
     pub fn SetModified(&mut self, modTime: Timestamp) -> Result<()> {
-        if modTime.IsZero() {
+        if modTime.is_zero() {
             return Err(anyhow!("Modified since cannot be empty."));
         }
         self.Set("If-Modified-Since", &modTime.format("%a, %d %b %Y %H:%M:%S GMT").to_string());
@@ -251,13 +251,13 @@ impl PutObjectOptions {
         if self.CacheControl != "" {
             set("Cache-Control", &self.CacheControl);
         }
-        if !self.Expires.IsZero() {
+        if !self.Expires.is_zero() {
             set("Expires", &self.Expires.format("%a, %d %b %Y %H:%M:%S GMT").to_string());
         }
         if self.Mode.0 != "" {
             set("X-Amz-Object-Lock-Mode", &self.Mode.0);
         }
-        if !self.RetainUntilDate.IsZero() {
+        if !self.RetainUntilDate.is_zero() {
             set("X-Amz-Object-Lock-Retain-Until-Date", &self.RetainUntilDate.format("%Y-%m-%dT%H:%M:%SZ").to_string());
         }
         if self.LegalHold.0 != "" {
@@ -292,7 +292,7 @@ impl PutObjectOptions {
         if self.Internal.ReplicationStatus.0 != "" {
             set("X-Amz-Replication-Status", &self.Internal.ReplicationStatus.0);
         }
-        if !self.Internal.SourceMTime.IsZero() {
+        if !self.Internal.SourceMTime.is_zero() {
             set("X-Minio-Source-Mtime", &rfc3339Nano(&self.Internal.SourceMTime));
         }
         if self.Internal.SourceETag != "" {
@@ -304,13 +304,13 @@ impl PutObjectOptions {
         if self.Internal.ReplicationValidityCheck {
             set("X-Minio-Source-Replication-Check", "true");
         }
-        if !self.Internal.LegalholdTimestamp.IsZero() {
+        if !self.Internal.LegalholdTimestamp.is_zero() {
             set("X-Minio-Source-Replication-LegalHold-Timestamp", &rfc3339Nano(&self.Internal.LegalholdTimestamp));
         }
-        if !self.Internal.RetentionTimestamp.IsZero() {
+        if !self.Internal.RetentionTimestamp.is_zero() {
             set("X-Minio-Source-Replication-Retention-Timestamp", &rfc3339Nano(&self.Internal.RetentionTimestamp));
         }
-        if !self.Internal.TaggingTimestamp.IsZero() {
+        if !self.Internal.TaggingTimestamp.is_zero() {
             set("X-Minio-Source-Replication-Tagging-Timestamp", &rfc3339Nano(&self.Internal.TaggingTimestamp));
         }
         for (k, v) in self.CustomHeaders.iter() {

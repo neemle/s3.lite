@@ -120,7 +120,7 @@ impl IAMStoreSys {
 
             let mut cache = store.lock();
 
-            if cache.updatedAt.After(&loadedAt) {
+            if cache.updatedAt.is_after(&loadedAt) {
                 let mut repopulated: Option<iamCache> = None;
                 let mut perr: Option<Error> = None;
                 let repRef = &mut repopulated;
@@ -227,15 +227,15 @@ pub fn validateSvcExpirationInUTC(ctx: &Ctx, expirationInUTC: Timestamp) -> Resu
         // retain a tombstone. Rejecting it could leave an old key alive.
         return Ok(());
     }
-    if expirationInUTC.IsZero() || expirationInUTC.Equal(&*timeSentinel) {
+    if expirationInUTC.is_zero() || expirationInUTC.is_equal(&*timeSentinel) {
         // Service accounts might not have expiration in older releases.
         return Ok(());
     }
 
-    let currentTime = Timestamp::now().UTC();
+    let currentTime = Timestamp::now();
     let minExpiration = currentTime.Add(*minServiceAccountExpiry);
     let maxExpiration = currentTime.Add(*maxServiceAccountExpiry);
-    if expirationInUTC.Before(&minExpiration) || expirationInUTC.After(&maxExpiration) {
+    if expirationInUTC.is_before(&minExpiration) || expirationInUTC.is_after(&maxExpiration) {
         return Err(anyhow::Error::new(SvcAcctError::InvalidExpiration));
     }
 

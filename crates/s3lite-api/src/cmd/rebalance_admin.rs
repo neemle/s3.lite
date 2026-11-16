@@ -59,7 +59,7 @@ pub struct rebalanceAdminStatus {
 
 // time.Time.IsZero
 fn timeIsZero(t: &Timestamp) -> bool {
-    t.IsZero()
+    t.is_zero()
 }
 
 pub async fn rebalanceStatus(ctx: &Ctx, z: &erasureServerPools) -> Result<rebalanceAdminStatus> {

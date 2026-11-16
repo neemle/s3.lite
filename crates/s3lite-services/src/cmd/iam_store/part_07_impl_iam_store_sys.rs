@@ -179,7 +179,7 @@ impl IAMStoreSys {
             g.Forget(accessKey);
         }
         let mut boundary = identity.RevokedBefore.clone();
-        if boundary.IsZero() {
+        if boundary.is_zero() {
             boundary = identity.UpdatedAt.clone();
         }
         let cleanupCtx = withIAMReplicationTime(ctx, boundary.clone());
@@ -229,7 +229,7 @@ impl IAMStoreSys {
             }
         }
         let (mp, ok) = cache.iamUserPolicyMap.Load(accessKey);
-        if ok && !mp.UpdatedAt.After(&boundary) {
+        if ok && !mp.UpdatedAt.is_after(&boundary) {
             cache.iamUserPolicyMap.Delete(accessKey);
         }
         if let Some(err) = errors::Join(cleanupErrors) {
@@ -300,7 +300,7 @@ impl IAMStoreSys {
         let mut revoked: Vec<String> = Vec::new();
         let mut failures: Vec<Option<Error>> = Vec::new();
         for (key, ui) in &accounts {
-            if ui.Credentials.ParentUser != parentUser || ui.UpdatedAt.After(&before) || ui.Credentials.IsExpired() {
+            if ui.Credentials.ParentUser != parentUser || ui.UpdatedAt.is_after(&before) || ui.Credentials.IsExpired() {
                 continue;
             }
             if tokenRevokeType != "" {

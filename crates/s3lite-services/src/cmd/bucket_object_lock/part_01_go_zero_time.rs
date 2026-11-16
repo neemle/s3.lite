@@ -34,7 +34,7 @@ pub(super) fn goZeroTime() -> Timestamp {
 
 // time.Time.IsZero()
 pub(super) fn time_IsZero(t: &Timestamp) -> bool {
-    t.IsZero()
+    t.is_zero()
 }
 
 // time.Parse(time.RFC3339Nano, s)

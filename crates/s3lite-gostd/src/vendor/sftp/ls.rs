@@ -91,7 +91,7 @@ pub fn modeString(m: u32) -> String {
 
 /// marshalFileInfo - flags, then size, permissions and the access / modification time (no uid/gid: Sys() is nil).
 pub fn marshalFileInfo(fi: &FileInfo) -> Vec<u8> {
-    let mtime = GoTime::Unix(&fi.mod_time) as u32;
+    let mtime = fi.mod_time.unix() as u32;
     let flags = ATTR_SIZE | ATTR_PERMISSIONS | ATTR_ACMODTIME;
     let mut b = Vec::with_capacity(24);
     b.extend_from_slice(&flags.to_be_bytes());
@@ -116,7 +116,7 @@ fn six_months_ago() -> Timestamp {
 pub fn runLs(fi: &FileInfo) -> String {
     let mtime = fi.mod_time;
     let date = GoTime::Format(&mtime, "Jan 2");
-    let year_or_time = if GoTime::Before(&mtime, six_months_ago()) {
+    let year_or_time = if mtime.is_before(six_months_ago()) {
         GoTime::Format(&mtime, "2006")
     } else {
         GoTime::Format(&mtime, "15:04")

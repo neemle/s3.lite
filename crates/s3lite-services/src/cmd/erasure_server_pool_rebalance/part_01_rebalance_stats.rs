@@ -110,7 +110,7 @@ pub struct rebalanceMeta {
 
 // Go time.Time zero value.
 pub(super) fn rebal_time_is_zero(t: &Timestamp) -> bool {
-    t.IsZero()
+    t.is_zero()
 }
 
 

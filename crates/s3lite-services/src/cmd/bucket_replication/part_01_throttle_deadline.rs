@@ -34,7 +34,7 @@ pub const throttleDeadline: Duration = Duration::from_secs(3600);
 pub use s3lite_types::reloc::replication::{ObjectLockLegalHoldTimestamp, ObjectLockRetentionTimestamp, ReplicaStatus, ReplicaTimestamp, ReplicationReset, ReplicationSsecChecksumHeader, ReplicationStatus, ReplicationTimestamp, TaggingTimestamp};
 // time.Time zero value is s3lite_time::Timestamp::default() (year 1) in this port.
 pub(super) fn tIsZero(t: &Timestamp) -> bool {
-    t.IsZero()
+    t.is_zero()
 }
 
 /// gets replication config associated to a given bucket name.

@@ -118,7 +118,7 @@ impl IAMStoreSys {
         }
         self.withIAMStorage(ctx, cache, |ctx| async move {
             let r = loadIAMRevision(&ctx, self.IAMStorageAPI.as_ref(), path).await?;
-            if r.timestamp().After(&at) || (r.Deleted && !deleting && !at.After(&r.timestamp())) {
+            if r.timestamp().is_after(&at) || (r.Deleted && !deleting && !at.is_after(&r.timestamp())) {
                 return Err(anyhow::Error::new(IamRevisionError::StaleUpdate));
             }
             Ok(())
@@ -140,19 +140,19 @@ pub async fn setIAMParentRevocationClaim(ctx: &Ctx, store: &dyn IAMStorageAPI, p
     if r.Deleted {
         return Err(anyhow::Error::new(IamRevisionError::StaleUpdate));
     }
-    if !r.RevokedBefore.IsZero() {
+    if !r.RevokedBefore.is_zero() {
         claims.insert(iamParentRevocationClaim.to_string(), serde_json::Value::String(r.RevokedBefore.Format(time::RFC3339Nano)));
     }
     Ok(())
 }
 
 pub fn iamCredentialSurvivesRevocation(cred: &auth::Credentials, at: Timestamp) -> bool {
-    if at.IsZero() {
+    if at.is_zero() {
         return true;
     }
     let s = cred.Claims.get(iamParentRevocationClaim).and_then(|v| v.as_str()).unwrap_or("").to_string();
     match time::Parse(time::RFC3339Nano, &s) {
-        Ok(issuedAfter) => !issuedAfter.Before(&at),
+        Ok(issuedAfter) => !issuedAfter.is_before(&at),
         Err(_) => false,
     }
 }
@@ -163,10 +163,10 @@ pub fn iamChildDeletionContext(ctx: Ctx, child: &UserIdentity) -> (Ctx, bool) {
     let mut ctx = ctx;
     let (at, replicated) = iamReplicationTime(&ctx);
     if replicated {
-        if !at.IsZero() && iamCredentialSurvivesRevocation(&child.Credentials, at.clone()) {
+        if !at.is_zero() && iamCredentialSurvivesRevocation(&child.Credentials, at.clone()) {
             return (ctx, false);
         }
-        if child.UpdatedAt.After(&at) {
+        if child.UpdatedAt.is_after(&at) {
             ctx = withIAMReplicationTime(&ctx, child.UpdatedAt.clone());
         }
     }

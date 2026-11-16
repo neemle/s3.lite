@@ -27,10 +27,10 @@ fn decision(replicate: bool) -> ReplicateDecision {
 #[test]
 fn set_replica_status_records_status_and_a_timestamp() {
     let mut o = ObjectOptions::default();
-    assert!(o.DeleteReplication.ReplicaTimeStamp.IsZero());
+    assert!(o.DeleteReplication.ReplicaTimeStamp.is_zero());
     o.SetReplicaStatus(replication::Replica.clone());
     assert_eq!(o.DeleteReplication.ReplicaStatus, *replication::Replica);
-    assert!(!o.DeleteReplication.ReplicaTimeStamp.IsZero(), "the timestamp is set together with the status");
+    assert!(!o.DeleteReplication.ReplicaTimeStamp.is_zero(), "the timestamp is set together with the status");
 }
 
 #[test]

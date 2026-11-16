@@ -46,7 +46,7 @@ fn the_cache_state_round_trips_through_msgp() {
     assert_eq!((got.bucket.as_str(), got.id.as_str(), got.root.as_str(), got.filter.as_str(), got.error.as_str()), ("bkt", "0b7a7c1e", "dir/", "f", "e"));
     assert!(got.fileNotFound && got.recursive);
     assert_eq!((got.status, got.dataVersion), (scanStateSuccess, 2));
-    assert!(got.ended.Equal(m.ended) && got.started.Equal(m.started) && got.lastHandout.Equal(m.lastHandout) && got.lastUpdate.Equal(m.lastUpdate));
+    assert!(got.ended.is_equal(m.ended) && got.started.is_equal(m.started) && got.lastHandout.is_equal(m.lastHandout) && got.lastUpdate.is_equal(m.lastUpdate));
     assert_eq!(got.MarshalMsg(Vec::new()).unwrap(), b, "a decoded value encodes to the same bytes");
 }
 

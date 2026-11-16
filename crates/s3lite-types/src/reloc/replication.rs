@@ -224,7 +224,7 @@ impl ReplicationState {
                 let replStatus = getCompositeReplicationStatus(&self.Targets);
                 // return REPLICA status if replica received timestamp is later than replication timestamp
                 // provided object replication completed for all targets.
-                if self.ReplicaTimeStamp == Timestamp::epoch() || self.ReplicaTimeStamp.IsZero() {
+                if self.ReplicaTimeStamp == Timestamp::epoch() || self.ReplicaTimeStamp.is_zero() {
                     return replStatus;
                 }
                 if replStatus == *replication::Completed && self.ReplicaTimeStamp > self.ReplicationTimeStamp {
@@ -352,7 +352,7 @@ impl rateMeasurement {
         let mut m = self.lock.lock();
         // defer: m.startTime = endTime; m.lock.Unlock()
         let r: () = (|| {
-            if m.startTime.IsZero() {
+            if m.startTime.is_zero() {
                 return;
             }
 

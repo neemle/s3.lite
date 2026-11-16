@@ -83,7 +83,7 @@ impl IAMStoreSys {
             cache.updatedAt = Timestamp::now();
             let cleanupErr = self.deleteMappedPolicy(&withIAMReplicationTime(ctx, updatedAt.clone()), &mut cache, MappedPolicyKey { name: group, userType: regUser, isGroup: true }).await;
             let (mp, ok) = cache.iamGroupPolicyMap.Load(group);
-            if ok && !mp.UpdatedAt.After(&updatedAt) {
+            if ok && !mp.UpdatedAt.is_after(&updatedAt) {
                 cache.iamGroupPolicyMap.Delete(group);
             }
             if let Err(cleanupErr) = cleanupErr {

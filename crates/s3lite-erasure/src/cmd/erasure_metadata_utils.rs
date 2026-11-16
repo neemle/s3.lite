@@ -11,7 +11,7 @@ use chrono::{DateTime, Utc};
 
 // time.Time.IsZero() (only year 1; the unix epoch is timeSentinel, a real time)
 fn time_IsZero(t: &Timestamp) -> bool {
-    t.IsZero()
+    t.is_zero()
 }
 
 // counterMap type adds GetValueWithQuorum method to a map[T]int used to count occurrences of values of type T.

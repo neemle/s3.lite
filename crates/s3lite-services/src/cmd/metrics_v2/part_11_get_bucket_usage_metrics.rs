@@ -42,7 +42,7 @@ pub fn getBucketUsageMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
         };
 
         // data usage has not captured any data yet.
-        if dataUsageInfo.LastUpdate.IsZero() {
+        if dataUsageInfo.LastUpdate.is_zero() {
             return metrics;
         }
 

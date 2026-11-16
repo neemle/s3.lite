@@ -69,7 +69,7 @@ async fn write_metadata_produces_an_xl2_file_that_reads_back() {
     assert_eq!(got.Size, 1000);
     assert_eq!(got.Volume, BUCKET);
     assert_eq!(got.Name, "photos/cat.jpg");
-    assert_eq!(got.ModTime.UnixNano() / 1_000_000_000, 1_700_000_000);
+    assert_eq!(got.ModTime.unix_nanos() / 1_000_000_000, 1_700_000_000);
     assert_eq!(got.Metadata.get("etag").map(String::as_str), Some("0123456789abcdef"));
     assert_eq!(got.Parts.len(), 1);
     assert_eq!(got.Parts[0].Size, 1000);
@@ -109,7 +109,7 @@ async fn several_versions_are_ordered_newest_first_and_individually_readable() {
     for (id, secs) in [(&a, 1_700_000_100), (&b, 1_700_000_200), (&c, 1_700_000_300)] {
         let fi = read(&d, "obj", id).await.unwrap();
         assert_eq!(
-            (fi.VersionID.as_str(), fi.ModTime.UnixNano() / 1_000_000_000),
+            (fi.VersionID.as_str(), fi.ModTime.unix_nanos() / 1_000_000_000),
             (id.as_str(), secs)
         );
     }

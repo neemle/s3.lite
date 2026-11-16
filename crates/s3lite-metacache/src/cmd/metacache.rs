@@ -69,7 +69,7 @@ pub struct metacache {
 
 impl metacache {
     pub fn finished(&self) -> bool {
-        !self.ended.IsZero()
+        !self.ended.is_zero()
     }
 
     // worthKeeping indicates if the cache by itself is worth keeping.
@@ -157,9 +157,9 @@ impl metacache {
         let now = UTCNow();
         self.lastUpdate = now;
 
-        if update.lastHandout.After(self.lastHandout) {
+        if update.lastHandout.is_after(self.lastHandout) {
             self.lastHandout = update.lastUpdate;
-            if self.lastHandout.After(now) {
+            if self.lastHandout.is_after(now) {
                 self.lastHandout = now;
             }
         }

@@ -138,7 +138,7 @@ pub fn putRestoreOpts(rreq: &RestoreObjectRequest, objInfo: &ObjectInfo, opts: &
         meta.insert(xhttp::AmzObjectTagging.to_string(), objInfo.UserTags.clone());
     }
     // Set restore object status; a completed restore has no attempt.
-    let restoreExpiry = lifecycle::ExpectedExpiryTime(Timestamp::now().UTC(), rreq.Days as isize);
+    let restoreExpiry = lifecycle::ExpectedExpiryTime(Timestamp::now(), rreq.Days as isize);
     meta.insert(xhttp::AmzRestore.to_string(), completedRestoreObj(restoreExpiry).String());
     meta.remove(restoreAttemptKey);
     return ObjectOptions {
@@ -165,7 +165,7 @@ pub async fn restoredCopyExpires(ctx: &Ctx, lc: &lifecycle::Lifecycle, lr: lock:
         Err(_) => return false,
     };
     let (expiry, completed) = status.Expiry();
-    return completed && !expiry.IsZero() && UTCNow().After(expiry) &&
+    return completed && !expiry.is_zero() && UTCNow().is_after(expiry) &&
         oi.TransitionedObject.Status == lifecycle::TransitionComplete && !oi.RestoreOngoing;
 }
 

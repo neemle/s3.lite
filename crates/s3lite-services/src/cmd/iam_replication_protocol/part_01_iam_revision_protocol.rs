@@ -139,7 +139,7 @@ pub fn iamRevisionDigest(items: &HashMap<String, iamRevision>) -> String {
     for path in paths.iter() {
         let r = &items[path];
         // fmt.Fprintf(h, "%q %s %t %s\n", ...)
-        let line = format!("{:?} {} {} {}\n", path, r.timestamp().UTC().Format(time::RFC3339Nano), r.Deleted, r.RevokedBefore.UTC().Format(time::RFC3339Nano));
+        let line = format!("{:?} {} {} {}\n", path, r.timestamp().Format(time::RFC3339Nano), r.Deleted, r.RevokedBefore.Format(time::RFC3339Nano));
         h.update(line.as_bytes());
     }
     return hex::encode(h.finalize());
@@ -291,7 +291,7 @@ impl SiteReplicationSys {
                 Ok(r) => r,
                 Err(err) => return (out, Err(err)),
             };
-            if !r.Deleted && !r.RevokedBefore.IsZero() {
+            if !r.Deleted && !r.RevokedBefore.is_zero() {
                 out.Type = iamGroupBoundaryType.to_string();
                 out.GroupInfo = None;
                 out.GroupRevocation = Some(iamGroupBoundary { Group: ginfo.UpdateReq.Group.clone(), Before: r.RevokedBefore.clone() });
@@ -304,13 +304,13 @@ impl SiteReplicationSys {
                 Ok(r) => r,
                 Err(err) => return (out, Err(err)),
             };
-            if iamUser.IsDeleteReq && !r.Deleted && !r.RevokedBefore.IsZero() {
+            if iamUser.IsDeleteReq && !r.Deleted && !r.RevokedBefore.is_zero() {
                 out.Type = iamUserBoundaryType.to_string();
                 out.IAMUser = None;
                 out.UserRevocation = Some(iamUserBoundary { User: iamUser.AccessKey.clone(), Before: r.RevokedBefore.clone() });
                 out.UpdatedAt = r.RevokedBefore.clone();
             } else if !iamUser.IsDeleteReq {
-                if r.Deleted || r.timestamp().After(&item.UpdatedAt) {
+                if r.Deleted || r.timestamp().is_after(&item.UpdatedAt) {
                     return (out, Err(anyhow::Error::new(IamRevisionError::StaleUpdate)));
                 }
                 out.RevokedBefore = r.RevokedBefore.clone();
@@ -330,8 +330,8 @@ pub async fn applyIAMReplicationItem(ctx: &Ctx, item: iamReplicationItem) -> Res
         // turn an unrelated group edit into a new grant after a revocation.
         ctx = withIAMGroupGrants(&ctx, item.GroupGrants.clone());
     }
-    if !item.RevokedBefore.IsZero() {
-        if item.RevokedBefore.After(&item.UpdatedAt) {
+    if !item.RevokedBefore.is_zero() {
+        if item.RevokedBefore.is_after(&item.UpdatedAt) {
             return Err(errSRInvalidRequest(anyhow::Error::new(RequestError::InvalidArgument)));
         }
         ctx = ctx.with_value(iamRecordBoundary(item.RevokedBefore.clone()));
@@ -339,7 +339,7 @@ pub async fn applyIAMReplicationItem(ctx: &Ctx, item: iamReplicationItem) -> Res
     let iamSys = globalIAMSys.read().as_ref().unwrap().clone();
     let ty = item.Type.as_str();
     if ty == iamSTSDeleteType {
-        if item.Name == "" || item.Name.contains(|c| c == '/' || c == '\\') || item.UpdatedAt.IsZero() {
+        if item.Name == "" || item.Name.contains(|c| c == '/' || c == '\\') || item.UpdatedAt.is_zero() {
             return Err(errSRInvalidRequest(anyhow::Error::new(RequestError::InvalidArgument)));
         }
         if let Err(err) = iamSys.store().revokeTempUser(&withIAMReplicationTime(&ctx, item.UpdatedAt.clone()), &item.Name, item.STSExpiresAt.clone()).await {
@@ -348,7 +348,7 @@ pub async fn applyIAMReplicationItem(ctx: &Ctx, item: iamReplicationItem) -> Res
         iamSys.notifyForUser(&ctx, &item.Name, true).await;
         return Ok(());
     } else if ty == iamUserBoundaryType {
-        if item.UserRevocation.is_none() || item.UserRevocation.as_ref().unwrap().User == "" || item.UserRevocation.as_ref().unwrap().Before.IsZero() {
+        if item.UserRevocation.is_none() || item.UserRevocation.as_ref().unwrap().User == "" || item.UserRevocation.as_ref().unwrap().Before.is_zero() {
             return Err(errSRInvalidRequest(anyhow::Error::new(RequestError::InvalidArgument)));
         }
         let ur = item.UserRevocation.as_ref().unwrap();
@@ -357,7 +357,7 @@ pub async fn applyIAMReplicationItem(ctx: &Ctx, item: iamReplicationItem) -> Res
             Err(err) => match iamReplicationError(err) { Some(e) => Err(e), None => Ok(()) },
         };
     } else if ty == iamGroupBoundaryType {
-        if item.GroupRevocation.is_none() || item.GroupRevocation.as_ref().unwrap().Group == "" || item.GroupRevocation.as_ref().unwrap().Before.IsZero() {
+        if item.GroupRevocation.is_none() || item.GroupRevocation.as_ref().unwrap().Group == "" || item.GroupRevocation.as_ref().unwrap().Before.is_zero() {
             return Err(errSRInvalidRequest(anyhow::Error::new(RequestError::InvalidArgument)));
         }
         let gr = item.GroupRevocation.as_ref().unwrap();

@@ -64,7 +64,7 @@ pub async fn doesSignatureMatch(hashedPayload: &str, r: &http::Request, region: 
         Ok(t) => t,
         Err(_) => return ErrMalformedDate,
     };
-    if signV4Values.Credential.scope.date.Format(yyyymmdd) != t.UTC().Format(yyyymmdd) {
+    if signV4Values.Credential.scope.date.Format(yyyymmdd) != t.Format(yyyymmdd) {
         return ErrSignatureDoesNotMatch;
     }
 

@@ -234,7 +234,7 @@ pub async fn doesPolicySignatureV4Match(formValues: &http::Header) -> (auth::Cre
             Ok(t) => t,
             Err(_) => return (cred, ErrMalformedDate),
         };
-        if credHeader.scope.date.Format(yyyymmdd) != t.UTC().Format(yyyymmdd) {
+        if credHeader.scope.date.Format(yyyymmdd) != t.Format(yyyymmdd) {
             return (cred, ErrSignatureDoesNotMatch);
         }
     }
@@ -300,7 +300,7 @@ pub async fn doesPresignedSignatureMatch(hashedPayload: &str, r: &http::Request,
 
     // Save the date and expires.
     let t = pSignValues.Date;
-    if pSignValues.Credential.scope.date.Format(yyyymmdd) != t.UTC().Format(yyyymmdd) {
+    if pSignValues.Credential.scope.date.Format(yyyymmdd) != t.Format(yyyymmdd) {
         return ErrSignatureDoesNotMatch;
     }
     let expireSeconds = pSignValues.Expires.as_secs() as i64;

@@ -38,7 +38,7 @@ pub fn mergeIAMGroupMutation(ctx: &Ctx, previous: &GroupInfo, next: &mut GroupIn
                 continue;
             }
             let at = next.MemberGrants.get(member).cloned().unwrap_or_default();
-            if at.Before(&grants.get(member).cloned().unwrap_or_default()) {
+            if at.is_before(&grants.get(member).cloned().unwrap_or_default()) {
                 continue;
             }
             members.Add(member);

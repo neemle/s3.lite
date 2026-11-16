@@ -28,13 +28,13 @@ pub fn deleteMarkerMetadata(fi: FileInfo) -> HashMap<String, Vec<u8>> {
     let rs = &fi.ReplicationState;
     if !rs.ReplicaStatus.Empty() {
         meta.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicaStatus), rs.ReplicaStatus.to_string().into_bytes());
-        if !rs.ReplicaTimeStamp.IsZero() {
+        if !rs.ReplicaTimeStamp.is_zero() {
             meta.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicaTimestamp), rs.ReplicaTimeStamp.with_timezone(&chrono::Utc).to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true).into_bytes());
         }
     }
     if rs.ReplicationStatusInternal != "" {
         meta.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationStatus), rs.ReplicationStatusInternal.clone().into_bytes());
-        if !rs.ReplicationTimeStamp.IsZero() {
+        if !rs.ReplicationTimeStamp.is_zero() {
             meta.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp), rs.ReplicationTimeStamp.with_timezone(&chrono::Utc).to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true).into_bytes());
         }
     }

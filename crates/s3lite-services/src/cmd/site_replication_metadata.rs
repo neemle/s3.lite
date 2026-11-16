@@ -36,8 +36,8 @@ pub fn logBucketConfigReplication(ctx: &Ctx, bucket: &str, file: &str, reason: &
     // times and peer errors belong in ReqInfo, not in the error's message.
     let req = logger::ReqInfo { API: "SiteReplicationMetadata".to_string(), BucketName: bucket.to_string().into(), ..Default::default() };
     req.AppendTags("field", file);
-    req.AppendTags("sourceTime", &at.UTC().Format(time::RFC3339Nano));
-    req.AppendTags("created", &created.UTC().Format(time::RFC3339Nano));
+    req.AppendTags("sourceTime", &at.Format(time::RFC3339Nano));
+    req.AppendTags("created", &created.Format(time::RFC3339Nano));
     req.AppendTags("detail", detail);
     replLogOnceIf(&logger::SetReqInfo(ctx, Arc::new(req)), Some(&anyhow!("{}", "bucket metadata replication: ".to_string() + reason)),
         &("bucket-metadata/".to_string() + bucket + "/" + file + "/" + reason), &[logger::WarningKind]);
@@ -183,15 +183,15 @@ impl SiteReplicationSys {
                 Ok(cur) => cur.clone(),
                 Err(_) => bucketConfigState::default(),
             };
-            if current.is_err() || (!currentOk.valid && (currentOk.data.len() != 0 || !currentOk.at.IsZero())) {
+            if current.is_err() || (!currentOk.valid && (currentOk.data.len() != 0 || !currentOk.at.is_zero())) {
                 logBucketConfigReplication(ctx, bucket, file, "indeterminate", currentOk.at.clone(), target.CreatedAt.clone(), &("unusable peer ".to_string() + id));
             }
             // Invalid existing state still needs a diagnosis when no source can
             // be selected. Only propagation depends on having a valid source.
-            if !found || target.CreatedAt.IsZero() {
+            if !found || target.CreatedAt.is_zero() {
                 continue;
             }
-            if latest.at.Before(target.CreatedAt.clone()) {
+            if latest.at.is_before(target.CreatedAt.clone()) {
                 logBucketConfigReplication(ctx, bucket, file, "before-created", latest.at.clone(), target.CreatedAt.clone(), &("peer ".to_string() + id));
                 continue;
             }

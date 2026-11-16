@@ -28,7 +28,7 @@ fn a_tracker_starts_from_the_identity_of_its_drive() {
     assert_eq!(h.Path, "/mnt/drive1");
     assert_eq!(h.Endpoint, "/mnt/drive1");
     assert_eq!((h.PoolIndex, h.SetIndex, h.DiskIndex), (0, 1, 2));
-    assert!(!h.Started.IsZero());
+    assert!(!h.Started.is_zero());
     assert!(h.disk.is_some());
     assert_eq!(healingTrackerFilename, ".healing.bin");
     let blank = newHealingTracker();
@@ -84,7 +84,7 @@ fn bucket_and_object_cursor_accessors() {
     h.setBucket("photos");
     h.setObject("a/b.jpg");
     assert_eq!((h.getBucket().as_str(), h.getObject().as_str()), ("photos", "a/b.jpg"));
-    assert!(h.getLastUpdate().IsZero());
+    assert!(h.getLastUpdate().is_zero());
 }
 
 #[test]

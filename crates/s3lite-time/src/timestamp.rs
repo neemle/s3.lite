@@ -43,6 +43,44 @@ impl Timestamp {
     pub fn is_go_zero(&self) -> bool {
         self.0.timestamp() == ZERO_TIME_UNIX && chrono::Timelike::nanosecond(&self.0) == 0
     }
+    /// Is this the zero time (0001-01-01T00:00:00Z, the `Default`)? The Unix epoch is an ordinary instant.
+    pub fn is_zero(&self) -> bool {
+        self.is_go_zero()
+    }
+    /// Is this instant strictly before `other`?
+    pub fn is_before(&self, other: impl Into<Timestamp>) -> bool {
+        *self < other.into()
+    }
+    /// Is this instant strictly after `other`?
+    pub fn is_after(&self, other: impl Into<Timestamp>) -> bool {
+        *self > other.into()
+    }
+    /// Is this the same instant as `other`?
+    pub fn is_equal(&self, other: impl Into<Timestamp>) -> bool {
+        *self == other.into()
+    }
+    /// Seconds since the Unix epoch.
+    pub fn unix(&self) -> i64 {
+        self.0.timestamp()
+    }
+    /// Nanoseconds since the Unix epoch; wraps outside 1678..2262 like Go's `UnixNano`.
+    pub fn unix_nanos(&self) -> i64 {
+        self.0.timestamp().wrapping_mul(1_000_000_000).wrapping_add(self.0.timestamp_subsec_nanos() as i64)
+    }
+    /// Milliseconds since the Unix epoch.
+    pub fn unix_millis(&self) -> i64 {
+        self.0.timestamp().wrapping_mul(1000).wrapping_add((self.0.timestamp_subsec_nanos() / 1_000_000) as i64)
+    }
+    /// Microseconds since the Unix epoch.
+    pub fn unix_micros(&self) -> i64 {
+        self.0.timestamp().wrapping_mul(1_000_000).wrapping_add((self.0.timestamp_subsec_nanos() / 1_000) as i64)
+    }
+}
+
+impl From<&Timestamp> for Timestamp {
+    fn from(t: &Timestamp) -> Timestamp {
+        *t
+    }
 }
 
 impl Default for Timestamp {

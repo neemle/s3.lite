@@ -25,7 +25,7 @@ fn trimIAMKey<'a>(path: &'a str, prefix: &str, suffix: &str) -> &'a str {
 pub fn iamDeletionItem(path: &str, r: iamRevision) -> (madmin::SRIAMItem, bool) {
     let mut r = r;
     let mut item = madmin::SRIAMItem::default();
-    if (path.starts_with(iamConfigUsersPrefix) || path.starts_with(iamConfigGroupsPrefix)) && !r.RevokedBefore.IsZero() {
+    if (path.starts_with(iamConfigUsersPrefix) || path.starts_with(iamConfigGroupsPrefix)) && !r.RevokedBefore.is_zero() {
         // Recreating a parent does not cancel its older revocation of derived
         // credentials. Replay this boundary even after the parent is live again.
         r.Deleted = true;
@@ -41,7 +41,7 @@ pub fn iamDeletionItem(path: &str, r: iamRevision) -> (madmin::SRIAMItem, bool) 
         item.Type = madmin::SRIAMItemIAMUser.to_string();
         item.IAMUser = Some(madmin::SRIAMUser { AccessKey: name.to_string(), IsDeleteReq: true, ..Default::default() });
     } else if path.starts_with(iamConfigSTSPrefix) {
-        if !r.ExpiresAt.IsZero() && UTCNow().After(&r.ExpiresAt) {
+        if !r.ExpiresAt.is_zero() && UTCNow().is_after(&r.ExpiresAt) {
             return (item, false);
         }
         item.Type = iamSTSDeleteType.to_string();
@@ -136,7 +136,7 @@ impl SiteReplicationSys {
         if res.is_err() {
             self.iamRevisionMetrics.healFailures.fetch_add(1, Ordering::SeqCst);
         } else {
-            self.iamRevisionMetrics.healLastSuccess.store(Timestamp::now().Unix(), Ordering::SeqCst);
+            self.iamRevisionMetrics.healLastSuccess.store(Timestamp::now().unix(), Ordering::SeqCst);
         }
         res
     }
@@ -271,7 +271,7 @@ pub fn iamReplicationMarker(item: &iamReplicationItem) -> (String, String) {
     if let Some(g) = &item.GroupRevocation {
         path = getGroupInfoPath(&g.Group);
     }
-    (path, item.Type.clone() + ":" + &item.UpdatedAt.UTC().Format(time::RFC3339Nano))
+    (path, item.Type.clone() + ":" + &item.UpdatedAt.Format(time::RFC3339Nano))
 }
 
 impl IAMStoreSys {

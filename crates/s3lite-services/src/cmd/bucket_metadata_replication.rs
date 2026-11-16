@@ -212,11 +212,11 @@ pub struct bucketConfigState {
 pub fn newBucketConfigState(bucket: &str, file: &str, data: Vec<u8>, at: Timestamp, created: Timestamp, lockEnabled: bool) -> Result<bucketConfigState> {
     let (data, key) = bucketConfigPayload(bucket, file, data, lockEnabled)?;
     let mut at = at;
-    if at.IsZero() {
+    if at.is_zero() {
         at = created;
     }
-    let valid = !created.IsZero() && !at.Before(created);
-    let mut modified = valid && at.After(created);
+    let valid = !created.is_zero() && !at.is_before(created);
+    let mut modified = valid && at.is_after(created);
     if bucketConfigUpdateOnly(file) && data.len() == 0 {
         modified = false;
     }
@@ -265,11 +265,11 @@ pub fn localBucketConfigUpdatedAt(meta: impl std::borrow::Borrow<BucketMetadata>
     let at = *at.unwrap();
     let mut now = now;
     for lower in [created, at] {
-        if !now.After(lower) {
+        if !now.is_after(lower) {
             now = lower.Add(time::Nanosecond);
         }
     }
-    return now.UTC();
+    return now;
 }
 
 // Accepts `&dyn ObjectLayer` as well as `&Arc<dyn ObjectLayer>` (Go: one interface value).
@@ -285,14 +285,14 @@ impl AsObjLayer for Arc<dyn ObjectLayer> {
 
 pub async fn ensureBucketMetadataCreated(ctx: &Ctx, obj: &(impl AsObjLayer + ?Sized), meta: &mut BucketMetadata) -> Result<()> {
     let obj = obj.as_obj_layer();
-    if !meta.Created.IsZero() {
+    if !meta.Created.is_zero() {
         return Ok(());
     }
     let info = obj.GetBucketInfo(ctx, &meta.Name, BucketOptions { NoMetadata: true, ..Default::default() }).await?;
-    if info.Created.IsZero() {
+    if info.Created.is_zero() {
         return Err(anyhow!("bucket metadata creation time is unknown"));
     }
-    meta.Created = info.Created.UTC();
+    meta.Created = info.Created;
     return Ok(());
 }
 
@@ -318,12 +318,12 @@ pub fn applyBucketConfig(meta: &mut BucketMetadata, file: &str, data: impl AsRef
         return Ok(false);
     }
     *current = incoming.data.clone();
-    *currentAt = incoming.at.UTC();
+    *currentAt = incoming.at;
     return Ok(true);
 }
 
 pub fn rebaseBucketConfigDefaults(meta: &mut BucketMetadata, oldCreated: Timestamp) {
-    if meta.Created.Equal(oldCreated) {
+    if meta.Created.is_equal(oldCreated) {
         return;
     }
     // These six fields alone use Created to distinguish a baseline from a
@@ -332,7 +332,7 @@ pub fn rebaseBucketConfigDefaults(meta: &mut BucketMetadata, oldCreated: Timesta
     for file in replicatedBucketConfigs.iter() {
         let (_, at) = replicatedBucketConfig(meta, file);
         let at = at.unwrap();
-        if at.IsZero() || at.Equal(oldCreated) {
+        if at.is_zero() || at.is_equal(oldCreated) {
             *at = created;
         }
     }

@@ -118,7 +118,7 @@ impl objectAPIHandlers {
             w.Header().Set(xhttp::AmzVersionID, &objInfo.VersionID);
         }
 
-        let lastModified = objInfo.ModTime.UTC().Format(http::TimeFormat);
+        let lastModified = objInfo.ModTime.Format(http::TimeFormat);
         w.Header().Set(xhttp::LastModified, &lastModified);
         w.Header().Del(xhttp::ContentType);
 

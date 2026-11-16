@@ -380,7 +380,7 @@ impl objectAPIHandlers {
                     let mut opts = putOpts(&entryCtx, &bucket, &object, &versionID, &hdrs, Some(metadata.clone()), entryTrusted).await?;
 
                     opts.MTime = info.ModTime;
-                    if opts.MTime.Unix() <= 0 {
+                    if opts.MTime.unix() <= 0 {
                         opts.MTime = UTCNow();
                     }
                     opts.IndexCB = idxCb;

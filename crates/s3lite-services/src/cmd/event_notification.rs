@@ -155,8 +155,8 @@ impl eventArgs {
         let args = self;
         let eventTime = UTCNow();
         let mut uniqueID = format!("{:X}", eventTime.timestamp_nanos_opt().unwrap_or(0));
-        if !args.Object.ModTime.IsZero() {
-            uniqueID = format!("{:X}", args.Object.ModTime.UnixNano());
+        if !args.Object.ModTime.is_zero() {
+            uniqueID = format!("{:X}", args.Object.ModTime.unix_nanos());
         }
 
         let get = |m: &HashMap<String, String>, k: &str| m.get(k).cloned().unwrap_or_default();

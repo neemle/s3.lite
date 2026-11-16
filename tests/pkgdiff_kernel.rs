@@ -160,15 +160,15 @@ fn time_format_and_parse_match_go() {
             }
         }
         let isZero = row[2 + layouts.len()].as_bool().unwrap();
-        if t.IsZero() != isZero {
-            bad.push(format!("Unix({},{}).IsZero(): rust {} go {}", sec, nsec, t.IsZero(), isZero));
+        if t.is_zero() != isZero {
+            bad.push(format!("Unix({},{}).IsZero(): rust {} go {}", sec, nsec, t.is_zero(), isZero));
         }
     }
     for row in fx["parse"].as_array().unwrap() {
         let (l, s) = (row[0].as_str().unwrap(), row[1].as_str().unwrap());
         match gotime::Parse(l, s) {
             Ok(t) => {
-                let got = serde_json::json!([l, s, "ok", t.Unix(), t.Nanosecond()]);
+                let got = serde_json::json!([l, s, "ok", t.unix(), t.Nanosecond()]);
                 if got != *row {
                     bad.push(format!("Parse({:?},{:?}): rust {} go {}", l, s, got, row));
                 }

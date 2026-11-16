@@ -16,7 +16,7 @@ use crate::madmin;
 
 // time.Time.IsZero(): year 1, Jan 1 00:00:00 UTC
 fn time_IsZero(t: &Timestamp) -> bool {
-    t.IsZero()
+    t.is_zero()
 }
 
 // zero time.Time{}
