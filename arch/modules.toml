@@ -788,9 +788,9 @@ modules = [
 zone = "shim"
 description = "Go stdlib mimics: delete by rewriting call sites to Rust idioms"
 modules = [
-  "vendor::crypto_tls", "vendor::crypto_x509", "vendor::httptest",
+  "vendor::httptest",
   "vendor::json", "vendor::os",
-  "vendor::time", "vendor::x509", "vendor::xml",
+  "vendor::time", "vendor::xml",
 ]
 
 [crates.shim-kernel-helper]
@@ -811,8 +811,7 @@ modules = [
 zone = "shim"
 description = "equivalents of real crates already in Cargo.toml: delete, use the crate"
 modules = [
-  "vendor::cors", 
-  
+  "vendor::cors",
 ]
 
 [crates.shim-sdk-tier]
@@ -827,13 +826,6 @@ zone = "shim"
 description = "third-party SDK shims that move into the etcd adapter/crate"
 modules = [
   "vendor::etcd",
-]
-
-[crates.shim-sdk-idp]
-zone = "shim"
-description = "third-party SDK shims that move into the idp adapter/crate"
-modules = [
-  "vendor::jwtgo", "vendor::jwtreq", "vendor::oauth2", "vendor::oidc",
 ]
 
 [crates.shim-sdk-metrics-prom]
@@ -1449,7 +1441,7 @@ no_lateral = ["R7", "R8"]
 dev_only = ["s3lite-testkit"]
 
 [cargo.ranks]
-R0 = ["s3lite-sysio", "s3lite-sio", "s3lite-rt", "s3lite-errkit", "s3lite-ctx", "s3lite-time", "s3lite-msgp", "s3lite-s2", "s3lite-xmlio", "s3lite-promkit", "s3lite-urlkit", "s3lite-gostd"]
+R0 = ["s3lite-sysio", "s3lite-sio", "s3lite-rt", "s3lite-errkit", "s3lite-ctx", "s3lite-time", "s3lite-msgp", "s3lite-s2", "s3lite-xmlio", "s3lite-promkit", "s3lite-urlkit", "s3lite-tlskit", "s3lite-gostd"]
 R1 = ["s3lite-kernel", "s3lite-s3client"]
 R2 = ["s3lite-policy", "s3lite-ldap", "s3lite-auth", "s3lite-config", "s3lite-dsync", "s3lite-madmin"]
 R3 = ["s3lite-http", "s3lite-logger", "s3lite-hash", "s3lite-s3select"]
@@ -1510,17 +1502,16 @@ s3lite-etcd = [
 ]
 s3lite-gostd = [
   "domain::kernel::time", "pkg::time", "vendor::azblob",
-  "vendor::client_model", "vendor::cors", "vendor::crypto_tls", "vendor::crypto_x509",
+  "vendor::client_model", "vendor::cors",
   "vendor::errors", "vendor::etcd", "vendor::expfmt", "vendor::ftp",
   "vendor::gzhttp", "vendor::httptest",
-  "vendor::json", "vendor::jsoniter", "vendor::jwtgo", "vendor::jwtreq",
+  "vendor::json", "vendor::jsoniter",
   "vendor::mux",
-  "vendor::net_http", "vendor::net_textproto", "vendor::oauth2", "vendor::oidc",
+  "vendor::net_http", "vendor::net_textproto",
   "vendor::os", "vendor::prometheus",
   "vendor::sftp",
-  "vendor::ssh", "vendor::storage", 
-  "vendor::x509", "vendor::xml",
-  
+  "vendor::ssh", "vendor::storage",
+  "vendor::xml",
 ]
 s3lite-gateway-ftp = [
   "cmd::ftp_server", "cmd::ftp_server_driver", "cmd::sftp_server", "cmd::sftp_server_driver", "pkg::sftp",

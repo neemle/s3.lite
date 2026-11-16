@@ -70,14 +70,6 @@ pub const resourceList: &[&str] = &[
 // Signature and API related constants.
 pub const signV2Algorithm: &str = "AWS";
 
-// crypto/subtle.ConstantTimeCompare
-pub(super) fn subtle_ConstantTimeCompare(x: &[u8], y: &[u8]) -> i32 {
-    if x.len() != y.len() {
-        return 0;
-    }
-    if bool::from(x.ct_eq(y)) { 1 } else { 0 }
-}
-
 // AWS S3 Signature V2 calculation rule is give here:
 // http://docs.aws.amazon.com/AmazonS3/latest/dev/RESTAuthentication.html#RESTAuthenticationStringToSign
 pub async fn doesPolicySignatureV2MatchWith(auth: &AuthCtx<'_>, formValues: &http::Header) -> (auth::Credentials, APIErrorCode) {
@@ -326,7 +318,7 @@ pub fn compareSignatureV2(sig1: &str, sig2: &str) -> bool {
         Ok(s) => s,
         Err(_) => return false,
     };
-    subtle_ConstantTimeCompare(&signature1, &signature2) == 1
+    bool::from((&signature1).ct_eq(&signature2))
 }
 
 // Return canonical headers.

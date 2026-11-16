@@ -57,8 +57,8 @@
 //! decision as errors; `opa` reads the legacy `MINIO_IAM_OPA_*` variables before the current ones.
 //!
 //! # Cut edges
-//! * `identity::ldap` -> crypto: the TLS cipher lists `TLSCiphers*` live in `s3lite_gostd::vendor::crypto_tls` (the
-//!   crypto crate re-exports them).
+//! * `identity::ldap` -> crypto: the TLS cipher lists `TLSCiphers*` live in `s3lite_tlskit` (the crypto crate re-exports
+//!   them).
 //! * `identity::plugin` -> logger: uses `s3lite-logger` directly (forward edge).
 //! * `config::policy` -> http: `plugin::LookupConfig` took an `xhttp::ConnSettings` only to overwrite its
 //!   `EnableHTTP2` from the configuration; the parameter is gone (the two callers in the root stopped passing it).

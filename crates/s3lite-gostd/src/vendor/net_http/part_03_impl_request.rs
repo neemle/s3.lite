@@ -279,7 +279,7 @@ pub struct Response {
     pub Uncompressed: bool,
     pub Trailer: Header,
     pub Request: Option<Box<Request>>,
-    pub TLS: Option<super::super::crypto_tls::ConnectionState>,
+    pub TLS: Option<s3lite_tlskit::TlsConnInfo>,
 }
 
 impl fmt::Debug for Response {

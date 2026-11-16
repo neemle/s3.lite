@@ -1,7 +1,8 @@
 //! Environment knobs and the exported TLS cipher lists.
 use super::common::*;
 use s3lite_crypto::internal::crypto;
-use s3lite_gostd::vendor::crypto_tls as tls;
+use s3lite_tlskit::CipherSuite as suite;
+use s3lite_tlskit as tls;
 
 #[test]
 fn auto_encryption_follows_the_bool_variable() {
@@ -26,15 +27,19 @@ fn dare_ciphers_are_aes_gcm_and_chacha() {
 }
 
 #[test]
-fn tls_cipher_lists_are_the_gostd_ones_and_modern_first() {
+fn tls_cipher_lists_are_the_tlskit_ones_and_modern_first() {
     assert_eq!(crypto::TLSCiphers(), tls::TLSCiphers());
     assert_eq!(crypto::TLSCiphersBackwardCompatible(), tls::TLSCiphersBackwardCompatible());
     let modern = crypto::TLSCiphers();
     assert_eq!(modern.len(), 9);
-    assert_eq!(&modern[..3], &[tls::TLS_CHACHA20_POLY1305_SHA256, tls::TLS_AES_128_GCM_SHA256, tls::TLS_AES_256_GCM_SHA384]);
-    assert!(!modern.contains(&tls::TLS_RSA_WITH_AES_128_CBC_SHA), "no CBC and no RSA key exchange in the strict list");
+    assert_eq!(&modern[..3], &[
+        u16::from(suite::TLS13_CHACHA20_POLY1305_SHA256),
+        u16::from(suite::TLS13_AES_128_GCM_SHA256),
+        u16::from(suite::TLS13_AES_256_GCM_SHA384)
+    ]);
+    assert!(!modern.contains(&u16::from(suite::TLS_RSA_WITH_AES_128_CBC_SHA)), "no CBC and no RSA key exchange in the strict list");
     let compat = crypto::TLSCiphersBackwardCompatible();
     assert_eq!(compat.len(), 17);
     assert!(modern.iter().all(|c| compat.contains(c)), "the compatible list extends the strict one");
-    assert!(compat.contains(&tls::TLS_RSA_WITH_AES_256_CBC_SHA));
+    assert!(compat.contains(&u16::from(suite::TLS_RSA_WITH_AES_256_CBC_SHA)));
 }

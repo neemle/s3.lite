@@ -3,7 +3,3 @@
 //! the root crate (it is an inbound adapter).
 pub use s3lite_gostd::vendor::*;
 pub use s3lite_s3select::vendor::{parquetgo, participle, simdjson};
-pub mod crypto_tls {
-    pub use s3lite_gostd::vendor::crypto_tls::*;
-    pub use crate::pkg::certs::{GetRootCAs, Manager, NewManager};
-}

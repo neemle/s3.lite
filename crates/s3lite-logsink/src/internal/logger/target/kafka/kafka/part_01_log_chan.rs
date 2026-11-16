@@ -7,7 +7,6 @@ use crossbeam_channel::{bounded, Receiver, Sender};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 use crate::vendor::sarama;
-use crate::vendor::crypto_tls as tls;
 use tokio_util::task::TaskTracker;
 use crate::internal::ioutil as xioutil;
 use crate::internal::logger::target::loggertypes as types;
@@ -43,11 +42,11 @@ pub struct ConfigTLS {
     #[serde(rename = "enable")]
     pub Enable: bool,
     #[serde(skip)]
-    pub RootCAs: Option<crate::vendor::x509::CertPool>,
+    pub RootCAs: Option<s3lite_tlskit::RootCertStore>,
     #[serde(rename = "skipVerify")]
     pub SkipVerify: bool,
     #[serde(rename = "clientAuth")]
-    pub ClientAuth: tls::ClientAuthType,
+    pub ClientAuth: i32, // tls.ClientAuthType: carried by the config, a client does not use it
     #[serde(rename = "clientTLSCert")]
     pub ClientTLSCert: String,
     #[serde(rename = "clientTLSKey")]

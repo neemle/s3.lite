@@ -253,7 +253,7 @@ pub struct Request {
     pub Trailer: Option<Arc<Mutex<Header>>>,
     pub RemoteAddr: String,
     pub RequestURI: String,
-    pub TLS: Option<super::super::crypto_tls::ConnectionState>,
+    pub TLS: Option<s3lite_tlskit::TlsConnInfo>,
     pub Pattern: String,
     pub ctx: Option<Ctx>,
     /// Path variables set by `mux::Router` (see `mux::Vars`).

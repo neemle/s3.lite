@@ -8,7 +8,7 @@ use crossbeam_channel::{bounded, Receiver, Sender};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 use crate::vendor::sarama;
-use crate::vendor::crypto_tls as tls;
+use s3lite_tlskit::{TlsCertificate, TlsConfig};
 use tokio_util::task::TaskTracker;
 use crate::internal::ioutil as xioutil;
 use crate::internal::logger::target::loggertypes as types;
@@ -177,7 +177,6 @@ impl Target {
 
         sconfig.Net.TLS.Enable = self.kconfig.TLS.Enable;
         tlsConfig.InsecureSkipVerify = self.kconfig.TLS.SkipVerify;
-        tlsConfig.ClientAuth = self.kconfig.TLS.ClientAuth;
         tlsConfig.RootCAs = self.kconfig.TLS.RootCAs.clone();
         sconfig.Net.TLS.Config = Some(tlsConfig);
 
@@ -394,10 +393,11 @@ fn entryToValue(entry: &dyn std::any::Any) -> Result<Value> {
 }
 
 /// Client TLS config for the Kafka target: loads the client certificate/key pair when both files are configured.
-fn newKafkaTlsConfig(clientCert: &str, clientKey: &str) -> Result<tls::Config> {
-    let mut tlsConfig = tls::Config::default();
+fn newKafkaTlsConfig(clientCert: &str, clientKey: &str) -> Result<TlsConfig> {
+    let mut tlsConfig = TlsConfig::default();
     if !clientCert.is_empty() && !clientKey.is_empty() {
-        tlsConfig.Certificates = vec![tls::LoadX509KeyPair(clientCert, clientKey)?];
+        let pair = Arc::new(TlsCertificate::from_pem_files(clientCert, clientKey)?);
+        tlsConfig.GetClientCertificate = Some(Arc::new(move || Ok(pair.clone())));
     }
     Ok(tlsConfig)
 }

@@ -113,14 +113,6 @@ pub static supportedMACs: Lazy<Vec<String>> = Lazy::new(|| [
     "hmac-sha2-256-etm@openssh.com", "hmac-sha2-512-etm@openssh.com", "hmac-sha2-256", "hmac-sha2-512", "hmac-sha1", "hmac-sha1-96",
 ].iter().map(|s| s.to_string()).collect());
 
-// crypto/subtle.ConstantTimeCompare
-pub(super) fn subtle_ConstantTimeCompare(x: &[u8], y: &[u8]) -> i32 {
-    if x.len() != y.len() {
-        return 0;
-    }
-    if bool::from(x.ct_eq(y)) { 1 } else { 0 }
-}
-
 pub async fn sshPubKeyAuth(gw: &GatewayCtx, c: &dyn ssh::ConnMetadata, key: Arc<dyn ssh::PublicKey>) -> Result<Arc<ssh::Permissions>> {
     authenticateSSHConnection(gw, c, Some(key), None).await
 }
@@ -173,7 +165,7 @@ pub async fn authenticateSSHConnection(gw: &GatewayCtx, c: &dyn ssh::ConnMetadat
         if ui.IsTemp() {
             return Err(authentication_failed());
         }
-        if subtle_ConstantTimeCompare(ui.SecretKey.as_bytes(), pass.unwrap_or(&[])) != 1 {
+        if !bool::from(ui.SecretKey.as_bytes().ct_eq(pass.unwrap_or(&[]))) {
             return Err(authentication_failed());
         }
     }
@@ -204,7 +196,7 @@ pub async fn processLDAPAuthentication(gw: &GatewayCtx, key: Option<Arc<dyn ssh:
     if let Some(pass) = pass {
         // `Ok(None)` is errors.Is(err, IamError::NoSuchServiceAccount): fall through to the LDAP bind.
         if let Some(sa) = gw.env().service_account(user).await? {
-            if subtle_ConstantTimeCompare(sa.SecretKey.as_bytes(), pass) != 1 {
+            if !bool::from(sa.SecretKey.as_bytes().ct_eq(pass)) {
                 return Err(authentication_failed());
             }
 
@@ -250,7 +242,7 @@ pub async fn processLDAPAuthentication(gw: &GatewayCtx, key: Option<Arc<dyn ssh:
                 Err(_) => return Err(anyhow::Error::new(SftpKeyError::PublicKeyBadFormat)),
             };
 
-            if subtle_ConstantTimeCompare(&key2.Marshal(), &key.as_ref().unwrap().Marshal()) != 1 {
+            if !bool::from((&key2.Marshal()).ct_eq(&key.as_ref().unwrap().Marshal())) {
                 return Err(authentication_failed());
             }
         }
@@ -314,7 +306,7 @@ pub fn validateClientKeyIsTrusted(gw: &GatewayCtx, c: &dyn ssh::ConnMetadata, cl
     // and that certificate type is correct.
     let mut checker = ssh::CertChecker::default();
     checker.IsUserAuthority = Some(Arc::new(move |k: &dyn ssh::PublicKey| -> bool {
-        subtle_ConstantTimeCompare(&trustedCA.Marshal(), &k.Marshal()) == 1
+        bool::from((&trustedCA.Marshal()).ct_eq(&k.Marshal()))
     }));
 
     checker.Authenticate(c, clientKey.as_ref())?;

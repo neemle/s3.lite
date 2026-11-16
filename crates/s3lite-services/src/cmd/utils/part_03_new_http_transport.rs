@@ -28,7 +28,7 @@ use crate::vendor::mux;
 use crate::vendor::net_http as http;
 use s3lite_urlkit as url;
 use crate::domain::kernel::pathx;
-use crate::vendor::crypto_tls as tls;
+use s3lite_tlskit::{ClientAuth, ServerTlsConfig, TlsVersion};
 use super::*;
 
 // NewHTTPTransport returns a new http configuration
@@ -313,28 +313,26 @@ pub fn auditLogInternal(ctx: &Ctx, mut opts: AuditLogOptions) {
     logger::AuditLog(&ctx, None, None, HashMap::new(), &[]);
 }
 
-pub fn newTLSConfig(getCert: Option<certs::GetCertificateFunc>) -> Option<tls::Config> {
+pub fn newTLSConfig(getCert: Option<certs::GetCertificateFunc>) -> Option<ServerTlsConfig> {
     let getCert = getCert?;
 
-    let mut tlsConfig = tls::Config {
-        PreferServerCipherSuites: true,
-        MinVersion: tls::VersionTLS12,
-        NextProtos: vec!["http/1.1".to_string(), "h2".to_string()],
-        GetCertificate: Some(getCert),
-        ClientSessionCache: Some(tls::NewLRUClientSessionCache(tlsClientSessionCacheSize)),
+    let mut tlsConfig = ServerTlsConfig {
+        min_version: TlsVersion::Tls12,
+        alpn_protocols: vec!["http/1.1".to_string(), "h2".to_string()],
+        get_certificate: Some(getCert),
         ..Default::default()
     };
 
     let tlsClientIdentity = env::Get(xtls::EnvIdentityTLSEnabled, "") == config::EnableOn;
     if tlsClientIdentity {
-        tlsConfig.ClientAuth = tls::RequestClientCert;
+        tlsConfig.client_auth = ClientAuth::Request;
     }
 
     let secureCiphers = env::Get(api::EnvAPISecureCiphers, config::EnableOn) == config::EnableOn;
     if secureCiphers {
-        tlsConfig.CipherSuites = crypto::TLSCiphers();
+        tlsConfig.cipher_suites = crypto::TLSCiphers();
     } else {
-        tlsConfig.CipherSuites = crypto::TLSCiphersBackwardCompatible();
+        tlsConfig.cipher_suites = crypto::TLSCiphersBackwardCompatible();
     }
     Some(tlsConfig)
 }

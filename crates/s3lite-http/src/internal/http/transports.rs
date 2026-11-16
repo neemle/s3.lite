@@ -5,7 +5,6 @@ use crate::prelude::*;
 use async_trait::async_trait;
 use tokio_util::sync::CancellationToken;
 use s3lite_ctx::Ctx;
-use crate::vendor::crypto_tls as tls;
 use futures::future::BoxFuture;
 use futures::FutureExt;
 use http_body_util::BodyExt as _;
@@ -18,17 +17,6 @@ pub type HttpResponse = http::Response<Bytes>;
 
 // x509.CertPool
 pub type x509_CertPool = rustls::RootCertStore;
-
-// tls.Config (only the fields used here); mapped onto rustls by tlsconf::NewClientConfig.
-#[derive(Clone, Default)]
-pub struct TlsConfig {
-    pub RootCAs: Option<x509_CertPool>, // nil = system roots
-    pub CipherSuites: Vec<u16>,         // only restricts TLS 1.0-1.2 suites, like Go
-    pub ClientSessionCache: usize,      // tls.NewLRUClientSessionCache(capacity)
-    pub InsecureSkipVerify: bool,
-    // GetClientCertificate: certificate provider (certs.Manager.GetClientCertificate)
-    pub GetClientCertificate: Option<GetClientCertificateFunc>,
-}
 
 // http.Transport (only the fields used here)
 #[derive(Default)]

@@ -9,7 +9,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::internal::deadlineconn;
 use s3lite_ctx::Ctx;
-use crate::vendor::crypto_tls as tls;
+use s3lite_tlskit::{ClientHelloInfo, ServerTlsConfig, TlsConnInfo};
 use crate::vendor::net_http as nh;
 use s3lite_urlkit as nu;
 
@@ -66,7 +66,7 @@ pub type ConnStateFn = Arc<dyn Fn(&dyn std::any::Any, ConnState) + Send + Sync>;
 #[derive(Clone, Default)]
 pub struct HttpServer {
     pub Handler: Option<nh::Handler>,
-    pub TLSConfig: Option<tls::Config>,
+    pub TLSConfig: Option<ServerTlsConfig>,
     pub ConnState: Option<ConnStateFn>,
     pub IdleTimeout: Duration,
     pub ReadTimeout: Duration,
@@ -117,7 +117,7 @@ impl serveCfg {
 
 impl HttpServer {
     // Serve accepts incoming connections on the Listener l.
-    pub async fn Serve(&self, l: Arc<httpListener>, tlsConfig: Option<tls::Config>) -> Result<()> {
+    pub async fn Serve(&self, l: Arc<httpListener>, tlsConfig: Option<ServerTlsConfig>) -> Result<()> {
         let handler = match &self.Handler {
             Some(h) => h.clone(),
             None => return Err(anyhow!("http: nil Handler")),
@@ -169,18 +169,18 @@ async fn serveConn(cfg: Arc<serveCfg>, accepted: AcceptedConn) {
     let upgradeSlotConn = upgradeSlot.clone();
     let cancelOnDrop = cancelConn.clone();
     let r: Result<bool> = async {
-        let (io, tlsState): (Conn, Option<tls::ConnectionState>) = match &cfg.tls {
+        let (io, tlsState): (Conn, Option<TlsConnInfo>) = match &cfg.tls {
             None => (conn, None),
             Some(t) => {
                 let start = acceptTls(conn).await?;
                 let sni = start.client_hello().server_name().unwrap_or("").to_string();
-                let info = tls::ClientHelloInfo { ServerName: sni.clone(), LocalAddr: local.map(|a| a.ip().to_string()).unwrap_or_default() };
+                let info = ClientHelloInfo { ServerName: sni.clone(), LocalAddr: local.map(|a| a.ip().to_string()).unwrap_or_default() };
                 let stream = start.into_stream(t.configFor(&info)?).await?;
                 let state = connectionState(stream.get_ref().1, &sni);
                 (Box::new(stream) as Conn, Some(state))
             }
         };
-        let h2 = tlsState.as_ref().map(|s| s.NegotiatedProtocol == "h2").unwrap_or(false);
+        let h2 = tlsState.as_ref().map(|s| s.negotiated_protocol == "h2").unwrap_or(false);
         if h2 {
             // HTTP/2 owns its stream deadlines: do not pin the connection to the HTTP/1 absolute read deadline.
             idle.SetReadDeadlineStrict(false);
@@ -268,7 +268,7 @@ struct activeTracker {
     cfg: Arc<serveCfg>,
     idle: IdleHandle,
     h2: bool,
-    tls: Option<tls::ConnectionState>,
+    tls: Option<TlsConnInfo>,
 }
 
 impl activeTracker {
@@ -303,7 +303,7 @@ impl Drop for reqGuard {
 struct connInfo {
     cfg: Arc<serveCfg>,
     remote: String,
-    tls: Option<tls::ConnectionState>,
+    tls: Option<TlsConnInfo>,
     ctx: Ctx,
     tracker: Arc<activeTracker>,
     // receives the connection when a handler switched protocols, see nh::ConnUpgrader
@@ -813,7 +813,7 @@ impl Server {
     pub async fn Init(&self, listenCtx: &Ctx, listenErrCallback: impl Fn(&str, &Error)) -> Result<ServeFn> {
         let listenCtx: tokio_util::sync::CancellationToken = listenCtx.to_token();
         // Take a copy of server fields.
-        let (tlsConfig, handler, connState): (Option<tls::Config>, Option<nh::Handler>, Option<ConnStateFn>) = {
+        let (tlsConfig, handler, connState): (Option<ServerTlsConfig>, Option<nh::Handler>, Option<ConnStateFn>) = {
             let g = self.http_Server.lock();
             (g.TLSConfig.clone(), g.Handler.clone(), g.ConnState.clone()) // if srv.Handler holds non-synced state -> possible data race
         };
@@ -967,7 +967,7 @@ impl Server {
     }
 
     // UseTLSConfig pass configured TLSConfig for this HTTP *Server
-    pub fn UseTLSConfig(&mut self, cfg: Option<tls::Config>) -> &mut Server {
+    pub fn UseTLSConfig(&mut self, cfg: Option<ServerTlsConfig>) -> &mut Server {
         self.http_Server.get_mut().TLSConfig = cfg;
         self
     }

@@ -16,7 +16,6 @@ use crate::pkg::policy;
 use crate::pkg::wildcard;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
-use crate::vendor::x509;
 use super::*;
 
 impl stsAPIHandlers {
@@ -47,48 +46,42 @@ impl stsAPIHandlers {
         // policy mapping would be ambiguous.
         // However, we can filter all CA certificates and only check
         // whether they client has sent exactly one (non-CA) leaf certificate.
-        const MaxIntermediateCAs: i32 = 10;
-        let mut peerCertificates: Vec<x509::Certificate> = Vec::with_capacity(r.TLS.as_ref().unwrap().PeerCertificates.len());
-        let mut intermediates: Option<x509::CertPool> = None;
-        let mut numIntermediates: i32 = 0;
-        for cert in r.TLS.as_ref().unwrap().PeerCertificates.iter() {
-            if cert.IsCA {
-                numIntermediates += 1;
-                if numIntermediates > MaxIntermediateCAs {
+        const MaxIntermediateCAs: usize = 10;
+        let mut leaves: Vec<(Vec<u8>, s3lite_tlskit::CertSummary)> = Vec::new();
+        let mut intermediates: Vec<Vec<u8>> = Vec::new();
+        for der in r.TLS.as_ref().unwrap().peer_certificates.iter() {
+            let cert = match s3lite_tlskit::summarize(der) {
+                Ok(c) => c,
+                Err(_) => continue, // an unparsable certificate is ignored, as before
+            };
+            if cert.is_ca {
+                if intermediates.len() >= MaxIntermediateCAs {
                     sts_err!(ctx, w, ErrSTSTooManyIntermediateCAs, anyhow!("client certificate contains more than {} intermediate CAs", MaxIntermediateCAs));
                     return;
                 }
-                if intermediates.is_none() {
-                    intermediates = Some(x509::NewCertPool());
-                }
-                intermediates.as_mut().unwrap().AddCert(cert);
+                intermediates.push(der.to_vec());
             } else {
-                peerCertificates.push(cert.clone());
+                leaves.push((der.to_vec(), cert));
             }
         }
-        r.TLS.as_mut().unwrap().PeerCertificates = peerCertificates;
 
         // Now, we have to check that the client has provided exactly one leaf
         // certificate that we can map to a policy.
-        if r.TLS.as_ref().unwrap().PeerCertificates.len() == 0 {
+        if leaves.is_empty() {
             sts_err!(ctx, w, ErrSTSMissingParameter, anyhow!("No client certificate provided"));
             return;
         }
-        if r.TLS.as_ref().unwrap().PeerCertificates.len() > 1 {
+        if leaves.len() > 1 {
             sts_err!(ctx, w, ErrSTSInvalidParameterValue, anyhow!("More than one client certificate provided"));
             return;
         }
 
-        let certificate = r.TLS.as_ref().unwrap().PeerCertificates[0].clone();
+        let (leafDer, certificate) = leaves.remove(0);
         if !self.app.iam.iam_sys.STSTLSConfig.read().InsecureSkipVerify {
             // Verify whether the client certificate has been issued by a trusted CA.
-            let res = certificate.Verify(x509::VerifyOptions {
-                KeyUsages: vec![x509::ExtKeyUsageClientAuth],
-                Intermediates: intermediates,
-                Roots: self.app.rt.root_c_as.read().clone(),
-                ..Default::default()
-            });
-            if let Err(err) = res {
+            let roots = self.app.rt.root_c_as.read().clone();
+            let roots: &[Vec<u8>] = roots.as_deref().map(|v| v.as_slice()).unwrap_or(&[]);
+            if let Err(err) = s3lite_tlskit::verify_client_chain(roots, &leafDer, &intermediates) {
                 sts_err!(ctx, w, ErrSTSInvalidClientCertificate, err);
                 return;
             }
@@ -106,14 +99,7 @@ impl stsAPIHandlers {
             //
             // Basically, s3.lite is more consistent (from a client perspective) when
             // we verify the key usage all the time.
-            let mut validKeyUsage = false;
-            for usage in certificate.ExtKeyUsage.iter() {
-                if *usage == x509::ExtKeyUsageAny || *usage == x509::ExtKeyUsageClientAuth {
-                    validKeyUsage = true;
-                    break;
-                }
-            }
-            if !validKeyUsage {
+            if !certificate.client_auth_usage {
                 sts_err!(ctx, w, ErrSTSMissingParameter, anyhow!("certificate is not valid for client authentication"));
                 return;
             }
@@ -125,7 +111,7 @@ impl stsAPIHandlers {
         // possible but not implemented.
         //
         // Group mapping is not possible with standard X.509 certificates.
-        if certificate.Subject.CommonName == "" {
+        if certificate.subject_cn == "" {
             sts_err!(ctx, w, ErrSTSMissingParameter, anyhow!("certificate subject CN cannot be empty"));
             return;
         }
@@ -143,18 +129,18 @@ impl stsAPIHandlers {
         // configured expiry and the duration until the certificate itself
         // expires.
         // We must not issue credentials that out-live the certificate.
-        let validUntil = certificate.NotAfter.signed_duration_since(*Timestamp::now()); // time.Until(certificate.NotAfter)
+        let validUntil = certificate.not_after.signed_duration_since(*Timestamp::now()); // time.Until(certificate.not_after)
         if validUntil < expiry {
             expiry = validUntil;
         }
 
         // Associate any service accounts to the certificate CN
-        let parentUser = "tls".to_string() + &getKeySeparator() + &certificate.Subject.CommonName;
+        let parentUser = "tls".to_string() + &getKeySeparator() + &certificate.subject_cn;
 
         claims.insert(expClaim.to_string(), serde_json::json!((UTCNow() + expiry).timestamp()));
-        claims.insert(subClaim.to_string(), serde_json::json!(certificate.Subject.CommonName));
-        claims.insert(audClaim.to_string(), serde_json::json!(certificate.Subject.Organization));
-        claims.insert(issClaim.to_string(), serde_json::json!(certificate.Issuer.CommonName));
+        claims.insert(subClaim.to_string(), serde_json::json!(certificate.subject_cn));
+        claims.insert(audClaim.to_string(), serde_json::json!(certificate.subject_orgs));
+        claims.insert(issClaim.to_string(), serde_json::json!(certificate.issuer_cn));
         claims.insert(parentClaim.to_string(), serde_json::json!(parentUser));
         let tokenRevokeType = r.Form.Get(stsRevokeTokenType);
         if tokenRevokeType != "" {
@@ -177,7 +163,7 @@ impl stsAPIHandlers {
         };
 
         tmpCredentials.ParentUser = parentUser.clone();
-        let policyName = certificate.Subject.CommonName.clone();
+        let policyName = certificate.subject_cn.clone();
         let updatedAt = match self.app.iam.iam_sys.SetTempUser(&ctx, &tmpCredentials.AccessKey, tmpCredentials.clone(), &policyName).await {
             Ok(t) => t,
             Err(err) => {

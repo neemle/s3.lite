@@ -12,7 +12,7 @@
 use crate::console::backend::BackendError;
 use async_trait::async_trait;
 use s3lite_ctx::Ctx;
-use s3lite_gostd::vendor::crypto_tls::{self, GetCertificateFunc};
+use s3lite_tlskit::{GetCertificateFunc, ServerTlsConfig};
 use s3lite_ports::ports::object::ObjectLayer;
 use std::sync::Arc;
 
@@ -54,7 +54,7 @@ pub trait ConsoleEnv: Send + Sync + 'static {
     }
     /// The TLS settings of the S3 listener (min TLS 1.2, cipher policy, client identity) with `get_cert` as the
     /// certificate source (`newTLSConfig`); `None` when TLS is not available.
-    fn tls_config(&self, get_cert: GetCertificateFunc) -> Option<crypto_tls::Config> {
+    fn tls_config(&self, get_cert: GetCertificateFunc) -> Option<ServerTlsConfig> {
         None
     }
 }

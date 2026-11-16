@@ -10,6 +10,6 @@ pub fn DARECiphers() -> Vec<u8> {
     vec![sio::AES_GCM, sio::CHACHA20_POLY1305]
 }
 
-// TLSCiphers / TLSCiphersBackwardCompatible: plain lists of crypto/tls cipher suite IDs. They live in the Go
-// `crypto/tls` shim (gostd) so that etcd, idp and the HTTP transports can import them without this crate.
-pub use s3lite_gostd::vendor::crypto_tls::{TLSCiphers, TLSCiphersBackwardCompatible};
+// TLSCiphers / TLSCiphersBackwardCompatible: plain lists of TLS cipher suite IDs. They live in `s3lite-tlskit` so that
+// etcd, idp and the HTTP transports can import them without this crate.
+pub use s3lite_tlskit::{TLSCiphers, TLSCiphersBackwardCompatible};

@@ -1,0 +1,17 @@
+[package]
+name = "s3lite-tlskit"
+description = "TLS vocabulary over rustls and x509-parser: certificate/key loading, server and client configs, cipher lists, peer certificate summary and chain check; rank R0"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+anyhow = { workspace = true }
+rustls = { workspace = true }
+x509-parser = { workspace = true }
+s3lite-time = { path = "../s3lite-time" }
+
+[lints]
+workspace = true

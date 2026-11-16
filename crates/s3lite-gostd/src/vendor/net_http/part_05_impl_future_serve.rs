@@ -367,7 +367,6 @@ pub fn ProxyFromEnvironment() -> ProxyFunc {
 #[derive(Clone, Default)]
 pub struct Transport {
     pub Proxy: ProxyFunc,
-    pub TLSClientConfig: Option<super::super::crypto_tls::Config>,
     pub TLSHandshakeTimeout: Duration,
     pub DisableKeepAlives: bool,
     pub DisableCompression: bool,

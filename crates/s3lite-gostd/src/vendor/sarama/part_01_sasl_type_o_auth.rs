@@ -177,7 +177,7 @@ pub struct ConfigNetTLS {
     /// Whether or not to use TLS when connecting to the broker (defaults to false).
     pub Enable: bool,
     /// The TLS configuration to use for secure connections if enabled (defaults to nil).
-    pub Config: Option<crate::vendor::crypto_tls::Config>,
+    pub Config: Option<s3lite_tlskit::TlsConfig>,
 }
 
 #[derive(Clone)]

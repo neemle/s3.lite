@@ -129,7 +129,7 @@ pub fn LookupConfig(kvs: &config::KVS, rootCAs: Option<Arc<rustls::RootCertStore
         //   NextProtos: ["http/1.1","h2"], ClientSessionCache: tls.NewLRUClientSessionCache(64), CipherSuites: crypto.TLSCiphersBackwardCompatible()}
         let mut tlsCfg = crate::internal::http::TlsConfig {
             RootCAs: rootCAs.map(|r| (*r).clone()),
-            CipherSuites: crate::vendor::crypto_tls::TLSCiphersBackwardCompatible(),
+            CipherSuites: s3lite_tlskit::TLSCiphersBackwardCompatible(),
             ClientSessionCache: 64,
             ..Default::default()
         };

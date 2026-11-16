@@ -12,6 +12,7 @@ s3lite-rt = { path = "../s3lite-rt" }
 s3lite-kernel = { path = "../s3lite-kernel" }
 s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
 s3lite-time = { path = "../s3lite-time" }
+s3lite-tlskit = { path = "../s3lite-tlskit" }
 # `set::StringSet` is part of the public config API (SubSystems, ...), so the type must be the s3client one
 s3lite-s3client = { path = "../s3lite-s3client" }
 
