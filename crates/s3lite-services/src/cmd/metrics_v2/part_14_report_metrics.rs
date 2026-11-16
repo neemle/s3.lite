@@ -112,22 +112,29 @@ pub fn newSrvCollectorNode(metricsGroups: Vec<Arc<MetricsGroupV2>>) -> Arc<srvNo
     Arc::new(srvNodeCollector { metricsGroups })
 }
 
+// A scrape handler is built when the router is registered, which can be before the collectors exist (`init_metrics_v2` /
+// `init_metrics_resource` fill the telemetry slots), so the collector is looked up on every scrape; until it exists the
+// scrape is answered 503 ServerNotInitialized instead of unwrapping an empty slot at registration.
+pub type SampleSlot = fn(&TeleState) -> Option<Arc<dyn prom::SampleSource>>;
+
 // metricsHTTPHandler serves the samples of the collector in the Prometheus text format.
-pub fn metricsHTTPHandler(c: Arc<dyn prom::SampleSource>, funcName: &'static str) -> http::Handler {
-    metricsSourceHandler(c, None, funcName)
+pub fn metricsHTTPHandler(tele: &'static TeleState, slot: SampleSlot, funcName: &'static str) -> http::Handler {
+    metricsSourceHandler(tele, slot, None, funcName)
 }
 
 // metricsSourceHandler serves the samples of the source merged with the families of the (process) registry.
-fn metricsSourceHandler(src: Arc<dyn prom::SampleSource>, extra: Option<Arc<prom::Registry>>, funcName: &'static str) -> http::Handler {
+fn metricsSourceHandler(tele: &'static TeleState, slot: SampleSlot, extra: Option<Arc<prom::Registry>>, funcName: &'static str) -> http::Handler {
     return http::HandlerFunc::from_async(move |w, r| {
-        let src = src.clone();
         let extra = extra.clone();
         Box::pin(async move {
             if let Some(tc) = getTraceCtxt(&r.Context()) {
                 tc.SetFuncName(funcName);
                 tc.SetLogErrBody();
             }
-
+            let Some(src) = slot(tele) else {
+                writeErrorResponseJSON(&r.Context(), w, errorCodes.ToAPIErr(ErrServerNotInitialized), &r.URL);
+                return;
+            };
             let mut lists = vec![prom::families(src.samples().await)];
             if let Some(reg) = extra {
                 lists.push(prom::Gather::gather(&*reg));
@@ -139,11 +146,11 @@ fn metricsSourceHandler(src: Arc<dyn prom::SampleSource>, extra: Option<Arc<prom
 }
 
 pub fn metricsBucketHandler(tele: &'static TeleState) -> http::Handler {
-    return metricsHTTPHandler(tele.bucket_collector.read().clone().unwrap(), "handler.MetricsBucket");
+    return metricsHTTPHandler(tele, |t| t.bucket_collector.read().clone().map(|c| c as Arc<dyn prom::SampleSource>), "handler.MetricsBucket");
 }
 
 pub fn metricsServerHandler(tele: &'static TeleState) -> http::Handler {
-    return metricsHTTPHandler(tele.cluster_collector.read().clone().unwrap(), "handler.MetricsCluster");
+    return metricsHTTPHandler(tele, |t| t.cluster_collector.read().clone().map(|c| c as Arc<dyn prom::SampleSource>), "handler.MetricsCluster");
 }
 
 pub fn metricsNodeHandler(tele: &'static TeleState) -> http::Handler {
@@ -154,7 +161,7 @@ pub fn metricsNodeHandler(tele: &'static TeleState) -> http::Handler {
             logger::CriticalIf(&GlobalContext, Err::<(), _>(anyhow::Error::new(err)), &[]);
         }
     }
-    return metricsSourceHandler(tele.node_collector.read().clone().unwrap(), Some(Arc::new(registry)), "handler.MetricsNode");
+    return metricsSourceHandler(tele, |t| t.node_collector.read().clone().map(|c| c as Arc<dyn prom::SampleSource>), Some(Arc::new(registry)), "handler.MetricsNode");
 }
 
 pub fn toSnake(camel: &str) -> String {
