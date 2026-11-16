@@ -80,10 +80,12 @@ pub static internal32KByteBuffer: LazyLock<bpool::Pool<Vec<u8>>> = LazyLock::new
     }
 });
 
-// GetByteBuffer returns a length 0 byte buffer (there is no minimum size). The Go package-level func variable is the
-// `GridEnv` hook of this crate (see env.rs); replace `get_byte_buffer` and `put_byte_buffer` together.
+// GetByteBuffer returns a length 0 byte buffer (there is no minimum size). The Go package-level func variable that
+// could replace it is not used by any caller, so the function is the pool itself.
 pub fn GetByteBuffer() -> Vec<u8> {
-    env().get_byte_buffer()
+    let mut b = internalByteBuffer.Get();
+    b.clear();
+    b
 }
 
 // GetByteBufferCap returns a length 0 byte buffer with at least the given capacity.
@@ -108,8 +110,15 @@ pub fn GetByteBufferCap(wantSz: usize) -> Vec<u8> {
 }
 
 // PutByteBuffer is for returning byte buffers (see GetByteBuffer).
+// Buffers smaller than minBufferSize or at least biggerBufMax are dropped.
 pub fn PutByteBuffer(b: Vec<u8>) {
-    env().put_byte_buffer(b)
+    if b.capacity() >= biggerBufMin && b.capacity() < biggerBufMax {
+        internal32KByteBuffer.Put(b);
+        return;
+    }
+    if b.capacity() >= minBufferSize && b.capacity() < biggerBufMin {
+        internalByteBuffer.Put(b);
+    }
 }
 
 // readAllInto reads from r and appends to b until an error or EOF and returns the data it read.

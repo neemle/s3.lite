@@ -24,6 +24,9 @@ pub struct connectionParams {
     pub authFn: AuthFn,
 
     pub blockConnect: Option<tokio::sync::watch::Receiver<bool>>,
+
+    // Deadline of a single request that carries none (defaultSingleRequestTimeout when None).
+    pub singleRequestTimeout: Option<Duration>,
 }
 
 // newConnection will create an unconnected connection to a remote.
@@ -58,6 +61,7 @@ pub fn newConnection(o: connectionParams) -> Arc<Connection> {
         outgoingBytes: None,
         trace: None,
         baseFlags: Flags(0),
+        singleRequestTimeout: o.singleRequestTimeout.unwrap_or(defaultSingleRequestTimeout),
         outBytes: outBytes.clone(),
         inBytes: inBytes.clone(),
         inMessages: AtomicI64::new(0),

@@ -83,6 +83,12 @@ impl MuxRouter {
 // Select the number of hosts to create.
 // Call (TestGrid).Cleanup() when done.
 pub async fn SetupTestGrid(n: usize) -> Result<TestGrid> {
+    SetupTestGridWithRequestTimeout(n, None).await
+}
+
+// SetupTestGridWithRequestTimeout is SetupTestGrid with the deadline of a single request that carries none
+// (ManagerOptions::SingleRequestTimeout) set on every manager.
+pub async fn SetupTestGridWithRequestTimeout(n: usize, singleRequestTimeout: Option<Duration>) -> Result<TestGrid> {
     let (hosts, mut listeners) = getHosts(n)?;
     // dialer := &net.Dialer{ Timeout: 5 * time.Second }
     let dialer = NetDialer { Timeout: Duration::from_secs(5) };
@@ -111,6 +117,7 @@ pub async fn SetupTestGrid(n: usize) -> Result<TestGrid> {
                 AuthToken: Some(Arc::new(dummyTokenValidate)),
                 BlockConnect: Some(ready.1.clone()),
                 RoutePath: RoutePath.to_string(),
+                SingleRequestTimeout: singleRequestTimeout,
                 ..Default::default()
             },
         )?;

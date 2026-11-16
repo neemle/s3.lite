@@ -60,7 +60,7 @@
 //! more than four intervals), `connPingInterval` 10 s (connection level ping; a connection without a fresh pong is
 //! closed and dialled again), `connWriteTimeout` 3 s, `defaultDialTimeout` 2 s, `MaxDeadline` (`DeadlineMS` is a u32
 //! of milliseconds). A single request whose context has no deadline gets `defaultSingleRequestTimeout` 60 s
-//! (`GridEnv::single_request_timeout`); a handler answer that arrives after the caller's deadline is dropped.
+//! (`ManagerOptions::SingleRequestTimeout`); a handler answer that arrives after the caller's deadline is dropped.
 //!
 //! ## Handler registration (the inversion point)
 //! Handler ids are the frozen numbers `HandlerLockLock = 1` .. `HandlerRestoreCapability = 78` (`HandlerID::String`
@@ -91,11 +91,11 @@
 //! handler; the `Incoming` / `Outgoing` byte counters of `ManagerOptions` run on the connection tasks and must not
 //! panic. The transport uses `parking_lot` locks, which are not poisoned by a panic.
 //!
-//! ## `GridEnv` and the back edges that were cut
+//! ## Back edges that were cut
 //! The grid reads no root global: deployment id, node name, TLS roots, tokens and dialers reach it through
-//! `ManagerOptions` / `ConnectWS`. The only process-wide knobs, the Go function variables `GetByteBuffer` /
-//! `PutByteBuffer` and the default single request timeout, are the trait `GridEnv` (`set_env` installs one
-//! environment once, `env()` answers the defaults until then; the defaults are the behaviour of the Go build).
+//! `ManagerOptions` / `ConnectWS`, down to the deadline of a single request that carries none
+//! (`ManagerOptions::SingleRequestTimeout`, 60 s by default). The Go function variables `GetByteBuffer` /
+//! `PutByteBuffer` are plain operations on the buffer pools.
 //! Back edges into `cmd` of the monolith and how each was resolved: the 23 payload types of `s3lite-types` and
 //! `s3lite-rpc-proto` are named by their crate paths (the grid ranks above both); `BucketOptions` moved from
 //! `s3lite-ports` into `s3lite-types` (pure data: three bools and its msgp codec); `lockRequesterInfo`,

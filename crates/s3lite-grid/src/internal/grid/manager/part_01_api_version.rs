@@ -122,6 +122,8 @@ pub struct ManagerOptions {
     pub AuthFn: Option<AuthFn>,
     // Callbacks to validate incoming connections.
     pub AuthToken: Option<ValidateTokenFn>,
+    // Deadline of a single (non streaming) request whose context has none; None is defaultSingleRequestTimeout (60 s).
+    pub SingleRequestTimeout: Option<Duration>,
 }
 
 // NewManager creates a new grid manager
@@ -172,6 +174,7 @@ pub fn NewManager(ctx: Ctx, o: ManagerOptions) -> Result<Arc<Manager>> {
                 outgoingBytes: o.Outgoing.clone(),
                 dialer: dialer.clone(),
                 authFn: authFn.clone(),
+                singleRequestTimeout: o.SingleRequestTimeout,
             }),
         );
     }

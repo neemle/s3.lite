@@ -296,6 +296,8 @@ pub struct Connection {
     pub outgoingBytes: Option<Arc<dyn Fn(i64) + Send + Sync>>, // Record outgoing bytes.
     pub trace: Option<Arc<tracer>>,                            // tracer for this connection.
     pub baseFlags: Flags,
+    // Deadline of a single (non streaming) request whose context has none (ManagerOptions::SingleRequestTimeout).
+    pub singleRequestTimeout: Duration,
     pub outBytes: Arc<AtomicI64>,
     pub inBytes: Arc<AtomicI64>,
     pub inMessages: AtomicI64,

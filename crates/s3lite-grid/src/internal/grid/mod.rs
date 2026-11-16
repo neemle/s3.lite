@@ -7,8 +7,6 @@ mod debug;
 pub use debug::*;
 mod debugmsg_string;
 pub use debugmsg_string::*;
-mod env;
-pub use env::*;
 mod errors;
 pub use errors::*;
 mod grid;

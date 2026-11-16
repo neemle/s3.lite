@@ -110,6 +110,7 @@ pub async fn initGlobalGrid(ctx: &Ctx, eps: &EndpointServerPools) -> Result<()> 
         Outgoing: Some(Arc::new(|n: i64| app().tele.conn_stats.incInternodeOutputBytes(n))),
         TraceTo: Some(Arc::clone(&app().tele.trace)),
         RoutePath: grid::RoutePath.to_string(),
+        SingleRequestTimeout: None,
     })?;
     app().infra.grid.store(Some(g));
     return Ok(());
@@ -138,6 +139,7 @@ pub async fn initGlobalLockGrid(ctx: &Ctx, eps: &EndpointServerPools) -> Result<
         Outgoing: Some(Arc::new(|n: i64| app().tele.conn_stats.incInternodeOutputBytes(n))),
         TraceTo: Some(Arc::clone(&app().tele.trace)),
         RoutePath: grid::RouteLockPath.to_string(),
+        SingleRequestTimeout: None,
     })?;
     app().infra.lock_grid.store(Some(g));
     return Ok(());

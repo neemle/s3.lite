@@ -1,12 +1,11 @@
-//! `GridEnv` before anything is installed: the defaults are the behaviour of the Go build (this binary never calls
-//! `set_env`; process-wide state needs its own test binary, see env_install_once.rs and env_installed.rs).
+//! The byte buffers of the transport and the default deadline of a single request: the behaviour of the Go build
+//! (the Go package-level `GetByteBuffer` / `PutByteBuffer` function variables are plain pool operations here).
 use s3lite_grid::internal::grid::*;
 use std::time::Duration;
 
 #[test]
-fn the_default_environment_is_the_pool_and_the_sixty_second_deadline() {
-    assert_eq!(env().single_request_timeout(), Duration::from_secs(60));
-    assert_eq!(env().single_request_timeout(), defaultSingleRequestTimeout);
+fn the_defaults_are_the_pool_and_the_sixty_second_deadline() {
+    assert_eq!(defaultSingleRequestTimeout, Duration::from_secs(60));
 
     // get: a length 0 buffer, whatever the pool holds
     let mut b = GetByteBuffer();
