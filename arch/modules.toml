@@ -782,7 +782,7 @@ zone = "shim"
 description = "Go stdlib mimics: delete by rewriting call sites to Rust idioms"
 modules = [
   "vendor::crypto_tls", "vendor::crypto_x509", "vendor::gob", "vendor::httptest", "vendor::io",
-  "vendor::iterator", "vendor::json", "vendor::mime", "vendor::multipart", "vendor::option", "vendor::os",
+  "vendor::json", "vendor::mime", "vendor::multipart", "vendor::os",
   "vendor::syscall", "vendor::time", "vendor::x509", "vendor::xml", "vendor::xxml",
 ]
 
@@ -814,7 +814,6 @@ modules = [
 zone = "shim"
 description = "third-party SDK shims that move into the tier adapter/crate"
 modules = [
-  "vendor::azblob", "vendor::azcore", "vendor::azidentity", "vendor::googleapi", "vendor::storage",
 ]
 
 [crates.shim-sdk-notify]
@@ -828,7 +827,6 @@ modules = [
 zone = "shim"
 description = "third-party SDK shims that move into the etcd adapter/crate"
 modules = [
-  "vendor::etcd",
 ]
 
 [crates.shim-sdk-idp]
@@ -856,7 +854,6 @@ modules = [
 zone = "shim"
 description = "third-party SDK shims that move into the gateway-ftp adapter/crate"
 modules = [
-  "vendor::ftp", "vendor::sftp", "vendor::ssh",
 ]
 
 [crates.shim-sdk-console]
@@ -1519,16 +1516,16 @@ s3lite-etcd = [
   "internal::config::dns", "internal::config::etcd",
 ]
 s3lite-gostd = [
-  "domain::kernel::time", "pkg::time", "vendor::azblob", "vendor::azcore", "vendor::azidentity", "vendor::cli",
+  "domain::kernel::time", "pkg::time", "vendor::cli",
   "vendor::client_model", "vendor::cors", "vendor::crypto_tls", "vendor::crypto_x509",
-  "vendor::dnscache", "vendor::errors", "vendor::etcd", "vendor::expfmt", "vendor::ftp", "vendor::go_metrics",
-  "vendor::gob", "vendor::googleapi", "vendor::gopsutil", "vendor::gzhttp", "vendor::httptest", "vendor::io",
-  "vendor::iterator", "vendor::json", "vendor::jsoniter", "vendor::jwtgo", "vendor::jwtreq",
+  "vendor::dnscache", "vendor::errors", "vendor::expfmt", "vendor::go_metrics",
+  "vendor::gob", "vendor::gopsutil", "vendor::gzhttp", "vendor::httptest", "vendor::io",
+  "vendor::json", "vendor::jsoniter", "vendor::jwtgo", "vendor::jwtreq",
   "vendor::klauspost_zip", "vendor::mime", "vendor::multipart", "vendor::mux",
   "vendor::net_http", "vendor::net_textproto", "vendor::net_url", "vendor::oauth2", "vendor::oidc",
-  "vendor::option", "vendor::os", "vendor::procfs", "vendor::prometheus", "vendor::readahead",
-  "vendor::reedsolomon", "vendor::s2", "vendor::selfupdate", "vendor::sftp", "vendor::singleflight",
-  "vendor::sio_go", "vendor::ssh", "vendor::storage", "vendor::syscall", "vendor::tar",
+  "vendor::os", "vendor::procfs", "vendor::prometheus", "vendor::readahead",
+  "vendor::reedsolomon", "vendor::s2", "vendor::selfupdate", "vendor::singleflight",
+  "vendor::sio_go", "vendor::syscall", "vendor::tar",
   "vendor::x509", "vendor::xml", "vendor::xsync", "vendor::xxml",
   "vendor::yaml", "vendor::zip", "vendor::zipindex",
 ]
