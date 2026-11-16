@@ -179,11 +179,12 @@ status = "extracted"
 paths = []
 
 # W4 phase 1 landed: bitrot*, erasure_coding/decode/encode/utils, erasure_metadata*, erasure_healing_common and format_erasure live in
-# crates/s3lite-erasure (coverage: arch/coverage/s3lite-erasure.json); the object/pool engine stems below are still root files.
+# crates/s3lite-erasure (coverage: arch/coverage/s3lite-erasure.json); the object/pool engine remainder moved with W5 into
+# crates/s3lite-services.
 [crates.s3lite-erasure]
 wave = "W4"
-status = "provisional"
-paths = ["src/cmd/erasure*", "src/cmd/metacache_server_pool", "src/cmd/metacache_set", "src/cmd/metacache_walk*", "src/cmd/bitrot*", "src/cmd/format_erasure*"]
+status = "extracted"
+paths = []
 
 [crates.s3lite-console]
 wave = "W4"
@@ -195,8 +196,17 @@ wave = "W4"
 status = "extracted"
 paths = []
 
-# ----------------------------------------------------------------------------- W5..W7: not path-separable yet
-# The remaining src/cmd stems (application contexts, inbound adapters) and bootstrap/, main.rs, lib.rs, prelude.rs
-# stay in the root package (meta.fallback) until W5/W6 assign them; their per-stem split lands as new entries here.
-# Not owned by any crate in the plan (fall back to the root): src/internal/config/crypto (config/crypto
-# glue stays in the root until it can move to s3lite-crypto), src/vendor/{zip,crypto_tls}, the seam modules.
+# ----------------------------------------------------------------------------- W5: the service layer
+# crates/s3lite-services holds every non-inbound stem of src/cmd (erasure engine remainder, IAM, bucket metadata,
+# replication, lifecycle, scanner, heal, notification, tiering, batch, site replication, config, metrics, the process
+# statics) and is measured directly (cargo llvm-cov -p s3lite-services); coverage: arch/coverage/s3lite-services.json.
+[crates.s3lite-services]
+wave = "W5"
+status = "extracted"
+paths = []
+
+# ----------------------------------------------------------------------------- W6..W7: not path-separable yet
+# The remaining src/cmd stems (the inbound adapters: S3/admin/STS handlers, routers, internode servers) and bootstrap/,
+# main.rs, lib.rs, prelude.rs stay in the root package (meta.fallback) until W6 assigns them; their per-stem split lands as
+# new entries here.
+# Not owned by any crate in the plan (fall back to the root): src/vendor/{zip,crypto_tls}, the seam modules.
