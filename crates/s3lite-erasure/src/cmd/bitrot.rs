@@ -52,9 +52,10 @@ pub trait ReadAt: Send {
     async fn close(&mut self) {}
 }
 
-pub fn newBitrotWriter(disk: Arc<dyn StorageAPI>, origvolume: &str, volume: &str, filePath: &str, length: i64, algo: BitrotAlgorithm, shardSize: i64) -> ShardWriter {
+// driveTimeout is the per-call drive operation timeout of the streaming writer (`globalDriveConfig.GetMaxTimeout()`).
+pub fn newBitrotWriter(disk: Arc<dyn StorageAPI>, origvolume: &str, volume: &str, filePath: &str, length: i64, algo: BitrotAlgorithm, shardSize: i64, driveTimeout: Duration) -> ShardWriter {
     if algo == HighwayHash256S {
-        return ShardWriter::Streaming(newStreamingBitrotWriter(disk, origvolume, volume, filePath, length, algo, shardSize));
+        return ShardWriter::Streaming(newStreamingBitrotWriter(disk, origvolume, volume, filePath, length, algo, shardSize, driveTimeout));
     }
     ShardWriter::Whole(newWholeBitrotWriter(disk, volume, filePath, algo, shardSize))
 }

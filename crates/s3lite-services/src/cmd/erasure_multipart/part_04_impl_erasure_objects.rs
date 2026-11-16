@@ -111,7 +111,7 @@ impl erasureObjects {
                         continue;
                     }
                     Some(disk) => {
-                        writers.push(Some(newBitrotWriter(disk.clone(), bucket, sysMetaTmpBucket, &tmpPartPath, erasure.ShardFileSize(data.Size()), DefaultBitrotAlgorithm, erasure.ShardSize())));
+                        writers.push(Some(newBitrotWriter(disk.clone(), bucket, sysMetaTmpBucket, &tmpPartPath, erasure.ShardFileSize(data.Size()), DefaultBitrotAlgorithm, erasure.ShardSize(), self.deps.engine.drive_max_timeout())));
                     }
                 }
             }

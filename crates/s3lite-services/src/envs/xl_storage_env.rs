@@ -77,7 +77,7 @@ impl XlStorageEnv for RootXlStorageEnv {
     }
 
     fn format_migrate(&self, export: &str) -> anyhow::Result<(Vec<u8>, std::fs::Metadata)> {
-        formatErasureMigrate(export)
+        formatErasureMigrate(export, &RootEngineHost)
     }
 
     fn cleanup_tmp(&self, disk_path: &str) {

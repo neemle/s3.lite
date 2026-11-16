@@ -234,7 +234,7 @@ impl erasureObjects {
                     continue;
                 }
 
-                writers[i] = Some(newBitrotWriter(disk.clone(), bucket, sysMetaTmpBucket, &tempErasureObj, shardFileSize, DefaultBitrotAlgorithm, erasure.ShardSize()));
+                writers[i] = Some(newBitrotWriter(disk.clone(), bucket, sysMetaTmpBucket, &tempErasureObj, shardFileSize, DefaultBitrotAlgorithm, erasure.ShardSize(), self.deps.engine.drive_max_timeout()));
             }
 
             let mut toEncode: Box<dyn tokio::io::AsyncRead + Send + Unpin> = Box::new(data.clone_reader());

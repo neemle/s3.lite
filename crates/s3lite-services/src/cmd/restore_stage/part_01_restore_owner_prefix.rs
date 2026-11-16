@@ -222,7 +222,7 @@ impl erasureObjects {
                         for (s, disk) in slots.iter().enumerate() {
                             if let Some(disk) = disk {
                                 writers[s] = Some(newBitrotWriter(disk.clone(), bucket, sysMetaTmpBucket, &partPath,
-                                    erasure.ShardFileSize(part.Size), DefaultBitrotAlgorithm, erasure.ShardSize()));
+                                    erasure.ShardFileSize(part.Size), DefaultBitrotAlgorithm, erasure.ShardSize(), self.deps.engine.drive_max_timeout()));
                             }
                         }
                         let mut lr = tokio::io::AsyncReadExt::take(&mut gr.Reader, part.Size.max(0) as u64);

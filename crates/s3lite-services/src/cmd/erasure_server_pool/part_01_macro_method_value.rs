@@ -103,7 +103,7 @@ pub async fn newErasureServerPools(ctx: &Ctx, endpointServerPools: EndpointServe
         }
 
         let r = bootstrapTrace("waitForFormatErasure: loading disks", async {
-            waitForFormatErasure(local, &ep.Endpoints, i + 1, ep.SetCount, ep.DrivesPerSet, &deploymentID).await
+            waitForFormatErasure(local, &ep.Endpoints, i + 1, ep.SetCount, ep.DrivesPerSet, &deploymentID, deps.engine.as_ref()).await
         }).await;
         match r {
             Ok((d, f)) => {

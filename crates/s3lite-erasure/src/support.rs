@@ -27,17 +27,3 @@ pub(crate) fn IsErr(err: &anyhow::Error, errs: &[&dyn s3lite_errkit::ErrMatch]) 
 pub(crate) fn IsErrIgnored(err: &anyhow::Error, ignoredErrs: &[&dyn s3lite_errkit::ErrMatch]) -> bool {
     IsErr(err, ignoredErrs)
 }
-
-/// Depending on the disk type network or local, initialize storage API (the root installs the adapters).
-pub(crate) fn newStorageAPI(
-    endpoint: s3lite_types::cmd::Endpoint,
-    opts: crate::env::storageOpts,
-) -> anyhow::Result<std::sync::Arc<dyn s3lite_ports::cmd::StorageAPI>> {
-    crate::env::env().new_storage_api(endpoint, opts)
-}
-
-/// renameAll renames a file or directory, creating the destination parents (the root installs the drive's
-/// reliable rename).
-pub(crate) fn renameAll(src: &str, dst: &str, base_dir: &str) -> anyhow::Result<()> {
-    crate::env::env().rename_all(src, dst, base_dir)
-}

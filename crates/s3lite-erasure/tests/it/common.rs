@@ -28,6 +28,9 @@ pub fn init() {
     });
 }
 
+/// The drive operation timeout the tests give the streaming bitrot writers (the config default is 30 s).
+pub const DRIVE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
 pub fn ctx() -> Ctx {
     init();
     Ctx::background()

@@ -198,7 +198,7 @@ pub fn formatGetBackendErasureVersion(b: &[u8]) -> Result<String> {
 // Migrates all previous versions to latest version of `format.json`,
 // this code calls migration in sequence, such as V1 is migrated to V2
 // first before it V2 migrates to V3.n
-pub fn formatErasureMigrate(export: &str) -> Result<(Vec<u8>, std::fs::Metadata)> {
+pub fn formatErasureMigrate(export: &str, host: &dyn EngineHost) -> Result<(Vec<u8>, std::fs::Metadata)> {
     let formatPath = pathJoin(&[export, sysMetaBucket, formatConfigFile]);
     let (mut formatData, formatFi) = xioutil::ReadFileWithFileInfo(&formatPath)?;
 
@@ -224,7 +224,7 @@ pub fn formatErasureMigrate(export: &str) -> Result<(Vec<u8>, std::fs::Metadata)
         // fallthrough
     }
     if version == formatErasureVersionV2 {
-        formatData = match formatErasureMigrateV2ToV3(&formatData, export, &version) {
+        formatData = match formatErasureMigrateV2ToV3(&formatData, export, &version, host) {
             Ok(d) => d,
             Err(err) => return Err(anyhow!("Drive {}: {}", export, err)),
         };
@@ -261,7 +261,7 @@ pub fn formatErasureMigrateV1ToV2(data: &[u8], version: &str) -> Result<Vec<u8>>
 }
 
 // Migrates V2 for format.json to V3 (Flat hierarchy for multipart)
-pub fn formatErasureMigrateV2ToV3(data: &[u8], export: &str, version: &str) -> Result<Vec<u8>> {
+pub fn formatErasureMigrateV2ToV3(data: &[u8], export: &str, version: &str, host: &dyn EngineHost) -> Result<Vec<u8>> {
     if version != formatErasureVersionV2 {
         return Err(anyhow!("format version expected {}, found {}", formatErasureVersionV2, version));
     }
@@ -269,7 +269,7 @@ pub fn formatErasureMigrateV2ToV3(data: &[u8], export: &str, version: &str) -> R
     let formatV2: formatErasureV2 = json::Unmarshal(data)?;
 
     let tmpOld = pathJoin(&[export, sysMetaTmpDeletedBucket, &mustGetUUID()]);
-    if let Err(err) = renameAll(&pathJoin(&[export, sysMetaMultipartBucket]),
+    if let Err(err) = host.rename_all(&pathJoin(&[export, sysMetaMultipartBucket]),
         &tmpOld, export)
     {
         if err.to_string() != StorageError::FileNotFound.to_string() {
@@ -355,7 +355,20 @@ pub async fn loadFormatErasureAll(storageDisks: &[Option<Arc<dyn StorageAPI>>], 
     (formats, errs)
 }
 
-pub async fn saveFormatErasure(disk: Option<&Arc<dyn StorageAPI>>, format: Option<&formatErasureV3>, healID: &str) -> Result<()> {
+// saveFormatErasure writes `format.json` to the drive; with a healID it also persists the healing tracker of the drive
+// through the host (the heal service owns the tracker store).
+pub async fn saveFormatErasure(disk: Option<&Arc<dyn StorageAPI>>, format: Option<&formatErasureV3>, healID: &str, host: &dyn EngineHost) -> Result<()> {
+    writeFormatErasure(disk, format).await?;
+    if healID != "" {
+        let ctx = Ctx::background();
+        let mut ht = initHealingTracker(disk.unwrap().clone(), healID);
+        return host.save_healing_tracker(&ctx, &mut ht).await;
+    }
+    Ok(())
+}
+
+// writeFormatErasure marshals the format, writes it to a unique file of the drive and renames it to `format.json`.
+pub(crate) async fn writeFormatErasure(disk: Option<&Arc<dyn StorageAPI>>, format: Option<&formatErasureV3>) -> Result<()> {
     if disk.is_none() || format.is_none() {
         return Err(StorageError::DiskNotFound.into());
     }
@@ -390,10 +403,5 @@ pub async fn saveFormatErasure(disk: Option<&Arc<dyn StorageAPI>>, format: Optio
     disk.RenameFile(&Ctx::background(), RenameMove { src: StoragePath::new(sysMetaBucket.to_string(), tmpFormat.to_string()), dst: StoragePath::new(sysMetaBucket.to_string(), formatConfigFile.to_string()) }).await?;
 
     disk.SetDiskID(&format.Erasure.This);
-    if healID != "" {
-        let ctx = Ctx::background();
-        let mut ht = initHealingTracker(disk.clone(), healID);
-        return env().save_healing_tracker(&ctx, &mut ht).await;
-    }
     Ok(())
 }

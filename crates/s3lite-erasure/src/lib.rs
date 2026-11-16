@@ -2,7 +2,7 @@
 //! object store of the server: Reed-Solomon coded shards with bitrot protection, quorum decisions over per-drive
 //! answers, and the `format.json` that fixes the drive layout. It depends only on lower ranks (`s3lite-types`,
 //! `s3lite-ports` and the R0..R5 crates); the drives, the grid client and the services it reacts to (bucket metadata,
-//! versioning, lifecycle, replication, notifications, the heal and MRF queues) reach it through [`env::EngineEnv`].
+//! versioning, lifecycle, replication, notifications, the heal and MRF queues) reach it through [`env::EngineHost`].
 //!
 //! The object and pool engine built on these primitives (`erasure_object`, multipart, healing, sets, server pools,
 //! decommission, rebalance, the listing halves) is one strongly connected group with the bucket-level services and lives
@@ -40,21 +40,21 @@
 //!   save on a drive, quorum selection over all drives, cross-checks, and `formatErasureMigrate` (V1 and V2 files are
 //!   rewritten to V3, the V2 multipart tree is moved to `.minio.sys/tmp/.trash`).
 //!
-//! # Environment (what the engine reads from the process)
-//! Statics and services do not move into the crate. [`env::EngineEnv`] lists exactly what the engine needs; the root
-//! installs the real implementation once at bootstrap (`bootstrap::erasure_env`, called from `init_all`) with
-//! [`env::set_env`], and [`env::env`] hands it to the code (first install wins). Before an install every method answers
-//! with the value the static has before the server starts, so the crate works as a library and in its own tests.
+//! # Host (what the engine needs from the process)
+//! Statics and services do not move into the crate. [`env::EngineHost`] lists exactly what the engine needs and the
+//! functions that need a service take it as an argument; there is no installer (the caller owns the host).
+//! [`env::DefaultEngineHost`] answers with the value the static has before the server starts, so the crate works as a
+//! library and in its own tests.
 //!
-//! | group | methods |
-//! |---|---|
-//! | config values | `drive_max_timeout` |
-//! | storage adapters (engine hooks) | `new_storage_api`, `rename_all` |
-//! | heal service (engine hook) | `save_healing_tracker` |
+//! | group | methods | taken by |
+//! |---|---|---|
+//! | config values | `drive_max_timeout` | `newBitrotWriter` (as a `Duration`) |
+//! | storage adapters (engine hooks) | `new_storage_api`, `rename_all` | `initStorageDisksWithErrors`, `formatErasureMigrate` |
+//! | heal service (engine hook) | `save_healing_tracker` | `saveFormatErasure`, `fixFormatErasureV3` |
 //!
 //! The Go sources are `globalDriveConfig` (config), `newStorageAPI` (the local `xlStorage` or the grid storage client:
 //! sibling crates of the same rank, so the engine cannot link them), `renameAll` of the drive's reliable rename and
-//! `healingTracker.save`. `globalBytePoolCap` is not an environment value: only the engine reads and fills it, so the
+//! `healingTracker.save`. `globalBytePoolCap` is not a host value: only the engine reads and fills it, so the
 //! shared shard-buffer pool lives here ([`cmd::globalBytePoolCap`]) and creates a default pool on first use when no
 //! constructor has stored one.
 //!

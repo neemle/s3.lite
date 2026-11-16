@@ -169,7 +169,7 @@ pub async fn saveFormatErasureAll(ctx: &Ctx, storageDisks: &[Option<Arc<dyn Stor
         if formats[index].is_none() {
             return Some(Error::from(StorageError::DiskNotFound));
         }
-        saveFormatErasure(storageDisks[index].as_ref(), formats[index].as_ref(), "").await.err()
+        writeFormatErasure(storageDisks[index].as_ref(), formats[index].as_ref()).await.err()
     });
     let errs = futures::future::join_all(futs).await;
 
@@ -199,14 +199,14 @@ pub fn closeStorageDisks(storageDisks: &[Option<Arc<dyn StorageAPI>>]) {
 
 // Initialize storage disks for each endpoint.
 // Errors are returned for each endpoint with matching index.
-pub async fn initStorageDisksWithErrors(endpoints: &Endpoints, opts: storageOpts) -> (Vec<Option<Arc<dyn StorageAPI>>>, Vec<Option<Error>>) {
+pub async fn initStorageDisksWithErrors(endpoints: &Endpoints, opts: storageOpts, host: &dyn EngineHost) -> (Vec<Option<Arc<dyn StorageAPI>>>, Vec<Option<Error>>) {
     // Bootstrap disks.
     // TODO(port): errgroup.WithNErrs + g.Go emulated with join_all
     let futs = (0..endpoints.len()).map(|index| {
         let ep = endpoints[index].clone();
         let opts = opts.clone();
         async move {
-            match newStorageAPI(ep, opts) {
+            match host.new_storage_api(ep, opts) {
                 Ok(d) => (Some(d), None),
                 Err(e) => (None, Some(e)),
             }
@@ -245,7 +245,7 @@ pub fn formatErasureV3ThisEmpty(formats: &[Option<formatErasureV3>]) -> bool {
 }
 
 // fixFormatErasureV3 - fix format Erasure configuration on all disks.
-pub async fn fixFormatErasureV3(storageDisks: &[Option<Arc<dyn StorageAPI>>], endpoints: &Endpoints, formats: &mut [Option<formatErasureV3>]) -> Result<()> {
+pub async fn fixFormatErasureV3(storageDisks: &[Option<Arc<dyn StorageAPI>>], endpoints: &Endpoints, formats: &mut [Option<formatErasureV3>], host: &dyn EngineHost) -> Result<()> {
     // TODO(port): errgroup.WithNErrs + g.Go emulated sequentially (formats[i] is mutated per index)
     let mut errs: Vec<Option<Error>> = Vec::with_capacity(formats.len());
     for i in 0..formats.len() {
@@ -264,7 +264,7 @@ pub async fn fixFormatErasureV3(storageDisks: &[Option<Arc<dyn StorageAPI>>], en
                 let this = formats[i].as_ref().unwrap().Erasure.Sets[0][i].clone();
                 formats[i].as_mut().unwrap().Erasure.This = this;
                 // Heal the drive if drive has .This empty.
-                if let Err(err) = saveFormatErasure(storageDisks[i].as_ref(), formats[i].as_ref(), &mustGetUUID()).await {
+                if let Err(err) = saveFormatErasure(storageDisks[i].as_ref(), formats[i].as_ref(), &mustGetUUID(), host).await {
                     return Some(err);
                 }
             }

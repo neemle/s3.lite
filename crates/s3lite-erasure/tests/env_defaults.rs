@@ -1,23 +1,23 @@
-//! The environment before the root installs one: every value is the pre-start default of the Go static, and the hooks
-//! that need a service report that none is installed. (Own test binary: the environment is process-wide.)
+//! `DefaultEngineHost`, the host of a library user: every value is the pre-start default of the Go static, and the hooks
+//! that need a service report that none is installed. (Own test binary: the byte pool is process-wide.)
 use s3lite_erasure::cmd::globalBytePoolCap;
-use s3lite_erasure::env::{env, storageOpts};
+use s3lite_erasure::env::{storageOpts, DefaultEngineHost, EngineHost};
 use s3lite_types::cmd::NewEndpoint;
 use std::time::Duration;
 
 #[test]
 fn the_drive_timeout_is_the_configured_default() {
     assert_eq!(
-        env().drive_max_timeout(),
+        DefaultEngineHost.drive_max_timeout(),
         s3lite_config::internal::config::drive::Config::default().GetMaxTimeout()
     );
-    assert!(env().drive_max_timeout() > Duration::ZERO);
+    assert!(DefaultEngineHost.drive_max_timeout() > Duration::ZERO);
 }
 
 #[test]
 fn no_storage_adapters_means_no_drives() {
     let ep = NewEndpoint("/tmp/s3lite-er-none").unwrap();
-    let r = env().new_storage_api(ep, storageOpts::default());
+    let r = DefaultEngineHost.new_storage_api(ep, storageOpts::default());
     assert!(r.is_err(), "the engine cannot open a drive without the root's adapters");
 }
 
@@ -28,7 +28,7 @@ fn rename_all_defaults_to_the_filesystem_and_maps_a_missing_source() {
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("a"), b"x").unwrap();
     let dst = dir.join("deep/er/b");
-    env()
+    DefaultEngineHost
         .rename_all(
             dir.join("a").to_str().unwrap(),
             dst.to_str().unwrap(),
@@ -36,7 +36,7 @@ fn rename_all_defaults_to_the_filesystem_and_maps_a_missing_source() {
         )
         .unwrap();
     assert_eq!(std::fs::read(&dst).unwrap(), b"x", "destination parents are created");
-    let err = env()
+    let err = DefaultEngineHost
         .rename_all(
             dir.join("gone").to_str().unwrap(),
             dir.join("c").to_str().unwrap(),
@@ -53,7 +53,7 @@ fn rename_all_defaults_to_the_filesystem_and_maps_a_missing_source() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_healing_tracker_store_is_not_installed() {
     let mut ht = s3lite_ports::cmd::healingTracker::default();
-    let r = env()
+    let r = DefaultEngineHost
         .save_healing_tracker(&s3lite_ctx::Ctx::background(), &mut ht)
         .await;
     assert!(r.is_err());

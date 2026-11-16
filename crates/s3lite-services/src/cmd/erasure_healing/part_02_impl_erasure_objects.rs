@@ -363,7 +363,7 @@ impl erasureObjects {
                                 writers[i] = Some(newStreamingBitrotWriterBuffer(inlineBuffers[i].clone().unwrap(), DefaultBitrotAlgorithm, erasure.ShardSize()));
                             } else {
                                 writers[i] = Some(newBitrotWriter(disk.clone(), bucket, sysMetaTmpBucket, &partPath,
-                                    tillOffset, DefaultBitrotAlgorithm, erasure.ShardSize()));
+                                    tillOffset, DefaultBitrotAlgorithm, erasure.ShardSize(), self.deps.engine.drive_max_timeout()));
                             }
                         }
 

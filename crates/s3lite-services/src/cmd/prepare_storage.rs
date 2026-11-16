@@ -3,6 +3,7 @@
 use super::*;
 use crate::prelude::*;
 use once_cell::sync::Lazy;
+use s3lite_erasure::env::EngineHost;
 use crate::vendor::errors;
 use crate::domain::kernel::units;
 use crate::vendor::net_http as http;
@@ -222,7 +223,7 @@ pub async fn connectLoadInitFormats(verboseLogging: bool, firstDisk: bool, stora
 }
 
 // Format disks before initialization of object layer.
-pub async fn waitForFormatErasure(firstDisk: bool, endpoints: &Endpoints, poolCount: usize, setCount: usize, setDriveCount: usize, deploymentID: &str) -> Result<(Vec<Option<Arc<dyn StorageAPI>>>, formatErasureV3)> {
+pub async fn waitForFormatErasure(firstDisk: bool, endpoints: &Endpoints, poolCount: usize, setCount: usize, setDriveCount: usize, deploymentID: &str, host: &dyn EngineHost) -> Result<(Vec<Option<Arc<dyn StorageAPI>>>, formatErasureV3)> {
     if endpoints.len() == 0 || setCount == 0 || setDriveCount == 0 {
         return Err(anyhow::Error::new(RequestError::InvalidArgument));
     }
@@ -240,7 +241,7 @@ pub async fn waitForFormatErasure(firstDisk: bool, endpoints: &Endpoints, poolCo
     let mut verbose: bool = false;
 
     // Initialize all storage disks
-    let (storageDisks, errs) = initStorageDisksWithErrors(endpoints, storageOpts { cleanUp: true, healthCheck: true }).await;
+    let (storageDisks, errs) = initStorageDisksWithErrors(endpoints, storageOpts { cleanUp: true, healthCheck: true }, host).await;
 
     if let Some(e) = checkDiskFatalErrs(&errs) {
         return Err(e);

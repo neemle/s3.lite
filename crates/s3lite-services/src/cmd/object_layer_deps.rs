@@ -10,6 +10,8 @@ use super::*;
 use crate::internal::bpool;
 use super::object_api_common::blockSizeV2;
 use crate::prelude::*;
+use s3lite_ctx::Ctx;
+use s3lite_erasure::env::{DefaultEngineHost, EngineHost};
 use std::time::Duration;
 
 /// The shared handles of one object layer. Cloning shares them (every field is an `Arc`).
@@ -25,6 +27,32 @@ pub struct ObjectLayerDeps {
     pub listing_operation_timeout: Arc<dynamicTimeout>,
     /// The shard buffer pool (`globalBytePoolCap`).
     pub byte_pool: Arc<bpool::BytePoolCap>,
+    /// What the erasure engine needs from its host: the drive timeout, the drive factory, the renamer and the healing
+    /// tracker store (`s3lite_erasure::env::EngineHost`).
+    pub engine: Arc<dyn EngineHost>,
+}
+
+/// The engine host of the running server: reads the live drive config and calls the storage adapters and the heal
+/// service (the engine cannot link them).
+pub struct RootEngineHost;
+
+#[async_trait::async_trait]
+impl EngineHost for RootEngineHost {
+    fn drive_max_timeout(&self) -> Duration {
+        app().cfg.drive_config.read().GetMaxTimeout()
+    }
+
+    fn rename_all(&self, src: &str, dst: &str, base_dir: &str) -> Result<()> {
+        renameAll(src, dst, base_dir)
+    }
+
+    async fn save_healing_tracker(&self, ctx: &Ctx, tracker: &mut healingTracker) -> Result<()> {
+        tracker.save(ctx).await
+    }
+
+    fn new_storage_api(&self, endpoint: Endpoint, opts: storageOpts) -> Result<Arc<dyn StorageAPI>> {
+        newStorageAPIImpl(endpoint, opts)
+    }
 }
 
 /// The default of `globalOperationTimeout`.
@@ -77,6 +105,7 @@ impl ObjectLayerDeps {
             delete_operation_timeout: app().infra.delete_operation_timeout.clone(),
             listing_operation_timeout: app().infra.listing_operation_timeout.clone(),
             byte_pool,
+            engine: Arc::new(RootEngineHost),
         })
     }
 
@@ -89,6 +118,7 @@ impl ObjectLayerDeps {
             delete_operation_timeout: newDeleteOperationTimeout(),
             listing_operation_timeout: newListingOperationTimeout(),
             byte_pool: newShardBufferPool(256),
+            engine: Arc::new(DefaultEngineHost),
         })
     }
 }

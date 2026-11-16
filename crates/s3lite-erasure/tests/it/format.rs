@@ -7,6 +7,7 @@ use s3lite_erasure::cmd::{
     initFormatErasure, loadFormatErasure, loadFormatErasureAll, newFormatErasureV3, quorumUnformattedDisks,
     saveFormatErasure, shouldInitErasureDisks,
 };
+use s3lite_erasure::env::DefaultEngineHost;
 use s3lite_testkit::catch_panic;
 use s3lite_types::cmd::StorageError as SE;
 use std::collections::HashSet;
@@ -135,14 +136,14 @@ async fn an_unformatted_drive_loads_as_unformatted() {
 async fn saving_needs_a_drive_and_a_format() {
     let d = open_drive("fmt-sv", 0);
     let f = newFormatErasureV3(1, 1);
-    assert!(is_err(&saveFormatErasure(None, Some(&f), "").await, &SE::DiskNotFound));
+    assert!(is_err(&saveFormatErasure(None, Some(&f), "", &DefaultEngineHost).await, &SE::DiskNotFound));
     assert!(is_err(
-        &saveFormatErasure(Some(&d.api()), None, "").await,
+        &saveFormatErasure(Some(&d.api()), None, "", &DefaultEngineHost).await,
         &SE::DiskNotFound
     ));
     let mut f = newFormatErasureV3(1, 1);
     f.Erasure.This = f.Erasure.Sets[0][0].clone();
-    saveFormatErasure(Some(&d.api()), Some(&f), "").await.unwrap();
+    saveFormatErasure(Some(&d.api()), Some(&f), "", &DefaultEngineHost).await.unwrap();
     let back = loadFormatErasure(&d.api(), false).await.unwrap();
     assert_eq!(back.Erasure.This, f.Erasure.This);
     assert!(d.path(".minio.sys/format.json").exists());
@@ -233,7 +234,7 @@ fn version_one_migrates_to_the_current_layout_and_moves_the_old_multipart_area()
     std::fs::create_dir_all(dir.join(".minio.sys/multipart/abc")).unwrap();
     std::fs::write(dir.join(".minio.sys/multipart/abc/xl.meta"), b"old").unwrap();
 
-    let (data, fi) = formatErasureMigrate(dir.to_str().unwrap()).unwrap();
+    let (data, fi) = formatErasureMigrate(dir.to_str().unwrap(), &DefaultEngineHost).unwrap();
     let f: s3lite_erasure::cmd::formatErasureV3 = serde_json::from_slice(&data).unwrap();
     assert_eq!(f.Erasure.Version, "3");
     assert_eq!(f.Erasure.This, "d-1");
@@ -265,7 +266,7 @@ fn the_current_version_is_returned_untouched() {
         .unwrap()
         .modified()
         .unwrap();
-    let (data, _) = formatErasureMigrate(dir.to_str().unwrap()).unwrap();
+    let (data, _) = formatErasureMigrate(dir.to_str().unwrap(), &DefaultEngineHost).unwrap();
     assert_eq!(data, json.as_bytes());
     assert_eq!(
         std::fs::metadata(dir.join(".minio.sys/format.json"))
@@ -293,7 +294,7 @@ fn hostile_format_files_are_errors_not_panics() {
     ];
     for c in cases {
         write_format(&dir, c);
-        let r = catch_panic(|| formatErasureMigrate(dir.to_str().unwrap()).is_err());
+        let r = catch_panic(|| formatErasureMigrate(dir.to_str().unwrap(), &DefaultEngineHost).is_err());
         assert!(r.is_ok(), "format.json {c:?} must not panic: {r:?}");
         let g = catch_panic(|| formatGetBackendErasureVersion(c.as_bytes()).is_err());
         assert!(g.is_ok(), "version probe of {c:?}: {g:?}");
@@ -304,6 +305,6 @@ fn hostile_format_files_are_errors_not_panics() {
 #[test]
 fn migrating_a_missing_format_is_an_error() {
     let dir = tmpdir("none");
-    assert!(formatErasureMigrate(dir.to_str().unwrap()).is_err());
+    assert!(formatErasureMigrate(dir.to_str().unwrap(), &DefaultEngineHost).is_err());
     let _ = std::fs::remove_dir_all(&dir);
 }

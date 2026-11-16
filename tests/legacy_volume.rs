@@ -204,7 +204,7 @@ fn format_json_migration_matches_go() {
         let name = s(f, "name");
         let drive = Drive::new(&name.replace(' ', "-"), s(f, "input"));
         let dir = drive.0.to_string_lossy().to_string();
-        let r = formatErasureMigrate(&dir);
+        let r = formatErasureMigrate(&dir, &s3lite_erasure::env::DefaultEngineHost);
         match f.get("error").and_then(|e| e.as_str()) {
             Some(err) => {
                 let got = r.expect_err(&format!("{name}: Go refuses this format.json"));

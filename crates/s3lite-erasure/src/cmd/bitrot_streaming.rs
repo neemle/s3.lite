@@ -122,7 +122,7 @@ pub fn newStreamingBitrotWriterBuffer(buf: Arc<std::sync::Mutex<Vec<u8>>>, algo:
 }
 
 // Returns streaming bitrot writer implementation.
-pub fn newStreamingBitrotWriter(disk: Arc<dyn StorageAPI>, origvolume: &str, volume: &str, filePath: &str, length: i64, algo: BitrotAlgorithm, shardSize: i64) -> streamingBitrotWriter {
+pub fn newStreamingBitrotWriter(disk: Arc<dyn StorageAPI>, origvolume: &str, volume: &str, filePath: &str, length: i64, algo: BitrotAlgorithm, shardSize: i64, driveTimeout: Duration) -> streamingBitrotWriter {
     let h = algo.New();
     let buf = globalBytePoolCap.Load().Get();
     let rb = ringbuffer::NewBuffer(buf.clone() /* buf[:cap(buf)] */).SetBlocking(true);
@@ -131,7 +131,7 @@ pub fn newStreamingBitrotWriter(disk: Arc<dyn StorageAPI>, origvolume: &str, vol
     let canClose = TaskTracker::new();
     let hsize = h.Size();
     let bw = streamingBitrotWriter {
-        iow: ShardSink::Ring(ioutil::NewDeadlineWriter(rb.WriteCloser(), env().drive_max_timeout())),
+        iow: ShardSink::Ring(ioutil::NewDeadlineWriter(rb.WriteCloser(), driveTimeout)),
         closeWithErr: Box::new(move |err: &Error| rbClose.CloseWithError(Some(ringbuffer::RbErr::Other(err.to_string())))),
         h: h,
         shardSize: shardSize,

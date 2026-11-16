@@ -25,7 +25,7 @@ impl erasureSets {
             cleanUp: false,
             healthCheck: false,
             ..Default::default()
-        }).await;
+        }, s.deps.engine.as_ref()).await;
 
         // Go: defer closeStorageDisks(storageDisks) when err != nil; emulate via inner fn.
         let (res, err) = s.healFormatInner(ctx, dryRun, &storageDisks).await;
@@ -104,7 +104,7 @@ impl erasureSets {
                 if storageDisks[index].is_none() || tmpNewFormats[index].is_none() {
                     continue;
                 }
-                if let Err(err) = saveFormatErasure(storageDisks[index].as_ref(), tmpNewFormats[index].as_ref(), &formatOpID).await {
+                if let Err(err) = saveFormatErasure(storageDisks[index].as_ref(), tmpNewFormats[index].as_ref(), &formatOpID, s.deps.engine.as_ref()).await {
                     healingLogIf(ctx, &anyhow!("Drive {} failed to write updated 'format.json': {}", storageDisks[index].as_ref().unwrap().String(), err), &[]);
                     let _ = storageDisks[index].as_ref().unwrap().Close(); // Go ignores the returned error
                     tmpNewFormats[index] = None; // this disk failed to write new format
