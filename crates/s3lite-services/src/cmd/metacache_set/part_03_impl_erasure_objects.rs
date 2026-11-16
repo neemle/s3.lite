@@ -106,7 +106,7 @@ impl erasureObjects {
                 Ok(v) => v,
                 Err(err) => {
                     let oerr = toObjectErr(err, &[sysMetaBucket, &o.objectPath(0)]);
-                    if oerr.downcast_ref::<ObjectNotFound>().is_some() || oerr.downcast_ref::<InsufficientReadQuorum>().is_some() {
+                    if s3lite_errkit::find::<_, ObjectNotFound>(&oerr).is_some() || s3lite_errkit::find::<_, InsufficientReadQuorum>(&oerr).is_some() {
                         if let Err(err) = retryWait(&mut st, ctx, &o, &rpc).await {
                             return (entries, Some(err));
                         }
@@ -204,12 +204,12 @@ impl erasureObjects {
                 if let Some(err) = err {
                     if !s3lite_errkit::is_stream_end(&err) {
                         let oerr = toObjectErr(err, &[sysMetaBucket, &o.objectPath(partN)]);
-                        if oerr.downcast_ref::<ObjectNotFound>().is_some() {
+                        if s3lite_errkit::find::<_, ObjectNotFound>(&oerr).is_some() {
                             if let Err(err) = retryWait(&mut st, ctx, &o, &rpc).await {
                                 return (entries, Some(err));
                             }
                             continue;
-                        } else if oerr.downcast_ref::<InsufficientReadQuorum>().is_some() {
+                        } else if s3lite_errkit::find::<_, InsufficientReadQuorum>(&oerr).is_some() {
                             loadedPart = -1;
                             if let Err(err) = retryWait(&mut st, ctx, &o, &rpc).await {
                                 return (entries, Some(err));

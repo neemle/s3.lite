@@ -218,7 +218,7 @@ pub async fn selfSpeedTest(ctx: &Ctx, opts: speedTestOpts) -> Result<SpeedTestRe
                 let r = c.GetObject(&downloadsCtx, &opts.bucketName, &tmpObjName, gopts.clone()).await;
                 let r = match r {
                     Err(err) => {
-                        if let Some(errResp) = err.downcast_ref::<s3c::ErrorResponse>() {
+                        if let Some(errResp) = s3lite_errkit::find::<_, s3c::ErrorResponse>(&err) {
                             if errResp.StatusCode == http::StatusNotFound {
                                 continue;
                             }

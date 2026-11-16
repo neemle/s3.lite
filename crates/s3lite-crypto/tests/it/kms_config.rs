@@ -135,7 +135,7 @@ async fn connect_to_kes_with_an_api_key_generates_and_decrypts_data_keys() {
     let req = DecryptRequest { Name: "my-key".into(), Ciphertext: dek.Ciphertext.clone(), AssociatedData: ctx, ..Default::default() };
     assert_eq!(k.Decrypt(&req).await.unwrap(), dek.Plaintext);
     let wrong = DecryptRequest { AssociatedData: Context::default(), ..req };
-    assert_eq!(k.Decrypt(&wrong).await.unwrap_err().downcast_ref::<kms::Error>(), Some(&kms::ErrDecrypt));
+    assert_eq!(s3lite_errkit::find::<_, kms::Error>(&k.Decrypt(&wrong).await.unwrap_err()), Some(&kms::ErrDecrypt));
     cancel.cancel();
 }
 
@@ -146,7 +146,7 @@ async fn kes_errors_map_to_kms_errors_and_count_in_the_metrics() {
     let cancel = CancellationToken::new();
     let k = kms::Connect(cancel.clone(), None).await.unwrap();
     let err = k.GenerateKey(&mut GenerateKeyRequest::default()).await.unwrap_err();
-    assert_eq!(err.downcast_ref::<kms::Error>(), Some(&kms::ErrKeyNotFound), "{}", text(&err));
+    assert_eq!(s3lite_errkit::find::<_, kms::Error>(&err), Some(&kms::ErrKeyNotFound), "{}", text(&err));
     let m = k.Metrics().await.unwrap();
     assert_eq!((m.ReqOK, m.ReqErr, m.ReqFail), (0, 1, 0));
     cancel.cancel();
@@ -166,7 +166,7 @@ async fn kes_connection_reports_version_keys_and_duplicate_creates() {
         k.CreateKey(&CreateKeyRequest { Name: name.into() }).await.unwrap();
     }
     let dup = k.CreateKey(&CreateKeyRequest { Name: "my-key".into() }).await.unwrap_err();
-    assert_eq!(dup.downcast_ref::<kms::Error>(), Some(&kms::ErrKeyExists));
+    assert_eq!(s3lite_errkit::find::<_, kms::Error>(&dup), Some(&kms::ErrKeyExists));
     let (keys, next) = k.ListKeys(&mut ListRequest { Prefix: "my-".into(), Limit: 1, ..Default::default() }).await.unwrap();
     assert_eq!((keys.iter().map(|i| i.Name.as_str()).collect::<Vec<_>>(), next.as_str()), (vec!["my-key"], "my-key-2"));
     let all = k.ListKeys(&mut ListRequest { Prefix: "*".into(), ..Default::default() }).await.unwrap().0;
@@ -190,6 +190,6 @@ async fn kes_status_marks_each_endpoint_online_or_offline() {
 async fn kes_api_listing_failure_is_an_internal_kms_error() {
     let endpoint = start_mock().await;
     let err = connect_kes(&endpoint).await.APIs().await.unwrap_err();
-    let e = err.downcast_ref::<kms::Error>().expect("a kms::Error");
+    let e = s3lite_errkit::find::<_, kms::Error>(&err).expect("a kms::Error");
     assert_eq!((e.Code, e.APICode), (500, "kms:InternalError"), "{}", text(&err));
 }

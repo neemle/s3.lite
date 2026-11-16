@@ -76,21 +76,21 @@ pub fn toAPIError(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIError {
             // If we see an internal error try to interpret
             // any underlying errors if possible depending on
             // their internal error types.
-            if let Some(e) = err.downcast_ref::<kms::Error>() {
+            if let Some(e) = s3lite_errkit::find::<_, kms::Error>(&err) {
                 apiErr = APIError {
                     Code: e.APICode.to_string(),
                     Description: e.Err.to_string(),
                     HTTPStatusCode: e.Code,
                     ..Default::default()
                 };
-            } else if let Some(e) = err.downcast_ref::<batchReplicationJobError>() {
+            } else if let Some(e) = s3lite_errkit::find::<_, batchReplicationJobError>(&err) {
                 apiErr = APIError {
                     Description: e.Description.clone(),
                     Code: e.Code.clone(),
                     HTTPStatusCode: e.HTTPStatusCode as i32,
                     ..Default::default()
                 };
-            } else if let Some(e) = err.downcast_ref::<InvalidRange>() {
+            } else if let Some(e) = s3lite_errkit::find::<_, InvalidRange>(&err) {
                 apiErr = APIError {
                     Code: "InvalidRange".to_string(),
                     Description: e.to_string(),
@@ -98,21 +98,21 @@ pub fn toAPIError(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIError {
                     ObjectSize: e.ResourceSize.to_string(),
                     RangeRequested: format!("{}-{}", e.OffsetBegin, e.OffsetEnd),
                 };
-            } else if let Some(e) = err.downcast_ref::<InvalidArgument>() {
+            } else if let Some(e) = s3lite_errkit::find::<_, InvalidArgument>(&err) {
                 apiErr = APIError {
                     Code: "InvalidArgument".to_string(),
                     Description: e.to_string(),
                     HTTPStatusCode: errorCodes[&ErrInvalidRequest].HTTPStatusCode,
                     ..Default::default()
                 };
-            } else if let Some(e) = err.downcast_ref::<xml::SyntaxError>() {
+            } else if let Some(e) = s3lite_errkit::find::<_, xml::SyntaxError>(&err) {
                 apiErr = APIError {
                     Code: "MalformedXML".to_string(),
                     Description: format!("{} ({})", errorCodes[&ErrMalformedXML].Description, e),
                     HTTPStatusCode: errorCodes[&ErrMalformedXML].HTTPStatusCode,
                     ..Default::default()
                 };
-            } else if let Some(e) = err.downcast_ref::<quick_xml::DeError>() {
+            } else if let Some(e) = s3lite_errkit::find::<_, quick_xml::DeError>(&err) {
                 // documents parsed straight through the serde layer (quick-xml) carry no xml::SyntaxError; they are what
                 // Go reports as *xml.SyntaxError / unmarshal errors: MalformedXML (400), not InternalError.
                 apiErr = APIError {
@@ -121,56 +121,56 @@ pub fn toAPIError(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIError {
                     HTTPStatusCode: errorCodes[&ErrMalformedXML].HTTPStatusCode,
                     ..Default::default()
                 };
-            } else if let Some(e) = err.downcast_ref::<url::EscapeError>() {
+            } else if let Some(e) = s3lite_errkit::find::<_, url::EscapeError>(&err) {
                 apiErr = APIError {
                     Code: "XMinioInvalidObjectName".to_string(),
                     Description: format!("{} ({})", errorCodes[&ErrInvalidObjectName].Description, e),
                     HTTPStatusCode: http::StatusBadRequest,
                     ..Default::default()
                 };
-            } else if let Some(e) = err.downcast_ref::<versioning::Error>() {
+            } else if let Some(e) = s3lite_errkit::find::<_, versioning::Error>(&err) {
                 apiErr = APIError {
                     Code: "IllegalVersioningConfigurationException".to_string(),
                     Description: format!("Versioning configuration specified in the request is invalid. ({})", e),
                     HTTPStatusCode: http::StatusBadRequest,
                     ..Default::default()
                 };
-            } else if let Some(e) = err.downcast_ref::<lifecycle::Error>() {
+            } else if let Some(e) = s3lite_errkit::find::<_, lifecycle::Error>(&err) {
                 apiErr = APIError {
                     Code: "InvalidArgument".to_string(),
                     Description: e.to_string(),
                     HTTPStatusCode: http::StatusBadRequest,
                     ..Default::default()
                 };
-            } else if let Some(e) = err.downcast_ref::<replication::Error>() {
+            } else if let Some(e) = s3lite_errkit::find::<_, replication::Error>(&err) {
                 apiErr = APIError {
                     Code: "MalformedXML".to_string(),
                     Description: e.to_string(),
                     HTTPStatusCode: http::StatusBadRequest,
                     ..Default::default()
                 };
-            } else if let Some(e) = err.downcast_ref::<tags::Error>() {
+            } else if let Some(e) = s3lite_errkit::find::<_, tags::Error>(&err) {
                 apiErr = APIError {
                     Code: e.Code(),
                     Description: e.to_string(),
                     HTTPStatusCode: http::StatusBadRequest,
                     ..Default::default()
                 };
-            } else if let Some(e) = err.downcast_ref::<policy::Error>() {
+            } else if let Some(e) = s3lite_errkit::find::<_, policy::Error>(&err) {
                 apiErr = APIError {
                     Code: "MalformedPolicy".to_string(),
                     Description: e.to_string(),
                     HTTPStatusCode: http::StatusBadRequest,
                     ..Default::default()
                 };
-            } else if let Some(e) = err.downcast_ref::<crypto::Error>() {
+            } else if let Some(e) = s3lite_errkit::find::<_, crypto::Error>(&err) {
                 apiErr = APIError {
                     Code: "XMinioEncryptionError".to_string(),
                     Description: e.to_string(),
                     HTTPStatusCode: http::StatusBadRequest,
                     ..Default::default()
                 };
-            } else if let Some(e) = err.downcast_ref::<s3c::ErrorResponse>() {
+            } else if let Some(e) = s3lite_errkit::find::<_, s3c::ErrorResponse>(&err) {
                 apiErr = APIError {
                     Code: e.Code.clone(),
                     Description: e.Message.clone(),
@@ -185,7 +185,7 @@ pub fn toAPIError(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIError {
                         ..Default::default()
                     };
                 }
-            } else if let Some(e) = err.downcast_ref::<googleapi::Error>() {
+            } else if let Some(e) = s3lite_errkit::find::<_, googleapi::Error>(&err) {
                 apiErr = APIError {
                     Code: "XGCSInternalError".to_string(),
                     Description: e.Message.clone(),
@@ -197,7 +197,7 @@ pub fn toAPIError(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIError {
                 if e.Errors.len() >= 1 {
                     apiErr.Code = e.Errors[0].Reason.clone();
                 }
-            } else if let Some(e) = err.downcast_ref::<azcore::ResponseError>() {
+            } else if let Some(e) = s3lite_errkit::find::<_, azcore::ResponseError>(&err) {
                 apiErr = APIError {
                     Code: e.ErrorCode.clone(),
                     Description: e.to_string(),

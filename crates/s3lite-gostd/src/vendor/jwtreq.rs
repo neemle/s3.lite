@@ -16,7 +16,7 @@ pub const ErrNoTokenInRequest: NoTokenInRequest = NoTokenInRequest;
 
 /// `err == request.ErrNoTokenInRequest` / `errors.Is(err, request.ErrNoTokenInRequest)`
 pub fn is_ErrNoTokenInRequest(err: &anyhow::Error) -> bool {
-    err.downcast_ref::<NoTokenInRequest>().is_some()
+    s3lite_errkit::find::<_, NoTokenInRequest>(&err).is_some()
 }
 
 /// Extractor is an interface for extracting a token from an HTTP request. The ExtractToken method should return a token

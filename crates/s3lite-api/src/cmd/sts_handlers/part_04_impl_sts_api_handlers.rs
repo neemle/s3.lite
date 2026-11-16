@@ -103,7 +103,7 @@ impl stsAPIHandlers {
             claims.0.insert(k, v);
         }
         if let Err(err) = validated {
-            if err.downcast_ref::<openid::ErrTokenExpiredT>().is_some() {
+            if s3lite_errkit::find::<_, openid::ErrTokenExpiredT>(&err).is_some() {
                 if action == clientGrants {
                     sts_err!(ctx, w, ErrSTSClientGrantsExpiredToken, err);
                 } else if action == webIdentity {

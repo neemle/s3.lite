@@ -125,5 +125,5 @@ impl std::error::Error for ChecksumMismatch {}
 // IsChecksumMismatch matches if 'err' is hash.ChecksumMismatch
 pub fn IsChecksumMismatch(err: &Error) -> bool {
     // errors.As(err, &herr)
-    err.downcast_ref::<ChecksumMismatch>().is_some()
+    s3lite_errkit::find::<_, ChecksumMismatch>(&err).is_some()
 }

@@ -33,22 +33,22 @@ pub trait SelectError {
 /// AsSelectError is `errors.As(err, &serr)` for `var serr SelectError`: Go's per-package `s3Error` types all satisfy the
 /// SelectError interface; in Rust they are distinct structs, so every one of them is tried. Returns (code, message, status).
 pub fn AsSelectError(err: &Error) -> Option<(String, String, i32)> {
-    if let Some(e) = err.downcast_ref::<s3Error>() {
+    if let Some(e) = s3lite_errkit::find::<_, s3Error>(&err) {
         return Some((e.ErrorCode(), e.ErrorMessage(), e.HTTPStatusCode()));
     }
-    if let Some(e) = err.downcast_ref::<super::sql::s3Error>() {
+    if let Some(e) = s3lite_errkit::find::<_, super::sql::s3Error>(&err) {
         return Some((e.ErrorCode(), e.ErrorMessage(), e.HTTPStatusCode()));
     }
-    if let Some(e) = err.downcast_ref::<super::csv::s3Error>() {
+    if let Some(e) = s3lite_errkit::find::<_, super::csv::s3Error>(&err) {
         return Some((e.ErrorCode(), e.ErrorMessage(), e.HTTPStatusCode() as i32));
     }
-    if let Some(e) = err.downcast_ref::<super::json::s3Error>() {
+    if let Some(e) = s3lite_errkit::find::<_, super::json::s3Error>(&err) {
         return Some((e.ErrorCode(), e.ErrorMessage(), e.HTTPStatusCode() as i32));
     }
-    if let Some(e) = err.downcast_ref::<super::parquet::s3Error>() {
+    if let Some(e) = s3lite_errkit::find::<_, super::parquet::s3Error>(&err) {
         return Some((e.ErrorCode(), e.ErrorMessage(), e.HTTPStatusCode() as i32));
     }
-    if let Some(e) = err.downcast_ref::<super::simdj::s3Error>() {
+    if let Some(e) = s3lite_errkit::find::<_, super::simdj::s3Error>(&err) {
         return Some((e.ErrorCode(), e.ErrorMessage(), e.HTTPStatusCode() as i32));
     }
     None

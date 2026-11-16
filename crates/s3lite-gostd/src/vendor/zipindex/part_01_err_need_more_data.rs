@@ -27,7 +27,7 @@ pub(super) fn io_EOF() -> Error {
 
 /// isEOF reports whether err is (or wraps) io.EOF.
 pub fn isEOF(err: &Error) -> bool {
-    match err.downcast_ref::<std::io::Error>() {
+    match s3lite_errkit::find::<_, std::io::Error>(&err) {
         Some(e) => e.kind() == std::io::ErrorKind::UnexpectedEof,
         None => false,
     }

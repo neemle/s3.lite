@@ -213,7 +213,7 @@ impl erasureServerPools {
             pathJoin(&[sysMetaBucket, bucketMetaPrefix]),
         ] {
             if let Err(err) = self.MakeBucket(ctx, &metaBucket, MakeBucketOptions::default()).await {
-                if err.downcast_ref::<BucketExists>().is_none() {
+                if s3lite_errkit::find::<_, BucketExists>(&err).is_none() {
                     return Err(err);
                 }
             }

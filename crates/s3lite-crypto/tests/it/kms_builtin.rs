@@ -20,7 +20,7 @@ async fn decrypt(k: &KMS, ciphertext: &[u8], c: Context) -> anyhow::Result<Vec<u
 }
 
 fn kms_err(e: &anyhow::Error) -> kms::Error {
-    e.downcast_ref::<kms::Error>().expect("a kms::Error").clone()
+    s3lite_errkit::find::<_, kms::Error>(&e).expect("a kms::Error").clone()
 }
 
 #[test]

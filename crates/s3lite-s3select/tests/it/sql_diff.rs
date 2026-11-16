@@ -9,7 +9,7 @@ const FIXTURE: &str = include_str!("../fixtures/go_sqlparse/cases.json");
 fn verdict(q: &str) -> (bool, String, String) {
     match sql::ParseSelectStatement(q) {
         Ok(_) => (true, String::new(), String::new()),
-        Err(e) => match e.downcast_ref::<sql::s3Error>() {
+        Err(e) => match s3lite_errkit::find::<_, sql::s3Error>(&e) {
             Some(s) => (false, s.ErrorCode(), s.ErrorMessage()),
             None => (false, "?".to_string(), e.to_string()),
         },

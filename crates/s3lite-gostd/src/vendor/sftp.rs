@@ -341,7 +341,7 @@ pub fn IsEOF(err: &Error) -> bool {
 
 /// statusFromError maps a handler error to an SSH_FXP_STATUS code and message (pkg/sftp server.go statusFromError).
 pub fn statusFromError(err: &Error) -> (u32, String) {
-    let msg = match err.downcast_ref::<StatusError>() {
+    let msg = match s3lite_errkit::find::<_, StatusError>(&err) {
         Some(se) => se.msg.clone(),
         None => err.to_string(),
     };
@@ -351,7 +351,7 @@ pub fn statusFromError(err: &Error) -> (u32, String) {
     if IsEOF(err) {
         return (sshFxEOF, msg);
     }
-    match err.downcast_ref::<StatusError>() {
+    match s3lite_errkit::find::<_, StatusError>(&err) {
         Some(se) => (se.Code, msg),
         None => (sshFxFailure, msg),
     }

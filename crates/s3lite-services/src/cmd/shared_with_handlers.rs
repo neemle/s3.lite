@@ -239,8 +239,8 @@ pub fn configRetriableErrors(err: Option<&Error>) -> bool {
         logger::errors_Is_msg(err, &ErasureError::WriteQuorum.to_string()) ||
         logger::errors_Is_msg(err, &ErasureError::ReadQuorum.to_string()) ||
         logger::errors_Is_msg(err, "unexpected EOF") ||
-        err.downcast_ref::<InsufficientReadQuorum>().is_some() ||
-        err.downcast_ref::<InsufficientWriteQuorum>().is_some() ||
+        s3lite_errkit::find::<_, InsufficientReadQuorum>(&err).is_some() ||
+        s3lite_errkit::find::<_, InsufficientWriteQuorum>(&err).is_some() ||
         isErrObjectNotFound(err) ||
         isErrBucketNotFound(err) ||
         logger::errors_Is_msg(err, "i/o timeout") || // os.ErrDeadlineExceeded

@@ -243,7 +243,7 @@ pub fn toObjectErr(oerr: Error, params: &[&str]) -> Error {
         if params.len() >= 2 {
             apiErr.Object = decodeDirObject(params[1]);
         }
-        if let Some(v) = oerr.downcast_ref::<InsufficientReadQuorum>() {
+        if let Some(v) = s3lite_errkit::find::<_, InsufficientReadQuorum>(&oerr) {
             apiErr.Type = v.Type;
         }
         return Error::new(apiErr);

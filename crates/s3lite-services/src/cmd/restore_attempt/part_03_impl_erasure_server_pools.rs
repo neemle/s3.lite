@@ -32,7 +32,7 @@ impl erasureServerPools {
         let versionID = restoreVersionID(&target.VersionID);
         let owner = match z.takeRestoreOwner(ctx, bucket, object, &versionID, Some(newDynamicTimeout(restoreTakeoverWait, restoreTakeoverWait))).await {
             Err(err) => {
-                if err.downcast_ref::<OperationTimedOut>().is_some() && !ctx.is_cancelled() {
+                if s3lite_errkit::find::<_, OperationTimedOut>(&err).is_some() && !ctx.is_cancelled() {
                     match z.restoreRunning(ctx, bucket, object, &versionID).await {
                         Err(rerr) => return Err(rerr),
                         Ok(true) => return Err(anyhow::Error::new(RestoreError::RestoreInProgress)),

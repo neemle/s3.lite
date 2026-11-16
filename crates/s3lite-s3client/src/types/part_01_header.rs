@@ -247,7 +247,7 @@ impl ErrorResponse {
 ///   ...
 pub fn ToErrorResponse(err: &anyhow::Error) -> ErrorResponse {
     for cause in err.chain() {
-        if let Some(e) = cause.downcast_ref::<ErrorResponse>() {
+        if let Some(e) = s3lite_errkit::find::<_, ErrorResponse>(&cause) {
             return e.clone();
         }
     }
@@ -259,7 +259,7 @@ pub fn ToErrorResponse(err: &anyhow::Error) -> ErrorResponse {
 /// indicate a downed host. Other timeouts still returns down.
 pub fn IsNetworkOrHostDown(err: &anyhow::Error, expectTimeouts: bool) -> bool {
     for cause in err.chain() {
-        if let Some(ioe) = cause.downcast_ref::<std::io::Error>() {
+        if let Some(ioe) = s3lite_errkit::find::<_, std::io::Error>(&cause) {
             use std::io::ErrorKind::*;
             match ioe.kind() {
                 ConnectionRefused | ConnectionReset | ConnectionAborted | NotConnected | BrokenPipe | AddrNotAvailable => return true,

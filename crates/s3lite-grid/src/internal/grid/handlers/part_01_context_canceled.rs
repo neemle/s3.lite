@@ -289,7 +289,7 @@ impl std::error::Error for RemoteErr {}
 // IsRemoteErr returns the value if the error is a RemoteErr.
 pub fn IsRemoteErr(err: &Error) -> Option<RemoteErr> {
     for e in err.chain() {
-        if let Some(r) = e.downcast_ref::<RemoteErr>() {
+        if let Some(r) = s3lite_errkit::find::<_, RemoteErr>(&e) {
             return Some(r.clone());
         }
     }

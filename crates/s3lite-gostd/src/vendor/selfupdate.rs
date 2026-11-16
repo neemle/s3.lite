@@ -220,7 +220,7 @@ impl std::error::Error for rollbackErr {}
 /// RollbackError takes an error value returned by Apply and returns the error, if any,
 /// that occurred when attempting to roll back from a failed update.
 pub fn RollbackError(err: &Error) -> Option<Error> {
-    match err.downcast_ref::<rollbackErr>() {
+    match s3lite_errkit::find::<_, rollbackErr>(&err) {
         Some(e) => Some(anyhow!("{}", e.rollbackErr)),
         None => None,
     }

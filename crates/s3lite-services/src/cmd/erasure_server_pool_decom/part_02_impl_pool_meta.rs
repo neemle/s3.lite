@@ -247,7 +247,7 @@ impl erasureServerPools {
         // (nothing is saved over it until an admin action writes pool state again), so it can be inspected.
         let mut degraded = false;
         if let Err(err) = meta.load(ctx, &self.serverPools[0], &self.serverPools).await {
-            if err.downcast_ref::<poolMetaCorrupt>().is_none() {
+            if s3lite_errkit::find::<_, poolMetaCorrupt>(&err).is_none() {
                 return Err(err);
             }
             decomLogIf(ctx, Some(&anyhow!("pool.bin is not usable, continuing without decommission state (the file is left untouched): {}", err)), &[]);

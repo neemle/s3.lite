@@ -188,7 +188,7 @@ impl objectAPIHandlers {
 
         // Proceed to creating a bucket.
         if let Err(err) = objectAPI.MakeBucket(&ctx, &bucket, opts.clone()).await {
-            if err.downcast_ref::<BucketExists>().is_some() {
+            if s3lite_errkit::find::<_, BucketExists>(&err).is_some() {
                 // Though bucket exists locally, we send the site-replication
                 // hook to ensure all sites have this bucket. If the hook
                 // succeeds, the client will still receive a bucket exists

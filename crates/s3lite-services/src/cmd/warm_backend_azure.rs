@@ -181,7 +181,7 @@ pub fn azureToObjectError(err: Option<anyhow::Error>, params: &[&str]) -> Option
         object = params[1];
     }
 
-    let azureErr = match err.downcast_ref::<azcore::ResponseError>() {
+    let azureErr = match s3lite_errkit::find::<_, azcore::ResponseError>(&err) {
         Some(e) => e,
         None => {
             // We don't interpret non Azure errors. As azure errors will

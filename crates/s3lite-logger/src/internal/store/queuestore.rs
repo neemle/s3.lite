@@ -20,7 +20,7 @@ pub const errLimitExceeded: &str = "the maximum store limit reached";
 
 // os.IsNotExist
 fn isNotExist(err: &Error) -> bool {
-    match err.downcast_ref::<std::io::Error>() {
+    match s3lite_errkit::find::<_, std::io::Error>(&err) {
         Some(e) => e.kind() == std::io::ErrorKind::NotFound,
         None => false,
     }

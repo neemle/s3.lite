@@ -423,7 +423,7 @@ impl KafkaWireClient {
                 Ok(r) => return Ok(r),
                 Err(e) => {
                     let s = e.to_string();
-                    let retriable = s.contains("leadership election") || s.contains("not the leader") || s.contains("does not exist") || e.downcast_ref::<std::io::Error>().is_some();
+                    let retriable = s.contains("leadership election") || s.contains("not the leader") || s.contains("does not exist") || s3lite_errkit::find::<_, std::io::Error>(&e).is_some();
                     last = Some(e);
                     if !retriable {
                         break;

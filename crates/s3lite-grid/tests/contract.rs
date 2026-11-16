@@ -102,7 +102,7 @@ async fn a_corrupt_request_payload_is_a_remote_error_and_the_node_keeps_serving(
     for junk in [&b""[..], &b"\xc1"[..], &b"\x81\xa4flag\x01"[..], &b"\xdd\xff\xff\xff\xff"[..]] {
         let err = conn.Request(Ctx::background(), handlerTest2, junk).await.unwrap_err();
         assert!(err.to_string().contains("MsgpPayload") || !err.to_string().is_empty(), "{}", err);
-        assert!(err.downcast_ref::<RemoteErr>().is_some(), "decode failures come back as RemoteErr: {:?}", err);
+        assert!(s3lite_errkit::find::<_, RemoteErr>(&err).is_some(), "decode failures come back as RemoteErr: {:?}", err);
     }
     let ok = msgp_handler().Call(Ctx::background(), Some(&*conn), MsgpPayload { flag: true }).await.unwrap();
     assert!(ok.flag);
@@ -208,7 +208,7 @@ async fn an_unregistered_handler_is_refused_by_the_remote_and_the_connection_sur
     // nobody registered StatVol on the remote: it answers with Go's text (the id's stringer name is part of it)
     let err = conn.Request(Ctx::background(), HandlerStatVol, b"x").await.unwrap_err();
     assert_eq!(err.to_string(), "Invalid Handler for type: StatVol");
-    assert!(err.downcast_ref::<RemoteErr>().is_some(), "{:?}", err);
+    assert!(s3lite_errkit::find::<_, RemoteErr>(&err).is_some(), "{:?}", err);
 
     // a stream needs the handler on the caller too (it takes its channel capacities from its own manager): refused
     // locally as an unknown handler, and (registered locally only) by the remote at connect or on the first response

@@ -61,7 +61,7 @@ async fn a_single_handler_panic_reaches_the_caller_with_its_message() {
     ] {
         let err = conn.Request(Ctx::background(), handlerTest, req).await.unwrap_err();
         assert_eq!(err.to_string(), want);
-        assert!(err.downcast_ref::<RemoteErr>().is_some(), "the panic travels as a RemoteErr: {:?}", err);
+        assert!(s3lite_errkit::find::<_, RemoteErr>(&err).is_some(), "the panic travels as a RemoteErr: {:?}", err);
         // the same connection answers the next call
         assert_eq!(conn.Request(Ctx::background(), handlerTest, b"fine").await.unwrap(), b"fine");
     }

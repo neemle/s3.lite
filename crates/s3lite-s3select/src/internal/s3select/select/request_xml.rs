@@ -24,7 +24,7 @@ fn unmarshalSelect(d: &mut Decoder, mut start: StartElement, out: &mut subS3Sele
         start.Name = Name { Space: String::new(), Local: "SelectRequest".to_string() };
     }
     match decodeSelectElement(d, &start, out) {
-        Err(err) if err.downcast_ref::<s3Error>().is_none() => Err(errMalformedXML(Some(err)).into()),
+        Err(err) if s3lite_errkit::find::<_, s3Error>(&err).is_none() => Err(errMalformedXML(Some(err)).into()),
         r => r,
     }
 }

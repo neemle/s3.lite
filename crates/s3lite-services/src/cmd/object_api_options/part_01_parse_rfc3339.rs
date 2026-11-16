@@ -130,7 +130,7 @@ pub async fn getAndValidateAttributesOpts(ctx: &Ctx, w: &mut dyn xhttp::Response
         match getOpts(ctx, r, bucket, object).await {
             Ok(o) => opts = o,
             Err(err) => {
-                if let Some(vErr) = err.downcast_ref::<InvalidVersionID>() {
+                if let Some(vErr) = s3lite_errkit::find::<_, InvalidVersionID>(&err) {
                     apiErr = toAPIError(ctx, &err);
                     argumentName = "versionId".to_lowercase();
                     argumentValue = vErr.VersionID.clone();

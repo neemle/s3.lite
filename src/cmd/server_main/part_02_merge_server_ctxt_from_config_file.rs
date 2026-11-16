@@ -240,10 +240,10 @@ pub fn initAllSubsystems(ctx: Ctx) {
 
 
 pub fn fatalServerConfigError(err: &Error) -> bool {
-    if err.downcast_ref::<config::Err>().is_some() {
+    if s3lite_errkit::find::<_, config::Err>(&err).is_some() {
         return true;
     }
-    err.downcast_ref::<notify::LegacyDatabaseTargetError>().is_some()
+    s3lite_errkit::find::<_, notify::LegacyDatabaseTargetError>(&err).is_some()
 }
 
 
@@ -301,7 +301,7 @@ pub async fn initConfigSubsystem(ctx: Ctx, newObject: Arc<dyn ObjectLayer>) -> R
     if let Err(err) = cfgSys.Init(Some(&*newObject)).await {
         // Do not use fatalServerConfigError here: existing config.Err values
         // retain the historical log-and-continue behavior at this boundary.
-        let isMigrationErr = err.downcast_ref::<notify::LegacyDatabaseTargetError>().is_some();
+        let isMigrationErr = s3lite_errkit::find::<_, notify::LegacyDatabaseTargetError>(&err).is_some();
         if configRetriableErrors(Some(&err)) || isMigrationErr {
             return Err(err.context("Unable to initialize config system"));
         }

@@ -109,11 +109,11 @@ impl fmt::Display for HostnameError {
 impl std::error::Error for HostnameError {}
 
 pub fn is_UnknownAuthorityError(err: &anyhow::Error) -> bool {
-    err.downcast_ref::<UnknownAuthorityError>().is_some()
+    s3lite_errkit::find::<_, UnknownAuthorityError>(&err).is_some()
 }
 
 pub fn is_CertificateInvalidError(err: &anyhow::Error) -> bool {
-    err.downcast_ref::<CertificateInvalidError>().is_some()
+    s3lite_errkit::find::<_, CertificateInvalidError>(&err).is_some()
 }
 
 // ---------------------------------------------------------------------------------------------

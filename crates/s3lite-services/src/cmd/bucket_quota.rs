@@ -75,7 +75,7 @@ impl BucketQuotaSys {
             Err(e) => (DataUsageInfo::default(), Some(e)),
         };
         if let Some(err) = &err {
-            if !s3lite_ctx::is_deadline_exceeded(err) && err.downcast_ref::<OperationTimedOut>().is_none() {
+            if !s3lite_ctx::is_deadline_exceeded(err) && s3lite_errkit::find::<_, OperationTimedOut>(&err).is_none() {
                 if dui.BucketsUsage.len() > 0 {
                     internalLogOnceIf(&GlobalContext, anyhow!("unable to retrieve usage information for bucket: {}, relying on older value cached in-memory: err({})", bucket, err), &("bucket-usage-cache-".to_string() + bucket), &[]);
                 } else {

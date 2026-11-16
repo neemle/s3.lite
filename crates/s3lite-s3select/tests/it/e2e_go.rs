@@ -138,7 +138,7 @@ async fn run(object: Vec<u8>, req: &[u8]) -> Value {
             return match AsSelectError(&e) {
                 Some((code, msg, status)) => err_result(status, &code, &msg),
                 // toAPIError: an *xml.SyntaxError is MalformedXML, any other error InternalError with its text
-                None if e.downcast_ref::<s3lite_gostd::vendor::xml::SyntaxError>().is_some() => err_result(
+                None if s3lite_errkit::find::<_, s3lite_gostd::vendor::xml::SyntaxError>(&e).is_some() => err_result(
                     400,
                     "MalformedXML",
                     &format!("The XML you provided was not well-formed or did not validate against our published schema. ({})", e),
@@ -166,7 +166,7 @@ async fn run(object: Vec<u8>, req: &[u8]) -> Value {
     let r = sel.Evaluate(w).await;
     let _ = sel.Close();
     if let Err(e) = r {
-        assert!(e.downcast_ref::<GoPanic>().is_some());
+        assert!(s3lite_errkit::find::<_, GoPanic>(&e).is_some());
         return err_result(500, "InternalError", "We encountered an internal error, please try again.");
     }
     let body = out.lock().clone();

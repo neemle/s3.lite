@@ -118,7 +118,7 @@ pub mod kes {
     /// IsConnError reports whether err is (or wraps) a connection error and returns it.
     pub fn IsConnError(err: &anyhow::Error) -> Option<ConnError> {
         for cause in err.chain() {
-            if let Some(c) = cause.downcast_ref::<ConnError>() {
+            if let Some(c) = s3lite_errkit::find::<_, ConnError>(&cause) {
                 return Some(c.clone());
             }
         }

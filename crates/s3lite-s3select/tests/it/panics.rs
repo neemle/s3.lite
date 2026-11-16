@@ -67,7 +67,7 @@ fn the_sql_parser_rejects_garbage_without_panicking() {
 
 fn parse_error(q: &str) -> Option<(String, String)> {
     let e = sql::ParseSelectStatement(q).err()?;
-    let s = e.downcast_ref::<sql::s3Error>()?;
+    let s = s3lite_errkit::find::<_, sql::s3Error>(&e)?;
     Some((s.ErrorCode(), s.ErrorMessage()))
 }
 

@@ -129,15 +129,15 @@ impl DataUsageCacheIO for dataUsageCache {
                 let mut r = match r {
                     Ok(r) => r,
                     Err(err) => {
-                        if err.downcast_ref::<ObjectNotFound>().is_some() || err.downcast_ref::<BucketNotFound>().is_some() {
+                        if s3lite_errkit::find::<_, ObjectNotFound>(&err).is_some() || s3lite_errkit::find::<_, BucketNotFound>(&err).is_some() {
                             let r = store.GetObjectNInfo(&ctx, dataUsageBucket, name, None, s3lite_gostd::vendor::net_http::Header::new(), ObjectOptions { NoLock: true, ..Default::default() }).await;
                             let mut r = match r {
                                 Ok(r) => r,
                                 Err(err) => {
-                                    if err.downcast_ref::<ObjectNotFound>().is_some() || err.downcast_ref::<BucketNotFound>().is_some() {
+                                    if s3lite_errkit::find::<_, ObjectNotFound>(&err).is_some() || s3lite_errkit::find::<_, BucketNotFound>(&err).is_some() {
                                         return Ok(false);
                                     }
-                                    if err.downcast_ref::<InsufficientReadQuorum>().is_some() || err.downcast_ref::<StorageError>().is_some() {
+                                    if s3lite_errkit::find::<_, InsufficientReadQuorum>(&err).is_some() || s3lite_errkit::find::<_, StorageError>(&err).is_some() {
                                         return Ok(true);
                                     }
                                     return Err(err);
@@ -148,7 +148,7 @@ impl DataUsageCacheIO for dataUsageCache {
                             let _ = r.Close(); // Go ignores the returned error
                             return Ok(err.is_err());
                         }
-                        if err.downcast_ref::<InsufficientReadQuorum>().is_some() || err.downcast_ref::<StorageError>().is_some() {
+                        if s3lite_errkit::find::<_, InsufficientReadQuorum>(&err).is_some() || s3lite_errkit::find::<_, StorageError>(&err).is_some() {
                             return Ok(true);
                         }
                         return Err(err);

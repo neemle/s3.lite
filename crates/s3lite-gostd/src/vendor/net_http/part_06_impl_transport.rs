@@ -224,7 +224,7 @@ impl Client {
                 match cr(&nreq, &via) {
                     Ok(()) => {}
                     Err(e) => {
-                        if e.downcast_ref::<ProtocolError>().map(|p| p.Is(&ErrUseLastResponse)).unwrap_or(false) {
+                        if s3lite_errkit::find::<_, ProtocolError>(&e).map(|p| p.Is(&ErrUseLastResponse)).unwrap_or(false) {
                             return Ok(resp);
                         }
                         return Err(e);

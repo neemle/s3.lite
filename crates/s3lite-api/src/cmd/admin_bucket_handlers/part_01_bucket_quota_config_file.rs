@@ -258,7 +258,7 @@ impl adminAPIHandlers {
             return;
         }
         if let Err(e) = globalBucketTargetSys.SetTarget(&ctx, &bucket, &mut target, update).await {
-            if e.downcast_ref::<RemoteTargetConnectionErr>().is_some() {
+            if s3lite_errkit::find::<_, RemoteTargetConnectionErr>(&e).is_some() {
                 writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErrWithErr(ErrReplicationRemoteConnectionError, Some(&e)), &r.URL);
             } else {
                 writeErrorResponseJSON(&ctx, w, toAPIError(&ctx, e), &r.URL);

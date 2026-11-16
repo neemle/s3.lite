@@ -180,7 +180,7 @@ async fn commands_make_remove_and_refuse() {
         assert!(!e.to_string().is_empty(), "{m}");
     }
     let bogus = h.FileCmd.Filecmd(&req("Bogus", "/x", 0)).await.unwrap_err();
-    assert!(bogus.downcast_ref::<NotImplemented>().is_some(), "an unknown method is NotImplemented, got {bogus}");
+    assert!(s3lite_errkit::find::<_, NotImplemented>(&bogus).is_some(), "an unknown method is NotImplemented, got {bogus}");
     assert_eq!(h.FileCmd.Filecmd(&req("Rmdir", "/", 0)).await.unwrap_err().to_string(), "deleting all buckets not allowed");
     assert_eq!(h.FileCmd.Filecmd(&req("Remove", "/", 0)).await.unwrap_err().to_string(), "bucket name cannot be empty");
     assert_eq!(h.FileCmd.Filecmd(&req("Mkdir", "/", 0)).await.unwrap_err().to_string(), "bucket name cannot be empty");

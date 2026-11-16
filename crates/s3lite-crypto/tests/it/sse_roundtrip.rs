@@ -36,7 +36,7 @@ async fn sse_s3_unseal_is_bound_to_bucket_and_object() {
     let (_, md) = seal_s3(&k, "bucket", "object").await;
     for (b, o) in [("bucket", "other"), ("other", "object")] {
         let err = S3.UnsealObjectKey(Some(&k), &md, b, o).await.err_of();
-        assert!(err.downcast_ref::<kms::Error>().is_some(), "{b}/{o}: {}", text(&err));
+        assert!(s3lite_errkit::find::<_, kms::Error>(&err).is_some(), "{b}/{o}: {}", text(&err));
     }
 }
 
@@ -47,10 +47,10 @@ async fn sse_s3_without_a_kms_or_with_foreign_keys_fails_cleanly() {
     assert!(text(&S3.UnsealObjectKey(None, &md, "b", "o").await.err_of()).contains("KMS not configured"));
     let other = kms::NewBuiltin("my-key", &[8u8; 32]).unwrap();
     let err = S3.UnsealObjectKey(Some(&other), &md, "b", "o").await.err_of();
-    assert_eq!(err.downcast_ref::<kms::Error>(), Some(&kms::ErrDecrypt));
+    assert_eq!(s3lite_errkit::find::<_, kms::Error>(&err), Some(&kms::ErrDecrypt));
     let renamed = kms::NewBuiltin("other-key", &[7u8; 32]).unwrap();
     let err = S3.UnsealObjectKey(Some(&renamed), &md, "b", "o").await.err_of();
-    assert_eq!(err.downcast_ref::<kms::Error>(), Some(&kms::ErrKeyNotFound));
+    assert_eq!(s3lite_errkit::find::<_, kms::Error>(&err), Some(&kms::ErrKeyNotFound));
 }
 
 #[tokio::test]
@@ -82,7 +82,7 @@ async fn sse_kms_round_trip_binds_the_user_context() {
     let mut tampered = md.clone();
     tampered.insert(MetaContext.into(), b64(br#"{"project":"y"}"#));
     let err = S3KMS.UnsealObjectKey(Some(&k), &tampered, "bucket", "object").await.err_of();
-    assert_eq!(err.downcast_ref::<kms::Error>(), Some(&kms::ErrDecrypt));
+    assert_eq!(s3lite_errkit::find::<_, kms::Error>(&err), Some(&kms::ErrDecrypt));
 }
 
 #[test]

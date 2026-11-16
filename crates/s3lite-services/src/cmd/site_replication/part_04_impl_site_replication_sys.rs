@@ -36,8 +36,8 @@ impl SiteReplicationSys {
 
         if let Err(err) = objAPI.MakeBucket(&GlobalContext, bucket, opts.clone()).await {
             // Check if this is a bucket exists error.
-            let ok1 = err.downcast_ref::<BucketExists>().is_some();
-            let ok2 = err.downcast_ref::<BucketAlreadyExists>().is_some();
+            let ok1 = s3lite_errkit::find::<_, BucketExists>(&err).is_some();
+            let ok2 = s3lite_errkit::find::<_, BucketAlreadyExists>(&err).is_some();
             if !ok1 && !ok2 {
                 return Err(wrapSRErr(self.annotateErr(makeBucketWithVersion, Err(err)).unwrap_err()).into());
             }
@@ -101,7 +101,7 @@ impl SiteReplicationSys {
             let replicationConfigS = match globalBucketMetadataSys.GetReplicationConfig(&GlobalContext, bucket).await {
                 Ok((c, _)) => Some(c),
                 Err(err) => {
-                    let ok = err.downcast_ref::<BucketReplicationConfigNotFound>().is_some();
+                    let ok = s3lite_errkit::find::<_, BucketReplicationConfigNotFound>(&err).is_some();
                     if !ok {
                         return Err(err);
                     }

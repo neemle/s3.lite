@@ -130,7 +130,7 @@ impl batchJobAuthzError {
 }
 
 pub fn isBatchJobAuthzError(err: &Error) -> bool {
-    err.chain().any(|e| e.downcast_ref::<batchJobAuthzError>().is_some())
+    err.chain().any(|e| s3lite_errkit::find::<_, batchJobAuthzError>(&e).is_some())
 }
 
 pub static errBatchJobResubmit: Lazy<batchJobAuthzError> = Lazy::new(|| batchJobAuthzError { reason: "the batch job does not record who submitted it; submit it again".to_string() });

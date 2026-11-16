@@ -77,7 +77,7 @@ impl std::fmt::Display for PreConditionFailed {
 impl std::error::Error for PreConditionFailed {}
 
 pub fn isErrPreconditionFailed(err: &Error) -> bool {
-    err.downcast_ref::<PreConditionFailed>().is_some()
+    s3lite_errkit::find::<_, PreConditionFailed>(&err).is_some()
 }
 
 // isErrMethodNotAllowed - Check if error type is MethodNotAllowed.
@@ -89,7 +89,7 @@ pub fn isErrInvalidRange(err: &Error) -> bool {
     if s3lite_errkit::has(err, &RequestError::InvalidRange) {
         return true;
     }
-    err.downcast_ref::<InvalidRange>().is_some()
+    s3lite_errkit::find::<_, InvalidRange>(&err).is_some()
 }
 
 // ReplicationPermissionCheck - Check if error type is ReplicationPermissionCheck.
@@ -107,7 +107,7 @@ impl std::fmt::Display for ReplicationPermissionCheck {
 impl std::error::Error for ReplicationPermissionCheck {}
 
 pub fn isReplicationPermissionCheck(err: &Error) -> bool {
-    err.downcast_ref::<ReplicationPermissionCheck>().is_some()
+    s3lite_errkit::find::<_, ReplicationPermissionCheck>(&err).is_some()
 }
 
 // DataMovementOverwriteErr - captures the error when a data movement activity

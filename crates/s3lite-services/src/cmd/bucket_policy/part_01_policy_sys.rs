@@ -49,7 +49,7 @@ impl PolicySys {
             }
             Err(err) => {
                 // Log unhandled errors.
-                if err.downcast_ref::<BucketPolicyNotFound>().is_none() {
+                if s3lite_errkit::find::<_, BucketPolicyNotFound>(&err).is_none() {
                     internalLogIf(&GlobalContext, err, &[logger::WarningKind]);
                 }
 

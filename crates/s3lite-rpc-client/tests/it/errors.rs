@@ -28,7 +28,7 @@ fn every_storage_error_text_maps_back_to_its_variant() {
         } else {
             *want
         };
-        assert_eq!(got.downcast_ref::<StorageError>(), Some(&expect), "text of {want:?}");
+        assert_eq!(s3lite_errkit::find::<_, StorageError>(&got), Some(&expect), "text of {want:?}");
     }
 }
 
@@ -36,11 +36,11 @@ fn every_storage_error_text_maps_back_to_its_variant() {
 fn the_other_layers_sentinels_that_a_storage_peer_answers_with_keep_their_type() {
     for want in PeerError::ALL {
         let got = toStorageErr(plain(&want.to_string()));
-        assert_eq!(got.downcast_ref::<PeerError>(), Some(want), "text of {want:?}");
+        assert_eq!(s3lite_errkit::find::<_, PeerError>(&got), Some(want), "text of {want:?}");
     }
     for want in AuthTokenError::ALL {
         let got = toStorageErr(plain(&want.to_string()));
-        assert_eq!(got.downcast_ref::<AuthTokenError>(), Some(want), "text of {want:?}");
+        assert_eq!(s3lite_errkit::find::<_, AuthTokenError>(&got), Some(want), "text of {want:?}");
     }
 }
 
@@ -48,14 +48,14 @@ fn the_other_layers_sentinels_that_a_storage_peer_answers_with_keep_their_type()
 fn transport_failures_become_a_missing_drive() {
     let refused = toStorageErr(refused());
     assert_eq!(
-        refused.downcast_ref::<StorageError>(),
+        s3lite_errkit::find::<_, StorageError>(&refused),
         Some(&StorageError::DiskNotFound)
     );
     let down = toStorageErr(plain(&grid::errDisconnected().to_string()));
-    assert_eq!(down.downcast_ref::<StorageError>(), Some(&StorageError::DiskNotFound));
+    assert_eq!(s3lite_errkit::find::<_, StorageError>(&down), Some(&StorageError::DiskNotFound));
     let unknown_handler = toStorageErr(plain(&grid::MuxProtoError::UnknownHandler.to_string()));
     assert_eq!(
-        unknown_handler.downcast_ref::<StorageError>(),
+        s3lite_errkit::find::<_, StorageError>(&unknown_handler),
         Some(&StorageError::InconsistentDisk)
     );
 }
@@ -73,7 +73,7 @@ fn eof_texts_become_an_unexpected_eof_io_error() {
 #[test]
 fn unknown_texts_are_returned_unchanged() {
     let err = toStorageErr(plain("some other peer failure"));
-    assert!(err.downcast_ref::<StorageError>().is_none());
+    assert!(s3lite_errkit::find::<_, StorageError>(&err).is_none());
     assert_eq!(err.to_string(), "some other peer failure");
 }
 

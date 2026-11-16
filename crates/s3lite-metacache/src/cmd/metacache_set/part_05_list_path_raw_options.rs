@@ -86,7 +86,7 @@ pub(super) async fn listPathRaw_inner(ctx: &Ctx, mut opts: listPathRawOptions) -
     // fallback (closure in Go)
     fn fallback(fds: &Arc<std::sync::Mutex<Vec<Option<Arc<dyn StorageAPI>>>>>, err: &Option<Error>) -> Option<Arc<dyn StorageAPI>> {
         if let Some(err) = err {
-            if err.downcast_ref::<StorageError>().is_some() {
+            if s3lite_errkit::find::<_, StorageError>(&err).is_some() {
                 // Attempt to grab a fallback disk
                 let mut g = fds.lock().unwrap();
                 if g.len() == 0 {

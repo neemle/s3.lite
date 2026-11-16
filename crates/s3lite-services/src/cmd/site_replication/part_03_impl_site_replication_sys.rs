@@ -142,13 +142,13 @@ pub(super) fn errors_Unwrap(e: Result<()>) -> Result<()> {
     match e {
         Ok(()) => Ok(()),
         Err(e) => {
-            if let Some(ce) = e.downcast_ref::<concErr>() {
+            if let Some(ce) = s3lite_errkit::find::<_, concErr>(&e) {
                 return match &ce.summaryErr {
                     None => Ok(()),
                     Some(s) => Err(anyhow!("{}", s)),
                 };
             }
-            if let Some(sr) = e.downcast_ref::<SRError>() {
+            if let Some(sr) = s3lite_errkit::find::<_, SRError>(&e) {
                 return match &sr.Cause {
                     None => Ok(()),
                     Some(s) => Err(anyhow!("{}", s)),

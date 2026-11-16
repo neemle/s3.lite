@@ -94,7 +94,7 @@ pub fn ilmExpiryNotDone(err: Option<&Error>) -> (String, bool) {
     } else if s3lite_errkit::has(err, &LifecycleError::LifecycleNotApplicable) {
         return (ilmIncompleteNotApplicable.to_string(), true);
     }
-    if err.downcast_ref::<ObjectLocked>().is_some() {
+    if s3lite_errkit::find::<_, ObjectLocked>(&err).is_some() {
         return (ilmIncompleteLocked.to_string(), true);
     }
     if isErrReadQuorum(err) || isErrWriteQuorum(err) {

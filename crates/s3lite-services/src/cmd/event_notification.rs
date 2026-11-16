@@ -62,7 +62,7 @@ impl EventNotifier {
         config.SetRegion(&region);
         if let Err(err) = config.Validate(&region, &globalEventNotifier.targetList) {
             // TODO(port): err.(*event.ErrARNNotFound) type assertion
-            if err.downcast_ref::<event::ErrARNNotFound>().is_none() {
+            if s3lite_errkit::find::<_, event::ErrARNNotFound>(&err).is_none() {
                 internalLogIf(&GlobalContext, &err, &[]);
             }
         }

@@ -102,7 +102,7 @@ async fn kes_client_against_mock() {
     c.CreateKey("my-key").await.expect("create");
     c.CreateKey("my-key-2").await.expect("create 2");
     let dup = c.CreateKey("my-key").await.expect_err("duplicate");
-    assert_eq!(dup.downcast_ref::<kes::Error>().unwrap().message, kes::ErrKeyExists.message);
+    assert_eq!(s3lite_errkit::find::<_, kes::Error>(&dup).unwrap().message, kes::ErrKeyExists.message);
 
     let (names, next) = c.ListKeys("my-", 1).await.unwrap();
     assert_eq!(names, vec!["my-key".to_string()]);
@@ -114,9 +114,9 @@ async fn kes_client_against_mock() {
     assert_eq!(dek.Plaintext, vec![7u8; 32]);
     assert_eq!(c.Decrypt("my-key", &dek.Ciphertext, b"ctx").await.unwrap(), dek.Plaintext);
     let bad = c.Decrypt("my-key", &dek.Ciphertext, b"other").await.expect_err("wrong context");
-    assert_eq!(bad.downcast_ref::<kes::Error>().unwrap().message, kes::ErrDecrypt.message);
+    assert_eq!(s3lite_errkit::find::<_, kes::Error>(&bad).unwrap().message, kes::ErrDecrypt.message);
     let missing = c.GenerateKey("nope", b"").await.expect_err("missing key");
-    let e = missing.downcast_ref::<kes::Error>().unwrap();
+    let e = s3lite_errkit::find::<_, kes::Error>(&missing).unwrap();
     assert_eq!((e.status, e.message.as_ref()), (404, kes::ErrKeyNotFound.message.as_ref()));
 
     // connection failure surfaces as ConnError

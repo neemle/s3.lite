@@ -21,7 +21,7 @@ impl std::error::Error for InvalidMediaParameter {}
 pub const ErrInvalidMediaParameter: InvalidMediaParameter = InvalidMediaParameter;
 
 pub fn is_ErrInvalidMediaParameter(err: &anyhow::Error) -> bool {
-    err.downcast_ref::<InvalidMediaParameter>().is_some()
+    s3lite_errkit::find::<_, InvalidMediaParameter>(&err).is_some()
 }
 
 pub(super) fn isTSpecial(c: char) -> bool {

@@ -186,7 +186,7 @@ impl objectAPIHandlers {
                 let res = getReplicationConfig(&ctx, &bucket).await;
                 match res {
                     Err(err) => {
-                        if err.downcast_ref::<BucketReplicationConfigNotFound>().is_none() {
+                        if s3lite_errkit::find::<_, BucketReplicationConfigNotFound>(&err).is_none() {
                             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrMethodNotAllowed), &r.URL);
                             return;
                         }
@@ -215,7 +215,7 @@ impl objectAPIHandlers {
             SRDeleteOp: getSRBucketDeleteOp(globalSiteReplicationSys.isEnabled()),
             ..Default::default()
         }).await {
-            let isBucketNotEmpty = err.downcast_ref::<BucketNotEmpty>().is_some();
+            let isBucketNotEmpty = s3lite_errkit::find::<_, BucketNotEmpty>(&err).is_some();
             let mut apiErr = toAPIError(&ctx, err);
             if isBucketNotEmpty {
                 if globalBucketVersioningSys.Enabled(&bucket).await || globalBucketVersioningSys.Suspended(&bucket).await {
@@ -303,7 +303,7 @@ impl objectAPIHandlers {
 
         // Deny object locking configuration settings on existing buckets without object lock enabled.
         if let Err(err) = globalBucketMetadataSys.GetObjectLockConfig(&bucket).await {
-            if err.downcast_ref::<BucketObjectLockConfigNotFound>().is_some() {
+            if s3lite_errkit::find::<_, BucketObjectLockConfigNotFound>(&err).is_some() {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrObjectLockConfigurationNotAllowed), &r.URL);
             } else {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);

@@ -154,7 +154,7 @@ async fn put_file_stores_the_stream_and_refuses_append() {
     assert_eq!(f.stub.get(&b, "up.txt").as_deref(), Some(&body[..]));
 
     let append = d.PutFile(&c, &format!("/{b}/up.txt"), Box::new(std::io::Cursor::new(vec![1u8])), 5).await.unwrap_err();
-    assert!(append.downcast_ref::<NotImplemented>().is_some(), "an append is NotImplemented, got {append}");
+    assert!(s3lite_errkit::find::<_, NotImplemented>(&append).is_some(), "an append is NotImplemented, got {append}");
     assert_eq!(f.stub.get(&b, "up.txt").as_deref(), Some(&body[..]), "an append is refused before anything is sent");
 
     let nobucket = d.PutFile(&c, "/", Box::new(std::io::Cursor::new(vec![])), -1).await.expect_err("no bucket");
@@ -183,7 +183,7 @@ async fn delete_make_and_rename() {
     assert!(f.stub.get(&b, "photos/x.jpg").is_none() && f.stub.get(&b, "photos/y.jpg").is_none());
 
     let rename = d.Rename(&c, &format!("/{b}/a"), &format!("/{b}/b")).await.unwrap_err();
-    assert!(rename.downcast_ref::<NotImplemented>().is_some(), "rename is NotImplemented, got {rename}");
+    assert!(s3lite_errkit::find::<_, NotImplemented>(&rename).is_some(), "rename is NotImplemented, got {rename}");
     // Go parity, pinned: the error carries no text, so an FTP client sees an empty reason
     assert_eq!(rename.to_string(), "");
 

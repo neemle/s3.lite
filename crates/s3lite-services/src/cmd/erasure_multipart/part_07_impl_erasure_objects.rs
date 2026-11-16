@@ -43,7 +43,7 @@ impl erasureObjects {
             Ok(_) => Ok(true),
             Err(err) => {
                 let err = toObjectErr(err, &[bucket, object, uploadID]);
-                if err.downcast_ref::<InvalidUploadID>().is_some() {
+                if s3lite_errkit::find::<_, InvalidUploadID>(&err).is_some() {
                     Ok(false)
                 } else {
                     Err(err)

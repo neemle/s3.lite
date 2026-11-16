@@ -235,7 +235,7 @@ pub async fn getNSLocks(ctx: &Ctx, locks: Vec<nsLockRequest<'_>>, timeout: &dyna
             let mut lkctx = match res {
                 Ok(lkctx) => lkctx,
                 Err(e) => {
-                    if hs.len() > 0 && l.atomic && e.downcast_ref::<OperationTimedOut>().is_some() {
+                    if hs.len() > 0 && l.atomic && s3lite_errkit::find::<_, OperationTimedOut>(&e).is_some() {
                         blocked = k as i64;
                         nsLocksEvent("bounded-timeout", k);
                     }
@@ -262,7 +262,7 @@ pub async fn getNSLocks(ctx: &Ctx, locks: Vec<nsLockRequest<'_>>, timeout: &dyna
         release(hs);
         // A lost lease cancels the context of a later wait; only the
         // request's own context ends the attempts.
-        if ctx_Err(ctx).is_some() || (e.downcast_ref::<OperationTimedOut>().is_none() && !s3lite_ctx::is_canceled(&e)) {
+        if ctx_Err(ctx).is_some() || (s3lite_errkit::find::<_, OperationTimedOut>(&e).is_none() && !s3lite_ctx::is_canceled(&e)) {
             return Err(e);
         }
         if blocked >= 0 {
@@ -290,7 +290,7 @@ pub async fn getNSLocks(ctx: &Ctx, locks: Vec<nsLockRequest<'_>>, timeout: &dyna
                     if ctx_Err(ctx).is_some() {
                         return Err(failed());
                     }
-                    if e.downcast_ref::<OperationTimedOut>().is_some() {
+                    if s3lite_errkit::find::<_, OperationTimedOut>(&e).is_some() {
                         timeout.LogFailure();
                     }
                     return Err(e);

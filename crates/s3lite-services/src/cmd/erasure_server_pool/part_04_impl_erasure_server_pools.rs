@@ -196,7 +196,7 @@ impl erasureServerPools {
     pub(super) async fn MakeBucket_locked(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
         let objAPI: Arc<dyn ObjectLayer> = self.arc();
         if let Err(err) = self.s3Peer.MakeBucket(ctx, bucket, opts.clone()).await {
-            if err.downcast_ref::<BucketExists>().is_none() {
+            if s3lite_errkit::find::<_, BucketExists>(&err).is_none() {
                 // Delete created buckets, ignoring errors.
                 let _ = self.DeleteBucket(&Ctx::background(), bucket, DeleteBucketOptions {
                     NoLock: true,

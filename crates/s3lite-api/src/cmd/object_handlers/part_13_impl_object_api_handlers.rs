@@ -164,7 +164,7 @@ impl objectAPIHandlers {
                         writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrObjectRestoreAlreadyInProgress), &r.URL);
                         return;
                     }
-                    if err.downcast_ref::<InvalidObjectState>().is_some() || s3lite_errkit::find::<_, MethodNotAllowed>(&err).is_some() {
+                    if s3lite_errkit::find::<_, InvalidObjectState>(&err).is_some() || s3lite_errkit::find::<_, MethodNotAllowed>(&err).is_some() {
                         writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrInvalidObjectState), &r.URL);
                         return;
                     }
@@ -266,7 +266,7 @@ impl objectAPIHandlers {
                     }
                 };
                 if let Err(err) = sel.Open(Box::new(objectRSC)) {
-                    if let Some(serr) = err.downcast_ref::<s3select::s3Error>() {
+                    if let Some(serr) = s3lite_errkit::find::<_, s3select::s3Error>(&err) {
                         let encodedErrorResponse = encodeResponse(&APIErrorResponse {
                             Code: serr.ErrorCode(),
                             Message: serr.ErrorMessage(),

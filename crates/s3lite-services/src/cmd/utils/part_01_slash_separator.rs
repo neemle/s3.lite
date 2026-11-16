@@ -146,7 +146,7 @@ pub fn ErrorRespToObjectError(err: impl crate::vendor::errors::IntoOwnedErr, par
         return Error::new(BackendDown { Err: err.to_string() });
     }
 
-    let srvErr = match err.downcast_ref::<s3c::ErrorResponse>() {
+    let srvErr = match s3lite_errkit::find::<_, s3c::ErrorResponse>(&err) {
         Some(e) => e.clone(),
         None => {
             // We don't interpret non s3.lite errors. As s3.lite errors will

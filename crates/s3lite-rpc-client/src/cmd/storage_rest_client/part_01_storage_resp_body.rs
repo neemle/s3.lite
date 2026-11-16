@@ -88,7 +88,7 @@ pub fn isNetworkError(err: Option<&anyhow::Error>) -> bool {
         Some(e) => e,
     };
 
-    if let Some(nerr) = err.downcast_ref::<rest::NetworkError>() {
+    if let Some(nerr) = s3lite_errkit::find::<_, rest::NetworkError>(&err) {
         let down = xnet::IsNetworkOrHostDown(&nerr.Err, false);
         if down {
             return true;

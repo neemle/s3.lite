@@ -271,7 +271,7 @@ impl adminAPIHandlers {
             return;
         }
         if let Err(err) = validateConfig(&ctx, &cfg, &subSys).await {
-            if let Some(validationErr) = err.downcast_ref::<ldap::Validation>() {
+            if let Some(validationErr) = s3lite_errkit::find::<_, ldap::Validation>(&err) {
                 // If we got an LDAP validation error, we need to send appropriate
                 // error message back to client (likely mc).
                 writeCustomErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrAdminConfigLDAPValidation),

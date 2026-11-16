@@ -267,5 +267,5 @@ pub(super) fn time_IsZero(t: &Timestamp) -> bool {
 
 // errors.Is(err, os.ErrNotExist)
 pub(super) fn os_ErrNotExist_Is(err: &Error) -> bool {
-    err.downcast_ref::<std::io::Error>().map(|e| e.kind() == std::io::ErrorKind::NotFound).unwrap_or(false)
+    s3lite_errkit::find::<_, std::io::Error>(&err).map(|e| e.kind() == std::io::ErrorKind::NotFound).unwrap_or(false)
 }

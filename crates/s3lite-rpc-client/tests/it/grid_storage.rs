@@ -26,7 +26,7 @@ async fn pair() -> (TestGrid, storageRESTClient) {
 }
 
 fn has(err: &anyhow::Error, want: &StorageError) -> bool {
-    err.downcast_ref::<StorageError>() == Some(want)
+    s3lite_errkit::find::<_, StorageError>(&err) == Some(want)
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -89,7 +89,7 @@ async fn a_peer_without_the_handler_answers_invalid_handler_and_stays_untyped() 
     // The grid server names the missing sub-route handler; only the whole-connection "unknown mux handler" text is
     // mapped to InconsistentDisk (see errors.rs), this one is passed through as the caller's error.
     assert!(err.to_string().contains("Invalid Handler for type"), "{err}");
-    assert!(err.downcast_ref::<StorageError>().is_none(), "{err:?}");
+    assert!(s3lite_errkit::find::<_, StorageError>(&err).is_none(), "{err:?}");
     g.Cleanup();
 }
 

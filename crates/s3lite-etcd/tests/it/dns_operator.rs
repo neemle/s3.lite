@@ -87,7 +87,7 @@ async fn a_conflict_answer_is_a_bucket_conflict_with_the_server_text() {
     wh.set_reply(409, "bucket exists elsewhere");
     let s = dns::NewOperatorDNS(&wh.endpoint, vec![]).unwrap();
     let err = s.Put("b").await.unwrap_err();
-    assert!(err.downcast_ref::<ErrBucketConflict>().is_some());
+    assert!(s3lite_errkit::find::<_, ErrBucketConflict>(&err).is_some());
     assert_eq!(err.to_string(), "b bucket conflict error: bucket exists elsewhere");
 }
 
@@ -97,7 +97,7 @@ async fn an_invalid_bucket_name_answer_is_classified() {
     wh.set_reply(400, "invalid bucket name");
     let s = dns::NewOperatorDNS(&wh.endpoint, vec![]).unwrap();
     let err = s.Put("B!").await.unwrap_err();
-    assert!(err.downcast_ref::<ErrInvalidBucketName>().is_some(), "{err}");
+    assert!(s3lite_errkit::find::<_, ErrInvalidBucketName>(&err).is_some(), "{err}");
 }
 
 #[tokio::test]
@@ -106,7 +106,7 @@ async fn any_other_failure_status_is_a_dns_error_with_status_and_body() {
     wh.set_reply(500, "kaput");
     let s = dns::NewOperatorDNS(&wh.endpoint, vec![]).unwrap();
     let err = s.Put("b").await.unwrap_err();
-    assert!(err.downcast_ref::<dns::Error>().is_some());
+    assert!(s3lite_errkit::find::<_, dns::Error>(&err).is_some());
     assert_eq!(
         err.to_string(),
         "dns related error: service create for bucket b failed with status 500 Internal Server Error, error kaput"
@@ -131,7 +131,7 @@ async fn an_unreachable_webhook_fails_put_and_delete() {
     let s = dns::NewOperatorDNS(&dead, vec![]).unwrap();
     // Put tries to clean up with a Delete, which fails as well: reported as a dns error of the bucket
     let err = s.Put("b").await.unwrap_err();
-    assert!(err.downcast_ref::<dns::Error>().is_some(), "{err}");
+    assert!(s3lite_errkit::find::<_, dns::Error>(&err).is_some(), "{err}");
     assert!(s.Delete("b").await.is_err());
 }
 
@@ -185,15 +185,15 @@ fn a_malformed_endpoint_is_reported_before_anything_is_sent() {
 async fn put_with_a_malformed_endpoint_is_a_dns_error() {
     let s = dns::NewOperatorDNS("not a url", vec![]).unwrap();
     let err = s.Put("b").await.unwrap_err();
-    assert!(err.downcast_ref::<dns::Error>().is_some(), "{err}");
+    assert!(s3lite_errkit::find::<_, dns::Error>(&err).is_some(), "{err}");
     assert!(s.Delete("b").await.is_err());
 }
 
 #[test]
 fn new_error_classifies_by_message() {
     let invalid = dns::newError("b", anyhow::anyhow!("xx invalid bucket name yy"));
-    assert!(invalid.downcast_ref::<ErrInvalidBucketName>().is_some());
+    assert!(s3lite_errkit::find::<_, ErrInvalidBucketName>(&invalid).is_some());
     let plain = dns::newError("b", anyhow::anyhow!("other"));
-    assert!(plain.downcast_ref::<dns::Error>().is_some());
-    assert!(plain.downcast_ref::<ErrInvalidBucketName>().is_none());
+    assert!(s3lite_errkit::find::<_, dns::Error>(&plain).is_some());
+    assert!(s3lite_errkit::find::<_, ErrInvalidBucketName>(&plain).is_none());
 }

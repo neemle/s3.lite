@@ -254,7 +254,7 @@ impl objectAPIHandlers {
             Ok(oi) => oi,
             Err(err) => {
                 let mut objInfo = ObjectInfo::default();
-                if err.downcast_ref::<BucketNotFound>().is_some() {
+                if s3lite_errkit::find::<_, BucketNotFound>(&err).is_some() {
                     // When bucket doesn't exist specially handle it.
                     writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
                     return;

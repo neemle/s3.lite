@@ -120,7 +120,7 @@ pub mod kms {
         let mut v = Vec::new();
         if let Some(err) = err {
             for cause in err.chain() {
-                if let Some(h) = cause.downcast_ref::<HostError>() {
+                if let Some(h) = s3lite_errkit::find::<_, HostError>(&cause) {
                     v.push(h.clone());
                 }
             }

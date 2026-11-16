@@ -104,7 +104,7 @@ fn go_spelled_wrappers_agree_with_the_idiomatic_functions() {
         assert_eq!(IsValidBucketNameStrict(n), is_valid_strict(n), "{n:?}");
         if let Err(e) = CheckValidBucketNameStrict(n) {
             assert_eq!(e.to_string(), validate_strict(n).unwrap_err().to_string());
-            assert!(e.downcast_ref::<BucketNameError>().is_some());
+            assert!(s3lite_errkit::find::<_, BucketNameError>(&e).is_some());
         }
     }
 }

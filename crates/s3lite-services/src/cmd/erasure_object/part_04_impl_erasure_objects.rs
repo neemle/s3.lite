@@ -305,7 +305,7 @@ impl erasureObjects {
             // anyway. That holds only when every drive answered: a drive that is
             // offline or not yet reconnected may hold the copies that make quorum,
             // and a 404 for an existing object is final to clients.
-            if let Some(v) = e.downcast_ref::<InsufficientReadQuorum>() {
+            if let Some(v) = s3lite_errkit::find::<_, InsufficientReadQuorum>(&e) {
                 if v.Type == RQInconsistentMeta && allDrivesAnswered(&errs) {
                     if opts.VersionID != "" {
                         e = anyhow::Error::new(StorageError::FileVersionNotFound);

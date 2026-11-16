@@ -12,7 +12,7 @@ async fn append(c: &storageRESTClient) -> anyhow::Result<()> {
 }
 
 fn is_missing_drive(err: &anyhow::Error) -> bool {
-    err.downcast_ref::<StorageError>() == Some(&StorageError::DiskNotFound)
+    s3lite_errkit::find::<_, StorageError>(&err) == Some(&StorageError::DiskNotFound)
 }
 
 #[tokio::test]

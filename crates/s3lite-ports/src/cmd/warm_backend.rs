@@ -40,7 +40,7 @@ pub async fn checkWarmBackend(w: &dyn WarmBackend) -> Result<()> {
     let remoteVersionIDv = match w.Put(probeObject, Box::new(std::io::Cursor::new(b"s3.lite!".to_vec())), 5).await {
         Ok(v) => v,
         Err(err) => {
-            if err.downcast_ref::<BackendDown>().is_some() {
+            if s3lite_errkit::find::<_, BackendDown>(&err).is_some() {
                 return Err(err);
             }
             return Err(anyhow::Error::new(tierPermErr {
@@ -56,7 +56,7 @@ pub async fn checkWarmBackend(w: &dyn WarmBackend) -> Result<()> {
             let _ = tokio::io::copy(&mut r, &mut tokio::io::sink()).await;
         }
         Err(err) => {
-            if err.downcast_ref::<BackendDown>().is_some() {
+            if s3lite_errkit::find::<_, BackendDown>(&err).is_some() {
                 return Err(err);
             }
             if isErrBucketNotFound(&err) {
@@ -72,7 +72,7 @@ pub async fn checkWarmBackend(w: &dyn WarmBackend) -> Result<()> {
         }
     }
     if let Err(err) = w.Remove(probeObject, remoteVersionIDv).await {
-        if err.downcast_ref::<BackendDown>().is_some() {
+        if s3lite_errkit::find::<_, BackendDown>(&err).is_some() {
             return Err(err);
         }
         return Err(anyhow::Error::new(tierPermErr {
@@ -130,7 +130,7 @@ impl std::fmt::Display for tierPermErr {
 impl std::error::Error for tierPermErr {}
 
 pub fn errIsTierPermError(err: &anyhow::Error) -> bool {
-    err.chain().any(|e| e.downcast_ref::<tierPermErr>().is_some())
+    err.chain().any(|e| s3lite_errkit::find::<_, tierPermErr>(&e).is_some())
 }
 
 /// remoteVersionID represents the version id of an object in the remote tier.

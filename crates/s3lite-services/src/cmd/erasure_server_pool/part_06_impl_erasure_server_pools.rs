@@ -113,7 +113,7 @@ impl erasureServerPools {
         let (pinfo, noReadQuorumPools, err) = self.getPoolInfoExistingWithOpts(ctx, bucket, &object, gopts).await;
         let mut pinfo = pinfo;
         if let Some(err) = err {
-            if err.downcast_ref::<InsufficientReadQuorum>().is_some() {
+            if s3lite_errkit::find::<_, InsufficientReadQuorum>(&err).is_some() {
                 return Err(InsufficientWriteQuorum::default().into());
             }
             // Lookup can return before the set's purge confirmation. Check here,
@@ -271,7 +271,7 @@ impl erasureServerPools {
         while idx >= 0 {
             let pe = &poolIndices[idx as usize];
             if let Some(e) = &pe.Err {
-                if let Some(v) = e.downcast_ref::<InsufficientReadQuorum>() {
+                if let Some(v) = s3lite_errkit::find::<_, InsufficientReadQuorum>(&e) {
                     if v.Type != RQInconsistentMeta {
                         return Err(InsufficientWriteQuorum::default().into());
                     }

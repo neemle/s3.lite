@@ -219,7 +219,7 @@ impl Parser {
             if let Err(err) = MapClaimsValid(claims) {
                 // If the Claims Valid returned an error, check if it is a validation error, If it was another error type,
                 // create a ValidationError with a generic ClaimsInvalid flag set
-                match err.downcast_ref::<ValidationError>() {
+                match s3lite_errkit::find::<_, ValidationError>(&err) {
                     Some(e) => vErr = e.clone(),
                     None => {
                         vErr.Inner = Some(err.to_string());

@@ -112,7 +112,7 @@ fn checksum_from_data_matches_the_hasher() {
     assert!(NewChecksumFromData(ChecksumNone, DIGITS).is_none());
     let err = c.Matches(b"other", 0).unwrap_err();
     assert!(IsChecksumMismatch(&err));
-    let m = err.downcast_ref::<ChecksumMismatch>().unwrap();
+    let m = s3lite_errkit::find::<_, ChecksumMismatch>(&err).unwrap();
     assert_eq!((m.Algorithm.as_str(), m.Want.as_str()), ("CRC32C", DIGITS_CRC32C_B64));
 }
 

@@ -43,7 +43,7 @@ impl erasureObjects {
             match globalLifecycleSys.Get(bucket).await {
                 Ok(l) => lc = Some(l),
                 Err(err) => {
-                    if err.downcast_ref::<BucketLifecycleNotFound>().is_none() {
+                    if s3lite_errkit::find::<_, BucketLifecycleNotFound>(&err).is_none() {
                         return Err(err);
                     }
                 }
@@ -81,7 +81,7 @@ impl erasureObjects {
                 let (goi, _, gerr) = self.getObjectInfoAndQuorum(bucket, object, &opts).await;
                 if gerr.is_some() && goi.Name == "" {
                     let gerr = gerr.unwrap();
-                    if gerr.downcast_ref::<InsufficientReadQuorum>().is_some() {
+                    if s3lite_errkit::find::<_, InsufficientReadQuorum>(&gerr).is_some() {
                         // Add an MRF heal for next time.
                         self.addPartial(bucket, object, &opts.VersionID);
 
@@ -140,7 +140,7 @@ impl erasureObjects {
         let mut tryDel = false;
         if gerr.is_some() && goi.Name == "" {
             let gerr_ref = gerr.as_ref().unwrap();
-            if gerr_ref.downcast_ref::<InsufficientReadQuorum>().is_some() {
+            if s3lite_errkit::find::<_, InsufficientReadQuorum>(&gerr_ref).is_some() {
                 // A restored-copy expiry needs fresh metadata to confirm its target
                 // and deadline, a checked expiry to guard its protection; ordinary
                 // unversioned DELETE may still try a blind delete.
@@ -207,7 +207,7 @@ impl erasureObjects {
                 let (a, _, c) = self.getObjectInfoAndQuorum(bucket, object, &nullOpts).await;
                 retOI = a;
                 retErr = c;
-                if retErr.as_ref().map(|e| e.downcast_ref::<InsufficientReadQuorum>().is_some()).unwrap_or(false) && opts.RefuseLockedOverwrite {
+                if retErr.as_ref().map(|e| s3lite_errkit::find::<_, InsufficientReadQuorum>(&e).is_some()).unwrap_or(false) && opts.RefuseLockedOverwrite {
                     self.addPartial(bucket, object, nullVersionID);
                     return Err(InsufficientWriteQuorum::default().into());
                 }

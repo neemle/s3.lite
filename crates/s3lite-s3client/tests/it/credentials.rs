@@ -232,14 +232,14 @@ async fn sts_errors_are_decoded_into_error_responses() {
     let base = format!("http://{}", fake.host());
     let c = NewSTSAssumeRole(&format!("{}/?n=xml", base), assume_role_opts()).unwrap();
     let e = c.Get().unwrap_err();
-    let er = e.downcast_ref::<ErrorResponse>().expect("ErrorResponse");
+    let er = s3lite_errkit::find::<_, ErrorResponse>(&e).expect("ErrorResponse");
     assert_eq!((er.Code.as_str(), er.Message.as_str(), er.RequestID.as_str(), er.StatusCode), ("AccessDenied", "nope", "R9", 403));
     assert_eq!(er.to_string(), "nope");
     let c = NewSTSAssumeRole(&format!("{}/?n=bare", base), assume_role_opts()).unwrap();
-    assert_eq!(c.Get().unwrap_err().downcast_ref::<ErrorResponse>().unwrap().Code, "Bare");
+    assert_eq!(s3lite_errkit::find::<_, ErrorResponse>(&c.Get().unwrap_err()).unwrap().Code, "Bare");
     let c = NewSTSAssumeRole(&format!("{}/?n=other", base), assume_role_opts()).unwrap();
     let e = c.Get().unwrap_err();
-    let er = e.downcast_ref::<ErrorResponse>().unwrap();
+    let er = s3lite_errkit::find::<_, ErrorResponse>(&e).unwrap();
     assert_eq!((er.Code.as_str(), er.Message.as_str()), ("500", "plain failure"));
     // a 200 without a Credentials element is an error too
     let empty = Fake::start(|_| Resp::xml(200, "<AssumeRoleResponse/>")).await;
@@ -407,7 +407,7 @@ async fn iam_container_credentials_use_the_configured_uri_and_token() {
     assert!(New(Box::new(p)).Get().is_err());
     // wrong token: the endpoint refuses
     let p = IAM::<()> { Container: Container { CredentialsFullURI: uri.clone(), AuthorizationToken: "wrong".into(), ..Default::default() }, ..Default::default() };
-    assert_eq!(New(Box::new(p)).Get().unwrap_err().downcast_ref::<ErrorResponse>().unwrap().StatusCode, 403);
+    assert_eq!(s3lite_errkit::find::<_, ErrorResponse>(&New(Box::new(p)).Get().unwrap_err()).unwrap().StatusCode, 403);
     // everything from the environment
     std::env::set_var("AWS_CONTAINER_CREDENTIALS_FULL_URI", &uri);
     std::env::set_var("AWS_CONTAINER_AUTHORIZATION_TOKEN", "secret-token");

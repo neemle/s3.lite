@@ -151,7 +151,7 @@ impl erasureObjects {
                     None => report.ScannedDrives += 1,
                     Some(err) => {
                         report.UncoveredDrives.push(i as i64);
-                        if err.downcast_ref::<SlowDown>().is_some() {
+                        if s3lite_errkit::find::<_, SlowDown>(&err).is_some() {
                             resultErr = Some(OwnedErr(&err));
                         }
                     }

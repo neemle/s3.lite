@@ -53,7 +53,7 @@ async fn the_stub_kms_knows_the_keys_it_was_given() {
     assert_eq!(k.Version().await.unwrap(), "stub");
     k.CreateKey(&CreateKeyRequest { Name: "second".into() }).await.unwrap();
     let dup = k.CreateKey(&CreateKeyRequest { Name: "second".into() }).await.unwrap_err();
-    assert_eq!(dup.downcast_ref::<kms::Error>(), Some(&kms::ErrKeyExists));
+    assert_eq!(s3lite_errkit::find::<_, kms::Error>(&dup), Some(&kms::ErrKeyExists));
     let (keys, next) = k.ListKeys(&mut ListRequest::default()).await.unwrap();
     assert_eq!((keys.iter().map(|i| i.Name.as_str()).collect::<Vec<_>>(), next.as_str()), (vec!["stub-key", "second"], ""));
     assert_eq!(keys[0].CreatedBy, kms::StubCreatedBy);
@@ -65,7 +65,7 @@ async fn the_stub_kms_returns_fixed_data_keys_and_echoes_decrypt_and_mac() {
     let d = k.GenerateKey(&mut GenerateKeyRequest::default()).await.unwrap();
     assert_eq!((d.KeyID.as_str(), d.Plaintext.len()), ("stub-key", 32));
     let missing = k.GenerateKey(&mut GenerateKeyRequest { Name: "none".into(), ..Default::default() }).await.unwrap_err();
-    assert_eq!(missing.downcast_ref::<kms::Error>(), Some(&kms::ErrKeyNotFound));
+    assert_eq!(s3lite_errkit::find::<_, kms::Error>(&missing), Some(&kms::ErrKeyNotFound));
     let plain = k.Decrypt(&DecryptRequest { Ciphertext: b"ct".to_vec(), ..Default::default() }).await.unwrap();
     assert_eq!(plain, b"ct");
     assert_eq!(k.MAC(&mut MACRequest { Message: b"m".to_vec(), ..Default::default() }).await.unwrap(), b"m");

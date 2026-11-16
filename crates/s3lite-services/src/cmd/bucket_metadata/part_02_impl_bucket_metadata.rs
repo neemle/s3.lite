@@ -152,7 +152,7 @@ impl BucketMetadata {
             let (configData, info) = match readConfigWithMetadata(ctx, objectAPI, &configFile, ObjectOptions::default()).await {
                 Ok(v) => v,
                 Err(err) => {
-                    if err.downcast_ref::<ObjectExistsAsDirectory>().is_some() {
+                    if s3lite_errkit::find::<_, ObjectExistsAsDirectory>(&err).is_some() {
                         // in FS mode it possible that we have actual
                         // files in this folder with `.minio.sys/buckets/bucket/configFile`
                         continue;

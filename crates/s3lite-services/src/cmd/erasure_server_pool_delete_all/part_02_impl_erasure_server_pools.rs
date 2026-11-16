@@ -30,7 +30,7 @@ impl erasureServerPools {
             // of each version the drives show, as deleteAllDrives does for a
             // drive it checks, so that a later attempt finds the key whole. The
             // purge remains refused.
-            if let Some(undecodable) = err.downcast_ref::<undecodableHistory>() {
+            if let Some(undecodable) = s3lite_errkit::find::<_, undecodableHistory>(&err) {
                 for id in &undecodable.ids {
                     globalMRFState.addPartialOp(PartialOperation {
                         Bucket: bucket.to_string(),

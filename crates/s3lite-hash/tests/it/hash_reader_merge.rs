@@ -18,20 +18,20 @@ fn nesting_keeps_one_reader_and_both_references_are_checked() {
 #[test]
 fn conflicting_md5_references_are_refused() {
     let err = NewReader(&ctx(), inner(DIGITS, 9, DIGITS_MD5, ""), 9, HELLO_MD5, "", 9).map(|_| ()).unwrap_err();
-    let bad = err.downcast_ref::<BadDigest>().expect("BadDigest");
+    let bad = s3lite_errkit::find::<_, BadDigest>(&err).expect("BadDigest");
     assert_eq!((bad.ExpectedMD5.as_str(), bad.CalculatedMD5.as_str()), (DIGITS_MD5, HELLO_MD5));
 }
 
 #[test]
 fn conflicting_sha256_references_are_refused() {
     let err = NewReader(&ctx(), inner(b"abc", 3, "", ABC_SHA256), 3, "", EMPTY_SHA256, 3).map(|_| ()).unwrap_err();
-    assert!(err.downcast_ref::<SHA256Mismatch>().is_some());
+    assert!(s3lite_errkit::find::<_, SHA256Mismatch>(&err).is_some());
 }
 
 #[test]
 fn conflicting_sizes_are_refused() {
     let err = NewReader(&ctx(), inner(DIGITS, 9, "", ""), 8, "", "", 8).map(|_| ()).unwrap_err();
-    let m = err.downcast_ref::<SizeMismatch>().expect("SizeMismatch");
+    let m = s3lite_errkit::find::<_, SizeMismatch>(&err).expect("SizeMismatch");
     assert_eq!((m.Want, m.Got), (9, 8));
 }
 

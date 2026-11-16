@@ -98,7 +98,7 @@ async fn delete_bucket_sends_the_force_flag_and_maps_the_remote_error() {
         .unwrap_err();
 
     assert_eq!(
-        err.downcast_ref::<StorageError>(),
+        s3lite_errkit::find::<_, StorageError>(&err),
         Some(&StorageError::VolumeNotEmpty),
         "{err:?}"
     );
@@ -200,7 +200,7 @@ async fn while_the_grid_connection_is_not_up_the_mutating_calls_succeed_and_the_
     assert_eq!(c.HealBucket(&ctx, "b", Default::default()).await.unwrap().Bucket, "");
     let err = c.ListBuckets(&ctx, BucketOptions::default()).await.unwrap_err();
     assert!(
-        err.downcast_ref::<StorageError>().is_some() || !err.to_string().is_empty(),
+        s3lite_errkit::find::<_, StorageError>(&err).is_some() || !err.to_string().is_empty(),
         "{err:?}"
     );
 }

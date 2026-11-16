@@ -66,7 +66,7 @@ impl erasureServerPools {
             };
             let lkctx = match lk.GetLock(ctx, &wait).await {
                 Err(err) => {
-                    if timeout.is_none() && err.downcast_ref::<OperationTimedOut>().is_some() && !ctx.is_cancelled() {
+                    if timeout.is_none() && s3lite_errkit::find::<_, OperationTimedOut>(&err).is_some() && !ctx.is_cancelled() {
                         continue;
                     }
                     return Err(err);

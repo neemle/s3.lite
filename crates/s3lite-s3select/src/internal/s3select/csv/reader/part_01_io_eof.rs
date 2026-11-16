@@ -28,7 +28,7 @@ pub fn io_EOF() -> Error {
 
 /// err == io.EOF
 pub fn isEOF(err: &Error) -> bool {
-    match err.downcast_ref::<std::io::Error>() {
+    match s3lite_errkit::find::<_, std::io::Error>(&err) {
         Some(e) => e.kind() == std::io::ErrorKind::UnexpectedEof,
         None => false,
     }
@@ -39,10 +39,10 @@ pub fn cloneError(err: &Error) -> Error {
     if isEOF(err) {
         return io_EOF();
     }
-    if let Some(e) = err.downcast_ref::<s3Error>() {
+    if let Some(e) = s3lite_errkit::find::<_, s3Error>(&err) {
         return Error::new(e.clone());
     }
-    if let Some(e) = err.downcast_ref::<std::io::Error>() {
+    if let Some(e) = s3lite_errkit::find::<_, std::io::Error>(&err) {
         if let Some(ce) = crate::internal::s3select::CompErr::from_io(e) {
             return Error::new(ce.clone().into_io());
         }

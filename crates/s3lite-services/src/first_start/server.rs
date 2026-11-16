@@ -130,7 +130,7 @@ impl BootstrapPorts for ServerPorts {
                 globalNotificationSys.LoadBucketMetadata(&GlobalContext, &b.name).await;
                 Ok(BucketOutcome::Created)
             }
-            Err(e) if e.downcast_ref::<BucketExists>().is_some() => Ok(BucketOutcome::AlreadyExists),
+            Err(e) if s3lite_errkit::find::<_, BucketExists>(&e).is_some() => Ok(BucketOutcome::AlreadyExists),
             Err(e) => Err(e),
         }
     }

@@ -191,7 +191,7 @@ pub fn IsConnResetErr(err: &Error) -> bool {
 
 pub(super) fn isTimeoutErr(err: &Error) -> bool {
     // (io TimedOut and reqwest timeouts are decided earlier, in causeNetworkVerdict)
-    if err.chain().any(|cause| cause.downcast_ref::<tokio::time::error::Elapsed>().is_some()) {
+    if err.chain().any(|cause| s3lite_errkit::find::<_, tokio::time::error::Elapsed>(&cause).is_some()) {
         return true;
     }
     containsAny(
@@ -265,7 +265,7 @@ fn causeNetworkVerdict(cause: &(dyn std::error::Error + 'static), expectTimeouts
             _ => {}
         }
     }
-    let e = cause.downcast_ref::<reqwest::Error>()?;
+    let e = s3lite_errkit::find::<_, reqwest::Error>(&cause)?;
     if e.is_connect() {
         return Some(true);
     }

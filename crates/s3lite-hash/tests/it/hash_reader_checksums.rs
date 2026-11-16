@@ -59,7 +59,7 @@ fn invalid_checksum_headers_are_rejected_when_added() {
     let r = reader(DIGITS);
     for bad in [header("x-amz-checksum-crc32", "AAAA"), header("x-amz-checksum-bogus", "x")] {
         let err = r.AddChecksumNoTrailer(&bad, false).unwrap_err();
-        assert!(err.downcast_ref::<InvalidChecksumError>().is_some());
+        assert!(s3lite_errkit::find::<_, InvalidChecksumError>(&err).is_some());
     }
     assert!(r.AddChecksumNoTrailer(&Header::new(), false).is_ok(), "no checksum requested");
     assert!(r.AddNonTrailingChecksum(None, false).is_ok());

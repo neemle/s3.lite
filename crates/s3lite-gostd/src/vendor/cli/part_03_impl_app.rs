@@ -24,7 +24,7 @@ impl App {
             Ok(x) => x,
             Err(e) => {
                 // cli: fmt.Fprintf(a.Writer, "%s %s\n\n", "Incorrect Usage.", err.Error()); no help is shown.
-                if let Some(n) = e.downcast_ref::<NormalizeErr>() {
+                if let Some(n) = s3lite_errkit::find::<_, NormalizeErr>(&e) {
                     // fmt.Fprintln(a.Writer, nerr)
                     println!("{}", n.0);
                 } else {
@@ -80,7 +80,7 @@ impl App {
             Ok(x) => x,
             Err(e) => {
                 // cli command.go: fmt.Fprintln(App.Writer, "Incorrect Usage:", err); fmt.Fprintln(App.Writer); no help.
-                if let Some(n) = e.downcast_ref::<NormalizeErr>() {
+                if let Some(n) = s3lite_errkit::find::<_, NormalizeErr>(&e) {
                     // fmt.Fprintln(ctx.App.Writer, nerr); fmt.Fprintln(ctx.App.Writer)
                     println!("{}\n", n.0);
                 } else {

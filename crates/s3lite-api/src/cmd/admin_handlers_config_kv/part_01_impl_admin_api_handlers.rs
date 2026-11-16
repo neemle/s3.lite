@@ -192,7 +192,7 @@ impl adminAPIHandlers {
         let result = match setConfigKV(&ctx, &*objectAPI, &kvBytes).await {
             Ok(result) => result,
             Err(err) => {
-                if err.downcast_ref::<badConfigErr>().is_some() {
+                if s3lite_errkit::find::<_, badConfigErr>(&err).is_some() {
                     writeCustomErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrAdminConfigBadJSON), &err.to_string(), &r.URL);
                 } else {
                     writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);

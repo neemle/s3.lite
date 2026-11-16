@@ -58,7 +58,7 @@ impl objectAPIHandlers {
         let region = globalSite.read().Region();
         config.SetRegion(&region);
         if let Err(err) = config.Validate(&region, &globalEventNotifier.targetList) {
-            let arnErr = err.downcast_ref::<event::ErrARNNotFound>();
+            let arnErr = s3lite_errkit::find::<_, event::ErrARNNotFound>(&err);
             if let Some(arnErr) = arnErr {
                 let mut i = 0;
                 while i < config.QueueList.len() {

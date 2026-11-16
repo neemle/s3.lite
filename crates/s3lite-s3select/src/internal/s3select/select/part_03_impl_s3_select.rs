@@ -65,7 +65,7 @@ impl S3Select {
                 let before = buf.Len();
                 if let Err(e) = s3Select.marshal(&mut buf, outputRecord.as_ref()) {
                     bufPool.Put(buf);
-                    if e.downcast_ref::<GoPanic>().is_some() {
+                    if s3lite_errkit::find::<_, GoPanic>(&e).is_some() {
                         return Err(e);
                     }
                     *err = Some(e);
@@ -256,10 +256,10 @@ pub fn NewS3Select(r: &mut dyn Read) -> Result<S3Select> {
 /// returns a stdlib bzip2.StructuralError, so a BZIP2 error is never one. The s2 / snappy / lz4 codecs report io::Error kinds.
 pub(super) fn errors_Is_compressorErr(err: &Error, comp: CompressionType) -> bool {
     for cause in err.chain() {
-        if let Some(ce) = cause.downcast_ref::<CompErr>() {
+        if let Some(ce) = s3lite_errkit::find::<_, CompErr>(&cause) {
             return ce.is_listed_sentinel();
         }
-        let Some(ioe) = cause.downcast_ref::<std::io::Error>() else { continue };
+        let Some(ioe) = s3lite_errkit::find::<_, std::io::Error>(&cause) else { continue };
         if let Some(ce) = CompErr::from_io(ioe) {
             return ce.is_listed_sentinel();
         }

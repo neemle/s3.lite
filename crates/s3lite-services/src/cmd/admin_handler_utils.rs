@@ -89,37 +89,37 @@ pub fn toAdminAPIErr(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIErro
     let err: &Error = err.borrow();
     // (err == nil case is unrepresentable here; see toAdminAPIErrOpt)
     let apiErr: APIError;
-    if let Some(e) = err.downcast_ref::<policy::Error>() {
+    if let Some(e) = s3lite_errkit::find::<_, policy::Error>(&err) {
         apiErr = APIError {
             Code: "XMinioMalformedIAMPolicy".to_string(),
             Description: e.Error(),
             HTTPStatusCode: StatusBadRequest,
             ..Default::default()
         };
-    } else if let Some(e) = err.downcast_ref::<config::ErrConfigNotFound>() {
+    } else if let Some(e) = s3lite_errkit::find::<_, config::ErrConfigNotFound>(&err) {
         apiErr = APIError {
             Code: "XMinioConfigNotFoundError".to_string(),
             Description: e.Error(),
             HTTPStatusCode: StatusNotFound,
             ..Default::default()
         };
-    } else if let Some(e) = err.downcast_ref::<config::ErrConfigGeneric>() {
+    } else if let Some(e) = s3lite_errkit::find::<_, config::ErrConfigGeneric>(&err) {
         apiErr = APIError {
             Code: "XMinioConfigError".to_string(),
             Description: e.Error(),
             HTTPStatusCode: StatusBadRequest,
             ..Default::default()
         };
-    } else if let Some(e) = err.downcast_ref::<AdminError>() {
+    } else if let Some(e) = s3lite_errkit::find::<_, AdminError>(&err) {
         apiErr = APIError {
             Code: e.Code.clone(),
             Description: e.Message.clone(),
             HTTPStatusCode: e.StatusCode,
             ..Default::default()
         };
-    } else if let Some(e) = err.downcast_ref::<SRError>() {
+    } else if let Some(e) = s3lite_errkit::find::<_, SRError>(&err) {
         apiErr = errorCodes.ToAPIErrWithErr(e.Code, e.Cause.as_deref());
-    } else if let Some(e) = err.downcast_ref::<decomError>() {
+    } else if let Some(e) = s3lite_errkit::find::<_, decomError>(&err) {
         apiErr = APIError {
             Code: "XMinioDecommissionNotAllowed".to_string(),
             Description: e.Err.clone(),

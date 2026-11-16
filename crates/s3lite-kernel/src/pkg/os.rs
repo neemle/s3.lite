@@ -4,7 +4,7 @@ use crate::prelude::*;
 
 fn ioKind(err: &Error) -> Option<std::io::ErrorKind> {
     for cause in err.chain() {
-        if let Some(e) = cause.downcast_ref::<std::io::Error>() {
+        if let Some(e) = s3lite_errkit::find::<_, std::io::Error>(&cause) {
             return Some(e.kind());
         }
     }

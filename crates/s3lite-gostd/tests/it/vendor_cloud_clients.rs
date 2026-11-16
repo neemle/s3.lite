@@ -189,7 +189,7 @@ async fn azure_blob_shared_key_client() {
         Ok(_) => panic!("expected an error"),
         Err(e) => e,
     };
-    let re = e.downcast_ref::<s3lite_gostd::vendor::azcore::ResponseError>().expect("ResponseError");
+    let re = s3lite_errkit::find::<_, s3lite_gostd::vendor::azcore::ResponseError>(&e).expect("ResponseError");
     assert_eq!((re.ErrorCode.as_str(), re.StatusCode), ("BlobNotFound", 404));
     c.DeleteBlob("cont", "big.bin", Default::default()).await.expect("delete");
     assert!(c.DeleteBlob("cont", "big.bin", Default::default()).await.is_err());

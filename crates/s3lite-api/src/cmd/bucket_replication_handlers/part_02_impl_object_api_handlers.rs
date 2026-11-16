@@ -118,7 +118,7 @@ impl objectAPIHandlers {
         target.ResetID = resetID.clone();
         rinfo.Targets.push(ResyncTarget { Arn: tgtArns[0].clone(), ResetID: target.ResetID.clone(), ..Default::default() });
         if let Err(err) = globalBucketTargetSys.SetTarget(&ctx, &bucket, &mut target, true).await {
-            if err.downcast_ref::<RemoteTargetConnectionErr>().is_some() {
+            if s3lite_errkit::find::<_, RemoteTargetConnectionErr>(&err).is_some() {
                 writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErrWithErr(ErrReplicationRemoteConnectionError, Some(&err)), &r.URL);
             } else {
                 writeErrorResponseJSON(&ctx, w, toAPIError(&ctx, err), &r.URL);

@@ -7,7 +7,7 @@ use s3lite_types::cmd::StorageError;
 const DISK: &str = "/data/disk1";
 
 fn has(err: &anyhow::Error, want: &StorageError) -> bool {
-    err.downcast_ref::<StorageError>() == Some(want)
+    s3lite_errkit::find::<_, StorageError>(&err) == Some(want)
 }
 
 #[tokio::test]
@@ -183,7 +183,7 @@ async fn an_unknown_error_text_stays_a_plain_error_with_its_text() {
         .await
         .unwrap_err();
 
-    assert!(err.downcast_ref::<StorageError>().is_none());
+    assert!(s3lite_errkit::find::<_, StorageError>(&err).is_none());
     assert!(err.to_string().contains("something nobody maps"), "{err}");
 }
 

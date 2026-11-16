@@ -60,7 +60,7 @@ fn truncated_stream_fails_the_digest() {
 fn close_without_reading_reports_the_digest_mismatch() {
     let (mut c, closed) = checker(DIGITS, DIGITS_MD5, 9, false);
     let err = c.Close().expect_err("nothing was read, the empty digest differs");
-    assert!(err.downcast_ref::<s3lite_hash::internal::hash::InvalidChecksumError>().is_some());
+    assert!(s3lite_errkit::find::<_, s3lite_hash::internal::hash::InvalidChecksumError>(&err).is_some());
     assert_eq!(*closed.lock().unwrap(), 1);
 }
 

@@ -257,7 +257,7 @@ pub async fn monitorLocalDisksAndHeal(ctx: &Ctx, z: &erasureServerPools) {
                         globalBackgroundHealState.setDiskHealingStatus(disk.clone(), true);
                         if let Err(err) = healFreshDisk(&ctx, &z, disk.clone()).await {
                             globalBackgroundHealState.setDiskHealingStatus(disk.clone(), false);
-                            let timedout = err.downcast_ref::<OperationTimedOut>().is_some();
+                            let timedout = s3lite_errkit::find::<_, OperationTimedOut>(&err).is_some();
                             let canceled = err.chain().any(|e| e.to_string() == "context canceled");
                             if !canceled && !timedout && !s3lite_errkit::has(&err, &AutoHealError::RetryHealing) {
                                 printEndpointError(&disk, &err, false);

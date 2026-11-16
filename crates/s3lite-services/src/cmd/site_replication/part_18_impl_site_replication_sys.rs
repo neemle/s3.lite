@@ -262,7 +262,7 @@ impl SiteReplicationSys {
         let rcfg: Option<sreplication::Config> = match globalBucketMetadataSys.GetReplicationConfig(&GlobalContext, bucket).await {
             Ok((c, _)) => Some((*c).clone()),
             Err(err) => {
-                let ok = err.downcast_ref::<BucketReplicationConfigNotFound>().is_some();
+                let ok = s3lite_errkit::find::<_, BucketReplicationConfigNotFound>(&err).is_some();
                 if !ok {
                     return Err(err);
                 }

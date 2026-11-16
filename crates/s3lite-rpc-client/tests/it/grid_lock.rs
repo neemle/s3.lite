@@ -106,7 +106,7 @@ async fn a_lock_server_that_has_not_started_is_the_typed_not_initialized_error()
     let err = c.Refresh(CancellationToken::new(), args()).await.unwrap_err();
 
     assert_eq!(
-        err.downcast_ref::<LockError>(),
+        s3lite_errkit::find::<_, LockError>(&err),
         Some(&LockError::NotInitialized),
         "{err:?}"
     );

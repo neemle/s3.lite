@@ -341,11 +341,11 @@ impl erasureObjects {
                         Ok(()) => break,
                         Err(e) => e,
                     };
-                    if err.downcast_ref::<ObjectNotFound>().is_some() {
+                    if s3lite_errkit::find::<_, ObjectNotFound>(&err).is_some() {
                         return Err(err);
-                    } else if err.downcast_ref::<StorageError>().is_some() {
+                    } else if s3lite_errkit::find::<_, StorageError>(&err).is_some() {
                         return Err(err);
-                    } else if err.downcast_ref::<InsufficientReadQuorum>().is_some() {
+                    } else if s3lite_errkit::find::<_, InsufficientReadQuorum>(&err).is_some() {
                     } else {
                         internalLogIf(&ctx, Some(&err), &[]);
                     }

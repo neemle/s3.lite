@@ -356,7 +356,7 @@ impl IAMSys {
             Ok(_) => false,
         };
         if let Err(e) = &err {
-            if let Some(c) = e.downcast_ref::<iamCommittedCleanupError>() {
+            if let Some(c) = s3lite_errkit::find::<_, iamCommittedCleanupError>(&e) {
                 hasCleanupErr = true;
                 retained = c.retained;
             } else if !retained {

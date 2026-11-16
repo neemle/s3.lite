@@ -361,7 +361,7 @@ impl IAMSys {
         let updatedAt = res.as_ref().map(|t| t.clone()).unwrap_or_else(|_| zeroTime());
         let err = res.map(|_| ());
         if let Err(e) = &err {
-            if e.downcast_ref::<iamCommittedCleanupError>().is_none() {
+            if s3lite_errkit::find::<_, iamCommittedCleanupError>(&e).is_none() {
                 return (updatedAt, err);
             }
         }

@@ -41,7 +41,7 @@ pub async fn getFilesListFromZIPObject(ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer
         match zipindex::ReadDir(&b[b.len() - size..], objSize, None) {
             Ok(files) => return Ok((files, gr.ObjInfo.clone())),
             Err(err) => {
-                if let Some(terr) = err.downcast_ref::<zipindex::ErrNeedMoreData>() {
+                if let Some(terr) = s3lite_errkit::find::<_, zipindex::ErrNeedMoreData>(&err) {
                     size = terr.FromEnd as usize;
                     if (terr.FromEnd as i64) <= 0 || size > 100 << 20 {
                         return Err(anyhow!("zip directory too large"));

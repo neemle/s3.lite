@@ -29,7 +29,7 @@ impl std::ops::DerefMut for expireObjInfo {
 
 // isErrObjectLocked reports a version that Object Lock protects.
 pub fn isErrObjectLocked(err: &Error) -> bool {
-    err.chain().any(|e| e.downcast_ref::<ObjectLocked>().is_some())
+    err.chain().any(|e| s3lite_errkit::find::<_, ObjectLocked>(&e).is_some())
 }
 
 // errors.Is stand-in

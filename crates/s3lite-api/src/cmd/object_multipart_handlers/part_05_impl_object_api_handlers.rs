@@ -317,7 +317,7 @@ impl objectAPIHandlers {
         }
         let opts = ObjectOptions::default();
         if let Err(err) = objectAPI.AbortMultipartUpload(&ctx, UploadRef::new(&bucket, &object, &uploadID), opts).await {
-            match err.downcast_ref::<InvalidUploadID>() {
+            match s3lite_errkit::find::<_, InvalidUploadID>(&err) {
                 Some(_) => {
                     // Do not have return an error for non-existent upload-id
                 }

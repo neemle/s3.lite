@@ -696,7 +696,7 @@ pub(super) fn isRequestErrorRetryable(err: &anyhow::Error) -> bool {
         return false;
     }
     for cause in err.chain() {
-        if let Some(re) = cause.downcast_ref::<reqwest::Error>() {
+        if let Some(re) = s3lite_errkit::find::<_, reqwest::Error>(&cause) {
             if re.is_timeout() {
                 return true;
             }
@@ -704,7 +704,7 @@ pub(super) fn isRequestErrorRetryable(err: &anyhow::Error) -> bool {
                 return false;
             }
         }
-        if let Some(ioe) = cause.downcast_ref::<std::io::Error>() {
+        if let Some(ioe) = s3lite_errkit::find::<_, std::io::Error>(&cause) {
             use std::io::ErrorKind::*;
             match ioe.kind() {
                 ConnectionRefused | AddrNotAvailable | NotConnected => return false,

@@ -235,7 +235,7 @@ impl Manager {
                 }
                 // gobwas answers a rejected handshake itself (405, 400 or 426 with Sec-WebSocket-Version); anything
                 // else (the connection could not be taken over) is the handler's http.StatusUpgradeRequired.
-                return match err.downcast_ref::<wsHandshakeError>() {
+                return match s3lite_errkit::find::<_, wsHandshakeError>(&err) {
                     Some(e) => HttpResponse { status: e.status, header: e.header.clone() },
                     None => HttpResponse::status(426), // http.StatusUpgradeRequired
                 };
@@ -251,7 +251,7 @@ impl Manager {
             None => return,
             Some(e) => e,
         };
-        if err.chain().any(|e| e.downcast_ref::<std::io::Error>().map(|io| wsutil::IsEOF(io) || io.kind() == std::io::ErrorKind::UnexpectedEof).unwrap_or(false)) {
+        if err.chain().any(|e| s3lite_errkit::find::<_, std::io::Error>(&e).map(|io| wsutil::IsEOF(io) || io.kind() == std::io::ErrorKind::UnexpectedEof).unwrap_or(false)) {
             return;
         }
         gridLogOnceIf(ctx, crate::internal::ioutil::OwnedError(&err), remoteAddr);

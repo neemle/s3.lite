@@ -52,7 +52,7 @@ impl erasureServerPools {
             match pool.PutObjectPart(ctx, bucket, object, uploadID, partID, data, opts.clone()).await {
                 Ok(pi) => return Ok(pi),
                 Err(err) => {
-                    if err.downcast_ref::<InvalidUploadID>().is_some() {
+                    if s3lite_errkit::find::<_, InvalidUploadID>(&err).is_some() {
                         // Look for information on the next pool
                         continue;
                     }
@@ -92,7 +92,7 @@ impl erasureServerPools {
             match pool.GetMultipartInfo(ctx, bucket, object, uploadID, opts.clone()).await {
                 Ok(mi) => return Ok(mi),
                 Err(err) => {
-                    if err.downcast_ref::<InvalidUploadID>().is_some() {
+                    if s3lite_errkit::find::<_, InvalidUploadID>(&err).is_some() {
                         // upload id not found, continue to the next pool.
                         continue;
                     }
@@ -133,7 +133,7 @@ impl erasureServerPools {
             match pool.ListObjectParts(ctx, bucket, object, uploadID, partNumberMarker, maxParts, opts.clone()).await {
                 Ok(result) => return Ok(result),
                 Err(err) => {
-                    if err.downcast_ref::<InvalidUploadID>().is_some() {
+                    if s3lite_errkit::find::<_, InvalidUploadID>(&err).is_some() {
                         continue;
                     }
                     return Err(err);
@@ -288,7 +288,7 @@ impl erasureServerPools {
                     return Ok(objInfo);
                 }
                 Err(err) => {
-                    if err.downcast_ref::<InvalidUploadID>().is_some() {
+                    if s3lite_errkit::find::<_, InvalidUploadID>(&err).is_some() {
                         // upload id not found move to next pool
                         continue;
                     }

@@ -25,10 +25,10 @@ fn cloneError(err: &Error) -> Error {
     if isEOF(err) {
         return io_EOF();
     }
-    if let Some(e) = err.downcast_ref::<s3Error>() {
+    if let Some(e) = s3lite_errkit::find::<_, s3Error>(&err) {
         return Error::new(e.clone());
     }
-    if let Some(e) = err.downcast_ref::<std::io::Error>() {
+    if let Some(e) = s3lite_errkit::find::<_, std::io::Error>(&err) {
         return Error::new(std::io::Error::new(e.kind(), e.to_string()));
     }
     crate::internal::ioutil::OwnedError(&err)

@@ -319,7 +319,7 @@ impl KMS {
             Some(e) => e,
         };
 
-        if let Some(s3Err) = err.downcast_ref::<Error>() {
+        if let Some(s3Err) = s3lite_errkit::find::<_, Error>(&err) {
             if s3Err.Code >= StatusInternalServerError {
                 k.reqFail.fetch_add(1, Ordering::SeqCst);
                 return;

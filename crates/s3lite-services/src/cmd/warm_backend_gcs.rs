@@ -160,7 +160,7 @@ pub fn gcsToObjectError(err: Option<anyhow::Error>, params: &[&str]) -> Option<a
         _ => {}
     }
 
-    let googleAPIErr = match err.downcast_ref::<googleapi::Error>() {
+    let googleAPIErr = match s3lite_errkit::find::<_, googleapi::Error>(&err) {
         Some(e) => e,
         None => {
             // We don't interpret non s3.lite errors. As s3.lite errors will

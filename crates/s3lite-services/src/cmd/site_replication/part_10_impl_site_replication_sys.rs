@@ -264,7 +264,7 @@ impl SiteReplicationSys {
             let (mut config, _) = match globalBucketMetadataSys.GetReplicationConfig(&GlobalContext, &b.Name).await {
                 Ok((c, t)) => ((*c).clone(), t),
                 Err(err) => {
-                    if let Some(e) = err.downcast_ref::<BucketReplicationConfigNotFound>() {
+                    if let Some(e) = s3lite_errkit::find::<_, BucketReplicationConfigNotFound>(&err) {
                         if e.Bucket == b.Name {
                             continue;
                         }
@@ -288,7 +288,7 @@ impl SiteReplicationSys {
         }
         for (arn, t) in m.iter() {
             if let Err(err) = globalBucketTargetSys.RemoveTarget(&GlobalContext, &t.SourceBucket, arn).await {
-                if let Some(e) = err.downcast_ref::<BucketRemoteTargetNotFound>() {
+                if let Some(e) = s3lite_errkit::find::<_, BucketRemoteTargetNotFound>(&err) {
                     if e.Bucket == t.SourceBucket {
                         continue;
                     }

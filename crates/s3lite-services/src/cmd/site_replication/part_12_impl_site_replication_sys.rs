@@ -62,7 +62,7 @@ impl SiteReplicationSys {
                         let admClient = match getAdminClient(&p.Endpoint, &creds.AccessKey, &creds.SecretKey) {
                             Ok(c) => c,
                             Err(err) => {
-                                if err.downcast_ref::<RemoteTargetConnectionErr>().is_some() {
+                                if s3lite_errkit::find::<_, RemoteTargetConnectionErr>(&err).is_some() {
                                     sris.lock()[depIdx[&deploymentID]] = madmin::SRInfo::default();
                                     return Ok(());
                                 }

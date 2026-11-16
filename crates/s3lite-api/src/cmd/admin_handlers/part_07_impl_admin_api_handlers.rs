@@ -199,7 +199,7 @@ impl adminAPIHandlers {
 pub async fn makeObjectPerfBucket(ctx: &Ctx, objectAPI: &dyn ObjectLayer, bucketName: &str) -> Result<bool> {
     let mut bucketExists = false;
     if let Err(err) = objectAPI.MakeBucket(ctx, bucketName, MakeBucketOptions { VersioningEnabled: globalSiteReplicationSys.isEnabled(), ..Default::default() }).await {
-        if err.downcast_ref::<BucketExists>().is_none() {
+        if s3lite_errkit::find::<_, BucketExists>(&err).is_none() {
             // Only BucketExists error can be ignored.
             return Err(err);
         }

@@ -70,9 +70,9 @@ fn truncated_stream_fails_md5_and_sha256_verification() {
 #[test]
 fn invalid_hex_references_are_rejected_up_front() {
     let md5 = reader(DIGITS, 9, "not-hex", "").map(|_| ()).unwrap_err();
-    assert_eq!(md5.downcast_ref::<BadDigest>().unwrap().ExpectedMD5, "not-hex");
+    assert_eq!(s3lite_errkit::find::<_, BadDigest>(&md5).unwrap().ExpectedMD5, "not-hex");
     let sha = reader(DIGITS, 9, "", "zz").map(|_| ()).unwrap_err();
-    assert_eq!(sha.downcast_ref::<SHA256Mismatch>().unwrap().ExpectedSHA256, "zz");
+    assert_eq!(s3lite_errkit::find::<_, SHA256Mismatch>(&sha).unwrap().ExpectedSHA256, "zz");
 }
 
 #[test]

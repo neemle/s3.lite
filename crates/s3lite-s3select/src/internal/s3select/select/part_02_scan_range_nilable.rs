@@ -143,7 +143,7 @@ impl S3Select {
         let mut parsedS3Select = subS3Select::default();
         lastS3Error.with(|l| *l.borrow_mut() = None);
         if let Err(err) = d.DecodeElement(&mut parsedS3Select, start) {
-            if err.downcast_ref::<s3Error>().is_some() {
+            if s3lite_errkit::find::<_, s3Error>(&err).is_some() {
                 return Err(err);
             }
             if let Some(e) = lastS3Error.with(|l| l.borrow_mut().take()) {
