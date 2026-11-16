@@ -270,8 +270,7 @@ pub mod ws {
         pub Payload: &'a mut [u8],
     }
 
-    pub static ErrHeaderLengthUnexpected: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("header length is unexpected");
-
+    
     pub fn NewFrame<'a>(op: OpCode, fin: bool, p: &'a mut [u8]) -> Frame<'a> {
         Frame { Header: Header { Fin: fin, Rsv: 0, OpCode: op, Masked: false, Mask: [0; 4], Length: p.len() as i64 }, Payload: p }
     }
@@ -319,5 +318,12 @@ pub mod ws {
             r.read_exact(&mut h.Mask).await?;
         }
         Ok(h)
+    }
+
+    // Websocket framing failures.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+    pub enum WsError {
+        #[error("header length is unexpected")]
+        HeaderLengthUnexpected,
     }
 }

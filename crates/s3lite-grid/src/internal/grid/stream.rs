@@ -74,7 +74,7 @@ impl Stream {
                 tokio::select! {
                     _ = self.ctx.cancelled(), if doneCh => {
                         let e = self.Cause();
-                        if !crate::vendor::errors::Is(&e, &*errStreamEOF) {
+                        if !s3lite_errkit::has(&e, &StreamError::StreamEof) {
                             return Err(e);
                         }
                         // Fall through to be sure we have returned all responses.

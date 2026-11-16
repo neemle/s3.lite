@@ -143,7 +143,7 @@ impl muxClient {
             if debugPrint {
                 println!("MuxID: {} client, expected sequence {}, got {}", self.MuxID.load(Ordering::SeqCst), recv, seq);
             }
-            self.addResponse(Response { Err: Some(ErrIncorrectSequence.to_string().into_err()), Msg: None });
+            self.addResponse(Response { Err: Some(MuxProtoError::IncorrectSequence.to_string().into_err()), Msg: None });
             return false;
         }
         self.RecvSeq.store(recv + 1, Ordering::SeqCst);
@@ -168,7 +168,7 @@ impl muxClient {
                 PutByteBuffer(m);
             }
             r.Msg = None;
-            r.Err = Some(ErrIncorrectSequence.to_string().into_err());
+            r.Err = Some(MuxProtoError::IncorrectSequence.to_string().into_err());
             self.addResponse(r);
             return;
         }
@@ -270,7 +270,7 @@ impl muxClient {
             Some(g) => g,
             None => {
                 // Cancel before locking - will unblock any pending sends.
-                self.cancelFn.cancel_with_cause(Some(ContextCanceled.to_string().into_err()));
+                self.cancelFn.cancel_with_cause(Some(GridCtxError::Canceled.to_string().into_err()));
                 // Wait for senders to release.
                 self.respMu.lock()
             }
@@ -291,4 +291,15 @@ impl muxClient {
     }
 }
 
-pub static errStreamEOF: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("stream EOF");
+// End of a mux stream.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum StreamError {
+    #[error("stream EOF")]
+    StreamEof,
+}
+
+impl s3lite_errkit::WireCode for StreamError {
+    const ALL: &'static [StreamError] = &[
+        StreamError::StreamEof,
+    ];
+}

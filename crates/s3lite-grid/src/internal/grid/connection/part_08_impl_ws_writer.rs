@@ -59,7 +59,7 @@ impl wsWriter {
             bts[2..10].copy_from_slice(&(f.Header.Length as u64).to_be_bytes());
             n = 10;
         } else {
-            return Err(ws::ErrHeaderLengthUnexpected.to_string().into_err());
+            return Err(ws::WsError::HeaderLengthUnexpected.to_string().into_err());
         }
 
         if f.Header.Masked {

@@ -8,9 +8,6 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use super::*;
 
-pub static ContextCanceled: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("context canceled");
-pub static ContextDeadlineExceeded: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("context deadline exceeded");
-
 // HandlerID is a handler identifier.
 // It is used to determine request routing on the server.
 // Handlers can be registered with a static subroute.
@@ -388,4 +385,20 @@ pub fn makeZeroSubHandlerID(id: HandlerID) -> subHandlerID {
     let mut b = [0u8; 32];
     b[0] = id.0;
     subHandlerID(b)
+}
+
+// Cancellation causes the grid sends to its peers as text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum GridCtxError {
+    #[error("context canceled")]
+    Canceled,
+    #[error("context deadline exceeded")]
+    DeadlineExceeded,
+}
+
+impl s3lite_errkit::WireCode for GridCtxError {
+    const ALL: &'static [GridCtxError] = &[
+        GridCtxError::Canceled,
+        GridCtxError::DeadlineExceeded,
+    ];
 }

@@ -293,7 +293,7 @@ impl muxClient {
                         println!("Client sending disconnect to mux {}", self.MuxID.load(Ordering::SeqCst));
                     }
                     let err = self.ctx.cause_err().unwrap_or_else(|| anyhow::anyhow!("context canceled"));
-                    if err.to_string() != errStreamEOF.to_string() {
+                    if err.to_string() != StreamError::StreamEof.to_string() {
                         self.addErrorNonBlockingClose(respHandler, err);
                     }
                     return;

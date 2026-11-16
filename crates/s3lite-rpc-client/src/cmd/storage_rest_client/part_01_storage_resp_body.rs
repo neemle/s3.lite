@@ -144,7 +144,7 @@ fn restoreTransport(s: &str) -> Option<anyhow::Error> {
     if s == "EOF" || s == "unexpected EOF" {
         return Some(std::io::Error::from(std::io::ErrorKind::UnexpectedEof).into());
     }
-    if s == grid::ErrUnknownHandler.to_string() {
+    if s == grid::MuxProtoError::UnknownHandler.to_string() {
         return Some(StorageError::InconsistentDisk.into());
     }
     (s == grid::ErrDisconnected.to_string()).then(|| StorageError::DiskNotFound.into())

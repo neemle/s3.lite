@@ -19,7 +19,7 @@ impl Manager {
     // subroutes are joined with "/" to a single subroute.
     pub fn RegisterSingleHandler(&self, id: HandlerID, h: SingleHandlerFn, subroute: &[&str]) -> Result<()> {
         if !id.valid() {
-            return Err(crate::internal::ioutil::OwnedError(&ErrUnknownHandler));
+            return Err(anyhow::Error::new(MuxProtoError::UnknownHandler));
         }
         let s = subroute.join("/");
         if debugPrint {
@@ -29,7 +29,7 @@ impl Manager {
         let mut hs = self.handlers.write();
         if subroute.len() == 0 {
             if hs.hasAny(id) && !id.isTestHandler() {
-                return Err(anyhow!("handler {}: {}", id.String(), *ErrHandlerAlreadyExists));
+                return Err(anyhow!("handler {}: {}", id.String(), MuxProtoError::HandlerAlreadyExists));
             }
 
             hs.single[id.0 as usize] = Some(h);
@@ -37,7 +37,7 @@ impl Manager {
         }
         let subID = makeSubHandlerID(id, &s);
         if hs.hasSubhandler(subID) && !id.isTestHandler() {
-            return Err(anyhow!("handler {}, subroute:{}: {}", id.String(), s, *ErrHandlerAlreadyExists));
+            return Err(anyhow!("handler {}, subroute:{}: {}", id.String(), s, MuxProtoError::HandlerAlreadyExists));
         }
         hs.subSingle.insert(subID, h.clone());
         // Copy so clients can also pick it up for other subpaths.
@@ -65,7 +65,7 @@ impl Manager {
     // two-way streaming requests.
     pub fn RegisterStreamingHandler(&self, id: HandlerID, h: StreamHandler) -> Result<()> {
         if !id.valid() {
-            return Err(crate::internal::ioutil::OwnedError(&ErrUnknownHandler));
+            return Err(anyhow::Error::new(MuxProtoError::UnknownHandler));
         }
         if debugPrint {
             println!("RegisterStreamingHandler: subroute: {}", h.Subroute);
@@ -73,14 +73,14 @@ impl Manager {
         let mut hs = self.handlers.write();
         if h.Subroute == "" {
             if hs.hasAny(id) && !id.isTestHandler() {
-                return Err(crate::internal::ioutil::OwnedError(&ErrHandlerAlreadyExists));
+                return Err(anyhow::Error::new(MuxProtoError::HandlerAlreadyExists));
             }
             hs.streams[id.0 as usize] = Some(Arc::new(h));
             return Ok(());
         }
         let subID = makeSubHandlerID(id, &h.Subroute);
         if hs.hasSubhandler(subID) && !id.isTestHandler() {
-            return Err(crate::internal::ioutil::OwnedError(&ErrHandlerAlreadyExists));
+            return Err(anyhow::Error::new(MuxProtoError::HandlerAlreadyExists));
         }
         let h = Arc::new(h);
         hs.subStreams.insert(subID, h.clone());

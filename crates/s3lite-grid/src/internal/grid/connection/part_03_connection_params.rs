@@ -177,7 +177,7 @@ impl Connection {
             let d = getDeadline(dl.saturating_duration_since(tokio::time::Instant::now()));
             *client.deadline.lock() = d;
             if d == Duration::ZERO {
-                client.cancelFn.cancel_with_cause(Some(ContextDeadlineExceeded.to_string().into_err()));
+                client.cancelFn.cancel_with_cause(Some(GridCtxError::DeadlineExceeded.to_string().into_err()));
                 return Err(anyhow!("context deadline exceeded"));
             }
         }
@@ -222,7 +222,7 @@ impl Connection {
     // If no deadline is set on ctx, a 1-minute deadline will be added.
     pub async fn Request(self: &Arc<Self>, ctx: Ctx, h: HandlerID, req: &[u8]) -> Result<Vec<u8>> {
         if !h.valid() {
-            return Err(ErrUnknownHandler.to_string().into_err());
+            return Err(MuxProtoError::UnknownHandler.to_string().into_err());
         }
         if self.State() != StateConnected {
             return Err(errDisconnected());
@@ -235,7 +235,7 @@ impl Connection {
             let ok = self.outgoing.Load(&client.MuxID.load(Ordering::SeqCst)).is_some();
             println!("{} {} Connection.Request: DELETING MUX. Exists: {}", client.MuxID.load(Ordering::SeqCst), self.String(), ok);
         }
-        client.cancelFn.cancel_with_cause(Some(ContextCanceled.to_string().into_err()));
+        client.cancelFn.cancel_with_cause(Some(GridCtxError::Canceled.to_string().into_err()));
         self.outgoing.Delete(&client.MuxID.load(Ordering::SeqCst));
         res
     }
@@ -247,7 +247,7 @@ impl Subroute {
     // If no deadline is set on ctx, a 1-minute deadline will be added.
     pub async fn Request(&self, ctx: Ctx, h: HandlerID, req: &[u8]) -> Result<Vec<u8>> {
         if !h.valid() {
-            return Err(ErrUnknownHandler.to_string().into_err());
+            return Err(MuxProtoError::UnknownHandler.to_string().into_err());
         }
         if self.State() != StateConnected {
             return Err(errDisconnected());
@@ -259,7 +259,7 @@ impl Subroute {
         if debugReqs {
             println!("{} {} Subroute.Request: DELETING MUX", client.MuxID.load(Ordering::SeqCst), self.String());
         }
-        client.cancelFn.cancel_with_cause(Some(ContextCanceled.to_string().into_err()));
+        client.cancelFn.cancel_with_cause(Some(GridCtxError::Canceled.to_string().into_err()));
         self.outgoing.Delete(&client.MuxID.load(Ordering::SeqCst));
         res
     }
@@ -284,14 +284,14 @@ impl Connection {
     // Initial payload can be reused by the caller.
     pub async fn NewStream(self: &Arc<Self>, ctx: Ctx, h: HandlerID, payload: &[u8]) -> Result<Stream> {
         if !h.valid() {
-            return Err(ErrUnknownHandler.to_string().into_err());
+            return Err(MuxProtoError::UnknownHandler.to_string().into_err());
         }
         if self.State() != StateConnected {
             return Err(errDisconnected());
         }
         let handler = self.handlers.read().streams[h.0 as usize].clone();
         let handler = match handler {
-            None => return Err(ErrUnknownHandler.to_string().into_err()),
+            None => return Err(MuxProtoError::UnknownHandler.to_string().into_err()),
             Some(h) => h,
         };
 
@@ -318,7 +318,7 @@ impl Subroute {
     // Initial payload can be reused by the caller.
     pub async fn NewStream(&self, ctx: Ctx, h: HandlerID, payload: &[u8]) -> Result<Stream> {
         if !h.valid() {
-            return Err(ErrUnknownHandler.to_string().into_err());
+            return Err(MuxProtoError::UnknownHandler.to_string().into_err());
         }
         if self.State() != StateConnected {
             return Err(errDisconnected());
@@ -329,7 +329,7 @@ impl Subroute {
                 if debugPrint {
                     println!("want {:?} {} got {:?}", makeZeroSubHandlerID(h), self.route, self.handlers.read().subStreams.keys().collect::<Vec<_>>());
                 }
-                return Err(ErrUnknownHandler.to_string().into_err());
+                return Err(MuxProtoError::UnknownHandler.to_string().into_err());
             }
             Some(h) => h,
         };

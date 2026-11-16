@@ -24,15 +24,6 @@ use std::sync::LazyLock;
 
 // Sentinel errors: compare with `.to_string()` (see PORTING.md).
 
-// ErrUnknownHandler is returned when an unknown handler is requested.
-pub static ErrUnknownHandler: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("unknown mux handler");
-
-// ErrHandlerAlreadyExists is returned when a handler is already registered.
-pub static ErrHandlerAlreadyExists: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("mux handler already exists");
-
-// ErrIncorrectSequence is returned when an out-of-sequence item is received.
-pub static ErrIncorrectSequence: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("out-of-sequence item received");
-
 // ErrResponse is a remote error response.
 #[derive(Clone, Debug, Default)]
 pub struct ErrResponse {
@@ -52,3 +43,25 @@ impl std::fmt::Display for ErrResponse {
 }
 
 impl std::error::Error for ErrResponse {}
+
+// Mux protocol failures; the texts travel between grid peers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum MuxProtoError {
+    /// ErrUnknownHandler is returned when an unknown handler is requested.
+    #[error("unknown mux handler")]
+    UnknownHandler,
+    /// ErrHandlerAlreadyExists is returned when a handler is already registered.
+    #[error("mux handler already exists")]
+    HandlerAlreadyExists,
+    /// ErrIncorrectSequence is returned when an out-of-sequence item is received.
+    #[error("out-of-sequence item received")]
+    IncorrectSequence,
+}
+
+impl s3lite_errkit::WireCode for MuxProtoError {
+    const ALL: &'static [MuxProtoError] = &[
+        MuxProtoError::UnknownHandler,
+        MuxProtoError::HandlerAlreadyExists,
+        MuxProtoError::IncorrectSequence,
+    ];
+}

@@ -53,7 +53,7 @@ fn transport_failures_become_a_missing_drive() {
     );
     let down = toStorageErr(plain(&grid::errDisconnected().to_string()));
     assert_eq!(down.downcast_ref::<StorageError>(), Some(&StorageError::DiskNotFound));
-    let unknown_handler = toStorageErr(plain(&grid::ErrUnknownHandler.to_string()));
+    let unknown_handler = toStorageErr(plain(&grid::MuxProtoError::UnknownHandler.to_string()));
     assert_eq!(
         unknown_handler.downcast_ref::<StorageError>(),
         Some(&StorageError::InconsistentDisk)
