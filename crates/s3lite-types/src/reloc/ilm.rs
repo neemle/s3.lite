@@ -5,7 +5,7 @@ use crate::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
-use s3lite_gostd::vendor::{io, net_http as http};
+use s3lite_gostd::vendor::net_http as http;
 use s3lite_xmlio as xml;
 use s3lite_kernel::domain::kernel::amztime;
 use s3lite_bucket_rules::internal::bucket::{encryption as sse, lifecycle};
