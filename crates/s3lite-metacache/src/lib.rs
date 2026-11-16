@@ -5,7 +5,7 @@
 //! limit) and, so that the next page does not walk the drives again, saves the merged stream as S2 compressed blocks under
 //! the system bucket. This crate owns everything about that which does not need the engine: the listing options and their
 //! continuation markers, the entry type with its ordering, resolution and k-way merge, the cache stream reader and writer,
-//! the cache state with its lifecycle, the per-bucket index and the process-wide manager. The engine (`erasureObjects`,
+//! the cache state with its lifecycle, the per-bucket index and the manager. The engine (`erasureObjects`,
 //! `erasureServerPools`) and the local drive (`xlStorage::WalkDir`) call into it.
 //!
 //! # Contract tier
@@ -24,7 +24,7 @@
 //! |---|---|
 //! | `cmd::metacache` | `metacache` (one cache: id, bucket, root, status, times), `scanStatus`, the age limits, `keepAlive`, `delete` |
 //! | `cmd::metacache_bucket` | `bucketMetacache` (the caches of one bucket indexed by id and by root) |
-//! | `cmd::metacache_manager` | `metacacheManager`, the process-wide `localMetacacheMgr`, `checkMetacacheState` |
+//! | `cmd::metacache_manager` | `metacacheManager` (one per object layer, built over a host), `checkMetacacheState` |
 //! | `cmd::metacache_entries` | `metaCacheEntry`, `metaCacheEntries(Sorted)`, `resolve`, `mergeEntryChannels*` |
 //! | `cmd::metacache_stream` | `metacacheWriter`, `metacacheReader`, `metacacheBlockWriter`, the S2 stream constructors |
 //! | `cmd::metacache_set` | `listPathOptions` (filter, `gatherResults`, block lookups), `metacacheReader::filter`, `listPathRaw`, `ioPipe` |
@@ -37,14 +37,15 @@
 //! `cmd::metacache_server_pool`) and `xlStorage::WalkDir` (stem `cmd::metacache_walk`, goes with the xl-storage crate). They
 //! reach this crate through the stems above and the hooks below.
 //!
-//! # Hooks the root installs
-//! * [`MetacacheEnv`] / [`set_env`] / [`env`]: what the cache reads from the running server (debug switch, object layer
-//!   readiness, whole-prefix delete through the erasure pools, the bucket configuration of a listing, the lifecycle and
-//!   replication trigger of the filter). Statics do not move: the root installs an implementation once at bootstrap
-//!   (`bootstrap::metacache_env`), the first install wins, and until then every method answers its pre-start default
-//!   (no debug output, no object layer, no bucket configuration, no expiry action), so the crate is usable and testable alone.
-//! * [`MetacachePeer`]: the remote node that owns a listing cache (`UpdateMetacacheListing`, `GetMetacacheListing`). The root
-//!   implements it for `peerRESTClient`; `None` stands for the local node and is answered by the local manager.
+//! # Hooks the root hands in
+//! * [`MetacacheHost`]: what the cache reads from the running server (debug switch, object layer readiness, whole-prefix
+//!   delete through the erasure pools, the bucket configuration of a listing, the lifecycle and replication trigger of the
+//!   filter). Statics do not move: the composition code builds the manager over a host
+//!   ([`cmd::metacacheManager::new`]) and puts the same host into the listing options (`listPathOptions::host`, never
+//!   sent over the wire); [`DefaultMetacacheHost`] answers the pre-start defaults (no debug output, no object layer, no
+//!   bucket configuration, no expiry action), so the crate is usable and testable alone.
+//! * [`MetacachePeer`]: the node that owns a listing cache (`UpdateMetacacheListing`, `GetMetacacheListing`). The root
+//!   implements it for `peerRESTClient`; the local node is the manager itself ([`cmd::metacacheManager::local_peer`]).
 //! * [`cmd::ListingSet`]: the engine set that produced an unresolved walk entry is carried as an opaque `Arc<dyn Any>`; the
 //!   engine downcasts it back. The cache only tests its presence.
 //!
@@ -111,10 +112,10 @@
 //!   object after the same-named directory when the directory comes from a lower drive index.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 pub mod prelude;
-pub mod env;
+pub mod host;
 pub mod peer;
 pub mod cmd;
-pub use env::{env, set_env, BucketListingMeta, DeleteAllSupport, MetacacheEnv};
+pub use host::{BucketListingMeta, DefaultMetacacheHost, DeleteAllSupport, MetacacheHost};
 pub use peer::{MetacachePeer, MetacachePeerRef};
 
 // Layered seam (technique E1 of the split plan): the moved stems keep their `crate::vendor::..`, `crate::internal::..`

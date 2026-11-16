@@ -14,6 +14,7 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use s3lite_erasure::env::{DefaultEngineHost, EngineHost};
 use s3lite_rpc_client::{DefaultRpcClientHost, RpcClientHost};
+use s3lite_metacache::DefaultMetacacheHost;
 use s3lite_xl_storage::host::{DefaultXlStorageHost, XlStorageHost};
 use std::time::Duration;
 
@@ -47,6 +48,8 @@ pub struct ObjectLayerDeps {
     pub shared_lock_timeout: Arc<dynamicTimeout>,
     /// What the local drives and the OS helpers of the engine read from the server (`XlStorageHost`).
     pub xl: Arc<dyn XlStorageHost>,
+    /// The listing cache manager of this node, with the host its caches read from (`localMetacacheMgr`).
+    pub metacache: Arc<metacacheManager>,
 }
 
 /// The engine host of the running server: reads the live drive config and calls the storage adapters and the heal
@@ -148,6 +151,7 @@ impl ObjectLayerDeps {
             grid: &app().infra.grid,
             shared_lock_timeout: app().infra.shared_lock_timeout.clone(),
             xl: rootXlStorageHost(),
+            metacache: app().infra.metacache.clone(),
         })
     }
 
@@ -169,6 +173,7 @@ impl ObjectLayerDeps {
             grid: Box::leak(Box::new(arc_swap::ArcSwapOption::const_empty())),
             shared_lock_timeout: newSharedLockTimeout(),
             xl: Arc::new(DefaultXlStorageHost::new()),
+            metacache: metacacheManager::new(Arc::new(DefaultMetacacheHost)),
         })
     }
 }

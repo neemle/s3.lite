@@ -1,16 +1,16 @@
-//! Shared doubles and builders: the fake `MetacacheEnv`, the fake remote peer, xl.meta entry builders, stream helpers.
+//! Shared doubles and builders: the fake `MetacacheHost`, the fake remote peer, xl.meta entry builders, stream helpers.
 #![allow(dead_code)]
 use async_trait::async_trait;
 use s3lite_ctx::Ctx;
 use s3lite_metacache::cmd::metacache::metacache;
 use s3lite_metacache::cmd::*;
-use s3lite_metacache::{set_env, BucketListingMeta, DeleteAllSupport, MetacacheEnv, MetacachePeer};
+use s3lite_metacache::{BucketListingMeta, DeleteAllSupport, MetacacheHost, MetacachePeer};
 use s3lite_types::cmd::{xlMetaV2, ErasureInfo, FileInfo, ObjectPartInfo};
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
-/// Environment double: every call is recorded, every answer is switchable.
+/// Host double: every call is recorded, every answer is switchable.
 #[derive(Default)]
 pub struct FakeEnv {
     pub debug: AtomicBool,
@@ -23,7 +23,7 @@ pub struct FakeEnv {
 }
 
 #[async_trait]
-impl MetacacheEnv for FakeEnv {
+impl MetacacheHost for FakeEnv {
     fn debug_log(&self) -> bool {
         self.debug.load(Ordering::SeqCst)
     }
@@ -49,17 +49,31 @@ impl MetacacheEnv for FakeEnv {
     }
 }
 
-static ENV: OnceLock<&'static FakeEnv> = OnceLock::new();
+static ENV: OnceLock<Arc<FakeEnv>> = OnceLock::new();
+static MGR: OnceLock<Arc<metacacheManager>> = OnceLock::new();
 
-/// The process-wide fake environment (installed on first use; the hook is install-once).
-pub fn env() -> &'static FakeEnv {
+fn shared() -> &'static Arc<FakeEnv> {
     ENV.get_or_init(|| {
-        let e: &'static FakeEnv = Box::leak(Box::new(FakeEnv::default()));
+        let e = Arc::new(FakeEnv::default());
         e.ready.store(true, Ordering::SeqCst);
         *e.support.lock().unwrap() = Some(DeleteAllSupport::Supported);
-        assert!(set_env(e), "no other environment may be installed in this test binary");
         e
     })
+}
+
+/// The fake host shared by every test of this binary (ready, deleting whole prefixes is supported).
+pub fn env() -> &'static FakeEnv {
+    shared()
+}
+
+/// The same host as the `Arc` the constructors take.
+pub fn host() -> Arc<dyn MetacacheHost> {
+    shared().clone()
+}
+
+/// The manager of this binary, built over [`host`] (the old process-wide `localMetacacheMgr`).
+pub fn manager() -> &'static Arc<metacacheManager> {
+    MGR.get_or_init(|| metacacheManager::new(host()))
 }
 
 /// Remote peer double that answers from a shared in-memory cache table and counts calls.
@@ -176,7 +190,7 @@ pub fn reader(bytes: Vec<u8>) -> metacacheReader {
 }
 
 pub fn opts(bucket: &str) -> listPathOptions {
-    listPathOptions { Bucket: bucket.to_string(), Recursive: true, ..Default::default() }
+    listPathOptions { Bucket: bucket.to_string(), Recursive: true, host: Some(host()), ..Default::default() }
 }
 
 pub fn is_eof(e: &anyhow::Error) -> bool {

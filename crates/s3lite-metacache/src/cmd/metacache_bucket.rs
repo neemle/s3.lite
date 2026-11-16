@@ -16,10 +16,12 @@ use super::metacache::metacache;
 // for a bucket.
 // NOTE: Go guards caches/cachesRoot/updated with `mu`; here `mu` owns that state, so the shared
 // `Arc<bucketMetacache>` is used through `&self` methods. The lock is never held across an `.await`.
-#[derive(Default)]
 pub struct bucketMetacache {
     // Name of bucket
     pub bucket: String,
+
+    // What the cache reads from the server (debug switch, whole-prefix delete).
+    pub host: Arc<dyn MetacacheHost>,
 
     // Internal state
     pub mu: PLRwLock<bucketMetacacheState>, // `msg:"-"`
@@ -42,17 +44,18 @@ pub trait deleteAllStorager: Send + Sync {
 
 // newBucketMetacache creates a new bucketMetacache.
 // Optionally remove all existing caches.
-pub async fn newBucketMetacache(bucket: &str, cleanup: bool) -> bucketMetacache {
+pub async fn newBucketMetacache(bucket: &str, cleanup: bool, host: Arc<dyn MetacacheHost>) -> bucketMetacache {
     if cleanup {
         // Recursively delete all caches.
         // Go: if the object layer is a deleteAllStorager, delete everything below the bucket's cache prefix.
-        if env().delete_all_support() == DeleteAllSupport::Supported {
+        if host.delete_all_support() == DeleteAllSupport::Supported {
             let ctx = Ctx::background();
-            env().delete_all(&ctx, sysMetaBucket, &metacachePrefixForID(bucket, slashSeparator)).await;
+            host.delete_all(&ctx, sysMetaBucket, &metacachePrefixForID(bucket, slashSeparator)).await;
         }
     }
     bucketMetacache {
         bucket: bucket.to_string(),
+        host,
         mu: PLRwLock::new(bucketMetacacheState {
             caches: HashMap::with_capacity(10),
             cachesRoot: HashMap::with_capacity(10),
@@ -63,7 +66,7 @@ pub async fn newBucketMetacache(bucket: &str, cleanup: bool) -> bucketMetacache 
 
 impl bucketMetacache {
     pub fn debugf(&self, format: String) {
-        if env().debug_log() {
+        if self.host.debug_log() {
             console::Debugf(&format!("{}\n", format));
         }
     }
@@ -201,7 +204,7 @@ impl bucketMetacache {
     pub async fn deleteAll(&self) {
         let ctx = Ctx::background();
 
-        match env().delete_all_support() {
+        match self.host.delete_all_support() {
             DeleteAllSupport::NoObjectLayer => return,
             DeleteAllSupport::Unsupported => {
                 bugLogIf(&ctx, Some(&anyhow!("bucketMetacache: expected objAPI to be 'deleteAllStorager'")), &[]);
@@ -219,7 +222,7 @@ impl bucketMetacache {
             g.cachesRoot = HashMap::with_capacity(10);
         }
         // Delete all.
-        env().delete_all(&ctx, sysMetaBucket, &metacachePrefixForID(&self.bucket, slashSeparator)).await;
+        self.host.delete_all(&ctx, sysMetaBucket, &metacachePrefixForID(&self.bucket, slashSeparator)).await;
     }
 
     // deleteCache will delete a specific cache and all files related to it across the cluster.
@@ -243,7 +246,7 @@ impl bucketMetacache {
             c
         };
         if let Some(c) = c {
-            c.delete(&Ctx::background()).await;
+            c.delete(&Ctx::background(), &*self.host).await;
         }
     }
 }

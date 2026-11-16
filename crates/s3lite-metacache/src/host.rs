@@ -1,20 +1,19 @@
-//! Process-wide state the listing cache reads (hook seam, W4).
+//! What the listing cache reads from the server that owns it (hook seam, W4).
 //!
 //! The cache stems used to read a handful of statics and services of the root crate: the debug switch
 //! (`serverDebugLog`), the object layer (`newObjectLayerFn`, used to wait for readiness and to delete cache blocks
 //! through the erasure pools), the bucket configuration systems (`globalLifecycleSys`, `globalBucketVersioningSys`,
 //! `globalBucketObjectLockSys`, `globalBucketMetadataSys`, `globalBucketTargetSys`) and the lifecycle / replication
-//! trigger of the listing filter (`triggerExpiryAndRepl`). Statics do not move into this crate: the stems call [`env`],
-//! and the root installs an implementation of [`MetacacheEnv`] once at bootstrap (`bootstrap::init_all`).
+//! trigger of the listing filter (`triggerExpiryAndRepl`). Statics do not move into this crate: the manager
+//! ([`metacacheManager::new`](crate::cmd::metacacheManager::new)) and the listing options
+//! ([`listPathOptions::host`](crate::cmd::listPathOptions)) carry an `Arc<dyn MetacacheHost>` handed in by whoever builds
+//! them (services: `RootMetacacheHost`); nothing is installed process-wide.
 //!
-//! Before an environment is installed (library use, unit tests of this crate) every method answers with what the
-//! static has before the server starts: debug logging off, no object layer, no bucket configuration, no lifecycle or
-//! replication action. The environment is installed at most once; later calls are ignored (the root implementation is
-//! stateless and reads the live statics on every call).
+//! [`DefaultMetacacheHost`] (library use, unit tests of this crate) answers with what the static has before the server
+//! starts: debug logging off, no object layer, no bucket configuration, no lifecycle or replication action.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::cmd::{listPathOptions, metaCacheEntry};
 use crate::internal::bucket::{lifecycle, object::lock, versioning};
-use once_cell::sync::OnceCell;
 use s3lite_ctx::Ctx;
 use s3lite_types::reloc::usage_cache::replicationConfig;
 use std::sync::Arc;
@@ -39,13 +38,13 @@ pub enum DeleteAllSupport {
     NoObjectLayer,
     /// The installed object layer cannot delete a whole prefix (Go: not a `deleteAllStorager`).
     Unsupported,
-    /// The object layer implements [`MetacacheEnv::delete_all`].
+    /// The object layer implements [`MetacacheHost::delete_all`].
     Supported,
 }
 
 /// What the listing cache needs from the running server. Every method has the pre-start default documented in the module.
 #[async_trait::async_trait]
-pub trait MetacacheEnv: Send + Sync + 'static {
+pub trait MetacacheHost: Send + Sync + 'static {
     /// `serverDebugLog`: print listing debug output to the console.
     fn debug_log(&self) -> bool {
         false
@@ -54,12 +53,12 @@ pub trait MetacacheEnv: Send + Sync + 'static {
     fn object_layer_ready(&self) -> bool {
         false
     }
-    /// Whether [`MetacacheEnv::delete_all`] can run (Go: the `deleteAllStorager` type assertion on `newObjectLayerFn()`).
+    /// Whether [`MetacacheHost::delete_all`] can run (Go: the `deleteAllStorager` type assertion on `newObjectLayerFn()`).
     fn delete_all_support(&self) -> DeleteAllSupport {
         DeleteAllSupport::NoObjectLayer
     }
     /// Deletes `prefix` of `bucket` on every drive of the object layer (Go `objAPI.(deleteAllStorager).deleteAll`);
-    /// only called when [`MetacacheEnv::delete_all_support`] answered `Supported`.
+    /// only called when [`MetacacheHost::delete_all_support`] answered `Supported`.
     async fn delete_all(&self, ctx: &Ctx, bucket: &str, prefix: &str) {}
     /// Lifecycle, versioning, retention and replication configuration of `bucket` (an unknown bucket has none).
     async fn bucket_listing_meta(&self, ctx: &Ctx, bucket: &str) -> BucketListingMeta {
@@ -76,21 +75,6 @@ pub trait MetacacheEnv: Send + Sync + 'static {
     }
 }
 
-struct PreStartEnv;
-impl MetacacheEnv for PreStartEnv {}
-
-static ENV: OnceCell<&'static dyn MetacacheEnv> = OnceCell::new();
-static PRE_START: PreStartEnv = PreStartEnv;
-
-/// Installs the environment; returns false (and keeps the first one) when one is already installed.
-pub fn set_env(env: &'static dyn MetacacheEnv) -> bool {
-    ENV.set(env).is_ok()
-}
-
-/// The installed environment, or the pre-start defaults.
-pub fn env() -> &'static dyn MetacacheEnv {
-    match ENV.get() {
-        Some(e) => *e,
-        None => &PRE_START,
-    }
-}
+/// The host of a library user or a test: every method is the pre-start default.
+pub struct DefaultMetacacheHost;
+impl MetacacheHost for DefaultMetacacheHost {}

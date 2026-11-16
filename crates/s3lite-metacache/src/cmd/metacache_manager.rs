@@ -6,22 +6,8 @@ use s3lite_rt::supervisor::spawn_supervised;
 use s3lite_ctx::Ctx;
 use crate::internal::logger;
 use super::metacache::metacache;
-use once_cell::sync::Lazy;
+use crate::peer::MetacachePeer;
 use tokio::sync::RwLock;
-
-// localMetacacheMgr is the *local* manager for this peer.
-// It should never be used directly since buckets are
-// distributed deterministically.
-// Therefore no cluster locks are required.
-pub static localMetacacheMgr: Lazy<Arc<metacacheManager>> = Lazy::new(|| {
-    Arc::new(metacacheManager {
-        mu: RwLock::new(metacacheManagerInner {
-            buckets: HashMap::new(),
-            trash: HashMap::new(),
-        }),
-        init: std::sync::Once::new(),
-    })
-});
 
 // TODO(port): Go keeps buckets/trash as fields guarded by mu; here mu owns them.
 pub struct metacacheManagerInner {
@@ -29,14 +15,42 @@ pub struct metacacheManagerInner {
     pub trash: HashMap<String, metacache>, // Recently deleted lists.
 }
 
+// metacacheManager is the *local* manager for this peer (one per object layer, built over its host).
+// It should never be used directly since buckets are
+// distributed deterministically.
+// Therefore no cluster locks are required.
 pub struct metacacheManager {
     pub mu: RwLock<metacacheManagerInner>,
     pub init: std::sync::Once,
+    // What the caches read from the server (object layer readiness, debug switch, whole-prefix delete).
+    pub host: Arc<dyn MetacacheHost>,
 }
 
 pub const metacacheMaxEntries: usize = 5000;
 
 impl metacacheManager {
+    // new builds an empty manager over `host`; the saver starts with the first use.
+    pub fn new(host: Arc<dyn MetacacheHost>) -> Arc<Self> {
+        Arc::new(metacacheManager {
+            mu: RwLock::new(metacacheManagerInner {
+                buckets: HashMap::new(),
+                trash: HashMap::new(),
+            }),
+            init: std::sync::Once::new(),
+            host,
+        })
+    }
+
+    // host is what the caches of this manager read from the server.
+    pub fn host(&self) -> Arc<dyn MetacacheHost> {
+        self.host.clone()
+    }
+
+    // local_peer is this manager as the peer that owns a listing (Go: a nil *peerRESTClient).
+    pub fn local_peer(self: &Arc<Self>) -> MetacachePeerRef {
+        Arc::new(LocalMetacachePeer(self.clone()))
+    }
+
     // initManager will start async saving the cache.
     pub fn initManager(self: &Arc<Self>) {
         // Add a transient bucket.
@@ -45,7 +59,7 @@ impl metacacheManager {
         spawn_supervised("metacache manager", GlobalContext.to_token().clone(), move || {
             let m = m.clone();
             async move {
-                while !env().object_layer_ready() {
+                while !m.host.object_layer_ready() {
                     tokio::time::sleep(Duration::from_secs(1)).await;
                 }
 
@@ -74,7 +88,7 @@ impl metacacheManager {
                         for k in keys {
                             let v = g.trash.get(&k).unwrap().clone();
                             if v.lastUpdate.elapsed() > metacacheMaxRunningAge {
-                                v.delete(&Ctx::background()).await;
+                                v.delete(&Ctx::background(), &*m.host).await;
                                 g.trash.remove(&k);
                             }
                         }
@@ -130,7 +144,7 @@ impl metacacheManager {
         }
 
         // New bucket. If we fail return the transient bucket.
-        let b = Arc::new(newBucketMetacache(bucket, true).await);
+        let b = Arc::new(newBucketMetacache(bucket, true, self.host.clone()).await);
         g.buckets.insert(bucket.to_string(), b.clone());
         b
     }
@@ -155,7 +169,7 @@ impl metacacheManager {
         for k in keys {
             let mut v = caches.get(&k).unwrap().clone();
             if v.lastUpdate.elapsed() > metacacheMaxRunningAge {
-                v.delete(&Ctx::background()).await;
+                v.delete(&Ctx::background(), &*self.host).await;
                 continue;
             }
             v.error = "Bucket deleted".to_string();
@@ -181,15 +195,12 @@ impl metacacheManager {
 impl listPathOptions {
     // checkMetacacheState should be used if data is not updating.
     // Should only be called if a failure occurred.
-    // rpc is nil (None) for the local peer, in which case the local manager is used (Go: nil *peerRESTClient receiver).
+    // rpc is the peer that owns the cache: a remote node, or the local manager (Go: nil *peerRESTClient receiver).
     pub async fn checkMetacacheState(&self, ctx: &Ctx, rpc: &MetacachePeerRef) -> Result<()> {
         // We operate on a copy...
         let mut o = self.clone();
         o.Create = false;
-        let c = match rpc {
-            Some(rpc) => rpc.GetMetacacheListing(ctx, o).await?,
-            None => (&localMetacacheMgr.getBucket(ctx, &o.Bucket).await).findCache(o),
-        };
+        let c = rpc.GetMetacacheListing(ctx, o).await?;
         let mut cache = c.clone();
 
         if cache.status == scanStateNone || cache.fileNotFound {
@@ -201,10 +212,7 @@ impl listPathOptions {
                 let err = anyhow!("timeout: list {} not updated", cache.id);
                 cache.error = err.to_string();
                 cache.status = scanStateError;
-                let _ = match rpc {
-                    Some(rpc) => rpc.UpdateMetacacheListing(ctx, cache).await,
-                    None => localMetacacheMgr.updateCacheEntry(cache).await,
-                };
+                let _ = rpc.UpdateMetacacheListing(ctx, cache).await;
                 return Err(err);
             }
             return Ok(());
@@ -213,5 +221,19 @@ impl listPathOptions {
             return Err(anyhow!("async cache listing failed with: {}", cache.error));
         }
         Ok(())
+    }
+}
+
+// LocalMetacachePeer answers the peer calls of a listing from the manager of this node.
+pub struct LocalMetacachePeer(pub Arc<metacacheManager>);
+
+#[async_trait::async_trait]
+impl MetacachePeer for LocalMetacachePeer {
+    async fn UpdateMetacacheListing(&self, _ctx: &Ctx, m: metacache) -> Result<metacache> {
+        self.0.updateCacheEntry(m).await
+    }
+
+    async fn GetMetacacheListing(&self, ctx: &Ctx, o: listPathOptions) -> Result<metacache> {
+        Ok((&self.0.getBucket(ctx, &o.Bucket).await).findCache(o))
     }
 }

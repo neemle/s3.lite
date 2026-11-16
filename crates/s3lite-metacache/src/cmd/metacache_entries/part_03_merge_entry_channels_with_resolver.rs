@@ -14,6 +14,7 @@ use super::*;
 // called, so recovery never holds an object lock while waiting for input.
 // TODO(port): resolve gets cloned entries rather than pointers into top; resolve is async (BoxFuture) since it does I/O.
 pub async fn mergeEntryChannelsWithResolver<'r>(
+    host: &dyn MetacacheHost,
     ctx: &Ctx,
     in_: &mut Vec<Receiver<metaCacheEntry>>,
     out: Sender<metaCacheEntry>,
@@ -155,7 +156,7 @@ pub async fn mergeEntryChannelsWithResolver<'r>(
                 if !dirMatches {
                     // We have an object `name` or 'name/' and a directory `name/`.
                     if top[otherIdx].as_ref().unwrap().isDir() {
-                        if env().debug_log() {
+                        if host.debug_log() {
                             console::Debugln(&["mergeEntryChannels: discarding directory", &other_name, "for object", &best_name]);
                         }
                         // A pending object can resolve to absence. Keep the
@@ -164,7 +165,7 @@ pub async fn mergeEntryChannelsWithResolver<'r>(
                         continue;
                     }
                     // Replace directory with object.
-                    if env().debug_log() {
+                    if host.debug_log() {
                         console::Debugln(&["mergeEntryChannels: discarding directory", &best_name, "for object", &other_name]);
                     }
                     toMerge.clear();
@@ -291,7 +292,7 @@ pub async fn mergeEntryChannelsWithResolver<'r>(
                     last = best_name.clone();
                 }
             }
-        } else if env().debug_log() {
+        } else if host.debug_log() {
             console::Debugln(&["mergeEntryChannels: discarding duplicate", &best_name, "<=", &last]);
         }
         // Replace entry we just sent.

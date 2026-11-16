@@ -31,10 +31,10 @@ pub trait peerRESTClientRoot {
     async fn SignalService(&self, sig: serviceSignal, subSys: &str, dryRun: bool, execAt: Option<&Timestamp>) -> Result<()>;
     // GetMetacacheListing - get a new or existing metacache.
     // client is None for the local node (Go: nil receiver).
-    async fn GetMetacacheListing(client: Option<&peerRESTClient>, ctx: &grid::Ctx, o: listPathOptions) -> Result<metacache>;
+    async fn GetMetacacheListing(client: &peerRESTClient, ctx: &grid::Ctx, o: listPathOptions) -> Result<metacache>;
     // UpdateMetacacheListing - update an existing metacache it will unconditionally be updated to the new state.
     // client is None for the local node (Go: nil receiver).
-    async fn UpdateMetacacheListing(client: Option<&peerRESTClient>, ctx: &grid::Ctx, m: metacache) -> Result<metacache>;
+    async fn UpdateMetacacheListing(client: &peerRESTClient, ctx: &grid::Ctx, m: metacache) -> Result<metacache>;
     async fn GetResourceMetrics(&self, ctx: &grid::Ctx) -> Result<mpsc::Receiver<MetricV2>>;
     async fn GetPeerMetrics(&self, ctx: &grid::Ctx) -> Result<mpsc::Receiver<MetricV2>>;
     async fn GetPeerBucketMetrics(&self, ctx: &grid::Ctx) -> Result<mpsc::Receiver<MetricV2>>;
@@ -90,28 +90,15 @@ impl peerRESTClientRoot for peerRESTClient {
     }
 
     // GetMetacacheListing - get a new or existing metacache.
-    // client is None for the local node (Go: nil receiver).
-    async fn GetMetacacheListing(client: Option<&peerRESTClient>, ctx: &grid::Ctx, o: listPathOptions) -> Result<metacache> {
-        let client = match client {
-            None => {
-                let resp = (&localMetacacheMgr.getBucket(ctx, &o.Bucket).await).findCache(o);
-                return Ok(resp);
-            }
-            Some(c) => c,
-        };
+    // The local node is answered by its metacache manager (`metacacheManager::local_peer`), not here.
+    async fn GetMetacacheListing(client: &peerRESTClient, ctx: &grid::Ctx, o: listPathOptions) -> Result<metacache> {
         let conn = (client.gridConn)();
         getMetacacheListingRPC.Call(ctx.clone(), asRequester(&conn), o).await
     }
 
     // UpdateMetacacheListing - update an existing metacache it will unconditionally be updated to the new state.
-    // client is None for the local node (Go: nil receiver).
-    async fn UpdateMetacacheListing(client: Option<&peerRESTClient>, ctx: &grid::Ctx, m: metacache) -> Result<metacache> {
-        let client = match client {
-            None => {
-                return localMetacacheMgr.updateCacheEntry(m).await;
-            }
-            Some(c) => c,
-        };
+    // The local node is answered by its metacache manager (`metacacheManager::local_peer`), not here.
+    async fn UpdateMetacacheListing(client: &peerRESTClient, ctx: &grid::Ctx, m: metacache) -> Result<metacache> {
         let conn = (client.gridConn)();
         let resp = updateMetacacheListingRPC.Call(ctx.clone(), asRequester(&conn), m).await?;
         Ok(resp)

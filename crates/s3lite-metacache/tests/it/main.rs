@@ -5,7 +5,7 @@ mod cache;
 mod codecs;
 mod common;
 mod entries;
-mod env_hooks;
+mod host_hooks;
 mod listing;
 mod markers;
 mod merge;

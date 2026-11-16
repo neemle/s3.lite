@@ -88,8 +88,8 @@ impl metacache {
     }
 
     // keepAlive will continuously update lastHandout until ctx is canceled.
-    // rpc is nil (None) for the local peer, in which case the local manager is used (Go: nil *peerRESTClient receiver).
-    pub async fn keepAlive(self, ctx: &Ctx, rpc: MetacachePeerRef) {
+    // rpc is the peer that owns the cache: a remote node, or the local manager (Go: nil *peerRESTClient receiver).
+    pub async fn keepAlive(self, ctx: &Ctx, rpc: MetacachePeerRef, host: Arc<dyn MetacacheHost>) {
         // we intentionally operate on a copy of m, so we can update without locks.
         let mut m = self;
         let period = metacacheMaxClientWait / 10;
@@ -103,25 +103,22 @@ impl metacache {
                 _ = t.tick() => {
                     m.lastHandout = Timestamp::now();
 
-                    let upd = match &rpc {
-                        Some(rpc) => rpc.UpdateMetacacheListing(ctx, m.clone()).await,
-                        None => localMetacacheMgr.updateCacheEntry(m.clone()).await,
-                    };
+                    let upd = rpc.UpdateMetacacheListing(ctx, m.clone()).await;
                     match upd {
                         Ok(m2) => {
                             if m2.status != scanStateStarted {
-                                if env().debug_log() {
+                                if host.debug_log() {
                                     console::Debugln(&["returning", &m.id, "due to scan state", &m2.status.to_string(), &Timestamp::now().to_rfc3339_secs()]);
                                 }
                                 return;
                             }
                             m = m2;
-                            if env().debug_log() {
+                            if host.debug_log() {
                                 console::Debugln(&["refreshed", &m.id, &Timestamp::now().to_rfc3339_secs()]);
                             }
                         }
                         Err(_) => {
-                            if env().debug_log() {
+                            if host.debug_log() {
                                 console::Debugln(&["error refreshing", &m.id, &Timestamp::now().to_rfc3339_secs()]);
                             }
                         }
@@ -184,12 +181,12 @@ impl metacache {
     }
 
     // delete all cache data on disks.
-    pub async fn delete(&self, ctx: &Ctx) {
+    pub async fn delete(&self, ctx: &Ctx, host: &dyn MetacacheHost) {
         if self.bucket == "" || self.id == "" {
             bugLogIf(ctx, Some(&anyhow!("metacache.delete: bucket ({}) or id ({}) empty", self.bucket, self.id)), &[]);
             return;
         }
-        match env().delete_all_support() {
+        match host.delete_all_support() {
             DeleteAllSupport::NoObjectLayer => {
                 internalLogIf(ctx, Some(&anyhow!("metacache.delete: no object layer")), &[]);
             }
@@ -197,7 +194,7 @@ impl metacache {
                 bugLogIf(ctx, Some(&anyhow!("metacache.delete: expected objAPI to be 'deleteAllStorager'")), &[]);
             }
             DeleteAllSupport::Supported => {
-                env().delete_all(ctx, sysMetaBucket, &metacachePrefixForID(&self.bucket, &self.id)).await;
+                host.delete_all(ctx, sysMetaBucket, &metacachePrefixForID(&self.bucket, &self.id)).await;
             }
         }
     }

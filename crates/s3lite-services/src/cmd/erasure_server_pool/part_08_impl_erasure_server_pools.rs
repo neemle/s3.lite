@@ -195,6 +195,7 @@ impl erasureServerPools {
             InclDeleted: true,
             AskDisks: app().cfg.api_config.getListQuorum(),
             Versioned: true,
+            host: Some(self.deps.metacache.host()),
             ..Default::default()
         };
 
@@ -232,7 +233,7 @@ impl erasureServerPools {
                 o.parseMarker();
                 merged.forwardPast(&o.Marker);
             }
-            let mut objects = merged.fileInfoVersions(bucket, prefix, delimiter, versionMarker).await;
+            let mut objects = merged.fileInfoVersions(&ListScope { host: &*self.deps.metacache.host, bucket, prefix, delimiter }, versionMarker).await;
             loi.IsTruncated = err.is_none() && objects.len() > 0;
             if maxKeys > 0 && objects.len() > maxKeys as usize {
                 objects.truncate(maxKeys as usize);

@@ -29,7 +29,7 @@ impl erasureObjects {
     pub async fn streamMetadataParts(&self, ctx: &Ctx, o: listPathOptions) -> (metaCacheEntriesSorted, Option<Error>) {
         let er = self;
         let mut entries = metaCacheEntriesSorted::default();
-        let rpc = metacachePeer(app().notify.notification_sys.restClientFromHash(&pathJoin(&[&o.Bucket, &o.Prefix])));
+        let rpc = metacachePeer(app().notify.notification_sys.restClientFromHash(&pathJoin(&[&o.Bucket, &o.Prefix])), &er.deps.metacache);
 
         const retryDelay: Duration = Duration::from_millis(50);
         const retryDelay250: Duration = Duration::from_millis(250);

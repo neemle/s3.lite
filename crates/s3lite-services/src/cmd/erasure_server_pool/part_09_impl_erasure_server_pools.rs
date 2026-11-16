@@ -35,6 +35,7 @@ impl erasureServerPools {
             Marker: marker.to_string(),
             InclDeleted: false,
             AskDisks: app().cfg.api_config.getListQuorum(),
+            host: Some(self.deps.metacache.host()),
             ..Default::default()
         };
         opts.setBucketMeta(ctx).await;
@@ -58,7 +59,7 @@ impl erasureServerPools {
             }
 
             // Default is recursive, if delimiter is set then list non recursive.
-            let mut objects = merged.fileInfos(bucket, prefix, delimiter).await;
+            let mut objects = merged.fileInfos(&ListScope { host: &*self.deps.metacache.host, bucket, prefix, delimiter }).await;
             loi.IsTruncated = err.is_none() && objects.len() > 0;
             if limitTo > 0 && objects.len() > limitTo as usize {
                 objects.truncate(limitTo as usize);

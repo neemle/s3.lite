@@ -63,7 +63,7 @@ impl peerRESTServer {
         self.app.tele.bucket_conn_stats.delete(&bucketName);
         self.app.tele.bucket_http_stats.delete(&bucketName);
         // if localMetacacheMgr != nil
-        localMetacacheMgr.deleteBucketCache(&bucketName).await;
+        self.app.infra.metacache.deleteBucketCache(&bucketName).await;
         (np, nerr)
     }
 
@@ -159,12 +159,12 @@ impl peerRESTServer {
     }
 
     pub async fn GetMetacacheListingHandler(&self, opts: &mut listPathOptions) -> (metacache, Option<grid::RemoteErr>) {
-        let resp = (&localMetacacheMgr.getBucket(&Ctx::background(), &opts.Bucket).await).findCache(opts.clone());
+        let resp = (&self.app.infra.metacache.getBucket(&Ctx::background(), &opts.Bucket).await).findCache(opts.clone());
         (resp, None)
     }
 
     pub async fn UpdateMetacacheListingHandler(&self, req: &mut metacache) -> (metacache, Option<grid::RemoteErr>) {
-        let cache = match localMetacacheMgr.updateCacheEntry(req.clone()).await {
+        let cache = match self.app.infra.metacache.updateCacheEntry(req.clone()).await {
             Ok(c) => c,
             Err(err) => {
                 return (metacache::default(), grid::NewRemoteErr(Some(&err)));

@@ -46,6 +46,9 @@ s3lite_state::state_struct! {
     let (tx, rx) = mpsc::channel::<()>(1);
     (tx, Arc::new(tokio::sync::Mutex::new(rx)))
 });
+        /// The listing cache manager of this node, over the host that reads the process state.
+        /// Was `static localMetacacheMgr` (of the metacache crate).
+        pub metacache: Lazy<Arc<metacacheManager>> = Lazy::new(|| metacacheManager::new(rootMetacacheHost()));
         /// Was `static globalDeleteOperationTimeout`.
         pub delete_operation_timeout: Lazy<Arc<dynamicTimeout>> = Lazy::new(newDeleteOperationTimeout);
         /// Listing recovery has its own failure history and a five-second caller budget.

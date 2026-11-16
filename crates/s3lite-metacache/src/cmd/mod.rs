@@ -18,7 +18,7 @@ use s3lite_kernel::domain::kernel::miscutil::*;
 use s3lite_kernel::domain::kernel::objnames::*;
 use s3lite_kernel::domain::kernel::pathjoin::pathJoin;
 
-use crate::env::{env, DeleteAllSupport};
+use crate::host::{DefaultMetacacheHost, DeleteAllSupport, MetacacheHost};
 use s3lite_kernel::domain::kernel::global_context::GlobalContext;
 use support::*;
 use crate::peer::MetacachePeerRef;

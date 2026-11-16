@@ -103,6 +103,11 @@ pub struct listPathOptions {
     // pool and set of where the cache is located.
     pub pool: i32,
     pub set: i32,
+
+    // What the listing reads from the server (debug switch, bucket configuration, lifecycle/replication trigger).
+    // Local to the node that lists: never sent, and absent on options decoded from a peer (see `host()`).
+    #[serde(skip)]
+    pub host: Option<Arc<dyn MetacacheHost>>,
 }
 
 impl std::fmt::Display for listPathOptions {
@@ -122,9 +127,17 @@ impl std::fmt::Display for listPathOptions {
 // (gob registration is not applicable in Rust)
 
 impl listPathOptions {
+    // host is what the listing reads from the server: the host these options were built with, or the pre-start defaults.
+    pub fn host(&self) -> &dyn MetacacheHost {
+        match &self.host {
+            Some(h) => h.as_ref(),
+            None => &DefaultMetacacheHost,
+        }
+    }
+
     pub async fn setBucketMeta(&mut self, ctx: &Ctx) {
-        // The lifecycle, versioning, object-lock (retention) and replication configuration of the bucket, from the env.
-        let meta = env().bucket_listing_meta(ctx, &self.Bucket).await;
+        // The lifecycle, versioning, object-lock (retention) and replication configuration of the bucket, from the host.
+        let meta = self.host().bucket_listing_meta(ctx, &self.Bucket).await;
         self.Lifecycle = meta.lifecycle;
         self.Versioning = meta.versioning;
         self.Replication = meta.replication;
@@ -151,13 +164,13 @@ impl listPathOptions {
     }
 
     pub fn debugf(&self, format: &str, data: &[&dyn std::fmt::Display]) {
-        if env().debug_log() {
+        if self.host().debug_log() {
             console::Debugf_(&(format.to_string() + "\n"), data);
         }
     }
 
     pub fn debugln(&self, data: &[&dyn std::fmt::Display]) {
-        if env().debug_log() {
+        if self.host().debug_log() {
             console::Debugln(data);
         }
     }
@@ -188,7 +201,7 @@ impl listPathOptions {
             return true;
         }
         if o.Lifecycle.is_some() || o.Replication.Config.is_some() {
-            return env().trigger_expiry_and_repl(ctx, o, entry);
+            return self.host().trigger_expiry_and_repl(ctx, o, entry);
         }
         false
     }
@@ -322,10 +335,7 @@ impl listPathOptions {
 
     // updateMetacacheListing will update the metacache listing.
     pub async fn updateMetacacheListing(&self, m: metacache, rpc: &MetacachePeerRef) -> Result<metacache> {
-        match rpc {
-            None => localMetacacheMgr.updateCacheEntry(m).await,
-            Some(rpc) => rpc.UpdateMetacacheListing(&Ctx::background(), m).await,
-        }
+        rpc.UpdateMetacacheListing(&Ctx::background(), m).await
     }
 }
 

@@ -15,15 +15,18 @@ pub struct MetacachePeerClient(pub Arc<peerRESTClient>);
 #[async_trait::async_trait]
 impl MetacachePeer for MetacachePeerClient {
     async fn UpdateMetacacheListing(&self, ctx: &Ctx, m: metacache) -> Result<metacache> {
-        peerRESTClient::UpdateMetacacheListing(Some(self.0.as_ref()), ctx, m).await
+        peerRESTClient::UpdateMetacacheListing(self.0.as_ref(), ctx, m).await
     }
 
     async fn GetMetacacheListing(&self, ctx: &Ctx, o: listPathOptions) -> Result<metacache> {
-        peerRESTClient::GetMetacacheListing(Some(self.0.as_ref()), ctx, o).await
+        peerRESTClient::GetMetacacheListing(self.0.as_ref(), ctx, o).await
     }
 }
 
-// metacachePeer is the remote peer a listing cache entry is kept alive on (`None`: the local node).
-pub fn metacachePeer(client: Option<Arc<peerRESTClient>>) -> MetacachePeerRef {
-    client.map(|c| Arc::new(MetacachePeerClient(c)) as Arc<dyn MetacachePeer>)
+// metacachePeer is the peer a listing cache entry is kept alive on: the remote node, or (`None`) the local manager.
+pub fn metacachePeer(client: Option<Arc<peerRESTClient>>, local: &Arc<metacacheManager>) -> MetacachePeerRef {
+    match client {
+        Some(c) => Arc::new(MetacachePeerClient(c)),
+        None => local.local_peer(),
+    }
 }

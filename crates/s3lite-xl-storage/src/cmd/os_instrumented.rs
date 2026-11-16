@@ -83,7 +83,7 @@ impl osMetrics {
     }
 }
 
-pub fn osTrace(host: &dyn XlStorageHost, s: osMetric, startTime: Timestamp, duration: Duration, path: &str, err: Option<&Error>) -> madmin::TraceInfo {
+pub fn osTrace(s: osMetric, startTime: Timestamp, duration: Duration, path: &str, err: Option<&Error>) -> madmin::TraceInfo {
     let mut errStr = String::new();
     if let Some(err) = err {
         errStr = err.to_string();
@@ -91,7 +91,7 @@ pub fn osTrace(host: &dyn XlStorageHost, s: osMetric, startTime: Timestamp, dura
     madmin::TraceInfo {
         TraceType: madmin::TraceOS,
         Time: startTime,
-        NodeName: host.local_node_name(),
+        NodeName: String::new(),
         FuncName: "os.".to_string() + &s.String(),
         Duration: duration,
         Path: path.to_string(),
@@ -116,7 +116,9 @@ pub fn updateOSMetrics<'a>(host: &'a dyn XlStorageHost, s: osMetric, paths: &[&s
     Box::new(move |err: Option<&Error>| {
         let duration = startTime.elapsed();
         host.os_metrics().incTime(s, duration);
-        host.trace().Publish(osTrace(host, s, startTime, duration, &paths.join(" -> "), err));
+        let mut ti = osTrace(s, startTime, duration, &paths.join(" -> "), err);
+        ti.NodeName = host.local_node_name();
+        host.trace().Publish(ti);
     })
 }
 

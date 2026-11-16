@@ -139,27 +139,7 @@ impl erasureObjects {
         let er = self;
         let mut handles = vec![];
         for disk in er.getLocalDisks() {
-            let (ctx, sleeper) = (ctx.clone(), er.deps.scanner.delete_cleanup_sleeper.clone());
-            let xl = er.deps.xl.clone();
-            handles.push(tokio::spawn(async move {
-                let drivePath = disk.Endpoint().Path.clone();
-                // readDirFn's filter is synchronous: collect the entries, then run the (async) deadline workers.
-                let mut ddirs: Vec<String> = Vec::new();
-                let _ = readDirFn(&*xl, &pathJoin(&[&drivePath, sysMetaTmpDeletedBucket]), |ddir: String, typ: FileMode| -> Result<()> {
-                    ddirs.push(ddir);
-                    Ok(())
-                });
-                for ddir in ddirs {
-                    let w = xioutil::NewDeadlineWorker(app().cfg.drive_config.read().GetMaxTimeout());
-                    let (ctx, drivePath, sleeper, xl) = (ctx.clone(), drivePath.clone(), sleeper.clone(), xl.clone());
-                    let _ = w.Run(move || -> Result<()> {
-                        let wait = sleeper.Timer(&ctx);
-                        let _ = removeAll(&*xl, &pathJoin(&[&drivePath, sysMetaTmpDeletedBucket, &ddir]));
-                        s3lite_rt::block_on(wait);
-                        Ok(())
-                    }).await;
-                }
-            }));
+            handles.push(tokio::spawn(cleanupDeletedOnDisk(ctx.clone(), er.deps.xl.clone(), er.deps.scanner.delete_cleanup_sleeper.clone(), disk)));
         }
         for h in handles {
             let _ = h.await;
@@ -397,5 +377,26 @@ impl objectIO for erasureObjects {
     }
     async fn PutObject(&self, ctx: &tokio_util::sync::CancellationToken, bucket: &str, object: &str, data: &mut PutObjReader, opts: ObjectOptions) -> Result<ObjectInfo> {
         erasureObjects::PutObject(self, bucket, object, data, opts).await
+    }
+}
+
+// cleanupDeletedOnDisk removes what the trash of one local drive holds, one entry at a time under the drive's deadline.
+async fn cleanupDeletedOnDisk(ctx: Ctx, xl: Arc<dyn XlStorageHost>, sleeper: Arc<dynamicSleeper>, disk: Arc<dyn StorageAPI>) {
+    let drivePath = disk.Endpoint().Path.clone();
+    // readDirFn's filter is synchronous: collect the entries, then run the (async) deadline workers.
+    let mut ddirs: Vec<String> = Vec::new();
+    let _ = readDirFn(&*xl, &pathJoin(&[&drivePath, sysMetaTmpDeletedBucket]), |ddir: String, typ: FileMode| -> Result<()> {
+        ddirs.push(ddir);
+        Ok(())
+    });
+    for ddir in ddirs {
+        let w = xioutil::NewDeadlineWorker(app().cfg.drive_config.read().GetMaxTimeout());
+        let (ctx, drivePath, xl) = (ctx.clone(), drivePath.clone(), xl.clone());
+        let _ = w.Run(move || -> Result<()> {
+            let wait = app().scanner.delete_cleanup_sleeper.Timer(&ctx);
+            let _ = removeAll(&*xl, &pathJoin(&[&drivePath, sysMetaTmpDeletedBucket, &ddir]));
+            s3lite_rt::block_on(wait);
+            Ok(())
+        }).await;
     }
 }

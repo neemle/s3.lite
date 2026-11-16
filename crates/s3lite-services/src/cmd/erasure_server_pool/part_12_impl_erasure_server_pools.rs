@@ -295,6 +295,7 @@ impl erasureServerPools {
             let ctx = ctx.clone();
             let bucket = bucket.to_string();
             let z = self.arc();
+            let mhost = self.deps.metacache.host();
             let contextCause = contextCause.clone();
             tokio::spawn(async move {
                 // defer close(errCh)
@@ -318,7 +319,7 @@ impl erasureServerPools {
                         z.resolveListingGroup(&ctx, &bucket, group).await
                     })
                 };
-                let r = mergeEntryChannelsWithResolver(&ctx, &mut entries, mergedTx, 1, Some(&terminalErr), Some(&mut resolver)).await;
+                let r = mergeEntryChannelsWithResolver(&*mhost, &ctx, &mut entries, mergedTx, 1, Some(&terminalErr), Some(&mut resolver)).await;
                 let _ = errTx.send(r.err());
             });
         }

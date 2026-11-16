@@ -238,7 +238,7 @@ impl erasureServerPools {
             Box::pin(async move { z2.resolveListingGroup(&ctx2, &bucket, group).await })
         };
         let mergeFut = async {
-            let err = mergeEntryChannelsWithResolver(ctx, &mut inputs, results, 1, Some(&terminalErr), Some(&mut resolver)).await;
+            let err = mergeEntryChannelsWithResolver(&*z.deps.metacache.host, ctx, &mut inputs, results, 1, Some(&terminalErr), Some(&mut resolver)).await;
             listCtx.cancel();
             err
         };

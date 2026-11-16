@@ -3,14 +3,14 @@
 #[path = "it/common.rs"]
 mod common;
 
-use common::{ctx, env, opts};
+use common::{ctx, env, manager, opts};
 use s3lite_metacache::cmd::metacache::metacache;
 use s3lite_metacache::cmd::*;
 
 #[tokio::test]
 async fn delete_all_wipes_every_bucket_and_forgets_them() {
     let e = env();
-    let m = localMetacacheMgr.clone();
+    let m = manager().clone();
     for bucket in ["mda-1", "mda-2"] {
         let b = m.getBucket(&ctx(), bucket).await;
         let mut o = opts(bucket);

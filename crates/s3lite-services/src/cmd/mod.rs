@@ -332,6 +332,8 @@ pub mod rpc_host;
 pub use rpc_host::*;
 pub mod xl_storage_host;
 pub use xl_storage_host::*;
+pub mod metacache_host;
+pub use metacache_host::*;
 pub mod object_api_input_checks;
 pub use object_api_input_checks::*;
 pub mod object_api_options;

@@ -1,18 +1,19 @@
-//! Installs the environment of `s3lite-metacache` (`s3lite_metacache::env`): the listing cache reads the debug switch, the
-//! object layer, the bucket configuration systems and the lifecycle / replication trigger of the process through the
-//! `MetacacheEnv` hook, because statics and services do not move into a library crate. Called once from `init_all`; the
-//! implementation is stateless and reads the live statics.
+//! The host of the listing cache (`s3lite_metacache::MetacacheHost`): the debug switch, the object layer, the bucket
+//! configuration systems and the lifecycle / replication trigger of the process, read from the process state on every
+//! call, because statics and services do not move into a library crate. One stateless value serves every manager and
+//! every listing; nothing is installed process-wide. The node's manager is built over [`rootMetacacheHost`]
+//! (`infra.metacache`); tests build their own manager over their own host.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
-use crate::cmd::*;
-use super::lower::*;
-use std::sync::Arc;
+use super::*;
+use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use s3lite_metacache::{set_env, BucketListingMeta, DeleteAllSupport, MetacacheEnv};
+use s3lite_metacache::{BucketListingMeta, DeleteAllSupport, MetacacheHost};
 
-struct RootMetacacheEnv;
+/// The host of the listing cache of the running server.
+pub struct RootMetacacheHost;
 
 #[async_trait::async_trait]
-impl MetacacheEnv for RootMetacacheEnv {
+impl MetacacheHost for RootMetacacheHost {
     fn debug_log(&self) -> bool {
         *serverDebugLog
     }
@@ -71,9 +72,7 @@ impl MetacacheEnv for RootMetacacheEnv {
     }
 }
 
-static ROOT_METACACHE_ENV: RootMetacacheEnv = RootMetacacheEnv;
-
-/// Hands the root's process-wide state to `s3lite-metacache`; false when an environment was installed before.
-pub fn install_metacache_env() -> bool {
-    set_env(&ROOT_METACACHE_ENV)
+/// The host of the listing cache of the running server.
+pub fn rootMetacacheHost() -> Arc<dyn MetacacheHost> {
+    Arc::new(RootMetacacheHost)
 }

@@ -176,7 +176,7 @@ fn retention_follows_age_state_and_the_pinned_error_rule() {
 #[tokio::test]
 async fn find_cache_returns_a_status_none_cache_unless_asked_to_create() {
     env();
-    let b = newBucketMetacache("fc-a", false).await;
+    let b = newBucketMetacache("fc-a", false, host()).await;
     let mut o = opts("fc-a");
     o.ID = "id1".to_string();
     let c = b.findCache(o.clone());
@@ -207,7 +207,7 @@ async fn find_cache_returns_a_status_none_cache_unless_asked_to_create() {
 #[tokio::test]
 async fn find_cache_for_another_bucket_returns_an_empty_cache() {
     env();
-    let b = newBucketMetacache("fc-b", false).await;
+    let b = newBucketMetacache("fc-b", false, host()).await;
     let mut o = opts("other-bucket");
     o.ID = "x".to_string();
     o.Create = true;
@@ -219,7 +219,7 @@ async fn find_cache_for_another_bucket_returns_an_empty_cache() {
 #[tokio::test]
 async fn update_cache_entry_merges_into_a_known_cache_and_refuses_an_unknown_one() {
     env();
-    let b = newBucketMetacache("uc", false).await;
+    let b = newBucketMetacache("uc", false, host()).await;
     let mut o = opts("uc");
     o.ID = "i1".to_string();
     o.Create = true;
@@ -237,7 +237,7 @@ async fn update_cache_entry_merges_into_a_known_cache_and_refuses_an_unknown_one
 #[tokio::test]
 async fn clone_caches_returns_copies_that_do_not_alias_the_index() {
     env();
-    let b = newBucketMetacache("cl", false).await;
+    let b = newBucketMetacache("cl", false, host()).await;
     let mut o = opts("cl");
     o.ID = "i".to_string();
     o.Create = true;
@@ -253,7 +253,7 @@ async fn clone_caches_returns_copies_that_do_not_alias_the_index() {
 #[tokio::test]
 async fn delete_cache_forgets_the_cache_and_deletes_its_blocks() {
     env();
-    let b = newBucketMetacache("dc", false).await;
+    let b = newBucketMetacache("dc", false, host()).await;
     let mut o = opts("dc");
     o.ID = "gone".to_string();
     o.Create = true;
@@ -275,7 +275,7 @@ async fn delete_cache_forgets_the_cache_and_deletes_its_blocks() {
 #[tokio::test]
 async fn delete_all_empties_the_index_and_deletes_the_bucket_cache_prefix() {
     env();
-    let b = newBucketMetacache("da", false).await;
+    let b = newBucketMetacache("da", false, host()).await;
     for id in ["a", "b"] {
         let mut o = opts("da");
         o.ID = id.to_string();
@@ -292,16 +292,16 @@ async fn delete_all_empties_the_index_and_deletes_the_bucket_cache_prefix() {
 #[tokio::test]
 async fn a_new_bucket_index_with_cleanup_wipes_the_old_blocks() {
     env();
-    newBucketMetacache("nb-wipe", true).await;
+    newBucketMetacache("nb-wipe", true, host()).await;
     assert_eq!(deleted_for("nb-wipe"), [metacachePrefixForID("nb-wipe", "/")]);
-    newBucketMetacache("nb-keep", false).await;
+    newBucketMetacache("nb-keep", false, host()).await;
     assert!(deleted_for("nb-keep").is_empty());
 }
 
 #[tokio::test]
 async fn cleanup_removes_caches_that_are_not_worth_keeping_or_do_not_belong() {
     env();
-    let b = newBucketMetacache("cu", false).await;
+    let b = newBucketMetacache("cu", false, host()).await;
     {
         let mut g = b.mu.write();
         g.caches.insert("fresh".to_string(), started("fresh", "cu"));
@@ -324,7 +324,7 @@ async fn cleanup_above_the_entry_limit_drops_the_newest_of_the_idle_caches_pinne
     env();
     // pinned (same in Go): the list is sorted oldest first and the tail past the limit is examined, so the entries that are
     // removed are the MOST recently handed out ones among those idle for over three minutes, and the oldest are kept.
-    let b = newBucketMetacache("lim", false).await;
+    let b = newBucketMetacache("lim", false, host()).await;
     let total = metacacheMaxEntries + 2;
     {
         let mut g = b.mu.write();
@@ -346,7 +346,7 @@ async fn cleanup_above_the_entry_limit_drops_the_newest_of_the_idle_caches_pinne
 #[tokio::test]
 async fn the_manager_hands_out_one_index_per_bucket_and_wipes_old_blocks_once() {
     env();
-    let m = localMetacacheMgr.clone();
+    let m = manager().clone();
     let a = m.getBucket(&ctx(), "mg-one").await;
     let a2 = m.getBucket(&ctx(), "mg-one").await;
     assert!(Arc::ptr_eq(&a, &a2));
@@ -359,7 +359,7 @@ async fn the_manager_hands_out_one_index_per_bucket_and_wipes_old_blocks_once() 
 #[tokio::test]
 async fn the_manager_routes_updates_to_the_bucket_and_refuses_unknown_buckets() {
     env();
-    let m = localMetacacheMgr.clone();
+    let m = manager().clone();
     let e = m.updateCacheEntry(started("x", "mg-unknown")).await.err().expect("unknown bucket");
     assert!(format!("{:#}", e).to_lowercase().contains("not found"), "{:#}", e);
 
@@ -376,7 +376,7 @@ async fn the_manager_routes_updates_to_the_bucket_and_refuses_unknown_buckets() 
 #[tokio::test]
 async fn deleting_a_bucket_cache_trashes_recent_caches_and_deletes_old_ones() {
     env();
-    let m = localMetacacheMgr.clone();
+    let m = manager().clone();
     let b = m.getBucket(&ctx(), "mg-del").await;
     {
         let mut g = b.mu.write();
@@ -403,7 +403,10 @@ async fn peer_state_case(c: metacache, peer: Option<Arc<FakePeer>>) -> (anyhow::
     env();
     let mut o = opts(&c.bucket);
     o.ID = c.id.clone();
-    let rpc: MetacachePeerRef = peer.clone().map(|p| p as Arc<dyn MetacachePeer>);
+    let rpc: MetacachePeerRef = match peer.clone() {
+        Some(p) => p,
+        None => manager().local_peer(),
+    };
     if let Some(p) = &peer {
         *p.answer.lock().unwrap() = Some(c.clone());
     }
@@ -468,13 +471,13 @@ async fn the_state_check_passes_a_peer_failure_through_and_asks_for_the_cache_by
 #[tokio::test]
 async fn the_state_check_of_a_local_cache_reads_and_updates_the_local_manager() {
     env();
-    let m = localMetacacheMgr.clone();
+    let m = manager().clone();
     let b = m.getBucket(&ctx(), "st-local").await;
     let mut o = opts("st-local");
     o.ID = "l1".to_string();
     o.Create = true;
     b.findCache(o.clone());
-    let none: MetacachePeerRef = None;
+    let none: MetacachePeerRef = manager().local_peer();
     o.checkMetacacheState(&ctx(), &none).await.expect("a running cache is fine");
 
     // unknown id: the lookup answers a status-none cache
@@ -493,20 +496,20 @@ async fn the_state_check_of_a_local_cache_reads_and_updates_the_local_manager() 
 #[tokio::test]
 async fn updating_the_listing_goes_to_the_peer_or_the_local_manager() {
     env();
-    let m = localMetacacheMgr.clone();
+    let m = manager().clone();
     let b = m.getBucket(&ctx(), "ul").await;
     let mut o = opts("ul");
     o.ID = "u1".to_string();
     o.Create = true;
     b.findCache(o.clone());
 
-    let none: MetacachePeerRef = None;
+    let none: MetacachePeerRef = manager().local_peer();
     let mut done = started("u1", "ul");
     done.status = scanStateSuccess;
     assert_eq!(o.updateMetacacheListing(done.clone(), &none).await.unwrap().status, scanStateSuccess);
 
     let p = Arc::new(FakePeer::default());
-    let rpc: MetacachePeerRef = Some(p.clone() as Arc<dyn MetacachePeer>);
+    let rpc: MetacachePeerRef = p.clone();
     o.updateMetacacheListing(done, &rpc).await.unwrap();
     assert_eq!(p.updates.lock().unwrap().len(), 1);
 }
@@ -515,11 +518,11 @@ async fn updating_the_listing_goes_to_the_peer_or_the_local_manager() {
 async fn keep_alive_refreshes_the_hand_out_every_period_until_the_owner_stops_the_scan() {
     env();
     let p = Arc::new(FakePeer::default());
-    let rpc: MetacachePeerRef = Some(p.clone() as Arc<dyn MetacachePeer>);
+    let rpc: MetacachePeerRef = p.clone();
     let cx = ctx().child();
     let c = started("k1", "ka");
     let cx2 = cx.clone();
-    let task = tokio::spawn(async move { c.keepAlive(&cx2, rpc).await });
+    let task = tokio::spawn(async move { c.keepAlive(&cx2, rpc, host()).await });
 
     // the period is a tenth of the client wait: 18 s
     tokio::time::sleep(Duration::from_secs(17)).await;
@@ -543,10 +546,10 @@ async fn keep_alive_stops_when_the_request_is_done_and_survives_peer_errors() {
     env();
     let p = Arc::new(FakePeer::default());
     p.fail.store(true, Ordering::SeqCst);
-    let rpc: MetacachePeerRef = Some(p.clone() as Arc<dyn MetacachePeer>);
+    let rpc: MetacachePeerRef = p.clone();
     let cx = ctx().child();
     let cx2 = cx.clone();
-    let task = tokio::spawn(async move { started("k2", "ka").keepAlive(&cx2, rpc).await });
+    let task = tokio::spawn(async move { started("k2", "ka").keepAlive(&cx2, rpc, host()).await });
     tokio::time::sleep(Duration::from_secs(60)).await;
     assert!(!task.is_finished(), "errors from the owner do not end the loop");
     cx.cancel();

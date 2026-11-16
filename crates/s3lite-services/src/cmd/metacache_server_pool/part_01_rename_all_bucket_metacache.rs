@@ -113,12 +113,12 @@ impl erasureServerPools {
             err = None;
             match &rpc {
                 None => {
-                    let resp = (&localMetacacheMgr.getBucket(ctx, &o.Bucket).await).findCache(o.clone());
+                    let resp = (&z.deps.metacache.getBucket(ctx, &o.Bucket).await).findCache(o.clone());
                     c = Some(resp);
                 }
                 Some(rpc) => {
                     let rctx = ctx.with_timeout(Duration::from_secs(5));
-                    match peerRESTClient::GetMetacacheListing(Some(rpc.as_ref()), &rctx, o.clone()).await {
+                    match peerRESTClient::GetMetacacheListing(rpc.as_ref(), &rctx, o.clone()).await {
                         Ok(v) => {
                             c = Some(v);
                         }
@@ -156,9 +156,10 @@ impl erasureServerPools {
                     // Continue listing
                     o.ID = c.id.clone();
                     let ctx2 = ctx.clone();
-                    let rpc2 = metacachePeer(rpc.clone());
+                    let rpc2 = metacachePeer(rpc.clone(), &z.deps.metacache);
+                    let host = z.deps.metacache.host();
                     tokio::spawn(async move {
-                        c.keepAlive(&ctx2, rpc2).await;
+                        c.keepAlive(&ctx2, rpc2, host).await;
                     });
                 }
             }
@@ -206,10 +207,10 @@ impl erasureServerPools {
             tokio::spawn(async move {
                 if let Some(rpc) = rpc {
                     let ctx = GlobalContext.with_timeout(Duration::from_secs(5));
-                    if let Ok(mut c) = peerRESTClient::GetMetacacheListing(Some(rpc.as_ref()), &ctx, o2).await {
+                    if let Ok(mut c) = peerRESTClient::GetMetacacheListing(rpc.as_ref(), &ctx, o2).await {
                         c.error = "no longer used".to_string();
                         c.status = scanStateError;
-                        let _ = peerRESTClient::UpdateMetacacheListing(Some(rpc.as_ref()), &ctx, c).await;
+                        let _ = peerRESTClient::UpdateMetacacheListing(rpc.as_ref(), &ctx, c).await;
                     }
                     ctx.cancel();
                 }

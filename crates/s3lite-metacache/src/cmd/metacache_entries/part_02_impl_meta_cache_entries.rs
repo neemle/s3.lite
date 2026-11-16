@@ -160,6 +160,16 @@ pub struct metaCacheEntriesSorted {
     pub lastSkippedEntry: String,
 }
 
+// ListScope is what a delimiter listing of `metaCacheEntriesSorted` is about: the bucket, the prefix and delimiter of the
+// request, and the host that knows the bucket's versioning.
+#[derive(Clone, Copy)]
+pub struct ListScope<'a> {
+    pub host: &'a dyn MetacacheHost,
+    pub bucket: &'a str,
+    pub prefix: &'a str,
+    pub delimiter: &'a str,
+}
+
 impl metaCacheEntriesSorted {
     // shallowClone will create a shallow clone of the array objects,
     // but object metadata will not be cloned.
@@ -172,11 +182,12 @@ impl metaCacheEntriesSorted {
 
     // fileInfoVersions converts the metadata to FileInfoVersions where possible.
     // Metadata that cannot be decoded is skipped.
-    pub async fn fileInfoVersions(&mut self, bucket: &str, prefix: &str, delimiter: &str, afterV: &str) -> Vec<ObjectInfo> {
+    pub async fn fileInfoVersions(&mut self, scope: &ListScope<'_>, afterV: &str) -> Vec<ObjectInfo> {
+        let ListScope { host, bucket, prefix, delimiter } = *scope;
         let mut afterV = afterV.to_string();
         let mut versions: Vec<ObjectInfo> = Vec::with_capacity(self.len());
         let mut prevPrefix = String::new();
-        let vcfg = env().bucket_versioning(bucket).await;
+        let vcfg = host.bucket_versioning(bucket).await;
 
         for entry in self.o.0.iter_mut() {
             if entry.isObject() {
@@ -253,11 +264,12 @@ impl metaCacheEntriesSorted {
 
     // fileInfos converts the metadata to ObjectInfo where possible.
     // Metadata that cannot be decoded is skipped.
-    pub async fn fileInfos(&mut self, bucket: &str, prefix: &str, delimiter: &str) -> Vec<ObjectInfo> {
+    pub async fn fileInfos(&mut self, scope: &ListScope<'_>) -> Vec<ObjectInfo> {
+        let ListScope { host, bucket, prefix, delimiter } = *scope;
         let mut objects: Vec<ObjectInfo> = Vec::with_capacity(self.len());
         let mut prevPrefix = String::new();
 
-        let vcfg = env().bucket_versioning(bucket).await;
+        let vcfg = host.bucket_versioning(bucket).await;
 
         for entry in self.o.0.iter_mut() {
             if entry.isObject() {
@@ -355,14 +367,8 @@ impl metaCacheEntriesSorted {
 // The entry not chosen will be discarded.
 // If the context is canceled the function will return the error,
 // otherwise the function will return nil.
-pub async fn mergeEntryChannels(ctx: &Ctx, in_: &mut Vec<Receiver<metaCacheEntry>>, out: Sender<metaCacheEntry>, readQuorum: i32) -> Result<()> {
-    mergeEntryChannelsWithErrors(ctx, in_, out, readQuorum, None).await
-}
-
-// terminalErr is inspected after each input closes and before the merger
-// advances beyond it. Callers must publish the error before closing the input.
-pub async fn mergeEntryChannelsWithErrors(ctx: &Ctx, in_: &mut Vec<Receiver<metaCacheEntry>>, out: Sender<metaCacheEntry>, readQuorum: i32, terminalErr: Option<&(dyn Fn(usize) -> Result<()> + Send + Sync)>) -> Result<()> {
-    mergeEntryChannelsWithResolver(ctx, in_, out, readQuorum, terminalErr, None).await
+pub async fn mergeEntryChannels(host: &dyn MetacacheHost, ctx: &Ctx, in_: &mut Vec<Receiver<metaCacheEntry>>, out: Sender<metaCacheEntry>, readQuorum: i32) -> Result<()> {
+    mergeEntryChannelsWithResolver(host, ctx, in_, out, readQuorum, None, None).await
 }
 
 // selectFrom (closure in Go) reads the next entry from in[idx] into top[idx].
