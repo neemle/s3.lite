@@ -95,7 +95,7 @@ impl erasureObjects {
         let mut held: Option<(Arc<dyn RWLocker>, LockContext)> = None;
         if !dstOpts.NoLock {
             let lk = self.NewNSLock(dstBucket, dstObject);
-            let lkctx = lk.GetLock(&GlobalContext, &app().infra.operation_timeout).await?;
+            let lkctx = lk.GetLock(&GlobalContext, &self.deps.operation_timeout).await?;
             held = Some((lk, lkctx)); // defer lk.Unlock(lkctx)
         }
         let res: Result<ObjectInfo> = async {
@@ -275,7 +275,7 @@ impl erasureObjects {
         // Acquire lock
         if !opts.NoLock {
             let lock = self.NewNSLock(bucket, object);
-            let lkctx = lock.GetRLock(&GlobalContext, &app().infra.operation_timeout).await?;
+            let lkctx = lock.GetRLock(&GlobalContext, &self.deps.operation_timeout).await?;
 
             // Release lock when the metadata is verified, and reader
             // is ready to be read.

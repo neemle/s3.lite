@@ -55,6 +55,9 @@ pub struct erasureServerPools {
 
     pub mpCache: dashmap::DashMap<String, MultipartInfo>,
 
+    // The shared handles of this object layer (drives, lock timeouts, shard buffer pool).
+    pub deps: Arc<ObjectLayerDeps>,
+
     // Rust-only: back-reference so that `&self` methods can obtain the Arc (Go has *erasureServerPools).
     pub selfRef: std::sync::Weak<erasureServerPools>,
 }
@@ -71,7 +74,7 @@ impl erasureServerPools {
 }
 
 // Initialize new pool of erasure sets.
-pub async fn newErasureServerPools(ctx: &Ctx, endpointServerPools: EndpointServerPools) -> Result<Arc<dyn ObjectLayer>> {
+pub async fn newErasureServerPools(ctx: &Ctx, endpointServerPools: EndpointServerPools, deps: Arc<ObjectLayerDeps>) -> Result<ObjectLayerParts> {
     let mut deploymentID = String::new();
     let mut commonParityDrives = 0;
     let mut err: Option<Error>;
@@ -82,33 +85,6 @@ pub async fn newErasureServerPools(ctx: &Ctx, endpointServerPools: EndpointServe
     let s3Peer = Arc::new(NewS3PeerSys(&endpointServerPools));
     let distributionAlgo = formatErasureVersionV3DistributionAlgoV3.to_string();
     let mut zDeploymentID = [0u8; 16];
-
-    // Maximum number of reusable buffers per node at any given point in time.
-    let mut n = 1024u64; // single node single/multiple drives set this to 1024 entries
-
-    if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-        n = 2048;
-    }
-
-    // Avoid allocating more than half of the available memory
-    let maxN = availableMemory() / (blockSizeV2 as u64 * 2);
-    if n > maxN {
-        n = maxN;
-    }
-
-    if app().rt.is_cicd.load(std::sync::atomic::Ordering::SeqCst) || usize::BITS == 32 {
-        n = 256; // 256MiB for CI/CD environments is sufficient or on 32bit platforms.
-    }
-
-    // Initialize byte pool once for all sets, bpool size is set to
-    // setCount * setDriveCount with each memory upto blockSizeV2.
-    let buffers = bpool::NewBytePoolCap(n, blockSizeV2 as isize, blockSizeV2 as isize * 2);
-    if n >= 16384 {
-        // pre-populate buffers only n >= 16384 which is (32Gi/2Mi)
-        // for all setups smaller than this avoid pre-alloc.
-        buffers.Populate();
-    }
-    globalBytePoolCap.Store(buffers);
 
     let mut localDrives: Vec<Arc<dyn StorageAPI>> = Vec::new();
     let local = endpointServerPools.FirstLocal();
@@ -148,7 +124,7 @@ pub async fn newErasureServerPools(ctx: &Ctx, endpointServerPools: EndpointServe
         }
 
         let r = bootstrapTrace(&format!("newErasureSets: initializing {} pool", units::ordinal(i + 1)), async {
-            newErasureSets(ctx, ep.clone(), storageDisks[i].clone(), formats[i].clone().unwrap(), commonParityDrives, i).await
+            newErasureSets(ctx, ep.clone(), storageDisks[i].clone(), formats[i].clone().unwrap(), commonParityDrives, i, deps.clone()).await
         }).await;
         serverPools[i] = Some(r?);
 
@@ -169,12 +145,11 @@ pub async fn newErasureServerPools(ctx: &Ctx, endpointServerPools: EndpointServe
     let serverPools: Vec<Arc<erasureSets>> = serverPools.into_iter().map(|p| p.unwrap()).collect();
 
     if !app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-        let _guard = app().infra.local_drives_mu.write();
         let mut m: HashMap<String, Arc<dyn StorageAPI>> = HashMap::with_capacity(localDrives.len());
         for drive in &localDrives {
             m.insert(drive.Endpoint().String(), drive.clone());
         }
-        *app().infra.local_drives_map.write() = m; // globalLocalDrivesMap
+        deps.drives.replace_map(m); // globalLocalDrivesMap
     }
 
     let nPools = serverPools.len();
@@ -190,6 +165,7 @@ pub async fn newErasureServerPools(ctx: &Ctx, endpointServerPools: EndpointServe
         decommissionCancelers: parking_lot::Mutex::new(vec![None; nPools]),
         s3Peer: s3Peer,
         mpCache: dashmap::DashMap::new(),
+        deps: deps.clone(),
         selfRef: w.clone(),
     });
 
@@ -199,8 +175,8 @@ pub async fn newErasureServerPools(ctx: &Ctx, endpointServerPools: EndpointServe
     *z.poolMeta.write() = newPoolMeta(&z, &poolMeta::default());
     z.poolMeta.write().dontSave = true;
 
-    bootstrapTrace("newSharedLock", async {
-        *app().infra.leader_lock.write() = Some(newSharedLock(GlobalContext.clone(), z.clone(), "leader.lock".to_string()));
+    let leader_lock = bootstrapTrace("newSharedLock", async {
+        newSharedLock(GlobalContext.clone(), z.clone(), "leader.lock".to_string())
     }).await;
 
     // Start self healing after the object initialization
@@ -210,7 +186,7 @@ pub async fn newErasureServerPools(ctx: &Ctx, endpointServerPools: EndpointServe
     }).await;
 
     // initialize the object layer.
-    // defer setObjectLayer(z) -- applied right before the final return below
+    // (the caller publishes the object layer and the leader lock, see ObjectLayerParts::install)
 
     let mut attempt = 1;
     loop {
@@ -242,8 +218,7 @@ pub async fn newErasureServerPools(ctx: &Ctx, endpointServerPools: EndpointServe
         });
     }
 
-    setObjectLayer(Some(z.clone()));
-    Ok(z)
+    Ok(ObjectLayerParts { objects: z, leader_lock })
 }
 
 impl erasureServerPools {

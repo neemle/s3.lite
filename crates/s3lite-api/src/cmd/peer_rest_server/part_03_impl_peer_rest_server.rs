@@ -286,10 +286,7 @@ impl peerRESTServer {
 }
 
 pub async fn waitingDrivesNode(infra: &InfraState) -> HashMap<String, madmin::DiskMetrics> {
-    let localDrives = {
-        let _g = infra.local_drives_mu.read();
-        cloneDrives(&infra.local_drives_map)
-    };
+    let localDrives = infra.drives.snapshot();
 
     let mut errs: Vec<Option<Error>> = (0..localDrives.len()).map(|_| None).collect();
     let mut infos: Vec<DiskInfo> = (0..localDrives.len()).map(|_| DiskInfo::default()).collect();

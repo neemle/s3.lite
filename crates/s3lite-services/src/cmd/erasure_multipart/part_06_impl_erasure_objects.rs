@@ -34,7 +34,7 @@ impl erasureObjects {
         if opts.CheckPrecondFn.is_some() || opts.ReplicaLockReconcile {
             if !opts.NoLock {
                 let ns = self.NewNSLock(bucket, object);
-                let lkctx = ns.GetLock(&GlobalContext, &app().infra.operation_timeout).await?;
+                let lkctx = ns.GetLock(&GlobalContext, &self.deps.operation_timeout).await?;
                 held1 = Some((ns, lkctx));
                 opts.NoLock = true;
             }
@@ -458,7 +458,7 @@ impl erasureObjects {
             let mut held2: Option<(Arc<dyn RWLocker>, LockContext)> = None;
             if !opts.NoLock {
                 let lk = self.NewNSLock(bucket, object);
-                let lkctx = lk.GetLock(&GlobalContext, &app().infra.operation_timeout).await?;
+                let lkctx = lk.GetLock(&GlobalContext, &self.deps.operation_timeout).await?;
                 held2 = Some((lk, lkctx));
             }
 

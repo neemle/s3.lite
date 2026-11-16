@@ -39,7 +39,7 @@ impl erasureServerPools {
         let mut lock: Option<(Arc<dyn RWLocker>, LockContext)> = None;
         if !dstOpts.NoLock {
             let ns = self.NewObjectNSLock(dstBucket, &dstObject);
-            let lkctx = ns.GetLock(&ctx, &app().infra.operation_timeout).await?;
+            let lkctx = ns.GetLock(&ctx, &self.deps.operation_timeout).await?;
             ctx = lkctx.Context();
             lock = Some((ns, lkctx)); // defer ns.Unlock(lkctx)
             dstOpts.NoLock = true;

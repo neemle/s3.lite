@@ -1,0 +1,51 @@
+//! `ObjectLayerDeps`: the handles an object layer is built from. The constructor `newErasureServerPools` used to write
+//! the process state itself (object layer, leader lock, shard buffer pool, local drive map); now it reads these deps and
+//! returns what it built, and `ObjectLayerParts::install` is the one place that publishes it.
+#![allow(non_snake_case)]
+use s3lite_services::cmd::*;
+use std::sync::Arc;
+
+const GIB: u64 = 1 << 30;
+
+#[test]
+fn the_shard_buffer_count_depends_on_the_deployment_the_memory_and_the_environment() {
+    assert_eq!(shardBufferCount(false, false, 64 * GIB), 1024, "single node");
+    assert_eq!(shardBufferCount(true, false, 64 * GIB), 2048, "distributed");
+    // never more than a buffer pair (2 blocks of memory) per available block: 100 MiB of 1 MiB blocks
+    assert_eq!(shardBufferCount(true, false, 100 << 20), 50);
+    assert_eq!(shardBufferCount(false, false, 0), 0);
+    // CI/CD (and 32 bit) platforms use 256 whatever the memory is
+    assert_eq!(shardBufferCount(true, true, 64 * GIB), 256);
+    assert_eq!(shardBufferCount(false, true, 1 << 20), 256);
+}
+
+#[test]
+fn standalone_deps_share_nothing_with_each_other_or_with_the_process_state() {
+    let (a, b) = (ObjectLayerDeps::standalone(), ObjectLayerDeps::standalone());
+    assert!(!Arc::ptr_eq(&a.drives, &b.drives));
+    assert!(!Arc::ptr_eq(&a.operation_timeout, &b.operation_timeout));
+    assert!(!Arc::ptr_eq(&a.byte_pool, &b.byte_pool));
+    assert!(!Arc::ptr_eq(&a.drives, &app().infra.drives), "the registry of the running server is not touched");
+    assert!(a.drives.snapshot().is_empty());
+    assert!(newObjectLayerFn().is_none(), "building deps publishes no object layer");
+}
+
+#[test]
+fn the_lock_timeouts_have_their_documented_defaults() {
+    use std::time::Duration;
+    let d = ObjectLayerDeps::standalone();
+    assert_eq!(d.operation_timeout.Timeout(), Duration::from_secs(10 * 60));
+    assert_eq!(d.delete_operation_timeout.Timeout(), Duration::from_secs(5 * 60));
+    assert_eq!(d.listing_operation_timeout.Timeout(), Duration::from_secs(5));
+}
+
+#[test]
+fn the_deps_of_the_running_server_share_the_process_handles() {
+    let d = ObjectLayerDeps::from_app();
+    assert!(Arc::ptr_eq(&d.drives, &app().infra.drives));
+    assert!(Arc::ptr_eq(&d.operation_timeout, &app().infra.operation_timeout));
+    assert!(Arc::ptr_eq(&d.delete_operation_timeout, &app().infra.delete_operation_timeout));
+    assert!(Arc::ptr_eq(&d.listing_operation_timeout, &app().infra.listing_operation_timeout));
+    // the pool of the deps is the one the erasure crate reads
+    assert!(Arc::ptr_eq(&d.byte_pool, &s3lite_erasure::cmd::globalBytePoolCap.Load()));
+}

@@ -46,7 +46,7 @@ impl erasureServerPools {
 
         for disk in storageInfo.Disks.iter() {
             if opts.Maintenance {
-                let ok = app().infra.local_drives_map.read().contains_key(&disk.Endpoint);
+                let ok = self.deps.drives.contains(&disk.Endpoint);
                 if ok {
                     continue;
                 }
@@ -173,7 +173,7 @@ impl erasureServerPools {
         if !opts.NoLock {
             // Lock the object before updating metadata.
             let lk = self.NewNSLock(bucket, &[&object]);
-            let lkctx = lk.GetLock(&ctx, &app().infra.operation_timeout).await?;
+            let lkctx = lk.GetLock(&ctx, &self.deps.operation_timeout).await?;
             ctx = lkctx.Context();
             lock = Some((lk, lkctx)); // defer lk.Unlock(lkctx)
         }
@@ -197,7 +197,7 @@ impl erasureServerPools {
         if !opts.NoLock {
             // Lock the object before updating tags.
             let lk = self.NewNSLock(bucket, &[&object]);
-            let lkctx = lk.GetLock(&ctx, &app().infra.operation_timeout).await?;
+            let lkctx = lk.GetLock(&ctx, &self.deps.operation_timeout).await?;
             ctx = lkctx.Context();
             lock = Some((lk, lkctx)); // defer lk.Unlock(lkctx)
         }
@@ -269,7 +269,7 @@ impl erasureServerPools {
         if !opts.NoLock {
             // Acquire write lock before starting to transition the object.
             let lk = self.NewNSLock(bucket, &[&object]);
-            let lkctx = lk.GetLock(&ctx, &app().infra.delete_operation_timeout).await?;
+            let lkctx = lk.GetLock(&ctx, &self.deps.delete_operation_timeout).await?;
             ctx = lkctx.Context();
             lock = Some((lk, lkctx)); // defer lk.Unlock(lkctx)
         }
@@ -303,7 +303,7 @@ impl erasureServerPools {
         let mut lock: Option<(Arc<dyn RWLocker>, LockContext)> = None;
         if opts.Remove && !opts.DryRun && !opts.NoLock {
             let lk = self.NewObjectNSLock(bucket, &object);
-            let lkctx = lk.GetLock(&ctx, &app().infra.operation_timeout).await?;
+            let lkctx = lk.GetLock(&ctx, &self.deps.operation_timeout).await?;
             ctx = lkctx.Context();
             lock = Some((lk, lkctx)); // defer lk.Unlock(lkctx)
             opts.NoLock = true;
@@ -353,7 +353,7 @@ impl erasureServerPools {
         let mut lock: Option<(Arc<dyn RWLocker>, LockContext)> = None;
         if !opts.NoLock {
             let ns = self.NewNSLock(bucket, &[&object]);
-            let lkctx = ns.GetLock(&ctx, &app().infra.operation_timeout).await?;
+            let lkctx = ns.GetLock(&ctx, &self.deps.operation_timeout).await?;
             ctx = lkctx.Context();
             lock = Some((ns, lkctx)); // defer ns.Unlock(lkctx)
             opts.NoLock = true;

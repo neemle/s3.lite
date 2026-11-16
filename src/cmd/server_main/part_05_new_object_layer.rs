@@ -27,5 +27,6 @@ use super::*;
 
 // Initialize object layer with the supplied disks, objectLayer is nil upon any error.
 pub async fn newObjectLayer(ctx: &Ctx, endpointServerPools: EndpointServerPools) -> Result<Arc<dyn ObjectLayer>> {
-    newErasureServerPools(ctx, endpointServerPools).await
+    let parts = newErasureServerPools(ctx, endpointServerPools, ObjectLayerDeps::from_app()).await?;
+    Ok(parts.install())
 }

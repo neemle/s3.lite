@@ -289,14 +289,14 @@ impl erasureServerPools {
     pub async fn listingRLock(&self, ctx: &Ctx, bucket: &str, object: &str, source: &Arc<erasureObjects>) -> Result<(LockContext, Box<dyn FnOnce() -> BoxFuture<'static, ()> + Send>)> {
         let firstSet = self.serverPools[0].sets[0].clone();
         let first = self.NewNSLock(bucket, object);
-        let firstCtx = first.GetRLock(ctx, &app().infra.listing_operation_timeout).await?;
+        let firstCtx = first.GetRLock(ctx, &self.deps.listing_operation_timeout).await?;
         if !self.SinglePool() || Arc::ptr_eq(source, &firstSet) || (!source.nsMutex.isDistErasure && Arc::ptr_eq(&source.nsMutex, &firstSet.nsMutex)) {
             let fc = firstCtx.clone();
             return Ok((firstCtx, Box::new(move || Box::pin(async move { first.RUnlock(fc) }))));
         }
         // Shared nsMutex pointers do not prove shared distributed locker sets.
         let second = source.NewNSLock(bucket, object);
-        let secondCtx = match second.GetRLock(&firstCtx.Context(), &app().infra.listing_operation_timeout).await {
+        let secondCtx = match second.GetRLock(&firstCtx.Context(), &self.deps.listing_operation_timeout).await {
             Ok(c) => c,
             Err(err) => {
                 first.RUnlock(firstCtx);

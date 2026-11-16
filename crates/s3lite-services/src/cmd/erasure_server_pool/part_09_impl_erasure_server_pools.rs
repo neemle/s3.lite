@@ -336,7 +336,7 @@ impl erasureServerPools {
             !opts.ReplicaLockReconcile && !opts.DataMovement {
             if !opts.NoLock {
                 let lk = self.NewNSLock(bucket, &[&encodeDirObject(object)]);
-                let lkctx = lk.GetLock(&ctx, &app().infra.operation_timeout).await?;
+                let lkctx = lk.GetLock(&ctx, &self.deps.operation_timeout).await?;
                 ctx = lkctx.Context();
                 lock = Some((lk, lkctx)); // defer lk.Unlock(lkctx)
                 opts.NoLock = true;

@@ -236,10 +236,7 @@ pub async fn collectDriveMetrics(tele: &TeleState, m: &realtimeMetrics) {
         *tele.last_drive_stats_refresh.write() = SystemTime::now();
     }
 
-    let localDrives = {
-        let _g = app().infra.local_drives_mu.read();
-        cloneDrives(&app().infra.local_drives_map)
-    };
+    let localDrives = app().infra.drives.snapshot();
 
     for d in localDrives.iter() {
         let d = match d {

@@ -170,7 +170,7 @@ impl erasureServerPools {
         }
         let object = encodeDirObject(object);
         let lk = self.NewNSLock(bucket, &object);
-        let lkctx = match lk.GetLock(ctx, &app().infra.operation_timeout).await {
+        let lkctx = match lk.GetLock(ctx, &self.deps.operation_timeout).await {
             Ok(lkctx) => lkctx,
             Err(err) => {
                 if let Some(cerr) = ctx_Err(ctx) {

@@ -164,11 +164,8 @@ impl erasureSets {
                     s.erasureDisks.write()[m][n] = Some(disk.clone());
 
                     if disk.IsLocal() {
-                        let _lg = app().infra.local_drives_mu.write();
-                        if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-                            app().infra.local_set_drives.write()[s.poolIndex][m][n] = Some(disk.clone());
-                        }
-                        app().infra.local_drives_map.write().insert(disk.Endpoint().String(), disk.clone());
+                        let dist = app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst);
+                        s.deps.drives.register(DrivePos { pool: s.poolIndex, set: m, drive: n }, &disk, dist);
                     }
                 }
             }

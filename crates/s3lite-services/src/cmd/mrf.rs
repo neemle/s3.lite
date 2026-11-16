@@ -127,10 +127,7 @@ impl mrfState {
             std::io::Cursor::new(buf)
         };
 
-        let localDrives = {
-            let _g = app().infra.local_drives_mu.read();
-            cloneDrives(&app().infra.local_drives_map)
-        };
+        let localDrives = app().infra.drives.snapshot();
 
         for localDrive in localDrives {
             let localDrive = match localDrive {
@@ -179,10 +176,7 @@ impl mrfState {
             Ok::<(), Error>(())
         };
 
-        let localDrives = {
-            let _g = app().infra.local_drives_mu.read();
-            cloneDrives(&app().infra.local_drives_map)
-        };
+        let localDrives = app().infra.drives.snapshot();
 
         for localDrive in localDrives {
             let localDrive = match localDrive {

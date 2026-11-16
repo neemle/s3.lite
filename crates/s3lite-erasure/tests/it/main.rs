@@ -6,5 +6,6 @@ mod bitrot;
 mod coding;
 mod common;
 mod format;
+mod local_drives;
 mod pipeline;
 mod quorum;

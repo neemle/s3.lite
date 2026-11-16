@@ -123,10 +123,7 @@ impl ReplicationPool {
             std::io::Cursor::new(data)
         };
 
-        let localDrives = {
-            let _g = app().infra.local_drives_mu.read();
-            cloneDrives(&app().infra.local_drives_map)
-        };
+        let localDrives = app().infra.drives.snapshot();
 
         for localDrive in localDrives.iter().flatten() {
             let mut r = newReader();
@@ -195,10 +192,7 @@ impl ReplicationPool {
             Ok(re)
         };
 
-        let localDrives = {
-            let _g = app().infra.local_drives_mu.read();
-            cloneDrives(&app().infra.local_drives_map)
-        };
+        let localDrives = app().infra.drives.snapshot();
 
         for localDrive in localDrives.iter().flatten() {
             let rc = match localDrive.ReadFileStream(&p.ctx, StoragePath::new(sysMetaBucket.to_string(), pathJoin(&[&replicationMRFDir, &format!("{}.bin", app().rt.local_node_name_hex.read())])), 0, -1).await {

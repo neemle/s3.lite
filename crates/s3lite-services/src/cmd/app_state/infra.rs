@@ -51,12 +51,12 @@ s3lite_state::state_struct! {
     (tx, Arc::new(tokio::sync::Mutex::new(rx)))
 });
         /// Was `static globalDeleteOperationTimeout`.
-        pub delete_operation_timeout: Lazy<Arc<dynamicTimeout>> = Lazy::new(|| newDynamicTimeout(Duration::from_secs(5 * 60), Duration::from_secs(1 * 60)));
+        pub delete_operation_timeout: Lazy<Arc<dynamicTimeout>> = Lazy::new(newDeleteOperationTimeout);
         /// Listing recovery has its own failure history and a five-second caller budget.
         /// Was `static globalListingOperationTimeout`.
-        pub listing_operation_timeout: Lazy<Arc<dynamicTimeout>> = Lazy::new(|| newDynamicTimeout(Duration::from_secs(5), Duration::from_secs(5)));
+        pub listing_operation_timeout: Lazy<Arc<dynamicTimeout>> = Lazy::new(newListingOperationTimeout);
         /// Was `static globalOperationTimeout`.
-        pub operation_timeout: Lazy<Arc<dynamicTimeout>> = Lazy::new(|| newDynamicTimeout(Duration::from_secs(10 * 60), Duration::from_secs(5 * 60)));
+        pub operation_timeout: Lazy<Arc<dynamicTimeout>> = Lazy::new(newOperationTimeout);
         /// Was `static globalForwarder`.
         pub forwarder: Svc<handlers::Forwarder> = Svc::new();
         /// Contains NIC interface name used for internode communication
@@ -72,12 +72,9 @@ s3lite_state::state_struct! {
         /// Common lock for various subsystems performing the leader tasks
         /// Was `static globalLeaderLock`.
         pub leader_lock: Svc<sharedLock> = Svc::new();
-        /// Map of local drives to this node, this is set during server startup,
-        /// disk reconnect and mutated by HealFormat. Hold globalLocalDrivesMu to access.
-        /// Was `static globalLocalDrivesMap`.
-        pub local_drives_map: Lazy<PLRwLock<HashMap<String, Arc<dyn StorageAPI>>>> = Lazy::new(|| PLRwLock::new(HashMap::new()));
-        /// Was `static globalLocalDrivesMu`.
-        pub local_drives_mu: PLRwLock<()> = PLRwLock::new(());
+        /// The drives local to this node: endpoint map, set matrix and the mutex that serialises their updates.
+        /// Was `static globalLocalDrivesMap`, `static globalLocalDrivesMu` and `static globalLocalSetDrives`.
+        pub drives: Lazy<Arc<LocalDrives>> = Lazy::new(|| Arc::new(LocalDrives::new()));
         /// Was `static globalNetPerfRX`.
         pub net_perf_rx: Lazy<netPerfRX> = Lazy::new(|| Default::default());
         /// Was `static globalSiteNetPerfRX`.
@@ -85,12 +82,12 @@ s3lite_state::state_struct! {
         /// local lock servers
         /// Was `static globalLockServer`.
         pub lock_server: Svc<localLocker> = Svc::new();
-        /// Global object layer mutex, used for safely updating object layer.
+        /// Global mutex of the HTTP server slot (`newHTTPServerFn`/`setHTTPServer`).
         /// Was `static globalObjLayerMutex`.
         pub obj_layer_mutex: parking_lot::RwLock<()> = parking_lot::RwLock::new(());
-        /// Global object layer, only accessed by globalObjectAPI.
+        /// The object layer: set once by the composition code ([`ObjectLayerParts::install`]), read lock free.
         /// Was `static globalObjectAPI`.
-        pub object_api: once_cell::sync::Lazy<parking_lot::RwLock<Option<Arc<dyn ObjectLayer>>>> = once_cell::sync::Lazy::new(|| parking_lot::RwLock::new(None));
+        pub objects: Svc<dyn ObjectLayer> = Svc::new();
         /// Was `static sharedLockTimeout`.
         pub shared_lock_timeout: Lazy<Arc<dynamicTimeout>> = Lazy::new(|| newDynamicTimeoutWithOpts(dynamicTimeoutOpts {
     timeout: Duration::from_secs(30),
@@ -103,12 +100,6 @@ s3lite_state::state_struct! {
         /// globalGridStart is a channel that will block startup of grid connections until closed.
         /// Was `static globalGridStart`.
         pub grid_start: Lazy<tokio_util::sync::CancellationToken> = Lazy::new(|| tokio_util::sync::CancellationToken::new());
-        /// globalLocalSetDrives is used for local drive as well as remote REST
-        /// API caller for other nodes to talk to this node.
-        ///
-        /// Any updates to this must be serialized via globalLocalDrivesMu (locker)
-        /// Was `static globalLocalSetDrives`.
-        pub local_set_drives: LazyLock<RwLock<Vec<Vec<Vec<Option<Arc<dyn StorageAPI>>>>>>> = LazyLock::new(|| RwLock::new(Vec::new()));
         /// globalLockGrid is the global lock grid manager.
         /// Was `static globalLockGrid`.
         pub lock_grid: arc_swap::ArcSwapOption<grid::Manager> = arc_swap::ArcSwapOption::const_empty();

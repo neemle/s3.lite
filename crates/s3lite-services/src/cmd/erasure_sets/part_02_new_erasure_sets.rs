@@ -20,7 +20,7 @@ use std::hash::Hasher;
 use super::*;
 
 // Initialize new set of erasure coded sets.
-pub async fn newErasureSets(ctx: &Ctx, endpoints: PoolEndpoints, storageDisks: Vec<Option<Arc<dyn StorageAPI>>>, format: formatErasureV3, defaultParityCount: usize, poolIdx: usize) -> Result<Arc<erasureSets>> {
+pub async fn newErasureSets(ctx: &Ctx, endpoints: PoolEndpoints, storageDisks: Vec<Option<Arc<dyn StorageAPI>>>, format: formatErasureV3, defaultParityCount: usize, poolIdx: usize, deps: Arc<ObjectLayerDeps>) -> Result<Arc<erasureSets>> {
     let setCount = format.Erasure.Sets.len();
     let setDriveCount = format.Erasure.Sets[0].len();
 
@@ -70,8 +70,7 @@ pub async fn newErasureSets(ctx: &Ctx, endpoints: PoolEndpoints, storageDisks: V
             }
 
             if disk.as_ref().unwrap().IsLocal() && app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-                let _lg = app().infra.local_drives_mu.read();
-                let ldisk = app().infra.local_set_drives.read()[poolIdx][i][j].clone();
+                let ldisk = deps.drives.at(DrivePos { pool: poolIdx, set: i, drive: j });
                 if ldisk.is_none() {
                     continue;
                 }
@@ -126,6 +125,7 @@ pub async fn newErasureSets(ctx: &Ctx, endpoints: PoolEndpoints, storageDisks: V
                 getEndpoints: Arc::new(move || w3.upgrade().unwrap().GetEndpoints(i)()),
                 getEndpointStrings: Arc::new(move || w4.upgrade().unwrap().GetEndpointStrings(i)()),
                 nsMutex: mutex.clone(),
+                deps: deps.clone(),
             }));
         }
         // Initialize the erasure sets instance.
@@ -145,6 +145,7 @@ pub async fn newErasureSets(ctx: &Ctx, endpoints: PoolEndpoints, storageDisks: V
             poolIndex: poolIdx,
             format: format,
             lastConnectDisksOpTime: parking_lot::Mutex::new(None),
+            deps: deps.clone(),
         }
     });
 

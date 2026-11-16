@@ -29,7 +29,7 @@ fn wrapErr(msg: String, err: Error) -> Error {
 impl erasureServerPools {
     pub async fn saveRebalanceStats(&self, ctx: &Ctx, poolIdx: usize, opts: rebalSaveOpts) -> Result<()> {
         let lock = self.serverPools[0].NewNSLock(sysMetaBucket, &[rebalMetaName]);
-        let lkCtx = match lock.GetLock(ctx, &app().infra.operation_timeout).await {
+        let lkCtx = match lock.GetLock(ctx, &self.deps.operation_timeout).await {
             Ok(l) => l,
             Err(err) => {
                 rebalanceLogIf(ctx, Some(&anyhow!("failed to acquire write lock on {}/{}: {}", sysMetaBucket, rebalMetaName, err)), &[]);

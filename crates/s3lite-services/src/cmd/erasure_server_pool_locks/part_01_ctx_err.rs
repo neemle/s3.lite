@@ -126,7 +126,7 @@ impl erasureServerPools {
                 atomic: true,
             });
         }
-        getNSLocks(ctx, nsLocks, &app().infra.operation_timeout).await
+        getNSLocks(ctx, nsLocks, &self.deps.operation_timeout).await
     }
 }
 

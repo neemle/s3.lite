@@ -79,6 +79,9 @@ pub struct erasureSets {
     pub deploymentID: [u8; 16],
 
     pub lastConnectDisksOpTime: parking_lot::Mutex<Option<Timestamp>>, // None == zero time
+
+    // The shared handles of the object layer (local drive registry, lock timeouts).
+    pub deps: Arc<ObjectLayerDeps>,
 }
 
 
@@ -276,11 +279,8 @@ impl erasureSets {
                 erasureDisks[setIndex][diskIndex] = Some(disk.clone());
 
                 if disk.IsLocal() {
-                    let _lg = app().infra.local_drives_mu.write();
-                    if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-                        app().infra.local_set_drives.write()[s.poolIndex][setIndex][diskIndex] = Some(disk.clone());
-                    }
-                    app().infra.local_drives_map.write().insert(disk.Endpoint().String(), disk.clone());
+                    let dist = app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst);
+                    s.deps.drives.register(DrivePos { pool: s.poolIndex, set: setIndex, drive: diskIndex }, &disk, dist);
                 }
             }));
         }

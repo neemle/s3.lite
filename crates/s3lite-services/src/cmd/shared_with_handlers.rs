@@ -140,13 +140,11 @@ use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 use xxhash_rust::xxh3::xxh3_64;
 pub fn newObjectLayerFn() -> Option<Arc<dyn ObjectLayer>> {
-    let _g = app().infra.obj_layer_mutex.read();
-    app().infra.object_api.read().clone()
+    app().infra.objects.clone()
 }
 
 pub fn setObjectLayer(o: Option<Arc<dyn ObjectLayer>>) {
-    let _g = app().infra.obj_layer_mutex.write();
-    *app().infra.object_api.write() = o;
+    *app().infra.objects.write() = o;
 }
 
 /// contextCanceled returns whether a context is canceled.
@@ -453,13 +451,7 @@ pub fn checkDiskFatalErrs(errs: &[Option<anyhow::Error>]) -> Option<anyhow::Erro
 // remote peer must go through storageRESTServer.getStorage(), which wraps this
 // in guardedStorage to reject traversal in wire-supplied paths.
 pub fn getStorageViaEndpoint(endpoint: &Endpoint) -> Option<Arc<dyn StorageAPI>> {
-    let _g = app().infra.local_drives_mu.read();
-    let setDrives = app().infra.local_set_drives.read();
-    if setDrives.len() == 0 {
-        // NOTE(port): globalLocalDrivesMap assumed to be a Mutex<HashMap<String, Arc<dyn StorageAPI>>>
-        return app().infra.local_drives_map.read().get(&endpoint.String()).cloned();
-    }
-    setDrives[endpoint.PoolIdx as usize][endpoint.SetIdx as usize][endpoint.DiskIdx as usize].clone()
+    app().infra.drives.via_endpoint(endpoint)
 }
 
 // canonicalizeETag returns ETag with leading and trailing double-quotes removed,
@@ -777,10 +769,7 @@ pub const adminAPISiteReplicationNetPerf: &str = "/site-replication/netperf";
 pub const adminAPISiteReplicationDevNull: &str = "/site-replication/devnull";
 
 pub async fn listBucketsLocal(ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
-    let localDrives = {
-        let _g = app().infra.local_drives_mu.read();
-        cloneDrives(&app().infra.local_drives_map)
-    };
+    let localDrives = app().infra.drives.snapshot();
 
     let quorum = localDrives.len() / 2;
 
@@ -827,10 +816,7 @@ pub async fn listBucketsLocal(ctx: &Ctx, opts: BucketOptions) -> Result<Vec<Buck
 }
 
 pub async fn healBucketLocal(ctx: &Ctx, bucket: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
-    let localDrives = {
-        let _g = app().infra.local_drives_mu.read();
-        cloneDrives(&app().infra.local_drives_map)
-    };
+    let localDrives = app().infra.drives.snapshot();
 
     // Initialize sync waitgroup.
     let g = errgroup::WithNErrs(localDrives.len());
@@ -973,10 +959,7 @@ pub async fn healBucketLocal(ctx: &Ctx, bucket: &str, opts: madmin::HealOpts) ->
 }
 
 pub async fn getBucketInfoLocal(ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
-    let localDrives = {
-        let _g = app().infra.local_drives_mu.read();
-        cloneDrives(&app().infra.local_drives_map)
-    };
+    let localDrives = app().infra.drives.snapshot();
 
     let g = errgroup::WithNErrs(localDrives.len()).WithConcurrency(32);
     let bucketsInfo: Arc<parking_lot::Mutex<Vec<BucketInfo>>> = Arc::new(parking_lot::Mutex::new(vec![BucketInfo::default(); localDrives.len()]));
@@ -1034,10 +1017,7 @@ pub async fn getBucketInfoLocal(ctx: &Ctx, bucket: &str, opts: BucketOptions) ->
 }
 
 pub async fn makeBucketLocal(ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
-    let localDrives = {
-        let _g = app().infra.local_drives_mu.read();
-        cloneDrives(&app().infra.local_drives_map)
-    };
+    let localDrives = app().infra.drives.snapshot();
 
     let g = errgroup::WithNErrs(localDrives.len()).WithConcurrency(32);
 
@@ -1073,10 +1053,7 @@ pub async fn makeBucketLocal(ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -
 }
 
 pub async fn deleteBucketLocal(ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
-    let localDrives = {
-        let _g = app().infra.local_drives_mu.read();
-        cloneDrives(&app().infra.local_drives_map)
-    };
+    let localDrives = app().infra.drives.snapshot();
 
     let g = errgroup::WithNErrs(localDrives.len()).WithConcurrency(32);
 

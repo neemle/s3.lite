@@ -47,7 +47,7 @@ impl erasureObjects {
 
         if !opts.NoLock {
             let lk = self.NewNSLock(bucket, object);
-            match lk.GetLock(ctx, &app().infra.operation_timeout).await {
+            match lk.GetLock(ctx, &self.deps.operation_timeout).await {
                 Err(err) => {
                     lockFailed = Some(err);
                 }

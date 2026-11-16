@@ -77,7 +77,7 @@ impl erasureServerPools {
         // keeps the one bulk lock below: its local lock takes the names one by
         // one and holds the earlier names while it waits.
         if self.SinglePool() && !self.serverPools[0].sharesLocalNSLock() {
-            self.deleteObjectsInSets(&ctx, bucket, &objects, opts.clone(), &mut dobjects, &mut derrs, &app().infra.operation_timeout).await;
+            self.deleteObjectsInSets(&ctx, bucket, &objects, opts.clone(), &mut dobjects, &mut derrs, &self.deps.operation_timeout).await;
             for i in 0..dobjects.len() {
                 dobjects[i].ObjectName = decodeDirObject(&dobjects[i].ObjectName);
             }
@@ -88,7 +88,7 @@ impl erasureServerPools {
         let objNames = objSets.ToSlice();
         let objNameRefs: Vec<&str> = objNames.iter().map(|s| s.as_str()).collect();
         let multiDeleteLock = self.NewNSLock(bucket, &objNameRefs);
-        let lkctx = match multiDeleteLock.GetLock(&ctx, &app().infra.operation_timeout).await {
+        let lkctx = match multiDeleteLock.GetLock(&ctx, &self.deps.operation_timeout).await {
             Ok(l) => l,
             Err(err) => {
                 for i in 0..derrs.len() {

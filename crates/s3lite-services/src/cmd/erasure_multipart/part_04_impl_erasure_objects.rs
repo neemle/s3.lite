@@ -226,11 +226,11 @@ impl erasureObjects {
 
             // Serialize concurrent part uploads.
             let partIDLock = self.NewNSLock(bucket, &pathJoin(&[object, uploadID, &partID.to_string()]));
-            let plkctx = partIDLock.GetLock(&GlobalContext, &app().infra.operation_timeout).await?;
+            let plkctx = partIDLock.GetLock(&GlobalContext, &self.deps.operation_timeout).await?;
 
             // Read lock for upload id, only held while reading the upload metadata.
             let uploadIDRLock = self.NewNSLock(bucket, &pathJoin(&[object, uploadID]));
-            let rlkctx = match uploadIDRLock.GetRLock(&GlobalContext, &app().infra.operation_timeout).await {
+            let rlkctx = match uploadIDRLock.GetRLock(&GlobalContext, &self.deps.operation_timeout).await {
                 Ok(c) => c,
                 Err(err) => {
                     partIDLock.Unlock(plkctx);

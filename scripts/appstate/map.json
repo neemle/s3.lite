@@ -614,13 +614,13 @@
   },
   "globalLocalDrivesMap": {
    "ctx": "infra",
-   "field": "local_drives_map",
+   "field": "drives.map",
    "crate": "s3lite-services",
    "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
   },
   "globalLocalDrivesMu": {
    "ctx": "infra",
-   "field": "local_drives_mu",
+   "field": "drives.mu",
    "crate": "s3lite-services",
    "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
   },
@@ -638,7 +638,7 @@
   },
   "globalLocalSetDrives": {
    "ctx": "infra",
-   "field": "local_set_drives",
+   "field": "drives.set_drives",
    "crate": "s3lite-services",
    "file": "crates/s3lite-services/src/cmd/shared_with_handlers.rs"
   },
@@ -716,7 +716,7 @@
   },
   "globalObjectAPI": {
    "ctx": "infra",
-   "field": "object_api",
+   "field": "objects",
    "crate": "s3lite-services",
    "file": "crates/s3lite-services/src/cmd/object_api_common.rs"
   },

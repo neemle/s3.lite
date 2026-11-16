@@ -146,7 +146,7 @@ impl erasureObjects {
         if opts.CheckPrecondFn.is_some() {
             if !opts.NoLock {
                 let ns = self.NewNSLock(bucket, object);
-                let lkctx = ns.GetLock(&GlobalContext, &app().infra.operation_timeout).await?;
+                let lkctx = ns.GetLock(&GlobalContext, &self.deps.operation_timeout).await?;
                 held = Some((ns, lkctx));
                 opts.NoLock = true;
             }

@@ -57,6 +57,9 @@ pub struct erasureObjects {
 
     // Locker mutex map.
     pub nsMutex: Arc<nsLockMap>,
+
+    // The shared handles of the object layer (local drive registry, lock timeouts, shard buffer pool).
+    pub deps: Arc<ObjectLayerDeps>,
 }
 
 impl erasureObjects {
