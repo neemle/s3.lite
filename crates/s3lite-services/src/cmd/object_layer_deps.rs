@@ -150,18 +150,22 @@ pub fn newShardBufferPool(n: u64) -> Arc<bpool::BytePoolCap> {
     Arc::new(pool)
 }
 
+/// The shard buffer pool sized for the node described by `rt` (distributed mode, CI flag, available memory).
+fn shardBufferPoolFor(rt: &RuntimeState) -> Arc<bpool::BytePoolCap> {
+    let n = shardBufferCount(
+        rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst),
+        rt.is_cicd.load(std::sync::atomic::Ordering::SeqCst),
+        availableMemory(),
+    );
+    newShardBufferPool(n)
+}
+
 impl ObjectLayerDeps {
 
     /// The dependencies of the running server: the handles of the given state, with the shard buffer pool sized
     /// for this node (the coders of the object layer take it with `Erasure::with_pool`).
     pub fn from_state(app: &'static AppState) -> Arc<Self> {
-        let rt = &app.rt;
-        let n = shardBufferCount(
-            rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst),
-            rt.is_cicd.load(std::sync::atomic::Ordering::SeqCst),
-            availableMemory(),
-        );
-        let byte_pool = newShardBufferPool(n);
+        let byte_pool = shardBufferPoolFor(&app.rt);
         Arc::new(Self {
             drives: app.infra.drives.clone(),
             operation_timeout: app.infra.operation_timeout.clone(),
