@@ -1,0 +1,1156 @@
+{
+ "schema": "appstate-map/1",
+ "note": "static -> AppState field; read by globals_census.py and codemod.py",
+ "contexts": {
+  "rt": {
+   "struct": "RuntimeState",
+   "doc": "Topology, listener addresses, server mode flags, TLS material, config directories (design: RuntimeInfo)"
+  },
+  "cfg": {
+   "struct": "ConfigState",
+   "doc": "Reloadable configuration groups, KMS, DNS store, etcd client (design: ConfigHandles)"
+  },
+  "iam": {
+   "struct": "IamState",
+   "doc": "IAM system, auth plugins, active credentials"
+  },
+  "buckets": {
+   "struct": "BucketsState",
+   "doc": "Bucket metadata and per-bucket configuration systems"
+  },
+  "notify": {
+   "struct": "NotifyState",
+   "doc": "Notification system, event notifier, target lists, listen bus"
+  },
+  "repl": {
+   "struct": "ReplState",
+   "doc": "Bucket and site replication, bucket targets, bandwidth monitor, transports"
+  },
+  "ilm": {
+   "struct": "IlmState",
+   "doc": "Lifecycle system, expiry and transition state, restore capability"
+  },
+  "tiers": {
+   "struct": "TiersState",
+   "doc": "Tier configuration manager and metrics"
+  },
+  "batch": {
+   "struct": "BatchState",
+   "doc": "Batch job metrics, config and pool"
+  },
+  "scanner": {
+   "struct": "ScannerState",
+   "doc": "Data scanner counters, metrics, sleepers, usage caches"
+  },
+  "heal": {
+   "struct": "HealState",
+   "doc": "Heal state, background heal routine, MRF"
+  },
+  "infra": {
+   "struct": "InfraState",
+   "doc": "Object layer slot, local drives, locks, grid, transports, operation timeouts, pool metrics"
+  },
+  "tele": {
+   "struct": "TeleState",
+   "doc": "Trace bus, request statistics, metric collectors, profiler, bootstrap tracer"
+  },
+  "life": {
+   "struct": "LifeState",
+   "doc": "HTTP server handle, signal channels, service freeze gate"
+  }
+ },
+ "statics": {
+  "GlobalKMS": {
+   "ctx": "cfg",
+   "field": "kms",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
+  },
+  "bucketCollector": {
+   "ctx": "tele",
+   "field": "bucket_collector",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/metrics_v2/part_01_node_collector.rs"
+  },
+  "bucketMetadataMigrationTimeout": {
+   "ctx": "buckets",
+   "field": "bucket_metadata_migration_timeout",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/bucket_metadata/part_01_time_is_zero.rs"
+  },
+  "bucketPeerMetricsGroups": {
+   "ctx": "tele",
+   "field": "bucket_peer_metrics_groups",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/metrics_v2/part_01_node_collector.rs"
+  },
+  "bucketStorageCache": {
+   "ctx": "buckets",
+   "field": "bucket_storage_cache",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/bucket_quota.rs"
+  },
+  "clusterCollector": {
+   "ctx": "tele",
+   "field": "cluster_collector",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/metrics_v2/part_01_node_collector.rs"
+  },
+  "defaultCertsCADir": {
+   "ctx": "rt",
+   "field": "default_certs_ca_dir",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/config_dir.rs"
+  },
+  "defaultCertsDir": {
+   "ctx": "rt",
+   "field": "default_certs_dir",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/config_dir.rs"
+  },
+  "defaultConfigDir": {
+   "ctx": "rt",
+   "field": "default_config_dir",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/config_dir.rs"
+  },
+  "defaultConfigDirWarningOnce": {
+   "ctx": "rt",
+   "field": "default_config_dir_warning_once",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/config_dir.rs"
+  },
+  "deleteAllBeforePlacement": {
+   "ctx": "infra",
+   "field": "delete_all_before_placement",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/erasure_server_pool_delete_all/part_01_ctx_err.rs"
+  },
+  "deleteCleanupSleeper": {
+   "ctx": "scanner",
+   "field": "delete_cleanup_sleeper",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
+  },
+  "deleteMultipartCleanupSleeper": {
+   "ctx": "scanner",
+   "field": "delete_multipart_cleanup_sleeper",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
+  },
+  "deleteSetGroupsLimit": {
+   "ctx": "infra",
+   "field": "delete_set_groups_limit",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/erasure_server_pool_locks/part_01_ctx_err.rs"
+  },
+  "getNSLocksEvent": {
+   "ctx": "infra",
+   "field": "get_ns_locks_event",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/erasure_server_pool_locks/part_01_ctx_err.rs"
+  },
+  "globalAPIConfig": {
+   "ctx": "cfg",
+   "field": "api_config",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalActiveCred": {
+   "ctx": "iam",
+   "field": "active_cred",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalAllHealState": {
+   "ctx": "heal",
+   "field": "all_heal_state",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
+  },
+  "globalAuthNPlugin": {
+   "ctx": "iam",
+   "field": "auth_n_plugin",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalAuthPluginMutex": {
+   "ctx": "iam",
+   "field": "auth_plugin_mutex",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
+  },
+  "globalAuthZPlugin": {
+   "ctx": "iam",
+   "field": "auth_z_plugin",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
+  },
+  "globalAutoEncryption": {
+   "ctx": "cfg",
+   "field": "auto_encryption",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
+  },
+  "globalBackgroundHealRoutine": {
+   "ctx": "heal",
+   "field": "background_heal_routine",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
+  },
+  "globalBackgroundHealState": {
+   "ctx": "heal",
+   "field": "background_heal_state",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
+  },
+  "globalBatchConfig": {
+   "ctx": "batch",
+   "field": "batch_config",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/batch_handlers/part_01_global_batch_config.rs"
+  },
+  "globalBatchJobPool": {
+   "ctx": "batch",
+   "field": "batch_job_pool",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/batch_handlers/part_10_batch_job_pool.rs"
+  },
+  "globalBatchJobsMetrics": {
+   "ctx": "batch",
+   "field": "batch_jobs_metrics",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
+  },
+  "globalBootstrapTracer": {
+   "ctx": "tele",
+   "field": "bootstrap_tracer",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/bootstrap_messages.rs"
+  },
+  "globalBrowserConfig": {
+   "ctx": "cfg",
+   "field": "browser_config",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalBrowserEnabled": {
+   "ctx": "cfg",
+   "field": "browser_enabled",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalBrowserRedirect": {
+   "ctx": "cfg",
+   "field": "browser_redirect",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalBrowserRedirectURL": {
+   "ctx": "cfg",
+   "field": "browser_redirect_url",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalBucketConnStats": {
+   "ctx": "tele",
+   "field": "bucket_conn_stats",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalBucketFederation": {
+   "ctx": "cfg",
+   "field": "bucket_federation",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalBucketHTTPStats": {
+   "ctx": "tele",
+   "field": "bucket_http_stats",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalBucketMetadataSys": {
+   "ctx": "buckets",
+   "field": "bucket_metadata_sys",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalBucketMonitor": {
+   "ctx": "repl",
+   "field": "bucket_monitor",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalBucketObjectLockSys": {
+   "ctx": "buckets",
+   "field": "bucket_object_lock_sys",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalBucketQuotaSys": {
+   "ctx": "buckets",
+   "field": "bucket_quota_sys",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalBucketSSEConfigSys": {
+   "ctx": "buckets",
+   "field": "bucket_sse_config_sys",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalBucketTargetSys": {
+   "ctx": "repl",
+   "field": "bucket_target_sys",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalBucketVersioningSys": {
+   "ctx": "buckets",
+   "field": "bucket_versioning_sys",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalCallhomeConfig": {
+   "ctx": "cfg",
+   "field": "callhome_config",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalCertsCADir": {
+   "ctx": "rt",
+   "field": "certs_ca_dir",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/config_dir.rs"
+  },
+  "globalCertsDir": {
+   "ctx": "rt",
+   "field": "certs_dir",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/config_dir.rs"
+  },
+  "globalCompressConfig": {
+   "ctx": "cfg",
+   "field": "compress_config",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
+  },
+  "globalCompressConfigMu": {
+   "ctx": "cfg",
+   "field": "compress_config_mu",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
+  },
+  "globalConfigDir": {
+   "ctx": "rt",
+   "field": "config_dir",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/config_dir.rs"
+  },
+  "globalConfigSys": {
+   "ctx": "cfg",
+   "field": "config_sys",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalConnStats": {
+   "ctx": "tele",
+   "field": "conn_stats",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalConsoleSys": {
+   "ctx": "tele",
+   "field": "console_sys",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalCredViaEnv": {
+   "ctx": "iam",
+   "field": "cred_via_env",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalDNSConfig": {
+   "ctx": "cfg",
+   "field": "dns_config",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
+  },
+  "globalDecommissionMetrics": {
+   "ctx": "infra",
+   "field": "decommission_metrics",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/erasure_server_pool_decom/part_05_decom_metrics.rs"
+  },
+  "globalDeleteOperationTimeout": {
+   "ctx": "infra",
+   "field": "delete_operation_timeout",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalDeploymentIDPtr": {
+   "ctx": "rt",
+   "field": "deployment_id_ptr",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
+  },
+  "globalDomainIPs": {
+   "ctx": "rt",
+   "field": "domain_i_ps",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalDomainNames": {
+   "ctx": "rt",
+   "field": "domain_names",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalDriveConfig": {
+   "ctx": "cfg",
+   "field": "drive_config",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalDynamicAPIPort": {
+   "ctx": "rt",
+   "field": "dynamic_api_port",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
+  },
+  "globalEnableSyncBoot": {
+   "ctx": "rt",
+   "field": "enable_sync_boot",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
+  },
+  "globalEndpoints": {
+   "ctx": "rt",
+   "field": "endpoints",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalEtcdClient": {
+   "ctx": "cfg",
+   "field": "etcd_client",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalEventNotifier": {
+   "ctx": "notify",
+   "field": "event_notifier",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalExpiryState": {
+   "ctx": "ilm",
+   "field": "expiry_state",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/bucket_lifecycle/part_01_disabled.rs"
+  },
+  "globalFSOSync": {
+   "ctx": "rt",
+   "field": "fso_sync",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
+  },
+  "globalForwarder": {
+   "ctx": "infra",
+   "field": "forwarder",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
+  },
+  "globalGrid": {
+   "ctx": "infra",
+   "field": "grid",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/shared_with_handlers.rs"
+  },
+  "globalGridStart": {
+   "ctx": "infra",
+   "field": "grid_start",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/shared_with_handlers.rs"
+  },
+  "globalHTTPListen": {
+   "ctx": "notify",
+   "field": "http_listen",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalHTTPServer": {
+   "ctx": "life",
+   "field": "http_server",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalHTTPServerErrorCh": {
+   "ctx": "life",
+   "field": "http_server_error_ch",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalHTTPStats": {
+   "ctx": "tele",
+   "field": "http_stats",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalHealConfig": {
+   "ctx": "heal",
+   "field": "heal_config",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/data_scanner/part_01_data_scanner_sleep_per_folder.rs"
+  },
+  "globalIAMSys": {
+   "ctx": "iam",
+   "field": "iam_sys",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalILMConfig": {
+   "ctx": "ilm",
+   "field": "ilm_config",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/ilm_config.rs"
+  },
+  "globalILMIncomplete": {
+   "ctx": "ilm",
+   "field": "ilm_incomplete",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/bucket_lifecycle_incomplete.rs"
+  },
+  "globalInplaceUpdateDisabled": {
+   "ctx": "rt",
+   "field": "inplace_update_disabled",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalInternodeInterface": {
+   "ctx": "infra",
+   "field": "internode_interface",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
+  },
+  "globalInternodeInterfaceOnce": {
+   "ctx": "infra",
+   "field": "internode_interface_once",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
+  },
+  "globalInternodeTransport": {
+   "ctx": "infra",
+   "field": "internode_transport",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
+  },
+  "globalIsCICD": {
+   "ctx": "rt",
+   "field": "is_cicd",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
+  },
+  "globalIsDistErasure": {
+   "ctx": "rt",
+   "field": "is_dist_erasure",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalIsErasure": {
+   "ctx": "rt",
+   "field": "is_erasure",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalIsErasureSD": {
+   "ctx": "rt",
+   "field": "is_erasure_sd",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalIsTLS": {
+   "ctx": "rt",
+   "field": "is_tls",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalIsTesting": {
+   "ctx": "rt",
+   "field": "is_testing",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalLambdaTargetList": {
+   "ctx": "notify",
+   "field": "lambda_target_list",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalLastClientPerfExtraTime": {
+   "ctx": "infra",
+   "field": "last_client_perf_extra_time",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
+  },
+  "globalLeaderLock": {
+   "ctx": "infra",
+   "field": "leader_lock",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
+  },
+  "globalLifecycleSys": {
+   "ctx": "ilm",
+   "field": "lifecycle_sys",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalListingOperationTimeout": {
+   "ctx": "infra",
+   "field": "listing_operation_timeout",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalLocalDrivesMap": {
+   "ctx": "infra",
+   "field": "local_drives_map",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
+  },
+  "globalLocalDrivesMu": {
+   "ctx": "infra",
+   "field": "local_drives_mu",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
+  },
+  "globalLocalNodeName": {
+   "ctx": "rt",
+   "field": "local_node_name",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalLocalNodeNameHex": {
+   "ctx": "rt",
+   "field": "local_node_name_hex",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalLocalSetDrives": {
+   "ctx": "infra",
+   "field": "local_set_drives",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/shared_with_handlers.rs"
+  },
+  "globalLockGrid": {
+   "ctx": "infra",
+   "field": "lock_grid",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/shared_with_handlers.rs"
+  },
+  "globalLockGridStart": {
+   "ctx": "infra",
+   "field": "lock_grid_start",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/shared_with_handlers.rs"
+  },
+  "globalLockServer": {
+   "ctx": "infra",
+   "field": "lock_server",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/namespace_lock/part_01_global_lock_server.rs"
+  },
+  "globalMRFState": {
+   "ctx": "heal",
+   "field": "mrf_state",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
+  },
+  "globalNetPerfRX": {
+   "ctx": "infra",
+   "field": "net_perf_rx",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
+  },
+  "globalNodeAuthToken": {
+   "ctx": "iam",
+   "field": "node_auth_token",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalNodeNamesHex": {
+   "ctx": "rt",
+   "field": "node_names_hex",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalNodes": {
+   "ctx": "rt",
+   "field": "nodes",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalNotificationSys": {
+   "ctx": "notify",
+   "field": "notification_sys",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalNotifyTargetList": {
+   "ctx": "notify",
+   "field": "notify_target_list",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalOSSignalCh": {
+   "ctx": "life",
+   "field": "os_signal_ch",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalObjLayerMutex": {
+   "ctx": "infra",
+   "field": "obj_layer_mutex",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/object_api_common.rs"
+  },
+  "globalObjectAPI": {
+   "ctx": "infra",
+   "field": "object_api",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/object_api_common.rs"
+  },
+  "globalOperationTimeout": {
+   "ctx": "infra",
+   "field": "operation_timeout",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalPolicySys": {
+   "ctx": "buckets",
+   "field": "policy_sys",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalProfiler": {
+   "ctx": "tele",
+   "field": "profiler",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/utils/part_02_profiler_wrapper.rs"
+  },
+  "globalProfilerMu": {
+   "ctx": "tele",
+   "field": "profiler_mu",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/utils/part_02_profiler_wrapper.rs"
+  },
+  "globalProxyEndpoints": {
+   "ctx": "rt",
+   "field": "proxy_endpoints",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
+  },
+  "globalPublicCerts": {
+   "ctx": "rt",
+   "field": "public_certs",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalRebalanceMetrics": {
+   "ctx": "infra",
+   "field": "rebalance_metrics",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/erasure_server_pool_rebalance/part_04_impl_erasure_server_pools.rs"
+  },
+  "globalRemoteTargetTransport": {
+   "ctx": "repl",
+   "field": "remote_target_transport",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
+  },
+  "globalReplicationPool": {
+   "ctx": "repl",
+   "field": "replication_pool",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/bucket_replication/part_08_replicate_object_with_multipart.rs"
+  },
+  "globalReplicationStats": {
+   "ctx": "repl",
+   "field": "replication_stats",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/bucket_replication/part_08_replicate_object_with_multipart.rs"
+  },
+  "globalRestoreCapability": {
+   "ctx": "ilm",
+   "field": "restore_capability",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/restore_capability.rs"
+  },
+  "globalRestoreLockTimeout": {
+   "ctx": "ilm",
+   "field": "restore_lock_timeout",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalRootCAs": {
+   "ctx": "rt",
+   "field": "root_c_as",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalRootDiskThreshold": {
+   "ctx": "rt",
+   "field": "root_disk_threshold",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
+  },
+  "globalScannerMetrics": {
+   "ctx": "scanner",
+   "field": "scanner_metrics",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/data_scanner_metric.rs"
+  },
+  "globalServerConfig": {
+   "ctx": "cfg",
+   "field": "server_config",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/config_current/part_01_init_help.rs"
+  },
+  "globalServerConfigMu": {
+   "ctx": "cfg",
+   "field": "server_config_mu",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/config_current/part_01_init_help.rs"
+  },
+  "globalServerCtxt": {
+   "ctx": "rt",
+   "field": "server_ctxt",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalServiceFreeze": {
+   "ctx": "life",
+   "field": "service_freeze",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
+  },
+  "globalServiceFreezeCnt": {
+   "ctx": "life",
+   "field": "service_freeze_cnt",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
+  },
+  "globalServiceFreezeMu": {
+   "ctx": "life",
+   "field": "service_freeze_mu",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
+  },
+  "globalServiceSignalCh": {
+   "ctx": "life",
+   "field": "service_signal_ch",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/service.rs"
+  },
+  "globalSite": {
+   "ctx": "cfg",
+   "field": "site",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalSiteNetPerfRX": {
+   "ctx": "infra",
+   "field": "site_net_perf_rx",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
+  },
+  "globalSiteReplicationMetadataTombstones": {
+   "ctx": "repl",
+   "field": "site_replication_metadata_tombstones",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/site_replication_metadata.rs"
+  },
+  "globalSiteReplicationSys": {
+   "ctx": "repl",
+   "field": "site_replication_sys",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalSiteReplicatorCred": {
+   "ctx": "repl",
+   "field": "site_replicator_cred",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalSiteResyncMetrics": {
+   "ctx": "repl",
+   "field": "site_resync_metrics",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalSrvAddr": {
+   "ctx": "rt",
+   "field": "srv_addr",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalSrvClient": {
+   "ctx": "rt",
+   "field": "srv_client",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
+  },
+  "globalSrvConsoleHost": {
+   "ctx": "rt",
+   "field": "srv_console_host",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalSrvConsolePort": {
+   "ctx": "rt",
+   "field": "srv_console_port",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalSrvEndpoint": {
+   "ctx": "rt",
+   "field": "srv_endpoint",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalSrvEndpointURL": {
+   "ctx": "rt",
+   "field": "srv_endpoint_url",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalSrvHost": {
+   "ctx": "rt",
+   "field": "srv_host",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalSrvPort": {
+   "ctx": "rt",
+   "field": "srv_port",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalStorageClass": {
+   "ctx": "cfg",
+   "field": "storage_class",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalSubnetConfig": {
+   "ctx": "cfg",
+   "field": "subnet_config",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalTCPOptions": {
+   "ctx": "rt",
+   "field": "tcp_options",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalTLSCerts": {
+   "ctx": "rt",
+   "field": "tls_certs",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalTierConfigMgr": {
+   "ctx": "tiers",
+   "field": "tier_config_mgr",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
+  },
+  "globalTierMetrics": {
+   "ctx": "tiers",
+   "field": "tier_metrics",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/tier/part_01_err_tier_missing_credentials.rs"
+  },
+  "globalTrace": {
+   "ctx": "tele",
+   "field": "trace",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
+  },
+  "globalTransitionState": {
+   "ctx": "ilm",
+   "field": "transition_state",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/bucket_lifecycle/part_02_impl_expiry_state.rs"
+  },
+  "globalVersionUnix": {
+   "ctx": "rt",
+   "field": "version_unix",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
+  },
+  "lastDriveStatsRefresh": {
+   "ctx": "tele",
+   "field": "last_drive_stats_refresh",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/metrics_resource/part_01_resource_metrics_collection_interval.rs"
+  },
+  "latestDriveStats": {
+   "ctx": "tele",
+   "field": "latest_drive_stats",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/metrics_resource/part_01_resource_metrics_collection_interval.rs"
+  },
+  "latestDriveStatsMu": {
+   "ctx": "tele",
+   "field": "latest_drive_stats_mu",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/metrics_resource/part_01_resource_metrics_collection_interval.rs"
+  },
+  "lockBucketMetadataAcquireHook": {
+   "ctx": "buckets",
+   "field": "lock_bucket_metadata_acquire_hook",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/bucket_metadata_sys/part_01_time_is_zero.rs"
+  },
+  "maxConcurrentScannerSaves": {
+   "ctx": "scanner",
+   "field": "max_concurrent_scanner_saves",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/data_usage_cache/part_03_impl_size_histogram.rs"
+  },
+  "migrationHistoryLoaded": {
+   "ctx": "infra",
+   "field": "migration_history_loaded",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/erasure_server_pool_lifecycle/part_03_lock_revisions_ordered.rs"
+  },
+  "mrfPartialOpHook": {
+   "ctx": "heal",
+   "field": "mrf_partial_op_hook",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/mrf.rs"
+  },
+  "multipartScanSlots": {
+   "ctx": "scanner",
+   "field": "multipart_scan_slots",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/erasure_multipart_listing/part_01_time_is_zero.rs"
+  },
+  "newDiskHealingTimeout": {
+   "ctx": "heal",
+   "field": "new_disk_healing_timeout",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/background_newdisks_heal_ops/part_02_init_auto_heal.rs"
+  },
+  "nodeCollector": {
+   "ctx": "tele",
+   "field": "node_collector",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/metrics_v2/part_01_node_collector.rs"
+  },
+  "peerMetricsGroups": {
+   "ctx": "tele",
+   "field": "peer_metrics_groups",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/metrics_v2/part_01_node_collector.rs"
+  },
+  "prefixUsageCache": {
+   "ctx": "scanner",
+   "field": "prefix_usage_cache",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/data_usage.rs"
+  },
+  "printEndpointErrorState": {
+   "ctx": "rt",
+   "field": "print_endpoint_error_state",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/prepare_storage.rs"
+  },
+  "remoteInstanceTransport": {
+   "ctx": "repl",
+   "field": "remote_instance_transport",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/shared_with_handlers.rs"
+  },
+  "resourceCollector": {
+   "ctx": "tele",
+   "field": "resource_collector",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/metrics_resource/part_01_resource_metrics_collection_interval.rs"
+  },
+  "resourceMetricsGroups": {
+   "ctx": "tele",
+   "field": "resource_metrics_groups",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/metrics_resource/part_01_resource_metrics_collection_interval.rs"
+  },
+  "resourceMetricsHelpMap": {
+   "ctx": "tele",
+   "field": "resource_metrics_help_map",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/metrics_resource/part_01_resource_metrics_collection_interval.rs"
+  },
+  "resourceMetricsMap": {
+   "ctx": "tele",
+   "field": "resource_metrics_map",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/metrics_resource/part_01_resource_metrics_collection_interval.rs"
+  },
+  "resourceMetricsMapMu": {
+   "ctx": "tele",
+   "field": "resource_metrics_map_mu",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/metrics_resource/part_01_resource_metrics_collection_interval.rs"
+  },
+  "scannerCycle": {
+   "ctx": "scanner",
+   "field": "scanner_cycle",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/data_scanner/part_01_data_scanner_sleep_per_folder.rs"
+  },
+  "scannerExcessFolders": {
+   "ctx": "scanner",
+   "field": "scanner_excess_folders",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/data_scanner/part_01_data_scanner_sleep_per_folder.rs"
+  },
+  "scannerExcessObjectVersions": {
+   "ctx": "scanner",
+   "field": "scanner_excess_object_versions",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/data_scanner/part_01_data_scanner_sleep_per_folder.rs"
+  },
+  "scannerExcessObjectVersionsTotalSize": {
+   "ctx": "scanner",
+   "field": "scanner_excess_object_versions_total_size",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/data_scanner/part_01_data_scanner_sleep_per_folder.rs"
+  },
+  "scannerIdleMode": {
+   "ctx": "scanner",
+   "field": "scanner_idle_mode",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/data_scanner/part_01_data_scanner_sleep_per_folder.rs"
+  },
+  "scannerSleeper": {
+   "ctx": "scanner",
+   "field": "scanner_sleeper",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/data_scanner/part_01_data_scanner_sleep_per_folder.rs"
+  },
+  "sharedLockTimeout": {
+   "ctx": "infra",
+   "field": "shared_lock_timeout",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/shared_lock.rs"
+  },
+  "staleUploadsCleanupIntervalChangedCh": {
+   "ctx": "infra",
+   "field": "stale_uploads_cleanup_interval_changed_ch",
+   "crate": "s3lite-services",
+   "file": "crates/s3lite-services/src/cmd/erasure_sets/part_01_sets_dsync_lockers.rs"
+  }
+ }
+}
