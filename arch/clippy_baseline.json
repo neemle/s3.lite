@@ -410,7 +410,7 @@
  "crates/s3lite-services/src/cmd/auth_handler_unread_tags|clippy::too_many_arguments": 1,
  "crates/s3lite-services/src/cmd/auth_handler_unread_tags|clippy::too_many_lines": 8,
  "crates/s3lite-services/src/cmd/auth_handler|clippy::excessive_nesting": 2,
- "crates/s3lite-services/src/cmd/auth_handler|clippy::too_many_arguments": 4,
+ "crates/s3lite-services/src/cmd/auth_handler|clippy::too_many_arguments": 1,
  "crates/s3lite-services/src/cmd/auth_handler|clippy::too_many_lines": 8,
  "crates/s3lite-services/src/cmd/background_heal_ops.rs|clippy::excessive_nesting": 4,
  "crates/s3lite-services/src/cmd/background_heal_ops.rs|clippy::too_many_lines": 1,
