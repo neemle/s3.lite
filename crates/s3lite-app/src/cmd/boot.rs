@@ -239,7 +239,7 @@ fn first_start_spec(app: App) -> Option<BootstrapSpec> {
 async fn init_subsystems(app: App) {
     bootstrapTrace("initHelp", async { initHelp(); }).await;
     bootstrapTrace("initAllSubsystems", async {
-        initAllSubsystems(app, GlobalContext.clone());
+        wire(app, GlobalContext.clone());
     }).await;
 }
 
@@ -477,7 +477,8 @@ async fn init_iam(app: App, newObject: &Obj, env_bootstrap: Option<BootstrapSpec
     if let Some(spec) = env_bootstrap {
         bootstrapTrace("envBootstrap", async {
             let iamSys = app.iam.iam_sys.read().clone().unwrap();
-            s3lite_services::first_start::server::run_server_bootstrap(&spec, newObject.clone(), iamSys).await;
+            let env = s3lite_services::first_start::server::BootstrapEnv::of(app);
+            s3lite_services::first_start::server::run_server_bootstrap(&spec, newObject.clone(), iamSys, env).await;
         }).await;
         unfreezeServices();
     }

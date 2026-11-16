@@ -182,63 +182,6 @@ pub fn serverHandleCmdArgs(app: App, ctxt: serverCtxt) {
     logger::FatalIf(xhttp::CheckPortAvailability(&app.rt.srv_host.read(), &app.rt.srv_port.read(), app.rt.tcp_options.read().clone()).err().as_ref(), "Unable to start the server", &[]);
 }
 
-pub fn initAllSubsystems(app: App, ctx: Ctx) {
-    // Initialize notification peer targets
-    *app.notify.notification_sys.write() = Some(Arc::new(NewNotificationSys(app.rt.endpoints.read().clone())));
-
-    // Create new notification system
-    if app.notify.event_notifier.read().is_none() {
-        *app.notify.event_notifier.write() = Some(Arc::new(NewEventNotifier(&GlobalContext)));
-    }
-
-    // Create new bucket metadata system.
-    if app.buckets.bucket_metadata_sys.read().is_none() {
-        *app.buckets.bucket_metadata_sys.write() = Some(Arc::new(NewBucketMetadataSys()));
-    } else {
-        // Reinitialize safely when testing.
-        app.buckets.bucket_metadata_sys.read().as_ref().unwrap().Reset();
-    }
-
-    // Create the bucket bandwidth monitor
-    *app.repl.bucket_monitor.write() = Some(bandwidth::NewMonitor(ctx.to_token().clone(), totalNodeCount() as u64));
-
-    // Create a new config system.
-    *app.cfg.config_sys.write() = Some(Arc::new(NewConfigSys()));
-
-    // Create new IAM system.
-    *app.iam.iam_sys.write() = Some(Arc::new(NewIAMSys()));
-
-    // Create new policy system.
-    *app.buckets.policy_sys.write() = Some(Arc::new(NewPolicySys()));
-
-    // Create new lifecycle system.
-    *app.ilm.lifecycle_sys.write() = Some(Arc::from(NewLifecycleSys()));
-
-    // Create new bucket encryption subsystem
-    *app.buckets.bucket_sse_config_sys.write() = Some(Arc::from(NewBucketSSEConfigSys()));
-
-    // Create new bucket object lock subsystem
-    *app.buckets.bucket_object_lock_sys.write() = Some(Arc::new(NewBucketObjectLockSys()));
-
-    // Create new bucket quota subsystem
-    *app.buckets.bucket_quota_sys.write() = Some(Arc::new(NewBucketQuotaSys()));
-
-    // Create new bucket versioning subsystem
-    if app.buckets.bucket_versioning_sys.read().is_none() {
-        *app.buckets.bucket_versioning_sys.write() = Some(Arc::new(NewBucketVersioningSys()));
-    }
-
-    // Create new bucket replication subsystem
-    *app.repl.bucket_target_sys.write() = Some(NewBucketTargetSys(GlobalContext.clone()));
-
-    // Create new ILM tier configuration subsystem
-    *app.tiers.tier_config_mgr.write() = Some(Arc::new(NewTierConfigMgr()));
-
-    *app.ilm.transition_state.write() = Some(newTransitionState(GlobalContext.clone()));
-    *app.repl.site_resync_metrics.write() = Some(newSiteResyncMetrics(&GlobalContext));
-}
-
-
 pub fn fatalServerConfigError(err: &Error) -> bool {
     if s3lite_errkit::find::<_, config::Err>(&err).is_some() {
         return true;

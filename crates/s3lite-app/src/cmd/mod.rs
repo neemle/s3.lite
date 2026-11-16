@@ -33,6 +33,8 @@ pub type App = &'static AppState;
 
 pub mod boot;
 pub use boot::*;
+pub mod wire;
+pub use wire::*;
 pub mod common_main;
 pub use common_main::*;
 pub mod process_handles;

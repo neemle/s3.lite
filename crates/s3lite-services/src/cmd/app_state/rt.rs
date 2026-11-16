@@ -14,25 +14,43 @@ use crate::internal::config::drive;
 use crate::internal::http as xhttp;
 use crate::s3_client as s3c;
 
+// The default directories depend on nothing but the home directory: a state built by `AppState::new()` computes its own
+// (no read of the process-wide `app()`).
+fn default_certs_ca_dir() -> Arc<ConfigDir> {
+    Arc::new(ConfigDir { path: filepath_Join(&filepath_Join(&defaultConfigDirPath, certsDir), certsCADir) })
+}
+
+fn default_certs_dir() -> Arc<ConfigDir> {
+    Arc::new(ConfigDir { path: filepath_Join(&defaultConfigDirPath, certsDir) })
+}
+
+fn default_config_dir() -> Arc<ConfigDir> {
+    Arc::new(ConfigDir { path: defaultConfigDirPath.clone() })
+}
+
+/// The runtime facts of the process (design name `RuntimeInfo`): endpoints, nodes, flags, listener addresses, TLS, domains,
+/// config directories, version. Boot code receives it as `app.rt`.
+pub type RuntimeInfo = RuntimeState;
+
 s3lite_state::state_struct! {
     /// Topology, listener addresses, server mode flags, TLS material, config directories (design: RuntimeInfo).
     pub struct RuntimeState {
         /// Points to relative path to certs directory and is <value-of-certs-dir>/CAs
         /// Was `static globalCertsCADir`.
-        pub certs_ca_dir: Lazy<PLRwLock<Arc<ConfigDir>>> = Lazy::new(|| PLRwLock::new(app().rt.default_certs_ca_dir.clone()));
+        pub certs_ca_dir: Lazy<PLRwLock<Arc<ConfigDir>>> = Lazy::new(|| PLRwLock::new(default_certs_ca_dir()));
         /// Points to current certs directory set by user with --certs-dir
         /// Was `static globalCertsDir`.
-        pub certs_dir: Lazy<PLRwLock<Arc<ConfigDir>>> = Lazy::new(|| PLRwLock::new(app().rt.default_certs_dir.clone()));
+        pub certs_dir: Lazy<PLRwLock<Arc<ConfigDir>>> = Lazy::new(|| PLRwLock::new(default_certs_dir()));
         /// Points to current configuration directory -- deprecated, to be removed in future.
         /// Was `static globalConfigDir`.
-        pub config_dir: Lazy<PLRwLock<Arc<ConfigDir>>> = Lazy::new(|| PLRwLock::new(app().rt.default_config_dir.clone()));
+        pub config_dir: Lazy<PLRwLock<Arc<ConfigDir>>> = Lazy::new(|| PLRwLock::new(default_config_dir()));
         /// Was `static defaultCertsCADir`.
-        pub default_certs_ca_dir: Lazy<Arc<ConfigDir>> = Lazy::new(|| Arc::new(ConfigDir { path: filepath_Join(&filepath_Join(&defaultConfigDirPath, certsDir), certsCADir) }));
+        pub default_certs_ca_dir: Lazy<Arc<ConfigDir>> = Lazy::new(default_certs_ca_dir);
         /// Was `static defaultCertsDir`.
-        pub default_certs_dir: Lazy<Arc<ConfigDir>> = Lazy::new(|| Arc::new(ConfigDir { path: filepath_Join(&defaultConfigDirPath, certsDir) }));
+        pub default_certs_dir: Lazy<Arc<ConfigDir>> = Lazy::new(default_certs_dir);
         /// Default config, certs and CA directories.
         /// Was `static defaultConfigDir`.
-        pub default_config_dir: Lazy<Arc<ConfigDir>> = Lazy::new(|| Arc::new(ConfigDir { path: defaultConfigDirPath.clone() }));
+        pub default_config_dir: Lazy<Arc<ConfigDir>> = Lazy::new(default_config_dir);
         /// Was `static defaultConfigDirWarningOnce`.
         pub default_config_dir_warning_once: std::sync::Once = std::sync::Once::new();
         /// Was `static globalDomainIPs`.

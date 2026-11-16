@@ -53,3 +53,21 @@ impl ConsoleEnv for RootConsoleEnv {
 pub fn root_console_env(app: App) -> Arc<dyn ConsoleEnv> {
     Arc::new(RootConsoleEnv { app })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn state_with_endpoint(endpoint: &str) -> App {
+        let state: App = Box::leak(Box::new(AppState::new()));
+        *state.rt.srv_endpoint.write() = endpoint.to_string();
+        state
+    }
+
+    #[test]
+    fn each_environment_reads_the_state_it_was_built_over() {
+        let (a, b) = (root_console_env(state_with_endpoint("http://a:9000")), root_console_env(state_with_endpoint("http://b:9000")));
+        assert_eq!(a.server_endpoint(), "http://a:9000");
+        assert_eq!(b.server_endpoint(), "http://b:9000");
+    }
+}

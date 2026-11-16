@@ -143,3 +143,22 @@ impl GatewayEnv for RootGatewayEnv {
 pub fn root_gateway_ctx(app: App) -> Arc<GatewayCtx> {
     GatewayCtx::new(Arc::new(RootGatewayEnv { app }))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn state_with_port(port: &str, tls: bool) -> App {
+        let state: App = Box::leak(Box::new(AppState::new()));
+        *state.rt.srv_port.write() = port.to_string();
+        state.rt.is_tls.store(tls, std::sync::atomic::Ordering::SeqCst);
+        state
+    }
+
+    #[test]
+    fn each_gateway_context_reads_the_state_it_was_built_over() {
+        let (a, b) = (root_gateway_ctx(state_with_port("9100", false)), root_gateway_ctx(state_with_port("9200", true)));
+        assert_eq!((a.env().srv_port().as_str(), a.env().is_tls()), ("9100", false));
+        assert_eq!((b.env().srv_port().as_str(), b.env().is_tls()), ("9200", true));
+    }
+}

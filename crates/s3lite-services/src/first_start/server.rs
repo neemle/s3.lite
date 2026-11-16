@@ -7,6 +7,7 @@
 use super::apply::{apply, BootstrapPorts, BucketOutcome, KeyState, ReportItem};
 use super::spec::{parse_env, AccessKeySpec, BootstrapSpec, BucketSpec};
 use crate::cmd::*;
+use s3lite_state::Svc;
 use s3lite_kernel::domain::kernel::global_context::GlobalContext;
 use s3lite_ports::cmd::MakeBucketOptions;
 use s3lite_ports::ports::object::ObjectLayer;
@@ -59,15 +60,35 @@ fn fatal_start(err: &anyhow::Error) -> ! {
     std::process::exit(1)
 }
 
+/// What the bootstrap reads from the running server, built once by the composition root (`BootstrapEnv::of`).
+pub struct BootstrapEnv {
+    /// Bucket federation (etcd + MINIO_DOMAIN) is configured: the bootstrap buckets cannot be combined with it.
+    pub federated: bool,
+    /// The access key of the root credentials (the parent of the created access key).
+    pub root_access_key: String,
+    /// The notification system that announces new buckets to the peers.
+    pub notify: &'static Svc<NotificationSys>,
+}
+
+impl BootstrapEnv {
+    /// The environment of the process state `app` (reads the notification system, so it must be wired).
+    pub fn of(app: &'static AppState) -> BootstrapEnv {
+        BootstrapEnv {
+            federated: app.cfg.dns_config.read().is_some(),
+            root_access_key: app.iam.active_cred.read().AccessKey.clone(),
+            notify: &app.notify.notification_sys,
+        }
+    }
+}
+
 /// run_server_bootstrap applies `spec` and logs one line per item; any failure aborts the startup.
-pub async fn run_server_bootstrap(spec: &BootstrapSpec, obj: Arc<dyn ObjectLayer>, iam: Arc<IAMSys>) {
-    if app().cfg.dns_config.read().is_some() {
+pub async fn run_server_bootstrap(spec: &BootstrapSpec, obj: Arc<dyn ObjectLayer>, iam: Arc<IAMSys>, env: BootstrapEnv) {
+    if env.federated {
         let msg = anyhow!("MINIO_DEFAULT_BUCKETS cannot be combined with bucket federation (etcd + MINIO_DOMAIN)");
         fatal_start(&msg);
     }
-    let root = app().iam.active_cred.read().AccessKey.clone();
-    let ports = ServerPorts::new(obj, iam);
-    match apply(spec, &root, &ports).await {
+    let ports = ServerPorts::new(obj, iam, env.notify);
+    match apply(spec, &env.root_access_key, &ports).await {
         Ok(report) => report.iter().for_each(log_item),
         Err(err) => fatal_start(&err),
     }
@@ -90,14 +111,16 @@ fn log_item(item: &ReportItem) {
 pub struct ServerPorts {
     obj: Arc<dyn ObjectLayer>,
     iam: Arc<IAMSys>,
+    notify: &'static Svc<NotificationSys>,
     held: Mutex<Option<(Arc<dyn RWLocker>, LockContext)>>,
 }
 
 impl ServerPorts {
-    pub fn new(obj: Arc<dyn ObjectLayer>, iam: Arc<IAMSys>) -> ServerPorts {
+    pub fn new(obj: Arc<dyn ObjectLayer>, iam: Arc<IAMSys>, notify: &'static Svc<NotificationSys>) -> ServerPorts {
         ServerPorts {
             obj,
             iam,
+            notify,
             held: Mutex::new(None),
         }
     }
@@ -127,7 +150,7 @@ impl BootstrapPorts for ServerPorts {
         };
         match self.obj.MakeBucket(&GlobalContext, &b.name, opts).await {
             Ok(()) => {
-                app().notify.notification_sys.LoadBucketMetadata(&GlobalContext, &b.name).await;
+                self.notify.LoadBucketMetadata(&GlobalContext, &b.name).await;
                 Ok(BucketOutcome::Created)
             }
             Err(e) if s3lite_errkit::find::<_, BucketExists>(&e).is_some() => Ok(BucketOutcome::AlreadyExists),

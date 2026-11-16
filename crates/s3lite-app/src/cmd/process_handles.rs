@@ -37,3 +37,27 @@ impl RootHandles {
         *self.logger_output.lock() = out;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use s3lite_console::shims::console_operations::NewConsoleAPI;
+    use s3lite_console::shims::consoleapi::NewServer;
+
+    #[test]
+    fn clones_share_the_slots_and_new_handles_start_empty() {
+        let handles = RootHandles::default();
+        let clone = handles.clone();
+        assert!(handles.console().is_none() && handles.logger_output().is_none());
+
+        clone.set_console(Some(Arc::new(NewServer(NewConsoleAPI(())))));
+        assert!(handles.console().is_some(), "a clone sees the console set through another clone");
+        handles.set_console(None);
+        assert!(clone.console().is_none());
+
+        clone.set_logger_output(Some(Arc::new(osStderr)));
+        assert!(handles.logger_output().is_some());
+
+        assert!(RootHandles::default().console().is_none(), "two runs do not share handles");
+    }
+}
