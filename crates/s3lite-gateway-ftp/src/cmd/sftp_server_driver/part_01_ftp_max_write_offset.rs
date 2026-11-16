@@ -51,18 +51,19 @@ use super::*;
 pub const ftpMaxWriteOffset: i64 = 100 << 20;
 
 pub struct sftpDriver {
+    pub gw: Arc<GatewayCtx>,
     pub permissions: Arc<ssh::Permissions>,
     pub endpoint: String,
     pub remoteIP: String,
 }
 
 //msgp:ignore sftpMetrics
-#[derive(Debug, Clone, Default)]
-pub struct sftpMetrics {}
+#[derive(Debug, Clone)]
+pub struct sftpMetrics {
+    pub gw: Arc<GatewayCtx>,
+}
 
-pub static globalSftpMetrics: sftpMetrics = sftpMetrics {};
-
-pub fn sftpTrace(s: &sftp::Request, startTime: Instant, source: &str, user: &str, err: Option<&Error>, sz: i64) -> madmin::TraceInfo {
+pub fn sftpTrace(nodeName: String, s: &sftp::Request, startTime: Instant, source: &str, user: &str, err: Option<&Error>, sz: i64) -> madmin::TraceInfo {
     let mut errStr = String::new();
     if let Some(err) = err {
         errStr = err.to_string();
@@ -70,7 +71,7 @@ pub fn sftpTrace(s: &sftp::Request, startTime: Instant, source: &str, user: &str
     madmin::TraceInfo {
         TraceType: madmin::TraceFTP,
         Time: Timestamp::now() - chrono::Duration::from_std(startTime.elapsed()).unwrap_or_default(), // TODO(port): startTime is time.Time in Go
-        NodeName: env().local_node_name(),
+        NodeName: nodeName,
         FuncName: s.Method.clone(),
         Duration: startTime.elapsed(),
         Path: s.Filepath.clone(),
@@ -93,8 +94,9 @@ impl sftpMetrics {
         let source = getSource(2);
         let s = s.clone();
         let user = user.to_string();
+        let gw = self.gw.clone();
         Arc::new(move |sz: i64, err: Option<&Error>| {
-            env().publish_trace(sftpTrace(&s, startTime, &source, &user, err, sz));
+            gw.env().publish_trace(sftpTrace(gw.env().local_node_name(), &s, startTime, &source, &user, err, sz));
         })
     }
 }
@@ -105,9 +107,10 @@ impl sftpMetrics {
 // - sftp.Filewrite
 // - sftp.Filelist
 // - sftp.Filecmd
-pub fn NewSFTPDriver(perms: Arc<ssh::Permissions>, remoteIP: &str) -> sftp::Handlers {
+pub fn NewSFTPDriver(gw: Arc<GatewayCtx>, perms: Arc<ssh::Permissions>, remoteIP: &str) -> sftp::Handlers {
     let handler = Arc::new(sftpDriver {
-        endpoint: format!("127.0.0.1:{}", env().srv_port()),
+        endpoint: format!("127.0.0.1:{}", gw.env().srv_port()),
+        gw,
         permissions: perms,
         remoteIP: remoteIP.to_string(),
     });
@@ -134,6 +137,11 @@ impl http::RoundTripper for forwardForTransport {
 }
 
 impl sftpDriver {
+    /// The recorder of this driver's calls (traces go through the gateway environment).
+    pub fn metrics(&self) -> sftpMetrics {
+        sftpMetrics { gw: self.gw.clone() }
+    }
+
     pub fn getSrvClient(&self) -> Result<Arc<s3c::Client>> {
         let f = self;
         let mcreds = credentials::NewStaticV4(
@@ -142,14 +150,14 @@ impl sftpDriver {
             &f.permissions.CriticalOptions.get("SessionToken").cloned().unwrap_or_default(),
         );
         // Set X-Forwarded-For on all requests.
-        let mut tr: Arc<dyn http::RoundTripper> = http::RoundTripper_from(globalRemoteFTPClientTransport.clone());
+        let mut tr: Arc<dyn http::RoundTripper> = http::RoundTripper_from(f.gw.client_transport());
         if f.remoteIP != "" {
             tr = Arc::new(forwardForTransport { tr: tr, fwd: f.remoteIP.clone() });
         }
         Ok(Arc::new(s3c::New(&f.endpoint, s3c::Options {
             TrailingHeaders: true,
             Creds: mcreds,
-            Secure: env().is_tls(),
+            Secure: f.gw.env().is_tls(),
             Transport: Some(tr),
             ..Default::default()
         })?))
@@ -165,7 +173,7 @@ impl sftpDriver {
 impl sftp::FileReader for sftpDriver {
     async fn Fileread(&self, r: &sftp::Request) -> Result<Arc<dyn sftp::ReaderAt>> {
         // This is not timing the actual read operation, but the time it takes to prepare the reader.
-        let stopFn = globalSftpMetrics.log(r, &self.AccessKey());
+        let stopFn = self.metrics().log(r, &self.AccessKey());
         let res = self.fileread(r).await;
         stopFn(0, res.as_ref().err());
         res

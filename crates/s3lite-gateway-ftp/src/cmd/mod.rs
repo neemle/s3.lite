@@ -5,7 +5,7 @@
 
 // Names the stems of this crate used to get from sibling stems of `cmd` that live in lower crates or in the env hook
 // (private `use`: visible to the child modules through their `use super::*`, not re-exported).
-use crate::env::{authentication_failed, env};
+use crate::env::{authentication_failed, GatewayCtx};
 use s3lite_ctx::Ctx;
 use s3lite_gostd::vendor::errors::OwnedErr;
 use s3lite_kernel::domain::kernel::miscutil::UTCNow;

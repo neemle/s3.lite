@@ -25,7 +25,7 @@ impl ftp::Driver for ftpDriver {
     // Stat implements ftpDriver
     async fn Stat(&self, ctx: &ftp::Context, objPath: &str) -> Result<Box<dyn ftp::FileInfo>> {
         let driver = self;
-        let stopFn = globalFtpMetrics.log(ctx, &[objPath]);
+        let stopFn = self.metrics().log(ctx, &[objPath]);
         let _stop = scopeguard::guard(stopFn, |f| f(0, None));
 
         if objPath == SlashSeparator {
@@ -81,7 +81,7 @@ impl ftp::Driver for ftpDriver {
     // ListDir implements ftpDriver
     async fn ListDir(&self, ctx: &ftp::Context, objPath: &str, callback: &mut (dyn FnMut(Box<dyn ftp::FileInfo>) -> Result<()> + Send)) -> Result<()> {
         let driver = self;
-        let stopFn = globalFtpMetrics.log(ctx, &[objPath]);
+        let stopFn = self.metrics().log(ctx, &[objPath]);
         let _stop = scopeguard::guard(stopFn, |f| f(0, None));
 
         let clnt = driver.getSrvClient(ctx).await?;
@@ -136,10 +136,10 @@ impl ftp::Driver for ftpDriver {
 
     async fn CheckPasswd(&self, c: &ftp::Context, username: &str, password: &str) -> Result<bool> {
         let driver = self;
-        let stopFn = globalFtpMetrics.log(c, &[username]);
+        let stopFn = self.metrics().log(c, &[username]);
         let _stop = scopeguard::guard(stopFn, |f| f(0, None));
 
-        let env = env();
+        let env = self.gw.env();
         if env.ldap_enabled() {
             // `Ok(None)` is errors.Is(err, IamError::NoSuchServiceAccount)
             let sa = env.service_account(username).await?;
@@ -162,7 +162,7 @@ impl ftp::Driver for ftpDriver {
     // DeleteDir implements ftpDriver
     async fn DeleteDir(&self, ctx: &ftp::Context, objPath: &str) -> Result<()> {
         let driver = self;
-        let stopFn = globalFtpMetrics.log(ctx, &[objPath]);
+        let stopFn = self.metrics().log(ctx, &[objPath]);
         let _stop = scopeguard::guard(stopFn, |f| f(0, None));
 
         let (bucket, prefix) = path2BucketObject(objPath);
@@ -221,7 +221,7 @@ impl ftp::Driver for ftpDriver {
     // DeleteFile implements ftpDriver
     async fn DeleteFile(&self, ctx: &ftp::Context, objPath: &str) -> Result<()> {
         let driver = self;
-        let stopFn = globalFtpMetrics.log(ctx, &[objPath]);
+        let stopFn = self.metrics().log(ctx, &[objPath]);
         let _stop = scopeguard::guard(stopFn, |f| f(0, None));
 
         let (bucket, object) = path2BucketObject(objPath);
@@ -237,7 +237,7 @@ impl ftp::Driver for ftpDriver {
     // Rename implements ftpDriver
     async fn Rename(&self, ctx: &ftp::Context, fromObjPath: &str, toObjPath: &str) -> Result<()> {
         let driver = self;
-        let stopFn = globalFtpMetrics.log(ctx, &[fromObjPath, toObjPath]);
+        let stopFn = self.metrics().log(ctx, &[fromObjPath, toObjPath]);
         let _stop = scopeguard::guard(stopFn, |f| f(0, None));
 
         Err(NotImplemented::default().into())
@@ -246,7 +246,7 @@ impl ftp::Driver for ftpDriver {
     // MakeDir implements ftpDriver
     async fn MakeDir(&self, ctx: &ftp::Context, objPath: &str) -> Result<()> {
         let driver = self;
-        let stopFn = globalFtpMetrics.log(ctx, &[objPath]);
+        let stopFn = self.metrics().log(ctx, &[objPath]);
         let _stop = scopeguard::guard(stopFn, |f| f(0, None));
 
         let (bucket, prefix) = path2BucketObject(objPath);
@@ -257,7 +257,7 @@ impl ftp::Driver for ftpDriver {
         let clnt = driver.getSrvClient(ctx).await?;
 
         if prefix == "" {
-            let region = env().region();
+            let region = self.gw.env().region();
             return clnt.MakeBucket(&Ctx::background(), &bucket, s3_client::MakeBucketOptions { Region: region, ..Default::default() }).await;
         }
 
@@ -274,7 +274,7 @@ impl ftp::Driver for ftpDriver {
     async fn GetFile(&self, ctx: &ftp::Context, objPath: &str, offset: i64) -> Result<(i64, Box<dyn io::ReadCloser>)> {
         let driver = self;
         let mut n: i64 = 0;
-        let stopFn = globalFtpMetrics.log(ctx, &[objPath]);
+        let stopFn = self.metrics().log(ctx, &[objPath]);
         let _stop = scopeguard::guard(stopFn, |f| f(0, None)); // defer stopFn(n, err) -- args evaluated at defer time
 
         let (bucket, object) = path2BucketObject(objPath);
@@ -299,7 +299,7 @@ impl ftp::Driver for ftpDriver {
     async fn PutFile(&self, ctx: &ftp::Context, objPath: &str, data: Box<dyn tokio::io::AsyncRead + Send + Unpin>, offset: i64) -> Result<i64> {
         let driver = self;
         let mut n: i64 = 0;
-        let stopFn = globalFtpMetrics.log(ctx, &[objPath]);
+        let stopFn = self.metrics().log(ctx, &[objPath]);
         let _stop = scopeguard::guard(stopFn, |f| f(0, None)); // defer stopFn(n, err) -- args evaluated at defer time
 
         let (bucket, object) = path2BucketObject(objPath);

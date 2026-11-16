@@ -5,10 +5,10 @@ use crate::s3stub::S3Stub;
 use async_trait::async_trait;
 use parking_lot::Mutex;
 use s3lite_auth::auth;
-use s3lite_gateway_ftp::env::{set_env, GatewayEnv};
+use s3lite_gateway_ftp::env::{GatewayCtx, GatewayEnv};
 use s3lite_time::Timestamp;
 use s3lite_madmin as madmin;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 pub const USER: &str = "alice";
 pub const SECRET: &str = "alice-secret";
@@ -19,6 +19,14 @@ pub struct Fixture {
     pub stub: S3Stub,
     pub traces: Mutex<Vec<madmin::TraceInfo>>,
     port: u16,
+    gw: OnceLock<Arc<GatewayCtx>>,
+}
+
+impl Fixture {
+    /// The gateway context over this fixture's environment (what the composition root passes to the front ends).
+    pub fn gw(&self) -> Arc<GatewayCtx> {
+        self.gw.get().expect("fixture() builds the context").clone()
+    }
 }
 
 struct TestEnv(&'static Fixture);
@@ -55,16 +63,15 @@ impl GatewayEnv for TestEnv {
     }
 }
 
-/// fixture starts the stub (once per test binary) and installs the environment.
+/// fixture starts the stub (once per test binary) and builds the gateway context over the environment.
 pub fn fixture() -> &'static Fixture {
     static FIXTURE: OnceLock<&'static Fixture> = OnceLock::new();
     FIXTURE.get_or_init(|| {
         // the stub lives on a runtime of its own: every #[tokio::test] has a runtime that ends with the test
         let stub = S3Stub::start_on_thread();
         let port = stub.port;
-        let f: &'static Fixture = Box::leak(Box::new(Fixture { stub, traces: Mutex::new(Vec::new()), port }));
-        let env: &'static TestEnv = Box::leak(Box::new(TestEnv(f)));
-        assert!(set_env(env), "the fixture installs the environment exactly once");
+        let f: &'static Fixture = Box::leak(Box::new(Fixture { stub, traces: Mutex::new(Vec::new()), port, gw: OnceLock::new() }));
+        let _ = f.gw.set(GatewayCtx::new(Arc::new(TestEnv(f))));
         f
     })
 }

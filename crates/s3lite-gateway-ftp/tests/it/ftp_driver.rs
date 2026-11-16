@@ -19,8 +19,7 @@ fn ctx_for(user: &str, cmd: &str) -> Context {
 }
 
 fn driver() -> Box<dyn Driver> {
-    fixture();
-    NewFTPDriver()
+    NewFTPDriver(fixture().gw())
 }
 
 async fn read_all(rc: Box<dyn io::ReadCloser>) -> Vec<u8> {

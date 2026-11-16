@@ -95,8 +95,9 @@ class TomlTest(unittest.TestCase):
         self.assertEqual(cmap.crate_of("crates/s3lite-console/src/lib.rs"), "s3lite-console")
         self.assertEqual(cmap.crate_of("crates/s3lite-types/src/domain/types/hasher.rs"), "s3lite-types")
         self.assertEqual(cmap.crate_of("crates/s3lite-services/src/first_start/spec.rs"), "s3lite-services")
-        self.assertEqual(cmap.crate_of("src/cmd/server_main/part_04_server_main.rs"), "s3lite")  # composition root: falls back to the root
-        self.assertEqual(cmap.crate_of("src/adapters/console_env.rs"), "s3lite")
+        self.assertEqual(cmap.crate_of("crates/s3lite-app/src/cmd/server_main/part_04_server_main.rs"), "s3lite-app")  # composition root
+        self.assertEqual(cmap.crate_of("crates/s3lite-app/src/adapters/console_env.rs"), "s3lite-app")
+        self.assertEqual(cmap.crate_of("src/main.rs"), "s3lite")  # the trivial binary falls back to the root
         for name, ent in cmap.crates.items():
             self.assertIn(ent["status"], ("extracted", "mapped", "provisional"), name)
             if ent["status"] == "extracted":

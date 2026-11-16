@@ -39,7 +39,7 @@ pub fn filterAlgos(arg: &str, want: Vec<String>, allowed: &[String]) -> Vec<Stri
     filteredAlgos
 }
 
-pub async fn startSFTPServer(args: Vec<String>) {
+pub async fn startSFTPServer(gw: Arc<GatewayCtx>, args: Vec<String>) {
     let mut port: i32 = 0;
     let mut publicIP = String::new();
     let mut sshPrivateKey = String::new();
@@ -137,7 +137,7 @@ pub async fn startSFTPServer(args: Vec<String>) {
 
         match ssh::ParseAuthorizedKey(&keyBytes) {
             Ok((k, _, _, _)) => {
-                *globalSFTPTrustedCAPubkey.write() = Some(k);
+                gw.set_trusted_ca(Some(k));
             }
             Err(err) => {
                 logger::Fatal(&anyhow!("invalid arguments passed, trusted user certificate authority public key file is not parseable: {}", err), "unable to start SFTP server", &[]);
@@ -155,21 +155,34 @@ pub async fn startSFTPServer(args: Vec<String>) {
             ..Default::default()
         },
         PublicKeyAuthAlgorithms: allowPubKeys,
-        PublicKeyCallback: Some(Arc::new(|c: &dyn ssh::ConnMetadata, key: Arc<dyn ssh::PublicKey>| Box::pin(sshPubKeyAuth(c, key)))),
+        PublicKeyCallback: Some({
+            let gw = gw.clone();
+            Arc::new(move |c: &dyn ssh::ConnMetadata, key: Arc<dyn ssh::PublicKey>| {
+                let gw = gw.clone();
+                Box::pin(async move { sshPubKeyAuth(&gw, c, key).await })
+            })
+        }),
         ..Default::default()
     };
 
     if !disablePassAuth {
-        sshConfig.PasswordCallback = Some(Arc::new(|c: &dyn ssh::ConnMetadata, pass: &[u8]| Box::pin(sshPasswordAuth(c, pass))));
+        let gw = gw.clone();
+        sshConfig.PasswordCallback = Some(Arc::new(move |c: &dyn ssh::ConnMetadata, pass: &[u8]| {
+            let gw = gw.clone();
+            Box::pin(async move { sshPasswordAuth(&gw, c, pass).await })
+        }));
     } else {
         sshConfig.PasswordCallback = None;
     }
 
     sshConfig.AddHostKey(private);
 
-    let handleSFTPSession = |channel: ssh::Channel, sconn: Arc<ssh::ServerConn>| {
-        // go handleSFTPSession(channel, sconn)
-        tokio::spawn(serveSFTPSession(channel, sconn));
+    let handleSFTPSession = {
+        let gw = gw.clone();
+        move |channel: ssh::Channel, sconn: Arc<ssh::ServerConn>| {
+            // go handleSFTPSession(channel, sconn)
+            tokio::spawn(serveSFTPSession(gw.clone(), channel, sconn));
+        }
     };
 
     let sftpServer = match xsftp::NewServer(xsftp::Options {
@@ -195,13 +208,13 @@ pub async fn startSFTPServer(args: Vec<String>) {
 }
 
 // the body of handleSFTPSession: one request server per authenticated SFTP session
-async fn serveSFTPSession(channel: ssh::Channel, sconn: Arc<ssh::ServerConn>) {
+async fn serveSFTPSession(gw: Arc<GatewayCtx>, channel: ssh::Channel, sconn: Arc<ssh::ServerConn>) {
     let mut remoteIP = String::new();
 
     if let Ok((host, _)) = net::split_host_port(&sconn.RemoteAddr().String()) {
         remoteIP = host.to_string();
     }
-    let driver = NewSFTPDriver(sconn.Permissions.clone(), &remoteIP);
+    let driver = NewSFTPDriver(gw, sconn.Permissions.clone(), &remoteIP);
     let server = sftp::NewRequestServer(channel, driver, sftp::WithRSAllocator());
     // defer server.Close()
     let _close = scopeguard::guard(&server, |s| { let _ = s.Close(); }); // Go ignores the returned error

@@ -6,9 +6,8 @@
 use crate::prelude::*;
 use crate::console::server_port::ServerApi;
 use crate::console::{server as console_server, static_files, ConsoleApp, ConsoleBackend, IamBackend};
-use crate::env::env;
+use crate::env::{ConsoleEnv, DetachedEnv};
 use crate::internal::http::serverTls;
-use parking_lot::RwLock;
 use tokio_util::sync::CancellationToken;
 
 pub use super::console_operations::LoggerFn;
@@ -25,57 +24,6 @@ pub static SwaggerJSON: &[u8] = b"";
 
 /// FlatSwaggerJSON embedded flattened version of the swagger document used at generation time.
 pub static FlatSwaggerJSON: &[u8] = b"";
-
-/// LogHolder mirrors Go `atomic.Value` holding a `func(msg string, data ...interface{})`.
-pub struct LogHolder {
-    f: RwLock<Option<LoggerFn>>,
-}
-
-impl LogHolder {
-    pub const fn new() -> LogHolder {
-        LogHolder { f: RwLock::new(None) }
-    }
-
-    pub fn store(&self, f: LoggerFn) {
-        *self.f.write() = Some(f);
-    }
-
-    /// call invokes the stored logger (if any).
-    pub fn call(&self, msg: &str, data: &[&dyn std::fmt::Display]) {
-        if let Some(f) = self.f.read().as_ref() {
-            f(msg, data);
-        }
-    }
-}
-
-/// LogInfo is the info logger of the console.
-pub static LogInfo: LogHolder = LogHolder::new();
-
-/// LogError is the error logger of the console.
-pub static LogError: LogHolder = LogHolder::new();
-
-/// GlobalRootCAs is the pool of trusted root CAs (x509.CertPool in Go).
-pub static GlobalRootCAs: RwLock<Option<Arc<Vec<Vec<u8>>>>> = RwLock::new(None);
-
-/// GlobalPublicCerts are the public certificates ([]*x509.Certificate in Go).
-pub static GlobalPublicCerts: RwLock<Vec<Vec<u8>>> = RwLock::new(Vec::new());
-
-/// GlobalTLSCertsManager is the server's TLS certificates manager.
-pub static GlobalTLSCertsManager: RwLock<Option<Arc<s3lite_http::pkg::certs::Manager>>> = RwLock::new(None);
-
-/// SrvConfig is the configuration the server passes to the embedded console.
-#[derive(Clone, Default)]
-pub struct SrvConfig {
-    pub OpenIDProviders: super::consoleoauth2::OpenIDPCfg,
-}
-
-/// GlobalSrvConfig is the console application config passed in by the server.
-pub static GlobalSrvConfig: once_cell::sync::Lazy<RwLock<SrvConfig>> = once_cell::sync::Lazy::new(|| RwLock::new(SrvConfig::default()));
-
-/// Port / Hostname / TLSPort are the console listener settings read by the secure middleware.
-pub static Port: RwLock<String> = RwLock::new(String::new());
-pub static Hostname: RwLock<String> = RwLock::new(String::new());
-pub static TLSPort: RwLock<String> = RwLock::new(String::new());
 
 fn checkPositiveIntEnv(name: &str) -> Result<()> {
     if let Ok(v) = std::env::var(name) {
@@ -132,6 +80,8 @@ pub struct Server {
     backend: Option<Arc<dyn ConsoleBackend>>,
     iam: Option<Arc<dyn IamBackend>>,
     server_api: Option<Arc<dyn ServerApi>>,
+    env: Arc<dyn ConsoleEnv>,
+    tls_certs: Option<Arc<s3lite_http::pkg::certs::Manager>>,
     app: Option<Arc<ConsoleApp>>,
     stop: CancellationToken,
 }
@@ -164,6 +114,8 @@ pub fn NewServer(api: super::console_operations::ConsoleAPI) -> Server {
         backend: None,
         iam: None,
         server_api: None,
+        env: Arc::new(DetachedEnv),
+        tls_certs: None,
         app: None,
         stop: CancellationToken::new(),
     }
@@ -183,6 +135,17 @@ impl Server {
     /// UseServerApi injects the server API port (set by the composition root before ConfigureAPI).
     pub fn UseServerApi(&mut self, server: Arc<dyn ServerApi>) {
         self.server_api = Some(server);
+    }
+
+    /// UseEnv injects what the console reads from the running server (the TLS settings of the S3 listener); without
+    /// it the server is detached and the https listener refuses to start.
+    pub fn UseEnv(&mut self, env: Arc<dyn ConsoleEnv>) {
+        self.env = env;
+    }
+
+    /// UseTlsCerts injects the server's TLS certificates manager (the certificate source of the https listener).
+    pub fn UseTlsCerts(&mut self, certs: Option<Arc<s3lite_http::pkg::certs::Manager>>) {
+        self.tls_certs = certs;
     }
 
     /// ConfigureAPI configures the API and handlers.
@@ -208,8 +171,8 @@ impl Server {
     /// tls_config builds the TLS server configuration of the https listener: the S3 listener's settings (min TLS 1.2,
     /// cipher policy, client identity) with the certificates of the server's certs.Manager (SNI + local address).
     fn tls_config(&self) -> Result<Arc<serverTls>> {
-        let mgr = GlobalTLSCertsManager.read().clone().ok_or_else(|| anyhow!("console: TLS is enabled but no certificate manager is available"))?;
-        let mut cfg = env().tls_config(mgr.GetCertificate()).ok_or_else(|| anyhow!("console: TLS configuration is not available"))?;
+        let mgr = self.tls_certs.clone().ok_or_else(|| anyhow!("console: TLS is enabled but no certificate manager is available"))?;
+        let mut cfg = self.env.tls_config(mgr.GetCertificate()).ok_or_else(|| anyhow!("console: TLS configuration is not available"))?;
         // the console listener speaks HTTP/1.1 only
         cfg.NextProtos = vec!["http/1.1".to_string()];
         Ok(Arc::new(serverTls::new(&cfg)?))

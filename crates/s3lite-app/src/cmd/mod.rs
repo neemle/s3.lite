@@ -30,8 +30,8 @@ use s3lite_api::cmd::*;
 
 pub mod common_main;
 pub use common_main::*;
-pub mod console_globals;
-pub use console_globals::*;
+pub mod process_handles;
+pub use process_handles::*;
 pub mod fmt_gen;
 pub use fmt_gen::*;
 pub mod healthcheck_main;

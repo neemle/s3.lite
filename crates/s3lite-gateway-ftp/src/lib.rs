@@ -26,22 +26,24 @@
 //! # Ports consumed
 //! The gateways do not use the `ObjectLayer` port: they are S3 clients (`s3lite-s3client`) of the listener, which keeps
 //! authorization, trace, replication and quota on the one request path. What they need from the server comes through
-//! [`env::GatewayEnv`] (owned here, implemented by the root in `adapters::gateway_env`):
+//! [`env::GatewayEnv`] (owned here, implemented by the root in `adapters::gateway_env`, handed over inside one
+//! [`env::GatewayCtx`] to `startFTPServer` / `startSFTPServer`):
 //! * listener facts: port, TLS, region, node name, TLS key / certificate files, the welcome banner, the HTTP transport;
 //! * the trace pipe (`publish_trace`): every FTP / SFTP call is published as a `TraceInfo` of type FTP;
 //! * the identity store: `ldap_enabled`, `user`, `service_account`, `ldap_bind`, `ldap_lookup`, `ldap_policy_count`,
 //!   `ldap_expiry` and `issue_ldap_credentials` (mints, stores and replicates temporary credentials for an LDAP login).
 //!
 //! # The env trait
-//! [`env::env`] returns the installed implementation (first [`env::set_env`] wins) or the pre-start defaults: port 9000,
-//! no TLS, no trace sink and an identity store that knows nobody, so before the root installs the environment every
-//! login is refused and nothing is issued. The login flow itself (suffix routing, secret comparison in constant time,
+//! [`env::GatewayCtx`] owns the `Arc<dyn GatewayEnv>` the root passes in; nothing is installed process-wide.
+//! [`env::DetachedEnv`] (library use, tests) answers with the defaults: port 9000, no TLS, no trace sink and an
+//! identity store that knows nobody, so every login is refused and nothing is issued. The login flow itself (suffix routing, secret comparison in constant time,
 //! "temporary credentials cannot log in", policy check, claim building) stays in this crate; only the IAM lookups and
 //! the credential issue go through the trait.
 //!
 //! # Process-wide state of this crate
-//! `globalSFTPTrustedCAPubkey` (set by `--sftp=trusted-user-ca-key=...`), `globalRemoteFTPClientTransport` (created on
-//! first use from the env), the metrics shims `globalFtpMetrics` / `globalSftpMetrics` (stateless).
+//! None that is mutable: the trusted user CA key (`--sftp=trusted-user-ca-key=...`) and the client transport (created on
+//! first use from the env) live in the [`env::GatewayCtx`]; the metrics recorders `ftpMetrics` / `sftpMetrics` are
+//! values the drivers build from it.
 //!
 //! # Panics and failure
 //! The command handlers return errors for bad client input (empty bucket, wrong flags, offsets too far ahead, gaps in an
@@ -57,8 +59,7 @@
 //! # Tests
 //! `tests/it` runs the FTP driver and the SFTP handlers against an in-memory S3 endpoint and an env double, checks which
 //! credentials and `X-Forwarded-For` each S3 request carries, and holds the moved SFTP server / listener tests;
-//! `tests/ldap_login.rs` covers the LDAP flows; `tests/pre_start.rs` the defaults (own binaries: the environment is
-//! process-wide).
+//! `tests/ldap_login.rs` covers the LDAP flows; `tests/pre_start.rs` the detached defaults.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 // Go-io adapter macros live in the gostd crate; the old `crate::impl_io_*!` paths keep working.
 pub mod prelude;

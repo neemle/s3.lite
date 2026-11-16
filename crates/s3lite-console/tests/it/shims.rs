@@ -2,8 +2,8 @@
 use crate::doubles::*;
 use s3lite_console::console::{ConsoleApp, ConsoleBackend, IamBackend};
 use s3lite_console::shims::console_operations::{NewConsoleAPI, ConsoleAPI};
-use s3lite_console::shims::consolecerts::{ConfigDir, GetCertsCADirPath, GetCertsDirPath, GlobalCertsCADir, GlobalCertsDir};
-use s3lite_console::shims::consoleapi::{self, LogHolder};
+use s3lite_console::shims::consolecerts::ConfigDir;
+use s3lite_console::shims::consoleapi;
 use std::sync::Arc;
 
 fn free_port() -> i32 {
@@ -44,26 +44,7 @@ fn source_ip_trust_is_accepted_in_embedded_mode() {
 }
 
 #[test]
-fn log_holder_calls_the_stored_logger_and_ignores_calls_before() {
-    let h = LogHolder::new();
-    h.call("dropped", &[]);
-    let seen = Arc::new(parking_lot::Mutex::new(Vec::<String>::new()));
-    let s2 = seen.clone();
-    h.store(Box::new(move |msg, _args| s2.lock().push(msg.to_string())));
-    h.call("hello", &[]);
-    assert_eq!(*seen.lock(), ["hello"]);
-}
-
-#[test]
-fn certs_dirs_are_unset_until_the_server_sets_them() {
-    *GlobalCertsDir.write() = None;
-    *GlobalCertsCADir.write() = None;
-    assert!(GetCertsDirPath().is_err());
-    assert!(GetCertsCADirPath().is_err());
-    *GlobalCertsDir.write() = Some(ConfigDir { Path: "/etc/certs".into() });
-    *GlobalCertsCADir.write() = Some(ConfigDir { Path: "/etc/certs/CAs".into() });
-    assert_eq!(GetCertsDirPath().unwrap(), "/etc/certs");
-    assert_eq!(GetCertsCADirPath().unwrap(), "/etc/certs/CAs");
+fn config_dir_gets_and_sets_its_path() {
     let mut d = ConfigDir::default();
     d.Set("/x");
     assert_eq!(d.Get(), "/x");
@@ -132,7 +113,6 @@ async fn the_https_listener_needs_a_certificate_manager() {
     s.Port = free_port();
     s.EnabledListeners = vec!["https".to_string()];
     s.ConfigureAPI();
-    *consoleapi::GlobalTLSCertsManager.write() = None;
     let e = s.Serve().unwrap_err().to_string();
     assert_eq!(e, "console: TLS is enabled but no certificate manager is available");
 }

@@ -21,7 +21,7 @@ use super::*;
 impl sftp::FileWriter for sftpDriver {
     async fn Filewrite(&self, r: &sftp::Request) -> Result<Arc<dyn sftp::WriterAt>> {
         let f = self;
-        let stopFn = globalSftpMetrics.log(r, &f.AccessKey());
+        let stopFn = f.metrics().log(r, &f.AccessKey());
         // defer func() { if err != nil { stopFn(0, err) } }()
         let res: Result<Arc<writerAt>> = async {
             let flags = r.Pflags();
@@ -88,7 +88,7 @@ impl sftp::FileWriter for sftpDriver {
 #[async_trait]
 impl sftp::FileCmder for sftpDriver {
     async fn Filecmd(&self, r: &sftp::Request) -> Result<()> {
-        let stopFn = globalSftpMetrics.log(r, &self.AccessKey());
+        let stopFn = self.metrics().log(r, &self.AccessKey());
         let res = self.filecmd(r).await;
         stopFn(0, res.as_ref().err());
         res
@@ -172,7 +172,7 @@ impl sftpDriver {
                 }
 
                 if prefix == "" {
-                    return clnt.MakeBucket(&Ctx::background(), &bucket, s3c::MakeBucketOptions { Region: env().region(), ..Default::default() }).await;
+                    return clnt.MakeBucket(&Ctx::background(), &bucket, s3c::MakeBucketOptions { Region: self.gw.env().region(), ..Default::default() }).await;
                 }
 
                 let dirPath = buildSrvDir(&prefix);
@@ -227,7 +227,7 @@ impl sftp::ListerAt for listerAt {
 #[async_trait]
 impl sftp::FileLister for sftpDriver {
     async fn Filelist(&self, r: &sftp::Request) -> Result<Box<dyn sftp::ListerAt>> {
-        let stopFn = globalSftpMetrics.log(r, &self.AccessKey());
+        let stopFn = self.metrics().log(r, &self.AccessKey());
         let res = self.filelist(r).await;
         stopFn(0, res.as_ref().err());
         res

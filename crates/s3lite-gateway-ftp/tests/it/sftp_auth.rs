@@ -42,7 +42,7 @@ impl PublicKey for PlainKey {
 #[tokio::test]
 async fn a_built_in_user_logs_in_with_the_secret_and_gets_its_keys_as_critical_options() {
     fixture();
-    let p = sshPasswordAuth(&Conn(USER.into()), SECRET.as_bytes()).await.unwrap();
+    let p = sshPasswordAuth(&fixture().gw(), &Conn(USER.into()), SECRET.as_bytes()).await.unwrap();
     assert_eq!(p.CriticalOptions.get("AccessKey").map(String::as_str), Some(USER));
     assert_eq!(p.CriticalOptions.get("SecretKey").map(String::as_str), Some(SECRET));
     assert!(!p.CriticalOptions.contains_key("SessionToken"), "a permanent user has no session token");
@@ -53,21 +53,21 @@ async fn a_built_in_user_logs_in_with_the_secret_and_gets_its_keys_as_critical_o
 async fn wrong_passwords_unknown_users_and_temporary_credentials_are_refused() {
     fixture();
     for bad in ["", "wrong", "alice-secre", "alice-secret!"] {
-        let e = sshPasswordAuth(&Conn(USER.into()), bad.as_bytes()).await.unwrap_err();
+        let e = sshPasswordAuth(&fixture().gw(), &Conn(USER.into()), bad.as_bytes()).await.unwrap_err();
         assert_eq!(e.to_string(), "Authentication failed, check your access credentials", "password {bad:?}");
     }
-    let nobody = sshPasswordAuth(&Conn("nobody".into()), b"x").await.unwrap_err();
+    let nobody = sshPasswordAuth(&fixture().gw(), &Conn("nobody".into()), b"x").await.unwrap_err();
     assert!(nobody.to_string().to_lowercase().contains("user"), "{nobody}");
-    let temp = sshPasswordAuth(&Conn(TEMP_USER.into()), b"tmp-secret").await.unwrap_err();
+    let temp = sshPasswordAuth(&fixture().gw(), &Conn(TEMP_USER.into()), b"tmp-secret").await.unwrap_err();
     assert_eq!(temp.to_string(), "Authentication failed, check your access credentials", "temporary credentials cannot log in over SFTP");
 }
 
 #[tokio::test]
 async fn the_svc_suffix_selects_the_internal_user_and_ldap_suffix_needs_ldap() {
     fixture();
-    let svc = authenticateSSHConnection(&Conn(format!("{USER}=svc")), None, Some(SECRET.as_bytes())).await.unwrap();
+    let svc = authenticateSSHConnection(&fixture().gw(), &Conn(format!("{USER}=svc")), None, Some(SECRET.as_bytes())).await.unwrap();
     assert_eq!(svc.CriticalOptions.get("AccessKey").map(String::as_str), Some(USER));
-    let ldap = authenticateSSHConnection(&Conn(format!("{USER}=ldap")), None, Some(SECRET.as_bytes())).await.unwrap_err();
+    let ldap = authenticateSSHConnection(&fixture().gw(), &Conn(format!("{USER}=ldap")), None, Some(SECRET.as_bytes())).await.unwrap_err();
     assert_eq!(ldap.to_string(), "ldap authentication is not enabled");
 }
 
@@ -76,7 +76,7 @@ async fn a_public_key_alone_never_logs_a_built_in_user_in() {
     fixture();
     // no trusted CA is configured in this binary: the key branch compares the (absent) password with the secret
     let key: Arc<dyn PublicKey> = Arc::new(PlainKey);
-    let e = sshPubKeyAuth(&Conn(USER.into()), key).await.unwrap_err();
+    let e = sshPubKeyAuth(&fixture().gw(), &Conn(USER.into()), key).await.unwrap_err();
     assert_eq!(e.to_string(), "Authentication failed, check your access credentials");
 }
 

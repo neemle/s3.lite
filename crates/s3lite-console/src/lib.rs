@@ -29,19 +29,19 @@
 //! | [`ConsoleBackend`] (buckets, objects, admin info, root login) | this crate ([`console::backend`]) | [`console_objects::ObjectLayerBackend`] over `s3lite_ports::ports::object::ObjectLayer` |
 //! | [`IamBackend`] (login, authorization, users, groups, policies, service accounts) | this crate ([`console::iam_port`]) | the root crate (`adapters::console_iam::IamSysBackend`, over the IAM system) |
 //! | [`console::server_port::ServerApi`] (admin / S3 calls signed with the session user's keys) | this crate | [`console_objects::Loopback`], an HTTP client of the server's own listener |
-//! | [`env::ConsoleEnv`] | this crate ([`env`]) | the root crate (`adapters::console_env`) |
+//! | [`env::ConsoleEnv`] | this crate ([`env`]) | the root (`s3lite-app`, `adapters::console_env`), injected by constructor |
 //!
 //! # The env trait
-//! [`env::ConsoleEnv`] carries the little process-wide state the console reads: the S3 error mapper (`toAPIError`), the
+//! [`env::ConsoleEnv`] carries the little server state the console reads: the S3 error mapper (`toAPIError`), the
 //! endpoint and build constants, the boot time, the data-usage snapshot and the TLS settings of the S3 listener. The
-//! root installs one implementation at bootstrap ([`env::set_env`], first installation wins); [`env::env`] returns
-//! it, or the safe pre-start defaults (errors map to 500, empty endpoint, `unknown` build, no usage, no TLS).
+//! root implements it and passes one `Arc<dyn ConsoleEnv>` to [`console_objects::ObjectLayerBackend::new`] and
+//! `shims::consoleapi::Server::UseEnv`; nothing is installed process-wide. [`env::DetachedEnv`] is the safe default
+//! for library use and tests (errors map to 500, empty endpoint, `unknown` build, no usage, no TLS).
 //!
 //! # Process-wide state of this crate
-//! The Go `console` package globals live in [`shims::consoleapi`] / [`shims::consolecerts`]: `GlobalSrvConfig`,
-//! `GlobalRootCAs`, `GlobalPublicCerts`, `GlobalTLSCertsManager`, `LogInfo` / `LogError`, `Port` / `Hostname` /
-//! `TLSPort`, `GlobalCertsDir` / `GlobalCertsCADir`. The composition root writes them once while it builds the server;
-//! the console only reads them.
+//! None. The Go `console` package globals (`GlobalRootCAs`, `GlobalPublicCerts`, `GlobalTLSCertsManager`, `LogInfo` /
+//! `LogError`, `Port` / `Hostname` / `TLSPort`, `GlobalCertsDir` / `GlobalCertsCADir`, `GlobalSrvConfig`) were never
+//! read by the console except the certificates manager, which is now `Server::UseTlsCerts`; the others are deleted.
 //!
 //! # Panics and failure
 //! Each connection is one task and each request one future: a panicking port implementation or handler is caught per
@@ -57,7 +57,7 @@
 //! # Tests
 //! `tests/it` drives the adapter over real loopback sockets against in-memory doubles of the two ports (REST contract,
 //! authorization, panic paths, shims) and drives `ObjectLayerBackend` over the fake `ObjectLayer` of the s3lite-ports
-//! doubles; `tests/env.rs` pins the env hook (own binary: the environment is process-wide).
+//! doubles; `tests/env.rs` pins the env port.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 pub mod prelude;
 pub mod env;

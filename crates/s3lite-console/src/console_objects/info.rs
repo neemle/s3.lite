@@ -1,6 +1,6 @@
 //! Deployment summary of the object-layer adapter (`GET /admin/info`).
 use super::layer::Layer;
-use crate::env::env;
+use crate::env::ConsoleEnv;
 use crate::console::backend::{AdminInfo, BackendResult, DriveInfo, ServerInfo};
 use crate::madmin;
 
@@ -24,8 +24,7 @@ fn online_drives(storage: &madmin::StorageInfo) -> i64 {
     storage.Disks.iter().filter(|d| d.State == "ok").count() as i64
 }
 
-fn server_info(storage: &madmin::StorageInfo) -> ServerInfo {
-    let env = env();
+fn server_info(env: &dyn ConsoleEnv, storage: &madmin::StorageInfo) -> ServerInfo {
     let endpoint = env.server_endpoint();
     let (version, commit) = env.build_info();
     ServerInfo {
@@ -42,7 +41,7 @@ impl Layer {
     /// admin_info gathers servers, drives and usage; whatever is unknown stays zero.
     pub async fn admin_info(&self) -> BackendResult<AdminInfo> {
         let storage = self.obj.StorageInfo(&self.ctx, false).await;
-        let usage = env().usage(&self.ctx, self.obj.clone()).await;
+        let usage = self.env.usage(&self.ctx, self.obj.clone()).await;
         let backend = &storage.Backend;
         Ok(AdminInfo {
             buckets: self.list_buckets().await.map(|b| b.len() as u64).unwrap_or(usage.buckets),
@@ -53,7 +52,7 @@ impl Layer {
             offline_drives: storage.Disks.len() as i64 - online_drives(&storage),
             standard_parity: backend.StandardSCParity as i64,
             rr_parity: backend.RRSCParity as i64,
-            servers: vec![server_info(&storage)],
+            servers: vec![server_info(&*self.env, &storage)],
         })
     }
 }

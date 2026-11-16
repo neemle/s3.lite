@@ -1,23 +1,6 @@
-//! PORT OF go-src/main.go -- the composition root: install the adapters, build the runtime, run the server.
+//! The `s3lite` binary: the whole composition root lives in the `s3lite-app` crate.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
-mod adapters;
-mod bootstrap;
-mod cmd;
 
 fn main() {
-    // Go: package inits (incl. `_ "internal/init"`) run before main; here they install the adapters and envs of the crates.
-    bootstrap::init_all();
-    let rt = build_runtime();
-    let args: Vec<String> = std::env::args().collect();
-    // cmd::Main (flags -> server context -> serverMain) is a sync fn that may block_on internally; run it on a blocking
-    // thread of the runtime so that Handle::current() is available to it.
-    let _guard = rt.enter();
-    rt.block_on(async move {
-        tokio::task::spawn_blocking(move || cmd::Main(args)).await.expect("s3lite::cmd::Main panicked");
-    });
-}
-
-fn build_runtime() -> tokio::runtime::Runtime {
-    let workers = std::cmp::max(4, std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4));
-    tokio::runtime::Builder::new_multi_thread().worker_threads(workers).enable_all().build().expect("tokio runtime")
+    s3lite_app::main();
 }

@@ -62,10 +62,10 @@ pub async fn shutdownHealMRFWithTimeout() {
     }
 }
 
-pub async fn handleSignals() {
+pub async fn handleSignals(handles: RootHandles) {
     // Custom exit function
     let exit = |success: bool| {
-        if let Some(out) = globalLoggerOutput.lock().as_ref() {
+        if let Some(out) = handles.logger_output() {
             let _ = out.Close(); // Go ignores the returned error
         }
 
@@ -103,7 +103,7 @@ pub async fn handleSignals() {
         }
 
         if app().cfg.browser_enabled.load(std::sync::atomic::Ordering::SeqCst) {
-            if let Some(srv) = newConsoleServerFn() {
+            if let Some(srv) = handles.console() {
                 let r = srv.Shutdown();
                 shutdownLogIf(&Ctx::background(), r.as_ref().err(), &[]);
             }

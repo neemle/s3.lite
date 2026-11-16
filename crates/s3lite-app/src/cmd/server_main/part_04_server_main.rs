@@ -30,6 +30,7 @@ use super::*;
 // serverMain handles the 's3lite server' command.
 pub async fn serverMain(ctx: &cli::Context) {
     let warnings: Arc<PLMutex<Vec<String>>> = Arc::new(PLMutex::new(Vec::new()));
+    let handles = RootHandles::default();
 
     // signal.Notify(globalOSSignalCh, os.Interrupt, syscall.SIGTERM, syscall.SIGQUIT)
     tokio::spawn(async move {
@@ -71,7 +72,10 @@ pub async fn serverMain(ctx: &cli::Context) {
         }
     });
 
-    spawn_supervised("signal handler", GlobalContext.to_token().clone(), || handleSignals());
+    {
+        let handles = handles.clone();
+        spawn_supervised("signal handler", GlobalContext.to_token().clone(), move || handleSignals(handles.clone()));
+    }
 
     // Initialize globalConsoleSys system
     bootstrapTrace("newConsoleLogger", async {
@@ -80,7 +84,7 @@ pub async fn serverMain(ctx: &cli::Context) {
             Ok(output) => {
                 *logger::Output.lock() = Box::new(WriteCloserWriter(output.clone()));
                 *app().tele.console_sys.write() = Some(NewConsoleLogger(&GlobalContext, Box::new(WriteCloserWriter(output.clone()))));
-                *globalLoggerOutput.lock() = Some(output.clone());
+                handles.set_logger_output(Some(output.clone()));
             }
             Err(_) => {
                 *logger::Output.lock() = Box::new(std::io::stderr());
@@ -346,6 +350,7 @@ pub async fn serverMain(ctx: &cli::Context) {
     // Initialize users credentials and policies in background right after config has initialized.
     {
         let newObject = newObject.clone();
+        let handles = handles.clone();
         tokio::spawn(async move {
             bootstrapTrace("globalIAMSys.Init", async {
                 let iamSys = app().iam.iam_sys.read().clone().unwrap();
@@ -373,19 +378,24 @@ pub async fn serverMain(ctx: &cli::Context) {
                         }
                     };
 
-                    setConsoleSrv(Some(Arc::new(srv)));
+                    let srv = Arc::new(srv);
+                    handles.set_console(Some(srv.clone()));
 
-                    tokio::spawn(async {
-                        logger::FatalIf(newConsoleServerFn().unwrap().Serve().err().as_ref(), "Unable to initialize console server", &[]);
+                    tokio::spawn(async move {
+                        logger::FatalIf(srv.Serve().err().as_ref(), "Unable to initialize console server", &[]);
                     });
                 }).await;
             }
+
+            // The FTP / SFTP gateways share one view of this server (listener facts, trace pipe, IAM, client transport).
+            let gw = crate::adapters::gateway_env::root_gateway_ctx();
 
             // if we see FTP args, start FTP if possible
             if app().rt.server_ctxt.read().FTP.len() > 0 {
                 bootstrapTrace("go startFTPServer", async {
                     let ftp = app().rt.server_ctxt.read().FTP.clone();
-                    tokio::spawn(async move { startFTPServer(ftp).await });
+                    let gw = gw.clone();
+                    tokio::spawn(async move { startFTPServer(gw, ftp).await });
                 }).await;
             }
 
@@ -393,7 +403,8 @@ pub async fn serverMain(ctx: &cli::Context) {
             if app().rt.server_ctxt.read().SFTP.len() > 0 {
                 bootstrapTrace("go startSFTPServer", async {
                     let sftp = app().rt.server_ctxt.read().SFTP.clone();
-                    tokio::spawn(async move { startSFTPServer(sftp).await });
+                    let gw = gw.clone();
+                    tokio::spawn(async move { startSFTPServer(gw, sftp).await });
                 }).await;
             }
         });

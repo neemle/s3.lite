@@ -13,12 +13,12 @@ const CREAT: u32 = 0x8;
 const TRUNC: u32 = 0x10;
 
 fn handlers_for(access: &str, secret: &str, token: &str) -> Handlers {
-    fixture();
+    let gw = fixture().gw();
     let mut opts = HashMap::from([("AccessKey".to_string(), access.to_string()), ("SecretKey".to_string(), secret.to_string())]);
     if !token.is_empty() {
         opts.insert("SessionToken".to_string(), token.to_string());
     }
-    NewSFTPDriver(Arc::new(Permissions { CriticalOptions: opts, Extensions: HashMap::new(), ..Default::default() }), "198.51.100.7")
+    NewSFTPDriver(gw, Arc::new(Permissions { CriticalOptions: opts, Extensions: HashMap::new(), ..Default::default() }), "198.51.100.7")
 }
 
 fn alice() -> Handlers {

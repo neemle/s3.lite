@@ -1,15 +1,13 @@
-//! Process-wide server state the FTP / SFTP gateways read (hook seam, W4).
+//! What the FTP / SFTP gateways read from the running server: the [`GatewayEnv`] port and the [`GatewayCtx`] they share.
 //!
 //! The gateways are S3 clients of the server's own listener: they need the listener's port and TLS mode, the identity
 //! store for the login flows (users, service accounts, LDAP bind, temporary credentials), the trace pipe, the TLS key
-//! files and the build banner. Statics and the IAM system do not move into a library crate: the code calls [`env`] and
-//! the root installs one implementation of [`GatewayEnv`] at bootstrap (`adapters::gateway_env::install_gateway_env`),
-//! the same way `s3lite-types` does with `ServerEnv`.
+//! files and the build banner. Statics and the IAM system do not move into a library crate: the root builds one [`GatewayCtx`] over its implementation of [`GatewayEnv`] (`adapters::gateway_env`) and passes it
+//! to the front ends; nothing is installed process-wide.
 //!
-//! Before an environment is installed (library use, unit tests) every method answers with a safe default: port `9000`,
-//! no TLS, empty region, no trace sink, the default remote-target transport, no TLS key files, and an identity store
-//! that knows nobody (every login is refused, nothing is issued). The environment is installed at most once; later
-//! calls are ignored (the root implementation is stateless and reads the live state on every call).
+//! [`DetachedEnv`] (library use, unit tests) answers every method with a safe default: port `9000`, no TLS, empty
+//! region, no trace sink, the default remote-target transport, no TLS key files, and an identity store that knows
+//! nobody (every login is refused, nothing is issued).
 use crate::prelude::*;
 use async_trait::async_trait;
 use once_cell::sync::OnceCell;
@@ -101,21 +99,50 @@ pub fn authentication_failed() -> Error {
     anyhow!("Authentication failed, check your access credentials")
 }
 
-struct PreStartEnv;
-impl GatewayEnv for PreStartEnv {}
+/// The environment of a gateway that is not attached to a server (library use, tests): every method keeps its default.
+pub struct DetachedEnv;
+impl GatewayEnv for DetachedEnv {}
 
-static GATEWAY_ENV: OnceCell<&'static dyn GatewayEnv> = OnceCell::new();
-static PRE_START: PreStartEnv = PreStartEnv;
-
-/// Installs the gateway environment; returns false (and keeps the first one) when one is already installed.
-pub fn set_env(env: &'static dyn GatewayEnv) -> bool {
-    GATEWAY_ENV.set(env).is_ok()
+/// What the FTP and SFTP front ends share between their sessions: the server facts ([`GatewayEnv`]), the HTTP transport
+/// of the S3 listener (created on first use) and the trusted user CA key of `--sftp=trusted-user-ca-key=...`. One value
+/// is built by the composition root and passed to `startFTPServer` / `startSFTPServer`; nothing is process-wide.
+pub struct GatewayCtx {
+    env: Arc<dyn GatewayEnv>,
+    transport: OnceCell<Arc<dyn RoundTripper>>,
+    trusted_ca: parking_lot::RwLock<Option<Arc<dyn crate::vendor::ssh::PublicKey>>>,
 }
 
-/// The installed environment, or the pre-start defaults.
-pub fn env() -> &'static dyn GatewayEnv {
-    match GATEWAY_ENV.get() {
-        Some(e) => *e,
-        None => &PRE_START,
+impl std::fmt::Debug for GatewayCtx {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("GatewayCtx")
+    }
+}
+
+impl GatewayCtx {
+    pub fn new(env: Arc<dyn GatewayEnv>) -> Arc<GatewayCtx> {
+        Arc::new(GatewayCtx { env, transport: OnceCell::new(), trusted_ca: parking_lot::RwLock::new(None) })
+    }
+
+    /// A gateway that is not attached to a server (see [`DetachedEnv`]).
+    pub fn detached() -> Arc<GatewayCtx> {
+        GatewayCtx::new(Arc::new(DetachedEnv))
+    }
+
+    pub fn env(&self) -> &dyn GatewayEnv {
+        &*self.env
+    }
+
+    /// The transport the gateways call the S3 listener with (`env.client_transport()`, created on first use).
+    pub fn client_transport(&self) -> Arc<dyn RoundTripper> {
+        self.transport.get_or_init(|| self.env.client_transport()).clone()
+    }
+
+    /// The trusted user CA public key (`--sftp=trusted-user-ca-key=...`), if one was given.
+    pub fn trusted_ca(&self) -> Option<Arc<dyn crate::vendor::ssh::PublicKey>> {
+        self.trusted_ca.read().clone()
+    }
+
+    pub fn set_trusted_ca(&self, key: Option<Arc<dyn crate::vendor::ssh::PublicKey>>) {
+        *self.trusted_ca.write() = key;
     }
 }

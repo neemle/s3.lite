@@ -1,30 +1,30 @@
 //! PORT OF go-src/cmd/ftp-server.go (171 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
-use crate::env::{env, authentication_failed};
+use crate::env::{authentication_failed, GatewayCtx};
 use crate::prelude::*;
 use crate::internal::logger;
 use crate::vendor::ftp; // goftp.io/server/v2
 use once_cell::sync::Lazy;
 
-pub static globalRemoteFTPClientTransport: Lazy<Arc<dyn crate::vendor::net_http::RoundTripper>> = Lazy::new(|| env().client_transport());
-
 // srvLogger use an instance of this to log in a standard format
-#[derive(Debug, Clone, Default)]
-pub struct srvLogger {}
+#[derive(Debug, Clone)]
+pub struct srvLogger {
+    pub gw: Arc<GatewayCtx>,
+}
 
 impl ftp::Logger for srvLogger {
     // Print implement Logger
     fn Print(&self, sessionID: &str, message: &dyn std::fmt::Display) {
         let log = self;
-        if env().debug_log() {
+        if self.gw.env().debug_log() {
             println!("{} {}", sessionID, message);
         }
     }
 
     // Printf implement Logger
     fn Printf(&self, sessionID: &str, args: std::fmt::Arguments<'_>) {
-        if env().debug_log() {
+        if self.gw.env().debug_log() {
             if sessionID != "" {
                 println!("{} {}", sessionID, args);
             } else {
@@ -36,7 +36,7 @@ impl ftp::Logger for srvLogger {
     // PrintCommand implement Logger
     fn PrintCommand(&self, sessionID: &str, command: &str, params: &str) {
         let log = self;
-        if env().debug_log() {
+        if self.gw.env().debug_log() {
             if command == "PASS" {
                 println!("{} > PASS ****", sessionID);
             } else {
@@ -48,13 +48,13 @@ impl ftp::Logger for srvLogger {
     // PrintResponse implement Logger
     fn PrintResponse(&self, sessionID: &str, code: i32, message: &str) {
         let log = self;
-        if env().debug_log() {
+        if self.gw.env().debug_log() {
             println!("{} < {} {}", sessionID, code, message);
         }
     }
 }
 
-pub async fn startFTPServer(args: Vec<String>) {
+pub async fn startFTPServer(gw: Arc<GatewayCtx>, args: Vec<String>) {
     let mut port: i32 = 0;
     let mut publicIP = String::new();
     let mut portRange = String::new();
@@ -126,8 +126,8 @@ pub async fn startFTPServer(args: Vec<String>) {
 
     // If no TLS certs were provided, server is running in TLS for S3 API
     // we automatically make FTP also run under TLS mode.
-    if env().is_tls() && tlsPrivateKey == "" && tlsPublicCert == "" {
-        (tlsPrivateKey, tlsPublicCert) = env().tls_key_files();
+    if gw.env().is_tls() && tlsPrivateKey == "" && tlsPublicCert == "" {
+        (tlsPrivateKey, tlsPublicCert) = gw.env().tls_key_files();
     }
 
     let tls = tlsPrivateKey != "" && tlsPublicCert != "";
@@ -144,17 +144,17 @@ pub async fn startFTPServer(args: Vec<String>) {
     let ftpServer = match ftp::NewServer(ftp::Options {
         Name: name.to_string(),
         WelcomeMessage: {
-            let (store, license, version) = env().banner();
+            let (store, license, version) = gw.env().banner();
             format!("Welcome to '{}' FTP Server Version='{}' License='{}'", store, license, version)
         },
-        Driver: NewFTPDriver(),
+        Driver: NewFTPDriver(gw.clone()),
         Port: port,
         Perm: ftp::NewSimplePerm("nobody", "nobody"),
         TLS: tls,
         KeyFile: tlsPrivateKey,
         CertFile: tlsPublicCert,
         ExplicitFTPS: tls,
-        Logger: Box::new(srvLogger {}),
+        Logger: Box::new(srvLogger { gw: gw.clone() }),
         PassivePorts: portRange,
         PublicIP: publicIP.clone(),
         ForceTLS: forceTLS,

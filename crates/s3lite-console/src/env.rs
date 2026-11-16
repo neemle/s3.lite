@@ -1,18 +1,16 @@
-//! Process-wide server state the console reads (hook seam, W4).
+//! What the console reads from the running server: the [`ConsoleEnv`] port (constructor-injected, no process-wide hook).
 //!
-//! The console adapter used to read a handful of statics of the root crate: the S3 error mapper (`toAPIError`), the
-//! boot time, `globalSrvEndpoint`, the build constants (`ReleaseTag`, `CommitID`), the data-usage loader and the S3
-//! listener's TLS settings (`newTLSConfig`). Statics do not move into a library crate: the code calls [`env`] and the
-//! root installs one implementation of [`ConsoleEnv`] at bootstrap (`adapters::console_env::install_console_env`),
-//! the same way `s3lite-types` does with `ServerEnv`.
+//! The console adapter needs a handful of facts of the server that lives above it: the S3 error mapper (`toAPIError`),
+//! the endpoint clients use, the build constants, the boot time, the data-usage snapshot and the S3 listener's TLS
+//! settings (`newTLSConfig`). The composition root implements [`ConsoleEnv`] (`adapters::console_env`) and hands one
+//! `Arc<dyn ConsoleEnv>` to [`crate::console_objects::ObjectLayerBackend::new`] and to
+//! [`crate::shims::consoleapi::Server::UseEnv`]; nothing is installed process-wide.
 //!
-//! Before an environment is installed (library use, unit tests) every method answers with a safe default: errors map
-//! to HTTP 500 with the error text, the endpoint is empty, the build is `unknown`, uptime is zero, usage is empty and
-//! TLS is not available (the https listener then refuses to start). The environment is installed at most once; later
-//! calls are ignored (the root implementation is stateless and reads the live statics on every call).
+//! [`DetachedEnv`] is the implementation for library use and tests (no server behind it): errors map to HTTP 500 with the
+//! error text, the endpoint is empty, the build is `unknown`, uptime is zero, usage is empty and TLS is not available (the
+//! https listener then refuses to start).
 use crate::console::backend::BackendError;
 use async_trait::async_trait;
-use once_cell::sync::OnceCell;
 use s3lite_ctx::Ctx;
 use s3lite_gostd::vendor::crypto_tls::{self, GetCertificateFunc};
 use s3lite_ports::ports::object::ObjectLayer;
@@ -26,7 +24,7 @@ pub struct UsageSummary {
     pub bytes: u64,
 }
 
-/// What the console needs from the running server. Every method has the pre-start default documented in the module.
+/// What the console needs from the running server. Every method has the detached default documented in the module.
 #[async_trait]
 pub trait ConsoleEnv: Send + Sync + 'static {
     /// Maps an object-layer error to the HTTP status and message of the S3 API (`toAPIError`).
@@ -56,21 +54,6 @@ pub trait ConsoleEnv: Send + Sync + 'static {
     }
 }
 
-struct PreStartEnv;
-impl ConsoleEnv for PreStartEnv {}
-
-static CONSOLE_ENV: OnceCell<&'static dyn ConsoleEnv> = OnceCell::new();
-static PRE_START: PreStartEnv = PreStartEnv;
-
-/// Installs the console environment; returns false (and keeps the first one) when one is already installed.
-pub fn set_env(env: &'static dyn ConsoleEnv) -> bool {
-    CONSOLE_ENV.set(env).is_ok()
-}
-
-/// The installed environment, or the pre-start defaults.
-pub fn env() -> &'static dyn ConsoleEnv {
-    match CONSOLE_ENV.get() {
-        Some(e) => *e,
-        None => &PRE_START,
-    }
-}
+/// The environment of a console that is not attached to a server (library use, unit tests): every method keeps its default.
+pub struct DetachedEnv;
+impl ConsoleEnv for DetachedEnv {}

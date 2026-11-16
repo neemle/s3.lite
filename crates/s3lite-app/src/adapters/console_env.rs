@@ -1,12 +1,12 @@
-//! Installs the environment of `s3lite-console`: the console adapter reads the object-layer error mapper, the boot time,
-//! the endpoint, the build constants, the data-usage snapshot and the S3 listener's TLS settings of the root through the
-//! `ConsoleEnv` hook, because statics do not move into a library crate. Called once from `init_all`; the implementation
-//! is stateless and reads the live statics.
+//! The environment of `s3lite-console`: the console adapter reads the object-layer error mapper, the boot time, the
+//! endpoint, the build constants, the data-usage snapshot and the S3 listener's TLS settings of the root through the
+//! `ConsoleEnv` port. The implementation is stateless and reads the live process state; the composition root builds one
+//! with [`root_console_env`] and passes it to the console's constructors (nothing is installed process-wide).
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use s3lite_api::cmd::*;
 use async_trait::async_trait;
 use s3lite_console::console::backend::BackendError;
-use s3lite_console::env::{set_env, ConsoleEnv, UsageSummary};
+use s3lite_console::env::{ConsoleEnv, UsageSummary};
 use s3lite_ctx::Ctx;
 use s3lite_gostd::vendor::crypto_tls;
 use std::sync::Arc;
@@ -46,9 +46,7 @@ impl ConsoleEnv for RootConsoleEnv {
     }
 }
 
-static ROOT_CONSOLE_ENV: RootConsoleEnv = RootConsoleEnv;
-
-/// Hands the root's process-wide state to `s3lite-console`; false when an environment was installed before.
-pub fn install_console_env() -> bool {
-    set_env(&ROOT_CONSOLE_ENV)
+/// The console's view of this server, to be handed to the console constructors.
+pub fn root_console_env() -> Arc<dyn ConsoleEnv> {
+    Arc::new(RootConsoleEnv)
 }

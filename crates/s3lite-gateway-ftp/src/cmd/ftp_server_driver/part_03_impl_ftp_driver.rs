@@ -20,11 +20,11 @@ use super::*;
 impl ftpDriver {
     pub async fn getSrvClient(&self, ctx: &ftp::Context) -> Result<Arc<s3_client::Client>> {
         let driver = self;
-        let mut tr: Arc<dyn http::RoundTripper> = http::RoundTripper_from(globalRemoteFTPClientTransport.clone());
+        let mut tr: Arc<dyn http::RoundTripper> = http::RoundTripper_from(self.gw.client_transport());
         if let Ok((host, _)) = crate::domain::kernel::net::split_host_port(&ctx.Sess.RemoteAddr().String()) {
             tr = Arc::new(forwardForTransport { tr: tr, fwd: host.to_string() });
         }
-        let env = env();
+        let env = self.gw.env();
         let user = ctx.Sess.LoginUser();
         let ui = env.user(&user).await;
         if ui.is_none() && !env.ldap_enabled() {

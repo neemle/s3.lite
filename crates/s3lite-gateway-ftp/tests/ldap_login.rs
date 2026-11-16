@@ -1,5 +1,4 @@
-//! The LDAP login flows of the FTP and SFTP gateways against a `GatewayEnv` double with LDAP enabled (its own test
-//! binary: the environment is process-wide). The double records what the gateways ask it to issue.
+//! The LDAP login flows of the FTP and SFTP gateways against a `GatewayEnv` double with LDAP enabled . The double records what the gateways ask it to issue.
 #[path = "it/s3stub.rs"]
 mod s3stub;
 
@@ -8,7 +7,7 @@ use parking_lot::Mutex;
 use russh::keys::ssh_key::{private::Ed25519Keypair, PrivateKey};
 use s3lite_auth::auth;
 use s3lite_gateway_ftp::cmd::{authenticateSSHConnection, NewFTPDriver};
-use s3lite_gateway_ftp::env::{set_env, GatewayEnv};
+use s3lite_gateway_ftp::env::{GatewayCtx, GatewayEnv};
 use s3lite_gostd::vendor::ftp::{Addr, Context, Session};
 use s3lite_gostd::vendor::ssh::{self, ConnMetadata, PublicKey};
 use s3lite_ldap::pkg::ldap::DNSearchResult;
@@ -31,6 +30,13 @@ struct Fixture {
     stub: S3Stub,
     issued: Mutex<Vec<Issued>>,
     ssh_key_line: String,
+    gw: OnceLock<Arc<GatewayCtx>>,
+}
+
+impl Fixture {
+    fn gw(&self) -> Arc<GatewayCtx> {
+        self.gw.get().expect("fixture() builds the context").clone()
+    }
 }
 
 struct LdapEnv(&'static Fixture);
@@ -96,9 +102,8 @@ fn fixture() -> &'static Fixture {
         let stub = S3Stub::start_on_thread();
         let key = PrivateKey::from(Ed25519Keypair::from_seed(&[7u8; 32]));
         let ssh_key_line = key.public_key().to_openssh().expect("openssh");
-        let f: &'static Fixture = Box::leak(Box::new(Fixture { stub, issued: Mutex::new(Vec::new()), ssh_key_line }));
-        let env: &'static LdapEnv = Box::leak(Box::new(LdapEnv(f)));
-        assert!(set_env(env));
+        let f: &'static Fixture = Box::leak(Box::new(Fixture { stub, issued: Mutex::new(Vec::new()), ssh_key_line, gw: OnceLock::new() }));
+        let _ = f.gw.set(GatewayCtx::new(Arc::new(LdapEnv(f))));
         f
     })
 }
@@ -124,7 +129,7 @@ fn opt<'a>(p: &'a ssh::Permissions, k: &str) -> &'a str {
 #[tokio::test]
 async fn an_ldap_password_login_issues_temporary_credentials_with_the_looked_up_claims() {
     let f = fixture();
-    let p = authenticateSSHConnection(&Conn("carol".into()), None, Some(b"ldap-pw")).await.unwrap();
+    let p = authenticateSSHConnection(&fixture().gw(), &Conn("carol".into()), None, Some(b"ldap-pw")).await.unwrap();
     assert_eq!(opt(&p, "AccessKey"), ISSUED_AK);
     assert_eq!(opt(&p, "SecretKey"), "ldap-issued-sk");
     assert_eq!(opt(&p, "SessionToken"), "ldap-issued-token");
@@ -144,38 +149,38 @@ async fn an_ldap_password_login_issues_temporary_credentials_with_the_looked_up_
 #[tokio::test]
 async fn a_service_account_password_wins_over_the_ldap_bind() {
     fixture();
-    let ok = authenticateSSHConnection(&Conn("svc-acc".into()), None, Some(b"svc-secret")).await.unwrap();
+    let ok = authenticateSSHConnection(&fixture().gw(), &Conn("svc-acc".into()), None, Some(b"svc-secret")).await.unwrap();
     assert_eq!((opt(&ok, "AccessKey"), opt(&ok, "SecretKey")), ("svc-acc", "svc-secret"));
     assert!(!ok.CriticalOptions.contains_key("SessionToken"));
     // a wrong service account secret is refused even though the LDAP password path exists
-    let bad = authenticateSSHConnection(&Conn("svc-acc=ldap".into()), None, Some(b"nope")).await.unwrap_err();
+    let bad = authenticateSSHConnection(&fixture().gw(), &Conn("svc-acc=ldap".into()), None, Some(b"nope")).await.unwrap_err();
     assert_eq!(bad.to_string(), "Authentication failed, check your access credentials");
     // an IAM failure other than "no such service account" is not hidden behind an LDAP bind
-    let broken = authenticateSSHConnection(&Conn("broken=ldap".into()), None, Some(b"ldap-pw")).await.unwrap_err();
+    let broken = authenticateSSHConnection(&fixture().gw(), &Conn("broken=ldap".into()), None, Some(b"ldap-pw")).await.unwrap_err();
     assert_eq!(broken.to_string(), "iam backend unavailable");
 }
 
 #[tokio::test]
 async fn a_failed_bind_falls_back_to_the_internal_user_store() {
     fixture();
-    let e = authenticateSSHConnection(&Conn("carol".into()), None, Some(b"wrong")).await.unwrap_err();
+    let e = authenticateSSHConnection(&fixture().gw(), &Conn("carol".into()), None, Some(b"wrong")).await.unwrap_err();
     assert!(e.to_string().to_lowercase().contains("no such user") || e.to_string().to_lowercase().contains("user"), "{e}");
     // with the explicit =ldap suffix there is no fallback: the bind error is returned
-    let e = authenticateSSHConnection(&Conn("carol=ldap".into()), None, Some(b"wrong")).await.unwrap_err();
+    let e = authenticateSSHConnection(&fixture().gw(), &Conn("carol=ldap".into()), None, Some(b"wrong")).await.unwrap_err();
     assert!(e.to_string().contains("Invalid Credentials"), "{e}");
 }
 
 #[tokio::test]
 async fn a_user_without_policies_cannot_log_in() {
     fixture();
-    let e = authenticateSSHConnection(&Conn("dave=ldap".into()), None, Some(b"ldap-pw")).await.unwrap_err();
+    let e = authenticateSSHConnection(&fixture().gw(), &Conn("dave=ldap".into()), None, Some(b"ldap-pw")).await.unwrap_err();
     assert_eq!(e.to_string(), "no policies present on this account");
 }
 
 #[tokio::test]
 async fn a_public_key_must_match_the_ssh_public_key_attribute() {
     let f = fixture();
-    let ok = authenticateSSHConnection(&Conn("carol=ldap".into()), Some(client_key(f)), None).await.unwrap();
+    let ok = authenticateSSHConnection(&fixture().gw(), &Conn("carol=ldap".into()), Some(client_key(f)), None).await.unwrap();
     assert_eq!(opt(&ok, "AccessKey"), ISSUED_AK);
 
     struct Other;
@@ -183,19 +188,19 @@ async fn a_public_key_must_match_the_ssh_public_key_attribute() {
         fn Type(&self) -> String { "ssh-ed25519".into() }
         fn Marshal(&self) -> Vec<u8> { b"someone else".to_vec() }
     }
-    let mismatch = authenticateSSHConnection(&Conn("carol=ldap".into()), Some(Arc::new(Other)), None).await.unwrap_err();
+    let mismatch = authenticateSSHConnection(&fixture().gw(), &Conn("carol=ldap".into()), Some(Arc::new(Other)), None).await.unwrap_err();
     assert_eq!(mismatch.to_string(), "Authentication failed, check your access credentials");
 
-    let missing = authenticateSSHConnection(&Conn("frank=ldap".into()), Some(client_key(f)), None).await;
+    let missing = authenticateSSHConnection(&fixture().gw(), &Conn("frank=ldap".into()), Some(client_key(f)), None).await;
     assert!(missing.is_err(), "a user without the sshPublicKey attribute cannot use a key");
-    let bad_attr = authenticateSSHConnection(&Conn("erin=ldap".into()), Some(client_key(f)), None).await.unwrap_err();
+    let bad_attr = authenticateSSHConnection(&fixture().gw(), &Conn("erin=ldap".into()), Some(client_key(f)), None).await.unwrap_err();
     assert_eq!(bad_attr.to_string(), "the public key provided could not be parsed");
 }
 
 #[tokio::test]
 async fn neither_password_nor_key_is_a_refusal() {
     fixture();
-    let e = authenticateSSHConnection(&Conn("carol=ldap".into()), None, None).await.unwrap_err();
+    let e = authenticateSSHConnection(&fixture().gw(), &Conn("carol=ldap".into()), None, None).await.unwrap_err();
     assert_eq!(e.to_string(), "Authentication failed, check your access credentials");
 }
 
@@ -206,7 +211,7 @@ fn ftp_ctx(user: &str) -> Context {
 #[tokio::test]
 async fn ftp_check_passwd_follows_the_ldap_rules() {
     fixture();
-    let d = NewFTPDriver();
+    let d = NewFTPDriver(fixture().gw());
     let c = ftp_ctx("");
     assert!(d.CheckPasswd(&c, "carol", "ldap-pw").await.unwrap(), "bound and has policies");
     assert!(!d.CheckPasswd(&c, "dave", "ldap-pw").await.unwrap(), "bound but no policies");
@@ -220,7 +225,7 @@ async fn ftp_check_passwd_follows_the_ldap_rules() {
 async fn ftp_requests_of_an_ldap_user_are_signed_with_the_issued_credentials() {
     let f = fixture();
     f.stub.put("ldapb", "k", b"v");
-    let d = NewFTPDriver();
+    let d = NewFTPDriver(fixture().gw());
     d.Stat(&ftp_ctx("carol"), "/ldapb/k").await.unwrap();
     let seen = f.stub.requests_for("ldapb");
     assert!(!seen.is_empty());

@@ -220,35 +220,6 @@ pub fn sysConfigToConsoleFeatures() {
     app().cfg.subnet_config.read().ApplyEnv();
 }
 
-pub fn buildOpenIDConsoleConfig() -> consoleoauth2::OpenIDPCfg {
-    let iam = app().iam.iam_sys.read();
-    let oidcCfg = iam.as_ref().unwrap().OpenIDConfig.read();
-    let pcfgs = &oidcCfg.ProviderCfgs;
-    let mut m: HashMap<String, consoleoauth2::ProviderConfig> = HashMap::with_capacity(pcfgs.len());
-    for (name, cfg) in pcfgs.iter() {
-        let mut callback = format!("{}/oauth_callback", getConsoleEndpoints()[0]);
-        if cfg.RedirectURI != "" {
-            callback = cfg.RedirectURI.clone();
-        }
-        m.insert(name.clone(), consoleoauth2::ProviderConfig {
-            URL: cfg.URL.as_ref().map(|u| u.String()).unwrap_or_default(),
-            DisplayName: cfg.DisplayName.clone(),
-            ClientID: cfg.ClientID.clone(),
-            ClientSecret: cfg.ClientSecret.clone(),
-            HMACSalt: globalDeploymentID(),
-            HMACPassphrase: cfg.ClientID.clone(),
-            Scopes: cfg.DiscoveryDoc.ScopesSupported.join(","),
-            Userinfo: cfg.ClaimUserinfo,
-            RedirectCallbackDynamic: cfg.RedirectURIDynamic,
-            RedirectCallback: callback,
-            EndSessionEndpoint: cfg.DiscoveryDoc.EndSessionEndpoint.clone(),
-            RoleArn: cfg.GetRoleArn(),
-            ..Default::default()
-        });
-    }
-    m
-}
-
 /// resetConsoleEnvironment preserves the embedded Console's supported resource
 /// settings verbatim. Server derives all other Console settings itself.
 pub fn resetConsoleEnvironment() {
@@ -275,19 +246,6 @@ pub fn initConsoleServer() -> Result<consoleapi::Server> {
     // enable all console environment variables
     sysConfigToConsoleFeatures();
 
-    // set certs dir to s3.lite directory
-    *consolecerts::GlobalCertsDir.write() = Some(consolecerts::ConfigDir {
-        Path: app().rt.certs_dir.read().Get(),
-    });
-    *consolecerts::GlobalCertsCADir.write() = Some(consolecerts::ConfigDir {
-        Path: app().rt.certs_ca_dir.read().Get(),
-    });
-
-    // set certs before other console initialization
-    *consoleapi::GlobalRootCAs.write() = app().rt.root_c_as.read().clone();
-    *consoleapi::GlobalPublicCerts.write() = app().rt.public_certs.read().clone();
-    *consoleapi::GlobalTLSCertsManager.write() = app().rt.tls_certs.read().clone();
-
     let swaggerSpec = consoleapi::FlatSwaggerJSON;
 
     let mut api = operations::NewConsoleAPI(swaggerSpec);
@@ -296,21 +254,15 @@ pub fn initConsoleServer() -> Result<consoleapi::Server> {
         // Disable console logging if server debug log is not enabled
         let noLog = |_: &str, _: &[&dyn std::fmt::Display]| {};
 
-        consoleapi::LogInfo.store(Box::new(noLog));
-        consoleapi::LogError.store(Box::new(noLog));
         api.Logger = Box::new(noLog);
     }
 
-    // Pass in console application config. This needs to happen before the
-    // ConfigureAPI() call.
-    *consoleapi::GlobalSrvConfig.write() = consoleapi::SrvConfig {
-        OpenIDProviders: buildOpenIDConsoleConfig(),
-        ..Default::default()
-    };
-
     let mut server = consoleapi::NewServer(api);
-    // The console adapter drives the object layer through its own port; wire it here (composition root).
-    server.UseBackend(consoleapi::NewObjectLayerBackend());
+    // The console adapter drives the object layer through its own ports; wire them here (composition root).
+    let consoleEnv = crate::adapters::console_env::root_console_env();
+    server.UseEnv(consoleEnv.clone());
+    server.UseTlsCerts(app().rt.tls_certs.read().clone());
+    server.UseBackend(consoleapi::NewObjectLayerBackend(consoleEnv));
     server.UseIam(consoleapi::NewIamBackend());
     server.UseServerApi(consoleapi::NewServerApi());
     // register all APIs
@@ -320,16 +272,11 @@ pub fn initConsoleServer() -> Result<consoleapi::Server> {
 
     server.Host = app().rt.srv_console_host.read().clone();
     server.Port = consolePort;
-    *consoleapi::Port.write() = app().rt.srv_console_port.read().clone();
-    *consoleapi::Hostname.write() = app().rt.srv_console_host.read().clone();
 
     if app().rt.is_tls.load(Ordering::SeqCst) {
         // If TLS certificates are provided enforce the HTTPS.
         server.EnabledListeners = vec!["https".to_string()];
         server.TLSPort = consolePort;
-        // Need to store tls-port, tls-host un config variables so secure.middleware can read from there
-        *consoleapi::TLSPort.write() = app().rt.srv_console_port.read().clone();
-        *consoleapi::Hostname.write() = app().rt.srv_console_host.read().clone();
     }
 
     Ok(server)

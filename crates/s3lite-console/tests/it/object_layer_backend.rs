@@ -8,6 +8,7 @@ use ports_common::FakeObjectLayer;
 use s3lite_console::console::backend::*;
 use s3lite_console::console_objects::layer::{bucket_entry, display_size, object_entry, prefix_entry};
 use s3lite_console::console_objects::{CredsFn, ObjectLayerBackend, ObjectLayerFn};
+use s3lite_console::env::DetachedEnv;
 use s3lite_ctx::Ctx;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_types::cmd::{BucketInfo, ObjectInfo};
@@ -16,7 +17,7 @@ use std::sync::Arc;
 fn backend_over(layer: Option<Arc<FakeObjectLayer>>) -> ObjectLayerBackend {
     let objects: ObjectLayerFn = Arc::new(move || layer.clone().map(|l| l as Arc<dyn ObjectLayer>));
     let creds: CredsFn = Arc::new(|| ("root".to_string(), "root-secret".to_string()));
-    ObjectLayerBackend::new(objects, creds, "127.0.0.1:9000".to_string(), Ctx::background())
+    ObjectLayerBackend::new(objects, creds, "127.0.0.1:9000".to_string(), Ctx::background(), Arc::new(DetachedEnv))
 }
 
 fn live() -> (ObjectLayerBackend, Arc<FakeObjectLayer>) {
@@ -39,7 +40,7 @@ fn authenticate_accepts_only_the_root_pair() {
 fn an_empty_root_access_key_never_authenticates() {
     let objects: ObjectLayerFn = Arc::new(|| None);
     let creds: CredsFn = Arc::new(|| (String::new(), String::new()));
-    let b = ObjectLayerBackend::new(objects, creds, String::new(), Ctx::background());
+    let b = ObjectLayerBackend::new(objects, creds, String::new(), Ctx::background(), Arc::new(DetachedEnv));
     assert!(b.authenticate("", "").is_err(), "unset root credentials must not let an empty login in");
 }
 
@@ -92,7 +93,7 @@ async fn bucket_operations_reach_the_object_layer_with_their_flags() {
 #[tokio::test]
 async fn layer_errors_are_mapped_through_the_env_error_mapper() {
     let (b, _) = live();
-    // the fake knows no such bucket; the default env (no root installed) maps any error to HTTP 500 with its text
+    // the fake knows no such bucket; the detached env (no server behind it) maps any error to HTTP 500 with its text
     let e = b.bucket_info("missing").await.unwrap_err();
     assert_eq!(e.status, 500);
     assert_eq!(e.message, "bucket not found: missing");
@@ -147,7 +148,7 @@ async fn delete_object_asks_for_a_delete_marker_only_on_versioned_buckets() {
 }
 
 #[tokio::test]
-async fn admin_info_reports_an_online_deployment_with_unknown_build_before_the_env_is_installed() {
+async fn admin_info_reports_an_online_deployment_with_unknown_build_with_a_detached_env() {
     let (b, _) = live();
     let info = b.admin_info().await.unwrap();
     assert_eq!(info.servers.len(), 1);

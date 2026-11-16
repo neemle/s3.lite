@@ -4,6 +4,7 @@
 use s3lite_api::cmd::*;
 use crate::adapters::console_iam as console_objects;
 use s3lite_console::console::{ConsoleBackend, IamBackend};
+use s3lite_console::env::ConsoleEnv;
 use s3lite_console::console::server_port::ServerApi;
 use s3lite_kernel::domain::kernel::global_context::GlobalContext;
 use std::sync::Arc;
@@ -11,14 +12,14 @@ use std::sync::Arc;
 pub use s3lite_console::shims::consoleapi::*;
 
 /// NewObjectLayerBackend adapts the global object layer and the root credentials to the console's backend port.
-pub fn NewObjectLayerBackend() -> Arc<dyn ConsoleBackend> {
+pub fn NewObjectLayerBackend(env: Arc<dyn ConsoleEnv>) -> Arc<dyn ConsoleBackend> {
     let objects: console_objects::ObjectLayerFn = Arc::new(|| newObjectLayerFn());
     let creds: console_objects::CredsFn = Arc::new(|| {
         let c = app().iam.active_cred.read();
         (c.AccessKey.clone(), c.SecretKey.clone())
     });
     let endpoint = app().rt.srv_endpoint.read().clone();
-    Arc::new(console_objects::ObjectLayerBackend::new(objects, creds, endpoint, GlobalContext.clone()))
+    Arc::new(console_objects::ObjectLayerBackend::new(objects, creds, endpoint, GlobalContext.clone(), env))
 }
 
 /// NewIamBackend adapts the server's IAM system to the console's IAM port.

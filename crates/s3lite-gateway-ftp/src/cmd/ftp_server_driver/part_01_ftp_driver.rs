@@ -29,14 +29,22 @@ use super::*;
 // var _ ftp.Driver = &ftpDriver{}
 
 // ftpDriver implements ftpDriver to store files in s3.lite
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct ftpDriver {
     pub endpoint: String,
+    pub gw: Arc<GatewayCtx>,
 }
 
 // NewFTPDriver implements ftp.Driver interface
-pub fn NewFTPDriver() -> Box<dyn ftp::Driver> {
-    Box::new(ftpDriver { endpoint: format!("127.0.0.1:{}", env().srv_port()) })
+pub fn NewFTPDriver(gw: Arc<GatewayCtx>) -> Box<dyn ftp::Driver> {
+    Box::new(ftpDriver { endpoint: format!("127.0.0.1:{}", gw.env().srv_port()), gw })
+}
+
+impl ftpDriver {
+    /// The recorder of this driver's calls (traces go through the gateway environment).
+    pub fn metrics(&self) -> ftpMetrics {
+        ftpMetrics { gw: self.gw.clone() }
+    }
 }
 
 pub fn buildSrvPath(p: &str) -> String {
@@ -102,12 +110,12 @@ impl srvFileInfo {
 }
 
 //msgp:ignore ftpMetrics
-#[derive(Debug, Clone, Default)]
-pub struct ftpMetrics {}
+#[derive(Debug, Clone)]
+pub struct ftpMetrics {
+    pub gw: Arc<GatewayCtx>,
+}
 
-pub static globalFtpMetrics: ftpMetrics = ftpMetrics {};
-
-pub fn ftpTrace(s: &ftp::Context, startTime: Instant, source: &str, objPath: &str, err: Option<&Error>, sz: i64) -> madmin::TraceInfo {
+pub fn ftpTrace(nodeName: String, s: &ftp::Context, startTime: Instant, source: &str, objPath: &str, err: Option<&Error>, sz: i64) -> madmin::TraceInfo {
     let mut errStr = String::new();
     if let Some(err) = err {
         errStr = err.to_string();
@@ -115,7 +123,7 @@ pub fn ftpTrace(s: &ftp::Context, startTime: Instant, source: &str, objPath: &st
     madmin::TraceInfo {
         TraceType: madmin::TraceFTP,
         Time: Timestamp::now() - chrono::Duration::from_std(startTime.elapsed()).unwrap_or_default(), // TODO(port): startTime is time.Time in Go
-        NodeName: env().local_node_name(),
+        NodeName: nodeName,
         FuncName: s.Cmd.clone(),
         Duration: startTime.elapsed(),
         Path: objPath.to_string(),
@@ -139,8 +147,9 @@ impl ftpMetrics {
         let source = getSource(2);
         let s = s.clone();
         let joined = paths.join(" ");
+        let gw = self.gw.clone();
         Box::new(move |sz: i64, err: Option<&Error>| {
-            env().publish_trace(ftpTrace(&s, startTime, &source, &joined, err, sz));
+            gw.env().publish_trace(ftpTrace(gw.env().local_node_name(), &s, startTime, &source, &joined, err, sz));
         })
     }
 }

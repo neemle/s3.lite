@@ -19,7 +19,12 @@
 # `--cargo`).  Before W7 the root crate reached them through re-export seams; those seams are deleted and the root
 # files import the crates directly.  An identity that has no file under src/ and no edge from any file is stale and is
 # deleted (modules deleted by the gostd rewrite, paths that moved into a crate and are no longer used); the logical
-# per-context entries below stay as the declaration of the crates' module identities ([cargo.owns]).  `cargo = "<crate>"` on a [crates.*] entry names the real workspace crate
+# per-context entries below stay as the declaration of the crates' module identities ([cargo.owns]
+s3lite-app = [
+  "adapters", "bootstrap", "cmd::common_main", "cmd::console_globals", "cmd::healthcheck_main", "cmd::main",
+  "cmd::server_main", "cmd::server_rlimit", "cmd::server_startup_msg", "cmd::signals",
+]
+.  `cargo = "<crate>"` on a [crates.*] entry names the real workspace crate
 # that holds its modules; [cargo.owns] lists, per real crate, the identities it physically contains (checked against
 # the declared modules).  Real crate edges are checked by `archlint --cargo` against [cargo.ranks].
 #
@@ -1455,7 +1460,7 @@ R5 = ["s3lite-types", "s3lite-ports", "s3lite-rpc-proto", "s3lite-state"]
 R6 = ["s3lite-metacache", "s3lite-xl-storage", "s3lite-grid", "s3lite-rpc-client", "s3lite-erasure"]
 R7 = ["s3lite-services", "s3lite-iam", "s3lite-bucket-meta", "s3lite-notify-svc", "s3lite-replication", "s3lite-site-repl", "s3lite-ilm", "s3lite-tier", "s3lite-scanner", "s3lite-heal", "s3lite-batch", "s3lite-cluster", "s3lite-telemetry", "s3lite-objsvc"]
 R8 = ["s3lite-api", "s3lite-web", "s3lite-s3-api", "s3lite-admin-api", "s3lite-sts-api", "s3lite-internode-api", "s3lite-metrics-api", "s3lite-health-api", "s3lite-gateway-ftp", "s3lite-console"]
-R9 = ["s3lite"]
+R9 = ["s3lite-app", "s3lite"]
 
 # Physical location: the identities (module paths as the root crate sees them through its seams) each real crate
 # contains.  Identities not listed here (cmd::*, ports, bootstrap, domain::types, internal::grid, vendor::console_objects (its

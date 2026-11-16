@@ -2,7 +2,7 @@
 use s3lite_time::Timestamp;
 use s3lite_ctx::Ctx;
 use crate::console::backend::{BackendError, BucketEntry, ObjectEntry};
-use crate::env::env;
+use crate::env::ConsoleEnv;
 use s3lite_types::cmd::{BucketInfo, ObjectInfo};
 use crate::vendor::*;
 use crate::ports::object::ObjectLayer;
@@ -13,12 +13,13 @@ use std::sync::Arc;
 pub struct Layer {
     pub obj: Arc<dyn ObjectLayer>,
     pub ctx: Ctx,
+    pub env: Arc<dyn ConsoleEnv>,
 }
 
 impl Layer {
     /// err maps an object-layer error to the HTTP status and message of the S3 API.
     pub fn err(&self, e: &anyhow::Error) -> BackendError {
-        env().api_error(&self.ctx, e)
+        self.env.api_error(&self.ctx, e)
     }
 }
 

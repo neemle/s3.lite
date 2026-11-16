@@ -3,6 +3,7 @@
 use s3lite_ctx::Ctx;
 use super::layer::Layer;
 use crate::console::backend::*;
+use crate::env::ConsoleEnv;
 use crate::ports::object::ObjectLayer;
 use crate::vendor::*;
 use async_trait::async_trait;
@@ -19,6 +20,7 @@ pub struct ObjectLayerBackend {
     creds: CredsFn,
     endpoint: String,
     ctx: Ctx,
+    env: Arc<dyn ConsoleEnv>,
 }
 
 /// constant_time_eq compares secrets without an early exit.
@@ -32,13 +34,13 @@ fn constant_time_eq(a: &str, b: &str) -> bool {
 }
 
 impl ObjectLayerBackend {
-    pub fn new(objects: ObjectLayerFn, creds: CredsFn, endpoint: String, ctx: Ctx) -> ObjectLayerBackend {
-        ObjectLayerBackend { objects, creds, endpoint, ctx }
+    pub fn new(objects: ObjectLayerFn, creds: CredsFn, endpoint: String, ctx: Ctx, env: Arc<dyn ConsoleEnv>) -> ObjectLayerBackend {
+        ObjectLayerBackend { objects, creds, endpoint, ctx, env }
     }
 
     fn layer(&self) -> BackendResult<Layer> {
         match (self.objects)() {
-            Some(obj) => Ok(Layer { obj, ctx: self.ctx.clone() }),
+            Some(obj) => Ok(Layer { obj, ctx: self.ctx.clone(), env: self.env.clone() }),
             None => Err(BackendError::new(503, "Server not initialized, please try again")),
         }
     }

@@ -71,10 +71,6 @@ fn install_envs() {
     // bucket config), s3lite-xl-storage (drive config, trace bus, walker) and s3lite-erasure (drive timeout, storage
     // adapters, tracker store) read the statics of s3lite-services: installed by the crate that owns the statics.
     s3lite_services::envs::install_lower_envs();
-    // s3lite-console reads the error mapper, boot time, endpoint, build and usage of the root through a hook.
-    adapters::console_env::install_console_env();
-    // s3lite-gateway-ftp reads the listener settings, trace pipe and IAM system of the root through a hook.
-    adapters::gateway_env::install_gateway_env();
 }
 
 /// Typed errors that must survive &Error -> Error re-wrapping (anyhow::Error is not Clone), and the object-reader

@@ -141,8 +141,6 @@ impl std::io::Write for WriteCloserWriter {
     }
 }
 
-pub static globalLoggerOutput: Lazy<PLMutex<Option<Arc<dyn io_WriteCloser>>>> = Lazy::new(|| PLMutex::new(None));
-
 pub fn initializeLogRotate(ctx: &cli::Context) -> Result<Arc<dyn io_WriteCloser>> {
     let lgDir = ctx.String("log-dir");
     if lgDir == "" {

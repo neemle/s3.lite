@@ -1,14 +1,14 @@
-//! Installs the environment of `s3lite-gateway-ftp`: the FTP / SFTP gateways call the server's own S3 listener and need
+//! The environment of `s3lite-gateway-ftp`: the FTP / SFTP gateways call the server's own S3 listener and need
 //! the listener settings, the trace pipe, the TLS key files and the IAM system (users, service accounts, LDAP, temporary
-//! credentials) of the root through the `GatewayEnv` hook, because statics and the IAM system do not move into a library
-//! crate. Called once from `init_all`; the implementation is stateless and reads the live statics.
+//! credentials) of the root through the `GatewayEnv` port, because statics and the IAM system do not move into a library
+//! crate. The implementation is stateless and reads the live process state; [`root_gateway_ctx`] wraps it for the front ends.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use s3lite_api::cmd::*;
 use s3lite_gostd::vendor::net_http::RoundTripper;
 use async_trait::async_trait;
 use s3lite_auth::auth;
 use s3lite_ctx::Ctx;
-use s3lite_gateway_ftp::env::{set_env, GatewayEnv};
+use s3lite_gateway_ftp::env::{GatewayCtx, GatewayEnv};
 use s3lite_ldap::pkg::ldap::DNSearchResult;
 use s3lite_madmin as madmin;
 use std::sync::Arc;
@@ -136,9 +136,7 @@ impl GatewayEnv for RootGatewayEnv {
     }
 }
 
-static ROOT_GATEWAY_ENV: RootGatewayEnv = RootGatewayEnv;
-
-/// Hands the root's process-wide state to `s3lite-gateway-ftp`; false when an environment was installed before.
-pub fn install_gateway_env() -> bool {
-    set_env(&ROOT_GATEWAY_ENV)
+/// The gateways' view of this server: one context to hand to `startFTPServer` / `startSFTPServer`.
+pub fn root_gateway_ctx() -> Arc<GatewayCtx> {
+    GatewayCtx::new(Arc::new(RootGatewayEnv))
 }
