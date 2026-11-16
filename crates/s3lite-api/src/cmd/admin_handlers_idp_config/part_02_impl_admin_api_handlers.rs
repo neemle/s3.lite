@@ -254,7 +254,7 @@ impl adminAPIHandlers {
             }
         }
 
-        let mut cfg = match readServerConfig(&ctx, &*objectAPI, &[]).await {
+        let mut cfg = match readServerConfigWith(self.app, &ctx, &*objectAPI, &[]).await {
             Ok(c) => c,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
@@ -282,7 +282,7 @@ impl adminAPIHandlers {
             writeCustomErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrAdminConfigBadJSON), &err.to_string(), &r.URL);
             return;
         }
-        if let Err(err) = saveServerConfig(&ctx, &*objectAPI, &cfg).await {
+        if let Err(err) = saveServerConfigWith(&self.app.cfg, &ctx, &*objectAPI, &cfg).await {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
             return;
         }

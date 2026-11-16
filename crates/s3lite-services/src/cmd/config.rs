@@ -86,11 +86,15 @@ pub async fn readServerConfigHistory(ctx: &Ctx, objAPI: &dyn ObjectLayer, uuidKV
 }
 
 pub async fn saveServerConfigHistory(ctx: &Ctx, objAPI: &dyn ObjectLayer, kv: Vec<u8>) -> Result<()> {
+    saveServerConfigHistoryWith(&app().cfg, ctx, objAPI, kv).await
+}
+
+pub async fn saveServerConfigHistoryWith(cfg: &ConfigState, ctx: &Ctx, objAPI: &dyn ObjectLayer, kv: Vec<u8>) -> Result<()> {
     let mut kv = kv;
     let uuidKV = format!("{}{}", mustGetUUID(), kvPrefix);
     let historyFile = pathJoin(&[sysConfigHistoryPrefix, &uuidKV]);
 
-    if let Some(kmsInst) = app().cfg.kms.read().clone() {
+    if let Some(kmsInst) = cfg.kms.read().clone() {
         kv = config::EncryptBytes(&kmsInst, &kv, &kms::Context::from([
             (sysMetaBucket.to_string(), pathx::join(&[sysMetaBucket, &historyFile])),
         ])).await?;
@@ -99,10 +103,14 @@ pub async fn saveServerConfigHistory(ctx: &Ctx, objAPI: &dyn ObjectLayer, kv: Ve
 }
 
 pub async fn saveServerConfig<T: Serialize + ?Sized>(ctx: &Ctx, objAPI: &dyn ObjectLayer, cfg: &T) -> Result<()> {
+    saveServerConfigWith(&app().cfg, ctx, objAPI, cfg).await
+}
+
+pub async fn saveServerConfigWith<T: Serialize + ?Sized>(state: &ConfigState, ctx: &Ctx, objAPI: &dyn ObjectLayer, cfg: &T) -> Result<()> {
     let mut data = serde_json::to_vec(cfg)?;
 
     let configFile = pathx::join(&[sysConfigPrefix, sysConfigFile]);
-    if let Some(kmsInst) = app().cfg.kms.read().clone() {
+    if let Some(kmsInst) = state.kms.read().clone() {
         data = config::EncryptBytes(&kmsInst, &data, &kms::Context::from([
             (sysMetaBucket.to_string(), pathx::join(&[sysMetaBucket, &configFile])),
         ])).await?;
@@ -112,6 +120,11 @@ pub async fn saveServerConfig<T: Serialize + ?Sized>(ctx: &Ctx, objAPI: &dyn Obj
 
 /// data is optional. If nil it will be loaded from backend.
 pub async fn readServerConfig(ctx: &Ctx, objAPI: &dyn ObjectLayer, data: &[u8]) -> Result<config::Config> {
+    readServerConfigWith(app(), ctx, objAPI, data).await
+}
+
+pub async fn readServerConfigWith(app: &AppState, ctx: &Ctx, objAPI: &dyn ObjectLayer, data: &[u8]) -> Result<config::Config> {
+    let auth = AuthCtx::new(&app.iam, &app.cfg);
     let mut srvCfg = config::New();
     let mut data: Vec<u8> = data.to_vec();
     if data.len() == 0 {
@@ -120,17 +133,17 @@ pub async fn readServerConfig(ctx: &Ctx, objAPI: &dyn ObjectLayer, data: &[u8]) 
             Ok(d) => d,
             Err(err) => {
                 if s3lite_errkit::has(&err, &ConfigError::NotFound) {
-                    lookupConfigs(&mut srvCfg, Some(objAPI)).await;
+                    ConfigApplier::new(app).lookupConfigs(&mut srvCfg, Some(objAPI)).await;
                     return Ok(srvCfg);
                 }
                 return Err(err);
             }
         };
 
-        data = match decryptData(ctx, &data, &configFile).await {
+        data = match decryptDataWith(&auth, ctx, &data, &configFile).await {
             Ok(d) => d,
             Err(err) => {
-                lookupConfigs(&mut srvCfg, Some(objAPI)).await;
+                ConfigApplier::new(app).lookupConfigs(&mut srvCfg, Some(objAPI)).await;
                 return Err(err);
             }
         };
@@ -144,8 +157,9 @@ pub async fn readServerConfig(ctx: &Ctx, objAPI: &dyn ObjectLayer, data: &[u8]) 
 }
 
 /// ConfigSys - config system.
-#[derive(Default)]
-pub struct ConfigSys {}
+pub struct ConfigSys {
+    app: &'static AppState,
+}
 
 impl ConfigSys {
     /// Init - initializes config system from config.json.
@@ -155,17 +169,26 @@ impl ConfigSys {
             Some(o) => o,
         };
 
-        initConfig(Some(objAPI)).await
+        initConfigWith(self.app, Some(objAPI)).await
     }
 }
 
 /// NewConfigSys - creates new config system object.
 pub fn NewConfigSys() -> ConfigSys {
-    ConfigSys {}
+    NewConfigSysWith(app())
+}
+
+/// NewConfigSysWith - creates the config system over the given process state.
+pub fn NewConfigSysWith(app: &'static AppState) -> ConfigSys {
+    ConfigSys { app }
 }
 
 /// Initialize and load config from remote etcd or local config directory
 pub async fn initConfig(objAPI: Option<&dyn ObjectLayer>) -> Result<()> {
+    initConfigWith(app(), objAPI).await
+}
+
+pub async fn initConfigWith(app: &AppState, objAPI: Option<&dyn ObjectLayer>) -> Result<()> {
     bootstrapTraceMsg("load the configuration");
     let res: Result<()> = async {
         let objAPI = match objAPI {
@@ -173,15 +196,15 @@ pub async fn initConfig(objAPI: Option<&dyn ObjectLayer>) -> Result<()> {
             Some(o) => o,
         };
 
-        let mut srvCfg = readConfigWithoutMigrate(&GlobalContext, objAPI).await?;
+        let mut srvCfg = readConfigWithoutMigrateWith(app, &GlobalContext, objAPI).await?;
 
         bootstrapTraceMsg("lookup the configuration");
 
         // Override any values from ENVs.
-        lookupConfigs(&mut srvCfg, Some(objAPI)).await;
+        ConfigApplier::new(app).lookupConfigs(&mut srvCfg, Some(objAPI)).await;
 
         // hold the mutex lock before a new config is assigned.
-        ConfigApplier::global().setServerConfig(srvCfg);
+        ConfigApplier::new(app).setServerConfig(srvCfg);
 
         Ok(())
     }.await;

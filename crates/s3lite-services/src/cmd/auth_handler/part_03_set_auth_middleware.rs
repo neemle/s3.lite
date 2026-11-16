@@ -100,22 +100,45 @@ pub async fn isPutActionAllowed(ctx: &Ctx, atype: authType, bucketName: &str, ob
 }
 
 pub async fn isPutActionAllowedWithRequestTags(ctx: &Ctx, atype: authType, bucketName: &str, objectName: &str, r: &http::Request, action: policy::Action, requestTags: Option<&str>) -> APIErrorCode {
+    let put = PutTarget { atype, bucketName, objectName, requestTags };
+    isPutActionAllowedTaggedWith(&AuthCtx::global(), ctx, r, action, put).await
+}
+
+/// What a PUT-style authorization is about: the authentication type, the object and the request tags.
+pub struct PutTarget<'a> {
+    pub atype: authType,
+    pub bucketName: &'a str,
+    pub objectName: &'a str,
+    pub requestTags: Option<&'a str>,
+}
+
+/// The authenticated caller of a PUT-style authorization (what `PutTarget` plus the credentials resolve to).
+pub struct PutCaller<'a> {
+    pub bucketName: &'a str,
+    pub objectName: &'a str,
+    pub requestTags: Option<&'a str>,
+    pub cred: &'a auth::Credentials,
+    pub owner: bool,
+}
+
+pub async fn isPutActionAllowedTaggedWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &http::Request, action: policy::Action, put: PutTarget<'_>) -> APIErrorCode {
+    let PutTarget { atype, bucketName, objectName, requestTags } = put;
     let mut cred = auth::Credentials::default();
     let mut owner = false;
     let mut s3Err = ErrNone;
-    let region = app().cfg.site.read().Region();
+    let region = auth.cfg.site.read().Region();
     match atype {
         authTypeUnknown => {
             return ErrSignatureVersionNotSupported;
         }
         authTypeSignedV2 | authTypePresignedV2 => {
-            (cred, owner, s3Err) = getReqAccessKeyV2(r).await;
+            (cred, owner, s3Err) = getReqAccessKeyV2With(auth, r).await;
         }
         authTypeStreamingSigned | authTypePresigned | authTypeSigned | authTypeStreamingSignedTrailer => {
-            (cred, owner, s3Err) = getReqAccessKeyV4(r, &region, serviceS3).await;
+            (cred, owner, s3Err) = getReqAccessKeyV4With(auth, r, &region, serviceS3).await;
         }
         authTypeStreamingUnsignedTrailer => {
-            (cred, owner, s3Err) = getReqAccessKeyV4(r, &region, serviceS3).await;
+            (cred, owner, s3Err) = getReqAccessKeyV4With(auth, r, &region, serviceS3).await;
             if s3Err == ErrMissingFields {
                 // Could be anonymous. cred + owner is zero value.
                 s3Err = ErrNone;
@@ -139,10 +162,15 @@ pub async fn isPutActionAllowedWithRequestTags(ctx: &Ctx, atype: authType, bucke
         reqInfo.set_region(region);
     }
 
-    isPutActionAllowedWithCred(bucketName, objectName, r, action, requestTags, &cred, owner).await
+    isPutActionAllowedCallerWith(auth, r, action, PutCaller { bucketName, objectName, requestTags, cred: &cred, owner }).await
 }
 
 pub async fn isPutActionAllowedWithCred(bucketName: &str, objectName: &str, r: &http::Request, action: policy::Action, requestTags: Option<&str>, cred: &auth::Credentials, owner: bool) -> APIErrorCode {
+    isPutActionAllowedCallerWith(&AuthCtx::global(), r, action, PutCaller { bucketName, objectName, requestTags, cred, owner }).await
+}
+
+pub async fn isPutActionAllowedCallerWith(auth: &AuthCtx<'_>, r: &http::Request, action: policy::Action, who: PutCaller<'_>) -> APIErrorCode {
+    let PutCaller { bucketName, objectName, requestTags, cred, owner } = who;
     // Do not check for PutObjectRetentionAction permission,
     // if neither retention values nor a replica retention revision are set.
     // Can happen when bucket has default lock config set
@@ -169,7 +197,7 @@ pub async fn isPutActionAllowedWithCred(bucketName: &str, objectName: &str, r: &
         return ErrAccessDenied;
     }
 
-    if app().iam.iam_sys.IsAllowed(policy::Args {
+    if auth.iam.iam_sys.IsAllowed(policy::Args {
         AccountName: cred.AccessKey.clone(),
         Groups: cred.Groups.clone(),
         Action: action,

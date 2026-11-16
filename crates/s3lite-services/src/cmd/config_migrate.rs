@@ -20,15 +20,28 @@ use crate::vendor::errors; // Go stdlib errors: Is
 
 /// Save config file to corresponding backend
 pub fn Save<T: Serialize>(configFile: &str, data: &T) -> Result<()> {
-    quick::SaveConfig(data, configFile, &app().cfg.etcd_client.read().clone())
+    SaveWith(&app().cfg, configFile, data)
+}
+
+pub fn SaveWith<T: Serialize>(cfg: &ConfigState, configFile: &str, data: &T) -> Result<()> {
+    quick::SaveConfig(data, configFile, &cfg.etcd_client.read().clone())
 }
 
 /// Load config from backend
 pub fn Load<T: Serialize + serde::de::DeserializeOwned>(configFile: &str, data: &mut T) -> Result<quick::Config> {
-    quick::LoadConfig(configFile, &app().cfg.etcd_client.read().clone(), data)
+    LoadWith(&app().cfg, configFile, data)
+}
+
+pub fn LoadWith<T: Serialize + serde::de::DeserializeOwned>(cfg: &ConfigState, configFile: &str, data: &mut T) -> Result<quick::Config> {
+    quick::LoadConfig(configFile, &cfg.etcd_client.read().clone(), data)
 }
 
 pub async fn readConfigWithoutMigrate(ctx: &Ctx, objAPI: &dyn ObjectLayer) -> Result<config::Config> {
+    readConfigWithoutMigrateWith(app(), ctx, objAPI).await
+}
+
+pub async fn readConfigWithoutMigrateWith(app: &AppState, ctx: &Ctx, objAPI: &dyn ObjectLayer) -> Result<config::Config> {
+    let auth = AuthCtx::new(&app.iam, &app.cfg);
     // Construct path to config.json for the given bucket.
     let configFile = pathx::join(&[sysConfigPrefix, sysConfigFile]);
 
@@ -44,7 +57,7 @@ pub async fn readConfigWithoutMigrate(ctx: &Ctx, objAPI: &dyn ObjectLayer) -> Re
             // Initialize server config.
             let srvCfg = newServerConfig();
 
-            return match saveServerConfig(ctx, objAPI, &srvCfg).await {
+            return match saveServerConfigWith(&auth.cfg, ctx, objAPI, &srvCfg).await {
                 Ok(()) => Ok(srvCfg),
                 Err(e) => Err(e),
             };
@@ -57,7 +70,7 @@ pub async fn readConfigWithoutMigrate(ctx: &Ctx, objAPI: &dyn ObjectLayer) -> Re
     let mut cfg = serverConfigV33::default();
     for cfgFile in configFiles.iter() {
         err = None;
-        if let Err(e) = Load(cfgFile, &mut cfg) {
+        if let Err(e) = LoadWith(&auth.cfg, cfgFile, &mut cfg) {
             if !osIsNotExist(&e) && !osIsPermission(&e) {
                 return Err(e);
             }
@@ -84,9 +97,9 @@ pub async fn readConfigWithoutMigrate(ctx: &Ctx, objAPI: &dyn ObjectLayer) -> Re
             }
         };
 
-        data = decryptData(ctx, &data, &configFile).await?;
+        data = decryptDataWith(&auth, ctx, &data, &configFile).await?;
 
-        match readServerConfig(&GlobalContext, objAPI, &data).await {
+        match readServerConfigWith(app, &GlobalContext, objAPI, &data).await {
             Ok(newCfg) => return Ok(newCfg),
             Err(_) => {}
         }
@@ -108,10 +121,10 @@ pub async fn readConfigWithoutMigrate(ctx: &Ctx, objAPI: &dyn ObjectLayer) -> Re
         }
     }
 
-    if !app().iam.cred_via_env.load(Ordering::SeqCst) && cfg.Credential.IsValid() {
+    if !auth.iam.cred_via_env.load(Ordering::SeqCst) && cfg.Credential.IsValid() {
         // Preserve older credential if we do not have
         // root credentials set via environment variable.
-        *app().iam.active_cred.write() = cfg.Credential.clone();
+        *auth.iam.active_cred.write() = cfg.Credential.clone();
     }
 
     // Init compression config. For future migration, Compression config needs to be copied over from previous version.

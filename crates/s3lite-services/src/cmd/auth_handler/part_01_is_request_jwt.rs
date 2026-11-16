@@ -387,12 +387,18 @@ pub async fn checkRequestAuthType(ctx: &Ctx, r: &mut http::Request, action: poli
 }
 
 pub async fn checkRequestAuthTypeWithRequestTags(ctx: &Ctx, r: &mut http::Request, action: policy::Action, bucketName: &str, objectName: &str, requestTags: Option<&str>) -> APIErrorCode {
-    logger::GetReqInfo(ctx).unwrap().set_bucket_name(bucketName.to_string());
-    logger::GetReqInfo(ctx).unwrap().set_object_name(objectName.to_string());
+    let target = ObjRef { bucket: bucketName, object: objectName };
+    checkRequestAuthTypeWithRequestTagsWith(&AuthCtx::global(), ctx, r, action, (target, requestTags)).await
+}
 
-    let s3Err = authenticateRequest(ctx, r, action).await;
+pub async fn checkRequestAuthTypeWithRequestTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &mut http::Request, action: policy::Action, what: (ObjRef<'_>, Option<&str>)) -> APIErrorCode {
+    let (target, requestTags) = what;
+    logger::GetReqInfo(ctx).unwrap().set_bucket_name(target.bucket.to_string());
+    logger::GetReqInfo(ctx).unwrap().set_object_name(target.object.to_string());
+
+    let s3Err = authenticateRequestWith(auth, ctx, r, action).await;
     if s3Err != ErrNone {
         return s3Err;
     }
-    authorizeRequestWithTags(ctx, r, action, "", requestTags).await
+    authorizeRequestWithTagsWith(auth, ctx, r, action, TagCtx { existing: "", request: requestTags }).await
 }

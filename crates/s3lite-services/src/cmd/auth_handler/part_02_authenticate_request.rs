@@ -142,7 +142,7 @@ pub fn actionUsesObjectVersion(action: policy::Action) -> bool {
 }
 
 pub async fn authorizeRequestWithExistingTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &http::Request, action: policy::Action, existingTags: &str) -> APIErrorCode {
-    authorizeRequestWithTags(ctx, r, action, existingTags, None).await
+    authorizeRequestWithTagsWith(auth, ctx, r, action, TagCtx { existing: existingTags, request: None }).await
 }
 
 pub async fn authorizeRequestWithExistingTags(ctx: &Ctx, r: &http::Request, action: policy::Action, existingTags: &str) -> APIErrorCode {
@@ -150,6 +150,11 @@ pub async fn authorizeRequestWithExistingTags(ctx: &Ctx, r: &http::Request, acti
 }
 
 pub async fn authorizeRequestWithTags(ctx: &Ctx, r: &http::Request, action: policy::Action, existingTags: &str, requestTags: Option<&str>) -> APIErrorCode {
+    authorizeRequestWithTagsWith(&AuthCtx::global(), ctx, r, action, TagCtx { existing: existingTags, request: requestTags }).await
+}
+
+pub async fn authorizeRequestWithTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &http::Request, action: policy::Action, tags: TagCtx<'_>) -> APIErrorCode {
+    let TagCtx { existing: existingTags, request: requestTags } = tags;
     let reqInfo = logger::GetReqInfo(ctx);
     if reqInfo.is_none() {
         return ErrAccessDenied;
@@ -212,7 +217,7 @@ pub async fn authorizeRequestWithTags(ctx: &Ctx, r: &http::Request, action: poli
 
         return ErrAccessDenied;
     }
-    if app().iam.iam_sys.IsAllowed(policy::Args {
+    if auth.iam.iam_sys.IsAllowed(policy::Args {
         AccountName: cred.AccessKey.clone(),
         Groups: cred.Groups.clone(),
         Action: action,
@@ -230,7 +235,7 @@ pub async fn authorizeRequestWithTags(ctx: &Ctx, r: &http::Request, action: poli
     if action == policy::ListBucketVersionsAction {
         // In AWS S3 s3:ListBucket permission is same as s3:ListBucketVersions permission
         // verify as a fallback.
-        if app().iam.iam_sys.IsAllowed(policy::Args {
+        if auth.iam.iam_sys.IsAllowed(policy::Args {
             AccountName: cred.AccessKey.clone(),
             Groups: cred.Groups.clone(),
             Action: policy::ListBucketAction,

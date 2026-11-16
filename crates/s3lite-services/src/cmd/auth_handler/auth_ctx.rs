@@ -25,3 +25,17 @@ impl AuthCtx<'static> {
         AuthCtx { iam: &a.iam, cfg: &a.cfg }
     }
 }
+
+/// The tag conditions of one authorization: the tags of the existing object and the tags carried by the request.
+#[derive(Clone, Copy, Default)]
+pub struct TagCtx<'a> {
+    pub existing: &'a str,
+    pub request: Option<&'a str>,
+}
+
+/// A bucket and an object name (one value instead of two arguments).
+#[derive(Clone, Copy)]
+pub struct ObjRef<'a> {
+    pub bucket: &'a str,
+    pub object: &'a str,
+}

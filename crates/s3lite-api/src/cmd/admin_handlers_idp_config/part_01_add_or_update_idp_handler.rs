@@ -105,7 +105,7 @@ pub async fn addOrUpdateIDPHandler(h: &adminAPIHandlers, ctx: &Ctx, w: &mut dyn 
         cfgData = format!("{}{}{}{}", subSys, tgtSuffix, config::KvSpaceSeparator, String::from_utf8_lossy(&reqBytes));
     }
 
-    let mut cfg = match readServerConfig(ctx, &*objectAPI, &[]).await {
+    let mut cfg = match readServerConfigWith(h.app, ctx, &*objectAPI, &[]).await {
         Ok(c) => c,
         Err(err) => {
             writeErrorResponseJSON(ctx, w, toAdminAPIErr(ctx, err), &r.URL);
@@ -141,13 +141,13 @@ pub async fn addOrUpdateIDPHandler(h: &adminAPIHandlers, ctx: &Ctx, w: &mut dyn 
     }
 
     // Update the actual server config on disk.
-    if let Err(err) = saveServerConfig(ctx, &*objectAPI, &cfg).await {
+    if let Err(err) = saveServerConfigWith(&h.app.cfg, ctx, &*objectAPI, &cfg).await {
         writeErrorResponseJSON(ctx, w, toAdminAPIErr(ctx, err), &r.URL);
         return;
     }
 
     // Write to the config input KV to history.
-    if let Err(err) = saveServerConfigHistory(ctx, &*objectAPI, cfgData.as_bytes().to_vec()).await {
+    if let Err(err) = saveServerConfigHistoryWith(&h.app.cfg, ctx, &*objectAPI, cfgData.as_bytes().to_vec()).await {
         writeErrorResponseJSON(ctx, w, toAdminAPIErr(ctx, err), &r.URL);
         return;
     }

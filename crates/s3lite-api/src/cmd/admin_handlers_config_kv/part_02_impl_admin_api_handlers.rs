@@ -139,7 +139,7 @@ impl adminAPIHandlers {
             }
         };
 
-        let mut cfg = match readServerConfig(&ctx, &*objectAPI, &[]).await {
+        let mut cfg = match readServerConfigWith(self.app, &ctx, &*objectAPI, &[]).await {
             Ok(c) => c,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
@@ -157,7 +157,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        if let Err(err) = saveServerConfig(&ctx, &*objectAPI, &cfg).await {
+        if let Err(err) = saveServerConfigWith(&self.app.cfg, &ctx, &*objectAPI, &cfg).await {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
             return;
         }
@@ -283,13 +283,13 @@ impl adminAPIHandlers {
         }
 
         // Update the actual server config on disk.
-        if let Err(err) = saveServerConfig(&ctx, &*objectAPI, &cfg).await {
+        if let Err(err) = saveServerConfigWith(&self.app.cfg, &ctx, &*objectAPI, &cfg).await {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
             return;
         }
 
         // Write to the config input KV to history.
-        if let Err(err) = saveServerConfigHistory(&ctx, &*objectAPI, kvBytes.clone()).await {
+        if let Err(err) = saveServerConfigHistoryWith(&self.app.cfg, &ctx, &*objectAPI, kvBytes.clone()).await {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
             return;
         }

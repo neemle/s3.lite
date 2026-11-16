@@ -145,6 +145,11 @@ impl IAMSys {
 }
 
 pub async fn isActionExplicitlyDenied(ctx: &Ctx, r: &Request, action: policy::Action, existingTags: &str, requestTags: Option<&str>) -> bool {
+    isActionExplicitlyDeniedWith(&AuthCtx::global(), ctx, r, action, TagCtx { existing: existingTags, request: requestTags }).await
+}
+
+pub async fn isActionExplicitlyDeniedWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Request, action: policy::Action, tags: TagCtx<'_>) -> bool {
+    let TagCtx { existing: existingTags, request: requestTags } = tags;
     let reqInfo = logger::GetReqInfo(ctx);
     if reqInfo.is_none() {
         return true;
@@ -196,8 +201,8 @@ pub async fn isActionExplicitlyDenied(ctx: &Ctx, r: &Request, action: policy::Ac
     }
 
     let values = buildValues("", &cred);
-    if newGlobalAuthZPluginFn().is_some() {
-        return !app().iam.iam_sys.IsAllowed(policy::Args {
+    if auth.iam.authz_plugin().is_some() {
+        return !auth.iam.iam_sys.IsAllowed(policy::Args {
             AccountName: cred.AccessKey.clone(),
             Groups: cred.Groups.clone(),
             Action: action,
@@ -210,7 +215,7 @@ pub async fn isActionExplicitlyDenied(ctx: &Ctx, r: &Request, action: policy::Ac
             ..Default::default()
         }).await;
     }
-    if !app().iam.iam_sys.Initialized() {
+    if !auth.iam.iam_sys.Initialized() {
         return false;
     }
     let args = policy::Args {
@@ -225,7 +230,7 @@ pub async fn isActionExplicitlyDenied(ctx: &Ctx, r: &Request, action: policy::Ac
         DenyOnly: true,
         ..Default::default()
     };
-    for policies in app().iam.iam_sys.policySetsForExplicitDeny(&cred).await {
+    for policies in auth.iam.iam_sys.policySetsForExplicitDeny(&cred).await {
         if policies.len() == 0 {
             continue;
         }
@@ -238,6 +243,12 @@ pub async fn isActionExplicitlyDenied(ctx: &Ctx, r: &Request, action: policy::Ac
 }
 
 pub async fn authorizeVersionedRequestWithTags(ctx: &Ctx, r: &Request, baseAction: policy::Action, versionID: &str, existingTags: &str, requestTags: Option<&str>) -> APIErrorCode {
+    let tags = TagCtx { existing: existingTags, request: requestTags };
+    authorizeVersionedRequestWithTagsWith(&AuthCtx::global(), ctx, r, (baseAction, versionID), tags).await
+}
+
+pub async fn authorizeVersionedRequestWithTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Request, what: (policy::Action, &str), tags: TagCtx<'_>) -> APIErrorCode {
+    let (baseAction, versionID) = what;
     let reqInfo = logger::GetReqInfo(ctx);
     if reqInfo.is_none() {
         return ErrAccessDenied;
@@ -249,14 +260,14 @@ pub async fn authorizeVersionedRequestWithTags(ctx: &Ctx, r: &Request, baseActio
 
     let (verAction, ok) = objectVersionAction(baseAction, versionID);
     if ok {
-        if authorizeRequestWithTags(ctx, r, verAction, existingTags, requestTags).await == ErrNone {
+        if authorizeRequestWithTagsWith(auth, ctx, r, verAction, tags).await == ErrNone {
             return ErrNone;
         }
-        if isActionExplicitlyDenied(ctx, r, verAction, existingTags, requestTags).await {
+        if isActionExplicitlyDeniedWith(auth, ctx, r, verAction, tags).await {
             return ErrAccessDenied;
         }
     }
-    authorizeRequestWithTags(ctx, r, baseAction, existingTags, requestTags).await
+    authorizeRequestWithTagsWith(auth, ctx, r, baseAction, tags).await
 }
 
 pub async fn authorizeVersionedRequestWithExistingTags(ctx: &Ctx, r: &Request, baseAction: policy::Action, versionID: &str, existingTags: &str) -> APIErrorCode {
@@ -307,6 +318,11 @@ pub async fn authorizeVersionedRequestWithTagCandidates(ctx: &Ctx, r: &Request, 
 // grant capable of allowing action on bucket/object once condition values
 // (such as copied source tags on CopyObject) are resolved.
 pub async fn canPotentiallyAllowAction(ctx: &Ctx, r: &Request, action: policy::Action, bucket: &str, object: &str) -> bool {
+    canPotentiallyAllowActionWith(&AuthCtx::global(), ctx, r, action, ObjRef { bucket, object }).await
+}
+
+pub async fn canPotentiallyAllowActionWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Request, action: policy::Action, target: ObjRef<'_>) -> bool {
+    let ObjRef { bucket, object } = target;
     let reqInfo = logger::GetReqInfo(ctx);
     if reqInfo.is_none() {
         return false;
@@ -319,7 +335,7 @@ pub async fn canPotentiallyAllowAction(ctx: &Ctx, r: &Request, action: policy::A
         reqInfo.set_bucket_name(bucket.to_string());
         reqInfo.set_object_name(object.to_string());
         reqInfo.set_version_id(String::new());
-        let res = authorizeRequestWithTags(ctx, r, action, "", Some(&emptyTags)).await;
+        let res = authorizeRequestWithTagsWith(auth, ctx, r, action, TagCtx { existing: "", request: Some(&emptyTags) }).await;
         reqInfo.set_bucket_name(prev.0);
         reqInfo.set_object_name(prev.1);
         reqInfo.set_version_id(prev.2);
@@ -350,11 +366,11 @@ pub async fn canPotentiallyAllowAction(ctx: &Ctx, r: &Request, action: policy::A
         }
         return false;
     }
-    if newGlobalAuthZPluginFn().is_some() || !app().iam.iam_sys.Initialized() {
+    if auth.iam.authz_plugin().is_some() || !auth.iam.iam_sys.Initialized() {
         return true;
     }
     let values = getConditionValues(r, "", &cred);
-    for policies in app().iam.iam_sys.policySetsForExplicitDeny(&cred).await {
+    for policies in auth.iam.iam_sys.policySetsForExplicitDeny(&cred).await {
         let mut setAllows = false;
         for p in policies.iter() {
             for st in p.Statements.iter() {
@@ -384,7 +400,7 @@ pub async fn canPotentiallyAllowAction(ctx: &Ctx, r: &Request, action: policy::A
         if policies.len() > 0 && !setAllows {
             return false;
         }
-        if policies.len() == 0 && cred.ParentUser != app().iam.active_cred.read().AccessKey && cred.AccessKey != app().iam.active_cred.read().AccessKey {
+        if policies.len() == 0 && cred.ParentUser != auth.iam.active_cred.read().AccessKey && cred.AccessKey != auth.iam.active_cred.read().AccessKey {
             return false;
         }
     }

@@ -65,7 +65,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        let mut cfg = match readServerConfig(&ctx, &*objectAPI, &[]).await {
+        let mut cfg = match readServerConfigWith(self.app, &ctx, &*objectAPI, &[]).await {
             Ok(c) => c,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
@@ -87,7 +87,7 @@ impl adminAPIHandlers {
         // target of logger webhook configuration also should be deleted
         let loggerWebhookProxyDeleted = setLoggerWebhookSubnetProxy(&subSys, &mut cfg);
 
-        if let Err(err) = saveServerConfig(&ctx, &*objectAPI, &cfg).await {
+        if let Err(err) = saveServerConfigWith(&self.app.cfg, &ctx, &*objectAPI, &cfg).await {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
             return;
         }
@@ -189,7 +189,7 @@ impl adminAPIHandlers {
             }
         };
 
-        let result = match setConfigKV(&self.app.cfg, &ctx, &*objectAPI, &kvBytes).await {
+        let result = match setConfigKV(self.app, &ctx, &*objectAPI, &kvBytes).await {
             Ok(result) => result,
             Err(err) => {
                 if s3lite_errkit::find::<_, badConfigErr>(&err).is_some() {
@@ -214,10 +214,10 @@ impl adminAPIHandlers {
     }
 }
 
-pub async fn setConfigKV(cfg: &ConfigState, ctx: &Ctx, objectAPI: &dyn ObjectLayer, kvBytes: &[u8]) -> Result<setConfigResult> {
+pub async fn setConfigKV(app: &AppState, ctx: &Ctx, objectAPI: &dyn ObjectLayer, kvBytes: &[u8]) -> Result<setConfigResult> {
     let mut ctx = ctx.clone();
     let mut result = setConfigResult::default();
-    result.Cfg = readServerConfig(&ctx, objectAPI, &[]).await?;
+    result.Cfg = readServerConfigWith(app, &ctx, objectAPI, &[]).await?;
 
     result.Dynamic = result.Cfg.ReadConfig(&mut std::io::Cursor::new(kvBytes))?;
 
@@ -229,7 +229,7 @@ pub async fn setConfigKV(cfg: &ConfigState, ctx: &Ctx, objectAPI: &dyn ObjectLay
 
     let tgts = config::ParseConfigTargetID(&mut std::io::Cursor::new(kvBytes))?;
     ctx = ctx.with_value(config::TargetsFromConfig(tgts));
-    if let Err(verr) = validateConfig(cfg, &ctx, &result.Cfg, &result.SubSys).await {
+    if let Err(verr) = validateConfig(&app.cfg, &ctx, &result.Cfg, &result.SubSys).await {
         return Err(anyhow::Error::new(badConfigErr { Err: verr }));
     }
 
@@ -238,9 +238,9 @@ pub async fn setConfigKV(cfg: &ConfigState, ctx: &Ctx, objectAPI: &dyn ObjectLay
     result.LoggerWebhookCfgUpdated = setLoggerWebhookSubnetProxy(&result.SubSys, &mut result.Cfg);
 
     // Update the actual server config on disk.
-    saveServerConfig(&ctx, objectAPI, &result.Cfg).await?;
+    saveServerConfigWith(&app.cfg, &ctx, objectAPI, &result.Cfg).await?;
 
     // Write the config input KV to history.
-    saveServerConfigHistory(&ctx, objectAPI, kvBytes.to_vec()).await?;
+    saveServerConfigHistoryWith(&app.cfg, &ctx, objectAPI, kvBytes.to_vec()).await?;
     Ok(result)
 }

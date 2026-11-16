@@ -189,9 +189,27 @@ pub async fn rotateKey(ctx: &Ctx, oldKey: &[u8], newKeyID: &str, newKey: &[u8], 
     rotateKeyWithTarget(&s3lite_ctx::Ctx::from(ctx), oldKey, kind, newKeyID, newKey, bucket, object, metadata, cryptoCtx, replaceContext).await
 }
 
+/// What `rotateKeyWithTargetWith` rotates the object key to (one value instead of eight arguments).
+pub struct KeyRotation<'a> {
+    pub oldKey: &'a [u8],
+    pub targetKind: Option<&'static dyn crypto::Type>,
+    pub newKeyID: &'a str,
+    pub newKey: &'a [u8],
+    pub bucket: &'a str,
+    pub object: &'a str,
+    pub cryptoCtx: kms::Context,
+    pub replaceContext: bool,
+}
+
 pub async fn rotateKeyWithTarget(ctx: &Ctx, oldKey: &[u8], targetKind: Option<&'static dyn crypto::Type>, newKeyID: &str, newKey: &[u8], bucket: &str, object: &str, metadata: &mut HashMap<String, String>, cryptoCtx: kms::Context, replaceContext: bool) -> Result<()> {
+    let rot = KeyRotation { oldKey, targetKind, newKeyID, newKey, bucket, object, cryptoCtx, replaceContext };
+    rotateKeyWithTargetWith(&app().cfg, ctx, rot, metadata).await
+}
+
+pub async fn rotateKeyWithTargetWith(cfg: &ConfigState, ctx: &Ctx, rot: KeyRotation<'_>, metadata: &mut HashMap<String, String>) -> Result<()> {
         let ctx__c = ctx.clone();
         let ctx: &tokio_util::sync::CancellationToken = &ctx__c.to_token();
+    let KeyRotation { oldKey, targetKind, newKeyID, newKey, bucket, object, cryptoCtx, replaceContext } = rot;
     let mut cryptoCtx = cryptoCtx;
     let mut targetKind = targetKind;
     let (kind, _) = crypto::IsEncrypted(metadata);
@@ -200,11 +218,11 @@ pub async fn rotateKeyWithTarget(ctx: &Ctx, oldKey: &[u8], targetKind: Option<&'
     }
     let mut objectKey = crypto::ObjectKey([0u8; 32]);
     if kindIs(kind, &crypto::S3) {
-        if app().cfg.kms.is_none() {
+        if cfg.kms.is_none() {
             return Err(anyhow::Error::new(EncryptionError::KMSNotConfigured));
         }
         let (keyID, kmsKey, sealedKey) = crypto::S3.ParseMetadata(metadata)?;
-        let unsealKey = app().cfg.kms
+        let unsealKey = cfg.kms
             .as_ref()
             .unwrap()
             .Decrypt(
@@ -218,10 +236,10 @@ pub async fn rotateKeyWithTarget(ctx: &Ctx, oldKey: &[u8], targetKind: Option<&'
             .await?;
         objectKey.Unseal(&unsealKey, &sealedKey, &crypto::S3.String(), bucket, object)?;
     } else if kindIs(kind, &crypto::S3KMS) {
-        if app().cfg.kms.is_none() {
+        if cfg.kms.is_none() {
             return Err(anyhow::Error::new(EncryptionError::KMSNotConfigured));
         }
-        objectKey = crypto::S3KMS.UnsealObjectKey(app().cfg.kms.as_ref().as_deref(), metadata, bucket, object).await?;
+        objectKey = crypto::S3KMS.UnsealObjectKey(cfg.kms.as_ref().as_deref(), metadata, bucket, object).await?;
         if kindIs(targetKind, &crypto::S3KMS) && !replaceContext && cryptoCtx.len() == 0 {
             let (_, _, _, c) = crypto::S3KMS.ParseMetadata(metadata)?;
             cryptoCtx = c.unwrap_or_default();
@@ -247,12 +265,12 @@ pub async fn rotateKeyWithTarget(ctx: &Ctx, oldKey: &[u8], targetKind: Option<&'
     }
 
     if kindIs(targetKind, &crypto::S3) {
-        let genKey = app().cfg.kms
+        let genKey = cfg.kms
             .as_ref()
             .unwrap()
             .GenerateKey(
                 &mut kms::GenerateKeyRequest {
-                    Name: app().cfg.kms.as_ref().unwrap().DefaultKey.clone(),
+                    Name: cfg.kms.as_ref().unwrap().DefaultKey.clone(),
                     AssociatedData: kms::Context::from([(bucket.to_string(), pathx::join(&[bucket, object]))]),
                     ..Default::default()
                 },
@@ -277,7 +295,7 @@ pub async fn rotateKeyWithTarget(ctx: &Ctx, oldKey: &[u8], targetKind: Option<&'
         if !kmsCtx.contains_key(bucket) {
             kmsCtx.insert(bucket.to_string(), pathx::join(&[bucket, object]));
         }
-        let genKey = match app().cfg.kms
+        let genKey = match cfg.kms
             .as_ref()
             .unwrap()
             .GenerateKey(

@@ -37,17 +37,21 @@ use super::*;
 /// from env if found and valid
 /// data is optional. If nil it will be loaded from backend.
 pub async fn loadConfig(objAPI: &dyn ObjectLayer, data: &[u8]) -> Result<()> {
+    loadConfigWith(app(), objAPI, data).await
+}
+
+pub async fn loadConfigWith(app: &AppState, objAPI: &dyn ObjectLayer, data: &[u8]) -> Result<()> {
     bootstrapTraceMsg("load the configuration");
-    let mut srvCfg = readServerConfig(&GlobalContext, objAPI, data).await?;
+    let mut srvCfg = readServerConfigWith(app, &GlobalContext, objAPI, data).await?;
 
     bootstrapTraceMsg("lookup the configuration");
     // Override any values from ENVs.
-    lookupConfigs(&mut srvCfg, Some(objAPI)).await;
+    ConfigApplier::new(app).lookupConfigs(&mut srvCfg, Some(objAPI)).await;
 
     // hold the mutex lock before a new config is assigned.
     {
-        let _g = app().cfg.server_config_mu.write();
-        *app().cfg.server_config.write() = Some(srvCfg);
+        let _g = app.cfg.server_config_mu.write();
+        *app.cfg.server_config.write() = Some(srvCfg);
     }
 
     Ok(())

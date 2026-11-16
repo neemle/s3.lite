@@ -171,16 +171,24 @@ pub fn newServerConfig() -> config::Config {
 /// newSrvConfig - initialize a new server config, saves env parameters if
 /// found, otherwise use default parameters
 pub async fn newSrvConfig(objAPI: &dyn ObjectLayer) -> Result<()> {
+    newSrvConfigWith(app(), objAPI).await
+}
+
+pub async fn newSrvConfigWith(app: &AppState, objAPI: &dyn ObjectLayer) -> Result<()> {
     // Initialize server config.
     let srvCfg = newServerConfig();
 
     // hold the mutex lock before a new config is assigned.
-    ConfigApplier::global().setServerConfig(srvCfg.clone());
+    ConfigApplier::new(app).setServerConfig(srvCfg.clone());
 
     // Save config into file.
-    saveServerConfig(&GlobalContext, objAPI, &srvCfg).await
+    saveServerConfigWith(&app.cfg, &GlobalContext, objAPI, &srvCfg).await
 }
 
 pub async fn getValidConfig(objAPI: &dyn ObjectLayer) -> Result<config::Config> {
-    readServerConfig(&GlobalContext, objAPI, &[]).await
+    getValidConfigWith(app(), objAPI).await
+}
+
+pub async fn getValidConfigWith(app: &AppState, objAPI: &dyn ObjectLayer) -> Result<config::Config> {
+    readServerConfigWith(app, &GlobalContext, objAPI, &[]).await
 }

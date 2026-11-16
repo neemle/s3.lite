@@ -307,7 +307,7 @@ pub fn fetchHealthInfo(app: &'static AppState, healthCtx: Ctx, objectAPI: Arc<dy
 
         // getAndWriteSrvConfig
         if query.Get("minioconfig") == "true" {
-            match readServerConfig(&healthCtx, &*objectAPI, &[]).await {
+            match readServerConfigWith(app, &healthCtx, &*objectAPI, &[]).await {
                 Err(err) => {
                     healthInfo.Srv.Config = madmin::SrvConfig {
                         Error: err.to_string(),

@@ -21,13 +21,28 @@ use crate::internal::kms;
 use crate::internal::logger;
 use super::*;
 
+/// What `newEncryptMetadataWith` seals a new object key for (one value instead of six arguments).
+pub struct SealRequest<'a> {
+    pub kind: Option<&'static dyn crypto::Type>,
+    pub keyID: &'a str,
+    pub key: &'a [u8],
+    pub bucket: &'a str,
+    pub object: &'a str,
+    pub cryptoCtx: kms::Context,
+}
+
 pub async fn newEncryptMetadata(ctx: &CancellationToken, kind: Option<&'static dyn crypto::Type>, keyID: &str, key: &[u8], bucket: &str, object: &str, metadata: &mut HashMap<String, String>, cryptoCtx: kms::Context) -> Result<crypto::ObjectKey> {
+    newEncryptMetadataWith(&app().cfg, SealRequest { kind, keyID, key, bucket, object, cryptoCtx }, metadata).await
+}
+
+pub async fn newEncryptMetadataWith(cfg: &ConfigState, req: SealRequest<'_>, metadata: &mut HashMap<String, String>) -> Result<crypto::ObjectKey> {
+    let SealRequest { kind, keyID, key, bucket, object, cryptoCtx } = req;
     let sealedKey: crypto::SealedKey;
     if kindIs(kind, &crypto::S3) {
-        if app().cfg.kms.is_none() {
+        if cfg.kms.is_none() {
             return Err(anyhow::Error::new(EncryptionError::KMSNotConfigured));
         }
-        let key = app().cfg.kms
+        let key = cfg.kms
             .as_ref()
             .unwrap()
             .GenerateKey(
@@ -43,7 +58,7 @@ pub async fn newEncryptMetadata(ctx: &CancellationToken, kind: Option<&'static d
         *metadata = crypto::S3.CreateMetadata(Some(std::mem::take(metadata)), &key.KeyID, &key.Ciphertext, &sealedKey);
         Ok(objectKey)
     } else if kindIs(kind, &crypto::S3KMS) {
-        if app().cfg.kms.is_none() {
+        if cfg.kms.is_none() {
             return Err(anyhow::Error::new(EncryptionError::KMSNotConfigured));
         }
 
@@ -58,7 +73,7 @@ pub async fn newEncryptMetadata(ctx: &CancellationToken, kind: Option<&'static d
         if !kmsCtx.contains_key(bucket) {
             kmsCtx.insert(bucket.to_string(), pathx::join(&[bucket, object]));
         }
-        let key = match app().cfg.kms
+        let key = match cfg.kms
             .as_ref()
             .unwrap()
             .GenerateKey(
@@ -149,18 +164,22 @@ pub async fn EncryptRequest(content: Box<dyn Read + Send>, r: &Request, bucket: 
 }
 
 pub async fn decryptObjectMeta(key: &[u8], bucket: &str, object: &str, metadata: &HashMap<String, String>) -> Result<Vec<u8>> {
+    decryptObjectMetaWith(&app().cfg, key, bucket, object, metadata).await
+}
+
+pub async fn decryptObjectMetaWith(cfg: &ConfigState, key: &[u8], bucket: &str, object: &str, metadata: &HashMap<String, String>) -> Result<Vec<u8>> {
     let (kind, _) = crypto::IsEncrypted(metadata);
     if kindIs(kind, &crypto::S3) {
-        if app().cfg.kms.is_none() {
+        if cfg.kms.is_none() {
             return Err(anyhow::Error::new(EncryptionError::KMSNotConfigured));
         }
-        let objectKey = crypto::S3.UnsealObjectKey(app().cfg.kms.as_ref().as_deref(), metadata, bucket, object).await?;
+        let objectKey = crypto::S3.UnsealObjectKey(cfg.kms.as_ref().as_deref(), metadata, bucket, object).await?;
         Ok(objectKey.0[..].to_vec())
     } else if kindIs(kind, &crypto::S3KMS) {
-        if app().cfg.kms.is_none() {
+        if cfg.kms.is_none() {
             return Err(anyhow::Error::new(EncryptionError::KMSNotConfigured));
         }
-        let objectKey = crypto::S3KMS.UnsealObjectKey(app().cfg.kms.as_ref().as_deref(), metadata, bucket, object).await?;
+        let objectKey = crypto::S3KMS.UnsealObjectKey(cfg.kms.as_ref().as_deref(), metadata, bucket, object).await?;
         Ok(objectKey.0[..].to_vec())
     } else if kindIs(kind, &crypto::SSEC) {
         let sealedKey = crypto::SSEC.ParseMetadata(metadata)?;

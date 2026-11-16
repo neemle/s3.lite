@@ -44,10 +44,10 @@ fn wire_cluster_systems(app: App, ctx: &Ctx) {
     *app.repl.bucket_monitor.write() = Some(bandwidth::NewMonitor(ctx.to_token().clone(), totalNodeCount() as u64));
 
     // Create a new config system.
-    *app.cfg.config_sys.write() = Some(Arc::new(NewConfigSys()));
+    *app.cfg.config_sys.write() = Some(Arc::new(NewConfigSysWith(app)));
 
     // Create new IAM system.
-    *app.iam.iam_sys.write() = Some(Arc::new(NewIAMSys()));
+    *app.iam.iam_sys.write() = Some(Arc::new(NewIAMSysWith(AuthCtx::new(&app.iam, &app.cfg))));
 }
 
 /// Policy, lifecycle, encryption, object lock, quota and versioning subsystems.
