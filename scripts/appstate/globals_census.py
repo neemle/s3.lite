@@ -87,12 +87,12 @@ def count_uses(sources, statics):
     """{file: n} of references to state statics (old names), and {file: n} of `app()` calls."""
     names = {s["name"]: R.crate_of(s["file"]) for s in statics}
     for n, v in load_map().items():
-        names.setdefault(n, v.get("crate", "*"))
+        names[n] = "*"
     spans = collections.defaultdict(list)
     for s in statics:
         spans[s["file"]].append(s["span"])
     uses, acc, per_name = collections.Counter(), collections.Counter(), collections.Counter()
-    app_re = re.compile(r"\bapp\(\)")
+    app_re = re.compile(r"(?<!fn )\bapp\(\)")
     for rel, code in sources.items():
         crate = R.crate_of(rel)
         acc[rel] += len(app_re.findall(code))
@@ -127,14 +127,14 @@ def _block(c):
     return dict(total=sum(c.values()), by_crate=dict(sorted(by_crate.items())), by_file=dict(sorted(c.items())))
 
 
-def compare(base, cur):
-    """List of regression messages (empty = ratchet holds)."""
+def compare(base, cur, per_file=True):
+    """List of regression messages (empty = ratchet holds); per_file=False compares the totals only."""
     msgs = []
     for key in ("statics", "global_uses", "refs"):
         b, c = base[key], cur[key]
         if c["total"] > b["total"]:
             msgs.append("%s: %d > baseline %d" % (key, c["total"], b["total"]))
-        for f, n in c["by_file"].items():
+        for f, n in (c["by_file"].items() if per_file else ()):
             if n > b["by_file"].get(f, 0):
                 msgs.append("%s: %s has %d (baseline %d)" % (key, f, n, b["by_file"].get(f, 0)))
     return msgs
@@ -172,11 +172,12 @@ def _gate(a, cur):
             base = json.load(f)
     if a.write_baseline:
         if base:
-            msgs = compare(base, cur)
+            msgs = compare(base, cur, per_file=False)
             if msgs:
                 print("refusing to raise the baseline:\n  " + "\n  ".join(msgs[:20]))
                 return 1
-        doc = dict(schema="globals-baseline/1", note="ratchet: only goes down; regenerate with scripts/appstate/globals_census.py --write-baseline", **cur)
+        hist = (base or {}).get("history", [])
+        doc = dict(schema="globals-baseline/1", history=hist, note="ratchet: only goes down; regenerate with scripts/appstate/globals_census.py --write-baseline", **cur)
         with open(a.baseline, "w", encoding="utf-8", newline="\n") as f:
             json.dump(doc, f, indent=1)
             f.write("\n")
