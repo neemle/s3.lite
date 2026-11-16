@@ -119,7 +119,7 @@ impl objectAPIHandlers {
             }
         };
 
-        if let Err(err) = DecryptETags(&ctx.to_token(), app().cfg.kms.as_ref().as_deref(), &mut listObjectVersionsInfo.Objects).await {
+        if let Err(err) = DecryptETags(&ctx.to_token(), self.app.cfg.kms.as_ref().as_deref(), &mut listObjectVersionsInfo.Objects).await {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }
@@ -223,7 +223,7 @@ impl objectAPIHandlers {
             }
         };
 
-        if let Err(err) = DecryptETags(&ctx.to_token(), app().cfg.kms.as_ref().as_deref(), &mut listObjectsV2Info.Objects).await {
+        if let Err(err) = DecryptETags(&ctx.to_token(), self.app.cfg.kms.as_ref().as_deref(), &mut listObjectsV2Info.Objects).await {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }
@@ -289,7 +289,7 @@ impl objectAPIHandlers {
             }
         };
 
-        if let Err(err) = DecryptETags(&ctx.to_token(), app().cfg.kms.as_ref().as_deref(), &mut listObjectsInfo.Objects).await {
+        if let Err(err) = DecryptETags(&ctx.to_token(), self.app.cfg.kms.as_ref().as_deref(), &mut listObjectsInfo.Objects).await {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }

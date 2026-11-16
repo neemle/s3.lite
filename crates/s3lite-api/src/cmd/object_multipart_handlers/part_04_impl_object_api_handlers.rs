@@ -159,7 +159,7 @@ impl objectAPIHandlers {
                 return;
             }
         } else if rAuthType == authTypePresigned || rAuthType == authTypeSigned {
-            s3Error = reqSignatureV4Verify(r, &app().cfg.site.read().Region(), serviceS3).await;
+            s3Error = reqSignatureV4Verify(r, &self.app.cfg.site.read().Region(), serviceS3).await;
             if s3Error != ErrNone {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
                 return;
@@ -252,7 +252,7 @@ impl objectAPIHandlers {
         let mut forceMD5: Vec<u8> = Vec::new();
         // Optimization: If SSE-KMS and SSE-C did not request Content-Md5. Use uuid as etag. Optionally enable this also
         // for server that is started with `--no-compat`.
-        if !etag::ContentMD5Requested(&r.Header) && (crypto::S3KMS.IsEncrypted(&mi.UserDefined) || crypto::SSEC.IsRequested(&r.Header) || !app().rt.server_ctxt.read().StrictS3Compat) {
+        if !etag::ContentMD5Requested(&r.Header) && (crypto::S3KMS.IsEncrypted(&mi.UserDefined) || crypto::SSEC.IsRequested(&r.Header) || !self.app.rt.server_ctxt.read().StrictS3Compat) {
             forceMD5 = mustGetUUIDBytes();
         }
 

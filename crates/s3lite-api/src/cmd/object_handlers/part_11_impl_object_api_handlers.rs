@@ -63,7 +63,7 @@ impl objectAPIHandlers {
 
         // getObjectInfo := objectAPI.GetObjectInfo
 
-        let rcfg = app().buckets.bucket_object_lock_sys.Get(&bucket).await.unwrap_or_default();
+        let rcfg = self.app.buckets.bucket_object_lock_sys.Get(&bucket).await.unwrap_or_default();
         if !rcfg.LockEnabled {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrInvalidBucketObjectLockConfiguration), &r.URL);
             return;

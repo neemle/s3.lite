@@ -122,11 +122,11 @@ impl objectAPIHandlers {
 
         // completeMultiPartUpload := objectAPI.CompleteMultipartUpload
 
-        let versioned = app().buckets.bucket_versioning_sys.PrefixEnabled(&bucket, &object).await;
-        let suspended = app().buckets.bucket_versioning_sys.PrefixSuspended(&bucket, &object).await;
+        let versioned = self.app.buckets.bucket_versioning_sys.PrefixEnabled(&bucket, &object).await;
+        let suspended = self.app.buckets.bucket_versioning_sys.PrefixSuspended(&bucket, &object).await;
         let mut os = newObjSweeper(&bucket, &object);
         os.WithVersioning(versioned, suspended);
-        if !app().tiers.tier_config_mgr.Empty() {
+        if !self.app.tiers.tier_config_mgr.Empty() {
             // Get appropriate object info to identify the remote object to delete
             let goiOpts = os.GetOpts();
             if let Ok(goi) = objectAPI.GetObjectInfo(&ctx, &bucket, &object, goiOpts).await {
@@ -232,7 +232,7 @@ impl objectAPIHandlers {
         }
 
         // Get object location.
-        let location = getObjectLocation(r, &app().rt.domain_names.read(), &bucket, &object);
+        let location = getObjectLocation(r, &self.app.rt.domain_names.read(), &bucket, &object);
         // Generate complete multipart response.
         let response = generateCompleteMultipartUploadResponse(&bucket, &object, &location, &objInfo, &r.Header).await;
         let encodedSuccessResponse = encodeResponse(&response);
@@ -253,7 +253,7 @@ impl objectAPIHandlers {
         };
         sendEvent(evt.clone());
 
-        if objInfo.NumVersions > app().scanner.scanner_excess_object_versions.load(Ordering::SeqCst) as i32 {
+        if objInfo.NumVersions > self.app.scanner.scanner_excess_object_versions.load(Ordering::SeqCst) as i32 {
             evt.EventName = event::ObjectManyVersions;
             sendEvent(evt.clone());
 
@@ -269,7 +269,7 @@ impl objectAPIHandlers {
         }
 
         // Remove the transitioned object whose object version is being overwritten.
-        if !app().tiers.tier_config_mgr.Empty() {
+        if !self.app.tiers.tier_config_mgr.Empty() {
             // Schedule object for immediate transition if eligible.
             enqueueTransitionImmediate(objInfo.clone(), lcEventSrc_s3CompleteMultipartUpload).await;
             os.Sweep();

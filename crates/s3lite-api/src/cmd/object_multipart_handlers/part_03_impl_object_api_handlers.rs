@@ -240,7 +240,7 @@ impl objectAPIHandlers {
                 }
                 // TODO(port): Go may return a non-nil gr alongside err (delete marker); not representable with Result
                 let gr: Option<GetObjectReader> = None;
-                if app().buckets.bucket_versioning_sys.PrefixEnabled(&srcBucket, &srcObject).await && gr.is_some() {
+                if self.app.buckets.bucket_versioning_sys.PrefixEnabled(&srcBucket, &srcObject).await && gr.is_some() {
                     let gr = gr.as_ref().unwrap();
                     // Versioning enabled quite possibly object is deleted might be delete-marker
                     // if present set the headers, no idea why AWS S3 sets these headers.
@@ -308,7 +308,7 @@ impl objectAPIHandlers {
 
         if isRemoteCopyRequired(&ctx, &srcBucket, &dstBucket, objectAPI.clone()).await {
             let dstRecords: Vec<dns::SrvRecord>;
-            dstRecords = match app().cfg.dns_config.Get(&dstBucket).await {
+            dstRecords = match self.app.cfg.dns_config.Get(&dstBucket).await {
                 Ok(v) => v,
                 Err(err) => {
                     writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);

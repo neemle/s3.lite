@@ -181,7 +181,7 @@ impl objectAPIHandlers {
                 return;
             }
         } else if rAuthType == authTypePresigned || rAuthType == authTypeSigned {
-            s3Err = reqSignatureV4Verify(r, &app().cfg.site.read().Region(), serviceS3).await;
+            s3Err = reqSignatureV4Verify(r, &self.app.cfg.site.read().Region(), serviceS3).await;
             if s3Err != ErrNone {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Err), &r.URL);
                 return;
@@ -232,9 +232,9 @@ impl objectAPIHandlers {
 
         if !rawSSECReplica {
             // Check if bucket encryption is enabled
-            let sseConfig = app().buckets.bucket_sse_config_sys.Get(&bucket).await.unwrap_or(None);
+            let sseConfig = self.app.buckets.bucket_sse_config_sys.Get(&bucket).await.unwrap_or(None);
             sse::BucketSSEConfig::Apply(sseConfig.as_ref(), &mut r.Header, sse::ApplyOptions {
-                AutoEncrypt: app().cfg.auto_encryption.load(std::sync::atomic::Ordering::SeqCst),
+                AutoEncrypt: self.app.cfg.auto_encryption.load(std::sync::atomic::Ordering::SeqCst),
                 ..Default::default()
             });
         }
@@ -295,7 +295,7 @@ impl objectAPIHandlers {
         let mut forceMD5: Vec<u8> = Vec::new();
         // Optimization: If SSE-KMS and SSE-C did not request Content-Md5. Use uuid as etag. Optionally enable this also
         // for server that is started with `--no-compat`.
-        if !etag::ContentMD5Requested(&r.Header) && (crypto::S3KMS.IsRequested(&r.Header) || crypto::SSEC.IsRequested(&r.Header) || !app().rt.server_ctxt.read().StrictS3Compat) {
+        if !etag::ContentMD5Requested(&r.Header) && (crypto::S3KMS.IsRequested(&r.Header) || crypto::SSEC.IsRequested(&r.Header) || !self.app.rt.server_ctxt.read().StrictS3Compat) {
             forceMD5 = mustGetUUIDBytes();
         }
         let mut hashReader = match hash::NewReaderWithOpts(&ctx, reader.boxed(), hash::Options {
@@ -460,7 +460,7 @@ impl objectAPIHandlers {
 
         let mut os = newObjSweeper(&bucket, &object);
         os.WithVersioning(opts.Versioned, opts.VersionSuspended);
-        if !app().tiers.tier_config_mgr.Empty() {
+        if !self.app.tiers.tier_config_mgr.Empty() {
             // Get appropriate object info to identify the remote object to delete
             let goiOpts = os.GetOpts();
             if let Ok(goi) = getObjectInfo(ctx.clone(), bucket.clone(), object.clone(), goiOpts).await {
@@ -536,7 +536,7 @@ impl objectAPIHandlers {
             ..Default::default()
         };
         sendEvent(evt.clone());
-        if objInfo.NumVersions > app().scanner.scanner_excess_object_versions.load(Ordering::SeqCst) as i32 {
+        if objInfo.NumVersions > self.app.scanner.scanner_excess_object_versions.load(Ordering::SeqCst) as i32 {
             evt.EventName = event::ObjectManyVersions;
             sendEvent(evt.clone());
 
@@ -556,7 +556,7 @@ impl objectAPIHandlers {
         writeSuccessResponseHeadersOnly(w);
 
         // Remove the transitioned object whose object version is being overwritten.
-        if !app().tiers.tier_config_mgr.Empty() {
+        if !self.app.tiers.tier_config_mgr.Empty() {
             // Schedule object for immediate transition if eligible.
             objInfo.ETag = origETag;
             enqueueTransitionImmediate(objInfo.clone(), lcEventSrc_s3PutObject).await;

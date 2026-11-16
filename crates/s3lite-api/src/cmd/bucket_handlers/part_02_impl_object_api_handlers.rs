@@ -62,7 +62,7 @@ impl objectAPIHandlers {
         // Generate response.
         let mut encodedSuccessResponse = encodeResponse(&LocationResponse::default());
         // Get current region.
-        let region = app().cfg.site.read().Region();
+        let region = self.app.cfg.site.read().Region();
         if region != globalSrvDefaultRegion {
             encodedSuccessResponse = encodeResponse(&LocationResponse {
                 Location: region,
@@ -160,8 +160,8 @@ impl objectAPIHandlers {
 
         // If etcd, dns federation configured list buckets from etcd.
         let mut bucketsInfo: Vec<BucketInfo> = Vec::new();
-        if app().cfg.dns_config.is_some() && app().cfg.bucket_federation.load(std::sync::atomic::Ordering::SeqCst) {
-            let dnsBuckets = match app().cfg.dns_config.List().await {
+        if self.app.cfg.dns_config.is_some() && self.app.cfg.bucket_federation.load(std::sync::atomic::Ordering::SeqCst) {
+            let dnsBuckets = match self.app.cfg.dns_config.List().await {
                 Ok(v) => v,
                 Err(err) => {
                     if !IsErrIgnored(&err,
@@ -204,7 +204,7 @@ impl objectAPIHandlers {
             // https://github.com/golang/go/wiki/SliceTricks#filter-in-place
             for i in 0..bucketsInfo.len() {
                 let bucketInfo = bucketsInfo[i].clone();
-                if app().iam.iam_sys.IsAllowed(policy::Args {
+                if self.app.iam.iam_sys.IsAllowed(policy::Args {
                     AccountName: cred.AccessKey.clone(),
                     Groups: cred.Groups.clone(),
                     Action: policy::ListBucketAction,
@@ -217,7 +217,7 @@ impl objectAPIHandlers {
                 }).await {
                     bucketsInfo[n] = bucketInfo;
                     n += 1;
-                } else if app().iam.iam_sys.IsAllowed(policy::Args {
+                } else if self.app.iam.iam_sys.IsAllowed(policy::Args {
                     AccountName: cred.AccessKey.clone(),
                     Groups: cred.Groups.clone(),
                     Action: policy::GetBucketLocationAction,

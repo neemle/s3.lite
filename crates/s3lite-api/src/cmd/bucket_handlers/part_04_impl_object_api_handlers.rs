@@ -89,7 +89,7 @@ impl objectAPIHandlers {
         if objectLockEnabled {
             // Creating a bucket with locking requires the user having more permissions
             for action in [policy::PutBucketObjectLockConfigurationAction, policy::PutBucketVersioningAction] {
-                if !app().iam.iam_sys.IsAllowed(policy::Args {
+                if !self.app.iam.iam_sys.IsAllowed(policy::Args {
                     AccountName: cred.AccessKey.clone(),
                     Groups: cred.Groups.clone(),
                     Action: action,
@@ -114,7 +114,7 @@ impl objectAPIHandlers {
         }
 
         // check if client is attempting to create more buckets, complain about it.
-        let currBuckets = app().buckets.bucket_metadata_sys.Count();
+        let currBuckets = self.app.buckets.bucket_metadata_sys.Count();
         if currBuckets + 1 > maxBuckets {
             internalLogIf(&ctx, anyhow!("Please avoid creating more buckets {} beyond recommended {}", currBuckets + 1, maxBuckets), &[logger::WarningKind]);
         }
@@ -125,8 +125,8 @@ impl objectAPIHandlers {
             ..Default::default()
         };
 
-        if app().cfg.dns_config.is_some() {
-            match app().cfg.dns_config.Get(&bucket).await {
+        if self.app.cfg.dns_config.is_some() {
+            match self.app.cfg.dns_config.Get(&bucket).await {
                 Err(err) => {
                     // ErrNotImplemented indicates a DNS backend that doesn't need to check if bucket already
                     // exists elsewhere
@@ -137,11 +137,11 @@ impl objectAPIHandlers {
                             return;
                         }
 
-                        if let Err(err) = app().cfg.dns_config.Put(&bucket).await {
+                        if let Err(err) = self.app.cfg.dns_config.Put(&bucket).await {
                             // Go ignores the rollback result.
                             let _ = objectAPI.DeleteBucket(&Ctx::background(), &bucket, DeleteBucketOptions {
                                 Force: true,
-                                SRDeleteOp: getSRBucketDeleteOp(app().repl.site_replication_sys.isEnabled()),
+                                SRDeleteOp: getSRBucketDeleteOp(self.app.repl.site_replication_sys.isEnabled()),
                                 ..Default::default()
                             }).await;
                             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -149,7 +149,7 @@ impl objectAPIHandlers {
                         }
 
                         // Load updated bucket metadata into memory.
-                        app().notify.notification_sys.LoadBucketMetadata(&GlobalContext, &bucket).await;
+                        self.app.notify.notification_sys.LoadBucketMetadata(&GlobalContext, &bucket).await;
 
                         // Make sure to add Location information here only for bucket
                         w.Header().Set(xhttp::Location, &pathJoin(&[SlashSeparator, &bucket]));
@@ -173,7 +173,7 @@ impl objectAPIHandlers {
                 }
                 Ok(sr) => {
                     let mut apiErr = ErrBucketAlreadyExists;
-                    if !app().rt.domain_i_ps.read().Intersection(set::CreateStringSet(getHostsSlice(&sr))).IsEmpty() {
+                    if !self.app.rt.domain_i_ps.read().Intersection(set::CreateStringSet(getHostsSlice(&sr))).IsEmpty() {
                         apiErr = ErrBucketAlreadyOwnedByYou;
                     }
                     // No IPs seem to intersect, this means that bucket exists but has
@@ -193,17 +193,17 @@ impl objectAPIHandlers {
                 // hook to ensure all sites have this bucket. If the hook
                 // succeeds, the client will still receive a bucket exists
                 // message.
-                let _ = app().repl.site_replication_sys.MakeBucketHook(&bucket, opts.clone()).await; // Go ignores the returned error
+                let _ = self.app.repl.site_replication_sys.MakeBucketHook(&bucket, opts.clone()).await; // Go ignores the returned error
             }
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }
 
         // Load updated bucket metadata into memory.
-        app().notify.notification_sys.LoadBucketMetadata(&GlobalContext, &bucket).await;
+        self.app.notify.notification_sys.LoadBucketMetadata(&GlobalContext, &bucket).await;
 
         // Call site replication hook
-        replLogIf(&ctx, app().repl.site_replication_sys.MakeBucketHook(&bucket, opts.clone()).await, &[]);
+        replLogIf(&ctx, self.app.repl.site_replication_sys.MakeBucketHook(&bucket, opts.clone()).await, &[]);
 
         // Make sure to add Location information here only for bucket
         w.Header().Set(xhttp::Location, &pathJoin(&[SlashSeparator, &bucket]));

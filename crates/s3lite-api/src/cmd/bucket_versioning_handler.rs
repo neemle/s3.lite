@@ -49,7 +49,7 @@ impl objectAPIHandlers {
             }
         };
 
-        if app().repl.site_replication_sys.isEnabled() && !v.Enabled() {
+        if self.app.repl.site_replication_sys.isEnabled() && !v.Enabled() {
             writeErrorResponse(&ctx, w, APIError {
                 Code: "InvalidBucketState".to_string(),
                 Description: "Cluster replication is enabled on this site, versioning cannot be suspended on bucket.".to_string(),
@@ -59,7 +59,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let rcfg = app().buckets.bucket_object_lock_sys.Get(&bucket).await.unwrap_or_default();
+        let rcfg = self.app.buckets.bucket_object_lock_sys.Get(&bucket).await.unwrap_or_default();
         if rcfg.LockEnabled && (v.Suspended() || v.PrefixesExcluded()) {
             writeErrorResponse(&ctx, w, APIError {
                 Code: "InvalidBucketState".to_string(),
@@ -90,7 +90,7 @@ impl objectAPIHandlers {
             }
         };
 
-        let (result, err) = app().buckets.bucket_metadata_sys.updateAndParseMetadata(&ctx, &bucket, bucketVersioningConfig, configData, false, false, None).await;
+        let (result, err) = self.app.buckets.bucket_metadata_sys.updateAndParseMetadata(&ctx, &bucket, bucketVersioningConfig, configData, false, false, None).await;
         if let Some(err) = err {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
@@ -101,7 +101,7 @@ impl objectAPIHandlers {
         // We encode the xml bytes as base64 to ensure there are no encoding
         // errors.
         let cfgStr = base64::engine::general_purpose::STANDARD.encode(&result.meta.VersioningConfigXML);
-        let hookRes = app().repl.site_replication_sys.BucketMetaHook(madmin::SRBucketMeta {
+        let hookRes = self.app.repl.site_replication_sys.BucketMetaHook(madmin::SRBucketMeta {
             Type: madmin::SRBucketMetaTypeVersionConfig.to_string(),
             Bucket: bucket.clone(),
             Versioning: Some(cfgStr),
@@ -142,7 +142,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let config = match app().buckets.bucket_versioning_sys.Get(&bucket).await {
+        let config = match self.app.buckets.bucket_versioning_sys.Get(&bucket).await {
             Ok(c) => c,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);

@@ -97,8 +97,8 @@ impl objectAPIHandlers {
             *r = nr;
         }
 
-        if app().cfg.dns_config.is_some() {
-            if let Err(err) = app().cfg.dns_config.as_ref().unwrap().Get(&bucket).await {
+        if self.app.cfg.dns_config.is_some() {
+            if let Err(err) = self.app.cfg.dns_config.as_ref().unwrap().Get(&bucket).await {
                 if !s3lite_errkit::has(&err, &dns::DnsError::NotImplemented) {
                     writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
                     return;
@@ -110,7 +110,7 @@ impl objectAPIHandlers {
         // must fail the request before a force-delete can reach the object layer.
         let forceDelete = crate::domain::kernel::parse::parse_bool(&r.Header.Get(xhttp::SrvForceDelete)).unwrap_or(false);
         if forceDelete {
-            let rcfg = match app().buckets.bucket_object_lock_sys.Get(&bucket).await {
+            let rcfg = match self.app.buckets.bucket_object_lock_sys.Get(&bucket).await {
                 Ok(v) => v,
                 Err(err) => {
                     writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
@@ -339,7 +339,7 @@ impl objectAPIHandlers {
         }
 
         // Remove the transitioned object whose object version is being overwritten.
-        if !app().tiers.tier_config_mgr.Empty() {
+        if !self.app.tiers.tier_config_mgr.Empty() {
             os.lock().unwrap().Sweep();
         }
     }

@@ -106,7 +106,7 @@ impl objectAPIHandlers {
         // We encode the xml bytes as base64 to ensure there are no encoding
         // errors.
         let cfgStr = base64::engine::general_purpose::STANDARD.encode(&corsBytes);
-        replLogIf(&ctx, app().repl.site_replication_sys.BucketMetaHook(madmin::SRBucketMeta {
+        replLogIf(&ctx, self.app.repl.site_replication_sys.BucketMetaHook(madmin::SRBucketMeta {
             Type: madmin::SRBucketMetaTypeCorsConfig.to_string(),
             Bucket: bucket.clone(),
             Cors: Some(cfgStr),
@@ -144,7 +144,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let (configData, _) = match app().buckets.bucket_metadata_sys.GetCorsConfigXML(&bucket).await {
+        let (configData, _) = match self.app.buckets.bucket_metadata_sys.GetCorsConfigXML(&bucket).await {
             Ok(v) => v,
             Err(err) => {
                 if s3lite_errkit::has(&err, &ConfigError::NotFound) {
@@ -194,7 +194,7 @@ impl objectAPIHandlers {
             }
         };
 
-        replLogIf(&ctx, app().repl.site_replication_sys.BucketMetaHook(madmin::SRBucketMeta {
+        replLogIf(&ctx, self.app.repl.site_replication_sys.BucketMetaHook(madmin::SRBucketMeta {
             Type: madmin::SRBucketMetaTypeCorsConfig.to_string(),
             Bucket: bucket.clone(),
             Cors: None,

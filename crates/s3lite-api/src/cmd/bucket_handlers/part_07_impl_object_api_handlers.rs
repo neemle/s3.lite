@@ -78,7 +78,7 @@ impl objectAPIHandlers {
             }
         };
 
-        let updatedAt = match app().buckets.bucket_metadata_sys.Update(&ctx, &bucket, bucketTaggingConfig, configData.clone()).await {
+        let updatedAt = match self.app.buckets.bucket_metadata_sys.Update(&ctx, &bucket, bucketTaggingConfig, configData.clone()).await {
             Ok(t) => t,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -91,7 +91,7 @@ impl objectAPIHandlers {
         // We encode the xml bytes as base64 to ensure there are no encoding
         // errors.
         let cfgStr = base64::engine::general_purpose::STANDARD.encode(&configData);
-        replLogIf(&ctx, app().repl.site_replication_sys.BucketMetaHook(madmin::SRBucketMeta {
+        replLogIf(&ctx, self.app.repl.site_replication_sys.BucketMetaHook(madmin::SRBucketMeta {
             Type: madmin::SRBucketMetaTypeTags.to_string(),
             Bucket: bucket.clone(),
             Tags: Some(cfgStr),
@@ -127,7 +127,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let (config, _) = match app().buckets.bucket_metadata_sys.GetTaggingConfig(&bucket).await {
+        let (config, _) = match self.app.buckets.bucket_metadata_sys.GetTaggingConfig(&bucket).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -170,7 +170,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let updatedAt = match app().buckets.bucket_metadata_sys.Delete(&ctx, &bucket, bucketTaggingConfig).await {
+        let updatedAt = match self.app.buckets.bucket_metadata_sys.Delete(&ctx, &bucket, bucketTaggingConfig).await {
             Ok(t) => t,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -178,7 +178,7 @@ impl objectAPIHandlers {
             }
         };
 
-        replLogIf(&ctx, app().repl.site_replication_sys.BucketMetaHook(madmin::SRBucketMeta {
+        replLogIf(&ctx, self.app.repl.site_replication_sys.BucketMetaHook(madmin::SRBucketMeta {
             Type: madmin::SRBucketMetaTypeTags.to_string(),
             Bucket: bucket.clone(),
             UpdatedAt: updatedAt,

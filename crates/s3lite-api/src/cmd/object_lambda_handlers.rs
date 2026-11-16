@@ -145,7 +145,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let target = match app().notify.lambda_target_list.Lookup(&r.Form.Get("lambdaArn")) {
+        let target = match self.app.notify.lambda_target_list.Lookup(&r.Form.Get("lambdaArn")) {
             Ok(t) => t,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
@@ -215,7 +215,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        if !app().cfg.api_config.shouldGzipObjects() {
+        if !self.app.cfg.api_config.shouldGzipObjects() {
             w.Header().Set(gzhttp::HeaderNoCompression, "true");
         }
 

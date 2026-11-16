@@ -278,7 +278,7 @@ impl objectAPIHandlers {
                 return;
             }
         };
-        if !app().cfg.api_config.shouldGzipObjects() {
+        if !self.app.cfg.api_config.shouldGzipObjects() {
             w.Header().Set(gzhttp::HeaderNoCompression, "true");
         }
 

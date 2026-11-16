@@ -169,7 +169,7 @@ impl objectAPIHandlers {
                 return;
             }
         } else if rAuthType == authTypePresigned || rAuthType == authTypeSigned {
-            s3Err = reqSignatureV4Verify(r, &app().cfg.site.read().Region(), serviceS3).await;
+            s3Err = reqSignatureV4Verify(r, &self.app.cfg.site.read().Region(), serviceS3).await;
             if s3Err != ErrNone {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Err), &r.URL);
                 return;
@@ -197,9 +197,9 @@ impl objectAPIHandlers {
         }
 
         // Check if bucket encryption is enabled
-        let sseConfig = app().buckets.bucket_sse_config_sys.Get(&bucket).await.unwrap_or(None);
+        let sseConfig = self.app.buckets.bucket_sse_config_sys.Get(&bucket).await.unwrap_or(None);
         sse::BucketSSEConfig::Apply(sseConfig.as_ref(), &mut r.Header, sse::ApplyOptions {
-            AutoEncrypt: app().cfg.auto_encryption.load(std::sync::atomic::Ordering::SeqCst),
+            AutoEncrypt: self.app.cfg.auto_encryption.load(std::sync::atomic::Ordering::SeqCst),
             ..Default::default()
         });
         let mut entryRequestBase = r.Clone(&ctx);
@@ -249,6 +249,7 @@ impl objectAPIHandlers {
         // TODO(port): closure captures many handler locals by reference/mutably (hashReader, pReader, reader are
         // shadowed/reassigned inside in Go); compile pass must sort out ownership.
         let putObjectTar = {
+            let app = self.app;
             let ctx = ctx.clone();
             let bucket = bucket.clone();
             let objectAPI = objectAPI.clone();
@@ -439,7 +440,7 @@ impl objectAPIHandlers {
 
                     let mut os = newObjSweeper(&bucket, &object);
                     os.WithVersioning(opts.Versioned, opts.VersionSuspended);
-                    if !app().tiers.tier_config_mgr.Empty() {
+                    if !app.tiers.tier_config_mgr.Empty() {
                         // Get appropriate object info to identify the remote object to delete
                         let goiOpts = os.GetOpts();
                         if let Ok(goi) = getObjectInfo(ctx.clone(), bucket.clone(), object.clone(), goiOpts).await {
@@ -477,7 +478,7 @@ impl objectAPIHandlers {
                     sendEvent(evt);
 
                     // Remove the transitioned object whose object version is being overwritten.
-                    if !app().tiers.tier_config_mgr.Empty() {
+                    if !app.tiers.tier_config_mgr.Empty() {
                         objInfo.ETag = origETag;
                         // Schedule object for immediate transition if eligible.
                         enqueueTransitionImmediate(objInfo.clone(), lcEventSrc_s3PutObject).await;

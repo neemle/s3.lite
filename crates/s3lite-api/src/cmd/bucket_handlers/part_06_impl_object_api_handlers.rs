@@ -60,7 +60,7 @@ impl objectAPIHandlers {
         }
 
         // Check if anonymous (non-owner) has access to list objects.
-        let readable = app().buckets.policy_sys.IsAllowed(policy::BucketPolicyArgs {
+        let readable = self.app.buckets.policy_sys.IsAllowed(policy::BucketPolicyArgs {
             Action: policy::ListBucketAction,
             BucketName: bucket.clone(),
             ConditionValues: getConditionValues(r, "", &auth::AnonymousCredentials()),
@@ -69,7 +69,7 @@ impl objectAPIHandlers {
         }).await;
 
         // Check if anonymous (non-owner) has access to upload objects.
-        let writable = app().buckets.policy_sys.IsAllowed(policy::BucketPolicyArgs {
+        let writable = self.app.buckets.policy_sys.IsAllowed(policy::BucketPolicyArgs {
             Action: policy::PutObjectAction,
             BucketName: bucket.clone(),
             ConditionValues: getConditionValues(r, "", &auth::AnonymousCredentials()),
@@ -178,7 +178,7 @@ impl objectAPIHandlers {
             }
 
             if forceDelete {
-                let rcfg = app().buckets.bucket_object_lock_sys.Get(&bucket).await.unwrap_or_default();
+                let rcfg = self.app.buckets.bucket_object_lock_sys.Get(&bucket).await.unwrap_or_default();
                 if rcfg.LockEnabled {
                     writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrMethodNotAllowed), &r.URL);
                     return;
@@ -212,13 +212,13 @@ impl objectAPIHandlers {
         // Attempt to delete bucket.
         if let Err(err) = objectAPI.DeleteBucket(&ctx, &bucket, DeleteBucketOptions {
             Force: forceDelete,
-            SRDeleteOp: getSRBucketDeleteOp(app().repl.site_replication_sys.isEnabled()),
+            SRDeleteOp: getSRBucketDeleteOp(self.app.repl.site_replication_sys.isEnabled()),
             ..Default::default()
         }).await {
             let isBucketNotEmpty = s3lite_errkit::find::<_, BucketNotEmpty>(&err).is_some();
             let mut apiErr = toAPIError(&ctx, err);
             if isBucketNotEmpty {
-                if app().buckets.bucket_versioning_sys.Enabled(&bucket).await || app().buckets.bucket_versioning_sys.Suspended(&bucket).await {
+                if self.app.buckets.bucket_versioning_sys.Enabled(&bucket).await || self.app.buckets.bucket_versioning_sys.Suspended(&bucket).await {
                     apiErr.Description = "The bucket you tried to delete is not empty. You must delete all versions in the bucket.".to_string();
                 }
             }
@@ -226,19 +226,19 @@ impl objectAPIHandlers {
             return;
         }
 
-        if app().cfg.dns_config.is_some() {
-            if let Err(err) = app().cfg.dns_config.Delete(&bucket).await {
+        if self.app.cfg.dns_config.is_some() {
+            if let Err(err) = self.app.cfg.dns_config.Delete(&bucket).await {
                 dnsLogIf(&ctx, anyhow!("Unable to delete bucket DNS entry {}; please delete it manually because the bucket no longer exists on s3.lite", err), &[]);
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
                 return;
             }
         }
 
-        app().notify.notification_sys.DeleteBucketMetadata(&ctx, &bucket).await;
-        app().repl.replication_pool.Get().await.unwrap().deleteResyncMetadata(&ctx, &bucket).await;
+        self.app.notify.notification_sys.DeleteBucketMetadata(&ctx, &bucket).await;
+        self.app.repl.replication_pool.Get().await.unwrap().deleteResyncMetadata(&ctx, &bucket).await;
 
         // Call site replication hook.
-        replLogIf(&ctx, app().repl.site_replication_sys.DeleteBucketHook(&bucket, forceDelete).await, &[]);
+        replLogIf(&ctx, self.app.repl.site_replication_sys.DeleteBucketHook(&bucket, forceDelete).await, &[]);
 
         // Write success response.
         writeSuccessNoContent(w);
@@ -302,7 +302,7 @@ impl objectAPIHandlers {
         };
 
         // Deny object locking configuration settings on existing buckets without object lock enabled.
-        if let Err(err) = app().buckets.bucket_metadata_sys.GetObjectLockConfig(&bucket).await {
+        if let Err(err) = self.app.buckets.bucket_metadata_sys.GetObjectLockConfig(&bucket).await {
             if s3lite_errkit::find::<_, BucketObjectLockConfigNotFound>(&err).is_some() {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrObjectLockConfigurationNotAllowed), &r.URL);
             } else {
@@ -311,7 +311,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let updatedAt = match app().buckets.bucket_metadata_sys.Update(&ctx, &bucket, objectLockConfig, configData.clone()).await {
+        let updatedAt = match self.app.buckets.bucket_metadata_sys.Update(&ctx, &bucket, objectLockConfig, configData.clone()).await {
             Ok(t) => t,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -324,7 +324,7 @@ impl objectAPIHandlers {
         // We encode the xml bytes as base64 to ensure there are no encoding
         // errors.
         let cfgStr = base64::engine::general_purpose::STANDARD.encode(&configData);
-        replLogIf(&ctx, app().repl.site_replication_sys.BucketMetaHook(newSRBucketObjectLockMeta(&bucket, Some(cfgStr), updatedAt)).await, &[]);
+        replLogIf(&ctx, self.app.repl.site_replication_sys.BucketMetaHook(newSRBucketObjectLockMeta(&bucket, Some(cfgStr), updatedAt)).await, &[]);
 
         // Write success response.
         writeSuccessResponseHeadersOnly(w);
@@ -357,7 +357,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let (config, _) = match app().buckets.bucket_metadata_sys.GetObjectLockConfig(&bucket).await {
+        let (config, _) = match self.app.buckets.bucket_metadata_sys.GetObjectLockConfig(&bucket).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);

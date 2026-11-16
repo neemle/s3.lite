@@ -58,7 +58,7 @@ impl objectAPIHandlers {
         }
 
         let bucket = mux::Vars(r).get("bucket").cloned().unwrap_or_default();
-        let resource = match getResource(&r.URL.Path, &r.Host, &app().rt.domain_names.read()) {
+        let resource = match getResource(&r.URL.Path, &r.Host, &self.app.rt.domain_names.read()) {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrInvalidRequest), &r.URL);
@@ -210,7 +210,7 @@ impl objectAPIHandlers {
             let mut rd: Box<dyn tokio::io::AsyncRead + Send + Unpin> = Box::new(s3lite_rt::io::BlockingRead(part));
 
             let possibleShardSize = r.ContentLength - headerLen;
-            if app().cfg.storage_class.read().ShouldInline(possibleShardSize, false) { // keep versioned false for this check
+            if self.app.cfg.storage_class.read().ShouldInline(possibleShardSize, false) { // keep versioned false for this check
                 let mut b: Vec<u8> = Vec::new();
                 match tokio::io::copy(&mut rd, &mut b).await.map(|n| n as i64) {
                     Err(err) => {
@@ -309,8 +309,8 @@ impl objectAPIHandlers {
         if fanOutEntries.len() > 0 {
             // Once signature is validated, check if the user has
             // explicit permissions for the user.
-            let isOwnerFanOut = app().iam.active_cred.read().AccessKey == cred.AccessKey;
-            if !app().iam.iam_sys.IsAllowed(policy::Args {
+            let isOwnerFanOut = self.app.iam.active_cred.read().AccessKey == cred.AccessKey;
+            if !self.app.iam.iam_sys.IsAllowed(policy::Args {
                 AccountName: cred.AccessKey.clone(),
                 Groups: cred.Groups.clone(),
                 Action: policy::PutObjectFanOutAction,
@@ -327,14 +327,14 @@ impl objectAPIHandlers {
         } else {
             // Once signature is validated, check if the user has
             // explicit permissions for the user.
-            if !app().iam.iam_sys.IsAllowed(policy::Args {
+            if !self.app.iam.iam_sys.IsAllowed(policy::Args {
                 AccountName: cred.AccessKey.clone(),
                 Groups: cred.Groups.clone(),
                 Action: policy::PutObjectAction,
                 ConditionValues: getConditionValues(r, "", &cred),
                 BucketName: bucket.clone(),
                 ObjectName: object.clone(),
-                IsOwner: app().iam.active_cred.read().AccessKey == cred.AccessKey,
+                IsOwner: self.app.iam.active_cred.read().AccessKey == cred.AccessKey,
                 Claims: cred.Claims.clone(),
                 ..Default::default()
             }).await {
@@ -363,7 +363,7 @@ impl objectAPIHandlers {
         // Optimization: If SSE-KMS and SSE-C did not request Content-Md5. Use uuid as etag. Optionally enable this also
         // for server that is started with `--no-compat`.
         let (kind, _) = crypto::IsRequested(&formValues);
-        if !etag::ContentMD5Requested(&formValues) && (kind == crypto::SSEC || kind == crypto::S3KMS || !app().rt.server_ctxt.read().StrictS3Compat) {
+        if !etag::ContentMD5Requested(&formValues) && (kind == crypto::SSEC || kind == crypto::S3KMS || !self.app.rt.server_ctxt.read().StrictS3Compat) {
             forceMD5 = mustGetUUIDBytes();
         }
 
@@ -429,12 +429,12 @@ impl objectAPIHandlers {
         let mut objectEncryptionKey = crypto::ObjectKey::default();
 
         // Check if bucket encryption is enabled
-        let (sseConfig, _) = match app().buckets.bucket_sse_config_sys.Get(&bucket).await {
+        let (sseConfig, _) = match self.app.buckets.bucket_sse_config_sys.Get(&bucket).await {
             Ok(c) => (c, None::<Error>),
             Err(e) => (None, Some(e)),
         };
         sse::BucketSSEConfig::Apply(sseConfig.as_ref(), &mut formValues, sse::ApplyOptions {
-            AutoEncrypt: app().cfg.auto_encryption.load(std::sync::atomic::Ordering::SeqCst),
+            AutoEncrypt: self.app.cfg.auto_encryption.load(std::sync::atomic::Ordering::SeqCst),
             ..Default::default()
         });
 
@@ -653,7 +653,7 @@ impl objectAPIHandlers {
                 // Notify object created events.
                 sendEvent(eventArgsList[i].clone());
 
-                if eventArgsList[i].Object.NumVersions > app().scanner.scanner_excess_object_versions.load(std::sync::atomic::Ordering::SeqCst) as i32 {
+                if eventArgsList[i].Object.NumVersions > self.app.scanner.scanner_excess_object_versions.load(std::sync::atomic::Ordering::SeqCst) as i32 {
                     // Send events for excessive versions.
                     sendEvent(eventArgs {
                         EventName: event::ObjectManyVersions,
@@ -721,7 +721,7 @@ impl objectAPIHandlers {
             w.Header().insert(xhttp::AmzVersionID.to_string(), vec![objInfo.VersionID.clone()]);
         }
 
-        let obj = getObjectLocation(r, &app().rt.domain_names.read(), &bucket, &object);
+        let obj = getObjectLocation(r, &self.app.rt.domain_names.read(), &bucket, &object);
         if obj != "" {
             w.Header().Set(xhttp::Location, &obj);
         }
@@ -742,7 +742,7 @@ impl objectAPIHandlers {
             sendEvent(createdEvent);
         }
 
-        if objInfo.NumVersions > app().scanner.scanner_excess_object_versions.load(std::sync::atomic::Ordering::SeqCst) as i32 {
+        if objInfo.NumVersions > self.app.scanner.scanner_excess_object_versions.load(std::sync::atomic::Ordering::SeqCst) as i32 {
             let manyVersionsEvent = eventArgs {
                 EventName: event::ObjectManyVersions,
                 BucketName: objInfo.Bucket.clone(),

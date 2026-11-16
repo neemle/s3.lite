@@ -379,9 +379,9 @@ impl objectAPIHandlers {
         // would forward an explicit SSE header that the remote then honors in
         // place of the destination's configuration (#167).
         if !remoteCallRequired {
-            let sseConfig = app().buckets.bucket_sse_config_sys.Get(&dstBucket).await.unwrap_or(None);
+            let sseConfig = self.app.buckets.bucket_sse_config_sys.Get(&dstBucket).await.unwrap_or(None);
             sse::BucketSSEConfig::Apply(sseConfig.as_ref(), &mut r.Header, sse::ApplyOptions {
-                AutoEncrypt: app().cfg.auto_encryption.load(std::sync::atomic::Ordering::SeqCst),
+                AutoEncrypt: self.app.cfg.auto_encryption.load(std::sync::atomic::Ordering::SeqCst),
                 ..Default::default()
             });
         }
@@ -1094,7 +1094,7 @@ impl objectAPIHandlers {
         let mut objInfo = ObjectInfo::default();
         let mut os: Option<objSweeper> = None;
         if remoteCallRequired {
-            let dstRecords: Vec<dns::SrvRecord> = match app().cfg.dns_config.as_ref().unwrap().Get(&dstBucket).await {
+            let dstRecords: Vec<dns::SrvRecord> = match self.app.cfg.dns_config.as_ref().unwrap().Get(&dstBucket).await {
                 Ok(v) => v,
                 Err(err) => {
                     writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
@@ -1232,7 +1232,7 @@ impl objectAPIHandlers {
             // Get appropriate object info to identify the remote object to delete
             if !srcInfo.metadataOnly {
                 let goiOpts = sweeper.GetOpts();
-                if !app().tiers.tier_config_mgr.Empty() {
+                if !self.app.tiers.tier_config_mgr.Empty() {
                     if let Ok(goi) = getObjectInfo(ctx.clone(), dstBucket.clone(), dstObject.clone(), goiOpts).await {
                         sweeper.SetTransitionState(goi.TransitionedObject.clone());
                     }
@@ -1291,7 +1291,7 @@ impl objectAPIHandlers {
             ..Default::default()
         });
 
-        if !remoteCallRequired && !app().tiers.tier_config_mgr.Empty() {
+        if !remoteCallRequired && !self.app.tiers.tier_config_mgr.Empty() {
             // Schedule object for immediate transition if eligible.
             objInfo.ETag = origETag;
             enqueueTransitionImmediate(objInfo.clone(), lcEventSrc_s3CopyObject).await;
