@@ -35,34 +35,35 @@ use super::*;
 pub const v2MetricsMaxBuckets: usize = 100;
 
 // Go: func init()
-pub fn init_metrics_v2(tele: &'static TeleState) {
+pub fn init_metrics_v2(app: &'static AppState) {
+    let tele: &'static TeleState = &app.tele;
     let clusterMetricsGroups: Vec<Arc<MetricsGroupV2>> = vec![
-        getNodeHealthMetrics(MetricsGroupOpts { dependGlobalNotificationSys: true, ..Default::default() }),
-        getClusterStorageMetrics(MetricsGroupOpts { dependGlobalObjectAPI: true, ..Default::default() }),
-        getClusterTierMetrics(MetricsGroupOpts { dependGlobalObjectAPI: true, ..Default::default() }),
-        getClusterUsageMetrics(MetricsGroupOpts { dependGlobalObjectAPI: true, ..Default::default() }),
-        getKMSMetrics(MetricsGroupOpts { dependGlobalObjectAPI: true, dependGlobalKMS: true, ..Default::default() }),
-        getClusterHealthMetrics(MetricsGroupOpts { dependGlobalObjectAPI: true, ..Default::default() }),
-        getIAMNodeMetrics(MetricsGroupOpts { dependGlobalAuthNPlugin: true, dependGlobalIAMSys: true, ..Default::default() }),
-        getReplicationSiteMetrics(MetricsGroupOpts { dependGlobalSiteReplicationSys: true, ..Default::default() }),
-        getBatchJobsMetrics(MetricsGroupOpts { dependGlobalObjectAPI: true, ..Default::default() }),
+        getNodeHealthMetrics(app, MetricsGroupOpts { dependGlobalNotificationSys: true, ..Default::default() }),
+        getClusterStorageMetrics(app, MetricsGroupOpts { dependGlobalObjectAPI: true, ..Default::default() }),
+        getClusterTierMetrics(app, MetricsGroupOpts { dependGlobalObjectAPI: true, ..Default::default() }),
+        getClusterUsageMetrics(app, MetricsGroupOpts { dependGlobalObjectAPI: true, ..Default::default() }),
+        getKMSMetrics(app, MetricsGroupOpts { dependGlobalObjectAPI: true, dependGlobalKMS: true, ..Default::default() }),
+        getClusterHealthMetrics(app, MetricsGroupOpts { dependGlobalObjectAPI: true, ..Default::default() }),
+        getIAMNodeMetrics(app, MetricsGroupOpts { dependGlobalAuthNPlugin: true, dependGlobalIAMSys: true, ..Default::default() }),
+        getReplicationSiteMetrics(app, MetricsGroupOpts { dependGlobalSiteReplicationSys: true, ..Default::default() }),
+        getBatchJobsMetrics(app, MetricsGroupOpts { dependGlobalObjectAPI: true, ..Default::default() }),
     ];
 
     *tele.peer_metrics_groups.write() = vec![
-        getGoMetrics(),
-        getHTTPMetrics(tele, MetricsGroupOpts::default()),
-        getNotificationMetrics(MetricsGroupOpts { dependGlobalLambdaTargetList: true, ..Default::default() }),
-        getSrvProcMetrics(),
-        getSrvVersionMetrics(),
-        getNetworkMetrics(tele),
-        getS3TTFBMetric(),
-        getILMNodeMetrics(),
-        getScannerNodeMetrics(),
-        getIAMNodeMetrics(MetricsGroupOpts { dependGlobalAuthNPlugin: true, dependGlobalIAMSys: true, ..Default::default() }),
-        getKMSNodeMetrics(MetricsGroupOpts { dependGlobalObjectAPI: true, dependGlobalKMS: true, ..Default::default() }),
-        getSrvHealingMetrics(MetricsGroupOpts { dependGlobalBackgroundHealState: true, ..Default::default() }),
-        getWebhookMetrics(),
-        getTierMetrics(),
+        getGoMetrics(app),
+        getHTTPMetrics(app, MetricsGroupOpts::default()),
+        getNotificationMetrics(app, MetricsGroupOpts { dependGlobalLambdaTargetList: true, ..Default::default() }),
+        getSrvProcMetrics(app),
+        getSrvVersionMetrics(app),
+        getNetworkMetrics(app),
+        getS3TTFBMetric(app),
+        getILMNodeMetrics(app),
+        getScannerNodeMetrics(app),
+        getIAMNodeMetrics(app, MetricsGroupOpts { dependGlobalAuthNPlugin: true, dependGlobalIAMSys: true, ..Default::default() }),
+        getKMSNodeMetrics(app, MetricsGroupOpts { dependGlobalObjectAPI: true, dependGlobalKMS: true, ..Default::default() }),
+        getSrvHealingMetrics(app, MetricsGroupOpts { dependGlobalBackgroundHealState: true, ..Default::default() }),
+        getWebhookMetrics(app),
+        getTierMetrics(app),
     ];
 
     let allMetricsGroups: Vec<Arc<MetricsGroupV2>> = {
@@ -73,28 +74,28 @@ pub fn init_metrics_v2(tele: &'static TeleState) {
     };
 
     let nodeGroups: Vec<Arc<MetricsGroupV2>> = vec![
-        getNodeHealthMetrics(MetricsGroupOpts { dependGlobalNotificationSys: true, ..Default::default() }),
-        getHTTPMetrics(tele, MetricsGroupOpts::default()),
-        getNetworkMetrics(tele),
-        getSrvVersionMetrics(),
-        getS3TTFBMetric(),
-        getTierMetrics(),
-        getNotificationMetrics(MetricsGroupOpts { dependGlobalLambdaTargetList: true, ..Default::default() }),
-        getDistLockMetrics(MetricsGroupOpts { dependGlobalIsDistErasure: true, dependGlobalLockServer: true, ..Default::default() }),
-        getIAMNodeMetrics(MetricsGroupOpts { dependGlobalAuthNPlugin: true, dependGlobalIAMSys: true, ..Default::default() }),
-        getLocalStorageMetrics(MetricsGroupOpts { dependGlobalObjectAPI: true, ..Default::default() }),
-        getReplicationNodeMetrics(MetricsGroupOpts { dependGlobalObjectAPI: true, dependBucketTargetSys: true, ..Default::default() }),
+        getNodeHealthMetrics(app, MetricsGroupOpts { dependGlobalNotificationSys: true, ..Default::default() }),
+        getHTTPMetrics(app, MetricsGroupOpts::default()),
+        getNetworkMetrics(app),
+        getSrvVersionMetrics(app),
+        getS3TTFBMetric(app),
+        getTierMetrics(app),
+        getNotificationMetrics(app, MetricsGroupOpts { dependGlobalLambdaTargetList: true, ..Default::default() }),
+        getDistLockMetrics(app, MetricsGroupOpts { dependGlobalIsDistErasure: true, dependGlobalLockServer: true, ..Default::default() }),
+        getIAMNodeMetrics(app, MetricsGroupOpts { dependGlobalAuthNPlugin: true, dependGlobalIAMSys: true, ..Default::default() }),
+        getLocalStorageMetrics(app, MetricsGroupOpts { dependGlobalObjectAPI: true, ..Default::default() }),
+        getReplicationNodeMetrics(app, MetricsGroupOpts { dependGlobalObjectAPI: true, dependBucketTargetSys: true, ..Default::default() }),
     ];
 
     let bucketMetricsGroups: Vec<Arc<MetricsGroupV2>> = vec![
-        getBucketUsageMetrics(MetricsGroupOpts { dependGlobalObjectAPI: true, ..Default::default() }),
-        getHTTPMetrics(tele, MetricsGroupOpts { bucketOnly: true, ..Default::default() }),
-        getBucketTTFBMetric(),
+        getBucketUsageMetrics(app, MetricsGroupOpts { dependGlobalObjectAPI: true, ..Default::default() }),
+        getHTTPMetrics(app, MetricsGroupOpts { bucketOnly: true, ..Default::default() }),
+        getBucketTTFBMetric(app),
     ];
 
     *tele.bucket_peer_metrics_groups.write() = vec![
-        getHTTPMetrics(tele, MetricsGroupOpts { bucketOnly: true, ..Default::default() }),
-        getBucketTTFBMetric(),
+        getHTTPMetrics(app, MetricsGroupOpts { bucketOnly: true, ..Default::default() }),
+        getBucketTTFBMetric(app),
     ];
 
     *tele.node_collector.write() = Some(newSrvCollectorNode(nodeGroups));

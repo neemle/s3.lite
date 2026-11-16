@@ -35,12 +35,12 @@ pub fn getBucketS3RequestsCanceledMD() -> MetricDescription {
 
 
 
-pub fn getILMNodeMetrics() -> Arc<MetricsGroupV2> {
+pub fn getILMNodeMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(10),
         ..Default::default()
     };
-    mg.RegisterRead(|_ctx: Ctx| async move {
+    mg.RegisterRead(app, move |_ctx: Ctx| async move {
         let mut expPendingTasks = MetricV2 {
             Description: getExpiryPendingTasksMD(),
             ..Default::default()
@@ -97,14 +97,14 @@ pub fn getILMNodeMetrics() -> Arc<MetricsGroupV2> {
             Description: getTransitionMissedTasksMD(),
             ..Default::default()
         };
-        if let Some(expiryState) = app().ilm.expiry_state.read().clone() {
+        if let Some(expiryState) = app.ilm.expiry_state.read().clone() {
             expPendingTasks.Value = expiryState.PendingTasks() as f64;
             expMissedTasks.Value = expiryState.stats.MissedTasks() as f64;
             expMissedFreeVersions.Value = expiryState.stats.MissedFreeVersTasks() as f64;
             expMissedTierJournalTasks.Value = expiryState.stats.MissedTierJournalTasks() as f64;
             expNumWorkers.Value = expiryState.stats.NumWorkers() as f64;
         }
-        if let Some(transitionState) = app().ilm.transition_state.read().clone() {
+        if let Some(transitionState) = app.ilm.transition_state.read().clone() {
             trPendingTasks.Value = transitionState.PendingTasks() as f64;
             trActiveTasks.Value = transitionState.ActiveTasks() as f64;
             trMissedTasks.Value = transitionState.MissedImmediateTasks() as f64;
@@ -119,7 +119,7 @@ pub fn getILMNodeMetrics() -> Arc<MetricsGroupV2> {
             trActiveTasks,
             trMissedTasks,
         ];
-        for (reason, n) in app().ilm.ilm_incomplete.snapshot().iter() {
+        for (reason, n) in app.ilm.ilm_incomplete.snapshot().iter() {
             metrics.push(MetricV2 {
                 Description: MetricDescription {
                     Namespace: nodeMetricNamespace,
@@ -138,12 +138,12 @@ pub fn getILMNodeMetrics() -> Arc<MetricsGroupV2> {
     Arc::new(mg)
 }
 
-pub fn getScannerNodeMetrics() -> Arc<MetricsGroupV2> {
+pub fn getScannerNodeMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(10),
         ..Default::default()
     };
-    mg.RegisterRead(|_ctx: Ctx| async move {
+    mg.RegisterRead(app, move |_ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = vec![
             MetricV2 {
                 Description: MetricDescription {
@@ -153,7 +153,7 @@ pub fn getScannerNodeMetrics() -> Arc<MetricsGroupV2> {
                     Help: "Total number of unique objects scanned since server uptime".to_string(),
                     Type: counterMetric,
                 },
-                Value: app().scanner.scanner_metrics.lifetime(scannerMetricScanObject) as f64,
+                Value: app.scanner.scanner_metrics.lifetime(scannerMetricScanObject) as f64,
                 ..Default::default()
             },
             MetricV2 {
@@ -164,7 +164,7 @@ pub fn getScannerNodeMetrics() -> Arc<MetricsGroupV2> {
                     Help: "Total number of object versions scanned since server uptime".to_string(),
                     Type: counterMetric,
                 },
-                Value: app().scanner.scanner_metrics.lifetime(scannerMetricApplyVersion) as f64,
+                Value: app.scanner.scanner_metrics.lifetime(scannerMetricApplyVersion) as f64,
                 ..Default::default()
             },
             MetricV2 {
@@ -175,7 +175,7 @@ pub fn getScannerNodeMetrics() -> Arc<MetricsGroupV2> {
                     Help: "Total number of directories scanned since server uptime".to_string(),
                     Type: counterMetric,
                 },
-                Value: app().scanner.scanner_metrics.lifetime(scannerMetricScanFolder) as f64,
+                Value: app.scanner.scanner_metrics.lifetime(scannerMetricScanFolder) as f64,
                 ..Default::default()
             },
             MetricV2 {
@@ -186,7 +186,7 @@ pub fn getScannerNodeMetrics() -> Arc<MetricsGroupV2> {
                     Help: "Total number of bucket scans started since server uptime".to_string(),
                     Type: counterMetric,
                 },
-                Value: (app().scanner.scanner_metrics.lifetime(scannerMetricScanBucketDrive) + app().scanner.scanner_metrics.activeDrives() as u64) as f64,
+                Value: (app.scanner.scanner_metrics.lifetime(scannerMetricScanBucketDrive) + app.scanner.scanner_metrics.activeDrives() as u64) as f64,
                 ..Default::default()
             },
             MetricV2 {
@@ -197,7 +197,7 @@ pub fn getScannerNodeMetrics() -> Arc<MetricsGroupV2> {
                     Help: "Total number of bucket scans finished since server uptime".to_string(),
                     Type: counterMetric,
                 },
-                Value: app().scanner.scanner_metrics.lifetime(scannerMetricScanBucketDrive) as f64,
+                Value: app.scanner.scanner_metrics.lifetime(scannerMetricScanBucketDrive) as f64,
                 ..Default::default()
             },
             MetricV2 {
@@ -208,13 +208,13 @@ pub fn getScannerNodeMetrics() -> Arc<MetricsGroupV2> {
                     Help: "Total number of object versions checked for ilm actions since server uptime".to_string(),
                     Type: counterMetric,
                 },
-                Value: app().scanner.scanner_metrics.lifetime(scannerMetricILM) as f64,
+                Value: app.scanner.scanner_metrics.lifetime(scannerMetricILM) as f64,
                 ..Default::default()
             },
         ];
-        for i in 0..app().scanner.scanner_metrics.actions.len() {
+        for i in 0..app.scanner.scanner_metrics.actions.len() {
             let action = lifecycle::Action(i as i32);
-            let v = app().scanner.scanner_metrics.lifetimeActions(action);
+            let v = app.scanner.scanner_metrics.lifetimeActions(action);
             if v == 0 {
                 continue;
             }
@@ -235,21 +235,21 @@ pub fn getScannerNodeMetrics() -> Arc<MetricsGroupV2> {
     Arc::new(mg)
 }
 
-pub fn getIAMNodeMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub fn getIAMNodeMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(10),
         metricsGroupOpts: opts,
         ..Default::default()
     };
-    mg.RegisterRead(|_ctx: Ctx| async move {
-        let iamSys = app().iam.iam_sys.read().clone().unwrap();
+    mg.RegisterRead(app, move |_ctx: Ctx| async move {
+        let iamSys = app.iam.iam_sys.read().clone().unwrap();
         let lastSyncTime = iamSys.LastRefreshTimeUnixNano.load(Ordering::SeqCst);
         let mut sinceLastSyncMs: u64 = 0;
         if lastSyncTime != 0 {
             sinceLastSyncMs = (SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos() as u64 - lastSyncTime) / Duration::from_millis(1).as_nanos() as u64;
         }
 
-        let pluginAuthNMetrics = app().iam.auth_n_plugin.read().clone().unwrap().Metrics();
+        let pluginAuthNMetrics = app.iam.auth_n_plugin.read().clone().unwrap().Metrics();
         let metrics: Vec<MetricV2> = vec![
             MetricV2 {
                 Description: MetricDescription {

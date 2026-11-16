@@ -82,12 +82,13 @@ pub fn getResourceMetricDescription(subSys: MetricSubsystem, name: MetricName, h
     }
 }
 
-pub fn getResourceMetrics(tele: &'static TeleState) -> Arc<MetricsGroupV2> {
+pub fn getResourceMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
+    let tele: &'static TeleState = &app.tele;
     let mut mg = MetricsGroupV2 {
         cacheInterval: resourceMetricsCacheInterval,
         ..Default::default()
     };
-    mg.RegisterRead(move |ctx: Ctx| async move {
+    mg.RegisterRead(app, move |ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = vec![];
 
         let subSystems: Vec<MetricSubsystem> = vec![interfaceSubsystem, memSubsystem, driveSubsystem, cpuSubsystem];

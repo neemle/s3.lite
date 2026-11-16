@@ -134,7 +134,7 @@ impl adminAPIHandlers {
 
         while n > 0 {
             let mut m = realtimeMetrics::default();
-            let mLocal = collectLocalMetrics(types.clone(), &collectMetricsOpts {
+            let mLocal = collectLocalMetrics(self.app, types.clone(), &collectMetricsOpts {
                 hosts: hostMap.clone(),
                 disks: diskMap.clone(),
                 jobID: jobID.clone(),
@@ -143,7 +143,7 @@ impl adminAPIHandlers {
             m.Merge(Some(&mLocal));
             // Allow half the interval for collecting remote...
             let cctx = ctx.with_timeout(interval / 2);
-            let mRemote = collectRemoteMetrics(&cctx, types.clone(), &collectMetricsOpts {
+            let mRemote = collectRemoteMetrics(self.app, &cctx, types.clone(), &collectMetricsOpts {
                 hosts: hostMap.clone(),
                 disks: diskMap.clone(),
                 jobID: jobID.clone(),

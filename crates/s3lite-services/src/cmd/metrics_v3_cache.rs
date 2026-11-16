@@ -21,13 +21,13 @@ pub struct metricsCache {
     pub nodesUpDown: Arc<cachevalue::Cache<nodesOnline>>,
 }
 
-pub fn newMetricsCache() -> Arc<metricsCache> {
+pub fn newMetricsCache(app: &'static AppState) -> Arc<metricsCache> {
     Arc::new(metricsCache {
         dataUsageInfo: newDataUsageInfoCache(),
         esetHealthResult: newESetHealthResultCache(),
-        driveMetrics: newDriveMetricsCache(),
-        memoryMetrics: newMemoryMetricsCache(),
-        cpuMetrics: newCPUMetricsCache(),
+        driveMetrics: newDriveMetricsCache(app),
+        memoryMetrics: newMemoryMetricsCache(app),
+        cpuMetrics: newCPUMetricsCache(app),
         clusterDriveMetrics: newClusterStorageInfoCache(),
         nodesUpDown: newNodesUpDownCache(),
     })
@@ -150,7 +150,7 @@ pub fn getDriveIOStatMetrics(ioStats: &madmin::DiskIOStats, duration: Duration) 
     m
 }
 
-pub fn newDriveMetricsCache() -> Arc<cachevalue::Cache<storageMetrics>> {
+pub fn newDriveMetricsCache(app: &'static AppState) -> Arc<cachevalue::Cache<storageMetrics>> {
     // prevDriveIOStats is used to calculate "per second"
     // values for IOStat related disk metrics e.g. reads/sec.
     // (prevDriveIOStats, prevDriveIOStatsRefreshedAt) guarded by prevDriveIOStatsMu
@@ -177,7 +177,7 @@ pub fn newDriveMetricsCache() -> Arc<cachevalue::Cache<storageMetrics>> {
             ioStats: HashMap::new(),
         };
 
-        let currentStats = getCurrentDriveIOStats();
+        let currentStats = getCurrentDriveIOStats(app);
         let now = SystemTime::now();
 
         {
@@ -207,15 +207,16 @@ pub fn newDriveMetricsCache() -> Arc<cachevalue::Cache<storageMetrics>> {
     )
 }
 
-pub fn newCPUMetricsCache() -> Arc<cachevalue::Cache<madmin::CPUMetrics>> {
+pub fn newCPUMetricsCache(app: &'static AppState) -> Arc<cachevalue::Cache<madmin::CPUMetrics>> {
     let loadCPUMetrics = move || -> Result<madmin::CPUMetrics> {
         let mut v = madmin::CPUMetrics::default();
         let types = madmin::MetricsCPU;
 
         let m = s3lite_rt::block_on(collectLocalMetrics(
+            app,
             types,
             &collectMetricsOpts {
-                hosts: HashSet::from([app().rt.local_node_name.read().clone()]),
+                hosts: HashSet::from([app.rt.local_node_name.read().clone()]),
                 ..Default::default()
             },
         ));
@@ -237,15 +238,16 @@ pub fn newCPUMetricsCache() -> Arc<cachevalue::Cache<madmin::CPUMetrics>> {
     )
 }
 
-pub fn newMemoryMetricsCache() -> Arc<cachevalue::Cache<madmin::MemInfo>> {
+pub fn newMemoryMetricsCache(app: &'static AppState) -> Arc<cachevalue::Cache<madmin::MemInfo>> {
     let loadMemoryMetrics = move || -> Result<madmin::MemInfo> {
         let mut v = madmin::MemInfo::default();
         let types = madmin::MetricsMem;
 
         let m = s3lite_rt::block_on(collectLocalMetrics(
+            app,
             types,
             &collectMetricsOpts {
-                hosts: HashSet::from([app().rt.local_node_name.read().clone()]),
+                hosts: HashSet::from([app.rt.local_node_name.read().clone()]),
                 ..Default::default()
             },
         ));

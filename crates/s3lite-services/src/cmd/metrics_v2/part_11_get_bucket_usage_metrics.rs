@@ -23,13 +23,13 @@ use crate::internal::mcontext;
 use crate::internal::rest;
 use super::*;
 
-pub fn getBucketUsageMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub fn getBucketUsageMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(60),
         metricsGroupOpts: opts,
         ..Default::default()
     };
-    mg.RegisterRead(|ctx: Ctx| async move {
+    mg.RegisterRead(app, move |ctx: Ctx| async move {
         let objLayer = newObjectLayerFn();
 
         let mut metrics: Vec<MetricV2> = Vec::with_capacity(50);
@@ -53,7 +53,7 @@ pub fn getBucketUsageMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
         });
 
         let mut bucketReplStats: HashMap<String, BucketStats> = HashMap::new();
-        if !app().repl.site_replication_sys.isEnabled() {
+        if !app.repl.site_replication_sys.isEnabled() {
             bucketReplStats = currentReplicationStats().getAllLatest(&dataUsageInfo.BucketsUsage).await.unwrap_or_default();
         }
         let mut buckets = mapKeysSorted(&dataUsageInfo.BucketsUsage);
@@ -62,7 +62,7 @@ pub fn getBucketUsageMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
         }
         for bucket in buckets.iter() {
             let usage = &dataUsageInfo.BucketsUsage[bucket];
-            let quota = app().buckets.bucket_quota_sys.clone().unwrap().Get(&ctx, bucket).await.unwrap_or_default();
+            let quota = app.buckets.bucket_quota_sys.clone().unwrap().Get(&ctx, bucket).await.unwrap_or_default();
 
             metrics.push(MetricV2 {
                 Description: getBucketUsageTotalBytesMD(),
@@ -101,7 +101,7 @@ pub fn getBucketUsageMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
                     ..Default::default()
                 });
             }
-            if !app().repl.site_replication_sys.isEnabled() {
+            if !app.repl.site_replication_sys.isEnabled() {
                 let mut stats = BucketReplicationStats::default();
                 if let Some(s) = bucketReplStats.get(bucket) {
                     stats = s.ReplicationStats.clone();
@@ -295,17 +295,17 @@ pub fn getClusterTransitionedVersionsMD() -> MetricDescription {
 
 
 
-pub fn getClusterTierMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub fn getClusterTierMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(60),
         metricsGroupOpts: opts,
         ..Default::default()
     };
-    mg.RegisterRead(|ctx: Ctx| async move {
+    mg.RegisterRead(app, move |ctx: Ctx| async move {
         let metrics: Vec<MetricV2> = Vec::new();
         let objLayer = newObjectLayerFn();
 
-        if app().tiers.tier_config_mgr.read().clone().unwrap().Empty() {
+        if app.tiers.tier_config_mgr.read().clone().unwrap().Empty() {
             return metrics;
         }
 

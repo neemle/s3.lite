@@ -375,7 +375,7 @@ impl peerRESTServer {
             hostMap.insert(host);
         }
 
-        let info = collectLocalMetrics(types, &collectMetricsOpts {
+        let info = collectLocalMetrics(self.app, types, &collectMetricsOpts {
             disks: diskMap,
             hosts: hostMap,
             jobID: values.Get(peerRESTJobID),

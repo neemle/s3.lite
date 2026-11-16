@@ -25,12 +25,12 @@ use s3lite_promkit as prom;
 use crate::vendor::procfs;
 use super::*;
 
-pub fn getSrvProcMetrics() -> Arc<MetricsGroupV2> {
+pub fn getSrvProcMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(10),
         ..Default::default()
     };
-    mg.RegisterRead(|ctx: Ctx| async move {
+    mg.RegisterRead(app, move |ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = Vec::new();
         if std::env::consts::OS == globalWindowsOSName || std::env::consts::OS == globalMacOSName {
             return metrics;
@@ -134,11 +134,11 @@ pub fn getSrvProcMetrics() -> Arc<MetricsGroupV2> {
                 });
         }
 
-        if *app().life.boot_time != SystemTime::UNIX_EPOCH {
+        if *app.life.boot_time != SystemTime::UNIX_EPOCH {
             metrics.push(
                 MetricV2 {
                     Description: getSrvProcessUptimeMD(),
-                    Value: app().life.boot_time.elapsed().unwrap_or_default().as_secs_f64(),
+                    Value: app.life.boot_time.elapsed().unwrap_or_default().as_secs_f64(),
                     ..Default::default()
                 });
         }
@@ -174,12 +174,12 @@ pub fn getSrvProcMetrics() -> Arc<MetricsGroupV2> {
     Arc::new(mg)
 }
 
-pub fn getGoMetrics() -> Arc<MetricsGroupV2> {
+pub fn getGoMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(10),
         ..Default::default()
     };
-    mg.RegisterRead(|ctx: Ctx| async move {
+    mg.RegisterRead(app, move |ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = Vec::new();
         metrics.push(MetricV2 {
             Description: getSrvGORoutineCountMD(),
@@ -235,37 +235,37 @@ pub fn getHistogramMetrics(hist: &prom::HistogramVec, desc: MetricDescription, t
     metrics
 }
 
-pub fn getBucketTTFBMetric() -> Arc<MetricsGroupV2> {
+pub fn getBucketTTFBMetric(app: &'static AppState) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(10),
         ..Default::default()
     };
-    mg.RegisterRead(|ctx: Ctx| async move {
+    mg.RegisterRead(app, move |ctx: Ctx| async move {
         return getHistogramMetrics(&bucketHTTPRequestsDuration,
             getBucketTTFBDistributionMD(), true, true);
     });
     Arc::new(mg)
 }
 
-pub fn getS3TTFBMetric() -> Arc<MetricsGroupV2> {
+pub fn getS3TTFBMetric(app: &'static AppState) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(10),
         ..Default::default()
     };
-    mg.RegisterRead(|ctx: Ctx| async move {
+    mg.RegisterRead(app, move |ctx: Ctx| async move {
         return getHistogramMetrics(&httpRequestsDuration,
             getS3TTFBDistributionMD(), true, true);
     });
     Arc::new(mg)
 }
 
-pub fn getTierMetrics() -> Arc<MetricsGroupV2> {
+pub fn getTierMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(10),
         ..Default::default()
     };
-    mg.RegisterRead(|ctx: Ctx| async move {
-        return app().tiers.tier_metrics.Report().await;
+    mg.RegisterRead(app, move |ctx: Ctx| async move {
+        return app.tiers.tier_metrics.Report().await;
     });
     Arc::new(mg)
 }

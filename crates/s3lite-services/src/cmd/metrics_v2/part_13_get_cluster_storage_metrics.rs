@@ -24,13 +24,13 @@ use crate::internal::rest;
 use s3lite_promkit as prom;
 use super::*;
 
-pub fn getClusterStorageMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub fn getClusterStorageMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(60),
         metricsGroupOpts: opts,
         ..Default::default()
     };
-    mg.RegisterRead(|ctx: Ctx| async move {
+    mg.RegisterRead(app, move |ctx: Ctx| async move {
         let objLayer = newObjectLayerFn().unwrap();
 
         // Fetch disk space info, ignore errors
@@ -85,14 +85,14 @@ pub fn getClusterStorageMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     Arc::new(mg)
 }
 
-pub fn getKMSNodeMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub fn getKMSNodeMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(10),
         metricsGroupOpts: opts,
         ..Default::default()
     };
 
-    mg.RegisterRead(|ctx: Ctx| async move {
+    mg.RegisterRead(app, move |ctx: Ctx| async move {
         const Online: i32 = 1;
         const Offline: i32 = 0;
         let desc = MetricDescription {
@@ -102,7 +102,7 @@ pub fn getKMSNodeMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
             Help: "Reports whether the KMS is online (1) or offline (0)".to_string(),
             Type: gaugeMetric,
         };
-        let kms = app().cfg.kms.read().clone().unwrap();
+        let kms = app.cfg.kms.read().clone().unwrap();
         let r = kms.Metrics().await;
         if let Err(err) = &r {
             if kes::IsConnError(err).is_some() {
@@ -122,12 +122,12 @@ pub fn getKMSNodeMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     Arc::new(mg)
 }
 
-pub fn getWebhookMetrics() -> Arc<MetricsGroupV2> {
+pub fn getWebhookMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(10),
         ..Default::default()
     };
-    mg.RegisterRead(|ctx: Ctx| async move {
+    mg.RegisterRead(app, move |ctx: Ctx| async move {
         let mut tgts = logger::SystemTargets();
         tgts.extend(logger::AuditTargets());
         let mut metrics: Vec<MetricV2> = Vec::with_capacity(tgts.len() * 4);
@@ -195,16 +195,16 @@ pub fn getWebhookMetrics() -> Arc<MetricsGroupV2> {
     Arc::new(mg)
 }
 
-pub fn getKMSMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub fn getKMSMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(10),
         metricsGroupOpts: opts,
         ..Default::default()
     };
 
-    mg.RegisterRead(|ctx: Ctx| async move {
+    mg.RegisterRead(app, move |ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = Vec::with_capacity(4);
-        let kms = app().cfg.kms.read().clone().unwrap();
+        let kms = app.cfg.kms.read().clone().unwrap();
         let metric = match kms.Metrics().await {
             Ok(metric) => metric,
             Err(_) => return metrics,

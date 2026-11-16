@@ -26,7 +26,7 @@ use super::*;
 impl MetricsGroupV2 {
     // RegisterRead register the metrics populator function to be used
     // to populate new values upon cache invalidation.
-    pub fn RegisterRead<F, Fut>(&mut self, read: F)
+    pub fn RegisterRead<F, Fut>(&mut self, app: &'static AppState, read: F)
     where
         F: Fn(Ctx) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Vec<MetricV2>> + Send + 'static,
@@ -46,42 +46,42 @@ impl MetricsGroupV2 {
                         }
                     }
                     if metricsGroupOpts.dependGlobalAuthNPlugin {
-                        if app().iam.auth_n_plugin.read().is_none() {
+                        if app.iam.auth_n_plugin.read().is_none() {
                             return Ok(vec![]);
                         }
                     }
                     if metricsGroupOpts.dependGlobalSiteReplicationSys {
-                        if !app().repl.site_replication_sys.isEnabled() {
+                        if !app.repl.site_replication_sys.isEnabled() {
                             return Ok(vec![]);
                         }
                     }
                     if metricsGroupOpts.dependGlobalNotificationSys {
-                        if app().notify.notification_sys.read().is_none() {
+                        if app.notify.notification_sys.read().is_none() {
                             return Ok(vec![]);
                         }
                     }
                     if metricsGroupOpts.dependGlobalKMS {
-                        if app().cfg.kms.read().is_none() {
+                        if app.cfg.kms.read().is_none() {
                             return Ok(vec![]);
                         }
                     }
                     if metricsGroupOpts.dependGlobalLambdaTargetList {
-                        if app().notify.lambda_target_list.read().is_none() {
+                        if app.notify.lambda_target_list.read().is_none() {
                             return Ok(vec![]);
                         }
                     }
                     if metricsGroupOpts.dependGlobalIAMSys {
-                        if app().iam.iam_sys.read().is_none() {
+                        if app.iam.iam_sys.read().is_none() {
                             return Ok(vec![]);
                         }
                     }
                     if metricsGroupOpts.dependGlobalLockServer {
-                        if app().infra.lock_server.read().is_none() {
+                        if app.infra.lock_server.read().is_none() {
                             return Ok(vec![]);
                         }
                     }
                     if metricsGroupOpts.dependGlobalIsDistErasure {
-                        if !app().rt.is_dist_erasure.load(Ordering::SeqCst) {
+                        if !app.rt.is_dist_erasure.load(Ordering::SeqCst) {
                             return Ok(vec![]);
                         }
                     }
@@ -89,7 +89,7 @@ impl MetricsGroupV2 {
                         // TODO(port): globalBackgroundHealState is a non-nilable Arc in Rust
                     }
                     if metricsGroupOpts.dependBucketTargetSys {
-                        if app().repl.bucket_target_sys.read().is_none() {
+                        if app.repl.bucket_target_sys.read().is_none() {
                             return Ok(vec![]);
                         }
                     }

@@ -6,7 +6,7 @@ use s3lite_promkit as prom;
 use super::*;
 
 pub fn newMetricGroups(app: &'static AppState) -> metricsV3Collection {
-    let tele = &app.tele;
+    let tele: &'static TeleState = &app.tele;
     // Create all metric groups.
     let apiRequestsMG = NewMetricsGroup(
         apiRequestsCollectorPath,
@@ -87,7 +87,7 @@ pub fn newMetricGroups(app: &'static AppState) -> metricsV3Collection {
             internodeSentBytesTotalMD.clone(),
             internodeRecvBytesTotalMD.clone(),
         ],
-        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &metricsCache| loadNetworkInternodeMetrics(tele, ctx, m, c)),
+        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &metricsCache| loadNetworkInternodeMetrics(app, ctx, m, c)),
     );
 
     let systemMemoryMG = NewMetricsGroup(
@@ -141,7 +141,7 @@ pub fn newMetricGroups(app: &'static AppState) -> metricsV3Collection {
             processVirtualMemoryBytesMD.clone(),
             processVirtualMemoryMaxBytesMD.clone(),
         ],
-        Arc::new(loadProcessMetrics),
+        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &metricsCache| loadProcessMetrics(app, ctx, m, c)),
     );
 
     let systemDriveMG = NewMetricsGroup(
@@ -315,7 +315,7 @@ pub fn newMetricGroups(app: &'static AppState) -> metricsV3Collection {
             scannerVersionsScannedMD.clone(),
             scannerLastActivitySecondsMD.clone(),
         ],
-        Arc::new(loadClusterScannerMetrics),
+        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &metricsCache| loadClusterScannerMetrics(app, ctx, m, c)),
     );
 
     let loggerWebhookMG = NewMetricsGroup(
@@ -382,7 +382,7 @@ pub fn newMetricGroups(app: &'static AppState) -> metricsV3Collection {
     // Add the serverName and poolIndex labels to all non-cluster metrics.
     //
     // Also create metric group maps and set the cache.
-    let metricsCache = newMetricsCache();
+    let metricsCache = newMetricsCache(app);
     let mut mgMap: HashMap<collectorPath, Arc<MetricsGroup>> = HashMap::new();
     let mut bucketMGMap: HashMap<collectorPath, Arc<MetricsGroup>> = HashMap::new();
     // (Rust: groups are mutated first, then moved into Arcs so they can be shared with the registry)
