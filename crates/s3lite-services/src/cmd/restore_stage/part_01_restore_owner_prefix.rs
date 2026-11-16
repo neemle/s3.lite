@@ -74,7 +74,7 @@ impl erasureServerPools {
                 Ok(l) => l,
             };
             let octx = lkctx.Context().child(); let cancel = octx.clone();
-            return Ok(Arc::new(restoreOwner { lk, lkctx, ctx: octx, cancel, once: std::sync::Once::new() }));
+            return Ok(Arc::new(restoreOwner::new(lk, lkctx, octx, cancel)));
         }
     }
 }

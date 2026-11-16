@@ -20,17 +20,26 @@ pub struct restoreOwner {
     pub lkctx: LockContext,
     pub ctx: Ctx,
     pub cancel: Ctx,
-    pub once: std::sync::Once,
+    // released is the explicit state of the release: false until an Unlock returned. A parking_lot mutex is never
+    // poisoned, so an Unlock that panicked leaves the state at false and the next release tries again.
+    released: parking_lot::Mutex<bool>,
 }
 
 impl restoreOwner {
-    // release unlocks R once. It is a no-op on a nil owner (callers check Option).
+    pub fn new(lk: Arc<dyn RWLocker>, lkctx: LockContext, ctx: Ctx, cancel: Ctx) -> Self {
+        restoreOwner { lk, lkctx, ctx, cancel, released: parking_lot::Mutex::new(false) }
+    }
+
+    // release unlocks R once. It is a no-op on a nil owner (callers check Option). Once an Unlock has returned, later
+    // calls do nothing; if the Unlock panicked, the panic reaches the caller and a later call retries the Unlock.
     pub fn release(&self) {
-        let o = self;
-        o.once.call_once(|| {
-            (o.cancel).cancel();
-            o.lk.Unlock(o.lkctx.clone());
-        });
+        let mut released = self.released.lock();
+        if *released {
+            return;
+        }
+        self.cancel.cancel();
+        self.lk.Unlock(self.lkctx.clone());
+        *released = true;
     }
 }
 

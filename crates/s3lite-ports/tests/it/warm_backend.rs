@@ -62,7 +62,11 @@ async fn a_get_failure_names_the_missing_bucket_or_the_bad_credentials() {
     assert_eq!(admin.Code, "XMinioAdminTierBucketNotFound");
     assert_eq!(admin.StatusCode, 400);
     assert_eq!(admin.Code, errTierBucketNotFound.Code);
-    assert_eq!(calls(&b).len(), 2, "the remove is skipped once the get failed");
+    assert_eq!(
+        calls(&b),
+        vec!["Put probeobject 5".to_string(), "Get probeobject []".to_string(), "Remove probeobject [v-1]".to_string()],
+        "the probe object the put stored is removed although the get failed"
+    );
 
     let b = FakeWarmBackend { get_err: Some(bad_signature), ..Default::default() };
     let err = checkWarmBackend(&b).await.unwrap_err();
@@ -78,6 +82,15 @@ async fn a_get_failure_names_the_missing_bucket_or_the_bad_credentials() {
     let b = FakeWarmBackend { get_err: Some(backend_down), ..Default::default() };
     let err = checkWarmBackend(&b).await.unwrap_err();
     assert!(s3lite_errkit::find::<_, BackendDown>(&err).is_some());
+    assert_eq!(calls(&b).len(), 2, "a down backend is not asked to remove anything");
+}
+
+#[tokio::test]
+async fn a_failed_cleanup_after_a_failed_get_does_not_hide_the_get_error() {
+    let b = FakeWarmBackend { get_err: Some(bucket_missing), remove_err: Some(plain), ..Default::default() };
+    let err = checkWarmBackend(&b).await.unwrap_err();
+    assert_eq!(s3lite_errkit::find::<_, AdminError>(&err).expect("AdminError").Code, "XMinioAdminTierBucketNotFound");
+    assert_eq!(calls(&b).len(), 3, "the removal was attempted");
 }
 
 #[tokio::test]

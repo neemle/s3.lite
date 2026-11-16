@@ -10,7 +10,7 @@ use tokio_util::sync::CancellationToken;
 
 fn owner(lk: Arc<FakeRWLocker>) -> (Arc<restoreOwner>, s3lite_ctx::Ctx) {
     let octx = ctx().child();
-    let o = restoreOwner { lk: lk as Arc<dyn RWLocker>, lkctx: LockContext::default(), ctx: octx.clone(), cancel: octx.clone(), once: std::sync::Once::new() };
+    let o = restoreOwner::new(lk as Arc<dyn RWLocker>, LockContext::default(), octx.clone(), octx.clone());
     (Arc::new(o), octx)
 }
 
@@ -45,15 +45,18 @@ fn concurrent_releases_still_unlock_once() {
 }
 
 #[test]
-fn a_panicking_unlock_poisons_the_release_once() {
-    struct Boom;
+fn a_panicking_unlock_leaves_the_release_retryable() {
+    struct Boom(std::sync::atomic::AtomicUsize);
     #[async_trait::async_trait]
     impl RWLocker for Boom {
         async fn GetLock(&self, _: &s3lite_ctx::Ctx, _: &s3lite_kernel::domain::kernel::dynamic_timeouts::dynamicTimeout) -> anyhow::Result<LockContext> {
             Ok(LockContext::default())
         }
         fn Unlock(&self, _: LockContext) {
-            panic!("unlock exploded");
+            // the first call explodes, the retry goes through
+            if self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+                panic!("unlock exploded");
+            }
         }
         async fn GetRLock(&self, _: &s3lite_ctx::Ctx, _: &s3lite_kernel::domain::kernel::dynamic_timeouts::dynamicTimeout) -> anyhow::Result<LockContext> {
             Ok(LockContext::default())
@@ -61,13 +64,15 @@ fn a_panicking_unlock_poisons_the_release_once() {
         fn RUnlock(&self, _: LockContext) {}
     }
     let octx = ctx().child();
-    let o = restoreOwner { lk: Arc::new(Boom), lkctx: LockContext::default(), ctx: octx.clone(), cancel: octx.clone(), once: std::sync::Once::new() };
+    let boom = Arc::new(Boom(Default::default()));
+    let o = restoreOwner::new(boom.clone(), LockContext::default(), octx.clone(), octx.clone());
     let first = s3lite_testkit::catch_panic(|| o.release());
     assert_eq!(first, Err("unlock exploded".to_string()), "the panic of a user callback reaches the caller");
     assert!(octx.is_cancelled(), "the context was cancelled before the unlock ran");
-    // std::sync::Once is poisoned by the panic: a later release does not unlock again, it panics too
-    let second = s3lite_testkit::catch_panic(|| o.release());
-    assert!(second.unwrap_err().contains("poisoned"));
+    // the state is not poisoned: the next release runs the unlock again, and only then is the owner released for good
+    assert_eq!(s3lite_testkit::catch_panic(|| o.release()), Ok(()), "the retry unlocks");
+    o.release();
+    assert_eq!(boom.0.load(std::sync::atomic::Ordering::SeqCst), 2, "two attempts, the second one succeeded and ended it");
 }
 
 #[test]
