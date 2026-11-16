@@ -64,16 +64,21 @@ pub fn newMRFState() -> mrfState {
 }
 
 
+impl HealState {
+    /// Queue a partial operation for the MRF healer: the test hook, when set, receives it in place of the queue.
+    pub fn addPartialOp(&self, op: PartialOperation) {
+        if let Some(f) = self.mrf_partial_op_hook.load_full() {
+            (*f)(op);
+            return;
+        }
+        self.mrf_state.addPartialOp(op);
+    }
+}
+
 impl mrfState {
     /// Add a partial S3 operation (put/delete) when one or more disks are offline.
     // TODO(port): Go handles a nil *mrfState receiver (`if m == nil`); callers should pass Option<&mrfState>.
     pub fn addPartialOp(&self, op: PartialOperation) {
-        let f = app().heal.mrf_partial_op_hook.load_full();
-        if let Some(f) = f {
-            (*f)(op);
-            return;
-        }
-
         if self.closed.load(Ordering::SeqCst) == 1 {
             return;
         }
@@ -93,7 +98,7 @@ impl mrfState {
 
     /// Do not accept new MRF operations anymore and start to save
     /// the current heal status in one available disk
-    pub async fn shutdown(&self) {
+    pub async fn shutdown(&self, drives: &LocalDrives) {
         self.closing.store(1, Ordering::SeqCst);
         // m.wg.Wait()
         while self.wg.load(Ordering::SeqCst) > 0 {
@@ -127,7 +132,7 @@ impl mrfState {
             std::io::Cursor::new(buf)
         };
 
-        let localDrives = app().infra.drives.snapshot();
+        let localDrives = drives.snapshot();
 
         for localDrive in localDrives {
             let localDrive = match localDrive {
@@ -144,7 +149,7 @@ impl mrfState {
         }
     }
 
-    pub async fn startMRFPersistence(&self) {
+    pub async fn startMRFPersistence(&self, drives: &LocalDrives) {
         let loadMRF = |mut rc: Box<dyn std::io::Read + Send>, opCh: tokio::sync::mpsc::Sender<PartialOperation>| async move {
             let mut data = [0u8; 4];
             let n = rc.read(&mut data)?;
@@ -176,7 +181,7 @@ impl mrfState {
             Ok::<(), Error>(())
         };
 
-        let localDrives = app().infra.drives.snapshot();
+        let localDrives = drives.snapshot();
 
         for localDrive in localDrives {
             let localDrive = match localDrive {
@@ -209,6 +214,7 @@ impl mrfState {
     /// issues healing requests for queued objects belonging to the
     /// corresponding erasure set
     pub async fn healRoutine(&self, z: &erasureServerPools) {
+        let bgHeal = z.deps.heal.background_heal_state.clone();
         loop {
             let u = tokio::select! {
                 _ = GlobalContext.cancelled() => {
@@ -261,17 +267,17 @@ impl mrfState {
             }
 
             if u.Object == "" {
-                let _ = healBucket(&u.Bucket, scan).await; // Go ignores the returned error
+                let _ = healBucket(&bgHeal, &u.Bucket, scan).await; // Go ignores the returned error
             } else {
                 if u.Versions.len() > 0 {
                     let vers = u.Versions.len() / 16;
                     if vers > 0 {
                         for i in 0..vers {
-                            let _ = healObject(&u.Bucket, &u.Object, &uuid::Uuid::from_slice(&u.Versions[16 * i..16 * i + 16]).unwrap().to_string(), scan).await; // Go ignores the returned error
+                            let _ = healObject(&bgHeal, &u.Bucket, &u.Object, &uuid::Uuid::from_slice(&u.Versions[16 * i..16 * i + 16]).unwrap().to_string(), scan).await; // Go ignores the returned error
                         }
                     }
                 } else {
-                    let _ = healObject(&u.Bucket, &u.Object, &u.VersionID, scan).await; // Go ignores the returned error
+                    let _ = healObject(&bgHeal, &u.Bucket, &u.Object, &u.VersionID, scan).await; // Go ignores the returned error
                 }
             }
 

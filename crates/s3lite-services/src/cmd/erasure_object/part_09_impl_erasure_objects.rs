@@ -28,7 +28,7 @@ impl erasureObjects {
     // Send the successful but partial upload/delete, however ignore
     // if the channel is blocked by other items.
     pub fn addPartial(&self, bucket: &str, object: &str, versionID: &str) {
-        app().heal.mrf_state.addPartialOp(PartialOperation {
+        self.deps.heal.addPartialOp(PartialOperation {
             Bucket: bucket.to_string(),
             Object: object.to_string(),
             VersionID: versionID.to_string(),

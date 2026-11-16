@@ -451,8 +451,8 @@ pub fn checkDiskFatalErrs(errs: &[Option<anyhow::Error>]) -> Option<anyhow::Erro
 // only, whose arguments the server itself constructed. Anything serving a
 // remote peer must go through storageRESTServer.getStorage(), which wraps this
 // in guardedStorage to reject traversal in wire-supplied paths.
-pub fn getStorageViaEndpoint(endpoint: &Endpoint) -> Option<Arc<dyn StorageAPI>> {
-    app().infra.drives.via_endpoint(endpoint)
+pub fn getStorageViaEndpoint(drives: &LocalDrives, endpoint: &Endpoint) -> Option<Arc<dyn StorageAPI>> {
+    drives.via_endpoint(endpoint)
 }
 
 // canonicalizeETag returns ETag with leading and trailing double-quotes removed,

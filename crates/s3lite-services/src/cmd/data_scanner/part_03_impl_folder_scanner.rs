@@ -61,7 +61,7 @@ impl folderScanner {
                 }
 
                 if (f.weSleep)() {
-                    app().scanner.scanner_sleeper.Sleep(ctx, dataScannerSleepPerFolder).await;
+                    f.svc.sleep(ctx, dataScannerSleepPerFolder).await;
                 }
 
                 let mut existingFolders: Vec<cachedFolder> = Vec::new();
@@ -112,10 +112,10 @@ impl folderScanner {
                         return Ok(());
                     }
 
-                    let mut wait: sleeperWait = Box::pin(async {});
+                    let mut wait: sleeperWait = Box::pin(async { None });
                     if (f.weSleep)() {
                         // Dynamic time delay.
-                        wait = app().scanner.scanner_sleeper.Timer(ctx);
+                        wait = f.svc.timer(ctx);
                     }
 
                     // Get file size, ignore errors.
@@ -181,7 +181,7 @@ impl folderScanner {
                     || existingFolders.len() + newFolders.len() >= dataScannerForceCompactAtFolders;
 
                 let totalFolders = existingFolders.len() + newFolders.len();
-                if totalFolders > app().scanner.scanner_excess_folders.load(Ordering::SeqCst) as usize {
+                if totalFolders > f.svc.scanner.scanner_excess_folders.load(Ordering::SeqCst) as usize {
                     let prefixName = format!("{}/", folder.name.trim_end_matches('/'));
                     sendEvent(eventArgs {
                         EventName: event::PrefixManyFolders,
@@ -276,7 +276,7 @@ impl folderScanner {
                         }
                     }
                     (f.updateCurrentPath)(&folder.name);
-                    let stopFn = app().scanner.scanner_metrics.log(scannerMetricScanFolder, &[&f.root, &folder.name]);
+                    let stopFn = f.svc.scanner.scanner_metrics.log(scannerMetricScanFolder, &[&f.root, &folder.name]);
                     scanFolder!(folder.clone());
                     stopFn(HashMap::from([("type".to_string(), "new".to_string())]));
 
@@ -311,7 +311,7 @@ impl folderScanner {
                         folder.objectHealProbDiv = dataUsageUpdateDirCycles as u32;
                     }
                     (f.updateCurrentPath)(&folder.name);
-                    let stopFn = app().scanner.scanner_metrics.log(scannerMetricScanFolder, &[&f.root, &folder.name]);
+                    let stopFn = f.svc.scanner.scanner_metrics.log(scannerMetricScanFolder, &[&f.root, &folder.name]);
                     scanFolder!(folder.clone());
                     stopFn(HashMap::from([("type".to_string(), "existing".to_string())]));
                 }
@@ -326,7 +326,7 @@ impl folderScanner {
                     break;
                 }
 
-                let bgSeq = match app().heal.background_heal_state.getHealSequenceByToken(bgHealingUUID) {
+                let bgSeq = match f.svc.heal.background_heal_state.getHealSequenceByToken(bgHealingUUID) {
                     (Some(s), true) => s,
                     _ => break,
                 };
@@ -357,7 +357,7 @@ impl folderScanner {
                         break;
                     }
                     let (bucket, prefix) = path2BucketObject(&k);
-                    let stopFn = app().scanner.scanner_metrics.time(scannerMetricCheckMissing);
+                    let stopFn = f.svc.scanner.scanner_metrics.time(scannerMetricCheckMissing);
                     (f.updateCurrentPath)(&k);
 
                     if bucket != resolver.lock().bucket {
@@ -377,6 +377,7 @@ impl folderScanner {
                     let shouldHeal = f.shouldHeal.clone();
                     let weSleep = f.weSleep.clone();
                     let dataUsageScannerDebug = f.dataUsageScannerDebug;
+                    let svc = f.svc;
                     let froot = f.root.clone();
 
                     let err = listPathRaw(
@@ -429,10 +430,10 @@ impl folderScanner {
                                             }
                                         }
                                     };
-                                    let mut wait: sleeperWait = Box::pin(async {});
+                                    let mut wait: sleeperWait = Box::pin(async { None });
                                     if weSleep() {
                                         // wait timer per object.
-                                        wait = app().scanner.scanner_sleeper.Timer(&ctx);
+                                        wait = svc.timer(&ctx);
                                     }
                                     let updateCurrentPath = updateCurrentPath.clone();
                                     let healObjectsPrefix = healObjectsPrefix.clone();
@@ -444,7 +445,7 @@ impl folderScanner {
                                     Box::pin(async move {
                                     // defer wait()
                                     updateCurrentPath(&entry.name);
-                                    let stopFn = app().scanner.scanner_metrics.log(scannerMetricHealAbandonedObject, &[&froot, &entry.name]);
+                                    let stopFn = svc.scanner.scanner_metrics.log(scannerMetricHealAbandonedObject, &[&froot, &entry.name]);
                                     let mut custom: HashMap<String, String> = HashMap::new();
                                     // defer stopFn(custom) -- body below is an immediately-invoked closure so early returns still run the defers
                                     async {
@@ -477,7 +478,7 @@ impl folderScanner {
                                         custom.insert("versions".to_string(), fiv.Versions.len().to_string());
                                         let (mut successVersions, mut failVersions) = (0, 0);
                                         for ver in fiv.Versions.iter() {
-                                            let stopFn = app().scanner.scanner_metrics.timeSize(scannerMetricHealAbandonedVersion);
+                                            let stopFn = svc.scanner.scanner_metrics.timeSize(scannerMetricHealAbandonedVersion);
                                             let err = bgSeq.queueHealTask(
                                                 healSource { bucket: bucket.clone(), object: fiv.Name.clone(), versionID: ver.VersionID.clone(), ..Default::default() },
                                                 madmin::HealItemObject,
@@ -530,7 +531,7 @@ impl folderScanner {
                     // Add unless healing returned an error.
                     if foundObjs.load(Ordering::SeqCst) {
                         let this = cachedFolder { name: k.clone(), parent: Some(thisHash.clone()), objectHealProbDiv: 1 };
-                        let stopFn = app().scanner.scanner_metrics.log(scannerMetricScanFolder, &[&f.root, &this.name, "HEALED"]);
+                        let stopFn = f.svc.scanner.scanner_metrics.log(scannerMetricScanFolder, &[&f.root, &this.name, "HEALED"]);
                         scanFolder!(this);
                         stopFn(HashMap::from([("type".to_string(), "healed".to_string())]));
                     }
@@ -561,7 +562,7 @@ impl folderScanner {
                 }
 
                 if compact {
-                    let stop = app().scanner.scanner_metrics.log(scannerMetricCompactFolder, &[&folder.name]);
+                    let stop = f.svc.scanner.scanner_metrics.log(scannerMetricCompactFolder, &[&folder.name]);
                     f.newCache.deleteRecursive(&thisHash);
                     f.newCache.replaceHashed(&thisHash, folder.parent.as_ref(), flat.clone());
                     let mut totalM: HashMap<String, String> = HashMap::from([

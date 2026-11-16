@@ -140,6 +140,7 @@ impl erasureObjects {
         let mut handles = vec![];
         for disk in er.getLocalDisks() {
             let ctx = ctx.clone();
+            let sleeper = er.deps.scanner.delete_cleanup_sleeper.clone();
             handles.push(tokio::spawn(async move {
                 let drivePath = disk.Endpoint().Path.clone();
                 // readDirFn's filter is synchronous: collect the entries, then run the (async) deadline workers.
@@ -152,8 +153,9 @@ impl erasureObjects {
                     let w = xioutil::NewDeadlineWorker(app().cfg.drive_config.read().GetMaxTimeout());
                     let ctx = ctx.clone();
                     let drivePath = drivePath.clone();
+                    let sleeper = sleeper.clone();
                     let _ = w.Run(move || -> Result<()> {
-                        let wait = app().scanner.delete_cleanup_sleeper.Timer(&ctx);
+                        let wait = sleeper.Timer(&ctx);
                         let _ = removeAll(&pathJoin(&[&drivePath, sysMetaTmpDeletedBucket, &ddir]));
                         s3lite_rt::block_on(wait);
                         Ok(())
@@ -229,6 +231,7 @@ impl erasureObjects {
         // This goroutine owns the cache.
         let saver = {
             let ctx = ctx.clone();
+            let scanner = er.deps.scanner;
             let er: Arc<dyn objectIO> = Arc::new(er.clone());
             let updates = updates.clone();
             tokio::spawn(async move {
@@ -244,7 +247,7 @@ impl erasureObjects {
                             if Some(cache.Info.LastUpdate) == lastSave {
                                 continue;
                             }
-                            scannerLogOnceIf(&ctx, cache.save(&ctx.to_token(), er.clone(), dataUsageCacheName).await.err().as_ref(), "nsscanner-cache-update", &[]);
+                            scannerLogOnceIf(&ctx, cache.save(&scanner.max_concurrent_scanner_saves, &ctx.to_token(), er.clone(), dataUsageCacheName).await.err().as_ref(), "nsscanner-cache-update", &[]);
                             let _ = updates.send(cache.clone()).await; // Go ignores the returned error
 
                             lastSave = Some(cache.Info.LastUpdate);
@@ -255,7 +258,7 @@ impl erasureObjects {
                                     // Save final state...
                                     cache.Info.NextCycle = wantCycle;
                                     cache.Info.LastUpdate = Timestamp::now();
-                                    scannerLogOnceIf(&ctx, cache.save(&ctx.to_token(), er.clone(), dataUsageCacheName).await.err().as_ref(), "nsscanner-channel-closed", &[]);
+                                    scannerLogOnceIf(&ctx, cache.save(&scanner.max_concurrent_scanner_saves, &ctx.to_token(), er.clone(), dataUsageCacheName).await.err().as_ref(), "nsscanner-channel-closed", &[]);
                                     let _ = updates.send(cache.clone()).await; // Go ignores the returned error
                                     return;
                                 }
@@ -283,6 +286,7 @@ impl erasureObjects {
         for i in 0..disks.len() {
             let disk = disks[i].clone();
             let ctx = ctx.clone();
+            let scanner = er.deps.scanner;
             let er: Arc<dyn objectIO> = Arc::new(er.clone());
             let bucketCh_rx = bucketCh_rx.clone();
             let bucketResults_tx = bucketResults_tx.clone();
@@ -343,7 +347,7 @@ impl erasureObjects {
                     cache = newCache;
                     if let Some(err) = err {
                         if !cache.Info.LastUpdate.is_zero() && cache.Info.LastUpdate > before {
-                            scannerLogIf(&ctx, cache.save(&ctx.to_token(), er.clone(), &cacheName).await.err().as_ref(), &[]);
+                            scannerLogIf(&ctx, cache.save(&scanner.max_concurrent_scanner_saves, &ctx.to_token(), er.clone(), &cacheName).await.err().as_ref(), &[]);
                         } else {
                             scannerLogIf(&ctx, Some(&err), &[]);
                         }
@@ -373,7 +377,7 @@ impl erasureObjects {
                     }
 
                     // Save cache
-                    scannerLogIf(&ctx, cache.save(&ctx.to_token(), er.clone(), &cacheName).await.err().as_ref(), &[]);
+                    scannerLogIf(&ctx, cache.save(&scanner.max_concurrent_scanner_saves, &ctx.to_token(), er.clone(), &cacheName).await.err().as_ref(), &[]);
                 }
             }));
         }

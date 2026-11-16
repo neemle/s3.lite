@@ -73,3 +73,32 @@ fn registries_are_independent() {
     assert_eq!(one.snapshot().len(), 1);
     assert!(two.snapshot().is_empty());
 }
+
+#[test]
+fn reset_empties_the_map_and_sizes_the_set_matrix_to_the_pool_layout() {
+    let drives = LocalDrives::new();
+    let d = open_drive("ld-reset", 0);
+    drives.register(pos(0, 0), &d.api(), false);
+    assert_eq!(drives.snapshot().len(), 1);
+
+    // two pools: 2 sets of 3 drives, 1 set of 4 drives
+    drives.reset(&[(2, 3), (1, 4)]);
+    assert!(drives.snapshot().is_empty(), "the map is emptied");
+    let m = drives.set_drives.read();
+    assert_eq!((m.len(), m[0].len(), m[0][1].len(), m[1].len(), m[1][0].len()), (2, 2, 3, 1, 4));
+    assert!(m.iter().flatten().flatten().all(|slot| slot.is_none()), "every slot is empty");
+}
+
+#[test]
+fn register_endpoint_fills_the_map_and_the_place_the_endpoint_names() {
+    let drives = LocalDrives::new();
+    drives.reset(&[(1, 2)]);
+    let d1 = open_drive("ld-regep", 1);
+    let ep = d1.api().Endpoint();
+    drives.register_endpoint(&ep, &d1.api());
+
+    assert!(drives.contains(&ep.String()));
+    assert_eq!(drives.at(pos(0, 1)).unwrap().Endpoint().String(), ep.String(), "set 0, drive 1");
+    assert!(drives.at(pos(0, 0)).is_none(), "the other slot stays empty");
+    assert_eq!(drives.via_endpoint(&ep).unwrap().Endpoint().String(), ep.String(), "the matrix answers local callers");
+}

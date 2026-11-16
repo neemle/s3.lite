@@ -85,9 +85,9 @@ impl scannerItem {
         0
     }
 
-    pub fn alertExcessiveVersions(&self, remainingVersions: usize, cumulativeSize: i64) {
+    pub fn alertExcessiveVersions(&self, scanner: &ScannerState, remainingVersions: usize, cumulativeSize: i64) {
         let i = self;
-        if remainingVersions >= app().scanner.scanner_excess_object_versions.load(Ordering::SeqCst) as usize {
+        if remainingVersions >= scanner.scanner_excess_object_versions.load(Ordering::SeqCst) as usize {
             // Notify object accessed via a GET request.
             sendEvent(eventArgs {
                 EventName: event::ObjectManyVersions,
@@ -116,7 +116,7 @@ impl scannerItem {
         }
 
         // Check if the cumulative size of all versions of this object is high.
-        if cumulativeSize >= app().scanner.scanner_excess_object_versions_total_size.load(Ordering::SeqCst) {
+        if cumulativeSize >= scanner.scanner_excess_object_versions_total_size.load(Ordering::SeqCst) {
             // Notify object accessed via a GET request.
             sendEvent(eventArgs {
                 EventName: event::ObjectLargeVersions,
@@ -159,22 +159,22 @@ impl scannerItem {
     // The resulting size on disk will always be returned.
     // The metadata will be compared to consensus on the object layer before any changes are applied.
     // If no metadata is supplied, -1 is returned if no action is taken.
-    pub async fn applyActions(&self, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, objInfos: Vec<ObjectInfo>, lr: lock::Retention, sizeS: &mut sizeSummary, fn_: Option<actionsAccountingFn>) {
+    pub async fn applyActions(&self, svc: ScannerService, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, objInfos: Vec<ObjectInfo>, lr: lock::Retention, sizeS: &mut sizeSummary, fn_: Option<actionsAccountingFn>) {
         let i = self;
         if objInfos.len() == 0 {
             return;
         }
 
         // healActions := func(oi ObjectInfo, actualSz int64) int64 { ... }
-        async fn healActions(i: &scannerItem, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, sizeS: &mut sizeSummary, oi: ObjectInfo, actualSz: i64) -> i64 {
+        async fn healActions(i: &scannerItem, scanner: &ScannerState, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, sizeS: &mut sizeSummary, oi: ObjectInfo, actualSz: i64) -> i64 {
             let mut size = actualSz;
             if i.heal.enabled {
-                let done = app().scanner.scanner_metrics.time(scannerMetricHealCheck);
+                let done = scanner.scanner_metrics.time(scannerMetricHealCheck);
                 size = i.applyHealing(ctx, objAPI.clone(), oi.clone()).await;
                 done();
 
                 if healDeleteDangling {
-                    let done = app().scanner.scanner_metrics.time(scannerMetricCleanAbandoned);
+                    let done = scanner.scanner_metrics.time(scannerMetricCleanAbandoned);
                     let err = objAPI.CheckAbandonedParts(ctx, &i.bucket, &i.objectPath(), madmin::HealOpts { Remove: healDeleteDangling, ..Default::default() }).await;
                     done();
                     if let Err(err) = err {
@@ -184,7 +184,7 @@ impl scannerItem {
             }
 
             // replicate only if lifecycle rules are not applied.
-            let done = app().scanner.scanner_metrics.time(scannerMetricCheckReplication);
+            let done = scanner.scanner_metrics.time(scannerMetricCheckReplication);
             i.healReplication(ctx, oi.Clone(), sizeS).await;
             done();
             size
@@ -199,7 +199,7 @@ impl scannerItem {
         };
 
         // start ILM check timer
-        let done = app().scanner.scanner_metrics.timeN(scannerMetricILM);
+        let done = svc.scanner.scanner_metrics.timeN(scannerMetricILM);
         if i.lifeCycle.is_none() {
             // no ILM configured, apply healing and replication checks
             let mut cumulativeSize: i64 = 0;
@@ -211,7 +211,7 @@ impl scannerItem {
                         continue;
                     }
                 };
-                let size = healActions(i, ctx, objAPI.clone(), sizeS, oi.clone(), actualSz).await;
+                let size = healActions(i, svc.scanner, ctx, objAPI.clone(), sizeS, oi.clone(), actualSz).await;
                 if let Some(fn_) = &fn_ {
                     // call accountingfn
                     fn_(oi.clone(), size, actualSz, sizeS);
@@ -220,7 +220,7 @@ impl scannerItem {
             }
             // end ILM check timer
             done(objInfos.len() as i32);
-            i.alertExcessiveVersions(objInfos.len(), cumulativeSize);
+            i.alertExcessiveVersions(svc.scanner, objInfos.len(), cumulativeSize);
             return;
         }
         let mut objOpts: Vec<lifecycle::ObjectOpts> = Vec::with_capacity(objInfos.len());
@@ -312,7 +312,7 @@ impl scannerItem {
                 }
 
                 lifecycle::NoneAction => {
-                    size = healActions(i, ctx, objAPI.clone(), sizeS, oi.clone(), actualSz).await;
+                    size = healActions(i, svc.scanner, ctx, objAPI.clone(), sizeS, oi.clone(), actualSz).await;
                 }
                 _ => {}
             }
@@ -329,6 +329,6 @@ impl scannerItem {
                 es.enqueueNoncurrentVersions(&i.bucket, toDel, noncurrentEvents);
             }
         }
-        i.alertExcessiveVersions(remainingVersions as usize, cumulativeSize);
+        i.alertExcessiveVersions(svc.scanner, remainingVersions as usize, cumulativeSize);
     }
 }

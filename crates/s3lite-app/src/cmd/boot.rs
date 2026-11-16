@@ -284,10 +284,10 @@ async fn prepare_host(app: App, warnings: &Warnings) {
 /// S11: the internode grid and the lock grid.
 async fn init_grids(app: App) {
     bootstrapTrace("initGrid", async {
-        logger::FatalIf(initGlobalGrid(&GlobalContext, &app.rt.endpoints.read()).await.err().as_ref(), "Unable to configure server grid RPC services", &[]);
+        logger::FatalIf(initGlobalGrid(app, &GlobalContext, &app.rt.endpoints.read()).await.err().as_ref(), "Unable to configure server grid RPC services", &[]);
     }).await;
     bootstrapTrace("initLockGrid", async {
-        logger::FatalIf(initGlobalLockGrid(&GlobalContext, &app.rt.endpoints.read()).await.err().as_ref(), "Unable to configure server lock grid RPC services", &[]);
+        logger::FatalIf(initGlobalLockGrid(app, &GlobalContext, &app.rt.endpoints.read()).await.err().as_ref(), "Unable to configure server lock grid RPC services", &[]);
     }).await;
 }
 

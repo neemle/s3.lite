@@ -48,17 +48,18 @@ pub const healObjectSelectProb: u32 = 1024; // Overall probability of a file bei
 
 // initDataScanner will start the scanner in the background.
 pub fn initDataScanner(ctx: Ctx, objAPI: Arc<dyn ObjectLayer>) {
+    let svc = ScannerService::of(app());
     // Supervised: a panic inside a scanner cycle restarts the loop (Go would crash the process).
     spawn_supervised("data scanner", ctx.to_token().clone(), move || {
         let (ctx, objAPI) = (ctx.clone(), objAPI.clone());
         async move {
             // Run the data scanner in a loop
             loop {
-                runDataScanner(ctx.clone(), objAPI.clone()).await;
+                runDataScanner(svc, ctx.clone(), objAPI.clone()).await;
                 // ThreadRng is !Send: never keep it across an await.
                 let jitter: f64 = rand::thread_rng().gen::<f64>();
                 let duration = std::cmp::max(
-                    Duration::from_nanos((jitter * app().scanner.scanner_cycle.load(Ordering::SeqCst) as f64) as u64),
+                    Duration::from_nanos((jitter * svc.scanner.scanner_cycle.load(Ordering::SeqCst) as f64) as u64),
                     // Make sure to sleep at least a second to avoid high CPU ticks.
                     Duration::from_secs(1),
                 );
@@ -68,9 +69,9 @@ pub fn initDataScanner(ctx: Ctx, objAPI: Arc<dyn ObjectLayer>) {
     });
 }
 
-pub fn getCycleScanMode(currentCycle: u64, bitrotStartCycle: u64, bitrotStartTime: Timestamp) -> madmin::HealScanMode {
+pub fn getCycleScanMode(heal: &HealState, currentCycle: u64, bitrotStartCycle: u64, bitrotStartTime: Timestamp) -> madmin::HealScanMode {
     // time.Duration as i64 nanoseconds so -1 / 0 sentinels are preserved
-    let bitrotCycle: i64 = app().heal.heal_config.read().BitrotScanCycle();
+    let bitrotCycle: i64 = heal.heal_config.read().BitrotScanCycle();
     match bitrotCycle {
         -1 => return madmin::HealNormalScan,
         0 => return madmin::HealDeepScan,
@@ -145,8 +146,8 @@ pub async fn saveBackgroundHealInfo(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, inf
 // runDataScanner will start a data scanner.
 // The function will block until the context is canceled.
 // There should only ever be one scanner running per cluster.
-pub async fn runDataScanner(ctx: Ctx, objAPI: Arc<dyn ObjectLayer>) {
-    let ctx = app().infra.leader_lock.GetLock(&ctx).await;
+pub async fn runDataScanner(svc: ScannerService, ctx: Ctx, objAPI: Arc<dyn ObjectLayer>) {
+    let ctx = svc.leader_lock.GetLock(&ctx).await;
     let cancel = ctx.clone();
     scopeguard::defer! { cancel.cancel(); }
 
@@ -166,11 +167,11 @@ pub async fn runDataScanner(ctx: Ctx, objAPI: Arc<dyn ObjectLayer>) {
     }
 
     let mut scannerTimer = tokio::time::interval_at(
-        tokio::time::Instant::now() + Duration::from_nanos(app().scanner.scanner_cycle.load(Ordering::SeqCst) as u64),
-        Duration::from_nanos(app().scanner.scanner_cycle.load(Ordering::SeqCst) as u64),
+        tokio::time::Instant::now() + Duration::from_nanos(svc.scanner.scanner_cycle.load(Ordering::SeqCst) as u64),
+        Duration::from_nanos(svc.scanner.scanner_cycle.load(Ordering::SeqCst) as u64),
     );
     // defer scannerTimer.Stop()
-    scopeguard::defer! { app().scanner.scanner_metrics.setCycle(None); }
+    scopeguard::defer! { svc.scanner.scanner_metrics.setCycle(None); }
 
     loop {
         tokio::select! {
@@ -180,15 +181,15 @@ pub async fn runDataScanner(ctx: Ctx, objAPI: Arc<dyn ObjectLayer>) {
             _ = scannerTimer.tick() => {
                 // Reset the timer for next cycle.
                 // If scanner takes longer we start at once.
-                scannerTimer.reset_after(Duration::from_nanos(app().scanner.scanner_cycle.load(Ordering::SeqCst) as u64));
+                scannerTimer.reset_after(Duration::from_nanos(svc.scanner.scanner_cycle.load(Ordering::SeqCst) as u64));
 
-                let stopFn = app().scanner.scanner_metrics.log(scannerMetricScanCycle, &[]);
+                let stopFn = svc.scanner.scanner_metrics.log(scannerMetricScanCycle, &[]);
                 cycleInfo.current = cycleInfo.next;
                 cycleInfo.started = Timestamp::now();
-                app().scanner.scanner_metrics.setCycle(Some(&cycleInfo));
+                svc.scanner.scanner_metrics.setCycle(Some(&cycleInfo));
 
                 let bgHealInfo = readBackgroundHealInfo(&ctx, objAPI.clone()).await;
-                let scanMode = getCycleScanMode(cycleInfo.current, bgHealInfo.BitrotStartCycle, bgHealInfo.BitrotStartTime);
+                let scanMode = getCycleScanMode(svc.heal, cycleInfo.current, bgHealInfo.BitrotStartCycle, bgHealInfo.BitrotStartTime);
                 if bgHealInfo.CurrentScanMode != scanMode {
                     let mut newHealInfo = bgHealInfo.clone();
                     newHealInfo.CurrentScanMode = scanMode;
@@ -224,7 +225,7 @@ pub async fn runDataScanner(ctx: Ctx, objAPI: Arc<dyn ObjectLayer>) {
                         let n = cycleInfo.cycleCompleted.len() - dataUsageUpdateDirCycles;
                         cycleInfo.cycleCompleted = cycleInfo.cycleCompleted[n..].to_vec();
                     }
-                    app().scanner.scanner_metrics.setCycle(Some(&cycleInfo));
+                    svc.scanner.scanner_metrics.setCycle(Some(&cycleInfo));
                     let mut tmp: Vec<u8> = Vec::with_capacity(8 + cycleInfo.Msgsize());
                     tmp.resize(8, 0);
                     // Cycle for backward compat.
@@ -248,6 +249,7 @@ pub struct cachedFolder {
 }
 
 pub struct folderScanner {
+    pub svc: ScannerService,
     pub root: String,
     pub getSize: getSizeFn,
     pub oldCache: dataUsageCache,

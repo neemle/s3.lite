@@ -153,7 +153,7 @@ impl erasureServerPools {
                             // The key's history in all pools, read once for its versions.
                             let history = Arc::new(tokio::sync::Mutex::new(migrationHistory::default()));
                             for version in fivs.Versions.iter() {
-                                let stopFn = app().infra.rebalance_metrics.log(rebalanceMetricRebalanceObject, poolIdx, &[bucket.clone(), version.Name.clone(), version.VersionID.clone()]);
+                                let stopFn = rebalanceMetrics {}.log(rebalanceMetricRebalanceObject, poolIdx, &[bucket.clone(), version.Name.clone(), version.VersionID.clone()]);
 
                                 // Skip transitioned objects for now. TBD
                                 if version.IsRemote() {
@@ -289,7 +289,7 @@ impl erasureServerPools {
                             // A skipped or failed sibling does not prevent retiring successful
                             // moves. Cleanup still rechecks each candidate and its destination.
                             if candidates.len() > 0 {
-                                let stopFn = app().infra.rebalance_metrics.log(rebalanceMetricRebalanceRemoveObject, poolIdx, &[bucket.clone(), entry.name.clone()]);
+                                let stopFn = rebalanceMetrics {}.log(rebalanceMetricRebalanceRemoveObject, poolIdx, &[bucket.clone(), entry.name.clone()]);
                                 let res = z.removeMovedVersions(&ctx, &bucket, &entry.name, poolIdx, &candidates, &expired).await;
                                 let err = res.err();
                                 stopFn(0, err.as_ref());

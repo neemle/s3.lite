@@ -30,6 +30,8 @@ pub struct multipartScan {
     pub remaining: AtomicI64,
     pub metadataSlots: tokio::sync::Semaphore,
     pub preflight: bool,
+    // the scan slots this scan holds one of (released by close)
+    pub slots: &'static tokio::sync::Semaphore,
     pub sets: parking_lot::Mutex<Vec<multipartScanSet>>,
 }
 
@@ -71,9 +73,9 @@ pub struct multipartPreflightReport {
     pub Sets: Vec<multipartScanSet>,
 }
 
-pub async fn startMultipartScan(ctx: &Ctx, preflight: bool) -> Result<Arc<multipartScan>> {
+pub async fn startMultipartScan(slots: &'static tokio::sync::Semaphore, ctx: &Ctx, preflight: bool) -> Result<Arc<multipartScan>> {
     // select { case multipartScanSlots <- struct{}{}: ... case <-ctx.Done(): ... default: ... }
-    match app().scanner.multipart_scan_slots.try_acquire() {
+    match slots.try_acquire() {
         Ok(permit) => permit.forget(),
         Err(_) => {
             if let Some(err) = ctx.err() {
@@ -87,6 +89,7 @@ pub async fn startMultipartScan(ctx: &Ctx, preflight: bool) -> Result<Arc<multip
         ctx: ctx,
         cancel: cancel,
         preflight: preflight,
+        slots,
         metadataSlots: tokio::sync::Semaphore::new(multipartMetadataScanConcurrency),
         remaining: AtomicI64::new(0),
         sets: parking_lot::Mutex::new(Vec::new()),
@@ -98,7 +101,7 @@ pub async fn startMultipartScan(ctx: &Ctx, preflight: bool) -> Result<Arc<multip
 impl multipartScan {
     pub fn close(&self) {
         (self.cancel).cancel();
-        app().scanner.multipart_scan_slots.add_permits(1); // <-multipartScanSlots
+        self.slots.add_permits(1); // <-multipartScanSlots
     }
 
     pub async fn listDir(&self, disk: &dyn StorageAPI, bucket: &str, dir: &str) -> Result<Vec<String>> {

@@ -257,7 +257,7 @@ impl erasureServerPools {
     // drive to have been inspected. Ready describes the absence of legacy copies,
     // not whether listing is enabled.
     pub async fn multipartPreflight(&self, ctx: &Ctx) -> Result<multipartPreflightReport> {
-        let s = startMultipartScan(ctx, true).await?;
+        let s = startMultipartScan(&self.deps.scanner.multipart_scan_slots, ctx, true).await?;
         // defer s.close()
         let mut report = multipartPreflightReport { Complete: true, Mode: "legacy".to_string(), ..Default::default() };
         for (p, pool) in self.serverPools.iter().enumerate() {

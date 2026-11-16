@@ -19,11 +19,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use super::*;
 
 pub async fn xlStorageNSScanner(s: &Arc<xlStorage>, ctx: &Ctx, req: NsScanRequest) -> Result<dataUsageCache> {
+    let svc = ScannerService::of(app());
     let NsScanRequest { cache, updates, scanMode, weSleep } = req;
     let mut cache = cache;
 
     let mut err: Option<Error> = None;
-    let stopFn = app().scanner.scanner_metrics.log(scannerMetricScanBucketDrive, &[&s.drivePath, &cache.Info.Name]);
+    let stopFn = svc.scanner.scanner_metrics.log(scannerMetricScanBucketDrive, &[&s.drivePath, &cache.Info.Name]);
     // defer func() { res := ...; stopFn(res) }()
     // NOTE: err is reported through `finish` below on every return path.
     let finish = |err: &Option<Error>| {
@@ -126,7 +127,7 @@ pub async fn xlStorageNSScanner(s: &Arc<xlStorage>, ctx: &Ctx, req: NsScanReques
             // if no xl.meta/xl.json found, skip the file.
             return Err(StorageError::SkipFile.into());
         }
-        let stopFn = app().scanner.scanner_metrics.log(scannerMetricScanObject, &[&s.drivePath, &pathJoin(&[&item.bucket, &item.objectPath()])]);
+        let stopFn = svc.scanner.scanner_metrics.log(scannerMetricScanObject, &[&s.drivePath, &pathJoin(&[&item.bucket, &item.objectPath()])]);
         let mut res: HashMap<String, String> = HashMap::with_capacity(8);
         // defer func() { stopFn(res) }()
         let res = std::cell::RefCell::new(res);
@@ -134,7 +135,7 @@ pub async fn xlStorageNSScanner(s: &Arc<xlStorage>, ctx: &Ctx, req: NsScanReques
             stopFn(res.borrow().clone());
         });
 
-        let doneSz = app().scanner.scanner_metrics.timeSize(scannerMetricReadMetadata);
+        let doneSz = svc.scanner.scanner_metrics.timeSize(scannerMetricReadMetadata);
         let rd = s3lite_rt::block_on(s.readMetadata(ctx, &item.Path));
         let (buf, rerr) = match rd {
             Ok(b) => (b, None),
@@ -181,7 +182,7 @@ pub async fn xlStorageNSScanner(s: &Arc<xlStorage>, ctx: &Ctx, req: NsScanReques
 
         let objPresent = Arc::new(AtomicBool::new(false));
         let objPresentC = objPresent.clone();
-        s3lite_rt::block_on(item.applyActions(ctx, objAPI, objInfos, lr.clone(), &mut sizeS, Some(Arc::new(move |oi: ObjectInfo, sz: i64, actualSz: i64, sizeS: &mut sizeSummary| {
+        s3lite_rt::block_on(item.applyActions(svc, ctx, objAPI, objInfos, lr.clone(), &mut sizeS, Some(Arc::new(move |oi: ObjectInfo, sz: i64, actualSz: i64, sizeS: &mut sizeSummary| {
             objPresentC.store(true, Ordering::SeqCst);
             if oi.DeleteMarker {
                 sizeS.deleteMarkers += 1;
@@ -213,7 +214,7 @@ pub async fn xlStorageNSScanner(s: &Arc<xlStorage>, ctx: &Ctx, req: NsScanReques
         // apply tier sweep action on free versions
         for freeVer in fivs.FreeVersions.iter() {
             let oi = freeVer.ToObjectInfo(&item.bucket, &item.objectPath(), versioned);
-            let done = app().scanner.scanner_metrics.time(scannerMetricTierObjSweep);
+            let done = svc.scanner.scanner_metrics.time(scannerMetricTierObjSweep);
             if let Some(es) = app().ilm.expiry_state.read().as_ref() {
                 es.enqueueFreeVersion(oi);
             }
@@ -260,7 +261,7 @@ pub async fn xlStorageNSScanner(s: &Arc<xlStorage>, ctx: &Ctx, req: NsScanReques
         }
         Ok(sizeS)
     });
-    let (mut dataUsageInfo, derr) = scanDataFolder(ctx, disks, s.clone(), cache, getSize, scanMode, weSleep).await;
+    let (mut dataUsageInfo, derr) = scanDataFolder(svc, ctx, disks, s.clone(), cache, getSize, scanMode, weSleep).await;
     // defer xioutil.SafeClose(updates)
     xioutil::SafeClose(updates);
     // Go closes the channel for every holder at once. A Rust channel closes when the last Sender is dropped, and

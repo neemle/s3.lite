@@ -26,7 +26,8 @@ impl erasureObjects {
     // healErasureSet lists and heals all objects in a specific erasure set
     pub async fn healErasureSet(&self, ctx: &Ctx, buckets: &[String], tracker: Arc<sharedHealingTracker>) -> Result<()> {
         let er = self;
-        let bgSeq = match app().heal.background_heal_state.getHealSequenceByToken(bgHealingUUID).0 {
+        let heal = self.deps.heal;
+        let bgSeq = match self.deps.heal.background_heal_state.getHealSequenceByToken(bgHealingUUID).0 {
             Some(s) => s,
             None => return Err(anyhow!("no local healing sequence initialized, unable to heal the drive")),
         };
@@ -113,7 +114,7 @@ impl erasureObjects {
                 numHealers = 4;
             }
             // allow overriding this value as well..
-            let v = app().heal.heal_config.read().GetWorkers();
+            let v = self.deps.heal.heal_config.read().GetWorkers();
             if v > 0 {
                 numHealers = v as u64;
             }
@@ -486,7 +487,7 @@ impl erasureObjects {
                             send(healEntryDone(entry.name.clone())).await;
 
                             // Wait and proceed if there are active requests
-                            waitForLowHTTPReq().await;
+                            waitForLowHTTPReq(heal).await;
                         }) as BoxFuture<'static, ()>
                     })
                 };

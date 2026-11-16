@@ -237,7 +237,7 @@ impl erasureSets {
                     Ok(v) => v,
                     Err(err) => {
                         if endpoint.IsLocal && (s3lite_errkit::has(&err, &StorageError::UnformattedDisk) || err.chain().any(|c| c.to_string() == StorageError::UnformattedDisk.to_string())) {
-                            app().heal.background_heal_state.pushHealLocalDisks(&[endpoint.clone()]);
+                            s.deps.heal.background_heal_state.pushHealLocalDisks(&[endpoint.clone()]);
                         } else if !s3lite_errkit::has(&err, &StorageError::DriveIsRoot) {
                             if log {
                                 printEndpointError(&endpoint, &err, true);
@@ -250,7 +250,7 @@ impl erasureSets {
                     let h = disk.Healing();
                     if let Some(h) = h {
                         if !h.Finished {
-                            app().heal.background_heal_state.pushHealLocalDisks(&[disk.Endpoint()]);
+                            s.deps.heal.background_heal_state.pushHealLocalDisks(&[disk.Endpoint()]);
                         }
                     }
                 }

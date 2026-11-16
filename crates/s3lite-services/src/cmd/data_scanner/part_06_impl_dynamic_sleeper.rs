@@ -19,7 +19,8 @@ use crate::pkg::console;
 use super::*;
 
 /// The func returned by `dynamicSleeper.Timer`: awaiting it sleeps for the time elapsed since the timer started.
-pub type sleeperWait = futures::future::BoxFuture<'static, ()>;
+/// Resolves to the time it yielded (`None` when the sleep was cut short or too small to sleep).
+pub type sleeperWait = futures::future::BoxFuture<'static, Option<Duration>>;
 
 impl dynamicSleeper {
     // Timer returns a timer that has started.
@@ -30,13 +31,14 @@ impl dynamicSleeper {
         let ctx = ctx.clone();
         Box::pin(async move {
             let doneAt = std::time::Instant::now();
-            d.Sleep(&ctx, doneAt.duration_since(t)).await;
+            d.Sleep(&ctx, doneAt.duration_since(t)).await
         })
     }
 
     // Sleep sleeps the specified time multiplied by the sleep factor.
     // If the factor is updated the sleep will be done again with the new factor.
-    pub async fn Sleep(&self, ctx: &Ctx, base: Duration) {
+    // Returns the time slept when the full time elapsed (what the scanner counts as yielded), None otherwise.
+    pub async fn Sleep(&self, ctx: &Ctx, base: Duration) -> Option<Duration> {
         let d = self;
         loop {
             // Grab current values
@@ -47,7 +49,7 @@ impl dynamicSleeper {
             // Don't sleep for really small amount of time
             let mut wantSleep = Duration::from_nanos((base.as_nanos() as f64 * factor) as u64);
             if wantSleep <= minWait {
-                return;
+                return None;
             }
             if !maxWait.is_zero() && wantSleep > maxWait {
                 wantSleep = maxWait;
@@ -57,26 +59,15 @@ impl dynamicSleeper {
             let notified = cycle.notified();
             tokio::select! {
                 _ = ctx.cancelled() => {
-                    if timer.is_elapsed() {
-                        if d.isScanner {
-                            app().scanner.scanner_metrics.incTime(scannerMetricYield, wantSleep);
-                        }
-                    }
-                    return;
+                    return if timer.is_elapsed() { Some(wantSleep) } else { None };
                 }
                 _ = &mut timer => {
-                    if d.isScanner {
-                        app().scanner.scanner_metrics.incTime(scannerMetricYield, wantSleep);
-                    }
-                    return;
+                    return Some(wantSleep);
                 }
                 _ = notified => {
                     if timer.is_elapsed() {
                         // We expired.
-                        if d.isScanner {
-                            app().scanner.scanner_metrics.incTime(scannerMetricYield, wantSleep);
-                        }
-                        return;
+                        return Some(wantSleep);
                     }
                 }
             }

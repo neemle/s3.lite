@@ -61,6 +61,7 @@ use super::*;
 // Before each operation sleepDuration is called which can be used to temporarily halt the scanner.
 // If the supplied context is canceled the function will return at the first chance.
 pub async fn scanDataFolder(
+    svc: ScannerService,
     ctx: &Ctx,
     disks: Vec<Arc<dyn StorageAPI>>,
     drive: Arc<xlStorage>,
@@ -77,10 +78,11 @@ pub async fn scanDataFolder(
         _ => {}
     }
     let basePath = drive.drivePath.clone();
-    let (updatePath, closeDisk) = app().scanner.scanner_metrics.currentPathUpdater(&basePath, &cache.Info.Name);
+    let (updatePath, closeDisk) = svc.scanner.scanner_metrics.currentPathUpdater(&basePath, &cache.Info.Name);
     scopeguard::defer! { closeDisk(); }
 
     let mut s = folderScanner {
+        svc,
         root: basePath,
         getSize: getSize,
         oldCache: cache.clone(),

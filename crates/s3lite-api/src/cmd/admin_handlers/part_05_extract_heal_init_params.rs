@@ -260,7 +260,7 @@ impl adminAPIHandlers {
                 let _ = respTx.send(hr).await;
             });
         } else if hip.clientToken == "" {
-            let nh = newHealSequence(GlobalContext.clone(), &hip.bucket, &hip.objPrefix, &handlers::GetSourceIP(r), hip.hs.clone(), hip.forceStart);
+            let nh = newHealSequence(&self.app.heal, GlobalContext.clone(), &hip.bucket, &hip.objPrefix, &handlers::GetSourceIP(r), hip.hs.clone(), hip.forceStart);
             let objectAPI = objectAPI.clone();
             let app = self.app;
             tokio::spawn(async move {
@@ -281,7 +281,7 @@ impl adminAPIHandlers {
 // If no ObjectLayer is provided no set status is returned.
 pub async fn getAggregatedBackgroundHealState(app: &'static AppState, ctx: &Ctx, o: Option<Arc<dyn ObjectLayer>>) -> (madmin::BgHealState, Result<()>) {
     // Get local heal status first
-    let (mut bgHealStates, ok) = getLocalBackgroundHealStatus(ctx, o).await;
+    let (mut bgHealStates, ok) = getLocalBackgroundHealStatus(&app.heal, &app.infra.drives, ctx, o).await;
     if !ok {
         return (bgHealStates, Err(anyhow::Error::new(PeerError::ServerNotInitialized)));
     }

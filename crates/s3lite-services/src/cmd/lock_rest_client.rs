@@ -8,11 +8,11 @@ use crate::internal::dsync;
 pub use s3lite_rpc_client::cmd::lock_rest_client::*;
 use s3lite_rpc_client::RpcClientHost;
 
-pub fn newLockAPI(endpoint: Endpoint, rpc: &dyn RpcClientHost) -> Arc<dyn dsync::NetLocker> {
+pub fn newLockAPI(endpoint: Endpoint, rpc: &dyn RpcClientHost, lock_server: &Svc<localLocker>) -> Arc<dyn dsync::NetLocker> {
     if endpoint.IsLocal {
         // Go returns the (typed-nil in non-distributed mode) globalLockServer; Rust has no typed nil, so hand out
         // a private local locker when registerLockRESTHandlers never ran (single node, non-distributed).
-        let ll = app().infra.lock_server.read().clone();
+        let ll = lock_server.read().clone();
         return match ll {
             Some(ll) => ll,
             None => Arc::new(newLocker()),

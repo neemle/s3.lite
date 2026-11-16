@@ -241,7 +241,7 @@ impl healSequence {
         self.countScanned(healType.clone());
 
         if source.noWait {
-            match app().heal.background_heal_routine.tasks.try_send(task.clone()) {
+            match self.heal.background_heal_routine.tasks.try_send(task.clone()) {
                 Ok(()) => {
                     if *serverDebugLog {
                         println!("Task in the queue: {:?}", task);
@@ -262,7 +262,7 @@ impl healSequence {
         let (respTx, mut respRx) = mpsc::channel::<healResult>(1);
         task.respCh = Some(respTx);
         tokio::select! {
-            r = app().heal.background_heal_routine.tasks.send(task.clone()) => {
+            r = self.heal.background_heal_routine.tasks.send(task.clone()) => {
                 if *serverDebugLog {
                     println!("Task in the queue: {:?}", task);
                 }

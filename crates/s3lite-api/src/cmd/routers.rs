@@ -9,12 +9,12 @@ use crate::vendor::mux; // mux
 use crate::internal::grid;
 
 // Composed function registering routers for only distributed Erasure setup.
-pub fn registerDistErasureRouters(router: &mut mux::Router, endpointServerPools: EndpointServerPools) {
-    let lockGrid = app().infra.lock_grid.load_full();
-    let commonGrid = app().infra.grid.load_full();
+pub fn registerDistErasureRouters(app: &'static AppState, router: &mut mux::Router, endpointServerPools: EndpointServerPools) {
+    let lockGrid = app.infra.lock_grid.load_full();
+    let commonGrid = app.infra.grid.load_full();
 
     // Register storage REST router only if its a distributed setup.
-    registerStorageRESTHandlers(router, endpointServerPools, commonGrid.as_ref().unwrap());
+    registerStorageRESTHandlers(router, endpointServerPools, commonGrid.as_ref().unwrap(), &app.infra.drives);
 
     // Register peer REST router only if its a distributed setup.
     registerPeerRESTHandlers(router, commonGrid.as_ref().unwrap());
@@ -23,7 +23,7 @@ pub fn registerDistErasureRouters(router: &mut mux::Router, endpointServerPools:
     registerBootstrapRESTHandlers(commonGrid.as_ref().unwrap());
 
     // Register distributed namespace lock routers.
-    registerLockRESTHandlers(lockGrid.as_ref().unwrap());
+    registerLockRESTHandlers(app, lockGrid.as_ref().unwrap());
 
     // Add lock grid to router
     router.Handle(grid::RouteLockPath, adminMiddleware(gridHandlerFunc(lockGrid.as_ref().unwrap().Handler(gridAuthReq())), &[noGZFlag, noObjLayerFlag]));
@@ -136,7 +136,7 @@ pub fn configureServerHandlerFor(app: &'static AppState, endpointServerPools: En
 
     // Initialize distributed NS lock.
     if app.rt.is_dist_erasure.load(Ordering::SeqCst) {
-        registerDistErasureRouters(&mut router, endpointServerPools);
+        registerDistErasureRouters(app, &mut router, endpointServerPools);
     }
 
     // Add Admin router, all APIs are enabled in server mode.

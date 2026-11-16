@@ -98,7 +98,7 @@ pub trait objectIO: Send + Sync {
 #[async_trait]
 pub trait DataUsageCacheIO {
     async fn load(&mut self, ctx: &CancellationToken, store: Arc<dyn objectIO>, name: &str) -> Result<()>;
-    async fn save(&self, ctx: &CancellationToken, store: Arc<dyn objectIO>, name: &str) -> Result<()>;
+    async fn save(&self, saves: &tokio::sync::Semaphore, ctx: &CancellationToken, store: Arc<dyn objectIO>, name: &str) -> Result<()>;
 }
 
 
@@ -195,13 +195,13 @@ impl DataUsageCacheIO for dataUsageCache {
 
     // save the content of the cache to sysMetaBackgroundOpsBucket with the provided name.
     // Note that no locking is done when saving.
-    async fn save(&self, ctx: &CancellationToken, store: Arc<dyn objectIO>, name: &str) -> Result<()> {
+    async fn save(&self, saves: &tokio::sync::Semaphore, ctx: &CancellationToken, store: Arc<dyn objectIO>, name: &str) -> Result<()> {
         let d = self;
         let _permit = tokio::select! {
             _ = ctx.cancelled() => {
                 return Err(anyhow!("context canceled"));
             }
-            p = app().scanner.max_concurrent_scanner_saves.acquire() => p.unwrap(),
+            p = saves.acquire() => p.unwrap(),
         };
 
         // bytebufferpool.Get() -> Vec<u8>

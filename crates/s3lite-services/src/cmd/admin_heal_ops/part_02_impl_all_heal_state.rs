@@ -330,6 +330,9 @@ pub struct healSequence {
     // used to lock this structure as it is concurrently accessed; the fields
     // that Go mutates under it (see healSequenceState) are folded into the lock here.
     pub mutex: RWMutex<healSequenceState>,
+
+    // the heal state whose background routine runs this sequence's tasks
+    pub heal: &'static HealState,
 }
 
 // Fields of healSequence that are guarded by `healSequence.mutex`.

@@ -176,7 +176,7 @@ pub async fn newErasureServerPools(ctx: &Ctx, endpointServerPools: EndpointServe
     z.poolMeta.write().dontSave = true;
 
     let leader_lock = bootstrapTrace("newSharedLock", async {
-        newSharedLock(GlobalContext.clone(), z.clone(), "leader.lock".to_string())
+        newSharedLock(GlobalContext.clone(), z.clone(), "leader.lock".to_string(), deps.shared_lock_timeout.clone())
     }).await;
 
     // Start self healing after the object initialization

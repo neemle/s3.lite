@@ -98,23 +98,23 @@ pub fn currentHTTPIO() -> i64 {
     httpServer.unwrap().GetRequestCount() as i64 - activeListeners()
 }
 
-pub async fn waitForLowHTTPReq() {
-    let (maxIO, maxWait, _) = app().heal.heal_config.read().Clone();
+pub async fn waitForLowHTTPReq(heal: &HealState) {
+    let (maxIO, maxWait, _) = heal.heal_config.read().Clone();
     waitForLowIO(maxIO, maxWait, currentHTTPIO).await;
 }
 
-pub async fn initBackgroundHealing(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) {
-    let bgSeq = newBgHealSequence();
+pub async fn initBackgroundHealing(heal: &'static HealState, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) {
+    let bgSeq = newBgHealSequence(heal);
     // Run the background healer
-    for _ in 0..app().heal.background_heal_routine.workers {
+    for _ in 0..heal.background_heal_routine.workers {
         let (ctx, objAPI, bgSeq) = (ctx.clone(), objAPI.clone(), bgSeq.clone());
         spawn_supervised("background heal worker", ctx.to_token().clone(), move || {
             let (ctx, objAPI, bgSeq) = (ctx.clone(), objAPI.clone(), bgSeq.clone());
-            async move { app().heal.background_heal_routine.AddWorker(&ctx, objAPI, Some(bgSeq)).await }
+            async move { heal.background_heal_routine.AddWorker(&ctx, objAPI, Some(bgSeq)).await }
         });
     }
 
-    app().heal.background_heal_state.LaunchNewHealSequence(bgSeq, objAPI).await;
+    heal.background_heal_state.LaunchNewHealSequence(bgSeq, objAPI).await;
 }
 
 impl healRoutine {

@@ -107,7 +107,7 @@ impl lockRESTServer {
 // The static lock handlers (lockRPC*) and newLockHandler live in s3lite-rpc-client (cmd::lock_rest_client).
 
 // registerLockRESTHandlers - register lock rest router.
-pub fn registerLockRESTHandlers(gm: &grid::Manager) {
+pub fn registerLockRESTHandlers(app: &'static AppState, gm: &grid::Manager) {
     let lockServer = Arc::new(lockRESTServer {
         ll: Arc::new(newLocker()),
     });
@@ -133,9 +133,9 @@ pub fn registerLockRESTHandlers(gm: &grid::Manager) {
     reg!(lockRPCRLock, RLockHandler);
     reg!(lockRPCRUnlock, RUnlockHandler);
 
-    *app().infra.lock_server.write() = Some(lockServer.ll.clone());
+    *app.infra.lock_server.write() = Some(lockServer.ll.clone());
 
-    spawn_supervised("lock maintenance", GlobalContext.to_token().clone(), || lockMaintenance(GlobalContext.to_token().clone()));
+    spawn_supervised("lock maintenance", GlobalContext.to_token().clone(), move || lockMaintenance(app, GlobalContext.to_token().clone()));
 }
 
 impl lockRESTServer {
@@ -169,8 +169,8 @@ pub const lockValidityDuration: Duration = Duration::from_secs(60);
 
 // lockMaintenance loops over all locks and discards locks
 // that have not been refreshed for some time.
-pub async fn lockMaintenance(ctx: CancellationToken) {
-    if !app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+pub async fn lockMaintenance(app: &'static AppState, ctx: CancellationToken) {
+    if !app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
         return;
     }
 
@@ -185,7 +185,7 @@ pub async fn lockMaintenance(ctx: CancellationToken) {
                 return;
             }
             _ = &mut lkTimer => {
-                app().infra.lock_server.read().clone().unwrap().expireOldLocks(lockValidityDuration);
+                app.infra.lock_server.read().clone().unwrap().expireOldLocks(lockValidityDuration);
 
                 // Reset the timer for next cycle.
                 lkTimer.as_mut().reset(tokio::time::Instant::now() + lockMaintenanceInterval);

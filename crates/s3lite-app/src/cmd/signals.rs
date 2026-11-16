@@ -52,7 +52,7 @@ pub async fn shutdownHealMRFWithTimeout(app: App) {
     {
         let finished = finished.clone();
         tokio::spawn(async move {
-            app.heal.mrf_state.shutdown().await;
+            app.heal.mrf_state.shutdown(&app.infra.drives).await;
             finished.cancel(); // close(finished)
         });
     }

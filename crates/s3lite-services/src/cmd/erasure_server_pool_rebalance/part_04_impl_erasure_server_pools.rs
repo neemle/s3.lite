@@ -367,7 +367,7 @@ fn spawnRebalancePool(z: Arc<erasureServerPools>, ctx: Ctx, poolIdx: usize) {
     spawn_supervised("rebalance pool", ctx.to_token().clone(), move || {
         let (z, ctx) = (z.clone(), ctx.clone());
         async move {
-            let stopfn = app().infra.rebalance_metrics.log(rebalanceMetricRebalanceBuckets, poolIdx, &[]);
+            let stopfn = rebalanceMetrics {}.log(rebalanceMetricRebalanceBuckets, poolIdx, &[]);
             let err = z.rebalanceBuckets(&ctx, poolIdx).await;
             stopfn(0, err.as_ref().err());
         }

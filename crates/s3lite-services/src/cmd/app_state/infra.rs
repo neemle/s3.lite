@@ -24,8 +24,6 @@ use tokio_util::sync::CancellationToken;
 s3lite_state::state_struct! {
     /// Object layer slot, local drives, locks, grid, transports, operation timeouts, pool metrics.
     pub struct InfraState {
-        /// Was `static globalDecommissionMetrics`.
-        pub decommission_metrics: decomMetrics = decomMetrics {};
         /// deleteAllBeforePlacement, when a test sets it, runs after a purge approved
         /// the versions of a key and before it reads their placement, with the bucket
         /// and the encoded key: a write that reaches the key then, as one that
@@ -43,8 +41,6 @@ s3lite_state::state_struct! {
         /// ("idle-wait") and got it ("idle-acquired"), with the index of the lock.
         /// Was `static getNSLocksEvent`.
         pub get_ns_locks_event: Lazy<arc_swap::ArcSwapOption<Box<dyn Fn(&str, usize) + Send + Sync>>> = Lazy::new(|| arc_swap::ArcSwapOption::empty());
-        /// Was `static globalRebalanceMetrics`.
-        pub rebalance_metrics: rebalanceMetrics = rebalanceMetrics {};
         /// Was `static staleUploadsCleanupIntervalChangedCh`.
         pub stale_uploads_cleanup_interval_changed_ch: Lazy<(mpsc::Sender<()>, Arc<tokio::sync::Mutex<mpsc::Receiver<()>>>)> = Lazy::new(|| {
     let (tx, rx) = mpsc::channel::<()>(1);
@@ -89,11 +85,7 @@ s3lite_state::state_struct! {
         /// Was `static globalObjectAPI`.
         pub objects: Svc<dyn ObjectLayer> = Svc::new();
         /// Was `static sharedLockTimeout`.
-        pub shared_lock_timeout: Lazy<Arc<dynamicTimeout>> = Lazy::new(|| newDynamicTimeoutWithOpts(dynamicTimeoutOpts {
-    timeout: Duration::from_secs(30),
-    minimum: Duration::from_secs(10),
-    retryInterval: Duration::from_secs(60),
-}));
+        pub shared_lock_timeout: Lazy<Arc<dynamicTimeout>> = Lazy::new(newSharedLockTimeout);
         /// globalGrid is the global grid manager.
         /// Was `static globalGrid`.
         pub grid: arc_swap::ArcSwapOption<grid::Manager> = arc_swap::ArcSwapOption::const_empty();

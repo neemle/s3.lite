@@ -72,6 +72,22 @@ impl LocalDrives {
         self.map.write().insert(disk.Endpoint().String(), disk.clone());
     }
 
+    /// Empties the map and sizes the set matrix to the layout of the server pools, one `(set count, drives per set)`
+    /// pair per pool, every slot empty (the storage REST server registers its drives into it), serialised through `mu`.
+    pub fn reset(&self, pools: &[(usize, usize)]) {
+        let _guard = self.mu.write();
+        *self.map.write() = HashMap::new();
+        *self.set_drives.write() = pools.iter().map(|&(sets, drives)| (0..sets).map(|_| (0..drives).map(|_| None).collect()).collect()).collect();
+    }
+
+    /// Registers a drive created for `endpoint` in the map and at the place its endpoint names in the set matrix
+    /// ([`LocalDrives::reset`] sized it). Serialised through `mu`.
+    pub fn register_endpoint(&self, endpoint: &Endpoint, disk: &Arc<dyn StorageAPI>) {
+        let _guard = self.mu.write();
+        self.map.write().insert(endpoint.String(), disk.clone());
+        self.set_drives.write()[endpoint.PoolIdx as usize][endpoint.SetIdx as usize][endpoint.DiskIdx as usize] = Some(disk.clone());
+    }
+
     /// The drive of the set matrix at `pos`, read under `mu`.
     pub fn at(&self, pos: DrivePos) -> Option<Arc<dyn StorageAPI>> {
         let _guard = self.mu.read();

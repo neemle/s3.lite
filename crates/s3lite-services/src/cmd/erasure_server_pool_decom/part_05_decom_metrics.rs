@@ -116,7 +116,7 @@ impl erasureServerPools {
             if *serverDebugLog {
                 console::Debugln(&format!("decommission: currently on bucket {}", bucket.Name));
             }
-            let stopFn = app().infra.decommission_metrics.log(decomMetricDecommissionBucket, idx, &[bucket.Name.clone()]);
+            let stopFn = decomMetrics {}.log(decomMetricDecommissionBucket, idx, &[bucket.Name.clone()]);
             if let Err(err) = self.decommissionPool(ctx, idx, &pool, bucket).await {
                 stopFn(0, Some(&err));
                 if contextCanceled(ctx) {

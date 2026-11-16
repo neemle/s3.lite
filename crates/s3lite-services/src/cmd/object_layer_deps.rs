@@ -8,6 +8,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::internal::bpool;
+use crate::internal::grid;
 use super::object_api_common::blockSizeV2;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
@@ -33,6 +34,16 @@ pub struct ObjectLayerDeps {
     pub engine: Arc<dyn EngineHost>,
     /// What the inter-node clients (remote drives, lock clients) need from their host (`RpcClientHost`).
     pub rpc: Arc<dyn RpcClientHost>,
+    /// The heal state the engine queues partial operations on and heals through (MRF, background heal state).
+    pub heal: &'static HealState,
+    /// The scanner state the engine reads (cleanup sleepers, scan slots, metrics).
+    pub scanner: &'static ScannerState,
+    /// The local lock server of this node (`globalLockServer`), empty until the lock REST handlers are registered.
+    pub lock_server: &'static Svc<localLocker>,
+    /// The grid manager of the internode transport (`globalGrid`), empty until `initGlobalGrid` ran.
+    pub grid: &'static arc_swap::ArcSwapOption<grid::Manager>,
+    /// Lock acquisition timeout of the leader lock (`sharedLockTimeout`).
+    pub shared_lock_timeout: Arc<dynamicTimeout>,
 }
 
 /// The engine host of the running server: reads the live drive config and calls the storage adapters and the heal
@@ -74,6 +85,15 @@ pub fn newOperationTimeout() -> Arc<dynamicTimeout> {
 /// The default of `globalDeleteOperationTimeout`.
 pub fn newDeleteOperationTimeout() -> Arc<dynamicTimeout> {
     newDynamicTimeout(Duration::from_secs(5 * 60), Duration::from_secs(60))
+}
+
+/// The default of `sharedLockTimeout`.
+pub fn newSharedLockTimeout() -> Arc<dynamicTimeout> {
+    newDynamicTimeoutWithOpts(dynamicTimeoutOpts {
+        timeout: Duration::from_secs(30),
+        minimum: Duration::from_secs(10),
+        retryInterval: Duration::from_secs(60),
+    })
 }
 
 /// The default of `globalListingOperationTimeout`: its own failure history and a five-second caller budget.
@@ -118,6 +138,11 @@ impl ObjectLayerDeps {
             byte_pool,
             engine: Arc::new(RootEngineHost::new()),
             rpc: rootRpcHost(),
+            heal: &app().heal,
+            scanner: &app().scanner,
+            lock_server: &app().infra.lock_server,
+            grid: &app().infra.grid,
+            shared_lock_timeout: app().infra.shared_lock_timeout.clone(),
         })
     }
 
@@ -132,6 +157,12 @@ impl ObjectLayerDeps {
             byte_pool: newShardBufferPool(256),
             engine: Arc::new(DefaultEngineHost),
             rpc: Arc::new(DefaultRpcClientHost),
+            // Own heal and scanner state (leaked: a test layer lives as long as the process).
+            heal: Box::leak(Box::new(HealState::new())),
+            scanner: Box::leak(Box::new(ScannerState::new())),
+            lock_server: Box::leak(Box::new(Svc::new())),
+            grid: Box::leak(Box::new(arc_swap::ArcSwapOption::const_empty())),
+            shared_lock_timeout: newSharedLockTimeout(),
         })
     }
 }

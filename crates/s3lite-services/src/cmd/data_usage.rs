@@ -60,7 +60,7 @@ pub async fn loadPrefixUsageFromBackend(ctx: &CancellationToken, objAPI: Arc<dyn
     let bucket_owned = bucket.to_string();
     let serverPools = z.serverPools.clone();
     let ctxc = ctx.clone();
-    app().scanner.prefix_usage_cache.InitOnceAsync(
+    z.deps.scanner.prefix_usage_cache.InitOnceAsync(
         Duration::from_secs(30),
         // No need to fail upon Update() error, fallback to old value.
         cachevalue::Opts { ReturnLastGood: true, NoWait: true, ..Default::default() },
@@ -106,7 +106,7 @@ pub async fn loadPrefixUsageFromBackend(ctx: &CancellationToken, objAPI: Arc<dyn
         }),
     );
 
-    app().scanner.prefix_usage_cache.GetAsync().await
+    z.deps.scanner.prefix_usage_cache.GetAsync().await
 }
 
 pub async fn loadDataUsageFromBackend(ctx: &CancellationToken, objAPI: Arc<dyn ObjectLayer>) -> Result<DataUsageInfo> {

@@ -30,13 +30,15 @@ pub struct sharedLock {
     // chan LockContext (Go unbuffered channel): sender half + receiver half
     pub lockContext: mpsc::Sender<LockContext>,
     pub lockContextRx: Arc<tokio::sync::Mutex<mpsc::Receiver<LockContext>>>,
+    // how long a try to take the leader lock may wait
+    pub timeout: Arc<dynamicTimeout>,
 }
 
 impl sharedLock {
     pub async fn backgroundRoutine(&self, ctx: Ctx, objAPI: Arc<dyn ObjectLayer>, lockName: String) {
         loop {
             let locker = objAPI.NewNSLock(sysMetaBucket, &[lockName.as_str()]);
-            let lkctx = match locker.GetLock(&ctx, &app().infra.shared_lock_timeout).await {
+            let lkctx = match locker.GetLock(&ctx, &self.timeout).await {
                 Ok(v) => v,
                 Err(_) => continue,
             };
@@ -91,11 +93,12 @@ impl sharedLock {
     }
 }
 
-pub fn newSharedLock(ctx: Ctx, objAPI: Arc<dyn ObjectLayer>, lockName: String) -> Arc<sharedLock> {
+pub fn newSharedLock(ctx: Ctx, objAPI: Arc<dyn ObjectLayer>, lockName: String, timeout: Arc<dynamicTimeout>) -> Arc<sharedLock> {
     let (tx, rx) = mpsc::channel::<LockContext>(1);
     let l = Arc::new(sharedLock {
         lockContext: tx,
         lockContextRx: Arc::new(tokio::sync::Mutex::new(rx)),
+        timeout,
     });
     {
         let l = l.clone();

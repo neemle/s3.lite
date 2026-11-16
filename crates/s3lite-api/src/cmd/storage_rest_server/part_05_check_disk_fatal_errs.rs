@@ -232,27 +232,17 @@ where
 }
 
 // registerStorageRESTHandlers - register storage rpc router.
-pub fn registerStorageRESTHandlers(router: &mut mux::Router, endpointServerPools: EndpointServerPools, gm: &grid::Manager) {
+pub fn registerStorageRESTHandlers(router: &mut mux::Router, endpointServerPools: EndpointServerPools, gm: &grid::Manager, drives: &Arc<LocalDrives>) {
     let h = |f: nethttp::HandlerFunc| -> nethttp::HandlerFunc { collectInternodeStats(httpTraceHdrs(f)) };
 
-    *app().infra.drives.map.write() = HashMap::new();
-    {
-        let mut sd = app().infra.drives.set_drives.write();
-        *sd = (0..endpointServerPools.len()).map(|_| Vec::new()).collect();
-        for pool in 0..sd.len() {
-            sd[pool] = (0..endpointServerPools[pool].SetCount).map(|_| Vec::new()).collect();
-            for set in 0..sd[pool].len() {
-                sd[pool][set] = (0..endpointServerPools[pool].DrivesPerSet).map(|_| None).collect();
-            }
-        }
-    }
+    drives.reset(&endpointServerPools.iter().map(|p| (p.SetCount, p.DrivesPerSet)).collect::<Vec<_>>());
     for serverPool in endpointServerPools.iter() {
         for endpoint in serverPool.Endpoints.iter() {
             if !endpoint.IsLocal {
                 continue;
             }
 
-            let server = Arc::new(storageRESTServer { endpoint: endpoint.clone() });
+            let server = Arc::new(storageRESTServer { endpoint: endpoint.clone(), drives: drives.clone() });
 
             let mut subrouter = router.PathPrefix(&pathJoin(&[storageRESTPrefix, endpoint.Path.as_str()])).Subrouter();
 
@@ -352,7 +342,7 @@ pub fn registerStorageRESTHandlers(router: &mut mux::Router, endpointServerPools
                 "unable to register handler", &[],
             );
 
-            async fn createStorage(endpoint: Endpoint) -> bool {
+            async fn createStorage(endpoint: Endpoint, drives: Arc<LocalDrives>) -> bool {
                 let xl = newXLStorage(endpoint.clone(), false);
                 if let Err(err) = &xl {
                     // if supported errors don't fail, we proceed to
@@ -367,25 +357,23 @@ pub fn registerStorageRESTHandlers(router: &mut mux::Router, endpointServerPools
                 // We do not have to do SetFormatData() since 'xl'
                 // already captures formatData cached.
 
-                let _g = app().infra.drives.mu.write();
-
                 let storage: Arc<dyn StorageAPI> = storage;
-                app().infra.drives.map.write().insert(endpoint.String(), storage.clone());
-                app().infra.drives.set_drives.write()[endpoint.PoolIdx as usize][endpoint.SetIdx as usize][endpoint.DiskIdx as usize] = Some(storage);
+                drives.register_endpoint(&endpoint, &storage);
                 true
             }
 
             // NOTE(port): createStorage is async (storage layer is async); first attempt is blocking-run.
-            if s3lite_rt::block_on(createStorage(endpoint.clone())) {
+            if s3lite_rt::block_on(createStorage(endpoint.clone(), drives.clone())) {
                 continue;
             }
 
             // Start async goroutine to create storage.
             let endpoint = endpoint.clone();
+            let drives = drives.clone();
             tokio::spawn(async move {
                 loop {
                     tokio::time::sleep(Duration::from_secs(3)).await;
-                    if createStorage(endpoint.clone()).await {
+                    if createStorage(endpoint.clone(), drives.clone()).await {
                         return;
                     }
                 }

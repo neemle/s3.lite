@@ -15,10 +15,10 @@ use futures::future::BoxFuture;
 
 
 // &tls.Config{RootCAs: globalRootCAs, CipherSuites: crypto.TLSCiphers()}
-fn gridTLSConfig() -> Option<Arc<rustls::ClientConfig>> {
+fn gridTLSConfig(app: &'static AppState) -> Option<Arc<rustls::ClientConfig>> {
     // TODO(port): CipherSuites: crypto::TLSCiphers() has no direct rustls equivalent here
     let mut roots = rustls::RootCertStore::empty();
-    if let Some(cas) = app().rt.root_c_as.read().clone() {
+    if let Some(cas) = app.rt.root_c_as.read().clone() {
         for der in cas.iter() {
             let _ = roots.add(rustls::pki_types::CertificateDer::from(der.clone()));
         }
@@ -61,10 +61,10 @@ fn gridLookupHost() -> xhttp::LookupHost {
 }
 
 // grid.ContextDialer(xhttp.DialContextWithLookupHost(lookupHost, xhttp.NewInternodeDialContext(..)))
-fn gridContextDialer() -> grid::ContextDialer {
+fn gridContextDialer(app: &'static AppState) -> grid::ContextDialer {
     let dc = xhttp::DialContextWithLookupHost(
         Some(gridLookupHost()),
-        Some(xhttp::NewInternodeDialContext(rest::DefaultTimeout, app().rt.tcp_options.read().ForWebsocket())),
+        Some(xhttp::NewInternodeDialContext(rest::DefaultTimeout, app.rt.tcp_options.read().ForWebsocket())),
     );
     grid::ContextDialer(Arc::new(move |ctx: Ctx, network: String, addr: String| {
         let dc = dc.clone();
@@ -87,7 +87,7 @@ fn gridBlockConnect(start: &tokio_util::sync::CancellationToken) -> tokio::sync:
     rx
 }
 
-pub async fn initGlobalGrid(ctx: &Ctx, eps: &EndpointServerPools) -> Result<()> {
+pub async fn initGlobalGrid(app: &'static AppState, ctx: &Ctx, eps: &EndpointServerPools) -> Result<()> {
     let ctx: Ctx = ctx.clone();
     let (hosts, local) = eps.GridHosts();
     let authFn: grid::AuthFn = Arc::from(newCachedAuthToken());
@@ -96,27 +96,27 @@ pub async fn initGlobalGrid(ctx: &Ctx, eps: &EndpointServerPools) -> Result<()> 
         // provide any DriveOPTimeout() function, as that is not
         // useful over persistent connections.
         Dialer: Some(grid::ConnectWS(
-            Some(gridContextDialer()),
+            Some(gridContextDialer(app)),
             authFn.clone(),
             // TODO(port): &tls.Config{RootCAs: globalRootCAs, CipherSuites: crypto.TLSCiphers()}
-            gridTLSConfig())),
+            gridTLSConfig(app))),
         Local: local,
         Hosts: hosts,
         AuthToken: Some(Arc::new(validateStorageRequestToken)),
         AuthFn: Some(authFn),
-        BlockConnect: Some(gridBlockConnect(&app().infra.grid_start)),
+        BlockConnect: Some(gridBlockConnect(&app.infra.grid_start)),
         // Record incoming and outgoing bytes.
-        Incoming: Some(Arc::new(|n: i64| app().tele.conn_stats.incInternodeInputBytes(n))),
-        Outgoing: Some(Arc::new(|n: i64| app().tele.conn_stats.incInternodeOutputBytes(n))),
-        TraceTo: Some(Arc::clone(&app().tele.trace)),
+        Incoming: Some(Arc::new(move |n: i64| app.tele.conn_stats.incInternodeInputBytes(n))),
+        Outgoing: Some(Arc::new(move |n: i64| app.tele.conn_stats.incInternodeOutputBytes(n))),
+        TraceTo: Some(Arc::clone(&app.tele.trace)),
         RoutePath: grid::RoutePath.to_string(),
         SingleRequestTimeout: None,
     })?;
-    app().infra.grid.store(Some(g));
+    app.infra.grid.store(Some(g));
     return Ok(());
 }
 
-pub async fn initGlobalLockGrid(ctx: &Ctx, eps: &EndpointServerPools) -> Result<()> {
+pub async fn initGlobalLockGrid(app: &'static AppState, ctx: &Ctx, eps: &EndpointServerPools) -> Result<()> {
     let ctx: Ctx = ctx.clone();
     let (hosts, local) = eps.GridHosts();
     let authFn: grid::AuthFn = Arc::from(newCachedAuthToken());
@@ -125,23 +125,23 @@ pub async fn initGlobalLockGrid(ctx: &Ctx, eps: &EndpointServerPools) -> Result<
         // provide any DriveOPTimeout() function, as that is not
         // useful over persistent connections.
         Dialer: Some(grid::ConnectWSWithRoutePath(
-            Some(gridContextDialer()),
+            Some(gridContextDialer(app)),
             authFn.clone(),
-            gridTLSConfig(),
+            gridTLSConfig(app),
             grid::RouteLockPath)),
         Local: local,
         Hosts: hosts,
         AuthToken: Some(Arc::new(validateStorageRequestToken)),
         AuthFn: Some(authFn),
-        BlockConnect: Some(gridBlockConnect(&app().infra.lock_grid_start)),
+        BlockConnect: Some(gridBlockConnect(&app.infra.lock_grid_start)),
         // Record incoming and outgoing bytes.
-        Incoming: Some(Arc::new(|n: i64| app().tele.conn_stats.incInternodeInputBytes(n))),
-        Outgoing: Some(Arc::new(|n: i64| app().tele.conn_stats.incInternodeOutputBytes(n))),
-        TraceTo: Some(Arc::clone(&app().tele.trace)),
+        Incoming: Some(Arc::new(move |n: i64| app.tele.conn_stats.incInternodeInputBytes(n))),
+        Outgoing: Some(Arc::new(move |n: i64| app.tele.conn_stats.incInternodeOutputBytes(n))),
+        TraceTo: Some(Arc::clone(&app.tele.trace)),
         RoutePath: grid::RouteLockPath.to_string(),
         SingleRequestTimeout: None,
     })?;
-    app().infra.lock_grid.store(Some(g));
+    app.infra.lock_grid.store(Some(g));
     return Ok(());
 }
 

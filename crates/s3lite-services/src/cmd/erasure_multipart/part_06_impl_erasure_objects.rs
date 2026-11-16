@@ -527,7 +527,7 @@ impl erasureObjects {
                 }
 
                 if !opts.Speedtest && versions.len() > 0 {
-                    app().heal.mrf_state.addPartialOp(PartialOperation {
+                    self.deps.heal.addPartialOp(PartialOperation {
                         Bucket: bucket.to_string(),
                         Object: object.to_string(),
                         Queued: Timestamp::now(),

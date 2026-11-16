@@ -51,6 +51,8 @@ pub const maxReadFileLength: i64 = 5 << 30;
 #[derive(Clone)]
 pub struct storageRESTServer {
     pub endpoint: Endpoint,
+    // the drives of this node (the drive of `endpoint` is looked up per request: it may come up later)
+    pub drives: Arc<LocalDrives>,
 }
 
 
@@ -59,7 +61,7 @@ pub struct storageRESTServer {
 
 impl storageRESTServer {
     pub fn getStorage(&self) -> Option<guardedStorage> {
-        let st = getStorageViaEndpoint(&self.endpoint);
+        let st = getStorageViaEndpoint(&self.drives, &self.endpoint);
         let st = match st {
             None => {
                 // Must stay an untyped nil. IsAuthValid and checkID compare the result
