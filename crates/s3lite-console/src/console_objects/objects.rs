@@ -107,7 +107,7 @@ type Sender = tokio::sync::mpsc::Sender<std::io::Result<Bytes>>;
 async fn pump(mut reader: GetObjectReader, tx: Sender) {
     let mut buf = vec![0u8; READ_CHUNK];
     loop {
-        match io::Reader::Read(&mut reader, &mut buf).await {
+        match tokio::io::AsyncReadExt::read(&mut reader, &mut buf).await {
             Ok(0) => break,
             Ok(n) => {
                 if tx.send(Ok(Bytes::copy_from_slice(&buf[..n]))).await.is_err() {
@@ -115,7 +115,7 @@ async fn pump(mut reader: GetObjectReader, tx: Sender) {
                 }
             }
             Err(e) => {
-                let _ = tx.send(Err(std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))).await;
+                let _ = tx.send(Err(e)).await;
                 break;
             }
         }

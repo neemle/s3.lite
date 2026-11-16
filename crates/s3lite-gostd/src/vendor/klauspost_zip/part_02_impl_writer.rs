@@ -248,13 +248,6 @@ impl Read for ZipFileReader {
     }
 }
 
-#[async_trait::async_trait]
-impl crate::vendor::io::Reader for ZipFileReader {
-    async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        Ok(self.c.read(p)?)
-    }
-}
-
 /// A Reader serves content from a ZIP archive.
 pub struct Reader {
     pub File: Vec<File>,

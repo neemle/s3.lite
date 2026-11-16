@@ -296,7 +296,7 @@ impl ftp::Driver for ftpDriver {
     }
 
     // PutFile implements ftpDriver
-    async fn PutFile(&self, ctx: &ftp::Context, objPath: &str, data: Box<dyn io::Reader>, offset: i64) -> Result<i64> {
+    async fn PutFile(&self, ctx: &ftp::Context, objPath: &str, data: Box<dyn tokio::io::AsyncRead + Send + Unpin>, offset: i64) -> Result<i64> {
         let driver = self;
         let mut n: i64 = 0;
         let stopFn = globalFtpMetrics.log(ctx, &[objPath]);

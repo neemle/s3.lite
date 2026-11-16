@@ -327,14 +327,14 @@ pub async fn GetObject(ctx: &Ctx, api: &dyn ObjectLayer, bucket: &str, object: &
     // defer reader.Close()
     let mut buf = vec![0u8; 32 * 1024];
     let res: Result<()> = loop {
-        match crate::vendor::io::Reader::Read(&mut reader, &mut buf).await {
+        match tokio::io::AsyncReadExt::read(&mut reader, &mut buf).await {
             Ok(0) => break Ok(()),
             Ok(n) => {
                 if let Err(e) = tokio::io::AsyncWriteExt::write_all(&mut *writer, &buf[..n]).await {
                     break Err(e.into());
                 }
             }
-            Err(e) => break Err(e),
+            Err(e) => break Err(e.into()),
         }
     };
     let _ = reader.Close();

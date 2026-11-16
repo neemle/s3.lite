@@ -253,6 +253,4 @@ pub fn WaitPipe() -> (PipeReader, PipeWriter) {
     (pr, pw)
 }
 
-// Go-style io.Reader adapter for the pipe reader (kept here: the trait lives in the gostd crate, the type in this one).
-s3lite_gostd::impl_io_Reader_std!(PipeReader);
 s3lite_gostd::impl_io_Writer_std!(PipeWriter);

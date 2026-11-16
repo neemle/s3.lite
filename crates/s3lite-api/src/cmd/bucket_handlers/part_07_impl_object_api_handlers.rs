@@ -60,7 +60,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let tags = match tags::ParseBucketXML(&mut io::LimitReader(&mut r.Body, r.ContentLength)) {
+        let tags = match tags::ParseBucketXML(&mut std::io::Read::take(&mut r.Body, r.ContentLength.max(0) as u64)) {
             Ok(t) => t,
             Err(err) => {
                 let mut apiErr = errorCodes.ToAPIErr(ErrMalformedXML);

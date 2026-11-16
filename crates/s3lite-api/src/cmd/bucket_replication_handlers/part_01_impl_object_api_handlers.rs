@@ -69,7 +69,7 @@ impl objectAPIHandlers {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrReplicationNeedsVersioningError), &r.URL);
             return;
         }
-        let replicationConfig = match replication::ParseConfig(&mut io::LimitReader(&mut r.Body, r.ContentLength)) {
+        let replicationConfig = match replication::ParseConfig(&mut std::io::Read::take(&mut r.Body, r.ContentLength.max(0) as u64)) {
             Ok(c) => c,
             Err(err) => {
                 let mut apiErr = errorCodes.ToAPIErr(ErrMalformedXML);

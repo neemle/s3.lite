@@ -5,20 +5,44 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use chrono::{DateTime, NaiveDateTime, Utc};
 use parking_lot::Mutex;
+use bytes::Bytes;
+use futures::StreamExt;
+use s3lite_errkit::Shared;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, BufReader};
+use tokio_util::io::StreamReader;
 use crate::internal::auth;
 use crate::internal::hash::sha256;
 use crate::internal::http as xhttp;
 use super::*;
 
-// io.Reader adapter over the Go-shaped `Read` ((n, err) tuple): data first, the error surfaces on the next call.
-#[async_trait::async_trait]
-impl crate::vendor::io::Reader for s3ChunkedReader {
-    async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        let (n, err) = s3ChunkedReader::Read(self, p).await;
-        match err {
-            Some(e) if n == 0 && !sv4IsEOF(&e) => Err(e),
-            _ => Ok(n),
+/// The decoded payload of a chunk decoder as an `AsyncRead`. `next` runs one `next_chunk` step and gives the decoder
+/// back; a failure is handed on as an `io::Error` that carries the typed error (see `Shared::into_io`) and, because
+/// the decoders remember it, repeats on every later read.
+pub fn chunk_reader<D, F, Fut>(decoder: D, next: F) -> Box<dyn AsyncRead + Send + Unpin>
+where
+    D: Send + 'static,
+    F: Fn(D) -> Fut + Send + 'static,
+    Fut: std::future::Future<Output = (D, Result<Option<Bytes>>)> + Send + 'static,
+{
+    let chunks = futures::stream::unfold(decoder, move |d| {
+        let step = next(d);
+        async move {
+            match step.await {
+                (d, Ok(Some(chunk))) => Some((Ok(chunk), d)),
+                (_, Ok(None)) => None,
+                (d, Err(err)) => Some((Err(Shared::into_io(err)), d)),
+            }
         }
+    });
+    Box::new(StreamReader::new(chunks.fuse().boxed()))
+}
+
+impl s3ChunkedReader {
+    /// The decoded body as an `AsyncRead`.
+    pub fn into_async_read(self) -> Box<dyn AsyncRead + Send + Unpin> {
+        chunk_reader(self, |mut d| async move {
+            let r = d.next_chunk().await;
+            (d, r)
+        })
     }
 }

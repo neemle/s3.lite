@@ -123,7 +123,7 @@ pub trait Driver: Send + Sync {
 
     /// params  - destination path, an io.Reader containing the file data
     /// returns - the number of bytes written, or an error
-    async fn PutFile(&self, ctx: &Context, destPath: &str, data: Box<dyn super::io::Reader>, offset: i64) -> Result<i64>;
+    async fn PutFile(&self, ctx: &Context, destPath: &str, data: Box<dyn tokio::io::AsyncRead + Send + Unpin>, offset: i64) -> Result<i64>;
 
     /// params  - username, password
     /// returns - true if the provided details are valid
@@ -199,7 +199,7 @@ impl Driver for NullDriver {
     async fn GetFile(&self, ctx: &Context, path: &str, offset: i64) -> Result<(i64, Box<dyn super::io::ReadCloser>)> {
         Err(anyhow!("not implemented"))
     }
-    async fn PutFile(&self, ctx: &Context, destPath: &str, data: Box<dyn super::io::Reader>, offset: i64) -> Result<i64> {
+    async fn PutFile(&self, ctx: &Context, destPath: &str, data: Box<dyn tokio::io::AsyncRead + Send + Unpin>, offset: i64) -> Result<i64> {
         Err(anyhow!("not implemented"))
     }
     async fn CheckPasswd(&self, ctx: &Context, username: &str, password: &str) -> Result<bool> {
@@ -376,17 +376,6 @@ struct FtpSession {
     active: Option<std::net::SocketAddr>,
     ctlTLS: bool,
     protP: bool,
-}
-
-// DataReader - the data connection as the io.Reader handed to Driver.PutFile.
-struct FtpDataReader(FtpConn);
-
-#[async_trait]
-impl io::Reader for FtpDataReader {
-    async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        use tokio::io::AsyncReadExt;
-        Ok(self.0.read(p).await?)
-    }
 }
 
 // ftpClean - path.Clean of an absolute path.
@@ -919,7 +908,7 @@ impl FtpSession {
             Ok(d) => d,
             Err(e) => return self.reply(425, &format!("Can't open data connection: {}", e)).await,
         };
-        match self.opts.Driver.PutFile(&ctx, &path, Box::new(FtpDataReader(data)), offset).await {
+        match self.opts.Driver.PutFile(&ctx, &path, Box::new(data), offset).await {
             Ok(n) => self.reply(226, &format!("OK, received {} bytes", n)).await,
             Err(e) => self.reply(450, &format!("error during transfer: {}", e)).await,
         }
@@ -1026,11 +1015,11 @@ mod server_tests {
             let tail = b[(offset as usize).min(b.len())..].to_vec();
             Ok((tail.len() as i64, Box::new(MemReader(parking_lot::Mutex::new(std::io::Cursor::new(tail))))))
         }
-        async fn PutFile(&self, _: &Context, path: &str, mut data: Box<dyn io::Reader>, _offset: i64) -> Result<i64> {
+        async fn PutFile(&self, _: &Context, path: &str, mut data: Box<dyn tokio::io::AsyncRead + Send + Unpin>, _offset: i64) -> Result<i64> {
             let mut all = Vec::new();
             let mut buf = [0u8; 4096];
             loop {
-                let n = data.Read(&mut buf).await?;
+                let n = tokio::io::AsyncReadExt::read(&mut data, &mut buf).await?;
                 if n == 0 {
                     break;
                 }
@@ -1112,7 +1101,7 @@ mod server_tests {
             async fn GetFile(&self, c: &Context, p: &str, o: i64) -> Result<(i64, Box<dyn io::ReadCloser>)> {
                 self.0.GetFile(c, p, o).await
             }
-            async fn PutFile(&self, c: &Context, p: &str, d: Box<dyn io::Reader>, o: i64) -> Result<i64> {
+            async fn PutFile(&self, c: &Context, p: &str, d: Box<dyn tokio::io::AsyncRead + Send + Unpin>, o: i64) -> Result<i64> {
                 self.0.PutFile(c, p, d, o).await
             }
             async fn CheckPasswd(&self, c: &Context, u: &str, p: &str) -> Result<bool> {

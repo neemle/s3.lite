@@ -29,7 +29,7 @@ use crate::internal::logger;
 use crate::internal::once;
 use super::*;
 
-pub async fn replicateObjectWithMultipart(ctx: &Ctx, c: &s3c::Core, bucket: &str, object: &str, r: &mut dyn io::Reader, objInfo: &ObjectInfo, mut opts: s3c::PutObjectOptions) -> Result<()> {
+pub async fn replicateObjectWithMultipart(ctx: &Ctx, c: &s3c::Core, bucket: &str, object: &str, r: &mut (dyn tokio::io::AsyncRead + Send + Unpin), objInfo: &ObjectInfo, mut opts: s3c::PutObjectOptions) -> Result<()> {
     let mut uploadedParts: Vec<s3c::CompletePart> = Vec::new();
     // new multipart must not set mtime as it may lead to erroneous cleanups at various intervals.
     opts.Internal.SourceMTime = Timestamp::default(); // this value is saved properly in CompleteMultipartUpload()
@@ -95,7 +95,7 @@ pub async fn replicateObjectWithMultipart(ctx: &Ctx, c: &s3c::Core, bucket: &str
                 size = partInfo.ActualSize;
             }
             objectSize += size;
-            let pInfo = c.PutObjectPart(ctx, bucket, object, &uploadID, partInfo.Number as i32, &mut hr, size, popts).await?;
+            let pInfo = c.PutObjectPart(ctx, bucket, object, &uploadID, partInfo.Number as i32, &mut s3lite_rt::io::BlockingRead(&mut hr), size, popts).await?;
             if pInfo.Size != size {
                 return Err(anyhow!("ssec({}): Part size mismatch: got {}, want {}", isSSEC, pInfo.Size, size));
             }
@@ -383,15 +383,15 @@ pub const LargeWorkerCount: usize = 10;
 // TODO(port): the borrow is erased (the hash reader is consumed by PutObjectPart before `r` goes out of scope) and
 // each read blocks the current thread on the async source.
 pub struct PartReader {
-    r: *mut (dyn io::Reader + 'static),
+    r: *mut (dyn tokio::io::AsyncRead + Send + Unpin + 'static),
     remaining: i64,
 }
 
 unsafe impl Send for PartReader {}
 
 impl PartReader {
-    pub fn new(r: &mut dyn io::Reader, n: i64) -> PartReader {
-        let p: *mut (dyn io::Reader + 'static) = unsafe { std::mem::transmute(r as *mut dyn io::Reader) };
+    pub fn new(r: &mut (dyn tokio::io::AsyncRead + Send + Unpin), n: i64) -> PartReader {
+        let p: *mut (dyn tokio::io::AsyncRead + Send + Unpin + 'static) = unsafe { std::mem::transmute(r as *mut (dyn tokio::io::AsyncRead + Send + Unpin)) };
         PartReader { r: p, remaining: n }
     }
 }
@@ -402,14 +402,10 @@ impl std::io::Read for PartReader {
             return Ok(0);
         }
         let max = std::cmp::min(buf.len() as i64, self.remaining) as usize;
-        let r: &mut dyn io::Reader = unsafe { &mut *self.r };
-        match s3lite_rt::block_on(io::Reader::Read(r, &mut buf[..max])) {
-            Ok(n) => {
-                self.remaining -= n as i64;
-                Ok(n)
-            }
-            Err(e) => Err(std::io::Error::new(std::io::ErrorKind::Other, e.to_string())),
-        }
+        let r: &mut (dyn tokio::io::AsyncRead + Send + Unpin) = unsafe { &mut *self.r };
+        let n = s3lite_rt::block_on(tokio::io::AsyncReadExt::read(r, &mut buf[..max]))?;
+        self.remaining -= n as i64;
+        Ok(n)
     }
 }
 
@@ -419,50 +415,19 @@ impl hash::AnyReader for PartReader {}
 // TODO(port): the borrow is erased; the caller keeps `gr` alive (and calls gr.Close()) after the monitored reader is done.
 pub struct GrAsyncRead {
     gr: *mut GetObjectReader,
-    pending: Option<std::pin::Pin<Box<dyn std::future::Future<Output = (Result<usize>, Vec<u8>)> + Send>>>,
 }
 
 unsafe impl Send for GrAsyncRead {}
 
-struct GrPtr(*mut GetObjectReader);
-unsafe impl Send for GrPtr {}
-impl GrPtr {
-    unsafe fn get_mut<'a>(&self) -> &'a mut GetObjectReader {
-        &mut *self.0
-    }
-}
-
 impl GrAsyncRead {
     pub fn new(gr: &mut GetObjectReader) -> GrAsyncRead {
-        GrAsyncRead { gr: gr as *mut GetObjectReader, pending: None }
+        GrAsyncRead { gr: gr as *mut GetObjectReader }
     }
 }
 
 impl tokio::io::AsyncRead for GrAsyncRead {
     fn poll_read(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
-        use std::future::Future;
-        let me = &mut *self;
-        if me.pending.is_none() {
-            let want = buf.remaining();
-            let gr = GrPtr(me.gr);
-            me.pending = Some(Box::pin(async move {
-                let mut tmp = vec![0u8; want];
-                let res = io::Reader::Read(unsafe { gr.get_mut() }, &mut tmp).await;
-                (res, tmp)
-            }));
-        }
-        match me.pending.as_mut().unwrap().as_mut().poll(cx) {
-            std::task::Poll::Pending => std::task::Poll::Pending,
-            std::task::Poll::Ready((res, tmp)) => {
-                me.pending = None;
-                match res {
-                    Ok(n) => {
-                        buf.put_slice(&tmp[..n]);
-                        std::task::Poll::Ready(Ok(()))
-                    }
-                    Err(e) => std::task::Poll::Ready(Err(std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))),
-                }
-            }
-        }
+        // SAFETY: the caller keeps `gr` alive until the monitored reader is done (see above).
+        std::pin::Pin::new(unsafe { &mut *self.gr }).poll_read(cx, buf)
     }
 }

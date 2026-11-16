@@ -132,7 +132,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let config = match event::ParseConfig(io::LimitReader(&mut r.Body, r.ContentLength), &globalSite.read().Region(), &globalEventNotifier.targetList) {
+        let config = match event::ParseConfig(std::io::Read::take(&mut r.Body, r.ContentLength.max(0) as u64), &globalSite.read().Region(), &globalEventNotifier.targetList) {
             Ok(c) => c,
             Err(err) => {
                 let mut apiErr = errorCodes.ToAPIErr(ErrMalformedXML);

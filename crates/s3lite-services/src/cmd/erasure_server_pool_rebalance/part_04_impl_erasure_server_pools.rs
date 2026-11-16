@@ -345,7 +345,6 @@ impl rebalanceSrcReader {
 
 impl std::io::Read for rebalanceSrcReader {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        use crate::vendor::io::Reader as _;
         let mut n = buf.len();
         if self.left >= 0 {
             if self.left == 0 {
@@ -354,16 +353,11 @@ impl std::io::Read for rebalanceSrcReader {
             n = n.min(self.left as usize);
         }
         let gr = unsafe { &mut *self.gr };
-        let res = s3lite_rt::block_on(gr.Read(&mut buf[..n]));
-        match res {
-            Ok(k) => {
-                if self.left >= 0 {
-                    self.left -= k as i64;
-                }
-                Ok(k)
-            }
-            Err(e) => Err(std::io::Error::new(std::io::ErrorKind::Other, e.to_string())),
+        let k = s3lite_rt::block_on(tokio::io::AsyncReadExt::read(gr, &mut buf[..n]))?;
+        if self.left >= 0 {
+            self.left -= k as i64;
         }
+        Ok(k)
     }
 }
 

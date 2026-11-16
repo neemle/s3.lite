@@ -369,13 +369,6 @@ impl std::io::Read for ArcReaderIo {
     }
 }
 
-#[async_trait::async_trait]
-impl crate::vendor::io::Reader for ArcReaderIo {
-    async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        Ok(self.0.read_shared(p)?)
-    }
-}
-
 impl tokio::io::AsyncRead for ArcReaderIo {
     fn poll_read(self: std::pin::Pin<&mut Self>, _cx: &mut std::task::Context<'_>, buf: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
         let this = self.get_mut();
@@ -387,6 +380,3 @@ impl tokio::io::AsyncRead for ArcReaderIo {
         std::task::Poll::Ready(Ok(()))
     }
 }
-
-// Go-style `io::Reader` adapter (the trait lives in the gostd crate, so the impl must sit next to the type).
-s3lite_gostd::impl_io_Reader_std!(Reader);

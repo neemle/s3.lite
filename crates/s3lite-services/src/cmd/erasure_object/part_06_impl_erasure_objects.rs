@@ -36,16 +36,6 @@ pub fn g14_getObjectInfoFn(er: &erasureObjects) -> GetObjectInfoFn {
     })
 }
 
-// g14AsyncReadIo adapts a tokio AsyncRead to io::Reader.
-pub struct g14AsyncReadIo<T>(pub T);
-
-#[async_trait::async_trait]
-impl<T: tokio::io::AsyncRead + Send + Unpin> crate::vendor::io::Reader for g14AsyncReadIo<T> {
-    async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        Ok(tokio::io::AsyncReadExt::read(&mut self.0, p).await?)
-    }
-}
-
 impl erasureObjects {
 
     // putObject wrapper for erasureObjects PutObject
@@ -248,7 +238,7 @@ impl erasureObjects {
                 writers[i] = Some(newBitrotWriter(disk.clone(), bucket, sysMetaTmpBucket, &tempErasureObj, shardFileSize, DefaultBitrotAlgorithm, erasure.ShardSize()));
             }
 
-            let mut toEncode: Box<dyn crate::vendor::io::Reader> = Box::new(data.clone_reader());
+            let mut toEncode: Box<dyn tokio::io::AsyncRead + Send + Unpin> = Box::new(data.clone_reader());
             let mut raBufs: Vec<Vec<u8>> = Vec::new();
             if data.Size() >= bigFileThreshold {
                 // We use 2 buffers, so we always have a full buffer of input.
@@ -259,7 +249,7 @@ impl erasureObjects {
                 let rar = readahead::NewReaderBuffer(data.clone_reader(), vec![bufA[..fi.Erasure.BlockSize as usize].to_vec(), bufB[..fi.Erasure.BlockSize as usize].to_vec()]);
                 match rar {
                     Ok(ra) => {
-                        toEncode = Box::new(g14AsyncReadIo(ra));
+                        toEncode = Box::new(ra);
                     }
                     Err(err) => {
                         bugLogIf(&GlobalContext, &err, &[]);

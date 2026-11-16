@@ -186,8 +186,8 @@ impl xlStorage {
             }
         };
         let size = fi.len() as i64;
-        // bitrotVerify wants an io::Reader; adapt the (health-tracked) std reader.
-        let mut r = StdReaderAdapter(diskHealthReader(ctx, Box::new(file)));
+        // bitrotVerify reads asynchronously; the (health-tracked) std reader is read inline.
+        let mut r = s3lite_rt::io::BlockingRead(diskHealthReader(ctx, Box::new(file)));
         bitrotVerify(&mut r, size, partSize, algo, sum, shardSize).await
     }
 
@@ -338,17 +338,6 @@ impl xlStorage {
         Ok(stat)
     }
 }
-
-// StdReaderAdapter makes a boxed std::io::Read usable as an io::Reader (Go: any io.Reader).
-pub struct StdReaderAdapter(pub Box<dyn std::io::Read + Send>);
-
-impl std::io::Read for StdReaderAdapter {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        self.0.read(buf)
-    }
-}
-
-crate::impl_io_Reader_std!(StdReaderAdapter);
 
 // globPaths expands a shell pattern (`*`, `?`, `[...]`); unreadable entries are skipped like filepath.Glob does.
 fn globPaths(pattern: &str) -> Result<Vec<String>> {

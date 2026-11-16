@@ -55,7 +55,7 @@ fn writers(ds: &[Drive], e: &Erasure, total: i64, skip: &[usize]) -> Writers {
 async fn encode(ds: &[Drive], e: &Erasure, data: &[u8], skip: &[usize], quorum: i64) -> anyhow::Result<i64> {
     let total = data.len() as i64;
     let mut ws = writers(ds, e, total, skip);
-    let mut src = io::NewBytesReader(data.to_vec());
+    let mut src = std::io::Cursor::new(data.to_vec());
     let mut buf = vec![0u8; BLOCK as usize];
     let res = e.Encode(&ctx(), &mut src, &mut ws, &mut buf, quorum).await;
     closeBitrotWriters(&mut ws).await;

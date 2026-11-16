@@ -48,7 +48,7 @@ impl objectAPIHandlers {
         }
 
         // Parse bucket encryption xml
-        let encConfig = match validateBucketSSEConfig(&mut io::LimitReader(&mut r.Body, maxBucketSSEConfigSize)) {
+        let encConfig = match validateBucketSSEConfig(&mut std::io::Read::take(&mut r.Body, maxBucketSSEConfigSize as u64)) {
             Ok(c) => c,
             Err(err) => {
                 let apiErr = APIError {

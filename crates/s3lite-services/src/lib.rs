@@ -63,7 +63,7 @@ pub mod ports;
 pub mod domain;
 
 // Go-io adapter macros live in the gostd crate; the moved stems keep their `crate::impl_io_*!` paths.
-pub use s3lite_gostd::{impl_io_Reader_async, impl_io_Reader_std, impl_io_Writer_std};
+pub use s3lite_gostd::{impl_io_Writer_std};
 pub use s3lite_grid::{impl_RoundTripper_inherent, impl_RoundTripper_msgp, impl_RoundTripper_serde};
 pub use s3lite_madmin as madmin;
 pub use s3lite_s3client as s3_client;

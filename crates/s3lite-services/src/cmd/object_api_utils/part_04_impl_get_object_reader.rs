@@ -72,7 +72,7 @@ pub static compressOpts: Lazy<Vec<s2::WriterOption>> = Lazy::new(|| {
 // properly, because we do not wish to create an object even if
 // client closed the stream prematurely.
 pub fn newS2CompressReader(
-    r: Box<dyn io::Reader>,
+    r: Box<dyn tokio::io::AsyncRead + Send + Unpin>,
     on: i64,
     encrypted: bool,
 ) -> (Box<dyn io::ReadCloser>, Box<dyn FnMut() -> Vec<u8> + Send>) {
@@ -139,6 +139,18 @@ pub fn newS2CompressReader(
     )
 }
 
+// Everything a (blocking) ReadCloser yields until its end.
+fn read_all_sync(r: &dyn io::ReadCloser) -> Result<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut buf = vec![0u8; 32 * 1024];
+    loop {
+        match r.Read(&mut buf)? {
+            0 => return Ok(out),
+            n => out.extend_from_slice(&buf[..n]),
+        }
+    }
+}
+
 // compressSelfTest performs a self-test to ensure that compression
 // algorithms completes a roundtrip. If any algorithm
 // produces an incorrect checksum it fails with a hard error.
@@ -161,7 +173,7 @@ pub async fn compressSelfTest() {
     };
     const skip: usize = (2 << 20) + 511;
     let (mut r, _) = newS2CompressReader(Box::new(std::io::Cursor::new(data.clone())), data.len() as i64, true);
-    let b = io::ReadAll(&mut r).await;
+    let b = read_all_sync(&*r);
     failOnErr(b.as_ref().map(|_| ()).map_err(|e| OwnedErr(&e)));
     let b = b.unwrap_or_default();
     failOnErr(r.Close());
@@ -169,7 +181,7 @@ pub async fn compressSelfTest() {
     let mut s2Reader = s2::NewReader(Box::new(std::io::Cursor::new(b)), Vec::new());
     // Apply the skipLen on the decompressed stream.
     failOnErr(s2Reader.Skip(skip as i64));
-    let got = io::ReadAll(&mut s2Reader).await;
+    let got = s3lite_rt::io::read_all(&mut s2Reader).await.map_err(anyhow::Error::from);
     failOnErr(got.as_ref().map(|_| ()).map_err(|e| OwnedErr(&e)));
     let got = got.unwrap_or_default();
     if got != data[skip..] {

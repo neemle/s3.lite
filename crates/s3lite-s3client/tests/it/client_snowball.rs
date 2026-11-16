@@ -162,26 +162,24 @@ struct FailingReader {
     left: usize,
 }
 
-#[async_trait::async_trait]
-impl s3lite_gostd::vendor::io::Reader for FailingReader {
-    async fn Read(&mut self, p: &mut [u8]) -> anyhow::Result<usize> {
-        if self.left == 0 {
-            return Err(anyhow::anyhow!("content source failed"));
+impl tokio::io::AsyncRead for FailingReader {
+    fn poll_read(self: std::pin::Pin<&mut Self>, _cx: &mut std::task::Context<'_>, buf: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
+        let this = self.get_mut();
+        if this.left == 0 {
+            return std::task::Poll::Ready(Err(std::io::Error::other("content source failed")));
         }
-        let n = p.len().min(self.left);
-        for b in p[..n].iter_mut() {
-            *b = b'z';
-        }
-        self.left -= n;
-        Ok(n)
+        let n = buf.remaining().min(this.left);
+        buf.put_slice(&vec![b'z'; n]);
+        this.left -= n;
+        std::task::Poll::Ready(Ok(()))
     }
 }
 
-fn resolve_marker(c: &(dyn std::any::Any + Send)) -> Option<Box<dyn s3lite_gostd::vendor::io::Reader>> {
+fn resolve_marker(c: &(dyn std::any::Any + Send)) -> Option<Box<dyn tokio::io::AsyncRead + Send + Unpin>> {
     if let Some(f) = c.downcast_ref::<FailMarker>() {
         return Some(Box::new(FailingReader { left: f.ok }));
     }
-    c.downcast_ref::<Marker>().map(|m| Box::new(std::io::Cursor::new(m.0.clone())) as Box<dyn s3lite_gostd::vendor::io::Reader>)
+    c.downcast_ref::<Marker>().map(|m| Box::new(std::io::Cursor::new(m.0.clone())) as Box<dyn tokio::io::AsyncRead + Send + Unpin>)
 }
 
 #[tokio::test]

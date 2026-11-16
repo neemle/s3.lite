@@ -75,20 +75,12 @@ impl HandlerPtrs {
 }
 
 /// Go `io.Reader` -> blocking `std::io::Read` (Err(io.EOF) becomes Ok(0)).
-pub struct IoToStd(pub Box<dyn io::Reader>);
+pub struct IoToStd(pub Box<dyn tokio::io::AsyncRead + Send + Unpin>);
 impl std::io::Read for IoToStd {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        match g23_block_on(self.0.Read(buf)) {
-            Ok(n) => Ok(n),
-            Err(e) => Err(std::io::Error::new(std::io::ErrorKind::Other, e)),
-        }
+        g23_block_on(tokio::io::AsyncReadExt::read(&mut self.0, buf))
     }
 }
-
-// io::Reader adapters for the reader types handed to s3_client PutObject / PutObjectPart.
-crate::impl_io_Reader_std!(ArcHashRead);
-// (`io::Reader for hash::Reader` lives in the s3lite-hash crate next to the type.)
-// (`io::Reader for dyn AsyncRead + Send + Unpin` lives in the gostd crate: neither trait nor type are local here.)
 
 /// A shared `*hash.Reader` as a blocking `std::io::Read`.
 pub struct ArcHashRead(pub Arc<hash::Reader>);
@@ -129,11 +121,10 @@ impl GrPtr {
         self.0
     }
 }
-#[async_trait::async_trait]
-impl io::Reader for GrPtr {
-    async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        let gr: &mut GetObjectReader = unsafe { &mut *self.0 };
-        gr.Reader.Read(p).await
+impl tokio::io::AsyncRead for GrPtr {
+    fn poll_read(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
+        // SAFETY: see `GrPtr`: the pointee outlives every reader built on it.
+        std::pin::Pin::new(unsafe { &mut *self.0 }).poll_read(cx, buf)
     }
 }
 
@@ -146,7 +137,7 @@ impl RdChain {
     pub fn plain(r: Box<dyn std::io::Read + Send>) -> RdChain {
         RdChain { r, tag: None }
     }
-    pub fn fromIo(r: Box<dyn io::Reader>) -> RdChain {
+    pub fn fromIo(r: Box<dyn tokio::io::AsyncRead + Send + Unpin>) -> RdChain {
         RdChain::plain(Box::new(IoToStd(r)))
     }
     /// The hash.Reader as a reader that is also its own etag.Tagger.
@@ -174,12 +165,7 @@ impl hash::AnyReader for RdChain {
         self.tag.as_ref().map(|t| t.ETag())
     }
 }
-#[async_trait::async_trait]
-impl io::Reader for RdChain {
-    async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        Ok(std::io::Read::read(&mut self.r, p)?)
-    }
-}
+
 
 struct G23StdAsAsync(Box<dyn std::io::Read + Send>);
 impl tokio::io::AsyncRead for G23StdAsAsync {
@@ -1204,7 +1190,7 @@ impl objectAPIHandlers {
             // length to declare. srcInfo.Size is not a reliable wire length because
             // the read path may already have adjusted it.
             let (writeCtx, modified) = withFederatedWriteTime(lockCtx.clone());
-            let remoteObjInfo = core.PutObject(&writeCtx, &dstBucket, &dstObject, ArcHashRead(srcInfo.Reader.clone().unwrap()),
+            let remoteObjInfo = core.PutObject(&writeCtx, &dstBucket, &dstObject, s3lite_rt::io::BlockingRead(ArcHashRead(srcInfo.Reader.clone().unwrap())),
                 actualSize, "", "", opts).await;
             let _ = gr.Close(); // Go ignores the returned error
             unlockCopy();

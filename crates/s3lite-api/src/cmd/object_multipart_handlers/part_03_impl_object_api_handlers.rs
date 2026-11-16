@@ -331,7 +331,7 @@ impl objectAPIHandlers {
             };
 
             let (writeCtx, modified) = withFederatedWriteTime(ctx.clone());
-            let partInfo = match core.PutObjectPart(&writeCtx, &dstBucket, &dstObject, &uploadID, partID, mkGr(), length, popts).await {
+            let partInfo = match core.PutObjectPart(&writeCtx, &dstBucket, &dstObject, &uploadID, partID, s3lite_rt::io::BlockingRead(mkGr()), length, popts).await {
                 Ok(v) => v,
                 Err(err) => {
                     writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
@@ -399,7 +399,7 @@ impl objectAPIHandlers {
             let wantEncryption = crypto::Requested(&r.Header) || isEncrypted;
             // etag.Wrap(s2c, reader): the compressed stream, with the ETag of the uncompressed content reader.
             let contentTag = reader.tag.clone();
-            let (s2c, cb) = newS2CompressReader(Box::new(reader), actualPartSize, wantEncryption);
+            let (s2c, cb) = newS2CompressReader(Box::new(s3lite_rt::io::BlockingRead(reader)), actualPartSize, wantEncryption);
             idxCb = g23_idx_to_arc(cb);
             let s2c: Arc<dyn io::ReadCloser> = Arc::from(s2c);
             // defer s2c.Close() -- function-scoped in Go, see s2cHolder

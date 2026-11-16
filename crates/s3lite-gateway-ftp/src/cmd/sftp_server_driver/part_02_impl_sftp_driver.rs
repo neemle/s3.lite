@@ -61,7 +61,7 @@ impl sftp::FileWriter for sftpDriver {
                 let pr = pr.clone();
                 let upload = wa.upload.clone();
                 upload.spawn(async move {
-                    let oi = clnt.PutObject(&rctx, &bucket, &object, Box::new(sftpPipeReader(pr.clone())), -1, s3c::PutObjectOptions {
+                    let oi = clnt.PutObject(&rctx, &bucket, &object, Box::new(s3lite_rt::io::BlockingRead(sftpPipeReader(pr.clone()))), -1, s3c::PutObjectOptions {
                         ContentType: mimedb::TypeByExtension(&pathx::ext(&object)),
                         DisableContentSha256: true,
                         Checksum: s3c::ChecksumFullObjectCRC32C,

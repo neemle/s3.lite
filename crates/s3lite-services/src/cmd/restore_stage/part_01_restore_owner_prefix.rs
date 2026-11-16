@@ -225,7 +225,7 @@ impl erasureObjects {
                                     erasure.ShardFileSize(part.Size), DefaultBitrotAlgorithm, erasure.ShardSize()));
                             }
                         }
-                        let mut lr = io::LimitReader(&mut gr.Reader, part.Size);
+                        let mut lr = tokio::io::AsyncReadExt::take(&mut gr.Reader, part.Size.max(0) as u64);
                         let encRes = erasure.Encode(ctx, &mut lr, &mut writers, &mut buffer, writeQuorum as i64).await;
                         let closeErrs = closeBitrotWriters(&mut writers).await;
                         let n = match encRes {
@@ -246,7 +246,7 @@ impl erasureObjects {
                     }
                     // The tier copy must end with the last part.
                     let mut extra = [0u8; 1];
-                    let n = io::Reader::Read(&mut gr.Reader, &mut extra).await.unwrap_or(0); // io.ReadFull
+                    let n = tokio::io::AsyncReadExt::read(&mut gr.Reader, &mut extra).await.unwrap_or(0); // io.ReadFull
                     if n != 0 {
                         return Err(InvalidObjectState { Bucket: bucket.to_string(), Object: object.to_string(), ..Default::default() }.into());
                     }

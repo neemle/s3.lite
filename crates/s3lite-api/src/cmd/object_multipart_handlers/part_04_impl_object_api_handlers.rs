@@ -126,7 +126,7 @@ impl objectAPIHandlers {
 
         let mut md5hex = clientETag.String();
         let mut sha256hex = String::new();
-        let mut reader: Box<dyn io::Reader> = Box::new(r.Body.clone());
+        let mut reader: Box<dyn tokio::io::AsyncRead + Send + Unpin> = Box::new(r.Body.clone());
         let mut s3Error: APIErrorCode;
         s3Error = isPutActionAllowed(&ctx, rAuthType, &bucket, &object, r, policy::PutObjectAction).await;
         if s3Error != ErrNone {

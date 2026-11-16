@@ -9,45 +9,43 @@ use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, BufReader};
 use crate::internal::auth;
 use crate::internal::hash::sha256;
 use crate::internal::http as xhttp;
+use s3lite_errkit::Shared;
 use super::*;
 
 impl s3ChunkedReader {
-    // Read - implements `io.Reader`, which transparently decodes
-    // the incoming AWS Signature V4 streaming signature.
-    pub async fn Read(&mut self, buf: &mut [u8]) -> (usize, Option<anyhow::Error>) {
-        macro_rules! fail {
-            ($n:expr, $e:expr) => {{
-                self.err = Some($e);
-                return ($n, Some(OwnedErr(&self.err.as_ref().unwrap())));
-            }};
-        }
+    /// The payload of the next chunk, `None` after the final zero-length chunk. The signature chain of the stream is
+    /// verified chunk by chunk, so a chunk is only handed out once its signature matched. A failure is remembered:
+    /// every later call fails the same way.
+    pub async fn next_chunk(&mut self) -> Result<Option<Bytes>> {
         if let Some(e) = &self.err {
             if self.debug {
                 println!("s3ChunkedReader: Returning err: {:?}", e);
             }
-            return (0, Some(OwnedErr(&e)));
+            return Err(e.error());
         }
-        let mut n: usize = 0;
-        let mut buf: &mut [u8] = buf;
-        // First, if there is any unread data, copy it to the client
-        // provided buffer.
-        if self.offset > 0 {
-            let avail = &self.buffer[self.offset..];
-            let c = std::cmp::min(buf.len(), avail.len());
-            buf[..c].copy_from_slice(&avail[..c]);
-            n = c;
-            if n == buf.len() {
-                self.offset += n;
-                return (n, None);
+        if self.finished {
+            return Ok(None);
+        }
+        match self.read_chunk().await {
+            Ok(None) => {
+                self.finished = true;
+                Ok(None)
             }
-            self.offset = 0;
-            buf = &mut buf[n..];
+            Ok(chunk) => Ok(chunk),
+            Err(err) => {
+                let shared = Shared::new(err);
+                let out = shared.error();
+                self.err = Some(shared);
+                Err(out)
+            }
         }
+    }
 
+    async fn read_chunk(&mut self) -> Result<Option<Bytes>> {
         let mut size: usize = 0;
         loop {
             let b = match sv4ReadByte(&mut self.reader).await {
-                Err(e) => fail!(n, sv4EofToUnexpected(e)),
+                Err(e) => return Err(sv4EofToUnexpected(e)),
                 Ok(b) => b,
             };
             if b == b';' {
@@ -66,10 +64,10 @@ impl s3ChunkedReader {
             } else if b >= b'A' && b <= b'F' {
                 size = size << 4 | (b - (b'A' - 10)) as usize;
             } else {
-                fail!(n, ChunkedError::MalformedEncoding.into());
+                return Err(ChunkedError::MalformedEncoding.into());
             }
             if size > maxChunkSize {
-                fail!(n, ChunkedError::ChunkTooBig.into());
+                return Err(ChunkedError::ChunkTooBig.into());
             }
         }
 
@@ -80,53 +78,48 @@ impl s3ChunkedReader {
         // starts with a 16 byte header: len("chunk-signature=") + 64 == 80.
         let mut signature = [0u8; 80];
         if let Err(e) = sv4ReadFull(&mut self.reader, &mut signature[..]).await {
-            fail!(n, sv4EofToUnexpected(e));
+            return Err(sv4EofToUnexpected(e));
         }
         if !signature.starts_with(b"chunk-signature=") {
-            fail!(n, ChunkedError::MalformedEncoding.into());
+            return Err(ChunkedError::MalformedEncoding.into());
         }
         let b = match sv4ReadByte(&mut self.reader).await {
-            Err(e) => fail!(n, sv4EofToUnexpected(e)),
+            Err(e) => return Err(sv4EofToUnexpected(e)),
             Ok(b) => b,
         };
         if b != b'\r' {
-            fail!(n, ChunkedError::MalformedEncoding.into());
+            return Err(ChunkedError::MalformedEncoding.into());
         }
         let b = match sv4ReadByte(&mut self.reader).await {
-            Err(e) => fail!(n, sv4EofToUnexpected(e)),
+            Err(e) => return Err(sv4EofToUnexpected(e)),
             Ok(b) => b,
         };
         if b != b'\n' {
-            fail!(n, ChunkedError::MalformedEncoding.into());
-        }
-
-        if self.buffer.capacity() < size {
-            self.buffer = vec![0u8; size];
-        } else {
-            self.buffer.resize(size, 0);
+            return Err(ChunkedError::MalformedEncoding.into());
         }
 
         // Now, we read the payload and compute its SHA-256 hash.
-        if let Err(e) = sv4ReadFull(&mut self.reader, &mut self.buffer[..]).await {
+        let mut payload = vec![0u8; size];
+        if let Err(e) = sv4ReadFull(&mut self.reader, &mut payload[..]).await {
             // io.EOF && size != 0 -> ErrUnexpectedEOF; EOF with size == 0 is fine
             if !(sv4IsEOF(&e) && size == 0) {
-                fail!(n, sv4EofToUnexpected(e));
+                return Err(sv4EofToUnexpected(e));
             }
         }
 
         // Once we have read the entire chunk successfully, we verify
         // that the received signature matches our computed signature.
-        sha2::Digest::update(&mut self.chunkSHA256Writer, &self.buffer);
+        sha2::Digest::update(&mut self.chunkSHA256Writer, &payload);
         let newSignature = self.getChunkSignature();
         if !compareSignatureV4(&String::from_utf8_lossy(&signature[16..]), &newSignature) {
-            fail!(n, RequestError::SignatureMismatch.into());
+            return Err(RequestError::SignatureMismatch.into());
         }
         self.seedSignature = newSignature;
         sha2::Digest::reset(&mut self.chunkSHA256Writer);
 
         // If the chunk size is zero we return io.EOF. As specified by AWS,
         // only the last chunk is zero-sized.
-        if self.buffer.len() == 0 {
+        if payload.is_empty() {
             if self.debug {
                 println!("EOF. Reading Trailers: {:?}", self.trailers.is_some());
             }
@@ -135,12 +128,9 @@ impl s3ChunkedReader {
                 if self.debug {
                     println!("trailers returned: {:?}", r);
                 }
-                if let Err(err) = r {
-                    self.err = Some(err);
-                    return (0, Some(OwnedErr(&self.err.as_ref().unwrap())));
-                }
+                r?;
             }
-            fail!(n, sv4IoEOF());
+            return Ok(None);
         }
 
         match sv4ReadByte(&mut self.reader).await {
@@ -149,25 +139,21 @@ impl s3ChunkedReader {
                 if self.debug {
                     println!("want {:?}, got {:?}", "\r", other);
                 }
-                fail!(n, ChunkedError::MalformedEncoding.into());
+                return Err(ChunkedError::MalformedEncoding.into());
             }
         }
         let b = match sv4ReadByte(&mut self.reader).await {
-            Err(e) => fail!(n, sv4EofToUnexpected(e)),
+            Err(e) => return Err(sv4EofToUnexpected(e)),
             Ok(b) => b,
         };
         if b != b'\n' {
             if self.debug {
                 println!("want {:?}, got {:?}", "\r", b as char);
             }
-            fail!(n, ChunkedError::MalformedEncoding.into());
+            return Err(ChunkedError::MalformedEncoding.into());
         }
 
-        let c = std::cmp::min(buf.len(), self.buffer.len());
-        buf[..c].copy_from_slice(&self.buffer[..c]);
-        self.offset = c;
-        n += self.offset;
-        (n, None)
+        Ok(Some(Bytes::from(payload)))
     }
 }
 

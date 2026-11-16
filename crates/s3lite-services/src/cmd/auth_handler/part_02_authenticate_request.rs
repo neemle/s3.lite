@@ -66,10 +66,11 @@ pub async fn authenticateRequest(ctx: &Ctx, r: &mut http::Request, action: polic
     let mut region = String::new();
     if action == policy::CreateBucketAction {
         // To extract region from XML in request body, get copy of request body.
-        let payload = match ioutil::ReadAll(ioutil::LimitReader(&mut r.Body, maxLocationConstraintSize)).await {
-            Ok(p) => p,
+        let mut payload = Vec::new();
+        match tokio::io::AsyncReadExt::read_to_end(&mut tokio::io::AsyncReadExt::take(&mut r.Body, maxLocationConstraintSize as u64), &mut payload).await {
+            Ok(_) => {}
             Err(err) => {
-                authZLogIf(ctx, err, &[logger::ErrorKind]);
+                authZLogIf(ctx, anyhow::Error::from(err), &[logger::ErrorKind]);
                 return ErrMalformedXML;
             }
         };

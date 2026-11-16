@@ -6,34 +6,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use super::*;
 
 // ---------------------------------------------------------------------------------------------
-// Adapter impls for concrete types (Go: any type with a Read/Write method is an io.Reader/io.Writer)
+// Adapter impls for concrete types (any `std::io::Write` type as an `io::Writer`)
 // ---------------------------------------------------------------------------------------------
-
-/// `impl io::Reader for T` for a type that implements `std::io::Read`.
-#[macro_export]
-macro_rules! impl_io_Reader_std {
-    ($($t:ty),* $(,)?) => {$(
-        #[async_trait::async_trait]
-        impl $crate::vendor::io::Reader for $t {
-            async fn Read(&mut self, p: &mut [u8]) -> anyhow::Result<usize> {
-                Ok(std::io::Read::read(self, p)?)
-            }
-        }
-    )*};
-}
-
-/// `impl io::Reader for T` for a type that implements tokio `AsyncRead + Unpin`.
-#[macro_export]
-macro_rules! impl_io_Reader_async {
-    ($($t:ty),* $(,)?) => {$(
-        #[async_trait::async_trait]
-        impl $crate::vendor::io::Reader for $t {
-            async fn Read(&mut self, p: &mut [u8]) -> anyhow::Result<usize> {
-                Ok(tokio::io::AsyncReadExt::read(self, p).await?)
-            }
-        }
-    )*};
-}
 
 /// `impl io::Writer for T` for a type that implements `std::io::Write`.
 #[macro_export]
@@ -67,16 +41,6 @@ pub(super) fn closed_pipe() -> Error {
 // ---------------------------------------------------------------------------------------------
 // Interfaces
 // ---------------------------------------------------------------------------------------------
-
-/// io.Reader. `Ok(0)` for a non-empty buffer is the end of the stream (as for `std::io::Read`).
-#[async_trait]
-pub trait Reader: Send {
-    async fn Read(&mut self, p: &mut [u8]) -> Result<usize>;
-    /// `r.(io.Closer)` type assertion.
-    fn as_closer(&mut self) -> Option<&mut dyn Closer> {
-        None
-    }
-}
 
 /// io.Writer
 #[async_trait]
@@ -133,91 +97,8 @@ pub trait Seeker {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Blanket-ish impls for Reader / Writer / Closer
+// Blanket-ish impls for Writer / Closer
 // ---------------------------------------------------------------------------------------------
-
-#[async_trait]
-impl<R: Reader + ?Sized> Reader for &mut R {
-    async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        (**self).Read(p).await
-    }
-    fn as_closer(&mut self) -> Option<&mut dyn Closer> {
-        (**self).as_closer()
-    }
-}
-
-#[async_trait]
-impl<R: Reader + ?Sized> Reader for Box<R> {
-    async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        (**self).Read(p).await
-    }
-    fn as_closer(&mut self) -> Option<&mut dyn Closer> {
-        (**self).as_closer()
-    }
-}
-
-/// A sync `ReadCloser` is also a (blocking) `Reader`.
-#[async_trait]
-impl Reader for dyn ReadCloser {
-    async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        ReadCloser::Read(&*self, p)
-    }
-}
-
-#[async_trait]
-impl<T: AsRef<[u8]> + Send> Reader for std::io::Cursor<T> {
-    async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        Ok(std::io::Read::read(self, p)?)
-    }
-}
-
-#[async_trait]
-impl Reader for &[u8] {
-    async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        Ok(std::io::Read::read(self, p)?)
-    }
-}
-
-#[async_trait]
-impl Reader for std::io::Empty {
-    async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        Ok(0)
-    }
-}
-
-#[async_trait]
-impl Reader for std::fs::File {
-    async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        Ok(std::io::Read::read(self, p)?)
-    }
-}
-
-/// Adapter: any `std::io::Read` as an `io::Reader`.
-pub struct StdReader<R>(pub R);
-
-#[async_trait]
-impl<R: std::io::Read + Send> Reader for StdReader<R> {
-    async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        Ok(self.0.read(p)?)
-    }
-}
-
-impl<R: std::io::Read> std::io::Read for StdReader<R> {
-    fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        self.0.read(p)
-    }
-}
-
-/// Adapter: any tokio `AsyncRead` as an `io::Reader`.
-pub struct AsyncReader<R>(pub R);
-
-#[async_trait]
-impl<R: tokio::io::AsyncRead + Unpin + Send> Reader for AsyncReader<R> {
-    async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        use tokio::io::AsyncReadExt;
-        Ok(self.0.read(p).await?)
-    }
-}
 
 #[async_trait]
 impl<W: Writer + ?Sized> Writer for &mut W {
@@ -282,18 +163,6 @@ impl std::io::Write for Discard {
     }
     fn flush(&mut self) -> std::io::Result<()> {
         Ok(())
-    }
-}
-
-// ---------------------------------------------------------------------------------------------
-// ReadAtLeast / ReadFull / ReadAll / Copy*
-// ---------------------------------------------------------------------------------------------
-
-/// io.ReadFull: fills `buf`; `StreamEnd` when the stream ended before the first byte, `UnexpectedEof` after a partial fill.
-pub async fn ReadFull<R: Reader + ?Sized>(r: &mut R, buf: &mut [u8]) -> Result<usize> {
-    match ReadFullTuple(r, buf).await {
-        (n, None) => Ok(n),
-        (_, Some(e)) => Err(e),
     }
 }
 

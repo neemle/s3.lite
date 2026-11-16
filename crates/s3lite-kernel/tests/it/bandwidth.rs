@@ -17,7 +17,7 @@ async fn drain(r: &mut MonitoredReader) -> usize {
     let mut total = 0;
     let mut buf = [0u8; 1024];
     loop {
-        match r.Read(&mut buf).await.expect("a monitored read does not fail") {
+        match tokio::io::AsyncReadExt::read(r, &mut buf).await.expect("a monitored read does not fail") {
             0 => return total,
             n => total += n,
         }
@@ -54,7 +54,7 @@ async fn a_throttled_reader_delivers_the_data_and_feeds_the_report() {
     let o = opts("b", "a");
     let mut r = reader(&m, &o, vec![1u8; 5000], 0);
     assert_eq!(drain(&mut r).await, 5000);
-    assert_eq!(r.Read(&mut [0u8; 8]).await.unwrap(), 0, "the end of the stream stays the end");
+    assert_eq!(tokio::io::AsyncReadExt::read(&mut r, &mut [0u8; 8]).await.unwrap(), 0, "the end of the stream stays the end");
     let report = m.GetReport(&SelectBuckets(vec![]));
     let d = report.BucketStats.get(&o).expect("the throttled bucket is reported");
     assert_eq!(d.LimitInBytesPerSecond, 20_000_000, "per node limit times node count");

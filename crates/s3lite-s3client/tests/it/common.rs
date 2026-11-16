@@ -59,13 +59,13 @@ pub fn tls_guard() -> std::sync::MutexGuard<'static, ()> {
 
 /// Every upload of the tests reads from this one reader type so that the generic upload code of the client is
 /// instantiated once.
-pub type Rd = Box<dyn s3lite_gostd::vendor::io::Reader>;
+pub type Rd = Box<dyn tokio::io::AsyncRead + Send + Unpin>;
 
 pub fn rd(data: Vec<u8>) -> Rd {
     Box::new(std::io::Cursor::new(data))
 }
 
 /// Erases the type of a custom reader (see [`Rd`]).
-pub fn boxed(r: impl s3lite_gostd::vendor::io::Reader + 'static) -> Rd {
+pub fn boxed(r: impl tokio::io::AsyncRead + Send + Unpin + 'static) -> Rd {
     Box::new(r)
 }

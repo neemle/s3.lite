@@ -9,9 +9,6 @@ pub use std::time::Duration;
 pub type Error = anyhow::Error;
 pub type Result<T> = std::result::Result<T, Error>;
 
-/// The port's `io.Reader` trait (the readers handed to PutObject / PutObjectPart implement it).
-pub use crate::vendor::io::Reader as IoReader;
-
 /// True for Go's io.EOF.
 pub fn isEOF(e: &anyhow::Error) -> bool {
     s3lite_errkit::is_stream_end(e)

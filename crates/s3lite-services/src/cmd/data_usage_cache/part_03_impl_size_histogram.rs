@@ -143,8 +143,8 @@ impl DataUsageCacheIO for dataUsageCache {
                                     return Err(err);
                                 }
                             };
-                            let data = s3lite_gostd::vendor::io::ReadAll(&mut r.Reader).await;
-                            let err = match data { Ok(data) => d.deserialize(&mut &data[..]), Err(e) => Err(e) };
+                            let data = s3lite_rt::io::read_all(&mut r.Reader).await;
+                            let err = match data { Ok(data) => d.deserialize(&mut &data[..]), Err(e) => Err(e.into()) };
                             let _ = r.Close(); // Go ignores the returned error
                             return Ok(err.is_err());
                         }
@@ -154,8 +154,8 @@ impl DataUsageCacheIO for dataUsageCache {
                         return Err(err);
                     }
                 };
-                let data = s3lite_gostd::vendor::io::ReadAll(&mut r.Reader).await;
-                            let err = match data { Ok(data) => d.deserialize(&mut &data[..]), Err(e) => Err(e) };
+                let data = s3lite_rt::io::read_all(&mut r.Reader).await;
+                            let err = match data { Ok(data) => d.deserialize(&mut &data[..]), Err(e) => Err(e.into()) };
                 let _ = r.Close(); // Go ignores the returned error
                 Ok(err.is_err())
             };

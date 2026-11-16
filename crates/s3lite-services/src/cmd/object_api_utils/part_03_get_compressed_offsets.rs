@@ -113,7 +113,7 @@ pub use s3lite_types::reloc::readers::{GetObjectReader, NewPutObjReader, PutObjR
 // NewGetObjectReaderFromReader sets up a GetObjectReader with a given
 // reader. This ignores any object properties.
 pub async fn NewGetObjectReaderFromReader(
-    r: Box<dyn io::Reader>,
+    r: Box<dyn tokio::io::AsyncRead + Send + Unpin>,
     oi: ObjectInfo,
     opts: &ObjectOptions,
     cleanupFns: Vec<Box<dyn FnOnce() + Send>>,
@@ -141,7 +141,7 @@ pub async fn NewGetObjectReaderFromReader(
 // registered for calling after usage of the reader.
 // NOTE: the function is async (decryption setup awaits); callers must `.await` the result.
 pub type ObjReaderFn = Box<
-    dyn FnMut(Box<dyn io::Reader>, &HeaderMap, Vec<Box<dyn FnOnce() + Send>>) -> futures::future::BoxFuture<'static, Result<GetObjectReader>> + Send,
+    dyn FnMut(Box<dyn tokio::io::AsyncRead + Send + Unpin>, &HeaderMap, Vec<Box<dyn FnOnce() + Send>>) -> futures::future::BoxFuture<'static, Result<GetObjectReader>> + Send,
 >;
 
 // block_on_sync drives a future to completion from sync code (sync-over-async bridge).
@@ -151,13 +151,10 @@ pub fn block_on_sync<F: std::future::Future>(f: F) -> F::Output {
 
 // SyncIoReader adapts an async io::Reader to a blocking std::io::Read (the DARE
 // decrypt/skip readers are sync). Blocks the current thread while reading.
-pub struct SyncIoReader(pub Box<dyn io::Reader>);
+pub struct SyncIoReader(pub Box<dyn tokio::io::AsyncRead + Send + Unpin>);
 
-pub fn syncReadFrom(r: &mut dyn io::Reader, p: &mut [u8]) -> std::io::Result<usize> {
-    match block_on_sync(r.Read(p)) {
-        Ok(n) => Ok(n),
-        Err(e) => Err(std::io::Error::new(std::io::ErrorKind::Other, e)),
-    }
+pub fn syncReadFrom<R: tokio::io::AsyncRead + Unpin + ?Sized>(r: &mut R, p: &mut [u8]) -> std::io::Result<usize> {
+    block_on_sync(tokio::io::AsyncReadExt::read(r, p))
 }
 
 impl std::io::Read for SyncIoReader {
@@ -274,7 +271,7 @@ pub async fn NewGetObjectReader(
             }
         }
         let oi = oi.clone();
-        fn_ = Box::new(move |inputReader: Box<dyn io::Reader>, h: &HeaderMap, cFns: Vec<Box<dyn FnOnce() + Send>>| {
+        fn_ = Box::new(move |inputReader: Box<dyn tokio::io::AsyncRead + Send + Unpin>, h: &HeaderMap, cFns: Vec<Box<dyn FnOnce() + Send>>| {
             let h = h.clone();
             let mut oi = oi.clone();
             let fut: futures::future::BoxFuture<'static, Result<GetObjectReader>> = Box::pin(async move {
@@ -297,7 +294,7 @@ pub async fn NewGetObjectReader(
                         }
                         Ok(r) => {
                             let r = if decryptSkip > 0 { xioutil::NewSkipReader(r, decryptSkip) } else { r };
-                            inputReader = Box::new(io::StdReader(r));
+                            inputReader = Box::new(s3lite_rt::io::BlockingRead(r));
                         }
                     }
                     oi.Size = decLength;
@@ -320,12 +317,12 @@ pub async fn NewGetObjectReader(
                     }
                 }
 
-                let mut decReader: Box<dyn io::Reader> = Box::new(io::LimitReader(s2Reader, decLength));
+                let mut decReader: Box<dyn tokio::io::AsyncRead + Send + Unpin> = Box::new(tokio::io::AsyncReadExt::take(s2Reader, decLength.max(0) as u64));
                 if decLength > compReadAheadSize {
                     match readahead::NewReaderSize(readahead::SyncSource(Box::new(SyncIoReader(decReader))), compReadAheadBuffers, compReadAheadBufSize) {
                         Ok(rah) => {
                             let rah = Arc::new(rah);
-                            decReader = Box::new(io::StdReader(SharedReadAhead(rah.clone())));
+                            decReader = Box::new(s3lite_rt::io::BlockingRead(SharedReadAhead(rah.clone())));
                             let mut nf: Vec<Box<dyn FnOnce() + Send>> = vec![Box::new(move || {
                                 let _ = rah.Close();
                             })];
@@ -378,7 +375,7 @@ pub async fn NewGetObjectReader(
         // encrypted bytes. The header parameter is used to
         // provide encryption parameters.
         let oi = oi.clone();
-        fn_ = Box::new(move |inputReader: Box<dyn io::Reader>, h: &HeaderMap, cFns: Vec<Box<dyn FnOnce() + Send>>| {
+        fn_ = Box::new(move |inputReader: Box<dyn tokio::io::AsyncRead + Send + Unpin>, h: &HeaderMap, cFns: Vec<Box<dyn FnOnce() + Send>>| {
             let h = h.clone();
             let mut oi = oi.clone();
             let fut: futures::future::BoxFuture<'static, Result<GetObjectReader>> = Box::pin(async move {
@@ -404,8 +401,8 @@ pub async fn NewGetObjectReader(
 
                 // Apply the skipLen and limit on the
                 // decrypted stream
-                let decReader: Box<dyn io::Reader> =
-                    Box::new(io::StdReader(io::LimitReader(xioutil::NewSkipReader(decrypted, skipLen), decRangeLength)));
+                let decReader: Box<dyn tokio::io::AsyncRead + Send + Unpin> =
+                    Box::new(s3lite_rt::io::BlockingRead(std::io::Read::take(xioutil::NewSkipReader(decrypted, skipLen), decRangeLength.max(0) as u64)));
 
                 // Assemble the GetObjectReader
                 let r = GetObjectReader {
@@ -423,7 +420,7 @@ pub async fn NewGetObjectReader(
         off = o;
         length = l;
         let oi = oi.clone();
-        fn_ = Box::new(move |inputReader: Box<dyn io::Reader>, _: &HeaderMap, cFns: Vec<Box<dyn FnOnce() + Send>>| {
+        fn_ = Box::new(move |inputReader: Box<dyn tokio::io::AsyncRead + Send + Unpin>, _: &HeaderMap, cFns: Vec<Box<dyn FnOnce() + Send>>| {
             let r = GetObjectReader {
                 ObjInfo: oi.clone(),
                 Reader: inputReader,

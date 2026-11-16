@@ -358,7 +358,7 @@ impl objectAPIHandlers {
         // Write object content to response body
         let mut copyBuf = vec![0u8; 128 << 10];
         let copyErr: Option<Error> = loop {
-            match io::Reader::Read(&mut *gr, &mut copyBuf).await {
+            match tokio::io::AsyncReadExt::read(&mut *gr, &mut copyBuf).await {
                 Ok(0) => break None,
                 Ok(n) => {
                     hasWritten = true;
@@ -366,7 +366,7 @@ impl objectAPIHandlers {
                         break Some(e);
                     }
                 }
-                Err(e) => break Some(e),
+                Err(e) => break Some(e.into()),
             }
         };
         if let Some(err) = copyErr {

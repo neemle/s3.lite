@@ -41,7 +41,7 @@ impl adminAPIHandlers {
         let objAPI = objAPI.unwrap();
 
         let password = cred.SecretKey.clone();
-        let reqBytes = match madmin::DecryptData(&password, io_::LimitReader(&mut r.Body, r.ContentLength)) {
+        let reqBytes = match madmin::DecryptData(&password, std::io::Read::take(&mut r.Body, r.ContentLength.max(0) as u64)) {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErrWithErr(ErrAdminConfigBadJSON, Some(&err)), &r.URL);
@@ -124,7 +124,7 @@ impl adminAPIHandlers {
         let scName = vars.get("tier").cloned().unwrap_or_default();
 
         let password = cred.SecretKey.clone();
-        let reqBytes = match madmin::DecryptData(&password, io_::LimitReader(&mut r.Body, r.ContentLength)) {
+        let reqBytes = match madmin::DecryptData(&password, std::io::Read::take(&mut r.Body, r.ContentLength.max(0) as u64)) {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErrWithErr(ErrAdminConfigBadJSON, Some(&err)), &r.URL);

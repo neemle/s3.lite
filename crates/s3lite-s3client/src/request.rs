@@ -9,7 +9,6 @@ use super::base::*;
 use chrono::{DateTime, Utc};
 use parking_lot::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
-use crate::vendor::io::Reader as IoReader;
 
 use super::pkg::credentials::{self, Credentials, SignatureType, Value};
 use super::pkg::s3utils;
@@ -410,7 +409,7 @@ impl ClientInner {
     }
 
     /// Streaming PUT (single attempt, no retry): sends `size` bytes read from `reader`.
-    pub async fn executeStream<R: IoReader>(&self, meta: ReqMeta, reader: &mut R, size: i64) -> Result<reqwest::Response> {
+    pub async fn executeStream<R: tokio::io::AsyncRead + Unpin + Send>(&self, meta: ReqMeta, reader: &mut R, size: i64) -> Result<reqwest::Response> {
         let region = if meta.location != "" { meta.location.clone() } else { self.bucketRegion(&meta.bucket).await? };
         let creds = self.opts.Creds.Get()?;
         let anonymous = creds.AccessKeyID == "" || creds.SecretAccessKey == "" || creds.SignerType.IsAnonymous();
@@ -448,7 +447,7 @@ impl ClientInner {
         self.pumpAndSend(&u, &h, size, reader, size, None, &meta).await
     }
 
-    async fn pumpAndSend<R: IoReader>(&self, url: &str, headers: &[(String, String)], contentLength: i64, reader: &mut R, size: i64, mut chunker: Option<signer::StreamingChunker>, meta: &ReqMeta) -> Result<reqwest::Response> {
+    async fn pumpAndSend<R: tokio::io::AsyncRead + Unpin + Send>(&self, url: &str, headers: &[(String, String)], contentLength: i64, reader: &mut R, size: i64, mut chunker: Option<signer::StreamingChunker>, meta: &ReqMeta) -> Result<reqwest::Response> {
         let (tx, rx) = tokio::sync::mpsc::channel::<std::result::Result<Bytes, std::io::Error>>(4);
         let stream = futures::stream::unfold(rx, |mut rx| async move { rx.recv().await.map(|v| (v, rx)) });
         let mut rb = self.requestBuilder("PUT", url, headers)?;
@@ -951,13 +950,15 @@ pub(super) fn headerMapOf(h: &reqwest::header::HeaderMap) -> Header {
 }
 
 /// Reads up to `buf.len()` bytes; `Ok(0)` means end of stream (Go's io.EOF is folded in).
-pub(super) async fn readSome<R: IoReader + ?Sized>(r: &mut R, buf: &mut [u8]) -> Result<usize> {
+pub(super) async fn readSome<R: tokio::io::AsyncRead + Unpin + Send + ?Sized>(r: &mut R, buf: &mut [u8]) -> Result<usize> {
     if buf.is_empty() {
         return Ok(0);
     }
-    match r.Read(buf).await {
+    match tokio::io::AsyncReadExt::read(r, buf).await {
         Ok(n) => Ok(n),
-        Err(e) if super::base::isEOF(&e) => Ok(0),
-        Err(e) => Err(e),
+        Err(e) => {
+            let e = anyhow::Error::from(e);
+            if super::base::isEOF(&e) { Ok(0) } else { Err(e) }
+        }
     }
 }

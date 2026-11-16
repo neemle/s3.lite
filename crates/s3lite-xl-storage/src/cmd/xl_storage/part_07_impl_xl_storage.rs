@@ -310,16 +310,10 @@ impl xlStorage {
         };
 
         let mut h = verifier.algorithm.New();
-        crate::vendor::io::Copy(&mut h, &mut crate::vendor::io::LimitReader(&mut file, offset)).await?;
-
-        match crate::vendor::io::ReadFull(&mut file, buffer).await {
-            Ok(nn) => n = nn,
-            Err(err) => return Err(err),
-        }
-
+        std::io::copy(&mut std::io::Read::take(&mut file, offset.max(0) as u64), &mut h)?;
+        std::io::Read::read_exact(&mut file, buffer)?;
         h.Write(buffer)?;
-
-        crate::vendor::io::Copy(&mut h, &mut file).await?;
+        std::io::copy(&mut file, &mut h)?;
 
         if h.Sum(&[]) != verifier.sum {
             return Err(StorageError::FileCorrupt.into());

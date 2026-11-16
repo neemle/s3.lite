@@ -50,8 +50,8 @@ impl<T: ErrSource> ErrSource for Option<T> {
     }
 }
 
-/// Visits `root`, its `source()` chain, the members of every [`crate::ErrorSet`] and the payload of every
-/// `io::Error` met on the way (depth first); stops as soon as `visit` returns true.
+/// Visits `root`, its `source()` chain, the members of every [`crate::ErrorSet`], the error inside every
+/// [`crate::Shared`] and the payload of every `io::Error` met on the way (depth first); stops as soon as `visit` returns true.
 fn each<'a>(root: DynErr<'a>, visit: &mut dyn FnMut(DynErr<'a>) -> bool) -> bool {
     let mut cur = Some(root);
     while let Some(c) = cur {
@@ -60,6 +60,11 @@ fn each<'a>(root: DynErr<'a>, visit: &mut dyn FnMut(DynErr<'a>) -> bool) -> bool
         }
         if let Some(set) = c.downcast_ref::<crate::ErrorSet>() {
             if set.members().iter().any(|m| each(&**m, visit)) {
+                return true;
+            }
+        }
+        if let Some(shared) = c.downcast_ref::<crate::Shared>() {
+            if each(shared.inner(), visit) {
                 return true;
             }
         }

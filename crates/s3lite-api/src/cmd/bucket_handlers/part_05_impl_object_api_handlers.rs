@@ -91,7 +91,7 @@ impl objectAPIHandlers {
 
         const mapEntryOverhead: i64 = 200;
 
-        let mut reader: Option<Box<dyn io::Reader>> = None;
+        let mut reader: Option<Box<dyn tokio::io::AsyncRead + Send + Unpin>> = None;
         let mut actualSize: i64 = -1;
         let mut fileName: String = String::new();
         let mut fanOutEntries: Vec<s3c::PutObjectFanOutEntry> = Vec::with_capacity(100);
@@ -173,7 +173,7 @@ impl objectAPIHandlers {
 
                 let mut buf: Vec<u8> = Vec::new();
                 // value, store as string in memory
-                let (n, err) = io::CopyN(&mut buf, &mut part, maxMemoryBytes + 1).await;
+                let (n, err) = io::CopyN(&mut buf, &mut s3lite_rt::io::BlockingRead(&mut part), maxMemoryBytes + 1).await;
                 let value = String::from_utf8_lossy(&buf).into_owned();
                 let _ = part.Close(); // Go ignores the returned error
 
@@ -207,7 +207,7 @@ impl objectAPIHandlers {
             // The file or text content.
             // The file or text content must be the last field in the form.
             // You cannot upload more than one file at a time.
-            let mut rd: Box<dyn io::Reader> = Box::new(part);
+            let mut rd: Box<dyn tokio::io::AsyncRead + Send + Unpin> = Box::new(s3lite_rt::io::BlockingRead(part));
 
             let possibleShardSize = r.ContentLength - headerLen;
             if globalStorageClass.read().ShouldInline(possibleShardSize, false) { // keep versioned false for this check
@@ -808,17 +808,12 @@ impl objectAPIHandlers {
 }
 
 // g07PostSrcReader adapts the (async) multipart file part to the sync reader hash::NewReader reads from.
-// TODO(port): bridge between io::Reader (async) and std::io::Read (sync).
-pub struct g07PostSrcReader(pub Box<dyn io::Reader>);
+// TODO(port): bridge between AsyncRead and std::io::Read (sync).
+pub struct g07PostSrcReader(pub Box<dyn tokio::io::AsyncRead + Send + Unpin>);
 
 impl std::io::Read for g07PostSrcReader {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        let inner = &mut self.0;
-        let res = s3lite_rt::block_on(inner.Read(buf));
-        match res {
-            Ok(n) => Ok(n),
-            Err(e) => Err(std::io::Error::new(std::io::ErrorKind::Other, e.to_string())),
-        }
+        s3lite_rt::block_on(tokio::io::AsyncReadExt::read(&mut self.0, buf))
     }
 }
 

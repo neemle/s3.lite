@@ -178,7 +178,7 @@ pub const maxRestoreObjectRequestSize: i64 = 2 << 20;
 // parseRestoreRequest parses RestoreObjectRequest from xml
 pub fn parseRestoreRequest(reader: impl std::io::Read) -> Result<RestoreObjectRequest> {
     let mut req = RestoreObjectRequest::default();
-    xml::NewDecoder(io::LimitReader(reader, maxRestoreObjectRequestSize)).Decode(&mut req)?;
+    xml::NewDecoder(std::io::Read::take(reader, maxRestoreObjectRequestSize as u64)).Decode(&mut req)?;
     Ok(req)
 }
 

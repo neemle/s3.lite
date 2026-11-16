@@ -373,8 +373,6 @@ impl writerAt {
 // io.Reader adapter over the shared pipe reader.
 pub struct sftpPipeReader(pub Arc<io_PipeReader>);
 
-crate::impl_io_Reader_std!(sftpPipeReader);
-
 impl std::io::Read for sftpPipeReader {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         self.0.Read(buf)

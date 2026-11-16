@@ -8,7 +8,6 @@ use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
 use std::any::Any;
 use std::pin::Pin;
-use super::base::IoReader;
 use tokio::sync::mpsc;
 
 use super::client::Client;
@@ -18,7 +17,7 @@ use super::types::*;
 
 /// Resolver turning a `SnowballObject.Content` value (Go: io.Reader) of a type unknown to this
 /// crate into a reader. The server registers one for its own object reader type.
-pub type SnowballContentResolver = fn(&(dyn Any + Send)) -> Option<Box<dyn IoReader>>;
+pub type SnowballContentResolver = fn(&(dyn Any + Send)) -> Option<Box<dyn tokio::io::AsyncRead + Send + Unpin>>;
 
 static RESOLVER: Lazy<parking_lot::RwLock<Option<SnowballContentResolver>>> = Lazy::new(|| parking_lot::RwLock::new(None));
 
@@ -27,7 +26,7 @@ pub fn SetSnowballContentResolver(f: SnowballContentResolver) {
     *RESOLVER.write() = Some(f);
 }
 
-pub(crate) fn contentReader(content: &(dyn Any + Send)) -> Option<Box<dyn IoReader>> {
+pub(crate) fn contentReader(content: &(dyn Any + Send)) -> Option<Box<dyn tokio::io::AsyncRead + Send + Unpin>> {
     if let Some(v) = content.downcast_ref::<Vec<u8>>() {
         return Some(Box::new(std::io::Cursor::new(v.clone())));
     }
@@ -230,7 +229,7 @@ pub(super) async fn putObjectsSnowball(client: &Client, bucketName: &str, opts: 
     let name = format!("snowball-{}.tar", uuid::Uuid::new_v4().simple());
     let size = tar.len() as i64;
     // the one reader type of the upload pipeline: the generic put code is instantiated once
-    let body: Box<dyn IoReader> = Box::new(std::io::Cursor::new(tar));
+    let body: Box<dyn tokio::io::AsyncRead + Send + Unpin> = Box::new(std::io::Cursor::new(tar));
     client.PutObject(&(), bucketName, &name, body, size, popts).await?;
     Ok(())
 }
@@ -238,7 +237,7 @@ pub(super) async fn putObjectsSnowball(client: &Client, bucketName: &str, opts: 
 // ---------------------------------------------------------------------------------------------
 // fan-out
 
-pub(super) async fn putObjectFanOut<R: IoReader>(client: &Client, bucketName: &str, mut data: R, entries: Vec<PutObjectFanOutEntry>) -> Result<Vec<PutObjectFanOutResponse>> {
+pub(super) async fn putObjectFanOut<R: tokio::io::AsyncRead + Unpin + Send>(client: &Client, bucketName: &str, mut data: R, entries: Vec<PutObjectFanOutEntry>) -> Result<Vec<PutObjectFanOutResponse>> {
     checkBucket(bucketName)?;
     if entries.is_empty() {
         return Err(errInvalidArgument("fan out requests should not be empty"));

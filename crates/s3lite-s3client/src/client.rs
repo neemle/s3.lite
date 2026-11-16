@@ -12,7 +12,6 @@ use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use parking_lot::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
-use super::base::IoReader;
 use tokio::sync::mpsc;
 
 use super::object::*;
@@ -491,7 +490,7 @@ impl Client {
     ///
     /// Sizes below the part size (16MiB by default) are uploaded with one PUT, larger ones with a
     /// multipart upload; `objectSize == -1` streams the reader in `PartSize` (default 64MiB) buffers.
-    pub async fn PutObject<C: ?Sized, R: IoReader>(&self, ctx: &C, bucketName: &str, objectName: &str, mut reader: R, objectSize: i64, opts: PutObjectOptions) -> Result<UploadInfo> {
+    pub async fn PutObject<C: ?Sized, R: tokio::io::AsyncRead + Unpin + Send>(&self, ctx: &C, bucketName: &str, objectName: &str, mut reader: R, objectSize: i64, opts: PutObjectOptions) -> Result<UploadInfo> {
         checkBucket(bucketName)?;
         checkObject(objectName)?;
         let c = &*self.inner;
@@ -596,7 +595,7 @@ impl Client {
     }
 
     /// PutObjectFanOut - s3.lite extension fan-out PUT.
-    pub async fn PutObjectFanOut<C: ?Sized, R: IoReader>(&self, ctx: &C, bucketName: &str, fanOutData: R, fanOutReq: Vec<PutObjectFanOutEntry>) -> Result<Vec<PutObjectFanOutResponse>> {
+    pub async fn PutObjectFanOut<C: ?Sized, R: tokio::io::AsyncRead + Unpin + Send>(&self, ctx: &C, bucketName: &str, fanOutData: R, fanOutReq: Vec<PutObjectFanOutEntry>) -> Result<Vec<PutObjectFanOutResponse>> {
         super::snowball::putObjectFanOut(self, bucketName, fanOutData, fanOutReq).await
     }
 
@@ -888,7 +887,7 @@ impl Core {
     }
 
     /// PutObject - Upload object. Uploads using single PUT call.
-    pub async fn PutObject<C: ?Sized, R: IoReader>(&self, ctx: &C, bucket: &str, object: &str, mut data: R, size: i64, md5Base64: &str, sha256Hex: &str, opts: PutObjectOptions) -> Result<UploadInfo> {
+    pub async fn PutObject<C: ?Sized, R: tokio::io::AsyncRead + Unpin + Send>(&self, ctx: &C, bucket: &str, object: &str, mut data: R, size: i64, md5Base64: &str, sha256Hex: &str, opts: PutObjectOptions) -> Result<UploadInfo> {
         checkBucket(bucket)?;
         checkObject(object)?;
         self.inner.putObjectSingle(bucket, object, &mut data, size, &opts, md5Base64, sha256Hex).await
@@ -902,7 +901,7 @@ impl Core {
     }
 
     /// PutObjectPart - Upload an object part.
-    pub async fn PutObjectPart<C: ?Sized, R: IoReader>(&self, ctx: &C, bucket: &str, object: &str, uploadID: &str, partID: i32, mut data: R, size: i64, opts: PutObjectPartOptions) -> Result<ObjectPart> {
+    pub async fn PutObjectPart<C: ?Sized, R: tokio::io::AsyncRead + Unpin + Send>(&self, ctx: &C, bucket: &str, object: &str, uploadID: &str, partID: i32, mut data: R, size: i64, opts: PutObjectPartOptions) -> Result<ObjectPart> {
         checkBucket(bucket)?;
         checkObject(object)?;
         if partID <= 0 {
@@ -1199,7 +1198,7 @@ impl ClientInner {
     }
 
     /// Single PUT of `size` bytes (`size < 0`: read to EOF into memory).
-    pub(super) async fn putObjectSingle<R: IoReader>(&self, bucket: &str, object: &str, reader: &mut R, size: i64, opts: &PutObjectOptions, md5Base64: &str, sha256Hex: &str) -> Result<UploadInfo> {
+    pub(super) async fn putObjectSingle<R: tokio::io::AsyncRead + Unpin + Send>(&self, bucket: &str, object: &str, reader: &mut R, size: i64, opts: &PutObjectOptions, md5Base64: &str, sha256Hex: &str) -> Result<UploadInfo> {
         let mut meta = self.putMeta(bucket, object, opts);
         if opts.Internal.SourceVersionID != "" {
             meta = meta.q("versionId", &opts.Internal.SourceVersionID);
@@ -1226,7 +1225,7 @@ impl ClientInner {
 
     // S3 client putObjectMultipartStreamNoLength: an upload of unknown size is always a multipart upload (even for an
     // empty or a one part object), in parts of optimalPartInfo(-1) = ceil(5TiB / 10000 / 16MiB) * 16MiB bytes.
-    pub(super) async fn putObjectUnknownSize<R: IoReader>(&self, bucket: &str, object: &str, reader: &mut R, opts: &PutObjectOptions) -> Result<UploadInfo> {
+    pub(super) async fn putObjectUnknownSize<R: tokio::io::AsyncRead + Unpin + Send>(&self, bucket: &str, object: &str, reader: &mut R, opts: &PutObjectOptions) -> Result<UploadInfo> {
         const UNKNOWN_SIZE_PART: usize = 33 * 16 * 1024 * 1024;
         let partSize = if opts.PartSize > 0 { opts.PartSize as usize } else { UNKNOWN_SIZE_PART };
         // the upload is initiated before the first byte is read (a failure shows at the first write, not at close)
@@ -1267,7 +1266,7 @@ impl ClientInner {
         res
     }
 
-    pub(super) async fn putObjectMultipart<R: IoReader>(&self, bucket: &str, object: &str, reader: &mut R, size: i64, opts: &PutObjectOptions) -> Result<UploadInfo> {
+    pub(super) async fn putObjectMultipart<R: tokio::io::AsyncRead + Unpin + Send>(&self, bucket: &str, object: &str, reader: &mut R, size: i64, opts: &PutObjectOptions) -> Result<UploadInfo> {
         let (totalParts, partSize, lastPartSize) = optimalPartInfo(size, opts.PartSize)?;
         let uploadID = self.newMultipartUpload(bucket, object, opts).await?;
         let res: Result<UploadInfo> = async {
@@ -1640,7 +1639,7 @@ pub(crate) fn optimalPartInfo(objectSize: i64, configuredPartSize: u64) -> Resul
 }
 
 /// Reads to EOF.
-pub(super) async fn readToEnd<R: IoReader>(reader: &mut R, out: &mut Vec<u8>) -> Result<()> {
+pub(super) async fn readToEnd<R: tokio::io::AsyncRead + Unpin + Send>(reader: &mut R, out: &mut Vec<u8>) -> Result<()> {
     let mut chunk = vec![0u8; 256 * 1024];
     loop {
         let n = readSome(&mut *reader, &mut chunk).await?;
@@ -1652,7 +1651,7 @@ pub(super) async fn readToEnd<R: IoReader>(reader: &mut R, out: &mut Vec<u8>) ->
 }
 
 /// Reads exactly `size` bytes (or to EOF when `size < 0`).
-async fn readExact<R: IoReader>(reader: &mut R, size: i64, bucket: &str, object: &str) -> Result<Vec<u8>> {
+async fn readExact<R: tokio::io::AsyncRead + Unpin + Send>(reader: &mut R, size: i64, bucket: &str, object: &str) -> Result<Vec<u8>> {
     if size < 0 {
         let mut buf = Vec::new();
         readToEnd(reader, &mut buf).await?;
@@ -1666,7 +1665,7 @@ async fn readExact<R: IoReader>(reader: &mut R, size: i64, bucket: &str, object:
 }
 
 /// Reads up to `max` bytes; the flag tells whether EOF was reached.
-async fn readUpTo<R: IoReader>(reader: &mut R, max: usize) -> Result<(Vec<u8>, bool)> {
+async fn readUpTo<R: tokio::io::AsyncRead + Unpin + Send>(reader: &mut R, max: usize) -> Result<(Vec<u8>, bool)> {
     let mut buf = Vec::new();
     let mut chunk = vec![0u8; std::cmp::min(max, 1 << 20).max(1)];
     while buf.len() < max {

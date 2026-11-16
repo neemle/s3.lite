@@ -8,6 +8,7 @@ use crate::prelude::*;
 use rand::RngCore;
 use s3lite_crypto::internal::crypto;
 use s3lite_gostd::vendor::io;
+use tokio::io::{AsyncRead, ReadBuf};
 use s3lite_hash::internal::hash;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -16,7 +17,7 @@ use std::sync::Arc;
 // provide a ReadCloser interface that unlocks on Close().
 pub struct GetObjectReader {
     // embedded io.Reader
-    pub Reader: Box<dyn io::Reader>,
+    pub Reader: Box<dyn AsyncRead + Send + Unpin>,
     pub ObjInfo: ObjectInfo,
     pub cleanUpFns: Vec<Box<dyn FnOnce() + Send>>,
     pub once: std::sync::Once,
@@ -192,10 +193,9 @@ pub fn sealETagFn(key: crypto::ObjectKey) -> SealMD5CurrFn {
     fn_
 }
 
-// GetObjectReader embeds an io.Reader: it is an io.Reader itself.
-#[async_trait::async_trait]
-impl io::Reader for GetObjectReader {
-    async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        self.Reader.Read(p).await
+// GetObjectReader reads through to the reader it wraps.
+impl AsyncRead for GetObjectReader {
+    fn poll_read(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: &mut ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut self.Reader).poll_read(cx, buf)
     }
 }

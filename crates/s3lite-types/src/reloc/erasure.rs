@@ -4,6 +4,7 @@ use s3lite_time::Timestamp;
 use crate::prelude::*;
 use digest::DynDigest;
 use s3lite_gostd::vendor::io;
+use tokio::io::{AsyncRead, AsyncReadExt};
 use s3lite_kernel::domain::kernel::global_context::GlobalContext;
 use s3lite_logger::internal::logger;
 use crate::reloc::replication::{
@@ -396,7 +397,16 @@ impl BitrotHash {
     }
 }
 
-// The hash is an io.Writer, so it can be the destination of io::Copy.
+// The hash absorbs everything written to it (`std::io::copy(&mut src, &mut hash)`).
+impl std::io::Write for BitrotHash {
+    fn write(&mut self, p: &[u8]) -> std::io::Result<usize> {
+        BitrotHash::Write(self, p).map_err(std::io::Error::other)
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 #[async_trait::async_trait]
 impl io::Writer for BitrotHash {
     async fn Write(&mut self, p: &[u8]) -> Result<usize> {
@@ -518,11 +528,25 @@ pub fn bitrotShardFileSize(size: i64, shardSize: i64, algo: BitrotAlgorithm) -> 
     ceilFrac(size, shardSize) * (algo.New().Size() as i64) + size
 }
 
+// hashStream feeds everything `r` yields into `h`: the number of bytes read.
+async fn hashStream<R: AsyncRead + Unpin + ?Sized>(h: &mut BitrotHash, r: &mut R, buf: &mut [u8]) -> std::io::Result<i64> {
+    let mut total: i64 = 0;
+    loop {
+        match r.read(buf).await? {
+            0 => return Ok(total),
+            n => {
+                let _ = h.Write(&buf[..n]); // a hash never fails to absorb bytes
+                total += n as i64;
+            }
+        }
+    }
+}
+
 // bitrotVerify a single stream of data.
-pub async fn bitrotVerify(r: &mut dyn io::Reader, wantSize: i64, partSize: i64, algo: BitrotAlgorithm, want: &[u8], mut shardSize: i64) -> Result<()> {
+pub async fn bitrotVerify<R: AsyncRead + Unpin + ?Sized>(r: &mut R, wantSize: i64, partSize: i64, algo: BitrotAlgorithm, want: &[u8], mut shardSize: i64) -> Result<()> {
     if algo != HighwayHash256S {
         let mut h = algo.New();
-        match io::Copy(&mut h, r).await {
+        match hashStream(&mut h, r, &mut vec![0u8; 32 * 1024]).await {
             Ok(n) if n == wantSize => {}
             _ => {
                 // Premature failure in reading the object, file is corrupt.
@@ -551,20 +575,16 @@ pub async fn bitrotVerify(r: &mut dyn io::Reader, wantSize: i64, partSize: i64, 
         while left > 0 {
             // Read expected hash...
             h.Reset();
-            let n = match io::ReadFull(r, &mut hashBuf).await {
-                Ok(n) => n,
-                Err(err) => {
-                    // Read's failed for object with right size, file is corrupt.
-                    return Err(err);
-                }
-            };
+            // Read's failing for an object of the right size means the file is corrupt.
+            r.read_exact(&mut hashBuf).await?;
+            let n = hashBuf.len();
             // Subtract hash length..
             left -= n as i64;
             if left < shardSize {
                 shardSize = left;
             }
 
-            let read = match io::CopyBuffer(&mut h, &mut io::LimitReader(&mut *r, shardSize), &mut *bufp).await {
+            let read = match hashStream(&mut h, &mut (&mut *r).take(shardSize.max(0) as u64), &mut *bufp).await {
                 Ok(read) => read,
                 Err(_) => {
                     // Read's failed for object with right size, at different offsets.

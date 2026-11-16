@@ -524,17 +524,18 @@ impl Decoder {
 
 // Reader is an io.Reader that can read Snappy-compressed bytes (async form).
 pub struct Reader {
-    pub(super) r: Box<dyn io::Reader>,
+    pub(super) r: Box<dyn tokio::io::AsyncRead + Send + Unpin>,
     pub(super) dec: Decoder,
     pub(super) out: Vec<u8>,
     pub(super) outPos: usize,
     pub(super) skip: i64,
     pub(super) eof: bool,
+    pub(super) tmp: Vec<u8>,
 }
 
 // NewReader returns a new Reader that decompresses from r, using the framing format.
-pub fn NewReader<R: io::Reader + 'static>(r: R, opts: Vec<ReaderOption>) -> Reader {
-    Reader { r: Box::new(r), dec: Decoder::new(&opts), out: Vec::new(), outPos: 0, skip: 0, eof: false }
+pub fn NewReader<R: tokio::io::AsyncRead + Send + Unpin + 'static>(r: R, opts: Vec<ReaderOption>) -> Reader {
+    Reader { r: Box::new(r), dec: Decoder::new(&opts), out: Vec::new(), outPos: 0, skip: 0, eof: false, tmp: vec![0u8; 64 << 10] }
 }
 
 impl Reader {
@@ -545,27 +546,5 @@ impl Reader {
         }
         self.skip += n;
         Ok(())
-    }
-
-    pub(super) async fn fill(&mut self) -> Result<bool> {
-        let mut tmp = vec![0u8; 64 << 10];
-        loop {
-            self.dec.skip = self.skip;
-            let step = self.dec.next(self.eof);
-            self.skip = self.dec.skip;
-            match step? {
-                Step::Data(d) => {
-                    self.out = d;
-                    self.outPos = 0;
-                    return Ok(true);
-                }
-                Step::Done => return Ok(false),
-                Step::NeedMore => match self.r.Read(&mut tmp).await {
-                    Ok(0) => self.eof = true,
-                    Ok(n) => self.dec.push(&tmp[..n]),
-                    Err(e) => return Err(e),
-                },
-            }
-        }
     }
 }

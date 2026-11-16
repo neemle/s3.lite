@@ -21,11 +21,11 @@ pub async fn readConfigWithMetadata(ctx: &Ctx, store: &dyn objectIO, configFile:
         }
     };
     // defer r.Close()
-    let buf = match io::ReadAll(&mut r).await {
+    let buf = match s3lite_rt::io::read_all(&mut r).await {
         Ok(b) => b,
         Err(err) => {
             let _ = r.Close(); // Go ignores the returned error
-            return Err(err);
+            return Err(err.into());
         }
     };
     if buf.len() == 0 {

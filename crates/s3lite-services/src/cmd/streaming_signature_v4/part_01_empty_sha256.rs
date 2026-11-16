@@ -11,6 +11,7 @@ use crate::internal::auth;
 use crate::internal::hash::sha256;
 use crate::internal::http as xhttp;
 use crate::vendor::net_http as nethttp;
+use s3lite_errkit::Shared;
 use super::*;
 
 // Package cmd This file implements helper functions to validate Streaming AWS
@@ -252,8 +253,7 @@ pub enum ChunkedError {
 //
 // NewChunkedReader is not needed by normal applications. The http package
 // automatically decodes chunking when reading response bodies.
-// TODO(port): io.ReadCloser -> s3ChunkedReader needs an AsyncRead adapter around its async Read().
-pub async fn newSignV4ChunkedReader(req: &mut nethttp::Request, trailer: bool) -> (Option<Box<s3ChunkedReader>>, APIErrorCode) {
+pub async fn newSignV4ChunkedReader(req: &mut nethttp::Request, trailer: bool) -> (Option<Box<dyn AsyncRead + Send + Unpin>>, APIErrorCode) {
     let (cred, seedSignature, region, seedDate, errCode) = calculateSeedSignature(req, trailer).await;
     if errCode != ErrNone {
         return (None, errCode);
@@ -272,7 +272,7 @@ pub async fn newSignV4ChunkedReader(req: &mut nethttp::Request, trailer: bool) -
     }
     let body: Box<dyn AsyncRead + Unpin + Send> = Box::new(std::mem::take(&mut req.Body));
     (
-        Some(Box::new(s3ChunkedReader {
+        Some(s3ChunkedReader {
             trailers: req.Trailer.clone(),
             reader: BufReader::new(body),
             cred: cred,
@@ -280,11 +280,10 @@ pub async fn newSignV4ChunkedReader(req: &mut nethttp::Request, trailer: bool) -
             seedDate: seedDate,
             region: region,
             chunkSHA256Writer: sha256::New(),
-            buffer: vec![0u8; 64 * 1024],
-            offset: 0,
             err: None,
+            finished: false,
             debug: false,
-        })),
+        }.into_async_read()),
         ErrNone,
     )
 }
@@ -300,10 +299,9 @@ pub struct s3ChunkedReader {
     pub trailers: Option<Arc<std::sync::Mutex<nethttp::Header>>>, // http.Header is a shared map in Go
 
     pub chunkSHA256Writer: sha2::Sha256, // Calculates sha256 of chunk data. (hash.Hash)
-    pub buffer: Vec<u8>,
-    pub offset: usize,
-    pub err: Option<anyhow::Error>,
-    pub debug: bool, // Print details on failure. Add your own if more are needed.
+    pub err: Option<Shared>, // the failure that ended the stream
+    pub finished: bool,      // the final zero-length chunk was read
+    pub debug: bool,         // Print details on failure. Add your own if more are needed.
 }
 
 impl s3ChunkedReader {

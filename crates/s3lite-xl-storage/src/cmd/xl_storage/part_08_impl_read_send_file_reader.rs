@@ -98,7 +98,7 @@ impl xlStorage {
         if offset > 0 {
             std::io::Seek::seek(&mut file, std::io::SeekFrom::Start(offset as u64))?;
         }
-        Ok(Box::new(sendFileReader { Reader: Box::new(crate::vendor::io::LimitReader(file, length)), Closer: None }))
+        Ok(Box::new(sendFileReader { Reader: Box::new(std::io::Read::take(file, length.max(0) as u64)), Closer: None }))
     }
 
     // CreateFile - creates the file.

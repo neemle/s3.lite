@@ -231,7 +231,7 @@ pub async fn veeamSOSAPIGetObject(ctx: &Ctx, bucket: &str, object: &str, rs: Opt
     let _ = std::io::Seek::seek(&mut r, std::io::SeekFrom::Start(off as u64)); // r.Seek(off, io.SeekStart)
 
     NewGetObjectReaderFromReader(
-        Box::new(std::io::Read::take(r, length as u64)), // io.LimitReader(r, length)
+        Box::new(tokio::io::AsyncReadExt::take(r, length as u64)), // io.LimitReader(r, length)
         ObjectInfo {
             Bucket: bucket.to_string(),
             Name: object.to_string(),

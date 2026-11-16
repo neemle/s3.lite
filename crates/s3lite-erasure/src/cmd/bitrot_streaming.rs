@@ -4,6 +4,7 @@ use super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use crate::vendor::io;
+use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio_util::task::TaskTracker;
 use crate::internal::http as xhttp;
 use crate::internal::ioutil;
@@ -154,7 +155,7 @@ pub fn newStreamingBitrotWriter(disk: Arc<dyn StorageAPI>, origvolume: &str, vol
 pub struct streamingBitrotReader {
     pub disk: Arc<dyn StorageAPI>,
     pub data: Vec<u8>,
-    pub rc: Option<Box<dyn io::Reader>>,
+    pub rc: Option<Box<dyn AsyncRead + Send + Unpin>>,
     pub volume: String,
     pub filePath: String,
     pub tillOffset: i64,
@@ -166,22 +167,8 @@ pub struct streamingBitrotReader {
 
 impl streamingBitrotReader {
     pub async fn Close(&mut self) -> Result<()> {
-        let rc = match self.rc.as_mut() {
-            None => return Ok(()),
-            Some(rc) => rc,
-        };
-        if rc.as_closer().is_some() {
-            // drain the body for connection reuse at network layer.
-            // xhttp.DrainBody(io.NopCloser(rc)): drain the remaining body.
-            let mut sink = [0u8; 8192];
-            loop {
-                match rc.Read(&mut sink).await {
-                    Ok(n) if n > 0 => continue,
-                    _ => break,
-                }
-            }
-            return rc.as_closer().unwrap().Close().await;
-        }
+        // the stream is released by dropping it
+        self.rc = None;
         Ok(())
     }
 
@@ -196,9 +183,11 @@ impl streamingBitrotReader {
             self.currOffset = offset;
             let streamOffset = (offset / self.shardSize) * (self.h.Size() as i64) + offset;
             if self.data.len() == 0 && self.tillOffset != streamOffset {
-                self.rc = Some(Box::new(io::AsyncReader(self.disk.ReadFileStream(&Ctx::background(), StoragePath::new(self.volume.to_string(), self.filePath.to_string()), streamOffset, self.tillOffset - streamOffset).await?)));
+                self.rc = Some(Box::new(self.disk.ReadFileStream(&Ctx::background(), StoragePath::new(self.volume.to_string(), self.filePath.to_string()), streamOffset, self.tillOffset - streamOffset).await?));
             } else {
-                self.rc = Some(Box::new(io::NewSectionReader(io::NewBytesReader(self.data.clone()), streamOffset, self.tillOffset - streamOffset)));
+                let mut mem = std::io::Cursor::new(self.data.clone());
+                mem.set_position(streamOffset.max(0) as u64);
+                self.rc = Some(Box::new(mem.take((self.tillOffset - streamOffset).max(0) as u64)));
             }
         }
         if offset != self.currOffset {
@@ -207,8 +196,8 @@ impl streamingBitrotReader {
         }
         self.h.Reset();
         let rc = self.rc.as_mut().unwrap();
-        io::ReadFull(&mut **rc, &mut self.hashBytes).await?;
-        io::ReadFull(&mut **rc, buf).await?;
+        rc.read_exact(&mut self.hashBytes).await?;
+        rc.read_exact(buf).await?;
         let _ = self.h.Write(buf); // Go ignores the returned error
         if self.h.Sum(&[]) != self.hashBytes {
             return Err(StorageError::FileCorrupt.into());

@@ -65,7 +65,7 @@ impl objectAPIHandlers {
         }
 
         // Tags XML will not be bigger than 1MiB in size, fail if its bigger.
-        let tags = match tags::ParseObjectXML(io::LimitReader(&mut r.Body, 1 << 20)) {
+        let tags = match tags::ParseObjectXML(std::io::Read::take(&mut r.Body, 1 << 20)) {
             Ok(t) => t,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);

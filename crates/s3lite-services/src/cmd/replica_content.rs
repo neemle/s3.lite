@@ -11,18 +11,18 @@ use crate::internal::hash::sha256;
 use crate::internal::ioutil as xioutil;
 
 // io.Copy(sha256, r): the size and SHA-256 of everything r yields.
-async fn hashReplicaContent(r: &mut dyn crate::vendor::io::Reader) -> Result<(u64, Vec<u8>)> {
+async fn hashReplicaContent(r: &mut (dyn tokio::io::AsyncRead + Send + Unpin)) -> Result<(u64, Vec<u8>)> {
     let mut h = sha256::New();
     let mut buf = vec![0u8; 64 * 1024];
     let mut n: u64 = 0;
     loop {
-        match r.Read(&mut buf).await {
+        match tokio::io::AsyncReadExt::read(r, &mut buf).await {
             Ok(0) => break,
             Ok(k) => {
                 h.update(&buf[..k]);
                 n += k as u64;
             }
-            Err(e) => return Err(e),
+            Err(e) => return Err(e.into()),
         }
     }
     Ok((n, h.finalize().to_vec()))
@@ -31,10 +31,9 @@ async fn hashReplicaContent(r: &mut dyn crate::vendor::io::Reader) -> Result<(u6
 // Shared handle on a WaitPipe reader: Go hands the same *PipeReader to the object reader and to the cleanup func.
 struct sharedPipeReader(Arc<xioutil::PipeReader>);
 
-#[async_trait::async_trait]
-impl crate::vendor::io::Reader for sharedPipeReader {
-    async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        Ok(self.0.PipeReader.Read(p)?)
+impl std::io::Read for sharedPipeReader {
+    fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
+        self.0.PipeReader.Read(p)
     }
 }
 
@@ -280,7 +279,7 @@ impl erasureObjects {
                     }
                     let pr = Arc::new(pr);
                     let prc = pr.clone();
-                    let reader = f(Box::new(sharedPipeReader(pr.clone())), &http::HeaderMap::default(), vec![Box::new(move || { let _ = prc.CloseWithError(None); })]).await;
+                    let reader = f(Box::new(s3lite_rt::io::BlockingRead(sharedPipeReader(pr.clone()))), &http::HeaderMap::default(), vec![Box::new(move || { let _ = prc.CloseWithError(None); })]).await;
                     if let Err(err) = &reader {
                         let _ = pr.CloseWithError(Some(OwnedErr(&err)));
                     }

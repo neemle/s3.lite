@@ -64,7 +64,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let corsBytes = match io::ReadAll(&mut r.Body).await {
+        let corsBytes = match s3lite_rt::io::read_all(&mut r.Body).await.map_err(anyhow::Error::from) {
             Ok(b) => b,
             Err(err) => {
                 if s3lite_errkit::has(&err, &hashpkg::ErrInvalidChecksum) {

@@ -6,6 +6,8 @@ use crate::prelude::*;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
+use bytes::Bytes;
+use s3lite_errkit::Shared;
 use tokio::io::{AsyncRead, AsyncReadExt, BufReader};
 
 use crate::internal::http as xhttp;
@@ -22,8 +24,7 @@ use crate::vendor::net_http as nethttp;
 // query-string auth is intentionally rejected for this streaming mode.
 //
 // The s3ChunkedReader returns io.EOF when the final 0-length chunk is read.
-// TODO(port): io.ReadCloser -> s3UnsignedChunkedReader needs an AsyncRead adapter around its async Read().
-pub async fn newUnsignedV4ChunkedReader(req: &mut nethttp::Request, trailer: bool) -> (Option<Box<s3UnsignedChunkedReader>>, APIErrorCode) {
+pub async fn newUnsignedV4ChunkedReader(req: &mut nethttp::Request, trailer: bool) -> (Option<Box<dyn AsyncRead + Send + Unpin>>, APIErrorCode) {
     // Reject any request that claims presigned auth parameters are in use, even if
     // the query is incomplete, to avoid silently downgrading it into the anonymous path.
     if isRequestPresignedSignatureV4(req) {
@@ -50,14 +51,13 @@ pub async fn newUnsignedV4ChunkedReader(req: &mut nethttp::Request, trailer: boo
     }
     let body: Box<dyn AsyncRead + Unpin + Send> = Box::new(std::mem::take(&mut req.Body));
     (
-        Some(Box::new(s3UnsignedChunkedReader {
+        Some(s3UnsignedChunkedReader {
             trailers: req.Trailer.clone(),
             reader: BufReader::new(body),
-            buffer: vec![0u8; 64 * 1024],
-            offset: 0,
             err: None,
+            finished: false,
             debug: false,
-        })),
+        }.into_async_read()),
         ErrNone,
     )
 }
@@ -68,9 +68,8 @@ pub struct s3UnsignedChunkedReader {
     pub reader: BufReader<Box<dyn AsyncRead + Unpin + Send>>,
     pub trailers: Option<Arc<std::sync::Mutex<nethttp::Header>>>, // http.Header is a shared map in Go
 
-    pub buffer: Vec<u8>,
-    pub offset: usize,
-    pub err: Option<anyhow::Error>,
+    pub err: Option<Shared>, // the failure that ended the stream
+    pub finished: bool,      // the final zero-length chunk was read
     pub debug: bool,
 }
 
@@ -78,7 +77,7 @@ impl s3UnsignedChunkedReader {
     pub fn Close(&mut self) -> Result<()> {
         match &self.err {
             None => Ok(()),
-            Some(e) => Err(OwnedErr(&e)),
+            Some(e) => Err(e.error()),
         }
     }
 
@@ -100,41 +99,41 @@ impl s3UnsignedChunkedReader {
         Ok(())
     }
 
-    // Read - implements `io.Reader`, which transparently decodes
-    // the incoming AWS Signature V4 streaming signature.
-    pub async fn Read(&mut self, buf: &mut [u8]) -> (usize, Option<anyhow::Error>) {
-        macro_rules! fail {
-            ($n:expr, $e:expr) => {{
-                self.err = Some($e);
-                return ($n, Some(OwnedErr(&self.err.as_ref().unwrap())));
-            }};
+    /// The payload of the next chunk, `None` after the final zero-length chunk (and its trailers). A failure is
+    /// remembered: every later call fails the same way.
+    pub async fn next_chunk(&mut self) -> Result<Option<Bytes>> {
+        if let Some(e) = &self.err {
+            return Err(e.error());
         }
-        let mut n: usize = 0;
-        let mut buf: &mut [u8] = buf;
-        // First, if there is any unread data, copy it to the client
-        // provided buffer.
-        if self.offset > 0 {
-            let avail = &self.buffer[self.offset..];
-            let c = std::cmp::min(buf.len(), avail.len());
-            buf[..c].copy_from_slice(&avail[..c]);
-            n = c;
-            if n == buf.len() {
-                self.offset += n;
-                return (n, None);
+        if self.finished {
+            return Ok(None);
+        }
+        match self.read_chunk().await {
+            Ok(None) => {
+                self.finished = true;
+                Ok(None)
             }
-            self.offset = 0;
-            buf = &mut buf[n..];
+            Ok(chunk) => Ok(chunk),
+            Err(err) => {
+                let shared = Shared::new(err);
+                let out = shared.error();
+                self.err = Some(shared);
+                Err(out)
+            }
         }
+    }
+
+    async fn read_chunk(&mut self) -> Result<Option<Bytes>> {
         let mut size: usize = 0;
         loop {
             let b = match sv4ReadByte(&mut self.reader).await {
-                Err(e) => fail!(n, sv4EofToUnexpected(e)),
+                Err(e) => return Err(sv4EofToUnexpected(e)),
                 Ok(b) => b,
             };
             if b == b'\r' {
                 // \r\n denotes end of size.
                 if let Err(err) = self.mustRead(&[b'\n']).await {
-                    fail!(n, err);
+                    return Err(err);
                 }
                 break;
             }
@@ -153,30 +152,25 @@ impl s3UnsignedChunkedReader {
                 if self.debug {
                     println!("err size: {}", b as char);
                 }
-                fail!(n, ChunkedError::MalformedEncoding.into());
+                return Err(ChunkedError::MalformedEncoding.into());
             }
             if size > maxChunkSize {
-                fail!(n, ChunkedError::ChunkTooBig.into());
+                return Err(ChunkedError::ChunkTooBig.into());
             }
-        }
-
-        if self.buffer.capacity() < size {
-            self.buffer = vec![0u8; size];
-        } else {
-            self.buffer.resize(size, 0);
         }
 
         // Now, we read the payload.
-        if let Err(e) = sv4ReadFull(&mut self.reader, &mut self.buffer[..]).await {
+        let mut payload = vec![0u8; size];
+        if let Err(e) = sv4ReadFull(&mut self.reader, &mut payload[..]).await {
             // io.EOF && size != 0 -> ErrUnexpectedEOF; EOF with size == 0 is fine
             if !(sv4IsEOF(&e) && size == 0) {
-                fail!(n, sv4EofToUnexpected(e));
+                return Err(sv4EofToUnexpected(e));
             }
         }
 
         // If the chunk size is zero we return io.EOF. As specified by AWS,
         // only the last chunk is zero-sized.
-        if self.buffer.len() == 0 {
+        if payload.is_empty() {
             if self.debug {
                 println!("EOF");
             }
@@ -185,25 +179,18 @@ impl s3UnsignedChunkedReader {
                 if self.debug {
                     println!("trailer returned: {:?}", r);
                 }
-                if let Err(err) = r {
-                    self.err = Some(err);
-                    return (0, Some(OwnedErr(&self.err.as_ref().unwrap())));
-                }
+                r?;
             }
-            fail!(n, sv4IoEOF());
+            return Ok(None);
         }
         // read final terminator.
         if let Err(err) = self.mustRead(&[b'\r', b'\n']).await {
             if !sv4IsEOF(&err) {
-                fail!(n, err);
+                return Err(err);
             }
         }
 
-        let c = std::cmp::min(buf.len(), self.buffer.len());
-        buf[..c].copy_from_slice(&self.buffer[..c]);
-        self.offset = c;
-        n += self.offset;
-        (n, None)
+        Ok(Some(Bytes::from(payload)))
     }
 
     // readTrailers will read all trailers and populate cr.trailers with actual values.
@@ -275,14 +262,12 @@ impl s3UnsignedChunkedReader {
     }
 }
 
-// io.Reader adapter over the Go-shaped `Read` ((n, err) tuple): data first, the error surfaces on the next call.
-#[async_trait::async_trait]
-impl crate::vendor::io::Reader for s3UnsignedChunkedReader {
-    async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        let (n, err) = s3UnsignedChunkedReader::Read(self, p).await;
-        match err {
-            Some(e) if n == 0 && !sv4IsEOF(&e) => Err(e),
-            _ => Ok(n),
-        }
+impl s3UnsignedChunkedReader {
+    /// The decoded body as an `AsyncRead`.
+    pub fn into_async_read(self) -> Box<dyn AsyncRead + Send + Unpin> {
+        chunk_reader(self, |mut d| async move {
+            let r = d.next_chunk().await;
+            (d, r)
+        })
     }
 }

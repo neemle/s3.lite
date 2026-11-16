@@ -117,7 +117,7 @@ impl erasureObjects {
             }
 
             let mut bufs_to_put: Vec<Vec<u8>> = Vec::new();
-            let mut toEncode: Box<dyn crate::vendor::io::Reader> = Box::new(StdIoReader(Box::new(HashReaderSrc(data.clone().unwrap()))));
+            let mut toEncode: Box<dyn tokio::io::AsyncRead + Send + Unpin> = Box::new(s3lite_rt::io::BlockingRead(HashReaderSrc(data.clone().unwrap())));
             let mut ra_close: Option<Box<dyn std::any::Any + Send>> = None;
             if data.Size() > bigFileThreshold {
                 // Add input readahead.
@@ -128,7 +128,7 @@ impl erasureObjects {
                 // TODO(port): readahead.NewReaderBuffer takes ownership of the two buffers (deferred pool.Put(bufA/bufB) and ra.Close())
                 match readahead::NewReaderBuffer(readahead::SyncSource(Box::new(HashReaderSrc(data.clone().unwrap()))), vec![bufA[..fi.Erasure.BlockSize as usize].to_vec(), bufB[..fi.Erasure.BlockSize as usize].to_vec()]) {
                     Ok(ra) => {
-                        toEncode = Box::new(StdIoReader(Box::new(ra)));
+                        toEncode = Box::new(s3lite_rt::io::BlockingRead(ra));
                     }
                     Err(_) => {}
                 }

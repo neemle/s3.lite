@@ -59,7 +59,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let bucketPolicyBytes = match io::ReadAll(io::LimitReader(&mut r.Body, r.ContentLength)).await {
+        let bucketPolicyBytes = match s3lite_rt::io::read_all(&mut tokio::io::AsyncReadExt::take(&mut r.Body, r.ContentLength.max(0) as u64)).await.map_err(anyhow::Error::from) {
             Ok(b) => b,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);

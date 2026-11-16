@@ -219,7 +219,7 @@ impl objectAPIHandlers {
             };
             // defer gr.Close()
             // file.Open needs a synchronous reader that outlives rc: buffer the (small, range limited) local header + data.
-            let zipBuf = match crate::vendor::io::ReadAll(&mut gr.Reader).await {
+            let zipBuf = match s3lite_rt::io::read_all(&mut gr.Reader).await.map_err(anyhow::Error::from) {
                 Err(err) => {
                     writeErrorResponse(ctx, w, toAPIError(ctx, &err), &r.URL);
                     let _ = gr.Close();

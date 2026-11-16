@@ -235,7 +235,8 @@ fn go_streams_decode() {
         let skip = (plain.len() / 3) as i64;
         let mut ar = s2::NewReader(Box::new(std::io::Cursor::new(stream.clone())), Vec::new());
         ar.Skip(skip).unwrap();
-        let rest = block_on(io::ReadAll(&mut ar)).unwrap_or_else(|e| panic!("{}: async skip read: {:#}", c.name, e));
+        let mut rest = Vec::new();
+        block_on(tokio::io::AsyncReadExt::read_to_end(&mut ar, &mut rest)).unwrap_or_else(|e| panic!("{}: async skip read: {:#}", c.name, e));
         assert!(rest == plain[skip as usize..], "{}: async reader after Skip({})", c.name, skip);
         n += 1;
     }

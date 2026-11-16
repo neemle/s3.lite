@@ -269,18 +269,12 @@ pub const batchKeyRotateJobDefaultRetryDelay: i64 = 25 * 1_000_000; // 25 * time
 
 // batchRotateSrcReader adapts an (async) GetObjectReader to the sync reader hash::NewReader
 // reads from; the reader is closed when the adapter is dropped (Go: defer gr.Close()).
-// TODO(port): bridge between io::Reader (async) and std::io::Read (sync).
+// TODO(port): bridge between AsyncRead and std::io::Read (sync).
 pub struct batchRotateSrcReader(pub GetObjectReader);
 
 impl std::io::Read for batchRotateSrcReader {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        use crate::vendor::io::Reader as _;
-        let inner = &mut self.0.Reader;
-        let res = s3lite_rt::block_on(inner.Read(buf));
-        match res {
-            Ok(n) => Ok(n),
-            Err(e) => Err(std::io::Error::new(std::io::ErrorKind::Other, e.to_string())),
-        }
+        s3lite_rt::block_on(tokio::io::AsyncReadExt::read(&mut self.0, buf))
     }
 }
 

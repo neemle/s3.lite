@@ -261,5 +261,5 @@ pub async fn getTransitionedObjectReader(ctx: &Ctx, bucket: &str, object: &str, 
     let closer: Box<dyn FnOnce() + Send> = Box::new(move || {
         timeTierAction(None);
     });
-    return fn_(Box::new(io::AsyncReader(reader)), h, vec![closer]).await;
+    return fn_(Box::new(reader), h, vec![closer]).await;
 }

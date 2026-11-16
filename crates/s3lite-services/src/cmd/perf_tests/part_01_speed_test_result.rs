@@ -140,7 +140,7 @@ pub async fn selfSpeedTest(ctx: &Ctx, opts: speedTestOpts) -> Result<SpeedTestRe
                 let t = Instant::now();
                 let reader = newRandomReader(opts.objectSize as usize);
                 let tmpObjName = pathJoin(&[&objNamePrefix, &format!("{}/{}", i, objCountPerThread[i].load(Ordering::SeqCst))]);
-                let info = clnt.PutObject(&uploadsCtx, &opts.bucketName, &tmpObjName, reader, opts.objectSize as i64, popts.clone()).await;
+                let info = clnt.PutObject(&uploadsCtx, &opts.bucketName, &tmpObjName, s3lite_rt::io::BlockingRead(reader), opts.objectSize as i64, popts.clone()).await;
                 let info = match info {
                     Err(err) => {
                         if !contextCanceled(&uploadsCtx) && !s3lite_ctx::is_canceled(&err) {

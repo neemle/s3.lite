@@ -62,23 +62,12 @@ impl std::io::Read for HashReaderSrc {
     }
 }
 
-// Adapter: any blocking `std::io::Read` source as a `vendor::io::Reader` (`Ok(0)` at end of stream).
-pub struct StdIoReader(pub Box<dyn std::io::Read + Send>);
-
-#[async_trait::async_trait]
-impl crate::vendor::io::Reader for StdIoReader {
-    async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        Ok(std::io::Read::read(&mut self.0, p)?)
-    }
-}
-
 // Reader end of the wait pipe shared between the response reader and its cleanup function (Go aliases *PipeReader).
 pub struct SharedPipeReader(pub Arc<xioutil::PipeReader>);
 
-#[async_trait::async_trait]
-impl crate::vendor::io::Reader for SharedPipeReader {
-    async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        Ok(self.0.PipeReader.Read(p)?)
+impl std::io::Read for SharedPipeReader {
+    fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
+        self.0.PipeReader.Read(p)
     }
 }
 
@@ -346,7 +335,7 @@ impl erasureObjects {
                     return Err(err);
                 }
                 // Zero byte objects don't even need to further initialize pipes etc.
-                let mut gr = NewGetObjectReaderFromReader(Box::new(StdIoReader(Box::new(std::io::Cursor::new(Vec::<u8>::new())))), objInfo.clone(), &opts, Vec::new()).await?;
+                let mut gr = NewGetObjectReaderFromReader(Box::new(std::io::Cursor::new(Vec::<u8>::new())), objInfo.clone(), &opts, Vec::new()).await?;
                 // With no data, the reader above cannot authenticate an SSE-C key the
                 // way NewGetObjectReader does. Check it after the preconditions so zero
                 // and non-zero reads preserve the same error ordering.
@@ -393,10 +382,10 @@ impl erasureObjects {
 
             if !unlockFlag.load(std::sync::atomic::Ordering::SeqCst) {
                 let nsUnlocker = nsUnlockerCell.lock().unwrap().take().unwrap();
-                return fn_(Box::new(SharedPipeReader(pr)), h, vec![pipeCloser, nsUnlocker]).await;
+                return fn_(Box::new(s3lite_rt::io::BlockingRead(SharedPipeReader(pr))), h, vec![pipeCloser, nsUnlocker]).await;
             }
 
-            fn_(Box::new(SharedPipeReader(pr)), h, vec![pipeCloser]).await
+            fn_(Box::new(s3lite_rt::io::BlockingRead(SharedPipeReader(pr))), h, vec![pipeCloser]).await
         }.await;
         if unlockFlag.load(std::sync::atomic::Ordering::SeqCst) {
             if let Some(f) = nsUnlockerCell.lock().unwrap().take() {

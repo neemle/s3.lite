@@ -5,6 +5,7 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::io;
+use tokio::io::AsyncRead;
 
 // Writes to multiple writers
 pub struct multiWriter {
@@ -82,7 +83,7 @@ impl std::error::Error for wrappedErr {
 
 impl Erasure {
     // Encode reads from the reader, erasure-encodes the data and writes to the writers.
-    pub async fn Encode(&self, ctx: &Ctx, src: &mut dyn io::Reader, writers: &mut Vec<Option<Box<dyn io::Writer>>>, buf: &mut [u8], quorum: i64) -> Result<i64> {
+    pub async fn Encode(&self, ctx: &Ctx, src: &mut (dyn AsyncRead + Send + Unpin), writers: &mut Vec<Option<Box<dyn io::Writer>>>, buf: &mut [u8], quorum: i64) -> Result<i64> {
         let mut total_: i64 = 0;
         let nw = writers.len();
         let mut writer = multiWriter {
@@ -92,18 +93,15 @@ impl Erasure {
         };
 
         loop {
-            let (n, err) = io::ReadFullTuple(src, buf).await;
-            if let Some(err) = &err {
-                if !s3lite_errkit::is_end_or_truncated(err) {
+            // a block that is not full means the source ended inside it
+            let n = match s3lite_rt::io::read_full_or_end(&mut *src, buf).await {
+                Ok(n) => n,
+                Err(err) => {
                     *writers = std::mem::take(&mut writer.writers);
-                    return Err(OwnedErr(&err));
+                    return Err(err.into());
                 }
-            }
-
-            let eof = match &err {
-                Some(err) => s3lite_errkit::is_stream_end(err) || s3lite_errkit::is_unexpected_eof(err),
-                None => false,
             };
+            let eof = n < buf.len();
             if n == 0 && total_ != 0 {
                 // Reached EOF, nothing more to be done.
                 break;

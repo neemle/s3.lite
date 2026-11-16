@@ -3,7 +3,7 @@ use s3lite_time::Timestamp;
 use crate::common::*;
 use crate::fake::{Fake, Resp};
 use crate::memstore::MemS3;
-use s3lite_gostd::vendor::io::{ReadCloser, Reader};
+use s3lite_gostd::vendor::io::ReadCloser;
 use s3lite_s3client::{credentials, GetObjectOptions, ListObjectsOptions, MakeBucketOptions, Object, Options, PutObjectOptions, RemoveObjectsOptions, ToErrorResponse};
 use std::time::Duration;
 use tokio::io::AsyncReadExt;
@@ -209,7 +209,7 @@ async fn object_handles_implement_the_shared_reader_traits() {
     let c = client(&s3.fake);
     let mut obj = c.GetObject(&(), "bucket", "o", GetObjectOptions::default()).await.unwrap();
     let mut buf = [0u8; 4];
-    assert_eq!(Reader::Read(&mut obj, &mut buf).await.unwrap(), 4);
+    assert_eq!(obj.read(&mut buf).await.unwrap(), 4);
     assert_eq!(&buf, b"abcd");
     // the sync view shares the cursor with its clones
     let n = ReadCloser::Read(&obj, &mut buf).unwrap();

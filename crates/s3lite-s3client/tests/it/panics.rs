@@ -55,9 +55,8 @@ async fn a_panicking_token_callback_surfaces_in_the_caller() {
 
 struct Bomb;
 
-#[async_trait::async_trait]
-impl s3lite_gostd::vendor::io::Reader for Bomb {
-    async fn Read(&mut self, _p: &mut [u8]) -> anyhow::Result<usize> {
+impl tokio::io::AsyncRead for Bomb {
+    fn poll_read(self: std::pin::Pin<&mut Self>, _cx: &mut std::task::Context<'_>, _buf: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
         panic!("reader exploded");
     }
 }

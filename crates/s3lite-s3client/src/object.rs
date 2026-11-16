@@ -231,14 +231,6 @@ impl Object {
     }
 }
 
-/// Go: `*Object` is an `io.Reader`.
-#[async_trait::async_trait]
-impl crate::vendor::io::Reader for Object {
-    async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        Object::Read(self, p).await
-    }
-}
-
 /// Sync `io.ReadCloser` view of an object handle (the handle shares its state across clones).
 impl crate::vendor::io::ReadCloser for Object {
     fn Read(&self, p: &mut [u8]) -> Result<usize> {

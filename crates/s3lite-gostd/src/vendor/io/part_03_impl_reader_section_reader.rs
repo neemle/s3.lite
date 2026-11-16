@@ -5,27 +5,6 @@ use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use super::*;
 
-#[async_trait]
-impl<R: ReaderAt> Reader for SectionReader<R> {
-    async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        if self.off >= self.limit {
-            return Ok(0);
-        }
-        let max = self.limit - self.off;
-        let mut p = p;
-        if p.len() as i64 > max {
-            p = &mut p[..max as usize];
-        }
-        let n = self.r.ReadAt(p, self.off).await?;
-        self.off += n as i64;
-        Ok(n)
-    }
-    fn as_closer(&mut self) -> Option<&mut dyn Closer> {
-        self.r.as_closer()
-    }
-}
-
-// ---------------------------------------------------------------------------------------------
 // Pipe
 // ---------------------------------------------------------------------------------------------
 
@@ -149,24 +128,6 @@ impl std::io::Read for PipeReader {
 }
 
 #[async_trait]
-impl Reader for PipeReader {
-    async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        loop {
-            let notified = self.inner.notify.notified();
-            tokio::pin!(notified);
-            notified.as_mut().enable();
-            if let Some(r) = self.try_read(p) {
-                return r;
-            }
-            notified.await;
-        }
-    }
-    fn as_closer(&mut self) -> Option<&mut dyn Closer> {
-        Some(self)
-    }
-}
-
-#[async_trait]
 impl Closer for PipeReader {
     async fn Close(&mut self) -> Result<()> {
         PipeReader::Close(self)
@@ -264,35 +225,6 @@ impl Writer for PipeWriter {
 impl Closer for PipeWriter {
     async fn Close(&mut self) -> Result<()> {
         PipeWriter::Close(self)
-    }
-}
-
-impl_io_Reader_std!(
-    crate::vendor::multipart::Part,
-);
-impl_io_Reader_async!(
-    crate::vendor::net_http::Body,
-    dyn tokio::io::AsyncRead + Send + Unpin,
-);
-
-#[async_trait]
-impl<T: AsRef<[u8]> + Send> Reader for std::io::Take<std::io::Cursor<T>> {
-    async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        Ok(std::io::Read::read(self, p)?)
-    }
-}
-
-#[async_trait]
-impl Reader for (dyn std::io::Read + Send) {
-    async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        Ok(std::io::Read::read(self, p)?)
-    }
-}
-
-#[async_trait]
-impl Reader for (dyn std::io::Read + Send + Sync) {
-    async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        Ok(std::io::Read::read(self, p)?)
     }
 }
 

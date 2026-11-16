@@ -182,18 +182,16 @@ struct Failing {
     sent: usize,
 }
 
-#[async_trait::async_trait]
-impl s3lite_gostd::vendor::io::Reader for Failing {
-    async fn Read(&mut self, p: &mut [u8]) -> anyhow::Result<usize> {
-        if self.sent >= self.after {
-            return Err(anyhow::anyhow!("disk on fire"));
+impl tokio::io::AsyncRead for Failing {
+    fn poll_read(self: std::pin::Pin<&mut Self>, _cx: &mut std::task::Context<'_>, buf: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
+        let this = self.get_mut();
+        if this.sent >= this.after {
+            return std::task::Poll::Ready(Err(std::io::Error::other("disk on fire")));
         }
-        let n = p.len().min(self.after - self.sent);
-        for b in p[..n].iter_mut() {
-            *b = 1;
-        }
-        self.sent += n;
-        Ok(n)
+        let n = buf.remaining().min(this.after - this.sent);
+        buf.put_slice(&vec![1u8; n]);
+        this.sent += n;
+        std::task::Poll::Ready(Ok(()))
     }
 }
 
