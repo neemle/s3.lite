@@ -6,9 +6,9 @@ use async_trait::async_trait;
 use std::collections::HashMap;
 use crate::madmin;
 use crate::vendor::storage;
-use crate::vendor::googleapi;
-use crate::vendor::iterator;
-use crate::vendor::option;
+use crate::vendor::storage::googleapi;
+use crate::vendor::storage::iterator;
+use crate::vendor::storage::option;
 use crate::internal::ioutil as xioutil;
 
 pub struct warmBackendGCS {

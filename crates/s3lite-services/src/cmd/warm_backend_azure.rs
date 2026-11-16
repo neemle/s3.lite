@@ -5,9 +5,9 @@ use crate::prelude::*;
 use async_trait::async_trait;
 use std::collections::HashMap;
 use crate::madmin;
-use crate::vendor::azcore;
-use crate::vendor::azcore::to;
-use crate::vendor::azidentity;
+use crate::vendor::azblob::azcore;
+use crate::vendor::azblob::azcore::to;
+use crate::vendor::azblob::azidentity;
 use crate::vendor::azblob;
 use crate::vendor::azblob::blob;
 

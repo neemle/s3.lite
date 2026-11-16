@@ -3,7 +3,6 @@ use super::super::*;
 use crate::prelude::*;
 use std::io::Read;
 use s3lite_ctx::Ctx;
-use crate::vendor::mime;
 use crate::vendor::net_http as http;
 use crate::internal::crypto;
 use crate::internal::http as xhttp;
@@ -51,6 +50,15 @@ pub(super) fn filepathExt(path: &str) -> String {
         }
     }
     String::new()
+}
+
+// contentTypeByExtension is the MIME type of a file extension (".png" -> "image/png"), "" when unknown; text types are UTF-8.
+fn contentTypeByExtension(ext: &str) -> String {
+    match mime_guess::from_ext(ext.trim_start_matches('.')).first() {
+        Some(m) if m.type_() == mime::TEXT => format!("{}; charset=utf-8", m.essence_str()),
+        Some(m) => m.essence_str().to_string(),
+        None => String::new(),
+    }
 }
 
 // splitZipExtensionPath splits the S3 path to the zip file and the path inside the zip:
@@ -191,7 +199,7 @@ impl objectAPIHandlers {
             Name: object.clone(),
             Size: file.UncompressedSize64 as i64,
             ModTime: zipObjInfo.ModTime,
-            ContentType: mime::TypeByExtension(&filepathExt(&object)),
+            ContentType: contentTypeByExtension(&filepathExt(&object)),
             ..Default::default()
         };
 

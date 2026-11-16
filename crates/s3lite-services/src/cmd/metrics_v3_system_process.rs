@@ -4,7 +4,7 @@ use super::*;
 use crate::prelude::*;
 
 use s3lite_ctx::Ctx;
-use crate::vendor::procfs;
+use super::proc_self;
 use std::sync::LazyLock;
 
 pub const processLocksReadTotal: &str = "locks_read_total";
@@ -43,95 +43,58 @@ pub static processResidentMemoryBytesMD: LazyLock<MetricDescriptor> = LazyLock::
 pub static processVirtualMemoryBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(processVirtualMemoryBytes, "Virtual memory size in bytes", &[]));
 pub static processVirtualMemoryMaxBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(processVirtualMemoryMaxBytes, "Maximum virtual memory size in bytes", &[]));
 
-pub fn loadProcStatMetrics(ctx: &Ctx, stat: &procfs::ProcStat, m: &mut MetricValues) {
-    if stat.CPUTime() > 0.0 {
-        m.Set(processCPUTotalSeconds, stat.CPUTime() as f64, &[]);
+pub fn loadProcStatMetrics(stat: &proc_self::ProcStat, m: &mut MetricValues) {
+    if stat.cpu_seconds > 0.0 {
+        m.Set(processCPUTotalSeconds, stat.cpu_seconds, &[]);
     }
-
-    if stat.ResidentMemory() > 0 {
-        m.Set(processResidentMemoryBytes, stat.ResidentMemory() as f64, &[]);
+    if stat.resident_bytes > 0 {
+        m.Set(processResidentMemoryBytes, stat.resident_bytes as f64, &[]);
     }
-
-    if stat.VirtualMemory() > 0 {
-        m.Set(processVirtualMemoryBytes, stat.VirtualMemory() as f64, &[]);
+    if stat.virtual_bytes > 0 {
+        m.Set(processVirtualMemoryBytes, stat.virtual_bytes as f64, &[]);
     }
+    if stat.start_time > 0.0 {
+        m.Set(processStartTimeSeconds, stat.start_time, &[]);
+    }
+}
 
-    match stat.StartTime() {
-        Err(err) => {
-            metricsLogIf(ctx, Some(&err), &[]);
-        }
-        Ok(startTime_) => {
-            if startTime_ > 0.0 {
-                m.Set(processStartTimeSeconds, startTime_ as f64, &[]);
-            }
+pub fn loadProcIOMetrics(io: &proc_self::ProcIo, m: &mut MetricValues) {
+    for (name, v) in [
+        (processIORCharBytes, io.rchar),
+        (processIOReadBytes, io.read_bytes),
+        (processIOWCharBytes, io.wchar),
+        (processIOWriteBytes, io.write_bytes),
+        (processSyscallReadTotal, io.syscr),
+        (processSyscallWriteTotal, io.syscw),
+    ] {
+        if v > 0 {
+            m.Set(name, v as f64, &[]);
         }
     }
 }
 
-pub fn loadProcIOMetrics(ctx: &Ctx, io: &procfs::ProcIO, m: &mut MetricValues) {
-    if io.RChar > 0 {
-        m.Set(processIORCharBytes, io.RChar as f64, &[]);
+pub fn loadProcFSMetrics(ctx: &Ctx, m: &mut MetricValues) {
+    match proc_self::stat() {
+        Err(err) => metricsLogIf(ctx, Some(&err), &[]),
+        Ok(stat) => loadProcStatMetrics(&stat, m),
     }
-
-    if io.ReadBytes > 0 {
-        m.Set(processIOReadBytes, io.ReadBytes as f64, &[]);
+    match proc_self::io() {
+        Err(err) => metricsLogIf(ctx, Some(&err), &[]),
+        Ok(io) => loadProcIOMetrics(&io, m),
     }
-
-    if io.WChar > 0 {
-        m.Set(processIOWCharBytes, io.WChar as f64, &[]);
-    }
-
-    if io.WriteBytes > 0 {
-        m.Set(processIOWriteBytes, io.WriteBytes as f64, &[]);
-    }
-
-    if io.SyscR > 0 {
-        m.Set(processSyscallReadTotal, io.SyscR as f64, &[]);
-    }
-
-    if io.SyscW > 0 {
-        m.Set(processSyscallWriteTotal, io.SyscW as f64, &[]);
-    }
-}
-
-pub fn loadProcFSMetrics(ctx: &Ctx, p: &procfs::Proc, m: &mut MetricValues) {
-    match p.Stat() {
-        Err(err) => {
-            metricsLogIf(ctx, Some(&err), &[]);
-        }
-        Ok(stat) => {
-            loadProcStatMetrics(ctx, &stat, m);
-        }
-    }
-
-    match p.IO() {
-        Err(err) => {
-            metricsLogIf(ctx, Some(&err), &[]);
-        }
-        Ok(io) => {
-            loadProcIOMetrics(ctx, &io, m);
-        }
-    }
-
-    match p.Limits() {
-        Err(err) => {
-            metricsLogIf(ctx, Some(&err), &[]);
-        }
+    match proc_self::limits() {
+        Err(err) => metricsLogIf(ctx, Some(&err), &[]),
         Ok(l) => {
-            if l.OpenFiles > 0 {
-                m.Set(processFileDescriptorLimitTotal, l.OpenFiles as f64, &[]);
+            if l.open_files > 0 {
+                m.Set(processFileDescriptorLimitTotal, l.open_files as f64, &[]);
             }
-
-            if l.AddressSpace > 0 {
-                m.Set(processVirtualMemoryMaxBytes, l.AddressSpace as f64, &[]);
+            if l.address_space > 0 {
+                m.Set(processVirtualMemoryMaxBytes, l.address_space as f64, &[]);
             }
         }
     }
-
-    match p.FileDescriptorsLen() {
-        Err(err) => {
-            metricsLogIf(ctx, Some(&err), &[]);
-        }
+    match proc_self::open_fds() {
+        Err(err) => metricsLogIf(ctx, Some(&err), &[]),
         Ok(openFDs) => {
             if openFDs > 0 {
                 m.Set(processFileDescriptorOpenTotal, openFDs as f64, &[]);
@@ -150,14 +113,7 @@ pub fn loadProcessMetrics(app: &AppState, ctx: &Ctx, m: &mut MetricValues, c: &m
     }
 
     if std::env::consts::OS != globalWindowsOSName && std::env::consts::OS != globalMacOSName {
-        match procfs::Self_() {
-            Err(err) => {
-                metricsLogIf(ctx, Some(&err), &[]);
-            }
-            Ok(p) => {
-                loadProcFSMetrics(ctx, &p, m);
-            }
-        }
+        loadProcFSMetrics(ctx, m);
     }
 
     if app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {

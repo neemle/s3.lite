@@ -11,7 +11,6 @@ use crate::internal::logger;
 use crate::pkg::env;
 use crate::pkg::net as xnet;
 use crate::vendor::errors;
-use crate::vendor::gopsutil::cpu as gopsutilcpu;
 use super::*;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
@@ -24,10 +23,8 @@ use super::*;
 // "github.com/klauspost/compress/zstd"
 // xhttp "internal/http"
 // "internal/logger"
-// "selfupdate"
 // "pkg/env"
 // xnet "pkg/net"
-// gopsutilcpu "github.com/shirou/gopsutil/v3/cpu"
 
 pub const envMinisignPubKey: &str = "MINIO_UPDATE_MINISIGN_PUBKEY";
 pub const updateTimeout: Duration = Duration::from_secs(10);

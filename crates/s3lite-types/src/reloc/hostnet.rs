@@ -99,7 +99,7 @@ pub fn mustGetLocalIP6() -> set::StringSet {
 
 /// getHostIP returns IP address of given host.
 pub fn getHostIP(host: &str) -> Result<set::StringSet> {
-    let addrs = s3lite_rt::block_on(globalDNSCache.LookupHost(&GlobalContext, host))?;
+    let addrs = s3lite_rt::block_on(globalDNSCache.lookup_host(host))?;
 
     let mut ipList = set::NewStringSet();
     for addr in addrs {

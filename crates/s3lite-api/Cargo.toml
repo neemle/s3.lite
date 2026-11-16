@@ -42,12 +42,16 @@ dashmap = { workspace = true }
 thiserror = { workspace = true }
 serde = { workspace = true, features = ["derive", "rc"] }
 serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
-serde_yaml = { workspace = true }
+serde_yaml_ng = { workspace = true }
 http = { workspace = true }
 reqwest = { workspace = true, features = ["rustls-tls", "stream", "json"] }
 rustls = { workspace = true }
 url = { workspace = true }
 mime = { workspace = true }
+mime_guess = { workspace = true }
+minisign-verify = { workspace = true }
+self-replace = { workspace = true }
+multer = { workspace = true }
 sha2 = { workspace = true, features = ["oid"] }
 md-5 = { workspace = true }
 crc32fast = { workspace = true }
@@ -75,6 +79,10 @@ terminal_size = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 procfs = { workspace = true }
+
+[dev-dependencies]
+blake2 = { workspace = true }
+ed25519-dalek = { workspace = true }
 
 [lints]
 workspace = true

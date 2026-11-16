@@ -5,12 +5,9 @@ use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use parking_lot::{Mutex, RwLock as RWMutex};
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
-use crate::vendor::go_metrics as metrics;
 use super::*;
 
- // github.com/rcrowley/go-metrics
-
-pub use s3lite_types::reloc::replication::{beta, rateMeasurementData, rateMeasurement, newRateMeasurement, exponentialMovingAverage, ActiveWorkerStat, QStat, InQueueMetric, XferStats, newXferStats, calcAvg, ReplicationMRFStats};
+pub use s3lite_types::reloc::replication::{RunningStat, beta, rateMeasurementData, rateMeasurement, newRateMeasurement, exponentialMovingAverage, ActiveWorkerStat, QStat, InQueueMetric, XferStats, newXferStats, calcAvg, ReplicationMRFStats};
 
 /// `update` reads the replication pool (a global), so it is an extension of `ActiveWorkerStat`, which lives in
 /// `s3lite-types`; the pure part is `ActiveWorkerStat::update_from`.
@@ -36,15 +33,6 @@ pub(super) fn time_IsZero(t: &Timestamp) -> bool {
 // rateMeasurement captures the transfer details for one bucket/target
 //msgp:ignore rateMeasurement
 
-pub fn newActiveWorkerStat(r: &metrics::Registry) -> ActiveWorkerStat {
-    let h = metrics::NewHistogram(metrics::NewUniformSample(100));
-    let _ = r.Register("replication.active_workers", h.clone()); // Go ignores the returned error
-    ActiveWorkerStat {
-        hist: h,
-        ..Default::default()
-    }
-}
-
 // queueCacheData is the part of queueCache guarded by the embedded sync.RWMutex.
 // TODO(port): Go embeds sync.RWMutex next to the fields; Rust folds the guarded fields into the lock.
 pub struct queueCacheData {
@@ -56,11 +44,11 @@ pub struct queueCache {
     pub RWMutex: RWMutex<queueCacheData>, // mutex for queue stats
 }
 
-pub fn newQueueCache(r: &metrics::Registry) -> queueCache {
+pub fn newQueueCache() -> queueCache {
     queueCache {
         RWMutex: RWMutex::new(queueCacheData {
             bucketStats: HashMap::new(),
-            srQueueStats: newInQueueStats(r, "site"),
+            srQueueStats: newInQueueStats(),
         }),
     }
 }
@@ -82,8 +70,8 @@ impl queueCache {
         };
         InQueueMetric {
             Curr: QStat { Bytes: v.nowBytes.load(Ordering::SeqCst) as f64, Count: v.nowCount.load(Ordering::SeqCst) as f64 },
-            Max: QStat { Bytes: v.histBytes.Max() as f64, Count: v.histCounts.Max() as f64 },
-            Avg: QStat { Bytes: v.histBytes.Mean(), Count: v.histCounts.Mean() },
+            Max: QStat { Bytes: v.histBytes.max(), Count: v.histCounts.max() },
+            Avg: QStat { Bytes: v.histBytes.mean(), Count: v.histCounts.mean() },
         }
     }
 
@@ -92,8 +80,8 @@ impl queueCache {
         let v = &q.srQueueStats;
         InQueueMetric {
             Curr: QStat { Bytes: v.nowBytes.load(Ordering::SeqCst) as f64, Count: v.nowCount.load(Ordering::SeqCst) as f64 },
-            Max: QStat { Bytes: v.histBytes.Max() as f64, Count: v.histCounts.Max() as f64 },
-            Avg: QStat { Bytes: v.histBytes.Mean(), Count: v.histCounts.Mean() },
+            Max: QStat { Bytes: v.histBytes.max(), Count: v.histCounts.max() },
+            Avg: QStat { Bytes: v.histBytes.mean(), Count: v.histCounts.mean() },
         }
     }
 }
@@ -102,29 +90,23 @@ impl queueCache {
 pub struct InQueueStats {
     pub nowBytes: AtomicI64,
     pub nowCount: AtomicI64,
-    pub histCounts: metrics::Histogram,
-    pub histBytes: metrics::Histogram,
+    pub histCounts: RunningStat,
+    pub histBytes: RunningStat,
 }
 
-pub fn newInQueueStats(r: &metrics::Registry, lbl: &str) -> InQueueStats {
-    let histCounts = metrics::NewHistogram(metrics::NewUniformSample(100));
-    let histBytes = metrics::NewHistogram(metrics::NewUniformSample(100));
-
-    let _ = r.Register(&("replication.queue.counts.".to_string() + lbl), histCounts.clone()); // Go ignores the returned error
-    let _ = r.Register(&("replication.queue.bytes.".to_string() + lbl), histBytes.clone()); // Go ignores the returned error
-
+pub fn newInQueueStats() -> InQueueStats {
     InQueueStats {
         nowBytes: AtomicI64::new(0),
         nowCount: AtomicI64::new(0),
-        histCounts: histCounts,
-        histBytes: histBytes,
+        histCounts: RunningStat::default(),
+        histBytes: RunningStat::default(),
     }
 }
 
 impl InQueueStats {
     pub fn update(&self) {
         let q = self;
-        q.histBytes.Update(q.nowBytes.load(Ordering::SeqCst));
-        q.histCounts.Update(q.nowCount.load(Ordering::SeqCst));
+        q.histBytes.update(q.nowBytes.load(Ordering::SeqCst) as f64);
+        q.histCounts.update(q.nowCount.load(Ordering::SeqCst) as f64);
     }
 }

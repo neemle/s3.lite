@@ -774,7 +774,7 @@ modules = [
 zone = "shim"
 description = "deleted outright (spec 5): in-place update is permanently disabled, profilers behind a feature"
 modules = [
-  "cmd::fmt_gen", "cmd::update", "cmd::update_notifier", "pkg::console", "vendor::selfupdate",
+  "cmd::fmt_gen", "cmd::update", "cmd::update_notifier", "pkg::console",
 ]
 
 [crates.shim-prelude]
@@ -789,8 +789,8 @@ zone = "shim"
 description = "Go stdlib mimics: delete by rewriting call sites to Rust idioms"
 modules = [
   "vendor::crypto_tls", "vendor::crypto_x509", "vendor::httptest",
-  "vendor::iterator", "vendor::json", "vendor::mime", "vendor::multipart", "vendor::option", "vendor::os",
-  "vendor::time", "vendor::x509", "vendor::xml", "vendor::xxml",
+  "vendor::json", "vendor::os",
+  "vendor::time", "vendor::x509", "vendor::xml",
 ]
 
 [crates.shim-kernel-helper]
@@ -804,29 +804,22 @@ modules = [
 zone = "shim"
 description = "net/http, mux, url, gzip, dns mimics -> http+url crates behind s3lite-web / s3lite-http"
 modules = [
-  "vendor::dnscache", "vendor::gzhttp", "vendor::mux", "vendor::net_http", "vendor::net_textproto",
+  "vendor::gzhttp", "vendor::mux", "vendor::net_http", "vendor::net_textproto",
 ]
 
 [crates.shim-real-crate]
 zone = "shim"
 description = "equivalents of real crates already in Cargo.toml: delete, use the crate"
 modules = [
-  "vendor::cors", "vendor::klauspost_zip", "vendor::readahead",
-  "vendor::tar", "vendor::yaml", "vendor::zip",
+  "vendor::cors", "vendor::klauspost_zip",
+  "vendor::tar", "vendor::zip",
 ]
 
 [crates.shim-sdk-tier]
 zone = "shim"
 description = "third-party SDK shims that move into the tier adapter/crate"
 modules = [
-  "vendor::azblob", "vendor::azcore", "vendor::azidentity", "vendor::googleapi", "vendor::storage",
-]
-
-[crates.shim-sdk-notify]
-zone = "shim"
-description = "third-party SDK shims that move into the notify adapter/crate"
-modules = [
-  "vendor::go_metrics",
+  "vendor::azblob", "vendor::storage",
 ]
 
 [crates.shim-sdk-etcd]
@@ -841,13 +834,6 @@ zone = "shim"
 description = "third-party SDK shims that move into the idp adapter/crate"
 modules = [
   "vendor::jwtgo", "vendor::jwtreq", "vendor::oauth2", "vendor::oidc",
-]
-
-[crates.shim-sdk-sysinfo]
-zone = "shim"
-description = "third-party SDK shims that move into the sysinfo adapter/crate"
-modules = [
-  "vendor::gopsutil", "vendor::procfs",
 ]
 
 [crates.shim-sdk-metrics-prom]
@@ -1523,18 +1509,18 @@ s3lite-etcd = [
   "internal::config::dns", "internal::config::etcd",
 ]
 s3lite-gostd = [
-  "domain::kernel::time", "pkg::time", "vendor::azblob", "vendor::azcore", "vendor::azidentity",
+  "domain::kernel::time", "pkg::time", "vendor::azblob",
   "vendor::client_model", "vendor::cors", "vendor::crypto_tls", "vendor::crypto_x509",
-  "vendor::dnscache", "vendor::errors", "vendor::etcd", "vendor::expfmt", "vendor::ftp", "vendor::go_metrics",
-  "vendor::googleapi", "vendor::gopsutil", "vendor::gzhttp", "vendor::httptest",
-  "vendor::iterator", "vendor::json", "vendor::jsoniter", "vendor::jwtgo", "vendor::jwtreq",
-  "vendor::klauspost_zip", "vendor::mime", "vendor::multipart", "vendor::mux",
+  "vendor::errors", "vendor::etcd", "vendor::expfmt", "vendor::ftp",
+  "vendor::gzhttp", "vendor::httptest",
+  "vendor::json", "vendor::jsoniter", "vendor::jwtgo", "vendor::jwtreq",
+  "vendor::klauspost_zip", "vendor::mux",
   "vendor::net_http", "vendor::net_textproto", "vendor::oauth2", "vendor::oidc",
-  "vendor::option", "vendor::os", "vendor::procfs", "vendor::prometheus", "vendor::readahead",
-  "vendor::selfupdate", "vendor::sftp",
+  "vendor::os", "vendor::prometheus",
+  "vendor::sftp",
   "vendor::ssh", "vendor::storage", "vendor::tar",
-  "vendor::x509", "vendor::xml", "vendor::xxml",
-  "vendor::yaml", "vendor::zip",
+  "vendor::x509", "vendor::xml",
+  "vendor::zip",
 ]
 s3lite-gateway-ftp = [
   "cmd::ftp_server", "cmd::ftp_server_driver", "cmd::sftp_server", "cmd::sftp_server_driver", "pkg::sftp",

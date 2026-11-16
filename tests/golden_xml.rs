@@ -535,7 +535,7 @@ fn mime_encoded_words() {
     let mut n = 0;
     for (name, (hex_in, out)) in all.iter().filter(|(k, _)| k.starts_with("mime_")) {
         let input = hex::decode(hex_in).unwrap();
-        let enc = if name.starts_with("mime_q_") { s3lite_api::vendor::mime::QEncoding } else { s3lite_api::vendor::mime::BEncoding };
+        let enc = if name.starts_with("mime_q_") { s3lite_services::cmd::mime_words::QEncoding } else { s3lite_services::cmd::mime_words::BEncoding };
         same(name, enc.EncodeBytes("UTF-8", &input).as_bytes(), out);
         n += 1;
     }
@@ -554,7 +554,7 @@ fn mime_through_header_escape() {
     let back = HeaderValueBytes(&escaped).into_owned();
     assert_eq!(back, raw);
     // api_headers.rs hands the escaped String to EncodeGoStr
-    same("mime_q_a via header escape", s3lite_api::vendor::mime::QEncoding.EncodeGoStr("UTF-8", &escaped).as_bytes(), &out);
+    same("mime_q_a via header escape", s3lite_services::cmd::mime_words::QEncoding.EncodeGoStr("UTF-8", &escaped).as_bytes(), &out);
 }
 
 #[test]

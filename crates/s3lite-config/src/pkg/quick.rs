@@ -205,7 +205,7 @@ fn isYAML(filename: &str) -> bool {
 
 fn marshalFor(filename: &str, v: &serde_json::Value) -> Result<Vec<u8>> {
     if isYAML(filename) {
-        return Ok(serde_yaml::to_string(v)?.into_bytes());
+        return Ok(serde_yaml_ng::to_string(v)?.into_bytes());
     }
     goMarshalIndent(v)
 }
@@ -305,7 +305,7 @@ fn dropNulls(v: serde_json::Value) -> serde_json::Value {
 /// JSON `null`, which Go decodes as a no-op.
 fn unmarshalFor<T: DeserializeOwned>(filename: &str, b: &[u8], top: Option<&str>) -> Result<Option<T>> {
     if isYAML(filename) {
-        return Ok(Some(serde_yaml::from_slice(b)?));
+        return Ok(Some(serde_yaml_ng::from_slice(b)?));
     }
     let v: serde_json::Value = serde_json::from_slice(b).map_err(|e| goJSONError(b, e))?;
     if v.is_null() {

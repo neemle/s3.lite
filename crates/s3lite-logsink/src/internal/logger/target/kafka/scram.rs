@@ -1,4 +1,4 @@
-//! vendor shim `scram` (owner: G4) -- stand-in for github.com/xdg-go/scram (client side only, real logic).
+//! SCRAM client (RFC 5802 / 7677) for the Kafka SASL SCRAM-SHA-256/512 mechanisms; moved out of the Go standard-library shim.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 use base64::Engine as _;
@@ -7,7 +7,7 @@ use rand::RngCore;
 
 /// HashGeneratorFcn abstracts a factory function that returns a hash.Hash
 /// value to be used for SCRAM operations.  Generally, one would use the
-/// provided package functions, `scram.SHA1`, `scram.SHA256`, etc. for the
+/// provided package functions, `scram.SHA256`, etc. for the
 /// most common algorithms.
 ///
 /// NOTE(port): in Go this is `func() hash.Hash` and callers assign `sha256.New`
@@ -16,19 +16,12 @@ use rand::RngCore;
 #[derive(Clone, Copy)]
 pub struct HashGeneratorFcn(pub fn() -> Box<dyn DynDigest>);
 
-fn sha1_new() -> Box<dyn DynDigest> {
-    Box::new(sha1::Sha1::default())
-}
 fn sha256_new() -> Box<dyn DynDigest> {
     Box::new(sha2::Sha256::default())
 }
 fn sha512_new() -> Box<dyn DynDigest> {
     Box::new(sha2::Sha512::default())
 }
-
-/// SHA1 is a function that returns a crypto/sha1 hasher and should be used
-/// to create Client objects configured for SHA-1 hashing.
-pub static SHA1: HashGeneratorFcn = HashGeneratorFcn(sha1_new);
 
 /// SHA256 is a function that returns a crypto/sha256 hasher and should be used
 /// to create Client objects configured for SHA-256 hashing.

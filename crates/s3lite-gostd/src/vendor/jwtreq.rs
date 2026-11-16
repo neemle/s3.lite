@@ -49,7 +49,7 @@ impl Extractor for HeaderExtractor {
 }
 
 /// ArgumentExtractor extracts a token from request arguments. This includes a POSTed form or GET URL arguments.
-/// Argument names are tried in order until there's a match. This extractor calls `ParseMultipartForm` on the request.
+/// Argument names are tried in order until there's a match. This extractor calls `ParseForm` on the request.
 #[derive(Debug, Clone, Default)]
 pub struct ArgumentExtractor(pub Vec<String>);
 
@@ -57,7 +57,7 @@ impl ArgumentExtractor {
     pub fn ExtractToken(&self, req: &Request) -> Result<String> {
         // Make sure form is parsed (on a shallow clone: bodies are shared, forms are filled in on the clone).
         let mut r = req.clone();
-        let _ = r.ParseMultipartForm(10e6 as i64);
+        let _ = r.ParseForm();
         // loop over arg names and return the first one that contains data
         for arg in self.0.iter() {
             let ah = r.Form.Get(arg);

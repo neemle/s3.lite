@@ -74,7 +74,6 @@ use crate::vendor::gzhttp;
 use s3lite_rt::io;
 use crate::vendor::jwtreq;
 use crate::vendor::klauspost_zip as zip;
-use crate::vendor::mime;
 use crate::vendor::mux;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http as nethttp;
@@ -82,8 +81,6 @@ use crate::vendor::net_http;
 use crate::vendor::net_textproto as textproto;
 use s3lite_urlkit as url;
 use s3lite_xmlio as xml;
-use crate::vendor::yaml;
-use crate::vendor::gopsutil::cpu as gopsutilcpu;
 use crate::vendor::net_http::Handler;
 use crate::vendor::net_http::HandlerFunc;
 use crate::vendor::net_http::HeaderMap;
@@ -669,29 +666,14 @@ pub fn getUserAgent(mode: impl AsRef<str>) -> String {
     }
     uaAppend("; ", "");
 
-    if let Ok(cpus) = gopsutilcpu::Info() {
-        if cpus.len() > 0 {
-            let mut cpuMap: HashSet<String> = HashSet::with_capacity(cpus.len());
-            let mut coreMap: HashSet<String> = HashSet::with_capacity(cpus.len());
-            for i in 0..cpus.len() {
-                cpuMap.insert(cpus[i].PhysicalID.clone());
-                coreMap.insert(cpus[i].CoreID.clone());
-            }
-            let cpu = &cpus[0];
-            uaAppend(
-                " CPU ",
-                &format!(
-                    "(total_cpus:{}, total_cores:{}; vendor:{}; family:{}; model:{}; stepping:{}; model_name:{})",
-                    cpuMap.len(),
-                    coreMap.len(),
-                    cpu.VendorID,
-                    cpu.Family,
-                    cpu.Model,
-                    cpu.Stepping,
-                    cpu.ModelName
-                ),
-            );
-        }
+    if let Some(cpu) = host_stats::cpu_model() {
+        uaAppend(
+            " CPU ",
+            &format!(
+                "(total_cpus:{}, total_cores:{}; vendor:{}; family:{}; model:{}; stepping:{}; model_name:{})",
+                cpu.total_cpus, cpu.total_cores, cpu.vendor, cpu.family, cpu.model, cpu.stepping, cpu.model_name
+            ),
+        );
     }
     uaAppend(")", "");
 

@@ -12,7 +12,10 @@ use std::pin::Pin;
 use std::task::{Context, Poll};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
-use crate::vendor::{googleapi, iterator, option::ClientOption};
+pub mod googleapi;
+pub mod iterator;
+pub mod option;
+use option::ClientOption;
 
 /// ScopeReadWrite grants permissions to manage your data in Google Cloud Storage.
 pub const ScopeFullControl: &str = "https://www.googleapis.com/auth/devstorage.full_control";

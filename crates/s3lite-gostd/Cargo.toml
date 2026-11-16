@@ -22,7 +22,6 @@ bytes = { workspace = true }
 anyhow = { workspace = true }
 serde = { workspace = true, features = ["derive", "rc"] }
 serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
-serde_yaml = { workspace = true }
 rmp-serde = { workspace = true }
 rmpv = { workspace = true }
 quick-xml = { workspace = true, features = ["serialize"] }
@@ -53,7 +52,6 @@ libc = { workspace = true }
 indexmap = { workspace = true, features = ["serde"] }
 dyn-clone = { workspace = true }
 dirs = { workspace = true }
-num_cpus = { workspace = true }
 s3lite-sysio = { path = "../s3lite-sysio" }
 subtle = { workspace = true }
 digest = { workspace = true }
@@ -66,7 +64,6 @@ aes = { workspace = true }
 cbc = { workspace = true, features = ["alloc"] }
 des = { workspace = true }
 jsonwebtoken = { workspace = true, optional = true }
-blake2 = { workspace = true, optional = true }
 md-5 = { workspace = true }
 p256 = { workspace = true, optional = true, features = ["ecdsa", "std"] }
 p384 = { workspace = true, optional = true, features = ["ecdsa", "std"] }
@@ -82,8 +79,8 @@ axum = { workspace = true }
 # io, json, ...) depend on this crate with `default-features = false` and never build the heavy client stacks.
 default = ["full"]
 full = ["cloud", "ssh", "ftp", "httptest"]
-# Azure / GCS / OIDC / OAuth2 / self-update clients: vendor::{azblob, azcore, azidentity, storage, option, googleapi, oauth2, oidc, selfupdate}
-cloud = ["dep:jsonwebtoken", "dep:ed25519-dalek", "dep:blake2", "dep:rsa"]
+# Azure / GCS / OIDC / OAuth2 clients: vendor::{azblob, storage, oauth2, oidc}
+cloud = ["dep:jsonwebtoken", "dep:ed25519-dalek", "dep:rsa"]
 # golang.org/x/crypto/ssh: vendor::ssh
 ssh = ["dep:russh", "dep:rsa", "dep:ed25519-dalek", "dep:p256", "dep:p384", "dep:p521"]
 # FTP server shim: vendor::ftp

@@ -4,7 +4,6 @@ use super::*;
 use crate::prelude::*;
 use crate::pkg::wildcard;
 use crate::domain::kernel::units;
-use crate::vendor::yaml;
 
 //go:generate msgp -file $GOFILE
 //msgp:ignore BatchJobYamlErr
@@ -52,20 +51,7 @@ pub struct BatchJobKV {
     pub Value: String,
 }
 
-// var _ yaml.Unmarshaler = &BatchJobKV{}
-
 impl BatchJobKV {
-    // UnmarshalYAML - BatchJobKV extends default unmarshal to extract line, col information.
-    // TODO(port): serde_yaml::Value carries no line/column info
-    pub fn UnmarshalYAML(&mut self, val: &yaml::Node) -> Result<()> {
-        type jobKV = BatchJobKV;
-        let tmp: jobKV = val.Decode()?;
-        *self = tmp;
-        self.line = val.Line;
-        self.col = val.Column;
-        Ok(())
-    }
-
     // Validate returns an error if key is empty
     pub fn Validate(&self) -> Result<()> {
         if self.Key == "" {
@@ -108,21 +94,6 @@ pub struct BatchJobNotification {
     pub Endpoint: String,
     #[serde(rename = "token", default)]
     pub Token: String,
-}
-
-// var _ yaml.Unmarshaler = &BatchJobNotification{}
-
-impl BatchJobNotification {
-    // UnmarshalYAML - BatchJobNotification extends unmarshal to extract line, column information
-    pub fn UnmarshalYAML(&mut self, val: &yaml::Node) -> Result<()> {
-        type notification = BatchJobNotification;
-        let tmp: notification = val.Decode()?;
-
-        *self = tmp;
-        self.line = val.Line;
-        self.col = val.Column;
-        Ok(())
-    }
 }
 
 /// serde helper of a Go `time.Duration` field: yaml.v3 accepts a duration string ("1s", "250ms", "1h30m") as well as a plain
@@ -174,20 +145,7 @@ pub struct BatchJobRetry {
     pub Delay: i64, // delay between each retries (time.Duration, nanoseconds)
 }
 
-// var _ yaml.Unmarshaler = &BatchJobRetry{}
-
 impl BatchJobRetry {
-    // UnmarshalYAML - BatchJobRetry extends unmarshal to extract line, column information
-    pub fn UnmarshalYAML(&mut self, val: &yaml::Node) -> Result<()> {
-        type retry = BatchJobRetry;
-        let tmp: retry = val.Decode()?;
-
-        *self = tmp;
-        self.line = val.Line;
-        self.col = val.Column;
-        Ok(())
-    }
-
     // Validate validates input replicate retries.
     pub fn Validate(&self) -> Result<()> {
         if self.Attempts < 0 {
@@ -243,20 +201,7 @@ pub struct BatchJobSnowball {
     pub SkipErrs: Option<bool>,
 }
 
-// var _ yaml.Unmarshaler = &BatchJobSnowball{}
-
 impl BatchJobSnowball {
-    // UnmarshalYAML - BatchJobSnowball extends unmarshal to extract line, column information
-    pub fn UnmarshalYAML(&mut self, val: &yaml::Node) -> Result<()> {
-        type snowball = BatchJobSnowball;
-        let tmp: snowball = val.Decode()?;
-
-        *self = tmp;
-        self.line = val.Line;
-        self.col = val.Column;
-        Ok(())
-    }
-
     // Validate the snowball parameters in the job description
     pub fn Validate(&self) -> Result<()> {
         if *self.Batch.as_ref().unwrap() <= 0 {
@@ -293,17 +238,6 @@ pub struct BatchJobSizeFilter {
 }
 
 impl BatchJobSizeFilter {
-    // UnmarshalYAML - BatchJobSizeFilter extends unmarshal to extract line, column information
-    pub fn UnmarshalYAML(&mut self, val: &yaml::Node) -> Result<()> {
-        type sizeFilter = BatchJobSizeFilter;
-        let tmp: sizeFilter = val.Decode()?;
-
-        *self = tmp;
-        self.line = val.Line;
-        self.col = val.Column;
-        Ok(())
-    }
-
     // InRange returns true in the following cases and false otherwise,
     // - sf.LowerBound < sz, when sf.LowerBound alone is specified
     // - sz < sf.UpperBound, when sf.UpperBound alone is specified
@@ -336,16 +270,6 @@ impl BatchJobSizeFilter {
 // BatchJobSize supports humanized byte values in yaml files type BatchJobSize uint64
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct BatchJobSize(pub i64);
-
-impl BatchJobSize {
-    // UnmarshalYAML to parse humanized byte values
-    pub fn UnmarshalYAML(&mut self, unmarshal: &dyn Fn() -> Result<String>) -> Result<()> {
-        let batchExpireSz: String = unmarshal()?;
-        let sz = units::parse_bytes(&batchExpireSz)?;
-        *self = BatchJobSize(sz as i64);
-        Ok(())
-    }
-}
 
 // serde glue for BatchJobSize (stands in for yaml.Unmarshaler / json int64)
 impl<'de> Deserialize<'de> for BatchJobSize {

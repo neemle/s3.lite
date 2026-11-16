@@ -370,6 +370,6 @@ pub struct DeleteMarkerVersion {
 
 #[derive(Debug, Clone, Default)]
 pub struct xmlKeyEntry {
-    pub XMLName: xxml::Name,
+    pub XMLName: xml::Name,
     pub Value: String, // chardata
 }

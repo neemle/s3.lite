@@ -15,7 +15,6 @@ use crate::internal::logger;
 use crate::sio;
 use crate::pkg::mimedb;
 use crate::pkg::sync::errgroup;
-use crate::vendor::readahead;
 use super::*;
 
 impl erasureObjects {
@@ -116,24 +115,11 @@ impl erasureObjects {
                 }
             }
 
-            let mut bufs_to_put: Vec<Vec<u8>> = Vec::new();
             let mut toEncode: Box<dyn tokio::io::AsyncRead + Send + Unpin> = Box::new(s3lite_rt::io::BlockingRead(HashReaderSrc(data.clone().unwrap())));
-            let mut ra_close: Option<Box<dyn std::any::Any + Send>> = None;
             if data.Size() > bigFileThreshold {
                 // Add input readahead.
                 // We use 2 buffers, so we always have a full buffer of input.
-                let pool = self.deps.byte_pool.clone();
-                let mut bufA = pool.Get();
-                let mut bufB = pool.Get();
-                // TODO(port): readahead.NewReaderBuffer takes ownership of the two buffers (deferred pool.Put(bufA/bufB) and ra.Close())
-                match readahead::NewReaderBuffer(readahead::SyncSource(Box::new(HashReaderSrc(data.clone().unwrap()))), vec![bufA[..fi.Erasure.BlockSize as usize].to_vec(), bufB[..fi.Erasure.BlockSize as usize].to_vec()]) {
-                    Ok(ra) => {
-                        toEncode = Box::new(s3lite_rt::io::BlockingRead(ra));
-                    }
-                    Err(_) => {}
-                }
-                bufs_to_put.push(bufA);
-                bufs_to_put.push(bufB);
+                toEncode = Box::new(s3lite_rt::io::ReadAhead::spawn_blocking(HashReaderSrc(data.clone().unwrap()), 2, fi.Erasure.BlockSize as usize));
             }
 
             let enc = erasure.Encode(&GlobalContext, &mut *toEncode, &mut writers, &mut buffer, writeQuorum as i64).await;
@@ -258,13 +244,9 @@ impl erasureObjects {
                 return Err(toObjectErr(err, &[sysMetaMultipartBucket, &partPath]));
             }
 
-            // deferred pool puts
             let pool = self.deps.byte_pool.clone();
-            for b in bufs_to_put {
-                pool.Put(b);
-            }
             if size == 0 || size < fi.Erasure.BlockSize && size != -1 {
-            } else if !((self.deps.byte_pool.clone().Width() as i64) < fi.Erasure.BlockSize) {
+            } else if !((pool.Width() as i64) < fi.Erasure.BlockSize) {
                 pool.Put(buffer);
             }
 

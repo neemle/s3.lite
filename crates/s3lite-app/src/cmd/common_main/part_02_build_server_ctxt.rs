@@ -231,7 +231,7 @@ pub fn runDNSCache(ctx: &StartArgs) {
         loop {
             tokio::select! {
                 _ = t.tick() => {
-                    globalDNSCache.Refresh().await;
+                    globalDNSCache.refresh().await;
                 }
 
                 _ = GlobalContext.cancelled() => {

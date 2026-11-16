@@ -4,7 +4,8 @@
 use s3lite_time::Timestamp;
 use crate::prelude::*;
 use std::collections::HashMap;
-use crate::vendor::azcore;
+pub mod azcore;
+pub mod azidentity;
 use tokio::io::AsyncRead;
 
 /// Stand-in for `azblob/blob` (alias of the SDK's blob package).

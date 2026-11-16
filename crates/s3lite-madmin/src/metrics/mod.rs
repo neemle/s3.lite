@@ -4,6 +4,8 @@
 mod part_01_go_systime;
 mod part_02_impl_disk_metric;
 mod part_03_rpc_metrics;
+mod cpu_stats;
 pub use part_01_go_systime::*;
 pub use part_02_impl_disk_metric::*;
 pub use part_03_rpc_metrics::*;
+pub use cpu_stats::*;

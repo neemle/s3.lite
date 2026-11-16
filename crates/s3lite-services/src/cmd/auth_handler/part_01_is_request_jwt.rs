@@ -14,7 +14,6 @@ use crate::internal::logger;
 use crate::internal::mcontext;
 use crate::pkg::policy;
 use s3lite_ctx::Ctx;
-use crate::vendor::mime;
 use crate::vendor::net_http as http;
 use s3lite_urlkit as url;
 use super::*;
@@ -86,11 +85,11 @@ pub fn isRequestPresignedSignatureV2(r: &http::Request) -> bool {
 
 // Verify if request has AWS Post policy Signature Version '4'.
 pub fn isRequestPostPolicySignatureV4(r: &http::Request) -> bool {
-    let mediaType = match mime::ParseMediaType(&r.Header.Get(xhttp::ContentType)) {
-        Ok((mediaType, _)) => mediaType,
-        Err(err) => return false,
+    let mediaType = match r.Header.Get(xhttp::ContentType).parse::<mime::Mime>() {
+        Ok(mediaType) => mediaType,
+        Err(_) => return false,
     };
-    mediaType == "multipart/form-data" && r.Method == http::MethodPost
+    mediaType.essence_str() == mime::MULTIPART_FORM_DATA.essence_str() && r.Method == http::MethodPost
 }
 
 // Verify if the request has AWS Streaming Signature Version '4'. This is only valid for 'PUT' operation.

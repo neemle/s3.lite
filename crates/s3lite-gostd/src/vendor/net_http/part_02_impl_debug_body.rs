@@ -250,7 +250,6 @@ pub struct Request {
     pub Host: String,
     pub Form: url::Values,
     pub PostForm: url::Values,
-    pub MultipartForm: Option<Arc<super::super::multipart::Form>>,
     pub Trailer: Option<Arc<Mutex<Header>>>,
     pub RemoteAddr: String,
     pub RequestURI: String,

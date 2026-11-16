@@ -4,7 +4,6 @@ use crate::prelude::*;
 use parking_lot::RwLock as PLRwLock;
 use crate::vendor::net_http as http;
 use crate::domain::kernel::units;
-use crate::vendor::gopsutil::mem;
 use crate::internal::config::api;
 use s3lite_time::SignedDuration;
 use crate::internal::http as xhttp;
@@ -13,7 +12,6 @@ use crate::internal::logger;
 use crate::internal::mcontext;
 use super::*;
 
- // github.com/shirou/gopsutil/v3/mem
 
 
 
@@ -104,14 +102,11 @@ pub fn availableMemory() -> u64 {
         }
     } // for all other platforms limits are based on virtual memory.
 
-    let memStats = match mem::VirtualMemory() {
-        Ok(m) => m,
-        Err(_) => return available,
-    };
-
     // A valid value is available return its 90%
-    available = (memStats.Available * 9) / 10;
-    return available;
+    match host_stats::available_memory() {
+        Some(mem) => (mem * 9) / 10,
+        None => available,
+    }
 }
 
 impl apiConfig {

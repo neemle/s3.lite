@@ -1,0 +1,138 @@
+// Staging and swapping of the server binary: the downloaded binary is checked (SHA-256, minisign signature) and
+// written next to the executable as `.<name>.new`; the commit step swaps it in with `self-replace`.
+use super::*;
+use crate::prelude::*;
+use sha2::Digest;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+
+fn current_exe_path() -> Result<PathBuf> {
+    Ok(std::env::current_exe()?)
+}
+
+/// The staged copy of `exe`: `<dir>/.<name>.new`.
+fn staged_path(exe: &Path) -> PathBuf {
+    let name = exe.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    exe.with_file_name(format!(".{}.new", name))
+}
+
+fn create_staged(path: &Path) -> std::io::Result<std::fs::File> {
+    let mut oo = std::fs::OpenOptions::new();
+    oo.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        oo.mode(0o755);
+    }
+    oo.open(path)
+}
+
+/// Fails with the io error an update would hit when the directory of the executable is not writable.
+pub fn checkBinaryPermissions() -> Result<()> {
+    let staged = staged_path(&current_exe_path()?);
+    drop(create_staged(&staged)?);
+    let _ = std::fs::remove_file(&staged);
+    Ok(())
+}
+
+/// Verifies `data` against the minisign `signature` file text with the base64 public key (a `.pub` file with its
+/// "untrusted comment" line is accepted as well).
+pub fn verifyMinisign(pubkey: &str, signature: &[u8], data: &[u8]) -> Result<()> {
+    let is_key_line = |l: &&str| !l.is_empty() && !l.starts_with("untrusted comment:");
+    let line = pubkey.lines().map(str::trim).find(is_key_line).unwrap_or("");
+    let key = minisign_verify::PublicKey::from_base64(line).map_err(|e| anyhow!("invalid minisign public key: {}", e))?;
+    let sig = std::str::from_utf8(signature).map_err(|_| anyhow!("invalid minisign signature file"))?;
+    let sig = minisign_verify::Signature::decode(sig).map_err(|e| anyhow!("invalid minisign signature: {}", e))?;
+    key.verify(data, &sig, true).map_err(|e| anyhow!("signature verification failed: {}", e))
+}
+
+/// Downloads the minisign signature file.
+pub async fn downloadSignature(transport: &reqwest::Client, url: &str) -> Result<Vec<u8>> {
+    let resp = transport.get(url).send().await?;
+    if !resp.status().is_success() {
+        return Err(anyhow!("downloading the signature from {} returned {}", url, resp.status()));
+    }
+    Ok(resp.bytes().await?.to_vec())
+}
+
+/// Reads the new binary from `update`, verifies the checksum and the signature `(public key, signature file)` when
+/// given, and stages it next to the running executable; `commitStagedBinary` swaps it in.
+pub fn stageBinary(mut update: impl Read, sha256: &[u8], signature: Option<(&str, &[u8])>) -> Result<()> {
+    let mut data = Vec::new();
+    update.read_to_end(&mut data)?;
+    if !sha256.is_empty() {
+        let sum = sha2::Sha256::digest(&data);
+        if sum.as_slice() != sha256 {
+            let (want, got) = (hex::encode(sha256), hex::encode(sum));
+            return Err(anyhow!("Updated file has wrong checksum. Expected: {}, got: {}", want, got));
+        }
+    }
+    if let Some((pubkey, sig)) = signature {
+        verifyMinisign(pubkey, sig, &data)?;
+    }
+    let staged = staged_path(&current_exe_path()?);
+    let mut fp = create_staged(&staged)?;
+    if let Err(e) = fp.write_all(&data) {
+        drop(fp);
+        let _ = std::fs::remove_file(&staged);
+        return Err(e.into());
+    }
+    Ok(())
+}
+
+/// Replaces the running executable with the staged binary.
+pub fn commitStagedBinary() -> Result<()> {
+    let staged = staged_path(&current_exe_path()?);
+    self_replace::self_replace(&staged)?;
+    let _ = std::fs::remove_file(&staged);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use base64::Engine;
+    use blake2::Digest as _;
+    use ed25519_dalek::Signer;
+
+    const b64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STANDARD;
+
+    // Builds a minisign public key line and signature file for `data` with a fixed key.
+    fn sign(data: &[u8], prehashed: bool, trusted: &str) -> (String, String) {
+        let sk = ed25519_dalek::SigningKey::from_bytes(&[5u8; 32]);
+        let keyID = [1u8, 2, 3, 4, 5, 6, 7, 8];
+        let mut pk = b"Ed".to_vec();
+        pk.extend_from_slice(&keyID);
+        pk.extend_from_slice(sk.verifying_key().as_bytes());
+        let sig = if prehashed { sk.sign(blake2::Blake2b512::digest(data).as_slice()) } else { sk.sign(data) };
+        let mut blob = if prehashed { b"ED".to_vec() } else { b"Ed".to_vec() };
+        blob.extend_from_slice(&keyID);
+        blob.extend_from_slice(&sig.to_bytes());
+        let mut g = sig.to_bytes().to_vec();
+        g.extend_from_slice(trusted.as_bytes());
+        let global = sk.sign(&g);
+        let file = format!("untrusted comment: signature from minisign secret key\n{}\ntrusted comment: {}\n{}\n", b64.encode(blob), trusted, b64.encode(global.to_bytes()));
+        (b64.encode(pk), file)
+    }
+
+    #[test]
+    fn minisignRoundTrip() {
+        let data = b"the new s3.lite binary";
+        for prehashed in [false, true] {
+            let (pk, file) = sign(data, prehashed, "timestamp:1 file:s3.lite");
+            verifyMinisign(&pk, file.as_bytes(), data).unwrap();
+            assert!(verifyMinisign(&pk, file.as_bytes(), b"tampered binary").is_err());
+            // tampered trusted comment is caught by the global signature
+            assert!(verifyMinisign(&pk, file.replace("file:s3.lite", "file:evil").as_bytes(), data).is_err());
+            // wrong key / garbage
+            let wrongKey: String = pk.chars().rev().collect();
+            assert!(verifyMinisign(&wrongKey, file.as_bytes(), data).is_err());
+            assert!(verifyMinisign(&pk, b"junk", data).is_err());
+        }
+    }
+
+    #[test]
+    fn stagedPathIsHiddenNextToTheBinary() {
+        assert_eq!(staged_path(Path::new("/opt/s3lite")), PathBuf::from("/opt/.s3lite.new"));
+    }
+}

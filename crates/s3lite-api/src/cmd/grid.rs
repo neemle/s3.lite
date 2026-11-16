@@ -51,12 +51,12 @@ impl tokio::io::AsyncWrite for gridSyncConn {
     }
 }
 
-// globalDNSCache.LookupHost as an xhttp::LookupHost
+// globalDNSCache.lookup_host as an xhttp::LookupHost
 fn gridLookupHost() -> xhttp::LookupHost {
     let resolver = globalDNSCache.clone();
-    Arc::new(move |ctx: tokio_util::sync::CancellationToken, host: String| {
+    Arc::new(move |_ctx: tokio_util::sync::CancellationToken, host: String| {
         let resolver = resolver.clone();
-        Box::pin(async move { resolver.LookupHost(ctx, &host).await }) as BoxFuture<'static, Result<Vec<String>>>
+        Box::pin(async move { resolver.lookup_host(&host).await }) as BoxFuture<'static, Result<Vec<String>>>
     })
 }
 
