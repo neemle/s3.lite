@@ -224,16 +224,7 @@ pub static ServerFlags: Lazy<Vec<cli::Flag>> = Lazy::new(|| vec![
     }),
 ]);
 
-pub fn serverCmd(app: App) -> cli::Command {
-    cli::Command {
-    Name: "server".to_string(),
-    Usage: "start object storage server".to_string(),
-    Flags: { let mut f = ServerFlags.clone(); f.extend(globalFlags(app)); f },
-    // serverMain is async in the Rust port; run it to completion from the (sync) cli action.
-    Action: Some(Box::new(move |ctx: &cli::Context| {
-        s3lite_rt::block_on(serverMain(app, ctx))
-    })),
-    CustomHelpTemplate: r#"NAME:
+const SERVER_HELP: &str = r#"NAME:
   {{.HelpName}} - {{.Usage}}
 
 USAGE:
@@ -269,7 +260,18 @@ EXAMPLES:
      {{.Prompt}} {{.HelpName}} http://node{1...4}.example.com/mnt/export{1...4} \
            --ftp="address=:8021" --ftp="passive-port-range=30000-40000" \
            --sftp="address=:8022" --sftp="ssh-private-key=${HOME}/.ssh/id_rsa"
-"#.to_string(),
+"#;
+
+pub fn serverCmd(app: App) -> cli::Command {
+    cli::Command {
+    Name: "server".to_string(),
+    Usage: "start object storage server".to_string(),
+    Flags: { let mut f = ServerFlags.clone(); f.extend(globalFlags(app)); f },
+    // serverMain is async in the Rust port; run it to completion from the (sync) cli action.
+    Action: Some(Box::new(move |ctx: &cli::Context| {
+        s3lite_rt::block_on(serverMain(app, ctx))
+    })),
+    CustomHelpTemplate: SERVER_HELP.to_string(),
     ..Default::default()
     }
 }

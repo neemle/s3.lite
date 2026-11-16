@@ -50,13 +50,7 @@ pub static healthcheckFlags: Lazy<Vec<cli::Flag>> = Lazy::new(|| vec![
     }),
 ]);
 
-pub fn healthcheckCmd(app: App) -> cli::Command {
-    cli::Command {
-    Name: "healthcheck".to_string(),
-    Usage: "Probe the health of a s3.lite server and report it as the exit code".to_string(),
-    Flags: { let mut f = healthcheckFlags.clone(); f.extend(globalFlags(app)); f },
-    Action: Some(Box::new(move |ctxt: &cli::Context| healthcheckMain(app, ctxt))),
-    CustomHelpTemplate: r#"NAME:
+const HEALTHCHECK_HELP: &str = r#"NAME:
   {{.HelpName}} - {{.Usage}}
 
 USAGE:
@@ -82,7 +76,15 @@ EXAMPLES:
      {{.Prompt}} {{.HelpName}} --address :9010 ready
   3. Ask whether this node can be taken down without losing HA:
      {{.Prompt}} {{.HelpName}} --maintenance cluster
-"#.to_string(),
+"#;
+
+pub fn healthcheckCmd(app: App) -> cli::Command {
+    cli::Command {
+    Name: "healthcheck".to_string(),
+    Usage: "Probe the health of a s3.lite server and report it as the exit code".to_string(),
+    Flags: { let mut f = healthcheckFlags.clone(); f.extend(globalFlags(app)); f },
+    Action: Some(Box::new(move |ctxt: &cli::Context| healthcheckMain(app, ctxt))),
+    CustomHelpTemplate: HEALTHCHECK_HELP.to_string(),
     ..Default::default()
     }
 }

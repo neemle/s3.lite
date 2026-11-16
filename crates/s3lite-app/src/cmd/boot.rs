@@ -598,7 +598,7 @@ fn spawn_tier_config_init(app: App, newObject: Obj) {
     });
 }
 
-/// Initialize the bucket notification targets and list the buckets (retrying while the listing is retriable).
+/// Initialize the bucket notification targets, then list the buckets for the bucket-bound services.
 async fn list_buckets_for_init(app: App, newObject: &Obj) -> Vec<String> {
     bootstrapTrace("initBucketTargets", async {
         let eventNotifier = app.notify.event_notifier.read().clone().unwrap();
@@ -606,28 +606,28 @@ async fn list_buckets_for_init(app: App, newObject: &Obj) -> Vec<String> {
         bootLogIf(&GlobalContext, r.as_ref().err(), &[]);
     }).await;
 
-    let mut buckets: Vec<String> = Vec::new();
     // List buckets to initialize bucket metadata sub-sys.
-    bootstrapTrace("listBuckets", async {
-        loop {
-            let bucketsList = match newObject.ListBuckets(&GlobalContext, BucketOptions { NoMetadata: true, ..Default::default() }).await {
-                Ok(b) => b,
-                Err(err) => {
-                    if configRetriableErrors(Some(&err)) {
-                        logger::Info("Waiting for list buckets to succeed to initialize buckets.. possible cause (%v)", &[&err]);
-                        tokio::time::sleep(Duration::from_secs_f64(rand::random::<f64>())).await;
-                        continue;
-                    }
-                    bootLogIf(&GlobalContext, Some(&err.context("Unable to list buckets to initialize bucket metadata sub-system")), &[]);
-                    Vec::new()
-                }
-            };
+    bootstrapTrace("listBuckets", list_bucket_names(newObject)).await
+}
 
-            buckets = bucketsList.iter().map(|b| b.Name.clone()).collect();
-            break;
-        }
-    }).await;
-    buckets
+/// The bucket names, retrying while the listing fails with a retriable error (an other error leaves the list empty).
+async fn list_bucket_names(newObject: &Obj) -> Vec<String> {
+    loop {
+        let bucketsList = match newObject.ListBuckets(&GlobalContext, BucketOptions { NoMetadata: true, ..Default::default() }).await {
+            Ok(b) => b,
+            Err(err) => {
+                if configRetriableErrors(Some(&err)) {
+                    logger::Info("Waiting for list buckets to succeed to initialize buckets.. possible cause (%v)", &[&err]);
+                    tokio::time::sleep(Duration::from_secs_f64(rand::random::<f64>())).await;
+                    continue;
+                }
+                bootLogIf(&GlobalContext, Some(&err.context("Unable to list buckets to initialize bucket metadata sub-system")), &[]);
+                Vec::new()
+            }
+        };
+
+        return bucketsList.iter().map(|b| b.Name.clone()).collect();
+    }
 }
 
 /// Bucket metadata, replication resync, site replication and the federator backend (all need the bucket list).

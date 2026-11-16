@@ -28,14 +28,7 @@ pub static fmtGenFlags: Lazy<Vec<cli::Flag>> = Lazy::new(|| vec![
     }),
 ]);
 
-pub fn fmtGenCmd(app: App) -> cli::Command {
-    cli::Command {
-    Name: "fmt-gen".to_string(),
-    Usage: "Generate format.json files for an erasure server pool".to_string(),
-    Flags: { let mut f = fmtGenFlags.clone(); f.extend(globalFlags(app)); f },
-    Action: Some(Box::new(move |ctxt: &cli::Context| fmtGenMain(app, ctxt))),
-    Hidden: true,
-    CustomHelpTemplate: r#"NAME:
+const FMT_GEN_HELP: &str = r#"NAME:
   {{.HelpName}} - {{.Usage}}
 
 USAGE:
@@ -57,7 +50,16 @@ EXAMPLES:
   1. Generate format.json.zip containing format.json files for all drives in a distributed s3.lite server pool of 32 nodes with 32 drives each.
      {{.Prompt}} {{.HelpName}} http://node{1...32}.example.com/mnt/export{1...32}
 
-"#.to_string(),
+"#;
+
+pub fn fmtGenCmd(app: App) -> cli::Command {
+    cli::Command {
+    Name: "fmt-gen".to_string(),
+    Usage: "Generate format.json files for an erasure server pool".to_string(),
+    Flags: { let mut f = fmtGenFlags.clone(); f.extend(globalFlags(app)); f },
+    Action: Some(Box::new(move |ctxt: &cli::Context| fmtGenMain(app, ctxt))),
+    Hidden: true,
+    CustomHelpTemplate: FMT_GEN_HELP.to_string(),
     ..Default::default()
     }
 }

@@ -17,51 +17,71 @@ use s3lite_api::vendor::cli; // cli
 
 // globalFlags - global flags for s3.lite.
 pub fn globalFlags(app: App) -> Vec<cli::Flag> {
+    let mut flags = globalDirFlags(app);
+    flags.extend(globalOutputFlags());
+    flags.extend(globalCompatFlags());
+    flags
+}
+
+/// The configuration and certificate directories (defaults come from the process state).
+fn globalDirFlags(app: App) -> Vec<cli::Flag> {
     vec![
-    // Deprecated flag, so its hidden now - existing deployments will keep working.
-    cli::Flag::String(cli::StringFlag {
-        Name: "config-dir, C".to_string(),
-        Value: app.rt.default_config_dir.Get(),
-        Usage: "[DEPRECATED] path to legacy configuration directory".to_string(),
-        Hidden: true,
-        ..Default::default()
-    }),
-    cli::Flag::String(cli::StringFlag {
-        Name: "certs-dir, S".to_string(),
-        Value: app.rt.default_certs_dir.Get(),
-        Usage: "path to certs directory".to_string(),
-        ..Default::default()
-    }),
-    cli::Flag::Bool(cli::BoolFlag {
-        Name: "quiet".to_string(),
-        Usage: "disable startup and info messages".to_string(),
-        ..Default::default()
-    }),
-    cli::Flag::Bool(cli::BoolFlag {
-        Name: "anonymous".to_string(),
-        Usage: "hide sensitive information from logging".to_string(),
-        ..Default::default()
-    }),
-    cli::Flag::Bool(cli::BoolFlag {
-        Name: "json".to_string(),
-        Usage: "output logs in JSON format".to_string(),
-        ..Default::default()
-    }),
-    // Deprecated flag, so its hidden now, existing deployments will keep working.
-    cli::Flag::Bool(cli::BoolFlag {
-        Name: "compat".to_string(),
-        Usage: "enable strict S3 compatibility by turning off certain performance optimizations".to_string(),
-        Hidden: true,
-        ..Default::default()
-    }),
-    // This flag is hidden and to be used only during certain performance testing.
-    cli::Flag::Bool(cli::BoolFlag {
-        Name: "no-compat".to_string(),
-        Usage: "disable strict S3 compatibility by turning on certain performance optimizations".to_string(),
-        Hidden: true,
-        ..Default::default()
-    }),
-]
+        // Deprecated flag, so its hidden now - existing deployments will keep working.
+        cli::Flag::String(cli::StringFlag {
+            Name: "config-dir, C".to_string(),
+            Value: app.rt.default_config_dir.Get(),
+            Usage: "[DEPRECATED] path to legacy configuration directory".to_string(),
+            Hidden: true,
+            ..Default::default()
+        }),
+        cli::Flag::String(cli::StringFlag {
+            Name: "certs-dir, S".to_string(),
+            Value: app.rt.default_certs_dir.Get(),
+            Usage: "path to certs directory".to_string(),
+            ..Default::default()
+        }),
+    ]
+}
+
+/// Startup message and log output switches.
+fn globalOutputFlags() -> Vec<cli::Flag> {
+    vec![
+        cli::Flag::Bool(cli::BoolFlag {
+            Name: "quiet".to_string(),
+            Usage: "disable startup and info messages".to_string(),
+            ..Default::default()
+        }),
+        cli::Flag::Bool(cli::BoolFlag {
+            Name: "anonymous".to_string(),
+            Usage: "hide sensitive information from logging".to_string(),
+            ..Default::default()
+        }),
+        cli::Flag::Bool(cli::BoolFlag {
+            Name: "json".to_string(),
+            Usage: "output logs in JSON format".to_string(),
+            ..Default::default()
+        }),
+    ]
+}
+
+/// The (hidden) strict S3 compatibility switches.
+fn globalCompatFlags() -> Vec<cli::Flag> {
+    vec![
+        // Deprecated flag, so its hidden now, existing deployments will keep working.
+        cli::Flag::Bool(cli::BoolFlag {
+            Name: "compat".to_string(),
+            Usage: "enable strict S3 compatibility by turning off certain performance optimizations".to_string(),
+            Hidden: true,
+            ..Default::default()
+        }),
+        // This flag is hidden and to be used only during certain performance testing.
+        cli::Flag::Bool(cli::BoolFlag {
+            Name: "no-compat".to_string(),
+            Usage: "disable strict S3 compatibility by turning on certain performance optimizations".to_string(),
+            Hidden: true,
+            ..Default::default()
+        }),
+    ]
 }
 
 // Help template for s3.lite.

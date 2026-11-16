@@ -111,11 +111,8 @@ pub fn NewServer(api: super::console_operations::ConsoleAPI) -> Server {
         TLSWriteTimeout: Duration::from_secs(60),
         api: Some(api),
         configured: false,
-        backend: None,
-        iam: None,
-        server_api: None,
-        env: Arc::new(DetachedEnv),
-        tls_certs: None,
+        backend: None, iam: None, server_api: None,
+        env: Arc::new(DetachedEnv), tls_certs: None,
         app: None,
         stop: CancellationToken::new(),
     }
