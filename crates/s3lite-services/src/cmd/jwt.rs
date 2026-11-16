@@ -8,8 +8,6 @@ use once_cell::sync::Lazy;
 use crate::internal::auth;
 use crate::internal::jwt as xjwt;
 use crate::pkg::policy;
-use crate::vendor::jwtgo; // github.com/golang-jwt/jwt/v4
-use crate::vendor::jwtreq; // github.com/golang-jwt/jwt/v4/request
 use crate::vendor::net_http as http;
 
 pub const jwtAlgorithm: &str = "Bearer";
@@ -25,8 +23,31 @@ pub fn authenticateNode(accessKey: &str, secretKey: &str) -> Result<String> {
     claims.SetExpiry(std::time::SystemTime::now() + defaultInterNodeJWTExpiry);
     claims.SetAccessKey(accessKey);
 
-    let jwt = jwtgo::NewWithClaims(&*jwtgo::SigningMethodHS512, &*claims);
-    jwt.SignedString(secretKey.as_bytes())
+    // Go: jwtgo.NewWithClaims(jwtgo.SigningMethodHS512, claims).SignedString(secret). Peers verify the claims and the
+    // signature only, so the header member order of the JWT crate is as good as Go's.
+    let header = jsonwebtoken::Header::new(jsonwebtoken::Algorithm::HS512);
+    Ok(jsonwebtoken::encode(&header, &*claims, &jsonwebtoken::EncodingKey::from_secret(secretKey.as_bytes()))?)
+}
+
+/// The bearer token of the Authorization header: the value without a leading "Bearer " (any case), `None` when the
+/// header is absent or empty.
+pub fn authorization_token(req: &http::Request) -> Option<String> {
+    let value = req.Header.Get("Authorization");
+    if value.is_empty() {
+        return None;
+    }
+    match value.get(..7) {
+        Some(prefix) if value.len() > 6 && prefix.eq_ignore_ascii_case("bearer ") => Some(value[7..].to_string()),
+        _ => Some(value),
+    }
+}
+
+/// `iss` claim check of the metrics bearer token: the claim must be present and equal `want`.
+pub fn issuer_is(claims: &serde_json::Map<String, serde_json::Value>, want: &str) -> bool {
+    match claims.get("iss").and_then(|v| v.as_str()) {
+        Some(iss) if !iss.is_empty() => subtle::ConstantTimeEq::ct_eq(iss.as_bytes(), want.as_bytes()).into(),
+        _ => false,
+    }
 }
 
 // metricsSigningKey - the secret a metrics bearer token has to be signed with: the root secret for the root access key,
@@ -67,14 +88,9 @@ async fn metricsSigningKey(token: &str, req: &http::Request) -> Result<Vec<u8>> 
 // Returns nil if the request is authenticated. AuthTokenError::NoAuthToken if token missing.
 // Returns AuthTokenError::Authentication for all other errors.
 pub async fn metricsRequestAuthenticateWith(auth: &AuthCtx<'_>, req: &http::Request) -> Result<(Option<xjwt::MapClaims>, Vec<String>, bool)> {
-    let token = match jwtreq::AuthorizationHeaderExtractor.ExtractToken(req) {
-        Ok(token) => token,
-        Err(err) => {
-            if jwtreq::is_ErrNoTokenInRequest(&err) {
-                return Err(AuthTokenError::NoAuthToken.into());
-            }
-            return Err(err);
-        }
+    let token = match authorization_token(req) {
+        Some(token) => token,
+        None => return Err(AuthTokenError::NoAuthToken.into()),
     };
     let mut claims = xjwt::NewMapClaims();
     // The parser's key lookup is a sync callback: the (async) lookup runs first, from the token's unverified access

@@ -63,7 +63,6 @@ ed25519-dalek = { workspace = true, optional = true }
 aes = { workspace = true }
 cbc = { workspace = true, features = ["alloc"] }
 des = { workspace = true }
-jsonwebtoken = { workspace = true, optional = true }
 md-5 = { workspace = true }
 p256 = { workspace = true, optional = true, features = ["ecdsa", "std"] }
 p384 = { workspace = true, optional = true, features = ["ecdsa", "std"] }
@@ -79,8 +78,8 @@ axum = { workspace = true }
 # io, json, ...) depend on this crate with `default-features = false` and never build the heavy client stacks.
 default = ["full"]
 full = ["cloud", "ssh", "ftp", "httptest"]
-# Azure / GCS / OIDC / OAuth2 clients: vendor::{azblob, storage, oauth2, oidc}
-cloud = ["dep:jsonwebtoken", "dep:ed25519-dalek", "dep:rsa"]
+# Azure / GCS clients: vendor::{azblob, storage}
+cloud = ["dep:ed25519-dalek", "dep:rsa"]
 # golang.org/x/crypto/ssh: vendor::ssh
 ssh = ["dep:russh", "dep:rsa", "dep:ed25519-dalek", "dep:p256", "dep:p384", "dep:p521"]
 # FTP server shim: vendor::ftp

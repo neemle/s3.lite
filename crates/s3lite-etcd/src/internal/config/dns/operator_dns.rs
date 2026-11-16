@@ -28,8 +28,8 @@ impl OperatorDNS {
             "sub": config::EnvDNSWebhook,
         });
 
-        let ss = crate::vendor::jwtgo::NewWithClaims(&*crate::vendor::jwtgo::SigningMethodHS512, &claims)
-            .SignedString(self.password.as_bytes())?;
+        let header = jsonwebtoken::Header::new(jsonwebtoken::Algorithm::HS512);
+        let ss = jsonwebtoken::encode(&header, &claims, &jsonwebtoken::EncodingKey::from_secret(self.password.as_bytes()))?;
 
         r.headers_mut().insert(
             reqwest::header::AUTHORIZATION,

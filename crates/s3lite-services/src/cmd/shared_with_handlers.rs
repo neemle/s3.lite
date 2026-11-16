@@ -72,7 +72,6 @@ use crate::s3_client::pkg::tags;
 use crate::vendor::errors;
 use crate::vendor::gzhttp;
 use s3lite_rt::io;
-use crate::vendor::jwtreq;
 use crate::vendor::mux;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http as nethttp;

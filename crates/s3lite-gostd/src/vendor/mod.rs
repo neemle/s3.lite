@@ -12,15 +12,9 @@ pub mod ftp;
 pub mod gzhttp;
 #[cfg(feature = "httptest")]
 pub mod httptest;
-pub mod jwtgo;
-pub mod jwtreq;
 pub mod mux;
 pub mod net_http;
 pub mod net_textproto;
-#[cfg(feature = "cloud")]
-pub mod oauth2;
-#[cfg(feature = "cloud")]
-pub mod oidc;
 pub mod sarama;
 pub mod sftp;
 #[cfg(feature = "ssh")]
