@@ -343,7 +343,7 @@ pub fn registerStorageRESTHandlers(router: &mut mux::Router, endpointServerPools
             );
 
             async fn createStorage(endpoint: Endpoint, drives: Arc<LocalDrives>) -> bool {
-                let xl = newXLStorage(endpoint.clone(), false);
+                let xl = newXLStorage(endpoint.clone(), false, rootXlStorageHost());
                 if let Err(err) = &xl {
                     // if supported errors don't fail, we proceed to
                     // printing message and moving forward.

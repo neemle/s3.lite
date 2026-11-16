@@ -33,6 +33,9 @@ s3lite_state::state_struct! {
         /// and Storage/OS calls info to registered listeners.
         /// Was `static globalTrace`.
         pub trace: Lazy<Arc<pubsub::PubSub<madmin::TraceInfo, madmin::TraceType>>> = Lazy::new(|| pubsub::New::<madmin::TraceInfo, madmin::TraceType>(8));
+        /// The counters of the OS calls of every local drive; the drives reach them through `RootXlStorageHost`.
+        /// Was `static globalOSMetrics` (of the drive crate).
+        pub os_metrics: Lazy<Arc<osMetrics>> = Lazy::new(|| Arc::new(osMetrics::default()));
         /// Was `static lastDriveStatsRefresh`.
         pub last_drive_stats_refresh: Lazy<PLRwLock<SystemTime>> = Lazy::new(|| PLRwLock::new(SystemTime::UNIX_EPOCH));
         /// initial values for drives (at the time  of server startup)

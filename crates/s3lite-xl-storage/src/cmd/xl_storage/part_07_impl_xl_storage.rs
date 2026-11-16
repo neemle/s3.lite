@@ -32,7 +32,7 @@ impl xlStorage {
 
             if !skipAccessChecks(origvolume) {
                 // Stat a volume entry.
-                if let Err(err) = Access(&origvolumeDir) {
+                if let Err(err) = Access(&*s.host, &origvolumeDir) {
                     return Err(convertAccessError(err, StorageError::VolumeAccessDenied.into()));
                 }
             }
@@ -88,7 +88,7 @@ impl xlStorage {
                 // if there is a part with data.
                 let partPath = format!("part.{}", fi.Parts[0].Number);
                 let dataPath = pathJoin(&[path, &fi.DataDir, &partPath]);
-                let lerr = Lstat(&pathJoin(&[&volumeDir, &dataPath]));
+                let lerr = Lstat(&*s.host, &pathJoin(&[&volumeDir, &dataPath]));
                 if lerr.is_err() {
                     // Set the inline header, our inlined data is fine.
                     fi.SetInlineData();
@@ -103,7 +103,7 @@ impl xlStorage {
             // - object has not yet transitioned
             // - object has maximum of 1 parts
             if attemptInline {
-                let mut inlineBlock = env().inline_block();
+                let mut inlineBlock = s.host.inline_block();
                 if inlineBlock <= 0 {
                     inlineBlock = 128 * units::KIB;
                 }
@@ -132,14 +132,14 @@ impl xlStorage {
             return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
         }
 
-        let mut f = match OpenFile(filePath, readMode, FileMode(0o666)) {
+        let mut f = match OpenFile(&*s.host, filePath, readMode, FileMode(0o666)) {
             Ok(f) => f,
             Err(err) => {
                 if osIsNotExist(&err) {
                     // Check if the object doesn't exist because its bucket
                     // is missing in order to return the correct error.
                     if !skipAccessChecks(volume) {
-                        if let Err(err) = Access(volumeDir) {
+                        if let Err(err) = Access(&*s.host, volumeDir) {
                             if osIsNotExist(&err) {
                                 return Err(StorageError::VolumeNotFound.into());
                             }
@@ -158,7 +158,7 @@ impl xlStorage {
                 } else if isSysErrTooManyFiles(&err) {
                     return Err(StorageError::TooManyOpenFiles.into());
                 } else if isSysErrInvalidArg(&err) {
-                    let st = Lstat(filePath).ok();
+                    let st = Lstat(&*s.host, filePath).ok();
                     if let Some(st) = st {
                         if st.is_dir() {
                             // Linux returns InvalidArg for directory O_DIRECT
@@ -257,7 +257,7 @@ impl xlStorage {
 
         if !skipAccessChecks(volume) {
             // Stat a volume entry.
-            if let Err(err) = Access(&volumeDir) {
+            if let Err(err) = Access(&*s.host, &volumeDir) {
                 return Err(convertAccessError(err, StorageError::FileAccessDenied.into()));
             }
         }
@@ -267,7 +267,7 @@ impl xlStorage {
         checkPathLength(&filePath)?;
 
         // Open the file for reading.
-        let mut file = match OpenFile(&filePath, readMode, FileMode(0o666)) {
+        let mut file = match OpenFile(&*s.host, &filePath, readMode, FileMode(0o666)) {
             Ok(f) => f,
             Err(err) => {
                 if osIsNotExist(&err) {
@@ -323,7 +323,7 @@ impl xlStorage {
 
     pub fn openFileDirect(&self, path: &str, mode: i32) -> Result<std::fs::File> {
         let s = self;
-        match OpenFileDirectIO(path, mode, FileMode(0o666)) {
+        match OpenFileDirectIO(&*s.host, path, mode, FileMode(0o666)) {
             Err(err) => {
                 if isSysErrInvalidArg(&err) {
                     return Err(StorageError::UnsupportedDisk.into());
@@ -355,7 +355,7 @@ impl xlStorage {
             skipParent = s.drivePath.clone();
         }
         // Create top level directories if they don't exist, then open the file.
-        match openFileAll(filePath, mode, false, &skipParent) {
+        match openFileAll(&*s.host, filePath, mode, false, &skipParent) {
             Err(err) => {
                 // File path cannot be verified since one of the parents is a file.
                 if isSysErrIsDir(&err) {

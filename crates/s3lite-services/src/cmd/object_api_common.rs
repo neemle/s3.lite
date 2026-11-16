@@ -33,12 +33,13 @@ pub const emptyETag: &str = "d41d8cd98f00b204e9800998ecf8427e";
 // storageOpts lives in s3lite-erasure (the engine opens its drives through the environment hook).
 pub use s3lite_erasure::env::storageOpts;
 use s3lite_rpc_client::RpcClientHost;
+use s3lite_xl_storage::host::XlStorageHost;
 
 // Depending on the disk type network or local, initialize storage API.
 /// The adapters behind `newStorageAPI` (the engine calls this through `EngineHost::new_storage_api`).
-pub fn newStorageAPIImpl(endpoint: Endpoint, opts: storageOpts, rpc: Arc<dyn RpcClientHost>) -> Result<Arc<dyn StorageAPI>> {
+pub fn newStorageAPIImpl(endpoint: Endpoint, opts: storageOpts, rpc: Arc<dyn RpcClientHost>, xl: Arc<dyn XlStorageHost>) -> Result<Arc<dyn StorageAPI>> {
     if endpoint.IsLocal {
-        let storage = newXLStorage(endpoint, opts.cleanUp)?;
+        let storage = newXLStorage(endpoint, opts.cleanUp, xl)?;
         return Ok(newXLStorageDiskIDCheck(storage, opts.healthCheck));
     }
 

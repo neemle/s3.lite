@@ -26,13 +26,13 @@ impl xlStorage {
 
     pub fn checkFormatJSON(&self) -> Result<std::fs::Metadata> {
         let s = self;
-        let mut err = match Lstat(&s.formatFile) {
+        let mut err = match Lstat(&*s.host, &s.formatFile) {
             Ok(fi) => return Ok(fi),
             Err(e) => e,
         };
         // If the disk is still not initialized.
         if osIsNotExist(&err) {
-            match Access(&s.drivePath) {
+            match Access(&*s.host, &s.drivePath) {
                 Ok(()) => {
                     // Disk is present but missing `format.json`
                     return Err(StorageError::UnformattedDisk.into());
@@ -84,7 +84,7 @@ impl xlStorage {
                 let mut err: Error = e.into();
                 // If the disk is still not initialized.
                 if osIsNotExist(&err) {
-                    match Access(&s.drivePath) {
+                    match Access(&*s.host, &s.drivePath) {
                         Ok(()) => {
                             // Disk is present but missing `format.json`
                             return Err(StorageError::UnformattedDisk.into());
@@ -167,12 +167,12 @@ impl xlStorage {
 
         let volumeDir = s.getVolDir(volume)?;
 
-        if let Err(mut err) = Access(&volumeDir) {
+        if let Err(mut err) = Access(&*s.host, &volumeDir) {
             // Volume does not exist we proceed to create.
             let mut res: Result<()> = Err(OwnedErr(&err));
             if osIsNotExist(&err) {
                 // Make a volume entry, with mode 0777 mkdir honors system umask.
-                res = mkdirAll(&volumeDir, FileMode(0o777), &s.drivePath);
+                res = mkdirAll(&*s.host, &volumeDir, FileMode(0o777), &s.drivePath);
             }
             if let Err(e) = &res {
                 if osIsPermission(e) {
@@ -191,14 +191,14 @@ impl xlStorage {
     // ListVols - list volumes.
     pub async fn ListVols(&self, ctx: &Ctx) -> Result<Vec<VolInfo>> {
         let s = self;
-        listVols(ctx, &s.drivePath)
+        listVols(&*s.host, ctx, &s.drivePath)
     }
 }
 
 // List all the volumes from drivePath.
-pub fn listVols(ctx: &Ctx, dirPath: &str) -> Result<Vec<VolInfo>> {
+pub fn listVols(host: &dyn XlStorageHost, ctx: &Ctx, dirPath: &str) -> Result<Vec<VolInfo>> {
     checkPathLength(dirPath)?;
-    let entries = match readDir(dirPath) {
+    let entries = match readDir(host, dirPath) {
         Ok(e) => e,
         Err(err) => {
             if s3lite_errkit::has(&err, &StorageError::FileAccessDenied) {

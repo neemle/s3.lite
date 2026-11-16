@@ -8,7 +8,6 @@ use std::path::PathBuf;
 struct Dir(PathBuf);
 impl Dir {
     fn new(tag: &str) -> Dir {
-        env();
         let p = std::env::temp_dir().join(format!("s3lite-xl-os-{}-{}-{}", tag, std::process::id(), line_id()));
         std::fs::create_dir_all(&p).unwrap();
         Dir(p)
@@ -33,23 +32,23 @@ fn line_id() -> usize {
 #[test]
 fn mkdir_all_creates_parents_and_is_idempotent() {
     let d = Dir::new("mkdir");
-    mkdirAll(&d.s("a/b/c"), FileMode(0o777), &d.base()).unwrap();
+    mkdirAll(env(), &d.s("a/b/c"), FileMode(0o777), &d.base()).unwrap();
     assert!(d.0.join("a/b/c").is_dir());
-    mkdirAll(&d.s("a/b/c"), FileMode(0o777), &d.base()).expect("an existing directory is fine");
+    mkdirAll(env(), &d.s("a/b/c"), FileMode(0o777), &d.base()).expect("an existing directory is fine");
 }
 
 #[test]
 fn mkdir_all_refuses_empty_paths_file_parents_and_long_names() {
     let d = Dir::new("mkdirerr");
-    let err = mkdirAll("", FileMode(0o777), "").unwrap_err();
+    let err = mkdirAll(env(), "", FileMode(0o777), "").unwrap_err();
     assert!(err.to_string().to_lowercase().contains("invalid"), "{err:#}");
 
     std::fs::write(d.0.join("file"), b"x").unwrap();
-    let err = mkdirAll(&d.s("file/sub"), FileMode(0o777), &d.base()).unwrap_err();
+    let err = mkdirAll(env(), &d.s("file/sub"), FileMode(0o777), &d.base()).unwrap_err();
     assert!(is_storage_err(&err, &SE::FileAccessDenied), "a file as parent: {err:#}");
 
     let long = "n".repeat(300);
-    let err = mkdirAll(&d.s(&long), FileMode(0o777), &d.base()).unwrap_err();
+    let err = mkdirAll(env(), &d.s(&long), FileMode(0o777), &d.base()).unwrap_err();
     assert!(is_storage_err(&err, &SE::FileNameTooLong), "{err:#}");
 }
 
@@ -58,7 +57,7 @@ fn rename_all_creates_the_destination_parents() {
     let d = Dir::new("rename");
     std::fs::create_dir_all(d.0.join("src")).unwrap();
     std::fs::write(d.0.join("src/f"), b"data").unwrap();
-    renameAll(&d.s("src/f"), &d.s("x/y/z/f"), &d.base()).unwrap();
+    renameAll(env(), &d.s("src/f"), &d.s("x/y/z/f"), &d.base()).unwrap();
     assert_eq!(std::fs::read(d.0.join("x/y/z/f")).unwrap(), b"data");
     assert!(!d.0.join("src/f").exists());
 }
@@ -66,7 +65,7 @@ fn rename_all_creates_the_destination_parents() {
 #[test]
 fn rename_all_of_a_missing_source_is_file_not_found() {
     let d = Dir::new("renamemiss");
-    let err = renameAll(&d.s("nope"), &d.s("dst"), &d.base()).unwrap_err();
+    let err = renameAll(env(), &d.s("nope"), &d.s("dst"), &d.base()).unwrap_err();
     assert!(is_storage_err(&err, &SE::FileNotFound), "{err:#}");
 }
 
@@ -75,13 +74,13 @@ fn remove_all_removes_trees_and_validates_input() {
     let d = Dir::new("remove");
     std::fs::create_dir_all(d.0.join("t/u/v")).unwrap();
     std::fs::write(d.0.join("t/u/v/f"), b"x").unwrap();
-    removeAll(&d.s("t")).unwrap();
+    removeAll(env(), &d.s("t")).unwrap();
     assert!(!d.0.join("t").exists());
-    removeAll(&d.s("t")).expect("removing what is not there succeeds, like os.RemoveAll");
+    removeAll(env(), &d.s("t")).expect("removing what is not there succeeds, like os.RemoveAll");
 
-    assert!(removeAll("").is_err(), "an empty path is never a removal target");
+    assert!(removeAll(env(), "").is_err(), "an empty path is never a removal target");
     std::fs::write(d.0.join("file"), b"x").unwrap();
-    let err = removeAll(&d.s("file/child")).unwrap_err();
+    let err = removeAll(env(), &d.s("file/child")).unwrap_err();
     assert!(is_storage_err(&err, &SE::FileAccessDenied), "{err:#}");
 }
 
@@ -91,12 +90,12 @@ fn read_dir_lists_files_and_directories_with_a_trailing_slash() {
     std::fs::create_dir_all(d.0.join("sub")).unwrap();
     std::fs::write(d.0.join("a"), b"x").unwrap();
     std::fs::write(d.0.join("b"), b"x").unwrap();
-    let mut all = readDir(&d.base()).unwrap();
+    let mut all = readDir(env(), &d.base()).unwrap();
     all.sort();
     assert_eq!(all, vec!["a", "b", "sub/"]);
-    assert_eq!(readDirN(&d.base(), 2).unwrap().len(), 2, "count limits the result");
+    assert_eq!(readDirN(env(), &d.base(), 2).unwrap().len(), 2, "count limits the result");
     assert!(
-        readDirN(&d.s("missing"), -1).is_err(),
+        readDirN(env(), &d.s("missing"), -1).is_err(),
         "a missing directory is an error"
     );
 }
@@ -107,7 +106,7 @@ fn read_dir_fn_visits_every_entry_and_stops_on_the_first_callback_error() {
     std::fs::create_dir_all(d.0.join("sub")).unwrap();
     std::fs::write(d.0.join("f"), b"x").unwrap();
     let mut seen: Vec<(String, bool)> = Vec::new();
-    readDirFn(&d.base(), |name, mode| {
+    readDirFn(env(), &d.base(), |name, mode| {
         seen.push((name, mode == FileMode::DIR));
         Ok(())
     })
@@ -116,13 +115,13 @@ fn read_dir_fn_visits_every_entry_and_stops_on_the_first_callback_error() {
     assert_eq!(seen, vec![("f".to_string(), false), ("sub".to_string(), true)]);
 
     let mut n = 0;
-    readDirFn(&d.base(), |_, _| {
+    readDirFn(env(), &d.base(), |_, _| {
         n += 1;
         Err(anyhow::Error::new(SE::DoneForNow))
     })
     .expect("DoneForNow ends the walk without an error");
     assert_eq!(n, 1, "the walk stops where the callback asks for it");
-    readDirFn(&d.s("missing"), |_, _| Ok(())).expect("a missing directory is an empty listing for readDirFn");
+    readDirFn(env(), &d.s("missing"), |_, _| Ok(())).expect("a missing directory is an empty listing for readDirFn");
 }
 
 #[test]
@@ -132,19 +131,19 @@ fn is_dir_empty_both_ways() {
     std::fs::create_dir_all(d.0.join("e")).unwrap();
     std::fs::create_dir_all(d.0.join("n/child")).unwrap();
     // legacy: a real directory read. Any entry (file or directory) makes the directory non-empty.
-    assert!(isDirEmpty(&d.s("e"), true));
-    assert!(!isDirEmpty(&d.s("n"), true));
-    assert!(!isDirEmpty(&d.s("missing"), true));
+    assert!(isDirEmpty(env(), &d.s("e"), true));
+    assert!(!isDirEmpty(env(), &d.s("n"), true));
+    assert!(!isDirEmpty(env(), &d.s("missing"), true));
     // fast path: "no subdirectory" is read from the link count (2 for a directory without subdirectories), which only
     // filesystems with Unix link counts report; the check follows the filesystem under the temp dir.
     if std::fs::metadata(d.0.join("e")).unwrap().nlink() == 2 {
-        assert!(isDirEmpty(&d.s("e"), false));
+        assert!(isDirEmpty(env(), &d.s("e"), false));
         assert!(
-            !isDirEmpty(&d.s("n"), false),
+            !isDirEmpty(env(), &d.s("n"), false),
             "a subdirectory (an object) makes the directory non-empty"
         );
     }
-    assert!(!isDirEmpty(&d.s("missing"), false));
+    assert!(!isDirEmpty(env(), &d.s("missing"), false));
 }
 
 #[test]
@@ -153,7 +152,7 @@ fn mkdir_all_creates_exactly_the_requested_chain() {
     // made
     // a directory for every prefix of the last element ("obj/fil", "obj/fi", ...) next to the real one.
     let d = Dir::new("mkdirexact");
-    mkdirAll(&d.s("top/sub/leaf-name"), FileMode(0o777), &d.base()).unwrap();
+    mkdirAll(env(), &d.s("top/sub/leaf-name"), FileMode(0o777), &d.base()).unwrap();
     let mut top: Vec<String> = std::fs::read_dir(d.0.join("top"))
         .unwrap()
         .map(|e| e.unwrap().file_name().to_string_lossy().to_string())
@@ -208,11 +207,11 @@ fn os_metric_names_are_stable() {
 #[test]
 fn instrumented_calls_count_in_the_os_metrics() {
     let d = Dir::new("metrics");
-    let count = || globalOSMetrics.operations[osMetricMkdirAll.0 as usize].load(std::sync::atomic::Ordering::SeqCst);
+    let count = || env().os.operations[osMetricMkdirAll.0 as usize].load(std::sync::atomic::Ordering::SeqCst);
     let before = count();
-    MkdirAll(&d.s("m/n"), FileMode(0o777), &d.base()).unwrap();
-    Lstat(&d.s("m")).unwrap();
+    MkdirAll(env(), &d.s("m/n"), FileMode(0o777), &d.base()).unwrap();
+    Lstat(env(), &d.s("m")).unwrap();
     assert!(count() > before, "MkdirAll was counted");
-    assert!(Lstat(&d.s("nope")).is_err());
-    assert!(Access(&d.s("m")).is_ok());
+    assert!(Lstat(env(), &d.s("nope")).is_err());
+    assert!(Access(env(), &d.s("m")).is_ok());
 }

@@ -2,16 +2,17 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
+use crate::host::XlStorageHost;
 use crate::vendor::errors; // Go stdlib errors: Is
 use crate::domain::kernel::pathx;
 use crate::vendor::syscall;
 
-pub fn access(name: &str) -> Result<()> {
-    Lstat(name)?;
+pub fn access(host: &dyn XlStorageHost, name: &str) -> Result<()> {
+    Lstat(host, name)?;
     Ok(())
 }
 
-pub fn osMkdirAll(dirPath: &str, perm: FileMode, _: &str) -> Result<()> {
+pub fn osMkdirAll(host: &dyn XlStorageHost, dirPath: &str, perm: FileMode, _: &str) -> Result<()> {
     // baseDir is not honored in windows platform
     s3lite_sysio::fsops::mkdir_all(dirPath, perm.0).map_err(Into::into)
 }
@@ -19,7 +20,7 @@ pub fn osMkdirAll(dirPath: &str, perm: FileMode, _: &str) -> Result<()> {
 // readDirFn applies the fn() function on each entries at dirPath, doesn't recurse into
 // the directory itself, if the dirPath doesn't exist this function doesn't return
 // an error.
-pub fn readDirFn(dirPath: &str, mut filter: impl FnMut(String, FileMode) -> Result<()>) -> Result<()> {
+pub fn readDirFn(host: &dyn XlStorageHost, dirPath: &str, mut filter: impl FnMut(String, FileMode) -> Result<()>) -> Result<()> {
     // Ensure we don't pick up files as directories.
     let mut globAll = pathx::clean_os(dirPath) + "\\*";
     // Go's os package rewrites long paths (fixLongPath), but syscall.FindFirstFile does not: past MAX_PATH
@@ -71,7 +72,7 @@ pub fn readDirFn(dirPath: &str, mut filter: impl FnMut(String, FileMode) -> Resu
         let mut typ: FileMode = FileMode(0); // regular file
         if data.FileAttributes & syscall::FILE_ATTRIBUTE_REPARSE_POINT != 0 {
             // Reparse point is a symlink
-            let fi = match Stat(&pathJoin(&[dirPath, &name])) {
+            let fi = match Stat(host, &pathJoin(&[dirPath, &name])) {
                 Ok(fi) => fi,
                 Err(e) => {
                     // It got deleted in the meantime, not found
@@ -109,7 +110,7 @@ pub fn readDirFn(dirPath: &str, mut filter: impl FnMut(String, FileMode) -> Resu
 }
 
 // Return N entries at the directory dirPath.
-pub fn readDirWithOpts(dirPath: &str, opts: readDirOpts) -> Result<Vec<String>> {
+pub fn readDirWithOpts(host: &dyn XlStorageHost, dirPath: &str, opts: readDirOpts) -> Result<Vec<String>> {
     let mut entries: Vec<String> = Vec::new();
     // Ensure we don't pick up files as directories.
     let mut globAll = pathx::clean_os(dirPath) + "\\*";
@@ -153,7 +154,7 @@ pub fn readDirWithOpts(dirPath: &str, opts: readDirOpts) -> Result<Vec<String>> 
 
         if data.FileAttributes & syscall::FILE_ATTRIBUTE_REPARSE_POINT != 0 {
             // Reparse point is a symlink
-            let fi = match Stat(&pathJoin(&[dirPath, &name])) {
+            let fi = match Stat(host, &pathJoin(&[dirPath, &name])) {
                 Ok(fi) => fi,
                 Err(e) => {
                     // It got deleted in the meantime, not found
@@ -184,7 +185,7 @@ pub fn readDirWithOpts(dirPath: &str, opts: readDirOpts) -> Result<Vec<String>> 
     Ok(entries)
 }
 
-pub fn globalSync() {
+pub fn globalSync(host: &dyn XlStorageHost) {
     // no-op on windows
 }
 

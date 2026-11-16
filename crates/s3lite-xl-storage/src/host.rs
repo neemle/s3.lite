@@ -1,28 +1,27 @@
-//! The process-wide state the local drive reads (hook seam, W4).
+//! What the local drive needs from the server that owns it (hook seam, W4).
 //!
 //! The Go code reads a handful of statics from inside the drive code: the per-call drive timeout
 //! (`globalDriveConfig`), the node name and the trace pub/sub (`globalLocalNodeName`, `globalTrace`), the CI /
 //! single-drive / sync switches (`globalIsCICD`, `globalIsErasureSD`, `globalFSOSync`, `globalRootDiskThreshold`,
-//! `globalDriveMonitoring`), two config values (`globalStorageClass` inline block, `globalAPIConfig` O_DIRECT) and
-//! the grid byte-buffer pool. Statics do not move into a library crate. Instead the drive calls [`env`], and the root
-//! installs an implementation of [`XlStorageEnv`] once at bootstrap ([`set_env`]; the same pattern as `ServerEnv` of
-//! `s3lite-types`).
+//! `globalDriveMonitoring`), two config values (`globalStorageClass` inline block, `globalAPIConfig` O_DIRECT), the
+//! OS call counters (`globalOSMetrics`) and the grid byte-buffer pool. Statics do not move into a library crate:
+//! [`XlStorageHost`] lists exactly what the drive needs, and the composition code hands an implementation to
+//! `newXLStorage` (the drive keeps it as `host`, the OS call wrappers of `os_instrumented` take it as their first
+//! argument).
 //!
 //! Four more methods are *engine hooks*: work that belongs to the erasure layer or to the application services and
-//! that the drive only triggers. [`XlStorageEnv::ns_scanner`] runs the data scanner over the drive (it needs the
-//! lifecycle, replication, object-lock and versioning services), [`XlStorageEnv::walk_dir`] streams a sorted listing
-//! (the metacache walker), [`XlStorageEnv::format_migrate`] upgrades an old `format.json` in place and
-//! [`XlStorageEnv::cleanup_tmp`] clears the temporary area of a drive on start-up.
+//! that the drive only triggers. [`XlStorageHost::ns_scanner`] runs the data scanner over the drive (it needs the
+//! lifecycle, replication, object-lock and versioning services), [`XlStorageHost::walk_dir`] streams a sorted listing
+//! (the metacache walker), [`XlStorageHost::format_migrate`] upgrades an old `format.json` in place and
+//! [`XlStorageHost::cleanup_tmp`] clears the temporary area of a drive on start-up.
 //!
-//! Before an environment is installed (library use, unit tests) every method answers with the value the static has
-//! before the server starts: the default drive timeout, no node name, an empty trace bus, no CI / single-drive / sync
-//! mode, root disk threshold `0`, active monitoring as the `_MINIO_DRIVE_ACTIVE_MONITORING` variable says (on by
-//! default), the default inline block, no O_DIRECT, a plain heap buffer, a throttled scanner, a scanner and a walker
-//! that report "not installed", a `format.json` that is read as it is (no migration) and no temporary-area cleanup.
-//! The environment is installed at most once; later calls are ignored.
-use crate::cmd::xlStorage;
+//! [`DefaultXlStorageHost`] (library use, unit tests) answers with the value the static has before the server starts:
+//! the default drive timeout, no node name, a bus and OS counters of its own, no CI / single-drive / sync mode, root
+//! disk threshold `0`, active monitoring as the `_MINIO_DRIVE_ACTIVE_MONITORING` variable says (on by default), the
+//! default inline block, no O_DIRECT, a plain heap buffer, a throttled scanner, a scanner and a walker that report
+//! "not installed", a `format.json` that is read as it is (no migration) and no temporary-area cleanup.
+use crate::cmd::{osMetrics, xlStorage};
 use crate::prelude::*;
-use once_cell::sync::{Lazy, OnceCell};
 use s3lite_config::internal::config::{drive, storageclass};
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::pubsub::{self, PubSub};
@@ -49,9 +48,10 @@ pub struct NsScanRequest {
 /// The sink a directory walk streams its entries to (`WalkDirWriter`).
 pub type WalkDirWriter = Box<dyn tokio::io::AsyncWrite + Unpin + Send>;
 
-/// What the local drive needs from the running server. Every method has the pre-start default documented in the module.
+/// What the local drive needs from the running server. The methods with a body have the pre-start default documented
+/// in the module; the trace bus and the OS counters are state, so the implementation owns them.
 #[async_trait::async_trait]
-pub trait XlStorageEnv: Send + Sync + 'static {
+pub trait XlStorageHost: Send + Sync + 'static {
     /// `globalDriveConfig.GetMaxTimeout()`: the per-call drive operation timeout.
     fn drive_max_timeout(&self) -> Duration {
         drive::Config::default().GetMaxTimeout()
@@ -61,10 +61,9 @@ pub trait XlStorageEnv: Send + Sync + 'static {
         String::new()
     }
     /// `globalTrace`: the trace bus drive and OS calls publish to.
-    fn trace(&self) -> TraceBus {
-        static BUS: Lazy<TraceBus> = Lazy::new(|| pubsub::New::<madmin::TraceInfo, madmin::TraceType>(8));
-        BUS.clone()
-    }
+    fn trace(&self) -> TraceBus;
+    /// `globalOSMetrics`: the counters of the OS calls of every drive of the node.
+    fn os_metrics(&self) -> &osMetrics;
     /// `globalIsTesting`: running inside a test.
     fn is_testing(&self) -> bool {
         false
@@ -125,21 +124,30 @@ pub trait XlStorageEnv: Send + Sync + 'static {
     fn cleanup_tmp(&self, _disk_path: &str) {}
 }
 
-struct PreStartEnv;
-impl XlStorageEnv for PreStartEnv {}
-
-static ENV: OnceCell<&'static dyn XlStorageEnv> = OnceCell::new();
-static PRE_START: PreStartEnv = PreStartEnv;
-
-/// Installs the server environment; returns false (and keeps the first one) when one is already installed.
-pub fn set_env(env: &'static dyn XlStorageEnv) -> bool {
-    ENV.set(env).is_ok()
+/// The host of library use and tests: the pre-start defaults, with a trace bus and OS counters of its own.
+pub struct DefaultXlStorageHost {
+    trace: TraceBus,
+    os_metrics: osMetrics,
 }
 
-/// The installed environment, or the pre-start defaults.
-pub fn env() -> &'static dyn XlStorageEnv {
-    match ENV.get() {
-        Some(e) => *e,
-        None => &PRE_START,
+impl DefaultXlStorageHost {
+    pub fn new() -> Self {
+        Self { trace: pubsub::New::<madmin::TraceInfo, madmin::TraceType>(8), os_metrics: osMetrics::default() }
+    }
+}
+
+impl Default for DefaultXlStorageHost {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl XlStorageHost for DefaultXlStorageHost {
+    fn trace(&self) -> TraceBus {
+        self.trace.clone()
+    }
+
+    fn os_metrics(&self) -> &osMetrics {
+        &self.os_metrics
     }
 }

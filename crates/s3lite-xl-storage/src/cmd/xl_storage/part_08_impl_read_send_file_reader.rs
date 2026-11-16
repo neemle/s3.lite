@@ -49,12 +49,12 @@ impl xlStorage {
         let filePath = pathJoin(&[&volumeDir, path]);
         checkPathLength(&filePath)?;
 
-        let mut file = match OpenFile(&filePath, readMode, FileMode(0o666)) {
+        let mut file = match OpenFile(&*s.host, &filePath, readMode, FileMode(0o666)) {
             Ok(f) => f,
             Err(err) => {
                 if osIsNotExist(&err) {
                     if !skipAccessChecks(volume) {
-                        if let Err(err) = Access(&volumeDir) {
+                        if let Err(err) = Access(&*s.host, &volumeDir) {
                             if osIsNotExist(&err) {
                                 return Err(StorageError::VolumeNotFound.into());
                             }
@@ -109,7 +109,7 @@ impl xlStorage {
 
             if !skipAccessChecks(origvolume) {
                 // Stat a volume entry.
-                if let Err(err) = Access(&origvolumeDir) {
+                if let Err(err) = Access(&*s.host, &origvolumeDir) {
                     return Err(convertAccessError(err, StorageError::VolumeAccessDenied.into()));
                 }
             }
@@ -127,7 +127,7 @@ impl xlStorage {
             if volume == sysMetaTmpBucket {
                 // only cleanup parent path if the
                 // parent volume name is sysMetaTmpBucket
-                let _ = removeAll(&parentFilePath);
+                let _ = removeAll(&*s.host, &parentFilePath);
             }
         }
         err
@@ -144,10 +144,10 @@ impl xlStorage {
             skipParent = s.drivePath.clone();
         }
 
-        let odirectEnabled = env().odirect_enabled() && s.oDirect && fileSize > 0;
+        let odirectEnabled = s.host.odirect_enabled() && s.oDirect && fileSize > 0;
 
         // Create top level directories if they don't exist, then open the file.
-        let mut w = match openFileAll(filePath, flags, odirectEnabled, &skipParent) {
+        let mut w = match openFileAll(&*s.host, filePath, flags, odirectEnabled, &skipParent) {
             Ok(w) => w,
             Err(err) => return Err(osErrToFileErr(Some(err)).unwrap()),
         };
@@ -184,7 +184,7 @@ impl xlStorage {
             }
 
             // Only interested in flushing the size_t not mtime/atime
-            if let Err(err) = Fdatasync(&w, filePath) {
+            if let Err(err) = Fdatasync(&*s.host, &w, filePath) {
                 return Err(err);
             }
 
@@ -225,11 +225,11 @@ impl xlStorage {
         let err: Result<()> = (|| {
             s.writeAllInternal(ctx, &tmpFilePath, b, sync, &tmpVolumeDir)?;
 
-            renameAll(&tmpFilePath, &filePath, &volumeDir)
+            renameAll(&*s.host, &tmpFilePath, &filePath, &volumeDir)
         })();
         // defer func() { if err != nil { Remove(tmpFilePath) } }()
         if err.is_err() {
-            let _ = Remove(&tmpFilePath);
+            let _ = Remove(&*s.host, &tmpFilePath);
         }
         err
     }
@@ -307,7 +307,7 @@ impl xlStorage {
 
         if !skipAccessChecks(volume) {
             // Stat a volume entry.
-            if let Err(err) = Access(&volumeDir) {
+            if let Err(err) = Access(&*s.host, &volumeDir) {
                 return Err(convertAccessError(err, StorageError::VolumeAccessDenied.into()));
             }
         }
@@ -332,13 +332,13 @@ impl xlStorage {
         let mut resp: i32 = 0;
         let partPath = pathJoin(&[path, dataDir, &format!("part.{}", partNum)]);
         let filePath = pathJoin(&[volumeDir, &partPath]);
-        let st = match Lstat(&filePath) {
+        let st = match Lstat(&*s.host, &filePath) {
             Ok(st) => st,
             Err(err) => {
                 if osIsNotExist(&err) {
                     if !skipAccessCheck {
                         // Stat a volume entry.
-                        if let Err(verr) = Access(volumeDir) {
+                        if let Err(verr) = Access(&*s.host, volumeDir) {
                             if osIsNotExist(&verr) {
                                 resp = checkPartVolumeNotFound;
                             }

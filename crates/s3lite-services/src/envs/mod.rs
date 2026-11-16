@@ -1,18 +1,16 @@
-//! Installers of the environments (`*Env` traits) of the lower crates `s3lite-types`, `s3lite-metacache` and
-//! `s3lite-xl-storage` (the `s3lite-erasure` and `s3lite-rpc-client` hosts are passed to the engine and the clients
-//! through `ObjectLayerDeps` and the client constructors). They read the process-wide statics (`globalXxx`) and call
+//! Installers of the environments (`*Env` traits) of the lower crates `s3lite-types` and `s3lite-metacache` (the
+//! `s3lite-erasure`, `s3lite-rpc-client` and `s3lite-xl-storage` hosts are passed to the engine, the clients and the
+//! drives through `ObjectLayerDeps` and the constructors). They read the process-wide statics (`globalXxx`) and call
 //! the services back, so they live next to the statics; the root composition calls [`install_lower_envs`] once from
 //! `bootstrap::init_all` (the old `bootstrap::<name>_env` paths stay as facades).
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 pub mod types_env;
 pub mod metacache_env;
-pub mod xl_storage_env;
 
-/// Installs the three environments of the lower crates (first install of each wins).
+/// Installs the two environments of the lower crates (first install of each wins).
 pub fn install_lower_envs() {
     types_env::install_server_env();
     metacache_env::install_metacache_env();
-    xl_storage_env::install_xl_storage_env();
 }
 
 /// The names of the lower crates' `cmd` namespaces that the installers (and the services they call) use.

@@ -20,20 +20,20 @@ use super::*;
 impl xlStorage {
 
     // WalkDir streams a sorted listing of a directory of this drive to `wr`. The walker (metacache entries, writer and
-    // stream format) is the engine's, `XlStorageEnv::walk_dir`.
+    // stream format) is the engine's, `XlStorageHost::walk_dir`.
     pub async fn WalkDir(&self, ctx: &Ctx, opts: WalkDirOptions, wr: WalkDirWriter) -> Result<()> {
-        env().walk_dir(self, ctx, opts, wr).await
+        self.host.walk_dir(self, ctx, opts, wr).await
     }
 
     // NSScanner runs the data scanner over this drive. The scan itself needs the lifecycle, replication, object-lock and
-    // versioning services of the server, so it is the engine's hook (`XlStorageEnv::ns_scanner`); the drive only keeps the
+    // versioning services of the server, so it is the engine's hook (`XlStorageHost::ns_scanner`); the drive only keeps the
     // "scanning" count that `DiskInfo` reports.
     pub async fn NSScanner(self: &Arc<Self>, ctx: &Ctx, cache: dataUsageCache, updates: Option<mpsc::Sender<dataUsageEntry>>, scanMode: madmin::HealScanMode, weSleep: Arc<dyn Fn() -> bool + Send + Sync>) -> Result<dataUsageCache> {
         self.scanning.fetch_add(1, Ordering::SeqCst);
         let _scanningGuard = scopeguard::guard((), |_| {
             self.scanning.fetch_add(-1, Ordering::SeqCst);
         });
-        env().ns_scanner(self, ctx, NsScanRequest { cache, updates, scanMode, weSleep }).await
+        self.host.ns_scanner(self, ctx, NsScanRequest { cache, updates, scanMode, weSleep }).await
     }
 
     pub fn getDeleteAttribute(&self) -> u64 {

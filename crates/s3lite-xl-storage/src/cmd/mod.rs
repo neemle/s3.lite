@@ -19,7 +19,7 @@ use s3lite_kernel::domain::kernel::objnames::*;
 use s3lite_kernel::domain::kernel::pathjoin::pathJoin;
 use s3lite_kernel::domain::kernel::global_context::GlobalContext;
 use s3lite_sysio::fsmode::FileMode;
-use crate::env::{env, NsScanRequest, WalkDirWriter};
+use crate::host::{NsScanRequest, WalkDirWriter, XlStorageHost};
 use s3lite_types::reloc::erasure::WalkDirOptions;
 use crate::format_identity::*;
 use crate::support::*;

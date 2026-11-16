@@ -14,6 +14,7 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use s3lite_erasure::env::{DefaultEngineHost, EngineHost};
 use s3lite_rpc_client::{DefaultRpcClientHost, RpcClientHost};
+use s3lite_xl_storage::host::{DefaultXlStorageHost, XlStorageHost};
 use std::time::Duration;
 
 /// The shared handles of one object layer. Cloning shares them (every field is an `Arc`).
@@ -44,17 +45,20 @@ pub struct ObjectLayerDeps {
     pub grid: &'static arc_swap::ArcSwapOption<grid::Manager>,
     /// Lock acquisition timeout of the leader lock (`sharedLockTimeout`).
     pub shared_lock_timeout: Arc<dynamicTimeout>,
+    /// What the local drives and the OS helpers of the engine read from the server (`XlStorageHost`).
+    pub xl: Arc<dyn XlStorageHost>,
 }
 
 /// The engine host of the running server: reads the live drive config and calls the storage adapters and the heal
 /// service (the engine cannot link them).
 pub struct RootEngineHost {
     rpc: Arc<dyn RpcClientHost>,
+    xl: Arc<dyn XlStorageHost>,
 }
 
 impl RootEngineHost {
     pub fn new() -> Self {
-        Self { rpc: rootRpcHost() }
+        Self { rpc: rootRpcHost(), xl: rootXlStorageHost() }
     }
 }
 
@@ -65,7 +69,7 @@ impl EngineHost for RootEngineHost {
     }
 
     fn rename_all(&self, src: &str, dst: &str, base_dir: &str) -> Result<()> {
-        renameAll(src, dst, base_dir)
+        renameAll(&*self.xl, src, dst, base_dir)
     }
 
     async fn save_healing_tracker(&self, ctx: &Ctx, tracker: &mut healingTracker) -> Result<()> {
@@ -73,7 +77,7 @@ impl EngineHost for RootEngineHost {
     }
 
     fn new_storage_api(&self, endpoint: Endpoint, opts: storageOpts) -> Result<Arc<dyn StorageAPI>> {
-        newStorageAPIImpl(endpoint, opts, self.rpc.clone())
+        newStorageAPIImpl(endpoint, opts, self.rpc.clone(), self.xl.clone())
     }
 }
 
@@ -143,6 +147,7 @@ impl ObjectLayerDeps {
             lock_server: &app().infra.lock_server,
             grid: &app().infra.grid,
             shared_lock_timeout: app().infra.shared_lock_timeout.clone(),
+            xl: rootXlStorageHost(),
         })
     }
 
@@ -163,6 +168,7 @@ impl ObjectLayerDeps {
             lock_server: Box::leak(Box::new(Svc::new())),
             grid: Box::leak(Box::new(arc_swap::ArcSwapOption::const_empty())),
             shared_lock_timeout: newSharedLockTimeout(),
+            xl: Arc::new(DefaultXlStorageHost::new()),
         })
     }
 }

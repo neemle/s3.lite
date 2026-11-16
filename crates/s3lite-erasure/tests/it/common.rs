@@ -1,28 +1,38 @@
-//! Fixtures: environments (installed once per test binary) and drives on unique temporary directories.
+//! Fixtures: the drive host and drives on unique temporary directories.
 #![allow(dead_code, unused_imports)]
 use s3lite_ctx::Ctx;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_types::cmd::{Endpoint, NewEndpoint};
 use s3lite_xl_storage::cmd::{newXLStorage, newXLStorageDiskIDCheck, xlStorage, xlStorageDiskIDCheck};
-use s3lite_xl_storage::env::{set_env, XlStorageEnv};
+use s3lite_xl_storage::cmd::osMetrics;
+use s3lite_xl_storage::host::{DefaultXlStorageHost, TraceBus, XlStorageHost};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
-/// The drive environment: CI mode, so the temporary directory may sit on the root disk.
-struct DriveEnv;
-impl XlStorageEnv for DriveEnv {
+/// The drive host: CI mode, so the temporary directory may sit on the root disk.
+struct DriveHost(DefaultXlStorageHost);
+impl XlStorageHost for DriveHost {
     fn is_cicd(&self) -> bool {
         true
     }
+    fn trace(&self) -> TraceBus {
+        self.0.trace()
+    }
+    fn os_metrics(&self) -> &osMetrics {
+        self.0.os_metrics()
+    }
 }
-static DRIVE_ENV: DriveEnv = DriveEnv;
 
-/// Installs the drive environment (idempotent).
+/// The host every drive of the tests is opened with.
+pub fn drive_host() -> Arc<dyn XlStorageHost> {
+    Arc::new(DriveHost(DefaultXlStorageHost::new()))
+}
+
+/// One-time setup of the test binary (idempotent).
 pub fn init() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
-        set_env(&DRIVE_ENV);
         // the root registers the typed errors at bootstrap; without it a copied error degrades to its message
         s3lite_types::cmd::registerErrorCloners();
     });
@@ -80,7 +90,7 @@ pub fn endpoint(dir: &Path, pool: i64, set: i64, disk: i64) -> Endpoint {
 pub fn open_drive(tag: &str, disk: i64) -> Drive {
     init();
     let dir = unique_dir(tag);
-    let xl = newXLStorage(endpoint(&dir, 0, 0, disk), false).expect("newXLStorage");
+    let xl = newXLStorage(endpoint(&dir, 0, 0, disk), false, drive_host()).expect("newXLStorage");
     Drive {
         dir,
         disk: newXLStorageDiskIDCheck(xl, false),

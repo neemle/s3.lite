@@ -87,7 +87,7 @@ pub fn getModTime(path: &str) -> Result<Timestamp> {
 
     // Version is s3.lite non-standard, we will use s3.lite binary's
     // ModTime as release time.
-    let fi = match Stat(&absPath) {
+    let fi = match Stat(&RootXlStorageHost, &absPath) {
         Ok(fi) => fi,
         Err(err) => return Err(anyhow!("Unable to get ModTime of {}. {}", absPath, err)),
     };

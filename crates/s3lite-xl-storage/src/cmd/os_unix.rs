@@ -7,13 +7,14 @@ use crate::vendor::errors; // Go stdlib errors: Is
 use s3lite_sysio::fsops::oflag;
 use crate::vendor::syscall;
 use crate::internal::bpool;
+use crate::host::XlStorageHost;
 
 // errno of the last failed libc call, as a Go syscall.Errno-like error.
 fn lastErrno() -> Error {
     anyhow::Error::from(std::io::Error::last_os_error())
 }
 
-pub fn access(name: &str) -> Result<()> {
+pub fn access(_host: &dyn XlStorageHost, name: &str) -> Result<()> {
     // unix.Access(name, unix.F_OK)
     let cname = std::ffi::CString::new(name).map_err(|e| anyhow!("{}", e))?;
     let rc = unsafe { libc::access(cname.as_ptr(), libc::F_OK) };
@@ -24,10 +25,10 @@ pub fn access(name: &str) -> Result<()> {
 }
 
 // openFileWithFD return 'fd' based file descriptor
-pub fn openFileWithFD(name: &str, flag: i32, perm: FileMode) -> Result<i32> {
+pub fn openFileWithFD(host: &dyn XlStorageHost, name: &str, flag: i32, perm: FileMode) -> Result<i32> {
     // NOTE: Go's `defer updateOSMetrics(..)(err)` evaluates err at the defer statement (nil).
     let metric = if flag & writeMode == writeMode { osMetricOpenFileWFd } else { osMetricOpenFileRFd };
-    let _defer = scopeguard::guard(updateOSMetrics(metric, &[name]), |f: Box<dyn FnOnce(Option<&Error>) + Send>| f(None));
+    let _defer = scopeguard::guard(updateOSMetrics(host, metric, &[name]), |f: OsCallDone| f(None));
     let cname = std::ffi::CString::new(name).map_err(|e| anyhow!("{}", e))?;
     let fd = unsafe { libc::open(cname.as_ptr(), flag | libc::O_CLOEXEC, perm.0 as libc::c_uint) };
     if fd < 0 {
@@ -46,7 +47,7 @@ pub fn openFileWithFD(name: &str, flag: i32, perm: FileMode) -> Result<i32> {
 // directories that MkdirAll creates.
 // If path is already a directory, MkdirAll does nothing
 // and returns nil.
-pub fn osMkdirAll(dirPath: &str, perm: FileMode, baseDir: &str) -> Result<()> {
+pub fn osMkdirAll(host: &dyn XlStorageHost, dirPath: &str, perm: FileMode, baseDir: &str) -> Result<()> {
     if baseDir != "" {
         if baseDir.starts_with(dirPath) {
             return Ok(());
@@ -69,11 +70,11 @@ pub fn osMkdirAll(dirPath: &str, perm: FileMode, baseDir: &str) -> Result<()> {
 
     if j > 1 {
         // Create parent.
-        osMkdirAll(&dirPath[..j - 1], perm.clone(), baseDir)?;
+        osMkdirAll(host, &dirPath[..j - 1], perm.clone(), baseDir)?;
     }
 
     // Parent now exists; invoke Mkdir and use its result.
-    if let Err(err) = Mkdir(dirPath, perm) {
+    if let Err(err) = Mkdir(host, dirPath, perm) {
         if osIsExist(&err) {
             return Ok(());
         }
@@ -153,8 +154,8 @@ pub fn parseDirEnt(buf: &[u8]) -> Result<(usize, Vec<u8>, FileMode)> {
 // readDirFn applies the fn() function on each entries at dirPath, doesn't recurse into
 // the directory itself, if the dirPath doesn't exist this function doesn't return
 // an error.
-pub fn readDirFn(dirPath: &str, mut f: impl FnMut(String, FileMode) -> Result<()>) -> Result<()> {
-    let mut fd = match openFileWithFD(dirPath, readMode, FileMode(0o666)) {
+pub fn readDirFn(host: &dyn XlStorageHost, dirPath: &str, mut f: impl FnMut(String, FileMode) -> Result<()>) -> Result<()> {
+    let mut fd = match openFileWithFD(host, dirPath, readMode, FileMode(0o666)) {
         Ok(fd) => fd,
         Err(err) => {
             // A directory that does not exist is an empty listing (the error is mapped once: a copy of the error would
@@ -170,7 +171,7 @@ pub fn readDirFn(dirPath: &str, mut f: impl FnMut(String, FileMode) -> Result<()
             // There may be permission error when dirPath
             // is at the root of the disk mount that may
             // not have the permissions to avoid 'noatime'
-            match openFileWithFD(dirPath, oflag::RDONLY, FileMode(0o666)) {
+            match openFileWithFD(host, dirPath, oflag::RDONLY, FileMode(0o666)) {
                 Ok(fd) => fd,
                 Err(err) => {
                     let mapped = osErrToFileErr(err).unwrap();
@@ -195,7 +196,7 @@ pub fn readDirFn(dirPath: &str, mut f: impl FnMut(String, FileMode) -> Result<()
     loop {
         if boff as isize >= nbuf {
             boff = 0;
-            let stop = globalOSMetrics.time(osMetricReadDirent);
+            let stop = host.os_metrics().time(osMetricReadDirent);
             let r = syscall::ReadDirent(fd, &mut buf[..]);
             stop();
             match r {
@@ -227,7 +228,7 @@ pub fn readDirFn(dirPath: &str, mut f: impl FnMut(String, FileMode) -> Result<()
         // support Dirent.Type and have DT_UNKNOWN (0) there
         // instead.
         if typ == unexpectedFileMode || typ.0 & FileMode::SYMLINK.0 == FileMode::SYMLINK.0 {
-            let fi = match Stat(&pathJoin(&[dirPath, &String::from_utf8_lossy(&name)])) {
+            let fi = match Stat(host, &pathJoin(&[dirPath, &String::from_utf8_lossy(&name)])) {
                 Ok(fi) => fi,
                 Err(err) => {
                     // It got deleted in the meantime, not found
@@ -260,9 +261,9 @@ pub fn readDirFn(dirPath: &str, mut f: impl FnMut(String, FileMode) -> Result<()
 
 // Return count entries at the directory dirPath and all entries
 // if count is set to -1
-pub fn readDirWithOpts(dirPath: &str, opts: readDirOpts) -> Result<Vec<String>> {
+pub fn readDirWithOpts(host: &dyn XlStorageHost, dirPath: &str, opts: readDirOpts) -> Result<Vec<String>> {
     let mut entries: Vec<String> = Vec::new();
-    let fd = match openFileWithFD(dirPath, readMode, FileMode(0o666)) {
+    let fd = match openFileWithFD(host, dirPath, readMode, FileMode(0o666)) {
         Ok(fd) => fd,
         Err(err) => {
             if !osIsPermission(&err) {
@@ -271,7 +272,7 @@ pub fn readDirWithOpts(dirPath: &str, opts: readDirOpts) -> Result<Vec<String>> 
             // There may be permission error when dirPath
             // is at the root of the disk mount that may
             // not have the permissions to avoid 'noatime'
-            match openFileWithFD(dirPath, oflag::RDONLY, FileMode(0o666)) {
+            match openFileWithFD(host, dirPath, oflag::RDONLY, FileMode(0o666)) {
                 Ok(fd) => fd,
                 Err(err) => {
                     return Err(osErrToFileErr(err).unwrap());
@@ -297,7 +298,7 @@ pub fn readDirWithOpts(dirPath: &str, opts: readDirOpts) -> Result<Vec<String>> 
     while count != 0 {
         if boff as isize >= nbuf {
             boff = 0;
-            let stop = globalOSMetrics.time(osMetricReadDirent);
+            let stop = host.os_metrics().time(osMetricReadDirent);
             let r = syscall::ReadDirent(fd, &mut buf[..]);
             stop();
             match r {
@@ -325,7 +326,7 @@ pub fn readDirWithOpts(dirPath: &str, opts: readDirOpts) -> Result<Vec<String>> 
         // support Dirent.Type and have DT_UNKNOWN (0) there
         // instead.
         if typ == unexpectedFileMode || typ.0 & FileMode::SYMLINK.0 == FileMode::SYMLINK.0 {
-            let fi = match Stat(&pathJoin(&[dirPath, &String::from_utf8_lossy(&name)])) {
+            let fi = match Stat(host, &pathJoin(&[dirPath, &String::from_utf8_lossy(&name)])) {
                 Ok(fi) => fi,
                 Err(err) => {
                     // It got deleted in the meantime, not found
@@ -364,8 +365,8 @@ pub fn readDirWithOpts(dirPath: &str, opts: readDirOpts) -> Result<Vec<String>> 
     Ok(entries)
 }
 
-pub fn globalSync() {
-    let _defer = scopeguard::guard(globalOSMetrics.time(osMetricSync), |f| f());
+pub fn globalSync(host: &dyn XlStorageHost) {
+    let _defer = scopeguard::guard(host.os_metrics().time(osMetricSync), |f| f());
     unsafe {
         libc::sync();
     }

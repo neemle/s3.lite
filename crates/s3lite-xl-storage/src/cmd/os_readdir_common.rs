@@ -2,6 +2,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
+use crate::host::XlStorageHost;
 
 // Options for readDir function call
 #[derive(Clone, Default, Debug)]
@@ -13,11 +14,11 @@ pub struct readDirOpts {
 }
 
 // Return all the entries at the directory dirPath.
-pub fn readDir(dirPath: &str) -> Result<Vec<String>> {
-    readDirWithOpts(dirPath, readDirOpts { count: -1, ..Default::default() })
+pub fn readDir(host: &dyn XlStorageHost, dirPath: &str) -> Result<Vec<String>> {
+    readDirWithOpts(host, dirPath, readDirOpts { count: -1, ..Default::default() })
 }
 
 // Return up to count entries at the directory dirPath.
-pub fn readDirN(dirPath: &str, count: isize) -> Result<Vec<String>> {
-    readDirWithOpts(dirPath, readDirOpts { count, ..Default::default() })
+pub fn readDirN(host: &dyn XlStorageHost, dirPath: &str, count: isize) -> Result<Vec<String>> {
+    readDirWithOpts(host, dirPath, readDirOpts { count, ..Default::default() })
 }

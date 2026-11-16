@@ -2,20 +2,21 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
+use crate::host::XlStorageHost;
 use s3lite_sysio::fsops::oflag;
 use crate::domain::kernel::pathx;
 
 // Wrapper functions to os.RemoveAll, which calls reliableRemoveAll
 // this is to ensure that if there is a racy parent directory
 // create in between we can simply retry the operation.
-pub fn removeAll(dirPath: &str) -> Result<()> {
+pub fn removeAll(host: &dyn XlStorageHost, dirPath: &str) -> Result<()> {
     if dirPath == "" {
         return Err(anyhow::Error::new(RequestError::InvalidArgument));
     }
 
     checkPathLength(dirPath)?;
 
-    if let Err(err) = reliableRemoveAll(dirPath) {
+    if let Err(err) = reliableRemoveAll(host, dirPath) {
         if isSysErrNotDir(&err) {
             // File path cannot be verified since one of
             // the parents is a file.
@@ -34,12 +35,12 @@ pub fn removeAll(dirPath: &str) -> Result<()> {
 
 // Reliably retries os.RemoveAll if for some reason os.RemoveAll returns
 // syscall.ENOTEMPTY (children has files).
-pub fn reliableRemoveAll(dirPath: &str) -> Result<()> {
+pub fn reliableRemoveAll(host: &dyn XlStorageHost, dirPath: &str) -> Result<()> {
     let mut i = 0;
     let mut err: Result<()>;
     loop {
         // Removes all the directories and files.
-        err = RemoveAll(dirPath);
+        err = RemoveAll(host, dirPath);
         if let Err(e) = &err {
             // Retry only for the first retryable error.
             if isSysErrNotEmpty(e) && i == 0 {
@@ -55,14 +56,14 @@ pub fn reliableRemoveAll(dirPath: &str) -> Result<()> {
 // Wrapper functions to os.MkdirAll, which calls reliableMkdirAll
 // this is to ensure that if there is a racy parent directory
 // delete in between we can simply retry the operation.
-pub fn mkdirAll(dirPath: &str, mode: FileMode, baseDir: &str) -> Result<()> {
+pub fn mkdirAll(host: &dyn XlStorageHost, dirPath: &str, mode: FileMode, baseDir: &str) -> Result<()> {
     if dirPath == "" {
         return Err(anyhow::Error::new(RequestError::InvalidArgument));
     }
 
     checkPathLength(dirPath)?;
 
-    mkdirAllErr(reliableMkdirAll(dirPath, mode, baseDir))
+    mkdirAllErr(reliableMkdirAll(host, dirPath, mode, baseDir))
 }
 
 // mkdirAllErr converts an error of reliableMkdirAll into the error that
@@ -92,14 +93,14 @@ pub fn mkdirAllErr(err: Result<()>) -> Result<()> {
 // retriesAgainstCleanup; then it creates them again. An error of the
 // directory creation is the error of mkdirAll, an error of the open is the
 // error of the OS call.
-pub fn openFileAll(filePath: &str, flags: i32, direct: bool, baseDir: &str) -> Result<std::fs::File> {
+pub fn openFileAll(host: &dyn XlStorageHost, filePath: &str, flags: i32, direct: bool, baseDir: &str) -> Result<std::fs::File> {
     let parentDir = pathx::dir(filePath);
     checkPathLength(&parentDir)?;
     let mut retries = retriesAgainstCleanup(filePath, baseDir);
     loop {
         // Create top level directories if they don't exist.
         // with mode 0777 mkdir honors system umask.
-        if let Err(err) = reliableMkdirAll(&parentDir, FileMode(0o777), baseDir) {
+        if let Err(err) = reliableMkdirAll(host, &parentDir, FileMode(0o777), baseDir) {
             if retries > 0 && osIsNotExist(&err) {
                 retries -= 1;
                 continue;
@@ -108,9 +109,9 @@ pub fn openFileAll(filePath: &str, flags: i32, direct: bool, baseDir: &str) -> R
         }
         let r: Result<std::fs::File>;
         if direct {
-            r = OpenFileDirectIO(filePath, flags, FileMode(0o666));
+            r = OpenFileDirectIO(host, filePath, flags, FileMode(0o666));
         } else {
-            r = OpenFile(filePath, flags, FileMode(0o666));
+            r = OpenFile(host, filePath, flags, FileMode(0o666));
         }
         if let Err(err) = &r {
             if retries > 0 && osIsNotExist(err) && flags & oflag::CREATE != 0 {
@@ -124,13 +125,13 @@ pub fn openFileAll(filePath: &str, flags: i32, direct: bool, baseDir: &str) -> R
 
 // Reliably retries os.MkdirAll if for some reason os.MkdirAll returns
 // syscall.ENOENT (parent does not exist).
-pub fn reliableMkdirAll(dirPath: &str, mode: FileMode, baseDir: &str) -> Result<()> {
+pub fn reliableMkdirAll(host: &dyn XlStorageHost, dirPath: &str, mode: FileMode, baseDir: &str) -> Result<()> {
     let mut baseDir = baseDir.to_string();
     let mut i = 0;
     let mut err: Result<()>;
     loop {
         // Creates all the parent directories, with mode 0777 mkdir honors system umask.
-        err = osMkdirAll(dirPath, mode.clone(), &baseDir);
+        err = osMkdirAll(host, dirPath, mode.clone(), &baseDir);
         if let Err(e) = &err {
             // Retry only for the first retryable error.
             if osIsNotExist(e) && i == 0 {
@@ -157,7 +158,7 @@ pub fn reliableMkdirAll(dirPath: &str, mode: FileMode, baseDir: &str) -> Result<
 // and reliableRenameAll. This is to ensure that if there is a
 // racy parent directory delete in between we can simply retry
 // the operation.
-pub fn renameAll(srcFilePath: &str, dstFilePath: &str, baseDir: &str) -> Result<()> {
+pub fn renameAll(host: &dyn XlStorageHost, srcFilePath: &str, dstFilePath: &str, baseDir: &str) -> Result<()> {
     if srcFilePath == "" || dstFilePath == "" {
         return Err(anyhow::Error::new(RequestError::InvalidArgument));
     }
@@ -165,7 +166,7 @@ pub fn renameAll(srcFilePath: &str, dstFilePath: &str, baseDir: &str) -> Result<
     checkPathLength(srcFilePath)?;
     checkPathLength(dstFilePath)?;
 
-    renameAllErr(reliableRename(srcFilePath, dstFilePath, baseDir), srcFilePath, dstFilePath)
+    renameAllErr(reliableRename(host, srcFilePath, dstFilePath, baseDir), srcFilePath, dstFilePath)
 }
 
 // renameAllErr converts an error of reliableRename into the error that
@@ -223,13 +224,13 @@ pub fn retriesAgainstCleanup(filePath: &str, baseDir: &str) -> isize {
 // is still in place, see retriesAgainstCleanup. The decision uses the error
 // of the attempt itself, since another write can recreate the directories
 // in between.
-pub fn reliableRename(srcFilePath: &str, dstFilePath: &str, baseDir: &str) -> Result<()> {
+pub fn reliableRename(host: &dyn XlStorageHost, srcFilePath: &str, dstFilePath: &str, baseDir: &str) -> Result<()> {
     let mut retries = retriesAgainstCleanup(dstFilePath, baseDir);
     loop {
-        let mut err = reliableMkdirAll(&pathx::dir(dstFilePath), FileMode(0o777), baseDir);
+        let mut err = reliableMkdirAll(host, &pathx::dir(dstFilePath), FileMode(0o777), baseDir);
         if err.is_ok() {
             // After a successful parent directory create attempt a rename.
-            err = Rename(srcFilePath, dstFilePath);
+            err = Rename(host, srcFilePath, dstFilePath);
         }
         match &err {
             Ok(()) => return err,
@@ -239,7 +240,7 @@ pub fn reliableRename(srcFilePath: &str, dstFilePath: &str, baseDir: &str) -> Re
                 }
             }
         }
-        if let Err(serr) = Lstat(&pathx::clean(srcFilePath)) {
+        if let Err(serr) = Lstat(host, &pathx::clean(srcFilePath)) {
             // The source is gone: a late call, which the caller cleans up.
             return err;
         }

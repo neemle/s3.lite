@@ -33,7 +33,7 @@ impl xlStorageDiskIDCheck {
         let p = self;
         let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricDelete, &[volume, path]).await?;
 
-        let w = xioutil::NewDeadlineWorker(env().drive_max_timeout());
+        let w = xioutil::NewDeadlineWorker(p.storage.host.drive_max_timeout());
         let storage = p.storage.clone();
         let (volume, path) = (volume.to_string(), path.to_string());
         let r = workerRun(&ctx, w, move |ctx| async move { storage.Delete(&ctx, &volume, &path, deleteOpts).await }).await;
@@ -117,7 +117,7 @@ impl xlStorageDiskIDCheck {
         let p = self;
         let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricWriteAll, &[volume, path]).await?;
 
-        let w = xioutil::NewDeadlineWorker(env().drive_max_timeout());
+        let w = xioutil::NewDeadlineWorker(p.storage.host.drive_max_timeout());
         let storage = p.storage.clone();
         let (volume_, path_, b_) = (volume.to_string(), path.to_string(), b.to_vec());
         let r = workerRun(&ctx, w, move |ctx| async move { storage.WriteAll(&ctx, &volume_, &path_, b_).await }).await;
@@ -130,7 +130,7 @@ impl xlStorageDiskIDCheck {
         let p = self;
         let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricDeleteVersion, &[volume, path]).await?;
 
-        let w = xioutil::NewDeadlineWorker(env().drive_max_timeout());
+        let w = xioutil::NewDeadlineWorker(p.storage.host.drive_max_timeout());
         let storage = p.storage.clone();
         let (volume_, path_) = (volume.to_string(), path.to_string());
         let fiDeleted = fi.Deleted;
@@ -157,7 +157,7 @@ impl xlStorageDiskIDCheck {
         let p = self;
         let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricUpdateMetadata, &[volume, path]).await?;
 
-        let w = xioutil::NewDeadlineWorker(env().drive_max_timeout());
+        let w = xioutil::NewDeadlineWorker(p.storage.host.drive_max_timeout());
         let storage = p.storage.clone();
         let (volume, path) = (volume.to_string(), path.to_string());
         let r = workerRun(&ctx, w, move |ctx| async move { storage.UpdateMetadata(&ctx, &volume, &path, fi, opts).await }).await;
@@ -170,7 +170,7 @@ impl xlStorageDiskIDCheck {
         let p = self;
         let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricWriteMetadata, &[volume, path]).await?;
 
-        let w = xioutil::NewDeadlineWorker(env().drive_max_timeout());
+        let w = xioutil::NewDeadlineWorker(p.storage.host.drive_max_timeout());
         let storage = p.storage.clone();
         let (origvolume, volume, path) = (origvolume.to_string(), volume.to_string(), path.to_string());
         let r = workerRun(&ctx, w, move |ctx| async move { storage.WriteMetadata(&ctx, &origvolume, &volume, &path, fi).await }).await;
@@ -186,7 +186,7 @@ impl xlStorageDiskIDCheck {
         let storage = p.storage.clone();
         let (origvolume, volume, path, versionID) = (origvolume.to_string(), volume.to_string(), path.to_string(), versionID.to_string());
         let c = ctx.clone();
-        let r = xioutil::WithDeadline::<FileInfo, _, _>(ctx.to_token().clone(), { let t = env().drive_max_timeout(); t }, move |_| async move {
+        let r = xioutil::WithDeadline::<FileInfo, _, _>(ctx.to_token().clone(), { let t = p.storage.host.drive_max_timeout(); t }, move |_| async move {
             storage.ReadVersion(&c, &origvolume, &volume, &path, &versionID, opts).await
         }).await;
         let mut err = errOf(&r);
@@ -201,7 +201,7 @@ impl xlStorageDiskIDCheck {
         let storage = p.storage.clone();
         let (volume, path) = (volume.to_string(), path.to_string());
         let c = ctx.clone();
-        let r = xioutil::WithDeadline::<Vec<u8>, _, _>(ctx.to_token().clone(), { let t = env().drive_max_timeout(); t }, move |_| async move {
+        let r = xioutil::WithDeadline::<Vec<u8>, _, _>(ctx.to_token().clone(), { let t = p.storage.host.drive_max_timeout(); t }, move |_| async move {
             storage.ReadAll(&c, &volume, &path).await
         }).await;
         // defer func() { sz = len(buf); done(int64(sz), &err) }()
@@ -218,7 +218,7 @@ impl xlStorageDiskIDCheck {
         let storage = p.storage.clone();
         let (volume, path) = (volume.to_string(), path.to_string());
         let c = ctx.clone();
-        let r = xioutil::WithDeadline::<RawFileInfo, _, _>(ctx.to_token().clone(), { let t = env().drive_max_timeout(); t }, move |_| async move {
+        let r = xioutil::WithDeadline::<RawFileInfo, _, _>(ctx.to_token().clone(), { let t = p.storage.host.drive_max_timeout(); t }, move |_| async move {
             storage.ReadXL(&c, &volume, &path, readData).await
         }).await;
         // defer func() { done(int64(len(rf.Buf)), &err) }()
@@ -259,7 +259,7 @@ impl xlStorageDiskIDCheck {
         let p = self;
         let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricDeleteAbandonedParts, &[volume, path]).await?;
 
-        let w = xioutil::NewDeadlineWorker(env().drive_max_timeout());
+        let w = xioutil::NewDeadlineWorker(p.storage.host.drive_max_timeout());
         let storage = p.storage.clone();
         let (volume, path) = (volume.to_string(), path.to_string());
         let r = workerRun(&ctx, w, move |ctx| async move { storage.CleanAbandonedData(&ctx, &volume, &path).await }).await;
@@ -269,11 +269,11 @@ impl xlStorageDiskIDCheck {
     }
 }
 
-pub fn storageTrace(s: storageMetric, startTime: std::time::SystemTime, duration: Duration, path: &str, size: i64, err: &str, custom: HashMap<String, String>) -> madmin::TraceInfo {
+pub fn storageTrace(nodeName: String, s: storageMetric, startTime: std::time::SystemTime, duration: Duration, path: &str, size: i64, err: &str, custom: HashMap<String, String>) -> madmin::TraceInfo {
     madmin::TraceInfo {
         TraceType: madmin::TraceStorage,
         Time: startTime.into(),
-        NodeName: env().local_node_name(),
+        NodeName: nodeName,
         FuncName: "storage.".to_string() + &storageMetric_String(s as i64),
         Duration: duration,
         Bytes: size,
@@ -290,7 +290,7 @@ impl xlStorageDiskIDCheck {
         let p = self;
         let startTime = std::time::SystemTime::now();
         let startInstant = std::time::Instant::now();
-        let trace = env().trace().NumSubscribers(madmin::TraceStorage) > 0;
+        let trace = p.storage.host.trace().NumSubscribers(madmin::TraceStorage) > 0;
         let paths: Vec<String> = paths.iter().map(|x| x.to_string()).collect();
         Box::new(move |sz: i64, errp: &mut Option<Error>| {
             let duration = startInstant.elapsed();
@@ -321,7 +321,7 @@ impl xlStorageDiskIDCheck {
                 }
                 custom.insert("total-errs-timeout".to_string(), p.totalErrsTimeout.load(Ordering::SeqCst).to_string());
                 custom.insert("total-errs-availability".to_string(), p.totalErrsAvailability.load(Ordering::SeqCst).to_string());
-                env().trace().Publish(storageTrace(s, startTime, duration, &paths2.join(" "), sz, &errStr, custom));
+                p.storage.host.trace().Publish(storageTrace(p.storage.host.local_node_name(), s, startTime, duration, &paths2.join(" "), sz, &errStr, custom));
             }
         })
     }

@@ -26,7 +26,7 @@ use super::*;
 
 // newXLStorageInner holds the body of newXLStorage after the struct was set up.
 pub(super) fn newXLStorageInner(s: &mut xlStorage, ep: &Endpoint, cleanUp: bool) -> Result<()> {
-    match getValidPath(&ep.Path) {
+    match getValidPath(&*s.host, &ep.Path) {
         Ok(p) => s.drivePath = p,
         Err(err) => {
             s.drivePath = ep.Path.clone();
@@ -34,7 +34,7 @@ pub(super) fn newXLStorageInner(s: &mut xlStorage, ep: &Endpoint, cleanUp: bool)
         }
     }
 
-    let (info, rootDrive) = getDiskInfo(&s.drivePath)?;
+    let (info, rootDrive) = getDiskInfo(&*s.host, &s.drivePath)?;
 
     s.major = info.Major;
     s.minor = info.Minor;
@@ -57,14 +57,14 @@ pub(super) fn newXLStorageInner(s: &mut xlStorage, ep: &Endpoint, cleanUp: bool)
     }
 
     if cleanUp {
-        env().cleanup_tmp(&s.drivePath); // cleanup any old data.
+        s.host.cleanup_tmp(&s.drivePath); // cleanup any old data.
     }
 
-    match env().format_migrate(&s.drivePath) {
+    match s.host.format_migrate(&s.drivePath) {
         Ok((formatData, formatFi)) => {
             s.RWMutex.get_mut().formatData = formatData;
             drop(formatFi);
-            s.RWMutex.get_mut().formatFileInfo = Lstat(&pathJoin(&[&s.drivePath, sysMetaBucket, formatConfigFile])).ok().map(Arc::new);
+            s.RWMutex.get_mut().formatFileInfo = Lstat(&*s.host, &pathJoin(&[&s.drivePath, sysMetaBucket, formatConfigFile])).ok().map(Arc::new);
         }
         Err(err) => {
             if !osIsNotExist(&err) {
@@ -105,7 +105,7 @@ pub(super) fn newXLStorageInner(s: &mut xlStorage, ep: &Endpoint, cleanUp: bool)
 
     // Return an error if ODirect is not supported. Single disk will have
     // oDirect off.
-    if env().is_erasure_sd() || !disk::ODirectPlatform {
+    if s.host.is_erasure_sd() || !disk::ODirectPlatform {
         s.oDirect = false;
     } else {
         match s.checkODirectDiskSupport(&info.FSType) {
@@ -125,7 +125,7 @@ pub(super) fn newXLStorageDiskInfoCache(s: &Arc<xlStorage>) -> Result<()> {
         Arc::new(move || -> Result<DiskInfo> {
             let s = ws.upgrade().ok_or_else(|| anyhow!("xlStorage dropped"))?;
             let mut dcinfo = DiskInfo::default();
-            let (di, root) = getDiskInfo(&s.drivePath)?;
+            let (di, root) = getDiskInfo(&*s.host, &s.drivePath)?;
             dcinfo.RootDisk = root;
             dcinfo.Major = di.Major;
             dcinfo.Minor = di.Minor;
@@ -166,7 +166,7 @@ pub(super) fn newXLStorageDiskInfoCache(s: &Arc<xlStorage>) -> Result<()> {
 }
 
 // getDiskInfo returns given disk information.
-pub fn getDiskInfo(drivePath: &str) -> Result<(disk::Info, bool)> {
+pub fn getDiskInfo(host: &dyn XlStorageHost, drivePath: &str) -> Result<(disk::Info, bool)> {
     let mut di = disk::Info::default();
     let mut rootDrive = false;
     let mut err: Option<Error> = checkPathLength(drivePath).err();
@@ -176,12 +176,12 @@ pub fn getDiskInfo(drivePath: &str) -> Result<(disk::Info, bool)> {
             Err(e) => err = Some(e),
         }
 
-        if !env().is_cicd() && !env().is_erasure_sd() {
-            if env().root_disk_threshold() > 0 {
+        if !host.is_cicd() && !host.is_erasure_sd() {
+            if host.root_disk_threshold() > 0 {
                 // Use MINIO_ROOTDISK_THRESHOLD_SIZE to figure out if
                 // this disk is a root disk. treat those disks with
                 // size less than or equal to the threshold as rootDrives.
-                rootDrive = di.Total <= env().root_disk_threshold();
+                rootDrive = di.Total <= host.root_disk_threshold();
             } else {
                 match disk::IsRootDisk(drivePath, SlashSeparator) {
                     Ok(r) => {
@@ -300,7 +300,7 @@ impl xlStorage {
 
         // Create top level directories if they don't exist.
         // with mode 0o777 mkdir honors system umask.
-        let _ = mkdirAll(&pathx::dir(&filePath), FileMode(0o777), &s.drivePath); // don't need to fail here
+        let _ = mkdirAll(&*s.host, &pathx::dir(&filePath), FileMode(0o777), &s.drivePath); // don't need to fail here
 
         let mut w = s.openFileDirect(&filePath, oflag::CREATE | oflag::WRONLY | oflag::EXCL)?;
         let mut err = std::io::Write::write_all(&mut w, &alignedBuf).map_err(Error::from);
@@ -322,7 +322,7 @@ impl xlStorage {
 
         checkPathLength(itemPath)?;
 
-        let mut f = OpenFile(itemPath, readMode, FileMode(0o666))?;
+        let mut f = OpenFile(&*s.host, itemPath, readMode, FileMode(0o666))?;
         // defer f.Close()
         let stat = f.metadata()?;
         if stat.is_dir() {
@@ -340,7 +340,7 @@ impl xlStorage {
     pub async fn readMetadata(&self, ctx: &Ctx, itemPath: &str) -> Result<Vec<u8>> {
         let s = self;
         let itemPath = itemPath.to_string();
-        let maxTimeout = env().drive_max_timeout();
+        let maxTimeout = s.host.drive_max_timeout();
         withDeadlineBorrowed(ctx, maxTimeout, |ctx| async move {
             let (buf, _) = s.readMetadataWithDMTime(&ctx, &itemPath)?;
             Ok(buf)

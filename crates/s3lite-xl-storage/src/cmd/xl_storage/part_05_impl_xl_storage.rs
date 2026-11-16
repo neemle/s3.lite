@@ -27,7 +27,7 @@ impl xlStorage {
         let volumeDir = s.getVolDir(volume)?;
 
         // Stat a volume entry.
-        let st = match Lstat(&volumeDir) {
+        let st = match Lstat(&*s.host, &volumeDir) {
             Ok(st) => st,
             Err(err) => {
                 if osIsNotExist(&err) {
@@ -60,7 +60,7 @@ impl xlStorage {
         if forceDelete {
             r = s.moveToTrash(&volumeDir, true, true).await;
         } else {
-            r = Remove(&volumeDir);
+            r = Remove(&*s.host, &volumeDir);
         }
 
         if let Err(err) = r {
@@ -92,7 +92,7 @@ impl xlStorage {
         if origvolume != "" {
             if !skipAccessChecks(origvolume) {
                 let origvolumeDir = s.getVolDir(origvolume)?;
-                if let Err(err) = Access(&origvolumeDir) {
+                if let Err(err) = Access(&*s.host, &origvolumeDir) {
                     return Err(convertAccessError(err, StorageError::VolumeAccessDenied.into()));
                 }
             }
@@ -104,15 +104,15 @@ impl xlStorage {
         let dirPathAbs = pathJoin(&[&volumeDir, dirPath]);
         let r: Result<Vec<String>>;
         if count > 0 {
-            r = readDirN(&dirPathAbs, count);
+            r = readDirN(&*s.host, &dirPathAbs, count);
         } else {
-            r = readDir(&dirPathAbs);
+            r = readDir(&*s.host, &dirPathAbs);
         }
         let entries = match r {
             Ok(e) => e,
             Err(err) => {
                 if s3lite_errkit::has(&err, &StorageError::FileNotFound) && !skipAccessChecks(volume) {
-                    if let Err(ierr) = Access(&volumeDir) {
+                    if let Err(ierr) = Access(&*s.host, &volumeDir) {
                         return Err(convertAccessError(ierr, StorageError::VolumeAccessDenied.into()));
                     }
                 }
@@ -135,7 +135,7 @@ impl xlStorage {
         let legacyJSON = Arc::new(AtomicBool::new(false));
         let legacyJSONc = legacyJSON.clone();
         let volumeDirC = volumeDir.clone();
-        let mut buf = withDeadlineBorrowed(ctx, { let t = env().drive_max_timeout(); t }, |ctx| { let volumeDir = volumeDirC.clone(); async move {
+        let mut buf = withDeadlineBorrowed(ctx, { let t = s.host.drive_max_timeout(); t }, |ctx| { let volumeDir = volumeDirC.clone(); async move {
             let r = s.readAllDataWithDMTime(&ctx, volume, &volumeDir, &pathJoin(&[&volumeDir, path, xlStorageFormatFile]));
             let (mut buf, mut err): (Vec<u8>, Option<Error>) = match r {
                 Ok((b, _)) => (b, None),
@@ -160,7 +160,7 @@ impl xlStorage {
 
             if buf.len() == 0 {
                 if err.as_ref().map_or(false, |e| s3lite_errkit::has(e, &StorageError::FileNotFound)) && !skipAccessChecks(volume) {
-                    if let Err(aerr) = Access(&volumeDir) {
+                    if let Err(aerr) = Access(&*s.host, &volumeDir) {
                         if osIsNotExist(&aerr) {
                             return Err(StorageError::VolumeNotFound.into());
                         }
@@ -267,9 +267,10 @@ impl xlStorage {
                     };
                     // Add deadlines such that immediate purge is not
                     // perpetually hung here.
-                    let w = xioutil::NewDeadlineWorker(env().drive_max_timeout());
+                    let w = xioutil::NewDeadlineWorker(s.host.drive_max_timeout());
+                    let host = s.host.clone();
                     let _ = w.Run(move || {
-                        removeAll(&entry)
+                        removeAll(&*host, &entry)
                     }).await;
                 }
             }
@@ -296,25 +297,25 @@ impl xlStorage {
 
         let mut err: Result<()>;
         if recursive {
-            err = renameAll(filePath, &targetPath, &pathx::join(&[s.drivePath.as_str(), sysMetaBucket]));
+            err = renameAll(&*s.host, filePath, &targetPath, &pathx::join(&[s.drivePath.as_str(), sysMetaBucket]));
         } else {
-            err = Rename(filePath, &targetPath);
+            err = Rename(&*s.host, filePath, &targetPath);
         }
 
         let mut targetPath2 = String::new();
         if immediatePurge && HasSuffix(filePath, SlashSeparator) {
             // With immediate purge also attempt deleting for `__XL_DIR__` folder/directory objects.
             targetPath2 = pathx::join(&[s.drivePath.as_str(), sysMetaTmpDeletedBucket, &mustGetUUID()]);
-            let _ = renameAll(&encodeDirObject(filePath), &targetPath2, &pathx::join(&[s.drivePath.as_str(), sysMetaBucket]));
+            let _ = renameAll(&*s.host, &encodeDirObject(filePath), &targetPath2, &pathx::join(&[s.drivePath.as_str(), sysMetaBucket]));
         }
 
         // ENOSPC is a valid error from rename(); remove instead of rename in that case
         if let Err(e) = &err {
             if s3lite_errkit::has(e, &StorageError::DiskFull) || isSysErrNoSpace(e) {
                 if recursive {
-                    err = removeAll(filePath);
+                    err = removeAll(&*s.host, filePath);
                 } else {
-                    err = Remove(filePath);
+                    err = Remove(&*s.host, filePath);
                 }
                 return err; // Avoid the immediate purge since not needed
             }
@@ -337,7 +338,7 @@ impl xlStorage {
                     Err(_) => {
                         // Too much back pressure, we will perform the delete
                         // blocking at this point we need to serialize operations.
-                        let _ = removeAll(&target);
+                        let _ = removeAll(&*s.host, &target);
                     }
                 }
             }
@@ -347,7 +348,7 @@ impl xlStorage {
 
     pub async fn readAllData(&self, ctx: &Ctx, volume: &str, volumeDir: &str, filePath: &str) -> Result<Vec<u8>> {
         let s = self;
-        let maxTimeout = env().drive_max_timeout();
+        let maxTimeout = s.host.drive_max_timeout();
         withDeadlineBorrowed(ctx, maxTimeout, |ctx| async move {
             let (data, _) = s.readAllDataWithDMTime(&ctx, volume, volumeDir, filePath)?;
             Ok(data)
@@ -356,7 +357,7 @@ impl xlStorage {
 
     pub async fn moveToTrash(&self, filePath: &str, recursive: bool, immediatePurge: bool) -> Result<()> {
         let s = self;
-        let w = xioutil::NewDeadlineWorker(env().drive_max_timeout());
+        let w = xioutil::NewDeadlineWorker(s.host.drive_max_timeout());
         // TODO(port): DeadlineWorker.Run needs a 'static closure; s/filePath are passed by raw pointer (they outlive the awaited call).
         let sp = SendPtr(s as *const xlStorage);
         let filePath = filePath.to_string();

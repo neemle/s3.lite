@@ -1,4 +1,5 @@
-//! The environment contract: install-once, the sinks the drive writes to, and the engine hooks it calls.
+//! The host contract: every drive keeps the host it was opened with, the sinks the drive writes to, and the engine
+//! hooks it calls.
 use crate::common::*;
 use async_trait::async_trait;
 use s3lite_madmin as madmin;
@@ -7,23 +8,58 @@ use s3lite_types::cmd::{newFileInfo, StorageError as SE};
 use s3lite_types::reloc::erasure::WalkDirOptions;
 use s3lite_types::reloc::usage_cache::dataUsageCache;
 use s3lite_types::reloc::xl_consts::ReadOptions;
-use s3lite_xl_storage::env::{env as installed, set_env, XlStorageEnv};
+use s3lite_xl_storage::host::{DefaultXlStorageHost, XlStorageHost};
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
-struct Other;
+/// A host that only differs from the defaults by the node name it reports (and CI mode, so the temporary directory
+/// may sit on the root disk).
+struct Named(DefaultXlStorageHost, &'static str);
 #[async_trait]
-impl XlStorageEnv for Other {}
-static OTHER: Other = Other;
+impl XlStorageHost for Named {
+    fn is_cicd(&self) -> bool {
+        true
+    }
+    fn local_node_name(&self) -> String {
+        self.1.to_string()
+    }
+    fn trace(&self) -> s3lite_xl_storage::host::TraceBus {
+        self.0.trace()
+    }
+    fn os_metrics(&self) -> &s3lite_xl_storage::cmd::osMetrics {
+        self.0.os_metrics()
+    }
+}
+
+fn drive_of(host: Arc<dyn XlStorageHost>, tag: &str) -> Drive {
+    let dir = std::env::temp_dir().join(format!("s3lite-xl-it-host-{}-{}", tag, std::process::id()));
+    let xl = s3lite_xl_storage::cmd::newXLStorage(endpoint(&dir, 0, 0, 0), false, host).expect("newXLStorage");
+    let disk = s3lite_xl_storage::cmd::newXLStorageDiskIDCheck(xl.clone(), false);
+    Drive { dir, xl, disk }
+}
+
+fn os_ops(h: &Named) -> u64 {
+    h.os_metrics().operations.iter().map(|c| c.load(Ordering::SeqCst)).sum()
+}
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn the_first_installed_environment_wins() {
-    env();
-    assert!(!set_env(&OTHER), "a second install is refused");
-    assert!(installed().is_cicd(), "the first environment is still the one in use");
-    assert_eq!(installed().local_node_name(), "node-1");
+async fn every_drive_keeps_the_host_it_was_opened_with() {
+    let a = Arc::new(Named(DefaultXlStorageHost::new(), "node-a"));
+    let b = Arc::new(Named(DefaultXlStorageHost::new(), "node-b"));
+    assert_eq!((os_ops(&a), os_ops(&b)), (0, 0));
+
+    let da = drive_of(a.clone(), "a");
+    assert_eq!(da.xl.host.local_node_name(), "node-a");
+    assert!(os_ops(&a) > 0, "opening a drive makes its system volumes: counted by its own host");
+    assert_eq!(os_ops(&b), 0, "the counters of host b did not move");
+
+    let db = drive_of(b.clone(), "b");
+    assert_eq!(db.xl.host.local_node_name(), "node-b");
+    assert!(os_ops(&b) > 0);
+    assert!(!Arc::ptr_eq(&a.trace(), &b.trace()), "one bus per host");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

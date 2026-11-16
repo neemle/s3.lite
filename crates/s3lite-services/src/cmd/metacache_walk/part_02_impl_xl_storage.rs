@@ -14,8 +14,8 @@ use super::*;
 // Metadata has data stripped, if any.
 // The function tries to quit as fast as the context is canceled to avoid further drive IO
 //
-// `xlStorage::WalkDir` belongs to the drive crate (s3lite-xl-storage) and forwards here through `XlStorageEnv::walk_dir`
-// (installed by `bootstrap::xl_storage_env`); this function is the walker the engine provides.
+// `xlStorage::WalkDir` belongs to the drive crate (s3lite-xl-storage) and forwards here through `XlStorageHost::walk_dir`
+// (`RootXlStorageHost`); this function is the walker the engine provides.
 pub async fn xlStorageWalkDir(s: &xlStorage, ctx: &Ctx, opts: WalkDirOptions, wr: WalkDirWriter) -> Result<()> {
     let legacyFS = s.fsType != xfs && s.fsType != ext4;
 
@@ -29,7 +29,7 @@ pub async fn xlStorageWalkDir(s: &xlStorage, ctx: &Ctx, opts: WalkDirOptions, wr
 
     if !skipAccessChecks(&opts.Bucket) {
         // Stat a volume entry.
-        if let Err(err) = Access(&volumeDir) {
+        if let Err(err) = Access(&*s.host, &volumeDir) {
             return Err(convertAccessError(err, anyhow::Error::new(StorageError::VolumeAccessDenied)));
         }
     }
@@ -78,7 +78,7 @@ pub async fn xlStorageWalkDir(s: &xlStorage, ctx: &Ctx, opts: WalkDirOptions, wr
                     }).await?;
                 }
                 Err(_) => {
-                    let sterr = Lstat(&pathJoin(&[&volumeDir, &opts.BaseDir, xlStorageFormatFile]));
+                    let sterr = Lstat(&*s.host, &pathJoin(&[&volumeDir, &opts.BaseDir, xlStorageFormatFile]));
                     if let Ok(stt) = sterr {
                         if stt.is_file() {
                             return Err(anyhow::Error::new(StorageError::FileNotFound));

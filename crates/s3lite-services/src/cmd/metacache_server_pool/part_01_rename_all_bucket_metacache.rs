@@ -15,11 +15,11 @@ use super::*;
 pub fn renameAllBucketMetacache(epPath: &str) -> Result<()> {
     // Rename all previous `.minio.sys/buckets/<bucketname>/.metacache` to
     // to `.minio.sys/tmp/` for deletion.
-    readDirFn(&pathJoin(&[epPath, sysMetaBucket, bucketMetaPrefix]), |name: String, typ: FileMode| -> Result<()> {
+    readDirFn(&RootXlStorageHost, &pathJoin(&[epPath, sysMetaBucket, bucketMetaPrefix]), |name: String, typ: FileMode| -> Result<()> {
         let name = name.as_str();
         if typ == FileMode::DIR {
             let tmpMetacacheOld = pathx::join(&[epPath, sysMetaTmpDeletedBucket, &mustGetUUID()]);
-            if let Err(err) = renameAll(&pathJoin(&[epPath, sysMetaBucket, &metacachePrefixForID(name, slashSeparator)]), &tmpMetacacheOld, epPath) {
+            if let Err(err) = renameAll(&RootXlStorageHost, &pathJoin(&[epPath, sysMetaBucket, &metacachePrefixForID(name, slashSeparator)]), &tmpMetacacheOld, epPath) {
                 if !s3lite_errkit::has(&err, &StorageError::FileNotFound) {
                     return Err(anyhow!(
                         "unable to rename ({} -> {}) {}",

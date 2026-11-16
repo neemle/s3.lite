@@ -1,8 +1,8 @@
 //! s3lite-xl-storage (rank R6): the local-drive adapter of the `StorageAPI` port. It turns one mounted directory (a
 //! "drive") into the storage the erasure layer talks to: volumes (buckets), objects as `xl.meta` plus part files, the
 //! `format.json` identity of the drive and the system volumes below `.minio.sys`. It depends only on lower ranks
-//! (`s3lite-types`, `s3lite-ports` and the R0..R5 crates) and holds no process-wide state of its own apart from the
-//! OS metrics counters ([`cmd::globalOSMetrics`]).
+//! (`s3lite-types`, `s3lite-ports` and the R0..R5 crates) and holds no process-wide state: what it reads from the server
+//! (config values, trace bus, OS counters) comes from the [`host::XlStorageHost`] it is opened with.
 //!
 //! # Contract tier
 //! Tier 1 for everything that reaches the disk: the `xl.meta` v1/v2 byte layout, the object directory layout
@@ -13,7 +13,7 @@
 //! shape (`&Ctx` first, `anyhow::Result`, Go method spelling).
 //!
 //! # Public contract
-//! * [`cmd::newXLStorage`] opens a drive: it validates the path and probes the filesystem (xattr and O_DIRECT
+//! * [`cmd::newXLStorage`] opens a drive on a [`host::XlStorageHost`]: it validates the path and probes the filesystem (xattr and O_DIRECT
 //!   support, root-disk guard), optionally clears the temporary area, reads `format.json` when there is one (learning
 //!   the drive's own disk ID and its position in the set layout) and creates the system volumes. It returns the bare
 //!   [`cmd::xlStorage`].
@@ -22,7 +22,7 @@
 //!   remembers (`SetDiskID`) with the one `format.json` holds and fails with `DiskNotFound` when the drive was
 //!   replaced (an empty remembered ID lets calls through: the server may be about to write the format); `WalkDir`
 //!   also checks the ID the caller sent. The wrapper keeps per-call latency and error counters (`DiskMetrics`), runs
-//!   the call on a worker with the deadline of [`env::XlStorageEnv::drive_max_timeout`] (a hung disk call is
+//!   the call on a worker with the deadline of [`host::XlStorageHost::drive_max_timeout`] (a hung disk call is
 //!   abandoned, not awaited), refuses calls with `FaultyDisk` after repeated timeouts and, with active monitoring on,
 //!   probes the drive in the background until it answers again.
 //! * [`cmd::xlStorage`] has the same operations as inherent methods: volumes (`MakeVol`, `MakeVolBulk`, `ListVols`,
@@ -33,21 +33,21 @@
 //!   wrapper.
 //! * The OS helpers ([`cmd::os_reliable`], [`cmd::os_instrumented`], [`cmd::os_unix`]): `mkdirAll`, `renameAll`,
 //!   `removeAll`, `readDirFn`, `readDirN`, `Access`, `Lstat`, `Rename`, ... with the Go error mapping
-//!   (`osErrToFileErr`) and the per-call OS metrics and trace events (`globalOSMetrics`, `updateOSMetrics`).
+//!   (`osErrToFileErr`) and the per-call OS metrics and trace events (the counters and the bus of the host, `updateOSMetrics`);
+//!   the wrappers that touch the OS take the host as their first argument.
 //!
-//! # Environment (what the drive reads from the process)
-//! Statics do not move into the crate. [`env::XlStorageEnv`] lists exactly what the drive needs; the root installs
-//! the real implementation once at bootstrap (`bootstrap::xl_storage_env`, called from `init_all`) with
-//! [`env::set_env`], and [`env::env`] hands it to the code (first install wins). Before an install every method
-//! answers with the value the static has before the server starts, so the crate works as a library and in its own
-//! tests.
+//! # Host (what the drive reads from the server)
+//! Statics do not move into the crate. [`host::XlStorageHost`] lists exactly what the drive needs; the composition
+//! code passes the real implementation to [`cmd::newXLStorage`] (services: `RootXlStorageHost`) and the drive keeps it.
+//! [`host::DefaultXlStorageHost`] answers with the value the static has before the server starts, so the crate works
+//! as a library and in its own tests.
 //!
 //! | group | methods |
 //! |---|---|
 //! | config values | `drive_max_timeout`, `inline_block`, `odirect_enabled`, `root_disk_threshold` |
 //! | config values | `drive_active_monitoring`, `scanner_should_sleep` |
 //! | mode switches | `is_testing`, `is_cicd`, `is_erasure_sd`, `fs_osync` |
-//! | sinks and pools | `local_node_name`, `trace`, `get_byte_buffer` |
+//! | sinks and pools | `local_node_name`, `trace`, `os_metrics`, `get_byte_buffer` |
 //! | engine hooks | `ns_scanner`, `walk_dir`, `format_migrate`, `cleanup_tmp` |
 //!
 //! The Go sources of the values are `globalDriveConfig`, `globalStorageClass`, `globalAPIConfig`,
@@ -100,7 +100,7 @@
 //! the root crate has the same lines).
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 pub mod prelude;
-pub mod env;
+pub mod host;
 pub mod cmd;
 pub(crate) mod support;
 pub(crate) mod format_identity;

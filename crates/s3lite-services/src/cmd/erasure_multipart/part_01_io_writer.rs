@@ -180,11 +180,12 @@ impl erasureObjects {
     pub async fn cleanupStaleUploadsOnDisk(&self, disk: Arc<dyn StorageAPI>) {
         let drivePath = disk.Endpoint().Path.clone();
         let sleeper = self.deps.scanner.delete_multipart_cleanup_sleeper.clone();
+        let xl = self.deps.xl.clone();
 
         // readDirFn's filter is synchronous: list the entries first, then run the (async) deadline workers.
-        for shaDir in readDirNames(&pathJoin(&[&drivePath, sysMetaMultipartBucket])) {
+        for shaDir in readDirNames(&*xl, &pathJoin(&[&drivePath, sysMetaMultipartBucket])) {
             let mut hasSkippedUploads = false;
-            for uploadIDDir in readDirNames(&pathJoin(&[&drivePath, sysMetaMultipartBucket, &shaDir])) {
+            for uploadIDDir in readDirNames(&*xl, &pathJoin(&[&drivePath, sysMetaMultipartBucket, &shaDir])) {
                 let uploadIDPath = pathJoin(&[&shaDir, &uploadIDDir]);
                 let mut modTime = extractModTimeFromUploadIDDir(&uploadIDDir);
                 // Fallback for older uploads without time in the ID.
@@ -207,11 +208,12 @@ impl erasureObjects {
                 let w = xioutil::NewDeadlineWorker(app().cfg.drive_config.read().GetMaxTimeout());
                 let drivePath = drivePath.clone();
                 let sleeper = sleeper.clone();
+                let xl = xl.clone();
                 let _ = w.Run(move || -> Result<()> {
                     let wait = sleeper.Timer(&GlobalContext);
                     let pathUUID = mustGetUUID();
                     let targetPath = pathJoin(&[&drivePath, sysMetaTmpDeletedBucket, &pathUUID]);
-                    let _ = renameAll(&pathJoin(&[&drivePath, sysMetaMultipartBucket, &uploadIDPath]), &targetPath, &pathJoin(&[&drivePath, sysMetaBucket]));
+                    let _ = renameAll(&*xl, &pathJoin(&[&drivePath, sysMetaMultipartBucket, &uploadIDPath]), &targetPath, &pathJoin(&[&drivePath, sysMetaBucket]));
                     s3lite_rt::block_on(wait);
                     Ok(())
                 }).await;
@@ -222,17 +224,18 @@ impl erasureObjects {
             let w = xioutil::NewDeadlineWorker(app().cfg.drive_config.read().GetMaxTimeout());
             let drivePath = drivePath.clone();
             let sleeper = sleeper.clone();
+            let xl = xl.clone();
             let _ = w.Run(move || -> Result<()> {
                 let wait = sleeper.Timer(&GlobalContext);
                 // Removing an upload updates the parent's mtime. Remove the parent
                 // immediately if it is empty; other uploads keep it in place.
-                let _ = Remove(&pathJoin(&[&drivePath, sysMetaMultipartBucket, &shaDir]));
+                let _ = Remove(&*xl, &pathJoin(&[&drivePath, sysMetaMultipartBucket, &shaDir]));
                 s3lite_rt::block_on(wait);
                 Ok(())
             }).await;
         }
 
-        for tmpDir in readDirNames(&pathJoin(&[&drivePath, sysMetaTmpBucket])) {
+        for tmpDir in readDirNames(&*xl, &pathJoin(&[&drivePath, sysMetaTmpBucket])) {
             if tmpDir.starts_with(".trash") {
                 // do not remove .trash/ here, it has its own routines
                 continue;
@@ -244,13 +247,14 @@ impl erasureObjects {
             let w = xioutil::NewDeadlineWorker(app().cfg.drive_config.read().GetMaxTimeout());
             let drivePath = drivePath.clone();
             let sleeper = sleeper.clone();
+            let xl = xl.clone();
             let _ = w.Run(move || -> Result<()> {
                 let wait = sleeper.Timer(&GlobalContext);
                 if time_Since(&vi.Created) > app().cfg.api_config.getStaleUploadsExpiry() {
                     let pathUUID = mustGetUUID();
                     let targetPath = pathJoin(&[&drivePath, sysMetaTmpDeletedBucket, &pathUUID]);
 
-                    let _ = renameAll(&pathJoin(&[&drivePath, sysMetaTmpBucket, &tmpDir]), &targetPath, &pathJoin(&[&drivePath, sysMetaBucket]));
+                    let _ = renameAll(&*xl, &pathJoin(&[&drivePath, sysMetaTmpBucket, &tmpDir]), &targetPath, &pathJoin(&[&drivePath, sysMetaBucket]));
                 }
                 s3lite_rt::block_on(wait);
                 Ok(())
@@ -260,9 +264,9 @@ impl erasureObjects {
 }
 
 // readDirNames lists the entries of dirPath (Go: readDirFn(dirPath, func(name string, typ os.FileMode) error)).
-fn readDirNames(dirPath: &str) -> Vec<String> {
+fn readDirNames(host: &dyn XlStorageHost, dirPath: &str) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
-    let _ = readDirFn(dirPath, |name: String, typ: FileMode| -> Result<()> {
+    let _ = readDirFn(host, dirPath, |name: String, typ: FileMode| -> Result<()> {
         names.push(name);
         Ok(())
     });

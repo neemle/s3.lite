@@ -199,6 +199,7 @@ impl lockedLastMinuteLatency {
 
 pub fn newXLStorageDiskIDCheck(storage: Arc<xlStorage>, healthCheck: bool) -> Arc<xlStorageDiskIDCheck> {
     let diskCtx = Ctx::background().child(); let diskCancel = diskCtx.clone();
+    let healthCheck = healthCheck && storage.host.drive_active_monitoring();
     let xl = xlStorageDiskIDCheck {
         totalWrites: AtomicU64::new(storage.getWriteAttribute()),
         totalDeletes: AtomicU64::new(storage.getDeleteAttribute()),
@@ -209,7 +210,7 @@ pub fn newXLStorageDiskIDCheck(storage: Arc<xlStorage>, healthCheck: bool) -> Ar
         diskID: ArcSwap::from_pointee(emptyDiskID.to_string()), // xl.SetDiskID(emptyDiskID)
         storage: storage,
         health: Arc::new(newDiskHealthTracker()),
-        healthCheck: healthCheck && env().drive_active_monitoring(),
+        healthCheck: healthCheck,
         metricsCache: cachevalue::New::<DiskMetrics>(),
         diskCtx: diskCtx,
         diskCancel: diskCancel,

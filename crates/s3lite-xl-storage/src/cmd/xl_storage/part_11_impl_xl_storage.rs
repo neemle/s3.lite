@@ -29,7 +29,7 @@ impl xlStorage {
         let dstVolumeDir = s.getVolDir(dstVolume)?;
         if !skipAccessChecks(srcVolume) {
             // Stat a volume entry.
-            if let Err(err) = Access(&srcVolumeDir) {
+            if let Err(err) = Access(&*s.host, &srcVolumeDir) {
                 if osIsNotExist(&err) {
                     return Err(StorageError::VolumeNotFound.into());
                 } else if isSysErrIO(&err) {
@@ -39,7 +39,7 @@ impl xlStorage {
             }
         }
         if !skipAccessChecks(dstVolume) {
-            if let Err(err) = Access(&dstVolumeDir) {
+            if let Err(err) = Access(&*s.host, &dstVolumeDir) {
                 if osIsNotExist(&err) {
                     return Err(StorageError::VolumeNotFound.into());
                 } else if isSysErrIO(&err) {
@@ -66,7 +66,7 @@ impl xlStorage {
         let destBaseDir = pathx::join(&[dstVolumeDir.as_str(), skipParent]);
         checkPathLength(&destBaseDir)?;
 
-        if let Err(err) = renameAll(&srcFilePath, &dstFilePath, &destBaseDir) {
+        if let Err(err) = renameAll(&*s.host, &srcFilePath, &dstFilePath, &destBaseDir) {
             if isSysErrNotEmpty(&err) || isSysErrNotDir(&err) {
                 return Err(StorageError::FileAccessDenied.into());
             }
@@ -95,7 +95,7 @@ impl xlStorage {
         let dstVolumeDir = s.getVolDir(dstVolume)?;
         if !skipAccessChecks(srcVolume) {
             // Stat a volume entry.
-            if let Err(err) = Access(&srcVolumeDir) {
+            if let Err(err) = Access(&*s.host, &srcVolumeDir) {
                 if osIsNotExist(&err) {
                     return Err(StorageError::VolumeNotFound.into());
                 } else if isSysErrIO(&err) {
@@ -105,7 +105,7 @@ impl xlStorage {
             }
         }
         if !skipAccessChecks(dstVolume) {
-            if let Err(err) = Access(&dstVolumeDir) {
+            if let Err(err) = Access(&*s.host, &dstVolumeDir) {
                 if osIsNotExist(&err) {
                     return Err(StorageError::VolumeNotFound.into());
                 } else if isSysErrIO(&err) {
@@ -128,7 +128,7 @@ impl xlStorage {
             // If source is a directory, we expect the destination to be non-existent but we
             // we still need to allow overwriting an empty directory since it represents
             // an object empty directory.
-            match Lstat(&dstFilePath) {
+            match Lstat(&*s.host, &dstFilePath) {
                 Err(err) => {
                     if isSysErrIO(&err) {
                         return Err(StorageError::FaultyDisk.into());
@@ -141,7 +141,7 @@ impl xlStorage {
                     if !dirInfo.is_dir() {
                         return Err(StorageError::FileAccessDenied.into());
                     }
-                    if let Err(err) = Remove(&dstFilePath) {
+                    if let Err(err) = Remove(&*s.host, &dstFilePath) {
                         if isSysErrNotEmpty(&err) || isSysErrNotDir(&err) {
                             return Err(StorageError::FileAccessDenied.into());
                         } else if isSysErrIO(&err) {
@@ -153,7 +153,7 @@ impl xlStorage {
             }
         }
 
-        if let Err(err) = renameAll(&srcFilePath, &dstFilePath, &dstVolumeDir) {
+        if let Err(err) = renameAll(&*s.host, &srcFilePath, &dstFilePath, &dstVolumeDir) {
             if isSysErrNotEmpty(&err) || isSysErrNotDir(&err) {
                 return Err(StorageError::FileAccessDenied.into());
             }
@@ -170,7 +170,7 @@ impl xlStorage {
     pub async fn bitrotVerify(&self, ctx: &Ctx, partPath: &str, partSize: i64, algo: BitrotAlgorithm, sum: &[u8], shardSize: i64) -> Result<()> {
         let s = self;
         // Open the file for reading.
-        let file = match OpenFile(partPath, readMode, FileMode(0o666)) {
+        let file = match OpenFile(&*s.host, partPath, readMode, FileMode(0o666)) {
             Ok(f) => f,
             Err(err) => return Err(osErrToFileErr(Some(err)).unwrap()),
         };
@@ -197,7 +197,7 @@ impl xlStorage {
 
         if !skipAccessChecks(volume) {
             // Stat a volume entry.
-            if let Err(err) = Access(&volumeDir) {
+            if let Err(err) = Access(&*s.host, &volumeDir) {
                 return Err(convertAccessError(err, StorageError::VolumeAccessDenied.into()));
             }
         }
@@ -261,7 +261,7 @@ impl xlStorage {
                 continue;
             }
 
-            if let Err(err) = Access(&pathJoin(&[&volumeDir, &pathx::dir(partMetaPath), &format!("part.{}", partNumber)])) {
+            if let Err(err) = Access(&*s.host, &pathJoin(&[&volumeDir, &pathx::dir(partMetaPath), &format!("part.{}", partNumber)])) {
                 parts[idx] = Some(Box::new(ObjectPartInfo {
                     Error: err.to_string(),
                     Number: partNumber,
@@ -310,12 +310,12 @@ impl xlStorage {
         }
         for filePath in files.iter() {
             checkPathLength(filePath)?;
-            let st = Lstat(filePath).ok();
+            let st = Lstat(&*s.host, filePath).ok();
             let st = match st {
                 None => {
                     if !skipAccessChecks(volume) {
                         // Stat a volume entry.
-                        if let Err(verr) = Access(&volumeDir) {
+                        if let Err(verr) = Access(&*s.host, &volumeDir) {
                             return Err(convertAccessError(verr, StorageError::VolumeAccessDenied.into()));
                         }
                     }

@@ -80,6 +80,8 @@ pub struct xlStorage {
 
     pub drivePath: String,
     pub endpoint: Endpoint,
+    /// What the drive reads from the server that owns it (config values, trace bus, OS counters, engine hooks).
+    pub host: Arc<dyn XlStorageHost>,
 
     pub globalSync: bool,
     pub oDirect: bool, // indicates if this disk supports ODirect
@@ -161,7 +163,7 @@ pub fn checkPathLength(pathName: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn getValidPath(path: &str) -> Result<String> {
+pub fn getValidPath(host: &dyn XlStorageHost, path: &str) -> Result<String> {
     if path == "" {
         return Err(RequestError::InvalidArgument.into());
     }
@@ -169,7 +171,7 @@ pub fn getValidPath(path: &str) -> Result<String> {
     // Disallow relative paths, figure out absolute paths.
     let path = pathx::abs(path)?;
 
-    let fi = Lstat(&path);
+    let fi = Lstat(host, &path);
     if let Err(err) = &fi {
         if !osIsNotExist(err) {
             return Err(OwnedErr(&err));
@@ -178,7 +180,7 @@ pub fn getValidPath(path: &str) -> Result<String> {
     if let Err(err) = &fi {
         if osIsNotExist(err) {
             // Disk not found create it.
-            mkdirAll(&path, FileMode(0o777), "")?;
+            mkdirAll(host, &path, FileMode(0o777), "")?;
         }
     }
     if let Ok(fi) = &fi {
@@ -208,9 +210,9 @@ pub async fn makeFormatErasureMetaVolumes(disk: Option<&xlStorage>) -> Result<()
 }
 
 // Initialize a new storage disk.
-pub fn newXLStorage(ep: Endpoint, cleanUp: bool) -> Result<Arc<xlStorage>> {
+pub fn newXLStorage(ep: Endpoint, cleanUp: bool, host: Arc<dyn XlStorageHost>) -> Result<Arc<xlStorage>> {
     let mut immediatePurgeQueue: usize = 100000;
-    if env().is_testing() || env().is_cicd() {
+    if host.is_testing() || host.is_cicd() {
         immediatePurgeQueue = 1;
     }
 
@@ -221,7 +223,8 @@ pub fn newXLStorage(ep: Endpoint, cleanUp: bool) -> Result<Arc<xlStorage>> {
         scanning: AtomicI32::new(0),
         drivePath: ep.Path.clone(),
         endpoint: ep.clone(),
-        globalSync: env().fs_osync(),
+        globalSync: host.fs_osync(),
+        host,
         oDirect: false,
         formatFile: String::new(),
         diskInfoCache: cachevalue::New::<DiskInfo>(),

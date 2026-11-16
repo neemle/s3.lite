@@ -4,7 +4,7 @@ pub use s3lite_xl_storage::cmd::xl_storage::*;
 // ---- the data scanner of a drive (engine hook) ----
 //
 // `xlStorage::NSScanner` belongs to the drive crate (s3lite-xl-storage): it keeps the "scanning" count and forwards here
-// through `XlStorageEnv::ns_scanner` (installed by `bootstrap::xl_storage_env`). The scan needs the lifecycle, replication,
+// through `XlStorageHost::ns_scanner` (`RootXlStorageHost`). The scan needs the lifecycle, replication,
 // object-lock and versioning services of the server and the data scanner's vocabulary, so it lives in the root crate.
 use crate::prelude::*;
 use crate::internal::bucket::lifecycle;
@@ -14,7 +14,7 @@ use crate::internal::ioutil as xioutil;
 use crate::madmin;
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
-use s3lite_xl_storage::env::NsScanRequest;
+use s3lite_xl_storage::host::NsScanRequest;
 use std::sync::atomic::{AtomicBool, Ordering};
 use super::*;
 

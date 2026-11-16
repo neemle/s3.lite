@@ -2,16 +2,17 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
+use crate::host::XlStorageHost;
 
 #[cfg(unix)]
 
 // Returns true if no error and there is no object or prefix inside this directory
 #[cfg(unix)]
-pub fn isDirEmpty(dirname: &str, legacy: bool) -> bool {
+pub fn isDirEmpty(host: &dyn XlStorageHost, dirname: &str, legacy: bool) -> bool {
     if legacy {
         // On filesystems such as btrfs, nfs this is not true, so fallback
         // to performing readdir() instead.
-        let entries = match readDirN(dirname, 1) {
+        let entries = match readDirN(host, dirname, 1) {
             Ok(entries) => entries,
             Err(_) => return false,
         };

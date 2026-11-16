@@ -126,7 +126,7 @@ impl xlStorage {
         }
 
         if opts.UndoWrite && opts.OldDataDir != "" {
-            return renameAll(&pathJoin(&[&filePath, &opts.OldDataDir, xlStorageFormatFileBackup]), &pathJoin(&[&filePath, xlStorageFormatFile]), &filePath);
+            return renameAll(&*s.host, &pathJoin(&[&filePath, &opts.OldDataDir, xlStorageFormatFileBackup]), &pathJoin(&[&filePath, xlStorageFormatFile]), &filePath);
         }
 
         s.deleteFile(&volumeDir, &pathJoin(&[&volumeDir, path, xlStorageFormatFile]), true, false).await
@@ -183,7 +183,7 @@ impl xlStorage {
 
                 if !skipAccessChecks(origvolume) {
                     // Stat a volume entry.
-                    if let Err(err) = Access(&origvolumeDir) {
+                    if let Err(err) = Access(&*s.host, &origvolumeDir) {
                         return Err(convertAccessError(err, StorageError::VolumeAccessDenied.into()));
                     }
                 }
@@ -260,7 +260,7 @@ impl xlStorage {
 
         // Renaming xl.json to xl.meta should be fully synced to disk.
         let err: Result<()> = (|| {
-            if let Err(err) = Rename(&srcFilePath, &dstFilePath) {
+            if let Err(err) = Rename(&*s.host, &srcFilePath, &dstFilePath) {
                 if isSysErrNotDir(&err) {
                     return Err(StorageError::FileNotFound.into());
                 } else if isSysErrPathNotFound(&err) {
@@ -282,7 +282,7 @@ impl xlStorage {
         // defer func() { if err == nil && s.globalSync { globalSync() } }()
         if err.is_ok() && s.globalSync {
             // Sync to disk only upon success.
-            globalSync();
+            globalSync(&*s.host);
         }
         err
     }
@@ -302,7 +302,7 @@ impl xlStorage {
             if let Err(err) = &r {
                 if osIsNotExist(err) {
                     if !skipAccessChecks(volume) {
-                        if let Err(aerr) = Access(volumeDir) {
+                        if let Err(aerr) = Access(&*s.host, volumeDir) {
                             if osIsNotExist(&aerr) {
                                 return Err(StorageError::VolumeNotFound.into());
                             }

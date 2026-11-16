@@ -60,7 +60,7 @@ pub async fn collectLocalMetrics(types: madmin::MetricType, opts: &collectMetric
         m.Aggregated.Metrics.Scanner = Some(metrics);
     }
     if types.Contains(madmin::MetricsOS) {
-        let metrics = globalOSMetrics.report();
+        let metrics = app().tele.os_metrics.report();
         m.Aggregated.Metrics.OS = Some(metrics);
     }
     if types.Contains(madmin::MetricsBatchJobs) {

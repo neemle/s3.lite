@@ -4,11 +4,11 @@ use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::LazyLock;
 use s3lite_sysio::fsops::{self, oflag};
 use crate::madmin;
 use crate::internal::disk;
 use crate::internal::ioutil as ioutilx;
+use crate::host::XlStorageHost;
 
 //go:generate stringer -type=osMetric -trimprefix=osMetric $GOFILE
 
@@ -37,8 +37,6 @@ pub const osMetricSync: osMetric = osMetric(17);
 // .... add more
 
 pub const osMetricLast: osMetric = osMetric(18);
-
-pub static globalOSMetrics: LazyLock<osMetrics> = LazyLock::new(|| osMetrics::default());
 
 pub fn init() {
     // Inject metrics.
@@ -85,7 +83,7 @@ impl osMetrics {
     }
 }
 
-pub fn osTrace(s: osMetric, startTime: Timestamp, duration: Duration, path: &str, err: Option<&Error>) -> madmin::TraceInfo {
+pub fn osTrace(host: &dyn XlStorageHost, s: osMetric, startTime: Timestamp, duration: Duration, path: &str, err: Option<&Error>) -> madmin::TraceInfo {
     let mut errStr = String::new();
     if let Some(err) = err {
         errStr = err.to_string();
@@ -93,7 +91,7 @@ pub fn osTrace(s: osMetric, startTime: Timestamp, duration: Duration, path: &str
     madmin::TraceInfo {
         TraceType: madmin::TraceOS,
         Time: startTime,
-        NodeName: env().local_node_name(),
+        NodeName: host.local_node_name(),
         FuncName: "os.".to_string() + &s.String(),
         Duration: duration,
         Path: path.to_string(),
@@ -102,9 +100,14 @@ pub fn osTrace(s: osMetric, startTime: Timestamp, duration: Duration, path: &str
     }
 }
 
-pub fn updateOSMetrics(s: osMetric, paths: &[&str]) -> Box<dyn FnOnce(Option<&Error>) + Send> {
-    if env().trace().NumSubscribers(madmin::TraceOS) == 0 {
-        let osAction = globalOSMetrics.time(s);
+/// What a finished OS call reports: the closure returned by [`updateOSMetrics`], called with the call's error.
+pub type OsCallDone<'a> = Box<dyn FnOnce(Option<&Error>) + Send + 'a>;
+
+/// Starts timing an OS call of the drive of `host`; call the result when the call is done. With nobody listening on the
+/// OS trace only the counters are updated, otherwise a trace event is published as well.
+pub fn updateOSMetrics<'a>(host: &'a dyn XlStorageHost, s: osMetric, paths: &[&str]) -> OsCallDone<'a> {
+    if host.trace().NumSubscribers(madmin::TraceOS) == 0 {
+        let osAction = host.os_metrics().time(s);
         return Box::new(move |err: Option<&Error>| osAction());
     }
 
@@ -112,8 +115,8 @@ pub fn updateOSMetrics(s: osMetric, paths: &[&str]) -> Box<dyn FnOnce(Option<&Er
     let paths: Vec<String> = paths.iter().map(|p| p.to_string()).collect();
     Box::new(move |err: Option<&Error>| {
         let duration = startTime.elapsed();
-        globalOSMetrics.incTime(s, duration);
-        env().trace().Publish(osTrace(s, startTime, duration, &paths.join(" -> "), err));
+        host.os_metrics().incTime(s, duration);
+        host.trace().Publish(osTrace(host, s, startTime, duration, &paths.join(" -> "), err));
     })
 }
 
@@ -121,53 +124,53 @@ pub fn updateOSMetrics(s: osMetric, paths: &[&str]) -> Box<dyn FnOnce(Option<&Er
 // (always nil), so the deferred calls below pass None, 1:1.
 
 // RemoveAll captures time taken to call the underlying os.RemoveAll
-pub fn RemoveAll(dirPath: &str) -> Result<()> {
-    let _defer = scopeguard::guard(updateOSMetrics(osMetricRemoveAll, &[dirPath]), |f| f(None));
+pub fn RemoveAll(host: &dyn XlStorageHost, dirPath: &str) -> Result<()> {
+    let _defer = scopeguard::guard(updateOSMetrics(host, osMetricRemoveAll, &[dirPath]), |f| f(None));
     fsops::remove_all(dirPath).map_err(Into::into)
 }
 
 // Mkdir captures time taken to call os.Mkdir
-pub fn Mkdir(dirPath: &str, mode: FileMode) -> Result<()> {
-    let _defer = scopeguard::guard(updateOSMetrics(osMetricMkdir, &[dirPath]), |f| f(None));
+pub fn Mkdir(host: &dyn XlStorageHost, dirPath: &str, mode: FileMode) -> Result<()> {
+    let _defer = scopeguard::guard(updateOSMetrics(host, osMetricMkdir, &[dirPath]), |f| f(None));
     fsops::mkdir(dirPath, mode.0).map_err(Into::into)
 }
 
 // MkdirAll captures time taken to call os.MkdirAll
-pub fn MkdirAll(dirPath: &str, mode: FileMode, baseDir: &str) -> Result<()> {
-    let _defer = scopeguard::guard(updateOSMetrics(osMetricMkdirAll, &[dirPath]), |f| f(None));
-    osMkdirAll(dirPath, mode, baseDir)
+pub fn MkdirAll(host: &dyn XlStorageHost, dirPath: &str, mode: FileMode, baseDir: &str) -> Result<()> {
+    let _defer = scopeguard::guard(updateOSMetrics(host, osMetricMkdirAll, &[dirPath]), |f| f(None));
+    osMkdirAll(host, dirPath, mode, baseDir)
 }
 
 // Rename captures time taken to call os.Rename
-pub fn Rename(src: &str, dst: &str) -> Result<()> {
-    let _defer = scopeguard::guard(updateOSMetrics(osMetricRename, &[src, dst]), |f| f(None));
+pub fn Rename(host: &dyn XlStorageHost, src: &str, dst: &str) -> Result<()> {
+    let _defer = scopeguard::guard(updateOSMetrics(host, osMetricRename, &[src, dst]), |f| f(None));
     RenameSys(src, dst)
 }
 
 // OpenFile captures time taken to call os.OpenFile
-pub fn OpenFile(name: &str, flag: i32, perm: FileMode) -> Result<std::fs::File> {
+pub fn OpenFile(host: &dyn XlStorageHost, name: &str, flag: i32, perm: FileMode) -> Result<std::fs::File> {
     let metric = if flag & writeMode == writeMode { osMetricOpenFileW } else { osMetricOpenFileR };
-    let _defer = scopeguard::guard(updateOSMetrics(metric, &[name]), |f| f(None));
+    let _defer = scopeguard::guard(updateOSMetrics(host, metric, &[name]), |f| f(None));
     fsops::open_file(name, flag, perm.0).map_err(Into::into)
 }
 
 // Access captures time taken to call syscall.Access()
 // on windows, plan9 and solaris syscall.Access uses
 // os.Lstat()
-pub fn Access(name: &str) -> Result<()> {
-    let _defer = scopeguard::guard(updateOSMetrics(osMetricAccess, &[name]), |f| f(None));
-    access(name)
+pub fn Access(host: &dyn XlStorageHost, name: &str) -> Result<()> {
+    let _defer = scopeguard::guard(updateOSMetrics(host, osMetricAccess, &[name]), |f| f(None));
+    access(host, name)
 }
 
 // Open captures time taken to call os.Open
-pub fn Open(name: &str) -> Result<std::fs::File> {
-    let _defer = scopeguard::guard(updateOSMetrics(osMetricOpen, &[name]), |f| f(None));
+pub fn Open(host: &dyn XlStorageHost, name: &str) -> Result<std::fs::File> {
+    let _defer = scopeguard::guard(updateOSMetrics(host, osMetricOpen, &[name]), |f| f(None));
     fsops::open_file(name, oflag::RDONLY, 0).map_err(Into::into)
 }
 
 // OpenFileDirectIO captures time taken to call disk.OpenFileDirectIO
-pub fn OpenFileDirectIO(name: &str, flag: i32, perm: FileMode) -> Result<std::fs::File> {
-    let _defer = scopeguard::guard(updateOSMetrics(osMetricOpenFileDirectIO, &[name]), |f| f(None));
+pub fn OpenFileDirectIO(host: &dyn XlStorageHost, name: &str, flag: i32, perm: FileMode) -> Result<std::fs::File> {
+    let _defer = scopeguard::guard(updateOSMetrics(host, osMetricOpenFileDirectIO, &[name]), |f| f(None));
     disk::OpenFileDirectIO(name, flag, perm.0)
 }
 
@@ -177,32 +180,32 @@ pub fn modTime(md: &std::fs::Metadata) -> Timestamp {
 }
 
 // Lstat captures time taken to call os.Lstat
-pub fn Lstat(name: &str) -> Result<std::fs::Metadata> {
-    let _defer = scopeguard::guard(updateOSMetrics(osMetricLstat, &[name]), |f| f(None));
+pub fn Lstat(host: &dyn XlStorageHost, name: &str) -> Result<std::fs::Metadata> {
+    let _defer = scopeguard::guard(updateOSMetrics(host, osMetricLstat, &[name]), |f| f(None));
     std::fs::symlink_metadata(name).map_err(Into::into)
 }
 
 // Remove captures time taken to call os.Remove
-pub fn Remove(deletePath: &str) -> Result<()> {
-    let _defer = scopeguard::guard(updateOSMetrics(osMetricRemove, &[deletePath]), |f| f(None));
+pub fn Remove(host: &dyn XlStorageHost, deletePath: &str) -> Result<()> {
+    let _defer = scopeguard::guard(updateOSMetrics(host, osMetricRemove, &[deletePath]), |f| f(None));
     fsops::remove(deletePath).map_err(Into::into)
 }
 
 // Stat captures time taken to call os.Stat
-pub fn Stat(name: &str) -> Result<std::fs::Metadata> {
-    let _defer = scopeguard::guard(updateOSMetrics(osMetricStat, &[name]), |f| f(None));
+pub fn Stat(host: &dyn XlStorageHost, name: &str) -> Result<std::fs::Metadata> {
+    let _defer = scopeguard::guard(updateOSMetrics(host, osMetricStat, &[name]), |f| f(None));
     std::fs::metadata(name).map_err(Into::into)
 }
 
 // Create captures time taken to call os.Create
-pub fn Create(name: &str) -> Result<std::fs::File> {
-    let _defer = scopeguard::guard(updateOSMetrics(osMetricCreate, &[name]), |f| f(None));
+pub fn Create(host: &dyn XlStorageHost, name: &str) -> Result<std::fs::File> {
+    let _defer = scopeguard::guard(updateOSMetrics(host, osMetricCreate, &[name]), |f| f(None));
     fsops::open_file(name, oflag::RDWR | oflag::CREATE | oflag::TRUNC, 0o666).map_err(Into::into)
 }
 
 // Fdatasync captures time taken to call Fdatasync
-pub fn Fdatasync(f: &std::fs::File, name: &str) -> Result<()> {
-    let _defer = scopeguard::guard(updateOSMetrics(osMetricFdatasync, &[name]), |f| f(None));
+pub fn Fdatasync(host: &dyn XlStorageHost, f: &std::fs::File, name: &str) -> Result<()> {
+    let _defer = scopeguard::guard(updateOSMetrics(host, osMetricFdatasync, &[name]), |f| f(None));
     disk::Fdatasync(f)
 }
 

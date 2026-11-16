@@ -316,7 +316,7 @@ impl<'a> walkDirState<'a> {
                         // If dirObject, but no metadata (which is unexpected) we skip it.
                         if !isDirObj {
                             // TODO(compile): needs isDirEmpty on non-unix (see requests.txt)
-                            if !isDirEmpty(&pathJoin(&[&self.volumeDir, &meta.name]), self.legacyFS) {
+                            if !isDirEmpty(&RootXlStorageHost, &pathJoin(&[&self.volumeDir, &meta.name]), self.legacyFS) {
                                 dirStack.push(meta.name.clone() + slashSeparator);
                             }
                         }

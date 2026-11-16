@@ -308,7 +308,7 @@ pub async fn driveSpeedTest(ctx: &Ctx, opts: madmin::DriveSpeedTestOpts) -> madm
     let mut drives: Vec<(String, String)> = Vec::new();
     let mut ignoredPaths: Vec<String> = Vec::new();
     for lp in app().rt.endpoints.read().LocalDisksPaths().iter() {
-        if Lstat(&pathJoin(&[lp.as_str(), sysMetaBucket, formatConfigFile])).is_ok() {
+        if Lstat(&RootXlStorageHost, &pathJoin(&[lp.as_str(), sysMetaBucket, formatConfigFile])).is_ok() {
             drives.push((lp.clone(), pathJoin(&[lp.as_str(), sysMetaTmpBucket])));
         } else {
             // Benchmark only formatted drives.

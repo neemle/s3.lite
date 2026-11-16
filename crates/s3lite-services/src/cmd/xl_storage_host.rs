@@ -1,21 +1,22 @@
-//! Installs the environment of `s3lite-xl-storage` (`s3lite_xl_storage::env`): the local drive reads the process-wide
-//! state of the root (drive config, node name, trace bus, CI / single-drive switches, ...) through the `XlStorageEnv` hook,
-//! because statics do not move into a library crate, and calls the engine back for the data scanner, the directory walker,
-//! the `format.json` migration and the start-up cleanup. Called once from `init_all`; the implementation is stateless and
-//! reads the live statics.
+//! The host of the local drives (`s3lite_xl_storage::host::XlStorageHost`): reads the drive config, the node name, the
+//! mode switches, the trace bus and the OS counters from the process state on every call (the state is set late in the
+//! boot sequence and the drive config is reloadable), and calls the data scanner, the directory walker, the
+//! `format.json` migration and the start-up cleanup of the engine back. One stateless value serves every drive; the
+//! drives keep the host they are opened with and nothing is installed process-wide. Composition code passes
+//! [`rootXlStorageHost`]; tests build their own host.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
-use crate::cmd::*;
-use super::lower::*;
+use super::*;
+use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use s3lite_xl_storage::env::{set_env, NsScanRequest, TraceBus, WalkDirWriter, XlStorageEnv};
+use s3lite_xl_storage::host::{NsScanRequest, TraceBus, WalkDirWriter, XlStorageHost};
 use std::sync::atomic::Ordering;
-use std::sync::Arc;
 use std::time::Duration;
 
-struct RootXlStorageEnv;
+/// The host of the drives of the running server.
+pub struct RootXlStorageHost;
 
 #[async_trait::async_trait]
-impl XlStorageEnv for RootXlStorageEnv {
+impl XlStorageHost for RootXlStorageHost {
     fn drive_max_timeout(&self) -> Duration {
         app().cfg.drive_config.read().GetMaxTimeout()
     }
@@ -26,6 +27,10 @@ impl XlStorageEnv for RootXlStorageEnv {
 
     fn trace(&self) -> TraceBus {
         (*app().tele.trace).clone()
+    }
+
+    fn os_metrics(&self) -> &osMetrics {
+        &app().tele.os_metrics
     }
 
     fn is_testing(&self) -> bool {
@@ -85,10 +90,7 @@ impl XlStorageEnv for RootXlStorageEnv {
     }
 }
 
-static ROOT_XL_STORAGE_ENV: RootXlStorageEnv = RootXlStorageEnv;
-
-/// Hands the root's process-wide state and engine hooks to `s3lite-xl-storage`; false when an environment was installed
-/// before.
-pub fn install_xl_storage_env() -> bool {
-    set_env(&ROOT_XL_STORAGE_ENV)
+/// The host of the local drives of the running server.
+pub fn rootXlStorageHost() -> Arc<dyn XlStorageHost> {
+    Arc::new(RootXlStorageHost)
 }

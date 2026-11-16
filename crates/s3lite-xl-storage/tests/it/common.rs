@@ -1,4 +1,4 @@
-//! Fixtures: a test environment (installed once per test binary) and drives on unique temporary directories.
+//! Fixtures: a test host (one per test binary, handed to every drive) and drives on unique temporary directories.
 #![allow(dead_code, unused_imports)]
 use async_trait::async_trait;
 use once_cell::sync::Lazy;
@@ -8,15 +8,17 @@ use s3lite_types::cmd::{Endpoint, NewEndpoint};
 use s3lite_types::reloc::erasure::WalkDirOptions;
 use s3lite_types::reloc::usage_cache::dataUsageCache;
 use s3lite_xl_storage::cmd::{newXLStorage, newXLStorageDiskIDCheck, xlStorage, xlStorageDiskIDCheck};
-use s3lite_xl_storage::env::{set_env, NsScanRequest, TraceBus, WalkDirWriter, XlStorageEnv};
+use s3lite_xl_storage::cmd::osMetrics;
+use s3lite_xl_storage::host::{NsScanRequest, TraceBus, WalkDirWriter, XlStorageHost};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-/// The environment of every test of this binary: CI mode (the temporary directory may sit on the root disk), a node
+/// The host of every drive of this binary: CI mode (the temporary directory may sit on the root disk), a node
 /// name, one shared trace bus and recording engine hooks.
 pub struct TestEnv {
     pub bus: TraceBus,
+    pub os: osMetrics,
     pub scans: AtomicUsize,
     pub walks: AtomicUsize,
     pub migrations: Mutex<Vec<String>>,
@@ -26,7 +28,7 @@ pub struct TestEnv {
 }
 
 #[async_trait]
-impl XlStorageEnv for TestEnv {
+impl XlStorageHost for TestEnv {
     fn is_cicd(&self) -> bool {
         true
     }
@@ -35,6 +37,9 @@ impl XlStorageEnv for TestEnv {
     }
     fn trace(&self) -> TraceBus {
         self.bus.clone()
+    }
+    fn os_metrics(&self) -> &osMetrics {
+        &self.os
     }
     fn get_byte_buffer(&self, cap: usize) -> Vec<u8> {
         let mut b = Vec::with_capacity(cap.max(64));
@@ -79,21 +84,25 @@ impl XlStorageEnv for TestEnv {
     }
 }
 
-pub static TEST_ENV: Lazy<TestEnv> = Lazy::new(|| TestEnv {
+pub static TEST_ENV: Lazy<Arc<TestEnv>> = Lazy::new(|| Arc::new(TestEnv {
     bus: s3lite_kernel::domain::kernel::pubsub::New(8),
+    os: osMetrics::default(),
     scans: AtomicUsize::new(0),
     walks: AtomicUsize::new(0),
     migrations: Mutex::new(Vec::new()),
     cleanups: Mutex::new(Vec::new()),
     panic_in_scanner: AtomicBool::new(false),
     panic_in_walker: AtomicBool::new(false),
-});
+}));
 
-/// Installs [`TEST_ENV`] (idempotent) and returns it.
+/// The host every drive of this binary is opened with.
 pub fn env() -> &'static TestEnv {
-    static ONCE: std::sync::Once = std::sync::Once::new();
-    ONCE.call_once(|| assert!(set_env(&*TEST_ENV), "first install in this binary wins"));
     &TEST_ENV
+}
+
+/// [`TEST_ENV`] as the host handed to `newXLStorage`.
+pub fn host() -> Arc<dyn XlStorageHost> {
+    TEST_ENV.clone()
 }
 
 pub fn ctx() -> Ctx {
@@ -149,7 +158,7 @@ pub fn open_drive(tag: &str) -> Drive {
 }
 
 pub fn open_at(dir: PathBuf, pool: i64, set: i64, disk: i64, cleanup: bool) -> Drive {
-    let xl = newXLStorage(endpoint(&dir, pool, set, disk), cleanup).expect("newXLStorage");
+    let xl = newXLStorage(endpoint(&dir, pool, set, disk), cleanup, host()).expect("newXLStorage");
     let disk = newXLStorageDiskIDCheck(xl.clone(), false);
     Drive { dir, xl, disk }
 }
@@ -183,7 +192,7 @@ pub fn open_formatted(tag: &str, format: &str, pool: i64, set: i64, disk: i64) -
     std::fs::create_dir_all(dir.join(".minio.sys")).unwrap();
     std::fs::write(dir.join(".minio.sys").join("format.json"), format).unwrap();
     let ep = endpoint(&dir, pool, set, disk);
-    match newXLStorage(ep, false) {
+    match newXLStorage(ep, false, host()) {
         Ok(xl) => {
             let disk = newXLStorageDiskIDCheck(xl.clone(), false);
             Ok(Drive { dir, xl, disk })

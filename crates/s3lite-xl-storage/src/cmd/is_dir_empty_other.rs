@@ -4,7 +4,7 @@
 use super::*;
 use crate::prelude::*;
 
-pub fn isDirEmpty(dirname: &str, legacy: bool) -> bool {
+pub fn isDirEmpty(host: &dyn XlStorageHost, dirname: &str, legacy: bool) -> bool {
     match std::fs::read_dir(dirname) {
         Ok(mut it) => it.next().is_none(),
         Err(_) => false,

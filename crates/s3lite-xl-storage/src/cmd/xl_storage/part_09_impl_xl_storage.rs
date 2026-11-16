@@ -40,7 +40,7 @@ impl xlStorage {
         };
 
         for (i, part) in fi.Parts.iter().enumerate() {
-            resp.Results[i] = withDeadlineBorrowed(ctx, env().drive_max_timeout(), |ctx| async {
+            resp.Results[i] = withDeadlineBorrowed(ctx, s.host.drive_max_timeout(), |ctx| async {
                 Ok(s.checkPart(&volumeDir, path, &fi.DataDir, part.Number as isize, fi.Erasure.ShardFileSize(part.Size), skipAccessChecks(volume)))
             }).await?;
         }
@@ -69,7 +69,7 @@ impl xlStorage {
         if recursive {
             r = s.moveToTrash(deletePath, true, immediate).await;
         } else {
-            r = Remove(deletePath);
+            r = Remove(&*s.host, deletePath);
         }
         if let Err(err) = r {
             if isSysErrNotEmpty(&err) {
@@ -81,13 +81,13 @@ impl xlStorage {
                 // if we have .DS_Store only on macOS
                 if std::env::consts::OS == globalMacOSName {
                     let storeFilePath = pathJoin(&[deletePath, ".DS_Store"]);
-                    let err = Stat(&storeFilePath);
+                    let err = Stat(&*s.host, &storeFilePath);
                     // .DS_Store exists
                     if err.is_ok() {
                         // delete first
-                        let _ = Remove(&storeFilePath);
+                        let _ = Remove(&*s.host, &storeFilePath);
                         // try again
-                        let _ = Remove(deletePath);
+                        let _ = Remove(&*s.host, deletePath);
                     }
                 }
                 // Ignore errors if the directory is not empty. The server relies on
@@ -128,7 +128,7 @@ impl xlStorage {
 
         if !skipAccessChecks(volume) {
             // Stat a volume entry.
-            if let Err(err) = Access(&volumeDir) {
+            if let Err(err) = Access(&*s.host, &volumeDir) {
                 return Err(convertAccessError(err, StorageError::VolumeAccessDenied.into()));
             }
         }
@@ -152,7 +152,7 @@ impl xlStorage {
 
         if !skipAccessChecks(volume) {
             // Stat a volume entry.
-            if let Err(err) = Access(&volumeDir) {
+            if let Err(err) = Access(&*s.host, &volumeDir) {
                 return Err(convertAccessError(err, StorageError::VolumeAccessDenied.into()));
             }
         }

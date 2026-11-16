@@ -33,13 +33,13 @@ impl xlStorage {
 
             if !skipAccessChecks(srcVolume) {
                 // Stat a volume entry.
-                if let Err(err) = Access(&srcVolumeDir) {
+                if let Err(err) = Access(&*s.host, &srcVolumeDir) {
                     return Err(convertAccessError(err, StorageError::VolumeAccessDenied.into()));
                 }
             }
 
             if !skipAccessChecks(dstVolume) {
-                if let Err(err) = Access(&dstVolumeDir) {
+                if let Err(err) = Access(&*s.host, &dstVolumeDir) {
                     return Err(convertAccessError(err, StorageError::VolumeAccessDenied.into()));
                 }
             }
@@ -147,7 +147,7 @@ impl xlStorage {
                     // from `xl.json` to `xl.meta`, we can avoid
                     // one extra readdir operation here for all
                     // new deployments.
-                    let entries = match readDir(&currentDataPath) {
+                    let entries = match readDir(&*s.host, &currentDataPath) {
                         Ok(e) => e,
                         Err(err) => {
                             if !s3lite_errkit::has(&err, &StorageError::FileNotFound) {
@@ -179,7 +179,7 @@ impl xlStorage {
 
                     if legacyEntries.len() > 0 {
                         // legacy data dir means its old content, honor system umask.
-                        if let Err(err) = mkdirAll(&legacyDataPath, FileMode(0o777), &dstVolumeDir) {
+                        if let Err(err) = mkdirAll(&*s.host, &legacyDataPath, FileMode(0o777), &dstVolumeDir) {
                             // any failed mkdir-calls delete them.
                             let _ = s.deleteFile(&dstVolumeDir, &legacyDataPath, true, false).await;
                             return Err(osErrToFileErr(Some(err)).unwrap());
@@ -190,7 +190,7 @@ impl xlStorage {
                                 continue;
                             }
 
-                            if let Err(err) = Rename(&pathJoin(&[&currentDataPath, entry]), &pathJoin(&[&legacyDataPath, entry])) {
+                            if let Err(err) = Rename(&*s.host, &pathJoin(&[&currentDataPath, entry]), &pathJoin(&[&legacyDataPath, entry])) {
                                 // Any failed rename calls un-roll previous transaction.
                                 let _ = s.deleteFile(&dstVolumeDir, &legacyDataPath, true, false).await;
 
@@ -317,7 +317,7 @@ impl xlStorage {
                     if contextCanceled(ctx) {
                         return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)));
                     }
-                    if let Err(err) = renameAll(&srcDataPath, &dstDataPath, &skipParent) {
+                    if let Err(err) = renameAll(&*s.host, &srcDataPath, &dstDataPath, &skipParent) {
                         if legacyPreserved {
                             // Any failed rename calls un-roll previous transaction.
                             let _ = s.deleteFile(&dstVolumeDir, &legacyDataPath, true, false).await;
@@ -356,7 +356,7 @@ impl xlStorage {
                 }
 
                 // Commit meta-file
-                if let Err(err) = renameAll(&srcFilePath, &dstFilePath, &skipParent) {
+                if let Err(err) = renameAll(&*s.host, &srcFilePath, &dstFilePath, &skipParent) {
                     if legacyPreserved {
                         // Any failed rename calls un-roll previous transaction.
                         let _ = s.deleteFile(&dstVolumeDir, &legacyDataPath, true, false).await;
@@ -384,7 +384,7 @@ impl xlStorage {
                     // srcFilePath is some-times sysMetaTmpBucket, an attempt to
                     // remove the temporary folder is enough since at this point
                     // ideally all transaction should be complete.
-                    let _ = Remove(&pathx::dir(&srcFilePath));
+                    let _ = Remove(&*s.host, &pathx::dir(&srcFilePath));
                 } else {
                     let _ = s.deleteFile(&srcVolumeDir, &pathx::dir(&srcFilePath), true, false).await;
                 }
@@ -415,7 +415,7 @@ impl xlStorage {
             }
         }
         if s.globalSync {
-            globalSync();
+            globalSync(&*s.host);
         }
         r?;
         Ok(res)
