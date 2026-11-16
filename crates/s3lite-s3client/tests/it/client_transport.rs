@@ -32,10 +32,10 @@ fn tagging() -> (Arc<dyn http::RoundTripper>, Arc<AtomicUsize>) {
 async fn a_transport_in_the_options_sees_every_request() {
     let fake = constant(Resp::ok()).await;
     let (tr, calls) = tagging();
-    let o = Options::<Arc<dyn http::RoundTripper>> {
+    let o = Options::<Option<Arc<dyn http::RoundTripper>>> {
         Creds: credentials::NewStaticV4(AK, SK, ""),
         Region: "us-east-1".into(),
-        Transport: tr,
+        Transport: Some(tr),
         ..Default::default()
     };
     let c = s3lite_s3client::New(&fake.host(), o).unwrap();

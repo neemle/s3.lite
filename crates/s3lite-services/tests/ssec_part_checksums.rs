@@ -4,6 +4,7 @@
 //! `ToObjectInfoWithKey` is that caller's way in.
 #![allow(non_snake_case)]
 use s3lite_services::cmd::*;
+use s3lite_types::cmd::{FileInfo, ObjectInfo, ObjectPartInfo};
 use s3lite_services::envs::types_env::install_server_env;
 use s3lite_services::internal::crypto::{self, Type};
 use s3lite_services::internal::hash;

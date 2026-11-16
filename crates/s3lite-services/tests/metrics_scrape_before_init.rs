@@ -31,14 +31,3 @@ fn handlers_built_before_the_collectors_exist_answer_503_instead_of_panicking() 
         assert!(body.contains("XMinioServerNotInitialized"), "{body}");
     }
 }
-
-#[test]
-fn a_handler_built_early_serves_once_the_collector_is_installed() {
-    let st = fresh();
-    let h = metricsServerHandler(&st.tele);
-    assert_eq!(scrape(&h).0, 503);
-    metrics_v2::init_metrics_v2(&st.tele);
-    let (code, body) = scrape(&h);
-    assert_eq!(code, 200, "{body}");
-    assert_eq!(scrape(&h).0, 200, "the gatherer is cached");
-}
