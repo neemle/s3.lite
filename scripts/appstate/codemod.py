@@ -5,7 +5,6 @@ every use site `globalFoo` -> `app().<ctx>.<field>` (plan: scripts/appstate/map.
     python scripts/appstate/codemod.py --ctx iam,cfg            # generate the context files + rewrite everything
     python scripts/appstate/codemod.py --ctx iam --rewrite-only  # re-run after a rebase (new uses of old names)
     python scripts/appstate/codemod.py --ctx iam --dry-run       # report only
-    python scripts/appstate/codemod.py --ambiguous               # list uses of the generic (non `global*`) names
 
 What it does, per selected context:
 1. generate `crates/s3lite-services/src/cmd/app_state/<ctx>.rs` from the static items (type, initializer and the comment
@@ -301,7 +300,6 @@ def main(argv=None):
     ap.add_argument("--ctx", default="", help="comma separated contexts (default: none)")
     ap.add_argument("--rewrite-only", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
-    ap.add_argument("--ambiguous", action="store_true")
     a = ap.parse_args(argv)
     mp = load_map()
     root = a.root
