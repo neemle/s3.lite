@@ -99,5 +99,8 @@ digest = { workspace = true }
 [target.'cfg(target_os = "linux")'.dependencies]
 procfs = { workspace = true }
 
+[dev-dependencies]
+s3lite-testkit = { path = "../s3lite-testkit" }
+
 [lints]
 workspace = true

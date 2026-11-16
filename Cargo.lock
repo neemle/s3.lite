@@ -6069,6 +6069,7 @@ dependencies = [
  "s3lite-sio",
  "s3lite-state",
  "s3lite-sysio",
+ "s3lite-testkit",
  "s3lite-time",
  "s3lite-types",
  "s3lite-xl-storage",
@@ -6111,6 +6112,8 @@ name = "s3lite-state"
 version = "0.0.1"
 dependencies = [
  "arc-swap",
+ "once_cell",
+ "parking_lot 0.12.5",
  "s3lite-testkit",
 ]
 

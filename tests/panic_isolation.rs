@@ -40,6 +40,11 @@ fn handler() -> nh::Handler {
                 let _pending = inner.ServeHTTP(w.clone(), r.clone());
                 panic!("boom: outer handler with a pending inner call");
             }
+            "/panic-uninitialised" => {
+                // an empty service slot (AppState) panics with the typed NotInitialized payload
+                let slot: s3lite_api::cmd::Svc<String> = s3lite_api::cmd::Svc::new();
+                reply(&mut w, 200, &slot.len().to_string());
+            }
             "/panic-sync" => {
                 let sync = nh::HandlerFunc::from_fn(|_w, _r| panic!("boom: sync handler"));
                 sync.ServeHTTP(w, r).await;
@@ -121,4 +126,17 @@ async fn concurrent_panics_do_not_stop_other_requests() {
         assert!(r.starts_with(want), "{}: {:?}", path, r);
     }
     assert_serves(port).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_uninstalled_service_is_answered_503_not_500() {
+    // Svc deref of an empty slot raises NotInitialized; the recovery layer answers ServerNotInitialized (503)
+    let port = 19714;
+    let _srv = start(port, s3lite_api::cmd::setCriticalErrorHandler(handler())).await;
+    for _ in 0..3 {
+        let r = get(port, "/panic-uninitialised").await;
+        assert!(r.starts_with("HTTP/1.1 503"), "want 503, got {:?}", r);
+        assert!(r.contains("XMinioServerNotInitialized"), "{:?}", r);
+        assert_serves(port).await;
+    }
 }

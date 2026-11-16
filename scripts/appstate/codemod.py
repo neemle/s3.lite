@@ -185,6 +185,13 @@ def write_mod(mp, root):
             "    pub const fn new() -> Self {", "        AppState {"]
     out += ["            %s: %s::new()," % (c, mp["contexts"][c]["struct"]) for c in present]
     out += ["        }", "    }", "}", "", "impl Default for AppState {", "    fn default() -> Self {", "        Self::new()", "    }", "}", "",
+            "impl AppState {", "    /// Builder of a partial state for tests: every context starts at its initial value, a test installs the fakes it needs.",
+            "    pub fn builder() -> AppStateBuilder {", "        AppStateBuilder { state: AppState::new() }", "    }", "}", "",
+            "/// See [`AppState::builder`]. Services that a test does not install stay unset and answer `NotInitialized`.",
+            "pub struct AppStateBuilder {", "    state: AppState,", "}", "",
+            "impl AppStateBuilder {", "    /// Run `f` on the state under construction (install a fake, set a flag).",
+            "    pub fn with(self, f: impl FnOnce(&AppState)) -> Self {", "        f(&self.state);", "        self", "    }", "",
+            "    pub fn build(self) -> AppState {", "        self.state", "    }", "}", "",
             "static APP: AppState = AppState::new();", "",
             "/// The process-wide state: a constant address, no lock, no reference count (hot paths call it freely).",
             "#[inline(always)]", "pub fn app() -> &'static AppState {", "    &APP", "}", ""]
