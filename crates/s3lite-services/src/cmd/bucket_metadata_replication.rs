@@ -85,27 +85,31 @@ pub fn canonicalBucketPolicyJSON(data: &[u8]) -> Result<Option<Vec<u8>>> {
         return Ok(None);
     }
     match data[0] {
-        b'{' => {
-            let mut obj: BTreeMap<String, Box<RawValue>> = serde_json::from_slice(data)?;
-            for value in obj.values_mut() {
-                *value = canonicalRaw(value)?;
-            }
-            return Ok(Some(gojson::to_vec(&obj)?));
-        }
-        b'[' => {
-            let mut arr: Vec<Box<RawValue>> = serde_json::from_slice(data)?;
-            for value in arr.iter_mut() {
-                *value = canonicalRaw(value)?;
-            }
-            arr.sort_by(|a, b| a.get().cmp(b.get()));
-            return Ok(Some(gojson::to_vec(&arr)?));
-        }
+        b'{' => canonicalObject(data).map(Some),
+        b'[' => canonicalArray(data).map(Some),
         _ => {
             // a scalar: validate and keep the (already trimmed) token
             serde_json::from_slice::<serde::de::IgnoredAny>(data)?;
-            return Ok(Some(data.to_vec()));
+            Ok(Some(data.to_vec()))
         }
     }
+}
+
+fn canonicalObject(data: &[u8]) -> Result<Vec<u8>> {
+    let mut obj: BTreeMap<String, Box<RawValue>> = serde_json::from_slice(data)?;
+    for value in obj.values_mut() {
+        *value = canonicalRaw(value)?;
+    }
+    Ok(gojson::to_vec(&obj)?)
+}
+
+fn canonicalArray(data: &[u8]) -> Result<Vec<u8>> {
+    let mut arr: Vec<Box<RawValue>> = serde_json::from_slice(data)?;
+    for value in arr.iter_mut() {
+        *value = canonicalRaw(value)?;
+    }
+    arr.sort_by(|a, b| a.get().cmp(b.get()));
+    Ok(gojson::to_vec(&arr)?)
 }
 
 // canonicalRaw canonicalizes one raw element; an empty result stands for null.
