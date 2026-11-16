@@ -16,7 +16,6 @@ use crate::pkg::policy;
 use crate::pkg::sync::errgroup;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
-use crate::vendor::singleflight;
 use super::*;
 
 impl IAMStoreSys {
@@ -82,7 +81,7 @@ impl IAMStoreSys {
             }
 
             // Load any associated policy definitions
-            let (pols, _) = newCache.iamUserPolicyMap.Load(accessKey);
+            let pols = newCache.iamUserPolicyMap.get(accessKey).map(|r| r.value().clone()).unwrap_or_default();
             for policy in pols.toSlice() {
                 found = newCache.iamPolicyDocsMap.contains_key(&policy);
                 if !found {
@@ -91,7 +90,7 @@ impl IAMStoreSys {
                 }
             }
 
-            let (pols, _) = newCache.iamSTSPolicyMap.Load(&stsUserCred.Credentials.AccessKey);
+            let pols = newCache.iamSTSPolicyMap.get(&stsUserCred.Credentials.AccessKey).map(|r| r.value().clone()).unwrap_or_default();
             for policy in pols.toSlice() {
                 found = newCache.iamPolicyDocsMap.contains_key(&policy);
                 if !found {
@@ -140,10 +139,9 @@ impl IAMStoreSys {
 
             // We need to merge the new cache with the existing cache because the
             // periodic IAM reload is partial. The periodic load here is to account.
-            newCache.iamGroupPolicyMap.Range(|k: String, v: MappedPolicy| -> bool {
-                cache.iamGroupPolicyMap.Store(k, v);
-                true
-            });
+            for (k, v) in snapshot(&newCache.iamGroupPolicyMap) {
+                cache.iamGroupPolicyMap.insert(k, v);
+            }
 
             cache.iamGroupsMap.extend(newCache.iamGroupsMap.clone());
 
@@ -151,19 +149,17 @@ impl IAMStoreSys {
 
             cache.iamUserGroupMemberships.extend(newCache.iamUserGroupMemberships.clone());
 
-            newCache.iamUserPolicyMap.Range(|k: String, v: MappedPolicy| -> bool {
-                cache.iamUserPolicyMap.Store(k, v);
-                true
-            });
+            for (k, v) in snapshot(&newCache.iamUserPolicyMap) {
+                cache.iamUserPolicyMap.insert(k, v);
+            }
 
             cache.iamUsersMap.extend(newCache.iamUsersMap.clone());
 
             cache.iamSTSAccountsMap.extend(newCache.iamSTSAccountsMap.clone());
 
-            newCache.iamSTSPolicyMap.Range(|k: String, v: MappedPolicy| -> bool {
-                cache.iamSTSPolicyMap.Store(k, v);
-                true
-            });
+            for (k, v) in snapshot(&newCache.iamSTSPolicyMap) {
+                cache.iamSTSPolicyMap.insert(k, v);
+            }
 
             cache.updatedAt = Timestamp::now();
             Ok(())
@@ -171,14 +167,8 @@ impl IAMStoreSys {
 
         let err: Result<()>;
         if let Some(g) = &self.group {
-            // TODO(port): singleflight.Group.Do(key, fn) shape
-            let (_, e, _) = g.Do(accessKey, || singleflight::boxed(async {
-                singleflight::any_ok(load(self, accessKey, groupLoad, ctx).await.map(|_| ()))
-            })).await;
-            err = match e {
-                Some(e) => Err(e),
-                None => Ok(()),
-            };
+            let (res, _) = g.work(accessKey, || async { load(self, accessKey, groupLoad, ctx).await.map(|_| ()).map_err(s3lite_errkit::Shared::new) }).await;
+            err = res.map_err(|e| e.error());
         } else {
             err = load(self, accessKey, groupLoad, ctx).await;
         }

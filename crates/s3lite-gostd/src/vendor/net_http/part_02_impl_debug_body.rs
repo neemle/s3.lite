@@ -160,7 +160,7 @@ impl Read for &Body {
     }
 }
 
-impl crate::vendor::io::IoCloser for Body {
+impl s3lite_rt::io::IoCloser for Body {
     fn Close(&mut self) -> Result<()> {
         Body::Close(&*self)
     }

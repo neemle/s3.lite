@@ -16,8 +16,6 @@ use crate::pkg::policy;
 use crate::pkg::sync::errgroup;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
-use crate::vendor::xsync;
-use crate::vendor::singleflight;
 use super::*;
 
 impl IAMStoreSys {
@@ -106,10 +104,9 @@ impl IAMStoreSys {
             // here is to account for STS policy mapping changes that should apply
             // for service accounts derived from such STS accounts (i.e. LDAP STS
             // accounts).
-            newCache.iamSTSPolicyMap.Range(|k: String, v: MappedPolicy| -> bool {
-                cache.iamSTSPolicyMap.Store(k, v);
-                true
-            });
+            for (k, v) in snapshot(&newCache.iamSTSPolicyMap) {
+                cache.iamSTSPolicyMap.insert(k, v);
+            }
 
             cache.updatedAt = Timestamp::now();
         }
@@ -136,8 +133,8 @@ pub struct IAMStoreSys {
     // release the cache lock without another writer invalidating its state.
     pub writeMu: Arc<parking_lot::Mutex<()>>,
 
-    pub group: Option<Arc<singleflight::Group>>,
-    pub policy: Option<Arc<singleflight::Group>>,
+    pub group: Option<Arc<s3lite_rt::singleflight::Group<std::result::Result<(), s3lite_errkit::Shared>>>>,
+    pub policy: Option<Arc<s3lite_rt::singleflight::Group<std::result::Result<Vec<String>, s3lite_errkit::Shared>>>>,
 
     pub auth: AuthCtx<'static>,
 }
@@ -159,7 +156,7 @@ impl iamMappingLoader for IAMStoreSys {
     async fn loadGroup(&self, ctx: &Ctx, group: &str, m: &mut HashMap<String, GroupInfo>) -> Result<()> {
         self.IAMStorageAPI.loadGroup(ctx, group, m).await
     }
-    async fn loadMappedPolicy(&self, ctx: &Ctx, name: &str, userType: IAMUserType, isGroup: bool, m: &xsync::MapOf<String, MappedPolicy>) -> Result<()> {
+    async fn loadMappedPolicy(&self, ctx: &Ctx, name: &str, userType: IAMUserType, isGroup: bool, m: &MappedPolicyMap) -> Result<()> {
         self.IAMStorageAPI.loadMappedPolicy(ctx, MappedPolicyKey { name, userType, isGroup }, m).await
     }
 }
@@ -270,7 +267,7 @@ impl IAMStoreSys {
             // group does not exist - so remove from memory.
             cache.removeGroupFromMembershipsMap(group);
             cache.iamGroupsMap.remove(group);
-            cache.iamGroupPolicyMap.Delete(group);
+            cache.iamGroupPolicyMap.remove(group);
 
             cache.updatedAt = Timestamp::now();
             return Ok(());
@@ -313,17 +310,8 @@ impl IAMStoreSys {
             Ok::<Vec<String>, Error>(policies)
         };
         if let Some(sf) = &self.policy {
-            let (val, err, _) = sf.Do(name, || singleflight::boxed(async {
-                singleflight::any_ok(getPolicies().await)
-            })).await;
-            if let Some(err) = err {
-                return Err(err);
-            }
-            let res = match val.and_then(|v| v.downcast::<Vec<String>>().ok()) {
-                Some(r) => *r,
-                None => return Err(anyhow::Error::msg("unexpected policy type")),
-            };
-            return Ok(res);
+            let (res, _) = sf.work(name, || async { getPolicies().await.map_err(s3lite_errkit::Shared::new) }).await;
+            return res.map_err(|e| e.error());
         }
         getPolicies().await
     }

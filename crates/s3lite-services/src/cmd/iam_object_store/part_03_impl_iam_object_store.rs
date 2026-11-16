@@ -12,7 +12,6 @@ use crate::internal::logger;
 use crate::pkg::sync::errgroup;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
-use crate::vendor::xsync;
 use super::*;
 
 impl IAMObjectStore {
@@ -59,15 +58,15 @@ impl IAMObjectStore {
         return (mappedPolicies, match err { Some(e) => Err(e), None => Ok(()) });
     }
 
-    pub async fn loadMappedPolicy(&self, ctx: &Ctx, name: &str, userType: IAMUserType, isGroup: bool, m: &xsync::MapOf<String, MappedPolicy>) -> Result<()> {
+    pub async fn loadMappedPolicy(&self, ctx: &Ctx, name: &str, userType: IAMUserType, isGroup: bool, m: &MappedPolicyMap) -> Result<()> {
         let iamOS = self;
         let (p, err) = iamOS.loadMappedPolicyInternal(ctx, name, userType, isGroup).await;
         err?;
-        m.Store(name.to_string(), p);
+        m.insert(name.to_string(), p);
         return Ok(());
     }
 
-    pub async fn loadMappedPolicies(&self, ctx: &Ctx, userType: IAMUserType, isGroup: bool, m: &xsync::MapOf<String, MappedPolicy>) -> Result<()> {
+    pub async fn loadMappedPolicies(&self, ctx: &Ctx, userType: IAMUserType, isGroup: bool, m: &MappedPolicyMap) -> Result<()> {
         let iamOS = self;
         let basePath: &str;
         if isGroup {

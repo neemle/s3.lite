@@ -16,7 +16,6 @@ use crate::pkg::policy;
 use crate::pkg::sync::errgroup;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
-use crate::vendor::xsync;
 use super::*;
 
 impl IAMStoreSys {
@@ -26,10 +25,10 @@ impl IAMStoreSys {
         userPredicate: Option<&(dyn Fn(&str) -> bool + Send + Sync)>, groupPredicate: Option<&(dyn Fn(&str) -> bool + Send + Sync)>, decodeFunc: Option<&(dyn Fn(&str) -> String + Send + Sync)>,
     ) -> Vec<madmin::PolicyEntities> {
         let mut policyToUsersMap: HashMap<String, set::StringSet> = HashMap::new();
-        cache.iamUserPolicyMap.Range(|user: String, mappedPolicy: MappedPolicy| -> bool {
+        for (user, mappedPolicy) in snapshot(&cache.iamUserPolicyMap) {
             if let Some(p) = userPredicate {
                 if !p(&user) {
-                    return true;
+                    continue;
                 }
             }
 
@@ -52,8 +51,7 @@ impl IAMStoreSys {
                     }
                 }
             }
-            true
-        });
+        }
 
         if let Some(iamOS) = self.IAMStorageAPI.as_any().downcast_ref::<IAMObjectStore>() {
             let mut ch = listIAMConfigItems(&Ctx::background(), iamOS.objAPI.clone().unwrap(), &(iamConfigPrefix.to_string() + SlashSeparator + policyDBSTSUsersListKey));
@@ -90,13 +88,13 @@ impl IAMStoreSys {
             }
         }
         if let Some(iamOS) = self.IAMStorageAPI.as_any().downcast_ref::<IAMEtcdStore>() {
-            let m = xsync::NewMapOf::<String, MappedPolicy>();
+            let m = MappedPolicyMap::new();
             let err = iamOS.loadMappedPolicies(&Ctx::background(), stsUser, false, &m).await;
             if err.is_ok() {
-                m.Range(|user: String, mappedPolicy: MappedPolicy| -> bool {
+                for (user, mappedPolicy) in snapshot(&m) {
                     if let Some(p) = userPredicate {
                         if !p(&user) {
-                            return true;
+                            continue;
                         }
                     }
 
@@ -119,16 +117,15 @@ impl IAMStoreSys {
                             }
                         }
                     }
-                    true
-                });
+                }
             }
         }
 
         let mut policyToGroupsMap: HashMap<String, set::StringSet> = HashMap::new();
-        cache.iamGroupPolicyMap.Range(|group: String, mappedPolicy: MappedPolicy| -> bool {
+        for (group, mappedPolicy) in snapshot(&cache.iamGroupPolicyMap) {
             if let Some(p) = groupPredicate {
                 if !p(&group) {
-                    return true;
+                    continue;
                 }
             }
 
@@ -151,8 +148,7 @@ impl IAMStoreSys {
                     }
                 }
             }
-            true
-        });
+        }
 
         let mut m: HashMap<String, madmin::PolicyEntities> = HashMap::with_capacity(policyToGroupsMap.len());
         for (policy, groups) in &policyToGroupsMap {

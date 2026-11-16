@@ -13,16 +13,16 @@ use crate::internal::s3select::sql;
 
 // Reader implements reading records from parquet input.
 pub struct Reader {
-    pub Closer: Box<dyn crate::vendor::io::ReadSeekCloser>,
+    pub Closer: Box<dyn crate::internal::s3select::ReadSeekCloser>,
     pub r: parquetgo::FileReader,
 }
 
 // NewParquetReader creates a Reader2 from a io.ReadSeekCloser.
-pub fn NewParquetReader(rsc: Box<dyn crate::vendor::io::ReadSeekCloser>, _: Option<&ReaderArgs>) -> Result<Reader> {
+pub fn NewParquetReader(rsc: Box<dyn crate::internal::s3select::ReadSeekCloser>, _: Option<&ReaderArgs>) -> Result<Reader> {
     let mut rsc = rsc;
     let fr = match (|| -> Result<parquetgo::FileReader> {
         // Load the whole content (the parquet reader works on an in-memory buffer).
-        rsc.Seek(0, 0)?;
+        std::io::Seek::seek(&mut rsc, std::io::SeekFrom::Start(0))?;
         let mut buf: Vec<u8> = Vec::new();
         std::io::Read::read_to_end(&mut *rsc, &mut buf)?;
         parquetgo::NewFileReaderFromBytes(buf)
@@ -39,7 +39,7 @@ impl Reader {
         self.Closer.Close()
     }
 
-    // Read returns io.EOF (as an anyhow error, see crate::vendor::io::EOF) at end of input.
+    // Read returns io.EOF (as an anyhow error, see s3lite_rt::io::EOF) at end of input.
     pub fn Read(&mut self, dst: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
         let nextRow = match self.r.NextRow() {
             Ok(r) => r,

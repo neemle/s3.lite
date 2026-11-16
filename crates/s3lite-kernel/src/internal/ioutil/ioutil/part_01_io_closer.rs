@@ -15,7 +15,7 @@ use super::*;
 // io.Reader == std::io::Read, io.Writer == IoWriter (adds the `w.(io.Closer)` type assertion as as_Closer)
 
 // IoCloser - io.Closer
-pub use s3lite_gostd::vendor::io::IoCloser;
+pub use s3lite_rt::io::IoCloser;
 
 // IoReadCloser - io.ReadCloser
 pub trait IoReadCloser: Read + IoCloser {}

@@ -11,7 +11,6 @@ use crate::internal::logger;
 use crate::madmin;
 use crate::pkg::ldap as xldap;
 use crate::pkg::policy;
-use crate::vendor::xsync;
 use crate::vendor::zip;
 use super::*;
 
@@ -179,7 +178,7 @@ impl adminAPIHandlers {
                     }
                 }
                 userPolicyMappingsFile => {
-                    let userPolicyMap = xsync::NewMapOf::<String, MappedPolicy>();
+                    let userPolicyMap = MappedPolicyMap::new();
                     if let Err(err) = self.app.iam.iam_sys.store().loadMappedPolicies(&ctx, regUser, false, &userPolicyMap).await {
                         writeErrorResponse(&ctx, w, exportError(&ctx, &err, &iamFile, ""), r.URL());
                         return;
@@ -198,7 +197,7 @@ impl adminAPIHandlers {
                     }
                 }
                 groupPolicyMappingsFile => {
-                    let groupPolicyMap = xsync::NewMapOf::<String, MappedPolicy>();
+                    let groupPolicyMap = MappedPolicyMap::new();
                     if let Err(err) = self.app.iam.iam_sys.store().loadMappedPolicies(&ctx, regUser, true, &groupPolicyMap).await {
                         writeErrorResponse(&ctx, w, exportError(&ctx, &err, &iamFile, ""), r.URL());
                         return;
@@ -217,7 +216,7 @@ impl adminAPIHandlers {
                     }
                 }
                 stsUserPolicyMappingsFile => {
-                    let userPolicyMap = xsync::NewMapOf::<String, MappedPolicy>();
+                    let userPolicyMap = MappedPolicyMap::new();
                     if let Err(err) = self.app.iam.iam_sys.store().loadMappedPolicies(&ctx, stsUser, false, &userPolicyMap).await {
                         writeErrorResponse(&ctx, w, exportError(&ctx, &err, &iamFile, ""), r.URL());
                         return;

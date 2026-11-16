@@ -3,7 +3,6 @@
 use super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use crate::vendor::reedsolomon; // github.com/klauspost/reedsolomon
 use base64::Engine;
 use tokio::io::{AsyncWrite, AsyncWriteExt};
 
@@ -27,12 +26,12 @@ pub async fn writeDataBlocks(ctx: &Ctx, dst: &mut (dyn AsyncWrite + Unpin + Send
 
     // Do we have enough blocks?
     if enBlocks.len() < dataBlocks {
-        return Err(anyhow::Error::new(reedsolomon::ShardError::TooFewShards));
+        return Err(anyhow::Error::new(ShardError::TooFewShards));
     }
 
     // Do we have enough data?
     if (getDataBlockLen(enBlocks, dataBlocks) as i64) < length {
-        return Err(anyhow::Error::new(reedsolomon::ShardError::ShortData));
+        return Err(anyhow::Error::new(ShardError::ShortData));
     }
 
     // Counter to decrement total left to write.

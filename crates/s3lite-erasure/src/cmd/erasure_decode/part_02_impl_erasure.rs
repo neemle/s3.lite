@@ -3,7 +3,6 @@ use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
-use crate::vendor::reedsolomon;
 use crate::internal::ioutil as xioutil;
 use futures::stream::{FuturesUnordered, StreamExt};
 use super::*;

@@ -18,7 +18,7 @@ use crate::internal::logger;
 use crate::pkg::trie;
 use crate::pkg::wildcard;
 use crate::sio;
-use crate::vendor::io;
+use s3lite_rt::io;
 use s3lite_s2 as s2;
 use super::*;
 

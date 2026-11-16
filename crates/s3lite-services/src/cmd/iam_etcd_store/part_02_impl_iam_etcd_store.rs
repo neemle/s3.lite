@@ -9,7 +9,6 @@ use crate::internal::kms;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::domain::kernel::pathx;
-use crate::vendor::xsync;
 use crate::vendor::etcd;
 use crate::vendor::etcd::mvccpb;
 use super::*;
@@ -271,11 +270,11 @@ impl IAMEtcdStore {
         return Ok(());
     }
 
-    pub async fn loadMappedPolicyWithRetry(&self, ctx: &Ctx, name: &str, userType: IAMUserType, isGroup: bool, m: &xsync::MapOf<String, MappedPolicy>, retries: i64) -> Result<()> {
+    pub async fn loadMappedPolicyWithRetry(&self, ctx: &Ctx, name: &str, userType: IAMUserType, isGroup: bool, m: &MappedPolicyMap, retries: i64) -> Result<()> {
         return self.loadMappedPolicy(ctx, name, userType, isGroup, m).await;
     }
 
-    pub async fn loadMappedPolicy(&self, ctx: &Ctx, name: &str, userType: IAMUserType, isGroup: bool, m: &xsync::MapOf<String, MappedPolicy>) -> Result<()> {
+    pub async fn loadMappedPolicy(&self, ctx: &Ctx, name: &str, userType: IAMUserType, isGroup: bool, m: &MappedPolicyMap) -> Result<()> {
         let mut p = MappedPolicy::default();
         if let Err(err) = self.loadIAMConfig(ctx, &mut p, &getMappedPolicyPath(name, userType, isGroup)).await {
             if s3lite_errkit::has(&err, &ConfigError::NotFound) {
@@ -286,11 +285,11 @@ impl IAMEtcdStore {
         if !self.index.mappingAllowed(&getMappedPolicyPath(name, userType, isGroup), &p) {
             return Err(anyhow::Error::new(IamError::NoSuchPolicy));
         }
-        m.Store(name.to_string(), p);
+        m.insert(name.to_string(), p);
         return Ok(());
     }
 
-    pub async fn getMappedPolicy(&self, ctx: &Ctx, kv: &mvccpb::KeyValue, m: &xsync::MapOf<String, MappedPolicy>, basePrefix: &str) -> Result<()> {
+    pub async fn getMappedPolicy(&self, ctx: &Ctx, kv: &mvccpb::KeyValue, m: &MappedPolicyMap, basePrefix: &str) -> Result<()> {
         let mut p = MappedPolicy::default();
         let key = String::from_utf8_lossy(&kv.Key).to_string();
         if let Err(err) = self.decodeIAMConfig(ctx, &mut p, &kv.Value, &key).await {
@@ -303,11 +302,11 @@ impl IAMEtcdStore {
         if !self.index.mappingAllowed(&key, &p) {
             return Err(anyhow::Error::new(IamError::NoSuchPolicy));
         }
-        m.Store(name, p);
+        m.insert(name, p);
         return Ok(());
     }
 
-    pub async fn loadMappedPolicies(&self, ctx: &Ctx, userType: IAMUserType, isGroup: bool, m: &xsync::MapOf<String, MappedPolicy>) -> Result<()> {
+    pub async fn loadMappedPolicies(&self, ctx: &Ctx, userType: IAMUserType, isGroup: bool, m: &MappedPolicyMap) -> Result<()> {
         let cctx = ctx.with_timeout(defaultContextTimeout);
         let _cancel = scopeguard::guard((), |_| cctx.cancel());
         let basePrefix: &str;

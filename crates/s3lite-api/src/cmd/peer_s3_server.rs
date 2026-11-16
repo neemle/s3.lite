@@ -7,7 +7,6 @@ use parking_lot::RwLock as PLRwLock;
 use crate::pkg::sync::errgroup;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
-use crate::vendor::xsync;
 
 // clone of an error value (anyhow::Error is not Clone)
 fn cloneErr(e: &Option<Error>) -> Option<Error> {

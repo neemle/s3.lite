@@ -4,7 +4,6 @@ use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use s3lite_kernel::domain::kernel::gojson;
 use s3lite_xmlio as xml;
-use crate::vendor::io;
 use crate::vendor::mux;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;

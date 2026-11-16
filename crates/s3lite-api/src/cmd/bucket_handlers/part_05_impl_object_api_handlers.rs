@@ -5,7 +5,7 @@ use base64::Engine as _;
 use s3lite_ctx::Ctx;
 use md5::{Digest as _, Md5};
 use s3lite_kernel::domain::kernel::gojson;
-use crate::vendor::io;
+use s3lite_rt::io;
 use crate::vendor::multipart;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;

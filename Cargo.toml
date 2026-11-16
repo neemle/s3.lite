@@ -58,7 +58,7 @@ parking_lot = "0.12"
 dashmap = "6"
 arc-swap = "1"
 tracing = "0.1"
-clap = "4"
+clap = { version = "4", features = ["derive", "env", "string"] }
 reed-solomon-erasure = "6"
 zstd = "0.13"
 flate2 = "1"

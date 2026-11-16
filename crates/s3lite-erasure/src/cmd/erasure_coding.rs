@@ -3,7 +3,6 @@
 use super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use crate::vendor::reedsolomon; // github.com/klauspost/reedsolomon (could be backed by reed-solomon-erasure)
 use crate::internal::logger;
 use crate::internal::bpool;
 use xxhash_rust::xxh64::Xxh64;
@@ -11,7 +10,8 @@ use xxhash_rust::xxh64::Xxh64;
 // Erasure - erasure encoding details.
 #[derive(Clone)]
 pub struct Erasure {
-    pub encoder: Option<Arc<dyn Fn() -> Arc<dyn reedsolomon::Encoder> + Send + Sync>>,
+    // The shard coder, built on first use (a coder costs a matrix inversion table; most calls never need one).
+    coder: Arc<std::sync::OnceLock<ShardCoder>>,
     pub dataBlocks: usize,
     pub parityBlocks: usize,
     pub blockSize: i64,
@@ -23,7 +23,7 @@ pub struct Erasure {
 // The empty coder of a heal that finds nothing to rebuild (Go: the zero `Erasure`).
 impl Default for Erasure {
     fn default() -> Self {
-        Erasure { encoder: None, dataBlocks: 0, parityBlocks: 0, blockSize: 0, pool: defaultBytePool() }
+        Erasure { coder: Default::default(), dataBlocks: 0, parityBlocks: 0, blockSize: 0, pool: defaultBytePool() }
     }
 }
 
@@ -31,7 +31,7 @@ impl Default for Erasure {
 pub fn NewErasure(ctx: &Ctx, dataBlocks: usize, parityBlocks: usize, blockSize: i64) -> Result<Erasure> {
     // Check the parameters for sanity now.
     if dataBlocks == 0 {
-        return Err(anyhow::Error::new(reedsolomon::ShardError::InvShardNum));
+        return Err(anyhow::Error::new(ShardError::InvShardNum));
     }
 
     // blockSize reaches here from FileInfo.Erasure, i.e. from xl.meta, which a
@@ -46,31 +46,10 @@ pub fn NewErasure(ctx: &Ctx, dataBlocks: usize, parityBlocks: usize, blockSize: 
     }
 
     if dataBlocks + parityBlocks > 256 {
-        return Err(anyhow::Error::new(reedsolomon::ShardError::MaxShardNum));
+        return Err(anyhow::Error::new(ShardError::MaxShardNum));
     }
 
-    let mut e = Erasure {
-        encoder: None,
-        dataBlocks: dataBlocks,
-        parityBlocks: parityBlocks,
-        blockSize: blockSize,
-        pool: defaultBytePool(),
-    };
-
-    // Encoder when needed.
-    let enc: Arc<once_cell::sync::OnceCell<Arc<dyn reedsolomon::Encoder>>> = Arc::new(once_cell::sync::OnceCell::new());
-    let shardSize = e.ShardSize();
-    e.encoder = Some(Arc::new(move || -> Arc<dyn reedsolomon::Encoder> {
-        enc.get_or_init(|| {
-            match reedsolomon::New(dataBlocks, parityBlocks, &[reedsolomon::WithAutoGoroutines(shardSize as usize)]) {
-                Ok(e) => e,
-                // Error conditions should be checked above.
-                Err(err) => panic!("{}", err),
-            }
-        })
-        .clone()
-    }));
-    Ok(e)
+    Ok(Erasure { coder: Default::default(), dataBlocks, parityBlocks, blockSize, pool: defaultBytePool() })
 }
 
 impl Erasure {
@@ -85,8 +64,10 @@ impl Erasure {
         ShardIo { driveTimeout, pool: self.pool.clone() }
     }
 
-    fn encoder(&self) -> Arc<dyn reedsolomon::Encoder> {
-        (self.encoder.as_ref().unwrap())()
+    // The shard coder of this geometry. NewErasure validated the geometry, so building it cannot fail; the empty coder of a
+    // heal that finds nothing to rebuild (`Default`) never reaches a codec call.
+    fn encoder(&self) -> &ShardCoder {
+        self.coder.get_or_init(|| ShardCoder::new(self.dataBlocks, self.parityBlocks).expect("erasure geometry checked by NewErasure"))
     }
 
     // EncodeData encodes the given data and returns the erasure-coded data.
@@ -95,8 +76,8 @@ impl Erasure {
         if data.len() == 0 {
             return Ok(vec![Vec::new(); self.dataBlocks + self.parityBlocks]);
         }
-        let mut encoded = self.encoder().Split(data)?;
-        self.encoder().Encode(&mut encoded)?;
+        let mut encoded = self.encoder().split(data)?;
+        self.encoder().encode(&mut encoded)?;
         Ok(encoded)
     }
 
@@ -114,13 +95,13 @@ impl Erasure {
             // If all are zero, payload is 0 bytes.
             return Ok(());
         }
-        self.encoder().ReconstructData(data)
+        Ok(self.encoder().reconstruct_data(data)?)
     }
 
     // DecodeDataAndParityBlocks decodes the given erasure-coded data and verifies it.
     // It returns an error if the decoding failed.
     pub fn DecodeDataAndParityBlocks(&self, ctx: &Ctx, data: &mut [Vec<u8>]) -> Result<()> {
-        self.encoder().Reconstruct(data)
+        Ok(self.encoder().reconstruct(data)?)
     }
 
     // ShardSize - returns actual shared size from erasure blockSize.

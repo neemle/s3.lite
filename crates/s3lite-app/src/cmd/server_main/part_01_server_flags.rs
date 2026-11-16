@@ -6,7 +6,6 @@ use std::sync::atomic::Ordering;
 use once_cell::sync::Lazy;
 use parking_lot::{Mutex as PLMutex, RwLock as PLRwLock};
 use sha2::{Digest, Sha256};
-use s3lite_api::vendor::cli;
 use s3lite_api::domain::kernel::units;
 use s3lite_api::madmin;
 use s3lite_api::s3_client as s3c;
@@ -65,218 +64,7 @@ use super::*;
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-// ServerFlags - server command specific flags
-pub static ServerFlags: Lazy<Vec<cli::Flag>> = Lazy::new(|| vec![
-    cli::Flag::StringFlag(cli::StringFlag {
-        Name: "config".to_string(),
-        Usage: "specify server configuration via YAML configuration".to_string(),
-        EnvVar: "MINIO_CONFIG".to_string(),
-        ..Default::default()
-    }),
-    cli::Flag::StringFlag(cli::StringFlag {
-        Name: "address".to_string(),
-        Value: ":".to_string() + GlobalSrvDefaultPort,
-        Usage: "bind to a specific ADDRESS:PORT, ADDRESS can be an IP or hostname".to_string(),
-        EnvVar: "MINIO_ADDRESS".to_string(),
-        ..Default::default()
-    }),
-    cli::Flag::IntFlag(cli::IntFlag {
-        Name: "listeners".to_string(), // Deprecated Oct 2022
-        Value: 1,
-        Usage: "bind N number of listeners per ADDRESS:PORT".to_string(),
-        EnvVar: "MINIO_LISTENERS".to_string(),
-        Hidden: true,
-        ..Default::default()
-    }),
-    cli::Flag::StringFlag(cli::StringFlag {
-        Name: "console-address".to_string(),
-        Usage: "bind to a specific ADDRESS:PORT for embedded Console UI, ADDRESS can be an IP or hostname".to_string(),
-        EnvVar: "MINIO_CONSOLE_ADDRESS".to_string(),
-        ..Default::default()
-    }),
-    cli::Flag::DurationFlag(cli::DurationFlag {
-        Name: "shutdown-timeout".to_string(),
-        Value: Duration::from_secs(30),
-        Usage: "shutdown timeout to gracefully shutdown server (DEPRECATED)".to_string(),
-        EnvVar: "MINIO_SHUTDOWN_TIMEOUT".to_string(),
-        Hidden: true,
-        ..Default::default()
-    }),
-
-    cli::Flag::DurationFlag(cli::DurationFlag {
-        Name: "idle-timeout".to_string(),
-        Value: xhttp::DefaultIdleTimeout,
-        Usage: "idle timeout is the maximum amount of time to wait for the next request when keep-alive are enabled".to_string(),
-        EnvVar: "MINIO_IDLE_TIMEOUT".to_string(),
-        Hidden: true,
-        ..Default::default()
-    }),
-    cli::Flag::DurationFlag(cli::DurationFlag {
-        Name: "read-header-timeout".to_string(),
-        Value: xhttp::DefaultReadHeaderTimeout,
-        Usage: "read header timeout is the amount of time allowed to read request headers".to_string(),
-        EnvVar: "MINIO_READ_HEADER_TIMEOUT".to_string(),
-        Hidden: true,
-        ..Default::default()
-    }),
-    cli::Flag::DurationFlag(cli::DurationFlag {
-        Name: "conn-user-timeout".to_string(),
-        Usage: "custom TCP_USER_TIMEOUT for socket buffers".to_string(),
-        Hidden: true,
-        Value: Duration::from_secs(10 * 60),
-        EnvVar: "MINIO_CONN_USER_TIMEOUT".to_string(),
-        ..Default::default()
-    }),
-    cli::Flag::StringFlag(cli::StringFlag {
-        Name: "interface".to_string(),
-        Usage: "bind to the VRF device used by s3.lite services".to_string(),
-        Hidden: true,
-        EnvVar: "MINIO_INTERFACE".to_string(),
-        ..Default::default()
-    }),
-    cli::Flag::DurationFlag(cli::DurationFlag {
-        Name: "dns-cache-ttl".to_string(),
-        Usage: "custom DNS cache TTL".to_string(),
-        Hidden: true,
-        Value: (|| -> Duration {
-            if *orchestrated {
-                return Duration::from_secs(30);
-            }
-            Duration::from_secs(10 * 60)
-        })(),
-        EnvVar: "MINIO_DNS_CACHE_TTL".to_string(),
-        ..Default::default()
-    }),
-    cli::Flag::IntFlag(cli::IntFlag {
-        Name: "max-idle-conns-per-host".to_string(),
-        Usage: "set a custom max idle connections per host value".to_string(),
-        Hidden: true,
-        Value: 2048,
-        EnvVar: "MINIO_MAX_IDLE_CONNS_PER_HOST".to_string(),
-        ..Default::default()
-    }),
-    cli::Flag::StringSliceFlag(cli::StringSliceFlag {
-        Name: "ftp".to_string(),
-        Usage: "enable and configure an FTP(Secure) server".to_string(),
-        ..Default::default()
-    }),
-    cli::Flag::StringSliceFlag(cli::StringSliceFlag {
-        Name: "sftp".to_string(),
-        Usage: "enable and configure an SFTP server".to_string(),
-        ..Default::default()
-    }),
-    cli::Flag::StringFlag(cli::StringFlag {
-        Name: "crossdomain-xml".to_string(),
-        Usage: "provide a custom crossdomain-xml configuration to report at http://endpoint/crossdomain.xml".to_string(),
-        Hidden: true,
-        EnvVar: "MINIO_CROSSDOMAIN_XML".to_string(),
-        ..Default::default()
-    }),
-    cli::Flag::StringFlag(cli::StringFlag {
-        Name: "memlimit".to_string(),
-        Usage: "set global memory limit per server via GOMEMLIMIT".to_string(),
-        Hidden: true,
-        EnvVar: "MINIO_MEMLIMIT".to_string(),
-        ..Default::default()
-    }),
-    cli::Flag::IntFlag(cli::IntFlag {
-        Name: "send-buf-size".to_string(),
-        Value: (4 * units::MIB) as _,
-        EnvVar: "MINIO_SEND_BUF_SIZE".to_string(),
-        Hidden: true,
-        ..Default::default()
-    }),
-    cli::Flag::IntFlag(cli::IntFlag {
-        Name: "recv-buf-size".to_string(),
-        Value: (4 * units::MIB) as _,
-        EnvVar: "MINIO_RECV_BUF_SIZE".to_string(),
-        Hidden: true,
-        ..Default::default()
-    }),
-    cli::Flag::StringFlag(cli::StringFlag {
-        Name: "log-dir".to_string(),
-        Usage: "specify the directory to save the server log".to_string(),
-        EnvVar: "MINIO_LOG_DIR".to_string(),
-        Hidden: true,
-        ..Default::default()
-    }),
-    cli::Flag::IntFlag(cli::IntFlag {
-        Name: "log-size".to_string(),
-        Usage: "specify the maximum server log file size in bytes before its rotated".to_string(),
-        Value: (10 * units::MIB) as _,
-        EnvVar: "MINIO_LOG_SIZE".to_string(),
-        Hidden: true,
-        ..Default::default()
-    }),
-    cli::Flag::BoolFlag(cli::BoolFlag {
-        Name: "log-compress".to_string(),
-        Usage: "specify if we want the rotated logs to be gzip compressed or not".to_string(),
-        EnvVar: "MINIO_LOG_COMPRESS".to_string(),
-        Hidden: true,
-        ..Default::default()
-    }),
-    cli::Flag::StringFlag(cli::StringFlag {
-        Name: "log-prefix".to_string(),
-        Usage: "specify the log prefix name for the server log".to_string(),
-        EnvVar: "MINIO_LOG_PREFIX".to_string(),
-        Hidden: true,
-        ..Default::default()
-    }),
-]);
-
-const SERVER_HELP: &str = r#"NAME:
-  {{.HelpName}} - {{.Usage}}
-
-USAGE:
-  {{.HelpName}} {{if .VisibleFlags}}[FLAGS] {{end}}DIR1 [DIR2..]
-  {{.HelpName}} {{if .VisibleFlags}}[FLAGS] {{end}}DIR{1...64}
-  {{.HelpName}} {{if .VisibleFlags}}[FLAGS] {{end}}DIR{1...64} DIR{65...128}
-
-DIR:
-  DIR points to a directory on a filesystem. When you want to combine
-  multiple drives into a single large system, pass one directory per
-  filesystem separated by space. You may also use a '...' convention
-  to abbreviate the directory arguments. Remote directories in a
-  distributed setup are encoded as HTTP(s) URIs.
-{{if .VisibleFlags}}
-FLAGS:
-  {{range .VisibleFlags}}{{.}}
-  {{end}}{{end}}
-EXAMPLES:
-  1. Start s3.lite server on "/home/shared" directory.
-     {{.Prompt}} {{.HelpName}} /home/shared
-
-  2. Start single node server with 64 local drives "/mnt/data1" to "/mnt/data64".
-     {{.Prompt}} {{.HelpName}} /mnt/data{1...64}
-
-  3. Start distributed s3.lite server on a 32-node setup with 32 drives each; run the following command on all nodes.
-     {{.Prompt}} {{.HelpName}} http://node{1...32}.example.com/mnt/export{1...32}
-
-  4. Start distributed s3.lite server in an expanded setup; run the following command on all nodes.
-     {{.Prompt}} {{.HelpName}} http://node{1...16}.example.com/mnt/export{1...32} \
-            http://node{17...64}.example.com/mnt/export{1...64}
-
-  5. Start distributed s3.lite server with FTP and SFTP on ports 8021 and 8022.
-     {{.Prompt}} {{.HelpName}} http://node{1...4}.example.com/mnt/export{1...4} \
-           --ftp="address=:8021" --ftp="passive-port-range=30000-40000" \
-           --sftp="address=:8022" --sftp="ssh-private-key=${HOME}/.ssh/id_rsa"
-"#;
-
-pub fn serverCmd(app: App) -> cli::Command {
-    cli::Command {
-    Name: "server".to_string(),
-    Usage: "start object storage server".to_string(),
-    Flags: { let mut f = ServerFlags.clone(); f.extend(globalFlags(app)); f },
-    // serverMain is async in the Rust port; run it to completion from the (sync) cli action.
-    Action: Some(Box::new(move |ctx: &cli::Context| {
-        s3lite_rt::block_on(serverMain(app, ctx))
-    })),
-    CustomHelpTemplate: SERVER_HELP.to_string(),
-    ..Default::default()
-    }
-}
-
-pub fn serverCmdArgs(ctx: &cli::Context) -> Vec<String> {
+pub fn serverCmdArgs(ctx: &StartArgs) -> Vec<String> {
     let mut v = match env::LookupEnv(config::EnvArgs) {
         Ok((v, _, _)) => v,
         Err(err) => {
@@ -307,10 +95,11 @@ pub fn serverCmdArgs(ctx: &cli::Context) -> Vec<String> {
         };
     }
     if v == "" {
-        if !ctx.Args().Present() || ctx.Args().First() == "help" {
-            cli::ShowCommandHelpAndExit(ctx, &ctx.Command.Name, 1);
+        if ctx.dirs.is_empty() || ctx.dirs[0] == "help" {
+            print!("{}", cli::command_help(&cli::appBinaryName(), ctx.command));
+            std::process::exit(1);
         }
-        return ctx.Args().to_vec();
+        return ctx.dirs.clone();
     }
     v.split_whitespace().map(|s| s.to_string()).collect()
 }

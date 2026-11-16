@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU64, Ordering};
 use crate::vendor::tar;
-use crate::vendor::io;
+use s3lite_rt::io;
 use crate::vendor::net_http::{self as http, Request};
 use crate::vendor::mux;
 use crate::s3_client as s3client;

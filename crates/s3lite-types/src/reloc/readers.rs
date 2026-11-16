@@ -7,7 +7,6 @@ use crate::cmd::ObjectInfo;
 use crate::prelude::*;
 use rand::RngCore;
 use s3lite_crypto::internal::crypto;
-use s3lite_gostd::vendor::io;
 use tokio::io::{AsyncRead, ReadBuf};
 use s3lite_hash::internal::hash;
 use std::collections::HashMap;

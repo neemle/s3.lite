@@ -32,6 +32,7 @@ pub mod erasure_metadata;
 pub mod erasure_metadata_utils;
 pub mod erasure_utils;
 pub mod format_erasure;
+pub mod shard_coder;
 
 pub use bitrot::*;
 pub use bitrot_streaming::*;
@@ -44,3 +45,4 @@ pub use erasure_metadata::*;
 pub use erasure_metadata_utils::*;
 pub use erasure_utils::*;
 pub use format_erasure::*;
+pub use shard_coder::*;

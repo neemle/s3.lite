@@ -6,7 +6,6 @@ use once_cell::sync::Lazy;
 use chrono::{DateTime, Utc};
 use crate::madmin;
 use s3lite_ctx::Ctx;
-use crate::vendor::io;
 use crate::internal::grid;
 use crate::internal::logger;
 use crate::pkg::sync::errgroup;

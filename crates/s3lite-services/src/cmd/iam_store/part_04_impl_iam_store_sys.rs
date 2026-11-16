@@ -17,7 +17,6 @@ use crate::pkg::sync::errgroup;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::domain::kernel::pathx;
-use crate::vendor::xsync;
 use super::*;
 
 impl IAMStoreSys {
@@ -81,9 +80,8 @@ impl IAMStoreSys {
             }
             cache.updatedAt = Timestamp::now();
             let cleanupErr = self.deleteMappedPolicy(&withIAMReplicationTime(ctx, updatedAt.clone()), &mut cache, MappedPolicyKey { name: group, userType: regUser, isGroup: true }).await;
-            let (mp, ok) = cache.iamGroupPolicyMap.Load(group);
-            if ok && !mp.UpdatedAt.is_after(&updatedAt) {
-                cache.iamGroupPolicyMap.Delete(group);
+            if cache.iamGroupPolicyMap.get(group).is_some_and(|mp| !mp.UpdatedAt.is_after(&updatedAt)) {
+                cache.iamGroupPolicyMap.remove(group);
             }
             if let Err(cleanupErr) = cleanupErr {
                 if !s3lite_errkit::has(&cleanupErr, &IamRevisionError::StaleUpdate) {
@@ -198,7 +196,7 @@ impl IAMStoreSys {
                 }
                 if let Err(e) = &err {
                     if s3lite_errkit::has(e, &IamError::NoSuchPolicy) {
-                        cache.iamGroupPolicyMap.Delete(group);
+                        cache.iamGroupPolicyMap.remove(group);
                         continue;
                     }
                 }
@@ -213,10 +211,9 @@ impl IAMStoreSys {
             groupSet.Add(k);
         }
 
-        cache.iamGroupPolicyMap.Range(|k: String, v: MappedPolicy| -> bool {
+        for (k, v) in snapshot(&cache.iamGroupPolicyMap) {
             groupSet.Add(&k);
-            true
-        });
+        }
 
         Ok(groupSet.ToSlice())
     }
@@ -241,10 +238,9 @@ impl IAMStoreSys {
         }
 
         if self.getUsersSysType() == LDAPUsersSysType {
-            cache.iamGroupPolicyMap.Range(|k: String, _: MappedPolicy| -> bool {
+            for (k, _) in snapshot(&cache.iamGroupPolicyMap) {
                 res.push(k);
-                true
-            });
+            }
         }
         Ok(res)
     }
@@ -263,14 +259,14 @@ impl IAMStoreSys {
         let mut mp = MappedPolicy::default();
         if !isGroup {
             if userType == stsUser {
-                let stsMap = xsync::NewMapOf::<String, MappedPolicy>();
+                let stsMap = MappedPolicyMap::new();
 
                 // Attempt to load parent user mapping for STS accounts
                 let _ = self.loadMappedPolicy(&Ctx::background(), name, stsUser, false, &stsMap).await;
 
-                (mp, _) = stsMap.Load(name);
+                mp = stsMap.get(name).map(|r| r.value().clone()).unwrap_or_default();
             } else {
-                (mp, _) = cache.iamUserPolicyMap.Load(name);
+                mp = cache.iamUserPolicyMap.get(name).map(|r| r.value().clone()).unwrap_or_default();
             }
         } else {
             if self.getUsersSysType() == SrvUsersSysType {
@@ -283,7 +279,7 @@ impl IAMStoreSys {
                     return Err(anyhow::Error::new(IamError::GroupDisabled));
                 }
             }
-            (mp, _) = cache.iamGroupPolicyMap.Load(name);
+            mp = cache.iamGroupPolicyMap.get(name).map(|r| r.value().clone()).unwrap_or_default();
         }
 
         // Compute net policy change effect and updated policy mapping
@@ -327,23 +323,23 @@ impl IAMStoreSys {
             }
             if !isGroup {
                 if userType == stsUser {
-                    cache.iamSTSPolicyMap.Delete(name);
+                    cache.iamSTSPolicyMap.remove(name);
                 } else {
-                    cache.iamUserPolicyMap.Delete(name);
+                    cache.iamUserPolicyMap.remove(name);
                 }
             } else {
-                cache.iamGroupPolicyMap.Delete(name);
+                cache.iamGroupPolicyMap.remove(name);
             }
         } else {
             self.saveMappedPolicy(ctx, &mut cache, MappedPolicyKey { name: name, userType: userType, isGroup: isGroup }, &mut newPolicyMapping, vec![]).await?;
             if !isGroup {
                 if userType == stsUser {
-                    cache.iamSTSPolicyMap.Store(name.to_string(), newPolicyMapping.clone());
+                    cache.iamSTSPolicyMap.insert(name.to_string(), newPolicyMapping.clone());
                 } else {
-                    cache.iamUserPolicyMap.Store(name.to_string(), newPolicyMapping.clone());
+                    cache.iamUserPolicyMap.insert(name.to_string(), newPolicyMapping.clone());
                 }
             } else {
-                cache.iamGroupPolicyMap.Store(name.to_string(), newPolicyMapping.clone());
+                cache.iamGroupPolicyMap.insert(name.to_string(), newPolicyMapping.clone());
             }
         }
 

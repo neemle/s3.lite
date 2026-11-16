@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use std::sync::atomic::Ordering;
 use futures::FutureExt;
-use crate::vendor::io;
+use s3lite_rt::io;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
 use crate::vendor::net_url as url;

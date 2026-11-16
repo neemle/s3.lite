@@ -6,7 +6,7 @@ use s3lite_ctx::Ctx;
 use s3lite_ports::cmd::iam_cache::{iamCache, iamMappingLoader, newIamCache};
 use s3lite_types::domain::types::IamError;
 use s3lite_types::reloc::iam::{
-    getMappedPolicyPath, newMappedPolicy, regUser, statusDisabled, statusEnabled, stsUser, GroupInfo, LDAPUsersSysType, MappedPolicy, SrvUsersSysType,
+    getMappedPolicyPath, newMappedPolicy, regUser, statusDisabled, statusEnabled, stsUser, GroupInfo, LDAPUsersSysType, MappedPolicy, MappedPolicyMap, SrvUsersSysType,
     UserIdentity,
 };
 use std::collections::HashMap;
@@ -156,7 +156,7 @@ impl iamMappingLoader for FakeLoader {
             None => Err(anyhow::Error::new(IamError::NoSuchGroup)),
         }
     }
-    async fn loadMappedPolicy(&self, _: &Ctx, name: &str, userType: i64, isGroup: bool, m: &s3lite_gostd::vendor::xsync::MapOf<String, MappedPolicy>) -> anyhow::Result<()> {
+    async fn loadMappedPolicy(&self, _: &Ctx, name: &str, userType: i64, isGroup: bool, m: &MappedPolicyMap) -> anyhow::Result<()> {
         self.loads.lock().unwrap().push(format!("policy {name} group={isGroup} type={userType}"));
         if let Some(f) = self.fail_with {
             return Err(f());
@@ -170,7 +170,7 @@ impl iamMappingLoader for FakeLoader {
         };
         match src.get(name) {
             Some(mp) => {
-                m.Store(name.to_string(), mp.clone());
+                m.insert(name.to_string(), mp.clone());
                 Ok(())
             }
             None => Err(anyhow::Error::new(IamError::NoSuchPolicy)),
@@ -211,7 +211,7 @@ async fn an_unknown_group_is_an_error_and_a_disabled_group_has_no_policy() {
     let mut g = group(&["alice"]);
     g.Status = statusDisabled.to_string();
     c.iamGroupsMap.insert("off".to_string(), g);
-    c.iamGroupPolicyMap.Store("off".to_string(), newMappedPolicy("readwrite"));
+    c.iamGroupPolicyMap.insert("off".to_string(), newMappedPolicy("readwrite"));
     let (policies, updated) = c.policyDBGet(&loader, "off", true, false).await.unwrap();
     assert!(policies.is_empty() && updated.is_zero(), "denied: a disabled group contributes nothing");
 }
@@ -247,8 +247,8 @@ async fn a_user_collects_its_own_policies_and_those_of_its_groups() {
     u.Credentials.Groups = vec!["devs".to_string()];
     c.iamUsersMap.insert("alice".to_string(), u);
     c.iamGroupsMap.insert("devs".to_string(), group(&["alice"]));
-    c.iamUserPolicyMap.Store("alice".to_string(), newMappedPolicy("readonly"));
-    c.iamGroupPolicyMap.Store("devs".to_string(), newMappedPolicy("readwrite,readonly"));
+    c.iamUserPolicyMap.insert("alice".to_string(), newMappedPolicy("readonly"));
+    c.iamGroupPolicyMap.insert("devs".to_string(), newMappedPolicy("readwrite,readonly"));
     let (mut policies, _) = c.policyDBGet(&loader, "alice", false, false).await.unwrap();
     policies.sort();
     assert_eq!(policies, vec!["readonly", "readwrite"], "duplicates between user and group collapse");
@@ -264,7 +264,7 @@ async fn a_user_in_a_disabled_group_gets_nothing() {
     let mut g = group(&["alice"]);
     g.Status = statusDisabled.to_string();
     c.iamGroupsMap.insert("off".to_string(), g);
-    c.iamUserPolicyMap.Store("alice".to_string(), newMappedPolicy("readwrite"));
+    c.iamUserPolicyMap.insert("alice".to_string(), newMappedPolicy("readwrite"));
     let (policies, _) = c.policyDBGet(&loader, "alice", false, false).await.unwrap();
     assert!(policies.is_empty());
 }
@@ -285,14 +285,14 @@ fn a_cache_without_a_revision_index_does_not_panic_on_a_lookup() {
     // Go calls mappingAllowed on a nil *iamRevisionIndex, which answers from the mapping alone; the port used to
     // unwrap the missing index and panic for any cache that was not populated through a store.
     let c = newIamCache();
-    c.iamUserPolicyMap.Store("alice".to_string(), newMappedPolicy("readonly"));
+    c.iamUserPolicyMap.insert("alice".to_string(), newMappedPolicy("readonly"));
     let (mp, ok) = c.cachedMappedPolicy("alice", regUser, false);
     assert!(ok);
     assert_eq!(mp.toSlice(), vec!["readonly"]);
 
     let mut deleted = newMappedPolicy("readonly");
     deleted.Deleted = true;
-    c.iamUserPolicyMap.Store("bob".to_string(), deleted);
+    c.iamUserPolicyMap.insert("bob".to_string(), deleted);
     let (mp, ok) = c.cachedMappedPolicy("bob", regUser, false);
     assert!(!ok && mp.toSlice().is_empty(), "a deleted mapping never applies");
     assert!(!c.cachedMappedPolicy("absent", regUser, false).1);
@@ -301,7 +301,7 @@ fn a_cache_without_a_revision_index_does_not_panic_on_a_lookup() {
 #[test]
 fn the_revision_index_vetoes_a_deleted_mapping_record() {
     let c = with_index();
-    c.iamGroupPolicyMap.Store("devs".to_string(), newMappedPolicy("readwrite"));
+    c.iamGroupPolicyMap.insert("devs".to_string(), newMappedPolicy("readwrite"));
     assert!(c.cachedMappedPolicy("devs", regUser, true).1, "an empty index revokes nothing");
     // the persisted tombstone of the mapping record outlives the cached entry
     let path = getMappedPolicyPath("devs", regUser, true);
@@ -309,6 +309,6 @@ fn the_revision_index_vetoes_a_deleted_mapping_record() {
     let (mp, ok) = c.cachedMappedPolicy("devs", regUser, true);
     assert!(!ok && mp.toSlice().is_empty());
     // the same mapping name as a user is a different record and stays valid
-    c.iamUserPolicyMap.Store("devs".to_string(), newMappedPolicy("readonly"));
+    c.iamUserPolicyMap.insert("devs".to_string(), newMappedPolicy("readonly"));
     assert!(c.cachedMappedPolicy("devs", regUser, false).1);
 }

@@ -13,7 +13,6 @@ use crate::pkg::sync::errgroup;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::domain::kernel::pathx;
-use crate::vendor::xsync;
 use super::*;
 
 impl IAMObjectStore {
@@ -202,7 +201,7 @@ impl IAMObjectStore {
                 for index in 0..userPolicyMappingsList.len() {
                     if mappedPolicies[index].Policies != "" {
                         let userName = userPolicyMappingsList[index].strip_suffix(".json").unwrap_or(&userPolicyMappingsList[index]).to_string();
-                        cache.iamUserPolicyMap.Store(userName, mappedPolicies[index].clone());
+                        cache.iamUserPolicyMap.insert(userName, mappedPolicies[index].clone());
                     }
                 }
 
@@ -215,7 +214,7 @@ impl IAMObjectStore {
             for index in 0..count {
                 if mappedPolicies[index].Policies != "" {
                     let userName = userPolicyMappingsList[index].strip_suffix(".json").unwrap_or(&userPolicyMappingsList[index]).to_string();
-                    cache.iamUserPolicyMap.Store(userName, mappedPolicies[index].clone());
+                    cache.iamUserPolicyMap.insert(userName, mappedPolicies[index].clone());
                 }
             }
 
@@ -305,7 +304,7 @@ impl IAMObjectStore {
 
         // Scan STS users on disk and purge expired ones.
         let mut stsAccountsFromStore: HashMap<String, UserIdentity> = HashMap::new();
-        let stsAccPoliciesFromStore = xsync::NewMapOf::<String, MappedPolicy>();
+        let stsAccPoliciesFromStore = MappedPolicyMap::new();
         for item in listedConfigItems.get(stsListKey).cloned().unwrap_or_default().iter() {
             let userName = pathx::dir(item);
             // loadUser() will delete expired user during the load.
@@ -339,10 +338,10 @@ impl IAMObjectStore {
         // removing stale entries from the existing map.
         cache.iamSTSAccountsMap = stsAccountsFromStore;
 
-        stsAccPoliciesFromStore.Range(|k: &String, v: &MappedPolicy| {
-            cache.iamSTSPolicyMap.Store(k.clone(), v.clone());
-            return true;
-        });
+        for (k, v) in snapshot(&stsAccPoliciesFromStore) {
+            cache.iamSTSPolicyMap.insert(k.clone(), v.clone());
+            continue;
+        }
 
         return Ok(());
     }

@@ -71,8 +71,7 @@ use crate::s3_client::pkg::set;
 use crate::s3_client::pkg::tags;
 use crate::vendor::errors;
 use crate::vendor::gzhttp;
-use crate::vendor::io;
-use crate::vendor::io as io_;
+use s3lite_rt::io;
 use crate::vendor::jwtreq;
 use crate::vendor::klauspost_zip as zip;
 use crate::vendor::mime;
@@ -83,7 +82,6 @@ use crate::vendor::net_http;
 use crate::vendor::net_textproto as textproto;
 use crate::vendor::net_url as url;
 use s3lite_xmlio as xml;
-use crate::vendor::xsync;
 use crate::vendor::yaml;
 use crate::vendor::gopsutil::cpu as gopsutilcpu;
 use crate::vendor::net_http::Handler;
@@ -774,43 +772,34 @@ pub async fn listBucketsLocal(drives: &LocalDrives, ctx: &Ctx, opts: BucketOptio
     let quorum = localDrives.len() / 2;
 
     let mut buckets: Vec<BucketInfo> = Vec::with_capacity(32);
-    let healBuckets = xsync::NewMapOf::<String, VolInfo>();
+    let healBuckets = dashmap::DashMap::<String, VolInfo>::new();
 
     // lists all unique buckets across drives.
     listAllBuckets(ctx, &localDrives, &healBuckets, quorum as i64).await?;
 
     // include deleted buckets in listBuckets output
-    let deletedBuckets = xsync::NewMapOf::<String, VolInfo>();
+    let deletedBuckets = dashmap::DashMap::<String, VolInfo>::new();
 
     if opts.Deleted {
         // lists all deleted buckets across drives.
         listDeletedBuckets(ctx, &localDrives, &deletedBuckets, quorum).await?;
     }
 
-    healBuckets.Range(|_: &String, volInfo: &VolInfo| -> bool {
-        let mut bi = BucketInfo {
-            Name: volInfo.Name.clone(),
-            Created: volInfo.Created,
-            ..Default::default()
-        };
-        let (vi, ok) = deletedBuckets.Load(&volInfo.Name);
-        if ok {
+    for entry in healBuckets.iter() {
+        let volInfo = entry.value();
+        let mut bi = BucketInfo { Name: volInfo.Name.clone(), Created: volInfo.Created, ..Default::default() };
+        if let Some(vi) = deletedBuckets.get(&volInfo.Name) {
             bi.Deleted = vi.Created;
         }
         buckets.push(bi);
-        true
-    });
+    }
 
-    deletedBuckets.Range(|_: &String, v: &VolInfo| -> bool {
-        if !healBuckets.Load(&v.Name).1 {
-            buckets.push(BucketInfo {
-                Name: v.Name.clone(),
-                Deleted: v.Created,
-                ..Default::default()
-            });
+    for entry in deletedBuckets.iter() {
+        let v = entry.value();
+        if !healBuckets.contains_key(&v.Name) {
+            buckets.push(BucketInfo { Name: v.Name.clone(), Deleted: v.Created, ..Default::default() });
         }
-        true
-    });
+    }
 
     Ok(buckets)
 }

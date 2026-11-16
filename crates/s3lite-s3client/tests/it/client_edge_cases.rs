@@ -3,7 +3,7 @@ use s3lite_time::Timestamp;
 use crate::common::*;
 use crate::fake::{Fake, Resp};
 use crate::memstore::MemS3;
-use s3lite_gostd::vendor::io::ReadCloser;
+use s3lite_rt::io::ReadCloser;
 use s3lite_s3client::{credentials, GetObjectOptions, ListObjectsOptions, MakeBucketOptions, Object, Options, PutObjectOptions, RemoveObjectsOptions, ToErrorResponse};
 use std::time::Duration;
 use tokio::io::AsyncReadExt;

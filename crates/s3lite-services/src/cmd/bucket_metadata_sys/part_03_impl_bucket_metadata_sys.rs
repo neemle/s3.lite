@@ -7,7 +7,6 @@ use once_cell::sync::Lazy;
 use parking_lot::RwLock as RWMutex;
 use rand::Rng;
 use s3lite_ctx::Ctx;
-use crate::vendor::singleflight;
 use crate::madmin;
 use crate::s3_client::pkg::set;
 use crate::s3_client::pkg::tags;
@@ -47,16 +46,13 @@ impl BucketMetadataSys {
             }
         }
 
-        // TODO(port): singleflight.Group.Do shape; closure returns (BucketMetadata, Option<Error>)
-        let ((meta, err), _) = self.group.Do(bucket, async {
+        let ((meta, err), _) = self.group.work(bucket, || async {
             match loadBucketMetadata(ctx, &objAPI, bucket).await {
                 Ok(meta) => (meta, None),
                 Err(err) => {
-                    if !self.Initialized() {
-                        // bucket metadata not yet initialized
-                        return (newBucketMetadata(bucket), Some(BucketMetadataError::BucketMetadataNotInitialized.into()));
-                    }
-                    (newBucketMetadata(bucket), Some(err))
+                    // bucket metadata not yet initialized
+                    let err = if self.Initialized() { err } else { BucketMetadataError::BucketMetadataNotInitialized.into() };
+                    (newBucketMetadata(bucket), Some(s3lite_errkit::Shared::new(err)))
                 }
             }
         }).await;
@@ -67,7 +63,7 @@ impl BucketMetadataSys {
             return (current.clone(), false, Ok(()));
         }
         if let Some(err) = err {
-            return (meta, false, Err(err));
+            return (meta, false, Err(err.error()));
         }
         sys.metadataMap.insert(bucket.to_string(), meta.clone());
         sys.clearLoadFailure(bucket);
@@ -272,7 +268,7 @@ pub fn NewBucketMetadataSysOver(notify: &'static NotifyState) -> BucketMetadataS
             metadataMap: HashMap::new(),
             loadFailed: HashMap::new(),
         }),
-        group: Arc::new(singleflight::Group::default()),
+        group: Arc::new(BucketLoads::default()),
         notify,
     }
 }

@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
-use crate::vendor::io;
+use s3lite_rt::io;
 use crate::vendor::ftp;
 use crate::domain::kernel::pathx;
 use crate::madmin;
@@ -288,7 +288,7 @@ impl ftp::Driver for ftpDriver {
         let mut obj = clnt.GetObject(&Ctx::background(), &bucket, &object, opts).await?;
         // defer func() { if err != nil && obj != nil { obj.Close() } }()  -- obj dropped on error return
 
-        obj.Seek(offset, io::SeekStart).await?;
+        obj.Seek(offset, 0i64).await?; // whence 0: from the start of the object
 
         let info = obj.Stat().await?;
         n = info.Size - offset;

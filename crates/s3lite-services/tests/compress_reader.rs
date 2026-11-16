@@ -2,7 +2,7 @@
 //! round trip through the S2 reader, the index of large inputs, the client that sends fewer bytes than announced, a
 //! failing source, and closing the stream before its end.
 #![allow(non_snake_case)]
-use s3lite_gostd::vendor::io::ReadCloser as _;
+use s3lite_rt::io::ReadCloser as _;
 use s3lite_s2 as s2;
 use s3lite_services::cmd::*;
 use s3lite_types::cmd::IncompleteBody;

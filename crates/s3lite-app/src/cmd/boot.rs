@@ -20,7 +20,6 @@ use s3lite_api::pkg::env;
 use s3lite_api::prelude::*;
 use s3lite_api::s3_client as s3c;
 use s3lite_api::s3_client::pkg::credentials;
-use s3lite_api::vendor::cli;
 use s3lite_ctx::Ctx;
 use s3lite_rt::supervisor::spawn_supervised;
 use s3lite_services::first_start::spec::BootstrapSpec;
@@ -32,7 +31,7 @@ type Warnings = Arc<PLMutex<Vec<String>>>;
 
 /// What the process was started with: the parsed `server` sub-command (flags and endpoint arguments).
 pub struct BootArgs<'a> {
-    pub server: &'a cli::Context,
+    pub server: &'a StartArgs,
 }
 
 /// The booted server before the object layer exists (S0-S14); [`AppRunner::run`] performs S15-S21.
@@ -140,7 +139,7 @@ async fn listen_os_signals(app: App) {
 }
 
 /// S1: the console logger (log rotation output) and its system target.
-async fn init_console_logger(app: App, ctx: &cli::Context, handles: &RootHandles) {
+async fn init_console_logger(app: App, ctx: &StartArgs, handles: &RootHandles) {
     bootstrapTrace("newConsoleLogger", async {
         let output = initializeLogRotate(ctx);
         match &output {
@@ -167,7 +166,7 @@ async fn init_console_logger(app: App, ctx: &cli::Context, handles: &RootHandles
 
 /// S2-S4: environment files, early and regular environment variables, the command line (disk layout, endpoints, TLS)
 /// and the DNS cache.
-async fn handle_env_and_args(app: App, ctx: &cli::Context) {
+async fn handle_env_and_args(app: App, ctx: &StartArgs) {
     // Always load ENV variables from files first.
     loadEnvVarsFromFiles();
     // Handle early server environment vars

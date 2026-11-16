@@ -775,7 +775,6 @@ zone = "shim"
 description = "deleted outright (spec 5): in-place update is permanently disabled, profilers behind a feature"
 modules = [
   "cmd::fmt_gen", "cmd::update", "cmd::update_notifier", "pkg::console", "vendor::selfupdate",
-  "vendor::sio_go",
 ]
 
 [crates.shim-prelude]
@@ -789,9 +788,9 @@ modules = [
 zone = "shim"
 description = "Go stdlib mimics: delete by rewriting call sites to Rust idioms"
 modules = [
-  "vendor::crypto_tls", "vendor::crypto_x509", "vendor::httptest", "vendor::io",
+  "vendor::crypto_tls", "vendor::crypto_x509", "vendor::httptest",
   "vendor::iterator", "vendor::json", "vendor::mime", "vendor::multipart", "vendor::option", "vendor::os",
-  "vendor::syscall", "vendor::time", "vendor::x509", "vendor::xml", "vendor::xxml",
+  "vendor::time", "vendor::x509", "vendor::xml", "vendor::xxml",
 ]
 
 [crates.shim-kernel-helper]
@@ -813,8 +812,8 @@ modules = [
 zone = "shim"
 description = "equivalents of real crates already in Cargo.toml: delete, use the crate"
 modules = [
-  "vendor::cors", "vendor::klauspost_zip", "vendor::readahead", "vendor::reedsolomon",
-  "vendor::singleflight", "vendor::tar", "vendor::xsync", "vendor::yaml", "vendor::zip",
+  "vendor::cors", "vendor::klauspost_zip", "vendor::readahead",
+  "vendor::tar", "vendor::yaml", "vendor::zip",
 ]
 
 [crates.shim-sdk-tier]
@@ -886,7 +885,6 @@ modules = [
 zone = "shim"
 description = "third-party SDK shims that move into the app adapter/crate"
 modules = [
-  "vendor::cli",
 ]
 
 [crates.shim-glob-seams]
@@ -1526,17 +1524,17 @@ s3lite-etcd = [
   "internal::config::dns", "internal::config::etcd",
 ]
 s3lite-gostd = [
-  "domain::kernel::time", "pkg::time", "vendor::azblob", "vendor::azcore", "vendor::azidentity", "vendor::cli",
+  "domain::kernel::time", "pkg::time", "vendor::azblob", "vendor::azcore", "vendor::azidentity",
   "vendor::client_model", "vendor::cors", "vendor::crypto_tls", "vendor::crypto_x509",
   "vendor::dnscache", "vendor::errors", "vendor::etcd", "vendor::expfmt", "vendor::ftp", "vendor::go_metrics",
-  "vendor::googleapi", "vendor::gopsutil", "vendor::gzhttp", "vendor::httptest", "vendor::io",
+  "vendor::googleapi", "vendor::gopsutil", "vendor::gzhttp", "vendor::httptest",
   "vendor::iterator", "vendor::json", "vendor::jsoniter", "vendor::jwtgo", "vendor::jwtreq",
   "vendor::klauspost_zip", "vendor::mime", "vendor::multipart", "vendor::mux",
   "vendor::net_http", "vendor::net_textproto", "vendor::net_url", "vendor::oauth2", "vendor::oidc",
   "vendor::option", "vendor::os", "vendor::procfs", "vendor::prometheus", "vendor::readahead",
-  "vendor::reedsolomon", "vendor::selfupdate", "vendor::sftp", "vendor::singleflight",
-  "vendor::sio_go", "vendor::ssh", "vendor::storage", "vendor::syscall", "vendor::tar",
-  "vendor::x509", "vendor::xml", "vendor::xsync", "vendor::xxml",
+  "vendor::selfupdate", "vendor::sftp",
+  "vendor::ssh", "vendor::storage", "vendor::tar",
+  "vendor::x509", "vendor::xml", "vendor::xxml",
   "vendor::yaml", "vendor::zip",
 ]
 s3lite-gateway-ftp = [

@@ -14,7 +14,6 @@ use crate::internal::logger;
 use crate::internal::mcontext;
 use crate::pkg::policy;
 use s3lite_ctx::Ctx;
-use crate::vendor::io as ioutil;
 use crate::vendor::net_http as http;
 use super::*;
 

@@ -343,7 +343,7 @@ impl IAMStoreSys {
         }
         cache.updatedAt = Timestamp::now();
         if let Some(g) = &self.group {
-            g.Forget(accessKey);
+            g.forget(accessKey);
         }
     }
 }

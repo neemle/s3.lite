@@ -28,7 +28,8 @@ use crate::pkg::ldap;
 use crate::pkg::policy;
 use s3lite_ctx::Ctx;
 use crate::vendor::etcd;
-use crate::vendor::singleflight;
+use s3lite_rt::singleflight::Group;
+use s3lite_errkit::Shared;
 use super::*;
 
 impl IAMSys {
@@ -99,11 +100,11 @@ impl IAMSys {
 
         match etcdClient {
             None => {
-                let mut group: Option<Arc<singleflight::Group>> = None;
-                let mut policy: Option<Arc<singleflight::Group>> = None;
+                let mut group: Option<Arc<Group<std::result::Result<(), Shared>>>> = None;
+                let mut policy: Option<Arc<Group<std::result::Result<Vec<String>, Shared>>>> = None;
                 if env::Get("_MINIO_IAM_SINGLE_FLIGHT", config::EnableOn) == config::EnableOn {
-                    group = Some(Arc::new(singleflight::Group::default()));
-                    policy = Some(Arc::new(singleflight::Group::default()));
+                    group = Some(Arc::default());
+                    policy = Some(Arc::default());
                 }
                 *self.store.write() = Some(Arc::new(IAMStoreSys {
                     IAMStorageAPI: Arc::new(newIAMObjectStore(Some(objAPI), self.usersSysType.read().clone(), self.auth)),

@@ -15,7 +15,6 @@ use crate::internal::s3select::json;
 use crate::internal::s3select::parquet;
 use crate::internal::s3select::sql;
 use crate::pkg::env;
-use crate::vendor::io as goio;
 use super::*;
 
 impl S3Select {
@@ -278,8 +277,21 @@ pub(super) fn errors_Is_compressorErr(err: &Error, comp: CompressionType) -> boo
 // Helpers
 // ================
 
+/// A seekable input that is closed explicitly (the object of a select request).
+pub trait ReadSeekCloser: Read + std::io::Seek + IoCloser + Send {}
+impl<T: Read + std::io::Seek + IoCloser + Send + ?Sized> ReadSeekCloser for T {}
+
+/// The position a scan range starts at: from the start of the input, or from its end for a negative offset.
+pub fn scanStart(offset: i64) -> std::io::SeekFrom {
+    if offset < 0 {
+        std::io::SeekFrom::End(offset)
+    } else {
+        std::io::SeekFrom::Start(offset as u64)
+    }
+}
+
 /// shared handle to the ReadSeekCloser (the Go code aliases it in several readers)
-pub struct sharedReadSeekCloser(pub Arc<PMutex<Box<dyn goio::ReadSeekCloser>>>);
+pub struct sharedReadSeekCloser(pub Arc<PMutex<Box<dyn ReadSeekCloser>>>);
 
 impl Read for sharedReadSeekCloser {
     fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
@@ -369,27 +381,23 @@ pub fn NewObjectReadSeekCloser(segmentReader: ObjectSegmentReaderFn, actualSize:
     }
 }
 
-impl ObjectReadSeekCloser {
-    /// Seek call to implement io.Seeker
-    pub fn Seek(&mut self, offset: i64, whence: i32) -> Result<i64> {
-        let rsc = self;
-        // fmt.Printf("actual: %v offset: %v (%v) whence: %v\n", rsc.size, offset, rsc.offset, whence)
-        if whence == goio::SeekStart {
-            rsc.offset = offset;
-        } else if whence == goio::SeekCurrent {
-            rsc.offset += offset;
-        } else if whence == goio::SeekEnd {
-            rsc.offset = rsc.size + offset;
+impl std::io::Seek for ObjectReadSeekCloser {
+    fn seek(&mut self, pos: std::io::SeekFrom) -> std::io::Result<u64> {
+        let invalid = |msg: &str| std::io::Error::new(std::io::ErrorKind::InvalidInput, msg.to_string());
+        self.offset = match pos {
+            std::io::SeekFrom::Start(offset) => offset as i64,
+            std::io::SeekFrom::Current(offset) => self.offset + offset,
+            std::io::SeekFrom::End(offset) => self.size + offset,
+        };
+        if self.offset < 0 {
+            return Err(invalid("seek to invalid negative offset"));
         }
-        if rsc.offset < 0 {
-            return Err(anyhow!("seek to invalid negative offset"));
+        if self.offset >= self.size {
+            return Err(invalid("seek past end of object"));
         }
-        if rsc.offset >= rsc.size {
-            return Err(anyhow!("seek past end of object"));
-        }
-        if let Some(mut r) = rsc.reader.take() {
+        if let Some(mut r) = self.reader.take() {
             let _ = r.Close();
         }
-        Ok(rsc.offset)
+        Ok(self.offset as u64)
     }
 }

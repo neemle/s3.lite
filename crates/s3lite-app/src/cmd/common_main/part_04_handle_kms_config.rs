@@ -137,7 +137,7 @@ pub fn getTLSConfig(app: App) -> Result<(Vec<Vec<u8>>, Option<certs::Manager>, b
     manager.UpdateReloadDuration(Duration::from_secs(10));
 
     // syscall.SIGHUP to reload the certs.
-    manager.ReloadOnSignal(s3lite_api::vendor::syscall::SIGHUP);
+    manager.ReloadOnSignal(s3lite_http::pkg::certs::SIGHUP);
 
     Ok((x509Certs, Some(manager), secureConn))
 }

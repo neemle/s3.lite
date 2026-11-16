@@ -3,7 +3,7 @@
 use crate::fixture::*;
 use s3lite_gateway_ftp::cmd::NewFTPDriver;
 use s3lite_gostd::vendor::ftp::{Addr, Context, Driver, FileInfo, Session};
-use s3lite_gostd::vendor::io;
+use s3lite_rt::io;
 use s3lite_types::cmd::NotImplemented;
 use std::sync::Arc;
 

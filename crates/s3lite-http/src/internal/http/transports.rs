@@ -261,7 +261,7 @@ impl ConnSettings {
             // tls.LoadX509KeyPair is config::LoadX509KeyPair here (it yields the TlsCertificate the manager serves).
             let c = crate::pkg::certs::NewManager(&Ctx::from(&ctx), clientCert, clientKey, crate::internal::config::LoadX509KeyPair)?;
             c.UpdateReloadDuration(Duration::from_secs(10));
-            c.ReloadOnSignal(1); // allow reloads upon SIGHUP (syscall.SIGHUP == 1)
+            c.ReloadOnSignal(crate::pkg::certs::SIGHUP); // allow reloads upon SIGHUP
             transport.TLSClientConfig.as_mut().unwrap().GetClientCertificate = Some(Arc::new(move || c.GetClientCertificate()));
         }
         Ok(transport)

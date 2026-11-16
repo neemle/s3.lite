@@ -7,6 +7,7 @@ use crate::prelude::*;
 use async_trait::async_trait;
 use s3lite_sysio::fsmode::FileMode;
 use super::*;
+use s3lite_rt::io;
 
 /// Logger is the interface the FTP server uses to log (goftp `Logger`).
 pub trait Logger: Send + Sync {
@@ -119,7 +120,7 @@ pub trait Driver: Send + Sync {
 
     /// params  - path, filepos
     /// returns - a string with the file data, or an error
-    async fn GetFile(&self, ctx: &Context, path: &str, offset: i64) -> Result<(i64, Box<dyn super::io::ReadCloser>)>;
+    async fn GetFile(&self, ctx: &Context, path: &str, offset: i64) -> Result<(i64, Box<dyn s3lite_rt::io::ReadCloser>)>;
 
     /// params  - destination path, an io.Reader containing the file data
     /// returns - the number of bytes written, or an error
@@ -196,7 +197,7 @@ impl Driver for NullDriver {
     async fn MakeDir(&self, ctx: &Context, path: &str) -> Result<()> {
         Err(anyhow!("not implemented"))
     }
-    async fn GetFile(&self, ctx: &Context, path: &str, offset: i64) -> Result<(i64, Box<dyn super::io::ReadCloser>)> {
+    async fn GetFile(&self, ctx: &Context, path: &str, offset: i64) -> Result<(i64, Box<dyn s3lite_rt::io::ReadCloser>)> {
         Err(anyhow!("not implemented"))
     }
     async fn PutFile(&self, ctx: &Context, destPath: &str, data: Box<dyn tokio::io::AsyncRead + Send + Unpin>, offset: i64) -> Result<i64> {

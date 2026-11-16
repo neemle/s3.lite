@@ -9,7 +9,7 @@ use once_cell::sync::Lazy;
 use std::io::Read;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
-use crate::vendor::io;
+use s3lite_rt::io;
 use crate::vendor::net_http as http;
 use crate::internal::bucket::lifecycle;
 use crate::internal::http as xhttp;

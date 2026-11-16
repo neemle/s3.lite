@@ -50,12 +50,12 @@ impl IAMStoreSys {
             }
             if !isGroup {
                 if userType == stsUser {
-                    cache.iamSTSPolicyMap.Delete(name);
+                    cache.iamSTSPolicyMap.remove(name);
                 } else {
-                    cache.iamUserPolicyMap.Delete(name);
+                    cache.iamUserPolicyMap.remove(name);
                 }
             } else {
-                cache.iamGroupPolicyMap.Delete(name);
+                cache.iamGroupPolicyMap.remove(name);
             }
             cache.updatedAt = Timestamp::now();
             return Ok(mp.UpdatedAt.clone());
@@ -72,12 +72,12 @@ impl IAMStoreSys {
         self.saveMappedPolicy(ctx, &mut cache, MappedPolicyKey { name: name, userType: userType, isGroup: isGroup }, &mut mp, vec![]).await?;
         if !isGroup {
             if userType == stsUser {
-                cache.iamSTSPolicyMap.Store(name.to_string(), mp.clone());
+                cache.iamSTSPolicyMap.insert(name.to_string(), mp.clone());
             } else {
-                cache.iamUserPolicyMap.Store(name.to_string(), mp.clone());
+                cache.iamUserPolicyMap.insert(name.to_string(), mp.clone());
             }
         } else {
-            cache.iamGroupPolicyMap.Store(name.to_string(), mp.clone());
+            cache.iamGroupPolicyMap.insert(name.to_string(), mp.clone());
         }
         cache.updatedAt = Timestamp::now();
         Ok(mp.UpdatedAt.clone())
@@ -103,34 +103,32 @@ impl IAMStoreSys {
                 }
 
                 // update user policy map
-                cache.iamUserPolicyMap.Range(|u: String, mp: MappedPolicy| -> bool {
+                for (u, mp) in snapshot(&cache.iamUserPolicyMap) {
                     let mut pset = mp.policySet();
                     if !pset.Contains(policy) {
-                        return true;
+                        continue;
                     }
                     if self.getUsersSysType() == SrvUsersSysType {
                         if !cache.iamUsersMap.contains_key(&u) {
                             // happens when account is deleted or
                             // expired.
-                            cache.iamUserPolicyMap.Delete(&u);
-                            return true;
+                            cache.iamUserPolicyMap.remove(&u);
+                            continue;
                         }
                     }
                     pset.Remove(policy);
-                    cache.iamUserPolicyMap.Store(u, newMappedPolicy(&pset.ToSlice().join(",")));
-                    true
-                });
+                    cache.iamUserPolicyMap.insert(u, newMappedPolicy(&pset.ToSlice().join(",")));
+                }
 
                 // update group policy map
-                cache.iamGroupPolicyMap.Range(|g: String, mp: MappedPolicy| -> bool {
+                for (g, mp) in snapshot(&cache.iamGroupPolicyMap) {
                     let mut pset = mp.policySet();
                     if !pset.Contains(policy) {
-                        return true;
+                        continue;
                     }
                     pset.Remove(policy);
-                    cache.iamGroupPolicyMap.Store(g, newMappedPolicy(&pset.ToSlice().join(",")));
-                    true
-                });
+                    cache.iamGroupPolicyMap.insert(g, newMappedPolicy(&pset.ToSlice().join(",")));
+                }
 
                 cache.updatedAt = Timestamp::now();
                 return Ok(());
@@ -168,28 +166,26 @@ impl IAMStoreSys {
             // we do allow deletion.
             let mut users: Vec<String> = Vec::new();
             let mut groups: Vec<String> = Vec::new();
-            cache.iamUserPolicyMap.Range(|u: String, mp: MappedPolicy| -> bool {
+            for (u, mp) in snapshot(&cache.iamUserPolicyMap) {
                 let pset = mp.policySet();
                 if self.getUsersSysType() == SrvUsersSysType {
                     if !cache.iamUsersMap.contains_key(&u) {
                         // This case can happen when a temporary account is
                         // deleted or expired - remove it from userPolicyMap.
-                        cache.iamUserPolicyMap.Delete(&u);
-                        return true;
+                        cache.iamUserPolicyMap.remove(&u);
+                        continue;
                     }
                 }
                 if pset.Contains(policy) {
                     users.push(u);
                 }
-                true
-            });
-            cache.iamGroupPolicyMap.Range(|g: String, mp: MappedPolicy| -> bool {
+            }
+            for (g, mp) in snapshot(&cache.iamGroupPolicyMap) {
                 let pset = mp.policySet();
                 if pset.Contains(policy) {
                     groups.push(g);
                 }
-                true
-            });
+            }
             if users.len() != 0 || groups.len() != 0 {
                 return Err(anyhow::Error::new(IamError::PolicyInUse));
             }

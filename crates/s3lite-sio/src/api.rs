@@ -227,10 +227,31 @@ impl Stream {
         StreamReader::new(src, self.aead.clone(), nonce, associatedData, self.bufSize, true)
     }
 
+    /// EncryptWriter returns a writer that encrypts everything written to it and writes the ciphertext to dst. The
+    /// writer must be finished with `Close` to seal the final fragment.
+    pub fn EncryptWriter<W: Write>(&self, dst: W, nonce: &[u8], associatedData: Option<&[u8]>) -> StreamWriter<W> {
+        let (nonce, ad) = streamHeader(&self.aead, nonce, associatedData);
+        StreamWriter { dst, aead: self.aead.clone(), nonce, ad, bufSize: self.bufSize, counter: 1, buf: Vec::new(), closed: false }
+    }
+
     /// DecryptReader returns an io.Reader that decrypts everything read from src.
     pub fn DecryptReader<R: Read>(&self, src: R, nonce: &[u8], associatedData: Option<&[u8]>) -> StreamReader<R> {
         StreamReader::new(src, self.aead.clone(), nonce, associatedData, self.bufSize, false)
     }
+}
+
+/// The stream nonce (8 bytes) and the base associated data (`flag || tag`) of a STREAM: seqnum 0 authenticates the user
+/// supplied associated data, the sealed empty message is the 16 byte tag.
+fn streamHeader(aead: &AEAD, nonce: &[u8], ad: Option<&[u8]>) -> ([u8; 8], Vec<u8>) {
+    let mut n = [0u8; 8];
+    let l = std::cmp::min(8, nonce.len());
+    n[..l].copy_from_slice(&nonce[..l]);
+    let mut n0 = [0u8; 12];
+    n0[..8].copy_from_slice(&n);
+    let tag = aead.seal(&n0, ad.unwrap_or(&[]), &[]);
+    let mut adBase = vec![0x00u8];
+    adBase.extend_from_slice(&tag);
+    (n, adBase)
 }
 
 /// StreamReader is the reader returned by Stream::{Encrypt,Decrypt}Reader.
@@ -251,15 +272,7 @@ pub struct StreamReader<R> {
 
 impl<R: Read> StreamReader<R> {
     pub(super) fn new(src: R, aead: Arc<AEAD>, nonce: &[u8], ad: Option<&[u8]>, bufSize: usize, encrypt: bool) -> StreamReader<R> {
-        let mut n = [0u8; 8];
-        let l = std::cmp::min(8, nonce.len());
-        n[..l].copy_from_slice(&nonce[..l]);
-        // seqnum 0 authenticates the user supplied associated data: the sealed empty message is the 16 byte tag.
-        let mut n0 = [0u8; 12];
-        n0[..8].copy_from_slice(&n);
-        let tag = aead.seal(&n0, ad.unwrap_or(&[]), &[]);
-        let mut adBase = vec![0x00u8];
-        adBase.extend_from_slice(&tag);
+        let (n, adBase) = streamHeader(&aead, nonce, ad);
         StreamReader { src, aead, nonce: n, ad: adBase, bufSize, encrypt, counter: 1, pending: Vec::new(), out: VecDeque::new(), srcDone: false, finished: false, err: None }
     }
 
@@ -334,5 +347,60 @@ impl<R: Read> Read for StreamReader<R> {
             }
             self.step();
         }
+    }
+}
+
+/// StreamWriter is the writer returned by Stream::EncryptWriter (sio-go `EncWriter`: a fragment is only sealed once more
+/// data follows it, so the last fragment may be a full one).
+pub struct StreamWriter<W> {
+    pub(super) dst: W,
+    aead: Arc<AEAD>,
+    nonce: [u8; 8],
+    ad: Vec<u8>,
+    bufSize: usize,
+    counter: u32,
+    buf: Vec<u8>,
+    closed: bool,
+}
+
+impl<W: Write> StreamWriter<W> {
+    fn seal(&mut self, plain: &[u8], last: bool) -> std::io::Result<()> {
+        let mut nonce = [0u8; 12];
+        nonce[..8].copy_from_slice(&self.nonce);
+        nonce[8..].copy_from_slice(&self.counter.to_le_bytes());
+        let mut ad = self.ad.clone();
+        ad[0] = if last { 0x80 } else { 0x00 };
+        let ct = self.aead.seal(&nonce, &ad, plain);
+        self.counter = self.counter.checked_add(1).ok_or_else(|| ioErr(SioError("sio: sequence number overflow")))?;
+        self.dst.write_all(&ct)
+    }
+
+    /// Close seals and writes the final fragment. It must be called to finish the stream; a second call is a no-op.
+    pub fn Close(&mut self) -> std::io::Result<()> {
+        if std::mem::replace(&mut self.closed, true) {
+            return Ok(());
+        }
+        let last = std::mem::take(&mut self.buf);
+        self.seal(&last, true)?;
+        self.dst.flush()
+    }
+}
+
+impl<W: Write> Write for StreamWriter<W> {
+    fn write(&mut self, p: &[u8]) -> std::io::Result<usize> {
+        if self.closed {
+            return Err(std::io::Error::new(std::io::ErrorKind::Other, "sio: write on closed writer"));
+        }
+        self.buf.extend_from_slice(p);
+        while self.buf.len() > self.bufSize {
+            let rest = self.buf.split_off(self.bufSize);
+            let frag = std::mem::replace(&mut self.buf, rest);
+            self.seal(&frag, false)?;
+        }
+        Ok(p.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
     }
 }

@@ -3,7 +3,7 @@ use super::super::*;
 use crate::domain::kernel::pathx;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use crate::vendor::{errors, io};
+use crate::vendor::errors;
 use super::super::metacache::metacache;
 use crate::internal::grid;
 use crate::internal::ioutil as xioutil;

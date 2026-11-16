@@ -31,6 +31,8 @@ use s3lite_api::cmd::*;
 /// The process state the boot code works on: handed down from `main` so no function below reaches for `app()`.
 pub type App = &'static AppState;
 
+pub mod cli;
+pub use cli::StartArgs;
 pub mod boot;
 pub use boot::*;
 pub mod wire;

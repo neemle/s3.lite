@@ -6,7 +6,6 @@ use const_format::concatcp;
 use parking_lot::RwLock as PLRwLock;
 use s3lite_auth::auth;
 use s3lite_ctx::Ctx;
-use s3lite_gostd::vendor::xsync;
 use s3lite_kernel::domain::kernel::pathjoin::pathJoin;
 use s3lite_policy::domain::policy;
 use s3lite_s3client::pkg::set;
@@ -136,14 +135,18 @@ pub struct MappedPolicy {
     pub UpdatedAt: Timestamp,
 }
 
+// The concurrent map of the policy names mapped to users, STS accounts or groups.
+pub type MappedPolicyMap = dashmap::DashMap<String, MappedPolicy>;
+
+// snapshot copies the entries of a concurrent map, so a loop over them may change the map (a live `iter()` holds
+// shard locks, and a change of the same map from inside it deadlocks).
+pub fn snapshot<K: Clone + Eq + std::hash::Hash, V: Clone>(m: &dashmap::DashMap<K, V>) -> Vec<(K, V)> {
+    m.iter().map(|e| (e.key().clone(), e.value().clone())).collect()
+}
+
 // mappedPoliciesToMap copies the map of mapped policies to a regular map.
-pub fn mappedPoliciesToMap(m: &xsync::MapOf<String, MappedPolicy>) -> HashMap<String, MappedPolicy> {
-    let mut policies: HashMap<String, MappedPolicy> = HashMap::with_capacity(m.Size());
-    m.Range(|k: String, v: MappedPolicy| -> bool {
-        policies.insert(k, v);
-        true
-    });
-    policies
+pub fn mappedPoliciesToMap(m: &MappedPolicyMap) -> HashMap<String, MappedPolicy> {
+    snapshot(m).into_iter().collect()
 }
 
 impl MappedPolicy {

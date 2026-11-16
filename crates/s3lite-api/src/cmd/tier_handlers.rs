@@ -19,7 +19,6 @@ use crate::internal::config::storageclass;
 use crate::internal::http as xhttp;
 use crate::madmin;
 use crate::pkg::policy;
-use crate::vendor::io as io_;
 use crate::vendor::mux;
 use crate::vendor::net_http::Request;
 

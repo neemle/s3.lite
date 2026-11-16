@@ -10,7 +10,7 @@ use once_cell::sync::Lazy;
 use crate::madmin;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
-use crate::vendor::io;
+use s3lite_rt::io;
 use crate::internal::cachevalue;
 use crate::internal::ioutil as xioutil;
 use crate::internal::logger;

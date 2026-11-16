@@ -7,7 +7,6 @@ use rand::Rng as _;
 use crate::vendor::net_http::Request;
 use crate::vendor::errors;
 use crate::domain::kernel::units;
-use crate::vendor::io;
 use crate::vendor::net_http as http;
 use crate::madmin;
 use crate::s3_client as s3c;

@@ -7,7 +7,6 @@ use std::sync::atomic::Ordering;
 use once_cell::sync::Lazy;
 use parking_lot::RwLock as PLRwLock;
 use s3lite_api::domain::kernel::units;
-use s3lite_api::vendor::cli;
 use crate::adapters::console_backend as consoleapi;
 use s3lite_console::shims::console_operations as operations;
 use s3lite_console::shims::consoleoauth2;
@@ -29,56 +28,40 @@ use s3lite_api::pkg::env;
 use s3lite_api::pkg::net as xnet;
 use super::*;
 
-pub fn buildServerCtxt(ctx: &cli::Context, ctxt: &mut serverCtxt) -> Result<()> {
+pub fn buildServerCtxt(ctx: &StartArgs, ctxt: &mut serverCtxt) -> Result<()> {
     // Get "json" flag from command line argument and
-    ctxt.JSON = ctx.IsSet("json") || ctx.GlobalIsSet("json");
+    ctxt.JSON = ctx.json;
     // Get quiet flag from command line argument.
-    ctxt.Quiet = ctx.IsSet("quiet") || ctx.GlobalIsSet("quiet");
+    ctxt.Quiet = ctx.quiet;
     // Get anonymous flag from command line argument.
-    ctxt.Anonymous = ctx.IsSet("anonymous") || ctx.GlobalIsSet("anonymous");
+    ctxt.Anonymous = ctx.anonymous;
     // Fetch address option
-    ctxt.Addr = ctx.GlobalString("address");
-    if ctxt.Addr == "" || ctxt.Addr == format!(":{}", GlobalSrvDefaultPort) {
-        ctxt.Addr = ctx.String("address");
-    }
+    ctxt.Addr = ctx.address.clone();
 
     // Fetch console address option
-    ctxt.ConsoleAddr = ctx.GlobalString("console-address");
-    if ctxt.ConsoleAddr == "" {
-        ctxt.ConsoleAddr = ctx.String("console-address");
-    }
+    ctxt.ConsoleAddr = ctx.console_address.clone();
 
-    let cxml = ctx.String("crossdomain-xml");
+    let cxml = ctx.crossdomain_xml.clone();
     if cxml != "" {
         let buf = std::fs::read(&cxml)?;
         ctxt.CrossDomainXML = String::from_utf8_lossy(&buf).to_string();
     }
 
     // Check "no-compat" flag from command line argument.
-    ctxt.StrictS3Compat = !ctx.IsSet("no-compat") && !ctx.GlobalIsSet("no-compat");
+    ctxt.StrictS3Compat = !ctx.no_compat;
 
-    if ctx.IsSet("config-dir") {
-        ctxt.ConfigDir = ctx.String("config-dir");
-        ctxt.configDirSet = true;
-    } else if ctx.GlobalIsSet("config-dir") {
-        ctxt.ConfigDir = ctx.GlobalString("config-dir");
+    if let Some(dir) = &ctx.config_dir {
+        ctxt.ConfigDir = dir.clone();
         ctxt.configDirSet = true;
     }
 
-    if ctx.IsSet("certs-dir") {
-        ctxt.CertsDir = ctx.String("certs-dir");
-        ctxt.certsDirSet = true;
-    } else if ctx.GlobalIsSet("certs-dir") {
-        ctxt.CertsDir = ctx.GlobalString("certs-dir");
+    if let Some(dir) = &ctx.certs_dir {
+        ctxt.CertsDir = dir.clone();
         ctxt.certsDirSet = true;
     }
 
     let memAvail = availableMemory();
-    if ctx.IsSet("memlimit") || ctx.GlobalIsSet("memlimit") {
-        let mut memlimit = ctx.String("memlimit");
-        if memlimit == "" {
-            memlimit = ctx.GlobalString("memlimit");
-        }
+    if let Some(memlimit) = ctx.memlimit.clone() {
         let mlimit = units::parse_bytes(&memlimit)?;
         if mlimit > memAvail {
             logger::Info(
@@ -95,19 +78,17 @@ pub fn buildServerCtxt(ctx: &cli::Context, ctxt: &mut serverCtxt) -> Result<()> 
         ctxt.MemLimit = memAvail;
     }
 
-    ctxt.FTP = ctx.StringSlice("ftp");
-    ctxt.SFTP = ctx.StringSlice("sftp");
-    ctxt.Interface = ctx.String("interface");
-    ctxt.UserTimeout = ctx.Duration("conn-user-timeout");
-    ctxt.SendBufSize = ctx.Int("send-buf-size") as isize;
-    ctxt.RecvBufSize = ctx.Int("recv-buf-size") as isize;
-    ctxt.IdleTimeout = ctx.Duration("idle-timeout");
-    ctxt.ReadHeaderTimeout = ctx.Duration("read-header-timeout");
-    ctxt.UserTimeout = ctx.Duration("conn-user-timeout");
+    ctxt.FTP = ctx.ftp.clone();
+    ctxt.SFTP = ctx.sftp.clone();
+    ctxt.Interface = ctx.interface.clone();
+    ctxt.UserTimeout = ctx.conn_user_timeout;
+    ctxt.SendBufSize = ctx.send_buf_size as isize;
+    ctxt.RecvBufSize = ctx.recv_buf_size as isize;
+    ctxt.IdleTimeout = ctx.idle_timeout;
+    ctxt.ReadHeaderTimeout = ctx.read_header_timeout;
 
-    let conf = ctx.String("config");
-    if conf.len() > 0 {
-        mergeServerCtxtFromConfigFile(&conf, ctxt)
+    if ctx.config.len() > 0 {
+        mergeServerCtxtFromConfigFile(&ctx.config, ctxt)
     } else {
         mergeDisksLayoutFromArgs(&serverCmdArgs(ctx), ctxt)
     }
@@ -232,8 +213,8 @@ pub fn handleCommonArgs(app: App, ctxt: serverCtxt) {
     logger::FatalIf(caerr.as_ref().err(), "Unable to create certs CA directory at %s", &[&app.rt.certs_ca_dir.read().Get()]);
 }
 
-pub fn runDNSCache(ctx: &cli::Context) {
-    let mut dnsTTL = ctx.Duration("dns-cache-ttl");
+pub fn runDNSCache(ctx: &StartArgs) {
+    let mut dnsTTL = ctx.dns_cache_ttl;
     // Check if we have configured a custom DNS cache TTL.
     if dnsTTL <= Duration::ZERO {
         if *orchestrated {

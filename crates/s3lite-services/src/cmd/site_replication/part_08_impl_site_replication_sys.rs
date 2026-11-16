@@ -22,7 +22,6 @@ use crate::internal::bucket::versioning;
 use crate::internal::logger;
 use crate::pkg::ldap as xldap;
 use crate::pkg::policy;
-use crate::vendor::xsync;
 use futures::future::BoxFuture;
 use futures::FutureExt;
 use super::*;
@@ -230,16 +229,12 @@ impl SiteReplicationSys {
         // Followed by group policy mapping
         {
             // Replicate policy mappings on local to all peers.
-            let groupPolicyMap = xsync::NewMapOf::<String, MappedPolicy>();
+            let groupPolicyMap = MappedPolicyMap::new();
             if let Err(errG) = self.deps().iam.iam_sys.store().loadMappedPolicies(&GlobalContext, unknownIAMUserType, true, &groupPolicyMap).await {
                 return Err(errSRBackendIssue(errG).into());
             }
 
-            let mut entries: Vec<(String, MappedPolicy)> = Vec::new();
-            groupPolicyMap.Range(|k: String, mp: MappedPolicy| {
-                entries.push((k, mp));
-                true
-            });
+            let entries = snapshot(&groupPolicyMap);
             let mut err: Result<()> = Ok(());
             for (k, mp) in entries {
                 err = self
@@ -300,15 +295,11 @@ impl SiteReplicationSys {
         // Followed by policy mapping for the userAccounts we previously synced.
         {
             // Replicate policy mappings on local to all peers.
-            let userPolicyMap = xsync::NewMapOf::<String, MappedPolicy>();
+            let userPolicyMap = MappedPolicyMap::new();
             if let Err(errU) = self.deps().iam.iam_sys.store().loadMappedPolicies(&GlobalContext, regUser, false, &userPolicyMap).await {
                 return Err(errSRBackendIssue(errU).into());
             }
-            let mut entries: Vec<(String, MappedPolicy)> = Vec::new();
-            userPolicyMap.Range(|k: String, mp: MappedPolicy| {
-                entries.push((k, mp));
-                true
-            });
+            let entries = snapshot(&userPolicyMap);
             let mut err: Result<()> = Ok(());
             for (user, mp) in entries {
                 err = self
@@ -336,16 +327,12 @@ impl SiteReplicationSys {
         // and finally followed by policy mappings for for STS users.
         {
             // Replicate policy mappings on local to all peers.
-            let stsPolicyMap = xsync::NewMapOf::<String, MappedPolicy>();
+            let stsPolicyMap = MappedPolicyMap::new();
             if let Err(errU) = self.deps().iam.iam_sys.store().loadMappedPolicies(&GlobalContext, stsUser, false, &stsPolicyMap).await {
                 return Err(errSRBackendIssue(errU).into());
             }
 
-            let mut entries: Vec<(String, MappedPolicy)> = Vec::new();
-            stsPolicyMap.Range(|k: String, mp: MappedPolicy| {
-                entries.push((k, mp));
-                true
-            });
+            let entries = snapshot(&stsPolicyMap);
             let mut err: Result<()> = Ok(());
             for (user, mp) in entries {
                 err = self

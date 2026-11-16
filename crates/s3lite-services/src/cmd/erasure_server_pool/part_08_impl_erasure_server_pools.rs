@@ -7,7 +7,6 @@ use chrono::{DateTime, Utc};
 use futures::future::join_all;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
-use crate::vendor::io as vio;
 use crate::madmin;
 use crate::s3_client::pkg::set;
 use crate::s3_client::pkg::tags;

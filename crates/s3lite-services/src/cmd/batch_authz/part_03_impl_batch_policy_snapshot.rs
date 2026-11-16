@@ -16,7 +16,6 @@ use crate::internal::arn;
 use crate::internal::auth;
 use crate::pkg::policy;
 use crate::pkg::policy::condition;
-use crate::vendor::xsync;
 use super::*;
 
 impl batchPolicySnapshot {
@@ -59,7 +58,7 @@ impl iamMappingLoader for batchPolicySnapshot {
         self.IAMStoreSys.IAMStorageAPI.getUsersSysType()
     }
 
-    async fn loadMappedPolicy(&self, _ctx: &Ctx, name: &str, userType: IAMUserType, isGroup: bool, m: &xsync::MapOf<String, MappedPolicy>) -> Result<()> {
+    async fn loadMappedPolicy(&self, _ctx: &Ctx, name: &str, userType: IAMUserType, isGroup: bool, m: &MappedPolicyMap) -> Result<()> {
         self.read(|ctx| async move {
             self.IAMStoreSys.IAMStorageAPI.loadMappedPolicy(&ctx, MappedPolicyKey { name, userType, isGroup }, m).await
         }).await

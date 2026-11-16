@@ -13,7 +13,7 @@ use crate::vendor::errors;
 use crate::vendor::net_http::Request;
 use crate::vendor::net_http as http;
 use crate::vendor::klauspost_zip as zip;
-use crate::vendor::sio_go as sio;
+use s3lite_sio as sio;
 use crate::domain::kernel::pathx;
 use crate::madmin;
 use crate::madmin::estream;
@@ -110,7 +110,7 @@ impl adminAPIHandlers {
         let mut inspectZipW: zip::Writer;
         let mut stream: Option<estream::Writer> = None;
         let mut encStream: Option<estream::EncryptedStream> = None;
-        let mut encw: Option<sio::EncryptWriter> = None;
+        let mut encw: Option<SharedEnc> = None;
         if let Some(publicKey) = &publicKey {
             w.WriteHeader(200);
             let mut stream_ = estream::NewWriter(w);
@@ -153,7 +153,6 @@ impl adminAPIHandlers {
                 let _ = w.Write(&key[..]);
             }
 
-            // TODO(port): sio.AES_256_GCM.Stream(key) / stream.EncryptWriter(w, nonce, nil)
             let sioStream = match sio::AES_256_GCM.Stream(&key[..]) {
                 Ok(s) => s,
                 Err(err) => {
@@ -163,7 +162,7 @@ impl adminAPIHandlers {
             };
             // Zero nonce, we only use each key once, and 32 bytes is plenty.
             let nonce = vec![0u8; sioStream.NonceSize()];
-            let encw_ = sioStream.EncryptWriter(w, &nonce, None);
+            let encw_ = SharedEnc::new(sioStream.EncryptWriter(RespWrite::new(w), &nonce, None));
 
             // Initialize a zip writer which will provide a zipped content
             // of profiling data of all nodes
@@ -317,7 +316,7 @@ main "$@""#, scheme);
         let _ = inspectZipW.Close(); // defer inspectZipW.Close()
         if let Some(e) = encStream.as_mut() { let _ = e.Close(); } // defer encStream.Close()
         if let Some(s) = stream.as_mut() { let _ = s.Close(); } // defer stream.Close()
-        if let Some(e) = encw.as_mut() { let _ = e.Close(); } // defer encw.Close()
+        if let Some(e) = encw.as_ref() { let _ = e.Close(); } // defer encw.Close()
     }
 }
 
@@ -353,4 +352,54 @@ pub fn createHostAnonymizerForFSMode(app: &'static AppState) -> HashMap<String, 
         }
     }
     hostAnonymizer
+}
+
+// The response body as a std writer (the sink of the legacy inspect stream). The zip writer wants a `'static` sink, so
+// the response writer is held by pointer: the handler finishes and drops the whole stream before it returns.
+struct RespWrite(*mut (dyn http::ResponseWriter + 'static));
+
+// SAFETY: `ResponseWriter` is `Send`, and the pointer is only used by the one stream that owns it.
+unsafe impl Send for RespWrite {}
+
+impl RespWrite {
+    fn new(w: &mut dyn http::ResponseWriter) -> RespWrite {
+        // SAFETY: only the lifetime bound of the trait object is erased; see the note above for why `w` outlives the stream.
+        let w: &mut (dyn http::ResponseWriter + 'static) = unsafe { std::mem::transmute(w) };
+        RespWrite(w as *mut _)
+    }
+}
+
+impl Write for RespWrite {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        // SAFETY: the pointer is valid until the handler returns (see `new`) and this stream is its only user.
+        unsafe { &mut *self.0 }.Write(b).map_err(std::io::Error::other)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+// The encrypting writer of the legacy inspect stream: the zip writer and the handler's close at the end share one stream.
+#[derive(Clone)]
+struct SharedEnc(Arc<parking_lot::Mutex<sio::StreamWriter<RespWrite>>>);
+
+impl SharedEnc {
+    fn new(w: sio::StreamWriter<RespWrite>) -> Self {
+        SharedEnc(Arc::new(parking_lot::Mutex::new(w)))
+    }
+
+    fn Close(&self) -> std::io::Result<()> {
+        self.0.lock().Close()
+    }
+}
+
+impl Write for SharedEnc {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().write(b)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.0.lock().flush()
+    }
 }

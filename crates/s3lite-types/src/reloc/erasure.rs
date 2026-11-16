@@ -3,7 +3,6 @@
 use s3lite_time::Timestamp;
 use crate::prelude::*;
 use digest::DynDigest;
-use s3lite_gostd::vendor::io;
 use tokio::io::{AsyncRead, AsyncReadExt};
 use s3lite_kernel::domain::kernel::global_context::GlobalContext;
 use s3lite_logger::internal::logger;

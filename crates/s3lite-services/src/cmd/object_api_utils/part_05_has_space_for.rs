@@ -18,7 +18,6 @@ use crate::internal::logger;
 use crate::pkg::trie;
 use crate::pkg::wildcard;
 use crate::sio;
-use crate::vendor::io;
 use super::*;
 
 // hasSpaceFor returns whether the disks in `di` have space for and object of a given size.

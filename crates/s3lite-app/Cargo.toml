@@ -40,6 +40,7 @@ tokio = { workspace = true, features = ["full"] }
 tokio-util = { workspace = true, features = ["io", "codec", "rt"] }
 async-trait = { workspace = true }
 anyhow = { workspace = true }
+clap = { workspace = true }
 serde = { workspace = true, features = ["derive", "rc"] }
 serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
 rmpv = { workspace = true }

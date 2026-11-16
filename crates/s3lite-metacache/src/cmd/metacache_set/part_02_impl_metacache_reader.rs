@@ -3,7 +3,6 @@ use super::super::*;
 use crate::prelude::*;
 use super::super::metacache::metacache;
 use crate::vendor::errors;
-use crate::vendor::io;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock;
 use crate::internal::bucket::versioning;

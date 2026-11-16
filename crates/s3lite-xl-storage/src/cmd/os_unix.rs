@@ -5,13 +5,34 @@ use crate::prelude::*;
 use std::sync::LazyLock;
 use crate::vendor::errors; // Go stdlib errors: Is
 use s3lite_sysio::fsops::oflag;
-use crate::vendor::syscall;
 use crate::internal::bpool;
 use crate::host::XlStorageHost;
 
 // errno of the last failed libc call, as a Go syscall.Errno-like error.
 fn lastErrno() -> Error {
     anyhow::Error::from(std::io::Error::last_os_error())
+}
+
+// getdents64(2): reads directory entries (linux_dirent64 records) into `buf`; returns the number of bytes read (0 at
+// the end of the directory).
+#[cfg(target_os = "linux")]
+fn readDirent(fd: i32, buf: &mut [u8]) -> Result<isize> {
+    loop {
+        let n = unsafe { libc::syscall(libc::SYS_getdents64, fd as libc::c_long, buf.as_mut_ptr() as *mut libc::c_void, buf.len() as libc::c_long) };
+        if n >= 0 {
+            return Ok(n as isize);
+        }
+        let e = std::io::Error::last_os_error();
+        if e.kind() != std::io::ErrorKind::Interrupted {
+            return Err(e.into());
+        }
+    }
+}
+
+// The directory walker parses Linux dirent64 records only.
+#[cfg(not(target_os = "linux"))]
+fn readDirent(_fd: i32, _buf: &mut [u8]) -> Result<isize> {
+    Err(std::io::Error::from_raw_os_error(libc::ENOSYS).into())
 }
 
 pub fn access(_host: &dyn XlStorageHost, name: &str) -> Result<()> {
@@ -197,7 +218,7 @@ pub fn readDirFn(host: &dyn XlStorageHost, dirPath: &str, mut f: impl FnMut(Stri
         if boff as isize >= nbuf {
             boff = 0;
             let stop = host.os_metrics().time(osMetricReadDirent);
-            let r = syscall::ReadDirent(fd, &mut buf[..]);
+            let r = readDirent(fd, &mut buf[..]);
             stop();
             match r {
                 Ok(n) => {
@@ -299,7 +320,7 @@ pub fn readDirWithOpts(host: &dyn XlStorageHost, dirPath: &str, opts: readDirOpt
         if boff as isize >= nbuf {
             boff = 0;
             let stop = host.os_metrics().time(osMetricReadDirent);
-            let r = syscall::ReadDirent(fd, &mut buf[..]);
+            let r = readDirent(fd, &mut buf[..]);
             stop();
             match r {
                 Ok(n) => {

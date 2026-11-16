@@ -17,7 +17,7 @@ fn report(what: &str, bad: Vec<String>) {
 #[test]
 fn reedsolomon_parity_matches_klauspost() {
     use sha2::{Digest, Sha256};
-    use s3lite_api::vendor::reedsolomon as rs;
+    use s3lite_erasure::cmd::ShardCoder;
     let fx = fixture(include_str!("fixtures/go_pkgdiff/reedsolomon.json"));
     let mut bad = Vec::new();
     for r in fx.as_array().unwrap() {
@@ -31,13 +31,13 @@ fn reedsolomon_parity_matches_klauspost() {
                 x as u8
             })
             .collect();
-        let enc = rs::New(k, m, &[]).unwrap();
-        let mut shards = enc.Split(&data).unwrap();
+        let enc = ShardCoder::new(k, m).unwrap();
+        let mut shards = enc.split(&data).unwrap();
         if shards[0].len() as u64 != r["shard"].as_u64().unwrap() {
             bad.push(format!("k={} m={} n={}: shard size rust {} go {}", k, m, n, shards[0].len(), r["shard"]));
             continue;
         }
-        enc.Encode(&mut shards).unwrap();
+        enc.encode(&mut shards).unwrap();
         let par: Vec<String> = shards[k..]
             .iter()
             .map(|s| format!("{}:{}", hex::encode(&Sha256::digest(s)[..8]), hex::encode(&s[..s.len().min(8)])))
@@ -51,7 +51,7 @@ fn reedsolomon_parity_matches_klauspost() {
         for i in 0..m.min(k) {
             shards[i] = Vec::new();
         }
-        enc.Reconstruct(&mut shards).unwrap();
+        enc.reconstruct(&mut shards).unwrap();
         if shards != orig {
             bad.push(format!("k={} m={} n={}: reconstruct mismatch", k, m, n));
         }

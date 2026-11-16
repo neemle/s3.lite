@@ -39,8 +39,6 @@ sha2 = { workspace = true, features = ["oid"] }
 hmac = { workspace = true }
 crc32fast = { workspace = true }
 crc32c = { workspace = true }
-aes-gcm = { workspace = true }
-chacha20poly1305 = { workspace = true }
 rand = { workspace = true }
 base64 = { workspace = true }
 hex = { workspace = true }
@@ -49,7 +47,6 @@ chrono = { workspace = true, features = ["serde"] }
 regex = { workspace = true }
 once_cell = { workspace = true }
 parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
-reed-solomon-erasure = { workspace = true, optional = true }
 flate2 = { workspace = true }
 libc = { workspace = true }
 indexmap = { workspace = true, features = ["serde"] }
@@ -83,7 +80,7 @@ axum = { workspace = true }
 # `default` keeps the root's behaviour unchanged. Lower crates that only want the small shims (context, sync, errors,
 # io, json, ...) depend on this crate with `default-features = false` and never build the heavy client stacks.
 default = ["full"]
-full = ["cloud", "ssh", "ftp", "httptest", "reedsolomon"]
+full = ["cloud", "ssh", "ftp", "httptest"]
 # Azure / GCS / OIDC / OAuth2 / self-update clients: vendor::{azblob, azcore, azidentity, storage, option, googleapi, oauth2, oidc, selfupdate}
 cloud = ["dep:jsonwebtoken", "dep:ed25519-dalek", "dep:blake2", "dep:rsa"]
 # golang.org/x/crypto/ssh: vendor::ssh
@@ -92,8 +89,6 @@ ssh = ["dep:russh", "dep:rsa", "dep:ed25519-dalek", "dep:p256", "dep:p384", "dep
 ftp = ["dep:tokio-rustls", "dep:rustls-pemfile"]
 # net/http/httptest on hyper: vendor::httptest
 httptest = ["dep:hyper", "dep:hyper-util", "dep:http-body-util"]
-# klauspost/reedsolomon: vendor::reedsolomon
-reedsolomon = ["dep:reed-solomon-erasure"]
 
 [lints]
 workspace = true

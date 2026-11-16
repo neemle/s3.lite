@@ -11,7 +11,7 @@ use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use s3lite_rpc_client::gob;
 use crate::domain::kernel::units;
-use crate::vendor::io;
+use s3lite_rt::io;
 use crate::vendor::mux;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;

@@ -11,7 +11,6 @@ use crate::pkg::sync::errgroup;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::domain::kernel::pathx;
-use crate::vendor::xsync;
 use super::*;
 
 impl IAMObjectStore {
@@ -344,7 +343,7 @@ impl IAMObjectStore {
         return Ok(());
     }
 
-    pub async fn loadMappedPolicyWithRetry(&self, ctx: &Ctx, name: &str, userType: IAMUserType, isGroup: bool, m: &xsync::MapOf<String, MappedPolicy>, mut retries: i64) -> Result<()> {
+    pub async fn loadMappedPolicyWithRetry(&self, ctx: &Ctx, name: &str, userType: IAMUserType, isGroup: bool, m: &MappedPolicyMap, mut retries: i64) -> Result<()> {
         let iamOS = self;
         loop {
             // retry:
@@ -364,7 +363,7 @@ impl IAMObjectStore {
             if !iamOS.index.mappingAllowed(&getMappedPolicyPath(name, userType, isGroup), &p) {
                 return Err(anyhow::Error::new(IamError::NoSuchPolicy));
             }
-            m.Store(name.to_string(), p);
+            m.insert(name.to_string(), p);
             return Ok(());
         }
     }
