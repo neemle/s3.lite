@@ -6,6 +6,9 @@ use russh_sftp::protocol::{Attrs, Data, FileAttributes, Handle, Name, OpenFlags,
 use russh_sftp::server::Handler;
 use std::collections::HashMap;
 
+// the result type of the SFTP requests (the prelude `Result` has one type parameter)
+type SResult<T> = std::result::Result<T, SftpError>;
+
 /// The number of directory entries one SSH_FXP_READDIR returns.
 const MAX_FILELIST: usize = 100;
 /// The most data one SSH_FXP_READ returns.
@@ -96,13 +99,13 @@ impl SftpSession {
         handle
     }
 
-    async fn command(&self, id: u32, kind: CmdKind, path: &str, target: &str) -> Result<Status, SftpError> {
+    async fn command(&self, id: u32, kind: CmdKind, path: &str, target: &str) -> SResult<Status> {
         let cmd = FileCmd { kind, path: abs_path(path), target: abs_path(target) };
         self.backend.file_cmd(&cmd).await.map_err(to_status)?;
         Ok(ok_status(id))
     }
 
-    async fn stat_attrs(&self, id: u32, path: &str) -> Result<Attrs, SftpError> {
+    async fn stat_attrs(&self, id: u32, path: &str) -> SResult<Attrs> {
         let info = self.backend.file_stat(&abs_path(path)).await.map_err(to_status)?;
         Ok(Attrs { id, attrs: super::attributes(&info) })
     }
@@ -145,13 +148,13 @@ impl Handler for SftpSession {
         SftpError::unsupported()
     }
 
-    async fn init(&mut self, _version: u32, _extensions: HashMap<String, String>) -> Result<Version, SftpError> {
+    async fn init(&mut self, _version: u32, _extensions: HashMap<String, String>) -> SResult<Version> {
         let mut v = Version::new();
         v.extensions = EXTENSIONS.iter().map(|(k, d)| (k.to_string(), d.to_string())).collect();
         Ok(v)
     }
 
-    async fn open(&mut self, id: u32, filename: String, pflags: OpenFlags, _attrs: FileAttributes) -> Result<Handle, SftpError> {
+    async fn open(&mut self, id: u32, filename: String, pflags: OpenFlags, _attrs: FileAttributes) -> SResult<Handle> {
         let path = abs_path(&filename);
         let writing = pflags.intersects(OpenFlags::WRITE | OpenFlags::APPEND | OpenFlags::CREATE | OpenFlags::TRUNCATE);
         let kind = if writing {
@@ -164,13 +167,13 @@ impl Handler for SftpSession {
         Ok(Handle { id, handle: self.register(Open { path, kind }) })
     }
 
-    async fn opendir(&mut self, id: u32, path: String) -> Result<Handle, SftpError> {
+    async fn opendir(&mut self, id: u32, path: String) -> SResult<Handle> {
         let path = abs_path(&path);
         let entries = self.backend.file_list(&path).await.map_err(to_status)?;
         Ok(Handle { id, handle: self.register(Open { path, kind: Kind::Dir { entries, offset: 0 } }) })
     }
 
-    async fn close(&mut self, id: u32, handle: String) -> Result<Status, SftpError> {
+    async fn close(&mut self, id: u32, handle: String) -> SResult<Status> {
         let Some(open) = self.open.remove(&handle) else {
             return Err(bad_handle());
         };
@@ -187,7 +190,7 @@ impl Handler for SftpSession {
         Ok(ok_status(id))
     }
 
-    async fn read(&mut self, id: u32, handle: String, offset: u64, len: u32) -> Result<Data, SftpError> {
+    async fn read(&mut self, id: u32, handle: String, offset: u64, len: u32) -> SResult<Data> {
         let reader = match self.open.get(&handle).ok_or_else(bad_handle)?.kind {
             Kind::Read(ref r) => r.clone(),
             _ => return Err(SftpError::new(StatusCode::Failure, "unexpected read packet")),
@@ -203,7 +206,7 @@ impl Handler for SftpSession {
         }
     }
 
-    async fn write(&mut self, id: u32, handle: String, offset: u64, data: Vec<u8>) -> Result<Status, SftpError> {
+    async fn write(&mut self, id: u32, handle: String, offset: u64, data: Vec<u8>) -> SResult<Status> {
         let writer = match self.open.get(&handle).ok_or_else(bad_handle)?.kind {
             Kind::Write(ref w) => w.clone(),
             _ => return Err(SftpError::new(StatusCode::Failure, "unexpected write packet")),
@@ -213,7 +216,7 @@ impl Handler for SftpSession {
         Ok(ok_status(id))
     }
 
-    async fn readdir(&mut self, id: u32, handle: String) -> Result<Name, SftpError> {
+    async fn readdir(&mut self, id: u32, handle: String) -> SResult<Name> {
         let open = self.open.get_mut(&handle).ok_or_else(bad_handle)?;
         let Kind::Dir { entries, offset } = &mut open.kind else {
             return Err(SftpError::new(StatusCode::Failure, "unexpected dir packet"));
@@ -227,58 +230,58 @@ impl Handler for SftpSession {
         Ok(Name { id, files })
     }
 
-    async fn stat(&mut self, id: u32, path: String) -> Result<Attrs, SftpError> {
+    async fn stat(&mut self, id: u32, path: String) -> SResult<Attrs> {
         self.stat_attrs(id, &path).await
     }
 
-    async fn lstat(&mut self, id: u32, path: String) -> Result<Attrs, SftpError> {
+    async fn lstat(&mut self, id: u32, path: String) -> SResult<Attrs> {
         self.stat_attrs(id, &path).await
     }
 
-    async fn fstat(&mut self, id: u32, handle: String) -> Result<Attrs, SftpError> {
+    async fn fstat(&mut self, id: u32, handle: String) -> SResult<Attrs> {
         let path = self.open.get(&handle).ok_or_else(bad_handle)?.path.clone();
         self.stat_attrs(id, &path).await
     }
 
-    async fn setstat(&mut self, id: u32, path: String, _attrs: FileAttributes) -> Result<Status, SftpError> {
+    async fn setstat(&mut self, id: u32, path: String, _attrs: FileAttributes) -> SResult<Status> {
         self.command(id, CmdKind::Setstat, &path, "").await
     }
 
-    async fn fsetstat(&mut self, id: u32, handle: String, _attrs: FileAttributes) -> Result<Status, SftpError> {
+    async fn fsetstat(&mut self, id: u32, handle: String, _attrs: FileAttributes) -> SResult<Status> {
         let path = self.open.get(&handle).ok_or_else(bad_handle)?.path.clone();
         self.command(id, CmdKind::Setstat, &path, "").await
     }
 
-    async fn remove(&mut self, id: u32, filename: String) -> Result<Status, SftpError> {
+    async fn remove(&mut self, id: u32, filename: String) -> SResult<Status> {
         self.command(id, CmdKind::Remove, &filename, "").await
     }
 
-    async fn mkdir(&mut self, id: u32, path: String, _attrs: FileAttributes) -> Result<Status, SftpError> {
+    async fn mkdir(&mut self, id: u32, path: String, _attrs: FileAttributes) -> SResult<Status> {
         self.command(id, CmdKind::Mkdir, &path, "").await
     }
 
-    async fn rmdir(&mut self, id: u32, path: String) -> Result<Status, SftpError> {
+    async fn rmdir(&mut self, id: u32, path: String) -> SResult<Status> {
         self.command(id, CmdKind::Rmdir, &path, "").await
     }
 
-    async fn realpath(&mut self, id: u32, path: String) -> Result<Name, SftpError> {
+    async fn realpath(&mut self, id: u32, path: String) -> SResult<Name> {
         Ok(Name { id, files: vec![bare_name(abs_path(&path))] })
     }
 
-    async fn rename(&mut self, id: u32, oldpath: String, newpath: String) -> Result<Status, SftpError> {
+    async fn rename(&mut self, id: u32, oldpath: String, newpath: String) -> SResult<Status> {
         self.command(id, CmdKind::Rename, &oldpath, &newpath).await
     }
 
-    async fn readlink(&mut self, id: u32, path: String) -> Result<Name, SftpError> {
+    async fn readlink(&mut self, id: u32, path: String) -> SResult<Name> {
         let info = self.backend.file_stat(&abs_path(&path)).await.map_err(to_status)?;
         Ok(Name { id, files: vec![bare_name(info.name.clone())] })
     }
 
-    async fn symlink(&mut self, id: u32, linkpath: String, targetpath: String) -> Result<Status, SftpError> {
+    async fn symlink(&mut self, id: u32, linkpath: String, targetpath: String) -> SResult<Status> {
         self.command(id, CmdKind::Symlink, &targetpath, &linkpath).await
     }
 
-    async fn extended(&mut self, id: u32, request: String, data: Vec<u8>) -> Result<Packet, SftpError> {
+    async fn extended(&mut self, id: u32, request: String, data: Vec<u8>) -> SResult<Packet> {
         let (kind, from) = match request.as_str() {
             "posix-rename@openssh.com" => (CmdKind::Rename, ext_paths(&data)),
             "hardlink@openssh.com" => (CmdKind::Link, ext_paths(&data)),
