@@ -28,6 +28,5 @@ pub mod sftp;
 pub mod ssh;
 #[cfg(feature = "cloud")]
 pub mod storage;
-pub mod tar;
 pub mod x509;
 pub mod zip;
