@@ -51,10 +51,6 @@ pub async fn getUserWithProviderWith(auth: &AuthCtx<'_>, ctx: &Ctx, userProvider
     }
 }
 
-pub async fn getUserWithProvider(ctx: &Ctx, userProvider: &str, user: &str, validate: bool) -> Result<String> {
-    getUserWithProviderWith(&AuthCtx::global(), ctx, userProvider, user, validate).await
-}
-
 // guessUserProvider - guesses the user provider based on the access key and claims.
 pub fn guessUserProvider(credentials: &auth::Credentials) -> String {
     if !credentials.IsServiceAccount() && !credentials.IsTemp() {
@@ -101,10 +97,6 @@ pub fn getOpenIDCfgNameFromClaimsWith(auth: &AuthCtx<'_>, claims: &HashMap<Strin
         }
     }
     (String::new(), false)
-}
-
-pub fn getOpenIDCfgNameFromClaims(claims: &HashMap<String, serde_json::Value>) -> (String, bool) {
-    getOpenIDCfgNameFromClaimsWith(&AuthCtx::global(), claims)
 }
 
 pub fn getOpenIDInfoFromClaimsWith(auth: &AuthCtx<'_>, claims: &HashMap<String, serde_json::Value>) -> madmin::OpenIDSpecificAccessKeyInfo {

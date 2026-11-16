@@ -317,10 +317,6 @@ pub async fn authorizeVersionedRequestWithTagCandidates(ctx: &Ctx, r: &Request, 
 // canPotentiallyAllowAction reports whether the authenticated caller has any
 // grant capable of allowing action on bucket/object once condition values
 // (such as copied source tags on CopyObject) are resolved.
-pub async fn canPotentiallyAllowAction(ctx: &Ctx, r: &Request, action: policy::Action, bucket: &str, object: &str) -> bool {
-    canPotentiallyAllowActionWith(&AuthCtx::global(), ctx, r, action, ObjRef { bucket, object }).await
-}
-
 pub async fn canPotentiallyAllowActionWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Request, action: policy::Action, target: ObjRef<'_>) -> bool {
     let ObjRef { bucket, object } = target;
     let reqInfo = logger::GetReqInfo(ctx);

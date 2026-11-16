@@ -90,10 +90,6 @@ pub async fn authenticateRequestWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &mut http
     s3Err
 }
 
-pub async fn authenticateRequest(ctx: &Ctx, r: &mut http::Request, action: policy::Action) -> APIErrorCode {
-    authenticateRequestWith(&AuthCtx::global(), ctx, r, action).await
-}
-
 pub async fn authorizeRequestWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &http::Request, action: policy::Action) -> APIErrorCode {
     authorizeRequestWithExistingTagsWith(auth, ctx, r, action, "").await
 }
@@ -146,10 +142,6 @@ pub async fn authorizeRequestWithExistingTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx,
 
 pub async fn authorizeRequestWithExistingTags(ctx: &Ctx, r: &http::Request, action: policy::Action, existingTags: &str) -> APIErrorCode {
     authorizeRequestWithExistingTagsWith(&AuthCtx::global(), ctx, r, action, existingTags).await
-}
-
-pub async fn authorizeRequestWithTags(ctx: &Ctx, r: &http::Request, action: policy::Action, existingTags: &str, requestTags: Option<&str>) -> APIErrorCode {
-    authorizeRequestWithTagsWith(&AuthCtx::global(), ctx, r, action, TagCtx { existing: existingTags, request: requestTags }).await
 }
 
 pub async fn authorizeRequestWithTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &http::Request, action: policy::Action, tags: TagCtx<'_>) -> APIErrorCode {
@@ -290,10 +282,6 @@ pub async fn authorizeReplicationDeleteWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &h
     ErrNone
 }
 
-pub async fn authorizeReplicationDelete(ctx: &Ctx, r: &http::Request) -> APIErrorCode {
-    authorizeReplicationDeleteWith(&AuthCtx::global(), ctx, r).await
-}
-
 // Check request auth type verifies the incoming http request
 //   - validates the request signature
 //   - validates the policy action if anonymous tests bucket policies if any,
@@ -317,10 +305,6 @@ pub async fn checkRequestAuthTypeCredentialWith(auth: &AuthCtx<'_>, ctx: &Ctx, r
 
     let e = authorizeRequestWith(auth, ctx, r, action).await;
     (cred, owner, e)
-}
-
-pub async fn checkRequestAuthTypeCredential(ctx: &Ctx, r: &mut http::Request, action: policy::Action) -> (auth::Credentials, bool, APIErrorCode) {
-    checkRequestAuthTypeCredentialWith(&AuthCtx::global(), ctx, r, action).await
 }
 
 // Verify if request has valid AWS Signature Version '2'.
@@ -380,10 +364,6 @@ pub async fn isReqAuthenticatedWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &mut http:
     };
     r.Body = http::Body::from_reader(reader);
     ErrNone
-}
-
-pub async fn isReqAuthenticated(ctx: &Ctx, r: &mut http::Request, region: &str, stype: serviceType) -> APIErrorCode {
-    isReqAuthenticatedWith(&AuthCtx::global(), ctx, r, region, stype).await
 }
 
 // List of all support S3 auth types.

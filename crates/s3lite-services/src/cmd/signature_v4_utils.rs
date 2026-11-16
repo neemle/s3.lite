@@ -190,10 +190,6 @@ pub async fn checkKeyValidWith(auth: &AuthCtx<'_>, r: &http::Request, accessKey:
     (cred, owner, ErrNone)
 }
 
-pub async fn checkKeyValid(r: &http::Request, accessKey: &str) -> (auth::Credentials, bool, APIErrorCode) {
-    checkKeyValidWith(&AuthCtx::global(), r, accessKey).await
-}
-
 // sumHMAC calculate hmac between two input byte array.
 pub fn sumHMAC(key: &[u8], data: &[u8]) -> Vec<u8> {
     let mut hash = <Hmac<sha2::Sha256> as Mac>::new_from_slice(key).unwrap();

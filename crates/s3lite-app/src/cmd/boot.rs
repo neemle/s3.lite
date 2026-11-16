@@ -317,7 +317,7 @@ fn new_http_server(app: App, handler: s3lite_api::vendor::net_http::Handler, get
     let idleTimeout = app.rt.server_ctxt.read().IdleTimeout;
     let readHeaderTimeout = app.rt.server_ctxt.read().ReadHeaderTimeout;
     httpServer
-        .UseHandler(setCriticalErrorHandler(corsHandler(&app.cfg, handler)))
+        .UseHandler(setCriticalErrorHandler(corsHandler(app, handler)))
         .UseTLSConfig(newTLSConfig(getCert))
         .UseIdleTimeout(idleTimeout)
         .UseReadTimeout(idleTimeout)

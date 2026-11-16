@@ -255,10 +255,6 @@ pub async fn doesPolicySignatureV4MatchWith(auth: &AuthCtx<'_>, formValues: &htt
     (cred, ErrNone)
 }
 
-pub async fn doesPolicySignatureV4Match(formValues: &http::Header) -> (auth::Credentials, APIErrorCode) {
-    doesPolicySignatureV4MatchWith(&AuthCtx::global(), formValues).await
-}
-
 // doesPresignedSignatureMatch - Verify query headers with presigned signature
 //   - http://docs.aws.amazon.com/AmazonS3/latest/API/sigv4-query-string-auth.html
 //
@@ -399,6 +395,3 @@ pub async fn doesPresignedSignatureMatchWith(auth: &AuthCtx<'_>, hashedPayload: 
     ErrNone
 }
 
-pub async fn doesPresignedSignatureMatch(hashedPayload: &str, r: &http::Request, region: &str, stype: serviceType) -> APIErrorCode {
-    doesPresignedSignatureMatchWith(&AuthCtx::global(), hashedPayload, r, region, stype).await
-}

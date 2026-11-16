@@ -24,7 +24,7 @@ fn wire_notifications(app: App) {
 
     // Create new notification system
     if app.notify.event_notifier.read().is_none() {
-        *app.notify.event_notifier.write() = Some(Arc::new(NewEventNotifier(&GlobalContext)));
+        *app.notify.event_notifier.write() = Some(Arc::new(NewEventNotifier(&GlobalContext, &app.notify)));
     }
 }
 

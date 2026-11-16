@@ -103,7 +103,7 @@ pub fn splitAndTrim(s: &str) -> Vec<String> {
 }
 
 // corsHandler handler for CORS (Cross Origin Resource Sharing)
-pub fn corsHandler(cfg: &'static ConfigState, handler: Handler) -> Handler {
+pub fn corsHandler(app: &'static AppState, handler: Handler) -> Handler {
     let commonS3Headers: Vec<String> = vec![
         xhttp::Date.to_string(),
         xhttp::ETag.to_string(),
@@ -127,7 +127,7 @@ pub fn corsHandler(cfg: &'static ConfigState, handler: Handler) -> Handler {
     ];
     let opts = cors::Options {
         AllowOriginFunc: Some(Arc::new(|origin: &str| -> bool {
-            for allowedOrigin in cfg.api_config.getCorsAllowOrigins().iter() {
+            for allowedOrigin in app.cfg.api_config.getCorsAllowOrigins().iter() {
                 if wildcard::MatchSimple(allowedOrigin, origin) {
                     return true;
                 }
@@ -152,7 +152,7 @@ pub fn corsHandler(cfg: &'static ConfigState, handler: Handler) -> Handler {
     Handler::from_fn(move |w: &mut dyn xhttp::ResponseWriter, r: &mut http::Request| {
         if r.Header.Get("Origin") != "" {
             let (bucket, _) = request2BucketObjectName(r);
-            if bucket != "" && app().buckets.bucket_metadata_sys.is_some() {
+            if bucket != "" && app.buckets.bucket_metadata_sys.is_some() {
                 // Resident-only lookup: this runs before authentication with a
                 // client-supplied path segment as the bucket name, so it must
                 // never load or cache metadata. While startup loading is still
@@ -160,7 +160,7 @@ pub fn corsHandler(cfg: &'static ConfigState, handler: Handler) -> Handler {
                 // for a bucket whose stored CORS document failed to parse, the
                 // request gets no CORS headers; any other non-resident name falls
                 // back to the global policy below.
-                match app().buckets.bucket_metadata_sys.GetResidentCorsConfig(&bucket) {
+                match app.buckets.bucket_metadata_sys.GetResidentCorsConfig(&bucket) {
                     Ok((cfg, _)) => {
                         if applyBucketCors(w, r, &cfg) {
                             return;

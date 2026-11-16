@@ -59,6 +59,8 @@ pub struct BucketMetadataSys {
     pub group: Arc<BucketLoads>,
     // The notification context: the peer fan-out and the event notifier this system reports bucket changes to.
     pub notify: &'static NotifyState,
+    // The replication context: the bucket targets and the bandwidth monitor a bucket's metadata change updates.
+    pub repl: &'static ReplState,
 }
 
 impl BucketMetadataSysData {
@@ -90,7 +92,7 @@ impl BucketMetadataSys {
             self.group.forget(bucket);
             sys.metadataMap.remove(bucket);
             sys.clearLoadFailure(bucket);
-            app().repl.bucket_monitor.DeleteBucket(bucket);
+            self.repl.bucket_monitor.DeleteBucket(bucket);
         }
         drop(sys);
     }
@@ -105,7 +107,7 @@ impl BucketMetadataSys {
                 continue;
             } // doesn't exist on disk remove from memory.
             sys.metadataMap.remove(&bucket);
-            app().repl.bucket_monitor.DeleteBucket(&bucket);
+            self.repl.bucket_monitor.DeleteBucket(&bucket);
         }
         let failed: Vec<String> = sys.loadFailed.keys().cloned().collect();
         for bucket in failed {

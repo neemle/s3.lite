@@ -195,10 +195,6 @@ pub async fn validateAdminSignatureWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &mut h
     (cred, owner, ErrNone)
 }
 
-pub async fn validateAdminSignature(ctx: &Ctx, r: &mut http::Request, region: &str) -> (auth::Credentials, bool, APIErrorCode) {
-    validateAdminSignatureWith(&AuthCtx::global(), ctx, r, region).await
-}
-
 // checkAdminRequestAuth checks for authentication and authorization for the incoming
 // request. It only accepts V2 and V4 requests. Presigned, JWT and anonymous requests
 // are automatically rejected.
@@ -308,10 +304,6 @@ pub fn getClaimsFromTokenWith(auth: &AuthCtx<'_>, token: &str) -> Result<HashMap
     Ok(jwtClaims.Map().into_iter().collect())
 }
 
-pub fn getClaimsFromToken(token: &str) -> Result<HashMap<String, serde_json::Value>> {
-    getClaimsFromTokenWith(&AuthCtx::global(), token)
-}
-
 // Fetch claims in the security token returned by the client and validate the token.
 pub fn checkClaimsFromTokenWith(auth: &AuthCtx<'_>, r: &http::Request, cred: &auth::Credentials) -> (Option<HashMap<String, serde_json::Value>>, APIErrorCode) {
     use subtle::ConstantTimeEq;
@@ -368,31 +360,18 @@ pub fn checkClaimsFromTokenWith(auth: &AuthCtx<'_>, r: &http::Request, cred: &au
     (Some(claims.Map().into_iter().collect()), ErrNone)
 }
 
-pub fn checkClaimsFromToken(r: &http::Request, cred: &auth::Credentials) -> (Option<HashMap<String, serde_json::Value>>, APIErrorCode) {
-    checkClaimsFromTokenWith(&AuthCtx::global(), r, cred)
-}
-
 // Check request auth type verifies the incoming http request
 //   - validates the request signature
 //   - validates the policy action if anonymous tests bucket policies if any,
 //     for authenticated requests validates IAM policies.
 //
 // returns APIErrorCode if any to be replied to the client.
-pub async fn checkRequestAuthType(ctx: &Ctx, r: &mut http::Request, action: policy::Action, bucketName: &str, objectName: &str) -> APIErrorCode {
-    checkRequestAuthTypeWith(&AuthCtx::global(), ctx, r, action, ObjRef { bucket: bucketName, object: objectName }).await
-}
-
 pub async fn checkRequestAuthTypeWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &mut http::Request, action: policy::Action, target: ObjRef<'_>) -> APIErrorCode {
     logger::GetReqInfo(ctx).unwrap().set_bucket_name(target.bucket.to_string());
     logger::GetReqInfo(ctx).unwrap().set_object_name(target.object.to_string());
 
     let (_, _, s3Err) = checkRequestAuthTypeCredentialWith(auth, ctx, r, action).await;
     s3Err
-}
-
-pub async fn checkRequestAuthTypeWithRequestTags(ctx: &Ctx, r: &mut http::Request, action: policy::Action, bucketName: &str, objectName: &str, requestTags: Option<&str>) -> APIErrorCode {
-    let target = ObjRef { bucket: bucketName, object: objectName };
-    checkRequestAuthTypeWithRequestTagsWith(&AuthCtx::global(), ctx, r, action, (target, requestTags)).await
 }
 
 pub async fn checkRequestAuthTypeWithRequestTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &mut http::Request, action: policy::Action, what: (ObjRef<'_>, Option<&str>)) -> APIErrorCode {

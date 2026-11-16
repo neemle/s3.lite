@@ -17,15 +17,18 @@ pub struct EventNotifier {
     pub RWMutex: RWMutex<()>,
     pub targetList: Arc<event::TargetList>,
     pub bucketRulesMap: RWMutex<HashMap<String, event::RulesMap>>,
+    // The notification context holding the configured notification targets.
+    pub notify: &'static NotifyState,
 }
 
 // NewEventNotifier - creates new event notification object.
-pub fn NewEventNotifier(ctx: &Ctx) -> EventNotifier {
+pub fn NewEventNotifier(ctx: &Ctx, notify: &'static NotifyState) -> EventNotifier {
     // targetList/bucketRulesMap/bucketRemoteTargetRulesMap are populated by NotificationSys.InitBucketTargets()
     EventNotifier {
         RWMutex: RWMutex::new(()),
         targetList: event::NewTargetList(ctx),
         bucketRulesMap: RWMutex::new(HashMap::new()),
+        notify,
     }
 }
 
@@ -82,7 +85,7 @@ impl EventNotifier {
             return Err(PeerError::ServerNotInitialized.into());
         }
 
-        evnot.targetList.Add(app().notify.notify_target_list.Targets())?;
+        evnot.targetList.Add(evnot.notify.notify_target_list.Targets())?;
         let _ = evnot.targetList.Init(std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1)); // TODO: make this configurable (y4m4)
         Ok(())
     }

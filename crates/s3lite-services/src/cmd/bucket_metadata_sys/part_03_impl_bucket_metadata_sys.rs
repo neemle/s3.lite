@@ -141,7 +141,7 @@ impl BucketMetadataSys {
             }
             let meta = meta.as_ref().unwrap();
             self.notify.event_notifier.set(&buckets[i], meta);   // set notification targets
-            app().repl.bucket_target_sys.set(&buckets[i], meta); // set remote replication targets
+            self.repl.bucket_target_sys.set(&buckets[i], meta); // set remote replication targets
         }
     }
 
@@ -208,7 +208,7 @@ impl BucketMetadataSys {
 
                             if updated {
                                 self.notify.event_notifier.set(&bucket, &meta);
-                                app().repl.bucket_target_sys.set(&bucket, &meta);
+                                self.repl.bucket_target_sys.set(&bucket, &meta);
                             }
 
                             wait.await; // wait to proceed to next entry.
@@ -259,11 +259,11 @@ impl BucketMetadataSys {
 
 // NewBucketMetadataSys - creates the bucket metadata system of the process; it reports to the process notifiers.
 pub fn NewBucketMetadataSys() -> BucketMetadataSys {
-    NewBucketMetadataSysOver(&app().notify)
+    NewBucketMetadataSysOver(&app().notify, &app().repl)
 }
 
 // NewBucketMetadataSysOver - creates a bucket metadata system that reports to the given notification context.
-pub fn NewBucketMetadataSysOver(notify: &'static NotifyState) -> BucketMetadataSys {
+pub fn NewBucketMetadataSysOver(notify: &'static NotifyState, repl: &'static ReplState) -> BucketMetadataSys {
     BucketMetadataSys {
         objAPI: RWMutex::new(None),
         RWMutex: RWMutex::new(BucketMetadataSysData {
@@ -273,6 +273,7 @@ pub fn NewBucketMetadataSysOver(notify: &'static NotifyState) -> BucketMetadataS
         }),
         group: Arc::new(BucketLoads::default()),
         notify,
+        repl,
     }
 }
 
