@@ -24,26 +24,6 @@ use crate::vendor::net_http as nethttp;
 use crate::vendor::mux;
 use super::*;
 
-pub fn checkDiskFatalErrs(errs: &[Option<anyhow::Error>]) -> Option<anyhow::Error> {
-    // This returns a common error if all errors are
-    // same errors, then there is no point starting
-    // the server.
-    macro_rules! chk {
-        ($e:expr) => {
-            if countErrs(errs, Some(&$e as &dyn crate::vendor::errors::ErrTarget)) == errs.len() {
-                return Some($e.into());
-            }
-        };
-    }
-    chk!(StorageError::UnsupportedDisk);
-    chk!(StorageError::DiskAccessDenied);
-    chk!(StorageError::FileAccessDenied);
-    chk!(StorageError::DiskNotDir);
-    chk!(StorageError::FaultyDisk);
-    chk!(StorageError::XLBackend);
-
-    None
-}
 
 // A single function to write certain errors to be fatal
 // or informative based on the `exit` flag, please look
@@ -194,11 +174,6 @@ impl storageRESTServer {
     }
 }
 
-// globalLocalSetDrives is used for local drive as well as remote REST
-// API caller for other nodes to talk to this node.
-//
-// Any updates to this must be serialized via globalLocalDrivesMu (locker)
-pub static globalLocalSetDrives: LazyLock<RwLock<Vec<Vec<Vec<Option<Arc<dyn StorageAPI>>>>>>> = LazyLock::new(|| RwLock::new(Vec::new()));
 
 // Converts the response shape of the async storage handlers into the grid response type.
 pub trait GridResp<Resp> {

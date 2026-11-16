@@ -27,70 +27,9 @@ use crate::pkg::net as xnet;
 use crate::pkg::policy;
 use super::*;
 
-// ServerProperties holds some server information such as, version, region
-// uptime, etc..
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ServerProperties {
-    #[serde(rename = "uptime")]
-    pub Uptime: i64,
-    #[serde(rename = "version")]
-    pub Version: String,
-    #[serde(rename = "commitID")]
-    pub CommitID: String,
-    #[serde(rename = "deploymentID")]
-    pub DeploymentID: String,
-    #[serde(rename = "region")]
-    pub Region: String,
-    #[serde(rename = "sqsARN")]
-    pub SQSARN: Vec<String>,
-}
 
-// serverConnStats holds transferred bytes from/to the server
-#[derive(Debug, Clone, Default)]
-pub struct serverConnStats {
-    pub internodeInputBytes: u64,
-    pub internodeOutputBytes: u64,
-    pub s3InputBytes: u64,
-    pub s3OutputBytes: u64,
-}
 
-// ServerHTTPAPIStats holds total number of HTTP operations from/to the server,
-// including the average duration the call was spent.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ServerHTTPAPIStats {
-    #[serde(rename = "apiStats")]
-    pub APIStats: HashMap<String, i64>,
-}
 
-// ServerHTTPStats holds all type of http operations performed to/from the server
-// including their average execution time.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ServerHTTPStats {
-    #[serde(rename = "s3RequestsInQueue")]
-    pub S3RequestsInQueue: i32,
-    #[serde(rename = "s3RequestsIncoming")]
-    pub S3RequestsIncoming: u64,
-    #[serde(rename = "currentS3Requests")]
-    pub CurrentS3Requests: ServerHTTPAPIStats,
-    #[serde(rename = "totalS3Requests")]
-    pub TotalS3Requests: ServerHTTPAPIStats,
-    #[serde(rename = "totalS3Errors")]
-    pub TotalS3Errors: ServerHTTPAPIStats,
-    #[serde(rename = "totalS35xxErrors")]
-    pub TotalS35xxErrors: ServerHTTPAPIStats,
-    #[serde(rename = "totalS34xxErrors")]
-    pub TotalS34xxErrors: ServerHTTPAPIStats,
-    #[serde(rename = "totalS3Canceled")]
-    pub TotalS3Canceled: ServerHTTPAPIStats,
-    #[serde(rename = "totalS3RejectedAuth")]
-    pub TotalS3RejectedAuth: u64,
-    #[serde(rename = "totalS3RejectedTime")]
-    pub TotalS3RejectedTime: u64,
-    #[serde(rename = "totalS3RejectedHeader")]
-    pub TotalS3RejectedHeader: u64,
-    #[serde(rename = "totalS3RejectedInvalid")]
-    pub TotalS3RejectedInvalid: u64,
-}
 
 impl adminAPIHandlers {
     // StorageInfoHandler - GET /minio/admin/v3/storageinfo
@@ -351,9 +290,3 @@ pub fn topLockEntries(peerLocks: &[Option<PeerLocks>], stale: bool) -> madmin::L
     lockEntries
 }
 
-// PeerLocks holds server information result of one node
-#[derive(Debug, Clone, Default)]
-pub struct PeerLocks {
-    pub Addr: String,
-    pub Locks: HashMap<String, Vec<lockRequesterInfo>>,
-}

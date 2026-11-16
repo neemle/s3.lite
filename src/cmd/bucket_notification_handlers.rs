@@ -12,7 +12,6 @@ use crate::internal::event;
 use crate::internal::logger;
 use crate::pkg::policy;
 
-pub const bucketNotificationConfig: &str = "notification.xml";
 
 impl objectAPIHandlers {
     // GetBucketNotificationHandler - This HTTP handler returns event notification configuration

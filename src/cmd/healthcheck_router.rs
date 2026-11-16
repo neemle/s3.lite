@@ -6,11 +6,8 @@ use crate::vendor::net_http as http;
 use crate::vendor::mux;
 
 pub const healthCheckPath: &str = "/health";
-pub const healthCheckLivenessPath: &str = "/live";
-pub const healthCheckReadinessPath: &str = "/ready";
 pub const healthCheckClusterPath: &str = "/cluster";
 pub const healthCheckClusterReadPath: &str = "/cluster/read";
-pub const healthCheckPathPrefix: &str = "/minio/health"; // sysReservedBucketPath + healthCheckPath
 
 // registerHealthCheckRouter - add handler functions for liveness and readiness routes.
 pub fn registerHealthCheckRouter(router: &mut mux::Router) {

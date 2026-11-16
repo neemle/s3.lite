@@ -301,44 +301,5 @@ impl objectAPIHandlers {
     }
 }
 
-pub fn parseRequestToken(token: &str) -> (String, i32) {
-    if token == "" {
-        return (token.to_string(), -1);
-    }
-    let sep = getKeySeparator();
-    let Some(i) = token.find(&sep) else {
-        return (token.to_string(), -1);
-    };
-    let nodeIndex = match token[(i + sep.len())..].parse::<isize>() {
-        Ok(n) => n,
-        Err(_) => return (token.to_string(), -1),
-    };
-    let subToken = token[..i].to_string();
-    return (subToken, nodeIndex as i32);
-}
 
-pub async fn proxyRequestByToken(ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter, r: &mut Request, token: &str, returnErr: bool) -> (String, bool, bool) {
-    let mut proxied = false;
-    let mut success = false;
-    let (subToken, nodeIndex) = parseRequestToken(token);
-    if nodeIndex >= 0 {
-        (proxied, success) = proxyRequestByNodeIndex(ctx, w, r, nodeIndex, returnErr).await;
-    }
-    return (subToken, proxied, success);
-}
 
-pub async fn proxyRequestByNodeIndex(ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter, r: &mut Request, index: i32, returnErr: bool) -> (bool, bool) {
-    let proxied = false;
-    let success = false;
-    if globalProxyEndpoints.read().len() == 0 {
-        return (proxied, success);
-    }
-    if index < 0 || index as usize >= globalProxyEndpoints.read().len() {
-        return (proxied, success);
-    }
-    let ep = globalProxyEndpoints.read()[index as usize].clone();
-    if ep.IsLocal {
-        return (proxied, success);
-    }
-    return (true, proxyRequest(ctx, w, r, ep, returnErr).await);
-}

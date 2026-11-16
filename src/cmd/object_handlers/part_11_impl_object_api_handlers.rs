@@ -242,14 +242,3 @@ impl objectAPIHandlers {
     }
 }
 
-pub fn isRemoteTaggingNotFound(err: Option<&Error>) -> bool {
-    if err.is_none() {
-        return false;
-    }
-    let code = s3client::ToErrorResponse(err.unwrap()).Code;
-    if code == "NoSuchKey" || code == "NoSuchVersion" {
-        true
-    } else {
-        false
-    }
-}

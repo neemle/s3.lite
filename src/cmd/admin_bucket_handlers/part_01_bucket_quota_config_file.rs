@@ -34,8 +34,6 @@ use super::*;
 
 
 
-pub const bucketQuotaConfigFile: &str = "quota.json";
-pub const bucketTargetsFile: &str = "bucket-targets.json";
 
 impl adminAPIHandlers {
     // PutBucketQuotaConfigHandler - PUT Bucket quota configuration.

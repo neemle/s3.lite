@@ -56,19 +56,6 @@ pub struct storageRESTServer {
 
 // The typed handler definitions (storage*RPC) live in s3lite-rpc-client (cmd::storage_rest_client::part_00_handlers).
 
-// getStorageViaEndpoint returns the drive UNGUARDED. It is for local callers
-// only, whose arguments the server itself constructed. Anything serving a
-// remote peer must go through storageRESTServer.getStorage(), which wraps this
-// in guardedStorage to reject traversal in wire-supplied paths.
-pub fn getStorageViaEndpoint(endpoint: &Endpoint) -> Option<Arc<dyn StorageAPI>> {
-    let _g = globalLocalDrivesMu.read();
-    let setDrives = globalLocalSetDrives.read();
-    if setDrives.len() == 0 {
-        // NOTE(port): globalLocalDrivesMap assumed to be a Mutex<HashMap<String, Arc<dyn StorageAPI>>>
-        return globalLocalDrivesMap.read().get(&endpoint.String()).cloned();
-    }
-    setDrives[endpoint.PoolIdx as usize][endpoint.SetIdx as usize][endpoint.DiskIdx as usize].clone()
-}
 
 impl storageRESTServer {
     pub fn getStorage(&self) -> Option<guardedStorage> {

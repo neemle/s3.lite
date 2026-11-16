@@ -15,8 +15,6 @@ use crate::pkg::policy;
 // As per AWS S3 specification, 20KiB policy JSON data is allowed.
 pub const maxBucketPolicySize: i64 = 20 * units::KIB;
 
-// Policy configuration file.
-pub const bucketPolicyConfig: &str = "policy.json";
 
 impl objectAPIHandlers {
     // PutBucketPolicyHandler - This HTTP handler stores given bucket policy configuration as per

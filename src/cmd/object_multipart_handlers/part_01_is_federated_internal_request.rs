@@ -96,20 +96,6 @@ pub fn partChecksumMap(partInfo: &PartInfo) -> HashMap<String, String> {
     checksums
 }
 
-// multipartChecksumType returns the base checksum type recorded when a
-// multipart upload was created. The boolean reports whether an algorithm was
-// recorded at all.
-pub fn multipartChecksumType(metadata: &HashMap<String, String>) -> (hash::ChecksumType, bool) {
-    let algorithm = metadata.get(hash::SrvMultipartChecksum).cloned().unwrap_or_default();
-    if algorithm == "" {
-        return (hash::ChecksumNone, false);
-    }
-    let t = hash::NewChecksumType(&algorithm, &metadata.get(hash::SrvMultipartChecksumType).cloned().unwrap_or_default());
-    if !t.IsSet() {
-        return (t, true);
-    }
-    (t.Base(), true)
-}
 
 // prepareMultipartChecksumReader validates a supplied part checksum algorithm,
 // or installs a server-side hasher when the client omitted the optional

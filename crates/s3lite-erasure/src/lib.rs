@@ -4,6 +4,10 @@
 //! `s3lite-ports` and the R0..R5 crates); the drives, the grid client and the services it reacts to (bucket metadata,
 //! versioning, lifecycle, replication, notifications, the heal and MRF queues) reach it through [`env::EngineEnv`].
 //!
+//! The object and pool engine built on these primitives (`erasure_object`, multipart, healing, sets, server pools,
+//! decommission, rebalance, the listing halves) is one strongly connected group with the bucket-level services and lives
+//! in `s3lite-services` (W5), which also installs this crate's environment (`s3lite_services::envs`).
+//!
 //! # Contract tier
 //! Tier 1 for everything that reaches a disk or the wire: the shard file layout (`part.N` files of streaming-bitrot
 //! blocks `HighwayHash256 || data`), the xl.meta erasure fields the quorum code reads, and `format.json` (V1 -> V2 ->

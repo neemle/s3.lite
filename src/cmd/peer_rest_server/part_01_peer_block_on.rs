@@ -53,22 +53,7 @@ pub(super) fn peerBlockOn<F: std::future::Future>(f: F) -> F::Output {
 // To abstract a node over network.
 pub struct peerRESTServer {}
 
-// The typed handler definitions whose payload types live in s3lite-types / s3lite-madmin moved to s3lite-rpc-client
-// (cmd::peer_rest_client::part_00_handlers, re-exported through the cmd namespace); the ones below name root-only types.
-// Types & Wrappers
-pub static aoMetricsGroup: Lazy<Arc<grid::ArrayOf<MetricV2>>> = Lazy::new(|| grid::NewArrayOf(|| MetricV2::default()));
-pub static madminRealtimeMetrics: Lazy<Arc<grid::JSONPool<realtimeMetrics>>> = Lazy::new(|| grid::NewJSONPool::<realtimeMetrics>());
 
-// Request -> Response RPC calls
-pub static getLastDayTierStatsRPC: Lazy<grid::SingleHandler<grid::MSS, DailyAllTierStats>> = Lazy::new(|| grid::NewSingleHandler::<grid::MSS, DailyAllTierStats>(grid::HandlerGetLastDayTierStats, Arc::new(grid::NewMSS), Arc::new(|| DailyAllTierStats::default())));
-pub static getLocksRPC: Lazy<grid::SingleHandler<grid::MSS, localLockMap>> = Lazy::new(|| grid::NewSingleHandler::<grid::MSS, localLockMap>(grid::HandlerGetLocks, Arc::new(grid::NewMSS), Arc::new(|| localLockMap::default())));
-pub static getMetacacheListingRPC: Lazy<grid::SingleHandler<listPathOptions, metacache>> = Lazy::new(|| grid::NewSingleHandler::<listPathOptions, metacache>(grid::HandlerGetMetacacheListing, Arc::new(|| listPathOptions::default()), Arc::new(|| metacache::default())));
-pub static getMetricsRPC: Lazy<grid::SingleHandler<grid::URLValues, grid::JSON<realtimeMetrics>>> = Lazy::new(|| grid::NewSingleHandler::<grid::URLValues, grid::JSON<realtimeMetrics>>(grid::HandlerGetMetrics, Arc::new(grid::NewURLValues), Arc::new(|| madminRealtimeMetrics.NewJSON())));
-pub static getPeerBucketMetricsRPC: Lazy<grid::SingleHandler<grid::MSS, grid::Array<MetricV2>>> = Lazy::new(|| grid::NewSingleHandler::<grid::MSS, grid::Array<MetricV2>>(grid::HandlerGetPeerBucketMetrics, Arc::new(grid::NewMSS), Arc::new(|| aoMetricsGroup.New())));
-pub static getPeerMetricsRPC: Lazy<grid::SingleHandler<grid::MSS, grid::Array<MetricV2>>> = Lazy::new(|| grid::NewSingleHandler::<grid::MSS, grid::Array<MetricV2>>(grid::HandlerGetPeerMetrics, Arc::new(grid::NewMSS), Arc::new(|| aoMetricsGroup.New())));
-pub static getResourceMetricsRPC: Lazy<grid::SingleHandler<grid::MSS, grid::Array<MetricV2>>> = Lazy::new(|| grid::NewSingleHandler::<grid::MSS, grid::Array<MetricV2>>(grid::HandlerGetResourceMetrics, Arc::new(grid::NewMSS), Arc::new(|| aoMetricsGroup.New())));
-pub static getSRMetricsRPC: Lazy<grid::SingleHandler<grid::MSS, SRMetricsSummary>> = Lazy::new(|| grid::NewSingleHandler::<grid::MSS, SRMetricsSummary>(grid::HandlerGetSRMetrics, Arc::new(grid::NewMSS), Arc::new(|| SRMetricsSummary::default())));
-pub static updateMetacacheListingRPC: Lazy<grid::SingleHandler<metacache, metacache>> = Lazy::new(|| grid::NewSingleHandler::<metacache, metacache>(grid::HandlerUpdateMetacacheListing, Arc::new(|| metacache::default()), Arc::new(|| metacache::default())));
 
 // STREAMS
 // Set an output capacity of 100 for consoleLog and listenRPC

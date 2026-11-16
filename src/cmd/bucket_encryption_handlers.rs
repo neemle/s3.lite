@@ -16,8 +16,6 @@ use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request; // net/http (http.Request); w is `&mut dyn xhttp::ResponseWriter`
 use crate::pkg::policy;
 
-// Bucket Encryption configuration file name.
-pub const bucketSSEConfig: &str = "bucket-encryption.xml";
 
 impl objectAPIHandlers {
     // PutBucketEncryptionHandler - Stores given bucket encryption configuration

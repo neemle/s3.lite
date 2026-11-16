@@ -13,7 +13,6 @@ use crate::vendor::mux;
 use crate::vendor::net_http::{Request, StatusBadRequest};
 use crate::vendor::xml; // encoding/xml
 
-pub const bucketVersioningConfig: &str = "versioning.xml";
 
 // Maximum size of bucket versioning configuration payload sent to the PutBucketVersioningHandler.
 pub const maxBucketVersioningConfigSize: i64 = 1 * units::MIB;

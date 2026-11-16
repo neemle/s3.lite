@@ -142,16 +142,4 @@ pub fn getTLSConfig() -> Result<(Vec<Vec<u8>>, Option<certs::Manager>, bool)> {
     Ok((x509Certs, Some(manager), secureConn))
 }
 
-/// contextCanceled returns whether a context is canceled.
-pub fn contextCanceled(ctx: &Ctx) -> bool {
-    ctx.is_cancelled()
-}
 
-/// bgContext returns a context that can be used for async operations.
-/// Cancellation/timeouts are removed, so parent cancellations/timeout will
-/// not propagate from parent.
-/// Context values are preserved.
-/// This can be used for goroutines that live beyond the parent context.
-pub fn bgContext(parent: &Ctx) -> Ctx {
-    parent.without_cancel()
-}

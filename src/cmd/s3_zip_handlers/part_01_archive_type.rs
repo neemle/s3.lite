@@ -23,12 +23,9 @@ use super::*;
 
 
 pub const archiveType: &str = "zip";
-pub const archiveTypeEnc: &str = "zip-enc";
 pub const archiveExt: &str = ".zip"; // "." + archiveType
 pub const archiveSeparator: &str = "/";
 pub const archivePattern: &str = ".zip/"; // archiveExt + archiveSeparator
-pub const archiveTypeMetadataKey: &str = const_format::concatcp!(ReservedMetadataPrefixLower, "archive-type"); // "x-minio-internal-archive-type"
-pub const archiveInfoMetadataKey: &str = const_format::concatcp!(ReservedMetadataPrefixLower, "archive-info"); // "x-minio-internal-archive-info"
 
 // Peek into a zip archive
 pub const xSrvExtract: &str = "x-minio-extract";

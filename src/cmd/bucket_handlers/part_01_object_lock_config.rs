@@ -70,12 +70,7 @@ use super::*;
 
 
 
-pub const objectLockConfig: &str = "object-lock.xml";
-pub const bucketTaggingConfig: &str = "tagging.xml";
-pub const bucketReplicationConfig: &str = "replication.xml";
 
-pub const xSrvErrCodeHeader: &str = "x-minio-error-code";
-pub const xSrvErrDescHeader: &str = "x-minio-error-desc";
 
 pub const postPolicyBucketTagging: &str = "tagging";
 

@@ -296,8 +296,17 @@ modules = [
   "internal::kms", "internal::store", "ports",
 ]
 
+[crates.s3lite-services]
+zone = "application"
+cargo = "s3lite-services"
+description = "relocated shared symbols: items the Go package keeps in handler files (per-bucket-config names, trace helpers, object-layer accessors, grid payload codecs of service types, ...) that the services need (crates/s3lite-services/src/cmd/shared_with_handlers.rs)"
+modules = [
+  "cmd::shared_with_handlers",
+]
+
 [crates.s3lite-objsvc]
 zone = "application"
+cargo = "s3lite-services"
 description = "S3 object/bucket/multipart use cases"
 modules = [
   "cmd::object_api_common", "cmd::object_api_utils", "cmd::post_policy_fan_out", "cmd::untar",
@@ -313,6 +322,7 @@ modules = [
 
 [crates.s3lite-iam]
 zone = "application"
+cargo = "s3lite-services"
 description = "IAMSys + IAMStoreSys + cache + STS/identity orchestration"
 modules = [
   "cmd::iam", "cmd::iam_group_revision", "cmd::iam_replication_protocol", "cmd::iam_revision",
@@ -321,6 +331,7 @@ modules = [
 
 [crates.s3lite-bucket-meta]
 zone = "application"
+cargo = "s3lite-services"
 description = "BucketMetadataSys and the per-bucket config subsystems"
 modules = [
   "cmd::bucket_encryption", "cmd::bucket_metadata", "cmd::bucket_metadata_gen",
@@ -331,6 +342,7 @@ modules = [
 
 [crates.s3lite-notify]
 zone = "application"
+cargo = "s3lite-services"
 description = "EventNotifier, TargetList, listen"
 modules = [
   "cmd::event_notification", "cmd::notification_summary",
@@ -338,6 +350,7 @@ modules = [
 
 [crates.s3lite-replication]
 zone = "application"
+cargo = "s3lite-services"
 description = "bucket replication pool/stats/targets/resync"
 modules = [
   "cmd::bucket_replication", "cmd::bucket_replication_metrics", "cmd::bucket_replication_metrics_gen",
@@ -347,6 +360,7 @@ modules = [
 
 [crates.s3lite-site-repl]
 zone = "application"
+cargo = "s3lite-services"
 description = "site replication"
 modules = [
   "cmd::site_replication", "cmd::site_replication_metadata", "cmd::site_replication_metrics",
@@ -355,6 +369,7 @@ modules = [
 
 [crates.s3lite-ilm]
 zone = "application"
+cargo = "s3lite-services"
 description = "lifecycle, expiry/transition state, restore"
 modules = [
   "cmd::bucket_lifecycle", "cmd::bucket_lifecycle_audit", "cmd::bucket_lifecycle_incomplete",
@@ -364,6 +379,7 @@ modules = [
 
 [crates.s3lite-tier]
 zone = "application"
+cargo = "s3lite-services"
 description = "TierConfigMgr, tier sweeper"
 modules = [
   "cmd::tier", "cmd::tier_gen", "cmd::tier_last_day_stats", "cmd::tier_last_day_stats_gen",
@@ -372,6 +388,7 @@ modules = [
 
 [crates.s3lite-scanner]
 zone = "application"
+cargo = "s3lite-services"
 description = "data scanner + data usage"
 modules = [
   "cmd::data_scanner", "cmd::data_scanner_metric", "cmd::data_usage", "cmd::data_usage_cache",
@@ -380,6 +397,7 @@ modules = [
 
 [crates.s3lite-heal]
 zone = "application"
+cargo = "s3lite-services"
 description = "heal sequences, background heal, MRF"
 modules = [
   "cmd::admin_heal_ops", "cmd::background_heal_ops", "cmd::background_newdisks_heal_ops",
@@ -389,6 +407,7 @@ modules = [
 
 [crates.s3lite-batch]
 zone = "application"
+cargo = "s3lite-services"
 description = "batch jobs (expire/replicate/rotate)"
 modules = [
   "cmd::batch_authz", "cmd::batch_authz_gen", "cmd::batch_expire", "cmd::batch_expire_gen",
@@ -398,6 +417,7 @@ modules = [
 
 [crates.s3lite-cluster]
 zone = "application"
+cargo = "s3lite-services"
 description = "NotificationSys (peer fan-out), S3PeerSys, bootstrap verification, service control"
 modules = [
   "cmd::bootstrap_messages", "cmd::notification", "cmd::service",
@@ -436,6 +456,9 @@ modules = [
   "cmd::admin_handlers_users", "cmd::admin_router", "cmd::admin_server_info", "cmd::batch_handlers",
   "cmd::batch_handlers_gen", "cmd::consolelogger", "cmd::kms_handlers", "cmd::kms_router", "cmd::perf_tests",
   "cmd::rebalance_admin", "cmd::speedtest", "cmd::tier_handlers",
+  "cmd::batch_admin_handlers",
+  "cmd::erasure_multipart_admin_handlers",
+  "cmd::iam_replication_admin_handlers",
 ]
 
 [crates.s3lite-sts-api]
@@ -452,6 +475,7 @@ modules = [
   "cmd::bootstrap_peer_server", "cmd::bootstrap_peer_server_gen", "cmd::grid", "cmd::lock_rest_server",
   "cmd::peer_rest_server", "cmd::peer_s3_server", "cmd::storage_rest_server",
   "cmd::storage_rest_server_guard",
+  "cmd::metacache_walk_rest",
 ]
 
 [crates.s3lite-metrics-api]
@@ -478,6 +502,7 @@ modules = [
 
 [crates.s3lite-telemetry]
 zone = "application"
+cargo = "s3lite-services"
 description = "metrics collection model (v2/v3 descriptors), http stats, scanner/decom/rebalance metrics"
 modules = [
   "cmd::metrics", "cmd::metrics_batch", "cmd::metrics_v2", "cmd::metrics_v2_gen", "cmd::metrics_v3",
@@ -596,6 +621,7 @@ modules = [
 
 [crates.s3lite-adapter-iam-store]
 zone = "outbound"
+cargo = "s3lite-services"
 description = "IamStore over ObjectStore / etcd"
 modules = [
   "cmd::iam_etcd_store", "cmd::iam_object_store",
@@ -619,6 +645,7 @@ modules = [
 
 [crates.s3lite-adapter-tier]
 zone = "outbound"
+cargo = "s3lite-services"
 description = "S3 / Azure / GCS / s3.lite warm backends"
 modules = [
   "cmd::warm_backend_azure", "cmd::warm_backend_gcs", "cmd::warm_backend_remote", "cmd::warm_backend_s3",
@@ -702,6 +729,7 @@ modules = [
   "cmd::build_constants", "cmd::common_main", "cmd::config_dir", "cmd::globals", "cmd::healthcheck_main",
   "cmd::main", "cmd::routers", "cmd::server_main", "cmd::server_rlimit", "cmd::server_startup_msg",
   "cmd::signals", "lib", "main", "bootstrap",
+  "cmd::console_globals",
 ]
 
 [crates.shim-deleted]
@@ -1506,6 +1534,57 @@ s3lite-s3client = [
 ]
 s3lite-s3select = [
   "internal::s3select",
+]
+s3lite-services = [
+  "cmd::admin_handler_utils", "cmd::admin_heal_ops", "cmd::admin_server_info", "cmd::api_datatypes",
+  "cmd::api_errors", "cmd::api_headers", "cmd::api_response", "cmd::api_utils", "cmd::apierrorcode_string",
+  "cmd::auth_handler", "cmd::auth_handler_unread_tags", "cmd::authtype_string", "cmd::background_heal_ops",
+  "cmd::background_newdisks_heal_ops", "cmd::batch_authz", "cmd::batch_authz_gen", "cmd::batch_expire",
+  "cmd::batch_expire_gen", "cmd::batch_handlers", "cmd::batch_handlers_gen", "cmd::batch_progress",
+  "cmd::batch_replicate", "cmd::batch_replicate_gen", "cmd::batch_retry", "cmd::batch_rotate",
+  "cmd::batch_rotate_gen", "cmd::batchjobmetric_string", "cmd::bootstrap_messages", "cmd::bucket_encryption",
+  "cmd::bucket_lifecycle", "cmd::bucket_lifecycle_audit", "cmd::bucket_lifecycle_incomplete", "cmd::bucket_metadata",
+  "cmd::bucket_metadata_gen", "cmd::bucket_metadata_replication", "cmd::bucket_metadata_sys",
+  "cmd::bucket_object_lock", "cmd::bucket_policy", "cmd::bucket_quota", "cmd::bucket_replication",
+  "cmd::bucket_replication_metrics", "cmd::bucket_replication_metrics_gen", "cmd::bucket_replication_stats",
+  "cmd::bucket_replication_utils", "cmd::bucket_replication_utils_gen", "cmd::bucket_targets",
+  "cmd::bucket_versioning", "cmd::build_constants", "cmd::config", "cmd::config_common", "cmd::config_current",
+  "cmd::config_dir", "cmd::config_migrate", "cmd::config_versions", "cmd::consolelogger", "cmd::data_scanner",
+  "cmd::data_scanner_metric", "cmd::data_usage", "cmd::data_usage_cache", "cmd::data_usage_cache_gen",
+  "cmd::data_usage_utils", "cmd::decommetric_string", "cmd::encryption_v1", "cmd::erasure", "cmd::erasure_common",
+  "cmd::erasure_healing", "cmd::erasure_multipart", "cmd::erasure_multipart_listing", "cmd::erasure_object",
+  "cmd::erasure_server_pool", "cmd::erasure_server_pool_consistency", "cmd::erasure_server_pool_decom",
+  "cmd::erasure_server_pool_decom_gen", "cmd::erasure_server_pool_delete_all", "cmd::erasure_server_pool_lifecycle",
+  "cmd::erasure_server_pool_locks", "cmd::erasure_server_pool_migration", "cmd::erasure_server_pool_rebalance",
+  "cmd::erasure_server_pool_rebalance_gen", "cmd::erasure_server_pool_tier_ownership", "cmd::erasure_sets",
+  "cmd::erasure_version_purge", "cmd::etcd", "cmd::event_notification", "cmd::format_string", "cmd::global_heal",
+  "cmd::globals", "cmd::handler_api", "cmd::handler_utils", "cmd::healingmetric_string", "cmd::http_stats",
+  "cmd::http_tracer", "cmd::iam", "cmd::iam_etcd_store", "cmd::iam_group_revision", "cmd::iam_object_store",
+  "cmd::iam_replication_protocol", "cmd::iam_revision", "cmd::iam_revision_index", "cmd::iam_store",
+  "cmd::ilm_config", "cmd::jwt", "cmd::lceventsrc_string", "cmd::local_locker", "cmd::local_locker_gen",
+  "cmd::lock_rest_client", "cmd::logging", "cmd::metacache_peer", "cmd::metacache_server_pool", "cmd::metacache_set",
+  "cmd::metacache_walk", "cmd::metacache_walk_gen", "cmd::metrics", "cmd::metrics_batch", "cmd::metrics_realtime",
+  "cmd::metrics_resource", "cmd::metrics_v2", "cmd::metrics_v2_gen", "cmd::metrics_v3", "cmd::metrics_v3_api",
+  "cmd::metrics_v3_audit", "cmd::metrics_v3_bucket_replication", "cmd::metrics_v3_cache",
+  "cmd::metrics_v3_cluster_config", "cmd::metrics_v3_cluster_erasure_set", "cmd::metrics_v3_cluster_health",
+  "cmd::metrics_v3_cluster_iam", "cmd::metrics_v3_cluster_notification", "cmd::metrics_v3_cluster_usage",
+  "cmd::metrics_v3_ilm", "cmd::metrics_v3_logger_webhook", "cmd::metrics_v3_replication", "cmd::metrics_v3_scanner",
+  "cmd::metrics_v3_system_cpu", "cmd::metrics_v3_system_drive", "cmd::metrics_v3_system_memory",
+  "cmd::metrics_v3_system_network", "cmd::metrics_v3_system_process", "cmd::metrics_v3_types", "cmd::mrf",
+  "cmd::mrf_gen", "cmd::namespace_lock", "cmd::net", "cmd::notification", "cmd::notification_summary",
+  "cmd::object_api_common", "cmd::object_api_input_checks", "cmd::object_api_options", "cmd::object_api_utils",
+  "cmd::peer_rest_client", "cmd::peer_s3_client", "cmd::perf_tests", "cmd::policy_strict",
+  "cmd::post_policy_fan_out", "cmd::prepare_storage", "cmd::rebalancemetric_string", "cmd::rebalstatus_string",
+  "cmd::replica_content", "cmd::replication_trust", "cmd::restore_attempt", "cmd::restore_capability",
+  "cmd::restore_stage", "cmd::scannermetric_string", "cmd::service", "cmd::shared_lock", "cmd::signature_v2",
+  "cmd::signature_v4", "cmd::signature_v4_parser", "cmd::signature_v4_utils", "cmd::site_replication",
+  "cmd::site_replication_metadata", "cmd::site_replication_metrics", "cmd::site_replication_metrics_gen",
+  "cmd::site_replication_utils", "cmd::site_replication_utils_gen", "cmd::speedtest", "cmd::storage_rest_client",
+  "cmd::streaming_signature_v4", "cmd::streaming_v4_unsigned", "cmd::tier", "cmd::tier_gen",
+  "cmd::tier_last_day_stats", "cmd::tier_last_day_stats_gen", "cmd::tier_sweeper", "cmd::untar",
+  "cmd::user_provider_utils", "cmd::utils", "cmd::veeam_sos_api", "cmd::warm_backend", "cmd::warm_backend_azure",
+  "cmd::warm_backend_gcs", "cmd::warm_backend_remote", "cmd::warm_backend_s3", "cmd::xl_storage",
+  "cmd::xl_storage_disk_id_check", "cmd::shared_with_handlers",
 ]
 s3lite-sio = [
   "sio",

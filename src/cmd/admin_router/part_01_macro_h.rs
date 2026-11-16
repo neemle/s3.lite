@@ -19,11 +19,6 @@ macro_rules! h {
     }};
 }
 
-pub static adminPathPrefix: Lazy<String> = Lazy::new(|| format!("{}{}", sysReservedBucketPath, "/admin"));
-pub const adminAPIVersion: &str = madmin::AdminAPIVersion;
-pub static adminAPIVersionPrefix: Lazy<String> = Lazy::new(|| format!("{}{}", SlashSeparator, adminAPIVersion));
-pub const adminAPISiteReplicationDevNull: &str = "/site-replication/devnull";
-pub const adminAPISiteReplicationNetPerf: &str = "/site-replication/netperf";
 pub const adminAPIClientDevNull: &str = "/speedtest/client/devnull";
 pub const adminAPIClientDevExtraTime: &str = "/speedtest/client/devnull/extratime";
 

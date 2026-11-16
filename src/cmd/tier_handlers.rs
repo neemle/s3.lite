@@ -23,24 +23,6 @@ use crate::vendor::io as io_;
 use crate::vendor::mux;
 use crate::vendor::net_http::Request;
 
-// error returned when remote tier already exists
-pub static errTierAlreadyExists: LazyLock<AdminError> = LazyLock::new(|| AdminError {
-    Code: "XMinioAdminTierAlreadyExists".to_string(),
-    Message: "Specified remote tier already exists".to_string(),
-    StatusCode: 409, // http.StatusConflict
-});
-// error returned when remote tier is not found
-pub static errTierNotFound: LazyLock<AdminError> = LazyLock::new(|| AdminError {
-    Code: "XMinioAdminTierNotFound".to_string(),
-    Message: "Specified remote tier was not found".to_string(),
-    StatusCode: 404, // http.StatusNotFound
-});
-// error returned when remote tier name is not in uppercase
-pub static errTierNameNotUppercase: LazyLock<AdminError> = LazyLock::new(|| AdminError {
-    Code: "XMinioAdminTierNameNotUpperCase".to_string(),
-    Message: "Tier name must be in uppercase".to_string(),
-    StatusCode: 400, // http.StatusBadRequest
-});
 // error returned when reserved internal names are used.
 pub static errTierReservedName: LazyLock<AdminError> = LazyLock::new(|| AdminError {
     Code: "XMinioAdminTierReserved".to_string(),

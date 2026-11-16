@@ -54,20 +54,14 @@ pub fn init_all() {
         let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 
         // Typed errors that must survive &Error -> Error re-wrapping (anyhow::Error is not Clone).
-        // s3lite-types reads the process-wide server state (port, host, TLS, pools, ...) through a hook.
-        types_env::install_server_env();
-        // s3lite-rpc-client reads the transport, token, grid managers and drive timeout through a hook as well.
-        rpc_client_env::install_rpc_client_env();
-        // s3lite-metacache reads the debug switch, the object layer and the bucket configuration through a hook.
-        metacache_env::install_metacache_env();
+        // The environments of s3lite-types (server state), s3lite-rpc-client (transport, grid), s3lite-metacache (debug switch,
+        // object layer, bucket config), s3lite-xl-storage (drive config, trace bus, walker) and s3lite-erasure (drive timeout,
+        // storage adapters, tracker store) read the statics of s3lite-services: installed by the crate that owns the statics.
+        s3lite_services::envs::install_lower_envs();
         // s3lite-console reads the error mapper, boot time, endpoint, build and usage of the root through a hook.
         console_env::install_console_env();
         // s3lite-gateway-ftp reads the listener settings, trace pipe and IAM system of the root through a hook.
         gateway_env::install_gateway_env();
-        // s3lite-xl-storage (the local drive) reads the drive config, node name, trace bus, ... and calls the scanner and walker back.
-        xl_storage_env::install_xl_storage_env();
-        // s3lite-erasure (the object engine) reads the drive timeout, the storage adapters and the tracker store of the root.
-        erasure_env::install_erasure_env();
         crate::cmd::registerErrorCloners();
         // site-replication errors (the type lives in the root, the registry in s3lite-types).
         crate::cmd::registerCloneableTyped::<crate::cmd::SRError>();

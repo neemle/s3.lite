@@ -10,17 +10,9 @@ use crate::internal::rest;
 use s3lite_ctx::Ctx;
 use futures::future::BoxFuture;
 
-// globalGrid is the global grid manager.
-pub static globalGrid: arc_swap::ArcSwapOption<grid::Manager> = arc_swap::ArcSwapOption::const_empty();
 
-// globalLockGrid is the global lock grid manager.
-pub static globalLockGrid: arc_swap::ArcSwapOption<grid::Manager> = arc_swap::ArcSwapOption::const_empty();
 
-// globalGridStart is a channel that will block startup of grid connections until closed.
-pub static globalGridStart: Lazy<tokio_util::sync::CancellationToken> = Lazy::new(|| tokio_util::sync::CancellationToken::new()); // make(chan struct{})
 
-// globalLockGridStart is a channel that will block startup of lock grid connections until closed.
-pub static globalLockGridStart: Lazy<tokio_util::sync::CancellationToken> = Lazy::new(|| tokio_util::sync::CancellationToken::new()); // make(chan struct{})
 
 // &tls.Config{RootCAs: globalRootCAs, CipherSuites: crypto.TLSCiphers()}
 fn gridTLSConfig() -> Option<Arc<rustls::ClientConfig>> {
@@ -157,13 +149,9 @@ pub async fn initGlobalLockGrid(ctx: &Ctx, eps: &EndpointServerPools) -> Result<
 // (types, rpc-proto, dsync) are registered by the grid crate itself. When a stem below moves into its own crate the
 // line moves with it.
 crate::impl_RoundTripper_msgp!(
-    lockRequesterInfo,
     ServerSystemConfig,
-    MetricV2,
-    SRMetricsSummary,
-    DailyAllTierStats,
 );
 
 // realtimeMetrics is not ported to a Go-compatible msgp codec yet: rmp-serde named maps (fine between Rust nodes;
 // the admin `metrics` stream and getMetricsRPC carry it as JSON, see tests/golden_peer_vectors.rs).
-crate::impl_RoundTripper_serde!(realtimeMetrics);
+

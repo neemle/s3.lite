@@ -33,7 +33,6 @@ macro_rules! hset {
     };
 }
 
-pub static etagRegex: Lazy<Regex> = Lazy::new(|| Regex::new("\"*?([^\"]*?)\"*?$").unwrap());
 
 // federatedLastModified carries the committed object/part time on the write
 // response. HTTP Date is a response time and Last-Modified loses subsecond

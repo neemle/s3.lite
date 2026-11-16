@@ -238,36 +238,6 @@ pub fn initAllSubsystems(ctx: Ctx) {
     *globalSiteResyncMetrics.write() = Some(newSiteResyncMetrics(&GlobalContext));
 }
 
-pub fn configRetriableErrors(err: Option<&Error>) -> bool {
-    let err = match err {
-        None => return false,
-        Some(e) => e,
-    };
-
-    let notInitialized = err.to_string().contains("Server not initialized, please try again") ||
-        s3lite_errkit::has(err, &PeerError::ServerNotInitialized);
-
-    // Initializing sub-systems needs a retry mechanism for
-    // the following reasons:
-    //  - Read quorum is lost just after the initialization
-    //    of the object layer.
-    //  - Write quorum not met when upgrading configuration
-    //    version is needed, migration is needed etc.
-
-    // One of these retriable errors shall be retried.
-    logger::errors_Is_msg(err, &StorageError::DiskNotFound.to_string()) ||
-        logger::errors_Is_msg(err, &ConfigError::NotFound.to_string()) ||
-        logger::errors_Is_msg(err, "context deadline exceeded") ||
-        logger::errors_Is_msg(err, &ErasureError::WriteQuorum.to_string()) ||
-        logger::errors_Is_msg(err, &ErasureError::ReadQuorum.to_string()) ||
-        logger::errors_Is_msg(err, "unexpected EOF") ||
-        err.downcast_ref::<InsufficientReadQuorum>().is_some() ||
-        err.downcast_ref::<InsufficientWriteQuorum>().is_some() ||
-        isErrObjectNotFound(err) ||
-        isErrBucketNotFound(err) ||
-        logger::errors_Is_msg(err, "i/o timeout") || // os.ErrDeadlineExceeded
-        notInitialized
-}
 
 pub fn fatalServerConfigError(err: &Error) -> bool {
     if err.downcast_ref::<config::Err>().is_some() {
@@ -276,55 +246,7 @@ pub fn fatalServerConfigError(err: &Error) -> bool {
     err.downcast_ref::<notify::LegacyDatabaseTargetError>().is_some()
 }
 
-pub fn bootstrapTraceMsg(msg: &str) {
-    let info = madmin::TraceInfo {
-        TraceType: madmin::TraceBootstrap,
-        Time: UTCNow(),
-        NodeName: globalLocalNodeName.read().clone(),
-        FuncName: "BOOTSTRAP".to_string(),
-        Message: format!("{} {}", logger::getSource(2), msg),
-        ..Default::default()
-    };
-    globalBootstrapTracer.Record(info.clone());
 
-    if *serverDebugLog {
-        println!("{}  bootstrap:  {}", chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false), msg);
-    }
-
-    let noSubs = globalTrace.NumSubscribers(madmin::TraceBootstrap) == 0;
-    if noSubs {
-        return;
-    }
-
-    globalTrace.Publish(info);
-}
-
-pub async fn bootstrapTrace<T>(msg: &str, worker: impl std::future::Future<Output = T>) -> T {
-    if *serverDebugLog {
-        println!("{}  bootstrap:  {}", chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false), msg);
-    }
-
-    let now = std::time::Instant::now();
-    let ret = worker.await;
-    let dur = now.elapsed();
-
-    let info = madmin::TraceInfo {
-        TraceType: madmin::TraceBootstrap,
-        Time: UTCNow(),
-        NodeName: globalLocalNodeName.read().clone(),
-        FuncName: "BOOTSTRAP".to_string(),
-        Message: format!("{} {} (duration: {:?})", logger::getSource(2), msg, dur),
-        ..Default::default()
-    };
-    globalBootstrapTracer.Record(info.clone());
-
-    if globalTrace.NumSubscribers(madmin::TraceBootstrap) == 0 {
-        return ret;
-    }
-
-    globalTrace.Publish(info);
-    ret
-}
 
 pub async fn initServerConfig(ctx: Ctx, newObject: Arc<dyn ObjectLayer>) -> Result<()> {
     let t1 = std::time::Instant::now();

@@ -129,11 +129,6 @@ pub fn ifModifiedSince(objTime: Timestamp, givenTime: Timestamp) -> bool {
     !objTime.Before(givenTime.Add(1 * time::Second))
 }
 
-// canonicalizeETag returns ETag with leading and trailing double-quotes removed,
-// if any present
-pub fn canonicalizeETag(etag: &str) -> String {
-    etagRegex.replace_all(etag, "$1").to_string()
-}
 
 // deleteIfMatchPreconditionFailed reports whether the If-Match precondition on a
 // DeleteObject request fails, in which case the delete must be refused with 412.
@@ -209,96 +204,3 @@ pub async fn setPutObjHeadersWithChecksum(
     hash::AddChecksumHeader(w, cs);
 }
 
-pub async fn deleteObjectVersions(
-    o: &dyn ObjectLayer,
-    bucket: &str,
-    toDel: Vec<ObjectToDelete>,
-    lcEvent: &[lifecycle::Event],
-) {
-    let mut toDel = toDel;
-    let mut remaining = toDel.clone();
-    while remaining.len() > 0 {
-        if toDel.len() > maxDeleteList as usize {
-            remaining = toDel[maxDeleteList as usize..].to_vec();
-            toDel.truncate(maxDeleteList as usize);
-        } else {
-            remaining = Vec::new();
-        }
-        let vc = globalBucketVersioningSys.Get(bucket).await.unwrap_or_default();
-        let (deletedObjs, errs) = o
-            .DeleteObjects(
-                &GlobalContext, bucket,
-                toDel.clone(),
-                ObjectOptions {
-                    PrefixEnabledFn: Some({
-                        let vc = vc.clone();
-                        Arc::new(move |prefix: &str| vc.PrefixEnabled(prefix))
-                    }),
-                    VersionSuspended: vc.Suspended(),
-                    Expiration: ExpirationOptions { Expire: true, ..Default::default() },
-                    ..Default::default()
-                },
-            )
-            .await;
-
-        for (i, dobj) in deletedObjs.iter().enumerate() {
-            if let Some(err) = errs[i].as_ref() {
-                if !isErrObjectNotFound(err) && !isErrVersionNotFound(err) {
-                    // Only a completed delete, or one confirmed already absent, is
-                    // a removal. After a refusal, a quorum, configuration or any
-                    // other error the version may remain; never announce it as
-                    // removed. Report it as not done; the next scan re-evaluates
-                    // it.
-                    let oi = ObjectInfo {
-                        Bucket: bucket.to_string(),
-                        Name: toDel[i].ObjectName.clone(),
-                        VersionID: toDel[i].VersionID.clone(),
-                        ..Default::default()
-                    };
-                    let traceFn = globalLifecycleSys.trace(oi.clone());
-                    reportILMExpiryNotDone(
-                        &GlobalContext, &oi,
-                        lcEvent[i].clone(),
-                        lcEventSrc_Scanner,
-                        Some(err),
-                        &format!("noncurrent-expiry{}", oi.Name),
-                        &|event: &str, metadata: HashMap<String, String>, e: Option<&Error>| traceFn(event, Some(metadata), e),
-                    );
-                    continue;
-                }
-            }
-            let oi = ObjectInfo {
-                Bucket: bucket.to_string(),
-                Name: dobj.ObjectName.clone(),
-                VersionID: dobj.VersionID.clone(),
-                ..Default::default()
-            };
-            let traceFn: Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync> = Arc::from(globalLifecycleSys.trace(oi.clone()));
-            let tags = newLifecycleAuditEvent(lcEventSrc_Scanner, lcEvent[i].clone()).Tags();
-
-            // Send audit for the lifecycle delete operation
-            auditLogLifecycle(&GlobalContext, oi, ILMExpiry, tags, traceFn);
-
-            let mut evArgs = eventArgs {
-                EventName: event::ObjectRemovedDelete,
-                BucketName: bucket.to_string(),
-                Object: ObjectInfo {
-                    Name: dobj.ObjectName.clone(),
-                    VersionID: dobj.VersionID.clone(),
-                    ..Default::default()
-                },
-                UserAgent: "Internal: [ILM-Expiry]".to_string(),
-                Host: globalLocalNodeName.read().clone(),
-                ..Default::default()
-            };
-            if let Some(err) = errs[i].as_ref() {
-                evArgs.RespElements = HashMap::from([(
-                    "error".to_string(),
-                    format!("failed to delete {}({}), with error {}", dobj.ObjectName, dobj.VersionID, err),
-                )]);
-            }
-            sendEvent(evArgs);
-        }
-        toDel = remaining.clone();
-    }
-}

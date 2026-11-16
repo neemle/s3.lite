@@ -12,8 +12,6 @@ use crate::internal::logger;
 use crate::vendor::mux;
 use crate::pkg::policy;
 
-// Lifecycle configuration file.
-pub const bucketLifecycleConfig: &str = "lifecycle.xml";
 
 impl objectAPIHandlers {
     // PutBucketLifecycleHandler - This HTTP handler stores given bucket lifecycle configuration as per

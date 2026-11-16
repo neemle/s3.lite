@@ -127,20 +127,8 @@ pub fn copyDestinationSSEHeaders(h: &http::Header) -> http::Header {
     dst
 }
 
-// getRemoteInstanceTransport contains a roundtripper for external (not peers) servers
-pub static remoteInstanceTransport: once_cell::sync::Lazy<RwLock<Option<Arc<dyn http::RoundTripper>>>> = once_cell::sync::Lazy::new(|| RwLock::new(None));
 
-pub fn setRemoteInstanceTransport(tr: Arc<dyn http::RoundTripper>) {
-    *remoteInstanceTransport.write().unwrap() = Some(tr);
-}
 
-pub fn getRemoteInstanceTransport() -> Option<Arc<dyn http::RoundTripper>> {
-    let rt = remoteInstanceTransport.read().unwrap().clone();
-    if let Some(rt) = rt {
-        return Some(rt);
-    }
-    None
-}
 
 // ArcRoundTripper lets a shared Arc<dyn http::RoundTripper> be boxed as an owned http::RoundTripper.
 pub struct ArcRoundTripper(pub Arc<dyn http::RoundTripper>);
@@ -253,24 +241,3 @@ pub async fn isRemoteCallRequired(ctx: &Ctx, bucket: &str, objAPI: Arc<dyn Objec
     false
 }
 
-// copyRewritesObjectData reports whether the object layer stores new object data
-// for this copy instead of updating metadata in place or adding a
-// self-referential version. The selected pool must contain the source data to
-// add a reference. metadataOnly already excludes legacy sources, which the
-// object layer always rewrites.
-pub fn copyRewritesObjectData(metadataOnly: bool, srcOpts: &ObjectOptions, dstOpts: &ObjectOptions) -> bool {
-    if !metadataOnly || dstOpts.copyPlan.is_some() && dstOpts.copyPlan.as_ref().unwrap().rewrite {
-        return true;
-    }
-    if dstOpts.VersionID != "" && srcOpts.VersionID == dstOpts.VersionID {
-        // In-place update of the addressed version.
-        return false;
-    } else if !dstOpts.Versioned && srcOpts.VersionID == "" {
-        // In-place update of an unversioned object.
-        return false;
-    } else if dstOpts.Versioned && srcOpts.VersionID != dstOpts.VersionID {
-        // A new version referencing the existing data.
-        return false;
-    }
-    true
-}

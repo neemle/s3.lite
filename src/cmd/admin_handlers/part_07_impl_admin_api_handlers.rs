@@ -323,10 +323,6 @@ impl adminAPIHandlers {
     }
 }
 
-// Admin API errors
-pub const AdminUpdateUnexpectedFailure: &str = "XMinioAdminUpdateUnexpectedFailure";
-pub const AdminUpdateURLNotReachable: &str = "XMinioAdminUpdateURLNotReachable";
-pub const AdminUpdateApplyFailure: &str = "XMinioAdminUpdateApplyFailure";
 
 // Returns true if the madmin.TraceInfo should be traced,
 // false if certain conditions are not met.

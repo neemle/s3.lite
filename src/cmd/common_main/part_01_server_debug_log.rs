@@ -55,10 +55,7 @@ use super::*;
 
 
 
-// serverDebugLog will enable debug printing
-pub static serverDebugLog: Lazy<bool> = Lazy::new(|| env::Get("_MINIO_SERVER_DEBUG", config::EnableOff) == config::EnableOn);
 pub static currentReleaseTime: Lazy<PLRwLock<Timestamp>> = Lazy::new(|| PLRwLock::new(Default::default()));
-pub static orchestrated: Lazy<bool> = Lazy::new(|| IsKubernetes() || IsDocker());
 
 // func init()
 pub fn init() {

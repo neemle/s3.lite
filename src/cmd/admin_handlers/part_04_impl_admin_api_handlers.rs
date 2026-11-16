@@ -311,34 +311,6 @@ impl adminAPIHandlers {
     }
 }
 
-// dummyFileInfo represents a dummy representation of a profile data file
-// present only in memory, it helps to generate the zip stream.
-#[derive(Debug, Clone)]
-pub struct dummyFileInfo {
-    pub name: String,
-    pub size: i64,
-    pub mode: FileMode,
-    pub modTime: Timestamp,
-    pub isDir: bool,
-    pub sys: Option<Arc<dyn std::any::Any + Send + Sync>>,
-}
-
-impl dummyFileInfo {
-    pub fn Name(&self) -> String { self.name.clone() }
-    pub fn Size(&self) -> i64 { self.size }
-    pub fn Mode(&self) -> FileMode { self.mode.clone() }
-    pub fn ModTime(&self) -> Timestamp { self.modTime }
-    pub fn IsDir(&self) -> bool { self.isDir }
-    pub fn Sys(&self) -> Option<Arc<dyn std::any::Any + Send + Sync>> { self.sys.clone() }
-}
-
-impl crate::vendor::klauspost_zip::FileInfo for dummyFileInfo {
-    fn Name(&self) -> String { self.name.clone() }
-    fn Size(&self) -> i64 { self.size }
-    fn ModTime(&self) -> Timestamp { self.modTime }
-    fn IsDir(&self) -> bool { self.isDir }
-    fn ModeBits(&self) -> u32 { self.mode.0 & 0o777 }
-}
 
 impl adminAPIHandlers {
     // DownloadProfilingHandler - POST /minio/admin/v3/profiling/download

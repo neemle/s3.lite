@@ -79,26 +79,18 @@ pub const clientCertificate: &str = "AssumeRoleWithCertificate";
 pub const customTokenIdentity: &str = "AssumeRoleWithCustomToken";
 pub const assumeRole: &str = "AssumeRole";
 
-pub const stsRequestBodyLimit: i64 = 10 * (1 << 20); // 10 MiB
 
 // JWT claim keys
 pub use s3lite_types::reloc::iam::expClaim;
-pub const subClaim: &str = "sub";
 pub const audClaim: &str = "aud";
 pub const issClaim: &str = "iss";
 
-// JWT claim to check the parent user
-pub const parentClaim: &str = "parent";
 
 // LDAP claim keys
 // LDAP claim keys (moved down into s3lite-types for s3lite-gateway-ftp)
 pub use s3lite_types::reloc::iam::{ldapActualUser, ldapAttribPrefix, ldapUser, ldapUserN};
 
-// Role Claim key
-pub const roleArnClaim: &str = "roleArn";
 
-// STS revoke type claim key
-pub const tokenRevokeTypeClaim: &str = "tokenRevokeType";
 
 // maximum supported STS session policy size
 pub const maxSTSSessionPolicySize: usize = 2048;
@@ -303,17 +295,6 @@ pub fn parseForm(r: &mut Request) -> Result<()> {
     Ok(())
 }
 
-// getTokenSigningKey returns secret key used to sign JWT session tokens
-pub fn getTokenSigningKey() -> Result<String> {
-    let secret = globalActiveCred.read().SecretKey.clone();
-    if globalSiteReplicationSys.isEnabled() {
-        // globalSiteReplicatorCred.Get is async while getTokenSigningKey has ~12 sync callers (IAM store, JWT
-        // claim extraction, a batch_authz trait impl): bridged with the shared helper.
-        let secretKey = s3lite_rt::block_on(globalSiteReplicatorCred.Get())?;
-        return Ok(secretKey);
-    }
-    Ok(secret)
-}
 
 // stsLDAPLoginRateLimiter throttles LDAP STS logins per source IP. It does not
 // bucket by username on purpose: a username-keyed bucket is shared across all

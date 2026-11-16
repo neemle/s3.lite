@@ -26,15 +26,7 @@ macro_rules! mv {
 #[derive(Debug, Clone)]
 pub struct bucketCorsApplied;
 
-pub fn newHTTPServerFn() -> Option<Arc<xhttp::Server>> {
-    let _g = globalObjLayerMutex.read();
-    globalHTTPServer.read().clone()
-}
 
-pub fn setHTTPServer(h: Option<Arc<xhttp::Server>>) {
-    let _g = globalObjLayerMutex.write();
-    *globalHTTPServer.write() = h;
-}
 
 pub fn newConsoleServerFn() -> Option<Arc<consoleapi::Server>> {
     let _g = globalObjLayerMutex.read();
@@ -46,15 +38,7 @@ pub fn setConsoleSrv(srv: Option<Arc<consoleapi::Server>>) {
     *globalConsoleSrv.write() = srv;
 }
 
-pub fn newObjectLayerFn() -> Option<Arc<dyn ObjectLayer>> {
-    let _g = globalObjLayerMutex.read();
-    globalObjectAPI.read().clone()
-}
 
-pub fn setObjectLayer(o: Option<Arc<dyn ObjectLayer>>) {
-    let _g = globalObjLayerMutex.write();
-    *globalObjectAPI.write() = o;
-}
 
 // objectAPIHandlers implements and provides http handlers for S3 API.
 #[derive(Clone)]

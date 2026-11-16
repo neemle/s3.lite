@@ -321,25 +321,3 @@ impl adminAPIHandlers {
     }
 }
 
-pub fn parseJSONBody<T: serde::de::DeserializeOwned>(ctx: &Ctx, body: &mut dyn Read, v: &mut T, encryptionKey: &str) -> Result<()> {
-    let mut data = Vec::new();
-    if let Err(err) = body.read_to_end(&mut data) {
-        return Err(anyhow::Error::new(SRError {
-            Cause: Some(Arc::new(anyhow::Error::from(err))),
-            Code: ErrSiteReplicationInvalidRequest,
-        }));
-    }
-    if encryptionKey != "" {
-        data = match madmin::DecryptData(encryptionKey, std::io::Cursor::new(data)) {
-            Ok(d) => d,
-            Err(err) => {
-                return Err(anyhow::Error::new(SRError {
-                    Cause: Some(Arc::new(err)),
-                    Code: ErrSiteReplicationInvalidRequest,
-                }));
-            }
-        };
-    }
-    *v = serde_json::from_slice(&data)?;
-    Ok(())
-}

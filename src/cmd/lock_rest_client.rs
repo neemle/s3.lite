@@ -1,21 +1,2 @@
-//! Facade over s3lite-rpc-client plus `newLockAPI`, which needs the process-wide local locker (`globalLockServer`,
-//! `newLocker`) and therefore stays in the root crate.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
-use crate::internal::dsync;
-
-pub use s3lite_rpc_client::cmd::lock_rest_client::*;
-
-pub fn newLockAPI(endpoint: Endpoint) -> Arc<dyn dsync::NetLocker> {
-    if endpoint.IsLocal {
-        // Go returns the (typed-nil in non-distributed mode) globalLockServer; Rust has no typed nil, so hand out
-        // a private local locker when registerLockRESTHandlers never ran (single node, non-distributed).
-        let ll = globalLockServer.read().clone();
-        return match ll {
-            Some(ll) => ll,
-            None => Arc::new(newLocker()),
-        };
-    }
-    Arc::new(newlockRESTClient(endpoint))
-}
+//! Facade: moved to the crate `s3lite-services` (W5); the old `cmd` path keeps resolving.
+pub use s3lite_services::cmd::lock_rest_client::*;

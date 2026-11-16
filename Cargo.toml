@@ -174,6 +174,7 @@ s3lite-console = { path = "crates/s3lite-console" }
 s3lite-gateway-ftp = { path = "crates/s3lite-gateway-ftp" }
 s3lite-xl-storage = { path = "crates/s3lite-xl-storage" }
 s3lite-erasure = { path = "crates/s3lite-erasure" }
+s3lite-services = { path = "crates/s3lite-services" }
 
 tokio = { workspace = true, features = ["full"] }
 tokio-util = { workspace = true, features = ["io", "codec", "rt"] }

@@ -53,19 +53,7 @@ pub const maxBuckets: usize = 500 * 1000;
 // ReservedMetadataPrefix / ReservedMetadataPrefixLower (moved down into s3lite-types, W3 relocation R3).
 pub use s3lite_types::reloc::reserved::{ReservedMetadataPrefix, ReservedMetadataPrefixLower};
 
-// TraceCtxt stored in the request context by the HTTP tracer (Go: `r.Context().Value(mcontext.ContextTraceKey).(*mcontext.TraceCtxt)`).
-pub fn traceCtxtOf(r: &http::Request) -> Option<Arc<mcontext::TraceCtxt>> {
-    r.Context().value::<Arc<mcontext::TraceCtxt>>()
-}
 
-// Go mutates the shared *TraceCtxt in place (tc.FuncName = ..; tc.ResponseRecorder.LogErrBody = true); TraceCtxt
-// and the response recorder stats are internally synchronized for that.
-pub fn setTraceFuncName(tc: &Arc<mcontext::TraceCtxt>, funcName: &str, logErrBody: bool) {
-    tc.SetFuncName(funcName);
-    if logErrBody {
-        tc.SetLogErrBody();
-    }
-}
 
 // containsReservedMetadata returns true if the http.Header contains
 // keys which are treated as metadata but are reserved for internal use
@@ -274,30 +262,7 @@ pub fn isKMSReq(r: &http::Request) -> bool {
     r.URL.Path.starts_with(kmsPathPrefix.as_str())
 }
 
-// Supported Amz date headers.
-pub static amzDateHeaders: [&str; 2] = [
-    // Do not change this order, x-amz-date value should be
-    // validated first.
-    "x-amz-date",
-    "date",
-];
 
-// parseAmzDateHeader - parses supported amz date headers, in
-// supported amz date formats.
-pub fn parseAmzDateHeader(req: &http::Request) -> (Timestamp, APIErrorCode) {
-    for amzDateHeader in amzDateHeaders.iter() {
-        let amzDateStr = req.Header.Get(amzDateHeader);
-        if amzDateStr != "" {
-            let t = match amztime::Parse(&amzDateStr) {
-                Ok(t) => t,
-                Err(_) => return (Timestamp::default(), ErrMalformedDate),
-            };
-            return (t, ErrNone);
-        }
-    }
-    // Date header missing.
-    (Timestamp::default(), ErrMissingDateHeader)
-}
 
 pub fn hasBadHost(host: &str) -> Result<()> {
     if globalIsCICD.load(std::sync::atomic::Ordering::SeqCst) && host.trim() == "" {

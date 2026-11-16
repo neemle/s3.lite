@@ -85,10 +85,6 @@ pub static supportedHeadGetReqParams: once_cell::sync::Lazy<HashMap<String, Stri
     m
 });
 
-// When an upload exceeds encryptBufferThreshold ...
-pub const encryptBufferThreshold: i64 = 1 << 20;
-// add an input buffer of this size.
-pub const encryptBufferSize: i64 = 1 << 20;
 
 // minCompressibleSize is the minimum size at which we enable compression.
 pub const minCompressibleSize: i64 = 4096;
