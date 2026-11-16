@@ -339,7 +339,7 @@ impl objectAPIHandlers {
         }
 
         // Remove the transitioned object whose object version is being overwritten.
-        if !globalTierConfigMgr.Empty() {
+        if !app().tiers.tier_config_mgr.Empty() {
             os.lock().unwrap().Sweep();
         }
     }

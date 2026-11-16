@@ -38,7 +38,7 @@ impl peerRESTServer {
 
         let objAPI = objAPI.unwrap();
         tokio::spawn(async move {
-            let err = globalTierConfigMgr.Reload(&Ctx::background(), &*objAPI).await;
+            let err = app().tiers.tier_config_mgr.Reload(&Ctx::background(), &*objAPI).await;
             if let Err(err) = err {
                 peersLogIf(&Ctx::background(), Some(&anyhow!("Failed to reload remote tier config {}", err)), &[]);
             }

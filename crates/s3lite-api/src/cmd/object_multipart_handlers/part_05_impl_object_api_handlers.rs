@@ -126,7 +126,7 @@ impl objectAPIHandlers {
         let suspended = globalBucketVersioningSys.PrefixSuspended(&bucket, &object).await;
         let mut os = newObjSweeper(&bucket, &object);
         os.WithVersioning(versioned, suspended);
-        if !globalTierConfigMgr.Empty() {
+        if !app().tiers.tier_config_mgr.Empty() {
             // Get appropriate object info to identify the remote object to delete
             let goiOpts = os.GetOpts();
             if let Ok(goi) = objectAPI.GetObjectInfo(&ctx, &bucket, &object, goiOpts).await {
@@ -269,7 +269,7 @@ impl objectAPIHandlers {
         }
 
         // Remove the transitioned object whose object version is being overwritten.
-        if !globalTierConfigMgr.Empty() {
+        if !app().tiers.tier_config_mgr.Empty() {
             // Schedule object for immediate transition if eligible.
             enqueueTransitionImmediate(objInfo.clone(), lcEventSrc_s3CompleteMultipartUpload).await;
             os.Sweep();

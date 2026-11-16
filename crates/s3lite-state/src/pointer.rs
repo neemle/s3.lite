@@ -1,0 +1,40 @@
+use crate::NotInitialized;
+use arc_swap::ArcSwapOption;
+use std::sync::Arc;
+
+/// Go `atomic.Pointer[T]`: `Load()` returns the pointer (an empty pointer is a [`NotInitialized`] panic), `Store(p)`
+/// replaces it.
+pub struct AtomicPointer<T>(ArcSwapOption<T>);
+
+impl<T> AtomicPointer<T> {
+    pub const fn new() -> Self {
+        AtomicPointer(ArcSwapOption::const_empty())
+    }
+
+    /// The current value, or the typed error while the pointer is empty.
+    pub fn try_load(&self) -> Result<Arc<T>, NotInitialized> {
+        self.0.load_full().ok_or_else(NotInitialized::of::<T>)
+    }
+
+    /// The current value; an empty pointer raises [`NotInitialized`].
+    pub fn Load(&self) -> Arc<T> {
+        match self.try_load() {
+            Ok(v) => v,
+            Err(e) => e.raise(),
+        }
+    }
+
+    pub fn Store<P: Into<Arc<T>>>(&self, p: P) {
+        self.0.store(Some(p.into()));
+    }
+
+    pub fn IsNil(&self) -> bool {
+        self.0.load().is_none()
+    }
+}
+
+impl<T> Default for AtomicPointer<T> {
+    fn default() -> Self {
+        Self::new()
+    }
+}

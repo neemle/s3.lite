@@ -441,7 +441,7 @@ pub async fn serverMain(ctx: &cli::Context) {
                 tokio::spawn(async move {
                     // Initialize transition tier configuration manager
                     bootstrapTrace("globalTierConfigMgr.Init", async {
-                        let mgr = globalTierConfigMgr.read().clone().unwrap();
+                        let mgr = app().tiers.tier_config_mgr.read().clone().unwrap();
                         if let Err(err) = mgr.Init(&GlobalContext, newObject.clone()).await {
                             bootLogIf(&GlobalContext, Some(&err), &[]);
                         }

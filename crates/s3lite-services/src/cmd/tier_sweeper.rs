@@ -150,6 +150,6 @@ pub struct jentry {
 }
 
 pub async fn deleteObjectFromRemoteTier(ctx: &Ctx, objName: &str, rvID: &str, tierName: &str) -> Result<()> {
-    let w = globalTierConfigMgr.getDriver(ctx, tierName).await?;
+    let w = app().tiers.tier_config_mgr.getDriver(ctx, tierName).await?;
     w.Remove(objName, remoteVersionID(rvID.to_string())).await
 }

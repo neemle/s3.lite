@@ -371,13 +371,13 @@ impl transitionState {
 pub async fn validateTransitionTier(lc: &lifecycle::Lifecycle) -> Result<()> {
     for rule in lc.Rules.iter() {
         if rule.Transition.StorageClass != "" {
-            let valid = globalTierConfigMgr.IsTierValid(&rule.Transition.StorageClass);
+            let valid = app().tiers.tier_config_mgr.IsTierValid(&rule.Transition.StorageClass);
             if !valid {
                 return Err(LifecycleError::InvalidStorageClass.into());
             }
         }
         if rule.NoncurrentVersionTransition.StorageClass != "" {
-            let valid = globalTierConfigMgr.IsTierValid(&rule.NoncurrentVersionTransition.StorageClass);
+            let valid = app().tiers.tier_config_mgr.IsTierValid(&rule.NoncurrentVersionTransition.StorageClass);
             if !valid {
                 return Err(LifecycleError::InvalidStorageClass.into());
             }

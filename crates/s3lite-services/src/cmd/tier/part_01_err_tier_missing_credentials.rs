@@ -71,19 +71,6 @@ pub struct tierMetrics {
     pub histogram: prometheus::HistogramVec,
 }
 
-pub static globalTierMetrics: LazyLock<tierMetrics> = LazyLock::new(|| tierMetrics {
-    RWMutex: PLRwLock::new(()),
-    requestsCount: PLRwLock::new(HashMap::new()),
-    histogram: prometheus::NewHistogramVec(
-        prometheus::HistogramOpts {
-            Name: "tier_ttlb_seconds".to_string(),
-            Help: "Time taken by requests served by warm tier".to_string(),
-            Buckets: vec![0.01, 0.1, 1.0, 2.0, 5.0, 10.0, 60.0, 5.0 * 60.0, 15.0 * 60.0, 30.0 * 60.0],
-            ..Default::default()
-        },
-        &["tier"],
-    ),
-});
 
 impl tierMetrics {
     pub fn Observe(&self, tier: &str, dur: Duration) {

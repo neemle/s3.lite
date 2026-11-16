@@ -1232,7 +1232,7 @@ impl objectAPIHandlers {
             // Get appropriate object info to identify the remote object to delete
             if !srcInfo.metadataOnly {
                 let goiOpts = sweeper.GetOpts();
-                if !globalTierConfigMgr.Empty() {
+                if !app().tiers.tier_config_mgr.Empty() {
                     if let Ok(goi) = getObjectInfo(ctx.clone(), dstBucket.clone(), dstObject.clone(), goiOpts).await {
                         sweeper.SetTransitionState(goi.TransitionedObject.clone());
                     }
@@ -1291,7 +1291,7 @@ impl objectAPIHandlers {
             ..Default::default()
         });
 
-        if !remoteCallRequired && !globalTierConfigMgr.Empty() {
+        if !remoteCallRequired && !app().tiers.tier_config_mgr.Empty() {
             // Schedule object for immediate transition if eligible.
             objInfo.ETag = origETag;
             enqueueTransitionImmediate(objInfo.clone(), lcEventSrc_s3CopyObject).await;

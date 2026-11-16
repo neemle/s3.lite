@@ -305,7 +305,7 @@ pub fn getTierMetrics() -> Arc<MetricsGroupV2> {
         ..Default::default()
     };
     mg.RegisterRead(|ctx: Ctx| async move {
-        return globalTierMetrics.Report().await;
+        return app().tiers.tier_metrics.Report().await;
     });
     Arc::new(mg)
 }

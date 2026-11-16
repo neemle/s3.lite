@@ -1,0 +1,17 @@
+[package]
+name = "s3lite-state"
+description = "Process-state cells and the state-struct macro behind the AppState (safe service slots, typed not-initialised error); rank R5"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+arc-swap = { workspace = true }
+
+[dev-dependencies]
+s3lite-testkit = { path = "../s3lite-testkit" }
+
+[lints]
+workspace = true

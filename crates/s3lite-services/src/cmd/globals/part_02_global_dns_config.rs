@@ -91,7 +91,6 @@ pub use crate::domain::kernel::hostaddr::globalDNSCache;
 
 pub static globalForwarder: Svc<handlers::Forwarder> = Svc::new();
 
-pub static globalTierConfigMgr: Svc<TierConfigMgr> = Svc::new();
 
 
 // handles service freeze or un-freeze S3 API calls.

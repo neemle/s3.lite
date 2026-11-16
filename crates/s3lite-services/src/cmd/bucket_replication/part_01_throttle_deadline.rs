@@ -353,15 +353,22 @@ impl AsStdUrl for url::URL {
     }
 }
 
-impl Svc<BucketTargetSys> {
-    pub fn isOffline<U: AsStdUrl>(&self, ep: &U) -> bool {
+/// Go-style `globalBucketTargetSys.isOffline(url)` on the (possibly unset) slot: an unset slot reports online.
+/// (`Svc` lives in `s3lite-state`, so the methods are a trait here instead of inherent ones.)
+pub trait BucketTargetSysSlot {
+    fn isOffline<U: AsStdUrl>(&self, ep: &U) -> bool;
+    fn markOffline<U: AsStdUrl>(&self, ep: &U);
+}
+
+impl BucketTargetSysSlot for Svc<BucketTargetSys> {
+    fn isOffline<U: AsStdUrl>(&self, ep: &U) -> bool {
         match self.as_ref() {
             Some(sys) => sys.isOffline(&ep.as_std_url()),
             None => false,
         }
     }
 
-    pub fn markOffline<U: AsStdUrl>(&self, ep: &U) {
+    fn markOffline<U: AsStdUrl>(&self, ep: &U) {
         if let Some(sys) = self.as_ref() {
             sys.markOffline(&ep.as_std_url());
         }

@@ -305,7 +305,7 @@ pub fn getClusterTierMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
         let metrics: Vec<MetricV2> = Vec::new();
         let objLayer = newObjectLayerFn();
 
-        if globalTierConfigMgr.read().clone().unwrap().Empty() {
+        if app().tiers.tier_config_mgr.read().clone().unwrap().Empty() {
             return metrics;
         }
 

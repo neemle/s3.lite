@@ -19,7 +19,7 @@ impl DataUsageInfoTiers for DataUsageInfo {
             return Vec::new(); // nil
         }
 
-        if globalTierConfigMgr.Empty() {
+        if app().tiers.tier_config_mgr.Empty() {
             return Vec::new(); // nil
         }
 
@@ -30,7 +30,7 @@ impl DataUsageInfoTiers for DataUsageInfo {
         for (tier, stats) in ts.iter() {
             infos.push(madmin::TierInfo {
                 Name: tier.clone(),
-                Type: globalTierConfigMgr.TierType(tier),
+                Type: app().tiers.tier_config_mgr.TierType(tier),
                 Stats: stats.clone(), ..Default::default()
             });
         }

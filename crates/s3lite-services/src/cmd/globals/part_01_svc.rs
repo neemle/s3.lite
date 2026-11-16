@@ -32,65 +32,9 @@ use crate::madmin;
 use crate::s3_client as s3c;
 use super::*;
 
-/// Svc is a nilable service global (Go `var globalX *X`): `Lazy<RwLock<Option<Arc<T>>>>` that also derefs to
-/// `T` (panicking like a Go nil dereference when unset), so `globalX.Method()` / `globalX.field` compile as in Go.
-/// `read()` / `write()` give the raw `Option<Arc<T>>` slot for the nil-aware call sites.
-pub struct Svc<T: ?Sized>(pub(super) PLRwLock<Option<Arc<T>>>);
-
-impl<T: ?Sized> Svc<T> {
-    pub const fn new() -> Self {
-        Svc(PLRwLock::new(None))
-    }
-    pub fn read(&self) -> parking_lot::RwLockReadGuard<'_, Option<Arc<T>>> {
-        self.0.read()
-    }
-    pub fn write(&self) -> parking_lot::RwLockWriteGuard<'_, Option<Arc<T>>> {
-        self.0.write()
-    }
-    pub fn is_none(&self) -> bool {
-        self.0.read().is_none()
-    }
-    pub fn is_some(&self) -> bool {
-        self.0.read().is_some()
-    }
-    /// The current value (None while unset).
-    pub fn as_ref(&self) -> Option<Arc<T>> {
-        self.0.read().clone()
-    }
-    /// Same as `as_ref` (a copy of the pointer).
-    pub fn clone(&self) -> Option<Arc<T>> {
-        self.0.read().clone()
-    }
-}
-
-impl<T: ?Sized> std::ops::Deref for Svc<T> {
-    type Target = T;
-    fn deref(&self) -> &T {
-        // The service is installed once during startup and never freed while the process runs.
-        let g = self.0.read();
-        let p: *const T = Arc::as_ptr(g.as_ref().expect("nil global service"));
-        drop(g);
-        unsafe { &*p }
-    }
-}
-
-/// Go `atomic.Pointer[T]`: `Load()` returns the pointer (nil dereference panics), `Store(p)` replaces it.
-pub struct AtomicPointer<T>(pub(super) arc_swap::ArcSwapOption<T>);
-
-impl<T> AtomicPointer<T> {
-    pub const fn new() -> Self {
-        AtomicPointer(arc_swap::ArcSwapOption::const_empty())
-    }
-    pub fn Load(&self) -> Arc<T> {
-        self.0.load_full().expect("nil atomic pointer")
-    }
-    pub fn Store<P: Into<Arc<T>>>(&self, p: P) {
-        self.0.store(Some(p.into()));
-    }
-    pub fn IsNil(&self) -> bool {
-        self.0.load().is_none()
-    }
-}
+/// Svc is a nilable service global (Go `var globalX *X`) and AtomicPointer is Go `atomic.Pointer[T]`: both live in
+/// `s3lite-state` (safe, lock-free reads, typed `NotInitialized` instead of a nil-dereference panic string).
+pub use s3lite_state::{AtomicPointer, NotInitialized, Svc};
 
 // s3.lite configuration related constants.
 

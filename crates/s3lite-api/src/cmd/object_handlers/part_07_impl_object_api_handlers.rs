@@ -460,7 +460,7 @@ impl objectAPIHandlers {
 
         let mut os = newObjSweeper(&bucket, &object);
         os.WithVersioning(opts.Versioned, opts.VersionSuspended);
-        if !globalTierConfigMgr.Empty() {
+        if !app().tiers.tier_config_mgr.Empty() {
             // Get appropriate object info to identify the remote object to delete
             let goiOpts = os.GetOpts();
             if let Ok(goi) = getObjectInfo(ctx.clone(), bucket.clone(), object.clone(), goiOpts).await {
@@ -556,7 +556,7 @@ impl objectAPIHandlers {
         writeSuccessResponseHeadersOnly(w);
 
         // Remove the transitioned object whose object version is being overwritten.
-        if !globalTierConfigMgr.Empty() {
+        if !app().tiers.tier_config_mgr.Empty() {
             // Schedule object for immediate transition if eligible.
             objInfo.ETag = origETag;
             enqueueTransitionImmediate(objInfo.clone(), lcEventSrc_s3PutObject).await;

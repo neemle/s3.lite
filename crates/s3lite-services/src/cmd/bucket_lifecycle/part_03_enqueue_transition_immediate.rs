@@ -224,11 +224,11 @@ pub fn auditTierActions(ctx: &Ctx, tier: &str, bytes: i64) -> Box<dyn Fn(Option<
         if err.is_none() {
             let since = startTime.elapsed();
             op.TimeToResponseNS = since.as_nanos() as i64;
-            globalTierMetrics.Observe(&tier, since);
-            globalTierMetrics.logSuccess(&tier);
+            app().tiers.tier_metrics.Observe(&tier, since);
+            app().tiers.tier_metrics.logSuccess(&tier);
         } else {
             op.Error = err.unwrap().to_string();
-            globalTierMetrics.logFailure(&tier);
+            app().tiers.tier_metrics.logFailure(&tier);
         }
 
         logger::GetReqInfo(&ctx).unwrap().AppendTags("tierStats", &op.String());
@@ -237,7 +237,7 @@ pub fn auditTierActions(ctx: &Ctx, tier: &str, bytes: i64) -> Box<dyn Fn(Option<
 
 // getTransitionedObjectReader returns a reader from the transitioned tier.
 pub async fn getTransitionedObjectReader(ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, h: &http::Header, oi: &ObjectInfo, opts: ObjectOptions) -> Result<GetObjectReader> {
-    let tgtClient = match globalTierConfigMgr.getDriver(ctx, &oi.TransitionedObject.Tier).await {
+    let tgtClient = match app().tiers.tier_config_mgr.getDriver(ctx, &oi.TransitionedObject.Tier).await {
         Ok(c) => c,
         Err(err) => return Err(anyhow!("transition storage class not configured: {}", err)),
     };

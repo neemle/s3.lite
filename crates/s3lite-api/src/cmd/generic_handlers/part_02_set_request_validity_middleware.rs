@@ -258,8 +258,15 @@ async fn serveRecovering(h: http::Handler, w: http::ResponseWriterHandle, r: htt
 }
 
 // answerPanickedRequest logs the recovered panic (`critical` for logger.ErrCritical, `panic` otherwise) and answers 500
-// InternalError; upstream may already have written the header, then only the log line is useful.
+// InternalError; upstream may already have written the header, then only the log line is useful. A read of a service
+// that is not installed yet (`NotInitialized`, the typed payload of an empty `Svc`) is not a bug of the handler: it is
+// answered 503 ServerNotInitialized, like the handlers that check the object layer, and logged without a stack.
 fn answerPanickedRequest(w: &mut http::ResponseWriterHandle, r: &http::Request, rec: &(dyn std::any::Any + Send)) {
+    if let Some(ni) = NotInitialized::from_payload(rec) {
+        logger::Info(&format!("\"{} {}\": {}", r.Method, r.URL, ni), &[]);
+        writeErrorResponse(&r.Context(), w, errorCodes.ToAPIErr(ErrServerNotInitialized), &r.URL);
+        return;
+    }
     let stack = std::backtrace::Backtrace::force_capture();
     let critical = logger::ErrCritical.to_string();
     let recStr = rec.downcast_ref::<String>().cloned().or_else(|| rec.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();

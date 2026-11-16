@@ -6067,6 +6067,7 @@ dependencies = [
  "s3lite-s3client",
  "s3lite-s3select",
  "s3lite-sio",
+ "s3lite-state",
  "s3lite-sysio",
  "s3lite-time",
  "s3lite-types",
@@ -6103,6 +6104,14 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "tokio",
+]
+
+[[package]]
+name = "s3lite-state"
+version = "0.0.1"
+dependencies = [
+ "arc-swap",
+ "s3lite-testkit",
 ]
 
 [[package]]

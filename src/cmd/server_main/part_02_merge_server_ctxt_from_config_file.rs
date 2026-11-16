@@ -232,7 +232,7 @@ pub fn initAllSubsystems(ctx: Ctx) {
     *globalBucketTargetSys.write() = Some(NewBucketTargetSys(GlobalContext.clone()));
 
     // Create new ILM tier configuration subsystem
-    *globalTierConfigMgr.write() = Some(Arc::new(NewTierConfigMgr()));
+    *app().tiers.tier_config_mgr.write() = Some(Arc::new(NewTierConfigMgr()));
 
     *globalTransitionState.write() = Some(newTransitionState(GlobalContext.clone()));
     *globalSiteResyncMetrics.write() = Some(newSiteResyncMetrics(&GlobalContext));

@@ -166,7 +166,7 @@ pub async fn xlStorageNSScanner(s: &Arc<xlStorage>, ctx: &Ctx, req: NsScanReques
             objInfos.push(fi.ToObjectInfo(&item.bucket, &item.objectPath(), versioned));
         }
         let mut sizeS = sizeSummary::default();
-        for tier in globalTierConfigMgr.ListTiers() {
+        for tier in app().tiers.tier_config_mgr.ListTiers() {
             if sizeS.tiers.is_empty() {
                 sizeS.tiers = HashMap::new();
             }

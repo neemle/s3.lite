@@ -190,8 +190,8 @@ impl objectAPIHandlers {
                 continue;
             }
 
-            if replicateDeletes || !globalTierConfigMgr.Empty() {
-                if !globalTierConfigMgr.Empty() && object.VersionID == "" && opts.VersionSuspended {
+            if replicateDeletes || !app().tiers.tier_config_mgr.Empty() {
+                if !app().tiers.tier_config_mgr.Empty() && object.VersionID == "" && opts.VersionSuspended {
                     opts.VersionID = nullVersionID.to_string();
                 }
                 match objectAPI.GetObjectInfo(&ctx, &bucket, &object.ObjectName, opts.clone()).await {
@@ -200,7 +200,7 @@ impl objectAPIHandlers {
                 }
             }
 
-            if !globalTierConfigMgr.Empty() {
+            if !app().tiers.tier_config_mgr.Empty() {
                 let mut sw = newObjSweeper(&bucket, &object.ObjectName);
                 sw.WithVersion(&opts.VersionID).WithVersioning(opts.Versioned, opts.VersionSuspended);
                 sw.SetTransitionState(goi.TransitionedObject.clone());
@@ -268,7 +268,7 @@ impl objectAPIHandlers {
                 ..Default::default()
             };
             let index = objectsToDelete[object];
-            if !globalTierConfigMgr.Empty() {
+            if !app().tiers.tier_config_mgr.Empty() {
                 let mut sweepVID = object.VersionID.clone();
                 if sweepVID == "" && opts.VersionSuspended {
                     sweepVID = nullVersionID.to_string();
