@@ -60,13 +60,13 @@ impl adminAPIHandlers {
         }
         let objectAPI = objectAPI.unwrap();
 
-        if !app().repl.site_replication_sys.isEnabled() {
+        if !self.app.repl.site_replication_sys.isEnabled() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrNotImplemented), &r.URL);
             return;
         }
 
         let nsLock = objectAPI.NewNSLock(sysMetaBucket, &["site-net-perf"]);
-        let lkctx = match nsLock.GetLock(&ctx, &app().infra.operation_timeout).await {
+        let lkctx = match nsLock.GetLock(&ctx, &self.app.infra.operation_timeout).await {
             Ok(l) => l,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(toAPIErrorCode(&ctx, err)), &r.URL);
@@ -90,7 +90,7 @@ impl adminAPIHandlers {
 
         duration = Duration::from_secs(duration.as_secs_f64().round() as u64);
 
-        let results = match app().repl.site_replication_sys.Netperf(duration).await {
+        let results = match self.app.repl.site_replication_sys.Netperf(duration).await {
             Ok(r) => r,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(toAPIErrorCode(&ctx, err)), &r.URL);
@@ -113,7 +113,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        if let Ok(mut b) = serde_json::to_vec(&madmin::ClientPerfExtraTime { TimeSpent: app().infra.last_client_perf_extra_time.load(Ordering::SeqCst) }) {
+        if let Ok(mut b) = serde_json::to_vec(&madmin::ClientPerfExtraTime { TimeSpent: self.app.infra.last_client_perf_extra_time.load(Ordering::SeqCst) }) {
             b.push(b'\n');
             let _ = w.Write(&b);
         }
@@ -132,7 +132,7 @@ impl adminAPIHandlers {
         let objectAPI = objectAPI.unwrap();
 
         let nsLock = objectAPI.NewNSLock(sysMetaBucket, &["client-perf"]);
-        let lkctx = match nsLock.GetLock(&ctx, &app().infra.operation_timeout).await {
+        let lkctx = match nsLock.GetLock(&ctx, &self.app.infra.operation_timeout).await {
             Ok(l) => l,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(toAPIErrorCode(&ctx, err)), &r.URL);
@@ -144,7 +144,7 @@ impl adminAPIHandlers {
         let _unlock = scopeguard::guard(lkctx.clone(), |lk| { nsLock.Unlock(lk); });
         let timeEnd = std::time::Instant::now();
 
-        app().infra.last_client_perf_extra_time.swap((timeEnd - timeStart).as_nanos() as i64, Ordering::SeqCst);
+        self.app.infra.last_client_perf_extra_time.swap((timeEnd - timeStart).as_nanos() as i64, Ordering::SeqCst);
 
         let ctx = ctx.with_timeout(madmin::MaxClientPerfTimeout); let cancel = ctx.clone();
         let _cancel = scopeguard::guard((), |_| { cancel.cancel(); });
@@ -179,13 +179,13 @@ impl adminAPIHandlers {
         }
         let objectAPI = objectAPI.unwrap();
 
-        if !app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+        if !self.app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrNotImplemented), &r.URL);
             return;
         }
 
         let nsLock = objectAPI.NewNSLock(sysMetaBucket, &["netperf"]);
-        let lkctx = match nsLock.GetLock(&ctx, &app().infra.operation_timeout).await {
+        let lkctx = match nsLock.GetLock(&ctx, &self.app.infra.operation_timeout).await {
             Ok(l) => l,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(toAPIErrorCode(&ctx, err)), &r.URL);
@@ -197,14 +197,15 @@ impl adminAPIHandlers {
         let _unlock = scopeguard::guard(lkctx.clone(), |lk| { nsLock.Unlock(lk); });
 
         // Freeze all incoming S3 API calls before running speedtest.
-        app().notify.notification_sys.ServiceFreeze(&ctx, true).await;
+        self.app.notify.notification_sys.ServiceFreeze(&ctx, true).await;
 
         // Unfreeze as soon as request context is canceled or when the function returns.
         {
             let ctx = ctx.clone();
+            let app = self.app;
             tokio::spawn(async move {
                 ctx.cancelled().await;
-                app().notify.notification_sys.ServiceFreeze(&ctx, false).await;
+                app.notify.notification_sys.ServiceFreeze(&ctx, false).await;
             });
         }
 
@@ -221,7 +222,7 @@ impl adminAPIHandlers {
 
         duration = Duration::from_secs(duration.as_secs_f64().round() as u64);
 
-        let results = app().notify.notification_sys.Netperf(&ctx, duration).await;
+        let results = self.app.notify.notification_sys.Netperf(&ctx, duration).await;
         if let Ok(mut b) = serde_json::to_vec(&madmin::NetperfResult { NodeResults: results, ..Default::default() }) {
             b.push(b'\n');
             let _ = w.Write(&b);

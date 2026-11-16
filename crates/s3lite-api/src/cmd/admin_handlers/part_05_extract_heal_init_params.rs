@@ -211,12 +211,12 @@ impl adminAPIHandlers {
 
         let healPath = pathJoin(&[&hip.bucket, &hip.objPrefix]);
         if hip.clientToken == "" && !hip.forceStart && !hip.forceStop {
-            let (nh, exists) = app().heal.all_heal_state.getHealSequence(&healPath);
+            let (nh, exists) = self.app.heal.all_heal_state.getHealSequence(&healPath);
             if exists && !nh.as_ref().unwrap().hasEnded() && nh.as_ref().unwrap().mutex.read().currentStatus.Items.len() > 0 {
                 let nh = nh.unwrap();
                 let mut clientToken = nh.clientToken.clone();
-                if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-                    clientToken = format!("{}{}{}", nh.clientToken, getKeySeparator(), GetProxyEndpointLocalIndex(&app().rt.proxy_endpoints.read()));
+                if self.app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+                    clientToken = format!("{}{}{}", nh.clientToken, getKeySeparator(), GetProxyEndpointLocalIndex(&self.app.rt.proxy_endpoints.read()));
                 }
                 let b = match serde_json::to_vec(&madmin::HealStartSuccess {
                     ClientToken: clientToken,
@@ -240,7 +240,7 @@ impl adminAPIHandlers {
         if hip.clientToken != "" && !hip.forceStart && !hip.forceStop {
             // Since clientToken is given, fetch heal status from running
             // heal sequence.
-            let (respBytes, errCode) = app().heal.all_heal_state.PopHealStatusJSON(
+            let (respBytes, errCode) = self.app.heal.all_heal_state.PopHealStatusJSON(
                 &healPath, &hip.clientToken);
             if errCode != ErrNone {
                 writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(errCode), &r.URL);
@@ -253,16 +253,18 @@ impl adminAPIHandlers {
         let (respTx, respCh) = mpsc::channel::<healResp>(1);
         if hip.forceStop {
             let healPath = healPath.clone();
+            let app = self.app;
             tokio::spawn(async move {
-                let (respBytes, apiErr) = app().heal.all_heal_state.stopHealSequence(&healPath).await;
+                let (respBytes, apiErr) = app.heal.all_heal_state.stopHealSequence(&healPath).await;
                 let hr = healResp { respBytes: respBytes, apiErr: apiErr, ..Default::default() };
                 let _ = respTx.send(hr).await;
             });
         } else if hip.clientToken == "" {
             let nh = newHealSequence(GlobalContext.clone(), &hip.bucket, &hip.objPrefix, &handlers::GetSourceIP(r), hip.hs.clone(), hip.forceStart);
             let objectAPI = objectAPI.clone();
+            let app = self.app;
             tokio::spawn(async move {
-                let (respBytes, apiErr, errMsg) = app().heal.all_heal_state.LaunchNewHealSequence(nh, objectAPI).await;
+                let (respBytes, apiErr, errMsg) = app.heal.all_heal_state.LaunchNewHealSequence(nh, objectAPI).await;
                 let hr = healResp { respBytes: respBytes, apiErr: apiErr, errBody: errMsg };
                 let _ = respTx.send(hr).await;
             });

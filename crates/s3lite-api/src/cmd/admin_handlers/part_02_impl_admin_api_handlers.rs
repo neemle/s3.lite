@@ -43,7 +43,7 @@ impl adminAPIHandlers {
         }
 
         let curReleaseTime = *currentReleaseTime.read();
-        if app().rt.inplace_update_disabled.load(std::sync::atomic::Ordering::SeqCst) || curReleaseTime.is_zero() {
+        if self.app.rt.inplace_update_disabled.load(std::sync::atomic::Ordering::SeqCst) || curReleaseTime.is_zero() {
             // MINIO_UPDATE is retained, but s3.lite permanently disables in-place updates.
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrMethodNotAllowed), &r.URL);
             return;
@@ -116,7 +116,7 @@ impl adminAPIHandlers {
         };
 
         // Push binary to other servers
-        for nerr in app().notify.notification_sys.VerifyBinary(&ctx, &u, &sha256Sum, &releaseInfo, &binC).await {
+        for nerr in self.app.notify.notification_sys.VerifyBinary(&ctx, &u, &sha256Sum, &releaseInfo, &binC).await {
             if let Some(nerrErr) = &nerr.Err {
                 let err = AdminError {
                     Code: AdminUpdateApplyFailure.to_string(),
@@ -136,7 +136,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        for nerr in app().notify.notification_sys.CommitBinary(&ctx).await {
+        for nerr in self.app.notify.notification_sys.CommitBinary(&ctx).await {
             if let Some(nerrErr) = &nerr.Err {
                 let err = AdminError {
                     Code: AdminUpdateApplyFailure.to_string(),
@@ -174,14 +174,14 @@ impl adminAPIHandlers {
         writeSuccessResponseJSON(w, &jsonBytes);
 
         // Notify all other s3.lite peers signal service.
-        for nerr in app().notify.notification_sys.SignalService(serviceRestart).await {
+        for nerr in self.app.notify.notification_sys.SignalService(serviceRestart).await {
             if let Some(nerrErr) = &nerr.Err {
                 logger::GetReqInfo(&ctx).SetTags("peerAddress", &nerr.Host.String());
                 adminLogIf(&ctx, nerrErr, &[]);
             }
         }
 
-        let _ = app().life.service_signal_ch.send(serviceRestart).await;
+        let _ = self.app.life.service_signal_ch.send(serviceRestart).await;
     }
 
     // ServiceHandler - POST /minio/admin/v3/service?action={action}
@@ -226,7 +226,7 @@ impl adminAPIHandlers {
         }
 
         // Notify all other s3.lite peers signal service.
-        for nerr in app().notify.notification_sys.SignalService(serviceSig).await {
+        for nerr in self.app.notify.notification_sys.SignalService(serviceSig).await {
             if let Some(nerrErr) = &nerr.Err {
                 logger::GetReqInfo(&ctx).SetTags("peerAddress", &nerr.Host.String());
                 adminLogIf(&ctx, nerrErr, &[]);
@@ -241,7 +241,7 @@ impl adminAPIHandlers {
         } else if serviceSig == serviceUnFreeze {
             unfreezeServices();
         } else if serviceSig == serviceRestart || serviceSig == serviceStop {
-            let _ = app().life.service_signal_ch.send(serviceSig).await;
+            let _ = self.app.life.service_signal_ch.send(serviceSig).await;
         }
     }
 }
@@ -323,11 +323,11 @@ impl adminAPIHandlers {
 
         let process = act == madmin::ServiceActionRestart || act == madmin::ServiceActionStop;
         if process {
-            let mut localhost = app().rt.local_node_name.read().clone();
-            if *app().rt.local_node_name.read() == "" {
+            let mut localhost = self.app.rt.local_node_name.read().clone();
+            if *self.app.rt.local_node_name.read() == "" {
                 localhost = "127.0.0.1".to_string();
             }
-            let waitingDrives = waitingDrivesNode().await;
+            let waitingDrives = waitingDrivesNode(&self.app.infra).await;
             srvResult.Results.push(servicePeerResult {
                 Host: localhost,
                 WaitingDrives: waitingDrives,
@@ -335,8 +335,8 @@ impl adminAPIHandlers {
             });
         }
 
-        if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-            for nerr in app().notify.notification_sys.SignalServiceV2(serviceSig, dryRun, execAt).await {
+        if self.app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+            for nerr in self.app.notify.notification_sys.SignalServiceV2(serviceSig, dryRun, execAt).await {
                 if nerr.Err.is_some() && process {
                     let jerr = serde_json::from_str::<HashMap<String, madmin::DiskMetrics>>(&nerr.Err.as_ref().unwrap().to_string());
                     if let Ok(waitingDrives) = jerr {
@@ -379,7 +379,7 @@ impl adminAPIHandlers {
             unfreezeServices();
         } else if serviceSig == serviceRestart || serviceSig == serviceStop {
             if !dryRun {
-                let _ = app().life.service_signal_ch.send(serviceSig).await;
+                let _ = self.app.life.service_signal_ch.send(serviceSig).await;
             }
         }
     }

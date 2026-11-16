@@ -37,8 +37,9 @@ impl peerRESTServer {
         }
 
         let objAPI = objAPI.unwrap();
+        let app = self.app;
         tokio::spawn(async move {
-            let err = app().tiers.tier_config_mgr.Reload(&Ctx::background(), &*objAPI).await;
+            let err = app.tiers.tier_config_mgr.Reload(&Ctx::background(), &*objAPI).await;
             if let Err(err) = err {
                 peersLogIf(&Ctx::background(), Some(&anyhow!("Failed to reload remote tier config {}", err)), &[]);
             }
@@ -54,7 +55,7 @@ impl peerRESTServer {
             Err(_) => madmin::LogMaskAll.0 as i64 as isize,
         };
         let (chTx, mut ch) = mpsc::channel::<log::Info>(1000);
-        let err = app().tele.console_sys.as_ref().unwrap().Subscribe(chTx, ctx.to_token().clone(), "", 0, madmin::LogMask(mask as _), None).await;
+        let err = self.app.tele.console_sys.as_ref().unwrap().Subscribe(chTx, ctx.to_token().clone(), "", 0, madmin::LogMask(mask as _), None).await;
         if let Err(err) = err {
             return grid::NewRemoteErr(Some(&err));
         }
@@ -104,14 +105,14 @@ impl peerRESTServer {
     pub async fn GetBandwidth(&self, params: &mut grid::URLValues) -> (bandwidth::BucketBandwidthReport, Option<grid::RemoteErr>) {
         let buckets = params.Values().Get("buckets");
         let selectBuckets = bandwidth::SelectBuckets(vec![buckets]);
-        (app().repl.bucket_monitor.GetReport(&selectBuckets), None)
+        (self.app.repl.bucket_monitor.GetReport(&selectBuckets), None)
     }
 
     pub async fn GetResourceMetrics(&self, _: &mut grid::MSS) -> (grid::Array<MetricV2>, Option<grid::RemoteErr>) {
-        let groups = app().tele.resource_metrics_groups.read().clone();
+        let groups = self.app.tele.resource_metrics_groups.read().clone();
         let mut res: Vec<MetricV2> = Vec::with_capacity(groups.len());
         populateAndPublish(&groups, |mut m: MetricV2| {
-            m.VariableLabels.insert(serverName.to_string(), app().rt.local_node_name.read().clone());
+            m.VariableLabels.insert(serverName.to_string(), self.app.rt.local_node_name.read().clone());
             res.push(m);
             std::future::ready(true)
         }).await;
@@ -120,10 +121,10 @@ impl peerRESTServer {
 
     // GetPeerMetrics gets the metrics to be federated across peers.
     pub async fn GetPeerMetrics(&self, _: &mut grid::MSS) -> (grid::Array<MetricV2>, Option<grid::RemoteErr>) {
-        let groups = app().tele.peer_metrics_groups.read().clone();
+        let groups = self.app.tele.peer_metrics_groups.read().clone();
         let mut res: Vec<MetricV2> = Vec::with_capacity(groups.len());
         populateAndPublish(&groups, |mut m: MetricV2| {
-            m.VariableLabels.insert(serverName.to_string(), app().rt.local_node_name.read().clone());
+            m.VariableLabels.insert(serverName.to_string(), self.app.rt.local_node_name.read().clone());
             res.push(m);
             std::future::ready(true)
         }).await;
@@ -132,10 +133,10 @@ impl peerRESTServer {
 
     // GetPeerBucketMetrics gets the metrics to be federated across peers.
     pub async fn GetPeerBucketMetrics(&self, _: &mut grid::MSS) -> (grid::Array<MetricV2>, Option<grid::RemoteErr>) {
-        let groups = app().tele.bucket_peer_metrics_groups.read().clone();
+        let groups = self.app.tele.bucket_peer_metrics_groups.read().clone();
         let mut res: Vec<MetricV2> = Vec::with_capacity(groups.len());
         populateAndPublish(&groups, |mut m: MetricV2| {
-            m.VariableLabels.insert(serverName.to_string(), app().rt.local_node_name.read().clone());
+            m.VariableLabels.insert(serverName.to_string(), self.app.rt.local_node_name.read().clone());
             res.push(m);
             std::future::ready(true)
         }).await;
@@ -162,7 +163,7 @@ impl peerRESTServer {
         let enableSha256 = r.Form.Get(peerRESTEnableSha256) == "true";
         let enableMultipart = r.Form.Get(peerRESTEnableMultipart) == "true";
 
-        let (u, uok) = app().iam.iam_sys.GetUser(&r.Context(), &r.Form.Get(peerRESTAccessKey)).await;
+        let (u, uok) = self.app.iam.iam_sys.GetUser(&r.Context(), &r.Form.Get(peerRESTAccessKey)).await;
         if !uok {
             self.writeErrorResponse(w, &anyhow::Error::new(AuthTokenError::Authentication));
             return;
@@ -211,11 +212,11 @@ impl peerRESTServer {
     // GetLastDayTierStatsHandler - returns per-tier stats in the last 24hrs for this server
     pub async fn GetLastDayTierStatsHandler(&self, _: &mut grid::MSS) -> (DailyAllTierStats, Option<grid::RemoteErr>) {
         let objAPI = newObjectLayerFn();
-        if objAPI.is_none() || app().ilm.transition_state.read().is_none() {
+        if objAPI.is_none() || self.app.ilm.transition_state.read().is_none() {
             return (DailyAllTierStats::default(), grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
 
-        let result = app().ilm.transition_state.read().as_ref().unwrap().getDailyAllTierStats();
+        let result = self.app.ilm.transition_state.read().as_ref().unwrap().getDailyAllTierStats();
         (result, None)
     }
 
@@ -269,7 +270,7 @@ impl peerRESTServer {
         let vars = mux::Vars(r);
         let bucketName = vars.get(peerRESTBucket).cloned().unwrap_or_default();
         let ctx = newContext(r, w, "GetReplicationMRF");
-        let mut re = match app().repl.replication_pool.Get().await.unwrap().getMRF(&ctx, &bucketName).await {
+        let mut re = match self.app.repl.replication_pool.Get().await.unwrap().getMRF(&ctx, &bucketName).await {
             Ok(v) => v,
             Err(err) => {
                 self.writeErrorResponse(w, &err);
@@ -300,15 +301,15 @@ impl peerRESTServer {
             return;
         }
 
-        app().infra.net_perf_rx.Connect();
-        let _defer = scopeguard::guard((), |_| app().infra.net_perf_rx.Disconnect());
+        self.app.infra.net_perf_rx.Connect();
+        let _defer = scopeguard::guard((), |_| self.app.infra.net_perf_rx.Disconnect());
 
         let connectTime = Timestamp::now();
         let ctx = newContext(r, w, "DevNull");
         let mut sink = tokio::io::sink();
         loop {
             let (n, err) = copy_n_end(&mut sink, &mut r.Body, 128 * units::KIB as i64).await;
-            app().infra.net_perf_rx.RX.fetch_add(n as u64, Ordering::SeqCst);
+            self.app.infra.net_perf_rx.RX.fetch_add(n as u64, Ordering::SeqCst);
             if let Some(err) = &err {
                 if !s3lite_errkit::is_stream_end(err) {
                     // If there is a disconnection before globalNetPerfMinDuration (we give a margin of error of 1 sec)

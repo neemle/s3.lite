@@ -89,7 +89,7 @@ impl adminAPIHandlers {
         }
         let stale = r.Form.Get("stale") == "true"; // list also stale locks
 
-        let peerLocks = app().notify.notification_sys.GetLocks(&ctx, r).await;
+        let peerLocks = self.app.notify.notification_sys.GetLocks(&ctx, r).await;
 
         let mut topLocks = topLockEntries(&peerLocks, stale);
 
@@ -140,14 +140,14 @@ impl adminAPIHandlers {
             return;
         }
 
-        if app().notify.notification_sys.is_none() {
+        if self.app.notify.notification_sys.is_none() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrServerNotInitialized), &r.URL);
             return;
         }
 
         let vars = mux::Vars(r);
         let profiles: Vec<String> = vars.get("profilerType").cloned().unwrap_or_default().split(',').map(|s| s.to_string()).collect();
-        let thisAddr = match xnet::ParseHost(&app().rt.local_node_name.read()) {
+        let thisAddr = match xnet::ParseHost(&self.app.rt.local_node_name.read()) {
             Ok(a) => a,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
@@ -155,18 +155,18 @@ impl adminAPIHandlers {
             }
         };
 
-        let mut globalProfilerGuard = app().tele.profiler_mu.lock(); // defer globalProfilerMu.Unlock()
+        let mut globalProfilerGuard = self.app.tele.profiler_mu.lock(); // defer globalProfilerMu.Unlock()
 
-        if app().tele.profiler.lock().is_empty() {
-            *app().tele.profiler.lock() = HashMap::with_capacity(10);
+        if self.app.tele.profiler.lock().is_empty() {
+            *self.app.tele.profiler.lock() = HashMap::with_capacity(10);
         }
 
         // Stop profiler of all types if already running
-        let keys: Vec<String> = app().tele.profiler.lock().keys().cloned().collect();
+        let keys: Vec<String> = self.app.tele.profiler.lock().keys().cloned().collect();
         for k in keys {
             for p in profiles.iter() {
                 if *p == k {
-                    if let Some(v) = app().tele.profiler.lock().remove(&k) {
+                    if let Some(v) = self.app.tele.profiler.lock().remove(&k) {
                         let _ = v.Stop(); // Go ignores the returned error
                     }
                 }
@@ -176,7 +176,7 @@ impl adminAPIHandlers {
         // Start profiling on remote servers.
         let mut hostErrs: Vec<NotificationPeerErr> = Vec::new();
         for profiler in profiles.iter() {
-            hostErrs.extend(app().notify.notification_sys.StartProfiling(&ctx, profiler).await);
+            hostErrs.extend(self.app.notify.notification_sys.StartProfiling(&ctx, profiler).await);
 
             // Start profiling locally as well.
             match startProfiler(profiler) {
@@ -187,7 +187,7 @@ impl adminAPIHandlers {
                     });
                 }
                 Ok(prof) => {
-                    app().tele.profiler.lock().insert(profiler.clone(), prof);
+                    self.app.tele.profiler.lock().insert(profiler.clone(), prof);
                     hostErrs.push(NotificationPeerErr {
                         Host: thisAddr.clone(),
                         Err: None,
@@ -233,7 +233,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        if app().notify.notification_sys.is_none() {
+        if self.app.notify.notification_sys.is_none() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrServerNotInitialized), &r.URL);
             return;
         }
@@ -253,15 +253,15 @@ impl adminAPIHandlers {
         }
 
         {
-            let mut guard = app().tele.profiler_mu.lock();
-            if app().tele.profiler.lock().is_empty() {
-                *app().tele.profiler.lock() = HashMap::with_capacity(10);
+            let mut guard = self.app.tele.profiler_mu.lock();
+            if self.app.tele.profiler.lock().is_empty() {
+                *self.app.tele.profiler.lock() = HashMap::with_capacity(10);
             }
 
             // Stop profiler of all types if already running
-            let keys: Vec<String> = app().tele.profiler.lock().keys().cloned().collect();
+            let keys: Vec<String> = self.app.tele.profiler.lock().keys().cloned().collect();
             for k in keys {
-                if let Some(v) = app().tele.profiler.lock().remove(&k) {
+                if let Some(v) = self.app.tele.profiler.lock().remove(&k) {
                     let _ = v.Stop(); // Go ignores the returned error
                 }
             }
@@ -270,13 +270,13 @@ impl adminAPIHandlers {
             for profiler in profiles.iter() {
                 // Limit start time to max 10s.
                 let ctx = ctx.with_timeout(Duration::from_secs(10));
-                app().notify.notification_sys.StartProfiling(&ctx, profiler).await;
+                self.app.notify.notification_sys.StartProfiling(&ctx, profiler).await;
                 // StartProfiling blocks, so we can cancel now.
                 ctx.cancel();
 
                 // Start profiling locally as well.
                 if let Ok(prof) = startProfiler(profiler) {
-                    app().tele.profiler.lock().insert(profiler.clone(), prof);
+                    self.app.tele.profiler.lock().insert(profiler.clone(), prof);
                 }
             }
         }
@@ -287,20 +287,21 @@ impl adminAPIHandlers {
             tokio::select! {
                 _ = ctx.cancelled() => {
                     // Stop remote profiles
-                    tokio::spawn(async move { app().notify.notification_sys.DownloadProfilingData(&GlobalContext, Box::new(std::io::sink())).await });
+                    let app = self.app;
+                    tokio::spawn(async move { app.notify.notification_sys.DownloadProfilingData(&GlobalContext, Box::new(std::io::sink())).await });
 
                     // Stop local
-                    let mut guard = app().tele.profiler_mu.lock();
-                    let keys: Vec<String> = app().tele.profiler.lock().keys().cloned().collect();
+                    let mut guard = self.app.tele.profiler_mu.lock();
+                    let keys: Vec<String> = self.app.tele.profiler.lock().keys().cloned().collect();
                     for k in keys {
-                        if let Some(v) = app().tele.profiler.lock().remove(&k) {
+                        if let Some(v) = self.app.tele.profiler.lock().remove(&k) {
                             let _ = v.Stop(); // Go ignores the returned error
                         }
                     }
                     return;
                 }
                 _ = &mut timer => {
-                    if !app().notify.notification_sys.DownloadProfilingData(&ctx, Box::new(ZipResponseWriter(crate::vendor::net_http::ResponseWriterHandle::wrap(&mut *w)))).await {
+                    if !self.app.notify.notification_sys.DownloadProfilingData(&ctx, Box::new(ZipResponseWriter(crate::vendor::net_http::ResponseWriterHandle::wrap(&mut *w)))).await {
                         writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrAdminProfilerNotEnabled), &r.URL);
                         return;
                     }
@@ -326,12 +327,12 @@ impl adminAPIHandlers {
             return;
         }
 
-        if app().notify.notification_sys.is_none() {
+        if self.app.notify.notification_sys.is_none() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrServerNotInitialized), &r.URL);
             return;
         }
 
-        if !app().notify.notification_sys.DownloadProfilingData(&ctx, Box::new(ZipResponseWriter(crate::vendor::net_http::ResponseWriterHandle::wrap(&mut *w)))).await {
+        if !self.app.notify.notification_sys.DownloadProfilingData(&ctx, Box::new(ZipResponseWriter(crate::vendor::net_http::ResponseWriterHandle::wrap(&mut *w)))).await {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrAdminProfilerNotEnabled), &r.URL);
             return;
         }

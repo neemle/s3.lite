@@ -98,7 +98,7 @@ pub fn registerPeerRESTHandlers(router: &mut mux::Router, gm: &grid::Manager) {
         collectInternodeStats(httpTraceHdrs(f))
     };
 
-    let server = Arc::new(peerRESTServer {});
+    let server = Arc::new(peerRESTServer { app: app() });
 
     // HTTP handler adapter: HandlerFunc::named(name, |w, r| async move { server.X(w, r).await })
     macro_rules! hs {

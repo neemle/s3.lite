@@ -85,7 +85,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        if app().rt.inplace_update_disabled.load(std::sync::atomic::Ordering::SeqCst) {
+        if self.app.rt.inplace_update_disabled.load(std::sync::atomic::Ordering::SeqCst) {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrMethodNotAllowed), &r.URL);
             return;
         }
@@ -110,7 +110,7 @@ impl adminAPIHandlers {
             }
         }
 
-        let mut local = app().rt.local_node_name.read().clone();
+        let mut local = self.app.rt.local_node_name.read().clone();
         if local == "" {
             local = "127.0.0.1".to_string();
         }
@@ -141,11 +141,11 @@ impl adminAPIHandlers {
 
         let mut updateStatus = madmin::ServerUpdateStatusV2 {
             DryRun: dryRun,
-            Results: Vec::with_capacity(app().notify.notification_sys.allPeerClients.len()),
+            Results: Vec::with_capacity(self.app.notify.notification_sys.allPeerClients.len()),
             ..Default::default()
         };
-        let mut peerResults: HashMap<String, madmin::ServerPeerUpdateStatus> = HashMap::with_capacity(app().notify.notification_sys.allPeerClients.len());
-        let mut failedClients: HashMap<usize, bool> = HashMap::with_capacity(app().notify.notification_sys.allPeerClients.len());
+        let mut peerResults: HashMap<String, madmin::ServerPeerUpdateStatus> = HashMap::with_capacity(self.app.notify.notification_sys.allPeerClients.len());
+        let mut failedClients: HashMap<usize, bool> = HashMap::with_capacity(self.app.notify.notification_sys.allPeerClients.len());
 
         if (lrTime - curReleaseTime).num_nanoseconds().unwrap_or(0) <= 0 {
             updateStatus.Results.push(madmin::ServerPeerUpdateStatus {
@@ -155,7 +155,7 @@ impl adminAPIHandlers {
                 ..Default::default()
             });
 
-            for client in app().notify.notification_sys.peerClients.iter() {
+            for client in self.app.notify.notification_sys.peerClients.iter() {
                 updateStatus.Results.push(madmin::ServerPeerUpdateStatus {
                     Host: client.as_ref().map(|c| c.String()).unwrap_or_default(),
                     Err: format!("server is running the latest version: {}", Version),
@@ -188,9 +188,9 @@ impl adminAPIHandlers {
             }
         };
 
-        if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+        if self.app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
             // Push binary to other servers
-            for (idx, nerr) in app().notify.notification_sys.VerifyBinary(&ctx, &u, &sha256Sum, &releaseInfo, &binC).await.into_iter().enumerate() {
+            for (idx, nerr) in self.app.notify.notification_sys.VerifyBinary(&ctx, &u, &sha256Sum, &releaseInfo, &binC).await.into_iter().enumerate() {
                 if let Some(nerrErr) = &nerr.Err {
                     peerResults.insert(nerr.Host.String(), madmin::ServerPeerUpdateStatus {
                         Host: nerr.Host.String(),
@@ -227,9 +227,9 @@ impl adminAPIHandlers {
         }
 
         if !dryRun {
-            if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-                let mut ng = WithNPeers(app().notify.notification_sys.peerClients.len());
-                for (idx, client) in app().notify.notification_sys.peerClients.iter().enumerate() {
+            if self.app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+                let mut ng = WithNPeers(self.app.notify.notification_sys.peerClients.len());
+                for (idx, client) in self.app.notify.notification_sys.peerClients.iter().enumerate() {
                     if failedClients.get(&idx).copied().unwrap_or(false) {
                         continue;
                     }
@@ -275,14 +275,14 @@ impl adminAPIHandlers {
         }
 
         if let Some(prs) = peerResults.get_mut(&local) {
-            prs.WaitingDrives = waitingDrivesNode().await;
+            prs.WaitingDrives = waitingDrivesNode(&self.app.infra).await;
         }
 
-        if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+        if self.app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
             // Notify all other s3.lite peers signal service.
             let startTime = Timestamp::now() + chrono::Duration::from_std(restartUpdateDelay).unwrap();
-            let mut ng = WithNPeers(app().notify.notification_sys.peerClients.len());
-            for (idx, client) in app().notify.notification_sys.peerClients.iter().enumerate() {
+            let mut ng = WithNPeers(self.app.notify.notification_sys.peerClients.len());
+            for (idx, client) in self.app.notify.notification_sys.peerClients.iter().enumerate() {
                 if failedClients.get(&idx).copied().unwrap_or(false) {
                     continue;
                 }
@@ -341,7 +341,7 @@ impl adminAPIHandlers {
             // We restart only on success, not for any failures.
             if let Some(prs) = prs {
                 if prs.Err == "" {
-                    let _ = app().life.service_signal_ch.send(serviceRestart).await;
+                    let _ = self.app.life.service_signal_ch.send(serviceRestart).await;
                 }
             }
         }

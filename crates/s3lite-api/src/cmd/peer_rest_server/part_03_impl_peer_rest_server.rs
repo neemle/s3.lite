@@ -30,20 +30,20 @@ impl peerRESTServer {
     // GetSysConfigHandler - returns system config information.
     // (only the config that are of concern to s3.lite)
     pub async fn GetSysConfigHandler(&self, _: &mut grid::MSS) -> (grid::JSON<madmin::SysConfig>, Option<grid::RemoteErr>) {
-        let info = madmin::GetSysConfig(&Ctx::background(), &app().rt.local_node_name.read()).await;
+        let info = madmin::GetSysConfig(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
         (madminSysConfig.NewJSONWith(Box::new(info)), None)
     }
 
     // GetSysServicesHandler - returns system services information.
     // (only the services that are of concern to s3.lite)
     pub async fn GetSysServicesHandler(&self, _: &mut grid::MSS) -> (grid::JSON<madmin::SysServices>, Option<grid::RemoteErr>) {
-        let info = madmin::GetSysServices(&Ctx::background(), &app().rt.local_node_name.read()).await;
+        let info = madmin::GetSysServices(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
         (madminSysServices.NewJSONWith(Box::new(info)), None)
     }
 
     // GetSysErrorsHandler - returns system level errors
     pub async fn GetSysErrorsHandler(&self, _: &mut grid::MSS) -> (grid::JSON<madmin::SysErrors>, Option<grid::RemoteErr>) {
-        let info = madmin::GetSysErrors(&Ctx::background(), &app().rt.local_node_name.read()).await;
+        let info = madmin::GetSysErrors(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
         (madminSysErrors.NewJSONWith(Box::new(info)), None)
     }
 
@@ -57,11 +57,11 @@ impl peerRESTServer {
         }
 
         currentReplicationStats().Delete(&bucketName);
-        app().buckets.bucket_metadata_sys.Remove(&[bucketName.clone()]);
-        app().repl.bucket_target_sys.Delete(&bucketName);
-        app().notify.event_notifier.RemoveNotification(&bucketName);
-        app().tele.bucket_conn_stats.delete(&bucketName);
-        app().tele.bucket_http_stats.delete(&bucketName);
+        self.app.buckets.bucket_metadata_sys.Remove(&[bucketName.clone()]);
+        self.app.repl.bucket_target_sys.Delete(&bucketName);
+        self.app.notify.event_notifier.RemoveNotification(&bucketName);
+        self.app.tele.bucket_conn_stats.delete(&bucketName);
+        self.app.tele.bucket_http_stats.delete(&bucketName);
         // if localMetacacheMgr != nil
         localMetacacheMgr.deleteBucketCache(&bucketName).await;
         (np, nerr)
@@ -88,7 +88,7 @@ impl peerRESTServer {
         if bucketName == "" {
             return (BucketStats::default(), grid::NewRemoteErrString("Bucket name is missing"));
         }
-        let Some(st) = app().repl.replication_stats.load_full() else {
+        let Some(st) = self.app.repl.replication_stats.load_full() else {
             return (BucketStats::default(), None);
         };
         let bs = BucketStats {
@@ -105,7 +105,7 @@ impl peerRESTServer {
         if objAPI.is_none() {
             return (SRMetricsSummary::default(), grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
-        if let Some(st) = app().repl.replication_stats.load_full() {
+        if let Some(st) = self.app.repl.replication_stats.load_full() {
             let sm = st.getSRMetricsForNode();
             return (sm, None);
         }
@@ -145,14 +145,14 @@ impl peerRESTServer {
         // max of per-config timestamps and cannot order whole-record revisions, so a
         // publication guard keyed on it would wrongly reject legitimately newer
         // records (issue #105 follow-up dropped that guard).
-        app().buckets.bucket_metadata_sys.Set(&bucketName, meta.clone());
+        self.app.buckets.bucket_metadata_sys.Set(&bucketName, meta.clone());
 
         if meta.notificationConfig.is_some() {
-            app().notify.event_notifier.AddRulesMap(&bucketName, meta.notificationConfig.as_ref().unwrap().ToRulesMap());
+            self.app.notify.event_notifier.AddRulesMap(&bucketName, meta.notificationConfig.as_ref().unwrap().ToRulesMap());
         }
 
         if meta.bucketTargetConfig.is_some() {
-            app().repl.bucket_target_sys.UpdateAllTargets(&bucketName, meta.bucketTargetConfig.as_deref());
+            self.app.repl.bucket_target_sys.UpdateAllTargets(&bucketName, meta.bucketTargetConfig.as_deref());
         }
 
         (np, nerr)
@@ -199,7 +199,7 @@ impl peerRESTServer {
             return;
         }
 
-        app().notify.event_notifier.AddRulesMap(&bucketName, rulesMap);
+        self.app.notify.event_notifier.AddRulesMap(&bucketName, rulesMap);
     }
 
     // HealthHandler - returns true of health
@@ -213,7 +213,7 @@ impl peerRESTServer {
             self.writeErrorResponse(w, &anyhow!("Invalid request"));
             return;
         }
-        if app().rt.inplace_update_disabled.load(Ordering::SeqCst) {
+        if self.app.rt.inplace_update_disabled.load(Ordering::SeqCst) {
             self.writeErrorResponse(w, &anyhow::Error::new(UpdateError::InplaceDisabled));
             return;
         }
@@ -273,7 +273,7 @@ impl peerRESTServer {
             self.writeErrorResponse(w, &anyhow!("Invalid request"));
             return;
         }
-        if app().rt.inplace_update_disabled.load(Ordering::SeqCst) {
+        if self.app.rt.inplace_update_disabled.load(Ordering::SeqCst) {
             self.writeErrorResponse(w, &anyhow::Error::new(UpdateError::InplaceDisabled));
             return;
         }
@@ -285,10 +285,10 @@ impl peerRESTServer {
     }
 }
 
-pub async fn waitingDrivesNode() -> HashMap<String, madmin::DiskMetrics> {
+pub async fn waitingDrivesNode(infra: &InfraState) -> HashMap<String, madmin::DiskMetrics> {
     let localDrives = {
-        let _g = app().infra.local_drives_mu.read();
-        cloneDrives(&app().infra.local_drives_map)
+        let _g = infra.local_drives_mu.read();
+        cloneDrives(&infra.local_drives_map)
     };
 
     let mut errs: Vec<Option<Error>> = (0..localDrives.len()).map(|_| None).collect();

@@ -129,5 +129,8 @@ pub fn adminMiddleware(f: http::HandlerFunc, flags: &[hFlag]) -> http::HandlerFu
 }
 
 // adminAPIHandlers provides HTTP handlers for s3.lite admin API.
-#[derive(Clone, Copy, Default)]
-pub struct adminAPIHandlers {}
+#[derive(Clone, Copy)]
+pub struct adminAPIHandlers {
+    /// The process state the admin handlers read (an explicit dependency instead of the `app()` accessor).
+    pub app: &'static AppState,
+}

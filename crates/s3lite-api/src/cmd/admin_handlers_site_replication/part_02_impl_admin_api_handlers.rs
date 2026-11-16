@@ -32,7 +32,7 @@ impl adminAPIHandlers {
             opts.Groups = true;
             opts.ILMExpiryRules = true;
         }
-        let mut info = match app().repl.site_replication_sys.SiteReplicationStatus(&objectAPI, opts).await {
+        let mut info = match self.app.repl.site_replication_sys.SiteReplicationStatus(&objectAPI, opts).await {
             Ok(i) => i,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
@@ -70,7 +70,7 @@ impl adminAPIHandlers {
         let objectAPI = objectAPI.unwrap();
 
         let opts = getSRStatusOptions(r);
-        let info = match app().repl.site_replication_sys.SiteReplicationMetaInfo(&objectAPI, opts).await {
+        let info = match self.app.repl.site_replication_sys.SiteReplicationMetaInfo(&objectAPI, opts).await {
             Ok(i) => i,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
@@ -101,7 +101,7 @@ impl adminAPIHandlers {
         }
 
         let opts = getSREditOptions(r);
-        let status = match app().repl.site_replication_sys.EditPeerCluster(site, opts).await {
+        let status = match self.app.repl.site_replication_sys.EditPeerCluster(site, opts).await {
             Ok(s) => s,
             Err(err) => {
                 adminLogIf(&ctx, &err, &[]);
@@ -147,7 +147,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        if let Err(err) = app().repl.site_replication_sys.PeerEditReq(pi).await {
+        if let Err(err) = self.app.repl.site_replication_sys.PeerEditReq(pi).await {
             adminLogIf(&ctx, &err, &[]);
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
             return;
@@ -171,7 +171,7 @@ impl adminAPIHandlers {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
             return;
         }
-        if let Err(err) = app().repl.site_replication_sys.PeerStateEditReq(state).await {
+        if let Err(err) = self.app.repl.site_replication_sys.PeerStateEditReq(state).await {
             adminLogIf(&ctx, &err, &[]);
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
             return;
@@ -210,7 +210,7 @@ impl adminAPIHandlers {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
             return;
         }
-        let status = match app().repl.site_replication_sys.RemovePeerCluster(&objectAPI, rreq).await {
+        let status = match self.app.repl.site_replication_sys.RemovePeerCluster(&objectAPI, rreq).await {
             Ok(s) => s,
             Err(err) => {
                 adminLogIf(&ctx, &err, &[]);
@@ -247,7 +247,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        if let Err(err) = app().repl.site_replication_sys.InternalRemoveReq(&objectAPI, req).await {
+        if let Err(err) = self.app.repl.site_replication_sys.InternalRemoveReq(&objectAPI, req).await {
             adminLogIf(&ctx, &err, &[]);
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
             return;
@@ -273,9 +273,9 @@ impl adminAPIHandlers {
         let op = madmin::SiteResyncOp::from(vars.get("operation").cloned().unwrap_or_default());
         let res: Result<madmin::SRResyncOpStatus>;
         if op == madmin::SiteResyncStart {
-            res = app().repl.site_replication_sys.startResync(&objectAPI, peerSite).await;
+            res = self.app.repl.site_replication_sys.startResync(&objectAPI, peerSite).await;
         } else if op == madmin::SiteResyncCancel {
-            res = app().repl.site_replication_sys.cancelResync(&objectAPI, peerSite).await;
+            res = self.app.repl.site_replication_sys.cancelResync(&objectAPI, peerSite).await;
         } else {
             res = Err(errSRInvalidRequest(anyhow::Error::new(RequestError::InvalidArgument)));
         }
@@ -301,8 +301,8 @@ impl adminAPIHandlers {
     pub async fn SiteReplicationDevNull(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = r.Context();
 
-        app().infra.site_net_perf_rx.Connect();
-        scopeguard::defer! { app().infra.site_net_perf_rx.Disconnect(); }
+        self.app.infra.site_net_perf_rx.Connect();
+        scopeguard::defer! { self.app.infra.site_net_perf_rx.Disconnect(); }
 
         let connectTime = std::time::Instant::now();
         loop {
@@ -322,7 +322,7 @@ impl adminAPIHandlers {
                     err = Some(e);
                 }
             }
-            app().infra.site_net_perf_rx.RX.fetch_add(n, Ordering::SeqCst);
+            self.app.infra.site_net_perf_rx.RX.fetch_add(n, Ordering::SeqCst);
             if let Some(e) = err.as_ref() {
                 // err != io.EOF && err != io.ErrUnexpectedEOF
                 if e.kind() != std::io::ErrorKind::UnexpectedEof {

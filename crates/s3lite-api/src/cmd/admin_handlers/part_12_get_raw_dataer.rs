@@ -240,7 +240,7 @@ impl adminAPIHandlers {
             let mut sb = String::new();
             sb += &format!("Inspect path: {}{}{}\n", volume, slashSeparator, file);
             sb += "Server command line args:";
-            for pool in app().rt.endpoints.read().iter() {
+            for pool in self.app.rt.endpoints.read().iter() {
                 sb += " ";
                 sb += &pool.CmdLine;
             }
@@ -271,7 +271,7 @@ impl adminAPIHandlers {
             }
 
             let mut scheme = "https";
-            if !app().rt.is_tls.load(std::sync::atomic::Ordering::SeqCst) {
+            if !self.app.rt.is_tls.load(std::sync::atomic::Ordering::SeqCst) {
                 scheme = "http";
             }
 

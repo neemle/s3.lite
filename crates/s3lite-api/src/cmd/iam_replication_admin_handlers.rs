@@ -38,7 +38,7 @@ impl adminAPIHandlers {
             }
         }
         w.Header().Set("Content-Type", "application/json");
-        let store = app().iam.iam_sys.read().as_ref().unwrap().store();
+        let store = self.app.iam.iam_sys.read().as_ref().unwrap().store();
         let resp = iamRevisionResponse { iamRevisionStatus: store.iamRevisionStatus(), Errors: failures };
         // json.NewEncoder(w).Encode(...) appends a newline
         let mut buf = serde_json::to_vec(&resp).unwrap_or_default();

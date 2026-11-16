@@ -55,7 +55,7 @@ impl peerRESTServer {
         if signal == serviceRestart as i64 || signal == serviceStop as i64 {
             let dryRun = vars.Get("dry-run") == "true"; // This is only supported for `restart/stop`
 
-            let waitingDisks = waitingDrivesNode().await;
+            let waitingDisks = waitingDrivesNode(&self.app.infra).await;
             if waitingDisks.len() > 0 {
                 let buf = match json::Marshal(&waitingDisks) {
                     Ok(v) => v,
@@ -67,7 +67,7 @@ impl peerRESTServer {
             }
             if !dryRun {
                 let sig = if signal == serviceRestart as i64 { serviceRestart } else { serviceStop };
-                let _ = app().life.service_signal_ch.send(sig).await;
+                let _ = self.app.life.service_signal_ch.send(sig).await;
             }
         } else if signal == serviceFreeze as i64 {
             freezeServices();
@@ -114,7 +114,7 @@ impl peerRESTServer {
             v.Recycle();
             return grid::NewRemoteErrString("invalid request (peerRESTListenPrefix)");
         }
-        app().cfg.api_config.getRequestsPoolCapacity();
+        self.app.cfg.api_config.getRequestsPoolCapacity();
         if prefixes.len() == 1 {
             if let Err(err) = event::ValidateFilterRuleValue(&prefixes[0]) {
                 v.Recycle();
@@ -160,9 +160,9 @@ impl peerRESTServer {
 
         // Listen Publisher uses nonblocking publish and hence does not wait for slow subscribers.
         // Use buffered channel to take care of burst sends or slow w.Write()
-        let (chTx, mut ch) = mpsc::channel::<event::Event>(app().cfg.api_config.getRequestsPoolCapacity() as usize);
+        let (chTx, mut ch) = mpsc::channel::<event::Event>(self.app.cfg.api_config.getRequestsPoolCapacity() as usize);
         let listenBucket = values.Get(peerRESTListenBucket);
-        let err = app().notify.http_listen.Subscribe(mask, chTx, ctx.to_token().clone(), Some(Arc::new(move |ev: &event::Event| -> bool {
+        let err = self.app.notify.http_listen.Subscribe(mask, chTx, ctx.to_token().clone(), Some(Arc::new(move |ev: &event::Event| -> bool {
             if ev.S3.Bucket.Name != "" && listenBucket != "" {
                 if ev.S3.Bucket.Name != listenBucket {
                     return false;
@@ -225,7 +225,7 @@ impl peerRESTServer {
         // Trace Publisher uses nonblocking publish and hence does not wait for slow subscribers.
         // Use buffered channel to take care of burst sends or slow w.Write()
         let opts2 = traceOpts.clone();
-        let err = app().tele.trace.SubscribeJSON(traceOpts.TraceTypes(), out, ctx.to_token().clone(), crate::internal::pubsub::SubscribeJSONOpts {
+        let err = self.app.tele.trace.SubscribeJSON(traceOpts.TraceTypes(), out, ctx.to_token().clone(), crate::internal::pubsub::SubscribeJSONOpts {
             filter: Some(Arc::new(move |entry: &madmin::TraceInfo| -> bool { shouldTrace(entry, &opts2) })),
             tracker: Some(tracker.clone()),
         });
@@ -236,8 +236,9 @@ impl peerRESTServer {
         // Publish bootstrap events that have already occurred before client could subscribe.
         if traceOpts.TraceTypes().Contains(madmin::TraceBootstrap) {
             let ctx2 = ctx.clone();
+            let app = self.app;
             tokio::spawn(async move {
-                app().tele.bootstrap_tracer.Publish(&ctx2, &app().tele.trace);
+                app.tele.bootstrap_tracer.Publish(&ctx2, &app.tele.trace);
             });
         }
 
@@ -265,7 +266,7 @@ impl peerRESTServer {
         }
         let objAPI = objAPI.unwrap();
 
-        peersLogIf(&Ctx::background(), app().repl.site_replication_sys.clone().Init(&Ctx::background(), objAPI.clone()).await.err().as_ref(), &[]);
+        peersLogIf(&Ctx::background(), self.app.repl.site_replication_sys.clone().Init(&Ctx::background(), objAPI.clone()).await.err().as_ref(), &[]);
         (np, nerr)
     }
 

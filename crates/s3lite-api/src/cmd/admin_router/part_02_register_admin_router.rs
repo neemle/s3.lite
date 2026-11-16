@@ -10,7 +10,7 @@ use super::*;
 
 // registerAdminRouter - Add handler functions for each service REST API routes.
 pub fn registerAdminRouter(router: &mut mux::Router, enableConfigOps: bool) {
-    let adminAPI = adminAPIHandlers {};
+    let adminAPI = adminAPIHandlers { app: app() };
     // Admin router
     let mut adminRouter = router.PathPrefix(&adminPathPrefix).Subrouter();
 

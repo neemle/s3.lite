@@ -42,7 +42,7 @@ impl adminAPIHandlers {
         }
         let objectAPI = objectAPI.unwrap();
 
-        if !app().cfg.api_config.permitRootAccess() {
+        if !self.app.cfg.api_config.permitRootAccess() {
             let (rd, wr) = isAllowedRWAccess(r, &creds, &globalObjectPerfBucket).await;
             if !rd || !wr {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, anyhow::Error::from(AdminError {
@@ -126,14 +126,15 @@ impl adminAPIHandlers {
         };
 
         // Freeze all incoming S3 API calls before running speedtest.
-        app().notify.notification_sys.ServiceFreeze(&ctx, true).await;
+        self.app.notify.notification_sys.ServiceFreeze(&ctx, true).await;
 
         // Unfreeze as soon as request context is canceled or when the function returns.
         {
             let ctx = ctx.clone();
+            let app = self.app;
             tokio::spawn(async move {
                 ctx.cancelled().await;
-                app().notify.notification_sys.ServiceFreeze(&ctx, false).await;
+                app.notify.notification_sys.ServiceFreeze(&ctx, false).await;
             });
         }
 
@@ -261,14 +262,15 @@ impl adminAPIHandlers {
         }
 
         // Freeze all incoming S3 API calls before running speedtest.
-        app().notify.notification_sys.ServiceFreeze(&ctx, true).await;
+        self.app.notify.notification_sys.ServiceFreeze(&ctx, true).await;
 
         // Unfreeze as soon as request context is canceled or when the function returns.
         {
             let ctx = ctx.clone();
+            let app = self.app;
             tokio::spawn(async move {
                 ctx.cancelled().await;
-                app().notify.notification_sys.ServiceFreeze(&ctx, false).await;
+                app.notify.notification_sys.ServiceFreeze(&ctx, false).await;
             });
         }
 
@@ -290,7 +292,7 @@ impl adminAPIHandlers {
         let mut keepAliveTicker = tokio::time::interval(Duration::from_millis(500));
         keepAliveTicker.tick().await;
 
-        let mut ch = app().notify.notification_sys.DriveSpeedTest(&ctx, opts).await;
+        let mut ch = self.app.notify.notification_sys.DriveSpeedTest(&ctx, opts).await;
 
         loop {
             tokio::select! {
