@@ -90,7 +90,7 @@ impl adminAPIHandlers {
             bucketReplicationConfig,
             bucketTargetsFile,
         ];
-        let metaSys = &app().buckets.bucket_metadata_sys;
+        let metaSys = &self.app.buckets.bucket_metadata_sys;
         for bi in buckets.iter() {
             for cfgFile in cfgFiles.iter().copied() {
                 let cfgPath = pathJoin(&[&bi.Name, cfgFile]);

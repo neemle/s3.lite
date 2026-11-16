@@ -69,7 +69,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        let tiers = &app().tiers.tier_config_mgr;
+        let tiers = &self.app.tiers.tier_config_mgr;
         // Refresh from the disk in case we had missed notifications about edits from peers.
         if let Err(err) = tiers.Reload(&ctx, &*objAPI).await {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
@@ -85,7 +85,7 @@ impl adminAPIHandlers {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
             return;
         }
-        app().notify.notification_sys.LoadTransitionTierConfig(&ctx).await;
+        self.app.notify.notification_sys.LoadTransitionTierConfig(&ctx).await;
 
         writeSuccessNoContent(w);
     }
@@ -99,7 +99,7 @@ impl adminAPIHandlers {
         }
         let objAPI = objAPI.unwrap();
 
-        let tierMgr = &app().tiers.tier_config_mgr;
+        let tierMgr = &self.app.tiers.tier_config_mgr;
         let tiers = tierMgr.ListTiers();
         // Go: a nil slice (no tiers configured) marshals as `null`
         let data = match if tiers.is_empty() { Ok(b"null".to_vec()) } else { serde_json::to_vec(&tiers) } {
@@ -142,7 +142,7 @@ impl adminAPIHandlers {
             }
         };
 
-        let tiers = &app().tiers.tier_config_mgr;
+        let tiers = &self.app.tiers.tier_config_mgr;
         // Refresh from the disk in case we had missed notifications about edits from peers.
         if let Err(err) = tiers.Reload(&ctx, &*objAPI).await {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
@@ -158,7 +158,7 @@ impl adminAPIHandlers {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
             return;
         }
-        app().notify.notification_sys.LoadTransitionTierConfig(&ctx).await;
+        self.app.notify.notification_sys.LoadTransitionTierConfig(&ctx).await;
 
         writeSuccessNoContent(w);
     }
@@ -176,7 +176,7 @@ impl adminAPIHandlers {
         let tier = vars.get("tier").cloned().unwrap_or_default();
         let force = r.Form.Get("force") == "true";
 
-        let tiers = &app().tiers.tier_config_mgr;
+        let tiers = &self.app.tiers.tier_config_mgr;
         if let Err(err) = tiers.Reload(&ctx, &*objAPI).await {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
             return;
@@ -191,7 +191,7 @@ impl adminAPIHandlers {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
             return;
         }
-        app().notify.notification_sys.LoadTransitionTierConfig(&ctx).await;
+        self.app.notify.notification_sys.LoadTransitionTierConfig(&ctx).await;
 
         writeSuccessNoContent(w);
     }
@@ -206,7 +206,7 @@ impl adminAPIHandlers {
 
         let vars = mux::Vars(r);
         let tier = vars.get("tier").cloned().unwrap_or_default();
-        if let Err(err) = app().tiers.tier_config_mgr.Verify(&ctx, &tier).await {
+        if let Err(err) = self.app.tiers.tier_config_mgr.Verify(&ctx, &tier).await {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
             return;
         }
@@ -232,7 +232,7 @@ impl adminAPIHandlers {
         };
 
         let mut tierStats = dui.tierStats();
-        let dailyStats = app().notify.notification_sys.GetLastDayTierStats(&ctx).await;
+        let dailyStats = self.app.notify.notification_sys.GetLastDayTierStats(&ctx).await;
         tierStats = dailyStats.addToTierInfo(tierStats);
 
         // Go: a nil slice (no tier stats) marshals as `null`

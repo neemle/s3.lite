@@ -69,7 +69,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        let updatedAt = match app().buckets.bucket_metadata_sys.Update(&ctx, &bucket, bucketQuotaConfigFile, data.clone()).await {
+        let updatedAt = match self.app.buckets.bucket_metadata_sys.Update(&ctx, &bucket, bucketQuotaConfigFile, data.clone()).await {
             Ok(t) => t,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -86,7 +86,7 @@ impl adminAPIHandlers {
         };
 
         // Call site replication hook.
-        replLogIf(&ctx, app().repl.site_replication_sys.BucketMetaHook(bucketMeta).await.err(), &[]);
+        replLogIf(&ctx, self.app.repl.site_replication_sys.BucketMetaHook(bucketMeta).await.err(), &[]);
 
         // Write success response.
         writeSuccessResponseHeadersOnly(w);
@@ -110,7 +110,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        let config = match app().buckets.bucket_metadata_sys.GetQuotaConfig(&ctx, &bucket).await {
+        let config = match self.app.buckets.bucket_metadata_sys.GetQuotaConfig(&ctx, &bucket).await {
             Ok((config, _)) => config,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
@@ -177,7 +177,7 @@ impl adminAPIHandlers {
                 return;
             }
         }
-        let sameTarget = isLocalHost(&target.URL().Hostname(), &target.URL().Port(), &app().rt.srv_port.read()).unwrap_or(false);
+        let sameTarget = isLocalHost(&target.URL().Hostname(), &target.URL().Port(), &self.app.rt.srv_port.read()).unwrap_or(false);
         if sameTarget && bucket == target.TargetBucket {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrBucketRemoteIdenticalToSource), &r.URL);
             return;
@@ -189,7 +189,7 @@ impl adminAPIHandlers {
             ops = madmin::GetTargetUpdateOps(&r.Form);
         } else {
             let exists: bool; // true if arn exists
-            (target.Arn, exists) = app().repl.bucket_target_sys.getRemoteARN(&bucket, Some(&target), "");
+            (target.Arn, exists) = self.app.repl.bucket_target_sys.getRemoteARN(&bucket, Some(&target), "");
             if exists && target.Arn != "" { // return pre-existing ARN
                 let data = match serde_json::to_vec(&target.Arn) {
                     Ok(d) => d,
@@ -207,14 +207,14 @@ impl adminAPIHandlers {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErrWithErr(ErrAdminConfigBadJSON, err.as_ref()), &r.URL);
             return;
         }
-        if app().repl.site_replication_sys.isEnabled() && !update {
+        if self.app.repl.site_replication_sys.isEnabled() && !update {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErrWithErr(ErrRemoteTargetDenyAddError, err.as_ref()), &r.URL);
             return;
         }
 
         if update {
             // overlay the updates on existing target
-            let mut tgt = app().repl.bucket_target_sys.GetRemoteBucketTargetByArn(&ctx, &bucket, &target.Arn);
+            let mut tgt = self.app.repl.bucket_target_sys.GetRemoteBucketTargetByArn(&ctx, &bucket, &target.Arn);
             if tgt.Empty() {
                 writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErrWithErr(ErrRemoteTargetNotFoundError, err.as_ref()), &r.URL);
                 return;
@@ -222,7 +222,7 @@ impl adminAPIHandlers {
             for op in ops.iter() {
                 match *op {
                     madmin::CredentialsUpdateType => {
-                        if !app().repl.site_replication_sys.isEnabled() {
+                        if !self.app.repl.site_replication_sys.isEnabled() {
                             // credentials update is possible only in bucket replication. User will never
                             // know the site replicator creds.
                             tgt.Credentials = target.Credentials.clone();
@@ -257,7 +257,7 @@ impl adminAPIHandlers {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErrWithErr(ErrReplicationBandwidthLimitError, err.as_ref()), &r.URL);
             return;
         }
-        if let Err(e) = app().repl.bucket_target_sys.SetTarget(&ctx, &bucket, &mut target, update).await {
+        if let Err(e) = self.app.repl.bucket_target_sys.SetTarget(&ctx, &bucket, &mut target, update).await {
             if s3lite_errkit::find::<_, RemoteTargetConnectionErr>(&e).is_some() {
                 writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErrWithErr(ErrReplicationRemoteConnectionError, Some(&e)), &r.URL);
             } else {
@@ -265,7 +265,7 @@ impl adminAPIHandlers {
             }
             return;
         }
-        let targets = match app().repl.bucket_target_sys.ListBucketTargets(&ctx, &bucket) {
+        let targets = match self.app.repl.bucket_target_sys.ListBucketTargets(&ctx, &bucket) {
             Ok(t) => t,
             Err(e) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, e), &r.URL);
@@ -279,7 +279,7 @@ impl adminAPIHandlers {
                 return;
             }
         };
-        if let Err(e) = app().buckets.bucket_metadata_sys.Update(&ctx, &bucket, bucketTargetsFile, tgtBytes).await {
+        if let Err(e) = self.app.buckets.bucket_metadata_sys.Update(&ctx, &bucket, bucketTargetsFile, tgtBytes).await {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, e), &r.URL);
             return;
         }
@@ -316,12 +316,12 @@ impl adminAPIHandlers {
                 writeErrorResponseJSON(&ctx, w, toAPIError(&ctx, err), &r.URL);
                 return;
             }
-            if let Err(err) = app().buckets.bucket_metadata_sys.GetBucketTargetsConfig(&bucket).await {
+            if let Err(err) = self.app.buckets.bucket_metadata_sys.GetBucketTargetsConfig(&bucket).await {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
                 return;
             }
         }
-        let targets = app().repl.bucket_target_sys.ListTargets(&ctx, &bucket, &arnType);
+        let targets = self.app.repl.bucket_target_sys.ListTargets(&ctx, &bucket, &arnType);
         // Go: a nil slice (no targets) marshals as `null`
         let data = match if targets.is_empty() { Ok(b"null".to_vec()) } else { serde_json::to_vec(&targets) } {
             Ok(d) => d,
@@ -355,11 +355,11 @@ impl adminAPIHandlers {
             return;
         }
 
-        if let Err(err) = app().repl.bucket_target_sys.RemoveTarget(&ctx, &bucket, &arn).await {
+        if let Err(err) = self.app.repl.bucket_target_sys.RemoveTarget(&ctx, &bucket, &arn).await {
             writeErrorResponseJSON(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }
-        let targets = match app().repl.bucket_target_sys.ListBucketTargets(&ctx, &bucket) {
+        let targets = match self.app.repl.bucket_target_sys.ListBucketTargets(&ctx, &bucket) {
             Ok(t) => t,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -373,7 +373,7 @@ impl adminAPIHandlers {
                 return;
             }
         };
-        if let Err(err) = app().buckets.bucket_metadata_sys.Update(&ctx, &bucket, bucketTargetsFile, tgtBytes).await {
+        if let Err(err) = self.app.buckets.bucket_metadata_sys.Update(&ctx, &bucket, bucketTargetsFile, tgtBytes).await {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }

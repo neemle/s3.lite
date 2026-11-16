@@ -292,7 +292,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        job.ID = format!("{}-{}{}{}", job.Type(), crate::domain::kernel::ids::short_uuid(), getKeySeparator(), GetProxyEndpointLocalIndex(&app().rt.proxy_endpoints.read()));
+        job.ID = format!("{}-{}{}{}", job.Type(), crate::domain::kernel::ids::short_uuid(), getKeySeparator(), GetProxyEndpointLocalIndex(&self.app.rt.proxy_endpoints.read()));
         job.User = user;
         job.Started = Timestamp::now();
 
@@ -301,7 +301,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        let queued = match app().batch.batch_job_pool.load_full() {
+        let queued = match self.app.batch.batch_job_pool.load_full() {
             Some(pool) => pool.queueJob(job.clone()),
             None => Err(RequestError::InvalidArgument.into()),
         };
@@ -353,7 +353,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        let canceled = match app().batch.batch_job_pool.load_full() {
+        let canceled = match self.app.batch.batch_job_pool.load_full() {
             Some(pool) => pool.canceler(&jobID, true),
             None => Err(RequestError::InvalidArgument.into()),
         };

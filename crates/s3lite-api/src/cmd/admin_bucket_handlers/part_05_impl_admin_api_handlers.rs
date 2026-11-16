@@ -41,7 +41,7 @@ impl adminAPIHandlers {
         }
         let opts = extractReplicateDiffOpts(&r.Form);
         if opts.ARN != "" {
-            let tgt = app().repl.bucket_target_sys.GetRemoteBucketTargetByArn(&ctx, &bucket, &opts.ARN);
+            let tgt = self.app.repl.bucket_target_sys.GetRemoteBucketTargetByArn(&ctx, &bucket, &opts.ARN);
             if tgt.Empty() {
                 writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErrWithErr(ErrInvalidRequest, Some(&anyhow!("invalid arn : '{}'", opts.ARN))), &r.URL);
                 return;
@@ -121,7 +121,7 @@ impl adminAPIHandlers {
 
         let mut keepAliveTicker = tokio::time::interval(Duration::from_millis(500));
 
-        let mut mrfCh = match app().notify.notification_sys.GetReplicationMRF(&ctx, &bucket, &node).await {
+        let mut mrfCh = match self.app.notify.notification_sys.GetReplicationMRF(&ctx, &bucket, &node).await {
             Ok(ch) => ch,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);

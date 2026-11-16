@@ -36,7 +36,7 @@ impl adminAPIHandlers {
             return;
         }
         let objectAPI = objectAPI.unwrap();
-        let (bucketsState, notifyState) = (&app().buckets, &app().notify);
+        let (bucketsState, notifyState) = (&self.app.buckets, &self.app.notify);
         let mut data = Vec::new();
         if let Err(err) = r.Body.read_to_end(&mut data) {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrInvalidRequest), &r.URL);
@@ -181,7 +181,7 @@ impl adminAPIHandlers {
                     bucketMap.insert(bucket.to_string(), v);
                 }
 
-                if app().repl.site_replication_sys.isEnabled() && (v.Suspended() || v.PrefixesExcluded()) {
+                if self.app.repl.site_replication_sys.isEnabled() && (v.Suspended() || v.PrefixesExcluded()) {
                     rpt.SetStatus(bucket, fileName, Some(&anyhow!("Cluster replication is enabled for this site, so the versioning state cannot be suspended or exclude prefixes.")));
                     continue;
                 }
@@ -248,7 +248,7 @@ impl adminAPIHandlers {
             }
             match fileName {
                 bucketNotificationConfig => {
-                    let config = match event::ParseConfig(reader.take(sz as u64), &app().cfg.site.read().Region(), &notifyState.event_notifier.targetList) {
+                    let config = match event::ParseConfig(reader.take(sz as u64), &self.app.cfg.site.read().Region(), &notifyState.event_notifier.targetList) {
                         Ok(c) => c,
                         Err(err) => {
                             rpt.SetStatus(bucket, fileName, Some(&anyhow!("{} ({})", errorCodes[&ErrMalformedXML].Description, err)));
@@ -331,7 +331,7 @@ impl adminAPIHandlers {
                     }
 
                     // Validate the transition storage ARNs
-                    if let Err(err) = validateTransitionTier(&app().tiers.tier_config_mgr, &bucketLifecycle).await {
+                    if let Err(err) = validateTransitionTier(&self.app.tiers.tier_config_mgr, &bucketLifecycle).await {
                         rpt.SetStatus(bucket, fileName, Some(&err));
                         continue;
                     }
@@ -360,7 +360,7 @@ impl adminAPIHandlers {
                     };
 
                     // Return error if KMS is not initialized
-                    if app().cfg.kms.is_none() {
+                    if self.app.cfg.kms.is_none() {
                         rpt.SetStatus(bucket, fileName, Some(&anyhow!("{}", errorCodes[&ErrKMSNotConfigured].Description)));
                         continue;
                     }
@@ -368,7 +368,7 @@ impl adminAPIHandlers {
                     if kmsKey != "" {
                         let mut actx = kms::Context::default();
                         actx.0.insert("s3.lite admin API".to_string(), "ServerInfoHandler".to_string()); // Context for a test key operation
-                        if let Err(err) = app().cfg.kms.as_ref().unwrap().GenerateKey(&mut kms::GenerateKeyRequest {
+                        if let Err(err) = self.app.cfg.kms.as_ref().unwrap().GenerateKey(&mut kms::GenerateKeyRequest {
                             Name: kmsKey.clone(),
                             AssociatedData: actx,
                             ..Default::default()
@@ -538,11 +538,11 @@ impl adminAPIHandlers {
             }
             let mut err: Option<Error> = None;
             if hookNeeded {
-                err = app().repl.site_replication_sys.BucketMetaHook(hook).await.err();
+                err = self.app.repl.site_replication_sys.BucketMetaHook(hook).await.err();
             }
             if fields.0.contains_key(bucketPolicyConfig) && meta.PolicyConfigJSON.len() == 0 {
                 // An omitted bulk Policy cannot express deletion.
-                err = errors::Join(vec![err, app().repl.site_replication_sys.BucketMetaHook(madmin::SRBucketMeta {
+                err = errors::Join(vec![err, self.app.repl.site_replication_sys.BucketMetaHook(madmin::SRBucketMeta {
                     Type: madmin::SRBucketMetaTypePolicy.into(), Bucket: bucket.clone(), UpdatedAt: commitAt, ..Default::default()
                 }).await.err()]);
             }
@@ -554,7 +554,7 @@ impl adminAPIHandlers {
                 // one config must not withhold CORS from the reachable ones.
                 let (corsEvent, live) = newBucketCORSReplicationEvent(bucket, meta);
                 if live {
-                    err = errors::Join(vec![err, app().repl.site_replication_sys.BucketMetaHook(corsEvent).await.err()]);
+                    err = errors::Join(vec![err, self.app.repl.site_replication_sys.BucketMetaHook(corsEvent).await.err()]);
                 }
             }
             if let Some(err) = err {
