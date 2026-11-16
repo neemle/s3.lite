@@ -188,6 +188,27 @@ pub fn isDomainName(s: &str) -> bool {
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn the_dns_cache_resolves_literals_and_names_and_serves_repeats_from_memory() {
+        let c = DnsCache::new(Duration::from_secs(5));
+        assert_eq!(c.lookup_host("10.1.2.3").await.unwrap(), vec!["10.1.2.3"]);
+        let first = c.lookup_host("localhost").await.unwrap();
+        assert!(first.iter().any(|a| a == "127.0.0.1" || a == "::1"), "{:?}", first);
+        assert_eq!(c.lookup_host("localhost").await.unwrap(), first);
+        c.refresh().await;
+        assert_eq!(c.lookup_host("localhost").await.unwrap().len(), first.len());
+        assert!(c.lookup_host("no-such-host.invalid").await.is_err());
+    }
+
+    #[test]
+    fn the_dns_cache_resolves_without_any_tokio_runtime() {
+        let c = DnsCache::new(Duration::from_secs(5));
+        let ips = futures::executor::block_on(c.lookup_host("localhost")).expect("localhost resolves");
+        assert!(ips.iter().any(|a| a == "127.0.0.1" || a == "::1"), "{:?}", ips);
+        assert_eq!(futures::executor::block_on(c.lookup_host("localhost")).unwrap(), ips);
+        assert!(futures::executor::block_on(c.lookup_host("no-such-host.invalid")).is_err());
+    }
+
     #[test]
     fn is_host_ip_accepts_literals_with_port_and_zone() {
         assert!(isHostIP("127.0.0.1"));
